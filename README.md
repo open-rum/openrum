@@ -5,28 +5,32 @@
 <h1 align="center">OpenRUM</h1>
 
 <p align="center">
-  Open-source frontend monitoring, on your infrastructure.<br />
-  Connect errors, performance, logs and user journeys in one place.
+  <strong>See every real visit.</strong><br />
+  Open-source frontend monitoring for errors, performance, APIs, logs and user behavior.
 </p>
 
 <p align="center">
   <a href="https://openrum.netlify.app/">Website</a> ·
   <a href="https://openrum.netlify.app/docs/">Documentation</a> ·
   <a href="#quickstart">Quickstart</a> ·
-  <a href="https://github.com/open-rum/openrum/issues">Report an issue</a>
+  <a href="#packages-and-releases">Packages</a> ·
+  <a href="#openrum-cli">CLI</a> ·
+  <a href="https://github.com/open-rum/openrum/issues">Issues</a>
 </p>
 
 <p align="center">
   <a href="https://github.com/open-rum/openrum/actions/workflows/ci.yml"><img src="https://github.com/open-rum/openrum/actions/workflows/ci.yml/badge.svg" alt="CI status" /></a>
+  <a href="https://github.com/open-rum/openrum/releases"><img src="https://img.shields.io/github/v/release/open-rum/openrum?filter=v*&label=release" alt="Latest release" /></a>
+  <a href="https://www.npmjs.com/package/@openrum/browser"><img src="https://img.shields.io/npm/v/@openrum/browser?label=%40openrum%2Fbrowser" alt="@openrum/browser version" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT License" /></a>
   <img src="https://img.shields.io/badge/status-Alpha-ffb020" alt="Alpha" />
 </p>
 
 <p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
 
-OpenRUM is a self-hosted real user monitoring (RUM) platform for web products. Start with an error, a slow request or a drop in conversion, then use the related Session and Events to investigate what happened. Your telemetry stays in the infrastructure you operate.
+**OpenRUM** is an open-source, self-hostable frontend monitoring platform built for high throughput and fast investigation. Follow JavaScript errors, Core Web Vitals, API latency, structured logs and conversion funnels across real user Sessions.
 
-**Alpha:** OpenRUM is under active development. Expect schema and API changes before the first stable release.
+> **Alpha:** OpenRUM is under active development. Expect schema and API changes before `1.0.0`.
 
 ## What you can do
 
@@ -60,7 +64,7 @@ docker compose --env-file deploy/compose/.env.example \
   -f deploy/compose/docker-compose.yml ps
 ```
 
-If you work from a clone with Go installed, `pnpm openrum up` does the same and waits for readiness. Open **[http://127.0.0.1:4173](http://127.0.0.1:4173)** to complete first-time setup, create your owner account, and sign in. Object storage is optional; enable it when you need to upload Source Map artifacts.
+If you work from a clone with Go installed, `pnpm openrum up` does the same and waits for readiness. Open **[http://127.0.0.1:4173](http://127.0.0.1:4173)** to complete first-time setup, create your owner account, and sign in. Optional integrations (email service, object storage, external sign-in and retention) can be configured during setup or skipped and changed later.
 
 To stop the stack while keeping its data:
 
@@ -73,7 +77,7 @@ This stack uses example credentials and single-node dependencies for local evalu
 
 ## Connect your first project
 
-Create a Project in the Console, add your application's origin to its allowed origins, and copy the client DSN. For a local test page, the running Instance serves the Browser SDK directly:
+Create a Project in the Console, add your application's origin to its allowed origins, and copy the client DSN. Install [`@openrum/browser`](https://www.npmjs.com/package/@openrum/browser) from npm or load the SDK served directly by your Instance:
 
 ```html
 <script src="http://127.0.0.1:4173/api/v1/sdk/browser/0.1.3/openrum.min.js"></script>
@@ -85,17 +89,17 @@ Create a Project in the Console, add your application's origin to its allowed or
 </script>
 ```
 
-Replace the DSN with the value from your Project. For a deployed website, use your Instance's HTTPS SDK URL. See the [Browser SDK guide](https://openrum.netlify.app/docs/sdk/browser/) for asynchronous loading, framework integration and verification. A runnable React + Vite example is available in [examples/react-vite](examples/react-vite).
+Replace the DSN with the value from your Project. For a deployed website, use your Instance's HTTPS SDK URL or the npm package. See the [Browser SDK guide](https://openrum.netlify.app/docs/sdk/browser/) for asynchronous loading, framework integration and verification. A runnable React + Vite example is available in [examples/react-vite](examples/react-vite).
 
 ## Documentation
 
 | Task                               | Guide                                                                                                                                                                         |
 | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Choose an installation path        | [Getting started](https://openrum.netlify.app/docs/)                                                                                               |
-| Connect your frontend              | [Browser SDK](https://openrum.netlify.app/docs/sdk/browser/) · [Next.js](https://openrum.netlify.app/docs/sdk/browser/nextjs/) · [Astro](https://openrum.netlify.app/docs/sdk/browser/astro/) |
-| Configure login                    | [Email, Google, GitHub, LDAP and OIDC (repository guide)](apps/site/src/content/docs/docs/getting-started/sign-in/index.mdx)                                                  |
+| Choose an installation path        | [Getting started](https://openrum.netlify.app/docs/)                                                                                                                          |
+| Connect your frontend              | [Browser SDK](https://openrum.netlify.app/docs/sdk/browser/) · [React](https://openrum.netlify.app/docs/sdk/browser/react/) · [Next.js](https://openrum.netlify.app/docs/sdk/browser/nextjs/) · [Astro](https://openrum.netlify.app/docs/sdk/browser/astro/) |
+| Configure login and email          | [Sign in (Email, Google, GitHub, LDAP, OIDC)](https://openrum.netlify.app/docs/getting-started/sign-in/) · [Email service](https://openrum.netlify.app/docs/self-hosting/email/) |
 | Deploy and operate an Instance     | [Self-hosting](https://openrum.netlify.app/docs/self-hosting/overview/) · [Backup and restore](https://openrum.netlify.app/docs/self-hosting/backup-restore/)                 |
-| Upload Source Maps                 | [Source Map integration](https://openrum.netlify.app/docs/sdk/source-maps/)                                                                                                   |
+| Upload Source Maps                 | [Source Map integration](https://openrum.netlify.app/docs/sdk/source-maps/) · [CLI reference](https://openrum.netlify.app/docs/reference/cli/)                                |
 | Configure services and SDK options | [Configuration reference](https://openrum.netlify.app/docs/reference/configuration/) · [SDK options](https://openrum.netlify.app/docs/reference/sdk-options/)                 |
 
 ## Architecture
@@ -104,7 +108,7 @@ The TypeScript Browser SDK sends Events through Go Ingest, Kafka and the Consume
 
 | Component                             | Role                                                         |
 | ------------------------------------- | ------------------------------------------------------------ |
-| React, TypeScript, Vite and shadcn/ui | Console and project analysis                                 |
+| React, TypeScript, Vite and daisyUI   | Console and project analysis                                 |
 | Go API, Ingest, Consumer and Worker   | Authentication, event intake, processing and background jobs |
 | ClickHouse                            | Events and analytical queries                                |
 | PostgreSQL                            | Users, Projects and configuration                            |
@@ -128,6 +132,67 @@ This runs the API and Console from source, with infrastructure and pipeline serv
 Bug reports, documentation, tests and code are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md), discuss substantial changes in [GitHub Issues](https://github.com/open-rum/openrum/issues), and run `pnpm run check` before opening a pull request. For documentation changes, also run `pnpm site:check`.
 
 Report vulnerabilities privately using the [security reporting guide](https://openrum.netlify.app/docs/self-hosting/security/vulnerability-reporting/).
+
+## Packages and releases
+
+OpenRUM publishes four independently versioned release targets:
+
+| Artifact | Latest version | Tag format | Links | Purpose |
+| --- | --- | --- | --- | --- |
+| **OpenRUM Product** | [![Release](https://img.shields.io/github/v/release/open-rum/openrum?filter=v*&label=release)](https://github.com/open-rum/openrum/releases) | `v*` | [Releases](https://github.com/open-rum/openrum/releases) · [Container image](https://github.com/open-rum/openrum/pkgs/container/openrum) · [Helm chart](https://github.com/open-rum/openrum/pkgs/container/charts%2Fopenrum) · [Deploy guide](https://openrum.netlify.app/docs/getting-started/production-deployment/) | Go backend services (`api`, `ingest`, `consumer`, `worker`, `migrate`), React Console and bundled Browser SDK |
+| **`@openrum/browser`** | [![npm](https://img.shields.io/npm/v/@openrum/browser?label=npm)](https://www.npmjs.com/package/@openrum/browser) | `browser-v*` | [npm](https://www.npmjs.com/package/@openrum/browser) · [Source](packages/browser-sdk) · [README](packages/browser-sdk/README.md) · [Docs](https://openrum.netlify.app/docs/sdk/browser/) | Lightweight Browser RUM SDK for errors, Web Vitals, APIs, logs and user analytics |
+| **`@openrum/sourcemap`** | [![npm](https://img.shields.io/npm/v/@openrum/sourcemap?label=npm)](https://www.npmjs.com/package/@openrum/sourcemap) | `sourcemap-v*` | [npm](https://www.npmjs.com/package/@openrum/sourcemap) · [Source](packages/sourcemap) · [README](packages/sourcemap/README.md) · [Docs](https://openrum.netlify.app/docs/sdk/source-maps/) | Source Map upload library and Vite plugin (`@openrum/sourcemap/vite`) |
+| **`@openrum/cli`** | [![npm](https://img.shields.io/npm/v/@openrum/cli?label=npm)](https://www.npmjs.com/package/@openrum/cli) | `cli-v*` | [npm](https://www.npmjs.com/package/@openrum/cli) · [Source](packages/cli) · [README](packages/cli/README.md) · [Docs](https://openrum.netlify.app/docs/reference/cli/) | `openrum` CLI for uploading Source Maps in CI and driving the local dev stack |
+
+### Versioning policy
+
+- **Semantic Versioning (`0.x.y` Alpha):** All targets follow SemVer. During `0.x` Alpha, `minor` bumps (`0.x.0`) may include breaking API or schema changes (marked with `!` / `BREAKING CHANGE` in release notes), while `patch` bumps (`0.x.y`) deliver fixes and backwards-compatible features. Strict major-version guarantees begin at `1.0.0`.
+- **Independent release cadence:** Each target only advances its version when its own files change, so `@openrum/browser`, `@openrum/cli`, `@openrum/sourcemap` and the Product image/Helm chart do not need to share the exact same version number.
+- **Compatibility:** SDK telemetry and Source Map uploads communicate over versioned HTTP contracts; PostgreSQL and ClickHouse migrations follow an Expand-First policy for safe upgrades and rollbacks. See [releasing.md](docs/operations/releasing.md) for the release process.
+
+## OpenRUM CLI
+
+### Application projects (`@openrum/cli`)
+
+Install `@openrum/cli` in a web project or CI pipeline to upload hidden Source Maps to a Release:
+
+```sh
+pnpm add -D @openrum/cli
+
+OPENRUM_BASE_URL=https://rum.example.com \
+OPENRUM_PROJECT_ID=00000000-0000-4000-8000-000000000000 \
+OPENRUM_RELEASE=storefront@1.8.0 \
+OPENRUM_UPLOAD_TOKEN=orut_... \
+pnpm exec openrum sourcemaps upload --out-dir dist --url-prefix static/app/
+```
+
+| Command | Description |
+| --- | --- |
+| `openrum sourcemaps upload [options]` | Upload hidden `.map` files from a build directory to an OpenRUM Release and strip `sourceMappingURL` comments |
+| `openrum sourcemaps upload --help` | Print all Source Map upload flags and corresponding `OPENRUM_*` environment variables |
+| `openrum --version` | Print the installed CLI version |
+| `openrum help` | Show CLI usage |
+
+See the [CLI reference](https://openrum.netlify.app/docs/reference/cli/) for every option and CI examples.
+
+### Repository local stack (`pnpm openrum`)
+
+Inside a clone of this repository, `pnpm openrum <command>` runs the Go stack manager (`cmd/openrum`) using `deploy/compose/.env` (falling back to `.env.example`):
+
+| Command | Description |
+| --- | --- |
+| `pnpm openrum dev` | Run API and Console from host source; run Postgres, ClickHouse, Kafka, Redis and pipeline services in containers |
+| `pnpm openrum up` | Run every service in containers (closer to production deployment) and wait for readiness |
+| `pnpm openrum status` | Show container/host process status and health readiness |
+| `pnpm openrum logs [service]` | Follow logs for all services or a single service |
+| `pnpm openrum restart <service>` | Restart one service |
+| `pnpm openrum stop` | Stop everything while keeping containers and database volumes |
+| `pnpm openrum down` | Remove containers while keeping database volumes |
+| `pnpm openrum reset [--yes]` | Remove containers and delete every local database volume |
+| `pnpm openrum reset-password --list-admins` | List instance owner/admin email addresses directly from PostgreSQL |
+| `pnpm openrum reset-password --email <email>` | Reset an account password directly in PostgreSQL and revoke all active sessions |
+
+In Docker Compose or Kubernetes deployments, run the same recovery command directly inside the API container: `/app/api reset-password --list-admins` or `/app/api reset-password --email <email>`.
 
 ## License
 
