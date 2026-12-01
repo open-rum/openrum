@@ -1,0 +1,29 @@
+name: Feature request
+description: Suggest an improvement or new capability for OpenRUM.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Share the problem you are trying to solve and how a change would help. Keep suggestions concrete and free of production data.
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What you want and the situations where it would help.
+      placeholder: |
+        Use case:
+        Proposed change:
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Optional OpenRUM version or deployment context. Do not include Instance URLs or account details.
+      placeholder: |
+        - OpenRUM: v0.1.4
+        - Deployment: Docker / Kubernetes / local
+    validations:
+      required: false
