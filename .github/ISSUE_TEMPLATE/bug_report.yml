@@ -1,0 +1,38 @@
+name: Bug report
+description: Report unexpected behaviour in OpenRUM.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Please do not include production event payloads, write keys, session cookies, or customer data.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened
+      description: Describe the problem and the steps to reproduce it.
+      placeholder: |
+        1. …
+        2. …
+        3. …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+      description: What you expected to happen instead.
+    validations:
+      required: false
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OpenRUM version, deployment mode, and browser or OS if relevant. Do not include Instance URLs or account details.
+      placeholder: |
+        - OpenRUM: v0.1.4
+        - Deployment: Docker / Kubernetes / local
+        - Browser / OS: Chrome on macOS
+    validations:
+      required: false
