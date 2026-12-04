@@ -1,0 +1,66 @@
+---
+title: Compared with GA4
+description: Feature-by-feature comparison between OpenRUM and Google Analytics 4, plus three intentional architectural differences to know before migrating.
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+
+The matrix below covers capabilities product teams routinely rely on. **Partial** means the capability exists with narrower scope, explained in the notes.
+
+| GA4 capability | OpenRUM | Notes |
+| --- | --- | --- |
+| Automatic `page_view` | ✅ | SPA route transitions are separated into `navigation` |
+| Automatic click capture | ✅ | `ui.click` with strict structural schema and no text capture |
+| Auto scroll / downloads / outbound clicks / site search / video | ❌ | Emit explicit custom events when needed |
+| Custom events | ✅ | `captureEvent()` |
+| Event parameters | ✅ | `attributes` (≤ 20), queryable as `property:<key>` dimensions |
+| Numeric parameters | ✅ | `measurements` (≤ 20): sum, estimated sum, avg, min, max, P50, P90 |
+| Key events / conversions | ❌ | No dedicated conversion flag; final funnel step is the closest equivalent |
+| Funnel exploration | ✅ | 2–5 steps, session-scoped, open sequence |
+| Path exploration | ⚠️ Partial | Anchored at session start only; no reverse paths from an end event |
+| Cohort / retention | ⚠️ Partial | Weekly cohorts only, keyed by anonymous visitor ID |
+| Saved segments & audiences | ❌ | Single split dimension per query; no saved audiences |
+| User properties | ❌ | Context tags exist for debugging but are not behavior dimensions |
+| User-ID reporting | ⚠️ Partial | `setUser()` is stored on events, but behavior aggregates count anonymous IDs |
+| UTM / ad attribution | ❌ | Query strings are stripped during normalization; `source` is referrer domain only |
+| Channel groupings | ❌ | No direct / organic / paid classifier beyond referrer hostname |
+| Realtime reports | ⚠️ Partial | Data freshness is surfaced (typically under 2 minutes), with no dedicated live view |
+| E-commerce reports | ⚠️ Partial | Revenue and AOV work via `measurements`, without a product-item schema |
+| DebugView | ⚠️ Partial | Event sample inspection shows recent raw events for any event name |
+| Full data export | ✅ | You own ClickHouse and can query it directly |
+| Retention governance | ✅ | Per-project raw and aggregate TTLs with physical deletion |
+| Cookie-free & self-hosted | ✅ | Anonymous ID, no raw input capture, your own infrastructure |
+
+## Three differences to know before migrating
+
+### 1. What measurement aggregations cover
+
+Every measurement key computes sum, sample-estimated sum, average, min, max, P50 and P90, and can be split by any active dimension including `property:<key>` (such as revenue by payment method).
+
+Two constraints apply: measurement aggregations only ingest **custom events**, and materialized views cannot backfill history—events stored before the measurement migration do not appear in measurement aggregates.
+
+### 2. Identified users do not merge cross-device behavior counts
+
+Calling `setUser()` writes `user_id` onto subsequent events so you can search logs, sessions and errors by account ID. However, `uniqueUsers`, retention cohorts and funnels all count **anonymous visitor IDs**. One person visiting from both a phone and a laptop counts as two visitors in behavior reports.
+
+### 3. Ad attribution is omitted by design
+
+<Aside type="note" title="Intentional privacy boundary">
+  Query strings are stripped during normalization before storage, so parameters like `utm_source` never reach the database and `source` reflects the referrer domain only. This is a deliberate privacy boundary—if your team depends on paid-ad attribution, pair OpenRUM with dedicated marketing attribution rather than expecting UTM funnels here.
+</Aside>
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Behavior analytics"
+    description="Learn the exact event kinds, dimensions and metrics OpenRUM supports."
+    href="/docs/product/analytics/"
+  />
+  <LinkCard
+    title="Instrumentation recipes"
+    description="See practical patterns for tracking sign-ups, checkout revenue and feature adoption."
+    href="/docs/product/analytics/instrumentation/"
+  />
+</CardGrid>

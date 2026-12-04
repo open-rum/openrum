@@ -16,10 +16,12 @@ export function IssueBulkBar({
   project,
   selected,
   onClear,
+  onMockApply,
 }: {
   project: Project;
   selected: IssuesResponse["issues"];
   onClear: () => void;
+  onMockApply?: (patch: Patch) => void;
 }) {
   const queryClient = useQueryClient();
   const members = useQuery({
@@ -35,6 +37,13 @@ export function IssueBulkBar({
     },
     onError: () => toast.error("批量更新失败，请稍后重试"),
   });
+  const apply = (patch: Patch) => {
+    if (onMockApply) {
+      onMockApply(patch);
+      return;
+    }
+    mutation.mutate(patch);
+  };
   const busy = mutation.isPending;
   return (
     <div className="issue-bulk-bar" role="toolbar" aria-label="批量操作">
@@ -43,7 +52,7 @@ export function IssueBulkBar({
         type="button"
         className="btn btn-sm btn-primary"
         disabled={busy}
-        onClick={() => mutation.mutate({ status: "resolved" })}
+        onClick={() => apply({ status: "resolved" })}
       >
         <CheckIcon className="size-4" aria-hidden="true" />
         标记解决
@@ -52,7 +61,7 @@ export function IssueBulkBar({
         type="button"
         className="btn btn-sm"
         disabled={busy}
-        onClick={() => mutation.mutate({ status: "ignored" })}
+        onClick={() => apply({ status: "ignored" })}
       >
         <EyeOffIcon className="size-4" aria-hidden="true" />
         忽略
@@ -61,7 +70,7 @@ export function IssueBulkBar({
         type="button"
         className="btn btn-sm"
         disabled={busy}
-        onClick={() => mutation.mutate({ status: "unresolved" })}
+        onClick={() => apply({ status: "unresolved" })}
       >
         <RotateCcwIcon className="size-4" aria-hidden="true" />
         重新打开
@@ -88,7 +97,7 @@ export function IssueBulkBar({
                 type="button"
                 onClick={() => {
                   close();
-                  mutation.mutate({ assigneeUserId: "" });
+                  apply({ assigneeUserId: "" });
                 }}
               >
                 未分配
@@ -100,7 +109,7 @@ export function IssueBulkBar({
                   type="button"
                   onClick={() => {
                     close();
-                    mutation.mutate({ assigneeUserId: member.userId });
+                    apply({ assigneeUserId: member.userId });
                   }}
                 >
                   <MemberLabel member={member} />

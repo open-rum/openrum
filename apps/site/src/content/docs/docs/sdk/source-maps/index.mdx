@@ -17,19 +17,21 @@ Release, and verify one mapped error. How you upload depends on the build tool:
 
 <CardGrid>
   <LinkCard
-    title="React (Vite)"
+    title="Vite (React, Vue, Astro)"
     description="Upload automatically during vite build with the @openrum/sourcemap plugin."
     href="/docs/sdk/source-maps/react/"
   />
   <LinkCard
     title="Next.js"
-    description="Have Next emit Source Maps, then run openrum sourcemaps upload after next build."
+    description="Have Next emit Source Maps in CI, then run openrum sourcemaps upload after next build."
     href="/docs/sdk/source-maps/nextjs/"
   />
 </CardGrid>
 
 Other build tools (webpack, Rollup and so on) can follow the Next.js page and upload with the
-command line.
+command line. If you want to verify mapping before wiring CI, you can also register a Release on
+**Settings → Project → Source Map** and drag `.map` files (or a build folder) directly into the
+upload area.
 
 <Aside type="note" title="Object storage is required">
   Core monitoring works without object storage. Source Map upload and mapping need an OSS or
@@ -104,8 +106,7 @@ Browser SDK must receive exactly the same values. Set both from one CI variable 
 
 - Open **Settings → Project → Source Map** and select the Release. The badge shows how many of the
   uploaded files are ready.
-- Use the match tester: enter a generated-code frame URL, line and column from a production error
-  and confirm it maps to the expected source file and line.
+- Use the match tester: paste a minified stack frame line (for example `at fn (https://…/app.js:1:48213)`) or enter the script URL, line and column to confirm it maps to the expected source file and line. Jumping from an unmapped error in **Errors** pre-fills the Release and frame automatically.
 - Trigger a known error in a deployed build and open it from **Errors**. The mapped stack keeps the
   generated frame and adds the source path, line and column; frames that cannot be mapped show a
   reason, see [Why a frame is not mapped](#why-a-frame-is-not-mapped).
@@ -141,9 +142,11 @@ relative to the build output directory.
 | `https://cdn.example.com/static/app/assets/index-abc.js`  | `dist/assets/index-abc.js.map`       | `static/app/`   | `static/app/assets/index-abc.js.map` |
 | `https://shop.example.com/_next/static/chunks/app-abc.js` | `.next/static/chunks/app-abc.js.map` | `_next/static/` | `_next/static/chunks/app-abc.js.map` |
 
-Set `urlPrefix` when the site is served from a sub-path or its assets live on a CDN. Slashes are
-normalized, and only the path of a full URL is kept. Framework-specific values are on the
-[React (Vite)](/docs/sdk/source-maps/react/) and [Next.js](/docs/sdk/source-maps/nextjs/) pages. When
+Set `urlPrefix` when the site is served from a sub-path or its assets live on a CDN. A quick rule
+of thumb: take any script URL from your browser's DevTools or an error stack, drop the origin and
+the file's path relative to `outDir`, and whatever path segment remains in between is `urlPrefix`.
+Slashes are normalized, and only the path of a full URL is kept. Framework-specific values are on the
+[Vite (React, Vue, Astro)](/docs/sdk/source-maps/react/) and [Next.js](/docs/sdk/source-maps/nextjs/) pages. When
 a frame shows `missing_artifact`, first compare the frame URL's path with the uploaded names.
 
 ## Re-run builds and upload late

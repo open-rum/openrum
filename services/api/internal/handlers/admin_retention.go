@@ -264,6 +264,8 @@ var retentionProductTables = []retentionTableDefinition{
 	{table: "api_metrics_1m_local", timeColumn: "bucket", expiryColumn: "aggregate_expires_at", bucketSeconds: 60},
 	{table: "issue_metrics_5m_local", timeColumn: "bucket", expiryColumn: "aggregate_expires_at", bucketSeconds: 300},
 	{table: "behavior_metrics_1m_local", timeColumn: "bucket", expiryColumn: "aggregate_expires_at", bucketSeconds: 60},
+	{table: "performance_metrics_1m_local", timeColumn: "bucket", expiryColumn: "aggregate_expires_at", bucketSeconds: 60},
+	{table: "session_metrics_1h_local", timeColumn: "bucket", expiryColumn: "aggregate_expires_at", bucketSeconds: 3600},
 }
 
 func (source *SQLRetentionPreviewSource) Plan(ctx context.Context, projectID uuid.UUID, rawDays, aggregateDays int) (metadata.RetentionPlan, error) {

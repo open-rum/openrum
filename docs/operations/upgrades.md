@@ -1,5 +1,9 @@
 # OpenRUM upgrades and rollback
 
+## Where to see the running version
+
+Every signed-in Console user can see the running Product version in the account menu. Instance Owners and Admins also see a quiet upgrade hint there and on **Settings → Instance overview** when GitHub Releases publishes a newer `v*` Product tag. The overview links to the Release Notes and this guide. Disable the check with `OPENRUM_UPDATE_CHECK_ENABLED=false` when the Instance must not reach GitHub; see [Security and privacy defaults](/docs/self-hosting/security/privacy/).
+
 ## Compatibility contract
 
 OpenRUM applies PostgreSQL and ClickHouse migrations in a Helm `pre-install,pre-upgrade` Job before rolling application pods. Every migration in a normal release must be expand-first: additive columns/tables and readers that tolerate both N-1 and N schemas. Destructive cleanup is deferred until all N-1 pods have been retired for at least one release.
@@ -15,6 +19,15 @@ Application images must provide `/bin/sh`; the chart's five-second `preStop` dra
 3. Upgrade with `helm upgrade openrum oci://ghcr.io/open-rum/charts/openrum --version X.Y.Z --namespace openrum --atomic --wait --timeout 15m -f values.production.yaml`. Always pin `--version`; a local checkout of `deploy/helm/openrum` is for development only.
 4. Confirm the migration Job completed, every Deployment is available, Kafka lag returns to baseline, and `helm test openrum --namespace openrum` succeeds.
 5. Keep SDK ingest checks running throughout the rollout; abort if acceptance drops or P99 crosses the agreed budget.
+
+## Materialized view migrations and historical backfill
+
+Some releases add new ClickHouse materialized views and rollup tables (for example, `performance_metrics_1m` and `session_metrics_1h`) so high-frequency Console pages stop scanning raw `rum_events`. Keep three operational rules in mind when upgrading an existing Instance:
+
+1. **Always finish migrations before starting the new API**: Helm enforces this via its `pre-upgrade` Job; single-host Docker Compose operators must run `migrate` before bringing up the new `api` container, or endpoints that read the new rollup tables will fail.
+2. **Materialized views capture new writes only**: ClickHouse does not retroactively populate a new rollup table from rows already stored in `rum_events_local`. Immediately after an upgrade, historical windows before the upgrade timestamp may appear empty on affected pages (such as **Performance** or **Sessions**) while newly ingested events populate normally.
+3. **Backfill in bounded time slices if you need continuous history**: Verify ClickHouse free disk headroom first (new rollups typically add 30–40% relative to retained `rum_events_local`), confirm migration status, and run one-time `INSERT INTO <rollup>_local SELECT ... FROM rum_events_local WHERE timestamp >= ... AND timestamp < ...` batches day-by-day or hour-by-hour so a single backfill query never exceeds ClickHouse memory limits. Preserve `max(aggregate_expires_at)` in the `SELECT` so each Project's retention policy stays intact.
+4. **Restart ClickHouse when server config changes**: If the release also updates ClickHouse server settings (such as memory guardrails in `openrum-cluster.xml`), schedule a ClickHouse restart during the maintenance window so the new limits take effect.
 
 ## Application rollback
 

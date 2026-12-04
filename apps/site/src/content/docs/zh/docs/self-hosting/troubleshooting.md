@@ -35,7 +35,7 @@ docker compose -f deploy/compose/docker-compose.yml logs --tail=100 api ingest c
 
 | 现象 | 可能原因 | 下一步 |
 | --- | --- | --- |
-| 行为图表为空 | 尚未收到事件，或 ClickHouse 异常 | 通过示例应用或本地“造数据”发送测试事件，并检查 Consumer/ClickHouse |
+| 行为图表为空 | 尚未收到事件，或 ClickHouse 异常 | 通过示例应用或本地“测试数据生成器”发送测试事件，并检查 Consumer/ClickHouse |
 | 会话没有错误 | 该会话确实无错误事件 | 在会话列表中筛选包含错误的会话 |
 | Issue 无源码栈 | 未配置对象存储，或没有与栈帧匹配的 Artifact | 参见 [Source Map 上传失败](#source-map-上传失败) |
 | API 面板为空 | 未捕获 fetch/XHR 或采样关闭 | 从示例应用触发请求 |
@@ -65,6 +65,14 @@ docker compose -f deploy/compose/docker-compose.yml logs --tail=100 api ingest c
 - **`ambiguous_artifact`**，或 Source Map 上传到了另一个 Release：SDK 的 `release` 和 `dist` 必须与插件使用的值完全一致。
 
 缺失的 Artifact 变为可用后，近 7 天内的错误会自动重新还原，因此修复上传也会修复近期事件。
+
+## 生产运行常见问题
+
+| 现象 | 可能原因 | 下一步 |
+| --- | --- | --- |
+| 升级后 **Performance** 或 **Sessions** 在升级前的历史窗口为空，但新流量正常显示 | 新版本新增了 ClickHouse 物化视图（`performance_metrics_1m` / `session_metrics_1h`），默认只捕获迁移后的增量写入 | 确认迁移已完成，然后按时间窗分批回填历史数据；见[升级](/zh/docs/self-hosting/upgrades/#物化视图迁移与历史数据回填) |
+| 查询报 ClickHouse `MEMORY_LIMIT_EXCEEDED`（`code 241`） | Mark/Index 缓存未设上限、高开销 `system.*_log` 堆积，或读写并发下存在重扫描 | 检查 ClickHouse 内存护栏并用 `system.query_log` 定位重查询；见 [ClickHouse 运行手册](/zh/docs/self-hosting/clickhouse/#内存压力与慢查询排查) |
+| 控制台横幅提示存储压力降采样或写入硬停 | ClickHouse 剩余磁盘空间低于配置的告警/降采样/硬停阈值 | 扩容 ClickHouse 数据卷或在实例设置中执行预览后的紧急清理；见[存储压力](/zh/docs/self-hosting/storage-pressure/) |
 
 ## 仍无法解决
 

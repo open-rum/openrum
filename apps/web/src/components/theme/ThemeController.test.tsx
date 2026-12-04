@@ -36,6 +36,26 @@ describe("ThemeController", () => {
     expect(window.localStorage.getItem("openrum-theme")).toBe("amber-dark");
     expect(screen.getByRole("button", { name: "切换主题，当前为 Amber Dark" })).toBeTruthy();
 
+    await user.click(screen.getByRole("button", { name: "Amber Light", hidden: true }));
+    expect(document.documentElement.dataset.theme).toBe("amber-light");
+    expect(document.documentElement.classList.contains("dark")).toBe(false);
+
+    await user.click(screen.getByRole("button", { name: "Coral Dark", hidden: true }));
+    expect(document.documentElement.dataset.theme).toBe("coral-dark");
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+
+    await user.click(screen.getByRole("button", { name: "Coral Light", hidden: true }));
+    expect(document.documentElement.dataset.theme).toBe("coral-light");
+    expect(document.documentElement.classList.contains("dark")).toBe(false);
+
+    await user.click(screen.getByRole("button", { name: "Lime Dark", hidden: true }));
+    expect(document.documentElement.dataset.theme).toBe("lime-dark");
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+
+    await user.click(screen.getByRole("button", { name: "Lime Light", hidden: true }));
+    expect(document.documentElement.dataset.theme).toBe("lime-light");
+    expect(document.documentElement.classList.contains("dark")).toBe(false);
+
     await user.click(screen.getByRole("button", { name: "dracula", hidden: true }));
     expect(document.documentElement.dataset.theme).toBe("dracula");
     expect(document.documentElement.classList.contains("dark")).toBe(true);

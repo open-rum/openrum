@@ -145,14 +145,14 @@ function NoEvents({ projectId }: { projectId: string }) {
       <EmptyState
         icon={ListTreeIcon}
         title="当前范围没有事件"
-        description="放宽时间范围或清除筛选后重试；如果项目还没有上报，先接入 SDK，或在本地用「造数据」生成一批。"
+        description="放宽时间范围或清除筛选后重试；如果项目还没有上报，先接入 SDK，或在本地生成一批测试数据。"
         action={
           <div className="event-empty-actions">
             <Button asChild variant="outline" size="sm">
               <a href={`/projects/${encodeURIComponent(projectId)}/onboarding`}>接入 SDK</a>
             </Button>
             <Button asChild variant="ghost" size="sm">
-              <a href={`/projects/${encodeURIComponent(projectId)}/dev-data`}>造数据</a>
+              <a href={`/projects/${encodeURIComponent(projectId)}/dev-data`}>生成测试数据</a>
             </Button>
           </div>
         }

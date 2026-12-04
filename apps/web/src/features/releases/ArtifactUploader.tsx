@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useState, type DragEvent } from "react";
 import { FileUpIcon, FolderUpIcon, RefreshCwIcon, UploadCloudIcon, XIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import type { Release } from "@/lib/api/releases";
@@ -44,6 +45,7 @@ export function ArtifactUploader({
   remapWindowDays: number;
 }) {
   const [prefix, setPrefix] = useState("");
+  const [dragging, setDragging] = useState(false);
   const [selection, setSelection] = useState<{ files: SelectedFile[]; ignored: number }>();
   const upload = useArtifactUpload(projectId, release.id, maxBytes);
   const started = upload.items.length > 0;
@@ -56,40 +58,75 @@ export function ArtifactUploader({
     setSelection(selectedFilesFrom(list));
   }
 
-  return (
-    <section className="artifact-uploader" aria-label="上传 Source Map">
-      <div className="artifact-uploader__prefix">
-        <label>
-          <span>URL 路径前缀</span>
-          <Input
-            value={prefix}
-            placeholder="例如 static/app/，站点根目录留空"
-            disabled={upload.busy}
-            onChange={(event) => setPrefix(event.target.value)}
-          />
-        </label>
-        <p>
-          脚本 URL 中域名之后、构建目录之前的部分。匹配名 = 前缀 + 文件在构建目录中的相对路径，例如
-          脚本 <code>https://cdn.example.com/{normalizedPrefix}assets/index-abc123.js</code> 对应{" "}
-          <code data-testid="artifact-name-example">{artifactNameFor(EXAMPLE_PATH, prefix)}</code>。
-        </p>
-      </div>
+  function handleDragOver(event: DragEvent<HTMLDivElement>) {
+    if (disabled) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+    if (!dragging) setDragging(true);
+  }
 
-      <div className="artifact-drop">
-        <UploadCloudIcon />
-        <span>
-          <strong>选择构建目录或 .map 文件</strong>
-          <small>
-            选择文件夹时会保留子目录结构，只上传其中的 .map 文件；单个文件上限{" "}
-            {Math.floor((maxBytes ?? 64 * 1024 * 1024) / 1024 / 1024)} MiB。
+  function handleDragLeave(event: DragEvent<HTMLDivElement>) {
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+      setDragging(false);
+    }
+  }
+
+  function handleDrop(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    setDragging(false);
+    if (disabled) return;
+    pick(event.dataTransfer.files);
+  }
+
+  return (
+    <section className="flex flex-col gap-4" aria-label="上传 Source Map">
+      <Field>
+        <FieldLabel htmlFor="artifact-url-prefix">URL 路径前缀</FieldLabel>
+        <Input
+          id="artifact-url-prefix"
+          value={prefix}
+          placeholder="例如 static/app/，站点根目录留空"
+          disabled={upload.busy}
+          onChange={(event) => setPrefix(event.target.value)}
+        />
+        <FieldDescription className="text-xs leading-5">
+          脚本 URL 中域名之后、构建目录之前的部分。匹配名 = 前缀 + 文件在构建目录中的相对路径，例如
+          脚本{" "}
+          <code className="rounded-selector bg-base-200 px-1.5 py-0.5 font-mono text-xs break-all text-base-content">
+            https://cdn.example.com/{normalizedPrefix}assets/index-abc123.js
+          </code>{" "}
+          对应{" "}
+          <code
+            data-testid="artifact-name-example"
+            className="rounded-selector bg-base-200 px-1.5 py-0.5 font-mono text-xs break-all text-base-content"
+          >
+            {artifactNameFor(EXAMPLE_PATH, prefix)}
+          </code>
+          。
+        </FieldDescription>
+      </Field>
+
+      <div
+        className="flex flex-wrap items-center gap-4 rounded-box border border-dashed border-base-300 bg-base-200/50 p-4 transition-colors hover:border-primary/60 data-[dragging=true]:border-primary data-[dragging=true]:bg-primary/5"
+        data-dragging={dragging ? "true" : undefined}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+      >
+        <UploadCloudIcon className="size-6 shrink-0 text-base-content/70" aria-hidden="true" />
+        <span className="grid min-w-0 flex-1 gap-1">
+          <strong className="text-sm font-medium text-base-content">
+            拖放或选择构建目录 / .map 文件
+          </strong>
+          <small className="text-xs leading-5 text-base-content/70">
+            拖放 .map 文件或选择文件夹上传；选择文件夹时会保留子目录结构，只上传其中的 .map
+            文件，单个文件上限 {Math.floor((maxBytes ?? 64 * 1024 * 1024) / 1024 / 1024)} MiB。
           </small>
-          {disabledReason ? (
-            <small className="artifact-drop__blocked">{disabledReason}</small>
-          ) : null}
+          {disabledReason ? <small className="text-xs text-warning">{disabledReason}</small> : null}
         </span>
-        <div className="artifact-drop__actions">
-          <Button asChild variant="outline" aria-disabled={disabled || undefined}>
-            <label className={disabled ? "pointer-events-none opacity-50" : undefined}>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline" size="sm" aria-disabled={disabled || undefined}>
+            <label className={disabled ? "pointer-events-none opacity-50" : "cursor-pointer"}>
               <FolderUpIcon />
               选择文件夹
               <input
@@ -105,8 +142,8 @@ export function ArtifactUploader({
               />
             </label>
           </Button>
-          <Button asChild variant="outline" aria-disabled={disabled || undefined}>
-            <label className={disabled ? "pointer-events-none opacity-50" : undefined}>
+          <Button asChild variant="outline" size="sm" aria-disabled={disabled || undefined}>
+            <label className={disabled ? "pointer-events-none opacity-50" : "cursor-pointer"}>
               <FileUpIcon />
               选择文件
               <input
@@ -127,8 +164,8 @@ export function ArtifactUploader({
       </div>
 
       {selection ? (
-        <div className="upload-queue">
-          <header>
+        <div className="flex flex-col gap-3">
+          <header className="flex flex-wrap items-center justify-between gap-2 text-sm text-base-content/80">
             <p>
               {started ? (
                 <UploadSummary summary={upload.summary} />
@@ -137,10 +174,11 @@ export function ArtifactUploader({
               )}
               {selection.ignored ? `，忽略 ${selection.ignored} 个非 .map 文件` : ""}
             </p>
-            <div>
+            <div className="flex items-center gap-2">
               {!started ? (
                 <Button
                   type="button"
+                  size="sm"
                   disabled={disabled || !selection.files.length}
                   onClick={() => void upload.start(selection.files, prefix)}
                 >
@@ -151,6 +189,7 @@ export function ArtifactUploader({
               <Button
                 type="button"
                 variant="ghost"
+                size="sm"
                 disabled={upload.busy}
                 onClick={() => {
                   upload.clear();
@@ -162,7 +201,10 @@ export function ArtifactUploader({
               </Button>
             </div>
           </header>
-          <ol aria-label="上传队列">
+          <ol
+            className="max-h-90 divide-y divide-base-300 overflow-y-auto rounded-box border border-base-300 bg-base-100"
+            aria-label="上传队列"
+          >
             {started
               ? upload.items.map((item) => (
                   <UploadRow
@@ -173,17 +215,24 @@ export function ArtifactUploader({
                   />
                 ))
               : selection.files.map((file) => (
-                  <li key={file.relativePath}>
-                    <div className="upload-queue__name">
-                      <code>{artifactNameFor(file.relativePath, prefix)}</code>
-                      <small>{formatBytes(file.file.size)}</small>
+                  <li
+                    key={file.relativePath}
+                    className="flex flex-col items-start justify-between gap-2 px-3 py-2.5 sm:flex-row sm:items-center sm:gap-3"
+                  >
+                    <div className="grid min-w-0 flex-1 gap-0.5">
+                      <code className="font-mono text-xs break-all text-base-content">
+                        {artifactNameFor(file.relativePath, prefix)}
+                      </code>
+                      <small className="text-xs text-base-content/70">
+                        {formatBytes(file.file.size)}
+                      </small>
                     </div>
                     <Badge variant="secondary">待上传</Badge>
                   </li>
                 ))}
           </ol>
           {started && !upload.busy && (upload.summary.ready || upload.summary.skipped) ? (
-            <p className="upload-queue__note">
+            <p className="text-xs leading-5 text-base-content/70">
               {`已上传。近 ${remapWindowDays} 天内版本 ${release.version}${
                 release.dist ? `（dist ${release.dist}）` : " "
               }未能还原的错误会自动重新还原。`}
@@ -215,16 +264,21 @@ function UploadRow({
 }) {
   const percent = Math.round(item.progress * 100);
   return (
-    <li data-status={item.status}>
-      <div className="upload-queue__name">
-        <code>{item.artifactName}</code>
-        <small>{formatBytes(item.file.size)}</small>
+    <li
+      data-status={item.status}
+      className="flex flex-col items-start justify-between gap-2 px-3 py-2.5 sm:flex-row sm:items-center sm:gap-3"
+    >
+      <div className="grid min-w-0 flex-1 gap-1">
+        <code className="font-mono text-xs break-all text-base-content">{item.artifactName}</code>
+        <small className="text-xs text-base-content/70">{formatBytes(item.file.size)}</small>
         {item.status === "uploading" ? (
           <Progress value={percent} aria-label={`${item.artifactName} 上传进度`} />
         ) : null}
-        {item.error ? <p className="upload-queue__error">{item.error.message}</p> : null}
+        {item.error ? (
+          <p className="text-xs leading-5 whitespace-normal text-error">{item.error.message}</p>
+        ) : null}
       </div>
-      <div className="upload-queue__state">
+      <div className="flex shrink-0 items-center gap-2">
         <Badge
           variant={
             item.status === "ready"

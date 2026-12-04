@@ -52,10 +52,24 @@ describe("ThemeProvider", () => {
     expect(renderWith("system", true)).toBe("light/light/light");
   });
 
-  it("restores the amber theme as dark and can switch back to a light theme", () => {
-    expect(renderWith("amber-dark")).toBe("amber-dark/amber-dark/dark");
-    expect(document.documentElement.classList.contains("dark")).toBe(true);
-    expect(document.documentElement.style.colorScheme).toBe("dark");
+  it("restores the brand light and dark themes with matching color-scheme", () => {
+    const cases: Array<[string, "light" | "dark"]> = [
+      ["amber-light", "light"],
+      ["amber-dark", "dark"],
+      ["coral-light", "light"],
+      ["coral-dark", "dark"],
+      ["lime-light", "light"],
+      ["lime-dark", "dark"],
+    ];
+    for (const [name, mode] of cases) {
+      cleanup();
+      window.localStorage.clear();
+      document.documentElement.className = "";
+      delete document.documentElement.dataset.theme;
+      expect(renderWith(name)).toBe(`${name}/${name}/${mode}`);
+      expect(document.documentElement.classList.contains("dark")).toBe(mode === "dark");
+      expect(document.documentElement.style.colorScheme).toBe(mode);
+    }
     act(() => api!.setTheme("light"));
     expect(document.documentElement.classList.contains("dark")).toBe(false);
     expect(window.localStorage.getItem("openrum-theme")).toBe("light");

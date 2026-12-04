@@ -190,9 +190,9 @@ describe("analysis time filter", () => {
     );
     render(<ContextProbe />);
 
-    expect(screen.getByTestId("range-label").textContent).toMatch(/^最近 6 小时/);
+    expect(screen.getByTestId("range-label").textContent).toBe("最近 6 小时");
     fireEvent.click(screen.getByRole("button", { name: "Apply custom range" }));
-    expect(screen.getByTestId("range-label").textContent).not.toMatch(/^最近 6 小时/);
+    expect(screen.getByTestId("range-label").textContent).toMatch(/^自定义.+–.+/);
     act(() => vi.advanceTimersByTime(3 * 60_000));
     expect(screen.getByTestId("range-to").textContent).toBe("2026-09-30T10:00:00.000Z");
     expect(new URL(window.location.href).searchParams.has("timePreset")).toBe(false);

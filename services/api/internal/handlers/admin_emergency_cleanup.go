@@ -332,6 +332,7 @@ func (planner *SQLEmergencyCleanupPlanner) Plan(
 		FROM system.parts
 		WHERE database=currentDatabase() AND active AND table IN
 		('event_stack_mappings_local','behavior_metrics_1m_local','measurement_metrics_1m_local',
+		 'performance_metrics_1m_local','session_metrics_1h_local',
 		 'usage_metrics_1h_local','usage_records_local','api_metrics_1m_local',
 		 'issue_metrics_5m_local','project_metrics_1m_local','rum_events_local')
 		GROUP BY table,partition,partition_id ORDER BY min(min_time),project_id,table`)

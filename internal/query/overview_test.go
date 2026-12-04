@@ -177,7 +177,14 @@ func truncateOverviewTables(t *testing.T, ctx context.Context, database interfac
 	ExecContext(context.Context, string, ...any) (sql.Result, error)
 }) {
 	t.Helper()
-	for _, table := range []string{"rum_events_local", "project_metrics_1m_local", "api_metrics_1m_local", "issue_metrics_5m_local"} {
+	for _, table := range []string{
+		"rum_events_local",
+		"project_metrics_1m_local",
+		"api_metrics_1m_local",
+		"issue_metrics_5m_local",
+		"performance_metrics_1m_local",
+		"session_metrics_1h_local",
+	} {
 		if _, err := database.ExecContext(ctx, "TRUNCATE TABLE "+table); err != nil {
 			t.Fatal(err)
 		}

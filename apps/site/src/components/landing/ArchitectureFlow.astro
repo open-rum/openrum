@@ -1,0 +1,186 @@
+---
+interface Props {
+  zh: boolean;
+}
+
+const { zh } = Astro.props;
+
+const copy = zh
+  ? {
+      lanes: ["写入路径", "查询路径"],
+      supportLabel: "辅助服务",
+      flowLabel:
+        "数据流：浏览器 SDK 上报到 Ingest，经 Kafka 缓冲，由 Consumer 写入 ClickHouse，控制台通过 API 查询。Ingest 用 Redis 做限流计数，API 从 PostgreSQL 读取项目与配置。",
+      writeNodes: [
+        ["Browser SDK", "采集"],
+        ["Ingest", "接收"],
+        ["Kafka", "缓冲"],
+        ["Consumer", "批量写入"],
+        ["ClickHouse", "列式存储"],
+      ],
+      queryNodes: [
+        ["API", "查询"],
+        ["控制台", "可视化"],
+      ],
+      supportNodes: [
+        ["Redis", "限流计数"],
+        ["PostgreSQL", "项目与配置"],
+      ],
+    }
+  : {
+      lanes: ["Write path", "Query path"],
+      supportLabel: "Supporting services",
+      flowLabel:
+        "Data flow: the Browser SDK sends to Ingest, Kafka buffers it, the Consumer writes to ClickHouse, and the Console queries it through the API. Ingest keeps rate-limit counters in Redis, and the API reads projects and settings from PostgreSQL.",
+      writeNodes: [
+        ["Browser SDK", "Capture"],
+        ["Ingest", "Receive"],
+        ["Kafka", "Buffer"],
+        ["Consumer", "Batch write"],
+        ["ClickHouse", "Columnar storage"],
+      ],
+      queryNodes: [
+        ["API", "Query"],
+        ["Console", "Explore"],
+      ],
+      supportNodes: [
+        ["Redis", "Rate-limit counters"],
+        ["PostgreSQL", "Projects and settings"],
+      ],
+    };
+
+const mobileFlow = [
+  ...copy.writeNodes.map(([name, role]) => ({ name, role, query: false })),
+  ...copy.queryNodes.map(([name, role]) => ({ name, role, query: true })),
+];
+---
+
+<figure class="lp-arch lp-reveal">
+  <svg class="lp-arch-wide" viewBox="0 0 1000 284" aria-hidden="true">
+    <defs>
+      <pattern id="lp-arch-grid" width="20" height="20" patternUnits="userSpaceOnUse">
+        <circle class="lp-arch-dot" cx="1" cy="1" r="1"></circle>
+      </pattern>
+      <radialGradient id="lp-arch-fade" cx="50%" cy="50%" r="55%">
+        <stop offset="45%" stop-color="white" stop-opacity="1"></stop>
+        <stop offset="100%" stop-color="white" stop-opacity="0"></stop>
+      </radialGradient>
+      <mask id="lp-arch-grid-mask">
+        <rect width="1000" height="284" fill="url(#lp-arch-fade)"></rect>
+      </mask>
+    </defs>
+
+    <rect
+      class="lp-arch-grid"
+      width="1000"
+      height="284"
+      fill="url(#lp-arch-grid)"
+      mask="url(#lp-arch-grid-mask)"></rect>
+
+    <text class="lp-arch-lane" x="10" y="34">{copy.lanes[0]}</text>
+    <text class="lp-arch-lane lp-arch-lane-query" x="728" y="182">{copy.lanes[1]}</text>
+
+    <!-- Base tracks: write (L->R), query (ClickHouse -> API -> Console, L->R), support (short direct links) -->
+    <path class="lp-track" d="M 80 90 H 920"></path>
+    <path
+      class="lp-track"
+      d="M 920 124 V 150 Q 920 160 910 160 H 720 Q 710 160 710 170 V 196 M 780 230 H 850"></path>
+    <path class="lp-track lp-track-support" d="M 290 124 V 196 M 570 230 H 640"></path>
+
+    <!-- Luminous sweeping pulse beams (tail -> core -> glowing leading tip) -->
+    <path class="lp-beam lp-beam-write lp-beam-tail" d="M 80 90 H 920"></path>
+    <path class="lp-beam lp-beam-write lp-beam-core" d="M 80 90 H 920"></path>
+    <path class="lp-beam lp-beam-write lp-beam-head" d="M 80 90 H 920"></path>
+    <path
+      class="lp-beam lp-beam-query lp-beam-tail"
+      d="M 920 124 V 150 Q 920 160 910 160 H 720 Q 710 160 710 170 V 230 H 920"></path>
+    <path
+      class="lp-beam lp-beam-query lp-beam-core"
+      d="M 920 124 V 150 Q 920 160 910 160 H 720 Q 710 160 710 170 V 230 H 920"></path>
+    <path
+      class="lp-beam lp-beam-query lp-beam-head"
+      d="M 920 124 V 150 Q 920 160 910 160 H 720 Q 710 160 710 170 V 230 H 920"></path>
+    <path class="lp-stream lp-stream-support" d="M 290 124 V 196 M 570 230 H 640"></path>
+
+    <!-- Supporting service nodes -->
+    {
+      copy.supportNodes.map(([name, role], index) => (
+        <g class="lp-node lp-node-support" transform={`translate(${220 + index * 210} 196)`}>
+          <rect width="140" height="68" rx="14" />
+          <circle cx="16" cy="16" r="3" />
+          <text class="lp-node-name" x="70" y="30">
+            {name}
+          </text>
+          <text class="lp-node-role" x="70" y="50">
+            {role}
+          </text>
+        </g>
+      ))
+    }
+
+    <!-- Write path nodes (left to right) -->
+    {
+      copy.writeNodes.map(([name, role], index) => (
+        <g
+          class:list={["lp-node", "lp-node-write", index === 4 && "lp-node-hub"]}
+          style={`--pulse-i: ${index};`}
+          transform={`translate(${10 + index * 210} 56)`}
+        >
+          <rect width="140" height="68" rx="14" />
+          <circle cx="16" cy="16" r="3" />
+          <text class="lp-node-name" x="70" y="30">
+            {name}
+          </text>
+          <text class="lp-node-role" x="70" y="50">
+            {role}
+          </text>
+        </g>
+      ))
+    }
+
+    <!-- Query path nodes (left to right: API -> Console) -->
+    {
+      copy.queryNodes.map(([name, role], index) => (
+        <g
+          class="lp-node lp-node-query"
+          style={`--pulse-i: ${index};`}
+          transform={`translate(${640 + index * 210} 196)`}
+        >
+          <rect width="140" height="68" rx="14" />
+          <circle cx="16" cy="16" r="3" />
+          <text class="lp-node-name" x="70" y="30">
+            {name}
+          </text>
+          <text class="lp-node-role" x="70" y="50">
+            {role}
+          </text>
+        </g>
+      ))
+    }
+  </svg>
+
+  <ol class="lp-arch-narrow" aria-label={copy.flowLabel}>
+    {
+      mobileFlow.map(({ name, role, query }) => (
+        <li class={query ? "lp-query" : undefined}>
+          <b>{name}</b>
+          <span>{role}</span>
+        </li>
+      ))
+    }
+  </ol>
+
+  <div class="lp-arch-support" aria-hidden="true">
+    <small>{copy.supportLabel}</small>
+    {
+      copy.supportNodes.map(([name, role]) => (
+        <div>
+          <b>{name}</b>
+          <span>{role}</span>
+        </div>
+      ))
+    }
+  </div>
+
+  <figcaption class="sr-only">{copy.flowLabel}</figcaption>
+</figure>

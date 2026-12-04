@@ -1,0 +1,63 @@
+---
+title: Connect Feishu / Lark
+description: Send OpenRUM alert cards with direct diagnostic links to a Feishu or Lark group chat using a custom bot.
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
+
+Alerts are delivered to your group chat as rich cards containing the project, environment, metric, observed value, threshold, evaluation window and a **Go to diagnostics** button back to the Console.
+
+## Setup steps
+
+<Steps>
+
+1. **Add a custom bot in your Feishu / Lark group**
+
+   In your group chat, open **Settings → Bots → Add Bot → Custom Bot**. Name it (for example `OpenRUM`) and copy its **Webhook URL** (such as `https://open.feishu.cn/open-apis/bot/v2/hook/…`; international `open.larksuite.com` URLs work identically).
+
+   For security settings, turn on **Signature verification** and copy the signing secret (recommended). If you prefer **Custom keywords**, add `OpenRUM`—every card title includes it.
+
+2. **Add the channel in OpenRUM**
+
+   As an Organization **Owner** or **Admin**, open **Settings → Notification channels** and choose **Feishu**. Enter a recognizable channel name, the Webhook URL and the signing secret.
+
+   Keep **Send a test message after saving** enabled and save. Your group should receive a blue test card immediately. When editing an existing channel later, leaving the URL or secret blank preserves the stored value.
+
+3. **Attach the channel to an alert rule**
+
+   Open your project's **Alerts** page, create or edit a rule and select the new Feishu channel under **Notification channels**. When the rule breaches, the group receives a red alert card.
+
+</Steps>
+
+<Aside type="caution" title="Protect your bot Webhook URL">
+  Treat the Feishu Webhook URL like a password: anyone with the URL can post to your group unless signature verification or an IP allowlist is enforced.
+</Aside>
+
+## Troubleshooting
+
+The channel list and **Notification history** show short delivery error codes when a send fails:
+
+| Error | How to fix |
+| --- | --- |
+| **Signature check failed** | The signing secret in OpenRUM does not match the bot's secret; re-copy and save it |
+| **Missing keyword** | Set the bot's custom keyword to `OpenRUM` |
+| **IP not in allowlist** | Add the outbound IP address of your OpenRUM worker to the bot's IP allowlist |
+| **Rate limited** | Feishu caps each bot at 100 messages/minute; OpenRUM retries automatically, and you should lengthen rule cooldown periods or consolidate noisy rules |
+| **Unsafe URL** | The Feishu channel accepts only official Feishu (`open.feishu.cn`) and Lark (`open.larksuite.com`) bot hosts |
+| **Master key not configured** | Ensure the worker has `OPENRUM_ALLOW_MANAGED_SECRETS` and `OPENRUM_MASTER_KEY` configured to decrypt channel secrets |
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Alerts overview"
+    description="Review rule conditions, cooldown periods and notification history statuses."
+    href="/docs/product/alerts/"
+  />
+  <LinkCard
+    title="Webhook alerts"
+    description="Send signed JSON payloads to your own HTTPS endpoint or incident tool."
+    href="/docs/product/alerts/webhook/"
+  />
+</CardGrid>

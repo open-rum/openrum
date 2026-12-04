@@ -1,0 +1,128 @@
+---
+title: Errors, sessions and investigation
+description: Follow one connected path from behavior drops or alerts into Session timelines, Source Map stack traces and Issue triage.
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
+
+OpenRUM keeps user behavior, network requests, performance timings, application logs and runtime errors in one store so you never have to copy session or user IDs between separate monitoring tools.
+
+## Recommended investigation path
+
+<Steps>
+
+1. **Detect a change**
+
+   Start from an [Alert](/docs/product/alerts/), a drop on [Dashboards](/docs/product/dashboards/), a conversion dip in [Analytics](/docs/product/analytics/) or a spike on the **Errors** list.
+
+2. **Open affected Sessions**
+
+   Pivot to **Sessions** filtered by the affected `route`, `release`, `browser` or `country` (for example `route:/checkout errors:>0`). Read the chronological timeline of page views, clicks, custom events, API requests, performance vitals, logs and errors.
+
+3. **Inspect the grouped Issue**
+
+   Click any error event in the timeline—or pick a row on the **Errors** page—to open its **Issue**. Check its fingerprint, affected users and sessions, occurrence trend, release history and tag breakdown.
+
+4. **Confirm root cause with code and network context**
+
+   Read the stack trace (original source frames appear automatically once [Source Maps](/docs/sdk/source-maps/) are uploaded), inspect pre-error breadcrumbs and related failed API calls, then switch between individual error samples if needed.
+
+5. **Assign and resolve**
+
+   Assign an owner and mark the Issue resolved. If the same fingerprint occurs again later, OpenRUM reopens it automatically as **Regressed**.
+
+</Steps>
+
+## Triaging Issues
+
+The **Errors** list is built for daily triage. By default the search bar starts with `is:unresolved`, which includes both brand-new/active Issues and **Regressed** ones (previously resolved Issues that came back). Remove `is:unresolved` to view every Issue regardless of state.
+
+### Status and assignee filters
+
+Status and assignment filters live right inside the shared [Search syntax](/docs/product/search/) as `field:value` terms (negation with `!` is not supported for these terms):
+
+| Filter | Meaning |
+| --- | --- |
+| `is:unresolved` | Active Issues needing attention, including regressed ones (default view) |
+| `is:regressed` | Issues that were marked resolved and later reappeared |
+| `is:resolved` | Issues marked resolved |
+| `is:ignored` | Issues muted from the unresolved queue |
+| `is:new` | Issues first seen within the selected time range |
+| `is:unassigned` / `is:assigned` | Issues without an assignee / with an assignee |
+| `assigned:me` / `assigned:none` | Assigned to you / unassigned |
+
+Combine triage terms with any Issue field—such as `is:unresolved is:new release:2.18.0 route:/checkout`—and sort with the adjacent sort menu by **Last seen**, **First seen**, **Trending** (largest growth in the second half of the selected window), **Events** or **Affected users**.
+
+### Row actions and bulk updates
+
+- **Single-row assignment:** Change an Issue's owner directly from the **Assignee** column without leaving the list.
+- **Bulk actions:** Select multiple rows with the checkboxes to resolve, ignore, reopen or reassign them in one operation.
+- **Permissions:** Owners, Admins and Members can triage and update Issues; Viewers have read-only access. See [Roles and permissions](/docs/product/roles-permissions/).
+
+### Inside an Issue detail page
+
+Each Issue groups occurrences sharing the same fingerprint and shows:
+
+- **Stack trace & Source Maps:** Original file names, line numbers and code context when artifacts exist for that `release`, or inline guidance when Source Maps are missing.
+- **Occurrence trend & tag summary:** Volume over time alongside breakdowns by browser, OS, device, country, route and release.
+- **Event context:** Pre-error breadcrumbs, related API requests around the failure and client metadata, with sample navigation to inspect older or newer occurrences.
+
+<Aside type="tip" title="Enable Source Maps for readable production stacks">
+  Minified bundles still group into Issues, but readable source frames require configuring [Object storage](/docs/self-hosting/object-storage/) and uploading artifacts during CI. See [Source Maps](/docs/sdk/source-maps/).
+</Aside>
+
+## Session timeline investigation
+
+When a stack trace alone does not explain *why* a user hit a failure, open the Session linked from an error event, API sample, slow performance sample or funnel drop-off.
+
+A Session detail view displays up to a 24-hour window in chronological order across seven selectable signal types:
+
+| Signal type | What it shows |
+| --- | --- |
+| **Page** | Full page views and SPA route navigations |
+| **Click** | Auto-captured `ui.click` interactions (structural metadata only, no input text) |
+| **Custom** | Product milestones sent with `captureEvent()` |
+| **Error** | Unhandled exceptions and captured errors, linked directly to their Issue |
+| **API** | Browser `fetch` / XHR timing, status and failure markers |
+| **Log** | Structured application logs emitted via `logger.*` or `captureConsole` |
+| **Performance** | Core Web Vitals recorded during the visit |
+
+Use the type toggles at the top of the timeline to hide noisy signals, or jump directly to a specific event via its deep link (`?event=<id>`).
+
+### Useful session searches
+
+```text
+errors:>0 route:/checkout
+duration:>2m api_failures:>0
+user.id:"customer-123" !browser:Chrome
+```
+
+<Aside type="note" title="Performance difference for user and attribute searches">
+  Most Issue filters run against pre-aggregated summaries, while `user.id`, `anonymous_user_id` and `attributes.<name>` scan raw error events within the raw retention window and can take longer.
+</Aside>
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Search syntax"
+    description="Full operator reference and searchable fields across Issues, Sessions, Logs, Events and APIs."
+    href="/docs/product/search/"
+  />
+  <LinkCard
+    title="Performance"
+    description="Correlate slow routes and Core Web Vitals regressions with Sessions."
+    href="/docs/product/performance/"
+  />
+  <LinkCard
+    title="API monitoring"
+    description="Trace slow or 5xx endpoints back to the user journeys they broke."
+    href="/docs/product/api-monitoring/"
+  />
+  <LinkCard
+    title="Source Maps"
+    description="Upload build artifacts from CI so Issue stack traces resolve to original source lines."
+    href="/docs/sdk/source-maps/"
+  />
+</CardGrid>

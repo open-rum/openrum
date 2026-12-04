@@ -1,16 +1,64 @@
-import { UsageFilters } from "./UsageFilters";
-import { useMemo } from "react";
-import { Link, useRouterState, useNavigate, useParams } from "@tanstack/react-router";
+import { useMemo, useState } from "react";
+import { Link, useNavigate, useParams, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { DownloadIcon, SlidersHorizontalIcon } from "lucide-react";
-import { ConsolePage, ConsolePageHeader, ConsoleFilterBar } from "@/components/layout/ConsolePage";
+import { ChartColumnIcon, DownloadIcon, InfoIcon, SlidersHorizontalIcon } from "lucide-react";
+import { Bar, BarChart, BarStack, CartesianGrid, XAxis, YAxis } from "recharts";
+import { ConsoleFilterBar, ConsolePage, ConsolePageHeader } from "@/components/layout/ConsolePage";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { AsyncError } from "@/components/ui/AsyncState";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  ChartContainer,
+  ChartLegend,
+  ChartLegendContent,
+  ChartTooltip,
+  ChartTooltipContent,
+} from "@/components/ui/chart";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { getProject, type Project } from "@/lib/api/projects";
 import { getUsage, usageRange, usageURL } from "@/lib/api/usage";
-import { readUsageRange, usageTypes } from "./organizationUsage";
+import { timeAxis, valueAxis, VALUE_AXIS_MARGIN_TOP } from "@/lib/charts/axes";
+import { intervalLabel } from "@/lib/charts/timeSeries";
+import { useBarRadiusTop } from "@/lib/charts/useBarRadius";
+import { useChartMotion } from "@/lib/charts/useChartMotion";
+import {
+  formatUsageBytes,
+  readUsageRange,
+  summarizeProjectUsage,
+  usageEventTypeLabel,
+  usageOutcomeInfo,
+  usageReasonLabel,
+  usageTypes,
+} from "./organizationUsage";
+import { UsageFilters } from "./UsageFilters";
+
+const chartConfig = {
+  accepted: { label: "已接收", color: "var(--ds-chart-1)" },
+  sampled: { label: "采样丢弃", color: "var(--ds-chart-2)" },
+  rejected: { label: "已拒绝", color: "var(--ds-warning)" },
+  failed: { label: "处理失败", color: "var(--ds-danger)" },
+};
+
+const numberFormat = new Intl.NumberFormat("zh-CN");
+const dateFormat = new Intl.DateTimeFormat("zh-CN", {
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
+const INITIAL_BREAKDOWN_ROWS = 20;
 
 export function UsagePage() {
   const { projectId } = useParams({ strict: false }) as { projectId?: string };
@@ -44,12 +92,15 @@ export function UsagePage() {
 
 function ProjectUsage({ project }: { project: Project }) {
   const navigate = useNavigate();
+  const barRadius = useBarRadiusTop();
+  const animate = useChartMotion();
   const fallback = useMemo(() => usageRange(7), []);
   const search = useRouterState({ select: (state) => state.location.searchStr });
   const range = useMemo(
     () => readUsageRange(new URLSearchParams(search), fallback),
     [search, fallback],
   );
+  const [visibleLimit, setVisibleLimit] = useState(INITIAL_BREAKDOWN_ROWS);
   const usage = useQuery({
     queryKey: [
       "usage",
@@ -60,11 +111,38 @@ function ProjectUsage({ project }: { project: Project }) {
     ],
     queryFn: ({ signal }) => getUsage(project.id, range, signal),
   });
+
+  const summary = useMemo(
+    () => (usage.data ? summarizeProjectUsage(usage.data, range) : undefined),
+    [usage.data, range],
+  );
+
+  const updateRange = (patch: Record<string, string>) => {
+    setVisibleLimit(INITIAL_BREAKDOWN_ROWS);
+    const current = Object.fromEntries(new URLSearchParams(search));
+    void navigate({
+      to: "/settings/project/$projectId/usage",
+      params: { projectId: project.id },
+      search: {
+        ...current,
+        from: range.from.toISOString(),
+        to: range.to.toISOString(),
+        ...patch,
+      },
+    });
+  };
+
+  const breakdownRows = useMemo(
+    () => (usage.data ? [...usage.data.breakdown].reverse() : []),
+    [usage.data],
+  );
+  const shownRows = breakdownRows.slice(0, visibleLimit);
+
   return (
     <ConsolePage width="wide">
       <ConsolePageHeader
         title="项目用量"
-        description={`${project.name} · ${range.from.toLocaleString("zh-CN")} — ${range.to.toLocaleString("zh-CN")} · ${usageTypes.find(([type]) => type === range.eventType)?.[1] ?? "全部事件"}`}
+        description={`${project.name} · 统计各类型事件的接收、采样、拒收与传输流量情况。`}
         actions={
           <>
             <Button asChild variant="outline">
@@ -82,109 +160,309 @@ function ProjectUsage({ project }: { project: Project }) {
           </>
         }
       />
-      <ConsoleFilterBar
-        primary={
-          <UsageFilters
-            range={range}
-            onChange={(patch) => {
-              const current = Object.fromEntries(new URLSearchParams(search));
-              void navigate({
-                to: "/settings/project/$projectId/usage",
-                params: { projectId: project.id },
-                search: {
-                  ...current,
-                  from: range.from.toISOString(),
-                  to: range.to.toISOString(),
-                  ...patch,
-                },
-              });
-            }}
-          />
-        }
-      />
-      <p className="text-sm text-base-content/70">
-        当前项目全部环境 · 用量记录未单独区分 synthetic 测试数据 ·
-        传输字节不是磁盘占用，接收量不是配额使用率。
-      </p>
+      <ConsoleFilterBar primary={<UsageFilters range={range} onChange={updateRange} />} />
+      <div className="flex flex-wrap items-center gap-1.5 text-xs text-base-content/70">
+        <span>
+          {dateFormat.format(range.from)} — {dateFormat.format(range.to)} · 覆盖全部环境 ·{" "}
+          {usageTypes.find(([type]) => type === range.eventType)?.[1] ?? "全部事件"}
+        </span>
+        <span
+          className="tooltip tooltip-right"
+          data-tip="按 UTC 小时或天聚合，包含测试事件；传输流量非磁盘占用，接收量非配额使用率。"
+        >
+          <button
+            type="button"
+            className="btn btn-ghost btn-xs btn-circle text-base-content/60"
+            aria-label="用量统计口径说明"
+          >
+            <InfoIcon className="size-3.5" aria-hidden="true" />
+          </button>
+        </span>
+      </div>
+
       {usage.isLoading ? <UsageSkeleton compact /> : null}
       {usage.error ? (
-        <div className="mt-6">
-          <AsyncError
-            error={usage.error}
-            title="用量加载失败"
-            remediation="可重新加载，或凭 Request ID 联系管理员。采样等配置可前往数据管理查看。"
-            onRetry={() => void usage.refetch()}
-          />
-        </div>
+        <AsyncError
+          error={usage.error}
+          title="用量加载失败"
+          remediation="可重新加载，或凭 Request ID 联系管理员。采样等配置可前往数据管理查看。"
+          onRetry={() => void usage.refetch()}
+        />
       ) : null}
-      {usage.data ? (
+
+      {usage.data && summary ? (
         <>
-          <section className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-6" aria-label="用量摘要">
-            {[
-              ["已接收", usage.data.totals.accepted],
-              ["估算原始", Math.round(usage.data.totals.estimated)],
-              ["客户端采样", usage.data.totals.sampled],
-              ["已拒绝", usage.data.totals.rejected],
-              ["处理失败", usage.data.totals.failed],
-              ["传输字节", formatBytes(usage.data.totals.bytes)],
-            ].map(([label, value]) => (
-              <Card key={label}>
-                <CardHeader className="pb-2">
-                  <CardTitle className="text-xs font-medium text-muted-foreground">
-                    {label}
+          <section
+            className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6"
+            aria-label="用量摘要"
+          >
+            {(
+              [
+                {
+                  label: "已接收",
+                  value: numberFormat.format(usage.data.totals.accepted),
+                  tone: "",
+                },
+                {
+                  label: "估算原始",
+                  value: numberFormat.format(Math.round(usage.data.totals.estimated)),
+                  tone: "",
+                },
+                {
+                  label: "采样丢弃",
+                  value: numberFormat.format(usage.data.totals.sampled),
+                  tone: "",
+                },
+                {
+                  label: "已拒绝",
+                  value: numberFormat.format(usage.data.totals.rejected),
+                  tone: usage.data.totals.rejected > 0 ? "text-warning" : "",
+                },
+                {
+                  label: "处理失败",
+                  value: numberFormat.format(usage.data.totals.failed),
+                  tone: usage.data.totals.failed > 0 ? "text-error" : "",
+                },
+                {
+                  label: "传输流量",
+                  value: formatUsageBytes(usage.data.totals.bytes),
+                  tone: "",
+                },
+              ] as const
+            ).map((item) => (
+              <Card key={item.label}>
+                <CardHeader>
+                  <CardDescription>{item.label}</CardDescription>
+                  <CardTitle className={`text-2xl tabular-nums ${item.tone}`}>
+                    {item.value}
                   </CardTitle>
                 </CardHeader>
-                <CardContent className="text-xl font-semibold">
-                  {typeof value === "number" ? value.toLocaleString("zh-CN") : value}
-                </CardContent>
               </Card>
             ))}
           </section>
-          <section className="card card-border mt-8 overflow-hidden bg-base-100">
-            <div className="flex items-center gap-2 border-b border-base-300 px-5 py-4">
-              <h2 className="font-semibold">原因明细</h2>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-muted/50 text-xs text-muted-foreground">
-                  <tr>
-                    <th className="px-5 py-3">时间</th>
-                    <th>事件</th>
-                    <th>结果</th>
-                    <th>原因</th>
-                    <th className="text-right">数量</th>
-                    <th className="px-5 text-right">估算</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {usage.data.breakdown.length === 0 ? (
-                    <tr>
-                      <td className="px-5 py-10 text-center text-muted-foreground" colSpan={6}>
-                        当前范围没有用量记录。
-                      </td>
-                    </tr>
+
+          <section
+            className="grid gap-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(260px,1fr)]"
+            aria-label="用量趋势与分布"
+          >
+            <Card>
+              <CardHeader>
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <CardTitle>用量趋势</CardTitle>
+                  {usage.data.intervalSeconds ? (
+                    <span className="text-xs text-base-content/70">
+                      自动 · 每 {intervalLabel(usage.data.intervalSeconds)}
+                    </span>
                   ) : null}
-                  {usage.data.breakdown
-                    .slice(-20)
-                    .reverse()
-                    .map((row) => (
-                      <tr key={`${row.bucket}:${row.eventType}:${row.outcome}:${row.reason}`}>
-                        <td className="px-5 py-3">
-                          {new Date(row.bucket).toLocaleString("zh-CN")}
-                        </td>
-                        <td>{row.eventType}</td>
-                        <td>{row.outcome}</td>
-                        <td>{row.reason || "—"}</td>
-                        <td className="text-right">{row.events.toLocaleString()}</td>
-                        <td className="px-5 text-right">
-                          {Math.round(row.estimated).toLocaleString()}
-                        </td>
-                      </tr>
-                    ))}
-                </tbody>
-              </table>
-            </div>
+                </div>
+                <CardDescription>按处理结果分组展示时间区间内的事件量变化。</CardDescription>
+              </CardHeader>
+              <CardContent>
+                {summary.truncated ? (
+                  <Alert>
+                    <AlertTitle>趋势明细不完整</AlertTitle>
+                    <AlertDescription>
+                      查询已达到明细上限，请缩短时间范围或筛选事件类型。上方摘要仍为完整汇总。
+                    </AlertDescription>
+                  </Alert>
+                ) : summary.series.length ? (
+                  <ChartContainer
+                    config={chartConfig}
+                    className="aspect-auto h-60 w-full"
+                    initialDimension={{ width: 720, height: 240 }}
+                    aria-label="项目事件处理结果趋势"
+                  >
+                    <BarChart
+                      data={summary.series}
+                      accessibilityLayer
+                      margin={{ top: VALUE_AXIS_MARGIN_TOP, right: 0, bottom: 0, left: 0 }}
+                    >
+                      <CartesianGrid vertical={false} />
+                      <XAxis
+                        dataKey="bucket"
+                        minTickGap={48}
+                        {...timeAxis((value) => dateFormat.format(new Date(String(value))))}
+                      />
+                      <YAxis allowDecimals={false} {...valueAxis({ unit: "条事件" })} />
+                      <ChartTooltip
+                        content={
+                          <ChartTooltipContent
+                            labelFormatter={(value) => dateFormat.format(new Date(value))}
+                          />
+                        }
+                      />
+                      <ChartLegend content={<ChartLegendContent />} />
+                      <BarStack stackId="outcomes" radius={barRadius}>
+                        {Object.entries(chartConfig).map(([key]) => (
+                          <Bar
+                            key={key}
+                            dataKey={key}
+                            fill={`var(--color-${key})`}
+                            isAnimationActive={animate}
+                          />
+                        ))}
+                      </BarStack>
+                    </BarChart>
+                  </ChartContainer>
+                ) : (
+                  <EmptyState
+                    icon={ChartColumnIcon}
+                    title="当前范围暂无用量记录"
+                    description="可扩大时间范围，或确认 SDK 已开始向该项目上报事件。"
+                  />
+                )}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>事件类型分布</CardTitle>
+                <CardDescription>点击类型可筛选当前视图，再次点击恢复全部。</CardDescription>
+              </CardHeader>
+              <CardContent>
+                {summary.byEventType.length ? (
+                  <ol className="flex flex-col gap-1.5" aria-label="按事件类型的用量占比">
+                    {summary.byEventType.map((item) => {
+                      const active = range.eventType === item.eventType;
+                      const pct = `${Math.round(item.share * 100)}%`;
+                      return (
+                        <li key={item.eventType}>
+                          <button
+                            type="button"
+                            aria-pressed={active}
+                            className={`flex w-full flex-col gap-1.5 rounded-field px-2.5 py-2 text-left transition-colors ${
+                              active ? "bg-primary/10" : "hover:bg-base-200/70"
+                            }`}
+                            onClick={() =>
+                              updateRange({
+                                eventType: active ? "all" : item.eventType,
+                              })
+                            }
+                          >
+                            <div className="flex items-baseline justify-between gap-2 text-sm">
+                              <span className={active ? "font-semibold" : "font-medium"}>
+                                {item.label}
+                              </span>
+                              <span className="text-xs text-base-content/70 tabular-nums">
+                                {numberFormat.format(item.events)} · {pct}
+                              </span>
+                            </div>
+                            <progress
+                              className="progress progress-primary h-1.5 w-full"
+                              value={item.width}
+                              max={100}
+                              aria-hidden="true"
+                            />
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                ) : (
+                  <p className="py-10 text-center text-sm text-base-content/70">暂无分布数据</p>
+                )}
+              </CardContent>
+            </Card>
           </section>
+
+          <Card>
+            <CardHeader>
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <CardTitle>处理明细</CardTitle>
+                {breakdownRows.length > 0 ? (
+                  <span className="text-xs text-base-content/70 tabular-nums">
+                    共 {numberFormat.format(breakdownRows.length)} 条记录
+                  </span>
+                ) : null}
+              </div>
+              <CardDescription>按时间倒序展示各时间桶的事件类型、处理结果与原因。</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>时间</TableHead>
+                    <TableHead>事件类型</TableHead>
+                    <TableHead>处理结果</TableHead>
+                    <TableHead>原因</TableHead>
+                    <TableHead className="text-right">事件数</TableHead>
+                    <TableHead className="text-right">估算原始</TableHead>
+                    <TableHead className="text-right">传输流量</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {shownRows.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={7} className="py-10 text-center text-base-content/70">
+                        当前范围没有用量记录。
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    shownRows.map((row) => {
+                      const outcome = usageOutcomeInfo(row.outcome);
+                      return (
+                        <TableRow
+                          key={`${row.bucket}:${row.eventType}:${row.outcome}:${row.reason}`}
+                        >
+                          <TableCell className="whitespace-nowrap tabular-nums">
+                            {dateFormat.format(new Date(row.bucket))}
+                          </TableCell>
+                          <TableCell>
+                            <span className="badge badge-outline badge-sm">
+                              {usageEventTypeLabel(row.eventType)}
+                            </span>
+                          </TableCell>
+                          <TableCell>
+                            <span className={outcome.badgeClass}>{outcome.label}</span>
+                          </TableCell>
+                          <TableCell className="text-base-content/75">
+                            {usageReasonLabel(row.reason)}
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums">
+                            {numberFormat.format(row.events)}
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums">
+                            {numberFormat.format(Math.round(row.estimated))}
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums">
+                            {formatUsageBytes(row.bytes)}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })
+                  )}
+                </TableBody>
+              </Table>
+              {breakdownRows.length > shownRows.length ? (
+                <div className="mt-4 flex items-center justify-between gap-3 border-t border-base-300 pt-3 text-xs text-base-content/70">
+                  <span className="tabular-nums">
+                    已展示最新 {numberFormat.format(shownRows.length)} /{" "}
+                    {numberFormat.format(breakdownRows.length)} 条
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setVisibleLimit((current) => current + 50)}
+                    >
+                      加载更多
+                    </Button>
+                    {breakdownRows.length <= 200 ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setVisibleLimit(breakdownRows.length)}
+                      >
+                        展开全部
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
+            </CardContent>
+          </Card>
         </>
       ) : null}
     </ConsolePage>
@@ -192,15 +470,29 @@ function ProjectUsage({ project }: { project: Project }) {
 }
 
 function UsageSkeleton({ compact = false }: { compact?: boolean }) {
+  const body = (
+    <div className="flex flex-col gap-5" aria-label="正在加载用量">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        {Array.from({ length: 6 }, (_, index) => (
+          <Skeleton className="h-24 rounded-box" key={index} />
+        ))}
+      </div>
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(260px,1fr)]">
+        <Skeleton className="h-80 rounded-box" />
+        <Skeleton className="h-80 rounded-box" />
+      </div>
+      <Skeleton className="h-64 rounded-box" />
+    </div>
+  );
+  if (compact) return body;
   return (
-    <ConsolePage width="wide" className="flex flex-col gap-4" aria-label="正在加载用量">
-      <Skeleton className={compact ? "h-28 w-full" : "h-12 w-64"} />
-      <Skeleton className="h-56 w-full" />
+    <ConsolePage width="wide" aria-label="正在加载用量">
+      <div className="flex flex-col gap-2">
+        <Skeleton className="h-8 w-40" />
+        <Skeleton className="h-4 w-96 max-w-full" />
+      </div>
+      <Skeleton className="h-14 w-full rounded-2xl" />
+      {body}
     </ConsolePage>
   );
-}
-
-function formatBytes(value: number) {
-  if (value < 1024 ** 2) return `${(value / 1024).toFixed(1)} KB`;
-  return `${(value / 1024 ** 2).toFixed(1)} MB`;
 }

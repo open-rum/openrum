@@ -1,0 +1,79 @@
+---
+title: Custom events
+description: How to report custom events with captureEvent, Ingest size and scrubbing rules, naming conventions and the reserved ui.click schema.
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+
+Page views and clicks are captured automatically. Custom events record every milestone specific to your product through `captureEvent()`.
+
+## Sending a custom event
+
+```ts title="src/checkout.ts"
+import { captureEvent } from "@openrum/browser";
+
+captureEvent("checkout_completed", {
+  attributes: { plan: "pro", currency: "USD", coupon: "none" },
+  measurements: { amount: 129.0, items: 3 },
+});
+```
+
+- **`attributes`** are strings used to **group and filter** (materialized as `property:<key>` dimensions).
+- **`measurements`** are numbers used to **aggregate** (sum, sample-estimated sum, average, min, max, P50 and P90).
+
+Put *categories* in `attributes` and *quantities* in `measurements`.
+
+## Name, size and scrubbing rules
+
+Both the Browser SDK and Ingest enforce these bounds. The SDK drops invalid calls locally; Ingest trims oversized payloads and tags modified events with `pii_scrubbed`.
+
+| Rule | Limit | On violation |
+| --- | --- | --- |
+| Event name length | `1–80` characters | Dropped by SDK |
+| Reserved prefix | Cannot start with `openrum.` | Dropped by SDK |
+| Attribute count | ≤ `20` per event | Extra keys dropped |
+| Attribute key length | ≤ `64` characters | Truncated |
+| Attribute value length | ≤ `512` characters | Truncated |
+| Measurement count | ≤ `20` per event | Extra keys dropped |
+
+Built-in privacy scrubbing runs on top of these limits: attribute keys whose names contain `password`, `token`, `secret`, `authorization`, `cookie`, `accessKey` or similar fragments are removed entirely, while values matching email addresses, Bearer tokens, JWTs or Luhn-valid card numbers are replaced with redaction markers.
+
+To add project-specific patterns and sensitive keys, configure **Project settings → Data management → Privacy scrubbing**—custom rules layer on top of built-in defaults and can never weaken them.
+
+## Naming conventions
+
+Use stable, past-tense `snake_case` names grouped by object—such as `checkout_completed`, `trial_started` or `report_exported`.
+
+<Aside type="caution" title="Never interpolate dynamic IDs into event names">
+  Event names must be fixed strings. Writing ``captureEvent(`order_${id}_done`)`` creates a separate event name per order and destroys aggregation; use `captureEvent("order_completed", { attributes: { channel: "web" } })` instead.
+</Aside>
+
+## The reserved `ui.click` schema
+
+Auto-captured click events are emitted as `ui.click` and strictly validated by Ingest. Only five structural attributes are retained:
+
+| Attribute | Rules |
+| --- | --- |
+| `element` | **Required.** One of `a`, `button`, `input`, `select`, `textarea`, `summary` or `custom` |
+| `role` | One of `button`, `link`, `menuitem`, `tab` |
+| `input_type` | One of `button`, `checkbox`, `radio`, `reset`, `submit`, `file` (kept only when `element` is `input`) |
+| `name` | Scrubbed accessible label, ≤ `64` characters |
+| `selector` | Short CSS path: element plus up to two ancestors (`tag#id.class` joined by ` > `, max 3 classes per level; IDs or classes containing digits are stripped to avoid hashed or data-bearing tokens) |
+
+Element text content and form input values are never collected, which is why automatic click tracking is safe to leave enabled by default.
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Instrumentation recipes"
+    description="Apply these event rules to sign-up, checkout revenue, feature adoption and search."
+    href="/docs/product/analytics/instrumentation/"
+  />
+  <LinkCard
+    title="Funnels, paths and retention"
+    description="See how custom events power funnels, session paths and retention cohorts."
+    href="/docs/product/analytics/explorations/"
+  />
+</CardGrid>

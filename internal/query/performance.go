@@ -191,9 +191,9 @@ func (repository *PerformanceRepository) Get(ctx context.Context, requested Perf
 func (repository *PerformanceRepository) overviewTrend(ctx context.Context, filters PerformanceFilters) ([]PerformanceTrendPoint, error) {
 	where, arguments := performanceAggregateWhere(filters, false)
 	interval := performanceIntervalSQL(performanceInterval(filters.To.Sub(filters.From)))
-	rows, err := repository.database.QueryContext(ctx, `SELECT toStartOfInterval(timestamp, INTERVAL `+interval+`) AS point,
+	rows, err := repository.database.QueryContext(ctx, `SELECT toStartOfInterval(bucket, INTERVAL `+interval+`) AS point,
 		`+performanceMetricSelect("LCP")+`,`+performanceMetricSelect("INP")+`,`+performanceMetricSelect("CLS")+`,`+performanceMetricSelect("FCP")+`,`+performanceMetricSelect("TTFB")+`
-		FROM rum_events WHERE `+where+` GROUP BY point ORDER BY point`, arguments...)
+		FROM performance_metrics_1m WHERE `+where+` GROUP BY point ORDER BY point`, arguments...)
 	if err != nil {
 		return nil, fmt.Errorf("query performance overview trend: %w", err)
 	}
@@ -215,9 +215,9 @@ func (repository *PerformanceRepository) overviewTrend(ctx context.Context, filt
 func (repository *PerformanceRepository) routes(ctx context.Context, filters PerformanceFilters) ([]RoutePerformance, error) {
 	where, arguments := performanceAggregateWhere(filters, false)
 	rows, err := repository.database.QueryContext(ctx, `SELECT route,
-		uniqCombined64If(event_id,event_type='page_view'),
+		uniqCombined64IfMerge(page_views),
 		`+performanceMetricSelect("LCP")+`,`+performanceMetricSelect("INP")+`,`+performanceMetricSelect("CLS")+`,`+performanceMetricSelect("FCP")+`,`+performanceMetricSelect("TTFB")+`
-		FROM rum_events WHERE `+where+` AND route!='' GROUP BY route
+		FROM performance_metrics_1m WHERE `+where+` AND route!='' GROUP BY route
 		HAVING `+performanceSampleColumn("LCP")+`+`+performanceSampleColumn("INP")+`+`+performanceSampleColumn("CLS")+`+`+performanceSampleColumn("FCP")+`+`+performanceSampleColumn("TTFB")+`>0
 		ORDER BY if(isNaN(`+performanceQuantileColumn(filters.Metric, filters.Percentile)+`),-1,`+performanceQuantileColumn(filters.Metric, filters.Percentile)+`) DESC, route LIMIT 100`, arguments...)
 	if err != nil {
@@ -265,9 +265,9 @@ func (repository *PerformanceRepository) detail(ctx context.Context, filters Per
 func (repository *PerformanceRepository) trend(ctx context.Context, filters PerformanceFilters) ([]PerformancePoint, error) {
 	where, arguments := performanceAggregateWhere(filters, true)
 	interval := performanceIntervalSQL(performanceInterval(filters.To.Sub(filters.From)))
-	rows, err := repository.database.QueryContext(ctx, `SELECT toStartOfInterval(timestamp, INTERVAL `+interval+`) AS point,
+	rows, err := repository.database.QueryContext(ctx, `SELECT toStartOfInterval(bucket, INTERVAL `+interval+`) AS point,
 		`+performanceMetricSelect(filters.Metric)+`
-		FROM rum_events WHERE `+where+` GROUP BY point ORDER BY point`, arguments...)
+		FROM performance_metrics_1m WHERE `+where+` GROUP BY point ORDER BY point`, arguments...)
 	if err != nil {
 		return nil, fmt.Errorf("query performance trend: %w", err)
 	}
@@ -289,8 +289,8 @@ func (repository *PerformanceRepository) trend(ctx context.Context, filters Perf
 func (repository *PerformanceRepository) facets(ctx context.Context, filters PerformanceFilters, dimension string) ([]PerformanceFacet, error) {
 	where, arguments := performanceAggregateWhere(filters, true)
 	samples := performanceSampleColumn(filters.Metric)
-	rows, err := repository.database.QueryContext(ctx, `SELECT `+dimension+`,`+performanceMetricSelect(filters.Metric)+`,min(timestamp)
-		FROM rum_events WHERE `+where+` AND `+dimension+`!='' GROUP BY `+dimension+` HAVING `+samples+`>0 ORDER BY `+samples+` DESC LIMIT 20`, arguments...)
+	rows, err := repository.database.QueryContext(ctx, `SELECT `+dimension+`,`+performanceMetricSelect(filters.Metric)+`,min(first_seen)
+		FROM performance_metrics_1m WHERE `+where+` AND `+dimension+`!='' GROUP BY `+dimension+` HAVING `+samples+`>0 ORDER BY `+samples+` DESC LIMIT 20`, arguments...)
 	if err != nil {
 		return nil, fmt.Errorf("query performance %s facets: %w", dimension, err)
 	}
@@ -362,9 +362,9 @@ func (repository *PerformanceRepository) samples(ctx context.Context, filters Pe
 }
 
 func performanceAggregateWhere(filters PerformanceFilters, includeRoute bool) (string, []any) {
-	// Prune unrelated types using the (project_id,event_type,timestamp) sort key.
-	// PV counts and all five vital distributions retain the same population.
-	where := "project_id=? AND event_type IN ('page_view','web_vital') AND timestamp>=? AND timestamp<? AND NOT has(ingest_flags,'synthetic')"
+	// performance_metrics_1m already excludes synthetic rows and non-performance event types
+	// at ingest time via its materialized view.
+	where := "project_id=? AND bucket>=? AND bucket<?"
 	arguments := []any{filters.ProjectID, filters.From, filters.To}
 	for _, item := range []struct{ column, value string }{{"environment", filters.Environment}, {"release", filters.Release}, {"browser", filters.Browser}, {"device_type", filters.DeviceType}, {"country", filters.Country}} {
 		if item.value != "" {
@@ -446,8 +446,7 @@ func containsControl(value string) bool {
 var performanceQuantiles = map[string]string{"p50": "0.5", "p75": "0.75", "p90": "0.9", "p95": "0.95", "p99": "0.99"}
 var performancePercentiles = []string{"p50", "p75", "p90", "p95", "p99"}
 
-// Keep every percentile and its sample count on the same retained raw-event population.
-// The legacy Nullable TDigest states are not parameter-compatible on ClickHouse 25.8.
+// Merge pre-aggregated non-Nullable TDigest states from performance_metrics_1m.
 func performanceQuantileColumn(metric, percentile string) string {
 	index := 2
 	for position, candidate := range performancePercentiles {
@@ -457,18 +456,24 @@ func performanceQuantileColumn(metric, percentile string) string {
 		}
 	}
 	// Identical aggregate expressions share one digest per metric for all levels.
-	return fmt.Sprintf("quantilesTDigestIf(0.5,0.75,0.9,0.95,0.99)(metric_value,%s)[%d]", performanceMetricPredicate(metric), index)
+	return fmt.Sprintf("quantilesTDigestIfMerge(0.5,0.75,0.9,0.95,0.99)(%s_quantiles)[%d]", performanceMetricColumnPrefix(metric), index)
 }
-func performanceMetricPredicate(metric string) string {
+func performanceMetricColumnPrefix(metric string) string {
 	switch metric {
-	case "INP", "CLS", "FCP", "TTFB":
+	case "INP":
+		return "inp"
+	case "CLS":
+		return "cls"
+	case "FCP":
+		return "fcp"
+	case "TTFB":
+		return "ttfb"
 	default:
-		metric = "LCP"
+		return "lcp"
 	}
-	return "event_type='web_vital' AND metric_name='" + metric + "' AND isFinite(metric_value) AND metric_value>=0"
 }
 func performanceSampleColumn(metric string) string {
-	return "uniqCombined64If(event_id," + performanceMetricPredicate(metric) + ")"
+	return "uniqCombined64IfMerge(" + performanceMetricColumnPrefix(metric) + "_samples)"
 }
 func performanceMetricSelect(metric string) string {
 	columns := make([]string, 0, 6)
@@ -508,7 +513,7 @@ func (repository *PerformanceRepository) summary(ctx context.Context, filters Pe
 	where, arguments := performanceAggregateWhere(filters, false)
 	var result RoutePerformance
 	var lcp, inp, cls, fcp, ttfb performanceMetricScan
-	err := repository.database.QueryRowContext(ctx, `SELECT uniqCombined64If(event_id,event_type='page_view'),`+performanceMetricSelect("LCP")+`,`+performanceMetricSelect("INP")+`,`+performanceMetricSelect("CLS")+`,`+performanceMetricSelect("FCP")+`,`+performanceMetricSelect("TTFB")+` FROM rum_events WHERE `+where, arguments...).Scan(append([]any{&result.PageViews}, performanceScanTargets(&lcp, &inp, &cls, &fcp, &ttfb)...)...)
+	err := repository.database.QueryRowContext(ctx, `SELECT uniqCombined64IfMerge(page_views),`+performanceMetricSelect("LCP")+`,`+performanceMetricSelect("INP")+`,`+performanceMetricSelect("CLS")+`,`+performanceMetricSelect("FCP")+`,`+performanceMetricSelect("TTFB")+` FROM performance_metrics_1m WHERE `+where, arguments...).Scan(append([]any{&result.PageViews}, performanceScanTargets(&lcp, &inp, &cls, &fcp, &ttfb)...)...)
 	if err != nil {
 		return result, fmt.Errorf("query performance summary: %w", err)
 	}
@@ -518,6 +523,7 @@ func (repository *PerformanceRepository) summary(ctx context.Context, filters Pe
 
 func (repository *PerformanceRepository) filterOptions(ctx context.Context, filters PerformanceFilters) (map[string][]PerformanceFilterOption, error) {
 	result := make(map[string][]PerformanceFilterOption)
+	samples := performanceSampleColumn(filters.Metric)
 	for _, dimension := range []struct{ key, column string }{{"routes", "route"}, {"browsers", "browser"}, {"deviceTypes", "device_type"}, {"countries", "country"}, {"releases", "release"}} {
 		facetFilters := filters
 		switch dimension.column {
@@ -533,11 +539,7 @@ func (repository *PerformanceRepository) filterOptions(ctx context.Context, filt
 			facetFilters.Release = ""
 		}
 		where, arguments := performanceAggregateWhere(facetFilters, false)
-		// HAVING already excludes groups without this metric. Push that predicate
-		// down so each facet scans only its relevant metric rather than all rows.
-		where += " AND " + performanceMetricPredicate(filters.Metric)
-		samples := performanceSampleColumn(filters.Metric)
-		rows, err := repository.database.QueryContext(ctx, `SELECT `+dimension.column+`,`+samples+` AS option_samples FROM rum_events WHERE `+where+` AND `+dimension.column+`!='' GROUP BY `+dimension.column+` HAVING option_samples>0 ORDER BY option_samples DESC, `+dimension.column+` LIMIT 100`, arguments...)
+		rows, err := repository.database.QueryContext(ctx, `SELECT `+dimension.column+`,`+samples+` AS option_samples FROM performance_metrics_1m WHERE `+where+` AND `+dimension.column+`!='' GROUP BY `+dimension.column+` HAVING option_samples>0 ORDER BY option_samples DESC, `+dimension.column+` LIMIT 100`, arguments...)
 		if err != nil {
 			return nil, fmt.Errorf("query performance filter options: %w", err)
 		}

@@ -27,6 +27,7 @@ import (
 	"openrum/internal/servicehealth"
 	"openrum/internal/sourcemap"
 	"openrum/internal/storagepressure"
+	"openrum/internal/versioncheck"
 	"openrum/services/api/internal/handlers"
 )
 
@@ -49,13 +50,21 @@ var (
 )
 
 func buildVersion() string {
-	if version != "" && version != "development" {
-		return version
+	raw := version
+	if raw == "" || raw == "development" {
+		if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
+			raw = info.Main.Version
+		} else {
+			return "development"
+		}
 	}
-	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
-		return info.Main.Version
+	if canonical := versioncheck.CanonicalProductVersion(raw); versioncheck.IsProductVersion(canonical) {
+		return canonical
 	}
-	return version
+	if raw != "development" && version != "" && version != "development" {
+		return raw
+	}
+	return "development"
 }
 
 func deploymentMode() string {
@@ -143,15 +152,17 @@ func registerRoutes(ctx context.Context, router *httpx.Router, configuration con
 		sessionManager,
 		logger,
 	)
+	versionChecker := versioncheck.New(configuration.UpdateCheckEnabled, buildVersion(), redisClient).WithDocsURL(configuration.DocsURL)
 	adminOverviewHandler := handlers.NewAdminOverviewHandler(
 		instanceMemberRepository,
 		handlers.NewSQLAdminOverviewSource(
 			database, clickHouse, redisClient, buildVersion(), configuration.AppEnv, deploymentMode(),
 			configuration.ObjectStorageProvider != config.ObjectStorageProviderNone,
-			servicehealth.WorkerHeartbeatKey(configuration.PublicBaseURL.String()), startedAt, pressureMonitor,
+			servicehealth.WorkerHeartbeatKey(configuration.PublicBaseURL.String()), startedAt, versionChecker, pressureMonitor,
 		),
 		logger,
 	)
+	systemVersionHandler := handlers.NewSystemVersionHandler(instanceMemberRepository, versionChecker)
 	projectHandler := handlers.NewProjectHandler(organizationRepository, projectRepository, configuration.IngestEnvelopeURL(), logger)
 	projectKeyHandler := handlers.NewProjectKeyHandler(projectKeyRepository, configuration.IngestEnvelopeURL(), logger)
 	projectFilterHandler := handlers.NewProjectFilterHandler(projectRepository,
@@ -275,6 +286,7 @@ func registerRoutes(ctx context.Context, router *httpx.Router, configuration con
 	requireCSRF := httpx.RequireCSRF(configuration.PublicBaseURL)
 	router.Handle("GET /api/v1/auth/me", requireSession(http.HandlerFunc(authHandler.Me)))
 	router.Handle("GET /api/v1/storage-pressure", requireSession(http.HandlerFunc(storagePressureHandler.Get)))
+	router.Handle("GET /api/v1/system/version", requireSession(http.HandlerFunc(systemVersionHandler.Get)))
 	router.Handle("POST /api/v1/auth/logout", requireSession(requireCSRF(http.HandlerFunc(authHandler.Logout))))
 	router.Handle("POST /api/v1/auth/password", requireSession(requireCSRF(http.HandlerFunc(authHandler.ChangePassword))))
 	router.Handle("POST /api/v1/auth/password/set", requireSession(requireCSRF(http.HandlerFunc(authHandler.SetInitialPassword))))

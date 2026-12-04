@@ -17,18 +17,18 @@ Source Map Artifact 可以把 `index-abc.js:1:48213` 这样的压缩栈帧还原
 
 <CardGrid>
   <LinkCard
-    title="React（Vite）"
+    title="Vite（React / Vue / Astro）"
     description="在 vite build 中用 @openrum/sourcemap 插件自动上传。"
     href="/zh/docs/sdk/source-maps/react/"
   />
   <LinkCard
     title="Next.js"
-    description="让 Next 生成 Source Map，在 next build 之后运行 openrum sourcemaps upload。"
+    description="在 CI 中让 Next 生成 Source Map，并在 next build 之后运行 openrum sourcemaps upload。"
     href="/zh/docs/sdk/source-maps/nextjs/"
   />
 </CardGrid>
 
-其他构建工具（webpack、Rollup 等）可以参照 Next.js 页面，用命令行工具上传。
+其他构建工具（webpack、Rollup 等）可以参照 Next.js 页面，用命令行工具上传。如果只想先体验还原效果而不改 CI，也可以在 **设置 → 项目 → Source Map** 手动登记版本，然后直接将 `.map` 文件或构建目录拖放到上传区。
 
 <Aside type="note" title="需要对象存储">
   核心监控不依赖对象存储。Source Map 的上传和还原需要 Instance 配置 OSS 或 S3 兼容 Bucket，参见
@@ -94,7 +94,7 @@ pnpm add -D @openrum/cli
 ## 验证还原
 
 - 打开 **设置 → 项目 → Source Map**，选择对应 Release。徽标显示已上传文件中可用的数量。
-- 使用匹配测试器：填入生产错误中生成代码的帧 URL、行和列，确认能还原到预期的源文件和行号。
+- 使用匹配测试器：直接粘贴一行压缩堆栈帧（例如 `at fn (https://…/app.js:1:48213)`），或手动填入脚本 URL、行和列，确认能还原到预期的源文件和行号。从 **错误** 中未还原的事件跳转过来时，会自动带入对应的 Release 与栈帧位置。
 - 在已部署的构建中触发一个已知错误，从 **错误** 打开它。还原后的堆栈保留生成代码帧，并补充
   源文件路径、行和列；无法还原的帧会显示原因，参见[栈帧没有还原的原因](#栈帧没有还原的原因)。
 
@@ -127,10 +127,7 @@ Artifact 按名称匹配。名称是脚本 URL 的路径，去掉协议、域名
 | `https://cdn.example.com/static/app/assets/index-abc.js`  | `dist/assets/index-abc.js.map`       | `static/app/`   | `static/app/assets/index-abc.js.map` |
 | `https://shop.example.com/_next/static/chunks/app-abc.js` | `.next/static/chunks/app-abc.js.map` | `_next/static/` | `_next/static/chunks/app-abc.js.map` |
 
-站点部署在子路径下，或资源托管在 CDN 上时，需要设置 `urlPrefix`。前缀会规范化斜杠，传入完整 URL
-时只取其路径部分。框架相关的写法见 [React（Vite）](/zh/docs/sdk/source-maps/react/) 和
-[Next.js](/zh/docs/sdk/source-maps/nextjs/)。栈帧显示 `missing_artifact` 时，先对比栈帧 URL 的路径
-和已上传的名称。
+站点部署在子路径下，或资源托管在 CDN 上时，需要设置 `urlPrefix`。快速判断方法：从浏览器 DevTools 或错误堆栈里复制任意一个脚本 URL，去掉域名以及该文件在 `outDir` 下的相对路径，中间剩下的路径段就是 `urlPrefix`。前缀会规范化斜杠，传入完整 URL 时只取其路径部分。框架相关的写法见 [Vite（React / Vue / Astro）](/zh/docs/sdk/source-maps/react/) 和 [Next.js](/zh/docs/sdk/source-maps/nextjs/)。栈帧显示 `missing_artifact` 时，先对比栈帧 URL 的路径和已上传的名称。
 
 ## 重复构建与迟到上传
 

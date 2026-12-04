@@ -36,9 +36,12 @@ ClickHouse holds every stored Event in one raw table, `rum_events`, and a set of
 | Table | Used for |
 | --- | --- |
 | `rum_events` | Every Event, with its `ingest_flags` array and Fingerprint |
-| `project_metrics_1m` | Per-minute Project metrics |
+| `rum_logs` | Application log records |
+| `project_metrics_1m` | Per-minute Project KPIs and overview trends |
+| `performance_metrics_1m` | Per-minute Page View counts and Web Vitals quantiles (`LCP`, `INP`, `CLS`, `FCP`, `TTFB`) |
+| `session_metrics_1h` | Hourly session rollups powering the Sessions list and facets |
 | `behavior_metrics_1m` | Page views, visitors and custom Event aggregates |
-| `measurement_metrics_1m` | Web Vitals and other measurements |
+| `measurement_metrics_1m` | Numeric Custom Event measurement aggregates |
 | `api_metrics_1m` | API request volume, latency and failures |
 | `issue_metrics_5m` | Issue occurrence counts |
 | `usage_records`, `usage_metrics_1h` | Per-Project volume shown under Usage |

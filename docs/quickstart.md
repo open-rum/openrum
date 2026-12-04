@@ -22,16 +22,16 @@ The first visit opens the setup page, where you register the initial owner accou
 
 ## Verify the product journey
 
-After signing in and creating a Project, you can either connect the example app below or use the local development data generator (the floating flask button **造数据** at the bottom-right of the Console when running in development mode) to generate test traffic, then verify:
+After signing in and creating a Project, you can either connect the example app below or use the local development data generator (the floating flask button at the bottom-right of the Console when running in development mode) to generate test traffic, then verify:
 
-1. **分析 → 漏斗**: build a funnel across page views, clicks and custom events.
-2. **洞察** and **错误**: open an error event and inspect its stack trace and release context.
-3. **会话**: confirm that navigation, interactions, API requests and errors appear on the same timeline.
-4. **性能** and **API**: inspect Web Vitals and request latency/failure samples.
+1. **Analytics → Funnels**: build a funnel across page views, clicks and custom events.
+2. **Insights** and **Errors**: open an error event and inspect its stack trace and release context.
+3. **Sessions**: confirm that navigation, interactions, API requests and errors appear on the same timeline.
+4. **Performance** and **APIs**: inspect Web Vitals and request latency/failure samples.
 
 ## Send events from the example app
 
-Install dependencies with Node 24 and pnpm 11, then inspect `examples/react-vite/src` for SDK setup. In OpenRUM, open **设置 → 客户端 DSN**, copy the default DSN generated with the Project, and place it in the example's local environment. Do not commit it. The example emits page views, a custom behavior event, API timing and a test error.
+Install dependencies with Node 24 and pnpm 11, then inspect `examples/react-vite/src` for SDK setup. In OpenRUM, open **Settings → Client DSN**, copy the default DSN generated with the Project, and place it in the example's local environment. Do not commit it. The example emits page views, a custom behavior event, API timing and a test error.
 
 ## Troubleshooting
 

@@ -133,6 +133,21 @@ export const variables = [
     en: "One-time token asked for on the `/setup` page when you create the first administrator. Generate it with `openssl rand -hex 32` and keep it in a password manager.",
     zh: "在 `/setup` 页面创建第一个管理员时要求输入的一次性 Token。用 `openssl rand -hex 32` 生成，并保存在密码管理器里。",
   },
+  {
+    name: "OPENRUM_UPDATE_CHECK_ENABLED",
+    group: "core",
+    default: "`true`",
+    en: "When `true`, the API asks GitHub Releases for a newer Product version (`v*`) so Instance admins can see an upgrade hint, and reads the repository homepage when `OPENRUM_DOCS_URL` is empty. The request carries only a standard `Accept` header and `User-Agent: openrum/<version>`; no Instance or user data is sent. Set `false` on air-gapped or policy-restricted networks. Offline or rate-limited checks fail silently.",
+    zh: "为 `true` 时，API 会向 GitHub Releases 查询是否有更新的 Product 版本（`v*`）以便实例管理员看到升级提示，并在 `OPENRUM_DOCS_URL` 留空时读取仓库主页作为文档地址。请求只带标准 `Accept` 与 `User-Agent: openrum/<version>`，不发送任何实例或用户数据。隔离网络或策略禁止外联时设为 `false`。离线或限流时静默降级。",
+  },
+  {
+    name: "OPENRUM_DOCS_URL",
+    group: "core",
+    default: "empty",
+    zhDefault: "空",
+    en: "Optional documentation base URL opened by Console docs links (for example `https://openrum.dev/docs` or a self-hosted copy). When empty and `OPENRUM_UPDATE_CHECK_ENABLED` is `true`, the API resolves it from the OpenRUM GitHub repository homepage and caches the result.",
+    zh: "控制台文档入口跳转的基础地址（例如 `https://openrum.dev/docs` 或自建文档地址）。留空且 `OPENRUM_UPDATE_CHECK_ENABLED` 为 `true` 时，API 会自动拉取 OpenRUM GitHub 仓库配置的主页地址并缓存。",
+  },
   // ---- data stores
   {
     name: "POSTGRES_DSN",

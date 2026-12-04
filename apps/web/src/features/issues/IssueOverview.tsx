@@ -13,11 +13,18 @@ import { ChartSwitch } from "@/components/daisy/ChartSwitch";
 import { bucketRows, chartTicks, intervalLabel } from "@/lib/charts/timeSeries";
 import { useChartWidth } from "@/lib/charts/useChartWidth";
 import type { IssueOverviewResponse } from "@/lib/api/issues";
+import { activeDimensionInQuery, type OverviewDimensionField } from "./issueQuery";
 import { formatIssueTrendTime, formatIssueTrendTooltip } from "./trendTime";
 import { useBarRadiusTop } from "@/lib/charts/useBarRadius";
 
 type Series = "events" | "sessions" | "anonymousUsers";
 type Distribution = "errorTypes" | "pages" | "countries";
+
+const distributionField: Record<Distribution, OverviewDimensionField> = {
+  errorTypes: "error.type",
+  pages: "route",
+  countries: "country",
+};
 
 const seriesLabels: Record<Series, string> = {
   events: "事件",
@@ -43,9 +50,13 @@ const distributionLabels: Record<Distribution, string> = {
 export function IssueOverview({
   overview,
   hasHistoricalIssues = false,
+  activeQuery,
+  onSelectDimension,
 }: {
   overview: IssueOverviewResponse;
   hasHistoricalIssues?: boolean;
+  activeQuery?: string;
+  onSelectDimension?: (field: OverviewDimensionField, value: string) => void;
 }) {
   const barRadius = useBarRadiusTop();
   const animate = useChartMotion();
@@ -54,10 +65,13 @@ export function IssueOverview({
   const data = useMemo(() => bucketRows(overview.trend, overview), [overview]);
   const { ref, width } = useChartWidth(data.length > 0);
   const totalEvents = overview.trend.reduce((total, point) => total + point.events, 0);
+  const currentField = distributionField[dimension];
+  const activeValue = activeDimensionInQuery(activeQuery, currentField);
   const ranking = useMemo(() => {
     const items = overview[dimension].slice(0, 5);
     const peak = Math.max(1, ...items.map((item) => item.events));
     return items.map((item) => ({
+      rawValue: item.value,
       label: rankingLabel(dimension, item.value),
       events: item.events,
       width: (item.events / peak) * 100,
@@ -70,7 +84,7 @@ export function IssueOverview({
       <div className="issue-overview__trend">
         <div className="issue-overview__head">
           <div className="stat p-0">
-            <div className="stat-title">原始错误事件</div>
+            <div className="stat-title">错误事件</div>
             <div className="stat-value text-2xl tabular-nums">{totalEvents.toLocaleString()}</div>
           </div>
           <ChartSwitch
@@ -121,13 +135,10 @@ export function IssueOverview({
         ) : (
           <p className="issue-overview__empty">
             {hasHistoricalIssues
-              ? "历史聚合中有错误记录，当前范围没有可查看的原始事件。原始事件可能已超过保留期，或不匹配当前筛选。"
-              : "当前范围没有可查看的原始错误事件"}
+              ? "历史聚合中有错误记录，当前范围没有可查看的错误趋势。请扩大时间范围或调整筛选条件。"
+              : "当前范围没有错误事件"}
           </p>
         )}
-        <p className="mt-2 text-xs text-base-content/70">
-          概览基于保留中的原始事件；问题列表与详情使用历史聚合，保留时间可能不同。
-        </p>
       </div>
       <div className="issue-overview__ranking">
         <div className="issue-overview__head">
@@ -141,20 +152,47 @@ export function IssueOverview({
         </div>
         {ranking.length ? (
           <ol aria-label={`按${distributionLabels[dimension]}的错误占比`}>
-            {ranking.map((item) => (
-              <li key={item.label}>
-                <span className="issue-overview__label" title={item.label}>
-                  {item.label}
-                </span>
-                <progress
-                  className="progress progress-primary"
-                  value={item.width}
-                  max={100}
-                  aria-hidden="true"
-                />
-                <span className="issue-overview__share">{formatShare(item.share)}</span>
-              </li>
-            ))}
+            {ranking.map((item) => {
+              const clickable = Boolean(
+                onSelectDimension && item.rawValue && item.rawValue !== "unknown",
+              );
+              const selected = activeValue === item.rawValue;
+              const content = (
+                <>
+                  <span className="issue-overview__label" title={item.label}>
+                    {item.label}
+                  </span>
+                  <progress
+                    className="progress progress-primary"
+                    value={item.width}
+                    max={100}
+                    aria-hidden="true"
+                  />
+                  <span className="issue-overview__share">{formatShare(item.share)}</span>
+                </>
+              );
+              return (
+                <li key={item.rawValue} data-selected={selected || undefined}>
+                  {clickable ? (
+                    <button
+                      type="button"
+                      className="issue-overview__row-btn"
+                      aria-pressed={selected}
+                      title={
+                        selected
+                          ? `取消筛选 ${item.label}`
+                          : `筛选 ${distributionLabels[dimension]}：${item.label}（${item.events.toLocaleString()} 次）`
+                      }
+                      onClick={() => onSelectDimension?.(currentField, item.rawValue)}
+                    >
+                      {content}
+                    </button>
+                  ) : (
+                    <div className="issue-overview__row-static">{content}</div>
+                  )}
+                </li>
+              );
+            })}
           </ol>
         ) : (
           <p className="issue-overview__empty">暂无分布数据</p>

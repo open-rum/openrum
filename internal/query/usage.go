@@ -133,8 +133,11 @@ func (repository *UsageRepository) Get(ctx context.Context, requested UsageFilte
 }
 
 func usageWhere(filters UsageFilters) (string, []any) {
+	// usage_metrics_1h buckets by toStartOfHour(occurred_at); align the lower bound so
+	// non-hour-aligned ranges (e.g. "last 7 days" from now) include the starting hour bucket.
+	startBucket := filters.From.Truncate(time.Hour)
 	where := "project_id=? AND bucket>=? AND bucket<?"
-	arguments := []any{filters.ProjectID, filters.From, filters.To}
+	arguments := []any{filters.ProjectID, startBucket, filters.To}
 	if filters.EventType != "" {
 		where += " AND event_type=?"
 		arguments = append(arguments, filters.EventType)

@@ -4,13 +4,11 @@ description: 单机 Docker 部署的 .env.production 中每个变量的默认值
 appliesTo: Alpha
 ---
 
-import { Aside } from "@astrojs/starlight/components";
+import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-单机部署从 `deploy/compose/.env.production` 读取配置，这个文件在[部署第 2 步](/zh/docs/self-hosting/docker-production/)中由
-`.env.production.example` 复制而来。**必填**项为空时 Compose 会拒绝启动；其他变量都有这里列出的默认值，
-在你测量到需要调整之前保持默认即可。
+单机部署从 `deploy/compose/.env.production` 读取配置，这个文件在[部署第 2 步](/zh/docs/self-hosting/docker-production/)中由 `.env.production.example` 复制而来。**必填**项为空时 Compose 会拒绝启动；其他变量都有这里列出的默认值，在你测量到需要调整之前保持默认即可。
 
-启动之前先检查一下这个文件：
+启动或修改后，先校验配置语法和必填项：
 
 ```sh
 docker compose --env-file deploy/compose/.env.production \
@@ -18,30 +16,29 @@ docker compose --env-file deploy/compose/.env.production \
 ```
 
 <Aside type="caution" title="保管好这个文件">
-  `.env.production` 里有数据库密码和初始化令牌。保持 `chmod 600`，不要提交到 Git，也不要放进会共享的备份里。
-  每个密钥都单独用 `openssl rand -hex 24` 生成：十六进制可以避免 PostgreSQL 和 ClickHouse 连接串里的 URL 转义问题。
+  `.env.production` 包含数据库密码、初始化令牌，以及可选的 SMTP 密码、对象存储密钥和托管凭证主密钥。保持 `chmod 600`，不要提交到 Git，也不要放进未加密的共享备份里。每个密钥都单独用 `openssl rand -hex 24` 生成：十六进制可以避免 PostgreSQL 和 ClickHouse 连接串里的 URL 转义问题。
 </Aside>
 
 ## 必填
 
-| 变量                  | 默认值 | 作用                                                                                                                                           |
-| --------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `OPENRUM_DOMAIN`      | 无     | 这台主机的公网域名，不带 `https://`。Caddy 为它自动签发 HTTPS，OpenRUM 把 `https://<域名>` 作为公开基础地址。域名必须解析到这台主机。           |
-| `OPENRUM_IMAGE`       | 无     | 你在[第 3 步](/zh/docs/self-hosting/docker-production/)构建的应用镜像标签。API、Ingest、Consumer、Worker、Web 和迁移都运行它。标签要能标识所用的版本。 |
-| `POSTGRES_PASSWORD`   | 无     | OpenRUM 使用的 PostgreSQL 账号密码。                                                                                                           |
-| `CLICKHOUSE_PASSWORD` | 无     | OpenRUM 使用的 ClickHouse 账号密码。                                                                                                           |
-| `BOOTSTRAP_TOKEN`     | 无     | 在 `https://<域名>/setup` 创建第一个管理员时用来证明你有权限。第一个用户创建后，初始化页面就会关闭。                                           |
+| 变量                  | 默认值                     | 作用                                                                                                                                                                                    |
+| --------------------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OPENRUM_DOMAIN`      | 无                         | 这台主机的公网域名，**不要带 `https://` 或路径**（例如 `rum.example.com`）。Caddy 为它自动签发 HTTPS，OpenRUM 把 `https://<域名>` 作为公开基础地址。域名必须解析到这台主机。             |
+| `OPENRUM_IMAGE`       | `openrum-production:local` | 应用镜像标签，API、Ingest、Consumer、Worker、Web 和迁移共用它。模板默认值仅作占位，生产环境应设为固定版本，例如拉取官方镜像 `ghcr.io/open-rum/openrum:0.1.0` 或本地构建的发行标签。      |
+| `POSTGRES_PASSWORD`   | 无                         | OpenRUM 使用的 PostgreSQL 账号密码。                                                                                                                                                    |
+| `CLICKHOUSE_PASSWORD` | 无                         | OpenRUM 使用的 ClickHouse 账号密码。                                                                                                                                                    |
+| `BOOTSTRAP_TOKEN`     | 无                         | 在 `https://<域名>/setup` 创建第一个管理员时用来证明你有权限。第一个用户创建后，初始化页面就会关闭。                                                                                    |
 
 两个数据库密码要在第一次启动前设置好，之后视为固定。以后更换它们是数据库层面的操作，不是改这个文件。
 
 ## 网络
 
-| 变量                  | 默认值           | 作用                                                                                                                       |
-| --------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `OPENRUM_EDGE_SUBNET` | `172.30.77.0/24` | Caddy 和应用共用的私有 Docker 子网。                                                                                       |
-| `OPENRUM_EDGE_IP`     | `172.30.77.10`   | Caddy 在该子网里的固定地址。Ingest 只信任来自这个地址的客户端 IP 头，所以限流看到的是访问者的真实地址。                     |
+| 变量                  | 默认值           | 作用                                                                                                                                             |
+| --------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `OPENRUM_EDGE_SUBNET` | `172.30.77.0/24` | Caddy 和应用共用的私有 Docker 子网。                                                                                                             |
+| `OPENRUM_EDGE_IP`     | `172.30.77.10`   | Caddy 在该子网里的固定地址，同时写入 `INGEST_TRUSTED_PROXIES`。Ingest 只信任来自该地址的客户端 IP 头，所以限流看到的是访问者的真实地址。           |
 
-两个值要一起改，并且只在默认子网和主机网络冲突时才改。
+两个值要一起改，并且只在默认子网和主机网络冲突时才改。如果替换自带 Caddy、改由外部反向代理或云负载均衡终止 TLS，需同步确认代理链路与 `INGEST_TRUSTED_PROXIES` 设置一致。
 
 ## 吞吐
 
@@ -52,6 +49,13 @@ docker compose --env-file deploy/compose/.env.production \
 | `OPENRUM_KAFKA_RETENTION_DURATION` | `168h` | Kafka 保留已接收 Event 的时长（7 天）。OpenRUM 用它判断 Consumer 在数据过期之前还有多少时间消化积压。要和 Topic 的真实保留时间一致。 |
 | `OPENRUM_CONSUMER_WORKERS`         | `4`    | 把 Kafka 消息写入 ClickHouse 的并行 Consumer 工作线程数。只有在 Consumer 延迟持续偏高时才调大。                              |
 | `OPENRUM_CONSUMER_FLUSH_INTERVAL`  | `10ms` | Consumer 攒批后等待多久写入 ClickHouse。一个批次累计到 1,000 行或 4 MiB 时也会立即写入。                                      |
+
+## 更新检查与文档链接（可选）
+
+| 变量                           | 默认值 | 作用                                                                                                           |
+| ------------------------------ | ------ | -------------------------------------------------------------------------------------------------------------- |
+| `OPENRUM_UPDATE_CHECK_ENABLED` | `true` | 检查 GitHub Releases 是否有新版本，并在 `OPENRUM_DOCS_URL` 为空时读取仓库主页。在离线或严格隔离网络中设为 `false`。 |
+| `OPENRUM_DOCS_URL`             | 空     | 控制台里显示的文档基础 URL（例如 `https://openrum.dev/docs`）。留空时自动从仓库主页解析。                      |
 
 ## 磁盘压力保护
 
@@ -87,23 +91,53 @@ Source Map Artifact 需要对象存储，核心监控不需要。**不用 Source
 | `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY` | 空     | S3 的静态凭证。两个要同时设置，或同时不设置。                                                 |
 | `AWS_SESSION_TOKEN`                          | 空     | 会话令牌，只在使用 S3 临时凭证时才需要。                                                      |
 
+## 出站邮件 SMTP（可选）
+
+用于发送成员邀请、密码重置等系统邮件。详细说明见[邮件服务](/zh/docs/self-hosting/email/)。将 `SMTP_HOST` 留空时，也可以在启用下方「Console 托管凭证」后直接在控制台「设置 → 邮件服务」中配置；一旦在此文件设置了 `SMTP_HOST`，控制台页面会以只读方式展示当前环境配置。
+
+| 变量            | 默认值     | 作用                                                                                                   |
+| --------------- | ---------- | ------------------------------------------------------------------------------------------------------ |
+| `SMTP_HOST`     | 空         | SMTP 服务器主机名。留空表示未通过环境变量配置邮件服务。                                                |
+| `SMTP_PORT`     | 依安全模式 | SMTP 端口。可留空以使用对应模式的默认端口（`starttls` 为 `587`，`tls` 为 `465`，`none` 为 `25`）。     |
+| `SMTP_SECURITY` | `starttls` | 传输加密方式：`starttls`、`tls` 或 `none`（无加密且不使用认证凭证）。                                  |
+| `SMTP_USERNAME` | 空         | SMTP 认证用户名。                                                                                      |
+| `SMTP_PASSWORD` | 空         | SMTP 认证密码或应用专用授权码。                                                                        |
+| `SMTP_FROM`     | 空         | 发件人地址，例如 `OpenRUM <noreply@example.com>`。                                                     |
+
 ## Console 托管凭证（可选）
 
-默认情况下，对象存储和告警渠道的凭证只来自这个文件。想让管理员在 Console 里保存它们，就要开启托管凭证。
-它们加密存放，密钥保存在数据库之外。
+默认情况下，对象存储、邮件服务和告警渠道的凭证只来自这个文件。想让管理员在 Console 里直接保存它们，就要开启托管凭证。它们加密存放，主密钥保存在数据库之外。
 
-| 变量                            | 默认值  | 作用                                                                                                         |
-| ------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------ |
-| `OPENRUM_ALLOW_MANAGED_SECRETS` | `false` | 显式开启由 Console 托管的加密凭证。                                                                          |
-| `OPENRUM_MASTER_KEY`            | 空      | 开启托管凭证时必填：恰好 32 个随机字节的 Base64。用 `openssl rand -base64 32` 生成，并保存在 PostgreSQL 之外。 |
-| `OPENRUM_MASTER_KEY_ID`         | `v1`    | 密钥的标识，轮换密钥时使用。                                                                                 |
+| 变量                            | 默认值  | 作用                                                                                                                               |
+| ------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `OPENRUM_ALLOW_MANAGED_SECRETS` | `false` | 显式开启由 Console 托管的加密凭证。                                                                                                |
+| `OPENRUM_MASTER_KEY`            | 空      | 开启托管凭证时必填：恰好 32 个随机字节的 Base64。用 `openssl rand -base64 32` 生成，并随 `.env.production` 一起保存在 PostgreSQL 之外。 |
+| `OPENRUM_MASTER_KEY_ID`         | `v1`    | 密钥的标识，轮换密钥时使用。                                                                                                       |
 
 ## 应用修改
 
-修改文件后，重新执行部署步骤里同一条 `up -d --wait` 命令。Compose 只会重建配置发生变化的服务，其余服务继续运行。
+修改文件后，先运行顶部的 `config --quiet` 检查，再重新执行部署步骤里的 `up -d --wait` 命令：
 
-其他设置，包括在 Console 里配置的那些，见[配置参考](/zh/docs/reference/configuration/)。
+```sh
+docker compose --env-file deploy/compose/.env.production \
+  -f deploy/compose/production.compose.yml up -d --wait
+```
+
+Compose 只会重建配置发生变化的服务，其余服务继续运行。其他设置（包括在 Console 里配置的项）见[配置参考](/zh/docs/reference/configuration/)。
 
 <Aside type="note" title="改用 Kubernetes？">
   Helm Chart 把同样的设置做成了 values，例如 `config.storagePressure`。见 [Helm values 参考](/zh/docs/reference/helm-values/)。
 </Aside>
+
+<CardGrid>
+  <LinkCard
+    title="单机 Docker 生产部署"
+    href="/zh/docs/self-hosting/docker-production/"
+    description="回到从零部署单机生产实例的完整步骤。"
+  />
+  <LinkCard
+    title="生产 Docker 运维"
+    href="/zh/docs/self-hosting/docker-operations/"
+    description="查看日常巡检、备份、恢复和升级步骤。"
+  />
+</CardGrid>

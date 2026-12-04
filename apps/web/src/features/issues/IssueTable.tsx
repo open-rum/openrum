@@ -165,7 +165,7 @@ export function IssueTable({
                     <a
                       className="issue-list-title link link-hover"
                       href={href}
-                      title={issue.title}
+                      title={location ? `${issue.errorType} · ${location}` : issue.errorType}
                       onClick={(event) => {
                         // Modified clicks keep the browser's new-tab and new-window behavior.
                         if (
@@ -181,7 +181,10 @@ export function IssueTable({
                         onOpen(href);
                       }}
                     >
-                      {issue.title}
+                      <strong className="issue-list-type">{issue.errorType}</strong>
+                      {location ? (
+                        <code className="issue-list-culprit">{` · ${location}`}</code>
+                      ) : null}
                     </a>
                     {isNew ? (
                       <span
@@ -191,16 +194,16 @@ export function IssueTable({
                         新
                       </span>
                     ) : null}
-                  </div>
-                  <div className="issue-list-meta">
                     {/* Unresolved is the normal state; only the others deserve a mark. */}
                     {issue.status === "unresolved" ? null : (
-                      <IssueStatusLabel status={issue.status} />
+                      <span className="issue-list-status shrink-0">
+                        <IssueStatusLabel status={issue.status} />
+                      </span>
                     )}
-                    <code title={location ? `${issue.errorType} · ${location}` : issue.fingerprint}>
-                      {[issue.errorType, location].filter(Boolean).join(" · ")}
-                    </code>
                   </div>
+                  <p className="issue-list-message" title={issue.title}>
+                    {issue.title}
+                  </p>
                 </td>
                 <td className="issue-col-trend">
                   <Sparkline

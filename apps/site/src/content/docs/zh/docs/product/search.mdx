@@ -1,0 +1,126 @@
+---
+title: 搜索语法
+description: 日志、错误（Issues）、会话、事件和 API 监控共用的筛选语法、操作符参考与各页面可搜索字段。
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+
+**日志**、**错误（Issues）**、**会话**、**事件**和 **API 监控**共用同一个搜索框与同一套搜索语法。搜索条件是一段纯文本（例如 `user.id:"customer-123" AND !browser:Chrome`），可以直接原地编辑、跨页面粘贴，或通过地址栏的 `?q=` 参数分享。
+
+自动补全跟随光标位置：输入字段名时提示可用字段，输入冒号后提供操作符下拉（**is not**、**is one of**、**contains** 等）和实时高频取值建议。点击建议会立即执行搜索；手动编辑后按 **Enter** 执行。
+
+## 操作符与语法规则
+
+| 写法 | 含义 | 适用类型 |
+| --- | --- | --- |
+| `route:/checkout` | 等于 | 所有字段 |
+| `!route:/checkout` | 不等于 | 所有字段 |
+| `browser:[Chrome,Safari]` | 属于列表其一（`!browser:[...]` 表示均不属于） | 所有字段 |
+| `route:*checkout*` | 包含 | 文本字段 |
+| `route:/api/*` | 开头是 | 文本字段 |
+| `route:*.js` | 结尾是 | 文本字段 |
+| `has:trace_id` | 有值（`!has:trace_id` 表示无值；`trace_id:*` 等价于 `has:trace_id`） | 文本字段与属性 |
+| `status:>=500` | 数值比较（`>`、`>=`、`<`、`<=`） | 数值字段 |
+| `duration:>2s` | 时长比较，支持单位 `ms`、`s`、`m`、`h` | 时长字段 |
+| `timeout` | 不带字段名的词，搜索当前页面的主文本字段 | 除事件页外的所有页面 |
+
+### 限制与引号规范
+
+- 包含空格或特殊字符的值用双引号包裹：`user.id:"customer 123"`。引号里的 `*` 视为普通星号字符。
+- 通配符 `*` 只能放在未加引号的值的开头和/或结尾。
+- 单次搜索最多 **12 个条件**、**1,024 个字符**；单个列表最多 **20 个值**。
+- 条件之间的 `AND` 可写可不写（`a:1 b:2` 等价于 `a:1 AND b:2`），所有条件必须同时满足。
+- 自定义属性统一写作 `attributes.<名称>`（例如 `attributes.plan:pro`）。
+- 兼容旧版多参数链接（如 `?release=2.18.0&browser=Safari`），打开时会自动转换成文本条件填入搜索框。
+
+若服务端拒绝某条查询，搜索框会保留你的输入、在出错位置画线并给出具体原因。
+
+## 各页面可搜索字段
+
+### 日志
+
+| 字段 | 不带字段的词 |
+| --- | --- |
+| `level`（或 `severity`）、`logger`、`release`、`route`、`browser`、`device`、`country`、`trace_id`、`session_id`、`user.id`、`anonymous_user_id`、`message`，以及 `attributes.<名称>` 或直接写自定义属性名 | 在日志正文中查找，区分大小写 |
+
+```text
+!level:[debug,trace] has:trace_id
+level:error logger:payment order.id:order-123
+```
+
+### 错误（Issues）
+
+| 字段 | 不带字段的词 |
+| --- | --- |
+| `title`、`error.type`、`fingerprint`、`release`、`route`、`browser`、`device`、`country`、`user.id`、`anonymous_user_id`、`attributes.<名称>` | 在 Issue 标题中查找 |
+
+状态和负责人筛选写作 `字段:值`（不支持前置 `!` 取反）：
+
+| 条件 | 含义 |
+| --- | --- |
+| `is:unresolved` | 待处理问题，包含已回归问题（列表默认条件，删掉后显示全部） |
+| `is:regressed` / `is:resolved` / `is:ignored` | 已回归、已解决、已忽略 |
+| `is:new` | 首次发生在当前所选时间范围内 |
+| `is:unassigned` / `is:assigned` | 未分配负责人 / 已有负责人 |
+| `assigned:me` / `assigned:none` | 分配给自己 / 未分配 |
+
+```text
+is:unresolved is:regressed release:2.18.0
+is:unresolved assigned:none route:/checkout
+```
+
+<Aside type="note" title="汇总表字段与原始事件字段的速度差异">
+  大多数 Issue 字段由汇总表直接回答，响应极快；而 `user.id`、`anonymous_user_id` 与 `attributes.<名称>` 仅保存在原始错误事件中，查询它们需要扫描原始事件表，耗时更长且只覆盖原始事件保留期内的数据。
+</Aside>
+
+### 会话
+
+事件级字段只要会话中**任意一条事件**匹配即命中整个会话；取反条件（如 `!route:/checkout`）保留从未访问过该路由的会话。
+
+| 字段 | 不带字段的词 |
+| --- | --- |
+| 会话中事件：`route`（同时匹配 URL）、`release`、`browser`、`os`、`device`、`country`、`user.id`、`anonymous_user_id`、`session_id`、`event`（自定义事件名）、`error`（错误消息）、`attributes.<名称>`<br />会话自身指标：`events`、`errors`、`page_views`、`api_failures`、`duration` | 在会话 ID、用户 ID、Route、URL、自定义事件名和错误消息中查找 |
+
+```text
+duration:>2m errors:>0
+api_failures:>0 !browser:Chrome
+```
+
+### 事件
+
+事件通过搜索框旁的选择器选定，拆分维度在分布卡片中切换。搜索框支持按 `route`（同时匹配 URL）、`country`、`device`、`browser`、`release` 以及事件上报过的任意属性（`attributes.<名称>`）缩小范围。
+
+- **快速汇总路径：** 单个属性、国家、设备或浏览器的「等于 / 属于列表」条件，且按同一维度拆分（例如 `country:CN` 并按国家拆分），直接读取每分钟汇总表，速度和无筛选一致。
+- **原始扫描路径：** 多条件组合、取反、通配符、`route` / `release` 筛选或跨维度拆分会逐条扫描原始事件；选中具体事件时最长覆盖 **7 天**，未选事件时最长 **1 天**。
+
+### API 监控
+
+端点排行列表支持 `endpoint`、`method`、`route`、`release`，不带字段的词在 `endpoint` 中查找。由于列表读取每分钟汇总表（不保存单次请求的状态码和耗时），`status` 与 `duration` 不能作为端点列表条件。
+
+## 取值建议与最近搜索
+
+- **实时取值建议：** 展开某个字段时，会从所选时间范围内最近最多 **7 天**的数据拉取高频取值与近似次数，辅助输入（不作为精确统计）。
+- **最近搜索：** 搜索框在当前浏览器本地记住每个页面最近执行过的 **10 条查询**，输入框为空时自动列出。
+
+## 不支持的功能
+
+<Aside type="note" title="不支持 OR、括号、正则与 SQL">
+  - 不支持 `OR`、括号和正则表达式；需要匹配多个值请使用列表写法（如 `browser:[Chrome,Safari]`）。直接输入 `OR` 或 `NOT` 会被拒绝并在下方提示原因。
+  - 当前版本不提供 SQL 查询编辑器——安全的在线 SQL 能力需要只读数据库账号、按项目隔离的行级权限和严格的查询资源配额。
+</Aside>
+
+## 接下来
+
+<CardGrid>
+  <LinkCard
+    title="错误、会话与问题排查"
+    description="在 Issue 分诊与会话时间线中实战运用上述搜索语法。"
+    href="/zh/docs/product/investigation/"
+  />
+  <LinkCard
+    title="日志"
+    description="查看日志专属字段、身份定位与 JSONL 导出说明。"
+    href="/zh/docs/product/logs/"
+  />
+</CardGrid>

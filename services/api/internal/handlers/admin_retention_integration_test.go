@@ -38,7 +38,13 @@ func TestSQLRetentionPreviewSourceBuildsBoundedMonthlyPlan(t *testing.T) {
 	}
 	projectID := uuid.New()
 	t.Cleanup(func() {
-		for _, table := range []string{"behavior_metrics_1m_local", "project_metrics_1m_local", "rum_events_local"} {
+		for _, table := range []string{
+			"behavior_metrics_1m_local",
+			"performance_metrics_1m_local",
+			"project_metrics_1m_local",
+			"rum_events_local",
+			"session_metrics_1h_local",
+		} {
 			_, _ = database.ExecContext(context.Background(),
 				"ALTER TABLE "+table+" DELETE WHERE project_id=? SETTINGS mutations_sync=2", projectID)
 		}
@@ -56,7 +62,7 @@ func TestSQLRetentionPreviewSourceBuildsBoundedMonthlyPlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	if plan.ProjectID != projectID || plan.RawDays != 7 || plan.AggregateDays != 30 ||
-		plan.AffectedRows != 7 || plan.DeleteRows != 1 || len(plan.Steps) != 3 {
+		plan.AffectedRows != 9 || plan.DeleteRows != 1 || len(plan.Steps) != 5 {
 		t.Fatalf("plan=%+v", plan)
 	}
 	for _, step := range plan.Steps {

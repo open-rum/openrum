@@ -77,17 +77,19 @@ export function ReleaseArtifactsCard({
   return (
     <Card>
       <CardHeader>
-        <div>
-          <CardTitle>
-            {release.version}
-            <span className="release-detail__dist">
-              {release.dist ? `dist ${release.dist}` : "默认 dist"}
-            </span>
+        <div className="flex flex-col gap-1.5">
+          <CardTitle className="flex flex-wrap items-center gap-2">
+            <span>{release.version}</span>
+            <Badge variant="outline">{release.dist ? `dist ${release.dist}` : "默认 dist"}</Badge>
           </CardTitle>
           <CardDescription className="flex flex-wrap items-center gap-2">
             <ReleaseCountBadge release={release} />
             {deleteLimited ? <DeleteLimitedBadge /> : null}
-            {release.commitSha ? <code>{release.commitSha}</code> : null}
+            {release.commitSha ? (
+              <code className="rounded-selector bg-base-200 px-1.5 py-0.5 font-mono text-xs text-base-content">
+                {release.commitSha}
+              </code>
+            ) : null}
             <time dateTime={release.deployedAt ?? release.createdAt}>
               {release.deployedAt ? "部署于 " : "登记于 "}
               {formatDateTime(release.deployedAt ?? release.createdAt)}
@@ -95,7 +97,7 @@ export function ReleaseArtifactsCard({
           </CardDescription>
         </div>
       </CardHeader>
-      <CardContent className="grid gap-4">
+      <CardContent className="flex flex-col gap-5">
         <ArtifactUploader
           key={release.id}
           projectId={projectId}
@@ -107,7 +109,7 @@ export function ReleaseArtifactsCard({
 
         {artifacts.isLoading ? <Skeleton className="h-40" /> : null}
         {artifacts.error ? (
-          <p className="release-form__error" role="alert">
+          <p className="text-sm text-error" role="alert">
             Source Map 列表加载失败：{artifacts.error.message}
           </p>
         ) : null}
@@ -125,14 +127,21 @@ export function ReleaseArtifactsCard({
               {artifacts.data.artifacts.map((artifact) => (
                 <TableRow key={artifact.id}>
                   <TableCell className="max-w-md">
-                    <code className="block truncate" title={artifact.artifactName}>
+                    <code
+                      className="block truncate font-mono text-xs"
+                      title={artifact.artifactName}
+                    >
                       {artifact.artifactName}
                     </code>
                     {artifact.status === "failed" && artifact.errorMessage ? (
-                      <p className="upload-queue__error">{artifact.errorMessage}</p>
+                      <p className="mt-1 text-xs leading-5 whitespace-normal text-error">
+                        {artifact.errorMessage}
+                      </p>
                     ) : null}
                   </TableCell>
-                  <TableCell>{formatBytes(artifact.sizeBytes)}</TableCell>
+                  <TableCell className="text-base-content/70 tabular-nums">
+                    {formatBytes(artifact.sizeBytes)}
+                  </TableCell>
                   <TableCell>
                     <ArtifactStatus status={artifact.status} />
                   </TableCell>
@@ -154,25 +163,29 @@ export function ReleaseArtifactsCard({
           </Table>
         ) : null}
         {artifacts.data && !artifacts.data.artifacts.length ? (
-          <p className="release-empty-copy">这个版本还没有 Source Map。</p>
+          <p className="rounded-box border border-dashed border-base-300 px-4 py-6 text-center text-sm text-base-content/70">
+            这个版本还没有 Source Map。
+          </p>
         ) : null}
         {removeArtifact.error ? (
-          <p className="release-form__error" role="alert">
+          <p className="text-sm text-error" role="alert">
             {removeArtifact.error.message}
           </p>
         ) : null}
 
-        <div className="release-danger">
-          <div>
-            <strong>删除版本</strong>
-            <p>删除版本记录和全部 Source Map 文件；已上报的原始堆栈会保留。</p>
+        <div className="flex flex-col gap-4 border-t border-base-300 pt-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-1">
+            <h3 className="text-sm font-medium text-base-content">删除版本</h3>
+            <p className="text-xs leading-5 text-base-content/70">
+              删除版本记录和全部 Source Map 文件；已上报的原始堆栈会保留。
+            </p>
             {deleteLimited ? (
-              <p>
+              <p className="text-xs leading-5 text-base-content/70">
                 当前存储没有删除权限，存储桶中的文件会保留。
                 {instanceAdmin ? (
                   <>
                     {" "}
-                    <a className="underline" href={OBJECT_STORAGE_SETTINGS_PATH}>
+                    <a className="link" href={OBJECT_STORAGE_SETTINGS_PATH}>
                       检查对象存储设置
                     </a>
                   </>
@@ -182,7 +195,7 @@ export function ReleaseArtifactsCard({
               </p>
             ) : null}
             {removeRelease.error ? (
-              <p className="release-form__error" role="alert">
+              <p className="mt-1 text-sm text-error" role="alert">
                 {removeRelease.error.message}
               </p>
             ) : null}

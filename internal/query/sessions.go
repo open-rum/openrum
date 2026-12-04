@@ -176,31 +176,7 @@ func (repository *SessionRepository) List(ctx context.Context, requested Session
 	if err != nil {
 		return SessionPage{}, err
 	}
-	where, arguments := sessionWhere(filters)
-	having, havingArguments := sessionHaving(filters)
-	order := map[string]string{
-		"latest":   "ended_at DESC, session_id DESC",
-		"duration": "duration_seconds DESC, ended_at DESC",
-		"events":   "event_count DESC, ended_at DESC",
-		"errors":   "error_count DESC, ended_at DESC",
-	}[filters.Sort]
-	query := `SELECT session_id,
-		argMin(anonymous_user_id,timestamp),argMaxIf(user_id,timestamp,user_id!=''),min(timestamp) AS started_at,max(timestamp) AS ended_at,
-		toUInt64(greatest(0,dateDiff('second',started_at,ended_at))) AS duration_seconds,
-		uniqCombined64(event_id) AS event_count,
-		countIf(event_type='page_view') AS page_view_count,
-		countIf(event_type='error') AS error_count,
-		countIf(event_type='api' AND (api_failure!='' OR api_status=0 OR api_status>=400)) AS api_failure_count,
-		countIf(event_type='custom') AS custom_event_count,
-		argMax(environment,timestamp),argMax(release,timestamp),argMax(browser,timestamp),argMax(os,timestamp),
-		argMax(device_type,timestamp),argMax(toString(country),timestamp),
-		argMinIf(if(route!='',route,page_url_normalized),timestamp,route!='' OR page_url_normalized!=''),
-		argMaxIf(if(route!='',route,page_url_normalized),timestamp,route!='' OR page_url_normalized!=''),
-		maxIf(duration_ms,event_type='api'),maxIf(metric_value,metric_name='LCP'),
-		maxIf(metric_value,metric_name='INP'),maxIf(metric_value,metric_name='CLS')
-	FROM rum_events WHERE ` + where + ` GROUP BY session_id` + having + ` ORDER BY ` + order + ` LIMIT ? OFFSET ?`
-	arguments = append(arguments, havingArguments...)
-	arguments = append(arguments, filters.Limit+1, (filters.Page-1)*filters.Limit)
+	query, arguments := buildSessionListQuery(filters, filters.Sort)
 	rows, err := repository.database.QueryContext(ctx, query, arguments...)
 	if err != nil {
 		return SessionPage{}, fmt.Errorf("query sessions: %w", err)
@@ -218,6 +194,184 @@ func (repository *SessionRepository) List(ctx context.Context, requested Session
 		return SessionPage{}, err
 	}
 	return SessionPage{Sessions: sessions, Page: filters.Page, Limit: filters.Limit, HasMore: hasMore, Facets: facets}, nil
+}
+
+// sessionCanUseRollup returns true when the request only filters by session-level
+// dimensions or signals already carried by session_metrics_1h. Event-level route,
+// free-text search, and structured query filters fall back to raw rum_events so
+// intermediate routes, custom event names, error messages, and attributes match.
+func sessionCanUseRollup(filters SessionFilters) bool {
+	return filters.Route == "" && filters.Search == "" && filters.Query == ""
+}
+
+// sessionCanUseTwoPhaseRollup returns true when the Top-K session_ids can be chosen
+// using only lightweight SimpleAggregateFunction columns (timestamps, counts, maxes)
+// before merging heavy string/HLL states for the final page of <= 101 sessions.
+func sessionCanUseTwoPhaseRollup(filters SessionFilters) bool {
+	return sessionCanUseRollup(filters) &&
+		filters.Release == "" && filters.Browser == "" && filters.DeviceType == "" && filters.Country == "" &&
+		filters.MinimumEvents == 0 && filters.Sort != "events"
+}
+
+func buildSessionListQuery(filters SessionFilters, sort string) (string, []any) {
+	if sessionCanUseTwoPhaseRollup(filters) {
+		outerOrder := map[string]string{
+			"latest":   "session_ended_at DESC, session_id DESC",
+			"duration": "duration_seconds DESC, session_ended_at DESC",
+			"errors":   "error_count DESC, session_ended_at DESC",
+		}[sort]
+		innerOrder := map[string]string{
+			"latest":   "max(ended_at) DESC, session_id DESC",
+			"duration": "toUInt64(greatest(0,dateDiff('second',min(started_at),max(ended_at)))) DESC, max(ended_at) DESC",
+			"errors":   "sum(errors) DESC, max(ended_at) DESC",
+		}[sort]
+		where, whereArgs := sessionRollupWhere(filters)
+		innerHaving, innerHavingArgs := sessionRollupLightHaving(filters)
+		query := `SELECT session_id,
+			argMinMerge(visitor_id),argMaxIfMerge(user_id),min(started_at) AS session_started_at,max(ended_at) AS session_ended_at,
+			toUInt64(greatest(0,dateDiff('second',session_started_at,session_ended_at))) AS duration_seconds,
+			uniqCombined64Merge(events) AS event_count,
+			sum(page_views) AS page_view_count,
+			sum(errors) AS error_count,
+			sum(api_failures) AS api_failure_count,
+			sum(custom_events) AS custom_event_count,
+			toString(argMax(environment,ended_at)) AS session_environment,
+			argMaxMerge(release) AS session_release,
+			toString(argMaxMerge(browser)) AS session_browser,
+			toString(argMaxMerge(os)) AS session_os,
+			toString(argMaxMerge(device_type)) AS session_device_type,
+			trimBoth(argMaxMerge(country),concat(char(0),' ')) AS session_country,
+			argMinIfMerge(entry_route),argMaxIfMerge(exit_route),
+			max(slowest_api) AS slowest_api,max(lcp),max(inp),max(cls)
+		FROM session_metrics_1h WHERE ` + where + ` AND session_id IN (
+			SELECT session_id FROM session_metrics_1h WHERE ` + where + ` GROUP BY session_id` + innerHaving + ` ORDER BY ` + innerOrder + ` LIMIT ? OFFSET ?
+		) GROUP BY session_id ORDER BY ` + outerOrder
+		arguments := make([]any, 0, len(whereArgs)*2+len(innerHavingArgs)+2)
+		arguments = append(arguments, whereArgs...)
+		arguments = append(arguments, whereArgs...)
+		arguments = append(arguments, innerHavingArgs...)
+		arguments = append(arguments, filters.Limit+1, (filters.Page-1)*filters.Limit)
+		return query, arguments
+	}
+	if sessionCanUseRollup(filters) {
+		order := map[string]string{
+			"latest":   "session_ended_at DESC, session_id DESC",
+			"duration": "duration_seconds DESC, session_ended_at DESC",
+			"events":   "event_count DESC, session_ended_at DESC",
+			"errors":   "error_count DESC, session_ended_at DESC",
+		}[sort]
+		where, arguments := sessionRollupWhere(filters)
+		having, havingArguments := sessionRollupHaving(filters)
+		query := `SELECT session_id,
+			argMinMerge(visitor_id),argMaxIfMerge(user_id),min(started_at) AS session_started_at,max(ended_at) AS session_ended_at,
+			toUInt64(greatest(0,dateDiff('second',session_started_at,session_ended_at))) AS duration_seconds,
+			uniqCombined64Merge(events) AS event_count,
+			sum(page_views) AS page_view_count,
+			sum(errors) AS error_count,
+			sum(api_failures) AS api_failure_count,
+			sum(custom_events) AS custom_event_count,
+			toString(argMax(environment,ended_at)) AS session_environment,
+			argMaxMerge(release) AS session_release,
+			toString(argMaxMerge(browser)) AS session_browser,
+			toString(argMaxMerge(os)) AS session_os,
+			toString(argMaxMerge(device_type)) AS session_device_type,
+			trimBoth(argMaxMerge(country),concat(char(0),' ')) AS session_country,
+			argMinIfMerge(entry_route),argMaxIfMerge(exit_route),
+			max(slowest_api) AS slowest_api,max(lcp),max(inp),max(cls)
+		FROM session_metrics_1h WHERE ` + where + ` GROUP BY session_id` + having + ` ORDER BY ` + order + ` LIMIT ? OFFSET ?`
+		arguments = append(arguments, havingArguments...)
+		arguments = append(arguments, filters.Limit+1, (filters.Page-1)*filters.Limit)
+		return query, arguments
+	}
+	order := map[string]string{
+		"latest":   "ended_at DESC, session_id DESC",
+		"duration": "duration_seconds DESC, ended_at DESC",
+		"events":   "event_count DESC, ended_at DESC",
+		"errors":   "error_count DESC, ended_at DESC",
+	}[sort]
+	where, arguments := sessionWhere(filters)
+	having, havingArguments := sessionHaving(filters)
+	query := `SELECT session_id,
+		argMin(anonymous_user_id,timestamp),argMaxIf(user_id,timestamp,user_id!=''),min(timestamp) AS started_at,max(timestamp) AS ended_at,
+		toUInt64(greatest(0,dateDiff('second',started_at,ended_at))) AS duration_seconds,
+		uniqCombined64(event_id) AS event_count,
+		countIf(event_type='page_view') AS page_view_count,
+		countIf(event_type='error') AS error_count,
+		countIf(event_type='api' AND (api_failure!='' OR api_status=0 OR api_status>=400)) AS api_failure_count,
+		countIf(event_type='custom') AS custom_event_count,
+		argMax(environment,timestamp),argMax(release,timestamp),argMax(browser,timestamp),argMax(os,timestamp),
+		argMax(device_type,timestamp),argMax(toString(country),timestamp),
+		argMinIf(if(route!='',route,page_url_normalized),timestamp,route!='' OR page_url_normalized!=''),
+		argMaxIf(if(route!='',route,page_url_normalized),timestamp,route!='' OR page_url_normalized!=''),
+		maxIf(duration_ms,event_type='api'),maxIf(metric_value,metric_name='LCP'),
+		maxIf(metric_value,metric_name='INP'),maxIf(metric_value,metric_name='CLS')
+	FROM rum_events WHERE ` + where + ` GROUP BY session_id` + having + ` ORDER BY ` + order + ` LIMIT ? OFFSET ?`
+	arguments = append(arguments, havingArguments...)
+	arguments = append(arguments, filters.Limit+1, (filters.Page-1)*filters.Limit)
+	return query, arguments
+}
+
+func sessionRollupWhere(filters SessionFilters) (string, []any) {
+	clauses := []string{"project_id=?", "bucket>=?", "bucket<?"}
+	arguments := []any{filters.ProjectID, filters.From.Truncate(time.Hour), filters.To}
+	if filters.Environment != "" {
+		clauses = append(clauses, "environment=?")
+		arguments = append(arguments, filters.Environment)
+	}
+	return strings.Join(clauses, " AND "), arguments
+}
+
+func sessionRollupLightHaving(filters SessionFilters) (string, []any) {
+	clauses := []string{"max(ended_at)>=?", "min(started_at)<?"}
+	arguments := []any{filters.From, filters.To}
+	switch filters.Signal {
+	case "error":
+		clauses = append(clauses, "sum(errors)>0")
+	case "api_failure":
+		clauses = append(clauses, "sum(api_failures)>0")
+	case "slow_api":
+		clauses = append(clauses, "max(slowest_api)>=1000")
+	case "poor_vital":
+		clauses = append(clauses, "sum(poor_vitals)>0")
+	}
+	if filters.MinimumDuration > 0 {
+		clauses = append(clauses, "toUInt64(greatest(0,dateDiff('second',min(started_at),max(ended_at))))>=?")
+		arguments = append(arguments, filters.MinimumDuration)
+	}
+	return " HAVING " + strings.Join(clauses, " AND "), arguments
+}
+
+func sessionRollupHaving(filters SessionFilters) (string, []any) {
+	clauses := []string{"session_ended_at>=?", "session_started_at<?"}
+	arguments := []any{filters.From, filters.To}
+	for _, filter := range []struct{ column, value string }{
+		{"session_release", filters.Release}, {"session_browser", filters.Browser},
+		{"session_device_type", filters.DeviceType}, {"session_country", filters.Country},
+	} {
+		if filter.value != "" {
+			clauses = append(clauses, filter.column+"=?")
+			arguments = append(arguments, filter.value)
+		}
+	}
+	switch filters.Signal {
+	case "error":
+		clauses = append(clauses, "error_count>0")
+	case "api_failure":
+		clauses = append(clauses, "api_failure_count>0")
+	case "slow_api":
+		clauses = append(clauses, "slowest_api>=1000")
+	case "poor_vital":
+		clauses = append(clauses, "sum(poor_vitals)>0")
+	}
+	if filters.MinimumEvents > 0 {
+		clauses = append(clauses, "event_count>=?")
+		arguments = append(arguments, filters.MinimumEvents)
+	}
+	if filters.MinimumDuration > 0 {
+		clauses = append(clauses, "duration_seconds>=?")
+		arguments = append(arguments, filters.MinimumDuration)
+	}
+	return " HAVING " + strings.Join(clauses, " AND "), arguments
 }
 
 func sessionWhere(filters SessionFilters) (string, []any) {
@@ -293,25 +447,32 @@ func scanSessions(rows *sql.Rows) ([]SessionSummary, error) {
 			return nil, fmt.Errorf("scan session: %w", err)
 		}
 		session.StartedAt, session.EndedAt = session.StartedAt.UTC(), session.EndedAt.UTC()
-		session.Country = strings.TrimSpace(session.Country)
+		session.Country = strings.Trim(session.Country, "\x00 ")
 		result = append(result, session)
 	}
 	return result, rows.Err()
 }
 
 func (repository *SessionRepository) readSessionFacets(ctx context.Context, filters SessionFilters) (SessionFacets, error) {
-	base := filters
-	base.Environment, base.Release, base.Browser, base.DeviceType, base.Country = "", "", "", "", ""
-	where, arguments := sessionWhere(base)
-	dimensions := []string{"environment", "release", "browser", "device_type", "country"}
-	parts := make([]string, 0, len(dimensions))
-	allArguments := make([]any, 0, len(arguments)*len(dimensions))
-	for _, dimension := range dimensions {
-		parts = append(parts, fmt.Sprintf(`SELECT '%s' AS dimension,toString(%s) AS value,uniqCombined64(session_id) AS sessions
-			FROM rum_events WHERE %s AND toString(%s)!='' GROUP BY value ORDER BY sessions DESC LIMIT 20`, dimension, dimension, where, dimension))
-		allArguments = append(allArguments, arguments...)
-	}
-	rows, err := repository.database.QueryContext(ctx, strings.Join(parts, " UNION ALL "), allArguments...)
+	query := `SELECT tupleElement(pair,1) AS dimension,tupleElement(pair,2) AS value,count() AS sessions
+		FROM (
+			SELECT arrayJoin([
+				('environment',toString(argMax(environment,ended_at))),
+				('release',argMaxMerge(release)),
+				('browser',toString(argMaxMerge(browser))),
+				('device_type',toString(argMaxMerge(device_type))),
+				('country',trimBoth(argMaxMerge(country),concat(char(0),' ')))
+			]) AS pair
+			FROM session_metrics_1h
+			WHERE project_id=? AND bucket>=? AND bucket<?
+			GROUP BY session_id
+			HAVING max(ended_at)>=? AND min(started_at)<?
+		)
+		WHERE tupleElement(pair,2)!=''
+		GROUP BY dimension,value
+		ORDER BY dimension ASC,sessions DESC,value ASC
+		LIMIT 20 BY dimension`
+	rows, err := repository.database.QueryContext(ctx, query, filters.ProjectID, filters.From.Truncate(time.Hour), filters.To, filters.From, filters.To)
 	if err != nil {
 		return SessionFacets{}, fmt.Errorf("query session facets: %w", err)
 	}
@@ -323,7 +484,10 @@ func (repository *SessionRepository) readSessionFacets(ctx context.Context, filt
 		if err := rows.Scan(&dimension, &facet.Value, &facet.Sessions); err != nil {
 			return SessionFacets{}, fmt.Errorf("scan session facet: %w", err)
 		}
-		facet.Value = strings.TrimSpace(facet.Value)
+		facet.Value = strings.Trim(facet.Value, "\x00 ")
+		if facet.Value == "" {
+			continue
+		}
 		switch dimension {
 		case "environment":
 			facets.Environments = append(facets.Environments, facet)

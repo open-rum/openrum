@@ -1,0 +1,29 @@
+ALTER TABLE issue_metrics_5m_mv ON CLUSTER openrum_cluster MODIFY QUERY
+SELECT
+    project_id,
+    toStartOfInterval(timestamp, INTERVAL 5 MINUTE) AS bucket,
+    environment,
+    release,
+    route,
+    browser,
+    device_type,
+    country,
+    fingerprint,
+    fingerprint_version,
+    uniqCombined64State(event_id) AS events,
+    uniqCombined64State(if(anonymous_user_id = '', NULL, toNullable(anonymous_user_id))) AS users,
+    uniqCombined64State(toNullable(session_id)) AS sessions,
+    minState(timestamp) AS first_seen,
+    maxState(timestamp) AS last_seen,
+    argMaxState(error_type, timestamp) AS error_type,
+    argMaxState(error_message, timestamp) AS error_message,
+    max(aggregate_expires_at) AS aggregate_expires_at
+FROM rum_events_local
+WHERE event_type = 'error' AND fingerprint != '' AND NOT has(ingest_flags, 'synthetic')
+GROUP BY project_id, bucket, environment, release, route, browser, device_type, country, fingerprint, fingerprint_version;
+
+ALTER TABLE issue_metrics_5m ON CLUSTER openrum_cluster
+    DROP COLUMN IF EXISTS error_stack;
+
+ALTER TABLE issue_metrics_5m_local ON CLUSTER openrum_cluster
+    DROP COLUMN IF EXISTS error_stack;

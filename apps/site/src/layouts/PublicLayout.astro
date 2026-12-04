@@ -3,7 +3,6 @@ import "../styles/global.css";
 import SiteHeader from "../components/SiteHeader.astro";
 import SiteFooter from "../components/SiteFooter.astro";
 import PaletteBootstrap from "../components/PaletteBootstrap.astro";
-import SitePaletteBootstrap from "../components/SitePaletteBootstrap.astro";
 // `landing` renders the page without the shared header and footer, fixed to the dark
 // landing palettes; the home page brings its own chrome.
 const { title, description, lang = "en", landing = false } = Astro.props;
@@ -34,7 +33,7 @@ const image = new URL("/og.svg", Astro.site);
     /><link rel="icon" href="/favicon.svg" type="image/svg+xml" /><meta
       name="twitter:card"
       content="summary_large_image"
-    /><PaletteBootstrap manageTheme={!landing} /><SitePaletteBootstrap /></head
+    /><PaletteBootstrap manageTheme={!landing} /></head
   ><body
     ><a class="sr-only" href="#main-content">Skip to content</a>{
       landing ? (

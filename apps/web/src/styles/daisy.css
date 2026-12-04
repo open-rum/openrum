@@ -1,15 +1,13 @@
 /*
  * The Console runs on daisyUI. `<html data-theme>` names the daisyUI theme in effect, and
- * every colour, radius and size comes from it. The Console's own tokens and the shadcn
- * names are pointed at that theme's variables here, so page CSS, charts and the remaining
- * Radix primitives follow whichever theme is picked. The selector outranks the token
- * blocks in @openrum/design-tokens (`:root`, `[data-theme="dark"]`, `[data-palette]`).
+ * every colour, radius and size comes from it. `@openrum/design-tokens/tokens.css` is imported
+ * into `@layer tokens` (below daisyUI's `@layer base`), so built-in and custom themes own
+ * `--radius-field` and `--border` directly without needing `revert-layer` on custom properties.
+ * The Console's own `--ds-*` tokens and the shadcn names are pointed at the active theme's
+ * variables here, so page CSS, charts and the remaining Radix primitives follow whichever theme
+ * is picked.
  */
 :root[data-theme] {
-  /* The token package and the shadcn layer reuse two daisyUI names; give them back. */
-  --radius-field: revert-layer;
-  --border: revert-layer;
-
   --ds-canvas: var(--color-base-200);
   --ds-surface: var(--color-base-100);
   --ds-surface-subtle: var(--color-base-200);

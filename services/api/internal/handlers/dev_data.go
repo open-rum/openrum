@@ -185,7 +185,7 @@ func (handler *DevDataHandler) Create(writer http.ResponseWriter, request *http.
 		return
 	}
 	if payload.From.IsZero() != payload.To.IsZero() || scenario.To.After(handler.now().Add(time.Minute)) || scenario.From.Before(handler.now().Add(-30*24*time.Hour)) || scenario.To.Sub(scenario.From) < time.Second {
-		httpx.WriteError(writer, request, http.StatusBadRequest, "INVALID_TIME_RANGE", "造数据范围应在最近 30 天内，结束时间不能晚于当前时间，且至少为 1 秒。")
+		httpx.WriteError(writer, request, http.StatusBadRequest, "INVALID_TIME_RANGE", "测试数据时间范围应在最近 30 天内，结束时间不能晚于当前时间，且至少为 1 秒。")
 		return
 	}
 	batches, summary, err := devdata.Build(scenario)
@@ -207,7 +207,7 @@ func (handler *DevDataHandler) Create(writer http.ResponseWriter, request *http.
 	result.From, result.To, result.Environment, result.BaseURL = scenario.From, scenario.To, scenario.Environment, scenario.BaseURL
 	result.Message = "已投递到 Ingest，仍需等待 Consumer 入库。项目过滤规则仍然生效；已接收不代表全部可查询。"
 	if result.Failed > 0 || result.Rejected > 0 || result.Accepted == 0 {
-		result.Message = "投递未全部成功，请查看拒收、失败与未发送数量。已接收部分不会自动重试，避免重复造数据。"
+		result.Message = "投递未全部成功，请查看拒收、失败与未发送数量。已接收部分不会自动重试，避免重复生成测试数据。"
 	}
 	writeJSON(writer, http.StatusAccepted, result)
 }

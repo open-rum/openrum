@@ -1,10 +1,18 @@
 import { useState } from "react";
-import { AlertTriangleIcon, ArrowDownUpIcon, ChevronDownIcon } from "lucide-react";
+import {
+  AlertTriangleIcon,
+  ArrowDownUpIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  CopyIcon,
+} from "lucide-react";
+import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { EventDetail } from "@/lib/api/issues";
 import { displayFrames, type OriginalPosition } from "./displayFrames";
+import { tokenizeCodeLine } from "./highlightCode";
 import { SourceMapGuidance } from "./SourceMapGuidance";
 
 export function StackTrace({ event }: { event: EventDetail }) {
@@ -14,6 +22,7 @@ export function StackTrace({ event }: { event: EventDetail }) {
   const appFrames = frames.filter((frame) => !frame.library).length;
   const [scope, setScope] = useState<"app" | "full">(appFrames ? "app" : "full");
   const [raw, setRaw] = useState(frames.length === 0);
+  const [copied, setCopied] = useState(false);
   // Browsers report the most recent call first; 最早调用在前 reads it bottom-up.
   const [order, setOrder] = useState<"recent" | "oldest">("recent");
   const scoped = scope === "app" ? frames.filter((frame) => !frame.library) : frames;
@@ -29,6 +38,27 @@ export function StackTrace({ event }: { event: EventDetail }) {
       else next.add(index);
       return next;
     });
+  const copyStack = async () => {
+    const headline = event.errorMessage
+      ? `${event.errorType}: ${event.errorMessage}`
+      : event.errorType;
+    const formattedFrames = frames
+      .map((frame) => {
+        const position = [frame.line, frame.column].filter((part) => part !== undefined).join(":");
+        const loc = position ? `${frame.location}:${position}` : frame.location;
+        return `    at ${frame.function || "<anonymous>"} (${loc})`;
+      })
+      .join("\n");
+    const payload = rawText || (formattedFrames ? `${headline}\n${formattedFrames}` : headline);
+    try {
+      await navigator.clipboard.writeText(payload);
+      setCopied(true);
+      toast.success("堆栈已复制");
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      toast.error("复制失败，请手动复制");
+    }
+  };
 
   return (
     <div className="issue-stack">
@@ -95,6 +125,20 @@ export function StackTrace({ event }: { event: EventDetail }) {
             onClick={() => setRaw((current) => !current)}
           >
             原始文本
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={!rawText && !frames.length}
+            onClick={() => void copyStack()}
+          >
+            {copied ? (
+              <CheckIcon data-icon="inline-start" aria-hidden="true" />
+            ) : (
+              <CopyIcon data-icon="inline-start" aria-hidden="true" />
+            )}
+            {copied ? "已复制" : "复制堆栈"}
           </Button>
         </div>
       </div>
@@ -181,13 +225,24 @@ function SourceContext({ source, location }: { source?: OriginalPosition; locati
         <code>
           {lines.slice(from, to).map((line, offset) => {
             const lineNumber = from + offset + 1;
+            const tokens = line ? tokenizeCodeLine(line) : [];
             return (
               <span
                 key={lineNumber}
                 className={lineNumber === source.line ? "is-error-line" : undefined}
               >
                 <b>{lineNumber}</b>
-                {line || " "}
+                {tokens.length
+                  ? tokens.map((token, tokenIndex) =>
+                      token.kind === "plain" ? (
+                        token.text
+                      ) : (
+                        <span key={tokenIndex} className={`code-tok-${token.kind}`}>
+                          {token.text}
+                        </span>
+                      ),
+                    )
+                  : " "}
                 {"\n"}
               </span>
             );

@@ -1,0 +1,101 @@
+---
+title: 用 Webhook 接收告警
+description: 在自有 HTTPS 服务上接收带 HMAC-SHA256 签名的 JSON 告警载荷，并验证请求确实来自 OpenRUM。
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
+
+Webhook 渠道会将每条告警以签名 JSON 格式 `POST` 到你的 HTTPS 服务，适合自动创建工单、触发值班呼叫工具，或转发到尚未原生支持的聊天平台。
+
+## 添加 Webhook 渠道
+
+<Steps>
+
+1. **进入通知渠道设置**
+
+   以组织 **Owner** 或 **Admin** 身份打开**设置 → 通知渠道**，选择 **Webhook**。
+
+2. **填写目标地址与签名密钥**
+
+   填写一个**公网 HTTPS 地址**和至少 **16 个字符**的签名密钥。私有网段、本机和内网地址在保存与发送时都会被拒绝。
+
+3. **发送测试请求并绑定规则**
+
+   保持保存时发送测试消息开启，确认服务端返回 `2xx` 响应后，即可在项目的**告警**页面将渠道绑定到规则。
+
+</Steps>
+
+## 请求格式
+
+OpenRUM 发送 `POST` 请求，`Content-Type` 为 `application/json`，并附带两个签名头：
+
+| 请求头 | 说明 |
+| --- | --- |
+| `X-OpenRUM-Timestamp` | Unix 时间戳（秒） |
+| `X-OpenRUM-Signature` | `v1=` 加上使用你的签名密钥对 `${timestamp}.${rawBody}` 计算的 HMAC-SHA256 十六进制摘要 |
+
+```json title="alert-payload.json"
+{
+  "id": "0b6f…",
+  "kind": "alert",
+  "title": "错误率突增",
+  "message": "错误率 ≥ 阈值（最近 5 分钟）",
+  "severity": "critical",
+  "projectId": "5d2c…",
+  "deepLink": "https://rum.example.com/projects/5d2c…/issues?environment=production&from=…&to=…",
+  "occurredAt": "2026-09-29T10:00:00Z",
+  "alert": {
+    "ruleName": "错误率突增",
+    "projectName": "Web",
+    "environment": "production",
+    "metric": "error_rate",
+    "comparator": "gte",
+    "value": 3.5,
+    "threshold": 2,
+    "unit": "percent",
+    "windowMinutes": 5
+  }
+}
+```
+
+<Aside type="note" title="测试载荷与重试机制">
+  测试消息的 `kind` 为 `"test"` 且不包含 `alert` 对象。接收端返回任意 `2xx` 状态码即视为成功；遇到 `429` 或 `5xx` 时 OpenRUM 最多共尝试 **3 次**。
+</Aside>
+
+## 验证签名
+
+请务必使用**原始请求体字节串**（JSON 解析前）计算 HMAC，使用常量时间比较防止时序侧信道，并拒绝时间戳偏差超过 5 分钟的请求以防重放：
+
+```js title="verify-openrum.mjs"
+import crypto from "node:crypto";
+
+export function verifyOpenRUM(rawBody, headers, secret) {
+  const timestamp = headers["x-openrum-timestamp"];
+  const signature = headers["x-openrum-signature"] ?? "";
+  if (Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false;
+
+  const expected =
+    "v1=" + crypto.createHmac("sha256", secret).update(`${timestamp}.${rawBody}`).digest("hex");
+
+  return (
+    signature.length === expected.length &&
+    crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))
+  );
+}
+```
+
+## 接下来
+
+<CardGrid>
+  <LinkCard
+    title="告警概览"
+    description="查看告警规则配置、冷却窗口与通知记录状态。"
+    href="/zh/docs/product/alerts/"
+  />
+  <LinkCard
+    title="接入飞书"
+    description="通过飞书或 Lark 群自定义机器人直接推送告警卡片。"
+    href="/zh/docs/product/alerts/feishu/"
+  />
+</CardGrid>

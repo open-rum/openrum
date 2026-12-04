@@ -1,0 +1,91 @@
+---
+title: 行为分析
+description: 行为事件模型、每次分析查询依赖的维度与指标，以及决定查询能否通过的扫描预算。
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+
+行为分析回答的是「用户在这个项目和环境里做了什么」。因为与错误监控共用同一份事件数据，完成转化的那个会话和报错的那个会话就是同一批记录——你可以随时在两者间互相跳转。
+
+## 行为分析包含哪些事件类型
+
+行为分析读取四种**事件类型**，由服务端存储时自动归类，无需 SDK 额外声明：
+
+| 类型 | 来源 | `event_name` |
+| --- | --- | --- |
+| `page_view` | 导航类型不是 `route_change` 的页面访问 | `page_view` |
+| `navigation` | SPA 路由切换（导航类型为 `route_change` 的页面访问） | `navigation` |
+| `click` | 自动采集的 `ui.click` 自定义事件 | `click` |
+| `custom` | 通过 `captureEvent()` 上报的其他所有自定义事件 | 你定义的事件名 |
+
+<Aside type="caution" title="错误、Web Vitals 和 API 请求不属于行为事件">
+  行为聚合只由 `page_view` 和 `custom` 事件构建。错误、Web Vitals 和 API 请求虽然存在同一张事件表里以便跨页关联，但不计入行为指标、漏斗、路径和留存。这三类请分别在[性能监控](/zh/docs/product/performance/)、[API 监控](/zh/docs/product/api-monitoring/)和[错误、会话与问题排查](/zh/docs/product/investigation/)中分析。
+</Aside>
+
+带 `synthetic` 标记的事件（例如测试事件或开发构造数据）会在所有行为查询中被自动排除，不会污染真实用户统计。
+
+## 维度
+
+每个行为指标一次可以按一个维度拆分：
+
+| 维度 | 取值 | 来源 |
+| --- | --- | --- |
+| `country` | 国家/地区代码，或 `unknown` | 会话的首条事件 |
+| `device` | `desktop`、`mobile`、`tablet`、`bot`、`unknown` | User-Agent |
+| `browser` | 浏览器名，或 `unknown` | User-Agent |
+| `source` | 来源域名，或 `direct` | Referrer 域名 |
+| `property:<key>` | 自定义属性值，或 `(not set)` | 自定义事件的 `attributes` |
+
+属性名 `<key>` 必须匹配 `^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$`。
+
+<Aside type="note" title="只有自定义事件属性会变成 property 维度">
+  `property:<key>` 维度仅从**自定义事件**的 `attributes` 物化生成。通过 `setTag()` 设置的上下文标签会以 `tag.<key>` 附在每条事件上用于排错，但**不会**暴露为行为维度——也就是说无法按上下文标签拆分 `page_view`。需要用来分组统计的值，请放入自定义事件的 `attributes`。
+</Aside>
+
+## 指标
+
+| 指标 | 含义 |
+| --- | --- |
+| `events` | 去重事件数，近似值（`uniqCombined64`） |
+| `estimated` | 按 `1 / 采样率` 加权还原的估算真实量 |
+| `uniqueUsers` | 去重匿名访客数，近似值 |
+| `uniqueSessions` | 去重会话数，近似值 |
+
+所有计数在设计上均为近似值，响应会返回 `approximate: true` 供控制台如实标注。调低采样率后想看真实量级请看 `estimated`，想看实际入库条数请看 `events`。
+
+## 查询预算
+
+分析查询在执行前会先估算扫描代价，超限时直接拒绝并返回 `422 QUERY_TOO_EXPENSIVE`。
+
+扫描代价随时间范围增长，使用 `property:` 维度的代价约为内置维度的 **4 倍**；增加过滤条件可显著降本：
+
+- 缩短时间范围
+- 指定单个环境（代价 ÷4）
+- 筛选事件类型或事件名（代价 ÷4，仅行为查询）
+- 将 `property:` 维度换成内置维度
+
+## 接下来
+
+<CardGrid>
+  <LinkCard
+    title="自定义事件"
+    description="了解 captureEvent 载荷契约、命名规范与 ui.click 保留 schema。"
+    href="/zh/docs/product/analytics/custom-events/"
+  />
+  <LinkCard
+    title="埋点场景"
+    description="查看注册转化、下单收入、功能采用率、站内搜索和内容互动的最小事件集。"
+    href="/zh/docs/product/analytics/instrumentation/"
+  />
+  <LinkCard
+    title="漏斗、路径与留存"
+    description="弄清三种探索各自统计的身份口径、时间窗和查询限制。"
+    href="/zh/docs/product/analytics/explorations/"
+  />
+  <LinkCard
+    title="和 GA4 的对比"
+    description="逐项能力对照，以及迁移前值得提前知道的三处设计取舍。"
+    href="/zh/docs/product/analytics/ga4/"
+  />
+</CardGrid>

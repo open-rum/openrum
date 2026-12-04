@@ -1,0 +1,66 @@
+---
+title: 和 GA4 的对比
+description: 逐项对比 OpenRUM 与 Google Analytics 4，以及迁移前值得提前了解的三处架构取舍。
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+
+下表聚焦产品团队日常真正用到的能力。「部分」表示能力存在但适用范围更聚焦，具体差异见备注。
+
+| GA4 能力 | OpenRUM | 备注 |
+| --- | --- | --- |
+| 自动 `page_view` | ✅ | SPA 路由切换单独归类为 `navigation` |
+| 自动点击采集 | ✅ | `ui.click`，严格结构化 schema，不采文本内容 |
+| 自动滚动 / 下载 / 出站点击 / 站内搜索 / 视频 | ❌ | 按需通过自定义事件显式上报 |
+| 自定义事件 | ✅ | `captureEvent()` |
+| 事件参数 | ✅ | `attributes`（≤ 20 个），可作为 `property:<key>` 维度拆分 |
+| 数值型参数 | ✅ | `measurements`（≤ 20 个），聚合总和、估算总和、均值、最值、P50 与 P90 |
+| 关键事件 / 转化 | ❌ | 不设单独转化标记，可用漏斗最后一步替代 |
+| 漏斗探索 | ✅ | 2–5 步，会话级，有序开放漏斗 |
+| 路径探索 | ⚠️ 部分 | 仅从会话开头锚定，不支持从终点倒推 |
+| 同期群 / 留存 | ⚠️ 部分 | 仅周度同期群，按匿名访客 ID 统计 |
+| 细分与受众 | ❌ | 每次查询按单维度拆分，不支持保存受众 |
+| 用户属性 | ❌ | 上下文标签可用于排错，但不作为行为维度 |
+| User-ID 报告 | ⚠️ 部分 | `setUser()` 会写入事件供排查搜索，但行为指标统计匿名访客 ID |
+| UTM / 广告归因 | ❌ | 查询串在归一化阶段即被剥离，`source` 仅含 Referrer 域名 |
+| 渠道分组 | ❌ | 除 Referrer 域名外不做 direct / organic / paid 分类 |
+| 实时报告 | ⚠️ 部分 | 展示数据新鲜度（通常 2 分钟内），无独立实时视图 |
+| 电商报告 | ⚠️ 部分 | 收入与客单价可通过 `measurements` 计算，不含商品明细 schema |
+| DebugView | ⚠️ 部分 | 可在事件样本中查看任意事件名最近的原始事件 |
+| 完整数据导出 | ✅ | ClickHouse 归你自己所有，可直接查询导出 |
+| 数据留存治理 | ✅ | 按项目配置原始与聚合保留期，到期物理删除 |
+| 免 Cookie、自托管 | ✅ | 匿名 ID、不采原始输入、部署在自有基础设施 |
+
+## 迁移前需要了解的三处差异
+
+### 1. measurement 聚合的覆盖边界
+
+每个 measurement key 都会计算总和、采样还原估算总和、平均值、最小值、最大值以及 P50 / P90，并可按当前选中的任意维度（包括 `property:<key>`）拆分，例如「按支付方式看收入」。
+
+需要注意两点：measurement 聚合**仅处理自定义事件**，且物化视图无法回填历史——升级迁移之前已入库的事件不会拥有 measurement 聚合结果。
+
+### 2. 已识别用户不会合并跨端行为人数
+
+调用 `setUser()` 后，`user_id` 会随每条事件入库，方便你在日志、会话和 Issue 中按账号搜索。但 `uniqueUsers`、留存同期群和漏斗统计全部基于**匿名访客 ID**——同一人在手机和电脑上访问，在行为报告里会记为两位访客。
+
+### 3. 有意不做广告归因
+
+<Aside type="note" title="有意划定的隐私边界">
+  URL 查询串在事件归一化入库前即被移除，`utm_source` 等参数不会进入数据库，`source` 仅保留 Referrer 域名。这是刻意的隐私设计而非遗漏；如果团队强依赖付费广告投放归因，建议搭配专门的投放归因工具使用。
+</Aside>
+
+## 接下来
+
+<CardGrid>
+  <LinkCard
+    title="行为分析"
+    description="查看 OpenRUM 支持的事件类型、维度与指标定义。"
+    href="/zh/docs/product/analytics/"
+  />
+  <LinkCard
+    title="埋点场景"
+    description="参考注册、下单、功能采用率与搜索的落地埋点写法。"
+    href="/zh/docs/product/analytics/instrumentation/"
+  />
+</CardGrid>

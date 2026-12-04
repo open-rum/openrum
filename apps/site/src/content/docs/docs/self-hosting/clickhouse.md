@@ -41,6 +41,33 @@ SELECT type, event_time, query_id, exception FROM system.query_log WHERE event_t
 
 Do not copy raw event columns into tickets. Validate recovery using known synthetic event IDs, aggregate counts and freshness timestamps.
 
+## Memory pressure and slow-query diagnostics
+
+If Console pages fail with `MEMORY_LIMIT_EXCEEDED` (ClickHouse `code 241`) or host RAM climbs steadily during concurrent ingest and queries:
+
+1. Check ClickHouse memory guardrails before raising container RAM: cap `mark_cache_size` and `primary_index_cache_size`, keep `uncompressed_cache_size` at `0`, set `max_server_memory_usage_to_ram_ratio` (for example `0.65`), and disable unused verbose `system.*_log` tables while keeping a short TTL on `system.query_log`.
+2. Do not set `background_pool_size` below ClickHouse's `number_of_free_entries_in_pool_to_execute_mutation` (default `20` on ClickHouse 25.8), or the server will fail startup sanity checks.
+3. Inspect the heaviest recent queries and memory consumers with read-only SQL:
+
+```sql
+SELECT
+    left(replaceRegexpAll(query, '\\s+', ' '), 100) AS query_prefix,
+    count() AS executions,
+    round(quantileExact(0.95)(query_duration_ms)) AS p95_ms,
+    formatReadableSize(max(read_bytes)) AS max_read_bytes,
+    max(read_rows) AS max_read_rows
+FROM system.query_log
+WHERE type = 'QueryFinish' AND event_time > now() - INTERVAL 15 MINUTE
+GROUP BY query_prefix
+ORDER BY max(read_bytes) DESC
+LIMIT 20;
+
+SELECT metric, formatReadableSize(value) AS size
+FROM system.asynchronous_metrics
+WHERE metric IN ('MemoryResident', 'MarkCacheBytes', 'PrimaryIndexCacheBytes', 'UncompressedCacheBytes')
+ORDER BY metric;
+```
+
 ## Retention evidence
 
 Product data retention is row-specific: raw events use `raw_expires_at`, while product aggregate tables use `aggregate_expires_at`. Verify policy propagation with bounded, read-only queries:

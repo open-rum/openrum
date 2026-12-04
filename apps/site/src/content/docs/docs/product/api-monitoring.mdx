@@ -1,0 +1,103 @@
+---
+title: API monitoring
+description: Track browser fetch and XHR latency, failure rates, request samples and opt-in header/body capture in Session and Issue context.
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
+
+API Request events automatically capture browser `fetch` and `XMLHttpRequest` timing and failure signals. Because they share the same event store as page views and errors, you can trace a spiking endpoint straight into the user Sessions and Issues it impacted.
+
+## Endpoint overview and metrics
+
+The **API** page aggregates requests by **normalized endpoint** (replacing high-cardinality IDs with stable templates such as `/orders/:id` via your project's URL normalization rules):
+
+- **Request volume & failure rate:** Total requests, failure count and failure percentage per endpoint.
+- **Latency percentiles:** P50, P75 and P95 response duration so tail latency is visible even when medians look fine.
+- **Outcome trends:** Breakdown across succeeded requests, 4xx responses, 5xx responses and network-level failures over time.
+- **Search & filtering:** Narrow the endpoint table by `endpoint`, `method`, `route` or `release` using the shared [Search syntax](/docs/product/search/).
+
+<Aside type="note" title="4xx responses do not count as API failures">
+  OpenRUM defines API failures as **network-level failures and 5xx responses**. Client-side 4xx responses are shown separately in outcome breakdowns so expected validation or authorization rejections do not trigger false failure spikes.
+</Aside>
+
+## Endpoint details and correlation
+
+Select any endpoint row to open its detail drawer:
+
+- **Endpoint trends & dimensions:** Inspect latency and failure trends alongside route and release breakdowns.
+- **Individual request samples:** Review concrete slow or failed calls with method, status, duration, route and release.
+- **Cross-links:** Jump straight from a failed sample into its [Session timeline](/docs/product/investigation/#session-timeline-investigation) to see what the user clicked right before the call failed and whether it cascaded into an uncaught Issue.
+
+## Privacy defaults
+
+By default, the Browser SDK:
+
+- Strips query strings from request URLs before storage
+- Never reads or stores cookies
+- Skips OpenRUM's own Ingest endpoint automatically
+- Reads **no** HTTP headers and **no** request or response bodies unless an Owner or Admin explicitly opts that endpoint in
+
+See [Security and privacy defaults](/docs/self-hosting/security/privacy/) for the full privacy model.
+
+## Request and response headers and bodies
+
+Headers such as `content-type`, `etag`, `cache-control` or `x-request-id`—and in selected cases redacted payloads—often explain *why* a call slowed down or failed. Capture is **off by default** and configured per API endpoint.
+
+<Steps>
+
+1. **Open the API headers settings**
+
+   Go to **Project settings → Data management → API headers** (`/settings/project/<id>/api-capture`), or click **Manage header capture** inside an endpoint's detail view to prefill a rule for that exact endpoint.
+
+2. **Define the endpoint rule**
+
+   Choose the HTTP method (or any method), confirm the normalized endpoint pattern as shown in API monitoring (for example `https://api.example.com/orders/:id`, where `:id` matches one identifier segment and `*` matches a family of endpoints), list the exact request and response header names to record, and independently opt in to request body, response body or both if needed.
+
+3. **Save and wait for propagation**
+
+   Only **Owners** and **Admins** can edit capture rules. The Consumer picks up changes within about **30 seconds** and browsers refresh their projection within about **5 minutes**. Only requests sent after propagation are recorded.
+
+</Steps>
+
+### Storage limits and hard privacy guardrails
+
+Recorded headers and bodies appear in the request sample's **Details** tab under **Additional information**. JSON is formatted for readability, and any redacted or omitted payload is explicitly labeled.
+
+| Control | Behavior |
+| --- | --- |
+| **Enforcement authority** | The **Consumer** is the authority: even if a client sends extra headers, only names explicitly allowed by an active rule are kept |
+| **Refused header names** | Credential and client-address headers can never be captured—names matching (ignoring case and hyphens) `auth`, `cookie`, `token`, `secret`, `password`, `passwd`, `api-key`, `access-key`, `session`, `csrf`, `xsrf`, `signature`, `credential`, `forwarded-for`, `real-ip`, `client-ip`, `email` or `phone` are always rejected |
+| **Header size limits** | Up to 20 headers per request, 64 bytes per name and 256 bytes per value |
+| **Supported body types** | Text, JSON and form bodies only; `FormData`, `Blob`, binary buffers and streams are never read |
+| **Body size limits** | Bodies larger than **64 KB** are skipped and stored as `[omitted: ...]` (so JSON is never partially parsed); kept bodies are redacted and truncated to **4 KB** with `…[truncated]` |
+| **Retention & visibility** | Stored headers and bodies are automatically deleted **3 days** after the request (shorter than event retention) and are visible to every member of the Project |
+
+<Aside type="caution" title="Be selective with request and response bodies">
+  Bodies are the most sensitive data the SDK can read. Sensitive field names (such as passwords, tokens, emails, phone numbers and card numbers) are replaced with `[REDACTED]` in both the browser and the Consumer, but free-form text cannot be guaranteed 100% clean. Enable body capture only on endpoints where headers alone are not enough. See [Opt-in header and body capture](/docs/self-hosting/security/privacy/#opt-in-header-and-body-capture).
+</Aside>
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Errors, sessions and investigation"
+    description="Follow a failed API sample into its Session timeline and related Issue."
+    href="/docs/product/investigation/"
+  />
+  <LinkCard
+    title="Project settings"
+    description="Configure URL normalization rules so dynamic API paths group cleanly."
+    href="/docs/product/project-settings/"
+  />
+  <LinkCard
+    title="Alerts"
+    description="Trigger alerts when your project's API failure rate crosses a threshold."
+    href="/docs/product/alerts/"
+  />
+  <LinkCard
+    title="Browser SDK"
+    description="Review SDK fetch/XHR instrumentation and sampling options."
+    href="/docs/sdk/browser/"
+  />
+</CardGrid>

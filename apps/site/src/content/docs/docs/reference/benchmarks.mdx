@@ -1,0 +1,147 @@
+---
+title: Benchmarks and methodology
+description: Single-host synthetic load methodology, hardware topology, benchmark results and local reproduction steps.
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
+
+OpenRUM publishes single-host synthetic load tests alongside their exact workload parameters, hardware topology, acceptance gates and failure records.
+
+<Aside type="caution" title="Single-host baseline, not a production certification">
+  Every run on this page is a synthetic load test on one Apple M4 Pro development machine inside a
+  shared 7.75 GiB Docker VM. Use these figures to understand pipeline behavior and bottlenecks, not
+  as a cluster capacity guarantee or concurrent-user limit.
+</Aside>
+
+## Hardware and topology
+
+| Component            | Configuration                                                                                                                               |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Host                 | Apple M4 Pro, 12 CPU cores, 24 GiB RAM, arm64                                                                                               |
+| Docker VM            | Docker 29.4.0, 12 vCPU / 7.75 GiB RAM shared across all containers                                                                          |
+| Application services | 1 replica each of `api`, `ingest`, and `consumer` (`linux/arm64`)                                                                           |
+| Data services        | Kafka 4.1.1 (1 broker, 12 partitions), ClickHouse 25.8 single node (with `openrum-cluster.xml` memory guardrails), PostgreSQL 16, Redis 7.2 |
+| Load generator       | Two `grafana/k6` containers (ingest and query) sharing the same Docker VM                                                                   |
+| Other host load      | Local development services and a local kind Kubernetes node remained running (non-dedicated host)                                           |
+
+### Single-host ClickHouse memory guardrails
+
+`deploy/compose/clickhouse/config.d/openrum-cluster.xml` caps `mark_cache_size` and `primary_index_cache_size` at `256 MiB`, sets `uncompressed_cache_size` to `0` and `max_server_memory_usage_to_ram_ratio` to `0.65`, disables seven high-overhead system log tables, and keeps a 3-day TTL on `query_log`. This keeps idle ClickHouse memory around `909 MiB` and avoids global memory protection errors (`code 241`) during sustained concurrent read/write load.
+
+## Methodology and acceptance criteria
+
+Both ingest and query workloads use k6's `constant-arrival-rate` executor to avoid coordinated omission, running simultaneously against an isolated benchmark Project created by `tests/load/local-fixture`.
+
+### Workload profiles
+
+| Parameter       | Options                        | Description                                                                                                                                                                                                                   |
+| --------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `WORKLOAD`      | `custom`, `mixed`, `realistic` | `realistic` sends 40% custom events, 20% page views, 20% API requests, 10% Web Vitals (`LCP`/`INP`/`CLS`/`FCP`/`TTFB`), and 10% errors across 24 routes, 20 API endpoints, 18 error types with 7-frame stacks and 3 releases. |
+| `BATCH_SIZE`    | `1..100` (default `100`)       | Events per envelope. `25` or `50` raises HTTP request rate 2–4× to reflect real Browser SDK flushing; `100` is used for high-rate stress runs.                                                                                |
+| `QUERY_PROFILE` | `legacy`, `realistic`          | `realistic` mixes `1h` (60%), `6h` (25%) and `24h` (15%) windows across weighted console traffic (`overview` 30%, `issues` 25%, `apis` 20%, `performance` 15%, `usage` 7%, `analytics/sessions` 3%).                          |
+
+### Gates and reconciliation
+
+- **Ingest**: P95 `< 250 ms`, HTTP failure rate `< 1%`, zero dropped k6 iterations, and every batch check must confirm `accepted === BATCH_SIZE` with status `202` or `207`.
+- **Query**: P95 `< 2 s`, P99 `< 5 s`, HTTP failure rate `< 1%`, zero dropped iterations, and strict check `rate == 1`.
+- **End-to-end durability**: After load stops, `run-local.mjs` polls ClickHouse by `project_id` and `attributes['tag.load_run_id']` and requires `accepted = stored = uniqExact(event_id)`.
+
+## Benchmark results
+
+Across all runs below (`WORKLOAD=realistic`, `BATCH_SIZE=50`, `QUERY_PROFILE=realistic`, Consumer `12w/50ms`, API `2t`), all six high-frequency Console endpoints read exclusively from pre-aggregated materialized views (`project_metrics_1m`, `issue_metrics_5m`, `api_metrics_1m`, `performance_metrics_1m`, `usage_metrics_1h`, and `session_metrics_1h`). Ingest HTTP failure rate was **0%**, event reconciliation matched **100%** (zero dropped or duplicated events), ClickHouse triggered **zero `code 241` OOM errors**, and API queries performed **zero scans over raw `rum_events`**.
+
+| Run ID           | Profile                                  | Hot rows      | Ingest P95 / P99 | Query P95 / P99    | Query failures | Drain   | ClickHouse RAM  | Gate |
+| ---------------- | ---------------------------------------- | ------------- | ---------------- | ------------------ | -------------- | ------- | --------------- | ---- |
+| `v4-2k-b50-60s`  | 2,000/s + 10 QPS, 60s                    | 0 → 120k      | 19.70 / 72.12 ms | 161.91 / 340.45 ms | 0%             | 0.17 s  | 2.38 → 2.70 GiB | Pass |
+| `v4-3k-b50-60s`  | 3,000/s + 10 QPS, 60s                    | 120k → 300k   | 22.09 / 93.13 ms | 197.63 / 488.09 ms | 0%             | 2.75 s  | 2.83 → 3.09 GiB | Pass |
+| `v4-3k-b50-300s` | 3,000/s + 10 QPS, 300s (5 min sustained) | 300k → 1.20M  | 21.08 / 82.79 ms | 247.44 / 597.60 ms | 0%             | 1.70 s  | 3.09 → 2.96 GiB | Pass |
+| `v4-4k-b50-60s`  | 4,000/s + 10 QPS, 60s (burst probe)      | 1.20M → 1.44M | 25.00 / 82.73 ms | 392.46 / 702.31 ms | 0%             | 16.28 s | 3.17 → 3.47 GiB | Pass |
+
+### Query scan audit and stability (`system.query_log`)
+
+- During the 5-minute sustained run (`v4-3k-b50-300s`, 900k newly written rows up to 1.20M hot rows, 3,001 API requests), ClickHouse averaged `259%` CPU (peak `356%`, under a third of the 12-core budget) and held RAM steady at `2.96–3.09 GiB / 7.75 GiB` with no memory creep.
+- Across all 3,001 API requests, **zero** scanned raw `rum_events`: the heaviest individual SQL (session facets) read `9.22 MiB` (P95 `81 ms`), session listings `6.27 MiB` (P95 `113 ms`), issue listings `1.63 MiB` (P95 `86 ms`), and all performance rollups stayed under `300 KiB`.
+- Before introducing `performance_metrics_1m`, `session_metrics_1h`, and `issue_metrics_5m.error_stack`, the same `3,000/s` sustained workload saturated all 12 cores on raw-table scans (query P95 `> 10 s`, `12.87%` failure rate, `120.2 s` drain). Moving those endpoints onto materialized views brought query P95 down to `247.44 ms` (`0%` failures) and post-load drain down to `1.70 s`.
+
+## Reproduce locally
+
+Run these steps only against your local Compose stack—never against a production Instance.
+
+<Steps>
+
+1. **Create an isolated benchmark Project and credentials**
+
+   Credentials are written to the git-ignored `.openrum/benchmark/` directory and never printed to stdout.
+
+   ```sh
+   go run ./tests/load/local-fixture .openrum/benchmark
+   ```
+
+2. **Build isolated Linux service binaries and start temporary containers**
+
+   Match `GOARCH` to your Docker daemon (`arm64` on Apple Silicon, `amd64` on x86_64).
+
+   ```sh
+   CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o .openrum/benchmark/consumer ./services/consumer/cmd/consumer
+   CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o .openrum/benchmark/api ./services/api/cmd/api
+   CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o .openrum/benchmark/ingest ./services/ingest/cmd/ingest
+   node tests/load/consumer-variant.mjs start .openrum/benchmark/consumer 12 50ms
+   node tests/load/service-variant.mjs api .openrum/benchmark/api 2
+   node tests/load/service-variant.mjs ingest .openrum/benchmark/ingest
+   ```
+
+3. **Run concurrent ingest and query load**
+
+   Each run requires a unique run ID. Exit code `1` indicates a failed threshold while still preserving `run.json`, `ingest.json`, and `query.json`.
+
+   ```sh
+   WORKLOAD=realistic BATCH_SIZE=50 QUERY_PROFILE=realistic PREALLOCATED_VUS=128 MAX_VUS=256 \
+   CONSUMER_CONTAINER=openrum-benchmark-consumer \
+   OPENRUM_BENCHMARK_API_URL=http://openrum-benchmark-api:8080 \
+   OPENRUM_BENCHMARK_INGEST_URL=http://openrum-benchmark-ingest:8081/ingest/v1/envelope \
+   node tests/load/run-local.mjs .openrum/benchmark my-run-id 3000 10 300s
+   ```
+
+4. **Restore the local stack and revoke temporary credentials**
+
+   Always run cleanup after testing, even if thresholds failed.
+
+   ```sh
+   node tests/load/consumer-variant.mjs restore
+   docker stop --timeout 30 openrum-benchmark-api openrum-benchmark-ingest
+   docker rm openrum-benchmark-api openrum-benchmark-ingest
+   go run ./tests/load/local-fixture revoke <project-id-from-step-1>
+   ```
+
+</Steps>
+
+## Raw evidence and scripts
+
+- [Benchmark evidence index (GitHub)](https://github.com/open-rum/openrum/blob/main/docs/benchmarks/README.md)
+- [Load test scripts (`tests/load/`)](https://github.com/open-rum/openrum/tree/main/tests/load)
+
+## Related guides
+
+<CardGrid>
+  <LinkCard
+    title="Architecture"
+    description="How events flow from Browser SDK through Ingest, Kafka, Consumer and ClickHouse."
+    href="/docs/self-hosting/architecture/"
+  />
+  <LinkCard
+    title="Capacity planning"
+    description="Estimate Kafka retention, ClickHouse sizing and rate limits from your own traffic."
+    href="/docs/self-hosting/capacity/"
+  />
+  <LinkCard
+    title="Kubernetes / Helm"
+    description="Horizontal scaling policies for Ingest, API, Web, Consumer and Worker."
+    href="/docs/self-hosting/kubernetes/"
+  />
+  <LinkCard
+    title="ClickHouse operations"
+    description="Monitor insert errors, merges, memory usage and replica health."
+    href="/docs/self-hosting/clickhouse/"
+  />
+</CardGrid>

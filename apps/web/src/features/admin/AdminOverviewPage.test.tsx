@@ -1,19 +1,23 @@
 // @vitest-environment jsdom
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import type { AdminOverview } from "@/lib/api/admin";
 import { AdminOverviewPage } from "./AdminOverviewPage";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  window.localStorage.clear();
+});
 
 function renderOverview(
   workerStatus: "healthy" | "unhealthy",
   kafkaStatus: "healthy" | "unknown" = "unknown",
+  update?: AdminOverview["update"],
 ) {
   const overview: AdminOverview = {
-    version: "test",
+    version: "v0.1.2",
     environment: "test",
     deploymentMode: "standalone",
     startedAt: "2026-09-30T00:00:00Z",
@@ -55,6 +59,7 @@ function renderOverview(
         detail: "容量暂不可用",
       },
     },
+    update,
   };
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   client.setQueryData(["admin", "overview"], overview);
@@ -92,4 +97,31 @@ it("surfaces a missing Worker heartbeat as an actionable service problem", () =>
   expect(screen.getByText("需要处理")).toBeTruthy();
   expect(screen.getByText("1 项异常")).toBeTruthy();
   expect(screen.getByText("未收到心跳")).toBeTruthy();
+});
+
+it("summarizes an available product update and lets admins dismiss it", () => {
+  renderOverview("healthy", "healthy", {
+    latestVersion: "v0.1.3",
+    updateAvailable: true,
+    releaseUrl: "https://github.com/open-rum/openrum/releases/tag/v0.1.3",
+    publishedAt: "2026-11-01T12:00:00Z",
+    checkStatus: "ok",
+    checkEnabled: true,
+  });
+  expect(screen.getByRole("status").textContent).toContain("发现新版本 v0.1.3");
+  expect(screen.getByRole("link", { name: "查看 Release Notes" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "升级指南" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "忽略此版本" }));
+  expect(screen.queryByRole("button", { name: "忽略此版本" })).toBeNull();
+  expect(window.localStorage.getItem("openrum-dismissed-update-version")).toBe("v0.1.3");
+});
+
+it("reports when automatic update checks are disabled", () => {
+  renderOverview("healthy", "healthy", {
+    updateAvailable: false,
+    checkStatus: "disabled",
+    checkEnabled: false,
+  });
+  expect(screen.getByText(/已关闭自动检查/)).toBeTruthy();
+  expect(screen.queryByText(/发现新版本/)).toBeNull();
 });

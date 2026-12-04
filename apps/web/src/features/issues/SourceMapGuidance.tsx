@@ -32,13 +32,22 @@ export function SourceMapGuidance({ event }: { event: EventDetail }) {
           </p>
         </div>
         <Button asChild variant="outline" size="sm">
-          <a href={docsUrl("sdk/source-maps/")} target="_blank" rel="noreferrer">
+          <a href={docsUrl("sdk/source-maps/", "zh")} target="_blank" rel="noreferrer">
             查看配置说明
           </a>
         </Button>
       </div>
     );
   }
+
+  const unmappedFrame = mapped?.frames.find((frame) => !frame.original && frame.url);
+  const sampleFrame = unmappedFrame
+    ? {
+        url: unmappedFrame.url,
+        line: String(unmappedFrame.line),
+        column: String(unmappedFrame.column),
+      }
+    : undefined;
 
   const title = dist
     ? `为版本 ${release}（dist ${dist}）上传 Source Map`
@@ -58,7 +67,7 @@ export function SourceMapGuidance({ event }: { event: EventDetail }) {
         </p>
       </div>
       <Button asChild size="sm">
-        <a href={releaseUploadPath(event.projectId, release, dist)}>
+        <a href={releaseUploadPath(event.projectId, release, dist, sampleFrame)}>
           上传 Source Map
           <ArrowRightIcon data-icon="inline-end" />
         </a>

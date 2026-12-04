@@ -28,18 +28,19 @@ Next.js 使用自己的构建流程，没有 Vite 插件的位置。做法是让
    import type { NextConfig } from "next";
 
    const config: NextConfig = {
-     productionBrowserSourceMaps: true,
+     productionBrowserSourceMaps: Boolean(process.env.OPENRUM_UPLOAD_TOKEN),
    };
 
    export default config;
    ```
 
-   ```json title="package.json"
-   {
-     "scripts": {
-       "build": "next build && openrum sourcemaps upload --out-dir .next/static --url-prefix _next/static/"
-     }
-   }
+   仅在设置了 `OPENRUM_UPLOAD_TOKEN` 时开启 `productionBrowserSourceMaps`，可以让本地 `next build`
+   保持干净，也确保 `.map` 只在会执行上传和清理的 CI 流程中生成。在 CI 中，紧跟 `next build`
+   之后、打包或部署之前运行 CLI：
+
+   ```sh
+   pnpm exec next build
+   pnpm exec openrum sourcemaps upload --out-dir .next/static --url-prefix _next/static/
    ```
 
    CLI 通过环境变量读取 `OPENRUM_BASE_URL`、`OPENRUM_PROJECT_ID`、`OPENRUM_RELEASE` 和
@@ -88,7 +89,9 @@ Next.js 使用自己的构建流程，没有 Vite 插件的位置。做法是让
 
    ```yaml title=".github/workflows/deploy.yml"
    - name: Build and upload Source Maps
-     run: pnpm build
+     run: |
+       pnpm build
+       pnpm exec openrum sourcemaps upload --out-dir .next/static --url-prefix _next/static/
      env:
        OPENRUM_BASE_URL: https://rum.example.com
        OPENRUM_PROJECT_ID: <your-project-id>

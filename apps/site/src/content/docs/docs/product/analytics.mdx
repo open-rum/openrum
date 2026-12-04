@@ -1,0 +1,91 @@
+---
+title: Behavior analytics
+description: The behavior event model, dimensions, metrics and query budgets powering OpenRUM analytics and explorations.
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+
+Behavior analytics answers *"what did users do in this project and environment?"* Because it shares the exact same event store as error monitoring, the session that converted and the session that threw an error are the same rows—you can pivot directly between them.
+
+## Event kinds included in analytics
+
+Analytics classifies stored events into four behavior **event kinds** derived at storage time rather than declared separately by the SDK:
+
+| Kind | Source | `event_name` |
+| --- | --- | --- |
+| `page_view` | Page views whose navigation type is not `route_change` | `page_view` |
+| `navigation` | SPA route transitions (`route_change` page views) | `navigation` |
+| `click` | Auto-captured `ui.click` custom events | `click` |
+| `custom` | All other custom events sent via `captureEvent()` | Your custom event name |
+
+<Aside type="caution" title="Errors, Web Vitals and API requests are not behavior events">
+  Behavior aggregates are built strictly from `page_view` and `custom` events. Errors, Web Vitals and API requests live in the same table for cross-linking, but are excluded from behavior metrics, funnels, paths and retention. Inspect them under [Performance](/docs/product/performance/), [API monitoring](/docs/product/api-monitoring/) and [Errors & investigation](/docs/product/investigation/).
+</Aside>
+
+Events carrying the `synthetic` flag (such as test or synthetic dev data) are excluded automatically from every behavior query so they never skew real user traffic.
+
+## Dimensions
+
+Every behavior metric can be split by one dimension at a time:
+
+| Dimension | Values | Derived from |
+| --- | --- | --- |
+| `country` | ISO country code, or `unknown` | First event of the session |
+| `device` | `desktop`, `mobile`, `tablet`, `bot`, `unknown` | User-Agent |
+| `browser` | Browser name, or `unknown` | User-Agent |
+| `source` | Referrer hostname, or `direct` | Referrer domain |
+| `property:<key>` | Attribute value, or `(not set)` | Custom event `attributes` |
+
+Property keys must match `^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$`.
+
+<Aside type="note" title="Only custom event attributes materialize as property dimensions">
+  `property:<key>` dimensions come exclusively from custom event `attributes`. Context tags set via `setTag()` attach to every event as `tag.<key>` for debugging, but are **not** exposed as behavior dimensions—so you cannot split `page_view` by a context tag. Put any value you want to group by into a custom event's `attributes`.
+</Aside>
+
+## Metrics
+
+| Metric | Meaning |
+| --- | --- |
+| `events` | Approximate deduplicated event count (`uniqCombined64`) |
+| `estimated` | Event count weighted by `1 / sample_rate` to estimate real volume |
+| `uniqueUsers` | Approximate distinct anonymous visitor count |
+| `uniqueSessions` | Approximate distinct session count |
+
+Counts are approximate by design, and API responses return `approximate: true` so the Console labels them honestly. Look at `estimated` when you lowered your sample rate and want true scale; look at `events` when you want stored volume.
+
+## Query budgets
+
+Before executing an analytics query, OpenRUM estimates its scan cost and rejects overly expensive requests with `422 QUERY_TOO_EXPENSIVE`.
+
+Cost grows with the time range—and `property:` dimensions cost roughly **4×** more than built-in dimensions—while filters reduce cost:
+
+- Shorten the time range
+- Filter to a single environment (`÷4`)
+- Filter by event kind or event name (`÷4`, behavior queries only)
+- Switch from a `property:` dimension to a built-in dimension
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Custom events"
+    description="Payload contract, attributes vs. measurements, naming rules and the reserved ui.click schema."
+    href="/docs/product/analytics/custom-events/"
+  />
+  <LinkCard
+    title="Instrumentation recipes"
+    description="Minimal event sets for sign-up, checkout revenue, feature adoption, search and content engagement."
+    href="/docs/product/analytics/instrumentation/"
+  />
+  <LinkCard
+    title="Funnels, paths and retention"
+    description="Understand how each exploration counts identity, time windows and query limits."
+    href="/docs/product/analytics/explorations/"
+  />
+  <LinkCard
+    title="Compared with GA4"
+    description="Capability matrix and the three intentional differences to know before migrating."
+    href="/docs/product/analytics/ga4/"
+  />
+</CardGrid>

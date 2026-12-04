@@ -91,10 +91,10 @@ describe("development generator", () => {
     const view = mount();
     await waitFor(() =>
       expect(
-        (view.getByRole("button", { name: "添加测试数据" }) as HTMLButtonElement).disabled,
+        (view.getByRole("button", { name: "生成测试数据" }) as HTMLButtonElement).disabled,
       ).toBe(false),
     );
-    fireEvent.click(view.getByRole("button", { name: "添加测试数据" }));
+    fireEvent.click(view.getByRole("button", { name: "生成测试数据" }));
     await view.findByText("测试数据已可查看");
     expect(generateDevData).toHaveBeenCalledWith(
       "p1",
@@ -119,7 +119,7 @@ describe("development generator", () => {
   it("prevents writes to a disabled project", async () => {
     const view = mount({ status: "disabled" });
     await view.findByText("项目已停止，请先在项目设置启用。");
-    expect((view.getByRole("button", { name: "添加测试数据" }) as HTMLButtonElement).disabled).toBe(
+    expect((view.getByRole("button", { name: "生成测试数据" }) as HTMLButtonElement).disabled).toBe(
       true,
     );
     expect(generateDevData).not.toHaveBeenCalled();
@@ -129,10 +129,10 @@ describe("development generator", () => {
     const view = mount();
     await waitFor(() =>
       expect(
-        (view.getByRole("button", { name: "添加测试数据" }) as HTMLButtonElement).disabled,
+        (view.getByRole("button", { name: "生成测试数据" }) as HTMLButtonElement).disabled,
       ).toBe(false),
     );
-    fireEvent.click(view.getByRole("button", { name: "添加测试数据" }));
+    fireEvent.click(view.getByRole("button", { name: "生成测试数据" }));
     await view.findByText(/请选择当前项目已配置的环境/);
     expect(generateDevData).toHaveBeenCalledTimes(1);
   });
@@ -149,10 +149,10 @@ describe("development generator", () => {
     const view = mount();
     await waitFor(() =>
       expect(
-        (view.getByRole("button", { name: "添加测试数据" }) as HTMLButtonElement).disabled,
+        (view.getByRole("button", { name: "生成测试数据" }) as HTMLButtonElement).disabled,
       ).toBe(false),
     );
-    fireEvent.click(view.getByRole("button", { name: "添加测试数据" }));
+    fireEvent.click(view.getByRole("button", { name: "生成测试数据" }));
     await view.findByText("存储硬熔断");
     expect(view.queryByText("测试数据已可查看")).toBeNull();
     expect(getSessionTimelinePage).not.toHaveBeenCalled();
@@ -173,17 +173,17 @@ describe("page-level quick entry", () => {
           projects={[project]}
           project={project}
           preset="web-vitals"
-          trigger={<button type="button">造性能数据</button>}
+          trigger={<button type="button">生成性能测试数据</button>}
         />
       </QueryClientProvider>,
     );
     // The custom trigger replaces the floating button.
-    expect(view.queryByRole("button", { name: "造数据" })).toBeNull();
-    fireEvent.click(view.getByRole("button", { name: "造性能数据" }));
+    expect(view.queryByRole("button", { name: "测试数据生成器" })).toBeNull();
+    fireEvent.click(view.getByRole("button", { name: "生成性能测试数据" }));
     await waitFor(() => expect(getDevDataPresets).toHaveBeenCalledWith("p1", "web-vitals", 60));
     // One project needs no project picker.
     expect(view.queryByText("目标项目")).toBeNull();
-    const submit = await view.findByRole("button", { name: "添加测试数据" });
+    const submit = await view.findByRole("button", { name: "生成测试数据" });
     await waitFor(() => expect((submit as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(submit);
     await waitFor(() =>
@@ -241,13 +241,13 @@ describe("SDK setup development notice", () => {
       );
     }
     const view = render(<Harness showNotice />);
-    fireEvent.click(view.getByRole("button", { name: "添加测试数据" }));
+    fireEvent.click(view.getByRole("button", { name: "生成测试数据" }));
     await view.findByRole("dialog");
     await waitFor(() => expect(getDevDataPresets).toHaveBeenCalledWith("p1", "storefront", 60));
     expect(generateDevData).not.toHaveBeenCalled();
     view.rerender(<Harness showNotice={false} />);
     expect(view.getByRole("dialog")).toBeTruthy();
-    expect(view.getAllByRole("button", { name: "添加测试数据" })).toHaveLength(1);
+    expect(view.getAllByRole("button", { name: "生成测试数据" })).toHaveLength(1);
   });
 
   it("does not render the notice outside development", () => {
@@ -265,17 +265,17 @@ describe("simplified test-data flow", () => {
   it("blocks an expired global range and offers an explicit recent-hour recovery", async () => {
     vi.mocked(Date.now).mockReturnValue(new Date("2026-11-17T02:00:00Z").getTime());
     const view = mount();
-    await view.findByText("当前范围超出最近 30 天，无法添加测试数据。");
-    expect((view.getByRole("button", { name: "添加测试数据" }) as HTMLButtonElement).disabled).toBe(
+    await view.findByText("当前范围超出最近 30 天，无法生成测试数据。");
+    expect((view.getByRole("button", { name: "生成测试数据" }) as HTMLButtonElement).disabled).toBe(
       true,
     );
     fireEvent.click(view.getByRole("button", { name: "使用最近 1 小时" }));
     await waitFor(() =>
       expect(
-        (view.getByRole("button", { name: "添加测试数据" }) as HTMLButtonElement).disabled,
+        (view.getByRole("button", { name: "生成测试数据" }) as HTMLButtonElement).disabled,
       ).toBe(false),
     );
-    fireEvent.click(view.getByRole("button", { name: "添加测试数据" }));
+    fireEvent.click(view.getByRole("button", { name: "生成测试数据" }));
     await waitFor(() =>
       expect(generateDevData).toHaveBeenCalledWith("p1", expect.objectContaining({ minutes: 60 })),
     );
@@ -304,15 +304,15 @@ describe("simplified test-data flow", () => {
         <DevDataQuickEntry projects={[project]} project={project} />
       </QueryClientProvider>,
     );
-    fireEvent.click(view.getByRole("button", { name: "造数据" }));
+    fireEvent.click(view.getByRole("button", { name: "测试数据生成器" }));
     await waitFor(() => expect(getDevDataPresets).toHaveBeenCalledWith("p1", "logs", 60));
-    const submit = within(view.getByRole("dialog")).getByRole("button", { name: "添加测试数据" });
+    const submit = within(view.getByRole("dialog")).getByRole("button", { name: "生成测试数据" });
     await waitFor(() => expect((submit as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(submit);
     await view.findByText("正在生成并写入测试数据");
     fireEvent.click(view.getByRole("button", { name: "Close" }));
     expect(view.queryByRole("dialog")).toBeNull();
-    fireEvent.click(view.getByRole("button", { name: "造数据" }));
+    fireEvent.click(view.getByRole("button", { name: "测试数据生成器" }));
     await view.findByText("正在生成并写入测试数据");
     expect(generateDevData).toHaveBeenCalledTimes(1);
     resolve(result);

@@ -2,7 +2,7 @@
 
 The generator synthesizes traffic for a project on demand, so a query or a page
 under development has something realistic to run against. It is reachable from
-the console's bottom-right floating flask icon **造数据** (a quick-entry Dialog available from
+the console's bottom-right floating flask button (test data generator, a quick-entry Dialog available from
 any Console page), the legacy `/projects/{id}/dev-data` route, and over the API at
 `POST /api/v1/projects/{id}/dev-data`.
 
@@ -44,13 +44,13 @@ belonging to the requested Project. A stopped Project cannot generate data.
 
 ## Quick workflow
 
-1. Open **添加测试数据** using the bottom-right flask button, or the development
-   notice on the first-time SDK setup screen. The accessible flask label remains **造数据**.
+1. Open **Generate test data** using the bottom-right floating flask button, or the development
+   notice on the first-time SDK setup screen.
 2. Review the Project and Environment summary. The current page recommends a
    relevant preset (Logs, Performance, APIs or Issues); the comprehensive storefront
    preset remains available. Choose a size and time window. Invalid global ranges
    block submission and offer an explicit switch to the latest hour.
-3. **高级设置** holds Environment, custom session count (1–5,000), business user IDs,
+3. **Advanced settings** holds Environment, custom session count (1–5,000), business user IDs,
    signed-in share and scenario JSON. Empty user IDs generate `cust_10001`-style IDs.
    JSON syntax is checked before submission; the server owns scenario validation.
 4. Generate. The footer stays visible while settings scroll. Generation and delivery
@@ -60,9 +60,9 @@ belonging to the requested Project. A stopped Project cannot generate data.
 5. After acceptance, the Console checks a unique session sample every two seconds
    for up to roughly 30 seconds. Success proves sample availability, not that every
    event was stored. Partial failures expose diagnostics; an unconfirmed sample offers
-   **重新检查样本**, which does not resend data.
+   **Re-check sample**, which does not resend data.
 6. The result links back to the source feature's list using the generated time range
-   and Environment, without stale page filters. **查看 SDK 接入指引** is available in
+   and Environment, without stale page filters. **View SDK setup guide** is available in
    the setup and result footer; the existing Project settings entry also remains.
    Development generation still counts toward the existing SDK connection status.
 
@@ -81,7 +81,7 @@ filtering. All other filters, rate limits, and storage-pressure guards still app
 
 ## Presets
 
-The `logs` preset (**结构化应用日志**) generates trace/debug/info/warn/error/fatal logs with payment attributes and Session/Trace context. Use it to validate the Logs explorer after deploying ClickHouse migration `0008_logs` and updated ingest/consumer services.
+The `logs` preset (structured application logs) generates trace/debug/info/warn/error/fatal logs with payment attributes and Session/Trace context. Use it to validate the Logs explorer after deploying ClickHouse migration `0008_logs` and updated ingest/consumer services.
 
 | Preset            | What it is for                                                                                                                                                                                                                                                                                                  |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -140,7 +140,7 @@ rows that are already eligible for deletion.
 
 ## Editing the full scenario
 
-The console's **编辑完整场景 JSON** checkbox exposes the whole `Scenario`, which
+The console's **Edit full scenario JSON** checkbox exposes the whole `Scenario`, which
 is the same structure the API accepts. Its shape:
 
 ```jsonc

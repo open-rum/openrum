@@ -42,7 +42,7 @@ There are none yet, and none are inferred from the benchmark harness or from Dem
 | Kafka retention needed per hour of traffic   | Not measured | —        |
 | Console query latency at a given Event count | Not measured | —        |
 
-Until those rows are populated, size an Instance from your own benchmark run rather than from a number quoted elsewhere. Run the guides under `docs/benchmarks/` with production-like inputs before exposing an Instance, and review [External dependencies](/docs/self-hosting/dependencies/) and the operations runbooks when alerts fire.
+Until those rows are populated, size an Instance from your own benchmark run rather than from a number quoted elsewhere. See [Benchmarks and methodology](/docs/reference/benchmarks/) for the single-host test harness and retained runs, run production-like inputs before exposing an Instance, and review [External dependencies](/docs/self-hosting/dependencies/) and the operations runbooks when alerts fire.
 
 Install the disk, inode, fill-prediction and Kafka retention-headroom protections
 described in [Storage pressure](/docs/self-hosting/storage-pressure/) before sending

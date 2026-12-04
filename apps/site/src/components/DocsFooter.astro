@@ -3,18 +3,21 @@ import DefaultFooter from "@astrojs/starlight/components/Footer.astro";
 
 const release = import.meta.env.PUBLIC_OPENRUM_RELEASE || "Alpha";
 const commit = import.meta.env.PUBLIC_COMMIT_SHA || "local";
+const repository = import.meta.env.PUBLIC_REPOSITORY_URL || "https://github.com/open-rum/openrum";
 const zh = Astro.url.pathname.startsWith("/zh/");
-const homeHref = zh ? "/zh/" : "/";
 ---
 
 <DefaultFooter />
 <div class="docs-footer-meta">
-  <p class="docs-build" data-openrum-build>
-    Release {release} · commit {commit.slice(0, 8)}
+  <p class="docs-copyright">
+    © 2026 OpenRUM Contributors ·{" "}
+    <a class="docs-footer-link" href={`${repository}/blob/main/LICENSE`}>
+      {zh ? "MIT 许可" : "MIT License"}
+    </a>
+    <span class="sr-only" data-openrum-build>
+      Release {release} · commit {commit.slice(0, 8)}
+    </span>
   </p>
-  <a class="docs-home-link" href={homeHref}>
-    {zh ? "返回 OpenRUM 官网" : "Back to OpenRUM home"}
-  </a>
 </div>
 
 <style>
@@ -28,15 +31,15 @@ const homeHref = zh ? "/zh/" : "/";
     color: var(--ds-text-muted);
     font-size: var(--text-caption);
   }
-  .docs-build {
+  .docs-copyright {
     margin: 0;
   }
-  .docs-home-link {
+  .docs-footer-link {
     color: var(--ds-text-muted);
     text-decoration: none;
     transition: color 0.15s;
   }
-  .docs-home-link:hover {
+  .docs-footer-link:hover {
     color: var(--ds-text);
     text-decoration: underline;
     text-underline-offset: 0.2em;

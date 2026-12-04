@@ -5,6 +5,15 @@ import { csrfHeaders } from "@/lib/auth/session";
 
 const isoTime = z.iso.datetime({ offset: true });
 
+export const adminUpdateSchema = z.object({
+  latestVersion: z.string().optional(),
+  updateAvailable: z.boolean(),
+  releaseUrl: z.string().url().optional(),
+  publishedAt: isoTime.optional(),
+  checkStatus: z.enum(["ok", "disabled", "unavailable"]),
+  checkEnabled: z.boolean(),
+});
+
 export const adminOverviewSchema = z.object({
   version: z.string(),
   environment: z.string(),
@@ -40,6 +49,7 @@ export const adminOverviewSchema = z.object({
       detail: z.string(),
     }),
   }),
+  update: adminUpdateSchema.optional(),
 });
 
 export type AdminOverview = z.infer<typeof adminOverviewSchema>;

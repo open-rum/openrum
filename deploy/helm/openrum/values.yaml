@@ -81,6 +81,10 @@ config:
   kafkaEventTopic: rum-events-v1
   # Must match the broker topic retention used to calculate remaining drain time.
   kafkaRetentionDuration: 168h
+  # Asks GitHub Releases for a newer Product version. Disable on air-gapped networks.
+  updateCheckEnabled: true
+  # Optional documentation base URL shown in the Console. Leave empty to read the repository homepage.
+  docsURL: ""
   storagePressure:
     # Disable only when a managed ClickHouse provider does not expose system.disks.
     guardEnabled: true

@@ -36,9 +36,12 @@ ClickHouse 把每个已存储的 Event 放进同一张原始表 `rum_events`，�
 | 表 | 用途 |
 | --- | --- |
 | `rum_events` | 每个 Event，带 `ingest_flags` 数组和 Fingerprint |
-| `project_metrics_1m` | 每分钟的 Project 指标 |
+| `rum_logs` | 应用日志记录 |
+| `project_metrics_1m` | 每分钟的 Project 概览 KPI 与趋势 |
+| `performance_metrics_1m` | 每分钟的页面访问与 Web Vitals（`LCP`、`INP`、`CLS`、`FCP`、`TTFB`）分位数聚合 |
+| `session_metrics_1h` | 按小时汇总的会话列表与分面数据 |
 | `behavior_metrics_1m` | Page View、访客和自定义 Event 的聚合 |
-| `measurement_metrics_1m` | Web Vitals 及其他度量 |
+| `measurement_metrics_1m` | 自定义 Event 的数值型 Measurement 聚合 |
 | `api_metrics_1m` | API 请求量、延迟和失败 |
 | `issue_metrics_5m` | Issue 出现次数 |
 | `usage_records`、`usage_metrics_1h` | 用量页展示的各 Project 数据量 |

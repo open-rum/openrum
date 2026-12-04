@@ -1,0 +1,80 @@
+---
+title: Funnels, paths and retention
+description: How session funnels, session-start path trees and weekly anonymous-visitor retention cohorts count identity and enforce query limits.
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+
+The three exploration tools answer different questions and measure different units of identity. Knowing which unit each view counts keeps their numbers consistent:
+
+| Exploration | Identity unit | Question it answers | Max time range |
+| --- | --- | --- | --- |
+| **Funnels** | Session | How many sessions progress through an ordered sequence of steps? | ≤ 30 days |
+| **Paths** | Session prefix (first N events) | Where do users go right after entering the site? | ≤ 7 days |
+| **Retention** | Anonymous visitor ID | What share of each weekly cohort returns in subsequent weeks? | Default 8 weeks |
+
+## Funnels
+
+Funnels count how many **sessions** reach each step in strict chronological order (`POST /api/v1/projects/{projectId}/analytics/funnels/query`):
+
+```json title="funnel-query.json"
+{
+  "from": "2026-09-01T00:00:00Z",
+  "to": "2026-09-08T00:00:00Z",
+  "windowSeconds": 3600,
+  "dimension": "country",
+  "steps": [
+    { "kind": "page_view" },
+    { "kind": "custom", "name": "cart_viewed" },
+    { "kind": "custom", "name": "checkout_completed" }
+  ]
+}
+```
+
+### Semantics and limits
+
+- **Session-scoped identity:** Returning tomorrow starts a new session and restarts the funnel.
+- **Ordered, not necessarily adjacent:** Timestamps must strictly increase across steps; intervening clicks or page views do not break conversion.
+- **Whole-funnel window:** `windowSeconds` spans from step 1 to the final step and accepts `1800` (30 min), `3600` (1 hour) or `86400` (24 hours).
+- **Step types:** `page_view`, `navigation`, `click` and `custom`. Only `custom` takes a `name`; the other three match **any** event of that kind. To anchor a funnel step to one specific screen, emit a dedicated custom event.
+- **Bounds:** `2–5` steps, up to **30 days**, up to **100** split dimension values (exceeding returns a cardinality error), and up to **20 sample sessions** ordered deepest-first.
+
+Click any sample session that dropped off at an intermediate step to open its [Session timeline](/docs/product/investigation/#session-timeline-investigation) and inspect whether an error or slow API caused the drop.
+
+## Paths
+
+Paths summarize the most common sequences among the **first N events of each session**, rather than arbitrary transitions anywhere in a visit:
+
+- `depth` of `2–5` events, `topN` of `5`, `10` or `20`, time range ≤ **7 days**.
+- Node labels follow `page:<route>`, `navigation:<route>`, `click` and `event:<name>` (falling back to the normalized URL when no route is present).
+- Each session considers up to its first **100** events before truncating to `depth`.
+
+Because paths anchor at session start, use them to learn where visitors go first after landing—and use **Funnels** to measure conversion into a downstream milestone.
+
+## Retention
+
+Retention builds weekly cohorts keyed by **anonymous visitor ID**:
+
+- Each visitor is placed in the Monday-start calendar week when they were **first active inside the selected query range** (not their all-time first visit).
+- Any `page_view` or custom event during week *n* counts as retained for that week.
+- Defaults to **8 weeks**.
+
+<Aside type="caution" title="Keep the date range fixed when comparing retention">
+  Because cohort assignment is scoped to the selected query range, widening the date window can move visitors into earlier cohorts. Compare retention runs using identical date boundaries. All three explorations also respect the shared [Query budgets](/docs/product/analytics/#query-budgets).
+</Aside>
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Behavior analytics model"
+    description="Review dimensions, approximate metrics and how to keep queries inside budget."
+    href="/docs/product/analytics/"
+  />
+  <LinkCard
+    title="Errors, sessions and investigation"
+    description="Open sample drop-off sessions to diagnose why users failed to convert."
+    href="/docs/product/investigation/"
+  />
+</CardGrid>

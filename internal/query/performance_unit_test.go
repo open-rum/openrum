@@ -8,16 +8,25 @@ import (
 	"github.com/google/uuid"
 )
 
-func TestPerformanceWherePrunesUnrelatedEventTypes(t *testing.T) {
+func TestPerformanceWhereUsesRollupBucketAndDimensions(t *testing.T) {
 	from := time.Now().UTC()
 	where, args := performanceAggregateWhere(PerformanceFilters{ProjectID: uuid.New(), From: from, To: from.Add(time.Hour), Environment: "production", Route: "/checkout"}, false)
-	for _, predicate := range []string{"event_type IN ('page_view','web_vital')", "NOT has(ingest_flags,'synthetic')", "environment=?", "route=?"} {
+	for _, predicate := range []string{"project_id=?", "bucket>=?", "bucket<?", "environment=?", "route=?"} {
 		if !strings.Contains(where, predicate) {
 			t.Fatalf("missing %s: %s", predicate, where)
 		}
 	}
 	if len(args) != 5 || args[3] != "production" || args[4] != "/checkout" {
 		t.Fatalf("arguments=%v", args)
+	}
+	rawWhere, rawArgs := performanceRawWhere(PerformanceFilters{ProjectID: uuid.New(), From: from, To: from.Add(time.Hour), Metric: "LCP", Route: "/checkout"})
+	for _, predicate := range []string{"event_type='web_vital'", "NOT has(ingest_flags,'synthetic')", "metric_name=?", "route=?"} {
+		if !strings.Contains(rawWhere, predicate) {
+			t.Fatalf("missing raw predicate %s: %s", predicate, rawWhere)
+		}
+	}
+	if len(rawArgs) != 5 || rawArgs[3] != "LCP" || rawArgs[4] != "/checkout" {
+		t.Fatalf("raw arguments=%v", rawArgs)
 	}
 }
 
@@ -71,8 +80,12 @@ func TestAuxiliaryPerformanceMetrics(t *testing.T) {
 		if err != nil || filters.Metric != name {
 			t.Fatalf("metric %s: %+v %v", name, filters, err)
 		}
-		if got := performanceMetricPredicate(name); got != "event_type='web_vital' AND metric_name='"+name+"' AND isFinite(metric_value) AND metric_value>=0" {
-			t.Fatalf("predicate for %s: %s", name, got)
+		prefix := strings.ToLower(name)
+		if got := performanceSampleColumn(name); got != "uniqCombined64IfMerge("+prefix+"_samples)" {
+			t.Fatalf("sample column for %s: %s", name, got)
+		}
+		if got := performanceQuantileColumn(name, "p95"); got != "quantilesTDigestIfMerge(0.5,0.75,0.9,0.95,0.99)("+prefix+"_quantiles)[4]" {
+			t.Fatalf("quantile column for %s: %s", name, got)
 		}
 	}
 }
