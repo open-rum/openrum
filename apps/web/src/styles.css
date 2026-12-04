@@ -23,9 +23,9 @@
   --color-base-content: #1c1917;
   --color-primary: #ffb020;
   --color-primary-content: #241800;
-  --color-secondary: #94c926;
-  --color-secondary-content: #172100;
-  --color-accent: #db2777;
+  --color-secondary: #0f766e;
+  --color-secondary-content: #ffffff;
+  --color-accent: #7c3aed;
   --color-accent-content: #ffffff;
   --color-neutral: #272420;
   --color-neutral-content: #f7f5f0;
@@ -60,10 +60,10 @@
   --color-base-content: #f4f1ea;
   --color-primary: #ffb020;
   --color-primary-content: #241800;
-  --color-secondary: #b8e954;
-  --color-secondary-content: #172100;
-  --color-accent: #ff2e88;
-  --color-accent-content: #2b0014;
+  --color-secondary: #2dd4bf;
+  --color-secondary-content: #042f2e;
+  --color-accent: #a78bfa;
+  --color-accent-content: #1e1038;
   --color-neutral: #1b1b1e;
   --color-neutral-content: #f4f1ea;
   --color-info: #38bdf8;
