@@ -233,7 +233,7 @@ func (checker *Checker) fetchLatest(ctx context.Context) (cachedPayload, error) 
 	if err != nil {
 		return cachedPayload{}, err
 	}
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 	body, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
 	if err != nil {
 		return cachedPayload{}, err
