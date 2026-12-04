@@ -48,6 +48,7 @@ type Consumer struct {
 	source      MessageSource
 	events      EventSink
 	deadLetters DeadLetterSink
+	usage       UsageRecorder
 	now         func() time.Time
 	metrics     *Metrics
 	fingerprint errorFingerprinter
@@ -61,6 +62,10 @@ type ConsumerOption func(*Consumer)
 
 func WithMetrics(metrics *Metrics) ConsumerOption {
 	return func(consumer *Consumer) { consumer.metrics = metrics }
+}
+
+func WithUsageRecorder(recorder UsageRecorder) ConsumerOption {
+	return func(consumer *Consumer) { consumer.usage = recorder }
 }
 
 func WithRetentionPolicies(provider RetentionPolicyProvider) ConsumerOption {
@@ -172,6 +177,7 @@ func (consumer *Consumer) processMessage(ctx context.Context, message kafka.Mess
 	}
 	// Filtering runs before retention and fingerprinting so that discarded
 	// events do not pay for work whose only consumer is storage.
+	var filteredOut []event.CanonicalEvent
 	if len(normalized) > 0 && consumer.filters != nil {
 		compiled, err := consumer.filters.Get(ctx, normalized[0].ProjectID)
 		switch {
@@ -180,7 +186,7 @@ func (consumer *Consumer) processMessage(ctx context.Context, message kafka.Mess
 		case err != nil:
 			return fmt.Errorf("resolve inbound filters: %w", err)
 		default:
-			normalized = applyInboundFilters(normalized, compiled, consumer.metrics)
+			normalized, filteredOut = partitionInboundFilters(normalized, compiled, consumer.metrics)
 		}
 	}
 	// Rewriting runs after filtering, so a discarded event pays for none of it,
@@ -233,8 +239,12 @@ func (consumer *Consumer) processMessage(ctx context.Context, message kafka.Mess
 		}
 		enrichErrorEvents(normalized, consumer.fingerprint)
 		if err := consumer.events.WriteEvents(ctx, normalized); err != nil {
+			consumer.recordUsage(ctx, message, normalized, "failed", "storage_failed")
 			return fmt.Errorf("write canonical events: %w", err)
 		}
+	}
+	if len(filteredOut) > 0 {
+		consumer.recordUsage(ctx, message, filteredOut, "rejected", "other")
 	}
 	if len(deadLetters) > 0 {
 		if err := consumer.deadLetters.WriteDeadLetters(ctx, deadLetters); err != nil {
@@ -258,6 +268,16 @@ func (consumer *Consumer) dropInactiveProject(events []event.CanonicalEvent) []e
 		consumer.metrics.observeInactiveProject(len(events))
 	}
 	return nil
+}
+
+func (consumer *Consumer) recordUsage(ctx context.Context, message kafka.Message, events []event.CanonicalEvent, outcome, reason string) {
+	if consumer.usage == nil || len(events) == 0 {
+		return
+	}
+	token := fmt.Sprintf("%s:%d:%d", message.Topic, message.Partition, message.Offset)
+	records := buildUsageRecords(token, events, outcome, reason, consumer.now().UTC())
+	// Best-effort: usage recording must never block Kafka offset progress.
+	_ = consumer.usage.RecordUsage(ctx, records)
 }
 
 func waitForRetry(ctx context.Context, duration time.Duration) bool {

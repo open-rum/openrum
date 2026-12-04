@@ -399,12 +399,15 @@ export function AnalysisContextControls({ context }: { context: AnalysisContextV
               // Same field as the environment select beside it: daisyUI's `select` draws the arrow.
               className="analysis-time-filter__trigger select select-sm items-center gap-2 data-[state=open]:border-primary"
               aria-label={`选择时间范围，当前为 ${formatAbsoluteRange(context.from, context.to)}`}
+              title={formatAbsoluteRange(context.from, context.to)}
             >
               <CalendarRangeIcon className="size-4 shrink-0 opacity-70" aria-hidden="true" />
               <span className="truncate">{preset?.label ?? "自定义"}</span>
-              <span className="hidden truncate font-mono text-xs text-base-content/60 sm:inline">
-                {formatCompactRange(context.from, context.to)}
-              </span>
+              {!preset ? (
+                <span className="hidden truncate font-mono text-xs text-base-content/60 sm:inline">
+                  {formatCompactRange(context.from, context.to)}
+                </span>
+              ) : null}
             </button>
           </PopoverTrigger>
           <PopoverContent className="analysis-time-popover" align="start" sideOffset={8}>

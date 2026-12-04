@@ -1,0 +1,164 @@
+---
+title: 成员与账号
+description: 成员如何加入 Organization、邀请链接与开放注册如何运作，以及管理个人登录方式与找回忘记的密码。
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starlight/components";
+
+访问 OpenRUM 分为两步：用户需要先拥有一个**账号**，且该账号需要被赋予某个 **Organization 角色**。尚未拥有任何角色的账号虽能登录，但看不到任何项目数据。
+
+## 新成员如何获得访问权限
+
+OpenRUM 默认采用仅邀请制。新成员可以通过三种方式进入 Organization：通过**邀请链接**申请加入、使用已启用的外部登录方式登录后由管理员添加，或者在 Instance Owner 开启[开放注册](#开放注册)后自行注册并创建 Organization。实例中的第一个账号在[首次初始化](/zh/docs/getting-started/production-deployment/first-run/)阶段创建。
+
+### 开放注册
+
+Instance Owner 可以在**系统设置 → 认证与访问 → 开放注册**中允许自助注册（默认关闭，切换开关需要密码二次验证）。面向公网、陌生人可直接访问的实例建议保持关闭。
+
+开启后，`/register` 支持两种注册路径：
+
+- **邮箱注册：** 填写姓名、邮箱与密码，点击邮件中的一次性确认链接（有效期 **24 小时**）后账号即获批准并自动登录，用户可立即创建自己的 Organization。依赖已配置的[邮件服务](/zh/docs/self-hosting/email/)；未确认账号无法登录，并会在 **7 天**后自动清理。为防止枚举已有账号，提交表单始终显示相同提示，且仅向未注册邮箱发信。
+- **外部登录注册：** 通过已启用的 Google、GitHub 或 OIDC 登录方式直接注册（若上游未返回邮箱，由用户手动补填，OpenRUM 仅校验唯一性而不做二次发信验证）。LDAP 目录账号在首次登录时自动创建。
+
+所有密码（注册、改密与首次初始化）均需至少 **8 位**，且同时包含大写字母、小写字母与特殊符号。
+
+关闭开放注册不会影响已有账号，但之后通过外部登录首次进入的新用户会停留在**待审批**状态，需由管理员手动加入。
+
+### 通过链接邀请成员
+
+<Steps>
+
+1. **打开邀请弹窗**
+
+   以 Organization **Owner** 或 **Admin** 身份打开左上角项目菜单并点击**邀请成员**（也可在**设置 → 成员与权限**页面使用相同入口）。
+
+2. **选择角色与发送方式**
+
+   选择 **Admin**、**Member** 或 **Viewer**（邀请链接不能直接授予 Owner），随后点击**复制链接**或**发送邮件**（需先配置[邮件服务](/zh/docs/self-hosting/email/)；即使邮件发送失败，弹窗仍会保留链接供直接复制）。
+
+3. **受邀人提交加入申请**
+
+   受邀人打开链接：新用户按[密码规则](#开放注册)填写姓名、邮箱与密码完成注册；已有账号的用户登录后点击**申请加入**。
+
+4. **审批加入申请**
+
+   前往**成员与权限 → 加入申请**，按需微调预设角色后点击**批准**或**拒绝**。
+
+</Steps>
+
+<Aside type="note" title="邀请链接只授予「申请权」，不会直接放行">
+  因为每条加入申请都必须经管理员审批，即便链接被转发或泄露，最多只会产生待审记录而不会造成未授权访问。受邀人停留在等待页时，页面会每 15 秒自动刷新状态。邀请链接有效期 **7 天**（撤销前可多次使用，单个 Organization 上限 **50 条**有效链接与 **200 条**待审申请）。对邮件邀请点击**重发**时，会在新邮件发送成功后自动撤销旧链接。
+</Aside>
+
+### 添加已经登录过的成员
+
+通过 Google、GitHub、OIDC 或 LDAP 自行登录但未经邀请的用户会停留在**待审批**状态（仅可查看权限状态与退出登录）。无需发链接即可直接添加：
+
+<Steps>
+
+1. 确认 Instance Owner 已[启用对应登录方式](/zh/docs/getting-started/sign-in/)，且该成员至少登录过一次。
+2. 以 Organization **Owner** 或 **Admin** 身份打开**设置 → 成员与权限**。
+3. 在**已有用户邮箱**输入框中填写对方邮箱、选择角色并点击**添加成员**。
+4. 对方账号会立即变为**已批准**，并在下一次状态检查时进入控制台。
+
+</Steps>
+
+## 管理现有成员
+
+打开**设置 → 成员与权限**并在顶部选择对应 Organization。组织内所有成员都可查看成员名单；Owner 与 Admin 可执行邀请、添加、变更角色与移除操作。
+
+- Admin 可分配 Admin、Member 与 Viewer；仅 **Owner** 可授予、修改或移除 Owner。
+- 最后一位 Owner 不能被降级或移除。
+- 移除成员仅终止其对该 Organization 及其下所有项目的访问权，不会删除其账号，也不影响他在其他 Organization 中的权限。
+- 若想把某位成员限制在部分项目内，请把这些项目放到独立的 Organization 中，详见 [Organization、Project 与角色](/zh/docs/product/organizations-and-projects/)。
+
+## 管理个人账号
+
+在**设置 → 个人资料**中维护个人凭据：
+
+| 操作 | 说明 |
+| --- | --- |
+| **头像** | 选择自动生成头像（DiceBear）或上传自定义图片 |
+| **修改 / 设置 OpenRUM 密码** | 通过 SSO 创建的账号可在此补充本地密码；遵循统一[密码规则](#开放注册) |
+| **关联外部登录方式** | 将其他已启用的外部登录提供商绑定到当前账号 |
+| **解绑外部登录方式** | 只要至少保留一种可用登录方式，即可随时解绑 |
+
+<Aside type="caution" title="相同邮箱不会自动合并账号">
+  如果你已拥有 OpenRUM 账号，直接点击另一个外部登录按钮会被拒绝并提示身份冲突，而不会自动合并。请先用原有方式登录，再在**设置 → 个人资料**中手动关联新的登录方式。
+</Aside>
+
+### 头像设置
+
+可直接挑选自动生成头像（点击即保存；点击**换一批**刷新样式；点击**恢复首字母**移除）。头像会展示在账号菜单、成员列表、加入申请与 Issue 指派选择器中。生成头像从 `api.dicebear.com` 加载，隐私影响详见 [安全与隐私默认策略](/zh/docs/self-hosting/security/privacy/#头像与第三方请求)。
+
+当 Instance Owner 已配置[对象存储](/zh/docs/self-hosting/object-storage/)时，还可以上传不超过 **10 MB** 的 PNG、JPEG、WebP 或 GIF 图片（上传前居中裁切并缩放为 `256×256`，仅对本人及共同所属 Organization 的成员可见）。
+
+### 为 Instance 角色设置本地密码
+
+被授予 **Instance Owner** 或 **Instance Admin** 的成员必须提前设置本地 OpenRUM 密码，以便通过 [角色与权限](/zh/docs/product/roles-permissions/#instance-角色) 中要求的 5 分钟二次验证。
+
+### 找回忘记的密码
+
+- **通过邮件自助重置：** 在登录页点击**忘记密码？**（`/forgot-password`）。配置好[邮件服务](/zh/docs/self-hosting/email/)后，OpenRUM 会发送有效期为 **1 小时**的一次性重置链接；重置完成后该账号所有现有登录会话会立即失效。
+- **运维应急重置命令：** 若尚未配置邮件服务或管理员账号被锁，可直接在运行环境执行重置命令（忘记管理员邮箱可先加 `--list-admins` 查询；支持无回显交互输入或 `--password-stdin`，执行后会立即吊销所有活跃会话）：
+
+<Tabs>
+  <TabItem label="Docker Compose">
+
+```sh
+# 可选：列出全部 Instance Owner 与 Instance Admin
+docker compose exec api /app/api reset-password --list-admins
+
+# 重置指定账号密码
+docker compose exec api /app/api reset-password --email you@company.com
+```
+
+  </TabItem>
+  <TabItem label="Kubernetes">
+
+```sh
+kubectl exec -it deploy/openrum-api -- /app/api reset-password --email you@company.com
+```
+
+  </TabItem>
+  <TabItem label="本地源码">
+
+```sh
+pnpm openrum reset-password --email you@company.com
+```
+
+  </TabItem>
+</Tabs>
+
+## 故障排查
+
+| 现象 | 常见原因与处理 |
+| --- | --- |
+| 添加成员提示「未找到用户」 | 对方尚未登录过一次，或账号已被禁用——请改用邀请链接 |
+| 邮箱注册收不到确认邮件 | 邮箱已注册（出于安全刻意不暴露）或落入垃圾箱；每分钟可通过实例[邮件服务](/zh/docs/self-hosting/email/)重新发送一次 |
+| 注册页不显示邮箱表单 | **开放注册**处于关闭状态，或尚未配置邮件服务 |
+| 登录时提示需先确认邮箱 | 账号通过邮箱注册创建但尚未打开确认链接；点击**重发验证邮件** |
+| 登录后只看到权限状态页 | 账号处于待审状态，需在**加入申请**中批准，或在**已有用户邮箱**处直接添加 |
+| 邀请链接提示无效、过期或已撤销 | 链接超过 7 天或被撤销；请管理员重新生成 |
+| 打开链接注册提示邮箱已存在 | 对方已有账号——在同一页面直接登录并点击**申请加入**即可 |
+| 默认头像只显示首字母 | 浏览器无法访问 `api.dicebear.com`；可重试刷新、保留首字母或改用上传图片 |
+| **上传图片**按钮不可用 | 尚未在**系统设置 → 对象存储**中配置对象存储 |
+| **发送邮件**标签不可用 | 尚未在**系统设置 → 邮件服务**中配置邮件服务——请改用**复制链接** |
+| 外部登录提示身份冲突 | 该邮箱已对应既有账号——先用原方式登录，再到**个人资料**中关联新登录方式 |
+| 成员列表只读 / Admin 无法设置 Owner | 角色权限按设计强制生效，详见 [角色与权限](/zh/docs/product/roles-permissions/) |
+
+## 下一步
+
+<CardGrid>
+  <LinkCard
+    title="角色与权限"
+    description="查阅每个 Organization 与 Instance 角色的完整权限矩阵。"
+    href="/zh/docs/product/roles-permissions/"
+  />
+  <LinkCard
+    title="登录 OpenRUM"
+    description="配置 Google、GitHub、OIDC 或 LDAP 外部认证提供商。"
+    href="/zh/docs/getting-started/sign-in/"
+  />
+</CardGrid>

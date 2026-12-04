@@ -213,7 +213,7 @@ describe("a project with no release yet", () => {
       "构建并发布",
     ]);
     expect(within(steps[0]).getByLabelText("上传令牌区")).toBeTruthy();
-    expect(within(steps[1]).getByText(/openRUMSourceMaps/)).toBeTruthy();
+    expect(within(steps[1]).getAllByText(/openRUMSourceMaps/).length).toBeGreaterThan(0);
     // The empty list and the "details" fold are not shown on top of the guide.
     expect(view.queryByLabelText("版本列表")).toBeNull();
     expect(view.queryByText("接入与上传令牌")).toBeNull();

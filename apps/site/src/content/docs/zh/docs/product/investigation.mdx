@@ -1,0 +1,128 @@
+---
+title: 错误、会话与问题排查
+description: 从行为异常或告警出发，沿一条连续路径钻取到会话时间线、Source Map 堆栈还原与 Issue 分诊闭环。
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
+
+OpenRUM 将用户行为、网络请求、性能指标、应用日志和运行时错误存在同一套数据中，排查线上问题时无需在多个平台之间来回复制会话 ID 或用户 ID。
+
+## 推荐排查路径
+
+<Steps>
+
+1. **发现异常信号**
+
+   从[告警](/zh/docs/product/alerts/)触发、[仪表盘](/zh/docs/product/dashboards/)波动、[行为分析](/zh/docs/product/analytics/)转化下跌，或**错误**列表中的新增/飙升问题切入。
+
+2. **打开受影响的会话**
+
+   按受影响的 `route`、`release`、`browser` 或 `country` 筛选**会话**（例如 `route:/checkout errors:>0`），按时间顺序查看页面浏览、点击、自定义事件、API 请求、性能指标、日志和错误。
+
+3. **进入聚合后的 Issue**
+
+   点击时间线中的任意错误事件，或直接在**错误**列表点击条目进入 **Issue** 详情，核对 Fingerprint、影响用户与会话数、发生趋势、涉及版本和标签分布。
+
+4. **结合源码堆栈与网络上下文确认根因**
+
+   查看错误堆栈（上传 [Source Map](/zh/docs/sdk/source-maps/) 后自动还原原始文件名与源码行），结合出错前的面包屑（Breadcrumbs）和关联失败 API，必要时切换同一 Issue 下的多条样本交叉验证。
+
+5. **分配负责人并闭环**
+
+   分配负责人并将 Issue 标记为已解决。如果同一 Fingerprint 在之后再次出现，OpenRUM 会自动重新打开并标为**已回归**。
+
+</Steps>
+
+## 在 Issue 列表中分诊
+
+**错误**列表专为日常分诊设计。默认搜索条件为 `is:unresolved`，同时包含待处理问题和**已回归**问题（曾标记解决但再次复发）。删掉 `is:unresolved` 即可查看全部状态的 Issue。
+
+### 状态与负责人筛选
+
+状态和负责人条件直接写在统一的[搜索语法](/zh/docs/product/search/)中，采用 `字段:值` 形式（这类条件不支持前置 `!` 取反）：
+
+| 条件 | 含义 |
+| --- | --- |
+| `is:unresolved` | 待处理问题，包含已回归问题（列表默认筛选） |
+| `is:regressed` | 已标记解决后再次出现的问题 |
+| `is:resolved` | 已解决的问题 |
+| `is:ignored` | 已忽略的问题，不再出现在待处理队列中 |
+| `is:new` | 首次发生在当前所选时间范围内的新问题 |
+| `is:unassigned` / `is:assigned` | 尚未分配负责人 / 已分配负责人 |
+| `assigned:me` / `assigned:none` | 分配给自己 / 未分配 |
+
+状态词可与任意 Issue 字段组合（例如 `is:unresolved is:new release:2.18.0 route:/checkout`），并配合搜索框旁的排序选择器按**最近发生**、**首次发生**、**趋势**（时间范围后半段较前半段增幅最大）、**事件数**或**影响用户**排序。
+
+### 单行与批量操作
+
+- **行内改派负责人：** 直接在列表的**负责人**列更换负责人，无需逐条点进详情。
+- **批量分诊：** 勾选多行复选框，可一次性批量标记解决、忽略、重新打开或分配负责人。
+- **角色权限：** Owner、Admin 和 Member 可以修改状态与负责人；Viewer 为只读。参见[角色与权限](/zh/docs/product/roles-permissions/)。
+
+### Issue 详情页包含什么
+
+同一个 Fingerprint 的错误会自动聚合到一个 Issue 下，详情页展示：
+
+- **堆栈与 Source Map 还原：** 当对应 `release` 已上传产物时自动显示原始源码帧；未上传时提供行内配置指引。
+- **发生趋势与标签分布：** 展示时间趋势以及按浏览器、操作系统、设备、国家/地区、Route 和版本的分布概览。
+- **单条样本上下文：** 展示出错前的面包屑记录、同时间段关联 API 请求、客户端元信息，并支持在多条错误样本间前后切换。
+
+<Aside type="tip" title="上传 Source Map 还原生产堆栈">
+  即使未上传 Source Map，压缩代码产生的报错仍会正常聚合为 Issue；但要看到可读的原始源码行，需要先配置[对象存储](/zh/docs/self-hosting/object-storage/)并在 CI 中上传产物。参见 [Source Map](/zh/docs/sdk/source-maps/)。
+</Aside>
+
+## 会话时间线排查
+
+当单看堆栈还不足以解释“用户当时为什么会触发报错”时，可以从错误事件、API 样本、慢性能样本或漏斗流失样本直接跳入对应的**会话时间线**。
+
+会话详情以最长 24 小时为窗口，按时间顺序串起七类可独立开关的信号：
+
+| 信号类型 | 展示内容 |
+| --- | --- |
+| **页面** | 完整页面访问与 SPA 路由切换 |
+| **点击** | 自动采集的 `ui.click` 交互（仅含结构化元素信息，不采输入文本） |
+| **自定义** | 通过 `captureEvent()` 上报的业务里程碑事件 |
+| **错误** | 未捕获异常和主动上报错误，可直接跳转到对应 Issue |
+| **API** | 浏览器 `fetch` / XHR 的耗时、状态码和失败标记 |
+| **日志** | 通过 `logger.*` 或 `captureConsole` 上报的结构化应用日志 |
+| **性能** | 本次访问记录到的 Core Web Vitals 指标 |
+
+可通过时间线顶部的类型开关快速过滤噪声，也可以通过带 `?event=<id>` 参数的链接精准定位到某一条事件。
+
+### 常用会话搜索示例
+
+```text
+errors:>0 route:/checkout
+duration:>2m api_failures:>0
+user.id:"customer-123" !browser:Chrome
+```
+
+<Aside type="note" title="按用户或自定义属性搜索的性能提示">
+  绝大多数 Issue 筛选直接查询汇总表，速度很快；而 `user.id`、`anonymous_user_id` 和 `attributes.<名称>` 只保存在原始错误事件中，需要扫描原始事件表，响应相对更慢且受原始事件保留期限制。
+</Aside>
+
+## 接下来
+
+<CardGrid>
+  <LinkCard
+    title="搜索语法"
+    description="查看 Issue、会话、日志、事件和 API 共用的操作符与可搜索字段。"
+    href="/zh/docs/product/search/"
+  />
+  <LinkCard
+    title="性能监控"
+    description="把慢路由和 Core Web Vitals 回归关联到具体受影响会话。"
+    href="/zh/docs/product/performance/"
+  />
+  <LinkCard
+    title="API 监控"
+    description="从变慢或 5xx 的接口样本反查被阻断的用户旅程。"
+    href="/zh/docs/product/api-monitoring/"
+  />
+  <LinkCard
+    title="Source Map"
+    description="在 CI 中上传构建产物，让生产堆栈还原为原始源码。"
+    href="/zh/docs/sdk/source-maps/"
+  />
+</CardGrid>

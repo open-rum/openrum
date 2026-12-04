@@ -44,5 +44,5 @@ Compose 演示数据只用于产品体验，不能用于生产容量估算。规
 | 每小时流量所需 Kafka 保留量     | 未测量 | —    |
 | 特定事件量下的 Console 查询延迟 | 未测量 | —    |
 
-上线前用接近生产的输入执行自己的压测，并安装[存储压力](/zh/docs/self-hosting/storage-pressure/)
+上线前用接近生产的输入执行自己的压测（单机压测方法与实测记录见[基准测试与方法](/zh/docs/reference/benchmarks/)），并安装[存储压力](/zh/docs/self-hosting/storage-pressure/)
 中描述的磁盘、inode、填满预测和 Kafka 保留余量保护。

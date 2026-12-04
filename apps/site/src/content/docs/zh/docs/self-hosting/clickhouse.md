@@ -27,12 +27,60 @@ Kafka 仍有保留余量时 Ingest 可以继续接收；Consumer 插入失败后
 
 ## 只读证据查询
 
+使用只读 ClickHouse 账号运行，并留存事故窗口记录：
+
 ```sql
 SELECT database, table, is_readonly, absolute_delay, queue_size FROM system.replicas ORDER BY absolute_delay DESC;
 SELECT database, table, mutation_id, command, is_done, latest_fail_reason FROM system.mutations WHERE NOT is_done;
 SELECT name, path, free_space, total_space FROM system.disks;
+SELECT type, event_time, query_id, exception FROM system.query_log WHERE event_time > now() - INTERVAL 15 MINUTE AND type = 'ExceptionWhileProcessing' LIMIT 100;
 ```
 
-不要把原始事件字段复制到工单。原始事件使用 `raw_expires_at`，聚合表使用
-`aggregate_expires_at`。日常验证不得执行大范围 `MATERIALIZE TTL`；历史策略由受限维护任务处理，
-进度通过 `GET /api/v1/admin/maintenance-jobs` 查看。
+不要把原始事件字段复制到工单。使用已知合成事件 ID、聚合计数和新鲜度时间戳验证恢复。
+
+## 内存压力与慢查询排查
+
+如果控制台查询报 `MEMORY_LIMIT_EXCEEDED`（ClickHouse `code 241`），或在读写并发下宿主机内存持续攀升：
+
+1. 在盲目加内存前，先检查 ClickHouse 内存护栏：限制 `mark_cache_size` 与 `primary_index_cache_size`、将 `uncompressed_cache_size` 设为 `0`、配置 `max_server_memory_usage_to_ram_ratio`（例如 `0.65`），并关闭非必要的高开销 `system.*_log` 表，仅保留带短 TTL 的 `system.query_log`。
+2. 不要将 `background_pool_size` 设得低于 `number_of_free_entries_in_pool_to_execute_mutation`（ClickHouse 25.8 默认为 `20`），否则服务会在启动自检阶段报错退出。
+3. 使用只读 SQL 定位近 15 分钟扫描量最大的查询与主要内存占用项：
+
+```sql
+SELECT
+    left(replaceRegexpAll(query, '\\s+', ' '), 100) AS query_prefix,
+    count() AS executions,
+    round(quantileExact(0.95)(query_duration_ms)) AS p95_ms,
+    formatReadableSize(max(read_bytes)) AS max_read_bytes,
+    max(read_rows) AS max_read_rows
+FROM system.query_log
+WHERE type = 'QueryFinish' AND event_time > now() - INTERVAL 15 MINUTE
+GROUP BY query_prefix
+ORDER BY max(read_bytes) DESC
+LIMIT 20;
+
+SELECT metric, formatReadableSize(value) AS size
+FROM system.asynchronous_metrics
+WHERE metric IN ('MemoryResident', 'MarkCacheBytes', 'PrimaryIndexCacheBytes', 'UncompressedCacheBytes')
+ORDER BY metric;
+```
+
+## 保留期验证
+
+产品数据保留按行生效：原始事件使用 `raw_expires_at`，产品聚合表使用 `aggregate_expires_at`。用有界的只读查询核对策略生效情况：
+
+```sql
+SELECT project_id, min(raw_expires_at), max(raw_expires_at), count()
+FROM rum_events_local
+WHERE timestamp >= now() - INTERVAL 15 MINUTE
+GROUP BY project_id
+LIMIT 100;
+
+SELECT project_id, min(aggregate_expires_at), max(aggregate_expires_at), count()
+FROM project_metrics_1m_local
+WHERE bucket >= now() - INTERVAL 15 MINUTE
+GROUP BY project_id
+LIMIT 100;
+```
+
+日常验证不得执行大范围 `MATERIALIZE TTL`；历史策略由受限维护任务按单项目/单表/单月串行处理，进度通过 `GET /api/v1/admin/maintenance-jobs` 查看。

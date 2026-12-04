@@ -36,6 +36,16 @@ missing buckets, chart axes, or related query/cache code, read
 do not introduce page-specific density rules. This applies to both frontend
 and backend work, not only the project overview.
 
+### ClickHouse queries and rollups
+
+Before adding or changing ClickHouse queries, schemas, or materialized views,
+read `docs/agents/clickhouse-queries.md`. Serve overview, ranking, list, trend,
+and facet queries from pre-aggregated rollup tables instead of scanning raw
+`rum_events`; keep raw-table reads limited to single-entity drill-downs, samples,
+and explicit event-level search fallbacks with strict sort-key pruning and limits.
+Register every new rollup table in emergency cleanup, project deletion, and
+retention lists.
+
 ### Rate limits
 
 Before changing Ingest rate limits, Project limit settings, 429 behavior, or related documentation, read `docs/agents/rate-limits.md`.
@@ -58,4 +68,9 @@ Before bumping versions, preparing a release, pushing release tags, or writing P
 
 ### Tests
 
-Do not add Playwright end-to-end tests (`tests/e2e`) unless the user explicitly asks for them. Cover new behavior with unit, component and integration tests instead. Existing e2e specs stay as they are unless the user asks to change them.
+Do not add Playwright end-to-end tests (`tests/e2e`) unless the user explicitly asks for them. Existing e2e specs stay as they are unless the user asks to change them.
+
+Write unit, component and integration tests for real regression risk, not as a mirror of JSX:
+
+- **Test**: pure logic and edge cases (parsing, formatting, URL/query building, validation, state machines), permission/security/privacy boundaries, cross-layer contracts and failure recovery, and regression tests for real bugs.
+- **Skip**: static layout, item ordering, copy/header/icon checks, plain prop-to-render assertions, simple one-line conditional links, and pass-through `onClick` callbacks that only verify React/library wiring. Let TypeScript and visual review cover those.

@@ -208,40 +208,25 @@ html[data-landing-palette] body {
 /* Hero */
 .lp-hero {
   position: relative;
+  isolation: isolate;
   padding-top: clamp(64px, 8vw, 96px);
   overflow: hidden;
 }
-/* Ambient backdrop: a faint grid that fades out from the heading, and a few accent pixels
-   that twinkle in the margins. Both are decoration and never take pointer events. */
-.lp-hero-grid,
-.lp-hero-pixels {
+/* Ambient backdrop: WebGL character glitch matrix behind the hero copy and fading out cleanly
+   behind the upper edge of the product screenshot. */
+.lp-hero-glitch {
   position: absolute;
-  inset: 0;
+  inset: 0 0 auto;
+  z-index: 0;
+  height: clamp(640px, 76vh, 880px);
   pointer-events: none;
-}
-.lp-hero-grid {
-  background-image:
-    linear-gradient(color-mix(in srgb, var(--lp-fg) 5%, transparent) 1px, transparent 1px),
-    linear-gradient(90deg, color-mix(in srgb, var(--lp-fg) 5%, transparent) 1px, transparent 1px);
-  background-size: 32px 32px;
-  -webkit-mask-image: radial-gradient(62% 68% at 50% 30%, black 15%, transparent 76%);
-  mask-image: radial-gradient(62% 68% at 50% 30%, black 15%, transparent 76%);
-}
-.lp-hero-pixels span {
-  position: absolute;
-  width: 8px;
-  height: 8px;
-  background: var(--lp-accent);
-  opacity: 0.06;
-  animation: lp-twinkle 4.5s ease-in-out infinite;
-}
-@keyframes lp-twinkle {
-  50% {
-    opacity: 0.85;
-  }
+  opacity: 0.72;
+  -webkit-mask-image: linear-gradient(to bottom, black 0%, black 66%, transparent 100%);
+  mask-image: linear-gradient(to bottom, black 0%, black 66%, transparent 100%);
 }
 .lp-hero-inner {
   position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -269,22 +254,50 @@ html[data-landing-palette] body {
 .lp-announce {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  margin: 0 0 28px;
-  padding: 4px 14px 4px 4px;
+  gap: 6px;
+  margin: 0 0 10px;
+  padding: 6px 14px;
   border: 1px solid var(--lp-line);
   border-radius: 999px;
-  background: var(--lp-surface);
-  font-size: 14px;
+  background: color-mix(in srgb, var(--lp-surface) 88%, transparent);
+  color: var(--lp-muted);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.2;
+  text-decoration: none;
+  animation: lp-announce-pop 680ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  transition:
+    border-color 180ms ease,
+    background 180ms ease,
+    transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
-.lp-pill {
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: var(--lp-accent-2);
-  color: var(--lp-on-accent-2);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
+.lp-announce:hover,
+.lp-announce:focus-visible {
+  border-color: color-mix(in srgb, var(--lp-fg) 24%, var(--lp-line));
+  background: var(--lp-surface-2);
+  transform: translateY(-1px);
+}
+.lp-announce-arrow {
+  flex-shrink: 0;
+  color: var(--lp-muted);
+  transition:
+    color 180ms ease,
+    transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.lp-announce:hover .lp-announce-arrow,
+.lp-announce:focus-visible .lp-announce-arrow {
+  color: var(--lp-fg);
+  transform: translate(2px, -2px);
+}
+@keyframes lp-announce-pop {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 /* Shiny text: a highlight sweeps across muted text. Static under reduced motion. */
 .lp-shiny {
@@ -327,22 +340,49 @@ html[data-landing-palette] body {
   gap: 12px;
   margin-top: 40px;
 }
+.lp-hero .lp-actions {
+  margin-top: 52px;
+}
 /* Hero buttons lift on hover and the arrow leans forward. The ghost button is filled so the
-   backdrop grid never runs through its label. */
+   backdrop glyphs never run through its label. */
 .lp-hero .lp-button-ghost {
   background: var(--lp-bg);
 }
 .lp-hero .lp-button svg {
-  transition: transform 200ms var(--lp-ease);
+  transition: transform 220ms var(--lp-ease);
 }
 .lp-hero .lp-button:hover {
   transform: translateY(-2px);
 }
-.lp-hero .lp-button:hover svg {
+.lp-hero .lp-button:hover svg,
+.lp-hero .lp-button:focus-visible svg {
   transform: translateX(4px);
+}
+.lp-hero .lp-hero-cta {
+  height: 54px;
+  min-width: 180px;
+  padding: 0 28px 0 32px;
+  gap: 10px;
+  font-size: 16px;
+  letter-spacing: -0.01em;
+  background: var(--lp-fg);
+  color: var(--lp-bg);
+  transition:
+    transform 180ms var(--lp-ease),
+    background-color 160ms ease;
+}
+.lp-hero .lp-hero-cta:hover,
+.lp-hero .lp-hero-cta:focus-visible {
+  background: #ffffff;
+  transform: translateY(-1px);
+}
+.lp-hero .lp-hero-cta:active {
+  background: color-mix(in srgb, var(--lp-fg) 88%, var(--lp-bg));
+  transform: translateY(0) scale(0.98);
 }
 .lp-hero-shot {
   position: relative;
+  z-index: 1;
   margin-top: clamp(48px, 6vw, 72px);
 }
 /* A soft glow in the palette's accent sits behind the screenshot and around its edge, so
@@ -372,14 +412,15 @@ html[data-landing-palette] body {
     transform: scale(1.06);
   }
 }
-.lp-hero-screenshot {
+.lp-hero-carousel-frame {
   position: relative;
   z-index: 1;
-  display: block;
   width: 100%;
-  height: auto;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--lp-accent) 28%, var(--lp-line));
   border-radius: 16px;
+  background: var(--lp-surface);
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--lp-accent) 10%, transparent),
     0 -28px 90px -30px color-mix(in srgb, var(--lp-accent) 50%, transparent),
@@ -389,7 +430,7 @@ html[data-landing-palette] body {
 /* The screenshot starts leaning back and settles flat as it scrolls into view. Browsers
    without scroll-driven animations show it flat. */
 @supports (animation-timeline: view()) {
-  .lp-hero-screenshot {
+  .lp-hero-carousel-frame {
     animation: lp-tilt linear both;
     animation-timeline: view();
     animation-range: entry 0% cover 36%;
@@ -403,168 +444,109 @@ html[data-landing-palette] body {
     transform: perspective(1600px) rotateX(0deg) scale(1);
   }
 }
-.lp-hero-shot::after {
+.lp-hero-carousel-frame::after {
   content: "";
   position: absolute;
-  z-index: 2;
+  z-index: 3;
   inset: auto 0 0;
-  height: 30%;
-  background: linear-gradient(to bottom, transparent, var(--lp-bg));
+  height: 46%;
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    color-mix(in srgb, var(--lp-bg) 22%, transparent) 38%,
+    color-mix(in srgb, var(--lp-bg) 72%, transparent) 74%,
+    var(--lp-bg) 100%
+  );
   pointer-events: none;
 }
-/* Floating callouts: three illustrative readings that bob beside the screenshot. They stay
-   inside the viewport gutter on mid-width screens and are dropped where there is no room. */
-.lp-hero-float {
-  --lp-float-out: 36px;
+.lp-hero-slide {
   position: absolute;
-  z-index: 3;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 12px 16px;
-  border: 1px solid color-mix(in srgb, var(--lp-fg) 14%, var(--lp-line));
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--lp-surface) 92%, transparent);
-  box-shadow: 0 18px 50px color-mix(in srgb, black 55%, transparent);
-  font-size: 13px;
-  text-align: left;
-  animation: lp-bob 6s ease-in-out infinite;
-}
-.lp-hero-float p {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
+  inset: 0;
   margin: 0;
-  font-weight: 500;
+  opacity: 0;
+  transform: scale(1.012);
+  pointer-events: none;
+  transition:
+    opacity 640ms var(--lp-ease),
+    transform 640ms var(--lp-ease);
 }
-.lp-hero-float small {
-  color: var(--lp-muted);
-  font: 12px/1.4 var(--font-mono);
+.lp-hero-slide.is-active {
+  z-index: 1;
+  opacity: 1;
+  transform: scale(1);
+  pointer-events: auto;
 }
-.lp-hero-float-vitals,
-.lp-hero-float-alert {
-  left: max(-1 * var(--lp-float-out), 16px - (100vw - 100%) / 2);
+.lp-hero-screenshot {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+  filter: brightness(0.8) contrast(1.03);
 }
-.lp-hero-float-vitals {
-  top: 20%;
+/* Seamless frosted gradient over the lower half using a masked blurred pass of the same frame. */
+.lp-hero-screenshot-frost {
+  position: absolute;
+  inset: 0;
+  filter: blur(14px) brightness(0.64) saturate(0.88);
+  transform: scale(1.04);
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    transparent 52%,
+    rgba(0, 0, 0, 0.35) 72%,
+    rgba(0, 0, 0, 0.85) 88%,
+    #000 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    transparent 52%,
+    rgba(0, 0, 0, 0.35) 72%,
+    rgba(0, 0, 0, 0.85) 88%,
+    #000 100%
+  );
+  pointer-events: none;
 }
-.lp-hero-float-vitals b {
-  font-size: 26px;
-  font-weight: 600;
-  line-height: 1;
-  letter-spacing: -0.02em;
-}
-.lp-hero-float-vitals span {
-  color: var(--lp-accent-2);
-  font-size: 12px;
-}
-.lp-hero-float-error {
-  top: 38%;
-  right: max(-1 * var(--lp-float-out), 16px - (100vw - 100%) / 2);
-  animation-delay: -2s;
-}
-.lp-hero-float-error p {
-  align-items: center;
-}
-.lp-hero-float-error i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--ds-danger);
-  animation: lp-ping 1.8s ease-out infinite;
-}
-.lp-hero-float-alert {
-  --lp-float-out: 20px;
-  top: 66%;
-  animation-delay: -4s;
-}
-.lp-hero-float-alert small {
-  font-family: inherit;
-}
-@keyframes lp-bob {
-  50% {
-    translate: 0 -12px;
-  }
-}
-@keyframes lp-ping {
-  from {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--ds-danger) 55%, transparent);
-  }
-  to {
-    box-shadow: 0 0 0 10px transparent;
-  }
-}
-
-/* Event ticker: two rows of sample events drifting in opposite directions under the
-   screenshot. Each track holds its row twice, so sliding it half its width loops cleanly. */
-.lp-ticker {
-  position: relative;
-  z-index: 3;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin-top: clamp(-40px, -3vw, -12px);
-  padding-bottom: 40px;
-}
-.lp-ticker-row {
-  overflow: hidden;
-  -webkit-mask-image: linear-gradient(90deg, transparent, black 14%, black 86%, transparent);
-  mask-image: linear-gradient(90deg, transparent, black 14%, black 86%, transparent);
-}
-.lp-ticker-track {
-  display: flex;
-  width: max-content;
-  animation: lp-ticker 60s linear infinite;
-}
-.lp-ticker-track-reverse {
-  animation-direction: reverse;
-  animation-duration: 72s;
-}
-.lp-ticker-row:hover .lp-ticker-track {
-  animation-play-state: paused;
-}
-@keyframes lp-ticker {
-  to {
-    transform: translateX(-50%);
-  }
-}
-.lp-ticker-chip {
+.lp-hero-ring {
+  position: absolute;
+  right: 20px;
+  bottom: 20px;
+  z-index: 4;
   display: inline-flex;
   align-items: center;
-  gap: 9px;
-  margin-right: 12px;
-  padding: 9px 16px;
-  border: 1px solid var(--lp-line);
-  border-radius: 999px;
-  background: var(--lp-surface);
-  color: var(--lp-muted);
-  font: 13px/1.5 var(--font-mono);
-  white-space: nowrap;
+  justify-content: center;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.55));
 }
-.lp-ticker-chip b {
-  color: var(--lp-fg);
-  font-family: var(--font-product-sans);
-  font-weight: 500;
+.lp-hero-ring svg {
+  display: block;
+  transform: rotate(-90deg);
 }
-.lp-ticker-chip i {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--lp-muted);
+.lp-hero-ring-track,
+.lp-hero-ring-fill {
+  fill: none;
+  stroke-width: 2;
 }
-.lp-ticker-chip .lp-ticker-vital,
-.lp-ticker-chip .lp-ticker-custom {
-  background: var(--lp-accent);
+.lp-hero-ring-track {
+  stroke: rgba(255, 255, 255, 0.22);
 }
-.lp-ticker-chip .lp-ticker-api {
-  background: var(--lp-accent-2);
+.lp-hero-ring-fill {
+  stroke: rgba(255, 255, 255, 0.92);
+  stroke-linecap: round;
+  stroke-dasharray: 56.55;
+  stroke-dashoffset: 56.55;
 }
-.lp-ticker-chip .lp-ticker-click {
-  background: var(--ds-accent-2);
+.lp-hero-ring-fill.is-running {
+  animation: lp-hero-ring-fill 5s linear 1 forwards;
 }
-.lp-ticker-chip .lp-ticker-error {
-  background: var(--ds-danger);
+@keyframes lp-hero-ring-fill {
+  from {
+    stroke-dashoffset: 56.55;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
 }
 
 /* Stack: marks only, under the hero buttons. The name shows in a tooltip on hover and on
@@ -574,8 +556,8 @@ html[data-landing-palette] body {
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 4px 16px;
-  margin: 36px 0 0;
+  gap: 4px 6px;
+  margin: 22px 0 0;
   padding: 0;
   list-style: none;
 }
@@ -583,8 +565,8 @@ html[data-landing-palette] body {
   position: relative;
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: 38px;
+  height: 38px;
   border-radius: 10px;
   color: var(--lp-muted);
   transition:
@@ -704,7 +686,840 @@ html[data-landing-palette] body {
   font-size: 17px;
 }
 
+/* Feature Bento gallery */
+.lp-bento-head {
+  text-align: center;
+  margin-bottom: 52px;
+}
+.lp-bento-lead {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 16px;
+}
+.lp .lp-bento-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--lp-accent);
+  font-weight: 500;
+  transition: color 180ms ease;
+}
+.lp .lp-bento-more svg {
+  transition: transform 200ms var(--lp-ease);
+}
+.lp .lp-bento-more:hover {
+  color: var(--lp-fg);
+}
+.lp .lp-bento-more:hover svg {
+  transform: translateX(3px);
+}
+
+/* 24-col staggered 2-row 6-card matrix: Row 1 (10 + 7 + 7), Row 2 (7 + 10 + 7) */
+.lp-bento-grid {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+  gap: 16px;
+  --grid-active: 0;
+}
+.lp-bento-grid.is-active {
+  --grid-active: 1;
+}
+.lp-bento-span-10 {
+  grid-column: span 10;
+}
+.lp-bento-span-7 {
+  grid-column: span 7;
+}
+
+/* Outer 1px spotlight border wrapper */
+.lp-bento-card {
+  position: relative;
+  display: block;
+  border-radius: 20px;
+  padding: 1px;
+  background: color-mix(in srgb, var(--lp-fg) 9%, transparent);
+  --mx: -999px;
+  --my: -999px;
+  --card-hover: 0;
+}
+.lp-bento-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    290px circle at var(--mx) var(--my),
+    color-mix(in srgb, var(--lp-accent) 88%, transparent),
+    color-mix(in srgb, var(--lp-accent) 24%, transparent) 38%,
+    transparent 72%
+  );
+  opacity: var(--grid-active);
+  transition: opacity 280ms ease;
+  pointer-events: none;
+}
+
+.lp-bento-inner {
+  position: relative;
+  z-index: 1;
+  height: 288px;
+  border-radius: 19px;
+  background: color-mix(in srgb, var(--lp-surface) 82%, var(--lp-bg));
+  box-shadow: 0 -24px 64px -28px color-mix(in srgb, var(--lp-fg) 6%, transparent) inset;
+  overflow: hidden;
+}
+
+/* Background visual layer: crisp on top, dissolves cleanly above bottom copy */
+.lp-bento-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 22px 24px 0;
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    black 0%,
+    black 40%,
+    color-mix(in srgb, black 34%, transparent) 58%,
+    transparent 76%
+  );
+  mask-image: linear-gradient(
+    180deg,
+    black 0%,
+    black 40%,
+    color-mix(in srgb, black 34%, transparent) 58%,
+    transparent 76%
+  );
+  transition:
+    transform 320ms var(--lp-ease),
+    opacity 320ms ease;
+}
+.lp-bento-card:hover .lp-bento-bg,
+.lp-bento-card:focus-visible .lp-bento-bg {
+  transform: scale(1.02);
+}
+
+/* Progressive frosted glass + deep junction scrim */
+.lp-bento-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    color-mix(in srgb, var(--lp-bg) 8%, transparent) 36%,
+    color-mix(in srgb, var(--lp-bg) 76%, transparent) 54%,
+    color-mix(in srgb, var(--lp-bg) 96%, transparent) 70%,
+    var(--lp-bg) 100%
+  );
+  pointer-events: none;
+}
+.lp-bento-scrim::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    transparent 38%,
+    color-mix(in srgb, black 76%, transparent) 56%,
+    black 72%
+  );
+  mask-image: linear-gradient(
+    180deg,
+    transparent 38%,
+    color-mix(in srgb, black 76%, transparent) 56%,
+    black 72%
+  );
+  pointer-events: none;
+}
+
+/* Pointer surface glow layers */
+.lp-bento-glow {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  background: radial-gradient(
+    340px circle at var(--mx) var(--my),
+    color-mix(in srgb, var(--lp-accent) 13%, transparent),
+    color-mix(in srgb, var(--lp-accent) 4%, transparent) 44%,
+    transparent 72%
+  );
+  opacity: var(--card-hover);
+  transition: opacity 260ms ease;
+  pointer-events: none;
+}
+.lp-bento-glow-spill {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  background: radial-gradient(
+    210px circle at var(--mx) var(--my),
+    color-mix(in srgb, var(--lp-accent) 6%, transparent),
+    transparent 70%
+  );
+  opacity: var(--grid-active);
+  transition: opacity 280ms ease;
+  pointer-events: none;
+}
+
+/* Bottom overlay copy that lifts smoothly on hover/focus */
+.lp-bento-content {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 4;
+  padding: 0 24px 22px;
+  pointer-events: none;
+  transition: transform 300ms var(--lp-ease);
+}
+.lp-bento-card:hover .lp-bento-content,
+.lp-bento-card:focus-visible .lp-bento-content {
+  transform: translateY(-30px);
+}
+.lp-bento-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  margin-bottom: 12px;
+  color: color-mix(in srgb, var(--lp-fg) 84%, var(--lp-muted));
+  transform-origin: left bottom;
+  transition:
+    transform 300ms var(--lp-ease),
+    color 220ms ease;
+}
+.lp-bento-card:hover .lp-bento-icon,
+.lp-bento-card:focus-visible .lp-bento-icon {
+  transform: scale(0.78);
+  color: var(--lp-accent);
+}
+.lp-bento-content h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--lp-fg);
+}
+.lp-bento-content p {
+  margin: 5px 0 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--lp-muted);
+}
+
+/* Bottom CTA that slides up on hover/focus */
+.lp-bento-cta {
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  bottom: 18px;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--lp-accent);
+  opacity: 0;
+  transform: translateY(14px);
+  pointer-events: none;
+  transition:
+    opacity 260ms ease,
+    transform 300ms var(--lp-ease);
+}
+.lp-bento-card:hover .lp-bento-cta,
+.lp-bento-card:focus-visible .lp-bento-cta {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Bento card 1: Source Map code highlight */
+.lp-art-code {
+  width: 100%;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 2.02;
+  color: color-mix(in srgb, var(--lp-muted) 68%, var(--lp-bg));
+  -webkit-mask-image: linear-gradient(90deg, black 84%, transparent 100%);
+  mask-image: linear-gradient(90deg, black 84%, transparent 100%);
+}
+.lp-art-code-row {
+  display: flex;
+  gap: 14px;
+  padding: 1px 10px;
+  white-space: pre;
+}
+.lp-art-code-row.is-hit {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--lp-accent) 16%, transparent),
+    color-mix(in srgb, var(--lp-accent) 2%, transparent)
+  );
+  border-radius: 0 8px 8px 0;
+  color: var(--lp-fg);
+  box-shadow: inset 2px 0 0 var(--lp-accent);
+}
+.lp-art-ln {
+  color: color-mix(in srgb, var(--lp-muted) 52%, var(--lp-bg));
+  width: 24px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.lp-art-code-row.is-hit .lp-art-ln,
+.lp-art-hi {
+  color: var(--lp-accent);
+}
+
+/* Bento card 2: 5-segment weighted Web Vitals ring */
+.lp-art-perf {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 6px;
+}
+.lp-art-perf svg {
+  width: 296px;
+  height: 176px;
+  display: block;
+  overflow: visible;
+}
+.lp-perf-track {
+  fill: none;
+  stroke: color-mix(in srgb, var(--lp-accent) 16%, transparent);
+  stroke-width: 8;
+  stroke-linecap: round;
+}
+.lp-perf-fill {
+  fill: none;
+  stroke: var(--lp-accent);
+  stroke-width: 8;
+  stroke-linecap: round;
+}
+.lp-perf-disc {
+  fill: color-mix(in srgb, var(--lp-accent) 7%, transparent);
+}
+.lp-perf-score {
+  fill: var(--lp-accent);
+  font-family: var(--font-mono);
+  font-size: 38px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+.lp-perf-label {
+  fill: color-mix(in srgb, var(--lp-fg) 84%, var(--lp-muted));
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+}
+
+/* Bento card 3: Sessions, custom events & logs timeline */
+.lp-art-timeline {
+  position: relative;
+  width: 100%;
+  padding: 2px 0 0 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+.lp-art-timeline::before {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: 12px;
+  bottom: 10px;
+  width: 1px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--lp-fg) 10%, transparent),
+    color-mix(in srgb, var(--lp-accent) 45%, transparent),
+    color-mix(in srgb, var(--lp-fg) 8%, transparent)
+  );
+}
+.lp-art-tl-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 12px;
+  color: var(--lp-muted);
+}
+.lp-art-tl-dot {
+  position: relative;
+  z-index: 1;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--lp-bg);
+  border: 1.5px solid color-mix(in srgb, var(--lp-fg) 28%, transparent);
+  flex: none;
+}
+.lp-art-tl-tag {
+  flex: none;
+  padding: 1.5px 6px;
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.03em;
+  color: var(--lp-muted);
+  background: color-mix(in srgb, var(--lp-fg) 5%, transparent);
+  border: 1px solid color-mix(in srgb, var(--lp-fg) 8%, transparent);
+}
+.lp-art-tl-item.is-active {
+  color: var(--lp-fg);
+}
+.lp-art-tl-item.is-active .lp-art-tl-dot {
+  background: var(--lp-accent);
+  border-color: var(--lp-accent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--lp-accent) 85%, transparent);
+}
+.lp-art-tl-item.is-active .lp-art-tl-tag {
+  color: var(--lp-accent);
+  background: color-mix(in srgb, var(--lp-accent) 12%, transparent);
+  border-color: color-mix(in srgb, var(--lp-accent) 36%, transparent);
+}
+.lp-art-tl-name {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lp-art-tl-meta {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, var(--lp-muted) 68%, var(--lp-bg));
+  margin-left: auto;
+  flex: none;
+}
+.lp-art-tl-item.is-active .lp-art-tl-meta {
+  color: var(--lp-accent);
+}
+
+/* Bento card 4: Dual real-time alert notifications */
+.lp-art-alerts {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.lp-art-alert {
+  width: 100%;
+  padding: 11px 13px;
+  border-radius: 12px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--lp-fg) 5%, transparent),
+    color-mix(in srgb, var(--lp-fg) 2%, transparent)
+  );
+  border: 1px solid color-mix(in srgb, var(--lp-fg) 10%, transparent);
+}
+.lp-art-alert.is-dim {
+  background: color-mix(in srgb, var(--lp-fg) 2.5%, transparent);
+  border-color: color-mix(in srgb, var(--lp-fg) 6%, transparent);
+}
+.lp-art-alert-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--lp-muted);
+  margin-bottom: 4px;
+}
+.lp-art-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+.lp-art-alert-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--lp-fg);
+  font-weight: 500;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lp-art-alert.is-dim .lp-art-alert-dot {
+  color: var(--lp-muted);
+  font-weight: 400;
+}
+.lp-art-alert-dot i {
+  flex: none;
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: 50%;
+  background: var(--lp-accent);
+  box-shadow: 0 0 11px var(--lp-accent);
+}
+.lp-art-alert.is-dim .lp-art-alert-dot i {
+  background: color-mix(in srgb, var(--lp-muted) 68%, var(--lp-bg));
+  box-shadow: none;
+}
+.lp-art-alert p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: color-mix(in srgb, var(--lp-fg) 84%, var(--lp-muted));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lp-art-alert.is-dim p {
+  color: var(--lp-muted);
+}
+
+/* Bento card 5: Modular drag-and-snap custom dashboard grid */
+.lp-art-dash {
+  position: relative;
+  width: 100%;
+  height: 158px;
+  padding: 6px;
+  border-radius: 14px;
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--lp-fg) 10%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 14px 14px;
+  display: grid;
+  grid-template-columns: 1.15fr 1fr 0.9fr;
+  grid-template-rows: 74px 62px;
+  gap: 10px;
+}
+.lp-art-tile {
+  border-radius: 11px;
+  padding: 10px 12px;
+  background: color-mix(in srgb, var(--lp-surface-2) 86%, var(--lp-bg));
+  border: 1px solid color-mix(in srgb, var(--lp-fg) 9%, transparent);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.lp-art-tile.is-tall {
+  grid-row: span 2;
+}
+.lp-art-tile.is-dragging {
+  position: relative;
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--lp-accent) 14%, transparent),
+    color-mix(in srgb, var(--lp-surface-2) 92%, var(--lp-bg))
+  );
+  border: 1px solid color-mix(in srgb, var(--lp-accent) 55%, transparent);
+  box-shadow:
+    0 12px 26px color-mix(in srgb, black 55%, transparent),
+    0 0 0 3px color-mix(in srgb, var(--lp-accent) 8%, transparent);
+  transform: translate(2px, -2px) rotate(0.9deg);
+  transition:
+    transform 320ms var(--lp-ease),
+    box-shadow 320ms ease;
+}
+.lp-bento-card:hover .lp-art-tile.is-dragging,
+.lp-bento-card:focus-visible .lp-art-tile.is-dragging {
+  transform: translate(5px, -5px) rotate(1.8deg);
+  box-shadow:
+    0 18px 34px color-mix(in srgb, black 68%, transparent),
+    0 0 0 3px color-mix(in srgb, var(--lp-accent) 16%, transparent);
+}
+.lp-art-tile.is-slot {
+  background: color-mix(in srgb, var(--lp-accent) 3%, transparent);
+  border: 1px dashed color-mix(in srgb, var(--lp-accent) 34%, transparent);
+  align-items: center;
+  justify-content: center;
+  color: color-mix(in srgb, var(--lp-accent) 72%, transparent);
+  font-size: 11px;
+  font-family: var(--font-mono);
+}
+.lp-art-tile-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10.5px;
+  color: var(--lp-muted);
+}
+.lp-art-tile-active {
+  color: var(--lp-fg);
+}
+.lp-art-grip {
+  letter-spacing: 1px;
+  color: color-mix(in srgb, var(--lp-fg) 25%, transparent);
+  font-size: 10px;
+}
+.lp-art-tile.is-dragging .lp-art-grip {
+  color: var(--lp-accent);
+}
+.lp-art-tile-num {
+  font-family: var(--font-mono);
+  font-size: 19px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  color: var(--lp-fg);
+}
+.lp-art-tile-num em {
+  font-style: normal;
+  font-size: 10.5px;
+  color: var(--lp-accent);
+  margin-left: 5px;
+}
+.lp-art-tile-num small {
+  font-size: 11px;
+  color: var(--lp-muted);
+  font-weight: 400;
+  margin-left: 2px;
+}
+.lp-art-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 44px;
+}
+.lp-art-bars i {
+  flex: 1;
+  border-radius: 3px 3px 1px 1px;
+  background: color-mix(in srgb, var(--lp-fg) 14%, transparent);
+}
+.lp-art-bars i.is-hi {
+  background: linear-gradient(
+    180deg,
+    var(--lp-accent),
+    color-mix(in srgb, var(--lp-accent) 35%, transparent)
+  );
+}
+
+/* Bento card 6: Dynamic sampling slider + toggle switches */
+.lp-art-guard {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  padding-top: 2px;
+}
+.lp-guard-slider {
+  padding: 4px 2px 13px;
+  border-bottom: 1px solid color-mix(in srgb, var(--lp-fg) 6%, transparent);
+}
+.lp-guard-slider-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.lp-guard-slider-head span {
+  font-size: 12.5px;
+  color: var(--lp-fg);
+}
+.lp-guard-slider-head strong {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--lp-accent);
+}
+.lp-guard-track {
+  position: relative;
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--lp-fg) 9%, transparent);
+}
+.lp-guard-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 32%;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--lp-accent) 35%, transparent),
+    var(--lp-accent)
+  );
+  transition: width 320ms var(--lp-ease);
+}
+.lp-guard-thumb {
+  position: absolute;
+  top: 50%;
+  left: 32%;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--lp-fg);
+  border: 2px solid var(--lp-accent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--lp-accent) 65%, transparent);
+  transform: translate(-50%, -50%);
+  transition: left 320ms var(--lp-ease);
+}
+.lp-bento-card:hover .lp-guard-fill,
+.lp-bento-card:focus-visible .lp-guard-fill {
+  width: 58%;
+}
+.lp-bento-card:hover .lp-guard-thumb,
+.lp-bento-card:focus-visible .lp-guard-thumb {
+  left: 58%;
+}
+.lp-guard-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 2px;
+  border-bottom: 1px solid color-mix(in srgb, var(--lp-fg) 6%, transparent);
+}
+.lp-guard-row:last-child {
+  border-bottom: none;
+}
+.lp-guard-label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.lp-guard-name {
+  font-size: 12.5px;
+  color: var(--lp-muted);
+  white-space: nowrap;
+}
+.lp-guard-row.is-on .lp-guard-name {
+  color: var(--lp-fg);
+}
+.lp-guard-val {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, var(--lp-muted) 68%, var(--lp-bg));
+}
+.lp-guard-row.is-on .lp-guard-val {
+  color: var(--lp-accent);
+}
+.lp-guard-switch {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 19px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--lp-fg) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--lp-fg) 16%, transparent);
+  transition:
+    background 260ms ease,
+    border-color 260ms ease,
+    box-shadow 260ms ease;
+}
+.lp-guard-switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--lp-muted);
+  transition:
+    transform 260ms var(--lp-ease),
+    background 260ms ease;
+}
+.lp-guard-row.is-on .lp-guard-switch {
+  background: color-mix(in srgb, var(--lp-accent) 26%, transparent);
+  border-color: color-mix(in srgb, var(--lp-accent) 72%, transparent);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--lp-accent) 28%, transparent);
+}
+.lp-guard-row.is-on .lp-guard-switch::after {
+  transform: translateX(15px);
+  background: var(--lp-accent);
+}
+.lp-bento-card:hover .lp-guard-row.is-off .lp-guard-switch,
+.lp-bento-card:focus-visible .lp-guard-row.is-off .lp-guard-switch {
+  background: color-mix(in srgb, var(--lp-accent) 22%, transparent);
+  border-color: color-mix(in srgb, var(--lp-accent) 55%, transparent);
+}
+.lp-bento-card:hover .lp-guard-row.is-off .lp-guard-switch::after,
+.lp-bento-card:focus-visible .lp-guard-row.is-off .lp-guard-switch::after {
+  transform: translateX(15px);
+  background: var(--lp-accent);
+}
+
+/* Touch devices show the card CTA statically without relying on hover lift. */
+@media (hover: none) {
+  .lp-bento-content {
+    padding-bottom: 44px;
+  }
+  .lp-bento-card:hover .lp-bento-content {
+    transform: none;
+  }
+  .lp-bento-cta {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-bento-bg,
+  .lp-bento-content,
+  .lp-bento-icon,
+  .lp-bento-cta,
+  .lp-art-tile.is-dragging,
+  .lp-guard-fill,
+  .lp-guard-thumb,
+  .lp-guard-switch,
+  .lp-guard-switch::after {
+    transition: none;
+  }
+  .lp-bento-card:hover .lp-bento-bg,
+  .lp-bento-card:hover .lp-art-tile.is-dragging {
+    transform: none;
+  }
+}
+
+@media (max-width: 1024px) {
+  .lp-bento-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .lp-bento-span-10,
+  .lp-bento-span-7 {
+    grid-column: span 1;
+  }
+}
+
+@media (max-width: 640px) {
+  .lp-bento-head {
+    margin-bottom: 36px;
+  }
+  .lp-bento-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .lp-bento-inner {
+    height: 272px;
+  }
+  .lp-art-dash {
+    grid-template-columns: 1.1fr 1fr;
+  }
+  .lp-art-dash .lp-art-tile:nth-child(3),
+  .lp-art-dash .lp-art-tile:nth-child(5) {
+    display: none;
+  }
+}
+
 /* Architecture and performance */
+#architecture {
+  scroll-margin-top: 72px;
+}
 .lp-arch {
   margin: 56px 0 0;
 }
@@ -712,12 +1527,13 @@ html[data-landing-palette] body {
   display: block;
   width: 100%;
   height: auto;
+  overflow: visible;
 }
 .lp-arch-dot {
   fill: var(--lp-line);
 }
 .lp-arch-grid {
-  opacity: 0.7;
+  opacity: 0.72;
 }
 .lp-arch-lane {
   fill: var(--lp-muted);
@@ -728,6 +1544,20 @@ html[data-landing-palette] body {
 .lp-node rect {
   fill: var(--lp-surface);
   stroke: var(--lp-line);
+  stroke-width: 1.25;
+  transition: stroke 220ms ease;
+}
+.lp-node-support rect {
+  stroke-dasharray: 4 4;
+}
+.lp-node:hover rect {
+  stroke: color-mix(in srgb, var(--lp-accent) 55%, var(--lp-line));
+}
+.lp-node-query:hover rect {
+  stroke: color-mix(in srgb, var(--lp-accent-2) 55%, var(--lp-line));
+}
+.lp-node-support:hover rect {
+  stroke: var(--lp-muted);
 }
 .lp-node circle {
   fill: var(--lp-accent);
@@ -737,6 +1567,22 @@ html[data-landing-palette] body {
 }
 .lp-node-support circle {
   fill: var(--lp-muted);
+}
+.lp-node-write rect {
+  animation: lp-node-breathe-write 5.6s ease-out infinite;
+  animation-delay: calc(var(--pulse-i, 0) * 0.77s - 0.12s);
+}
+.lp-node-query rect {
+  animation: lp-node-breathe-query 5.6s ease-out infinite;
+  animation-delay: calc(3.92s + var(--pulse-i, 0) * 0.83s);
+}
+.lp-node-write circle {
+  animation: lp-dot-breathe 5.6s ease-out infinite;
+  animation-delay: calc(var(--pulse-i, 0) * 0.77s - 0.12s);
+}
+.lp-node-query circle {
+  animation: lp-dot-breathe 5.6s ease-out infinite;
+  animation-delay: calc(3.92s + var(--pulse-i, 0) * 0.83s);
 }
 .lp-node text {
   text-anchor: middle;
@@ -753,27 +1599,220 @@ html[data-landing-palette] body {
 .lp-track {
   fill: none;
   stroke: var(--lp-line);
-  stroke-width: 2;
+  stroke-width: 1.25;
 }
-/* Round-capped near-zero dashes draw as dots; shifting the offset by one period moves
-   them along the path, in the direction the data flows. */
+.lp-track-support {
+  stroke-dasharray: 4 5;
+}
+/* Fine luminous pulse beams (soft tail -> core -> bright glowing leading tip) sweep
+   across the write path (length 840) and hand off to the query path (length ~517). */
+.lp-beam {
+  fill: none;
+  stroke-linecap: round;
+}
+.lp-beam-tail {
+  stroke-width: 1.4;
+}
+.lp-beam-core {
+  stroke-width: 1.65;
+}
+.lp-beam-head {
+  stroke-width: 2.2;
+}
+.lp-beam-write.lp-beam-tail {
+  stroke: color-mix(in srgb, var(--lp-accent) 45%, transparent);
+  stroke-dasharray: 140 1200;
+  stroke-dashoffset: 140;
+  filter: drop-shadow(0 0 2px color-mix(in srgb, var(--lp-accent) 45%, transparent));
+  animation: lp-beam-write-tail 5.6s linear infinite;
+}
+.lp-beam-write.lp-beam-core {
+  stroke: var(--lp-accent);
+  stroke-dasharray: 54 1286;
+  stroke-dashoffset: 54;
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--lp-accent) 85%, transparent));
+  animation: lp-beam-write-core 5.6s linear infinite;
+}
+.lp-beam-write.lp-beam-head {
+  stroke: color-mix(in srgb, var(--lp-fg) 75%, var(--lp-accent));
+  stroke-dasharray: 10 1330;
+  stroke-dashoffset: 10;
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--lp-fg) 80%, transparent))
+    drop-shadow(0 0 8px var(--lp-accent));
+  animation: lp-beam-write-head 5.6s linear infinite;
+}
+.lp-beam-query.lp-beam-tail {
+  stroke: color-mix(in srgb, var(--lp-accent-2) 45%, transparent);
+  stroke-dasharray: 105 800;
+  stroke-dashoffset: 105;
+  filter: drop-shadow(0 0 2px color-mix(in srgb, var(--lp-accent-2) 45%, transparent));
+  animation: lp-beam-query-tail 5.6s linear infinite;
+}
+.lp-beam-query.lp-beam-core {
+  stroke: var(--lp-accent-2);
+  stroke-dasharray: 42 863;
+  stroke-dashoffset: 42;
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--lp-accent-2) 85%, transparent));
+  animation: lp-beam-query-core 5.6s linear infinite;
+}
+.lp-beam-query.lp-beam-head {
+  stroke: color-mix(in srgb, var(--lp-fg) 75%, var(--lp-accent-2));
+  stroke-dasharray: 9 896;
+  stroke-dashoffset: 9;
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--lp-fg) 80%, transparent))
+    drop-shadow(0 0 8px var(--lp-accent-2));
+  animation: lp-beam-query-head 5.6s linear infinite;
+}
+/* Supporting services stay quieter and slower than the main data beams. */
 .lp-stream {
   fill: none;
   stroke: var(--lp-accent);
-  stroke-width: 4;
+  stroke-width: 1.75;
   stroke-linecap: round;
   stroke-dasharray: 0.01 14;
-  animation: lp-stream 0.9s linear infinite;
+  animation: lp-stream 3.2s linear infinite;
 }
-.lp-stream-query {
-  stroke: var(--lp-accent-2);
-  animation-duration: 1.2s;
-}
-/* Supporting services are drawn quieter and slower than the data path. */
 .lp-stream-support {
   stroke: var(--lp-muted);
-  stroke-width: 3;
-  animation-duration: 1.8s;
+}
+@keyframes lp-beam-write-tail {
+  0% {
+    stroke-dashoffset: 140;
+    opacity: 0;
+  }
+  5% {
+    opacity: 1;
+  }
+  58% {
+    opacity: 1;
+  }
+  64%,
+  100% {
+    stroke-dashoffset: -840;
+    opacity: 0;
+  }
+}
+@keyframes lp-beam-write-core {
+  0% {
+    stroke-dashoffset: 54;
+    opacity: 0;
+  }
+  5% {
+    opacity: 1;
+  }
+  57% {
+    opacity: 1;
+  }
+  64%,
+  100% {
+    stroke-dashoffset: -926;
+    opacity: 0;
+  }
+}
+@keyframes lp-beam-write-head {
+  0% {
+    stroke-dashoffset: 10;
+    opacity: 0;
+  }
+  5% {
+    opacity: 1;
+  }
+  54% {
+    opacity: 1;
+  }
+  64%,
+  100% {
+    stroke-dashoffset: -970;
+    opacity: 0;
+  }
+}
+@keyframes lp-beam-query-tail {
+  0%,
+  52% {
+    stroke-dashoffset: 105;
+    opacity: 0;
+  }
+  56% {
+    opacity: 1;
+  }
+  91% {
+    opacity: 1;
+  }
+  96%,
+  100% {
+    stroke-dashoffset: -520;
+    opacity: 0;
+  }
+}
+@keyframes lp-beam-query-core {
+  0%,
+  52% {
+    stroke-dashoffset: 42;
+    opacity: 0;
+  }
+  56% {
+    opacity: 1;
+  }
+  90% {
+    opacity: 1;
+  }
+  96%,
+  100% {
+    stroke-dashoffset: -583;
+    opacity: 0;
+  }
+}
+@keyframes lp-beam-query-head {
+  0%,
+  52% {
+    stroke-dashoffset: 9;
+    opacity: 0;
+  }
+  56% {
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
+  96%,
+  100% {
+    stroke-dashoffset: -616;
+    opacity: 0;
+  }
+}
+@keyframes lp-node-breathe-write {
+  0%,
+  22%,
+  100% {
+    stroke: var(--lp-line);
+    fill: var(--lp-surface);
+  }
+  7% {
+    stroke: color-mix(in srgb, var(--lp-accent) 85%, var(--lp-line));
+    fill: color-mix(in srgb, var(--lp-accent) 8%, var(--lp-surface));
+  }
+}
+@keyframes lp-node-breathe-query {
+  0%,
+  22%,
+  100% {
+    stroke: var(--lp-line);
+    fill: var(--lp-surface);
+  }
+  7% {
+    stroke: color-mix(in srgb, var(--lp-accent-2) 85%, var(--lp-line));
+    fill: color-mix(in srgb, var(--lp-accent-2) 8%, var(--lp-surface));
+  }
+}
+@keyframes lp-dot-breathe {
+  0%,
+  20%,
+  100% {
+    opacity: 0.65;
+  }
+  7% {
+    opacity: 1;
+  }
 }
 @keyframes lp-drip {
   to {
@@ -805,11 +1844,27 @@ html[data-landing-palette] body {
   font-size: 15px;
 }
 .lp-numbers dd {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
   margin: 0;
   font-size: clamp(40px, 6vw, 72px);
   font-weight: 650;
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
+}
+.lp-number-unit {
+  margin-left: 0.06em;
+  font-size: 0.56em;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.lp-number-unit-write {
+  color: var(--lp-accent);
+}
+.lp-number-unit-query {
+  margin-left: 0.14em;
+  color: var(--lp-accent-2);
 }
 /* Hairlines come from the gap over a line-coloured background, so any column count
    draws clean dividers without per-item borders. */
@@ -839,17 +1894,26 @@ html[data-landing-palette] body {
   line-height: 1.6;
 }
 .lp-footnote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 14px;
   margin: 20px 0 0;
   color: var(--lp-muted);
   text-align: center;
   font-size: 13px;
+  line-height: 1.6;
 }
 .lp-footnote a {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  margin-left: 6px;
   color: var(--lp-fg);
+  transition: color 150ms ease;
+}
+.lp-footnote a:hover {
+  color: var(--lp-accent);
 }
 
 /* FAQ */
@@ -964,12 +2028,18 @@ html[data-landing-palette] body {
 .lp-footer-bottom {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
-  gap: 8px 24px;
+  gap: 10px 24px;
   padding-top: 24px;
   border-top: 1px solid color-mix(in srgb, var(--lp-line) 60%, transparent);
-  font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 13px;
+}
+.lp-footer-legal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
 }
 .lp-footer-bottom a {
   transition: color 150ms ease;
@@ -1340,24 +2410,21 @@ html[data-landing-palette] body {
     transform: none;
     transition: none;
   }
+  .lp-announce,
   .lp-stream,
+  .lp-beam,
+  .lp-node-write rect,
+  .lp-node-query rect,
+  .lp-node-write circle,
+  .lp-node-query circle,
   .lp-arch-narrow li + li::before,
   .lp-rise,
-  .lp-hero-pixels span,
   .lp-hero-shot::before,
-  .lp-hero-screenshot,
-  .lp-hero-float,
-  .lp-hero-float-error i,
-  .lp-ticker-track {
+  .lp-hero-carousel-frame {
     animation: none;
   }
-}
-
-/* The callouts need the gutter beside the screenshot, and the pixels need clear margins. */
-@media (max-width: 980px) {
-  .lp-hero-float,
-  .lp-hero-pixels {
-    display: none;
+  .lp-hero-slide {
+    transition: none;
   }
 }
 

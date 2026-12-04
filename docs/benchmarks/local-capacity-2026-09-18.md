@@ -67,6 +67,7 @@ ClickHouse 官方说明该设置控制合并时读入内存的行数：[MergeTre
 - 主轮次原始 k6 统计：[`ingest.json`](results/2026-09-18/ingest.json)、[`query.json`](results/2026-09-18/query.json)；硬件、时间、核对与资源采样摘要：[`run-summary.json`](results/2026-09-18/run-summary.json)。完整原始采样仍留在私有 `.openrum/benchmark-2026-09-18/` 目录。
 - 本次档位探索与失败记录：[`results/2026-09-18/discovery.json`](results/2026-09-18/discovery.json)。协议不合法的早期混合事件试跑明确标为无效，不作为容量结果。
 - 历史过载结果：[`initial-capacity.md`](initial-capacity.md)，不覆盖、不删除。
+- 后续方法升级与 ClickHouse 单机内存治理复测：[`local-capacity-2026-12-03.md`](local-capacity-2026-12-03.md)。
 
 不同轮次的负载、数据量、进程版本和配置不同，不能用这些数字直接计算同条件加速倍数。生产高可用、多副本、故障切换、高基数查询与 15 分钟以上的峰值负载仍未验证。
 

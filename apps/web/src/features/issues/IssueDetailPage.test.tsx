@@ -189,6 +189,20 @@ describe("issue investigation context", () => {
     fireEvent.click(view.getByLabelText("较早的事件"));
     await waitFor(() => expect(view.getByText(/本页第 2 \/ 2 个/)).toBeTruthy());
     expect(vi.mocked(getEvent).mock.lastCall?.[0]).toBe("older");
+    expect(new URL(window.location.href).searchParams.get("event")).toBe("older");
+
+    // Keyboard K returns to the newer sample; J moves back to the older sample.
+    fireEvent.keyDown(window, { key: "k" });
+    await waitFor(() => expect(view.getByText(/本页第 1 \/ 2 个/)).toBeTruthy());
+    expect(new URL(window.location.href).searchParams.get("event")).toBe("newest");
+    fireEvent.keyDown(window, { key: "j" });
+    await waitFor(() => expect(view.getByText(/本页第 2 \/ 2 个/)).toBeTruthy());
+
+    // Jumping to a collapsed section automatically expands it.
+    expect(view.queryByLabelText("事件标签与上下文")).toBeNull();
+    fireEvent.click(view.getByRole("link", { name: /标签与上下文/ }));
+    await waitFor(() => expect(view.getByLabelText("事件标签与上下文")).toBeTruthy());
+
     fireEvent.click(view.getByRole("button", { name: "最新" }));
     await waitFor(() => expect(view.getByText(/本页第 1 \/ 2 个/)).toBeTruthy());
     expect(view.getByRole("heading", { name: "堆栈追踪" })).toBeTruthy();

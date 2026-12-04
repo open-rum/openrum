@@ -1,0 +1,434 @@
+---
+import { ArrowRight, Bell, Bug, Clock, Gauge, LayoutGrid, Shield } from "lucide-astro";
+
+interface Props {
+  lang?: "en" | "zh";
+  docs: string;
+}
+
+const { lang = "en", docs } = Astro.props;
+const zh = lang === "zh";
+
+const copy = zh
+  ? {
+      title: "功能概览",
+      leadPrefix: "更多功能与用法，参见",
+      leadLink: "产品文档",
+      cta: "了解更多",
+      errors: {
+        title: "错误追踪",
+        desc: "Source Map 自动还原源码行，按版本归并异常与受影响用户。",
+      },
+      performance: {
+        title: "性能监控",
+        desc: "真实访问 Core Web Vitals，定位慢路由。",
+      },
+      sessions: {
+        title: "会话、事件与日志",
+        desc: "自定义事件上报、日志与接口按会话串成现场。",
+      },
+      alerts: {
+        title: "实时告警",
+        desc: "异常与回归直推飞书和 Webhook。",
+        firstChannel: "飞书 · 前端值班群",
+        firstTime: "刚刚",
+        firstBody: "v1.4.2 回归，/checkout 错误率升至 2.4%",
+        secondChannel: "Webhook · 值班告警",
+        secondTime: "6 分钟前",
+        secondBody: "已恢复 · /api/pay P95 回落至 118ms",
+      },
+      dashboards: {
+        title: "自定义仪表盘",
+        desc: "自由组合核心指标、周期对比与多维趋势，排成团队最顺手的看板。",
+        sessions: "会话趋势",
+        errorRate: "错误率",
+        addCard: "+ 添加卡片",
+      },
+      sampling: {
+        title: "动态采样与限流",
+        desc: "按项目随时启停采样与限流，稳住成本。",
+        sampleRate: "会话采样率",
+        burstLimit: "突发限流保护",
+        debugLogs: "调试日志全采",
+      },
+    }
+  : {
+      title: "Features",
+      leadPrefix: "Explore more capabilities in the",
+      leadLink: "documentation",
+      cta: "Learn more",
+      errors: {
+        title: "Error tracking",
+        desc: "Unminify stack traces with Source Maps and group regressions by release.",
+      },
+      performance: {
+        title: "Performance",
+        desc: "Track real-user Core Web Vitals and pinpoint slow routes.",
+      },
+      sessions: {
+        title: "Sessions, events & logs",
+        desc: "Tie custom events, structured logs, and API calls to one session timeline.",
+      },
+      alerts: {
+        title: "Real-time alerts",
+        desc: "Route spikes and regressions straight to Feishu or Webhooks.",
+        firstChannel: "Feishu · Frontend on-call",
+        firstTime: "Just now",
+        firstBody: "v1.4.2 regression: /checkout error rate hit 2.4%",
+        secondChannel: "Webhook · On-call",
+        secondTime: "6m ago",
+        secondBody: "Resolved · /api/pay P95 back to 118ms",
+      },
+      dashboards: {
+        title: "Custom dashboards",
+        desc: "Arrange key metrics, period comparisons, and multi-series charts your way.",
+        sessions: "Sessions",
+        errorRate: "Error rate",
+        addCard: "+ Add widget",
+      },
+      sampling: {
+        title: "Dynamic sampling & limits",
+        desc: "Tune sampling rates and rate limits per project to keep costs steady.",
+        sampleRate: "Session sampling",
+        burstLimit: "Burst rate limit",
+        debugLogs: "Debug log capture",
+      },
+    };
+---
+
+<section class="lp-section lp-bento-section" aria-labelledby="lp-features-title">
+  <div class="lp-wrap">
+    <div class="lp-bento-head">
+      <h2 id="lp-features-title" class="lp-title">{copy.title}</h2>
+      <p class="lp-sub lp-bento-lead">
+        {copy.leadPrefix}
+        <a class="lp-bento-more" href={`${docs}/`}>
+          {copy.leadLink}<ArrowRight size={15} aria-hidden="true" />
+        </a>
+      </p>
+    </div>
+
+    <div class="lp-bento-grid lp-reveal" data-bento-grid>
+      <!-- Row 1 (10 + 7 + 7): Errors + Performance + Sessions/Events/Logs -->
+      <a class="lp-bento-card lp-bento-span-10" href={`${docs}/product/investigation/`}>
+        <div class="lp-bento-inner">
+          <div class="lp-bento-bg" aria-hidden="true">
+            <div class="lp-art-code">
+              <div class="lp-art-code-row">
+                <span class="lp-art-ln">115</span>
+                <span>{"export function renderItems(cart: CartState) {"}</span>
+              </div>
+              <div class="lp-art-code-row">
+                <span class="lp-art-ln">116</span>
+                <span>{'  const currency = cart.currency ?? "CNY";'}</span>
+              </div>
+              <div class="lp-art-code-row">
+                <span class="lp-art-ln">117</span>
+                <span>{"  const items = cart.payload.items;"}</span>
+              </div>
+              <div class="lp-art-code-row is-hit">
+                <span class="lp-art-ln">118</span>
+                <span>
+                  {"  return "}<span class="lp-art-hi">items.map</span>
+                  {"((item) => formatLine(item));"}
+                </span>
+              </div>
+              <div class="lp-art-code-row">
+                <span class="lp-art-ln">119</span>
+                <span>{"}"}</span>
+              </div>
+            </div>
+          </div>
+          <div class="lp-bento-scrim" aria-hidden="true"></div>
+          <div class="lp-bento-glow" aria-hidden="true"></div>
+          <div class="lp-bento-glow-spill" aria-hidden="true"></div>
+          <div class="lp-bento-content">
+            <span class="lp-bento-icon" aria-hidden="true">
+              <Bug size={32} stroke-width={1.5} />
+            </span>
+            <h3>{copy.errors.title}</h3>
+            <p>{copy.errors.desc}</p>
+          </div>
+          <span class="lp-bento-cta" aria-hidden="true">
+            {copy.cta}<ArrowRight size={14} />
+          </span>
+        </div>
+      </a>
+
+      <a class="lp-bento-card lp-bento-span-7" href={`${docs}/product/performance/`}>
+        <div class="lp-bento-inner">
+          <div class="lp-bento-bg" aria-hidden="true">
+            <div class="lp-art-perf">
+              <svg viewBox="0 0 280 168" aria-hidden="true">
+                <circle class="lp-perf-disc" cx="140" cy="88" r="46"></circle>
+                <path class="lp-perf-track" d="M 147.1 30.4 A 58 58 0 0 1 197.7 94.1"></path>
+                <path class="lp-perf-track" d="M 194.8 106.9 A 58 58 0 0 1 133.9 145.7"></path>
+                <path class="lp-perf-track" d="M 121.1 142.8 A 58 58 0 0 1 84.8 105.9"></path>
+                <path class="lp-perf-track" d="M 82.2 93.1 A 58 58 0 0 1 94.9 51.5"></path>
+                <path class="lp-perf-track" d="M 104.3 42.3 A 58 58 0 0 1 132.9 30.4"></path>
+                <path class="lp-perf-fill" d="M 147.1 30.4 A 58 58 0 0 1 194.9 69.2"></path>
+                <path class="lp-perf-fill" d="M 194.8 106.9 A 58 58 0 0 1 162.9 141.3"></path>
+                <path class="lp-perf-fill" d="M 121.1 142.8 A 58 58 0 0 1 90.1 117.6"></path>
+                <path class="lp-perf-fill" d="M 82.2 93.1 A 58 58 0 0 1 87.4 63.6"></path>
+                <path class="lp-perf-fill" d="M 104.3 42.3 A 58 58 0 0 1 121.9 32.9"></path>
+                <text class="lp-perf-score" x="140" y="89">92</text>
+                <text class="lp-perf-label" x="205.5" y="43" text-anchor="start">LCP</text>
+                <text class="lp-perf-label" x="196.2" y="150" text-anchor="start">INP</text>
+                <text class="lp-perf-label" x="79.9" y="146.2" text-anchor="end">CLS</text>
+                <text class="lp-perf-label" x="61.4" y="67.2" text-anchor="end">FCP</text>
+                <text class="lp-perf-label" x="106.3" y="16.7" text-anchor="end">TTFB</text>
+              </svg>
+            </div>
+          </div>
+          <div class="lp-bento-scrim" aria-hidden="true"></div>
+          <div class="lp-bento-glow" aria-hidden="true"></div>
+          <div class="lp-bento-glow-spill" aria-hidden="true"></div>
+          <div class="lp-bento-content">
+            <span class="lp-bento-icon" aria-hidden="true">
+              <Gauge size={32} stroke-width={1.5} />
+            </span>
+            <h3>{copy.performance.title}</h3>
+            <p>{copy.performance.desc}</p>
+          </div>
+          <span class="lp-bento-cta" aria-hidden="true">
+            {copy.cta}<ArrowRight size={14} />
+          </span>
+        </div>
+      </a>
+
+      <a class="lp-bento-card lp-bento-span-7" href={`${docs}/product/analytics/custom-events/`}>
+        <div class="lp-bento-inner">
+          <div class="lp-bento-bg" aria-hidden="true">
+            <div class="lp-art-timeline">
+              <div class="lp-art-tl-item">
+                <span class="lp-art-tl-dot"></span>
+                <span class="lp-art-tl-tag">PAGE</span>
+                <span class="lp-art-tl-name">/checkout</span>
+                <span class="lp-art-tl-meta">0.0s</span>
+              </div>
+              <div class="lp-art-tl-item is-active">
+                <span class="lp-art-tl-dot"></span>
+                <span class="lp-art-tl-tag">EVENT</span>
+                <span class="lp-art-tl-name">pay_submit</span>
+                <span class="lp-art-tl-meta">{zh ? "¥299" : "$42"}</span>
+              </div>
+              <div class="lp-art-tl-item">
+                <span class="lp-art-tl-dot"></span>
+                <span class="lp-art-tl-tag">LOG</span>
+                <span class="lp-art-tl-name">retry #2</span>
+                <span class="lp-art-tl-meta">WARN</span>
+              </div>
+              <div class="lp-art-tl-item">
+                <span class="lp-art-tl-dot"></span>
+                <span class="lp-art-tl-tag">API</span>
+                <span class="lp-art-tl-name">POST /pay</span>
+                <span class="lp-art-tl-meta">503</span>
+              </div>
+            </div>
+          </div>
+          <div class="lp-bento-scrim" aria-hidden="true"></div>
+          <div class="lp-bento-glow" aria-hidden="true"></div>
+          <div class="lp-bento-glow-spill" aria-hidden="true"></div>
+          <div class="lp-bento-content">
+            <span class="lp-bento-icon" aria-hidden="true">
+              <Clock size={32} stroke-width={1.5} />
+            </span>
+            <h3>{copy.sessions.title}</h3>
+            <p>{copy.sessions.desc}</p>
+          </div>
+          <span class="lp-bento-cta" aria-hidden="true">
+            {copy.cta}<ArrowRight size={14} />
+          </span>
+        </div>
+      </a>
+
+      <!-- Row 2 (7 + 10 + 7): Alerts + Custom Dashboards + Dynamic Sampling & Limits -->
+      <a class="lp-bento-card lp-bento-span-7" href={`${docs}/product/alerts/`}>
+        <div class="lp-bento-inner">
+          <div class="lp-bento-bg" aria-hidden="true">
+            <div class="lp-art-alerts">
+              <div class="lp-art-alert">
+                <div class="lp-art-alert-top">
+                  <span class="lp-art-alert-dot"><i></i>{copy.alerts.firstChannel}</span>
+                  <span class="lp-art-mono">{copy.alerts.firstTime}</span>
+                </div>
+                <p>{copy.alerts.firstBody}</p>
+              </div>
+              <div class="lp-art-alert is-dim">
+                <div class="lp-art-alert-top">
+                  <span class="lp-art-alert-dot"><i></i>{copy.alerts.secondChannel}</span>
+                  <span class="lp-art-mono">{copy.alerts.secondTime}</span>
+                </div>
+                <p>{copy.alerts.secondBody}</p>
+              </div>
+            </div>
+          </div>
+          <div class="lp-bento-scrim" aria-hidden="true"></div>
+          <div class="lp-bento-glow" aria-hidden="true"></div>
+          <div class="lp-bento-glow-spill" aria-hidden="true"></div>
+          <div class="lp-bento-content">
+            <span class="lp-bento-icon" aria-hidden="true">
+              <Bell size={32} stroke-width={1.5} />
+            </span>
+            <h3>{copy.alerts.title}</h3>
+            <p>{copy.alerts.desc}</p>
+          </div>
+          <span class="lp-bento-cta" aria-hidden="true">
+            {copy.cta}<ArrowRight size={14} />
+          </span>
+        </div>
+      </a>
+
+      <a class="lp-bento-card lp-bento-span-10" href={`${docs}/product/dashboards/`}>
+        <div class="lp-bento-inner">
+          <div class="lp-bento-bg" aria-hidden="true">
+            <div class="lp-art-dash">
+              <div class="lp-art-tile is-tall">
+                <div class="lp-art-tile-head">
+                  <span>{copy.dashboards.sessions}</span>
+                  <span class="lp-art-grip">⋮⋮</span>
+                </div>
+                <div class="lp-art-tile-num">48.2k<em>+12%</em></div>
+                <div class="lp-art-bars">
+                  <i style="height: 36%"></i>
+                  <i style="height: 52%"></i>
+                  <i style="height: 44%"></i>
+                  <i style="height: 68%"></i>
+                  <i style="height: 60%"></i>
+                  <i class="is-hi" style="height: 92%"></i>
+                  <i class="is-hi" style="height: 78%"></i>
+                </div>
+              </div>
+              <div class="lp-art-tile is-dragging">
+                <div class="lp-art-tile-head">
+                  <span class="lp-art-tile-active">{copy.dashboards.errorRate}</span>
+                  <span class="lp-art-grip">⋮⋮</span>
+                </div>
+                <div class="lp-art-tile-num">0.42%</div>
+              </div>
+              <div class="lp-art-tile">
+                <div class="lp-art-tile-head">
+                  <span>P95</span>
+                  <span class="lp-art-grip">⋮⋮</span>
+                </div>
+                <div class="lp-art-tile-num">164<small>ms</small></div>
+              </div>
+              <div class="lp-art-tile is-slot">{copy.dashboards.addCard}</div>
+              <div class="lp-art-tile">
+                <div class="lp-art-tile-head">
+                  <span>Apdex</span>
+                  <span class="lp-art-grip">⋮⋮</span>
+                </div>
+                <div class="lp-art-tile-num">0.94</div>
+              </div>
+            </div>
+          </div>
+          <div class="lp-bento-scrim" aria-hidden="true"></div>
+          <div class="lp-bento-glow" aria-hidden="true"></div>
+          <div class="lp-bento-glow-spill" aria-hidden="true"></div>
+          <div class="lp-bento-content">
+            <span class="lp-bento-icon" aria-hidden="true">
+              <LayoutGrid size={32} stroke-width={1.5} />
+            </span>
+            <h3>{copy.dashboards.title}</h3>
+            <p>{copy.dashboards.desc}</p>
+          </div>
+          <span class="lp-bento-cta" aria-hidden="true">
+            {copy.cta}<ArrowRight size={14} />
+          </span>
+        </div>
+      </a>
+
+      <a class="lp-bento-card lp-bento-span-7" href={`${docs}/product/rate-limits/`}>
+        <div class="lp-bento-inner">
+          <div class="lp-bento-bg" aria-hidden="true">
+            <div class="lp-art-guard">
+              <div class="lp-guard-slider">
+                <div class="lp-guard-slider-head">
+                  <span>{copy.sampling.sampleRate}</span>
+                  <strong>32%</strong>
+                </div>
+                <div class="lp-guard-track">
+                  <span class="lp-guard-fill"></span>
+                  <span class="lp-guard-thumb"></span>
+                </div>
+              </div>
+              <div class="lp-guard-row is-on">
+                <div class="lp-guard-label">
+                  <span class="lp-guard-name">{copy.sampling.burstLimit}</span>
+                  <span class="lp-guard-val">2k/s</span>
+                </div>
+                <span class="lp-guard-switch"></span>
+              </div>
+              <div class="lp-guard-row is-off">
+                <div class="lp-guard-label">
+                  <span class="lp-guard-name">{copy.sampling.debugLogs}</span>
+                  <span class="lp-guard-val">OFF</span>
+                </div>
+                <span class="lp-guard-switch"></span>
+              </div>
+            </div>
+          </div>
+          <div class="lp-bento-scrim" aria-hidden="true"></div>
+          <div class="lp-bento-glow" aria-hidden="true"></div>
+          <div class="lp-bento-glow-spill" aria-hidden="true"></div>
+          <div class="lp-bento-content">
+            <span class="lp-bento-icon" aria-hidden="true">
+              <Shield size={32} stroke-width={1.5} />
+            </span>
+            <h3>{copy.sampling.title}</h3>
+            <p>{copy.sampling.desc}</p>
+          </div>
+          <span class="lp-bento-cta" aria-hidden="true">
+            {copy.cta}<ArrowRight size={14} />
+          </span>
+        </div>
+      </a>
+    </div>
+  </div>
+</section>
+
+<script>
+  const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+  if (finePointer.matches && !reducedMotion.matches) {
+    document.querySelectorAll<HTMLElement>("[data-bento-grid]").forEach((grid) => {
+      const cards = [...grid.querySelectorAll<HTMLElement>(".lp-bento-card")];
+      let raf = 0;
+      let lastX = 0;
+      let lastY = 0;
+      let hovered: HTMLElement | null = null;
+
+      const paint = () => {
+        raf = 0;
+        grid.classList.add("is-active");
+        for (const card of cards) {
+          const rect = card.getBoundingClientRect();
+          card.style.setProperty("--mx", `${lastX - rect.left}px`);
+          card.style.setProperty("--my", `${lastY - rect.top}px`);
+          card.style.setProperty("--card-hover", card === hovered ? "1" : "0");
+        }
+      };
+
+      grid.addEventListener("pointermove", (event) => {
+        lastX = event.clientX;
+        lastY = event.clientY;
+        hovered = (event.target as Element | null)?.closest<HTMLElement>(".lp-bento-card") ?? null;
+        if (!raf) raf = requestAnimationFrame(paint);
+      });
+
+      grid.addEventListener("pointerleave", () => {
+        if (raf) {
+          cancelAnimationFrame(raf);
+          raf = 0;
+        }
+        hovered = null;
+        grid.classList.remove("is-active");
+        for (const card of cards) {
+          card.style.setProperty("--card-hover", "0");
+        }
+      });
+    });
+  }
+</script>

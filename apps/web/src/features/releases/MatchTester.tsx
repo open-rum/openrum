@@ -3,17 +3,26 @@ import { useMutation } from "@tanstack/react-query";
 import { FlaskConicalIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { sourceMapFailureLabel } from "@/features/issues/sourceMapFailures";
 import { testSourceMap, type Release } from "@/lib/api/releases";
 import { ArtifactStatus } from "./ArtifactStatus";
-import { expectedArtifactName } from "./releaseLinks";
+import { expectedArtifactName, parseStackFrameInput, type SampleFrame } from "./releaseLinks";
 import { describeUploadError } from "./uploadQueue";
 
-export function MatchTester({ projectId, release }: { projectId: string; release?: Release }) {
-  const [url, setURL] = useState("https://example.com/assets/app.js");
-  const [line, setLine] = useState("1");
-  const [column, setColumn] = useState("0");
+export function MatchTester({
+  projectId,
+  release,
+  initialFrame,
+}: {
+  projectId: string;
+  release?: Release;
+  initialFrame?: SampleFrame;
+}) {
+  const [url, setURL] = useState(initialFrame?.url ?? "https://example.com/assets/app.js");
+  const [line, setLine] = useState(initialFrame?.line ?? "1");
+  const [column, setColumn] = useState(initialFrame?.column ?? "0");
   const match = useMutation({
     mutationFn: () =>
       testSourceMap(projectId, {
@@ -26,51 +35,73 @@ export function MatchTester({ projectId, release }: { projectId: string; release
   const original = match.data?.frames.find((item) => item.original)?.original;
   const failure =
     sourceMapFailureLabel(firstFrame?.failure) ?? sourceMapFailureLabel(match.data?.failure);
+
+  function handleUrlChange(value: string) {
+    const parsed = parseStackFrameInput(value);
+    if (parsed) {
+      setURL(parsed.url);
+      setLine(parsed.line);
+      setColumn(parsed.column);
+      return;
+    }
+    setURL(value);
+  }
+
   return (
     <Card>
       <CardHeader>
         <CardTitle>匹配测试</CardTitle>
         <CardDescription>
           {release
-            ? `用 ${release.version}${release.dist ? `（dist ${release.dist}）` : ""} 的 Source Map 还原一个生产位置。`
-            : "先选择一个版本，再输入生产脚本位置。"}
+            ? `用 ${release.version}${release.dist ? `（dist ${release.dist}）` : ""} 的 Source Map 还原一个生产位置，支持直接粘贴堆栈帧自动拆分。`
+            : "先选择一个版本，再输入或粘贴生产报错堆栈位置。"}
         </CardDescription>
       </CardHeader>
-      <CardContent className="match-tester">
-        <label>
-          <span>脚本 URL</span>
-          <Input value={url} onChange={(event) => setURL(event.target.value)} />
-        </label>
-        <div>
-          <label>
-            <span>行</span>
+      <CardContent className="flex flex-col gap-4">
+        <Field>
+          <FieldLabel htmlFor="match-tester-url">脚本 URL 或堆栈帧</FieldLabel>
+          <Input
+            id="match-tester-url"
+            value={url}
+            placeholder="https://example.com/assets/app.js 或粘贴 at fn (url:行:列)"
+            onChange={(event) => handleUrlChange(event.target.value)}
+          />
+        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field>
+            <FieldLabel htmlFor="match-tester-line">行</FieldLabel>
             <Input
+              id="match-tester-line"
               inputMode="numeric"
               value={line}
               onChange={(event) => setLine(event.target.value)}
             />
-          </label>
-          <label>
-            <span>列</span>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="match-tester-column">列</FieldLabel>
             <Input
+              id="match-tester-column"
               inputMode="numeric"
               value={column}
               onChange={(event) => setColumn(event.target.value)}
             />
-          </label>
+          </Field>
         </div>
-        <Button
-          variant="outline"
-          disabled={!release || match.isPending}
-          onClick={() => match.mutate()}
-        >
-          <FlaskConicalIcon />
-          {match.isPending ? "测试中…" : "测试匹配"}
-        </Button>
+        <div>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!release || match.isPending}
+            onClick={() => match.mutate()}
+          >
+            <FlaskConicalIcon />
+            {match.isPending ? "测试中…" : "测试匹配"}
+          </Button>
+        </div>
         {match.data ? (
-          <div className={`match-result is-${match.data.status}`}>
+          <div className="flex items-center gap-2.5 rounded-box border border-base-300 bg-base-200/60 px-3.5 py-2.5">
             <ArtifactStatus status={original ? "ready" : "failed"} />
-            <strong>
+            <strong className="min-w-0 truncate font-mono text-xs font-medium text-base-content">
               {original
                 ? `${original.source}:${original.line}:${original.column}`
                 : (failure ?? "没有匹配位置")}
@@ -78,13 +109,16 @@ export function MatchTester({ projectId, release }: { projectId: string; release
           </div>
         ) : null}
         {match.data && !original && firstFrame?.failure === "missing_artifact" ? (
-          <p className="match-tester__hint">
+          <p className="text-xs leading-5 text-base-content/70">
             期望的匹配名是脚本 URL 路径加 .map，例如{" "}
-            <code>{expectedArtifactName(url) ?? "assets/app.js.map"}</code>。
+            <code className="rounded-selector bg-base-200 px-1.5 py-0.5 font-mono text-xs text-base-content">
+              {expectedArtifactName(url) ?? "assets/app.js.map"}
+            </code>
+            。
           </p>
         ) : null}
         {match.error ? (
-          <p className="release-form__error" role="alert">
+          <p className="text-sm text-error" role="alert">
             测试失败：{describeUploadError(match.error).message}
           </p>
         ) : null}

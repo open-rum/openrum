@@ -1,0 +1,126 @@
+---
+title: 速率限制
+description: 配置项目级 Ingest 请求上限、理解 429 响应约定，并运维基于 Redis 的过载保护。
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
+
+OpenRUM 在 Ingest 入口实施速率限制，防止单个项目的突发流量压垮整套自托管实例。面向团队的核心控制项是**项目速率限制**：项目内所有 DSN 与环境共享同一条每秒请求数边界。
+
+在**项目设置 → 数据管理 → 速率限制**（`/settings/project/<id>/quota`）中配置。Owner 与 Admin 可修改覆盖值与超限策略，其他角色为只读。
+
+## 统计口径
+
+速率限制统计的是**每秒 HTTP Ingest 请求数**，而不是事件条数。单次请求最多可携带 **100 条事件**，因此 5,000 次请求/秒并不等同于经过验证的 500,000 条事件/秒端到端吞吐——实际承载能力取决于包体大小、Kafka 确认延迟、Consumer 吞吐与 ClickHouse 写入能力。
+
+项目内所有 DSN 和环境共享同一个上限，使项目本身成为清晰的成本边界——这意味着高噪声的 `staging` 或 `test` 环境也可能挤占 `production` 的配额余量。
+
+## 两层保护
+
+| 防护层 | 当前默认值 | 作用范围 | 执行时机 |
+| --- | ---: | --- | --- |
+| **入口 IP 限流** | 1,000 次请求/秒 | 解析后的客户端 IP | DSN 鉴权之前 |
+| **项目速率限制** | 5,000 次请求/秒 | 单个项目 | DSN 与 Origin 校验之后、读取请求体之前 |
+
+项目覆盖值允许范围为 `1` 到 `1,000,000` 次请求/秒；清空覆盖值即可恢复继承控制台显示的实例默认值。
+
+<Aside type="caution" title="部署在 Ingress 或反向代理后务必配置受信任代理 CIDR">
+  入口 IP 限流在请求关联到具体项目之前就会执行。如果部署在 Kubernetes Ingress 或反向代理之后却未声明受信任代理 CIDR，所有浏览器流量都会被算作网关的单个 IP。详见 [Kubernetes 与 Helm](/zh/docs/self-hosting/kubernetes/#声明你的边缘否则单-ip-限流会退化成一个总闸)。
+</Aside>
+
+## 选择超限策略
+
+### 严格拒绝（Exact reject）
+
+在每个 1 秒固定窗口内，达到上限前的请求全部放行，之后的请求一律返回 `429`。边界严格，但突发高峰可能把正在进行的 Session 拦腰截断。
+
+### 稳定调用方采样（Stable caller sampling）
+
+超限时按调用方稳定哈希对请求进行抽样，使同一调用方倾向于整批放行或整批限流，从而保留更完整的 Session 与更具可比性的指标比率。由于按调用方做概率决策，单秒窗口实际放行量最高可达配置上限的 **2 倍**。
+
+<Aside type="note" title="过载保护 vs. 日常 SDK 采样">
+  速率限制用于在突发异常流量下保护实例存活；若想在稳态下长期降低上报体量，请前往**项目设置 → 数据管理 → 采样**配置采样率，并在**用量统计**中观察效果。
+</Aside>
+
+## HTTP 响应约定
+
+触发限流的请求会收到如下响应：
+
+```http title="429-response.http"
+HTTP/1.1 429 Too Many Requests
+Retry-After: 1
+X-OpenRUM-RateLimit-Scope: project
+X-OpenRUM-RateLimit-Limit: 5000
+```
+
+- `X-OpenRUM-RateLimit-Scope` 取值为 `ip` 或 `project`；`X-OpenRUM-RateLimit-Limit` 报告当前生效的上限值。
+- 项目级限流会通过 CORS 向浏览器暴露上述响应头便于排查；鉴权前的 IP 限流尚未关联到受信任项目，可能不暴露 CORS 头。
+- 浏览器 SDK 会将收到 `429` 的批次重新排队并遵守 `Retry-After`，从而平滑短暂尖峰；但队列有容量上限，无法无限吸收持续过载。
+
+## Redis 与多副本 Ingest
+
+Redis 正常时，所有 Ingest 副本共享 1 秒固定窗口计数器。若 Redis 不可用，每个 Ingest 副本会自动退回本地计数器，并以配置上限的**一半**作为本地阈值以保护单进程——此时集群总上限不再精确，且会随副本数成比例放大。
+
+应将 Redis 不可用视为降级状态，并按 [Redis 运维手册](/zh/docs/self-hosting/redis/) 尽快恢复共享计数。
+
+## 估算项目上限
+
+请基于贴近生产的实测流量，而非演示流量计算上限：
+
+```text
+所需请求速率 = 峰值事件数/秒 ÷ 平均每次请求事件数
+建议配置上限 = 所需请求速率 ÷ 目标利用率
+```
+
+例如，峰值 `24,000` 条事件/秒、平均每次请求携带 `8` 条事件时，需要 `3,000` 次请求/秒；若目标利用率为 `75%`，可从约 `4,000` 次请求/秒开始压测，并为断线重连风暴与新版本发布预留余量，再结合 [容量规划](/zh/docs/self-hosting/capacity/) 核实后端承载力。
+
+## 排查持续 429 响应
+
+<Steps>
+
+1. **查看限流范围与请求 ID**
+
+   读取被拒响应中的 `X-OpenRUM-RateLimit-Scope` 与 `X-Request-ID`。
+
+2. **若为 `ip` 范围，检查代理转发配置**
+
+   核对受信任代理 CIDR 设置，确认多用户浏览器没有被折叠成同一个网关 IP。
+
+3. **若为 `project` 范围，分析流量形态**
+
+   排查是否出现 SDK 重复初始化、客户端重试循环、非生产环境突然放量，或单次请求平均事件数异常下降。
+
+4. **调高上限前先核对 Redis 与后端余量**
+
+   若 Redis 已降级先恢复共享计数，再确认 Kafka、Consumer 与 ClickHouse 仍有充足余量后才调高项目上限。
+
+</Steps>
+
+## 当前限制
+
+- 项目级限流命中次数与历史趋势暂未持久化；控制台目前仅提示最近一次记录到的 Ingest 拒绝原因是否为 `RATE_LIMITED`（请勿将用量统计当作限流命中数）。
+- 实例级项目默认上限与入口 IP 上限目前为代码内置默认值，尚不支持在系统设置中修改。
+- 项目内各环境共享同一条上限，不支持按环境预留独立配额。
+- 当前采用 1 秒固定窗口计数，而非可配置令牌桶。
+- 告警规则尚不支持直接基于持续限流拒绝触发。
+
+## 下一步
+
+<CardGrid>
+  <LinkCard
+    title="项目设置"
+    description="查看相邻的采样、用量统计与 Origin 白名单配置。"
+    href="/zh/docs/product/project-settings/"
+  />
+  <LinkCard
+    title="容量规划"
+    description="结合实测 Ingest 与 ClickHouse 吞吐验证所选请求上限。"
+    href="/zh/docs/self-hosting/capacity/"
+  />
+  <LinkCard
+    title="Redis 运维手册"
+    description="当 Redis 降级时恢复多副本共享限流计数。"
+    href="/zh/docs/self-hosting/redis/"
+  />
+</CardGrid>

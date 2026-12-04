@@ -1,14 +1,14 @@
 ---
-title: React (Vite)
-description: Upload Source Maps during the build of a Vite-built React app with @openrum/sourcemap, and make the SDK report the same Release.
+title: Vite (React, Vue, Astro)
+description: Upload Source Maps during a Vite build (React, Vue, Astro and similar frameworks) with @openrum/sourcemap, and make the SDK report the same Release.
 appliesTo: Alpha
 ---
 
 import { Aside, Steps } from "@astrojs/starlight/components";
 
-When a React app builds with Vite, `@openrum/sourcemap` uploads Source Maps automatically at the
-end of `vite build`, with no extra build step. Before you start, [create an upload
-token](/docs/sdk/source-maps/#create-an-upload-token) and store it as the CI secret
+When an app builds with Vite (React, Vue, Astro or TanStack Router), `@openrum/sourcemap` uploads
+Source Maps automatically at the end of `vite build`, with no extra build step. Before you start,
+[create an upload token](/docs/sdk/source-maps/#create-an-upload-token) and store it as the CI secret
 `OPENRUM_UPLOAD_TOKEN`.
 
 <Steps>
@@ -30,22 +30,30 @@ token](/docs/sdk/source-maps/#create-an-upload-token) and store it as the CI sec
    import { defineConfig } from "vite";
    import { openRUMSourceMaps } from "@openrum/sourcemap/vite";
 
+   const uploadSourceMaps = Boolean(process.env.OPENRUM_UPLOAD_TOKEN);
+
    export default defineConfig({
-     build: { sourcemap: "hidden" },
+     build: { sourcemap: uploadSourceMaps ? "hidden" : false },
      plugins: [
-       openRUMSourceMaps({
-         baseUrl: process.env.OPENRUM_BASE_URL!,
-         projectId: process.env.OPENRUM_PROJECT_ID!,
-         release: process.env.OPENRUM_RELEASE!,
-         commitSha: process.env.GITHUB_SHA,
-         // token defaults to process.env.OPENRUM_UPLOAD_TOKEN
-       }),
+       ...(uploadSourceMaps
+         ? [
+             openRUMSourceMaps({
+               baseUrl: process.env.OPENRUM_BASE_URL!,
+               projectId: process.env.OPENRUM_PROJECT_ID!,
+               release: process.env.OPENRUM_RELEASE!,
+               commitSha: process.env.GITHUB_SHA,
+               // token defaults to process.env.OPENRUM_UPLOAD_TOKEN
+             }),
+           ]
+         : []),
      ],
    });
    ```
 
-   `build.sourcemap: "hidden"` makes Vite write `.map` files without adding `sourceMappingURL`
-   comments to the output. If you set it to `true`, the plugin removes those comments for you.
+   Guarding the plugin with `OPENRUM_UPLOAD_TOKEN` keeps local `vite dev` and `vite build` working
+   without CI secrets. In CI, `build.sourcemap: "hidden"` makes Vite write `.map` files without
+   adding `sourceMappingURL` comments to the output. If you set it to `true`, the plugin removes
+   those comments for you.
 
    What the plugin does during a build is described in the
    [overview](/docs/sdk/source-maps/#the-plugin-and-the-command-line). If the site is served from a

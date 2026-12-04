@@ -1,6 +1,20 @@
-import { CheckIcon, HistoryIcon, SearchIcon, XIcon, type LucideIcon } from "lucide-react";
+import {
+  CheckIcon,
+  CircleHelpIcon,
+  HistoryIcon,
+  SearchIcon,
+  XIcon,
+  type LucideIcon,
+} from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import {
   Select,
@@ -10,7 +24,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 import {
   caretContext,
@@ -115,6 +128,7 @@ export function SearchQueryInput({
   }
   const [caret, setCaret] = useState(value.length);
   const [open, setOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [cursor, setCursor] = useState<number | null>(null);
   const [hovered, setHovered] = useState<number | null>(null);
   const [pendingShape, setPendingShape] = useState<{ field: string; shape: OperatorShape }>();
@@ -161,8 +175,17 @@ export function SearchQueryInput({
             }) ?? shapes[0])
           : undefined;
 
+  const canSuggestRemote = Boolean(
+    open &&
+    context.kind === "value" &&
+    suggest &&
+    activeField &&
+    chosenShape?.shape !== "has" &&
+    (activeField.type === "text" || activeField.type === "enum"),
+  );
   const remoteKey = context.kind === "value" ? `${context.field}\u0000${context.partial}` : "";
   const remoteOptions = remote && remote.key === remoteKey ? remote.options : [];
+  const loadingSuggestions = canSuggestRemote && remote?.key !== remoteKey;
   const valueOptions = (() => {
     if (context.kind !== "value" || chosenShape?.shape === "has") return [];
     const known = activeField?.options ?? [];
@@ -185,24 +208,25 @@ export function SearchQueryInput({
       : [];
   const fieldOptions =
     context.kind === "field" ? rankFields(fields, context.prefix, attributes) : [];
-  const showRecent = context.kind === "field" && !draft.trim() && recent.length > 0;
+  const recentRows =
+    context.kind === "field" && !draft.trim() && recent.length > 0 ? recent.slice(0, 5) : [];
 
   type Row =
     | { kind: "recent"; query: string }
     | { kind: "field"; field: FilterSearchField }
     | { kind: "value"; option: FilterSearchOption };
   const rows: Row[] = [
-    ...(showRecent ? recent.slice(0, 5).map((query) => ({ kind: "recent" as const, query })) : []),
+    ...recentRows.map((query) => ({ kind: "recent" as const, query })),
     ...fieldOptions.map((field) => ({ kind: "field" as const, field })),
     ...valueOptions.map((option) => ({ kind: "value" as const, option })),
   ];
   const highlighted = cursor !== null && cursor < rows.length ? cursor : -1;
-  // Nothing typed yet: the whole list with a description column. Typing a name narrows it.
-  const wide = context.kind === "field" && !context.prefix;
   const previewRow =
     rows[hovered !== null && hovered < rows.length ? hovered : highlighted] ??
-    (wide ? rows.find((row) => row.kind === "field") : undefined);
+    (context.kind === "field" ? rows.find((row) => row.kind === "field") : undefined);
   const previewField = previewRow?.kind === "field" ? previewRow.field : undefined;
+  const showFieldDetails = context.kind === "field" && Boolean(previewField);
+  const showGroupHeadings = recentRows.length > 0 && fieldOptions.length > 0;
   const rowId = (index: number) => `${baseId}-row-${index}`;
 
   // Puts the caret where an edit left it, after React has written the new text. Scrolling the
@@ -215,9 +239,16 @@ export function SearchQueryInput({
     inputRef.current.setSelectionRange(position, position);
   }, [draft, caret]);
 
+  // Keep keyboard-highlighted options inside the scrollable list viewport.
+  useEffect(() => {
+    if (!open || highlighted < 0) return;
+    document.getElementById(`${baseId}-row-${highlighted}`)?.scrollIntoView({ block: "nearest" });
+  }, [open, highlighted, baseId]);
+
   useEffect(() => {
     const focusSearch = (event: KeyboardEvent) => {
       if (
+        helpOpen ||
         event.key !== "/" ||
         event.metaKey ||
         event.ctrlKey ||
@@ -231,23 +262,24 @@ export function SearchQueryInput({
     };
     window.addEventListener("keydown", focusSearch);
     return () => window.removeEventListener("keydown", focusSearch);
-  }, []);
+  }, [helpOpen]);
 
   // Server suggestions for the value being typed, once typing pauses and only while the
   // suggestions are showing: a page opened with a query must not ask for them.
   useEffect(() => {
-    if (!open || context.kind !== "value" || !suggest || !activeField) return;
-    if (activeField.type !== "text" && activeField.type !== "enum") return;
+    if (!canSuggestRemote || !suggest || !activeField) return;
     const controller = new AbortController();
     const key = remoteKey;
     const field = activeField;
-    const partial = context.partial;
+    const partial = context.kind === "value" ? context.partial : "";
     const timer = window.setTimeout(() => {
       suggest(field, partial, controller.signal)
         .then((options) => {
           if (!controller.signal.aborted) setRemote({ key, options });
         })
-        .catch(() => undefined);
+        .catch(() => {
+          if (!controller.signal.aborted) setRemote({ key, options: [] });
+        });
     }, 200);
     return () => {
       window.clearTimeout(timer);
@@ -255,7 +287,7 @@ export function SearchQueryInput({
     };
     // The field object is rebuilt each render; the key names what is being asked for.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, remoteKey, suggest]);
+  }, [canSuggestRemote, remoteKey, suggest]);
 
   const readCaret = () => {
     const input = inputRef.current;
@@ -487,23 +519,31 @@ export function SearchQueryInput({
               </button>
             ) : null}
             {/* There is no 查询 button: Enter, a chosen value or a has-condition runs the
-                search. An edit that has not run yet says so instead of the / hint. */}
+                search. An edit that has not run yet says so. */}
             {draft.trim() !== value.trim() ? (
               <span className="search-query__pending">
                 按 <kbd className="kbd kbd-sm">Enter</kbd> 搜索
               </span>
-            ) : (
-              <kbd className="kbd kbd-sm">/</kbd>
-            )}
+            ) : null}
+            <button
+              type="button"
+              className="search-query__help"
+              aria-label="查看搜索语法"
+              title="搜索语法"
+              onClick={() => {
+                setOpen(false);
+                setHelpOpen(true);
+              }}
+            >
+              <CircleHelpIcon aria-hidden="true" />
+            </button>
           </div>
         </PopoverAnchor>
         <PopoverContent
+          side="bottom"
           align="start"
-          sideOffset={8}
-          className={cn(
-            "max-w-none gap-0 overflow-visible p-0",
-            wide ? "w-[min(720px,calc(100vw-2rem))]" : "w-[min(440px,calc(100vw-2rem))]",
-          )}
+          sideOffset={6}
+          className="search-query__popover"
           onOpenAutoFocus={(event) => event.preventDefault()}
           onCloseAutoFocus={(event) => event.preventDefault()}
           onInteractOutside={(event) => {
@@ -512,7 +552,7 @@ export function SearchQueryInput({
           }}
         >
           {context.kind === "value" ? (
-            <div className="flex items-center gap-2 border-b px-3 py-2">
+            <div className="flex items-center gap-2 border-b border-base-300 px-3 py-2">
               <p className="min-w-0 flex-1 truncate text-sm font-medium">
                 {activeField?.label ?? context.field}{" "}
                 <code className="search-query__code">{context.field}</code>
@@ -549,7 +589,7 @@ export function SearchQueryInput({
             </div>
           ) : null}
           {context.kind === "field" && !draft.trim() && shortcuts.length ? (
-            <div className="flex flex-wrap gap-2 border-b px-3 py-2">
+            <div className="flex flex-wrap gap-2 border-b border-base-300 px-3 py-2">
               {shortcuts.map((shortcut) => (
                 <Button
                   key={shortcut.term}
@@ -564,7 +604,12 @@ export function SearchQueryInput({
               ))}
             </div>
           ) : null}
-          <div className={cn("relative", wide && "grid grid-cols-[minmax(0,1fr)_240px]")}>
+          <div
+            className={cn(
+              "relative",
+              showFieldDetails && "md:grid md:grid-cols-[minmax(0,1fr)_240px]",
+            )}
+          >
             <div
               role="listbox"
               id={listId}
@@ -576,110 +621,144 @@ export function SearchQueryInput({
               className="max-h-80 overflow-y-auto p-1.5"
               onMouseLeave={() => setHovered(null)}
             >
-              {rows.map((row, index) => (
-                <button
-                  key={
-                    row.kind === "recent"
-                      ? `recent:${row.query}`
-                      : row.kind === "field"
-                        ? `field:${row.field.key}`
-                        : `value:${row.option.value}`
-                  }
-                  id={rowId(index)}
-                  type="button"
-                  role="option"
-                  tabIndex={-1}
-                  aria-selected={index === highlighted}
-                  aria-checked={
-                    multiple && row.kind === "value"
-                      ? checkedValues.includes(String(row.option.value))
-                      : undefined
-                  }
-                  data-highlighted={index === highlighted || undefined}
-                  className="search-query__option"
-                  onMouseDown={(event) => event.preventDefault()}
-                  onMouseEnter={() => setHovered(index)}
-                  onClick={() => activate(row)}
-                >
-                  {row.kind === "recent" ? (
-                    <>
-                      <HistoryIcon aria-hidden="true" />
-                      <code className="search-query__code min-w-0 flex-1 truncate">
-                        {row.query}
-                      </code>
-                      <span className="search-query__option-meta">最近搜索</span>
-                    </>
-                  ) : row.kind === "field" ? (
-                    <>
-                      <code className="search-query__code">{row.field.term ?? row.field.key}</code>
-                      <span className="min-w-0 flex-1 truncate text-muted-foreground">
-                        {row.field.label}
-                      </span>
-                      <span className="search-query__option-meta">
-                        {fieldTypeLabel[row.field.type]}
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      {multiple ? (
-                        <span
-                          className="search-query__check"
-                          data-checked={
-                            checkedValues.includes(String(row.option.value)) || undefined
-                          }
-                          aria-hidden="true"
-                        >
-                          <CheckIcon />
-                        </span>
-                      ) : null}
-                      <span className="min-w-0 flex-1 truncate">{row.option.label}</span>
-                      {row.option.count !== undefined ? (
-                        <span className="search-query__option-meta">
-                          {row.option.count.toLocaleString()} {row.option.countLabel ?? "条"}
-                        </span>
-                      ) : null}
-                    </>
-                  )}
-                </button>
-              ))}
+              {rows.map((row, index) => {
+                const heading =
+                  showGroupHeadings && index === 0
+                    ? "最近搜索"
+                    : showGroupHeadings && index === recentRows.length
+                      ? "可筛选字段"
+                      : null;
+                return (
+                  <div
+                    key={
+                      row.kind === "recent"
+                        ? `recent:${row.query}`
+                        : row.kind === "field"
+                          ? `field:${row.field.key}`
+                          : `value:${row.option.value}`
+                    }
+                  >
+                    {heading ? (
+                      <div className="search-query__group-label" aria-hidden="true">
+                        {heading}
+                      </div>
+                    ) : null}
+                    <button
+                      id={rowId(index)}
+                      type="button"
+                      role="option"
+                      tabIndex={-1}
+                      aria-selected={index === highlighted}
+                      aria-checked={
+                        multiple && row.kind === "value"
+                          ? checkedValues.includes(String(row.option.value))
+                          : undefined
+                      }
+                      data-highlighted={index === highlighted || undefined}
+                      className="search-query__option"
+                      onMouseDown={(event) => event.preventDefault()}
+                      onMouseEnter={() => setHovered(index)}
+                      onClick={() => activate(row)}
+                    >
+                      {row.kind === "recent" ? (
+                        <>
+                          <HistoryIcon aria-hidden="true" />
+                          <code className="search-query__code min-w-0 flex-1 truncate">
+                            {row.query}
+                          </code>
+                          <span className="search-query__option-meta">最近搜索</span>
+                        </>
+                      ) : row.kind === "field" ? (
+                        <>
+                          <code className="search-query__code">
+                            {row.field.term ?? row.field.key}
+                          </code>
+                          <span className="min-w-0 flex-1 truncate text-base-content/70">
+                            {row.field.label}
+                          </span>
+                          <span className="search-query__option-meta">
+                            {fieldTypeLabel[row.field.type]}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          {multiple ? (
+                            <span
+                              className="search-query__check"
+                              data-checked={
+                                checkedValues.includes(String(row.option.value)) || undefined
+                              }
+                              aria-hidden="true"
+                            >
+                              <CheckIcon />
+                            </span>
+                          ) : null}
+                          <span className="min-w-0 flex-1 truncate">{row.option.label}</span>
+                          {row.option.count !== undefined ? (
+                            <span className="search-query__option-meta">
+                              {row.option.count.toLocaleString()} {row.option.countLabel ?? "条"}
+                            </span>
+                          ) : null}
+                        </>
+                      )}
+                    </button>
+                  </div>
+                );
+              })}
               {!rows.length ? (
-                <p className="px-1 py-6 text-center text-sm text-muted-foreground">
-                  {context.kind === "value"
-                    ? chosenShape?.shape === "has"
-                      ? "按 Enter 搜索。"
-                      : "没有建议值，可直接输入后按 Enter 搜索。"
-                    : freeTextLabel
-                      ? `按 Enter 在「${freeTextLabel}」中搜索。`
-                      : "没有匹配的字段。"}
+                <p className="flex items-center justify-center gap-2 px-1 py-6 text-center text-sm text-base-content/70">
+                  {loadingSuggestions ? (
+                    <>
+                      <span className="loading loading-spinner loading-xs" aria-hidden="true" />
+                      正在加载建议值…
+                    </>
+                  ) : context.kind === "value" ? (
+                    chosenShape?.shape === "has" ? (
+                      "按 Enter 搜索。"
+                    ) : (
+                      "没有建议值，可直接输入后按 Enter 搜索。"
+                    )
+                  ) : freeTextLabel ? (
+                    `按 Enter 在「${freeTextLabel}」中搜索。`
+                  ) : (
+                    "没有匹配的字段。"
+                  )}
                 </p>
               ) : null}
             </div>
-            {/* The field under the pointer or the keyboard, described beside the list: a
-                column of the wide panel, or a card floating to its right while typing. */}
-            {previewField ? (
+            {showFieldDetails && previewField ? (
               <FieldDetails
                 field={previewField}
-                className={
-                  wide
-                    ? "border-l"
-                    : "absolute top-0 left-full ml-2 hidden w-60 rounded-[var(--radius-surface)] border bg-popover shadow-md md:block"
-                }
+                className="hidden border-l border-base-300 bg-base-200/35 md:flex"
               />
             ) : null}
           </div>
-          {wide ? (
-            <>
-              <Separator />
-              <p className="px-3 py-2 text-xs text-muted-foreground">
-                <code>!</code> 不是 · <code>[a,b]</code> 其中之一 · <code>*值*</code> 包含 ·{" "}
-                <code>has:字段</code> 有值 · <code>&gt;</code> 比较 · ↑↓ 选择 · Enter 搜索
-              </p>
-            </>
-          ) : null}
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-base-300 bg-base-200/35 px-3 py-1.5 text-xs text-base-content/70">
+            <span className="inline-flex items-center gap-1.5">
+              <kbd className="kbd kbd-xs">/</kbd>
+              <span>聚焦搜索</span>
+            </span>
+            <span className="ml-auto text-right">
+              {context.kind === "field"
+                ? "↑↓ 选择 · Tab 补全 · Enter 搜索"
+                : multiple
+                  ? "点击多选或取消 · Enter 执行搜索 · Esc 收起"
+                  : chosenShape?.shape === "has"
+                    ? "Enter 执行搜索 · Esc 收起"
+                    : "↑↓ 选择 · Enter 应用并搜索 · Esc 收起"}
+            </span>
+          </div>
         </PopoverContent>
       </Popover>
+      <SearchSyntaxDialog
+        open={helpOpen}
+        onOpenChange={setHelpOpen}
+        hasComparison={fields.some((field) => field.type === "number" || field.type === "duration")}
+        attributes={attributes}
+        freeTextLabel={freeTextLabel}
+      />
       {error ? (
-        <p className="search-query__error text-sm text-destructive" role="alert">
+        <p className="search-query__error text-sm text-error" role="alert">
           {error.message}
         </p>
       ) : null}
@@ -697,23 +776,136 @@ const fieldTypeLabel: Record<SearchFieldType, string> = {
   duration: "时长",
 };
 
+function SearchSyntaxDialog({
+  open,
+  onOpenChange,
+  hasComparison,
+  attributes,
+  freeTextLabel,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  hasComparison: boolean;
+  attributes: boolean;
+  freeTextLabel?: string;
+}) {
+  const rows: Array<{ syntax: string; example: string; description: string }> = [
+    {
+      syntax: "字段:值",
+      example: 'user.id:"customer 1"',
+      description: "精确匹配指定字段；值包含空格时请用双引号包裹。",
+    },
+    {
+      syntax: "!字段:值",
+      example: "!browser:Chrome",
+      description: "排除匹配该值的记录。",
+    },
+    {
+      syntax: "字段:[值1,值2]",
+      example: "browser:[Chrome,Safari]",
+      description: "匹配任意一个候选值；前面加 ! 表示排除列表中的所有值。",
+    },
+    {
+      syntax: "字段:*值*",
+      example: "route:/api/*",
+      description: "文本通配符匹配，支持包含（*值*）、前缀（值*）和后缀（*值）。",
+    },
+    {
+      syntax: "has:字段 / !has:字段",
+      example: "has:trace_id",
+      description: "筛选指定字段存在或不存在值的记录。",
+    },
+  ];
+  if (hasComparison) {
+    rows.push({
+      syntax: "字段:>值",
+      example: "duration:>2s",
+      description: "数值与时长比较，支持 >、>=、<、<=。",
+    });
+  }
+  if (attributes) {
+    rows.push({
+      syntax: "attributes.键:值",
+      example: "attributes.plan:pro",
+      description: "按自定义上报属性进行筛选。",
+    });
+  }
+  if (freeTextLabel) {
+    rows.push({
+      syntax: "关键词",
+      example: "timeout",
+      description: `不指定字段名时，将在「${freeTextLabel}」中进行文本匹配。`,
+    });
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[85dvh] gap-4 overflow-y-auto sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>搜索语法</DialogTitle>
+          <DialogDescription>
+            多个条件使用空格或 <code className="search-query__code">AND</code> 连接（单次最多 12
+            个条件），输入字段名后也可直接从下拉建议中选择。
+          </DialogDescription>
+        </DialogHeader>
+        <div className="overflow-hidden rounded-box border border-base-300">
+          <ul className="divide-y divide-base-300">
+            {rows.map((item) => (
+              <li
+                key={item.syntax}
+                className="grid gap-1 px-3.5 py-2.5 sm:grid-cols-[190px_minmax(0,1fr)] sm:items-start sm:gap-3"
+              >
+                <div className="flex flex-col gap-0.5">
+                  <code className="search-query__code text-xs font-medium text-base-content">
+                    {item.syntax}
+                  </code>
+                  <code className="search-query__code text-xs text-base-content/70">
+                    例如 {item.example}
+                  </code>
+                </div>
+                <p className="text-xs leading-5 text-base-content/85">{item.description}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-box border border-base-300 bg-base-200/40 px-3.5 py-2.5 text-xs text-base-content/70">
+          <span className="inline-flex items-center gap-1">
+            <kbd className="kbd kbd-xs">/</kbd> 聚焦搜索
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <kbd className="kbd kbd-xs">↑</kbd>
+            <kbd className="kbd kbd-xs">↓</kbd> 切换建议
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <kbd className="kbd kbd-xs">Tab</kbd> 补全字段
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <kbd className="kbd kbd-xs">Enter</kbd> 执行搜索
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <kbd className="kbd kbd-xs">Esc</kbd> 收起面板
+          </span>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function FieldDetails({ field, className }: { field: FilterSearchField; className?: string }) {
   const examples = field.options?.slice(0, 4).map((option) => option.label) ?? [];
   return (
     <div className={cn("flex flex-col gap-2 p-3 text-sm", className)} aria-hidden="true">
       <div>
         <p className="font-medium">{field.label}</p>
-        <code className="search-query__code text-xs text-muted-foreground">
+        <code className="search-query__code text-xs text-base-content/70">
           {field.term ?? field.key} · {fieldTypeLabel[field.type]}
         </code>
       </div>
-      <p className="text-muted-foreground">{field.hint}</p>
+      <p className="text-base-content/70">{field.hint}</p>
       {examples.length ? (
-        <p className="text-xs text-muted-foreground">例如 {examples.join("、")}</p>
+        <p className="text-xs text-base-content/70">例如 {examples.join("、")}</p>
       ) : null}
-      {field.equalsOnly ? (
-        <p className="text-xs text-muted-foreground">只能写成 字段:值。</p>
-      ) : null}
+      {field.equalsOnly ? <p className="text-xs text-base-content/70">只能写成 字段:值。</p> : null}
     </div>
   );
 }

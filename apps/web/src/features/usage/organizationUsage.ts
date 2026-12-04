@@ -10,6 +10,45 @@ export const usageTypes = [
   ["custom", "自定义事件"],
   ["log", "日志"],
 ] as const;
+
+const eventTypeLabels: Record<string, string> = Object.fromEntries(usageTypes);
+
+export function usageEventTypeLabel(eventType: string): string {
+  if (!eventType) return "未知";
+  return eventTypeLabels[eventType] ?? eventType;
+}
+
+export const usageOutcomeMeta: Record<string, { label: string; badgeClass: string }> = {
+  accepted: { label: "已接收", badgeClass: "badge badge-soft badge-success badge-sm" },
+  sampled: { label: "采样丢弃", badgeClass: "badge badge-soft badge-info badge-sm" },
+  rejected: { label: "已拒绝", badgeClass: "badge badge-soft badge-warning badge-sm" },
+  failed: { label: "处理失败", badgeClass: "badge badge-soft badge-error badge-sm" },
+};
+
+export function usageOutcomeInfo(outcome: string) {
+  return (
+    usageOutcomeMeta[outcome] ?? {
+      label: outcome || "未知",
+      badgeClass: "badge badge-soft badge-neutral badge-sm",
+    }
+  );
+}
+
+const reasonLabels: Record<string, string> = {
+  client_sample: "客户端采样",
+  invalid_event: "事件格式无效",
+  rate_limited: "触发限流",
+  queue_unavailable: "队列暂不可用",
+  normalize_failed: "规范化失败",
+  storage_failed: "写入存储失败",
+  other: "规则过滤 / 其他",
+};
+
+export function usageReasonLabel(reason: string): string {
+  if (!reason) return "—";
+  return reasonLabels[reason] ?? reason;
+}
+
 export type UsageRange = { from: Date; to: Date; eventType?: string };
 export type ProjectUsageResult = { project: Project; usage?: UsageResponse; unavailable?: true };
 export const emptyTotals = () => ({
@@ -105,7 +144,45 @@ export function summarizeUsage(results: ProjectUsageResult[], range?: UsageRange
     totals,
     unavailable,
     truncated,
+    intervalSeconds: interval,
     series: [...buckets.values()].sort((a, b) => a.bucket.localeCompare(b.bucket)),
+  };
+}
+
+export type UsageEventTypeShare = {
+  eventType: string;
+  label: string;
+  events: number;
+  bytes: number;
+  share: number;
+  width: number;
+};
+
+/** Summarizes a single project's usage response into stacked time series and event-type shares. */
+export function summarizeProjectUsage(usage: UsageResponse, range: UsageRange) {
+  const base = summarizeUsage([{ project: {} as Project, usage }], range);
+  const byTypeMap = new Map<string, { events: number; bytes: number }>();
+  let totalTypeEvents = 0;
+  for (const row of usage.breakdown) {
+    const entry = byTypeMap.get(row.eventType) ?? { events: 0, bytes: 0 };
+    entry.events += row.events;
+    entry.bytes += row.bytes;
+    byTypeMap.set(row.eventType, entry);
+    totalTypeEvents += row.events;
+  }
+  const sorted = [...byTypeMap.entries()].sort((a, b) => b[1].events - a[1].events);
+  const peak = Math.max(1, ...sorted.map(([, item]) => item.events));
+  const byEventType: UsageEventTypeShare[] = sorted.map(([eventType, item]) => ({
+    eventType,
+    label: usageEventTypeLabel(eventType),
+    events: item.events,
+    bytes: item.bytes,
+    share: totalTypeEvents ? item.events / totalTypeEvents : 0,
+    width: (item.events / peak) * 100,
+  }));
+  return {
+    ...base,
+    byEventType,
   };
 }
 

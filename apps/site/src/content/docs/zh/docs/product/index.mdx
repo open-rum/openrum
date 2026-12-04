@@ -1,0 +1,116 @@
+---
+title: 功能概览
+description: 了解 OpenRUM 如何将仪表盘、错误与会话排查、性能监控、API 监控、日志、行为分析、告警和项目管理整合在同一条工作流中。
+appliesTo: Alpha
+---
+
+import { CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
+
+OpenRUM 将页面浏览、点击、自定义事件、运行时错误、Core Web Vitals、浏览器 API 请求和应用日志存在同一套事件模型里。指标异常或告警触发时，你可以直接从聚合图表钻取到受影响用户的会话时间线和对应 Issue，无需在多个工具之间复制 ID。
+
+## 典型排查工作流
+
+<Steps>
+
+1. **发现异常信号**
+
+   从[仪表盘](/zh/docs/product/dashboards/)、[告警](/zh/docs/product/alerts/)或[行为分析](/zh/docs/product/analytics/)出发，快速确认是哪个版本、路由、浏览器或国家/地区出现了波动。
+
+2. **用统一搜索收窄范围**
+
+   在日志、错误、会话、事件和 API 页面使用同一套[搜索语法](/zh/docs/product/search/)，筛选条件可以直接跨页面复制复用。
+
+3. **回溯用户会话时间线**
+
+   打开受影响的[会话](/zh/docs/product/investigation/#会话时间线排查)，按时间顺序查看页面跳转、点击、慢或失败的 [API 请求](/zh/docs/product/api-monitoring/)、[性能指标](/zh/docs/product/performance/)和[结构化日志](/zh/docs/product/logs/)。
+
+4. **定位根因并闭环分诊**
+
+   进入聚合后的 [Issue](/zh/docs/product/investigation/#在-issue-列表中分诊)，结合 Source Map 还原堆栈、分配负责人并标记解决。若后续版本再次复发，OpenRUM 会自动标记为**已回归**。
+
+</Steps>
+
+## 发现与排查
+
+<CardGrid>
+  <LinkCard
+    title="仪表盘"
+    description="内置默认仪表盘与最多 20 个个人项目仪表盘，基于精选指标目录保证数字可信。"
+    href="/zh/docs/product/dashboards/"
+  />
+  <LinkCard
+    title="错误、会话与问题排查"
+    description="从异常信号一路追踪到会话时间线、Source Map 还原堆栈与 Issue 列表分诊。"
+    href="/zh/docs/product/investigation/"
+  />
+  <LinkCard
+    title="性能监控"
+    description="五项加权 Core Web Vitals 综合评分环、Route 级下钻、版本标记与慢会话关联。"
+    href="/zh/docs/product/performance/"
+  />
+  <LinkCard
+    title="API 监控"
+    description="归一化接口延迟分位、失败率、单条请求样本，以及按端点开启的头/体采集。"
+    href="/zh/docs/product/api-monitoring/"
+  />
+  <LinkCard
+    title="日志"
+    description="结构化前端应用日志，与会话、用户身份及 Trace 上下文直接关联。"
+    href="/zh/docs/product/logs/"
+  />
+  <LinkCard
+    title="搜索语法"
+    description="日志、Issue、会话、事件和 API 页面共用的筛选语法与字段速查。"
+    href="/zh/docs/product/search/"
+  />
+</CardGrid>
+
+## 行为分析
+
+<CardGrid>
+  <LinkCard
+    title="行为分析模型"
+    description="页面浏览、路由导航、点击与自定义事件如何构成维度、指标与查询预算。"
+    href="/zh/docs/product/analytics/"
+  />
+  <LinkCard
+    title="自定义事件与埋点"
+    description="事件载荷契约、命名规范、ui.click 保留 schema 与常见业务埋点模板。"
+    href="/zh/docs/product/analytics/custom-events/"
+  />
+  <LinkCard
+    title="漏斗、路径与留存"
+    description="会话级转化漏斗、会话起点路径树与周度匿名访客留存同期群。"
+    href="/zh/docs/product/analytics/explorations/"
+  />
+  <LinkCard
+    title="和 GA4 的对比"
+    description="逐项能力对照，以及迁移前需要提前了解的三处有意设计差异。"
+    href="/zh/docs/product/analytics/ga4/"
+  />
+</CardGrid>
+
+## 告警、治理与权限
+
+<CardGrid>
+  <LinkCard
+    title="告警与通知渠道"
+    description="监控错误、API 与 LCP P75 阈值，通过飞书卡片或签名 Webhook 及时送达。"
+    href="/zh/docs/product/alerts/"
+  />
+  <LinkCard
+    title="项目设置"
+    description="环境、DSN、Source Map 上传令牌、采样、保留期、URL 归一化与隐私脱敏。"
+    href="/zh/docs/product/project-settings/"
+  />
+  <LinkCard
+    title="速率限制与入站过滤"
+    description="两层边缘限流保护，以及支持「仅统计 / 丢弃」的爬虫、扩展和噪声过滤。"
+    href="/zh/docs/product/rate-limits/"
+  />
+  <LinkCard
+    title="组织、角色与成员"
+    description="Instance 与 Organization 双层作用域、四级权限矩阵、邀请链接与账号管理。"
+    href="/zh/docs/product/organizations-and-projects/"
+  />
+</CardGrid>

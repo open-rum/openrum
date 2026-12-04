@@ -1,0 +1,164 @@
+---
+title: Members and accounts
+description: How people join an Organization, how invitation links and open registration work, managing your own sign-in methods and password recovery.
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starlight/components";
+
+Access to OpenRUM takes two steps: a person needs an **account**, and that account needs an **Organization role**. An account with no role can sign in but sees no data.
+
+## How a new person gets access
+
+By default, OpenRUM is invite-only. New users enter an Organization in one of three ways: through an **invitation link**, by signing in with an enabled external provider and being added by an administrator, or—if an Instance Owner enables [open registration](#open-registration)—by signing up and creating their own Organization. The very first account is created during [first-run setup](/docs/getting-started/production-deployment/first-run/).
+
+### Open registration
+
+An Instance Owner can allow self-service account creation under **System Settings → Authentication and access → Open registration** (off by default; toggling requires password re-verification). Leave it off for internet-facing instances that strangers can reach.
+
+When enabled, `/register` supports two sign-up paths:
+
+- **Email sign-up:** Enter a name, email and password, then open the one-time confirmation link sent by email (valid **24 hours**). Opening it approves the account, signs the user in and lets them create an Organization immediately. Requires a configured [Email service](/docs/self-hosting/email/); unconfirmed accounts cannot sign in and are deleted after **7 days**. To avoid account enumeration, the form always shows the same confirmation message and emails only unregistered addresses.
+- **External provider sign-up:** Register via enabled Google, GitHub or OIDC providers (if no email is returned, the user types one; OpenRUM checks uniqueness without email verification). LDAP directory accounts are created automatically on first sign-in.
+
+All passwords (sign-up, password change and first-run setup) must be at least **8 characters** and include an uppercase letter, a lowercase letter and a symbol.
+
+Disabling open registration stops new sign-ups without affecting existing accounts; new users arriving via external sign-in remain **pending** until an administrator approves them.
+
+### Invite people with a link
+
+<Steps>
+
+1. **Open the invite dialog**
+
+   As an Organization **Owner** or **Admin**, open the top-left project menu and click **Invite members** (or use the same button on **Settings → Members and permissions**).
+
+2. **Choose role and delivery method**
+
+   Select **Admin**, **Member** or **Viewer** (invitation links cannot grant Owner), then either **Copy link** or **Send email** (requires [Email service](/docs/self-hosting/email/); if email sending fails, the dialog still displays the link so you can copy it).
+
+3. **Recipient requests to join**
+
+   The recipient opens the link: new users register with a name, email and password matching the [password rule](#open-registration); existing users sign in and click **Request to join**.
+
+4. **Review and approve**
+
+   Open **Members and permissions → Join requests**, adjust the role if needed (pre-selected from the link), and click **Approve** or **Reject**.
+
+</Steps>
+
+<Aside type="note" title="Links grant the right to request, never instant access">
+  Because an administrator must approve every join request, a forwarded or leaked link only creates pending requests rather than unauthorized access. Waiting pages re-check status every 15 seconds automatically. Links expire after **7 days** (unlimited uses until revoked; up to **50** active links and **200** pending requests per Organization). **Resend** on a mailed link issues a new link and revokes the old one only after the new email succeeds.
+</Aside>
+
+### Add someone who has already signed in
+
+Someone who signed in via Google, GitHub, OIDC or LDAP without an invite sits in the **pending** state (can view their access status and sign out, nothing else). Add them directly without a link:
+
+<Steps>
+
+1. Ensure the Instance Owner has [enabled the sign-in method](/docs/getting-started/sign-in/) and the new member has signed in once.
+2. As an Organization **Owner** or **Admin**, open **Settings → Members and permissions**.
+3. Under **Existing user email**, enter their email, select a role and click **Add member**.
+4. Their account switches to **approved** and gains access on the next status check.
+
+</Steps>
+
+## Managing members
+
+Open **Settings → Members and permissions** and select the Organization at the top. Everyone in the Organization can view the roster; Owners and Admins can invite, add, change roles and remove members.
+
+- Admins can assign Admin, Member and Viewer; only **Owners** can grant, change or remove Owners.
+- The last Owner cannot be demoted or removed.
+- Removing a member ends access to that Organization and all of its Projects without deleting their account or affecting other Organizations.
+- To restrict someone to a subset of Projects, place those Projects in a dedicated Organization. See [Organizations, Projects and roles](/docs/product/organizations-and-projects/).
+
+## Your own account
+
+Manage personal credentials under **Settings → Profile**:
+
+| Task | Notes |
+| --- | --- |
+| **Profile picture** | Pick a generated avatar (from DiceBear) or upload your own image |
+| **Change / set OpenRUM password** | Set a local password if created via SSO; follows the [password rule](#open-registration) |
+| **Connect sign-in method** | Link additional external providers to your existing account |
+| **Disconnect sign-in method** | Allowed as long as at least one working sign-in method remains |
+
+<Aside type="caution" title="Matching email addresses do not auto-merge accounts">
+  If you already have an OpenRUM account and click a different provider's login button, sign-in is rejected with an identity conflict instead of merging accounts. Sign in with your existing method first and connect the new provider under **Settings → Profile**.
+</Aside>
+
+### Profile picture
+
+Pick from generated avatars (saved immediately on click; **Shuffle** loads a new set; **Restore initials** removes it). Avatars appear in the account menu, member list, join requests and Issue assignee picker. Generated avatars load from `api.dicebear.com`—see [Security and privacy defaults](/docs/self-hosting/security/privacy/#profile-pictures-and-third-party-requests).
+
+When an Instance Owner has configured [Object storage](/docs/self-hosting/object-storage/), you can also upload a PNG, JPEG, WebP or GIF up to **10 MB** (center-cropped and resized to `256×256` before upload; visible only to you and fellow members of shared Organizations).
+
+### Setting a password for an Instance role
+
+Anyone granted **Instance Owner** or **Instance Admin** must configure a local OpenRUM password beforehand so they can pass the 5-minute re-verification described in [Roles and permissions](/docs/product/roles-permissions/#instance-roles).
+
+### Resetting a forgotten password
+
+- **Self-service via email:** Click **Forgot password?** (`/forgot-password`) on the sign-in page. When [Email service](/docs/self-hosting/email/) is configured, OpenRUM sends a one-time link valid for **1 hour**. Completing the reset immediately revokes all existing sessions for that account.
+- **Operator recovery command:** If no mail server is configured or an administrator is locked out, reset any password from the runtime environment (add `--list-admins` first if you forgot the admin email; prompts without echo or accepts `--password-stdin`, and revokes all active sessions):
+
+<Tabs>
+  <TabItem label="Docker Compose">
+
+```sh
+# Optional: list instance owners and admins
+docker compose exec api /app/api reset-password --list-admins
+
+# Reset password for an account
+docker compose exec api /app/api reset-password --email you@company.com
+```
+
+  </TabItem>
+  <TabItem label="Kubernetes">
+
+```sh
+kubectl exec -it deploy/openrum-api -- /app/api reset-password --email you@company.com
+```
+
+  </TabItem>
+  <TabItem label="Local source">
+
+```sh
+pnpm openrum reset-password --email you@company.com
+```
+
+  </TabItem>
+</Tabs>
+
+## Troubleshooting
+
+| Symptom | Likely cause |
+| --- | --- |
+| Adding a member says user not found | They have not signed in once yet, or their account is disabled—send an invitation link instead |
+| Email sign-up confirmation never arrives | Address is already registered (intentionally not disclosed) or landed in spam; **Resend** works once per minute via the Instance's [Email service](/docs/self-hosting/email/) |
+| Registration page hides the email form | **Open registration** is off, or no mail server is configured |
+| Sign-in asks to confirm email first | Account was created by email sign-up and its link was not opened yet; click **Resend verification email** |
+| User sees only an access status page | Account is pending approval under **Join requests** or needs to be added under **Existing user email** |
+| Invitation link invalid, expired or revoked | Links expire after 7 days or when revoked; request a fresh link |
+| Registering via link says email already registered | The user already has an account—sign in on the same page and click **Request to join** |
+| Default avatars show only initials | Browser cannot reach `api.dicebear.com`; shuffle, keep initials or upload an image |
+| **Upload image** is disabled | Object storage is not configured under **System Settings → Object storage** |
+| **Send email** tab is disabled | No mail server is configured under **System Settings → Email service**—use **Copy link** instead |
+| Provider login reports an identity conflict | An account with that email already exists—sign in the original way and connect the provider in **Profile** |
+| Member list is read-only / Admin cannot set Owner | Role permissions enforce this by design; see [Roles and permissions](/docs/product/roles-permissions/) |
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Roles and permissions"
+    description="Review exact permissions for every Organization and Instance role."
+    href="/docs/product/roles-permissions/"
+  />
+  <LinkCard
+    title="Sign in to OpenRUM"
+    description="Configure Google, GitHub, OIDC or LDAP authentication providers."
+    href="/docs/getting-started/sign-in/"
+  />
+</CardGrid>

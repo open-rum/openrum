@@ -1,0 +1,63 @@
+---
+title: 接入飞书
+description: 接入飞书（或 Lark）群自定义机器人，将带「进入诊断」按钮的告警卡片直接发送到群聊。
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
+
+告警会以交互卡片形式发送到飞书或 Lark 群聊，卡片包含项目、环境、指标、当前值、阈值、统计窗口以及直达控制台的**进入诊断**按钮。
+
+## 配置步骤
+
+<Steps>
+
+1. **在飞书 / Lark 群里添加自定义机器人**
+
+   在目标群聊中打开**设置 → 群机器人 → 添加机器人 → 自定义机器人**。为机器人命名（例如 `OpenRUM`）并复制它的 **Webhook 地址**（形如 `https://open.feishu.cn/open-apis/bot/v2/hook/…`，海外版 `open.larksuite.com` 同样适用）。
+
+   建议在机器人安全设置里开启**签名校验**并复制签名密钥；若选择**自定义关键词**，请填写 `OpenRUM`——每张卡片标题都会包含该词。
+
+2. **在 OpenRUM 中创建飞书渠道**
+
+   以组织 **Owner** 或 **Admin** 身份打开**设置 → 通知渠道**，选择**飞书**。填写便于团队辨认的名称、Webhook 地址和签名密钥。
+
+   保持**保存后发送一条测试消息**开启并保存，群里应立即收到一张蓝色的测试卡片。后续编辑渠道时，地址或密钥留空表示继续沿用已保存的值。
+
+3. **把渠道绑定到告警规则**
+
+   打开项目的**告警**页面，新建或编辑规则，在**通知渠道**中勾选该飞书渠道。规则触发时，群里会收到一张红色的告警卡片。
+
+</Steps>
+
+<Aside type="caution" title="妥善保管机器人 Webhook 地址">
+  请把飞书 Webhook 地址视为密钥：在未启用签名校验或 IP 白名单时，任何拿到该地址的人都能向群里发消息。
+</Aside>
+
+## 故障排查
+
+发送失败时，渠道列表与**通知记录**会显示简短的错误原因：
+
+| 原因 | 处理方法 |
+| --- | --- |
+| **签名校验失败** | OpenRUM 中保存的签名密钥与机器人配置不一致，请重新复制并保存 |
+| **消息不含关键词** | 将机器人的自定义关键词设置为 `OpenRUM` |
+| **IP 不在白名单** | 在机器人安全设置中加入 OpenRUM worker 服务器的出口 IP |
+| **触发频率限制** | 飞书单个机器人每分钟最多接收 100 条消息；OpenRUM 会自动重试，也建议适当拉长规则冷却时间或合并过于频繁的规则 |
+| **地址不安全** | 飞书渠道仅接受官方飞书（`open.feishu.cn`）与 Lark（`open.larksuite.com`）机器人地址 |
+| **未配置主密钥** | 确认 worker 已配置 `OPENRUM_ALLOW_MANAGED_SECRETS` 与 `OPENRUM_MASTER_KEY` 以解密渠道配置 |
+
+## 接下来
+
+<CardGrid>
+  <LinkCard
+    title="告警概览"
+    description="查看规则条件、冷却时间与通知记录状态说明。"
+    href="/zh/docs/product/alerts/"
+  />
+  <LinkCard
+    title="用 Webhook 接收告警"
+    description="向自有 HTTPS 服务或值班系统推送签名 JSON 告警载荷。"
+    href="/zh/docs/product/alerts/webhook/"
+  />
+</CardGrid>

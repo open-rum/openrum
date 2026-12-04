@@ -1,0 +1,88 @@
+---
+title: Logs
+description: Send structured application logs from the browser, search by fields and trace context, and correlate them with Sessions.
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+
+The **Logs** page lets you inspect structured diagnostic messages from your web application separately from business events and error Issues. Use the top time range and environment controls together with severity filters and the shared search bar to narrow down an incident quickly.
+
+## Sending logs from the Browser SDK
+
+```ts title="src/monitoring.ts"
+import { init, logger, setUser } from "@openrum/browser";
+
+init({
+  dsn: "YOUR_PROJECT_DSN",
+  captureConsole: ["warn", "error"], // Optional; console methods are not forwarded by default.
+});
+
+setUser("customer-123"); // Use an opaque account ID, never an email address.
+logger.info("checkout started", { "order.id": "order-123", items: 3 });
+logger.error("payment failed", { "error.code": "UPSTREAM_TIMEOUT" });
+```
+
+### Levels, sampling and lifecycle
+
+- **Supported levels:** `trace`, `debug`, `info`, `warn`, `error` and `fatal` (available on both `logger` and `client.logger`).
+- **Explicit opt-in:** Initializing the SDK alone does not emit logs. Calling `logger.*` sends a log explicitly, while `captureConsole` independently forwards the listed console methods (preserving normal console output without serializing objects).
+- **Sampling & hooks:** Logs follow `eventSampleRate` and run at lower priority in the bounded transport queue. Use `beforeSendLog` to enrich a log entry or return `null` to drop it.
+- **User identity:** Call `setUser(undefined)` on sign-out. Each log keeps the user ID active at the moment it was emitted—never overwritten at upload time or backfilled onto earlier logs. Currently `setUser` accepts an ID string only.
+
+<Aside type="caution" title="Error logs do not create Issues, and never log secrets">
+  `logger.error` and `logger.fatal` stay in **Logs** and do not open error Issues. Messages and primitive attributes are length-limited and scrubbed both client- and server-side, but pattern scrubbing is not full anonymization—avoid logging credentials or personal data.
+</Aside>
+
+## Searching and investigating logs
+
+Logs share the Console's [Search syntax](/docs/product/search/) (up to 12 conditions and 1,024 characters; all conditions AND together; `!` negates; `[a,b]` matches a list; leading/trailing `*` matches substrings; `has:<field>` checks presence).
+
+| Query example | What it matches |
+| --- | --- |
+| `payment failed` | Messages containing both words (case-sensitive) |
+| `level:error message:"payment failed"` | Error-level logs containing the exact phrase (`severity:error` also works) |
+| `!level:[debug,trace] has:trace_id` | Non-debug logs that carry trace correlation context |
+| `logger:payment order.id:order-123` | Specific logger source and exact custom attribute value |
+| `country:CN device:mobile route:/checkout` | Built-in client dimensions (`browser` and `release` are also supported) |
+| `session_id:<uuid>` / `trace_id:<id>` | All logs belonging to one session or trace |
+| `user.id:"customer-123"` | Exact SDK user ID (`user_id` and `userId` aliases are accepted) |
+| `anonymous_user_id:"visitor-id"` | Logs from a specific anonymous visitor before or without `setUser` |
+| `attributes.level:custom` / `attributes.user.id:custom` | Custom attributes whose names collide with built-in fields |
+
+### Log details and export
+
+Click any row to open the detail drawer, inspect all attributes, pivot directly into **same-session logs**, **same-user logs** or **same-visitor logs**, or jump straight to the matching [Session timeline](/docs/product/investigation/#session-timeline-investigation).
+
+- **Export current page:** Downloads the current page of results as JSONL.
+- **Volume trend:** Shows actual collected counts (not sample-estimated).
+- **Query window:** Queries span up to **30 days**. If a query exceeds the scan budget, shorten the time range or add an environment/level filter.
+
+## Scope and upgrade notes
+
+<Aside type="note" title="Current boundaries">
+  - Trace links appear only when envelopes carry trace context; the Browser SDK does not auto-instrument distributed tracing.
+  - This release does not include server stdout collection, live tailing, log-based alerts or a custom log aggregation builder.
+</Aside>
+
+When upgrading an older self-hosted installation to enable logs, apply ClickHouse migration `0008_logs` first, then deploy updated Ingest, Consumer and API services before upgrading the Browser SDK.
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Search syntax"
+    description="Full operator rules and shortcuts shared across Logs, Issues, Sessions, Events and APIs."
+    href="/docs/product/search/"
+  />
+  <LinkCard
+    title="Errors, sessions and investigation"
+    description="See logs alongside clicks, page views, API calls and errors inside one Session."
+    href="/docs/product/investigation/"
+  />
+  <LinkCard
+    title="Browser SDK"
+    description="Configure captureConsole, beforeSendLog and eventSampleRate."
+    href="/docs/sdk/browser/"
+  />
+</CardGrid>

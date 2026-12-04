@@ -88,6 +88,46 @@ func TestLoadRejectsInvalidCommonValues(t *testing.T) {
 	}
 }
 
+func TestUpdateCheckEnabledDefaultsTrue(t *testing.T) {
+	base := map[string]string{
+		"APP_ENV": "test", "PUBLIC_BASE_URL": "http://localhost:8080",
+		"POSTGRES_DSN": "postgres://localhost/openrum", "CLICKHOUSE_DSN": "clickhouse://localhost/openrum",
+		"KAFKA_BROKERS": "localhost:9092", "REDIS_ADDR": "localhost:6379",
+	}
+	configuration, err := load(ServiceAPI, mapLookup(base))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !configuration.UpdateCheckEnabled {
+		t.Fatal("update check should default to enabled")
+	}
+
+	base["OPENRUM_UPDATE_CHECK_ENABLED"] = "false"
+	configuration, err = load(ServiceAPI, mapLookup(base))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if configuration.UpdateCheckEnabled {
+		t.Fatal("update check should honour false")
+	}
+
+	base["OPENRUM_UPDATE_CHECK_ENABLED"] = "maybe"
+	if _, err := load(ServiceAPI, mapLookup(base)); err == nil || !strings.Contains(err.Error(), "OPENRUM_UPDATE_CHECK_ENABLED") {
+		t.Fatalf("err=%v", err)
+	}
+
+	delete(base, "OPENRUM_UPDATE_CHECK_ENABLED")
+	base["OPENRUM_DOCS_URL"] = "https://docs.example.com/docs/"
+	configuration, err = load(ServiceAPI, mapLookup(base))
+	if err != nil || configuration.DocsURL != "https://docs.example.com/docs" {
+		t.Fatalf("docsURL=%q err=%v", configuration.DocsURL, err)
+	}
+	base["OPENRUM_DOCS_URL"] = "/relative/docs"
+	if _, err := load(ServiceAPI, mapLookup(base)); err == nil || !strings.Contains(err.Error(), "OPENRUM_DOCS_URL") {
+		t.Fatalf("err=%v", err)
+	}
+}
+
 func TestStoragePressureConfiguration(t *testing.T) {
 	base := map[string]string{
 		"APP_ENV": "test", "PUBLIC_BASE_URL": "http://localhost:8080",

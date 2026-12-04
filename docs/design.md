@@ -652,7 +652,7 @@ needs attention, then offers entry into the project and a settings shortcut
 - 告警 owns product-quality rules, notification state, history, and investigation deep links.
 - 洞察 synthesizes meaningful changes across behavior, errors, performance, events, and APIs; every insight must show its evidence and open a filtered investigation rather than present an unexplained score.
 - 项目设置 exposes **常规、接入指引、数据管理、用量统计**. Data management groups **采样配置、速率限制、入站过滤、URL 归一化、隐私脱敏** into route-backed page tabs with one shared header, width and task description. The sidebar highlights 数据管理 across those routes; keep existing deep links and independent saves. Sampling is `/settings/project/:projectId/sampling`, separate from the report at `/settings/project/:projectId/usage`. A failed usage estimate must not hide sampling controls. Organization membership, notification channels, appearance, and Instance administration remain account-scoped.
-- 接入、发布、用量、配额与开发造数据统一收进 **项目设置** 的上下文导航，不再占用主侧边栏入口。
+- 接入、发布、用量、配额与开发测试数据统一收进 **项目设置** 的上下文导航，不再占用主侧边栏入口。
 - 组织与成员、通知渠道在设置的组织分组里；实例级设置是单独的「系统设置」入口，仅对实例管理员显示。告警页头部提供「通知渠道」的快捷入口。
 - Visual polish is part of the product promise for self-hosted users: analytics screens must preserve the same readable type scale, clear empty states, URL-backed filters, light/dark themes, and keyboard behavior as error screens.
 

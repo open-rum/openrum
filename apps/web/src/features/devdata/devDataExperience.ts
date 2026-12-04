@@ -3,8 +3,8 @@ export function devDataRangeError(from: Date, to: Date, now: number): string | n
   const end = to.getTime();
   if (!Number.isFinite(start) || !Number.isFinite(end) || end - start < 1000)
     return "请选择至少 1 秒的有效时间范围。";
-  if (start < now - 30 * 24 * 60 * 60 * 1000) return "当前范围超出最近 30 天，无法添加测试数据。";
-  if (end > now + 60 * 1000) return "当前范围包含未来时间，无法添加测试数据。";
+  if (start < now - 30 * 24 * 60 * 60 * 1000) return "当前范围超出最近 30 天，无法生成测试数据。";
+  if (end > now + 60 * 1000) return "当前范围包含未来时间，无法生成测试数据。";
   return null;
 }
 

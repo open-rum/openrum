@@ -1,0 +1,88 @@
+---
+title: Roles and permissions
+description: Complete permission matrix for Organization roles (Owner, Admin, Member, Viewer) and Instance roles (Instance Owner, Instance Admin).
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+
+OpenRUM enforces authorization on the server for every API request—hiding a button in the Console is never the only safeguard. Roles attach to an **Organization** and apply to every Project inside it; **Instance** roles are completely separate. See [Organizations, Projects and roles](/docs/product/organizations-and-projects/) for how the two scopes relate.
+
+## Organization roles
+
+| Role | Summary |
+| --- | --- |
+| **Owner** | Full control of the Organization, including deleting Projects and managing other Owners |
+| **Admin** | Configures Projects and notification channels and manages members (except Owners) |
+| **Member** | Day-to-day engineering access: triage Issues, manage Releases and alert rules |
+| **Viewer** | Read-only access across every Project in the Organization |
+
+### Organization permission matrix
+
+| Action | Owner | Admin | Member | Viewer |
+| --- | :-: | :-: | :-: | :-: |
+| View Projects, Events, Issues, Sessions, dashboards, Releases and alert rules | Yes | Yes | Yes | Yes |
+| Change an Issue's status or assignee | Yes | Yes | Yes | No |
+| Create/delete Releases and manage Source Map Artifacts | Yes | Yes | Yes | No |
+| Send a test Event | Yes | Yes | Yes | No |
+| Create, edit and delete alert rules | Yes | Yes | Yes | No |
+| Manage notification channels | Yes | Yes | No | No |
+| Create a Project and edit settings (name, Origins, sampling, rate limits, retention, API capture) | Yes | Yes | No | No |
+| Manage DSN keys and Upload Tokens | Yes | Yes | No | No |
+| Manage inbound filters and processing rules | Yes | Yes | No | No |
+| Add members and change or remove Viewers, Members and Admins | Yes | Yes | No | No |
+| Grant, change or remove an Owner | Yes | No | No | No |
+| Delete a Project or purge its data | Yes | No | No | No |
+
+<Aside type="note" title="Two intentional boundaries for Members">
+  - **Channels are separate from rules:** Notification channels store delivery secrets (such as Webhook URLs and signing keys), so Members can configure *what* alerts fire, while only Owners and Admins decide *where* notifications go.
+  - **Keys stay hidden from Members:** Project DSN keys are listed only for Owners and Admins. CI pipelines uploading Source Maps use an [Upload Token](/docs/sdk/source-maps/) rather than a user session.
+</Aside>
+
+Every approved signed-in user can create a new Organization and become its first Owner without gaining access to any other Organization.
+
+### Member guardrails
+
+- Every Organization must keep at least one **Owner**; demoting or removing the last Owner is rejected.
+- **Admins** cannot grant, modify or remove Owner roles—only an Owner can.
+- All membership changes are recorded in the Organization audit log.
+
+## Instance roles
+
+Instance roles govern installation-wide infrastructure and security settings. They are strictly independent of Organization roles: an **Instance Owner** who is not a member of an Organization cannot open its Projects or read its Events.
+
+| Action | Instance Owner | Instance Admin |
+| --- | :-: | :-: |
+| View Instance overview, configuration, maintenance jobs and audit log | Yes | Yes |
+| Change Instance configuration values | Yes | Yes |
+| Test object storage connection | Yes | Yes |
+| Preview retention changes or emergency cleanup | Yes | Yes |
+| Save managed object storage settings | Yes | No |
+| Start retention jobs or destructive emergency cleanup | Yes | No |
+| Add, edit or remove sign-in providers | Yes | No |
+| Manage Instance members | Yes | No |
+
+<Aside type="caution" title="Five-minute password re-verification">
+  Modifying Instance settings or launching any data-deleting operation requires re-entering your local OpenRUM password, valid for **5 minutes**. Anyone granted an Instance role must therefore set a local OpenRUM password under **Settings → Profile** even if they normally sign in with SSO.
+</Aside>
+
+An Instance always keeps at least one **Instance Owner** (initially the person who completed first-run setup).
+
+## How permissions appear in the Console
+
+Users without an Instance role never see the **System settings** menu at all. Inside an Organization, controls unavailable to your role render as read-only or are omitted.
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Organizations, Projects and roles"
+    description="See the four-level hierarchy and where every setting scope lives in the Console."
+    href="/docs/product/organizations-and-projects/"
+  />
+  <LinkCard
+    title="Members and accounts"
+    description="Invite teammates, manage pending accounts and configure sign-in methods."
+    href="/docs/product/members-and-accounts/"
+  />
+</CardGrid>

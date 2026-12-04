@@ -87,7 +87,7 @@ When something is not ready, a final line lists what is blocking, for example `n
 
 Once the stack is up, open `http://127.0.0.1:4173`. A fresh Instance starts empty, so the first visit opens the setup page where you register the initial owner account and sign in.
 
-Keep the browser origin consistent with `PUBLIC_BASE_URL`, because switching between `localhost`, `127.0.0.1` or ports can fail same-origin checks. After signing in and creating a Project, you can either connect an app or use the floating flask button (**造数据**) in the bottom-right corner of the local Console to generate synthetic test traffic on demand.
+Keep the browser origin consistent with `PUBLIC_BASE_URL`, because switching between `localhost`, `127.0.0.1` or ports can fail same-origin checks. After signing in and creating a Project, you can either connect an app or use the floating flask button (**Generate test data**) in the bottom-right corner of the local Console to generate synthetic test traffic on demand.
 
 ## Connect the example app
 
@@ -162,7 +162,7 @@ The npm package `@openrum/cli` installs a command with the same name, `openrum`,
 
 ## Generate test data
 
-To generate traffic on demand while you work on a query or a page, use the floating flask button at the bottom-right of the local Console (**造数据**). It follows the selected Project, Environment and range, uses the default DSN automatically, and checks that a sample is queryable after delivery. It posts through the real ingest endpoint, so the rows have been through the same normalization and aggregation as production traffic. Start with a small batch and inspect the verification result before raising the volume. The [generator's design notes](https://github.com/open-rum/openrum/blob/main/docs/dev-data.md) describe the scenarios.
+To generate traffic on demand while you work on a query or a page, use the floating flask button at the bottom-right of the local Console (**Generate test data**). It follows the selected Project, Environment and range, uses the default DSN automatically, and checks that a sample is queryable after delivery. It posts through the real ingest endpoint, so the rows have been through the same normalization and aggregation as production traffic. Start with a small batch and inspect the verification result before raising the volume. The [generator's design notes](https://github.com/open-rum/openrum/blob/main/docs/dev-data.md) describe the scenarios.
 
 ## Optional: object storage
 

@@ -10,7 +10,7 @@ pnpm add -D @openrum/sourcemap
 
 ## Authentication
 
-Create a **Source Map upload token** in the Console under **Settings → Project → Onboarding → Source Map upload tokens** and store it as a CI secret named `OPENRUM_UPLOAD_TOKEN`. The secret (`orut_…`) is shown once. A token belongs to one Project and can only create Releases, upload Artifacts and list them; it cannot delete anything and can be revoked at any time.
+Create a **Source Map upload token** in the Console under **Settings → Project → Source Map → Source Map upload tokens** and store it as a CI secret named `OPENRUM_UPLOAD_TOKEN`. The secret (`orut_…`) is shown once. A token belongs to one Project and can only create Releases, upload Artifacts and list them; it cannot delete anything and can be revoked at any time.
 
 The earlier `sessionCookie` / `csrfToken` options still work but are deprecated and print a warning. Replace them with a token.
 
@@ -20,19 +20,27 @@ The earlier `sessionCookie` / `csrfToken` options still work but are deprecated 
 import { openRUMSourceMaps } from "@openrum/sourcemap/vite";
 import { defineConfig } from "vite";
 
+const uploadSourceMaps = Boolean(process.env.OPENRUM_UPLOAD_TOKEN);
+
 export default defineConfig({
-  build: { sourcemap: "hidden" },
+  build: { sourcemap: uploadSourceMaps ? "hidden" : false },
   plugins: [
-    openRUMSourceMaps({
-      baseUrl: process.env.OPENRUM_BASE_URL!,
-      projectId: process.env.OPENRUM_PROJECT_ID!,
-      release: process.env.OPENRUM_RELEASE!,
-      commitSha: process.env.GITHUB_SHA,
-      // token defaults to process.env.OPENRUM_UPLOAD_TOKEN
-    }),
+    ...(uploadSourceMaps
+      ? [
+          openRUMSourceMaps({
+            baseUrl: process.env.OPENRUM_BASE_URL!,
+            projectId: process.env.OPENRUM_PROJECT_ID!,
+            release: process.env.OPENRUM_RELEASE!,
+            commitSha: process.env.GITHUB_SHA,
+            // token defaults to process.env.OPENRUM_UPLOAD_TOKEN
+          }),
+        ]
+      : []),
   ],
 });
 ```
+
+Guarding the plugin with `OPENRUM_UPLOAD_TOKEN` keeps local `vite dev` and `vite build` working when CI variables are not set.
 
 `release` (and `dist`, when used) must equal the values passed to the browser SDK `init()`.
 

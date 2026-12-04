@@ -55,4 +55,46 @@ describe("EventBreadcrumbs", () => {
     ]);
     expect(list.querySelector('[data-kind="web_vital"]')).toBeNull();
   });
+
+  it("shows short sessions in full inline without hiding trailing events behind a drawer", async () => {
+    vi.mocked(getSessionTimeline).mockResolvedValue({
+      events: [
+        { ...item("e-1", "page_view", "/checkout"), timestamp: "2026-10-02T03:35:00Z" },
+        { ...item("e-2", "click", "button#pay"), timestamp: "2026-10-02T03:35:30Z" },
+        { ...item(event.eventId, "error", "TypeError"), timestamp: event.timestamp },
+        { ...item("e-4", "click", "button#retry"), timestamp: "2026-10-02T03:35:45Z" },
+      ],
+      truncated: false,
+    } as never);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = render(
+      <QueryClientProvider client={client}>
+        <EventBreadcrumbs event={event} />
+      </QueryClientProvider>,
+    );
+    const list = await waitFor(() => view.getByRole("list", { name: "会话行为时间线" }));
+    expect(list.querySelectorAll("li")).toHaveLength(4);
+    expect(view.queryByRole("button", { name: /查看完整时间线/ })).toBeNull();
+  });
+
+  it("folds sessions longer than 10 events and offers the full timeline drawer", async () => {
+    const many = Array.from({ length: 12 }, (_, index) => ({
+      ...item(`e-${index}`, "click", `step-${index}`),
+      timestamp: new Date(Date.parse(event.timestamp) - (12 - index) * 1000).toISOString(),
+    }));
+    many.push({ ...item(event.eventId, "error", "TypeError"), timestamp: event.timestamp });
+    vi.mocked(getSessionTimeline).mockResolvedValue({
+      events: many,
+      truncated: false,
+    } as never);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = render(
+      <QueryClientProvider client={client}>
+        <EventBreadcrumbs event={event} />
+      </QueryClientProvider>,
+    );
+    const list = await waitFor(() => view.getByRole("list", { name: "会话行为时间线" }));
+    expect(list.querySelectorAll("li")).toHaveLength(10);
+    expect(view.getByRole("button", { name: "查看完整时间线（共 13 条）" })).toBeTruthy();
+  });
 });

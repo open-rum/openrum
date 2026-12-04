@@ -190,7 +190,7 @@ function ProjectReleases({ project }: { project: Project }) {
           <SetupGuide projectId={project.id} />
         ) : (
           <>
-            <div className="releases-layout">
+            <div className="releases-layout grid items-start gap-6 lg:grid-cols-[minmax(260px,340px)_minmax(0,1fr)]">
               <ReleaseList
                 releases={loaded}
                 selectedId={current?.id}
@@ -204,7 +204,7 @@ function ProjectReleases({ project }: { project: Project }) {
                 loadingMore={releases.isFetchingNextPage}
                 onLoadMore={() => void releases.fetchNextPage()}
               />
-              <div className="releases-detail">
+              <div className="releases-detail flex min-w-0 flex-col gap-6">
                 {current ? (
                   <ReleaseArtifactsCard
                     key={current.id}
@@ -219,11 +219,15 @@ function ProjectReleases({ project }: { project: Project }) {
                     }}
                   />
                 ) : (
-                  <p className="release-empty-copy">
+                  <div className="card card-border bg-base-100 px-6 py-10 text-center text-sm text-base-content/70">
                     选择左侧的一个版本，查看和管理它的 Source Map。
-                  </p>
+                  </div>
                 )}
-                <MatchTester projectId={project.id} release={current} />
+                <MatchTester
+                  projectId={project.id}
+                  release={current}
+                  initialFrame={preselect?.sampleFrame}
+                />
               </div>
             </div>
             <AccessDetails projectId={project.id} />

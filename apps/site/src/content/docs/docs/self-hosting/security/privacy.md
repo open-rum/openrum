@@ -27,6 +27,10 @@ Authentication uses server-side sessions, HttpOnly cookies, same-origin CSRF val
 
 Secret values are never returned by admin APIs. Environment-managed credentials remain read-only; opt-in managed values use authenticated envelope encryption with an external master key. Audit records include Request ID and a body-free summary.
 
+## Product update checks
+
+When `OPENRUM_UPDATE_CHECK_ENABLED` is left at its default `true`, the API periodically asks GitHub (`api.github.com`) whether a newer Product version (`v*`) exists, so Instance Owners and Admins can see a quiet upgrade hint in the Console, and reads the repository homepage when `OPENRUM_DOCS_URL` is unset so Console documentation links stay current. The request sends only a standard `Accept` header and `User-Agent: openrum/<version>`; no Instance URL, project, event or account data leaves your deployment. Results are cached in memory and Redis. Set `OPENRUM_UPDATE_CHECK_ENABLED=false` (or Helm `config.updateCheckEnabled: false`) on air-gapped or policy-restricted networks, and optionally set `OPENRUM_DOCS_URL` to your own documentation host. Offline and rate-limited checks fail silently and never block the Console.
+
 ## Profile pictures and third-party requests
 
 The Console loads everything else from your own Instance, with one exception: the generated profile pictures people can pick under **Account**. Showing one makes the viewer's browser request `https://api.dicebear.com`, the public [DiceBear](https://www.dicebear.com/) service, so DiceBear sees the viewer's IP address and the avatar's random seed. The seed is not derived from a name or an email, and the request carries no referrer, so your Instance's address is not sent. The styles used are CC0.

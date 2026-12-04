@@ -1,0 +1,81 @@
+---
+title: 埋点场景
+description: 注册转化、下单收入、功能采用率、站内搜索和内容互动分别该上报什么最小事件集，以及如何分析。
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+
+下面每个场景给出「回答一个核心业务问题所需的最小事件集」和对应查法，均遵循[自定义事件](/zh/docs/product/analytics/custom-events/)契约。
+
+## 注册转化
+
+```ts title="src/auth.ts"
+captureEvent("signup_started", { attributes: { method: "email" } });
+captureEvent("signup_completed", { attributes: { method: "email", plan: "free" } });
+```
+
+**怎么查：** 建立漏斗 `page_view` → `signup_started` → `signup_completed`，窗口选 1 小时，按 `property:method` 拆分，直接看出哪种注册方式流失最多。
+
+## 下单与收入
+
+```ts title="src/checkout.ts"
+captureEvent("cart_viewed", { attributes: { currency: "USD" } });
+captureEvent("checkout_started", { attributes: { currency: "USD", payment: "card" } });
+captureEvent("checkout_completed", {
+  attributes: { currency: "USD", payment: "card" },
+  measurements: { amount: 129.0, items: 3 },
+});
+```
+
+**怎么查：** 三步事件做漏斗看下单转化；金额看 `amount` 测量值——总和（或采样还原总和）看总收入，平均值看客单价，少数大额订单拉偏均值时看 P50。按 `property:payment` 拆分即可对比各支付方式收入。
+
+<Aside type="note" title="货币展示与换算说明">
+  OpenRUM 不做汇率换算，`currency` 属性仅用于筛选和拆分。同一项目的 `amount` 请统一使用同一种货币上报，并在**项目设置 → 常规 → 收入币种**中选择该货币，控制台会在金额前自动显示对应货币符号。
+</Aside>
+
+## 功能采用率
+
+```ts title="src/toolbar.ts"
+captureEvent("feature_used", {
+  attributes: { feature: "export_csv", surface: "toolbar" },
+});
+```
+
+共用一个事件名，把功能名放进 `feature` 属性。按 `property:feature` 拆分一次即可拿到全部功能排行，避免把事件名拆散撑爆基数。
+
+## 站内搜索
+
+```ts title="src/search.ts"
+captureEvent("search_performed", {
+  attributes: { scope: "docs", has_results: "true" },
+  measurements: { results: 12 },
+});
+```
+
+<Aside type="caution" title="切勿把用户搜索词原样放进属性">
+  自由输入的搜索词基数无上限，且极易包含个人隐私导致不可预测的脱敏。属性里记录搜索的「形状」（范围、是否有结果、结果数），不要放搜索文本本身。
+</Aside>
+
+## 内容互动
+
+OpenRUM 不会自动采集滚动深度或阅读时长。当读者越过你自己定义的阈值时，显式上报一次完成事件即可：
+
+```ts title="src/article.ts"
+captureEvent("article_finished", { attributes: { category: "guides" } });
+```
+
+## 接下来
+
+<CardGrid>
+  <LinkCard
+    title="漏斗、路径与留存"
+    description="用这些事件搭建转化漏斗、入口路径与周留存同期群。"
+    href="/zh/docs/product/analytics/explorations/"
+  />
+  <LinkCard
+    title="仪表盘"
+    description="把下单转化或核心功能采用率固定到你的个人项目仪表盘。"
+    href="/zh/docs/product/dashboards/"
+  />
+</CardGrid>

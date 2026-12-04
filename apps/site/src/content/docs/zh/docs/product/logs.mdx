@@ -1,0 +1,88 @@
+---
+title: 日志
+description: 从浏览器上报结构化应用日志，按字段与 Trace 上下文快速检索，并与用户会话直接联动排查。
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+
+**日志**页面用于浏览和搜索前端应用发出的结构化诊断消息，与业务事件和错误 Issue 彼此独立。通过顶部的时间范围、环境选择器，配合级别筛选与统一搜索框即可快速定位问题。
+
+## 从 Browser SDK 上报日志
+
+```ts title="src/monitoring.ts"
+import { init, logger, setUser } from "@openrum/browser";
+
+init({
+  dsn: "你的项目 DSN",
+  captureConsole: ["warn", "error"], // 可选，默认不转发 console 方法
+});
+
+setUser("customer-123"); // 使用不透明的业务用户 ID，不要传邮箱
+logger.info("checkout started", { "order.id": "order-123", items: 3 });
+logger.error("payment failed", { "error.code": "UPSTREAM_TIMEOUT" });
+```
+
+### 级别、采样与身份规则
+
+- **支持级别：** `trace`、`debug`、`info`、`warn`、`error`、`fatal`（`logger` 与 `client.logger` 均可用）。
+- **显式触发：** 仅初始化 SDK 不会产生日志。主动调用 `logger.*` 即会上报；`captureConsole` 独立控制所列 console 方法的转发（保留原生控制台输出，不序列化对象），不再依赖旧版 `enableLogs`。
+- **采样与钩子：** 日志沿用 `eventSampleRate`，在有界上报队列中使用低优先级；可通过 `beforeSendLog` 改写日志或返回 `null` 丢弃。
+- **用户身份：** 退出登录时调用 `setUser(undefined)`。每条日志保留产生当时的用户身份，不会被上传时的身份覆盖，也不会回填到登录前的日志。目前 `setUser` 仅接受字符串 ID，不接受对象。
+
+<Aside type="caution" title="错误日志不会创建 Issue，也不要记录敏感信息">
+  `logger.error` 和 `logger.fatal` 只保留在**日志**页面，不会生成错误 Issue。消息正文与基础属性在客户端和服务端都会限长并执行脱敏，但模式匹配脱敏不等同于完全匿名化，请勿主动记录凭证或个人信息。
+</Aside>
+
+## 搜索与排查
+
+日志页使用全站统一的[搜索语法](/zh/docs/product/search/)（单次最多 12 个条件、1,024 字符；条件间默认为 `AND`；`!` 取反；`[a,b]` 匹配列表；首尾 `*` 模糊匹配；`has:<字段>` 判空）。
+
+| 查询示例 | 匹配含义 |
+| --- | --- |
+| `payment failed` | 日志正文同时包含两个关键词（区分大小写） |
+| `level:error message:"payment failed"` | error 级别且正文含精确短语（也支持 `severity:error`） |
+| `!level:[debug,trace] has:trace_id` | 过滤掉调试输出，仅保留带 Trace 关联的日志 |
+| `logger:payment order.id:order-123` | 指定来源 logger 及精确自定义属性值 |
+| `country:CN device:mobile route:/checkout` | 按内置客户端维度筛选（亦支持 `browser`、`release`） |
+| `session_id:<uuid>` / `trace_id:<id>` | 查看同一会话或同一 Trace 的全部日志 |
+| `user.id:"customer-123"` | 精确匹配 SDK 用户 ID（也支持 `user_id`、`userId`） |
+| `anonymous_user_id:"visitor-id"` | 按匿名访客 ID 查找未登录或未调用 `setUser` 的日志 |
+| `attributes.level:custom` / `attributes.user.id:custom` | 显式查询与内置字段同名的自定义属性 |
+
+### 详情侧栏与导出
+
+点击任意日志行打开详情侧栏，可以查看完整属性、按属性值一键筛选、快速切换**同会话日志** / **同用户日志** / **同访客日志**，或直接跳转到关联的[会话时间线](/zh/docs/product/investigation/#会话时间线排查)。
+
+- **导出本页：** 仅导出当前页的查询结果为 JSONL 文件。
+- **数量趋势图：** 展示实际采集条数，不做采样还原估算。
+- **查询范围：** 最长支持 30 天；如触发扫描预算限制，缩短时间范围或添加环境/级别条件即可。
+
+## 当前边界与升级说明
+
+<Aside type="note" title="功能边界">
+  - 仅在事件信封携带 Trace 上下文时展示关联信息；Browser SDK 不自动采集分布式追踪。
+  - 当前版本不含服务端标准输出采集、实时尾随（Live Tail）、日志告警或日志聚合查询构建器。
+</Aside>
+
+旧版自托管部署升级启用日志时，请按顺序执行：先运行 ClickHouse `0008_logs` 迁移，再部署新版 Ingest、Consumer 与 API 服务，最后升级 Browser SDK。本地开发可使用数据构造器的「结构化应用日志」预设快速验证。
+
+## 接下来
+
+<CardGrid>
+  <LinkCard
+    title="搜索语法"
+    description="查看日志、Issue、会话、事件和 API 共用的完整语法规范。"
+    href="/zh/docs/product/search/"
+  />
+  <LinkCard
+    title="错误、会话与问题排查"
+    description="在会话时间线里结合点击、页面浏览、API 请求与错误一起看日志。"
+    href="/zh/docs/product/investigation/"
+  />
+  <LinkCard
+    title="Browser SDK"
+    description="配置 captureConsole、beforeSendLog 与采样率选项。"
+    href="/zh/docs/sdk/browser/"
+  />
+</CardGrid>

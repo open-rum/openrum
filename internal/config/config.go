@@ -54,6 +54,12 @@ type Config struct {
 	BootstrapToken              string
 	SystemSettings              []SystemSettingDefinition
 	StoragePressure             StoragePressureConfig
+	// UpdateCheckEnabled controls whether the API asks GitHub Releases for a newer
+	// Product version. The check never sends Instance or user data.
+	UpdateCheckEnabled bool
+	// DocsURL overrides the documentation base URL shown in the Console. When empty,
+	// the API falls back to the GitHub repository homepage (when update checks are enabled).
+	DocsURL string
 	// SMTP is the deployment's mail server. When it names a host the Console shows it as
 	// locked and ignores any Console-managed server.
 	SMTP mailer.Settings
@@ -205,6 +211,20 @@ func load(service Service, lookup lookupEnv) (Config, error) {
 			return Config{}, fmt.Errorf("OPENRUM_CONSUMER_FLUSH_INTERVAL must be between 1ms and 1s")
 		}
 	}
+	updateCheckEnabled := true
+	if raw := values("OPENRUM_UPDATE_CHECK_ENABLED"); raw != "" {
+		updateCheckEnabled, err = strconv.ParseBool(raw)
+		if err != nil {
+			return Config{}, fmt.Errorf("OPENRUM_UPDATE_CHECK_ENABLED must be true or false")
+		}
+	}
+	docsURL := strings.TrimRight(strings.TrimSpace(values("OPENRUM_DOCS_URL")), "/")
+	if docsURL != "" {
+		parsedDocs, parseErr := url.Parse(docsURL)
+		if parseErr != nil || (parsedDocs.Scheme != "http" && parsedDocs.Scheme != "https") || parsedDocs.Host == "" {
+			return Config{}, fmt.Errorf("OPENRUM_DOCS_URL must be an absolute http or https URL")
+		}
+	}
 
 	return Config{
 		Service:                     service,
@@ -238,6 +258,8 @@ func load(service Service, lookup lookupEnv) (Config, error) {
 		BootstrapToken:              values("BOOTSTRAP_TOKEN"),
 		SystemSettings:              systemSettings,
 		StoragePressure:             storagePressure,
+		UpdateCheckEnabled:          updateCheckEnabled,
+		DocsURL:                     docsURL,
 		SMTP:                        smtpSettings,
 	}, nil
 }

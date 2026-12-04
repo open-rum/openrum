@@ -44,4 +44,25 @@
       </shard>
     </openrum_cluster>
   </remote_servers>
+
+  <!-- Single-host memory guardrails and lean system log tables so ClickHouse
+       leaves headroom for Kafka, PostgreSQL, Redis and Go services on shared hosts. -->
+  <max_server_memory_usage_to_ram_ratio>0.65</max_server_memory_usage_to_ram_ratio>
+  <mark_cache_size>268435456</mark_cache_size>
+  <primary_index_cache_size>268435456</primary_index_cache_size>
+  <uncompressed_cache_size>0</uncompressed_cache_size>
+
+  <query_log>
+    <database>system</database>
+    <table>query_log</table>
+    <flush_interval_milliseconds>7500</flush_interval_milliseconds>
+    <ttl>event_date + INTERVAL 3 DAY DELETE</ttl>
+  </query_log>
+  <asynchronous_metric_log remove="1"/>
+  <metric_log remove="1"/>
+  <trace_log remove="1"/>
+  <text_log remove="1"/>
+  <processors_profile_log remove="1"/>
+  <part_log remove="1"/>
+  <opentelemetry_span_log remove="1"/>
 </clickhouse>

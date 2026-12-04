@@ -1,12 +1,12 @@
 ---
-title: Operate production Docker
-description: Back up, restore, monitor and upgrade a single-host OpenRUM deployment.
+title: Production Docker operations
+description: Back up, restore, monitor, and upgrade the single-host OpenRUM Docker deployment.
 appliesTo: Alpha
 ---
 
-import { Aside, Steps } from "@astrojs/starlight/components";
+import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starlight/components";
 
-Use this guide only with the separate [production Docker stack](/docs/self-hosting/docker-production/). It does not change the local Demo Compose project. All commands run from the repository root on the Linux server unless stated otherwise.
+This page applies only to the dedicated [production Docker deployment](/docs/self-hosting/docker-production/), not the local demo Compose project. Unless noted otherwise, run commands from the repository root on the Linux host.
 
 ## Daily checks
 
@@ -14,69 +14,116 @@ Use this guide only with the separate [production Docker stack](/docs/self-hosti
 docker compose --env-file deploy/compose/.env.production \
   -f deploy/compose/production.compose.yml ps
 docker compose --env-file deploy/compose/.env.production \
-  -f deploy/compose/production.compose.yml logs --tail=100 api ingest consumer worker edge
+  -f deploy/compose/production.compose.yml logs --tail=100 api ingest consumer worker web edge
 ```
 
-Monitor ClickHouse disk free space and the [storage-pressure states](/docs/self-hosting/storage-pressure/), Kafka consumer lag, failed containers, TLS renewal, backup age and the host's CPU, memory and disk. Only TCP `80`/`443` and UDP `443` should be exposed by Compose. Put alerts outside this one server so a host outage cannot silence its own alert.
+In normal operation, long-running services report `Up (healthy)` (`edge` reports `Up`), and the one-shot initialization containers `migrate` and `kafka-init` report `Exited (0)`.
+
+Monitor ClickHouse free disk space and [storage-pressure state](/docs/self-hosting/storage-pressure/), Kafka consumer lag, container failures, TLS renewal, backup age, and host CPU, memory, and disk. Only TCP `80`/`443` and UDP `443` should be open from the Compose stack. Send alerts off-host so host failure does not silence them.
 
 ## Consistent backup
 
-The bundled backup script **stops the entire stack**, archives PostgreSQL, ClickHouse, Kafka, Redis and Caddy volumes, then restarts it. Schedule downtime. It is a simple offline backup, not continuous PITR; your maximum data loss is the interval since the last verified copy. Use a separate disk or mounted backup destination with enough free space:
+The repository backup script **stops the entire stack**, archives the PostgreSQL, ClickHouse, Kafka, Redis, and Caddy volumes, and restarts the stack. Plan a maintenance window. This is an offline backup, not continuous point-in-time recovery; data loss is bounded by the age of the last verified backup. The script pulls `alpine:3.24` as a helper image when archiving (preload it locally in offline environments). Write to a separate disk or mounted backup destination with enough free space:
 
 ```sh
 backup_dir="/mnt/openrum-backups/openrum-$(date -u +%Y%m%dT%H%M%SZ)"
 bash deploy/compose/backup-production.sh "$backup_dir"
 ```
 
-The script refuses to reuse an existing destination and writes `SHA256SUMS`. It does **not** include `.env.production`: back up that file separately, encrypted, because the database passwords and bootstrap token are required to recover the Instance. It also does not back up an external object-storage bucket; protect that bucket with the provider's versioning and backup policy. The Caddy volume contains TLS private keys; encrypt the archives and copy both archives and private configuration off the server. Test restore on a replacement host before accepting production traffic and periodically thereafter. For larger data volumes, use a consistent provider snapshot while the stack is stopped instead of a long `tar` outage.
+The script refuses to reuse an existing directory and generates `SHA256SUMS`. It does **not** include `.env.production`: database passwords, the bootstrap token, and `OPENRUM_MASTER_KEY` (when managed secrets are enabled) are required to restore the stack and decrypt Console-managed credentials, so back up `.env.production` separately in encrypted form. External object-storage buckets are also outside this backup; configure provider versioning and backup policies separately. Because the Caddy volume contains TLS private keys, encrypt all archives and private config and copy them off the host. Drill a restore on a replacement host before routing live traffic, and repeat the drill regularly. For larger datasets, take a consistent cloud disk snapshot while the stack is stopped to avoid long `tar` downtime.
 
-<Aside type="danger" title="Do not delete volumes during normal operation">
-  `docker compose down` keeps data volumes. `down --volumes` deletes the databases, Kafka backlog,
-  Redis state and certificate storage. Never use it as a routine stop or upgrade command.
+<Aside type="danger" title="Do not remove volumes during routine operations">
+  `docker compose down` keeps volumes; `down --volumes` destroys databases, Kafka backlog, Redis state, and certificate storage. Never use `--volumes` for routine stops or upgrades.
 </Aside>
 
 ## Restore on a replacement host
 
 <Steps>
 
-1. ## Prepare an empty host
+1. ## Prepare a clean host
 
-   Install Docker and Compose, check out the **same OpenRUM revision**, restore the encrypted `.env.production` with mode `600`, and build or load the exact `OPENRUM_IMAGE` from the original deployment. Point DNS at this host only when verification is complete. Do not run `compose up` yet.
+   Install Docker and Compose, check out the **same OpenRUM release tag** that produced the backup, restore your encrypted `.env.production` with mode `600`, and either `docker pull` or build the exact image matching `OPENRUM_IMAGE` (and preload `alpine:3.24` in offline environments). Do not switch DNS or run `compose up` before verification finishes.
 
-1. ## Verify and restore the archives
+1. ## Verify and restore the archive
 
-   Copy the decrypted backup directory to the host, then run:
+   Copy the decrypted backup directory to the host and run:
 
    ```sh
    bash deploy/compose/restore-production.sh /mnt/openrum-backups/openrum-YYYYMMDDTHHMMSSZ
    ```
 
-   This verifies `SHA256SUMS` and refuses to overwrite any existing `openrum-production` container or volume. If a previous restore failed partway through, investigate and use a fresh host or a deliberately cleaned test project; the script will not delete partial data for you.
+   The script verifies `.env.production` and `SHA256SUMS` first, and requires a clean host with no existing `openrum-production` containers or volumes so it never overwrites existing data. If an earlier restore failed mid-way, investigate first and retry on a clean host or explicitly cleaned test environment; the script will not delete leftover data for you.
 
-1. ## Start and validate before cutover
+1. ## Start, verify, then cut over traffic
 
    ```sh
    docker compose --env-file deploy/compose/.env.production \
      -f deploy/compose/production.compose.yml up -d --wait
+   docker compose --env-file deploy/compose/.env.production \
+     -f deploy/compose/production.compose.yml ps
    ```
 
-   Check HTTPS and `/health/ready`, then verify administrator login, project settings, one historical event and one newly ingested event. Confirm Kafka lag drains. Record the restored backup timestamp and any missing events before switching real traffic.
+   Confirm every core service reports `healthy` in `compose ps`, verify public HTTPS and `/health/ready` reachability, and test admin sign-in, project settings, one historical event, and one newly ingested event while watching Kafka lag drain. Record the recovery point and any lost events before cutting over live traffic.
 
 </Steps>
 
-## Upgrade
+## Upgrades
 
-Take and verify a backup first. Pin the new source revision and use a **new** `OPENRUM_IMAGE` tag. Build it, then schedule a maintenance window: stop the edge and application services, run migrations, start the stack and verify. Example commands after changing the tag in `.env.production`:
+Before upgrading, take and verify a backup, check out the target release tag, review `deploy/compose/.env.production.example` for any added or changed variables, and update `OPENRUM_IMAGE` in `.env.production` to the **new release tag**.
 
-```sh
-docker compose --env-file deploy/compose/.env.production \
-  -f deploy/compose/production.compose.yml build migrate
-docker compose --env-file deploy/compose/.env.production \
-  -f deploy/compose/production.compose.yml stop edge web api ingest consumer worker
-docker compose --env-file deploy/compose/.env.production \
-  -f deploy/compose/production.compose.yml run --rm migrate
-docker compose --env-file deploy/compose/.env.production \
-  -f deploy/compose/production.compose.yml up -d --wait
-```
+Validate the config, prepare the new image, and then during a maintenance window stop the edge and application services, run migrations, and bring the stack back up:
 
-Migrations are forward-only in practice. Reverting the image does **not** revert PostgreSQL or ClickHouse schema; recover from the pre-upgrade backup on a separate host if compatibility breaks. See the [general upgrade contract](/docs/self-hosting/upgrades/). A single-host Compose update has planned downtime and no rolling deployment.
+<Tabs>
+  <TabItem label="Official prebuilt image (recommended)">
+    Assuming the new release is `0.2.0` and `.env.production` now sets `OPENRUM_IMAGE=ghcr.io/open-rum/openrum:0.2.0`:
+
+    ```sh
+    docker compose --env-file deploy/compose/.env.production \
+      -f deploy/compose/production.compose.yml config --quiet
+    docker pull ghcr.io/open-rum/openrum:0.2.0
+    docker compose --env-file deploy/compose/.env.production \
+      -f deploy/compose/production.compose.yml stop edge web api ingest consumer worker
+    docker compose --env-file deploy/compose/.env.production \
+      -f deploy/compose/production.compose.yml run --rm migrate
+    docker compose --env-file deploy/compose/.env.production \
+      -f deploy/compose/production.compose.yml up -d --wait
+    ```
+  </TabItem>
+  <TabItem label="Local source build">
+    Assuming the new release is `0.2.0` and `.env.production` now sets `OPENRUM_IMAGE=openrum-production:0.2.0`:
+
+    ```sh
+    docker compose --env-file deploy/compose/.env.production \
+      -f deploy/compose/production.compose.yml config --quiet
+    docker compose --env-file deploy/compose/.env.production \
+      -f deploy/compose/production.compose.yml build --build-arg VERSION=0.2.0 migrate
+    docker compose --env-file deploy/compose/.env.production \
+      -f deploy/compose/production.compose.yml stop edge web api ingest consumer worker
+    docker compose --env-file deploy/compose/.env.production \
+      -f deploy/compose/production.compose.yml run --rm migrate
+    docker compose --env-file deploy/compose/.env.production \
+      -f deploy/compose/production.compose.yml up -d --wait
+    ```
+  </TabItem>
+</Tabs>
+
+After the upgrade completes, run `compose ps` and spot-check logs to confirm all services are healthy with no migration or startup errors.
+
+<Aside type="note" title="Check materialized views and ClickHouse config changes">
+  If the release adds new ClickHouse materialized views (for example `performance_metrics_1m` or `session_metrics_1h`), only events ingested after the migration enter the new rollups automatically; follow [Upgrades](/docs/self-hosting/upgrades/#materialized-view-migrations-and-historical-backfill) to backfill recent history in bounded slices if needed. If the release updates `deploy/compose/clickhouse/config.d/openrum-cluster.xml`, restart the `clickhouse` container during the maintenance window so the new memory limits take effect.
+</Aside>
+
+Migrations are forward-only in practice. Rolling back an image tag does **not** roll back PostgreSQL or ClickHouse schemas; if a release is incompatible, restore the pre-upgrade backup on a replacement host. See [Upgrades](/docs/self-hosting/upgrades/) for the general upgrade contract. Single-host Compose upgrades require planned downtime and do not provide rolling deploys.
+
+<CardGrid>
+  <LinkCard
+    title="Single-host Docker deployment"
+    href="/docs/self-hosting/docker-production/"
+    description="Review initial setup steps, prerequisites, and image options."
+  />
+  <LinkCard
+    title="Docker configuration"
+    href="/docs/self-hosting/docker-configuration/"
+    description="Look up every .env.production variable and its default."
+  />
+</CardGrid>

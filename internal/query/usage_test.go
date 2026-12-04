@@ -24,3 +24,17 @@ func TestNormalizeUsageFiltersBoundsRangeAndEventType(t *testing.T) {
 		}
 	}
 }
+
+func TestUsageWhereAlignsStartToHourBucket(t *testing.T) {
+	projectID := uuid.New()
+	from := time.Date(2026, 12, 2, 11, 27, 45, 0, time.UTC)
+	to := time.Date(2026, 12, 3, 11, 27, 45, 0, time.UTC)
+	where, args := usageWhere(UsageFilters{ProjectID: projectID, From: from, To: to, EventType: "error"})
+	wantStart := time.Date(2026, 12, 2, 11, 0, 0, 0, time.UTC)
+	if where != "project_id=? AND bucket>=? AND bucket<? AND event_type=?" {
+		t.Fatalf("where=%q", where)
+	}
+	if len(args) != 4 || args[1] != wantStart || args[2] != to || args[3] != "error" {
+		t.Fatalf("args=%#v", args)
+	}
+}

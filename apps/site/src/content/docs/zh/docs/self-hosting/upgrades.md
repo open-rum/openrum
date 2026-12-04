@@ -3,6 +3,10 @@ title: 升级
 description: 安全升级 OpenRUM 服务、Schema 与依赖。
 ---
 
+## 在控制台查看当前版本
+
+所有已登录用户可在账户菜单中看到当前运行的 Product 版本。实例 Owner / Admin 在 GitHub Releases 发布了更新的 `v*` 标签时，还会在账户菜单和 **设置 → 实例运行概览** 看到温和的升级提示；概览页可跳转到 Release Notes 与本指南。实例不能访问 GitHub 时，用 `OPENRUM_UPDATE_CHECK_ENABLED=false` 关闭检查，见[安全与隐私默认值](/zh/docs/self-hosting/security/privacy/)。
+
 ## 兼容性契约
 
 OpenRUM 在应用 Pod 滚动前，通过 Helm `pre-install,pre-upgrade` Job 执行 PostgreSQL 与
@@ -24,6 +28,15 @@ helm upgrade openrum oci://ghcr.io/open-rum/charts/openrum --version X.Y.Z --nam
 
 4. 确认迁移 Job 完成、所有 Deployment 可用、Kafka Lag 恢复基线且 `helm test openrum --namespace openrum` 成功。
 5. 全程保留 SDK 接收探测；接收下降或 P99 超预算时中止。
+
+## 物化视图迁移与历史数据回填
+
+部分版本会新增 ClickHouse 物化视图和汇总表（例如 `performance_metrics_1m`、`session_metrics_1h`），让高频控制台查询不再直接扫描原始 `rum_events`。升级存量实例时需注意以下四点：
+
+1. **必须先完成迁移，再启动新版 API**：Helm 通过 `pre-upgrade` Job 自动保证顺序；单机 Docker Compose 部署必须先停止应用并执行 `migrate`，再启动新版 `api` 容器，否则读取新汇总表的页面会直接报错。
+2. **新建物化视图只捕获增量写入**：ClickHouse 不会自动把 `rum_events_local` 中已有历史数据回填到新汇总表。升级刚完成时，受影响页面（如 **Performance** 或 **Sessions**）在升级时间点之前的历史窗口会显示为空，升级后的新流量会正常进入图表和列表。
+3. **如需历史数据连续，按时间窗分批回填**：先确认 ClickHouse 磁盘余量充足（新增汇总表通常会带来相对存量 `rum_events_local` 约 30%–40% 的额外占用），确认迁移已生效后，再按天或按小时分批执行一次性 `INSERT INTO <rollup>_local SELECT ... FROM rum_events_local WHERE timestamp >= ... AND timestamp < ...`，避免单次大查询打满内存；`SELECT` 中保留 `max(aggregate_expires_at)` 以沿用各项目现有的聚合保留策略。
+4. **ClickHouse 服务端配置变更需重启生效**：如果目标版本同时更新了 ClickHouse 服务端配置（例如 `openrum-cluster.xml` 中的内存护栏与系统日志开关），请在维护窗口重启 ClickHouse 节点使其生效。
 
 ## 应用回滚
 

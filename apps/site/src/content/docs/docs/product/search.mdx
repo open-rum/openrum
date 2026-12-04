@@ -1,0 +1,126 @@
+---
+title: Search syntax
+description: One shared filter language across Logs, Issues, Sessions, Events and API monitoring—with operators, field tables and copyable examples.
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+
+**Logs**, **Issues**, **Sessions**, **Events** and **API monitoring** all share one search box and one query syntax. Every query is plain text—such as `user.id:"customer-123" AND !browser:Chrome`—so you can edit it inline, share it via the `?q=` URL parameter, or paste it across pages.
+
+Autocomplete follows your cursor: type a field name for field suggestions, then after `:` use the operator picker (**is not**, **is one of**, **contains**, etc.) and live value suggestions. Picking a suggestion runs the search immediately; manual edits run on **Enter**.
+
+## Operators and syntax rules
+
+| Syntax | Meaning | Supported on |
+| --- | --- | --- |
+| `route:/checkout` | Equals | All fields |
+| `!route:/checkout` | Does not equal | All fields |
+| `browser:[Chrome,Safari]` | Matches any item in list (`!browser:[...]` excludes all) | All fields |
+| `route:*checkout*` | Contains | Text fields |
+| `route:/api/*` | Starts with | Text fields |
+| `route:*.js` | Ends with | Text fields |
+| `has:trace_id` | Has a value (`!has:trace_id` means empty; `trace_id:*` equals `has:trace_id`) | Text fields and attributes |
+| `status:>=500` | Numeric comparison (`>`, `>=`, `<`, `<=`) | Numeric fields |
+| `duration:>2s` | Duration comparison (`ms`, `s`, `m`, `h`) | Duration fields |
+| `timeout` | Bare term searching the page's primary text field | All pages except Events |
+
+### Query limits and quoting
+
+- Wrap values containing spaces or special characters in double quotes: `user.id:"customer 123"`. Inside quotes, `*` is treated as a literal asterisk.
+- Wildcard `*` is only valid at the start and/or end of an unquoted value.
+- Up to **12 conditions** and **1,024 characters** per query; up to **20 values** per list.
+- `AND` between conditions is optional (`a:1 b:2` equals `a:1 AND b:2`). All conditions must match.
+- Access custom attributes as `attributes.<name>` (for example `attributes.plan:pro`).
+- Legacy query-string links such as `?release=2.18.0&browser=Safari` still work and are converted into text inside the search bar automatically.
+
+If the server rejects a query, the search bar keeps your input, underlines the offending token and explains why.
+
+## Searchable fields by page
+
+### Logs
+
+| Field | Bare-text search |
+| --- | --- |
+| `level` (or `severity`), `logger`, `release`, `route`, `browser`, `device`, `country`, `trace_id`, `session_id`, `user.id`, `anonymous_user_id`, `message`, plus `attributes.<name>` or bare attribute keys | Case-sensitive substring match on log message |
+
+```text
+!level:[debug,trace] has:trace_id
+level:error logger:payment order.id:order-123
+```
+
+### Issues
+
+| Field | Bare-text search |
+| --- | --- |
+| `title`, `error.type`, `fingerprint`, `release`, `route`, `browser`, `device`, `country`, `user.id`, `anonymous_user_id`, `attributes.<name>` | Substring match on Issue title |
+
+Issue triage terms are written as `field:value` (cannot be negated with `!`):
+
+| Term | Meaning |
+| --- | --- |
+| `is:unresolved` | Active Issues including regressed ones (default filter; remove to see all) |
+| `is:regressed` / `is:resolved` / `is:ignored` | Regressed, resolved or ignored Issues |
+| `is:new` | First seen within the selected time range |
+| `is:unassigned` / `is:assigned` | Unassigned or assigned Issues |
+| `assigned:me` / `assigned:none` | Assigned to you or unassigned |
+
+```text
+is:unresolved is:regressed release:2.18.0
+is:unresolved assigned:none route:/checkout
+```
+
+<Aside type="note" title="Summary fields vs. raw-event fields on Issues">
+  Most Issue fields run against fast pre-aggregated summaries. `user.id`, `anonymous_user_id` and `attributes.<name>` exist only on raw error events, so queries using them scan raw data, run slower and are bounded by raw event retention.
+</Aside>
+
+### Sessions
+
+Event-level fields match a session if **any** event inside that session matches; negated event fields such as `!route:/checkout` keep sessions that never touched that route.
+
+| Field | Bare-text search |
+| --- | --- |
+| Event fields: `route` (also matches URL), `release`, `browser`, `os`, `device`, `country`, `user.id`, `anonymous_user_id`, `session_id`, `event` (custom event name), `error` (error message), `attributes.<name>`<br />Session metrics: `events`, `errors`, `page_views`, `api_failures`, `duration` | Searches session ID, user ID, route, URL, custom event name and error message |
+
+```text
+duration:>2m errors:>0
+api_failures:>0 !browser:Chrome
+```
+
+### Events
+
+Select the event with the picker next to the search box and choose a split dimension on the breakdown card. The search bar narrows events by `route` (also matches URL), `country`, `device`, `browser`, `release` and any reported event attribute (`attributes.<name>`).
+
+- **Fast path:** A single equality or list filter on one attribute, country, device or browser—split by that same dimension (for example `country:CN` split by country)—reads minute-level aggregates at full speed.
+- **Raw scan path:** Multi-condition queries, negations, wildcards, `route` / `release` filters or cross-dimension splits scan raw events and are capped at **7 days** when an event is selected (**1 day** when no event is selected).
+
+### API monitoring
+
+The endpoint table supports `endpoint`, `method`, `route` and `release`, with bare terms matching `endpoint`. Because the table reads minute-level aggregates that do not store per-request status codes or durations, `status` and `duration` are not available as endpoint list filters.
+
+## Value suggestions and recent searches
+
+- **Live value suggestions:** Expanding a field fetches top values and approximate counts from up to the latest **7 days** of the selected window to assist typing.
+- **Recent searches:** The search bar remembers your latest **10 executed queries per page** locally in your browser and lists them when the input is empty.
+
+## Unsupported features
+
+<Aside type="note" title="No OR, parentheses, regex or raw SQL">
+  - `OR`, parentheses and regular expressions are not supported—use lists (`browser:[Chrome,Safari]`) to match multiple values. Typing `OR` or `NOT` is rejected with an inline explanation.
+  - A SQL query editor is not included in this release, as safe multi-project SQL execution requires read-only DB roles, project-isolated row-level security and strict per-query resource caps.
+</Aside>
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Errors, sessions and investigation"
+    description="Put search queries to work across Issue triage and Session timelines."
+    href="/docs/product/investigation/"
+  />
+  <LinkCard
+    title="Logs"
+    description="See log-specific fields, identity lookups and JSONL export."
+    href="/docs/product/logs/"
+  />
+</CardGrid>

@@ -1,12 +1,13 @@
 ---
-import { ArrowRight, Github, Languages, Plus } from "lucide-astro";
+import { readFileSync } from "node:fs";
+import { ArrowRight, ArrowUpRight, Github, Languages, Plus } from "lucide-astro";
 import BrandMark from "../BrandMark.astro";
 import BrandWordmark from "../BrandWordmark.astro";
 import GitHubMark from "../GitHubMark.astro";
 import PublicLayout from "../../layouts/PublicLayout.astro";
-import ProductMock from "./ProductMock.astro";
-import PaletteMenu from "../PaletteMenu.astro";
-import MakeItBetterBackground from "./MakeItBetterBackground";
+import ArchitectureFlow from "./ArchitectureFlow.astro";
+import FeatureBento from "./FeatureBento.astro";
+import GlitchBackground from "./GlitchBackground";
 import KafkaIcon from "../../assets/tech/apachekafka.svg";
 import ClickHouseIcon from "../../assets/tech/clickhouse.svg";
 import GoIcon from "../../assets/tech/go.svg";
@@ -17,16 +18,34 @@ import { docsBase, equivalentPath } from "../../lib/site";
 import { MIN_STARS_SHOWN, formatStars, githubStars } from "../../lib/githubStars";
 import "../../styles/landing.css";
 
+function currentReleaseLabel(configured: string): string {
+  if (/^v\d+\.\d+\.\d+/.test(configured)) return configured;
+  try {
+    const chart = readFileSync(
+      new URL("../../../../../deploy/helm/openrum/Chart.yaml", import.meta.url),
+      "utf8",
+    );
+    const match = chart.match(/^appVersion:\s*"?([0-9]+\.[0-9]+\.[0-9]+[^"\s]*)"?/m);
+    if (match) return `v${match[1]}`;
+  } catch {
+    // Fall back to the configured release label when Chart.yaml is unavailable.
+  }
+  return configured;
+}
+
 const { lang = "en" } = Astro.props;
 const zh = lang === "zh";
 const repository = import.meta.env.PUBLIC_REPOSITORY_URL || "https://github.com/open-rum/openrum";
 const release = import.meta.env.PUBLIC_OPENRUM_RELEASE || "Alpha";
+const releaseLabel = currentReleaseLabel(release);
+const versionTag = releaseLabel === "Alpha" ? "Alpha" : `Alpha ${releaseLabel}`;
+const releasesUrl = `${repository}/releases`;
 const commit = import.meta.env.PUBLIC_COMMIT_SHA || "local";
 const docs = docsBase(zh ? "zh" : "en");
 const home = zh ? "/zh/" : "/";
 const quickstart = `${docs}/self-hosting/overview/`;
 const contributing = `${docs}/contributing/`;
-const benchmark = `${repository}/blob/main/docs/benchmarks/local-capacity-2026-09-18.md`;
+const benchmark = `${docs}/reference/benchmarks/`;
 const otherLanguage = equivalentPath(Astro.url.pathname, zh ? "zh" : "en");
 const languages = [
   { code: "en", label: "English", href: zh ? otherLanguage : Astro.url.pathname, lang: "en" },
@@ -38,85 +57,71 @@ const starLabel = stars !== undefined && stars >= MIN_STARS_SHOWN ? formatStars(
 
 const copy = zh
   ? {
-      title: "OpenRUM · 开源、可自托管的前端监控平台",
-      description: "开源、可自托管的前端监控平台：错误、性能、会话与用户行为。",
+      title: "OpenRUM · 高性能、开源、可自托管的前端监控平台",
+      description: "高性能、开源、可自托管的前端监控平台：错误、性能、会话与用户行为。",
       nav: { docs: "文档", start: "开始部署", language: "语言", github: "GitHub 仓库" },
-      pill: "Alpha",
-      shiny: "AI 即将支持",
+      announce: `${versionTag} 现已可用`,
       heroTitle: ["看清每一次", "真实访问"],
-      heroLead: "开源、可自托管的前端监控平台。",
-      heroDocs: "阅读文档",
-      heroShotAlt:
-        "OpenRUM 控制台的默认仪表盘：会话、PV、UV、错误率、API 失败率与 Web Vitals 指标卡，以及会话趋势和访问量图表。",
-      heroFloats: {
-        vitals: ["LCP · P75", "1.9 s", "良好"],
-        error: ["TypeError", "checkout/cart.ts:118"],
-        alert: ["错误率 ≥ 2%", "已通知 飞书 · 前端值班群"],
+      heroLead: "高性能、开源、可自托管的前端监控平台。",
+      heroCarousel: {
+        ariaLabel: "OpenRUM 控制台产品截图展示",
+        slides: [
+          {
+            id: "issue-detail",
+            src: "/screenshots/issue-detail-dark-1920.webp",
+            srcset:
+              "/screenshots/issue-detail-dark-1920.webp 1920w, /screenshots/issue-detail-dark-2880.webp 2880w",
+            width: 1920,
+            height: 1080,
+            alt: "OpenRUM 控制台的错误详情页：包含 24 小时事件趋势、影响标签分布、Source Map 还原后的语法高亮堆栈源码与问题上下文。",
+          },
+          {
+            id: "dashboard",
+            src: "/screenshots/dashboard-dark-1440.webp",
+            srcset:
+              "/screenshots/dashboard-dark-1440.webp 1440w, /screenshots/dashboard-dark-2880.webp 2880w",
+            width: 1440,
+            height: 810,
+            alt: "OpenRUM 控制台的默认仪表盘：会话、PV、UV、错误率、API 失败率与 Web Vitals 指标卡，以及会话趋势和访问量图表。",
+          },
+        ],
       },
-      ticker: [
-        [
-          ["view", "页面浏览", "/product/42"],
-          ["click", "点击", "加入购物车"],
-          ["api", "API", "GET /api/cart · 200"],
-          ["vital", "Web Vitals", "LCP 1.9 s"],
-          ["view", "页面浏览", "/checkout"],
-          ["api", "API", "POST /api/pay · 503"],
-          ["error", "错误", "TypeError"],
-          ["log", "日志", "payment request failed"],
-        ],
-        [
-          ["custom", "自定义事件", "demo_checkout"],
-          ["vital", "Web Vitals", "INP 164 ms"],
-          ["view", "页面浏览", "/search"],
-          ["click", "点击", "立即支付"],
-          ["log", "日志", "checkout started"],
-          ["api", "API", "GET /api/orders · 200"],
-          ["vital", "Web Vitals", "CLS 0.04"],
-          ["error", "错误", "ChunkLoadError"],
-        ],
-      ],
       stackAria: "技术栈",
-      tourTitle: "一个控制台，看全整个前端",
-      tabs: [
-        ["errors", "错误", "哪里坏了，影响了谁。"],
-        ["performance", "性能", "页面有多快，慢在哪里。"],
-        ["sessions", "会话", "用户经历了什么。"],
-        ["logs", "日志", "每一行日志，都连着它的会话。"],
-        ["alerts", "告警", "出了问题，先于用户知道。"],
-        ["events", "仪表盘", "你关心的数字，排成你要的样子。"],
-      ],
       whyTitle: "架构与性能",
-      whyLead: "为高并发写入而设计，查询依然秒回。",
-      flow: [
-        ["Browser SDK", "采集"],
-        ["Ingest", "接收"],
-        ["Kafka", "缓冲"],
-        ["Consumer", "批量写入"],
-        ["ClickHouse", "列式存储"],
-        ["API", "查询"],
-        ["控制台", "可视化"],
-      ],
-      lanes: ["写入路径", "查询路径"],
-      support: [
-        ["Redis", "限流计数"],
-        ["PostgreSQL", "项目与配置"],
-      ],
-      supportLabel: "辅助服务",
-      flowLabel:
-        "数据流：浏览器 SDK 上报到 Ingest，经 Kafka 缓冲，由 Consumer 写入 ClickHouse，控制台通过 API 查询。Ingest 用 Redis 做限流计数，API 从 PostgreSQL 读取项目与配置。",
+      whyLead: "高并发架构原生支持水平扩展，满足中大型团队的增长所需。",
       numbers: [
-        ["2,000", "事件/秒"],
-        ["50 ms", "接收 P95"],
-        ["685 ms", "查询 P95"],
+        {
+          value: "3,000",
+          target: 3000,
+          unit: "/s",
+          tone: "write",
+          label: "单机持续写入 · 约 2.59 亿事件/天",
+        },
+        {
+          value: "0",
+          target: undefined,
+          unit: "",
+          tone: undefined,
+          label: "高峰丢数 · Kafka 缓冲兜底",
+        },
+        {
+          value: "< 300",
+          target: undefined,
+          unit: "ms",
+          tone: "query",
+          label: "读写并发下的查询 P95",
+        },
       ],
       points: [
-        ["写入不丢", "Kafka 缓冲，高峰不丢数据"],
-        ["查询够快", "物化视图预聚合"],
-        ["尖峰保护", "按项目速率限制，突增流量挡在入口，整个服务不会被冲垮"],
-        ["存储保护", "磁盘接近写满时自动降采样，数据库不会被撑爆"],
+        ["写入不丢", "Kafka 削峰缓冲，高峰写入零丢失"],
+        ["查询够快", "ClickHouse 物化视图预聚合，查询秒回"],
+        ["尖峰保护", "Redis 项目级限流，突增流量挡在入口"],
+        ["存储保护", "磁盘逼近阈值自动降采样，避免写满"],
       ],
-      footnote: "单机合成负载实测，非生产认证。",
+      footnote:
+        "开发机单机 Docker 合成负载实测（Apple M4 Pro，Docker 12 vCPU / 7.75 GiB 内存，非生产认证），支持 Kubernetes 水平扩展。",
       method: "查看测试方法",
+      archDocs: "架构文档",
       faqTitle: "常见问题",
       faq: [
         [
@@ -132,110 +137,98 @@ const copy = zh
       makeLead: "OpenRUM 由社区共建。提 Issue、改文档、写代码，都欢迎。",
       makeGithub: "在 GitHub 上参与",
       makeGuide: "贡献指南",
-      license: "MIT 许可",
       footerLead: "开源、可自托管的前端监控平台，帮助你理解用户行为，快速定位并修复线上问题。",
       footer: {
         product: "产品",
         docs: "文档",
         community: "社区",
-        alerts: "告警",
-        dashboards: "仪表盘",
+        investigation: "问题排查",
+        performance: "性能监控",
+        alerts: "实时告警",
+        dashboards: "自定义仪表盘",
         intro: "快速开始",
         selfHosting: "自部署",
+        architecture: "架构概览",
+        contributing: "贡献指南",
+        legalAria: "协议与安全",
+        license: "MIT 许可",
+        privacy: "隐私说明",
+        security: "漏洞报告",
       },
     }
   : {
-      title: "OpenRUM · Open-source, self-hostable frontend monitoring",
+      title: "OpenRUM · High-performance, open-source, self-hosted frontend monitoring",
       description:
-        "Open-source, self-hostable frontend monitoring: errors, performance, sessions and user behavior.",
+        "High-performance, open-source, self-hosted frontend monitoring: errors, performance, sessions and user behavior.",
       nav: {
         docs: "Docs",
         start: "Get started",
         language: "Language",
         github: "GitHub repository",
       },
-      pill: "Alpha",
-      shiny: "AI-powered, coming soon",
+      announce: `${versionTag} is now available`,
       heroTitle: ["See every ", "real visit."],
-      heroLead: "Open-source, self-hostable frontend monitoring.",
-      heroDocs: "Read the docs",
-      heroShotAlt:
-        "The OpenRUM Console default dashboard: stat cards for sessions, page views, users, error rate, API failure rate and Web Vitals, above session and traffic trends.",
-      heroFloats: {
-        vitals: ["LCP · P75", "1.9 s", "Good"],
-        error: ["TypeError", "checkout/cart.ts:118"],
-        alert: ["Error rate ≥ 2%", "Sent to Feishu · Frontend on-call"],
+      heroLead: "High-performance, open-source, self-hosted frontend monitoring.",
+      heroCarousel: {
+        ariaLabel: "OpenRUM Console product screenshots",
+        slides: [
+          {
+            id: "issue-detail",
+            src: "/screenshots/issue-detail-dark-1920.webp",
+            srcset:
+              "/screenshots/issue-detail-dark-1920.webp 1920w, /screenshots/issue-detail-dark-2880.webp 2880w",
+            width: 1920,
+            height: 1080,
+            alt: "OpenRUM Console issue detail view: 24-hour event trend, impact tag breakdown, source-mapped stack trace with syntax highlighting, and issue context.",
+          },
+          {
+            id: "dashboard",
+            src: "/screenshots/dashboard-dark-1440.webp",
+            srcset:
+              "/screenshots/dashboard-dark-1440.webp 1440w, /screenshots/dashboard-dark-2880.webp 2880w",
+            width: 1440,
+            height: 810,
+            alt: "The OpenRUM Console default dashboard: stat cards for sessions, page views, users, error rate, API failure rate and Web Vitals, above session and traffic trends.",
+          },
+        ],
       },
-      ticker: [
-        [
-          ["view", "Page view", "/product/42"],
-          ["click", "Click", "Add to cart"],
-          ["api", "API", "GET /api/cart · 200"],
-          ["vital", "Web Vitals", "LCP 1.9 s"],
-          ["view", "Page view", "/checkout"],
-          ["api", "API", "POST /api/pay · 503"],
-          ["error", "Error", "TypeError"],
-          ["log", "Log", "payment request failed"],
-        ],
-        [
-          ["custom", "Custom event", "demo_checkout"],
-          ["vital", "Web Vitals", "INP 164 ms"],
-          ["view", "Page view", "/search"],
-          ["click", "Click", "Pay now"],
-          ["log", "Log", "checkout started"],
-          ["api", "API", "GET /api/orders · 200"],
-          ["vital", "Web Vitals", "CLS 0.04"],
-          ["error", "Error", "ChunkLoadError"],
-        ],
-      ],
       stackAria: "Tech stack",
-      tourTitle: "Your whole frontend, in one console.",
-      tabs: [
-        ["errors", "Errors", "What broke, and who it hit."],
-        ["performance", "Performance", "How fast pages are, and where they slow down."],
-        ["sessions", "Sessions", "What users actually went through."],
-        ["logs", "Logs", "Every log line, tied to its session."],
-        ["alerts", "Alerts", "Hear about it before your users do."],
-        ["events", "Dashboards", "Your numbers, arranged your way."],
-      ],
       whyTitle: "Architecture and performance",
-      whyLead: "Built for heavy writes. Queries still come back fast.",
-      flow: [
-        ["Browser SDK", "Capture"],
-        ["Ingest", "Receive"],
-        ["Kafka", "Buffer"],
-        ["Consumer", "Batch write"],
-        ["ClickHouse", "Columnar storage"],
-        ["API", "Query"],
-        ["Console", "Explore"],
-      ],
-      lanes: ["Write path", "Query path"],
-      support: [
-        ["Redis", "Rate-limit counters"],
-        ["PostgreSQL", "Projects and settings"],
-      ],
-      supportLabel: "Supporting services",
-      flowLabel:
-        "Data flow: the Browser SDK sends to Ingest, Kafka buffers it, the Consumer writes to ClickHouse, and the Console queries it through the API. Ingest keeps rate-limit counters in Redis, and the API reads projects and settings from PostgreSQL.",
+      whyLead:
+        "High-concurrency architecture with horizontal scaling, built to grow with mid-to-large teams.",
       numbers: [
-        ["2,000", "events/s"],
-        ["50 ms", "Ingest P95"],
-        ["685 ms", "Query P95"],
+        {
+          value: "3,000",
+          target: 3000,
+          unit: "/s",
+          tone: "write",
+          label: "Single-host ingest · ~259M/day",
+        },
+        {
+          value: "0",
+          target: undefined,
+          unit: "",
+          tone: undefined,
+          label: "Dropped at peak · Kafka buffered",
+        },
+        {
+          value: "< 300",
+          target: undefined,
+          unit: "ms",
+          tone: "query",
+          label: "Query P95 under write load",
+        },
       ],
       points: [
-        ["Nothing dropped", "Kafka absorbs the peaks"],
-        ["Fast queries", "Pre-aggregated with materialized views"],
-        [
-          "Spike protection",
-          "Per-project rate limits stop surges at the door, so the whole service stays up",
-        ],
-        [
-          "Storage protection",
-          "Sampling tightens as the disk fills, so ingestion never runs the database out of space",
-        ],
+        ["Nothing dropped", "Kafka absorbs spikes so peak writes stay intact"],
+        ["Fast queries", "ClickHouse materialized views keep queries fast"],
+        ["Spike protection", "Redis per-project rate limits stop surges at the edge"],
+        ["Storage protection", "Automatic downsampling keeps disk usage in check"],
       ],
-      footnote: "Synthetic load on one machine, not a production certification.",
+      footnote:
+        "Synthetic load on a single dev machine (Apple M4 Pro, Docker 12 vCPU / 7.75 GiB RAM; not a production certification). Scales horizontally on Kubernetes.",
       method: "See the method",
+      archDocs: "Architecture docs",
       faqTitle: "FAQ",
       faq: [
         [
@@ -260,33 +253,26 @@ const copy = zh
       makeLead: "OpenRUM is built in the open. Issues, docs and code are all welcome.",
       makeGithub: "Contribute on GitHub",
       makeGuide: "Contributing guide",
-      license: "MIT License",
       footerLead:
         "Open-source, self-hosted frontend monitoring for user behavior and production issues.",
       footer: {
         product: "Product",
         docs: "Docs",
         community: "Community",
+        investigation: "Investigation",
+        performance: "Performance",
         alerts: "Alerts",
         dashboards: "Dashboards",
         intro: "Get started",
         selfHosting: "Self-hosting",
+        architecture: "Architecture",
+        contributing: "Contributing",
+        legalAria: "License and security",
+        license: "MIT License",
+        privacy: "Privacy",
+        security: "Security",
       },
     };
-
-// Ambient hero pixels: [left %, top px, animation delay s]. Decorative only.
-const heroPixels = [
-  [12, 96, 0],
-  [19, 256, 1.2],
-  [8, 384, 2.6],
-  [27, 160, 3.4],
-  [33, 64, 0.6],
-  [71, 96, 2],
-  [78, 224, 0.3],
-  [88, 128, 3],
-  [92, 352, 1.6],
-  [64, 32, 3.8],
-];
 
 // The stack is shown as marks only; each name appears as a hover and focus tooltip.
 const stack = [
@@ -302,7 +288,8 @@ const footerGroups: [string, [string, string][]][] = [
   [
     copy.footer.product,
     [
-      [copy.whyTitle, "#architecture"],
+      [copy.footer.investigation, `${docs}/product/investigation/`],
+      [copy.footer.performance, `${docs}/product/performance/`],
       [copy.footer.alerts, `${docs}/product/alerts/`],
       [copy.footer.dashboards, `${docs}/product/dashboards/`],
     ],
@@ -313,6 +300,7 @@ const footerGroups: [string, [string, string][]][] = [
       [copy.footer.intro, `${docs}/`],
       [copy.footer.selfHosting, quickstart],
       ["Browser SDK", `${docs}/sdk/browser/`],
+      [copy.footer.architecture, `${docs}/self-hosting/architecture/`],
     ],
   ],
   [
@@ -320,10 +308,16 @@ const footerGroups: [string, [string, string][]][] = [
     [
       ["GitHub", repository],
       ["Issues", `${repository}/issues`],
-      [copy.makeGuide, contributing],
-      [copy.license, `${repository}/blob/main/LICENSE`],
+      ["Releases", `${repository}/releases`],
+      [copy.footer.contributing, contributing],
     ],
   ],
+];
+
+const footerLegal: [string, string][] = [
+  [copy.footer.license, `${repository}/blob/main/LICENSE`],
+  [copy.footer.privacy, `${docs}/self-hosting/security/privacy/`],
+  [copy.footer.security, `${docs}/self-hosting/security/vulnerability-reporting/`],
 ];
 ---
 
@@ -375,34 +369,32 @@ const footerGroups: [string, [string, string][]][] = [
               }
             </div>
           </div>
-          <PaletteMenu lang={lang} />
         </div>
       </nav>
     </header>
 
     <main id="main-content">
       <section class="lp-hero" aria-labelledby="lp-hero-title">
-        <div class="lp-hero-grid" aria-hidden="true"></div>
-        <div class="lp-hero-pixels" aria-hidden="true">
-          {
-            heroPixels.map(([left, top, delay]) => (
-              <span style={`left:${left}%;top:${top}px;animation-delay:${delay}s`} />
-            ))
-          }
-        </div>
+        <GlitchBackground
+          className="lp-hero-glitch"
+          centerFade={0.62}
+          edgeFade={0.12}
+          client:load
+        />
         <div class="lp-wrap lp-hero-inner">
-          <p class="lp-announce lp-rise">
-            <span class="lp-pill">{copy.pill}</span><span class="lp-shiny">{copy.shiny}</span>
-          </p>
+          <a class="lp-announce" href={releasesUrl} target="_blank" rel="noopener noreferrer">
+            <span class="lp-shiny">{copy.announce}</span>
+            <ArrowUpRight class="lp-announce-arrow" size={14} aria-hidden="true" />
+          </a>
           <h1 id="lp-hero-title" class="lp-rise lp-rise-1">
             {copy.heroTitle[0]}<span class="lp-hero-em">{copy.heroTitle[1]}</span>
           </h1>
           <p class="lp-lead lp-rise lp-rise-2">{copy.heroLead}</p>
           <div class="lp-actions lp-rise lp-rise-3">
-            <a class="lp-button lp-button-primary" href={quickstart}>{copy.nav.start}</a>
-            <a class="lp-button lp-button-ghost" href={`${docs}/`}
-              >{copy.heroDocs}<ArrowRight size={16} aria-hidden="true" /></a
-            >
+            <a class="lp-button lp-button-primary lp-hero-cta" href={quickstart}>
+              <span>{copy.nav.start}</span>
+              <ArrowRight size={17} stroke-width={2.2} aria-hidden="true" />
+            </a>
           </div>
           <ul class="lp-stack lp-rise lp-rise-3" aria-label={copy.stackAria}>
             {
@@ -419,180 +411,85 @@ const footerGroups: [string, [string, string][]][] = [
             }
           </ul>
         </div>
-        <div class="lp-wrap lp-hero-shot lp-reveal">
-          <div class="lp-hero-float lp-hero-float-vitals" aria-hidden="true">
-            <small>{copy.heroFloats.vitals[0]}</small>
-            <p><b>{copy.heroFloats.vitals[1]}</b><span>{copy.heroFloats.vitals[2]}</span></p>
+        <div
+          class="lp-wrap lp-hero-shot lp-reveal"
+          data-hero-carousel
+          role="region"
+          aria-roledescription="carousel"
+          aria-label={copy.heroCarousel.ariaLabel}
+        >
+          <div class="lp-hero-carousel-frame">
+            {
+              copy.heroCarousel.slides.map((slide, index) => (
+                <figure
+                  class:list={["lp-hero-slide", index === 0 && "is-active"]}
+                  data-hero-slide={index}
+                  aria-hidden={index === 0 ? "false" : "true"}
+                >
+                  <img
+                    class="lp-hero-screenshot"
+                    src={slide.src}
+                    srcset={slide.srcset}
+                    sizes="(min-width: 1312px) 1280px, calc(100vw - 32px)"
+                    width={slide.width}
+                    height={slide.height}
+                    alt={slide.alt}
+                    fetchpriority={index === 0 ? "high" : undefined}
+                    loading={index === 0 ? "eager" : "lazy"}
+                    decoding="async"
+                  />
+                  <img
+                    class="lp-hero-screenshot lp-hero-screenshot-frost"
+                    src={slide.src}
+                    srcset={slide.srcset}
+                    sizes="(min-width: 1312px) 1280px, calc(100vw - 32px)"
+                    width={slide.width}
+                    height={slide.height}
+                    alt=""
+                    aria-hidden="true"
+                    loading={index === 0 ? "eager" : "lazy"}
+                    decoding="async"
+                  />
+                </figure>
+              ))
+            }
+            <div class="lp-hero-ring" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22">
+                <circle class="lp-hero-ring-track" cx="12" cy="12" r="9"></circle>
+                <circle class="lp-hero-ring-fill" data-hero-ring cx="12" cy="12" r="9"></circle>
+              </svg>
+            </div>
           </div>
-          <div class="lp-hero-float lp-hero-float-error" aria-hidden="true">
-            <p><i></i>{copy.heroFloats.error[0]}</p>
-            <small>{copy.heroFloats.error[1]}</small>
-          </div>
-          <div class="lp-hero-float lp-hero-float-alert" aria-hidden="true">
-            <p>{copy.heroFloats.alert[0]}</p>
-            <small>{copy.heroFloats.alert[1]}</small>
-          </div>
-          <img
-            class="lp-hero-screenshot"
-            src="/screenshots/dashboard-dark-1440.webp"
-            srcset="/screenshots/dashboard-dark-1440.webp 1440w, /screenshots/dashboard-dark-2880.webp 2880w"
-            sizes="(min-width: 1312px) 1280px, calc(100vw - 32px)"
-            width="1440"
-            height="810"
-            alt={copy.heroShotAlt}
-            fetchpriority="high"
-            decoding="async"
-          />
-        </div>
-        <div class="lp-ticker" aria-hidden="true">
-          {
-            copy.ticker.map((row, index) => (
-              <div class="lp-ticker-row">
-                <div class={index ? "lp-ticker-track lp-ticker-track-reverse" : "lp-ticker-track"}>
-                  {[...row, ...row].map(([kind, label, detail]) => (
-                    <span class="lp-ticker-chip">
-                      <i class={`lp-ticker-${kind}`} />
-                      <b>{label}</b>
-                      {detail}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            ))
-          }
         </div>
       </section>
 
-      <section class="lp-section" aria-labelledby="lp-tour-title">
-        <div class="lp-wrap">
-          <h2 id="lp-tour-title" class="lp-title">{copy.tourTitle}</h2>
-          <div class="lp-tabs" role="tablist" aria-label={copy.tourTitle}>
-            <span class="lp-tabs-indicator" aria-hidden="true"></span>
-            {
-              copy.tabs.map(([id, label], index) => (
-                <button
-                  type="button"
-                  role="tab"
-                  id={`lp-tab-${id}`}
-                  aria-controls={`lp-panel-${id}`}
-                  aria-selected={index === 0 ? "true" : "false"}
-                  tabindex={index === 0 ? 0 : -1}
-                >
-                  {label}
-                </button>
-              ))
-            }
-          </div>
-          {
-            copy.tabs.map(([id, , caption], index) => (
-              <div
-                class="lp-panel lp-reveal"
-                role="tabpanel"
-                id={`lp-panel-${id}`}
-                aria-labelledby={`lp-tab-${id}`}
-                hidden={index !== 0}
-              >
-                <ProductMock
-                  kind={id as "errors" | "performance" | "sessions" | "logs" | "alerts" | "events"}
-                  lang={lang}
-                />
-                <p class="lp-caption">{caption}</p>
-              </div>
-            ))
-          }
-        </div>
-      </section>
+      <FeatureBento lang={lang} docs={docs} />
 
       <section class="lp-section" id="architecture" aria-labelledby="lp-why-title">
         <div class="lp-wrap">
           <h2 id="lp-why-title" class="lp-title">{copy.whyTitle}</h2>
           <p class="lp-sub">{copy.whyLead}</p>
-          <figure class="lp-arch lp-reveal">
-            <svg class="lp-arch-wide" viewBox="0 0 1000 310" aria-hidden="true">
-              <defs>
-                <pattern id="lp-arch-grid" width="20" height="20" patternUnits="userSpaceOnUse">
-                  <circle class="lp-arch-dot" cx="1" cy="1" r="1"></circle>
-                </pattern>
-              </defs>
-              <rect class="lp-arch-grid" width="1000" height="310" fill="url(#lp-arch-grid)"></rect>
-              <text class="lp-arch-lane" x="10" y="36">{copy.lanes[0]}</text>
-              <text class="lp-arch-lane lp-arch-lane-query" x="640" y="176">{copy.lanes[1]}</text>
-              <path class="lp-track" d="M150 90 H220 M360 90 H430 M570 90 H640 M780 90 H850"></path>
-              <path class="lp-track" d="M920 124 V196 M850 230 H780"></path>
-              <path class="lp-track" d="M290 124 V196 M920 264 V292 H500 V264"></path>
-              <path class="lp-stream" d="M150 90 H220 M360 90 H430 M570 90 H640 M780 90 H850"
-              ></path>
-              <path class="lp-stream lp-stream-query" d="M920 124 V196 M850 230 H780"></path>
-              <path class="lp-stream lp-stream-support" d="M290 124 V196 M920 264 V292 H500 V264"
-              ></path>
-              {
-                copy.support.map(([name, role], index) => (
-                  <g
-                    class="lp-node lp-node-support"
-                    transform={`translate(${220 + index * 210} 196)`}
-                  >
-                    <rect width="140" height="68" rx="14" />
-                    <circle cx="16" cy="16" r="3" />
-                    <text class="lp-node-name" x="70" y="30">
-                      {name}
-                    </text>
-                    <text class="lp-node-role" x="70" y="50">
-                      {role}
-                    </text>
-                  </g>
-                ))
-              }
-              {
-                copy.flow.map(([name, role], index) => {
-                  const [x, y] =
-                    index < 5 ? [10 + index * 210, 56] : [index === 5 ? 850 : 640, 196];
-                  return (
-                    <g
-                      class={index < 5 ? "lp-node" : "lp-node lp-node-query"}
-                      transform={`translate(${x} ${y})`}
-                    >
-                      <rect width="140" height="68" rx="14" />
-                      <circle cx="16" cy="16" r="3" />
-                      <text class="lp-node-name" x="70" y="30">
-                        {name}
-                      </text>
-                      <text class="lp-node-role" x="70" y="50">
-                        {role}
-                      </text>
-                    </g>
-                  );
-                })
-              }
-            </svg>
-            <ol class="lp-arch-narrow" aria-label={copy.flowLabel}>
-              {
-                copy.flow.map(([name, role], index) => (
-                  <li class={index >= 5 ? "lp-query" : undefined}>
-                    <b>{name}</b>
-                    <span>{role}</span>
-                  </li>
-                ))
-              }
-            </ol>
-            <div class="lp-arch-support" aria-hidden="true">
-              <small>{copy.supportLabel}</small>
-              {
-                copy.support.map(([name, role]) => (
-                  <div>
-                    <b>{name}</b>
-                    <span>{role}</span>
-                  </div>
-                ))
-              }
-            </div>
-            <figcaption class="sr-only">{copy.flowLabel}</figcaption>
-          </figure>
-          <dl class="lp-numbers">
+          <ArchitectureFlow zh={zh} />
+          <dl class="lp-numbers" data-count-group>
             {
-              copy.numbers.map(([value, label]) => (
+              copy.numbers.map(({ value, target, unit, tone, label }, index) => (
                 <div>
                   <dt>{label}</dt>
-                  <dd>{value}</dd>
+                  <dd>
+                    <span
+                      data-count-to={target}
+                      data-count-delay={target !== undefined ? index * 90 : undefined}
+                    >
+                      {value}
+                    </span>
+                    {unit ? (
+                      <span
+                        class:list={["lp-number-unit", tone ? `lp-number-unit-${tone}` : undefined]}
+                      >
+                        {unit}
+                      </span>
+                    ) : null}
+                  </dd>
                 </div>
               ))
             }
@@ -608,8 +505,11 @@ const footerGroups: [string, [string, string][]][] = [
             }
           </ul>
           <p class="lp-footnote">
-            {copy.footnote}
+            <span>{copy.footnote}</span>
             <a href={benchmark}>{copy.method}<ArrowRight size={14} aria-hidden="true" /></a>
+            <a href={`${docs}/self-hosting/architecture/`}
+              >{copy.archDocs}<ArrowRight size={14} aria-hidden="true" /></a
+            >
           </p>
         </div>
       </section>
@@ -634,7 +534,7 @@ const footerGroups: [string, [string, string][]][] = [
       </section>
 
       <section class="lp-section lp-make" aria-labelledby="lp-make-title">
-        <MakeItBetterBackground client:visible={{ rootMargin: "200px" }} />
+        <GlitchBackground className="lp-make-glitch" client:visible={{ rootMargin: "200px" }} />
         <div class="lp-wrap">
           <h2 id="lp-make-title" lang="en">{copy.makeTitle}</h2>
           <p class="lp-sub">{copy.makeLead}</p>
@@ -669,60 +569,21 @@ const footerGroups: [string, [string, string][]][] = [
           }
         </div>
         <div class="lp-footer-bottom">
-          <p data-openrum-build>Release {release} · commit {commit.slice(0, 8)}</p>
-          <a href={otherLanguage} lang={zh ? "en" : "zh-CN"} hreflang={zh ? "en" : "zh-CN"}
-            >{zh ? "English" : "简体中文"}</a
-          >
+          <p>
+            © 2026 OpenRUM Contributors
+            <span class="sr-only" data-openrum-build>
+              Release {release} · commit {commit.slice(0, 8)}
+            </span>
+          </p>
+          <nav class="lp-footer-legal" aria-label={copy.footer.legalAria}>
+            {footerLegal.map(([label, href]) => <a href={href}>{label}</a>)}
+          </nav>
         </div>
       </div>
     </footer>
   </div>
 
   <script>
-    const tabs = [...document.querySelectorAll<HTMLButtonElement>(".lp-tabs [role=tab]")];
-    const indicator = document.querySelector<HTMLElement>(".lp-tabs-indicator");
-    // The selection is one pill that slides to the chosen tab rather than a recoloured tab.
-    const place = (tab: HTMLButtonElement) => {
-      if (!indicator) return;
-      indicator.style.width = `${tab.offsetWidth}px`;
-      indicator.style.transform = `translateX(${tab.offsetLeft}px)`;
-    };
-    const select = (next: HTMLButtonElement) => {
-      place(next);
-      for (const tab of tabs) {
-        const active = tab === next;
-        tab.setAttribute("aria-selected", String(active));
-        tab.tabIndex = active ? 0 : -1;
-        const panel = document.getElementById(tab.getAttribute("aria-controls") || "");
-        if (panel) panel.hidden = !active;
-      }
-      // On narrow screens the tab bar scrolls; keep the chosen tab centred in it.
-      const list = next.parentElement;
-      if (list && list.scrollWidth > list.clientWidth)
-        list.scrollTo({ left: next.offsetLeft - (list.clientWidth - next.offsetWidth) / 2 });
-    };
-    const current = () => tabs.find((tab) => tab.getAttribute("aria-selected") === "true");
-    const initial = current();
-    if (initial && indicator) {
-      place(initial);
-      requestAnimationFrame(() => indicator.classList.add("is-ready"));
-    }
-    window.addEventListener("resize", () => {
-      const tab = current();
-      if (tab) place(tab);
-    });
-    tabs.forEach((tab, index) => {
-      tab.addEventListener("click", () => select(tab));
-      tab.addEventListener("keydown", (event) => {
-        const offset = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-        if (!offset) return;
-        event.preventDefault();
-        const next = tabs[(index + offset + tabs.length) % tabs.length];
-        select(next);
-        next.focus();
-      });
-    });
-
     const reveal = new IntersectionObserver(
       (entries) => {
         for (const entry of entries)
@@ -734,5 +595,99 @@ const footerGroups: [string, [string, string][]][] = [
       { rootMargin: "0px 0px -10% 0px" },
     );
     document.querySelectorAll(".lp-reveal").forEach((element) => reveal.observe(element));
+
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!reducedMotion) {
+      const formatter = new Intl.NumberFormat("en-US");
+      const animateCount = (el: HTMLElement) => {
+        const target = Number(el.dataset.countTo || 0);
+        const delay = Number(el.dataset.countDelay || 0);
+        const duration = 1050;
+        let start = 0;
+
+        const step = (now: number) => {
+          if (!start) start = now;
+          const progress = Math.min((now - start) / duration, 1);
+          const eased = 1 - Math.pow(1 - progress, 4);
+          el.textContent = formatter.format(Math.round(target * eased));
+          if (progress < 1) {
+            requestAnimationFrame(step);
+          } else {
+            el.textContent = formatter.format(target);
+          }
+        };
+
+        el.textContent = "0";
+        window.setTimeout(() => requestAnimationFrame(step), delay);
+      };
+
+      const countObserver = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            entry.target
+              .querySelectorAll<HTMLElement>("[data-count-to]")
+              .forEach((el) => animateCount(el));
+            countObserver.unobserve(entry.target);
+          }
+        },
+        { threshold: 0.35 },
+      );
+
+      document
+        .querySelectorAll<HTMLElement>("[data-count-group]")
+        .forEach((group) => countObserver.observe(group));
+    }
+  </script>
+  <script is:inline>
+    (() => {
+      const root = document.querySelector("[data-hero-carousel]");
+      if (!root) return;
+      const slides = Array.from(root.querySelectorAll("[data-hero-slide]"));
+      const ring = root.querySelector("[data-hero-ring]");
+      if (slides.length < 2) return;
+
+      let current = 0;
+      let timer;
+
+      const restartRing = () => {
+        if (!ring) return;
+        ring.classList.remove("is-running");
+        void ring.getBoundingClientRect();
+        ring.classList.add("is-running");
+      };
+
+      const show = (nextIndex) => {
+        current = (nextIndex + slides.length) % slides.length;
+        for (let i = 0; i < slides.length; i++) {
+          const active = i === current;
+          slides[i].classList.toggle("is-active", active);
+          slides[i].setAttribute("aria-hidden", active ? "false" : "true");
+        }
+        restartRing();
+      };
+
+      const stop = () => {
+        if (timer !== undefined) {
+          window.clearInterval(timer);
+          timer = undefined;
+        }
+        if (ring) ring.classList.remove("is-running");
+      };
+
+      const start = () => {
+        stop();
+        if (document.hidden) return;
+        restartRing();
+        timer = window.setInterval(() => show(current + 1), 5000);
+      };
+
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) stop();
+        else start();
+      });
+
+      start();
+    })();
   </script>
 </PublicLayout>

@@ -35,6 +35,7 @@ func registerRoutes(ctx context.Context, _ *httpx.Router, configuration config.C
 	writerOptions := consumerservice.DefaultClickHouseWriterOptions()
 	writerOptions.FlushInterval = configuration.ConsumerFlushInterval
 	writerOptions.Observer = metrics
+	writerOptions.RecordUsage = true
 	redisClient := redis.NewClient(&redis.Options{Addr: configuration.RedisAddress, ContextTimeoutEnabled: true})
 	writerOptions.ConnectionStatus = ingest.NewRedisConnectionStatus(redisClient)
 	metadataDatabase, err := metadata.OpenPostgres(connectCtx, configuration.PostgresDSN)
@@ -72,7 +73,8 @@ func registerRoutes(ctx context.Context, _ *httpx.Router, configuration config.C
 	for range workerCount {
 		source := consumerservice.NewKafkaMessageSource(configuration.KafkaBrokers, configuration.KafkaEventTopic, "openrum-consumer-v1")
 		consumer := consumerservice.NewConsumer(source, writer, deadLetters,
-			consumerservice.WithMetrics(metrics), consumerservice.WithRetentionPolicies(retentionPolicies),
+			consumerservice.WithMetrics(metrics), consumerservice.WithUsageRecorder(writer),
+			consumerservice.WithRetentionPolicies(retentionPolicies),
 			consumerservice.WithInboundFilters(inboundFilters),
 			consumerservice.WithProcessingRules(processingRules),
 			consumerservice.WithAPICapture(apiCapture))

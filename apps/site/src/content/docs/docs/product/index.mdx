@@ -1,0 +1,116 @@
+---
+title: Features overview
+description: How OpenRUM brings dashboards, error investigation, real-user performance, API monitoring, logs, behavior analytics, alerts and governance into one workflow.
+appliesTo: Alpha
+---
+
+import { CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
+
+OpenRUM stores page views, clicks, custom events, errors, Web Vitals, browser API requests and application logs in one shared event model. When a metric drops or an alert fires, you move straight from the aggregate chart to the affected Session timeline and the underlying Issue without copying IDs across separate tools.
+
+## Typical investigation flow
+
+<Steps>
+
+1. **Spot the anomaly**
+
+   Start from [Dashboards](/docs/product/dashboards/), [Alerts](/docs/product/alerts/) or [Behavior analytics](/docs/product/analytics/) to see which release, route, browser or country moved.
+
+2. **Narrow with shared search**
+
+   Filter Issues, Sessions, APIs, Logs and Events with one consistent [Search syntax](/docs/product/search/) so queries copy cleanly across pages.
+
+3. **Inspect the user timeline**
+
+   Open an affected [Session](/docs/product/investigation/#session-timeline-investigation) to read page views, clicks, slow or failing [API requests](/docs/product/api-monitoring/), [Performance](/docs/product/performance/) vitals and [Logs](/docs/product/logs/) in chronological order.
+
+4. **Triage and close the loop**
+
+   Open the grouped [Issue](/docs/product/investigation/#triaging-issues), inspect the Source Map stack trace, assign an owner and mark it resolved. If it returns in a later release, OpenRUM marks it as regressed automatically.
+
+</Steps>
+
+## Discover and investigate
+
+<CardGrid>
+  <LinkCard
+    title="Dashboards"
+    description="Default overview plus up to 20 personal project dashboards built from a curated, trustworthy metrics catalog."
+    href="/docs/product/dashboards/"
+  />
+  <LinkCard
+    title="Errors, sessions and investigation"
+    description="End-to-end path from anomaly to Session timeline, Source Map stack traces and Issue triage."
+    href="/docs/product/investigation/"
+  />
+  <LinkCard
+    title="Performance"
+    description="Weighted Core Web Vitals score ring, route-level drill-down, release markers and slow-session links."
+    href="/docs/product/performance/"
+  />
+  <LinkCard
+    title="API monitoring"
+    description="Normalized endpoint latency, failure rates, request samples and opt-in header/body capture."
+    href="/docs/product/api-monitoring/"
+  />
+  <LinkCard
+    title="Logs"
+    description="Structured application logs correlated with sessions, users and trace context."
+    href="/docs/product/logs/"
+  />
+  <LinkCard
+    title="Search syntax"
+    description="One filter syntax shared by Logs, Issues, Sessions, Events and API monitoring."
+    href="/docs/product/search/"
+  />
+</CardGrid>
+
+## Behavior analytics
+
+<CardGrid>
+  <LinkCard
+    title="Analytics model"
+    description="How page views, navigations, clicks and custom events turn into dimensions, metrics and query budgets."
+    href="/docs/product/analytics/"
+  />
+  <LinkCard
+    title="Custom events & instrumentation"
+    description="Event payload contract, naming rules, ui.click schema and recipes for common product questions."
+    href="/docs/product/analytics/custom-events/"
+  />
+  <LinkCard
+    title="Funnels, paths and retention"
+    description="Session funnels, session-start path trees and weekly anonymous-visitor retention cohorts."
+    href="/docs/product/analytics/explorations/"
+  />
+  <LinkCard
+    title="Compared with GA4"
+    description="Feature-by-feature comparison and the three intentional differences to know before migrating."
+    href="/docs/product/analytics/ga4/"
+  />
+</CardGrid>
+
+## Alerts, governance and access
+
+<CardGrid>
+  <LinkCard
+    title="Alerts & notification channels"
+    description="Threshold rules on errors, APIs and LCP P75 delivered to Feishu/Lark cards or signed Webhooks."
+    href="/docs/product/alerts/"
+  />
+  <LinkCard
+    title="Project settings"
+    description="Environments, DSNs, Source Map upload tokens, sampling, retention, URL normalization and scrubbing."
+    href="/docs/product/project-settings/"
+  />
+  <LinkCard
+    title="Rate limits & inbound filters"
+    description="Two-layer edge rate limiting plus dry-run and drop filters for bots, extensions and known noise."
+    href="/docs/product/rate-limits/"
+  />
+  <LinkCard
+    title="Organizations, roles & members"
+    description="Instance vs. Organization scopes, four-tier RBAC, invitations, open registration and account controls."
+    href="/docs/product/organizations-and-projects/"
+  />
+</CardGrid>

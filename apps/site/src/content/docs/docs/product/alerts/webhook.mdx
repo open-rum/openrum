@@ -1,0 +1,101 @@
+---
+title: Receive alerts via Webhook
+description: Receive HMAC-SHA256 signed JSON alert payloads on your own HTTPS service and verify request authenticity.
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
+
+A Webhook channel sends every alert as a signed JSON `POST` request to your HTTPS endpoint. Use it to open tickets, trigger on-call paging tools, or bridge OpenRUM alerts into chat tools without a native channel yet.
+
+## Add a Webhook channel
+
+<Steps>
+
+1. **Open Notification channels**
+
+   As an Organization **Owner** or **Admin**, open **Settings → Notification channels** and select **Webhook**.
+
+2. **Configure URL and signing secret**
+
+   Enter a **public HTTPS URL** and a signing secret of at least **16 characters**. Private, loopback and link-local addresses are rejected both when saving and when delivering.
+
+3. **Send a test request and link to a rule**
+
+   Keep test delivery enabled on save to verify your endpoint returns a `2xx` response, then attach the channel to any rule on your project's **Alerts** page.
+
+</Steps>
+
+## Request format
+
+OpenRUM sends an HTTP `POST` with `Content-Type: application/json` and two signature headers:
+
+| Header | Value |
+| --- | --- |
+| `X-OpenRUM-Timestamp` | Unix timestamp in seconds |
+| `X-OpenRUM-Signature` | `v1=` followed by the hex-encoded HMAC-SHA256 of `${timestamp}.${rawBody}` using your signing secret |
+
+```json title="alert-payload.json"
+{
+  "id": "0b6f…",
+  "kind": "alert",
+  "title": "Error rate spike",
+  "message": "Error rate ≥ threshold (last 5 minutes)",
+  "severity": "critical",
+  "projectId": "5d2c…",
+  "deepLink": "https://rum.example.com/projects/5d2c…/issues?environment=production&from=…&to=…",
+  "occurredAt": "2026-09-29T10:00:00Z",
+  "alert": {
+    "ruleName": "Error rate spike",
+    "projectName": "Web",
+    "environment": "production",
+    "metric": "error_rate",
+    "comparator": "gte",
+    "value": 3.5,
+    "threshold": 2,
+    "unit": "percent",
+    "windowMinutes": 5
+  }
+}
+```
+
+<Aside type="note" title="Test payloads and retries">
+  Test messages set `"kind": "test"` and omit the `alert` object. Return any `2xx` status code to acknowledge receipt; on `429` or `5xx` responses, OpenRUM retries up to **3 attempts** total.
+</Aside>
+
+## Verify the signature
+
+Always compute the HMAC over the **exact raw request body** (before JSON parsing), compare signatures in constant time, and reject timestamps older than 5 minutes to prevent replay attacks:
+
+```js title="verify-openrum.mjs"
+import crypto from "node:crypto";
+
+export function verifyOpenRUM(rawBody, headers, secret) {
+  const timestamp = headers["x-openrum-timestamp"];
+  const signature = headers["x-openrum-signature"] ?? "";
+  if (Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false;
+
+  const expected =
+    "v1=" + crypto.createHmac("sha256", secret).update(`${timestamp}.${rawBody}`).digest("hex");
+
+  return (
+    signature.length === expected.length &&
+    crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))
+  );
+}
+```
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Alerts overview"
+    description="Review rule conditions, cooldown periods and delivery history."
+    href="/docs/product/alerts/"
+  />
+  <LinkCard
+    title="Connect Feishu / Lark"
+    description="Send interactive alert cards directly to Feishu or Lark group chats."
+    href="/docs/product/alerts/feishu/"
+  />
+</CardGrid>

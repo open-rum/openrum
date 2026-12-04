@@ -48,3 +48,42 @@ func TestSessionHavingUsesWebVitalEvents(t *testing.T) {
 		t.Fatalf("expected poor vital filter to use web_vital events, got %q", clause)
 	}
 }
+
+func TestBuildSessionListQueryUsesRollupUnlessEventFilterPresent(t *testing.T) {
+	from := time.Date(2026, 9, 4, 10, 30, 0, 0, time.UTC)
+	to := from.Add(time.Hour)
+	base := SessionFilters{
+		ProjectID: uuid.New(), From: from, To: to,
+		Environment: "production", Release: "2.18.0", Browser: "Chrome",
+		Signal: "poor_vital", MinimumEvents: 3, MinimumDuration: 60, Limit: 50, Page: 1,
+	}
+	rollupQuery, rollupArgs := buildSessionListQuery(base, "latest")
+	if !strings.Contains(rollupQuery, "FROM session_metrics_1h") {
+		t.Fatalf("expected session_metrics_1h query, got %s", rollupQuery)
+	}
+	if !rollupArgs[1].(time.Time).Equal(from.Truncate(time.Hour)) {
+		t.Fatalf("expected hour-truncated bucket lower bound, got %v", rollupArgs[1])
+	}
+	if !strings.Contains(rollupQuery, "sum(poor_vitals)>0") {
+		t.Fatalf("expected rollup poor_vital predicate, got %s", rollupQuery)
+	}
+
+	twoPhase, _ := buildSessionListQuery(SessionFilters{
+		ProjectID: base.ProjectID, From: from, To: to,
+		Environment: "production", Signal: "error", Limit: 50, Page: 1,
+	}, "latest")
+	if !strings.Contains(twoPhase, "session_id IN (") {
+		t.Fatalf("expected two-phase Top-K rollup query, got %s", twoPhase)
+	}
+
+	for _, rawCase := range []SessionFilters{
+		{ProjectID: base.ProjectID, From: from, To: to, Route: "/checkout", Limit: 50, Page: 1},
+		{ProjectID: base.ProjectID, From: from, To: to, Search: "timeout", Limit: 50, Page: 1},
+		{ProjectID: base.ProjectID, From: from, To: to, Query: "event:checkout.submit", Limit: 50, Page: 1},
+	} {
+		rawQuery, _ := buildSessionListQuery(rawCase, "latest")
+		if !strings.Contains(rawQuery, "FROM rum_events") {
+			t.Fatalf("expected raw rum_events fallback for %+v, got %s", rawCase, rawQuery)
+		}
+	}
+}

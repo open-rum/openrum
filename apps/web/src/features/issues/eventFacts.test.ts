@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import type { EventDetail } from "@/lib/api/issues";
+import { eventFacts, formatRelativeOffset } from "./eventFacts";
+
+describe("formatRelativeOffset", () => {
+  const errorAt = "2026-12-03T10:00:00.000Z";
+
+  it("formats sub-second, second, and minute deltas before and after the error", () => {
+    expect(formatRelativeOffset("2026-12-03T10:00:00.200Z", errorAt)).toBe("报错同时");
+    expect(formatRelativeOffset("2026-12-03T09:59:59.600Z", errorAt)).toBe("报错同时");
+    expect(formatRelativeOffset("2026-12-03T09:59:57.600Z", errorAt)).toBe("报错前 2.4s");
+    expect(formatRelativeOffset("2026-12-03T09:59:45.000Z", errorAt)).toBe("报错前 15s");
+    expect(formatRelativeOffset("2026-12-03T09:57:40.000Z", errorAt)).toBe("报错前 2m 20s");
+    expect(formatRelativeOffset("2026-12-03T10:00:01.500Z", errorAt)).toBe("报错后 1.5s");
+    expect(formatRelativeOffset("2026-12-03T10:02:00.000Z", errorAt)).toBe("报错后 2m");
+  });
+
+  it("returns empty string for invalid timestamps", () => {
+    expect(formatRelativeOffset("not-a-date", errorAt)).toBe("");
+  });
+});
+
+describe("eventFacts", () => {
+  it("formats deviceType and country into localized labels", () => {
+    const facts = Object.fromEntries(
+      eventFacts({
+        eventId: "e1",
+        projectId: "p1",
+        sessionId: "s1",
+        pageId: "pg1",
+        timestamp: "2026-12-03T10:00:00Z",
+        receivedAt: "2026-12-03T10:00:01Z",
+        environment: "production",
+        pageUrl: "https://shop.example/checkout",
+        route: "/checkout",
+        deviceType: "mobile",
+        country: "CN",
+        browser: "Chrome",
+        browserVersion: "131",
+        errorType: "TypeError",
+        errorMessage: "boom",
+        fingerprint: "v1:a",
+        fingerprintVersion: 1,
+        handled: false,
+        breadcrumbs: [],
+        ingestFlags: [],
+        availability: { stack: true, breadcrumbs: true, visitor: false, release: false },
+        relatedApis: [],
+      } as EventDetail),
+    );
+    expect(facts["设备"]).toBe("手机 / Mobile");
+    expect(facts["国家 / 地区"]).toContain("中国");
+    expect(facts["浏览器"]).toBe("Chrome 131");
+  });
+});

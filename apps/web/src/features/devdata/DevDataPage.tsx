@@ -171,8 +171,8 @@ export function DevDataQuickEntry({
             variant="outline"
             size="icon-lg"
             className="fixed right-[max(1.5rem,env(safe-area-inset-right))] bottom-[max(1.5rem,env(safe-area-inset-bottom))] z-40 rounded-full shadow-lg"
-            aria-label="造数据"
-            title={busy ? "测试数据处理中 · 点击查看" : "添加测试数据（仅开发环境）"}
+            aria-label="测试数据生成器"
+            title={busy ? "测试数据生成中 · 点击查看" : "生成测试数据（仅开发环境）"}
           >
             {busy ? (
               <span className="loading loading-spinner loading-sm" aria-hidden="true" />
@@ -185,16 +185,16 @@ export function DevDataQuickEntry({
       <DialogContent className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
         <DialogHeader className="shrink-0 border-b border-base-300 p-6 pr-12">
           <DialogTitle>
-            添加测试数据 <Badge variant="outline">仅开发环境</Badge>
+            生成测试数据 <Badge variant="outline">仅开发环境</Badge>
           </DialogTitle>
-          <DialogDescription>为当前项目添加示例数据，体验图表和列表。</DialogDescription>
+          <DialogDescription>为当前项目生成示例数据，体验图表和列表。</DialogDescription>
         </DialogHeader>
         {form ?? (
           <div className="p-6">
             <EmptyState
               icon={DatabaseIcon}
               title="尚未创建项目"
-              description="先创建项目，再添加测试数据。"
+              description="先创建项目，再生成测试数据。"
             />
           </div>
         )}
@@ -247,8 +247,8 @@ export function DevDataPage() {
   return (
     <ConsolePage width="wide">
       <ConsolePageHeader
-        title="添加测试数据"
-        description="为当前项目添加示例数据，体验图表和列表。"
+        title="生成测试数据"
+        description="为当前项目生成示例数据，体验图表和列表。"
       />
       {organizations.error || projects.error ? (
         <AsyncError
@@ -625,7 +625,7 @@ export function DevDataForm({
               </details>
               {blocked ? (
                 <Alert variant="destructive">
-                  <AlertTitle>当前不能添加测试数据</AlertTitle>
+                  <AlertTitle>当前不能生成测试数据</AlertTitle>
                   <AlertDescription>
                     {project.status !== "active"
                       ? "项目已停止，请先在项目设置启用。"
@@ -701,7 +701,7 @@ export function DevDataForm({
             onClick={() => generate.mutate()}
           >
             <PlayIcon data-icon="inline-start" />
-            添加测试数据
+            生成测试数据
           </Button>
         )}
       </div>

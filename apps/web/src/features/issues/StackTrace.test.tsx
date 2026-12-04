@@ -130,7 +130,9 @@ describe("StackTrace source map guidance", () => {
       within(note)
         .getByRole("link", { name: /上传 Source Map/ })
         .getAttribute("href"),
-    ).toBe("/settings/project/project-1/sourcemaps?release=web%401.2.3&dist=browser");
+    ).toBe(
+      "/settings/project/project-1/sourcemaps?release=web%401.2.3&dist=browser&url=https%3A%2F%2Fcdn.example.com%2Fassets%2Fvendor.js&line=1&column=7",
+    );
   });
 
   it("shows each unmapped frame's own failure reason", () => {

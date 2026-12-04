@@ -28,6 +28,10 @@ Browser SDK 默认排除 query、body、header、Cookie 与输入框原始值。
 
 管理 API 不会回传 Secret。环境托管凭证只读；可选托管值使用外部主密钥做信封加密。审计记录包含 Request ID 与不含 body 的摘要。
 
+## 产品版本检查
+
+在 `OPENRUM_UPDATE_CHECK_ENABLED` 保持默认 `true` 时，API 会定期向 GitHub（`api.github.com`）查询是否有更新的 Product 版本（`v*`）以便实例 Owner / Admin 在控制台看到温和的升级提示，并在未设置 `OPENRUM_DOCS_URL` 时读取仓库主页以保持控制台文档链接有效。请求只携带标准 `Accept` 与 `User-Agent: openrum/<version>`，不会发送 Instance 地址、项目、事件或账号数据。结果缓存在进程内存与 Redis。隔离网络或策略禁止外联时，设置 `OPENRUM_UPDATE_CHECK_ENABLED=false`（或 Helm `config.updateCheckEnabled: false`），并可通过 `OPENRUM_DOCS_URL` 指定自建文档地址。离线或限流时静默降级，不会阻塞控制台。
+
 ## 头像与第三方请求
 
 除了一处例外，Console 的所有资源都从你自己的 Instance 加载：这个例外是人们可以在 **Account** 里选择的生成头像。显示这类头像时，查看者的浏览器会请求公共服务 [DiceBear](https://www.dicebear.com/) 的 `https://api.dicebear.com`，因此 DiceBear 能看到查看者的 IP 地址和头像的随机种子。种子不是由姓名或邮箱派生的，请求也不带 Referer，所以不会泄露你的 Instance 地址。所用风格的许可证均为 CC0。

@@ -1,17 +1,27 @@
 import { Link } from "@tanstack/react-router";
-import { ChevronsUpDown, LogOut, Moon, Settings, Sun, UserRound } from "lucide-react";
+import {
+  BookOpen,
+  ExternalLink,
+  LogOut,
+  MessageSquareWarning,
+  Moon,
+  Settings,
+  Shield,
+  Sun,
+  UserRound,
+} from "lucide-react";
 import { UserAvatar } from "@/components/account/UserAvatar";
-import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useTheme } from "@/components/theme/ThemeProvider";
+import { formatDisplayVersion, isUpdateDismissed, type SystemVersion } from "@/lib/api/version";
+import { docsUrl } from "@/lib/docs";
 
 type AccountMenuProps = {
   userId: string;
@@ -19,10 +29,18 @@ type AccountMenuProps = {
   /** Profile picture reference, see lib/avatar.ts. */
   avatar?: string;
   email: string;
+  /** Active organization label shown beneath the display name on the trigger. */
+  organizationName?: string;
+  /** Active project ID used by the Settings links when a project is selected. */
+  settingsProjectId?: string;
   signingOut: boolean;
   onSignOut: () => void;
   /** Instance administrators reach system settings from here. */
   showInstanceSettings?: boolean;
+  /** Running Product version and docs base URL from GET /api/v1/system/version. */
+  version?: SystemVersion;
+  /** Opens the shared feedback dialog that prepares a GitHub Issue. */
+  onOpenFeedback?: () => void;
 };
 
 export function AccountMenu({
@@ -30,89 +48,166 @@ export function AccountMenu({
   displayName,
   avatar,
   email,
+  organizationName,
+  settingsProjectId,
   signingOut,
   onSignOut,
   showInstanceSettings = false,
+  version,
+  onOpenFeedback,
 }: AccountMenuProps) {
   const { theme, setTheme } = useTheme();
+  const displayVersion = version ? formatDisplayVersion(version.currentVersion) : null;
+  const docsHref = docsUrl("", "zh", version?.docsUrl);
+  const subtitle = organizationName?.trim() || email;
+  const showUpgradeHint =
+    showInstanceSettings &&
+    Boolean(version?.updateAvailable && version.latestVersion) &&
+    !isUpdateDismissed(version?.latestVersion);
+
+  const settingsLinkProps = settingsProjectId
+    ? ({
+        to: "/settings/project/$projectId/general",
+        params: { projectId: settingsProjectId },
+      } as const)
+    : ({ to: "/settings/account" } as const);
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" className="account-menu__trigger" aria-label="打开账户菜单">
-          <UserAvatar
-            className="account-menu__avatar"
-            size="sm"
-            userId={userId}
-            name={displayName}
-            avatar={avatar}
-          />
-          <span className="account-menu__identity">
-            <strong>{displayName}</strong>
-          </span>
-          <ChevronsUpDown data-icon="inline-end" aria-hidden="true" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        className="account-menu__content"
-        side="top"
-        align="start"
-        sideOffset={8}
-      >
-        <DropdownMenuLabel className="account-menu__label">
-          <strong>{displayName}</strong>
-          <span>{email}</span>
-        </DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuGroup>
-          <DropdownMenuItem asChild>
-            <Link to="/account">
-              <UserRound />
-              Account
-            </Link>
-          </DropdownMenuItem>
-          {showInstanceSettings ? (
+    <div className="account-menu__bar">
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button type="button" className="account-menu__trigger" aria-label="打开账户菜单">
+            <UserAvatar
+              className="account-menu__avatar"
+              size="sm"
+              userId={userId}
+              name={displayName}
+              avatar={avatar}
+            />
+            <span className="account-menu__identity">
+              <strong>{displayName}</strong>
+              {subtitle ? <span>{subtitle}</span> : null}
+            </span>
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          className="account-menu__content"
+          side="top"
+          align="start"
+          sideOffset={8}
+        >
+          <DropdownMenuGroup>
             <DropdownMenuItem asChild>
-              <Link to="/settings/instance">
+              <Link {...settingsLinkProps}>
                 <Settings />
-                系统设置
+                设置
               </Link>
             </DropdownMenuItem>
-          ) : null}
-        </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <div className="account-menu__appearance" role="group" aria-label="外观">
-          <span>外观</span>
-          <div className="account-menu__theme-options">
-            {(
-              [
-                ["light", Sun, "亮色模式"],
-                ["dark", Moon, "暗色模式"],
-              ] as const
-            ).map(([value, Icon, label]) => (
-              <button
-                key={value}
-                type="button"
-                className="account-menu__theme-button"
-                data-active={theme === value}
-                aria-label={label}
-                aria-pressed={theme === value}
-                title={label}
-                onClick={() => setTheme(value)}
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
+            <DropdownMenuItem asChild>
+              <Link to="/account">
+                <UserRound />
+                Account
+              </Link>
+            </DropdownMenuItem>
+            {showInstanceSettings ? (
+              <DropdownMenuItem asChild>
+                <Link to="/settings/instance">
+                  <Shield />
+                  系统设置
+                </Link>
+              </DropdownMenuItem>
+            ) : null}
+            <DropdownMenuItem asChild>
+              <a href={docsHref} target="_blank" rel="noreferrer">
+                <BookOpen />
+                <span>Docs</span>
+                <ExternalLink
+                  className="ml-auto size-3.5 text-base-content/50"
+                  aria-hidden="true"
+                />
+              </a>
+            </DropdownMenuItem>
+            {onOpenFeedback ? (
+              <DropdownMenuItem
+                onSelect={(event) => {
+                  event.preventDefault();
+                  onOpenFeedback();
+                }}
               >
-                <Icon aria-hidden="true" />
-              </button>
-            ))}
+                <MessageSquareWarning />
+                Feedback
+              </DropdownMenuItem>
+            ) : null}
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+          <div className="account-menu__appearance" role="group" aria-label="外观">
+            <span>外观</span>
+            <div className="account-menu__theme-options">
+              {(
+                [
+                  ["light", Sun, "亮色模式"],
+                  ["dark", Moon, "暗色模式"],
+                ] as const
+              ).map(([value, Icon, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  className="account-menu__theme-button"
+                  data-active={theme === value}
+                  aria-label={label}
+                  aria-pressed={theme === value}
+                  title={label}
+                  onClick={() => setTheme(value)}
+                >
+                  <Icon aria-hidden="true" />
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
-        <DropdownMenuSeparator />
-        <DropdownMenuGroup>
-          <DropdownMenuItem variant="destructive" disabled={signingOut} onSelect={onSignOut}>
-            <LogOut />
-            {signingOut ? "正在退出…" : "退出登录"}
-          </DropdownMenuItem>
-        </DropdownMenuGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
+          {displayVersion ? (
+            <>
+              <DropdownMenuSeparator />
+              {showUpgradeHint ? (
+                <DropdownMenuItem asChild>
+                  <Link to="/settings/instance" className="account-menu__version-item">
+                    <span>版本</span>
+                    <span className="account-menu__version-value">
+                      <span className="tabular-nums">{displayVersion}</span>
+                      <span className="badge badge-soft badge-info badge-xs">可升级</span>
+                    </span>
+                  </Link>
+                </DropdownMenuItem>
+              ) : (
+                <div
+                  className="account-menu__version-item"
+                  aria-label={`当前版本 ${displayVersion}`}
+                >
+                  <span>版本</span>
+                  <span className="account-menu__version-value tabular-nums">{displayVersion}</span>
+                </div>
+              )}
+            </>
+          ) : null}
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
+            <DropdownMenuItem variant="destructive" disabled={signingOut} onSelect={onSignOut}>
+              <LogOut />
+              {signingOut ? "正在退出…" : "退出登录"}
+            </DropdownMenuItem>
+          </DropdownMenuGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <Link
+        {...settingsLinkProps}
+        className="account-menu__settings-link"
+        aria-label="设置"
+        title="设置"
+      >
+        <Settings className="size-4" aria-hidden="true" />
+      </Link>
+    </div>
   );
 }

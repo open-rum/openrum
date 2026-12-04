@@ -109,7 +109,7 @@ export async function uploadSourceMaps(
   const logger = options.logger ?? console;
   if (auth.kind === "session")
     logger.warn(
-      "OpenRUM: sessionCookie/csrfToken authentication is deprecated. Create a Source Map upload token under Settings → Project → Onboarding and pass it as `token` or OPENRUM_UPLOAD_TOKEN.",
+      "OpenRUM: sessionCookie/csrfToken authentication is deprecated. Create a Source Map upload token under Settings → Project → Source Map and pass it as `token` or OPENRUM_UPLOAD_TOKEN.",
     );
 
   const output = resolve(options.outDir ?? "dist");
@@ -336,7 +336,7 @@ function describeFailure(error: unknown, options: OpenRUMSourceMapOptions): stri
     case "OBJECT_STORAGE_UNAVAILABLE":
       return `${message}; object storage is configured but failing, retry later or ask an Instance administrator${suffix}`;
     case "INVALID_UPLOAD_TOKEN":
-      return `${message}; the upload token is invalid or revoked, create a new one under Settings → Project → Onboarding${suffix}`;
+      return `${message}; the upload token is invalid or revoked, create a new one under Settings → Project → Source Map${suffix}`;
     default:
       return `${message}${suffix}`;
   }
@@ -413,6 +413,6 @@ export function validateOptions(options: OpenRUMSourceMapOptions): Auth {
   if (options.sessionCookie && options.csrfToken)
     return { kind: "session", cookie: options.sessionCookie, csrf: options.csrfToken };
   throw new Error(
-    "OpenRUM Source Map upload requires an upload token: pass `token` or set OPENRUM_UPLOAD_TOKEN. Create one in Settings → Project → Onboarding → Source Map upload tokens.",
+    "OpenRUM Source Map upload requires an upload token: pass `token` or set OPENRUM_UPLOAD_TOKEN. Create one in Settings → Project → Source Map → Source Map upload tokens.",
   );
 }

@@ -1,4 +1,4 @@
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { ArrowDownIcon, NetworkIcon } from "lucide-react";
@@ -39,7 +39,7 @@ import { searchErrorFrom } from "@/lib/api/search";
 import { ApiFilterBar } from "./ApiFilters";
 import { ApiOverview } from "./ApiOverview";
 import { MockDataNotice } from "@/components/dev/MockDataNotice";
-import { MockDataContext } from "@/components/dev/mockData";
+import { MOCK_DATA_AVAILABLE, MockDataContext, useDevMockState } from "@/components/dev/mockData";
 import { mockAPIs } from "./mockApis";
 
 export function ApisPage() {
@@ -76,7 +76,12 @@ function ProjectAPIs({ project }: { project: Project }) {
     [project.id, search],
   );
   // Preview data lives in this page's state only: it is gone on reload (development builds).
-  const [mock, setMock] = useState(false);
+  const {
+    enabled: mock,
+    setEnabled: setMock,
+    hidden: mockHidden,
+    setHidden: setMockHidden,
+  } = useDevMockState();
   const query = useQuery({
     queryKey: [
       mock ? "apis-mock" : "apis",
@@ -93,7 +98,8 @@ function ProjectAPIs({ project }: { project: Project }) {
       filters.q,
       filters.sort,
     ],
-    queryFn: ({ signal }) => (mock ? Promise.resolve(mockAPIs(filters)) : getAPIs(filters, signal)),
+    queryFn: ({ signal }) =>
+      MOCK_DATA_AVAILABLE && mock ? Promise.resolve(mockAPIs(filters)) : getAPIs(filters, signal),
     // Selecting an endpoint only adds `detail` to the response: the list,
     // summary, trend and facets are computed without the singular method and
     // url. Without this the changed key has no cache entry, so the page falls
@@ -132,7 +138,12 @@ function ProjectAPIs({ project }: { project: Project }) {
           title="API 监控"
           description="按标准化 endpoint 比较请求量、失败分类与延迟分位。"
         />
-        <MockDataNotice enabled={mock} onChange={setMock} />
+        <MockDataNotice
+          enabled={mock}
+          onChange={setMock}
+          hidden={mockHidden}
+          onHide={() => setMockHidden(true)}
+        />
         <ConsoleFilterBar
           primary={
             <ApiFilterBar

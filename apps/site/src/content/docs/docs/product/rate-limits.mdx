@@ -1,0 +1,126 @@
+---
+title: Rate limits
+description: Configure Project ingest request limits, understand 429 responses and operate Redis-backed overload protection.
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
+
+OpenRUM enforces rate limits at the Ingest edge so one traffic spike cannot saturate an entire self-hosted Instance. The main product control is the **Project Rate Limit**: a single requests-per-second boundary shared across all DSNs and Environments in a Project.
+
+Configure it under **Project settings → Data management → Rate limits** (`/settings/project/<id>/quota`). Owners and Admins can edit overrides and strategy; other roles have read-only access.
+
+## What is counted
+
+Limits count **HTTP Ingest requests per second**, not Events. One request can carry up to **100 Events**, so a 5,000 requests/second limit is not equivalent to 500,000 Events/second of validated end-to-end throughput—actual capacity depends on envelope size, Kafka acknowledgement latency, Consumer throughput and ClickHouse writes.
+
+Every DSN and Environment in a Project shares the same limit, keeping the Project as the cost boundary—meaning a noisy `staging` or `test` Environment can consume headroom needed by `production`.
+
+## Two protection layers
+
+| Layer | Current default | Scope | When it runs |
+| --- | ---: | --- | --- |
+| **Edge IP limit** | 1,000 requests/s | Resolved client IP | Before DSN authentication |
+| **Project Rate Limit** | 5,000 requests/s | One Project | After DSN and Origin checks, before reading the request body |
+
+Project overrides accept `1` to `1,000,000` requests/second; clearing the override restores inheritance from the Instance default shown in the Console.
+
+<Aside type="caution" title="Configure trusted proxy CIDRs behind Ingress or reverse proxies">
+  The edge IP limit runs before a request is tied to a Project. If you deploy behind Kubernetes Ingress or another reverse proxy without declaring trusted proxy CIDRs, every browser collapses onto the gateway's single IP. See [Kubernetes and Helm](/docs/self-hosting/kubernetes/#declare-your-edge-or-the-per-ip-limit-becomes-one-shared-limit).
+</Aside>
+
+## Choose an over-limit strategy
+
+### Exact reject
+
+Requests pass within each one-second fixed window until the cap is hit; subsequent requests receive `429`. This enforces an exact boundary, but a burst can cut active Sessions in half.
+
+### Stable caller sampling
+
+Over-limit requests are thinned by a stable caller hash so each caller tends to pass or be shed as a whole, preserving more complete Sessions and comparable rates. Because decisions are probabilistic per caller, a single window can admit up to **2×** the configured limit.
+
+<Aside type="note" title="Overload protection vs. regular SDK sampling">
+  Rate limiting protects your Instance during unexpected surges. For steady-state volume reduction, configure **Project settings → Data management → Sampling** and monitor the result in **Usage statistics**.
+</Aside>
+
+## HTTP response contract
+
+Throttled requests receive:
+
+```http title="429-response.http"
+HTTP/1.1 429 Too Many Requests
+Retry-After: 1
+X-OpenRUM-RateLimit-Scope: project
+X-OpenRUM-RateLimit-Limit: 5000
+```
+
+- `X-OpenRUM-RateLimit-Scope` is `ip` or `project`; `X-OpenRUM-RateLimit-Limit` reports the active ceiling.
+- Project-scoped rejections expose these headers via CORS for browser diagnostics; pre-authentication IP rejections lack trusted Project context and may not expose CORS headers.
+- The Browser SDK queues `429` batches and honors `Retry-After`, smoothing short spikes—but the queue is bounded and cannot absorb sustained overload indefinitely.
+
+## Redis and multiple Ingest replicas
+
+When Redis is healthy, all Ingest replicas share fixed one-second counters. If Redis becomes unavailable, each Ingest replica falls back to a local counter at **half** the configured limit so individual processes remain protected—though the cluster-wide ceiling is no longer exact and scales with replica count.
+
+Treat Redis unavailability as degraded enforcement and follow the [Redis runbook](/docs/self-hosting/redis/) to restore shared counting.
+
+## Size a Project limit
+
+Use production-like traffic measurements rather than demo traffic:
+
+```text
+required request rate = peak Events/second ÷ average Events/request
+configured limit = required request rate ÷ target utilization
+```
+
+For example, `24,000` peak Events/second averaging `8` Events/request needs `3,000` requests/second; at `75%` target utilization, start load testing around `4,000` requests/second. Keep headroom for reconnect storms and Release rollouts, and validate against [Capacity planning](/docs/self-hosting/capacity/).
+
+## Troubleshooting sustained 429 responses
+
+<Steps>
+
+1. **Inspect scope and request ID**
+
+   Read `X-OpenRUM-RateLimit-Scope` and `X-Request-ID` on the rejected response.
+
+2. **For `ip` scope, check proxy forwarding**
+
+   Verify trusted-proxy CIDR configuration so multiple browsers are not collapsing onto one gateway IP.
+
+3. **For `project` scope, inspect traffic shape**
+
+   Check for duplicate SDK initialization, client retry loops, a suddenly noisy non-production Environment or a drop in average Events per request.
+
+4. **Check Redis and real backend headroom before raising the limit**
+
+   Recover Redis shared counting if degraded, and verify Kafka, Consumer and ClickHouse capacity before raising the Project cap.
+
+</Steps>
+
+## Current limitations
+
+- Project-level rate-limit hit counts and historical trends are not yet persisted; the Console shows only whether the most recent recorded Ingest rejection was `RATE_LIMITED` (do not read usage totals as rate-limit hits).
+- The Instance Project default and edge IP ceiling are code defaults rather than editable Instance Settings.
+- Environments share the Project cap without per-Environment reservations.
+- Enforcement uses one-second fixed windows rather than a configurable token bucket.
+- Alerts cannot yet trigger on sustained rate-limit rejections.
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Project settings"
+    description="Review adjacent Sampling, Usage statistics and Origin allowlist controls."
+    href="/docs/product/project-settings/"
+  />
+  <LinkCard
+    title="Capacity planning"
+    description="Validate your chosen request ceiling against measured Ingest and ClickHouse capacity."
+    href="/docs/self-hosting/capacity/"
+  />
+  <LinkCard
+    title="Redis runbook"
+    description="Recover shared rate-limit counters when Redis is degraded."
+    href="/docs/self-hosting/redis/"
+  />
+</CardGrid>

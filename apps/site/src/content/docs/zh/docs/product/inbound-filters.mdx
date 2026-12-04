@@ -1,0 +1,99 @@
+---
+title: 入站过滤
+description: 先用「仅计数」评估命中影响，再安全丢弃机器人流量、浏览器扩展错误、本机页面与自定义通配符噪声。
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+
+入站过滤用于决定哪些遥测数据不应进入项目存储。按项目在**项目设置 → 数据管理 → 入站过滤**（`/settings/project/<id>/filters`）中配置。
+
+所有规则默认均为**关闭**：从未配置过该页面的项目会保留全部事件，OpenRUM 版本升级也绝不会静默开启任何过滤规则。
+
+## 三种状态：关闭、仅计数、丢弃
+
+每条内置类别与自定义规则都具备三种状态：
+
+| 状态 | 写入 ClickHouse？ | 计入过滤指标？ | 用途 |
+| --- | --- | --- | --- |
+| **关闭（Off）** | 是 | 否 | 规则不生效 |
+| **仅计数（Count only）** | 是 | 是 | 在不丢失真实数据的前提下精确衡量规则命中量 |
+| **丢弃（Drop）** | 否 | 是 | 将命中事件排除在存储之外 |
+
+<Aside type="tip" title="新规则务必先从「仅计数」开始">
+  直接切到**丢弃**意味着只有在数据已经丢失后，你才会发现规则写得过宽。建议先以**仅计数**观察一天，确认命中量符合预期后再切为**丢弃**。
+</Aside>
+
+## 内置类别
+
+### 机器人流量（Bot traffic）
+
+匹配标识爬虫或无头浏览器的 User-Agent。开启前需注意两点：
+
+- **不执行 JS 的爬虫本就不会出现：** 不跑 JavaScript 的爬虫不会触发浏览器 SDK；真正进入 OpenRUM 的是执行页面渲染的爬虫（如 Googlebot）与无头浏览器。
+- **无头浏览器会被算作机器人：** Playwright 与 Puppeteer 均会被标记为机器人。如果你的拨测脚本或 E2E 回归也上报到同一项目，开启丢弃后会一并过滤掉这些数据。
+
+### 浏览器扩展错误（Browser extension errors）
+
+匹配堆栈指向浏览器扩展协议（`chrome-extension://` 及 Firefox / Safari 对应协议）的错误——这类噪声源自用户本地安装的插件，并非你的应用代码问题。
+
+### 本机页面（Localhost pages）
+
+匹配 `localhost`、回环地址、`.local` 域名及链路本地地址。
+
+<Aside type="note" title="私有内网 IP 段刻意未列入其中">
+  `10.0.0.0/8`、`192.168.0.0/16` 等 RFC 1918 私有网段**不包含**在「本机页面」类别中，因为许多自托管团队会在内网环境中监控公司内部业务系统。
+</Aside>
+
+## 自定义规则
+
+每个项目最多可配置 **50 条自定义规则**，每条规则对单个字段执行不区分大小写的通配符匹配：
+
+| 字段 | 匹配对象 |
+| --- | --- |
+| **错误标题** | Issues 列表中展示的错误类型与消息，例如 `TypeError: undefined is not a function` |
+| **堆栈帧 URL** | 错误堆栈中每一帧的脚本 URL（逐帧独立匹配） |
+| **页面 URL** | 经归一化处理后的页面 URL（动态 ID 已替换，如 `/orders/:id`） |
+| **Release** | Release 版本标识 |
+
+### 使用通配符而非正则表达式
+
+`*` 是唯一的通配符，可匹配任意字符序列；除非显式加上 `*`，否则默认隐式锚定首尾：
+
+```text
+ResizeObserver loop*          匹配 "ResizeObserver loop limit exceeded"
+*vendor/analytics.js*         匹配来自该脚本的任意堆栈帧
+https://staging.*             匹配任意 staging 主机上的页面
+canary-*                      匹配 canary-1、canary-17 等版本
+```
+
+OpenRUM 刻意不在此处引入正则：服务端 RE2 不支持回溯（无前瞻或反向引用），而浏览器 `RegExp` 会发生回溯，遇到恶意或低效模式可能卡死移动设备。单一通配符语义能在两端保持完全一致。
+
+## 执行位置与生效延迟
+
+- **Consumer 是唯一权威：** 每条入站事件都会在 Consumer 中接受完整规则集的评估，不受浏览器端 SDK 版本差异影响。
+- **浏览器 SDK 提前丢弃（仅用于省流）：** SDK 只会下发两端输入完全一致的严格子集——仅包含处于**丢弃**状态的规则（不下发「仅计数」，确保指标计数准确），且不包含**机器人流量**（依赖服务端 UA 解析）与**页面 URL** 规则（依赖服务端归一化结果）。
+- **生效时间：** 保存规则会递增 SDK 配置版本号。Consumer 约在 **30 秒**内拉取更新，浏览器端约在 **5 分钟**内刷新。
+
+## 查看过滤计数与适用边界
+
+运维人员可通过 Prometheus 指标 `openrum_consumer_filtered_total`（按 `reason` 与 `mode` 维度标注）查看实例级过滤总量。只有 `enforced` 丢弃会实际移除事件，从而保证 [Kafka 运维手册](/zh/docs/self-hosting/kafka/) 中的对账恒等式（`已接收 = 已写入 + 死信 + 强制丢弃`）精确成立。机器人标记同时写入事件字段供项目级查询，详见 [入站标记](/zh/docs/reference/ingest-flags/)。
+
+<Aside type="caution" title="入站过滤不是抗攻击防护">
+  入站过滤运行在 Consumer 阶段——此时请求已通过 Ingest、消耗了速率限制配额并写入 Kafka。边缘防护请使用 [速率限制](/zh/docs/product/rate-limits/)、Origin 白名单与包体上限，详见 [威胁模型](/zh/docs/self-hosting/security/threat-model/)。
+</Aside>
+
+## 下一步
+
+<CardGrid>
+  <LinkCard
+    title="项目设置"
+    description="管理相邻的 URL 归一化、隐私脱敏与采样设置。"
+    href="/zh/docs/product/project-settings/"
+  />
+  <LinkCard
+    title="速率限制"
+    description="在流量消耗 Kafka 与 Consumer 容量前守住 Ingest 边缘。"
+    href="/zh/docs/product/rate-limits/"
+  />
+</CardGrid>

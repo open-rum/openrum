@@ -1,0 +1,99 @@
+---
+title: Inbound filters
+description: Measure impact in count-only mode before dropping bots, browser extension errors, localhost traffic and custom noise.
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+
+Inbound filters decide which telemetry should be kept out of your project's data. Configure them per project under **Project settings → Data management → Inbound filters** (`/settings/project/<id>/filters`).
+
+Everything starts **off**: projects that never touch this page retain all events, and OpenRUM upgrades never turn filters on silently.
+
+## Three states: Off, Count only, Drop
+
+Every built-in category and custom rule has three states:
+
+| State | Stored in ClickHouse? | Counted in metrics? | Purpose |
+| --- | --- | --- | --- |
+| **Off** | Yes | No | Rule is inactive |
+| **Count only** | Yes | Yes | Measure exact match volume before discarding any real data |
+| **Drop** | No | Yes | Exclude matching events from storage |
+
+<Aside type="tip" title="Always start new rules in Count only">
+  Switching straight to **Drop** means you only discover an overly broad pattern after data is already gone. Run new rules in **Count only** for a day first, verify the hit rate, then switch to **Drop**.
+</Aside>
+
+## Built-in categories
+
+### Bot traffic
+
+Matches User-Agents identifying crawlers or headless browsers. Two nuances matter before enabling:
+
+- **Non-JS crawlers never appear anyway:** Crawlers that do not execute JavaScript never run the Browser SDK; traffic that actually reaches OpenRUM comes from Chrome-rendering crawlers (such as Googlebot) and headless browsers.
+- **Headless browsers count as bots:** Playwright and Puppeteer runs are tagged as bots, so dropping bot traffic also excludes your synthetic uptime probes or E2E suites if they report into the same project.
+
+### Browser extension errors
+
+Matches errors whose stack trace points to browser extension schemes (`chrome-extension://`, plus Firefox and Safari equivalents)—noise thrown by user extensions that your code cannot fix.
+
+### Localhost pages
+
+Matches `localhost`, loopback addresses, `.local` hostnames and link-local addresses.
+
+<Aside type="note" title="Private RFC 1918 ranges are intentionally kept">
+  Internal addresses such as `10.0.0.0/8` and `192.168.0.0/16` are **not** included in Localhost pages, because self-hosted teams frequently monitor internal intranet apps on private networks.
+</Aside>
+
+## Custom rules
+
+Define up to **50 custom rules** per project, each matching one field with a case-insensitive wildcard pattern:
+
+| Field | What it matches |
+| --- | --- |
+| **Error title** | Error type and message as displayed in the Issues list, e.g. `TypeError: undefined is not a function` |
+| **Stack frame URL** | Each frame URL in the stack trace independently |
+| **Page URL** | Normalized page URL (with ID segments replaced, e.g. `/orders/:id`) |
+| **Release** | Release identifier |
+
+### Wildcards, not regular expressions
+
+`*` matches any sequence of characters and is the only metacharacter. Patterns are implicitly anchored at both ends unless `*` is added:
+
+```text
+ResizeObserver loop*          matches "ResizeObserver loop limit exceeded"
+*vendor/analytics.js*         matches any stack frame from that script
+https://staging.*             matches pages on any staging host
+canary-*                      matches canary-1, canary-17, etc.
+```
+
+OpenRUM deliberately avoids regex here: server-side RE2 has no backtracking (no lookahead assertions or backreferences), whereas browser `RegExp` backtracks and can freeze mobile devices on catastrophic patterns. A single wildcard has identical semantics on both sides.
+
+## Where rules run and propagation timing
+
+- **Consumer is the authority:** Every incoming event is evaluated against the full rule set in the Consumer, independent of client SDK version.
+- **Browser SDK early drop (bandwidth optimization only):** The SDK receives only the strict subset it can evaluate with identical inputs—rules in **Drop** state only (never Count only, so counts stay accurate), excluding **Bot traffic** (server UA parsing) and **Page URL** rules (server-side normalized URLs).
+- **Propagation:** Saving bumps the SDK config version. The Consumer picks up changes within about **30 seconds**; browsers refresh within about **5 minutes**.
+
+## Reading filter counts and operational scope
+
+Operators can inspect instance-wide hit totals via the Prometheus metric `openrum_consumer_filtered_total` labeled by `reason` and `mode`. Only `enforced` drops remove events, keeping [Kafka runbook](/docs/self-hosting/kafka/) reconciliation exact (`accepted = written + dead-lettered + enforced drops`). Bot flags are also stored on events for project-level queries—see [Ingest flags](/docs/reference/ingest-flags/).
+
+<Aside type="caution" title="Inbound filters are not abuse protection">
+  Filtering runs in the Consumer—after requests pass Ingest, spend rate-limit quota and land in Kafka. Use [Rate limits](/docs/product/rate-limits/), Origin allowlists and payload caps to defend the edge. See [Threat model](/docs/self-hosting/security/threat-model/).
+</Aside>
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Project settings"
+    description="Manage adjacent URL normalization, privacy scrubbing and sampling settings."
+    href="/docs/product/project-settings/"
+  />
+  <LinkCard
+    title="Rate limits"
+    description="Protect the Ingest edge before traffic consumes Kafka and Consumer capacity."
+    href="/docs/product/rate-limits/"
+  />
+</CardGrid>

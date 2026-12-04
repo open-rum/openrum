@@ -36,6 +36,7 @@ type ClickHouseWriterOptions struct {
 	AttemptTimeout   time.Duration
 	Observer         ClickHouseBatchObserver
 	ConnectionStatus ingest.ConnectionStatusRecorder
+	RecordUsage      bool
 }
 
 type ClickHouseBatchObserver interface {
@@ -221,6 +222,7 @@ func (writer *BufferedClickHouseWriter) insertWithRetry(parent context.Context, 
 			if writer.options.Observer != nil {
 				writer.options.Observer.ObserveClickHouseBatch(len(events), time.Since(started), nil)
 			}
+			writer.recordAcceptedUsage(parent, token, events)
 			writer.markQueryable(parent, events)
 			return nil
 		}
@@ -299,20 +301,25 @@ func eventBatchToken(events []event.CanonicalEvent) string {
 func estimateEventsBytes(events []event.CanonicalEvent) int {
 	total := 0
 	for _, current := range events {
-		total += 512 + len(current.PageURL) + len(current.PageURLNormalized) + len(current.Title) +
-			len(current.ErrorMessage) + len(current.ErrorStack) + len(current.APIURLNormalized) + len(current.LogMessage) + len(current.LogLogger) +
-			len(current.APIRequestBody) + len(current.APIResponseBody)
-		for key, value := range current.Attributes {
+		total += estimateEventBytes(current)
+	}
+	return total
+}
+
+func estimateEventBytes(current event.CanonicalEvent) int {
+	total := 512 + len(current.PageURL) + len(current.PageURLNormalized) + len(current.Title) +
+		len(current.ErrorMessage) + len(current.ErrorStack) + len(current.APIURLNormalized) + len(current.LogMessage) + len(current.LogLogger) +
+		len(current.APIRequestBody) + len(current.APIResponseBody)
+	for key, value := range current.Attributes {
+		total += len(key) + len(value)
+	}
+	for _, headers := range []map[string]string{current.APIRequestHeaders, current.APIResponseHeaders} {
+		for key, value := range headers {
 			total += len(key) + len(value)
 		}
-		for _, headers := range []map[string]string{current.APIRequestHeaders, current.APIResponseHeaders} {
-			for key, value := range headers {
-				total += len(key) + len(value)
-			}
-		}
-		for _, breadcrumb := range current.Breadcrumbs {
-			total += len(breadcrumb)
-		}
+	}
+	for _, breadcrumb := range current.Breadcrumbs {
+		total += len(breadcrumb)
 	}
 	return total
 }

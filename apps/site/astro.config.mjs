@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "astro/config";
 import react from "@astrojs/react";
 import starlight from "@astrojs/starlight";
@@ -32,6 +33,23 @@ export default defineConfig({
   site,
   output: "static",
   integrations: [
+    {
+      name: "openrum:isolate-vite-cache",
+      hooks: {
+        "astro:config:setup"({ command, config, updateConfig }) {
+          if (command === "dev") return;
+          // `astro check` / `astro sync` / `astro build` spawn a temporary Vite server
+          // under NODE_ENV=production. Keeping their cache separate prevents them from
+          // overwriting `astro dev`'s `node_modules/.vite/` with production React stubs
+          // (`exports.jsxDEV = void 0`).
+          updateConfig({
+            vite: {
+              cacheDir: fileURLToPath(new URL(`./node_modules/.vite-${command}/`, config.root)),
+            },
+          });
+        },
+      },
+    },
     react(),
     starlight({
       title: "OpenRUM",
@@ -217,6 +235,11 @@ export default defineConfig({
           translations: { zh: "功能", "zh-CN": "功能" },
           items: [
             {
+              slug: "docs/product",
+              label: "Overview",
+              translations: { zh: "概览", "zh-CN": "概览" },
+            },
+            {
               label: "Discover and investigate",
               translations: { zh: "发现与排查", "zh-CN": "发现与排查" },
               collapsed: true,
@@ -286,6 +309,7 @@ export default defineConfig({
             { slug: "docs/reference/ingest-responses" },
             { slug: "docs/reference/http-api" },
             { slug: "docs/reference/helm-values" },
+            { slug: "docs/reference/benchmarks" },
           ],
         },
       ],

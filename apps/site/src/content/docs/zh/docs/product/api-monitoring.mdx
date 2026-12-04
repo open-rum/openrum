@@ -1,0 +1,103 @@
+---
+title: API 监控
+description: 在会话与问题上下文中追踪浏览器 fetch/XHR 延迟、失败率、单条请求样本，以及按端点开启的头与请求/响应体采集。
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
+
+API Request 事件自动记录浏览器发起的 `fetch` 和 `XMLHttpRequest` 的耗时与失败信号。因为与页面浏览、错误共用同一份事件数据，你可以把接口异常直接追溯到受影响的会话与 Issue。
+
+## 端点列表与核心指标
+
+**API** 页面按**归一化后的端点**聚合请求（借助项目的 URL 归一化规则，将动态 ID 归并为稳定的路由模板，例如 `/orders/:id`）：
+
+- **请求量与失败率：** 每个端点的总请求数、失败数和失败占比。
+- **延迟分位数：** 展示 P50、P75 与 P95 耗时，长尾变慢一目了然。
+- **结果构成趋势：** 按时间拆分成功、4xx、5xx 与网络失败的占比与变化。
+- **搜索与筛选：** 支持使用统一[搜索语法](/zh/docs/product/search/)按 `endpoint`、`method`、`route` 和 `release` 筛选列表。
+
+<Aside type="note" title="4xx 不计入 API 失败">
+  OpenRUM 将 **网络层失败与 5xx 响应**定义为 API 失败；客户端 4xx 响应会在结果构成图中单独统计，避免正常的表单校验或鉴权拒绝造成失败率误报。
+</Aside>
+
+## 端点详情与关联排查
+
+点击列表中的任意端点打开详情抽屉，可进一步查看：
+
+- **趋势与维度拆分：** 查看该端点的耗时、失败率趋势，以及按 Route 和 Release 的分布。
+- **单条请求样本：** 检视具体的慢请求或失败请求（方法、状态码、耗时、所在页面和版本）。
+- **跨页跳转：** 从失败样本一键跳转到对应的[会话时间线](/zh/docs/product/investigation/#会话时间线排查)，还原用户触发请求前的操作以及是否连带引发了未捕获 Issue。
+
+## 默认隐私保护
+
+默认情况下，Browser SDK 会自动遵守以下隐私边界：
+
+- 入库前自动移除请求 URL 中的查询参数
+- 永远不读取、不保存 Cookie
+- 自动排除 OpenRUM 自身的 Ingest 上报地址
+- 除非项目 Owner 或 Admin 为某个端点显式开启规则，否则**不会读取任何 HTTP Header 或请求/响应体**
+
+完整边界参见[安全与隐私默认值](/zh/docs/self-hosting/security/privacy/)。
+
+## 请求头、响应头和请求/响应体
+
+`content-type`、`etag`、`cache-control`、`x-request-id` 等 Header（以及必要时的脱敏载荷）常常能直接解释接口变慢或失败的原因。它们**默认关闭**，按 API 端点单独开启。
+
+<Steps>
+
+1. **打开 API 头信息设置**
+
+   进入**项目设置 → 数据管理 → API 头信息**（`/settings/project/<id>/api-capture`），或在请求详情中点击**管理头信息采集**——后者会自动为你正在查看的端点预填一条规则。
+
+2. **配置端点匹配与采集项**
+
+   选择 HTTP 方法（或任意方法），填写 API 监控中显示的归一化端点（例如 `https://api.example.com/orders/:id`，其中 `:id` 匹配单个标识符段，`*` 匹配一类端点），列出要记录的请求头和响应头名称，并按需独立勾选是否记录请求体、响应体或两者。
+
+3. **保存并等待生效**
+
+   仅 **Owner** 和 **Admin** 可修改规则。Consumer 约 **30 秒**内拉取新配置，浏览器约 **5 分钟**内刷新；只记录生效之后发生的请求。
+
+</Steps>
+
+### 服务端边界与安全限制
+
+已记录的 Header 和请求/响应体展示在单条请求样本的**详情 → 附加信息**中，JSON 会自动缩进排版，发生脱敏或截断时会明确标注。
+
+| 保护项 | 行为说明 |
+| --- | --- |
+| **权威校验点** | **Consumer 是最终权威**：即使客户端上报了规则之外的头或体，服务端也只保留已生效规则显式列出的内容 |
+| **永不采集的敏感头** | 任何凭证或客户端地址类头均不可配置——忽略大小写和连字符后包含 `auth`、`cookie`、`token`、`secret`、`password`、`passwd`、`api-key`、`access-key`、`session`、`csrf`、`xsrf`、`signature`、`credential`、`forwarded-for`、`real-ip`、`client-ip`、`email`、`phone` 的头一律拒绝 |
+| **Header 尺寸上限** | 单条请求最多保留 20 个 Header，名称 ≤ 64 字节，值 ≤ 256 字节 |
+| **支持的 Body 类型** | 仅读取文本、JSON 和表单载荷；永不读取 `FormData`、`Blob`、二进制缓冲区或流 |
+| **Body 尺寸上限** | 超过 **64 KB** 的载荷跳过读取并记为 `[omitted: ...]`（避免不完整 JSON 无法按字段脱敏）；保留下来的载荷在脱敏后截断至 **4 KB** 并标注 `…[truncated]` |
+| **保留期与可见性** | 已存储的 Header 和 Body 在请求发生 **3 天后自动删除**（短于事件本身保留期），项目内所有成员均可查看 |
+
+<Aside type="caution" title="谨慎开启请求/响应体采集">
+  请求/响应体是 SDK 能采集到的最敏感内容。虽然浏览器端和 Consumer 都会对密码、令牌、邮箱、手机号、银行卡号等字段执行 `[REDACTED]` 脱敏，但自由文本无法保证 100% 清洗干净。建议仅在仅靠 Header 不足以定位问题的特定接口上临时开启。参见[按 API 开启的 Header 与请求体采集](/zh/docs/self-hosting/security/privacy/#按-api-开启的-header-与请求体采集)。
+</Aside>
+
+## 接下来
+
+<CardGrid>
+  <LinkCard
+    title="错误、会话与问题排查"
+    description="从失败的 API 样本进入对应会话时间线与关联 Issue。"
+    href="/zh/docs/product/investigation/"
+  />
+  <LinkCard
+    title="项目设置"
+    description="配置 URL 归一化规则，让动态路径稳定聚合为清晰端点。"
+    href="/zh/docs/product/project-settings/"
+  />
+  <LinkCard
+    title="告警"
+    description="当项目 API 失败率超过阈值时自动通知值班群或 Webhook。"
+    href="/zh/docs/product/alerts/"
+  />
+  <LinkCard
+    title="Browser SDK"
+    description="查看 fetch/XHR 自动采集与采样相关配置项。"
+    href="/zh/docs/sdk/browser/"
+  />
+</CardGrid>

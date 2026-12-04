@@ -1,8 +1,13 @@
-/** Console themes: the public-site amber theme alongside daisyUI’s built-in themes. */
+/** Console themes: custom brand themes alongside daisyUI’s built-in themes. */
 export const DAISY_THEMES = [
   "light",
   "dark",
+  "amber-light",
   "amber-dark",
+  "coral-light",
+  "coral-dark",
+  "lime-light",
+  "lime-dark",
   "cupcake",
   "bumblebee",
   "emerald",
@@ -44,6 +49,8 @@ export type DaisyTheme = (typeof DAISY_THEMES)[number];
 export const DARK_DAISY_THEMES: ReadonlySet<DaisyTheme> = new Set([
   "dark",
   "amber-dark",
+  "coral-dark",
+  "lime-dark",
   "synthwave",
   "halloween",
   "forest",
@@ -63,6 +70,15 @@ export function isDaisyTheme(value: string | null): value is DaisyTheme {
   return DAISY_THEMES.includes(value as DaisyTheme);
 }
 
+const THEME_LABELS: Partial<Record<DaisyTheme, string>> = {
+  "amber-light": "Amber Light",
+  "amber-dark": "Amber Dark",
+  "coral-light": "Coral Light",
+  "coral-dark": "Coral Dark",
+  "lime-light": "Lime Light",
+  "lime-dark": "Lime Dark",
+};
+
 export function themeLabel(theme: string): string {
-  return theme === "amber-dark" ? "Amber Dark" : theme;
+  return THEME_LABELS[theme as DaisyTheme] ?? theme;
 }

@@ -189,19 +189,29 @@ func (repository *IssuesRepository) List(ctx context.Context, requested IssueFil
 	where, arguments := issueWhere(filters)
 	// The trend sort compares the range's second half with its first: the Issues growing most.
 	middle := filters.From.Add(filters.To.Sub(filters.From) / 2)
+	stackSelect := "'' AS error_stack_value"
+	usesRawEvents := issueUsesRawEvents(filters)
+	if filters.RowDetails {
+		if usesRawEvents {
+			stackSelect = "argMax(error_stack, timestamp) AS error_stack_value"
+		} else {
+			stackSelect = "argMaxMerge(error_stack) AS error_stack_value"
+		}
+	}
 	query := `SELECT fingerprint, max(fingerprint_version) AS fingerprint_version_value, argMaxMerge(error_type) AS error_type_value, argMaxMerge(error_message) AS issue_title,
   uniqCombined64Merge(events) AS event_count, uniqCombined64Merge(users) AS user_count, uniqCombined64Merge(sessions) AS session_count,
   minMerge(first_seen) AS first_seen_at, maxMerge(last_seen) AS last_seen_at,
-  toInt64(uniqCombined64MergeIf(events, bucket >= ?)) - toInt64(uniqCombined64MergeIf(events, bucket < ?)) AS trend_delta
+  toInt64(uniqCombined64MergeIf(events, bucket >= ?)) - toInt64(uniqCombined64MergeIf(events, bucket < ?)) AS trend_delta,
+  ` + stackSelect + `
 FROM issue_metrics_5m WHERE ` + where + `
 GROUP BY fingerprint`
-	usesRawEvents := issueUsesRawEvents(filters)
 	if usesRawEvents {
 		where, arguments = issueEventWhere(filters)
 		query = `SELECT fingerprint, max(fingerprint_version) AS fingerprint_version_value, argMax(error_type, timestamp) AS error_type_value, argMax(error_message, timestamp) AS issue_title,
   uniqCombined64(event_id) AS event_count, uniqCombined64If(anonymous_user_id, anonymous_user_id != '') AS user_count,
   uniqCombined64(session_id) AS session_count, min(timestamp) AS first_seen_at, max(timestamp) AS last_seen_at,
-  toInt64(uniqCombined64If(event_id, timestamp >= ?)) - toInt64(uniqCombined64If(event_id, timestamp < ?)) AS trend_delta
+  toInt64(uniqCombined64If(event_id, timestamp >= ?)) - toInt64(uniqCombined64If(event_id, timestamp < ?)) AS trend_delta,
+  ` + stackSelect + `
 FROM rum_events WHERE ` + where + `
 GROUP BY fingerprint`
 	}
@@ -260,7 +270,7 @@ GROUP BY fingerprint`
 	if err != nil {
 		return IssuePage{}, fmt.Errorf("query issues: %w", err)
 	}
-	candidates, err := scanIssueCandidates(rows)
+	candidates, err := scanIssueCandidates(rows, filters.RowDetails)
 	if err != nil {
 		return IssuePage{}, err
 	}
@@ -383,9 +393,9 @@ GROUP BY fingerprint`, arguments...)
 	return nil
 }
 
-// fillRowDetails gives each listed Issue a dense trend on one shared grid and the place its
-// latest event failed. Both use the list's own filters, so a row's line and location agree with
-// its counts; the user filter is the exception, because rollups do not keep user IDs.
+// fillRowDetails gives each listed Issue a dense trend on one shared grid using the list's own
+// rollup filters so a row's sparkline agrees with its counts. Culprit stacks are already read
+// in the main candidate query from issue_metrics_5m (or rum_events when raw filters apply).
 func (repository *IssuesRepository) fillRowDetails(ctx context.Context, filters IssueFilters, issues []IssueSummary) (time.Duration, error) {
 	interval := ConsoleSeriesInterval(filters.To.Sub(filters.From), 5*time.Minute)
 	if len(issues) == 0 {
@@ -435,24 +445,7 @@ GROUP BY fingerprint, point`, minutes, where, in), append(arguments, fingerprint
 		return 0, err
 	}
 	_ = rows.Close()
-
-	eventWhere, eventArguments := issueEventWhere(filters)
-	stacks, err := repository.database.QueryContext(ctx, fmt.Sprintf(`SELECT fingerprint, argMax(error_stack, timestamp)
-FROM rum_events WHERE %s AND fingerprint IN (%s) GROUP BY fingerprint`, eventWhere, in), append(eventArguments, fingerprints...)...)
-	if err != nil {
-		return 0, fmt.Errorf("query issue culprits: %w", err)
-	}
-	defer func() { _ = stacks.Close() }()
-	for stacks.Next() {
-		var fingerprint, stack string
-		if err := stacks.Scan(&fingerprint, &stack); err != nil {
-			return 0, fmt.Errorf("scan issue culprit: %w", err)
-		}
-		if row, ok := index[fingerprint]; ok {
-			issues[row].Culprit = culpritFromStack(stack)
-		}
-	}
-	return interval, stacks.Err()
+	return interval, nil
 }
 
 func (repository *IssuesRepository) Trend(ctx context.Context, requested IssueFilters, fingerprint string) ([]IssueTrendPoint, error) {
@@ -528,21 +521,18 @@ GROUP BY bucket ORDER BY bucket`, minutes, where), arguments...)
 	}
 	_ = rows.Close()
 
-	distributionQuery := `SELECT dimension, value, events FROM (
-  SELECT 'error_type' AS dimension, if(error_type = '', 'unknown', error_type) AS value, uniqCombined64(event_id) AS events
-  FROM rum_events WHERE ` + where + ` GROUP BY value
-  UNION ALL
-  SELECT 'page' AS dimension, if(route = '', if(page_url_normalized = '', 'unknown', page_url_normalized), route) AS value, uniqCombined64(event_id) AS events
-  FROM rum_events WHERE ` + where + ` GROUP BY value
-  UNION ALL
-  SELECT 'country' AS dimension, if(country = '', 'unknown', toString(country)) AS value, uniqCombined64(event_id) AS events
-  FROM rum_events WHERE ` + where + ` GROUP BY value
-) ORDER BY dimension, events DESC, value LIMIT 7 BY dimension`
-	distributionArguments := make([]any, 0, len(arguments)*3)
-	for range 3 {
-		distributionArguments = append(distributionArguments, arguments...)
-	}
-	distributionRows, err := repository.database.QueryContext(ctx, distributionQuery, distributionArguments...)
+	distributionQuery := `SELECT tupleElement(pair, 1) AS dimension, tupleElement(pair, 2) AS value, uniqCombined64(event_id) AS events
+FROM rum_events
+ARRAY JOIN [
+  ('error_type', if(error_type = '', 'unknown', error_type)),
+  ('page', if(route = '', if(page_url_normalized = '', 'unknown', page_url_normalized), route)),
+  ('country', if(country = '', 'unknown', toString(country)))
+] AS pair
+WHERE ` + where + `
+GROUP BY dimension, value
+ORDER BY dimension, events DESC, value
+LIMIT 7 BY dimension`
+	distributionRows, err := repository.database.QueryContext(ctx, distributionQuery, arguments...)
 	if err != nil {
 		return IssueOverview{}, fmt.Errorf("query issue overview distribution: %w", err)
 	}
@@ -574,15 +564,21 @@ GROUP BY bucket ORDER BY bucket`, minutes, where), arguments...)
 
 func (repository *IssuesRepository) readFacets(ctx context.Context, filters IssueFilters) (IssueFacets, error) {
 	where, arguments := issueWhere(filters)
-	query := `SELECT dimension, value, uniqCombined64Merge(events), uniqCombined64Merge(users) FROM (` +
-		facetSelect("environment", where) + ` UNION ALL ` + facetSelect("release", where) + ` UNION ALL ` +
-		facetSelect("browser", where) + ` UNION ALL ` + facetSelect("device_type", where) + ` UNION ALL ` + facetSelect("country", where) +
-		`) GROUP BY dimension, value ORDER BY dimension, uniqCombined64Merge(events) DESC, value LIMIT 100 BY dimension`
-	allArguments := make([]any, 0, len(arguments)*5)
-	for range 5 {
-		allArguments = append(allArguments, arguments...)
-	}
-	rows, err := repository.database.QueryContext(ctx, query, allArguments...)
+	query := `SELECT tupleElement(pair, 1) AS dimension, tupleElement(pair, 2) AS value,
+  uniqCombined64Merge(events) AS event_count, uniqCombined64Merge(users) AS user_count
+FROM issue_metrics_5m
+ARRAY JOIN [
+  ('environment', toString(environment)),
+  ('release', release),
+  ('browser', toString(browser)),
+  ('device_type', toString(device_type)),
+  ('country', toString(country))
+] AS pair
+WHERE ` + where + `
+GROUP BY dimension, value
+ORDER BY dimension, event_count DESC, value
+LIMIT 100 BY dimension`
+	rows, err := repository.database.QueryContext(ctx, query, arguments...)
 	if err != nil {
 		return IssueFacets{}, fmt.Errorf("query issue facets: %w", err)
 	}
@@ -610,10 +606,6 @@ func (repository *IssuesRepository) readFacets(ctx context.Context, filters Issu
 		}
 	}
 	return facets, rows.Err()
-}
-
-func facetSelect(dimension, where string) string {
-	return fmt.Sprintf(`SELECT '%s' AS dimension, %s AS value, events, users FROM issue_metrics_5m WHERE %s`, dimension, dimension, where)
 }
 
 type issueCursor struct {
@@ -692,7 +684,7 @@ func issueAgeQuery(filters IssueFilters, inner string, arguments []any, cursor *
 	}
 	query := `SELECT c.fingerprint, c.fingerprint_version_value, c.error_type_value, c.issue_title, c.event_count,
   c.user_count, c.session_count, if(a.age_fingerprint = '', c.first_seen_at, least(c.first_seen_at, a.earliest)) AS first_seen_value,
-  c.last_seen_at, c.trend_delta
+  c.last_seen_at, c.trend_delta, c.error_stack_value
 FROM (` + inner + `) AS c
 LEFT JOIN (SELECT fingerprint AS age_fingerprint, minMerge(first_seen) AS earliest FROM issue_metrics_5m
   WHERE project_id = ? AND bucket >= ? AND bucket < ?` + environment + ` GROUP BY fingerprint) AS a
@@ -776,16 +768,20 @@ func issueEventWhere(filters IssueFilters) (string, []any) {
 	return strings.Join(clauses, " AND "), arguments
 }
 
-func scanIssueCandidates(rows *sql.Rows) ([]IssueSummary, error) {
+func scanIssueCandidates(rows *sql.Rows, includeCulprit bool) ([]IssueSummary, error) {
 	defer func() { _ = rows.Close() }()
 	issues := make([]IssueSummary, 0)
 	for rows.Next() {
 		var issue IssueSummary
+		var errorStack string
 		if err := rows.Scan(&issue.Fingerprint, &issue.FingerprintVersion, &issue.ErrorType, &issue.Title,
-			&issue.Events, &issue.Users, &issue.Sessions, &issue.FirstSeenAt, &issue.LastSeenAt, &issue.trendDelta); err != nil {
+			&issue.Events, &issue.Users, &issue.Sessions, &issue.FirstSeenAt, &issue.LastSeenAt, &issue.trendDelta, &errorStack); err != nil {
 			return nil, fmt.Errorf("scan issue: %w", err)
 		}
 		issue.FirstSeenAt, issue.LastSeenAt = issue.FirstSeenAt.UTC(), issue.LastSeenAt.UTC()
+		if includeCulprit {
+			issue.Culprit = culpritFromStack(errorStack)
+		}
 		issues = append(issues, issue)
 	}
 	return issues, rows.Err()

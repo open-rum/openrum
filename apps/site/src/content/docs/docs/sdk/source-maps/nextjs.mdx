@@ -30,18 +30,19 @@ token](/docs/sdk/source-maps/#create-an-upload-token) and store it as the CI sec
    import type { NextConfig } from "next";
 
    const config: NextConfig = {
-     productionBrowserSourceMaps: true,
+     productionBrowserSourceMaps: Boolean(process.env.OPENRUM_UPLOAD_TOKEN),
    };
 
    export default config;
    ```
 
-   ```json title="package.json"
-   {
-     "scripts": {
-       "build": "next build && openrum sourcemaps upload --out-dir .next/static --url-prefix _next/static/"
-     }
-   }
+   Only enabling `productionBrowserSourceMaps` when `OPENRUM_UPLOAD_TOKEN` is set keeps local
+   `next build` clean and ensures browser `.map` files are emitted only in CI runs that upload and
+   delete them. In CI, run the CLI immediately after `next build` and before packaging or deploying:
+
+   ```sh
+   pnpm exec next build
+   pnpm exec openrum sourcemaps upload --out-dir .next/static --url-prefix _next/static/
    ```
 
    The CLI reads `OPENRUM_BASE_URL`, `OPENRUM_PROJECT_ID`, `OPENRUM_RELEASE` and
@@ -94,7 +95,9 @@ token](/docs/sdk/source-maps/#create-an-upload-token) and store it as the CI sec
 
    ```yaml title=".github/workflows/deploy.yml"
    - name: Build and upload Source Maps
-     run: pnpm build
+     run: |
+       pnpm build
+       pnpm exec openrum sourcemaps upload --out-dir .next/static --url-prefix _next/static/
      env:
        OPENRUM_BASE_URL: https://rum.example.com
        OPENRUM_PROJECT_ID: <your-project-id>

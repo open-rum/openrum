@@ -1,13 +1,11 @@
 import {
   Bell,
   ChartPieSlice,
-  CaretRight,
   CaretUpDown,
   Gauge,
   ListBullets,
   Pulse,
   SidebarSimple,
-  Sliders,
   SquaresFour,
   WarningCircle,
   UsersThree,
@@ -33,6 +31,8 @@ import {
 import { listOrganizations, listProjects, type Project } from "@/lib/api/projects";
 import { storagePressureQueryOptions } from "@/lib/api/storagePressure";
 import { getConnectionStatus } from "@/lib/api/client";
+import { systemVersionQueryOptions } from "@/lib/api/version";
+import { setRuntimeDocsUrl } from "@/lib/docs";
 import { logout, sessionQueryOptions } from "@/lib/auth/session";
 import { rememberProject, selectProject } from "@/lib/projects/currentProject";
 import { AppShell } from "./AppShell";
@@ -43,6 +43,7 @@ import { isSdkDataRoute } from "@/features/onboarding/sdkDataRoute";
 import { DevDataDialogContext, type DevDataDialogRequest } from "@/features/devdata/devDataDialog";
 
 const ProjectSdkGate = lazy(() => import("@/features/onboarding/ProjectSdkGate"));
+const FeedbackDialog = lazy(() => import("@/components/feedback/FeedbackDialog"));
 
 const SIDEBAR_STORAGE_KEY = "openrum-sidebar-collapsed";
 const DevDataQuickEntry = import.meta.env.DEV
@@ -130,6 +131,7 @@ export function App() {
       !isSecondaryNavigationPath(window.location.pathname) &&
       window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === "true",
   );
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const { projectId: routeProjectId } = useParams({ strict: false }) as { projectId?: string };
   const pathname = useRouterState({
     select: (state) => state.resolvedLocation?.pathname ?? state.location.pathname,
@@ -155,6 +157,10 @@ export function App() {
     refetchInterval: (query) => (query.state.data?.sdkConnected === false ? 3_000 : 30_000),
   });
   const storagePressureQuery = useQuery(storagePressureQueryOptions());
+  const systemVersionQuery = useQuery(systemVersionQueryOptions());
+  useEffect(() => {
+    setRuntimeDocsUrl(systemVersionQuery.data?.docsUrl);
+  }, [systemVersionQuery.data?.docsUrl]);
   const analysisContext = useAnalysisContextState(project, isAnalysisRoute(pathname));
   const currentEnvironment = formatEnvironmentLabel(analysisContext?.environment);
   const settingsActive = isSecondaryNavigationPath(pathname);
@@ -221,6 +227,7 @@ export function App() {
           statusBar={
             <AppStatusBar
               dataDelayed={isPipelineDelayed(connectionStatusQuery.data)}
+              onOpenFeedback={() => setFeedbackOpen(true)}
               context={
                 analysisContext &&
                 isAnalysisRoute(pathname) &&
@@ -357,10 +364,10 @@ export function App() {
               </div>
 
               <div className="sidebar__footer">
-                <nav className="sidebar__utility-nav" aria-label="设置与快捷入口">
+                <nav className="sidebar__utility-nav" aria-label="快捷入口">
                   <SidebarTooltip label="组织用量" enabled={sidebarCollapsed}>
                     <Link
-                      className="nav-item nav-item--utility"
+                      className="nav-item"
                       to="/usage"
                       activeProps={{ className: "is-active" }}
                       aria-label="组织用量"
@@ -369,40 +376,6 @@ export function App() {
                       <span>组织用量</span>
                     </Link>
                   </SidebarTooltip>
-                  <SidebarTooltip label="设置" enabled={sidebarCollapsed}>
-                    {project ? (
-                      <Link
-                        className="nav-item nav-item--utility"
-                        to="/settings/project/$projectId/general"
-                        params={{ projectId: project.id }}
-                        aria-label="设置"
-                      >
-                        <Sliders size={17} />
-                        <span>设置</span>
-                        <CaretRight
-                          className="nav-item__next"
-                          size={14}
-                          weight="bold"
-                          aria-hidden="true"
-                        />
-                      </Link>
-                    ) : (
-                      <Link
-                        className="nav-item nav-item--utility"
-                        to="/settings/account"
-                        aria-label="设置"
-                      >
-                        <Sliders size={17} />
-                        <span>设置</span>
-                        <CaretRight
-                          className="nav-item__next"
-                          size={14}
-                          weight="bold"
-                          aria-hidden="true"
-                        />
-                      </Link>
-                    )}
-                  </SidebarTooltip>
                 </nav>
                 <div className="account-panel">
                   <AccountMenu
@@ -410,9 +383,13 @@ export function App() {
                     displayName={user.displayName}
                     avatar={user.avatar}
                     email={user.email}
+                    organizationName={organization?.name}
+                    settingsProjectId={project?.id}
                     signingOut={signOut.isPending}
                     onSignOut={() => signOut.mutate()}
                     showInstanceSettings={Boolean(user.instanceRole)}
+                    version={systemVersionQuery.data}
+                    onOpenFeedback={() => setFeedbackOpen(true)}
                   />
                 </div>
                 {signOut.error ? <p className="sidebar__error">退出失败，请重试。</p> : null}
@@ -420,6 +397,15 @@ export function App() {
             </TooltipProvider>
           }
         />
+        {feedbackOpen ? (
+          <Suspense fallback={null}>
+            <FeedbackDialog
+              open={feedbackOpen}
+              onOpenChange={setFeedbackOpen}
+              currentVersion={systemVersionQuery.data?.currentVersion}
+            />
+          </Suspense>
+        ) : null}
       </AnalysisContextProvider>
     </DevDataDialogContext.Provider>
   );

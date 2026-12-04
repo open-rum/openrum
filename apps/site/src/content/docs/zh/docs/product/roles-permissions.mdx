@@ -1,0 +1,88 @@
+---
+title: 角色与权限
+description: Organization 角色（Owner、Admin、Member、Viewer）与 Instance 角色（Instance Owner、Instance Admin）完整权限矩阵。
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+
+OpenRUM 对每一条 API 请求都在服务端强制鉴权——界面上隐藏按钮绝不是唯一防线。角色绑定在 **Organization** 上并对其下所有 Project 生效；**Instance** 角色完全独立。两者的层级关系详见 [Organization、Project 与角色](/zh/docs/product/organizations-and-projects/)。
+
+## Organization 角色
+
+| 角色 | 职责概述 |
+| --- | --- |
+| **Owner** | 对 Organization 拥有完全控制权，包括删除项目与管理其他 Owner |
+| **Admin** | 配置项目与通知渠道，并管理除 Owner 之外的成员 |
+| **Member** | 日常研发权限：处理 Issue、管理 Release 与告警规则 |
+| **Viewer** | 对 Organization 内所有项目拥有只读访问权 |
+
+### Organization 权限矩阵
+
+| 操作 | Owner | Admin | Member | Viewer |
+| --- | :-: | :-: | :-: | :-: |
+| 查看项目、事件、Issue、Session、仪表盘、Release 与告警规则 | 允许 | 允许 | 允许 | 允许 |
+| 修改 Issue 状态或指派人 | 允许 | 允许 | 允许 | 拒绝 |
+| 创建/删除 Release 并管理 Source Map 产物 | 允许 | 允许 | 允许 | 拒绝 |
+| 发送测试事件 | 允许 | 允许 | 允许 | 拒绝 |
+| 创建、编辑与删除告警规则 | 允许 | 允许 | 允许 | 拒绝 |
+| 管理通知渠道 | 允许 | 允许 | 拒绝 | 拒绝 |
+| 创建项目并修改设置（名称、Origin、采样、限流、保留期、API 采集） | 允许 | 允许 | 拒绝 | 拒绝 |
+| 管理 DSN 密钥与 Source Map 上传令牌 | 允许 | 允许 | 拒绝 | 拒绝 |
+| 管理入站过滤与数据处理规则 | 允许 | 允许 | 拒绝 | 拒绝 |
+| 添加成员，以及修改或移除 Viewer、Member、Admin | 允许 | 允许 | 拒绝 | 拒绝 |
+| 授予、修改或移除 Owner 角色 | 允许 | 拒绝 | 拒绝 | 拒绝 |
+| 删除项目或清空其数据 | 允许 | 拒绝 | 拒绝 | 拒绝 |
+
+<Aside type="note" title="针对 Member 的两项刻意边界">
+  - **通知渠道与告警规则分离：** 通知渠道保存 Webhook URL 与签名密钥等凭据，因此 Member 可以决定「触发什么告警」，但只有 Owner 和 Admin 可以决定「告警发往何处」。
+  - **对 Member 隐藏密钥：** 项目 DSN 密钥仅对 Owner 和 Admin 列出；CI 上传 Source Map 应使用 [上传令牌](/zh/docs/sdk/source-maps/) 而非个人登录态。
+</Aside>
+
+任何已获批准的登录用户都可以新建 Organization 并成为其首位 Owner，但不会因此获得其他 Organization 的访问权。
+
+### 成员安全护栏
+
+- 每个 Organization 必须至少保留一位 **Owner**；降级或移除最后一位 Owner 会被拒绝。
+- **Admin** 无法授予、修改或移除 Owner 角色——仅 Owner 有此权限。
+- 所有成员变更都会记入 Organization 审计日志。
+
+## Instance 角色
+
+Instance 角色掌管整套部署的基础设施与全局安全设置，与 Organization 角色严格隔离：如果一位 **Instance Owner** 不是某个 Organization 的成员，他无法打开该 Organization 的项目或读取其中的事件数据。
+
+| 操作 | Instance Owner | Instance Admin |
+| --- | :-: | :-: |
+| 查看实例总览、配置、维护任务与审计日志 | 允许 | 允许 |
+| 修改实例配置项 | 允许 | 允许 |
+| 测试对象存储连接 | 允许 | 允许 |
+| 预览保留期变更或紧急清理影响 | 允许 | 允许 |
+| 保存托管对象存储设置 | 允许 | 拒绝 |
+| 启动保留期任务或破坏性紧急清理 | 允许 | 拒绝 |
+| 添加、编辑或移除外部登录方式 | 允许 | 拒绝 |
+| 管理实例成员 | 允许 | 拒绝 |
+
+<Aside type="caution" title="5 分钟密码二次验证">
+  修改实例设置或触发任何数据删除操作时，都需要重新输入你的本地 OpenRUM 密码，验证有效期为 **5 分钟**。因此，所有拥有 Instance 角色的人员即使平时使用 SSO 登录，也必须在**设置 → 个人资料**中设置本地 OpenRUM 密码。
+</Aside>
+
+每个实例始终至少保留一位 **Instance Owner**（默认为完成首次初始化设置的用户）。
+
+## 权限在控制台中的呈现
+
+没有 Instance 角色的用户完全看不到**系统设置**菜单。在 Organization 内部，当前角色无权使用的控件会呈现为只读状态或直接隐藏。
+
+## 下一步
+
+<CardGrid>
+  <LinkCard
+    title="Organization、Project 与角色"
+    description="查看四层结构模型以及各作用域设置在控制台中的位置。"
+    href="/zh/docs/product/organizations-and-projects/"
+  />
+  <LinkCard
+    title="成员与账号"
+    description="邀请成员加入、审批待审账号以及管理个人登录方式。"
+    href="/zh/docs/product/members-and-accounts/"
+  />
+</CardGrid>

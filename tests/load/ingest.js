@@ -1,14 +1,16 @@
 import http from "k6/http";
 import { check } from "k6";
 import { Counter } from "k6/metrics";
-import { createLoadEvents } from "./events.mjs";
+import { createLoadEvents, pickRealisticPage } from "./events.mjs";
 
 const batchSize = Number(__ENV.BATCH_SIZE || 100);
 const eventRate = Number(__ENV.EVENT_RATE || 10000);
 const requestRate = Math.max(1, Math.ceil(eventRate / batchSize));
 const duration = __ENV.DURATION || "30s";
 const runId = __ENV.RUN_ID || `load-${Date.now()}`;
+const workload = __ENV.WORKLOAD || "custom";
 const acceptedEvents = new Counter("openrum_accepted_events");
+let sequence = 0;
 
 export const options = {
   scenarios: {
@@ -30,22 +32,31 @@ export const options = {
 };
 
 export default function () {
+  const seed = (__VU * 100003 + sequence++) % 1000000;
   const sessionId = uuid();
   const pageId = uuid();
   const now = new Date().toISOString();
-  const events = createLoadEvents(batchSize, now, runId, uuid, __ENV.WORKLOAD);
+  const events = createLoadEvents(batchSize, now, runId, uuid, workload, seed);
+  const pageInfo =
+    workload === "realistic"
+      ? pickRealisticPage(runId, __ENV.PAGE_URL || "https://load.example.com", seed)
+      : {
+          url: `${__ENV.PAGE_URL || "https://load.example.com"}/run/${runId}`,
+          route: "/benchmark",
+        };
   const body = JSON.stringify({
     schema_version: "1.0",
     sent_at: now,
     sdk: { name: "openrum-k6", version: "1.0.0" },
     context: {
       environment: __ENV.OPENRUM_ENVIRONMENT || "production",
+      ...(pageInfo.release ? { release: pageInfo.release } : {}),
       session_id: sessionId,
       page_id: pageId,
       anonymous_user_id: `load-${sessionId}`,
       page: {
-        url: `${__ENV.PAGE_URL || "https://load.example.com"}/run/${runId}`,
-        route: "/benchmark",
+        url: pageInfo.url,
+        route: pageInfo.route,
       },
       tags: { load_run_id: runId },
     },

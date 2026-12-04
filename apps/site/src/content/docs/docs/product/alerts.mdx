@@ -1,0 +1,81 @@
+---
+title: Alerts
+description: Monitor project errors, API failure rates and LCP P75 on fixed windows and deliver notifications to Feishu/Lark or signed Webhooks.
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
+
+An alert rule watches one metric for one project. Every minute, OpenRUM's alert scheduler evaluates each enabled rule against the latest finished fixed window in ClickHouse; when the metric breaches your threshold, OpenRUM records the event, dispatches notifications to your selected channels and includes a direct link back to the diagnostic view.
+
+## Create an alert rule
+
+<Steps>
+
+1. **Open Alerts and start a rule**
+
+   In project navigation, open **Alerts** (`/projects/<id>/alerts`) and click **New rule**, or pick a built-in template. Templates only prefill the editor—nothing is saved until you click **Create rule**.
+
+2. **Configure metric, threshold and window**
+
+   | Setting | Meaning |
+   | --- | --- |
+   | **Metric** | Error count, error rate, API failure rate or LCP P75 |
+   | **Condition** | At least (`≥`) or greater than (`>`) your threshold, in the metric's native unit |
+   | **Window** | `5`, `10`, `15`, `30` or `60` minutes; evaluated once after each fixed window finishes |
+   | **Environment** | One specific environment (`production`, `staging`, etc.) or all environments |
+   | **Cooldown** | Minimum quiet period after a successful notification before the same rule notifies again |
+   | **Notification channels** | Organization channels to notify; leave empty to record triggers only in the Console |
+
+3. **Review the plain-language summary and save**
+
+   Before saving, the editor summarizes the rule in one sentence (for example: *"When error rate in production over the last 5 minutes is ≥ 2%, notify Feishu · Frontend on-call"*).
+
+</Steps>
+
+### Metric definitions and permissions
+
+- **Error rate** is `errors ÷ page views` and can exceed 100% when a page throws multiple errors per visit.
+- **API failures** count network failures and `5xx` responses; `4xx` responses are not counted as failures.
+- **Evaluation history bar:** Each rule in the list displays a 24-bar strip of its most recent evaluations so you can see healthy, breached and cooldown windows at a glance.
+- **Permissions:** Owners, Admins and Members can create and edit alert rules; Viewers have read-only access. Only Owners and Admins can manage notification channels.
+
+## Notification history
+
+The **Notification history** tab logs every breach with its observed value, threshold, per-channel outcome and a **Go to diagnostics** link that opens the matching Errors, API or Performance page pre-filtered to that exact time window and environment:
+
+| Status | Meaning |
+| --- | --- |
+| **Delivered** | Every linked channel accepted the notification |
+| **Partial failure** | At least one channel failed; hover over the channel badge to read the failure code |
+| **Failed** | No channel accepted the notification; OpenRUM retries up to **3 attempts** per channel |
+| **No channels** | The rule breached without any notification channel attached |
+| **Cooldown** | The rule breached inside the cooldown window of the last successful send, so delivery was suppressed |
+
+## Notification channels
+
+Channels belong to the **Organization** so every project in the organization can reuse them. Owners and Admins manage channels under **Settings → Notification channels** (`/settings/org/channels`). Every channel supports sending a test message before use.
+
+<CardGrid>
+  <LinkCard
+    title="Connect Feishu / Lark"
+    description="Deliver rich alert cards with deep diagnostic links to a Feishu or Lark group bot."
+    href="/docs/product/alerts/feishu/"
+  />
+  <LinkCard
+    title="Receive alerts via Webhook"
+    description="POST HMAC-SHA256 signed JSON alert payloads to your own HTTPS service."
+    href="/docs/product/alerts/webhook/"
+  />
+</CardGrid>
+
+<Aside type="note" title="Upcoming channels and current scope">
+  DingTalk, WeCom, Slack and Email appear in the Console UI as **coming soon** and are not yet selectable. Firing/resolved state transitions, resolve notifications, silences and rules on new/regressed Issues are not yet included in this release.
+</Aside>
+
+### Operator requirements for delivery
+
+<Aside type="caution" title="Required secrets and public HTTPS policy">
+  - Channel URLs and signing secrets are encrypted with the Instance master key and never returned in plaintext by the API. Both **API** and **worker** services must have `OPENRUM_ALLOW_MANAGED_SECRETS`, `OPENRUM_MASTER_KEY` and `PUBLIC_BASE_URL` configured; without the key, deliveries fail with `secrets_unavailable`.
+  - All outbound requests enforce **public HTTPS only**—private, loopback and metadata addresses are blocked at save time, before sending, at dial time and on every redirect. See [Threat model](/docs/self-hosting/security/threat-model/).
+</Aside>

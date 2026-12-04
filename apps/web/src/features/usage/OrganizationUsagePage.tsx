@@ -3,7 +3,7 @@ import { timeAxis, valueAxis, VALUE_AXIS_MARGIN_TOP } from "@/lib/charts/axes";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import { ChartColumnIcon, FolderIcon } from "lucide-react";
+import { ChartColumnIcon, FolderIcon, InfoIcon } from "lucide-react";
 import { Bar, BarChart, BarStack, CartesianGrid, XAxis, YAxis } from "recharts";
 import { ConsolePage, ConsolePageHeader, ConsoleFilterBar } from "@/components/layout/ConsolePage";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
@@ -37,6 +37,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { AsyncError } from "@/components/ui/AsyncState";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { listOrganizations, listProjects } from "@/lib/api/projects";
+import { intervalLabel } from "@/lib/charts/timeSeries";
 import { useChartMotion } from "@/lib/charts/useChartMotion";
 import { usageRange } from "@/lib/api/usage";
 import {
@@ -134,10 +135,23 @@ export function OrganizationUsagePage() {
           </>
         }
       />
-      <p className="text-xs text-muted-foreground">
-        {date.format(range.from)} — {date.format(range.to)} · 本地时区；按 UTC 小时 /
-        天聚合。用量记录未单独区分 synthetic 测试数据；传输流量不是磁盘占用，接收量不是配额使用率。
-      </p>
+      <div className="flex flex-wrap items-center gap-1.5 text-xs text-base-content/70">
+        <span>
+          {date.format(range.from)} — {date.format(range.to)} · 本地时区 · 覆盖全部环境
+        </span>
+        <span
+          className="tooltip tooltip-right"
+          data-tip="按 UTC 小时或天聚合，包含测试事件；传输流量非磁盘占用，接收量非配额使用率。"
+        >
+          <button
+            type="button"
+            className="btn btn-ghost btn-xs btn-circle text-base-content/60"
+            aria-label="用量统计口径说明"
+          >
+            <InfoIcon className="size-3.5" aria-hidden="true" />
+          </button>
+        </span>
+      </div>
       {organizations.error || projects.error ? (
         <AsyncError
           title="组织项目加载失败"
@@ -150,7 +164,15 @@ export function OrganizationUsagePage() {
         />
       ) : null}
       {organizations.isLoading || (orgId && projects.isLoading) || usage.isLoading ? (
-        <Skeleton className="h-64" aria-label="正在加载组织用量" />
+        <div className="flex flex-col gap-5" aria-label="正在加载组织用量">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+            {Array.from({ length: 5 }, (_, index) => (
+              <Skeleton className="h-24 rounded-box" key={index} />
+            ))}
+          </div>
+          <Skeleton className="h-80 rounded-box" />
+          <Skeleton className="h-64 rounded-box" />
+        </div>
       ) : null}
       {usage.error ? (
         <AsyncError
@@ -186,26 +208,57 @@ export function OrganizationUsagePage() {
       {hasData ? (
         <>
           <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5" aria-label="组织用量摘要">
-            {[
-              ["已接收", number.format(summary.totals.accepted)],
-              ["采样丢弃", number.format(summary.totals.sampled)],
-              ["已拒绝", number.format(summary.totals.rejected)],
-              ["处理失败", number.format(summary.totals.failed)],
-              ["传输流量", formatUsageBytes(summary.totals.bytes)],
-            ].map(([label, value]) => (
-              <Card key={label}>
+            {(
+              [
+                {
+                  label: "已接收",
+                  value: number.format(summary.totals.accepted),
+                  tone: "",
+                },
+                {
+                  label: "采样丢弃",
+                  value: number.format(summary.totals.sampled),
+                  tone: "",
+                },
+                {
+                  label: "已拒绝",
+                  value: number.format(summary.totals.rejected),
+                  tone: summary.totals.rejected > 0 ? "text-warning" : "",
+                },
+                {
+                  label: "处理失败",
+                  value: number.format(summary.totals.failed),
+                  tone: summary.totals.failed > 0 ? "text-error" : "",
+                },
+                {
+                  label: "传输流量",
+                  value: formatUsageBytes(summary.totals.bytes),
+                  tone: "",
+                },
+              ] as const
+            ).map((item) => (
+              <Card key={item.label}>
                 <CardHeader>
-                  <CardDescription>{label}</CardDescription>
-                  <CardTitle className="text-2xl tabular-nums">{value}</CardTitle>
+                  <CardDescription>{item.label}</CardDescription>
+                  <CardTitle className={`text-2xl tabular-nums ${item.tone}`}>
+                    {item.value}
+                  </CardTitle>
                 </CardHeader>
               </Card>
             ))}
           </section>
           <Card>
             <CardHeader>
-              <CardTitle>用量趋势</CardTitle>
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <CardTitle>用量趋势</CardTitle>
+                {summary.intervalSeconds ? (
+                  <span className="text-xs text-base-content/70">
+                    自动 · 每 {intervalLabel(summary.intervalSeconds)}
+                  </span>
+                ) : null}
+              </div>
               <CardDescription>
-                按处理结果分组；采样丢弃仅含已记录的数据，未上报的数据不计入。接收与后续处理失败可能涉及同一事件，不应相加作为独立事件总量。
+                按处理结果分组展示事件量变化；采样丢弃仅统计已上报记录，接收与后续处理失败可能涉及同一事件。
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -285,58 +338,94 @@ export function OrganizationUsagePage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  {[
-                    "项目",
-                    "已接收",
-                    "接收量占比",
-                    "采样丢弃",
-                    "已拒绝",
-                    "处理失败",
-                    "传输流量",
-                    "操作",
-                  ].map((label) => (
-                    <TableHead key={label}>{label}</TableHead>
-                  ))}
+                  <TableHead>项目</TableHead>
+                  <TableHead className="text-right">已接收</TableHead>
+                  <TableHead>接收量占比</TableHead>
+                  <TableHead className="text-right">采样丢弃</TableHead>
+                  <TableHead className="text-right">已拒绝</TableHead>
+                  <TableHead className="text-right">处理失败</TableHead>
+                  <TableHead className="text-right">传输流量</TableHead>
+                  <TableHead className="text-right">操作</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {rows.map(({ project, usage: data }) => (
-                  <TableRow key={project.id}>
-                    <TableCell>
-                      <a
-                        className="font-medium hover:underline"
-                        href={projectUsageLink(project.id, range)}
-                      >
-                        {project.name}
-                      </a>
-                      <p className="mt-1 text-xs text-muted-foreground">{project.slug}</p>
-                    </TableCell>
-                    {data ? (
-                      <>
-                        <TableCell>{number.format(data.totals.accepted)}</TableCell>
-                        <TableCell>
-                          {summary.unavailable || !summary.totals.accepted
-                            ? "—"
-                            : `${((data.totals.accepted / summary.totals.accepted) * 100).toFixed(1)}%`}
+                {rows.map(({ project, usage: data }) => {
+                  const sharePct =
+                    data && !summary.unavailable && summary.totals.accepted
+                      ? (data.totals.accepted / summary.totals.accepted) * 100
+                      : undefined;
+                  return (
+                    <TableRow key={project.id}>
+                      <TableCell>
+                        <a
+                          className="font-medium hover:underline"
+                          href={projectUsageLink(project.id, range)}
+                        >
+                          {project.name}
+                        </a>
+                        <p className="mt-1 text-xs text-base-content/70">{project.slug}</p>
+                      </TableCell>
+                      {data ? (
+                        <>
+                          <TableCell className="text-right font-medium tabular-nums">
+                            {number.format(data.totals.accepted)}
+                          </TableCell>
+                          <TableCell>
+                            {sharePct === undefined ? (
+                              <span className="text-base-content/70">—</span>
+                            ) : (
+                              <div className="flex items-center gap-2">
+                                <progress
+                                  className="progress progress-primary h-1.5 w-16"
+                                  value={sharePct}
+                                  max={100}
+                                  aria-hidden="true"
+                                />
+                                <span className="text-xs tabular-nums">
+                                  {`${sharePct.toFixed(1)}%`}
+                                </span>
+                              </div>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums">
+                            {number.format(data.totals.sampled)}
+                          </TableCell>
+                          <TableCell
+                            className={`text-right tabular-nums ${
+                              data.totals.rejected > 0 ? "text-warning" : ""
+                            }`}
+                          >
+                            {number.format(data.totals.rejected)}
+                          </TableCell>
+                          <TableCell
+                            className={`text-right tabular-nums ${
+                              data.totals.failed > 0 ? "text-error" : ""
+                            }`}
+                          >
+                            {number.format(data.totals.failed)}
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums">
+                            {formatUsageBytes(data.totals.bytes)}
+                          </TableCell>
+                        </>
+                      ) : (
+                        <TableCell colSpan={6} className="text-base-content/70">
+                          查询失败，未计入汇总
                         </TableCell>
-                        <TableCell>{number.format(data.totals.sampled)}</TableCell>
-                        <TableCell>{number.format(data.totals.rejected)}</TableCell>
-                        <TableCell>{number.format(data.totals.failed)}</TableCell>
-                        <TableCell>{formatUsageBytes(data.totals.bytes)}</TableCell>
-                      </>
-                    ) : (
-                      <TableCell colSpan={6}>查询失败，未计入汇总</TableCell>
-                    )}
-                    <TableCell>
-                      <Button variant="ghost" size="sm" asChild>
-                        <a href={projectUsageLink(project.id, range)}>查看明细</a>
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
+                      )}
+                      <TableCell className="text-right">
+                        <Button variant="ghost" size="sm" asChild>
+                          <a href={projectUsageLink(project.id, range)}>查看明细</a>
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
                 {!rows.length ? (
                   <TableRow>
-                    <TableCell colSpan={8}>没有匹配的项目</TableCell>
+                    <TableCell colSpan={8} className="py-8 text-center text-base-content/70">
+                      没有匹配的项目
+                    </TableCell>
                   </TableRow>
                 ) : null}
               </TableBody>

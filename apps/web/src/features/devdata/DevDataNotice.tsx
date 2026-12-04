@@ -22,7 +22,7 @@ export default function DevDataNotice({ project }: { project: Project }) {
           className="self-start sm:self-center"
           onClick={() => openDialog(project)}
         >
-          添加测试数据
+          生成测试数据
         </Button>
       </div>
     </Alert>

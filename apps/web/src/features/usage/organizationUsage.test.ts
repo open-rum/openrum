@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { Project } from "@/lib/api/projects";
 import type { UsageResponse } from "@/lib/api/usage";
-import { emptyTotals, projectUsageLink, readUsageRange, summarizeUsage } from "./organizationUsage";
+import {
+  emptyTotals,
+  projectUsageLink,
+  readUsageRange,
+  summarizeProjectUsage,
+  summarizeUsage,
+  usageEventTypeLabel,
+  usageOutcomeInfo,
+  usageReasonLabel,
+} from "./organizationUsage";
 
 const range = { from: new Date("2026-09-20T00:00:00Z"), to: new Date("2026-09-20T03:00:00Z") };
 const project = { id: "project" } as Project;
@@ -62,5 +71,41 @@ describe("organization usage summaries", () => {
     expect(
       readUsageRange(new URLSearchParams("from=2025-01-01&to=2026-01-01"), range).from,
     ).toEqual(range.from);
+  });
+
+  it("summarizes project usage by event type and localizes labels", () => {
+    const projectSummary = summarizeProjectUsage(
+      {
+        ...usage,
+        breakdown: [
+          {
+            bucket: "2026-09-20T01:00:00Z",
+            eventType: "error",
+            outcome: "accepted",
+            reason: "",
+            events: 10,
+            estimated: 10,
+            bytes: 1024,
+          },
+          {
+            bucket: "2026-09-20T02:00:00Z",
+            eventType: "api",
+            outcome: "accepted",
+            reason: "",
+            events: 30,
+            estimated: 30,
+            bytes: 4096,
+          },
+        ],
+      },
+      range,
+    );
+    expect(projectSummary.byEventType.map((item) => item.eventType)).toEqual(["api", "error"]);
+    expect(projectSummary.byEventType[0].label).toBe("API");
+    expect(projectSummary.byEventType[0].share).toBeCloseTo(0.75);
+    expect(usageEventTypeLabel("page_view")).toBe("页面访问");
+    expect(usageOutcomeInfo("rejected").label).toBe("已拒绝");
+    expect(usageReasonLabel("rate_limited")).toBe("触发限流");
+    expect(usageReasonLabel("")).toBe("—");
   });
 });

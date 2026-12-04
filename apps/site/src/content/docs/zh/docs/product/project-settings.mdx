@@ -1,0 +1,99 @@
+---
+title: 项目设置
+description: 配置环境、DSN、Source Map 上传令牌、Origin 白名单、采样、保留期、数据治理与项目删除。
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+
+项目设置控制被监控 Web 应用的上报方式、数据加工规则与存储保留期。Organization 的 Owner 与 Admin 可以修改项目设置；Member 与 Viewer 为只读（其中「删除项目」仅限 Organization Owner）。
+
+## 各项设置在哪里
+
+控制台通过清晰路由区分项目设置的作用范围：
+
+| 分区 | 路由 | 配置内容 |
+| --- | --- | --- |
+| **常规设置** | `/settings/project/<id>/general` | 项目名称、平台、营收币种、允许的 Origin、原始/聚合保留天数、停用/启用与永久删除 |
+| **接入指南** | `/projects/<id>/onboarding` | 复制默认客户端 DSN 与框架接入代码片段 |
+| **Source Maps** | `/settings/project/<id>/sourcemaps` | 已上传的 Release、产物文件浏览、路径匹配测试与 CI **上传令牌**（明文仅展示一次）；无 Release 时自动展示 3 步引导 |
+| **数据管理** | `/settings/project/<id>/…` | 采样、速率限制、入站过滤、API Header 采集、URL 归一化与隐私脱敏标签页（对项目内全部环境生效） |
+| **用量统计** | `/settings/project/<id>/usage` | 接收量、按采样率估算的原始量、处理结果分布与 CSV 导出 |
+
+旧路径（`/projects/<id>/releases`、`/projects/<id>/settings/…`、`/projects/<id>/usage`）会自动重定向到新路由并保留当前筛选条件。**告警**（`/projects/<id>/alerts`）保留在项目主导航中。
+
+### 数据管理标签页
+
+| 标签页 | 路由 | 用途 |
+| --- | --- | --- |
+| **采样** | `/settings/project/<id>/sampling` | 调整浏览器端行为、API 与错误事件入库前的采样保留比例，并提供 7 天数据量变化预览 |
+| **速率限制** | `/settings/project/<id>/quota` | 限制每秒 Ingest 请求数与超限策略，与日常 SDK 采样相互独立 |
+| **入站过滤** | `/settings/project/<id>/filters` | 先仅计数再丢弃机器人、浏览器扩展、本机页面和自定义通配符噪声 |
+| **API 请求头** | `/settings/project/<id>/api-capture` | 按指定 API 路径显式开启指定 Header 与可选脱敏 Body 采集（默认关闭，3 天过期）。详见 [API 监控](/zh/docs/product/api-monitoring/#请求头响应头和请求响应体) |
+| **URL 归一化** | `/settings/project/<id>/url-rules` | 将动态路径段归并为稳定路由模板（自上而下匹配，首条命中即生效） |
+| **隐私脱敏** | `/settings/project/<id>/scrubbing` | 在内置脱敏规则之上叠加自定义敏感字段名与正则规则 |
+
+即使 7 天预览加载失败、暂无历史数据或触发查询上限，采样页面仍可正常保存配置。
+
+## 立即影响上报的设置
+
+- **允许的 Origin（Allowed Origins）：** 移除某个 Origin 后，Ingest 会立即拒绝来自该站点的新上报。
+- **环境（Environment）：** 每个项目默认开放 `development`、`test`、`staging`、`production` 四个固定环境，无需手动开关；在 `init({ environment })` 中传入即可，其他名称会被拒绝。
+- **停用项目：** 立即拒绝所有新事件，但完整保留既有数据与 DSN 配置，适合临时止损高噪声项目。
+
+## 归一化与隐私脱敏生效节奏
+
+URL 归一化与自定义隐私脱敏在 **Consumer** 中执行，保存后约 **30 秒**内随缓存刷新生效，且仅影响后续新写入的数据。内置隐私脱敏始终优先执行，无法在项目配置中关闭。
+
+## 速率限制速览
+
+项目速率限制按**每秒 Ingest 请求数**计数（单次请求最多携带 100 条事件），跨项目内所有 DSN 与环境共享；留空时继承实例默认值。
+
+- **严格拒绝（Exact reject）：** 达到上限立即返回 `429`，边界严格，但突发流量可能截断正在进行的 Session。
+- **稳定调用方采样（Stable caller sampling）：** 按调用方哈希稳定放行或限流，优先保持单个 Session 完整；单秒窗口峰值上限为近似值（最高可达配置上限的 2 倍）。
+
+完整响应头、Redis 降级机制与上限估算见 [速率限制](/zh/docs/product/rate-limits/)。
+
+## 删除项目
+
+<Aside type="danger" title="永久删除不可恢复">
+  在**常规设置**页中，**删除项目**仅对 **Organization Owner** 可见，且必须**按住按钮 2 秒**确认，中途松开自动取消。若只是想暂停上报，请使用**停用项目**。
+</Aside>
+
+确认删除后会执行：
+
+- 立即吊销项目下所有 DSN，Ingest 拒绝后续全部流量，项目立即从列表与切换器中消失。
+- 异步清理事件、Session、Issue、日志、API、性能数据、用量聚合、告警规则与历史、Release 及 Source Map，并在一分钟后执行一次核验复查。
+- PostgreSQL 中的项目记录会保持软删除以留存审计线索，无法恢复。
+
+## 运维与安全建议
+
+- 调用 `setUser()` 时传入不透明账号 ID，而非真实邮箱。
+- 生产环境尽量收紧 Origin 白名单——DSN 在浏览器中公开可见，主要依赖 Origin 白名单与速率限制共同防护。
+- 仅在需要上传 Source Map 或用户头像时配置 [对象存储](/zh/docs/self-hosting/object-storage/)。
+- 为每条 CI 流水线签发独立的 Source Map 上传令牌，并在不再使用时及时吊销。
+
+## 下一步
+
+<CardGrid>
+  <LinkCard
+    title="速率限制"
+    description="了解两层 Ingest 防护、429 响应约定与 Redis 故障降级。"
+    href="/zh/docs/product/rate-limits/"
+  />
+  <LinkCard
+    title="入站过滤"
+    description="先用「仅计数」验证命中量，再安全丢弃机器人、扩展与噪声错误。"
+    href="/zh/docs/product/inbound-filters/"
+  />
+  <LinkCard
+    title="Source Maps"
+    description="创建上传令牌并接入 Vite 或 Next.js 构建流程。"
+    href="/zh/docs/sdk/source-maps/"
+  />
+  <LinkCard
+    title="数据生命周期"
+    description="了解实例级与项目级保留期 TTL 如何自动过期历史数据。"
+    href="/zh/docs/self-hosting/data-lifecycle/"
+  />
+</CardGrid>

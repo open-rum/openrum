@@ -1,83 +1,144 @@
 ---
-title: Single-host Docker production
-description: Run OpenRUM on one Linux server with a separate production Compose stack and HTTPS.
+title: Single-host Docker deployment
+description: Run OpenRUM on one Linux server with the dedicated production Compose stack and HTTPS.
 appliesTo: Alpha
 ---
 
-import { Aside, LinkCard, Steps } from "@astrojs/starlight/components";
+import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starlight/components";
 
-This path runs OpenRUM and its four data services on **one Linux host**. It uses a separate Compose file from the one used for local development: no Demo seeding, `APP_ENV=production`, required private credentials, no published database ports, and Caddy for automatic HTTPS. Kubernetes/Helm remains the [recommended path](/docs/getting-started/production-deployment/) when you need multiple application nodes or planned scaling.
+This path runs OpenRUM and all four data services on **one Linux server**. It is separate from the local development Compose file: no demo data is seeded, `APP_ENV=production` is set, private credentials are required, database ports stay private, and Caddy manages HTTPS. If you need multiple application replicas or plan to scale out, [Kubernetes with Helm](/docs/getting-started/production-deployment/) remains the recommended path.
 
-<Aside type="caution" title="A single failure domain, not high availability">
-  Docker will restart a failed container, but it cannot recover from a lost host or disk. Backups,
-  off-host copies, capacity alerts, upgrades and restore drills are your responsibility. Do not
-  accept real traffic before completing the [operations
-  checklist](/docs/self-hosting/docker-operations/). This Alpha path has no uptime or capacity
-  guarantee.
+<Aside type="caution" title="Single point of failure, not high availability">
+  Docker can restart a failed container, but it cannot recover a failed host or disk. You own backups, off-host copies, capacity alerts, upgrades, and restore drills. Do not route live traffic until you have completed the [operations checklist](/docs/self-hosting/docker-operations/). This Alpha path carries no availability or capacity guarantees.
 </Aside>
 
 <Steps>
 
-1. ## Prepare the host and domain
+1. ## Prepare the server and domain
 
-   Use a Linux server with Docker Engine, Compose v2 and enough CPU, RAM and SSD space for your measured event rate and retention. Use [capacity planning](/docs/self-hosting/capacity/) rather than treating one example machine size as a guarantee. Point a public DNS name at the server and allow inbound TCP `80`/`443` and UDP `443`. Caddy obtains and renews the certificate; no Traefik installation is involved. Keep SSH limited to administrators, and arrange an encrypted off-host backup destination.
+   Provision a Linux server with Docker Engine and Compose v2 installed. The production stack runs PostgreSQL, ClickHouse (with embedded Keeper), Kafka, Redis, five OpenRUM services, and Caddy together. Start with at least **4 vCPU, 8 GB RAM, and a dedicated SSD** (building from source on the same host requires extra RAM and disk during compilation); size production capacity against your actual event volume and retention with [Capacity planning](/docs/self-hosting/capacity/) rather than treating this starting baseline as a guarantee.
 
-   **Check:** `docker info`, `docker compose version` and DNS resolution succeed. Ports `80` and `443` are not already occupied. Caddy needs public reachability for certificate issuance; see its [HTTPS requirements](https://caddyserver.com/docs/quick-starts/https).
+   Point a public domain at the server and allow inbound TCP `80`/`443` and UDP `443` for Caddy's automatic HTTPS issuance and renewal. Restrict SSH access and prepare an encrypted off-host backup location in advance.
 
-1. ## Get a pinned OpenRUM revision and configure secrets
+   **Done when:** `docker info`, `docker compose version`, and DNS resolution all succeed, and nothing else listens on `80` or `443`. Automatic certificate issuance requires public reachability; see Caddy's [HTTPS prerequisites](https://caddyserver.com/docs/quick-starts/https).
 
-   Clone the repository and check out a reviewed release tag or commit. Do not deploy a moving branch tip. From the repository root:
+   <Aside type="note" title="Behind an existing reverse proxy, cloud load balancer, or private network?">
+     If traffic terminates TLS at Cloudflare, a cloud load balancer, or an existing host Nginx, or if the server cannot receive public traffic on ports `80`/`443`, Caddy's automatic ACME issuance will fail. In those setups, terminate HTTPS with your edge proxy or private certificates and point `INGEST_TRUSTED_PROXIES` at the proxy forwarding client traffic; see [Docker configuration](/docs/self-hosting/docker-configuration/).
+   </Aside>
+
+1. ## Pin a release and set secrets
+
+   Clone the repository and check out a reviewed release tag (for example `v0.1.0`) rather than deploying a moving branch:
 
    ```sh
-   # Copy the environment template; edit only this private file from now on
-   cp deploy/compose/.env.production.example deploy/compose/.env.production
-   # Readable by your user only, because it holds passwords
-   chmod 600 deploy/compose/.env.production
-   # Generate one random secret; run this three times, one result per variable
-   openssl rand -hex 24
+   git clone https://github.com/open-rum/openrum.git
+   cd openrum
+   git checkout v0.1.0
    ```
 
-   Run the last command **three times** and put the independent results into `POSTGRES_PASSWORD`, `CLICKHOUSE_PASSWORD` and `BOOTSTRAP_TOKEN` in `.env.production`. Set `OPENRUM_DOMAIN` to the public DNS name. Set `OPENRUM_IMAGE` to a tag identifying the checked-out revision, for example `openrum-production:0.1.0`. The passwords use hex so they can be embedded safely in the internal database DSNs. Never commit or send this file; preserve an encrypted copy separately from the Docker volumes.
-
-   If `172.30.77.0/24` overlaps your host network, change `OPENRUM_EDGE_SUBNET` and the contained `OPENRUM_EDGE_IP` together. Ingest trusts only that Caddy address for client-IP rate limiting.
-
-   Every other variable has a default. The [Docker configuration](/docs/self-hosting/docker-configuration/) page lists them all, including the optional Source Map storage and disk-pressure settings.
-
-1. ## Build and validate before opening the site
+   Copy the environment template and restrict permissions:
 
    ```sh
-   # Validate the Compose file and variables; an empty required value fails here, and success prints nothing
+   cp deploy/compose/.env.production.example deploy/compose/.env.production
+   chmod 600 deploy/compose/.env.production
+   ```
+
+   Generate three distinct random hex secrets at once and copy the output into `deploy/compose/.env.production`:
+
+   ```sh
+   for name in POSTGRES_PASSWORD CLICKHOUSE_PASSWORD BOOTSTRAP_TOKEN; do
+     printf '%s=%s\n' "$name" "$(openssl rand -hex 24)"
+   done
+   ```
+
+   Also set the remaining two required values in `deploy/compose/.env.production`:
+
+   - `OPENRUM_DOMAIN`: the bare public hostname, **without `https://` or a trailing path** (for example `rum.example.com`).
+   - `OPENRUM_IMAGE`: the application image tag to run. Set `ghcr.io/open-rum/openrum:0.1.0` when pulling the official published image for that release, or a versioned local tag such as `openrum-production:0.1.0` when building from source.
+
+   Hex passwords avoid URL-encoding issues inside PostgreSQL and ClickHouse connection strings. Never commit or share this file, and store an encrypted copy separately from your Docker volumes.
+
+   If the default subnet `172.30.77.0/24` conflicts with your host network, change `OPENRUM_EDGE_SUBNET` and `OPENRUM_EDGE_IP` inside that subnet together. Ingest only trusts client IP headers from that Caddy address for rate limiting.
+
+   Every other variable has a default; see [Docker configuration](/docs/self-hosting/docker-configuration/) for the full reference (including optional SMTP email, Source Map object storage, managed secrets, and storage-pressure protection).
+
+1. ## Prepare the application image and validate the config
+
+   `production.compose.yml` sets `pull_policy: never` so Compose does not silently pull unknown images on start. API, Ingest, Consumer, Worker, Web, and the migration runner all share the single image named by `OPENRUM_IMAGE`. Choose one of the two paths below:
+
+   <Tabs>
+     <TabItem label="Pull the official image (recommended)">
+       Each release publishes a multi-architecture (`linux/amd64` and `linux/arm64`) image so you do not have to compile the frontend and Go binaries on your production server. Match the exact tag in `.env.production`:
+
+       ```sh
+       docker pull ghcr.io/open-rum/openrum:0.1.0
+       ```
+     </TabItem>
+     <TabItem label="Build locally from source">
+       Only the `migrate` service declares a `build` block in the Compose file; building it produces the shared image used by all six application services. Ensure sufficient free RAM and disk first, and pass `VERSION` so the Console reports the exact release version:
+
+       ```sh
+       docker compose --env-file deploy/compose/.env.production \
+         -f deploy/compose/production.compose.yml build --build-arg VERSION=0.1.0 migrate
+       ```
+     </TabItem>
+   </Tabs>
+
+   Validate the Compose file and environment variables (missing required values fail; a valid configuration prints nothing):
+
+   ```sh
    docker compose --env-file deploy/compose/.env.production \
      -f deploy/compose/production.compose.yml config --quiet
-   # Build the application image that API, Ingest, Consumer, Worker, Web and migrations share
-   docker compose --env-file deploy/compose/.env.production \
-     -f deploy/compose/production.compose.yml build migrate
    ```
-
-   The build tags one application image for API, Ingest, Consumer, Worker, Web and migrations. Other services never pull an unknown application image implicitly. Check available disk space before building; for a registry-based workflow, load or pull a reviewed image under the exact tag in `OPENRUM_IMAGE` first.
 
 1. ## Start and verify
 
    ```sh
-   # Start the whole stack in the background and wait until every service is healthy
    docker compose --env-file deploy/compose/.env.production \
      -f deploy/compose/production.compose.yml up -d --wait
-   # Check readiness through your public domain; replace the example domain with yours
+   ```
+
+   Confirm that all long-running services are healthy and one-shot initialization jobs completed cleanly:
+
+   ```sh
+   docker compose --env-file deploy/compose/.env.production \
+     -f deploy/compose/production.compose.yml ps
+   ```
+
+   `postgres`, `clickhouse`, `kafka`, `redis`, `api`, `ingest`, `consumer`, `worker`, and `web` should report `healthy`, `edge` should be `Up`, and `migrate` and `kafka-init` should have exited with status `0` (`Exited (0)`). Only Caddy publishes ports on the host.
+
+   Next, verify your public HTTPS certificate and edge routing (replace the example domain with yours):
+
+   ```sh
    curl --fail https://rum.example.com/health/ready
    ```
 
-   Replace the example domain with your own. The one-time `migrate` and `kafka-init` services should complete successfully; the application and four data services should be healthy. Only Caddy publishes host ports. If the TLS check fails, inspect `edge` logs and confirm DNS and ports `80`/`443` before using a browser warning bypass.
+   `/health/ready` is answered directly by the static web container, so it verifies public TLS and Caddy-to-Web routing; rely on `compose ps` from the previous step for backend API and data-service health. If startup or certificate issuance fails, inspect edge and API logs instead of bypassing browser TLS warnings:
 
-1. ## Create the first administrator and send a test event
+   ```sh
+   docker compose --env-file deploy/compose/.env.production \
+     -f deploy/compose/production.compose.yml logs --tail=100 edge api
+   ```
 
-   Open `https://<your-domain>/setup`. Enter your organization, administrator details and the `BOOTSTRAP_TOKEN` from the private env file. After the first user is created, setup closes. Create a project, allow your application's Origin, install the SDK using its DSN and verify one event in the Console. There is **no** Demo account or synthetic production data.
+1. ## Create the admin and verify a real event
 
-   Before real traffic, run the [backup and restore procedure](/docs/self-hosting/docker-operations/) on a replacement host and set up monitoring for disk pressure and Kafka lag.
+   Open `https://<your-domain>/setup` and submit your organization, admin details, and `BOOTSTRAP_TOKEN` from `.env.production`. Creating the first user permanently disables the setup route. Create a project, allow your app origin, configure your SDK with the project DSN, and confirm a test event in the Console. The production stack creates **no** demo user or seeded data.
+
+   If you later want to configure SMTP email, Source Map object storage, or alert channel credentials directly inside the Console, enable `OPENRUM_ALLOW_MANAGED_SECRETS=true` and set `OPENRUM_MASTER_KEY` in `.env.production`; see [Docker configuration](/docs/self-hosting/docker-configuration/).
+
+   Complete a [backup and restore drill](/docs/self-hosting/docker-operations/) on a replacement host and put storage-pressure and Kafka lag monitoring in place before sending production traffic.
 
 </Steps>
 
-<LinkCard
-  title="Next: Operate a single-host Instance"
-  href="/docs/self-hosting/docker-operations/"
-  description="Back up, restore, monitor and upgrade this Compose deployment."
-/>
+<CardGrid>
+  <LinkCard
+    title="Docker configuration"
+    href="/docs/self-hosting/docker-configuration/"
+    description="Review every variable in .env.production, defaults, and optional SMTP, object storage, and managed secrets."
+  />
+  <LinkCard
+    title="Production Docker operations"
+    href="/docs/self-hosting/docker-operations/"
+    description="Back up, restore, monitor, and upgrade this single-host Compose stack."
+  />
+</CardGrid>

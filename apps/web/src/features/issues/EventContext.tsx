@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { XIcon } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { CopyIcon, XIcon } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   Drawer,
@@ -13,6 +13,9 @@ import {
 } from "@/components/ui/drawer";
 import { BehaviorTimeline } from "@/features/events/BehaviorTimeline";
 import { getSessionTimeline, type EventDetail, type SessionTimeline } from "@/lib/api/issues";
+import { MOCK_DATA_AVAILABLE, useMockData } from "@/components/dev/mockData";
+import { formatRelativeOffset } from "./eventFacts";
+import { mockSessionTimeline } from "./mockIssues";
 
 /** The session around the error: 15 minutes before to 5 minutes after. */
 function timelineWindow(event: EventDetail) {
@@ -21,10 +24,20 @@ function timelineWindow(event: EventDetail) {
 }
 
 function useEventTimeline(event: EventDetail) {
+  const mock = useMockData();
   const { from, to } = timelineWindow(event);
   return useQuery({
-    queryKey: ["session-timeline", event.projectId, event.sessionId, from, to],
-    queryFn: ({ signal }) => getSessionTimeline(event.projectId, event.sessionId, from, to, signal),
+    queryKey: [
+      mock ? "session-timeline-mock" : "session-timeline",
+      event.projectId,
+      event.sessionId,
+      mock ? event.eventId : from,
+      mock ? undefined : to,
+    ],
+    queryFn: ({ signal }) =>
+      MOCK_DATA_AVAILABLE && mock
+        ? Promise.resolve(mockSessionTimeline(event))
+        : getSessionTimeline(event.projectId, event.sessionId, from, to, signal),
   });
 }
 
@@ -39,17 +52,24 @@ export function EventBreadcrumbs({ event }: { event: EventDetail }) {
     events: timeline.data.events.filter((item) => item.kind !== "web_vital"),
   };
   const all = sessionTimeline?.events ?? [];
-  // The preview opens on this error and walks back through the nine moments before it. The
-  // timeline keeps the window's earliest 100 events, so a busy session can lose the error
-  // itself; it is then rebuilt from the event so it still comes first.
   const errorIndex = all.findIndex((item) => item.eventId === event.eventId);
   const before =
     errorIndex >= 0
       ? all.slice(0, errorIndex)
       : all.filter((item) => item.timestamp < event.timestamp);
+  const after =
+    errorIndex >= 0
+      ? all.slice(errorIndex + 1)
+      : all.filter((item) => item.timestamp >= event.timestamp);
+  const errorItem = all[errorIndex] ?? errorMoment(event);
+  // Short sessions (≤ 10 events) show the complete sequence inline, including any events right
+  // after the error; longer sessions focus the preview on the error and what led up to it.
+  const fullEvents = errorIndex >= 0 ? all : [...before, errorItem, ...after];
+  const fullTimeline = sessionTimeline && { ...sessionTimeline, events: fullEvents };
+  const truncatedPreview = fullEvents.length > TIMELINE_PREVIEW;
   const shown = sessionTimeline && {
     ...sessionTimeline,
-    events: [...before.slice(-(TIMELINE_PREVIEW - 1)), all[errorIndex] ?? errorMoment(event)],
+    events: truncatedPreview ? [...before.slice(-(TIMELINE_PREVIEW - 1)), errorItem] : fullEvents,
   };
   const timelineProps = {
     breadcrumbs: event.breadcrumbs,
@@ -63,7 +83,7 @@ export function EventBreadcrumbs({ event }: { event: EventDetail }) {
       {timeline.error ? (
         <p className="timeline-limit-note">完整会话暂不可用，以下为错误随附的前序行为。</p>
       ) : null}
-      {all.length > (shown?.events.length ?? 0) ? (
+      {truncatedPreview ? (
         <Drawer direction="right">
           {/* The preview fades out above the way to the rest. */}
           <div className="timeline-preview" data-truncated>
@@ -77,7 +97,7 @@ export function EventBreadcrumbs({ event }: { event: EventDetail }) {
           </div>
           <DrawerTrigger asChild>
             <Button variant="outline" size="sm" className="timeline-show-all">
-              查看完整时间线（共 {all.length} 条）
+              查看完整时间线（共 {fullEvents.length} 条）
             </Button>
           </DrawerTrigger>
           <DrawerContent className="timeline-drawer">
@@ -97,7 +117,7 @@ export function EventBreadcrumbs({ event }: { event: EventDetail }) {
             <div className="timeline-drawer__body">
               <BehaviorTimeline
                 {...timelineProps}
-                sessionTimeline={sessionTimeline}
+                sessionTimeline={fullTimeline}
                 anchorEventId={event.eventId}
                 newestFirst
               />
@@ -136,21 +156,49 @@ function errorMoment(event: EventDetail): SessionTimeline["events"][number] {
   };
 }
 
+function apiStatusBadgeClass(status: number, failure?: string) {
+  if (failure || status === 0 || status >= 500) return "badge badge-soft badge-error badge-sm";
+  if (status >= 400) return "badge badge-soft badge-warning badge-sm";
+  if (status >= 200 && status < 300) return "badge badge-soft badge-success badge-sm";
+  return "badge badge-ghost badge-sm";
+}
+
+function copyText(text: string, label: string) {
+  void navigator.clipboard
+    .writeText(text)
+    .then(() => toast.success(`${label}已复制`))
+    .catch(() => toast.error("复制失败，请手动复制"));
+}
+
 export function EventRelatedApis({ event }: { event: EventDetail }) {
   if (!event.relatedApis.length)
     return <p className="issue-empty-copy">错误前后 5 分钟内没有相关 API 请求。</p>;
   return (
-    <div className="related-apis">
-      {event.relatedApis.map((api) => (
-        <div key={api.eventId}>
-          <Badge variant={api.failure || api.status >= 500 ? "destructive" : "outline"}>
-            {api.method}
-          </Badge>
-          <code>{api.url}</code>
-          <span>{api.failure || api.status || "网络错误"}</span>
-          <strong>{Math.round(api.durationMs)} ms</strong>
-        </div>
-      ))}
+    <div className="related-apis" role="list" aria-label="相关 API 请求">
+      {event.relatedApis.map((api) => {
+        const offset = formatRelativeOffset(api.timestamp, event.timestamp);
+        const failed = Boolean(api.failure || api.status === 0 || api.status >= 400);
+        return (
+          <div key={api.eventId} role="listitem" data-failed={failed || undefined}>
+            <span className="badge badge-outline badge-sm font-mono">{api.method}</span>
+            <code title={api.url}>{api.url}</code>
+            {offset ? <span className="related-apis__offset">{offset}</span> : <span />}
+            <span className={apiStatusBadgeClass(api.status, api.failure)}>
+              {api.failure || api.status || "网络错误"}
+            </span>
+            <strong>{Math.round(api.durationMs).toLocaleString()} ms</strong>
+            <button
+              type="button"
+              className="btn btn-ghost btn-xs btn-square related-apis__copy"
+              title="复制请求 URL"
+              aria-label={`复制请求 URL：${api.url}`}
+              onClick={() => copyText(api.url, "请求 URL")}
+            >
+              <CopyIcon className="size-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -160,7 +208,18 @@ export function FactGrid({ facts, label }: { facts: [string, string][]; label: s
     <dl className="event-facts" aria-label={label}>
       {facts.map(([name, value]) => (
         <div key={name}>
-          <dt>{name}</dt>
+          <dt>
+            <span>{name}</span>
+            <button
+              type="button"
+              className="event-facts__copy"
+              title={`复制${name}`}
+              aria-label={`复制${name}`}
+              onClick={() => copyText(value, name)}
+            >
+              <CopyIcon aria-hidden="true" />
+            </button>
+          </dt>
           <dd title={value}>{value}</dd>
         </div>
       ))}

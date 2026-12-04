@@ -53,6 +53,8 @@ var emergencyPartitionTables = map[string]struct{}{
 	"event_stack_mappings_local":   {},
 	"behavior_metrics_1m_local":    {},
 	"measurement_metrics_1m_local": {},
+	"performance_metrics_1m_local": {},
+	"session_metrics_1h_local":     {},
 	"usage_metrics_1h_local":       {},
 	"usage_records_local":          {},
 	"api_metrics_1m_local":         {},

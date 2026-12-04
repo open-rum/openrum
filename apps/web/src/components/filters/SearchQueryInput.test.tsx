@@ -250,6 +250,20 @@ describe("query text search box", () => {
     expect(suggest).not.toHaveBeenCalled();
   });
 
+  it("closes the suggestions and suppresses the / shortcut while syntax help is open", async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    await user.click(box());
+    expect(screen.getByRole("listbox")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "查看搜索语法" }));
+    expect(screen.getByRole("dialog", { name: "搜索语法" })).toBeTruthy();
+    expect(screen.queryByRole("listbox")).toBeNull();
+
+    await user.keyboard("/");
+    expect(screen.queryByRole("listbox")).toBeNull();
+  });
+
   it("shows a page's new query when it changes from outside", () => {
     const { rerender } = render(
       <SearchQueryInput ariaLabel="搜索" value="a" onSubmit={() => undefined} fields={fields} />,

@@ -6,7 +6,6 @@ import { queryClient } from "./app/queryClient";
 import { router } from "./app/routes";
 import { ThemeProvider } from "./components/theme/ThemeProvider";
 import { Toaster } from "./components/ui/sonner";
-import "./styles/tokens.css";
 import "./styles.css";
 
 createRoot(document.getElementById("root")!).render(

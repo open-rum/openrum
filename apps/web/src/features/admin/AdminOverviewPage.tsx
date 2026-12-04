@@ -11,9 +11,11 @@ import {
   ServerCogIcon,
   TriangleAlertIcon,
 } from "lucide-react";
+import { useState } from "react";
 import { AsyncError, AsyncLoading } from "@/components/ui/AsyncState";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -25,6 +27,8 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { adminOverviewQueryOptions, type AdminOverview } from "@/lib/api/admin";
+import { dismissUpdateVersion, formatDisplayVersion, isUpdateDismissed } from "@/lib/api/version";
+import { docsUrl } from "@/lib/docs";
 import { cn } from "@/lib/utils";
 import { AdminPageLayout } from "./AdminPageLayout";
 
@@ -64,14 +68,23 @@ function AdminOverviewContent({ overview }: { overview: AdminOverview }) {
   const healthy = overview.dependencies.filter((item) => item.status === "healthy").length;
   const unhealthy = overview.dependencies.filter((item) => item.status === "unhealthy").length;
   const unknown = overview.dependencies.filter((item) => item.status === "unknown").length;
+  const [dismissedVersion, setDismissedVersion] = useState(() =>
+    overview.update?.latestVersion && isUpdateDismissed(overview.update.latestVersion)
+      ? overview.update.latestVersion
+      : null,
+  );
+  const update = overview.update;
+  const showUpdateAlert =
+    Boolean(update?.updateAvailable && update.latestVersion) &&
+    update?.latestVersion !== dismissedVersion;
   return (
     <div className="flex flex-col gap-5">
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="实例摘要">
         <SummaryCard
           icon={BoxIcon}
           label="版本"
-          value={overview.version}
-          detail={overview.environment}
+          value={formatDisplayVersion(overview.version)}
+          detail={versionCardDetail(overview)}
         />
         <SummaryCard
           icon={ServerCogIcon}
@@ -103,6 +116,52 @@ function AdminOverviewContent({ overview }: { overview: AdminOverview }) {
           danger={unhealthy > 0}
         />
       </section>
+
+      {showUpdateAlert && update ? (
+        <Alert variant="info" role="status">
+          <TriangleAlertIcon aria-hidden="true" />
+          <AlertTitle>发现新版本 {formatDisplayVersion(update.latestVersion ?? "")}</AlertTitle>
+          <AlertDescription className="flex flex-col gap-3">
+            <p>
+              当前运行 {formatDisplayVersion(overview.version)}
+              {update.publishedAt ? `，发布于 ${formatDateTime(update.publishedAt)}` : ""}
+              。可查看发布说明并按升级指南操作。
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              {update.releaseUrl ? (
+                <a
+                  className="link link-hover text-sm"
+                  href={update.releaseUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  查看 Release Notes
+                </a>
+              ) : null}
+              <a
+                className="link link-hover text-sm"
+                href={docsUrl("self-hosting/upgrades/")}
+                target="_blank"
+                rel="noreferrer"
+              >
+                升级指南
+              </a>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  if (!update.latestVersion) return;
+                  dismissUpdateVersion(update.latestVersion);
+                  setDismissedVersion(update.latestVersion);
+                }}
+              >
+                忽略此版本
+              </Button>
+            </div>
+          </AlertDescription>
+        </Alert>
+      ) : null}
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(340px,0.75fr)]">
         <Card>
@@ -179,6 +238,27 @@ function AdminOverviewContent({ overview }: { overview: AdminOverview }) {
       </div>
     </div>
   );
+}
+
+function versionCardDetail(overview: AdminOverview): string {
+  const update = overview.update;
+  if (!update || !update.checkEnabled || update.checkStatus === "disabled") {
+    return `${overview.environment} · 已关闭自动检查`;
+  }
+  if (update.checkStatus === "unavailable") {
+    return `${overview.environment} · 暂时无法检查更新`;
+  }
+  if (update.updateAvailable && update.latestVersion) {
+    const latest = formatDisplayVersion(update.latestVersion);
+    if (isUpdateDismissed(update.latestVersion)) {
+      return `${overview.environment} · 已忽略 ${latest}`;
+    }
+    return `${overview.environment} · 发现新版本 ${latest}`;
+  }
+  if (update.latestVersion) {
+    return `${overview.environment} · 已是最新`;
+  }
+  return overview.environment;
 }
 
 function SummaryCard({

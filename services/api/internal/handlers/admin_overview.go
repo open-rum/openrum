@@ -18,6 +18,7 @@ import (
 	"openrum/internal/metadata"
 	"openrum/internal/servicehealth"
 	"openrum/internal/storagepressure"
+	"openrum/internal/versioncheck"
 )
 
 const capacityDiskDetail = "容量来自 ClickHouse system.disks；Docker 部署时可能是虚拟磁盘，不代表宿主机剩余空间。占用及预留包含同盘其他数据，并非 OpenRUM 数据量"
@@ -75,6 +76,7 @@ type adminOverviewResponse struct {
 	LastMigration  *string                   `json:"lastMigrationAt"`
 	Dependencies   []adminDependencyResponse `json:"dependencies"`
 	Pipeline       adminPipelineResponse     `json:"pipeline"`
+	Update         *adminUpdateResponse      `json:"update,omitempty"`
 }
 
 type adminOverviewDatabase interface {
@@ -98,6 +100,7 @@ type SQLAdminOverviewSource struct {
 	workerHeartbeatKey string
 	startedAt          time.Time
 	now                func() time.Time
+	versionChecker     *versioncheck.Checker
 	pressure           interface {
 		Snapshot() storagepressure.Snapshot
 	}
@@ -114,6 +117,7 @@ func NewSQLAdminOverviewSource(
 	storageConfigured bool,
 	workerHeartbeatKey string,
 	startedAt time.Time,
+	versionChecker *versioncheck.Checker,
 	pressure ...interface {
 		Snapshot() storagepressure.Snapshot
 	},
@@ -122,7 +126,7 @@ func NewSQLAdminOverviewSource(
 		postgres: postgres, clickHouse: clickHouse, redis: redisClient,
 		version: version, environment: environment, deploymentMode: deploymentMode,
 		storageConfigured: storageConfigured, workerHeartbeatKey: workerHeartbeatKey,
-		startedAt: startedAt.UTC(), now: time.Now,
+		startedAt: startedAt.UTC(), now: time.Now, versionChecker: versionChecker,
 	}
 	if len(pressure) > 0 {
 		source.pressure = pressure[0]
@@ -250,6 +254,10 @@ func (source *SQLAdminOverviewSource) Snapshot(ctx context.Context) adminOvervie
 		}
 	}()
 	wait.Wait()
+	if source.versionChecker != nil {
+		update := versionUpdatePayload(source.versionChecker.Check(ctx))
+		response.Update = &update
+	}
 	return response
 }
 

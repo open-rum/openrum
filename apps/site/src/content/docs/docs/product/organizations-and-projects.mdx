@@ -1,65 +1,83 @@
 ---
 title: Organizations, Projects and roles
-description: How an Instance, its Organizations, Projects and Environments fit together, and where each kind of role applies.
+description: How Instance, Organization, Project and Environment fit together, and which scope each role and Console setting controls.
 appliesTo: Alpha
 ---
 
+import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 import organizationModel from "@/assets/diagrams/organization-model.svg?raw";
 
-OpenRUM has two separate permission scopes. Most of what you do day to day happens inside an **Organization**. A small set of operator tasks happens at the **Instance** level. Knowing which scope a setting lives in tells you who can change it.
+OpenRUM separates permissions into two independent scopes. Everyday work happens inside an **Organization**; installation-wide operations live at the **Instance** level. Knowing which scope a setting belongs to tells you immediately who can see and change it.
 
 <figure class="docs-diagram">
   <Fragment set:html={organizationModel} />
   <figcaption>
-    An Instance holds Organizations, an Organization holds Projects, and a Project reports one or
-    more Environments. The Environment names are examples.
+    An Instance holds Organizations, each Organization holds Projects, and each Project receives one or more Environments (environment names shown are illustrative).
   </figcaption>
 </figure>
 
 ## The four levels
 
-| Level | What it is | Who it belongs to |
+| Level | What it is | Who controls it |
 | --- | --- | --- |
-| Instance | One self-hosted OpenRUM installation and its global policy: sign-in methods, data lifecycle, storage and maintenance | Instance Owner and Instance Admin |
-| Organization | A team boundary that owns Projects, members and notification channels | Its members, each with an Organization role |
-| Project | One web product, and the reporting boundary for its Events, Issues, Releases and alert rules | Inherited from its Organization |
-| Environment | A deployment scope inside a Project, such as `production` or `staging` | Inherited from its Project |
+| **Instance** | One self-hosted OpenRUM installation and its global policies (sign-in providers, data lifecycle, storage, maintenance) | Instance Owner and Instance Admin |
+| **Organization** | A team boundary that owns Projects, members and notification channels | Members, each holding one Organization role |
+| **Project** | One monitored web product and the reporting boundary for Events, Issues, Releases and alert rules | Inherited from its Organization |
+| **Environment** | A deployment stage inside a Project (`development`, `test`, `staging`, `production`) | Inherited from its Project |
 
-## Roles come from the Organization
+## Roles live on the Organization
 
-A person's role is attached to an **Organization**, not to a Project. If you can see an Organization, the same role applies to every Project in it. There are no per-Project roles in this version, so to give someone different access to one product, put that product in a separate Organization.
+A person's role attaches to an **Organization**, not an individual Project. Every Project inside an Organization inherits that member's role. There are no per-Project roles in this release—if someone should have different access to one product, place that product in its own Organization.
 
-The four Organization roles are **Owner**, **Admin**, **Member** and **Viewer**. What each one can do is in [Roles and permissions](/docs/product/roles-permissions/).
+Organization roles are **Owner**, **Admin**, **Member** and **Viewer** (see [Roles and permissions](/docs/product/roles-permissions/)).
 
-A few rules follow from this:
+- One person can belong to multiple Organizations with a different role in each; roles never bleed across Organizations.
+- Creating an Organization makes you its first Owner.
+- An Organization always keeps at least one Owner; the last Owner cannot be demoted or removed.
+- Members see only Projects belonging to Organizations they are part of.
 
-- A person can belong to several Organizations with a different role in each. Roles do not carry over between Organizations.
-- Whoever creates an Organization becomes its first Owner.
-- An Organization always keeps at least one Owner. The last Owner cannot be demoted or removed.
-- Members only see the Projects of Organizations they belong to.
+## Instance roles are strictly separate
 
-## Instance roles are separate
+**Instance Owner** and **Instance Admin** operate the installation itself rather than any team's telemetry. The user who completes first-run setup receives both the first Instance Owner role and the first Organization Owner role; after that, the two scopes remain independent.
 
-**Instance Owner** and **Instance Admin** manage the installation itself rather than any team's data. The person who completes first-run setup becomes the first Instance Owner and also the first Owner of an Organization. After that the two scopes are independent: an Organization role does not grant an Instance role, and an Instance role does not grant access to an Organization's Projects.
+<Aside type="note" title="Intentional separation of infrastructure and telemetry">
+  Operating the server does not grant automatic visibility into every team's errors, and a team Owner cannot alter global sign-in or retention policies for the whole Instance. See [Instance roles](/docs/product/roles-permissions/#instance-roles).
+</Aside>
 
-This separation is deliberate. The person who runs the servers does not automatically see every team's errors, and a team Owner cannot change the sign-in policy for the whole Instance. See [Roles and permissions](/docs/product/roles-permissions/#instance-roles) for what each Instance role can do.
+## Where each scope lives in the Console
 
-## Where things are configured
-
-The Console groups settings by scope, and the same grouping tells you who can see them.
+Console settings group by scope, which also determines visibility:
 
 | Scope | Console location | Examples |
 | --- | --- | --- |
-| Account | **Settings → Profile** (个人资料) | Your name, password and connected sign-in methods |
-| Organization | **Settings → Members and permissions** (成员与权限), **Notification channels** | Members, roles, where alerts are sent |
-| Project | **Settings → Project** | Keys, allowed Origins, revenue currency, sampling, rate limit, filters, usage |
-| Instance | **System settings** (系统设置) | Sign-in providers, data lifecycle, object storage, audit |
+| **Account** | **Profile** | Display name, avatar, password and connected sign-in methods |
+| **Organization** | **Members and permissions**, **Notification channels** | Roster, roles, invitations and alert destinations |
+| **Project** | Sections under **Project** | DSN keys, allowed Origins, revenue currency, sampling, rate limits, filters, usage |
+| **System** | **System settings** | Sign-in providers, email service, data lifecycle, object storage, audit log |
 
-Project and Organization settings are visible to anyone who can see that Project, but changing them depends on the role. Instance settings are absent for people without an Instance role, instead of being shown and refused.
+Anyone with access to a Project can view its Organization and Project settings, while edit controls depend on role. Users without an Instance role never see **System settings**.
 
-## Related
+## Related pages
 
-- [Roles and permissions](/docs/product/roles-permissions/) lists exactly which actions each role can take.
-- [Members and accounts](/docs/product/members-and-accounts/) covers adding people and what a pending account is.
-- [Project settings](/docs/product/project-settings/) describes the Project-scoped controls.
-- [Glossary and core concepts](/docs/reference/glossary/) defines these terms.
+<CardGrid>
+  <LinkCard
+    title="Roles and permissions"
+    description="Full action-by-action matrix for Organization and Instance roles."
+    href="/docs/product/roles-permissions/"
+  />
+  <LinkCard
+    title="Members and accounts"
+    description="Invite teammates, approve pending accounts and manage personal sign-in."
+    href="/docs/product/members-and-accounts/"
+  />
+  <LinkCard
+    title="Project settings"
+    description="Explore every Project-level setting from DSNs and sampling to deletion."
+    href="/docs/product/project-settings/"
+  />
+  <LinkCard
+    title="Glossary"
+    description="Canonical definitions for Instance, Organization, Project, Session and Issue."
+    href="/docs/reference/glossary/"
+  />
+</CardGrid>

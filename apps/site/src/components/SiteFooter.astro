@@ -19,8 +19,11 @@ const repository = import.meta.env.PUBLIC_REPOSITORY_URL || "https://github.com/
             ? "开源、可自托管的前端监控平台，帮助你理解用户行为，快速定位并修复线上问题。"
             : "Open-source, self-hosted frontend monitoring for user behavior and production issues."
         }
-      </p><p class="footer-meta" data-openrum-build>
-        Release {release} · commit {commit.slice(0, 8)}
+      </p><p class="footer-meta">
+        © 2026 OpenRUM Contributors · {zh ? "MIT 许可" : "MIT License"}
+        <span class="sr-only" data-openrum-build>
+          Release {release} · commit {commit.slice(0, 8)}
+        </span>
       </p>
     </div><div class="footer-links">
       <a href="/design/">Design</a>

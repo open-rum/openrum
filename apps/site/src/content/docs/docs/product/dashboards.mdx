@@ -1,0 +1,98 @@
+---
+title: Dashboards
+description: Built-in default overview plus personal project dashboards built from a curated metrics catalog with trustworthy aggregation rules.
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+
+Every project opens on a built-in **default dashboard** so new teams see traffic, reliability and Web Vitals immediately. On top of that, each member can build and save personal dashboards for the same project—such as *Traffic*, *API health* or *Release watch*—without affecting anyone else.
+
+## Default dashboard
+
+The default dashboard is maintained by OpenRUM and always stays first in the dashboard switcher:
+
+- **Core KPIs:** Sessions, page views, users, error rate, API failure rate and P75 for LCP, INP and CLS—each paired with its previous-period delta.
+- **Trends:** Sessions vs. previous period, PV and UV, PV by device, API request outcomes, and errors alongside LCP.
+- **Priorities:** Top pages, browser and country breakdowns, errors by release, country summary table, top Issues and slow APIs.
+
+You can edit the default dashboard directly to try changes. When you save, OpenRUM leaves the default dashboard intact for everyone and saves your edits into a new personal dashboard named **My dashboard**.
+
+## Personal dashboards
+
+Click the dashboard name in the page header to switch dashboards, create a new one, rename, reorder or delete your current personal dashboard.
+
+- **Starting points:** Start from a blank canvas, the default layout, a copy of the current dashboard, or one of six built-in templates (**E-commerce overview**, **Traffic & sessions**, **Performance**, **API health**, **Error analysis**, **Business metrics**).
+- **E-commerce template contract:** Shows revenue, orders, average order value and a purchase funnel using `view_item`, `add_to_cart`, `begin_checkout` and `purchase` custom events, with a numeric `amount` measurement on `purchase`. Revenue is scaled by sample rate and displayed as reported without currency conversion.
+- **Safe concurrent editing:** Each dashboard keeps its own draft and checks version on save. If the same dashboard was modified on another device, save is rejected instead of overwriting—reload to continue safely.
+- **Shareable URLs & limits:** The default route opens your last-used dashboard on that device, while each dashboard also has its own URL carrying the active time range and environment. Each member can keep up to **20 personal dashboards per project**, with up to **24 modules per dashboard** (the default dashboard does not count toward the limit).
+
+## Module types
+
+Hover over the gear control at the top of the page to enter edit mode or add modules from the domain library (*Traffic & sessions*, *Performance*, *API*, *Errors*, *Business metrics*, *User behavior*, plus blank widgets under *Custom*):
+
+| Module | What it displays |
+| --- | --- |
+| **Stat card** | One headline value for the selected window with change vs. previous period |
+| **Time trend** | One or more metrics over time as area, line or bar, with optional dashed previous-period overlay |
+| **Stacked trend** | Mutually exclusive parts of a whole over time (non-overlapping metrics, or one metric split by a dimension) |
+| **Dimension distribution** | One metric broken down by a dimension as ranked bars, table or donut |
+| **Ranked table** | One metric ranked by group with period delta and sparkline |
+| **Metric table** | Multiple metrics side by side per group with sorting on any column |
+
+Every module inherits the page's time range and environment, and can optionally define its own filters (such as release, route, country, browser, device, event kind or event name depending on the metric).
+
+## Curated metrics catalog
+
+Instead of hand-writing queries, modules select metrics from OpenRUM's curated catalog. Every metric reads from pre-aggregated views so dashboards stay fast and mathematically valid:
+
+| Domain | Available metrics |
+| --- | --- |
+| **Traffic & sessions** | Page views, users, sessions, errors, API requests, error rate, API failure rate |
+| **Web Vitals** | P75 of LCP, INP and CLS |
+| **API** | Requests, failures, 4xx / 5xx / network error counts and shares, latency P50 / P75 / P95 |
+| **Errors** | Error events, affected users and sessions, active Issues, new Issues |
+| **Business metrics** | Sum, sample-estimated sum, average, min, max, P50 and P90 of a custom event measurement |
+| **User behavior** | Event count, triggered users and triggered sessions for page views, navigations, clicks and custom events |
+
+## Comparing multiple events on one chart
+
+To track a multi-step flow such as checkout, add a **Time trend**, pick **Event count**, split by **Event name**, and select up to **9 events** (for example `checkout_started`, `payment_succeeded` and `payment_failed`):
+
+- Leave the event picker empty to plot the top events automatically; filter by event kind so clicks or page views do not crowd out custom milestones.
+- Event counts can be stacked because each event counts once, whereas triggered users and sessions cannot be stacked because the same person can trigger multiple events.
+- Use lines rather than stacks when outcomes do not sum to 100% (for example, started events vs. succeeded + failed when users drop off mid-flow).
+
+## Rules that keep dashboard numbers honest
+
+- **One unit per chart:** Combined metrics share the same unit; sample-estimated totals never share an axis with raw counts.
+- **Only additive parts can stack:** Stacking requires metrics that add up cleanly (such as API outcome shares with a common denominator). Rates, percentiles and unique user counts cannot be stacked, cannot show an "Other" bucket and cannot render as a donut.
+- **4xx is not an API failure:** API failures count network errors and 5xx responses; 4xx appears separately as its own share of total requests.
+- **New Issues definition:** Issues first seen inside the selected window, or recurring after 30 days of silence.
+- **Shared ~30-point budget & gaps:** All trend charts target roughly 30 time buckets. Buckets with no data remain blank rather than plotting misleading zeros. Error metrics plot at 5-minute or coarser intervals to match their storage granularity.
+- **Single-dimension splits:** User behavior metrics split by one dimension at a time (e.g. a chart split by country cannot also filter by browser). Business metrics require a measurement name (such as `amount`) and can split by country, device, browser, source or a custom event property.
+- **P75 Web Vitals on dashboards:** Use the [Performance](/docs/product/performance/) page for FCP, TTFB, histograms and route-level drill-down.
+
+<Aside type="tip" title="When a module hits the query budget">
+  If one widget scans too much data, only that module shows a budget warning while the rest of the dashboard keeps rendering. Shorten the time range or narrow the module by environment, release or route.
+</Aside>
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Behavior analytics"
+    description="Understand custom event dimensions, measurements and query budgets behind business widgets."
+    href="/docs/product/analytics/"
+  />
+  <LinkCard
+    title="Performance"
+    description="Drill deeper into Core Web Vitals beyond P75 with FCP, TTFB and route details."
+    href="/docs/product/performance/"
+  />
+  <LinkCard
+    title="Alerts"
+    description="Turn key dashboard metrics into automated Feishu or Webhook notifications."
+    href="/docs/product/alerts/"
+  />
+</CardGrid>

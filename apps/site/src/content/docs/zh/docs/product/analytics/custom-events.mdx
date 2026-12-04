@@ -1,0 +1,79 @@
+---
+title: 自定义事件
+description: 如何用 captureEvent 上报自定义事件、Ingest 对名称与载荷的限制、命名规范及 ui.click 保留 schema。
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+
+页面浏览和点击会自动采集；其余所有对你的产品有业务意义的里程碑，都通过 `captureEvent()` 上报。
+
+## 上报自定义事件
+
+```ts title="src/checkout.ts"
+import { captureEvent } from "@openrum/browser";
+
+captureEvent("checkout_completed", {
+  attributes: { plan: "pro", currency: "USD", coupon: "none" },
+  measurements: { amount: 129.0, items: 3 },
+});
+```
+
+- **`attributes`** 是字符串，用来**分组和筛选**（物化为 `property:<key>` 维度）。
+- **`measurements`** 是数值，用来**聚合计算**（总和、采样还原总和、均值、最值、P50 与 P90）。
+
+把「类别」放进 `attributes`，把「数量」放进 `measurements`。
+
+## 名称、尺寸与脱敏规则
+
+Browser SDK 与 Ingest 两侧共同执行以下约束。SDK 侧直接丢弃不合规调用；Ingest 侧裁剪超限内容并为修改过的事件打上 `pii_scrubbed` 标记。
+
+| 规则 | 限制 | 违规处理 |
+| --- | --- | --- |
+| 事件名长度 | `1–80` 字符 | SDK 直接丢弃 |
+| 保留前缀 | 不能以 `openrum.` 开头 | SDK 直接丢弃 |
+| 属性数量 | 单条事件 ≤ `20` 个 | 多余 key 丢弃 |
+| 属性 key 长度 | ≤ `64` 字符 | 截断 |
+| 属性 value 长度 | ≤ `512` 字符 | 截断 |
+| measurements 数量 | 单条事件 ≤ `20` 个 | 多余 key 丢弃 |
+
+内置隐私脱敏叠加在上述约束之上：名称包含 `password`、`token`、`secret`、`authorization`、`cookie`、`accessKey` 等敏感片段的 key 会被整键移除；值符合邮箱、Bearer 令牌、JWT 或 Luhn 校验银行卡号特征的会被替换为脱敏标记。
+
+如需追加项目专属的敏感 key 或正则，请在**项目设置 → 数据管理 → 隐私脱敏**中配置；自定义规则叠加在内置规则之上，无法关闭内置保护。
+
+## 命名规范
+
+推荐使用 `snake_case` 过去式动词，按业务对象归类，例如 `checkout_completed`、`trial_started`、`report_exported`。
+
+<Aside type="caution" title="不要把动态 ID 拼接进事件名">
+  事件名必须是**固定字符串**。写成 ``captureEvent(`order_${id}_done`)`` 会让每个订单产生一个独立事件名，彻底破坏聚合；请改为 `captureEvent("order_completed", { attributes: { channel: "web" } })`。
+</Aside>
+
+## `ui.click` 保留 schema
+
+自动点击集成上报的 `ui.click` 受 Ingest 严格校验，只保留五个结构化属性：
+
+| 属性 | 约束 |
+| --- | --- |
+| `element` | **必填。** 仅限 `a`、`button`、`input`、`select`、`textarea`、`summary`、`custom` |
+| `role` | 仅限 `button`、`link`、`menuitem`、`tab` |
+| `input_type` | 仅限 `button`、`checkbox`、`radio`、`reset`、`submit`、`file`（仅当 `element` 为 `input` 时保留） |
+| `name` | 脱敏后的可访问标签，≤ `64` 字符 |
+| `selector` | 简短 CSS 路径：元素本身加最多两层父级，以 ` > ` 连接（每层 `标签#id.class`，最多 3 个 class，自动去除含数字的 id/class 以防带入动态哈希或业务 ID） |
+
+点击事件不会采集元素文本内容或表单输入值，因此可以安全地默认开启。
+
+## 接下来
+
+<CardGrid>
+  <LinkCard
+    title="埋点场景"
+    description="把这套事件规范直接套用到注册转化、下单收入、功能采用率与站内搜索。"
+    href="/zh/docs/product/analytics/instrumentation/"
+  />
+  <LinkCard
+    title="漏斗、路径与留存"
+    description="看看自定义事件如何驱动漏斗、路径树与周留存同期群。"
+    href="/zh/docs/product/analytics/explorations/"
+  />
+</CardGrid>

@@ -1,0 +1,88 @@
+---
+title: Performance
+description: Measure real-user experience with a weighted Core Web Vitals score, route-level drill-down, release markers and session correlation.
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
+
+The **Performance** page explains *why* real user journeys feel slow or unstable across routes, releases, devices and countries—and links slow samples straight back to the Session where they happened.
+
+## Weighted performance score
+
+OpenRUM calculates an overall 0–100 performance score from the filtered P75 of five real-user metrics, displayed as a five-sector ring where each sector's arc length reflects its weight and its fill reflects its individual score:
+
+| Metric | Weight | Good | Needs improvement | Poor | What it measures |
+| --- | ---: | ---: | ---: | ---: | --- |
+| **LCP** | 30% | ≤ 2.5 s | 2.5 s – 4.0 s | > 4.0 s | Largest Contentful Paint — main content loading speed |
+| **INP** | 30% | ≤ 200 ms | 200 ms – 500 ms | > 500 ms | Interaction to Next Paint — input responsiveness |
+| **CLS** | 15% | ≤ 0.10 | 0.10 – 0.25 | > 0.25 | Cumulative Layout Shift — visual stability |
+| **FCP** | 15% | ≤ 1.8 s | 1.8 s – 3.0 s | > 3.0 s | First Contentful Paint — initial render feedback |
+| **TTFB** | 10% | ≤ 800 ms | 800 ms – 1.8 s | > 1.8 s | Time to First Byte — server and network response |
+
+Overall score bands follow Lighthouse conventions: **90–100 Good**, **50–89 Needs improvement**, **below 50 Poor**.
+
+<Aside type="note" title="Missing metrics and low sample counts">
+  If a metric has no samples in the current filter, its sector stays neutral and the total score is renormalized across the available weights. When any metric has too few samples to be statistically reliable, OpenRUM labels the score as incomplete for reference only.
+</Aside>
+
+## Route-level drill-down
+
+Select any route in the performance table to open its detailed breakdown:
+
+- **Percentile & period comparison:** Switch percentiles and overlay the previous period's dashed trend line to separate real regressions from regular daily traffic patterns.
+- **Release markers:** Spot exactly which deployment introduced a latency jump on the trend chart.
+- **Distribution histogram:** Inspect how samples spread across Good, Needs improvement and Poor buckets rather than relying on a single average.
+- **Dimension breakdowns:** Compare performance across devices, browsers, countries and releases to isolate whether a regression affects everyone or one cohort (such as mobile Safari or one region).
+- **Direct Session links:** Open slow samples straight into the matching event inside the [Session timeline](/docs/product/investigation/#session-timeline-investigation) to see concurrent API delays or errors.
+
+## Step-by-step slow-page investigation
+
+<Steps>
+
+1. **Identify the dragging metric**
+
+   Check the five-sector score ring to see whether the drop comes from **TTFB** (backend/CDN), **FCP/LCP** (assets and rendering), **INP** (main-thread work) or **CLS** (layout shifts).
+
+2. **Isolate the affected route and release**
+
+   Sort the route list by the degraded metric and open the worst high-traffic route. Check the release markers on the trend chart to confirm whether a recent deployment triggered the regression.
+
+3. **Slice by device, browser and country**
+
+   Compare cohorts inside the route detail view. A TTFB jump limited to one country points to network or CDN routing; an INP jump on mobile points to JavaScript execution cost.
+
+4. **Correlate with APIs and Sessions**
+
+   Jump from slow samples into their Session timeline and inspect [API monitoring](/docs/product/api-monitoring/) for slow endpoints or 5xx spikes in the same window.
+
+</Steps>
+
+<Aside type="tip" title="Dashboards vs. Performance page">
+  Project [Dashboards](/docs/product/dashboards/) intentionally expose P75 for LCP, INP and CLS so overview widgets stay fast and comparable. Use the **Performance** page whenever you need FCP, TTFB, histograms, release markers or route-level drill-down.
+</Aside>
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Errors, sessions and investigation"
+    description="Open a slow visit's full Session timeline to see every action, API call and error."
+    href="/docs/product/investigation/"
+  />
+  <LinkCard
+    title="API monitoring"
+    description="Check whether slow LCP or TTFB correlates with backend API latency."
+    href="/docs/product/api-monitoring/"
+  />
+  <LinkCard
+    title="Alerts"
+    description="Get notified automatically when LCP P75 crosses your threshold."
+    href="/docs/product/alerts/"
+  />
+  <LinkCard
+    title="Dashboards"
+    description="Pin Core Web Vitals P75 trends alongside traffic and error metrics."
+    href="/docs/product/dashboards/"
+  />
+</CardGrid>

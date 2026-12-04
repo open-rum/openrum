@@ -4,9 +4,9 @@ description: 使用独立的生产 Compose 配置和 HTTPS，在一台 Linux 服
 appliesTo: Alpha
 ---
 
-import { Aside, LinkCard, Steps } from "@astrojs/starlight/components";
+import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starlight/components";
 
-这条路径在**一台 Linux 服务器**上运行 OpenRUM 和四个数据服务。它与本地开发使用的 Compose 配置分离：不生成演示数据，使用 `APP_ENV=production`，强制设置私有凭据，不开放数据库端口，并由 Caddy 自动配置 HTTPS。需要多节点应用服务或计划扩容时，[Kubernetes/Helm](/zh/docs/getting-started/production-deployment/)仍是推荐路径。
+这条路径在**一台 Linux 服务器**上运行 OpenRUM 和四个数据服务。它与本地开发使用的 Compose 配置分离：不生成演示数据，使用 `APP_ENV=production`，强制设置私有凭据，不开放数据库端口，并由 Caddy 自动配置 HTTPS。需要多节点应用服务或计划扩容时，[Kubernetes / Helm](/zh/docs/getting-started/production-deployment/) 仍是推荐路径。
 
 <Aside type="caution" title="单一故障点，不是高可用">
   Docker
@@ -18,64 +18,129 @@ import { Aside, LinkCard, Steps } from "@astrojs/starlight/components";
 
 1. ## 准备服务器和域名
 
-   在 Linux 服务器安装 Docker Engine 和 Compose v2，并按预期事件量和保留期准备 CPU、内存、SSD；请先做[容量规划](/zh/docs/self-hosting/capacity/)，不要把某台示例机器的规格当成保证。将公网域名解析到服务器，开放入站 TCP `80`/`443` 与 UDP `443`。Caddy 会申请和续期证书，不需要安装 Traefik。限制 SSH 访问，并准备加密的异机备份位置。
+   准备一台安装好 Docker Engine 与 Compose v2 的 Linux 服务器。整套生产 Compose 会同时运行 PostgreSQL、ClickHouse（含内嵌 Keeper）、Kafka、Redis、5 个 OpenRUM 服务与 Caddy，建议起步规格至少 **4 vCPU、8 GB 内存与独立 SSD**（若选择在服务器本机源码构建，构建阶段还会额外占用内存与磁盘）；实际规格请结合预期事件量和保留期按[容量规划](/zh/docs/self-hosting/capacity/)评估，不要把起步参考当成容量保证。
 
-   **完成标志：** `docker info`、`docker compose version` 和域名解析正常；`80`、`443` 没被占用。证书签发需要公网可达，详见 Caddy 的 [HTTPS 前提](https://caddyserver.com/docs/quick-starts/https)。
+   将公网域名解析到服务器，开放入站 TCP `80`/`443` 与 UDP `443` 供 Caddy 自动签发和续期证书。限制 SSH 访问，并提前准备好加密的异机备份位置。
+
+   **完成标志：** `docker info`、`docker compose version` 和域名解析正常；`80`、`443` 未被其他进程占用。证书签发需要公网可达，详见 Caddy 的 [HTTPS 前提](https://caddyserver.com/docs/quick-starts/https)。
+
+   <Aside type="note" title="已有前置反向代理、云负载均衡或内网部署？">
+     如果流量先经过 Cloudflare、云 SLB/ALB 或宿主机现有 Nginx 终止 TLS，或服务器位于无公网 `80`/`443` 的内网环境，Caddy 的自动 ACME 签发会失败。此类场景需要由前置代理或私有证书提供 HTTPS，并将 `INGEST_TRUSTED_PROXIES` 指向实际转发客户端流量的代理地址，详见[Docker 配置](/zh/docs/self-hosting/docker-configuration/)。
+   </Aside>
 
 1. ## 固定代码版本并设置密钥
 
-   获取仓库，切换到经过检查的发行标签或提交，不要直接部署随时变化的分支。进入仓库根目录后执行：
+   获取仓库并切换到经过检查的发行标签（如 `v0.1.0`），不要直接部署随时变化的分支：
 
    ```sh
-   # 复制环境变量模板；之后只编辑这个私有文件
-   cp deploy/compose/.env.production.example deploy/compose/.env.production
-   # 只允许当前用户读写，因为里面有密码
-   chmod 600 deploy/compose/.env.production
-   # 生成一个随机密钥；这条要执行三次，结果分别填给三个变量
-   openssl rand -hex 24
+   git clone https://github.com/open-rum/openrum.git
+   cd openrum
+   git checkout v0.1.0
    ```
 
-   最后一条命令**分别执行三次**，将三个独立结果填入 `.env.production` 的 `POSTGRES_PASSWORD`、`CLICKHOUSE_PASSWORD` 和 `BOOTSTRAP_TOKEN`。将 `OPENRUM_DOMAIN` 填为公网域名，`OPENRUM_IMAGE` 设为标识当前代码版本的标签，例如 `openrum-production:0.1.0`。密码采用十六进制，避免放入内部数据库 DSN 时产生 URL 编码问题。不要提交或发送此文件；把它的加密副本与 Docker 卷分开保存。
-
-   如果 `172.30.77.0/24` 与宿主机网络冲突，需同时修改 `OPENRUM_EDGE_SUBNET` 和其中的 `OPENRUM_EDGE_IP`。Ingest 只信任这个 Caddy 地址提供的客户端 IP，用于限流。
-
-   其他变量都有默认值。完整列表见 [Docker 配置](/zh/docs/self-hosting/docker-configuration/)，其中包括可选的 Source Map 存储和磁盘压力设置。
-
-1. ## 构建并检查配置
+   复制环境变量模板并收紧文件权限：
 
    ```sh
-   # 校验 Compose 配置和环境变量；必填项为空会在这里报错，成功时没有任何输出
+   cp deploy/compose/.env.production.example deploy/compose/.env.production
+   chmod 600 deploy/compose/.env.production
+   ```
+
+   一次性生成三个独立的随机十六进制密钥，将输出结果填入 `deploy/compose/.env.production`：
+
+   ```sh
+   for name in POSTGRES_PASSWORD CLICKHOUSE_PASSWORD BOOTSTRAP_TOKEN; do
+     printf '%s=%s\n' "$name" "$(openssl rand -hex 24)"
+   done
+   ```
+
+   在 `deploy/compose/.env.production` 中同时填写另外两个必填项：
+
+   - `OPENRUM_DOMAIN`：公网域名本身，**不要带 `https://` 或尾部路径**（例如 `rum.example.com`）。
+   - `OPENRUM_IMAGE`：要运行的应用镜像标签。使用官方预构建镜像时填 `ghcr.io/open-rum/openrum:0.1.0`（与发行版本对应）；从源码本机构建时填标识当前版本的本地标签，例如 `openrum-production:0.1.0`。
+
+   密码采用十六进制，避免嵌入内部 PostgreSQL/ClickHouse DSN 时产生 URL 编码问题。不要提交或发送此文件，并将它的加密副本与 Docker 卷分开保存。
+
+   如果默认子网 `172.30.77.0/24` 与宿主机网络冲突，需同时修改 `OPENRUM_EDGE_SUBNET` 和其中的 `OPENRUM_EDGE_IP`。Ingest 只信任该 Caddy 地址传递的客户端 IP，用于限流。
+
+   其他变量均有默认值，完整列表见[Docker 配置](/zh/docs/self-hosting/docker-configuration/)（含可选的 SMTP 邮件、Source Map 对象存储、托管凭证和磁盘压力保护）。
+
+1. ## 准备应用镜像并校验配置
+
+   `production.compose.yml` 声明了 `pull_policy: never`，避免启动时隐式拉取未知镜像；API、Ingest、Consumer、Worker、Web 与迁移程序共用 `OPENRUM_IMAGE` 指定的同一个镜像。任选以下一种方式把镜像准备到本机：
+
+   <Tabs>
+     <TabItem label="拉取官方预构建镜像（推荐）">
+       每个发行版本均已发布 `linux/amd64` 与 `linux/arm64` 多架构镜像，可避免在生产服务器上编译前端和 Go 二进制。请确保标签与 `.env.production` 中的 `OPENRUM_IMAGE` 完全一致：
+
+       ```sh
+       docker pull ghcr.io/open-rum/openrum:0.1.0
+       ```
+     </TabItem>
+     <TabItem label="从源码本机构建">
+       Compose 文件中仅 `migrate` 服务定义了 `build` 块，构建它即可产出 6 个应用服务共用的镜像。构建前请确认磁盘与内存余量充足，并传入 `VERSION` 参数让控制台展示准确版本号：
+
+       ```sh
+       docker compose --env-file deploy/compose/.env.production \
+         -f deploy/compose/production.compose.yml build --build-arg VERSION=0.1.0 migrate
+       ```
+     </TabItem>
+   </Tabs>
+
+   校验 Compose 配置与环境变量（必填项为空会报错，通过时无输出）：
+
+   ```sh
    docker compose --env-file deploy/compose/.env.production \
      -f deploy/compose/production.compose.yml config --quiet
-   # 构建应用镜像，API、Ingest、Consumer、Worker、Web 和迁移程序共用它
-   docker compose --env-file deploy/compose/.env.production \
-     -f deploy/compose/production.compose.yml build migrate
    ```
-
-   构建结果是供 API、Ingest、Consumer、Worker、Web 和迁移程序共用的镜像；其他服务不会隐式拉取未知的应用镜像。构建前检查可用磁盘空间。若由镜像仓库交付，先把经过检查的镜像以 `OPENRUM_IMAGE` 指定的精确标签加载到本机。
 
 1. ## 启动并验证
 
    ```sh
-   # 在后台启动整套服务，并等到所有服务都健康才返回
    docker compose --env-file deploy/compose/.env.production \
      -f deploy/compose/production.compose.yml up -d --wait
-   # 通过公网域名检查服务是否就绪；把域名换成你自己的
+   ```
+
+   确认所有常驻服务健康、一次性初始化任务成功退出：
+
+   ```sh
+   docker compose --env-file deploy/compose/.env.production \
+     -f deploy/compose/production.compose.yml ps
+   ```
+
+   `postgres`、`clickhouse`、`kafka`、`redis`、`api`、`ingest`、`consumer`、`worker`、`web` 应处于 `healthy` 状态，`edge` 处于 `Up` 状态，`migrate` 和 `kafka-init` 应正常退出（`Exited (0)`）。宿主机只有 Caddy 开放端口。
+
+   再通过公网域名验证 HTTPS 证书与入口转发（把示例域名换成你自己的）：
+
+   ```sh
    curl --fail https://rum.example.com/health/ready
    ```
 
-   将示例域名换成自己的。一次性的 `migrate`、`kafka-init` 应成功结束；应用与四个数据服务应处于健康状态。宿主机只有 Caddy 开放端口。TLS 检查失败时先看 `edge` 日志、DNS 和 `80`/`443`，不要绕过浏览器证书警告。
+   `/health/ready` 由静态入口容器直接返回，用于验证公网 TLS 证书和 Caddy 到 Web 的链路；后端服务与数据依赖状态以上一步 `compose ps` 的健康检查为准。如遇启动失败或证书异常，查看入口和后端日志定位原因，不要绕过浏览器证书警告：
+
+   ```sh
+   docker compose --env-file deploy/compose/.env.production \
+     -f deploy/compose/production.compose.yml logs --tail=100 edge api
+   ```
 
 1. ## 创建管理员并验证真实事件
 
-   打开 `https://<你的域名>/setup`，填写组织、管理员信息和私有环境文件中的 `BOOTSTRAP_TOKEN`。创建首位用户后，初始化入口会关闭。随后创建项目、放行应用 Origin、使用 DSN 接入 SDK，并在 Console 确认一条测试事件。生产配置**没有**演示账号或自动生成的测试数据。
+   打开 `https://<你的域名>/setup`，填写组织、管理员信息和 `.env.production` 中的 `BOOTSTRAP_TOKEN`。创建首位用户后，初始化入口会自动关闭。随后创建项目、放行应用 Origin、使用 DSN 接入 SDK，并在 Console 确认一条测试事件。生产配置**没有**演示账号或自动生成的测试数据。
+
+   如果后续希望直接在 Console 页面中配置邮件服务、Source Map 对象存储或告警渠道凭证，需先在 `.env.production` 中开启 `OPENRUM_ALLOW_MANAGED_SECRETS=true` 并配置 `OPENRUM_MASTER_KEY`，详见[Docker 配置](/zh/docs/self-hosting/docker-configuration/)。
 
    接入真实流量前，请在替换服务器上完成[备份与恢复演练](/zh/docs/self-hosting/docker-operations/)，并监控磁盘压力和 Kafka 积压。
 
 </Steps>
 
-<LinkCard
-  title="下一步：单机实例运维"
-  href="/zh/docs/self-hosting/docker-operations/"
-  description="备份、恢复、监控和升级这套 Compose 部署。"
-/>
+<CardGrid>
+  <LinkCard
+    title="Docker 配置"
+    href="/zh/docs/self-hosting/docker-configuration/"
+    description="查看 .env.production 中的全部变量、默认值及 SMTP/对象存储/托管凭证配置。"
+  />
+  <LinkCard
+    title="生产 Docker 运维"
+    href="/zh/docs/self-hosting/docker-operations/"
+    description="备份、恢复、监控和升级这套单机 Compose 部署。"
+  />
+</CardGrid>

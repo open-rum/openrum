@@ -1,0 +1,81 @@
+---
+title: Instrumentation recipes
+description: Minimal custom event patterns for sign-up conversion, checkout revenue, feature adoption, site search and content engagement.
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+
+Each recipe below is the smallest event set needed to answer a common product question, following the [Custom events](/docs/product/analytics/custom-events/) contract.
+
+## Sign-up conversion
+
+```ts title="src/auth.ts"
+captureEvent("signup_started", { attributes: { method: "email" } });
+captureEvent("signup_completed", { attributes: { method: "email", plan: "free" } });
+```
+
+**Query:** Build a funnel `page_view` → `signup_started` → `signup_completed` with a 1-hour window split by `property:method` to see which registration path drops the most users.
+
+## Checkout and revenue
+
+```ts title="src/checkout.ts"
+captureEvent("cart_viewed", { attributes: { currency: "USD" } });
+captureEvent("checkout_started", { attributes: { currency: "USD", payment: "card" } });
+captureEvent("checkout_completed", {
+  attributes: { currency: "USD", payment: "card" },
+  measurements: { amount: 129.0, items: 3 },
+});
+```
+
+**Query:** Run a 3-step funnel for order conversion, and chart the `amount` measurement for revenue—use **sum** (or sample-estimated sum) for gross revenue, **average** for average order value, and **P50** when a few large orders skew the mean. Split by `property:payment` to break revenue down by payment method.
+
+<Aside type="note" title="Currency formatting">
+  OpenRUM does not perform currency conversion; `currency` is strictly a filter/split attribute. Report `amount` in one currency per project and set **Project settings → General → Revenue currency** so the Console formats amounts with the matching currency symbol.
+</Aside>
+
+## Feature adoption
+
+```ts title="src/toolbar.ts"
+captureEvent("feature_used", {
+  attributes: { feature: "export_csv", surface: "toolbar" },
+});
+```
+
+Use one shared event name with `feature` as an attribute. Splitting by `property:feature` ranks every feature in a single query instead of fragmenting cardinality across dozens of event names.
+
+## Site search
+
+```ts title="src/search.ts"
+captureEvent("search_performed", {
+  attributes: { scope: "docs", has_results: "true" },
+  measurements: { results: 12 },
+});
+```
+
+<Aside type="caution" title="Never store raw search queries in attributes">
+  User-typed search terms have unbounded cardinality and frequently contain personal data that will trigger unpredictable scrubbing. Record the *shape* of the search (`scope`, `has_results`, `results`) rather than the text itself.
+</Aside>
+
+## Content engagement
+
+OpenRUM does not automatically capture scroll depth or active reading time. Emit an explicit milestone once a reader crosses your own threshold:
+
+```ts title="src/article.ts"
+captureEvent("article_finished", { attributes: { category: "guides" } });
+```
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Funnels, paths and retention"
+    description="Feed these events into session funnels, entry path trees and weekly cohorts."
+    href="/docs/product/analytics/explorations/"
+  />
+  <LinkCard
+    title="Dashboards"
+    description="Pin your checkout or feature adoption events onto a personal project dashboard."
+    href="/docs/product/dashboards/"
+  />
+</CardGrid>

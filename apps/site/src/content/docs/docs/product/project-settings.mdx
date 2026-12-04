@@ -1,0 +1,99 @@
+---
+title: Project settings
+description: Configure environments, DSNs, Source Map upload tokens, allowed Origins, sampling, retention, data governance and project deletion.
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+
+Project settings control how a monitored web application reports, shapes and retains telemetry. Owners and Admins can modify project settings; Members and Viewers have read-only access (except deleting a project, which is restricted to Organization Owners).
+
+## Where each setting lives
+
+Console routes make the scope explicit:
+
+| Area | Route | What you configure |
+| --- | --- | --- |
+| **General** | `/settings/project/<id>/general` | Project name, platform, revenue currency, allowed Origins, raw/aggregate retention days, disable/enable and permanent delete |
+| **Onboarding** | `/projects/<id>/onboarding` | Copy the default client DSN and framework setup snippet |
+| **Source Maps** | `/settings/project/<id>/sourcemaps` | Uploaded releases, artifact file browser, match tester and CI **Upload Tokens** (plaintext shown once). Projects with no releases see a 3-step setup guide |
+| **Data management** | `/settings/project/<id>/…` | Tabbed controls for sampling, rate limits, inbound filters, API headers, URL normalization and privacy scrubbing (applies to all environments in the project) |
+| **Usage statistics** | `/settings/project/<id>/usage` | Accepted volume, sample-estimated volume, processing outcomes and CSV export |
+
+Legacy URLs (`/projects/<id>/releases`, `/projects/<id>/settings/…`, `/projects/<id>/usage`) automatically redirect to their new settings routes while preserving active filters. **Alerts** (`/projects/<id>/alerts`) stays in primary project navigation.
+
+### Data management tabs
+
+| Tab | Route | Purpose |
+| --- | --- | --- |
+| **Sampling** | `/settings/project/<id>/sampling` | Control SDK pre-ingest retention rates for behavior, API and error events, with a 7-day volume impact preview |
+| **Rate limits** | `/settings/project/<id>/quota` | Cap Ingest requests per second and choose over-limit strategy; independent of normal SDK sampling |
+| **Inbound filters** | `/settings/project/<id>/filters` | Dry-run or drop bots, browser extensions, localhost and custom wildcard noise |
+| **API headers** | `/settings/project/<id>/api-capture` | Opt specific APIs in to recording named headers and optionally redacted bodies (off by default, 3-day TTL). See [API monitoring](/docs/product/api-monitoring/#request-and-response-headers-and-bodies) |
+| **URL normalization** | `/settings/project/<id>/url-rules` | Collapse dynamic path segments into stable route templates (evaluated top-to-bottom, first match wins) |
+| **Privacy scrubbing** | `/settings/project/<id>/scrubbing` | Layer custom sensitive keys and regexes on top of built-in defaults |
+
+Sampling remains configurable even if the 7-day preview fails to load, has no data yet, or reaches its query ceiling.
+
+## Changes that take effect immediately
+
+- **Allowed Origins:** Removing an origin causes Ingest to reject new reports from that site right away.
+- **Environments:** Every project accepts four fixed environments automatically—`development`, `test`, `staging` and `production`—with no manual toggle required. Pass one of these in `init({ environment })`; other names are rejected.
+- **Disable project:** Stops Ingest from accepting any new events while keeping DSNs and existing data intact—ideal for pausing a noisy project temporarily.
+
+## Normalization and scrubbing propagation
+
+URL rules and custom privacy scrubbing execute in the **Consumer** and take effect within about **30 seconds** as its cache refreshes, affecting only newly ingested data. Built-in privacy scrubbing always runs first and cannot be disabled by project configuration.
+
+## Rate limits at a glance
+
+The Project Rate Limit counts **Ingest requests per second** (up to 100 Events per request) across all DSNs and environments in the project; leave blank to inherit the Instance default.
+
+- **Exact reject:** Strict ceiling returning `429` once reached; bursts may split active Sessions.
+- **Stable caller sampling:** Sheds traffic consistently per caller hash to keep Sessions intact; single-window ceiling is approximate (up to 2× limit).
+
+See [Rate limits](/docs/product/rate-limits/) for full headers, Redis fallback and sizing formulas.
+
+## Deleting a project
+
+<Aside type="danger" title="Permanent deletion cannot be undone">
+  Under **General**, **Delete project** is available only to **Organization Owners** and requires **holding the button for 2 seconds** to confirm. Releasing early cancels the action. If you only want to pause ingestion, use **Disable project** instead.
+</Aside>
+
+Confirming deletion triggers:
+
+- Immediate revocation of every DSN so Ingest rejects all further traffic and the project disappears from lists and switchers.
+- Asynchronous cleanup of Events, Sessions, Issues, Logs, APIs, performance data, usage aggregates, alert rules and history, Releases and Source Maps—followed by a verification pass one minute later.
+- The project row remains soft-deleted in PostgreSQL to preserve audit history and cannot be restored.
+
+## Operational best practices
+
+- Pass an opaque account ID to `setUser()` rather than an email address.
+- Keep production Origin allowlists as narrow as possible—DSNs are public in the browser and rely on Origins plus rate limits.
+- Configure [Object storage](/docs/self-hosting/object-storage/) only when you plan to upload Source Maps or user-uploaded avatars.
+- Issue one dedicated Source Map Upload Token per CI pipeline and revoke unused tokens promptly.
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Rate limits"
+    description="Configure two-layer Ingest protection, 429 behavior and Redis failover."
+    href="/docs/product/rate-limits/"
+  />
+  <LinkCard
+    title="Inbound filters"
+    description="Measure impact with count-only mode before dropping bots, extensions or noisy errors."
+    href="/docs/product/inbound-filters/"
+  />
+  <LinkCard
+    title="Source Maps"
+    description="Create an upload token and connect your Vite or Next.js build."
+    href="/docs/sdk/source-maps/"
+  />
+  <LinkCard
+    title="Data lifecycle"
+    description="Understand how Instance- and Project-level retention TTLs expire stored data."
+    href="/docs/self-hosting/data-lifecycle/"
+  />
+</CardGrid>
