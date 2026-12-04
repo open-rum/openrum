@@ -1,7 +1,7 @@
 ---
 title: 命令行
 description: "@openrum/cli 提供的 openrum 命令：命令、选项、环境变量和退出码。"
-appliesTo: "@openrum/cli 0.1.3"
+appliesTo: "@openrum/cli 0.1.4"
 ---
 
 `@openrum/cli` 会安装 `openrum` 命令。它用来上传你自己构建产物中的 Source Map；在 OpenRUM 仓库的检出目录里，它也是本地开发栈工具的入口。需要 Node.js 20 或更高版本。
