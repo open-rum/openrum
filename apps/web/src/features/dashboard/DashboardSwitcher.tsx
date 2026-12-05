@@ -52,12 +52,7 @@ import {
   type NamedDashboard,
 } from "@/lib/api/dashboards";
 import { HTTPError } from "@/lib/auth/session";
-import {
-  BUILT_IN_DASHBOARD_ID,
-  BUILT_IN_DASHBOARD_NAME,
-  isBuiltInDashboard,
-  uniqueDashboardName,
-} from "./builtIn";
+import { builtInDashboards, isBuiltInDashboard, uniqueDashboardName } from "./builtIn";
 import type { DashboardConfig } from "./model";
 import { useMetricCatalog } from "./queries";
 import { availableTemplates } from "./templates";
@@ -123,10 +118,12 @@ export function DashboardSwitcher({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-72">
           <DropdownMenuRadioGroup value={activeId} onValueChange={(value) => onNavigate(value)}>
-            <DropdownMenuRadioItem value={BUILT_IN_DASHBOARD_ID}>
-              <span className="truncate">{BUILT_IN_DASHBOARD_NAME}</span>
-              <span className="ml-auto pl-3 text-xs text-muted-foreground">内置</span>
-            </DropdownMenuRadioItem>
+            {builtInDashboards.map((dashboard) => (
+              <DropdownMenuRadioItem key={dashboard.id} value={dashboard.id}>
+                <span className="truncate">{dashboard.name}</span>
+                <span className="ml-auto pl-3 text-xs text-muted-foreground">内置</span>
+              </DropdownMenuRadioItem>
+            ))}
             <DropdownMenuLabel>我的仪表盘</DropdownMenuLabel>
             {dashboards.map((dashboard) => (
               <DropdownMenuRadioItem key={dashboard.id} value={dashboard.id}>

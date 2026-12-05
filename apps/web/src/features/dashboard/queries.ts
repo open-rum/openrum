@@ -1,4 +1,5 @@
 import { useQueries, useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { MOCK_DATA_AVAILABLE, useMockData } from "@/components/dev/mockData";
 import { getOverview, type OverviewResponse } from "@/lib/api/client";
 import {
   getBehaviorAnalytics,
@@ -16,6 +17,7 @@ import {
 import type { OverviewFilters } from "@/lib/filters/schema";
 import { readWidget, rememberCatalogLabels, type StoredWidget, type Widget } from "./model";
 import { DASHBOARD_MAX_POINTS, useDashboardPointBudget } from "./chartDensity";
+import { buildMockDashboardData } from "./mockDashboard";
 
 export type DashboardData =
   | { source: "overview"; result: OverviewResponse }
@@ -136,10 +138,12 @@ export function moduleQueryOptions(
   filters: OverviewFilters,
   userId: string,
   maxPoints = DASHBOARD_MAX_POINTS,
+  mock = false,
 ) {
   const { from, to, environment, projectId } = filters;
+  const useMock = MOCK_DATA_AVAILABLE && mock;
   const base = [
-    "dashboard-data",
+    useMock ? "dashboard-data-mock" : "dashboard-data",
     userId,
     projectId,
     from.toISOString(),
@@ -152,11 +156,13 @@ export function moduleQueryOptions(
     return {
       queryKey: [...base, "catalog", metricsQueryString(params)],
       queryFn: ({ signal }: { signal: AbortSignal }): Promise<DashboardData> =>
-        limited(signal, async () => ({
-          source: "catalog",
-          result: await queryMetrics(params, signal),
-        })),
-      staleTime: 30_000,
+        useMock
+          ? Promise.resolve(buildMockDashboardData(widget, filters, maxPoints))
+          : limited(signal, async () => ({
+              source: "catalog",
+              result: await queryMetrics(params, signal),
+            })),
+      staleTime: useMock ? Infinity : 30_000,
       enabled: maxPoints > 0,
     };
   }
@@ -165,11 +171,13 @@ export function moduleQueryOptions(
     return {
       queryKey: [...base, "overview", effective.release ?? "", effective.route ?? ""],
       queryFn: ({ signal }: { signal: AbortSignal }): Promise<DashboardData> =>
-        limited(signal, async () => ({
-          source: "overview",
-          result: await getOverview(effective, signal, maxPoints),
-        })),
-      staleTime: 30_000,
+        useMock
+          ? Promise.resolve(buildMockDashboardData(widget, effective, maxPoints))
+          : limited(signal, async () => ({
+              source: "overview",
+              result: await getOverview(effective, signal, maxPoints),
+            })),
+      staleTime: useMock ? Infinity : 30_000,
       enabled: maxPoints > 0,
     };
   }
@@ -187,11 +195,13 @@ export function moduleQueryOptions(
   return {
     queryKey: [...base, "events", data.eventKind ?? "", data.eventName ?? "", data.dimension],
     queryFn: ({ signal }: { signal: AbortSignal }): Promise<DashboardData> =>
-      limited(signal, async () => ({
-        source: "events",
-        result: await getBehaviorAnalytics(eventFilters, signal),
-      })),
-    staleTime: 30_000,
+      useMock
+        ? Promise.resolve(buildMockDashboardData(widget, filters, maxPoints))
+        : limited(signal, async () => ({
+            source: "events",
+            result: await getBehaviorAnalytics(eventFilters, signal),
+          })),
+    staleTime: useMock ? Infinity : 30_000,
     enabled: maxPoints > 0,
   };
 }
@@ -200,14 +210,17 @@ export function useDashboardQueries(
   widgets: StoredWidget[],
   filters: OverviewFilters,
   userId: string,
+  mockOverride?: boolean,
 ) {
   const maxPoints = useDashboardPointBudget();
+  const contextMock = useMockData();
+  const mock = mockOverride ?? contextMock;
   const options = new Map<string, ReturnType<typeof moduleQueryOptions>>();
   const identities = new Map<string, string>();
   for (const record of widgets) {
     const widget = readWidget(record);
     if (!widget) continue;
-    const query = moduleQueryOptions(widget, filters, userId, maxPoints);
+    const query = moduleQueryOptions(widget, filters, userId, maxPoints, mock);
     const key = JSON.stringify(query.queryKey);
     options.set(key, query);
     identities.set(widget.id, key);
@@ -237,5 +250,6 @@ export function useMetricCatalog(projectId: string, userId: string, enabled = tr
 
 export function useModulePreview(widget: Widget, filters: OverviewFilters, userId: string) {
   const maxPoints = useDashboardPointBudget();
-  return useQuery(moduleQueryOptions(widget, filters, userId, maxPoints));
+  const mock = useMockData();
+  return useQuery(moduleQueryOptions(widget, filters, userId, maxPoints, mock));
 }

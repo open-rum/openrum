@@ -17,6 +17,8 @@ import {
   ConsolePageContent,
   ConsolePageHeader,
 } from "@/components/layout/ConsolePage";
+import { MockDataNotice } from "@/components/dev/MockDataNotice";
+import { MockDataContext, useDevMockState } from "@/components/dev/mockData";
 import { AsyncError } from "@/components/ui/AsyncState";
 import { DaisyModal } from "@/components/daisy/DaisyModal";
 import {
@@ -38,9 +40,8 @@ import { recordProductEvent } from "@/lib/telemetry/productEvents";
 import { MAX_WIDGETS, type DashboardConfig, type StoredWidget, type Widget } from "./model";
 import {
   BUILT_IN_DASHBOARD_ID,
-  BUILT_IN_DASHBOARD_NAME,
-  PERSONAL_DASHBOARD_NAME,
   defaultDashboard,
+  getBuiltInDashboard,
   isBuiltInDashboard,
   setPendingNotice,
   takePendingNotice,
@@ -114,6 +115,7 @@ function DashboardResolver({
   dashboardId?: string;
 }) {
   const navigate = useNavigate();
+  const mock = useDevMockState();
   const list = useQuery({
     queryKey: ["dashboards", userId, project.id],
     queryFn: ({ signal }) => listDashboards(project.id, signal),
@@ -158,14 +160,17 @@ function DashboardResolver({
           },
     );
   return (
-    <PersonalDashboard
-      key={activeId}
-      project={project}
-      userId={userId}
-      activeId={activeId}
-      dashboards={dashboards}
-      onNavigate={onNavigate}
-    />
+    <MockDataContext.Provider value={mock.enabled}>
+      <PersonalDashboard
+        key={activeId}
+        project={project}
+        userId={userId}
+        activeId={activeId}
+        dashboards={dashboards}
+        onNavigate={onNavigate}
+        mock={mock}
+      />
+    </MockDataContext.Provider>
   );
 }
 
@@ -175,15 +180,18 @@ function PersonalDashboard({
   activeId,
   dashboards,
   onNavigate,
+  mock,
 }: {
   project: Project;
   userId: string;
   activeId: string;
   dashboards: DashboardSummary[];
   onNavigate: (dashboardId: string | undefined, replace?: boolean) => void;
+  mock: ReturnType<typeof useDevMockState>;
 }) {
   const client = useQueryClient();
-  const builtIn = isBuiltInDashboard(activeId);
+  const builtInDashboard = getBuiltInDashboard(activeId);
+  const builtIn = builtInDashboard !== undefined;
   const context = useAnalysisContext();
   const { filters: pageFilters, updateFilters } = useFilters(project.id);
   const filters =
@@ -198,7 +206,7 @@ function PersonalDashboard({
     staleTime: 30_000,
     retry: false,
   });
-  // The built-in default has no stored copy: it is the code-defined layout at revision zero.
+  // Built-in dashboards have no stored copy: they are code-defined layouts at revision zero.
   const saved = !builtIn
     ? {
         data: named.data ? { config: named.data.config, revision: named.data.revision } : undefined,
@@ -214,12 +222,12 @@ function PersonalDashboard({
         error: null,
         refetch: async () => ({ data: { config: null, revision: 0 }, isError: false }),
       };
-  const activeName = builtIn ? BUILT_IN_DASHBOARD_NAME : (named.data?.name ?? "");
+  const activeName = builtInDashboard ? builtInDashboard.name : (named.data?.name ?? "");
   useEffect(() => {
     if (builtIn || named.data) rememberLastDashboard(userId, project.id, activeId);
   }, [activeId, builtIn, named.data, project.id, userId]);
   const full = dashboards.length >= MAX_DASHBOARDS;
-  const [defaults] = useState(defaultDashboard);
+  const [defaults] = useState(() => builtInDashboard?.build() ?? defaultDashboard());
   const [draft, setDraft] = useState<{
     config: DashboardConfig;
     baseline: DashboardConfig;
@@ -252,13 +260,13 @@ function PersonalDashboard({
     enableBeforeUnload: dirty,
     withResolver: true,
   });
-  // Saving the built-in default never changes it: the edits become a new personal dashboard.
+  // Saving a built-in dashboard never changes it: the edits become a new personal dashboard.
   const save = useMutation({
     mutationFn: ({ config, revision }: { config: DashboardConfig; revision: number }) =>
-      builtIn
+      builtInDashboard
         ? createDashboard(
             project.id,
-            uniqueDashboardName(PERSONAL_DASHBOARD_NAME, dashboards),
+            uniqueDashboardName(builtInDashboard.saveAsBaseName, dashboards),
             config,
           )
         : saveDashboardConfig(project.id, activeId, config, revision),
@@ -266,8 +274,8 @@ function PersonalDashboard({
       client.setQueryData(["dashboard", userId, project.id, response.id], response);
       void client.invalidateQueries({ queryKey: ["dashboards", userId, project.id] });
       setDraft(null);
-      if (builtIn) {
-        setPendingNotice(`已保存为「${response.name}」，默认仪表盘保持不变。`);
+      if (builtInDashboard) {
+        setPendingNotice(`已保存为「${response.name}」，${builtInDashboard.name}保持不变。`);
         onNavigate(response.id, true);
       } else {
         setNotice("仪表盘已保存");
@@ -378,7 +386,7 @@ function PersonalDashboard({
             onNavigate={onNavigate}
           />
         }
-        description={builtIn ? "内置默认仪表盘，修改后另存为你的专属仪表盘" : "定制你的专属仪表盘"}
+        description={builtInDashboard ? builtInDashboard.description : "定制你的专属仪表盘"}
         actions={
           <>
             {!editing ? (
@@ -451,6 +459,12 @@ function PersonalDashboard({
         }
       />
       <ConsolePageContent className="grid gap-6">
+        <MockDataNotice
+          enabled={mock.enabled}
+          onChange={mock.setEnabled}
+          hidden={mock.hidden}
+          onHide={() => mock.setHidden(true)}
+        />
         {notice ? (
           <div role="status" className="alert alert-success alert-soft">
             <CheckIcon className="size-4" aria-hidden="true" />
@@ -520,11 +534,11 @@ function PersonalDashboard({
                 {config.widgets.length} / {MAX_WIDGETS} 个模块 · 拖动手柄调整顺序
               </span>
               {dirty ? <span className="badge badge-warning badge-soft">未保存</span> : null}
-              {builtIn ? (
+              {builtInDashboard ? (
                 <span className="text-sm text-base-content/70">
                   {full
                     ? `你已有 ${MAX_DASHBOARDS} 个仪表盘，删除一个后才能另存。`
-                    : "默认仪表盘不会被修改，保存后另存为你的专属仪表盘。"}
+                    : `${builtInDashboard.name}不会被修改，保存后另存为你的专属仪表盘。`}
                 </span>
               ) : null}
             </div>

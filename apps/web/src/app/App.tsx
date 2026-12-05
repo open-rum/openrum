@@ -75,12 +75,6 @@ const primaryNavigation = [
     preserveAnalysisContext: true,
   },
   {
-    label: "分析",
-    icon: ChartPieSlice,
-    to: "/projects/$projectId/analytics",
-    preserveAnalysisContext: true,
-  },
-  {
     label: "错误",
     icon: WarningCircle,
     to: "/projects/$projectId/issues",
@@ -96,6 +90,12 @@ const primaryNavigation = [
     label: "性能",
     icon: Gauge,
     to: "/projects/$projectId/performance",
+    preserveAnalysisContext: true,
+  },
+  {
+    label: "分析",
+    icon: ChartPieSlice,
+    to: "/projects/$projectId/analytics",
     preserveAnalysisContext: true,
   },
   {
@@ -121,6 +121,9 @@ const primaryNavigation = [
 
 export function App() {
   const [devDataRequest, setDevDataRequest] = useState<DevDataDialogRequest>();
+  const [cleanScreenshotMode] = useState(
+    () => import.meta.env.DEV && new URLSearchParams(window.location.search).get("clean") === "1",
+  );
   const openDevData = useCallback((project: Project) => {
     if (import.meta.env.DEV) {
       setDevDataRequest((current) => ({ project, sequence: (current?.sequence ?? 0) + 1 }));
@@ -218,7 +221,7 @@ export function App() {
             />
           }
           floatingTools={
-            DevDataQuickEntry ? (
+            DevDataQuickEntry && !cleanScreenshotMode ? (
               <Suspense fallback={null}>
                 <DevDataQuickEntry projects={projects} project={project} request={devDataRequest} />
               </Suspense>
