@@ -145,8 +145,8 @@ export const variables = [
     group: "core",
     default: "empty",
     zhDefault: "空",
-    en: "Optional documentation base URL opened by Console docs links (for example `https://openrum.dev/docs` or a self-hosted copy). When empty and `OPENRUM_UPDATE_CHECK_ENABLED` is `true`, the API resolves it from the OpenRUM GitHub repository homepage and caches the result.",
-    zh: "控制台文档入口跳转的基础地址（例如 `https://openrum.dev/docs` 或自建文档地址）。留空且 `OPENRUM_UPDATE_CHECK_ENABLED` 为 `true` 时，API 会自动拉取 OpenRUM GitHub 仓库配置的主页地址并缓存。",
+    en: "Optional documentation base URL opened by Console docs links (for example `https://openrum.netlify.app/docs` or a self-hosted copy). When empty and `OPENRUM_UPDATE_CHECK_ENABLED` is `true`, the API resolves it from the OpenRUM GitHub repository homepage and caches the result.",
+    zh: "控制台文档入口跳转的基础地址（例如 `https://openrum.netlify.app/docs` 或自建文档地址）。留空且 `OPENRUM_UPDATE_CHECK_ENABLED` 为 `true` 时，API 会自动拉取 OpenRUM GitHub 仓库配置的主页地址并缓存。",
   },
   // ---- data stores
   {

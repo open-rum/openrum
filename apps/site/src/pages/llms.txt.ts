@@ -1,0 +1,28 @@
+import type { APIRoute } from "astro";
+
+export const GET: APIRoute = ({ site }) => {
+  const url = (path: string) => new URL(path, site).href;
+  const text = `# OpenRUM
+
+> OpenRUM is an open-source, self-hosted frontend monitoring and real user monitoring (RUM) platform. Its Browser SDK captures JavaScript errors, Core Web Vitals, API failures and latency, structured logs, and user behavior for investigation in the OpenRUM Console.
+
+OpenRUM is in Alpha. You can deploy it with Docker or Kubernetes. The official documentation covers installation, SDK integration, operations, and the data collected by the SDK.
+
+## English documentation
+
+- [Introduction](${url("/docs/")}): Product overview, core capabilities, and architecture.
+- [Self-hosting overview](${url("/docs/self-hosting/overview/")}): Choose a deployment method.
+- [Browser SDK](${url("/docs/sdk/browser/")}): Instrument a web app and verify that it sends events.
+- [Source Maps](${url("/docs/sdk/source-maps/")}): Upload Source Maps and restore readable stack traces.
+- [Privacy](${url("/docs/self-hosting/security/privacy/")}): Review collection and redaction boundaries.
+
+## 简体中文文档
+
+- [介绍](${url("/zh/docs/")})：了解 OpenRUM 的核心能力与运行架构。
+- [自部署概览](${url("/zh/docs/self-hosting/overview/")})：选择 Docker 或 Kubernetes 部署方式。
+- [浏览器 SDK](${url("/zh/docs/sdk/browser/")})：接入前端应用并验证事件上报。
+- [Source Map 接入](${url("/zh/docs/sdk/source-maps/")})：上传 Source Map 并还原可读的错误堆栈。
+- [隐私](${url("/zh/docs/self-hosting/security/privacy/")})：查看数据采集和脱敏边界。
+`;
+  return new Response(text, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+};

@@ -77,18 +77,20 @@ const copy = zh
           },
           {
             id: "dashboard",
-            src: "/screenshots/dashboard-dark-1440.webp",
+            src: "/screenshots/dashboard-dark-1920.webp",
             srcset:
-              "/screenshots/dashboard-dark-1440.webp 1440w, /screenshots/dashboard-dark-2880.webp 2880w",
-            width: 1440,
-            height: 810,
-            alt: "OpenRUM 控制台的默认仪表盘：会话、PV、UV、错误率、API 失败率与 Web Vitals 指标卡，以及会话趋势和访问量图表。",
+              "/screenshots/dashboard-dark-1920.webp 1920w, /screenshots/dashboard-dark-2880.webp 2880w",
+            width: 1920,
+            height: 1080,
+            alt: "OpenRUM 控制台的默认仪表盘：会话、错误率、API 失败率与 LCP P75 核心指标卡，以及访问量、各设备 PV、浏览器分布、各国 PV 与错误数图表。",
           },
         ],
       },
       stackAria: "技术栈",
       whyTitle: "架构与性能",
       whyLead: "高并发架构原生支持水平扩展，满足中大型团队的增长所需。",
+      numbersNote:
+        "单机持续 5 分钟混合压测：写入 90 万条事件、并发完成 3,000+ 次分析查询 · 写入 P95 21.1 ms · 查询 P95 247.4 ms · 0 失败 · 0 OOM",
       numbers: [
         {
           value: "3,000",
@@ -100,8 +102,8 @@ const copy = zh
         {
           value: "0",
           target: undefined,
-          unit: "",
-          tone: undefined,
+          unit: "丢失",
+          tone: "loss",
           label: "高峰丢数 · Kafka 缓冲兜底",
         },
         {
@@ -183,12 +185,12 @@ const copy = zh
           },
           {
             id: "dashboard",
-            src: "/screenshots/dashboard-dark-1440.webp",
+            src: "/screenshots/dashboard-dark-1920.webp",
             srcset:
-              "/screenshots/dashboard-dark-1440.webp 1440w, /screenshots/dashboard-dark-2880.webp 2880w",
-            width: 1440,
-            height: 810,
-            alt: "The OpenRUM Console default dashboard: stat cards for sessions, page views, users, error rate, API failure rate and Web Vitals, above session and traffic trends.",
+              "/screenshots/dashboard-dark-1920.webp 1920w, /screenshots/dashboard-dark-2880.webp 2880w",
+            width: 1920,
+            height: 1080,
+            alt: "The OpenRUM Console default dashboard: north-star stat cards for sessions, error rate, API failure rate and LCP P75, above traffic, device, browser, country and error charts.",
           },
         ],
       },
@@ -196,6 +198,8 @@ const copy = zh
       whyTitle: "Architecture and performance",
       whyLead:
         "High-concurrency architecture with horizontal scaling, built to grow with mid-to-large teams.",
+      numbersNote:
+        "5-minute single-host load test: 900k events written alongside 3,000+ analytics queries · Ingest P95 21.1 ms · Query P95 247.4 ms · 0 failures · 0 OOM",
       numbers: [
         {
           value: "3,000",
@@ -207,8 +211,8 @@ const copy = zh
         {
           value: "0",
           target: undefined,
-          unit: "",
-          tone: undefined,
+          unit: "lost",
+          tone: "loss",
           label: "Dropped at peak · Kafka buffered",
         },
         {
@@ -418,41 +422,53 @@ const footerLegal: [string, string][] = [
           aria-roledescription="carousel"
           aria-label={copy.heroCarousel.ariaLabel}
         >
-          <div class="lp-hero-carousel-frame">
-            {
-              copy.heroCarousel.slides.map((slide, index) => (
-                <figure
-                  class:list={["lp-hero-slide", index === 0 && "is-active"]}
-                  data-hero-slide={index}
-                  aria-hidden={index === 0 ? "false" : "true"}
-                >
-                  <img
-                    class="lp-hero-screenshot"
-                    src={slide.src}
-                    srcset={slide.srcset}
-                    sizes="(min-width: 1312px) 1280px, calc(100vw - 32px)"
-                    width={slide.width}
-                    height={slide.height}
-                    alt={slide.alt}
-                    fetchpriority={index === 0 ? "high" : undefined}
-                    loading={index === 0 ? "eager" : "lazy"}
-                    decoding="async"
-                  />
-                  <img
-                    class="lp-hero-screenshot lp-hero-screenshot-frost"
-                    src={slide.src}
-                    srcset={slide.srcset}
-                    sizes="(min-width: 1312px) 1280px, calc(100vw - 32px)"
-                    width={slide.width}
-                    height={slide.height}
-                    alt=""
-                    aria-hidden="true"
-                    loading={index === 0 ? "eager" : "lazy"}
-                    decoding="async"
-                  />
-                </figure>
-              ))
-            }
+          <div class="lp-hero-glow-card">
+            <div class="lp-hero-beam-aura" aria-hidden="true">
+              <div class="lp-hero-beam-rotor lp-hero-beam-rotor--aura"></div>
+            </div>
+            <div class="lp-hero-beam-border" aria-hidden="true">
+              <div class="lp-hero-beam-rotor lp-hero-beam-rotor--border"></div>
+            </div>
+            <div class="lp-hero-carousel-frame">
+              {
+                copy.heroCarousel.slides.map((slide, index) => (
+                  <figure
+                    class:list={["lp-hero-slide", index === 0 && "is-active"]}
+                    data-hero-slide={index}
+                    aria-hidden={index === 0 ? "false" : "true"}
+                  >
+                    <img
+                      class="lp-hero-screenshot"
+                      src={slide.src}
+                      srcset={slide.srcset}
+                      sizes="(min-width: 1312px) 1280px, calc(100vw - 32px)"
+                      width={slide.width}
+                      height={slide.height}
+                      alt={slide.alt}
+                      fetchpriority={index === 0 ? "high" : undefined}
+                      loading={index === 0 ? "eager" : "lazy"}
+                      decoding="async"
+                    />
+                    <img
+                      class="lp-hero-screenshot lp-hero-screenshot-frost"
+                      src={slide.src}
+                      srcset={slide.srcset}
+                      sizes="(min-width: 1312px) 1280px, calc(100vw - 32px)"
+                      width={slide.width}
+                      height={slide.height}
+                      alt=""
+                      aria-hidden="true"
+                      loading={index === 0 ? "eager" : "lazy"}
+                      decoding="async"
+                    />
+                  </figure>
+                ))
+              }
+              <div class="lp-hero-beam-inner" aria-hidden="true">
+                <div class="lp-hero-beam-rotor lp-hero-beam-rotor--inner"></div>
+              </div>
+            </div>
+            <div class="lp-hero-bottom-fade" aria-hidden="true"></div>
             <div class="lp-hero-ring" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="22" height="22">
                 <circle class="lp-hero-ring-track" cx="12" cy="12" r="9"></circle>
@@ -470,6 +486,7 @@ const footerLegal: [string, string][] = [
           <h2 id="lp-why-title" class="lp-title">{copy.whyTitle}</h2>
           <p class="lp-sub">{copy.whyLead}</p>
           <ArchitectureFlow zh={zh} />
+          <p class="lp-numbers-note">{copy.numbersNote}</p>
           <dl class="lp-numbers" data-count-group>
             {
               copy.numbers.map(({ value, target, unit, tone, label }, index) => (

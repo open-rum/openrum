@@ -1,11 +1,16 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "astro/config";
 import react from "@astrojs/react";
+import sitemap from "@astrojs/sitemap";
 import starlight from "@astrojs/starlight";
 import tailwindcss from "@tailwindcss/vite";
 
-const site = process.env.PUBLIC_SITE_URL || "http://localhost:4321";
+const site = process.env.PUBLIC_SITE_URL || "https://openrum.netlify.app";
 const repository = process.env.PUBLIC_REPOSITORY_URL || "https://github.com/open-rum/openrum";
+const locales = {
+  root: { label: "English", lang: "en" },
+  zh: { label: "简体中文", lang: "zh-CN" },
+};
 
 export default defineConfig({
   // Local development was one tutorial split over four pages plus a generated reference. It is
@@ -51,15 +56,19 @@ export default defineConfig({
       },
     },
     react(),
+    sitemap({
+      i18n: {
+        defaultLocale: "root",
+        locales: Object.fromEntries(Object.entries(locales).map(([key, { lang }]) => [key, lang])),
+      },
+      filter: (url) => !/^\/design(?:\/|$)/.test(new URL(url).pathname),
+    }),
     starlight({
       title: "OpenRUM",
       description:
         "Open-source, self-hosted frontend monitoring for user behavior and production issues.",
       defaultLocale: "root",
-      locales: {
-        root: { label: "English", lang: "en" },
-        zh: { label: "简体中文", lang: "zh-CN" },
-      },
+      locales,
       customCss: ["./src/styles/global.css", "./src/styles/docs.css"],
       components: {
         Head: "./src/components/DocsHead.astro",
