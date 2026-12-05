@@ -6,13 +6,29 @@ import PaletteBootstrap from "../components/PaletteBootstrap.astro";
 // `landing` renders the page without the shared header and footer, fixed to the dark
 // landing palettes; the home page brings its own chrome.
 const { title, description, lang = "en", landing = false } = Astro.props;
+const isChinese = lang === "zh";
 const canonical = new URL(Astro.url.pathname, Astro.site);
-const image = new URL("/og.svg", Astro.site);
+const image = new URL(isChinese ? "/og-zh.png" : "/og.png", Astro.site);
+const home = new URL("/", Astro.site);
+const chineseHome = new URL("/zh/", Astro.site);
+const repository = import.meta.env.PUBLIC_REPOSITORY_URL || "https://github.com/open-rum/openrum";
+const schema = {
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "@id": new URL("#openrum", home).href,
+  name: "OpenRUM",
+  url: home.href,
+  description,
+  applicationCategory: "DeveloperApplication",
+  image: image.href,
+  sameAs: repository,
+  license: `${repository}/blob/main/LICENSE`,
+};
 ---
 
 <!doctype html>
 <html
-  lang={lang === "zh" ? "zh-CN" : "en"}
+  lang={isChinese ? "zh-CN" : "en"}
   class={landing ? "dark" : undefined}
   data-theme={landing ? "dark" : undefined}
   data-landing={landing ? "" : undefined}
@@ -24,13 +40,36 @@ const image = new URL("/og.svg", Astro.site);
     </title><meta name="description" content={description} /><link
       rel="canonical"
       href={canonical}
-    /><meta property="og:type" content="website" /><meta property="og:title" content={title} /><meta
+    />
+    {
+      landing && (
+        <>
+          <link rel="alternate" hreflang="en" href={home} />
+          <link rel="alternate" hreflang="zh-CN" href={chineseHome} />
+          <link rel="alternate" hreflang="x-default" href={home} />
+          <script
+            is:inline
+            type="application/ld+json"
+            set:html={JSON.stringify(schema).replaceAll("<", "\\u003c")}
+          />
+        </>
+      )
+    }
+    <meta property="og:type" content="website" /><meta property="og:title" content={title} /><meta
       property="og:description"
       content={description}
     /><meta property="og:url" content={canonical} /><meta
-      property="og:image"
-      content={image}
-    /><link rel="icon" href="/favicon.svg" type="image/svg+xml" /><meta
+      property="og:site_name"
+      content="OpenRUM"
+    />
+    <meta property="og:locale" content={isChinese ? "zh_CN" : "en_US"} />
+    <meta property="og:locale:alternate" content={isChinese ? "en_US" : "zh_CN"} />
+    <meta property="og:image" content={image} /><meta
+      property="og:image:alt"
+      content="OpenRUM"
+    /><meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" /><meta name="twitter:image" content={image} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" /><meta
       name="twitter:card"
       content="summary_large_image"
     /><PaletteBootstrap manageTheme={!landing} /></head

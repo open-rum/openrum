@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const dist = join(root, "apps/site/dist");
+const site = new URL(process.env.PUBLIC_SITE_URL || "https://openrum.netlify.app");
 const pages = [];
 
 async function walk(directory) {
@@ -22,6 +23,7 @@ const htmlByPage = new Map(
   await Promise.all(pages.map(async (page) => [page, await readFile(page, "utf8")])),
 );
 const failures = [];
+const indexablePages = new Set();
 // A redirect stub (Astro's `redirects`) keeps an old address working. It has no canonical of
 // its own, no build marker and no reason to be linked to, but its destination must exist,
 // fragment included, so its link is still checked below.
@@ -43,6 +45,21 @@ for (const page of pages) {
     const owners = canonicalOwners.get(canonicals[0]) ?? [];
     owners.push(page);
     canonicalOwners.set(canonicals[0], owners);
+
+    const route = routeFor(page);
+    if (!/\/404(?:\.html)?\/?$/.test(route)) {
+      const expected = new URL(route, site).href;
+      if (canonicals[0] !== expected) {
+        failures.push(`${display(page)}: expected canonical ${expected}, found ${canonicals[0]}`);
+      }
+      if (
+        !/<meta\b(?=[^>]*\bname=["']robots["'])(?=[^>]*\bcontent=["'][^"']*\bnoindex\b)[^>]*>/i.test(
+          html,
+        )
+      ) {
+        indexablePages.add(expected);
+      }
+    }
   }
 
   if (!redirect && !html.includes("data-openrum-build")) {
@@ -84,13 +101,51 @@ for (const page of pages) {
     failures.push(`${display(page)}: orphan page has no inbound link`);
 }
 
+await checkDiscoveryFiles();
+
 if (failures.length) {
   console.error(`Public-site content graph failed:\n${failures.join("\n")}`);
   process.exit(1);
 }
 console.log(
-  `Checked ${pages.length} HTML pages; links, fragments, canonicals, build markers and inbound page graph pass.`,
+  `Checked ${pages.length} HTML pages and ${indexablePages.size} indexable URLs. Links, canonicals, build markers, and discovery files pass.`,
 );
+
+async function checkDiscoveryFiles() {
+  const [robots, sitemap, llms] = await Promise.all(
+    ["robots.txt", "sitemap-index.xml", "llms.txt"].map((file) =>
+      readFile(join(dist, file), "utf8"),
+    ),
+  );
+  const indexUrl = new URL("/sitemap-index.xml", site).href;
+  if (!robots.split(/\r?\n/).includes(`Sitemap: ${indexUrl}`)) {
+    failures.push(`robots.txt: expected sitemap ${indexUrl}`);
+  }
+
+  const listed = new Set();
+  for (const [, url] of sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)) {
+    const chunkUrl = new URL(url);
+    const file = chunkUrl.pathname.slice(1);
+    if (chunkUrl.origin !== site.origin || !/^sitemap-\d+\.xml$/.test(file)) {
+      failures.push(`sitemap-index.xml: invalid sitemap URL ${url}`);
+      continue;
+    }
+    const content = await readFile(join(dist, file), "utf8");
+    for (const [, page] of content.matchAll(/<loc>([^<]+)<\/loc>/g)) {
+      if (!indexablePages.has(page)) failures.push(`${file}: unexpected URL ${page}`);
+      listed.add(page);
+    }
+  }
+  for (const page of indexablePages) {
+    if (!listed.has(page)) failures.push(`sitemap: missing indexable URL ${page}`);
+  }
+
+  const links = [...llms.matchAll(/\]\(([^)]+)\)/g)].map(([, url]) => url);
+  if (links.length === 0) failures.push("llms.txt: missing documentation links");
+  for (const url of links) {
+    if (!indexablePages.has(url)) failures.push(`llms.txt: invalid documentation URL ${url}`);
+  }
+}
 
 async function resolveTarget(pathname) {
   const relativeTarget = pathname.replace(/^\/+/, "");

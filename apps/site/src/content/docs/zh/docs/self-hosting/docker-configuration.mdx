@@ -55,7 +55,7 @@ docker compose --env-file deploy/compose/.env.production \
 | 变量                           | 默认值 | 作用                                                                                                           |
 | ------------------------------ | ------ | -------------------------------------------------------------------------------------------------------------- |
 | `OPENRUM_UPDATE_CHECK_ENABLED` | `true` | 检查 GitHub Releases 是否有新版本，并在 `OPENRUM_DOCS_URL` 为空时读取仓库主页。在离线或严格隔离网络中设为 `false`。 |
-| `OPENRUM_DOCS_URL`             | 空     | 控制台里显示的文档基础 URL（例如 `https://openrum.dev/docs`）。留空时自动从仓库主页解析。                      |
+| `OPENRUM_DOCS_URL`             | 空     | 控制台里显示的文档基础 URL（例如 `https://openrum.netlify.app/docs`）。留空时自动从仓库主页解析。                      |
 
 ## 磁盘压力保护
 

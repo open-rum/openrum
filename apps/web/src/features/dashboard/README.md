@@ -1,10 +1,12 @@
 # Project dashboards (仪表盘)
 
-Every project has a built-in **默认仪表盘** (`builtIn.ts`), defined in code and never
-stored. It lives at `/projects/:projectId/overview/default`, is always first in the
-switcher and cannot be renamed or deleted. Editing it is allowed; saving creates a new
-personal dashboard (「我的仪表盘」, numbered when taken) and navigates to it, so the
-default never changes for anyone.
+Every project has two built-in dashboards (`builtIn.ts`), defined in code and never
+stored: **默认仪表盘** (`/projects/:projectId/overview/default`, first and initial
+default) and **电商经营概览** (`/projects/:projectId/overview/ecommerce`). Built-in
+dashboards appear at the top of the switcher and cannot be renamed or deleted. Editing
+them is allowed; saving creates a new personal dashboard (「我的仪表盘」 or
+「我的电商经营概览」, numbered when taken) and navigates to it, so the built-in copies
+never change for anyone.
 
 Personal dashboards are keyed by the authenticated user and project. Viewers can edit
 their own. Each person may keep up to 20 per project (the default does not count); the

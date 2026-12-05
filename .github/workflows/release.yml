@@ -61,7 +61,6 @@ jobs:
           helm package deploy/helm/openrum --destination release-artifacts
       - name: Build docs from the tagged source
         env:
-          PUBLIC_SITE_URL: https://openrum.dev
           PUBLIC_REPOSITORY_URL: https://github.com/open-rum/openrum
           PUBLIC_OPENRUM_RELEASE: v${{ steps.version.outputs.version }}
           PUBLIC_COMMIT_SHA: ${{ github.sha }}

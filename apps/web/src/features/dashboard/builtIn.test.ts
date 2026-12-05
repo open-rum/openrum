@@ -2,7 +2,16 @@ import { describe, expect, it } from "vitest";
 import { metricCatalogSchema } from "@/lib/api/metricsQuery";
 import golden from "../../../../../internal/catalog/testdata/catalog.golden.json";
 import { validateCatalogWidget } from "./catalogRules";
-import { defaultDashboard, isBuiltInDashboard, uniqueDashboardName } from "./builtIn";
+import {
+  BUILT_IN_DASHBOARD_ID,
+  BUILT_IN_ECOMMERCE_DASHBOARD_ID,
+  builtInDashboards,
+  builtInEcommerceDashboard,
+  defaultDashboard,
+  getBuiltInDashboard,
+  isBuiltInDashboard,
+  uniqueDashboardName,
+} from "./builtIn";
 import { MAX_WIDGETS, widgetSchema } from "./model";
 
 const catalog = metricCatalogSchema.parse(golden);
@@ -56,22 +65,44 @@ describe("built-in default dashboard", () => {
     expect(widgets.some((widget) => widget.data.source === "catalog" && widget.data.compare)).toBe(
       true,
     );
-    // Half-width modules come in pairs between full-width ones, so no row is left ragged.
-    let halves = 0;
+    // Every row fills 12 grid columns cleanly (4×compact, 3×third, 2×half, or 1×full).
+    const widthOf = { compact: 3, third: 4, half: 6, full: 12 } as const;
+    let row = 0;
     for (const widget of widgets) {
-      if (widget.size === "half") halves++;
-      if (widget.size === "full") {
-        expect(halves % 2).toBe(0);
-        halves = 0;
-      }
+      row += widthOf[widget.size];
+      expect(row).toBeLessThanOrEqual(12);
+      if (row === 12) row = 0;
     }
-    expect(halves % 2).toBe(0);
+    expect(row).toBe(0);
   });
 
-  it("never names a personal dashboard after the built-in one", () => {
+  it("includes the built-in e-commerce overview after the default dashboard with stable valid widgets", () => {
+    expect(builtInDashboards.map((dashboard) => dashboard.id)).toEqual([
+      BUILT_IN_DASHBOARD_ID,
+      BUILT_IN_ECOMMERCE_DASHBOARD_ID,
+    ]);
+    expect(getBuiltInDashboard(BUILT_IN_ECOMMERCE_DASHBOARD_ID)?.name).toBe("电商经营概览");
+
+    const first = builtInEcommerceDashboard();
+    expect(first.widgets.length).toBeLessThanOrEqual(MAX_WIDGETS);
+    expect(new Set(first.widgets.map((widget) => widget.id)).size).toBe(first.widgets.length);
+    for (const widget of first.widgets) {
+      expect(widgetSchema.safeParse(widget).success).toBe(true);
+      expect(validateCatalogWidget(widget, catalog)).toBeNull();
+    }
+    // Stable ids avoid remounting cards across renders.
+    expect(builtInEcommerceDashboard().widgets.map((widget) => widget.id)).toEqual(
+      first.widgets.map((widget) => widget.id),
+    );
+  });
+
+  it("never names a personal dashboard after any built-in one", () => {
     expect(isBuiltInDashboard("default")).toBe(true);
+    expect(isBuiltInDashboard("ecommerce")).toBe(true);
+    expect(isBuiltInDashboard("custom-id")).toBe(false);
     expect(uniqueDashboardName("我的仪表盘", [])).toBe("我的仪表盘");
     expect(uniqueDashboardName("我的仪表盘", [summary("我的仪表盘")])).toBe("我的仪表盘 2");
     expect(uniqueDashboardName("默认仪表盘", [])).toBe("默认仪表盘 2");
+    expect(uniqueDashboardName("电商经营概览", [])).toBe("电商经营概览 2");
   });
 });

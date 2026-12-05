@@ -1,6 +1,6 @@
 # Publishing an OpenRUM release
 
-This is the product release path, not an automatic deployment to a customer's Kubernetes cluster or to `openrum.dev`. The tagged release publishes an application image, an OCI Helm Chart, a versioned static documentation archive, and finally a GitHub Release. The operator decides when to install the Chart. The documentation website is deployed separately from the connected `main` branch by Netlify; the release workflow does not deploy the versioned archive.
+The tagged product release publishes an application image, an OCI Helm Chart, a versioned static documentation archive, and finally a GitHub Release. The operator decides when to install the Chart. Netlify deploys the documentation website at `https://openrum.netlify.app` separately from the connected `main` branch.
 
 Architecture diagrams are committed SVG assets edited directly. Preview and release workflows build from the committed asset; they do not start a headless browser or rerender the diagram. Browser E2E remains an opt-in job in the standalone CI workflow, not a release gate.
 
@@ -12,7 +12,7 @@ The Chart and release workflow are pinned to `ghcr.io/open-rum`. Before tagging,
 2. Grant Actions package write access, and make the `ghcr.io/open-rum/openrum` and `ghcr.io/open-rum/charts/openrum` packages public before telling readers that they can install anonymously.
 3. Configure the `public-release` GitHub Environment with required reviewers. The workflow names this environment, but GitHub will not require approval unless the repository configures protection rules.
 4. Protect `v*` tags against updates and deletion in repository rulesets; a published tag must keep naming the same commit.
-5. The current test documentation site is built by Netlify from `main` at `openrum.netlify.app`. Before an official launch, connect the official repository, set the intended canonical domain and verify a production deployment. The tagged documentation archive is release evidence, not a Netlify deployment input; building it alone does not update `openrum.dev`.
+5. The documentation site is built by Netlify from `main` at `openrum.netlify.app`. Verify the Netlify production deployment separately. The release workflow attaches the tagged documentation archive to the GitHub Release.
 
 ## Prepare a version
 
@@ -172,4 +172,4 @@ helm upgrade --install openrum oci://ghcr.io/open-rum/charts/openrum \
   --wait --timeout 15m
 ```
 
-Before production use, follow the [upgrade](upgrades.md), [backup and restore](backup-restore.md), and public [Kubernetes installation](/docs/self-hosting/kubernetes/) guides. The migration Job runs before application Pods roll, so publishing a package and deploying it are deliberately separate decisions. Publishing a tagged documentation archive does not update the Netlify site or `openrum.dev`; those follow the static site's own deployment configuration.
+Before production use, follow the [upgrade](upgrades.md), [backup and restore](backup-restore.md), and public [Kubernetes installation](/docs/self-hosting/kubernetes/) guides. The migration Job runs before application Pods roll, so publishing a package and deploying it are deliberately separate decisions. The live documentation follows the Netlify deployment of `main`.

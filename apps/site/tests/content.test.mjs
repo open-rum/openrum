@@ -108,9 +108,7 @@ test("docs header uses compact public labels", async () => {
   assert.match(config, /label: "Docker \(single host\)"/);
 });
 
-test("robots and Open Graph asset are static and privacy-safe", async () => {
-  const robots = await readFile(new URL("../public/robots.txt", import.meta.url), "utf8");
+test("Open Graph source asset is static and privacy-safe", async () => {
   const og = await readFile(new URL("../public/og.svg", import.meta.url), "utf8");
-  assert.match(robots, /Sitemap:/);
   assert.doesNotMatch(og, /<script|(?:href|src)="https?:\/\//i);
 });

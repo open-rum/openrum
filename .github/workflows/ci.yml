@@ -253,7 +253,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      PUBLIC_SITE_URL: https://openrum.dev
       PUBLIC_REPOSITORY_URL: https://github.com/open-rum/openrum
       PUBLIC_OPENRUM_RELEASE: Alpha
       PUBLIC_COMMIT_SHA: ${{ github.sha }}
