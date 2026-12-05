@@ -21,6 +21,7 @@ export function BehaviorTimeline({
   anchorEventId,
   newestFirst = false,
   scrollToAnchor = true,
+  eventHref,
 }: {
   breadcrumbs: string[];
   errorTimestamp?: string;
@@ -33,6 +34,8 @@ export function BehaviorTimeline({
   newestFirst?: boolean;
   /** Leave false where the timeline sits inside a page that must not jump on load. */
   scrollToAnchor?: boolean;
+  /** Optional link from each session event into the full session detail timeline. */
+  eventHref?: (event: SessionTimeline["events"][number]) => string;
 }) {
   const anchorRef = useRef<HTMLLIElement>(null);
   useEffect(() => {
@@ -60,6 +63,7 @@ export function BehaviorTimeline({
                 event.kind === "error" && event.fingerprint && projectId
                   ? issueLink(projectId, event.fingerprint, from, to)
                   : undefined;
+              const detailHref = eventHref?.(event);
               return (
                 <li
                   key={event.eventId}
@@ -82,7 +86,16 @@ export function BehaviorTimeline({
                   </span>
                   <div>
                     <div className="event-breadcrumbs__title">
-                      <strong>{sessionTitle(event.kind, event.title)}</strong>
+                      {detailHref ? (
+                        <a
+                          href={detailHref}
+                          className="font-semibold text-base-content hover:text-primary hover:underline"
+                        >
+                          {sessionTitle(event.kind, event.title)}
+                        </a>
+                      ) : (
+                        <strong>{sessionTitle(event.kind, event.title)}</strong>
+                      )}
                       {isAnchor ? <span>当前事件</span> : null}
                     </div>
                     <SessionEventDetail

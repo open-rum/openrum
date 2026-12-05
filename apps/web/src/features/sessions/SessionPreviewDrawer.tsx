@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUpRightIcon, CopyIcon, XIcon } from "lucide-react";
+import { ArrowUpRightIcon, CopyIcon, InfoIcon, XIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { toast } from "sonner";
 import { AsyncError } from "@/components/ui/AsyncState";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,6 +15,7 @@ import {
   DrawerTitle,
 } from "@/components/ui/drawer";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { BehaviorTimeline } from "@/features/events/BehaviorTimeline";
 import { getSessionTimelinePage, sessionRange, type SessionSummary } from "@/lib/api/sessions";
 import { SessionClientMeta } from "./SessionClientMeta";
@@ -62,6 +64,11 @@ export function SessionPreviewDrawer({
     summary &&
     (session.events !== summary.events || session.durationSeconds !== summary.durationSeconds),
   );
+  const routeHeading = summary
+    ? summary.exitRoute && summary.exitRoute !== summary.entryRoute
+      ? `${summary.entryRoute || "未知入口"} → ${summary.exitRoute}`
+      : summary.entryRoute || "会话预览"
+    : "会话预览";
 
   return (
     <Drawer open={open} onOpenChange={onOpenChange} direction="right">
@@ -69,8 +76,8 @@ export function SessionPreviewDrawer({
         <DrawerHeader className="session-preview-drawer__header">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <DrawerTitle>
-                {summary?.entryRoute || "会话预览"} → {summary?.exitRoute || "未知退出"}
+              <DrawerTitle className="truncate" title={routeHeading}>
+                {routeHeading}
               </DrawerTitle>
               <DrawerDescription className="truncate font-mono">
                 会话 ID：{summary?.sessionId ?? "正在读取会话"}
@@ -92,19 +99,27 @@ export function SessionPreviewDrawer({
                 {summary.release ? <Badge variant="outline">{summary.release}</Badge> : null}
                 {summary.errors ? <Badge variant="destructive">{summary.errors} 错误</Badge> : null}
                 {summary.apiFailures ? (
-                  <Badge variant="secondary">{summary.apiFailures} API 失败</Badge>
+                  <Badge variant="warning">{summary.apiFailures} API 失败</Badge>
+                ) : null}
+                {summary.slowestApiMs >= 1000 ? (
+                  <Badge variant="warning">
+                    慢请求 {(summary.slowestApiMs / 1000).toFixed(1)}s
+                  </Badge>
                 ) : null}
               </div>
-              <p className="text-sm text-base-content/70">
-                预览按列表片段的起止时间查询已保留事件；列表与时间线可能因查询边界或数据可用性不同而有差异，完整详情也不保证包含已过期事件。
-              </p>
+
               {scopeDiffers ? (
-                <p role="status" className="alert alert-soft alert-info text-sm">
-                  列表片段：{session?.events} 个事件 / {session?.durationSeconds} 秒；当前可查询：
-                  {summary.events} 个事件 / {summary.durationSeconds} 秒。
+                <p role="status" className="alert alert-soft alert-info py-2 text-xs">
+                  当前可查询 {summary.events} 个事件（{formatDuration(summary.durationSeconds)}
+                  ），与列表统计略有差异。
                 </p>
               ) : null}
+
               <dl className="session-preview-facts">
+                <Fact
+                  label="用户 ID"
+                  value={<span className="break-all font-mono">{summary.userId || "未设置"}</span>}
+                />
                 <Fact
                   label="访客 ID"
                   value={
@@ -112,19 +127,12 @@ export function SessionPreviewDrawer({
                   }
                 />
                 <Fact
-                  label="用户 ID"
-                  value={<span className="break-all font-mono">{summary.userId || "未设置"}</span>}
-                />
-                <Fact
                   label="访问时间"
                   value={`${formatDateTime(summary.startedAt)} – ${formatTime(summary.endedAt)}`}
                 />
+                <Fact label="会话时长" value={formatDuration(summary.durationSeconds)} />
                 <Fact
-                  label="访问路径"
-                  value={`${summary.entryRoute || "未知入口"} → ${summary.exitRoute || summary.entryRoute || "未知退出"}`}
-                />
-                <Fact
-                  label="设备"
+                  label="客户端"
                   value={
                     <SessionClientMeta
                       country={summary.country}
@@ -138,7 +146,6 @@ export function SessionPreviewDrawer({
                   label="事件构成"
                   value={`${summary.pageViews} 页面 · ${summary.customEvents} 自定义 · ${summary.events} 总事件`}
                 />
-                <Fact label="会话时长" value={formatDuration(summary.durationSeconds)} />
               </dl>
             </>
           ) : null}
@@ -147,11 +154,31 @@ export function SessionPreviewDrawer({
             className="session-preview-timeline"
             aria-labelledby="session-preview-timeline-title"
           >
-            <h3 id="session-preview-timeline-title">行为与异常预览</h3>
-            <p className="text-xs text-base-content/70">
-              从最初加载的最多 50 个已保留事件中，优先展示行为与异常，最多 6
-              条。完整顺序与性能指标请查看详情。
-            </p>
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <h3 id="session-preview-timeline-title" className="!m-0">
+                  行为与异常预览
+                </h3>
+                <TooltipProvider delayDuration={150}>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        className="inline-flex text-base-content/55 hover:text-base-content"
+                        aria-label="预览范围说明"
+                      >
+                        <InfoIcon className="size-3.5" aria-hidden="true" />
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent className="max-w-72">
+                      优先展示前 50 条已保留事件中的最多 6
+                      条行为与异常；点击事件标题可直接定位到完整详情。
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+              </div>
+              <span className="text-xs text-base-content/60">点击事件可查看详情</span>
+            </div>
             {timeline.isLoading ? (
               <div className="grid gap-2">
                 <Skeleton className="h-16" />
@@ -167,7 +194,7 @@ export function SessionPreviewDrawer({
                 onRetry={() => void timeline.refetch()}
               />
             ) : null}
-            {timeline.data ? (
+            {timeline.data && summary ? (
               <BehaviorTimeline
                 breadcrumbs={[]}
                 sessionTimeline={{
@@ -178,28 +205,33 @@ export function SessionPreviewDrawer({
                 projectId={projectId}
                 from={timeline.data.from}
                 to={timeline.data.to}
+                eventHref={(event) => sessionDetailHrefFromList(projectId, summary, event.eventId)}
               />
             ) : null}
           </section>
         </div>
 
-        <DrawerFooter className="session-preview-drawer__footer">
+        <DrawerFooter className="session-preview-drawer__footer flex-row gap-2">
           {summary ? (
-            <Button asChild>
-              <a href={sessionDetailHrefFromList(projectId, summary)}>
-                查看完整详情
-                <ArrowUpRightIcon data-icon="inline-end" />
-              </a>
-            </Button>
-          ) : null}
-          {summary ? (
-            <Button
-              variant="outline"
-              onClick={() => void navigator.clipboard.writeText(summary.sessionId)}
-            >
-              <CopyIcon data-icon="inline-start" />
-              复制会话 ID
-            </Button>
+            <>
+              <Button asChild className="flex-1">
+                <a href={sessionDetailHrefFromList(projectId, summary)}>
+                  查看完整详情
+                  <ArrowUpRightIcon data-icon="inline-end" />
+                </a>
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  void navigator.clipboard
+                    .writeText(summary.sessionId)
+                    .then(() => toast.success("已复制会话 ID"));
+                }}
+              >
+                <CopyIcon data-icon="inline-start" />
+                复制 ID
+              </Button>
+            </>
           ) : null}
         </DrawerFooter>
       </DrawerContent>

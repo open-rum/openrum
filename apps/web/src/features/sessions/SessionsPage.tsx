@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import {
   AlertTriangleIcon,
+  ArrowDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   Clock3Icon,
@@ -45,18 +46,27 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useAnalysisContext } from "@/features/filters/AnalysisContextBar";
+import { formatAbsoluteTime, formatRelativeTime } from "@/features/issues/issueTime";
+import {
+  performanceRating,
+  ratingLabel,
+  type PerformanceRating,
+} from "@/features/performance/score";
 import {
   getSessions,
   type SessionFilters,
+  type SessionSort,
   type SessionSummary,
   type SessionsResponse,
 } from "@/lib/api/sessions";
 import { listOrganizations, listProjects, type Project } from "@/lib/api/projects";
-import { SessionPreviewDrawer } from "./SessionPreviewDrawer";
-import { SessionClientMeta } from "./SessionClientMeta";
 import { searchErrorFrom } from "@/lib/api/search";
 import { equalsTerm, foldIntoQuery, textTerm } from "@/lib/search/legacy";
+import { joinQuery, splitQuery } from "@/lib/search/terms";
+import { cn } from "@/lib/utils";
+import { SessionClientMeta } from "./SessionClientMeta";
 import { SessionFilterComposer } from "./SessionFilterComposer";
+import { SessionPreviewDrawer } from "./SessionPreviewDrawer";
 import { SessionSignals } from "./SessionSignals";
 
 export function SessionsPage() {
@@ -139,6 +149,11 @@ function ProjectSessions({ project }: { project: Project }) {
       page: patch.page ?? 1,
     }));
   };
+  const toggleQueryTerm = (term: string) => {
+    const terms = splitQuery(filters.q ?? "");
+    const next = terms.includes(term) ? terms.filter((item) => item !== term) : [...terms, term];
+    update({ q: joinQuery(next) });
+  };
   const openPreview = (session: SessionSummary) => {
     const url = new URL(window.location.href);
     url.searchParams.set("preview", session.sessionId);
@@ -208,6 +223,7 @@ function ProjectSessions({ project }: { project: Project }) {
                 variant="ghost"
                 onClick={() =>
                   update({
+                    q: undefined,
                     release: undefined,
                     browser: undefined,
                     deviceType: undefined,
@@ -228,7 +244,13 @@ function ProjectSessions({ project }: { project: Project }) {
       />
 
       <ConsolePageContent className="grid gap-6">
-        {query.data ? <SessionOverview data={query.data} /> : null}
+        {query.data ? (
+          <SessionOverview
+            data={query.data}
+            activeQuery={filters.q}
+            onToggleTerm={toggleQueryTerm}
+          />
+        ) : null}
         {query.isLoading ? <SessionsSkeleton compact /> : null}
         {query.error ? (
           <AsyncError
@@ -243,6 +265,8 @@ function ProjectSessions({ project }: { project: Project }) {
             <SessionTable
               sessions={query.data.sessions}
               selected={selected?.sessionId}
+              sort={filters.sort}
+              onSortChange={(sort) => update({ sort })}
               onSelect={openPreview}
             />
           </div>
@@ -254,23 +278,28 @@ function ProjectSessions({ project }: { project: Project }) {
                 <ServerOffIcon />
               </EmptyMedia>
               <EmptyTitle>没有匹配的会话</EmptyTitle>
-              <EmptyDescription>
-                尝试扩大时间范围，或清除国家、设备、版本和异常信号筛选。
-              </EmptyDescription>
+              <EmptyDescription>尝试扩大时间范围，或清除筛选条件后重新查看。</EmptyDescription>
             </EmptyHeader>
             <EmptyContent>
-              <Button
-                variant="outline"
-                onClick={() => {
-                  const to = roundedMinute(new Date());
-                  analysisContext?.update({
-                    from: new Date(to.getTime() - 7 * 24 * 60 * 60 * 1000),
-                    to,
-                  });
-                }}
-              >
-                查看过去 7 天
-              </Button>
+              <div className="flex flex-wrap justify-center gap-2">
+                {hasSessionFilters(filters) ? (
+                  <Button variant="outline" onClick={() => update({ q: undefined })}>
+                    清除筛选
+                  </Button>
+                ) : null}
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    const to = roundedMinute(new Date());
+                    analysisContext?.update({
+                      from: new Date(to.getTime() - 7 * 24 * 60 * 60 * 1000),
+                      to,
+                    });
+                  }}
+                >
+                  查看过去 7 天
+                </Button>
+              </div>
             </EmptyContent>
           </Empty>
         ) : null}
@@ -312,7 +341,15 @@ function ProjectSessions({ project }: { project: Project }) {
   );
 }
 
-function SessionOverview({ data }: { data: SessionsResponse }) {
+function SessionOverview({
+  data,
+  activeQuery,
+  onToggleTerm,
+}: {
+  data: SessionsResponse;
+  activeQuery?: string;
+  onToggleTerm: (term: string) => void;
+}) {
   const errorSessions = data.sessions.filter((session) => session.errors > 0).length;
   const apiFailureSessions = data.sessions.filter((session) => session.apiFailures > 0).length;
   const averageDuration = data.sessions.length
@@ -321,27 +358,78 @@ function SessionOverview({ data }: { data: SessionsResponse }) {
           data.sessions.length,
       )
     : 0;
+  const terms = splitQuery(activeQuery ?? "");
+  const errorActive = terms.includes("errors:>0");
+  const apiFailureActive = terms.includes("api_failures:>0");
+
   return (
-    <section className="session-overview" aria-label="本页会话摘要">
-      <div>
-        <UsersIcon />
-        <span>本页会话</span>
-        <strong>{data.sessions.length}</strong>
+    <section
+      className="stats stats-vertical sm:stats-horizontal w-full rounded-box border border-base-300 bg-base-100"
+      aria-label="本页会话摘要"
+    >
+      <div className="stat px-5 py-4">
+        <div className="stat-title flex items-center gap-1.5 text-base-content/70">
+          <UsersIcon className="size-4" aria-hidden="true" />
+          <span>本页会话</span>
+        </div>
+        <div className="stat-value text-2xl tabular-nums">{data.sessions.length}</div>
+        <div className="stat-desc text-base-content/60">当前页统计</div>
       </div>
-      <div>
-        <AlertTriangleIcon />
-        <span>错误会话</span>
-        <strong>{errorSessions}</strong>
-      </div>
-      <div>
-        <ServerOffIcon />
-        <span>API 失败会话</span>
-        <strong>{apiFailureSessions}</strong>
-      </div>
-      <div>
-        <Clock3Icon />
-        <span>平均时长</span>
-        <strong>{formatDuration(averageDuration)}</strong>
+
+      <button
+        type="button"
+        className={cn(
+          "stat px-5 py-4 text-left transition-colors hover:bg-base-200/60 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary",
+          errorActive && "bg-base-200/80",
+        )}
+        aria-pressed={errorActive}
+        onClick={() => onToggleTerm("errors:>0")}
+      >
+        <div className="stat-title flex items-center gap-1.5 text-base-content/70">
+          <AlertTriangleIcon className="size-4" aria-hidden="true" />
+          <span>错误会话</span>
+        </div>
+        <div className={cn("stat-value text-2xl tabular-nums", errorSessions > 0 && "text-error")}>
+          {errorSessions}
+        </div>
+        <div className="stat-desc text-base-content/60">
+          {errorActive ? "已筛选 · 点击取消" : "点击筛选含错误会话"}
+        </div>
+      </button>
+
+      <button
+        type="button"
+        className={cn(
+          "stat px-5 py-4 text-left transition-colors hover:bg-base-200/60 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary",
+          apiFailureActive && "bg-base-200/80",
+        )}
+        aria-pressed={apiFailureActive}
+        onClick={() => onToggleTerm("api_failures:>0")}
+      >
+        <div className="stat-title flex items-center gap-1.5 text-base-content/70">
+          <ServerOffIcon className="size-4" aria-hidden="true" />
+          <span>API 失败会话</span>
+        </div>
+        <div
+          className={cn(
+            "stat-value text-2xl tabular-nums",
+            apiFailureSessions > 0 && "text-warning",
+          )}
+        >
+          {apiFailureSessions}
+        </div>
+        <div className="stat-desc text-base-content/60">
+          {apiFailureActive ? "已筛选 · 点击取消" : "点击筛选 API 失败会话"}
+        </div>
+      </button>
+
+      <div className="stat px-5 py-4">
+        <div className="stat-title flex items-center gap-1.5 text-base-content/70">
+          <Clock3Icon className="size-4" aria-hidden="true" />
+          <span>平均时长</span>
+        </div>
+        <div className="stat-value text-2xl tabular-nums">{formatDuration(averageDuration)}</div>
+        <div className="stat-desc text-base-content/60">本页会话平均持续时间</div>
       </div>
     </section>
   );
@@ -350,92 +438,171 @@ function SessionOverview({ data }: { data: SessionsResponse }) {
 function SessionTable({
   sessions,
   selected,
+  sort,
+  onSortChange,
   onSelect,
 }: {
   sessions: SessionSummary[];
   selected?: string;
+  sort: SessionSort;
+  onSortChange: (sort: SessionSort) => void;
   onSelect: (session: SessionSummary) => void;
 }) {
+  const sortableHead = (target: SessionSort, label: string, align: "left" | "right" = "left") => (
+    <TableHead
+      className={align === "right" ? "text-right" : undefined}
+      aria-sort={sort === target ? "descending" : undefined}
+    >
+      <button
+        type="button"
+        className={cn("session-sort-head", align === "right" && "justify-end")}
+        data-active={sort === target || undefined}
+        onClick={() => onSortChange(target)}
+      >
+        <span>{label}</span>
+        {sort === target ? (
+          <ArrowDownIcon className="size-3.5 shrink-0" aria-hidden="true" />
+        ) : null}
+      </button>
+    </TableHead>
+  );
+
   return (
     <Card className="session-table-card">
       <CardHeader className="border-b">
         <CardTitle>全部会话</CardTitle>
-        <CardDescription>点击会话查看完整事件时间线。</CardDescription>
+        <CardDescription>点击任一会话行可在右侧预览时间线，或进入完整详情。</CardDescription>
       </CardHeader>
       <CardContent className="px-0">
         <Table className="session-table">
           <TableHeader>
             <TableRow>
-              <TableHead>访客 / 会话 ID</TableHead>
-              <TableHead>开始时间</TableHead>
-              <TableHead>旅程</TableHead>
+              <TableHead>访客 / 会话</TableHead>
+              {sortableHead("latest", "最近活跃")}
+              <TableHead>访问路径</TableHead>
               <TableHead className="text-right">LCP</TableHead>
-              <TableHead>设备</TableHead>
-              <TableHead>信号</TableHead>
-              <TableHead className="text-right">时长</TableHead>
-              <TableHead className="text-right">事件</TableHead>
+              <TableHead>客户端</TableHead>
+              <TableHead>异常信号</TableHead>
+              {sortableHead("duration", "时长", "right")}
+              {sortableHead("events", "事件", "right")}
             </TableRow>
           </TableHeader>
           <TableBody>
-            {sessions.map((session) => (
-              <TableRow
-                key={session.sessionId}
-                data-state={selected === session.sessionId ? "selected" : undefined}
-                tabIndex={0}
-                className="cursor-pointer"
-                onClick={() => onSelect(session)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") onSelect(session);
-                }}
-              >
-                <TableCell>
-                  <Button
-                    variant="link"
-                    className="session-identity"
-                    onClick={(event) => {
-                      event.stopPropagation();
+            {sessions.map((session) => {
+              const identity = session.userId || session.visitorId || "未知";
+              const isUser = Boolean(session.userId);
+              const lcpRating = performanceRating(session.lcp ?? null, "LCP");
+              const singleRoute = !session.exitRoute || session.exitRoute === session.entryRoute;
+
+              return (
+                <TableRow
+                  key={session.sessionId}
+                  data-state={selected === session.sessionId ? "selected" : undefined}
+                  tabIndex={0}
+                  className="cursor-pointer"
+                  onClick={() => onSelect(session)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
                       onSelect(session);
-                    }}
-                  >
-                    <strong title={session.visitorId}>
-                      {session.userId
-                        ? `用户 ${shortID(session.userId)}`
-                        : `访客 ${shortID(session.visitorId || "未知")}`}
-                    </strong>
-                    <span>会话 {shortID(session.sessionId)}</span>
-                  </Button>
-                </TableCell>
-                <TableCell>
-                  <time dateTime={session.startedAt}>{formatDateTime(session.startedAt)}</time>
-                </TableCell>
-                <TableCell>
-                  <div className="session-route">
-                    <strong>{session.entryRoute || "未知入口"}</strong>
-                    <span>→ {session.exitRoute || session.entryRoute || "未知退出"}</span>
-                  </div>
-                </TableCell>
-                <TableCell className="text-right tabular-nums">{formatLCP(session.lcp)}</TableCell>
-                <TableCell>
-                  <SessionClientMeta
-                    country={session.country}
-                    deviceType={session.deviceType}
-                    browser={session.browser}
-                    className="text-sm text-muted-foreground"
-                  />
-                </TableCell>
-                <TableCell>
-                  <SessionSignals session={session} />
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {formatDuration(session.durationSeconds)}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">{session.events}</TableCell>
-              </TableRow>
-            ))}
+                    }
+                  }}
+                >
+                  <TableCell>
+                    <button
+                      type="button"
+                      className="session-identity"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onSelect(session);
+                      }}
+                    >
+                      <strong title={identity}>
+                        {isUser ? "用户" : "访客"} {formatIdentity(identity)}
+                      </strong>
+                      <span title={session.sessionId}>会话 {shortID(session.sessionId)}</span>
+                    </button>
+                  </TableCell>
+                  <TableCell>
+                    <div
+                      className="session-time"
+                      title={`${formatAbsoluteTime(session.startedAt)} – ${formatAbsoluteTime(session.endedAt)}`}
+                    >
+                      <time dateTime={session.endedAt}>{formatRelativeTime(session.endedAt)}</time>
+                      <span>{formatShortTime(session.endedAt)}</span>
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <div className="session-route">
+                      <strong title={session.entryRoute || "未知入口"}>
+                        {session.entryRoute || "未知入口"}
+                      </strong>
+                      {singleRoute ? (
+                        <span>{session.pageViews} 个页面</span>
+                      ) : (
+                        <span title={session.exitRoute}>
+                          → {session.exitRoute} · {session.pageViews} 页
+                        </span>
+                      )}
+                    </div>
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    <SessionLcpCell milliseconds={session.lcp} rating={lcpRating} />
+                  </TableCell>
+                  <TableCell>
+                    <SessionClientMeta
+                      country={session.country}
+                      deviceType={session.deviceType}
+                      browser={session.browser}
+                      className="text-sm text-base-content/70"
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <SessionSignals session={session} />
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {formatDuration(session.durationSeconds)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">{session.events}</TableCell>
+                </TableRow>
+              );
+            })}
           </TableBody>
         </Table>
       </CardContent>
     </Card>
+  );
+}
+
+function SessionLcpCell({
+  milliseconds,
+  rating,
+}: {
+  milliseconds?: number;
+  rating: PerformanceRating;
+}) {
+  if (milliseconds === undefined) {
+    return <span className="text-base-content/50">—</span>;
+  }
+  const valueTone =
+    rating === "poor"
+      ? "text-error font-medium"
+      : rating === "needs-improvement"
+        ? "text-warning font-medium"
+        : "text-base-content";
+  const labelTone =
+    rating === "poor"
+      ? "text-error"
+      : rating === "needs-improvement"
+        ? "text-warning"
+        : "text-base-content/55";
+  return (
+    <div className="inline-flex flex-col items-end gap-0.5 leading-tight">
+      <span className={valueTone}>{formatLCP(milliseconds)}</span>
+      {rating !== "unknown" ? (
+        <span className={cn("text-xs", labelTone)}>{ratingLabel(rating)}</span>
+      ) : null}
+    </div>
   );
 }
 
@@ -530,10 +697,19 @@ function syncSessionListSearch(filters: SessionFilters) {
   window.history.replaceState({}, "", url);
   window.dispatchEvent(new Event("openrum:urlchange"));
 }
+
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function formatIdentity(value: string) {
+  if (uuidPattern.test(value)) return shortID(value);
+  return value;
+}
+
 function shortID(value: string) {
   return value.slice(0, 8);
 }
-function formatDateTime(value: string) {
+
+function formatShortTime(value: string) {
   return new Date(value).toLocaleString("zh-CN", {
     month: "2-digit",
     day: "2-digit",
@@ -541,6 +717,7 @@ function formatDateTime(value: string) {
     minute: "2-digit",
   });
 }
+
 function formatDuration(seconds: number) {
   if (seconds < 60) return `${seconds}s`;
   const minutes = Math.floor(seconds / 60);

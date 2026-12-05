@@ -22,8 +22,12 @@ export function updateSessionDetailSearch(
   window.dispatchEvent(new Event("openrum:urlchange"));
 }
 
-export function sessionDetailHrefFromList(projectId: string, session: SessionSummary) {
-  const detail = new URL(sessionDetailHref(projectId, session), window.location.origin);
+export function sessionDetailHrefFromList(
+  projectId: string,
+  session: SessionSummary,
+  eventId?: string,
+) {
+  const detail = new URL(sessionDetailHref(projectId, session, eventId), window.location.origin);
   const list = new URL(window.location.href);
   list.searchParams.delete("preview");
   detail.searchParams.set("returnTo", `${list.pathname}${list.search}`);
