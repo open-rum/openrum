@@ -163,8 +163,8 @@ func registerRoutes(ctx context.Context, router *httpx.Router, configuration con
 		logger,
 	)
 	systemVersionHandler := handlers.NewSystemVersionHandler(instanceMemberRepository, versionChecker)
-	projectHandler := handlers.NewProjectHandler(organizationRepository, projectRepository, configuration.IngestEnvelopeURL(), logger)
-	projectKeyHandler := handlers.NewProjectKeyHandler(projectKeyRepository, configuration.IngestEnvelopeURL(), logger)
+	projectHandler := handlers.NewProjectHandler(organizationRepository, projectRepository, configuration.PublicIngestEnvelopeURL(), logger)
+	projectKeyHandler := handlers.NewProjectKeyHandler(projectKeyRepository, configuration.PublicIngestEnvelopeURL(), logger)
 	projectFilterHandler := handlers.NewProjectFilterHandler(projectRepository,
 		metadata.NewProjectFilterRepository(database), logger)
 	projectCaptureHandler := handlers.NewProjectCaptureHandler(projectRepository,

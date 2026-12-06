@@ -354,6 +354,17 @@ func (configuration Config) IngestEnvelopeURL() string {
 	return base + "/v1/envelope"
 }
 
+// PublicIngestEnvelopeURL is the browser-facing ingest URL embedded in project
+// DSNs. It uses PublicBaseURL (where the reverse proxy exposes both /ingest and
+// /api on one origin) rather than the internal container-to-container
+// INGEST_BASE_URL.
+func (configuration Config) PublicIngestEnvelopeURL() string {
+	if configuration.PublicBaseURL != nil {
+		return strings.TrimRight(configuration.PublicBaseURL.String(), "/") + "/ingest/v1/envelope"
+	}
+	return configuration.IngestEnvelopeURL()
+}
+
 func loadManagedSecrets(values func(string) string) (bool, string, []byte, error) {
 	raw := values("OPENRUM_ALLOW_MANAGED_SECRETS")
 	if raw == "" {
