@@ -6,7 +6,7 @@ metadata:
     {{- include "openrum.labels" . | nindent 4 }}
 data:
   APP_ENV: {{ .Values.config.appEnv | quote }}
-  PUBLIC_BASE_URL: {{ .Values.config.publicBaseURL | quote }}
+  PUBLIC_BASE_URL: {{ include "openrum.publicBaseURL" . | quote }}
   KAFKA_BROKERS: {{ .Values.config.kafkaBrokers | quote }}
   KAFKA_EVENT_TOPIC: {{ .Values.config.kafkaEventTopic | quote }}
   OPENRUM_KAFKA_RETENTION_DURATION: {{ .Values.config.kafkaRetentionDuration | quote }}
@@ -34,5 +34,7 @@ data:
   SMTP_SECURITY: {{ .Values.config.smtp.security | quote }}
   SMTP_USERNAME: {{ .Values.config.smtp.username | quote }}
   SMTP_FROM: {{ .Values.config.smtp.from | quote }}
+  {{- if not (kindIs "invalid" .Values.config.managedSecrets.enabled) }}
   OPENRUM_ALLOW_MANAGED_SECRETS: {{ .Values.config.managedSecrets.enabled | quote }}
+  {{- end }}
   OPENRUM_MASTER_KEY_ID: {{ .Values.config.managedSecrets.masterKeyID | quote }}
