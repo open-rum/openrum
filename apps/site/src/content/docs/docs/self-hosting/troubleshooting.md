@@ -78,6 +78,7 @@ Errors from the last 7 days are remapped automatically once a missing Artifact b
 
 | Symptom | Likely cause | Next step |
 | --- | --- | --- |
+| Single-host Docker `openrum` fails to become healthy | Startup migration failed, or PostgreSQL / ClickHouse / Kafka / Redis is unreachable | Check `docker compose --env-file deploy/compose/.env.production -f deploy/compose/production.compose.yml logs --tail=100 openrum` and `curl -sS https://<domain>/health/ready` |
 | **Performance** or **Sessions** history before an upgrade is empty while new traffic appears | A release added new ClickHouse materialized views (`performance_metrics_1m` / `session_metrics_1h`), which capture only post-migration inserts | Confirm migration status, then backfill historical windows in bounded slices; see [Upgrades](/docs/self-hosting/upgrades/#materialized-view-migrations-and-historical-backfill) |
 | Queries fail with ClickHouse `MEMORY_LIMIT_EXCEEDED` (`code 241`) | Uncapped mark/index caches, verbose `system.*_log` tables, or expensive raw-table scans during concurrent ingest | Apply the ClickHouse memory guardrails and inspect `system.query_log`; see [ClickHouse runbook](/docs/self-hosting/clickhouse/#memory-pressure-and-slow-query-diagnostics) |
 | Console banner reports emergency sampling or ingest hard stop | ClickHouse free disk space fell below the configured warning/critical/hard-stop ratio | Expand the ClickHouse volume or run previewed emergency cleanup; see [Storage pressure](/docs/self-hosting/storage-pressure/) |

@@ -1,89 +1,109 @@
 ---
 title: 组件与职责
-description: 每个 OpenRUM 服务负责什么、连接哪些依赖，以及它停掉时会影响什么。
+description: OpenRUM 每个组件负责什么、为什么划分职责边界、单机 All-in-One 如何收敛为单进程，以及组件失效时的影响。
 appliesTo: Alpha
 ---
 
 import { Aside } from "@astrojs/starlight/components";
 
-一个 Instance 运行五个应用服务，另外在你的应用里接入 Browser SDK。其中四个是 Go 服务，第五个是 Console Web 服务，它负责提供编译后的 Console 静态资源，位于入口代理之后（单机生产为 Caddy、Kubernetes 为 Ingress、本地 Compose 为挂载的 nginx）。它们共用四个依赖，主要通过依赖来协作：Console 找 API，SDK 找 Ingest，事件通过 Kafka 从 Ingest 流向 Consumer，再通过 ClickHouse 从 Consumer 流向 API。整体图见[架构](/zh/docs/self-hosting/architecture/)，本页是逐个组件的参考。
+OpenRUM 将后端逻辑划分为五个职责角色，配合运行在用户页面里的 Browser SDK 协同工作。在 Kubernetes 中，五个角色作为独立 Deployment 运行，使写入洪峰、查询负载与后台任务可以各自扩缩容、互不拖累；在单机环境中，All-in-One 二进制（`/app/openrum-server`）将完全相同的内部模块编译进**单个 Go 进程**，统一监听 `8080` 端口，免去多余容器、中间反代跳数与重复连接池。
+
+整体数据流与拓扑对比见[总体架构](/zh/docs/self-hosting/architecture/)，本页是逐个组件的参考。
 
 ## 一览
 
-| 组件 | 角色 | 读写 |
-| --- | --- | --- |
-| Browser SDK | 在页面里采集事件，并把批次发送给 Ingest | 通过 HTTPS 访问 Ingest |
-| Console Web 服务 | 提供编译后的 Console 静态资源（`deploy/images/nginx.conf`）及 `/health/live`、`/health/ready`、`/metrics`。本地 Compose 会挂载 `deploy/compose/nginx.conf` 一并反代 `/api/`、`/sdk/` 与 `/ingest/`；生产环境由 Caddy 或 Ingress 直接路由 | 静态文件（本地 Compose 下同时反代 API 与 Ingest） |
-| API | Console 与控制面操作、登录、角色校验、`/sdk/*` Browser SDK 脚本分发和分析查询 | PostgreSQL、ClickHouse、Redis、Ingest（内部测试 Event 转发）、可选对象存储 |
-| Ingest | 接收浏览器发来的事件批次，写入 Kafka | PostgreSQL（Project key 与设置）、Redis、Kafka、可选 ClickHouse（启用存储压力保护时读取 `system.disks`） |
-| Consumer | 把队列里的批次变成已存储的 Event | Kafka、ClickHouse、PostgreSQL（Project 规则）、Redis |
-| Worker | 八类后台任务：堆栈映射、补传重映射、过期上传清理、告警评估、保留清理、紧急清理、项目删除与数据清空 | PostgreSQL、ClickHouse、可选对象存储、可选 Redis（存活心跳） |
+| 组件 | 拆分二进制（Kubernetes / 本地开发） | All-in-One（`/app/openrum-server`） | 读写依赖 |
+| --- | --- | --- | --- |
+| Browser SDK | 运行在用户浏览器 | 运行在用户浏览器 | 通过 HTTPS 访问 Ingest |
+| Console 静态 UI | `/app/web`（nginx 监听 `:8080`，`deploy/images/nginx.conf`） | `:8080` 上的 Go 静态文件服务，托管 `/app/public` | 静态文件（SPA fallback 到 `index.html`） |
+| API | `/app/api`（`:8080`） | 挂载在 `:8080` 的 `/api/*` 与 `/sdk/*` | PostgreSQL、ClickHouse、Redis、Ingest（测试 Event 转发）、可选对象存储 |
+| Ingest | `/app/ingest`（`:8081`） | 挂载在 `:8080` 的 `/ingest/*` | PostgreSQL（Project Key 与设置）、Redis、Kafka、可选 ClickHouse（`system.disks`） |
+| Consumer | `/app/consumer`（`:8082`） | 同进程消费协程组 | Kafka、ClickHouse、PostgreSQL（Project 规则）、Redis |
+| Worker | `/app/worker`（`:8083`） | 同进程后台任务循环 | PostgreSQL、ClickHouse、可选对象存储、可选 Redis（心跳） |
+
+## All-in-One 单进程服务（`openrum-server`）
+
+单机生产 Compose（`deploy/compose/production.compose.yml`）在唯一的 `openrum` 容器中运行 `/app/openrum-server`：
+
+- **统一端口 `:8080`**：同时承接 `/api/*` 与 `/sdk/*`（API，读写超时 120s 以支持 16 MiB Source Map 分片上传）、`/ingest/*`（完整保留 `INGEST_TRUSTED_PROXIES`、`GEO_TRUSTED_PROXIES`、限流与存储压力保护）、`/health/live`、`/health/ready`、`/metrics`，以及 `/`（Go 托管 `/app/public`，`/assets/*` 返回 `public, max-age=31536000, immutable`，其余路径 `no-cache` 并 SPA fallback，未匹配的 `/api/*`、`/sdk/*`、`/ingest/*` 明确返回 `404`）。
+- **启动自动迁移**：开启 `OPENRUM_AUTO_MIGRATE=true` 时，在对外监听前于共享 PostgreSQL 咨询锁内执行幂等的 PostgreSQL + ClickHouse 迁移，失败则非零退出。
+- **同进程测试 Event 转发**：Console 的**发送测试 Event** 直接复用同进程 Ingest 的 Kafka 生产者，不在公网 `:8080` 端口暴露 `/internal/v1/test-event`。
+- **聚合观测**：单一 `/health/ready` 汇总 PostgreSQL、ClickHouse、Kafka、Redis 与可选对象存储的连通性；单一 `/metrics` Registry 聚合 HTTP、Ingest、Consumer 与存储压力指标，杜绝重复注册。
+- **内置运维子命令**：支持在 `openrum` 容器内直接执行 `/app/openrum-server reset-password --list-admins` 或 `--email <地址>`。
+- **有序优雅关闭**：收到 `SIGTERM`/`SIGINT` 后先停止 HTTP 接收并等待在途请求完成，再刷出 Consumer 批次、停止 Worker 后台循环，最后在 `SHUTDOWN_TIMEOUT` 内关闭共享数据库与队列连接。
 
 ## API
 
-API 是 Console 唯一访问的服务。每个请求都带会话 Cookie 和 CSRF 令牌，API 在服务端解析调用者的[组织角色和实例角色](/zh/docs/product/roles-permissions/)，所以 URL 里的 Project ID 本身从来不构成授权。
+API 是 Console 唯一访问的服务。每个请求携带会话 Cookie，写操作还需携带 CSRF 令牌；API 在服务端解析调用者的[组织角色和实例角色](/zh/docs/product/roles-permissions/)，因此 URL 中的 Project ID 本身从不构成授权。
 
 它负责：
 
-- 登录、账号与成员管理，包括外部认证提供者
+- 登录、账号与成员管理，包括外部认证提供者（OIDC、LDAP、Google、GitHub）
 - Project、Release、告警和通知渠道的配置
 - 面向实例管理员的实例设置与维护流程
-- 全部分析查询，都在 ClickHouse 上执行
-- **发送测试 Event** 操作：通过 `INGEST_BASE_URL` 将合成 Event 转发给 Ingest 的内部端点写入 Kafka，使 API 与 Kafka 可用性完全解耦
+- 带版本号的 `/sdk/*` Browser SDK 脚本分发
+- Source Map 分片上传中转（每片 8 MiB），由 CI / Vite 插件上传到 API 后写入私有对象存储
+- 面向 ClickHouse 的全部分析查询
+- **发送测试 Event**（拆分模式经 `INGEST_BASE_URL` 转发至 Ingest，单机 All-in-One 模式同进程直发），使 API 与 Kafka 可用性保持解耦
 
-API 停掉后没人能使用 Console，但遥测数据仍在进来：Ingest 和 Consumer 不依赖它。
+在拆分部署中，API 停掉后无人能使用 Console，但遥测数据仍会继续进入系统，因为 Ingest 和 Consumer 不依赖 API。
 
 ## Ingest
 
-Ingest 是 Browser SDK 发送数据的公开写入端点。它检查请求是否被允许、格式是否正确，然后交给 Kafka 并应答。它不写 ClickHouse，也不改写事件。
+Ingest 是 Browser SDK 发送数据的公开写入端点（`POST /ingest/v1/envelope`）。它检查请求是否被允许、格式是否正确，然后写入 Kafka 并返回应答，不直接写 ClickHouse，也不改写事件内容。
 
-它负责[事件链路](/zh/docs/self-hosting/event-pipeline/)里同步的那一半：按 IP 和 Project 的限流、key 与 Origin 认证、请求体与 schema 校验，以及可靠写入 Kafka。返回 `202` 表示 Kafka 已确认这个批次。全部状态码和错误码见 [Ingest 响应码](/zh/docs/reference/ingest-responses/)。
+它负责[事件链路](/zh/docs/self-hosting/event-pipeline/)中同步的一半：按 IP 和 Project 的限流、Key 与 Origin 认证、请求体与 Schema 校验、可选 ClickHouse 磁盘压力保护检查，以及可靠写入 Kafka。返回 `202` 表示 Kafka 已确认该批次。全部状态码见 [Ingest 响应码](/zh/docs/reference/ingest-responses/)。
 
-Ingest 停掉后，SDK 会把批次留在队列里重试。只有队列被丢弃，或者浏览器在发送前就关闭，事件才会丢失。
+Ingest 停掉后，SDK 会将批次留在本地队列重试。只有队列被丢弃或浏览器在发送前关闭，事件才会丢失。
 
 ## Consumer
 
-Consumer 以消费组方式读取 Kafka 主题，负责那些依赖已保存设置和事件内容的处理：规范化与隐私清洗、Project 入站过滤、处理规则、保留策略、错误指纹计算，以及写入 ClickHouse。无法处理的事件会进入死信主题，不会卡住分区。
+Consumer 以消费组方式读取 Kafka 主题，负责依赖已保存设置与事件内容的处理：规范化与隐私脱敏、Project 入站过滤、处理规则、保留策略、错误指纹计算，以及批量写入 ClickHouse。无法处理的事件会进入死信主题（`.dlq`），不会阻塞分区。
 
-只有 ClickHouse 已经写入成功，它才提交 Kafka offset。ClickHouse 写入失败时会退避重试且不提交 offset，所以 Consumer 会落后，而不是丢数据。这段时间里 Kafka 的保留期就是缓冲，见[容量规划](/zh/docs/self-hosting/capacity/)。
+只有 ClickHouse 写入成功后，Consumer 才提交 Kafka offset。ClickHouse 失败时会退避重试且不提交 offset，因此 Consumer 只会滞后而不会丢数据。这段时间的缓冲来自 Kafka 保留期，见[容量规划](/zh/docs/self-hosting/capacity/)。
 
 ## Worker
 
-Worker 运行八类不该阻塞在线请求的后台任务循环：
+Worker 运行八类不应阻塞在线请求的后台任务循环：
 
 | 任务 | 做什么 |
 | --- | --- |
-| 堆栈映射 | 用已上传的 [Source Map](/zh/docs/sdk/source-maps/) 把压缩后的堆栈帧映射回源码 |
-| 补传 Source Map 重映射 | 当某个 Release 的 Source Map 晚于错误到达时，自动重映射最近 7 天内的未映射错误 |
+| 堆栈映射 | 用已上传的 [Source Map](/zh/docs/sdk/source-maps/) 将压缩堆栈帧映射回源码 |
+| 补传 Source Map 重映射 | 当某 Release 的 Source Map 晚于错误到达时，自动重映射最近 7 天内的未映射错误 |
 | 过期上传清理 | 清理超过 24 小时未完成或失败的 Source Map 上传记录，并中止残留的分片上传 |
 | 告警评估 | 经主节点选举的调度器，定期评估告警规则并向通知渠道投递通知 |
 | 保留期清理 | 执行[数据生命周期](/zh/docs/self-hosting/data-lifecycle/)策略和经过预览的维护任务 |
-| 紧急清理 | 执行[存储压力](/zh/docs/self-hosting/storage-pressure/)里描述的引导式分区删除恢复 |
+| 紧急清理 | 执行[存储压力](/zh/docs/self-hosting/storage-pressure/)中描述的引导式分区删除恢复 |
 | Project 删除 | 确认删除 Project 后，彻底清除其事件、Artifact 与控制面记录 |
 | Project 数据清空 | 在保留 Project 与配置的前提下，清空该 Project 已存储的事件数据 |
 
-配置了 `REDIS_ADDR` 时，Worker 还会定期向 Redis 写入存活心跳。Worker 停掉后，已存储的事件和查询不受影响；堆栈映射、告警评估、清理以及删除/清空任务会暂停，直到它恢复。
+配置 `REDIS_ADDR` 时，Worker 会定期向 Redis 写入存活心跳。Worker 停掉后，已存储的事件与查询不受影响；堆栈映射、告警评估、清理与删除/清空任务会暂停直至恢复。
 
 <Aside title="映射后的堆栈帧会晚一点到">
-  映射在错误入库之后才运行，所以一个错误会先带着原始帧出现，过一会儿才拿到映射后的帧。它的
-  Release 如果从未上传过，就只会保留原始帧。
+  映射在错误入库之后运行，因此错误会先带着原始帧出现，过一会儿才补充映射后的帧。从未上传
+  Source Map 的 Release 只会保留原始帧。
 </Aside>
 
 ## Console Web 服务
 
-Console 是一个构建在容器镜像内的静态应用，镜像内置的 `deploy/images/nginx.conf` 仅在 `8080` 端口提供静态资源以及 `/health/live`、`/health/ready`、`/metrics`，**本身不做后端反向代理**。在单机生产环境下由 Caddy 直接路由 `/api/*`、`/sdk/*` 和 `/ingest/*`，在 Kubernetes 下由 Ingress 完成同样的分流（见 [Kubernetes 与 Helm](/zh/docs/self-hosting/kubernetes/)）。只有本地开发 Compose 会额外挂载 `deploy/compose/nginx.conf`，让 Web 容器在同一端口一并转发 `/api/`、`/sdk/` 和 `/ingest/`。
+Console 是构建在容器镜像 `/app/public` 中的静态 React 应用：
+
+- **单机 All-in-One**：由 `/app/openrum-server` 在 `:8080` 直接托管，`/assets/*` 带长期不可变缓存，其余路径 `no-cache` 并 SPA fallback，同时输出 `X-Content-Type-Options`、`Referrer-Policy`、`X-Frame-Options` 安全头，不再需要独立 nginx 容器。
+- **Kubernetes / Helm**：由独立的 `/app/web` nginx 容器（`deploy/images/nginx.conf`）托管静态资源，`/api/*`、`/sdk/*` 与 `/ingest/*` 由 Kubernetes Ingress 直接路由到 `api` 与 `ingest`。
+- **本地开发**：`deploy/compose/docker-compose.yml` 挂载 `deploy/compose/nginx.conf`，让本地 `web` 容器在同一端口统一反代 `/api/`、`/sdk/` 与 `/ingest/`。
 
 ## 客户端部分
 
-[Browser SDK](/zh/docs/sdk/browser/) 采集 Page View、交互、错误、Web Vitals、日志和 API Request，在数据离开页面之前去掉敏感值，并负责排队与重试。[Vite 插件](/zh/docs/sdk/source-maps/)在构建时为某个 Release 上传 Source Map Artifact，使用的是 Project 上传令牌，而不是 Console 会话。
+[Browser SDK](/zh/docs/sdk/browser/) 采集 Page View、交互、错误、Web Vitals、日志与 API Request，在离开页面前清除敏感信息并负责排队与重试。[Vite 插件](/zh/docs/sdk/source-maps/)与 `@openrum/cli` 在构建阶段使用 Project Upload Token 上传 Source Map，无需 Console 会话。
 
 ## 扩展与故障速查
 
-Ingest 随流量扩展；Consumer 随 Kafka 分区数和 ClickHouse 写入能力扩展；API 随 Console 与查询负载扩展。共享状态放在 Redis 和 PostgreSQL 里，而不在服务自己的内存中，Helm chart 也为每个服务设置了副本数。副本和容量的指导见 [Kubernetes 与 Helm](/zh/docs/self-hosting/kubernetes/)和[容量规划](/zh/docs/self-hosting/capacity/)。
+在 Kubernetes 拆分部署中，Ingest 随写入流量扩展，Consumer 随 Kafka 分区数与 ClickHouse 写入能力扩展，API 随 Console 与查询负载扩展。共享状态存放在 Redis 与 PostgreSQL 而非进程内存；详见 [Kubernetes 与 Helm](/zh/docs/self-hosting/kubernetes/)与[容量规划](/zh/docs/self-hosting/capacity/)。
 
 | 如果它停了 | 遥测接收 | Console |
 | --- | --- | --- |
-| API | 不受影响 | 不可用 |
-| Ingest | 停止；SDK 排队并重试 | 已有数据仍可查询 |
-| Consumer | 仍可接收，但 Event 在 Kafka 里等待 | 最新数据滞后 |
-| Worker | 不受影响 | 没有映射帧、告警和清理 |
+| `openrum`（单机 All-in-One） | 暂停；SDK 本地排队重试（已写入 Kafka 的 Event 持久保留） | 不可用，直至容器重启恢复 |
+| API（拆分模式） | 不受影响 | 不可用 |
+| Ingest（拆分模式） | 停止；SDK 排队并重试 | 已有数据仍可查询 |
+| Consumer（拆分模式） | 仍可接收，但 Event 在 Kafka 中等待 | 最新数据滞后 |
+| Worker（拆分模式） | 不受影响 | 暂停堆栈映射、告警与清理 |

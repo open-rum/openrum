@@ -1,97 +1,20 @@
 ---
 title: 总体架构
-description: 一个 OpenRUM Instance 的服务、依赖、通信协议和仓库结构，以及 Event 在其中走过的路径。
+description: OpenRUM 的核心读写数据流、组件职责边界、单机 All-in-One 与 Kubernetes 拆分拓扑对比，以及存储分工与选型。
 appliesTo: Alpha
 ---
 
 import { Aside } from "@astrojs/starlight/components";
 import eventPath from "@/assets/diagrams/event-path.svg?raw";
 
-一个 OpenRUM Instance 由一个 Console Web 服务和四个 Go 服务（API、Ingest、Consumer、Worker）组成，依赖 PostgreSQL、ClickHouse、Kafka 和 Redis，并在用户的页面里运行 Browser SDK。对象存储是可选的，用于存放 Source Map 和用户上传的头像。Event 同步接收，先缓冲在 Kafka 里，再异步存储和处理。
+OpenRUM 将浏览器端遥测数据转化为可检索的错误、性能指标、会话、日志与告警。整个系统采用**单一容器镜像**，支持两种生产部署形态：
 
-搞清楚哪一步归谁负责，是让容量估算和故障排查有据可依、而不是靠猜的前提。
+- **单机 All-in-One（`/app/openrum-server`）**——将 Console 静态资源服务、API、Ingest、Consumer、Worker 收敛到**单个 Go 进程**，统一监听 `8080` 端口，后端连接 PostgreSQL、ClickHouse、Kafka 与 Redis。
+- **Kubernetes / Helm 拆分高可用**——将五个角色拆分为独立 Deployment（`/app/web`、`/app/api`、`/app/ingest`、`/app/consumer`、`/app/worker`）外加独立迁移 Job（`/app/migrate`），按读写与异步维度独立扩缩容与故障隔离。
 
-## 系统组成
+理清读写路径、组件边界与存储分工，是容量规划和故障排查的基础。
 
-OpenRUM 采用"一个镜像、多个进程"的布局：五个应用服务构建在同一个容器镜像里，用不同的启动命令运行。Console、API、Ingest、Consumer 和 Worker 可以独立伸缩、独立失效，并共用下面这些依赖。
-
-### 应用服务
-
-| 服务 | 镜像里的命令 | 端口 | 职责 |
-| --- | --- | --- | --- |
-| Console Web 服务 | `/app/web`（nginx） | `8080` | 提供 Console 静态资源（`deploy/images/nginx.conf`）以及 `/health/live`、`/health/ready`、`/metrics`。生产环境下由 Caddy 或 Kubernetes Ingress 直接路由 `/api/*`、`/sdk/*` 和 `/ingest/*`；本地 Compose 会挂载 `deploy/compose/nginx.conf`，让 nginx 同时在单一端口反向代理这些前缀 |
-| API | `/app/api` | `8080` | Console 与控制面操作：登录、会话、角色、Project、Release、告警、带版本号的 `/sdk/*` Browser SDK 脚本分发，以及全部分析查询 |
-| Ingest | `/app/ingest` | `8081` | Browser SDK 的公开写入端点：限流、key 与 Origin 认证、schema 校验、可选 ClickHouse 磁盘压力检查，以及可靠写入 Kafka |
-| Consumer | `/app/consumer` | `8082` | 读取 Kafka，做规范化与清洗、过滤、指纹计算，并把 Event 写入 ClickHouse |
-| Worker | `/app/worker` | `8083` | 八类后台任务：堆栈映射、补传 Source Map 重映射、过期未完成上传清理、告警评估、数据保留期清理、紧急清理、Project 删除与 Project 数据清空 |
-
-每个 Go 服务还在自己的端口上提供 `GET /health/live`、`GET /health/ready` 和 `GET /metrics`，Console Web 服务也提供这两个健康检查路径和一个 `/metrics` 桩。同一个镜像里还有一个运行完就退出、不对外服务的命令：`/app/migrate` 用于执行数据库迁移。
-
-<Aside type="note" title="迁移策略：Kubernetes 走独立 Job，单机 Docker 可选启动自动迁移">
-  默认配置（`OPENRUM_AUTO_MIGRATE=false`）下，应用服务启动时不改动数据库结构；Kubernetes 通过 Helm `pre-install,pre-upgrade` Job 执行 `/app/migrate up all`。单机生产 Docker Compose 默认在 `api` 开启 `OPENRUM_AUTO_MIGRATE=true`，使其在就绪前于同一把 PostgreSQL 咨询锁内完成幂等迁移。见[升级](/zh/docs/self-hosting/upgrades/)。
-</Aside>
-
-### 依赖
-
-| 依赖 | 默认端口 | 存放 | 失去它意味着 |
-| --- | --- | --- | --- |
-| PostgreSQL | `5432` | 控制面：账号、Organization、Project、Release、告警规则和设置 | Console 无法认证或配置，Ingest 也失去 Project key 的来源；已存储的 Event 不受影响 |
-| ClickHouse | `9000`（原生）、`8123`（HTTP） | Event 以及由它们生成的聚合 | 分析和排查中断；数据仍会继续进入 Kafka |
-| Kafka | `9092` | Ingest 与 Consumer 之间的可靠缓冲 | Ingest 开始拒绝请求；这是唯一一个失效会丢 Event 的依赖 |
-| Redis | `6379` | 限流计数器、缓存和短期状态 | 限流能力下降；没有需要恢复的数据 |
-| 对象存储 | 阿里云 OSS 或 S3 兼容 | Source Map Artifact 与用户上传头像，可选 | 无法上传新 Release 或用户头像；已有映射不受影响 |
-
-表里只有 Kafka 的失效是有损的，这也是[容量规划](/zh/docs/self-hosting/capacity/)为什么先从 Kafka 的保留余量算起、而不是先看 ClickHouse 磁盘。各存储具体存什么见[数据存储](/zh/docs/self-hosting/data-stores/)。
-
-### 部署形态
-
-| 形态 | 位置 | 说明 |
-| --- | --- | --- |
-| 本地开发 | `deploy/compose/docker-compose.yml` | 在一台机器上跑整套服务，由 `openrum` 命令使用。不用于生产 |
-| 单机生产 | `deploy/compose/production.compose.yml` | 同样的服务，前面加一层 Caddy，终止 TLS 并路由 `/api/*`、`/sdk/*`、`/ingest/*` 和其余请求 |
-| Kubernetes | `deploy/helm/openrum` | Helm chart，包含 Deployment、Service、Ingress、自动伸缩、中断预算、迁移 Job 和 Prometheus 规则 |
-
-见[本地开发](/zh/docs/getting-started/local-development/)、[Docker 生产部署](/zh/docs/self-hosting/docker-production/)和 [Kubernetes 与 Helm](/zh/docs/self-hosting/kubernetes/)。chart 可以内置一个 Redis 方便快速上手；PostgreSQL、ClickHouse 和 Kafka 需要你自己提供。
-
-## 技术栈
-
-| 层 | 技术 | 说明 |
-| --- | --- | --- |
-| 后端语言 | Go 1.26 | 一个模块，四个服务入口位于 `services/` |
-| HTTP | `net/http` 与标准 `ServeMux` | `internal/httpx` 里的小型共享路由层负责 request ID、日志和指标 |
-| PostgreSQL 访问 | `pgx` v5 | 控制面；迁移是纯 SQL 文件 |
-| ClickHouse 访问 | `clickhouse-go` v2 | 原生协议，批量写入，用 SQL 查询 |
-| 消息 | `segmentio/kafka-go` | Ingest 里是生产者，Consumer 里是消费组 |
-| 缓存与计数器 | `go-redis` v9 | |
-| 登录 | 本地密码、OpenID Connect、LDAP、Google、GitHub | `go-oidc`、`go-ldap`、`oauth2` |
-| Source Map 与对象存储 | `go-sourcemap`、`alibabacloud-oss-go-sdk-v2`（阿里云 OSS）、`aws-sdk-go-v2`（S3） | Worker 做堆栈映射，Source Map Artifact 与用户头像存放在对象存储 |
-| 日志与指标 | `zerolog`、Prometheus 客户端 | 结构化 JSON 日志；每个服务都有 `/metrics` |
-| Console | React 19、Vite、TanStack Router 与 Query、Tailwind CSS 4、Recharts | `apps/web` |
-| Browser SDK | TypeScript | `packages/browser-sdk`，共享的 Event schema 在 `packages/protocol` |
-| 构建插件与命令行 | TypeScript | `packages/sourcemap` 负责上传 Source Map；`packages/cli` 是 `openrum` 命令 |
-| 文档站点 | Astro 与 Starlight | `apps/site` |
-
-## 组件之间的通信
-
-| 链路 | 协议 | 说明 |
-| --- | --- | --- |
-| Browser SDK → Ingest | HTTPS `POST /ingest/v1/envelope`，JSON，可选 gzip | 通过 `X-OpenRUM-Key` 请求头认证。页面被隐藏时，未发送的批次用 `sendBeacon` 刷出。见 [Ingest 响应码](/zh/docs/reference/ingest-responses/) |
-| 浏览器 → 入口层 → API | HTTPS，`/api/` 下的 REST 与 `/sdk/` 下的 SDK 脚本 | 会话 Cookie，写操作还需要 CSRF 令牌；`/sdk/*` 分发带版本号的不可变 Browser SDK 脚本 |
-| 入口层 → 各服务 | HTTP | `/api/*` 与 `/sdk/*` 到 API，`/ingest/*` 到 Ingest，其余到 Console Web 服务。单机生产用 Caddy，Kubernetes 用 Ingress，本地 Compose 用 `deploy/compose/nginx.conf` |
-| Ingest → Kafka | Kafka 协议 | Kafka 的确认才会变成 `202` |
-| Ingest → ClickHouse | 原生协议 | 开启存储压力保护（`OPENRUM_STORAGE_PRESSURE_GUARD_ENABLED=true`）时可选读取 `system.disks` 检查磁盘余量 |
-| Kafka → Consumer | Kafka 消费组 | 只有 ClickHouse 写入成功后才提交 offset，失败的条目进入死信主题 |
-| Consumer → ClickHouse | 原生协议，批量写入 | |
-| API → ClickHouse | 原生协议 | Console 的每一次查询 |
-| API、Worker、Consumer、Ingest → PostgreSQL | PostgreSQL 协议 | 每个服务读写自己需要的控制面数据 |
-| Ingest、Consumer、API、Worker → Redis | RESP | 限流、缓存、接入状态；配置 `REDIS_ADDR` 时 Worker 还会写入可选存活心跳 |
-| API → Ingest | 内网 HTTP `POST /internal/v1/test-event` | Console 里的**发送测试 Event** 经由 `INGEST_BASE_URL` 转发给 Ingest 写入 Kafka，因此 API 不再直连 Kafka，也不受 Kafka 探针抖动影响 |
-| CI 或 Vite 插件 → API → 对象存储 | HTTPS | 插件用 Upload Token 通过 API 上传 Source Map（大文件按 8 MiB 分片），API 校验大小和 SHA-256 后写入私有存储桶 |
-| Worker → 飞书/Lark 或 Webhook | HTTPS | 告警通知 |
-| API → 身份提供者 | HTTPS 或 LDAP | 只在 Instance Owner 启用了对应登录方式时才会用到 |
-| Prometheus → 每个服务 | HTTP `GET /metrics` | 健康探针使用 `/health/live` 和 `/health/ready` |
-
-## 典型流程：一个 Event 到达 Console
+## 1. 核心数据流（写路径 vs 读路径）
 
 <figure class="docs-diagram">
   <Fragment set:html={eventPath} />
@@ -100,40 +23,95 @@ OpenRUM 采用"一个镜像、多个进程"的布局：五个应用服务构建�
   </figcaption>
 </figure>
 
-1. Browser SDK 采集 Event，完成清洗后放入本地队列，并把一个批次（一个最多 100 个 Event 的 Envelope）发给 Ingest。
-2. Ingest 执行各项检查，把 Envelope 写入 Kafka。Kafka 确认之后才返回 `202`。
-3. Consumer 读取 Envelope，做规范化与清洗，应用 Project 的过滤和规则，计算错误的 Fingerprint，并把 Event 写入 ClickHouse。物化视图在数据落库时更新按分钟的聚合。
-4. Worker 用该 Release 的 Source Map 映射堆栈帧，并基于聚合数据评估告警规则。
-5. API 从 ClickHouse 回答 Console 的查询，并用 Redis 做短期缓存。入口代理（单机生产的 Caddy、Kubernetes Ingress 或本地 Compose 的 nginx）把 `/api/*` 直接转发给 API。
+### 写路径（遥测上报与入库）
 
-所以 `202` 的含义是*已接收*，而不是*可查询*。一个 Instance 可以在流量突增或 ClickHouse 重启期间不丢 Event，同时也意味着 Event 可能已被接收、但还没出现在 Console 里。第 2 步的检查和第 3 步的各个阶段，按顺序列在[事件链路](/zh/docs/self-hosting/event-pipeline/)里。
+1. **Browser SDK** 在页面内采集 Page View、交互、错误、Web Vitals、日志与 API Request，在发出前完成隐私清洗与本地队列缓冲，将批次（每个 Envelope 最多 100 条 Event）发送到 `POST /ingest/v1/envelope`（页面隐藏时经由 `sendBeacon` 刷出）。
+2. **Ingest** 执行按 IP 与 Project 的限流（Redis）、Project Key 与 Origin 校验（PostgreSQL 缓存）、Envelope Schema 校验以及可选的 ClickHouse 存储压力保护检查，并将批次写入 Kafka。只有在 Kafka 确认落盘后才返回 `202`。
+3. **Consumer** 以消费组方式消费 Kafka，完成规范化、隐私脱敏、Project 入站过滤、处理规则改写与错误指纹计算，再批量写入 ClickHouse。物化视图在数据写入时同步更新分钟级与小时级聚合表。仅在 ClickHouse 写入成功后才提交 Kafka offset；无法解析的异常数据进入 `.dlq` 死信主题。
+4. **Worker** 在入库后执行异步后台任务：用已上传的 Source Map 映射压缩堆栈帧、补传 Source Map 后的延迟重映射、告警规则评估，以及数据保留期清理、紧急清理、Project 删除与数据清空。
 
-<Aside title="映射后的堆栈帧会晚一点到">
-  映射是 Worker 的批处理任务，在错误入库之后才运行，所以一个错误会先带着原始帧出现，过一会儿才拿到映射后的帧。它的
-  Release 如果从未上传过，就只会保留原始帧。
+因此 `202` 表示*已被 Kafka 可靠接收*，而非*立即可查*。这使得实例可以在流量突增或 ClickHouse 重启期间不丢数据。完整检查顺序见[事件链路](/zh/docs/self-hosting/event-pipeline/)。
+
+<Aside title="映射后的堆栈帧会异步到达">
+  堆栈映射由 Worker 在错误入库后批量执行，因此新错误会先以原始压缩帧展示，片刻后补充映射后的源码帧。若对应
+  Release 未上传 Source Map，则保持原始帧。
 </Aside>
 
-## 仓库结构
+### 读路径、SDK 分发与 Source Map 中转
 
-| 目录 | 内容 |
+- **Console 与 API（`/`、`/api/*`、`/sdk/*`）**：浏览器从 `/` 加载 React Console 静态页面，携带会话 Cookie（写操作附带 CSRF Token）访问 `/api/v1/*`。API 从 ClickHouse 执行分析查询（辅以 Redis 短期缓存），并读写 PostgreSQL 控制面数据。带版本号的不可变 Browser SDK 脚本由 API 经 `/sdk/*` 分发。
+- **Source Map 上传（`CI / Vite 插件 → API → 对象存储`）**：构建流水线携带 Project Upload Token 将 Source Map 上传至 `/api/*`（大文件按 8 MiB 分片）。API 校验体积与 SHA-256 后中转写入私有 OSS/S3 存储桶，CI 环境无需直接持有对象存储密钥。
+- **API 与 Kafka 解耦**：API 不再强依赖 Kafka 连接，也不挂载 Kafka 就绪探针。Console 内的**发送测试 Event** 动作由 API 转发给 Ingest 写入 Kafka——在拆分部署下通过内网 `INGEST_BASE_URL` 调用 `POST /internal/v1/test-event`，在单机 All-in-One 模式下则同进程直发给 `ingest` 生产者。
+
+## 2. 组件职责边界：为什么拆，以及单机为何可以合为 All-in-One
+
+OpenRUM 在逻辑上划分为五个角色，因为它们的负载特征、扩缩维度与故障影响各不相同：
+
+| 角色 | 核心负载 | 扩容维度 |
+| --- | --- | --- |
+| Console 静态服务 | 托管构建后的 React 静态资源（`/assets/*` 长期不可变缓存，其余路径 SPA fallback 到 `index.html`） | 边缘代理 / HTTP 并发 |
+| API | 控制面 CRUD、认证鉴权、`/sdk/*` 脚本分发、Source Map 上传中转、ClickHouse 分析查询 | 控制台用户与查询并发 |
+| Ingest | 公开上报写入、限流、Key/Origin 校验、Kafka 生产 | 浏览器 Event 写入 QPS |
+| Consumer | Kafka 消费、过滤脱敏、指纹计算、ClickHouse 批量写入 | Kafka 分区数与 ClickHouse 写入吞吐 |
+| Worker | 八类后台任务（Source Map 映射/重映射/清理、告警、保留清理、紧急清理、删除与清空） | 后台任务积压量 |
+
+在**单机环境**下，把这五个角色拆成 5 个容器并不会带来跨节点故障隔离，反而引入重复的数据库连接池、额外的容器间反代跳数以及 5 套日志与健康检查。将它们收敛为**单个 `/app/openrum-server` 进程**后，代码内部依然保持完全一致的模块边界，同时获得：
+
+- **单 HTTP 端口（`:8080`）统一路由**：同时承接 `/api/*`、`/sdk/*`、`/ingest/*`、`/health/live`、`/health/ready`、`/metrics` 以及 `/`（由 Go 直接托管 `/app/public`，自带 SPA fallback、缓存头与安全响应头）。
+- **共享连接池与聚合观测**：复用 PostgreSQL、ClickHouse、Kafka 与 Redis 连接，在单一 Prometheus Registry 暴露全组件指标，避免重复注册，并聚合全量依赖的就绪探针。
+- **启动自动迁移（`OPENRUM_AUTO_MIGRATE=true`）**：在对外监听前于 PostgreSQL 咨询锁内执行幂等的 PostgreSQL + ClickHouse 迁移，失败即非零退出，单机升级只需一条 `docker compose up -d --wait`。
+- **有序优雅退出**：收到 `SIGTERM`/`SIGINT` 后先停止 HTTP 接收并等待在途请求完成，再刷出 Consumer 缓冲批次、结束 Worker 后台循环，最后在 `SHUTDOWN_TIMEOUT` 内关闭共享连接。
+
+各组件的详细职责与失效影响见[组件与职责](/zh/docs/self-hosting/components/)。
+
+## 3. 两种部署拓扑与平滑演进路径
+
+两种生产形态使用**同一个容器镜像**（`ghcr.io/open-rum/openrum`），且底层 PostgreSQL、ClickHouse、Kafka 与 Redis 的**数据结构完全一致**。
+
+| 对比维度 | 单机 Docker Compose（All-in-One） | 生产 Kubernetes / Helm（拆分高可用） |
+| --- | --- | --- |
+| 部署清单 | `deploy/compose/production.compose.yml` | `deploy/helm/openrum` |
+| 应用容器形态 | **1 个**（`openrum` 运行 `/app/openrum-server`） | **5 组独立 Deployment**（`/app/web`、`/app/api`、`/app/ingest`、`/app/consumer`、`/app/worker`） |
+| 入口与 TLS | 内置 Caddy（`edge`）直连 `openrum:8080`；或配合 `production.external-proxy.yml` 由外置反代直连 `127.0.0.1:8080` | Kubernetes Ingress 将 `/api/*` 与 `/sdk/*` 路由至 `api`、`/ingest/*` 路由至 `ingest`、`/` 路由至 `web` |
+| 数据库迁移 | `openrum` 启动时通过 `OPENRUM_AUTO_MIGRATE=true` 自动执行 | 独立 Helm `pre-install,pre-upgrade` Job（`/app/migrate up all`） |
+| 扩容与高可用 | 单机垂直扩容，运维心智最简单 | 按角色独立扩副本、HPA、PDB 与跨节点故障隔离 |
+| 适用规模 | 团队起步、中小规模生产流量（单台云主机） | 高写入量、严格 SLA 隔离、多节点集群 |
+
+<Aside type="tip" title="从单机平滑演进到 Kubernetes">
+  由于两种模式共享完全一致的 PostgreSQL 与 ClickHouse Schema（且 `CLICKHOUSE_TOPOLOGY=auto`
+  可自动识别单机、ClickHouse Cloud 或副本集群拓扑），从单机 Compose 迁往 Kubernetes 无需做数据格式转换：将
+  Helm Chart 指向托管或集群版的 PostgreSQL、ClickHouse、Kafka 与 Redis，迁移/恢复数据库后切换 DNS
+  至 Kubernetes Ingress 即可。
+</Aside>
+
+本地开发环境（`deploy/compose/docker-compose.yml`，由 `go run ./cmd/openrum` 管理）保持拆分形态，方便贡献者在宿主机直接运行 API 与 Vite 开发服务器，同时用容器承载数据存储。
+
+## 4. 存储分工与选型
+
+OpenRUM 刻意将强一致控制面数据与高吞吐遥测数据分离存储：
+
+| 存储 | 职责 | 是否数据源 | 拓扑与选型说明 |
+| --- | --- | --- | --- |
+| **PostgreSQL** | 账号、组织、Project、Key、Release、告警规则与实例设置 | 是（控制面） | 标准 PostgreSQL 16+，需与 ClickHouse 同步纳入备份 |
+| **ClickHouse** | 原始 `rum_events`、物化聚合表、用量与堆栈映射 | 是（遥测数据） | 通过 `CLICKHOUSE_TOPOLOGY=auto` 支持三种拓扑：`standalone`（单机无 Keeper）、`shared`（ClickHouse Cloud `SharedMergeTree`）与 `replicated`（`*_local` + `Distributed` + `ON CLUSTER`） |
+| **Kafka** | 写路径可靠缓冲（`rum-events-v1`）与死信主题（`.dlq`） | 缓冲（不可用时会丢数据） | 唯一失效会导致已接收 Event 丢失的依赖，保留时长需覆盖最长 ClickHouse 故障窗口 |
+| **Redis** | 限流计数器、查询缓存、接入状态与 Worker 心跳 | 否（可重建） | 不可用时自动降级本地限流，无需备份恢复 |
+| **对象存储** | Source Map Artifact 与用户上传头像（可选） | 是（Artifact 文件） | 阿里云 OSS 或任意 S3 兼容存储（AWS S3、MinIO、R2） |
+
+表结构细节、ClickHouse 三种拓扑选型与备份范围见[数据存储](/zh/docs/self-hosting/data-stores/)，支持版本见[外部依赖](/zh/docs/self-hosting/dependencies/)。
+
+## 技术栈与仓库结构
+
+| 层次 / 目录 | 说明 |
 | --- | --- |
-| `services/api`、`services/ingest`、`services/consumer`、`services/worker` | 四个 Go 服务。`services/api` 里还有 `migrate` 命令 |
-| `internal/` | 共享的 Go 包：`auth`、`metadata`（PostgreSQL）、`query`（ClickHouse）、`ingest`、`event`、`fingerprint`、`privacy`、`processing`、`filter`、`sourcemap`、`notify`、`storagepressure`、`observability`、`config` 等 |
-| `migrations/` | PostgreSQL 与 ClickHouse 的表结构迁移，会被嵌入 `migrate` 命令 |
-| `apps/web` | Console（React） |
-| `apps/site` | 本文档站点和落地页 |
-| `packages/browser-sdk`、`packages/sourcemap`、`packages/cli`、`packages/protocol` | Browser SDK、Source Map 上传库与 Vite 插件、`openrum` 命令和共享的 Event schema |
-| `packages/ui`、`packages/design-tokens` | Console 和站点共用的组件与设计令牌 |
-| `cmd/openrum` | 用于启动和检查本地开发环境的 `openrum` 命令，见 [CLI](/zh/docs/getting-started/local-development/#openrum-命令) |
-| `deploy/` | Compose 文件、Helm chart、Prometheus 规则、Grafana 仪表盘，以及镜像里的 nginx 配置 |
-| `examples/` | 一个可运行的 React + Vite 示例 |
-| `tests/` | 端到端、集成、压测、性能和安全测试 |
-| `scripts/` | 构建、发布、文档和体积预算脚本 |
-| `docs/` | 支撑公开文档的设计说明、运维指南和决策记录 |
+| 后端（Go 1.26） | `services/{api,ingest,consumer,worker}`（拆分入口与可复用 `app` 模块）、`cmd/openrum-server`（All-in-One 二进制）、`services/api/cmd/migrate`、`internal/` 共享包、`migrations/` SQL 迁移 |
+| 前端与 SDK（TypeScript） | `apps/web`（React 19 Console）、`packages/browser-sdk`、`packages/sourcemap`、`packages/cli`、`packages/protocol`、`packages/ui`、`packages/design-tokens` |
+| 部署与运维 | `deploy/compose/`（单机生产与本地开发）、`deploy/helm/openrum`（Helm Chart）、`deploy/dashboards/`、`deploy/prometheus/` |
+| 文档与官网 | `apps/site`（Astro + Starlight） |
 
 ## 接下来读什么
 
-- [组件与职责](/zh/docs/self-hosting/components/)逐个介绍每个服务，包括它停掉时哪些功能会受影响。
-- [事件链路](/zh/docs/self-hosting/event-pipeline/)按顺序列出一个 Event 经过的每一道检查。
-- [数据存储](/zh/docs/self-hosting/data-stores/)介绍 PostgreSQL、ClickHouse、Kafka、Redis 和对象存储里分别放什么。
-- [外部依赖](/zh/docs/self-hosting/dependencies/)介绍版本与配置，仓库根目录的 `CONTEXT.md` 定义了这里用到的领域术语。
+- [组件与职责](/zh/docs/self-hosting/components/)——逐个组件展开职责边界与故障影响。
+- [数据存储](/zh/docs/self-hosting/data-stores/)——各存储表结构、ClickHouse 三种拓扑选型与备份范围。
+- [事件链路](/zh/docs/self-hosting/event-pipeline/)——一个 Event 依次经过的校验与处理阶段。
+- [Docker 生产部署](/zh/docs/self-hosting/docker-production/)或 [Kubernetes 与 Helm](/zh/docs/self-hosting/kubernetes/)——按你的拓扑开始部署。

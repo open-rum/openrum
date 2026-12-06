@@ -14,10 +14,10 @@ This page applies only to the dedicated [production Docker deployment](/docs/sel
 docker compose --env-file deploy/compose/.env.production \
   -f deploy/compose/production.compose.yml ps
 docker compose --env-file deploy/compose/.env.production \
-  -f deploy/compose/production.compose.yml logs --tail=100 api ingest consumer worker web edge
+  -f deploy/compose/production.compose.yml logs --tail=100 openrum edge
 ```
 
-In normal operation, long-running services report `Up (healthy)` (`edge` reports `Up`), and the one-shot initialization container `kafka-init` reports `Exited (0)`. (`api` runs idempotent startup migrations automatically when `OPENRUM_AUTO_MIGRATE=true`.)
+In normal operation, `postgres`, `clickhouse`, `kafka`, `redis`, and `openrum` report `Up (healthy)` (`edge` reports `Up`), and the one-shot initialization container `kafka-init` reports `Exited (0)`. (`openrum` runs idempotent startup migrations automatically when `OPENRUM_AUTO_MIGRATE=true`.)
 
 Monitor ClickHouse free disk space and [storage-pressure state](/docs/self-hosting/storage-pressure/), Kafka consumer lag, container failures, TLS renewal, backup age, and host CPU, memory, and disk. Only TCP `80`/`443` and UDP `443` should be open from the Compose stack. Send alerts off-host so host failure does not silence them.
 
@@ -71,7 +71,7 @@ The script refuses to reuse an existing directory and generates `SHA256SUMS`. It
 
 Before upgrading, take and verify a backup, check out the target release tag (or unpack the new release Compose bundle), review `.env.production.example` for any added or changed variables, and update `OPENRUM_IMAGE` in `.env.production` to the **new release tag**.
 
-Validate the config, pull or build the new image, and bring the stack up in one command — `api` runs PostgreSQL and ClickHouse migrations under a shared advisory lock before becoming healthy (`OPENRUM_AUTO_MIGRATE=true`), and `ingest`, `consumer`, `worker`, `web`, and `edge` wait for `api` to become healthy before starting:
+Validate the config, pull or build the new image, and bring the stack up in one command — `openrum` runs PostgreSQL and ClickHouse migrations under a shared advisory lock before becoming healthy (`OPENRUM_AUTO_MIGRATE=true`), and `edge` waits for `openrum` to become healthy before starting:
 
 <Tabs>
   <TabItem label="Official prebuilt image (recommended)">
@@ -92,7 +92,7 @@ Validate the config, pull or build the new image, and bring the stack up in one 
     docker compose --env-file deploy/compose/.env.production \
       -f deploy/compose/production.compose.yml -f deploy/compose/production.build.yml config --quiet
     docker compose --env-file deploy/compose/.env.production \
-      -f deploy/compose/production.compose.yml -f deploy/compose/production.build.yml build --build-arg VERSION=0.2.0 api
+      -f deploy/compose/production.compose.yml -f deploy/compose/production.build.yml build --build-arg VERSION=0.2.0 openrum
     docker compose --env-file deploy/compose/.env.production \
       -f deploy/compose/production.compose.yml -f deploy/compose/production.build.yml up -d --wait
     ```

@@ -1,22 +1,22 @@
 ---
 title: 数据存储
-description: PostgreSQL、ClickHouse、Kafka、Redis 和对象存储各存什么，哪些是真正的数据源。
+description: PostgreSQL、ClickHouse（standalone / shared / replicated 三种拓扑）、Kafka、Redis 与对象存储各自存放什么，以及选型与备份策略。
 appliesTo: Alpha
 ---
 
-OpenRUM 有意把控制数据和遥测数据放在不同的存储里。控制数据量小、有关系，且绝不能丢；遥测数据量大、只追加，并以聚合方式查询。下面每个存储只做一件事，其中只有两个是数据源。
+OpenRUM 有意将控制数据与遥测数据放在不同的存储中。控制数据量小、强关系且绝不能丢；遥测数据量大、只追加且以聚合查询为主。下面五个存储各司其职，其中只有两个是主数据源。
 
 | 存储 | 存放 | 是否数据源 |
 | --- | --- | --- |
-| PostgreSQL | 账号、组织、Project、设置和流程状态 | 是，控制数据 |
-| ClickHouse | Event 以及由它们生成的聚合 | 是，遥测数据 |
-| Kafka | 等待 Consumer 处理的已接收 Envelope，以及一个死信主题 | 否，只是缓冲 |
-| Redis | 限流计数器、缓存和连接状态 | 否，可重建 |
-| 对象存储 | Source Map Artifact 与用户上传头像，可选 | 是，针对 Artifact 与头像文件 |
+| PostgreSQL | 账号、组织、Project、设置与流程状态 | 是（控制面） |
+| ClickHouse | Event 以及由它们生成的聚合 | 是（遥测数据） |
+| Kafka | 等待 Consumer 处理的已接收 Envelope，以及死信主题 | 否（可靠写入缓冲） |
+| Redis | 限流计数器、缓存、接入状态与 Worker 心跳 | 否（可重建） |
+| 对象存储 | Source Map Artifact 与用户上传头像（可选） | 是（Artifact 与头像文件） |
 
 ## PostgreSQL
 
-PostgreSQL 是控制面。表大致分为几组：
+PostgreSQL 是控制面，数据表主要分为六组：
 
 | 分组 | 示例 |
 | --- | --- |
@@ -27,41 +27,58 @@ PostgreSQL 是控制面。表大致分为几组：
 | 实例运维 | `instance_settings`、`instance_secrets`、`maintenance_jobs`、`emergency_cleanup_jobs`、`project_deletions`、`project_data_purges` |
 | 审计 | `audit_logs`、`instance_audit_logs` |
 
-PostgreSQL 不可用意味着没人能登录或改配置，Ingest 也失去了 Project key 和设置的来源。已经在 ClickHouse 里的 Event 不受影响。运维与恢复见 [PostgreSQL 运行手册](/zh/docs/self-hosting/postgres/)。
+PostgreSQL 不可用意味着无法登录或修改配置，Ingest 也会失去 Project Key 与设置的来源。已经在 ClickHouse 里的 Event 不受影响。运维与恢复见 [PostgreSQL 运行手册](/zh/docs/self-hosting/postgres/)。
 
 ## ClickHouse
 
-ClickHouse 把每个已存储的 Event 放进同一张原始表 `rum_events`，另有一组聚合表，由物化视图在 Event 插入时保持更新。仪表盘和 Console 读聚合表，排查问题读原始 Event。
+ClickHouse 将每条已存储的 Event 放入原始表 `rum_events`，另有一组预聚合表由物化视图在写入时自动维护。概览、榜单、列表、趋势与分面查询读聚合表；单实体下钻与样本检索读 `rum_events`。
 
 | 表 | 用途 |
 | --- | --- |
-| `rum_events`（`replicated` 模式下含 `rum_events_local`） | 每个 Event，包含应用日志行（`event_type = 'log'`，携带 `log_level`、`log_message`、`log_logger` 字段）、`ingest_flags` 数组和 Fingerprint |
+| `rum_events`（`replicated` 模式下含 `rum_events_local`） | 每条 Event，包含应用日志行（`event_type = 'log'`）、`ingest_flags` 数组与 Fingerprint |
 | `project_metrics_1m` | 每分钟的 Project 概览 KPI 与趋势 |
 | `performance_metrics_1m` | 每分钟的页面访问与 Web Vitals（`LCP`、`INP`、`CLS`、`FCP`、`TTFB`）分位数聚合 |
 | `session_metrics_1h` | 按小时汇总的会话列表与分面数据 |
-| `behavior_metrics_1m` | Page View、访客和自定义 Event 的聚合 |
+| `behavior_metrics_1m` | Page View、访客与自定义 Event 聚合 |
 | `measurement_metrics_1m` | 自定义 Event 的数值型 Measurement 聚合 |
-| `api_metrics_1m` | API 请求量、延迟和失败 |
+| `api_metrics_1m` | API 请求量、延迟与失败 |
 | `issue_metrics_5m` | Issue 出现次数 |
 | `usage_records`、`usage_metrics_1h` | 用量页展示的各 Project 数据量 |
 | `event_stack_mappings` | 错误的已映射堆栈帧 |
 
-Event 按 Project 的保留策略过期，聚合按它们自己的策略过期，所以原始数据可能比由它生成的图表更早消失。ClickHouse 支持 `standalone`（单层标准表，无需 Keeper）、`shared`（ClickHouse Cloud）与 `replicated`（`*_local` + `Distributed` 与 `ON CLUSTER <CLICKHOUSE_CLUSTER>`）三种拓扑，默认通过 `CLICKHOUSE_TOPOLOGY=auto` 自动探测。见[数据生命周期](/zh/docs/self-hosting/data-lifecycle/)和 [ClickHouse 运行手册](/zh/docs/self-hosting/clickhouse/)。
+### ClickHouse 三种拓扑模式
+
+OpenRUM 通过 `CLICKHOUSE_TOPOLOGY`（默认 `auto`）支持三种 ClickHouse 表拓扑：
+
+| 模式 | 表形态 | 是否需要 Keeper / ZooKeeper | 适用场景 |
+| --- | --- | --- | --- |
+| `standalone` | 单层 `MergeTree` / `AggregatingMergeTree` 表 | 否 | 全新单机 Docker Compose（配合 `OPENRUM_CLICKHOUSE_CONFIG=openrum-standalone.xml`）或外部单节点 ClickHouse |
+| `shared` | 单层 `SharedMergeTree` / `SharedAggregatingMergeTree` 表 | 由云厂商托管 | ClickHouse Cloud |
+| `replicated` | `*_local`（`Replicated*MergeTree`）+ `Distributed` 视图，带 `ON CLUSTER <CLICKHOUSE_CLUSTER>` | 是 | 自建多节点 ClickHouse 集群，以及沿用 `openrum-cluster.xml` 的存量单机升级 |
+
+当 `CLICKHOUSE_TOPOLOGY=auto` 时，自动识别顺序为：
+
+1. 若检测到存量 `rum_events_local` 表，保持 `replicated` 以确保无痛升级；
+2. 否则若 `system.clusters` 中存在 `CLICKHOUSE_CLUSTER`，选用 `replicated`；
+3. 否则若服务端支持 `SharedMergeTree`，选用 `shared`；
+4. 否则回退为 `standalone`。
+
+Event 按 Project 保留策略过期，聚合表按各自策略过期，因此原始数据可比图表更早过期。详见[数据生命周期](/zh/docs/self-hosting/data-lifecycle/)与 [ClickHouse 运行手册](/zh/docs/self-hosting/clickhouse/)。
 
 ## Kafka
 
-Ingest 把已接收的 Envelope 写入事件主题，默认是 `rum-events-v1`，Consumer 以消费组方式读取。失败的条目进入第二个主题，名称是同一个名字加 `.dlq`。默认的 Compose 配置会用 12 个分区创建这两个主题。
+Ingest 将已接收的 Envelope 写入事件主题（默认 `rum-events-v1`），Consumer 以消费组方式消费。无法处理的条目进入同名加 `.dlq` 的死信主题。单机 Compose 默认为两者各创建 12 个分区。
 
-Kafka 是唯一一个丢失就意味着丢失已接收 Event 的存储，因为 Ingest 已经返回过 `202`。它也是让 Consumer 可以安全落后的缓冲，所以保留期必须长于你预期的最长 ClickHouse 故障。[容量规划](/zh/docs/self-hosting/capacity/)就从这里算起，积压和恢复见 [Kafka 运行手册](/zh/docs/self-hosting/kafka/)。
+Kafka 是唯一一个丢失即意味着丢失已接收 Event 的存储，因为 Ingest 已经返回过 `202`。它也是让 Consumer 可以安全滞后的缓冲，保留期必须长于预期的最长 ClickHouse 故障窗口。详见[容量规划](/zh/docs/self-hosting/capacity/)与 [Kafka 运行手册](/zh/docs/self-hosting/kafka/)。
 
 ## Redis
 
-Redis 保存可以丢失的短期状态：[速率限制](/zh/docs/product/rate-limits/)背后的固定窗口计数器、查询缓存、登录限流，以及接入引导里显示的各 Project 最近一次 SDK 状态。Redis 不可用时，每个 Ingest 进程会在本地按配置值的一半限流，所以限流是降级而不是失效放行。Redis 里没有需要备份的内容。见 [Redis 运行手册](/zh/docs/self-hosting/redis/)。
+Redis 保存可安全丢失的短期状态：[速率限制](/zh/docs/product/rate-limits/)的固定窗口计数器、查询缓存、登录限流、各 Project 最近接入状态，以及可选的 Worker 存活心跳。Redis 不可用时，每个 Ingest 进程会在本地按配置值的一半执行降级限流，而不是失效放行。Redis 无需备份。见 [Redis 运行手册](/zh/docs/self-hosting/redis/)。
 
 ## 对象存储
 
-对象存储是可选的。它保存每个 Release 上传的 Source Map 文件以及用户上传的个人头像，元数据则在 PostgreSQL 里。没有它，其他功能都能用，只是无法上传新的 Source Map 和自定义头像，压缩后的堆栈帧不会被映射。请使用 OSS 或 S3 兼容存储桶，并为它单独设置生命周期规则，因为 Artifact 不遵循 Event 的保留期。见[对象存储运行手册](/zh/docs/self-hosting/object-storage/)与[配置对象存储](/zh/docs/self-hosting/object-storage-setup/)。
+对象存储是可选的，用于存放各 Release 上传的 Source Map 文件以及用户上传的个人头像，元数据保存在 PostgreSQL 中。未配置时其余功能均正常运行，仅无法上传新的 Source Map 与自定义头像，压缩堆栈帧保持原始状态。请使用阿里云 OSS 或 S3 兼容存储桶（AWS S3、MinIO、Cloudflare R2），并为其单独设置生命周期规则（Artifact 不遵循 Event 保留期）。见[对象存储运行手册](/zh/docs/self-hosting/object-storage/)与[配置对象存储](/zh/docs/self-hosting/object-storage-setup/)。
 
 ## 备份要覆盖哪些存储
 
-PostgreSQL、ClickHouse 和 Artifact 存储桶要作为同一套恢复集合来备份。Kafka 和 Redis 不靠备份恢复；Kafka 只关系到那些已接收但还没存储的 Event。步骤见[备份与恢复](/zh/docs/self-hosting/backup-restore/)。
+将 PostgreSQL、ClickHouse 与 Artifact 存储桶作为同一套恢复集合进行备份（同时离线加密备份 `.env.production` / `OPENRUM_MASTER_KEY`）。Kafka 与 Redis 不靠备份恢复；Kafka 仅关系到已接收但尚未刷入 ClickHouse 的事件。步骤见[备份与恢复](/zh/docs/self-hosting/backup-restore/)。

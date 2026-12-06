@@ -1,22 +1,22 @@
 ---
 title: Data stores
-description: What PostgreSQL, ClickHouse, Kafka, Redis and object storage each hold, and which of them is the source of truth.
+description: What PostgreSQL, ClickHouse (standalone, shared, and replicated topologies), Kafka, Redis, and object storage each hold, and how to choose and back them up.
 appliesTo: Alpha
 ---
 
-OpenRUM keeps control data and telemetry in different stores on purpose. Control data is small, relational and must never be lost. Telemetry is large, append-only and queried in aggregate. Each store below has one job, and only two of them are a source of truth.
+OpenRUM keeps control data and telemetry in different stores on purpose. Control data is small, relational, and must never be lost. Telemetry is large, append-only, and queried in aggregate. Each store below has one job, and only two of them are a primary source of truth.
 
 | Store | Holds | Source of truth |
 | --- | --- | --- |
-| PostgreSQL | Accounts, organizations, Projects, settings and workflow state | Yes, for control data |
-| ClickHouse | Events and the aggregates built from them | Yes, for telemetry |
-| Kafka | Accepted Envelopes waiting for the Consumer, plus a dead-letter topic | No, a buffer |
-| Redis | Rate-limit counters, caches and connection status | No, rebuildable |
-| Object storage | Source Map Artifacts and uploaded user avatars, optional | For the artifact and avatar files |
+| PostgreSQL | Accounts, Organizations, Projects, settings, and workflow state | Yes (control plane) |
+| ClickHouse | Events and the aggregates built from them | Yes (telemetry) |
+| Kafka | Accepted Envelopes waiting for the Consumer, plus a dead-letter topic | No (durable write buffer) |
+| Redis | Rate-limit counters, caches, connection status, and Worker heartbeat | No (rebuildable) |
+| Object storage | Source Map Artifacts and uploaded user avatars (optional) | Yes (artifact and avatar files) |
 
 ## PostgreSQL
 
-PostgreSQL is the control plane. The tables fall into a few groups:
+PostgreSQL is the control plane. Its tables fall into six groups:
 
 | Group | Examples |
 | --- | --- |
@@ -27,41 +27,58 @@ PostgreSQL is the control plane. The tables fall into a few groups:
 | Instance operations | `instance_settings`, `instance_secrets`, `maintenance_jobs`, `emergency_cleanup_jobs`, `project_deletions`, `project_data_purges` |
 | Audit | `audit_logs`, `instance_audit_logs` |
 
-Losing PostgreSQL means nobody can sign in or change configuration, and Ingest loses the source of its Project keys and settings. Events already in ClickHouse are untouched. The [PostgreSQL runbook](/docs/self-hosting/postgres/) covers operations and recovery.
+Losing PostgreSQL means nobody can sign in or change configuration, and Ingest loses the source of its Project keys and settings. Events already in ClickHouse are untouched. See the [PostgreSQL runbook](/docs/self-hosting/postgres/).
 
 ## ClickHouse
 
-ClickHouse holds every stored Event in one raw table, `rum_events`, and a set of aggregate tables kept up to date by materialized views as Events are inserted. Dashboards and the Console read the aggregates; investigation reads the raw Events.
+ClickHouse holds every stored Event in one raw table (`rum_events`) and a set of pre-aggregated rollup tables kept up to date by materialized views as Events are inserted. Overview, ranking, list, trend, and facet queries read the rollups; single-entity drill-downs and samples read `rum_events`.
 
 | Table | Used for |
 | --- | --- |
-| `rum_events` (`rum_events_local` in `replicated` topology) | Every Event, including application logs (`event_type = 'log'`, with `log_level`, `log_message`, `log_logger`), `ingest_flags` array and Fingerprint |
+| `rum_events` (`rum_events_local` in `replicated` topology) | Every Event, including application logs (`event_type = 'log'`), `ingest_flags` array, and Fingerprint |
 | `project_metrics_1m` | Per-minute Project KPIs and overview trends |
 | `performance_metrics_1m` | Per-minute Page View counts and Web Vitals quantiles (`LCP`, `INP`, `CLS`, `FCP`, `TTFB`) |
 | `session_metrics_1h` | Hourly session rollups powering the Sessions list and facets |
-| `behavior_metrics_1m` | Page views, visitors and custom Event aggregates |
+| `behavior_metrics_1m` | Page views, visitors, and custom Event aggregates |
 | `measurement_metrics_1m` | Numeric Custom Event measurement aggregates |
-| `api_metrics_1m` | API request volume, latency and failures |
+| `api_metrics_1m` | API request volume, latency, and failures |
 | `issue_metrics_5m` | Issue occurrence counts |
 | `usage_records`, `usage_metrics_1h` | Per-Project volume shown under Usage |
 | `event_stack_mappings` | Mapped stack frames for errors |
 
-Events expire by the Project's retention policy, and aggregates by their own, so raw data can be shorter-lived than the charts built from it. ClickHouse can run in `standalone` (single-layer tables, no Keeper), `shared` (ClickHouse Cloud), or `replicated` (`*_local` + `Distributed` with `ON CLUSTER <CLICKHOUSE_CLUSTER>`) mode, selected automatically by `CLICKHOUSE_TOPOLOGY=auto`. See [Data lifecycle](/docs/self-hosting/data-lifecycle/) and [ClickHouse runbook](/docs/self-hosting/clickhouse/).
+### ClickHouse topology modes
+
+OpenRUM supports three ClickHouse schema topologies controlled by `CLICKHOUSE_TOPOLOGY` (default `auto`):
+
+| Mode | Table layout | Requires Keeper / ZooKeeper | Best fit |
+| --- | --- | --- | --- |
+| `standalone` | Single-layer `MergeTree` / `AggregatingMergeTree` tables | No | Fresh single-host Docker Compose installs using `OPENRUM_CLICKHOUSE_CONFIG=openrum-standalone.xml`, or single-node external ClickHouse |
+| `shared` | Single-layer `SharedMergeTree` / `SharedAggregatingMergeTree` tables | Managed by provider | ClickHouse Cloud |
+| `replicated` | `*_local` (`Replicated*MergeTree`) + `Distributed` views with `ON CLUSTER <CLICKHOUSE_CLUSTER>` | Yes | Self-hosted multi-node ClickHouse clusters, and existing single-host upgrades that started with `openrum-cluster.xml` |
+
+With `CLICKHOUSE_TOPOLOGY=auto`:
+
+1. Existing installations that already have `rum_events_local` stay on `replicated` so upgrades never break existing tables.
+2. Otherwise, if `CLICKHOUSE_CLUSTER` is present in `system.clusters`, OpenRUM selects `replicated`.
+3. Otherwise, if the server advertises `SharedMergeTree`, OpenRUM selects `shared`.
+4. Otherwise, OpenRUM selects `standalone`.
+
+Events expire by the Project's retention policy, and aggregates by their own, so raw data can be shorter-lived than the charts built from it. See [Data lifecycle](/docs/self-hosting/data-lifecycle/) and the [ClickHouse runbook](/docs/self-hosting/clickhouse/).
 
 ## Kafka
 
-Ingest writes accepted Envelopes to the event topic, `rum-events-v1` by default, and the Consumer reads them as a consumer group. Failed items go to a second topic with the same name plus `.dlq`. The default Compose setup creates both with 12 partitions.
+Ingest writes accepted Envelopes to the event topic (`rum-events-v1` by default), and the Consumer reads them as a consumer group. Failed items go to a second topic with the same name plus `.dlq`. Single-host Compose creates both with 12 partitions.
 
-Kafka is the one store where loss means losing accepted Events, because Ingest has already answered `202`. It is also the buffer that lets the Consumer fall behind safely, so its retention must outlast your longest expected ClickHouse outage. [Capacity planning](/docs/self-hosting/capacity/) starts there, and the [Kafka runbook](/docs/self-hosting/kafka/) covers lag and recovery.
+Kafka is the one store where loss means losing accepted Events, because Ingest has already answered `202`. It is also the buffer that lets the Consumer fall behind safely, so its retention must outlast your longest expected ClickHouse outage. See [Capacity planning](/docs/self-hosting/capacity/) and the [Kafka runbook](/docs/self-hosting/kafka/).
 
 ## Redis
 
-Redis holds short-lived state that is safe to lose: the fixed-window counters behind [rate limits](/docs/product/rate-limits/), query caches, sign-in throttling and each Project's last-seen SDK status shown during onboarding. When Redis is unavailable, each Ingest process enforces half the configured limit locally, so rate limiting degrades rather than failing open. Nothing in Redis needs a backup. See the [Redis runbook](/docs/self-hosting/redis/).
+Redis holds short-lived state that is safe to lose: fixed-window counters behind [rate limits](/docs/product/rate-limits/), query caches, sign-in throttling, each Project's last-seen SDK status, and the optional Worker heartbeat. When Redis is unavailable, each Ingest process enforces half the configured limit locally so rate limiting degrades rather than failing open. Nothing in Redis needs a backup. See the [Redis runbook](/docs/self-hosting/redis/).
 
 ## Object storage
 
-Object storage is optional. It holds the Source Map files uploaded for each Release and uploaded user profile avatars; PostgreSQL keeps their metadata. Without it, every other feature works, but new Source Maps and user avatars cannot be uploaded and minified stack frames stay unmapped. Use an OSS or S3-compatible bucket and give it its own lifecycle rules, because artifacts do not follow Event retention. See the [object storage runbook](/docs/self-hosting/object-storage/) and [Configure object storage](/docs/self-hosting/object-storage-setup/).
+Object storage is optional. It holds the Source Map files uploaded for each Release and uploaded user profile avatars; PostgreSQL keeps their metadata. Without it, every other feature works, but new Source Maps and user avatars cannot be uploaded and minified stack frames stay unmapped. Use an Alibaba Cloud OSS or S3-compatible bucket (AWS S3, MinIO, Cloudflare R2) with its own lifecycle rules, because artifacts do not follow Event retention. See the [object storage runbook](/docs/self-hosting/object-storage/) and [Configure object storage](/docs/self-hosting/object-storage-setup/).
 
 ## Which stores a backup must cover
 
-Back up PostgreSQL, ClickHouse and the artifact bucket as one recovery set. Kafka and Redis are not restored from a backup; Kafka only matters for the events that were accepted but not yet stored. [Backup and restore](/docs/self-hosting/backup-restore/) gives the procedure.
+Back up PostgreSQL, ClickHouse, and the artifact bucket as one recovery set (alongside `.env.production` / `OPENRUM_MASTER_KEY` stored offline in encrypted form). Kafka and Redis are not restored from a backup; Kafka only matters for events accepted but not yet flushed to ClickHouse. See [Backup and restore](/docs/self-hosting/backup-restore/).
