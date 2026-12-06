@@ -26,11 +26,22 @@ type Hooks struct {
 
 type RouteRegistrar func(context.Context, *httpx.Router, config.Config, zerolog.Logger, *observability.MetricsRegistry) (func() error, error)
 
+// ServerOptions overrides HTTP server timeouts for services that accept
+// larger or slower requests (for example 16 MiB source map uploads).
+type ServerOptions struct {
+	ReadTimeout  time.Duration
+	WriteTimeout time.Duration
+}
+
 func Main(service config.Service) error {
 	return MainWithRoutes(service, nil)
 }
 
 func MainWithRoutes(service config.Service, register RouteRegistrar) error {
+	return MainWithOptions(service, register, ServerOptions{})
+}
+
+func MainWithOptions(service config.Service, register RouteRegistrar, options ServerOptions) error {
 	configuration, err := config.Load(service)
 	if err != nil {
 		return fmt.Errorf("load %s configuration: %w", service, err)
@@ -62,12 +73,21 @@ func MainWithRoutes(service config.Service, register RouteRegistrar) error {
 		}
 	}
 
+	readTimeout := options.ReadTimeout
+	if readTimeout <= 0 {
+		readTimeout = 15 * time.Second
+	}
+	writeTimeout := options.WriteTimeout
+	if writeTimeout <= 0 {
+		writeTimeout = 30 * time.Second
+	}
+
 	server := &http.Server{
 		Addr:              configuration.ListenAddress,
 		Handler:           router,
 		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      30 * time.Second,
+		ReadTimeout:       readTimeout,
+		WriteTimeout:      writeTimeout,
 		IdleTimeout:       60 * time.Second,
 		MaxHeaderBytes:    1 << 20,
 	}

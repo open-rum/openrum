@@ -21,7 +21,7 @@ func TestLoadValidConfigurationForEveryService(t *testing.T) {
 	}
 	lookup := mapLookup(environment)
 
-	for _, service := range []Service{ServiceAPI, ServiceIngest, ServiceConsumer, ServiceWorker} {
+	for _, service := range []Service{ServiceAPI, ServiceIngest, ServiceConsumer, ServiceWorker, ServiceAll} {
 		t.Run(string(service), func(t *testing.T) {
 			configuration, err := load(service, lookup)
 			if err != nil {

@@ -21,6 +21,7 @@ const (
 	ServiceIngest   Service = "ingest"
 	ServiceConsumer Service = "consumer"
 	ServiceWorker   Service = "worker"
+	ServiceAll      Service = "all"
 )
 
 type Config struct {
@@ -60,8 +61,11 @@ type Config struct {
 	// Product version. The check never sends Instance or user data.
 	UpdateCheckEnabled bool
 	// AutoMigrate runs idempotent PostgreSQL and ClickHouse migrations during API
-	// startup under the shared PostgreSQL advisory lock before serving traffic.
+	// or All-in-One startup under the shared PostgreSQL advisory lock before serving traffic.
 	AutoMigrate bool
+	// PublicDir is the directory containing the built Console static assets served
+	// by the All-in-One server. Defaults to /app/public.
+	PublicDir string
 	// DocsURL overrides the documentation base URL shown in the Console. When empty,
 	// the API falls back to the GitHub repository homepage (when update checks are enabled).
 	DocsURL string
@@ -107,6 +111,7 @@ var serviceDefaults = map[Service]string{
 	ServiceIngest:   ":8081",
 	ServiceConsumer: ":8082",
 	ServiceWorker:   ":8083",
+	ServiceAll:      ":8080",
 }
 
 var serviceRequirements = map[Service][]string{
@@ -114,6 +119,7 @@ var serviceRequirements = map[Service][]string{
 	ServiceIngest:   {"POSTGRES_DSN", "KAFKA_BROKERS", "REDIS_ADDR"},
 	ServiceConsumer: {"POSTGRES_DSN", "CLICKHOUSE_DSN", "KAFKA_BROKERS", "REDIS_ADDR"},
 	ServiceWorker:   {"POSTGRES_DSN", "CLICKHOUSE_DSN"},
+	ServiceAll:      {"POSTGRES_DSN", "CLICKHOUSE_DSN", "KAFKA_BROKERS", "REDIS_ADDR"},
 }
 
 func Load(service Service) (Config, error) {
@@ -239,6 +245,10 @@ func load(service Service, lookup lookupEnv) (Config, error) {
 			return Config{}, fmt.Errorf("OPENRUM_AUTO_MIGRATE must be true or false")
 		}
 	}
+	publicDir := values("OPENRUM_PUBLIC_DIR")
+	if publicDir == "" {
+		publicDir = "/app/public"
+	}
 	docsURL := strings.TrimRight(strings.TrimSpace(values("OPENRUM_DOCS_URL")), "/")
 	if docsURL != "" {
 		parsedDocs, parseErr := url.Parse(docsURL)
@@ -282,6 +292,7 @@ func load(service Service, lookup lookupEnv) (Config, error) {
 		StoragePressure:             storagePressure,
 		UpdateCheckEnabled:          updateCheckEnabled,
 		AutoMigrate:                 autoMigrate,
+		PublicDir:                   publicDir,
 		DocsURL:                     docsURL,
 		SMTP:                        smtpSettings,
 	}, nil

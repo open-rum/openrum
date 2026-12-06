@@ -1,55 +1,70 @@
 ---
 title: Components and responsibilities
-description: What each OpenRUM service does, which dependencies it talks to and what stops when it is down.
+description: What each OpenRUM component does, why responsibilities are separated, how All-in-One combines them on a single host, and what stops when a component is down.
 appliesTo: Alpha
 ---
 
 import { Aside } from "@astrojs/starlight/components";
 
-An Instance runs five application services next to your application's Browser SDK. Four of them are Go services. The fifth, the Console web server, is a static file server serving the compiled Console bundle behind your edge proxy (Caddy in single-host production, Ingress on Kubernetes, or the local Compose nginx). They share four dependencies and coordinate mostly through them: the Console talks to the API, the SDK talks to Ingest, and events move from Ingest to Consumer through Kafka and from Consumer to the API through ClickHouse. [Architecture](/docs/self-hosting/architecture/) shows the whole picture; this page is the per-component reference.
+OpenRUM separates its backend into five logical responsibilities alongside the Browser SDK running in your users' pages. On Kubernetes, each responsibility runs in its own Deployment so traffic spikes, queries, and background jobs scale and fail independently. On a single host, the All-in-One binary (`/app/openrum-server`) compiles the exact same modules into **one Go process** on port `8080`, eliminating extra containers, proxy hops, and duplicate connection pools.
+
+[Architecture](/docs/self-hosting/architecture/) covers the data flows and topologies; this page is the per-component reference.
 
 ## At a glance
 
-| Component | Role | Reads or writes |
-| --- | --- | --- |
-| Browser SDK | Captures events in the page and sends batches to Ingest | Ingest over HTTPS |
-| Console web server | Serves the compiled Console static assets (`deploy/images/nginx.conf`), plus `/health/live`, `/health/ready` and `/metrics`. In local Compose, `deploy/compose/nginx.conf` also proxies `/api/`, `/sdk/` and `/ingest/`; in production, Caddy or Ingress handles those routes directly | Static files (plus API and Ingest in local Compose) |
-| API | Console and control-plane operations, sign-in, role checks, `/sdk/*` Browser SDK script serving, and analysis queries | PostgreSQL, ClickHouse, Redis, Ingest (internal test-Event relay), optional object storage |
-| Ingest | Accepts event batches from browsers and puts them on Kafka | PostgreSQL (project keys and settings), Redis, Kafka, optional ClickHouse (`system.disks` when storage-pressure guard is enabled) |
-| Consumer | Turns queued batches into stored Events | Kafka, ClickHouse, PostgreSQL (project rules), Redis |
-| Worker | Eight background job classes: stack mapping, late remapping, expired upload cleanup, alerts, retention, emergency cleanup, deletion and data purge | PostgreSQL, ClickHouse, optional object storage, optional Redis (heartbeat) |
+| Component | Split binary (Kubernetes / dev) | All-in-One (`/app/openrum-server`) | Reads or writes |
+| --- | --- | --- | --- |
+| Browser SDK | Runs in user browsers | Runs in user browsers | Ingest over HTTPS |
+| Console UI | `/app/web` (nginx on `:8080`, `deploy/images/nginx.conf`) | Go static file server on `:8080` serving `/app/public` | Static files (SPA fallback to `index.html`) |
+| API | `/app/api` (`:8080`) | Mounted on `/api/*` and `/sdk/*` on `:8080` | PostgreSQL, ClickHouse, Redis, Ingest (test-Event relay), optional object storage |
+| Ingest | `/app/ingest` (`:8081`) | Mounted on `/ingest/*` on `:8080` | PostgreSQL (project keys/settings), Redis, Kafka, optional ClickHouse (`system.disks`) |
+| Consumer | `/app/consumer` (`:8082`) | In-process consumer workers | Kafka, ClickHouse, PostgreSQL (project rules), Redis |
+| Worker | `/app/worker` (`:8083`) | In-process background loops | PostgreSQL, ClickHouse, optional object storage, optional Redis (heartbeat) |
+
+## All-in-One server (`openrum-server`)
+
+Single-host production Compose (`deploy/compose/production.compose.yml`) runs `/app/openrum-server` in a single `openrum` container:
+
+- **Unified port `:8080`**: serves `/api/*` and `/sdk/*` (API, with 120s read/write timeouts for 16 MiB Source Map multipart uploads), `/ingest/*` (Ingest with full `INGEST_TRUSTED_PROXIES`, `GEO_TRUSTED_PROXIES`, rate limiting, and storage-pressure checks), `/health/live`, `/health/ready`, `/metrics`, and `/` (Console static assets with `Cache-Control: public, max-age=31536000, immutable` on `/assets/*`, `no-cache` and SPA fallback elsewhere, and `404` on unmatched `/api/*`, `/sdk/*`, `/ingest/*` paths).
+- **Startup migrations**: when `OPENRUM_AUTO_MIGRATE=true`, applies idempotent PostgreSQL and ClickHouse migrations under the shared PostgreSQL advisory lock before listening, exiting non-zero on failure.
+- **In-process test-Event relay**: Console's **Send test Event** publishes directly through the in-process Ingest Kafka producer without exposing `/internal/v1/test-event` on the public port.
+- **Aggregated observability**: exposes a single `/health/ready` covering PostgreSQL, ClickHouse, Kafka, Redis, and optional object storage, plus a single `/metrics` registry combining HTTP, Ingest, Consumer, and storage-pressure metrics without duplicate collectors.
+- **Operator subcommands**: supports `/app/openrum-server reset-password --list-admins` and `--email <addr>` directly inside the `openrum` container.
+- **Ordered shutdown**: on `SIGTERM`/`SIGINT`, closes the HTTP listener first, flushes Consumer ClickHouse batches, stops Worker loops, then closes shared database/Kafka/Redis clients within `SHUTDOWN_TIMEOUT`.
 
 ## API
 
-The API is the only service the Console talks to. Every request carries a session cookie and a CSRF token; the API resolves the caller's [organization and instance roles](/docs/product/roles-permissions/) on the server, so a Project ID in a URL is never authorization on its own.
+The API is the only service the Console talks to. Every request carries a session cookie and a CSRF token on mutations; the API resolves the caller's [organization and instance roles](/docs/product/roles-permissions/) on the server, so a Project ID in a URL is never authorization on its own.
 
 It owns:
 
-- Sign-in, account and member management, including external providers
-- Project, release, alert and notification-channel configuration
+- Sign-in, account and member management, including external providers (OIDC, LDAP, Google, GitHub)
+- Project, Release, alert, and notification-channel configuration
 - Instance settings and maintenance workflows for Instance administrators
-- Every analysis query, which it runs against ClickHouse
-- The **Send test Event** action, which relays a synthetic Event to Ingest's internal endpoint (`INGEST_BASE_URL`) so API stays decoupled from Kafka availability
+- Versioned `/sdk/*` Browser SDK bundle delivery
+- Source Map multipart upload relay (8 MiB parts) from CI / Vite plugin to private object storage
+- Every analytical query against ClickHouse
+- The **Send test Event** action (relayed to Ingest over `INGEST_BASE_URL` in split mode, or in-process in All-in-One mode) so API stays decoupled from Kafka availability
 
-If the API is down, nobody can use the Console, but telemetry keeps arriving: Ingest and Consumer do not depend on it.
+In split deployments, if API is down nobody can use the Console, but telemetry keeps arriving because Ingest and Consumer do not depend on it.
 
 ## Ingest
 
-Ingest is the public write endpoint that the Browser SDK posts to. It checks that a request is allowed and well formed, hands it to Kafka and answers. It does not write ClickHouse and does not rewrite events.
+Ingest is the public write endpoint that the Browser SDK posts to (`POST /ingest/v1/envelope`). It checks that a request is allowed and well formed, hands it to Kafka, and answers. It does not write ClickHouse and does not rewrite Events.
 
-It owns the synchronous half of the [event pipeline](/docs/self-hosting/event-pipeline/): the per-IP and Project rate limits, key and Origin authentication, body and schema validation, and the durable Kafka write. A `202` means Kafka acknowledged the batch. The full list of status and error codes is in [Ingest responses](/docs/reference/ingest-responses/).
+It owns the synchronous half of the [event pipeline](/docs/self-hosting/event-pipeline/): per-IP and per-Project rate limits, key and Origin authentication, body and schema validation, optional ClickHouse disk-pressure checks, and the durable Kafka write. A `202` means Kafka acknowledged the batch. See [Ingest responses](/docs/reference/ingest-responses/).
 
 If Ingest is down, the SDK keeps batches in its queue and retries. Events are lost only when a queue is discarded or the browser is closed before it can send.
 
 ## Consumer
 
-The Consumer reads the Kafka topic as a consumer group and does the work that depends on stored settings and on the event's content: normalization and privacy scrubbing, Project inbound filters, processing rules, retention, error fingerprinting and the ClickHouse write. Events that cannot be processed go to a dead-letter topic instead of blocking the partition.
+The Consumer reads the Kafka topic as a consumer group and does the work that depends on stored settings and Event content: normalization and privacy scrubbing, Project inbound filters, processing rules, retention, error fingerprinting, and batched ClickHouse inserts. Events that cannot be processed go to a dead-letter topic (`.dlq`) instead of blocking the partition.
 
-It commits a Kafka offset only after ClickHouse has the events. A ClickHouse failure is retried with backoff and the offset is not committed, so the Consumer falls behind rather than dropping data. Kafka retention is the buffer during that time; see [Capacity planning](/docs/self-hosting/capacity/).
+It commits a Kafka offset only after ClickHouse confirms the insert. A ClickHouse failure is retried with backoff and the offset is not committed, so the Consumer falls behind rather than dropping data. Kafka retention is the buffer during that time; see [Capacity planning](/docs/self-hosting/capacity/).
 
 ## Worker
 
-The Worker runs eight background job loops that should not block a request:
+The Worker runs eight background job loops that should not block online requests:
 
 | Job | What it does |
 | --- | --- |
@@ -59,10 +74,10 @@ The Worker runs eight background job loops that should not block a request:
 | Alert evaluation | Leader-elected scheduler that evaluates alert rules and delivers notifications to channels |
 | Retention cleanup | Applies [data lifecycle](/docs/self-hosting/data-lifecycle/) policy and previewed maintenance jobs |
 | Emergency cleanup | Runs the guided partition-drop recovery described in [Storage pressure](/docs/self-hosting/storage-pressure/) |
-| Project deletion | Permanently deletes a Project's events, artifacts and control-plane records after deletion is confirmed |
+| Project deletion | Permanently deletes a Project's events, artifacts, and control-plane records after deletion is confirmed |
 | Project data purge | Purges stored events for an active Project while keeping the Project and its configuration intact |
 
-When `REDIS_ADDR` is configured, the Worker also writes a periodic liveness heartbeat to Redis. If the Worker is down, stored events and queries are unaffected; mapped stack frames, alert evaluation, cleanup and purge/deletion jobs pause until it returns.
+When `REDIS_ADDR` is configured, the Worker writes a periodic liveness heartbeat to Redis. If the Worker is down, stored events and queries are unaffected; mapped stack frames, alert evaluation, cleanup, and purge/deletion jobs pause until it returns.
 
 <Aside title="Mapped stack frames arrive late">
   Mapping runs after an error is stored, so an error appears with raw frames first and gains mapped
@@ -71,19 +86,24 @@ When `REDIS_ADDR` is configured, the Worker also writes a periodic liveness hear
 
 ## Console web server
 
-The Console is a static application built into the container image alongside `deploy/images/nginx.conf`, which serves the compiled assets plus `/health/live`, `/health/ready` and `/metrics` on port `8080`. It does **not** reverse-proxy backend services by itself: in single-host production Caddy routes `/api/*`, `/sdk/*` and `/ingest/*` directly to `api` and `ingest`, and in Kubernetes the Ingress handles those prefixes (see [Kubernetes and Helm](/docs/self-hosting/kubernetes/)). Only the local development stack mounts `deploy/compose/nginx.conf` to proxy `/api/`, `/sdk/` and `/ingest/` through the web container on a single port.
+The Console is a static React application built into `/app/public` inside the container image:
+
+- **Single-host All-in-One**: served directly by `/app/openrum-server` on `:8080` with immutable caching on `/assets/*`, `no-cache` and SPA fallback elsewhere, and the same security headers (`X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`). No separate nginx container is needed.
+- **Kubernetes / Helm**: served by the dedicated `/app/web` nginx container (`deploy/images/nginx.conf`), while Kubernetes Ingress routes `/api/*`, `/sdk/*`, and `/ingest/*` directly to `api` and `ingest`.
+- **Local development**: `deploy/compose/docker-compose.yml` mounts `deploy/compose/nginx.conf` so the local `web` container proxies `/api/`, `/sdk/`, and `/ingest/` on one port.
 
 ## Client-side pieces
 
-The [Browser SDK](/docs/sdk/browser/) captures page views, interactions, errors, Web Vitals, logs and API requests, removes sensitive values before data leaves the page, and queues and retries sends. The [Vite plugin](/docs/sdk/source-maps/) uploads Source Map Artifacts for a Release during your build, using a Project upload token instead of a Console session.
+The [Browser SDK](/docs/sdk/browser/) captures Page Views, interactions, Errors, Web Vitals, Logs, and API Requests, scrubs sensitive values before data leaves the page, and queues and retries sends. The [Vite plugin](/docs/sdk/source-maps/) and `@openrum/cli` upload Source Map Artifacts for a Release during your build using a Project Upload Token instead of a Console session.
 
 ## Scaling and failure at a glance
 
-Ingest scales with traffic; Consumer scales with Kafka partitions and ClickHouse insert capacity; the API scales with Console and query load. Shared state lives in Redis and PostgreSQL rather than in a service's memory, and the Helm chart sets a replica count per service. Replica guidance and sizing live in [Kubernetes and Helm](/docs/self-hosting/kubernetes/) and [Capacity planning](/docs/self-hosting/capacity/).
+In split Kubernetes deployments, Ingest scales with traffic, Consumer scales with Kafka partitions and ClickHouse insert capacity, and API scales with Console and query load. Shared state lives in Redis and PostgreSQL rather than in process memory; see [Kubernetes and Helm](/docs/self-hosting/kubernetes/) and [Capacity planning](/docs/self-hosting/capacity/).
 
 | If this stops | Telemetry intake | Console |
 | --- | --- | --- |
-| API | Unaffected | Unavailable |
-| Ingest | Stops; the SDK queues and retries | Existing data still queryable |
-| Consumer | Accepted, but Events wait in Kafka | Newest data lags |
-| Worker | Unaffected | No mapped frames, alerts or cleanup |
+| `openrum` (All-in-One) | Stops; SDK queues and retries (Events already in Kafka remain durable) | Unavailable until container restarts |
+| API (split) | Unaffected | Unavailable |
+| Ingest (split) | Stops; the SDK queues and retries | Existing data still queryable |
+| Consumer (split) | Accepted, but Events wait in Kafka | Newest data lags |
+| Worker (split) | Unaffected | No mapped frames, alerts, or cleanup |

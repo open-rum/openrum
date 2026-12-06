@@ -10,12 +10,12 @@ Many production environments already terminate TLS at a company Nginx, Caddy, cl
 
 ## Single-port mode for single-host Docker (recommended)
 
-For single-host Docker Compose deployments, use `production.external-proxy.yml` so your external reverse proxy only needs **one upstream** (`http://127.0.0.1:8080`). The override disables the bundled Caddy container (`edge`), binds the unified `web` gateway (which already routes `/api/`, `/sdk/`, `/ingest/`, and `/`) to `127.0.0.1:${OPENRUM_HTTP_PORT:-8080}`, assigns `web` a fixed IP (`172.30.77.11`), and automatically prepends that IP to `INGEST_TRUSTED_PROXIES`.
+For single-host Docker Compose deployments, use `production.external-proxy.yml` so your external reverse proxy connects directly to **one upstream** (`http://127.0.0.1:8080`) with no extra proxy container hop. The override disables the bundled Caddy container (`edge`) and binds the All-in-One `openrum` container (which natively serves `/api/`, `/sdk/`, `/ingest/`, and `/`) directly to `127.0.0.1:${OPENRUM_HTTP_PORT:-8080}`.
 
-1. Generate `.env.production` for external proxy mode (add `--trusted-proxies` if another hop such as Cloudflare or a cloud LB sits in front of your host proxy):
+1. Generate `.env.production` for external proxy mode (pass `--trusted-proxies` with your external proxy / Docker bridge gateway IP, plus any outer Cloudflare or cloud LB CIDRs):
 
    ```sh
-   ./init.sh --domain rum.example.com --proxy external --trusted-proxies 127.0.0.1
+   ./init.sh --domain rum.example.com --proxy external --trusted-proxies 127.0.0.1,172.30.77.1
    ```
 
 2. Start OpenRUM with the external-proxy override:
@@ -211,7 +211,7 @@ OpenRUM never trusts client-supplied forwarding headers blindly—doing so would
 
 Ingest evaluates per-IP rate limits by walking `X-Forwarded-For` from **right to left** and skipping every hop whose IP matches `INGEST_TRUSTED_PROXIES`.
 
-- **Single-port Docker (`production.external-proxy.yml`):** `OPENRUM_WEB_IP` (`172.30.77.11`) is prepended automatically. Set `INGEST_TRUSTED_PROXIES` in `.env.production` to your host proxy / cloud LB / CDN CIDRs (for example `127.0.0.1` or `10.0.0.0/8,173.245.48.0/20`).
+- **Single-port Docker (`production.external-proxy.yml`):** your external proxy connects directly to `openrum` on `127.0.0.1:8080` with no intermediate container hop. Set `INGEST_TRUSTED_PROXIES` in `.env.production` to the proxy peer IP(s) seen by `openrum` (such as the Docker bridge gateway CIDR for a host proxy) plus any outer cloud LB / CDN CIDRs (for example `172.30.77.1,10.0.0.0/8,173.245.48.0/20`).
 - **Direct multi-upstream or Kubernetes:** list **every trusted hop** as a comma-separated list, for example:
 
 ```sh
@@ -225,7 +225,7 @@ If any intermediate proxy is missing from `INGEST_TRUSTED_PROXIES`, Ingest stops
 Unlike `INGEST_TRUSTED_PROXIES`, country-header trust checks only the **direct TCP peer** (`remoteAddr`) that connects to `ingest`:
 
 - Only set `GEO_COUNTRY_HEADER` (for example `CF-IPCountry` or `X-Geo-Country`) when your outermost proxy overwrites or strips any client-supplied value of that header.
-- Set `GEO_TRUSTED_PROXIES` to the IP or CIDR of the proxy that opens the TCP connection directly to `ingest` (for example `172.30.77.11` in single-port `production.external-proxy.yml` mode when your outer proxy preserves the trusted header, `172.30.77.10` with bundled Caddy, or your Ingress controller pod CIDR in Kubernetes).
+- Set `GEO_TRUSTED_PROXIES` to the IP or CIDR of the proxy that opens the TCP connection directly to `openrum` / `ingest` (for example the Docker bridge gateway IP in `production.external-proxy.yml` mode when a host proxy connects to `127.0.0.1:8080`, `172.30.77.10` with bundled Caddy, or your Ingress controller pod CIDR in Kubernetes).
 
 ## HTTPS, Secure cookies and CSRF under `APP_ENV=production`
 

@@ -20,7 +20,8 @@ Every service reads these.
 | `PUBLIC_BASE_URL` | All services | — | The address people use to open the Console, as an absolute URL such as `https://rum.example.com`. Must be HTTPS in production. |
 | `OPENRUM_UPDATE_CHECK_ENABLED` | No | `true` | When `true`, the API asks GitHub Releases for a newer Product version (`v*`) so Instance admins can see an upgrade hint, and reads the repository homepage when `OPENRUM_DOCS_URL` is empty. The request carries only a standard `Accept` header and `User-Agent: openrum/<version>`; no Instance or user data is sent. Set `false` on air-gapped or policy-restricted networks. Offline or rate-limited checks fail silently. |
 | `OPENRUM_DOCS_URL` | No | empty | Optional documentation base URL opened by Console docs links (for example `https://openrum.netlify.app/docs` or a self-hosted copy). When empty and `OPENRUM_UPDATE_CHECK_ENABLED` is `true`, the API resolves it from the OpenRUM GitHub repository homepage and caches the result. |
-| `OPENRUM_AUTO_MIGRATE` | No | `false` | When `true`, `api` applies idempotent PostgreSQL and ClickHouse schema migrations under the shared PostgreSQL advisory lock before serving HTTP traffic (exiting non-zero on failure). Enabled by default in single-host production Docker Compose so upgrades finish in one command; keep `false` on Kubernetes where the Helm pre-install/pre-upgrade Job handles migrations. |
+| `OPENRUM_AUTO_MIGRATE` | No | `false` | When `true`, `openrum-server` (All-in-One) or `api` applies idempotent PostgreSQL and ClickHouse schema migrations under the shared PostgreSQL advisory lock before serving HTTP traffic (exiting non-zero on failure). Enabled by default in single-host production Docker Compose so upgrades finish in one command; keep `false` on Kubernetes where the Helm pre-install/pre-upgrade Job handles migrations. |
+| `OPENRUM_PUBLIC_DIR` | No | `/app/public` | Directory containing the built Console static assets served by the All-in-One `openrum-server` binary. |
 
 ## Data stores and queue
 
@@ -29,13 +30,13 @@ Where each service finds PostgreSQL, ClickHouse, Kafka and Redis.
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
 | `POSTGRES_DSN` | All services | — | PostgreSQL connection string for the control plane (accounts, Projects, rules). URL-encode special characters in the password. |
-| `CLICKHOUSE_DSN` | `api`, `consumer`, `worker`, and `ingest` when `OPENRUM_STORAGE_PRESSURE_GUARD_ENABLED=true` | — | ClickHouse connection string for events, aggregates and (on `ingest` when the storage-pressure guard is enabled) disk-capacity probes, for example `clickhouse://user:password@host:9000/openrum`. |
+| `CLICKHOUSE_DSN` | `all`, `api`, `consumer`, `worker`, and `ingest` when `OPENRUM_STORAGE_PRESSURE_GUARD_ENABLED=true` | — | ClickHouse connection string for events, aggregates and (on `ingest` when the storage-pressure guard is enabled) disk-capacity probes, for example `clickhouse://user:password@host:9000/openrum`. |
 | `CLICKHOUSE_TOPOLOGY` | No | `auto` | ClickHouse table topology: `auto`, `standalone`, `replicated`, or `shared` (ClickHouse Cloud). `auto` preserves existing `*_local` tables as `replicated`, otherwise picks `replicated` when `CLICKHOUSE_CLUSTER` exists in `system.clusters`, `shared` when `SharedMergeTree` is available, or `standalone`. |
 | `CLICKHOUSE_CLUSTER` | No | `openrum_cluster` | Cluster name used in `ON CLUSTER` DDL and cleanup statements when `CLICKHOUSE_TOPOLOGY` resolves to `replicated`. Must be an alphanumeric/underscore identifier. |
-| `KAFKA_BROKERS` | `ingest`, `consumer` | — | Comma-separated Kafka broker addresses, reachable from `ingest` and `consumer`. Not required by `api`, which relays synthetic test events to `ingest` via `INGEST_BASE_URL`. |
+| `KAFKA_BROKERS` | `ingest`, `consumer`, `all` | — | Comma-separated Kafka broker addresses, reachable from `ingest` and `consumer`. Not required by `api`, which relays synthetic test events to `ingest` via `INGEST_BASE_URL`. |
 | `KAFKA_EVENT_TOPIC` | No | `rum-events-v1` | Topic that carries accepted events from Ingest to Consumer. |
 | `OPENRUM_KAFKA_RETENTION_DURATION` | No | `168h` | The retention you configured on the Kafka event topic, at least `1h`. Used to estimate how much time Consumer has left to drain a backlog. |
-| `REDIS_ADDR` | `api`, `ingest`, `consumer` | — | Redis address (`host:port`) for quotas, status and caches. Optional on `worker`, where it publishes the worker liveness heartbeat read by the Console. |
+| `REDIS_ADDR` | `api`, `ingest`, `consumer`, `all` | — | Redis address (`host:port`) for quotas, status and caches. Optional on `worker`, where it publishes the worker liveness heartbeat read by the Console. |
 
 ## Listening and shutdown
 
@@ -47,6 +48,7 @@ Where each service listens, and how long it waits when it stops.
 | `INGEST_HTTP_ADDR` | No | `:8081` | Listen address of the Ingest service. |
 | `CONSUMER_HTTP_ADDR` | No | `:8082` | Listen address of the Consumer service. |
 | `WORKER_HTTP_ADDR` | No | `:8083` | Listen address of the Worker service. |
+| `ALL_HTTP_ADDR` | No | `:8080` | Listen address of the All-in-One `openrum-server` process (serving `/`, `/api/*`, `/sdk/*`, `/ingest/*`, `/health/*`, and `/metrics`). |
 | `SHUTDOWN_TIMEOUT` | No | `10s` | How long a service waits for in-flight work when it receives a stop signal. A positive duration such as `30s`. |
 
 ## Ingest and network identity

@@ -18,7 +18,7 @@ import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starli
 
 1. ## 准备服务器和域名
 
-   准备一台安装好 Docker Engine 与 Compose v2 的 Linux 服务器。整套生产 Compose 会同时运行 PostgreSQL、ClickHouse（默认保留内嵌 Keeper 以兼容存量升级，新装可选 `openrum-standalone.xml` 关闭 Keeper）、Kafka、Redis、5 个 OpenRUM 服务与 Caddy，建议起步规格至少 **4 vCPU、8 GB 内存与独立 SSD**；实际规格请结合预期事件量和保留期按[容量规划](/zh/docs/self-hosting/capacity/)评估，不要把起步参考当成容量保证。
+   准备一台安装好 Docker Engine 与 Compose v2 的 Linux 服务器。整套生产 Compose 会同时运行 PostgreSQL、ClickHouse（默认保留内嵌 Keeper 以兼容存量升级，新装可选 `openrum-standalone.xml` 关闭 Keeper）、Kafka、Redis、**1 个 All-in-One 应用容器 `openrum`**（`/app/openrum-server`）与 Caddy，建议起步规格至少 **4 vCPU、8 GB 内存与独立 SSD**；实际规格请结合预期事件量和保留期按[容量规划](/zh/docs/self-hosting/capacity/)评估，不要把起步参考当成容量保证。
 
    将公网域名解析到服务器，开放入站 TCP `80`/`443` 与 UDP `443` 供 Caddy 自动签发和续期证书。限制 SSH 访问，并提前准备好加密的异机备份位置。
 
@@ -66,7 +66,7 @@ import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starli
 
      ```sh
      docker compose --env-file .env.production \
-       -f production.compose.yml -f production.build.yml build --build-arg VERSION=0.2.0 api
+       -f production.compose.yml -f production.build.yml build --build-arg VERSION=0.2.0 openrum
      docker compose --env-file .env.production \
        -f production.compose.yml -f production.build.yml up -d --wait
      ```
@@ -74,7 +74,7 @@ import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starli
 
 1. ## 启动并验证
 
-   启动整套服务（首次运行会自动拉取 `ghcr.io/open-rum/openrum:0.2.0`，并由 `api` 在就绪前自动执行 PostgreSQL 与 ClickHouse 迁移）：
+   启动整套服务（首次运行会自动拉取 `ghcr.io/open-rum/openrum:0.2.0`，并由 `openrum` 在就绪前自动执行 PostgreSQL 与 ClickHouse 迁移）：
 
    ```sh
    docker compose --env-file .env.production -f production.compose.yml up -d --wait
@@ -88,18 +88,18 @@ import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starli
    docker compose --env-file .env.production -f production.compose.yml ps
    ```
 
-   `postgres`、`clickhouse`、`kafka`、`redis`、`api`、`ingest`、`consumer`、`worker`、`web` 应处于 `healthy` 状态，`edge` 处于 `Up` 状态（内置 Caddy 模式），`kafka-init` 应正常退出（`Exited (0)`）。
+   `postgres`、`clickhouse`、`kafka`、`redis` 与 `openrum` 应处于 `healthy` 状态，`edge` 处于 `Up` 状态（内置 Caddy 模式），`kafka-init` 应正常退出（`Exited (0)`）。
 
-   通过公网域名验证 HTTPS 证书与入口转发（把示例域名换成你自己的）：
+   通过公网域名验证 HTTPS 证书、入口转发与后端依赖就绪状态（把示例域名换成你自己的）：
 
    ```sh
    curl --fail https://rum.example.com/health/ready
    ```
 
-   `/health/ready` 由统一 Web 网关直接返回，用于验证公网 TLS 证书和入口转发；后端服务与数据依赖状态以上一步 `compose ps` 的健康检查为准。如遇启动失败或证书异常，查看日志定位原因，不要绕过浏览器证书警告：
+   `/health/ready` 由 `openrum` 直接返回，并汇总校验 PostgreSQL、ClickHouse、Kafka 与 Redis 连通性。如遇启动失败或证书异常，查看日志定位原因，不要绕过浏览器证书警告：
 
    ```sh
-   docker compose --env-file .env.production -f production.compose.yml logs --tail=100 edge api
+   docker compose --env-file .env.production -f production.compose.yml logs --tail=100 edge openrum
    ```
 
 1. ## 创建管理员并验证真实事件

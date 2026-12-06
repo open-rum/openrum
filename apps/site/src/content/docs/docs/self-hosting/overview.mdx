@@ -27,7 +27,7 @@ OpenRUM runs on infrastructure you control. Both production paths are available 
 | ------------------ | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
 | Best for           | A shared Instance for a team that already runs a cluster and managed data services   | One Linux server, a small team, or real traffic on a small budget       |
 | You provide        | Cluster, Ingress and HTTPS, PostgreSQL, ClickHouse (clustered), Kafka, optionally Redis | A Linux host with Docker, and a domain that points at it                |
-| Data services      | Yours, outside the chart                                                             | Bundled in the stack, on the same host                                  |
+| Data services      | Yours, outside the chart                                                             | Bundled in the stack, alongside one All-in-One `openrum` container      |
 | Failure boundary   | Your cluster and your data services                                                  | The one host and its disk: a lost host needs a restore                  |
 | Image and chart    | Published: pull the chart and the image, build nothing                               | Published image: pull `ghcr.io/open-rum/openrum` (or build from a release tag) |
 | Start with         | [Deployment preparation](/docs/getting-started/production-deployment/)               | [Single-host Docker production](/docs/self-hosting/docker-production/)  |

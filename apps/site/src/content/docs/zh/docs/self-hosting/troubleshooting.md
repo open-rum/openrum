@@ -74,6 +74,7 @@ docker compose -f deploy/compose/docker-compose.yml logs --tail=100 api ingest c
 
 | 现象 | 可能原因 | 下一步 |
 | --- | --- | --- |
+| 单机 Docker `openrum` 容器无法就绪 | 启动自动迁移失败，或 PostgreSQL / ClickHouse / Kafka / Redis 不可达 | 查看 `docker compose --env-file deploy/compose/.env.production -f deploy/compose/production.compose.yml logs --tail=100 openrum` 与 `curl -sS https://<域名>/health/ready` |
 | 升级后 **Performance** 或 **Sessions** 在升级前的历史窗口为空，但新流量正常显示 | 新版本新增了 ClickHouse 物化视图（`performance_metrics_1m` / `session_metrics_1h`），默认只捕获迁移后的增量写入 | 确认迁移已完成，然后按时间窗分批回填历史数据；见[升级](/zh/docs/self-hosting/upgrades/#物化视图迁移与历史数据回填) |
 | 查询报 ClickHouse `MEMORY_LIMIT_EXCEEDED`（`code 241`） | Mark/Index 缓存未设上限、高开销 `system.*_log` 堆积，或读写并发下存在重扫描 | 检查 ClickHouse 内存护栏并用 `system.query_log` 定位重查询；见 [ClickHouse 运行手册](/zh/docs/self-hosting/clickhouse/#内存压力与慢查询排查) |
 | 控制台横幅提示存储压力降采样或写入硬停 | ClickHouse 剩余磁盘空间低于配置的告警/降采样/硬停阈值 | 扩容 ClickHouse 数据卷或在实例设置中执行预览后的紧急清理；见[存储压力](/zh/docs/self-hosting/storage-pressure/) |

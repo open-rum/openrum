@@ -66,7 +66,7 @@ func TestEdgeProxiesRouteSDKPrefixToAPI(t *testing.T) {
 		},
 		{
 			file:    filepath.Join("deploy", "compose", "production.Caddyfile"),
-			needles: []string{"path /sdk/*", "reverse_proxy api:8080"},
+			needles: []string{"reverse_proxy openrum:8080"},
 		},
 		{
 			file:    filepath.Join("deploy", "compose", "nginx.conf"),

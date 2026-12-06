@@ -26,6 +26,7 @@ const serviceKeys = {
   ServiceIngest: "ingest",
   ServiceConsumer: "consumer",
   ServiceWorker: "worker",
+  ServiceAll: "all",
 };
 const serviceBlock = (name) => {
   const match = configSource.match(

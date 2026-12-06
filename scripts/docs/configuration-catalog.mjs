@@ -146,8 +146,15 @@ export const variables = [
     name: "OPENRUM_AUTO_MIGRATE",
     group: "core",
     default: "`false`",
-    en: "When `true`, `api` applies idempotent PostgreSQL and ClickHouse schema migrations under the shared PostgreSQL advisory lock before serving HTTP traffic (exiting non-zero on failure). Enabled by default in single-host production Docker Compose so upgrades finish in one command; keep `false` on Kubernetes where the Helm pre-install/pre-upgrade Job handles migrations.",
-    zh: "为 `true` 时，`api` 会在提供 HTTP 服务前在共享 PostgreSQL 咨询锁内自动执行幂等的 PostgreSQL 与 ClickHouse 迁移（失败则非零退出）。单机生产 Docker Compose 默认开启，实现单命令升级；Kubernetes 部署应保持 `false`，继续由 Helm pre-install/pre-upgrade Job 执行迁移。",
+    en: "When `true`, `openrum-server` (All-in-One) or `api` applies idempotent PostgreSQL and ClickHouse schema migrations under the shared PostgreSQL advisory lock before serving HTTP traffic (exiting non-zero on failure). Enabled by default in single-host production Docker Compose so upgrades finish in one command; keep `false` on Kubernetes where the Helm pre-install/pre-upgrade Job handles migrations.",
+    zh: "为 `true` 时，`openrum-server`（单机 All-in-One）或 `api` 会在提供 HTTP 服务前在共享 PostgreSQL 咨询锁内自动执行幂等的 PostgreSQL 与 ClickHouse 迁移（失败则非零退出）。单机生产 Docker Compose 默认开启，实现单命令升级；Kubernetes 部署应保持 `false`，继续由 Helm pre-install/pre-upgrade Job 执行迁移。",
+  },
+  {
+    name: "OPENRUM_PUBLIC_DIR",
+    group: "core",
+    default: "`/app/public`",
+    en: "Directory containing the built Console static assets served by the All-in-One `openrum-server` binary.",
+    zh: "All-in-One 二进制 `openrum-server` 托管的控制台静态资源目录。",
   },
   // ---- data stores
   {
@@ -162,8 +169,8 @@ export const variables = [
     group: "datastores",
     default: "—",
     required: {
-      en: "`api`, `consumer`, `worker`, and `ingest` when `OPENRUM_STORAGE_PRESSURE_GUARD_ENABLED=true`",
-      zh: "`api`、`consumer`、`worker`，以及启用 `OPENRUM_STORAGE_PRESSURE_GUARD_ENABLED=true` 时的 `ingest`",
+      en: "`all`, `api`, `consumer`, `worker`, and `ingest` when `OPENRUM_STORAGE_PRESSURE_GUARD_ENABLED=true`",
+      zh: "`all`、`api`、`consumer`、`worker`，以及启用 `OPENRUM_STORAGE_PRESSURE_GUARD_ENABLED=true` 时的 `ingest`",
     },
     en: "ClickHouse connection string for events, aggregates and (on `ingest` when the storage-pressure guard is enabled) disk-capacity probes, for example `clickhouse://user:password@host:9000/openrum`.",
     zh: "事件、聚合结果以及（启用存储压力保护时供 `ingest` 读取）磁盘容量探测使用的 ClickHouse 连接串，例如 `clickhouse://user:password@host:9000/openrum`。",
@@ -238,6 +245,13 @@ export const variables = [
     listenService: "worker",
     en: "Listen address of the Worker service.",
     zh: "Worker 服务的监听地址。",
+  },
+  {
+    name: "ALL_HTTP_ADDR",
+    group: "listen",
+    listenService: "all",
+    en: "Listen address of the All-in-One `openrum-server` process (serving `/`, `/api/*`, `/sdk/*`, `/ingest/*`, `/health/*`, and `/metrics`).",
+    zh: "All-in-One 进程 `openrum-server` 的统一监听地址（同时提供 `/`、`/api/*`、`/sdk/*`、`/ingest/*`、`/health/*` 与 `/metrics`）。",
   },
   {
     name: "SHUTDOWN_TIMEOUT",

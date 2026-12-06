@@ -109,14 +109,14 @@ Anyone granted **Instance Owner** or **Instance Admin** must configure a local O
 ```sh
 # Optional: list instance owners and admins
 docker compose --env-file deploy/compose/.env.production \
-  -f deploy/compose/production.compose.yml exec api /app/api reset-password --list-admins
+  -f deploy/compose/production.compose.yml exec openrum /app/openrum-server reset-password --list-admins
 
 # Reset password for an account
 docker compose --env-file deploy/compose/.env.production \
-  -f deploy/compose/production.compose.yml exec api /app/api reset-password --email you@company.com
+  -f deploy/compose/production.compose.yml exec openrum /app/openrum-server reset-password --email you@company.com
 ```
 
-For the local evaluation stack, pass `--env-file deploy/compose/.env.example -f deploy/compose/docker-compose.yml` instead.
+For the local evaluation stack, pass `--env-file deploy/compose/.env.example -f deploy/compose/docker-compose.yml exec api /app/api reset-password ...` instead.
 
   </TabItem>
   <TabItem label="Kubernetes">

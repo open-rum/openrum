@@ -1,101 +1,20 @@
 ---
 title: Architecture overview
-description: The services, dependencies, protocols and repository layout of an OpenRUM Instance, and the path an Event takes through them.
+description: Core data flows, component boundaries, single-host All-in-One vs Kubernetes split topologies, and data store selection for an OpenRUM Instance.
 appliesTo: Alpha
 ---
 
 import { Aside } from "@astrojs/starlight/components";
 import eventPath from "@/assets/diagrams/event-path.svg?raw";
 
-An OpenRUM Instance is a Console web server and four Go services (API, Ingest, Consumer and Worker), backed by PostgreSQL, ClickHouse, Kafka and Redis, with the Browser SDK running in your users' pages. Object storage is optional and is used for Source Maps and uploaded user avatars. Events are accepted synchronously, buffered in Kafka, and stored and processed asynchronously.
+An OpenRUM Instance turns browser telemetry into searchable errors, performance metrics, sessions, logs, and alerts. It uses **one container image** that can run in two deployment shapes:
 
-Knowing which component owns which step is what makes a capacity estimate or an incident diagnosable rather than guesswork.
+- **Single-host All-in-One (`/app/openrum-server`)** — combines the Console static server, API, Ingest, Consumer, and Worker into **one Go process** on port `8080`, backed by PostgreSQL, ClickHouse, Kafka, and Redis.
+- **Split Kubernetes / Helm services** — runs each role as an independent Deployment (`/app/web`, `/app/api`, `/app/ingest`, `/app/consumer`, `/app/worker`) plus a dedicated `/app/migrate` Job so every tier scales and fails independently.
 
-## System composition
+Knowing the write path, read path, component boundaries, and store responsibilities makes capacity planning and incident triage straightforward.
 
-OpenRUM follows a "one image, several processes" layout: the five application services are built into a single container image and started with different commands. The Console, API, Ingest, Consumer and Worker scale and fail independently, and the dependencies below are shared between them.
-
-### Application services
-
-| Service | Command in the image | Port | Responsibility |
-| --- | --- | --- | --- |
-| Console web server | `/app/web` (nginx) | `8080` | Serves the Console static assets (`deploy/images/nginx.conf`), plus `/health/live`, `/health/ready` and `/metrics`. In production, Caddy or Kubernetes Ingress routes `/api/*`, `/sdk/*` and `/ingest/*` directly to `api` and `ingest`; local Compose mounts `deploy/compose/nginx.conf` so nginx also proxies those prefixes on one port |
-| API | `/app/api` | `8080` | Console and control-plane operations: sign-in, sessions, roles, Projects, Releases, alerts, versioned `/sdk/*` Browser SDK script serving, and every analytical query |
-| Ingest | `/app/ingest` | `8081` | The public write endpoint for the Browser SDK: limits, key and Origin authentication, schema validation, optional ClickHouse disk-pressure checks, and the durable write to Kafka |
-| Consumer | `/app/consumer` | `8082` | Reads Kafka, normalizes and scrubs, filters, fingerprints, and writes Events to ClickHouse |
-| Worker | `/app/worker` | `8083` | Eight background job classes: stack-frame mapping, late Source Map remapping, expired upload cleanup, alert evaluation, retention cleanup, emergency cleanup, Project deletion, and Project data purge |
-
-Every Go service also answers `GET /health/live`, `GET /health/ready` and `GET /metrics` on its own port. The Console web server answers the two health paths and a `/metrics` stub as well. One more command ships in the same image and runs to completion rather than serving traffic: `/app/migrate` applies database migrations.
-
-<Aside type="note" title="Migrations: dedicated Job on Kubernetes, opt-in auto-migrate on single-host Docker">
-  By default (`OPENRUM_AUTO_MIGRATE=false`), application services do not alter schemas at startup;
-  Kubernetes runs `/app/migrate up all` in a Helm `pre-install,pre-upgrade` Job before rolling pods.
-  Single-host production Docker Compose enables `OPENRUM_AUTO_MIGRATE=true` on `api` so it runs the
-  same PostgreSQL-locked idempotent migrations before becoming healthy. See
-  [Upgrades](/docs/self-hosting/upgrades/).
-</Aside>
-
-### Dependencies
-
-| Dependency | Default port | Holds | Losing it means |
-| --- | --- | --- | --- |
-| PostgreSQL | `5432` | Control plane: accounts, Organizations, Projects, Releases, alert rules and settings | The Console cannot authenticate or configure, and Ingest loses its Project keys; stored Events are unaffected |
-| ClickHouse | `9000` native, `8123` HTTP | Events and the aggregates built from them | Analysis and investigation stop; ingestion continues into Kafka |
-| Kafka | `9092` | The durable buffer between Ingest and Consumer | Ingest starts rejecting; this is the one dependency whose loss drops Events |
-| Redis | `6379` | Rate-limit counters, caches and short-lived status | Rate limiting degrades; nothing needs restoring |
-| Object storage | Alibaba Cloud OSS or S3-compatible | Source Map Artifacts and uploaded user avatars, optional | New Releases and profile picture uploads fail; existing mappings are unaffected |
-
-Kafka is the only dependency in that table whose failure is lossy, which is why [capacity planning](/docs/self-hosting/capacity/) starts with Kafka retention headroom rather than with ClickHouse disk. [Data stores](/docs/self-hosting/data-stores/) describes what each one holds.
-
-### Deployment shapes
-
-| Shape | Where it lives | Notes |
-| --- | --- | --- |
-| Local development | `deploy/compose/docker-compose.yml` | The whole stack on one machine, used by the `openrum` command. Not for production |
-| Single-host production | `deploy/compose/production.compose.yml` | The same services behind a Caddy edge that terminates TLS and routes `/api/*`, `/sdk/*`, `/ingest/*` and everything else |
-| Kubernetes | `deploy/helm/openrum` | A Helm chart with Deployments, Services, Ingress, autoscaling, disruption budgets, a migration Job and Prometheus rules |
-
-See [Local development](/docs/getting-started/local-development/), [Docker production](/docs/self-hosting/docker-production/) and [Kubernetes and Helm](/docs/self-hosting/kubernetes/). The chart can run a bundled Redis for a quick start; PostgreSQL, ClickHouse and Kafka are expected to be provided by you.
-
-## Technology stack
-
-| Layer | Technology | Notes |
-| --- | --- | --- |
-| Backend language | Go 1.26 | One module, four service entry points under `services/` |
-| HTTP | `net/http` with the standard `ServeMux` | A small shared router in `internal/httpx` adds request IDs, logging and metrics |
-| PostgreSQL access | `pgx` v5 | Control plane; migrations are plain SQL files |
-| ClickHouse access | `clickhouse-go` v2 | Native protocol, batched inserts, SQL for queries |
-| Messaging | `segmentio/kafka-go` | Producer in Ingest, consumer group in Consumer |
-| Cache and counters | `go-redis` v9 | |
-| Sign-in | Local password, OpenID Connect, LDAP, Google and GitHub | `go-oidc`, `go-ldap` and `oauth2` |
-| Source Maps and object storage | `go-sourcemap`, `alibabacloud-oss-go-sdk-v2` (Alibaba Cloud OSS), `aws-sdk-go-v2` (S3) | Stack-frame mapping in the Worker; Source Map Artifacts and avatars in object storage |
-| Logging and metrics | `zerolog`, Prometheus client | Structured JSON logs; `/metrics` on every service |
-| Console | React 19, Vite, TanStack Router and Query, Tailwind CSS 4, Recharts | `apps/web` |
-| Browser SDK | TypeScript | `packages/browser-sdk`, with a shared Event schema in `packages/protocol` |
-| Build plugin and CLI | TypeScript | `packages/sourcemap` uploads Source Maps; `packages/cli` is the `openrum` command |
-| Documentation site | Astro and Starlight | `apps/site` |
-
-## Communication between components
-
-| Link | Protocol | Notes |
-| --- | --- | --- |
-| Browser SDK → Ingest | HTTPS `POST /ingest/v1/envelope`, JSON, optionally gzip | Authenticated by the `X-OpenRUM-Key` header. Pending batches are flushed with `sendBeacon` when the page is hidden. See [Ingest responses](/docs/reference/ingest-responses/) |
-| Browser → Edge → API | HTTPS, REST under `/api/` and SDK bundles under `/sdk/` | Session cookie plus a CSRF token on writes; `/sdk/*` serves immutable versioned Browser SDK bundles |
-| Edge → services | HTTP | `/api/*` and `/sdk/*` to the API, `/ingest/*` to Ingest, everything else to the Console web server. Caddy in single-host production, Ingress on Kubernetes, `deploy/compose/nginx.conf` in local Compose |
-| Ingest → Kafka | Kafka protocol | An acknowledgement from Kafka is what turns into the `202` |
-| Ingest → ClickHouse | Native protocol | Optional disk-capacity check (`system.disks`) when the storage-pressure guard is enabled (`OPENRUM_STORAGE_PRESSURE_GUARD_ENABLED=true`) |
-| Kafka → Consumer | Kafka consumer group | Offsets are committed only after the ClickHouse write succeeds. Failed items go to a dead-letter topic |
-| Consumer → ClickHouse | Native protocol, batched inserts | |
-| API → ClickHouse | Native protocol | Every Console query |
-| API, Worker, Consumer, Ingest → PostgreSQL | PostgreSQL wire protocol | Each service reads or writes the control-plane data it needs |
-| Ingest, Consumer, API, Worker → Redis | RESP | Rate limits, caches, onboarding status; Worker optionally writes a liveness heartbeat when `REDIS_ADDR` is configured |
-| API → Ingest | Internal HTTP `POST /internal/v1/test-event` | **Send test Event** in the Console relays a synthetic Event to Ingest over `INGEST_BASE_URL`, so API never needs direct Kafka connectivity or a Kafka readiness probe |
-| CI or Vite plugin → API → object storage | HTTPS | The plugin authenticates with an Upload Token and uploads Source Maps through the API (in 8 MiB parts when needed); the API verifies size and SHA-256 and writes them to the private bucket |
-| Worker → Feishu/Lark or Webhook | HTTPS | Alert notifications |
-| API → identity provider | HTTPS or LDAP | Only for the sign-in methods an Instance Owner enabled |
-| Prometheus → every service | HTTP `GET /metrics` | Health probes use `/health/live` and `/health/ready` |
-
-## A typical flow: an Event reaches the Console
+## 1. Core data flows (write path vs read path)
 
 <figure class="docs-diagram">
   <Fragment set:html={eventPath} />
@@ -104,41 +23,97 @@ See [Local development](/docs/getting-started/local-development/), [Docker produ
   </figcaption>
 </figure>
 
-1. The Browser SDK captures an Event, scrubs it, queues it locally and sends a batch (an Envelope of up to 100 Events) to Ingest.
-2. Ingest runs its checks and produces the Envelope to Kafka. The `202` is returned only after Kafka acknowledges it.
-3. The Consumer reads the Envelope, normalizes and scrubs it, applies the Project's filters and rules, computes the error Fingerprint and inserts the Events into ClickHouse. Materialized views update the per-minute aggregates as rows land.
-4. The Worker maps stack frames with the Release's Source Maps and evaluates alert rules against the aggregates.
-5. The API answers Console queries from ClickHouse, using Redis for short caches. The edge proxy (Caddy in single-host production, Ingress on Kubernetes, or the local Compose nginx) routes `/api/*` straight to the API.
+### Write path (telemetry ingestion)
 
-A `202` therefore means *accepted*, not *queryable*. An Instance can absorb a traffic spike or a ClickHouse restart without dropping Events, and an Event can be briefly accepted but not yet visible in the Console. The checks in step 2 and the stages in step 3 are listed in order on [Event pipeline](/docs/self-hosting/event-pipeline/).
+1. The **Browser SDK** captures Page Views, interactions, Errors, Web Vitals, Logs, and API Requests, scrubs sensitive fields in the browser, queues batches locally, and sends an Envelope (up to 100 Events) to `POST /ingest/v1/envelope` (or via `sendBeacon` on `pagehide`).
+2. **Ingest** enforces per-IP and per-Project rate limits (Redis), validates Project key and Origin (PostgreSQL cache), checks the Event schema and optional ClickHouse disk-pressure guard, and produces the Envelope to Kafka. A `202` is returned only after Kafka acknowledges the write.
+3. **Consumer** reads Kafka as a consumer group, normalizes and scrubs Events, applies Project inbound filters and processing rules, computes error Fingerprints, and writes batched rows to ClickHouse. Materialized views update per-minute and hourly rollups as rows land. Offsets are committed only after ClickHouse confirms the insert; malformed items go to the `.dlq` topic.
+4. **Worker** runs asynchronous jobs after storage: mapping minified stack frames against uploaded Source Maps, remapping late-uploaded Source Maps, evaluating alert rules, and running retention, emergency cleanup, and Project deletion/purge jobs.
 
-<Aside title="Mapped stack frames arrive late">
-  Mapping is a Worker batch job that runs after an Error is already stored, so an Error is visible
-  with raw frames first and gains mapped frames a moment later. An Error whose Release was never
-  uploaded simply keeps its raw frames.
+A `202` means *accepted into Kafka*, not *immediately queryable*. An Instance can absorb traffic spikes or a ClickHouse restart without dropping Events. See [Event pipeline](/docs/self-hosting/event-pipeline/) for the exact ordered stages.
+
+<Aside title="Mapped stack frames arrive asynchronously">
+  Stack-frame mapping runs in the Worker after an Error is written to ClickHouse, so a brand-new
+  Error briefly shows raw frames before mapped frames attach. Errors without uploaded Source Maps
+  keep their raw frames.
 </Aside>
 
-## Repository layout
+### Read path, SDK delivery, and Source Map relay
 
-| Directory | Contents |
+- **Console & API (`/`, `/api/*`, `/sdk/*`)**: browsers load the React Console from `/` and call `/api/v1/*` with a session cookie plus CSRF token on writes. API serves analytical queries from ClickHouse (with short Redis caches) and control-plane operations from PostgreSQL. Versioned, immutable Browser SDK bundles are served by API under `/sdk/*`.
+- **Source Map uploads (`CI / Vite plugin → API → object storage`)**: build pipelines authenticate with a Project Upload Token and stream Source Map Artifacts through `/api/*` (in 8 MiB multipart chunks when large). API verifies size and SHA-256 and writes the objects to the private OSS/S3 bucket so CI never needs bucket credentials.
+- **API decoupled from Kafka**: API never requires direct Kafka connectivity or a Kafka readiness probe. The Console's **Send test Event** action relays a synthetic Event to Ingest — over internal HTTP (`POST /internal/v1/test-event` via `INGEST_BASE_URL`) in split deployments, or directly in-process inside `openrum-server` in All-in-One mode.
+
+## 2. Component boundaries: why split, and why All-in-One works on one host
+
+OpenRUM separates its logic into five roles because each has a different failure mode and scaling axis:
+
+| Role | Primary workload | Scaling axis |
+| --- | --- | --- |
+| Console static UI | Serves built React assets (`/assets/*` immutable, SPA fallback to `index.html`) | Edge / CDN / HTTP concurrency |
+| API | Control-plane CRUD, auth, `/sdk/*` delivery, Source Map upload relay, ClickHouse queries | Console users and query concurrency |
+| Ingest | Public write endpoint, rate limiting, key/Origin checks, Kafka produce | Browser Event write QPS |
+| Consumer | Kafka consumption, filtering, scrubbing, fingerprinting, batched ClickHouse inserts | Kafka partitions and ClickHouse insert throughput |
+| Worker | Eight background job classes (Source Maps, alerts, retention, emergency cleanup, deletions) | Background queue depth |
+
+On a **single host**, splitting those five roles into five separate containers adds duplicate connection pools, extra proxy hops, and five sets of logs/health checks without giving you multi-node fault isolation. Running them inside **one `/app/openrum-server` process** keeps the exact same internal module boundaries while delivering:
+
+- **One HTTP port (`:8080`)** serving `/api/*`, `/sdk/*`, `/ingest/*`, `/health/live`, `/health/ready`, `/metrics`, and `/` (Go static file server with SPA fallback and security/cache headers).
+- **Shared connection pools** to PostgreSQL, ClickHouse, Kafka, and Redis, plus a single aggregated Prometheus registry and readiness probe.
+- **Startup auto-migration (`OPENRUM_AUTO_MIGRATE=true`)** under a PostgreSQL advisory lock before opening traffic, so single-host upgrades finish in one `docker compose up -d --wait`.
+- **Ordered graceful shutdown** on `SIGTERM`/`SIGINT`: stop HTTP intake first, flush Consumer ClickHouse batches, stop Worker loops, then close shared connections within `SHUTDOWN_TIMEOUT`.
+
+See [Components and responsibilities](/docs/self-hosting/components/) for per-component details and failure impacts.
+
+## 3. Two deployment topologies and the upgrade path
+
+Both topologies run the **same container image** (`ghcr.io/open-rum/openrum`) and share the **same PostgreSQL, ClickHouse, Kafka, and Redis schemas**.
+
+| Dimension | Single-host Docker Compose (All-in-One) | Kubernetes / Helm (Split HA) |
+| --- | --- | --- |
+| Manifest | `deploy/compose/production.compose.yml` | `deploy/helm/openrum` |
+| Application containers | **1** (`openrum` running `/app/openrum-server`) | **5 Deployments** (`/app/web`, `/app/api`, `/app/ingest`, `/app/consumer`, `/app/worker`) |
+| Edge / TLS | Bundled Caddy (`edge`) proxying directly to `openrum:8080`, or external proxy directly to `127.0.0.1:8080` via `production.external-proxy.yml` | Kubernetes Ingress routing `/api/*` & `/sdk/*` → `api`, `/ingest/*` → `ingest`, `/` → `web` |
+| Schema migrations | Built-in `OPENRUM_AUTO_MIGRATE=true` on `openrum` startup | Dedicated Helm `pre-install,pre-upgrade` Job (`/app/migrate up all`) |
+| Scaling & HA | Vertical on one host; simplest operations | Independent replicas, HPA, PDB, and per-service isolation across nodes |
+| Typical fit | Teams getting started, small-to-medium production traffic on 1 VM | High write volume, strict SLA isolation, multi-node clusters |
+
+<Aside type="tip" title="Smooth evolution from single host to Kubernetes">
+  Because both modes use identical PostgreSQL and ClickHouse schemas (and `CLICKHOUSE_TOPOLOGY=auto`
+  detects standalone, shared, or replicated ClickHouse automatically), moving from single-host
+  Docker Compose to Kubernetes requires no data format conversion: point the Helm chart at your
+  managed or clustered PostgreSQL, ClickHouse, Kafka, and Redis, migrate or restore the databases,
+  and switch DNS to the Kubernetes Ingress.
+</Aside>
+
+Local development (`deploy/compose/docker-compose.yml` managed by `go run ./cmd/openrum`) keeps the split layout so contributors can run the API and Vite dev server on the host while keeping data stores in containers.
+
+## 4. Data stores and selection
+
+OpenRUM separates relational control-plane state from high-volume telemetry:
+
+| Store | Role | Source of truth | Topology / selection notes |
+| --- | --- | --- | --- |
+| **PostgreSQL** | Accounts, Organizations, Projects, keys, Releases, alert rules, settings | Yes (control plane) | Standard PostgreSQL 16+; back up with ClickHouse |
+| **ClickHouse** | Raw `rum_events`, materialized rollups, usage, stack mappings | Yes (telemetry) | Supports three schema topologies via `CLICKHOUSE_TOPOLOGY=auto`: `standalone` (single-node, no Keeper), `shared` (ClickHouse Cloud `SharedMergeTree`), and `replicated` (`*_local` + `Distributed` with `ON CLUSTER`) |
+| **Kafka** | Durable write buffer (`rum-events-v1`) + dead-letter topic (`.dlq`) | Buffer (lossy on outage) | Only store whose outage drops accepted Events; size retention for your longest ClickHouse outage |
+| **Redis** | Rate-limit counters, query caches, onboarding status, Worker heartbeat | No (rebuildable) | Degrades gracefully on outage; nothing needs restoring |
+| **Object storage** | Source Map Artifacts and uploaded user avatars (optional) | Yes (artifact files) | Alibaba Cloud OSS or any S3-compatible service (AWS S3, MinIO, R2) |
+
+See [Data stores](/docs/self-hosting/data-stores/) for table details and ClickHouse topology guidance, and [External dependencies](/docs/self-hosting/dependencies/) for supported versions.
+
+## Technology stack & repository layout
+
+| Layer / Directory | Details |
 | --- | --- |
-| `services/api`, `services/ingest`, `services/consumer`, `services/worker` | The four Go services. `services/api` also holds the `migrate` command |
-| `internal/` | Shared Go packages: `auth`, `metadata` (PostgreSQL), `query` (ClickHouse), `ingest`, `event`, `fingerprint`, `privacy`, `processing`, `filter`, `sourcemap`, `notify`, `storagepressure`, `observability`, `config` and more |
-| `migrations/` | PostgreSQL and ClickHouse schema migrations, embedded into the `migrate` command |
-| `apps/web` | The Console (React) |
-| `apps/site` | This documentation site and the landing page |
-| `packages/browser-sdk`, `packages/sourcemap`, `packages/cli`, `packages/protocol` | The Browser SDK, the Source Map upload library and Vite plugin, the `openrum` command and the shared Event schema |
-| `packages/ui`, `packages/design-tokens` | Shared components and design tokens for the Console and the site |
-| `cmd/openrum` | The `openrum` command for starting and checking a local development stack. See [CLI](/docs/getting-started/local-development/#the-openrum-command) |
-| `deploy/` | Compose files, the Helm chart, Prometheus rules, Grafana dashboards and the container image's nginx configuration |
-| `examples/` | A runnable React and Vite example |
-| `tests/` | End-to-end, integration, load, performance and security tests |
-| `scripts/` | Build, release, documentation and size-budget scripts |
-| `docs/` | Design notes, operating guides and decision records that back the public documentation |
+| Backend (Go 1.26) | `services/{api,ingest,consumer,worker}` (split entry points + reusable `app` packages), `cmd/openrum-server` (All-in-One binary), `services/api/cmd/migrate`, `internal/` shared packages, `migrations/` SQL files |
+| Frontend & SDKs (TypeScript) | `apps/web` (React 19 Console), `packages/browser-sdk`, `packages/sourcemap`, `packages/cli`, `packages/protocol`, `packages/ui`, `packages/design-tokens` |
+| Deployment & ops | `deploy/compose/` (single-host production & local dev), `deploy/helm/openrum` (Helm chart), `deploy/dashboards/`, `deploy/prometheus/` |
+| Docs & site | `apps/site` (Astro + Starlight) |
 
 ## Where to go next
 
-- [Components and responsibilities](/docs/self-hosting/components/) covers each service in detail, including what stops working when it is down.
-- [Event pipeline](/docs/self-hosting/event-pipeline/) lists every check an Event passes, in order.
-- [Data stores](/docs/self-hosting/data-stores/) describes what lives in PostgreSQL, ClickHouse, Kafka, Redis and object storage.
-- [External dependencies](/docs/self-hosting/dependencies/) covers versions and configuration, and the repository's `CONTEXT.md` defines the domain language used here.
+- [Components and responsibilities](/docs/self-hosting/components/) — detailed per-component responsibilities and failure modes.
+- [Data stores](/docs/self-hosting/data-stores/) — tables, ClickHouse topology modes, and backup scope.
+- [Event pipeline](/docs/self-hosting/event-pipeline/) — every check and transformation an Event passes in order.
+- [Docker production](/docs/self-hosting/docker-production/) or [Kubernetes and Helm](/docs/self-hosting/kubernetes/) — deploy your chosen topology.

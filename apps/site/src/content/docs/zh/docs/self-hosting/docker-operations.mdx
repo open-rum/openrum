@@ -14,10 +14,10 @@ import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starli
 docker compose --env-file deploy/compose/.env.production \
   -f deploy/compose/production.compose.yml ps
 docker compose --env-file deploy/compose/.env.production \
-  -f deploy/compose/production.compose.yml logs --tail=100 api ingest consumer worker web edge
+  -f deploy/compose/production.compose.yml logs --tail=100 openrum edge
 ```
 
-正常运行时，常驻服务应为 `Up (healthy)`（`edge` 为 `Up`），一次性初始化容器 `kafka-init` 为 `Exited (0)`（单机模式下由 `api` 通过 `OPENRUM_AUTO_MIGRATE=true` 自动执行幂等迁移）。
+正常运行时，`postgres`、`clickhouse`、`kafka`、`redis` 与 `openrum` 应为 `Up (healthy)`（`edge` 为 `Up`），一次性初始化容器 `kafka-init` 为 `Exited (0)`（单机模式下由 `openrum` 通过 `OPENRUM_AUTO_MIGRATE=true` 自动执行幂等迁移）。
 
 重点监控 ClickHouse 剩余磁盘空间及[存储压力状态](/zh/docs/self-hosting/storage-pressure/)、Kafka 消费积压、容器故障、TLS 续期、备份时间，以及宿主机 CPU、内存和磁盘。Compose 只应开放 TCP `80`/`443` 与 UDP `443`。告警应发往本机之外，避免整机故障时连告警一起消失。
 
@@ -72,7 +72,7 @@ bash deploy/compose/backup-production.sh "$backup_dir"
 
 升级前先执行备份并校验，再切换仓库到目标发行标签（或解压新版单机部署包），核对 `.env.production.example` 中是否有新增或变更配置项，并将 `.env.production` 中的 `OPENRUM_IMAGE` 更新为**新的发行版本标签**。
 
-校验配置并准备好新镜像后，直接执行一条 `up -d --wait` 即可完成迁移与服务重建——单机生产 Compose 默认在 `api` 开启 `OPENRUM_AUTO_MIGRATE=true`，`api` 会先在共享咨询锁内完成 PostgreSQL 与 ClickHouse 迁移再对外就绪，`ingest`、`consumer`、`worker`、`web`、`edge` 则自动等待 `api` 健康后顺序启动：
+校验配置并准备好新镜像后，直接执行一条 `up -d --wait` 即可完成迁移与服务重建——单机生产 Compose 默认在 `openrum` 开启 `OPENRUM_AUTO_MIGRATE=true`，`openrum` 会先在共享咨询锁内完成 PostgreSQL 与 ClickHouse 迁移再对外就绪，`edge` 自动等待 `openrum` 健康后启动：
 
 <Tabs>
   <TabItem label="官方预构建镜像（推荐）">
@@ -93,7 +93,7 @@ bash deploy/compose/backup-production.sh "$backup_dir"
     docker compose --env-file deploy/compose/.env.production \
       -f deploy/compose/production.compose.yml -f deploy/compose/production.build.yml config --quiet
     docker compose --env-file deploy/compose/.env.production \
-      -f deploy/compose/production.compose.yml -f deploy/compose/production.build.yml build --build-arg VERSION=0.2.0 api
+      -f deploy/compose/production.compose.yml -f deploy/compose/production.build.yml build --build-arg VERSION=0.2.0 openrum
     docker compose --env-file deploy/compose/.env.production \
       -f deploy/compose/production.compose.yml -f deploy/compose/production.build.yml up -d --wait
     ```

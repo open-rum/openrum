@@ -12,7 +12,7 @@ import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
 - [ ] **`PUBLIC_BASE_URL` 使用 `https://`**，与运维人员浏览器访问的域名完全一致，且已启用 `APP_ENV=production`。
 - [ ] **TLS 证书与自动续期已验证**（Caddy、Kubernetes Ingress 或外层代理均可；使用 Cloudflare 时设为 **Full (strict)**，切勿使用 **Flexible**）。
-- [ ] **四条入口前缀在公网域名上均可达**：`/`（Console）、`/api/*`（`api:8080`）、`/sdk/*`（`api:8080` 带版本 SDK 脚本）和 `/ingest/*`（`ingest:8081`）。
+- [ ] **四条入口前缀在公网域名上均可达**：`/`（Console）、`/api/*`、`/sdk/*`（带版本 SDK 脚本）和 `/ingest/*`（单机 Docker 由 `openrum:8080` 统一提供，Kubernetes 分别路由到 `web`、`api` 与 `ingest`）。
 - [ ] **`/api/*` 代理请求体上限不低于 `16m`**（如 Nginx `client_max_body_size 16m`、Caddy `max_size 16MB`），读写超时不少于 `120s`，确保 8 MiB Source Map 分片上传正常。详见[前置已有反向代理](/zh/docs/self-hosting/reverse-proxy/)。
 
 ## 2. 密钥与访问控制
@@ -25,7 +25,7 @@ import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
 ## 3. 上报、限流与可信代理
 
-- [ ] **`INGEST_TRUSTED_PROXIES` 已包含浏览器到 `ingest` 之间的每一层可信代理**（如内置 Caddy 的 `OPENRUM_EDGE_IP`、外置反代模式自动附加的 `OPENRUM_WEB_IP`、Ingress Controller 网段、云 SLB / Cloudflare CIDR），避免单 IP 限流退化为全局共享桶。
+- [ ] **`INGEST_TRUSTED_PROXIES` 已包含浏览器到 `openrum` / `ingest` 之间的每一层可信代理**（如内置 Caddy 的 `OPENRUM_EDGE_IP`、`production.external-proxy.yml` 下的外置代理 / Docker 网桥网关 IP、Ingress Controller 网段、云 SLB / Cloudflare CIDR），避免单 IP 限流退化为全局共享桶。
 - [ ] **如启用了国家/地区识别**，`GEO_TRUSTED_PROXIES` 仅包含直连 `ingest` 的那一跳代理，且最外层代理已清除客户端伪造的 `GEO_COUNTRY_HEADER`。
 - [ ] **项目 Origin 白名单**仅填写精确来源（无通配符、无残留测试来源），并已按实测流量评估项目速率限制。见[速率限制](/zh/docs/product/rate-limits/)。
 
@@ -45,7 +45,7 @@ import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
 - [ ] **自动备份覆盖完整恢复集合**：PostgreSQL、ClickHouse、`OPENRUM_MASTER_KEY` 以及可选的对象存储桶。
 - [ ] **上线前至少完成一次干净环境恢复演练**（单机 Docker 使用 `deploy/compose/backup-production.sh` / `restore-production.sh`，集群参考[备份与恢复](/zh/docs/self-hosting/backup-restore/)）。
-- [ ] **端到端冒烟验证通过**：通过 HTTPS 登录 Console，触发一次真实 Browser SDK 上报（或**发送测试 Event**），确认数据出现在**事件**与**概览**页面，并确认 `api:8080/health/ready` 返回就绪。
+- [ ] **端到端冒烟验证通过**：通过 HTTPS 登录 Console，触发一次真实 Browser SDK 上报（或**发送测试 Event**），确认数据出现在**事件**与**概览**页面，并确认就绪检查通过（单机 Docker 为 `openrum:8080/health/ready`，Kubernetes 为 `api:8080/health/ready`）。
 
 <Aside type="tip" title="保留本地 Instance Owner 的应急登录方式">
   即使启用了 SSO（OIDC / LDAP / Google / GitHub），仍请把本地 Instance Owner 凭据妥善保存在团队密码库中，并熟悉所属部署方式的[离线管理员密码重置命令](/zh/docs/product/members-and-accounts/#找回忘记的密码)。

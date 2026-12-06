@@ -12,7 +12,7 @@ Run through this checklist once after finishing [Kubernetes / Helm deployment](/
 
 - [ ] **`PUBLIC_BASE_URL` uses `https://`** and matches the exact domain operators open in the browser, with `APP_ENV=production` enabled.
 - [ ] **TLS certificate and auto-renewal are verified** at Caddy, Kubernetes Ingress, or your external proxy (Cloudflare set to **Full (strict)**, never **Flexible**).
-- [ ] **All four prefixes resolve cleanly** on the public hostname: `/` (Console), `/api/*` (`api:8080`), `/sdk/*` (`api:8080` versioned SDK script), and `/ingest/*` (`ingest:8081`).
+- [ ] **All four prefixes resolve cleanly** on the public hostname: `/` (Console), `/api/*`, `/sdk/*` (versioned SDK script), and `/ingest/*` (served together by `openrum:8080` in single-host Docker, or routed to `web`, `api`, and `ingest` in Kubernetes).
 - [ ] **Proxy upload limit is at least `16m`** (for example Nginx `client_max_body_size 16m`, Caddy `max_size 16MB`) with `>= 120s` timeout on `/api/*`, so 8 MiB Source Map multipart uploads succeed. See [Existing reverse proxy](/docs/self-hosting/reverse-proxy/).
 
 ## 2. Secrets and access control
@@ -25,7 +25,7 @@ Run through this checklist once after finishing [Kubernetes / Helm deployment](/
 
 ## 3. Ingestion, rate limits and trusted proxies
 
-- [ ] **`INGEST_TRUSTED_PROXIES` lists every proxy hop** between the browser and `ingest` (for example bundled Caddy's `OPENRUM_EDGE_IP`, `OPENRUM_WEB_IP` in `production.external-proxy.yml`, Ingress controller CIDR, cloud SLB / Cloudflare CIDRs) so per-IP rate limiting does not collapse all users into one shared bucket.
+- [ ] **`INGEST_TRUSTED_PROXIES` lists every proxy hop** between the browser and `openrum` / `ingest` (for example bundled Caddy's `OPENRUM_EDGE_IP`, the external proxy / Docker bridge gateway IP in `production.external-proxy.yml`, Ingress controller CIDR, cloud SLB / Cloudflare CIDRs) so per-IP rate limiting does not collapse all users into one shared bucket.
 - [ ] **If country enrichment is enabled**, `GEO_TRUSTED_PROXIES` matches only the direct TCP peer to `ingest`, and the outermost edge strips client-supplied `GEO_COUNTRY_HEADER` values.
 - [ ] **Project Origin allowlists** are set to exact origins (no wildcards or unused dev origins), and per-Project rate limits are sized from measured traffic. See [Rate limits](/docs/product/rate-limits/).
 
@@ -45,7 +45,7 @@ Run through this checklist once after finishing [Kubernetes / Helm deployment](/
 
 - [ ] **Automated backups cover the full recovery set:** PostgreSQL, ClickHouse, `OPENRUM_MASTER_KEY`, and any optional object-storage bucket.
 - [ ] **At least one clean-host restore drill succeeded** before go-live (using `deploy/compose/backup-production.sh` / `restore-production.sh` on single-host Docker or the runbook in [Backup and restore](/docs/self-hosting/backup-restore/)).
-- [ ] **End-to-end smoke test passes:** sign in to Console over HTTPS, send a real Browser SDK event (or **Send test Event**), verify it appears in **Events** and **Overview**, and confirm API readiness on `api:8080/health/ready`.
+- [ ] **End-to-end smoke test passes:** sign in to Console over HTTPS, send a real Browser SDK event (or **Send test Event**), verify it appears in **Events** and **Overview**, and confirm readiness on `/health/ready` (`openrum:8080/health/ready` on single-host Docker or `api:8080/health/ready` on Kubernetes).
 
 <Aside type="tip" title="Keep a recovery path for Instance Owner access">
   Store the local Instance Owner credentials in your team's password vault even after enabling SSO

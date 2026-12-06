@@ -109,14 +109,14 @@ Instance Owner 可以在**系统设置 → 认证与访问 → 开放注册**中
 ```sh
 # 可选：列出全部 Instance Owner 与 Instance Admin
 docker compose --env-file deploy/compose/.env.production \
-  -f deploy/compose/production.compose.yml exec api /app/api reset-password --list-admins
+  -f deploy/compose/production.compose.yml exec openrum /app/openrum-server reset-password --list-admins
 
 # 重置指定账号密码
 docker compose --env-file deploy/compose/.env.production \
-  -f deploy/compose/production.compose.yml exec api /app/api reset-password --email you@company.com
+  -f deploy/compose/production.compose.yml exec openrum /app/openrum-server reset-password --email you@company.com
 ```
 
-本地评估 Compose 环境请改传 `--env-file deploy/compose/.env.example -f deploy/compose/docker-compose.yml`。
+本地评估 Compose 环境请改用 `--env-file deploy/compose/.env.example -f deploy/compose/docker-compose.yml exec api /app/api reset-password ...`。
 
   </TabItem>
   <TabItem label="Kubernetes">

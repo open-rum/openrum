@@ -390,7 +390,6 @@ test("packageComposeBundle creates a standalone tarball without source files", a
       "openrum-compose-0.2.0/production.compose.yml",
       "openrum-compose-0.2.0/production.external-proxy.yml",
       "openrum-compose-0.2.0/production.Caddyfile",
-      "openrum-compose-0.2.0/nginx.conf",
       "openrum-compose-0.2.0/clickhouse/config.d/openrum-cluster.xml",
       "openrum-compose-0.2.0/clickhouse/config.d/openrum-standalone.xml",
       "openrum-compose-0.2.0/.env.production.example",

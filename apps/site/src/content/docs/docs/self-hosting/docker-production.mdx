@@ -16,7 +16,7 @@ This path runs OpenRUM and all four data services on **one Linux server**. It is
 
 1. ## Prepare the server and domain
 
-   Provision a Linux server with Docker Engine and Compose v2 installed. The production stack runs PostgreSQL, ClickHouse (with optional embedded Keeper for upgrade compatibility, or `openrum-standalone.xml` without Keeper on fresh installs), Kafka, Redis, five OpenRUM services, and Caddy together. Start with at least **4 vCPU, 8 GB RAM, and a dedicated SSD**; size production capacity against your actual event volume and retention with [Capacity planning](/docs/self-hosting/capacity/) rather than treating this starting baseline as a guarantee.
+   Provision a Linux server with Docker Engine and Compose v2 installed. The production stack runs PostgreSQL, ClickHouse (with optional embedded Keeper for upgrade compatibility, or `openrum-standalone.xml` without Keeper on fresh installs), Kafka, Redis, **one All-in-One `openrum` container** (`/app/openrum-server`), and Caddy together. Start with at least **4 vCPU, 8 GB RAM, and a dedicated SSD**; size production capacity against your actual event volume and retention with [Capacity planning](/docs/self-hosting/capacity/) rather than treating this starting baseline as a guarantee.
 
    Point a public domain at the server and allow inbound TCP `80`/`443` and UDP `443` for Caddy's automatic HTTPS issuance and renewal. Restrict SSH access and prepare an encrypted off-host backup location in advance.
 
@@ -64,7 +64,7 @@ This path runs OpenRUM and all four data services on **one Linux server**. It is
 
      ```sh
      docker compose --env-file .env.production \
-       -f production.compose.yml -f production.build.yml build --build-arg VERSION=0.2.0 api
+       -f production.compose.yml -f production.build.yml build --build-arg VERSION=0.2.0 openrum
      docker compose --env-file .env.production \
        -f production.compose.yml -f production.build.yml up -d --wait
      ```
@@ -72,7 +72,7 @@ This path runs OpenRUM and all four data services on **one Linux server**. It is
 
 1. ## Start and verify
 
-   Start the stack (Compose pulls `ghcr.io/open-rum/openrum:0.2.0` automatically on first run, and `api` applies PostgreSQL and ClickHouse migrations before reporting healthy):
+   Start the stack (Compose pulls `ghcr.io/open-rum/openrum:0.2.0` automatically on first run, and `openrum` applies PostgreSQL and ClickHouse migrations before reporting healthy):
 
    ```sh
    docker compose --env-file .env.production -f production.compose.yml up -d --wait
@@ -86,18 +86,18 @@ This path runs OpenRUM and all four data services on **one Linux server**. It is
    docker compose --env-file .env.production -f production.compose.yml ps
    ```
 
-   `postgres`, `clickhouse`, `kafka`, `redis`, `api`, `ingest`, `consumer`, `worker`, and `web` should report `healthy`, `edge` should be `Up` (in bundled Caddy mode), and `kafka-init` should have exited with status `0` (`Exited (0)`).
+   `postgres`, `clickhouse`, `kafka`, `redis`, and `openrum` should report `healthy`, `edge` should be `Up` (in bundled Caddy mode), and `kafka-init` should have exited with status `0` (`Exited (0)`).
 
-   Verify your public HTTPS certificate and edge routing (replace the example domain with yours):
+   Verify your public HTTPS certificate, edge routing, and aggregated backend readiness (replace the example domain with yours):
 
    ```sh
    curl --fail https://rum.example.com/health/ready
    ```
 
-   `/health/ready` is answered directly by the web gateway, confirming public TLS and edge routing; rely on `compose ps` from the previous step for backend API and data-service health. If startup or certificate issuance fails, inspect logs instead of bypassing browser TLS warnings:
+   `/health/ready` is answered by `openrum` and verifies PostgreSQL, ClickHouse, Kafka, and Redis connectivity. If startup or certificate issuance fails, inspect logs instead of bypassing browser TLS warnings:
 
    ```sh
-   docker compose --env-file .env.production -f production.compose.yml logs --tail=100 edge api
+   docker compose --env-file .env.production -f production.compose.yml logs --tail=100 edge openrum
    ```
 
 1. ## Create the admin and verify a real event

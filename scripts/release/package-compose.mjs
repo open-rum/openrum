@@ -12,7 +12,6 @@ export const BUNDLE_FILES = [
   { src: "deploy/compose/production.compose.yml", dst: "production.compose.yml" },
   { src: "deploy/compose/production.external-proxy.yml", dst: "production.external-proxy.yml" },
   { src: "deploy/compose/production.Caddyfile", dst: "production.Caddyfile" },
-  { src: "deploy/compose/nginx.conf", dst: "nginx.conf" },
   {
     src: "deploy/compose/clickhouse/config.d/openrum-cluster.xml",
     dst: "clickhouse/config.d/openrum-cluster.xml",

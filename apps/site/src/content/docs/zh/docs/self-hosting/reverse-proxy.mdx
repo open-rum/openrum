@@ -10,12 +10,12 @@ import { Aside, CardGrid, LinkCard, TabItem, Tabs } from "@astrojs/starlight/com
 
 ## 单机 Docker 单端口反代模式（推荐）
 
-单机 Docker Compose 部署推荐使用 `production.external-proxy.yml`，外置反向代理只需配置**一条上游**（`http://127.0.0.1:8080`）。该覆盖文件会自动禁用内置 Caddy（`edge`），将已整合 `/api/`、`/sdk/`、`/ingest/`、`/` 四条路由的 `web` 网关仅绑定到 `127.0.0.1:${OPENRUM_HTTP_PORT:-8080}`，为 `web` 分配固定私网 IP（`172.30.77.11`），并将其自动拼入 `INGEST_TRUSTED_PROXIES`。
+单机 Docker Compose 部署推荐使用 `production.external-proxy.yml`，外置反向代理直接连接**一条上游**（`http://127.0.0.1:8080`），中间不再经过额外 Nginx 容器跳数。该覆盖文件会自动禁用内置 Caddy（`edge`），并将原生承接 `/api/`、`/sdk/`、`/ingest/`、`/` 四条路由的单机 All-in-One `openrum` 容器直接绑定到 `127.0.0.1:${OPENRUM_HTTP_PORT:-8080}`。
 
-1. 使用外置反代模式生成 `.env.production`（若外层还有 Cloudflare 或云负载均衡，请把对应网段一并写入 `--trusted-proxies`）：
+1. 使用外置反代模式生成 `.env.production`（将宿主机反代经 Docker 端口映射连接容器时的网桥网关 IP，以及外层 Cloudflare / 云负载均衡网段填入 `--trusted-proxies`）：
 
    ```sh
-   ./init.sh --domain rum.example.com --proxy external --trusted-proxies 127.0.0.1
+   ./init.sh --domain rum.example.com --proxy external --trusted-proxies 127.0.0.1,172.30.77.1
    ```
 
 2. 使用外置反代覆盖文件启动 OpenRUM：
@@ -211,7 +211,7 @@ OpenRUM 绝不会盲信客户端提交的转发头——否则任何调用方都
 
 Ingest 在计算单 IP 限流时，会**从右向左**遍历 `X-Forwarded-For`，跳过所有命中 `INGEST_TRUSTED_PROXIES` 的代理跳点：
 
-- **单机 Docker 单端口模式（`production.external-proxy.yml`）：** 系统会自动将 `OPENRUM_WEB_IP`（`172.30.77.11`）拼在最前面。只需在 `.env.production` 中把外层宿主机代理 / 云 SLB / CDN 网段填入 `INGEST_TRUSTED_PROXIES`（例如 `127.0.0.1` 或 `10.0.0.0/8,173.245.48.0/20`）。
+- **单机 Docker 单端口模式（`production.external-proxy.yml`）：** 外置代理直连 `127.0.0.1:8080` 上的 `openrum` 容器，无额外中间容器跳数。在 `.env.production` 中将 `openrum` 看到的代理对端 IP（如宿主机代理访问容器时的 Docker 网桥网关 IP）与外层云 SLB / CDN 网段填入 `INGEST_TRUSTED_PROXIES`（例如 `172.30.77.1,10.0.0.0/8,173.245.48.0/20`）。
 - **多上游直连或 Kubernetes：** 用逗号分隔填入链路中的**每一层可信代理**，例如：
 
 ```sh
@@ -225,7 +225,7 @@ INGEST_TRUSTED_PROXIES=172.30.77.10,10.0.0.0/8,173.245.48.0/20
 与 `INGEST_TRUSTED_PROXIES` 不同，国家头信任列表只校验与 `ingest` 建立 **直接 TCP 连接的对端地址**（`remoteAddr`）：
 
 - 只有在最外层边缘代理会覆盖或清除客户端伪造值时，才设置 `GEO_COUNTRY_HEADER`（例如 `CF-IPCountry` 或 `X-Geo-Country`）。
-- 将 `GEO_TRUSTED_PROXIES` 设为直接连接 `ingest` 的那一跳代理的 IP 或 CIDR（例如单端口 `production.external-proxy.yml` 模式中由 `web` 转发时为 `172.30.77.11`，内置 Caddy 模式为 `172.30.77.10`，Kubernetes 中为 Ingress Controller Pod 网段）。
+- 将 `GEO_TRUSTED_PROXIES` 设为直接连接 `openrum` / `ingest` 的那一跳代理的 IP 或 CIDR（例如 `production.external-proxy.yml` 模式下宿主机代理连入容器的 Docker 网桥网关 IP，内置 Caddy 模式为 `172.30.77.10`，Kubernetes 中为 Ingress Controller Pod 网段）。
 
 ## `APP_ENV=production` 下的 HTTPS、Secure Cookie 与同源 CSRF
 

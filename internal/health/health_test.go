@@ -83,6 +83,22 @@ func TestChecksForConfigUsesServiceDependencies(t *testing.T) {
 	if len(ingestChecks) != 3 || ingestChecks["postgres"] == nil || ingestChecks["kafka"] == nil || ingestChecks["redis"] == nil {
 		t.Fatalf("unexpected ingest checks: %#v", ingestChecks)
 	}
+
+	allChecks, err := ChecksForConfig(config.Config{
+		Service:               config.ServiceAll,
+		PostgresDSN:           "postgres://localhost:5433/openrum",
+		ClickHouseDSN:         "clickhouse://localhost:9000/openrum",
+		KafkaBrokers:          []string{"localhost:9092"},
+		RedisAddress:          "localhost:6379",
+		ObjectStorageProvider: config.ObjectStorageProviderS3,
+		ObjectStorageEndpoint: "https://s3.example.com",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(allChecks) != 5 || allChecks["postgres"] == nil || allChecks["clickhouse"] == nil || allChecks["kafka"] == nil || allChecks["redis"] == nil || allChecks["object-storage"] == nil {
+		t.Fatalf("unexpected all checks: %#v", allChecks)
+	}
 }
 
 func serve(handler http.Handler) *httptest.ResponseRecorder {
