@@ -27,7 +27,8 @@ func TestOverviewRepositoryReturnsFilteredKPIsComparisonSeriesAndFreshness(t *te
 
 	fixture := readProtocolFixture(t)
 	projectID := uuid.MustParse("018f4d9c-83a1-76c9-81c2-3020ab660000")
-	currentFrom := time.Date(2026, 9, 2, 10, 0, 0, 0, time.UTC)
+	// Relative to now: raw events expire after 14 days and rollups after 90, so a fixed date ages out.
+	currentFrom := time.Now().UTC().Truncate(time.Hour).Add(-24 * time.Hour)
 	currentTo := currentFrom.Add(time.Hour)
 	previousAt := currentFrom.Add(-30 * time.Minute)
 	currentAt := currentFrom.Add(15 * time.Minute)
@@ -151,7 +152,8 @@ func TestOverviewRepositoryUsesHalfOpenUTCWindow(t *testing.T) {
 	truncateOverviewTables(t, ctx, database)
 	fixture := readProtocolFixture(t)
 	projectID := uuid.MustParse("018f4d9c-83a1-76c9-81c2-3020ab660000")
-	from := time.Date(2026, 9, 2, 10, 0, 0, 0, time.UTC)
+	// Relative to now: raw events expire after 14 days and rollups after 90, so a fixed date ages out.
+	from := time.Now().UTC().Truncate(time.Hour).Add(-24 * time.Hour)
 	times := []time.Time{from.Add(-time.Millisecond), from, from.Add(time.Hour - time.Millisecond), from.Add(time.Hour)}
 	rows := make([]map[string]any, 0, len(times))
 	for _, at := range times {
