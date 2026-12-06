@@ -261,18 +261,17 @@ func (handler *AdminStorageHandler) status() adminStorageStatusResponse {
 			endpoint = "自定义 Endpoint"
 		}
 	}
-	managedBy := "未配置"
-	switch handler.configuration.ObjectStorageCredential {
-	case config.ObjectStorageCredentialRAMRole:
-		managedBy = "阿里云 RAM Role"
-	case config.ObjectStorageCredentialIAMRole:
-		managedBy = "IAM Role / Workload Identity"
-	case config.ObjectStorageCredentialKubernetesSecret:
-		managedBy = "Kubernetes Secret"
-	case config.ObjectStorageCredentialEnvironment:
-		managedBy = "部署环境变量"
-	case config.ObjectStorageCredentialManaged:
-		managedBy = "控制台托管 · AEAD 加密"
+	managedBy := string(handler.configuration.ObjectStorageCredential)
+	if managedBy == "" {
+		managedBy = string(config.ObjectStorageCredentialNone)
+	}
+	configurationSource := "none"
+	if configured {
+		if handler.configuration.ObjectStorageCredential == config.ObjectStorageCredentialManaged {
+			configurationSource = "managed"
+		} else {
+			configurationSource = "deployment"
+		}
 	}
 	deleteAllowed := true
 	if capability, ok := handler.prober.(interface{ DeleteAllowed() bool }); ok {
@@ -286,13 +285,8 @@ func (handler *AdminStorageHandler) status() adminStorageStatusResponse {
 		MaskedIdentity: handler.configuration.ObjectStorageMaskedIdentity, ManagedBy: managedBy,
 		TestAvailable:           configured && handler.prober != nil,
 		ManagedSecretsAvailable: handler.configuration.AllowManagedSecrets && handler.secrets != nil,
-		ConfigurationSource: func() string {
-			if handler.secrets != nil && handler.switcher != nil && handler.switcher.Available() {
-				return "managed_or_deployment"
-			}
-			return "deployment"
-		}(),
-		DeleteAllowed: deleteAllowed,
+		ConfigurationSource:     configurationSource,
+		DeleteAllowed:           deleteAllowed,
 	}
 }
 
