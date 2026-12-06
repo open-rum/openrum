@@ -14,6 +14,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"openrum/internal/auth"
+	"openrum/internal/chtopology"
 	"openrum/internal/config"
 	openrumcrypto "openrum/internal/crypto"
 	"openrum/internal/httpx"
@@ -28,6 +29,7 @@ import (
 	"openrum/internal/sourcemap"
 	"openrum/internal/storagepressure"
 	"openrum/internal/versioncheck"
+	"openrum/migrations"
 	"openrum/services/api/internal/handlers"
 )
 
@@ -99,6 +101,35 @@ func registerRoutes(ctx context.Context, router *httpx.Router, configuration con
 		_ = clickHouse.Close()
 		return nil, err
 	}
+	var clickHouseTopology chtopology.Topology
+	if configuration.AutoMigrate {
+		migratePostgres, err := migrate.OpenPostgres(configuration.PostgresDSN)
+		if err != nil {
+			_ = database.Close()
+			_ = clickHouse.Close()
+			return nil, err
+		}
+		migrateCtx, cancelMigrate := context.WithTimeout(ctx, 2*time.Minute)
+		clickHouseTopology, err = migrate.UpAll(migrateCtx, migratePostgres, clickHouse, migrations.Files, migrate.ClickHouseOptions{
+			Topology: configuration.ClickHouseTopology,
+			Cluster:  configuration.ClickHouseCluster,
+		})
+		cancelMigrate()
+		_ = migratePostgres.Close()
+		if err != nil {
+			_ = database.Close()
+			_ = clickHouse.Close()
+			return nil, fmt.Errorf("auto-migrate: %w", err)
+		}
+		logger.Info().Str("clickhouse_topology", string(clickHouseTopology.Mode)).Msg("startup migrations applied")
+	} else {
+		clickHouseTopology, err = chtopology.Resolve(connectCtx, clickHouse, configuration.ClickHouseTopology, configuration.ClickHouseCluster)
+		if err != nil {
+			_ = database.Close()
+			_ = clickHouse.Close()
+			return nil, err
+		}
+	}
 	secureCookie := configuration.PublicBaseURL.Scheme == "https"
 	setupHandler := handlers.NewSetupHandler(auth.NewBootstrapper(database), logger, secureCookie)
 	redisClient := redis.NewClient(&redis.Options{Addr: configuration.RedisAddress, ContextTimeoutEnabled: true})
@@ -127,7 +158,18 @@ func registerRoutes(ctx context.Context, router *httpx.Router, configuration con
 	}
 	go pressureMonitor.Run(ctx)
 	connectionStatus := ingest.NewRedisConnectionStatus(redisClient)
-	eventProducer := ingest.NewKafkaProducer(configuration.KafkaBrokers, configuration.KafkaEventTopic)
+	var (
+		testEventPublisher      handlers.TestEventPublisher = handlers.UnavailableTestEventPublisher{}
+		closeTestEventPublisher                             = func() error { return nil }
+	)
+	switch {
+	case configuration.IngestInternalTestEventURL() != "":
+		testEventPublisher = handlers.NewHTTPTestEventPublisher(configuration.IngestInternalTestEventURL())
+	case len(configuration.KafkaBrokers) > 0:
+		kafkaProducer := ingest.NewKafkaProducer(configuration.KafkaBrokers, configuration.KafkaEventTopic)
+		testEventPublisher = kafkaProducer
+		closeTestEventPublisher = kafkaProducer.Close
+	}
 	organizationHandler := handlers.NewOrganizationHandler(organizationRepository, logger)
 	memberHandler := handlers.NewMemberHandler(organizationRepository, logger)
 	invitationRepository := metadata.NewInvitationRepository(database)
@@ -142,12 +184,12 @@ func registerRoutes(ctx context.Context, router *httpx.Router, configuration con
 	)
 	adminRetentionHandler := handlers.NewAdminRetentionHandler(
 		instanceMemberRepository, metadata.NewMaintenanceJobRepository(database), projectConfigRepository,
-		handlers.NewSQLRetentionPreviewSource(clickHouse), sessionManager, configuration.SystemSettings, logger,
+		handlers.NewSQLRetentionPreviewSource(clickHouse, clickHouseTopology), sessionManager, configuration.SystemSettings, logger,
 	)
 	adminEmergencyCleanupHandler := handlers.NewAdminEmergencyCleanupHandler(
 		instanceMemberRepository,
 		metadata.NewEmergencyCleanupRepository(database),
-		handlers.NewSQLEmergencyCleanupPlanner(database, clickHouse),
+		handlers.NewSQLEmergencyCleanupPlanner(database, clickHouse, clickHouseTopology),
 		pressureMonitor,
 		sessionManager,
 		logger,
@@ -174,7 +216,7 @@ func registerRoutes(ctx context.Context, router *httpx.Router, configuration con
 	sdkConfigHandler := handlers.NewSDKConfigHandler(projectKeyRepository, projectConfigRepository, logger, pressureMonitor)
 	storagePressureHandler := handlers.NewStoragePressureHandler(pressureMonitor)
 	connectionStatusHandler := handlers.NewConnectionStatusHandler(projectKeyRepository, connectionStatus, logger)
-	testEventHandler := handlers.NewTestEventHandler(projectRepository, eventProducer, connectionStatus, logger)
+	testEventHandler := handlers.NewTestEventHandler(projectRepository, testEventPublisher, connectionStatus, logger)
 	devDataHandler := handlers.NewDevDataHandler(configuration.AppEnv, projectRepository, configuration.IngestEnvelopeURL(), logger, projectKeyRepository)
 	overviewHandler := handlers.NewOverviewHandler(projectRepository, query.NewOverviewRepository(clickHouse), query.NewOverviewCache(redisClient), connectionStatus, logger)
 	dashboardHandler := handlers.NewDashboardHandler(projectRepository, metadata.NewDashboardRepository(database), logger)
@@ -428,7 +470,7 @@ func registerRoutes(ctx context.Context, router *httpx.Router, configuration con
 		router.Handle("POST /api/v1/projects/{projectId}/dev-data", requireSession(requireCSRF(http.HandlerFunc(devDataHandler.Create))))
 	}
 	return func() error {
-		return errors.Join(database.Close(), clickHouse.Close(), redisClient.Close(), eventProducer.Close())
+		return errors.Join(database.Close(), clickHouse.Close(), redisClient.Close(), closeTestEventPublisher())
 	}, nil
 }
 

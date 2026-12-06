@@ -17,6 +17,10 @@ export const BUNDLE_FILES = [
     src: "deploy/compose/clickhouse/config.d/openrum-cluster.xml",
     dst: "clickhouse/config.d/openrum-cluster.xml",
   },
+  {
+    src: "deploy/compose/clickhouse/config.d/openrum-standalone.xml",
+    dst: "clickhouse/config.d/openrum-standalone.xml",
+  },
   { src: "deploy/compose/.env.production.example", dst: ".env.production.example" },
   { src: "deploy/compose/init.sh", dst: "init.sh", executable: true },
   { src: "deploy/compose/backup-production.sh", dst: "backup-production.sh", executable: true },

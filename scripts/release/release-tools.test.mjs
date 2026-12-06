@@ -392,6 +392,7 @@ test("packageComposeBundle creates a standalone tarball without source files", a
       "openrum-compose-0.2.0/production.Caddyfile",
       "openrum-compose-0.2.0/nginx.conf",
       "openrum-compose-0.2.0/clickhouse/config.d/openrum-cluster.xml",
+      "openrum-compose-0.2.0/clickhouse/config.d/openrum-standalone.xml",
       "openrum-compose-0.2.0/.env.production.example",
       "openrum-compose-0.2.0/init.sh",
       "openrum-compose-0.2.0/backup-production.sh",
@@ -447,9 +448,15 @@ test("Helm chart derives publicBaseURL, aligns managed secrets, and renders opti
   );
   assert.equal(minimalConfigMap.status, 0, minimalConfigMap.stderr);
   assert.match(minimalConfigMap.stdout, /PUBLIC_BASE_URL: "https:\/\/rum\.example\.com"/);
+  assert.match(minimalConfigMap.stdout, /CLICKHOUSE_TOPOLOGY: "auto"/);
+  assert.match(minimalConfigMap.stdout, /CLICKHOUSE_CLUSTER: "openrum_cluster"/);
+  assert.match(
+    minimalConfigMap.stdout,
+    /INGEST_BASE_URL: "http:\/\/openrum-openrum-ingest\/ingest"/,
+  );
   assert.doesNotMatch(minimalConfigMap.stdout, /OPENRUM_ALLOW_MANAGED_SECRETS:/);
 
-  // Explicit publicBaseURL and managedSecrets.enabled=false are respected.
+  // Explicit publicBaseURL, ClickHouse topology/cluster, and managedSecrets.enabled=false are respected.
   const explicitConfigMap = spawnSync(
     "helm",
     [
@@ -460,6 +467,10 @@ test("Helm chart derives publicBaseURL, aligns managed secrets, and renders opti
       "config.publicBaseURL=https://custom.example.com",
       "--set",
       "config.managedSecrets.enabled=false",
+      "--set",
+      "config.clickhouse.topology=shared",
+      "--set",
+      "config.clickhouse.cluster=custom_cluster",
       "-s",
       "templates/configmap.yaml",
     ],
@@ -468,6 +479,27 @@ test("Helm chart derives publicBaseURL, aligns managed secrets, and renders opti
   assert.equal(explicitConfigMap.status, 0, explicitConfigMap.stderr);
   assert.match(explicitConfigMap.stdout, /PUBLIC_BASE_URL: "https:\/\/custom\.example\.com"/);
   assert.match(explicitConfigMap.stdout, /OPENRUM_ALLOW_MANAGED_SECRETS: "false"/);
+  assert.match(explicitConfigMap.stdout, /CLICKHOUSE_TOPOLOGY: "shared"/);
+  assert.match(explicitConfigMap.stdout, /CLICKHOUSE_CLUSTER: "custom_cluster"/);
+
+  const migrateJob = spawnSync(
+    "helm",
+    [
+      "template",
+      "openrum",
+      chartDir,
+      "--set",
+      "config.clickhouse.topology=standalone",
+      "--set",
+      "config.clickhouse.cluster=analytics",
+      "-s",
+      "templates/migrate-job.yaml",
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(migrateJob.status, 0, migrateJob.stderr);
+  assert.match(migrateJob.stdout, /name: CLICKHOUSE_TOPOLOGY\n\s+value: "standalone"/);
+  assert.match(migrateJob.stdout, /name: CLICKHOUSE_CLUSTER\n\s+value: "analytics"/);
 
   // Missing publicBaseURL when ingress is disabled fails template rendering.
   const missingURL = spawnSync(

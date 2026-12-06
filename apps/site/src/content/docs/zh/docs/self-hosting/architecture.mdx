@@ -27,8 +27,8 @@ OpenRUM 采用"一个镜像、多个进程"的布局：五个应用服务构建�
 
 每个 Go 服务还在自己的端口上提供 `GET /health/live`、`GET /health/ready` 和 `GET /metrics`，Console Web 服务也提供这两个健康检查路径和一个 `/metrics` 桩。同一个镜像里还有一个运行完就退出、不对外服务的命令：`/app/migrate` 用于执行数据库迁移。
 
-<Aside type="note" title="启动时从不执行表结构变更">
-  应用服务在启动时既不会自动执行迁移，也不会做启动期 Schema 版本校验。迁移必须作为独立任务（`/app/migrate up all`）在启动或升级服务之前完成。见[升级](/zh/docs/self-hosting/upgrades/)。
+<Aside type="note" title="迁移策略：Kubernetes 走独立 Job，单机 Docker 可选启动自动迁移">
+  默认配置（`OPENRUM_AUTO_MIGRATE=false`）下，应用服务启动时不改动数据库结构；Kubernetes 通过 Helm `pre-install,pre-upgrade` Job 执行 `/app/migrate up all`。单机生产 Docker Compose 默认在 `api` 开启 `OPENRUM_AUTO_MIGRATE=true`，使其在就绪前于同一把 PostgreSQL 咨询锁内完成幂等迁移。见[升级](/zh/docs/self-hosting/upgrades/)。
 </Aside>
 
 ### 依赖
@@ -85,7 +85,7 @@ OpenRUM 采用"一个镜像、多个进程"的布局：五个应用服务构建�
 | API → ClickHouse | 原生协议 | Console 的每一次查询 |
 | API、Worker、Consumer、Ingest → PostgreSQL | PostgreSQL 协议 | 每个服务读写自己需要的控制面数据 |
 | Ingest、Consumer、API、Worker → Redis | RESP | 限流、缓存、接入状态；配置 `REDIS_ADDR` 时 Worker 还会写入可选存活心跳 |
-| API → Kafka | Kafka 协议 | Console 里的**发送测试 Event** 会绕过 Ingest，直接把一个合成 Event 发布到同一个主题 |
+| API → Ingest | 内网 HTTP `POST /internal/v1/test-event` | Console 里的**发送测试 Event** 经由 `INGEST_BASE_URL` 转发给 Ingest 写入 Kafka，因此 API 不再直连 Kafka，也不受 Kafka 探针抖动影响 |
 | CI 或 Vite 插件 → API → 对象存储 | HTTPS | 插件用 Upload Token 通过 API 上传 Source Map（大文件按 8 MiB 分片），API 校验大小和 SHA-256 后写入私有存储桶 |
 | Worker → 飞书/Lark 或 Webhook | HTTPS | 告警通知 |
 | API → 身份提供者 | HTTPS 或 LDAP | 只在 Instance Owner 启用了对应登录方式时才会用到 |

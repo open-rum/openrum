@@ -5,7 +5,7 @@
 -- pre-aggregates non-synthetic `page_view` and `web_vital` events using non-Nullable
 -- TDigest states (compatible with ClickHouse 25.8), leaving only single-route
 -- histogram distributions and top slow samples on raw `rum_events`.
-CREATE TABLE IF NOT EXISTS performance_metrics_1m_local ON CLUSTER openrum_cluster
+CREATE TABLE IF NOT EXISTS performance_metrics_1m{{.LocalSuffix}}{{.OnCluster}}
 (
     project_id UUID,
     bucket DateTime('UTC'),
@@ -31,23 +31,25 @@ CREATE TABLE IF NOT EXISTS performance_metrics_1m_local ON CLUSTER openrum_clust
     aggregate_expires_at SimpleAggregateFunction(max, DateTime64(3, 'UTC'))
         DEFAULT toDateTime64(bucket, 3, 'UTC') + toIntervalDay(90)
 )
-ENGINE = ReplicatedAggregatingMergeTree('/clickhouse/tables/{uuid}/{shard}', '{replica}')
+ENGINE = {{.AggregatingEngine}}
 PARTITION BY (toYYYYMM(bucket), project_id)
 ORDER BY (project_id, bucket, environment, release, route, browser, device_type, country)
 TTL aggregate_expires_at DELETE
 SETTINGS index_granularity = 8192;
+{{- if .Replicated}}
 
-CREATE TABLE IF NOT EXISTS performance_metrics_1m ON CLUSTER openrum_cluster
+CREATE TABLE IF NOT EXISTS performance_metrics_1m{{.OnCluster}}
 AS performance_metrics_1m_local
 ENGINE = Distributed(
-    'openrum_cluster',
+    '{{.Cluster}}',
     currentDatabase(),
     performance_metrics_1m_local,
     cityHash64(project_id)
 );
+{{- end}}
 
-CREATE MATERIALIZED VIEW IF NOT EXISTS performance_metrics_1m_mv ON CLUSTER openrum_cluster
-TO performance_metrics_1m_local
+CREATE MATERIALIZED VIEW IF NOT EXISTS performance_metrics_1m_mv{{.OnCluster}}
+TO performance_metrics_1m{{.LocalSuffix}}
 AS
 SELECT
     project_id,
@@ -71,7 +73,7 @@ SELECT
     uniqCombined64IfState(event_id, event_type = 'web_vital' AND metric_name = 'TTFB' AND isFinite(metric_value) AND metric_value >= 0) AS ttfb_samples,
     min(timestamp) AS first_seen,
     max(aggregate_expires_at) AS aggregate_expires_at
-FROM rum_events_local
+FROM rum_events{{.LocalSuffix}}
 WHERE event_type IN ('page_view', 'web_vital')
   AND NOT has(ingest_flags, 'synthetic')
 GROUP BY project_id, bucket, environment, release, route, browser, device_type, country;
@@ -83,7 +85,7 @@ GROUP BY project_id, bucket, environment, release, route, browser, device_type, 
 -- queries to prune by hour bucket and merge cross-hour sessions by session_id. Event-level
 -- filters (arbitrary intermediate route, free-text search, or structured query expressions)
 -- continue to fall back to raw `rum_events`.
-CREATE TABLE IF NOT EXISTS session_metrics_1h_local ON CLUSTER openrum_cluster
+CREATE TABLE IF NOT EXISTS session_metrics_1h{{.LocalSuffix}}{{.OnCluster}}
 (
     project_id UUID,
     bucket DateTime('UTC'),
@@ -114,23 +116,25 @@ CREATE TABLE IF NOT EXISTS session_metrics_1h_local ON CLUSTER openrum_cluster
     aggregate_expires_at SimpleAggregateFunction(max, DateTime64(3, 'UTC'))
         DEFAULT toDateTime64(bucket, 3, 'UTC') + toIntervalDay(90)
 )
-ENGINE = ReplicatedAggregatingMergeTree('/clickhouse/tables/{uuid}/{shard}', '{replica}')
+ENGINE = {{.AggregatingEngine}}
 PARTITION BY (toYYYYMM(bucket), project_id)
 ORDER BY (project_id, bucket, environment, session_id)
 TTL aggregate_expires_at DELETE
 SETTINGS index_granularity = 8192;
+{{- if .Replicated}}
 
-CREATE TABLE IF NOT EXISTS session_metrics_1h ON CLUSTER openrum_cluster
+CREATE TABLE IF NOT EXISTS session_metrics_1h{{.OnCluster}}
 AS session_metrics_1h_local
 ENGINE = Distributed(
-    'openrum_cluster',
+    '{{.Cluster}}',
     currentDatabase(),
     session_metrics_1h_local,
     cityHash64(project_id)
 );
+{{- end}}
 
-CREATE MATERIALIZED VIEW IF NOT EXISTS session_metrics_1h_mv ON CLUSTER openrum_cluster
-TO session_metrics_1h_local
+CREATE MATERIALIZED VIEW IF NOT EXISTS session_metrics_1h_mv{{.OnCluster}}
+TO session_metrics_1h{{.LocalSuffix}}
 AS
 SELECT
     project_id,
@@ -159,7 +163,7 @@ SELECT
     maxIf(metric_value, metric_name = 'INP') AS inp,
     maxIf(metric_value, metric_name = 'CLS') AS cls,
     max(aggregate_expires_at) AS aggregate_expires_at
-FROM rum_events_local
+FROM rum_events{{.LocalSuffix}}
 WHERE session_id != toUUID('00000000-0000-0000-0000-000000000000')
   AND NOT has(ingest_flags, 'synthetic')
 GROUP BY project_id, bucket, environment, session_id;

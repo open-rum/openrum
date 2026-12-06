@@ -12,6 +12,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"openrum/internal/auth"
+	"openrum/internal/chtopology"
 	"openrum/internal/config"
 	"openrum/internal/httpx"
 	"openrum/internal/metadata"
@@ -246,31 +247,39 @@ func maintenanceJobToResponse(job metadata.MaintenanceJob) maintenanceJobRespons
 	return response
 }
 
-type SQLRetentionPreviewSource struct{ database *sql.DB }
+type SQLRetentionPreviewSource struct {
+	database *sql.DB
+	topology chtopology.Topology
+}
 
-func NewSQLRetentionPreviewSource(database *sql.DB) *SQLRetentionPreviewSource {
-	return &SQLRetentionPreviewSource{database: database}
+func NewSQLRetentionPreviewSource(database *sql.DB, topologies ...chtopology.Topology) *SQLRetentionPreviewSource {
+	topology := chtopology.DefaultReplicated()
+	if len(topologies) > 0 && topologies[0].Mode != "" {
+		topology = topologies[0]
+	}
+	return &SQLRetentionPreviewSource{database: database, topology: topology}
 }
 
 type retentionTableDefinition struct {
-	table, timeColumn, expiryColumn string
-	bucketSeconds                   int
-	raw                             bool
+	baseTable, timeColumn, expiryColumn string
+	bucketSeconds                       int
+	raw                                 bool
 }
 
 var retentionProductTables = []retentionTableDefinition{
-	{table: "rum_events_local", timeColumn: "timestamp", expiryColumn: "raw_expires_at", raw: true},
-	{table: "project_metrics_1m_local", timeColumn: "bucket", expiryColumn: "aggregate_expires_at", bucketSeconds: 60},
-	{table: "api_metrics_1m_local", timeColumn: "bucket", expiryColumn: "aggregate_expires_at", bucketSeconds: 60},
-	{table: "issue_metrics_5m_local", timeColumn: "bucket", expiryColumn: "aggregate_expires_at", bucketSeconds: 300},
-	{table: "behavior_metrics_1m_local", timeColumn: "bucket", expiryColumn: "aggregate_expires_at", bucketSeconds: 60},
-	{table: "performance_metrics_1m_local", timeColumn: "bucket", expiryColumn: "aggregate_expires_at", bucketSeconds: 60},
-	{table: "session_metrics_1h_local", timeColumn: "bucket", expiryColumn: "aggregate_expires_at", bucketSeconds: 3600},
+	{baseTable: "rum_events", timeColumn: "timestamp", expiryColumn: "raw_expires_at", raw: true},
+	{baseTable: "project_metrics_1m", timeColumn: "bucket", expiryColumn: "aggregate_expires_at", bucketSeconds: 60},
+	{baseTable: "api_metrics_1m", timeColumn: "bucket", expiryColumn: "aggregate_expires_at", bucketSeconds: 60},
+	{baseTable: "issue_metrics_5m", timeColumn: "bucket", expiryColumn: "aggregate_expires_at", bucketSeconds: 300},
+	{baseTable: "behavior_metrics_1m", timeColumn: "bucket", expiryColumn: "aggregate_expires_at", bucketSeconds: 60},
+	{baseTable: "performance_metrics_1m", timeColumn: "bucket", expiryColumn: "aggregate_expires_at", bucketSeconds: 60},
+	{baseTable: "session_metrics_1h", timeColumn: "bucket", expiryColumn: "aggregate_expires_at", bucketSeconds: 3600},
 }
 
 func (source *SQLRetentionPreviewSource) Plan(ctx context.Context, projectID uuid.UUID, rawDays, aggregateDays int) (metadata.RetentionPlan, error) {
 	plan := metadata.RetentionPlan{ProjectID: projectID, RawDays: rawDays, AggregateDays: aggregateDays}
 	for _, definition := range retentionProductTables {
+		table := source.topology.StorageTable(definition.baseTable)
 		days := aggregateDays
 		if definition.raw {
 			days = rawDays
@@ -282,14 +291,14 @@ func (source *SQLRetentionPreviewSource) Plan(ctx context.Context, projectID uui
 			FROM %s WHERE project_id=? GROUP BY month_key HAVING affected>0 ORDER BY month_key`,
 			definition.timeColumn, definition.expiryColumn, definition.timeColumn,
 			definition.expiryColumn, definition.timeColumn, definition.bucketSeconds,
-			definition.timeColumn, definition.bucketSeconds, definition.table)
+			definition.timeColumn, definition.bucketSeconds, table)
 		rows, err := source.database.QueryContext(ctx, query, days, days, days, projectID)
 		if err != nil {
-			return metadata.RetentionPlan{}, fmt.Errorf("preview retention for %s: %w", definition.table, err)
+			return metadata.RetentionPlan{}, fmt.Errorf("preview retention for %s: %w", table, err)
 		}
 		for rows.Next() {
 			var step metadata.RetentionPlanStep
-			step.Table, step.TimeColumn, step.RetentionDays = definition.table, definition.timeColumn, days
+			step.Table, step.TimeColumn, step.RetentionDays = table, definition.timeColumn, days
 			if err := rows.Scan(&step.Month, &step.AffectedRows, &step.DeleteRows); err != nil {
 				_ = rows.Close()
 				return metadata.RetentionPlan{}, err

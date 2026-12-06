@@ -50,6 +50,10 @@ Chart 从不创建这个 Secret，只会引用 `config.existingSecret` 里的名
 
 当开启 `ingress.enabled: true` 且填写了 `ingress.host` 时，`config.publicBaseURL` 可以留空，Chart 会自动推导为 `https://<ingress.host>`。仅在关闭 Ingress 或浏览器访问不同外部域名时才需要显式填写 `config.publicBaseURL`；在 `appEnv: production` 下它必须是绝对 HTTPS URL。
 
+ClickHouse 拓扑通过 `config.clickhouse.topology`（`auto`、`standalone`、`replicated` 或 `shared`）和 `config.clickhouse.cluster`（默认 `openrum_cluster`）控制，并同步注入应用 ConfigMap 与 `pre-install,pre-upgrade` 迁移 Job。接入 ClickHouse Cloud 时可将拓扑设为 `shared`（或保持 `auto`），若受限于 `system.disks` 权限请关闭 `config.storagePressure.guardEnabled`；详见[ClickHouse 拓扑模式](/zh/docs/self-hosting/clickhouse/#拓扑模式与云托管-clickhouse)。
+
+ConfigMap 还会自动把 `INGEST_BASE_URL` 设为集群内的 `ingest` Service（`http://<release>-ingest/ingest`），让 `api` 通过内网 HTTP 转发控制台测试事件，无需直连 Kafka 或把 Kafka 纳入 `api` 就绪探针。
+
 对象存储是可选的，但它是全有或全无：如果你填了 `endpoint`、`bucket`、`region` 中任意一项却把 `provider` 留空，所有 Pod 都会以 `OBJECT_STORAGE_PROVIDER is required when object storage fields are configured` 退出。要么把 `provider` 设为 `oss` 或 `s3`，要么整块留空。见[对象存储](/zh/docs/self-hosting/object-storage/)。
 
 完整的带注释列表是 [Helm values 参考](/zh/docs/reference/helm-values/)，由 `values.yaml` 生成。
@@ -168,7 +172,7 @@ config:
 
 以下是真实存在的缺口，不是可以悄悄绕过的疏漏：
 
-- **无法注入任意环境变量。** ConfigMap 模板的键列表是固定的，因此二进制支持但 Chart 没有渲染的配置——`SHUTDOWN_TIMEOUT`（默认 `10s`）、`INGEST_BASE_URL`（仅开发模式使用）、`OPENRUM_CONSUMER_WORKERS`（默认 `4`）、`OPENRUM_CONSUMER_FLUSH_INTERVAL`（默认 `10ms`）、实例默认保留期锁定变量（`OPENRUM_DEFAULT_RAW_RETENTION_DAYS`、`OPENRUM_DEFAULT_AGGREGATE_RETENTION_DAYS`、`OPENRUM_DEFAULT_SOURCEMAP_RETENTION_DAYS`，可在**系统设置 → 数据生命周期**调整）以及旧版 `OSS_*` / `OPENRUM_OSS_ENDPOINT_ALLOWLIST` 别名——无法通过 values 设置。要设置它们只能手动补丁 ConfigMap 或扩展模板。
+- **无法注入任意环境变量。** ConfigMap 模板的键列表是固定的，因此二进制支持但 Chart 没有渲染的配置——`SHUTDOWN_TIMEOUT`（默认 `10s`）、`OPENRUM_AUTO_MIGRATE`（Kubernetes 刻意保持 `false`，由 `pre-install,pre-upgrade` Job 承担迁移）、`OPENRUM_CONSUMER_WORKERS`（默认 `4`）、`OPENRUM_CONSUMER_FLUSH_INTERVAL`（默认 `10ms`）、实例默认保留期锁定变量（`OPENRUM_DEFAULT_RAW_RETENTION_DAYS`、`OPENRUM_DEFAULT_AGGREGATE_RETENTION_DAYS`、`OPENRUM_DEFAULT_SOURCEMAP_RETENTION_DAYS`，可在**系统设置 → 数据生命周期**调整）以及旧版 `OSS_*` / `OPENRUM_OSS_ENDPOINT_ALLOWLIST` 别名——无法通过 values 设置。要设置它们只能手动补丁 ConfigMap 或扩展模板。
 - **`services.web.port` 实际上改不了。** Chart 把它接到了容器端口和探针上，但 Console 的 nginx 配置硬编码了 `listen 8080`。改了这个值会让 Pod 永远不就绪。
 - **只有 Redis 可以自带。** PostgreSQL、ClickHouse 和 Kafka 存放必须保留的数据，Chart 不运行它们。自带的 Redis 是单实例，不是高可用方案。
 - **监控集成需要手动开启，且依赖 Prometheus Operator。** `serviceMonitor` 和 `prometheusRules` 渲染的 CRD 必须已经存在于集群中。

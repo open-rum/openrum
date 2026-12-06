@@ -34,7 +34,7 @@ Check every row before you start. The ClickHouse row is the one most often misse
 | Helm and kubectl | Installed locally and connected to the cluster | Used for the install and the checks |
 | Ingress and HTTPS | An Ingress controller, a domain such as `rum.example.com` pointing at it, and a certificate that covers it | Production requires HTTPS |
 | PostgreSQL | A database and an account that can run schema migrations | Control-plane data |
-| **ClickHouse** | **A cluster definition.** Migrations use `ON CLUSTER openrum_cluster` and replicated tables, so you need Keeper or ZooKeeper and shard and replica macros | A database alone is not enough; see step 2 |
+| **ClickHouse** | A ClickHouse database (`standalone` single node, ClickHouse Cloud `shared`, or `replicated` cluster with Keeper/ZooKeeper) | `CLICKHOUSE_TOPOLOGY=auto` detects the topology automatically; set `config.clickhouse.cluster` for custom replicated cluster names (see step 2) |
 | Kafka | At least three Brokers for the example topics below, with topic auto-creation not relied on | You create the topics yourself in step 3 |
 | Redis | Optional | The chart runs a single Redis by default; use your own for high availability |
 | Image access | Nodes that can pull from `ghcr.io` | The image is public. You only need your own registry to mirror it or run modified source |
@@ -61,15 +61,16 @@ Prefer managed or highly available services your team already operates, and veri
 
    Ask the database owner to create separate OpenRUM databases and accounts. PostgreSQL and ClickHouse accounts must be able to execute initial and subsequent schema migrations.
 
-   <Aside type="caution" title="ClickHouse needs a cluster definition">
-     **Check ClickHouse compatibility:** Current migrations use `ON CLUSTER openrum_cluster` and
-     replicated tables. Provide that cluster definition, Keeper/ZooKeeper and shard/replica macros.
-     Creating a database alone is insufficient. The repository's
-     `deploy/compose/clickhouse/config.d/openrum-cluster.xml` illustrates the configuration shape;
-     the database owner must configure the production topology.
+   <Aside type="note" title="Choose your ClickHouse topology">
+     OpenRUM supports three ClickHouse layouts via `config.clickhouse.topology` (default `auto`):
+     `standalone` (single node, no Keeper required), `shared` (ClickHouse Cloud / managed shared storage),
+     and `replicated` (multi-node `ON CLUSTER <config.clickhouse.cluster>` with Keeper/ZooKeeper and
+     shard/replica macros). For ClickHouse Cloud, set `config.clickhouse.topology: shared` (or keep
+     `auto`) and disable `config.storagePressure.guardEnabled` if `system.disks` is restricted. See
+     [ClickHouse topologies](/docs/self-hosting/clickhouse/#topologies-and-managed-clickhouse).
    </Aside>
 
-   **Success:** Both databases accept connections from the cluster, and the ClickHouse cluster definition works.
+   **Success:** Both databases accept connections from the cluster and match your chosen ClickHouse topology.
 
 1. ## Create the Kafka topics
 

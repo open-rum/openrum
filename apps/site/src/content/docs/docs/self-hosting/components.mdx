@@ -14,7 +14,7 @@ An Instance runs five application services next to your application's Browser SD
 | --- | --- | --- |
 | Browser SDK | Captures events in the page and sends batches to Ingest | Ingest over HTTPS |
 | Console web server | Serves the compiled Console static assets (`deploy/images/nginx.conf`), plus `/health/live`, `/health/ready` and `/metrics`. In local Compose, `deploy/compose/nginx.conf` also proxies `/api/`, `/sdk/` and `/ingest/`; in production, Caddy or Ingress handles those routes directly | Static files (plus API and Ingest in local Compose) |
-| API | Console and control-plane operations, sign-in, role checks, `/sdk/*` Browser SDK script serving, and analysis queries | PostgreSQL, ClickHouse, Redis, Kafka (test Events only), optional object storage |
+| API | Console and control-plane operations, sign-in, role checks, `/sdk/*` Browser SDK script serving, and analysis queries | PostgreSQL, ClickHouse, Redis, Ingest (internal test-Event relay), optional object storage |
 | Ingest | Accepts event batches from browsers and puts them on Kafka | PostgreSQL (project keys and settings), Redis, Kafka, optional ClickHouse (`system.disks` when storage-pressure guard is enabled) |
 | Consumer | Turns queued batches into stored Events | Kafka, ClickHouse, PostgreSQL (project rules), Redis |
 | Worker | Eight background job classes: stack mapping, late remapping, expired upload cleanup, alerts, retention, emergency cleanup, deletion and data purge | PostgreSQL, ClickHouse, optional object storage, optional Redis (heartbeat) |
@@ -29,7 +29,7 @@ It owns:
 - Project, release, alert and notification-channel configuration
 - Instance settings and maintenance workflows for Instance administrators
 - Every analysis query, which it runs against ClickHouse
-- The **Send test Event** action, which publishes a synthetic Event straight to Kafka
+- The **Send test Event** action, which relays a synthetic Event to Ingest's internal endpoint (`INGEST_BASE_URL`) so API stays decoupled from Kafka availability
 
 If the API is down, nobody can use the Console, but telemetry keeps arriving: Ingest and Consumer do not depend on it.
 

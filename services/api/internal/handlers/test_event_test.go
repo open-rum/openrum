@@ -14,6 +14,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"openrum/internal/auth"
+	"openrum/internal/event"
 	"openrum/internal/httpx"
 	"openrum/internal/ingest"
 	"openrum/internal/metadata"
@@ -174,5 +175,55 @@ func assertHandlerError(t *testing.T, response *httptest.ResponseRecorder, statu
 	}
 	if payload.Error.Code != code {
 		t.Fatalf("code=%q want=%q body=%s", payload.Error.Code, code, response.Body.String())
+	}
+}
+
+func TestHTTPTestEventPublisherRelaysEnvelopeAndHandlesNonAccepted(t *testing.T) {
+	acceptedAt := time.Date(2026, 10, 2, 8, 0, 0, 0, time.UTC)
+	envelope, err := event.NewSyntheticEnvelope("production", acceptedAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	queued := ingest.QueuedEnvelope{
+		QueueSchemaVersion: ingest.QueueSchemaVersion,
+		ProjectID:          uuid.New(),
+		OrganizationID:     uuid.New(),
+		ReceivedAt:         acceptedAt,
+		Origin:             "https://openrum.invalid",
+		UserAgent:          event.SyntheticSDKName,
+		Synthetic:          true,
+		Envelope:           envelope,
+	}
+
+	var received ingest.QueuedEnvelope
+	var receivedPath string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		receivedPath = r.URL.Path
+		if err := json.NewDecoder(r.Body).Decode(&received); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		w.WriteHeader(http.StatusAccepted)
+	}))
+	defer server.Close()
+
+	publisher := NewHTTPTestEventPublisher(server.URL + "/internal/v1/test-event")
+	if err := publisher.Publish(context.Background(), queued); err != nil {
+		t.Fatalf("Publish: %v", err)
+	}
+	if receivedPath != "/internal/v1/test-event" || received.ProjectID != queued.ProjectID || !received.Synthetic {
+		t.Fatalf("received path=%q payload=%+v", receivedPath, received)
+	}
+
+	failing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer failing.Close()
+	if err := NewHTTPTestEventPublisher(failing.URL+"/internal/v1/test-event").Publish(context.Background(), queued); err == nil {
+		t.Fatal("expected error when ingest returns 503")
+	}
+
+	if err := (UnavailableTestEventPublisher{}).Publish(context.Background(), queued); err == nil {
+		t.Fatal("expected error from UnavailableTestEventPublisher")
 	}
 }

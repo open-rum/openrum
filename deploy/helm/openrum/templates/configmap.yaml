@@ -7,6 +7,9 @@ metadata:
 data:
   APP_ENV: {{ .Values.config.appEnv | quote }}
   PUBLIC_BASE_URL: {{ include "openrum.publicBaseURL" . | quote }}
+  CLICKHOUSE_TOPOLOGY: {{ .Values.config.clickhouse.topology | quote }}
+  CLICKHOUSE_CLUSTER: {{ .Values.config.clickhouse.cluster | quote }}
+  INGEST_BASE_URL: {{ printf "http://%s-ingest/ingest" (include "openrum.fullname" .) | quote }}
   KAFKA_BROKERS: {{ .Values.config.kafkaBrokers | quote }}
   KAFKA_EVENT_TOPIC: {{ .Values.config.kafkaEventTopic | quote }}
   OPENRUM_KAFKA_RETENTION_DURATION: {{ .Values.config.kafkaRetentionDuration | quote }}

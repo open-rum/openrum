@@ -8,7 +8,11 @@ import (
 	"io/fs"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
+
+	"openrum/internal/chtopology"
 )
+
+const postgresMigrationAdvisoryLockID int64 = 764680621012
 
 const postgresMigrationTable = `CREATE TABLE IF NOT EXISTS openrum_schema_migrations (
   version BIGINT PRIMARY KEY,
@@ -22,6 +26,23 @@ func OpenPostgres(dsn string) (*sql.DB, error) {
 		return nil, err
 	}
 	return database, nil
+}
+
+// WithPostgresAdvisoryLock acquires the shared migration advisory lock on a
+// dedicated PostgreSQL connection so concurrent migration runners (for example
+// multiple API replicas with OPENRUM_AUTO_MIGRATE=true) serialize both
+// PostgreSQL and ClickHouse schema changes.
+func WithPostgresAdvisoryLock(ctx context.Context, database *sql.DB, fn func(context.Context, *sql.Conn) error) error {
+	connection, err := database.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = connection.Close() }()
+	if _, err := connection.ExecContext(ctx, "SELECT pg_advisory_lock($1)", postgresMigrationAdvisoryLockID); err != nil {
+		return fmt.Errorf("lock migrations: %w", err)
+	}
+	defer connection.ExecContext(context.WithoutCancel(ctx), "SELECT pg_advisory_unlock($1)", postgresMigrationAdvisoryLockID) //nolint:errcheck
+	return fn(ctx, connection)
 }
 
 func PostgresStatus(ctx context.Context, database *sql.DB, source fs.FS) ([]Migration, error) {
@@ -49,16 +70,37 @@ func PostgresStatus(ctx context.Context, database *sql.DB, source fs.FS) ([]Migr
 }
 
 func PostgresUp(ctx context.Context, database *sql.DB, source fs.FS) error {
-	connection, err := database.Conn(ctx)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = connection.Close() }()
-	if _, err := connection.ExecContext(ctx, "SELECT pg_advisory_lock(764680621012)"); err != nil {
-		return fmt.Errorf("lock PostgreSQL migrations: %w", err)
-	}
-	defer connection.ExecContext(context.WithoutCancel(ctx), "SELECT pg_advisory_unlock(764680621012)") //nolint:errcheck
+	return WithPostgresAdvisoryLock(ctx, database, func(lockCtx context.Context, connection *sql.Conn) error {
+		return postgresUpOnConn(lockCtx, connection, source)
+	})
+}
 
+// UpAll runs idempotent PostgreSQL and ClickHouse migrations sequentially under
+// PostgreSQL advisory lock 764680621012 and returns the resolved ClickHouse
+// topology.
+func UpAll(
+	ctx context.Context,
+	postgresDB *sql.DB,
+	clickHouseDB *sql.DB,
+	source fs.FS,
+	clickHouseOptions ClickHouseOptions,
+) (chtopology.Topology, error) {
+	var resolved chtopology.Topology
+	err := WithPostgresAdvisoryLock(ctx, postgresDB, func(lockCtx context.Context, connection *sql.Conn) error {
+		if err := postgresUpOnConn(lockCtx, connection, source); err != nil {
+			return err
+		}
+		topology, err := ClickHouseUpWithOptions(lockCtx, clickHouseDB, source, clickHouseOptions)
+		if err != nil {
+			return err
+		}
+		resolved = topology
+		return nil
+	})
+	return resolved, err
+}
+
+func postgresUpOnConn(ctx context.Context, connection *sql.Conn, source fs.FS) error {
 	if _, err := connection.ExecContext(ctx, postgresMigrationTable); err != nil {
 		return err
 	}
@@ -94,52 +136,44 @@ func PostgresUp(ctx context.Context, database *sql.DB, source fs.FS) error {
 }
 
 func PostgresDown(ctx context.Context, database *sql.DB, source fs.FS) error {
-	connection, err := database.Conn(ctx)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = connection.Close() }()
-	if _, err := connection.ExecContext(ctx, "SELECT pg_advisory_lock(764680621012)"); err != nil {
-		return fmt.Errorf("lock PostgreSQL migrations: %w", err)
-	}
-	defer connection.ExecContext(context.WithoutCancel(ctx), "SELECT pg_advisory_unlock(764680621012)") //nolint:errcheck
-
-	if _, err := connection.ExecContext(ctx, postgresMigrationTable); err != nil {
-		return err
-	}
-	var version int64
-	if err := connection.QueryRowContext(ctx, "SELECT version FROM openrum_schema_migrations ORDER BY version DESC LIMIT 1").Scan(&version); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil
+	return WithPostgresAdvisoryLock(ctx, database, func(lockCtx context.Context, connection *sql.Conn) error {
+		if _, err := connection.ExecContext(lockCtx, postgresMigrationTable); err != nil {
+			return err
 		}
-		return err
-	}
-	downMigrations, err := loadDown(source, "postgres")
-	if err != nil {
-		return err
-	}
-	var selected *Migration
-	for index := range downMigrations {
-		if downMigrations[index].Version == version {
-			selected = &downMigrations[index]
-			break
+		var version int64
+		if err := connection.QueryRowContext(lockCtx, "SELECT version FROM openrum_schema_migrations ORDER BY version DESC LIMIT 1").Scan(&version); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return nil
+			}
+			return err
 		}
-	}
-	if selected == nil {
-		return fmt.Errorf("PostgreSQL migration %04d has no down migration", version)
-	}
+		downMigrations, err := loadDown(source, "postgres")
+		if err != nil {
+			return err
+		}
+		var selected *Migration
+		for index := range downMigrations {
+			if downMigrations[index].Version == version {
+				selected = &downMigrations[index]
+				break
+			}
+		}
+		if selected == nil {
+			return fmt.Errorf("PostgreSQL migration %04d has no down migration", version)
+		}
 
-	transaction, err := connection.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	if _, err := transaction.ExecContext(ctx, selected.SQL); err != nil {
-		_ = transaction.Rollback()
-		return fmt.Errorf("revert PostgreSQL migration %s: %w", selected.Name, err)
-	}
-	if _, err := transaction.ExecContext(ctx, "DELETE FROM openrum_schema_migrations WHERE version=$1", version); err != nil {
-		_ = transaction.Rollback()
-		return err
-	}
-	return transaction.Commit()
+		transaction, err := connection.BeginTx(lockCtx, nil)
+		if err != nil {
+			return err
+		}
+		if _, err := transaction.ExecContext(lockCtx, selected.SQL); err != nil {
+			_ = transaction.Rollback()
+			return fmt.Errorf("revert PostgreSQL migration %s: %w", selected.Name, err)
+		}
+		if _, err := transaction.ExecContext(lockCtx, "DELETE FROM openrum_schema_migrations WHERE version=$1", version); err != nil {
+			_ = transaction.Rollback()
+			return err
+		}
+		return transaction.Commit()
+	})
 }

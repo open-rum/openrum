@@ -67,20 +67,43 @@ ORDER BY metric;
 
 ## 保留期验证
 
-产品数据保留按行生效：原始事件使用 `raw_expires_at`，产品聚合表使用 `aggregate_expires_at`。用有界的只读查询核对策略生效情况：
+产品数据保留按行生效：原始事件使用 `raw_expires_at`，产品聚合表使用 `aggregate_expires_at`。用有界的只读查询核对策略生效情况（在 `replicated` 拓扑排查单副本时可改查 `*_local` 表）：
 
 ```sql
 SELECT project_id, min(raw_expires_at), max(raw_expires_at), count()
-FROM rum_events_local
+FROM rum_events
 WHERE timestamp >= now() - INTERVAL 15 MINUTE
 GROUP BY project_id
 LIMIT 100;
 
 SELECT project_id, min(aggregate_expires_at), max(aggregate_expires_at), count()
-FROM project_metrics_1m_local
+FROM project_metrics_1m
 WHERE bucket >= now() - INTERVAL 15 MINUTE
 GROUP BY project_id
 LIMIT 100;
 ```
 
 日常验证不得执行大范围 `MATERIALIZE TTL`；历史策略由受限维护任务按单项目/单表/单月串行处理，进度通过 `GET /api/v1/admin/maintenance-jobs` 查看。
+
+## 拓扑模式与云托管 ClickHouse
+
+OpenRUM 通过 `CLICKHOUSE_TOPOLOGY`（默认 `auto`）与 `CLICKHOUSE_CLUSTER`（默认 `openrum_cluster`）选择 ClickHouse 表结构：
+
+| 拓扑模式 | 表结构 | 适用场景 |
+| --- | --- | --- |
+| `replicated` | `Replicated*MergeTree` 的 `*_local` 表 + `Distributed` 表，带 `ON CLUSTER <CLICKHOUSE_CLUSTER>` | 自建多节点 ClickHouse 集群（配备 Keeper/ZooKeeper 与 shard/replica 宏），或升级已存在 `*_local` 表的存量实例 |
+| `standalone` | 单层标准表（`ReplacingMergeTree` / `AggregatingMergeTree`，表名直接为 `rum_events` 等），无 `ON CLUSTER`、无需 Keeper | 全新单节点 ClickHouse（不部署 Keeper 或 `remote_servers`） |
+| `shared` | 单层云共享存储引擎（`SharedReplacingMergeTree` / `SharedAggregatingMergeTree` / `SharedMergeTree`），无 `ON CLUSTER` 与 `*_local` 转发层 | ClickHouse Cloud 等云托管共享存储 ClickHouse 服务 |
+| `auto`（默认） | 在迁移与服务启动时安全自动探测 | 新装与存量升级的默认推荐值 |
+
+`auto` 模式的探测优先级：
+
+1. 若当前库中已存在 `rum_events_local`，强制保持 `replicated`，确保存量单机或集群实例零破坏升级。
+2. 否则若 `rum_events` 已存在且非 `Distributed` 表，根据其引擎前缀保持 `shared`（`Shared*`）或 `standalone`。
+3. 面对全新空库时：若 `system.clusters` 存在 `CLICKHOUSE_CLUSTER` 则选 `replicated`；否则若 `system.table_engines` 支持 `SharedMergeTree` 则选 `shared`；否则回退 `standalone`。
+
+### 接入 ClickHouse Cloud 或自定义集群名
+
+- **ClickHouse Cloud（`shared`）：** 设置 `CLICKHOUSE_TOPOLOGY=shared`（或保留 `auto`），使用原生 TLS 连接串 `CLICKHOUSE_DSN`（如 `clickhouse://user:password@host:9440/openrum?secure=true`）；若云托管实例限制访问 `system.disks`，将 `OPENRUM_STORAGE_PRESSURE_GUARD_ENABLED=false`（Helm 中为 `config.storagePressure.guardEnabled: false`）。
+- **接入已有自定义集群名：** 设置 `CLICKHOUSE_TOPOLOGY=replicated`（或 `auto`）与 `CLICKHOUSE_CLUSTER=<集群名>`（仅限字母、数字与下划线）。
+- **不要在存量卷上原地切换拓扑：** 已有 `*_local` + `Distributed` 表的存量库需保持 `replicated`，跨拓扑切换应通过新库或备份恢复完成，不能直接修改旧卷的 `CLICKHOUSE_TOPOLOGY`。

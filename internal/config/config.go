@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"openrum/internal/chtopology"
 	"openrum/internal/mailer"
 )
 
@@ -30,6 +31,8 @@ type Config struct {
 	ShutdownTimeout             time.Duration
 	PostgresDSN                 string
 	ClickHouseDSN               string
+	ClickHouseTopology          chtopology.Mode
+	ClickHouseCluster           string
 	KafkaBrokers                []string
 	KafkaEventTopic             string
 	KafkaRetention              time.Duration
@@ -56,6 +59,9 @@ type Config struct {
 	// UpdateCheckEnabled controls whether the API asks GitHub Releases for a newer
 	// Product version. The check never sends Instance or user data.
 	UpdateCheckEnabled bool
+	// AutoMigrate runs idempotent PostgreSQL and ClickHouse migrations during API
+	// startup under the shared PostgreSQL advisory lock before serving traffic.
+	AutoMigrate bool
 	// DocsURL overrides the documentation base URL shown in the Console. When empty,
 	// the API falls back to the GitHub repository homepage (when update checks are enabled).
 	DocsURL string
@@ -104,7 +110,7 @@ var serviceDefaults = map[Service]string{
 }
 
 var serviceRequirements = map[Service][]string{
-	ServiceAPI:      {"POSTGRES_DSN", "CLICKHOUSE_DSN", "KAFKA_BROKERS", "REDIS_ADDR"},
+	ServiceAPI:      {"POSTGRES_DSN", "CLICKHOUSE_DSN", "REDIS_ADDR"},
 	ServiceIngest:   {"POSTGRES_DSN", "KAFKA_BROKERS", "REDIS_ADDR"},
 	ServiceConsumer: {"POSTGRES_DSN", "CLICKHOUSE_DSN", "KAFKA_BROKERS", "REDIS_ADDR"},
 	ServiceWorker:   {"POSTGRES_DSN", "CLICKHOUSE_DSN"},
@@ -196,6 +202,15 @@ func load(service Service, lookup lookupEnv) (Config, error) {
 		return Config{}, err
 	}
 
+	clickHouseTopology, err := chtopology.ParseMode(values("CLICKHOUSE_TOPOLOGY"))
+	if err != nil {
+		return Config{}, err
+	}
+	clickHouseCluster, err := chtopology.ValidateCluster(values("CLICKHOUSE_CLUSTER"))
+	if err != nil {
+		return Config{}, err
+	}
+
 	consumerWorkers := 4
 	if raw := values("OPENRUM_CONSUMER_WORKERS"); raw != "" {
 		consumerWorkers, err = strconv.Atoi(raw)
@@ -217,6 +232,13 @@ func load(service Service, lookup lookupEnv) (Config, error) {
 			return Config{}, fmt.Errorf("OPENRUM_UPDATE_CHECK_ENABLED must be true or false")
 		}
 	}
+	autoMigrate := false
+	if raw := values("OPENRUM_AUTO_MIGRATE"); raw != "" {
+		autoMigrate, err = strconv.ParseBool(raw)
+		if err != nil {
+			return Config{}, fmt.Errorf("OPENRUM_AUTO_MIGRATE must be true or false")
+		}
+	}
 	docsURL := strings.TrimRight(strings.TrimSpace(values("OPENRUM_DOCS_URL")), "/")
 	if docsURL != "" {
 		parsedDocs, parseErr := url.Parse(docsURL)
@@ -233,6 +255,8 @@ func load(service Service, lookup lookupEnv) (Config, error) {
 		ShutdownTimeout:             shutdownTimeout,
 		PostgresDSN:                 values("POSTGRES_DSN"),
 		ClickHouseDSN:               values("CLICKHOUSE_DSN"),
+		ClickHouseTopology:          clickHouseTopology,
+		ClickHouseCluster:           clickHouseCluster,
 		KafkaBrokers:                splitCommaSeparated(values("KAFKA_BROKERS")),
 		KafkaEventTopic:             topic,
 		KafkaRetention:              kafkaRetention,
@@ -257,6 +281,7 @@ func load(service Service, lookup lookupEnv) (Config, error) {
 		SystemSettings:              systemSettings,
 		StoragePressure:             storagePressure,
 		UpdateCheckEnabled:          updateCheckEnabled,
+		AutoMigrate:                 autoMigrate,
 		DocsURL:                     docsURL,
 		SMTP:                        smtpSettings,
 	}, nil
@@ -343,13 +368,28 @@ func loadStoragePressure(values func(string) string) (StoragePressureConfig, err
 // IngestEnvelopeURL is the endpoint the development data generator posts to.
 // It falls back to the public origin, where the bundled reverse proxy already
 // exposes ingest, so a developer running only the API on the host needs no
-// extra configuration.
+// extra configuration. Accepts INGEST_BASE_URL with or without a trailing
+// /ingest prefix.
 func (configuration Config) IngestEnvelopeURL() string {
-	base := configuration.IngestBaseURL
+	base := strings.TrimRight(configuration.IngestBaseURL, "/")
 	if base == "" && configuration.PublicBaseURL != nil {
 		base = strings.TrimRight(configuration.PublicBaseURL.String(), "/") + "/ingest"
+	} else if base != "" && !strings.HasSuffix(base, "/ingest") {
+		base += "/ingest"
 	}
 	return base + "/v1/envelope"
+}
+
+// IngestInternalTestEventURL returns the internal ingest endpoint used by the
+// API to forward synthetic Console test events without talking to Kafka
+// directly. Returns empty when INGEST_BASE_URL is not configured.
+func (configuration Config) IngestInternalTestEventURL() string {
+	base := strings.TrimRight(configuration.IngestBaseURL, "/")
+	if base == "" {
+		return ""
+	}
+	base = strings.TrimSuffix(base, "/ingest")
+	return strings.TrimRight(base, "/") + "/internal/v1/test-event"
 }
 
 // PublicIngestEnvelopeURL is the browser-facing ingest URL embedded in project

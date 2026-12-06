@@ -35,7 +35,7 @@ ClickHouse holds every stored Event in one raw table, `rum_events`, and a set of
 
 | Table | Used for |
 | --- | --- |
-| `rum_events` (`rum_events_local`) | Every Event, including application logs (`event_type = 'log'`, with `log_level`, `log_message`, `log_logger`), `ingest_flags` array and Fingerprint |
+| `rum_events` (`rum_events_local` in `replicated` topology) | Every Event, including application logs (`event_type = 'log'`, with `log_level`, `log_message`, `log_logger`), `ingest_flags` array and Fingerprint |
 | `project_metrics_1m` | Per-minute Project KPIs and overview trends |
 | `performance_metrics_1m` | Per-minute Page View counts and Web Vitals quantiles (`LCP`, `INP`, `CLS`, `FCP`, `TTFB`) |
 | `session_metrics_1h` | Hourly session rollups powering the Sessions list and facets |
@@ -46,7 +46,7 @@ ClickHouse holds every stored Event in one raw table, `rum_events`, and a set of
 | `usage_records`, `usage_metrics_1h` | Per-Project volume shown under Usage |
 | `event_stack_mappings` | Mapped stack frames for errors |
 
-Events expire by the Project's retention policy, and aggregates by their own, so raw data can be shorter-lived than the charts built from it. See [Data lifecycle](/docs/self-hosting/data-lifecycle/) and [ClickHouse runbook](/docs/self-hosting/clickhouse/).
+Events expire by the Project's retention policy, and aggregates by their own, so raw data can be shorter-lived than the charts built from it. ClickHouse can run in `standalone` (single-layer tables, no Keeper), `shared` (ClickHouse Cloud), or `replicated` (`*_local` + `Distributed` with `ON CLUSTER <CLICKHOUSE_CLUSTER>`) mode, selected automatically by `CLICKHOUSE_TOPOLOGY=auto`. See [Data lifecycle](/docs/self-hosting/data-lifecycle/) and [ClickHouse runbook](/docs/self-hosting/clickhouse/).
 
 ## Kafka
 

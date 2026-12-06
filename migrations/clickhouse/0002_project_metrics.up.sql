@@ -1,4 +1,4 @@
-CREATE TABLE IF NOT EXISTS project_metrics_1m_local ON CLUSTER openrum_cluster
+CREATE TABLE IF NOT EXISTS project_metrics_1m{{.LocalSuffix}}{{.OnCluster}}
 (
     project_id UUID,
     bucket DateTime('UTC'),
@@ -27,23 +27,25 @@ CREATE TABLE IF NOT EXISTS project_metrics_1m_local ON CLUSTER openrum_cluster
     cls_samples AggregateFunction(uniqCombined64, Nullable(UUID)),
     latest_received_at AggregateFunction(max, DateTime64(3, 'UTC'))
 )
-ENGINE = ReplicatedAggregatingMergeTree('/clickhouse/tables/{uuid}/{shard}', '{replica}')
+ENGINE = {{.AggregatingEngine}}
 PARTITION BY (toYYYYMM(bucket), project_id)
 ORDER BY (project_id, bucket, environment, release, route, country, browser, device_type)
 TTL bucket + INTERVAL 90 DAY DELETE
 SETTINGS index_granularity = 8192;
+{{- if .Replicated}}
 
-CREATE TABLE IF NOT EXISTS project_metrics_1m ON CLUSTER openrum_cluster
+CREATE TABLE IF NOT EXISTS project_metrics_1m{{.OnCluster}}
 AS project_metrics_1m_local
 ENGINE = Distributed(
-    'openrum_cluster',
+    '{{.Cluster}}',
     currentDatabase(),
     project_metrics_1m_local,
     cityHash64(project_id)
 );
+{{- end}}
 
-CREATE MATERIALIZED VIEW IF NOT EXISTS project_metrics_1m_mv ON CLUSTER openrum_cluster
-TO project_metrics_1m_local
+CREATE MATERIALIZED VIEW IF NOT EXISTS project_metrics_1m_mv{{.OnCluster}}
+TO project_metrics_1m{{.LocalSuffix}}
 AS
 SELECT
     project_id,
@@ -70,11 +72,11 @@ SELECT
     quantileTDigestState(0.75)(if(metric_name = 'CLS', toNullable(metric_value), NULL)) AS cls_p75,
     uniqCombined64State(if(metric_name = 'CLS', toNullable(event_id), NULL)) AS cls_samples,
     maxState(received_at) AS latest_received_at
-FROM rum_events_local
+FROM rum_events{{.LocalSuffix}}
 WHERE NOT has(ingest_flags, 'synthetic')
 GROUP BY project_id, bucket, environment, release, route, country, browser, device_type;
 
-CREATE TABLE IF NOT EXISTS api_metrics_1m_local ON CLUSTER openrum_cluster
+CREATE TABLE IF NOT EXISTS api_metrics_1m{{.LocalSuffix}}{{.OnCluster}}
 (
     project_id UUID,
     bucket DateTime('UTC'),
@@ -94,23 +96,25 @@ CREATE TABLE IF NOT EXISTS api_metrics_1m_local ON CLUSTER openrum_cluster
     duration_p75 AggregateFunction(quantileTDigest(0.75), Float64),
     duration_p95 AggregateFunction(quantileTDigest(0.95), Float64)
 )
-ENGINE = ReplicatedAggregatingMergeTree('/clickhouse/tables/{uuid}/{shard}', '{replica}')
+ENGINE = {{.AggregatingEngine}}
 PARTITION BY (toYYYYMM(bucket), project_id)
 ORDER BY (project_id, bucket, environment, release, route, api_method, api_url_normalized)
 TTL bucket + INTERVAL 90 DAY DELETE
 SETTINGS index_granularity = 8192;
+{{- if .Replicated}}
 
-CREATE TABLE IF NOT EXISTS api_metrics_1m ON CLUSTER openrum_cluster
+CREATE TABLE IF NOT EXISTS api_metrics_1m{{.OnCluster}}
 AS api_metrics_1m_local
 ENGINE = Distributed(
-    'openrum_cluster',
+    '{{.Cluster}}',
     currentDatabase(),
     api_metrics_1m_local,
     cityHash64(project_id)
 );
+{{- end}}
 
-CREATE MATERIALIZED VIEW IF NOT EXISTS api_metrics_1m_mv ON CLUSTER openrum_cluster
-TO api_metrics_1m_local
+CREATE MATERIALIZED VIEW IF NOT EXISTS api_metrics_1m_mv{{.OnCluster}}
+TO api_metrics_1m{{.LocalSuffix}}
 AS
 SELECT
     project_id,
@@ -129,6 +133,6 @@ SELECT
     quantileTDigestState(0.50)(duration_ms) AS duration_p50,
     quantileTDigestState(0.75)(duration_ms) AS duration_p75,
     quantileTDigestState(0.95)(duration_ms) AS duration_p95
-FROM rum_events_local
+FROM rum_events{{.LocalSuffix}}
 WHERE event_type = 'api' AND NOT has(ingest_flags, 'synthetic')
 GROUP BY project_id, bucket, environment, release, route, api_method, api_url_normalized;

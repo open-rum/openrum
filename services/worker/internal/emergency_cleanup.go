@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	"openrum/internal/chtopology"
 	"openrum/internal/metadata"
 )
 
@@ -43,32 +44,34 @@ func (job *EmergencyCleanupJob) RunOne(ctx context.Context) (bool, error) {
 	return true, nil
 }
 
-type ClickHouseEmergencyPartitionCleaner struct{ database *sql.DB }
-
-func NewClickHouseEmergencyPartitionCleaner(database *sql.DB) *ClickHouseEmergencyPartitionCleaner {
-	return &ClickHouseEmergencyPartitionCleaner{database: database}
+type ClickHouseEmergencyPartitionCleaner struct {
+	database *sql.DB
+	topology chtopology.Topology
 }
 
-var emergencyPartitionTables = map[string]struct{}{
-	"event_stack_mappings_local":   {},
-	"behavior_metrics_1m_local":    {},
-	"measurement_metrics_1m_local": {},
-	"performance_metrics_1m_local": {},
-	"session_metrics_1h_local":     {},
-	"usage_metrics_1h_local":       {},
-	"usage_records_local":          {},
-	"api_metrics_1m_local":         {},
-	"issue_metrics_5m_local":       {},
-	"project_metrics_1m_local":     {},
-	"rum_events_local":             {},
+func NewClickHouseEmergencyPartitionCleaner(database *sql.DB, topologies ...chtopology.Topology) *ClickHouseEmergencyPartitionCleaner {
+	topology := chtopology.DefaultReplicated()
+	if len(topologies) > 0 && topologies[0].Mode != "" {
+		topology = topologies[0]
+	}
+	return &ClickHouseEmergencyPartitionCleaner{database: database, topology: topology}
+}
+
+func (cleaner *ClickHouseEmergencyPartitionCleaner) dropPartitionStatement(step metadata.EmergencyCleanupJobStep) (string, error) {
+	if !cleaner.topology.IsAllowedAnalyticsTable(step.Table) || !validEmergencyPartitionID(step.PartitionID) {
+		return "", fmt.Errorf("unsupported emergency cleanup partition")
+	}
+	return fmt.Sprintf("ALTER TABLE %s%s DROP PARTITION ID '%s'",
+		step.Table, cleaner.topology.OnClusterClause(), step.PartitionID), nil
 }
 
 func (cleaner *ClickHouseEmergencyPartitionCleaner) Drop(
 	ctx context.Context,
 	step metadata.EmergencyCleanupJobStep,
 ) error {
-	if _, supported := emergencyPartitionTables[step.Table]; !supported || !validEmergencyPartitionID(step.PartitionID) {
-		return fmt.Errorf("unsupported emergency cleanup partition")
+	statement, err := cleaner.dropPartitionStatement(step)
+	if err != nil {
+		return err
 	}
 	var parts uint64
 	if err := cleaner.database.QueryRowContext(ctx, `SELECT count() FROM system.parts
@@ -79,8 +82,6 @@ func (cleaner *ClickHouseEmergencyPartitionCleaner) Drop(
 	if parts == 0 {
 		return nil
 	}
-	statement := fmt.Sprintf("ALTER TABLE %s ON CLUSTER openrum_cluster DROP PARTITION ID '%s'",
-		step.Table, step.PartitionID)
 	if _, err := cleaner.database.ExecContext(ctx, statement); err != nil {
 		return fmt.Errorf("drop %s partition %s: %w", step.Table, step.PartitionID, err)
 	}

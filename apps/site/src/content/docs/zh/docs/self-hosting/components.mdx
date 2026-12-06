@@ -14,7 +14,7 @@ import { Aside } from "@astrojs/starlight/components";
 | --- | --- | --- |
 | Browser SDK | 在页面里采集事件，并把批次发送给 Ingest | 通过 HTTPS 访问 Ingest |
 | Console Web 服务 | 提供编译后的 Console 静态资源（`deploy/images/nginx.conf`）及 `/health/live`、`/health/ready`、`/metrics`。本地 Compose 会挂载 `deploy/compose/nginx.conf` 一并反代 `/api/`、`/sdk/` 与 `/ingest/`；生产环境由 Caddy 或 Ingress 直接路由 | 静态文件（本地 Compose 下同时反代 API 与 Ingest） |
-| API | Console 与控制面操作、登录、角色校验、`/sdk/*` Browser SDK 脚本分发和分析查询 | PostgreSQL、ClickHouse、Redis、Kafka（仅测试 Event）、可选对象存储 |
+| API | Console 与控制面操作、登录、角色校验、`/sdk/*` Browser SDK 脚本分发和分析查询 | PostgreSQL、ClickHouse、Redis、Ingest（内部测试 Event 转发）、可选对象存储 |
 | Ingest | 接收浏览器发来的事件批次，写入 Kafka | PostgreSQL（Project key 与设置）、Redis、Kafka、可选 ClickHouse（启用存储压力保护时读取 `system.disks`） |
 | Consumer | 把队列里的批次变成已存储的 Event | Kafka、ClickHouse、PostgreSQL（Project 规则）、Redis |
 | Worker | 八类后台任务：堆栈映射、补传重映射、过期上传清理、告警评估、保留清理、紧急清理、项目删除与数据清空 | PostgreSQL、ClickHouse、可选对象存储、可选 Redis（存活心跳） |
@@ -29,7 +29,7 @@ API 是 Console 唯一访问的服务。每个请求都带会话 Cookie 和 CSRF
 - Project、Release、告警和通知渠道的配置
 - 面向实例管理员的实例设置与维护流程
 - 全部分析查询，都在 ClickHouse 上执行
-- **发送测试 Event** 操作：直接把一个合成 Event 发布到 Kafka
+- **发送测试 Event** 操作：通过 `INGEST_BASE_URL` 将合成 Event 转发给 Ingest 的内部端点写入 Kafka，使 API 与 Kafka 可用性完全解耦
 
 API 停掉后没人能使用 Console，但遥测数据仍在进来：Ingest 和 Consumer 不依赖它。
 

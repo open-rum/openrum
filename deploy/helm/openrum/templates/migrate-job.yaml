@@ -43,6 +43,10 @@ spec:
               valueFrom: { secretKeyRef: { name: {{ .Values.config.existingSecret }}, key: {{ .Values.config.secretKeys.postgresDSN }} } }
             - name: CLICKHOUSE_DSN
               valueFrom: { secretKeyRef: { name: {{ .Values.config.existingSecret }}, key: {{ .Values.config.secretKeys.clickhouseDSN }} } }
+            - name: CLICKHOUSE_TOPOLOGY
+              value: {{ .Values.config.clickhouse.topology | quote }}
+            - name: CLICKHOUSE_CLUSTER
+              value: {{ .Values.config.clickhouse.cluster | quote }}
           resources:
             requests: { cpu: 50m, memory: 64Mi }
             limits: { memory: 256Mi }

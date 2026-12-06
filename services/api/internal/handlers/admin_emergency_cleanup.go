@@ -7,12 +7,14 @@ import (
 	"fmt"
 	"net/http"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog"
 
 	"openrum/internal/auth"
+	"openrum/internal/chtopology"
 	"openrum/internal/httpx"
 	"openrum/internal/metadata"
 	"openrum/internal/storagepressure"
@@ -309,11 +311,32 @@ func emergencyCleanupJobToResponse(job metadata.EmergencyCleanupJob) emergencyCl
 type SQLEmergencyCleanupPlanner struct {
 	postgres   *sql.DB
 	clickHouse *sql.DB
+	topology   chtopology.Topology
 	now        func() time.Time
 }
 
-func NewSQLEmergencyCleanupPlanner(postgres, clickHouse *sql.DB) *SQLEmergencyCleanupPlanner {
-	return &SQLEmergencyCleanupPlanner{postgres: postgres, clickHouse: clickHouse, now: time.Now}
+func NewSQLEmergencyCleanupPlanner(postgres, clickHouse *sql.DB, topologies ...chtopology.Topology) *SQLEmergencyCleanupPlanner {
+	topology := chtopology.DefaultReplicated()
+	if len(topologies) > 0 && topologies[0].Mode != "" {
+		topology = topologies[0]
+	}
+	return &SQLEmergencyCleanupPlanner{postgres: postgres, clickHouse: clickHouse, topology: topology, now: time.Now}
+}
+
+func (planner *SQLEmergencyCleanupPlanner) partsQuery() string {
+	tables := planner.topology.AnalyticsTables()
+	quoted := make([]string, len(tables))
+	for index, table := range tables {
+		quoted[index] = "'" + table + "'"
+	}
+	return fmt.Sprintf(`SELECT table,
+		toUInt32(extract(partition, '^\\(([0-9]{6}),')) AS month_key,
+		toUUID(extract(partition, '\\x27([0-9a-f-]{36})\\x27')) AS project_id,
+		partition_id,sum(rows),sum(bytes_on_disk),min(min_time),max(max_time)
+		FROM system.parts
+		WHERE database=currentDatabase() AND active AND table IN (%s)
+		GROUP BY table,partition,partition_id ORDER BY min(min_time),project_id,table`,
+		strings.Join(quoted, ","))
 }
 
 func (planner *SQLEmergencyCleanupPlanner) Plan(
@@ -325,17 +348,7 @@ func (planner *SQLEmergencyCleanupPlanner) Plan(
 	if err != nil {
 		return metadata.EmergencyCleanupPlan{}, err
 	}
-	rows, err := planner.clickHouse.QueryContext(ctx, `SELECT table,
-		toUInt32(extract(partition, '^\\(([0-9]{6}),')) AS month_key,
-		toUUID(extract(partition, '\\x27([0-9a-f-]{36})\\x27')) AS project_id,
-		partition_id,sum(rows),sum(bytes_on_disk),min(min_time),max(max_time)
-		FROM system.parts
-		WHERE database=currentDatabase() AND active AND table IN
-		('event_stack_mappings_local','behavior_metrics_1m_local','measurement_metrics_1m_local',
-		 'performance_metrics_1m_local','session_metrics_1h_local',
-		 'usage_metrics_1h_local','usage_records_local','api_metrics_1m_local',
-		 'issue_metrics_5m_local','project_metrics_1m_local','rum_events_local')
-		GROUP BY table,partition,partition_id ORDER BY min(min_time),project_id,table`)
+	rows, err := planner.clickHouse.QueryContext(ctx, planner.partsQuery())
 	if err != nil {
 		return metadata.EmergencyCleanupPlan{}, fmt.Errorf("list emergency cleanup partitions: %w", err)
 	}

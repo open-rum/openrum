@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"openrum/internal/chtopology"
 )
 
 const emergencyCleanupPreviewTTL = 10 * time.Minute
@@ -23,20 +25,6 @@ var (
 	ErrInvalidEmergencyPreview     = errors.New("invalid or expired emergency cleanup preview")
 	ErrEmergencyCleanupRunning     = errors.New("an emergency cleanup job is already running")
 )
-
-var emergencyCleanupTables = map[string]struct{}{
-	"event_stack_mappings_local":   {},
-	"behavior_metrics_1m_local":    {},
-	"measurement_metrics_1m_local": {},
-	"performance_metrics_1m_local": {},
-	"session_metrics_1h_local":     {},
-	"usage_metrics_1h_local":       {},
-	"usage_records_local":          {},
-	"api_metrics_1m_local":         {},
-	"issue_metrics_5m_local":       {},
-	"project_metrics_1m_local":     {},
-	"rum_events_local":             {},
-}
 
 type EmergencyCleanupStep struct {
 	ProjectID      uuid.UUID `json:"projectId"`
@@ -395,7 +383,7 @@ func validateEmergencyCleanupPlan(plan EmergencyCleanupPlan) error {
 	seen := make(map[string]struct{}, len(plan.Steps))
 	var estimated uint64
 	for _, step := range plan.Steps {
-		_, supported := emergencyCleanupTables[step.Table]
+		supported := chtopology.IsKnownAnalyticsStorageTable(step.Table)
 		monthEnd, validMonth := emergencyCleanupMonthEnd(step.Month)
 		key := step.Table + ":" + step.PartitionID
 		if !supported || step.ProjectID == uuid.Nil || strings.TrimSpace(step.ProjectName) == "" ||

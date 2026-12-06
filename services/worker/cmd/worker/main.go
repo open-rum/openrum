@@ -9,6 +9,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	"github.com/rs/zerolog"
 
+	"openrum/internal/chtopology"
 	"openrum/internal/config"
 	openrumcrypto "openrum/internal/crypto"
 	"openrum/internal/httpx"
@@ -37,6 +38,12 @@ func registerWorker(ctx context.Context, _ *httpx.Router, configuration config.C
 	clickHouse, err := migrate.OpenClickHouse(configuration.ClickHouseDSN)
 	if err != nil {
 		_ = database.Close()
+		return nil, err
+	}
+	clickHouseTopology, err := chtopology.Resolve(connectCtx, clickHouse, configuration.ClickHouseTopology, configuration.ClickHouseCluster)
+	if err != nil {
+		_ = database.Close()
+		_ = clickHouse.Close()
 		return nil, err
 	}
 	// Channel configs and the managed object storage secret are sealed with the
@@ -73,12 +80,12 @@ func registerWorker(ctx context.Context, _ *httpx.Router, configuration config.C
 	if storage.State() == sourcemap.StorageNotConfigured {
 		logger.Info().Msg("object storage is not configured; source map processing is paused until it is")
 	}
-	deletionJob := worker.NewProjectDeletionJob(worker.NewPostgresProjectDeletionStore(database), worker.NewClickHouseProjectDeleter(clickHouse), storage)
-	dataPurgeJob := worker.NewProjectDataPurgeJob(worker.NewPostgresProjectDataPurgeStore(database), worker.NewClickHouseProjectDeleter(clickHouse), storage)
-	retentionJob := worker.NewRetentionCleanupJob(metadata.NewMaintenanceJobRepository(database), worker.NewClickHouseRetentionCleaner(clickHouse))
+	deletionJob := worker.NewProjectDeletionJob(worker.NewPostgresProjectDeletionStore(database), worker.NewClickHouseProjectDeleter(clickHouse, clickHouseTopology), storage)
+	dataPurgeJob := worker.NewProjectDataPurgeJob(worker.NewPostgresProjectDataPurgeStore(database), worker.NewClickHouseProjectDeleter(clickHouse, clickHouseTopology), storage)
+	retentionJob := worker.NewRetentionCleanupJob(metadata.NewMaintenanceJobRepository(database), worker.NewClickHouseRetentionCleaner(clickHouse, clickHouseTopology))
 	emergencyCleanupJob := worker.NewEmergencyCleanupJob(
 		metadata.NewEmergencyCleanupRepository(database),
-		worker.NewClickHouseEmergencyPartitionCleaner(clickHouse),
+		worker.NewClickHouseEmergencyPartitionCleaner(clickHouse, clickHouseTopology),
 	)
 	mapper := sourcemap.NewMapper(sourcemap.NewArtifactCatalog(database), storage, sourcemap.NewCache(256<<20))
 	mappings := worker.NewClickHouseMappings(clickHouse)

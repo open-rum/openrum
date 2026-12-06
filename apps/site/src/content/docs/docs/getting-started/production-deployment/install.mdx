@@ -83,6 +83,11 @@ Complete [Deployment preparation](/docs/getting-started/production-deployment/) 
      kafkaBrokers: kafka-0:9092,kafka-1:9092,kafka-2:9092
      # Replace with the actual Ingress proxy range you operate.
      ingestTrustedProxies: "10.42.0.0/16"
+     # Optional: defaults to topology: auto and cluster: openrum_cluster.
+     # Use topology: shared for ClickHouse Cloud, or set cluster for an existing Replicated cluster.
+     # clickhouse:
+     #   topology: shared
+     #   cluster: openrum_cluster
 
    # Optional: idempotently create rum-events-v1 and rum-events-v1.dlq on first install
    # when your Kafka cluster accepts in-cluster topic creation without custom client auth.

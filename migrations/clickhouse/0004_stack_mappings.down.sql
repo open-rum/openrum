@@ -1,2 +1,4 @@
-DROP TABLE IF EXISTS event_stack_mappings ON CLUSTER openrum_cluster SYNC;
-DROP TABLE IF EXISTS event_stack_mappings_local ON CLUSTER openrum_cluster SYNC;
+{{- if .Replicated}}
+DROP TABLE IF EXISTS event_stack_mappings{{.OnCluster}} SYNC;
+{{- end}}
+DROP TABLE IF EXISTS event_stack_mappings{{.LocalSuffix}}{{.OnCluster}} SYNC;

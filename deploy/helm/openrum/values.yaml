@@ -79,6 +79,12 @@ config:
   # Leave empty to derive https://<ingress.host> automatically when ingress.enabled is true.
   # Set explicitly when using a non-Ingress gateway or a different external origin.
   publicBaseURL: ""
+  clickhouse:
+    # "auto" (default), "standalone", "replicated", or "shared" (ClickHouse Cloud).
+    # "auto" preserves existing *_local tables as replicated on upgrades.
+    topology: auto
+    # Cluster name used in ON CLUSTER clauses when topology is "replicated" (or detected by "auto").
+    cluster: openrum_cluster
   kafkaBrokers: kafka.example.svc:9092
   kafkaEventTopic: rum-events-v1
   # Must match the broker topic retention used to calculate remaining drain time.

@@ -9,12 +9,9 @@ description: 安全升级 OpenRUM 服务、Schema 与依赖。
 
 ## 兼容性契约
 
-OpenRUM 在应用 Pod 滚动前，通过 Helm `pre-install,pre-upgrade` Job 执行 PostgreSQL 与
-ClickHouse 迁移。常规 Release 的迁移必须 Expand First：只增加列/表，Reader 同时兼容 N-1 与 N；
-破坏性清理至少延后一个 Release。
+在 Kubernetes 下，OpenRUM 在应用 Pod 滚动前通过 Helm `pre-install,pre-upgrade` Job 执行 PostgreSQL 与 ClickHouse 迁移（`OPENRUM_AUTO_MIGRATE` 保持 `false`）。单机生产 Docker Compose 默认在 `api` 上开启 `OPENRUM_AUTO_MIGRATE=true`，由 `api` 在提供 HTTP 服务前自动完成迁移，并让 `ingest`、`consumer`、`worker` 等待 `api` 就绪。常规 Release 的迁移必须 Expand First：只增加列/表，Reader 同时兼容 N-1 与 N；破坏性清理至少延后一个 Release。
 
-迁移 Job 幂等并受数据库 Advisory Lock 保护；失败会在 Deployment 变化前中止升级。镜像必须提供
-`/bin/sh`，五秒 `preStop` 用于端点摘除和在途请求排空。
+无论是迁移 Job 还是 `OPENRUM_AUTO_MIGRATE`，均保证幂等，并在同一把 PostgreSQL 咨询锁（Advisory Lock）内串行执行 PostgreSQL 与 ClickHouse DDL；迁移失败会中止发布，避免下游服务带着不兼容 Schema 启动。镜像必须提供 `/bin/sh`，五秒 `preStop` 用于端点摘除和在途请求排空。
 
 ## N-1 到 N
 
@@ -32,17 +29,17 @@ helm upgrade openrum oci://ghcr.io/open-rum/charts/openrum --version X.Y.Z --nam
 ## 跨多版本升级与依赖兼容
 
 - **谨慎跨版本跳跃。** OpenRUM 的滚动兼容契约覆盖 `N-1 → N`。跨越多个小版本或大版本时，请逐一阅读所有中间版本的发布说明，确认是否存在破坏性变更、配置项更名（例如 `config.redisAddress` → `redis.external.address`）或新增物化视图。如任一中间版本声明了非兼容迁移或配置移除，应分步升级而非一步跨越。
-- **升级应用前核对依赖基线。** 确认集群与数据存储仍满足目标版本支持的基线：Kubernetes `>= 1.28`、PostgreSQL `16`、ClickHouse `25.8`（含 `openrum_cluster` 与 Keeper/ZooKeeper）、Kafka `4.x`（KRaft）与 Redis `7.2`。外部数据存储的升级应安排在与 OpenRUM 应用升级独立的维护窗口中，便于隔离回归问题。
+- **升级应用前核对依赖基线。** 确认集群与数据存储仍满足目标版本支持的基线：Kubernetes `>= 1.28`、PostgreSQL `16`、ClickHouse `25.8`（支持单节点 `standalone`、ClickHouse Cloud `shared` 或带 Keeper/ZooKeeper 的 `replicated` 集群，见 [ClickHouse 拓扑模式](/zh/docs/self-hosting/clickhouse/#拓扑模式与云托管-clickhouse)）、Kafka `4.x`（KRaft）与 Redis `7.2`。外部数据存储的升级应安排在与 OpenRUM 应用升级独立的维护窗口中，便于隔离回归问题。
 - **单机 Docker 升级**需要停机维护窗口，操作步骤见[生产 Docker 运维](/zh/docs/self-hosting/docker-operations/#升级)。
 
 ## 物化视图迁移与历史数据回填
 
 部分版本会新增 ClickHouse 物化视图和汇总表（例如 `performance_metrics_1m`、`session_metrics_1h`），让高频控制台查询不再直接扫描原始 `rum_events`。升级存量实例时需注意以下四点：
 
-1. **必须先完成迁移，再启动新版 API**：Helm 通过 `pre-upgrade` Job 自动保证顺序；单机 Docker Compose 部署必须先停止应用并执行 `migrate`，再启动新版 `api` 容器，否则读取新汇总表的页面会直接报错。
-2. **新建物化视图只捕获增量写入**：ClickHouse 不会自动把 `rum_events_local` 中已有历史数据回填到新汇总表。升级刚完成时，受影响页面（如 **Performance** 或 **Sessions**）在升级时间点之前的历史窗口会显示为空，升级后的新流量会正常进入图表和列表。
-3. **如需历史数据连续，按时间窗分批回填**：先确认 ClickHouse 磁盘余量充足（新增汇总表通常会带来相对存量 `rum_events_local` 约 30%–40% 的额外占用），确认迁移已生效后，再按天或按小时分批执行一次性 `INSERT INTO <rollup>_local SELECT ... FROM rum_events_local WHERE timestamp >= ... AND timestamp < ...`，避免单次大查询打满内存；`SELECT` 中保留 `max(aggregate_expires_at)` 以沿用各项目现有的聚合保留策略。
-4. **ClickHouse 服务端配置变更需重启生效**：如果目标版本同时更新了 ClickHouse 服务端配置（例如 `openrum-cluster.xml` 中的内存护栏与系统日志开关），请在维护窗口重启 ClickHouse 节点使其生效。
+1. **必须先完成迁移，再对外提供新版 API**：Helm 通过 `pre-upgrade` Job 自动保证顺序；单机 Docker Compose 在 `api` 开启 `OPENRUM_AUTO_MIGRATE=true`，由 `api` 在就绪前自动完成迁移并由下游服务等待其健康；关闭了自动迁移的自定义部署则需先运行 `/app/migrate up all` 再启动新版 `api`。
+2. **新建物化视图只捕获增量写入**：ClickHouse 不会自动把 `rum_events`（`replicated` 模式下为 `rum_events_local`）中已有历史数据回填到新汇总表。升级刚完成时，受影响页面（如 **Performance** 或 **Sessions**）在升级时间点之前的历史窗口会显示为空，升级后的新流量会正常进入图表和列表。
+3. **如需历史数据连续，按时间窗分批回填**：先确认 ClickHouse 磁盘余量充足（新增汇总表通常会带来相对存量原始事件约 30%–40% 的额外占用），确认迁移已生效后，再按天或按小时分批执行一次性 `INSERT INTO <rollup> SELECT ... FROM rum_events WHERE timestamp >= ... AND timestamp < ...`（`replicated` 模式下在各分片改用 `*_local` 表名），避免单次大查询打满内存；`SELECT` 中保留 `max(aggregate_expires_at)` 以沿用各项目现有的聚合保留策略。
+4. **ClickHouse 服务端配置变更需重启生效**：如果目标版本同时更新了 ClickHouse 服务端配置（例如 `openrum-cluster.xml` 或 `openrum-standalone.xml` 中的内存护栏与系统日志开关），请在维护窗口重启 ClickHouse 节点使其生效。
 
 ## 应用回滚
 

@@ -20,6 +20,7 @@ appliesTo: Alpha
 | `PUBLIC_BASE_URL` | 所有服务 | — | 用户打开控制台的地址，绝对 URL，例如 `https://rum.example.com`。生产环境必须是 HTTPS。 |
 | `OPENRUM_UPDATE_CHECK_ENABLED` | 否 | `true` | 为 `true` 时，API 会向 GitHub Releases 查询是否有更新的 Product 版本（`v*`）以便实例管理员看到升级提示，并在 `OPENRUM_DOCS_URL` 留空时读取仓库主页作为文档地址。请求只带标准 `Accept` 与 `User-Agent: openrum/<version>`，不发送任何实例或用户数据。隔离网络或策略禁止外联时设为 `false`。离线或限流时静默降级。 |
 | `OPENRUM_DOCS_URL` | 否 | 空 | 控制台文档入口跳转的基础地址（例如 `https://openrum.netlify.app/docs` 或自建文档地址）。留空且 `OPENRUM_UPDATE_CHECK_ENABLED` 为 `true` 时，API 会自动拉取 OpenRUM GitHub 仓库配置的主页地址并缓存。 |
+| `OPENRUM_AUTO_MIGRATE` | 否 | `false` | 为 `true` 时，`api` 会在提供 HTTP 服务前在共享 PostgreSQL 咨询锁内自动执行幂等的 PostgreSQL 与 ClickHouse 迁移（失败则非零退出）。单机生产 Docker Compose 默认开启，实现单命令升级；Kubernetes 部署应保持 `false`，继续由 Helm pre-install/pre-upgrade Job 执行迁移。 |
 
 ## 数据库与队列
 
@@ -29,7 +30,9 @@ appliesTo: Alpha
 | --- | --- | --- | --- |
 | `POSTGRES_DSN` | 所有服务 | — | 控制面（账号、项目、规则）使用的 PostgreSQL 连接串。密码中的特殊字符需要 URL 编码。 |
 | `CLICKHOUSE_DSN` | `api`、`consumer`、`worker`，以及启用 `OPENRUM_STORAGE_PRESSURE_GUARD_ENABLED=true` 时的 `ingest` | — | 事件、聚合结果以及（启用存储压力保护时供 `ingest` 读取）磁盘容量探测使用的 ClickHouse 连接串，例如 `clickhouse://user:password@host:9000/openrum`。 |
-| `KAFKA_BROKERS` | `api`、`ingest`、`consumer` | — | 以逗号分隔的 Kafka broker 地址，服务必须能访问到。 |
+| `CLICKHOUSE_TOPOLOGY` | 否 | `auto` | ClickHouse 表拓扑：`auto`、`standalone`、`replicated` 或 `shared`（ClickHouse Cloud）。`auto` 检测到存量 `*_local` 表时会保持 `replicated` 兼容升级；否则在 `system.clusters` 存在 `CLICKHOUSE_CLUSTER` 时选 `replicated`，支持 `SharedMergeTree` 时选 `shared`，否则回退 `standalone`。 |
+| `CLICKHOUSE_CLUSTER` | 否 | `openrum_cluster` | 当 `CLICKHOUSE_TOPOLOGY` 解析为 `replicated` 时，用于 `ON CLUSTER` DDL 与清理语句的集群名，仅允许字母、数字与下划线。 |
+| `KAFKA_BROKERS` | `ingest`、`consumer` | — | 以逗号分隔的 Kafka broker 地址，供 `ingest` 与 `consumer` 连接。`api` 不再强依赖该变量，而是默认经由 `INGEST_BASE_URL` 向 `ingest` 转发测试事件。 |
 | `KAFKA_EVENT_TOPIC` | 否 | `rum-events-v1` | 承载事件、从 Ingest 流向 Consumer 的 topic。 |
 | `OPENRUM_KAFKA_RETENTION_DURATION` | 否 | `168h` | 你在 Kafka 事件 topic 上配置的保留期，至少 `1h`。用来估算 Consumer 还剩多少时间排空积压。 |
 | `REDIS_ADDR` | `api`、`ingest`、`consumer` | — | Redis 地址（`host:port`），用于配额、状态和缓存。在 `worker` 上为可选配置，用于写入供控制台展示的 Worker 心跳。 |
@@ -55,7 +58,7 @@ Ingest 如何判断调用方是谁、访客来自哪里。
 | `INGEST_TRUSTED_PROXIES` | 否 | 空 | 以逗号分隔的 CIDR 或地址，指明 Ingest 前面的代理。留空时限流按 socket 对端计数，共享代理后面的所有调用方会被算作同一个。填写后只读取来自这些对端的 `X-Forwarded-For`。切勿放宽到公网。 |
 | `GEO_COUNTRY_HEADER` | 否 | 空 | 由边缘代理写入访客国家的 header，例如 `CF-IPCountry`。留空时不解析国家，统一存为 `ZZ`。 |
 | `GEO_TRUSTED_PROXIES` | 设置 `GEO_COUNTRY_HEADER` 时 | 空 | 以逗号分隔的 CIDR 或地址，只有它们转发的国家 header 才被信任。切勿放宽到公网。 |
-| `INGEST_BASE_URL` | 否 | `PUBLIC_BASE_URL` + `/ingest` | 开发数据生成器使用的 Ingest 地址。只有 Ingest 不在公开域名下时才需要设置。 |
+| `INGEST_BASE_URL` | 否 | `PUBLIC_BASE_URL` + `/ingest` | `api` 向 `ingest` 内部端点转发控制台测试事件（避免 `api` 直连 Kafka）以及开发数据生成器使用的 Ingest 地址。推荐指向内网 Ingest 地址（例如 `http://ingest:8081/ingest`）。 |
 
 ## Consumer
 
