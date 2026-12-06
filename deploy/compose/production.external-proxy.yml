@@ -3,26 +3,16 @@
 # TLS on ports 80/443 and forwards all traffic to one loopback port:
 #   docker compose --env-file .env.production -f production.compose.yml -f production.external-proxy.yml up -d
 #
-# Disables the bundled Caddy service (edge), exposes the unified web gateway
-# (serving /, /api/, /sdk/, /ingest/) on 127.0.0.1:${OPENRUM_HTTP_PORT:-8080},
-# assigns web a fixed IP on the edge network, and automatically prepends that IP
-# to INGEST_TRUSTED_PROXIES alongside any external proxy CIDRs in .env.production.
+# Disables the bundled Caddy service (edge) and binds the All-in-One openrum
+# container (serving /, /api/, /sdk/, and /ingest/) directly to
+# 127.0.0.1:${OPENRUM_HTTP_PORT:-8080} with no extra proxy hop.
 services:
   edge:
     profiles:
       - bundled-tls
 
-  web:
+  openrum:
     ports:
       - "127.0.0.1:${OPENRUM_HTTP_PORT:-8080}:8080"
-    networks:
-      edge:
-        ipv4_address: ${OPENRUM_WEB_IP:-172.30.77.11}
-
-  api:
     environment:
-      INGEST_TRUSTED_PROXIES: ${OPENRUM_WEB_IP:-172.30.77.11}${INGEST_TRUSTED_PROXIES:+,${INGEST_TRUSTED_PROXIES}}
-
-  ingest:
-    environment:
-      INGEST_TRUSTED_PROXIES: ${OPENRUM_WEB_IP:-172.30.77.11}${INGEST_TRUSTED_PROXIES:+,${INGEST_TRUSTED_PROXIES}}
+      INGEST_TRUSTED_PROXIES: ${INGEST_TRUSTED_PROXIES:-}

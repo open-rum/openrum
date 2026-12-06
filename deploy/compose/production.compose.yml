@@ -11,6 +11,7 @@ x-application-env: &application-env
   CLICKHOUSE_DSN: clickhouse://openrum:${CLICKHOUSE_PASSWORD:?Set CLICKHOUSE_PASSWORD in .env.production}@clickhouse:9000/openrum
   CLICKHOUSE_TOPOLOGY: ${CLICKHOUSE_TOPOLOGY:-auto}
   CLICKHOUSE_CLUSTER: ${CLICKHOUSE_CLUSTER:-openrum_cluster}
+  KAFKA_BROKERS: kafka:19092
   KAFKA_EVENT_TOPIC: rum-events-v1
   OPENRUM_KAFKA_RETENTION_DURATION: ${OPENRUM_KAFKA_RETENTION_DURATION:-168h}
   OPENRUM_CONSUMER_WORKERS: ${OPENRUM_CONSUMER_WORKERS:-4}
@@ -19,8 +20,8 @@ x-application-env: &application-env
   INGEST_TRUSTED_PROXIES: ${INGEST_TRUSTED_PROXIES:-${OPENRUM_EDGE_IP:-172.30.77.10}}
   GEO_COUNTRY_HEADER: ${GEO_COUNTRY_HEADER:-}
   GEO_TRUSTED_PROXIES: ${GEO_TRUSTED_PROXIES:-}
-  INGEST_BASE_URL: http://ingest:8081/ingest
   SHUTDOWN_TIMEOUT: 45s
+  OPENRUM_AUTO_MIGRATE: ${OPENRUM_AUTO_MIGRATE:-true}
   OPENRUM_UPDATE_CHECK_ENABLED: ${OPENRUM_UPDATE_CHECK_ENABLED:-true}
   OPENRUM_DOCS_URL: ${OPENRUM_DOCS_URL:-}
   OPENRUM_STORAGE_PRESSURE_GUARD_ENABLED: ${OPENRUM_STORAGE_PRESSURE_GUARD_ENABLED:-true}
@@ -47,15 +48,9 @@ x-application-env: &application-env
   SMTP_USERNAME: ${SMTP_USERNAME:-}
   SMTP_PASSWORD: ${SMTP_PASSWORD:-}
   SMTP_FROM: ${SMTP_FROM:-}
-
-x-app-service: &app-service
-  image: ${OPENRUM_IMAGE:?Set OPENRUM_IMAGE in .env.production}
-  pull_policy: ${OPENRUM_PULL_POLICY:-missing}
-  restart: unless-stopped
-  init: true
-  stop_grace_period: 1m
-  networks: [data]
-  logging: *log-config
+  OPENRUM_ALLOW_MANAGED_SECRETS: ${OPENRUM_ALLOW_MANAGED_SECRETS:-}
+  OPENRUM_MASTER_KEY: ${OPENRUM_MASTER_KEY:-}
+  OPENRUM_MASTER_KEY_ID: ${OPENRUM_MASTER_KEY_ID:-v1}
 
 services:
   postgres:
@@ -168,19 +163,20 @@ services:
       timeout: 3s
       retries: 20
 
-  api:
-    <<: *app-service
-    command: [/app/api]
-    environment:
-      <<: *application-env
-      OPENRUM_AUTO_MIGRATE: ${OPENRUM_AUTO_MIGRATE:-true}
-      OPENRUM_ALLOW_MANAGED_SECRETS: ${OPENRUM_ALLOW_MANAGED_SECRETS:-}
-      OPENRUM_MASTER_KEY: ${OPENRUM_MASTER_KEY:-}
-      OPENRUM_MASTER_KEY_ID: ${OPENRUM_MASTER_KEY_ID:-v1}
+  openrum:
+    image: ${OPENRUM_IMAGE:?Set OPENRUM_IMAGE in .env.production}
+    pull_policy: ${OPENRUM_PULL_POLICY:-missing}
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 1m
+    logging: *log-config
+    command: [/app/openrum-server]
+    environment: *application-env
     networks: [edge, data]
     depends_on:
       postgres: { condition: service_healthy }
       clickhouse: { condition: service_healthy }
+      kafka-init: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
     healthcheck:
       test: [CMD, wget, --spider, -q, http://127.0.0.1:8080/health/ready]
@@ -188,71 +184,6 @@ services:
       timeout: 3s
       retries: 30
       start_period: 30s
-
-  ingest:
-    <<: *app-service
-    command: [/app/ingest]
-    environment:
-      <<: *application-env
-      KAFKA_BROKERS: kafka:19092
-    networks: [edge, data]
-    depends_on:
-      api: { condition: service_healthy }
-      kafka-init: { condition: service_completed_successfully }
-      redis: { condition: service_healthy }
-    healthcheck:
-      test: [CMD, wget, --spider, -q, http://127.0.0.1:8081/health/ready]
-      interval: 5s
-      timeout: 3s
-      retries: 20
-
-  consumer:
-    <<: *app-service
-    command: [/app/consumer]
-    environment:
-      <<: *application-env
-      KAFKA_BROKERS: kafka:19092
-    depends_on:
-      api: { condition: service_healthy }
-      kafka-init: { condition: service_completed_successfully }
-      redis: { condition: service_healthy }
-    healthcheck:
-      test: [CMD, wget, --spider, -q, http://127.0.0.1:8082/health/ready]
-      interval: 5s
-      timeout: 3s
-      retries: 20
-
-  worker:
-    <<: *app-service
-    command: [/app/worker]
-    environment:
-      <<: *application-env
-      # Console-managed object storage is sealed with the master key; the worker needs
-      # it to symbolicate source maps and to delete artifacts with the project.
-      OPENRUM_ALLOW_MANAGED_SECRETS: ${OPENRUM_ALLOW_MANAGED_SECRETS:-}
-      OPENRUM_MASTER_KEY: ${OPENRUM_MASTER_KEY:-}
-      OPENRUM_MASTER_KEY_ID: ${OPENRUM_MASTER_KEY_ID:-v1}
-    depends_on:
-      api: { condition: service_healthy }
-    healthcheck:
-      test: [CMD, wget, --spider, -q, http://127.0.0.1:8083/health/ready]
-      interval: 5s
-      timeout: 3s
-      retries: 20
-
-  web:
-    <<: *app-service
-    command: [/app/web]
-    networks: [edge]
-    volumes: [./nginx.conf:/app/nginx.conf:ro]
-    depends_on:
-      api: { condition: service_healthy }
-      ingest: { condition: service_healthy }
-    healthcheck:
-      test: [CMD, wget, --spider, -q, http://127.0.0.1:8080/health/ready]
-      interval: 5s
-      timeout: 3s
-      retries: 20
 
   edge:
     image: caddy:2.11.4-alpine
@@ -272,9 +203,7 @@ services:
       edge:
         ipv4_address: ${OPENRUM_EDGE_IP:-172.30.77.10}
     depends_on:
-      api: { condition: service_healthy }
-      ingest: { condition: service_healthy }
-      web: { condition: service_healthy }
+      openrum: { condition: service_healthy }
 
 networks:
   edge:

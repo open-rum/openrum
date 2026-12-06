@@ -31,6 +31,7 @@ ARG COMMIT=unknown
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     export CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" && \
     go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/api ./services/api/cmd/api && \
+    go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/openrum-server ./cmd/openrum-server && \
     go build -trimpath -ldflags="-s -w" -o /out/ingest ./services/ingest/cmd/ingest && \
     go build -trimpath -ldflags="-s -w" -o /out/consumer ./services/consumer/cmd/consumer && \
     go build -trimpath -ldflags="-s -w" -o /out/worker ./services/worker/cmd/worker && \

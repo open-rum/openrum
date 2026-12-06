@@ -150,7 +150,7 @@ jobs:
         run: |
           docker pull "ghcr.io/open-rum/openrum:${{ needs.prepare.outputs.version }}"
           docker run --rm --entrypoint /bin/sh "ghcr.io/open-rum/openrum:${{ needs.prepare.outputs.version }}" -ec \
-            'test -x /app/api && test -x /app/ingest && test -x /app/consumer && test -x /app/worker && test -x /app/migrate && test -x /app/web'
+            'test -x /app/openrum-server && test -x /app/api && test -x /app/ingest && test -x /app/consumer && test -x /app/worker && test -x /app/migrate && test -x /app/web'
       - name: Publish and verify OCI Helm chart
         run: |
           helm push "release-artifacts/openrum-${{ needs.prepare.outputs.version }}.tgz" oci://ghcr.io/open-rum/charts

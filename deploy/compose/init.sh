@@ -183,7 +183,7 @@ if [ -z "$DOMAIN" ]; then
     if [ "$PROXY_SET" -eq 0 ]; then
       printf 'Reverse proxy mode:\n'
       printf '  1) Bundled Caddy with automatic HTTPS on ports 80/443 [default]\n'
-      printf '  2) External reverse proxy (publish unified gateway on 127.0.0.1:8080)\n'
+      printf '  2) External reverse proxy (publish openrum on 127.0.0.1:8080)\n'
       printf 'Select [1/2]: '
       IFS= read -r proxy_choice || true
       case "$proxy_choice" in
