@@ -62,9 +62,9 @@ OpenRUM 在[基准测试与方法](/zh/docs/reference/benchmarks/)公布了单�
 
 | 测量项 | 已发布单机合成基线 | 证据 |
 | --- | --- | --- |
-| 零积压安全水位（`10,000/s`，180 s） | **10,000 events/s**（约 8.64 亿/天，`BATCH_SIZE=50` 下 200 envelopes/s）+ **10 QPS**：1,800,050 条事件，Ingest P95 `90.65 ms`，Query P95 `270.98 ms`，0% 失败，`0.23 s` 追平，ClickHouse 内存均 `3.08` / 峰 `4.21 GiB` | [实测结果](/zh/docs/reference/benchmarks/#实测结果) |
-| 近稳态上限（`12,000/s`，180 s） | **12,000 events/s**（约 10.4 亿/天）+ **10 QPS**：2,160,000 条事件，Ingest P95 `93.93 ms`，Query P95 `239.96 ms`，0% 失败，`1.40 s` 追平，末分钟入库 `11,948 rows/s` | [实测结果](/zh/docs/reference/benchmarks/#实测结果) |
-| Kafka 缓冲洪峰验证（`15,000/s`，180 s） | **15,000 events/s**（约 13.0 亿/天）+ **10 QPS**：2,700,050 条事件，末分钟入库平台约 `13,000 rows/s`，`12.63 s` 追平，**0 丢数、0 OOM、0 重启，Query P95 `292.62 ms`** | [实测结果](/zh/docs/reference/benchmarks/#实测结果) |
+| 零积压安全水位（`10,000/s`，180 s） | **10,000 events/s**（约 8.64 亿/天，`BATCH_SIZE=50` 下 200 envelopes/s）+ **10 QPS**：1,800,050 条事件，Ingest P95 `56.09 ms`，Query P95 `127.33 ms`，0% 失败，`0.07 s` 追平，ClickHouse 内存均 `1.92` / 峰 `2.33 GiB` | [实测结果](/zh/docs/reference/benchmarks/#实测结果) |
+| 近稳态上限（`12,000/s`，180 s） | **12,000 events/s**（约 10.4 亿/天）+ **10 QPS**：2,160,000 条事件，Ingest P95 `88.87 ms`，Query P95 `155.49 ms`，0% 失败，`2.24 s` 追平，末分钟入库 `11,929 rows/s` | [实测结果](/zh/docs/reference/benchmarks/#实测结果) |
+| Kafka 缓冲洪峰验证（`15,000/s`，180 s） | **15,000 events/s**（约 13.0 亿/天）+ **10 QPS**：2,700,050 条事件，末分钟入库 `14,955 rows/s`，`13.14 s` 追平，**0 丢数、0 OOM、0 重启，Query P95 `181.07 ms`** | [实测结果](/zh/docs/reference/benchmarks/#实测结果) |
 | ClickHouse 每事件存储字节 | 取决于实际负载（随 URL、堆栈、属性长度及压缩比变化） | 请以实际保留样本实测 |
 | 每小时流量所需 Kafka 保留量 | 取决于实际负载（按实测 Envelope 字节速率 × 停机缓冲时长估算） | 请以实际流量实测 |
 

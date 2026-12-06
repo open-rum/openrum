@@ -90,7 +90,7 @@ const copy = zh
       whyTitle: "架构与性能",
       whyLead: "高并发架构原生支持水平扩展，满足中大型团队的增长所需。",
       numbersNote:
-        "8C16G 单机 10,000/s 混合压测（180 s + 10 QPS）：写入 180 万条事件 · 写入 P95 91 ms · 查询 P95 271 ms · 追平 0.23 s · 0 失败 · 0 OOM",
+        "8C16G 单机 10,000/s 混合压测（180 s + 10 QPS）：写入 180 万条事件 · 写入 P95 56.1 ms · 查询 P95 127.3 ms · 追平 0.07 s · 0 失败 · 0 OOM",
       numbers: [
         {
           value: "10,000",
@@ -107,11 +107,11 @@ const copy = zh
           label: "高峰丢数 · Kafka 缓冲兜底",
         },
         {
-          value: "271",
-          target: 271,
+          value: "< 150",
+          target: undefined,
           unit: "ms",
           tone: "query",
-          label: "10k/s 读写并发查询 P95 · 追平 0.23 s",
+          label: "10k/s 并发查询 P95（实测 127.3 ms）· 追平 0.07 s",
         },
       ],
       points: [
@@ -199,7 +199,7 @@ const copy = zh
       whyLead:
         "High-concurrency architecture with horizontal scaling, built to grow with mid-to-large teams.",
       numbersNote:
-        "8C16G single-host load test at 10,000/s (180 s + 10 QPS): 1.80M events written · Ingest P95 91 ms · Query P95 271 ms · 0.23 s catch-up · 0 failures · 0 OOM",
+        "8C16G single-host load test at 10,000/s (180 s + 10 QPS): 1.80M events written · Ingest P95 56.1 ms · Query P95 127.3 ms · 0.07 s catch-up · 0 failures · 0 OOM",
       numbers: [
         {
           value: "10,000",
@@ -216,11 +216,11 @@ const copy = zh
           label: "Dropped at peak · Kafka buffered",
         },
         {
-          value: "271",
-          target: 271,
+          value: "< 150",
+          target: undefined,
           unit: "ms",
           tone: "query",
-          label: "Query P95 at 10k/s · 0.23 s catch-up",
+          label: "Query P95 at 10k/s (127.3 ms actual) · 0.07 s catch-up",
         },
       ],
       points: [

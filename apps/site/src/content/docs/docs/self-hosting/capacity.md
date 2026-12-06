@@ -61,9 +61,9 @@ OpenRUM publishes single-host synthetic benchmark runs in [Benchmarks and method
 
 | Measurement | Published single-host synthetic baseline | Evidence |
 | --- | --- | --- |
-| Zero-backlog safe tier (`10,000/s`, 180 s) | **10,000 events/s** (~864M/day, 200 envelopes/s at `BATCH_SIZE=50`) + **10 QPS**: 1,800,050 events, Ingest P95 `90.65 ms`, Query P95 `270.98 ms`, 0% failures, `0.23 s` catch-up, ClickHouse RAM avg `3.08` / peak `4.21 GiB` | [Benchmarks](/docs/reference/benchmarks/#benchmark-results) |
-| Near-steady ceiling (`12,000/s`, 180 s) | **12,000 events/s** (~1.04B/day) + **10 QPS**: 2,160,000 events, Ingest P95 `93.93 ms`, Query P95 `239.96 ms`, 0% failures, `1.40 s` catch-up, final-minute insert rate `11,948 rows/s` | [Benchmarks](/docs/reference/benchmarks/#benchmark-results) |
-| Kafka-buffered burst (`15,000/s`, 180 s) | **15,000 events/s** (~1.30B/day) + **10 QPS**: 2,700,050 events, final-minute insert plateau `~13,000 rows/s`, `12.63 s` catch-up, **0 lost events, 0 OOMs, 0 restarts, Query P95 `292.62 ms`** | [Benchmarks](/docs/reference/benchmarks/#benchmark-results) |
+| Zero-backlog safe tier (`10,000/s`, 180 s) | **10,000 events/s** (~864M/day, 200 envelopes/s at `BATCH_SIZE=50`) + **10 QPS**: 1,800,050 events, Ingest P95 `56.09 ms`, Query P95 `127.33 ms`, 0% failures, `0.07 s` catch-up, ClickHouse RAM avg `1.92` / peak `2.33 GiB` | [Benchmarks](/docs/reference/benchmarks/#benchmark-results) |
+| Near-steady ceiling (`12,000/s`, 180 s) | **12,000 events/s** (~1.04B/day) + **10 QPS**: 2,160,000 events, Ingest P95 `88.87 ms`, Query P95 `155.49 ms`, 0% failures, `2.24 s` catch-up, final-minute insert rate `11,929 rows/s` | [Benchmarks](/docs/reference/benchmarks/#benchmark-results) |
+| Kafka-buffered burst (`15,000/s`, 180 s) | **15,000 events/s** (~1.30B/day) + **10 QPS**: 2,700,050 events, final-minute insert rate `14,955 rows/s`, `13.14 s` catch-up, **0 lost events, 0 OOMs, 0 restarts, Query P95 `181.07 ms`** | [Benchmarks](/docs/reference/benchmarks/#benchmark-results) |
 | ClickHouse bytes per stored Event | Workload-dependent (varies with URL/stack/attribute payload and compression) | Measure on your own retention sample |
 | Kafka retention needed per hour of traffic | Workload-dependent (size from measured envelope byte rate × outage buffer) | Measure on your own traffic |
 
