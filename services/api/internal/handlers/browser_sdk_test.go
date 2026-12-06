@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -49,5 +51,42 @@ func TestBrowserSDKHandlerHonorsETag(t *testing.T) {
 func TestBrowserSDKHandlerRejectsEmptyBundle(t *testing.T) {
 	if _, err := NewBrowserSDKHandler(nil); err == nil {
 		t.Fatal("expected an empty bundle error")
+	}
+}
+
+func TestEdgeProxiesRouteSDKPrefixToAPI(t *testing.T) {
+	root := filepath.Join("..", "..", "..", "..")
+	cases := []struct {
+		file    string
+		needles []string
+	}{
+		{
+			file:    filepath.Join("deploy", "helm", "openrum", "templates", "ingress.yaml"),
+			needles: []string{"path: /sdk", "-api"},
+		},
+		{
+			file:    filepath.Join("deploy", "compose", "production.Caddyfile"),
+			needles: []string{"path /sdk/*", "reverse_proxy api:8080"},
+		},
+		{
+			file:    filepath.Join("deploy", "compose", "nginx.conf"),
+			needles: []string{"location /sdk/", "http://api:8080"},
+		},
+		{
+			file:    filepath.Join("apps", "web", "vite.config.mjs"),
+			needles: []string{`"^/sdk/"`, "OPENRUM_API_PROXY"},
+		},
+	}
+	for _, tc := range cases {
+		raw, err := os.ReadFile(filepath.Join(root, tc.file))
+		if err != nil {
+			t.Fatalf("read %s: %v", tc.file, err)
+		}
+		text := string(raw)
+		for _, needle := range tc.needles {
+			if !strings.Contains(text, needle) {
+				t.Errorf("%s missing %q for BrowserSDKPublicPath %q", tc.file, needle, BrowserSDKPublicPath)
+			}
+		}
 	}
 }
