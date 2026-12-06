@@ -110,7 +110,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	content := fmt.Sprintf("OPENRUM_PROJECT_ID=%s\nOPENRUM_WRITE_KEY=%s\nOPENRUM_SESSION=%s\nOPENRUM_API_URL=http://host.docker.internal:8080\nOPENRUM_INGEST_URL=http://ingest:8081/ingest/v1/envelope\n", project.ID, key.Raw, session.Token)
+	content := fmt.Sprintf("OPENRUM_PROJECT_ID=%s\nOPENRUM_WRITE_KEY=%s\nOPENRUM_SESSION=%s\nOPENRUM_API_URL=http://host.docker.internal:8080\nOPENRUM_INGEST_URL=http://openrum:8080/ingest/v1/envelope\n", project.ID, key.Raw, session.Token)
 	if err = os.WriteFile(credentialPath, []byte(content), 0600); err != nil {
 		return err
 	}

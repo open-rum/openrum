@@ -127,7 +127,7 @@ pnpm install --frozen-lockfile
 pnpm openrum dev
 ```
 
-该命令从源码运行 API 和控制台，将基础设施及数据处理服务放在容器中。控制台地址仍为 `http://127.0.0.1:4173`。服务管理命令与排错方法见[本地开发](https://openrum.netlify.app/zh/docs/getting-started/local-development/)。
+该命令会在宿主机从源码运行单个 All-in-One 后端（`openrum-server`，`:8080`）和独立的 Console Vite 开发服务器（`apps/web`，`:4173`），并将 PostgreSQL、ClickHouse、Kafka 和 Redis 放在容器中。服务管理命令与排错方法见[本地开发](https://openrum.netlify.app/zh/docs/getting-started/local-development/)。
 
 欢迎提交问题、改进文档、补充测试或贡献代码。请先阅读[贡献指南](https://openrum.netlify.app/zh/docs/contributing/)，较大的变更先通过 [GitHub Issues](https://github.com/open-rum/openrum/issues) 讨论，提交 Pull Request 前运行 `pnpm run check`。修改文档时，还需运行 `pnpm site:check`。
 
@@ -181,8 +181,8 @@ pnpm exec openrum sourcemaps upload --out-dir dist --url-prefix static/app/
 
 | 命令 | 说明 |
 | --- | --- |
-| `pnpm openrum dev` | 宿主机从源码启动 API 与控制台，PostgreSQL / ClickHouse / Kafka / Redis 与处理管道跑在容器中（推荐开发模式） |
-| `pnpm openrum up` | 所有服务以容器方式启动（贴近生产形态），并等待就绪检查通过 |
+| `pnpm openrum dev` | 宿主机从源码运行单个 All-in-One 后端（`:8080`）与独立 Console（`:4173`，Vite HMR），PostgreSQL / ClickHouse / Kafka / Redis 跑在容器中（推荐开发模式） |
+| `pnpm openrum up` | All-in-One 后端、Web 反代与依赖全部以容器方式启动，并等待就绪检查通过 |
 | `pnpm openrum status` | 查看各容器与宿主机进程状态及就绪情况 |
 | `pnpm openrum logs [service]` | 实时跟踪全部或单个服务的日志 |
 | `pnpm openrum restart <service>` | 重启指定服务 |

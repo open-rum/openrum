@@ -11,17 +11,16 @@ import (
 type Mode string
 
 const (
-	// ModeUp runs every service as a container, including the API and the
-	// bundled proxy. This is the arrangement a deployment uses.
+	// ModeUp runs every service as a container, including the All-in-One server
+	// and the bundled proxy. This is the arrangement a deployment uses.
 	ModeUp Mode = "up"
-	// ModeDev runs the API and the console on the host, against containerised
-	// infrastructure and pipeline services.
+	// ModeDev runs the All-in-One server and the console on the host, against
+	// containerised infrastructure dependencies.
 	ModeDev Mode = "dev"
 )
 
-// HostAPIPort is where the host API listens under ModeDev. It matches the port
-// the API container uses internally, so the health path and any hard-coded
-// developer bookmark work the same in both modes.
+// HostAPIPort is the default port where the All-in-One server listens. It can
+// be overridden through OPENRUM_PORT in the Compose environment file.
 const HostAPIPort = 8080
 
 // Kind distinguishes a service the stack starts through Compose from one it
@@ -71,18 +70,15 @@ var services = []Service{
 	{Name: "clickhouse", Kind: KindContainer, Modes: []Mode{ModeUp, ModeDev}, PortName: "CLICKHOUSE_NATIVE_PORT"},
 	{Name: "kafka", Kind: KindContainer, Modes: []Mode{ModeUp, ModeDev}, PortName: "KAFKA_PORT"},
 	{Name: "redis", Kind: KindContainer, Modes: []Mode{ModeUp, ModeDev}, PortName: "REDIS_PORT"},
-	{Name: "ingest", Kind: KindContainer, Modes: []Mode{ModeUp, ModeDev}, PortName: "INGEST_PORT", ReadyPath: "/health/ready"},
-	{Name: "consumer", Kind: KindContainer, Modes: []Mode{ModeUp, ModeDev}},
-	{Name: "worker", Kind: KindContainer, Modes: []Mode{ModeUp, ModeDev}},
-	{Name: "api", Kind: KindContainer, Modes: []Mode{ModeUp}},
+	{Name: "openrum", Kind: KindContainer, Modes: []Mode{ModeUp}, PortName: "OPENRUM_PORT", ReadyPath: "/health/ready"},
 	{Name: "web", Kind: KindContainer, Modes: []Mode{ModeUp}, PortName: "CONSOLE_PORT", ReadyPath: "/health/ready", Console: true},
 	{
-		Name:      "api",
+		Name:      "openrum",
 		Kind:      KindHost,
 		Modes:     []Mode{ModeDev},
-		Port:      HostAPIPort,
+		PortName:  "OPENRUM_PORT",
 		ReadyPath: "/health/ready",
-		Build:     "./services/api/cmd/api",
+		Build:     "./cmd/openrum-server",
 	},
 	{
 		Name:      "web",

@@ -3,6 +3,8 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath } from "node:url";
 
+const backendProxy = process.env.OPENRUM_API_PROXY ?? "http://127.0.0.1:8080";
+
 export default defineConfig({
   resolve: {
     alias: {
@@ -27,17 +29,17 @@ export default defineConfig({
     strictPort: true,
     proxy: {
       "^/api/": {
-        target: process.env.OPENRUM_API_PROXY ?? "http://127.0.0.1:8080",
+        target: backendProxy,
         changeOrigin: false,
       },
       "^/sdk/": {
-        target: process.env.OPENRUM_API_PROXY ?? "http://127.0.0.1:8080",
+        target: backendProxy,
         changeOrigin: false,
       },
       // Lets a page served from the dev server reach ingest on the same origin,
       // which is what keeps the browser's origin equal to PUBLIC_BASE_URL.
       "^/ingest/": {
-        target: process.env.OPENRUM_INGEST_PROXY ?? "http://127.0.0.1:8081",
+        target: process.env.OPENRUM_INGEST_PROXY ?? backendProxy,
         changeOrigin: false,
       },
     },

@@ -40,7 +40,8 @@ var composeDefaults = map[string]string{
 	"KAFKA_PORT":             "9092",
 	"REDIS_PORT":             "6379",
 	"CONSOLE_PORT":           "4173",
-	"INGEST_PORT":            "8081",
+	"OPENRUM_PORT":           "8080",
+	"OPENRUM_AUTO_MIGRATE":   "true",
 	"GEO_COUNTRY_HEADER":     "CF-IPCountry",
 	"GEO_TRUSTED_PROXIES":    "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8,::1/128",
 }
@@ -185,7 +186,7 @@ func (environment Environment) ConsoleURL() (string, error) {
 // HostServiceEnvironment derives the environment one host service needs.
 func (environment Environment) HostServiceEnvironment(service Service) ([]string, error) {
 	switch service.Name {
-	case "api":
+	case "openrum":
 		return environment.HostEnvironment()
 	case "web":
 		return environment.ConsoleEnvironment()
@@ -194,22 +195,23 @@ func (environment Environment) HostServiceEnvironment(service Service) ([]string
 	}
 }
 
-// ConsoleEnvironment points the dev server at the host API and at ingest. Both
-// proxies exist so the console is same-origin with everything it calls, which
-// keeps the browser's origin equal to PUBLIC_BASE_URL and the CSRF check happy.
+// ConsoleEnvironment points the dev server at the host All-in-One server so
+// /api, /sdk and /ingest are same-origin with the console, which keeps the
+// browser's origin equal to PUBLIC_BASE_URL and the CSRF check happy.
 func (environment Environment) ConsoleEnvironment() ([]string, error) {
 	console, err := environment.Port("CONSOLE_PORT")
 	if err != nil {
 		return nil, err
 	}
-	ingest, err := environment.Port("INGEST_PORT")
+	server, err := environment.Port("OPENRUM_PORT")
 	if err != nil {
 		return nil, err
 	}
+	target := fmt.Sprintf("http://127.0.0.1:%d", server)
 	return []string{
 		fmt.Sprintf("CONSOLE_PORT=%d", console),
-		fmt.Sprintf("OPENRUM_API_PROXY=http://127.0.0.1:%d", HostAPIPort),
-		fmt.Sprintf("OPENRUM_INGEST_PROXY=http://127.0.0.1:%d", ingest),
+		fmt.Sprintf("OPENRUM_API_PROXY=%s", target),
+		fmt.Sprintf("OPENRUM_INGEST_PROXY=%s", target),
 	}, nil
 }
 
@@ -234,7 +236,7 @@ func (environment Environment) HostEnvironment() ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	ingest, err := environment.Port("INGEST_PORT")
+	server, err := environment.Port("OPENRUM_PORT")
 	if err != nil {
 		return nil, err
 	}
@@ -243,9 +245,10 @@ func (environment Environment) HostEnvironment() ([]string, error) {
 		return nil, err
 	}
 	derived := map[string]string{
-		"APP_ENV":        "development",
-		"LISTEN_ADDRESS": fmt.Sprintf(":%d", HostAPIPort),
-		// The browser and the API must agree on the origin or every write fails
+		"APP_ENV":              "development",
+		"LISTEN_ADDRESS":       fmt.Sprintf(":%d", server),
+		"OPENRUM_AUTO_MIGRATE": environment.Value("OPENRUM_AUTO_MIGRATE"),
+		// The browser and the server must agree on the origin or every write fails
 		// the CSRF origin check. Both modes serve the console from CONSOLE_PORT.
 		"PUBLIC_BASE_URL": console,
 		"POSTGRES_DSN": fmt.Sprintf(
@@ -266,11 +269,8 @@ func (environment Environment) HostEnvironment() ([]string, error) {
 		"CLICKHOUSE_CLUSTER":  environment.Value("CLICKHOUSE_CLUSTER"),
 		"KAFKA_BROKERS":       fmt.Sprintf("127.0.0.1:%d", kafka),
 		"REDIS_ADDR":          fmt.Sprintf("127.0.0.1:%d", redis),
-		// Straight to the published ingest port. Routing through the container
-		// proxy would add a hop that resolves nothing extra: the proxy does not
-		// set the country header, and GEO_TRUSTED_PROXIES already covers
-		// loopback and the private ranges, so both paths are equally trusted.
-		"INGEST_BASE_URL":     fmt.Sprintf("http://127.0.0.1:%d/ingest", ingest),
+		// Straight to the host All-in-One server's own /ingest routes.
+		"INGEST_BASE_URL":     fmt.Sprintf("http://127.0.0.1:%d/ingest", server),
 		"GEO_COUNTRY_HEADER":  environment.Value("GEO_COUNTRY_HEADER"),
 		"GEO_TRUSTED_PROXIES": environment.Value("GEO_TRUSTED_PROXIES"),
 	}

@@ -39,7 +39,7 @@ pnpm install --frozen-lockfile
 cp deploy/compose/.env.example deploy/compose/.env
 ```
 
-控制台使用 `4173` 端口，宿主机 API 使用 `8080`。依赖服务使用 `5433`、`8123`、`9000`、`9092` 和 `6379`，Ingest 使用 `8081`。两部分服务读取同一个文件，所以修改 `CONSOLE_PORT` 会让控制台在两种模式下一起换端口。如果端口被占用，`openrum` 会指出占用它的进程并停止，而不是再启动第二份；它自己启动的进程会被自动清理，其他进程留给你决定。
+控制台使用 `4173` 端口（`CONSOLE_PORT`），单个 All-in-One 后端（`openrum-server`，统一提供 `/api/*`、`/ingest/*`、`/sdk/*`、`/health/*` 与 `/metrics`）使用 `8080` 端口（`OPENRUM_PORT`）。依赖中间件使用 `5433`、`8123`、`9000`、`9092` 和 `6379`。两部分服务读取同一个文件，所以修改 `CONSOLE_PORT` 或 `OPENRUM_PORT` 会让两种模式一起生效。如果端口被占用，`openrum` 会指出占用它的进程并停止，而不是再启动第二份；它自己启动的进程会被自动清理，其他进程留给你决定。
 
 ## 启动服务
 
@@ -47,24 +47,25 @@ cp deploy/compose/.env.example deploy/compose/.env
 pnpm openrum dev
 ```
 
-`dev` 会构建所需镜像和 Browser SDK，在 Docker 里启动基础设施和数据管道服务，应用迁移，然后从源码运行 API 和控制台。这样既有控制台热更新和快速的 Go 重启，又不用在本机安装 PostgreSQL、ClickHouse、Kafka 或 Redis。首次运行要下载镜像并编译代码，需要一些时间。
+`dev` 会构建 Browser SDK，在 Docker 里启动 4 个依赖中间件（PostgreSQL、ClickHouse、Kafka 和 Redis）并初始化 Kafka Topic，然后从宿主机源码运行单个 All-in-One Go 后端（`openrum`，由 `cmd/openrum-server` 编译并在启动时自动执行迁移）与独立的 Console Vite 开发服务器（`web`，`apps/web`）。这样既有毫秒级 Console 热更新和快速的 Go 重启，又无需构建本地 Docker 镜像或在本机安装 PostgreSQL、ClickHouse、Kafka 或 Redis。
 
-| 位置                | 服务                                                           |
-| ------------------- | -------------------------------------------------------------- |
-| Docker 容器         | PostgreSQL、ClickHouse、Kafka、Redis、Ingest、Consumer、Worker |
-| 本机的源码进程      | API、控制台开发服务器                                          |
+| 位置                | 服务                                                              |
+| ------------------- | ----------------------------------------------------------------- |
+| Docker 容器         | PostgreSQL、ClickHouse、Kafka、Redis                              |
+| 本机的源码进程      | All-in-One 后端（`openrum`，`:8080`）、独立控制台（`web`，`:4173`） |
 
-想按部署的方式运行产品，让所有服务都在容器里，改用 `up`：
+想让所有服务都在容器里运行（包括 All-in-One 后端容器与独立的 Nginx Web 容器 `web`），改用 `up`：
 
 | | `dev` | `up` |
 | --- | --- | --- |
-| API 与控制台 | 在宿主机上从源码运行，带热更新和快速的 Go 重启 | 在容器里运行，和部署一致 |
-| 基础设施与数据管道 | 容器 | 容器 |
-| 用途 | 修改 OpenRUM 代码 | 体验产品，或检查构建的表现是否和部署一致 |
+| All-in-One 后端（`openrum`，`:8080`） | 在宿主机从源码运行，支持快速 Go 重启与启动自动迁移 | 在容器里运行（`/app/openrum-server`） |
+| 控制台（`web`，`:4173`） | 独立 Vite 开发服务器（HMR），将 `/api`、`/sdk`、`/ingest` 代理到 `:8080` | 独立 Nginx 容器，将 `/api`、`/sdk`、`/ingest` 代理到 `openrum:8080` |
+| 依赖中间件 | 容器（PostgreSQL、ClickHouse、Kafka、Redis） | 容器（PostgreSQL、ClickHouse、Kafka、Redis） |
+| 用途 | 修改 OpenRUM 代码 | 体验产品，或检查容器构建的表现是否和部署一致 |
 
-两种模式使用同一个地址，所以不会同时运行。进入其中一个模式会停掉另一个模式的那一半：`dev` 停掉 API 和代理容器，`up` 停掉宿主机进程。让两套服务连同一组数据库，看起来会像数据问题，而不是配置失误。
+两种模式占用相同的后端和控制台端口，所以不会同时运行。进入其中一个模式会停掉另一个模式的那一半：`dev` 停掉 `openrum` 和 `web` 容器，`up` 停掉宿主机进程。让两套服务连同一组数据库，看起来会像数据问题，而不是配置失误。
 
-用 `status` 查看运行情况。`dev` 或 `up` 成功，意味着控制台能响应，而不只是进程已经启动：
+用 `status` 查看运行情况。`dev` 或 `up` 成功，意味着后端和控制台都能响应，而不只是进程已经启动：
 
 ```text
 mode dev, environment deploy/compose/.env.example
@@ -74,10 +75,7 @@ postgres    container  ready    127.0.0.1:5433
 clickhouse  container  ready    127.0.0.1:9000
 kafka       container  ready    127.0.0.1:9092
 redis       container  ready    127.0.0.1:6379
-ingest      container  ready    127.0.0.1:8081
-consumer    container  ready
-worker      container  ready
-api         host       ready    pid 22424, 127.0.0.1:8080
+openrum     host       ready    pid 22424, 127.0.0.1:8080
 web         host       running  http://127.0.0.1:4173
 ```
 
@@ -109,23 +107,22 @@ pnpm --filter @openrum/example-react-vite dev --host 127.0.0.1
 
 ## 日常开发
 
-| 改动                                 | 如何更新                                                              |
-| ------------------------------------ | --------------------------------------------------------------------- |
-| `apps/web` 里的控制台                | 开发模式下通常会热更新                                                |
-| API 或它引用的 Go 代码               | `pnpm openrum restart api` 重新编译并启动                             |
-| Ingest、Consumer、Worker 或迁移      | 重新执行 `pnpm openrum dev`，构建镜像并运行启动流程                   |
-| Browser SDK                          | `pnpm --filter @openrum/browser build`，然后刷新或重启示例            |
-| 文档站                               | 另外运行 `pnpm site:dev`                                              |
+| 改动                                                   | 如何更新                                                                      |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| `apps/web` 里的控制台                                  | Vite 开发服务器自动热更新（HMR）                                              |
+| 任意 Go 后端代码（API、Ingest、Consumer、Worker）或迁移 | `pnpm openrum restart openrum` 重新编译并重启 `openrum-server`（自动执行迁移） |
+| Browser SDK                                            | `pnpm --filter @openrum/browser build`，然后刷新或重启示例                    |
+| 文档站                                                 | 另外运行 `pnpm site:dev`                                                      |
 
-重启容器不会重新构建镜像。迁移在每次启动时运行，使用本地构建的镜像，所以新增迁移会重新构建镜像、重建迁移任务并应用新文件，不需要手动再跑一次。
+`up` 模式下修改代码后重新执行 `pnpm openrum up` 构建镜像；`dev` 模式下 `openrum-server` 直接从源码运行并默认开启 `OPENRUM_AUTO_MIGRATE=true`，新增迁移或修改任意后端代码只需执行 `pnpm openrum restart openrum`。
 
 ```sh
-pnpm openrum logs api
-pnpm openrum logs ingest consumer worker
-pnpm openrum restart api
+pnpm openrum logs openrum
+pnpm openrum logs web
+pnpm openrum restart openrum
 ```
 
-`dev` 模式下 `api` 和 `web` 运行在宿主机上，所以 `logs api` 查看的是它们在 `.openrum/log/` 下自己的日志文件；其他服务都是容器，使用 Compose 日志。宿主机进程和启动它们的终端分离，关闭终端不会让服务停止。它们的进程 ID 和日志保存在 `.openrum/` 下，git 会忽略这个目录。
+`dev` 模式下 `openrum` 和 `web` 运行在宿主机上，所以 `logs openrum` 和 `logs web` 查看的是 `.openrum/log/` 下各自的日志文件；4 个依赖中间件运行在容器中，使用 Compose 日志。宿主机进程和启动它们的终端分离，关闭终端不会让服务停止。它们的进程 ID 和日志保存在 `.openrum/` 下，git 会忽略这个目录。
 
 最后三个命令保留的内容不同：
 
@@ -146,8 +143,8 @@ pnpm openrum restart api
 
 | 命令                          | 作用                                           |
 | ----------------------------- | ---------------------------------------------- |
-| `pnpm openrum dev`            | API 和控制台从源码运行，其余服务在容器中       |
-| `pnpm openrum up`             | 所有服务都在容器中                             |
+| `pnpm openrum dev`            | All-in-One 后端（`:8080`）与独立控制台（`:4173`）从源码运行，依赖中间件在容器中 |
+| `pnpm openrum up`             | All-in-One 后端、Web 反代与依赖中间件全部在容器中 |
 | `pnpm openrum status`         | 查看哪些在运行，哪些还没就绪                   |
 | `pnpm openrum logs [service]` | 跟随日志；宿主机服务读取它自己的日志文件       |
 | `pnpm openrum restart <name>` | 重启一个服务并等它恢复                         |
@@ -245,7 +242,7 @@ pnpm site:check
 | 镜像或依赖包下载失败         | 镜像仓库的连通性和代理设置                                                                                               |
 | 端口被占用                   | `openrum` 指出的进程；它自己启动的会被自动清理，其他的留给你决定                                                         |
 | 登录或 CSRF 失败             | 浏览器来源必须和 `PUBLIC_BASE_URL` 完全一致。两种模式都在 `CONSOLE_PORT` 上提供控制台，打开了别的端口是最常见的原因      |
-| 宿主机服务启动失败           | `.openrum/log/api.log` 或 `.openrum/log/web.log`，它的输出都写在那里                                                     |
+| 宿主机服务启动失败           | `.openrum/log/openrum.log` 或 `.openrum/log/web.log`，它的输出都写在那里                                                 |
 | SDK 投递失败                 | DSN、允许的来源和 Ingest 日志                                                                                            |
 | 已接收的数据缺失，或图表为空 | 项目、环境和时间范围，然后是 Consumer 和 ClickHouse 的健康状态。首次启动之后，等物化视图就绪再刷新                        |
 | 代码改动看不到               | 当前模式，以及上面的更新表                                                                                               |

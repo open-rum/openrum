@@ -42,16 +42,16 @@ Console workflow described in [Storage pressure](/docs/self-hosting/storage-pres
 
 ## Health endpoints
 
-Each Go service exposes `/health/live` and `/health/ready` on its own internal port (`api:8080`, `ingest:8081`, `consumer:8082`, `worker:8083`). Note that `http://127.0.0.1:4173/health/ready` is answered directly by the Console Web Nginx container and only confirms that Nginx is serving static assets—not that `api` or its databases are ready.
+In distributed deployments, each Go service exposes `/health/live` and `/health/ready` on its own internal port (`api:8080`, `ingest:8081`, `consumer:8082`, `worker:8083`). In single-host and local All-in-One mode (`openrum-server`), a single `/health/live` and `/health/ready` on `:8080` aggregates all dependencies. Note that `http://127.0.0.1:4173/health/ready` in local `up` mode is answered directly by the Console Web Nginx container and only confirms that Nginx is serving static assets—not that `openrum` or its databases are ready.
 
-Check API readiness directly against `api:8080/health/ready`:
+Check local backend readiness directly against `:8080/health/ready`:
 
 ```sh
-# Local Compose (inside the api container)
-docker compose -f deploy/compose/docker-compose.yml exec api wget -qO- http://127.0.0.1:8080/health/ready
-
-# Source development mode (`pnpm openrum dev`, where api binds host port 8080)
+# Local development (`pnpm openrum dev` or `pnpm openrum up`, where openrum listens on host port 8080)
 curl --fail http://127.0.0.1:8080/health/ready
+
+# Or inside the local Compose container (`pnpm openrum up`)
+docker compose -f deploy/compose/docker-compose.yml exec openrum wget -qO- http://127.0.0.1:8080/health/ready
 ```
 
 ## Compatibility note

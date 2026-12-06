@@ -113,33 +113,25 @@ services:
       timeout: 3s
       retries: 20
 
-  migrate:
+  openrum:
     image: openrum-local:dev
     build:
       context: ../..
       dockerfile: Dockerfile
-    restart: "no"
-    command: ["/app/migrate", "up", "all"]
-    environment: &database-environment
+    restart: unless-stopped
+    init: true
+    command: ["/app/openrum-server"]
+    ports:
+      - "${OPENRUM_PORT:-8080}:8080"
+    environment:
       POSTGRES_DSN: postgres://${POSTGRES_USER:-openrum}:${POSTGRES_PASSWORD:-openrum_local_only}@postgres:5432/${POSTGRES_DB:-openrum}?sslmode=disable
       CLICKHOUSE_DSN: clickhouse://${CLICKHOUSE_USER:-openrum}:${CLICKHOUSE_PASSWORD:-openrum_local_only}@clickhouse:9000/${CLICKHOUSE_DB:-openrum}
       CLICKHOUSE_TOPOLOGY: ${CLICKHOUSE_TOPOLOGY:-auto}
       CLICKHOUSE_CLUSTER: ${CLICKHOUSE_CLUSTER:-openrum_cluster}
-    depends_on:
-      postgres:
-        condition: service_healthy
-      clickhouse:
-        condition: service_healthy
-
-  api:
-    image: openrum-local:dev
-    restart: unless-stopped
-    command: ["/app/api"]
-    environment: &application-environment
-      <<: *database-environment
       APP_ENV: development
       PUBLIC_BASE_URL: http://127.0.0.1:${CONSOLE_PORT:-4173}
       KAFKA_BROKERS: kafka:19092
+      OPENRUM_AUTO_MIGRATE: ${OPENRUM_AUTO_MIGRATE:-true}
       OPENRUM_CONSUMER_WORKERS: ${OPENRUM_CONSUMER_WORKERS:-4}
       OPENRUM_CONSUMER_FLUSH_INTERVAL: ${OPENRUM_CONSUMER_FLUSH_INTERVAL:-10ms}
       OPENRUM_KAFKA_RETENTION_DURATION: ${OPENRUM_KAFKA_RETENTION_DURATION:-168h}
@@ -156,9 +148,9 @@ services:
       # Country resolution is only believable behind a proxy that overwrites the
       # header. Here that proxy is the bundled nginx, so the whole compose
       # network is trusted; a real deployment must narrow this to its edge.
-      # Reached service-to-service; the public origin would resolve to the
-      # container's own loopback here.
-      INGEST_BASE_URL: ${INGEST_BASE_URL:-http://ingest:8081/ingest}
+      # Reached on loopback inside the All-in-One server; the public origin
+      # would resolve to the container's own loopback on CONSOLE_PORT.
+      INGEST_BASE_URL: ${INGEST_BASE_URL:-http://127.0.0.1:8080/ingest}
       GEO_COUNTRY_HEADER: ${GEO_COUNTRY_HEADER:-CF-IPCountry}
       GEO_TRUSTED_PROXIES: ${GEO_TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8,::1/128}
       OBJECT_STORAGE_PROVIDER: ${OBJECT_STORAGE_PROVIDER:-}
@@ -182,7 +174,11 @@ services:
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
       AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
     depends_on:
-      migrate:
+      postgres:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+      kafka-init:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
@@ -190,61 +186,8 @@ services:
       test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:8080/health/ready"]
       interval: 5s
       timeout: 3s
-      retries: 20
-
-  ingest:
-    image: openrum-local:dev
-    restart: unless-stopped
-    command: ["/app/ingest"]
-    environment: *application-environment
-    # Published so an API or SDK running on the host can reach ingest directly
-    # instead of having to traverse the bundled proxy.
-    ports:
-      - "${INGEST_PORT:-8081}:8081"
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
-      kafka-init:
-        condition: service_completed_successfully
-      redis:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:8081/health/ready"]
-      interval: 5s
-      timeout: 3s
-      retries: 20
-
-  consumer:
-    image: openrum-local:dev
-    restart: unless-stopped
-    command: ["/app/consumer"]
-    environment: *application-environment
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
-      kafka-init:
-        condition: service_completed_successfully
-      redis:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:8082/health/ready"]
-      interval: 5s
-      timeout: 3s
-      retries: 20
-
-  worker:
-    image: openrum-local:dev
-    restart: unless-stopped
-    command: ["/app/worker"]
-    environment: *application-environment
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
-    healthcheck:
-      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:8083/health/ready"]
-      interval: 5s
-      timeout: 3s
-      retries: 20
+      retries: 30
+      start_period: 30s
 
   web:
     image: openrum-local:dev
@@ -255,9 +198,7 @@ services:
     volumes:
       - ./nginx.conf:/app/nginx.conf:ro
     depends_on:
-      api:
-        condition: service_healthy
-      ingest:
+      openrum:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:8080/health/ready"]

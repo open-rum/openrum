@@ -6,19 +6,19 @@ import (
 	"testing"
 )
 
-func TestDevRunsTheApiAndConsoleOnTheHostAndNothingElseTwice(t *testing.T) {
+func TestDevRunsTheServerAndConsoleOnTheHostAndNothingElseTwice(t *testing.T) {
 	dev := ServicesFor(ModeDev)
 	kinds := make(map[string][]Kind)
 	for _, service := range dev {
 		kinds[service.Name] = append(kinds[service.Name], service.Kind)
 	}
-	for _, name := range []string{"api", "web"} {
+	for _, name := range []string{"openrum", "web"} {
 		if got := kinds[name]; len(got) != 1 || got[0] != KindHost {
 			t.Errorf("dev runs %s as %v, want one host entry", name, got)
 		}
 	}
 	// Running a container and a host process for the same service would put two
-	// APIs on one database, which is the ambiguity the mode split removes.
+	// servers on one database, which is the ambiguity the mode split removes.
 	for name, entries := range kinds {
 		if len(entries) > 1 {
 			t.Errorf("dev runs %s %d times: %v", name, len(entries), entries)
@@ -33,7 +33,7 @@ func TestUpRunsEverythingInAContainer(t *testing.T) {
 		}
 	}
 	names := ContainerNamesFor(ModeUp)
-	for _, expected := range []string{"api", "web", "ingest", "consumer", "worker", "postgres", "clickhouse", "kafka", "redis"} {
+	for _, expected := range []string{"openrum", "web", "postgres", "clickhouse", "kafka", "redis"} {
 		if !slices.Contains(names, expected) {
 			t.Errorf("up omits %s", expected)
 		}
@@ -42,13 +42,13 @@ func TestUpRunsEverythingInAContainer(t *testing.T) {
 
 func TestDevExcludesTheServicesItRunsOnTheHost(t *testing.T) {
 	dev := ContainerNamesFor(ModeDev)
-	for _, name := range []string{"api", "web"} {
+	for _, name := range []string{"openrum", "web"} {
 		if slices.Contains(dev, name) {
 			t.Errorf("dev starts the %s container, which it runs on the host", name)
 		}
 	}
-	// Everything else has to stay, because the host half depends on all of it.
-	for _, name := range []string{"postgres", "clickhouse", "kafka", "redis", "ingest", "consumer", "worker"} {
+	// The four backing dependencies have to stay in containers.
+	for _, name := range []string{"postgres", "clickhouse", "kafka", "redis"} {
 		if !slices.Contains(dev, name) {
 			t.Errorf("dev omits %s", name)
 		}
@@ -124,14 +124,14 @@ func TestComposeUpSelectsServicesOnlyForTheModeThatNeedsFewer(t *testing.T) {
 	if last := up[len(up)-1]; strings.HasPrefix(last, "-") == false {
 		t.Errorf("up names individual services: %v", up)
 	}
-	// Dev names what it wants so that Compose leaves the API and proxy
+	// Dev names what it wants so that Compose leaves the openrum and web
 	// containers alone rather than starting them against their host twins.
 	for _, name := range ContainerNamesFor(ModeDev) {
 		if !strings.Contains(dev, " "+name) {
 			t.Errorf("dev does not select %s: %s", name, dev)
 		}
 	}
-	for _, name := range []string{" api", " web"} {
+	for _, name := range []string{" openrum", " web"} {
 		if strings.HasSuffix(dev, name) || strings.Contains(dev, name+" ") {
 			t.Errorf("dev selects%s: %s", name, dev)
 		}
@@ -141,13 +141,21 @@ func TestComposeUpSelectsServicesOnlyForTheModeThatNeedsFewer(t *testing.T) {
 		if !strings.Contains(joined, "--env-file "+path) {
 			t.Errorf("environment file missing: %s", joined)
 		}
-		// --wait is the readiness the command exists to provide, and --build is
-		// what makes a new migration reach an existing stack.
-		for _, flag := range []string{"--wait", "--build", "--detach"} {
+		for _, flag := range []string{"--wait", "--detach"} {
 			if !strings.Contains(joined, flag) {
 				t.Errorf("%s missing from: %s", flag, joined)
 			}
 		}
+	}
+	if !strings.Contains(strings.Join(up, " "), "--build") {
+		t.Errorf("--build missing from up: %v", up)
+	}
+	if strings.Contains(dev, "--build") {
+		t.Errorf("dev should not build images for upstream dependency containers: %s", dev)
+	}
+	initKafka := strings.Join(ComposeInitKafka(path), " ")
+	if !strings.Contains(initKafka, "--env-file "+path) || !strings.HasSuffix(initKafka, "run --rm --no-deps kafka-init") {
+		t.Errorf("unexpected kafka-init command: %s", initKafka)
 	}
 }
 
@@ -159,7 +167,7 @@ func TestDestructiveAndInspectingCommandsCoverTheWholeProject(t *testing.T) {
 		"reset":   ComposeReset(path),
 		"logs":    ComposeLogs(path, nil),
 		"status":  ComposeStatus(path),
-		"restart": ComposeRestart(path, "api"),
+		"restart": ComposeRestart(path, "openrum"),
 	}
 	for name, arguments := range commands {
 		joined := strings.Join(arguments, " ")
@@ -186,9 +194,9 @@ func TestDestructiveAndInspectingCommandsCoverTheWholeProject(t *testing.T) {
 }
 
 func TestComposeLogsPassesASelectionThrough(t *testing.T) {
-	arguments := ComposeLogs("env", []string{"ingest", "consumer"})
+	arguments := ComposeLogs("env", []string{"openrum", "web"})
 	joined := strings.Join(arguments, " ")
-	if !strings.HasSuffix(joined, "ingest consumer") {
+	if !strings.HasSuffix(joined, "openrum web") {
 		t.Errorf("selection not appended: %s", joined)
 	}
 	if !strings.Contains(joined, "--follow") {

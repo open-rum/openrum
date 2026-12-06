@@ -6,12 +6,12 @@ appliesTo: Alpha
 
 ## Local Compose will not become healthy
 
-1. Confirm Docker and Compose v2 are available and host ports are free: `4173`, `8081` (`INGEST_PORT`), `5433`, `8123`, `9000`, `9092`, `6379`.
+1. Confirm Docker and Compose v2 are available and host ports are free: `4173` (`CONSOLE_PORT`), `8080` (`OPENRUM_PORT`), `5433`, `8123`, `9000`, `9092`, `6379`.
 2. Inspect service status:
 
 ```sh
 docker compose -f deploy/compose/docker-compose.yml ps
-docker compose -f deploy/compose/docker-compose.yml logs --tail=100 api ingest consumer worker web
+docker compose -f deploy/compose/docker-compose.yml logs --tail=100 openrum web
 ```
 
 3. Override conflicting ports in `deploy/compose/.env`.
@@ -24,9 +24,9 @@ docker compose -f deploy/compose/docker-compose.yml down -v
 ## Console loads but login fails
 
 - Use exactly `http://127.0.0.1:4173`, matching `PUBLIC_BASE_URL`.
-- Confirm API readiness directly against `api:8080/health/ready` (`http://127.0.0.1:4173/health/ready` only checks the Web Nginx container, not the API or its databases):
-  - Full Compose (`docker compose` / `pnpm openrum up`): `docker compose -f deploy/compose/docker-compose.yml exec api wget -qO- http://127.0.0.1:8080/health/ready`
-  - Source dev mode (`pnpm openrum dev`): `curl --fail http://127.0.0.1:8080/health/ready`
+- Confirm backend readiness directly against `http://127.0.0.1:8080/health/ready` (`http://127.0.0.1:4173/health/ready` only checks the Web Nginx container in `up` mode, not `openrum` or its databases):
+  - Both modes (`pnpm openrum dev` and `pnpm openrum up`): `curl --fail http://127.0.0.1:8080/health/ready`
+  - Inside the Compose container (`pnpm openrum up`): `docker compose -f deploy/compose/docker-compose.yml exec openrum wget -qO- http://127.0.0.1:8080/health/ready`
 - Confirm you completed first-time owner registration on `/setup`; OpenRUM does not pre-seed default credentials.
 
 ## Events do not appear
