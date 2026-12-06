@@ -450,7 +450,10 @@ test("Helm chart derives publicBaseURL, aligns managed secrets, and renders opti
   assert.match(minimalConfigMap.stdout, /PUBLIC_BASE_URL: "https:\/\/rum\.example\.com"/);
   assert.match(minimalConfigMap.stdout, /CLICKHOUSE_TOPOLOGY: "auto"/);
   assert.match(minimalConfigMap.stdout, /CLICKHOUSE_CLUSTER: "openrum_cluster"/);
-  assert.match(minimalConfigMap.stdout, /INGEST_BASE_URL: "http:\/\/openrum-ingest\/ingest"/);
+  assert.match(
+    minimalConfigMap.stdout,
+    /INGEST_BASE_URL: "http:\/\/openrum-openrum-ingest\/ingest"/,
+  );
   assert.doesNotMatch(minimalConfigMap.stdout, /OPENRUM_ALLOW_MANAGED_SECRETS:/);
 
   // Explicit publicBaseURL, ClickHouse topology/cluster, and managedSecrets.enabled=false are respected.

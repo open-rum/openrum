@@ -237,7 +237,7 @@ func openFakeProbeDB(t *testing.T, state fakeProbeState) *sql.DB {
 type fakeProbeConnector struct{ state fakeProbeState }
 
 func (c fakeProbeConnector) Connect(context.Context) (driver.Conn, error) {
-	return fakeProbeConn{state: c.state}, nil
+	return fakeProbeConn(c), nil
 }
 func (c fakeProbeConnector) Driver() driver.Driver { return nil }
 
