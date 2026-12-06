@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { packageComposeBundle } from "./package-compose.mjs";
 import { incrementSemver, isValidSemver, resolveVersion } from "./targets.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -29,6 +30,11 @@ function createRepoFixture(version = "0.1.3") {
     dir,
     "deploy/helm/openrum/values.yaml",
     `image:\n  repository: ghcr.io/open-rum/openrum\n  tag: "${version}"\n`,
+  );
+  writeFixtureFile(
+    dir,
+    "deploy/compose/.env.production.example",
+    `OPENRUM_DOMAIN=\nOPENRUM_IMAGE=ghcr.io/open-rum/openrum:${version}\n`,
   );
   writeFixtureFile(
     dir,
@@ -79,6 +85,10 @@ function createRepoFixture(version = "0.1.3") {
     "apps/site/src/content/docs/zh/docs/getting-started/production-deployment/install.mdx",
     "apps/site/src/content/docs/docs/self-hosting/overview.mdx",
     "apps/site/src/content/docs/zh/docs/self-hosting/overview.mdx",
+    "apps/site/src/content/docs/docs/self-hosting/docker-production.mdx",
+    "apps/site/src/content/docs/zh/docs/self-hosting/docker-production.mdx",
+    "apps/site/src/content/docs/docs/self-hosting/docker-configuration.mdx",
+    "apps/site/src/content/docs/zh/docs/self-hosting/docker-configuration.mdx",
     "apps/site/src/content/docs/docs/self-hosting/kubernetes.md",
     "apps/site/src/content/docs/zh/docs/self-hosting/kubernetes.md",
     "apps/site/src/content/docs/docs/self-hosting/email.mdx",
@@ -247,6 +257,17 @@ test("release:bump updates all selected target files and isolates untouched targ
     /tag: "0\.2\.0"/,
   );
   assert.match(
+    readFileSync(join(dir, "deploy/compose/.env.production.example"), "utf8"),
+    /^OPENRUM_IMAGE=ghcr\.io\/open-rum\/openrum:0\.2\.0$/m,
+  );
+  assert.match(
+    readFileSync(
+      join(dir, "apps/site/src/content/docs/docs/self-hosting/docker-production.mdx"),
+      "utf8",
+    ),
+    /0\.2\.0/,
+  );
+  assert.match(
     readFileSync(join(dir, "packages/browser-sdk/src/transport/sender.ts"), "utf8"),
     /SDK_VERSION = "0\.2\.0"/,
   );
@@ -274,7 +295,116 @@ test("release:bump dry-run works on the real repository without modifying files"
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /Dry run — planned version updates/);
   assert.match(result.stdout, /deploy\/helm\/openrum\/Chart\.yaml/);
+  assert.match(result.stdout, /deploy\/compose\/\.env\.production\.example/);
   assert.match(result.stdout, /packages\/browser-sdk\/package\.json/);
   assert.match(result.stdout, /packages\/sourcemap\/package\.json/);
   assert.match(result.stdout, /packages\/cli\/package\.json/);
+});
+
+test("deploy/compose/init.sh validates POSIX syntax and generates chmod 600 production env files", () => {
+  const initScript = join(root, "deploy/compose/init.sh");
+  const syntax = spawnSync("sh", ["-n", initScript], { encoding: "utf8" });
+  assert.equal(syntax.status, 0, syntax.stderr);
+
+  const workDir = mkdtempSync(join(tmpdir(), "openrum-init-test-"));
+  try {
+    const outFile = join(workDir, ".env.production");
+    const first = spawnSync(initScript, ["--domain", "rum.example.com", "--output", outFile], {
+      encoding: "utf8",
+    });
+    assert.equal(first.status, 0, first.stderr);
+    assert.equal(statSync(outFile).mode & 0o777, 0o600);
+
+    const content = readFileSync(outFile, "utf8");
+    const entries = Object.fromEntries(
+      content
+        .split("\n")
+        .filter((line) => line && !line.startsWith("#"))
+        .map((line) => {
+          const index = line.indexOf("=");
+          return [line.slice(0, index), line.slice(index + 1)];
+        }),
+    );
+    assert.equal(entries.OPENRUM_DOMAIN, "rum.example.com");
+    assert.match(entries.OPENRUM_IMAGE, /^ghcr\.io\/open-rum\/openrum:/);
+    assert.match(entries.POSTGRES_PASSWORD, /^[0-9a-f]{48}$/);
+    assert.match(entries.CLICKHOUSE_PASSWORD, /^[0-9a-f]{48}$/);
+    assert.equal(Buffer.from(entries.OPENRUM_MASTER_KEY, "base64").length, 32);
+    assert.equal("BOOTSTRAP_TOKEN" in entries, false);
+
+    // Refuses to overwrite existing file without --force.
+    const refused = spawnSync(initScript, ["--domain", "rum.example.com", "--output", outFile], {
+      encoding: "utf8",
+    });
+    assert.notEqual(refused.status, 0);
+    assert.match(refused.stderr, /already exists/);
+
+    // External proxy mode with --force overwrites and records optional proxy settings.
+    const external = spawnSync(
+      initScript,
+      [
+        "--domain",
+        "rum.example.com",
+        "--proxy",
+        "external",
+        "--http-port",
+        "8090",
+        "--trusted-proxies",
+        "127.0.0.1,10.0.0.0/8",
+        "--output",
+        outFile,
+        "--force",
+      ],
+      { encoding: "utf8" },
+    );
+    assert.equal(external.status, 0, external.stderr);
+    assert.match(external.stdout, /production\.external-proxy\.yml/);
+    const updated = readFileSync(outFile, "utf8");
+    assert.match(updated, /^OPENRUM_HTTP_PORT=8090$/m);
+    assert.match(updated, /^INGEST_TRUSTED_PROXIES=127\.0\.0\.1,10\.0\.0\.0\/8$/m);
+
+    // Rejects invalid domains containing scheme or path.
+    const badDomain = spawnSync(
+      initScript,
+      ["--domain", "https://rum.example.com", "--output", join(workDir, ".env.bad")],
+      { encoding: "utf8" },
+    );
+    assert.notEqual(badDomain.status, 0);
+  } finally {
+    rmSync(workDir, { recursive: true, force: true });
+  }
+});
+
+test("packageComposeBundle creates a standalone tarball without source files", async () => {
+  const outDir = mkdtempSync(join(tmpdir(), "openrum-bundle-test-"));
+  try {
+    const archivePath = await packageComposeBundle({
+      root,
+      version: "0.2.0",
+      outputDir: outDir,
+    });
+    const listing = execFileSync("tar", ["-tzf", archivePath], { encoding: "utf8" })
+      .trim()
+      .split("\n");
+    for (const expected of [
+      "openrum-compose-0.2.0/production.compose.yml",
+      "openrum-compose-0.2.0/production.external-proxy.yml",
+      "openrum-compose-0.2.0/production.Caddyfile",
+      "openrum-compose-0.2.0/nginx.conf",
+      "openrum-compose-0.2.0/clickhouse/config.d/openrum-cluster.xml",
+      "openrum-compose-0.2.0/.env.production.example",
+      "openrum-compose-0.2.0/init.sh",
+      "openrum-compose-0.2.0/backup-production.sh",
+      "openrum-compose-0.2.0/restore-production.sh",
+      "openrum-compose-0.2.0/README.md",
+    ]) {
+      assert.ok(listing.includes(expected), `missing ${expected} in bundle: ${listing.join(", ")}`);
+    }
+    assert.equal(
+      listing.some((entry) => entry.includes("Dockerfile") || entry.includes("services/")),
+      false,
+    );
+  } finally {
+    rmSync(outDir, { recursive: true, force: true });
+  }
 });

@@ -19,6 +19,10 @@ const PRODUCT_DOC_FILES = [
   "apps/site/src/content/docs/zh/docs/getting-started/production-deployment/install.mdx",
   "apps/site/src/content/docs/docs/self-hosting/overview.mdx",
   "apps/site/src/content/docs/zh/docs/self-hosting/overview.mdx",
+  "apps/site/src/content/docs/docs/self-hosting/docker-production.mdx",
+  "apps/site/src/content/docs/zh/docs/self-hosting/docker-production.mdx",
+  "apps/site/src/content/docs/docs/self-hosting/docker-configuration.mdx",
+  "apps/site/src/content/docs/zh/docs/self-hosting/docker-configuration.mdx",
   "apps/site/src/content/docs/docs/self-hosting/kubernetes.md",
   "apps/site/src/content/docs/zh/docs/self-hosting/kubernetes.md",
   "apps/site/src/content/docs/docs/self-hosting/email.mdx",
@@ -189,6 +193,19 @@ async function bumpProduct(root, prev, next, ctx) {
         /(^image:\s*\n(?:^[ \t].*\n)*?^[ \t]+tag:\s*")[^"]+(")/m,
         `$1${next}$2`,
         "image.tag in deploy/helm/openrum/values.yaml",
+      ),
+    ctx,
+  );
+
+  await applyEdit(
+    root,
+    "deploy/compose/.env.production.example",
+    (content) =>
+      replaceOrThrow(
+        content,
+        /^(OPENRUM_IMAGE=ghcr\.io\/open-rum\/openrum:)[^\s#]+/m,
+        `$1${next}`,
+        "OPENRUM_IMAGE in deploy/compose/.env.production.example",
       ),
     ctx,
   );
