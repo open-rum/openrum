@@ -103,6 +103,7 @@ export default defineConfig({
                   label: "Overview",
                   translations: { zh: "概览", "zh-CN": "概览" },
                 },
+                { slug: "docs/self-hosting/compare-sentry-self-hosting" },
                 {
                   label: "Kubernetes / Helm (recommended)",
                   translations: {
