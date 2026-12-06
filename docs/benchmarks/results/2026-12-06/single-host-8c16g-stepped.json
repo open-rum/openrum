@@ -1,0 +1,367 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-06",
+  "productionClaim": false,
+  "source": "docs/benchmarks/local-capacity-2026-12-06.md",
+  "gitSha": "bb65daa3c3297fb47cfc964c7b7fb0175203dc1e",
+  "environment": {
+    "hardwareModel": "Mac16,11",
+    "cpu": "Apple M4 Pro",
+    "architecture": "arm64",
+    "dockerVersion": "29.4.0",
+    "dockerComposeVersion": "5.1.1",
+    "dockerVmCpus": 8,
+    "dockerVmMemoryGiB": 15.6,
+    "dockerVmMemoryBytes": 16748310528,
+    "clickhouseVersion": "25.8.33.6",
+    "clickhouseEngine": "ReplacingMergeTree",
+    "clickhouseMemoryRatio": 0.55,
+    "kafkaVersion": "4.1.1",
+    "postgresVersion": "16-alpine",
+    "redisVersion": "7.2-alpine",
+    "preexistingRunningContainers": [
+      "openrum-verify-control-plane"
+    ],
+    "notes": [
+      "Two k6 generators share the 8 vCPU / 15.60 GiB Docker Desktop VM with the Compose services and a pre-existing kind node.",
+      "Fresh volumes were recreated between tiers to isolate each rate."
+    ]
+  },
+  "configuration": {
+    "topology": "Local Docker Compose All-in-One and ClickHouse standalone",
+    "settings": {
+      "OPENRUM_CLICKHOUSE_CONFIG": "openrum-standalone.xml",
+      "CLICKHOUSE_TOPOLOGY": "standalone",
+      "CLICKHOUSE_MAX_THREADS": 4,
+      "OPENRUM_CONSUMER_WORKERS": 12,
+      "OPENRUM_CONSUMER_FLUSH_INTERVAL": "50ms",
+      "OPENRUM_CONSUMER_MAX_BATCH_ROWS": 10000,
+      "OPENRUM_CONSUMER_WORKER_BATCH_ROWS": 500,
+      "OPENRUM_CONSUMER_WORKER_LINGER": "100ms",
+      "OPENRUM_CONSUMER_PARALLEL_VIEWS": "true",
+      "OPENRUM_UPDATE_CHECK_ENABLED": "false"
+    },
+    "kafkaPartitions": 12,
+    "workload": "realistic",
+    "batchSize": 50,
+    "queryProfile": "realistic",
+    "targetQps": 10,
+    "durationPerTierSeconds": 180,
+    "volumeResetBetweenTiers": true,
+    "queryP95BudgetMs": 500,
+    "catchupBudgetSeconds": 30,
+    "resourcePeriodSeconds": 10
+  },
+  "methodology": {
+    "actualEps": "k6 accepted events / configured 180s window",
+    "actualQps": "k6 HTTP requests / configured 180s window",
+    "catchup": "Time between both load generators exiting and completion of the first exact reconciled poll; 1s initially then 5s between polls plus query runtime",
+    "storeRateEstimate": "First reconciled stored count / (180s + seconds to first reconciliation); includes in-flight drain before that poll and is not an independent steady-state measurement",
+    "dropped": "k6 unscheduled ingest iterations multiplied by batch size, tracked separately from accepted events missing after drain",
+    "resources": "10s Docker stats samples during load, CPU 100% = one vCPU; memory converted to MiB",
+    "inserts": "OpenRUM consumer histogram delta for primary event inserts, independently checked with ClickHouse QueryFinish INSERT INTO rum_events rows; ClickHouse query-log written_rows is server accounting and can include materialized-view side effects, so use the Consumer histogram for primary rows per batch.",
+    "exceptions": "ClickHouse query log ExceptionBeforeStart/ExceptionWhileProcessing during window, and server system.errors code 241 delta through drain",
+    "finalMinuteInsertThroughput": "Change in Consumer primary-batch row histogram sum between the first and last completed metric probes in the final 60s of the offered-load window. If failed batches were zero, the sampled counter represents successful inserts."
+  },
+  "steppedSweep": {
+    "requestedSteps": [
+      8000,
+      10000,
+      12000,
+      15000,
+      18000
+    ],
+    "conditionalStep": 18000,
+    "highestPassingTargetEps": 15000,
+    "highestPassingTargetEpsWithNoBacklogAtFirstPoll": 10000,
+    "firstNonPassingTargetEps": null,
+    "untestedTargetEps": [
+      18000
+    ],
+    "tiers": [
+      {
+        "targetEps": 8000,
+        "dailyEventsApprox": 691200000,
+        "durationSeconds": 180,
+        "actualEps": 8000.28,
+        "targetQps": 10,
+        "actualQps": 10.01,
+        "accepted": 1440050,
+        "stored": 1440050,
+        "unique": 1440050,
+        "lost": 0,
+        "duplicatedRows": 0,
+        "dropped": 0,
+        "ingestDroppedIterations": 0,
+        "queryDroppedIterations": 0,
+        "ingestErrorRate": 0,
+        "queryErrorRate": 0,
+        "ingestMs": {
+          "p50": 14.98,
+          "p95": 59.86,
+          "p99": 108.73
+        },
+        "queryMs": {
+          "p50": 76.76,
+          "p95": 212.77,
+          "p99": 323.2
+        },
+        "backlogAtFirstReconciliationPoll": 0,
+        "firstReconciliationSeconds": 0.174,
+        "catchupSeconds": 0.174,
+        "storeEpsThroughFirstPoll": 7992.55,
+        "finalMinuteInsertThroughputRowsPerSec": 7980.16,
+        "clickhouseInserts": {
+          "count": 2528,
+          "avgBatchRows": 569.64,
+          "successful": 2528,
+          "failedBatches": 0,
+          "queryLogWrittenRows": 2773297
+        },
+        "clickhouseOomCode241": 0,
+        "clickhouseQueryExceptions": 0,
+        "clickhouseSelectExceptions": 0,
+        "containerRestartCount": 0,
+        "oomKilledContainers": [],
+        "resources": {
+          "clickhouse": {
+            "cpuAvgPct": 259.15,
+            "cpuPeakPct": 332.12,
+            "memAvgMiB": 3681.04,
+            "memPeakMiB": 4867.07,
+            "memAvgGiB": 3.59,
+            "memPeakGiB": 4.75
+          },
+          "openrum": {
+            "cpuAvgPct": 200.67,
+            "cpuPeakPct": 220.32,
+            "memAvgMiB": 135.93,
+            "memPeakMiB": 160.2
+          },
+          "kafka": {
+            "cpuAvgPct": 24.41,
+            "cpuPeakPct": 106.46,
+            "memAvgMiB": 901.16,
+            "memPeakMiB": 1042.43
+          }
+        },
+        "verdict": "pass"
+      },
+      {
+        "targetEps": 10000,
+        "dailyEventsApprox": 864000000,
+        "durationSeconds": 180,
+        "actualEps": 10000.28,
+        "targetQps": 10,
+        "actualQps": 10.01,
+        "accepted": 1800050,
+        "stored": 1800050,
+        "unique": 1800050,
+        "lost": 0,
+        "duplicatedRows": 0,
+        "dropped": 0,
+        "ingestDroppedIterations": 0,
+        "queryDroppedIterations": 0,
+        "ingestErrorRate": 0,
+        "queryErrorRate": 0,
+        "ingestMs": {
+          "p50": 27.71,
+          "p95": 90.65,
+          "p99": 150.75
+        },
+        "queryMs": {
+          "p50": 103.58,
+          "p95": 270.98,
+          "p99": 436.26
+        },
+        "backlogAtFirstReconciliationPoll": 0,
+        "firstReconciliationSeconds": 0.225,
+        "catchupSeconds": 0.225,
+        "storeEpsThroughFirstPoll": 9987.79,
+        "finalMinuteInsertThroughputRowsPerSec": 9954.34,
+        "clickhouseInserts": {
+          "count": 2379,
+          "avgBatchRows": 756.64,
+          "successful": 2379,
+          "failedBatches": 0,
+          "queryLogWrittenRows": 3144781
+        },
+        "clickhouseOomCode241": 0,
+        "clickhouseQueryExceptions": 0,
+        "clickhouseSelectExceptions": 0,
+        "containerRestartCount": 0,
+        "oomKilledContainers": [],
+        "resources": {
+          "clickhouse": {
+            "cpuAvgPct": 238.89,
+            "cpuPeakPct": 309.62,
+            "memAvgMiB": 3153.68,
+            "memPeakMiB": 4307.97,
+            "memAvgGiB": 3.08,
+            "memPeakGiB": 4.21
+          },
+          "openrum": {
+            "cpuAvgPct": 243.75,
+            "cpuPeakPct": 266.12,
+            "memAvgMiB": 148.01,
+            "memPeakMiB": 176.9
+          },
+          "kafka": {
+            "cpuAvgPct": 27.3,
+            "cpuPeakPct": 98.25,
+            "memAvgMiB": 829.75,
+            "memPeakMiB": 1005
+          }
+        },
+        "verdict": "pass"
+      },
+      {
+        "targetEps": 12000,
+        "dailyEventsApprox": 1036800000,
+        "durationSeconds": 180,
+        "actualEps": 12000,
+        "targetQps": 10,
+        "actualQps": 10.01,
+        "accepted": 2160000,
+        "stored": 2160000,
+        "unique": 2160000,
+        "lost": 0,
+        "duplicatedRows": 0,
+        "dropped": 0,
+        "ingestDroppedIterations": 0,
+        "queryDroppedIterations": 0,
+        "ingestErrorRate": 0,
+        "queryErrorRate": 0,
+        "ingestMs": {
+          "p50": 35.82,
+          "p95": 93.93,
+          "p99": 142.47
+        },
+        "queryMs": {
+          "p50": 117.32,
+          "p95": 239.96,
+          "p99": 317.97
+        },
+        "backlogAtFirstReconciliationPoll": 3600,
+        "firstReconciliationSeconds": 0.222,
+        "catchupSeconds": 1.398,
+        "storeEpsThroughFirstPoll": 11965.24,
+        "finalMinuteInsertThroughputRowsPerSec": 11947.85,
+        "clickhouseInserts": {
+          "count": 2270,
+          "avgBatchRows": 951.54,
+          "successful": 2270,
+          "failedBatches": 0,
+          "queryLogWrittenRows": 3531603
+        },
+        "clickhouseOomCode241": 0,
+        "clickhouseQueryExceptions": 0,
+        "clickhouseSelectExceptions": 0,
+        "containerRestartCount": 0,
+        "oomKilledContainers": [],
+        "resources": {
+          "clickhouse": {
+            "cpuAvgPct": 232.19,
+            "cpuPeakPct": 287.39,
+            "memAvgMiB": 3202.35,
+            "memPeakMiB": 4226.05,
+            "memAvgGiB": 3.13,
+            "memPeakGiB": 4.13
+          },
+          "openrum": {
+            "cpuAvgPct": 267.27,
+            "cpuPeakPct": 297.96,
+            "memAvgMiB": 184.9,
+            "memPeakMiB": 231.6
+          },
+          "kafka": {
+            "cpuAvgPct": 30.73,
+            "cpuPeakPct": 144.13,
+            "memAvgMiB": 909.47,
+            "memPeakMiB": 1087.49
+          }
+        },
+        "verdict": "pass"
+      },
+      {
+        "targetEps": 15000,
+        "dailyEventsApprox": 1296000000,
+        "durationSeconds": 180,
+        "actualEps": 15000.28,
+        "targetQps": 10,
+        "actualQps": 10.01,
+        "accepted": 2700050,
+        "stored": 2700050,
+        "unique": 2700050,
+        "lost": 0,
+        "duplicatedRows": 0,
+        "dropped": 0,
+        "ingestDroppedIterations": 0,
+        "queryDroppedIterations": 0,
+        "ingestErrorRate": 0,
+        "queryErrorRate": 0,
+        "ingestMs": {
+          "p50": 36.23,
+          "p95": 99.82,
+          "p99": 167.04
+        },
+        "queryMs": {
+          "p50": 135.25,
+          "p95": 292.62,
+          "p99": 434.65
+        },
+        "backlogAtFirstReconciliationPoll": 234600,
+        "firstReconciliationSeconds": 0.423,
+        "catchupSeconds": 12.631,
+        "storeEpsThroughFirstPoll": 13664.83,
+        "finalMinuteInsertThroughputRowsPerSec": 12970.42,
+        "clickhouseInserts": {
+          "count": 2311,
+          "avgBatchRows": 1168.35,
+          "successful": 2311,
+          "failedBatches": 0,
+          "queryLogWrittenRows": 4196806
+        },
+        "clickhouseOomCode241": 0,
+        "clickhouseQueryExceptions": 0,
+        "clickhouseSelectExceptions": 0,
+        "containerRestartCount": 0,
+        "oomKilledContainers": [],
+        "resources": {
+          "clickhouse": {
+            "cpuAvgPct": 231.87,
+            "cpuPeakPct": 309.66,
+            "memAvgMiB": 2969.9,
+            "memPeakMiB": 3986.43,
+            "memAvgGiB": 2.9,
+            "memPeakGiB": 3.89
+          },
+          "openrum": {
+            "cpuAvgPct": 296.01,
+            "cpuPeakPct": 338.85,
+            "memAvgMiB": 245.29,
+            "memPeakMiB": 287.8
+          },
+          "kafka": {
+            "cpuAvgPct": 33.23,
+            "cpuPeakPct": 130.81,
+            "memAvgMiB": 865.8,
+            "memPeakMiB": 991.4
+          }
+        },
+        "verdict": "pass"
+      }
+    ]
+  },
+  "findings": {
+    "scope": "180-second local capacity observations with 10 QPS concurrent queries; no long-duration guarantee.",
+    "planningSafeEps": 10000,
+    "highestObservedNearSteadyTargetEps": 12000,
+    "noticeableBacklogKneeBracketEps": [
+      12000,
+      15000
+    ],
+    "saturatedTierFinalMinuteRowsPerSecond": 12970.42,
+    "optional18000SkipReason": "15,000 EPS produced 234,600 queued events and a 12.631s drain, with materially lower storage throughput than acceptance during the final minute."
+  }
+}

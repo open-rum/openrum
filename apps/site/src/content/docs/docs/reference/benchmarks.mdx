@@ -1,34 +1,43 @@
 ---
 title: Benchmarks and methodology
-description: Single-host synthetic load methodology, hardware topology, 5,000 events/s sustained results, stepped stress sweep, and local reproduction steps.
+description: Single-host 8C16G synthetic load methodology, write-pipeline architecture, 8k–15k events/s stepped results, and local reproduction steps.
 appliesTo: Alpha
 ---
 
 import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
 
-OpenRUM publishes single-host synthetic load tests alongside their exact workload parameters, hardware topology, acceptance gates and degraded or failed records.
+OpenRUM publishes single-host synthetic load tests alongside their exact workload parameters, hardware topology, acceptance gates and limitations.
 
 <Aside type="caution" title="Single-host baseline, not a production certification">
-  Every run on this page is a synthetic load test on one Apple M4 Pro development machine inside a
-  shared 7.75 GiB Docker VM. Use these figures to understand pipeline behavior and capacity
-  inflection points, not as a cluster capacity guarantee or concurrent-user limit.
+  Every run on this page is a 180-second synthetic load test on one Apple M4 Pro development
+  machine inside a shared 8 vCPU / 15.60 GiB Docker Desktop VM. Use these figures to understand
+  pipeline behavior and single-host capacity watermarks, not as a cluster capacity guarantee or
+  long-duration SLA.
 </Aside>
 
-## Hardware, topology and tuned defaults
+## Hardware, topology and configuration
 
-| Component            | Configuration                                                                                                                                                              |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Host                 | Apple M4 Pro (`Mac16,11`), 12 CPU cores, 24 GiB RAM, arm64, macOS Darwin 27.3.0                                                                                            |
-| Docker VM            | Docker Desktop 29.4.0 / Compose 5.1.1, 12 vCPU / 7.75 GiB RAM shared across all containers                                                                                 |
-| Application services | Single All-in-One `openrum` container (`api`, `ingest`, `consumer`, `worker`) + `web` static edge (`linux/arm64`)                                                          |
-| Data services        | ClickHouse `25.8.33.6` standalone (`openrum-standalone.xml`, `ReplacingMergeTree`, no embedded Keeper), Kafka `4.1.1` (1 broker, 12 partitions), PostgreSQL 16, Redis 7.2 |
-| Tuned defaults       | `CLICKHOUSE_MAX_THREADS=4`, `OPENRUM_CONSUMER_WORKERS=12`, `OPENRUM_CONSUMER_FLUSH_INTERVAL=50ms`, `max_server_memory_usage_to_ram_ratio=0.55` (~4.26 GiB ceiling)         |
-| Load generator       | Two `grafana/k6` containers (ingest and query) sharing the same Docker VM                                                                                                  |
-| Other host load      | A local kind Kubernetes node (`openrum-verify-control-plane`, ~1.2 GiB RAM / 6–15% CPU) remained running (non-dedicated host)                                              |
+| Component            | Configuration                                                                                                                                                                                                                              |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Host                 | Apple M4 Pro (`Mac16,11`), arm64                                                                                                                                                                                                           |
+| Docker VM            | Docker Desktop 29.4.0 / Compose 5.1.1, **8 vCPU / 15.60 GiB RAM** (`16,748,310,528` bytes, shared across all containers)                                                                                                                   |
+| Application services | Single All-in-One `openrum` container (`api`, `ingest`, `consumer`, `worker`) + `web` static edge (`linux/arm64`)                                                                                                                          |
+| Data services        | ClickHouse `25.8.33.6` standalone (`openrum-standalone.xml`, `ReplacingMergeTree`, no embedded Keeper), Kafka `4.1.1` (1 broker, 12 partitions), PostgreSQL 16, Redis 7.2                                                                  |
+| Runtime settings     | `CLICKHOUSE_MAX_THREADS=4`, `OPENRUM_CONSUMER_WORKERS=12`, `OPENRUM_CONSUMER_WORKER_BATCH_ROWS=500`, `OPENRUM_CONSUMER_WORKER_LINGER=100ms`, `OPENRUM_CONSUMER_MAX_BATCH_ROWS=10000`, `OPENRUM_CONSUMER_PARALLEL_VIEWS=true`, `OPENRUM_CONSUMER_FLUSH_INTERVAL=50ms` (Compose default `200ms`), `max_server_memory_usage_to_ram_ratio=0.55` |
+| Load generator       | Two `grafana/k6` containers (ingest and query) sharing the same Docker VM                                                                                                                                                                  |
+| Other host load      | A local kind Kubernetes node (`openrum-verify-control-plane`) remained running in the same Docker VM (non-dedicated host)                                                                                                                  |
 
-### Single-host ClickHouse guardrails and defaults
+## Write-pipeline architecture and optimizations
 
-`deploy/compose/clickhouse/config.d/openrum-standalone.xml` (and `openrum-cluster.xml` for upgrade compatibility) caps `mark_cache_size` and `primary_index_cache_size` at `256 MiB`, sets `uncompressed_cache_size` to `0`, tightens `max_server_memory_usage_to_ram_ratio` to `0.55`, disables seven high-overhead system log tables, and keeps a 3-day TTL on `query_log`. Combined with `CLICKHOUSE_MAX_THREADS=4` and Consumer batching defaults (`12 workers` / `50 ms`), ClickHouse stays well within the shared 7.75 GiB VM with zero `code 241` global memory errors while sustaining high-throughput writes alongside concurrent queries.
+OpenRUM's Consumer and ClickHouse write path includes the following pipeline optimizations and guardrails:
+
+- **Per-worker Kafka message batching (at-least-once)**: Each Consumer worker groups multiple Kafka messages up to `OPENRUM_CONSUMER_WORKER_BATCH_ROWS` (default `500` rows) or `OPENRUM_CONSUMER_WORKER_LINGER` (default `100ms`), writes the group once to ClickHouse, and only then publishes dead letters and commits the group's offsets synchronously. If a write fails, the entire group is retried with the same prepared events so offsets never advance past undurable data and the deduplication token stays identical.
+- **Immediate flush on `ExpectedProducers`**: The shared batch writer flushes immediately as soon as every active worker is waiting on the batch. `OPENRUM_CONSUMER_FLUSH_INTERVAL` (Compose default `200ms`; `50ms` in this benchmark run) acts only as a latency fallback when some workers are idle.
+- **Double-buffered concurrent flusher**: Up to two ClickHouse insert batches run concurrently (capped by `OPENRUM_CONSUMER_MAX_BATCH_ROWS`, default `10000` rows, `32 MiB` max payload, and a `5 s` per-attempt timeout). Retries execute inside the flusher so transient write backoff does not block global batch assembly.
+- **Async off-critical-path side effects**: Accepted event usage accounting and Redis `markQueryable` updates run after producers are unblocked, dispatched to a bounded background queue (falling back to inline execution if full) so non-critical side effects do not stall ClickHouse inserts.
+- **Parallel materialized views**: `OPENRUM_CONSUMER_PARALLEL_VIEWS=true` enables `parallel_view_processing=1`, executing an insert's dependent materialized views in parallel inside ClickHouse.
+- **Standalone insert deduplication window**: Migration `0014` configures `non_replicated_deduplication_window=1000` on standalone raw and rollup tables, paired with `deduplicate_blocks_in_dependent_materialized_views=1` on insert sessions so retried batches cannot double-count rollups.
+- **ClickHouse memory guardrails and tunable parameters**: `deploy/compose/clickhouse/config.d/openrum-standalone.xml` (and `openrum-cluster.xml` for upgrade compatibility) caps `mark_cache_size` and `primary_index_cache_size` at `256 MiB`, sets `uncompressed_cache_size` to `0`, sets `max_server_memory_usage_to_ram_ratio` to `0.55`, disables seven high-overhead system log tables, and keeps a 3-day TTL on `query_log`. Combined with `CLICKHOUSE_MAX_THREADS=4` and the Consumer batching parameters listed in [Configuration](/docs/reference/configuration/#consumer), ClickHouse sustains heavy ingest and concurrent queries with zero `code 241` global memory errors.
 
 ## Methodology and acceptance criteria
 
@@ -39,67 +48,46 @@ Both ingest and query workloads use k6's `constant-arrival-rate` executor to avo
 | Parameter       | Options                        | Description                                                                                                                                                                                                                   |
 | --------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `WORKLOAD`      | `custom`, `mixed`, `realistic` | `realistic` sends 40% custom events, 20% page views, 20% API requests, 10% Web Vitals (`LCP`/`INP`/`CLS`/`FCP`/`TTFB`), and 10% errors across 24 routes, 20 API endpoints, 18 error types with 7-frame stacks and 3 releases. |
-| `BATCH_SIZE`    | `1..100` (default `100`)       | Events per envelope. `50` raises HTTP request rate 2× to reflect realistic Browser SDK flushing (`100 envelopes/s` at `5,000 events/s`).                                                                                      |
+| `BATCH_SIZE`    | `1..100` (default `100`)       | Events per envelope. `50` raises HTTP request rate 2× to reflect realistic Browser SDK flushing (`200 envelopes/s` at `10,000 events/s`).                                                                                     |
 | `QUERY_PROFILE` | `legacy`, `realistic`          | `realistic` mixes `1h` (60%), `6h` (25%) and `24h` (15%) windows across weighted console traffic (`overview` 30%, `issues` 25%, `apis` 20%, `performance` 15%, `usage` 7%, `analytics/sessions` 3%).                          |
 
 ### Gates and reconciliation
 
 - **Ingest**: P95 `< 250 ms`, HTTP failure rate `< 1%`, zero dropped k6 iterations, and every batch check must confirm `accepted === BATCH_SIZE` with status `202` or `207`.
 - **Query**: Stepped sweep budget P95 `< 500 ms` (general k6 gate P95 `< 2 s`, P99 `< 5 s`), HTTP failure rate `< 1%`, zero dropped iterations, and strict check `rate == 1`.
-- **End-to-end durability and catch-up**: After load stops, reconciliation polls ClickHouse and requires `accepted = stored = uniqExact(event_id)` with zero duplicates, zero OOMs, zero restarts, and zero ClickHouse query exceptions. The stepped sweep enforces a post-load catch-up budget of `< 30 s` and wipes/recreates volumes between tiers to isolate each rate.
+- **End-to-end durability and catch-up**: After load stops, reconciliation polls ClickHouse and requires `accepted = stored = uniqExact(event_id)` with zero duplicates, zero OOMs, zero restarts, and zero ClickHouse query exceptions. The stepped sweep enforces a post-load catch-up budget of `< 30 s` and recreates volumes between tiers to isolate each rate.
 
 ## Benchmark results
 
-All runs below used the tuned single-host defaults (`WORKLOAD=realistic`, `BATCH_SIZE=50`, `QUERY_PROFILE=realistic`, `10 QPS`, `CLICKHOUSE_MAX_THREADS=4`, Consumer `12w/50ms`, ClickHouse standalone with `0.55` memory ratio, commit `a2eed53`). Across every tier and the 5-minute sustained run, all six high-frequency Console endpoints read exclusively from pre-aggregated materialized views (`project_metrics_1m`, `issue_metrics_5m`, `api_metrics_1m`, `performance_metrics_1m`, `usage_metrics_1h`, `session_metrics_1h`).
+All four tiers below ran on the 8 vCPU / 15.60 GiB Docker Desktop VM (`WORKLOAD=realistic`, `BATCH_SIZE=50`, `QUERY_PROFILE=realistic`, `10 QPS`, `180 s` per tier, fresh volumes between tiers, commit `bb65daa`). Across every tier, all six high-frequency Console endpoints read exclusively from pre-aggregated materialized views (`project_metrics_1m`, `issue_metrics_5m`, `api_metrics_1m`, `performance_metrics_1m`, `usage_metrics_1h`, `session_metrics_1h`).
 
-### 5,000 events/s 5-minute sustained baseline (300 s)
-
-| Metric                      | Measured result                                                 |
-| --------------------------- | --------------------------------------------------------------- |
-| Target rate & duration      | **5,000 events/s** (~432M events/day) + **10 QPS**, `300 s`     |
-| Accepted / Stored / Unique  | `1,500,050` / `1,500,050` / `1,500,050` (0 lost, 0 duplicates)  |
-| Ingest / Query error rate   | `0%` / `0%` (0 failed requests, 0 dropped iterations)           |
-| Ingest P50 / P95 / P99      | `10.62` / `22.96` / `30.12 ms`                                  |
-| Query P50 / P95 / P99       | `60.59` / `98.96` / `116.78 ms`                                 |
-| Post-load catch-up          | `0.14 s` (zero backlog at first reconciliation poll)            |
-| ClickHouse insert batching  | `405.4` rows/batch average (`3,700` inserts)                    |
-| ClickHouse CPU / RAM        | CPU avg `227.7%` / peak `298.0%`; RAM avg `2.37` / peak `3.75 GiB` |
-| `openrum` CPU / RAM         | CPU avg `146.5%` / peak `168.2%`; RAM avg `53.1` / peak `74.1 MiB` |
-| Stability                   | 0 container restarts, 0 `code 241` OOMs, 0 query exceptions     |
-
-### Stepped stress sweep (3,000 → 8,000 events/s, 180 s per tier)
-
-Each tier ran for `180 s` alongside `10 QPS` mixed queries with fresh volumes between tiers. The sweep stopped after the first non-pass tier (`8,000 events/s`, marked `degraded` because catch-up exceeded `30 s`).
+### Stepped stress sweep (8,000 → 15,000 events/s, 180 s per tier)
 
 #### Throughput, latency and drain
 
-| Target (EPS) | Stored (Acc = Str = Unq) | Ingest P50 / P95 / P99 (ms) | Query P50 / P95 / P99 (ms)  | First-poll backlog | Catch-up | CH avg batch (inserts)   | Verdict                     |
-| ------------ | ------------------------ | --------------------------- | --------------------------- | ------------------ | -------- | ------------------------ | --------------------------- |
-| **3,000**    | `540,050`                | `9.52` / `12.91` / `16.12`  | `32.10` / `58.46` / `68.73` | `0`                | `0.14 s` | `224.4` rows (`2,407`)   | `pass`                      |
-| **5,000**    | `900,050`                | `10.46` / `22.50` / `29.43` | `45.50` / `77.14` / `89.08` | `0`                | `0.16 s` | `400.9` rows (`2,245`)   | `pass`                      |
-| **6,000**    | `1,080,050`              | `10.95` / `33.13` / `41.55` | `52.38` / `90.49` / `109.75` | `2,350`            | `2.41 s` | `531.0` rows (`2,034`)   | `pass`                      |
-| **7,000**    | `1,260,050`              | `9.86` / `30.40` / `38.37`  | `53.45` / `89.12` / `106.48` | `99,450`           | `22.43 s` | `579.3` rows (`2,175`)   | `pass`                      |
-| **8,000**    | `1,440,050`              | `9.53` / `28.94` / `36.43`  | `53.59` / `88.26` / `101.31` | `265,700`          | `48.03 s` | `589.5` rows (`2,443`)   | `degraded` (catch-up > 30s) |
+| Target (EPS) | Stored (Acc = Str = Unq) | Ingest P50 / P95 / P99 (ms)  | Query P50 / P95 / P99 (ms)     | First-poll backlog | Catch-up  | CH avg batch (inserts)     | Final-minute insert rate | Verdict |
+| ------------ | ------------------------ | ---------------------------- | ------------------------------ | ------------------ | --------- | -------------------------- | ------------------------ | ------- |
+| **8,000**    | `1,440,050`              | `14.98` / `59.86` / `108.73` | `76.76` / `212.77` / `323.20`  | `0`                | `0.17 s`  | `569.6` rows (`2,528`)     | `7,980 rows/s`           | `pass`  |
+| **10,000**   | `1,800,050`              | `27.71` / `90.65` / `150.75` | `103.58` / `270.98` / `436.26` | `0`                | `0.23 s`  | `756.6` rows (`2,379`)     | `9,954 rows/s`           | `pass`  |
+| **12,000**   | `2,160,000`              | `35.82` / `93.93` / `142.47` | `117.32` / `239.96` / `317.97` | `3,600`            | `1.40 s`  | `951.5` rows (`2,270`)     | `11,948 rows/s`          | `pass`  |
+| **15,000**   | `2,700,050`              | `36.23` / `99.82` / `167.04` | `135.25` / `292.62` / `434.65` | `234,600`          | `12.63 s` | `1,168.3` rows (`2,311`)   | `12,970 rows/s`          | `pass`  |
 
-Every tier—including `8,000 events/s`—completed with **0% ingest/query error rate, 0 lost or duplicated events, 0 ClickHouse `code 241` OOMs, 0 query exceptions, and 0 container restarts**.
+Every tier completed with **0% ingest/query error rate, 0 dropped k6 iterations, 0 lost or duplicated events, 0 failed ClickHouse batches, 0 ClickHouse `code 241` OOMs, 0 query exceptions, and 0 container restarts**. The optional `18,000 events/s` step was skipped because `15,000 events/s` already saturated sustained single-host storage throughput near `~13,000 rows/s` (`234,600` queued events, `12.63 s` drain).
 
 #### Container resource usage (10 s Docker stats sampling)
 
-| Target (EPS) | ClickHouse CPU avg / peak | ClickHouse RAM avg / peak | `openrum` CPU avg / peak | `openrum` RAM avg / peak | Kafka CPU avg / peak | Kafka RAM avg / peak        |
-| ------------ | ------------------------- | ------------------------- | ------------------------ | ------------------------ | -------------------- | --------------------------- |
-| **3,000**    | `186.9%` / `263.0%`       | `1.91` / `2.82 GiB`       | `93.8%` / `105.2%`       | `49.5` / `58.8 MiB`      | `17.7%` / `121.1%`   | `661.3` / `919.1 MiB`       |
-| **5,000**    | `198.9%` / `286.4%`       | `1.75` / `2.87 GiB`       | `137.1%` / `158.4%`      | `54.2` / `77.3 MiB`      | `23.5%` / `109.5%`   | `769.7` / `999.2 MiB`       |
-| **6,000**    | `198.6%` / `293.4%`       | `1.79` / `2.70 GiB`       | `154.8%` / `178.4%`      | `56.7` / `68.6 MiB`      | `24.6%` / `125.8%`   | `787.2` / `1,000.0 MiB`     |
-| **7,000**    | `192.0%` / `303.8%`       | `1.81` / `2.86 GiB`       | `179.2%` / `212.4%`      | `98.6` / `138.1 MiB`     | `26.2%` / `130.0%`   | `785.5` / `978.3 MiB`       |
-| **8,000**    | `182.2%` / `256.7%`       | `1.83` / `2.59 GiB`       | `175.0%` / `210.1%`      | `122.2` / `154.5 MiB`    | `24.6%` / `129.8%`   | `803.4` / `983.4 MiB`       |
+| Target (EPS) | ClickHouse CPU avg / peak | ClickHouse RAM avg / peak | `openrum` CPU avg / peak | `openrum` RAM avg / peak | Kafka CPU avg / peak | Kafka RAM avg / peak    |
+| ------------ | ------------------------- | ------------------------- | ------------------------ | ------------------------ | -------------------- | ----------------------- |
+| **8,000**    | `259.2%` / `332.1%`       | `3.59` / `4.75 GiB`       | `200.7%` / `220.3%`      | `135.9` / `160.2 MiB`    | `24.4%` / `106.5%`   | `901.2` / `1,042.4 MiB` |
+| **10,000**   | `238.9%` / `309.6%`       | `3.08` / `4.21 GiB`       | `243.7%` / `266.1%`      | `148.0` / `176.9 MiB`    | `27.3%` / `98.3%`    | `829.7` / `1,005.0 MiB` |
+| **12,000**   | `232.2%` / `287.4%`       | `3.13` / `4.13 GiB`       | `267.3%` / `298.0%`      | `184.9` / `231.6 MiB`    | `30.7%` / `144.1%`   | `909.5` / `1,087.5 MiB` |
+| **15,000**   | `231.9%` / `309.7%`       | `2.90` / `3.89 GiB`       | `296.0%` / `338.9%`      | `245.3` / `287.8 MiB`    | `33.2%` / `130.8%`   | `865.8` / `991.4 MiB`   |
 
-### Inflection point and capacity guidance
+### Capacity watermarks and scaling guidance
 
-- **Zero-backlog sweet spot (`5,000 events/s`, ~432M events/day)**: Zero backlog at load stop (`0.14–0.16 s` catch-up), Ingest P95 `22.50–22.96 ms`, Query P95 `77.14 ms` (180 s) to `98.96 ms` (300 s at 1.50M hot rows), and ClickHouse peak RAM `3.75 GiB` inside the `0.55` guardrail. Recommended sustained target for a single host.
-- **Conservative single-host ceiling (`6,000 events/s`, ~518M events/day)**: Minimal initial backlog (`2,350` events, ~0.4 s of traffic) draining in `2.41 s`, with Ingest P95 `33.13 ms` and Query P95 `90.49 ms`.
-- **Consumer write inflection & Kafka-buffered burst zone (`7,000–8,000 events/s`, inflection ~`6,400 events/s`)**: Above ~`6,400 events/s`, a single-container Consumer saturates its sustained ClickHouse write throughput and builds backlog in Kafka (`99,450` events / `22.43 s` drain at `7,000/s`; `265,700` events / `48.03 s` drain at `8,000/s`). Even past that inflection, Kafka absorbs the burst with **zero dropped or lost events, zero OOMs, and Query P95 under `91 ms`** (`89.12 ms` / `88.26 ms`). For sustained traffic above `6,000 events/s`, move to [Kubernetes / Helm](/docs/self-hosting/kubernetes/) to scale `ingest` and `consumer` horizontally alongside dedicated ClickHouse nodes.
-
-> Compared with the earlier 3-service `2026-12-03` baseline (`3,000 events/s` sustained, Query P95 `247.44 ms`), consolidating into All-in-One with standalone ClickHouse (`openrum-standalone.xml`, `max_threads=4`, `0.55` RAM ratio) and `12w/50ms` Consumer defaults raised sustained single-host throughput to **`5,000 events/s`** while lowering 5-minute Query P95 to **`98.96 ms`**.
+- **Zero-backlog safe watermark (`10,000 events/s`, ~864M events/day)**: Zero backlog at first reconciliation poll (`0.23 s` catch-up), Ingest P95 `90.65 ms`, Query P95 `270.98 ms`, ClickHouse peak RAM `4.21 GiB` inside the `0.55` guardrail, and `openrum` peak RAM `176.9 MiB`. Recommended planning baseline for an 8C16G single host.
+- **Near-steady ceiling (`12,000 events/s`, ~1.04B events/day)**: Minimal in-flight backlog (`3,600` events, ~0.3 s of traffic) draining in `1.40 s`, with final-minute insert throughput at `11,948 rows/s`, Ingest P95 `93.93 ms`, and Query P95 `239.96 ms`.
+- **Kafka-buffered peak burst (`15,000 events/s`, ~1.30B events/day)**: Single-host storage throughput plateaus around `~13,000 rows/s` in the final minute, queuing `234,600` events in Kafka that drain completely in `12.63 s` with **zero lost or duplicated events, zero OOMs, zero restarts, and Query P95 `292.62 ms`**. For sustained traffic above the single-host safe watermark, deploy on [Kubernetes / Helm](/docs/self-hosting/kubernetes/) to scale `ingest` and `consumer` horizontally alongside dedicated ClickHouse nodes.
 
 ## Reproduce locally
 
@@ -109,7 +97,7 @@ Run these steps only against your local Compose stack—never against a producti
 
 1. **Start the single-host All-in-One + ClickHouse standalone stack**
 
-   The repository defaults in `deploy/compose/.env.example` already include `CLICKHOUSE_MAX_THREADS=4`, `OPENRUM_CONSUMER_WORKERS=12`, and `OPENRUM_CONSUMER_FLUSH_INTERVAL=50ms`.
+   `deploy/compose/.env.example` already includes the default `CLICKHOUSE_MAX_THREADS=4` and Consumer worker batching settings.
 
    ```sh
    OPENRUM_CLICKHOUSE_CONFIG=openrum-standalone.xml \
@@ -119,13 +107,13 @@ Run these steps only against your local Compose stack—never against a producti
 
 2. **Create an isolated benchmark Project and credentials**
 
-   Credentials are written to the git-ignored `.openrum/benchmark-5k/` directory and never printed to stdout.
+   Credentials are written to the git-ignored `.openrum/benchmark-10k/` directory and never printed to stdout.
 
    ```sh
-   go run ./tests/load/local-fixture .openrum/benchmark-5k
+   go run ./tests/load/local-fixture .openrum/benchmark-10k
    ```
 
-3. **Run concurrent 5,000 events/s ingest and 10 QPS query load**
+3. **Run concurrent 10,000 events/s ingest and 10 QPS query load**
 
    Each run requires a unique run ID. Exit code `1` indicates a failed threshold while still preserving `run.json`, `ingest.json`, and `query.json`.
 
@@ -134,7 +122,7 @@ Run these steps only against your local Compose stack—never against a producti
    PREALLOCATED_VUS=128 MAX_VUS=256 \
    OPENRUM_BENCHMARK_API_URL=http://openrum:8080 \
    OPENRUM_BENCHMARK_INGEST_URL=http://openrum:8080/ingest/v1/envelope \
-   node tests/load/run-local.mjs .openrum/benchmark-5k sustained-5k-300s 5000 10 300s
+   node tests/load/run-local.mjs .openrum/benchmark-10k stepped-10k-180s 10000 10 180s
    ```
 
 4. **Revoke temporary credentials**
@@ -149,8 +137,8 @@ Run these steps only against your local Compose stack—never against a producti
 
 ## Raw evidence and scripts
 
-- [2026-12-06 single-host 5k & stepped benchmark report (GitHub)](https://github.com/open-rum/openrum/blob/main/docs/benchmarks/local-capacity-2026-12-06.md)
-- [Structured benchmark JSON dataset (GitHub)](https://github.com/open-rum/openrum/blob/main/docs/benchmarks/results/2026-12-06/single-host-5k-and-stepped.json)
+- [2026-12-06 single-host 8C16G stepped benchmark report (GitHub)](https://github.com/open-rum/openrum/blob/main/docs/benchmarks/local-capacity-2026-12-06.md)
+- [Structured benchmark JSON dataset (GitHub)](https://github.com/open-rum/openrum/blob/main/docs/benchmarks/results/2026-12-06/single-host-8c16g-stepped.json)
 - [Benchmark evidence index (GitHub)](https://github.com/open-rum/openrum/blob/main/docs/benchmarks/README.md)
 - [Load test scripts (`tests/load/`)](https://github.com/open-rum/openrum/tree/main/tests/load)
 

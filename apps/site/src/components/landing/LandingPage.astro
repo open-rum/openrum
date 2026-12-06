@@ -90,14 +90,14 @@ const copy = zh
       whyTitle: "架构与性能",
       whyLead: "高并发架构原生支持水平扩展，满足中大型团队的增长所需。",
       numbersNote:
-        "单机持续 5 分钟混合压测：写入 150 万条事件、并发完成 3,000+ 次分析查询 · 写入 P95 23.0 ms · 查询 P95 99.0 ms · 0 失败 · 0 OOM",
+        "8C16G 单机 10,000/s 混合压测（180 s + 10 QPS）：写入 180 万条事件 · 写入 P95 91 ms · 查询 P95 271 ms · 追平 0.23 s · 0 失败 · 0 OOM",
       numbers: [
         {
-          value: "5,000",
-          target: 5000,
+          value: "10,000",
+          target: 10000,
           unit: "/s",
           tone: "write",
-          label: "单机持续写入 · 约 4.32 亿事件/天",
+          label: "单机持续写入 · 约 8.64 亿事件/天",
         },
         {
           value: "0",
@@ -107,11 +107,11 @@ const copy = zh
           label: "高峰丢数 · Kafka 缓冲兜底",
         },
         {
-          value: "< 150",
-          target: undefined,
+          value: "271",
+          target: 271,
           unit: "ms",
           tone: "query",
-          label: "读写并发查询 P95 · 实测 99.0 ms",
+          label: "10k/s 读写并发查询 P95 · 追平 0.23 s",
         },
       ],
       points: [
@@ -121,7 +121,7 @@ const copy = zh
         ["存储保护", "磁盘逼近阈值自动降采样，避免写满"],
       ],
       footnote:
-        "开发机单机 Docker 合成负载实测（Apple M4 Pro，Docker 12 vCPU / 7.75 GiB 内存，All-in-One + ClickHouse 单机，非生产认证），支持 Kubernetes 水平扩展。",
+        "开发机单机 Docker 合成负载实测（Apple M4 Pro，Docker 8 vCPU / 15.60 GiB 内存，All-in-One + ClickHouse 单机，非生产认证），支持 Kubernetes 水平扩展。",
       method: "查看测试方法",
       archDocs: "架构文档",
       faqTitle: "常见问题",
@@ -199,14 +199,14 @@ const copy = zh
       whyLead:
         "High-concurrency architecture with horizontal scaling, built to grow with mid-to-large teams.",
       numbersNote:
-        "5-minute single-host load test: 1.50M events written alongside 3,000+ analytics queries · Ingest P95 23.0 ms · Query P95 99.0 ms · 0 failures · 0 OOM",
+        "8C16G single-host load test at 10,000/s (180 s + 10 QPS): 1.80M events written · Ingest P95 91 ms · Query P95 271 ms · 0.23 s catch-up · 0 failures · 0 OOM",
       numbers: [
         {
-          value: "5,000",
-          target: 5000,
+          value: "10,000",
+          target: 10000,
           unit: "/s",
           tone: "write",
-          label: "Single-host ingest · ~432M/day",
+          label: "Single-host ingest · ~864M events/day",
         },
         {
           value: "0",
@@ -216,11 +216,11 @@ const copy = zh
           label: "Dropped at peak · Kafka buffered",
         },
         {
-          value: "< 150",
-          target: undefined,
+          value: "271",
+          target: 271,
           unit: "ms",
           tone: "query",
-          label: "Query P95 under load · 99.0 ms measured",
+          label: "Query P95 at 10k/s · 0.23 s catch-up",
         },
       ],
       points: [
@@ -230,7 +230,7 @@ const copy = zh
         ["Storage protection", "Automatic downsampling keeps disk usage in check"],
       ],
       footnote:
-        "Synthetic load on a single dev machine (Apple M4 Pro, Docker 12 vCPU / 7.75 GiB RAM, All-in-One + standalone ClickHouse; not a production certification). Scales horizontally on Kubernetes.",
+        "Synthetic load on a single dev machine (Apple M4 Pro, Docker 8 vCPU / 15.60 GiB RAM, All-in-One + standalone ClickHouse; not a production certification). Scales horizontally on Kubernetes.",
       method: "See the method",
       archDocs: "Architecture docs",
       faqTitle: "FAQ",

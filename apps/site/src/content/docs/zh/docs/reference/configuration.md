@@ -70,6 +70,10 @@ Ingest 如何判断调用方是谁、访客来自哪里。
 | --- | --- | --- | --- |
 | `OPENRUM_CONSUMER_WORKERS` | 否 | `4` | 每个 Consumer 进程的并行写入数，取值 1 到 64。 |
 | `OPENRUM_CONSUMER_FLUSH_INTERVAL` | 否 | `10ms` | 写入进程把未满的批次刷入 ClickHouse 的间隔，取值 `1ms` 到 `1s`。 |
+| `OPENRUM_CONSUMER_MAX_BATCH_ROWS` | 否 | `10000` | 共享写入进程单次写入 ClickHouse 的最大行数，取值 100 到 100000。 |
+| `OPENRUM_CONSUMER_WORKER_BATCH_ROWS` | 否 | `500` | 每个写入进程合并多条 Kafka 消息、凑够多少行后再提交，取值 1 到 `OPENRUM_CONSUMER_MAX_BATCH_ROWS`。 |
+| `OPENRUM_CONSUMER_WORKER_LINGER` | 否 | `100ms` | 写入进程拿到第一条消息后继续合并后续消息的最长时间，取值 `0s`（逐条处理）到 `1s`。 |
+| `OPENRUM_CONSUMER_PARALLEL_VIEWS` | 否 | `true` | 让一次写入触发的 ClickHouse 物化视图并行执行。如果大量写入时控制台查询变慢，可设为 `false`。 |
 
 ## 默认保留期
 

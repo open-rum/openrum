@@ -70,6 +70,10 @@ Throughput of the service that writes events to ClickHouse.
 | --- | --- | --- | --- |
 | `OPENRUM_CONSUMER_WORKERS` | No | `4` | Number of parallel writers per Consumer process, from 1 to 64. |
 | `OPENRUM_CONSUMER_FLUSH_INTERVAL` | No | `10ms` | How often a writer flushes a partial batch to ClickHouse, from `1ms` to `1s`. |
+| `OPENRUM_CONSUMER_MAX_BATCH_ROWS` | No | `10000` | Most rows the shared writer sends to ClickHouse in one insert, from 100 to 100000. |
+| `OPENRUM_CONSUMER_WORKER_BATCH_ROWS` | No | `500` | Rows a writer gathers from several Kafka messages before handing them over, from 1 to `OPENRUM_CONSUMER_MAX_BATCH_ROWS`. |
+| `OPENRUM_CONSUMER_WORKER_LINGER` | No | `100ms` | How long a writer keeps gathering messages after the first one, from `0s` (one message at a time) to `1s`. |
+| `OPENRUM_CONSUMER_PARALLEL_VIEWS` | No | `true` | Run ClickHouse materialized views of an insert in parallel. Set `false` if Console query latency suffers during heavy ingest. |
 
 ## Default retention
 
