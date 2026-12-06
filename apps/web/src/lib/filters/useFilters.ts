@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
+import { keepTimePreset } from "./timeRange";
+import { useMinuteClock } from "./useMinuteClock";
 import {
   overviewFiltersSchema,
   parseOverviewFilters,
@@ -7,11 +9,12 @@ import {
 } from "./schema";
 
 export function useFilters(projectId: string) {
-  const initialNow = useMemo(() => new Date(), []);
+  const minute = useMinuteClock();
   const href = useSyncExternalStore(subscribeToURL, currentURL, currentURL);
   const filters = useMemo(
-    () => parseOverviewFilters(projectId, new URL(href).searchParams, initialNow),
-    [href, initialNow, projectId],
+    () => parseOverviewFilters(projectId, new URL(href).searchParams),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `minute` rolls a relative range
+    [href, minute, projectId],
   );
 
   useEffect(() => {
@@ -50,16 +53,6 @@ function subscribeToURL(onStoreChange: () => void) {
 
 function currentURL() {
   return window.location.href;
-}
-
-/**
- * `timePreset` belongs to the shared analysis context (AnalysisContextBar), not to these
- * filters. Rewriting the query string without it would turn a rolling "最近 24 小时" into a
- * fixed range that is then saved as 自定义 and never rolls forward again.
- */
-function keepTimePreset(target: URLSearchParams, current: URLSearchParams) {
-  const preset = current.get("timePreset");
-  if (preset) target.set("timePreset", preset);
 }
 
 function replaceSearch(search: URLSearchParams) {

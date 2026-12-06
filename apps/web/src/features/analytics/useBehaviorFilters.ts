@@ -1,4 +1,6 @@
 import { useMemo, useSyncExternalStore } from "react";
+import { keepTimePreset } from "@/lib/filters/timeRange";
+import { useMinuteClock } from "@/lib/filters/useMinuteClock";
 import {
   defaultBehaviorFilters,
   serializeBehaviorFilters,
@@ -11,12 +13,17 @@ export function useBehaviorFilters(projectId: string) {
     () => window.location.search,
     () => "",
   );
+  const minute = useMinuteClock();
   const filters = useMemo(
     () => defaultBehaviorFilters(projectId, new URLSearchParams(search)),
-    [projectId, search],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `minute` rolls a relative range
+    [projectId, search, minute],
   );
   const update = (patch: Partial<BehaviorFilters>, mode: "push" | "replace" = "push") => {
     const parameters = serializeBehaviorFilters({ ...filters, ...patch });
+    if (patch.from === undefined && patch.to === undefined) {
+      keepTimePreset(parameters, new URLSearchParams(window.location.search));
+    }
     window.history[mode === "push" ? "pushState" : "replaceState"](
       {},
       "",

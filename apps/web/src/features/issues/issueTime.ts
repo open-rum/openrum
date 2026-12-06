@@ -1,3 +1,6 @@
+import type { IssueFilters } from "@/lib/api/issues";
+import { keepTimePreset, MAX_ANALYSIS_RANGE, rollingRangeEnd } from "@/lib/filters/timeRange";
+
 const relative = new Intl.RelativeTimeFormat("zh-CN", { numeric: "auto" });
 const shortDate = new Intl.DateTimeFormat("zh-CN", {
   month: "2-digit",
@@ -29,9 +32,30 @@ export function isNewInRange(firstSeenAt: string, from: Date) {
   return new Date(firstSeenAt).getTime() >= from.getTime();
 }
 
-/** Keeps a relative range ("最近 7 天") relative on the page a link opens. */
+/**
+ * Keeps a relative range ("最近 7 天") relative on the page a link opens: the link names the
+ * preset instead of the from/to resolved for this page, so the next page resolves it again.
+ */
 export function withTimePreset(parameters: URLSearchParams) {
-  const preset = new URLSearchParams(window.location.search).get("timePreset");
-  if (preset) parameters.set("timePreset", preset);
-  return parameters;
+  return keepTimePreset(parameters, new URLSearchParams(window.location.search));
+}
+
+/**
+ * Stretches a range that reaches the present to the Issue's latest event. Issue counts come
+ * from 5-minute rollups, so the list can count an event that a range ending on the current
+ * minute leaves out of the raw samples; ending after `lastSeenAt` keeps that newest event on the
+ * detail page. A range that ended in the past is the user's chosen window and stays as it is.
+ * The range stays within 30 days by moving its start forward when it has to.
+ */
+export function coverLastSeen(
+  filters: IssueFilters,
+  lastSeenAt: string | undefined,
+  now = Date.now(),
+): IssueFilters {
+  const lastSeen = lastSeenAt ? Date.parse(lastSeenAt) : Number.NaN;
+  if (!Number.isFinite(lastSeen) || lastSeen < filters.to.getTime()) return filters;
+  if (filters.to.getTime() < now - 5 * MINUTE) return filters;
+  const to = rollingRangeEnd(new Date(lastSeen));
+  const from = new Date(Math.max(filters.from.getTime(), to.getTime() - MAX_ANALYSIS_RANGE));
+  return { ...filters, from, to };
 }

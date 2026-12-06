@@ -1,5 +1,7 @@
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { parseIssueFilters, serializeIssueFilters, type IssueFilters } from "@/lib/api/issues";
+import { keepTimePreset } from "@/lib/filters/timeRange";
+import { useMinuteClock } from "@/lib/filters/useMinuteClock";
 import { equalsTerm, foldIntoQuery, textTerm } from "@/lib/search/legacy";
 
 /**
@@ -9,21 +11,25 @@ import { equalsTerm, foldIntoQuery, textTerm } from "@/lib/search/legacy";
  * they are: its tag preview narrows by them one value at a time.
  */
 export function useIssueFilters(projectId: string, options: { foldIntoQuery?: boolean } = {}) {
-  const initialNow = useMemo(() => new Date(), []);
+  const minute = useMinuteClock();
   const href = useSyncExternalStore(subscribe, currentURL, currentURL);
   const fold = options.foldIntoQuery ?? false;
   const filters = useMemo(() => {
-    const parsed = parseIssueFilters(projectId, new URL(href).searchParams, initialNow);
+    const parsed = parseIssueFilters(projectId, new URL(href).searchParams);
     return fold ? foldIssueFilters(parsed) : parsed;
-  }, [href, initialNow, projectId, fold]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `minute` rolls a relative range
+  }, [href, minute, projectId, fold]);
   const update = useCallback(
     (patch: Partial<Omit<IssueFilters, "projectId">>, mode: "push" | "replace" = "push") => {
       const next = { ...filters, ...patch, projectId };
       const url = new URL(window.location.href);
-      // The shared analysis context owns the relative time preset; keep it across filter edits.
-      const timePreset = url.searchParams.get("timePreset");
-      url.search = serializeIssueFilters(next).toString();
-      if (timePreset) url.searchParams.set("timePreset", timePreset);
+      const search = serializeIssueFilters(next);
+      // The shared analysis context owns the relative time preset; keep it across filter edits
+      // unless the patch picks a fixed range.
+      if (patch.from === undefined && patch.to === undefined) {
+        keepTimePreset(search, url.searchParams);
+      }
+      url.search = search.toString();
       window.history[mode === "replace" ? "replaceState" : "pushState"]({}, "", url);
       window.dispatchEvent(new Event("openrum:urlchange"));
     },

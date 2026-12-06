@@ -91,6 +91,26 @@ describe("issue investigation context", () => {
     expect(href).toContain("browser=Safari");
   });
 
+  it("extends a rolling range past the Issue's latest event so its samples load", async () => {
+    window.history.replaceState({}, "", "/projects/project-1/issues/v1%3Acheckout?timePreset=24h");
+    // The list counted an event the range, which ends after this minute, would still miss.
+    const lastSeenAt = new Date(Math.ceil(Date.now() / 60_000) * 60_000 + 90_000).toISOString();
+    vi.mocked(getIssueDetail).mockResolvedValue({
+      ...detail,
+      issue: { ...detail.issue, lastSeenAt },
+    });
+    const view = renderDetail();
+    await waitFor(() => expect(view.getByText("Checkout failed")).toBeTruthy());
+    await waitFor(() =>
+      expect(vi.mocked(getIssueEvents).mock.lastCall?.[0].to.getTime()).toBeGreaterThan(
+        Date.parse(lastSeenAt),
+      ),
+    );
+    expect(view.getByRole("link", { name: "错误问题" }).getAttribute("href")).toContain(
+      "timePreset=24h",
+    );
+  });
+
   it("refetches detail and event samples when the shared environment changes", async () => {
     const view = renderDetail();
     await waitFor(() => expect(view.getByText("Checkout failed")).toBeTruthy());
@@ -145,6 +165,9 @@ describe("issue investigation context", () => {
     const url = new URL(window.location.href);
     expect(url.searchParams.get("release")).toBe("web@1.2.0");
     expect(url.searchParams.get("timePreset")).toBe("7d");
+    // A relative range travels by name; the page resolves it against the clock.
+    expect(url.searchParams.has("from")).toBe(false);
+    expect(url.searchParams.has("to")).toBe(false);
     fireEvent.click(await waitFor(() => view.getByLabelText("移除筛选：版本")));
     await waitFor(() =>
       expect(vi.mocked(getIssueDetail).mock.lastCall?.[0].release).toBeUndefined(),

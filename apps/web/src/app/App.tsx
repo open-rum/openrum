@@ -319,8 +319,13 @@ export function App() {
                           item.preserveAnalysisContext &&
                           analysisContext
                             ? {
-                                from: analysisContext.from.toISOString(),
-                                to: analysisContext.to.toISOString(),
+                                // A relative range travels by name and resolves on arrival.
+                                ...(analysisContext.timePreset
+                                  ? {}
+                                  : {
+                                      from: analysisContext.from.toISOString(),
+                                      to: analysisContext.to.toISOString(),
+                                    }),
                                 timePreset: analysisContext.timePreset,
                                 environment: analysisContext.environment,
                               }

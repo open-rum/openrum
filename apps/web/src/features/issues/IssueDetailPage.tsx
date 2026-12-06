@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import {
@@ -85,7 +85,7 @@ import { TagPreview } from "./TagSummary";
 import { tagFilterTitles, tagValueLabel, type TagFilterKey } from "./tagLabels";
 import { useIssueFilters } from "./useIssueFilters";
 import { IssueTrend } from "./IssueTrend";
-import { formatAbsoluteTime, formatRelativeTime, isNewInRange } from "./issueTime";
+import { coverLastSeen, formatAbsoluteTime, formatRelativeTime, isNewInRange } from "./issueTime";
 import { TIME_SERIES_MAX_POINTS } from "@/lib/charts/timeSeries";
 import { MockDataNotice } from "@/components/dev/MockDataNotice";
 import {
@@ -170,7 +170,7 @@ function IssueInvestigation({
   project,
   organizationId,
   fingerprint,
-  filters,
+  filters: requestedFilters,
   onFilter,
 }: {
   project: Project;
@@ -179,6 +179,16 @@ function IssueInvestigation({
   filters: IssueFilters;
   onFilter: (key: TagFilterKey, value?: string) => void;
 }) {
+  const queryClient = useQueryClient();
+  // Coming from the Issue list, its row already holds the header and counts, so the page can
+  // show them at once and only the trend waits for the detail response.
+  const [listed] = useState(() => listedIssue(queryClient, project.id, fingerprint));
+  // The newest event this page has heard of; the range ends after it so its sample shows.
+  const [lastSeenAt, setLastSeenAt] = useState(listed?.lastSeenAt);
+  const filters = useMemo(
+    () => coverLastSeen(requestedFilters, lastSeenAt),
+    [requestedFilters, lastSeenAt],
+  );
   const {
     enabled: mock,
     setEnabled: setMock,
@@ -186,7 +196,6 @@ function IssueInvestigation({
     setHidden: setMockHidden,
   } = useDevMockState();
   const [mockOverride, setMockOverride] = useState<MockIssueOverride>({});
-  const queryClient = useQueryClient();
   const members = useQuery({
     queryKey: ["members", organizationId],
     queryFn: () => listMembers(organizationId),
@@ -217,9 +226,10 @@ function IssueInvestigation({
           )
         : getIssueDetail(filters, fingerprint, signal),
   });
-  // Coming from the Issue list, its row already holds the header and counts, so the page can
-  // show them at once and only the trend waits for the detail response.
-  const [listed] = useState(() => listedIssue(queryClient, project.id, fingerprint));
+  const detailLastSeenAt = detail.data?.issue.lastSeenAt;
+  if (detailLastSeenAt && (!lastSeenAt || Date.parse(detailLastSeenAt) > Date.parse(lastSeenAt))) {
+    setLastSeenAt(detailLastSeenAt);
+  }
   // selectLast continues from the oldest event on a page reached by moving to older ones.
   const [eventPage, setEventPage] = useState<IssueEventPage & { selectLast?: boolean }>({});
   const samples = useQuery({

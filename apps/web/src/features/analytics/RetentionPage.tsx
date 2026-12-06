@@ -17,6 +17,7 @@ import { getRetention } from "@/lib/api/analytics";
 import { listOrganizations, listProjects, type Project } from "@/lib/api/projects";
 import { AnalysisTabs } from "./AnalysisTabs";
 import { retentionCell } from "./retentionCell";
+import { rollingRangeEnd } from "@/lib/filters/timeRange";
 
 export function RetentionPage() {
   const { projectId } = useParams({ strict: false }) as { projectId?: string };
@@ -43,7 +44,7 @@ export function RetentionPage() {
 
 function ProjectRetention({ project }: { project: Project }) {
   const analysisContext = useAnalysisContext();
-  const to = useMemo(() => roundedMinute(new Date()), []);
+  const to = useMemo(() => rollingRangeEnd(), []);
   const input = {
     projectId: project.id,
     from: analysisContext?.from ?? new Date(to.getTime() - 28 * 24 * 3_600_000),
@@ -195,11 +196,6 @@ function RetentionSkeleton({ compact = false }: { compact?: boolean }) {
       <Skeleton className="h-96" />
     </div>
   );
-}
-function roundedMinute(value: Date) {
-  const result = new Date(value);
-  result.setUTCSeconds(0, 0);
-  return result;
 }
 function formatWeek(value: string) {
   return `${new Intl.DateTimeFormat("zh-CN", { month: "2-digit", day: "2-digit" }).format(new Date(value))} 起`;

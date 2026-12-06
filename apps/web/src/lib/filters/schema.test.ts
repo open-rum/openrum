@@ -12,7 +12,7 @@ describe("overview URL filters", () => {
     const encoded = serializeOverviewFilters(source);
     const decoded = parseOverviewFilters(projectId, encoded);
     expect(serializeOverviewFilters(decoded).toString()).toBe(encoded.toString());
-    expect(encoded.get("to")).toBe("2026-09-02T04:34:00.000Z");
+    expect(encoded.get("to")).toBe("2026-09-02T04:35:00.000Z");
   });
 
   it("drops an unsafe cursor and malformed range", () => {

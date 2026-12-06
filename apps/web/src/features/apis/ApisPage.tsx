@@ -34,6 +34,8 @@ import {
   type APISort,
 } from "@/lib/api/apis";
 import { listOrganizations, listProjects, type Project } from "@/lib/api/projects";
+import { keepTimePreset } from "@/lib/filters/timeRange";
+import { useMinuteClock } from "@/lib/filters/useMinuteClock";
 import { ApiDetail, MethodBadge } from "./ApiDetail";
 import { searchErrorFrom } from "@/lib/api/search";
 import { ApiFilterBar } from "./ApiFilters";
@@ -71,9 +73,11 @@ function ProjectAPIs({ project }: { project: Project }) {
     () => window.location.search,
     () => "",
   );
+  const minute = useMinuteClock();
   const filters = useMemo(
     () => defaultAPIFilters(project.id, new URLSearchParams(search)),
-    [project.id, search],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `minute` rolls a relative range
+    [project.id, search, minute],
   );
   // Preview data lives in this page's state only: it is gone on reload (development builds).
   const {
@@ -109,6 +113,9 @@ function ProjectAPIs({ project }: { project: Project }) {
   });
   const update = (patch: Partial<APIFilters>) => {
     const parameters = serializeAPIFilters({ ...filters, ...patch });
+    if (patch.from === undefined && patch.to === undefined) {
+      keepTimePreset(parameters, new URLSearchParams(window.location.search));
+    }
     window.history.pushState({}, "", `${window.location.pathname}?${parameters}`);
     window.dispatchEvent(new Event("openrum:urlchange"));
   };

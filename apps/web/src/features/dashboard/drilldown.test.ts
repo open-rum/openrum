@@ -27,4 +27,18 @@ describe("drilldownURL", () => {
     expect(drilldownURL("traffic.pageViews", "route", "/home", filters)).toBeUndefined();
     expect(drilldownURL("issues.events", "release", "unknown", filters)).toBeUndefined();
   });
+
+  it("carries a relative range by name instead of the bounds resolved for this page", () => {
+    const href = drilldownURL(
+      "issues.events",
+      "release",
+      "1.2.0",
+      filters,
+      new URLSearchParams("timePreset=1h"),
+    )!;
+    const search = new URL(href, "http://localhost").searchParams;
+    expect(search.get("timePreset")).toBe("1h");
+    expect(search.has("from")).toBe(false);
+    expect(search.has("to")).toBe(false);
+  });
 });

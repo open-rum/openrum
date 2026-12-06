@@ -37,6 +37,7 @@ import {
 import { listOrganizations, listProjects, type Project } from "@/lib/api/projects";
 import { AnalysisTabs } from "./AnalysisTabs";
 import { eventLabel } from "./labels";
+import { rollingRangeEnd } from "@/lib/filters/timeRange";
 
 const defaultSteps: FunnelStep[] = [
   { kind: "page_view", name: "page_view" },
@@ -69,7 +70,7 @@ export function FunnelsPage() {
 
 function ProjectFunnels({ project }: { project: Project }) {
   const analysisContext = useAnalysisContext();
-  const now = useMemo(() => roundedMinute(new Date()), []);
+  const now = useMemo(() => rollingRangeEnd(), []);
   const rangeFrom = analysisContext?.from ?? new Date(now.getTime() - 24 * 60 * 60 * 1000);
   const rangeTo = analysisContext?.to ?? now;
   const catalog = useQuery({
@@ -456,11 +457,6 @@ function FunnelSkeleton({ compact = false }: { compact?: boolean }) {
 }
 function stepKey(step: FunnelStep) {
   return `${step.kind}:${step.name}`;
-}
-function roundedMinute(value: Date) {
-  const result = new Date(value);
-  result.setUTCSeconds(0, 0);
-  return result;
 }
 function formatRate(value: number | null) {
   return value === null ? "—" : `${(value * 100).toFixed(1)}%`;
