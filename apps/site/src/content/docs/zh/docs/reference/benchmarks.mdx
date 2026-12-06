@@ -1,32 +1,33 @@
 ---
 title: 基准测试与方法
-description: 单机合成负载测试方法、硬件拓扑、实测结果记录与本地复测步骤。
+description: 单机合成负载测试方法、硬件拓扑、5,000 events/s 长稳结果、阶梯压力测试与本地复测步骤。
 appliesTo: Alpha
 ---
 
 import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
 
-OpenRUM 只发布附带完整测试方法、硬件配置、验收门槛与局限说明的压测数据，失败轮次同样原样保留，不挑选短时切片代替持续观测。
+OpenRUM 只发布附带完整测试方法、硬件配置、验收门槛与局限说明的压测数据，降级与失败轮次同样原样保留，不挑选短时切片代替持续观测。
 
 <Aside type="caution" title="开发机单机实测，非生产容量认证">
   本页记录的所有数据均来自一台 Apple M4 Pro 开发机（共享 7.75 GiB 内存的 Docker
-  虚拟机）上的合成负载测试，仅用于观察链路行为与瓶颈，不构成生产集群容量承诺或并发用户数上限。
+  虚拟机）上的合成负载测试，仅用于观察链路行为与容量拐点，不构成生产集群容量承诺或并发用户数上限。
 </Aside>
 
-## 硬件与拓扑
+## 硬件、拓扑与默认调优参数
 
-| 项目          | 配置                                                                                                                      |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| 主机          | Apple M4 Pro，12 核 CPU，24 GiB 内存，arm64                                                                               |
-| Docker 虚拟机 | Docker 29.4.0，12 vCPU / 7.75 GiB 内存（所有容器共享）                                                                    |
-| 应用服务      | `api`、`ingest`、`consumer` 各 1 个隔离副本（`linux/arm64`）                                                              |
-| 数据服务      | Kafka 4.1.1（1 Broker、12 分区）、ClickHouse 25.8 单节点（启用 `openrum-cluster.xml` 内存护栏）、PostgreSQL 16、Redis 7.2 |
-| 压测器        | 两个 `grafana/k6` 容器（分别施加写入与查询负载），与被测服务共享同一 Docker 虚拟机                                        |
-| 其他负载      | 宿主机日常开发服务及本地 kind Kubernetes 节点保持运行，非独占压测机                                                       |
+| 项目          | 配置                                                                                                                                                   |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 主机          | Apple M4 Pro（`Mac16,11`），12 核 CPU，24 GiB 内存，arm64，macOS Darwin 27.3.0                                                                         |
+| Docker 虚拟机 | Docker Desktop 29.4.0 / Compose 5.1.1，12 vCPU / 7.75 GiB 内存（所有容器共享）                                                                         |
+| 应用服务      | All-in-One 单容器 `openrum`（同时承载 `api`、`ingest`、`consumer`、`worker`）+ 静态前端反代 `web`（`linux/arm64`）                                     |
+| 数据服务      | ClickHouse `25.8.33.6` standalone（`openrum-standalone.xml`，`ReplacingMergeTree`，无内置 Keeper）、Kafka `4.1.1`（1 Broker、12 分区）、PostgreSQL 16、Redis 7.2 |
+| 默认调优参数  | `CLICKHOUSE_MAX_THREADS=4`、`OPENRUM_CONSUMER_WORKERS=12`、`OPENRUM_CONSUMER_FLUSH_INTERVAL=50ms`、`max_server_memory_usage_to_ram_ratio=0.55`（约 4.26 GiB 上限） |
+| 压测器        | 两个 `grafana/k6` 容器（分别施加写入与查询负载），与被测服务共享同一 Docker 虚拟机                                                                     |
+| 其他负载      | 同一 Docker 虚拟机内常驻本地 kind Kubernetes 节点（`openrum-verify-control-plane`，约 1.2 GiB RAM / 6–15% CPU），非独占压测机                          |
 
-### ClickHouse 单机内存护栏
+### ClickHouse 单机护栏与默认配置
 
-仓库在 `deploy/compose/clickhouse/config.d/openrum-cluster.xml` 中内置了单机护栏：将 `mark_cache_size` 与 `primary_index_cache_size` 收敛至 `256 MiB`，关闭 `uncompressed_cache_size`（`0`），设 `max_server_memory_usage_to_ram_ratio = 0.65`，停用 7 个高开销系统日志表并仅保留 3 天 TTL 的 `query_log`。该配置使 ClickHouse 空闲内存稳定在 `909 MiB` 左右，避免读写并发下触发全局内存保护（`code 241`）。
+仓库在 `deploy/compose/clickhouse/config.d/openrum-standalone.xml`（以及兼容升级的 `openrum-cluster.xml`）中内置了单机内存护栏：将 `mark_cache_size` 与 `primary_index_cache_size` 收敛至 `256 MiB`，关闭 `uncompressed_cache_size`（`0`），将 `max_server_memory_usage_to_ram_ratio` 收紧至 `0.55`，停用 7 个高开销系统日志表并仅保留 3 天 TTL 的 `query_log`。配合 `CLICKHOUSE_MAX_THREADS=4` 与 Consumer 默认批处理参数（`12 workers` / `50 ms`），ClickHouse 在共享 7.75 GiB 虚拟机内可稳定承载高吞吐写入与并发查询，全程 `0` 次触发 `code 241` 全局内存保护。
 
 ## 测试方法与验收口径
 
@@ -37,31 +38,67 @@ OpenRUM 只发布附带完整测试方法、硬件配置、验收门槛与局限
 | 参数            | 可选值                         | 说明                                                                                                                                                                                                              |
 | --------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `WORKLOAD`      | `custom`、`mixed`、`realistic` | `realistic` 按 40% 自定义事件 / 20% PV / 20% API / 10% Web Vitals（`LCP`/`INP`/`CLS`/`FCP`/`TTFB`）/ 10% 错误比例生成高基数流量，覆盖 24 条路由、20 个 API 端点、18 种错误 × 7 行多帧调用栈与 3 个 Release 版本。 |
-| `BATCH_SIZE`    | `1..100`（默认 `100`）         | 单个 Envelope 携带的事件条数。`25` 或 `50` 可将 HTTP 请求率放大 2–4 倍，更贴近真实 Browser SDK 上报批量；`100` 用于大吞吐压力测试。                                                                               |
+| `BATCH_SIZE`    | `1..100`（默认 `100`）         | 单个 Envelope 携带的事件条数。`50` 将 HTTP 请求率放大 2 倍，更贴近真实 Browser SDK 上报批量（`5,000 events/s` 下为 `100 envelopes/s`）。                                                                           |
 | `QUERY_PROFILE` | `legacy`、`realistic`          | `realistic` 混合 `1h`（60%）、`6h`（25%）与 `24h`（15%）多时间窗，按控制台真实权重分布（`overview` 30%、`issues` 25%、`apis` 20%、`performance` 15%、`usage` 7%、`analytics/sessions` 3%）。                      |
 
 ### 验收门槛与数据核对
 
 - **写入（Ingest）**：P95 `< 250 ms`，HTTP 失败率 `< 1%`，压测器丢弃迭代数为 `0`，且每批业务检查确认状态码为 `202` 或 `207` 且 `accepted === BATCH_SIZE`。
-- **查询（Query）**：P95 `< 2 s`，P99 `< 5 s`，HTTP 失败率 `< 1%`，丢弃迭代数为 `0`，严格检查 `checks rate == 1`。
-- **端到端一致性核对**：负载停止后，`run-local.mjs` 按 `project_id` 与 `attributes['tag.load_run_id']` 轮询 ClickHouse，强制验证 `accepted = stored = uniqExact(event_id)`（零静默丢失、零重复）。
+- **查询（Query）**：阶梯压测预算 P95 `< 500 ms`（通用 k6 门槛 P95 `< 2 s`、P99 `< 5 s`），HTTP 失败率 `< 1%`，丢弃迭代数为 `0`，严格检查 `checks rate == 1`。
+- **端到端一致性与追平**：负载停止后，轮询 ClickHouse 强制验证 `accepted = stored = uniqExact(event_id)`（零丢数、零重复、零 OOM、零重启、零查询异常）。阶梯压测额外要求停压追平 `< 30 s`，且每档之间删卷重建以消除跨档热数据干扰。
 
 ## 实测结果
 
-在以下全部轮次（`WORKLOAD=realistic`、`BATCH_SIZE=50`、`QUERY_PROFILE=realistic`，Consumer `12w/50ms`、API `2t`）中，全部 6 个高频控制台端点均由物化视图承载（`project_metrics_1m`、`issue_metrics_5m`、`api_metrics_1m`、`performance_metrics_1m`、`usage_metrics_1h`、`session_metrics_1h`）。所有轮次 Ingest HTTP 失败率均为 **0%**，入库核对 **100% 一致**（零丢失、零重复），ClickHouse **0 次触发 `code 241` 内存保护**，业务查询 **0 次扫描原始明细表 `rum_events`**。
+以下全部轮次均基于单机默认调优配置（`WORKLOAD=realistic`、`BATCH_SIZE=50`、`QUERY_PROFILE=realistic`、`10 QPS`、`CLICKHOUSE_MAX_THREADS=4`、Consumer `12w/50ms`、ClickHouse standalone 内存比率 `0.55`，commit `a2eed53`）。全部 6 个高频控制台端点均由物化视图承载（`project_metrics_1m`、`issue_metrics_5m`、`api_metrics_1m`、`performance_metrics_1m`、`usage_metrics_1h`、`session_metrics_1h`）。
 
-| Run ID           | 负载与时长                            | 底表热行数      | 写入 P95 / P99   | 查询 P95 / P99     | 查询失败率 | 停压追平 | ClickHouse 内存 | 结果 |
-| ---------------- | ------------------------------------- | --------------- | ---------------- | ------------------ | ---------- | -------- | --------------- | ---- |
-| `v4-2k-b50-60s`  | 2,000/s + 10 QPS，60s                 | 0 → 12 万       | 19.70 / 72.12 ms | 161.91 / 340.45 ms | 0%         | 0.17 s   | 2.38 → 2.70 GiB | 通过 |
-| `v4-3k-b50-60s`  | 3,000/s + 10 QPS，60s                 | 12 万 → 30 万   | 22.09 / 93.13 ms | 197.63 / 488.09 ms | 0%         | 2.75 s   | 2.83 → 3.09 GiB | 通过 |
-| `v4-3k-b50-300s` | 3,000/s + 10 QPS，300s（持续 5 分钟） | 30 万 → 120 万  | 21.08 / 82.79 ms | 247.44 / 597.60 ms | 0%         | 1.70 s   | 3.09 → 2.96 GiB | 通过 |
-| `v4-4k-b50-60s`  | 4,000/s + 10 QPS，60s（突发探针）     | 120 万 → 144 万 | 25.00 / 82.73 ms | 392.46 / 702.31 ms | 0%         | 16.28 s  | 3.17 → 3.47 GiB | 通过 |
+### 5,000 events/s 5 分钟长稳基线（300 s）
 
-### 查询扫描与持续性观察（`system.query_log`）
+| 指标项                     | 实测结果                                                       |
+| -------------------------- | -------------------------------------------------------------- |
+| 目标速率与时长             | **5,000 events/s**（约 4.32 亿事件/天）+ **10 QPS**，`300 s`   |
+| Accepted / Stored / Unique | `1,500,050` / `1,500,050` / `1,500,050`（0 丢失、0 重复）      |
+| 写入 / 查询错误率          | `0%` / `0%`（0 失败请求、0 丢弃迭代）                          |
+| 写入 P50 / P95 / P99       | `10.62` / `22.96` / `30.12 ms`                                 |
+| 查询 P50 / P95 / P99       | `60.59` / `98.96` / `116.78 ms`                                |
+| 停压追平耗时               | `0.14 s`（首次核对零积压）                                     |
+| ClickHouse 写入批次        | 平均 `405.4` 行/批（累计 `3,700` 次 insert）                   |
+| ClickHouse CPU / 内存      | CPU 均 `227.7%` / 峰 `298.0%`；内存均 `2.37` / 峰 `3.75 GiB`   |
+| `openrum` CPU / 内存       | CPU 均 `146.5%` / 峰 `168.2%`；内存均 `53.1` / 峰 `74.1 MiB`   |
+| 稳定性                     | 全容器 `0` 重启、`0` 次 `code 241` OOM、`0` 次查询异常         |
 
-- 在 `v4-3k-b50-300s`（持续 5 分钟、累计写入 90 万行至 120 万热行、并发 3,001 次 API 查询）期间，ClickHouse CPU 均值仅 `259%`（峰值 `356%`，12 核占用不足三分之一），内存稳定在 `2.96–3.09 GiB / 7.75 GiB` 且未出现增长漂移。
-- 全场 3,001 次 API 查询中，**0 次**扫描原始 `rum_events` 表：单条最重 SQL（Session 分面）仅读取 `9.22 MiB`（P95 `81 ms`），Session 列表 `6.27 MiB`（P95 `113 ms`），Issues 列表 `1.63 MiB`（P95 `86 ms`），Performance 聚合查询均低于 `300 KiB`。
-- 在引入 `performance_metrics_1m`、`session_metrics_1h` 与 `issue_metrics_5m.error_stack` 之前，同档位 `3,000/s` 持续压测曾因明细表全表扫描触顶 12 核导致查询 P95 超过 10 秒与 12.87% 失败；全量切至物化视图后，查询 P95 收敛至 `247.44 ms`（`0%` 失败），停压追平从 `120.2 s` 降至 `1.70 s`。
+### 阶梯压力测试（3,000 → 8,000 events/s，每档 180 s）
+
+每档运行 `180 s` + `10 QPS` 混合查询，每档结束后删卷重建。在触达首个非 `pass` 档位（`8,000 events/s`，因停压追平超过 `30 s` 标记为 `degraded`）后停止。
+
+#### 吞吐、延迟与追平对比
+
+| 档位 (EPS) | 实际写入 (Acc = Str = Unq) | 写入 P50 / P95 / P99 (ms)  | 查询 P50 / P95 / P99 (ms)   | 首次核对积压 | 停压追平 | CH 平均批次 (insert 次数) | 结论                    |
+| ---------- | -------------------------- | -------------------------- | --------------------------- | ------------ | -------- | ------------------------- | ----------------------- |
+| **3,000**  | `540,050`                  | `9.52` / `12.91` / `16.12` | `32.10` / `58.46` / `68.73` | `0`          | `0.14 s` | `224.4` 行（`2,407` 次）  | `pass`                  |
+| **5,000**  | `900,050`                  | `10.46` / `22.50` / `29.43` | `45.50` / `77.14` / `89.08` | `0`          | `0.16 s` | `400.9` 行（`2,245` 次）  | `pass`                  |
+| **6,000**  | `1,080,050`                | `10.95` / `33.13` / `41.55` | `52.38` / `90.49` / `109.75` | `2,350`      | `2.41 s` | `531.0` 行（`2,034` 次）  | `pass`                  |
+| **7,000**  | `1,260,050`                | `9.86` / `30.40` / `38.37` | `53.45` / `89.12` / `106.48` | `99,450`     | `22.43 s` | `579.3` 行（`2,175` 次）  | `pass`                  |
+| **8,000**  | `1,440,050`                | `9.53` / `28.94` / `36.43` | `53.59` / `88.26` / `101.31` | `265,700`    | `48.03 s` | `589.5` 行（`2,443` 次）  | `degraded`（追平 > 30s） |
+
+全部 5 档（含 `8,000 events/s`）均保持 **0% 写入/查询错误率、0 丢数、0 重复、0 次 ClickHouse `code 241` OOM、0 次查询异常、0 次容器重启**。
+
+#### 容器资源占用（Docker stats 10 秒采样）
+
+| 档位 (EPS) | ClickHouse CPU 均 / 峰 | ClickHouse 内存均 / 峰 | `openrum` CPU 均 / 峰 | `openrum` 内存均 / 峰  | Kafka CPU 均 / 峰  | Kafka 内存均 / 峰       |
+| ---------- | ---------------------- | ---------------------- | --------------------- | ---------------------- | ------------------ | ----------------------- |
+| **3,000**  | `186.9%` / `263.0%`    | `1.91` / `2.82 GiB`    | `93.8%` / `105.2%`    | `49.5` / `58.8 MiB`    | `17.7%` / `121.1%` | `661.3` / `919.1 MiB`   |
+| **5,000**  | `198.9%` / `286.4%`    | `1.75` / `2.87 GiB`    | `137.1%` / `158.4%`   | `54.2` / `77.3 MiB`    | `23.5%` / `109.5%` | `769.7` / `999.2 MiB`   |
+| **6,000**  | `198.6%` / `293.4%`    | `1.79` / `2.70 GiB`    | `154.8%` / `178.4%`   | `56.7` / `68.6 MiB`    | `24.6%` / `125.8%` | `787.2` / `1,000.0 MiB` |
+| **7,000**  | `192.0%` / `303.8%`    | `1.81` / `2.86 GiB`    | `179.2%` / `212.4%`   | `98.6` / `138.1 MiB`   | `26.2%` / `130.0%` | `785.5` / `978.3 MiB`   |
+| **8,000**  | `182.2%` / `256.7%`    | `1.83` / `2.59 GiB`    | `175.0%` / `210.1%`   | `122.2` / `154.5 MiB`  | `24.6%` / `129.8%` | `803.4` / `983.4 MiB`   |
+
+### 拐点与容量水位建议
+
+- **零积压甜点位（`5,000 events/s`，约 4.32 亿事件/天）**：停压首次核对积压为 `0`（追平 `0.14–0.16 s`），写入 P95 `22.50–22.96 ms`，查询 P95 在 180 s 为 `77.14 ms`、在 300 s（150 万热行）为 `98.96 ms`，ClickHouse 内存峰值 `3.75 GiB` 稳居 `0.55` 护栏内，推荐作为单机持续流量的默认规划水位。
+- **单机保守上限（`6,000 events/s`，约 5.18 亿事件/天）**：停压首次核对仅产生极轻微积压（`2,350` 条，约 0.4 秒流量），`2.41 s` 即可追平，写入 P95 `33.13 ms`、查询 P95 `90.49 ms`。
+- **Consumer 持续入库拐点与 Kafka 缓冲突增区（`7,000–8,000 events/s`，拐点约 `6,400 events/s`）**：超过约 `6,400 events/s` 后，单容器 Consumer 的持续入库速率触及平台期并在 Kafka 形成短暂积压（7k 档首次核对积压 `99,450` 条、追平 `22.43 s`；8k 档积压 `265,700` 条、追平 `48.03 s`）。即便如此，Kafka 缓冲仍完整保障 **0 丢数、0 重复、0 OOM 且查询 P95 始终 `< 91 ms`**（`89.12 ms` / `88.26 ms`）。若持续业务流量接近或高于 `6,000 events/s`，建议切换至 [Kubernetes / Helm](/zh/docs/self-hosting/kubernetes/) 水平扩展 `ingest`、`consumer` 与独立 ClickHouse 节点。
+
+> 相比此前 `2026-12-03` 的三服务分离基线（`3,000 events/s` 持续写入、查询 P95 `247.44 ms`），切换为 All-in-One + ClickHouse standalone 默认调优配置（`openrum-standalone.xml`、`max_threads=4`、`0.55` 内存比率、`12w/50ms` Consumer）后，单机持续稳态吞吐提升至 **`5,000 events/s`**，5 分钟并发查询 P95 进一步降至 **`98.96 ms`**。
 
 ## 在本地复测
 
@@ -69,54 +106,50 @@ OpenRUM 只发布附带完整测试方法、硬件配置、验收门槛与局限
 
 <Steps>
 
-1. **创建隔离测试身份**
+1. **启动单机 All-in-One + ClickHouse standalone 栈**
 
-   临时项目与凭证写入被 Git 忽略的 `.openrum/benchmark/` 目录，不会打印到终端。
-
-   ```sh
-   go run ./tests/load/local-fixture .openrum/benchmark
-   ```
-
-2. **编译隔离服务二进制并启动临时容器**
-
-   按 Docker 宿主机架构设置 `GOARCH`（Apple Silicon 使用 `arm64`，x86_64 使用 `amd64`）。
+   仓库默认配置 `deploy/compose/.env.example` 已内置 `CLICKHOUSE_MAX_THREADS=4`、`OPENRUM_CONSUMER_WORKERS=12` 与 `OPENRUM_CONSUMER_FLUSH_INTERVAL=50ms`。
 
    ```sh
-   CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o .openrum/benchmark/consumer ./services/consumer/cmd/consumer
-   CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o .openrum/benchmark/api ./services/api/cmd/api
-   CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o .openrum/benchmark/ingest ./services/ingest/cmd/ingest
-   node tests/load/consumer-variant.mjs start .openrum/benchmark/consumer 12 50ms
-   node tests/load/service-variant.mjs api .openrum/benchmark/api 2
-   node tests/load/service-variant.mjs ingest .openrum/benchmark/ingest
+   OPENRUM_CLICKHOUSE_CONFIG=openrum-standalone.xml \
+   docker compose --env-file deploy/compose/.env.example \
+     -f deploy/compose/docker-compose.yml up -d --build --wait
    ```
 
-3. **运行高基数 + 多时间窗并发压测**
+2. **创建隔离测试身份**
+
+   临时项目与凭证写入被 Git 忽略的 `.openrum/benchmark-5k/` 目录，不会打印到终端。
+
+   ```sh
+   go run ./tests/load/local-fixture .openrum/benchmark-5k
+   ```
+
+3. **运行 5,000 events/s + 10 QPS 高基数并发压测**
 
    每次运行必须使用不重复的 Run ID。门槛未通过时退出码为 `1`，但仍会保存 `run.json`、`ingest.json` 与 `query.json`。
 
    ```sh
-   WORKLOAD=realistic BATCH_SIZE=50 QUERY_PROFILE=realistic PREALLOCATED_VUS=128 MAX_VUS=256 \
-   CONSUMER_CONTAINER=openrum-benchmark-consumer \
-   OPENRUM_BENCHMARK_API_URL=http://openrum-benchmark-api:8080 \
-   OPENRUM_BENCHMARK_INGEST_URL=http://openrum-benchmark-ingest:8081/ingest/v1/envelope \
-   node tests/load/run-local.mjs .openrum/benchmark my-run-id 3000 10 300s
+   WORKLOAD=realistic BATCH_SIZE=50 QUERY_PROFILE=realistic \
+   PREALLOCATED_VUS=128 MAX_VUS=256 \
+   OPENRUM_BENCHMARK_API_URL=http://openrum:8080 \
+   OPENRUM_BENCHMARK_INGEST_URL=http://openrum:8080/ingest/v1/envelope \
+   node tests/load/run-local.mjs .openrum/benchmark-5k sustained-5k-300s 5000 10 300s
    ```
 
-4. **恢复本地环境并撤销临时凭证**
+4. **撤销临时凭证**
 
-   无论压测是否通过，结束后都必须执行清理与撤销。
+   无论压测是否通过，结束后都必须撤销临时测试项目。
 
    ```sh
-   node tests/load/consumer-variant.mjs restore
-   docker stop --timeout 30 openrum-benchmark-api openrum-benchmark-ingest
-   docker rm openrum-benchmark-api openrum-benchmark-ingest
-   go run ./tests/load/local-fixture revoke <步骤1输出的测试项目ID>
+   go run ./tests/load/local-fixture revoke <步骤2输出的测试项目ID>
    ```
 
 </Steps>
 
 ## 仓库中的原始证据与脚本
 
+- [2026-12-06 单机 5k 长稳与阶梯压测报告（GitHub）](https://github.com/open-rum/openrum/blob/main/docs/benchmarks/local-capacity-2026-12-06.md)
+- [结构化基准数据 JSON（GitHub）](https://github.com/open-rum/openrum/blob/main/docs/benchmarks/results/2026-12-06/single-host-5k-and-stepped.json)
 - [基准证据索引（GitHub）](https://github.com/open-rum/openrum/blob/main/docs/benchmarks/README.md)
 - [压测脚本源码（`tests/load/`）](https://github.com/open-rum/openrum/tree/main/tests/load)
 

@@ -1,0 +1,433 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-06",
+  "productionClaim": false,
+  "source": "docs/benchmarks/local-capacity-2026-12-06.md",
+  "gitSha": "a2eed5376f8539d5e5ef6a015c3f8221c7f3a531",
+  "environment": {
+    "hardwareModel": "Mac16,11",
+    "cpu": "Apple M4 Pro",
+    "physicalCores": 12,
+    "hostMemoryGiB": 24,
+    "architecture": "arm64",
+    "osVersion": "macOS Darwin 27.3.0",
+    "dockerVersion": "29.4.0",
+    "dockerComposeVersion": "5.1.1",
+    "dockerVmCpus": 12,
+    "dockerVmMemoryGiB": 7.75,
+    "clickhouseVersion": "25.8.33.6",
+    "clickhouseEngine": "ReplacingMergeTree",
+    "clickhouseMemoryRatio": 0.55,
+    "clickhouseMaxServerMemoryBytes": 4576786227,
+    "kafkaVersion": "4.1.1",
+    "postgresVersion": "16-alpine",
+    "redisVersion": "7.2-alpine",
+    "sharedWithLocalKubernetes": true,
+    "notes": [
+      "Two k6 generators share the Docker VM with the five long-running Compose services and a pre-existing kind node.",
+      "A unique Compose project, published ports, and image tag isolated the runs; the OpenRUM update checker was disabled.",
+      "Small read-only setup validation probes also ran on the first tier."
+    ]
+  },
+  "configuration": {
+    "topology": "local Docker Compose All-in-One; ClickHouse standalone; no embedded Keeper",
+    "workload": "realistic",
+    "batchSize": 50,
+    "queryProfile": "realistic",
+    "queryTargetQps": 10,
+    "clickhouseMaxThreads": 4,
+    "consumerWorkers": 12,
+    "consumerFlushIntervalMs": 50,
+    "clickhouseMemoryRatio": 0.55,
+    "kafkaPartitions": 12,
+    "preallocatedVusPerWorkload": 128,
+    "maxVusPerWorkload": 256
+  },
+  "sustainedRun": {
+    "id": "sustained-5k-300s-2026-12-06",
+    "targetEps": 5000,
+    "dailyEventsApprox": 432000000,
+    "durationSeconds": 300,
+    "targetQps": 10,
+    "accepted": 1500050,
+    "stored": 1500050,
+    "unique": 1500050,
+    "dropped": 0,
+    "lost": 0,
+    "duplicates": 0,
+    "ingestErrorRate": 0,
+    "queryErrorRate": 0,
+    "ingestMs": {
+      "p50": 10.62,
+      "p95": 22.96,
+      "p99": 30.12
+    },
+    "queryMs": {
+      "p50": 60.59,
+      "p95": 98.96,
+      "p99": 116.78
+    },
+    "backlogAtFirstReconciliationPoll": 0,
+    "catchupSeconds": 0.14,
+    "clickhouseInserts": {
+      "count": 3700,
+      "avgBatchRows": 405.4,
+      "failedBatches": 0
+    },
+    "clickhouseOomCode241": 0,
+    "clickhouseQueryExceptions": 0,
+    "containerRestarts": 0,
+    "resources": {
+      "clickhouse": {
+        "cpuAvgPct": 227.7,
+        "cpuPeakPct": 298.0,
+        "memAvgGiB": 2.37,
+        "memPeakGiB": 3.75
+      },
+      "openrum": {
+        "cpuAvgPct": 146.5,
+        "cpuPeakPct": 168.2,
+        "memAvgMiB": 53.1,
+        "memPeakMiB": 74.1
+      }
+    },
+    "verdict": "pass"
+  },
+  "steppedSweep": {
+    "durationPerTierSeconds": 180,
+    "volumeResetBetweenTiers": true,
+    "queryP95BudgetMs": 500,
+    "catchupBudgetSeconds": 30,
+    "highestPassingTargetEps": 7000,
+    "firstNonPassTargetEps": 8000,
+    "untestedTargetEps": [
+      9000,
+      10000,
+      11000,
+      12000
+    ],
+    "stopReason": "first non-pass tier: 8000 EPS",
+    "finishedAt": "2026-12-06T13:12:59.488747+00:00",
+    "tiers": [
+      {
+        "targetEps": 3000,
+        "durationSeconds": 180,
+        "actualEps": 3000.28,
+        "targetQps": 10,
+        "actualQueryQps": 10.01,
+        "accepted": 540050,
+        "stored": 540050,
+        "unique": 540050,
+        "dropped": 0,
+        "lost": 0,
+        "duplicates": 0,
+        "ingestRequests": 10801,
+        "queryRequests": 1801,
+        "ingestErrorRate": 0,
+        "queryErrorRate": 0,
+        "ingestMs": {
+          "p50": 9.52,
+          "p95": 12.91,
+          "p99": 16.12
+        },
+        "queryMs": {
+          "p50": 32.1,
+          "p95": 58.46,
+          "p99": 68.73
+        },
+        "backlogAtFirstReconciliationPoll": 0,
+        "catchupSeconds": 0.135,
+        "clickhouseInserts": {
+          "count": 2407,
+          "avgBatchRows": 224.37,
+          "writtenRowsIncludingMVs": 1578896,
+          "failedBatches": 0
+        },
+        "clickhouseOomCode241": 0,
+        "clickhouseQueryExceptions": 0,
+        "containerRestarts": 0,
+        "resources": {
+          "clickhouse": {
+            "cpuAvgPct": 186.87,
+            "cpuPeakPct": 263.03,
+            "memAvgGiB": 1.91,
+            "memPeakGiB": 2.82
+          },
+          "openrum": {
+            "cpuAvgPct": 93.81,
+            "cpuPeakPct": 105.17,
+            "memAvgMiB": 49.5,
+            "memPeakMiB": 58.8
+          },
+          "kafka": {
+            "cpuAvgPct": 17.7,
+            "cpuPeakPct": 121.1,
+            "memAvgMiB": 661.3,
+            "memPeakMiB": 919.1
+          }
+        },
+        "verdict": "pass",
+        "reasons": [
+          "all thresholds passed"
+        ]
+      },
+      {
+        "targetEps": 5000,
+        "durationSeconds": 180,
+        "actualEps": 5000.28,
+        "targetQps": 10,
+        "actualQueryQps": 10.01,
+        "accepted": 900050,
+        "stored": 900050,
+        "unique": 900050,
+        "dropped": 0,
+        "lost": 0,
+        "duplicates": 0,
+        "ingestRequests": 18001,
+        "queryRequests": 1801,
+        "ingestErrorRate": 0,
+        "queryErrorRate": 0,
+        "ingestMs": {
+          "p50": 10.46,
+          "p95": 22.5,
+          "p99": 29.43
+        },
+        "queryMs": {
+          "p50": 45.5,
+          "p95": 77.14,
+          "p99": 89.08
+        },
+        "backlogAtFirstReconciliationPoll": 0,
+        "catchupSeconds": 0.16,
+        "clickhouseInserts": {
+          "count": 2245,
+          "avgBatchRows": 400.91,
+          "writtenRowsIncludingMVs": 2001823,
+          "failedBatches": 0
+        },
+        "clickhouseOomCode241": 0,
+        "clickhouseQueryExceptions": 0,
+        "containerRestarts": 0,
+        "resources": {
+          "clickhouse": {
+            "cpuAvgPct": 198.87,
+            "cpuPeakPct": 286.35,
+            "memAvgGiB": 1.75,
+            "memPeakGiB": 2.87
+          },
+          "openrum": {
+            "cpuAvgPct": 137.13,
+            "cpuPeakPct": 158.4,
+            "memAvgMiB": 54.2,
+            "memPeakMiB": 77.3
+          },
+          "kafka": {
+            "cpuAvgPct": 23.54,
+            "cpuPeakPct": 109.45,
+            "memAvgMiB": 769.7,
+            "memPeakMiB": 999.2
+          }
+        },
+        "verdict": "pass",
+        "reasons": [
+          "all thresholds passed"
+        ]
+      },
+      {
+        "targetEps": 6000,
+        "durationSeconds": 180,
+        "actualEps": 6000.28,
+        "targetQps": 10,
+        "actualQueryQps": 10.01,
+        "accepted": 1080050,
+        "stored": 1080050,
+        "unique": 1080050,
+        "dropped": 0,
+        "lost": 0,
+        "duplicates": 0,
+        "ingestRequests": 21601,
+        "queryRequests": 1801,
+        "ingestErrorRate": 0,
+        "queryErrorRate": 0,
+        "ingestMs": {
+          "p50": 10.95,
+          "p95": 33.13,
+          "p99": 41.55
+        },
+        "queryMs": {
+          "p50": 52.38,
+          "p95": 90.49,
+          "p99": 109.75
+        },
+        "backlogAtFirstReconciliationPoll": 2350,
+        "catchupSeconds": 2.405,
+        "clickhouseInserts": {
+          "count": 2034,
+          "avgBatchRows": 531.0,
+          "writtenRowsIncludingMVs": 2156746,
+          "failedBatches": 0
+        },
+        "clickhouseOomCode241": 0,
+        "clickhouseQueryExceptions": 0,
+        "containerRestarts": 0,
+        "resources": {
+          "clickhouse": {
+            "cpuAvgPct": 198.63,
+            "cpuPeakPct": 293.37,
+            "memAvgGiB": 1.79,
+            "memPeakGiB": 2.7
+          },
+          "openrum": {
+            "cpuAvgPct": 154.82,
+            "cpuPeakPct": 178.35,
+            "memAvgMiB": 56.7,
+            "memPeakMiB": 68.6
+          },
+          "kafka": {
+            "cpuAvgPct": 24.62,
+            "cpuPeakPct": 125.75,
+            "memAvgMiB": 787.2,
+            "memPeakMiB": 1000.0
+          }
+        },
+        "verdict": "pass",
+        "reasons": [
+          "all thresholds passed"
+        ]
+      },
+      {
+        "targetEps": 7000,
+        "durationSeconds": 180,
+        "actualEps": 7000.28,
+        "targetQps": 10,
+        "actualQueryQps": 10.0,
+        "accepted": 1260050,
+        "stored": 1260050,
+        "unique": 1260050,
+        "dropped": 0,
+        "lost": 0,
+        "duplicates": 0,
+        "ingestRequests": 25201,
+        "queryRequests": 1800,
+        "ingestErrorRate": 0,
+        "queryErrorRate": 0,
+        "ingestMs": {
+          "p50": 9.86,
+          "p95": 30.4,
+          "p99": 38.37
+        },
+        "queryMs": {
+          "p50": 53.45,
+          "p95": 89.12,
+          "p99": 106.48
+        },
+        "backlogAtFirstReconciliationPoll": 99450,
+        "catchupSeconds": 22.434,
+        "clickhouseInserts": {
+          "count": 2175,
+          "avgBatchRows": 579.33,
+          "writtenRowsIncludingMVs": 2557957,
+          "failedBatches": 0
+        },
+        "clickhouseOomCode241": 0,
+        "clickhouseQueryExceptions": 0,
+        "containerRestarts": 0,
+        "resources": {
+          "clickhouse": {
+            "cpuAvgPct": 192.02,
+            "cpuPeakPct": 303.84,
+            "memAvgGiB": 1.81,
+            "memPeakGiB": 2.86
+          },
+          "openrum": {
+            "cpuAvgPct": 179.15,
+            "cpuPeakPct": 212.37,
+            "memAvgMiB": 98.6,
+            "memPeakMiB": 138.1
+          },
+          "kafka": {
+            "cpuAvgPct": 26.21,
+            "cpuPeakPct": 130.04,
+            "memAvgMiB": 785.5,
+            "memPeakMiB": 978.3
+          }
+        },
+        "verdict": "pass",
+        "reasons": [
+          "all thresholds passed"
+        ]
+      },
+      {
+        "targetEps": 8000,
+        "durationSeconds": 180,
+        "actualEps": 8000.28,
+        "targetQps": 10,
+        "actualQueryQps": 10.01,
+        "accepted": 1440050,
+        "stored": 1440050,
+        "unique": 1440050,
+        "dropped": 0,
+        "lost": 0,
+        "duplicates": 0,
+        "ingestRequests": 28801,
+        "queryRequests": 1801,
+        "ingestErrorRate": 0,
+        "queryErrorRate": 0,
+        "ingestMs": {
+          "p50": 9.53,
+          "p95": 28.94,
+          "p99": 36.43
+        },
+        "queryMs": {
+          "p50": 53.59,
+          "p95": 88.26,
+          "p99": 101.31
+        },
+        "backlogAtFirstReconciliationPoll": 265700,
+        "catchupSeconds": 48.033,
+        "clickhouseInserts": {
+          "count": 2443,
+          "avgBatchRows": 589.46,
+          "writtenRowsIncludingMVs": 2836526,
+          "failedBatches": 0
+        },
+        "clickhouseOomCode241": 0,
+        "clickhouseQueryExceptions": 0,
+        "containerRestarts": 0,
+        "resources": {
+          "clickhouse": {
+            "cpuAvgPct": 182.24,
+            "cpuPeakPct": 256.69,
+            "memAvgGiB": 1.83,
+            "memPeakGiB": 2.59
+          },
+          "openrum": {
+            "cpuAvgPct": 174.97,
+            "cpuPeakPct": 210.13,
+            "memAvgMiB": 122.2,
+            "memPeakMiB": 154.5
+          },
+          "kafka": {
+            "cpuAvgPct": 24.58,
+            "cpuPeakPct": 129.75,
+            "memAvgMiB": 803.4,
+            "memPeakMiB": 983.4
+          }
+        },
+        "verdict": "degraded",
+        "reasons": [
+          "catchup_s=48.033 exceeds 30 seconds or failed to reconcile"
+        ]
+      }
+    ]
+  },
+  "capacityGuidance": {
+    "sweetSpotEps": 5000,
+    "conservativeSingleHostCeilingEps": 6000,
+    "consumerSustainedInflectionEpsApprox": 6400,
+    "kafkaBufferedBurstZoneEps": [
+      7000,
+      8000
+    ]
+  }
+}

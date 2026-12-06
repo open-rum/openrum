@@ -49,6 +49,6 @@ Run `node --test tests/load/events.test.mjs` after changing `events.mjs` to veri
 
 `run-local.mjs` runs Ingest and Query concurrently inside Docker k6 containers, samples `docker stats` and Consumer Prometheus metrics every 10 seconds, polls ClickHouse reconciliation every 1 second for the first 15 checks (then every 5 seconds), and saves `run.json`, `ingest.json`, and `query.json` into the private fixture directory.
 
-See [`docs/benchmarks/local-capacity-2026-12-03.md`](../../docs/benchmarks/local-capacity-2026-12-03.md) for the full isolated fixture creation, temporary service startup, benchmark invocation, and mandatory cleanup/revocation commands.
+See [`docs/benchmarks/local-capacity-2026-12-06.md`](../../docs/benchmarks/local-capacity-2026-12-06.md) for the current All-in-One + ClickHouse standalone reproduction commands, or [`docs/benchmarks/local-capacity-2026-12-03.md`](../../docs/benchmarks/local-capacity-2026-12-03.md) for the historical split-service variant setup.
 
 For production-like evidence, point `OPENRUM_INGEST_URL` and `OPENRUM_API_URL` at their intended ingress paths. Sending both scenarios through the local Compose Web proxy also measures that single proxy and is only an overload rehearsal. A request that times out at k6 can still be Kafka-acknowledged after the client gives up; record these ambiguous outcomes separately, reconcile the tagged stored total, and rely on unique event IDs for safe retry deduplication.

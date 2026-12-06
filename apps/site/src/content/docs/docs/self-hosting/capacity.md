@@ -37,7 +37,7 @@ These baselines separate lightweight evaluation from a production host running a
 | Tier | CPU & RAM | Storage | Notes |
 | --- | --- | --- | --- |
 | **Minimum verification / evaluation** | 4 vCPU, 8 GiB RAM | 40 GiB SSD | Enough to run `docker-compose.yml` or validate a staging deployment; do not use for sustained production traffic |
-| **Single-host production starting point** | 4–8 vCPU, 16 GiB RAM | 100+ GiB SSD (NVMe preferred) | Runs `production.compose.yml` with bundled PostgreSQL, ClickHouse, Kafka and Redis. Keep ClickHouse memory guardrails enabled (`deploy/compose/clickhouse/config.d/openrum-cluster.xml`: `mark_cache_size` and `primary_index_cache_size` capped at `256 MiB`, `uncompressed_cache_size` `0`, `max_server_memory_usage_to_ram_ratio` `0.65`) and enable the storage-pressure guard |
+| **Single-host production starting point** | 4–8 vCPU, 16 GiB RAM | 100+ GiB SSD (NVMe preferred) | Runs `production.compose.yml` with bundled PostgreSQL, ClickHouse, Kafka and Redis. Keep ClickHouse memory guardrails enabled (`deploy/compose/clickhouse/config.d/openrum-standalone.xml` or `openrum-cluster.xml`: `mark_cache_size` and `primary_index_cache_size` capped at `256 MiB`, `uncompressed_cache_size` `0`, `max_server_memory_usage_to_ram_ratio` `0.55`, `CLICKHOUSE_MAX_THREADS=4`, Consumer `12w/50ms`) and enable the storage-pressure guard |
 | **Kubernetes production starting point** | Managed / HA PostgreSQL, ClickHouse, Kafka and Redis + app nodes | Sized per retention and Kafka outage buffer | Chart defaults start at `api` 2–8, `ingest` 3–20, `web` 2–6 (HPA), `consumer` scaled to Kafka partitions, `worker` 1+ |
 
 ## Port matrix and minimal firewall allowlist
@@ -57,12 +57,13 @@ Only the public edge (Caddy, Kubernetes Ingress, or your own reverse proxy / loa
 
 ## Published figures
 
-OpenRUM publishes single-host synthetic benchmark runs in [Benchmarks and methodology](/docs/reference/benchmarks/) (`WORKLOAD=realistic`, `BATCH_SIZE=50`, `QUERY_PROFILE=realistic` on one Apple M4 Pro host inside a shared 7.75 GiB Docker VM, 1 replica each of `api`, `ingest`, and `consumer`, with `openrum-cluster.xml` memory guardrails). Treat these as a single-host pipeline baseline—not a multi-node production certification.
+OpenRUM publishes single-host synthetic benchmark runs in [Benchmarks and methodology](/docs/reference/benchmarks/) (`WORKLOAD=realistic`, `BATCH_SIZE=50`, `QUERY_PROFILE=realistic` on one Apple M4 Pro host inside a shared 7.75 GiB Docker VM, All-in-One `openrum` container + standalone ClickHouse 25.8 with `openrum-standalone.xml`, `max_threads=4`, Consumer `12w/50ms`, and `0.55` memory ratio). Treat these as a single-host pipeline baseline—not a multi-node production certification.
 
 | Measurement | Published single-host synthetic baseline | Evidence |
 | --- | --- | --- |
-| Sustained mixed ingest + query (`v4-3k-b50-300s`, 5 min) | **3,000 events/s** (60 envelopes/s at `BATCH_SIZE=50`) + **10 QPS**: Ingest P95 `21.08 ms`, Query P95 `247.44 ms`, 0% failures, `1.70 s` drain, ClickHouse RAM steady at `2.96–3.09 GiB` | [Benchmarks](/docs/reference/benchmarks/#benchmark-results) |
-| Burst probe (`v4-4k-b50-60s`, 60 s) | **4,000 events/s** + **10 QPS**: Ingest P95 `25.00 ms`, Query P95 `392.46 ms`, 0% failures, `16.28 s` drain | [Benchmarks](/docs/reference/benchmarks/#benchmark-results) |
+| Sustained sweet spot (`5,000/s`, 5 min / 300 s) | **5,000 events/s** (~432M/day, 100 envelopes/s at `BATCH_SIZE=50`) + **10 QPS**: 1,500,050 events, Ingest P95 `22.96 ms`, Query P95 `98.96 ms`, 0% failures, `0.14 s` catch-up, ClickHouse RAM avg `2.37` / peak `3.75 GiB` | [Benchmarks](/docs/reference/benchmarks/#benchmark-results) |
+| Conservative single-host ceiling (`6,000/s`, 180 s) | **6,000 events/s** (~518M/day) + **10 QPS**: Ingest P95 `33.13 ms`, Query P95 `90.49 ms`, 0% failures, `2.41 s` catch-up | [Benchmarks](/docs/reference/benchmarks/#benchmark-results) |
+| Consumer write inflection / Kafka burst (`7,000–8,000/s`, 180 s) | Crosses single-container Consumer write inflection (~`6,400 events/s`): `22.43 s` / `48.03 s` catch-up, but Kafka buffering preserves **0 lost events, 0 OOMs, and Query P95 `< 91 ms`** | [Benchmarks](/docs/reference/benchmarks/#benchmark-results) |
 | ClickHouse bytes per stored Event | Workload-dependent (varies with URL/stack/attribute payload and compression) | Measure on your own retention sample |
 | Kafka retention needed per hour of traffic | Workload-dependent (size from measured envelope byte rate × outage buffer) | Measure on your own traffic |
 

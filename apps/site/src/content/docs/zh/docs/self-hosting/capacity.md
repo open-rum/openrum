@@ -38,7 +38,7 @@ Compose 演示数据只用于产品体验，不能用于生产容量估算。规
 | 档位 | CPU 与内存 | 磁盘 | 说明 |
 | --- | --- | --- | --- |
 | **最小验证 / 评估规格** | 4 vCPU，8 GiB RAM | 40 GiB SSD | 足以运行 `docker-compose.yml` 或预发验证；不应用于持续生产流量 |
-| **单机生产推荐起点** | 4–8 vCPU，16 GiB RAM | 100+ GiB SSD（推荐 NVMe） | 运行 `production.compose.yml` 及内置 PostgreSQL、ClickHouse、Kafka、Redis。保持 ClickHouse 内存护栏启用（`deploy/compose/clickhouse/config.d/openrum-cluster.xml`：`mark_cache_size` 与 `primary_index_cache_size` 上限 `256 MiB`、`uncompressed_cache_size` 为 `0`、`max_server_memory_usage_to_ram_ratio` 为 `0.65`）并开启存储压力保护 |
+| **单机生产推荐起点** | 4–8 vCPU，16 GiB RAM | 100+ GiB SSD（推荐 NVMe） | 运行 `production.compose.yml` 及内置 PostgreSQL、ClickHouse、Kafka、Redis。保持 ClickHouse 内存护栏启用（`deploy/compose/clickhouse/config.d/openrum-standalone.xml` 或 `openrum-cluster.xml`：`mark_cache_size` 与 `primary_index_cache_size` 上限 `256 MiB`、`uncompressed_cache_size` 为 `0`、`max_server_memory_usage_to_ram_ratio` 为 `0.55`、`CLICKHOUSE_MAX_THREADS=4`、Consumer `12w/50ms`）并开启存储压力保护 |
 | **Kubernetes 生产起点** | 托管或高可用 PostgreSQL、ClickHouse、Kafka、Redis + 应用节点 | 按保留期与 Kafka 故障缓冲估算 | Chart 默认起点为 `api` 2–8、`ingest` 3–20、`web` 2–6（HPA），`consumer` 按 Kafka 分区数调整，`worker` 1+ |
 
 ## 端口矩阵与最小防火墙开放清单
@@ -58,12 +58,13 @@ Compose 演示数据只用于产品体验，不能用于生产容量估算。规
 
 ## 已发布实测数据
 
-OpenRUM 在[基准测试与方法](/zh/docs/reference/benchmarks/)公布了单机合成压测数据（Apple M4 Pro 单机共享 7.75 GiB Docker VM，`WORKLOAD=realistic`、`BATCH_SIZE=50`、`QUERY_PROFILE=realistic`，`api` / `ingest` / `consumer` 各 1 副本，启用 `openrum-cluster.xml` 内存护栏）。请将其作为单机链路基线参考，而非多节点生产容量保证。
+OpenRUM 在[基准测试与方法](/zh/docs/reference/benchmarks/)公布了单机合成压测数据（Apple M4 Pro 单机共享 7.75 GiB Docker VM，`WORKLOAD=realistic`、`BATCH_SIZE=50`、`QUERY_PROFILE=realistic`，All-in-One `openrum` 容器 + ClickHouse 25.8 standalone，`openrum-standalone.xml`、`max_threads=4`、Consumer `12w/50ms`、内存比率 `0.55`）。请将其作为单机链路基线参考，而非多节点生产容量保证。
 
 | 测量项 | 已发布单机合成基线 | 证据 |
 | --- | --- | --- |
-| 持续混合写入 + 查询（`v4-3k-b50-300s`，5 分钟） | **3,000 events/s**（`BATCH_SIZE=50` 下 60 envelopes/s）+ **10 QPS**：Ingest P95 `21.08 ms`，Query P95 `247.44 ms`，0% 失败，`1.70 s` 排空，ClickHouse 内存稳定在 `2.96–3.09 GiB` | [实测结果](/zh/docs/reference/benchmarks/#实测结果) |
-| 突发探测（`v4-4k-b50-60s`，60 秒） | **4,000 events/s** + **10 QPS**：Ingest P95 `25.00 ms`，Query P95 `392.46 ms`，0% 失败，`16.28 s` 排空 | [实测结果](/zh/docs/reference/benchmarks/#实测结果) |
+| 零积压甜点位（`5,000/s`，5 分钟 / 300 s） | **5,000 events/s**（约 4.32 亿/天，`BATCH_SIZE=50` 下 100 envelopes/s）+ **10 QPS**：1,500,050 条事件，Ingest P95 `22.96 ms`，Query P95 `98.96 ms`，0% 失败，`0.14 s` 追平，ClickHouse 内存均 `2.37` / 峰 `3.75 GiB` | [实测结果](/zh/docs/reference/benchmarks/#实测结果) |
+| 单机保守上限（`6,000/s`，180 s） | **6,000 events/s**（约 5.18 亿/天）+ **10 QPS**：Ingest P95 `33.13 ms`，Query P95 `90.49 ms`，0% 失败，`2.41 s` 追平 | [实测结果](/zh/docs/reference/benchmarks/#实测结果) |
+| Consumer 入库拐点 / Kafka 突发区（`7,000–8,000/s`，180 s） | 触及单容器 Consumer 持续入库拐点（约 `6,400 events/s`）：追平 `22.43 s` / `48.03 s`，但 Kafka 缓冲完整保障 **0 丢数、0 OOM 且 Query P95 `< 91 ms`** | [实测结果](/zh/docs/reference/benchmarks/#实测结果) |
 | ClickHouse 每事件存储字节 | 取决于实际负载（随 URL、堆栈、属性长度及压缩比变化） | 请以实际保留样本实测 |
 | 每小时流量所需 Kafka 保留量 | 取决于实际负载（按实测 Envelope 字节速率 × 停机缓冲时长估算） | 请以实际流量实测 |
 
