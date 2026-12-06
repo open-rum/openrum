@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"golang.org/x/sync/singleflight"
 
 	"openrum/internal/config"
 	"openrum/internal/event"
@@ -31,6 +32,7 @@ type CachedRetentionPolicyProvider struct {
 	definitions []config.SystemSettingDefinition
 	ttl         time.Duration
 	now         func() time.Time
+	loads       singleflight.Group
 	mutex       sync.RWMutex
 	entries     map[uuid.UUID]cachedRetentionPolicy
 }
@@ -57,14 +59,22 @@ func (provider *CachedRetentionPolicyProvider) Get(ctx context.Context, projectI
 	if ok && now.Before(entry.expiresAt) {
 		return entry.policy, nil
 	}
-	policy, err := provider.repository.GetRetentionPolicy(ctx, projectID, provider.definitions)
+	// All workers miss the same entry when it expires; one of them reloads it
+	// and the rest share the answer instead of each querying PostgreSQL.
+	loaded, err, _ := provider.loads.Do(projectID.String(), func() (any, error) {
+		policy, err := provider.repository.GetRetentionPolicy(ctx, projectID, provider.definitions)
+		if err != nil {
+			return nil, err
+		}
+		provider.mutex.Lock()
+		provider.entries[projectID] = cachedRetentionPolicy{policy: policy, expiresAt: now.Add(provider.ttl)}
+		provider.mutex.Unlock()
+		return policy, nil
+	})
 	if err != nil {
 		return metadata.ProjectRetentionPolicy{}, err
 	}
-	provider.mutex.Lock()
-	provider.entries[projectID] = cachedRetentionPolicy{policy: policy, expiresAt: now.Add(provider.ttl)}
-	provider.mutex.Unlock()
-	return policy, nil
+	return loaded.(metadata.ProjectRetentionPolicy), nil
 }
 
 func applyRetentionPolicy(events []event.CanonicalEvent, policy metadata.ProjectRetentionPolicy) error {

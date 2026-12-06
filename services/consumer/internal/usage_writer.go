@@ -137,15 +137,25 @@ func usageBatchToken(records []UsageRecord) string {
 }
 
 func (writer *BufferedClickHouseWriter) RecordUsage(parent context.Context, records []UsageRecord) error {
-	if len(records) == 0 || writer.closed.Load() {
+	if writer.closed.Load() {
+		return nil
+	}
+	return writer.insertUsage(parent, records)
+}
+
+// insertUsage skips the closed check so accepted usage queued before Close is
+// still written while the writer drains.
+func (writer *BufferedClickHouseWriter) insertUsage(parent context.Context, records []UsageRecord) error {
+	if len(records) == 0 {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(parent, writer.options.AttemptTimeout)
 	defer cancel()
 	ctx = clickhouse.Context(ctx, clickhouse.WithSettings(clickhouse.Settings{
-		"insert_deduplicate":         1,
-		"insert_deduplication_token": usageBatchToken(records),
-		"insert_distributed_sync":    1,
+		"insert_deduplicate":                                 1,
+		"insert_deduplication_token":                         usageBatchToken(records),
+		"insert_distributed_sync":                            1,
+		"deduplicate_blocks_in_dependent_materialized_views": 1,
 	}))
 	batch, err := writer.connection.PrepareBatch(ctx, insertUsageRecordsQuery)
 	if err != nil {
@@ -177,5 +187,5 @@ func (writer *BufferedClickHouseWriter) recordAcceptedUsage(parent context.Conte
 	}
 	records := buildUsageRecords(batchToken, events, "accepted", "", time.Now().UTC())
 	// Best-effort: never fail an already durable rum_events batch if usage ledger write fails.
-	_ = writer.RecordUsage(parent, records)
+	_ = writer.insertUsage(parent, records)
 }

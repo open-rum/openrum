@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"golang.org/x/sync/singleflight"
 
 	"openrum/internal/capture"
 	"openrum/internal/event"
@@ -33,6 +34,7 @@ type CachedAPICaptureSettingsProvider struct {
 	repository projectCaptureRepository
 	ttl        time.Duration
 	now        func() time.Time
+	loads      singleflight.Group
 	mutex      sync.RWMutex
 	entries    map[uuid.UUID]cachedCaptureSettings
 }
@@ -55,18 +57,26 @@ func (provider *CachedAPICaptureSettingsProvider) Get(ctx context.Context, proje
 	if ok && now.Before(entry.expiresAt) {
 		return entry.compiled, nil
 	}
-	settings, err := provider.repository.Get(ctx, projectID)
+	// All workers miss the same entry when it expires; one of them reloads it
+	// and the rest share the answer instead of each querying PostgreSQL.
+	loaded, err, _ := provider.loads.Do(projectID.String(), func() (any, error) {
+		settings, err := provider.repository.Get(ctx, projectID)
+		if err != nil {
+			return nil, err
+		}
+		compiled, err := capture.Compile(settings)
+		if err != nil {
+			return nil, err
+		}
+		provider.mutex.Lock()
+		provider.entries[projectID] = cachedCaptureSettings{compiled: compiled, expiresAt: now.Add(provider.ttl)}
+		provider.mutex.Unlock()
+		return compiled, nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	compiled, err := capture.Compile(settings)
-	if err != nil {
-		return nil, err
-	}
-	provider.mutex.Lock()
-	provider.entries[projectID] = cachedCaptureSettings{compiled: compiled, expiresAt: now.Add(provider.ttl)}
-	provider.mutex.Unlock()
-	return compiled, nil
+	return loaded.(*capture.Compiled), nil
 }
 
 // applyAPICapture is the authority on which headers reach storage.

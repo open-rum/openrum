@@ -308,6 +308,34 @@ export const variables = [
     en: "How often a writer flushes a partial batch to ClickHouse, from `1ms` to `1s`.",
     zh: "写入进程把未满的批次刷入 ClickHouse 的间隔，取值 `1ms` 到 `1s`。",
   },
+  {
+    name: "OPENRUM_CONSUMER_MAX_BATCH_ROWS",
+    group: "consumer",
+    default: "`10000`",
+    en: "Most rows the shared writer sends to ClickHouse in one insert, from 100 to 100000.",
+    zh: "共享写入进程单次写入 ClickHouse 的最大行数，取值 100 到 100000。",
+  },
+  {
+    name: "OPENRUM_CONSUMER_WORKER_BATCH_ROWS",
+    group: "consumer",
+    default: "`500`",
+    en: "Rows a writer gathers from several Kafka messages before handing them over, from 1 to `OPENRUM_CONSUMER_MAX_BATCH_ROWS`.",
+    zh: "每个写入进程合并多条 Kafka 消息、凑够多少行后再提交，取值 1 到 `OPENRUM_CONSUMER_MAX_BATCH_ROWS`。",
+  },
+  {
+    name: "OPENRUM_CONSUMER_WORKER_LINGER",
+    group: "consumer",
+    default: "`100ms`",
+    en: "How long a writer keeps gathering messages after the first one, from `0s` (one message at a time) to `1s`.",
+    zh: "写入进程拿到第一条消息后继续合并后续消息的最长时间，取值 `0s`（逐条处理）到 `1s`。",
+  },
+  {
+    name: "OPENRUM_CONSUMER_PARALLEL_VIEWS",
+    group: "consumer",
+    default: "`true`",
+    en: "Run ClickHouse materialized views of an insert in parallel. Set `false` if Console query latency suffers during heavy ingest.",
+    zh: "让一次写入触发的 ClickHouse 物化视图并行执行。如果大量写入时控制台查询变慢，可设为 `false`。",
+  },
   // ---- retention defaults
   {
     name: "OPENRUM_DEFAULT_RAW_RETENTION_DAYS",

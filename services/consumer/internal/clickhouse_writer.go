@@ -28,12 +28,37 @@ api_request_headers,api_response_headers,api_request_body,api_response_body
 
 var ErrClickHouseWriterClosed = errors.New("ClickHouse writer is closed")
 
+// Flush reasons label why the writer sent a batch, so the batching model can be
+// checked against production: a healthy busy writer flushes on producers or
+// rows, an idle one on the timer.
+const (
+	flushReasonRows      = "rows"
+	flushReasonBytes     = "bytes"
+	flushReasonProducers = "producers"
+	flushReasonTimer     = "timer"
+	flushReasonClose     = "close"
+)
+
 type ClickHouseWriterOptions struct {
-	MaxRows          int
-	MaxBytes         int
-	FlushInterval    time.Duration
-	MaxAttempts      int
-	AttemptTimeout   time.Duration
+	MaxRows       int
+	MaxBytes      int
+	FlushInterval time.Duration
+	// ExpectedProducers is the number of callers that each keep at most one
+	// WriteEvents call in flight (the Consumer workers). Once every one of them
+	// is waiting on the writer, no more rows can arrive, so the batch is flushed
+	// at once instead of idling until FlushInterval. Zero disables the trigger.
+	ExpectedProducers int
+	// MaxConcurrentFlushes bounds how many batches are written at once. Two lets
+	// one batch fill while the previous one is written and retried.
+	MaxConcurrentFlushes int
+	MaxAttempts          int
+	AttemptTimeout       time.Duration
+	// ParallelViews runs the materialized views of one insert in parallel.
+	ParallelViews bool
+	// SideEffectQueue bounds the accepted-usage and queryable notifications that
+	// run after an insert has been acknowledged. When it is full they run
+	// synchronously instead of being dropped.
+	SideEffectQueue  int
 	Observer         ClickHouseBatchObserver
 	ConnectionStatus ingest.ConnectionStatusRecorder
 	RecordUsage      bool
@@ -43,10 +68,18 @@ type ClickHouseBatchObserver interface {
 	ObserveClickHouseBatch(rows int, duration time.Duration, err error)
 }
 
+// ClickHouseFlushObserver is optionally implemented by a ClickHouseBatchObserver
+// to see why batches are sent and what the post-insert work costs.
+type ClickHouseFlushObserver interface {
+	ObserveClickHouseFlush(reason string, producers int)
+	ObserveClickHouseSideEffects(duration time.Duration, synchronous bool)
+}
+
 func DefaultClickHouseWriterOptions() ClickHouseWriterOptions {
 	return ClickHouseWriterOptions{
-		MaxRows: 1_000, MaxBytes: 4 * 1024 * 1024, FlushInterval: 10 * time.Millisecond,
-		MaxAttempts: 3, AttemptTimeout: 2 * time.Second,
+		MaxRows: 10_000, MaxBytes: 32 * 1024 * 1024, FlushInterval: 10 * time.Millisecond,
+		MaxConcurrentFlushes: 2, MaxAttempts: 3, AttemptTimeout: 5 * time.Second,
+		ParallelViews: true, SideEffectQueue: 64,
 	}
 }
 
@@ -61,13 +94,31 @@ type writeRequest struct {
 	result chan error
 }
 
+type writerBatch struct {
+	requests []*writeRequest
+	events   []event.CanonicalEvent
+}
+
+type flushResult struct {
+	requests int
+	err      error
+}
+
+type sideEffect struct {
+	token  string
+	events []event.CanonicalEvent
+}
+
 type BufferedClickHouseWriter struct {
-	connection driver.Conn
-	options    ClickHouseWriterOptions
-	commands   chan writerCommand
-	closed     atomic.Bool
-	enqueue    sync.Mutex
-	done       chan struct{}
+	connection    driver.Conn
+	options       ClickHouseWriterOptions
+	flushObserver ClickHouseFlushObserver
+	commands      chan writerCommand
+	sideEffects   chan sideEffect
+	sideEffectsWG sync.WaitGroup
+	closed        atomic.Bool
+	enqueue       sync.Mutex
+	done          chan struct{}
 }
 
 func OpenBufferedClickHouseWriter(ctx context.Context, dsn string, options ClickHouseWriterOptions) (*BufferedClickHouseWriter, error) {
@@ -101,16 +152,27 @@ func NewBufferedClickHouseWriter(ctx context.Context, connection driver.Conn, op
 	if options.FlushInterval <= 0 {
 		options.FlushInterval = defaults.FlushInterval
 	}
+	if options.MaxConcurrentFlushes <= 0 {
+		options.MaxConcurrentFlushes = defaults.MaxConcurrentFlushes
+	}
 	if options.MaxAttempts <= 0 {
 		options.MaxAttempts = defaults.MaxAttempts
 	}
 	if options.AttemptTimeout <= 0 {
 		options.AttemptTimeout = defaults.AttemptTimeout
 	}
+	if options.SideEffectQueue <= 0 {
+		options.SideEffectQueue = defaults.SideEffectQueue
+	}
 	writer := &BufferedClickHouseWriter{
 		connection: connection, options: options, commands: make(chan writerCommand, 256), done: make(chan struct{}),
+		sideEffects: make(chan sideEffect, options.SideEffectQueue),
 	}
-	go writer.run(context.WithoutCancel(ctx))
+	writer.flushObserver, _ = options.Observer.(ClickHouseFlushObserver)
+	background := context.WithoutCancel(ctx)
+	writer.sideEffectsWG.Add(1)
+	go writer.runSideEffects(background)
+	go writer.run(background)
 	return writer
 }
 
@@ -146,16 +208,31 @@ func (writer *BufferedClickHouseWriter) Close() error {
 	writer.enqueue.Unlock()
 	err := <-result
 	<-writer.done
+	close(writer.sideEffects)
+	writer.sideEffectsWG.Wait()
 	return errors.Join(err, writer.connection.Close())
 }
 
+// run gathers requests into batches and hands each batch to a flusher
+// goroutine. Up to MaxConcurrentFlushes batches are written at once, so a slow
+// insert or a retry backoff no longer stops the next batch from filling. Every
+// producer keeps one request in flight and commits Kafka offsets only after its
+// own result, so concurrent batches never reorder a partition.
 func (writer *BufferedClickHouseWriter) run(ctx context.Context) {
 	defer close(writer.done)
-	requests := make([]*writeRequest, 0)
-	events := make([]event.CanonicalEvent, 0, writer.options.MaxRows)
-	bytes := 0
-	var timer *time.Timer
-	var timerChannel <-chan time.Time
+	var (
+		requests         []*writeRequest
+		events           []event.CanonicalEvent
+		bytes            int
+		inFlight         int
+		inFlightRequests int
+		pending          string
+		timer            *time.Timer
+		timerChannel     <-chan time.Time
+		closing          bool
+		closeErrors      []error
+	)
+	finished := make(chan flushResult, writer.options.MaxConcurrentFlushes)
 	stopTimer := func() {
 		if timer != nil && !timer.Stop() {
 			select {
@@ -166,64 +243,165 @@ func (writer *BufferedClickHouseWriter) run(ctx context.Context) {
 		timer = nil
 		timerChannel = nil
 	}
-	flush := func() error {
+	settle := func(result flushResult) {
+		inFlight--
+		inFlightRequests -= result.requests
+		if closing && result.err != nil {
+			closeErrors = append(closeErrors, result.err)
+		}
+	}
+	dispatch := func(reason string) {
 		stopTimer()
+		pending = ""
 		if len(events) == 0 {
-			return nil
+			return
 		}
-		err := writer.insertWithRetry(ctx, events)
-		for _, request := range requests {
-			request.result <- err
+		batch := writerBatch{requests: requests, events: events}
+		inFlight++
+		inFlightRequests += len(requests)
+		if writer.flushObserver != nil {
+			writer.flushObserver.ObserveClickHouseFlush(reason, len(requests))
 		}
-		requests = requests[:0]
-		events = events[:0]
+		// The flusher owns the slices now; start fresh ones rather than reuse.
+		requests = nil
+		events = nil
 		bytes = 0
-		return err
+		go func() { finished <- flushResult{requests: len(batch.requests), err: writer.flush(ctx, batch)} }()
+	}
+	// requestFlush sends the batch now when a flusher is free and otherwise
+	// marks it to go as soon as one is; meanwhile it keeps growing.
+	requestFlush := func(reason string) {
+		if inFlight < writer.options.MaxConcurrentFlushes {
+			dispatch(reason)
+			return
+		}
+		stopTimer()
+		pending = reason
+	}
+	waitForFlusher := func() {
+		for inFlight >= writer.options.MaxConcurrentFlushes {
+			settle(<-finished)
+		}
 	}
 	for {
 		select {
 		case command := <-writer.commands:
 			if command.close != nil {
-				command.close <- flush()
+				closing = true
+				waitForFlusher()
+				dispatch(flushReasonClose)
+				for inFlight > 0 {
+					settle(<-finished)
+				}
+				command.close <- errors.Join(closeErrors...)
 				return
 			}
 			request := command.request
 			if len(events) > 0 && (len(events)+len(request.events) > writer.options.MaxRows || bytes+request.bytes > writer.options.MaxBytes) {
-				_ = flush()
+				reason := flushReasonRows
+				if bytes+request.bytes > writer.options.MaxBytes {
+					reason = flushReasonBytes
+				}
+				waitForFlusher()
+				dispatch(reason)
 			}
 			requests = append(requests, request)
 			events = append(events, request.events...)
 			bytes += request.bytes
-			if timer == nil {
+			switch {
+			case len(events) >= writer.options.MaxRows:
+				requestFlush(flushReasonRows)
+			case bytes >= writer.options.MaxBytes:
+				requestFlush(flushReasonBytes)
+			case writer.options.ExpectedProducers > 0 && len(requests)+inFlightRequests >= writer.options.ExpectedProducers:
+				// Every producer is now blocked on this writer: waiting longer
+				// cannot add a row, only latency.
+				requestFlush(flushReasonProducers)
+			case timer == nil && pending == "":
 				timer = time.NewTimer(writer.options.FlushInterval)
 				timerChannel = timer.C
 			}
-			if len(events) >= writer.options.MaxRows || bytes >= writer.options.MaxBytes {
-				_ = flush()
+		case result := <-finished:
+			settle(result)
+			if pending != "" {
+				dispatch(pending)
 			}
 		case <-timerChannel:
-			_ = flush()
+			timer = nil
+			timerChannel = nil
+			requestFlush(flushReasonTimer)
 		}
 	}
 }
 
-func (writer *BufferedClickHouseWriter) insertWithRetry(parent context.Context, events []event.CanonicalEvent) error {
+// flush writes one batch, reports the outcome to every waiting producer and
+// only then queues the best-effort usage and queryable notifications, so they
+// never delay a Kafka offset commit.
+func (writer *BufferedClickHouseWriter) flush(ctx context.Context, batch writerBatch) error {
+	token := eventBatchToken(batch.events)
+	err := writer.insertWithRetry(ctx, token, batch.events)
+	for _, request := range batch.requests {
+		request.result <- err
+	}
+	if err == nil {
+		writer.queueSideEffects(ctx, sideEffect{token: token, events: batch.events})
+	}
+	return err
+}
+
+func (writer *BufferedClickHouseWriter) queueSideEffects(ctx context.Context, effect sideEffect) {
+	if !writer.options.RecordUsage && writer.options.ConnectionStatus == nil {
+		return
+	}
+	select {
+	case writer.sideEffects <- effect:
+	default:
+		// The queue is full: do the work here rather than lose usage records.
+		writer.applySideEffects(ctx, effect, true)
+	}
+}
+
+func (writer *BufferedClickHouseWriter) runSideEffects(ctx context.Context) {
+	defer writer.sideEffectsWG.Done()
+	for effect := range writer.sideEffects {
+		writer.applySideEffects(ctx, effect, false)
+	}
+}
+
+func (writer *BufferedClickHouseWriter) applySideEffects(ctx context.Context, effect sideEffect, synchronous bool) {
 	started := time.Now()
-	token := eventBatchToken(events)
+	writer.recordAcceptedUsage(ctx, effect.token, effect.events)
+	writer.markQueryable(ctx, effect.events)
+	if writer.flushObserver != nil {
+		writer.flushObserver.ObserveClickHouseSideEffects(time.Since(started), synchronous)
+	}
+}
+
+// insertSettings deduplicate a retried or redelivered batch, including the
+// blocks its materialized views derive, so rollups never count it twice.
+func (writer *BufferedClickHouseWriter) insertSettings(token string) clickhouse.Settings {
+	settings := clickhouse.Settings{
+		"insert_deduplicate": 1, "insert_deduplication_token": token, "insert_distributed_sync": 1,
+		"deduplicate_blocks_in_dependent_materialized_views": 1,
+	}
+	if writer.options.ParallelViews {
+		settings["parallel_view_processing"] = 1
+	}
+	return settings
+}
+
+func (writer *BufferedClickHouseWriter) insertWithRetry(parent context.Context, token string, events []event.CanonicalEvent) error {
+	started := time.Now()
 	var lastErr error
 	for attempt := 1; attempt <= writer.options.MaxAttempts; attempt++ {
 		ctx, cancel := context.WithTimeout(parent, writer.options.AttemptTimeout)
-		ctx = clickhouse.Context(ctx, clickhouse.WithSettings(clickhouse.Settings{
-			"insert_deduplicate": 1, "insert_deduplication_token": token, "insert_distributed_sync": 1,
-		}))
+		ctx = clickhouse.Context(ctx, clickhouse.WithSettings(writer.insertSettings(token)))
 		lastErr = writer.insert(ctx, events)
 		cancel()
 		if lastErr == nil {
 			if writer.options.Observer != nil {
 				writer.options.Observer.ObserveClickHouseBatch(len(events), time.Since(started), nil)
 			}
-			writer.recordAcceptedUsage(parent, token, events)
-			writer.markQueryable(parent, events)
 			return nil
 		}
 		if attempt < writer.options.MaxAttempts {

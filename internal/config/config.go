@@ -39,6 +39,10 @@ type Config struct {
 	KafkaRetention              time.Duration
 	ConsumerWorkers             int
 	ConsumerFlushInterval       time.Duration
+	ConsumerMaxBatchRows        int
+	ConsumerWorkerBatchRows     int
+	ConsumerWorkerLinger        time.Duration
+	ConsumerParallelViews       bool
 	RedisAddress                string
 	GeoCountryHeader            string
 	GeoTrustedProxies           []string
@@ -231,6 +235,34 @@ func load(service Service, lookup lookupEnv) (Config, error) {
 			return Config{}, fmt.Errorf("OPENRUM_CONSUMER_FLUSH_INTERVAL must be between 1ms and 1s")
 		}
 	}
+	consumerMaxBatchRows := 10_000
+	if raw := values("OPENRUM_CONSUMER_MAX_BATCH_ROWS"); raw != "" {
+		consumerMaxBatchRows, err = strconv.Atoi(raw)
+		if err != nil || consumerMaxBatchRows < 100 || consumerMaxBatchRows > 100_000 {
+			return Config{}, fmt.Errorf("OPENRUM_CONSUMER_MAX_BATCH_ROWS must be an integer between 100 and 100000")
+		}
+	}
+	consumerWorkerBatchRows := 500
+	if raw := values("OPENRUM_CONSUMER_WORKER_BATCH_ROWS"); raw != "" {
+		consumerWorkerBatchRows, err = strconv.Atoi(raw)
+		if err != nil || consumerWorkerBatchRows < 1 || consumerWorkerBatchRows > consumerMaxBatchRows {
+			return Config{}, fmt.Errorf("OPENRUM_CONSUMER_WORKER_BATCH_ROWS must be an integer between 1 and OPENRUM_CONSUMER_MAX_BATCH_ROWS")
+		}
+	}
+	consumerWorkerLinger := 100 * time.Millisecond
+	if raw := values("OPENRUM_CONSUMER_WORKER_LINGER"); raw != "" {
+		consumerWorkerLinger, err = time.ParseDuration(raw)
+		if err != nil || consumerWorkerLinger < 0 || consumerWorkerLinger > time.Second {
+			return Config{}, fmt.Errorf("OPENRUM_CONSUMER_WORKER_LINGER must be between 0s and 1s")
+		}
+	}
+	consumerParallelViews := true
+	if raw := values("OPENRUM_CONSUMER_PARALLEL_VIEWS"); raw != "" {
+		consumerParallelViews, err = strconv.ParseBool(raw)
+		if err != nil {
+			return Config{}, fmt.Errorf("OPENRUM_CONSUMER_PARALLEL_VIEWS must be true or false")
+		}
+	}
 	updateCheckEnabled := true
 	if raw := values("OPENRUM_UPDATE_CHECK_ENABLED"); raw != "" {
 		updateCheckEnabled, err = strconv.ParseBool(raw)
@@ -272,6 +304,10 @@ func load(service Service, lookup lookupEnv) (Config, error) {
 		KafkaRetention:              kafkaRetention,
 		ConsumerWorkers:             consumerWorkers,
 		ConsumerFlushInterval:       consumerFlushInterval,
+		ConsumerMaxBatchRows:        consumerMaxBatchRows,
+		ConsumerWorkerBatchRows:     consumerWorkerBatchRows,
+		ConsumerWorkerLinger:        consumerWorkerLinger,
+		ConsumerParallelViews:       consumerParallelViews,
 		RedisAddress:                values("REDIS_ADDR"),
 		GeoCountryHeader:            strings.TrimSpace(values("GEO_COUNTRY_HEADER")),
 		GeoTrustedProxies:           splitCommaSeparated(values("GEO_TRUSTED_PROXIES")),
