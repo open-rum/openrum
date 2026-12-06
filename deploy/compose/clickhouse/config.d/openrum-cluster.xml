@@ -47,7 +47,7 @@
 
   <!-- Single-host memory guardrails and lean system log tables so ClickHouse
        leaves headroom for Kafka, PostgreSQL, Redis and Go services on shared hosts. -->
-  <max_server_memory_usage_to_ram_ratio>0.65</max_server_memory_usage_to_ram_ratio>
+  <max_server_memory_usage_to_ram_ratio>0.55</max_server_memory_usage_to_ram_ratio>
   <mark_cache_size>268435456</mark_cache_size>
   <primary_index_cache_size>268435456</primary_index_cache_size>
   <uncompressed_cache_size>0</uncompressed_cache_size>

@@ -110,7 +110,7 @@ func TestHostEnvironmentPointsEveryDependencyAtItsPublishedPort(t *testing.T) {
 		// A password with a space has to survive being placed in a URL, or the
 		// server fails to connect for a reason that looks nothing like the cause.
 		"POSTGRES_DSN":          "postgres://openrum:pass+word@127.0.0.1:5433/openrum?sslmode=disable",
-		"CLICKHOUSE_DSN":        "clickhouse://openrum:secret@127.0.0.1:9000/openrum",
+		"CLICKHOUSE_DSN":        "clickhouse://openrum:secret@127.0.0.1:9000/openrum?max_threads=4",
 		"KAFKA_BROKERS":         "127.0.0.1:9092",
 		"REDIS_ADDR":            "127.0.0.1:6379",
 		"INGEST_BASE_URL":       "http://127.0.0.1:8080/ingest",
