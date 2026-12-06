@@ -12,7 +12,7 @@ OpenRUM keeps control data and telemetry in different stores on purpose. Control
 | ClickHouse | Events and the aggregates built from them | Yes, for telemetry |
 | Kafka | Accepted Envelopes waiting for the Consumer, plus a dead-letter topic | No, a buffer |
 | Redis | Rate-limit counters, caches and connection status | No, rebuildable |
-| Object storage | Source Map Artifacts, optional | For the artifact files |
+| Object storage | Source Map Artifacts and uploaded user avatars, optional | For the artifact and avatar files |
 
 ## PostgreSQL
 
@@ -35,8 +35,7 @@ ClickHouse holds every stored Event in one raw table, `rum_events`, and a set of
 
 | Table | Used for |
 | --- | --- |
-| `rum_events` | Every Event, with its `ingest_flags` array and Fingerprint |
-| `rum_logs` | Application log records |
+| `rum_events` (`rum_events_local`) | Every Event, including application logs (`event_type = 'log'`, with `log_level`, `log_message`, `log_logger`), `ingest_flags` array and Fingerprint |
 | `project_metrics_1m` | Per-minute Project KPIs and overview trends |
 | `performance_metrics_1m` | Per-minute Page View counts and Web Vitals quantiles (`LCP`, `INP`, `CLS`, `FCP`, `TTFB`) |
 | `session_metrics_1h` | Hourly session rollups powering the Sessions list and facets |
@@ -61,7 +60,7 @@ Redis holds short-lived state that is safe to lose: the fixed-window counters be
 
 ## Object storage
 
-Object storage is optional. It holds the Source Map files uploaded for each Release; PostgreSQL keeps their metadata. Without it, every other feature works, but new Source Maps cannot be uploaded and minified stack frames stay unmapped. Use an OSS or S3-compatible bucket and give it its own lifecycle rules, because artifacts do not follow Event retention. See the [object storage runbook](/docs/self-hosting/object-storage/).
+Object storage is optional. It holds the Source Map files uploaded for each Release and uploaded user profile avatars; PostgreSQL keeps their metadata. Without it, every other feature works, but new Source Maps and user avatars cannot be uploaded and minified stack frames stay unmapped. Use an OSS or S3-compatible bucket and give it its own lifecycle rules, because artifacts do not follow Event retention. See the [object storage runbook](/docs/self-hosting/object-storage/) and [Configure object storage](/docs/self-hosting/object-storage-setup/).
 
 ## Which stores a backup must cover
 

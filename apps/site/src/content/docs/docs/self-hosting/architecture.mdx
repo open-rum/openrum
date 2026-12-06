@@ -7,7 +7,7 @@ appliesTo: Alpha
 import { Aside } from "@astrojs/starlight/components";
 import eventPath from "@/assets/diagrams/event-path.svg?raw";
 
-An OpenRUM Instance is a Console web server and four Go services (API, Ingest, Consumer and Worker), backed by PostgreSQL, ClickHouse, Kafka and Redis, with the Browser SDK running in your users' pages. Object storage is optional and only needed for Source Maps. Events are accepted synchronously, buffered in Kafka, and stored and processed asynchronously.
+An OpenRUM Instance is a Console web server and four Go services (API, Ingest, Consumer and Worker), backed by PostgreSQL, ClickHouse, Kafka and Redis, with the Browser SDK running in your users' pages. Object storage is optional and is used for Source Maps and uploaded user avatars. Events are accepted synchronously, buffered in Kafka, and stored and processed asynchronously.
 
 Knowing which component owns which step is what makes a capacity estimate or an incident diagnosable rather than guesswork.
 
@@ -19,17 +19,18 @@ OpenRUM follows a "one image, several processes" layout: the five application se
 
 | Service | Command in the image | Port | Responsibility |
 | --- | --- | --- | --- |
-| Console web server | `/app/web` (nginx) | `8080` | Serves the Console static files and forwards `/api/` to the API and `/ingest/` to Ingest, so one public hostname is enough |
-| API | `/app/api` | `8080` | Console and control-plane operations: sign-in, sessions, roles, Projects, Releases, alerts and every analytical query |
-| Ingest | `/app/ingest` | `8081` | The public write endpoint for the Browser SDK: limits, key and Origin authentication, schema validation, and the durable write to Kafka |
+| Console web server | `/app/web` (nginx) | `8080` | Serves the Console static assets (`deploy/images/nginx.conf`), plus `/health/live`, `/health/ready` and `/metrics`. In production, Caddy or Kubernetes Ingress routes `/api/*`, `/sdk/*` and `/ingest/*` directly to `api` and `ingest`; local Compose mounts `deploy/compose/nginx.conf` so nginx also proxies those prefixes on one port |
+| API | `/app/api` | `8080` | Console and control-plane operations: sign-in, sessions, roles, Projects, Releases, alerts, versioned `/sdk/*` Browser SDK script serving, and every analytical query |
+| Ingest | `/app/ingest` | `8081` | The public write endpoint for the Browser SDK: limits, key and Origin authentication, schema validation, optional ClickHouse disk-pressure checks, and the durable write to Kafka |
 | Consumer | `/app/consumer` | `8082` | Reads Kafka, normalizes and scrubs, filters, fingerprints, and writes Events to ClickHouse |
-| Worker | `/app/worker` | `8083` | Background jobs: stack-frame mapping, alert evaluation, data lifecycle, emergency cleanup, Project deletion |
+| Worker | `/app/worker` | `8083` | Eight background job classes: stack-frame mapping, late Source Map remapping, expired upload cleanup, alert evaluation, retention cleanup, emergency cleanup, Project deletion, and Project data purge |
 
-Every Go service also answers `GET /health/live`, `GET /health/ready` and `GET /metrics` on its own port. The Console web server answers the two health paths as well. One more command ships in the same image and runs to completion rather than serving traffic: `/app/migrate` applies database migrations.
+Every Go service also answers `GET /health/live`, `GET /health/ready` and `GET /metrics` on its own port. The Console web server answers the two health paths and a `/metrics` stub as well. One more command ships in the same image and runs to completion rather than serving traffic: `/app/migrate` applies database migrations.
 
 <Aside type="note" title="Schema changes are never applied at startup">
-  Application services only check that the schema version is compatible. Migrations run once, as a
-  separate job, before the services are deployed. See [Upgrades](/docs/self-hosting/upgrades/).
+  Application services do not run migrations or perform startup schema-version checks. Migrations
+  run once as a separate job (`/app/migrate up all`) before the services are started or upgraded.
+  See [Upgrades](/docs/self-hosting/upgrades/).
 </Aside>
 
 ### Dependencies
@@ -40,7 +41,7 @@ Every Go service also answers `GET /health/live`, `GET /health/ready` and `GET /
 | ClickHouse | `9000` native, `8123` HTTP | Events and the aggregates built from them | Analysis and investigation stop; ingestion continues into Kafka |
 | Kafka | `9092` | The durable buffer between Ingest and Consumer | Ingest starts rejecting; this is the one dependency whose loss drops Events |
 | Redis | `6379` | Rate-limit counters, caches and short-lived status | Rate limiting degrades; nothing needs restoring |
-| Object storage | S3-compatible | Source Map Artifacts, optional | New Releases cannot be uploaded; existing mappings are unaffected |
+| Object storage | Alibaba Cloud OSS or S3-compatible | Source Map Artifacts and uploaded user avatars, optional | New Releases and profile picture uploads fail; existing mappings are unaffected |
 
 Kafka is the only dependency in that table whose failure is lossy, which is why [capacity planning](/docs/self-hosting/capacity/) starts with Kafka retention headroom rather than with ClickHouse disk. [Data stores](/docs/self-hosting/data-stores/) describes what each one holds.
 
@@ -49,7 +50,7 @@ Kafka is the only dependency in that table whose failure is lossy, which is why 
 | Shape | Where it lives | Notes |
 | --- | --- | --- |
 | Local development | `deploy/compose/docker-compose.yml` | The whole stack on one machine, used by the `openrum` command. Not for production |
-| Single-host production | `deploy/compose/production.compose.yml` | The same services behind a Caddy edge that terminates TLS and routes `/api/*`, `/ingest/*` and everything else |
+| Single-host production | `deploy/compose/production.compose.yml` | The same services behind a Caddy edge that terminates TLS and routes `/api/*`, `/sdk/*`, `/ingest/*` and everything else |
 | Kubernetes | `deploy/helm/openrum` | A Helm chart with Deployments, Services, Ingress, autoscaling, disruption budgets, a migration Job and Prometheus rules |
 
 See [Local development](/docs/getting-started/local-development/), [Docker production](/docs/self-hosting/docker-production/) and [Kubernetes and Helm](/docs/self-hosting/kubernetes/). The chart can run a bundled Redis for a quick start; PostgreSQL, ClickHouse and Kafka are expected to be provided by you.
@@ -65,7 +66,7 @@ See [Local development](/docs/getting-started/local-development/), [Docker produ
 | Messaging | `segmentio/kafka-go` | Producer in Ingest, consumer group in Consumer |
 | Cache and counters | `go-redis` v9 | |
 | Sign-in | Local password, OpenID Connect, LDAP, Google and GitHub | `go-oidc`, `go-ldap` and `oauth2` |
-| Source Maps | `go-sourcemap`, `aws-sdk-go-v2` (S3) | Stack-frame mapping in the Worker, artifacts in object storage |
+| Source Maps and object storage | `go-sourcemap`, `alibabacloud-oss-go-sdk-v2` (Alibaba Cloud OSS), `aws-sdk-go-v2` (S3) | Stack-frame mapping in the Worker; Source Map Artifacts and avatars in object storage |
 | Logging and metrics | `zerolog`, Prometheus client | Structured JSON logs; `/metrics` on every service |
 | Console | React 19, Vite, TanStack Router and Query, Tailwind CSS 4, Recharts | `apps/web` |
 | Browser SDK | TypeScript | `packages/browser-sdk`, with a shared Event schema in `packages/protocol` |
@@ -77,14 +78,15 @@ See [Local development](/docs/getting-started/local-development/), [Docker produ
 | Link | Protocol | Notes |
 | --- | --- | --- |
 | Browser SDK → Ingest | HTTPS `POST /ingest/v1/envelope`, JSON, optionally gzip | Authenticated by the `X-OpenRUM-Key` header. Pending batches are flushed with `sendBeacon` when the page is hidden. See [Ingest responses](/docs/reference/ingest-responses/) |
-| Browser → Console web server → API | HTTPS, REST under `/api/` | Session cookie plus a CSRF token on writes |
-| Edge → services | HTTP | `/api/*` to the API, `/ingest/*` to Ingest, everything else to the Console web server. Caddy in single-host production, Ingress on Kubernetes |
+| Browser → Edge → API | HTTPS, REST under `/api/` and SDK bundles under `/sdk/` | Session cookie plus a CSRF token on writes; `/sdk/*` serves immutable versioned Browser SDK bundles |
+| Edge → services | HTTP | `/api/*` and `/sdk/*` to the API, `/ingest/*` to Ingest, everything else to the Console web server. Caddy in single-host production, Ingress on Kubernetes, `deploy/compose/nginx.conf` in local Compose |
 | Ingest → Kafka | Kafka protocol | An acknowledgement from Kafka is what turns into the `202` |
+| Ingest → ClickHouse | Native protocol | Optional disk-capacity check (`system.disks`) when the storage-pressure guard is enabled (`OPENRUM_STORAGE_PRESSURE_GUARD_ENABLED=true`) |
 | Kafka → Consumer | Kafka consumer group | Offsets are committed only after the ClickHouse write succeeds. Failed items go to a dead-letter topic |
 | Consumer → ClickHouse | Native protocol, batched inserts | |
 | API → ClickHouse | Native protocol | Every Console query |
 | API, Worker, Consumer, Ingest → PostgreSQL | PostgreSQL wire protocol | Each service reads or writes the control-plane data it needs |
-| Ingest, Consumer, API → Redis | RESP | Rate limits, caches, onboarding status |
+| Ingest, Consumer, API, Worker → Redis | RESP | Rate limits, caches, onboarding status; Worker optionally writes a liveness heartbeat when `REDIS_ADDR` is configured |
 | API → Kafka | Kafka protocol | **Send test Event** in the Console publishes a synthetic Event straight to the same topic, bypassing Ingest |
 | CI or Vite plugin → API → object storage | HTTPS | The plugin authenticates with an Upload Token and uploads Source Maps through the API (in 8 MiB parts when needed); the API verifies size and SHA-256 and writes them to the private bucket |
 | Worker → Feishu/Lark or Webhook | HTTPS | Alert notifications |
@@ -104,7 +106,7 @@ See [Local development](/docs/getting-started/local-development/), [Docker produ
 2. Ingest runs its checks and produces the Envelope to Kafka. The `202` is returned only after Kafka acknowledges it.
 3. The Consumer reads the Envelope, normalizes and scrubs it, applies the Project's filters and rules, computes the error Fingerprint and inserts the Events into ClickHouse. Materialized views update the per-minute aggregates as rows land.
 4. The Worker maps stack frames with the Release's Source Maps and evaluates alert rules against the aggregates.
-5. The API answers Console queries from ClickHouse, using Redis for short caches. The Console web server sits in front and forwards `/api/` to it.
+5. The API answers Console queries from ClickHouse, using Redis for short caches. The edge proxy (Caddy in single-host production, Ingress on Kubernetes, or the local Compose nginx) routes `/api/*` straight to the API.
 
 A `202` therefore means *accepted*, not *queryable*. An Instance can absorb a traffic spike or a ClickHouse restart without dropping Events, and an Event can be briefly accepted but not yet visible in the Console. The checks in step 2 and the stages in step 3 are listed in order on [Event pipeline](/docs/self-hosting/event-pipeline/).
 

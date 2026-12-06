@@ -155,6 +155,7 @@ The last three commands differ in how much they keep:
 | `pnpm openrum stop`           | Stop everything, keeping the containers and their data                  |
 | `pnpm openrum down`           | Remove the containers, keeping the volumes                              |
 | `pnpm openrum reset`          | Remove the containers and delete every local database, after confirming |
+| `pnpm openrum reset-password` | Reset a local administrator password (supports `--list-admins` and `--email`) |
 
 The `openrum` script runs `go run ./cmd/openrum`, so Go must be installed for every command, including `up`. Commands also need Docker with Compose v2 and a running Docker daemon, and `dev` additionally needs `pnpm` on the path for the host Console. `pnpm openrum help` prints the same list. The underlying Compose commands remain available through `deploy/compose/docker-compose.yml`; `openrum` adds what Compose cannot express: waiting for readiness, supervising the host half, and deriving the ports and credentials both halves must agree on.
 
@@ -186,7 +187,7 @@ AWS_ACCESS_KEY_ID=...
 AWS_SECRET_ACCESS_KEY=...
 ```
 
-For production custom endpoints, use HTTPS and add the exact host to `OPENRUM_OBJECT_STORAGE_ENDPOINT_ALLOWLIST`. Amazon S3 can omit the endpoint and use the regional default. Workload roles are preferred over static keys. See [object storage](/docs/self-hosting/object-storage/) for the details.
+For production custom endpoints, use HTTPS and add the exact host to `OPENRUM_OBJECT_STORAGE_ENDPOINT_ALLOWLIST`. Amazon S3 can omit the endpoint and use the regional default. Workload roles are preferred over static keys. See [Configure object storage](/docs/self-hosting/object-storage-setup/) for setup details.
 
 ## Check your changes
 

@@ -5,7 +5,7 @@ description: 安全升级 OpenRUM 服务、Schema 与依赖。
 
 ## 在控制台查看当前版本
 
-所有已登录用户可在账户菜单中看到当前运行的 Product 版本。实例 Owner / Admin 在 GitHub Releases 发布了更新的 `v*` 标签时，还会在账户菜单和 **设置 → 实例运行概览** 看到温和的升级提示；概览页可跳转到 Release Notes 与本指南。实例不能访问 GitHub 时，用 `OPENRUM_UPDATE_CHECK_ENABLED=false` 关闭检查，见[安全与隐私默认值](/zh/docs/self-hosting/security/privacy/)。
+所有已登录用户可在账户菜单中看到当前运行的 Product 版本。实例 Owner / Admin 在 GitHub Releases 发布了更新的 `v*` 标签时，还会在账户菜单和 **系统设置 → 实例概览** 看到温和的升级提示；概览页可跳转到 Release Notes 与本指南。实例不能访问 GitHub 时，用 `OPENRUM_UPDATE_CHECK_ENABLED=false` 关闭检查，见[安全与隐私默认值](/zh/docs/self-hosting/security/privacy/)。
 
 ## 兼容性契约
 
@@ -28,6 +28,12 @@ helm upgrade openrum oci://ghcr.io/open-rum/charts/openrum --version X.Y.Z --nam
 
 4. 确认迁移 Job 完成、所有 Deployment 可用、Kafka Lag 恢复基线且 `helm test openrum --namespace openrum` 成功。
 5. 全程保留 SDK 接收探测；接收下降或 P99 超预算时中止。
+
+## 跨多版本升级与依赖兼容
+
+- **谨慎跨版本跳跃。** OpenRUM 的滚动兼容契约覆盖 `N-1 → N`。跨越多个小版本或大版本时，请逐一阅读所有中间版本的发布说明，确认是否存在破坏性变更、配置项更名（例如 `config.redisAddress` → `redis.external.address`）或新增物化视图。如任一中间版本声明了非兼容迁移或配置移除，应分步升级而非一步跨越。
+- **升级应用前核对依赖基线。** 确认集群与数据存储仍满足目标版本支持的基线：Kubernetes `>= 1.28`、PostgreSQL `16`、ClickHouse `25.8`（含 `openrum_cluster` 与 Keeper/ZooKeeper）、Kafka `4.x`（KRaft）与 Redis `7.2`。外部数据存储的升级应安排在与 OpenRUM 应用升级独立的维护窗口中，便于隔离回归问题。
+- **单机 Docker 升级**需要停机维护窗口，操作步骤见[生产 Docker 运维](/zh/docs/self-hosting/docker-operations/#升级)。
 
 ## 物化视图迁移与历史数据回填
 

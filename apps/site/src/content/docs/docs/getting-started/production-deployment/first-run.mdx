@@ -40,8 +40,13 @@ Pick what your Instance needs next. None of it blocks the first events.
 
 <CardGrid>
   <LinkCard
+    title="Production go-live checklist"
+    href="/docs/self-hosting/go-live-checklist/"
+    description="Verify HTTPS, secrets, trusted proxies, upload limits, alerts and backups before real traffic."
+  />
+  <LinkCard
     title="Source Maps"
-    href="/docs/self-hosting/object-storage/"
+    href="/docs/self-hosting/object-storage-setup/"
     description="Configure OSS or S3-compatible object storage, then upload build artifacts."
   />
   <LinkCard
@@ -66,4 +71,4 @@ Pick what your Instance needs next. None of it blocks the first events.
   />
 </CardGrid>
 
-To save notification credentials in the Console instead of the runtime Secret, add `OPENRUM_MASTER_KEY` to the Secret and set `config.managedSecrets.enabled: true`. Generate the key with `openssl rand -base64 32` and back it up securely. For resources, scaling and network details, see the [Kubernetes and Helm reference](/docs/self-hosting/kubernetes/).
+To save credentials for notification channels, object storage, SMTP email, or external authentication providers (OAuth, OIDC, LDAP) in the Console instead of the runtime Secret, add `OPENRUM_MASTER_KEY` to the Secret and set `config.managedSecrets.enabled: true`. Generate the key with `openssl rand -base64 32` and back it up securely outside PostgreSQL. For resources, scaling and network details, see the [Kubernetes and Helm reference](/docs/self-hosting/kubernetes/).

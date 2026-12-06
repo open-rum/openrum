@@ -30,20 +30,40 @@ Read this alongside [Architecture](/docs/self-hosting/architecture/): Kafka is t
 | Redis          | Memory and eviction behavior under quotas                     |
 | Object storage | Artifact size, upload failures                                |
 
+## Starting hardware specifications
+
+These baselines separate lightweight evaluation from a production host running all services. Always size above these floors if your measured traffic, retention window or concurrent query load exceeds them.
+
+| Tier | CPU & RAM | Storage | Notes |
+| --- | --- | --- | --- |
+| **Minimum verification / evaluation** | 4 vCPU, 8 GiB RAM | 40 GiB SSD | Enough to run `docker-compose.yml` or validate a staging deployment; do not use for sustained production traffic |
+| **Single-host production starting point** | 4–8 vCPU, 16 GiB RAM | 100+ GiB SSD (NVMe preferred) | Runs `production.compose.yml` with bundled PostgreSQL, ClickHouse, Kafka and Redis. Keep ClickHouse memory guardrails enabled (`deploy/compose/clickhouse/config.d/openrum-cluster.xml`: `mark_cache_size` and `primary_index_cache_size` capped at `256 MiB`, `uncompressed_cache_size` `0`, `max_server_memory_usage_to_ram_ratio` `0.65`) and enable the storage-pressure guard |
+| **Kubernetes production starting point** | Managed / HA PostgreSQL, ClickHouse, Kafka and Redis + app nodes | Sized per retention and Kafka outage buffer | Chart defaults start at `api` 2–8, `ingest` 3–20, `web` 2–6 (HPA), `consumer` scaled to Kafka partitions, `worker` 1+ |
+
+## Port matrix and minimal firewall allowlist
+
+Only the public edge (Caddy, Kubernetes Ingress, or your own reverse proxy / load balancer) should be reachable from the internet. Every backend service and stateful store must stay on a private network or container bridge.
+
+| Component | Port | Exposure | Purpose |
+| --- | --- | --- | --- |
+| Public edge (Caddy / Ingress / LB) | TCP `80`, TCP `443` (optional UDP `443` for HTTP/3) | **Public** | Console, `/api/*`, `/sdk/*`, `/ingest/*` and ACME TLS renewal |
+| `api` / `web` | TCP `8080` | Internal only | Console API & static assets behind edge |
+| `ingest` | TCP `8081` | Internal only | Event intake behind edge |
+| `consumer` / `worker` | TCP `8082` / `8083` | Internal only | Health probes and Prometheus `/metrics` |
+| PostgreSQL | TCP `5432` | Private network only | Control plane |
+| ClickHouse | TCP `9000` (native), `8123` (HTTP), `9181` (Keeper) | Private network only | Telemetry storage and queries |
+| Kafka | TCP `9092` / `19092` (client), `9093` (controller) | Private network only | Durable ingest buffer |
+| Redis | TCP `6379` | Private network only | Rate limits, caches and heartbeats (no auth/TLS built into OpenRUM client — keep strictly private) |
+
 ## Published figures
 
-There are none yet, and none are inferred from the benchmark harness or from Demo data. The table below is the record this page will be filled in from; each row stays empty until a measured run exists under `docs/benchmarks/`.
+OpenRUM publishes single-host synthetic benchmark runs in [Benchmarks and methodology](/docs/reference/benchmarks/) (`WORKLOAD=realistic`, `BATCH_SIZE=50`, `QUERY_PROFILE=realistic` on one Apple M4 Pro host inside a shared 7.75 GiB Docker VM, 1 replica each of `api`, `ingest`, and `consumer`, with `openrum-cluster.xml` memory guardrails). Treat these as a single-host pipeline baseline—not a multi-node production certification.
 
-| Measurement                                  | Status       | Evidence |
-| -------------------------------------------- | ------------ | -------- |
-| Envelopes per second per Ingest replica      | Not measured | —        |
-| Events per second per Consumer replica       | Not measured | —        |
-| ClickHouse bytes per stored Event            | Not measured | —        |
-| Kafka retention needed per hour of traffic   | Not measured | —        |
-| Console query latency at a given Event count | Not measured | —        |
+| Measurement | Published single-host synthetic baseline | Evidence |
+| --- | --- | --- |
+| Sustained mixed ingest + query (`v4-3k-b50-300s`, 5 min) | **3,000 events/s** (60 envelopes/s at `BATCH_SIZE=50`) + **10 QPS**: Ingest P95 `21.08 ms`, Query P95 `247.44 ms`, 0% failures, `1.70 s` drain, ClickHouse RAM steady at `2.96–3.09 GiB` | [Benchmarks](/docs/reference/benchmarks/#benchmark-results) |
+| Burst probe (`v4-4k-b50-60s`, 60 s) | **4,000 events/s** + **10 QPS**: Ingest P95 `25.00 ms`, Query P95 `392.46 ms`, 0% failures, `16.28 s` drain | [Benchmarks](/docs/reference/benchmarks/#benchmark-results) |
+| ClickHouse bytes per stored Event | Workload-dependent (varies with URL/stack/attribute payload and compression) | Measure on your own retention sample |
+| Kafka retention needed per hour of traffic | Workload-dependent (size from measured envelope byte rate × outage buffer) | Measure on your own traffic |
 
-Until those rows are populated, size an Instance from your own benchmark run rather than from a number quoted elsewhere. See [Benchmarks and methodology](/docs/reference/benchmarks/) for the single-host test harness and retained runs, run production-like inputs before exposing an Instance, and review [External dependencies](/docs/self-hosting/dependencies/) and the operations runbooks when alerts fire.
-
-Install the disk, inode, fill-prediction and Kafka retention-headroom protections
-described in [Storage pressure](/docs/self-hosting/storage-pressure/) before sending
-production traffic.
+Before exposing a production Instance, run the load harness against your own workload profile, review [External dependencies](/docs/self-hosting/dependencies/), and configure the disk, inode, fill-prediction and Kafka retention-headroom protections described in [Storage pressure](/docs/self-hosting/storage-pressure/).

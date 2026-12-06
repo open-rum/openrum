@@ -6,18 +6,18 @@ appliesTo: Alpha
 
 import { Aside } from "@astrojs/starlight/components";
 
-An Instance runs five application services next to your application's Browser SDK. Four of them are Go services. The fifth, the Console web server, is a static file server that fronts the other two public services. They share four dependencies and coordinate mostly through them: the Console talks to the API, the SDK talks to Ingest, and events move from Ingest to Consumer through Kafka and from Consumer to the API through ClickHouse. [Architecture](/docs/self-hosting/architecture/) shows the whole picture; this page is the per-component reference.
+An Instance runs five application services next to your application's Browser SDK. Four of them are Go services. The fifth, the Console web server, is a static file server serving the compiled Console bundle behind your edge proxy (Caddy in single-host production, Ingress on Kubernetes, or the local Compose nginx). They share four dependencies and coordinate mostly through them: the Console talks to the API, the SDK talks to Ingest, and events move from Ingest to Consumer through Kafka and from Consumer to the API through ClickHouse. [Architecture](/docs/self-hosting/architecture/) shows the whole picture; this page is the per-component reference.
 
 ## At a glance
 
 | Component | Role | Reads or writes |
 | --- | --- | --- |
 | Browser SDK | Captures events in the page and sends batches to Ingest | Ingest over HTTPS |
-| Console web server | Serves the Console; routes `/api/` to the API and `/ingest/` to Ingest, so one public origin covers both | API, Ingest |
-| API | Console and control-plane operations, sign-in, role checks and analysis queries | PostgreSQL, ClickHouse, Redis, Kafka (test Events only), optional object storage |
-| Ingest | Accepts event batches from browsers and puts them on Kafka | PostgreSQL (project keys and settings), Redis, Kafka |
+| Console web server | Serves the compiled Console static assets (`deploy/images/nginx.conf`), plus `/health/live`, `/health/ready` and `/metrics`. In local Compose, `deploy/compose/nginx.conf` also proxies `/api/`, `/sdk/` and `/ingest/`; in production, Caddy or Ingress handles those routes directly | Static files (plus API and Ingest in local Compose) |
+| API | Console and control-plane operations, sign-in, role checks, `/sdk/*` Browser SDK script serving, and analysis queries | PostgreSQL, ClickHouse, Redis, Kafka (test Events only), optional object storage |
+| Ingest | Accepts event batches from browsers and puts them on Kafka | PostgreSQL (project keys and settings), Redis, Kafka, optional ClickHouse (`system.disks` when storage-pressure guard is enabled) |
 | Consumer | Turns queued batches into stored Events | Kafka, ClickHouse, PostgreSQL (project rules), Redis |
-| Worker | Background jobs: stack mapping, alert evaluation, cleanup and deletion | PostgreSQL, ClickHouse, optional object storage |
+| Worker | Eight background job classes: stack mapping, late remapping, expired upload cleanup, alerts, retention, emergency cleanup, deletion and data purge | PostgreSQL, ClickHouse, optional object storage, optional Redis (heartbeat) |
 
 ## API
 
@@ -49,17 +49,20 @@ It commits a Kafka offset only after ClickHouse has the events. A ClickHouse fai
 
 ## Worker
 
-The Worker runs the jobs that should not block a request:
+The Worker runs eight background job loops that should not block a request:
 
 | Job | What it does |
 | --- | --- |
-| Stack mapping | Maps minified stack frames to source with uploaded [Source Maps](/docs/sdk/source-maps/), including re-mapping when a Release is uploaded later |
-| Alerts | Schedules and evaluates alert rules, then delivers notifications to channels |
+| Stack mapping | Maps minified stack frames to source with uploaded [Source Maps](/docs/sdk/source-maps/) |
+| Late Source Map remapping | Remaps unmapped errors from the past 7 days when a Release's Source Maps are uploaded after the errors arrived |
+| Expired upload cleanup | Sweeps unfinished or failed Source Map uploads older than 24 hours and aborts orphaned multipart uploads |
+| Alert evaluation | Leader-elected scheduler that evaluates alert rules and delivers notifications to channels |
 | Retention cleanup | Applies [data lifecycle](/docs/self-hosting/data-lifecycle/) policy and previewed maintenance jobs |
-| Emergency cleanup | Runs the guided recovery described in [Storage pressure](/docs/self-hosting/storage-pressure/) |
-| Project deletion and data purge | Removes a Project's events and artifacts after the Console disables it |
+| Emergency cleanup | Runs the guided partition-drop recovery described in [Storage pressure](/docs/self-hosting/storage-pressure/) |
+| Project deletion | Permanently deletes a Project's events, artifacts and control-plane records after deletion is confirmed |
+| Project data purge | Purges stored events for an active Project while keeping the Project and its configuration intact |
 
-If the Worker is down, stored events and queries are unaffected. Mapped stack frames, alert evaluation and cleanup pause until it returns.
+When `REDIS_ADDR` is configured, the Worker also writes a periodic liveness heartbeat to Redis. If the Worker is down, stored events and queries are unaffected; mapped stack frames, alert evaluation, cleanup and purge/deletion jobs pause until it returns.
 
 <Aside title="Mapped stack frames arrive late">
   Mapping runs after an error is stored, so an error appears with raw frames first and gains mapped
@@ -68,7 +71,7 @@ If the Worker is down, stored events and queries are unaffected. Mapped stack fr
 
 ## Console web server
 
-The Console is a static application. The web server in front of it serves the files and proxies two prefixes: `/api/` to the API and `/ingest/` to Ingest. It also answers `/health/live` and `/health/ready`. In Kubernetes the same split is done by the Ingress; see [Kubernetes and Helm](/docs/self-hosting/kubernetes/).
+The Console is a static application built into the container image alongside `deploy/images/nginx.conf`, which serves the compiled assets plus `/health/live`, `/health/ready` and `/metrics` on port `8080`. It does **not** reverse-proxy backend services by itself: in single-host production Caddy routes `/api/*`, `/sdk/*` and `/ingest/*` directly to `api` and `ingest`, and in Kubernetes the Ingress handles those prefixes (see [Kubernetes and Helm](/docs/self-hosting/kubernetes/)). Only the local development stack mounts `deploy/compose/nginx.conf` to proxy `/api/`, `/sdk/` and `/ingest/` through the web container on a single port.
 
 ## Client-side pieces
 

@@ -70,7 +70,7 @@ URL 归一化与自定义隐私脱敏在 **Consumer** 中执行，保存后约 *
 
 - 调用 `setUser()` 时传入不透明账号 ID，而非真实邮箱。
 - 生产环境尽量收紧 Origin 白名单——DSN 在浏览器中公开可见，主要依赖 Origin 白名单与速率限制共同防护。
-- 仅在需要上传 Source Map 或用户头像时配置 [对象存储](/zh/docs/self-hosting/object-storage/)。
+- 仅在需要上传 Source Map 或用户头像时[配置对象存储](/zh/docs/self-hosting/object-storage-setup/)。
 - 为每条 CI 流水线签发独立的 Source Map 上传令牌，并在不再使用时及时吊销。
 
 ## 下一步

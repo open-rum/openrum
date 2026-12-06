@@ -42,10 +42,16 @@ Console workflow described in [Storage pressure](/docs/self-hosting/storage-pres
 
 ## Health endpoints
 
-Use readiness probes before sending traffic or declaring a local start successful:
+Each Go service exposes `/health/live` and `/health/ready` on its own internal port (`api:8080`, `ingest:8081`, `consumer:8082`, `worker:8083`). Note that `http://127.0.0.1:4173/health/ready` is answered directly by the Console Web Nginx container and only confirms that Nginx is serving static assets—not that `api` or its databases are ready.
+
+Check API readiness directly against `api:8080/health/ready`:
 
 ```sh
-curl --fail http://127.0.0.1:4173/health/ready
+# Local Compose (inside the api container)
+docker compose -f deploy/compose/docker-compose.yml exec api wget -qO- http://127.0.0.1:8080/health/ready
+
+# Source development mode (`pnpm openrum dev`, where api binds host port 8080)
+curl --fail http://127.0.0.1:8080/health/ready
 ```
 
 ## Compatibility note

@@ -40,8 +40,13 @@ import { Steps, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
 <CardGrid>
   <LinkCard
+    title="生产上线前检查清单"
+    href="/zh/docs/self-hosting/go-live-checklist/"
+    description="接入真实流量前逐项核对 HTTPS、密钥、可信代理、上传限制、告警与备份。"
+  />
+  <LinkCard
     title="Source Map"
-    href="/zh/docs/self-hosting/object-storage/"
+    href="/zh/docs/self-hosting/object-storage-setup/"
     description="配置 OSS 或 S3 兼容的对象存储，再上传构建产物。"
   />
   <LinkCard
@@ -66,4 +71,4 @@ import { Steps, CardGrid, LinkCard } from "@astrojs/starlight/components";
   />
 </CardGrid>
 
-想在控制台保存通知凭据而不是放进运行时 Secret，需要在 Secret 里加入 `OPENRUM_MASTER_KEY`，并设置 `config.managedSecrets.enabled: true`。主密钥用 `openssl rand -base64 32` 生成，妥善备份。集群资源、扩缩容与网络细节见 [Kubernetes 与 Helm 参考](/zh/docs/self-hosting/kubernetes/)。
+想在控制台保存通知渠道、对象存储、SMTP 邮件或外部认证提供商（OAuth、OIDC、LDAP）凭据而不是放进运行时 Secret，需要在 Secret 里加入 `OPENRUM_MASTER_KEY`，并设置 `config.managedSecrets.enabled: true`。主密钥用 `openssl rand -base64 32` 生成，并妥善备份在 PostgreSQL 之外。集群资源、扩缩容与网络细节见 [Kubernetes 与 Helm 参考](/zh/docs/self-hosting/kubernetes/)。

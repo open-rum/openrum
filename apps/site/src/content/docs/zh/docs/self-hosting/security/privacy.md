@@ -1,9 +1,8 @@
 ---
 title: 安全与隐私默认值
 description: 采集边界、RBAC、CSRF 与密钥处理。
+appliesTo: Alpha
 ---
-
-**适用于：** Alpha。
 
 ## 采集边界
 
@@ -11,7 +10,7 @@ Browser SDK 默认排除 query、body、header、Cookie 与输入框原始值。
 
 ## 按 API 开启的 Header 与请求体采集
 
-只有 Owner 或 Admin 在 **设置 → 数据管理 → API 头信息** 中指定某个 API 和要记录的内容后才会采集，默认全部关闭。请求体和响应体与 Header 分开选择，两个方向也各自独立。
+只有 Owner 或 Admin 在 **项目设置 → 数据管理 → API 头信息** 中指定某个 API 和要记录的内容后才会采集，默认全部关闭。请求体和响应体与 Header 分开选择，两个方向也各自独立。
 
 - **凭证类 Header 无法采集。** 名字含 `auth`、`cookie`、`token`、`secret`、`password`、`session`、`csrf`、`signature`、`api-key` 的 Header，以及 `x-forwarded-for` 这类客户端地址 Header，保存规则时就会被拒绝，SDK 不会读取，归一化阶段也会再次移除。这一点不可配置。
 - **由 Consumer 决定，而不是浏览器。** 写入 Key 是公开的，任何人都能提交带 Header 的事件。Consumer 只在项目规则为该方法和端点列出了某个 Header 时才保留它，其余一律丢弃；没有规则就什么都不存。
@@ -38,7 +37,7 @@ Browser SDK 默认排除 query、body、header、Cookie 与输入框原始值。
 
 - 除此之外不会发送关于这个人的任何信息；保持默认首字母，或上传图片的人，不会引起对 DiceBear 的请求。
 - DiceBear 的公共 API 对非商业用途免费，并要求商用者自建。OpenRUM 目前还不能指向你自建的实例，所以不允许任何第三方请求、或用于商业场景的 Instance，应让大家使用首字母或上传图片。
-- 上传需要[对象存储](/zh/docs/self-hosting/object-storage/)。图片在浏览器里裁成 256 像素的 PNG，由 API 检查并重新编码后存入私有 Bucket。只有本人和与其同属一个 Organization 的成员可以通过 API 读取。如果 Bucket 禁止删除，被替换的图片会留在 Bucket 里，但 Console 已无法访问。
+- 上传需要[配置对象存储](/zh/docs/self-hosting/object-storage-setup/)。图片在浏览器里裁成 256 像素的 PNG，由 API 检查并重新编码后存入私有 Bucket。只有本人和与其同属一个 Organization 的成员可以通过 API 读取。如果 Bucket 禁止删除，被替换的图片会留在 Bucket 里，但 Console 已无法访问。
 
 ## 自助注册的账号
 
