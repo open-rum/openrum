@@ -31,7 +31,8 @@ func TestAPIAndUsageAggregatesReconcileWithRawFixtures(t *testing.T) {
 
 	fixture := readProtocolFixture(t)
 	projectID := "018f4d9c-83a1-76c9-81c2-3020ab660000"
-	at := time.Date(2026, 9, 3, 6, 12, 0, 0, time.UTC)
+	// Relative to now: raw events expire after 14 days and rollups after 90, so a fixed date ages out.
+	at := time.Now().UTC().Truncate(time.Hour).Add(-24*time.Hour + 12*time.Minute)
 	base := fixtureRow(t, fixture, fixture.Events[3], at)
 	apiFixtures := []struct {
 		status     int

@@ -24,7 +24,8 @@ func TestPerformanceRepositoryFiltersRoutesFacetsDistributionAndSamples(t *testi
 
 	fixture := readProtocolFixture(t)
 	projectID := uuid.MustParse("018f4d9c-83a1-76c9-81c2-3020ab660000")
-	from := time.Date(2026, 9, 3, 8, 0, 0, 0, time.UTC)
+	// Relative to now: raw events expire after 14 days and rollups after 90, so a fixed date ages out.
+	from := time.Now().UTC().Truncate(time.Hour).Add(-24 * time.Hour)
 	rows := make([]map[string]any, 0, 86)
 	// These rows share the time range but must contribute neither PV/vitals nor
 	// facet options. The optimized WHERE must preserve those semantics.

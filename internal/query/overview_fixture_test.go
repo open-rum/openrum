@@ -31,7 +31,8 @@ func TestOverviewMaterializedViewsMatchRawFixture(t *testing.T) {
 
 	fixture := readProtocolFixture(t)
 	projectID := "018f4d9c-83a1-76c9-81c2-3020ab660000"
-	timestamp := time.Date(2026, 9, 2, 10, 12, 30, 0, time.UTC)
+	// Relative to now: raw events expire after 14 days and rollups after 90, so a fixed date ages out.
+	timestamp := time.Now().UTC().Truncate(time.Hour).Add(-24*time.Hour + 12*time.Minute + 30*time.Second)
 	rows := make([]map[string]any, 0, 10)
 	for _, rawEvent := range fixture.Events {
 		rows = append(rows, fixtureRow(t, fixture, rawEvent, timestamp))
