@@ -110,6 +110,8 @@ import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starli
 
    随后创建项目、放行应用 Origin、使用 DSN 接入 SDK，并在 Console 确认一条测试事件。生产配置**没有**演示账号或自动生成的测试数据。
 
+   通过 npm 打包 `@openrum/browser` 的应用仅访问 `/ingest/*`（以及可选的 `/api/v1/sdk/config`），完全不需要 `/sdk/*`。如果高流量生产站点使用自托管 `<script>` 标签直引 `/sdk/browser/<版本>/openrum.min.js`，建议按[前置已有反向代理](/zh/docs/self-hosting/reverse-proxy/)在 `/sdk/*` 前开启 CDN 加速与边缘缓存（服务端返回 `Cache-Control: public, max-age=31536000, immutable`）。
+
    接入真实流量前，请逐项核对[生产上线前检查清单](/zh/docs/self-hosting/go-live-checklist/)，并在替换服务器上完成[备份与恢复演练](/zh/docs/self-hosting/docker-operations/)。
 
 </Steps>

@@ -39,7 +39,7 @@ OpenRUM 将浏览器端遥测数据转化为可检索的错误、性能指标、
 
 ### 读路径、SDK 分发与 Source Map 中转
 
-- **Console 与 API（`/`、`/api/*`、`/sdk/*`）**：浏览器从 `/` 加载 React Console 静态页面，携带会话 Cookie（写操作附带 CSRF Token）访问 `/api/v1/*`。API 从 ClickHouse 执行分析查询（辅以 Redis 短期缓存），并读写 PostgreSQL 控制面数据。带版本号的不可变 Browser SDK 脚本由 API 经 `/sdk/*` 分发。
+- **Console 与 API（`/`、`/api/*`、`/sdk/*`）**：浏览器从 `/` 加载 React Console 静态页面，携带会话 Cookie（写操作附带 CSRF Token）访问 `/api/v1/*`。API 从 ClickHouse 执行分析查询（辅以 Redis 短期缓存），并读写 PostgreSQL 控制面数据。带版本号的不可变 Browser SDK 脚本由 API 经 `/sdk/*`（`Cache-Control: public, max-age=31536000, immutable`）静态分发，仅用于自托管 `<script>` 标签直引；通过 npm 打包 `@openrum/browser` 的应用不会访问 `/sdk/*`，高流量业务使用 `<script>` 直引时建议在 `/sdk/*` 前开启 CDN 加速。
 - **Source Map 上传（`CI / Vite 插件 → API → 对象存储`）**：构建流水线携带 Project Upload Token 将 Source Map 上传至 `/api/*`（大文件按 8 MiB 分片）。API 校验体积与 SHA-256 后中转写入私有 OSS/S3 存储桶，CI 环境无需直接持有对象存储密钥。
 - **API 与 Kafka 解耦**：API 不再强依赖 Kafka 连接，也不挂载 Kafka 就绪探针。Console 内的**发送测试 Event** 动作由 API 转发给 Ingest 写入 Kafka——在拆分部署下通过内网 `INGEST_BASE_URL` 调用 `POST /internal/v1/test-event`，在单机 All-in-One 模式下则同进程直发给 `ingest` 生产者。
 
