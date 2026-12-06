@@ -106,17 +106,20 @@ export const objectStorageStatusSchema = z.object({
 export const objectStorageProbeSchema = z.object({
   success: z.boolean(),
   errorCode: z.string().optional(),
+  detail: z.string().optional(),
   startedAt: isoTime,
   durationMs: z.number().int().nonnegative(),
   steps: z.array(
     z.object({
-      name: z.enum(["write", "read", "delete"]),
+      name: z.enum(["write", "read", "delete", "multipart_create", "multipart_abort"]),
       status: z.enum(["passed", "failed"]),
       errorCode: z.string().optional(),
+      detail: z.string().optional(),
       latencyMs: z.number().int().nonnegative(),
     }),
   ),
-  // Limits that do not block saving, e.g. "delete_forbidden".
+  // Limits that do not block saving: "delete_forbidden", "cleanup_failed",
+  // "multipart_forbidden", "multipart_failed", "abort_forbidden", "abort_failed".
   warnings: z.array(z.string()).default([]),
 });
 

@@ -1,6 +1,11 @@
 import { useCallback, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { completeArtifact, presignArtifact, putArtifactBytes, sha256Hex } from "@/lib/api/releases";
+import {
+  completeArtifact,
+  createArtifact,
+  sha256Hex,
+  uploadArtifactPart,
+} from "@/lib/api/releases";
 import {
   ACTIVE_STATUSES,
   UPLOAD_CONCURRENCY,
@@ -19,8 +24,9 @@ export function useArtifactUpload(projectId: string, releaseId: string, maxBytes
   const deps = useMemo<UploadDeps>(
     () => ({
       hash: sha256Hex,
-      presign: (input) => presignArtifact(projectId, releaseId, input),
-      put: putArtifactBytes,
+      create: (input) => createArtifact(projectId, releaseId, input),
+      putPart: (artifactId, part, bytes, onProgress) =>
+        uploadArtifactPart(projectId, releaseId, artifactId, part, bytes, onProgress),
       complete: (artifactId) => completeArtifact(projectId, releaseId, artifactId),
     }),
     [projectId, releaseId],
