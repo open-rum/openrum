@@ -66,8 +66,6 @@ spec:
               valueFrom: { secretKeyRef: { name: {{ $.Values.config.existingSecret }}, key: {{ $.Values.config.secretKeys.postgresDSN }} } }
             - name: CLICKHOUSE_DSN
               valueFrom: { secretKeyRef: { name: {{ $.Values.config.existingSecret }}, key: {{ $.Values.config.secretKeys.clickhouseDSN }} } }
-            - name: BOOTSTRAP_TOKEN
-              valueFrom: { secretKeyRef: { name: {{ $.Values.config.existingSecret }}, key: {{ $.Values.config.secretKeys.bootstrapToken }}, optional: true } }
             - name: OSS_ACCESS_KEY_ID
               valueFrom: { secretKeyRef: { name: {{ $.Values.config.existingSecret }}, key: {{ $.Values.config.secretKeys.ossAccessKeyID }}, optional: true } }
             - name: OSS_ACCESS_KEY_SECRET

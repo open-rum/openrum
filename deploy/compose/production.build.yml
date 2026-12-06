@@ -1,0 +1,20 @@
+# Source-build override for production.compose.yml.
+# Use when building the OpenRUM image from a local repository checkout instead
+# of pulling the published ghcr.io/open-rum/openrum image:
+#   docker compose --env-file .env.production -f production.compose.yml -f production.build.yml up -d --build
+services:
+  migrate:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    pull_policy: never
+  api:
+    pull_policy: never
+  ingest:
+    pull_policy: never
+  consumer:
+    pull_policy: never
+  worker:
+    pull_policy: never
+  web:
+    pull_policy: never

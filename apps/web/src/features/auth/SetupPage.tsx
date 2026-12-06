@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { CheckIcon, CircleAlertIcon, CircleIcon } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { FieldGroup } from "@/components/ui/field";
-import { bootstrap, HTTPError, setupStatusQueryOptions } from "@/lib/auth/session";
+import { bootstrap, HTTPError } from "@/lib/auth/session";
 import {
   passwordPattern,
   passwordRuleChecks,
@@ -16,12 +16,7 @@ import { AuthField, AuthFrame } from "./AuthFrame";
 import { AuthPasswordField } from "./AuthPasswordField";
 
 type SetupField =
-  | "organizationName"
-  | "displayName"
-  | "email"
-  | "password"
-  | "passwordConfirmation"
-  | "bootstrapToken";
+  "organizationName" | "displayName" | "email" | "password" | "passwordConfirmation";
 
 type ClientIssue = {
   field: SetupField;
@@ -29,9 +24,6 @@ type ClientIssue = {
 };
 
 export function SetupPage() {
-  const status = useQuery(setupStatusQueryOptions());
-  const bootstrapTokenRequired = Boolean(status.data?.bootstrapTokenRequired);
-
   const [password, setPassword] = useState("");
   const [passwordConfirmation, setPasswordConfirmation] = useState("");
   const [clientIssue, setClientIssue] = useState<ClientIssue | null>(null);
@@ -72,7 +64,6 @@ export function SetupPage() {
           const organizationName = String(form.get("organizationName") ?? "").trim();
           const displayName = String(form.get("displayName") ?? "").trim();
           const email = String(form.get("email") ?? "").trim();
-          const bootstrapToken = String(form.get("bootstrapToken") ?? "").trim();
 
           if (!organizationName) {
             setClientIssue({ field: "organizationName", message: "请填写组织名称。" });
@@ -95,20 +86,12 @@ export function SetupPage() {
             setClientIssue({ field: "passwordConfirmation", message: "两次输入的密码不一致。" });
             return;
           }
-          if (bootstrapTokenRequired && !bootstrapToken) {
-            setClientIssue({
-              field: "bootstrapToken",
-              message: "请填写服务端配置的 Bootstrap Token。",
-            });
-            return;
-          }
 
           setup.mutate({
             email,
             displayName,
             password,
             organizationName,
-            bootstrapToken: bootstrapTokenRequired ? bootstrapToken : undefined,
           });
         }}
       >
@@ -220,21 +203,6 @@ export function SetupPage() {
               ) : null
             }
           />
-          {bootstrapTokenRequired ? (
-            <AuthPasswordField
-              name="bootstrapToken"
-              label="Bootstrap Token"
-              placeholder="输入部署配置的初始化令牌"
-              hint="请输入部署环境变量 BOOTSTRAP_TOKEN 中配置的令牌。"
-              required
-              autoComplete="off"
-              aria-invalid={isFieldInvalid("bootstrapToken") || undefined}
-              aria-describedby={activeError?.field === "bootstrapToken" ? "setup-error" : undefined}
-              onChange={() => {
-                if (clientIssue?.field === "bootstrapToken") setClientIssue(null);
-              }}
-            />
-          ) : null}
 
           {activeError ? (
             <Alert variant="destructive" id="setup-error" role="alert">
@@ -283,12 +251,6 @@ function resolveServerError(error: Error): {
     return {
       message: "实例已完成初始化，请使用现有账号登录。",
       alreadyInitialized: true,
-    };
-  }
-  if (error.status === 403 || error.code === "BOOTSTRAP_TOKEN_INVALID") {
-    return {
-      message: "Bootstrap Token 不正确，请核对部署环境变量 BOOTSTRAP_TOKEN 后重试。",
-      field: "bootstrapToken",
     };
   }
   if (error.status === 400 || error.code === "VALIDATION_ERROR") {

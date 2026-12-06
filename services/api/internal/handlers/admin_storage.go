@@ -113,7 +113,7 @@ func (handler *AdminStorageHandler) PutManaged(writer http.ResponseWriter, reque
 		return
 	}
 	if handler.secrets == nil || handler.switcher == nil || !handler.configuration.AllowManagedSecrets {
-		httpx.WriteError(writer, request, http.StatusConflict, "MANAGED_SECRETS_DISABLED", "Managed secrets require an explicit deployment opt-in and external master key.")
+		httpx.WriteError(writer, request, http.StatusConflict, "MANAGED_SECRETS_DISABLED", "Managed secrets require an external OPENRUM_MASTER_KEY.")
 		return
 	}
 	var payload managedStorageRequest

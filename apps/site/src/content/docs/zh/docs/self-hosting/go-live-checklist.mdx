@@ -17,15 +17,15 @@ import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
 ## 2. 密钥与访问控制
 
-- [ ] **`BOOTSTRAP_TOKEN` 在公网可达前已设置，并在 `/setup` 创建首个 Instance Owner 后及时清除/停用**。
-- [ ] **`OPENRUM_MASTER_KEY`（32 字节随机值的 base64）已异机加密备份**，与 PostgreSQL 备份分离保存（启用控制台托管密钥 `OPENRUM_ALLOW_MANAGED_SECRETS=true` 时）。
+- [ ] **部署完成后立即在 `/setup` 创建了首个 Instance Owner**，初始化入口已永久关闭（`POST /api/v1/setup/bootstrap` 返回 `409 ALREADY_INITIALIZED`）。
+- [ ] **`OPENRUM_MASTER_KEY`（32 字节随机值的 base64）已异机加密备份**，与 PostgreSQL 备份分离保存（只要配置了该主密钥，控制台托管加密凭据即自动启用）。
 - [ ] **数据库与对象存储均使用高强度独立密码**（不含 `.env.example` 或示例值），对象存储为私有 Bucket 且仅授予最小权限（禁止公网 ACL）。
 - [ ] **开放注册保持关闭**，除非明确在可信内网需要自助注册；如需邮件邀请或自助重置密码，已在 **系统设置 → 邮件服务** 中配置并测试 SMTP。
 - [ ] **隔离网/禁外联环境**已设置 `OPENRUM_UPDATE_CHECK_ENABLED=false`（并按需配置 `OPENRUM_DOCS_URL`）。
 
 ## 3. 上报、限流与可信代理
 
-- [ ] **`INGEST_TRUSTED_PROXIES` 已包含浏览器到 `ingest` 之间的每一层可信代理**（如 Caddy 的 `OPENRUM_EDGE_IP`、Ingress Controller 网段、云 SLB / Cloudflare CIDR），避免单 IP 限流退化为全局共享桶。
+- [ ] **`INGEST_TRUSTED_PROXIES` 已包含浏览器到 `ingest` 之间的每一层可信代理**（如内置 Caddy 的 `OPENRUM_EDGE_IP`、外置反代模式自动附加的 `OPENRUM_WEB_IP`、Ingress Controller 网段、云 SLB / Cloudflare CIDR），避免单 IP 限流退化为全局共享桶。
 - [ ] **如启用了国家/地区识别**，`GEO_TRUSTED_PROXIES` 仅包含直连 `ingest` 的那一跳代理，且最外层代理已清除客户端伪造的 `GEO_COUNTRY_HEADER`。
 - [ ] **项目 Origin 白名单**仅填写精确来源（无通配符、无残留测试来源），并已按实测流量评估项目速率限制。见[速率限制](/zh/docs/product/rate-limits/)。
 

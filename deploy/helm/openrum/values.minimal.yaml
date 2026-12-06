@@ -1,0 +1,34 @@
+# Minimal production values for the OpenRUM Helm chart.
+#
+# Prerequisites:
+#   1. Create the runtime Secret named below with POSTGRES_DSN, CLICKHOUSE_DSN,
+#      and optionally OPENRUM_MASTER_KEY (32-byte Base64, auto-enables Console-managed
+#      SMTP, object storage, alert channels, and OAuth/OIDC/LDAP).
+#   2. Create TLS Secret "openrum-tls" (or configure cert-manager annotations).
+#
+# Notes:
+#   - config.publicBaseURL is automatically derived as https://<ingress.host>.
+#   - Bundled Redis is enabled by default; switch redis.mode to "external" for HA.
+#   - Enable kafkaInit if your Kafka cluster accepts unauthenticated in-cluster topic creation.
+
+config:
+  kafkaBrokers: kafka.example.svc:9092
+  existingSecret: openrum-runtime
+  # Set to your Ingress controller / load balancer CIDR so per-client rate limiting works.
+  ingestTrustedProxies: "10.0.0.0/8"
+
+ingress:
+  enabled: true
+  className: nginx
+  host: rum.example.com
+  tls:
+    - secretName: openrum-tls
+      hosts:
+        - rum.example.com
+
+# Optional: idempotently create rum-events-v1 and rum-events-v1.dlq on first install.
+# kafkaInit:
+#   enabled: true
+#   partitions: 12
+#   replicationFactor: 3
+#   minInsyncReplicas: 2

@@ -69,7 +69,7 @@ Send this checklist to the team that manages your existing LDAP integration. The
 
 ## Troubleshooting
 
-- **The LDAP card is visible but cannot be saved:** Confirm Instance Owner access and that the API has `OPENRUM_ALLOW_MANAGED_SECRETS` plus a valid `OPENRUM_MASTER_KEY`.
+- **The LDAP card is visible but cannot be saved:** Confirm Instance Owner access and that the API has a valid `OPENRUM_MASTER_KEY` (and has not set `OPENRUM_ALLOW_MANAGED_SECRETS=false`).
 - **Test connection fails:** Check network access and port, LDAPS/StartTLS, certificate hostname and CA, search account DN and password, and Base DN.
 - **Connection test passes but an employee cannot sign in:** Check the expected username format, whether the filter finds exactly one user, whether the search account can read the stable ID and email, and the user's password. The connection test does not cover these.
 - **Sign-in succeeds but the Console is unavailable:** Check pending status and ask an Organization administrator to assign a role. LDAP groups do not automatically become OpenRUM roles.

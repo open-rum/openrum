@@ -16,7 +16,7 @@ You can configure the server in the Console or in the deployment. The deployment
 | --- | --- | --- |
 | Where | **System Settings → Email service** | `SMTP_*` environment variables, or Helm `config.smtp` |
 | Password | Encrypted in PostgreSQL | Runtime Secret or private `.env` file |
-| Needs | [Encrypted secrets](/docs/self-hosting/authentication/) (`OPENRUM_ALLOW_MANAGED_SECRETS` and `OPENRUM_MASTER_KEY`) | Nothing extra |
+| Needs | [Encrypted secrets](/docs/self-hosting/authentication/) (`OPENRUM_MASTER_KEY`, auto-enabled unless `OPENRUM_ALLOW_MANAGED_SECRETS=false`) | Nothing extra |
 | Change it | In the Console, takes effect on every replica at once | Edit the deployment and restart |
 | Console shows it as | Editable | Read-only |
 

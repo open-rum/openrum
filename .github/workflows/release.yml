@@ -59,6 +59,12 @@ jobs:
           helm template openrum deploy/helm/openrum > /dev/null
           mkdir -p release-artifacts
           helm package deploy/helm/openrum --destination release-artifacts
+      - name: Package standalone Compose bundle
+        run: |
+          sh -n deploy/compose/init.sh
+          node scripts/release/package-compose.mjs \
+            --version "${{ steps.version.outputs.version }}" \
+            --output-dir release-artifacts
       - name: Build docs from the tagged source
         env:
           PUBLIC_REPOSITORY_URL: https://github.com/open-rum/openrum
@@ -155,5 +161,6 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" \
             "release-artifacts/openrum-${{ needs.prepare.outputs.version }}.tgz" \
+            "release-artifacts/openrum-compose-${{ needs.prepare.outputs.version }}.tar.gz" \
             "release-artifacts/openrum-docs-${{ needs.prepare.outputs.version }}.tar.gz" \
             --verify-tag --title "$GITHUB_REF_NAME" --generate-notes --prerelease

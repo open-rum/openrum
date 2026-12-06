@@ -41,7 +41,7 @@ description: 运维用于 Source Map Artifact 的可选 OSS 或 S3 兼容存储�
 - S3 / MinIO 与 OSS 的最小权限策略示例见[配置对象存储](/zh/docs/self-hosting/object-storage-setup/)。
 - 生产自定义 Endpoint 必须使用 HTTPS，且 Host 精确列入 `OPENRUM_OBJECT_STORAGE_ENDPOINT_ALLOWLIST`，防止管理探测成为 SSRF 入口。Console 托管模式中填写的 Endpoint 同样受此约束：不在 Allowlist 中的托管 Endpoint 会在探测发出任何请求前被拒绝。
 
-Console 托管凭据模式还需要 `OPENRUM_ALLOW_MANAGED_SECRETS=true`，以及外部提供、Base64 编码的 32 字节 `OPENRUM_MASTER_KEY`。可用 `openssl rand -base64 32` 生成。Helm 路径将其存入 Kubernetes Secret 或外部 Secret Manager；[单机 Docker 路径](/zh/docs/self-hosting/docker-production/)则保存在权限为 `600` 的私有 `.env.production` 和加密的异机备份中。轮换信封主密钥时设置 `OPENRUM_MASTER_KEY_ID`。Console 不会返回 Secret，随机对象写入和读取成功后才保存 AEAD 信封；删除被拒绝不会阻止保存，这一限制会随配置一起保存，所有副本都会显示警告。
+Console 托管凭据模式只要提供外部的、Base64 编码的 32 字节 `OPENRUM_MASTER_KEY` 就会自动启用（除非显式设置 `OPENRUM_ALLOW_MANAGED_SECRETS=false`）。可用 `openssl rand -base64 32` 生成（单机 Docker 的 `./init.sh` 会自动生成）。Helm 路径将其存入 Kubernetes Secret 或外部 Secret Manager；[单机 Docker 路径](/zh/docs/self-hosting/docker-production/)则保存在权限为 `600` 的私有 `.env.production` 和加密的异机备份中。轮换信封主密钥时设置 `OPENRUM_MASTER_KEY_ID`。Console 不会返回 Secret，随机对象写入和读取成功后才保存 AEAD 信封；删除被拒绝不会阻止保存，这一限制会随配置一起保存，所有副本都会显示警告。
 
 轮换前需由 Instance Owner 在五分钟内重新认证。探测或数据库写入失败不会切换当前存储客户端；加密写入成功后才切换到新客户端，且不会保留旧的明文凭据作为回滚值。
 
@@ -50,12 +50,12 @@ Console 托管凭据模式还需要 `OPENRUM_ALLOW_MANAGED_SECRETS=true`，以�
 约 30 秒内同步到所有副本，无需重启。据上传、还原或删除清理判断变更效果前，请至少等待这么久。
 
 Worker 负责还原堆栈、为迟到上传补还原，并在删除 Release 或项目时删除 Artifact，因此它需要与 API
-相同的 `OPENRUM_ALLOW_MANAGED_SECRETS=true`、`OPENRUM_MASTER_KEY` 和 `OPENRUM_MASTER_KEY_ID`。
+相同的 `OPENRUM_MASTER_KEY` 和 `OPENRUM_MASTER_KEY_ID`（且未设置 `OPENRUM_ALLOW_MANAGED_SECRETS=false`）。
 缺少这些变量时，Worker 无法解密托管配置，也无法访问托管 Bucket，而 API 仍会接受上传。
 
 Helm 路径把密钥放在 `existingSecret` 中，键名由 `config.secretKeys.managedSecretsMasterKey` 指定；
-Chart 会把它注入包括 Worker 在内的每个 Deployment。启用 `config.managedSecrets.enabled` 却缺少该
-Secret 时，服务会在启动时拒绝运行。其他部署方式请确认 Worker 的环境变量中也有这三个变量，而不只是 API。
+Chart 会把它注入包括 Worker 在内的每个 Deployment。只要 Secret 中提供了 `OPENRUM_MASTER_KEY`，
+托管凭据就会自动启用（除非显式设置 `config.managedSecrets.enabled: false`）。其他部署方式请确认 Worker 的环境变量中也携带相同的主密钥变量，而不只是 API。
 
 ## Canary 边界
 

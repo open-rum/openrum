@@ -100,7 +100,7 @@ func registerRoutes(ctx context.Context, router *httpx.Router, configuration con
 		return nil, err
 	}
 	secureCookie := configuration.PublicBaseURL.Scheme == "https"
-	setupHandler := handlers.NewSetupHandler(auth.NewBootstrapper(database, configuration.BootstrapToken), logger, secureCookie)
+	setupHandler := handlers.NewSetupHandler(auth.NewBootstrapper(database), logger, secureCookie)
 	redisClient := redis.NewClient(&redis.Options{Addr: configuration.RedisAddress, ContextTimeoutEnabled: true})
 	failureLimiter := auth.NewRedisFailureLimiter(redisClient)
 	loginManager, err := auth.NewLoginManager(database, failureLimiter)

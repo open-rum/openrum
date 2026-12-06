@@ -49,7 +49,7 @@ x-application-env: &application-env
 
 x-app-service: &app-service
   image: ${OPENRUM_IMAGE:?Set OPENRUM_IMAGE in .env.production}
-  pull_policy: never
+  pull_policy: ${OPENRUM_PULL_POLICY:-missing}
   restart: unless-stopped
   init: true
   stop_grace_period: 1m
@@ -169,9 +169,6 @@ services:
 
   migrate:
     <<: *app-service
-    build:
-      context: ../..
-      dockerfile: Dockerfile
     restart: "no"
     command: [/app/migrate, up, all]
     environment:
@@ -186,8 +183,7 @@ services:
     command: [/app/api]
     environment:
       <<: *application-env
-      BOOTSTRAP_TOKEN: ${BOOTSTRAP_TOKEN:?Set BOOTSTRAP_TOKEN in .env.production}
-      OPENRUM_ALLOW_MANAGED_SECRETS: ${OPENRUM_ALLOW_MANAGED_SECRETS:-false}
+      OPENRUM_ALLOW_MANAGED_SECRETS: ${OPENRUM_ALLOW_MANAGED_SECRETS:-}
       OPENRUM_MASTER_KEY: ${OPENRUM_MASTER_KEY:-}
       OPENRUM_MASTER_KEY_ID: ${OPENRUM_MASTER_KEY_ID:-v1}
     networks: [edge, data]
@@ -237,7 +233,7 @@ services:
       <<: *application-env
       # Console-managed object storage is sealed with the master key; the worker needs
       # it to symbolicate source maps and to delete artifacts with the project.
-      OPENRUM_ALLOW_MANAGED_SECRETS: ${OPENRUM_ALLOW_MANAGED_SECRETS:-false}
+      OPENRUM_ALLOW_MANAGED_SECRETS: ${OPENRUM_ALLOW_MANAGED_SECRETS:-}
       OPENRUM_MASTER_KEY: ${OPENRUM_MASTER_KEY:-}
       OPENRUM_MASTER_KEY_ID: ${OPENRUM_MASTER_KEY_ID:-v1}
     depends_on:

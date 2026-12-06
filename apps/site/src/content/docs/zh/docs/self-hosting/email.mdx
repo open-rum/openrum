@@ -16,7 +16,7 @@ import { Aside, Steps } from "@astrojs/starlight/components";
 | --- | --- | --- |
 | 位置 | **系统设置 → 邮件服务** | `SMTP_*` 环境变量，或 Helm 的 `config.smtp` |
 | 密码 | 加密保存在 PostgreSQL | 运行时 Secret 或私有 `.env` 文件 |
-| 前提 | 启用[加密凭据](/zh/docs/self-hosting/authentication/)（`OPENRUM_ALLOW_MANAGED_SECRETS` 和 `OPENRUM_MASTER_KEY`） | 无额外要求 |
+| 前提 | 启用[加密凭据](/zh/docs/self-hosting/authentication/)（配置 `OPENRUM_MASTER_KEY` 即自动启用，除非显式设 `OPENRUM_ALLOW_MANAGED_SECRETS=false`） | 无额外要求 |
 | 修改方式 | 在控制台修改，立即对所有副本生效 | 修改部署后重启 |
 | 控制台里显示为 | 可编辑 | 只读 |
 

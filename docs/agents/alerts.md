@@ -58,9 +58,9 @@ To add a kind:
   manage rules (`auth.ActionManageAlerts`).
 - Console and backend validation stay in step: `validateRule` in
   `features/alerts/alertRules.ts` mirrors `validAlertRule` in `internal/metadata/alerts.go`.
-- The worker needs the same `OPENRUM_ALLOW_MANAGED_SECRETS`, `OPENRUM_MASTER_KEY` and
-  `PUBLIC_BASE_URL` as the API. Without the key every delivery is recorded as
-  `secrets_unavailable`.
+- The worker needs the same `OPENRUM_MASTER_KEY` (and must not disable
+  `OPENRUM_ALLOW_MANAGED_SECRETS=false`) and `PUBLIC_BASE_URL` as the API.
+  Without the key every delivery is recorded as `secrets_unavailable`.
 
 ## Not built yet
 
