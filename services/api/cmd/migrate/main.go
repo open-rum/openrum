@@ -24,8 +24,17 @@ func main() {
 	if action == "down" && target != "postgres" {
 		log.Fatal("down currently requires target postgres")
 	}
+	if target != "all" && target != "postgres" && target != "clickhouse" {
+		log.Fatalf("unknown database %q", target)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
+	if action == "up" && target == "all" {
+		if err := runUpAll(ctx); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if target == "all" || target == "postgres" {
 		if err := runPostgres(ctx, action); err != nil {
 			log.Fatal(err)
@@ -36,9 +45,51 @@ func main() {
 			log.Fatal(err)
 		}
 	}
-	if target != "all" && target != "postgres" && target != "clickhouse" {
-		log.Fatalf("unknown database %q", target)
+}
+
+func clickHouseOptionsFromEnv() (migrate.ClickHouseOptions, error) {
+	mode, err := chtopology.ParseMode(os.Getenv("CLICKHOUSE_TOPOLOGY"))
+	if err != nil {
+		return migrate.ClickHouseOptions{}, err
 	}
+	cluster, err := chtopology.ValidateCluster(os.Getenv("CLICKHOUSE_CLUSTER"))
+	if err != nil {
+		return migrate.ClickHouseOptions{}, err
+	}
+	return migrate.ClickHouseOptions{Topology: mode, Cluster: cluster}, nil
+}
+
+func runUpAll(ctx context.Context) error {
+	options, err := clickHouseOptionsFromEnv()
+	if err != nil {
+		return err
+	}
+	postgresDB, err := migrate.OpenPostgres(required("POSTGRES_DSN"))
+	if err != nil {
+		return err
+	}
+	defer func() { _ = postgresDB.Close() }()
+	clickHouseDB, err := migrate.OpenClickHouse(required("CLICKHOUSE_DSN"))
+	if err != nil {
+		return err
+	}
+	defer func() { _ = clickHouseDB.Close() }()
+
+	topology, err := migrate.UpAll(ctx, postgresDB, clickHouseDB, migrations.Files, options)
+	if err != nil {
+		return err
+	}
+	pgStatus, err := migrate.PostgresStatus(ctx, postgresDB, migrations.Files)
+	if err != nil {
+		return err
+	}
+	printStatus("postgres", pgStatus)
+	chStatus, err := migrate.ClickHouseStatusWithTopology(ctx, clickHouseDB, migrations.Files, topology)
+	if err != nil {
+		return err
+	}
+	printStatus("clickhouse", chStatus)
+	return nil
 }
 
 func runPostgres(ctx context.Context, action string) error {
@@ -63,15 +114,10 @@ func runPostgres(ctx context.Context, action string) error {
 }
 
 func runClickHouse(ctx context.Context, action string) error {
-	mode, err := chtopology.ParseMode(os.Getenv("CLICKHOUSE_TOPOLOGY"))
+	options, err := clickHouseOptionsFromEnv()
 	if err != nil {
 		return err
 	}
-	cluster, err := chtopology.ValidateCluster(os.Getenv("CLICKHOUSE_CLUSTER"))
-	if err != nil {
-		return err
-	}
-	options := migrate.ClickHouseOptions{Topology: mode, Cluster: cluster}
 	database, err := migrate.OpenClickHouse(required("CLICKHOUSE_DSN"))
 	if err != nil {
 		return err
@@ -84,7 +130,7 @@ func runClickHouse(ctx context.Context, action string) error {
 			return err
 		}
 	} else {
-		topology, err = chtopology.Resolve(ctx, database, mode, cluster)
+		topology, err = chtopology.Resolve(ctx, database, options.Topology, options.Cluster)
 		if err != nil {
 			return err
 		}

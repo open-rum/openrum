@@ -1,8 +1,12 @@
 package handlers
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"time"
 
@@ -20,13 +24,67 @@ type testEventProjects interface {
 	GetForUser(context.Context, uuid.UUID, uuid.UUID) (metadata.ProjectAccess, error)
 }
 
-type testEventPublisher interface {
+type TestEventPublisher interface {
 	Publish(context.Context, ingest.QueuedEnvelope) error
+}
+
+// HTTPTestEventPublisher relays synthetic Console test events to the internal
+// Ingest endpoint so the API service does not need direct Kafka connectivity.
+type HTTPTestEventPublisher struct {
+	endpoint string
+	client   *http.Client
+}
+
+func NewHTTPTestEventPublisher(endpoint string) *HTTPTestEventPublisher {
+	return &HTTPTestEventPublisher{
+		endpoint: endpoint,
+		client:   &http.Client{Timeout: 5 * time.Second},
+	}
+}
+
+func (publisher *HTTPTestEventPublisher) Publish(ctx context.Context, queued ingest.QueuedEnvelope) error {
+	if publisher == nil || publisher.endpoint == "" {
+		return errors.New("test event ingest endpoint is not configured")
+	}
+	payload, err := json.Marshal(queued)
+	if err != nil {
+		return fmt.Errorf("encode synthetic event: %w", err)
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, publisher.endpoint, bytes.NewReader(payload))
+	if err != nil {
+		return fmt.Errorf("build synthetic event request: %w", err)
+	}
+	request.Header.Set("Content-Type", "application/json")
+	if requestID := httpx.RequestIDFromContext(ctx); requestID != "" {
+		request.Header.Set(httpx.RequestIDHeader, requestID)
+	}
+	client := publisher.client
+	if client == nil {
+		client = &http.Client{Timeout: 5 * time.Second}
+	}
+	response, err := client.Do(request)
+	if err != nil {
+		return fmt.Errorf("relay synthetic event to ingest: %w", err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 4<<10))
+	if response.StatusCode != http.StatusAccepted {
+		return fmt.Errorf("ingest rejected synthetic event with status %d", response.StatusCode)
+	}
+	return nil
+}
+
+// UnavailableTestEventPublisher is used when neither INGEST_BASE_URL nor
+// KAFKA_BROKERS is configured on the API process.
+type UnavailableTestEventPublisher struct{}
+
+func (UnavailableTestEventPublisher) Publish(context.Context, ingest.QueuedEnvelope) error {
+	return errors.New("neither INGEST_BASE_URL nor KAFKA_BROKERS is configured")
 }
 
 type TestEventHandler struct {
 	projects   testEventProjects
-	publisher  testEventPublisher
+	publisher  TestEventPublisher
 	connection ingest.ConnectionStatusRecorder
 	logger     zerolog.Logger
 	now        func() time.Time
@@ -38,7 +96,7 @@ type testEventResponse struct {
 	AcceptedAt string `json:"acceptedAt"`
 }
 
-func NewTestEventHandler(projects testEventProjects, publisher testEventPublisher, connection ingest.ConnectionStatusRecorder, logger zerolog.Logger) *TestEventHandler {
+func NewTestEventHandler(projects testEventProjects, publisher TestEventPublisher, connection ingest.ConnectionStatusRecorder, logger zerolog.Logger) *TestEventHandler {
 	return &TestEventHandler{projects: projects, publisher: publisher, connection: connection, logger: logger, now: time.Now}
 }
 

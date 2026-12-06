@@ -113,8 +113,10 @@ func registerRoutes(ctx context.Context, router *httpx.Router, configuration con
 	}
 	handlerOptions = append(handlerOptions, ingestservice.WithGeoResolver(countries), ingestservice.WithClientIPResolver(callers))
 	handler := ingestservice.NewHandler(authenticator, limiter, ingestservice.NewKafkaAcceptor(producer), logger, handlerOptions...)
+	internalTestEventHandler := ingestservice.NewInternalTestEventHandler(producer, logger)
 	router.Handle("POST /ingest/v1/envelope", http.HandlerFunc(handler.ServeHTTP))
 	router.Handle("OPTIONS /ingest/v1/envelope", http.HandlerFunc(handler.ServeHTTP))
+	router.Handle("POST /internal/v1/test-event", internalTestEventHandler)
 	return func() error {
 		var pressureErr error
 		if pressureDatabase != nil {

@@ -58,18 +58,30 @@ func TestReadyHandlerBoundsSlowChecks(t *testing.T) {
 }
 
 func TestChecksForConfigUsesServiceDependencies(t *testing.T) {
-	checks, err := ChecksForConfig(config.Config{
+	apiChecks, err := ChecksForConfig(config.Config{
 		Service:       config.ServiceAPI,
 		PostgresDSN:   "postgres://localhost:5433/openrum",
 		ClickHouseDSN: "clickhouse://localhost:9000/openrum",
-		KafkaBrokers:  []string{"localhost:9092"},
 		RedisAddress:  "localhost:6379",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(checks) != 4 || checks["postgres"] == nil || checks["clickhouse"] == nil || checks["kafka"] == nil || checks["redis"] == nil {
-		t.Fatalf("unexpected checks: %#v", checks)
+	if len(apiChecks) != 3 || apiChecks["postgres"] == nil || apiChecks["clickhouse"] == nil || apiChecks["redis"] == nil || apiChecks["kafka"] != nil {
+		t.Fatalf("unexpected api checks: %#v", apiChecks)
+	}
+
+	ingestChecks, err := ChecksForConfig(config.Config{
+		Service:      config.ServiceIngest,
+		PostgresDSN:  "postgres://localhost:5433/openrum",
+		KafkaBrokers: []string{"localhost:9092"},
+		RedisAddress: "localhost:6379",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ingestChecks) != 3 || ingestChecks["postgres"] == nil || ingestChecks["kafka"] == nil || ingestChecks["redis"] == nil {
+		t.Fatalf("unexpected ingest checks: %#v", ingestChecks)
 	}
 }
 

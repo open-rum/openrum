@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -132,6 +133,48 @@ func TestClickHouseStandaloneAndReplicatedTopologiesEndToEnd(t *testing.T) {
 		}
 		if rows == 0 {
 			t.Fatalf("standalone %s received 0 rows from materialized view", table)
+		}
+	}
+}
+
+func TestUpAllSerializesPostgresAndClickHouseUnderAdvisoryLock(t *testing.T) {
+	pgDSN := os.Getenv("TEST_POSTGRES_DSN")
+	chDSN := os.Getenv("TEST_CLICKHOUSE_DSN")
+	if pgDSN == "" || chDSN == "" {
+		t.Skip("TEST_POSTGRES_DSN and TEST_CLICKHOUSE_DSN are required")
+	}
+	pgDB, err := OpenPostgres(pgDSN)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = pgDB.Close() })
+	chDB, err := OpenClickHouse(chDSN)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = chDB.Close() })
+
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+	defer cancel()
+
+	var wg sync.WaitGroup
+	errs := make(chan error, 2)
+	for range 2 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, runErr := UpAll(ctx, pgDB, chDB, migrations.Files, ClickHouseOptions{
+				Topology: chtopology.ModeAuto,
+				Cluster:  chtopology.DefaultCluster,
+			})
+			errs <- runErr
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for runErr := range errs {
+		if runErr != nil {
+			t.Fatalf("concurrent UpAll failed: %v", runErr)
 		}
 	}
 }

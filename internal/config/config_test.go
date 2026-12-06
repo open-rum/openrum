@@ -85,6 +85,59 @@ func TestClickHouseTopologyConfiguration(t *testing.T) {
 	}
 }
 
+func TestAPIDoesNotRequireKafkaAndSupportsAutoMigrateAndIngestURLs(t *testing.T) {
+	env := map[string]string{
+		"APP_ENV":         "test",
+		"PUBLIC_BASE_URL": "http://localhost:8080",
+		"POSTGRES_DSN":    "postgres://localhost/openrum",
+		"CLICKHOUSE_DSN":  "clickhouse://localhost/openrum",
+		"REDIS_ADDR":      "localhost:6379",
+	}
+	configuration, err := load(ServiceAPI, mapLookup(env))
+	if err != nil {
+		t.Fatalf("api load without KAFKA_BROKERS failed: %v", err)
+	}
+	if configuration.AutoMigrate {
+		t.Fatal("AutoMigrate should default to false")
+	}
+	if configuration.IngestInternalTestEventURL() != "" {
+		t.Fatalf("expected empty internal test-event URL, got %q", configuration.IngestInternalTestEventURL())
+	}
+
+	env["OPENRUM_AUTO_MIGRATE"] = "true"
+	env["INGEST_BASE_URL"] = "http://ingest:8081"
+	configuration, err = load(ServiceAPI, mapLookup(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !configuration.AutoMigrate {
+		t.Fatal("AutoMigrate should honour true")
+	}
+	if got := configuration.IngestEnvelopeURL(); got != "http://ingest:8081/ingest/v1/envelope" {
+		t.Fatalf("IngestEnvelopeURL=%q", got)
+	}
+	if got := configuration.IngestInternalTestEventURL(); got != "http://ingest:8081/internal/v1/test-event" {
+		t.Fatalf("IngestInternalTestEventURL=%q", got)
+	}
+
+	env["INGEST_BASE_URL"] = "http://ingest:8081/ingest/"
+	configuration, err = load(ServiceAPI, mapLookup(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := configuration.IngestEnvelopeURL(); got != "http://ingest:8081/ingest/v1/envelope" {
+		t.Fatalf("IngestEnvelopeURL with /ingest=%q", got)
+	}
+	if got := configuration.IngestInternalTestEventURL(); got != "http://ingest:8081/internal/v1/test-event" {
+		t.Fatalf("IngestInternalTestEventURL with /ingest=%q", got)
+	}
+
+	env["OPENRUM_AUTO_MIGRATE"] = "maybe"
+	if _, err := load(ServiceAPI, mapLookup(env)); err == nil || !strings.Contains(err.Error(), "OPENRUM_AUTO_MIGRATE") {
+		t.Fatalf("invalid OPENRUM_AUTO_MIGRATE err=%v", err)
+	}
+}
+
 func TestLoadReportsAllMissingRequiredValues(t *testing.T) {
 	_, err := load(ServiceIngest, mapLookup(map[string]string{}))
 	if err == nil {
