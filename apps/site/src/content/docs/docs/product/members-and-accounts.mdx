@@ -92,7 +92,7 @@ Manage personal credentials under **Settings → Profile**:
 
 Pick from generated avatars (saved immediately on click; **Shuffle** loads a new set; **Restore initials** removes it). Avatars appear in the account menu, member list, join requests and Issue assignee picker. Generated avatars load from `api.dicebear.com`—see [Security and privacy defaults](/docs/self-hosting/security/privacy/#profile-pictures-and-third-party-requests).
 
-When an Instance Owner has configured [Object storage](/docs/self-hosting/object-storage/), you can also upload a PNG, JPEG, WebP or GIF up to **10 MB** (center-cropped and resized to `256×256` before upload; visible only to you and fellow members of shared Organizations).
+When an Instance Owner has configured [Configure object storage](/docs/self-hosting/object-storage-setup/), you can also upload a PNG, JPEG, WebP or GIF up to **10 MB** (center-cropped and resized to `256×256` before upload; visible only to you and fellow members of shared Organizations).
 
 ### Setting a password for an Instance role
 
@@ -104,21 +104,29 @@ Anyone granted **Instance Owner** or **Instance Admin** must configure a local O
 - **Operator recovery command:** If no mail server is configured or an administrator is locked out, reset any password from the runtime environment (add `--list-admins` first if you forgot the admin email; prompts without echo or accepts `--password-stdin`, and revokes all active sessions):
 
 <Tabs>
-  <TabItem label="Docker Compose">
+  <TabItem label="Docker Compose (production)">
 
 ```sh
 # Optional: list instance owners and admins
-docker compose exec api /app/api reset-password --list-admins
+docker compose --env-file deploy/compose/.env.production \
+  -f deploy/compose/production.compose.yml exec api /app/api reset-password --list-admins
 
 # Reset password for an account
-docker compose exec api /app/api reset-password --email you@company.com
+docker compose --env-file deploy/compose/.env.production \
+  -f deploy/compose/production.compose.yml exec api /app/api reset-password --email you@company.com
 ```
+
+For the local evaluation stack, pass `--env-file deploy/compose/.env.example -f deploy/compose/docker-compose.yml` instead.
 
   </TabItem>
   <TabItem label="Kubernetes">
 
 ```sh
-kubectl exec -it deploy/openrum-api -- /app/api reset-password --email you@company.com
+# Optional: list instance owners and admins
+kubectl -n openrum exec -it deploy/openrum-api -- /app/api reset-password --list-admins
+
+# Reset password for an account
+kubectl -n openrum exec -it deploy/openrum-api -- /app/api reset-password --email you@company.com
 ```
 
   </TabItem>

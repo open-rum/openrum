@@ -8,7 +8,7 @@ description: Trust boundaries, threats, controls and residual risks for a public
 
 ## Scope and trust boundaries
 
-OpenRUM receives untrusted browser telemetry through a public Ingest endpoint and serves authenticated operators through the Console/API. Kafka, ClickHouse, PostgreSQL, Redis and Alibaba Cloud OSS are private dependencies. Kubernetes Secrets/workload identity cross the deployment trust boundary; source maps and notification channel credentials are sensitive. Project and organization IDs are never authorization by themselves.
+OpenRUM receives untrusted browser telemetry through a public Ingest endpoint and serves authenticated operators through the Console/API. Kafka, ClickHouse, PostgreSQL, Redis and optional object storage (Alibaba Cloud OSS or S3-compatible buckets) are private dependencies. Kubernetes Secrets/workload identity cross the deployment trust boundary; source maps, uploaded avatars, SMTP/auth secrets and notification channel credentials are sensitive. Project and organization IDs are never authorization by themselves.
 
 Protected assets are tenant telemetry, user/session identifiers, project write keys, Console sessions, alert credentials, source maps, audit history and service availability. Raw telemetry is untrusted even after authentication.
 
@@ -27,7 +27,7 @@ Protected assets are tenant telemetry, user/session identifiers, project write k
 | Credentials and personal data in captured headers and bodies | Capture off by default; per-API, per-direction opt-in; credential and client-address header names refused at save, in the SDK and in normalization; bodies limited to text/JSON/form under 64 KB, redacted by key and pattern in the browser and again in the Consumer, cut to 4 KB; the Consumer keeps only what a rule names; 3-day expiry | capture, privacy, consumer and SDK tests |
 | Decompression/parse exhaustion       | Compressed/raw byte caps, decompression-ratio cap, single gzip member, source-map size cap                   | privacy and ingest bomb tests                          |
 | Webhook SSRF / credential leak       | HTTPS only, public-IP validation before request and redirects, proxy disabled, HMAC, encrypted config        | webhook security tests                                 |
-| Source-map overwrite/tamper          | Scoped immutable object keys, expected size/SHA-256 metadata, private OSS                                    | source-map tests and OSS runbook                       |
+| Source-map overwrite/tamper          | Scoped immutable object keys, expected size/SHA-256 verification via API relay, private bucket               | source-map tests and object-storage runbook            |
 | Upload-token abuse                   | Hashed project-scoped tokens, upload/list only, no deletes, revocable, last-use shown                        | upload token auth tests                                |
 | Queue/database outage                | Acks-all before success, no offset commit before ClickHouse write, bounded retry/backpressure                | pipeline tests and failure runbooks                    |
 | Supply-chain/image compromise        | Locked Go/pnpm dependencies, CI vulnerability scans, non-root read-only containers, dropped capabilities     | CI and Helm render/lint                                |
@@ -37,9 +37,9 @@ Protected assets are tenant telemetry, user/session identifiers, project write k
 
 - An HTTP success from Ingest means Kafka durably acknowledged the envelope.
 - No API repository accepts a project ID without resolving the authenticated user's organization membership.
-- Secrets, session tokens and signed URLs are not logged or returned after their intended one-time display. Browser-public DSNs remain visible to authorized Project users.
+- Secrets, session tokens and one-time invitation/verification/reset tokens are not logged or returned after their intended one-time display. Browser-public DSNs remain visible to authorized Project users.
 - Redirects and DNS are revalidated for every webhook attempt; private, loopback, link-local and carrier-grade NAT addresses are rejected.
-- Destructive schema rollback, public OSS access and weakened Kafka durability are not automated recovery actions.
+- Destructive schema rollback, public object-storage bucket access and weakened Kafka durability are not automated recovery actions.
 
 ## Residual risks and response
 

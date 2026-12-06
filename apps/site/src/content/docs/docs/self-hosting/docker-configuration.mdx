@@ -24,7 +24,7 @@ docker compose --env-file deploy/compose/.env.production \
 | Variable              | Default                    | Purpose                                                                                                                                                                                                         |
 | --------------------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `OPENRUM_DOMAIN`      | none                       | Bare public hostname for this host, **without `https://` or a path** (for example `rum.example.com`). Caddy issues HTTPS for it and OpenRUM uses `https://<domain>` as its public base URL. Must point to this host. |
-| `OPENRUM_IMAGE`       | `openrum-production:local` | Shared application image tag used by API, Ingest, Consumer, Worker, Web, and migrations. The template value is only a placeholder; set a pinned release tag such as `ghcr.io/open-rum/openrum:0.1.0` or your versioned local build tag. |
+| `OPENRUM_IMAGE`       | `openrum-production:local` | Shared application image tag used by API, Ingest, Consumer, Worker, Web, and migrations. The template value is only a placeholder; set a pinned release tag such as `ghcr.io/open-rum/openrum:0.2.0` or your versioned local build tag. |
 | `POSTGRES_PASSWORD`   | none                       | Password for OpenRUM's PostgreSQL user.                                                                                                                                                                         |
 | `CLICKHOUSE_PASSWORD` | none                       | Password for OpenRUM's ClickHouse user.                                                                                                                                                                         |
 | `BOOTSTRAP_TOKEN`     | none                       | Proves you are allowed to create the first admin at `https://<domain>/setup`. Disables itself once the first user exists.                                                                                       |
@@ -33,12 +33,15 @@ Set both database passwords before the first start and treat them as fixed there
 
 ## Networking
 
-| Variable              | Default          | Purpose                                                                                                                                                            |
-| --------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `OPENRUM_EDGE_SUBNET` | `172.30.77.0/24` | Private Docker subnet shared by Caddy and the app services.                                                                                                        |
-| `OPENRUM_EDGE_IP`     | `172.30.77.10`   | Fixed address of Caddy inside that subnet, also passed to `INGEST_TRUSTED_PROXIES`. Ingest trusts forwarded client IP headers only from this address for rate limiting. |
+| Variable                 | Default                               | Purpose                                                                                                                                                                                                               |
+| ------------------------ | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OPENRUM_EDGE_SUBNET`    | `172.30.77.0/24`                      | Private Docker subnet shared by Caddy and the app services.                                                                                                                                                           |
+| `OPENRUM_EDGE_IP`        | `172.30.77.10`                        | Fixed address of Caddy inside that subnet.                                                                                                                                                                            |
+| `INGEST_TRUSTED_PROXIES` | `${OPENRUM_EDGE_IP}` (`172.30.77.10`) | Comma-separated proxy IPs or CIDRs whose `X-Forwarded-For` hops Ingest trusts for rate limiting. Leave empty to trust only the bundled Caddy; override with your full proxy chain behind Nginx, SLB, or Cloudflare.   |
+| `GEO_COUNTRY_HEADER`     | empty                                 | Optional country header injected by your edge (for example `CF-IPCountry`). Leave empty to skip country resolution (`ZZ`).                                                                                            |
+| `GEO_TRUSTED_PROXIES`    | empty                                 | Required whenever `GEO_COUNTRY_HEADER` is set: comma-separated IPs or CIDRs of the direct peer connecting to Ingest (for example `OPENRUM_EDGE_IP` or your host Nginx).                                               |
 
-Change these together, and only if the default subnet conflicts with your host network. If you replace Caddy with an external reverse proxy or cloud load balancer, verify that your proxy chain matches `INGEST_TRUSTED_PROXIES`.
+Change `OPENRUM_EDGE_SUBNET` and `OPENRUM_EDGE_IP` together only if the default subnet conflicts with your host network. If you place an external reverse proxy, CDN, or cloud load balancer in front of OpenRUM, see [Existing reverse proxy](/docs/self-hosting/reverse-proxy/).
 
 ## Throughput
 
@@ -75,7 +78,7 @@ The ratios must stay strictly ordered or services refuse to start: `hard-stop < 
 
 ## Source Map storage (optional)
 
-Source Map artifacts need object storage; core monitoring does not. **Leave this entire section empty if you do not upload Source Maps.** See [Object storage](/docs/self-hosting/object-storage/) for provider details, bucket setup, and credentials.
+Source Map artifacts need object storage; core monitoring does not. **Leave this entire section empty if you do not upload Source Maps.** See [Configure object storage](/docs/self-hosting/object-storage-setup/) for provider details, bucket setup, and credentials.
 
 | Variable                                     | Default | Purpose                                                                                                             |
 | -------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------- |
@@ -91,7 +94,7 @@ Source Map artifacts need object storage; core monitoring does not. **Leave this
 
 ## Outbound email / SMTP (optional)
 
-Used for member invitations, password resets, and other system emails; see [Email](/docs/self-hosting/email/). If you leave `SMTP_HOST` empty, you can also configure SMTP from the Console (**Settings → Email**) after enabling Console-managed secrets below. Once `SMTP_HOST` is set in this file, the Console displays the active environment configuration as read-only.
+Used for member invitations, password resets, open-registration verification, and test emails; see [Email](/docs/self-hosting/email/). If you leave `SMTP_HOST` empty, you can also configure SMTP from the Console (**System Settings → Email service**) after enabling Console-managed secrets below. Once `SMTP_HOST` is set in this file, the Console displays the active environment configuration as read-only.
 
 | Variable        | Default        | Purpose                                                                                                            |
 | --------------- | -------------- | ------------------------------------------------------------------------------------------------------------------ |
@@ -104,13 +107,22 @@ Used for member invitations, password resets, and other system emails; see [Emai
 
 ## Console-managed secrets (optional)
 
-By default, credentials for object storage, email, and alert channels come only from this file. Enable managed secrets to let admins save them in the Console instead. They are encrypted at rest with a master key kept outside the database.
+By default, credentials for object storage, email, alert channels, and external authentication providers (OAuth, OIDC, LDAP) are not stored in PostgreSQL. Enable managed secrets to let admins save them in the Console instead. They are encrypted at rest with a master key kept outside the database.
 
 | Variable                        | Default | Purpose                                                                                                                                                     |
 | ------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `OPENRUM_ALLOW_MANAGED_SECRETS` | `false` | Explicitly opts in to encrypted secrets managed from the Console.                                                                                           |
 | `OPENRUM_MASTER_KEY`            | empty   | Required when managed secrets are on: Base64 of exactly 32 random bytes. Generate with `openssl rand -base64 32` and store with `.env.production` outside PostgreSQL. |
 | `OPENRUM_MASTER_KEY_ID`         | `v1`    | Identifier for the active master key, used when rotating keys.                                                                                              |
+
+## Variables not forwarded by `production.compose.yml`
+
+`production.compose.yml` forwards every variable in the tables above, but does **not** pass through all variables listed in the [Configuration reference](/docs/reference/configuration/):
+
+- **Fixed or derived by Compose:** `APP_ENV` (`production`), `PUBLIC_BASE_URL` (`https://${OPENRUM_DOMAIN}`), `POSTGRES_DSN`, `CLICKHOUSE_DSN`, `KAFKA_BROKERS` (`kafka:19092`), `KAFKA_EVENT_TOPIC` (`rum-events-v1`), `REDIS_ADDR` (`redis:6379`), `INGEST_BASE_URL` (`http://ingest:8081/ingest`), `SHUTDOWN_TIMEOUT` (`45s`), and per-service `*_HTTP_ADDR` listen addresses.
+- **Not forwarded from `.env.production`:** instance retention defaults (`OPENRUM_DEFAULT_RAW_RETENTION_DAYS`, `OPENRUM_DEFAULT_AGGREGATE_RETENTION_DAYS`, `OPENRUM_DEFAULT_SOURCEMAP_RETENTION_DAYS` — configure them in **System Settings → Data lifecycle**, or lock them with a Compose override file) and legacy `OSS_*` / `OPENRUM_OSS_ENDPOINT_ALLOWLIST` aliases (use `OBJECT_STORAGE_*` and `OPENRUM_OBJECT_STORAGE_ENDPOINT_ALLOWLIST` instead).
+
+To override a fixed variable or one that is not forwarded without editing the tracked Compose file, pass a local override file with `-f deploy/compose/production.compose.yml -f deploy/compose/production.override.yml`.
 
 ## Applying changes
 

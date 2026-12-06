@@ -29,12 +29,12 @@ OpenRUM 运行在你自己管理的基础设施中。两种生产部署均处于
 | 你需要提供 | 集群、Ingress 与 HTTPS、PostgreSQL、ClickHouse（集群）、Kafka，可选 Redis | 一台装有 Docker 的 Linux 主机，以及指向它的域名     |
 | 数据服务   | 由你提供，在 Chart 之外                                                  | 随这套服务一起部署，在同一台主机上                  |
 | 故障边界   | 你的集群和你的数据服务                                                   | 这一台主机和它的磁盘：主机丢失需要从备份恢复        |
-| 镜像与 Chart | 已发布：拉取 Chart 和镜像，不需要构建                                  | 从发布标签的源码检出里自己构建镜像                  |
+| 镜像与 Chart | 已发布：拉取 Chart 和镜像，不需要构建                                  | 已发布镜像：直接拉取 `ghcr.io/open-rum/openrum`（也可按需从发行标签自构建） |
 | 从这里开始 | [部署准备](/zh/docs/getting-started/production-deployment/)              | [单机 Docker 生产部署](/zh/docs/self-hosting/docker-production/) |
 
 ## 已发布的内容
 
-当前版本是 `0.2.0`。应用镜像 `ghcr.io/open-rum/openrum:0.2.0`（提供 `linux/amd64` 和 `linux/arm64`）和版本为 `0.2.0` 的 Helm Chart `oci://ghcr.io/open-rum/charts/openrum` 都是公开的。Docker 路径从同一发布标签的源码检出里构建同一版本。发布说明见 [GitHub Releases](https://github.com/open-rum/openrum/releases)。
+当前版本是 `0.2.0`。应用镜像 `ghcr.io/open-rum/openrum:0.2.0`（提供 `linux/amd64` 和 `linux/arm64`）和版本为 `0.2.0` 的 Helm Chart `oci://ghcr.io/open-rum/charts/openrum` 都是公开的。Kubernetes/Helm 和单机 Docker 都可以直接拉取官方预构建镜像；只有在定制构建时才需要从发行标签源码本机构建。发布说明见 [GitHub Releases](https://github.com/open-rum/openrum/releases)。
 
 <Aside type="caution" title="不可用于真实流量">
   本地开发使用的 Compose 配置包含示例凭据，不要让它接入真实流量；请使用上面两条生产路径之一。
@@ -48,6 +48,8 @@ OpenRUM 运行在你自己管理的基础设施中。两种生产部署均处于
 
 **接入真实流量之前：**
 
+- 逐项核对[生产上线前检查清单](/zh/docs/self-hosting/go-live-checklist/)。
+- 如果前置已有 Nginx、Caddy、云 SLB 或 Cloudflare，阅读[前置已有反向代理](/zh/docs/self-hosting/reverse-proxy/)。
 - 用[容量与保留规划](/zh/docs/self-hosting/capacity/)确定规格。
 - 首次升级之前，配置[备份并完成一次恢复演练](/zh/docs/self-hosting/backup-restore/)。
 - 把 Ingest 暴露到公网之前，阅读[威胁模型](/zh/docs/self-hosting/security/threat-model/)。

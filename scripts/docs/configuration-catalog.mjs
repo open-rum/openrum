@@ -63,12 +63,12 @@ export const groups = [
     en: {
       title: "Email (SMTP)",
       intro:
-        "Optional outgoing mail for alerts and invitations. Set `SMTP_HOST` to configure it here, or leave it empty and use the Console (Settings, Email service). When the deployment sets it, the Console shows the server read-only.",
+        "Optional outgoing mail for invitations, password resets, open-registration verification and test emails. Set `SMTP_HOST` to configure it here, or leave it empty and use the Console (**System Settings → Email service**). When the deployment sets it, the Console shows the server read-only.",
     },
     zh: {
       title: "邮件（SMTP）",
       intro:
-        "可选，用于发送告警和邀请邮件。设置 `SMTP_HOST` 即在部署里配置；留空则可以在控制台（系统设置，邮件服务）里配置。部署里设置后，控制台只读显示。",
+        "可选，用于发送成员邀请、找回密码、开放注册邮箱验证和测试邮件。设置 `SMTP_HOST` 即在部署里配置；留空则可以在控制台（**系统设置 → 邮件服务**）里配置。部署里设置后，控制台只读显示。",
     },
   },
   {
@@ -76,11 +76,12 @@ export const groups = [
     en: {
       title: "Object storage",
       intro:
-        "Optional. Needed for Source Maps. The `OSS_*` variables are older names for the same settings and apply when the provider is `oss`.",
+        "Optional. Needed for Source Maps and uploaded profile pictures. The `OSS_*` variables are older names for the same settings and apply when the provider is `oss`.",
     },
     zh: {
       title: "对象存储",
-      intro: "可选，Source Map 需要。`OSS_*` 是同一组设置的旧名称，仅在 provider 为 `oss` 时生效。",
+      intro:
+        "可选，Source Map 与用户自定义头像上传需要。`OSS_*` 是同一组设置的旧名称，仅在 provider 为 `oss` 时生效。",
     },
   },
   {
@@ -88,11 +89,12 @@ export const groups = [
     en: {
       title: "Encrypted credentials",
       intro:
-        "Lets the Console store notification and storage credentials instead of the runtime Secret.",
+        "Lets the Console encrypt and store credentials for notification channels, object storage, SMTP email, and external authentication providers (OAuth, OIDC, LDAP) in PostgreSQL instead of the runtime Secret.",
     },
     zh: {
       title: "加密凭据",
-      intro: "让控制台自己保存通知和存储凭据，而不是放在运行时 Secret 里。",
+      intro:
+        "让控制台把通知渠道、对象存储、SMTP 邮件与外部认证提供商（OAuth、OIDC、LDAP）的凭据加密保存在 PostgreSQL 中，而不是全部放在运行时 Secret 里。",
     },
   },
   {
@@ -160,8 +162,12 @@ export const variables = [
     name: "CLICKHOUSE_DSN",
     group: "datastores",
     default: "—",
-    en: "ClickHouse connection string for events and aggregates, for example `clickhouse://user:password@host:9000/openrum`.",
-    zh: "事件与聚合结果使用的 ClickHouse 连接串，例如 `clickhouse://user:password@host:9000/openrum`。",
+    required: {
+      en: "`api`, `consumer`, `worker`, and `ingest` when `OPENRUM_STORAGE_PRESSURE_GUARD_ENABLED=true`",
+      zh: "`api`、`consumer`、`worker`，以及启用 `OPENRUM_STORAGE_PRESSURE_GUARD_ENABLED=true` 时的 `ingest`",
+    },
+    en: "ClickHouse connection string for events, aggregates and (on `ingest` when the storage-pressure guard is enabled) disk-capacity probes, for example `clickhouse://user:password@host:9000/openrum`.",
+    zh: "事件、聚合结果以及（启用存储压力保护时供 `ingest` 读取）磁盘容量探测使用的 ClickHouse 连接串，例如 `clickhouse://user:password@host:9000/openrum`。",
   },
   {
     name: "KAFKA_BROKERS",
@@ -188,8 +194,8 @@ export const variables = [
     name: "REDIS_ADDR",
     group: "datastores",
     default: "—",
-    en: "Redis address (`host:port`) for quotas, status and caches.",
-    zh: "Redis 地址（`host:port`），用于配额、状态和缓存。",
+    en: "Redis address (`host:port`) for quotas, status and caches. Optional on `worker`, where it publishes the worker liveness heartbeat read by the Console.",
+    zh: "Redis 地址（`host:port`），用于配额、状态和缓存。在 `worker` 上为可选配置，用于写入供控制台展示的 Worker 心跳。",
   },
   // ---- listen and shutdown
   {
@@ -417,6 +423,14 @@ export const variables = [
     zh: "`s3` provider 的 Secret Key。需与 `AWS_ACCESS_KEY_ID` 同时设置。",
   },
   {
+    name: "AWS_SESSION_TOKEN",
+    group: "storage",
+    default: "empty",
+    zhDefault: "空",
+    en: "Optional temporary session token read by the AWS SDK v2 environment credential chain when using temporary S3 credentials (for example STS) alongside `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`.",
+    zh: "可选，使用 S3 临时凭证（例如 STS）时由 AWS SDK v2 默认环境凭证链读取的会话令牌，需与 `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY` 搭配使用。",
+  },
+  {
     name: "OSS_ACCESS_KEY_ID",
     group: "storage",
     default: "—",
@@ -471,8 +485,8 @@ export const variables = [
     group: "secrets",
     default: "—",
     required: { en: "With managed credentials", zh: "启用托管凭据时" },
-    en: "Base64 of exactly 32 bytes, for example from `openssl rand -base64 32`. Never stored in PostgreSQL; back it up securely, because encrypted credentials cannot be read without it.",
-    zh: "恰好 32 字节的 Base64 值，例如 `openssl rand -base64 32` 的输出。绝不存入 PostgreSQL；请妥善备份，丢失后已加密的凭据无法读取。",
+    en: "Base64 of exactly 32 bytes, for example from `openssl rand -base64 32`. Encrypts Console-managed credentials for notification channels, object storage, SMTP email, and external authentication providers (OAuth, OIDC, LDAP). Never stored in PostgreSQL; back it up securely, because encrypted credentials cannot be read without it.",
+    zh: "恰好 32 字节的 Base64 值，例如 `openssl rand -base64 32` 的输出。用于加密控制台托管的通知渠道、对象存储、SMTP 邮件以及外部认证提供商（OAuth、OIDC、LDAP）凭据。绝不存入 PostgreSQL；请妥善备份，丢失后已加密的凭据无法读取。",
   },
   {
     name: "OPENRUM_MASTER_KEY_ID",

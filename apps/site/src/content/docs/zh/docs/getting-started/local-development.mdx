@@ -154,6 +154,7 @@ pnpm openrum restart api
 | `pnpm openrum stop`           | 停止全部服务，保留容器及其数据                 |
 | `pnpm openrum down`           | 删除容器，保留卷                               |
 | `pnpm openrum reset`          | 删除容器并删除所有本地数据库，执行前会确认     |
+| `pnpm openrum reset-password` | 重置本地管理员密码（支持 `--list-admins` 与 `--email`） |
 
 `openrum` 脚本运行的是 `go run ./cmd/openrum`，所以每个命令（包括 `up`）都要求安装 Go。命令还需要带 Compose v2 的 Docker 和正在运行的 Docker 守护进程，`dev` 另外需要 `pnpm` 在路径里，用于宿主机上的控制台。`pnpm openrum help` 会打印同样的列表。底层的 Compose 命令仍然可以通过 `deploy/compose/docker-compose.yml` 使用；`openrum` 补上的是 Compose 表达不了的部分：等待就绪、监管宿主机那一半，以及推导两部分必须一致的端口和凭据。
 
@@ -185,7 +186,7 @@ AWS_ACCESS_KEY_ID=...
 AWS_SECRET_ACCESS_KEY=...
 ```
 
-生产环境的自定义端点必须使用 HTTPS，并把精确的主机名加入 `OPENRUM_OBJECT_STORAGE_ENDPOINT_ALLOWLIST`。Amazon S3 可以不填端点，使用地域默认值。优先使用工作负载角色，而不是静态密钥。详情见[对象存储](/zh/docs/self-hosting/object-storage/)。
+生产环境的自定义端点必须使用 HTTPS，并把精确的主机名加入 `OPENRUM_OBJECT_STORAGE_ENDPOINT_ALLOWLIST`。Amazon S3 可以不填端点，使用地域默认值。优先使用工作负载角色，而不是静态密钥。配置步骤见[配置对象存储](/zh/docs/self-hosting/object-storage-setup/)。
 
 ## 检查你的改动
 

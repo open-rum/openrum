@@ -29,8 +29,16 @@ Console API 由 Session Cookie、CSRF 和 RBAC 保护。Project ID 本身不是�
 
 ## 健康检查
 
+各 Go 服务在各自内部端口暴露 `/health/live` 与 `/health/ready`（`api:8080`、`ingest:8081`、`consumer:8082`、`worker:8083`）。注意：`http://127.0.0.1:4173/health/ready` 由 Console Web Nginx 容器直接响应，仅表示 Web Nginx 就绪，不会探测 API 或后端数据库。
+
+检查 API 就绪请直接请求 `api:8080/health/ready`：
+
 ```sh
-curl --fail http://127.0.0.1:4173/health/ready
+# 本地 Compose（在 api 容器内检查）
+docker compose -f deploy/compose/docker-compose.yml exec api wget -qO- http://127.0.0.1:8080/health/ready
+
+# 源码开发模式（`pnpm openrum dev`，api 监听宿主机 8080 端口）
+curl --fail http://127.0.0.1:8080/health/ready
 ```
 
 Alpha API 在首个稳定 Release 前可能变化；优先使用 Browser SDK 和文档化的 Console 流程。

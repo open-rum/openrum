@@ -29,11 +29,11 @@ Where each service finds PostgreSQL, ClickHouse, Kafka and Redis.
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
 | `POSTGRES_DSN` | All services | — | PostgreSQL connection string for the control plane (accounts, Projects, rules). URL-encode special characters in the password. |
-| `CLICKHOUSE_DSN` | `api`, `consumer`, `worker` | — | ClickHouse connection string for events and aggregates, for example `clickhouse://user:password@host:9000/openrum`. |
+| `CLICKHOUSE_DSN` | `api`, `consumer`, `worker`, and `ingest` when `OPENRUM_STORAGE_PRESSURE_GUARD_ENABLED=true` | — | ClickHouse connection string for events, aggregates and (on `ingest` when the storage-pressure guard is enabled) disk-capacity probes, for example `clickhouse://user:password@host:9000/openrum`. |
 | `KAFKA_BROKERS` | `api`, `ingest`, `consumer` | — | Comma-separated Kafka broker addresses, reachable from the service. |
 | `KAFKA_EVENT_TOPIC` | No | `rum-events-v1` | Topic that carries accepted events from Ingest to Consumer. |
 | `OPENRUM_KAFKA_RETENTION_DURATION` | No | `168h` | The retention you configured on the Kafka event topic, at least `1h`. Used to estimate how much time Consumer has left to drain a backlog. |
-| `REDIS_ADDR` | `api`, `ingest`, `consumer` | — | Redis address (`host:port`) for quotas, status and caches. |
+| `REDIS_ADDR` | `api`, `ingest`, `consumer` | — | Redis address (`host:port`) for quotas, status and caches. Optional on `worker`, where it publishes the worker liveness heartbeat read by the Console. |
 
 ## Listening and shutdown
 
@@ -79,7 +79,7 @@ Instance defaults for how long data is kept. An Administrator can change an unlo
 
 ## Email (SMTP)
 
-Optional outgoing mail for alerts and invitations. Set `SMTP_HOST` to configure it here, or leave it empty and use the Console (Settings, Email service). When the deployment sets it, the Console shows the server read-only.
+Optional outgoing mail for invitations, password resets, open-registration verification and test emails. Set `SMTP_HOST` to configure it here, or leave it empty and use the Console (**System Settings → Email service**). When the deployment sets it, the Console shows the server read-only.
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
@@ -92,7 +92,7 @@ Optional outgoing mail for alerts and invitations. Set `SMTP_HOST` to configure 
 
 ## Object storage
 
-Optional. Needed for Source Maps. The `OSS_*` variables are older names for the same settings and apply when the provider is `oss`.
+Optional. Needed for Source Maps and uploaded profile pictures. The `OSS_*` variables are older names for the same settings and apply when the provider is `oss`.
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
@@ -105,6 +105,7 @@ Optional. Needed for Source Maps. The `OSS_*` variables are older names for the 
 | `OPENRUM_OSS_ENDPOINT_ALLOWLIST` | No | empty | Older name of `OPENRUM_OBJECT_STORAGE_ENDPOINT_ALLOWLIST`; the new name wins when both are set. |
 | `AWS_ACCESS_KEY_ID` | No | — | Access key for the `s3` provider. Set it together with `AWS_SECRET_ACCESS_KEY`. When both are empty, the runtime's IAM role is used. |
 | `AWS_SECRET_ACCESS_KEY` | No | — | Secret key for the `s3` provider. Set it together with `AWS_ACCESS_KEY_ID`. |
+| `AWS_SESSION_TOKEN` | No | empty | Optional temporary session token read by the AWS SDK v2 environment credential chain when using temporary S3 credentials (for example STS) alongside `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. |
 | `OSS_ACCESS_KEY_ID` | No | — | Access key for the `oss` provider. Set it together with `OSS_ACCESS_KEY_SECRET`. When both are empty, the runtime's RAM role is used. |
 | `OSS_ACCESS_KEY_SECRET` | No | — | Secret key for the `oss` provider. Set it together with `OSS_ACCESS_KEY_ID`. |
 | `OSS_BUCKET` | No | — | Older name of `OBJECT_STORAGE_BUCKET`, used when the provider is `oss`. Setting any `OSS_*` location variable selects `oss` automatically. |
@@ -114,12 +115,12 @@ Optional. Needed for Source Maps. The `OSS_*` variables are older names for the 
 
 ## Encrypted credentials
 
-Lets the Console store notification and storage credentials instead of the runtime Secret.
+Lets the Console encrypt and store credentials for notification channels, object storage, SMTP email, and external authentication providers (OAuth, OIDC, LDAP) in PostgreSQL instead of the runtime Secret.
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
 | `OPENRUM_ALLOW_MANAGED_SECRETS` | No | `false` | Set to `true` to let the Console store credentials encrypted in PostgreSQL. Requires `OPENRUM_MASTER_KEY`. |
-| `OPENRUM_MASTER_KEY` | With managed credentials | — | Base64 of exactly 32 bytes, for example from `openssl rand -base64 32`. Never stored in PostgreSQL; back it up securely, because encrypted credentials cannot be read without it. |
+| `OPENRUM_MASTER_KEY` | With managed credentials | — | Base64 of exactly 32 bytes, for example from `openssl rand -base64 32`. Encrypts Console-managed credentials for notification channels, object storage, SMTP email, and external authentication providers (OAuth, OIDC, LDAP). Never stored in PostgreSQL; back it up securely, because encrypted credentials cannot be read without it. |
 | `OPENRUM_MASTER_KEY_ID` | No | `v1` | Label stored with each encrypted value to tell key generations apart, up to 32 characters. |
 
 ## Storage pressure guard

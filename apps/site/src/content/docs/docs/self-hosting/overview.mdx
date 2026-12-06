@@ -29,12 +29,12 @@ OpenRUM runs on infrastructure you control. Both production paths are available 
 | You provide        | Cluster, Ingress and HTTPS, PostgreSQL, ClickHouse (clustered), Kafka, optionally Redis | A Linux host with Docker, and a domain that points at it                |
 | Data services      | Yours, outside the chart                                                             | Bundled in the stack, on the same host                                  |
 | Failure boundary   | Your cluster and your data services                                                  | The one host and its disk: a lost host needs a restore                  |
-| Image and chart    | Published: pull the chart and the image, build nothing                               | You build the image from a checkout of a release tag                    |
+| Image and chart    | Published: pull the chart and the image, build nothing                               | Published image: pull `ghcr.io/open-rum/openrum` (or build from a release tag) |
 | Start with         | [Deployment preparation](/docs/getting-started/production-deployment/)               | [Single-host Docker production](/docs/self-hosting/docker-production/)  |
 
 ## What is released
 
-The current release is `0.2.0`. The application image `ghcr.io/open-rum/openrum:0.2.0` (for `linux/amd64` and `linux/arm64`) and the Helm chart `oci://ghcr.io/open-rum/charts/openrum` at version `0.2.0` are public. The Docker path builds the same release from a checkout of its tag. Release notes are on [GitHub Releases](https://github.com/open-rum/openrum/releases).
+The current release is `0.2.0`. The application image `ghcr.io/open-rum/openrum:0.2.0` (for `linux/amd64` and `linux/arm64`) and the Helm chart `oci://ghcr.io/open-rum/charts/openrum` at version `0.2.0` are public. Both Kubernetes/Helm and single-host Docker can pull the published image directly; building locally from a release tag checkout is only needed for custom builds. Release notes are on [GitHub Releases](https://github.com/open-rum/openrum/releases).
 
 <Aside type="caution" title="Not for real traffic">
   The Compose stack used for local development uses example credentials. Never
@@ -49,6 +49,8 @@ Self-hosting means your team owns the domain and HTTPS, credentials, capacity, s
 
 **Before accepting real traffic:**
 
+- Complete the [Production go-live checklist](/docs/self-hosting/go-live-checklist/).
+- If OpenRUM sits behind Nginx, Caddy, a cloud load balancer or Cloudflare, follow the [Existing reverse proxy guide](/docs/self-hosting/reverse-proxy/).
 - Size the Instance with [capacity and retention](/docs/self-hosting/capacity/).
 - Set up [backups and complete a tested restore](/docs/self-hosting/backup-restore/) before the first upgrade.
 - Read the [threat model](/docs/self-hosting/security/threat-model/) before exposing Ingest to the internet.

@@ -23,17 +23,17 @@ This path runs OpenRUM and all four data services on **one Linux server**. It is
    **Done when:** `docker info`, `docker compose version`, and DNS resolution all succeed, and nothing else listens on `80` or `443`. Automatic certificate issuance requires public reachability; see Caddy's [HTTPS prerequisites](https://caddyserver.com/docs/quick-starts/https).
 
    <Aside type="note" title="Behind an existing reverse proxy, cloud load balancer, or private network?">
-     If traffic terminates TLS at Cloudflare, a cloud load balancer, or an existing host Nginx, or if the server cannot receive public traffic on ports `80`/`443`, Caddy's automatic ACME issuance will fail. In those setups, terminate HTTPS with your edge proxy or private certificates and point `INGEST_TRUSTED_PROXIES` at the proxy forwarding client traffic; see [Docker configuration](/docs/self-hosting/docker-configuration/).
+     If traffic terminates TLS at Cloudflare, a cloud load balancer, or an existing host Nginx, or if the server cannot receive public traffic on ports `80`/`443`, Caddy's automatic ACME issuance will fail. In those setups, follow [Existing reverse proxy](/docs/self-hosting/reverse-proxy/) to terminate HTTPS at your edge and configure `INGEST_TRUSTED_PROXIES` (and optionally `GEO_COUNTRY_HEADER` / `GEO_TRUSTED_PROXIES`) in `.env.production`.
    </Aside>
 
 1. ## Pin a release and set secrets
 
-   Clone the repository and check out a reviewed release tag (for example `v0.1.0`) rather than deploying a moving branch:
+   Clone the repository and check out a reviewed release tag (for example `v0.2.0`) rather than deploying a moving branch:
 
    ```sh
    git clone https://github.com/open-rum/openrum.git
    cd openrum
-   git checkout v0.1.0
+   git checkout v0.2.0
    ```
 
    Copy the environment template and restrict permissions:
@@ -54,11 +54,11 @@ This path runs OpenRUM and all four data services on **one Linux server**. It is
    Also set the remaining two required values in `deploy/compose/.env.production`:
 
    - `OPENRUM_DOMAIN`: the bare public hostname, **without `https://` or a trailing path** (for example `rum.example.com`).
-   - `OPENRUM_IMAGE`: the application image tag to run. Set `ghcr.io/open-rum/openrum:0.1.0` when pulling the official published image for that release, or a versioned local tag such as `openrum-production:0.1.0` when building from source.
+   - `OPENRUM_IMAGE`: the application image tag to run. Set `ghcr.io/open-rum/openrum:0.2.0` when pulling the official published image for that release, or a versioned local tag such as `openrum-production:0.2.0` when building from source.
 
    Hex passwords avoid URL-encoding issues inside PostgreSQL and ClickHouse connection strings. Never commit or share this file, and store an encrypted copy separately from your Docker volumes.
 
-   If the default subnet `172.30.77.0/24` conflicts with your host network, change `OPENRUM_EDGE_SUBNET` and `OPENRUM_EDGE_IP` inside that subnet together. Ingest only trusts client IP headers from that Caddy address for rate limiting.
+   If the default subnet `172.30.77.0/24` conflicts with your host network, change `OPENRUM_EDGE_SUBNET` and `OPENRUM_EDGE_IP` inside that subnet together. By default `INGEST_TRUSTED_PROXIES` falls back to `OPENRUM_EDGE_IP`; override `INGEST_TRUSTED_PROXIES` in `.env.production` if an external reverse proxy, CDN, or load balancer sits in front of Caddy.
 
    Every other variable has a default; see [Docker configuration](/docs/self-hosting/docker-configuration/) for the full reference (including optional SMTP email, Source Map object storage, managed secrets, and storage-pressure protection).
 
@@ -71,7 +71,7 @@ This path runs OpenRUM and all four data services on **one Linux server**. It is
        Each release publishes a multi-architecture (`linux/amd64` and `linux/arm64`) image so you do not have to compile the frontend and Go binaries on your production server. Match the exact tag in `.env.production`:
 
        ```sh
-       docker pull ghcr.io/open-rum/openrum:0.1.0
+       docker pull ghcr.io/open-rum/openrum:0.2.0
        ```
      </TabItem>
      <TabItem label="Build locally from source">
@@ -79,7 +79,7 @@ This path runs OpenRUM and all four data services on **one Linux server**. It is
 
        ```sh
        docker compose --env-file deploy/compose/.env.production \
-         -f deploy/compose/production.compose.yml build --build-arg VERSION=0.1.0 migrate
+         -f deploy/compose/production.compose.yml build --build-arg VERSION=0.2.0 migrate
        ```
      </TabItem>
    </Tabs>
@@ -90,6 +90,8 @@ This path runs OpenRUM and all four data services on **one Linux server**. It is
    docker compose --env-file deploy/compose/.env.production \
      -f deploy/compose/production.compose.yml config --quiet
    ```
+
+   Caddy (`deploy/compose/production.Caddyfile`) terminates TLS and forwards `/api/*` and `/sdk/*` to `api:8080`, `/ingest/*` to `ingest:8081`, and all other paths to `web:8080`.
 
 1. ## Start and verify
 
@@ -124,9 +126,9 @@ This path runs OpenRUM and all four data services on **one Linux server**. It is
 
    Open `https://<your-domain>/setup` and submit your organization, admin details, and `BOOTSTRAP_TOKEN` from `.env.production`. Creating the first user permanently disables the setup route. Create a project, allow your app origin, configure your SDK with the project DSN, and confirm a test event in the Console. The production stack creates **no** demo user or seeded data.
 
-   If you later want to configure SMTP email, Source Map object storage, or alert channel credentials directly inside the Console, enable `OPENRUM_ALLOW_MANAGED_SECRETS=true` and set `OPENRUM_MASTER_KEY` in `.env.production`; see [Docker configuration](/docs/self-hosting/docker-configuration/).
+   If you later want to configure notification channels, Source Map object storage, SMTP email, or external authentication providers (OAuth/OIDC/LDAP) directly inside the Console, enable `OPENRUM_ALLOW_MANAGED_SECRETS=true` and set `OPENRUM_MASTER_KEY` in `.env.production`; see [Docker configuration](/docs/self-hosting/docker-configuration/).
 
-   Complete a [backup and restore drill](/docs/self-hosting/docker-operations/) on a replacement host and put storage-pressure and Kafka lag monitoring in place before sending production traffic.
+   Complete the [Production go-live checklist](/docs/self-hosting/go-live-checklist/) and a [backup and restore drill](/docs/self-hosting/docker-operations/) on a replacement host before sending production traffic.
 
 </Steps>
 

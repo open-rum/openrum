@@ -20,11 +20,13 @@ description: 运维用于 Source Map Artifact 的可选 OSS 或 S3 兼容存储�
 
 ## 恢复与验证
 
-上传带预期 SHA-256 元数据的 Canary，通过 Worker 路径读取后只删除该 Key。逐步恢复 Worker，
-验证队列 Artifact Finalize，并确认一个已知压缩栈映射到预期源码。健康保持 30 分钟后关闭事故。
+1. 上传带预期 SHA-256 元数据的 Canary 对象，通过 Worker 路径执行 HEAD/读取校验，然后只删除该精确 Canary Key。
+2. 逐步恢复 Worker，验证队列中的 Artifact 完成 Finalize，并确认一个已知压缩堆栈映射到预期源码。
+3. 核对故障窗口内 PostgreSQL 中的 Artifact 记录与对象存储 Key；重试缺失上传，隔离校验和不匹配的对象。
+   故障期间读取不到 Source Map 的事件不会被保存为永久失败，Worker 会在之后的轮次重试。对受影响的 Release 重新运行 CI 上传是安全的：相同文件会被跳过，新变为可用的 Artifact 会重新还原近 7 天内未还原的错误。
+4. 供应商健康状态与符号化成功率保持正常 30 分钟后关闭事故。
 
-故障期间读取不到 Source Map 的事件不会被保存为永久失败，Worker 会在之后的轮次重试。对受影响的
-Release 重新运行 CI 上传是安全的：相同文件会被跳过，新变为可用的 Artifact 会重新还原近 7 天内未还原的错误。
+如怀疑密钥泄露、出现异常对象删除/覆盖、校验和不匹配、区域级故障或无法满足 24 小时删除承诺，立即升级处理。
 
 ## 供应商与凭据配置
 
@@ -36,12 +38,10 @@ Release 重新运行 CI 上传是安全的：相同文件会被跳过，新变�
 - **权限：** 凭证必须能在该 Bucket 中写入和读取对象（OSS 为 `oss:PutObject`、`oss:GetObject`；S3 为 `s3:PutObject`、`s3:GetObject`）。写入权限同时涵盖大于 8 MiB 的 Source Map 使用的原生分片上传（创建、上传分片、完成）；上传过程不会写入临时分片对象，因此上传成功不需要删除权限。
 - **取消分片上传权限**（`oss:AbortMultipartUpload` / `s3:AbortMultipartUpload`）建议授予，它与删除权限相互独立。OpenRUM 在替换未完成的上传、以及 Worker 清扫超过 24 小时仍未完成的上传时使用它。没有它时连接测试会通过并给出警告，Worker 会记录被拒绝的取消操作并继续清扫，中断上传的分片会留在存储桶中，直到针对未完成分片上传的生命周期规则将其清除。
 - **删除权限**（`oss:DeleteObject` / `s3:DeleteObject`）是可选的，只影响删除 Artifact、Release 或项目时清理已完成的正式 Source Map（以及删除校验失败的文件）。没有它时上传和堆栈还原正常，连接测试会通过并给出警告，Console 会提示删除受限；在 OpenRUM 中删除 Artifact、Release 或项目仍会完成，但存储桶中的文件会保留，需要自行清理或配置生命周期规则。校验失败的文件会被标记为失败、不会被使用；无法删除时会在日志中记录其对象键。连接测试写入的测试文件也可能留在 `openrum-diagnostics/connectivity/` 下。
-- S3 / MinIO 与 OSS 的最小权限策略示例见[对象存储配置](/zh/docs/self-hosting/object-storage-setup/)。
+- S3 / MinIO 与 OSS 的最小权限策略示例见[配置对象存储](/zh/docs/self-hosting/object-storage-setup/)。
 - 生产自定义 Endpoint 必须使用 HTTPS，且 Host 精确列入 `OPENRUM_OBJECT_STORAGE_ENDPOINT_ALLOWLIST`，防止管理探测成为 SSRF 入口。Console 托管模式中填写的 Endpoint 同样受此约束：不在 Allowlist 中的托管 Endpoint 会在探测发出任何请求前被拒绝。
 
-Console 托管凭据模式还需要 `OPENRUM_ALLOW_MANAGED_SECRETS=true`，以及外部提供、Base64 编码的
-32 字节 `OPENRUM_MASTER_KEY`。可用 `openssl rand -base64 32` 生成。Helm 路径将其存入 Kubernetes Secret
-或外部 Secret Manager；[单机 Docker 路径](/zh/docs/self-hosting/docker-production/)则保存在权限为 `600` 的私有 `.env.production` 和加密的异机备份中。Console 不会返回 Secret，随机对象写入和读取成功后才保存 AEAD 信封；删除被拒绝不会阻止保存，这一限制会随配置一起保存，所有副本都会显示警告。
+Console 托管凭据模式还需要 `OPENRUM_ALLOW_MANAGED_SECRETS=true`，以及外部提供、Base64 编码的 32 字节 `OPENRUM_MASTER_KEY`。可用 `openssl rand -base64 32` 生成。Helm 路径将其存入 Kubernetes Secret 或外部 Secret Manager；[单机 Docker 路径](/zh/docs/self-hosting/docker-production/)则保存在权限为 `600` 的私有 `.env.production` 和加密的异机备份中。轮换信封主密钥时设置 `OPENRUM_MASTER_KEY_ID`。Console 不会返回 Secret，随机对象写入和读取成功后才保存 AEAD 信封；删除被拒绝不会阻止保存，这一限制会随配置一起保存，所有副本都会显示警告。
 
 轮换前需由 Instance Owner 在五分钟内重新认证。探测或数据库写入失败不会切换当前存储客户端；加密写入成功后才切换到新客户端，且不会保留旧的明文凭据作为回滚值。
 

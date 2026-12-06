@@ -36,13 +36,14 @@ Only `POSTGRES_DSN` and `CLICKHOUSE_DSN` are mandatory. Every other key is mount
 | `POSTGRES_DSN` | Yes | Control-plane database |
 | `CLICKHOUSE_DSN` | Yes | Event storage |
 | `BOOTSTRAP_TOKEN` | Strongly recommended | Authorises first-administrator creation |
-| `OSS_ACCESS_KEY_ID`, `OSS_ACCESS_KEY_SECRET` | Only for Alibaba OSS | Source Map Artifact storage |
-| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` | Only for S3-compatible storage | Source Map Artifact storage |
-| `OPENRUM_MASTER_KEY` | Only with managed secrets | Encrypts stored notification-channel credentials |
+| `OSS_ACCESS_KEY_ID`, `OSS_ACCESS_KEY_SECRET` | Only for Alibaba OSS | Source Map Artifact and avatar storage |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` | Only for S3-compatible storage | Source Map Artifact and avatar storage |
+| `SMTP_PASSWORD` | Only with deployment SMTP (`config.smtp.host` + `username`) | Password or app-specific password for outbound SMTP mail |
+| `OPENRUM_MASTER_KEY` | Only with managed secrets | Encrypts Console-managed credentials for notification channels, object storage, SMTP email, and external authentication providers (OAuth, OIDC, LDAP) |
 
 Key names are configurable under `config.secretKeys` if your secret manager imposes its own naming.
 
-`OPENRUM_MASTER_KEY` must be base64 for **exactly 32 bytes**; anything else is rejected at startup rather than ignored. It is only read when `config.managedSecrets.enabled` is `true`, and without it the Console returns `503 MANAGED_SECRETS_REQUIRED` when someone tries to save a notification channel.
+`OPENRUM_MASTER_KEY` must be base64 for **exactly 32 bytes**; anything else is rejected at startup rather than ignored. It is only read when `config.managedSecrets.enabled` is `true`, and without it the Console returns `503 MANAGED_SECRETS_REQUIRED` when an admin tries to save Console-managed credentials (notification channels, object storage, SMTP, or external authentication providers).
 
 ## Values
 
@@ -92,7 +93,7 @@ kubectl -n openrum logs -l app.kubernetes.io/component=migration --tail=-1
 
 `helm test` runs a smoke-test pod that requests the liveness endpoint of `api`, `ingest` and `web` through their Services, which confirms in-cluster routing rather than just pod readiness.
 
-Each service exposes `/health/ready` and `/health/live`; `web` also answers both plus a `/metrics` stub from its nginx front end. Readiness is polled every 2 seconds, liveness every 20, and a startup probe allows 30 failures at 2-second intervals — about a minute for a cold start before the kubelet gives up.
+Each Go service (`api`, `ingest`, `consumer`, `worker`) exposes `/health/ready`, `/health/live` and `/metrics`, and the chart probes them at `/health/ready` and `/health/live`. The `web` container's nginx also answers `/health/ready`, `/health/live` and a `/metrics` stub, while the chart configures `web`'s readiness, liveness and startup probes against `/` by default (`services.web.readyPath` / `livePath`). Readiness is polled every 2 seconds, liveness every 20, and a startup probe allows 30 failures at 2-second intervals — about a minute for a cold start before the kubelet gives up.
 
 ## The first administrator
 
@@ -112,7 +113,7 @@ With a token set, the request must carry it in the `X-OpenRUM-Bootstrap-Token` h
 | 5 Services | Port `80` forwarding to each container's port |
 | Redis StatefulSet, Service and NetworkPolicy | Only with `redis.mode: bundled` |
 | 1 ConfigMap | Non-secret environment; its checksum is a pod annotation |
-| 1 Ingress | Single host, three path rules |
+| 1 Ingress | Single host, four path rules |
 | 3 HorizontalPodAutoscaler resources | `api`, `ingest`, `web` only |
 | PodDisruptionBudgets | Only for services with more than one replica |
 | Migration Job | Per release revision, as an install/upgrade hook |
@@ -122,15 +123,16 @@ Because the ConfigMap checksum is annotated onto every pod template, changing a 
 
 ## Routing and TLS
 
-The Ingress publishes one host with three prefix rules, in this order of specificity:
+The Ingress publishes one host with four prefix rules, in this order of specificity:
 
 | Path | Service |
 | --- | --- |
 | `/api` | `api` |
+| `/sdk` | `api` (versioned Browser SDK script) |
 | `/ingest` | `ingest` |
 | `/` | `web` (Console) |
 
-Browser SDK traffic therefore posts to `https://<host>/ingest`, and the Console and SDK share the origin in `publicBaseURL`.
+Browser SDK traffic therefore posts to `https://<host>/ingest`, script-tag installations fetch `/sdk/browser/<version>/openrum.min.js` from `api`, and the Console and SDK share the origin in `publicBaseURL`. If an external CDN or reverse proxy sits in front of the Ingress, see [Existing reverse proxy](/docs/self-hosting/reverse-proxy/).
 
 **TLS is not configured by default.** `ingress.tls` is an empty list, and the chart neither requests nor references a certificate. Terminate TLS at the ingress by populating `ingress.tls` with a Secret you manage, and add issuer annotations under `ingress.annotations` if you use an automated certificate controller. Leaving this empty while `appEnv` is `production` produces an Instance that advertises an HTTPS base URL over a plaintext listener.
 
@@ -140,7 +142,7 @@ Autoscaling is enabled by default for `api` (2–8), `ingest` (3–20) and `web`
 
 `consumer` and `worker` are deliberately not autoscaled. Consumer throughput is bounded by Kafka partitions and ClickHouse insert pressure, so scale it against measured lag rather than CPU — see [Kafka](/docs/self-hosting/kafka/).
 
-`worker` ships one replica because its two jobs scale differently. Alert evaluation is leader-elected with `pg_try_advisory_lock`, so only one replica ever evaluates rules and the rest idle. Project deletion claims work with `FOR UPDATE SKIP LOCKED`, so that part does spread across replicas. Adding workers therefore buys deletion throughput and failover, not faster alerting.
+`worker` ships one replica because its eight background job loops scale differently. Alert evaluation is leader-elected with `pg_try_advisory_lock`, so only one replica evaluates alert rules at a time and the rest idle on that loop. Queue-backed loops (Source Map mapping, late-upload remapping, expired upload cleanup, retention cleanup, emergency cleanup, project deletion and data purge) coordinate through PostgreSQL and ClickHouse, so adding workers buys job throughput and failover, not faster alert evaluation.
 
 Two consequences of how the chart is written are worth knowing:
 
@@ -172,7 +174,7 @@ config:
 
 These are real gaps, not oversights to work around silently:
 
-- **No arbitrary environment variables.** The ConfigMap template has a fixed key list, so settings the binaries support but the chart does not render — `SHUTDOWN_TIMEOUT`, `INGEST_BASE_URL` — cannot be set through values. Setting them requires patching the ConfigMap or extending the template.
+- **No arbitrary environment variables.** The ConfigMap template renders a fixed key list, so variables the binaries support but the chart does not expose — `SHUTDOWN_TIMEOUT` (default `10s`), `INGEST_BASE_URL` (development-only), `OPENRUM_CONSUMER_WORKERS` (default `4`), `OPENRUM_CONSUMER_FLUSH_INTERVAL` (default `10ms`), the instance retention-default locks (`OPENRUM_DEFAULT_RAW_RETENTION_DAYS`, `OPENRUM_DEFAULT_AGGREGATE_RETENTION_DAYS`, `OPENRUM_DEFAULT_SOURCEMAP_RETENTION_DAYS` — adjustable in **System Settings → Data lifecycle** instead), and legacy `OSS_*` / `OPENRUM_OSS_ENDPOINT_ALLOWLIST` aliases — cannot be set through values. Setting them requires patching the ConfigMap or extending the template.
 - **`services.web.port` is not really configurable.** The chart wires it to the container port and probes, but the Console's nginx configuration hard-codes `listen 8080`. Changing it leaves the pod permanently unready.
 - **Only Redis can be bundled.** PostgreSQL, ClickHouse and Kafka hold data that must survive, so the chart does not run them. The bundled Redis is a single instance, not a highly available one.
 - **Monitoring integration is opt-in and needs the Prometheus Operator.** `serviceMonitor` and `prometheusRules` render CRDs that must already exist in the cluster.

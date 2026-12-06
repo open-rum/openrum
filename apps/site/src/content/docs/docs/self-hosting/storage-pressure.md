@@ -62,7 +62,7 @@ the Ingest hard stop. Instance Settings also shows used/free capacity and the
 active protection. Project routes retain the data-delay badge.
 
 Once a threshold is active, an Instance Owner can select **Clean up old data**
-from the hard-stop banner, or open **Settings → Instance → Data lifecycle →
+from the hard-stop banner, or open **System Settings → Data lifecycle →
 Emergency storage recovery**:
 
 1. Generate the recommended cleanup plan. OpenRUM selects complete old

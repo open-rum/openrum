@@ -10,7 +10,7 @@ The Browser SDK excludes query strings, bodies, headers, cookies and raw input v
 
 ## Opt-in header and body capture
 
-Headers and bodies are off until an Owner or Admin names an API and what to record, under **Settings → Data management → API headers**. Request and response bodies are chosen separately from the headers, and each direction on its own.
+Headers and bodies are off until an Owner or Admin names an API and what to record, under **Project settings → Data management → API headers**. Request and response bodies are chosen separately from the headers, and each direction on its own.
 
 - **Credentials cannot be captured.** A name containing `auth`, `cookie`, `token`, `secret`, `password`, `session`, `csrf`, `signature` or `api-key`, or a client-address header such as `x-forwarded-for`, is refused when the rule is saved, ignored by the SDK, and removed again by normalization. This cannot be configured.
 - **The Consumer decides, not the browser.** A write key is public, so anyone can post an event that carries headers. The Consumer keeps a header only when a Project rule names that header for that method and endpoint, and drops everything else. With no rules, nothing is stored.
@@ -37,7 +37,7 @@ The Console loads everything else from your own Instance, with one exception: th
 
 - Nothing else about a person is sent, and a person who keeps the default initials, or uploads a picture, causes no request to DiceBear.
 - DiceBear's public API is free for non-commercial use and asks commercial users to host their own copy. OpenRUM cannot yet point at your own copy, so an Instance that must make no third-party requests, or that is used commercially, should tell people to use initials or uploaded pictures.
-- Uploading needs [object storage](/docs/self-hosting/object-storage/). A picture is cut to a 256-pixel PNG in the browser, checked and written out again by the API, and stored in the private bucket. Only the person and members of an Organization they share can fetch it, through the API. If the bucket refuses deletes, a replaced picture stays in the bucket, unreachable from the Console.
+- Uploading needs [Configure object storage](/docs/self-hosting/object-storage-setup/). A picture is cut to a 256-pixel PNG in the browser, checked and written out again by the API, and stored in the private bucket. Only the person and members of an Organization they share can fetch it, through the API. If the bucket refuses deletes, a replaced picture stays in the bucket, unreachable from the Console.
 
 ## Accounts that sign themselves up
 

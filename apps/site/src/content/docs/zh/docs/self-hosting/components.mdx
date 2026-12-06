@@ -6,18 +6,18 @@ appliesTo: Alpha
 
 import { Aside } from "@astrojs/starlight/components";
 
-一个 Instance 运行五个应用服务，另外在你的应用里接入 Browser SDK。其中四个是 Go 服务，第五个是 Console Web 服务，它只是一个静态文件服务器，同时作为另外两个公开服务的统一入口。它们共用四个依赖，主要通过依赖来协作：Console 找 API，SDK 找 Ingest，事件通过 Kafka 从 Ingest 流向 Consumer，再通过 ClickHouse 从 Consumer 流向 API。整体图见[架构](/zh/docs/self-hosting/architecture/)，本页是逐个组件的参考。
+一个 Instance 运行五个应用服务，另外在你的应用里接入 Browser SDK。其中四个是 Go 服务，第五个是 Console Web 服务，它负责提供编译后的 Console 静态资源，位于入口代理之后（单机生产为 Caddy、Kubernetes 为 Ingress、本地 Compose 为挂载的 nginx）。它们共用四个依赖，主要通过依赖来协作：Console 找 API，SDK 找 Ingest，事件通过 Kafka 从 Ingest 流向 Consumer，再通过 ClickHouse 从 Consumer 流向 API。整体图见[架构](/zh/docs/self-hosting/architecture/)，本页是逐个组件的参考。
 
 ## 一览
 
 | 组件 | 角色 | 读写 |
 | --- | --- | --- |
 | Browser SDK | 在页面里采集事件，并把批次发送给 Ingest | 通过 HTTPS 访问 Ingest |
-| Console Web 服务 | 提供 Console；把 `/api/` 转发给 API、`/ingest/` 转发给 Ingest，一个公开域名就够用 | API、Ingest |
-| API | Console 与控制面操作、登录、角色校验和分析查询 | PostgreSQL、ClickHouse、Redis、Kafka（仅测试 Event）、可选对象存储 |
-| Ingest | 接收浏览器发来的事件批次，写入 Kafka | PostgreSQL（Project key 与设置）、Redis、Kafka |
+| Console Web 服务 | 提供编译后的 Console 静态资源（`deploy/images/nginx.conf`）及 `/health/live`、`/health/ready`、`/metrics`。本地 Compose 会挂载 `deploy/compose/nginx.conf` 一并反代 `/api/`、`/sdk/` 与 `/ingest/`；生产环境由 Caddy 或 Ingress 直接路由 | 静态文件（本地 Compose 下同时反代 API 与 Ingest） |
+| API | Console 与控制面操作、登录、角色校验、`/sdk/*` Browser SDK 脚本分发和分析查询 | PostgreSQL、ClickHouse、Redis、Kafka（仅测试 Event）、可选对象存储 |
+| Ingest | 接收浏览器发来的事件批次，写入 Kafka | PostgreSQL（Project key 与设置）、Redis、Kafka、可选 ClickHouse（启用存储压力保护时读取 `system.disks`） |
 | Consumer | 把队列里的批次变成已存储的 Event | Kafka、ClickHouse、PostgreSQL（Project 规则）、Redis |
-| Worker | 后台任务：堆栈映射、告警评估、清理与删除 | PostgreSQL、ClickHouse、可选对象存储 |
+| Worker | 八类后台任务：堆栈映射、补传重映射、过期上传清理、告警评估、保留清理、紧急清理、项目删除与数据清空 | PostgreSQL、ClickHouse、可选对象存储、可选 Redis（存活心跳） |
 
 ## API
 
@@ -49,17 +49,20 @@ Consumer 以消费组方式读取 Kafka 主题，负责那些依赖已保存设�
 
 ## Worker
 
-Worker 运行那些不该阻塞请求的任务：
+Worker 运行八类不该阻塞在线请求的后台任务循环：
 
 | 任务 | 做什么 |
 | --- | --- |
-| 堆栈映射 | 用已上传的 [Source Map](/zh/docs/sdk/source-maps/) 把压缩后的堆栈帧映射回源码，Release 之后才上传时也会重新映射 |
-| 告警 | 调度并评估告警规则，再向通知渠道发送通知 |
-| 保留清理 | 执行[数据生命周期](/zh/docs/self-hosting/data-lifecycle/)策略和经过预览的维护任务 |
-| 紧急清理 | 执行[存储压力](/zh/docs/self-hosting/storage-pressure/)里描述的引导式恢复 |
-| Project 删除与数据清除 | Console 停用 Project 之后，清除它的事件和 Artifact |
+| 堆栈映射 | 用已上传的 [Source Map](/zh/docs/sdk/source-maps/) 把压缩后的堆栈帧映射回源码 |
+| 补传 Source Map 重映射 | 当某个 Release 的 Source Map 晚于错误到达时，自动重映射最近 7 天内的未映射错误 |
+| 过期上传清理 | 清理超过 24 小时未完成或失败的 Source Map 上传记录，并中止残留的分片上传 |
+| 告警评估 | 经主节点选举的调度器，定期评估告警规则并向通知渠道投递通知 |
+| 保留期清理 | 执行[数据生命周期](/zh/docs/self-hosting/data-lifecycle/)策略和经过预览的维护任务 |
+| 紧急清理 | 执行[存储压力](/zh/docs/self-hosting/storage-pressure/)里描述的引导式分区删除恢复 |
+| Project 删除 | 确认删除 Project 后，彻底清除其事件、Artifact 与控制面记录 |
+| Project 数据清空 | 在保留 Project 与配置的前提下，清空该 Project 已存储的事件数据 |
 
-Worker 停掉后，已存储的事件和查询不受影响。映射后的堆栈帧、告警评估和清理会暂停，直到它恢复。
+配置了 `REDIS_ADDR` 时，Worker 还会定期向 Redis 写入存活心跳。Worker 停掉后，已存储的事件和查询不受影响；堆栈映射、告警评估、清理以及删除/清空任务会暂停，直到它恢复。
 
 <Aside title="映射后的堆栈帧会晚一点到">
   映射在错误入库之后才运行，所以一个错误会先带着原始帧出现，过一会儿才拿到映射后的帧。它的
@@ -68,7 +71,7 @@ Worker 停掉后，已存储的事件和查询不受影响。映射后的堆栈�
 
 ## Console Web 服务
 
-Console 是一个静态应用。它前面的 Web 服务负责提供文件，并转发两个前缀：`/api/` 转给 API，`/ingest/` 转给 Ingest。它还提供 `/health/live` 和 `/health/ready`。在 Kubernetes 里，同样的分流由 Ingress 完成，见 [Kubernetes 与 Helm](/zh/docs/self-hosting/kubernetes/)。
+Console 是一个构建在容器镜像内的静态应用，镜像内置的 `deploy/images/nginx.conf` 仅在 `8080` 端口提供静态资源以及 `/health/live`、`/health/ready`、`/metrics`，**本身不做后端反向代理**。在单机生产环境下由 Caddy 直接路由 `/api/*`、`/sdk/*` 和 `/ingest/*`，在 Kubernetes 下由 Ingress 完成同样的分流（见 [Kubernetes 与 Helm](/zh/docs/self-hosting/kubernetes/)）。只有本地开发 Compose 会额外挂载 `deploy/compose/nginx.conf`，让 Web 容器在同一端口一并转发 `/api/`、`/sdk/` 和 `/ingest/`。
 
 ## 客户端部分
 

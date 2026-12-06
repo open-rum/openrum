@@ -31,18 +31,40 @@ Compose 演示数据只用于产品体验，不能用于生产容量估算。规
 | Redis      | 内存与驱逐行为                           |
 | 对象存储   | Artifact 大小、上传失败                  |
 
-## 已发布数据
+## 硬件规格起点
 
-下列生产级数据尚未发布，也不会从演示数据推导。只有 `docs/benchmarks/` 中存在可复现
-实测证据时才填写。
+以下基线用于区分最小验证环境与生产推荐起点；若实测事件速率、保留周期或并发查询更高，请按实测数据上调。
 
-| 测量项                          | 状态   | 证据 |
-| ------------------------------- | ------ | ---- |
-| 单个 Ingest 副本每秒信封数      | 未测量 | —    |
-| 单个 Consumer 副本每秒事件数    | 未测量 | —    |
-| ClickHouse 每事件存储字节       | 未测量 | —    |
-| 每小时流量所需 Kafka 保留量     | 未测量 | —    |
-| 特定事件量下的 Console 查询延迟 | 未测量 | —    |
+| 档位 | CPU 与内存 | 磁盘 | 说明 |
+| --- | --- | --- | --- |
+| **最小验证 / 评估规格** | 4 vCPU，8 GiB RAM | 40 GiB SSD | 足以运行 `docker-compose.yml` 或预发验证；不应用于持续生产流量 |
+| **单机生产推荐起点** | 4–8 vCPU，16 GiB RAM | 100+ GiB SSD（推荐 NVMe） | 运行 `production.compose.yml` 及内置 PostgreSQL、ClickHouse、Kafka、Redis。保持 ClickHouse 内存护栏启用（`deploy/compose/clickhouse/config.d/openrum-cluster.xml`：`mark_cache_size` 与 `primary_index_cache_size` 上限 `256 MiB`、`uncompressed_cache_size` 为 `0`、`max_server_memory_usage_to_ram_ratio` 为 `0.65`）并开启存储压力保护 |
+| **Kubernetes 生产起点** | 托管或高可用 PostgreSQL、ClickHouse、Kafka、Redis + 应用节点 | 按保留期与 Kafka 故障缓冲估算 | Chart 默认起点为 `api` 2–8、`ingest` 3–20、`web` 2–6（HPA），`consumer` 按 Kafka 分区数调整，`worker` 1+ |
 
-上线前用接近生产的输入执行自己的压测（单机压测方法与实测记录见[基准测试与方法](/zh/docs/reference/benchmarks/)），并安装[存储压力](/zh/docs/self-hosting/storage-pressure/)
-中描述的磁盘、inode、填满预测和 Kafka 保留余量保护。
+## 端口矩阵与最小防火墙开放清单
+
+公网侧只应开放入口代理（Caddy、Kubernetes Ingress 或自建反向代理 / SLB）。所有后端应用服务与有状态依赖必须保留在私网或容器内网中。
+
+| 组件 | 端口 | 暴露范围 | 用途 |
+| --- | --- | --- | --- |
+| 公网入口（Caddy / Ingress / SLB） | TCP `80`、TCP `443`（Caddy 终止 TLS 时可选 UDP `443` 用于 HTTP/3） | **公网开放** | Console、`/api/*`、`/sdk/*`、`/ingest/*` 与 ACME 证书续期 |
+| `api` / `web` | TCP `8080` | 仅内网 | 位于入口后的 Console API 与静态资源 |
+| `ingest` | TCP `8081` | 仅内网 | 位于入口后的事件接收服务 |
+| `consumer` / `worker` | TCP `8082` / `8083` | 仅内网 | 健康探针与 Prometheus `/metrics` |
+| PostgreSQL | TCP `5432` | 仅私网 | 控制面数据库 |
+| ClickHouse | TCP `9000`（原生）、`8123`（HTTP）、`9181`（Keeper） | 仅私网 | 遥测存储与查询 |
+| Kafka | TCP `9092` / `19092`（客户端）、`9093`（控制器） | 仅私网 | 耐久写入缓冲 |
+| Redis | TCP `6379` | 仅私网 | 限流、缓存与心跳（OpenRUM 当前客户端不带密码/TLS，必须严格限制私网访问） |
+
+## 已发布实测数据
+
+OpenRUM 在[基准测试与方法](/zh/docs/reference/benchmarks/)公布了单机合成压测数据（Apple M4 Pro 单机共享 7.75 GiB Docker VM，`WORKLOAD=realistic`、`BATCH_SIZE=50`、`QUERY_PROFILE=realistic`，`api` / `ingest` / `consumer` 各 1 副本，启用 `openrum-cluster.xml` 内存护栏）。请将其作为单机链路基线参考，而非多节点生产容量保证。
+
+| 测量项 | 已发布单机合成基线 | 证据 |
+| --- | --- | --- |
+| 持续混合写入 + 查询（`v4-3k-b50-300s`，5 分钟） | **3,000 events/s**（`BATCH_SIZE=50` 下 60 envelopes/s）+ **10 QPS**：Ingest P95 `21.08 ms`，Query P95 `247.44 ms`，0% 失败，`1.70 s` 排空，ClickHouse 内存稳定在 `2.96–3.09 GiB` | [实测结果](/zh/docs/reference/benchmarks/#实测结果) |
+| 突发探测（`v4-4k-b50-60s`，60 秒） | **4,000 events/s** + **10 QPS**：Ingest P95 `25.00 ms`，Query P95 `392.46 ms`，0% 失败，`16.28 s` 排空 | [实测结果](/zh/docs/reference/benchmarks/#实测结果) |
+| ClickHouse 每事件存储字节 | 取决于实际负载（随 URL、堆栈、属性长度及压缩比变化） | 请以实际保留样本实测 |
+| 每小时流量所需 Kafka 保留量 | 取决于实际负载（按实测 Envelope 字节速率 × 停机缓冲时长估算） | 请以实际流量实测 |
+
+上线前请使用接近生产的输入执行自己的压测，核对[外部依赖](/zh/docs/self-hosting/dependencies/)，并配置[存储压力](/zh/docs/self-hosting/storage-pressure/)中描述的磁盘、inode、填满预测和 Kafka 保留余量保护。

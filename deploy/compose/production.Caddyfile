@@ -6,6 +6,11 @@
 		reverse_proxy api:8080
 	}
 
+	@sdk path /sdk/*
+	handle @sdk {
+		reverse_proxy api:8080
+	}
+
 	@ingest path /ingest/*
 	handle @ingest {
 		reverse_proxy ingest:8081

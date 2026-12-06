@@ -19,6 +19,9 @@ spec:
           - path: /api
             pathType: Prefix
             backend: { service: { name: {{ include "openrum.fullname" . }}-api, port: { number: 80 } } }
+          - path: /sdk
+            pathType: Prefix
+            backend: { service: { name: {{ include "openrum.fullname" . }}-api, port: { number: 80 } } }
           - path: /ingest
             pathType: Prefix
             backend: { service: { name: {{ include "openrum.fullname" . }}-ingest, port: { number: 80 } } }

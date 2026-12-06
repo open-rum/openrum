@@ -2,7 +2,7 @@
 
 ## Where to see the running version
 
-Every signed-in Console user can see the running Product version in the account menu. Instance Owners and Admins also see a quiet upgrade hint there and on **Settings → Instance overview** when GitHub Releases publishes a newer `v*` Product tag. The overview links to the Release Notes and this guide. Disable the check with `OPENRUM_UPDATE_CHECK_ENABLED=false` when the Instance must not reach GitHub; see [Security and privacy defaults](/docs/self-hosting/security/privacy/).
+Every signed-in Console user can see the running Product version in the account menu. Instance Owners and Admins also see a quiet upgrade hint there and on **System Settings → Instance overview** when GitHub Releases publishes a newer `v*` Product tag. The overview links to the Release Notes and this guide. Disable the check with `OPENRUM_UPDATE_CHECK_ENABLED=false` when the Instance must not reach GitHub; see [Security and privacy defaults](/docs/self-hosting/security/privacy/).
 
 ## Compatibility contract
 
@@ -20,9 +20,15 @@ Application images must provide `/bin/sh`; the chart's five-second `preStop` dra
 4. Confirm the migration Job completed, every Deployment is available, Kafka lag returns to baseline, and `helm test openrum --namespace openrum` succeeds.
 5. Keep SDK ingest checks running throughout the rollout; abort if acceptance drops or P99 crosses the agreed budget.
 
+## Multi-version jumps and dependency compatibility
+
+- **Upgrade across releases cautiously.** OpenRUM's rolling compatibility contract covers `N-1 → N`. When skipping multiple releases, read every intermediate release note for breaking changes, required config renames (for example `config.redisAddress` → `redis.external.address`), or new materialized views. If any intermediate release notes a breaking migration or config removal, upgrade in steps rather than jumping directly.
+- **Check dependency baselines before upgrading the application.** Verify that your cluster and data stores still meet the release's supported versions: Kubernetes `>= 1.28`, PostgreSQL `16`, ClickHouse `25.8` (with `openrum_cluster` and Keeper/ZooKeeper), Kafka `4.x` (KRaft), and Redis `7.2`. Upgrade external data stores in a separate maintenance window from OpenRUM application upgrades so regressions stay isolated.
+- **Single-host Docker upgrades** require a planned maintenance window; see [Production Docker operations](/docs/self-hosting/docker-operations/#upgrades).
+
 ## Materialized view migrations and historical backfill
 
-Some releases add new ClickHouse materialized views and rollup tables (for example, `performance_metrics_1m` and `session_metrics_1h`) so high-frequency Console pages stop scanning raw `rum_events`. Keep three operational rules in mind when upgrading an existing Instance:
+Some releases add new ClickHouse materialized views and rollup tables (for example, `performance_metrics_1m` and `session_metrics_1h`) so high-frequency Console pages stop scanning raw `rum_events`. Keep four operational rules in mind when upgrading an existing Instance:
 
 1. **Always finish migrations before starting the new API**: Helm enforces this via its `pre-upgrade` Job; single-host Docker Compose operators must run `migrate` before bringing up the new `api` container, or endpoints that read the new rollup tables will fail.
 2. **Materialized views capture new writes only**: ClickHouse does not retroactively populate a new rollup table from rows already stored in `rum_events_local`. Immediately after an upgrade, historical windows before the upgrade timestamp may appear empty on affected pages (such as **Performance** or **Sessions**) while newly ingested events populate normally.

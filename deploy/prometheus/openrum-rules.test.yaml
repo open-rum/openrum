@@ -13,7 +13,7 @@ tests:
           - exp_labels: { severity: critical, team: openrum }
             exp_annotations:
               summary: Consumer ClickHouse inserts are failing
-              runbook_url: docs/operations/clickhouse.md
+              runbook_url: https://openrum.netlify.app/docs/self-hosting/clickhouse/
   - interval: 1m
     input_series:
       - series: "openrum_consumer_kafka_retention_headroom_seconds"
@@ -25,7 +25,7 @@ tests:
           - exp_labels: { severity: critical, team: openrum }
             exp_annotations:
               summary: Kafka retention headroom is below six hours
-              runbook_url: docs/operations/storage-pressure.md
+              runbook_url: https://openrum.netlify.app/docs/self-hosting/storage-pressure/
   - interval: 1m
     input_series:
       - series: 'openrum_storage_ingest_hard_stop_active{backend="clickhouse"}'
@@ -37,4 +37,4 @@ tests:
           - exp_labels: { severity: critical, team: openrum }
             exp_annotations:
               summary: Ingest acceptance is stopped because ClickHouse storage is at least 95% used
-              runbook_url: docs/operations/storage-pressure.md
+              runbook_url: https://openrum.netlify.app/docs/self-hosting/storage-pressure/

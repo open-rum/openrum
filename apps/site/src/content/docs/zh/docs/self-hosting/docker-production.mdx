@@ -25,17 +25,17 @@ import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starli
    **完成标志：** `docker info`、`docker compose version` 和域名解析正常；`80`、`443` 未被其他进程占用。证书签发需要公网可达，详见 Caddy 的 [HTTPS 前提](https://caddyserver.com/docs/quick-starts/https)。
 
    <Aside type="note" title="已有前置反向代理、云负载均衡或内网部署？">
-     如果流量先经过 Cloudflare、云 SLB/ALB 或宿主机现有 Nginx 终止 TLS，或服务器位于无公网 `80`/`443` 的内网环境，Caddy 的自动 ACME 签发会失败。此类场景需要由前置代理或私有证书提供 HTTPS，并将 `INGEST_TRUSTED_PROXIES` 指向实际转发客户端流量的代理地址，详见[Docker 配置](/zh/docs/self-hosting/docker-configuration/)。
+     如果流量先经过 Cloudflare、云 SLB/ALB 或宿主机现有 Nginx 终止 TLS，或服务器位于无公网 `80`/`443` 的内网环境，Caddy 的自动 ACME 签发会失败。此类场景请阅读[前置已有反向代理](/zh/docs/self-hosting/reverse-proxy/)，在边缘代理终止 HTTPS，并在 `.env.production` 中显式设置 `INGEST_TRUSTED_PROXIES`（以及按需设置 `GEO_COUNTRY_HEADER` / `GEO_TRUSTED_PROXIES`）。
    </Aside>
 
 1. ## 固定代码版本并设置密钥
 
-   获取仓库并切换到经过检查的发行标签（如 `v0.1.0`），不要直接部署随时变化的分支：
+   获取仓库并切换到经过检查的发行标签（如 `v0.2.0`），不要直接部署随时变化的分支：
 
    ```sh
    git clone https://github.com/open-rum/openrum.git
    cd openrum
-   git checkout v0.1.0
+   git checkout v0.2.0
    ```
 
    复制环境变量模板并收紧文件权限：
@@ -56,11 +56,11 @@ import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starli
    在 `deploy/compose/.env.production` 中同时填写另外两个必填项：
 
    - `OPENRUM_DOMAIN`：公网域名本身，**不要带 `https://` 或尾部路径**（例如 `rum.example.com`）。
-   - `OPENRUM_IMAGE`：要运行的应用镜像标签。使用官方预构建镜像时填 `ghcr.io/open-rum/openrum:0.1.0`（与发行版本对应）；从源码本机构建时填标识当前版本的本地标签，例如 `openrum-production:0.1.0`。
+   - `OPENRUM_IMAGE`：要运行的应用镜像标签。使用官方预构建镜像时填 `ghcr.io/open-rum/openrum:0.2.0`（与发行版本对应）；从源码本机构建时填标识当前版本的本地标签，例如 `openrum-production:0.2.0`。
 
    密码采用十六进制，避免嵌入内部 PostgreSQL/ClickHouse DSN 时产生 URL 编码问题。不要提交或发送此文件，并将它的加密副本与 Docker 卷分开保存。
 
-   如果默认子网 `172.30.77.0/24` 与宿主机网络冲突，需同时修改 `OPENRUM_EDGE_SUBNET` 和其中的 `OPENRUM_EDGE_IP`。Ingest 只信任该 Caddy 地址传递的客户端 IP，用于限流。
+   如果默认子网 `172.30.77.0/24` 与宿主机网络冲突，需同时修改 `OPENRUM_EDGE_SUBNET` 和其中的 `OPENRUM_EDGE_IP`。`INGEST_TRUSTED_PROXIES` 默认回退到 `OPENRUM_EDGE_IP`；如果前置还有外部反向代理、CDN 或云负载均衡，可在 `.env.production` 中显式覆盖 `INGEST_TRUSTED_PROXIES`。
 
    其他变量均有默认值，完整列表见[Docker 配置](/zh/docs/self-hosting/docker-configuration/)（含可选的 SMTP 邮件、Source Map 对象存储、托管凭证和磁盘压力保护）。
 
@@ -73,7 +73,7 @@ import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starli
        每个发行版本均已发布 `linux/amd64` 与 `linux/arm64` 多架构镜像，可避免在生产服务器上编译前端和 Go 二进制。请确保标签与 `.env.production` 中的 `OPENRUM_IMAGE` 完全一致：
 
        ```sh
-       docker pull ghcr.io/open-rum/openrum:0.1.0
+       docker pull ghcr.io/open-rum/openrum:0.2.0
        ```
      </TabItem>
      <TabItem label="从源码本机构建">
@@ -81,7 +81,7 @@ import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starli
 
        ```sh
        docker compose --env-file deploy/compose/.env.production \
-         -f deploy/compose/production.compose.yml build --build-arg VERSION=0.1.0 migrate
+         -f deploy/compose/production.compose.yml build --build-arg VERSION=0.2.0 migrate
        ```
      </TabItem>
    </Tabs>
@@ -92,6 +92,8 @@ import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starli
    docker compose --env-file deploy/compose/.env.production \
      -f deploy/compose/production.compose.yml config --quiet
    ```
+
+   自带 Caddy（`deploy/compose/production.Caddyfile`）负责终止 TLS，并将 `/api/*` 和 `/sdk/*` 转发给 `api:8080`，`/ingest/*` 转发给 `ingest:8081`，其余路径转发给 `web:8080`。
 
 1. ## 启动并验证
 
@@ -126,9 +128,9 @@ import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starli
 
    打开 `https://<你的域名>/setup`，填写组织、管理员信息和 `.env.production` 中的 `BOOTSTRAP_TOKEN`。创建首位用户后，初始化入口会自动关闭。随后创建项目、放行应用 Origin、使用 DSN 接入 SDK，并在 Console 确认一条测试事件。生产配置**没有**演示账号或自动生成的测试数据。
 
-   如果后续希望直接在 Console 页面中配置邮件服务、Source Map 对象存储或告警渠道凭证，需先在 `.env.production` 中开启 `OPENRUM_ALLOW_MANAGED_SECRETS=true` 并配置 `OPENRUM_MASTER_KEY`，详见[Docker 配置](/zh/docs/self-hosting/docker-configuration/)。
+   如果后续希望直接在 Console 页面中配置通知渠道、Source Map 对象存储、SMTP 邮件或外部认证提供商（OAuth/OIDC/LDAP）凭证，需先在 `.env.production` 中开启 `OPENRUM_ALLOW_MANAGED_SECRETS=true` 并配置 `OPENRUM_MASTER_KEY`，详见[Docker 配置](/zh/docs/self-hosting/docker-configuration/)。
 
-   接入真实流量前，请在替换服务器上完成[备份与恢复演练](/zh/docs/self-hosting/docker-operations/)，并监控磁盘压力和 Kafka 积压。
+   接入真实流量前，请逐项核对[生产上线前检查清单](/zh/docs/self-hosting/go-live-checklist/)，并在替换服务器上完成[备份与恢复演练](/zh/docs/self-hosting/docker-operations/)。
 
 </Steps>
 

@@ -1,0 +1,195 @@
+---
+title: Existing reverse proxy
+description: Put OpenRUM behind an existing Nginx, Caddy, cloud load balancer or Cloudflare proxy without breaking routing, rate limits, Source Map uploads or HTTPS sign-in.
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard, TabItem, Tabs } from "@astrojs/starlight/components";
+
+Many production environments already terminate TLS at a company Nginx, Caddy, cloud load balancer (ALB / SLB / NLB) or Cloudflare edge. OpenRUM works behind an existing proxy as long as four requirements hold: all four URL prefixes reach the right upstream, upload size and timeout limits allow Source Map parts, trusted proxy CIDRs match the real hop chain, and `PUBLIC_BASE_URL` matches the HTTPS origin browsers see.
+
+## Required routes and upload limits
+
+Every edge layer in front of OpenRUM must forward four prefixes on the same origin:
+
+| Path prefix | Upstream | Body limit & timeout notes |
+| --- | --- | --- |
+| `/api/*` | `api:8080` | Allow at least **16 MiB** (`client_max_body_size 16m`) and **120 s** read/send timeout so 8 MiB Source Map multipart uploads succeed |
+| `/sdk/*` | `api:8080` | Serves versioned Browser SDK bundles (`/sdk/browser/<version>/openrum.min.js`) with immutable cache headers |
+| `/ingest/*` | `ingest:8081` | Browser SDK event intake (`POST /ingest/v1/envelope`); `2m` body cap is ample |
+| `/` | `web:8080` | Console static assets and SPA fallback |
+
+Do not strip `Origin`, `Cookie`, `X-OpenRUM-Key`, `X-OpenRUM-Upload-Token`, `X-OpenRUM-CSRF` or `X-OpenRUM-Bootstrap-Token` headers.
+
+## Reference proxy templates
+
+<Tabs>
+  <TabItem label="Nginx">
+
+```nginx
+upstream openrum_api {
+    server 127.0.0.1:18080; # or internal api:8080
+    keepalive 32;
+}
+
+upstream openrum_ingest {
+    server 127.0.0.1:18081; # or internal ingest:8081
+    keepalive 32;
+}
+
+upstream openrum_web {
+    server 127.0.0.1:18082; # or internal web:8080
+    keepalive 16;
+}
+
+server {
+    listen 443 ssl http2;
+    server_name rum.example.com;
+
+    ssl_certificate     /etc/nginx/certs/rum.example.com.pem;
+    ssl_certificate_key /etc/nginx/certs/rum.example.com.key;
+
+    # Preserve caller details for OpenRUM.
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+
+    # Strip any spoofed country header unless set by your trusted CDN/edge.
+    proxy_set_header X-Geo-Country "";
+
+    location ^~ /api/ {
+        client_max_body_size 16m;
+        proxy_request_buffering off;
+        proxy_read_timeout 120s;
+        proxy_send_timeout 120s;
+        proxy_pass http://openrum_api;
+    }
+
+    location ^~ /sdk/ {
+        proxy_pass http://openrum_api;
+    }
+
+    location ^~ /ingest/ {
+        client_max_body_size 2m;
+        proxy_read_timeout 30s;
+        proxy_send_timeout 30s;
+        proxy_pass http://openrum_ingest;
+    }
+
+    location / {
+        proxy_pass http://openrum_web;
+    }
+}
+```
+
+  </TabItem>
+  <TabItem label="Caddy">
+
+```text
+rum.example.com {
+    encode zstd gzip
+
+    handle /api/* {
+        request_body {
+            max_size 16MB
+        }
+        reverse_proxy 127.0.0.1:18080 {
+            transport http {
+                response_header_timeout 120s
+            }
+        }
+    }
+
+    handle /sdk/* {
+        reverse_proxy 127.0.0.1:18080
+    }
+
+    handle /ingest/* {
+        request_body {
+            max_size 2MB
+        }
+        reverse_proxy 127.0.0.1:18081
+    }
+
+    handle {
+        reverse_proxy 127.0.0.1:18082
+    }
+}
+```
+
+Caddy automatically sets `X-Forwarded-For`, `X-Forwarded-Proto` and `X-Forwarded-Host` on upstream requests.
+
+  </TabItem>
+</Tabs>
+
+## Forwarded headers and trusted proxy settings
+
+OpenRUM never trusts client-supplied forwarding headers blindly—doing so would let any caller spoof an IP address or country code. Configure the two trust lists separately according to your hop chain:
+
+### `INGEST_TRUSTED_PROXIES` (per-IP rate limiting)
+
+Ingest evaluates per-IP rate limits by walking `X-Forwarded-For` from **right to left** and skipping every hop whose IP matches `INGEST_TRUSTED_PROXIES`.
+
+- **Single proxy hop** (external Nginx/Caddy/SLB → `ingest`): include the proxy's source IP or subnet CIDR.
+- **Multi-hop proxy chain** (for example Cloudflare → cloud SLB → bundled Caddy → `ingest`): include **every trusted hop** as a comma-separated list, for example:
+
+```sh
+INGEST_TRUSTED_PROXIES=172.30.77.10,10.0.0.0/8,173.245.48.0/20
+```
+
+If any intermediate proxy is missing from `INGEST_TRUSTED_PROXIES`, Ingest stops at that proxy's IP and collapses all callers into one shared `1000 req/s` rate-limit bucket.
+
+### `GEO_TRUSTED_PROXIES` and `GEO_COUNTRY_HEADER` (optional country enrichment)
+
+Unlike `INGEST_TRUSTED_PROXIES`, country-header trust checks only the **direct TCP peer** (`remoteAddr`) that connects to `ingest`:
+
+- Only set `GEO_COUNTRY_HEADER` (for example `CF-IPCountry` or `X-Geo-Country`) when your outermost proxy overwrites or strips any client-supplied value of that header.
+- Set `GEO_TRUSTED_PROXIES` to the IP or CIDR of the proxy that opens the TCP connection directly to `ingest` (for example `172.30.77.10` when bundled Caddy sits directly in front of `ingest`, or your Ingress controller pod CIDR in Kubernetes).
+
+## HTTPS, Secure cookies and CSRF under `APP_ENV=production`
+
+When `APP_ENV=production`:
+
+- **`PUBLIC_BASE_URL` must be `https://...`** and must match the exact scheme, host and (if non-standard) port that operators type in their browser. Services refuse to start with an `http://` `PUBLIC_BASE_URL`.
+- **Session cookies carry the `Secure` attribute.** Browsers only send them over HTTPS; terminating TLS at the external proxy or CDN satisfies this even if the private hop between proxy and OpenRUM uses plain HTTP on a private network or loopback interface.
+- **Same-origin CSRF validates `Origin` against `PUBLIC_BASE_URL`.** Preserve the browser's `Origin` and `Host` headers across every proxy layer, and never rewrite the external domain to an internal hostname on write requests.
+
+## Cloud SLB / ALB and Cloudflare notes
+
+- **Cloudflare SSL/TLS mode:** use **Full (strict)** with a valid origin certificate (or Cloudflare Origin CA). Avoid **Flexible**, which talks HTTP to the origin and triggers redirect loops or broken HTTPS checks.
+- **Cloudflare / CDN caching:** bypass caching on `/api/*` and `/ingest/*`; `/sdk/*` and fingerprinted Console assets under `/assets/*` are safe to cache.
+- **Cloud SLB / ALB timeouts and body limits:** confirm the listener allows at least `16 MiB` request bodies on `/api/*` and an idle/read timeout of at least `120 s` for Source Map multipart uploads.
+- **Single-host Docker with an external proxy:** either keep bundled Caddy bound to localhost/private ports via a Compose override file and add your external proxy CIDRs to `INGEST_TRUSTED_PROXIES`, or publish `api` (`8080`), `ingest` (`8081`) and `web` (`8080`) on `127.0.0.1` only via a Compose override file and proxy directly from your host Nginx/Caddy. Never publish backend or database ports on `0.0.0.0`.
+
+<Aside type="caution" title="Verify rate-limit client IP extraction before launch">
+  After configuring `INGEST_TRUSTED_PROXIES`, send test envelopes from two different networks and
+  verify that Ingest metrics and logs do not attribute all traffic to your load balancer IP.
+</Aside>
+
+## Related guides
+
+<CardGrid>
+  <LinkCard
+    title="Production go-live checklist"
+    href="/docs/self-hosting/go-live-checklist/"
+    description="One-page verification checklist before opening an Instance to production traffic."
+  />
+  <LinkCard
+    title="Docker configuration"
+    href="/docs/self-hosting/docker-configuration/"
+    description="Networking variables, INGEST_TRUSTED_PROXIES and managed secrets for single-host Docker."
+  />
+  <LinkCard
+    title="Kubernetes and Helm"
+    href="/docs/self-hosting/kubernetes/"
+    description="Ingress path rules, TLS configuration and config.ingestTrustedProxies."
+  />
+  <LinkCard
+    title="Capacity planning"
+    href="/docs/self-hosting/capacity/"
+    description="Hardware starting points and minimal firewall port matrix."
+  />
+</CardGrid>

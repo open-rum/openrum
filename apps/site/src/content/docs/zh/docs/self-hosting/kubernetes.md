@@ -36,13 +36,14 @@ Chart 从不创建这个 Secret，只会引用 `config.existingSecret` 里的名
 | `POSTGRES_DSN` | 是 | 控制平面数据库 |
 | `CLICKHOUSE_DSN` | 是 | 事件存储 |
 | `BOOTSTRAP_TOKEN` | 强烈建议 | 授权创建第一个管理员 |
-| `OSS_ACCESS_KEY_ID`、`OSS_ACCESS_KEY_SECRET` | 仅阿里云 OSS 需要 | Source Map Artifact 存储 |
-| `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`、`AWS_SESSION_TOKEN` | 仅 S3 兼容存储需要 | Source Map Artifact 存储 |
-| `OPENRUM_MASTER_KEY` | 仅启用托管密钥时需要 | 加密已保存的通知渠道凭据 |
+| `OSS_ACCESS_KEY_ID`、`OSS_ACCESS_KEY_SECRET` | 仅阿里云 OSS 需要 | Source Map Artifact 与用户头像存储 |
+| `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`、`AWS_SESSION_TOKEN` | 仅 S3 兼容存储需要 | Source Map Artifact 与用户头像存储 |
+| `SMTP_PASSWORD` | 仅部署级 SMTP 需要（`config.smtp.host` + `username`） | 邮件外发 SMTP 密码或应用专用密码 |
+| `OPENRUM_MASTER_KEY` | 仅启用托管密钥时需要 | 加密控制台保存的通知渠道、对象存储、SMTP 邮件与外部认证提供商（OAuth、OIDC、LDAP）凭据 |
 
 如果你的密钥管理系统有自己的命名规范，键名可以在 `config.secretKeys` 下改。
 
-`OPENRUM_MASTER_KEY` 必须是**恰好 32 字节**的 base64；长度不对会在启动时直接报错，而不是被忽略。它只在 `config.managedSecrets.enabled` 为 `true` 时才会被读取；没有它，用户在 Console 里保存通知渠道会收到 `503 MANAGED_SECRETS_REQUIRED`。
+`OPENRUM_MASTER_KEY` 必须是**恰好 32 字节**的 base64；长度不对会在启动时直接报错，而不是被忽略。它只在 `config.managedSecrets.enabled` 为 `true` 时才会被读取；没有它，管理员在 Console 里保存托管凭据（通知渠道、对象存储、SMTP 或外部认证提供商）会收到 `503 MANAGED_SECRETS_REQUIRED`。
 
 ## Values
 
@@ -92,7 +93,7 @@ kubectl -n openrum logs -l app.kubernetes.io/component=migration --tail=-1
 
 `helm test` 会运行一个 smoke-test Pod，通过 Service 请求 `api`、`ingest` 和 `web` 的存活端点，这验证的是集群内路由是否通，而不只是 Pod 是否 Ready。
 
-每个服务都提供 `/health/ready` 和 `/health/live`；`web` 由前置的 nginx 同时提供这两个端点和一个 `/metrics` 桩。就绪探针每 2 秒轮询一次，存活探针每 20 秒一次，启动探针允许 30 次失败、间隔 2 秒——也就是冷启动大约有一分钟的余量。
+四个 Go 服务（`api`、`ingest`、`consumer`、`worker`）都提供 `/health/ready`、`/health/live` 和 `/metrics`，Chart 会探测它们的 `/health/ready` 和 `/health/live`。`web` 容器里的 nginx 同样响应 `/health/ready`、`/health/live` 和 `/metrics` 桩，但 Chart 默认将 `web` 的就绪、存活和启动探针指向 `/`（`services.web.readyPath` / `livePath`）。就绪探针每 2 秒轮询一次，存活探针每 20 秒一次，启动探针允许 30 次失败、间隔 2 秒——也就是冷启动大约有一分钟的余量。
 
 ## 第一个管理员
 
@@ -112,7 +113,7 @@ kubectl -n openrum logs -l app.kubernetes.io/component=migration --tail=-1
 | 5 个 Service | 端口 `80`，转发到各容器端口 |
 | Redis 的 StatefulSet、Service 和 NetworkPolicy | 仅在 `redis.mode: bundled` 时创建 |
 | 1 个 ConfigMap | 非机密环境变量，其 checksum 会写进 Pod 注解 |
-| 1 个 Ingress | 单域名，三条路径规则 |
+| 1 个 Ingress | 单域名，四条路径规则 |
 | 3 个 HorizontalPodAutoscaler | 仅 `api`、`ingest`、`web` |
 | PodDisruptionBudget | 仅为副本数大于 1 的服务创建 |
 | 迁移 Job | 每个 Release 版本一个，作为安装/升级 Hook |
@@ -122,15 +123,16 @@ kubectl -n openrum logs -l app.kubernetes.io/component=migration --tail=-1
 
 ## 路由与 TLS
 
-Ingress 暴露一个域名和三条前缀规则，按匹配精确度排列如下：
+Ingress 暴露一个域名和四条前缀规则，按匹配精确度排列如下：
 
 | 路径 | 服务 |
 | --- | --- |
 | `/api` | `api` |
+| `/sdk` | `api`（带版本号的 Browser SDK 脚本） |
 | `/ingest` | `ingest` |
 | `/` | `web`（Console） |
 
-因此浏览器 SDK 的上报流量会发往 `https://<域名>/ingest`，Console 和 SDK 共用 `publicBaseURL` 里的这个源。
+因此浏览器 SDK 的上报流量会发往 `https://<域名>/ingest`，script 标签接入方式从 `api` 拉取 `/sdk/browser/<版本>/openrum.min.js`，Console 和 SDK 共用 `publicBaseURL` 里的这个源。若 Ingress 之前还有 CDN 或已有反向代理，见[前置已有反向代理](/zh/docs/self-hosting/reverse-proxy/)。
 
 **TLS 默认没有配置。** `ingress.tls` 是一个空列表，Chart 既不申请也不引用任何证书。请在 ingress 上终止 TLS：用你自己管理的 Secret 填好 `ingress.tls`；如果你使用自动化的证书控制器，在 `ingress.annotations` 下加上签发者注解。在 `appEnv` 为 `production` 时把这一项留空，会得到一个对外宣称 HTTPS 基址、实际却跑在明文监听上的实例。
 
@@ -140,7 +142,7 @@ Ingress 暴露一个域名和三条前缀规则，按匹配精确度排列如下
 
 `consumer` 和 `worker` 是刻意不自动扩缩的。消费者的吞吐受 Kafka 分区数和 ClickHouse 写入压力约束，所以要按实测的消费延迟来调整，而不是按 CPU——见 [Kafka](/zh/docs/self-hosting/kafka/)。
 
-`worker` 默认只有一个副本，因为它的两类任务扩展方式不同。告警评估通过 `pg_try_advisory_lock` 做主节点选举，所以永远只有一个副本在评估规则，其余空转。项目删除用 `FOR UPDATE SKIP LOCKED` 领取任务，这部分确实能分散到多个副本。所以增加 worker 换来的是删除吞吐和故障转移，而不是更快的告警。
+`worker` 默认只有一个副本，因为它的八类后台任务扩展方式不同。告警评估通过 `pg_try_advisory_lock` 做主节点选举，所以永远只有一个副本在评估规则，其余副本在此循环上空转；其余队列/批处理循环（Source Map 堆栈映射、补传重映射、过期未完成上传清理、保留期清理、紧急清理、项目删除与项目数据清空）通过 PostgreSQL 和 ClickHouse 协作，因此增加 worker 换来的是任务吞吐和故障转移，而不是更快的告警评估。
 
 Chart 的写法带来两个值得知道的后果：
 
@@ -155,7 +157,7 @@ Chart 的写法带来两个值得知道的后果：
 
 ### 声明你的边缘，否则单 IP 限流会退化成一个总闸
 
-Ingest 默认按 socket 对端限流，因为转发 header 是调用方自己写的：无条件相信它，等于让任何人随意铸造身份、彻底绕过限流器。而在 Ingress 后面，这个对端就是网关，于是所有调用方被压缩到同一个 1000 req/s 的桶里。正常总流量一旦超过阈值就会被随机拒绝，症状看起来只是偶发上报失败，而不像是限流。
+Ingest 默认按 socket 对端限流，因为转发 header 是调用方自己写的：无条件相信它，等于让任何人随意铸造身份、彻底绕过限流器。而在 Ingress 后面，这个对端就是网关，于是所有调用方被压缩到同一个 1000 req/s 的桶里。正常总流量一旦超过阈值就会被随机拒绝，症状看起来只是偶发上报失败，而不像是限流。这是[速率限制](/zh/docs/product/rate-limits/#两层保护)中描述的两层保护里的认证前防护层。
 
 把 `config.ingestTrustedProxies` 设为网关 Pod 所在的 CIDR，限流就会改按真实调用方计数：
 
@@ -170,7 +172,7 @@ config:
 
 以下是真实存在的缺口，不是可以悄悄绕过的疏漏：
 
-- **无法注入任意环境变量。** ConfigMap 模板的键列表是固定的，因此二进制支持但 Chart 没有渲染的配置——`SHUTDOWN_TIMEOUT`、`INGEST_BASE_URL`——无法通过 values 设置。要设置它们只能手动补丁 ConfigMap 或扩展模板。
+- **无法注入任意环境变量。** ConfigMap 模板的键列表是固定的，因此二进制支持但 Chart 没有渲染的配置——`SHUTDOWN_TIMEOUT`（默认 `10s`）、`INGEST_BASE_URL`（仅开发模式使用）、`OPENRUM_CONSUMER_WORKERS`（默认 `4`）、`OPENRUM_CONSUMER_FLUSH_INTERVAL`（默认 `10ms`）、实例默认保留期锁定变量（`OPENRUM_DEFAULT_RAW_RETENTION_DAYS`、`OPENRUM_DEFAULT_AGGREGATE_RETENTION_DAYS`、`OPENRUM_DEFAULT_SOURCEMAP_RETENTION_DAYS`，可在**系统设置 → 数据生命周期**调整）以及旧版 `OSS_*` / `OPENRUM_OSS_ENDPOINT_ALLOWLIST` 别名——无法通过 values 设置。要设置它们只能手动补丁 ConfigMap 或扩展模板。
 - **`services.web.port` 实际上改不了。** Chart 把它接到了容器端口和探针上，但 Console 的 nginx 配置硬编码了 `listen 8080`。改了这个值会让 Pod 永远不就绪。
 - **只有 Redis 可以自带。** PostgreSQL、ClickHouse 和 Kafka 存放必须保留的数据，Chart 不运行它们。自带的 Redis 是单实例，不是高可用方案。
 - **监控集成需要手动开启，且依赖 Prometheus Operator。** `serviceMonitor` 和 `prometheusRules` 渲染的 CRD 必须已经存在于集群中。

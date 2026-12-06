@@ -45,7 +45,7 @@ variables.
 
 | | Console-managed | Deployment (Helm / Compose) |
 | --- | --- | --- |
-| Where | **Settings → Instance → Object storage** | `OBJECT_STORAGE_*` env vars or Helm `config.objectStorage` |
+| Where | **System Settings → Object storage** | `OBJECT_STORAGE_*` env vars or Helm `config.objectStorage` |
 | Credentials | Encrypted in PostgreSQL (AEAD envelope) | Workload identity (IAM / RAM Role) or runtime Secret / `.env` |
 | Prerequisite | [Encrypted credentials](/docs/self-hosting/authentication/) (`OPENRUM_ALLOW_MANAGED_SECRETS=true` and `OPENRUM_MASTER_KEY` on both API and Worker) | None |
 | Rollout | Probes write/read before saving; reaches all API and Worker replicas within ~30 seconds without restart | Apply changes and restart API and Worker |
@@ -185,7 +185,7 @@ Signature V4, covering Amazon S3, Cloudflare R2, MinIO, Ceph and other S3-compat
    [Configuration reference](/docs/reference/configuration/#object-storage)). For custom endpoints
    in production, also add the endpoint host to `OPENRUM_OBJECT_STORAGE_ENDPOINT_ALLOWLIST`.
 
-   1. Sign in as an Instance Owner and open **Settings → Instance → Object storage**.
+   1. Sign in as an Instance Owner and open **System Settings → Object storage**.
    2. Select a provider preset (**Alibaba OSS**, **Amazon S3**, **Cloudflare R2**, **MinIO** or
       **Other S3-compatible**), fill in the Bucket, Region, Endpoint (when needed) and credentials.
    3. Re-authenticate when prompted and save. OpenRUM writes, reads and deletes a small diagnostic
@@ -248,7 +248,7 @@ Signature V4, covering Amazon S3, Cloudflare R2, MinIO, Ceph and other S3-compat
 
 1. ## Verify the connection
 
-   Sign in as an Instance Owner, open **Settings → Instance → Object storage**, confirm the active
+   Sign in as an Instance Owner, open **System Settings → Object storage**, confirm the active
    provider, bucket, endpoint and masked credential source, then select **Test connection**.
 
    The test writes, reads and verifies, and deletes a diagnostic object, then creates a multipart

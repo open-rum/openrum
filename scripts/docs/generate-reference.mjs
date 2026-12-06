@@ -66,6 +66,8 @@ const sourceNames = new Set([
     (match) => match[1],
   ),
   ...Object.keys(listenDefaults).map((service) => `${service.toUpperCase()}_HTTP_ADDR`),
+  // Read directly by aws-sdk-go-v2's default environment credential chain (internal/sourcemap/s3_storage.go).
+  "AWS_SESSION_TOKEN",
 ]);
 const catalogNames = new Set(configurationVariables.map((entry) => entry.name));
 const unlisted = [...sourceNames].filter((name) => !catalogNames.has(name)).sort();

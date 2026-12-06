@@ -66,14 +66,14 @@ and verify one mapped error. Choose the guide matching your build tool:
 
 Other build tools (webpack, Rollup, Rspack and so on) can follow the Next.js page and upload with
 the CLI after the build. If you want to test symbolication before changing CI, you can also create
-a Release manually under **Settings → Project → Source Map** and drag `.map` files (or a build
+a Release manually under **Project settings → Source Map** and drag `.map` files (or a build
 folder) directly into the upload area.
 
 ## Create an upload token
 
 Every CI integration starts here.
 
-1. In the Console, open **Settings → Project → Source Map** (`/settings/project/<id>/sourcemaps`).
+1. In the Console, open **Project settings → Source Map** (`/settings/project/<id>/sourcemaps`).
 2. In **Source Map upload tokens** (shown directly on a new Project, or under **Access and upload
    tokens** once Releases exist), create a token named after the pipeline that uses it, such as
    `github-actions-storefront`. Only Owners and Admins can create or revoke tokens; other members
@@ -134,7 +134,7 @@ as a Git commit SHA or semantic release tag) to avoid drift.
 
 ## Verify mapping
 
-- Open **Settings → Project → Source Map** and select the Release. The badge shows how many uploaded
+- Open **Project settings → Source Map** and select the Release. The badge shows how many uploaded
   files are ready.
 - Use the match tester: paste a minified stack frame line (for example
   `at fn (https://…/app.js:1:48213)`) or enter the script URL, line and column to confirm it maps to

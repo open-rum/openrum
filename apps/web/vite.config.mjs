@@ -30,6 +30,10 @@ export default defineConfig({
         target: process.env.OPENRUM_API_PROXY ?? "http://127.0.0.1:8080",
         changeOrigin: false,
       },
+      "^/sdk/": {
+        target: process.env.OPENRUM_API_PROXY ?? "http://127.0.0.1:8080",
+        changeOrigin: false,
+      },
       // Lets a page served from the dev server reach ingest on the same origin,
       // which is what keeps the browser's origin equal to PUBLIC_BASE_URL.
       "^/ingest/": {

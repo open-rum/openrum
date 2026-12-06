@@ -1,6 +1,7 @@
 # ClickHouse queries and materialized views
 
-OpenRUM stores raw telemetry in `rum_events` (and `rum_logs` for logs) and serves
+OpenRUM stores raw telemetry (including `event_type = 'log'` rows via `log_level`,
+`log_message`, and `log_logger` columns) in `rum_events` (`rum_events_local`) and serves
 high-frequency Console views from pre-aggregated materialized views. Follow this policy
 whenever adding or modifying ClickHouse queries, schemas, or migrations.
 
@@ -28,7 +29,7 @@ Do not query `rum_events` directly for these workloads:
 | Custom Event numeric measurements | `measurement_metrics_1m` |
 | Usage / billing counters | `usage_metrics_1h` |
 
-### Allowed raw-table (`rum_events` / `rum_logs`) queries
+### Allowed raw-table (`rum_events`) queries
 
 Raw-table queries are appropriate only in two categories:
 
@@ -42,7 +43,7 @@ Raw-table queries are appropriate only in two categories:
    bounded rollup cannot pre-compute without cardinality explosion:
    - Arbitrary `attributes.*` filters, free-text search over `error_message` / `custom_name`,
      intermediate route matching across a session, or multi-condition structured search queries.
-   - Log full-text search over `rum_logs`.
+   - Log search over `rum_events` scoped to `event_type = 'log'`.
 
 When a page supports both common views and ad-hoc event search, split the execution path:
 serve common filters and all facets from the rollup table and fall back to `rum_events`
@@ -51,7 +52,7 @@ only when an event-level predicate is present (see `internal/query/analytics.go`
 
 ## Mandatory guardrails for any raw-table query
 
-Every query against `rum_events` or `rum_logs` must satisfy all of the following:
+Every query against `rum_events` must satisfy all of the following:
 
 1. **Sort-key prefix pruning**: always filter `project_id = ?`, a bounded time window
    `timestamp >= ? AND timestamp < ?` (never more than 30 days), and `event_type`
