@@ -19,7 +19,7 @@ Detect with readiness failures, API 5xx, connection saturation, replication lag 
 2. Run login, project-key authentication, SDK-config read and one reversible metadata write. Confirm audit records are emitted.
 3. Re-enable workers, API traffic and releases gradually; watch 5xx, latency, connections and replication lag for 30 minutes.
 
-Escalate for possible split brain, WAL loss, schema disagreement, suspected credential exposure, or any restore requirement. Follow `backup-restore.md` for restore drills.
+Escalate for possible split brain, WAL loss, schema disagreement, suspected credential exposure, or any restore requirement. Follow [Backup and restore](/docs/self-hosting/backup-restore/) for restore drills.
 
 ## Read-only evidence queries
 

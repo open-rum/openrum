@@ -24,7 +24,7 @@ cached capabilities rather than becoming the Event source of truth.
    reaches zero. When the ClickHouse capacity guard is enabled it applies the
    configured temporary sampling cap automatically; otherwise change Project
    sampling or stop nonessential producers deliberately.
-3. An Instance Owner can use **Instance Settings → Data lifecycle → Emergency
+3. An Instance Owner can use **System Settings → Data lifecycle → Emergency
    storage recovery**. Generate the recommended plan, review the Project/month
    groups and projected usage, then confirm with the required phrase and current
    password. The Worker drops only complete old partitions and never touches the

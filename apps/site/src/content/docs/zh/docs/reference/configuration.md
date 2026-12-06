@@ -29,11 +29,11 @@ appliesTo: Alpha
 | 变量 | 必填 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `POSTGRES_DSN` | 所有服务 | — | 控制面（账号、项目、规则）使用的 PostgreSQL 连接串。密码中的特殊字符需要 URL 编码。 |
-| `CLICKHOUSE_DSN` | `api`、`consumer`、`worker` | — | 事件与聚合结果使用的 ClickHouse 连接串，例如 `clickhouse://user:password@host:9000/openrum`。 |
+| `CLICKHOUSE_DSN` | `api`、`consumer`、`worker`，以及启用 `OPENRUM_STORAGE_PRESSURE_GUARD_ENABLED=true` 时的 `ingest` | — | 事件、聚合结果以及（启用存储压力保护时供 `ingest` 读取）磁盘容量探测使用的 ClickHouse 连接串，例如 `clickhouse://user:password@host:9000/openrum`。 |
 | `KAFKA_BROKERS` | `api`、`ingest`、`consumer` | — | 以逗号分隔的 Kafka broker 地址，服务必须能访问到。 |
 | `KAFKA_EVENT_TOPIC` | 否 | `rum-events-v1` | 承载事件、从 Ingest 流向 Consumer 的 topic。 |
 | `OPENRUM_KAFKA_RETENTION_DURATION` | 否 | `168h` | 你在 Kafka 事件 topic 上配置的保留期，至少 `1h`。用来估算 Consumer 还剩多少时间排空积压。 |
-| `REDIS_ADDR` | `api`、`ingest`、`consumer` | — | Redis 地址（`host:port`），用于配额、状态和缓存。 |
+| `REDIS_ADDR` | `api`、`ingest`、`consumer` | — | Redis 地址（`host:port`），用于配额、状态和缓存。在 `worker` 上为可选配置，用于写入供控制台展示的 Worker 心跳。 |
 
 ## 监听与停止
 
@@ -79,7 +79,7 @@ Ingest 如何判断调用方是谁、访客来自哪里。
 
 ## 邮件（SMTP）
 
-可选，用于发送告警和邀请邮件。设置 `SMTP_HOST` 即在部署里配置；留空则可以在控制台（系统设置，邮件服务）里配置。部署里设置后，控制台只读显示。
+可选，用于发送成员邀请、找回密码、开放注册邮箱验证和测试邮件。设置 `SMTP_HOST` 即在部署里配置；留空则可以在控制台（**系统设置 → 邮件服务**）里配置。部署里设置后，控制台只读显示。
 
 | 变量 | 必填 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -92,7 +92,7 @@ Ingest 如何判断调用方是谁、访客来自哪里。
 
 ## 对象存储
 
-可选，Source Map 需要。`OSS_*` 是同一组设置的旧名称，仅在 provider 为 `oss` 时生效。
+可选，Source Map 与用户自定义头像上传需要。`OSS_*` 是同一组设置的旧名称，仅在 provider 为 `oss` 时生效。
 
 | 变量 | 必填 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -105,6 +105,7 @@ Ingest 如何判断调用方是谁、访客来自哪里。
 | `OPENRUM_OSS_ENDPOINT_ALLOWLIST` | 否 | 空 | `OPENRUM_OBJECT_STORAGE_ENDPOINT_ALLOWLIST` 的旧名称；两者都设置时以新名称为准。 |
 | `AWS_ACCESS_KEY_ID` | 否 | — | `s3` provider 的 Access Key。需与 `AWS_SECRET_ACCESS_KEY` 同时设置；两者都为空时使用运行环境的 IAM 角色。 |
 | `AWS_SECRET_ACCESS_KEY` | 否 | — | `s3` provider 的 Secret Key。需与 `AWS_ACCESS_KEY_ID` 同时设置。 |
+| `AWS_SESSION_TOKEN` | 否 | 空 | 可选，使用 S3 临时凭证（例如 STS）时由 AWS SDK v2 默认环境凭证链读取的会话令牌，需与 `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY` 搭配使用。 |
 | `OSS_ACCESS_KEY_ID` | 否 | — | `oss` provider 的 Access Key。需与 `OSS_ACCESS_KEY_SECRET` 同时设置；两者都为空时使用运行环境的 RAM 角色。 |
 | `OSS_ACCESS_KEY_SECRET` | 否 | — | `oss` provider 的 Secret Key。需与 `OSS_ACCESS_KEY_ID` 同时设置。 |
 | `OSS_BUCKET` | 否 | — | `OBJECT_STORAGE_BUCKET` 的旧名称，provider 为 `oss` 时使用。设置任意 `OSS_*` 位置变量会自动选择 `oss`。 |
@@ -114,12 +115,12 @@ Ingest 如何判断调用方是谁、访客来自哪里。
 
 ## 加密凭据
 
-让控制台自己保存通知和存储凭据，而不是放在运行时 Secret 里。
+让控制台把通知渠道、对象存储、SMTP 邮件与外部认证提供商（OAuth、OIDC、LDAP）的凭据加密保存在 PostgreSQL 中，而不是全部放在运行时 Secret 里。
 
 | 变量 | 必填 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `OPENRUM_ALLOW_MANAGED_SECRETS` | 否 | `false` | 设为 `true` 后，控制台可以把凭据加密保存到 PostgreSQL。需要同时设置 `OPENRUM_MASTER_KEY`。 |
-| `OPENRUM_MASTER_KEY` | 启用托管凭据时 | — | 恰好 32 字节的 Base64 值，例如 `openssl rand -base64 32` 的输出。绝不存入 PostgreSQL；请妥善备份，丢失后已加密的凭据无法读取。 |
+| `OPENRUM_MASTER_KEY` | 启用托管凭据时 | — | 恰好 32 字节的 Base64 值，例如 `openssl rand -base64 32` 的输出。用于加密控制台托管的通知渠道、对象存储、SMTP 邮件以及外部认证提供商（OAuth、OIDC、LDAP）凭据。绝不存入 PostgreSQL；请妥善备份，丢失后已加密的凭据无法读取。 |
 | `OPENRUM_MASTER_KEY_ID` | 否 | `v1` | 与每个加密值一起保存的标签，用来区分密钥版本，最长 32 个字符。 |
 
 ## 存储压力保护
