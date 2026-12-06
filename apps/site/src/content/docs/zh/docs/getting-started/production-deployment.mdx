@@ -34,7 +34,7 @@ Helm Chart 部署五个 OpenRUM 应用服务、数据库迁移任务，默认还
 | Helm、kubectl | 本地已安装，且能够访问目标集群 | 用于安装和检查 |
 | Ingress 与 HTTPS | 一个 Ingress Controller、指向它的域名（如 `rum.example.com`），以及覆盖该域名的证书 | 生产环境要求 HTTPS |
 | PostgreSQL | 一个数据库，以及能执行 Schema 迁移的账号 | 控制平面数据 |
-| **ClickHouse** | **需要集群定义。** 迁移使用 `ON CLUSTER openrum_cluster` 和复制表，所以要有 Keeper 或 ZooKeeper，以及 shard 和 replica 宏 | 只建一个数据库不够，见第 2 步 |
+| **ClickHouse** | 一个 ClickHouse 数据库（支持单节点 `standalone`、ClickHouse Cloud `shared` 或带 Keeper/ZooKeeper 的 `replicated` 集群） | 默认 `CLICKHOUSE_TOPOLOGY=auto` 自动探测；自定义复制集群名通过 `config.clickhouse.cluster` 指定（见第 2 步） |
 | Kafka | 下面示例的主题至少需要三个 Broker，且不要依赖自动建主题 | 第 3 步自己创建主题 |
 | Redis | 可选 | Chart 默认运行一个单实例 Redis；需要高可用时使用你自己的 |
 | 镜像访问 | 节点能从 `ghcr.io` 拉取 | 镜像是公开的。只有要把镜像同步到自己的仓库，或运行修改过的源码时，才需要你自己的仓库 |
@@ -61,14 +61,11 @@ Helm Chart 部署五个 OpenRUM 应用服务、数据库迁移任务，默认还
 
    请数据库负责人为 OpenRUM 创建独立数据库和账号。PostgreSQL、ClickHouse 账号需要能执行首次迁移中的建表及后续迁移。
 
-   <Aside type="caution" title="ClickHouse 需要集群定义">
-     **ClickHouse 需要特别确认：** 当前迁移使用 `ON CLUSTER openrum_cluster`
-     和复制表。部署必须提供对应集群定义、复制表所需的 Keeper/ZooKeeper 以及 shard/replica
-     宏；仅创建一个同名数据库还不够。配置形态可参考仓库
-     `deploy/compose/clickhouse/config.d/openrum-cluster.xml`，生产节点拓扑由数据库负责人配置。
+   <Aside type="note" title="按实际环境选择 ClickHouse 拓扑">
+     OpenRUM 通过 `config.clickhouse.topology`（默认 `auto`）支持三种 ClickHouse 布局：`standalone`（单节点，无需 Keeper）、`shared`（ClickHouse Cloud 等托管共享存储）与 `replicated`（带 Keeper/ZooKeeper 与 shard/replica 宏的多节点 `ON CLUSTER <config.clickhouse.cluster>`）。接入 ClickHouse Cloud 时可设为 `shared`（或保留 `auto`），若限制访问 `system.disks` 请关闭 `config.storagePressure.guardEnabled`。详见[ClickHouse 拓扑模式](/zh/docs/self-hosting/clickhouse/#拓扑模式与云托管-clickhouse)。
    </Aside>
 
-   **完成标志：** 两个数据库都能从集群连接，ClickHouse 集群定义有效。
+   **完成标志：** 两个数据库都能从集群连接，且与所选 ClickHouse 拓扑匹配。
 
 1. ## 创建 Kafka 主题
 

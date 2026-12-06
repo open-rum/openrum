@@ -50,6 +50,10 @@ Keep your environment in its own values file rather than editing the chart; see 
 
 `config.publicBaseURL` can be left empty when `ingress.enabled` is `true` and `ingress.host` is set — the chart automatically derives `https://<ingress.host>`. Set `config.publicBaseURL` explicitly when `ingress.enabled` is `false` or when browsers visit a different external origin. Under `appEnv: production` it must be an absolute HTTPS URL.
 
+ClickHouse topology is controlled by `config.clickhouse.topology` (`auto`, `standalone`, `replicated`, or `shared`) and `config.clickhouse.cluster` (default `openrum_cluster`). Both values are forwarded to the application ConfigMap and the `pre-install,pre-upgrade` migration Job. For ClickHouse Cloud, set `config.clickhouse.topology: shared` (or keep `auto`) and `config.storagePressure.guardEnabled: false` if `system.disks` is restricted; see [ClickHouse topologies](/docs/self-hosting/clickhouse/#topologies-and-managed-clickhouse).
+
+The ConfigMap also sets `INGEST_BASE_URL` to the in-cluster `ingest` Service (`http://<release>-ingest/ingest`) so `api` relays synthetic Console test events over HTTP without requiring direct Kafka access or a Kafka readiness probe.
+
 Object storage is optional, but it is all-or-nothing: if you set any of `endpoint`, `bucket` or `region` while leaving `provider` empty, every pod exits with `OBJECT_STORAGE_PROVIDER is required when object storage fields are configured`. Set `provider` to `oss` or `s3`, or leave the whole block empty. See [Object storage](/docs/self-hosting/object-storage/).
 
 The full annotated list is the [Helm values reference](/docs/reference/helm-values/), generated from `values.yaml`.
@@ -170,7 +174,7 @@ config:
 
 These are real gaps, not oversights to work around silently:
 
-- **No arbitrary environment variables.** The ConfigMap template renders a fixed key list, so variables the binaries support but the chart does not expose — `SHUTDOWN_TIMEOUT` (default `10s`), `INGEST_BASE_URL` (development-only), `OPENRUM_CONSUMER_WORKERS` (default `4`), `OPENRUM_CONSUMER_FLUSH_INTERVAL` (default `10ms`), the instance retention-default locks (`OPENRUM_DEFAULT_RAW_RETENTION_DAYS`, `OPENRUM_DEFAULT_AGGREGATE_RETENTION_DAYS`, `OPENRUM_DEFAULT_SOURCEMAP_RETENTION_DAYS` — adjustable in **System Settings → Data lifecycle** instead), and legacy `OSS_*` / `OPENRUM_OSS_ENDPOINT_ALLOWLIST` aliases — cannot be set through values. Setting them requires patching the ConfigMap or extending the template.
+- **No arbitrary environment variables.** The ConfigMap template renders a fixed key list, so variables the binaries support but the chart does not expose — `SHUTDOWN_TIMEOUT` (default `10s`), `OPENRUM_AUTO_MIGRATE` (intentionally `false` on Kubernetes because the `pre-install,pre-upgrade` Job runs migrations), `OPENRUM_CONSUMER_WORKERS` (default `4`), `OPENRUM_CONSUMER_FLUSH_INTERVAL` (default `10ms`), the instance retention-default locks (`OPENRUM_DEFAULT_RAW_RETENTION_DAYS`, `OPENRUM_DEFAULT_AGGREGATE_RETENTION_DAYS`, `OPENRUM_DEFAULT_SOURCEMAP_RETENTION_DAYS` — adjustable in **System Settings → Data lifecycle** instead), and legacy `OSS_*` / `OPENRUM_OSS_ENDPOINT_ALLOWLIST` aliases — cannot be set through values. Setting them requires patching the ConfigMap or extending the template.
 - **`services.web.port` is not really configurable.** The chart wires it to the container port and probes, but the Console's nginx configuration hard-codes `listen 8080`. Changing it leaves the pod permanently unready.
 - **Only Redis can be bundled.** PostgreSQL, ClickHouse and Kafka hold data that must survive, so the chart does not run them. The bundled Redis is a single instance, not a highly available one.
 - **Monitoring integration is opt-in and needs the Prometheus Operator.** `serviceMonitor` and `prometheusRules` render CRDs that must already exist in the cluster.

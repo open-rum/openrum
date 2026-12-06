@@ -81,6 +81,11 @@ import { Steps, Aside, LinkCard } from "@astrojs/starlight/components";
      kafkaBrokers: kafka-0:9092,kafka-1:9092,kafka-2:9092
      # 替换为你实际管理的 Ingress 代理地址段。
      ingestTrustedProxies: "10.42.0.0/16"
+     # 可选：默认 topology: auto、cluster: openrum_cluster。
+     # 接入 ClickHouse Cloud 可设为 shared；接入已有复制集群可修改 cluster 名称。
+     # clickhouse:
+     #   topology: shared
+     #   cluster: openrum_cluster
 
    # 可选：若集群内 Kafka 无需额外客户端认证配置，可开启首次安装自动幂等创建 Topic。
    # kafkaInit:

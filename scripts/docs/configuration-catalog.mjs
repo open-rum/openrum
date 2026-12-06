@@ -142,6 +142,13 @@ export const variables = [
     en: "Optional documentation base URL opened by Console docs links (for example `https://openrum.netlify.app/docs` or a self-hosted copy). When empty and `OPENRUM_UPDATE_CHECK_ENABLED` is `true`, the API resolves it from the OpenRUM GitHub repository homepage and caches the result.",
     zh: "控制台文档入口跳转的基础地址（例如 `https://openrum.netlify.app/docs` 或自建文档地址）。留空且 `OPENRUM_UPDATE_CHECK_ENABLED` 为 `true` 时，API 会自动拉取 OpenRUM GitHub 仓库配置的主页地址并缓存。",
   },
+  {
+    name: "OPENRUM_AUTO_MIGRATE",
+    group: "core",
+    default: "`false`",
+    en: "When `true`, `api` applies idempotent PostgreSQL and ClickHouse schema migrations under the shared PostgreSQL advisory lock before serving HTTP traffic (exiting non-zero on failure). Enabled by default in single-host production Docker Compose so upgrades finish in one command; keep `false` on Kubernetes where the Helm pre-install/pre-upgrade Job handles migrations.",
+    zh: "为 `true` 时，`api` 会在提供 HTTP 服务前在共享 PostgreSQL 咨询锁内自动执行幂等的 PostgreSQL 与 ClickHouse 迁移（失败则非零退出）。单机生产 Docker Compose 默认开启，实现单命令升级；Kubernetes 部署应保持 `false`，继续由 Helm pre-install/pre-upgrade Job 执行迁移。",
+  },
   // ---- data stores
   {
     name: "POSTGRES_DSN",
@@ -162,11 +169,25 @@ export const variables = [
     zh: "事件、聚合结果以及（启用存储压力保护时供 `ingest` 读取）磁盘容量探测使用的 ClickHouse 连接串，例如 `clickhouse://user:password@host:9000/openrum`。",
   },
   {
+    name: "CLICKHOUSE_TOPOLOGY",
+    group: "datastores",
+    default: "`auto`",
+    en: "ClickHouse table topology: `auto`, `standalone`, `replicated`, or `shared` (ClickHouse Cloud). `auto` preserves existing `*_local` tables as `replicated`, otherwise picks `replicated` when `CLICKHOUSE_CLUSTER` exists in `system.clusters`, `shared` when `SharedMergeTree` is available, or `standalone`.",
+    zh: "ClickHouse 表拓扑：`auto`、`standalone`、`replicated` 或 `shared`（ClickHouse Cloud）。`auto` 检测到存量 `*_local` 表时会保持 `replicated` 兼容升级；否则在 `system.clusters` 存在 `CLICKHOUSE_CLUSTER` 时选 `replicated`，支持 `SharedMergeTree` 时选 `shared`，否则回退 `standalone`。",
+  },
+  {
+    name: "CLICKHOUSE_CLUSTER",
+    group: "datastores",
+    default: "`openrum_cluster`",
+    en: "Cluster name used in `ON CLUSTER` DDL and cleanup statements when `CLICKHOUSE_TOPOLOGY` resolves to `replicated`. Must be an alphanumeric/underscore identifier.",
+    zh: "当 `CLICKHOUSE_TOPOLOGY` 解析为 `replicated` 时，用于 `ON CLUSTER` DDL 与清理语句的集群名，仅允许字母、数字与下划线。",
+  },
+  {
     name: "KAFKA_BROKERS",
     group: "datastores",
     default: "—",
-    en: "Comma-separated Kafka broker addresses, reachable from the service.",
-    zh: "以逗号分隔的 Kafka broker 地址，服务必须能访问到。",
+    en: "Comma-separated Kafka broker addresses, reachable from `ingest` and `consumer`. Not required by `api`, which relays synthetic test events to `ingest` via `INGEST_BASE_URL`.",
+    zh: "以逗号分隔的 Kafka broker 地址，供 `ingest` 与 `consumer` 连接。`api` 不再强依赖该变量，而是默认经由 `INGEST_BASE_URL` 向 `ingest` 转发测试事件。",
   },
   {
     name: "KAFKA_EVENT_TOPIC",
@@ -255,8 +276,8 @@ export const variables = [
     name: "INGEST_BASE_URL",
     group: "ingest",
     default: "`PUBLIC_BASE_URL` + `/ingest`",
-    en: "Ingest address used by the development data generator. You only need it when Ingest is not reachable under the public origin.",
-    zh: "开发数据生成器使用的 Ingest 地址。只有 Ingest 不在公开域名下时才需要设置。",
+    en: "Internal Ingest base URL used by `api` to relay synthetic Console test events (without connecting to Kafka directly) and by the development data generator. Set to the private Ingest Service URL (for example `http://ingest:8081/ingest`).",
+    zh: "`api` 向 `ingest` 内部端点转发控制台测试事件（避免 `api` 直连 Kafka）以及开发数据生成器使用的 Ingest 地址。推荐指向内网 Ingest 地址（例如 `http://ingest:8081/ingest`）。",
   },
   // ---- consumer
   {

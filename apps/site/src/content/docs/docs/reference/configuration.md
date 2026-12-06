@@ -20,6 +20,7 @@ Every service reads these.
 | `PUBLIC_BASE_URL` | All services | — | The address people use to open the Console, as an absolute URL such as `https://rum.example.com`. Must be HTTPS in production. |
 | `OPENRUM_UPDATE_CHECK_ENABLED` | No | `true` | When `true`, the API asks GitHub Releases for a newer Product version (`v*`) so Instance admins can see an upgrade hint, and reads the repository homepage when `OPENRUM_DOCS_URL` is empty. The request carries only a standard `Accept` header and `User-Agent: openrum/<version>`; no Instance or user data is sent. Set `false` on air-gapped or policy-restricted networks. Offline or rate-limited checks fail silently. |
 | `OPENRUM_DOCS_URL` | No | empty | Optional documentation base URL opened by Console docs links (for example `https://openrum.netlify.app/docs` or a self-hosted copy). When empty and `OPENRUM_UPDATE_CHECK_ENABLED` is `true`, the API resolves it from the OpenRUM GitHub repository homepage and caches the result. |
+| `OPENRUM_AUTO_MIGRATE` | No | `false` | When `true`, `api` applies idempotent PostgreSQL and ClickHouse schema migrations under the shared PostgreSQL advisory lock before serving HTTP traffic (exiting non-zero on failure). Enabled by default in single-host production Docker Compose so upgrades finish in one command; keep `false` on Kubernetes where the Helm pre-install/pre-upgrade Job handles migrations. |
 
 ## Data stores and queue
 
@@ -29,7 +30,9 @@ Where each service finds PostgreSQL, ClickHouse, Kafka and Redis.
 | --- | --- | --- | --- |
 | `POSTGRES_DSN` | All services | — | PostgreSQL connection string for the control plane (accounts, Projects, rules). URL-encode special characters in the password. |
 | `CLICKHOUSE_DSN` | `api`, `consumer`, `worker`, and `ingest` when `OPENRUM_STORAGE_PRESSURE_GUARD_ENABLED=true` | — | ClickHouse connection string for events, aggregates and (on `ingest` when the storage-pressure guard is enabled) disk-capacity probes, for example `clickhouse://user:password@host:9000/openrum`. |
-| `KAFKA_BROKERS` | `api`, `ingest`, `consumer` | — | Comma-separated Kafka broker addresses, reachable from the service. |
+| `CLICKHOUSE_TOPOLOGY` | No | `auto` | ClickHouse table topology: `auto`, `standalone`, `replicated`, or `shared` (ClickHouse Cloud). `auto` preserves existing `*_local` tables as `replicated`, otherwise picks `replicated` when `CLICKHOUSE_CLUSTER` exists in `system.clusters`, `shared` when `SharedMergeTree` is available, or `standalone`. |
+| `CLICKHOUSE_CLUSTER` | No | `openrum_cluster` | Cluster name used in `ON CLUSTER` DDL and cleanup statements when `CLICKHOUSE_TOPOLOGY` resolves to `replicated`. Must be an alphanumeric/underscore identifier. |
+| `KAFKA_BROKERS` | `ingest`, `consumer` | — | Comma-separated Kafka broker addresses, reachable from `ingest` and `consumer`. Not required by `api`, which relays synthetic test events to `ingest` via `INGEST_BASE_URL`. |
 | `KAFKA_EVENT_TOPIC` | No | `rum-events-v1` | Topic that carries accepted events from Ingest to Consumer. |
 | `OPENRUM_KAFKA_RETENTION_DURATION` | No | `168h` | The retention you configured on the Kafka event topic, at least `1h`. Used to estimate how much time Consumer has left to drain a backlog. |
 | `REDIS_ADDR` | `api`, `ingest`, `consumer` | — | Redis address (`host:port`) for quotas, status and caches. Optional on `worker`, where it publishes the worker liveness heartbeat read by the Console. |
@@ -55,7 +58,7 @@ How Ingest decides who a caller is and where a visitor is from.
 | `INGEST_TRUSTED_PROXIES` | No | empty | Comma-separated CIDRs or addresses of the proxies in front of Ingest. When empty, rate limits count the socket peer, so every caller behind a shared proxy counts as one. When set, `X-Forwarded-For` is read from those peers only. Never widen this to the public internet. |
 | `GEO_COUNTRY_HEADER` | No | empty | Header that your edge proxy sets to the visitor's country, for example `CF-IPCountry`. When empty, country is not resolved and is stored as `ZZ`. |
 | `GEO_TRUSTED_PROXIES` | With `GEO_COUNTRY_HEADER` | empty | Comma-separated CIDRs or addresses whose country header is trusted. Never widen this to the public internet. |
-| `INGEST_BASE_URL` | No | `PUBLIC_BASE_URL` + `/ingest` | Ingest address used by the development data generator. You only need it when Ingest is not reachable under the public origin. |
+| `INGEST_BASE_URL` | No | `PUBLIC_BASE_URL` + `/ingest` | Internal Ingest base URL used by `api` to relay synthetic Console test events (without connecting to Kafka directly) and by the development data generator. Set to the private Ingest Service URL (for example `http://ingest:8081/ingest`). |
 
 ## Consumer
 

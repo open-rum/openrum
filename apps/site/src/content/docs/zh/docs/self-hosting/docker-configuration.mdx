@@ -45,6 +45,15 @@ docker compose --env-file .env.production -f production.compose.yml config --qui
 
 只有在默认子网 `172.30.77.0/24` 与主机网络冲突时，才需要成对修改 `OPENRUM_EDGE_SUBNET`、`OPENRUM_EDGE_IP` 与 `OPENRUM_WEB_IP`。如果 OpenRUM 前置已有外部反向代理、CDN 或云负载均衡，请参考[前置已有反向代理](/zh/docs/self-hosting/reverse-proxy/)。
 
+## ClickHouse 拓扑与自动迁移
+
+| 变量                        | 默认值                | 作用                                                                                                                                                                                                               |
+| --------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `CLICKHOUSE_TOPOLOGY`       | `auto`                | ClickHouse 表拓扑：`auto`、`standalone`、`replicated` 或 `shared`。`auto` 在升级检测到存量 `*_local` 表时保持 `replicated`，全新部署则按 ClickHouse 配置自动匹配。                                                |
+| `CLICKHOUSE_CLUSTER`        | `openrum_cluster`     | `CLICKHOUSE_TOPOLOGY` 解析为 `replicated` 时用于 `ON CLUSTER` 的集群名。                                                                                                                                           |
+| `OPENRUM_CLICKHOUSE_CONFIG` | `openrum-cluster.xml` | 从 `./clickhouse/config.d/` 挂载的 ClickHouse 服务端配置。升级存量单机卷时保持默认值 `openrum-cluster.xml`；全新单机部署可设为 `openrum-standalone.xml` 以关闭内置 Keeper。                                     |
+| `OPENRUM_AUTO_MIGRATE`      | `true`                | 在 `api` 对外提供 HTTP 服务前，在共享 PostgreSQL 咨询锁内自动执行幂等的 PostgreSQL 与 ClickHouse 迁移；`ingest`、`consumer`、`worker` 等待 `api` 就绪，使单机升级只需一条命令。                                  |
+
 ## 吞吐
 
 这些参数要根据实测流量和[容量指南](/zh/docs/self-hosting/capacity/)来调，不要提前调整。
@@ -120,7 +129,7 @@ ClickHouse 和应用在同一台主机上，所以保护保持开启。它检查
 
 `production.compose.yml` 透传了上表中的全部变量，但**没有**透传[配置参考](/zh/docs/reference/configuration/)中的所有环境变量：
 
-- **由 Compose 固定或推导的变量：** `APP_ENV`（`production`）、`PUBLIC_BASE_URL`（`https://${OPENRUM_DOMAIN}`）、`POSTGRES_DSN`、`CLICKHOUSE_DSN`、`KAFKA_BROKERS`（`kafka:19092`）、`KAFKA_EVENT_TOPIC`（`rum-events-v1`）、`REDIS_ADDR`（`redis:6379`）、`INGEST_BASE_URL`（`http://ingest:8081/ingest`）、`SHUTDOWN_TIMEOUT`（`45s`）以及各服务的 `*_HTTP_ADDR` 监听地址。
+- **由 Compose 固定或推导的变量：** `APP_ENV`（`production`）、`PUBLIC_BASE_URL`（`https://${OPENRUM_DOMAIN}`）、`POSTGRES_DSN`、`CLICKHOUSE_DSN`、`KAFKA_BROKERS`（`kafka:19092`，仅注入 `ingest` 与 `consumer`）、`KAFKA_EVENT_TOPIC`（`rum-events-v1`）、`REDIS_ADDR`（`redis:6379`）、`INGEST_BASE_URL`（`http://ingest:8081/ingest`）、`SHUTDOWN_TIMEOUT`（`45s`）以及各服务的 `*_HTTP_ADDR` 监听地址。
 - **未从 `.env.production` 透传的变量：** 实例级默认保留期（`OPENRUM_DEFAULT_RAW_RETENTION_DAYS`、`OPENRUM_DEFAULT_AGGREGATE_RETENTION_DAYS`、`OPENRUM_DEFAULT_SOURCEMAP_RETENTION_DAYS`——可在 **系统设置 → 数据生命周期** 中调整，或通过 Compose 覆盖文件锁定）以及旧版 `OSS_*` / `OPENRUM_OSS_ENDPOINT_ALLOWLIST` 别名（请使用 `OBJECT_STORAGE_*` 和 `OPENRUM_OBJECT_STORAGE_ENDPOINT_ALLOWLIST`）。
 
 如需覆盖固定或未透传变量而不想改动受版本跟踪的 Compose 文件，可额外传入本地覆盖文件：`-f production.compose.yml -f production.override.yml`。

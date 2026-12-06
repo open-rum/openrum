@@ -45,6 +45,15 @@ Set both database passwords before the first start and treat them as fixed there
 
 Change `OPENRUM_EDGE_SUBNET`, `OPENRUM_EDGE_IP`, and `OPENRUM_WEB_IP` together only if `172.30.77.0/24` conflicts with your host network. If you place an external reverse proxy, CDN, or cloud load balancer in front of OpenRUM, see [Existing reverse proxy](/docs/self-hosting/reverse-proxy/).
 
+## ClickHouse topology and startup migrations
+
+| Variable                    | Default               | Purpose                                                                                                                                                                                                                                   |
+| --------------------------- | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CLICKHOUSE_TOPOLOGY`       | `auto`                | ClickHouse table layout: `auto`, `standalone`, `replicated`, or `shared`. `auto` preserves existing `*_local` tables as `replicated` on upgrades, and otherwise matches the server config (`replicated` vs `standalone`).                 |
+| `CLICKHOUSE_CLUSTER`        | `openrum_cluster`     | Cluster name used in `ON CLUSTER` clauses when `CLICKHOUSE_TOPOLOGY` resolves to `replicated`.                                                                                                                                            |
+| `OPENRUM_CLICKHOUSE_CONFIG` | `openrum-cluster.xml` | ClickHouse server config mounted from `./clickhouse/config.d/`. Keep `openrum-cluster.xml` when upgrading existing single-host volumes; set `openrum-standalone.xml` on fresh single-host installs to run ClickHouse without Keeper.      |
+| `OPENRUM_AUTO_MIGRATE`      | `true`                | Runs idempotent PostgreSQL and ClickHouse migrations inside `api` under a shared PostgreSQL advisory lock before opening HTTP traffic; `ingest`, `consumer`, and `worker` wait for `api` to report healthy so upgrades finish in one step. |
+
 ## Throughput
 
 Tune these from observed traffic using [Capacity planning](/docs/self-hosting/capacity/), not ahead of time.
@@ -120,7 +129,7 @@ Setting a valid 32-byte Base64 `OPENRUM_MASTER_KEY` automatically enables Consol
 
 `production.compose.yml` forwards every variable in the tables above, but does **not** pass through all variables listed in the [Configuration reference](/docs/reference/configuration/):
 
-- **Fixed or derived by Compose:** `APP_ENV` (`production`), `PUBLIC_BASE_URL` (`https://${OPENRUM_DOMAIN}`), `POSTGRES_DSN`, `CLICKHOUSE_DSN`, `KAFKA_BROKERS` (`kafka:19092`), `KAFKA_EVENT_TOPIC` (`rum-events-v1`), `REDIS_ADDR` (`redis:6379`), `INGEST_BASE_URL` (`http://ingest:8081/ingest`), `SHUTDOWN_TIMEOUT` (`45s`), and per-service `*_HTTP_ADDR` listen addresses.
+- **Fixed or derived by Compose:** `APP_ENV` (`production`), `PUBLIC_BASE_URL` (`https://${OPENRUM_DOMAIN}`), `POSTGRES_DSN`, `CLICKHOUSE_DSN`, `KAFKA_BROKERS` (`kafka:19092`, set only on `ingest` and `consumer`), `KAFKA_EVENT_TOPIC` (`rum-events-v1`), `REDIS_ADDR` (`redis:6379`), `INGEST_BASE_URL` (`http://ingest:8081/ingest`), `SHUTDOWN_TIMEOUT` (`45s`), and per-service `*_HTTP_ADDR` listen addresses.
 - **Not forwarded from `.env.production`:** instance retention defaults (`OPENRUM_DEFAULT_RAW_RETENTION_DAYS`, `OPENRUM_DEFAULT_AGGREGATE_RETENTION_DAYS`, `OPENRUM_DEFAULT_SOURCEMAP_RETENTION_DAYS` — configure them in **System Settings → Data lifecycle**, or lock them with a Compose override file) and legacy `OSS_*` / `OPENRUM_OSS_ENDPOINT_ALLOWLIST` aliases (use `OBJECT_STORAGE_*` and `OPENRUM_OBJECT_STORAGE_ENDPOINT_ALLOWLIST` instead).
 
 To override a fixed variable or one that is not forwarded without editing the tracked Compose file, pass a local override file with `-f production.compose.yml -f production.override.yml`.

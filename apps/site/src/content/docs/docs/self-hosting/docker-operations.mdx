@@ -17,7 +17,7 @@ docker compose --env-file deploy/compose/.env.production \
   -f deploy/compose/production.compose.yml logs --tail=100 api ingest consumer worker web edge
 ```
 
-In normal operation, long-running services report `Up (healthy)` (`edge` reports `Up`), and the one-shot initialization containers `migrate` and `kafka-init` report `Exited (0)`.
+In normal operation, long-running services report `Up (healthy)` (`edge` reports `Up`), and the one-shot initialization container `kafka-init` reports `Exited (0)`. (`api` runs idempotent startup migrations automatically when `OPENRUM_AUTO_MIGRATE=true`.)
 
 Monitor ClickHouse free disk space and [storage-pressure state](/docs/self-hosting/storage-pressure/), Kafka consumer lag, container failures, TLS renewal, backup age, and host CPU, memory, and disk. Only TCP `80`/`443` and UDP `443` should be open from the Compose stack. Send alerts off-host so host failure does not silence them.
 
@@ -69,9 +69,9 @@ The script refuses to reuse an existing directory and generates `SHA256SUMS`. It
 
 ## Upgrades
 
-Before upgrading, take and verify a backup, check out the target release tag, review `deploy/compose/.env.production.example` for any added or changed variables, and update `OPENRUM_IMAGE` in `.env.production` to the **new release tag**.
+Before upgrading, take and verify a backup, check out the target release tag (or unpack the new release Compose bundle), review `.env.production.example` for any added or changed variables, and update `OPENRUM_IMAGE` in `.env.production` to the **new release tag**.
 
-Validate the config, prepare the new image, and then during a maintenance window stop the edge and application services, run migrations, and bring the stack back up:
+Validate the config, pull or build the new image, and bring the stack up in one command — `api` runs PostgreSQL and ClickHouse migrations under a shared advisory lock before becoming healthy (`OPENRUM_AUTO_MIGRATE=true`), and `ingest`, `consumer`, `worker`, `web`, and `edge` wait for `api` to become healthy before starting:
 
 <Tabs>
   <TabItem label="Official prebuilt image (recommended)">
@@ -81,10 +81,6 @@ Validate the config, prepare the new image, and then during a maintenance window
     docker compose --env-file deploy/compose/.env.production \
       -f deploy/compose/production.compose.yml config --quiet
     docker pull ghcr.io/open-rum/openrum:0.2.0
-    docker compose --env-file deploy/compose/.env.production \
-      -f deploy/compose/production.compose.yml stop edge web api ingest consumer worker
-    docker compose --env-file deploy/compose/.env.production \
-      -f deploy/compose/production.compose.yml run --rm migrate
     docker compose --env-file deploy/compose/.env.production \
       -f deploy/compose/production.compose.yml up -d --wait
     ```
@@ -96,11 +92,7 @@ Validate the config, prepare the new image, and then during a maintenance window
     docker compose --env-file deploy/compose/.env.production \
       -f deploy/compose/production.compose.yml -f deploy/compose/production.build.yml config --quiet
     docker compose --env-file deploy/compose/.env.production \
-      -f deploy/compose/production.compose.yml -f deploy/compose/production.build.yml build --build-arg VERSION=0.2.0 migrate
-    docker compose --env-file deploy/compose/.env.production \
-      -f deploy/compose/production.compose.yml -f deploy/compose/production.build.yml stop edge web api ingest consumer worker
-    docker compose --env-file deploy/compose/.env.production \
-      -f deploy/compose/production.compose.yml -f deploy/compose/production.build.yml run --rm migrate
+      -f deploy/compose/production.compose.yml -f deploy/compose/production.build.yml build --build-arg VERSION=0.2.0 api
     docker compose --env-file deploy/compose/.env.production \
       -f deploy/compose/production.compose.yml -f deploy/compose/production.build.yml up -d --wait
     ```
@@ -110,7 +102,7 @@ Validate the config, prepare the new image, and then during a maintenance window
 After the upgrade completes, run `compose ps` and spot-check logs to confirm all services are healthy with no migration or startup errors.
 
 <Aside type="note" title="Check materialized views and ClickHouse config changes">
-  If the release adds new ClickHouse materialized views (for example `performance_metrics_1m` or `session_metrics_1h`), only events ingested after the migration enter the new rollups automatically; follow [Upgrades](/docs/self-hosting/upgrades/#materialized-view-migrations-and-historical-backfill) to backfill recent history in bounded slices if needed. If the release updates `deploy/compose/clickhouse/config.d/openrum-cluster.xml`, restart the `clickhouse` container during the maintenance window so the new memory limits take effect.
+  If the release adds new ClickHouse materialized views (for example `performance_metrics_1m` or `session_metrics_1h`), only events ingested after the migration enter the new rollups automatically; follow [Upgrades](/docs/self-hosting/upgrades/#materialized-view-migrations-and-historical-backfill) to backfill recent history in bounded slices if needed. If the release updates ClickHouse server settings (`openrum-cluster.xml` or `openrum-standalone.xml`), restart the `clickhouse` container during the maintenance window so the new limits take effect. Keep `OPENRUM_CLICKHOUSE_CONFIG=openrum-cluster.xml` on upgrades of existing single-host volumes that already use `*_local` tables.
 </Aside>
 
 Migrations are forward-only in practice. Rolling back an image tag does **not** roll back PostgreSQL or ClickHouse schemas; if a release is incompatible, restore the pre-upgrade backup on a replacement host. See [Upgrades](/docs/self-hosting/upgrades/) for the general upgrade contract. Single-host Compose upgrades require planned downtime and do not provide rolling deploys.

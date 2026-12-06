@@ -35,7 +35,7 @@ ClickHouse 把每个已存储的 Event 放进同一张原始表 `rum_events`，�
 
 | 表 | 用途 |
 | --- | --- |
-| `rum_events`（`rum_events_local`） | 每个 Event，包含应用日志行（`event_type = 'log'`，携带 `log_level`、`log_message`、`log_logger` 字段）、`ingest_flags` 数组和 Fingerprint |
+| `rum_events`（`replicated` 模式下含 `rum_events_local`） | 每个 Event，包含应用日志行（`event_type = 'log'`，携带 `log_level`、`log_message`、`log_logger` 字段）、`ingest_flags` 数组和 Fingerprint |
 | `project_metrics_1m` | 每分钟的 Project 概览 KPI 与趋势 |
 | `performance_metrics_1m` | 每分钟的页面访问与 Web Vitals（`LCP`、`INP`、`CLS`、`FCP`、`TTFB`）分位数聚合 |
 | `session_metrics_1h` | 按小时汇总的会话列表与分面数据 |
@@ -46,7 +46,7 @@ ClickHouse 把每个已存储的 Event 放进同一张原始表 `rum_events`，�
 | `usage_records`、`usage_metrics_1h` | 用量页展示的各 Project 数据量 |
 | `event_stack_mappings` | 错误的已映射堆栈帧 |
 
-Event 按 Project 的保留策略过期，聚合按它们自己的策略过期，所以原始数据可能比由它生成的图表更早消失。见[数据生命周期](/zh/docs/self-hosting/data-lifecycle/)和 [ClickHouse 运行手册](/zh/docs/self-hosting/clickhouse/)。
+Event 按 Project 的保留策略过期，聚合按它们自己的策略过期，所以原始数据可能比由它生成的图表更早消失。ClickHouse 支持 `standalone`（单层标准表，无需 Keeper）、`shared`（ClickHouse Cloud）与 `replicated`（`*_local` + `Distributed` 与 `ON CLUSTER <CLICKHOUSE_CLUSTER>`）三种拓扑，默认通过 `CLICKHOUSE_TOPOLOGY=auto` 自动探测。见[数据生命周期](/zh/docs/self-hosting/data-lifecycle/)和 [ClickHouse 运行手册](/zh/docs/self-hosting/clickhouse/)。
 
 ## Kafka
 

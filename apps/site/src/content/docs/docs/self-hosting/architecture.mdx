@@ -27,10 +27,12 @@ OpenRUM follows a "one image, several processes" layout: the five application se
 
 Every Go service also answers `GET /health/live`, `GET /health/ready` and `GET /metrics` on its own port. The Console web server answers the two health paths and a `/metrics` stub as well. One more command ships in the same image and runs to completion rather than serving traffic: `/app/migrate` applies database migrations.
 
-<Aside type="note" title="Schema changes are never applied at startup">
-  Application services do not run migrations or perform startup schema-version checks. Migrations
-  run once as a separate job (`/app/migrate up all`) before the services are started or upgraded.
-  See [Upgrades](/docs/self-hosting/upgrades/).
+<Aside type="note" title="Migrations: dedicated Job on Kubernetes, opt-in auto-migrate on single-host Docker">
+  By default (`OPENRUM_AUTO_MIGRATE=false`), application services do not alter schemas at startup;
+  Kubernetes runs `/app/migrate up all` in a Helm `pre-install,pre-upgrade` Job before rolling pods.
+  Single-host production Docker Compose enables `OPENRUM_AUTO_MIGRATE=true` on `api` so it runs the
+  same PostgreSQL-locked idempotent migrations before becoming healthy. See
+  [Upgrades](/docs/self-hosting/upgrades/).
 </Aside>
 
 ### Dependencies
@@ -87,7 +89,7 @@ See [Local development](/docs/getting-started/local-development/), [Docker produ
 | API → ClickHouse | Native protocol | Every Console query |
 | API, Worker, Consumer, Ingest → PostgreSQL | PostgreSQL wire protocol | Each service reads or writes the control-plane data it needs |
 | Ingest, Consumer, API, Worker → Redis | RESP | Rate limits, caches, onboarding status; Worker optionally writes a liveness heartbeat when `REDIS_ADDR` is configured |
-| API → Kafka | Kafka protocol | **Send test Event** in the Console publishes a synthetic Event straight to the same topic, bypassing Ingest |
+| API → Ingest | Internal HTTP `POST /internal/v1/test-event` | **Send test Event** in the Console relays a synthetic Event to Ingest over `INGEST_BASE_URL`, so API never needs direct Kafka connectivity or a Kafka readiness probe |
 | CI or Vite plugin → API → object storage | HTTPS | The plugin authenticates with an Upload Token and uploads Source Maps through the API (in 8 MiB parts when needed); the API verifies size and SHA-256 and writes them to the private bucket |
 | Worker → Feishu/Lark or Webhook | HTTPS | Alert notifications |
 | API → identity provider | HTTPS or LDAP | Only for the sign-in methods an Instance Owner enabled |
