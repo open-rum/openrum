@@ -1,0 +1,164 @@
+package app
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/redis/go-redis/v9"
+	"github.com/rs/zerolog"
+
+	"openrum/internal/clientip"
+	"openrum/internal/config"
+	"openrum/internal/geo"
+	"openrum/internal/httpx"
+	"openrum/internal/ingest"
+	"openrum/internal/metadata"
+	"openrum/internal/migrate"
+	"openrum/internal/observability"
+	"openrum/internal/storagepressure"
+	ingestservice "openrum/services/ingest/internal"
+)
+
+// RegisterMetrics registers all ingest Prometheus collectors on registry.
+func RegisterMetrics(registry *observability.MetricsRegistry) error {
+	_, err := ingestservice.NewMetrics(registry)
+	return err
+}
+
+// Options configures optional shared dependencies when embedding ingest routes
+// into another process (such as the All-in-One server). Any nil dependency is
+// created and closed by RegisterRoutes itself.
+type Options struct {
+	Database                 *sql.DB
+	RedisClient              *redis.Client
+	Producer                 *ingest.KafkaProducer
+	PressureMonitor          *storagepressure.Monitor
+	SkipPressureMetrics      bool
+	DisableInternalTestEvent bool
+}
+
+// RegisterRoutes wires the RUM ingest HTTP routes onto router and returns a
+// cleanup function closing any resources owned by this call.
+func RegisterRoutes(
+	ctx context.Context,
+	router *httpx.Router,
+	configuration config.Config,
+	logger zerolog.Logger,
+	registry *observability.MetricsRegistry,
+	options Options,
+) (func() error, error) {
+	connectCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	var ownClosers []func() error
+	closeOwned := func() error {
+		var errs []error
+		for i := len(ownClosers) - 1; i >= 0; i-- {
+			errs = append(errs, ownClosers[i]())
+		}
+		return errors.Join(errs...)
+	}
+
+	database := options.Database
+	if database == nil {
+		var err error
+		database, err = metadata.OpenPostgres(connectCtx, configuration.PostgresDSN)
+		if err != nil {
+			return nil, err
+		}
+		ownClosers = append(ownClosers, database.Close)
+	}
+
+	redisClient := options.RedisClient
+	if redisClient == nil {
+		redisClient = redis.NewClient(&redis.Options{Addr: configuration.RedisAddress, ContextTimeoutEnabled: true})
+		ownClosers = append(ownClosers, redisClient.Close)
+	}
+
+	producer := options.Producer
+	if producer == nil {
+		producer = ingest.NewKafkaProducer(configuration.KafkaBrokers, configuration.KafkaEventTopic)
+		ownClosers = append(ownClosers, producer.Close)
+	}
+
+	authenticator := ingest.NewCachedAuthenticator(metadata.NewProjectKeyRepository(database))
+	limiter := ingest.NewRedisRateLimiter(redisClient)
+	connectionStatus := ingest.NewRedisConnectionStatus(redisClient)
+
+	metrics, err := ingestservice.NewMetrics(registry)
+	if err != nil {
+		_ = closeOwned()
+		return nil, err
+	}
+
+	handlerOptions := []ingestservice.HandlerOption{
+		ingestservice.WithMetrics(metrics),
+		ingestservice.WithConnectionStatus(connectionStatus),
+	}
+
+	if configuration.StoragePressure.Enabled {
+		pressureMonitor := options.PressureMonitor
+		if pressureMonitor == nil {
+			if configuration.ClickHouseDSN == "" {
+				_ = closeOwned()
+				return nil, errors.New("CLICKHOUSE_DSN is required when the storage-pressure guard is enabled")
+			}
+			clickHouse, openErr := migrate.OpenClickHouse(configuration.ClickHouseDSN)
+			if openErr != nil {
+				_ = closeOwned()
+				return nil, openErr
+			}
+			ownClosers = append(ownClosers, clickHouse.Close)
+			pressureMonitor = storagepressure.NewMonitor(
+				storagepressure.SQLCapacityReader{Database: clickHouse}, configuration.StoragePressure,
+			)
+			if !options.SkipPressureMetrics {
+				if registerErr := storagepressure.RegisterMetrics(registry, pressureMonitor); registerErr != nil {
+					_ = closeOwned()
+					return nil, registerErr
+				}
+			}
+			go pressureMonitor.Run(ctx)
+		} else if !options.SkipPressureMetrics {
+			if registerErr := storagepressure.RegisterMetrics(registry, pressureMonitor); registerErr != nil {
+				_ = closeOwned()
+				return nil, registerErr
+			}
+		}
+		handlerOptions = append(handlerOptions, ingestservice.WithStoragePressureGate(pressureMonitor))
+	}
+
+	// A development stack has no edge to declare, and the peer address of a
+	// request from the host to a published port differs by platform, so trust
+	// there is decided by the environment rather than by address.
+	countries := geo.NewForDevelopment(configuration.GeoCountryHeader)
+	if configuration.AppEnv != "development" {
+		countries, err = geo.New(configuration.GeoCountryHeader, configuration.GeoTrustedProxies)
+		if err != nil {
+			_ = closeOwned()
+			return nil, err
+		}
+	}
+
+	// Declaring the edge is opt-in and has no development relaxation: unlike a
+	// country, the rate-limit identity is what keeps one caller from occupying
+	// the whole limit, so an undeclared edge keeps the identity on the socket
+	// peer rather than believing a header.
+	callers, err := clientip.New(configuration.IngestTrustedProxies)
+	if err != nil {
+		_ = closeOwned()
+		return nil, err
+	}
+	handlerOptions = append(handlerOptions, ingestservice.WithGeoResolver(countries), ingestservice.WithClientIPResolver(callers))
+	handler := ingestservice.NewHandler(authenticator, limiter, ingestservice.NewKafkaAcceptor(producer), logger, handlerOptions...)
+	router.Handle("POST /ingest/v1/envelope", http.HandlerFunc(handler.ServeHTTP))
+	router.Handle("OPTIONS /ingest/v1/envelope", http.HandlerFunc(handler.ServeHTTP))
+	if !options.DisableInternalTestEvent {
+		internalTestEventHandler := ingestservice.NewInternalTestEventHandler(producer, logger)
+		router.Handle("POST /internal/v1/test-event", internalTestEventHandler)
+	}
+	return closeOwned, nil
+}

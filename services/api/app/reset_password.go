@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"bufio"
@@ -25,7 +25,8 @@ type resetPasswordIO struct {
 	readSecret func(prompt string) (string, error)
 }
 
-func runResetPasswordCommand(ctx context.Context, args []string) error {
+// RunResetPasswordCommand executes the `reset-password` operator subcommand.
+func RunResetPasswordCommand(ctx context.Context, args []string) error {
 	return runResetPasswordWithIO(ctx, args, os.Getenv("POSTGRES_DSN"), resetPasswordIO{
 		stdin:  os.Stdin,
 		stdout: os.Stdout,
@@ -44,8 +45,8 @@ func runResetPasswordWithIO(ctx context.Context, args []string, postgresDSN stri
 	flags.BoolVar(&passwordStdin, "password-stdin", false, "Read the new password from standard input instead of prompting")
 	flags.BoolVar(&listAdmins, "list-admins", false, "List instance owner and admin email addresses without changing any password")
 	flags.Usage = func() {
-		_, _ = fmt.Fprintf(stdio.stderr, "Usage: api reset-password --email <address> [--password-stdin]\n")
-		_, _ = fmt.Fprintf(stdio.stderr, "       api reset-password --list-admins\n\n")
+		_, _ = fmt.Fprintf(stdio.stderr, "Usage: openrum-server reset-password --email <address> [--password-stdin]\n")
+		_, _ = fmt.Fprintf(stdio.stderr, "       openrum-server reset-password --list-admins\n\n")
 		_, _ = fmt.Fprintf(stdio.stderr, "Resets a user's password directly in PostgreSQL and revokes every active session.\n")
 		_, _ = fmt.Fprintf(stdio.stderr, "Requires POSTGRES_DSN in the environment.\n\n")
 		flags.PrintDefaults()
