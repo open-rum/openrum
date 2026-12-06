@@ -38,7 +38,7 @@ describe("analysis filter URLs", () => {
     );
     expect(filters.percentile).toBe("p75");
     expect(filters.metric).toBe("LCP");
-    expect(filters.to.toISOString()).toBe("2026-09-12T00:00:00.000Z");
+    expect(filters.to.toISOString()).toBe("2026-09-12T00:01:00.000Z");
     expect(now.toISOString()).toBe("2026-09-12T00:00:34.000Z");
     expect(() => serializePerformanceFilters(filters)).not.toThrow();
   });

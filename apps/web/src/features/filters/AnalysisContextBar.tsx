@@ -24,34 +24,24 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { Project } from "@/lib/api/projects";
+import {
+  analysisRangePresets,
+  findTimePreset as findPreset,
+  MAX_ANALYSIS_RANGE as MAX_RANGE,
+  resolvePresetRange,
+  validAnalysisRange as validRange,
+  writeSearchRange,
+  type AnalysisRangePreset,
+  type AnalysisRangePresetValue,
+} from "@/lib/filters/timeRange";
+import { useMinuteClock } from "@/lib/filters/useMinuteClock";
 import { cn } from "@/lib/utils";
 
 const RangeCalendar = lazy(() => import("./RangeCalendar"));
 
-const DAY = 24 * 60 * 60 * 1000;
-const MAX_RANGE = 30 * DAY;
 const STORAGE_PREFIX = "openrum-analysis-context:";
 
-export const analysisRangePresets = [
-  { value: "5m", label: "最近 5 分钟", duration: 5 * 60 * 1000 },
-  { value: "15m", label: "最近 15 分钟", duration: 15 * 60 * 1000 },
-  { value: "30m", label: "最近 30 分钟", duration: 30 * 60 * 1000 },
-  { value: "1h", label: "最近 1 小时", duration: 60 * 60 * 1000 },
-  { value: "6h", label: "最近 6 小时", duration: 6 * 60 * 60 * 1000 },
-  { value: "12h", label: "最近 12 小时", duration: 12 * 60 * 60 * 1000 },
-  { value: "24h", label: "最近 24 小时", duration: DAY },
-  { value: "7d", label: "最近 7 天", duration: 7 * DAY },
-  { value: "30d", label: "最近 30 天", duration: MAX_RANGE },
-  { value: "yesterday", label: "昨天", calendar: "yesterday" },
-  { value: "day-before-yesterday", label: "前天", calendar: "day-before-yesterday" },
-  { value: "same-day-last-week", label: "上周的今天", calendar: "same-day-last-week" },
-  { value: "last-week", label: "上周", calendar: "last-week" },
-  { value: "today", label: "今天", calendar: "today" },
-  { value: "month-to-date", label: "本月", calendar: "month-to-date" },
-] as const;
-
-type AnalysisRangePreset = (typeof analysisRangePresets)[number];
-type AnalysisRangePresetValue = AnalysisRangePreset["value"];
+export { analysisRangePresets };
 
 const calendarOrder = [
   "today",
@@ -99,7 +89,13 @@ export function isAnalysisRoute(pathname: string) {
 
 export function useAnalysisContextState(project: Project | undefined, active: boolean) {
   const href = useSyncExternalStore(subscribeToLocation, currentURL, currentURL);
-  const value = useMemo(() => resolveContext(project, new URL(href)), [href, project]);
+  // A relative preset lives in the URL by name and is re-resolved every minute.
+  const minute = useMinuteClock();
+  const value = useMemo(
+    () => resolveContext(project, new URL(href), new Date()),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `minute` re-resolves the preset
+    [href, project, minute],
+  );
 
   const update = useCallback(
     (patch: Partial<Pick<AnalysisContextValue, "from" | "to" | "timePreset" | "environment">>) => {
@@ -110,7 +106,7 @@ export function useAnalysisContextState(project: Project | undefined, active: bo
       if (timePreset) {
         const preset = findPreset(timePreset);
         if (!preset) return;
-        const range = resolvePresetRange(preset, roundedMinute(new Date()));
+        const range = resolvePresetRange(preset);
         next.from = range.from;
         next.to = range.to;
       }
@@ -127,48 +123,6 @@ export function useAnalysisContextState(project: Project | undefined, active: bo
     const url = new URL(window.location.href);
     if (urlMatchesContext(url.searchParams, value)) return;
     writeContextToURL(value, "replace");
-  }, [active, value]);
-
-  useEffect(() => {
-    if (!active || !value?.timePreset) return;
-    const preset = findPreset(value.timePreset);
-    if (!preset) return;
-    let timer: number;
-    let stopped = false;
-    const refresh = () => {
-      if (document.visibilityState === "hidden") return;
-      const range = resolvePresetRange(preset, roundedMinute(new Date()));
-      const next = validRange(range.from, range.to)
-        ? { ...value, ...range }
-        : { ...value, timePreset: undefined };
-      if (
-        next.timePreset === value.timePreset &&
-        next.from.getTime() === value.from.getTime() &&
-        next.to.getTime() === value.to.getTime()
-      )
-        return;
-      persistContext(next);
-      writeContextToURL(next, "replace");
-    };
-    const schedule = () => {
-      timer = window.setTimeout(
-        () => {
-          if (stopped) return;
-          refresh();
-          schedule();
-        },
-        60_000 - (Date.now() % 60_000) + 50,
-      );
-    };
-    schedule();
-    window.addEventListener("focus", refresh);
-    document.addEventListener("visibilitychange", refresh);
-    return () => {
-      stopped = true;
-      window.clearTimeout(timer);
-      window.removeEventListener("focus", refresh);
-      document.removeEventListener("visibilitychange", refresh);
-    };
   }, [active, value]);
 
   return value ? { ...value, update } : null;
@@ -235,9 +189,7 @@ export function AnalysisContextControls({ context }: { context: AnalysisContextV
   const draftFrom = combineDateAndTime(dateDraft.from, fromTimeDraft);
   const draftTo = combineDateAndTime(dateDraft.to, toTimeDraft);
   const customError = touched ? validateDraft(draftFrom, draftTo) : undefined;
-  const preview = previewPreset
-    ? resolvePresetRange(previewPreset, roundedMinute(new Date()))
-    : undefined;
+  const preview = previewPreset ? resolvePresetRange(previewPreset) : undefined;
 
   // While a preset is previewed the time fields show its bounds; an edit returns to the draft.
   const shownFrom = preview?.from ?? dateDraft.from;
@@ -522,12 +474,13 @@ function previousMonth(value: Date) {
 function resolveContext(
   project: Project | undefined,
   url: URL,
+  now: Date,
 ): Omit<AnalysisContextValue, "update"> | null {
   if (!project) return null;
   const timePreset = findPreset(url.searchParams.get("timePreset"));
   const environment = cleanEnvironment(url.searchParams.get("environment"));
   if (timePreset) {
-    const range = resolvePresetRange(timePreset, roundedMinute(new Date()));
+    const range = resolvePresetRange(timePreset, now);
     if (validRange(range.from, range.to)) {
       return { projectId: project.id, ...range, timePreset: timePreset.value, environment };
     }
@@ -542,13 +495,11 @@ function resolveContext(
       environment,
     };
   }
-  const stored = readStoredContext(project.id);
+  const stored = readStoredContext(project.id, now);
   if (stored) return stored;
-  const defaultTo = roundedMinute(new Date());
   return {
     projectId: project.id,
-    from: new Date(defaultTo.getTime() - DAY),
-    to: defaultTo,
+    ...resolvePresetRange(findPreset("24h")!, now),
     timePreset: "24h",
     // All environments until the user picks one from the switcher.
     environment: undefined,
@@ -560,10 +511,8 @@ function writeContextToURL(
   mode: "push" | "replace",
 ) {
   const url = new URL(window.location.href);
-  url.searchParams.set("from", context.from.toISOString());
-  url.searchParams.set("to", context.to.toISOString());
-  if (context.timePreset) url.searchParams.set("timePreset", context.timePreset);
-  else url.searchParams.delete("timePreset");
+  // A preset is stored by name so the link keeps rolling forward; a custom range as from/to.
+  writeSearchRange(url.searchParams, context);
   if (context.environment) url.searchParams.set("environment", context.environment);
   else url.searchParams.delete("environment");
   url.searchParams.delete("cursor");
@@ -609,7 +558,10 @@ function persistContext(context: Omit<AnalysisContextValue, "update">) {
   }
 }
 
-function readStoredContext(projectId: string): Omit<AnalysisContextValue, "update"> | null {
+function readStoredContext(
+  projectId: string,
+  now: Date,
+): Omit<AnalysisContextValue, "update"> | null {
   try {
     const raw = window.localStorage.getItem(`${STORAGE_PREFIX}${projectId}`);
     if (!raw) return null;
@@ -621,7 +573,7 @@ function readStoredContext(projectId: string): Omit<AnalysisContextValue, "updat
     };
     const timePreset = findPreset(candidate.timePreset);
     if (timePreset) {
-      const range = resolvePresetRange(timePreset, roundedMinute(new Date()));
+      const range = resolvePresetRange(timePreset, now);
       if (validRange(range.from, range.to)) {
         return {
           projectId,
@@ -659,19 +611,15 @@ function currentURL() {
 }
 
 function urlMatchesContext(search: URLSearchParams, context: Omit<AnalysisContextValue, "update">) {
-  const from = parseDate(search.get("from"));
-  const to = parseDate(search.get("to"));
+  const expected = writeSearchRange(new URLSearchParams(), context);
+  const sameTime = (key: string) =>
+    (parseDate(search.get(key))?.toISOString() ?? null) === expected.get(key);
   return (
-    from?.getTime() === context.from.getTime() &&
-    to?.getTime() === context.to.getTime() &&
-    search.get("timePreset") === (context.timePreset ?? null) &&
+    sameTime("from") &&
+    sameTime("to") &&
+    search.get("timePreset") === expected.get("timePreset") &&
     cleanEnvironment(search.get("environment")) === context.environment
   );
-}
-
-function validRange(from: Date, to: Date) {
-  const duration = to.getTime() - from.getTime();
-  return !Number.isNaN(duration) && duration > 0 && duration <= MAX_RANGE;
 }
 
 function parseDate(value: string | null) {
@@ -685,52 +633,9 @@ function cleanEnvironment(value: string | null) {
   return trimmed && /^[a-z][a-z0-9_-]{0,63}$/.test(trimmed) ? trimmed : undefined;
 }
 
-function findPreset(value: string | null | undefined) {
-  return analysisRangePresets.find((item) => item.value === value);
-}
-
 function validRangeForPreset(item: AnalysisRangePreset) {
-  const range = resolvePresetRange(item, roundedMinute(new Date()));
+  const range = resolvePresetRange(item);
   return validRange(range.from, range.to);
-}
-
-function resolvePresetRange(item: AnalysisRangePreset, now: Date) {
-  if ("duration" in item) return { from: new Date(now.getTime() - item.duration), to: now };
-
-  const today = startOfLocalDay(now);
-  if (item.calendar === "yesterday") {
-    return { from: addLocalDays(today, -1), to: today };
-  }
-  if (item.calendar === "day-before-yesterday") {
-    return { from: addLocalDays(today, -2), to: addLocalDays(today, -1) };
-  }
-  if (item.calendar === "same-day-last-week") {
-    return { from: addLocalDays(today, -7), to: addLocalDays(today, -6) };
-  }
-  if (item.calendar === "last-week") {
-    const currentWeek = addLocalDays(today, -((today.getDay() + 6) % 7));
-    return { from: addLocalDays(currentWeek, -7), to: currentWeek };
-  }
-  if (item.calendar === "today") return { from: today, to: now };
-  return { from: new Date(now.getFullYear(), now.getMonth(), 1), to: now };
-}
-
-function startOfLocalDay(value: Date) {
-  const result = new Date(value);
-  result.setHours(0, 0, 0, 0);
-  return result;
-}
-
-function addLocalDays(value: Date, days: number) {
-  const result = new Date(value);
-  result.setDate(result.getDate() + days);
-  return result;
-}
-
-function roundedMinute(value: Date) {
-  const result = new Date(value);
-  result.setSeconds(0, 0);
-  return result;
 }
 
 function toTimeInput(value: Date) {

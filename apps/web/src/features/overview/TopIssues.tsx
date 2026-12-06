@@ -2,6 +2,7 @@ import { BugIcon } from "lucide-react";
 import type { OverviewResponse } from "@/lib/api/client";
 import type { OverviewFilters } from "@/lib/filters/schema";
 import { serializeOverviewFilters } from "@/lib/filters/schema";
+import { keepTimePreset } from "@/lib/filters/timeRange";
 
 export function TopIssues({
   issues,
@@ -79,6 +80,9 @@ export function TopIssuesContent({
 }
 
 function issueURL(fingerprint: string, filters: OverviewFilters) {
-  const parameters = serializeOverviewFilters(filters);
+  const parameters = keepTimePreset(
+    serializeOverviewFilters(filters),
+    new URLSearchParams(window.location.search),
+  );
   return `/projects/${encodeURIComponent(filters.projectId)}/issues/${encodeURIComponent(fingerprint)}?${parameters.toString()}`;
 }

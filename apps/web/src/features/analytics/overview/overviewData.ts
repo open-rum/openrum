@@ -1,5 +1,6 @@
 import type { MetricsQueryParams, MetricsResult, MetricValue } from "@/lib/api/metricsQuery";
 import { TIME_SERIES_MAX_POINTS } from "@/lib/charts/timeSeries";
+import { rollingRange } from "@/lib/filters/timeRange";
 
 // The behaviour overview reads the shared metric catalog only, with the same e-commerce
 // event convention as the dashboard template (features/dashboard/ecommerce.ts): Custom
@@ -96,10 +97,7 @@ export function breakdownQuery(
 
 /** The active window ends after the current minute, so its last bucket is still filling. */
 export function activeWindow(now: Date) {
-  const to = new Date(now);
-  to.setUTCSeconds(0, 0);
-  to.setUTCMinutes(to.getUTCMinutes() + 1);
-  return { from: new Date(to.getTime() - ACTIVE_WINDOW_MINUTES * 60_000), to };
+  return rollingRange(ACTIVE_WINDOW_MINUTES * 60_000, now);
 }
 
 export function activeSeriesQuery(scope: OverviewScope, now: Date): MetricsQueryParams {

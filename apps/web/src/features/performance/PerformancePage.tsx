@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useMemo, useSyncExternalStore } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import { ActivityIcon, FlaskConicalIcon } from "lucide-react";
@@ -38,6 +38,8 @@ import {
   type PerformanceMetricName,
 } from "@/lib/api/performance";
 import { listOrganizations, listProjects, type Project } from "@/lib/api/projects";
+import { keepTimePreset } from "@/lib/filters/timeRange";
+import { useMinuteClock } from "@/lib/filters/useMinuteClock";
 import { PercentileSelect } from "./PerformanceControls";
 import { RouteDetail } from "./RouteDetail";
 import { previousRange } from "./routeDetailModel";
@@ -94,15 +96,16 @@ export function PerformancePage() {
 }
 
 function ProjectPerformance({ project }: { project: Project }) {
-  const [initialNow] = useState(() => new Date());
   const search = useSyncExternalStore(
     subscribeLocation,
     () => window.location.search,
     () => "",
   );
+  const minute = useMinuteClock();
   const filters = useMemo(
-    () => defaultPerformanceFilters(project.id, new URLSearchParams(search), new Date(initialNow)),
-    [project.id, search, initialNow],
+    () => defaultPerformanceFilters(project.id, new URLSearchParams(search)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `minute` rolls a relative range
+    [project.id, search, minute],
   );
   const query = useQuery({
     queryKey: ["performance", project.id, serializePerformanceFilters(filters).toString()],
@@ -126,6 +129,9 @@ function ProjectPerformance({ project }: { project: Project }) {
   });
   const update = (patch: Partial<PerformanceFilters>) => {
     const parameters = serializePerformanceFilters({ ...filters, ...patch });
+    if (patch.from === undefined && patch.to === undefined) {
+      keepTimePreset(parameters, new URLSearchParams(window.location.search));
+    }
     window.history.pushState({}, "", `${window.location.pathname}?${parameters}`);
     window.dispatchEvent(new Event("openrum:urlchange"));
   };

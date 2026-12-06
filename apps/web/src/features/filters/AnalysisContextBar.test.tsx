@@ -156,11 +156,13 @@ describe("analysis time filter", () => {
 
     const search = new URL(window.location.href).searchParams;
     expect(search.get("timePreset")).toBe("yesterday");
-    expect(search.get("from")).toBe(yesterday.toISOString());
-    expect(search.get("to")).toBe(today.toISOString());
+    expect(search.has("from")).toBe(false);
+    expect(search.has("to")).toBe(false);
+    expect(screen.getByTestId("range-from").textContent).toBe(yesterday.toISOString());
+    expect(screen.getByTestId("range-to").textContent).toBe(today.toISOString());
   });
 
-  it("keeps a selected rolling window live and replaces its URL bounds each minute", () => {
+  it("keeps a selected rolling window live by name and ends it after the current minute", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-09-30T10:00:10.000Z"));
     window.history.replaceState(
@@ -170,14 +172,15 @@ describe("analysis time filter", () => {
     );
     render(<ContextProbe />);
 
+    // An old link's stale from/to give way to the preset, which the URL then keeps by name.
     expect(screen.getByTestId("range-label").textContent).toMatch(/^最近 6 小时/);
-    expect(screen.getByTestId("range-to").textContent).toBe("2026-09-30T10:00:00.000Z");
-    expect(new URL(window.location.href).searchParams.get("to")).toBe("2026-09-30T10:00:00.000Z");
+    expect(screen.getByTestId("range-to").textContent).toBe("2026-09-30T10:01:00.000Z");
+    expect(window.location.search).toBe("?timePreset=6h");
 
     act(() => vi.advanceTimersByTime(50_100));
     expect(screen.getByTestId("range-label").textContent).toMatch(/^最近 6 小时/);
-    expect(screen.getByTestId("range-to").textContent).toBe("2026-09-30T10:01:00.000Z");
-    expect(new URL(window.location.href).searchParams.get("to")).toBe("2026-09-30T10:01:00.000Z");
+    expect(screen.getByTestId("range-to").textContent).toBe("2026-09-30T10:02:00.000Z");
+    expect(window.location.search).toBe("?timePreset=6h");
   });
 
   it("keeps an explicit custom window fixed as time passes", () => {
@@ -204,6 +207,7 @@ function ContextProbe() {
   if (!context) return null;
   return (
     <>
+      <span data-testid="range-from">{context.from.toISOString()}</span>
       <span data-testid="range-to">{context.to.toISOString()}</span>
       <span data-testid="range-label">
         <AnalysisContextControls context={context} />

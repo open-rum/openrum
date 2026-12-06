@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { resolveSearchRange, rollingRange } from "./timeRange";
 
 const MAX_RANGE_MS = 30 * 24 * 60 * 60 * 1000;
 const cursorPattern = /^[A-Za-z0-9_-]{1,512}$/;
@@ -34,13 +35,7 @@ export type OverviewFilters = z.infer<typeof overviewFiltersSchema>;
 export type OverviewFilterPatch = Partial<Omit<OverviewFilters, "projectId">>;
 
 export function defaultOverviewFilters(projectId: string, now = new Date()): OverviewFilters {
-  const to = new Date(now);
-  to.setUTCSeconds(0, 0);
-  return overviewFiltersSchema.parse({
-    projectId,
-    from: new Date(to.getTime() - 24 * 60 * 60 * 1000),
-    to,
-  });
+  return overviewFiltersSchema.parse({ projectId, ...rollingRange(24 * 60 * 60 * 1000, now) });
 }
 
 export function parseOverviewFilters(
@@ -49,10 +44,11 @@ export function parseOverviewFilters(
   now = new Date(),
 ): OverviewFilters {
   const fallback = defaultOverviewFilters(projectId, now);
+  const { from, to } = resolveSearchRange(search, now, { requireOffset: true });
   const parsed = overviewFiltersSchema.safeParse({
     projectId,
-    from: parseUTC(search.get("from")) ?? fallback.from,
-    to: parseUTC(search.get("to")) ?? fallback.to,
+    from,
+    to,
     environment: clean(search.get("environment")),
     release: clean(search.get("release")),
     route: clean(search.get("route")),
@@ -76,12 +72,6 @@ export function serializeOverviewFilters(filters: OverviewFilters): URLSearchPar
     if (value) result.set(key, value);
   }
   return result;
-}
-
-function parseUTC(value: string | null) {
-  if (!value || !/(?:Z|[+-]\d{2}:\d{2})$/.test(value)) return null;
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
 function clean(value: string | null) {

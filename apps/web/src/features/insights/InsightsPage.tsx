@@ -22,6 +22,7 @@ import { getAPIs } from "@/lib/api/apis";
 import { getOverview } from "@/lib/api/client";
 import { getPerformance } from "@/lib/api/performance";
 import { listOrganizations, listProjects, type Project } from "@/lib/api/projects";
+import { rollingRangeEnd } from "@/lib/filters/timeRange";
 
 type Insight = {
   id: string;
@@ -62,7 +63,7 @@ export function InsightsPage() {
 }
 
 function ProjectInsights({ project }: { project: Project }) {
-  const to = useMemo(() => roundedMinute(new Date()), []);
+  const to = useMemo(() => rollingRangeEnd(), []);
   const from = useMemo(() => new Date(to.getTime() - 24 * 60 * 60 * 1000), [to]);
   const overview = useQuery({
     queryKey: ["insights-overview", project.id, from, to],
@@ -255,11 +256,6 @@ function InsightsSkeleton({ compact = false }: { compact?: boolean }) {
     </div>
   );
   return compact ? content : <ConsolePage width="wide">{content}</ConsolePage>;
-}
-function roundedMinute(value: Date) {
-  const result = new Date(value);
-  result.setUTCSeconds(0, 0);
-  return result;
 }
 function percent(value: number, total: number) {
   return total ? `${((value / total) * 100).toFixed(1)}%` : "0%";

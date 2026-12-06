@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { resolveSearchRange } from "@/lib/filters/timeRange";
 import { requestJSON } from "./client";
 
 const isoTime = z.iso.datetime({ offset: true });
@@ -114,12 +115,7 @@ export function defaultPerformanceFilters(
   search = new URLSearchParams(),
   now = new Date(),
 ): PerformanceFilters {
-  const to = parseTime(search.get("to")) ?? new Date(Math.floor(now.getTime() / 60000) * 60000);
-  const candidateFrom = parseTime(search.get("from"));
-  const from =
-    candidateFrom && candidateFrom < to && to.getTime() - candidateFrom.getTime() <= 30 * 86400000
-      ? candidateFrom
-      : new Date(to.getTime() - 86400000);
+  const { from, to } = resolveSearchRange(search, now, { requireOffset: true });
   const candidateMetric = search.get("metric")?.toUpperCase();
   return {
     projectId,
@@ -153,11 +149,6 @@ export function serializePerformanceFilters(filters: PerformanceFilters) {
 export function formatPerformanceMetric(value: number | null, metric: string) {
   if (value === null) return "—";
   return metric === "CLS" ? value.toFixed(3) : `${Math.round(value)} ms`;
-}
-function parseTime(value: string | null) {
-  if (!value || !/(?:Z|[+-]\d{2}:\d{2})$/.test(value)) return undefined;
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? undefined : date;
 }
 function clean(value: string | null) {
   const result = value?.trim();

@@ -24,6 +24,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { getPaths } from "@/lib/api/analytics";
 import { listOrganizations, listProjects, type Project } from "@/lib/api/projects";
 import { AnalysisTabs } from "./AnalysisTabs";
+import { rollingRangeEnd } from "@/lib/filters/timeRange";
 
 type PathControls = {
   depth: 2 | 3 | 4 | 5;
@@ -73,7 +74,7 @@ function ProjectPaths({ project }: { project: Project }) {
       /* Current controls remain usable. */
     }
   }, [project.id, controls]);
-  const to = useMemo(() => roundedMinute(new Date()), []);
+  const to = useMemo(() => rollingRangeEnd(), []);
   const input = {
     projectId: project.id,
     from: analysisContext?.from ?? new Date(to.getTime() - 24 * 3_600_000),
@@ -233,11 +234,6 @@ function PathsSkeleton({ compact = false }: { compact?: boolean }) {
       <Skeleton className="h-96" />
     </div>
   );
-}
-function roundedMinute(value: Date) {
-  const result = new Date(value);
-  result.setUTCSeconds(0, 0);
-  return result;
 }
 function formatPathEvent(value: string) {
   if (value === "click") return "元素点击";

@@ -58,6 +58,7 @@ import {
   type RegionFigures,
 } from "./overviewData";
 import "./overview.css";
+import { rollingRange } from "@/lib/filters/timeRange";
 
 export function BehaviorOverviewPage() {
   const { projectId } = useParams({ strict: false }) as { projectId?: string };
@@ -84,11 +85,7 @@ export function BehaviorOverviewPage() {
 
 function useScope(project: Project): OverviewScope {
   const context = useAnalysisContext();
-  const [fallback] = useState(() => {
-    const to = new Date();
-    to.setUTCSeconds(0, 0);
-    return { from: new Date(to.getTime() - 86_400_000), to };
-  });
+  const [fallback] = useState(() => rollingRange(86_400_000));
   return context?.projectId === project.id
     ? {
         projectId: project.id,

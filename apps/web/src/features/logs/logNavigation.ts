@@ -1,4 +1,5 @@
 import type { LogEntry } from "@/lib/api/logs";
+import { resolveSearchRange, writeSearchRange } from "@/lib/filters/timeRange";
 
 export function logDetailKey(projectId: string, eventId: string, timestamp: string) {
   return ["log-detail", projectId, eventId, timestamp] as const;
@@ -6,7 +7,11 @@ export function logDetailKey(projectId: string, eventId: string, timestamp: stri
 
 export function logDetailLink(href: string, entry: LogEntry) {
   const url = new URL(href);
-  url.searchParams.delete("timePreset");
+  // A shared link pins the range resolved now instead of a preset that keeps moving.
+  if (url.searchParams.has("timePreset")) {
+    const { from, to } = resolveSearchRange(url.searchParams);
+    writeSearchRange(url.searchParams, { from, to });
+  }
   url.searchParams.delete("cursor");
   url.searchParams.set("log", entry.eventId);
   url.searchParams.set("logAt", entry.timestamp);

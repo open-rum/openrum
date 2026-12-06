@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { csrfHeaders } from "@/lib/auth/session";
+import { resolveSearchRange, rollingRange } from "@/lib/filters/timeRange";
 import { requestJSON } from "./client";
 import { getSessionTimeline, sessionTimelineSchema, type SessionTimeline } from "./sessions";
 
@@ -326,9 +327,7 @@ export function batchUpdateIssues(
 }
 
 export function defaultIssueFilters(projectId: string, now = new Date()): IssueFilters {
-  const to = new Date(now);
-  to.setUTCSeconds(0, 0);
-  return { projectId, from: new Date(to.getTime() - 24 * 60 * 60 * 1000), to, sort: "events" };
+  return { projectId, ...rollingRange(24 * 60 * 60 * 1000, now), sort: "events" };
 }
 
 export function parseIssueFilters(
@@ -336,11 +335,7 @@ export function parseIssueFilters(
   search: URLSearchParams,
   now = new Date(),
 ): IssueFilters {
-  const fallback = defaultIssueFilters(projectId, now);
-  const from = parseUTC(search.get("from"));
-  const to = parseUTC(search.get("to"));
-  const validRange =
-    from && to && to > from && to.getTime() - from.getTime() <= 30 * 24 * 60 * 60 * 1000;
+  const { from, to } = resolveSearchRange(search, now, { requireOffset: true });
   const status = issueStatusSchema.safeParse(clean(search.get("status")));
   const assignee = clean(search.get("assignee"));
   const sortValue = search.get("sort");
@@ -354,8 +349,8 @@ export function parseIssueFilters(
   const cursor = clean(search.get("cursor"));
   return {
     projectId,
-    from: validRange ? from : fallback.from,
-    to: validRange ? to : fallback.to,
+    from,
+    to,
     environment: clean(search.get("environment")),
     title: clean(search.get("title") ?? search.get("search"))?.slice(0, 200),
     errorType: clean(search.get("errorType")),
@@ -401,12 +396,6 @@ export function serializeIssueFilters(filters: IssueFilters) {
   }
   if (filters.q !== undefined) parameters.set("q", filters.q);
   return parameters;
-}
-
-function parseUTC(value: string | null) {
-  if (!value || !/(?:Z|[+-]\d{2}:\d{2})$/.test(value)) return undefined;
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? undefined : parsed;
 }
 
 function clean(value: string | null) {

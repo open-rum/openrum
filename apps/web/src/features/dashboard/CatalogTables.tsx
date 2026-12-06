@@ -92,7 +92,13 @@ export function RankedTable({
           </thead>
           <tbody>
             {rows.map((row, index) => {
-              const href = drilldownURL(data.meta.id, data.dimension, row.value, filters);
+              const href = drilldownURL(
+                data.meta.id,
+                data.dimension,
+                row.value,
+                filters,
+                new URLSearchParams(window.location.search),
+              );
               return (
                 <tr key={row.value} data-insufficient={row.sufficient ? undefined : true}>
                   <td className="text-base-content/70 tabular-nums">{index + 1}</td>

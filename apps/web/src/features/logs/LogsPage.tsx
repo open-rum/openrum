@@ -39,6 +39,7 @@ import { LogColumnPicker } from "./LogColumnPicker";
 import { LogTable } from "./LogTable";
 import { logColumnLabel, readLogColumns, withLogFilter } from "./logPresentation";
 import "./logs.css";
+import { rollingRangeEnd } from "@/lib/filters/timeRange";
 
 const legacyKeys = ["level", "country", "deviceType", "route", "browser", "release"] as const;
 const pageSizes = [50, 100];
@@ -61,7 +62,7 @@ export function LogsPage() {
     () => window.location.search,
     () => "",
   );
-  const fallbackTo = useMemo(() => new Date(), []);
+  const fallbackTo = useMemo(() => rollingRangeEnd(), []);
   const params = new URLSearchParams(search);
   const requestedLimit = Number(params.get("limit"));
   const hasLegacy = legacyKeys.some((key) => params.has(key));
@@ -101,8 +102,11 @@ export function LogsPage() {
   };
   const navigate: Navigate = (patch, options) => {
     const next = new URLSearchParams(window.location.search);
-    next.set("from", filters.from);
-    next.set("to", filters.to);
+    // Freezing pins the range the page shows now; otherwise a relative preset keeps rolling.
+    if (options?.freeze || !next.has("timePreset")) {
+      next.set("from", filters.from);
+      next.set("to", filters.to);
+    }
     if (options?.freeze) next.delete("timePreset");
     for (const [key, value] of Object.entries(patch)) {
       if (value) next.set(key, String(value));

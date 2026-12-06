@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { csrfHeaders } from "@/lib/auth/session";
+import { resolveSearchRange } from "@/lib/filters/timeRange";
 import { requestJSON } from "./client";
 
 const isoTimeSchema = z.iso.datetime({ offset: true });
@@ -194,17 +195,13 @@ export function defaultBehaviorFilters(
   search = new URLSearchParams(),
   now = new Date(),
 ): BehaviorFilters {
-  const to = parseDate(search.get("to")) ?? roundedMinute(now);
-  const from = parseDate(search.get("from")) ?? new Date(to.getTime() - 24 * 60 * 60 * 1000);
+  const { from, to } = resolveSearchRange(search, now, { requireOffset: true });
   const dimension = parseDimension(search.get("dimension"));
   const kind = parseKind(search.get("eventKind"));
   const eventName = clean(search.get("eventName"), 80);
   const environment = clean(search.get("environment"), 64);
   const measurement = clean(search.get("measurement"), 64);
   const q = clean(search.get("q"), 1024);
-  if (from >= to || to.getTime() - from.getTime() > 30 * 24 * 60 * 60 * 1000) {
-    return { projectId, from: new Date(to.getTime() - 24 * 60 * 60 * 1000), to, dimension };
-  }
   return {
     projectId,
     from,
@@ -327,18 +324,6 @@ function parseKind(value: string | null): BehaviorKind | undefined {
   if (value === "page_view" || value === "navigation" || value === "click" || value === "custom")
     return value;
   return undefined;
-}
-
-function parseDate(value: string | null) {
-  if (!value || !/(?:Z|[+-]\d{2}:\d{2})$/.test(value)) return undefined;
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? undefined : parsed;
-}
-
-function roundedMinute(value: Date) {
-  const result = new Date(value);
-  result.setUTCSeconds(0, 0);
-  return result;
 }
 
 function clean(value: string | null, maximum: number) {

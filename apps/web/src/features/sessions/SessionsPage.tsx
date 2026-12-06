@@ -68,6 +68,7 @@ import { SessionClientMeta } from "./SessionClientMeta";
 import { SessionFilterComposer } from "./SessionFilterComposer";
 import { SessionPreviewDrawer } from "./SessionPreviewDrawer";
 import { SessionSignals } from "./SessionSignals";
+import { rollingRangeEnd } from "@/lib/filters/timeRange";
 
 export function SessionsPage() {
   const { projectId } = useParams({ strict: false }) as { projectId?: string };
@@ -101,7 +102,7 @@ export function SessionsPage() {
 
 function ProjectSessions({ project }: { project: Project }) {
   const analysisContext = useAnalysisContext();
-  const fallbackTo = useMemo(() => roundedMinute(new Date()), []);
+  const fallbackTo = useMemo(() => rollingRangeEnd(), []);
   const contextFrom = analysisContext?.from ?? new Date(fallbackTo.getTime() - 24 * 60 * 60 * 1000);
   const contextTo = analysisContext?.to ?? fallbackTo;
   const initial = useMemo(() => readSessionListSearch(), []);
@@ -289,13 +290,7 @@ function ProjectSessions({ project }: { project: Project }) {
                 ) : null}
                 <Button
                   variant="outline"
-                  onClick={() => {
-                    const to = roundedMinute(new Date());
-                    analysisContext?.update({
-                      from: new Date(to.getTime() - 7 * 24 * 60 * 60 * 1000),
-                      to,
-                    });
-                  }}
+                  onClick={() => analysisContext?.update({ timePreset: "7d" })}
                 >
                   查看过去 7 天
                 </Button>
@@ -616,11 +611,6 @@ function SessionsSkeleton({ compact = false }: { compact?: boolean }) {
   );
 }
 
-function roundedMinute(value: Date) {
-  const result = new Date(value);
-  result.setUTCSeconds(0, 0);
-  return result;
-}
 function numberValue(value: string) {
   const parsed = Number(value);
   return value && Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined;
