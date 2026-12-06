@@ -14,6 +14,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"openrum/internal/auth"
+	"openrum/internal/chtopology"
 	"openrum/internal/config"
 	openrumcrypto "openrum/internal/crypto"
 	"openrum/internal/httpx"
@@ -99,6 +100,12 @@ func registerRoutes(ctx context.Context, router *httpx.Router, configuration con
 		_ = clickHouse.Close()
 		return nil, err
 	}
+	clickHouseTopology, err := chtopology.Resolve(connectCtx, clickHouse, configuration.ClickHouseTopology, configuration.ClickHouseCluster)
+	if err != nil {
+		_ = database.Close()
+		_ = clickHouse.Close()
+		return nil, err
+	}
 	secureCookie := configuration.PublicBaseURL.Scheme == "https"
 	setupHandler := handlers.NewSetupHandler(auth.NewBootstrapper(database), logger, secureCookie)
 	redisClient := redis.NewClient(&redis.Options{Addr: configuration.RedisAddress, ContextTimeoutEnabled: true})
@@ -142,12 +149,12 @@ func registerRoutes(ctx context.Context, router *httpx.Router, configuration con
 	)
 	adminRetentionHandler := handlers.NewAdminRetentionHandler(
 		instanceMemberRepository, metadata.NewMaintenanceJobRepository(database), projectConfigRepository,
-		handlers.NewSQLRetentionPreviewSource(clickHouse), sessionManager, configuration.SystemSettings, logger,
+		handlers.NewSQLRetentionPreviewSource(clickHouse, clickHouseTopology), sessionManager, configuration.SystemSettings, logger,
 	)
 	adminEmergencyCleanupHandler := handlers.NewAdminEmergencyCleanupHandler(
 		instanceMemberRepository,
 		metadata.NewEmergencyCleanupRepository(database),
-		handlers.NewSQLEmergencyCleanupPlanner(database, clickHouse),
+		handlers.NewSQLEmergencyCleanupPlanner(database, clickHouse, clickHouseTopology),
 		pressureMonitor,
 		sessionManager,
 		logger,

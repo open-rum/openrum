@@ -6,13 +6,15 @@
 -- cleared three days after the request while the row lives for the project's retention.
 -- ClickHouse applies a column TTL during merges, so the query layer also hides a body older
 -- than three days (internal/capture.RetentionDays).
-ALTER TABLE rum_events_local ON CLUSTER openrum_cluster
+ALTER TABLE rum_events{{.LocalSuffix}}{{.OnCluster}}
     ADD COLUMN IF NOT EXISTS api_request_body String CODEC(ZSTD(3))
         TTL timestamp + toIntervalDay(3);
-ALTER TABLE rum_events_local ON CLUSTER openrum_cluster
+ALTER TABLE rum_events{{.LocalSuffix}}{{.OnCluster}}
     ADD COLUMN IF NOT EXISTS api_response_body String CODEC(ZSTD(3))
         TTL timestamp + toIntervalDay(3);
-ALTER TABLE rum_events ON CLUSTER openrum_cluster
+{{- if .Replicated}}
+ALTER TABLE rum_events{{.OnCluster}}
     ADD COLUMN IF NOT EXISTS api_request_body String CODEC(ZSTD(3));
-ALTER TABLE rum_events ON CLUSTER openrum_cluster
+ALTER TABLE rum_events{{.OnCluster}}
     ADD COLUMN IF NOT EXISTS api_response_body String CODEC(ZSTD(3));
+{{- end}}

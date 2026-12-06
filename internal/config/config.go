@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"openrum/internal/chtopology"
 	"openrum/internal/mailer"
 )
 
@@ -30,6 +31,8 @@ type Config struct {
 	ShutdownTimeout             time.Duration
 	PostgresDSN                 string
 	ClickHouseDSN               string
+	ClickHouseTopology          chtopology.Mode
+	ClickHouseCluster           string
 	KafkaBrokers                []string
 	KafkaEventTopic             string
 	KafkaRetention              time.Duration
@@ -196,6 +199,15 @@ func load(service Service, lookup lookupEnv) (Config, error) {
 		return Config{}, err
 	}
 
+	clickHouseTopology, err := chtopology.ParseMode(values("CLICKHOUSE_TOPOLOGY"))
+	if err != nil {
+		return Config{}, err
+	}
+	clickHouseCluster, err := chtopology.ValidateCluster(values("CLICKHOUSE_CLUSTER"))
+	if err != nil {
+		return Config{}, err
+	}
+
 	consumerWorkers := 4
 	if raw := values("OPENRUM_CONSUMER_WORKERS"); raw != "" {
 		consumerWorkers, err = strconv.Atoi(raw)
@@ -233,6 +245,8 @@ func load(service Service, lookup lookupEnv) (Config, error) {
 		ShutdownTimeout:             shutdownTimeout,
 		PostgresDSN:                 values("POSTGRES_DSN"),
 		ClickHouseDSN:               values("CLICKHOUSE_DSN"),
+		ClickHouseTopology:          clickHouseTopology,
+		ClickHouseCluster:           clickHouseCluster,
 		KafkaBrokers:                splitCommaSeparated(values("KAFKA_BROKERS")),
 		KafkaEventTopic:             topic,
 		KafkaRetention:              kafkaRetention,

@@ -14,7 +14,7 @@
 -- measurement, and Ingest already caps an Event at 20 measurements and 20 attributes.
 -- Rows per Event are therefore measurements x (5 + attributes), and the aggregate is
 -- empty for a Project that sends no measurements at all.
-CREATE TABLE IF NOT EXISTS measurement_metrics_1m_local ON CLUSTER openrum_cluster
+CREATE TABLE IF NOT EXISTS measurement_metrics_1m{{.LocalSuffix}}{{.OnCluster}}
 (
     project_id UUID,
     bucket DateTime('UTC'),
@@ -38,27 +38,29 @@ CREATE TABLE IF NOT EXISTS measurement_metrics_1m_local ON CLUSTER openrum_clust
     aggregate_expires_at SimpleAggregateFunction(max, DateTime64(3, 'UTC'))
         DEFAULT toDateTime64(bucket, 3, 'UTC') + toIntervalDay(90)
 )
-ENGINE = ReplicatedAggregatingMergeTree('/clickhouse/tables/{uuid}/{shard}', '{replica}')
+ENGINE = {{.AggregatingEngine}}
 PARTITION BY (toYYYYMM(bucket), project_id)
 ORDER BY (project_id, bucket, environment, event_name, measurement, dimension, dimension_value)
 TTL aggregate_expires_at DELETE
 SETTINGS index_granularity = 8192;
+{{- if .Replicated}}
 
-CREATE TABLE IF NOT EXISTS measurement_metrics_1m ON CLUSTER openrum_cluster
+CREATE TABLE IF NOT EXISTS measurement_metrics_1m{{.OnCluster}}
 AS measurement_metrics_1m_local
 ENGINE = Distributed(
-    'openrum_cluster',
+    '{{.Cluster}}',
     currentDatabase(),
     measurement_metrics_1m_local,
     cityHash64(project_id)
 );
+{{- end}}
 
 -- The ARRAY JOIN is a deliberate cross product of measurement keys and dimensions.
 -- Listing two arrays in one ARRAY JOIN zips them in lockstep instead, which would pair
 -- the first measurement with the first dimension and silently lose every other
 -- combination, so the product is built as one nested array before it is joined.
-CREATE MATERIALIZED VIEW IF NOT EXISTS measurement_metrics_1m_mv ON CLUSTER openrum_cluster
-TO measurement_metrics_1m_local
+CREATE MATERIALIZED VIEW IF NOT EXISTS measurement_metrics_1m_mv{{.OnCluster}}
+TO measurement_metrics_1m{{.LocalSuffix}}
 AS
 SELECT
     project_id,
@@ -76,7 +78,7 @@ SELECT
     quantilesTDigestState(0.5, 0.9)(tupleElement(measurement_row, 2)) AS quantiles,
     maxState(received_at) AS latest_received_at,
     max(aggregate_expires_at) AS aggregate_expires_at
-FROM rum_events_local
+FROM rum_events{{.LocalSuffix}}
 ARRAY JOIN arrayFlatten(
     arrayMap(
         key -> arrayMap(

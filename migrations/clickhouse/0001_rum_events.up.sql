@@ -1,4 +1,4 @@
-CREATE TABLE IF NOT EXISTS rum_events_local ON CLUSTER openrum_cluster
+CREATE TABLE IF NOT EXISTS rum_events{{.LocalSuffix}}{{.OnCluster}}
 (
     project_id UUID,
     event_id UUID,
@@ -63,17 +63,19 @@ CREATE TABLE IF NOT EXISTS rum_events_local ON CLUSTER openrum_cluster
     INDEX error_fingerprint_idx fingerprint TYPE bloom_filter(0.01) GRANULARITY 4,
     INDEX api_url_idx api_url_normalized TYPE bloom_filter(0.01) GRANULARITY 4
 )
-ENGINE = ReplicatedReplacingMergeTree('/clickhouse/tables/{uuid}/{shard}', '{replica}', received_at)
+ENGINE = {{replacingEngine "received_at"}}
 PARTITION BY (toYYYYMM(timestamp), project_id)
 ORDER BY (project_id, event_type, timestamp, event_id)
 TTL timestamp + INTERVAL 14 DAY DELETE
 SETTINGS index_granularity = 8192;
+{{- if .Replicated}}
 
-CREATE TABLE IF NOT EXISTS rum_events ON CLUSTER openrum_cluster
+CREATE TABLE IF NOT EXISTS rum_events{{.OnCluster}}
 AS rum_events_local
 ENGINE = Distributed(
-    'openrum_cluster',
+    '{{.Cluster}}',
     currentDatabase(),
     rum_events_local,
     cityHash64(project_id, session_id)
 );
+{{- end}}

@@ -10,22 +10,9 @@ import (
 
 	"github.com/google/uuid"
 
+	"openrum/internal/chtopology"
 	"openrum/internal/sourcemap"
 )
-
-var projectAnalyticsTables = []string{
-	"event_stack_mappings_local",
-	"behavior_metrics_1m_local",
-	"measurement_metrics_1m_local",
-	"performance_metrics_1m_local",
-	"session_metrics_1h_local",
-	"usage_metrics_1h_local",
-	"usage_records_local",
-	"api_metrics_1m_local",
-	"issue_metrics_5m_local",
-	"project_metrics_1m_local",
-	"rum_events_local",
-}
 
 type ProjectDeletion struct {
 	ProjectID      uuid.UUID
@@ -233,15 +220,26 @@ func (store *PostgresProjectDeletionStore) Complete(ctx context.Context, deletio
 	return transaction.Commit()
 }
 
-type ClickHouseProjectDeleter struct{ database *sql.DB }
+type ClickHouseProjectDeleter struct {
+	database *sql.DB
+	topology chtopology.Topology
+}
 
-func NewClickHouseProjectDeleter(database *sql.DB) *ClickHouseProjectDeleter {
-	return &ClickHouseProjectDeleter{database: database}
+func NewClickHouseProjectDeleter(database *sql.DB, topologies ...chtopology.Topology) *ClickHouseProjectDeleter {
+	topology := chtopology.DefaultReplicated()
+	if len(topologies) > 0 && topologies[0].Mode != "" {
+		topology = topologies[0]
+	}
+	return &ClickHouseProjectDeleter{database: database, topology: topology}
+}
+
+func (deleter *ClickHouseProjectDeleter) deleteStatement(table string) string {
+	return "ALTER TABLE " + table + deleter.topology.OnClusterClause() + " DELETE WHERE project_id=? SETTINGS mutations_sync=2"
 }
 
 func (deleter *ClickHouseProjectDeleter) DeleteProject(ctx context.Context, projectID uuid.UUID) error {
-	for _, table := range projectAnalyticsTables {
-		statement := "ALTER TABLE " + table + " ON CLUSTER openrum_cluster DELETE WHERE project_id=? SETTINGS mutations_sync=2"
+	for _, table := range deleter.topology.AnalyticsTables() {
+		statement := deleter.deleteStatement(table)
 		if _, err := deleter.database.ExecContext(ctx, statement, projectID); err != nil {
 			return fmt.Errorf("delete project from %s: %w", table, err)
 		}
@@ -251,7 +249,7 @@ func (deleter *ClickHouseProjectDeleter) DeleteProject(ctx context.Context, proj
 
 func (deleter *ClickHouseProjectDeleter) CountProject(ctx context.Context, projectID uuid.UUID) (uint64, error) {
 	var total uint64
-	for _, table := range projectAnalyticsTables {
+	for _, table := range deleter.topology.AnalyticsTables() {
 		var count uint64
 		if err := deleter.database.QueryRowContext(ctx, "SELECT count() FROM "+table+" WHERE project_id=?", projectID).Scan(&count); err != nil {
 			return 0, fmt.Errorf("count project rows in %s: %w", table, err)

@@ -1,2 +1,4 @@
-DROP TABLE IF EXISTS rum_events ON CLUSTER openrum_cluster SYNC;
-DROP TABLE IF EXISTS rum_events_local ON CLUSTER openrum_cluster SYNC;
+{{- if .Replicated}}
+DROP TABLE IF EXISTS rum_events{{.OnCluster}} SYNC;
+{{- end}}
+DROP TABLE IF EXISTS rum_events{{.LocalSuffix}}{{.OnCluster}} SYNC;

@@ -1,4 +1,4 @@
-ALTER TABLE issue_metrics_5m_mv ON CLUSTER openrum_cluster MODIFY QUERY
+ALTER TABLE issue_metrics_5m_mv{{.OnCluster}} MODIFY QUERY
 SELECT
     project_id,
     toStartOfInterval(timestamp, INTERVAL 5 MINUTE) AS bucket,
@@ -18,12 +18,14 @@ SELECT
     argMaxState(error_type, timestamp) AS error_type,
     argMaxState(error_message, timestamp) AS error_message,
     max(aggregate_expires_at) AS aggregate_expires_at
-FROM rum_events_local
+FROM rum_events{{.LocalSuffix}}
 WHERE event_type = 'error' AND fingerprint != '' AND NOT has(ingest_flags, 'synthetic')
 GROUP BY project_id, bucket, environment, release, route, browser, device_type, country, fingerprint, fingerprint_version;
+{{- if .Replicated}}
 
-ALTER TABLE issue_metrics_5m ON CLUSTER openrum_cluster
+ALTER TABLE issue_metrics_5m{{.OnCluster}}
     DROP COLUMN IF EXISTS error_stack;
+{{- end}}
 
-ALTER TABLE issue_metrics_5m_local ON CLUSTER openrum_cluster
+ALTER TABLE issue_metrics_5m{{.LocalSuffix}}{{.OnCluster}}
     DROP COLUMN IF EXISTS error_stack;

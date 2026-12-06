@@ -13,6 +13,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"openrum/internal/auth"
+	"openrum/internal/chtopology"
 	"openrum/internal/httpx"
 	"openrum/internal/metadata"
 	"openrum/internal/storagepressure"
@@ -204,4 +205,18 @@ func performEmergencyCleanupRequest(router http.Handler, method, path, body stri
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, request)
 	return response
+}
+
+func TestSQLEmergencyCleanupPlannerUsesTopologyTables(t *testing.T) {
+	replicated := NewSQLEmergencyCleanupPlanner(nil, nil, chtopology.DefaultReplicated())
+	query := replicated.partsQuery()
+	if !strings.Contains(query, "'rum_events_local'") || strings.Contains(query, "'rum_events'") {
+		t.Fatalf("replicated parts query = %s", query)
+	}
+
+	standalone := NewSQLEmergencyCleanupPlanner(nil, nil, chtopology.Topology{Mode: chtopology.ModeStandalone})
+	query = standalone.partsQuery()
+	if !strings.Contains(query, "'rum_events'") || strings.Contains(query, "_local") {
+		t.Fatalf("standalone parts query = %s", query)
+	}
 }

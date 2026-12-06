@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"openrum/internal/chtopology"
 )
 
 func TestLoadValidConfigurationForEveryService(t *testing.T) {
@@ -40,7 +42,46 @@ func TestLoadValidConfigurationForEveryService(t *testing.T) {
 			if configuration.ObjectStorageProvider != ObjectStorageProviderNone {
 				t.Fatalf("ObjectStorageProvider = %q, want optional storage disabled", configuration.ObjectStorageProvider)
 			}
+			if configuration.ClickHouseTopology != chtopology.ModeAuto {
+				t.Fatalf("ClickHouseTopology = %q, want auto", configuration.ClickHouseTopology)
+			}
+			if configuration.ClickHouseCluster != chtopology.DefaultCluster {
+				t.Fatalf("ClickHouseCluster = %q, want %q", configuration.ClickHouseCluster, chtopology.DefaultCluster)
+			}
 		})
+	}
+}
+
+func TestClickHouseTopologyConfiguration(t *testing.T) {
+	base := func() map[string]string {
+		return map[string]string{
+			"APP_ENV": "test", "PUBLIC_BASE_URL": "http://localhost:8080",
+			"POSTGRES_DSN": "postgres://localhost/openrum", "CLICKHOUSE_DSN": "clickhouse://localhost/openrum",
+			"KAFKA_BROKERS": "localhost:9092", "REDIS_ADDR": "localhost:6379",
+		}
+	}
+
+	env := base()
+	env["CLICKHOUSE_TOPOLOGY"] = "shared"
+	env["CLICKHOUSE_CLUSTER"] = "analytics_cluster"
+	configuration, err := load(ServiceAPI, mapLookup(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if configuration.ClickHouseTopology != chtopology.ModeShared || configuration.ClickHouseCluster != "analytics_cluster" {
+		t.Fatalf("got topology=%q cluster=%q", configuration.ClickHouseTopology, configuration.ClickHouseCluster)
+	}
+
+	env = base()
+	env["CLICKHOUSE_TOPOLOGY"] = "invalid"
+	if _, err := load(ServiceAPI, mapLookup(env)); err == nil || !strings.Contains(err.Error(), "CLICKHOUSE_TOPOLOGY") {
+		t.Fatalf("err=%v, want CLICKHOUSE_TOPOLOGY error", err)
+	}
+
+	env = base()
+	env["CLICKHOUSE_CLUSTER"] = "bad;cluster"
+	if _, err := load(ServiceAPI, mapLookup(env)); err == nil || !strings.Contains(err.Error(), "CLICKHOUSE_CLUSTER") {
+		t.Fatalf("err=%v, want CLICKHOUSE_CLUSTER error", err)
 	}
 }
 

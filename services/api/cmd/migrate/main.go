@@ -7,6 +7,7 @@ import (
 	"os"
 	"time"
 
+	"openrum/internal/chtopology"
 	"openrum/internal/migrate"
 	"openrum/migrations"
 )
@@ -62,17 +63,33 @@ func runPostgres(ctx context.Context, action string) error {
 }
 
 func runClickHouse(ctx context.Context, action string) error {
+	mode, err := chtopology.ParseMode(os.Getenv("CLICKHOUSE_TOPOLOGY"))
+	if err != nil {
+		return err
+	}
+	cluster, err := chtopology.ValidateCluster(os.Getenv("CLICKHOUSE_CLUSTER"))
+	if err != nil {
+		return err
+	}
+	options := migrate.ClickHouseOptions{Topology: mode, Cluster: cluster}
 	database, err := migrate.OpenClickHouse(required("CLICKHOUSE_DSN"))
 	if err != nil {
 		return err
 	}
 	defer func() { _ = database.Close() }()
+	var topology chtopology.Topology
 	if action == "up" {
-		if err := migrate.ClickHouseUp(ctx, database, migrations.Files); err != nil {
+		topology, err = migrate.ClickHouseUpWithOptions(ctx, database, migrations.Files, options)
+		if err != nil {
+			return err
+		}
+	} else {
+		topology, err = chtopology.Resolve(ctx, database, mode, cluster)
+		if err != nil {
 			return err
 		}
 	}
-	status, err := migrate.ClickHouseStatus(ctx, database, migrations.Files)
+	status, err := migrate.ClickHouseStatusWithTopology(ctx, database, migrations.Files, topology)
 	printStatus("clickhouse", status)
 	return err
 }

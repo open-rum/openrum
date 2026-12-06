@@ -1,4 +1,4 @@
-CREATE TABLE IF NOT EXISTS behavior_metrics_1m_local ON CLUSTER openrum_cluster
+CREATE TABLE IF NOT EXISTS behavior_metrics_1m{{.LocalSuffix}}{{.OnCluster}}
 (
     project_id UUID,
     bucket DateTime('UTC'),
@@ -14,23 +14,25 @@ CREATE TABLE IF NOT EXISTS behavior_metrics_1m_local ON CLUSTER openrum_cluster
     unique_sessions AggregateFunction(uniqCombined64, Nullable(UUID)),
     latest_received_at AggregateFunction(max, DateTime64(3, 'UTC'))
 )
-ENGINE = ReplicatedAggregatingMergeTree('/clickhouse/tables/{uuid}/{shard}', '{replica}')
+ENGINE = {{.AggregatingEngine}}
 PARTITION BY (toYYYYMM(bucket), project_id)
 ORDER BY (project_id, bucket, environment, event_kind, event_name, dimension, dimension_value)
 TTL bucket + INTERVAL 90 DAY DELETE
 SETTINGS index_granularity = 8192;
+{{- if .Replicated}}
 
-CREATE TABLE IF NOT EXISTS behavior_metrics_1m ON CLUSTER openrum_cluster
+CREATE TABLE IF NOT EXISTS behavior_metrics_1m{{.OnCluster}}
 AS behavior_metrics_1m_local
 ENGINE = Distributed(
-    'openrum_cluster',
+    '{{.Cluster}}',
     currentDatabase(),
     behavior_metrics_1m_local,
     cityHash64(project_id)
 );
+{{- end}}
 
-CREATE MATERIALIZED VIEW IF NOT EXISTS behavior_metrics_1m_mv ON CLUSTER openrum_cluster
-TO behavior_metrics_1m_local
+CREATE MATERIALIZED VIEW IF NOT EXISTS behavior_metrics_1m_mv{{.OnCluster}}
+TO behavior_metrics_1m{{.LocalSuffix}}
 AS
 SELECT
     project_id,
@@ -50,7 +52,7 @@ SELECT
     uniqCombined64State(if(anonymous_user_id != '', toNullable(anonymous_user_id), NULL)) AS unique_users,
     uniqCombined64State(if(session_id != toUUID('00000000-0000-0000-0000-000000000000'), toNullable(session_id), NULL)) AS unique_sessions,
     maxState(received_at) AS latest_received_at
-FROM rum_events_local
+FROM rum_events{{.LocalSuffix}}
 ARRAY JOIN arrayConcat(
     [
         tuple('all', 'all'),

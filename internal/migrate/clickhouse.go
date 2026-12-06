@@ -1,20 +1,65 @@
 package migrate
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"fmt"
 	"io/fs"
 	"strings"
+	"text/template"
 
 	_ "github.com/ClickHouse/clickhouse-go/v2"
+
+	"openrum/internal/chtopology"
 )
 
-const clickHouseMigrationTable = `CREATE TABLE IF NOT EXISTS openrum_schema_migrations (
+// ClickHouseOptions configures how ClickHouse migrations resolve topology.
+// Empty fields default to auto-detection and chtopology.DefaultCluster.
+type ClickHouseOptions struct {
+	Topology chtopology.Mode
+	Cluster  string
+}
+
+type clickHouseTemplateData struct {
+	Replicated        bool
+	Cluster           string
+	OnCluster         string
+	LocalSuffix       string
+	AggregatingEngine string
+	MergeTreeEngine   string
+}
+
+func clickHouseMigrationTableSQL(topology chtopology.Topology) string {
+	return fmt.Sprintf(`CREATE TABLE IF NOT EXISTS openrum_schema_migrations (
   version UInt64,
   name String,
   applied_at DateTime64(3) DEFAULT now64(3)
-) ENGINE = ReplacingMergeTree(applied_at) ORDER BY version`
+) ENGINE = %s ORDER BY version`, topology.MigrationTableEngine())
+}
+
+// RenderClickHouseSQL renders a ClickHouse migration template for the resolved topology.
+func RenderClickHouseSQL(name, source string, topology chtopology.Topology) (string, error) {
+	parsed, err := template.New(name).Funcs(template.FuncMap{
+		"replacingEngine": topology.ReplacingEngine,
+	}).Option("missingkey=error").Parse(source)
+	if err != nil {
+		return "", fmt.Errorf("parse ClickHouse migration %s template: %w", name, err)
+	}
+	data := clickHouseTemplateData{
+		Replicated:        topology.IsReplicated(),
+		Cluster:           topology.Cluster,
+		OnCluster:         topology.OnClusterClause(),
+		LocalSuffix:       topology.LocalSuffix(),
+		AggregatingEngine: topology.AggregatingEngine(),
+		MergeTreeEngine:   topology.MergeTreeEngine(),
+	}
+	var buffer bytes.Buffer
+	if err := parsed.Execute(&buffer, data); err != nil {
+		return "", fmt.Errorf("render ClickHouse migration %s: %w", name, err)
+	}
+	return strings.TrimSpace(buffer.String()), nil
+}
 
 func OpenClickHouse(dsn string) (*sql.DB, error) {
 	database, err := sql.Open("clickhouse", dsn)
@@ -25,7 +70,23 @@ func OpenClickHouse(dsn string) (*sql.DB, error) {
 }
 
 func ClickHouseStatus(ctx context.Context, database *sql.DB, source fs.FS) ([]Migration, error) {
-	if _, err := database.ExecContext(ctx, clickHouseMigrationTable); err != nil {
+	topology, err := chtopology.Resolve(ctx, database, chtopology.ModeAuto, chtopology.DefaultCluster)
+	if err != nil {
+		return nil, err
+	}
+	return ClickHouseStatusWithTopology(ctx, database, source, topology)
+}
+
+func ClickHouseStatusWithOptions(ctx context.Context, database *sql.DB, source fs.FS, options ClickHouseOptions) ([]Migration, error) {
+	topology, err := chtopology.Resolve(ctx, database, options.Topology, options.Cluster)
+	if err != nil {
+		return nil, err
+	}
+	return ClickHouseStatusWithTopology(ctx, database, source, topology)
+}
+
+func ClickHouseStatusWithTopology(ctx context.Context, database *sql.DB, source fs.FS, topology chtopology.Topology) ([]Migration, error) {
+	if _, err := database.ExecContext(ctx, clickHouseMigrationTableSQL(topology)); err != nil {
 		return nil, fmt.Errorf("create ClickHouse migration table: %w", err)
 	}
 	migrations, err := load(source, "clickhouse")
@@ -49,7 +110,26 @@ func ClickHouseStatus(ctx context.Context, database *sql.DB, source fs.FS) ([]Mi
 }
 
 func ClickHouseUp(ctx context.Context, database *sql.DB, source fs.FS) error {
-	if _, err := database.ExecContext(ctx, clickHouseMigrationTable); err != nil {
+	_, err := ClickHouseUpWithOptions(ctx, database, source, ClickHouseOptions{
+		Topology: chtopology.ModeAuto,
+		Cluster:  chtopology.DefaultCluster,
+	})
+	return err
+}
+
+func ClickHouseUpWithOptions(ctx context.Context, database *sql.DB, source fs.FS, options ClickHouseOptions) (chtopology.Topology, error) {
+	topology, err := chtopology.Resolve(ctx, database, options.Topology, options.Cluster)
+	if err != nil {
+		return chtopology.Topology{}, err
+	}
+	if err := ClickHouseUpWithTopology(ctx, database, source, topology); err != nil {
+		return chtopology.Topology{}, err
+	}
+	return topology, nil
+}
+
+func ClickHouseUpWithTopology(ctx context.Context, database *sql.DB, source fs.FS, topology chtopology.Topology) error {
+	if _, err := database.ExecContext(ctx, clickHouseMigrationTableSQL(topology)); err != nil {
 		return err
 	}
 	migrations, err := load(source, "clickhouse")
@@ -64,7 +144,11 @@ func ClickHouseUp(ctx context.Context, database *sql.DB, source fs.FS) error {
 		if count > 0 {
 			continue
 		}
-		for _, statement := range splitClickHouseStatements(migration.SQL) {
+		rendered, err := RenderClickHouseSQL(migration.Name, migration.SQL, topology)
+		if err != nil {
+			return err
+		}
+		for _, statement := range splitClickHouseStatements(rendered) {
 			if _, err := database.ExecContext(ctx, statement); err != nil {
 				return fmt.Errorf("apply ClickHouse migration %s: %w", migration.Name, err)
 			}

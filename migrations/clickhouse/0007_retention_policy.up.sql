@@ -1,55 +1,65 @@
-ALTER TABLE rum_events_local ON CLUSTER openrum_cluster
+ALTER TABLE rum_events{{.LocalSuffix}}{{.OnCluster}}
     ADD COLUMN IF NOT EXISTS raw_expires_at DateTime64(3, 'UTC')
         DEFAULT timestamp + toIntervalDay(14) AFTER received_at;
-ALTER TABLE rum_events_local ON CLUSTER openrum_cluster
+ALTER TABLE rum_events{{.LocalSuffix}}{{.OnCluster}}
     ADD COLUMN IF NOT EXISTS aggregate_expires_at DateTime64(3, 'UTC')
         DEFAULT timestamp + toIntervalDay(90) AFTER raw_expires_at;
-ALTER TABLE rum_events ON CLUSTER openrum_cluster
+{{- if .Replicated}}
+ALTER TABLE rum_events{{.OnCluster}}
     ADD COLUMN IF NOT EXISTS raw_expires_at DateTime64(3, 'UTC')
         DEFAULT timestamp + toIntervalDay(14) AFTER received_at;
-ALTER TABLE rum_events ON CLUSTER openrum_cluster
+ALTER TABLE rum_events{{.OnCluster}}
     ADD COLUMN IF NOT EXISTS aggregate_expires_at DateTime64(3, 'UTC')
         DEFAULT timestamp + toIntervalDay(90) AFTER raw_expires_at;
-ALTER TABLE rum_events_local ON CLUSTER openrum_cluster
+{{- end}}
+ALTER TABLE rum_events{{.LocalSuffix}}{{.OnCluster}}
     MODIFY TTL raw_expires_at DELETE;
 
-ALTER TABLE project_metrics_1m_local ON CLUSTER openrum_cluster
+ALTER TABLE project_metrics_1m{{.LocalSuffix}}{{.OnCluster}}
     ADD COLUMN IF NOT EXISTS aggregate_expires_at SimpleAggregateFunction(max, DateTime64(3, 'UTC'))
         DEFAULT toDateTime64(bucket, 3, 'UTC') + toIntervalDay(90);
-ALTER TABLE project_metrics_1m ON CLUSTER openrum_cluster
+{{- if .Replicated}}
+ALTER TABLE project_metrics_1m{{.OnCluster}}
     ADD COLUMN IF NOT EXISTS aggregate_expires_at SimpleAggregateFunction(max, DateTime64(3, 'UTC'))
         DEFAULT toDateTime64(bucket, 3, 'UTC') + toIntervalDay(90);
-ALTER TABLE project_metrics_1m_local ON CLUSTER openrum_cluster
+{{- end}}
+ALTER TABLE project_metrics_1m{{.LocalSuffix}}{{.OnCluster}}
     MODIFY TTL aggregate_expires_at DELETE;
 
-ALTER TABLE api_metrics_1m_local ON CLUSTER openrum_cluster
+ALTER TABLE api_metrics_1m{{.LocalSuffix}}{{.OnCluster}}
     ADD COLUMN IF NOT EXISTS aggregate_expires_at SimpleAggregateFunction(max, DateTime64(3, 'UTC'))
         DEFAULT toDateTime64(bucket, 3, 'UTC') + toIntervalDay(90);
-ALTER TABLE api_metrics_1m ON CLUSTER openrum_cluster
+{{- if .Replicated}}
+ALTER TABLE api_metrics_1m{{.OnCluster}}
     ADD COLUMN IF NOT EXISTS aggregate_expires_at SimpleAggregateFunction(max, DateTime64(3, 'UTC'))
         DEFAULT toDateTime64(bucket, 3, 'UTC') + toIntervalDay(90);
-ALTER TABLE api_metrics_1m_local ON CLUSTER openrum_cluster
+{{- end}}
+ALTER TABLE api_metrics_1m{{.LocalSuffix}}{{.OnCluster}}
     MODIFY TTL aggregate_expires_at DELETE;
 
-ALTER TABLE issue_metrics_5m_local ON CLUSTER openrum_cluster
+ALTER TABLE issue_metrics_5m{{.LocalSuffix}}{{.OnCluster}}
     ADD COLUMN IF NOT EXISTS aggregate_expires_at SimpleAggregateFunction(max, DateTime64(3, 'UTC'))
         DEFAULT toDateTime64(bucket, 3, 'UTC') + toIntervalDay(90);
-ALTER TABLE issue_metrics_5m ON CLUSTER openrum_cluster
+{{- if .Replicated}}
+ALTER TABLE issue_metrics_5m{{.OnCluster}}
     ADD COLUMN IF NOT EXISTS aggregate_expires_at SimpleAggregateFunction(max, DateTime64(3, 'UTC'))
         DEFAULT toDateTime64(bucket, 3, 'UTC') + toIntervalDay(90);
-ALTER TABLE issue_metrics_5m_local ON CLUSTER openrum_cluster
+{{- end}}
+ALTER TABLE issue_metrics_5m{{.LocalSuffix}}{{.OnCluster}}
     MODIFY TTL aggregate_expires_at DELETE;
 
-ALTER TABLE behavior_metrics_1m_local ON CLUSTER openrum_cluster
+ALTER TABLE behavior_metrics_1m{{.LocalSuffix}}{{.OnCluster}}
     ADD COLUMN IF NOT EXISTS aggregate_expires_at SimpleAggregateFunction(max, DateTime64(3, 'UTC'))
         DEFAULT toDateTime64(bucket, 3, 'UTC') + toIntervalDay(90);
-ALTER TABLE behavior_metrics_1m ON CLUSTER openrum_cluster
+{{- if .Replicated}}
+ALTER TABLE behavior_metrics_1m{{.OnCluster}}
     ADD COLUMN IF NOT EXISTS aggregate_expires_at SimpleAggregateFunction(max, DateTime64(3, 'UTC'))
         DEFAULT toDateTime64(bucket, 3, 'UTC') + toIntervalDay(90);
-ALTER TABLE behavior_metrics_1m_local ON CLUSTER openrum_cluster
+{{- end}}
+ALTER TABLE behavior_metrics_1m{{.LocalSuffix}}{{.OnCluster}}
     MODIFY TTL aggregate_expires_at DELETE;
 
-ALTER TABLE project_metrics_1m_mv ON CLUSTER openrum_cluster MODIFY QUERY
+ALTER TABLE project_metrics_1m_mv{{.OnCluster}} MODIFY QUERY
 SELECT
     project_id,
     toStartOfMinute(timestamp) AS bucket,
@@ -76,11 +86,11 @@ SELECT
     uniqCombined64State(if(metric_name = 'CLS', toNullable(event_id), NULL)) AS cls_samples,
     maxState(received_at) AS latest_received_at,
     max(aggregate_expires_at) AS aggregate_expires_at
-FROM rum_events_local
+FROM rum_events{{.LocalSuffix}}
 WHERE NOT has(ingest_flags, 'synthetic')
 GROUP BY project_id, bucket, environment, release, route, country, browser, device_type;
 
-ALTER TABLE api_metrics_1m_mv ON CLUSTER openrum_cluster MODIFY QUERY
+ALTER TABLE api_metrics_1m_mv{{.OnCluster}} MODIFY QUERY
 SELECT
     project_id,
     toStartOfMinute(timestamp) AS bucket,
@@ -99,11 +109,11 @@ SELECT
     quantileTDigestState(0.75)(duration_ms) AS duration_p75,
     quantileTDigestState(0.95)(duration_ms) AS duration_p95,
     max(aggregate_expires_at) AS aggregate_expires_at
-FROM rum_events_local
+FROM rum_events{{.LocalSuffix}}
 WHERE event_type = 'api' AND NOT has(ingest_flags, 'synthetic')
 GROUP BY project_id, bucket, environment, release, route, api_method, api_url_normalized;
 
-ALTER TABLE issue_metrics_5m_mv ON CLUSTER openrum_cluster MODIFY QUERY
+ALTER TABLE issue_metrics_5m_mv{{.OnCluster}} MODIFY QUERY
 SELECT
     project_id,
     toStartOfInterval(timestamp, INTERVAL 5 MINUTE) AS bucket,
@@ -123,11 +133,11 @@ SELECT
     argMaxState(error_type, timestamp) AS error_type,
     argMaxState(error_message, timestamp) AS error_message,
     max(aggregate_expires_at) AS aggregate_expires_at
-FROM rum_events_local
+FROM rum_events{{.LocalSuffix}}
 WHERE event_type = 'error' AND fingerprint != '' AND NOT has(ingest_flags, 'synthetic')
 GROUP BY project_id, bucket, environment, release, route, browser, device_type, country, fingerprint, fingerprint_version;
 
-ALTER TABLE behavior_metrics_1m_mv ON CLUSTER openrum_cluster MODIFY QUERY
+ALTER TABLE behavior_metrics_1m_mv{{.OnCluster}} MODIFY QUERY
 SELECT
     project_id,
     toStartOfMinute(timestamp) AS bucket,
@@ -147,7 +157,7 @@ SELECT
     uniqCombined64State(if(session_id != toUUID('00000000-0000-0000-0000-000000000000'), toNullable(session_id), NULL)) AS unique_sessions,
     maxState(received_at) AS latest_received_at,
     max(aggregate_expires_at) AS aggregate_expires_at
-FROM rum_events_local
+FROM rum_events{{.LocalSuffix}}
 ARRAY JOIN arrayConcat(
     [
         tuple('all', 'all'),
