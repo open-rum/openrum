@@ -3,6 +3,7 @@ package sourcemap
 import (
 	"context"
 	"errors"
+	"io"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -95,28 +96,6 @@ func (storage *SwitchableStorage) observe(err error) {
 	}
 }
 
-func (storage *SwitchableStorage) PresignUpload(ctx context.Context, key string, size int64, digest []byte, ttl time.Duration) (UploadGrant, error) {
-	storage.mutex.RLock()
-	defer storage.mutex.RUnlock()
-	if storage.storage == nil {
-		return UploadGrant{}, ErrInvalidStorage
-	}
-	grant, err := storage.storage.PresignUpload(ctx, key, size, digest, ttl)
-	storage.observe(err)
-	return grant, err
-}
-
-func (storage *SwitchableStorage) Head(ctx context.Context, key string) (ObjectInfo, error) {
-	storage.mutex.RLock()
-	defer storage.mutex.RUnlock()
-	if storage.storage == nil {
-		return ObjectInfo{}, ErrInvalidStorage
-	}
-	info, err := storage.storage.Head(ctx, key)
-	storage.observe(err)
-	return info, err
-}
-
 func (storage *SwitchableStorage) Delete(ctx context.Context, key string) error {
 	storage.mutex.RLock()
 	defer storage.mutex.RUnlock()
@@ -147,17 +126,84 @@ func (storage *SwitchableStorage) Read(ctx context.Context, key string, maximum 
 	return contents, err
 }
 
-// Put writes through to the live client when it can write objects itself. A backend that
-// cannot reports ErrInvalidStorage, as a missing client does.
 func (storage *SwitchableStorage) Put(ctx context.Context, key, contentType string, body []byte) error {
 	storage.mutex.RLock()
 	defer storage.mutex.RUnlock()
-	writer, ok := storage.storage.(ObjectWriter)
+	if storage.storage == nil {
+		return ErrInvalidStorage
+	}
+	err := storage.storage.Put(ctx, key, contentType, body)
+	storage.observe(err)
+	return err
+}
+
+func (storage *SwitchableStorage) Open(ctx context.Context, key string) (io.ReadCloser, error) {
+	storage.mutex.RLock()
+	defer storage.mutex.RUnlock()
+	opener, ok := storage.storage.(ObjectOpener)
+	if !ok {
+		return nil, ErrInvalidStorage
+	}
+	body, err := opener.Open(ctx, key)
+	storage.observe(err)
+	return body, err
+}
+
+func (storage *SwitchableStorage) uploader() (MultipartUploader, bool) {
+	uploader, ok := storage.storage.(MultipartUploader)
+	return uploader, ok
+}
+
+func (storage *SwitchableStorage) CreateMultipartUpload(ctx context.Context, key, contentType string) (string, error) {
+	storage.mutex.RLock()
+	defer storage.mutex.RUnlock()
+	uploader, ok := storage.uploader()
+	if !ok {
+		return "", ErrInvalidStorage
+	}
+	uploadID, err := uploader.CreateMultipartUpload(ctx, key, contentType)
+	storage.observe(err)
+	return uploadID, err
+}
+
+func (storage *SwitchableStorage) UploadPart(ctx context.Context, key, uploadID string, part int, body []byte) (string, error) {
+	storage.mutex.RLock()
+	defer storage.mutex.RUnlock()
+	uploader, ok := storage.uploader()
+	if !ok {
+		return "", ErrInvalidStorage
+	}
+	etag, err := uploader.UploadPart(ctx, key, uploadID, part, body)
+	storage.observe(err)
+	return etag, err
+}
+
+func (storage *SwitchableStorage) CompleteMultipartUpload(ctx context.Context, key, uploadID string, parts []UploadedPart) error {
+	storage.mutex.RLock()
+	defer storage.mutex.RUnlock()
+	uploader, ok := storage.uploader()
 	if !ok {
 		return ErrInvalidStorage
 	}
-	err := writer.Put(ctx, key, contentType, body)
+	err := uploader.CompleteMultipartUpload(ctx, key, uploadID, parts)
 	storage.observe(err)
+	return err
+}
+
+// AbortMultipartUpload is a separate permission from writing. A refusal (HTTP 403)
+// says nothing about uploads, so like a refused delete it never marks storage
+// unavailable.
+func (storage *SwitchableStorage) AbortMultipartUpload(ctx context.Context, key, uploadID string) error {
+	storage.mutex.RLock()
+	defer storage.mutex.RUnlock()
+	uploader, ok := storage.uploader()
+	if !ok {
+		return ErrInvalidStorage
+	}
+	err := uploader.AbortMultipartUpload(ctx, key, uploadID)
+	if !IsForbidden(err) {
+		storage.observe(err)
+	}
 	return err
 }
 
@@ -180,7 +226,7 @@ func IsObjectNotFound(err error) bool {
 // (network, credentials, 5xx, missing client) from answers about one object or
 // one input, which say nothing about whether storage as a whole works.
 func IsAvailabilityError(err error) bool {
-	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, ErrObjectMismatch) {
+	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, ErrObjectMismatch) || errors.Is(err, ErrUploadIncomplete) {
 		return false
 	}
 	var resolveError *ResolveError

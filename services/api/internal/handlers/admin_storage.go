@@ -131,8 +131,29 @@ func (handler *AdminStorageHandler) PutManaged(writer http.ResponseWriter, reque
 			value.AccessKeyID, value.SecretAccessKey = current.AccessKeyID, current.SecretAccessKey
 		}
 	}
-	if value.AccessKeyID == "" || value.SecretAccessKey == "" || value.Bucket == "" || value.Region == "" || (value.Provider != "oss" && value.Provider != "s3") {
-		httpx.WriteError(writer, request, http.StatusBadRequest, "VALIDATION_ERROR", "Provider, region, bucket and both credentials are required.")
+	if value.Provider != "oss" && value.Provider != "s3" {
+		httpx.WriteError(writer, request, http.StatusBadRequest, "VALIDATION_ERROR", "Provider must be oss or s3.")
+		return
+	}
+	var missing []string
+	if value.Region == "" {
+		missing = append(missing, "region")
+	}
+	if value.Bucket == "" {
+		missing = append(missing, "bucket")
+	}
+	if value.AccessKeyID == "" {
+		missing = append(missing, "accessKeyId")
+	}
+	if value.SecretAccessKey == "" {
+		missing = append(missing, "secretAccessKey")
+	}
+	if len(missing) > 0 {
+		httpx.WriteError(writer, request, http.StatusBadRequest, "VALIDATION_ERROR", "Missing required fields: "+strings.Join(missing, ", ")+".")
+		return
+	}
+	if err := config.ValidateObjectStorageBucket(value.Bucket); err != nil {
+		httpx.WriteError(writer, request, http.StatusBadRequest, "VALIDATION_ERROR", strings.Replace(err.Error(), "OBJECT_STORAGE_BUCKET", "Bucket", 1))
 		return
 	}
 	// Managed endpoints get the same SSRF boundary as deployment configuration;

@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"path"
 	"strconv"
@@ -34,6 +35,10 @@ type releaseArtifacts interface {
 	SetArtifactStatus(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, metadata.SourceMapArtifactStatus, *string) (metadata.SourceMapArtifact, error)
 	DeleteArtifact(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, uuid.UUID) error
 	RemoveArtifact(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) error
+	StartArtifactUpload(context.Context, uuid.UUID, string, string) error
+	GetArtifactUpload(context.Context, uuid.UUID) (metadata.SourceMapUpload, error)
+	PutArtifactUploadPart(context.Context, uuid.UUID, metadata.SourceMapUploadPart) error
+	FinishArtifactUpload(context.Context, uuid.UUID) error
 }
 
 // remapQueue asks the Worker to map recent events of a release again once a
@@ -51,18 +56,25 @@ const (
 	maxReleasePageSize     = 100
 	// RemapWindowDays is how far back a late upload re-maps error events.
 	RemapWindowDays = 7
+	// maxConcurrentUploads is how many upload parts one API replica holds in memory at
+	// once, UploadPartSize bytes each.
+	maxConcurrentUploads = 8
 )
 
 type ReleaseHandler struct {
 	projects overviewProjects
 	repo     releaseArtifacts
-	storage  sourcemap.Storage
+	storage  sourcemap.UploadStorage
 	remaps   remapQueue
 	logger   zerolog.Logger
+	uploads  chan struct{}
 }
 
-func NewReleaseHandler(projects overviewProjects, repo releaseArtifacts, storage sourcemap.Storage, remaps remapQueue, logger zerolog.Logger) *ReleaseHandler {
-	return &ReleaseHandler{projects: projects, repo: repo, storage: storage, remaps: remaps, logger: logger}
+func NewReleaseHandler(projects overviewProjects, repo releaseArtifacts, storage sourcemap.UploadStorage, remaps remapQueue, logger zerolog.Logger) *ReleaseHandler {
+	return &ReleaseHandler{
+		projects: projects, repo: repo, storage: storage, remaps: remaps, logger: logger,
+		uploads: make(chan struct{}, maxConcurrentUploads),
+	}
 }
 
 // releaseCaller is who performs a release request: a Console user, or an
@@ -164,7 +176,7 @@ func (handler *ReleaseHandler) DeleteRelease(writer http.ResponseWriter, request
 		return
 	}
 	for _, artifact := range artifacts {
-		if err := handler.deleteObject(request.Context(), artifact.OSSKey); err != nil {
+		if err := handler.releaseArtifactObjects(request.Context(), artifact); err != nil {
 			handler.writeStorageError(writer, request, err)
 			return
 		}
@@ -203,14 +215,26 @@ func (handler *ReleaseHandler) SourceMapStatus(writer http.ResponseWriter, reque
 	})
 }
 
-type presignArtifactRequest struct {
+type createArtifactRequest struct {
 	ArtifactName string `json:"artifactName"`
 	SHA256       string `json:"sha256"`
 	SizeBytes    int64  `json:"sizeBytes"`
 	Replace      bool   `json:"replace"`
 }
 
+// Presign answered the upload protocol in which clients wrote to the bucket directly.
+// Uploads now pass through the API, so an outdated plugin, CLI or Console page learns
+// exactly what to update instead of meeting a bare 404.
 func (handler *ReleaseHandler) Presign(writer http.ResponseWriter, request *http.Request) {
+	httpx.WriteError(writer, request, http.StatusGone, "UPLOAD_PROTOCOL_CHANGED",
+		"This OpenRUM server uploads Source Maps through its API. Update @openrum/sourcemap and @openrum/cli, or reload the Console page.")
+}
+
+// CreateArtifact registers one Source Map and tells the client how to send it: in
+// UploadPartSize parts to UploadPart, then Complete. A map larger than one part gets a
+// native multipart upload in object storage right away, so every replica that receives
+// one of its parts finds the upload id in the database.
+func (handler *ReleaseHandler) CreateArtifact(writer http.ResponseWriter, request *http.Request) {
 	_, projectID, ok := handler.authorize(writer, request)
 	if !ok {
 		return
@@ -223,7 +247,7 @@ func (handler *ReleaseHandler) Presign(writer http.ResponseWriter, request *http
 		writeControlPlaneError(writer, request, handler.logger, err)
 		return
 	}
-	var payload presignArtifactRequest
+	var payload createArtifactRequest
 	if !decodeJSONBody(writer, request, &payload) {
 		return
 	}
@@ -260,7 +284,7 @@ func (handler *ReleaseHandler) Presign(writer http.ResponseWriter, request *http
 	if err == nil {
 		// Pending and failed uploads are always superseded; a ready one only
 		// when the caller asked to replace it.
-		if err := handler.deleteObject(request.Context(), existing.OSSKey); err != nil {
+		if err := handler.releaseArtifactObjects(request.Context(), existing); err != nil {
 			handler.writeStorageError(writer, request, err)
 			return
 		}
@@ -271,26 +295,152 @@ func (handler *ReleaseHandler) Presign(writer http.ResponseWriter, request *http
 	}
 	artifactID := uuid.New()
 	objectKey := fmt.Sprintf("projects/%s/releases/%s/artifacts/%s/%s", projectID, releaseID, artifactID, safeObjectName(payload.ArtifactName))
-	grant, err := handler.storage.PresignUpload(request.Context(), objectKey, payload.SizeBytes, digest, sourcemap.MaxPresignTTL)
-	if err != nil {
-		handler.writeStorageError(writer, request, err)
-		return
-	}
 	artifact, err := handler.repo.CreateArtifact(request.Context(), metadata.SourceMapArtifact{
 		ID: artifactID, ReleaseID: releaseID, ArtifactName: payload.ArtifactName, OSSKey: objectKey,
 		SHA256: digest, SizeBytes: payload.SizeBytes, Status: metadata.ArtifactStatusPending,
 	})
 	if err != nil {
-		_ = handler.storage.Delete(request.Context(), objectKey)
 		writeControlPlaneError(writer, request, handler.logger, err)
 		return
 	}
+	if sourcemap.IsMultipartUpload(artifact.SizeBytes) && !handler.startMultipartUpload(writer, request, projectID, artifact) {
+		return
+	}
 	writeJSON(writer, http.StatusCreated, map[string]any{
-		"artifact": artifact, "uploadUrl": grant.URL, "method": grant.Method,
-		"headers": grant.Headers, "expiresAt": grant.ExpiresAt, "skipped": false,
+		"artifact": artifact, "skipped": false,
+		"partSize": sourcemap.UploadPartSize, "partCount": sourcemap.UploadPartCount(payload.SizeBytes),
 	})
 }
 
+// startMultipartUpload creates the object storage upload of a new artifact and records
+// it. On failure the artifact is removed again, so the client can simply retry.
+func (handler *ReleaseHandler) startMultipartUpload(writer http.ResponseWriter, request *http.Request, projectID uuid.UUID, artifact metadata.SourceMapArtifact) bool {
+	ctx := request.Context()
+	uploadID, err := handler.storage.CreateMultipartUpload(ctx, artifact.OSSKey, "application/json")
+	if err == nil {
+		if err = handler.repo.StartArtifactUpload(ctx, artifact.ID, artifact.OSSKey, uploadID); err == nil {
+			return true
+		}
+		handler.abortUpload(context.WithoutCancel(ctx), artifact.OSSKey, uploadID)
+	}
+	if removeErr := handler.repo.RemoveArtifact(context.WithoutCancel(ctx), projectID, artifact.ReleaseID, artifact.ID); removeErr != nil && !errors.Is(removeErr, metadata.ErrNotFound) {
+		handler.logger.Warn().Err(removeErr).Str("artifact_id", artifact.ID.String()).Msg("remove artifact after failed multipart start")
+	}
+	if uploadID == "" {
+		handler.writeStorageError(writer, request, err)
+	} else {
+		writeControlPlaneError(writer, request, handler.logger, err)
+	}
+	return false
+}
+
+// UploadPart stores one part of a pending artifact. Parts may arrive in any order and at
+// any replica, and a retried part replaces the earlier attempt; Complete checks the map.
+// A single-part map is checked here already and written straight to its final key, so
+// a mismatching map never reaches the bucket.
+func (handler *ReleaseHandler) UploadPart(writer http.ResponseWriter, request *http.Request) {
+	_, projectID, ok := handler.authorize(writer, request)
+	if !ok {
+		return
+	}
+	releaseID, artifactID, ok := parseArtifactPath(writer, request)
+	if !ok {
+		return
+	}
+	part, err := strconv.Atoi(request.PathValue("part"))
+	if err != nil {
+		writeReleaseValidationError(writer, request)
+		return
+	}
+	artifact, err := handler.repo.GetArtifact(request.Context(), projectID, releaseID, artifactID)
+	if err != nil {
+		writeControlPlaneError(writer, request, handler.logger, err)
+		return
+	}
+	expected := sourcemap.UploadPartLength(artifact.SizeBytes, part)
+	if expected == 0 {
+		httpx.WriteError(writer, request, http.StatusBadRequest, "VALIDATION_ERROR",
+			fmt.Sprintf("This artifact is uploaded in parts 1 to %d.", sourcemap.UploadPartCount(artifact.SizeBytes)))
+		return
+	}
+	if artifact.Status != metadata.ArtifactStatusPending {
+		writeArtifactNotPending(writer, request)
+		return
+	}
+	if !handler.requireStorage(writer, request) {
+		return
+	}
+	var upload metadata.SourceMapUpload
+	multipart := sourcemap.IsMultipartUpload(artifact.SizeBytes)
+	if multipart {
+		upload, err = handler.repo.GetArtifactUpload(request.Context(), artifactID)
+		if errors.Is(err, metadata.ErrNotFound) {
+			// Completed or aborted meanwhile: there is nothing left to add a part to.
+			writeArtifactNotPending(writer, request)
+			return
+		}
+		if err != nil {
+			writeControlPlaneError(writer, request, handler.logger, err)
+			return
+		}
+	}
+	if !handler.acquireUploadSlots(writer, request, 1) {
+		return
+	}
+	defer handler.releaseUploadSlots(1)
+	extendUploadDeadlines(writer)
+	body, err := io.ReadAll(http.MaxBytesReader(writer, request.Body, sourcemap.UploadPartSize))
+	if err != nil || int64(len(body)) != expected {
+		httpx.WriteError(writer, request, http.StatusBadRequest, "PART_SIZE_MISMATCH",
+			fmt.Sprintf("Part %d must be exactly %d bytes.", part, expected))
+		return
+	}
+	if !multipart {
+		if sum := sha256.Sum256(body); !bytes.Equal(sum[:], artifact.SHA256) {
+			handler.failArtifact(writer, request, artifact, projectID, mismatchMessage)
+			return
+		}
+		if err := handler.storage.Put(request.Context(), artifact.OSSKey, "application/json", body); err != nil {
+			handler.writeStorageError(writer, request, err)
+			return
+		}
+		writer.WriteHeader(http.StatusNoContent)
+		return
+	}
+	etag, err := handler.storage.UploadPart(request.Context(), upload.ObjectKey, upload.UploadID, part, body)
+	if err != nil {
+		handler.writeStorageError(writer, request, err)
+		return
+	}
+	err = handler.repo.PutArtifactUploadPart(request.Context(), artifactID, metadata.SourceMapUploadPart{Number: part, ETag: etag, SizeBytes: expected})
+	if errors.Is(err, metadata.ErrNotFound) {
+		writeArtifactNotPending(writer, request)
+		return
+	}
+	if err != nil {
+		writeControlPlaneError(writer, request, handler.logger, err)
+		return
+	}
+	writer.WriteHeader(http.StatusNoContent)
+}
+
+const (
+	mismatchMessage = "uploaded object failed size or checksum verification"
+	expiredMessage  = "upload is no longer in object storage; upload the artifact again"
+)
+
+func writeArtifactNotPending(writer http.ResponseWriter, request *http.Request) {
+	httpx.WriteError(writer, request, http.StatusConflict, "ARTIFACT_NOT_PENDING",
+		"This artifact is no longer accepting parts. Create it again to upload new contents.")
+}
+
+func writeArtifactIncomplete(writer http.ResponseWriter, request *http.Request) {
+	httpx.WriteError(writer, request, http.StatusConflict, "ARTIFACT_INCOMPLETE",
+		"Not every part of this artifact has been uploaded. Upload the missing parts and complete again.")
+}
+
+// Complete joins a multipart upload in object storage, then reads the final object back
+// and checks its size and SHA-256 before the map becomes usable.
 func (handler *ReleaseHandler) Complete(writer http.ResponseWriter, request *http.Request) {
 	_, projectID, ok := handler.authorize(writer, request)
 	if !ok {
@@ -305,37 +455,177 @@ func (handler *ReleaseHandler) Complete(writer http.ResponseWriter, request *htt
 		writeControlPlaneError(writer, request, handler.logger, err)
 		return
 	}
+	if artifact.Status == metadata.ArtifactStatusReady {
+		// A client that retries after a lost response finds the work already done.
+		writeJSON(writer, http.StatusOK, artifact)
+		return
+	}
+	if artifact.Status != metadata.ArtifactStatusPending {
+		writeArtifactNotPending(writer, request)
+		return
+	}
 	if !handler.requireStorage(writer, request) {
 		return
 	}
-	info, err := handler.storage.Head(request.Context(), artifact.OSSKey)
-	if err != nil && sourcemap.IsAvailabilityError(err) {
-		// Keep the artifact pending: the upload may be fine and completing
+	extendUploadDeadlines(writer)
+	multipart := sourcemap.IsMultipartUpload(artifact.SizeBytes)
+	if multipart && !handler.completeMultipartUpload(writer, request, artifact, projectID) {
+		return
+	}
+	err = sourcemap.VerifyObject(request.Context(), handler.storage, artifact.OSSKey, artifact.SizeBytes, artifact.SHA256)
+	switch {
+	case err == nil:
+	case sourcemap.IsObjectNotFound(err) && !multipart:
+		writeArtifactIncomplete(writer, request)
+		return
+	case sourcemap.IsObjectNotFound(err):
+		// The multipart upload is gone and no object took its place: it was aborted.
+		handler.failArtifact(writer, request, artifact, projectID, expiredMessage)
+		return
+	case errors.Is(err, sourcemap.ErrObjectMismatch):
+		handler.discardMismatchedObject(request, artifact)
+		handler.failArtifact(writer, request, artifact, projectID, mismatchMessage)
+		return
+	default:
+		// Keep the artifact pending: the object may be fine and completing
 		// again after storage recovers should still succeed.
 		handler.writeStorageError(writer, request, err)
 		return
 	}
-	if err == nil {
-		err = sourcemap.VerifyObject(info, artifact.SizeBytes, artifact.SHA256)
-	}
-	status := metadata.ArtifactStatusReady
-	var message *string
+	updated, err := handler.repo.SetArtifactStatus(request.Context(), projectID, releaseID, artifactID, metadata.ArtifactStatusReady, nil)
 	if err != nil {
-		status = metadata.ArtifactStatusFailed
-		value := "uploaded object failed size or checksum verification"
-		message = &value
-	}
-	updated, updateErr := handler.repo.SetArtifactStatus(request.Context(), projectID, releaseID, artifactID, status, message)
-	if updateErr != nil {
-		writeControlPlaneError(writer, request, handler.logger, updateErr)
-		return
-	}
-	if err != nil {
-		httpx.WriteError(writer, request, http.StatusUnprocessableEntity, "ARTIFACT_MISMATCH", *message)
+		writeControlPlaneError(writer, request, handler.logger, err)
 		return
 	}
 	handler.queueRemap(request, projectID, releaseID)
 	writeJSON(writer, http.StatusOK, updated)
+}
+
+// completeMultipartUpload asks object storage to join the recorded parts, and reports
+// false once it has answered the request itself. An upload that is no longer recorded,
+// or no longer known to storage, was completed by an earlier or concurrent request;
+// the final object check that follows confirms it.
+func (handler *ReleaseHandler) completeMultipartUpload(writer http.ResponseWriter, request *http.Request, artifact metadata.SourceMapArtifact, projectID uuid.UUID) bool {
+	ctx := request.Context()
+	upload, err := handler.repo.GetArtifactUpload(ctx, artifact.ID)
+	if errors.Is(err, metadata.ErrNotFound) {
+		return true
+	}
+	if err != nil {
+		writeControlPlaneError(writer, request, handler.logger, err)
+		return false
+	}
+	count := sourcemap.UploadPartCount(artifact.SizeBytes)
+	if len(upload.Parts) != count {
+		writeArtifactIncomplete(writer, request)
+		return false
+	}
+	parts := make([]sourcemap.UploadedPart, 0, count)
+	for index, part := range upload.Parts {
+		if part.Number != index+1 || part.SizeBytes != sourcemap.UploadPartLength(artifact.SizeBytes, part.Number) {
+			writeArtifactIncomplete(writer, request)
+			return false
+		}
+		parts = append(parts, sourcemap.UploadedPart{Number: part.Number, ETag: part.ETag})
+	}
+	err = handler.storage.CompleteMultipartUpload(ctx, upload.ObjectKey, upload.UploadID, parts)
+	switch {
+	case err == nil || sourcemap.IsObjectNotFound(err):
+	case sourcemap.IsAvailabilityError(err):
+		handler.writeStorageError(writer, request, err)
+		return false
+	default:
+		// Storage refused the parts themselves (for example an ETag that no longer
+		// matches). The upload cannot be completed; abort it and let the client start over.
+		handler.logger.Warn().Err(err).Str("artifact_id", artifact.ID.String()).Msg("object storage rejected source map multipart completion")
+		if handler.abortUpload(context.WithoutCancel(ctx), upload.ObjectKey, upload.UploadID) {
+			handler.finishUpload(ctx, artifact.ID)
+		}
+		handler.failArtifact(writer, request, artifact, projectID, mismatchMessage)
+		return false
+	}
+	handler.finishUpload(ctx, artifact.ID)
+	return true
+}
+
+// failArtifact marks an artifact failed, so it is never used for symbolication, and
+// answers the request with the reason.
+func (handler *ReleaseHandler) failArtifact(writer http.ResponseWriter, request *http.Request, artifact metadata.SourceMapArtifact, projectID uuid.UUID, message string) {
+	if _, err := handler.repo.SetArtifactStatus(request.Context(), projectID, artifact.ReleaseID, artifact.ID, metadata.ArtifactStatusFailed, &message); err != nil {
+		writeControlPlaneError(writer, request, handler.logger, err)
+		return
+	}
+	httpx.WriteError(writer, request, http.StatusUnprocessableEntity, "ARTIFACT_MISMATCH", message)
+}
+
+// discardMismatchedObject removes a completed object whose contents differ from the
+// declared map. A credential without delete permission leaves it in the bucket; the
+// artifact is failed either way and the object key is logged for manual removal.
+func (handler *ReleaseHandler) discardMismatchedObject(request *http.Request, artifact metadata.SourceMapArtifact) {
+	err := handler.storage.Delete(context.WithoutCancel(request.Context()), artifact.OSSKey)
+	if err == nil || sourcemap.IsObjectNotFound(err) {
+		return
+	}
+	handler.logger.Warn().Err(err).Str("object_key", artifact.OSSKey).Str("artifact_id", artifact.ID.String()).
+		Msg("source map failed verification and could not be deleted; object retained in bucket")
+}
+
+// abortUpload cancels a multipart upload and reports whether it is gone. Without abort
+// permission the stored parts stay until a later abort or a bucket lifecycle rule
+// removes them, which is logged rather than returned.
+func (handler *ReleaseHandler) abortUpload(ctx context.Context, key, uploadID string) bool {
+	err := handler.storage.AbortMultipartUpload(ctx, key, uploadID)
+	if err == nil || sourcemap.IsObjectNotFound(err) {
+		return true
+	}
+	event := handler.logger.Error()
+	if sourcemap.IsForbidden(err) {
+		event = handler.logger.Warn()
+	}
+	event.Err(err).Str("object_key", key).Msg("abort source map multipart upload failed; parts retained until aborted")
+	return false
+}
+
+func (handler *ReleaseHandler) finishUpload(ctx context.Context, artifactID uuid.UUID) {
+	if err := handler.repo.FinishArtifactUpload(context.WithoutCancel(ctx), artifactID); err != nil {
+		// The Worker's cleanup finds the record later and settles it.
+		handler.logger.Warn().Err(err).Str("artifact_id", artifactID.String()).Msg("forget source map multipart upload failed")
+	}
+}
+
+// acquireUploadSlots bounds the upload bytes one API replica holds in memory to
+// maxConcurrentUploads parts, so a burst of CI builds cannot exhaust it. A busy replica
+// answers 429, which clients retry after Retry-After.
+func (handler *ReleaseHandler) acquireUploadSlots(writer http.ResponseWriter, request *http.Request, count int) bool {
+	for acquired := 0; acquired < count; acquired++ {
+		select {
+		case handler.uploads <- struct{}{}:
+		default:
+			handler.releaseUploadSlots(acquired)
+			writer.Header().Set("Retry-After", "1")
+			httpx.WriteError(writer, request, http.StatusTooManyRequests, "UPLOAD_BUSY",
+				"The server is handling other Source Map uploads. Retry shortly.")
+			return false
+		}
+	}
+	return true
+}
+
+// uploadDeadline replaces the server-wide read and write timeouts, which suit small JSON
+// requests, for one part on a slow CI uplink or for verifying a 64 MiB map.
+const uploadDeadline = 2 * time.Minute
+
+func extendUploadDeadlines(writer http.ResponseWriter) {
+	controller := http.NewResponseController(writer)
+	deadline := time.Now().Add(uploadDeadline)
+	_ = controller.SetReadDeadline(deadline)
+	_ = controller.SetWriteDeadline(deadline)
+}
+
+func (handler *ReleaseHandler) releaseUploadSlots(count int) {
+	for range count {
+		<-handler.uploads
+	}
 }
 
 // queueRemap is best effort: the artifact is ready either way and new events
@@ -387,7 +677,7 @@ func (handler *ReleaseHandler) Delete(writer http.ResponseWriter, request *http.
 	if !handler.requireStorage(writer, request) {
 		return
 	}
-	if err := handler.deleteObject(request.Context(), artifact.OSSKey); err != nil {
+	if err := handler.releaseArtifactObjects(request.Context(), artifact); err != nil {
 		handler.writeStorageError(writer, request, err)
 		return
 	}
@@ -493,6 +783,26 @@ func (handler *ReleaseHandler) deleteObject(ctx context.Context, key string) err
 		return nil
 	}
 	return err
+}
+
+// releaseArtifactObjects removes what an artifact holds in object storage: an unfinished
+// multipart upload is aborted (its map was never written, so nothing needs deleting),
+// otherwise the map itself is deleted. An upload that cannot be aborted stays recorded
+// for the Worker's cleanup.
+func (handler *ReleaseHandler) releaseArtifactObjects(ctx context.Context, artifact metadata.SourceMapArtifact) error {
+	if sourcemap.IsMultipartUpload(artifact.SizeBytes) && artifact.Status != metadata.ArtifactStatusReady {
+		upload, err := handler.repo.GetArtifactUpload(ctx, artifact.ID)
+		switch {
+		case err == nil:
+			if handler.abortUpload(ctx, upload.ObjectKey, upload.UploadID) {
+				handler.finishUpload(ctx, artifact.ID)
+			}
+			return nil
+		case !errors.Is(err, metadata.ErrNotFound):
+			return err
+		}
+	}
+	return handler.deleteObject(ctx, artifact.OSSKey)
 }
 
 func (handler *ReleaseHandler) deleteAllowed() bool {

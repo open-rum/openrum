@@ -91,11 +91,8 @@ func TestSwitchableStoragePutDelegatesToABackendThatCanWrite(t *testing.T) {
 	}
 }
 
-func TestSwitchableStoragePutRefusesWithoutAWritableBackend(t *testing.T) {
+func TestSwitchableStoragePutRefusesWithoutABackend(t *testing.T) {
 	if err := NewSwitchableStorage(nil, nil).Put(context.Background(), "k", "image/png", nil); !errors.Is(err, ErrInvalidStorage) {
 		t.Fatalf("no backend: err=%v", err)
-	}
-	if err := NewSwitchableStorage(&memoryStorage{}, nil).Put(context.Background(), "k", "image/png", nil); !errors.Is(err, ErrInvalidStorage) {
-		t.Fatalf("a backend that cannot write: err=%v", err)
 	}
 }

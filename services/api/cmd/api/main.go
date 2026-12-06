@@ -398,6 +398,8 @@ func registerRoutes(ctx context.Context, router *httpx.Router, configuration con
 	router.Handle("GET /api/v1/projects/{projectId}/releases", requireSessionOrUploadToken(http.HandlerFunc(releaseHandler.ListReleases)))
 	router.Handle("DELETE /api/v1/projects/{projectId}/releases/{releaseId}", requireSessionOrUploadToken(http.HandlerFunc(releaseHandler.DeleteRelease)))
 	router.Handle("POST /api/v1/projects/{projectId}/releases/{releaseId}/artifacts/presign", requireSessionOrUploadToken(http.HandlerFunc(releaseHandler.Presign)))
+	router.Handle("POST /api/v1/projects/{projectId}/releases/{releaseId}/artifacts", requireSessionOrUploadToken(http.HandlerFunc(releaseHandler.CreateArtifact)))
+	router.Handle("PUT /api/v1/projects/{projectId}/releases/{releaseId}/artifacts/{artifactId}/parts/{part}", requireSessionOrUploadToken(http.HandlerFunc(releaseHandler.UploadPart)))
 	router.Handle("POST /api/v1/projects/{projectId}/releases/{releaseId}/artifacts/{artifactId}/complete", requireSessionOrUploadToken(http.HandlerFunc(releaseHandler.Complete)))
 	router.Handle("GET /api/v1/projects/{projectId}/releases/{releaseId}/artifacts", requireSessionOrUploadToken(http.HandlerFunc(releaseHandler.List)))
 	router.Handle("DELETE /api/v1/projects/{projectId}/releases/{releaseId}/artifacts/{artifactId}", requireSessionOrUploadToken(http.HandlerFunc(releaseHandler.Delete)))
