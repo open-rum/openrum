@@ -10,8 +10,10 @@ import {
   uploadSourceMaps,
   type OpenRUMSourceMapOptions,
 } from "../src/index.ts";
+import { validateOptions } from "../src/core.ts";
+import { openRUMSourceMaps } from "../src/vite.ts";
 
-type Call = { method: string; url: string; headers: Headers; body: string };
+type Call = { method: string; url: string; headers: Headers; body: string; bytes: Uint8Array };
 type Handler = (call: Call) => Response | Promise<Response>;
 
 function mockFetch(context: TestContext, handler: Handler): Call[] {
@@ -23,6 +25,7 @@ function mockFetch(context: TestContext, handler: Handler): Call[] {
       url: String(input),
       headers: new Headers(init?.headers),
       body: typeof init?.body === "string" ? init.body : "",
+      bytes: init?.body instanceof Uint8Array ? init.body : new Uint8Array(),
     };
     calls.push(call);
     return handler(call);
@@ -33,17 +36,13 @@ function mockFetch(context: TestContext, handler: Handler): Call[] {
   return calls;
 }
 
-function grant(id = "artifact-id") {
-  return Response.json(
-    {
-      artifact: { id },
-      uploadUrl: `https://oss.example/upload/${id}`,
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      skipped: false,
-    },
-    { status: 201 },
-  );
+function created(id = "artifact-id", partSize = 8 * 1024 * 1024, partCount = 1) {
+  return Response.json({ artifact: { id }, skipped: false, partSize, partCount }, { status: 201 });
+}
+
+/** The request that registers one map before its parts are sent. */
+function isCreate(call: Call) {
+  return call.method === "POST" && call.url.endsWith("/artifacts");
 }
 
 function apiError(status: number, code: string, message = code) {
@@ -55,9 +54,9 @@ function server(override?: (call: Call) => Response | undefined): Handler {
   return (call) => {
     const answer = override?.(call);
     if (answer) return answer;
-    if (call.url.startsWith("https://oss.example/")) return new Response(null, { status: 200 });
     if (call.url.endsWith("/releases")) return Response.json({ id: "release-id" }, { status: 201 });
-    if (call.url.endsWith("/artifacts/presign")) return grant();
+    if (isCreate(call)) return created();
+    if (call.url.includes("/parts/")) return new Response(null, { status: 204 });
     return Response.json({ id: "artifact-id", status: "ready" });
   };
 }
@@ -95,7 +94,7 @@ function options(outDir: string, extra: Partial<OpenRUMSourceMapOptions> = {}) {
   } satisfies OpenRUMSourceMapOptions;
 }
 
-test("uploads maps with a bearer token and removes them from the public build", async (context) => {
+test("uploads maps through the API with a bearer token and removes them from the build", async (context) => {
   const directory = await buildDirectory({ "assets/app.js.map": map, "assets/app.js": "x" });
   const calls = mockFetch(context, server());
 
@@ -108,19 +107,19 @@ test("uploads maps with a bearer token and removes them from the public build", 
     calls.map((call) => `${call.method} ${call.url}`),
     [
       "POST https://rum.example/api/v1/projects/project/releases",
-      "POST https://rum.example/api/v1/projects/project/releases/release-id/artifacts/presign",
-      "PUT https://oss.example/upload/artifact-id",
+      "POST https://rum.example/api/v1/projects/project/releases/release-id/artifacts",
+      "PUT https://rum.example/api/v1/projects/project/releases/release-id/artifacts/artifact-id/parts/1",
       "POST https://rum.example/api/v1/projects/project/releases/release-id/artifacts/artifact-id/complete",
     ],
   );
-  const apiCalls = calls.filter((call) => call.url.startsWith("https://rum.example/"));
-  for (const call of apiCalls) {
+  for (const call of calls) {
     assert.equal(call.headers.get("authorization"), "Bearer orut_test");
     assert.equal(call.headers.get("cookie"), null);
     assert.equal(call.headers.get("x-csrf-token"), null);
   }
   const upload = calls.find((call) => call.method === "PUT")!;
-  assert.equal(upload.headers.get("authorization"), null, "token must not reach object storage");
+  assert.equal(upload.headers.get("content-type"), "application/octet-stream");
+  assert.equal(Buffer.from(upload.bytes).toString(), map);
   assert.equal(JSON.parse(calls[1]!.body).artifactName, "assets/app.js.map");
 });
 
@@ -163,8 +162,8 @@ test("joins the URL prefix before the build-relative path", async (context) => {
 
   await uploadSourceMaps(options(directory, { urlPrefix: "/static//app" }));
 
-  const presign = calls.find((call) => call.url.endsWith("/presign"))!;
-  assert.equal(JSON.parse(presign.body).artifactName, "static/app/assets/index-abc.js.map");
+  const create = calls.find(isCreate)!;
+  assert.equal(JSON.parse(create.body).artifactName, "static/app/assets/index-abc.js.map");
   assert.equal(normalizeUrlPrefix(undefined), "");
   assert.equal(normalizeUrlPrefix("/"), "");
   assert.equal(normalizeUrlPrefix("./static\\app/"), "static/app/");
@@ -176,7 +175,7 @@ test("skips maps the server already stores with the same checksum", async (conte
   const calls = mockFetch(
     context,
     server((call) =>
-      call.url.endsWith("/presign") && JSON.parse(call.body).artifactName === "a.js.map"
+      isCreate(call) && JSON.parse(call.body).artifactName === "a.js.map"
         ? Response.json({ artifact: { id: "a" }, skipped: true })
         : undefined,
     ),
@@ -192,20 +191,97 @@ test("skips maps the server already stores with the same checksum", async (conte
 
 test("retries a transient 503 and then succeeds", async (context) => {
   const directory = await buildDirectory({ "app.js.map": map });
-  let presigns = 0;
+  let creates = 0;
   mockFetch(
     context,
     server((call) => {
-      if (!call.url.endsWith("/presign")) return undefined;
-      presigns += 1;
-      return presigns === 1 ? apiError(503, "OBJECT_STORAGE_UNAVAILABLE") : undefined;
+      if (!isCreate(call)) return undefined;
+      creates += 1;
+      return creates === 1 ? apiError(503, "OBJECT_STORAGE_UNAVAILABLE") : undefined;
     }),
   );
 
   const result = await uploadSourceMaps(options(directory));
 
-  assert.equal(presigns, 2);
+  assert.equal(creates, 2);
   assert.equal(result.uploaded, 1);
+});
+
+test("sends a map in the parts the server asks for", async (context) => {
+  const contents = "x".repeat(10);
+  const directory = await buildDirectory({ "app.js.map": contents });
+  const calls = mockFetch(
+    context,
+    server((call) => (isCreate(call) ? created("artifact-id", 4, 3) : undefined)),
+  );
+
+  const result = await uploadSourceMaps(options(directory));
+
+  const parts = calls.filter((call) => call.method === "PUT");
+  assert.deepEqual(
+    parts.map((call) => [call.url.replace(/.*\/parts\//, ""), call.bytes.byteLength]),
+    [
+      ["1", 4],
+      ["2", 4],
+      ["3", 2],
+    ],
+  );
+  assert.equal(parts.map((call) => Buffer.from(call.bytes).toString()).join(""), contents);
+  assert.equal(result.uploaded, 1);
+});
+
+test("waits for a busy server beyond the failure retries", async (context) => {
+  const directory = await buildDirectory({ "app.js.map": map });
+  let parts = 0;
+  mockFetch(
+    context,
+    server((call) => {
+      if (call.method !== "PUT") return undefined;
+      parts += 1;
+      if (parts > 4) return undefined;
+      const busy = apiError(429, "UPLOAD_BUSY");
+      busy.headers.set("Retry-After", "0");
+      return busy;
+    }),
+  );
+
+  const result = await uploadSourceMaps(options(directory));
+
+  assert.equal(parts, 5);
+  assert.equal(result.uploaded, 1);
+});
+
+test("explains an OpenRUM server that predates uploads through the API", async (context) => {
+  const directory = await buildDirectory({ "a.js.map": map, "b.js.map": map });
+  let creates = 0;
+  mockFetch(
+    context,
+    server((call) => {
+      if (!isCreate(call)) return undefined;
+      creates += 1;
+      return new Response("Method Not Allowed", { status: 405 });
+    }),
+  );
+
+  const error = await uploadSourceMaps(options(directory, { concurrency: 1 })).catch(
+    (e: unknown) => e,
+  );
+
+  assert.ok(error instanceof OpenRUMUploadError);
+  assert.equal(creates, 1, "the second map is not attempted");
+  assert.match(error.result.files[0]!.error ?? "", /upgrade the OpenRUM server.*0\.1\.4/);
+});
+
+test("names the unreachable server instead of a bare fetch failure", async (context) => {
+  const directory = await buildDirectory({ "app.js.map": map });
+  mockFetch(context, () => {
+    throw new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } });
+  });
+
+  await assert.rejects(
+    uploadSourceMaps(options(directory, { retries: 0 })),
+    /could not reach https:\/\/rum\.example\/ \(ECONNREFUSED\)/,
+  );
 });
 
 test("retries network errors at most twice", async (context) => {
@@ -226,12 +302,12 @@ test("retries network errors at most twice", async (context) => {
 
 test("does not retry a 400 validation error and reports the failure", async (context) => {
   const directory = await buildDirectory({ "app.js.map": map });
-  let presigns = 0;
+  let creates = 0;
   mockFetch(
     context,
     server((call) => {
-      if (!call.url.endsWith("/presign")) return undefined;
-      presigns += 1;
+      if (!isCreate(call)) return undefined;
+      creates += 1;
       return apiError(400, "VALIDATION_ERROR", "artifactName is invalid");
     }),
   );
@@ -240,7 +316,7 @@ test("does not retry a 400 validation error and reports the failure", async (con
   const error = await uploadSourceMaps(options(directory, { logger })).catch((e: unknown) => e);
 
   assert.ok(error instanceof OpenRUMUploadError);
-  assert.equal(presigns, 1);
+  assert.equal(creates, 1);
   assert.equal(error.result.failed, 1);
   assert.match(error.message, /failed for 1 of 1 file/);
   assert.ok(lines.some((line) => /0 uploaded, 0 skipped \(unchanged\), 1 failed/.test(line)));
@@ -253,7 +329,7 @@ test("fails a changed map with ARTIFACT_EXISTS unless replace is set", async (co
   mockFetch(
     context,
     server((call) => {
-      if (!call.url.endsWith("/presign")) return undefined;
+      if (!isCreate(call)) return undefined;
       const body = JSON.parse(call.body) as Record<string, unknown>;
       bodies.push(body);
       if (body.artifactName === "app.js.map" && body.replace !== true)
@@ -279,12 +355,12 @@ test("fails a changed map with ARTIFACT_EXISTS unless replace is set", async (co
 
 test("stops after a fatal storage error instead of repeating it for every map", async (context) => {
   const directory = await buildDirectory({ "a.js.map": map, "b.js.map": map, "c.js.map": map });
-  let presigns = 0;
+  let creates = 0;
   mockFetch(
     context,
     server((call) => {
-      if (!call.url.endsWith("/presign")) return undefined;
-      presigns += 1;
+      if (!isCreate(call)) return undefined;
+      creates += 1;
       return apiError(503, "OBJECT_STORAGE_NOT_CONFIGURED", "object storage is not configured");
     }),
   );
@@ -293,7 +369,7 @@ test("stops after a fatal storage error instead of repeating it for every map", 
     (e: unknown) => e,
   );
   assert.ok(error instanceof OpenRUMUploadError);
-  assert.equal(presigns, 1);
+  assert.equal(creates, 1);
   assert.equal(error.result.failed, 3);
 });
 
@@ -334,11 +410,7 @@ test("rejects maps larger than 64 MiB before contacting the server", async (cont
   assert.equal(huge.status, "failed");
   assert.match(huge.error ?? "", /64 MiB/);
   assert.equal(error.result.uploaded, 1);
-  assert.equal(
-    calls.filter((call) => call.url.endsWith("/presign")).length,
-    1,
-    "the oversized map is never presigned",
-  );
+  assert.equal(calls.filter(isCreate).length, 1, "the oversized map is never registered");
   await assert.rejects(readFile(join(directory, "huge.js.map")), { code: "ENOENT" });
 });
 
@@ -346,6 +418,39 @@ test("removes maps before a failed API call", async (context) => {
   const directory = await buildDirectory({ "app.js.map": "map" });
   mockFetch(context, () => apiError(401, "INVALID_UPLOAD_TOKEN", "invalid upload token"));
 
-  await assert.rejects(uploadSourceMaps(options(directory)), /invalid upload token/);
+  await assert.rejects(
+    uploadSourceMaps(options(directory)),
+    /for project project at https:\/\/rum\.example\/:.*invalid upload token/,
+  );
   await assert.rejects(readFile(join(directory, "app.js.map")), { code: "ENOENT" });
+});
+
+test("validateOptions lists missing fields with their environment variables", () => {
+  assert.throws(
+    () => validateOptions({ baseUrl: "", projectId: "", release: "", token: "orut_test" }),
+    /baseUrl \(OPENRUM_BASE_URL.*projectId \(OPENRUM_PROJECT_ID\).*release \(OPENRUM_RELEASE\)/,
+  );
+});
+
+test("vite plugin defers validation until build and skips upload when the build failed", async () => {
+  const { lines, logger } = silentLogger();
+  // Creating the plugin during `vite dev` / `vite preview` does not throw when
+  // options are incomplete; validation happens in configResolved (apply: "build").
+  const incomplete = openRUMSourceMaps({ baseUrl: "", projectId: "", release: "", token: "" });
+  assert.equal(incomplete.apply, "build");
+
+  const plugin = openRUMSourceMaps({
+    baseUrl: "https://rum.example",
+    projectId: "project",
+    release: "web@1",
+    token: "orut_test",
+    logger,
+  });
+  const configResolved = plugin.configResolved as (config: unknown) => void;
+  configResolved({ root: tmpdir(), build: { outDir: "nonexistent-openrum-dir" }, logger });
+  const buildEnd = plugin.buildEnd as (error?: Error) => void;
+  buildEnd(new Error("compile failed"));
+  const closeBundle = plugin.closeBundle as () => Promise<void>;
+  await closeBundle();
+  assert.equal(lines.length, 0, "does not print 'no Source Maps found' after a failed build");
 });
