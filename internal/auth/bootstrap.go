@@ -2,8 +2,6 @@ package auth
 
 import (
 	"context"
-	"crypto/sha256"
-	"crypto/subtle"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -17,8 +15,7 @@ import (
 )
 
 var (
-	ErrAlreadyInitialized    = errors.New("instance is already initialized")
-	ErrInvalidBootstrapToken = errors.New("invalid bootstrap token")
+	ErrAlreadyInitialized = errors.New("instance is already initialized")
 )
 
 type ValidationError struct {
@@ -44,21 +41,15 @@ type BootstrapResult struct {
 type passwordHasher func(string) (string, error)
 
 type Bootstrapper struct {
-	database       *sql.DB
-	bootstrapToken string
-	hashPassword   passwordHasher
+	database     *sql.DB
+	hashPassword passwordHasher
 }
 
-func NewBootstrapper(database *sql.DB, bootstrapToken string) *Bootstrapper {
+func NewBootstrapper(database *sql.DB) *Bootstrapper {
 	return &Bootstrapper{
-		database:       database,
-		bootstrapToken: bootstrapToken,
-		hashPassword:   HashPassword,
+		database:     database,
+		hashPassword: HashPassword,
 	}
-}
-
-func (bootstrapper *Bootstrapper) RequiresBootstrapToken() bool {
-	return bootstrapper.bootstrapToken != ""
 }
 
 func (bootstrapper *Bootstrapper) Status(ctx context.Context) (bool, error) {
@@ -67,22 +58,19 @@ func (bootstrapper *Bootstrapper) Status(ctx context.Context) (bool, error) {
 	return initialized, err
 }
 
-func (bootstrapper *Bootstrapper) Bootstrap(ctx context.Context, input BootstrapInput, providedToken string) (BootstrapResult, error) {
-	result, _, err := bootstrapper.bootstrap(ctx, input, providedToken, "", "", false)
+func (bootstrapper *Bootstrapper) Bootstrap(ctx context.Context, input BootstrapInput) (BootstrapResult, error) {
+	result, _, err := bootstrapper.bootstrap(ctx, input, "", "", false)
 	return result, err
 }
 
-func (bootstrapper *Bootstrapper) BootstrapWithSession(ctx context.Context, input BootstrapInput, providedToken, ipAddress, userAgent string) (BootstrapResult, SessionCredentials, error) {
-	return bootstrapper.bootstrap(ctx, input, providedToken, ipAddress, userAgent, true)
+func (bootstrapper *Bootstrapper) BootstrapWithSession(ctx context.Context, input BootstrapInput, ipAddress, userAgent string) (BootstrapResult, SessionCredentials, error) {
+	return bootstrapper.bootstrap(ctx, input, ipAddress, userAgent, true)
 }
 
-func (bootstrapper *Bootstrapper) bootstrap(ctx context.Context, input BootstrapInput, providedToken, ipAddress, userAgent string, createSession bool) (BootstrapResult, SessionCredentials, error) {
+func (bootstrapper *Bootstrapper) bootstrap(ctx context.Context, input BootstrapInput, ipAddress, userAgent string, createSession bool) (BootstrapResult, SessionCredentials, error) {
 	input, err := validateBootstrapInput(input)
 	if err != nil {
 		return BootstrapResult{}, SessionCredentials{}, err
-	}
-	if !bootstrapTokenMatches(bootstrapper.bootstrapToken, providedToken) {
-		return BootstrapResult{}, SessionCredentials{}, ErrInvalidBootstrapToken
 	}
 
 	transaction, err := bootstrapper.database.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
@@ -172,15 +160,6 @@ func validateBootstrapInput(input BootstrapInput) (BootstrapInput, error) {
 		return BootstrapInput{}, &ValidationError{Field: "organizationName"}
 	}
 	return input, nil
-}
-
-func bootstrapTokenMatches(expected, provided string) bool {
-	if expected == "" {
-		return true
-	}
-	expectedHash := sha256.Sum256([]byte(expected))
-	providedHash := sha256.Sum256([]byte(provided))
-	return subtle.ConstantTimeCompare(expectedHash[:], providedHash[:]) == 1
 }
 
 func slugify(value string) string {

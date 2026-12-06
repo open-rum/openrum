@@ -128,14 +128,6 @@ export const variables = [
     zh: "用户打开控制台的地址，绝对 URL，例如 `https://rum.example.com`。生产环境必须是 HTTPS。",
   },
   {
-    name: "BOOTSTRAP_TOKEN",
-    group: "core",
-    default: "—",
-    required: { en: "First setup", zh: "首次初始化" },
-    en: "One-time token asked for on the `/setup` page when you create the first administrator. Generate it with `openssl rand -hex 32` and keep it in a password manager.",
-    zh: "在 `/setup` 页面创建第一个管理员时要求输入的一次性 Token。用 `openssl rand -hex 32` 生成，并保存在密码管理器里。",
-  },
-  {
     name: "OPENRUM_UPDATE_CHECK_ENABLED",
     group: "core",
     default: "`true`",

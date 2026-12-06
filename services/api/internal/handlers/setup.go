@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -14,8 +15,13 @@ import (
 
 const bootstrapBodyLimit = 16 << 10
 
+type bootstrapper interface {
+	Status(ctx context.Context) (bool, error)
+	BootstrapWithSession(ctx context.Context, input auth.BootstrapInput, ipAddress, userAgent string) (auth.BootstrapResult, auth.SessionCredentials, error)
+}
+
 type SetupHandler struct {
-	bootstrapper *auth.Bootstrapper
+	bootstrapper bootstrapper
 	logger       zerolog.Logger
 	secureCookie bool
 }
@@ -28,11 +34,10 @@ type bootstrapRequest struct {
 }
 
 type setupStatusResponse struct {
-	Initialized            bool `json:"initialized"`
-	BootstrapTokenRequired bool `json:"bootstrapTokenRequired"`
+	Initialized bool `json:"initialized"`
 }
 
-func NewSetupHandler(bootstrapper *auth.Bootstrapper, logger zerolog.Logger, secureCookie bool) *SetupHandler {
+func NewSetupHandler(bootstrapper bootstrapper, logger zerolog.Logger, secureCookie bool) *SetupHandler {
 	return &SetupHandler{bootstrapper: bootstrapper, logger: logger, secureCookie: secureCookie}
 }
 
@@ -43,8 +48,7 @@ func (handler *SetupHandler) Status(writer http.ResponseWriter, request *http.Re
 		return
 	}
 	writeJSON(writer, http.StatusOK, setupStatusResponse{
-		Initialized:            initialized,
-		BootstrapTokenRequired: !initialized && handler.bootstrapper.RequiresBootstrapToken(),
+		Initialized: initialized,
 	})
 }
 
@@ -67,14 +71,12 @@ func (handler *SetupHandler) Bootstrap(writer http.ResponseWriter, request *http
 		DisplayName:      payload.DisplayName,
 		Password:         payload.Password,
 		OrganizationName: payload.OrganizationName,
-	}, request.Header.Get("X-OpenRUM-Bootstrap-Token"), remoteIPAddress(request), request.UserAgent())
+	}, remoteIPAddress(request), request.UserAgent())
 	if err != nil {
 		var validationError *auth.ValidationError
 		switch {
 		case errors.As(err, &validationError):
 			httpx.WriteError(writer, request, http.StatusBadRequest, "VALIDATION_ERROR", bootstrapValidationMessage(validationError.Field))
-		case errors.Is(err, auth.ErrInvalidBootstrapToken):
-			httpx.WriteError(writer, request, http.StatusForbidden, "BOOTSTRAP_TOKEN_INVALID", "Bootstrap is not authorized.")
 		case errors.Is(err, auth.ErrAlreadyInitialized):
 			httpx.WriteError(writer, request, http.StatusConflict, "ALREADY_INITIALIZED", "This instance is already initialized.")
 		default:

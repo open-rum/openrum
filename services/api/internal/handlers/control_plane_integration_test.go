@@ -43,7 +43,7 @@ func TestBootstrapCreatesAuthenticatedSession(t *testing.T) {
 	})
 
 	logger := zerolog.Nop()
-	bootstrapper := auth.NewBootstrapper(database, "bootstrap-secret")
+	bootstrapper := auth.NewBootstrapper(database)
 	sessions := auth.NewSessionManager(database)
 	setupHandler := NewSetupHandler(bootstrapper, logger, false)
 	authHandler := NewAuthHandler(nil, sessions, logger, false)
@@ -55,7 +55,6 @@ func TestBootstrapCreatesAuthenticatedSession(t *testing.T) {
 		`{"email":"bootstrap@example.com","displayName":"Bootstrap Owner","password":"A-production-password","organizationName":"Bootstrap Team"}`,
 	))
 	request.Header.Set("Content-Type", "application/json")
-	request.Header.Set("X-OpenRUM-Bootstrap-Token", "bootstrap-secret")
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, request)
 	assertStatus(t, response, http.StatusCreated)

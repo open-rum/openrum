@@ -145,7 +145,6 @@ config:
   secretKeys:
     postgresDSN: POSTGRES_DSN
     clickhouseDSN: CLICKHOUSE_DSN
-    bootstrapToken: BOOTSTRAP_TOKEN
     ossAccessKeyID: OSS_ACCESS_KEY_ID
     ossAccessKeySecret: OSS_ACCESS_KEY_SECRET
     awsAccessKeyID: AWS_ACCESS_KEY_ID
