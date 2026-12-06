@@ -89,7 +89,9 @@ services:
 
 config:
   appEnv: production
-  publicBaseURL: https://rum.example.com
+  # Leave empty to derive https://<ingress.host> automatically when ingress.enabled is true.
+  # Set explicitly when using a non-Ingress gateway or a different external origin.
+  publicBaseURL: ""
   kafkaBrokers: kafka.example.svc:9092
   kafkaEventTopic: rum-events-v1
   # Must match the broker topic retention used to calculate remaining drain time.
@@ -139,7 +141,9 @@ config:
     # Sender address, for example no-reply@example.com or "OpenRUM <no-reply@example.com>".
     from: ""
   managedSecrets:
-    enabled: false
+    # Leave null to auto-enable Console-managed credentials whenever OPENRUM_MASTER_KEY
+    # is present in existingSecret. Set false to force-disable, or true to require the key.
+    enabled: null
     masterKeyID: v1
   existingSecret: openrum-runtime
   secretKeys:
@@ -228,6 +232,24 @@ migration:
   command: ["/app/migrate", "up", "all"]
   backoffLimit: 2
   activeDeadlineSeconds: 600
+
+kafkaInit:
+  # Optional pre-install hook that idempotently creates the Kafka event and DLQ topics.
+  # Enable when your Kafka cluster is reachable without custom client auth properties.
+  enabled: false
+  image:
+    repository: apache/kafka
+    tag: "4.1.1"
+    pullPolicy: IfNotPresent
+  partitions: 12
+  replicationFactor: 3
+  minInsyncReplicas: 2
+  retentionMs: "604800000"
+  backoffLimit: 3
+  activeDeadlineSeconds: 300
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 512Mi }
 
 smokeTest:
   image: busybox:1.37

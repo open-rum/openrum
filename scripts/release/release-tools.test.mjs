@@ -408,3 +408,97 @@ test("packageComposeBundle creates a standalone tarball without source files", a
     rmSync(outDir, { recursive: true, force: true });
   }
 });
+
+test("Helm chart derives publicBaseURL, aligns managed secrets, and renders optional kafkaInit", () => {
+  const chartDir = join(root, "deploy/helm/openrum");
+  const valuesYaml = readFileSync(join(chartDir, "values.yaml"), "utf8");
+  const minimalYaml = readFileSync(join(chartDir, "values.minimal.yaml"), "utf8");
+  const deploymentsYaml = readFileSync(join(chartDir, "templates/deployments.yaml"), "utf8");
+
+  assert.doesNotMatch(valuesYaml, /BOOTSTRAP_TOKEN|bootstrapToken/);
+  assert.doesNotMatch(deploymentsYaml, /BOOTSTRAP_TOKEN|bootstrapToken/);
+  assert.match(valuesYaml, /^\s*publicBaseURL:\s*""$/m);
+  assert.match(valuesYaml, /^\s*enabled:\s*null$/m);
+  assert.match(valuesYaml, /^kafkaInit:\n[\s\S]*?^\s+enabled:\s*false$/m);
+  assert.match(minimalYaml, /kafkaBrokers:/);
+  assert.match(minimalYaml, /existingSecret:/);
+
+  const helmCheck = spawnSync("helm", ["version", "--short"], { encoding: "utf8" });
+  if (helmCheck.status !== 0) {
+    return;
+  }
+
+  const lint = spawnSync("helm", ["lint", chartDir], { encoding: "utf8" });
+  assert.equal(lint.status, 0, lint.stderr || lint.stdout);
+
+  // Minimal values derive PUBLIC_BASE_URL from ingress.host and omit OPENRUM_ALLOW_MANAGED_SECRETS.
+  const minimalConfigMap = spawnSync(
+    "helm",
+    [
+      "template",
+      "openrum",
+      chartDir,
+      "-f",
+      join(chartDir, "values.minimal.yaml"),
+      "-s",
+      "templates/configmap.yaml",
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(minimalConfigMap.status, 0, minimalConfigMap.stderr);
+  assert.match(minimalConfigMap.stdout, /PUBLIC_BASE_URL: "https:\/\/rum\.example\.com"/);
+  assert.doesNotMatch(minimalConfigMap.stdout, /OPENRUM_ALLOW_MANAGED_SECRETS:/);
+
+  // Explicit publicBaseURL and managedSecrets.enabled=false are respected.
+  const explicitConfigMap = spawnSync(
+    "helm",
+    [
+      "template",
+      "openrum",
+      chartDir,
+      "--set",
+      "config.publicBaseURL=https://custom.example.com",
+      "--set",
+      "config.managedSecrets.enabled=false",
+      "-s",
+      "templates/configmap.yaml",
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(explicitConfigMap.status, 0, explicitConfigMap.stderr);
+  assert.match(explicitConfigMap.stdout, /PUBLIC_BASE_URL: "https:\/\/custom\.example\.com"/);
+  assert.match(explicitConfigMap.stdout, /OPENRUM_ALLOW_MANAGED_SECRETS: "false"/);
+
+  // Missing publicBaseURL when ingress is disabled fails template rendering.
+  const missingURL = spawnSync(
+    "helm",
+    ["template", "openrum", chartDir, "--set", "ingress.enabled=false"],
+    { encoding: "utf8" },
+  );
+  assert.notEqual(missingURL.status, 0);
+  assert.match(missingURL.stderr, /config\.publicBaseURL is required/);
+
+  // kafkaInit hook renders only when explicitly enabled.
+  const defaultAll = spawnSync("helm", ["template", "openrum", chartDir], { encoding: "utf8" });
+  assert.equal(defaultAll.status, 0, defaultAll.stderr);
+  assert.doesNotMatch(defaultAll.stdout, /kafka-init/);
+  assert.doesNotMatch(defaultAll.stdout, /BOOTSTRAP_TOKEN/);
+
+  const withKafkaInit = spawnSync(
+    "helm",
+    [
+      "template",
+      "openrum",
+      chartDir,
+      "--set",
+      "kafkaInit.enabled=true",
+      "-s",
+      "templates/kafka-init-job.yaml",
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(withKafkaInit.status, 0, withKafkaInit.stderr);
+  assert.match(withKafkaInit.stdout, /"helm\.sh\/hook": pre-install/);
+  assert.match(withKafkaInit.stdout, /kafka-topics\.sh/);
+  assert.match(withKafkaInit.stdout, /rum-events-v1/);
+});

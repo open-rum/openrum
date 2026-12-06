@@ -1,0 +1,74 @@
+{{- if .Values.kafkaInit.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "openrum.fullname" . }}-kafka-init-{{ .Release.Revision }}
+  labels:
+    {{- include "openrum.labels" . | nindent 4 }}
+    app.kubernetes.io/component: kafka-init
+  annotations:
+    "helm.sh/hook": pre-install
+    "helm.sh/hook-weight": "-10"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: {{ .Values.kafkaInit.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.kafkaInit.activeDeadlineSeconds }}
+  template:
+    metadata:
+      labels:
+        {{- include "openrum.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: kafka-init
+    spec:
+      restartPolicy: Never
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: kafka-init
+          image: "{{ .Values.kafkaInit.image.repository }}:{{ .Values.kafkaInit.image.tag }}"
+          imagePullPolicy: {{ .Values.kafkaInit.image.pullPolicy }}
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              for topic in "$KAFKA_EVENT_TOPIC" "${KAFKA_EVENT_TOPIC}.dlq"; do
+                /opt/kafka/bin/kafka-topics.sh \
+                  --bootstrap-server "$KAFKA_BROKERS" \
+                  --create \
+                  --if-not-exists \
+                  --topic "$topic" \
+                  --partitions "$KAFKA_PARTITIONS" \
+                  --replication-factor "$KAFKA_REPLICATION_FACTOR" \
+                  --config "min.insync.replicas=$KAFKA_MIN_INSYNC_REPLICAS" \
+                  --config "retention.ms=$KAFKA_RETENTION_MS"
+              done
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+          env:
+            - name: KAFKA_BROKERS
+              value: {{ .Values.config.kafkaBrokers | quote }}
+            - name: KAFKA_EVENT_TOPIC
+              value: {{ .Values.config.kafkaEventTopic | quote }}
+            - name: KAFKA_PARTITIONS
+              value: {{ .Values.kafkaInit.partitions | quote }}
+            - name: KAFKA_REPLICATION_FACTOR
+              value: {{ .Values.kafkaInit.replicationFactor | quote }}
+            - name: KAFKA_MIN_INSYNC_REPLICAS
+              value: {{ .Values.kafkaInit.minInsyncReplicas | quote }}
+            - name: KAFKA_RETENTION_MS
+              value: {{ .Values.kafkaInit.retentionMs | quote }}
+          resources: {{ toYaml .Values.kafkaInit.resources | nindent 12 }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity: {{ toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

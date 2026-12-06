@@ -15,6 +15,15 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" }}
 app.kubernetes.io/name: {{ include "openrum.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
+{{- define "openrum.publicBaseURL" -}}
+{{- if .Values.config.publicBaseURL }}
+{{- .Values.config.publicBaseURL }}
+{{- else if and .Values.ingress.enabled .Values.ingress.host }}
+{{- printf "https://%s" .Values.ingress.host }}
+{{- else }}
+{{- fail "config.publicBaseURL is required when ingress.enabled is false or ingress.host is empty" }}
+{{- end }}
+{{- end }}
 {{- define "openrum.redisAddress" -}}
 {{- if hasKey .Values.config "redisAddress" }}
 {{- fail "config.redisAddress has moved: set redis.mode to \"external\" and redis.external.address to your Redis host:port, or remove it to use the bundled Redis." }}
