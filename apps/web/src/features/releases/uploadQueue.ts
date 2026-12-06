@@ -1,16 +1,15 @@
 import { HTTPError } from "@/lib/auth/session";
-import {
-  MAX_ARTIFACT_BYTES,
-  ObjectUploadError,
-  type Artifact,
-  type PresignResult,
-} from "@/lib/api/releases";
+import { MAX_ARTIFACT_BYTES, type Artifact, type CreatedArtifact } from "@/lib/api/releases";
 
 // Pure upload logic for the Releases page: naming, planning, error wording and the
 // bounded-concurrency queue. React state lives in useArtifactUpload; everything here is
 // plain TypeScript so it can be unit tested without a DOM.
 
 export const UPLOAD_CONCURRENCY = 3;
+
+/** How often a request the server answers as busy (429) is retried, one second apart. */
+const BUSY_RETRIES = 10;
+const BUSY_DELAY_MS = 1000;
 
 export type SelectedFile = {
   file: File;
@@ -36,18 +35,21 @@ export type UploadItem = {
 
 export type UploadDeps = {
   hash: (file: Blob) => Promise<string>;
-  presign: (input: {
+  create: (input: {
     artifactName: string;
     sha256: string;
     sizeBytes: number;
     replace?: boolean;
-  }) => Promise<PresignResult>;
-  put: (
-    grant: { uploadUrl: string; method: string; headers: Record<string, string> },
-    file: Blob,
+  }) => Promise<CreatedArtifact>;
+  putPart: (
+    artifactId: string,
+    part: number,
+    bytes: Blob,
     onProgress: (fraction: number) => void,
   ) => Promise<void>;
   complete: (artifactId: string) => Promise<Artifact>;
+  /** Waits before retrying a busy server; replaceable in tests. */
+  wait?: (milliseconds: number) => Promise<void>;
 };
 
 export const ACTIVE_STATUSES: ReadonlySet<UploadStatus> = new Set([
@@ -150,17 +152,27 @@ export function planUploads(
 
 /** Maps API and transfer errors to specific, actionable Chinese copy. */
 export function describeUploadError(error: unknown): UploadFailure {
-  if (error instanceof ObjectUploadError) {
-    return {
-      code: "OBJECT_UPLOAD_FAILED",
-      message: error.status
-        ? `直传对象存储失败（HTTP ${error.status}）。请检查存储桶的 CORS 规则是否允许当前控制台域名的 PUT 请求。`
-        : "无法连接对象存储。请检查网络，以及存储桶的 CORS 规则是否允许当前控制台域名。",
-      canReplace: false,
-    };
-  }
   if (error instanceof HTTPError) {
     switch (error.code) {
+      case "NETWORK_ERROR":
+        return {
+          code: error.code,
+          message: "上传中断，无法连接 OpenRUM 服务端。请检查网络后重试。",
+          canReplace: false,
+        };
+      case "UPLOAD_BUSY":
+        return {
+          code: error.code,
+          message: "服务端正忙于处理其他 Source Map 上传，请稍后重试。",
+          canReplace: false,
+        };
+      case "ARTIFACT_INCOMPLETE":
+      case "PART_SIZE_MISMATCH":
+        return {
+          code: error.code,
+          message: "文件没有完整传到服务端，请重新上传。",
+          canReplace: false,
+        };
       case "OBJECT_STORAGE_NOT_CONFIGURED":
         return {
           code: error.code,
@@ -216,9 +228,27 @@ export function describeUploadError(error: unknown): UploadFailure {
   };
 }
 
+function isBusy(error: unknown) {
+  return error instanceof HTTPError && error.status === 429;
+}
+
+/** Runs `request`, waiting and retrying while the server answers that it is busy. */
+async function retryWhileBusy<T>(request: () => Promise<T>, deps: UploadDeps): Promise<T> {
+  const wait =
+    deps.wait ?? ((milliseconds) => new Promise((done) => setTimeout(done, milliseconds)));
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await request();
+    } catch (error) {
+      if (!isBusy(error) || attempt >= BUSY_RETRIES) throw error;
+      await wait(BUSY_DELAY_MS);
+    }
+  }
+}
+
 /**
- * Uploads one file: hash → presign → (skip | PUT → complete). Progress and the final state are
- * reported through `update`; it never throws, so one failure cannot stop the queue.
+ * Uploads one file: hash → create → (skip | send parts → complete). Progress and the final
+ * state are reported through `update`; it never throws, so one failure cannot stop the queue.
  */
 export async function uploadOne(
   item: Pick<UploadItem, "file" | "artifactName">,
@@ -234,22 +264,33 @@ export async function uploadOne(
   try {
     update({ status: "hashing", progress: 0, error: undefined });
     const sha256 = await deps.hash(item.file);
-    const grant = await deps.presign({
+    const created = await deps.create({
       artifactName: item.artifactName,
       sha256,
       sizeBytes: item.file.size,
       ...(options.replace ? { replace: true } : {}),
     });
-    if (grant.skipped) {
+    if (created.skipped) {
       update({ status: "skipped", progress: 1 });
       return;
     }
     update({ status: "uploading", progress: 0 });
-    await deps.put(grant, item.file, (fraction) =>
-      update({ progress: Math.max(0, Math.min(1, fraction)) }),
-    );
+    const artifactId = created.artifact.id;
+    for (let part = 1; part <= created.partCount; part += 1) {
+      const start = (part - 1) * created.partSize;
+      const bytes = item.file.slice(start, start + created.partSize);
+      await retryWhileBusy(
+        () =>
+          deps.putPart(artifactId, part, bytes, (fraction) =>
+            update({
+              progress: Math.max(0, Math.min(1, (start + fraction * bytes.size) / item.file.size)),
+            }),
+          ),
+        deps,
+      );
+    }
     update({ status: "verifying", progress: 1 });
-    const artifact = await deps.complete(grant.artifact.id);
+    const artifact = await retryWhileBusy(() => deps.complete(artifactId), deps);
     if (artifact.status === "ready") update({ status: "ready" });
     else
       update({

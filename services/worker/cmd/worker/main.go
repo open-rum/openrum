@@ -84,6 +84,7 @@ func registerWorker(ctx context.Context, _ *httpx.Router, configuration config.C
 	mappings := worker.NewClickHouseMappings(clickHouse)
 	go runSourceMapWorker(ctx, worker.NewSourceMapJob(mappings, mapper, storage), logger)
 	go runSourceMapRemapWorker(ctx, worker.NewSourceMapRemapJob(metadata.NewRemapRepository(database), mappings, mapper, storage), logger)
+	go runSourceMapCleanupWorker(ctx, worker.NewSourceMapCleanupJob(worker.NewPostgresSourceMapCleanupStore(database), storage), logger)
 	go runProjectDeletionWorker(ctx, deletionJob, logger)
 	go runProjectDataPurgeWorker(ctx, dataPurgeJob, logger)
 	go runRetentionWorker(ctx, retentionJob, logger)
@@ -252,6 +253,44 @@ func runSourceMapRemapWorker(ctx context.Context, job *worker.SourceMapRemapJob,
 			if !processed || err != nil {
 				break
 			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+func runSourceMapCleanupWorker(ctx context.Context, job *worker.SourceMapCleanupJob, logger zerolog.Logger) {
+	ticker := time.NewTicker(worker.SourceMapCleanupInterval)
+	defer ticker.Stop()
+	// Wait briefly after startup so storage refresh has completed before the first sweep.
+	select {
+	case <-ctx.Done():
+		return
+	case <-time.After(30 * time.Second):
+	}
+	for {
+		jobCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+		summary, err := job.RunOnce(jobCtx)
+		cancel()
+		if err != nil && !errors.Is(err, context.Canceled) {
+			logger.Warn().Err(err).Msg("source map cleanup sweep failed")
+		} else if summary.DeletedPendingArtifacts > 0 || summary.AbortedUploads > 0 {
+			logger.Info().
+				Int("deleted_pending_artifacts", summary.DeletedPendingArtifacts).
+				Int("deleted_objects", summary.DeletedObjects).
+				Int("aborted_uploads", summary.AbortedUploads).
+				Msg("source map cleanup sweep completed")
+		}
+		if len(summary.RetainedObjects) > 0 {
+			logger.Warn().Strs("object_keys", summary.RetainedObjects).
+				Msg("object storage refused to delete expired source maps (no DeleteObject permission); objects retained in bucket")
+		}
+		if len(summary.AbortForbidden) > 0 {
+			logger.Warn().Strs("object_keys", summary.AbortForbidden).
+				Msg("object storage refused to abort expired multipart uploads (no AbortMultipartUpload permission); parts retained until a lifecycle rule removes them")
 		}
 		select {
 		case <-ctx.Done():

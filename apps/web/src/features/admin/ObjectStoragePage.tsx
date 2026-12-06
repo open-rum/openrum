@@ -2,9 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CheckCircle2Icon,
-  ChevronDownIcon,
   CloudIcon,
-  CopyIcon,
   LockKeyholeIcon,
   PencilIcon,
   PlayIcon,
@@ -69,18 +67,22 @@ const stepLabels: Record<ObjectStorageProbe["steps"][number]["name"], string> = 
   write: "写入诊断对象",
   read: "读取并校验内容",
   delete: "删除诊断对象",
+  multipart_create: "创建分片上传",
+  multipart_abort: "取消分片上传",
 };
 
 const errorMessages: Record<string, string> = {
-  credentials: "没有取得有效凭证。请绑定 RAM Role，或由部署系统注入 OSS Key。",
-  forbidden: "当前身份缺少诊断前缀的读写删除权限。",
+  credentials:
+    "凭据无效或未正确提供。请检查 Access Key / Secret，或确认运行时 RAM / IAM 角色已绑定。",
+  forbidden: "当前身份缺少诊断前缀的读写权限，请检查 Bucket 访问策略。",
   bucket_not_found: "Bucket 不存在，或当前身份无法访问。",
-  timeout: "连接 OSS 超时，请检查网络出口、Endpoint 和安全组。",
+  timeout: "连接对象存储超时，请检查网络出口、Endpoint 和安全组。",
   integrity: "写入后读取的内容不一致。",
   cleanup_failed: "测试对象未能删除，请检查 DeleteObject 权限并清理诊断前缀。",
   incompatible_endpoint:
     "当前 Endpoint 与所选 Provider 的签名或寻址方式不兼容，请检查 Provider 和 Path-style 设置。",
-  network: "无法连接对象存储，请检查 Endpoint 和网络出口。",
+  invalid_config: "对象存储参数不合法，请检查 Bucket 名称和 Endpoint 格式。",
+  network: "无法连接对象存储，请检查 Endpoint、端口、TLS 协议和网络出口。",
 };
 
 type StorageProviderPreset = "oss" | "aws" | "r2" | "minio" | "s3";
@@ -244,8 +246,6 @@ function StorageContent({
           }}
         />
       ) : null}
-
-      <CorsHelp provider={storage.provider} />
     </div>
   );
 }
@@ -513,6 +513,10 @@ function StorageConfigForm({
                   <FieldDescription>
                     不带 oss- 前缀，例如 Endpoint oss-ap-southeast-1 对应 ap-southeast-1。
                   </FieldDescription>
+                ) : preset === "r2" ? (
+                  <FieldDescription>Cloudflare R2 请填写 auto。</FieldDescription>
+                ) : preset === "minio" ? (
+                  <FieldDescription>MinIO 不校验地域，填写 us-east-1 即可。</FieldDescription>
                 ) : null}
               </Field>
               <Field>
@@ -670,63 +674,6 @@ function SaveError({ error }: { error: unknown }) {
   );
 }
 
-function CorsHelp({ provider }: { provider: ObjectStorageStatus["provider"] }) {
-  const origin = typeof window === "undefined" ? "https://rum.example.com" : window.location.origin;
-  const s3Rule = JSON.stringify(
-    [
-      {
-        AllowedOrigins: [origin],
-        AllowedMethods: ["PUT"],
-        AllowedHeaders: ["*"],
-        MaxAgeSeconds: 3600,
-      },
-    ],
-    null,
-    2,
-  );
-  return (
-    <details className="card card-border group bg-base-100">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 text-sm font-medium">
-        <span>
-          控制台直传需要的跨域规则
-          <span className="ml-2 font-normal text-muted-foreground">
-            在发布页上传时，文件由浏览器直接传到 Bucket
-          </span>
-        </span>
-        <ChevronDownIcon className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
-      </summary>
-      <div className="flex flex-col gap-4 border-t border-base-300 px-5 py-4 text-sm">
-        <dl className="grid gap-3 sm:grid-cols-3">
-          <Fact label="来源（Origin）" value={origin} />
-          <Fact label="允许的方法" value="PUT" />
-          <Fact label="允许的请求头" value="*" />
-        </dl>
-        <p className="text-xs leading-5 text-muted-foreground">
-          {provider === "s3"
-            ? "S3 兼容存储可直接使用下面的 CORS 配置。"
-            : "阿里云 OSS：在 Bucket 的「数据安全 → 跨域设置」中按上面三项新建规则。S3 兼容存储可使用下面的 CORS 配置。"}{" "}
-          通过 Vite 插件或 CLI 在 CI 中上传不经过浏览器，不需要跨域规则。
-        </p>
-        <pre className="overflow-x-auto rounded-field bg-muted p-3 font-mono text-xs">{s3Rule}</pre>
-        <div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              void navigator.clipboard
-                .writeText(s3Rule)
-                .then(() => toast.success("已复制 CORS 配置"))
-            }
-          >
-            <CopyIcon data-icon="inline-start" />
-            复制 CORS 配置
-          </Button>
-        </div>
-      </div>
-    </details>
-  );
-}
-
 function formatBytes(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
   const units = ["KB", "MB", "GB", "TB"];
@@ -740,26 +687,44 @@ function formatBytes(bytes: number) {
 }
 
 const deleteForbiddenMessage =
-  "上传和堆栈还原不受影响，可以继续使用。删除文件、版本或项目时，存储桶中的文件会保留，需要自行清理或配置生命周期规则。需要自动清理时，请为该凭证添加 DeleteObject 权限。";
+  "上传和堆栈还原不受影响，可以继续使用。删除 Source Map、Release 或项目时，存储桶中已上传的 Source Map 文件会保留，需要自行清理或配置生命周期规则。需要自动清理时，请为该凭证添加 DeleteObject 权限。";
+
+/** Explains each limit a passing probe reported; the order is the order shown. */
+const warningMessages: Record<string, string> = {
+  delete_forbidden: `删除被拒绝。${deleteForbiddenMessage}`,
+  cleanup_failed: "删除测试文件时失败，可能是网络波动，可以稍后重新测试。",
+  multipart_forbidden:
+    "创建分片上传被拒绝。大于 8 MiB 的 Source Map 将无法上传，8 MiB 及以下的文件不受影响。请为该凭证授予分片上传所需的写入权限（S3 / MinIO / OSS 均包含在 PutObject 中）。",
+  multipart_failed:
+    "创建分片上传失败。大于 8 MiB 的 Source Map 可能无法上传，请确认对象存储支持 S3 或 OSS 分片上传接口。",
+  abort_forbidden:
+    "取消分片上传被拒绝。上传和堆栈还原不受影响，但中断的上传无法自动清理，已上传的分片会继续占用存储空间。请为该凭证添加 AbortMultipartUpload 权限，或为 Bucket 配置清理未完成分片上传的生命周期规则。",
+  abort_failed: "取消分片上传失败，可能是网络波动，可以稍后重新测试。",
+};
 
 function ProbeResult({ probe }: { probe: ObjectStorageProbe }) {
   const failureMessage =
     errorMessages[probe.errorCode ?? "network"] ?? "对象存储测试失败，请检查部署配置和服务日志。";
-  const deleteForbidden = probe.warnings.includes("delete_forbidden");
   const limited = probe.success && probe.warnings.length > 0;
+  const forbidden = probe.warnings.some((warning) => warning.endsWith("_forbidden"));
   return (
     <div className="flex flex-col gap-4">
       {limited ? (
         <Alert variant="warning">
           <TriangleAlertIcon />
           <AlertTitle>
-            {deleteForbidden ? "可以使用，但没有删除权限" : "可以使用，但测试文件未能删除"}
+            {forbidden ? "可以使用，但当前凭证权限不完整" : "可以使用，但部分检查未通过"}
           </AlertTitle>
           <AlertDescription>
-            {deleteForbidden
-              ? `写入和读取正常，删除被拒绝。${deleteForbiddenMessage}`
-              : "写入和读取正常，删除测试文件时失败（可能是网络波动），可以稍后重试测试。"}{" "}
-            测试文件可能留在 <code>openrum-diagnostics/connectivity/</code> 下，可手动删除。
+            <p>写入和读取正常。</p>
+            <ul className="mt-1 list-disc pl-5">
+              {probe.warnings.map((warning) => (
+                <li key={warning}>{warningMessages[warning] ?? warning}</li>
+              ))}
+            </ul>
+            <p className="mt-1">
+              测试文件可能留在 <code>openrum-diagnostics/connectivity/</code> 下，可手动删除。
+            </p>
           </AlertDescription>
         </Alert>
       ) : (
@@ -767,7 +732,11 @@ function ProbeResult({ probe }: { probe: ObjectStorageProbe }) {
           {probe.success ? <CheckCircle2Icon /> : <TriangleAlertIcon />}
           <AlertTitle>{probe.success ? "对象存储连接正常" : "对象存储测试失败"}</AlertTitle>
           <AlertDescription>
-            {probe.success ? `全部步骤已通过，耗时 ${probe.durationMs} ms。` : failureMessage}
+            {probe.success
+              ? `全部步骤已通过，耗时 ${probe.durationMs} ms。`
+              : probe.detail
+                ? `${failureMessage}（${probe.detail}）`
+                : failureMessage}
           </AlertDescription>
         </Alert>
       )}

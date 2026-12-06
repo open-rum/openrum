@@ -85,7 +85,7 @@ OpenRUM 采用"一个镜像、多个进程"的布局：五个应用服务构建�
 | API、Worker、Consumer、Ingest → PostgreSQL | PostgreSQL 协议 | 每个服务读写自己需要的控制面数据 |
 | Ingest、Consumer、API → Redis | RESP | 限流、缓存、接入状态 |
 | API → Kafka | Kafka 协议 | Console 里的**发送测试 Event** 会绕过 Ingest，直接把一个合成 Event 发布到同一个主题 |
-| CI 或 Vite 插件 → API → 对象存储 | HTTPS | 插件用 Upload Token 向 API 申请预签名 URL，直接把文件传到存储桶，再向 API 确认 |
+| CI 或 Vite 插件 → API → 对象存储 | HTTPS | 插件用 Upload Token 通过 API 上传 Source Map（大文件按 8 MiB 分片），API 校验大小和 SHA-256 后写入私有存储桶 |
 | Worker → 飞书/Lark 或 Webhook | HTTPS | 告警通知 |
 | API → 身份提供者 | HTTPS 或 LDAP | 只在 Instance Owner 启用了对应登录方式时才会用到 |
 | Prometheus → 每个服务 | HTTP `GET /metrics` | 健康探针使用 `/health/live` 和 `/health/ready` |

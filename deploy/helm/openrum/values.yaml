@@ -178,7 +178,10 @@ redis:
 ingress:
   enabled: true
   className: nginx
-  annotations: {}
+  # Source Maps reach storage through the API in 8 MiB parts; ingress-nginx accepts only
+  # 1 MiB request bodies by default. Other controllers need their own equivalent.
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: 16m
   host: rum.example.com
   tls: []
 

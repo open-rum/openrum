@@ -354,6 +354,17 @@ func (configuration Config) IngestEnvelopeURL() string {
 	return base + "/v1/envelope"
 }
 
+// PublicIngestEnvelopeURL is the browser-facing ingest URL embedded in project
+// DSNs. It uses PublicBaseURL (where the reverse proxy exposes both /ingest and
+// /api on one origin) rather than the internal container-to-container
+// INGEST_BASE_URL.
+func (configuration Config) PublicIngestEnvelopeURL() string {
+	if configuration.PublicBaseURL != nil {
+		return strings.TrimRight(configuration.PublicBaseURL.String(), "/") + "/ingest/v1/envelope"
+	}
+	return configuration.IngestEnvelopeURL()
+}
+
 func loadManagedSecrets(values func(string) string) (bool, string, []byte, error) {
 	raw := values("OPENRUM_ALLOW_MANAGED_SECRETS")
 	if raw == "" {
@@ -416,6 +427,9 @@ func loadObjectStorage(values func(string) string, appEnv string) (objectStorage
 	if bucket == "" || region == "" {
 		return objectStorageConfig{}, fmt.Errorf("OBJECT_STORAGE_BUCKET and OBJECT_STORAGE_REGION are required when object storage is enabled")
 	}
+	if err := ValidateObjectStorageBucket(bucket); err != nil {
+		return objectStorageConfig{}, err
+	}
 	allowlist := splitCommaSeparated(firstValue(values("OPENRUM_OBJECT_STORAGE_ENDPOINT_ALLOWLIST"), values("OPENRUM_OSS_ENDPOINT_ALLOWLIST")))
 	if err := ValidateObjectStorageEndpoint(endpoint, appEnv, provider, allowlist); err != nil {
 		return objectStorageConfig{}, err
@@ -468,6 +482,35 @@ func maskCredentialIdentity(value string) string {
 	return string(runes[:3]) + "••••" + string(runes[len(runes)-4:])
 }
 
+// ValidateObjectStorageBucket enforces standard S3/OSS bucket naming rules so
+// invalid names fail fast with a clear validation error instead of an opaque
+// SDK network error.
+func ValidateObjectStorageBucket(bucket string) error {
+	bucket = strings.TrimSpace(bucket)
+	if len(bucket) < 3 || len(bucket) > 63 {
+		return fmt.Errorf("OBJECT_STORAGE_BUCKET must be 3 to 63 characters long")
+	}
+	if !isLowerAlnum(bucket[0]) || !isLowerAlnum(bucket[len(bucket)-1]) {
+		return fmt.Errorf("OBJECT_STORAGE_BUCKET must start and end with a lowercase letter or digit")
+	}
+	prevDot := false
+	for i := 0; i < len(bucket); i++ {
+		ch := bucket[i]
+		if !isLowerAlnum(ch) && ch != '-' && ch != '.' {
+			return fmt.Errorf("OBJECT_STORAGE_BUCKET may contain only lowercase letters, digits, hyphens and dots")
+		}
+		if ch == '.' && prevDot {
+			return fmt.Errorf("OBJECT_STORAGE_BUCKET must not contain consecutive dots")
+		}
+		prevDot = ch == '.'
+	}
+	return nil
+}
+
+func isLowerAlnum(ch byte) bool {
+	return (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9')
+}
+
 // ValidateObjectStorageEndpoint applies the SSRF boundary shared by deployment
 // configuration and Console-managed storage: outside production any http(s) URL is
 // accepted, while production requires https and an Alibaba OSS or allowlisted host.
@@ -479,6 +522,9 @@ func ValidateObjectStorageEndpoint(raw, appEnv string, provider ObjectStoragePro
 	if err != nil || parsed.Hostname() == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") ||
 		parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
 		return fmt.Errorf("OBJECT_STORAGE_ENDPOINT must be an absolute http(s) URL without credentials, query, or fragment")
+	}
+	if parsed.Path != "" && parsed.Path != "/" {
+		return fmt.Errorf("OBJECT_STORAGE_ENDPOINT must not include a path; configure the bucket name separately")
 	}
 	if appEnv != "production" {
 		return nil

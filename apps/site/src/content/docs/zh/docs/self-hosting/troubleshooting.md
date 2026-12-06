@@ -42,18 +42,21 @@ docker compose -f deploy/compose/docker-compose.yml logs --tail=100 api ingest c
 
 ## Source Map 上传失败
 
-对象存储是可选的。只有需要还原栈帧时才配置 OSS 或 S3 兼容 Bucket，然后按照 [Source Map](/zh/docs/sdk/source-maps/) 和[对象存储](/zh/docs/self-hosting/object-storage/)操作。
+对象存储是可选的。只有需要还原栈帧时才配置 OSS 或 S3 兼容 Bucket，然后按照[配置对象存储](/zh/docs/self-hosting/object-storage-setup/)和 [Source Map](/zh/docs/sdk/source-maps/) 操作。
 
 插件和 CLI 会为每个失败的文件输出一行，包含 API 错误码和 Request ID。按下表查找错误码；需要服务端细节时，用 Request ID 搜索 API 和 Worker 日志。
 
 | 错误码 | 含义 | 处理方法 |
 | --- | --- | --- |
-| `OBJECT_STORAGE_NOT_CONFIGURED`（503） | Instance 没有配置对象存储。插件会停止上传剩余文件。 | 由 Instance 管理员通过环境变量或 **设置 → 系统设置 → 对象存储** 配置 OSS 或 S3，参见[对象存储](/zh/docs/self-hosting/object-storage/)。 |
+| `OBJECT_STORAGE_NOT_CONFIGURED`（503） | Instance 没有配置对象存储。插件会停止上传剩余文件。 | 由 Instance 管理员通过环境变量或 **系统设置 → 对象存储** 配置 OSS 或 S3，参见[配置对象存储](/zh/docs/self-hosting/object-storage-setup/)。 |
 | `OBJECT_STORAGE_UNAVAILABLE`（503） | 已配置存储，但当前客户端无法使用：凭据错误、Bucket 被删除、网络或 DNS 故障，或供应商故障。插件会重试 2 次。 | 检查 API 日志和供应商状态。Console 托管的配置约 30 秒内同步到所有 API 和 Worker 副本，修改后至少等待这么久再重试。故障处置参见[对象存储运维手册](/zh/docs/self-hosting/object-storage/)。 |
 | `ARTIFACT_TOO_LARGE`（400） | 单个 Source Map 超过 64 MiB。插件会在上传前拒绝这类文件。 | 拆分产物，例如使用 `build.rollupOptions.output.manualChunks`，让每个 Source Map 更小。 |
 | `ARTIFACT_EXISTS`（409） | 该 Release 已有同名且可用的 Source Map，但内容不同，通常是内容变化的构建沿用了旧 Release 版本号。 | 为变化后的构建使用新 Release。确实需要覆盖时，设置 `replace: true` 或传入 `--replace`。内容相同的重复上传会被跳过，不会触发此错误。 |
-| `ARTIFACT_MISMATCH`（422） | 存储中对象的大小或 SHA-256 与插件声明的不一致，例如代理改写了请求体或上传被截断。 | 重新上传。若反复出现，检查 CI Runner 与对象存储之间的代理，以及 Bucket 的转换或压缩设置。 |
-| `INVALID_UPLOAD_TOKEN`（401） | 令牌格式错误、不存在或已吊销。 | 在 **设置 → 项目 → Source Map → 上传令牌** 新建令牌，并更新 CI Secret `OPENRUM_UPLOAD_TOKEN`。 |
+| `ARTIFACT_MISMATCH`（422） | 上传字节的大小或 SHA-256 与声明不一致，例如反向代理改写了请求体、传输中断，或未完成的上传已被清理。该文件会被标记为失败，不会用于堆栈还原。 | 重新上传。若反复出现，检查 CI Runner 与 OpenRUM API 之间的反向代理配置。凭据没有 `DeleteObject` 权限时，校验失败的已完成对象会留在存储桶中，API 日志会记录其对象键。 |
+| `ARTIFACT_INCOMPLETE`（409）/ `PART_SIZE_MISMATCH`（400） | 某个 8 MiB 上传分片未完整到达存储。 | 重新上传。如果代理返回 HTTP `413`，请将代理请求体上限提高到至少 16 MiB。 |
+| 仅大于 8 MiB 的文件返回 `OBJECT_STORAGE_UNAVAILABLE` | 较大的文件使用对象存储原生分片上传，凭据或服务商拒绝了该操作。 | 在 **系统设置 → 对象存储** 中点击 **测试连接**，分片上传警告会说明缺少的权限，参见[权限说明](/zh/docs/self-hosting/object-storage-setup/#配置步骤)。 |
+| `UPLOAD_BUSY`（429） | API 当前并发上传达到上限。插件会自动按 `Retry-After` 等待并重试。 | 若重试后仍失败，可调低 `concurrency` 或稍后重跑构建任务。 |
+| `INVALID_UPLOAD_TOKEN`（401） | 令牌格式错误、不存在或已吊销。 | 在 **项目设置 → Source Map → 上传令牌** 新建令牌，并更新 CI Secret `OPENRUM_UPLOAD_TOKEN`。 |
 | `NOT_FOUND`（404） | 项目 ID 错误，或令牌属于另一个项目。 | 使用签发该令牌的项目的 ID。 |
 
 ### 上传成功但栈帧仍未还原

@@ -163,8 +163,8 @@ func registerRoutes(ctx context.Context, router *httpx.Router, configuration con
 		logger,
 	)
 	systemVersionHandler := handlers.NewSystemVersionHandler(instanceMemberRepository, versionChecker)
-	projectHandler := handlers.NewProjectHandler(organizationRepository, projectRepository, configuration.IngestEnvelopeURL(), logger)
-	projectKeyHandler := handlers.NewProjectKeyHandler(projectKeyRepository, configuration.IngestEnvelopeURL(), logger)
+	projectHandler := handlers.NewProjectHandler(organizationRepository, projectRepository, configuration.PublicIngestEnvelopeURL(), logger)
+	projectKeyHandler := handlers.NewProjectKeyHandler(projectKeyRepository, configuration.PublicIngestEnvelopeURL(), logger)
 	projectFilterHandler := handlers.NewProjectFilterHandler(projectRepository,
 		metadata.NewProjectFilterRepository(database), logger)
 	projectCaptureHandler := handlers.NewProjectCaptureHandler(projectRepository,
@@ -398,6 +398,8 @@ func registerRoutes(ctx context.Context, router *httpx.Router, configuration con
 	router.Handle("GET /api/v1/projects/{projectId}/releases", requireSessionOrUploadToken(http.HandlerFunc(releaseHandler.ListReleases)))
 	router.Handle("DELETE /api/v1/projects/{projectId}/releases/{releaseId}", requireSessionOrUploadToken(http.HandlerFunc(releaseHandler.DeleteRelease)))
 	router.Handle("POST /api/v1/projects/{projectId}/releases/{releaseId}/artifacts/presign", requireSessionOrUploadToken(http.HandlerFunc(releaseHandler.Presign)))
+	router.Handle("POST /api/v1/projects/{projectId}/releases/{releaseId}/artifacts", requireSessionOrUploadToken(http.HandlerFunc(releaseHandler.CreateArtifact)))
+	router.Handle("PUT /api/v1/projects/{projectId}/releases/{releaseId}/artifacts/{artifactId}/parts/{part}", requireSessionOrUploadToken(http.HandlerFunc(releaseHandler.UploadPart)))
 	router.Handle("POST /api/v1/projects/{projectId}/releases/{releaseId}/artifacts/{artifactId}/complete", requireSessionOrUploadToken(http.HandlerFunc(releaseHandler.Complete)))
 	router.Handle("GET /api/v1/projects/{projectId}/releases/{releaseId}/artifacts", requireSessionOrUploadToken(http.HandlerFunc(releaseHandler.List)))
 	router.Handle("DELETE /api/v1/projects/{projectId}/releases/{releaseId}/artifacts/{artifactId}", requireSessionOrUploadToken(http.HandlerFunc(releaseHandler.Delete)))

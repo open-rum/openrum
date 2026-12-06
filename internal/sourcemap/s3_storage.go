@@ -12,29 +12,25 @@ import (
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
-	awsv4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	awscredentials "github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
-	"github.com/aws/smithy-go"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
+	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
 )
 
 type s3ObjectClient interface {
 	PutObject(context.Context, *s3.PutObjectInput, ...func(*s3.Options)) (*s3.PutObjectOutput, error)
 	GetObject(context.Context, *s3.GetObjectInput, ...func(*s3.Options)) (*s3.GetObjectOutput, error)
-	HeadObject(context.Context, *s3.HeadObjectInput, ...func(*s3.Options)) (*s3.HeadObjectOutput, error)
 	DeleteObject(context.Context, *s3.DeleteObjectInput, ...func(*s3.Options)) (*s3.DeleteObjectOutput, error)
-}
-
-type s3PresignClient interface {
-	PresignPutObject(context.Context, *s3.PutObjectInput, ...func(*s3.PresignOptions)) (*awsv4.PresignedHTTPRequest, error)
+	CreateMultipartUpload(context.Context, *s3.CreateMultipartUploadInput, ...func(*s3.Options)) (*s3.CreateMultipartUploadOutput, error)
+	UploadPart(context.Context, *s3.UploadPartInput, ...func(*s3.Options)) (*s3.UploadPartOutput, error)
+	CompleteMultipartUpload(context.Context, *s3.CompleteMultipartUploadInput, ...func(*s3.Options)) (*s3.CompleteMultipartUploadOutput, error)
+	AbortMultipartUpload(context.Context, *s3.AbortMultipartUploadInput, ...func(*s3.Options)) (*s3.AbortMultipartUploadOutput, error)
 }
 
 type S3Storage struct {
-	client    s3ObjectClient
-	presigner s3PresignClient
-	bucket    string
+	client s3ObjectClient
+	bucket string
 }
 
 func NewS3Storage(ctx context.Context, region, endpoint, bucket string, forcePathStyle bool) (*S3Storage, error) {
@@ -50,7 +46,14 @@ func newS3Storage(ctx context.Context, region, endpoint, bucket string, forcePat
 	if region == "" || bucket == "" {
 		return nil, ErrInvalidStorage
 	}
-	options := []func(*awsconfig.LoadOptions) error{awsconfig.WithRegion(region)}
+	// Checksums only where the API requires them: the SDK default adds CRC32 trailers to
+	// every Put and part, which some S3-compatible stores (older MinIO, R2 for
+	// full-object multipart checksums) reject. Completion is verified by SHA-256 instead.
+	options := []func(*awsconfig.LoadOptions) error{
+		awsconfig.WithRegion(region),
+		awsconfig.WithRequestChecksumCalculation(aws.RequestChecksumCalculationWhenRequired),
+		awsconfig.WithResponseChecksumValidation(aws.ResponseChecksumValidationWhenRequired),
+	}
 	if accessKeyID != "" && secretAccessKey != "" {
 		options = append(options, awsconfig.WithCredentialsProvider(awscredentials.NewStaticCredentialsProvider(accessKeyID, secretAccessKey, "")))
 	}
@@ -64,7 +67,7 @@ func newS3Storage(ctx context.Context, region, endpoint, bucket string, forcePat
 			options.BaseEndpoint = aws.String(endpoint)
 		}
 	})
-	return &S3Storage{client: client, presigner: s3.NewPresignClient(client), bucket: bucket}, nil
+	return &S3Storage{client: client, bucket: bucket}, nil
 }
 
 func (storage *S3Storage) Probe(ctx context.Context) (result StorageProbeResult) {
@@ -92,7 +95,10 @@ func (storage *S3Storage) Probe(ctx context.Context) (result StorageProbeResult)
 	result.Steps = append(result.Steps, probeStep(ctx, "write", writeErr, stepStarted))
 	if writeErr != nil {
 		result.ErrorCode = classifyS3ProbeError(ctx, writeErr)
-		result.Steps = append(result.Steps, storage.cleanupProbeObject(ctx, key))
+		result.Detail = probeErrorDetail(writeErr)
+		if !shouldSkipProbeCleanup(result.ErrorCode) {
+			result.Steps = append(result.Steps, storage.cleanupProbeObject(ctx, key))
+		}
 		return result
 	}
 
@@ -111,9 +117,11 @@ func (storage *S3Storage) Probe(ctx context.Context) (result StorageProbeResult)
 	result.Steps = append(result.Steps, cleanup)
 	if readErr != nil {
 		result.ErrorCode = classifyS3ProbeError(ctx, readErr)
+		result.Detail = probeErrorDetail(readErr)
 		return result
 	}
 	finishProbe(&result, cleanup)
+	probeMultipart(ctx, &result, key+".multipart", storage.CreateMultipartUpload, storage.AbortMultipartUpload)
 	return result
 }
 
@@ -127,65 +135,7 @@ func (storage *S3Storage) cleanupProbeObject(parent context.Context, key string)
 }
 
 func classifyS3ProbeError(ctx context.Context, err error) string {
-	if errors.Is(err, ErrObjectMismatch) {
-		return "integrity"
-	}
-	if errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded) {
-		return "timeout"
-	}
-	var responseError *smithyhttp.ResponseError
-	var apiError smithy.APIError
-	status, code := 0, ""
-	if errors.As(err, &responseError) {
-		status = responseError.HTTPStatusCode()
-	}
-	if errors.As(err, &apiError) {
-		code = apiError.ErrorCode()
-	}
-	switch status {
-	case 400:
-		if strings.EqualFold(code, "InvalidRequest") || strings.EqualFold(code, "AuthorizationHeaderMalformed") {
-			return "incompatible_endpoint"
-		}
-	case 401:
-		return "credentials"
-	case 403:
-		return "forbidden"
-	case 404:
-		return "bucket_not_found"
-	}
-	message := strings.ToLower(err.Error())
-	if strings.Contains(message, "credential") || strings.Contains(message, "access key") {
-		return "credentials"
-	}
-	return "network"
-}
-
-func (storage *S3Storage) PresignUpload(ctx context.Context, key string, size int64, digest []byte, ttl time.Duration) (UploadGrant, error) {
-	if strings.TrimSpace(key) == "" || size < 0 || len(digest) != 32 || ttl <= 0 || ttl > MaxPresignTTL {
-		return UploadGrant{}, ErrObjectMismatch
-	}
-	contentType := "application/json"
-	result, err := storage.presigner.PresignPutObject(ctx, &s3.PutObjectInput{
-		Bucket: aws.String(storage.bucket), Key: aws.String(key), ContentLength: aws.Int64(size), ContentType: &contentType,
-		Metadata: map[string]string{"sha256": hex.EncodeToString(digest)}, IfNoneMatch: aws.String("*"),
-	}, func(options *s3.PresignOptions) { options.Expires = ttl })
-	if err != nil {
-		return UploadGrant{}, fmt.Errorf("presign S3 upload: %w", err)
-	}
-	headers := make(map[string]string, len(result.SignedHeader))
-	for name, values := range result.SignedHeader {
-		headers[name] = strings.Join(values, ",")
-	}
-	return UploadGrant{URL: result.URL, Method: result.Method, Headers: headers, ExpiresAt: time.Now().UTC().Add(ttl)}, nil
-}
-
-func (storage *S3Storage) Head(ctx context.Context, key string) (ObjectInfo, error) {
-	result, err := storage.client.HeadObject(ctx, &s3.HeadObjectInput{Bucket: aws.String(storage.bucket), Key: aws.String(key)})
-	if err != nil {
-		return ObjectInfo{}, fmt.Errorf("head S3 object: %w", err)
-	}
-	return ObjectInfo{SizeBytes: aws.ToInt64(result.ContentLength), SHA256: strings.ToLower(result.Metadata["sha256"])}, nil
+	return classifyStorageProbeError(ctx, err)
 }
 
 func (storage *S3Storage) Put(ctx context.Context, key, contentType string, body []byte) error {
@@ -227,4 +177,61 @@ func (storage *S3Storage) Read(ctx context.Context, key string, maximum int64) (
 		return nil, &ResolveError{Code: FailureResourceLimit, Err: errors.New("source map is too large")}
 	}
 	return contents, nil
+}
+
+func (storage *S3Storage) Open(ctx context.Context, key string) (io.ReadCloser, error) {
+	result, err := storage.client.GetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(storage.bucket), Key: aws.String(key)})
+	if err != nil {
+		return nil, fmt.Errorf("get S3 object: %w", err)
+	}
+	return result.Body, nil
+}
+
+func (storage *S3Storage) CreateMultipartUpload(ctx context.Context, key, contentType string) (string, error) {
+	result, err := storage.client.CreateMultipartUpload(ctx, &s3.CreateMultipartUploadInput{
+		Bucket: aws.String(storage.bucket), Key: aws.String(key), ContentType: aws.String(contentType),
+	})
+	if err != nil {
+		return "", fmt.Errorf("create S3 multipart upload: %w", err)
+	}
+	if aws.ToString(result.UploadId) == "" {
+		return "", errors.New("create S3 multipart upload: empty upload id")
+	}
+	return aws.ToString(result.UploadId), nil
+}
+
+func (storage *S3Storage) UploadPart(ctx context.Context, key, uploadID string, part int, body []byte) (string, error) {
+	result, err := storage.client.UploadPart(ctx, &s3.UploadPartInput{
+		Bucket: aws.String(storage.bucket), Key: aws.String(key), UploadId: aws.String(uploadID),
+		PartNumber: aws.Int32(int32(part)), Body: bytes.NewReader(body), ContentLength: aws.Int64(int64(len(body))),
+	})
+	if err != nil {
+		return "", fmt.Errorf("upload S3 part %d: %w", part, err)
+	}
+	return aws.ToString(result.ETag), nil
+}
+
+func (storage *S3Storage) CompleteMultipartUpload(ctx context.Context, key, uploadID string, parts []UploadedPart) error {
+	completed := make([]s3types.CompletedPart, 0, len(parts))
+	for _, part := range parts {
+		completed = append(completed, s3types.CompletedPart{PartNumber: aws.Int32(int32(part.Number)), ETag: aws.String(part.ETag)})
+	}
+	_, err := storage.client.CompleteMultipartUpload(ctx, &s3.CompleteMultipartUploadInput{
+		Bucket: aws.String(storage.bucket), Key: aws.String(key), UploadId: aws.String(uploadID),
+		MultipartUpload: &s3types.CompletedMultipartUpload{Parts: completed},
+	})
+	if err != nil {
+		return fmt.Errorf("complete S3 multipart upload: %w", err)
+	}
+	return nil
+}
+
+func (storage *S3Storage) AbortMultipartUpload(ctx context.Context, key, uploadID string) error {
+	_, err := storage.client.AbortMultipartUpload(ctx, &s3.AbortMultipartUploadInput{
+		Bucket: aws.String(storage.bucket), Key: aws.String(key), UploadId: aws.String(uploadID),
+	})
+	if err != nil {
+		return fmt.Errorf("abort S3 multipart upload: %w", err)
+	}
+	return nil
 }

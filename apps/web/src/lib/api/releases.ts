@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { csrfHeaders } from "@/lib/auth/session";
+import { HTTPError, csrfHeaders } from "@/lib/auth/session";
 import { requestJSON, requestJSONWithStatus, requestNoContent } from "./client";
 import { mappedStackSchema } from "./issues";
 
@@ -41,15 +41,13 @@ const sourceMapStatusSchema = z.object({
   // False when storage refuses deletes: deleting files leaves them in the bucket.
   deleteAllowed: z.boolean().default(true),
 });
-const presignSchema = z.union([
+const createdArtifactSchema = z.union([
   z.object({ artifact: artifactSchema, skipped: z.literal(true) }),
   z.object({
     artifact: artifactSchema,
     skipped: z.literal(false).optional(),
-    uploadUrl: z.string().url(),
-    method: z.string(),
-    headers: z.record(z.string(), z.string()),
-    expiresAt: isoTime,
+    partSize: z.number().int().positive(),
+    partCount: z.number().int().positive(),
   }),
 ]);
 
@@ -58,7 +56,7 @@ export type ReleasePage = z.infer<typeof releasePageSchema>;
 export type Artifact = z.infer<typeof artifactSchema>;
 export type SourceMapMatch = z.infer<typeof mappedStackSchema>;
 export type SourceMapStatus = z.infer<typeof sourceMapStatusSchema>;
-export type PresignResult = z.infer<typeof presignSchema>;
+export type CreatedArtifact = z.infer<typeof createdArtifactSchema>;
 
 function projectPath(projectId: string) {
   return `/api/v1/projects/${encodeURIComponent(projectId)}`;
@@ -126,12 +124,13 @@ export function listArtifacts(projectId: string, releaseId: string, signal?: Abo
   );
 }
 
-export function presignArtifact(
+/** Registers one Source Map; the answer says how many parts to send, or that it is unchanged. */
+export function createArtifact(
   projectId: string,
   releaseId: string,
   input: { artifactName: string; sha256: string; sizeBytes: number; replace?: boolean },
 ) {
-  return requestJSON(presignSchema, `${releasePath(projectId, releaseId)}/artifacts/presign`, {
+  return requestJSON(createdArtifactSchema, `${releasePath(projectId, releaseId)}/artifacts`, {
     method: "POST",
     headers: jsonHeaders(),
     body: JSON.stringify(input),
@@ -146,27 +145,29 @@ export function completeArtifact(projectId: string, releaseId: string, artifactI
   );
 }
 
-/** Failure of the direct PUT to object storage; status 0 means the request never got a response. */
-export class ObjectUploadError extends Error {
-  constructor(readonly status: number) {
-    super(status ? `对象存储返回 HTTP ${status}` : "无法连接对象存储");
-  }
-}
-
-/** PUTs bytes straight to the presigned URL with XMLHttpRequest so upload progress is observable. */
-export function putArtifactBytes(
-  grant: { uploadUrl: string; method: string; headers: Record<string, string> },
-  file: Blob,
+/**
+ * Sends one part of a Source Map to the API, which stores it in object storage; the
+ * browser never talks to the bucket, so it needs no CORS rule there. XMLHttpRequest
+ * rather than fetch, because only it reports upload progress.
+ */
+export function uploadArtifactPart(
+  projectId: string,
+  releaseId: string,
+  artifactId: string,
+  part: number,
+  bytes: Blob,
   onProgress: (fraction: number) => void,
 ) {
   return new Promise<void>((resolve, reject) => {
     const request = new XMLHttpRequest();
-    request.open(grant.method || "PUT", grant.uploadUrl);
-    for (const [name, value] of Object.entries(grant.headers)) {
-      // Browsers set these themselves and throw on attempts to override them.
-      if (/^(content-length|host)$/i.test(name)) continue;
+    request.open(
+      "PUT",
+      `${releasePath(projectId, releaseId)}/artifacts/${encodeURIComponent(artifactId)}/parts/${part}`,
+    );
+    request.setRequestHeader("Accept", "application/json");
+    request.setRequestHeader("Content-Type", "application/octet-stream");
+    for (const [name, value] of Object.entries(csrfHeaders()))
       request.setRequestHeader(name, value);
-    }
     request.upload.onprogress = (event) => {
       if (event.lengthComputable && event.total > 0) onProgress(event.loaded / event.total);
     };
@@ -174,11 +175,27 @@ export function putArtifactBytes(
       if (request.status >= 200 && request.status < 300) {
         onProgress(1);
         resolve();
-      } else reject(new ObjectUploadError(request.status));
+        return;
+      }
+      let detail: { code?: string; message?: string; requestId?: string } | undefined;
+      try {
+        detail = (JSON.parse(request.responseText) as { error?: typeof detail }).error;
+      } catch {
+        detail = undefined;
+      }
+      reject(
+        new HTTPError(
+          request.status,
+          detail?.code ?? "REQUEST_FAILED",
+          detail?.requestId ?? request.getResponseHeader("X-Request-ID") ?? "",
+          detail?.message ?? `上传失败（HTTP ${request.status}）`,
+        ),
+      );
     };
-    request.onerror = () => reject(new ObjectUploadError(0));
-    request.onabort = () => reject(new ObjectUploadError(0));
-    request.send(file);
+    const failed = () => reject(new HTTPError(0, "NETWORK_ERROR", "", "无法连接 OpenRUM 服务端"));
+    request.onerror = failed;
+    request.onabort = failed;
+    request.send(bytes);
   });
 }
 

@@ -9,8 +9,8 @@ import {
   getSourceMapStatus,
   listArtifacts,
   listReleases,
-  presignArtifact,
-  putArtifactBytes,
+  createArtifact,
+  uploadArtifactPart,
   type Release,
 } from "@/lib/api/releases";
 import { SourceMapPage } from "./ReleasesPage";
@@ -63,8 +63,8 @@ vi.mock("@/lib/api/releases", async (original) => ({
   deleteRelease: vi.fn(),
   getSourceMapStatus: vi.fn(),
   listArtifacts: vi.fn(),
-  presignArtifact: vi.fn(),
-  putArtifactBytes: vi.fn(),
+  createArtifact: vi.fn(),
+  uploadArtifactPart: vi.fn(),
   completeArtifact: vi.fn(),
   sha256Hex: vi.fn(async () => "b".repeat(64)),
   testSourceMap: vi.fn(),
@@ -310,20 +310,20 @@ describe("release preselection", () => {
 
 describe("artifact upload", () => {
   it("names files with the URL prefix, uploads them and offers replacement on conflicts", async () => {
-    vi.mocked(presignArtifact).mockImplementation(async (_project, _release, input) => {
+    vi.mocked(createArtifact).mockImplementation(async (_project, _release, input) => {
       if (input.artifactName === "static/app/b.js.map" && !input.replace)
         throw new HTTPError(409, "ARTIFACT_EXISTS", "", "exists");
       return {
         artifact: { ...artifact(input.artifactName, "pending") },
-        uploadUrl: "https://oss.example/put",
-        method: "PUT",
-        headers: {},
-        expiresAt: now,
+        partSize: 8 * 1024 * 1024,
+        partCount: 1,
       };
     });
-    vi.mocked(putArtifactBytes).mockImplementation(async (_grant, _file, onProgress) => {
-      onProgress(1);
-    });
+    vi.mocked(uploadArtifactPart).mockImplementation(
+      async (_project, _release, _artifact, _part, _bytes, onProgress) => {
+        onProgress(1);
+      },
+    );
     vi.mocked(completeArtifact).mockImplementation(async (_project, _release, id) =>
       artifact(id.replace(/^artifact-/, "")),
     );
@@ -351,7 +351,7 @@ describe("artifact upload", () => {
 
     fireEvent.click(view.getByRole("button", { name: "上传 2 个文件" }));
     await waitFor(() => expect(view.getByText(/可用 1，跳过 0，失败 1/)).toBeTruthy());
-    expect(presignArtifact).toHaveBeenCalledWith(
+    expect(createArtifact).toHaveBeenCalledWith(
       "project-1",
       "release-1",
       expect.objectContaining({ artifactName: "static/app/a.js.map", sizeBytes: 2 }),
@@ -360,7 +360,7 @@ describe("artifact upload", () => {
 
     fireEvent.click(view.getByRole("button", { name: "替换" }));
     await waitFor(() => expect(view.getByText(/可用 2，跳过 0，失败 0/)).toBeTruthy());
-    expect(presignArtifact).toHaveBeenLastCalledWith(
+    expect(createArtifact).toHaveBeenLastCalledWith(
       "project-1",
       "release-1",
       expect.objectContaining({ artifactName: "static/app/b.js.map", replace: true }),

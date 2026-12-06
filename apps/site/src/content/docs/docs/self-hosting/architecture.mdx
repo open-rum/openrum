@@ -86,7 +86,7 @@ See [Local development](/docs/getting-started/local-development/), [Docker produ
 | API, Worker, Consumer, Ingest → PostgreSQL | PostgreSQL wire protocol | Each service reads or writes the control-plane data it needs |
 | Ingest, Consumer, API → Redis | RESP | Rate limits, caches, onboarding status |
 | API → Kafka | Kafka protocol | **Send test Event** in the Console publishes a synthetic Event straight to the same topic, bypassing Ingest |
-| CI or Vite plugin → API → object storage | HTTPS | The plugin asks the API for a presigned URL with an Upload Token, uploads the file straight to the bucket, then confirms with the API |
+| CI or Vite plugin → API → object storage | HTTPS | The plugin authenticates with an Upload Token and uploads Source Maps through the API (in 8 MiB parts when needed); the API verifies size and SHA-256 and writes them to the private bucket |
 | Worker → Feishu/Lark or Webhook | HTTPS | Alert notifications |
 | API → identity provider | HTTPS or LDAP | Only for the sign-in methods an Instance Owner enabled |
 | Prometheus → every service | HTTP `GET /metrics` | Health probes use `/health/live` and `/health/ready` |

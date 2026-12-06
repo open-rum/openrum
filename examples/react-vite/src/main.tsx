@@ -4,12 +4,14 @@ import { createRoot } from "react-dom/client";
 import "./styles.css";
 
 const dsn =
-  import.meta.env.VITE_OPENRUM_DSN || "http://orr_pk_replace_me@localhost:8081/ingest/v1/envelope";
+  import.meta.env.VITE_OPENRUM_DSN ||
+  "http://orr_pk_replace_me@127.0.0.1:4173/ingest/v1/envelope";
+const release = import.meta.env.VITE_APP_RELEASE || "react-example@0.1.0";
 
 init({
   dsn,
   environment: "development",
-  release: "react-example@0.1.0",
+  release,
 });
 setUser("example-user-1042");
 setTag("example", "react-vite");

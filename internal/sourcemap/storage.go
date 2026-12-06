@@ -15,37 +15,22 @@ import (
 
 	"github.com/aliyun/alibabacloud-oss-go-sdk-v2/oss"
 	"github.com/aliyun/alibabacloud-oss-go-sdk-v2/oss/credentials"
+	"github.com/aws/smithy-go"
 )
-
-const MaxPresignTTL = 15 * time.Minute
 
 var (
 	ErrObjectMismatch = errors.New("uploaded object does not match declared metadata")
 	ErrInvalidStorage = errors.New("invalid object storage configuration")
 )
 
-type UploadGrant struct {
-	URL       string
-	Method    string
-	Headers   map[string]string
-	ExpiresAt time.Time
-}
-
-type ObjectInfo struct {
-	SizeBytes int64
-	SHA256    string
-}
-
 type Storage interface {
-	PresignUpload(context.Context, string, int64, []byte, time.Duration) (UploadGrant, error)
-	Head(context.Context, string) (ObjectInfo, error)
+	ObjectWriter
 	Delete(context.Context, string) error
 	Read(context.Context, string, int64) ([]byte, error)
 }
 
-// ObjectWriter stores a small object from the server itself, for things such as profile
-// pictures that the API receives and checks before they reach the bucket. Source maps do
-// not use it: they go straight from the browser through a presigned URL.
+// ObjectWriter stores an object the API has received and checked itself: profile pictures,
+// and Source Maps, which reach the bucket only through the API in parts of UploadPartSize.
 type ObjectWriter interface {
 	Put(ctx context.Context, key, contentType string, body []byte) error
 }
@@ -64,23 +49,34 @@ type ossObjectClient interface {
 	PutObject(context.Context, *oss.PutObjectRequest, ...func(*oss.Options)) (*oss.PutObjectResult, error)
 	GetObject(context.Context, *oss.GetObjectRequest, ...func(*oss.Options)) (*oss.GetObjectResult, error)
 	DeleteObject(context.Context, *oss.DeleteObjectRequest, ...func(*oss.Options)) (*oss.DeleteObjectResult, error)
+	InitiateMultipartUpload(context.Context, *oss.InitiateMultipartUploadRequest, ...func(*oss.Options)) (*oss.InitiateMultipartUploadResult, error)
+	UploadPart(context.Context, *oss.UploadPartRequest, ...func(*oss.Options)) (*oss.UploadPartResult, error)
+	CompleteMultipartUpload(context.Context, *oss.CompleteMultipartUploadRequest, ...func(*oss.Options)) (*oss.CompleteMultipartUploadResult, error)
+	AbortMultipartUpload(context.Context, *oss.AbortMultipartUploadRequest, ...func(*oss.Options)) (*oss.AbortMultipartUploadResult, error)
 }
 
 type StorageProbeStep struct {
 	Name      string `json:"name"`
 	Status    string `json:"status"`
 	ErrorCode string `json:"errorCode,omitempty"`
+	Detail    string `json:"detail,omitempty"`
 	LatencyMS int64  `json:"latencyMs"`
 }
 
 type StorageProbeResult struct {
 	Success    bool               `json:"success"`
 	ErrorCode  string             `json:"errorCode,omitempty"`
+	Detail     string             `json:"detail,omitempty"`
 	StartedAt  time.Time          `json:"startedAt"`
 	DurationMS int64              `json:"durationMs"`
 	Steps      []StorageProbeStep `json:"steps"`
-	// Warnings describe limits that do not stop storage from working, such as
-	// "delete_forbidden": uploads and symbolication work, deletions leave objects.
+	// Warnings describe limits that do not stop storage from working:
+	//   - "delete_forbidden": uploads and symbolication work; deleting a Release or
+	//     project leaves its Source Maps in the bucket.
+	//   - "multipart_forbidden" / "multipart_failed": maps larger than UploadPartSize
+	//     cannot be uploaded; smaller ones still can.
+	//   - "abort_forbidden" / "abort_failed": interrupted multipart uploads cannot be
+	//     cancelled and keep their stored parts until a bucket lifecycle rule removes them.
 	Warnings []string `json:"warnings,omitempty"`
 }
 
@@ -146,7 +142,10 @@ func (storage *OSSStorage) Probe(ctx context.Context) (result StorageProbeResult
 	result.Steps = append(result.Steps, probeStep(ctx, "write", writeErr, stepStarted))
 	if writeErr != nil {
 		result.ErrorCode = classifyStorageProbeError(ctx, writeErr)
-		result.Steps = append(result.Steps, storage.cleanupProbeObject(ctx, key))
+		result.Detail = probeErrorDetail(writeErr)
+		if !shouldSkipProbeCleanup(result.ErrorCode) {
+			result.Steps = append(result.Steps, storage.cleanupProbeObject(ctx, key))
+		}
 		return result
 	}
 
@@ -165,9 +164,11 @@ func (storage *OSSStorage) Probe(ctx context.Context) (result StorageProbeResult
 	result.Steps = append(result.Steps, cleanup)
 	if readErr != nil {
 		result.ErrorCode = classifyStorageProbeError(ctx, readErr)
+		result.Detail = probeErrorDetail(readErr)
 		return result
 	}
 	finishProbe(&result, cleanup)
+	probeMultipart(ctx, &result, key+".multipart", storage.CreateMultipartUpload, storage.AbortMultipartUpload)
 	return result
 }
 
@@ -185,8 +186,21 @@ func probeStep(ctx context.Context, name string, err error, started time.Time) S
 	if err != nil {
 		step.Status = "failed"
 		step.ErrorCode = classifyStorageProbeError(ctx, err)
+		step.Detail = probeErrorDetail(err)
 	}
 	return step
+}
+
+// shouldSkipProbeCleanup avoids a second multi-second timeout when PutObject
+// already failed before writing anything (connection refused, bad credentials,
+// missing bucket, forbidden, or invalid configuration).
+func shouldSkipProbeCleanup(code string) bool {
+	switch code {
+	case "network", "credentials", "forbidden", "bucket_not_found", "incompatible_endpoint", "invalid_config":
+		return true
+	default:
+		return false
+	}
 }
 
 // finishProbe settles a probe whose write and read passed. A failed delete does
@@ -205,6 +219,39 @@ func finishProbe(result *StorageProbeResult, cleanup StorageProbeStep) {
 	result.Warnings = append(result.Warnings, "cleanup_failed")
 }
 
+// probeMultipart checks the native multipart upload that maps larger than
+// UploadPartSize need: it creates an upload under the probe key and aborts it at
+// once, so no part is ever stored. Both outcomes are warnings, because small maps,
+// profile pictures and symbolication keep working without them.
+func probeMultipart(ctx context.Context, result *StorageProbeResult, key string,
+	create func(context.Context, string, string) (string, error), abort func(context.Context, string, string) error) {
+	started := time.Now()
+	uploadID, err := create(ctx, key, "application/octet-stream")
+	step := probeStep(ctx, "multipart_create", err, started)
+	result.Steps = append(result.Steps, step)
+	if err != nil {
+		result.Warnings = append(result.Warnings, probeWarning(step, "multipart"))
+		return
+	}
+	// The abort must still run when the probe itself was cancelled or timed out.
+	abortCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	started = time.Now()
+	err = abort(abortCtx, key, uploadID)
+	step = probeStep(abortCtx, "multipart_abort", err, started)
+	result.Steps = append(result.Steps, step)
+	if err != nil {
+		result.Warnings = append(result.Warnings, probeWarning(step, "abort"))
+	}
+}
+
+func probeWarning(step StorageProbeStep, prefix string) string {
+	if step.ErrorCode == "forbidden" || step.ErrorCode == "credentials" {
+		return prefix + "_forbidden"
+	}
+	return prefix + "_failed"
+}
+
 // IsForbidden reports a provider refusal (HTTP 403), for example a credential
 // that may write and read objects but not delete them.
 func IsForbidden(err error) bool {
@@ -218,25 +265,10 @@ func classifyStorageProbeError(ctx context.Context, err error) string {
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded) {
 		return "timeout"
 	}
-	var serviceError interface {
-		HttpStatusCode() int
-		ErrorCode() string
+	code := storageErrorCode(err)
+	if mapped := classifyProviderErrorCode(code); mapped != "" {
+		return mapped
 	}
-	if errors.As(err, &serviceError) {
-		switch serviceError.HttpStatusCode() {
-		case 400:
-			if strings.EqualFold(serviceError.ErrorCode(), "InvalidRequest") {
-				return "incompatible_endpoint"
-			}
-		case 401:
-			return "credentials"
-		case 403:
-			return "forbidden"
-		case 404:
-			return "bucket_not_found"
-		}
-	}
-	// The S3 SDK exposes the status as HTTPStatusCode rather than HttpStatusCode.
 	switch storageHTTPStatus(err) {
 	case 401:
 		return "credentials"
@@ -246,34 +278,71 @@ func classifyStorageProbeError(ctx context.Context, err error) string {
 		return "bucket_not_found"
 	}
 	message := strings.ToLower(err.Error())
-	if strings.Contains(message, "credential") || strings.Contains(message, "accesskey") {
+	if strings.Contains(message, "credential") || strings.Contains(message, "access key") || strings.Contains(message, "accesskey") {
 		return "credentials"
+	}
+	if strings.Contains(message, "invalid bucket") || strings.Contains(message, "invalid endpoint") {
+		return "invalid_config"
 	}
 	return "network"
 }
 
-func (storage *OSSStorage) PresignUpload(ctx context.Context, key string, size int64, digest []byte, ttl time.Duration) (UploadGrant, error) {
-	if strings.TrimSpace(key) == "" || size < 0 || len(digest) != 32 || ttl <= 0 || ttl > MaxPresignTTL {
-		return UploadGrant{}, ErrObjectMismatch
+func storageErrorCode(err error) string {
+	var apiError smithy.APIError
+	if errors.As(err, &apiError) && strings.TrimSpace(apiError.ErrorCode()) != "" {
+		return strings.TrimSpace(apiError.ErrorCode())
 	}
-	digestHex := hex.EncodeToString(digest)
-	contentType := "application/json"
-	result, err := storage.client.Presign(ctx, &oss.PutObjectRequest{
-		Bucket: oss.Ptr(storage.bucket), Key: oss.Ptr(key), ContentLength: oss.Ptr(size), ContentType: &contentType,
-		Metadata: map[string]string{"sha256": digestHex}, ForbidOverwrite: oss.Ptr("true"),
-	}, oss.PresignExpires(ttl))
-	if err != nil {
-		return UploadGrant{}, fmt.Errorf("presign OSS upload: %w", err)
+	var serviceError interface{ ErrorCode() string }
+	if errors.As(err, &serviceError) && strings.TrimSpace(serviceError.ErrorCode()) != "" {
+		return strings.TrimSpace(serviceError.ErrorCode())
 	}
-	return UploadGrant{URL: result.URL, Method: result.Method, Headers: result.SignedHeaders, ExpiresAt: result.Expiration}, nil
+	return ""
 }
 
-func (storage *OSSStorage) Head(ctx context.Context, key string) (ObjectInfo, error) {
-	result, err := storage.client.HeadObject(ctx, &oss.HeadObjectRequest{Bucket: oss.Ptr(storage.bucket), Key: oss.Ptr(key)})
-	if err != nil {
-		return ObjectInfo{}, fmt.Errorf("head OSS object: %w", err)
+func classifyProviderErrorCode(code string) string {
+	switch strings.ToLower(strings.TrimSpace(code)) {
+	case "invalidaccesskeyid", "signaturedoesnotmatch", "invalidtoken", "expiredtoken", "invalidsecuritytoken", "incompletesignature":
+		return "credentials"
+	case "nosuchbucket":
+		return "bucket_not_found"
+	case "accessdenied", "allaccessdisabled":
+		return "forbidden"
+	case "invalidrequest", "authorizationheadermalformed", "malformedxml":
+		return "incompatible_endpoint"
+	case "invalidbucketname", "invalidargument":
+		return "invalid_config"
+	default:
+		return ""
 	}
-	return ObjectInfo{SizeBytes: result.ContentLength, SHA256: strings.ToLower(result.Metadata["sha256"])}, nil
+}
+
+// probeErrorDetail returns a short, secret-free diagnostic token (provider error
+// code or transport reason) so operators can tell connection refused, TLS
+// mismatch, DNS lookup failure and specific S3/OSS error codes apart.
+func probeErrorDetail(err error) string {
+	if err == nil {
+		return ""
+	}
+	if code := storageErrorCode(err); code != "" {
+		return code
+	}
+	message := strings.ToLower(err.Error())
+	switch {
+	case strings.Contains(message, "connection refused"):
+		return "connection refused"
+	case strings.Contains(message, "no such host"):
+		return "DNS lookup failed (no such host)"
+	case strings.Contains(message, "http response to https client"):
+		return "TLS handshake failed (server gave HTTP response to HTTPS client)"
+	case strings.Contains(message, "tls:") || strings.Contains(message, "x509:"):
+		return "TLS handshake failed"
+	case strings.Contains(message, "i/o timeout") || strings.Contains(message, "context deadline exceeded"):
+		return "timeout"
+	case strings.Contains(message, "network is unreachable") || strings.Contains(message, "no route to host"):
+		return "network unreachable"
+	default:
+		return ""
+	}
 }
 
 func (storage *OSSStorage) Put(ctx context.Context, key, contentType string, body []byte) error {
@@ -317,9 +386,59 @@ func (storage *OSSStorage) Read(ctx context.Context, key string, maximum int64) 
 	return contents, nil
 }
 
-func VerifyObject(info ObjectInfo, expectedSize int64, expectedDigest []byte) error {
-	if info.SizeBytes != expectedSize || !strings.EqualFold(info.SHA256, hex.EncodeToString(expectedDigest)) {
-		return ErrObjectMismatch
+func (storage *OSSStorage) Open(ctx context.Context, key string) (io.ReadCloser, error) {
+	result, err := storage.probeClient.GetObject(ctx, &oss.GetObjectRequest{Bucket: oss.Ptr(storage.bucket), Key: oss.Ptr(key)})
+	if err != nil {
+		return nil, fmt.Errorf("get OSS object: %w", err)
+	}
+	return result.Body, nil
+}
+
+func (storage *OSSStorage) CreateMultipartUpload(ctx context.Context, key, contentType string) (string, error) {
+	result, err := storage.probeClient.InitiateMultipartUpload(ctx, &oss.InitiateMultipartUploadRequest{
+		Bucket: oss.Ptr(storage.bucket), Key: oss.Ptr(key), ContentType: oss.Ptr(contentType),
+	})
+	if err != nil {
+		return "", fmt.Errorf("initiate OSS multipart upload: %w", err)
+	}
+	if oss.ToString(result.UploadId) == "" {
+		return "", errors.New("initiate OSS multipart upload: empty upload id")
+	}
+	return oss.ToString(result.UploadId), nil
+}
+
+func (storage *OSSStorage) UploadPart(ctx context.Context, key, uploadID string, part int, body []byte) (string, error) {
+	result, err := storage.probeClient.UploadPart(ctx, &oss.UploadPartRequest{
+		Bucket: oss.Ptr(storage.bucket), Key: oss.Ptr(key), UploadId: oss.Ptr(uploadID),
+		PartNumber: int32(part), Body: bytes.NewReader(body), ContentLength: oss.Ptr(int64(len(body))),
+	})
+	if err != nil {
+		return "", fmt.Errorf("upload OSS part %d: %w", part, err)
+	}
+	return oss.ToString(result.ETag), nil
+}
+
+func (storage *OSSStorage) CompleteMultipartUpload(ctx context.Context, key, uploadID string, parts []UploadedPart) error {
+	completed := make([]oss.UploadPart, 0, len(parts))
+	for _, part := range parts {
+		completed = append(completed, oss.UploadPart{PartNumber: int32(part.Number), ETag: oss.Ptr(part.ETag)})
+	}
+	_, err := storage.probeClient.CompleteMultipartUpload(ctx, &oss.CompleteMultipartUploadRequest{
+		Bucket: oss.Ptr(storage.bucket), Key: oss.Ptr(key), UploadId: oss.Ptr(uploadID),
+		CompleteMultipartUpload: &oss.CompleteMultipartUpload{Parts: completed},
+	})
+	if err != nil {
+		return fmt.Errorf("complete OSS multipart upload: %w", err)
+	}
+	return nil
+}
+
+func (storage *OSSStorage) AbortMultipartUpload(ctx context.Context, key, uploadID string) error {
+	_, err := storage.probeClient.AbortMultipartUpload(ctx, &oss.AbortMultipartUploadRequest{
+		Bucket: oss.Ptr(storage.bucket), Key: oss.Ptr(key), UploadId: oss.Ptr(uploadID),
+	})
+	if err != nil {
+		return fmt.Errorf("abort OSS multipart upload: %w", err)
 	}
 	return nil
 }

@@ -26,13 +26,7 @@ type fixedStorageProber struct {
 
 type managedStorageMemory struct{ value string }
 
-func (storage *managedStorageMemory) PresignUpload(context.Context, string, int64, []byte, time.Duration) (sourcemap.UploadGrant, error) {
-	return sourcemap.UploadGrant{}, nil
-}
-
-func (storage *managedStorageMemory) Head(context.Context, string) (sourcemap.ObjectInfo, error) {
-	return sourcemap.ObjectInfo{}, nil
-}
+func (storage *managedStorageMemory) Put(context.Context, string, string, []byte) error { return nil }
 
 func (storage *managedStorageMemory) Delete(context.Context, string) error { return nil }
 
@@ -338,6 +332,33 @@ func TestManagedStorageKeepsStoredCredentialsWhenFieldsAreBlank(t *testing.T) {
 				(step.wantPersist && (secrets.value.AccessKeyID != step.wantAccess || secrets.value.SecretAccessKey != "stored-secret")) ||
 				strings.Contains(response.Body.String(), "stored-secret") {
 				t.Fatalf("status=%d persisted=%v value=%+v body=%s", response.Code, secrets.called, secrets.value, response.Body.String())
+			}
+		})
+	}
+}
+
+func TestManagedStorageValidationIdentifiesSpecificFieldsAndInvalidNames(t *testing.T) {
+	ownerID := uuid.New()
+	members := &fakeInstanceMembers{roles: map[uuid.UUID]metadata.InstanceRole{ownerID: metadata.InstanceRoleOwner}}
+	secrets := &fakeManagedStorageSecrets{}
+	handler := NewAdminStorageHandler(members, retentionReauthFixture{}, nil, config.Config{AllowManagedSecrets: true}, zerolog.Nop())
+	handler.EnableManagedSecrets(secrets, sourcemap.NewSwitchableStorage(nil, nil))
+	router := adminStorageManagedTestRouter(handler, ownerID)
+
+	for _, test := range []struct {
+		name    string
+		payload string
+		want    string
+	}{
+		{"invalid provider", `{"provider":"minio","region":"us-east-1","bucket":"openrum","accessKeyId":"a","secretAccessKey":"b"}`, "Provider must be oss or s3"},
+		{"missing region and bucket", `{"provider":"s3","region":"","bucket":"","accessKeyId":"a","secretAccessKey":"b"}`, "region, bucket"},
+		{"invalid bucket name", `{"provider":"s3","region":"us-east-1","bucket":"Bad_Bucket","accessKeyId":"a","secretAccessKey":"b"}`, "Bucket"},
+		{"endpoint with path", `{"provider":"s3","region":"us-east-1","bucket":"openrum","endpoint":"http://minio:9000/openrum","accessKeyId":"a","secretAccessKey":"b"}`, "must not include a path"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			response := performAdminRequest(router, "session", http.MethodPut, "/api/v1/admin/object-storage/managed", test.payload, true)
+			if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), test.want) {
+				t.Fatalf("status=%d body=%s want substring %q", response.Code, response.Body.String(), test.want)
 			}
 		})
 	}

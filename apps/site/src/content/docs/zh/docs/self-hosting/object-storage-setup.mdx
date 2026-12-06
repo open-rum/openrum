@@ -1,0 +1,239 @@
+---
+title: 配置对象存储
+description: 为 OpenRUM 接入阿里云 OSS、Amazon S3、Cloudflare R2、MinIO 或其他 S3 兼容存储桶，以启用私有 Source Map 与头像上传。
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starlight/components";
+
+对象存储是 OpenRUM 的可选能力。不配置存储桶时，事件采集、行为分析、性能监控、日志、告警以及原始错误堆栈均可正常使用。当你希望启用以下功能时，只需在实例级配置一个存储桶：
+
+- 上传私有 **Source Map**，将线上压缩后的错误堆栈还原为原始源码位置。
+- 允许控制台成员上传自定义**用户头像**。
+
+同一实例下的所有项目共用这一个存储桶。
+
+## OpenRUM 如何访问对象存储
+
+只有 OpenRUM 的 **API** 和 **Worker** 两个服务端组件会直接访问存储桶：
+
+- **上传链路：** Vite 插件、CLI 或控制台拖拽上传的 Source Map 都会先发给 OpenRUM API，单文件最大 64 MiB。8 MiB 及以下的文件通过一次 `PutObject` 写入；更大的文件使用对象存储原生的分片上传（S3 Multipart Upload 或 OSS 分片上传），每个 8 MiB 请求存为一个分片，完成时由存储桶合并。随后 API 读回最终对象，校验大小和 SHA-256。整个过程不会写入临时分片对象，因此上传成功不需要删除权限。
+- **还原与清理链路：** Worker 负责从存储桶读取 Source Map 完成堆栈还原，并在删除 Release 或项目时清理对应对象。
+
+因为浏览器和 CI 构建机都不直连对象存储，**你的存储桶可以完全保持私有并部署在内网，也不需要为存储桶配置任何 CORS 规则。**
+
+<Aside type="note" title="反向代理请求体大小限制">
+  位于 OpenRUM API 前面的任何反向代理或 Ingress 都必须允许至少 **8 MiB**（建议 **16 MiB**）的请求体，避免 Source Map 上传分片被拒并返回 `413 Payload Too Large`。OpenRUM 内置的 Compose Nginx 已为 `/api/` 配置了 `client_max_body_size 16m`。
+</Aside>
+
+## 选择在哪里配置
+
+你可以在控制台里托管配置，也可以通过部署配置（环境变量或 Helm values）提供。当控制台保存了托管配置时，它优先于 `OBJECT_STORAGE_*` 环境变量生效。
+
+| | 控制台托管 | 部署配置（Helm / Compose） |
+| --- | --- | --- |
+| 配置位置 | **系统设置 → 对象存储** | `OBJECT_STORAGE_*` 环境变量或 Helm `config.objectStorage` |
+| 凭据保存 | 加密存储在 PostgreSQL（AEAD 信封） | 工作负载身份（IAM / RAM Role）或运行时 Secret / `.env` |
+| 前提条件 | 启用[加密凭据](/zh/docs/self-hosting/authentication/)（API 与 Worker 同时配置 `OPENRUM_ALLOW_MANAGED_SECRETS=true` 和 `OPENRUM_MASTER_KEY`） | 无额外要求 |
+| 生效方式 | 保存前先做读写探测；约 30 秒内同步到所有 API 和 Worker 副本，无需重启 | 更新配置并重启 API 和 Worker |
+| 适用场景 | 快速启用或在界面轮换静态密钥 | 使用 IAM / RAM Role 或 GitOps 管理的生产集群 |
+
+## 常见服务商参数速查
+
+OpenRUM 支持两种协议：`oss`（阿里云 OSS 原生 API）和 `s3`（AWS Signature V4，涵盖 Amazon S3、Cloudflare R2、MinIO、Ceph 等 S3 兼容服务）。
+
+<Tabs>
+  <TabItem label="阿里云 OSS">
+    - **Provider（`OBJECT_STORAGE_PROVIDER`）：** `oss`
+    - **Region（`OBJECT_STORAGE_REGION`）：** 存储桶所在地域，例如 `cn-hangzhou`
+    - **Endpoint（`OBJECT_STORAGE_ENDPOINT`）：** 标准公网地址可留空自动解析，也可填内网 VPC Endpoint，例如 `https://oss-cn-hangzhou-internal.aliyuncs.com`
+    - **凭据：** 优先使用 ECS / ACK RAM Role；使用静态密钥时设置 `OSS_ACCESS_KEY_ID` 和 `OSS_ACCESS_KEY_SECRET`
+    - **最小权限：** 对 `<bucket>/*` 授予 `oss:GetObject`、`oss:PutObject`，建议授予 `oss:AbortMultipartUpload`，可选 `oss:DeleteObject`
+  </TabItem>
+  <TabItem label="Amazon S3">
+    - **Provider（`OBJECT_STORAGE_PROVIDER`）：** `s3`
+    - **Region（`OBJECT_STORAGE_REGION`）：** 存储桶所在区域，例如 `ap-southeast-1`
+    - **Endpoint（`OBJECT_STORAGE_ENDPOINT`）：** 留空以使用 AWS 默认区域 Endpoint
+    - **Path-style（`OBJECT_STORAGE_FORCE_PATH_STYLE`）：** `false`
+    - **凭据：** 优先使用 IAM Role（IRSA / Pod Identity）；使用静态密钥时设置 `AWS_ACCESS_KEY_ID` 和 `AWS_SECRET_ACCESS_KEY`
+  </TabItem>
+  <TabItem label="Cloudflare R2">
+    - **Provider（`OBJECT_STORAGE_PROVIDER`）：** `s3`
+    - **Region（`OBJECT_STORAGE_REGION`）：** `auto`
+    - **Endpoint（`OBJECT_STORAGE_ENDPOINT`）：** `https://<account-id>.r2.cloudflarestorage.com`
+    - **Path-style（`OBJECT_STORAGE_FORCE_PATH_STYLE`）：** `false`
+    - **凭据：** 将 R2 的 S3 API 密钥对填入 `AWS_ACCESS_KEY_ID` 和 `AWS_SECRET_ACCESS_KEY`
+    - **权限：** R2 令牌不能按操作细分；请使用仅限该存储桶的 **Object Read & Write** 令牌，它已包含分片上传、取消分片上传和删除
+    - **生产白名单：** 将 `<account-id>.r2.cloudflarestorage.com` 加入 `OPENRUM_OBJECT_STORAGE_ENDPOINT_ALLOWLIST`
+  </TabItem>
+  <TabItem label="MinIO / S3 兼容">
+    - **Provider（`OBJECT_STORAGE_PROVIDER`）：** `s3`
+    - **Region（`OBJECT_STORAGE_REGION`）：** S3 客户端必填，即使 MinIO 忽略该值；填 `us-east-1` 即可
+    - **Endpoint（`OBJECT_STORAGE_ENDPOINT`）：** API 和 Worker 容器可访问的 MinIO / S3 API 地址，例如 `https://minio.internal:9000`（本地开发环境可用 `http://minio:9000`）
+    - **Path-style（`OBJECT_STORAGE_FORCE_PATH_STYLE`）：** `true`（当 `provider=s3` 且设置了自定义 Endpoint 时默认启用）
+    - **凭据：** 将密钥对填入 `AWS_ACCESS_KEY_ID` 和 `AWS_SECRET_ACCESS_KEY`（不是 `MINIO_*`）
+    - **生产白名单：** 生产环境需使用 HTTPS，并将主机名加入 `OPENRUM_OBJECT_STORAGE_ENDPOINT_ALLOWLIST`
+  </TabItem>
+</Tabs>
+
+## 配置步骤
+
+<Steps>
+
+1. ## 创建私有存储桶与最小权限凭据
+
+   创建一个专用的**私有**存储桶（切勿开启公开读或匿名策略），仅授予 OpenRUM 所需权限：
+
+   - **必需权限：** 读取与写入对象，即 `s3:GetObject`、`s3:PutObject`，或 `oss:GetObject`、`oss:PutObject`。写入权限同时涵盖创建、上传和完成分片上传，大于 8 MiB 的文件需要用到。
+   - **建议权限：** 取消分片上传（`s3:AbortMultipartUpload` / `oss:AbortMultipartUpload`）。OpenRUM 用它取消中断的上传：替换未完成的上传时，以及 Worker 清扫超过 24 小时仍未完成的上传时。不授予时，上传与堆栈还原仍可正常工作，连接测试会通过并附带警告；但中断上传已传的分片会作为未完成的分片上传留在存储桶中（计入存储用量，对象列表中不可见），直到生命周期规则将其清除。
+   - **可选权限：** 删除对象（`s3:DeleteObject` / `oss:DeleteObject`）。它只用于在删除 Artifact、Release 或项目时清理已完成的正式 Source Map，以及删除校验失败的文件。不授予时，上传与堆栈还原仍可正常工作，连接测试会通过并附带警告；在 OpenRUM 中的删除操作会完成，但文件会保留在存储桶中，需要自行或通过生命周期规则清理。
+
+   以名为 `openrum-sourcemaps` 的存储桶为例，S3 / MinIO 最小权限策略如下。第二条语句授予删除权限；不希望 OpenRUM 删除文件时可去掉它：
+
+   ```json title="openrum-storage-policy.json"
+   {
+     "Version": "2012-10-17",
+     "Statement": [
+       {
+         "Effect": "Allow",
+         "Action": ["s3:GetObject", "s3:PutObject", "s3:AbortMultipartUpload"],
+         "Resource": ["arn:aws:s3:::openrum-sourcemaps/*"]
+       },
+       {
+         "Effect": "Allow",
+         "Action": ["s3:DeleteObject"],
+         "Resource": ["arn:aws:s3:::openrum-sourcemaps/*"]
+       }
+     ]
+   }
+   ```
+
+   阿里云 OSS 对应的 RAM 权限策略：
+
+   ```json title="openrum-oss-policy.json"
+   {
+     "Version": "1",
+     "Statement": [
+       {
+         "Effect": "Allow",
+         "Action": ["oss:GetObject", "oss:PutObject", "oss:AbortMultipartUpload"],
+         "Resource": ["acs:oss:*:*:openrum-sourcemaps/*"]
+       },
+       {
+         "Effect": "Allow",
+         "Action": ["oss:DeleteObject"],
+         "Resource": ["acs:oss:*:*:openrum-sourcemaps/*"]
+       }
+     ]
+   }
+   ```
+
+   如果使用自托管 MinIO，可以通过 `mc` 初始化存储桶和专用访问密钥：
+
+   ```sh
+   mc alias set minio https://minio.example.com <root-user> <root-password>
+   mc mb minio/openrum-sourcemaps
+   mc admin policy create minio openrum-sourcemaps ./openrum-storage-policy.json
+   mc admin user add minio <access-key> <secret-key>
+   mc admin policy attach minio openrum-sourcemaps --user <access-key>
+   ```
+
+   OpenRUM 后台 Worker 会定期清理超过 24 小时仍未完成或失败的上传：通过 `AbortMultipartUpload` 取消其分片上传，并从控制台移除。权限不足时只记录日志，不会中断清扫。作为兜底，也可以为存储桶配置生命周期规则，在几天后自动清除未完成的分片上传（S3 的 `AbortIncompleteMultipartUpload`，OSS 的碎片过期规则）。已完成的 Release 会一直保留，直到手动删除或由存储桶生命周期规则过期清理（Source Map 不遵循 ClickHouse 事件保留期）。
+
+1. ## 在 OpenRUM 中完成配置
+
+   从以下两种方式中任选其一即可。
+
+   **方式 A：在控制台配置（托管凭据）**
+
+   先确认 **API** 和 **Worker** 都配置了 `OPENRUM_ALLOW_MANAGED_SECRETS=true` 以及相同的 32 字节 Base64 `OPENRUM_MASTER_KEY`（可用 `openssl rand -base64 32` 生成，详见[配置参考](/zh/docs/reference/configuration/#对象存储)）。生产环境使用自定义 Endpoint 时，还需把主机名加入 `OPENRUM_OBJECT_STORAGE_ENDPOINT_ALLOWLIST`。
+
+   1. 以实例 Owner 登录，打开 **系统设置 → 对象存储**。
+   2. 选择对应的服务商预设（**Alibaba OSS**、**Amazon S3**、**Cloudflare R2**、**MinIO** 或**其他 S3-compatible**），填写 Bucket、Region、Endpoint（按需）和访问密钥。
+   3. 按提示完成重新认证后保存。OpenRUM 会先向 `openrum-diagnostics/connectivity/` 写入、读取并删除一个小型诊断对象，探测通过后才会加密保存配置。
+   4. 等待约 **30 秒**，让其他 API 和 Worker 副本同步到新配置。
+
+   **方式 B：在部署配置中设置**
+
+   <Tabs>
+     <TabItem label="Helm（Kubernetes）">
+       将非敏感字段写入 values 文件，密钥放入 `existingSecret`（使用 IAM / RAM 工作负载身份时可省略静态密钥）：
+
+       ```yaml title="values.production.yaml"
+       config:
+         objectStorage:
+           provider: s3
+           bucket: openrum-sourcemaps
+           region: ap-southeast-1
+           # 仅在使用自定义 S3 兼容端点时设置以下三项：
+           # endpoint: https://minio.example.com
+           # forcePathStyle: "true"
+           # endpointAllowlist: minio.example.com
+       ```
+
+       将静态密钥加入运行时 Secret（`s3` 使用 `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`，`oss` 使用 `OSS_ACCESS_KEY_ID` / `OSS_ACCESS_KEY_SECRET`），然后执行升级并重启 API 与 Worker Deployment 使变更生效。
+     </TabItem>
+     <TabItem label="Docker Compose">
+       在私有 `.env.production`（或本地开发 `.env`）中配置变量：
+
+       ```sh title="deploy/compose/.env.production"
+       OBJECT_STORAGE_PROVIDER=s3
+       OBJECT_STORAGE_BUCKET=openrum-sourcemaps
+       OBJECT_STORAGE_REGION=us-east-1
+       OBJECT_STORAGE_ENDPOINT=https://minio.example.com
+       OBJECT_STORAGE_FORCE_PATH_STYLE=true
+       OPENRUM_OBJECT_STORAGE_ENDPOINT_ALLOWLIST=minio.example.com
+       AWS_ACCESS_KEY_ID=<access-key>
+       AWS_SECRET_ACCESS_KEY=<secret-key>
+       ```
+
+       阿里云 OSS 请改为 `OBJECT_STORAGE_PROVIDER=oss` 并使用 `OSS_ACCESS_KEY_ID` / `OSS_ACCESS_KEY_SECRET`。随后重建 `api` 和 `worker`：
+
+       ```sh
+       docker compose --env-file deploy/compose/.env.production \
+         -f deploy/compose/production.compose.yml up -d api worker
+       ```
+     </TabItem>
+   </Tabs>
+
+   <Aside type="caution" title="生产环境的自定义 Endpoint 必须使用 HTTPS 并列入白名单">
+     当 `APP_ENV=production` 时，除阿里云 OSS 标准域名外，所有自定义 `OBJECT_STORAGE_ENDPOINT` 都必须使用 `https://`，且其精确主机名必须配置在 `OPENRUM_OBJECT_STORAGE_ENDPOINT_ALLOWLIST` 中。环境变量和控制台托管两种模式均受此限制，以防止连接探测成为 SSRF 入口。
+   </Aside>
+
+1. ## 测试连接
+
+   以实例 Owner 登录，打开 **系统设置 → 对象存储**，核对生效中的服务商、Bucket、Endpoint 和凭据来源，点击 **测试连接**。
+
+   测试会写入、读取校验并删除一个诊断对象，然后创建一个分片上传并立即取消，不会存储任何分片。只有写入和读取必须通过，其他步骤失败时会给出警告，并说明缺少的权限及影响：
+
+   - **删除被拒绝：** 上传与堆栈还原正常；删除 Artifact、Release 或项目时，Source Map 文件会留在存储桶中。
+   - **创建分片上传被拒绝：** 大于 8 MiB 的 Source Map 无法上传，8 MiB 及以下的文件不受影响。
+   - **取消分片上传被拒绝：** 上传正常；中断的上传会保留已传分片，直到生命周期规则将其清除。
+
+</Steps>
+
+## 常见配置问题
+
+| 现象 | 可能原因 | 排查方向 |
+| --- | --- | --- |
+| 探测前即拒绝 Endpoint | 生产环境下自定义 Endpoint 使用了 HTTP，或主机名未列入 `OPENRUM_OBJECT_STORAGE_ENDPOINT_ALLOWLIST` | 改用 `https://`，并将精确主机名加入 `OPENRUM_OBJECT_STORAGE_ENDPOINT_ALLOWLIST` |
+| 写入或读取探测报权限/凭据失败 | 密钥错误、Bucket 不存在、策略缺少 `GetObject` / `PutObject`，或 `provider=s3` 误填了 `OSS_*` 变量 | 确认密钥变量名与 `provider` 对应（`s3` 用 `AWS_*`，`oss` 用 `OSS_*`），核对 Bucket 名称与策略 |
+| Endpoint 与 Provider 不兼容 | 对 S3 兼容服务填了 `provider=oss`，或 Path-style 寻址设置不匹配 | S3 / R2 / MinIO 统一填 `s3`，MinIO 等自托管服务开启 `OBJECT_STORAGE_FORCE_PATH_STYLE=true` |
+| 上传成功但错误堆栈一直不还原 | 托管模式下 Worker 缺少 `OPENRUM_MASTER_KEY` / `OPENRUM_ALLOW_MANAGED_SECRETS=true`，或 Worker 无法访问对象存储 | 确认 Worker 拥有与 API 一致的加密凭据环境变量及到对象存储的网络出口 |
+| 8 MiB 及以下的文件可以上传，更大的文件返回 `OBJECT_STORAGE_UNAVAILABLE` | 凭据或服务商拒绝分片上传，连接测试会显示分片上传警告 | 为 `<bucket>/*` 授予分片上传所需的写入权限，并确认服务实现了 S3 或 OSS 分片上传接口 |
+| 上传 Source Map 返回 HTTP `413` | API 前置反代或 Ingress 限制了单次请求体小于 8 MiB | 调大代理请求体上限（例如 Nginx `client_max_body_size 16m` 或 Ingress `proxy-body-size: "16m"`） |
+
+## 下一步
+
+<CardGrid>
+  <LinkCard
+    title="接入 Source Map"
+    description="了解还原原理、创建项目上传令牌，并接入 Vite、Next.js 或 CLI 自动上传。"
+    href="/zh/docs/sdk/source-maps/"
+  />
+  <LinkCard
+    title="对象存储运维手册"
+    description="面向运维值班的故障响应、Canary 演练、密钥轮换与恢复流程。"
+    href="/zh/docs/self-hosting/object-storage/"
+  />
+</CardGrid>

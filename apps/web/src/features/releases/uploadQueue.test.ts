@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { HTTPError } from "@/lib/auth/session";
-import { MAX_ARTIFACT_BYTES, ObjectUploadError, type Artifact } from "@/lib/api/releases";
+import { MAX_ARTIFACT_BYTES, type Artifact } from "@/lib/api/releases";
 import {
   artifactNameFor,
   describeUploadError,
@@ -35,26 +35,25 @@ function artifact(overrides: Partial<Artifact> = {}): Artifact {
   };
 }
 
-function grant() {
+function created(partSize = 8 * 1024 * 1024, partCount = 1) {
   return {
     artifact: artifact({ status: "pending" }),
-    uploadUrl: "https://oss.example/upload",
-    method: "PUT",
-    headers: {},
-    expiresAt: "2026-09-30T00:15:00Z",
     skipped: false as const,
+    partSize,
+    partCount,
   };
 }
 
 function deps(overrides: Partial<UploadDeps> = {}): UploadDeps {
   return {
     hash: vi.fn(async () => "a".repeat(64)),
-    presign: vi.fn(async () => grant()),
-    put: vi.fn(async (_grant, _file, onProgress) => {
+    create: vi.fn(async () => created()),
+    putPart: vi.fn(async (_artifactId, _part, _bytes, onProgress) => {
       onProgress(0.5);
       onProgress(1);
     }),
     complete: vi.fn(async () => artifact()),
+    wait: vi.fn(async () => undefined),
     ...overrides,
   };
 }
@@ -143,9 +142,10 @@ describe("error messages", () => {
     expect(failure.canReplace).toBe(canReplace);
   });
 
-  it("points at CORS for direct storage failures", () => {
-    expect(describeUploadError(new ObjectUploadError(403)).message).toContain("HTTP 403");
-    expect(describeUploadError(new ObjectUploadError(0)).message).toContain("CORS");
+  it("blames the connection to OpenRUM, not bucket CORS, when a part cannot be sent", () => {
+    const failure = describeUploadError(new HTTPError(0, "NETWORK_ERROR", "", "offline"));
+    expect(failure.message).toContain("OpenRUM 服务端");
+    expect(failure.message).not.toContain("CORS");
   });
 
   it("falls back to the server message for unknown codes", () => {
@@ -156,7 +156,7 @@ describe("error messages", () => {
 });
 
 describe("uploadOne", () => {
-  it("hashes, presigns, uploads with progress and completes", async () => {
+  it("hashes, registers, uploads with progress and completes", async () => {
     const dependencies = deps();
     const tracker = track();
     await uploadOne(
@@ -164,7 +164,7 @@ describe("uploadOne", () => {
       dependencies,
       tracker.update,
     );
-    expect(dependencies.presign).toHaveBeenCalledWith({
+    expect(dependencies.create).toHaveBeenCalledWith({
       artifactName: "assets/app.js.map",
       sha256: "a".repeat(64),
       sizeBytes: 2,
@@ -181,7 +181,7 @@ describe("uploadOne", () => {
 
   it("skips identical content without uploading", async () => {
     const dependencies = deps({
-      presign: vi.fn(async () => ({ artifact: artifact(), skipped: true as const })),
+      create: vi.fn(async () => ({ artifact: artifact(), skipped: true as const })),
     });
     const tracker = track();
     await uploadOne(
@@ -190,16 +190,16 @@ describe("uploadOne", () => {
       tracker.update,
     );
     expect(tracker.state.status).toBe("skipped");
-    expect(dependencies.put).not.toHaveBeenCalled();
+    expect(dependencies.putPart).not.toHaveBeenCalled();
     expect(dependencies.complete).not.toHaveBeenCalled();
   });
 
   it("offers replacement for ARTIFACT_EXISTS and retries with replace:true", async () => {
-    const presign = vi
-      .fn<UploadDeps["presign"]>()
+    const create = vi
+      .fn<UploadDeps["create"]>()
       .mockRejectedValueOnce(new HTTPError(409, "ARTIFACT_EXISTS", "", "exists"))
-      .mockResolvedValueOnce(grant());
-    const dependencies = deps({ presign });
+      .mockResolvedValueOnce(created());
+    const dependencies = deps({ create });
     const tracker = track();
     const item = { file: mapFile("a.map"), artifactName: "a.map" };
     await uploadOne(item, dependencies, tracker.update);
@@ -207,9 +207,47 @@ describe("uploadOne", () => {
     expect(tracker.state.error?.canReplace).toBe(true);
 
     await uploadOne(item, dependencies, tracker.update, { replace: true });
-    expect(presign).toHaveBeenLastCalledWith(expect.objectContaining({ replace: true }));
+    expect(create).toHaveBeenLastCalledWith(expect.objectContaining({ replace: true }));
     expect(tracker.state.status).toBe("ready");
     expect(tracker.state.error).toBeUndefined();
+  });
+
+  it("sends the parts the server asks for and reports progress over the whole file", async () => {
+    const file = new File(["0123456789"], "big.js.map");
+    const sent: string[] = [];
+    const dependencies = deps({
+      create: vi.fn(async () => created(4, 3)),
+      putPart: vi.fn(async (_artifactId, part, bytes, onProgress) => {
+        sent.push(`${part}:${await bytes.text()}`);
+        onProgress(1);
+      }),
+    });
+    const tracker = track();
+    await uploadOne({ file, artifactName: "big.js.map" }, dependencies, tracker.update);
+    expect(sent).toEqual(["1:0123", "2:4567", "3:89"]);
+    const progress = tracker.patches.flatMap((patch) =>
+      patch.progress === undefined ? [] : [patch.progress],
+    );
+    expect(progress).toContain(0.4);
+    expect(progress).toContain(0.8);
+    expect(tracker.state.status).toBe("ready");
+  });
+
+  it("waits while the server is busy instead of failing the file", async () => {
+    const putPart = vi
+      .fn<UploadDeps["putPart"]>()
+      .mockRejectedValueOnce(new HTTPError(429, "UPLOAD_BUSY", "", "busy"))
+      .mockResolvedValueOnce(undefined);
+    const dependencies = deps({ putPart });
+    const tracker = track();
+    await uploadOne(
+      { file: mapFile("a.map"), artifactName: "a.map" },
+      dependencies,
+      tracker.update,
+    );
+    expect(putPart).toHaveBeenCalledTimes(2);
+    expect(dependencies.wait).toHaveBeenCalledTimes(1);
+    expect(tracker.state.status).toBe("ready");
   });
 
   it("shows the artifact error message when completion leaves it failed", async () => {

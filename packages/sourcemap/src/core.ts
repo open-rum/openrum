@@ -8,6 +8,8 @@ export const MAX_ARTIFACT_BYTES = 64 * 1024 * 1024;
 const DEFAULT_CONCURRENCY = 4;
 const DEFAULT_RETRIES = 2;
 const DEFAULT_RETRY_DELAY_MS = 500;
+/** How often a busy server (429) is retried, separately from `retries`. */
+const BUSY_RETRIES = 10;
 
 export type OpenRUMLogger = {
   info(message: string): void;
@@ -67,13 +69,22 @@ export class OpenRUMApiError extends Error {
   readonly status: number;
   readonly code: string | undefined;
   readonly requestId: string | undefined;
+  /** Delay the server asked for with `Retry-After`, in milliseconds. */
+  readonly retryAfterMs: number | undefined;
 
-  constructor(message: string, status: number, code?: string, requestId?: string) {
+  constructor(
+    message: string,
+    status: number,
+    code?: string,
+    requestId?: string,
+    retryAfterMs?: number,
+  ) {
     super(message);
     this.name = "OpenRUMApiError";
     this.status = status;
     this.code = code;
     this.requestId = requestId;
+    this.retryAfterMs = retryAfterMs;
   }
 }
 
@@ -89,12 +100,11 @@ export class OpenRUMUploadError extends Error {
 
 type Release = { id: string };
 type Artifact = { id: string };
-type Presign = {
+type CreatedArtifact = {
   artifact: Artifact;
   skipped?: boolean;
-  uploadUrl?: string;
-  method?: string;
-  headers?: Record<string, string>;
+  partSize?: number;
+  partCount?: number;
 };
 type LocalMap = {
   artifactName: string;
@@ -148,7 +158,7 @@ export async function uploadSourceMaps(
     })
     .catch((error: unknown) => {
       throw new Error(
-        `OpenRUM could not create release ${options.release}: ${describeFailure(error, options)}`,
+        `OpenRUM could not create release ${options.release} for project ${options.projectId} at ${options.baseUrl}: ${describeFailure(error, options)}`,
         { cause: error },
       );
     });
@@ -210,34 +220,50 @@ async function uploadOne(
       `${formatBytes(map.sizeBytes)} exceeds the 64 MiB Source Map limit; split the bundle into smaller chunks`,
     );
   const releasePath = `/api/v1/projects/${encodeURIComponent(options.projectId)}/releases/${encodeURIComponent(releaseId)}`;
-  const grant = await client.json<Presign>(`${releasePath}/artifacts/presign`, {
-    method: "POST",
-    body: JSON.stringify({
-      artifactName: map.artifactName,
-      sha256: createHash("sha256").update(map.contents).digest("hex"),
-      sizeBytes: map.contents.byteLength,
-      ...(options.replace ? { replace: true } : {}),
-    }),
-  });
-  if (grant.skipped) return true;
-  if (!grant.uploadUrl) throw new Error("the upload grant did not include an upload URL");
   const body = map.contents;
-  await client.retry(async () => {
-    const upload = await fetch(grant.uploadUrl!, {
-      method: grant.method ?? "PUT",
-      headers: grant.headers ?? {},
-      body,
+  const created = await client
+    .json<CreatedArtifact>(`${releasePath}/artifacts`, {
+      method: "POST",
+      body: JSON.stringify({
+        artifactName: map.artifactName,
+        sha256: createHash("sha256").update(body).digest("hex"),
+        sizeBytes: body.byteLength,
+        ...(options.replace ? { replace: true } : {}),
+      }),
+    })
+    .catch((error: unknown) => {
+      throw serverTooOld(error) ?? error;
     });
-    if (!upload.ok)
-      throw new OpenRUMApiError(
-        `object storage rejected the upload (${upload.status})`,
-        upload.status,
-      );
-  });
-  await client.json(`${releasePath}/artifacts/${encodeURIComponent(grant.artifact.id)}/complete`, {
-    method: "POST",
-  });
+  if (created.skipped) return true;
+  // The server sends every map through its API in parts, so the build machine only
+  // needs to reach baseUrl, never the object storage behind it.
+  const partSize = created.partSize ?? body.byteLength;
+  const partCount = created.partCount ?? 1;
+  const artifactPath = `${releasePath}/artifacts/${encodeURIComponent(created.artifact.id)}`;
+  for (let part = 1; part <= partCount; part += 1) {
+    await client.json(`${artifactPath}/parts/${part}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/octet-stream" },
+      body: body.subarray((part - 1) * partSize, part * partSize),
+    });
+  }
+  await client.json(`${artifactPath}/complete`, { method: "POST" });
   return false;
+}
+
+/**
+ * An OpenRUM server older than this package has no upload endpoint: Go's router answers
+ * 405 because the path exists for GET, or a bare 404 without an OpenRUM error code.
+ */
+function serverTooOld(error: unknown): OpenRUMApiError | undefined {
+  if (!(error instanceof OpenRUMApiError)) return undefined;
+  if (error.status !== 405 && !(error.status === 404 && !error.code)) return undefined;
+  return new OpenRUMApiError(
+    "this OpenRUM server does not accept Source Map uploads through its API",
+    error.status,
+    "SERVER_TOO_OLD",
+    error.requestId,
+  );
 }
 
 export type Auth =
@@ -269,6 +295,7 @@ class ApiClient {
           response.status,
           payload.error?.code,
           payload.error?.requestId,
+          retryAfterMs(response.headers.get("Retry-After")),
         );
       return payload as T;
     });
@@ -277,12 +304,21 @@ class ApiClient {
   async retry<T>(operation: () => Promise<T>): Promise<T> {
     const retries = Math.max(0, Math.floor(this.#options.retries ?? DEFAULT_RETRIES));
     const delay = this.#options.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS;
-    for (let attempt = 0; ; attempt += 1) {
+    let busy = 0;
+    for (let attempt = 0; ;) {
       try {
         return await operation();
       } catch (error) {
+        // A server busy with other uploads says when to come back; waiting for it does
+        // not use up the retries meant for failures.
+        if (error instanceof OpenRUMApiError && error.status === 429 && busy < BUSY_RETRIES) {
+          busy += 1;
+          await sleep(error.retryAfterMs ?? delay * 2 ** Math.min(busy, 4));
+          continue;
+        }
         if (attempt >= retries || !isTransient(error)) throw error;
-        await new Promise((done) => setTimeout(done, delay * 2 ** attempt));
+        await sleep(delay * 2 ** attempt);
+        attempt += 1;
       }
     }
   }
@@ -301,6 +337,15 @@ class ApiClient {
   }
 }
 
+function sleep(milliseconds: number) {
+  return new Promise((done) => setTimeout(done, milliseconds));
+}
+
+function retryAfterMs(header: string | null): number | undefined {
+  const seconds = Number(header);
+  return header && Number.isFinite(seconds) && seconds >= 0 ? seconds * 1000 : undefined;
+}
+
 function isTransient(error: unknown): boolean {
   if (error instanceof OpenRUMApiError) {
     if (error.code === "OBJECT_STORAGE_NOT_CONFIGURED") return false;
@@ -316,12 +361,19 @@ function isFatal(error: unknown): boolean {
     error.status === 401 ||
     error.status === 403 ||
     error.status === 404 ||
+    error.code === "SERVER_TOO_OLD" ||
     error.code === "OBJECT_STORAGE_NOT_CONFIGURED"
   );
 }
 
 function describeFailure(error: unknown, options: OpenRUMSourceMapOptions): string {
   const message = error instanceof Error ? error.message : String(error);
+  if (error instanceof TypeError) {
+    // fetch reports only "fetch failed"; the cause names DNS, refused or TLS failures.
+    const cause = (error as { cause?: { code?: string; message?: string } }).cause;
+    const reason = cause?.code ?? cause?.message;
+    return `could not reach ${options.baseUrl}${reason ? ` (${reason})` : ""}; check OPENRUM_BASE_URL and that this machine can open it`;
+  }
   if (!(error instanceof OpenRUMApiError)) return message;
   const suffix = error.requestId ? ` (request ${error.requestId})` : "";
   switch (error.code) {
@@ -331,6 +383,13 @@ function describeFailure(error: unknown, options: OpenRUMSourceMapOptions): stri
       return `${message}; split the bundle into smaller chunks${suffix}`;
     case "ARTIFACT_MISMATCH":
       return `${message}; the stored object did not match the declared size or SHA-256, run the upload again${suffix}`;
+    case "ARTIFACT_INCOMPLETE":
+    case "PART_SIZE_MISMATCH":
+      return `${message}; run the upload again${suffix}`;
+    case "UPLOAD_BUSY":
+      return `${message}; the server stayed busy with other uploads, run the upload again later${suffix}`;
+    case "SERVER_TOO_OLD":
+      return `${message}; upgrade the OpenRUM server at ${options.baseUrl}, or keep @openrum/sourcemap and @openrum/cli at 0.1.4 until it is upgraded${suffix}`;
     case "OBJECT_STORAGE_NOT_CONFIGURED":
       return `${message}; ask an Instance administrator to configure object storage${suffix}`;
     case "OBJECT_STORAGE_UNAVAILABLE":
@@ -403,9 +462,10 @@ function formatBytes(bytes: number): string {
 /** Throws before any network call when the options cannot work; shared by the CLI and plugins. */
 export function validateOptions(options: OpenRUMSourceMapOptions): Auth {
   const missing: string[] = [];
-  if (!/^https?:\/\//.test(options.baseUrl ?? "")) missing.push("baseUrl (http or https URL)");
-  if (!options.projectId) missing.push("projectId");
-  if (!options.release) missing.push("release");
+  if (!/^https?:\/\//.test(options.baseUrl ?? ""))
+    missing.push("baseUrl (OPENRUM_BASE_URL, http or https URL)");
+  if (!options.projectId) missing.push("projectId (OPENRUM_PROJECT_ID)");
+  if (!options.release) missing.push("release (OPENRUM_RELEASE)");
   if (missing.length) throw new Error(`OpenRUM Source Map options require ${missing.join(", ")}`);
 
   const token = options.token ?? process.env.OPENRUM_UPLOAD_TOKEN;

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 )
@@ -28,11 +27,8 @@ type memoryStorage struct {
 	reads    int
 }
 
-func (storage *memoryStorage) PresignUpload(context.Context, string, int64, []byte, time.Duration) (UploadGrant, error) {
-	return UploadGrant{}, errors.New("not used")
-}
-func (storage *memoryStorage) Head(context.Context, string) (ObjectInfo, error) {
-	return ObjectInfo{}, errors.New("not used")
+func (storage *memoryStorage) Put(context.Context, string, string, []byte) error {
+	return errors.New("not used")
 }
 func (storage *memoryStorage) Delete(context.Context, string) error { return errors.New("not used") }
 func (storage *memoryStorage) Read(context.Context, string, int64) ([]byte, error) {

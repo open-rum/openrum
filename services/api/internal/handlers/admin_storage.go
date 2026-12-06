@@ -131,8 +131,29 @@ func (handler *AdminStorageHandler) PutManaged(writer http.ResponseWriter, reque
 			value.AccessKeyID, value.SecretAccessKey = current.AccessKeyID, current.SecretAccessKey
 		}
 	}
-	if value.AccessKeyID == "" || value.SecretAccessKey == "" || value.Bucket == "" || value.Region == "" || (value.Provider != "oss" && value.Provider != "s3") {
-		httpx.WriteError(writer, request, http.StatusBadRequest, "VALIDATION_ERROR", "Provider, region, bucket and both credentials are required.")
+	if value.Provider != "oss" && value.Provider != "s3" {
+		httpx.WriteError(writer, request, http.StatusBadRequest, "VALIDATION_ERROR", "Provider must be oss or s3.")
+		return
+	}
+	var missing []string
+	if value.Region == "" {
+		missing = append(missing, "region")
+	}
+	if value.Bucket == "" {
+		missing = append(missing, "bucket")
+	}
+	if value.AccessKeyID == "" {
+		missing = append(missing, "accessKeyId")
+	}
+	if value.SecretAccessKey == "" {
+		missing = append(missing, "secretAccessKey")
+	}
+	if len(missing) > 0 {
+		httpx.WriteError(writer, request, http.StatusBadRequest, "VALIDATION_ERROR", "Missing required fields: "+strings.Join(missing, ", ")+".")
+		return
+	}
+	if err := config.ValidateObjectStorageBucket(value.Bucket); err != nil {
+		httpx.WriteError(writer, request, http.StatusBadRequest, "VALIDATION_ERROR", strings.Replace(err.Error(), "OBJECT_STORAGE_BUCKET", "Bucket", 1))
 		return
 	}
 	// Managed endpoints get the same SSRF boundary as deployment configuration;
@@ -240,18 +261,17 @@ func (handler *AdminStorageHandler) status() adminStorageStatusResponse {
 			endpoint = "自定义 Endpoint"
 		}
 	}
-	managedBy := "未配置"
-	switch handler.configuration.ObjectStorageCredential {
-	case config.ObjectStorageCredentialRAMRole:
-		managedBy = "阿里云 RAM Role"
-	case config.ObjectStorageCredentialIAMRole:
-		managedBy = "IAM Role / Workload Identity"
-	case config.ObjectStorageCredentialKubernetesSecret:
-		managedBy = "Kubernetes Secret"
-	case config.ObjectStorageCredentialEnvironment:
-		managedBy = "部署环境变量"
-	case config.ObjectStorageCredentialManaged:
-		managedBy = "控制台托管 · AEAD 加密"
+	managedBy := string(handler.configuration.ObjectStorageCredential)
+	if managedBy == "" {
+		managedBy = string(config.ObjectStorageCredentialNone)
+	}
+	configurationSource := "none"
+	if configured {
+		if handler.configuration.ObjectStorageCredential == config.ObjectStorageCredentialManaged {
+			configurationSource = "managed"
+		} else {
+			configurationSource = "deployment"
+		}
 	}
 	deleteAllowed := true
 	if capability, ok := handler.prober.(interface{ DeleteAllowed() bool }); ok {
@@ -265,13 +285,8 @@ func (handler *AdminStorageHandler) status() adminStorageStatusResponse {
 		MaskedIdentity: handler.configuration.ObjectStorageMaskedIdentity, ManagedBy: managedBy,
 		TestAvailable:           configured && handler.prober != nil,
 		ManagedSecretsAvailable: handler.configuration.AllowManagedSecrets && handler.secrets != nil,
-		ConfigurationSource: func() string {
-			if handler.secrets != nil && handler.switcher != nil && handler.switcher.Available() {
-				return "managed_or_deployment"
-			}
-			return "deployment"
-		}(),
-		DeleteAllowed: deleteAllowed,
+		ConfigurationSource:     configurationSource,
+		DeleteAllowed:           deleteAllowed,
 	}
 }
 

@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { sourceMapFailureLabel } from "@/features/issues/sourceMapFailures";
+import { shortScriptPath } from "@/features/issues/stackFrames";
 import { testSourceMap, type Release } from "@/lib/api/releases";
 import { ArtifactStatus } from "./ArtifactStatus";
 import { expectedArtifactName, parseStackFrameInput, type SampleFrame } from "./releaseLinks";
@@ -101,9 +102,14 @@ export function MatchTester({
         {match.data ? (
           <div className="flex items-center gap-2.5 rounded-box border border-base-300 bg-base-200/60 px-3.5 py-2.5">
             <ArtifactStatus status={original ? "ready" : "failed"} />
-            <strong className="min-w-0 truncate font-mono text-xs font-medium text-base-content">
+            <strong
+              className="min-w-0 truncate font-mono text-xs font-medium text-base-content"
+              title={
+                original ? `${original.source}:${original.line}:${original.column}` : undefined
+              }
+            >
               {original
-                ? `${original.source}:${original.line}:${original.column}`
+                ? `${shortScriptPath(original.source)}:${original.line}:${original.column}`
                 : (failure ?? "没有匹配位置")}
             </strong>
           </div>

@@ -1,19 +1,55 @@
 ---
 title: Source Maps
-description: Overview of how OpenRUM maps minified errors back to source with private Source Maps, including upload tokens, Release matching, options and troubleshooting.
+description: How Source Maps work in OpenRUM to turn minified production errors back into original source code, plus upload tokens, Release matching, options and troubleshooting.
 appliesTo: Alpha
 ---
 
 import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-A Source Map Artifact turns a minified stack frame such as `index-abc.js:1:48213` back into
-`src/checkout/cart.ts:42:7`. OpenRUM keeps maps private: they are uploaded from CI to the
-Instance's object storage and never deployed with your site.
+## How Source Maps work
+
+Modern frontend builds (Vite, webpack, Next.js and similar tools) compile TypeScript or JSX, bundle
+modules together and minify the output before shipping it to browsers. When a runtime error occurs in
+production, the browser only knows the minified location, such as `assets/index-abc.js:1:48213`,
+which gives little clue about which component or line failed.
+
+A **Source Map** (`.map` file) is a mapping table emitted alongside each compiled script during the
+build. It records which original source file, line and column correspond to every position in the
+minified file, and usually embeds the original source content so an error viewer can highlight the
+failing line.
+
+**Why OpenRUM keeps Source Maps private:** if you deploy `.map` files alongside your static assets on
+a public site or CDN, anyone opening browser DevTools can download them and reconstruct your
+original application source code. Instead, OpenRUM keeps maps private inside your Instance's object
+storage and removes them from your deployable output.
+
+Mapping a production error happens in three stages:
+
+1. **Build time:** your build tool emits `.map` files (for example with `sourcemap: "hidden"`). The
+   OpenRUM plugin or CLI deletes the `.map` files and any `sourceMappingURL` comments from the build
+   output, creates a **Release** in OpenRUM, and uploads the maps through the OpenRUM API into
+   private object storage. Because uploads go through the API, your CI runner only needs to reach
+   OpenRUM—never the object-storage bucket directly.
+2. **Runtime:** the Browser SDK captures unhandled errors in users' browsers and reports the
+   minified stack trace together with the build's `release` (and optional `dist`) identifier.
+3. **Symbolication:** OpenRUM's background Worker looks up the Artifact matching the event's
+   `release`, `dist` and script URL path, reads the private `.map` file from object storage, and
+   rewrites the stack frames back into readable source locations such as `src/checkout/cart.ts:42:7`
+   with surrounding source lines.
+
+<Aside type="note" title="Prerequisite: configure object storage">
+  Core monitoring (events, performance, sessions, logs and raw error stacks) works without object
+  storage. To upload Source Maps and restore original stack frames, an Instance administrator must
+  first configure an OSS or S3-compatible bucket—see [Configure object
+  storage](/docs/self-hosting/object-storage-setup/). The Console's **Source Map** page displays a
+  banner when storage is not configured or unavailable.
+</Aside>
 
 ## Choose your framework
 
-Setup is three things: upload Source Maps from CI with an upload token, make the SDK report the same
-Release, and verify one mapped error. How you upload depends on the build tool:
+Once object storage is configured on the Instance, setting up a Project takes three steps: upload
+Source Maps in CI with a Project upload token, make the Browser SDK report the exact same Release,
+and verify one mapped error. Choose the guide matching your build tool:
 
 <CardGrid>
   <LinkCard
@@ -23,52 +59,43 @@ Release, and verify one mapped error. How you upload depends on the build tool:
   />
   <LinkCard
     title="Next.js"
-    description="Have Next emit Source Maps in CI, then run openrum sourcemaps upload after next build."
+    description="Emit browser Source Maps in CI, then run openrum sourcemaps upload after next build."
     href="/docs/sdk/source-maps/nextjs/"
   />
 </CardGrid>
 
-Other build tools (webpack, Rollup and so on) can follow the Next.js page and upload with the
-command line. If you want to verify mapping before wiring CI, you can also register a Release on
-**Settings → Project → Source Map** and drag `.map` files (or a build folder) directly into the
-upload area.
-
-<Aside type="note" title="Object storage is required">
-  Core monitoring works without object storage. Source Map upload and mapping need an OSS or
-  S3-compatible Bucket configured on the Instance; see [Object
-  storage](/docs/self-hosting/object-storage/). The Console's **Source Map** page shows a banner when
-  storage is not configured or unavailable.
-</Aside>
+Other build tools (webpack, Rollup, Rspack and so on) can follow the Next.js page and upload with
+the CLI after the build. If you want to test symbolication before changing CI, you can also create
+a Release manually under **Settings → Project → Source Map** and drag `.map` files (or a build
+folder) directly into the upload area.
 
 ## Create an upload token
 
-Every framework starts here.
+Every CI integration starts here.
 
 1. In the Console, open **Settings → Project → Source Map** (`/settings/project/<id>/sourcemaps`).
-2. In **Source Map upload tokens** (the first step on a new Project, under **Access and upload tokens** once Releases exist), create a token named after the pipeline that uses it, such as
+2. In **Source Map upload tokens** (shown directly on a new Project, or under **Access and upload
+   tokens** once Releases exist), create a token named after the pipeline that uses it, such as
    `github-actions-storefront`. Only Owners and Admins can create or revoke tokens; other members
-   can see the list.
+   can view the list.
 3. Copy the secret (`orut_…`) immediately; it is shown only once. Store it as a CI secret named
    `OPENRUM_UPLOAD_TOKEN`.
 
 A token belongs to one Project. It can create Releases, upload Artifacts and list them; it cannot
-delete Releases or Artifacts, and it stops working as soon as it is revoked. The token list shows
-when each token was last used, so an unused or leaked token is easy to revoke.
+delete Releases or Artifacts, and it stops working immediately when revoked. The token list shows
+when each token was last used so unused or leaked tokens are easy to revoke.
 
 ## The plugin and the command line
 
-Two packages upload Source Maps and behave the same:
+Two packages upload Source Maps with the same behavior:
 
-- **Plugin** `openRUMSourceMaps` from `@openrum/sourcemap/vite`: Vite only. It runs automatically at
+- **Plugin** `openRUMSourceMaps` from `@openrum/sourcemap/vite`: Vite only. Runs automatically at
   the end of `vite build`.
-- **Command line** `openrum sourcemaps upload` from `@openrum/cli`: run it with
-  `pnpm exec openrum sourcemaps upload`; `--help` lists every flag. Use it for builds that do not go
-  through Vite, such as Next.js.
+- **Command line** `openrum sourcemaps upload` from `@openrum/cli`: run with
+  `pnpm exec openrum sourcemaps upload`; pass `--help` for all flags. Use it for builds that do not
+  use Vite, such as Next.js or webpack.
 
-The same `openrum` command also drives the local development stack (`openrum dev`, `openrum up` and
-so on), but those commands only work inside a checkout of the OpenRUM repository.
-
-Install the one you need as a dev dependency of your application:
+Install the package you need as a dev dependency of your application:
 
 ```sh
 # Vite plugin
@@ -80,41 +107,48 @@ pnpm add -D @openrum/cli
 
 `npm install --save-dev` and `yarn add -D` work the same way.
 
-On each build the plugin and the command line:
+On each build, both the plugin and the CLI:
 
-- Read every `.map` file under the build output into memory and delete it from the output before
-  the first network request, so a failed upload never leaves a Source Map in a deployable
-  directory. They also remove `sourceMappingURL` comments from emitted `.js`, `.mjs`, `.cjs` and
-  `.css` files.
-- Create the Release; an existing version and dist are reused.
-- Upload through short-lived presigned URLs, up to four files at a time. Network errors, `5xx` and
-  `429` responses are retried twice with exponential backoff; validation errors are not retried.
-- Print a summary such as `3 uploaded, 12 skipped (unchanged), 0 failed` and fail the build when
-  any file fails.
+- Read every `.map` file under the build output into memory and delete it from disk **before** the
+  first network request, so a failed upload never leaves Source Maps in a deployable directory. They
+  also strip `sourceMappingURL` comments from emitted `.js`, `.mjs`, `.cjs` and `.css` files.
+- Create or reuse the Release for the declared `release` and `dist`.
+- Upload each file through the OpenRUM API (automatically split into 8 MiB parts when larger than
+  8 MiB, up to 64 MiB per file), with up to four files in flight at once. The server verifies the
+  size and SHA-256 digest before saving the object to storage.
+- Retry network errors and `5xx` responses twice with exponential backoff, and honor `Retry-After`
+  when the server returns `429` under heavy upload concurrency. Validation errors are not retried.
+- Print a summary such as `3 uploaded, 12 skipped (unchanged), 0 failed` and fail the build if any
+  file fails.
 
 ## Releases must match
 
-Mapping looks up Artifacts by the `release` and `dist` on each error event, so the upload and the
-Browser SDK must receive exactly the same values. Set both from one CI variable to avoid drift.
+Symbolication looks up Artifacts by the `release` and `dist` attached to each error event, so the
+upload step and the Browser SDK must use identical values. Pass both from the same CI variable (such
+as a Git commit SHA or semantic release tag) to avoid drift.
 
 <Aside type="caution" title="Mismatched values do not raise an error">
-  Events without a `release` cannot be mapped. A different `dist`, or a `dist` set on only one side,
-  resolves to a different Release and no Artifact is found.
+  Events without a `release` cannot be mapped. A different `dist`, or setting `dist` on only one
+  side, points to a different Release and no Artifact is found.
 </Aside>
 
 ## Verify mapping
 
-- Open **Settings → Project → Source Map** and select the Release. The badge shows how many of the
-  uploaded files are ready.
-- Use the match tester: paste a minified stack frame line (for example `at fn (https://…/app.js:1:48213)`) or enter the script URL, line and column to confirm it maps to the expected source file and line. Jumping from an unmapped error in **Errors** pre-fills the Release and frame automatically.
+- Open **Settings → Project → Source Map** and select the Release. The badge shows how many uploaded
+  files are ready.
+- Use the match tester: paste a minified stack frame line (for example
+  `at fn (https://…/app.js:1:48213)`) or enter the script URL, line and column to confirm it maps to
+  the expected source file and line. Jumping from an unmapped error in **Errors** pre-fills the
+  Release and frame automatically.
 - Trigger a known error in a deployed build and open it from **Errors**. The mapped stack keeps the
   generated frame and adds the source path, line and column; frames that cannot be mapped show a
   reason, see [Why a frame is not mapped](#why-a-frame-is-not-mapped).
 
 ## Plugin and CLI options
 
-The plugin takes options; the CLI takes the same values as flags or environment variables (see the [CLI reference](/docs/reference/cli/)). Pass the
-token through the environment so it stays out of process lists.
+The plugin takes options; the CLI accepts the same values as flags or environment variables (see the
+[CLI reference](/docs/reference/cli/)). Pass the token through the environment so it stays out of
+process lists.
 
 | Plugin option | CLI flag       | CLI environment variable | Notes                                                                         |
 | ------------- | -------------- | ------------------------ | ----------------------------------------------------------------------------- |
@@ -128,13 +162,14 @@ token through the environment so it stays out of process lists.
 | `token`       | `--token`      | `OPENRUM_UPLOAD_TOKEN`   | The plugin reads `OPENRUM_UPLOAD_TOKEN` when `token` is unset                 |
 | `replace`     | `--replace`    | `OPENRUM_REPLACE=true`   | Overwrite a ready Artifact whose contents changed                             |
 | `concurrency` | none           | none                     | Parallel uploads, default 4                                                   |
-| `retries`     | none           | none                     | Retries for network errors, `5xx` and `429`, default 2                        |
+| `retries`     | none           | none                     | Retries for network errors and `5xx`, default 2                               |
 
 ## Artifact names and `urlPrefix`
 
-Artifacts are matched by name. The name is the script URL's path without scheme, host, query,
-fragment or leading `/`, plus `.map`. The upload builds it from `urlPrefix` plus the file's path
-relative to the build output directory.
+Artifacts are matched by name. OpenRUM derives the lookup name from the script URL in the stack
+frame by stripping the scheme, host, query string, fragment and leading `/`, then appending `.map`.
+During upload, OpenRUM builds the Artifact name from `urlPrefix` plus the `.map` file's path
+relative to `outDir`.
 
 | Script URL in the stack                                   | File in the build output             | `urlPrefix`     | Artifact name                        |
 | --------------------------------------------------------- | ------------------------------------ | --------------- | ------------------------------------ |
@@ -142,12 +177,13 @@ relative to the build output directory.
 | `https://cdn.example.com/static/app/assets/index-abc.js`  | `dist/assets/index-abc.js.map`       | `static/app/`   | `static/app/assets/index-abc.js.map` |
 | `https://shop.example.com/_next/static/chunks/app-abc.js` | `.next/static/chunks/app-abc.js.map` | `_next/static/` | `_next/static/chunks/app-abc.js.map` |
 
-Set `urlPrefix` when the site is served from a sub-path or its assets live on a CDN. A quick rule
-of thumb: take any script URL from your browser's DevTools or an error stack, drop the origin and
-the file's path relative to `outDir`, and whatever path segment remains in between is `urlPrefix`.
-Slashes are normalized, and only the path of a full URL is kept. Framework-specific values are on the
-[Vite (React, Vue, Astro)](/docs/sdk/source-maps/react/) and [Next.js](/docs/sdk/source-maps/nextjs/) pages. When
-a frame shows `missing_artifact`, first compare the frame URL's path with the uploaded names.
+Set `urlPrefix` when the site is served under a sub-path or its scripts live on a CDN path. A quick
+way to find the value: copy any script URL from browser DevTools or an error stack, remove the
+origin and the file's path relative to `outDir`, and whatever path segment remains in between is
+`urlPrefix`. Slashes are normalized, and passing a full URL keeps only its path. Framework-specific
+examples are on [Vite (React, Vue, Astro)](/docs/sdk/source-maps/react/) and
+[Next.js](/docs/sdk/source-maps/nextjs/). When a frame shows `missing_artifact`, compare the frame
+URL's path with the uploaded Artifact names first.
 
 ## Re-run builds and upload late
 
