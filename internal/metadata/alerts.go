@@ -21,7 +21,7 @@ var ErrInvalidAlertConfig = errors.New("invalid alert configuration")
 // ErrSecretsUnavailable is returned when a notification channel cannot be
 // stored because the Instance has no master key configured. Distinguishing it
 // from ErrInvalidAlertConfig matters: the caller's input was fine, the
-// deployment is missing OPENRUM_ALLOW_MANAGED_SECRETS and OPENRUM_MASTER_KEY.
+// deployment is missing OPENRUM_MASTER_KEY (or disabled managed secrets).
 var ErrSecretsUnavailable = errors.New("managed secrets are not configured")
 
 const (

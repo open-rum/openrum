@@ -186,7 +186,7 @@ services:
     command: [/app/api]
     environment:
       <<: *application-env
-      OPENRUM_ALLOW_MANAGED_SECRETS: ${OPENRUM_ALLOW_MANAGED_SECRETS:-false}
+      OPENRUM_ALLOW_MANAGED_SECRETS: ${OPENRUM_ALLOW_MANAGED_SECRETS:-}
       OPENRUM_MASTER_KEY: ${OPENRUM_MASTER_KEY:-}
       OPENRUM_MASTER_KEY_ID: ${OPENRUM_MASTER_KEY_ID:-v1}
     networks: [edge, data]
@@ -236,7 +236,7 @@ services:
       <<: *application-env
       # Console-managed object storage is sealed with the master key; the worker needs
       # it to symbolicate source maps and to delete artifacts with the project.
-      OPENRUM_ALLOW_MANAGED_SECRETS: ${OPENRUM_ALLOW_MANAGED_SECRETS:-false}
+      OPENRUM_ALLOW_MANAGED_SECRETS: ${OPENRUM_ALLOW_MANAGED_SECRETS:-}
       OPENRUM_MASTER_KEY: ${OPENRUM_MASTER_KEY:-}
       OPENRUM_MASTER_KEY_ID: ${OPENRUM_MASTER_KEY_ID:-v1}
     depends_on:

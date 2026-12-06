@@ -147,8 +147,8 @@ export function AuthenticationSection() {
         <Alert className="mb-5">
           <AlertTitle>需要启用加密托管</AlertTitle>
           <AlertDescription>
-            可以选择卡片查看配置项。部署时设置 OPENRUM_ALLOW_MANAGED_SECRETS=true 和
-            OPENRUM_MASTER_KEY，重启 API 后才能保存并启用外部登录。
+            可以选择卡片查看配置项。部署时设置 32 字节 Base64 的 OPENRUM_MASTER_KEY，重启 API
+            后即可保存并启用外部登录。
           </AlertDescription>
         </Alert>
       ) : null}

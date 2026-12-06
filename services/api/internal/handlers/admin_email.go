@@ -140,7 +140,7 @@ func (handler *AdminEmailHandler) PutManaged(writer http.ResponseWriter, request
 		return
 	}
 	if handler.store == nil {
-		httpx.WriteError(writer, request, http.StatusConflict, "MANAGED_SECRETS_DISABLED", "Managed secrets require an explicit deployment opt-in and external master key.")
+		httpx.WriteError(writer, request, http.StatusConflict, "MANAGED_SECRETS_DISABLED", "Managed secrets require an external OPENRUM_MASTER_KEY.")
 		return
 	}
 	effective, err := handler.service.Effective(request.Context())
@@ -192,7 +192,7 @@ func (handler *AdminEmailHandler) DeleteManaged(writer http.ResponseWriter, requ
 		return
 	}
 	if handler.store == nil {
-		httpx.WriteError(writer, request, http.StatusConflict, "MANAGED_SECRETS_DISABLED", "Managed secrets require an explicit deployment opt-in and external master key.")
+		httpx.WriteError(writer, request, http.StatusConflict, "MANAGED_SECRETS_DISABLED", "Managed secrets require an external OPENRUM_MASTER_KEY.")
 		return
 	}
 	if _, err := handler.store.DeleteSMTP(request.Context()); err != nil {

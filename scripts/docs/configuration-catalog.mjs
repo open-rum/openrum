@@ -468,17 +468,18 @@ export const variables = [
   {
     name: "OPENRUM_ALLOW_MANAGED_SECRETS",
     group: "secrets",
-    default: "`false`",
-    en: "Set to `true` to let the Console store credentials encrypted in PostgreSQL. Requires `OPENRUM_MASTER_KEY`.",
-    zh: "设为 `true` 后，控制台可以把凭据加密保存到 PostgreSQL。需要同时设置 `OPENRUM_MASTER_KEY`。",
+    default: "auto (`true` when `OPENRUM_MASTER_KEY` is set)",
+    zhDefault: "自动（设置 `OPENRUM_MASTER_KEY` 时启用）",
+    en: "Optional explicit override for Console-managed encrypted credentials. Leave empty to enable automatically whenever a valid `OPENRUM_MASTER_KEY` is configured. Set `false` to disable managed credentials even if a key is present, or `true` to require `OPENRUM_MASTER_KEY` at startup.",
+    zh: "控制台托管加密凭据的可选显式开关。留空时，只要配置了合法的 `OPENRUM_MASTER_KEY` 即自动启用；设为 `false` 可强制关闭（即使提供了主密钥）；设为 `true` 会在缺少 `OPENRUM_MASTER_KEY` 时直接拒绝启动。",
   },
   {
     name: "OPENRUM_MASTER_KEY",
     group: "secrets",
     default: "—",
     required: { en: "With managed credentials", zh: "启用托管凭据时" },
-    en: "Base64 of exactly 32 bytes, for example from `openssl rand -base64 32`. Encrypts Console-managed credentials for notification channels, object storage, SMTP email, and external authentication providers (OAuth, OIDC, LDAP). Never stored in PostgreSQL; back it up securely, because encrypted credentials cannot be read without it.",
-    zh: "恰好 32 字节的 Base64 值，例如 `openssl rand -base64 32` 的输出。用于加密控制台托管的通知渠道、对象存储、SMTP 邮件以及外部认证提供商（OAuth、OIDC、LDAP）凭据。绝不存入 PostgreSQL；请妥善备份，丢失后已加密的凭据无法读取。",
+    en: "Base64 of exactly 32 bytes, for example from `openssl rand -base64 32`. Setting this variable automatically enables Console-managed credentials for notification channels, object storage, SMTP email, and external authentication providers (OAuth, OIDC, LDAP) unless `OPENRUM_ALLOW_MANAGED_SECRETS=false`. Never stored in PostgreSQL; back it up securely, because encrypted credentials cannot be read without it.",
+    zh: "恰好 32 字节的 Base64 值，例如 `openssl rand -base64 32` 的输出。设置后即自动启用控制台托管凭据（通知渠道、对象存储、SMTP 邮件与 OAuth/OIDC/LDAP 外部登录），除非显式设置 `OPENRUM_ALLOW_MANAGED_SECRETS=false`。绝不存入 PostgreSQL；请妥善备份，丢失后已加密的凭据无法读取。",
   },
   {
     name: "OPENRUM_MASTER_KEY_ID",

@@ -1,6 +1,8 @@
 package config
 
 import (
+	"bytes"
+	"encoding/base64"
 	"strings"
 	"testing"
 	"time"
@@ -262,24 +264,78 @@ func TestObjectStorageProviderValidationAndLegacyOSSCompatibility(t *testing.T) 
 	}
 }
 
-func TestManagedSecretsRequireExplicitOptInAndExternalKey(t *testing.T) {
-	base := map[string]string{
-		"APP_ENV": "test", "PUBLIC_BASE_URL": "http://localhost:8080",
-		"POSTGRES_DSN": "postgres://localhost/openrum", "CLICKHOUSE_DSN": "clickhouse://localhost/openrum",
-		"KAFKA_BROKERS": "localhost:9092", "REDIS_ADDR": "localhost:6379",
+func TestManagedSecretsAutoEnableAndCompatibility(t *testing.T) {
+	validMasterKey := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{0x42}, 32))
+	base := func() map[string]string {
+		return map[string]string{
+			"APP_ENV": "test", "PUBLIC_BASE_URL": "http://localhost:8080",
+			"POSTGRES_DSN": "postgres://localhost/openrum", "CLICKHOUSE_DSN": "clickhouse://localhost/openrum",
+			"KAFKA_BROKERS": "localhost:9092", "REDIS_ADDR": "localhost:6379",
+		}
 	}
-	base["OPENRUM_ALLOW_MANAGED_SECRETS"] = "true"
-	if _, err := load(ServiceAPI, mapLookup(base)); err == nil {
-		t.Fatal("managed secrets accepted without master key")
+
+	// Disabled when neither variable is set.
+	configuration, err := load(ServiceAPI, mapLookup(base()))
+	if err != nil {
+		t.Fatal(err)
 	}
-	base["OPENRUM_MASTER_KEY"] = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
-	base["OPENRUM_MASTER_KEY_ID"] = "rotation-2"
-	configuration, err := load(ServiceAPI, mapLookup(base))
+	if configuration.AllowManagedSecrets || len(configuration.ManagedSecretsMasterKey) != 0 {
+		t.Fatalf("expected managed secrets disabled by default, got %#v", configuration)
+	}
+
+	// Automatically enabled when a valid OPENRUM_MASTER_KEY is provided.
+	env := base()
+	env["OPENRUM_MASTER_KEY"] = validMasterKey
+	configuration, err = load(ServiceAPI, mapLookup(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !configuration.AllowManagedSecrets || configuration.ManagedSecretsKeyID != "v1" || len(configuration.ManagedSecretsMasterKey) != 32 {
+		t.Fatalf("expected managed secrets auto-enabled, got %#v", configuration)
+	}
+
+	// Invalid OPENRUM_MASTER_KEY fails fast even without OPENRUM_ALLOW_MANAGED_SECRETS.
+	env = base()
+	env["OPENRUM_MASTER_KEY"] = "not-valid-base64"
+	if _, err := load(ServiceAPI, mapLookup(env)); err == nil || !strings.Contains(err.Error(), "OPENRUM_MASTER_KEY") {
+		t.Fatalf("invalid master key err = %v", err)
+	}
+
+	// Explicit OPENRUM_ALLOW_MANAGED_SECRETS=false disables managed secrets even with a master key.
+	env = base()
+	env["OPENRUM_ALLOW_MANAGED_SECRETS"] = "false"
+	env["OPENRUM_MASTER_KEY"] = validMasterKey
+	configuration, err = load(ServiceAPI, mapLookup(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if configuration.AllowManagedSecrets || len(configuration.ManagedSecretsMasterKey) != 0 {
+		t.Fatalf("expected explicit false to disable managed secrets, got %#v", configuration)
+	}
+
+	// Explicit OPENRUM_ALLOW_MANAGED_SECRETS=true without master key fails with clear error.
+	env = base()
+	env["OPENRUM_ALLOW_MANAGED_SECRETS"] = "true"
+	if _, err := load(ServiceAPI, mapLookup(env)); err == nil || !strings.Contains(err.Error(), "OPENRUM_MASTER_KEY") {
+		t.Fatalf("managed secrets accepted without master key: err=%v", err)
+	}
+
+	// Backward compatibility: explicit true + master key + custom key ID.
+	env["OPENRUM_MASTER_KEY"] = validMasterKey
+	env["OPENRUM_MASTER_KEY_ID"] = "rotation-2"
+	configuration, err = load(ServiceAPI, mapLookup(env))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !configuration.AllowManagedSecrets || configuration.ManagedSecretsKeyID != "rotation-2" || len(configuration.ManagedSecretsMasterKey) != 32 {
 		t.Fatalf("managed secret configuration not loaded safely: %#v", configuration)
+	}
+
+	// Invalid boolean value for OPENRUM_ALLOW_MANAGED_SECRETS fails fast.
+	env = base()
+	env["OPENRUM_ALLOW_MANAGED_SECRETS"] = "maybe"
+	if _, err := load(ServiceAPI, mapLookup(env)); err == nil || !strings.Contains(err.Error(), "OPENRUM_ALLOW_MANAGED_SECRETS") {
+		t.Fatalf("invalid boolean err = %v", err)
 	}
 }
 

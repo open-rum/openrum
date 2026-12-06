@@ -328,8 +328,8 @@ function StorageOverview({
         ) : null}
         {!canReplace ? (
           <p className="text-xs leading-5 text-muted-foreground">
-            要在控制台更换配置，需在部署环境设置 <code>OPENRUM_ALLOW_MANAGED_SECRETS=true</code> 和
-            32 字节 Base64 的 <code>OPENRUM_MASTER_KEY</code>；否则请修改部署环境变量。
+            要在控制台更换配置，需在部署环境设置 32 字节 Base64 的 <code>OPENRUM_MASTER_KEY</code>
+            ；否则请修改部署环境变量。
           </p>
         ) : null}
         {testError ? (
@@ -462,8 +462,8 @@ function StorageConfigForm({
               <LockKeyholeIcon />
               <AlertTitle>控制台托管尚未启用</AlertTitle>
               <AlertDescription>
-                在部署环境设置 OPENRUM_ALLOW_MANAGED_SECRETS=true 与 32 字节 Base64 的
-                OPENRUM_MASTER_KEY 后，才能在这里保存配置。你仍可先查看各服务商需要的配置项。
+                在部署环境设置 32 字节 Base64 的 OPENRUM_MASTER_KEY
+                后，即可在这里保存配置。你仍可先查看各服务商需要的配置项。
               </AlertDescription>
             </Alert>
           ) : null}

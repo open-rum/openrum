@@ -118,8 +118,8 @@ Ingest 如何判断调用方是谁、访客来自哪里。
 
 | 变量 | 必填 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `OPENRUM_ALLOW_MANAGED_SECRETS` | 否 | `false` | 设为 `true` 后，控制台可以把凭据加密保存到 PostgreSQL。需要同时设置 `OPENRUM_MASTER_KEY`。 |
-| `OPENRUM_MASTER_KEY` | 启用托管凭据时 | — | 恰好 32 字节的 Base64 值，例如 `openssl rand -base64 32` 的输出。用于加密控制台托管的通知渠道、对象存储、SMTP 邮件以及外部认证提供商（OAuth、OIDC、LDAP）凭据。绝不存入 PostgreSQL；请妥善备份，丢失后已加密的凭据无法读取。 |
+| `OPENRUM_ALLOW_MANAGED_SECRETS` | 否 | 自动（设置 `OPENRUM_MASTER_KEY` 时启用） | 控制台托管加密凭据的可选显式开关。留空时，只要配置了合法的 `OPENRUM_MASTER_KEY` 即自动启用；设为 `false` 可强制关闭（即使提供了主密钥）；设为 `true` 会在缺少 `OPENRUM_MASTER_KEY` 时直接拒绝启动。 |
+| `OPENRUM_MASTER_KEY` | 启用托管凭据时 | — | 恰好 32 字节的 Base64 值，例如 `openssl rand -base64 32` 的输出。设置后即自动启用控制台托管凭据（通知渠道、对象存储、SMTP 邮件与 OAuth/OIDC/LDAP 外部登录），除非显式设置 `OPENRUM_ALLOW_MANAGED_SECRETS=false`。绝不存入 PostgreSQL；请妥善备份，丢失后已加密的凭据无法读取。 |
 | `OPENRUM_MASTER_KEY_ID` | 否 | `v1` | 与每个加密值一起保存的标签，用来区分密钥版本，最长 32 个字符。 |
 
 ## 存储压力保护
