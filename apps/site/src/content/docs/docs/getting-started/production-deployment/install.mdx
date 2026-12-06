@@ -40,18 +40,19 @@ Complete [Deployment preparation](/docs/getting-started/production-deployment/) 
 
 1. ## Create the runtime Secret and the HTTPS certificate
 
-   Generate the token for first-time initialization and save it in your team's password manager:
+   Optionally generate a 32-byte Base64 master key if you want to configure SMTP email, Source Map object storage, alert notification channels, or OAuth/OIDC/LDAP providers directly inside the Console (back this key up securely outside PostgreSQL):
 
    ```sh
-   openssl rand -hex 32
+   openssl rand -base64 32
    ```
 
-   Put the three values in a private file and replace every placeholder:
+   Put the database DSNs (and optional `OPENRUM_MASTER_KEY`) in a private file and replace every placeholder:
 
    ```ini title="runtime.env"
    POSTGRES_DSN=postgres://openrum:REPLACE_PASSWORD@postgres.example:5432/openrum?sslmode=require
    CLICKHOUSE_DSN=clickhouse://openrum:REPLACE_PASSWORD@clickhouse.example:9000/openrum
-   BOOTSTRAP_TOKEN=REPLACE_WITH_GENERATED_TOKEN
+   # Optional: setting OPENRUM_MASTER_KEY automatically enables Console-managed encrypted credentials.
+   OPENRUM_MASTER_KEY=REPLACE_WITH_32_BYTE_BASE64_KEY
    ```
 
    URL-encode special characters in connection credentials. Match the ClickHouse port and TLS parameters to the database configuration. Create the Secret from the file, then delete the file, because it contains real credentials and must never be committed:
@@ -70,22 +71,26 @@ Complete [Deployment preparation](/docs/getting-started/production-deployment/) 
      --cert=/path/to/certificate-chain.pem --key=/path/to/private-key.pem
    ```
 
-   **Success:** Both `openrum-runtime` and `openrum-tls` exist. Keep the bootstrap token available for the first administrator setup.
+   **Success:** Both `openrum-runtime` and `openrum-tls` exist.
 
 1. ## Write deployment values
 
-   Create `values.production.yaml`:
+   Create `values.production.yaml` (see `deploy/helm/openrum/values.minimal.yaml` in the repository for the minimal template):
 
    ```yaml title="values.production.yaml"
    config:
-     appEnv: production
-     publicBaseURL: https://rum.example.com
      existingSecret: openrum-runtime
      kafkaBrokers: kafka-0:9092,kafka-1:9092,kafka-2:9092
-     kafkaEventTopic: rum-events-v1
-     kafkaRetentionDuration: 168h
      # Replace with the actual Ingress proxy range you operate.
      ingestTrustedProxies: "10.42.0.0/16"
+
+   # Optional: idempotently create rum-events-v1 and rum-events-v1.dlq on first install
+   # when your Kafka cluster accepts in-cluster topic creation without custom client auth.
+   # kafkaInit:
+   #   enabled: true
+   #   partitions: 12
+   #   replicationFactor: 3
+   #   minInsyncReplicas: 2
 
    # The chart runs its own Redis by default. To use yours instead:
    # redis:
@@ -107,7 +112,7 @@ Complete [Deployment preparation](/docs/getting-started/production-deployment/) 
    #   tag: alpha-deploy-001
    ```
 
-   - `publicBaseURL` and `host`: the domain browsers actually visit; production requires HTTPS.
+   - `ingress.host`: the domain browsers actually visit. When `config.publicBaseURL` is left empty and `ingress.enabled` is `true`, the chart automatically derives `PUBLIC_BASE_URL` as `https://<ingress.host>`.
    - Kafka address, and Redis address if you use your own: endpoints reachable from Pods, not your development machine's `localhost`. The bundled Redis is a single instance; see [Redis: bundled or external](/docs/self-hosting/kubernetes/#redis-bundled-or-external).
    - `ingestTrustedProxies`: only proxy ranges you operate, allowing rate limits to identify the real caller IP.
    - `className`: your installed Ingress controller.

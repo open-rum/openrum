@@ -1,16 +1,98 @@
 ---
 title: 前置已有反向代理
-description: 将 OpenRUM 部署在已有 Nginx、Caddy、云 SLB/ALB 或 Cloudflare 之后，正确配置路由、限流、Source Map 上传与 HTTPS 登录。
+description: 将 OpenRUM 部署在已有 Nginx、Caddy、云 SLB/ALB 或 Cloudflare 之后，正确配置单端口接入、路由、限流、Source Map 上传与 HTTPS 登录。
 appliesTo: Alpha
 ---
 
 import { Aside, CardGrid, LinkCard, TabItem, Tabs } from "@astrojs/starlight/components";
 
-许多生产环境已经在公司统一的 Nginx、Caddy、云负载均衡（SLB / ALB / NLB）或 Cloudflare 边缘层终止了 TLS。只要满足四个条件，OpenRUM 就能稳定运行在已有反向代理之后：四条 URL 前缀准确路由到对应上游、上传体积与超时满足 Source Map 分片要求、可信代理 CIDR 与真实转发链一致，以及 `PUBLIC_BASE_URL` 与浏览器访问的 HTTPS 来源完全一致。
+许多生产环境已经在公司统一的 Nginx、Caddy、云负载均衡（SLB / ALB / NLB）或 Cloudflare 边缘层终止了 TLS。只要满足四个条件，OpenRUM 就能稳定运行在已有反向代理之后：全部四条前缀准确送达上游、上传体积与超时满足 Source Map 分片要求、可信代理 CIDR 与真实转发链一致，以及 `PUBLIC_BASE_URL` 与浏览器访问的 HTTPS 来源完全一致。
 
-## 必需的路由与上传限制
+## 单机 Docker 单端口反代模式（推荐）
 
-OpenRUM 之前的每一层代理都必须在同一个来源（Origin）下转发以下四条前缀：
+单机 Docker Compose 部署推荐使用 `production.external-proxy.yml`，外置反向代理只需配置**一条上游**（`http://127.0.0.1:8080`）。该覆盖文件会自动禁用内置 Caddy（`edge`），将已整合 `/api/`、`/sdk/`、`/ingest/`、`/` 四条路由的 `web` 网关仅绑定到 `127.0.0.1:${OPENRUM_HTTP_PORT:-8080}`，为 `web` 分配固定私网 IP（`172.30.77.11`），并将其自动拼入 `INGEST_TRUSTED_PROXIES`。
+
+1. 使用外置反代模式生成 `.env.production`（若外层还有 Cloudflare 或云负载均衡，请把对应网段一并写入 `--trusted-proxies`）：
+
+   ```sh
+   ./init.sh --domain rum.example.com --proxy external --trusted-proxies 127.0.0.1
+   ```
+
+2. 使用外置反代覆盖文件启动 OpenRUM：
+
+   ```sh
+   docker compose --env-file .env.production \
+     -f production.compose.yml -f production.external-proxy.yml up -d --wait
+   ```
+
+3. 在外置反向代理中将 `https://rum.example.com` 的全部流量转发到 `http://127.0.0.1:8080`：
+
+<Tabs>
+  <TabItem label="Nginx（单端口）">
+
+```nginx
+server {
+    listen 443 ssl http2;
+    server_name rum.example.com;
+
+    ssl_certificate     /etc/nginx/certs/rum.example.com.pem;
+    ssl_certificate_key /etc/nginx/certs/rum.example.com.key;
+
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+
+    # 允许通过 /api/ 进行 8 MiB Source Map 分片上传。
+    location ^~ /api/ {
+        client_max_body_size 16m;
+        proxy_request_buffering off;
+        proxy_read_timeout 120s;
+        proxy_send_timeout 120s;
+        proxy_pass http://127.0.0.1:8080;
+    }
+
+    location / {
+        client_max_body_size 2m;
+        proxy_pass http://127.0.0.1:8080;
+    }
+}
+```
+
+  </TabItem>
+  <TabItem label="Caddy（单端口）">
+
+```text
+rum.example.com {
+    encode zstd gzip
+
+    handle /api/* {
+        request_body {
+            max_size 16MB
+        }
+        reverse_proxy 127.0.0.1:8080 {
+            transport http {
+                response_header_timeout 120s
+            }
+        }
+    }
+
+    handle {
+        reverse_proxy 127.0.0.1:8080
+    }
+}
+```
+
+  </TabItem>
+</Tabs>
+
+请勿剥离 `Origin`、`Cookie`、`X-OpenRUM-Key`、`X-OpenRUM-Upload-Token` 或 `X-CSRF-Token` 请求头。
+
+## 直连多上游路由（高级）
+
+如果你需要由外置代理直接分别转发至 `api`、`ingest` 与 `web`（例如 Kubernetes Ingress 或自定义多端口拆分拓扑），边缘代理必须在同一来源下转发以下四条前缀：
 
 | 路径前缀 | 上游服务 | 请求体上限与超时说明 |
 | --- | --- | --- |
@@ -19,12 +101,8 @@ OpenRUM 之前的每一层代理都必须在同一个来源（Origin）下转发
 | `/ingest/*` | `ingest:8081` | Browser SDK 事件上报入口（`POST /ingest/v1/envelope`）；`2m` 请求体上限即可 |
 | `/` | `web:8080` | Console 静态资源与 SPA 回退 |
 
-请勿剥离 `Origin`、`Cookie`、`X-OpenRUM-Key`、`X-OpenRUM-Upload-Token`、`X-OpenRUM-CSRF` 或 `X-OpenRUM-Bootstrap-Token` 请求头。
-
-## 参考代理配置模板
-
 <Tabs>
-  <TabItem label="Nginx">
+  <TabItem label="Nginx（多上游）">
 
 ```nginx
 upstream openrum_api {
@@ -86,7 +164,7 @@ server {
 ```
 
   </TabItem>
-  <TabItem label="Caddy">
+  <TabItem label="Caddy（多上游）">
 
 ```text
 rum.example.com {
@@ -133,8 +211,8 @@ OpenRUM 绝不会盲信客户端提交的转发头——否则任何调用方都
 
 Ingest 在计算单 IP 限流时，会**从右向左**遍历 `X-Forwarded-For`，跳过所有命中 `INGEST_TRUSTED_PROXIES` 的代理跳点：
 
-- **单跳代理**（外部 Nginx / Caddy / SLB → `ingest`）：填入该代理的来源 IP 或网段 CIDR。
-- **多跳代理链路**（例如 Cloudflare → 云 SLB → 内置 Caddy → `ingest`）：用逗号分隔填入链路中的**每一层可信代理**，例如：
+- **单机 Docker 单端口模式（`production.external-proxy.yml`）：** 系统会自动将 `OPENRUM_WEB_IP`（`172.30.77.11`）拼在最前面。只需在 `.env.production` 中把外层宿主机代理 / 云 SLB / CDN 网段填入 `INGEST_TRUSTED_PROXIES`（例如 `127.0.0.1` 或 `10.0.0.0/8,173.245.48.0/20`）。
+- **多上游直连或 Kubernetes：** 用逗号分隔填入链路中的**每一层可信代理**，例如：
 
 ```sh
 INGEST_TRUSTED_PROXIES=172.30.77.10,10.0.0.0/8,173.245.48.0/20
@@ -147,7 +225,7 @@ INGEST_TRUSTED_PROXIES=172.30.77.10,10.0.0.0/8,173.245.48.0/20
 与 `INGEST_TRUSTED_PROXIES` 不同，国家头信任列表只校验与 `ingest` 建立 **直接 TCP 连接的对端地址**（`remoteAddr`）：
 
 - 只有在最外层边缘代理会覆盖或清除客户端伪造值时，才设置 `GEO_COUNTRY_HEADER`（例如 `CF-IPCountry` 或 `X-Geo-Country`）。
-- 将 `GEO_TRUSTED_PROXIES` 设为直接连接 `ingest` 的那一跳代理的 IP 或 CIDR（例如单机生产中内置 Caddy 的 `172.30.77.10`，或 Kubernetes 中 Ingress Controller Pod 网段）。
+- 将 `GEO_TRUSTED_PROXIES` 设为直接连接 `ingest` 的那一跳代理的 IP 或 CIDR（例如单端口 `production.external-proxy.yml` 模式中由 `web` 转发时为 `172.30.77.11`，内置 Caddy 模式为 `172.30.77.10`，Kubernetes 中为 Ingress Controller Pod 网段）。
 
 ## `APP_ENV=production` 下的 HTTPS、Secure Cookie 与同源 CSRF
 
@@ -162,7 +240,7 @@ INGEST_TRUSTED_PROXIES=172.30.77.10,10.0.0.0/8,173.245.48.0/20
 - **Cloudflare SSL/TLS 模式：** 使用 **Full (strict)** 配合有效源站证书（或 Cloudflare Origin CA）；不要使用 **Flexible**，否则回源走 HTTP 会引发重定向循环或 HTTPS 校验异常。
 - **Cloudflare / CDN 缓存策略：** `/api/*` 与 `/ingest/*` 必须绕过缓存；`/sdk/*` 以及带内容哈希的 `/assets/*` 静态资源可以安全缓存。
 - **云 SLB / ALB 超时与包体上限：** 确认监听器在 `/api/*` 上允许至少 `16 MiB` 请求体，且读写超时不少于 `120 秒`，避免 Source Map 分片上传被截断。
-- **单机 Docker 接入已有代理：** 可以通过 Compose override 文件让内置 Caddy 仅监听本机/内网端口，并把外层代理 CIDR 写入 `INGEST_TRUSTED_PROXIES`；也可以通过 Compose override 将 `api`（`8080`）、`ingest`（`8081`）和 `web`（`8080`）仅暴露在 `127.0.0.1`，由宿主机 Nginx/Caddy 直接代理。切勿将后端或数据库端口暴露在 `0.0.0.0`。
+- **切勿在 `0.0.0.0` 暴露后端或数据库端口：** `production.external-proxy.yml` 仅绑定 `127.0.0.1:8080`，PostgreSQL、ClickHouse、Kafka 与 Redis 均隔离在私有 `data` 网络中。
 
 <Aside type="caution" title="上线前务必验证真实客户端 IP 解析">
   配置 `INGEST_TRUSTED_PROXIES` 后，请从两个不同来源网络发送测试上报，确认 Ingest 指标与日志没有把所有流量都归属到负载均衡 IP。

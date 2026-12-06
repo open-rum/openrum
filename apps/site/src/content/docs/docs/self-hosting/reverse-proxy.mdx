@@ -6,11 +6,93 @@ appliesTo: Alpha
 
 import { Aside, CardGrid, LinkCard, TabItem, Tabs } from "@astrojs/starlight/components";
 
-Many production environments already terminate TLS at a company Nginx, Caddy, cloud load balancer (ALB / SLB / NLB) or Cloudflare edge. OpenRUM works behind an existing proxy as long as four requirements hold: all four URL prefixes reach the right upstream, upload size and timeout limits allow Source Map parts, trusted proxy CIDRs match the real hop chain, and `PUBLIC_BASE_URL` matches the HTTPS origin browsers see.
+Many production environments already terminate TLS at a company Nginx, Caddy, cloud load balancer (ALB / SLB / NLB) or Cloudflare edge. OpenRUM works behind an existing proxy as long as all four prefixes reach the right upstream, upload size and timeout limits allow Source Map parts, trusted proxy CIDRs match the real hop chain, and `PUBLIC_BASE_URL` matches the HTTPS origin browsers see.
 
-## Required routes and upload limits
+## Single-port mode for single-host Docker (recommended)
 
-Every edge layer in front of OpenRUM must forward four prefixes on the same origin:
+For single-host Docker Compose deployments, use `production.external-proxy.yml` so your external reverse proxy only needs **one upstream** (`http://127.0.0.1:8080`). The override disables the bundled Caddy container (`edge`), binds the unified `web` gateway (which already routes `/api/`, `/sdk/`, `/ingest/`, and `/`) to `127.0.0.1:${OPENRUM_HTTP_PORT:-8080}`, assigns `web` a fixed IP (`172.30.77.11`), and automatically prepends that IP to `INGEST_TRUSTED_PROXIES`.
+
+1. Generate `.env.production` for external proxy mode (add `--trusted-proxies` if another hop such as Cloudflare or a cloud LB sits in front of your host proxy):
+
+   ```sh
+   ./init.sh --domain rum.example.com --proxy external --trusted-proxies 127.0.0.1
+   ```
+
+2. Start OpenRUM with the external-proxy override:
+
+   ```sh
+   docker compose --env-file .env.production \
+     -f production.compose.yml -f production.external-proxy.yml up -d --wait
+   ```
+
+3. Forward all traffic for `https://rum.example.com` to `http://127.0.0.1:8080`:
+
+<Tabs>
+  <TabItem label="Nginx (single port)">
+
+```nginx
+server {
+    listen 443 ssl http2;
+    server_name rum.example.com;
+
+    ssl_certificate     /etc/nginx/certs/rum.example.com.pem;
+    ssl_certificate_key /etc/nginx/certs/rum.example.com.key;
+
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+
+    # Allow 8 MiB Source Map multipart uploads through /api/.
+    location ^~ /api/ {
+        client_max_body_size 16m;
+        proxy_request_buffering off;
+        proxy_read_timeout 120s;
+        proxy_send_timeout 120s;
+        proxy_pass http://127.0.0.1:8080;
+    }
+
+    location / {
+        client_max_body_size 2m;
+        proxy_pass http://127.0.0.1:8080;
+    }
+}
+```
+
+  </TabItem>
+  <TabItem label="Caddy (single port)">
+
+```text
+rum.example.com {
+    encode zstd gzip
+
+    handle /api/* {
+        request_body {
+            max_size 16MB
+        }
+        reverse_proxy 127.0.0.1:8080 {
+            transport http {
+                response_header_timeout 120s
+            }
+        }
+    }
+
+    handle {
+        reverse_proxy 127.0.0.1:8080
+    }
+}
+```
+
+  </TabItem>
+</Tabs>
+
+Do not strip `Origin`, `Cookie`, `X-OpenRUM-Key`, `X-OpenRUM-Upload-Token`, or `X-CSRF-Token` headers.
+
+## Direct multi-upstream routing (advanced)
+
+If you route directly to `api`, `ingest`, and `web` (for example in Kubernetes Ingress or a custom multi-port topology), every edge layer must forward four prefixes on the same origin:
 
 | Path prefix | Upstream | Body limit & timeout notes |
 | --- | --- | --- |
@@ -19,12 +101,8 @@ Every edge layer in front of OpenRUM must forward four prefixes on the same orig
 | `/ingest/*` | `ingest:8081` | Browser SDK event intake (`POST /ingest/v1/envelope`); `2m` body cap is ample |
 | `/` | `web:8080` | Console static assets and SPA fallback |
 
-Do not strip `Origin`, `Cookie`, `X-OpenRUM-Key`, `X-OpenRUM-Upload-Token`, `X-OpenRUM-CSRF` or `X-OpenRUM-Bootstrap-Token` headers.
-
-## Reference proxy templates
-
 <Tabs>
-  <TabItem label="Nginx">
+  <TabItem label="Nginx (multi-upstream)">
 
 ```nginx
 upstream openrum_api {
@@ -86,7 +164,7 @@ server {
 ```
 
   </TabItem>
-  <TabItem label="Caddy">
+  <TabItem label="Caddy (multi-upstream)">
 
 ```text
 rum.example.com {
@@ -133,8 +211,8 @@ OpenRUM never trusts client-supplied forwarding headers blindly—doing so would
 
 Ingest evaluates per-IP rate limits by walking `X-Forwarded-For` from **right to left** and skipping every hop whose IP matches `INGEST_TRUSTED_PROXIES`.
 
-- **Single proxy hop** (external Nginx/Caddy/SLB → `ingest`): include the proxy's source IP or subnet CIDR.
-- **Multi-hop proxy chain** (for example Cloudflare → cloud SLB → bundled Caddy → `ingest`): include **every trusted hop** as a comma-separated list, for example:
+- **Single-port Docker (`production.external-proxy.yml`):** `OPENRUM_WEB_IP` (`172.30.77.11`) is prepended automatically. Set `INGEST_TRUSTED_PROXIES` in `.env.production` to your host proxy / cloud LB / CDN CIDRs (for example `127.0.0.1` or `10.0.0.0/8,173.245.48.0/20`).
+- **Direct multi-upstream or Kubernetes:** list **every trusted hop** as a comma-separated list, for example:
 
 ```sh
 INGEST_TRUSTED_PROXIES=172.30.77.10,10.0.0.0/8,173.245.48.0/20
@@ -147,7 +225,7 @@ If any intermediate proxy is missing from `INGEST_TRUSTED_PROXIES`, Ingest stops
 Unlike `INGEST_TRUSTED_PROXIES`, country-header trust checks only the **direct TCP peer** (`remoteAddr`) that connects to `ingest`:
 
 - Only set `GEO_COUNTRY_HEADER` (for example `CF-IPCountry` or `X-Geo-Country`) when your outermost proxy overwrites or strips any client-supplied value of that header.
-- Set `GEO_TRUSTED_PROXIES` to the IP or CIDR of the proxy that opens the TCP connection directly to `ingest` (for example `172.30.77.10` when bundled Caddy sits directly in front of `ingest`, or your Ingress controller pod CIDR in Kubernetes).
+- Set `GEO_TRUSTED_PROXIES` to the IP or CIDR of the proxy that opens the TCP connection directly to `ingest` (for example `172.30.77.11` in single-port `production.external-proxy.yml` mode when your outer proxy preserves the trusted header, `172.30.77.10` with bundled Caddy, or your Ingress controller pod CIDR in Kubernetes).
 
 ## HTTPS, Secure cookies and CSRF under `APP_ENV=production`
 
@@ -162,7 +240,7 @@ When `APP_ENV=production`:
 - **Cloudflare SSL/TLS mode:** use **Full (strict)** with a valid origin certificate (or Cloudflare Origin CA). Avoid **Flexible**, which talks HTTP to the origin and triggers redirect loops or broken HTTPS checks.
 - **Cloudflare / CDN caching:** bypass caching on `/api/*` and `/ingest/*`; `/sdk/*` and fingerprinted Console assets under `/assets/*` are safe to cache.
 - **Cloud SLB / ALB timeouts and body limits:** confirm the listener allows at least `16 MiB` request bodies on `/api/*` and an idle/read timeout of at least `120 s` for Source Map multipart uploads.
-- **Single-host Docker with an external proxy:** either keep bundled Caddy bound to localhost/private ports via a Compose override file and add your external proxy CIDRs to `INGEST_TRUSTED_PROXIES`, or publish `api` (`8080`), `ingest` (`8081`) and `web` (`8080`) on `127.0.0.1` only via a Compose override file and proxy directly from your host Nginx/Caddy. Never publish backend or database ports on `0.0.0.0`.
+- **Never publish backend or database ports on `0.0.0.0`:** `production.external-proxy.yml` binds only `127.0.0.1:8080`; keep PostgreSQL, ClickHouse, Kafka, and Redis on the private `data` network.
 
 <Aside type="caution" title="Verify rate-limit client IP extraction before launch">
   After configuring `INGEST_TRUSTED_PROXIES`, send test envelopes from two different networks and

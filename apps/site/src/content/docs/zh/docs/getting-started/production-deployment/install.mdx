@@ -38,18 +38,19 @@ import { Steps, Aside, LinkCard } from "@astrojs/starlight/components";
 
 1. ## 创建运行时 Secret 和 HTTPS 证书
 
-   先生成首次初始化使用的 Token，并保存在团队的密码管理器中：
+   如果希望直接在控制台配置 SMTP 邮件、Source Map 对象存储、告警通知渠道或 OAuth/OIDC/LDAP 外部登录，可先生成一个 32 字节 Base64 主密钥（并在 PostgreSQL 之外妥善备份）：
 
    ```sh
-   openssl rand -hex 32
+   openssl rand -base64 32
    ```
 
-   把三个值放进一个私有文件，并替换所有占位值：
+   把数据库连接（及可选的 `OPENRUM_MASTER_KEY`）放进一个私有文件，并替换所有占位值：
 
    ```ini title="runtime.env"
    POSTGRES_DSN=postgres://openrum:REPLACE_PASSWORD@postgres.example:5432/openrum?sslmode=require
    CLICKHOUSE_DSN=clickhouse://openrum:REPLACE_PASSWORD@clickhouse.example:9000/openrum
-   BOOTSTRAP_TOKEN=REPLACE_WITH_GENERATED_TOKEN
+   # 可选：放入 OPENRUM_MASTER_KEY 后，控制台加密托管凭据会自动启用。
+   OPENRUM_MASTER_KEY=REPLACE_WITH_32_BYTE_BASE64_KEY
    ```
 
    数据库连接中的特殊字符需要 URL 编码；ClickHouse 的端口和 TLS 参数必须与数据库实际配置一致。用这个文件创建 Secret，然后删除文件，因为里面是真实凭据，绝不能提交到 Git：
@@ -68,22 +69,25 @@ import { Steps, Aside, LinkCard } from "@astrojs/starlight/components";
      --cert=/path/to/certificate-chain.pem --key=/path/to/private-key.pem
    ```
 
-   **完成标志：** `openrum-runtime`、`openrum-tls` 都存在。首次初始化 Token 已保存，后续会在创建管理员时使用。
+   **完成标志：** `openrum-runtime` 与 `openrum-tls` 都已创建。
 
 1. ## 填写部署配置
 
-   创建 `values.production.yaml`：
+   创建 `values.production.yaml`（仓库中的 `deploy/helm/openrum/values.minimal.yaml` 提供了精简模板）：
 
    ```yaml title="values.production.yaml"
    config:
-     appEnv: production
-     publicBaseURL: https://rum.example.com
      existingSecret: openrum-runtime
      kafkaBrokers: kafka-0:9092,kafka-1:9092,kafka-2:9092
-     kafkaEventTopic: rum-events-v1
-     kafkaRetentionDuration: 168h
      # 替换为你实际管理的 Ingress 代理地址段。
      ingestTrustedProxies: "10.42.0.0/16"
+
+   # 可选：若集群内 Kafka 无需额外客户端认证配置，可开启首次安装自动幂等创建 Topic。
+   # kafkaInit:
+   #   enabled: true
+   #   partitions: 12
+   #   replicationFactor: 3
+   #   minInsyncReplicas: 2
 
    # Chart 默认自带 Redis。要使用你自己的 Redis：
    # redis:
@@ -105,7 +109,7 @@ import { Steps, Aside, LinkCard } from "@astrojs/starlight/components";
    #   tag: alpha-deploy-001
    ```
 
-   - `publicBaseURL` 和 `host`：浏览器真正访问的域名；生产要求 HTTPS。
+   - `ingress.host`：浏览器真正访问的域名。当 `config.publicBaseURL` 留空且开启 `ingress.enabled` 时，Chart 会自动推导出 `PUBLIC_BASE_URL=https://<ingress.host>`。
    - Kafka 地址，以及使用自己的 Redis 时的 Redis 地址：Pod 实际可访问的端点，不是开发机的 `localhost`。自带 Redis 是单实例，见 [Redis：自带或外部](/zh/docs/self-hosting/kubernetes/#redis自带或外部)。
    - `ingestTrustedProxies`：只填自己管理的代理地址段，让限流能识别真实客户端 IP。
    - `className`：与你安装的 Ingress Controller 一致。

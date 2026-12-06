@@ -45,7 +45,7 @@ The channel list and **Notification history** show short delivery error codes wh
 | **IP not in allowlist** | Add the outbound IP address of your OpenRUM worker to the bot's IP allowlist |
 | **Rate limited** | Feishu caps each bot at 100 messages/minute; OpenRUM retries automatically, and you should lengthen rule cooldown periods or consolidate noisy rules |
 | **Unsafe URL** | The Feishu channel accepts only official Feishu (`open.feishu.cn`) and Lark (`open.larksuite.com`) bot hosts |
-| **Master key not configured** | Ensure the worker has `OPENRUM_ALLOW_MANAGED_SECRETS` and `OPENRUM_MASTER_KEY` configured to decrypt channel secrets |
+| **Master key not configured** | Ensure the worker has `OPENRUM_MASTER_KEY` configured (and not disabled via `OPENRUM_ALLOW_MANAGED_SECRETS=false`) to decrypt channel secrets |
 
 ## Next steps
 

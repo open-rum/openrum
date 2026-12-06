@@ -6,7 +6,7 @@ appliesTo: Alpha
 
 import { Steps, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-Complete [Install services](/docs/getting-started/production-deployment/install/), confirm service readiness and have the bootstrap token ready.
+Complete [Install services](/docs/getting-started/production-deployment/install/) and confirm that all services are ready.
 
 <Steps>
 
@@ -17,10 +17,9 @@ Complete [Install services](/docs/getting-started/production-deployment/install/
    1. Organization name.
    2. Administrator display name and work email.
    3. A password of at least 8 characters including an upper-case letter, a lower-case letter and a symbol, and its confirmation.
-   4. The Bootstrap Token saved in the credentials step (shown only when `BOOTSTRAP_TOKEN` is configured on the server).
-   5. Submit the initialization form, then configure optional instance settings (email service, object storage, authentication and data retention) or skip directly to the Console. Email service comes first so you can recover forgotten passwords later; if SMTP is already configured in environment variables or Helm values, the wizard skips that step automatically.
+   4. Submit the initialization form, then configure optional instance settings (email service, object storage, authentication and data retention) or skip directly to the Console. Email service comes first so you can recover forgotten passwords later; if SMTP is already configured in environment variables or Helm values, the wizard skips that step automatically.
 
-   Helm production deployment does not seed local demo accounts. This entry closes after initialization; use the created account for subsequent logins. If the Instance is already initialized, sign in with an existing administrator account.
+   Helm production deployment does not seed local demo accounts. This entry closes permanently once the first administrator is created (further requests return `409 ALREADY_INITIALIZED`); use the created account for subsequent logins. If the Instance is already initialized, sign in with an existing administrator account.
 
    **Success:** You are signed into the Console and can access your Organization.
 
@@ -71,4 +70,4 @@ Pick what your Instance needs next. None of it blocks the first events.
   />
 </CardGrid>
 
-To save credentials for notification channels, object storage, SMTP email, or external authentication providers (OAuth, OIDC, LDAP) in the Console instead of the runtime Secret, add `OPENRUM_MASTER_KEY` to the Secret and set `config.managedSecrets.enabled: true`. Generate the key with `openssl rand -base64 32` and back it up securely outside PostgreSQL. For resources, scaling and network details, see the [Kubernetes and Helm reference](/docs/self-hosting/kubernetes/).
+To save credentials for notification channels, object storage, SMTP email, or external authentication providers (OAuth, OIDC, LDAP) in the Console instead of the runtime Secret, add `OPENRUM_MASTER_KEY` to the Secret (managed secrets enable automatically whenever a valid key is present). Generate the key with `openssl rand -base64 32` and back it up securely outside PostgreSQL. For resources, scaling and network details, see the [Kubernetes and Helm reference](/docs/self-hosting/kubernetes/).

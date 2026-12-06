@@ -6,42 +6,44 @@ appliesTo: Alpha
 
 import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-单机部署从 `deploy/compose/.env.production` 读取配置，这个文件在[部署第 2 步](/zh/docs/self-hosting/docker-production/)中由 `.env.production.example` 复制而来。**必填**项为空时 Compose 会拒绝启动；其他变量都有这里列出的默认值，在你测量到需要调整之前保持默认即可。
+单机部署从 `.env.production` 读取配置，该文件由[部署第 2 步](/zh/docs/self-hosting/docker-production/)中的 `./init.sh` 自动生成（或从 `.env.production.example` 复制）。只有文件顶部的核心变量需要填写，其余高级配置均为可选并带有合理默认值。
 
-启动或修改后，先校验配置语法和必填项：
+修改 `.env.production` 后，在 Compose 目录下先校验配置语法和必填项：
 
 ```sh
-docker compose --env-file deploy/compose/.env.production \
-  -f deploy/compose/production.compose.yml config --quiet
+docker compose --env-file .env.production -f production.compose.yml config --quiet
 ```
 
 <Aside type="caution" title="保管好这个文件">
-  `.env.production` 包含数据库密码、初始化令牌，以及可选的 SMTP 密码、对象存储密钥和托管凭证主密钥。保持 `chmod 600`，不要提交到 Git，也不要放进未加密的共享备份里。每个密钥都单独用 `openssl rand -hex 24` 生成：十六进制可以避免 PostgreSQL 和 ClickHouse 连接串里的 URL 转义问题。
+  `.env.production` 包含数据库密码、`OPENRUM_MASTER_KEY` 以及任何可选的部署级 SMTP 或对象存储凭据。保持 `chmod 600`，不要提交到 Git，并立即离线加密备份。数据库密码建议用 `openssl rand -hex 24` 生成（十六进制可避免 PostgreSQL 和 ClickHouse DSN 中的 URL 转义问题），`OPENRUM_MASTER_KEY` 用 `openssl rand -base64 32` 生成。
 </Aside>
 
-## 必填
+## 核心配置
 
-| 变量                  | 默认值                     | 作用                                                                                                                                                                                    |
-| --------------------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `OPENRUM_DOMAIN`      | 无                         | 这台主机的公网域名，**不要带 `https://` 或路径**（例如 `rum.example.com`）。Caddy 为它自动签发 HTTPS，OpenRUM 把 `https://<域名>` 作为公开基础地址。域名必须解析到这台主机。             |
-| `OPENRUM_IMAGE`       | `openrum-production:local` | 应用镜像标签，API、Ingest、Consumer、Worker、Web 和迁移共用它。模板默认值仅作占位，生产环境应设为固定版本，例如拉取官方镜像 `ghcr.io/open-rum/openrum:0.2.0` 或本地构建的发行标签。      |
-| `POSTGRES_PASSWORD`   | 无                         | OpenRUM 使用的 PostgreSQL 账号密码。                                                                                                                                                    |
-| `CLICKHOUSE_PASSWORD` | 无                         | OpenRUM 使用的 ClickHouse 账号密码。                                                                                                                                                    |
-| `BOOTSTRAP_TOKEN`     | 无                         | 在 `https://<域名>/setup` 创建第一个管理员时用来证明你有权限。第一个用户创建后，初始化页面就会关闭。                                                                                    |
+| 变量                  | 默认值                           | 作用                                                                                                                                                                           |
+| --------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `OPENRUM_DOMAIN`      | 无（必填）                       | 这台主机的公网域名，**不要带 `https://` 或路径**（例如 `rum.example.com`）。Caddy 为它自动签发 HTTPS，OpenRUM 将 `https://<域名>` 作为公开基础地址。                           |
+| `OPENRUM_IMAGE`       | `ghcr.io/open-rum/openrum:0.2.0` | API、Ingest、Consumer、Worker、Web 与迁移共用的镜像标签。默认指向官方发行镜像；若配合 `production.build.yml` 从源码构建，可改为本地标签（例如 `openrum-production:0.2.0`）。 |
+| `POSTGRES_PASSWORD`   | 无（必填）                       | OpenRUM 使用的 PostgreSQL 账号密码，由 `./init.sh` 自动生成。                                                                                                                  |
+| `CLICKHOUSE_PASSWORD` | 无（必填）                       | OpenRUM 使用的 ClickHouse 账号密码，由 `./init.sh` 自动生成。                                                                                                                  |
+| `OPENRUM_MASTER_KEY`  | 空（`./init.sh` 自动生成）       | 恰好 32 字节随机数据的 Base64（`openssl rand -base64 32`）。填写后即自动启用控制台加密托管凭据（SMTP、对象存储、告警渠道、OAuth/OIDC/LDAP），主密钥不存入 PostgreSQL。          |
 
-两个数据库密码要在第一次启动前设置好，之后视为固定。以后更换它们是数据库层面的操作，不是改这个文件。
+两个数据库密码要在第一次启动前确定，之后视为固定。以后更换它们是数据库层面的操作，不是直接修改这个文件。
 
-## 网络
+## 反向代理与网络
 
-| 变量                     | 默认值                                | 作用                                                                                                                                               |
-| ------------------------ | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `OPENRUM_EDGE_SUBNET`    | `172.30.77.0/24`                      | Caddy 和应用共用的私有 Docker 子网。                                                                                                               |
-| `OPENRUM_EDGE_IP`        | `172.30.77.10`                        | Caddy 在该子网里的固定地址。                                                                                                                       |
-| `INGEST_TRUSTED_PROXIES` | `${OPENRUM_EDGE_IP}`（`172.30.77.10`） | 以逗号分隔的代理 IP 或 CIDR，Ingest 仅信任这些代理转发的 `X-Forwarded-For` 用于限流。留空默认只信任自带 Caddy；前置 Nginx、云 SLB 或 Cloudflare 时需显式覆盖。 |
-| `GEO_COUNTRY_HEADER`     | 空                                    | 可选，由边缘代理注入的国家请求头（如 `CF-IPCountry`）。留空时不解析国家（统一记为 `ZZ`）。                                                         |
-| `GEO_TRUSTED_PROXIES`    | 空                                    | 设置 `GEO_COUNTRY_HEADER` 时必填：直接连接 Ingest 的上游代理 IP 或 CIDR（逗号分隔，例如 `OPENRUM_EDGE_IP` 或宿主机 Nginx）。                       |
+| 变量                     | 默认值                                | 作用                                                                                                                                                                       |
+| ------------------------ | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OPENRUM_PULL_POLICY`    | `missing`                             | OpenRUM 应用镜像拉取策略。`missing` 会在本地缺少镜像时自动拉取一次；使用 `production.build.yml` 时会覆盖为 `never`。                                                        |
+| `OPENRUM_HTTP_PORT`      | `8080`                                | 使用 `production.external-proxy.yml` 时，`web` 统一网关在宿主机回环地址上绑定的端口（`127.0.0.1:<端口>:8080`）。                                                            |
+| `OPENRUM_EDGE_SUBNET`    | `172.30.77.0/24`                      | `edge` / `web` 与应用服务共用的私有 Docker 子网。                                                                                                                          |
+| `OPENRUM_EDGE_IP`        | `172.30.77.10`                        | 内置 Caddy（`edge`）在该子网里的固定地址。                                                                                                                                 |
+| `OPENRUM_WEB_IP`         | `172.30.77.11`                        | 外置反代模式（`production.external-proxy.yml`）下 `web` 统一网关的固定地址，会自动拼接到 `INGEST_TRUSTED_PROXIES` 开头。                                                   |
+| `INGEST_TRUSTED_PROXIES` | `${OPENRUM_EDGE_IP}`（`172.30.77.10`） | 逗号分隔的代理 IP 或 CIDR，Ingest 仅信任这些代理转发的 `X-Forwarded-For` 用于限流。使用 `production.external-proxy.yml` 时，会自动在您填写的值前拼入 `OPENRUM_WEB_IP`。    |
+| `GEO_COUNTRY_HEADER`     | 空                                    | 可选，由边缘代理注入的国家请求头（如 `CF-IPCountry`）。留空时不解析国家（统一记为 `ZZ`）。                                                                                 |
+| `GEO_TRUSTED_PROXIES`    | 空                                    | 设置 `GEO_COUNTRY_HEADER` 时必填：直接与 Ingest 建立 TCP 连接的上游代理 IP 或 CIDR（例如 `OPENRUM_EDGE_IP` 或 `OPENRUM_WEB_IP`）。                                        |
 
-`OPENRUM_EDGE_SUBNET` 和 `OPENRUM_EDGE_IP` 需成对修改，且只在默认子网与主机网络冲突时才改。如果 OpenRUM 前置已有外部反向代理、CDN 或云负载均衡，请参考[前置已有反向代理](/zh/docs/self-hosting/reverse-proxy/)。
+只有在默认子网 `172.30.77.0/24` 与主机网络冲突时，才需要成对修改 `OPENRUM_EDGE_SUBNET`、`OPENRUM_EDGE_IP` 与 `OPENRUM_WEB_IP`。如果 OpenRUM 前置已有外部反向代理、CDN 或云负载均衡，请参考[前置已有反向代理](/zh/docs/self-hosting/reverse-proxy/)。
 
 ## 吞吐
 
@@ -62,8 +64,7 @@ docker compose --env-file deploy/compose/.env.production \
 
 ## 磁盘压力保护
 
-ClickHouse 和应用在同一台主机上，所以保护保持开启。它检查 ClickHouse 的剩余磁盘空间，在磁盘写满之前保护主机。
-Console 里会看到什么、如何恢复，见[存储压力](/zh/docs/self-hosting/storage-pressure/)。
+ClickHouse 和应用在同一台主机上，所以保护保持开启。它检查 ClickHouse 的剩余磁盘空间，在磁盘写满之前保护主机。Console 里会看到什么、如何恢复，见[存储压力](/zh/docs/self-hosting/storage-pressure/)。
 
 | 变量                                     | 默认值 | 作用                                                                                |
 | ---------------------------------------- | ------ | ----------------------------------------------------------------------------------- |
@@ -77,45 +78,43 @@ Console 里会看到什么、如何恢复，见[存储压力](/zh/docs/self-host
 
 这几个比例必须保持这个顺序，否则服务会拒绝启动：硬停止 < 严重 ≤ 恢复 < 警告。
 
-## Source Map 存储（可选）
+## 部署级对象存储（可选）
 
-Source Map Artifact 需要对象存储，核心监控不需要。**不用 Source Map 时，这一节的变量都留空。**
-服务商、存储桶和凭证的说明见[配置对象存储](/zh/docs/self-hosting/object-storage-setup/)。
+只要配置了 `OPENRUM_MASTER_KEY`（`./init.sh` 默认已生成），就可以直接在控制台 **系统设置 → 对象存储** 中配置 Source Map 存储。只有需要通过 `.env.production` 声明式锁定对象存储（控制台只读显示）时，才需要填写本节变量。服务商、存储桶和凭证说明见[配置对象存储](/zh/docs/self-hosting/object-storage-setup/)。
 
-| 变量                                         | 默认值 | 作用                                                                                          |
-| -------------------------------------------- | ------ | --------------------------------------------------------------------------------------------- |
-| `OBJECT_STORAGE_PROVIDER`                    | 空     | `oss` 表示阿里云 OSS，`s3` 表示 Amazon S3 及兼容服务。                                        |
-| `OBJECT_STORAGE_ENDPOINT`                    | 空     | 自定义端点，用于 MinIO、R2、Ceph 等 S3 兼容服务。                                             |
-| `OBJECT_STORAGE_BUCKET`                      | 空     | 存放 Artifact 的存储桶，保持私有。                                                            |
-| `OBJECT_STORAGE_REGION`                      | 空     | 存储桶所在的服务商地域。                                                                      |
-| `OBJECT_STORAGE_FORCE_PATH_STYLE`            | 空     | 服务需要路径风格寻址时设为 `true`，部分自建 S3 服务需要。                                     |
-| `OPENRUM_OBJECT_STORAGE_ENDPOINT_ALLOWLIST`  | 空     | 允许作为自定义端点的精确主机名。生产环境的自定义端点必须使用 HTTPS，并出现在这个列表里。      |
-| `OSS_ACCESS_KEY_ID`、`OSS_ACCESS_KEY_SECRET` | 空     | 阿里云的静态凭证。两个要同时设置，或同时不设置。                                              |
-| `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY` | 空     | S3 的静态凭证。两个要同时设置，或同时不设置。                                                 |
-| `AWS_SESSION_TOKEN`                          | 空     | 会话令牌，只在使用 S3 临时凭证时才需要。                                                      |
+| 变量                                         | 默认值 | 作用                                                                                     |
+| -------------------------------------------- | ------ | ---------------------------------------------------------------------------------------- |
+| `OBJECT_STORAGE_PROVIDER`                    | 空     | `oss` 表示阿里云 OSS，`s3` 表示 Amazon S3 及兼容服务。                                   |
+| `OBJECT_STORAGE_ENDPOINT`                    | 空     | 自定义端点，用于 MinIO、R2、Ceph 等 S3 兼容服务。                                        |
+| `OBJECT_STORAGE_BUCKET`                      | 空     | 存放 Artifact 的存储桶，保持私有。                                                       |
+| `OBJECT_STORAGE_REGION`                      | 空     | 存储桶所在的服务商地域。                                                                 |
+| `OBJECT_STORAGE_FORCE_PATH_STYLE`            | 空     | 服务需要路径风格寻址时设为 `true`，部分自建 S3 服务需要。                                |
+| `OPENRUM_OBJECT_STORAGE_ENDPOINT_ALLOWLIST`  | 空     | 允许作为自定义端点的精确主机名。生产环境的自定义端点必须使用 HTTPS，并出现在这个列表里。 |
+| `OSS_ACCESS_KEY_ID`、`OSS_ACCESS_KEY_SECRET` | 空     | 阿里云的静态凭证。两个要同时设置，或同时不设置。                                         |
+| `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY` | 空     | S3 的静态凭证。两个要同时设置，或同时不设置。                                            |
+| `AWS_SESSION_TOKEN`                          | 空     | 会话令牌，只在使用 S3 临时凭证时才需要。                                                 |
 
-## 出站邮件 SMTP（可选）
+## 部署级出站邮件 SMTP（可选）
 
-用于发送成员邀请、密码重置、开放注册邮箱验证和测试邮件。详细说明见[邮件服务](/zh/docs/self-hosting/email/)。将 `SMTP_HOST` 留空时，也可以在启用下方「Console 托管凭证」后直接在控制台 **系统设置 → 邮件服务** 中配置；一旦在此文件设置了 `SMTP_HOST`，控制台页面会以只读方式展示当前环境配置。
+配置了 `OPENRUM_MASTER_KEY` 后，可以直接在控制台 **系统设置 → 邮件服务** 中配置 SMTP。只有需要在 `.env.production` 中锁定邮件服务器时，才需要填写本节变量；详细说明见[邮件服务](/zh/docs/self-hosting/email/)。
 
-| 变量            | 默认值     | 作用                                                                                                   |
-| --------------- | ---------- | ------------------------------------------------------------------------------------------------------ |
-| `SMTP_HOST`     | 空         | SMTP 服务器主机名。留空表示未通过环境变量配置邮件服务。                                                |
-| `SMTP_PORT`     | 依安全模式 | SMTP 端口。可留空以使用对应模式的默认端口（`starttls` 为 `587`，`tls` 为 `465`，`none` 为 `25`）。     |
-| `SMTP_SECURITY` | `starttls` | 传输加密方式：`starttls`、`tls` 或 `none`（无加密且不使用认证凭证）。                                  |
-| `SMTP_USERNAME` | 空         | SMTP 认证用户名。                                                                                      |
-| `SMTP_PASSWORD` | 空         | SMTP 认证密码或应用专用授权码。                                                                        |
-| `SMTP_FROM`     | 空         | 发件人地址，例如 `OpenRUM <noreply@example.com>`。                                                     |
+| 变量            | 默认值     | 作用                                                                                               |
+| --------------- | ---------- | -------------------------------------------------------------------------------------------------- |
+| `SMTP_HOST`     | 空         | SMTP 服务器主机名。留空表示未通过环境变量配置邮件服务。                                            |
+| `SMTP_PORT`     | 依安全模式 | SMTP 端口。可留空以使用对应模式的默认端口（`starttls` 为 `587`，`tls` 为 `465`，`none` 为 `25`）。 |
+| `SMTP_SECURITY` | `starttls` | 传输加密方式：`starttls`、`tls` 或 `none`（无加密且不使用认证凭证）。                              |
+| `SMTP_USERNAME` | 空         | SMTP 认证用户名。                                                                                  |
+| `SMTP_PASSWORD` | 空         | SMTP 认证密码或应用专用授权码。                                                                    |
+| `SMTP_FROM`     | 空         | 发件人地址，例如 `OpenRUM <noreply@example.com>`。                                                 |
 
-## Console 托管凭证（可选）
+## 托管凭证高级选项（可选）
 
-默认情况下，对象存储、邮件服务、告警通知渠道和外部认证提供商（OAuth、OIDC、LDAP）的凭证不会保存在 PostgreSQL 中。想让管理员在 Console 里直接保存它们，就要开启托管凭证。它们加密存放，主密钥保存在数据库之外。
+设置合法的 32 字节 Base64 `OPENRUM_MASTER_KEY` 后，控制台托管加密凭据会自动启用，通常无需设置下方变量：
 
-| 变量                            | 默认值  | 作用                                                                                                                               |
-| ------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `OPENRUM_ALLOW_MANAGED_SECRETS` | `false` | 显式开启由 Console 托管的加密凭证。                                                                                                |
-| `OPENRUM_MASTER_KEY`            | 空      | 开启托管凭证时必填：恰好 32 个随机字节的 Base64。用 `openssl rand -base64 32` 生成，并随 `.env.production` 一起保存在 PostgreSQL 之外。 |
-| `OPENRUM_MASTER_KEY_ID`         | `v1`    | 密钥的标识，轮换密钥时使用。                                                                                                       |
+| 变量                            | 默认值                                       | 作用                                                                                                                     |
+| ------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `OPENRUM_ALLOW_MANAGED_SECRETS` | 自动（设置 `OPENRUM_MASTER_KEY` 时启用）     | 留空表示按主密钥自动启用；设为 `false` 可强制关闭控制台托管（即使提供了主密钥）；设为 `true` 会在缺少主密钥时拒绝启动。 |
+| `OPENRUM_MASTER_KEY_ID`         | `v1`                                         | 与密文一起保存的密钥版本标签，用于密钥轮换。                                                                             |
 
 ## 未由 `production.compose.yml` 透传的变量
 
@@ -124,18 +123,17 @@ Source Map Artifact 需要对象存储，核心监控不需要。**不用 Source
 - **由 Compose 固定或推导的变量：** `APP_ENV`（`production`）、`PUBLIC_BASE_URL`（`https://${OPENRUM_DOMAIN}`）、`POSTGRES_DSN`、`CLICKHOUSE_DSN`、`KAFKA_BROKERS`（`kafka:19092`）、`KAFKA_EVENT_TOPIC`（`rum-events-v1`）、`REDIS_ADDR`（`redis:6379`）、`INGEST_BASE_URL`（`http://ingest:8081/ingest`）、`SHUTDOWN_TIMEOUT`（`45s`）以及各服务的 `*_HTTP_ADDR` 监听地址。
 - **未从 `.env.production` 透传的变量：** 实例级默认保留期（`OPENRUM_DEFAULT_RAW_RETENTION_DAYS`、`OPENRUM_DEFAULT_AGGREGATE_RETENTION_DAYS`、`OPENRUM_DEFAULT_SOURCEMAP_RETENTION_DAYS`——可在 **系统设置 → 数据生命周期** 中调整，或通过 Compose 覆盖文件锁定）以及旧版 `OSS_*` / `OPENRUM_OSS_ENDPOINT_ALLOWLIST` 别名（请使用 `OBJECT_STORAGE_*` 和 `OPENRUM_OBJECT_STORAGE_ENDPOINT_ALLOWLIST`）。
 
-如需覆盖固定或未透传变量而不想改动受版本跟踪的 Compose 文件，可额外传入本地覆盖文件：`-f deploy/compose/production.compose.yml -f deploy/compose/production.override.yml`。
+如需覆盖固定或未透传变量而不想改动受版本跟踪的 Compose 文件，可额外传入本地覆盖文件：`-f production.compose.yml -f production.override.yml`。
 
 ## 应用修改
 
-修改文件后，先运行顶部的 `config --quiet` 检查，再重新执行部署步骤里的 `up -d --wait` 命令：
+修改 `.env.production` 后，先运行顶部的 `config --quiet` 检查，再重新执行 `up -d --wait`：
 
 ```sh
-docker compose --env-file deploy/compose/.env.production \
-  -f deploy/compose/production.compose.yml up -d --wait
+docker compose --env-file .env.production -f production.compose.yml up -d --wait
 ```
 
-Compose 只会重建配置发生变化的服务，其余服务继续运行。其他设置（包括在 Console 里配置的项）见[配置参考](/zh/docs/reference/configuration/)。
+（若使用了 `production.external-proxy.yml` 或 `production.build.yml`，请一并带上对应的 `-f` 参数。）Compose 只会重建配置发生变化的服务，其余服务继续运行。其他设置（包括在 Console 里配置的项）见[配置参考](/zh/docs/reference/configuration/)。
 
 <Aside type="note" title="改用 Kubernetes？">
   Helm Chart 把同样的设置做成了 values，例如 `config.storagePressure`。见 [Helm values 参考](/zh/docs/reference/helm-values/)。

@@ -18,7 +18,7 @@ import { Aside, Steps } from "@astrojs/starlight/components";
 
 1. ## 启用密钥加密托管
 
-   设置 `OPENRUM_ALLOW_MANAGED_SECRETS=true`，并将 `OPENRUM_MASTER_KEY` 设为恰好 32 字节随机值的 Base64。可使用 `openssl rand -base64 32` 生成新密钥。将其存放在部署 Secret 或私有生产 `.env` 文件中，不要提交到源码仓库。备份密钥及其 `OPENRUM_MASTER_KEY_ID`；没有先重新加密已有 Secret 就更换其中任一值，会使原凭据无法解密。修改环境变量后重启 API。未配置有效主密钥时，认证设置页不能启用提供者。
+   将 `OPENRUM_MASTER_KEY` 设为恰好 32 字节随机值的 Base64（提供合法主密钥后即自动启用加密托管，除非显式设置 `OPENRUM_ALLOW_MANAGED_SECRETS=false`）。可使用 `openssl rand -base64 32` 生成新密钥（单机 Docker 的 `./init.sh` 会自动生成）。将其存放在部署 Secret 或私有生产 `.env` 文件中，不要提交到源码仓库。备份密钥及其 `OPENRUM_MASTER_KEY_ID`；没有先重新加密已有 Secret 就更换其中任一值，会使原凭据无法解密。修改环境变量后重启 API。未配置有效主密钥时，认证设置页不能启用提供者。
 
 1. ## 注册回调地址
 

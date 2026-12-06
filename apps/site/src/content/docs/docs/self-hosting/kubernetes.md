@@ -6,14 +6,14 @@ appliesTo: Alpha
 
 The chart, published as `oci://ghcr.io/open-rum/charts/openrum` with its source in `deploy/helm/openrum`, deploys the five OpenRUM workloads — `api`, `ingest`, `consumer`, `worker` and `web` — with rolling updates, health probes, autoscaling and a schema migration hook. For a new Kubernetes Instance, follow the three-step [production deployment](/docs/getting-started/production-deployment/) guide, which is the only place the install procedure is written down. This page is the Chart reference for configuration, security and operation details.
 
-By default it also runs a single Redis instance for the release ([Redis: bundled or external](#redis-bundled-or-external)). It does **not** provision PostgreSQL, ClickHouse or Kafka, create the Kafka topic, issue TLS certificates or create the Secret it reads. Those are prerequisites. Missing the Secret or the two databases fails the install outright; a missing Kafka topic installs cleanly and then drops events at runtime, which is the harder one to notice.
+By default it also runs a single Redis instance for the release ([Redis: bundled or external](#redis-bundled-or-external)). It does **not** provision PostgreSQL, ClickHouse or Kafka, issue TLS certificates or create the Secret it reads. Those are prerequisites. Missing the Secret or the two databases fails the install outright; Kafka topics (`rum-events-v1` and `rum-events-v1.dlq`) must either be created beforehand or enabled via the optional `kafkaInit.enabled: true` `pre-install` hook, because a missing topic installs cleanly and then drops events at runtime.
 
 ## Requirements
 
 The [deployment preparation](/docs/getting-started/production-deployment/) page has the full requirements table. The points that explain this chart's behaviour:
 
 - **PostgreSQL, ClickHouse and Kafka are yours to provide.** The Compose topology is for local development only. Use managed or HA services, and decide whether Redis is bundled or your own. Size them with [Capacity planning](/docs/self-hosting/capacity/) before you take production traffic. See [External dependencies](/docs/self-hosting/dependencies/) for what each one holds.
-- **Create the Kafka topic yourself.** Both the producer and the consumer set `AllowAutoTopicCreation: false`, so a missing topic is a runtime failure rather than a self-healing condition. The default topic name is `rum-events-v1`, and ingest only reports durable acceptance after `acks=all`.
+- **Ensure the Kafka topics exist.** Both the producer and the consumer set `AllowAutoTopicCreation: false`, so a missing topic is a runtime failure rather than a self-healing condition. Create `rum-events-v1` and `rum-events-v1.dlq` yourself, or enable the optional `kafkaInit.enabled: true` `pre-install` hook when your brokers accept in-cluster topic creation without custom client authentication. Ingest only reports durable acceptance after `acks=all`.
 - **Decide on a hostname and a TLS certificate.** `config.appEnv: production` makes every service reject a non-HTTPS `PUBLIC_BASE_URL` at startup, and `ingress.tls` is empty by default; see [Routing and TLS](#routing-and-tls).
 - **Use Kubernetes 1.28 or later.** The chart declares `kubeVersion: ">=1.28.0-0"` and uses `autoscaling/v2` and `policy/v1`, so older clusters are not supported.
 
@@ -29,27 +29,26 @@ To run modified source, build your own image from the repository root, push it a
 
 The chart never creates this Secret; it only references the name in `config.existingSecret` (default `openrum-runtime`). **Create it before `helm install`**, because the migration Job runs as a `pre-install` hook and reads the two DSNs from it. A missing Secret fails the release before any workload is scheduled. The commands are in [Install services](/docs/getting-started/production-deployment/install/); a secret manager such as External Secrets or Sealed Secrets can create it instead, because the chart only needs the name.
 
-Only `POSTGRES_DSN` and `CLICKHOUSE_DSN` are mandatory. Every other key is mounted with `optional: true`, so it can be absent, which is exactly why `BOOTSTRAP_TOKEN` is easy to forget and why [the first administrator](#the-first-administrator) explains what omitting it costs you.
+Only `POSTGRES_DSN` and `CLICKHOUSE_DSN` are mandatory. Every other key is mounted with `optional: true`, so it can be absent.
 
 | Secret key | Required | Purpose |
 | --- | --- | --- |
 | `POSTGRES_DSN` | Yes | Control-plane database |
 | `CLICKHOUSE_DSN` | Yes | Event storage |
-| `BOOTSTRAP_TOKEN` | Strongly recommended | Authorises first-administrator creation |
 | `OSS_ACCESS_KEY_ID`, `OSS_ACCESS_KEY_SECRET` | Only for Alibaba OSS | Source Map Artifact and avatar storage |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` | Only for S3-compatible storage | Source Map Artifact and avatar storage |
 | `SMTP_PASSWORD` | Only with deployment SMTP (`config.smtp.host` + `username`) | Password or app-specific password for outbound SMTP mail |
-| `OPENRUM_MASTER_KEY` | Only with managed secrets | Encrypts Console-managed credentials for notification channels, object storage, SMTP email, and external authentication providers (OAuth, OIDC, LDAP) |
+| `OPENRUM_MASTER_KEY` | Optional (enables Console-managed credentials) | Encrypts Console-managed credentials for notification channels, object storage, SMTP email, and external authentication providers (OAuth, OIDC, LDAP) |
 
 Key names are configurable under `config.secretKeys` if your secret manager imposes its own naming.
 
-`OPENRUM_MASTER_KEY` must be base64 for **exactly 32 bytes**; anything else is rejected at startup rather than ignored. It is only read when `config.managedSecrets.enabled` is `true`, and without it the Console returns `503 MANAGED_SECRETS_REQUIRED` when an admin tries to save Console-managed credentials (notification channels, object storage, SMTP, or external authentication providers).
+`OPENRUM_MASTER_KEY` must be base64 for **exactly 32 bytes**; anything else is rejected at startup rather than ignored. Whenever `OPENRUM_MASTER_KEY` is present in the Secret, Console-managed credentials are enabled automatically unless `config.managedSecrets.enabled` is explicitly set to `false`. Without a master key, saving Console-managed credentials returns `503 MANAGED_SECRETS_REQUIRED` (or `409 MANAGED_SECRETS_DISABLED`).
 
 ## Values
 
-Keep your environment in its own values file rather than editing the chart; [Install services](/docs/getting-started/production-deployment/install/) shows a complete one.
+Keep your environment in its own values file rather than editing the chart; see `deploy/helm/openrum/values.minimal.yaml` or [Install services](/docs/getting-started/production-deployment/install/) for a minimal example.
 
-`publicBaseURL` must be an absolute `http(s)` URL, and under `appEnv: production` it must be HTTPS. It is the origin the Console and the SDK are told to use, so it has to be the address users actually reach, not an internal Service name.
+`config.publicBaseURL` can be left empty when `ingress.enabled` is `true` and `ingress.host` is set — the chart automatically derives `https://<ingress.host>`. Set `config.publicBaseURL` explicitly when `ingress.enabled` is `false` or when browsers visit a different external origin. Under `appEnv: production` it must be an absolute HTTPS URL.
 
 Object storage is optional, but it is all-or-nothing: if you set any of `endpoint`, `bucket` or `region` while leaving `provider` empty, every pod exits with `OBJECT_STORAGE_PROVIDER is required when object storage fields are configured`. Set `provider` to `oss` or `s3`, or leave the whole block empty. See [Object storage](/docs/self-hosting/object-storage/).
 
@@ -97,13 +96,9 @@ Each Go service (`api`, `ingest`, `consumer`, `worker`) exposes `/health/ready`,
 
 ## The first administrator
 
-Open `https://<your-domain>/setup` and follow [First use and maintenance](/docs/getting-started/production-deployment/first-run/).
+Open `https://<your-domain>/setup` immediately after installation and follow [First use and maintenance](/docs/getting-started/production-deployment/first-run/).
 
-### Set BOOTSTRAP_TOKEN before the ingress is reachable
-
-**Bootstrap authorisation is skipped entirely when `BOOTSTRAP_TOKEN` is empty.** The endpoint that creates the first user and organisation is `POST /api/v1/setup/bootstrap`, and the ingress publishes it under the `/api` prefix. On a fresh Instance with a public hostname and no token, whoever reaches it first becomes the administrator.
-
-With a token set, the request must carry it in the `X-OpenRUM-Bootstrap-Token` header. Either way the window closes permanently once one user exists — the endpoint then returns `409 ALREADY_INITIALIZED`.
+`POST /api/v1/setup/bootstrap` is only open while the `users` table is empty and serialises concurrent requests with a PostgreSQL advisory lock. As soon as the first administrator is created, the setup window closes permanently and any further bootstrap attempt returns `409 ALREADY_INITIALIZED`.
 
 ## What the chart creates
 
@@ -117,6 +112,7 @@ With a token set, the request must carry it in the `X-OpenRUM-Bootstrap-Token` h
 | 3 HorizontalPodAutoscaler resources | `api`, `ingest`, `web` only |
 | PodDisruptionBudgets | Only for services with more than one replica |
 | Migration Job | Per release revision, as an install/upgrade hook |
+| Kafka topic-init Job | Optional (`kafkaInit.enabled: true`), as a `pre-install` hook at weight `-10` |
 | ServiceMonitor, PrometheusRule | Both disabled by default |
 
 Because the ConfigMap checksum is annotated onto every pod template, changing a value under `config` rolls the pods automatically. Changing the referenced Secret does **not** — Kubernetes has no equivalent trigger, so rotate credentials with an explicit `kubectl rollout restart`.

@@ -71,7 +71,7 @@ Owner 需要输入固定确认文案和当前密码；后台全局串行执行�
 - 展示最近成功时间、耗时、错误分类和修复建议
 - Source Map、Replay、附件和冷数据使用独立 Prefix，方便生命周期和权限隔离
 
-对象存储是可选能力。未配置时，事件采集、PV/UV、行为分析、错误、性能、API 和告警继续工作；Source Map 上传/源码还原和未来 Session Replay 大对象不可用。生产默认推荐 RAM Role、IAM/Workload Role 或 Kubernetes Secret。首版 UI 对环境管理的凭证只读；只有显式设置 `OPENRUM_ALLOW_MANAGED_SECRETS=true` 且提供 `OPENRUM_MASTER_KEY` 时，才允许控制台托管 Secret。
+对象存储是可选能力。未配置时，事件采集、PV/UV、行为分析、错误、性能、API 和告警继续工作；Source Map 上传/源码还原和未来 Session Replay 大对象不可用。生产默认推荐 RAM Role、IAM/Workload Role 或 Kubernetes Secret。首版 UI 对环境管理的凭证只读；只要提供了合法的 32 字节 Base64 `OPENRUM_MASTER_KEY`（且未显式设置 `OPENRUM_ALLOW_MANAGED_SECRETS=false`），即自动允许控制台托管 Secret。
 
 对象存储状态、连接测试与可选托管轮换已经落地：
 

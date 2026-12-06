@@ -30,7 +30,7 @@ backup_dir="/mnt/openrum-backups/openrum-$(date -u +%Y%m%dT%H%M%SZ)"
 bash deploy/compose/backup-production.sh "$backup_dir"
 ```
 
-The script refuses to reuse an existing directory and generates `SHA256SUMS`. It does **not** include `.env.production`: database passwords, the bootstrap token, and `OPENRUM_MASTER_KEY` (when managed secrets are enabled) are required to restore the stack and decrypt Console-managed credentials, so back up `.env.production` separately in encrypted form. External object-storage buckets are also outside this backup; configure provider versioning and backup policies separately. Because the Caddy volume contains TLS private keys, encrypt all archives and private config and copy them off the host. Drill a restore on a replacement host before routing live traffic, and repeat the drill regularly. For larger datasets, take a consistent cloud disk snapshot while the stack is stopped to avoid long `tar` downtime.
+The script refuses to reuse an existing directory and generates `SHA256SUMS`. It does **not** include `.env.production`: database passwords and `OPENRUM_MASTER_KEY` are required to restore the stack and decrypt Console-managed credentials, so back up `.env.production` separately in encrypted form. External object-storage buckets are also outside this backup; configure provider versioning and backup policies separately. Because the Caddy volume contains TLS private keys, encrypt all archives and private config and copy them off the host. Drill a restore on a replacement host before routing live traffic, and repeat the drill regularly. For larger datasets, take a consistent cloud disk snapshot while the stack is stopped to avoid long `tar` downtime.
 
 <Aside type="danger" title="Do not remove volumes during routine operations">
   `docker compose down` keeps volumes; `down --volumes` destroys databases, Kafka backlog, Redis state, and certificate storage. Never use `--volumes` for routine stops or upgrades.
@@ -94,15 +94,15 @@ Validate the config, prepare the new image, and then during a maintenance window
 
     ```sh
     docker compose --env-file deploy/compose/.env.production \
-      -f deploy/compose/production.compose.yml config --quiet
+      -f deploy/compose/production.compose.yml -f deploy/compose/production.build.yml config --quiet
     docker compose --env-file deploy/compose/.env.production \
-      -f deploy/compose/production.compose.yml build --build-arg VERSION=0.2.0 migrate
+      -f deploy/compose/production.compose.yml -f deploy/compose/production.build.yml build --build-arg VERSION=0.2.0 migrate
     docker compose --env-file deploy/compose/.env.production \
-      -f deploy/compose/production.compose.yml stop edge web api ingest consumer worker
+      -f deploy/compose/production.compose.yml -f deploy/compose/production.build.yml stop edge web api ingest consumer worker
     docker compose --env-file deploy/compose/.env.production \
-      -f deploy/compose/production.compose.yml run --rm migrate
+      -f deploy/compose/production.compose.yml -f deploy/compose/production.build.yml run --rm migrate
     docker compose --env-file deploy/compose/.env.production \
-      -f deploy/compose/production.compose.yml up -d --wait
+      -f deploy/compose/production.compose.yml -f deploy/compose/production.build.yml up -d --wait
     ```
   </TabItem>
 </Tabs>

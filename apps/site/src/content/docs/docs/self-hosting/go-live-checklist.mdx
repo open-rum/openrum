@@ -17,15 +17,15 @@ Run through this checklist once after finishing [Kubernetes / Helm deployment](/
 
 ## 2. Secrets and access control
 
-- [ ] **`BOOTSTRAP_TOKEN` was set before public exposure and cleared/retired** after creating the first Instance Owner on `/setup`.
-- [ ] **`OPENRUM_MASTER_KEY` (32 random bytes, base64) is backed up off-host** in an encrypted secret store separate from PostgreSQL, if Console-managed secrets (`OPENRUM_ALLOW_MANAGED_SECRETS=true`) are enabled.
+- [ ] **First-run initialization is completed on `/setup`** right after deployment, and `/setup` is closed (`POST /api/v1/setup/bootstrap` returns `409 ALREADY_INITIALIZED`).
+- [ ] **`OPENRUM_MASTER_KEY` (32 random bytes, base64) is backed up off-host** in an encrypted secret store separate from PostgreSQL (it automatically enables Console-managed encrypted credentials whenever present).
 - [ ] **Database and storage credentials use strong unique passwords** (no defaults from `.env.example` or sample values), and object storage uses a private bucket with minimum permissions (never public ACL).
 - [ ] **Open registration stays off** unless you deliberately allow self-signup on a trusted network; if you use email invites or password reset, outbound SMTP is configured and tested under **System Settings → Email service**.
 - [ ] **Air-gapped / restricted networks** set `OPENRUM_UPDATE_CHECK_ENABLED=false` (and optionally `OPENRUM_DOCS_URL`).
 
 ## 3. Ingestion, rate limits and trusted proxies
 
-- [ ] **`INGEST_TRUSTED_PROXIES` lists every proxy hop** between the browser and `ingest` (for example Caddy's `OPENRUM_EDGE_IP`, Ingress controller CIDR, cloud SLB / Cloudflare CIDRs) so per-IP rate limiting does not collapse all users into one shared bucket.
+- [ ] **`INGEST_TRUSTED_PROXIES` lists every proxy hop** between the browser and `ingest` (for example bundled Caddy's `OPENRUM_EDGE_IP`, `OPENRUM_WEB_IP` in `production.external-proxy.yml`, Ingress controller CIDR, cloud SLB / Cloudflare CIDRs) so per-IP rate limiting does not collapse all users into one shared bucket.
 - [ ] **If country enrichment is enabled**, `GEO_TRUSTED_PROXIES` matches only the direct TCP peer to `ingest`, and the outermost edge strips client-supplied `GEO_COUNTRY_HEADER` values.
 - [ ] **Project Origin allowlists** are set to exact origins (no wildcards or unused dev origins), and per-Project rate limits are sized from measured traffic. See [Rate limits](/docs/product/rate-limits/).
 
