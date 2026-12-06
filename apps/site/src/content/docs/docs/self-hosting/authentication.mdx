@@ -18,7 +18,7 @@ For provider-specific setup and user sign-in steps, see the [sign-in guide](/doc
 
 1. ## Enable encrypted secrets
 
-   Set `OPENRUM_ALLOW_MANAGED_SECRETS=true` and `OPENRUM_MASTER_KEY` to Base64 for exactly 32 random bytes. Generate a new key with `openssl rand -base64 32`. Store it in the deployment Secret or the private production `.env` file, never in source control. Back up both the key and its `OPENRUM_MASTER_KEY_ID`: changing either without re-encrypting existing secrets makes those credentials unreadable. Restart the API after changing its environment. Without an active key, the Authentication page cannot enable a provider.
+   Set `OPENRUM_MASTER_KEY` to Base64 for exactly 32 random bytes (this automatically enables encrypted credentials unless `OPENRUM_ALLOW_MANAGED_SECRETS=false` is explicitly set). Generate a new key with `openssl rand -base64 32` (or let `./init.sh` generate it on single-host Docker). Store it in the deployment Secret or the private production `.env` file, never in source control. Back up both the key and its `OPENRUM_MASTER_KEY_ID`: changing either without re-encrypting existing secrets makes those credentials unreadable. Restart the API after changing its environment. Without an active key, the Authentication page cannot enable a provider.
 
 1. ## Register a provider callback
 

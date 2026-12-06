@@ -34,7 +34,7 @@ import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starli
 | --- | --- | --- |
 | 配置位置 | **系统设置 → 对象存储** | `OBJECT_STORAGE_*` 环境变量或 Helm `config.objectStorage` |
 | 凭据保存 | 加密存储在 PostgreSQL（AEAD 信封） | 工作负载身份（IAM / RAM Role）或运行时 Secret / `.env` |
-| 前提条件 | 启用[加密凭据](/zh/docs/self-hosting/authentication/)（API 与 Worker 同时配置 `OPENRUM_ALLOW_MANAGED_SECRETS=true` 和 `OPENRUM_MASTER_KEY`） | 无额外要求 |
+| 前提条件 | 启用[加密凭据](/zh/docs/self-hosting/authentication/)（API 与 Worker 同时配置 `OPENRUM_MASTER_KEY`） | 无额外要求 |
 | 生效方式 | 保存前先做读写探测；约 30 秒内同步到所有 API 和 Worker 副本，无需重启 | 更新配置并重启 API 和 Worker |
 | 适用场景 | 快速启用或在界面轮换静态密钥 | 使用 IAM / RAM Role 或 GitOps 管理的生产集群 |
 
@@ -146,7 +146,7 @@ OpenRUM 支持两种协议：`oss`（阿里云 OSS 原生 API）和 `s3`（AWS S
 
    **方式 A：在控制台配置（托管凭据）**
 
-   先确认 **API** 和 **Worker** 都配置了 `OPENRUM_ALLOW_MANAGED_SECRETS=true` 以及相同的 32 字节 Base64 `OPENRUM_MASTER_KEY`（可用 `openssl rand -base64 32` 生成，详见[配置参考](/zh/docs/reference/configuration/#对象存储)）。生产环境使用自定义 Endpoint 时，还需把主机名加入 `OPENRUM_OBJECT_STORAGE_ENDPOINT_ALLOWLIST`。
+   先确认 **API** 和 **Worker** 都配置了相同的 32 字节 Base64 `OPENRUM_MASTER_KEY`（单机 Docker 的 `./init.sh` 会自动生成，也可用 `openssl rand -base64 32` 生成，详见[配置参考](/zh/docs/reference/configuration/#对象存储)）。生产环境使用自定义 Endpoint 时，还需把主机名加入 `OPENRUM_OBJECT_STORAGE_ENDPOINT_ALLOWLIST`。
 
    1. 以实例 Owner 登录，打开 **系统设置 → 对象存储**。
    2. 选择对应的服务商预设（**Alibaba OSS**、**Amazon S3**、**Cloudflare R2**、**MinIO** 或**其他 S3-compatible**），填写 Bucket、Region、Endpoint（按需）和访问密钥。
@@ -219,7 +219,7 @@ OpenRUM 支持两种协议：`oss`（阿里云 OSS 原生 API）和 `s3`（AWS S
 | 探测前即拒绝 Endpoint | 生产环境下自定义 Endpoint 使用了 HTTP，或主机名未列入 `OPENRUM_OBJECT_STORAGE_ENDPOINT_ALLOWLIST` | 改用 `https://`，并将精确主机名加入 `OPENRUM_OBJECT_STORAGE_ENDPOINT_ALLOWLIST` |
 | 写入或读取探测报权限/凭据失败 | 密钥错误、Bucket 不存在、策略缺少 `GetObject` / `PutObject`，或 `provider=s3` 误填了 `OSS_*` 变量 | 确认密钥变量名与 `provider` 对应（`s3` 用 `AWS_*`，`oss` 用 `OSS_*`），核对 Bucket 名称与策略 |
 | Endpoint 与 Provider 不兼容 | 对 S3 兼容服务填了 `provider=oss`，或 Path-style 寻址设置不匹配 | S3 / R2 / MinIO 统一填 `s3`，MinIO 等自托管服务开启 `OBJECT_STORAGE_FORCE_PATH_STYLE=true` |
-| 上传成功但错误堆栈一直不还原 | 托管模式下 Worker 缺少 `OPENRUM_MASTER_KEY` / `OPENRUM_ALLOW_MANAGED_SECRETS=true`，或 Worker 无法访问对象存储 | 确认 Worker 拥有与 API 一致的加密凭据环境变量及到对象存储的网络出口 |
+| 上传成功但错误堆栈一直不还原 | 托管模式下 Worker 缺少 `OPENRUM_MASTER_KEY`，或 Worker 无法访问对象存储 | 确认 Worker 拥有与 API 一致的 `OPENRUM_MASTER_KEY` 及到对象存储的网络出口 |
 | 8 MiB 及以下的文件可以上传，更大的文件返回 `OBJECT_STORAGE_UNAVAILABLE` | 凭据或服务商拒绝分片上传，连接测试会显示分片上传警告 | 为 `<bucket>/*` 授予分片上传所需的写入权限，并确认服务实现了 S3 或 OSS 分片上传接口 |
 | 上传 Source Map 返回 HTTP `413` | API 前置反代或 Ingress 限制了单次请求体小于 8 MiB | 调大代理请求体上限（例如 Nginx `client_max_body_size 16m` 或 Ingress `proxy-body-size: "16m"`） |
 

@@ -6,14 +6,14 @@ appliesTo: Alpha
 
 Chart 以 `oci://ghcr.io/open-rum/charts/openrum` 发布，源码在 `deploy/helm/openrum`，它会部署 OpenRUM 的五个工作负载——`api`、`ingest`、`consumer`、`worker` 和 `web`——并带上滚动更新、健康探针、自动扩缩容和一个数据库迁移 Hook。新建 Kubernetes 实例时，请先看三步[生产部署](/zh/docs/getting-started/production-deployment/)指南，安装步骤只在那里写；本页只作为配置、安全和日常运营细节的 Chart 参考。
 
-默认情况下它还会为这个 Release 运行一个单实例 Redis（见 [Redis：自带或外部](#redis自带或外部)）。它**不会**帮你创建 PostgreSQL、ClickHouse 或 Kafka，不会创建 Kafka 主题，不会签发 TLS 证书，也不会创建它要读取的 Secret。这些都是前置条件。漏掉 Secret 或两个数据库会让安装直接失败；而漏掉 Kafka 主题则会安装成功、运行时才丢事件，这一种更难被发现。
+默认情况下它还会为这个 Release 运行一个单实例 Redis（见 [Redis：自带或外部](#redis自带或外部)）。它**不会**帮你创建 PostgreSQL、ClickHouse 或 Kafka，不会签发 TLS 证书，也不会创建它要读取的 Secret。这些都是前置条件。漏掉 Secret 或两个数据库会让安装直接失败；Kafka 主题（`rum-events-v1` 和 `rum-events-v1.dlq`）需要预先创建，或通过可选的 `kafkaInit.enabled: true` `pre-install` Hook 自动幂等创建，因为漏掉主题会导致安装成功但运行时丢事件。
 
 ## 前置要求
 
 完整的前置要求表在[部署准备](/zh/docs/getting-started/production-deployment/)页。下面这几点能解释这个 Chart 的行为：
 
 - **PostgreSQL、ClickHouse 和 Kafka 需要你自己提供。** Compose 拓扑只用于本地开发。生产环境请使用托管版或高可用的服务，并决定 Redis 用 Chart 自带的还是你自己的。在承接生产流量前用[容量规划](/zh/docs/self-hosting/capacity/)确定规格。各依赖分别存什么，见[外部依赖](/zh/docs/self-hosting/dependencies/)。
-- **Kafka 主题必须自己建。** 生产者和消费者都设置了 `AllowAutoTopicCreation: false`，所以主题不存在是一个运行时故障，不会自动恢复。默认主题名是 `rum-events-v1`，并且 ingest 只在 `acks=all` 之后才报告持久化接收成功。
+- **确保 Kafka 主题存在。** 生产者和消费者都设置了 `AllowAutoTopicCreation: false`，所以主题不存在是一个运行时故障，不会自动恢复。你可以提前手工创建 `rum-events-v1` 和 `rum-events-v1.dlq`，或在集群内 Kafka 无需额外客户端认证配置时启用 `kafkaInit.enabled: true` `pre-install` Hook 自动幂等创建。Ingest 只在 `acks=all` 之后才报告持久化接收成功。
 - **先定好域名和 TLS 证书。** `config.appEnv: production` 会让所有服务在启动时拒绝非 HTTPS 的 `PUBLIC_BASE_URL`，而 `ingress.tls` 默认是空的，见[路由与 TLS](#路由与-tls)。
 - **使用 Kubernetes 1.28 或更高版本。** Chart 声明了 `kubeVersion: ">=1.28.0-0"`，并使用 `autoscaling/v2` 和 `policy/v1`，因此不支持更旧的集群。
 
@@ -29,27 +29,26 @@ Chart 公开在 `oci://ghcr.io/open-rum/charts/openrum`，默认镜像是与之�
 
 Chart 从不创建这个 Secret，只会引用 `config.existingSecret` 里的名字（默认 `openrum-runtime`）。**必须在 `helm install` 之前建好**，因为迁移 Job 是 `pre-install` Hook，要从里面读两个 DSN。Secret 不存在时，Release 会在任何工作负载被调度之前就失败。创建命令见[安装服务](/zh/docs/getting-started/production-deployment/install/)；也可以用 External Secrets 或 Sealed Secrets 这类密钥管理工具来创建，因为 Chart 只需要这个名字。
 
-只有 `POSTGRES_DSN` 和 `CLICKHOUSE_DSN` 是必需的。其余所有键都以 `optional: true` 挂载，也就是可以缺失，这正是 `BOOTSTRAP_TOKEN` 容易被忘掉的原因，而漏掉它的代价见[第一个管理员](#第一个管理员)。
+只有 `POSTGRES_DSN` 和 `CLICKHOUSE_DSN` 是必需的。其余所有键都以 `optional: true` 挂载，按需填写即可。
 
 | Secret 键 | 是否必需 | 用途 |
 | --- | --- | --- |
 | `POSTGRES_DSN` | 是 | 控制平面数据库 |
 | `CLICKHOUSE_DSN` | 是 | 事件存储 |
-| `BOOTSTRAP_TOKEN` | 强烈建议 | 授权创建第一个管理员 |
 | `OSS_ACCESS_KEY_ID`、`OSS_ACCESS_KEY_SECRET` | 仅阿里云 OSS 需要 | Source Map Artifact 与用户头像存储 |
 | `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`、`AWS_SESSION_TOKEN` | 仅 S3 兼容存储需要 | Source Map Artifact 与用户头像存储 |
 | `SMTP_PASSWORD` | 仅部署级 SMTP 需要（`config.smtp.host` + `username`） | 邮件外发 SMTP 密码或应用专用密码 |
-| `OPENRUM_MASTER_KEY` | 仅启用托管密钥时需要 | 加密控制台保存的通知渠道、对象存储、SMTP 邮件与外部认证提供商（OAuth、OIDC、LDAP）凭据 |
+| `OPENRUM_MASTER_KEY` | 可选（放入即自动启用托管凭据） | 加密控制台保存的通知渠道、对象存储、SMTP 邮件与外部认证提供商（OAuth、OIDC、LDAP）凭据 |
 
 如果你的密钥管理系统有自己的命名规范，键名可以在 `config.secretKeys` 下改。
 
-`OPENRUM_MASTER_KEY` 必须是**恰好 32 字节**的 base64；长度不对会在启动时直接报错，而不是被忽略。它只在 `config.managedSecrets.enabled` 为 `true` 时才会被读取；没有它，管理员在 Console 里保存托管凭据（通知渠道、对象存储、SMTP 或外部认证提供商）会收到 `503 MANAGED_SECRETS_REQUIRED`。
+`OPENRUM_MASTER_KEY` 必须是**恰好 32 字节**的 base64；长度不对会在启动时直接报错，而不是被忽略。只要 Secret 中包含 `OPENRUM_MASTER_KEY`，控制台托管凭据就会自动启用，除非你显式设置了 `config.managedSecrets.enabled: false`。未提供主密钥时，管理员在控制台保存托管凭据会收到 `503 MANAGED_SECRETS_REQUIRED`（或 `409 MANAGED_SECRETS_DISABLED`）。
 
 ## Values
 
-把你的环境配置放在单独的 values 文件里，不要修改 Chart；[安装服务](/zh/docs/getting-started/production-deployment/install/)给出了一份完整示例。
+把你的环境配置放在单独的 values 文件里，不要修改 Chart；精简生产示例见 `deploy/helm/openrum/values.minimal.yaml` 或[安装服务](/zh/docs/getting-started/production-deployment/install/)。
 
-`publicBaseURL` 必须是绝对的 `http(s)` URL，在 `appEnv: production` 下还必须是 HTTPS。它是 Console 和 SDK 被告知要使用的源，所以必须填用户真正访问的地址，而不是集群内部的 Service 名。
+当开启 `ingress.enabled: true` 且填写了 `ingress.host` 时，`config.publicBaseURL` 可以留空，Chart 会自动推导为 `https://<ingress.host>`。仅在关闭 Ingress 或浏览器访问不同外部域名时才需要显式填写 `config.publicBaseURL`；在 `appEnv: production` 下它必须是绝对 HTTPS URL。
 
 对象存储是可选的，但它是全有或全无：如果你填了 `endpoint`、`bucket`、`region` 中任意一项却把 `provider` 留空，所有 Pod 都会以 `OBJECT_STORAGE_PROVIDER is required when object storage fields are configured` 退出。要么把 `provider` 设为 `oss` 或 `s3`，要么整块留空。见[对象存储](/zh/docs/self-hosting/object-storage/)。
 
@@ -97,13 +96,9 @@ kubectl -n openrum logs -l app.kubernetes.io/component=migration --tail=-1
 
 ## 第一个管理员
 
-打开 `https://<你的域名>/setup`，按[首次使用与维护](/zh/docs/getting-started/production-deployment/first-run/)操作。
+安装完成后立即打开 `https://<你的域名>/setup`，按[首次使用与维护](/zh/docs/getting-started/production-deployment/first-run/)创建首位管理员。
 
-### 在 ingress 可被访问之前设置 BOOTSTRAP_TOKEN
-
-**当 `BOOTSTRAP_TOKEN` 为空时，初始化授权会被完全跳过。** 创建第一个用户和组织的端点是 `POST /api/v1/setup/bootstrap`，而 ingress 会把它暴露在 `/api` 前缀下。在一个刚部署、有公网域名又没设 token 的实例上，谁先访问到谁就成了管理员。
-
-设置了 token 之后，请求必须在 `X-OpenRUM-Bootstrap-Token` 请求头里带上它。无论哪种情况，一旦存在任何用户，这个窗口就永久关闭——端点之后会返回 `409 ALREADY_INITIALIZED`。
+`POST /api/v1/setup/bootstrap` 仅在数据库 `users` 表为空时开放，并通过 PostgreSQL 事务级咨询锁（advisory lock）串行化并发请求。一旦首个管理员创建完成，初始化入口便永久关闭，后续请求一律返回 `409 ALREADY_INITIALIZED`。
 
 ## Chart 会创建哪些资源
 
@@ -117,6 +112,7 @@ kubectl -n openrum logs -l app.kubernetes.io/component=migration --tail=-1
 | 3 个 HorizontalPodAutoscaler | 仅 `api`、`ingest`、`web` |
 | PodDisruptionBudget | 仅为副本数大于 1 的服务创建 |
 | 迁移 Job | 每个 Release 版本一个，作为安装/升级 Hook |
+| Kafka Topic 初始化 Job | 可选（`kafkaInit.enabled: true`），作为权重 `-10` 的 `pre-install` Hook |
 | ServiceMonitor、PrometheusRule | 默认都关闭 |
 
 由于 ConfigMap 的 checksum 被注解到了每个 Pod 模板上，改动 `config` 下的值会自动触发 Pod 滚动更新。但改动被引用的 Secret **不会**——Kubernetes 没有等价的触发机制，所以轮换凭据时要显式执行 `kubectl rollout restart`。

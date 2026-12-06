@@ -76,6 +76,6 @@ Channels belong to the **Organization** so every project in the organization can
 ### Operator requirements for delivery
 
 <Aside type="caution" title="Required secrets and public HTTPS policy">
-  - Channel URLs and signing secrets are encrypted with the Instance master key and never returned in plaintext by the API. Both **API** and **worker** services must have `OPENRUM_ALLOW_MANAGED_SECRETS`, `OPENRUM_MASTER_KEY` and `PUBLIC_BASE_URL` configured; without the key, deliveries fail with `secrets_unavailable`.
+  - Channel URLs and signing secrets are encrypted with the Instance master key and never returned in plaintext by the API. Both **API** and **worker** services must have `OPENRUM_MASTER_KEY` (and must not disable managed secrets via `OPENRUM_ALLOW_MANAGED_SECRETS=false`) and `PUBLIC_BASE_URL` configured; without the key, deliveries fail with `secrets_unavailable`.
   - All outbound requests enforce **public HTTPS only**—private, loopback and metadata addresses are blocked at save time, before sending, at dial time and on every redirect. See [Threat model](/docs/self-hosting/security/threat-model/).
 </Aside>

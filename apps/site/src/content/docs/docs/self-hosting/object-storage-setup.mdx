@@ -47,7 +47,7 @@ variables.
 | --- | --- | --- |
 | Where | **System Settings → Object storage** | `OBJECT_STORAGE_*` env vars or Helm `config.objectStorage` |
 | Credentials | Encrypted in PostgreSQL (AEAD envelope) | Workload identity (IAM / RAM Role) or runtime Secret / `.env` |
-| Prerequisite | [Encrypted credentials](/docs/self-hosting/authentication/) (`OPENRUM_ALLOW_MANAGED_SECRETS=true` and `OPENRUM_MASTER_KEY` on both API and Worker) | None |
+| Prerequisite | [Encrypted credentials](/docs/self-hosting/authentication/) (`OPENRUM_MASTER_KEY` on both API and Worker) | None |
 | Rollout | Probes write/read before saving; reaches all API and Worker replicas within ~30 seconds without restart | Apply changes and restart API and Worker |
 | Best for | Quick setup or rotating static keys through the UI | Production clusters using IAM / RAM Roles or GitOps |
 
@@ -180,9 +180,9 @@ Signature V4, covering Amazon S3, Cloudflare R2, MinIO, Ceph and other S3-compat
 
    **Option A: In the Console (managed credentials)**
 
-   Make sure both **API** and **Worker** run with `OPENRUM_ALLOW_MANAGED_SECRETS=true` and the same
-   32-byte Base64 `OPENRUM_MASTER_KEY` (generate one with `openssl rand -base64 32`; see
-   [Configuration reference](/docs/reference/configuration/#object-storage)). For custom endpoints
+   Make sure both **API** and **Worker** run with the same 32-byte Base64 `OPENRUM_MASTER_KEY`
+   (generated automatically by `./init.sh` on single-host Docker, or via `openssl rand -base64 32`;
+   see [Configuration reference](/docs/reference/configuration/#object-storage)). For custom endpoints
    in production, also add the endpoint host to `OPENRUM_OBJECT_STORAGE_ENDPOINT_ALLOWLIST`.
 
    1. Sign in as an Instance Owner and open **System Settings → Object storage**.
@@ -271,7 +271,7 @@ Signature V4, covering Amazon S3, Cloudflare R2, MinIO, Ceph and other S3-compat
 | Endpoint rejected before probe | In production, custom endpoint uses HTTP or its host is missing from `OPENRUM_OBJECT_STORAGE_ENDPOINT_ALLOWLIST` | Switch the endpoint to `https://` and add the exact host to `OPENRUM_OBJECT_STORAGE_ENDPOINT_ALLOWLIST` |
 | Write or read probe fails with permission / credentials error | Wrong key pair, missing bucket, policy does not grant `GetObject` / `PutObject`, or `OSS_*` keys used with `provider=s3` (or vice versa) | Verify key names match `provider` (`AWS_*` for `s3`, `OSS_*` for `oss`), confirm the bucket exists and check the policy |
 | Endpoint incompatible with provider | `provider=oss` pointed at an S3-compatible service, or path-style addressing mismatch | Use `s3` for S3 / R2 / MinIO and enable `OBJECT_STORAGE_FORCE_PATH_STYLE=true` for MinIO / self-hosted S3 |
-| Uploads work in API but stack frames stay unmapped | Worker lacks `OPENRUM_MASTER_KEY` / `OPENRUM_ALLOW_MANAGED_SECRETS=true` (managed mode) or cannot reach the bucket endpoint | Ensure Worker has the exact same managed-secret variables and network egress to object storage as API |
+| Uploads work in API but stack frames stay unmapped | Worker lacks `OPENRUM_MASTER_KEY` (managed mode) or cannot reach the bucket endpoint | Ensure Worker has the exact same `OPENRUM_MASTER_KEY` and network egress to object storage as API |
 | Maps up to 8 MiB upload, larger ones fail with `OBJECT_STORAGE_UNAVAILABLE` | The credential or provider refuses multipart uploads; the connectivity test shows the multipart warning | Grant write permission for multipart uploads on `<bucket>/*`, and confirm the service implements the S3 or OSS multipart upload API |
 | Upload fails with HTTP `413` | A reverse proxy or Ingress in front of the API rejects bodies smaller than 8 MiB | Raise the proxy body limit (for example Nginx `client_max_body_size 16m` or Ingress `proxy-body-size: "16m"`) |
 

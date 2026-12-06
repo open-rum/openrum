@@ -76,6 +76,6 @@ import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components"
 ### 自托管部署前提
 
 <Aside type="caution" title="主密钥与公网 HTTPS 限制">
-  - 渠道地址和签名密钥由实例主密钥加密保存，API 永不返回明文。**API** 与 **worker** 服务必须同时配置 `OPENRUM_ALLOW_MANAGED_SECRETS`、`OPENRUM_MASTER_KEY` 和 `PUBLIC_BASE_URL`；缺少主密钥时投递会记录为 `secrets_unavailable`。
+  - 渠道地址和签名密钥由实例主密钥加密保存，API 永不返回明文。**API** 与 **worker** 服务必须同时配置 `OPENRUM_MASTER_KEY`（且未设置 `OPENRUM_ALLOW_MANAGED_SECRETS=false`）和 `PUBLIC_BASE_URL`；缺少主密钥时投递会记录为 `secrets_unavailable`。
   - 所有出站通知强制要求**公网 HTTPS 地址**，私有网段、回环地址和云元数据地址会在保存、发送、建连及每次重定向时被拒绝。参见[威胁模型](/zh/docs/self-hosting/security/threat-model/)。
 </Aside>

@@ -45,7 +45,7 @@ import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components"
 | **IP 不在白名单** | 在机器人安全设置中加入 OpenRUM worker 服务器的出口 IP |
 | **触发频率限制** | 飞书单个机器人每分钟最多接收 100 条消息；OpenRUM 会自动重试，也建议适当拉长规则冷却时间或合并过于频繁的规则 |
 | **地址不安全** | 飞书渠道仅接受官方飞书（`open.feishu.cn`）与 Lark（`open.larksuite.com`）机器人地址 |
-| **未配置主密钥** | 确认 worker 已配置 `OPENRUM_ALLOW_MANAGED_SECRETS` 与 `OPENRUM_MASTER_KEY` 以解密渠道配置 |
+| **未配置主密钥** | 确认 worker 已配置 `OPENRUM_MASTER_KEY`（且未设置 `OPENRUM_ALLOW_MANAGED_SECRETS=false`）以解密渠道配置 |
 
 ## 接下来
 

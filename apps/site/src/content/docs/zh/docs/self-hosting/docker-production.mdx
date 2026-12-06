@@ -1,12 +1,12 @@
 ---
 title: 单机 Docker 生产部署
-description: 使用独立的生产 Compose 配置和 HTTPS，在一台 Linux 服务器上运行 OpenRUM。
+description: 使用独立的单机生产 Compose 部署包与自动 HTTPS，在一台 Linux 服务器上运行 OpenRUM。
 appliesTo: Alpha
 ---
 
 import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starlight/components";
 
-这条路径在**一台 Linux 服务器**上运行 OpenRUM 和四个数据服务。它与本地开发使用的 Compose 配置分离：不生成演示数据，使用 `APP_ENV=production`，强制设置私有凭据，不开放数据库端口，并由 Caddy 自动配置 HTTPS。需要多节点应用服务或计划扩容时，[Kubernetes / Helm](/zh/docs/getting-started/production-deployment/) 仍是推荐路径。
+这条路径在**一台 Linux 服务器**上运行 OpenRUM 和四个数据服务。它与本地开发使用的 Compose 配置分离：不生成演示数据，使用 `APP_ENV=production`，在目标机本地自动生成高强度随机密钥，不开放数据库端口，并默认由 Caddy 自动配置 HTTPS。需要多节点应用服务或计划扩容时，[Kubernetes / Helm](/zh/docs/getting-started/production-deployment/) 仍是推荐路径。
 
 <Aside type="caution" title="单一故障点，不是高可用">
   Docker
@@ -18,117 +18,97 @@ import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starli
 
 1. ## 准备服务器和域名
 
-   准备一台安装好 Docker Engine 与 Compose v2 的 Linux 服务器。整套生产 Compose 会同时运行 PostgreSQL、ClickHouse（含内嵌 Keeper）、Kafka、Redis、5 个 OpenRUM 服务与 Caddy，建议起步规格至少 **4 vCPU、8 GB 内存与独立 SSD**（若选择在服务器本机源码构建，构建阶段还会额外占用内存与磁盘）；实际规格请结合预期事件量和保留期按[容量规划](/zh/docs/self-hosting/capacity/)评估，不要把起步参考当成容量保证。
+   准备一台安装好 Docker Engine 与 Compose v2 的 Linux 服务器。整套生产 Compose 会同时运行 PostgreSQL、ClickHouse（含内嵌 Keeper）、Kafka、Redis、5 个 OpenRUM 服务与 Caddy，建议起步规格至少 **4 vCPU、8 GB 内存与独立 SSD**；实际规格请结合预期事件量和保留期按[容量规划](/zh/docs/self-hosting/capacity/)评估，不要把起步参考当成容量保证。
 
    将公网域名解析到服务器，开放入站 TCP `80`/`443` 与 UDP `443` 供 Caddy 自动签发和续期证书。限制 SSH 访问，并提前准备好加密的异机备份位置。
 
    **完成标志：** `docker info`、`docker compose version` 和域名解析正常；`80`、`443` 未被其他进程占用。证书签发需要公网可达，详见 Caddy 的 [HTTPS 前提](https://caddyserver.com/docs/quick-starts/https)。
 
    <Aside type="note" title="已有前置反向代理、云负载均衡或内网部署？">
-     如果流量先经过 Cloudflare、云 SLB/ALB 或宿主机现有 Nginx 终止 TLS，或服务器位于无公网 `80`/`443` 的内网环境，Caddy 的自动 ACME 签发会失败。此类场景请阅读[前置已有反向代理](/zh/docs/self-hosting/reverse-proxy/)，在边缘代理终止 HTTPS，并在 `.env.production` 中显式设置 `INGEST_TRUSTED_PROXIES`（以及按需设置 `GEO_COUNTRY_HEADER` / `GEO_TRUSTED_PROXIES`）。
+     如果宿主机已有 Nginx、Caddy、云 SLB/ALB 或 Cloudflare 负责终止 `80`/`443` 端口的 TLS，请在运行 `./init.sh` 时传入 `--proxy external`，并在启动时追加 `-f production.external-proxy.yml`。该模式会自动禁用内置 Caddy，仅在 `127.0.0.1:8080` 暴露统一单端口网关；详见[前置已有反向代理](/zh/docs/self-hosting/reverse-proxy/)。
    </Aside>
 
-1. ## 固定代码版本并设置密钥
+1. ## 下载部署包并运行 `./init.sh`
 
-   获取仓库并切换到经过检查的发行标签（如 `v0.2.0`），不要直接部署随时变化的分支：
-
-   ```sh
-   git clone https://github.com/open-rum/openrum.git
-   cd openrum
-   git checkout v0.2.0
-   ```
-
-   复制环境变量模板并收紧文件权限：
-
-   ```sh
-   cp deploy/compose/.env.production.example deploy/compose/.env.production
-   chmod 600 deploy/compose/.env.production
-   ```
-
-   一次性生成三个独立的随机十六进制密钥，将输出结果填入 `deploy/compose/.env.production`：
-
-   ```sh
-   for name in POSTGRES_PASSWORD CLICKHOUSE_PASSWORD BOOTSTRAP_TOKEN; do
-     printf '%s=%s\n' "$name" "$(openssl rand -hex 24)"
-   done
-   ```
-
-   在 `deploy/compose/.env.production` 中同时填写另外两个必填项：
-
-   - `OPENRUM_DOMAIN`：公网域名本身，**不要带 `https://` 或尾部路径**（例如 `rum.example.com`）。
-   - `OPENRUM_IMAGE`：要运行的应用镜像标签。使用官方预构建镜像时填 `ghcr.io/open-rum/openrum:0.2.0`（与发行版本对应）；从源码本机构建时填标识当前版本的本地标签，例如 `openrum-production:0.2.0`。
-
-   密码采用十六进制，避免嵌入内部 PostgreSQL/ClickHouse DSN 时产生 URL 编码问题。不要提交或发送此文件，并将它的加密副本与 Docker 卷分开保存。
-
-   如果默认子网 `172.30.77.0/24` 与宿主机网络冲突，需同时修改 `OPENRUM_EDGE_SUBNET` 和其中的 `OPENRUM_EDGE_IP`。`INGEST_TRUSTED_PROXIES` 默认回退到 `OPENRUM_EDGE_IP`；如果前置还有外部反向代理、CDN 或云负载均衡，可在 `.env.production` 中显式覆盖 `INGEST_TRUSTED_PROXIES`。
-
-   其他变量均有默认值，完整列表见[Docker 配置](/zh/docs/self-hosting/docker-configuration/)（含可选的 SMTP 邮件、Source Map 对象存储、托管凭证和磁盘压力保护）。
-
-1. ## 准备应用镜像并校验配置
-
-   `production.compose.yml` 声明了 `pull_policy: never`，避免启动时隐式拉取未知镜像；API、Ingest、Consumer、Worker、Web 与迁移程序共用 `OPENRUM_IMAGE` 指定的同一个镜像。任选以下一种方式把镜像准备到本机：
+   每个 GitHub Release 均附带独立的单机部署压缩包（`openrum-compose-0.2.0.tar.gz`），仅包含 Compose、代理、ClickHouse 配置与运维脚本，无需克隆源码仓库。
 
    <Tabs>
-     <TabItem label="拉取官方预构建镜像（推荐）">
-       每个发行版本均已发布 `linux/amd64` 与 `linux/arm64` 多架构镜像，可避免在生产服务器上编译前端和 Go 二进制。请确保标签与 `.env.production` 中的 `OPENRUM_IMAGE` 完全一致：
-
+     <TabItem label="下载 Release 独立部署包（推荐）">
        ```sh
-       docker pull ghcr.io/open-rum/openrum:0.2.0
+       curl -fsSLO https://github.com/open-rum/openrum/releases/download/v0.2.0/openrum-compose-0.2.0.tar.gz
+       tar -xzf openrum-compose-0.2.0.tar.gz
+       cd openrum-compose-0.2.0
+       ./init.sh --domain rum.example.com
        ```
      </TabItem>
-     <TabItem label="从源码本机构建">
-       Compose 文件中仅 `migrate` 服务定义了 `build` 块，构建它即可产出 6 个应用服务共用的镜像。构建前请确认磁盘与内存余量充足，并传入 `VERSION` 参数让控制台展示准确版本号：
-
+     <TabItem label="从 Git 仓库克隆">
        ```sh
-       docker compose --env-file deploy/compose/.env.production \
-         -f deploy/compose/production.compose.yml build --build-arg VERSION=0.2.0 migrate
+       git clone https://github.com/open-rum/openrum.git
+       cd openrum
+       git checkout v0.2.0
+       cd deploy/compose
+       ./init.sh --domain rum.example.com
        ```
      </TabItem>
    </Tabs>
 
-   校验 Compose 配置与环境变量（必填项为空会报错，通过时无输出）：
+   不带 `--domain` 直接运行 `./init.sh` 会进入交互式问答，引导填写域名与反代模式（`caddy` 或 `external`）。脚本会自动完成以下工作：
 
-   ```sh
-   docker compose --env-file deploy/compose/.env.production \
-     -f deploy/compose/production.compose.yml config --quiet
-   ```
+   - 在本机使用 CSPRNG 分别生成随机十六进制的 `POSTGRES_PASSWORD` 与 `CLICKHOUSE_PASSWORD`（十六进制可避免 DSN 中的 URL 转义问题）。
+   - 在本机生成 32 字节 Base64 的 `OPENRUM_MASTER_KEY`，使控制台加密托管凭据（SMTP、对象存储、告警渠道、OAuth/OIDC/LDAP）开箱即用，同时保持主密钥与 PostgreSQL 物理分离。
+   - 自动写入匹配当前版本的官方镜像 `OPENRUM_IMAGE=ghcr.io/open-rum/openrum:0.2.0`。
+   - 以 `chmod 600` 写入 `.env.production`（默认不覆盖已有文件，除非显式传 `--force`），并在本机装有 Docker Compose 时自动执行 `config --quiet` 校验。
 
-   自带 Caddy（`deploy/compose/production.Caddyfile`）负责终止 TLS，并将 `/api/*` 和 `/sdk/*` 转发给 `api:8080`，`/ingest/*` 转发给 `ingest:8081`，其余路径转发给 `web:8080`。
+   请立即将 `.env.production` 加密并离线备份：`OPENRUM_MASTER_KEY` 绝不会写入 PostgreSQL，丢失后控制台内加密保存的凭据将无法读取。
+
+   <Aside type="note" title="需要从源码本机构建而非拉取 GHCR？">
+     `production.compose.yml` 默认使用 `pull_policy: missing`，首次启动会自动拉取 `ghcr.io/open-rum/openrum:0.2.0`。如需从 Git 仓库本机构建镜像，请把 `.env.production` 中的 `OPENRUM_IMAGE` 改为本地标签（例如 `openrum-production:0.2.0`）并追加 `-f production.build.yml`：
+
+     ```sh
+     docker compose --env-file .env.production \
+       -f production.compose.yml -f production.build.yml build --build-arg VERSION=0.2.0 migrate
+     docker compose --env-file .env.production \
+       -f production.compose.yml -f production.build.yml up -d --wait
+     ```
+   </Aside>
 
 1. ## 启动并验证
 
+   启动整套服务（首次运行会自动拉取 `ghcr.io/open-rum/openrum:0.2.0`）：
+
    ```sh
-   docker compose --env-file deploy/compose/.env.production \
-     -f deploy/compose/production.compose.yml up -d --wait
+   docker compose --env-file .env.production -f production.compose.yml up -d --wait
    ```
+
+   如果初始化时选择了 `--proxy external`，请加上 `-f production.external-proxy.yml` 并将外置反代指向 `http://127.0.0.1:8080`，详见[前置已有反向代理](/zh/docs/self-hosting/reverse-proxy/)。
 
    确认所有常驻服务健康、一次性初始化任务成功退出：
 
    ```sh
-   docker compose --env-file deploy/compose/.env.production \
-     -f deploy/compose/production.compose.yml ps
+   docker compose --env-file .env.production -f production.compose.yml ps
    ```
 
-   `postgres`、`clickhouse`、`kafka`、`redis`、`api`、`ingest`、`consumer`、`worker`、`web` 应处于 `healthy` 状态，`edge` 处于 `Up` 状态，`migrate` 和 `kafka-init` 应正常退出（`Exited (0)`）。宿主机只有 Caddy 开放端口。
+   `postgres`、`clickhouse`、`kafka`、`redis`、`api`、`ingest`、`consumer`、`worker`、`web` 应处于 `healthy` 状态，`edge` 处于 `Up` 状态（内置 Caddy 模式），`migrate` 和 `kafka-init` 应正常退出（`Exited (0)`）。
 
-   再通过公网域名验证 HTTPS 证书与入口转发（把示例域名换成你自己的）：
+   通过公网域名验证 HTTPS 证书与入口转发（把示例域名换成你自己的）：
 
    ```sh
    curl --fail https://rum.example.com/health/ready
    ```
 
-   `/health/ready` 由静态入口容器直接返回，用于验证公网 TLS 证书和 Caddy 到 Web 的链路；后端服务与数据依赖状态以上一步 `compose ps` 的健康检查为准。如遇启动失败或证书异常，查看入口和后端日志定位原因，不要绕过浏览器证书警告：
+   `/health/ready` 由统一 Web 网关直接返回，用于验证公网 TLS 证书和入口转发；后端服务与数据依赖状态以上一步 `compose ps` 的健康检查为准。如遇启动失败或证书异常，查看日志定位原因，不要绕过浏览器证书警告：
 
    ```sh
-   docker compose --env-file deploy/compose/.env.production \
-     -f deploy/compose/production.compose.yml logs --tail=100 edge api
+   docker compose --env-file .env.production -f production.compose.yml logs --tail=100 edge api
    ```
 
 1. ## 创建管理员并验证真实事件
 
-   打开 `https://<你的域名>/setup`，填写组织、管理员信息和 `.env.production` 中的 `BOOTSTRAP_TOKEN`。创建首位用户后，初始化入口会自动关闭。随后创建项目、放行应用 Origin、使用 DSN 接入 SDK，并在 Console 确认一条测试事件。生产配置**没有**演示账号或自动生成的测试数据。
+   打开 `https://<你的域名>/setup`，创建首个实例所有者（Instance Owner）账号与默认组织。首位用户创建后，`/setup` 入口会永久关闭（后续请求一律返回 `409 ALREADY_INITIALIZED`）。
 
-   如果后续希望直接在 Console 页面中配置通知渠道、Source Map 对象存储、SMTP 邮件或外部认证提供商（OAuth/OIDC/LDAP）凭证，需先在 `.env.production` 中开启 `OPENRUM_ALLOW_MANAGED_SECRETS=true` 并配置 `OPENRUM_MASTER_KEY`，详见[Docker 配置](/zh/docs/self-hosting/docker-configuration/)。
+   创建管理员后，向导会直接提供可选的 SMTP 邮件和 Source Map 对象存储配置入口——因为 `./init.sh` 已在 `.env.production` 中生成 `OPENRUM_MASTER_KEY`，无需再额外开启环境变量开关。你也可以先跳过，日后在 **系统设置** 中按需补配。
+
+   随后创建项目、放行应用 Origin、使用 DSN 接入 SDK，并在 Console 确认一条测试事件。生产配置**没有**演示账号或自动生成的测试数据。
 
    接入真实流量前，请逐项核对[生产上线前检查清单](/zh/docs/self-hosting/go-live-checklist/)，并在替换服务器上完成[备份与恢复演练](/zh/docs/self-hosting/docker-operations/)。
 
@@ -136,9 +116,14 @@ import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starli
 
 <CardGrid>
   <LinkCard
+    title="前置已有反向代理"
+    href="/zh/docs/self-hosting/reverse-proxy/"
+    description="使用 production.external-proxy.yml 接入已有 Nginx、Caddy、Traefik 或云负载均衡。"
+  />
+  <LinkCard
     title="Docker 配置"
     href="/zh/docs/self-hosting/docker-configuration/"
-    description="查看 .env.production 中的全部变量、默认值及 SMTP/对象存储/托管凭证配置。"
+    description="查看 .env.production 中的核心与高级变量、默认值及覆盖文件说明。"
   />
   <LinkCard
     title="生产 Docker 运维"
