@@ -41,7 +41,7 @@ func TestSetupStatusReturnsOnlyInitialized(t *testing.T) {
 	stub := &stubBootstrapper{initialized: false}
 	handler := NewSetupHandler(stub, zerolog.Nop(), false)
 
-	request := httptest.NewRequest(http.MethodGet, "/api/v1/setup/status", nil)
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/setup/status", nil)
 	response := httptest.NewRecorder()
 	handler.Status(response, request)
 
@@ -71,7 +71,7 @@ func TestSetupBootstrapWithoutTokenSucceedsAndRejectsReinitialization(t *testing
 	handler := NewSetupHandler(stub, zerolog.Nop(), false)
 
 	payload := `{"email":"owner@example.com","displayName":"Owner","password":"A-production-password!","organizationName":"Platform"}`
-	request := httptest.NewRequest(http.MethodPost, "/api/v1/setup/bootstrap", strings.NewReader(payload))
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/setup/bootstrap", strings.NewReader(payload))
 	request.Header.Set("Content-Type", "application/json")
 	response := httptest.NewRecorder()
 	handler.Bootstrap(response, request)
@@ -84,7 +84,7 @@ func TestSetupBootstrapWithoutTokenSucceedsAndRejectsReinitialization(t *testing
 	}
 
 	stub.err = auth.ErrAlreadyInitialized
-	secondRequest := httptest.NewRequest(http.MethodPost, "/api/v1/setup/bootstrap", strings.NewReader(payload))
+	secondRequest := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/setup/bootstrap", strings.NewReader(payload))
 	secondRequest.Header.Set("Content-Type", "application/json")
 	secondResponse := httptest.NewRecorder()
 	handler.Bootstrap(secondResponse, secondRequest)
