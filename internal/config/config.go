@@ -51,7 +51,6 @@ type Config struct {
 	AllowManagedSecrets         bool
 	ManagedSecretsKeyID         string
 	ManagedSecretsMasterKey     []byte
-	BootstrapToken              string
 	SystemSettings              []SystemSettingDefinition
 	StoragePressure             StoragePressureConfig
 	// UpdateCheckEnabled controls whether the API asks GitHub Releases for a newer
@@ -255,7 +254,6 @@ func load(service Service, lookup lookupEnv) (Config, error) {
 		AllowManagedSecrets:         allowManagedSecrets,
 		ManagedSecretsKeyID:         managedKeyID,
 		ManagedSecretsMasterKey:     managedMasterKey,
-		BootstrapToken:              values("BOOTSTRAP_TOKEN"),
 		SystemSettings:              systemSettings,
 		StoragePressure:             storagePressure,
 		UpdateCheckEnabled:          updateCheckEnabled,

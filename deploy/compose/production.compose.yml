@@ -186,7 +186,6 @@ services:
     command: [/app/api]
     environment:
       <<: *application-env
-      BOOTSTRAP_TOKEN: ${BOOTSTRAP_TOKEN:?Set BOOTSTRAP_TOKEN in .env.production}
       OPENRUM_ALLOW_MANAGED_SECRETS: ${OPENRUM_ALLOW_MANAGED_SECRETS:-false}
       OPENRUM_MASTER_KEY: ${OPENRUM_MASTER_KEY:-}
       OPENRUM_MASTER_KEY_ID: ${OPENRUM_MASTER_KEY_ID:-v1}

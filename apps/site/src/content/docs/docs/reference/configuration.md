@@ -18,7 +18,6 @@ Every service reads these.
 | --- | --- | --- | --- |
 | `APP_ENV` | All services | — | Runtime environment: `development`, `test`, `staging` or `production`. `production` enforces HTTPS and the object-storage endpoint allowlist. |
 | `PUBLIC_BASE_URL` | All services | — | The address people use to open the Console, as an absolute URL such as `https://rum.example.com`. Must be HTTPS in production. |
-| `BOOTSTRAP_TOKEN` | First setup | — | One-time token asked for on the `/setup` page when you create the first administrator. Generate it with `openssl rand -hex 32` and keep it in a password manager. |
 | `OPENRUM_UPDATE_CHECK_ENABLED` | No | `true` | When `true`, the API asks GitHub Releases for a newer Product version (`v*`) so Instance admins can see an upgrade hint, and reads the repository homepage when `OPENRUM_DOCS_URL` is empty. The request carries only a standard `Accept` header and `User-Agent: openrum/<version>`; no Instance or user data is sent. Set `false` on air-gapped or policy-restricted networks. Offline or rate-limited checks fail silently. |
 | `OPENRUM_DOCS_URL` | No | empty | Optional documentation base URL opened by Console docs links (for example `https://openrum.netlify.app/docs` or a self-hosted copy). When empty and `OPENRUM_UPDATE_CHECK_ENABLED` is `true`, the API resolves it from the OpenRUM GitHub repository homepage and caches the result. |
 

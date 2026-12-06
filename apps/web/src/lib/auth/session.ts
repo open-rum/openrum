@@ -15,7 +15,6 @@ export type SessionUser = {
 
 export type SetupStatus = {
   initialized: boolean;
-  bootstrapTokenRequired?: boolean;
 };
 
 type ErrorEnvelope = {
@@ -112,18 +111,15 @@ export function bootstrap(input: {
   displayName: string;
   password: string;
   organizationName: string;
-  bootstrapToken?: string;
 }) {
-  const { bootstrapToken, ...body } = input;
   return apiFetch<{ userId: string; organizationId: string }>(
     "/api/v1/setup/bootstrap",
     {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        ...(bootstrapToken ? { "X-OpenRUM-Bootstrap-Token": bootstrapToken } : {}),
       },
-      body: JSON.stringify(body),
+      body: JSON.stringify(input),
     },
     { redirectOnUnauthorized: false },
   );

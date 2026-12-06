@@ -15,18 +15,6 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
-func TestBootstrapTokenMatchesConstantLengthDigests(t *testing.T) {
-	if !bootstrapTokenMatches("", "anything") {
-		t.Fatal("an unconfigured token should allow bootstrap")
-	}
-	if !bootstrapTokenMatches("correct-token", "correct-token") {
-		t.Fatal("matching token was rejected")
-	}
-	if bootstrapTokenMatches("correct-token", "wrong") {
-		t.Fatal("mismatched token was accepted")
-	}
-}
-
 func TestValidateBootstrapInput(t *testing.T) {
 	input, err := validateBootstrapInput(BootstrapInput{
 		Email:            " OWNER@Example.COM ",
@@ -78,7 +66,7 @@ func TestConcurrentBootstrapCreatesExactlyOneOwner(t *testing.T) {
 		_, _ = database.ExecContext(context.WithoutCancel(ctx), "TRUNCATE audit_logs, sessions, project_keys, projects, organization_members, organizations, users CASCADE")
 	}()
 
-	bootstrapper := NewBootstrapper(database, "setup-secret")
+	bootstrapper := NewBootstrapper(database)
 	bootstrapper.hashPassword = func(string) (string, error) { return "argon2id-test-hash", nil }
 	input := BootstrapInput{
 		Email:            "owner@example.com",
@@ -98,7 +86,7 @@ func TestConcurrentBootstrapCreatesExactlyOneOwner(t *testing.T) {
 		go func() {
 			defer waitGroup.Done()
 			<-start
-			_, credentials, bootstrapErr := bootstrapper.BootstrapWithSession(ctx, input, "setup-secret", "127.0.0.1", "bootstrap-test")
+			_, credentials, bootstrapErr := bootstrapper.BootstrapWithSession(ctx, input, "127.0.0.1", "bootstrap-test")
 			switch {
 			case bootstrapErr == nil:
 				if credentials.Token == "" || credentials.CSRFToken == "" {
