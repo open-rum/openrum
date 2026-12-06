@@ -1,0 +1,80 @@
+---
+title: Production go-live checklist
+description: One-page pre-launch verification checklist for HTTPS, secrets, proxies, upload limits, storage alerts, backups and firewall rules.
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+
+Run through this checklist once after finishing [Kubernetes / Helm deployment](/docs/getting-started/production-deployment/) or [Single-host Docker production](/docs/self-hosting/docker-production/), before pointing real users at your Instance.
+
+## 1. Edge, HTTPS and routing
+
+- [ ] **`PUBLIC_BASE_URL` uses `https://`** and matches the exact domain operators open in the browser, with `APP_ENV=production` enabled.
+- [ ] **TLS certificate and auto-renewal are verified** at Caddy, Kubernetes Ingress, or your external proxy (Cloudflare set to **Full (strict)**, never **Flexible**).
+- [ ] **All four prefixes resolve cleanly** on the public hostname: `/` (Console), `/api/*` (`api:8080`), `/sdk/*` (`api:8080` versioned SDK script), and `/ingest/*` (`ingest:8081`).
+- [ ] **Proxy upload limit is at least `16m`** (for example Nginx `client_max_body_size 16m`, Caddy `max_size 16MB`) with `>= 120s` timeout on `/api/*`, so 8 MiB Source Map multipart uploads succeed. See [Existing reverse proxy](/docs/self-hosting/reverse-proxy/).
+
+## 2. Secrets and access control
+
+- [ ] **`BOOTSTRAP_TOKEN` was set before public exposure and cleared/retired** after creating the first Instance Owner on `/setup`.
+- [ ] **`OPENRUM_MASTER_KEY` (32 random bytes, base64) is backed up off-host** in an encrypted secret store separate from PostgreSQL, if Console-managed secrets (`OPENRUM_ALLOW_MANAGED_SECRETS=true`) are enabled.
+- [ ] **Database and storage credentials use strong unique passwords** (no defaults from `.env.example` or sample values), and object storage uses a private bucket with minimum permissions (never public ACL).
+- [ ] **Open registration stays off** unless you deliberately allow self-signup on a trusted network; if you use email invites or password reset, outbound SMTP is configured and tested under **System Settings → Email service**.
+- [ ] **Air-gapped / restricted networks** set `OPENRUM_UPDATE_CHECK_ENABLED=false` (and optionally `OPENRUM_DOCS_URL`).
+
+## 3. Ingestion, rate limits and trusted proxies
+
+- [ ] **`INGEST_TRUSTED_PROXIES` lists every proxy hop** between the browser and `ingest` (for example Caddy's `OPENRUM_EDGE_IP`, Ingress controller CIDR, cloud SLB / Cloudflare CIDRs) so per-IP rate limiting does not collapse all users into one shared bucket.
+- [ ] **If country enrichment is enabled**, `GEO_TRUSTED_PROXIES` matches only the direct TCP peer to `ingest`, and the outermost edge strips client-supplied `GEO_COUNTRY_HEADER` values.
+- [ ] **Project Origin allowlists** are set to exact origins (no wildcards or unused dev origins), and per-Project rate limits are sized from measured traffic. See [Rate limits](/docs/product/rate-limits/).
+
+## 4. Storage guardrails and alerting
+
+- [ ] **ClickHouse memory guardrails are active** (`openrum-cluster.xml` on single-host Docker, or equivalent limits on managed/cluster ClickHouse).
+- [ ] **ClickHouse storage-pressure guard is enabled** (`OPENRUM_STORAGE_PRESSURE_GUARD_ENABLED=true`) with warning / critical / hard-stop thresholds reviewed. See [Storage pressure](/docs/self-hosting/storage-pressure/).
+- [ ] **Prometheus alerts and disk/inode/Kafka lag alerts are wired up** (`deploy/helm/openrum/files/openrum-rules.yaml` or equivalent), and a test alert notification reaches your on-call channel.
+- [ ] **Retention windows** (raw Events, aggregates, Source Map bucket lifecycle) are set intentionally under **System Settings → Data lifecycle** and **Project settings → Data management**.
+
+## 5. Network isolation and firewall
+
+- [ ] **Public firewall allows only TCP `80` and `443`** (plus optional UDP `443` if Caddy terminates HTTP/3).
+- [ ] **All internal ports are closed to the public internet:** PostgreSQL (`5432`), ClickHouse (`9000`, `8123`, `9181`), Kafka (`9092`, `19092`, `9093`), Redis (`6379` — no built-in auth/TLS in OpenRUM client), and Go service ports (`8080`–`8083`). See the [port matrix](/docs/self-hosting/capacity/#port-matrix-and-minimal-firewall-allowlist).
+
+## 6. Backups and final verification
+
+- [ ] **Automated backups cover the full recovery set:** PostgreSQL, ClickHouse, `OPENRUM_MASTER_KEY`, and any optional object-storage bucket.
+- [ ] **At least one clean-host restore drill succeeded** before go-live (using `deploy/compose/backup-production.sh` / `restore-production.sh` on single-host Docker or the runbook in [Backup and restore](/docs/self-hosting/backup-restore/)).
+- [ ] **End-to-end smoke test passes:** sign in to Console over HTTPS, send a real Browser SDK event (or **Send test Event**), verify it appears in **Events** and **Overview**, and confirm API readiness on `api:8080/health/ready`.
+
+<Aside type="tip" title="Keep a recovery path for Instance Owner access">
+  Store the local Instance Owner credentials in your team's password vault even after enabling SSO
+  (OIDC / LDAP / Google / GitHub), and confirm you know how to run the offline
+  [administrator password reset](/docs/product/members-and-accounts/#resetting-a-forgotten-password)
+  command for your deployment.
+</Aside>
+
+## Related guides
+
+<CardGrid>
+  <LinkCard
+    title="Existing reverse proxy"
+    href="/docs/self-hosting/reverse-proxy/"
+    description="Nginx, Caddy, cloud SLB and Cloudflare templates and header rules."
+  />
+  <LinkCard
+    title="Capacity planning"
+    href="/docs/self-hosting/capacity/"
+    description="Hardware starting points, benchmarks and firewall port matrix."
+  />
+  <LinkCard
+    title="Backup and restore"
+    href="/docs/self-hosting/backup-restore/"
+    description="PostgreSQL, ClickHouse, master key and object storage recovery drills."
+  />
+  <LinkCard
+    title="Storage pressure"
+    href="/docs/self-hosting/storage-pressure/"
+    description="Configure ClickHouse capacity thresholds and emergency recovery."
+  />
+</CardGrid>

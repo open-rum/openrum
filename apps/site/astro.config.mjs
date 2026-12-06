@@ -127,6 +127,8 @@ export default defineConfig({
                     { slug: "docs/self-hosting/docker-operations" },
                   ],
                 },
+                { slug: "docs/self-hosting/reverse-proxy" },
+                { slug: "docs/self-hosting/go-live-checklist" },
               ],
             },
             {
