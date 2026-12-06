@@ -3,12 +3,10 @@
 # of pulling the published ghcr.io/open-rum/openrum image:
 #   docker compose --env-file .env.production -f production.compose.yml -f production.build.yml up -d --build
 services:
-  migrate:
+  api:
     build:
       context: ../..
       dockerfile: Dockerfile
-    pull_policy: never
-  api:
     pull_policy: never
   ingest:
     pull_policy: never

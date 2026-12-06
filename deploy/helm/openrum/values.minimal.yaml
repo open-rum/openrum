@@ -16,6 +16,11 @@ config:
   existingSecret: openrum-runtime
   # Set to your Ingress controller / load balancer CIDR so per-client rate limiting works.
   ingestTrustedProxies: "10.0.0.0/8"
+  # Optional: override ClickHouse topology or cluster name (defaults to auto / openrum_cluster).
+  # Use topology: "shared" for ClickHouse Cloud, or set cluster for an existing Replicated cluster.
+  # clickhouse:
+  #   topology: shared
+  #   cluster: openrum_cluster
 
 ingress:
   enabled: true

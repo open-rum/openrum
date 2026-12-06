@@ -9,7 +9,8 @@ x-application-env: &application-env
   PUBLIC_BASE_URL: https://${OPENRUM_DOMAIN:?Set OPENRUM_DOMAIN in .env.production}
   POSTGRES_DSN: postgres://openrum:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}@postgres:5432/openrum?sslmode=disable
   CLICKHOUSE_DSN: clickhouse://openrum:${CLICKHOUSE_PASSWORD:?Set CLICKHOUSE_PASSWORD in .env.production}@clickhouse:9000/openrum
-  KAFKA_BROKERS: kafka:19092
+  CLICKHOUSE_TOPOLOGY: ${CLICKHOUSE_TOPOLOGY:-auto}
+  CLICKHOUSE_CLUSTER: ${CLICKHOUSE_CLUSTER:-openrum_cluster}
   KAFKA_EVENT_TOPIC: rum-events-v1
   OPENRUM_KAFKA_RETENTION_DURATION: ${OPENRUM_KAFKA_RETENTION_DURATION:-168h}
   OPENRUM_CONSUMER_WORKERS: ${OPENRUM_CONSUMER_WORKERS:-4}
@@ -88,7 +89,7 @@ services:
     volumes:
       - clickhouse-data:/var/lib/clickhouse
       - clickhouse-logs:/var/log/clickhouse-server
-      - ./clickhouse/config.d/openrum-cluster.xml:/etc/clickhouse-server/config.d/openrum-cluster.xml:ro
+      - ./clickhouse/config.d/${OPENRUM_CLICKHOUSE_CONFIG:-openrum-cluster.xml}:/etc/clickhouse-server/config.d/openrum-cluster.xml:ro
     networks: [data]
     ulimits:
       nofile: { soft: 262144, hard: 262144 }
@@ -167,43 +168,36 @@ services:
       timeout: 3s
       retries: 20
 
-  migrate:
-    <<: *app-service
-    restart: "no"
-    command: [/app/migrate, up, all]
-    environment:
-      POSTGRES_DSN: postgres://openrum:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}@postgres:5432/openrum?sslmode=disable
-      CLICKHOUSE_DSN: clickhouse://openrum:${CLICKHOUSE_PASSWORD:?Set CLICKHOUSE_PASSWORD in .env.production}@clickhouse:9000/openrum
-    depends_on:
-      postgres: { condition: service_healthy }
-      clickhouse: { condition: service_healthy }
-
   api:
     <<: *app-service
     command: [/app/api]
     environment:
       <<: *application-env
+      OPENRUM_AUTO_MIGRATE: ${OPENRUM_AUTO_MIGRATE:-true}
       OPENRUM_ALLOW_MANAGED_SECRETS: ${OPENRUM_ALLOW_MANAGED_SECRETS:-}
       OPENRUM_MASTER_KEY: ${OPENRUM_MASTER_KEY:-}
       OPENRUM_MASTER_KEY_ID: ${OPENRUM_MASTER_KEY_ID:-v1}
     networks: [edge, data]
     depends_on:
-      migrate: { condition: service_completed_successfully }
-      kafka-init: { condition: service_completed_successfully }
+      postgres: { condition: service_healthy }
+      clickhouse: { condition: service_healthy }
       redis: { condition: service_healthy }
     healthcheck:
       test: [CMD, wget, --spider, -q, http://127.0.0.1:8080/health/ready]
       interval: 5s
       timeout: 3s
-      retries: 20
+      retries: 30
+      start_period: 30s
 
   ingest:
     <<: *app-service
     command: [/app/ingest]
-    environment: *application-env
+    environment:
+      <<: *application-env
+      KAFKA_BROKERS: kafka:19092
     networks: [edge, data]
     depends_on:
-      migrate: { condition: service_completed_successfully }
+      api: { condition: service_healthy }
       kafka-init: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
     healthcheck:
@@ -215,9 +209,11 @@ services:
   consumer:
     <<: *app-service
     command: [/app/consumer]
-    environment: *application-env
+    environment:
+      <<: *application-env
+      KAFKA_BROKERS: kafka:19092
     depends_on:
-      migrate: { condition: service_completed_successfully }
+      api: { condition: service_healthy }
       kafka-init: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
     healthcheck:
@@ -237,7 +233,7 @@ services:
       OPENRUM_MASTER_KEY: ${OPENRUM_MASTER_KEY:-}
       OPENRUM_MASTER_KEY_ID: ${OPENRUM_MASTER_KEY_ID:-v1}
     depends_on:
-      migrate: { condition: service_completed_successfully }
+      api: { condition: service_healthy }
     healthcheck:
       test: [CMD, wget, --spider, -q, http://127.0.0.1:8083/health/ready]
       interval: 5s

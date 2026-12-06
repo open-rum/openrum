@@ -1,0 +1,25 @@
+<clickhouse>
+  <!-- Optional single-node ClickHouse configuration without embedded Keeper or
+       remote_servers. Pair with CLICKHOUSE_TOPOLOGY=auto (or standalone) on a
+       fresh single-host deployment to eliminate Keeper coordination overhead.
+       Do not switch an existing deployment with *_local tables to this file;
+       keep openrum-cluster.xml for upgrades of existing single-host volumes. -->
+  <max_server_memory_usage_to_ram_ratio>0.65</max_server_memory_usage_to_ram_ratio>
+  <mark_cache_size>268435456</mark_cache_size>
+  <primary_index_cache_size>268435456</primary_index_cache_size>
+  <uncompressed_cache_size>0</uncompressed_cache_size>
+
+  <query_log>
+    <database>system</database>
+    <table>query_log</table>
+    <flush_interval_milliseconds>7500</flush_interval_milliseconds>
+    <ttl>event_date + INTERVAL 3 DAY DELETE</ttl>
+  </query_log>
+  <asynchronous_metric_log remove="1"/>
+  <metric_log remove="1"/>
+  <trace_log remove="1"/>
+  <text_log remove="1"/>
+  <processors_profile_log remove="1"/>
+  <part_log remove="1"/>
+  <opentelemetry_span_log remove="1"/>
+</clickhouse>

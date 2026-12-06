@@ -123,6 +123,8 @@ services:
     environment: &database-environment
       POSTGRES_DSN: postgres://${POSTGRES_USER:-openrum}:${POSTGRES_PASSWORD:-openrum_local_only}@postgres:5432/${POSTGRES_DB:-openrum}?sslmode=disable
       CLICKHOUSE_DSN: clickhouse://${CLICKHOUSE_USER:-openrum}:${CLICKHOUSE_PASSWORD:-openrum_local_only}@clickhouse:9000/${CLICKHOUSE_DB:-openrum}
+      CLICKHOUSE_TOPOLOGY: ${CLICKHOUSE_TOPOLOGY:-auto}
+      CLICKHOUSE_CLUSTER: ${CLICKHOUSE_CLUSTER:-openrum_cluster}
     depends_on:
       postgres:
         condition: service_healthy
@@ -181,8 +183,6 @@ services:
       AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
     depends_on:
       migrate:
-        condition: service_completed_successfully
-      kafka-init:
         condition: service_completed_successfully
       redis:
         condition: service_healthy

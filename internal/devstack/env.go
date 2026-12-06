@@ -35,6 +35,8 @@ var composeDefaults = map[string]string{
 	"CLICKHOUSE_PASSWORD":    "openrum_local_only",
 	"CLICKHOUSE_HTTP_PORT":   "8123",
 	"CLICKHOUSE_NATIVE_PORT": "9000",
+	"CLICKHOUSE_TOPOLOGY":    "auto",
+	"CLICKHOUSE_CLUSTER":     "openrum_cluster",
 	"KAFKA_PORT":             "9092",
 	"REDIS_PORT":             "6379",
 	"CONSOLE_PORT":           "4173",
@@ -260,8 +262,10 @@ func (environment Environment) HostEnvironment() ([]string, error) {
 			clickhouse,
 			environment.Value("CLICKHOUSE_DB"),
 		),
-		"KAFKA_BROKERS": fmt.Sprintf("127.0.0.1:%d", kafka),
-		"REDIS_ADDR":    fmt.Sprintf("127.0.0.1:%d", redis),
+		"CLICKHOUSE_TOPOLOGY": environment.Value("CLICKHOUSE_TOPOLOGY"),
+		"CLICKHOUSE_CLUSTER":  environment.Value("CLICKHOUSE_CLUSTER"),
+		"KAFKA_BROKERS":       fmt.Sprintf("127.0.0.1:%d", kafka),
+		"REDIS_ADDR":          fmt.Sprintf("127.0.0.1:%d", redis),
 		// Straight to the published ingest port. Routing through the container
 		// proxy would add a hop that resolves nothing extra: the proxy does not
 		// set the country header, and GEO_TRUSTED_PROXIES already covers
