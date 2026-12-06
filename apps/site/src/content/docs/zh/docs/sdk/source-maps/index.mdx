@@ -1,19 +1,32 @@
 ---
 title: Source Map
-description: 概览：OpenRUM 如何用私有 Source Map 把压缩代码中的错误还原到源码位置，以及上传令牌、Release 匹配、选项和排查。
+description: 了解 OpenRUM 中 Source Map 的工作原理，如何用私有 Source Map 将线上压缩错误还原为原始源码，以及上传令牌、Release 匹配、选项和排查方法。
 appliesTo: Alpha
 ---
 
 import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-Source Map Artifact 可以把 `index-abc.js:1:48213` 这样的压缩栈帧还原成
-`src/checkout/cart.ts:42:7`。OpenRUM 中的 Source Map 始终是私有的：由 CI 上传到 Instance
-的对象存储，不会随站点一起部署。
+## 工作原理
+
+现代前端构建工具（Vite、webpack、Next.js 等）在发布前会把 TypeScript/JSX 编译、把众多模块打包并压缩混淆成极少数文件。线上发生运行时错误时，浏览器只能拿到压缩后的位置，例如 `assets/index-abc.js:1:48213`，几乎无法直接判断是哪个组件、哪一行代码出错。
+
+**Source Map**（`.map` 文件）是构建工具在编译时同步生成的一份映射表。它记录了压缩文件中每个行列位置对应的原始源文件、行号和列号，通常会内嵌原始源码内容，用于把错误栈帧还原成可读代码。
+
+**为什么 OpenRUM 要求私有保存 Source Map：** 如果直接把 `.map` 文件跟着静态资源一起发布到公网站点或 CDN，任何访问者打开浏览器 DevTools 都能下载并还原出你的完整业务源码。OpenRUM 采用私有存储方案：构建时生成 `.map`，上传给 OpenRUM 存入实例的私有对象存储，并从可部署产物中清理掉 `.map` 文件和 `sourceMappingURL` 注释。
+
+一次线上错误的源码还原由三个环节衔接完成：
+
+1. **构建期：** 构建工具生成 `.map` 文件（例如配置 `sourcemap: "hidden"`）。OpenRUM 插件或 CLI 会先将构建目录中的 `.map` 文件读入内存并从磁盘删除，同时去掉脚本中的 `sourceMappingURL` 注释；随后为本次构建创建 **Release**，将 `.map` 文件通过 OpenRUM API 上传并存入私有对象存储。因为所有上传都经由 OpenRUM API 中转，CI 构建机只需要能访问 OpenRUM，无需直连对象存储。
+2. **运行期：** Browser SDK 在用户浏览器中捕获错误时，会把压缩堆栈连同本次构建的 `release`（以及可选的 `dist`）标识一并上报。
+3. **还原期：** OpenRUM 后端 Worker 根据错误事件上的 `release`、`dist` 和栈帧中的脚本 URL 路径，找到对应的私有 `.map` Artifact，把压缩栈帧还原为 `src/checkout/cart.ts:42:7` 这样的原始源码位置与上下文代码行。
+
+<Aside type="note" title="前提条件：先配置对象存储">
+  核心监控（事件、性能、会话、日志以及原始错误堆栈）不依赖对象存储。要上传 Source Map 并还原原始源码堆栈，实例管理员需要先为 OpenRUM 配置 OSS 或 S3 兼容存储桶，参见[配置对象存储](/zh/docs/self-hosting/object-storage-setup/)。未配置或存储不可用时，Console 的 **Source Map** 页会显示提示横幅。
+</Aside>
 
 ## 选择你的框架
 
-接入分三件事：在 CI 里用上传令牌上传 Source Map，让 SDK 上报同一个 Release，再验证一个已还原的
-错误。上传方式取决于构建工具：
+完成实例对象存储配置后，项目接入只需三步：在 CI 里用上传令牌上传 Source Map、让 Browser SDK 上报完全一致的 `release`、验证一个已还原的错误。按你的构建工具选择对应指南：
 
 <CardGrid>
   <LinkCard
@@ -23,43 +36,31 @@ Source Map Artifact 可以把 `index-abc.js:1:48213` 这样的压缩栈帧还原
   />
   <LinkCard
     title="Next.js"
-    description="在 CI 中让 Next 生成 Source Map，并在 next build 之后运行 openrum sourcemaps upload。"
+    description="在 CI 中让 Next 生成浏览器 Source Map，并在 next build 之后运行 openrum sourcemaps upload。"
     href="/zh/docs/sdk/source-maps/nextjs/"
   />
 </CardGrid>
 
-其他构建工具（webpack、Rollup 等）可以参照 Next.js 页面，用命令行工具上传。如果只想先体验还原效果而不改 CI，也可以在 **设置 → 项目 → Source Map** 手动登记版本，然后直接将 `.map` 文件或构建目录拖放到上传区。
-
-<Aside type="note" title="需要对象存储">
-  核心监控不依赖对象存储。Source Map 的上传和还原需要 Instance 配置 OSS 或 S3 兼容 Bucket，参见
-  [对象存储](/zh/docs/self-hosting/object-storage/)。存储未配置或不可用时，Console
-  的「Source Map」页会显示提示横幅。
-</Aside>
+其他构建工具（webpack、Rollup、Rspack 等）可以参照 Next.js 页面，在构建完成后用命令行工具上传。如果只想在改造 CI 之前先验证还原效果，也可以在 **项目设置 → Source Map** 手动创建 Release，直接将 `.map` 文件或构建目录拖放到上传区。
 
 ## 创建上传令牌
 
-所有框架都先做这一步。
+所有 CI 接入都从这一步开始。
 
-1. 在 Console 中打开 **设置 → 项目 → Source Map**（`/settings/project/<id>/sourcemaps`）。
-2. 在 **Source Map 上传令牌** 区块（新项目是第一步，已有版本后在 **接入与上传令牌** 折叠区里）新建令牌，名称建议写明使用它的流水线，例如
-   `github-actions-storefront`。只有 Owner 和 Admin 可以创建或吊销令牌，其他成员可以查看列表。
-3. 立即复制明文（`orut_…`），它只显示一次。把它保存为名为 `OPENRUM_UPLOAD_TOKEN` 的 CI Secret。
+1. 在 Console 中打开 **项目设置 → Source Map**（`/settings/project/<id>/sourcemaps`）。
+2. 在 **Source Map 上传令牌** 区块（新项目直接展示，已有版本后在 **接入与上传令牌** 折叠区中）新建令牌，名称建议写明使用它的流水线，例如 `github-actions-storefront`。只有 Owner 和 Admin 可以创建或吊销令牌，其他成员可以查看列表。
+3. 立即复制明文密钥（`orut_…`），它只显示一次。把它保存为名为 `OPENRUM_UPLOAD_TOKEN` 的 CI Secret。
 
-令牌只属于一个项目，只能创建 Release、上传和列出 Artifact，不能删除 Release 或 Artifact，
-吊销后立即失效。令牌列表会显示每个令牌的最近使用时间，便于吊销闲置或泄露的令牌。
+令牌只属于单个项目，只能创建 Release、上传和列出 Artifact，不能删除 Release 或 Artifact，吊销后立即失效。令牌列表会显示每个令牌的最近使用时间，便于及时清理闲置或泄露的令牌。
 
 ## 插件和命令行
 
-两个包都可以上传 Source Map，行为相同：
+两个包都可以上传 Source Map，核心行为一致：
 
-- **插件** `@openrum/sourcemap/vite` 中的 `openRUMSourceMaps`：只用于 Vite，在 `vite build` 结束时自动运行。
-- **命令行** `@openrum/cli` 中的 `openrum sourcemaps upload`：用 `pnpm exec openrum sourcemaps upload` 运行，
-  `--help` 可以查看全部参数。适用于不经过 Vite 的构建，例如 Next.js。
+- **插件** `@openrum/sourcemap/vite` 中的 `openRUMSourceMaps`：专用于 Vite，在 `vite build` 结束时自动执行。
+- **命令行** `@openrum/cli` 中的 `openrum sourcemaps upload`：通过 `pnpm exec openrum sourcemaps upload` 运行，`--help` 可查看全部参数，适用于不经过 Vite 的构建（如 Next.js、webpack）。
 
-同一个 `openrum` 命令也用来管理本地开发栈（`openrum dev`、`openrum up` 等），但这些命令只能在 OpenRUM
-仓库的检出目录中使用。
-
-把你需要的那个装成应用的开发依赖：
+按需将其中一个安装为应用的开发依赖：
 
 ```sh
 # Vite 插件
@@ -69,38 +70,33 @@ pnpm add -D @openrum/sourcemap
 pnpm add -D @openrum/cli
 ```
 
-用 `npm install --save-dev` 或 `yarn add -D` 也一样。
+使用 `npm install --save-dev` 或 `yarn add -D` 效果相同。
 
-每次构建，插件和命令行会：
+每次构建时，插件和命令行会依次执行：
 
-- 把构建产物下所有 `.map` 文件读入内存，并在发起第一个网络请求前从产物中删除，因此上传失败
-  也不会在可部署目录中留下 Source Map。同时删除产物 `.js`、`.mjs`、`.cjs` 和 `.css` 文件中的
-  `sourceMappingURL` 注释。
-- 创建 Release；相同版本和 dist 已存在时直接复用。
-- 通过短期有效的预签名 URL 上传，最多同时上传 4 个文件。网络错误、`5xx` 和 `429` 响应会以指数
-  退避重试 2 次，校验错误不会重试。
-- 输出汇总，例如 `3 uploaded, 12 skipped (unchanged), 0 failed`；任一文件失败时构建失败。
+- 将构建输出目录下的所有 `.map` 文件读入内存，并在发起第一个网络请求**之前**从磁盘删除，确保即使上传失败也不会把 Source Map 留在可部署目录中；同时移除 `.js`、`.mjs`、`.cjs` 和 `.css` 产物中的 `sourceMappingURL` 注释。
+- 按指定的 `release` 和 `dist` 创建或复用 Release。
+- 通过 OpenRUM API 上传每个文件（超过 8 MiB 自动按 8 MiB 分片，单文件上限 64 MiB），最多同时上传 4 个文件。服务端会校验文件大小和 SHA-256 摘要，校验通过后再写入私有对象存储。
+- 网络错误和 `5xx` 响应会以指数退避重试 2 次；服务端并发繁忙返回 `429` 时会按 `Retry-After` 等待并重试；参数或内容校验错误不会重试。
+- 输出汇总（例如 `3 uploaded, 12 skipped (unchanged), 0 failed`），任一文件失败时让构建失败。
 
 ## Release 必须一致
 
-还原时按每个错误事件上的 `release` 和 `dist` 查找 Artifact，所以上传和 Browser SDK 必须传入
-完全相同的值。从同一个 CI 变量同时设置两边，可以避免不一致。
+还原时按每个错误事件上的 `release` 和 `dist` 查找 Artifact，因此上传步骤与 Browser SDK 必须传入完全相同的值。建议从同一个 CI 变量（例如 Git 提交 SHA 或发布版本号）同时注入两侧，避免不一致。
 
 <Aside type="caution" title="值不一致不会报错">
-  没有 `release` 的事件无法还原。`dist` 不同，或只在一侧设置了 `dist`，都会查到另一个 Release，
-  结果是找不到 Artifact。
+  没有 `release` 的事件无法还原。`dist` 不同，或只在一侧设置了 `dist`，都会指向另一个 Release，最终找不到对应的 Artifact。
 </Aside>
 
 ## 验证还原
 
-- 打开 **设置 → 项目 → Source Map**，选择对应 Release。徽标显示已上传文件中可用的数量。
-- 使用匹配测试器：直接粘贴一行压缩堆栈帧（例如 `at fn (https://…/app.js:1:48213)`），或手动填入脚本 URL、行和列，确认能还原到预期的源文件和行号。从 **错误** 中未还原的事件跳转过来时，会自动带入对应的 Release 与栈帧位置。
-- 在已部署的构建中触发一个已知错误，从 **错误** 打开它。还原后的堆栈保留生成代码帧，并补充
-  源文件路径、行和列；无法还原的帧会显示原因，参见[栈帧没有还原的原因](#栈帧没有还原的原因)。
+- 打开 **项目设置 → Source Map**，选择对应 Release，徽标会显示已上传文件中可用的数量。
+- 使用匹配测试器：直接粘贴一行压缩堆栈帧（例如 `at fn (https://…/app.js:1:48213)`），或手动填入脚本 URL、行号和列号，确认能还原到预期的源文件和行号。从 **错误** 中未还原的事件跳转过来时，会自动带入对应的 Release 与栈帧位置。
+- 在已部署的构建中触发一个已知错误，从 **错误** 中打开它。还原后的堆栈会保留生成代码帧，并补充源文件路径、行号和列号；无法还原的帧会给出原因，见[栈帧没有还原的原因](#栈帧没有还原的原因)。
 
 ## 插件与 CLI 选项
 
-插件接收选项；CLI 用命令行参数或环境变量传入相同的值（见 [CLI 参考](/zh/docs/reference/cli/)）。令牌建议用环境变量传入，避免出现在进程列表里。
+插件接收配置对象；CLI 通过命令行参数或环境变量传入相同配置（见 [CLI 参考](/zh/docs/reference/cli/)）。令牌建议通过环境变量传入，避免出现在进程参数列表中。
 
 | 插件选项      | CLI 参数       | CLI 环境变量           | 说明                                                           |
 | ------------- | -------------- | ---------------------- | -------------------------------------------------------------- |
@@ -111,15 +107,14 @@ pnpm add -D @openrum/cli
 | `commitSha`   | `--commit-sha` | `OPENRUM_COMMIT_SHA`   | 记录在 Release 上                                              |
 | `outDir`      | `--out-dir`    | `OPENRUM_OUT_DIR`      | 插件默认取 Vite 的 `build.outDir`，CLI 默认为 `dist`           |
 | `urlPrefix`   | `--url-prefix` | `OPENRUM_URL_PREFIX`   | 加在每个文件名之前的路径，见[下文](#artifact-命名与-urlprefix) |
-| `token`       | `--token`      | `OPENRUM_UPLOAD_TOKEN` | 未设置 `token` 时，插件读取 `OPENRUM_UPLOAD_TOKEN`             |
+| `token`       | `--token`      | `OPENRUM_UPLOAD_TOKEN` | 未设置 `token` 时，插件自动读取 `OPENRUM_UPLOAD_TOKEN`         |
 | `replace`     | `--replace`    | `OPENRUM_REPLACE=true` | 覆盖内容已变化的可用 Artifact                                  |
 | `concurrency` | 无             | 无                     | 并行上传数，默认 4                                             |
-| `retries`     | 无             | 无                     | 网络错误、`5xx` 和 `429` 的重试次数，默认 2                    |
+| `retries`     | 无             | 无                     | 网络错误和 `5xx` 的重试次数，默认 2                            |
 
 ## Artifact 命名与 `urlPrefix`
 
-Artifact 按名称匹配。名称是脚本 URL 的路径，去掉协议、域名、查询参数、片段和开头的 `/`，再加上
-`.map`。上传时用 `urlPrefix` 加上文件相对构建产物目录的路径生成名称。
+Artifact 按名称匹配。查找时，OpenRUM 会取栈帧里脚本 URL 的路径部分，去掉协议、域名、查询参数、片段和开头的 `/`，再加上 `.map`。上传时，则用 `urlPrefix` 拼接 `.map` 文件相对于 `outDir` 的路径生成名称。
 
 | 堆栈中的脚本 URL                                          | 构建产物中的文件                     | `urlPrefix`     | Artifact 名称                        |
 | --------------------------------------------------------- | ------------------------------------ | --------------- | ------------------------------------ |
@@ -127,22 +122,19 @@ Artifact 按名称匹配。名称是脚本 URL 的路径，去掉协议、域名
 | `https://cdn.example.com/static/app/assets/index-abc.js`  | `dist/assets/index-abc.js.map`       | `static/app/`   | `static/app/assets/index-abc.js.map` |
 | `https://shop.example.com/_next/static/chunks/app-abc.js` | `.next/static/chunks/app-abc.js.map` | `_next/static/` | `_next/static/chunks/app-abc.js.map` |
 
-站点部署在子路径下，或资源托管在 CDN 上时，需要设置 `urlPrefix`。快速判断方法：从浏览器 DevTools 或错误堆栈里复制任意一个脚本 URL，去掉域名以及该文件在 `outDir` 下的相对路径，中间剩下的路径段就是 `urlPrefix`。前缀会规范化斜杠，传入完整 URL 时只取其路径部分。框架相关的写法见 [Vite（React / Vue / Astro）](/zh/docs/sdk/source-maps/react/) 和 [Next.js](/zh/docs/sdk/source-maps/nextjs/)。栈帧显示 `missing_artifact` 时，先对比栈帧 URL 的路径和已上传的名称。
+站点部署在子路径下，或资源托管在 CDN 目录前缀下时，需要设置 `urlPrefix`。快速确定方法：从浏览器 DevTools 或错误堆栈里复制任意一个脚本 URL，去掉域名以及该文件在 `outDir` 下的相对路径，中间剩下的路径段就是 `urlPrefix`。前缀会自动规范化斜杠，传入完整 URL 时只取其路径部分。框架相关写法见 [Vite（React / Vue / Astro）](/zh/docs/sdk/source-maps/react/) 和 [Next.js](/zh/docs/sdk/source-maps/nextjs/)。栈帧显示 `missing_artifact` 时，先对比栈帧 URL 的路径和已上传的 Artifact 名称。
 
 ## 重复构建与迟到上传
 
-- **同一 Release 可以安全地重复构建。** Release 会被复用，名称和 SHA-256 都相同的文件直接跳过，
-  不会重复上传。
-- **内容变化的文件应使用新 Release。** 名称相同但内容不同的文件会以 `ARTIFACT_EXISTS` 失败。
-  确实需要覆盖时，设置 `replace: true` 或传入 `--replace`。
-- **迟到上传会补还原近期错误。** Artifact 变为可用后，该 Release 与 dist 下近 7 天内未完全还原
-  的错误会自动重新还原。更早的事件保留生成代码位置。
+- **同一 Release 可以安全地重复构建。** Release 会被复用，名称和 SHA-256 都相同的文件直接跳过，不会重复上传。
+- **内容变化的文件应使用新 Release。** 名称相同但内容不同的文件会以 `ARTIFACT_EXISTS` 失败。确实需要覆盖时，设置 `replace: true` 或传入 `--replace`。
+- **迟到上传会补还原近期错误。** Artifact 变为可用后，该 Release 与 dist 下近 7 天内未完全还原的错误会自动重新还原；更早的事件保留生成代码位置。
 
 单个 Source Map 最大 64 MiB。上传前会拒绝更大的文件，请把产物拆分成更小的 chunk。
 
 ## 栈帧没有还原的原因
 
-**错误** 和匹配测试器里，未还原的栈帧会显示下列原因之一：
+在 **错误** 和匹配测试器里，未还原的栈帧会显示下列原因之一：
 
 | 原因                    | 含义                                    | 检查什么                                                         |
 | ----------------------- | --------------------------------------- | ---------------------------------------------------------------- |
@@ -154,5 +146,4 @@ Artifact 按名称匹配。名称是脚本 URL 的路径，去掉协议、域名
 | `no_mapping`            | map 中没有该行列对应的映射              | 确认 map 来自产生该栈帧的同一个产物                              |
 | `resource_limit`        | 堆栈或 Source Map 超出了安全限制        | 把产物拆分成更小的 chunk                                         |
 
-上传失败，或检查过上面这些之后栈帧仍未还原，参见
-[故障排查](/zh/docs/self-hosting/troubleshooting/#source-map-上传失败)。
+如果上传失败，或按上表检查后栈帧仍未还原，参见[故障排查](/zh/docs/self-hosting/troubleshooting/#source-map-上传失败)。

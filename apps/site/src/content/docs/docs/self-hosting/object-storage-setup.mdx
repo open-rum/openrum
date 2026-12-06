@@ -1,0 +1,291 @@
+---
+title: Configure object storage
+description: Connect Alibaba Cloud OSS, Amazon S3, Cloudflare R2, MinIO or another S3-compatible bucket so OpenRUM can store private Source Maps and profile pictures.
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starlight/components";
+
+Object storage is optional in OpenRUM. Without a bucket, event ingestion, behavior analytics,
+performance monitoring, logs, alerts and raw error stacks all work normally. Configure one bucket
+at the Instance level when you want to:
+
+- Upload private **Source Maps** and restore minified production stack frames back to source code.
+- Allow Console members to upload custom **profile pictures**.
+
+All Projects on an Instance share this one bucket.
+
+## How OpenRUM talks to object storage
+
+Only OpenRUM's **API** and **Worker** services connect to the bucket:
+
+- **Uploads** from the Vite plugin, CLI or Console drag-and-drop go through the OpenRUM API, up to
+  64 MiB per Source Map. A map of 8 MiB or less is written with a single `PutObject`. A larger map
+  becomes a native multipart upload of the object storage (S3 multipart upload or OSS multipart
+  upload): each 8 MiB request is stored as one part, and the bucket joins the parts when the upload
+  completes. The API then reads the final object back and verifies its size and SHA-256 digest. No
+  temporary part objects are written, so a successful upload never needs delete permission.
+- **Symbolication and cleanup** run in the Worker, which reads Source Maps to restore stack traces
+  and removes objects when a Release or Project is deleted.
+
+Because browsers and CI runners never talk to object storage directly, **your bucket can stay
+completely private on an internal network, and you do not need to configure bucket CORS rules.**
+
+<Aside type="note" title="Reverse proxy body limit">
+  Every proxy in front of the OpenRUM API must allow request bodies of at least **8 MiB** (16 MiB
+  recommended) so Source Map upload parts are not rejected with `413 Payload Too Large`. OpenRUM's
+  bundled Compose Nginx sets `client_max_body_size 16m` on `/api/`.
+</Aside>
+
+## Choose where to configure it
+
+You can configure object storage either in the Console or in your deployment manifest. When a
+Console-managed configuration exists, it takes precedence over `OBJECT_STORAGE_*` environment
+variables.
+
+| | Console-managed | Deployment (Helm / Compose) |
+| --- | --- | --- |
+| Where | **Settings → Instance → Object storage** | `OBJECT_STORAGE_*` env vars or Helm `config.objectStorage` |
+| Credentials | Encrypted in PostgreSQL (AEAD envelope) | Workload identity (IAM / RAM Role) or runtime Secret / `.env` |
+| Prerequisite | [Encrypted credentials](/docs/self-hosting/authentication/) (`OPENRUM_ALLOW_MANAGED_SECRETS=true` and `OPENRUM_MASTER_KEY` on both API and Worker) | None |
+| Rollout | Probes write/read before saving; reaches all API and Worker replicas within ~30 seconds without restart | Apply changes and restart API and Worker |
+| Best for | Quick setup or rotating static keys through the UI | Production clusters using IAM / RAM Roles or GitOps |
+
+## Provider settings at a glance
+
+OpenRUM supports two storage protocols: `oss` (Alibaba Cloud OSS native API) and `s3` (AWS
+Signature V4, covering Amazon S3, Cloudflare R2, MinIO, Ceph and other S3-compatible services).
+
+<Tabs>
+  <TabItem label="Alibaba Cloud OSS">
+    - **Provider (`OBJECT_STORAGE_PROVIDER`):** `oss`
+    - **Region (`OBJECT_STORAGE_REGION`):** bucket region, for example `cn-hangzhou`
+    - **Endpoint (`OBJECT_STORAGE_ENDPOINT`):** optional for standard endpoints; for example `https://oss-cn-hangzhou.aliyuncs.com` (or internal VPC endpoint)
+    - **Credentials:** prefer an ECS / ACK RAM Role; for static keys set `OSS_ACCESS_KEY_ID` and `OSS_ACCESS_KEY_SECRET`
+    - **Minimum permissions:** `oss:GetObject` and `oss:PutObject` on `<bucket>/*`, recommended `oss:AbortMultipartUpload`, and optional `oss:DeleteObject`
+  </TabItem>
+  <TabItem label="Amazon S3">
+    - **Provider (`OBJECT_STORAGE_PROVIDER`):** `s3`
+    - **Region (`OBJECT_STORAGE_REGION`):** bucket region, for example `ap-southeast-1`
+    - **Endpoint (`OBJECT_STORAGE_ENDPOINT`):** leave empty to use the standard AWS regional endpoint
+    - **Path-style (`OBJECT_STORAGE_FORCE_PATH_STYLE`):** `false`
+    - **Credentials:** prefer an IAM Role (IRSA / Pod Identity); for static keys set `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`
+  </TabItem>
+  <TabItem label="Cloudflare R2">
+    - **Provider (`OBJECT_STORAGE_PROVIDER`):** `s3`
+    - **Region (`OBJECT_STORAGE_REGION`):** `auto`
+    - **Endpoint (`OBJECT_STORAGE_ENDPOINT`):** `https://<account-id>.r2.cloudflarestorage.com`
+    - **Path-style (`OBJECT_STORAGE_FORCE_PATH_STYLE`):** `false`
+    - **Credentials:** R2 S3 API token pair under `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`
+    - **Permissions:** R2 tokens are not scoped per action; use an **Object Read & Write** token limited to this bucket. It covers multipart uploads, aborts and deletes
+    - **Allowlist (production):** add `<account-id>.r2.cloudflarestorage.com` to `OPENRUM_OBJECT_STORAGE_ENDPOINT_ALLOWLIST`
+  </TabItem>
+  <TabItem label="MinIO / S3-compatible">
+    - **Provider (`OBJECT_STORAGE_PROVIDER`):** `s3`
+    - **Region (`OBJECT_STORAGE_REGION`):** required by the S3 client even when ignored by MinIO; use `us-east-1`
+    - **Endpoint (`OBJECT_STORAGE_ENDPOINT`):** your MinIO or S3-compatible API URL reachable from the API and Worker containers, for example `https://minio.internal:9000` (or `http://minio:9000` in local development)
+    - **Path-style (`OBJECT_STORAGE_FORCE_PATH_STYLE`):** `true` (default when `provider=s3` and an endpoint is set)
+    - **Credentials:** access key pair under `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` (not `MINIO_*`)
+    - **Allowlist (production):** use HTTPS and add the endpoint host to `OPENRUM_OBJECT_STORAGE_ENDPOINT_ALLOWLIST`
+  </TabItem>
+</Tabs>
+
+## Setup steps
+
+<Steps>
+
+1. ## Create a private bucket and least-privilege credentials
+
+   Create a dedicated **private** bucket (never enable public read or anonymous policies) and grant
+   OpenRUM only the actions it needs:
+
+   - **Required:** read and write objects: `s3:GetObject` and `s3:PutObject`, or `oss:GetObject`
+     and `oss:PutObject`. Write permission also covers creating, uploading and completing multipart
+     uploads, which maps larger than 8 MiB use.
+   - **Recommended:** abort multipart uploads (`s3:AbortMultipartUpload` /
+     `oss:AbortMultipartUpload`). OpenRUM uses it to cancel interrupted uploads: when a pending
+     upload is replaced, and when the Worker sweeps uploads still unfinished after 24 hours. Without
+     it, uploads and stack restoration still work and the connectivity test passes with a warning,
+     but the parts of an interrupted upload stay in the bucket as an incomplete multipart upload
+     (billed as storage, not shown in object listings) until a lifecycle rule removes them.
+   - **Optional:** delete objects (`s3:DeleteObject` / `oss:DeleteObject`). It is only used to remove
+     finished Source Maps when you delete an Artifact, a Release or a Project, and to remove a map
+     that failed verification. Without it, uploads and stack restoration still work, the
+     connectivity test passes with a warning, and deletions in OpenRUM complete while the files stay
+     in the bucket for you or a lifecycle rule to clean up.
+
+   Example IAM / MinIO policy for a bucket named `openrum-sourcemaps`. The second statement grants
+   delete; leave it out to keep Source Maps when Releases and Projects are deleted:
+
+   ```json title="openrum-storage-policy.json"
+   {
+     "Version": "2012-10-17",
+     "Statement": [
+       {
+         "Effect": "Allow",
+         "Action": ["s3:GetObject", "s3:PutObject", "s3:AbortMultipartUpload"],
+         "Resource": ["arn:aws:s3:::openrum-sourcemaps/*"]
+       },
+       {
+         "Effect": "Allow",
+         "Action": ["s3:DeleteObject"],
+         "Resource": ["arn:aws:s3:::openrum-sourcemaps/*"]
+       }
+     ]
+   }
+   ```
+
+   The equivalent Alibaba Cloud RAM policy for OSS:
+
+   ```json title="openrum-oss-policy.json"
+   {
+     "Version": "1",
+     "Statement": [
+       {
+         "Effect": "Allow",
+         "Action": ["oss:GetObject", "oss:PutObject", "oss:AbortMultipartUpload"],
+         "Resource": ["acs:oss:*:*:openrum-sourcemaps/*"]
+       },
+       {
+         "Effect": "Allow",
+         "Action": ["oss:DeleteObject"],
+         "Resource": ["acs:oss:*:*:openrum-sourcemaps/*"]
+       }
+     ]
+   }
+   ```
+
+   If you are running self-hosted MinIO with Docker, you can initialize the bucket and a dedicated
+   access key with the `mc` CLI:
+
+   ```sh
+   mc alias set minio https://minio.example.com <root-user> <root-password>
+   mc mb minio/openrum-sourcemaps
+   mc admin policy create minio openrum-sourcemaps ./openrum-storage-policy.json
+   mc admin user add minio <access-key> <secret-key>
+   mc admin policy attach minio openrum-sourcemaps --user <access-key>
+   ```
+
+   OpenRUM's background Worker cleans up uploads that are still unfinished or failed after 24 hours:
+   it aborts their multipart uploads (with `AbortMultipartUpload`) and removes them from the
+   Console. Missing permissions are logged and never stop the sweep. As a safety net you can also
+   add a bucket lifecycle rule that aborts incomplete multipart uploads after a few days (S3
+   `AbortIncompleteMultipartUpload`, an OSS lifecycle rule for parts). Completed Releases remain
+   until you delete them or expire them with bucket lifecycle rules, because Artifacts do not follow
+   ClickHouse Event retention.
+
+1. ## Configure OpenRUM
+
+   Choose **either** the Console or your deployment configuration.
+
+   **Option A: In the Console (managed credentials)**
+
+   Make sure both **API** and **Worker** run with `OPENRUM_ALLOW_MANAGED_SECRETS=true` and the same
+   32-byte Base64 `OPENRUM_MASTER_KEY` (generate one with `openssl rand -base64 32`; see
+   [Configuration reference](/docs/reference/configuration/#object-storage)). For custom endpoints
+   in production, also add the endpoint host to `OPENRUM_OBJECT_STORAGE_ENDPOINT_ALLOWLIST`.
+
+   1. Sign in as an Instance Owner and open **Settings → Instance → Object storage**.
+   2. Select a provider preset (**Alibaba OSS**, **Amazon S3**, **Cloudflare R2**, **MinIO** or
+      **Other S3-compatible**), fill in the Bucket, Region, Endpoint (when needed) and credentials.
+   3. Re-authenticate when prompted and save. OpenRUM writes, reads and deletes a small diagnostic
+      object under `openrum-diagnostics/connectivity/` before persisting the encrypted credentials.
+   4. Wait about **30 seconds** for other API and Worker replicas to pick up the new configuration.
+
+   **Option B: In deployment configuration**
+
+   <Tabs>
+     <TabItem label="Helm (Kubernetes)">
+       Put non-sensitive settings in your values file and credentials in `existingSecret` (or omit
+       static keys when using IAM / RAM workload identity):
+
+       ```yaml title="values.production.yaml"
+       config:
+         objectStorage:
+           provider: s3
+           bucket: openrum-sourcemaps
+           region: ap-southeast-1
+           # Set endpoint, forcePathStyle and endpointAllowlist only for custom S3-compatible hosts:
+           # endpoint: https://minio.example.com
+           # forcePathStyle: "true"
+           # endpointAllowlist: minio.example.com
+       ```
+
+       Store static keys in the runtime Secret (`AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` for
+       `s3`, or `OSS_ACCESS_KEY_ID` / `OSS_ACCESS_KEY_SECRET` for `oss`), then upgrade and restart
+       deployments so API and Worker pick up the Secret.
+     </TabItem>
+     <TabItem label="Docker Compose">
+       Add the variables to your private `.env.production` (or `.env` in local development):
+
+       ```sh title="deploy/compose/.env.production"
+       OBJECT_STORAGE_PROVIDER=s3
+       OBJECT_STORAGE_BUCKET=openrum-sourcemaps
+       OBJECT_STORAGE_REGION=us-east-1
+       OBJECT_STORAGE_ENDPOINT=https://minio.example.com
+       OBJECT_STORAGE_FORCE_PATH_STYLE=true
+       OPENRUM_OBJECT_STORAGE_ENDPOINT_ALLOWLIST=minio.example.com
+       AWS_ACCESS_KEY_ID=<access-key>
+       AWS_SECRET_ACCESS_KEY=<secret-key>
+       ```
+
+       For Alibaba Cloud OSS, set `OBJECT_STORAGE_PROVIDER=oss` and use `OSS_ACCESS_KEY_ID` /
+       `OSS_ACCESS_KEY_SECRET` instead. Apply the changes to `api` and `worker`:
+
+       ```sh
+       docker compose --env-file deploy/compose/.env.production \
+         -f deploy/compose/production.compose.yml up -d api worker
+       ```
+     </TabItem>
+   </Tabs>
+
+   <Aside type="caution" title="Production custom endpoints require HTTPS and an allowlist">
+     When `APP_ENV=production`, any custom `OBJECT_STORAGE_ENDPOINT` (other than standard Alibaba
+     Cloud OSS hosts) must use `https://` and have its exact hostname listed in
+     `OPENRUM_OBJECT_STORAGE_ENDPOINT_ALLOWLIST`. This applies to both environment and
+     Console-managed configurations to prevent SSRF during connectivity probes.
+   </Aside>
+
+1. ## Verify the connection
+
+   Sign in as an Instance Owner, open **Settings → Instance → Object storage**, confirm the active
+   provider, bucket, endpoint and masked credential source, then select **Test connection**.
+
+   The test writes, reads and verifies, and deletes a diagnostic object, then creates a multipart
+   upload and aborts it at once without storing any part. Only write and read must pass. Each
+   warning names the missing permission and its effect:
+
+   - **Delete refused:** uploads and stack restoration work; Source Maps stay in the bucket when you
+     delete an Artifact, a Release or a Project.
+   - **Creating a multipart upload refused:** Source Maps larger than 8 MiB cannot be uploaded;
+     smaller ones are unaffected.
+   - **Aborting a multipart upload refused:** uploads work; interrupted uploads keep their parts in
+     the bucket until a lifecycle rule removes them.
+
+</Steps>
+
+## Common setup issues
+
+| Symptom | Likely cause | What to check |
+| --- | --- | --- |
+| Endpoint rejected before probe | In production, custom endpoint uses HTTP or its host is missing from `OPENRUM_OBJECT_STORAGE_ENDPOINT_ALLOWLIST` | Switch the endpoint to `https://` and add the exact host to `OPENRUM_OBJECT_STORAGE_ENDPOINT_ALLOWLIST` |
+| Write or read probe fails with permission / credentials error | Wrong key pair, missing bucket, policy does not grant `GetObject` / `PutObject`, or `OSS_*` keys used with `provider=s3` (or vice versa) | Verify key names match `provider` (`AWS_*` for `s3`, `OSS_*` for `oss`), confirm the bucket exists and check the policy |
+| Endpoint incompatible with provider | `provider=oss` pointed at an S3-compatible service, or path-style addressing mismatch | Use `s3` for S3 / R2 / MinIO and enable `OBJECT_STORAGE_FORCE_PATH_STYLE=true` for MinIO / self-hosted S3 |
+| Uploads work in API but stack frames stay unmapped | Worker lacks `OPENRUM_MASTER_KEY` / `OPENRUM_ALLOW_MANAGED_SECRETS=true` (managed mode) or cannot reach the bucket endpoint | Ensure Worker has the exact same managed-secret variables and network egress to object storage as API |
+| Maps up to 8 MiB upload, larger ones fail with `OBJECT_STORAGE_UNAVAILABLE` | The credential or provider refuses multipart uploads; the connectivity test shows the multipart warning | Grant write permission for multipart uploads on `<bucket>/*`, and confirm the service implements the S3 or OSS multipart upload API |
+| Upload fails with HTTP `413` | A reverse proxy or Ingress in front of the API rejects bodies smaller than 8 MiB | Raise the proxy body limit (for example Nginx `client_max_body_size 16m` or Ingress `proxy-body-size: "16m"`) |
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Set up Source Maps"
+    description="Understand how symbolication works, create a Project upload token and connect Vite, Next.js or the CLI."
+    href="/docs/sdk/source-maps/"
+  />
+  <LinkCard
+    title="Object storage runbook"
+    description="Incident response, canary verification, key rotation and recovery procedures for operators."
+    href="/docs/self-hosting/object-storage/"
+  />
+</CardGrid>

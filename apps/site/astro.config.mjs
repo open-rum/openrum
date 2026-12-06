@@ -153,6 +153,7 @@ export default defineConfig({
                     { slug: "docs/self-hosting/object-storage" },
                   ],
                 },
+                { slug: "docs/self-hosting/object-storage-setup" },
                 { slug: "docs/self-hosting/email" },
                 {
                   label: "Authentication setup",

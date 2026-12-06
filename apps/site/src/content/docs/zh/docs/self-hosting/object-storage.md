@@ -3,15 +3,17 @@ title: 对象存储
 description: 运维用于 Source Map Artifact 的可选 OSS 或 S3 兼容存储。
 ---
 
-**负责人：** 存储/平台值班 · **数据分类：** 私有构建产物；签名 URL 与凭据属于 Secret
+**负责人：** 存储/平台值班 · **数据分类：** 私有构建产物；存储凭据属于 Secret
+
+> 首次接入对象存储？请先阅读面向管理员的[配置对象存储](/zh/docs/self-hosting/object-storage-setup/)。
 
 ## 触发条件与影响
 
-关注供应商 API 错误/延迟、Source Map 上传或 Finalize 失败，以及未解析栈帧增长。对象存储里存放 Source Map 对象和用户上传的头像（`users/<user-id>/avatar/<hash>.png`，只能通过 API 读取）。对象存储故障不影响原始监控事件写入，但新 Release 无法符号化，也无法上传头像（已有头像在恢复前显示首字母），项目删除清理也可能延迟。
+关注供应商 API 错误/延迟、Source Map 上传或 Finalize 失败，以及未解析栈帧增长。对象存储里存放 Source Map 对象（`projects/<project-id>/releases/<release-id>/artifacts/<artifact-id>/<artifact-name>`）和用户上传的头像（`users/<user-id>/avatar/<hash>.png`），两者都只由 API 和 Worker 读写，不向客户端暴露存储桶。对象存储故障不影响原始监控事件写入，但新 Release 无法符号化，也无法上传头像（已有头像在恢复前显示首字母），项目删除清理也可能延迟。
 
 ## 安全处置
 
-1. 记录 Region、Bucket、Endpoint、对象前缀、供应商事故、Worker 错误、凭据到期和策略变更；不得记录签名 URL 或 Access Key。
+1. 记录 Region、Bucket、Endpoint、对象前缀、供应商事故、Worker 错误、凭据到期和策略变更；不得记录 Access Key 或任何存储凭据。
 2. 重复重试放大故障时暂停 Source Map Finalize/Retry Worker，保持错误接收并标记符号化延迟。
 3. 与云平台负责人恢复 Endpoint、DNS、IAM 或 KMS。阿里原生 API 使用 `oss`，AWS Signature V4 服务使用 `s3`。
 4. 不得将 Bucket 改为公开、关闭加密/版本控制、覆盖不可变 Release 对象或批量删除前缀。
@@ -31,7 +33,10 @@ Release 重新运行 CI 上传是安全的：相同文件会被跳过，新变�
 
 - **阿里云：** 设置 `OBJECT_STORAGE_PROVIDER=oss`、Region 和 Bucket。优先使用 ECS/ACK RAM Role；静态 `OSS_ACCESS_KEY_ID` 与 `OSS_ACCESS_KEY_SECRET` 必须一起通过 Kubernetes Secret 或部署环境注入。
 - **Amazon S3 与兼容服务：** 设置 `OBJECT_STORAGE_PROVIDER=s3`。MinIO、R2、Ceph 使用自定义 Endpoint，必要时设置 `OBJECT_STORAGE_FORCE_PATH_STYLE=true`。优先使用工作负载身份。
-- **权限：** 凭证必须能在该 Bucket 中写入和读取对象（OSS 为 `oss:PutObject`、`oss:GetObject`；S3 为 `s3:PutObject`、`s3:GetObject`）。删除权限（`oss:DeleteObject` / `s3:DeleteObject`）是可选的：没有它时上传和堆栈还原正常，连接测试会通过并给出警告，Console 会提示删除受限；在 OpenRUM 中删除 Artifact、Release 或项目仍会完成，但存储桶中的文件会保留，需要自行清理或配置生命周期规则。连接测试写入的测试文件也可能留在 `openrum-diagnostics/connectivity/` 下。
+- **权限：** 凭证必须能在该 Bucket 中写入和读取对象（OSS 为 `oss:PutObject`、`oss:GetObject`；S3 为 `s3:PutObject`、`s3:GetObject`）。写入权限同时涵盖大于 8 MiB 的 Source Map 使用的原生分片上传（创建、上传分片、完成）；上传过程不会写入临时分片对象，因此上传成功不需要删除权限。
+- **取消分片上传权限**（`oss:AbortMultipartUpload` / `s3:AbortMultipartUpload`）建议授予，它与删除权限相互独立。OpenRUM 在替换未完成的上传、以及 Worker 清扫超过 24 小时仍未完成的上传时使用它。没有它时连接测试会通过并给出警告，Worker 会记录被拒绝的取消操作并继续清扫，中断上传的分片会留在存储桶中，直到针对未完成分片上传的生命周期规则将其清除。
+- **删除权限**（`oss:DeleteObject` / `s3:DeleteObject`）是可选的，只影响删除 Artifact、Release 或项目时清理已完成的正式 Source Map（以及删除校验失败的文件）。没有它时上传和堆栈还原正常，连接测试会通过并给出警告，Console 会提示删除受限；在 OpenRUM 中删除 Artifact、Release 或项目仍会完成，但存储桶中的文件会保留，需要自行清理或配置生命周期规则。校验失败的文件会被标记为失败、不会被使用；无法删除时会在日志中记录其对象键。连接测试写入的测试文件也可能留在 `openrum-diagnostics/connectivity/` 下。
+- S3 / MinIO 与 OSS 的最小权限策略示例见[对象存储配置](/zh/docs/self-hosting/object-storage-setup/)。
 - 生产自定义 Endpoint 必须使用 HTTPS，且 Host 精确列入 `OPENRUM_OBJECT_STORAGE_ENDPOINT_ALLOWLIST`，防止管理探测成为 SSRF 入口。Console 托管模式中填写的 Endpoint 同样受此约束：不在 Allowlist 中的托管 Endpoint 会在探测发出任何请求前被拒绝。
 
 Console 托管凭据模式还需要 `OPENRUM_ALLOW_MANAGED_SECRETS=true`，以及外部提供、Base64 编码的
