@@ -118,8 +118,8 @@ Lets the Console encrypt and store credentials for notification channels, object
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
-| `OPENRUM_ALLOW_MANAGED_SECRETS` | No | `false` | Set to `true` to let the Console store credentials encrypted in PostgreSQL. Requires `OPENRUM_MASTER_KEY`. |
-| `OPENRUM_MASTER_KEY` | With managed credentials | — | Base64 of exactly 32 bytes, for example from `openssl rand -base64 32`. Encrypts Console-managed credentials for notification channels, object storage, SMTP email, and external authentication providers (OAuth, OIDC, LDAP). Never stored in PostgreSQL; back it up securely, because encrypted credentials cannot be read without it. |
+| `OPENRUM_ALLOW_MANAGED_SECRETS` | No | auto (`true` when `OPENRUM_MASTER_KEY` is set) | Optional explicit override for Console-managed encrypted credentials. Leave empty to enable automatically whenever a valid `OPENRUM_MASTER_KEY` is configured. Set `false` to disable managed credentials even if a key is present, or `true` to require `OPENRUM_MASTER_KEY` at startup. |
+| `OPENRUM_MASTER_KEY` | With managed credentials | — | Base64 of exactly 32 bytes, for example from `openssl rand -base64 32`. Setting this variable automatically enables Console-managed credentials for notification channels, object storage, SMTP email, and external authentication providers (OAuth, OIDC, LDAP) unless `OPENRUM_ALLOW_MANAGED_SECRETS=false`. Never stored in PostgreSQL; back it up securely, because encrypted credentials cannot be read without it. |
 | `OPENRUM_MASTER_KEY_ID` | No | `v1` | Label stored with each encrypted value to tell key generations apart, up to 32 characters. |
 
 ## Storage pressure guard

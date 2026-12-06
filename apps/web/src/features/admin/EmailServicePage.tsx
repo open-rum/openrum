@@ -552,8 +552,8 @@ function ManagedUnavailableNote() {
       <LockKeyholeIcon />
       <AlertTitle>控制台托管尚未启用</AlertTitle>
       <AlertDescription>
-        在部署环境设置 OPENRUM_ALLOW_MANAGED_SECRETS=true 与 32 字节 Base64 的 OPENRUM_MASTER_KEY
-        后，才能在这里保存配置。也可以直接在部署环境设置 SMTP_* 变量，不需要托管。
+        在部署环境设置 32 字节 Base64 的 OPENRUM_MASTER_KEY
+        后，即可在这里保存配置。也可以直接在部署环境设置 SMTP_* 变量，不需要托管。
       </AlertDescription>
     </Alert>
   );

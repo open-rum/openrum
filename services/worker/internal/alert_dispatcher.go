@@ -114,7 +114,7 @@ func (dispatcher *ChannelDispatcher) Dispatch(ctx context.Context, rule metadata
 func (dispatcher *ChannelDispatcher) send(ctx context.Context, target DeliveryTarget, notification notify.Notification) error {
 	if dispatcher.opener == nil {
 		dispatcher.warned.Do(func() {
-			dispatcher.warn("alert channels cannot be opened: set OPENRUM_ALLOW_MANAGED_SECRETS and OPENRUM_MASTER_KEY on the worker")
+			dispatcher.warn("alert channels cannot be opened: set OPENRUM_MASTER_KEY on the worker")
 		})
 		return &notify.DeliveryError{Code: "secrets_unavailable", Err: errors.New("managed secrets are not configured")}
 	}

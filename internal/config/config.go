@@ -365,17 +365,18 @@ func (configuration Config) PublicIngestEnvelopeURL() string {
 
 func loadManagedSecrets(values func(string) string) (bool, string, []byte, error) {
 	raw := values("OPENRUM_ALLOW_MANAGED_SECRETS")
-	if raw == "" {
-		return false, "", nil, nil
-	}
-	allowed, err := strconv.ParseBool(raw)
-	if err != nil {
-		return false, "", nil, fmt.Errorf("OPENRUM_ALLOW_MANAGED_SECRETS must be true or false")
-	}
-	if !allowed {
-		return false, "", nil, nil
-	}
 	encoded := values("OPENRUM_MASTER_KEY")
+	if raw != "" {
+		allowed, err := strconv.ParseBool(raw)
+		if err != nil {
+			return false, "", nil, fmt.Errorf("OPENRUM_ALLOW_MANAGED_SECRETS must be true or false")
+		}
+		if !allowed {
+			return false, "", nil, nil
+		}
+	} else if encoded == "" {
+		return false, "", nil, nil
+	}
 	material, err := base64.StdEncoding.DecodeString(encoded)
 	if err != nil || len(material) != 32 {
 		return false, "", nil, fmt.Errorf("OPENRUM_MASTER_KEY must be base64 for exactly 32 bytes")
