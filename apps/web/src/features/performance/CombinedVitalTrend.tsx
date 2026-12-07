@@ -10,6 +10,8 @@ import { useBarRadiusTop } from "@/lib/charts/useBarRadius";
 import { useChartMotion } from "@/lib/charts/useChartMotion";
 import { smoothCurve } from "@/lib/charts/smoothCurve";
 import { isolatedDot } from "@/lib/charts/isolatedDot";
+import { withPartialEdges } from "@/lib/charts/partialEdges";
+import { PARTIAL_SUFFIX } from "@/lib/charts/plotData";
 import { intervalLabel, type TimeSeriesRow } from "@/lib/charts/timeSeries";
 import {
   formatPerformanceMetric,
@@ -72,6 +74,42 @@ export function CombinedVitalTrend({
   const hasData = data.some((point) => series.some(({ key }) => point[key] !== null));
   const hasTiming = series.some(({ key }) => key !== "cls");
   const hasCLS = visible.includes("cls");
+  const rawByBucket = new Map(data.map((row) => [row.bucket, row]));
+  const partialResult =
+    view !== "bar" && range?.from && range?.to && range?.intervalSeconds
+      ? withPartialEdges({
+          rows: data.map((row) => ({
+            label: row.bucket,
+            lcp: row.lcp,
+            inp: row.inp,
+            cls: row.cls,
+            fcp: row.fcp,
+            ttfb: row.ttfb,
+          })),
+          keys: series.map(({ key }) => key),
+          series: series.map(({ key, name, color }) => ({
+            key,
+            label: name,
+            unit: key === "cls" ? "score" : "ms",
+            color,
+            ink: color,
+          })),
+          from: range.from,
+          to: range.to,
+          seconds: range.intervalSeconds,
+        })
+      : null;
+  const chartData = partialResult
+    ? partialResult.rows.map((row, index) => ({
+        ...row,
+        bucket: data[index]!.bucket,
+        raw: data[index]!.raw,
+      }))
+    : data;
+  const partialSeries = partialResult
+    ? partialResult.series.filter((item) => item.role === "partial")
+    : [];
+  const edgeNote = partialResult?.edgeNote;
   const shortRange =
     data.length > 0 &&
     Date.parse(data[data.length - 1].bucket) - Date.parse(data[0].bucket) < 2 * 86400000;
@@ -101,7 +139,7 @@ export function CombinedVitalTrend({
           >
             <ComposedChart
               accessibilityLayer
-              data={data}
+              data={chartData}
               margin={{ top: VALUE_AXIS_MARGIN_TOP, right: 0, bottom: 4, left: 0 }}
               barCategoryGap="25%"
               barGap={1}
@@ -154,19 +192,20 @@ export function CombinedVitalTrend({
                     : { stroke: "var(--ds-border)" }
                 }
                 content={({ active, payload }) => {
-                  const point = payload?.[0]?.payload as (typeof data)[number] | undefined;
-                  if (!active || !point) return null;
+                  const point = payload?.[0]?.payload as { bucket?: string } | undefined;
+                  const original = point?.bucket ? rawByBucket.get(point.bucket) : undefined;
+                  if (!active || !original) return null;
                   return (
                     <div className="performance-chart-tooltip performance-combined-tooltip">
                       <strong>
-                        {formatTrendDate(point.bucket, true)} · {percentile.toUpperCase()}
+                        {formatTrendDate(original.bucket, true)} · {percentile.toUpperCase()}
                       </strong>
                       {series.map(({ key, name, color }) => (
                         <div key={key}>
                           <i style={{ background: color }} />
                           <span>{name}</span>
-                          <strong>{formatPerformanceMetric(point[key], name)}</strong>
-                          <small>{(point.raw[key]?.samples ?? 0).toLocaleString()} 样本</small>
+                          <strong>{formatPerformanceMetric(original[key], name)}</strong>
+                          <small>{(original.raw[key]?.samples ?? 0).toLocaleString()} 样本</small>
                         </div>
                       ))}
                     </div>
@@ -176,7 +215,11 @@ export function CombinedVitalTrend({
               {series.map(({ key, dash }) => {
                 const axis = key === "cls" ? "cls" : "time";
                 const color = `var(--color-${key})`;
-                const dot = isolatedDot({ rows: data as unknown as TimeSeriesRow[] }, key, color);
+                const dot = isolatedDot(
+                  { rows: chartData as unknown as TimeSeriesRow[] },
+                  key,
+                  color,
+                );
                 if (view === "bar")
                   return (
                     <Bar
@@ -222,11 +265,40 @@ export function CombinedVitalTrend({
                   />
                 );
               })}
+              {partialSeries.map((item) => {
+                const baseKey = item.key.slice(0, -PARTIAL_SUFFIX.length);
+                const axis = baseKey === "cls" ? "cls" : "time";
+                const color = `var(--color-${baseKey})`;
+                const dot = isolatedDot(
+                  { rows: chartData as unknown as TimeSeriesRow[] },
+                  item.key,
+                  color,
+                );
+                return (
+                  <Line
+                    key={item.key}
+                    yAxisId={axis}
+                    {...smoothCurve}
+                    dataKey={item.key}
+                    stroke={color}
+                    strokeDasharray="4 4"
+                    strokeWidth={view === "area" ? 1.5 : 2}
+                    dot={dot}
+                    activeDot={{ r: 4 }}
+                    connectNulls={false}
+                    isAnimationActive={animate}
+                    legendType="none"
+                  />
+                );
+              })}
             </ComposedChart>
           </ChartContainer>
         ) : (
           <div className="performance-metric-trend-empty">当前显示的指标暂无趋势数据</div>
         )}
+        {edgeNote ? (
+          <p className="mt-1 text-center text-xs text-base-content/70">{edgeNote}</p>
+        ) : null}
         <div className="performance-trend-legend">
           <ToggleGroup
             type="multiple"

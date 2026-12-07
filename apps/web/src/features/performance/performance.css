@@ -165,14 +165,23 @@
 }
 .performance-combined-tooltip > div {
   display: grid;
-  grid-template-columns: 8px 36px auto;
-  align-items: center;
-  gap: 8px;
+  grid-template-columns: 8px 40px minmax(56px, auto) auto;
+  align-items: baseline;
+  gap: 4px 8px;
+  white-space: nowrap;
+}
+.performance-combined-tooltip > div > i {
+  align-self: center;
+}
+.performance-combined-tooltip > div > strong {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 .performance-combined-tooltip small {
-  grid-column: 2 / -1;
   color: var(--ds-text-muted);
-  font-size: 12px;
+  font-size: 11px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 .performance-scope-note {
   font-size: 12px;

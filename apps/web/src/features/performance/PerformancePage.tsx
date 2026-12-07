@@ -40,6 +40,14 @@ import {
 import { listOrganizations, listProjects, type Project } from "@/lib/api/projects";
 import { keepTimePreset } from "@/lib/filters/timeRange";
 import { useMinuteClock } from "@/lib/filters/useMinuteClock";
+import { MockDataNotice } from "@/components/dev/MockDataNotice";
+import {
+  MOCK_DATA_AVAILABLE,
+  MockDataContext,
+  appendDevMockParams,
+  useDevMockState,
+} from "@/components/dev/mockData";
+import { mockPerformance } from "./mockPerformance";
 import { PercentileSelect } from "./PerformanceControls";
 import { RouteDetail } from "./RouteDetail";
 import { previousRange } from "./routeDetailModel";
@@ -107,9 +115,22 @@ function ProjectPerformance({ project }: { project: Project }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `minute` rolls a relative range
     [project.id, search, minute],
   );
+  const {
+    enabled: mock,
+    setEnabled: setMock,
+    hidden: mockHidden,
+    setHidden: setMockHidden,
+  } = useDevMockState();
   const query = useQuery({
-    queryKey: ["performance", project.id, serializePerformanceFilters(filters).toString()],
-    queryFn: ({ signal }) => getPerformance(filters, signal),
+    queryKey: [
+      mock ? "performance-mock" : "performance",
+      project.id,
+      serializePerformanceFilters(filters).toString(),
+    ],
+    queryFn: ({ signal }) =>
+      MOCK_DATA_AVAILABLE && mock
+        ? Promise.resolve(mockPerformance(filters))
+        : getPerformance(filters, signal),
     placeholderData: keepPreviousData,
   });
   // The route detail compares against the window of the same length just before this one.
@@ -119,12 +140,15 @@ function ProjectPerformance({ project }: { project: Project }) {
   );
   const previous = useQuery({
     queryKey: [
-      "performance",
+      mock ? "performance-mock" : "performance",
       project.id,
       "previous",
       previousFilters ? serializePerformanceFilters(previousFilters).toString() : "",
     ],
-    queryFn: ({ signal }) => getPerformance(previousFilters!, signal),
+    queryFn: ({ signal }) =>
+      MOCK_DATA_AVAILABLE && mock
+        ? Promise.resolve(mockPerformance(previousFilters!, { previous: true }))
+        : getPerformance(previousFilters!, signal),
     enabled: Boolean(previousFilters),
   });
   const update = (patch: Partial<PerformanceFilters>) => {
@@ -132,7 +156,11 @@ function ProjectPerformance({ project }: { project: Project }) {
     if (patch.from === undefined && patch.to === undefined) {
       keepTimePreset(parameters, new URLSearchParams(window.location.search));
     }
-    window.history.pushState({}, "", `${window.location.pathname}?${parameters}`);
+    window.history.pushState(
+      {},
+      "",
+      appendDevMockParams(`${window.location.pathname}?${parameters}`, mock, mockHidden),
+    );
     window.dispatchEvent(new Event("openrum:urlchange"));
   };
   const percentile = filters.percentile ?? "p75";
@@ -149,64 +177,75 @@ function ProjectPerformance({ project }: { project: Project }) {
         ),
       );
   return (
-    <ConsolePage width="fluid">
-      <ConsolePageHeader
-        // A route detail takes the route as its title; the breadcrumb returns to the list.
-        title={
-          filters.route ? (
-            <span className="font-mono break-all">{filters.route}</span>
-          ) : (
-            "真实用户性能"
-          )
-        }
-        documentTitle={filters.route ? `${filters.route} · 真实用户性能` : "真实用户性能"}
-        breadcrumbs={
-          filters.route
-            ? [
-                {
-                  label: "真实用户性能",
-                  href: `${window.location.pathname}?${serializePerformanceFilters({ ...filters, route: undefined })}`,
-                  onNavigate: () => update({ route: undefined }),
-                },
-                { label: <span className="font-mono">{filters.route}</span> },
-              ]
-            : undefined
-        }
-        description={
-          filters.route && query.data?.summary
-            ? `${query.data.summary.pageViews.toLocaleString()} 次页面浏览 · ${formatRange(filters.from, filters.to)}`
-            : filters.route
-              ? undefined
-              : "用真实访问的 Core Web Vitals 评估体验，先看整体评分，再定位拖慢体验的路由。"
-        }
-        titleAside={
-          DevDataQuickEntry ? (
-            <Suspense fallback={null}>
-              <DevDataQuickEntry
-                projects={[project]}
-                project={project}
-                preset="web-vitals"
-                trigger={
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-soft btn-warning"
-                    title="本地开发 · 生成性能测试数据"
-                  >
-                    <FlaskConicalIcon className="size-4" aria-hidden="true" />
-                    造性能数据
-                    <span className="badge badge-xs badge-warning">开发</span>
-                  </button>
-                }
-              />
-            </Suspense>
-          ) : null
-        }
-        // One percentile for the whole page: trend, vitals, routes and route detail.
-        actions={
-          <PercentileSelect value={percentile} onChange={(percentile) => update({ percentile })} />
-        }
-      />
-      <ConsolePageContent className="grid gap-6">
+    <MockDataContext.Provider value={mock}>
+      <ConsolePage width="fluid">
+        <ConsolePageHeader
+          // A route detail takes the route as its title; the breadcrumb returns to the list.
+          title={
+            filters.route ? (
+              <span className="font-mono break-all">{filters.route}</span>
+            ) : (
+              "真实用户性能"
+            )
+          }
+          documentTitle={filters.route ? `${filters.route} · 真实用户性能` : "真实用户性能"}
+          breadcrumbs={
+            filters.route
+              ? [
+                  {
+                    label: "真实用户性能",
+                    href: appendDevMockParams(
+                      `${window.location.pathname}?${serializePerformanceFilters({ ...filters, route: undefined })}`,
+                      mock,
+                      mockHidden,
+                    ),
+                    onNavigate: () => update({ route: undefined }),
+                  },
+                  { label: <span className="font-mono">{filters.route}</span> },
+                ]
+              : undefined
+          }
+          description={
+            filters.route && query.data?.summary
+              ? `${query.data.summary.pageViews.toLocaleString()} 次页面浏览 · ${formatRange(filters.from, filters.to)}`
+              : filters.route
+                ? undefined
+                : "基于真实访问的 Core Web Vitals 汇总整体评分与各路由性能表现。"
+          }
+          titleAside={
+            DevDataQuickEntry && !mockHidden ? (
+              <Suspense fallback={null}>
+                <DevDataQuickEntry
+                  projects={[project]}
+                  project={project}
+                  preset="web-vitals"
+                  trigger={
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-soft btn-warning"
+                      title="本地开发 · 生成性能测试数据"
+                    >
+                      <FlaskConicalIcon className="size-4" aria-hidden="true" />
+                      造性能数据
+                      <span className="badge badge-xs badge-warning">开发</span>
+                    </button>
+                  }
+                />
+              </Suspense>
+            ) : null
+          }
+          // One percentile for the whole page: trend, vitals, routes and route detail.
+          actions={
+            <PercentileSelect value={percentile} onChange={(percentile) => update({ percentile })} />
+          }
+        />
+        <MockDataNotice
+          enabled={mock}
+          onChange={setMock}
+          hidden={mockHidden}
+          onHide={() => setMockHidden(true)}
+        />
+        <ConsolePageContent className="grid gap-6">
         {query.isLoading ? <PerformanceSkeleton compact /> : null}
         {query.error ? (
           <AsyncError
@@ -270,7 +309,8 @@ function ProjectPerformance({ project }: { project: Project }) {
           </div>
         ) : null}
       </ConsolePageContent>
-    </ConsolePage>
+      </ConsolePage>
+    </MockDataContext.Provider>
   );
 }
 

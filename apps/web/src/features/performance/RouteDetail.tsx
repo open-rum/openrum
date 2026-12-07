@@ -21,7 +21,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { changeTone, formatChange, periodChange } from "@/lib/charts/comparison";
+import { withPartialEdges } from "@/lib/charts/partialEdges";
+import { PARTIAL_SUFFIX } from "@/lib/charts/plotData";
 import { smoothCurve } from "@/lib/charts/smoothCurve";
 import { useBarRadiusTop } from "@/lib/charts/useBarRadius";
 import { useChartMotion } from "@/lib/charts/useChartMotion";
@@ -210,6 +213,7 @@ export function RouteDetail({
               trend={grid}
               previous={previousTrend}
               durationMs={durationMs}
+              range={range}
               metric={metric}
               percentile={percentile}
               releases={releaseMarkers(grid, detail.releases)}
@@ -273,6 +277,7 @@ function RouteTrendChart({
   trend,
   previous,
   durationMs,
+  range,
   metric,
   percentile,
   releases = [],
@@ -280,25 +285,60 @@ function RouteTrendChart({
   trend: ReturnType<typeof trendGrid>;
   previous?: Detail["trend"];
   durationMs: number;
+  range?: { from?: string; to?: string; intervalSeconds?: number };
   metric: PerformanceMetricName;
   percentile: PerformancePercentile;
   releases?: { bucket: string; release: string }[];
 }) {
   const animate = useChartMotion();
-  const data = alignPrevious(trend, previous, durationMs).map((point) => ({
+  const baseData = alignPrevious(trend, previous, durationMs).map((point) => ({
     bucket: point.current.bucket,
     value: point.current.metric?.[percentile] ?? null,
     samples: point.current.metric?.samples ?? 0,
     previous: point.previous?.metric?.[percentile] ?? null,
   }));
-  if (!data.some((point) => point.value !== null))
+  if (!baseData.some((point) => point.value !== null))
     return <div className="performance-metric-trend-empty">当前范围暂无趋势数据</div>;
+  const partialKey = `value${PARTIAL_SUFFIX}` as const;
+  const partialResult =
+    range?.from && range?.to && range?.intervalSeconds
+      ? withPartialEdges({
+          rows: baseData.map((row) => ({ label: row.bucket, value: row.value })),
+          keys: ["value"],
+          series: [
+            {
+              key: "value",
+              label: `本周期 ${percentile.toUpperCase()}`,
+              unit: metric === "CLS" ? "score" : "ms",
+              color: "var(--color-primary)",
+              ink: "var(--color-primary)",
+            },
+          ],
+          from: range.from,
+          to: range.to,
+          seconds: range.intervalSeconds,
+        })
+      : null;
+  const data = partialResult
+    ? baseData.map((row, index) => ({
+        ...row,
+        value: (partialResult.rows[index]?.value as number | null) ?? null,
+        [partialKey]: (partialResult.rows[index]?.[partialKey] as number | null) ?? null,
+        rawValue: row.value,
+      }))
+    : baseData.map((row) => ({
+        ...row,
+        [partialKey]: null as number | null,
+        rawValue: row.value,
+      }));
+  const hasPartial = Boolean(partialResult?.series.some((item) => item.role === "partial"));
+  const edgeNote = partialResult?.edgeNote;
   const config = {
     value: { label: `本周期 ${percentile.toUpperCase()}`, color: "var(--color-primary)" },
     previous: { label: "上一周期", color: "var(--color-base-content)" },
   } satisfies ChartConfig;
   // A real point with no neighbour on either side would otherwise vanish between gaps.
-  const isolated = (key: "value" | "previous", color: string, opacity = 1) =>
+  const isolated = (key: "value" | "previous" | typeof partialKey, color: string, opacity = 1) =>
     function Dot({ cx, cy, index = -1 }: { cx?: number; cy?: number; index?: number }) {
       const has = (at: number) => data[at]?.[key] != null;
       return has(index) && !has(index - 1) && !has(index + 1) ? (
@@ -311,93 +351,118 @@ function RouteTrendChart({
   const short =
     Date.parse(data[data.length - 1].bucket) - Date.parse(data[0].bucket) < 2 * 86400000;
   return (
-    <ChartContainer
-      className="performance-metric-trend"
-      config={config}
-      initialDimension={{ width: 360, height: 220 }}
-      role="img"
-      aria-label={`${metric} ${percentile.toUpperCase()} 趋势，与上一周期对比`}
-    >
-      <LineChart
-        accessibilityLayer
-        data={data}
-        margin={{ top: VALUE_AXIS_MARGIN_TOP, right: 0, bottom: 0, left: 0 }}
+    <>
+      <ChartContainer
+        className="performance-metric-trend"
+        config={config}
+        initialDimension={{ width: 360, height: 220 }}
+        role="img"
+        aria-label={`${metric} ${percentile.toUpperCase()} 趋势，与上一周期对比`}
       >
-        <CartesianGrid vertical={false} stroke="var(--ds-border-soft)" strokeDasharray="2 3" />
-        <XAxis
-          dataKey="bucket"
-          minTickGap={32}
-          {...timeAxis((value) => formatTrendDate(String(value), short))}
-        />
-        <YAxis
-          domain={[0, "auto"]}
-          {...valueAxis({
-            unit: metric === "CLS" ? undefined : "ms",
-            format: (value) =>
-              metric === "CLS" ? value.toFixed(2) : Math.round(value).toLocaleString("zh-CN"),
-          })}
-        />
-        {percentile === "p75" ? (
-          <>
-            <ReferenceLine y={threshold.good} stroke="var(--color-success)" strokeDasharray="3 3" />
-            <ReferenceLine y={threshold.poor} stroke="var(--color-error)" strokeDasharray="3 3" />
-          </>
-        ) : null}
-        {releases.map((marker) => (
-          <ReferenceLine
-            key={marker.release}
-            x={marker.bucket}
-            stroke="var(--color-base-content)"
-            strokeOpacity={0.35}
-            label={{
-              value: marker.release,
-              position: "insideTopLeft",
-              fontSize: 11,
-              fill: "var(--color-base-content)",
+        <LineChart
+          accessibilityLayer
+          data={data}
+          margin={{ top: VALUE_AXIS_MARGIN_TOP, right: 0, bottom: 0, left: 0 }}
+        >
+          <CartesianGrid vertical={false} stroke="var(--ds-border-soft)" strokeDasharray="2 3" />
+          <XAxis
+            dataKey="bucket"
+            minTickGap={32}
+            {...timeAxis((value) => formatTrendDate(String(value), short))}
+          />
+          <YAxis
+            domain={[0, "auto"]}
+            {...valueAxis({
+              unit: metric === "CLS" ? undefined : "ms",
+              format: (value) =>
+                metric === "CLS" ? value.toFixed(2) : Math.round(value).toLocaleString("zh-CN"),
+            })}
+          />
+          {percentile === "p75" ? (
+            <>
+              <ReferenceLine
+                y={threshold.good}
+                stroke="var(--color-success)"
+                strokeDasharray="3 3"
+              />
+              <ReferenceLine
+                y={threshold.poor}
+                stroke="var(--color-error)"
+                strokeDasharray="3 3"
+              />
+            </>
+          ) : null}
+          {releases.map((marker) => (
+            <ReferenceLine
+              key={marker.release}
+              x={marker.bucket}
+              stroke="var(--color-base-content)"
+              strokeOpacity={0.35}
+              label={{
+                value: marker.release,
+                position: "insideTopLeft",
+                fontSize: 11,
+                fill: "var(--color-base-content)",
+              }}
+            />
+          ))}
+          <ChartTooltip
+            cursor={{ stroke: "var(--ds-border)" }}
+            content={({ active, payload }) => {
+              const point = payload?.[0]?.payload as (typeof data)[number] | undefined;
+              if (!active || !point) return null;
+              return (
+                <div className="performance-chart-tooltip">
+                  <strong>{formatTrendDate(point.bucket, true)}</strong>
+                  <span>
+                    本周期 {formatPerformanceMetric(point.rawValue, metric)} ·{" "}
+                    {point.samples.toLocaleString()} 个样本
+                  </span>
+                  <span>上一周期 {formatPerformanceMetric(point.previous, metric)}</span>
+                </div>
+              );
             }}
           />
-        ))}
-        <ChartTooltip
-          cursor={{ stroke: "var(--ds-border)" }}
-          content={({ active, payload }) => {
-            const point = payload?.[0]?.payload as (typeof data)[number] | undefined;
-            if (!active || !point) return null;
-            return (
-              <div className="performance-chart-tooltip">
-                <strong>{formatTrendDate(point.bucket, true)}</strong>
-                <span>
-                  本周期 {formatPerformanceMetric(point.value, metric)} ·{" "}
-                  {point.samples.toLocaleString()} 个样本
-                </span>
-                <span>上一周期 {formatPerformanceMetric(point.previous, metric)}</span>
-              </div>
-            );
-          }}
-        />
-        <Line
-          {...smoothCurve}
-          dataKey="previous"
-          stroke="var(--color-previous)"
-          strokeOpacity={0.4}
-          strokeWidth={1.5}
-          strokeDasharray="4 4"
-          dot={isolated("previous", "var(--color-previous)", 0.5)}
-          activeDot={false}
-          connectNulls={false}
-          isAnimationActive={animate}
-        />
-        <Line
-          {...smoothCurve}
-          dataKey="value"
-          stroke="var(--color-value)"
-          strokeWidth={2}
-          dot={isolated("value", "var(--color-value)")}
-          activeDot={{ r: 3 }}
-          connectNulls={false}
-          isAnimationActive={animate}
-        />
-      </LineChart>
-    </ChartContainer>
+          <Line
+            {...smoothCurve}
+            dataKey="previous"
+            stroke="var(--color-previous)"
+            strokeOpacity={0.4}
+            strokeWidth={1.5}
+            strokeDasharray="4 4"
+            dot={isolated("previous", "var(--color-previous)", 0.5)}
+            activeDot={false}
+            connectNulls={false}
+            isAnimationActive={animate}
+          />
+          <Line
+            {...smoothCurve}
+            dataKey="value"
+            stroke="var(--color-value)"
+            strokeWidth={2}
+            dot={isolated("value", "var(--color-value)")}
+            activeDot={{ r: 3 }}
+            connectNulls={false}
+            isAnimationActive={animate}
+          />
+          {hasPartial ? (
+            <Line
+              {...smoothCurve}
+              dataKey={partialKey}
+              stroke="var(--color-value)"
+              strokeWidth={2}
+              strokeDasharray="4 4"
+              dot={isolated(partialKey, "var(--color-value)")}
+              activeDot={{ r: 3 }}
+              connectNulls={false}
+              isAnimationActive={animate}
+              legendType="none"
+            />
+          ) : null}
+        </LineChart>
+      </ChartContainer>
+      {edgeNote ? <p className="mt-2 text-xs text-base-content/70">{edgeNote}</p> : null}
+    </>
   );
 }
 
@@ -555,19 +620,22 @@ function BreakdownCard({
               按 {metric} {label} 从慢到快 · 样本占比为该维度内的样本数占比 · 判定按 P75
             </p>
           </div>
-          <div className="tabs tabs-box tabs-sm" role="group" aria-label="拆分维度">
+          <ToggleGroup
+            type="single"
+            variant="segmented"
+            size="sm"
+            aria-label="拆分维度"
+            value={dimension}
+            onValueChange={(next) => {
+              if (next) setDimension(next as (typeof breakdowns)[number]["key"]);
+            }}
+          >
             {breakdowns.map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                className={cn("tab", item.key === dimension && "tab-active")}
-                aria-pressed={item.key === dimension}
-                onClick={() => setDimension(item.key)}
-              >
+              <ToggleGroupItem key={item.key} value={item.key} className="whitespace-nowrap">
                 {item.label}
-              </button>
+              </ToggleGroupItem>
             ))}
-          </div>
+          </ToggleGroup>
         </div>
         {rows.length ? (
           <div className="overflow-x-auto">

@@ -57,6 +57,23 @@ describe("CombinedVitalTrend", () => {
     await waitFor(() => expect(container.querySelectorAll(".recharts-bar")).toHaveLength(3));
     expect(container.querySelectorAll(".recharts-line")).toHaveLength(0);
   });
+
+  it("draws dashed partial edge segments and note for unaligned boundary buckets", async () => {
+    const { container } = render(
+      <CombinedVitalTrend
+        trend={trend}
+        range={{
+          from: "2026-11-01T00:00:00Z",
+          to: "2026-11-01T02:25:00Z",
+          intervalSeconds: 3600,
+        }}
+        percentile="p75"
+      />,
+    );
+    // 3 core solid lines + 3 dashed partial-edge continuations
+    await waitFor(() => expect(container.querySelectorAll(".recharts-line")).toHaveLength(6));
+    expect(container.textContent).toContain("未满一个周期");
+  });
 });
 
 describe("VitalThresholdBar", () => {

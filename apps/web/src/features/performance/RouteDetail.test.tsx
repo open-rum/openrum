@@ -135,25 +135,39 @@ describe("RouteDetail", () => {
     await waitFor(() => expect(container.querySelectorAll(".recharts-bar")).toHaveLength(1));
   });
 
-  it("breaks down by device, browser, region and release, slowest first", async () => {
+  it("breaks down by device, browser, region and release using segmented ToggleGroup, slowest first", async () => {
     mount();
     const table = screen.getByRole("region", { name: "影响了谁" });
-    const tabs = screen.getByRole("group", { name: "拆分维度" });
-    expect([...tabs.querySelectorAll("button")].map((tab) => tab.textContent)).toEqual([
+    const tabs = screen.getByRole("radiogroup", { name: "拆分维度" });
+    expect(tabs.querySelector('[data-slot="toggle-group-thumb"]')).not.toBeNull();
+    expect([...tabs.querySelectorAll('[role="radio"]')].map((tab) => tab.textContent)).toEqual([
       "设备",
       "浏览器",
       "地区",
       "版本",
     ]);
     expect(table.querySelector("tbody")!.textContent).toContain("Mobile");
-    await userEvent.click(screen.getByRole("button", { name: "浏览器" }));
+    await userEvent.click(screen.getByRole("radio", { name: "浏览器" }));
     const rows = [...table.querySelectorAll("tbody tr")].map((row) => row.textContent);
     expect(rows[0]).toContain("Chrome Android");
     expect(rows[0]).toContain("40%");
-    await userEvent.click(screen.getByRole("button", { name: "地区" }));
+    await userEvent.click(screen.getByRole("radio", { name: "地区" }));
     expect(table.querySelector("tbody tr")!.textContent).toContain("6400 ms");
-    await userEvent.click(screen.getByRole("button", { name: "版本" }));
+    await userEvent.click(screen.getByRole("radio", { name: "版本" }));
     expect(table.querySelector("tbody tr")!.textContent).toContain("v2.3.1");
+  });
+
+  it("renders dashed partial edge series and note when the window clips an edge bucket", async () => {
+    const { container } = mount({
+      range: {
+        from: "2026-11-08T00:00:00Z",
+        to: "2026-11-08T15:30:00Z",
+        intervalSeconds: 12 * 3600,
+      },
+    });
+    // previous + solid current + partial current dashed line
+    await waitFor(() => expect(container.querySelectorAll(".recharts-line")).toHaveLength(3));
+    expect(container.textContent).toContain("未满一个周期");
   });
 
   it("lists slow samples with region and release", () => {
