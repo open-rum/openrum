@@ -15,7 +15,7 @@ OpenRUM runs on infrastructure you control. Both production paths are available 
   <LinkCard
     title="Docker · Single host"
     href="/docs/self-hosting/docker-production/"
-    description="Run the complete stack on one Linux server with automatic HTTPS and a single All-in-One container, ready out of the box for hundreds of millions of real monitoring events per day."
+    description="Run the complete stack on one Linux server with automatic HTTPS — five application services combined into one unified app container (openrum) alongside local databases and Kafka, ready out of the box for hundreds of millions of real monitoring events per day."
   />
   <BadgeLinkCard
     title="Kubernetes / Helm"
@@ -30,7 +30,7 @@ OpenRUM runs on infrastructure you control. Both production paths are available 
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Best for         | Teams that want fast setup and minimal operations: one Linux server stably handles hundreds of millions of production events per day (tens of millions of daily page views) | Teams that already run a Kubernetes cluster and managed/HA data services and need multi-replica failover, no single point of failure, or independent per-service scaling |
 | You provide      | A Linux host with Docker, and a domain that points at it                                                                                                  | Cluster, Ingress and HTTPS, PostgreSQL, ClickHouse (clustered), Kafka, optionally Redis                                                             |
-| Data services    | Bundled in the stack, alongside one All-in-One `openrum` container                                                                                        | Yours, outside the chart                                                                                                                            |
+| Data services    | Bundled on the same host alongside the unified app container (`openrum`)                                                                                  | Yours, outside the chart                                                                                                                            |
 | Failure boundary | The one host and its disk: a lost host needs a restore                                                                                                    | Your cluster and your data services                                                                                                                 |
 | Benchmarks       | 8 vCPU / 16 GiB measured at 10,000 events/s (~864M events/day), zero data loss, Query P95 127 ms ([Benchmarks](/docs/reference/benchmarks/))              | —                                                                                                                                                   |
 | Image and chart  | Published image: pull `ghcr.io/open-rum/openrum` (or build from a release tag)                                                                            | Published: pull the chart and the image, build nothing                                                                                              |

@@ -23,12 +23,12 @@ OpenRUM is an open-source, self-hosted frontend monitoring platform built for hi
   />
   <LinkCard
     title="Architecture and benchmarks"
-    description="See the core read and write data flows, single-host All-in-One and split Kubernetes topologies, the high-throughput write design, and measured benchmarks."
+    description="See the core read and write data flows, single-host unified app container (openrum) and split Kubernetes topologies, the high-throughput write design, and measured benchmarks."
     href="/docs/self-hosting/architecture/"
   />
   <LinkCard
     title="Local development and trial"
-    description="Start the All-in-One backend and Console locally with one command to explore features, debug, or contribute to the source."
+    description="Start the unified app container backend and Console locally with one command to explore features, debug, or contribute to the source."
     href="/docs/getting-started/local-development/"
   />
 </CardGrid>
@@ -46,7 +46,7 @@ OpenRUM is an open-source, self-hosted frontend monitoring platform built for hi
 
 ## What runs
 
-OpenRUM is split logically into five roles: Console, API, Ingest, Consumer, and Worker. A single-host deployment runs them in one All-in-One process; on Kubernetes each role is deployed and scaled independently. They rely on four core dependencies: PostgreSQL for accounts, projects, and settings; ClickHouse for events and analytical queries; Kafka as the write buffer; and Redis for rate limits and short-lived caches. Object storage is optional and only used for Source Map and avatar uploads. See [Architecture overview](/docs/self-hosting/architecture/) for the full read and write data flows.
+OpenRUM is split logically into five roles: Console, API, Ingest, Consumer, and Worker. A single-host deployment combines all five application services into one unified app container (`openrum`, running a unified `/app/openrum-server` process) alongside local databases and Kafka; on Kubernetes each role is deployed and scaled independently. They rely on four core dependencies: PostgreSQL for accounts, projects, and settings; ClickHouse for events and analytical queries; Kafka as the write buffer; and Redis for rate limits and short-lived caches. Object storage is optional and only used for Source Map and avatar uploads. See [Architecture overview](/docs/self-hosting/architecture/) for the full read and write data flows.
 
 <Aside type="caution" title="Alpha stage">
   OpenRUM is currently in Alpha. Expect schema and API changes before the first stable release.

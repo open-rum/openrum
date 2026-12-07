@@ -10,7 +10,7 @@ Many production environments already terminate TLS at a company Nginx, Caddy, cl
 
 ## Single-port mode for single-host Docker (recommended)
 
-For single-host Docker Compose deployments, use `production.external-proxy.yml` so your external reverse proxy connects directly to **one upstream** (`http://127.0.0.1:8080`) with no extra proxy container hop. The override disables the bundled Caddy container (`edge`) and binds the All-in-One `openrum` container (which natively serves `/api/`, `/sdk/`, `/ingest/`, and `/`) directly to `127.0.0.1:${OPENRUM_HTTP_PORT:-8080}`.
+For single-host Docker Compose deployments, use `production.external-proxy.yml` so your external reverse proxy connects directly to **one upstream** (`http://127.0.0.1:8080`) with no extra proxy container hop. The override disables the bundled Caddy container (`edge`) and binds the unified app container (`openrum`, which natively serves `/api/`, `/sdk/`, `/ingest/`, and `/`) directly to `127.0.0.1:${OPENRUM_HTTP_PORT:-8080}`.
 
 1. Generate `.env.production` for external proxy mode (pass `--trusted-proxies` with your external proxy / Docker bridge gateway IP, plus any outer Cloudflare or cloud LB CIDRs):
 

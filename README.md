@@ -127,7 +127,7 @@ pnpm install --frozen-lockfile
 pnpm openrum dev
 ```
 
-This runs the All-in-One backend (`openrum-server`, `:8080`) and the standalone Console Vite dev server (`apps/web`, `:4173`) from source, with PostgreSQL, ClickHouse, Kafka and Redis in containers. See [local development](https://openrum.netlify.app/docs/getting-started/local-development/) for service commands and troubleshooting.
+This runs the unified `/app/openrum-server` backend (`openrum-server`, `:8080`) and the standalone Console Vite dev server (`apps/web`, `:4173`) from source, with PostgreSQL, ClickHouse, Kafka and Redis in containers. See [local development](https://openrum.netlify.app/docs/getting-started/local-development/) for service commands and troubleshooting.
 
 Bug reports, documentation, tests and code are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md), discuss substantial changes in [GitHub Issues](https://github.com/open-rum/openrum/issues), and run `pnpm run check` before opening a pull request. For documentation changes, also run `pnpm site:check`.
 
@@ -181,8 +181,8 @@ Inside a clone of this repository, `pnpm openrum <command>` runs the Go stack ma
 
 | Command | Description |
 | --- | --- |
-| `pnpm openrum dev` | Run the All-in-One backend (`:8080`) and Console (`:4173`, Vite HMR) from host source; run Postgres, ClickHouse, Kafka and Redis in containers |
-| `pnpm openrum up` | Run the All-in-One backend, Web proxy and dependencies in containers and wait for readiness |
+| `pnpm openrum dev` | Run the unified backend (`:8080`) and Console (`:4173`, Vite HMR) from host source; run Postgres, ClickHouse, Kafka and Redis in containers |
+| `pnpm openrum up` | Run the unified app container (`openrum`), Web proxy and dependencies in containers and wait for readiness |
 | `pnpm openrum status` | Show container/host process status and health readiness |
 | `pnpm openrum logs [service]` | Follow logs for all services or a single service |
 | `pnpm openrum restart <service>` | Restart one service |

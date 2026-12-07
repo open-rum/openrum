@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" class="arch-diagram" viewBox="0 0 840 744" width="100%" role="img" aria-labelledby="arch-zh-title arch-zh-desc">
 <title id="arch-zh-title">OpenRUM 总体架构</title>
-<desc id="arch-zh-desc">三层架构：客户端与入口层（Browser SDK、浏览器 Console、CI 构建插件经 Caddy 或 Kubernetes Ingress 进入）；OpenRUM 应用层（Console、API、Ingest、Consumer、Worker，单机 All-in-One 合为 :8080 单进程，Kubernetes 拆为五个同源镜像角色）；缓冲与存储层（Kafka、ClickHouse、PostgreSQL、Redis、OSS/S3）。实线为写路径，虚线为读与控制路径，点线为异步后台任务。</desc>
+<desc id="arch-zh-desc">三层架构：客户端与入口层（Browser SDK、浏览器 Console、CI 构建插件经 Caddy 或 Kubernetes Ingress 进入）；OpenRUM 应用层（Console、API、Ingest、Consumer、Worker，单机模式合为统一应用容器 openrum 的 :8080 单应用进程，Kubernetes 拆为五个同源镜像角色）；缓冲与存储层（Kafka、ClickHouse、PostgreSQL、Redis、OSS/S3）。实线为写路径，虚线为读与控制路径，点线为异步后台任务。</desc>
 <style>
 .arch-diagram{font-family:var(--sl-font,system-ui,sans-serif)}
 .arch-diagram .band{fill:var(--ds-surface-subtle);fill-opacity:.5;stroke:var(--ds-border)}
@@ -40,8 +40,8 @@
 <path class="read" d="M692 164 V198" marker-end="url(#arch-zh-read)"/>
 <rect class="tier" x="10" y="280" width="820" height="196" rx="14"/>
 <text class="label" x="64" y="305">② OpenRUM 应用层</text>
-<rect class="chip" x="194" y="290" width="172" height="22" rx="11"/><text class="muted" x="280" y="305" text-anchor="middle">单机 All-in-One · :8080 单进程</text>
-<rect class="chip" x="374" y="290" width="160" height="22" rx="11"/><text class="muted" x="454" y="305" text-anchor="middle">K8s · 五角色拆分 · 同源镜像</text>
+<rect class="chip" x="194" y="290" width="214" height="22" rx="11"/><text class="muted" x="301" y="305" text-anchor="middle">单机 · 统一应用容器 openrum :8080</text>
+<rect class="chip" x="416" y="290" width="160" height="22" rx="11"/><text class="muted" x="496" y="305" text-anchor="middle">K8s · 五角色拆分 · 同源镜像</text>
 <g class="node"><rect class="box" x="20" y="324" width="148" height="136" rx="9"/><circle class="dot-write" cx="35" cy="343.5" r="3.5"/><text class="title" x="45" y="348">Ingest</text><text class="mono" x="32" y="367">/ingest/*</text><text class="detail" x="32" y="386">限流 · Key / Origin</text><text class="detail" x="32" y="403">Schema · 存储压力保护</text><text class="detail" x="32" y="420">Kafka 确认后 → 202</text></g>
 <g class="node"><rect class="box" x="183" y="324" width="148" height="136" rx="9"/><circle class="dot-write" cx="198" cy="343.5" r="3.5"/><text class="title" x="208" y="348">Consumer</text><text class="mono" x="195" y="367">12 分区消费组</text><text class="detail" x="195" y="386">Worker 按消息聚批</text><text class="detail" x="195" y="403">ExpectedProducers</text><text class="detail" x="195" y="420">双缓冲并发写盘</text><text class="detail" x="195" y="437">失败条目 → .dlq</text></g>
 <g class="node"><rect class="box" x="346" y="324" width="148" height="136" rx="9"/><circle class="dot-async" cx="361" cy="343.5" r="3.5"/><text class="title" x="371" y="348">Worker</text><text class="mono" x="358" y="367">后台任务</text><text class="detail" x="358" y="386">Source Map 堆栈映射</text><text class="detail" x="358" y="403">告警规则评估</text><text class="detail" x="358" y="420">保留期与紧急清理</text><text class="detail" x="358" y="437">Project 删除 / 清空</text></g>

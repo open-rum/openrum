@@ -121,7 +121,7 @@ const copy = zh
         ["存储保护", "磁盘逼近阈值自动降采样，避免写满"],
       ],
       footnote:
-        "开发机单机 Docker 合成负载实测（Apple M4 Pro，Docker 8 vCPU / 15.60 GiB 内存，All-in-One + ClickHouse 单机，非生产认证），支持 Kubernetes 水平扩展。",
+        "开发机单机 Docker 合成负载实测（Apple M4 Pro，Docker 8 vCPU / 15.60 GiB 内存，统一应用容器 openrum 合并 5 个应用服务并搭配同机数据库与 Kafka，非生产认证），支持 Kubernetes 水平扩展。",
       method: "查看测试方法",
       archDocs: "架构文档",
       faqTitle: "常见问题",
@@ -230,7 +230,7 @@ const copy = zh
         ["Storage protection", "Automatic downsampling keeps disk usage in check"],
       ],
       footnote:
-        "Synthetic load on a single dev machine (Apple M4 Pro, Docker 8 vCPU / 15.60 GiB RAM, All-in-One + standalone ClickHouse; not a production certification). Scales horizontally on Kubernetes.",
+        "Synthetic load on a single dev machine (Apple M4 Pro, Docker 8 vCPU / 15.60 GiB RAM, single-host unified app container openrum combining 5 services alongside local databases and Kafka; not a production certification). Scales horizontally on Kubernetes.",
       method: "See the method",
       archDocs: "Architecture docs",
       faqTitle: "FAQ",

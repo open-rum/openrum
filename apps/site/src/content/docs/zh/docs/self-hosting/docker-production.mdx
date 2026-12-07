@@ -18,7 +18,7 @@ import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starli
 
 1. ## 准备服务器和域名
 
-   准备一台安装好 Docker Engine 与 Compose v2 的 Linux 服务器。整套生产 Compose 会同时运行 PostgreSQL、ClickHouse（默认保留内嵌 Keeper 以兼容存量升级，新装可选 `openrum-standalone.xml` 关闭 Keeper）、Kafka、Redis、**1 个 All-in-One 应用容器 `openrum`**（`/app/openrum-server`）与 Caddy，建议起步规格至少 **4 vCPU、8 GB 内存与独立 SSD**；实际规格请结合预期事件量和保留期按[容量规划](/zh/docs/self-hosting/capacity/)评估，不要把起步参考当成容量保证。
+   准备一台安装好 Docker Engine 与 Compose v2 的 Linux 服务器。整套生产 Compose 会同时运行 PostgreSQL、ClickHouse（默认保留内嵌 Keeper 以兼容存量升级，新装可选 `openrum-standalone.xml` 关闭 Keeper）、Kafka、Redis、**1 个统一应用容器 `openrum`**（将 5 个应用服务合为单应用进程 `/app/openrum-server`）与 Caddy，建议起步规格至少 **4 vCPU、8 GB 内存与独立 SSD**；实际规格请结合预期事件量和保留期按[容量规划](/zh/docs/self-hosting/capacity/)评估，不要把起步参考当成容量保证。
 
    将公网域名解析到服务器，开放入站 TCP `80`/`443` 与 UDP `443` 供 Caddy 自动签发和续期证书。限制 SSH 访问，并提前准备好加密的异机备份位置。
 

@@ -16,7 +16,7 @@
   ],
   "openrumImageId": "sha256:ca91137e4de8ad69b99602df2fbb87e2490ba9d145f4dbcaa4202f8a74de171f",
   "sharedImageBefore": "sha256:5976a5448eb9e5ec6fcad04c5809397c7b7957573efaea3d9f1e9259c71bdcc3",
-  "topology": "All-in-One Compose plus standalone ClickHouse, one Kafka broker with 12 partitions, two Docker k6 processes",
+  "topology": "single-host unified app container (openrum) Compose plus standalone ClickHouse, one Kafka broker with 12 partitions, two Docker k6 processes",
   "methodology": {
     "workload": "realistic",
     "batchSize": 50,
@@ -33,7 +33,7 @@
     "catchup": "first successful verification of stored >= accepted, measured from ingest k6 container exit and polled every ~1s plus query time",
     "queryExceptions": "ClickHouse system.query_log SELECT exceptions; query check and HTTP errors counted separately",
     "resourceSamples": "approximately every 10s during load, Docker stats CPU and working-set memory; includes actual sample count",
-    "flushReasons": "before-to-after counter deltas from All-in-One /metrics, including drain",
+    "flushReasons": "before-to-after counter deltas from unified app container openrum /metrics, including drain",
     "insertRows": "ClickHouse system.query_log counts successful INSERT statements targeting raw rum_events. Raw average uses the consumer batch-row histogram, because query_log.written_rows includes materialized view rows.",
     "enabledOnlyIf15000": "passes with catch-up <=5s",
     "lateLoadInsertRate": "Approximation from the consumer batch-row sum at the latest in-load Docker sample and the in-load sample closest to 60 seconds earlier.",

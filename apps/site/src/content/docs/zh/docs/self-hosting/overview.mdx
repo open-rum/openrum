@@ -15,7 +15,7 @@ OpenRUM 运行在你自己管理的基础设施中。两种生产部署均处于
   <LinkCard
     title="Docker · 单机"
     href="/zh/docs/self-hosting/docker-production/"
-    description="在一台 Linux 服务器上运行完整服务，自动 HTTPS、单容器 All-in-One，开箱即可支撑每日数亿条真实监控流量。"
+    description="在一台 Linux 服务器上运行完整服务：5 个应用服务合为 1 个统一应用容器 openrum，搭配同机运行的数据库与 Kafka 及自动 HTTPS，开箱即可支撑每日数亿条真实监控流量。"
   />
   <BadgeLinkCard
     title="Kubernetes / Helm"
@@ -30,7 +30,7 @@ OpenRUM 运行在你自己管理的基础设施中。两种生产部署均处于
 | ---------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
 | 适合       | 希望快速上线、运维极简的团队：一台 Linux 服务器即可稳定承载每日数亿条事件（千万级日 PV）的真实生产流量 | 已有 K8s 集群与托管/高可用数据服务，需要多副本容灾、无单点故障或按角色独立扩缩容的团队            |
 | 你需要提供 | 一台装有 Docker 的 Linux 主机，以及指向它的域名                                                  | 集群、Ingress 与 HTTPS、PostgreSQL、ClickHouse（集群）、Kafka，可选 Redis                         |
-| 数据服务   | 随单机 All-in-One `openrum` 容器一起部署在同一台主机上                                           | 由你提供，在 Chart 之外                                                                           |
+| 数据服务   | 随统一应用容器 `openrum` 一起部署在同一台主机上                                                  | 由你提供，在 Chart 之外                                                                           |
 | 故障边界   | 这一台主机和它的磁盘：主机丢失需要从备份恢复                                                     | 你的集群和你的数据服务                                                                            |
 | 基准测试   | 8 vCPU / 16 GiB 实测 10,000 events/s（约 8.64 亿条/天）、0 丢数、Query P95 127 ms（[基准测试](/zh/docs/reference/benchmarks/)） | —                                                                                                 |
 | 镜像与 Chart | 已发布镜像：直接拉取 `ghcr.io/open-rum/openrum`（也可按需从发行标签自构建）                    | 已发布：拉取 Chart 和镜像，不需要构建                                                             |

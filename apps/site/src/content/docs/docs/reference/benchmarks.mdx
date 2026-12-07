@@ -21,7 +21,7 @@ OpenRUM publishes single-host synthetic load tests alongside their exact workloa
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Host                 | Apple M4 Pro (`Mac16,11`), arm64                                                                                                                                                                                                           |
 | Docker VM            | Docker Desktop 29.4.0 / Compose 5.1.1, **8 vCPU / 15.60 GiB RAM** (`16,748,310,528` bytes, shared across all containers)                                                                                                                   |
-| Application services | Single All-in-One `openrum` container (`api`, `ingest`, `consumer`, `worker`) + `web` static edge (`linux/arm64`)                                                                                                                          |
+| Application services | Unified app container `openrum` (`api`, `ingest`, `consumer`, `worker`) + `web` static edge (`linux/arm64`)                                                                                                                          |
 | Data services        | ClickHouse `25.8.33.6` standalone (`openrum-standalone.xml`, `ReplacingMergeTree`, no embedded Keeper), Kafka `4.1.1` (1 broker, 12 partitions), PostgreSQL 16, Redis 7.2                                                                  |
 | Runtime settings     | `CLICKHOUSE_MAX_THREADS=4`, `OPENRUM_CONSUMER_WORKERS=12`, `OPENRUM_CONSUMER_WORKER_BATCH_ROWS=500`, `OPENRUM_CONSUMER_WORKER_LINGER=100ms`, `OPENRUM_CONSUMER_MAX_BATCH_ROWS=10000`, `OPENRUM_CONSUMER_PARALLEL_VIEWS=true`, `OPENRUM_CONSUMER_FLUSH_INTERVAL=200ms` (Compose default), `max_server_memory_usage_to_ram_ratio=0.55` |
 | Load generator       | Two `grafana/k6` containers (ingest and query) sharing the same Docker VM                                                                                                                                                                  |
@@ -87,7 +87,7 @@ Run these steps only against your local Compose stack—never against a producti
 
 <Steps>
 
-1. **Start the single-host All-in-One + ClickHouse standalone stack**
+1. **Start the single-host unified app container (`openrum`) + ClickHouse standalone stack**
 
    `deploy/compose/.env.example` already includes the default `CLICKHOUSE_MAX_THREADS=4` and Consumer worker batching settings.
 

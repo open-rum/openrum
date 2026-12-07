@@ -20,7 +20,7 @@ OpenRUM 只发布附带完整测试方法、硬件配置、验收门槛与局限
 | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 主机          | Apple M4 Pro（`Mac16,11`），arm64                                                                                                                                                                                |
 | Docker 虚拟机 | Docker Desktop 29.4.0 / Compose 5.1.1，**8 vCPU / 15.60 GiB 内存**（`16,748,310,528` 字节，所有容器共享）                                                                                                        |
-| 应用服务      | All-in-One 单容器 `openrum`（同时承载 `api`、`ingest`、`consumer`、`worker`）+ 静态前端反代 `web`（`linux/arm64`）                                                                                               |
+| 应用服务      | 统一应用容器 `openrum`（同时承载 `api`、`ingest`、`consumer`、`worker`）+ 静态前端反代 `web`（`linux/arm64`）                                                                                               |
 | 数据服务      | ClickHouse `25.8.33.6` standalone（`openrum-standalone.xml`，`ReplacingMergeTree`，无内置 Keeper）、Kafka `4.1.1`（1 Broker、12 分区）、PostgreSQL 16、Redis 7.2                                                 |
 | 关键运行参数  | `CLICKHOUSE_MAX_THREADS=4`、`OPENRUM_CONSUMER_WORKERS=12`、`OPENRUM_CONSUMER_WORKER_BATCH_ROWS=500`、`OPENRUM_CONSUMER_WORKER_LINGER=100ms`、`OPENRUM_CONSUMER_MAX_BATCH_ROWS=10000`、`OPENRUM_CONSUMER_PARALLEL_VIEWS=true`、`OPENRUM_CONSUMER_FLUSH_INTERVAL=200ms`（Compose 默认）、`max_server_memory_usage_to_ram_ratio=0.55` |
 | 压测器        | 两个 `grafana/k6` 容器（分别施加写入与查询负载），与被测服务共享同一 Docker 虚拟机                                                                                                                               |
@@ -86,7 +86,7 @@ OpenRUM 只发布附带完整测试方法、硬件配置、验收门槛与局限
 
 <Steps>
 
-1. **启动单机 All-in-One + ClickHouse standalone 栈**
+1. **启动单机模式（统一应用容器 `openrum`）+ ClickHouse standalone 栈**
 
    仓库默认配置 `deploy/compose/.env.example` 已内置 `CLICKHOUSE_MAX_THREADS=4` 与 Consumer worker 聚批默认参数。
 

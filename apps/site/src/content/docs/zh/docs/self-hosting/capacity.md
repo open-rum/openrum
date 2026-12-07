@@ -58,7 +58,7 @@ Compose 演示数据只用于产品体验，不能用于生产容量估算。规
 
 ## 已发布实测数据
 
-OpenRUM 在[基准测试与方法](/zh/docs/reference/benchmarks/)公布了单机合成压测数据（Apple M4 Pro 单机共享 8 vCPU / 15.60 GiB Docker Desktop VM，`WORKLOAD=realistic`、`BATCH_SIZE=50`、`QUERY_PROFILE=realistic`，All-in-One `openrum` 容器 + ClickHouse 25.8 standalone，`openrum-standalone.xml`、`max_threads=4`、Consumer worker 聚批、`parallel_view_processing=1`、内存比率 `0.55`）。请将其作为单机链路基线参考，而非多节点生产容量保证。
+OpenRUM 在[基准测试与方法](/zh/docs/reference/benchmarks/)公布了单机合成压测数据（Apple M4 Pro 单机共享 8 vCPU / 15.60 GiB Docker Desktop VM，`WORKLOAD=realistic`、`BATCH_SIZE=50`、`QUERY_PROFILE=realistic`，统一应用容器 `openrum` + ClickHouse 25.8 standalone，`openrum-standalone.xml`、`max_threads=4`、Consumer worker 聚批、`parallel_view_processing=1`、内存比率 `0.55`）。请将其作为单机链路基线参考，而非多节点生产容量保证。
 
 | 测量项 | 已发布单机合成基线 | 证据 |
 | --- | --- | --- |

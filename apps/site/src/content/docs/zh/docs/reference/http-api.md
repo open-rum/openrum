@@ -31,7 +31,7 @@ Console API 由 Session Cookie、CSRF 和 RBAC 保护。Project ID 本身不是�
 
 ## 健康检查
 
-在分布式部署中，各 Go 服务在各自内部端口暴露 `/health/live` 与 `/health/ready`（`api:8080`、`ingest:8081`、`consumer:8082`、`worker:8083`）；在单机与本地 All-in-One 模式（`openrum-server`）下，`:8080` 上的 `/health/live` 与 `/health/ready` 会聚合所有依赖的健康状态。注意：本地 `up` 模式下 `http://127.0.0.1:4173/health/ready` 由 Console Web Nginx 容器直接响应，仅表示 Web Nginx 就绪，不会探测 `openrum` 或后端数据库。
+在分布式部署中，各 Go 服务在各自内部端口暴露 `/health/live` 与 `/health/ready`（`api:8080`、`ingest:8081`、`consumer:8082`、`worker:8083`）；在单机模式与本地统一应用容器（`openrum-server`）下，`:8080` 上的 `/health/live` 与 `/health/ready` 会聚合所有依赖的健康状态。注意：本地 `up` 模式下 `http://127.0.0.1:4173/health/ready` 由 Console Web Nginx 容器直接响应，仅表示 Web Nginx 就绪，不会探测 `openrum` 或后端数据库。
 
 检查本地后端就绪请直接请求 `:8080/health/ready`：
 

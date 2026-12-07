@@ -23,12 +23,12 @@ OpenRUM 是一款开源、可自部署的高性能前端监控平台，专为生
   />
   <LinkCard
     title="架构与性能基准"
-    description="查看核心读写数据流、单机 All-in-One 与 K8s 拆分拓扑、高吞吐写入设计与实测基准。"
+    description="查看核心读写数据流、单机模式（统一应用容器 openrum）与 K8s 拆分拓扑、高吞吐写入设计与实测基准。"
     href="/zh/docs/self-hosting/architecture/"
   />
   <LinkCard
     title="本地开发与试用"
-    description="在本地一键拉起 All-in-One 后端与控制台，用于功能体验、调试或参与源码贡献。"
+    description="在本地一键拉起统一应用容器 openrum 与控制台，用于功能体验、调试或参与源码贡献。"
     href="/zh/docs/getting-started/local-development/"
   />
 </CardGrid>
@@ -46,7 +46,7 @@ OpenRUM 是一款开源、可自部署的高性能前端监控平台，专为生
 
 ## 运行时架构
 
-OpenRUM 在逻辑上划分为五个角色：Console、API、Ingest、Consumer 和 Worker。单机部署时它们运行在同一个 All-in-One 进程中，Kubernetes 下则按角色独立拆分部署、各自扩缩容。底层使用四个核心依赖：PostgreSQL 保存账号、项目和设置，ClickHouse 保存事件并提供分析查询，Kafka 作为写入缓冲，Redis 提供限流与短期缓存。对象存储为可选项，仅用于 Source Map 与头像上传。完整的读写数据流见[总体架构](/zh/docs/self-hosting/architecture/)。
+OpenRUM 在逻辑上划分为五个角色：Console、API、Ingest、Consumer 和 Worker。单机模式将这 5 个应用服务合为 1 个统一应用容器 `openrum`（单应用进程 `/app/openrum-server`），搭配同机运行的数据库与 Kafka；Kubernetes 下则按角色独立拆分部署、各自扩缩容。底层使用四个核心依赖：PostgreSQL 保存账号、项目和设置，ClickHouse 保存事件并提供分析查询，Kafka 作为写入缓冲，Redis 提供限流与短期缓存。对象存储为可选项，仅用于 Source Map 与头像上传。完整的读写数据流见[总体架构](/zh/docs/self-hosting/architecture/)。
 
 <Aside type="caution" title="Alpha 阶段">
   OpenRUM 目前处于 Alpha 阶段，第一个稳定版本发布前，schema 和 API 都可能变化。对外暴露生产实例前，请先阅读[威胁模型](/zh/docs/self-hosting/security/threat-model/)与[容量规划](/zh/docs/self-hosting/capacity/)，并完成备份与访问检查。已发布的单机基准数据不代表生产容量保证。

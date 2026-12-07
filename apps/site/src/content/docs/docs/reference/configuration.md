@@ -20,8 +20,8 @@ Every service reads these.
 | `PUBLIC_BASE_URL` | All services | — | The address people use to open the Console, as an absolute URL such as `https://rum.example.com`. Must be HTTPS in production. |
 | `OPENRUM_UPDATE_CHECK_ENABLED` | No | `true` | When `true`, the API asks GitHub Releases for a newer Product version (`v*`) so Instance admins can see an upgrade hint, and reads the repository homepage when `OPENRUM_DOCS_URL` is empty. The request carries only a standard `Accept` header and `User-Agent: openrum/<version>`; no Instance or user data is sent. Set `false` on air-gapped or policy-restricted networks. Offline or rate-limited checks fail silently. |
 | `OPENRUM_DOCS_URL` | No | empty | Optional documentation base URL opened by Console docs links (for example `https://openrum.netlify.app/docs` or a self-hosted copy). When empty and `OPENRUM_UPDATE_CHECK_ENABLED` is `true`, the API resolves it from the OpenRUM GitHub repository homepage and caches the result. |
-| `OPENRUM_AUTO_MIGRATE` | No | `false` | When `true`, `openrum-server` (All-in-One) or `api` applies idempotent PostgreSQL and ClickHouse schema migrations under the shared PostgreSQL advisory lock before serving HTTP traffic (exiting non-zero on failure). Enabled by default in single-host production Docker Compose so upgrades finish in one command; keep `false` on Kubernetes where the Helm pre-install/pre-upgrade Job handles migrations. |
-| `OPENRUM_PUBLIC_DIR` | No | `/app/public` | Directory containing the built Console static assets served by the All-in-One `openrum-server` binary. |
+| `OPENRUM_AUTO_MIGRATE` | No | `false` | When `true`, `openrum-server` (single-host unified app container) or `api` applies idempotent PostgreSQL and ClickHouse schema migrations under the shared PostgreSQL advisory lock before serving HTTP traffic (exiting non-zero on failure). Enabled by default in single-host production Docker Compose so upgrades finish in one command; keep `false` on Kubernetes where the Helm pre-install/pre-upgrade Job handles migrations. |
+| `OPENRUM_PUBLIC_DIR` | No | `/app/public` | Directory containing the built Console static assets served by the unified `/app/openrum-server` process. |
 
 ## Data stores and queue
 
@@ -48,7 +48,7 @@ Where each service listens, and how long it waits when it stops.
 | `INGEST_HTTP_ADDR` | No | `:8081` | Listen address of the Ingest service. |
 | `CONSUMER_HTTP_ADDR` | No | `:8082` | Listen address of the Consumer service. |
 | `WORKER_HTTP_ADDR` | No | `:8083` | Listen address of the Worker service. |
-| `ALL_HTTP_ADDR` | No | `:8080` | Listen address of the All-in-One `openrum-server` process (serving `/`, `/api/*`, `/sdk/*`, `/ingest/*`, `/health/*`, and `/metrics`). |
+| `ALL_HTTP_ADDR` | No | `:8080` | Listen address of the unified `/app/openrum-server` process (serving `/`, `/api/*`, `/sdk/*`, `/ingest/*`, `/health/*`, and `/metrics`). |
 | `SHUTDOWN_TIMEOUT` | No | `10s` | How long a service waits for in-flight work when it receives a stop signal. A positive duration such as `30s`. |
 
 ## Ingest and network identity

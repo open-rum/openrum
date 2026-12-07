@@ -57,7 +57,7 @@ Only the public edge (Caddy, Kubernetes Ingress, or your own reverse proxy / loa
 
 ## Published figures
 
-OpenRUM publishes single-host synthetic benchmark runs in [Benchmarks and methodology](/docs/reference/benchmarks/) (`WORKLOAD=realistic`, `BATCH_SIZE=50`, `QUERY_PROFILE=realistic` on one Apple M4 Pro host inside a shared 8 vCPU / 15.60 GiB Docker Desktop VM, All-in-One `openrum` container + standalone ClickHouse 25.8 with `openrum-standalone.xml`, `max_threads=4`, Consumer worker batching, `parallel_view_processing=1`, and `0.55` memory ratio). Treat these as a single-host pipeline baseline—not a multi-node production certification.
+OpenRUM publishes single-host synthetic benchmark runs in [Benchmarks and methodology](/docs/reference/benchmarks/) (`WORKLOAD=realistic`, `BATCH_SIZE=50`, `QUERY_PROFILE=realistic` on one Apple M4 Pro host inside a shared 8 vCPU / 15.60 GiB Docker Desktop VM, single-host unified app container `openrum` + standalone ClickHouse 25.8 with `openrum-standalone.xml`, `max_threads=4`, Consumer worker batching, `parallel_view_processing=1`, and `0.55` memory ratio). Treat these as a single-host pipeline baseline—not a multi-node production certification.
 
 | Measurement | Published single-host synthetic baseline | Evidence |
 | --- | --- | --- |

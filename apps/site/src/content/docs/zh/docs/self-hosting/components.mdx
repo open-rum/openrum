@@ -1,18 +1,18 @@
 ---
 title: 组件与职责
-description: OpenRUM 每个组件负责什么、为什么划分职责边界、单机 All-in-One 如何收敛为单进程，以及组件失效时的影响。
+description: OpenRUM 每个组件负责什么、为什么划分职责边界、单机模式如何收敛为统一应用容器 openrum，以及组件失效时的影响。
 appliesTo: Alpha
 ---
 
 import { Aside } from "@astrojs/starlight/components";
 
-OpenRUM 将后端逻辑划分为五个职责角色，配合运行在用户页面里的 Browser SDK 协同工作。在 Kubernetes 中，五个角色作为独立 Deployment 运行，使写入洪峰、查询负载与后台任务可以各自扩缩容、互不拖累；在单机环境中，All-in-One 二进制（`/app/openrum-server`）将完全相同的内部模块编译进**单个 Go 进程**，统一监听 `8080` 端口，免去多余容器、中间反代跳数与重复连接池。
+OpenRUM 将后端逻辑划分为五个职责角色，配合运行在用户页面里的 Browser SDK 协同工作。在 Kubernetes 中，五个角色作为独立 Deployment 运行，使写入洪峰、查询负载与后台任务可以各自扩缩容、互不拖累；在单机环境中，单应用进程 `/app/openrum-server` 将完全相同的内部模块编译进**单个 Go 进程**，组成统一应用容器 `openrum` 并统一监听 `8080` 端口，免去多余容器、中间反代跳数与重复连接池。
 
 整体数据流与拓扑对比见[总体架构](/zh/docs/self-hosting/architecture/)，本页是逐个组件的参考。
 
 ## 一览
 
-| 组件 | 拆分二进制（Kubernetes / 本地开发） | All-in-One（`/app/openrum-server`） | 读写依赖 |
+| 组件 | 拆分二进制（Kubernetes / 本地开发） | 统一应用容器（`/app/openrum-server`） | 读写依赖 |
 | --- | --- | --- | --- |
 | Browser SDK | 运行在用户浏览器 | 运行在用户浏览器 | 通过 HTTPS 访问 Ingest |
 | Console 静态 UI | `/app/web`（nginx 监听 `:8080`，`deploy/images/nginx.conf`） | `:8080` 上的 Go 静态文件服务，托管 `/app/public` | 静态文件（SPA fallback 到 `index.html`） |
@@ -21,7 +21,7 @@ OpenRUM 将后端逻辑划分为五个职责角色，配合运行在用户页面
 | Consumer | `/app/consumer`（`:8082`） | 同进程消费协程组 | Kafka、ClickHouse、PostgreSQL（Project 规则）、Redis |
 | Worker | `/app/worker`（`:8083`） | 同进程后台任务循环 | PostgreSQL、ClickHouse、可选对象存储、可选 Redis（心跳） |
 
-## All-in-One 单进程服务（`openrum-server`）
+## 单应用进程 `/app/openrum-server`（统一应用容器 `openrum`）
 
 单机生产 Compose（`deploy/compose/production.compose.yml`）在唯一的 `openrum` 容器中运行 `/app/openrum-server`：
 
@@ -44,7 +44,7 @@ API 是 Console 唯一访问的服务。每个请求携带会话 Cookie，写操
 - 带版本号的 `/sdk/*` Browser SDK 脚本分发
 - Source Map 分片上传中转（每片 8 MiB），由 CI / Vite 插件上传到 API 后写入私有对象存储
 - 面向 ClickHouse 的全部分析查询
-- **发送测试 Event**（拆分模式经 `INGEST_BASE_URL` 转发至 Ingest，单机 All-in-One 模式同进程直发），使 API 与 Kafka 可用性保持解耦
+- **发送测试 Event**（拆分模式经 `INGEST_BASE_URL` 转发至 Ingest，单机模式同进程直发），使 API 与 Kafka 可用性保持解耦
 
 在拆分部署中，API 停掉后无人能使用 Console，但遥测数据仍会继续进入系统，因为 Ingest 和 Consumer 不依赖 API。
 
@@ -88,7 +88,7 @@ Worker 运行八类不应阻塞在线请求的后台任务循环：
 
 Console 是构建在容器镜像 `/app/public` 中的静态 React 应用：
 
-- **单机 All-in-One**：由 `/app/openrum-server` 在 `:8080` 直接托管，`/assets/*` 带长期不可变缓存，其余路径 `no-cache` 并 SPA fallback，同时输出 `X-Content-Type-Options`、`Referrer-Policy`、`X-Frame-Options` 安全头，不再需要独立 nginx 容器。
+- **单机模式（统一应用容器 `openrum`）**：由 `/app/openrum-server` 在 `:8080` 直接托管，`/assets/*` 带长期不可变缓存，其余路径 `no-cache` 并 SPA fallback，同时输出 `X-Content-Type-Options`、`Referrer-Policy`、`X-Frame-Options` 安全头，不再需要独立 nginx 容器。
 - **Kubernetes / Helm**：由独立的 `/app/web` nginx 容器（`deploy/images/nginx.conf`）托管静态资源，`/api/*`、`/sdk/*` 与 `/ingest/*` 由 Kubernetes Ingress 直接路由到 `api` 与 `ingest`。
 - **本地开发**：`deploy/compose/docker-compose.yml` 挂载 `deploy/compose/nginx.conf`，让本地 `web` 容器在同一端口统一反代 `/api/`、`/sdk/` 与 `/ingest/`。
 
@@ -102,7 +102,7 @@ Console 是构建在容器镜像 `/app/public` 中的静态 React 应用：
 
 | 如果它停了 | 遥测接收 | Console |
 | --- | --- | --- |
-| `openrum`（单机 All-in-One） | 暂停；SDK 本地排队重试（已写入 Kafka 的 Event 持久保留） | 不可用，直至容器重启恢复 |
+| `openrum`（统一应用容器） | 暂停；SDK 本地排队重试（已写入 Kafka 的 Event 持久保留） | 不可用，直至容器重启恢复 |
 | API（拆分模式） | 不受影响 | 不可用 |
 | Ingest（拆分模式） | 停止；SDK 排队并重试 | 已有数据仍可查询 |
 | Consumer（拆分模式） | 仍可接收，但 Event 在 Kafka 中等待 | 最新数据滞后 |

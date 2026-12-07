@@ -1,18 +1,18 @@
 ---
 title: Components and responsibilities
-description: What each OpenRUM component does, why responsibilities are separated, how All-in-One combines them on a single host, and what stops when a component is down.
+description: What each OpenRUM component does, why responsibilities are separated, how the unified app container combines them on a single host, and what stops when a component is down.
 appliesTo: Alpha
 ---
 
 import { Aside } from "@astrojs/starlight/components";
 
-OpenRUM separates its backend into five logical responsibilities alongside the Browser SDK running in your users' pages. On Kubernetes, each responsibility runs in its own Deployment so traffic spikes, queries, and background jobs scale and fail independently. On a single host, the All-in-One binary (`/app/openrum-server`) compiles the exact same modules into **one Go process** on port `8080`, eliminating extra containers, proxy hops, and duplicate connection pools.
+OpenRUM separates its backend into five logical responsibilities alongside the Browser SDK running in your users' pages. On Kubernetes, each responsibility runs in its own Deployment so traffic spikes, queries, and background jobs scale and fail independently. On a single host, the unified `/app/openrum-server` process compiles the exact same modules into **one Go process** inside the unified app container (`openrum`) on port `8080`, eliminating extra containers, proxy hops, and duplicate connection pools.
 
 [Architecture](/docs/self-hosting/architecture/) covers the data flows and topologies; this page is the per-component reference.
 
 ## At a glance
 
-| Component | Split binary (Kubernetes / dev) | All-in-One (`/app/openrum-server`) | Reads or writes |
+| Component | Split binary (Kubernetes / dev) | Unified app container (`/app/openrum-server`) | Reads or writes |
 | --- | --- | --- | --- |
 | Browser SDK | Runs in user browsers | Runs in user browsers | Ingest over HTTPS |
 | Console UI | `/app/web` (nginx on `:8080`, `deploy/images/nginx.conf`) | Go static file server on `:8080` serving `/app/public` | Static files (SPA fallback to `index.html`) |
@@ -21,7 +21,7 @@ OpenRUM separates its backend into five logical responsibilities alongside the B
 | Consumer | `/app/consumer` (`:8082`) | In-process consumer workers | Kafka, ClickHouse, PostgreSQL (project rules), Redis |
 | Worker | `/app/worker` (`:8083`) | In-process background loops | PostgreSQL, ClickHouse, optional object storage, optional Redis (heartbeat) |
 
-## All-in-One server (`openrum-server`)
+## Unified `/app/openrum-server` process (`openrum-server`)
 
 Single-host production Compose (`deploy/compose/production.compose.yml`) runs `/app/openrum-server` in a single `openrum` container:
 
@@ -44,7 +44,7 @@ It owns:
 - Versioned `/sdk/*` Browser SDK bundle delivery
 - Source Map multipart upload relay (8 MiB parts) from CI / Vite plugin to private object storage
 - Every analytical query against ClickHouse
-- The **Send test Event** action (relayed to Ingest over `INGEST_BASE_URL` in split mode, or in-process in All-in-One mode) so API stays decoupled from Kafka availability
+- The **Send test Event** action (relayed to Ingest over `INGEST_BASE_URL` in split mode, or in-process in single-host mode) so API stays decoupled from Kafka availability
 
 In split deployments, if API is down nobody can use the Console, but telemetry keeps arriving because Ingest and Consumer do not depend on it.
 
@@ -88,7 +88,7 @@ When `REDIS_ADDR` is configured, the Worker writes a periodic liveness heartbeat
 
 The Console is a static React application built into `/app/public` inside the container image:
 
-- **Single-host All-in-One**: served directly by `/app/openrum-server` on `:8080` with immutable caching on `/assets/*`, `no-cache` and SPA fallback elsewhere, and the same security headers (`X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`). No separate nginx container is needed.
+- **Single-host unified app container (`openrum`)**: served directly by `/app/openrum-server` on `:8080` with immutable caching on `/assets/*`, `no-cache` and SPA fallback elsewhere, and the same security headers (`X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`). No separate nginx container is needed.
 - **Kubernetes / Helm**: served by the dedicated `/app/web` nginx container (`deploy/images/nginx.conf`), while Kubernetes Ingress routes `/api/*`, `/sdk/*`, and `/ingest/*` directly to `api` and `ingest`.
 - **Local development**: `deploy/compose/docker-compose.yml` mounts `deploy/compose/nginx.conf` so the local `web` container proxies `/api/`, `/sdk/`, and `/ingest/` on one port.
 
@@ -102,7 +102,7 @@ In split Kubernetes deployments, Ingest scales with traffic, Consumer scales wit
 
 | If this stops | Telemetry intake | Console |
 | --- | --- | --- |
-| `openrum` (All-in-One) | Stops; SDK queues and retries (Events already in Kafka remain durable) | Unavailable until container restarts |
+| `openrum` (unified app container) | Stops; SDK queues and retries (Events already in Kafka remain durable) | Unavailable until container restarts |
 | API (split) | Unaffected | Unavailable |
 | Ingest (split) | Stops; the SDK queues and retries | Existing data still queryable |
 | Consumer (split) | Accepted, but Events wait in Kafka | Newest data lags |

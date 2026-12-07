@@ -30,7 +30,7 @@
     ]
   },
   "configuration": {
-    "topology": "local Docker Compose All-in-One; ClickHouse standalone; no embedded Keeper",
+    "topology": "local Docker Compose unified app container (openrum); ClickHouse standalone; no embedded Keeper",
     "workload": "realistic",
     "batchSize": 50,
     "queryProfile": "realistic",

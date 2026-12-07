@@ -1,6 +1,6 @@
-# 2026-12-06 单机 8C16G All-in-One 阶梯基准测试报告
+# 2026-12-06 单机 8C16G 统一应用容器（`openrum`）阶梯基准测试报告
 
-本次测试基于 commit `c3c282b`（`c3c282bfa87561e13ff7d1b87f3c5e0545cef3ef`），在 **8 vCPU / 15.60 GiB 内存** 的 Docker Desktop 虚拟机内，对 **All-in-One 单容器（`openrum-server`）+ ClickHouse 25.8 standalone** 拓扑（全部使用仓库默认参数，包括 `OPENRUM_CONSUMER_FLUSH_INTERVAL=200ms`）执行了 **8,000 / 10,000 / 12,000 / 15,000 events/s** 四档阶梯压测。每档持续 `180 s` 并同步叠加 `10 QPS` 高基数多时间窗真实查询画像，每档之间删卷重建以消除跨档热数据干扰。
+本次测试基于 commit `c3c282b`（`c3c282bfa87561e13ff7d1b87f3c5e0545cef3ef`），在 **8 vCPU / 15.60 GiB 内存** 的 Docker Desktop 虚拟机内，对 **单机模式（统一应用容器 `openrum` / `/app/openrum-server`）+ ClickHouse 25.8 standalone** 拓扑（全部使用仓库默认参数，包括 `OPENRUM_CONSUMER_FLUSH_INTERVAL=200ms`）执行了 **8,000 / 10,000 / 12,000 / 15,000 events/s** 四档阶梯压测。每档持续 `180 s` 并同步叠加 `10 QPS` 高基数多时间窗真实查询画像，每档之间删卷重建以消除跨档热数据干扰。
 
 结构化基准数据集已沉淀在 [`results/2026-12-06/single-host-8c16g-stepped.json`](results/2026-12-06/single-host-8c16g-stepped.json)。
 
@@ -12,7 +12,7 @@
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 主机          | Apple M4 Pro（`Mac16,11`），arm64                                                                                                                                                                       |
 | Docker 虚拟机 | Docker Desktop 29.4.0 / Compose 5.1.1，**8 vCPU / 15.60 GiB RAM**（`16,748,310,528` 字节，所有容器共享）                                                                                                |
-| 应用拓扑      | All-in-One 单容器 `openrum`（同时承载 API / Ingest / Consumer / Worker）+ 静态前端反代 `web`                                                                                                            |
+| 应用拓扑      | 统一应用容器 `openrum`（同时承载 API / Ingest / Consumer / Worker）+ 静态前端反代 `web`                                                                                                            |
 | 数据服务      | ClickHouse `25.8.33.6` standalone（`openrum-standalone.xml`，`ReplacingMergeTree`，无内置 Keeper）；Kafka `4.1.1`（1 Broker、12 分区）；PostgreSQL 16；Redis 7.2                                        |
 | 关键运行参数  | `CLICKHOUSE_MAX_THREADS=4`、`OPENRUM_CONSUMER_WORKERS=12`、`OPENRUM_CONSUMER_WORKER_BATCH_ROWS=500`、`OPENRUM_CONSUMER_WORKER_LINGER=100ms`、`OPENRUM_CONSUMER_MAX_BATCH_ROWS=10000`、`OPENRUM_CONSUMER_PARALLEL_VIEWS=true`、`OPENRUM_CONSUMER_FLUSH_INTERVAL=200ms`（仓库 Compose 默认）、`max_server_memory_usage_to_ram_ratio=0.55` |
 | 负载画像      | `WORKLOAD=realistic`、`BATCH_SIZE=50`、`QUERY_PROFILE=realistic`、`TARGET_QPS=10`、每档 `180 s`、档间删卷重建                                                                                           |
@@ -75,7 +75,7 @@
 仅适用于本地 Compose 拓扑，**切勿对生产实例执行**。
 
 ```sh
-# 1. 启动单机 All-in-One + ClickHouse standalone 栈
+# 1. 启动单机模式（统一应用容器 openrum）+ ClickHouse standalone 栈
 OPENRUM_CLICKHOUSE_CONFIG=openrum-standalone.xml \
 docker compose --env-file deploy/compose/.env.example \
   -f deploy/compose/docker-compose.yml up -d --build --wait

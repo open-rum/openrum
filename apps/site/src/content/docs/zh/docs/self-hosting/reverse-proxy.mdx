@@ -10,7 +10,7 @@ import { Aside, CardGrid, LinkCard, TabItem, Tabs } from "@astrojs/starlight/com
 
 ## 单机 Docker 单端口反代模式（推荐）
 
-单机 Docker Compose 部署推荐使用 `production.external-proxy.yml`，外置反向代理直接连接**一条上游**（`http://127.0.0.1:8080`），中间不再经过额外 Nginx 容器跳数。该覆盖文件会自动禁用内置 Caddy（`edge`），并将原生承接 `/api/`、`/sdk/`、`/ingest/`、`/` 四条路由的单机 All-in-One `openrum` 容器直接绑定到 `127.0.0.1:${OPENRUM_HTTP_PORT:-8080}`。
+单机 Docker Compose 部署推荐使用 `production.external-proxy.yml`，外置反向代理直接连接**一条上游**（`http://127.0.0.1:8080`），中间不再经过额外 Nginx 容器跳数。该覆盖文件会自动禁用内置 Caddy（`edge`），并将原生承接 `/api/`、`/sdk/`、`/ingest/`、`/` 四条路由的统一应用容器 `openrum` 直接绑定到 `127.0.0.1:${OPENRUM_HTTP_PORT:-8080}`。
 
 1. 使用外置反代模式生成 `.env.production`（将宿主机反代经 Docker 端口映射连接容器时的网桥网关 IP，以及外层 Cloudflare / 云负载均衡网段填入 `--trusted-proxies`）：
 
