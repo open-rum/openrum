@@ -17,7 +17,7 @@ fullnameOverride: ""
 
 image:
   repository: ghcr.io/open-rum/openrum
-  tag: "0.2.0"
+  tag: "0.3.0"
   pullPolicy: IfNotPresent
 
 services:
