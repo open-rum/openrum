@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import type { PerformanceMetricName } from "@/lib/api/performance";
 import { useChartMotion } from "@/lib/charts/useChartMotion";
 import { scoreRating, type overallPerformanceScore, type PerformanceRating } from "./score";
 
@@ -30,12 +31,25 @@ function at(distance: number, angle: number) {
  */
 export function PerformanceScoreRing({
   scoring,
+  activeMetric,
+  lockedMetric,
+  onHoverMetric,
+  onToggleMetric,
 }: {
   scoring: ReturnType<typeof overallPerformanceScore>;
+  activeMetric?: PerformanceMetricName | null;
+  lockedMetric?: PerformanceMetricName | null;
+  onHoverMetric?: (metric: PerformanceMetricName | null) => void;
+  onToggleMetric?: (metric: PerformanceMetricName) => void;
 }) {
   const descriptionId = useId();
   const animate = useChartMotion();
-  const [active, setActive] = useState<string | null>(null);
+  const [internalActive, setInternalActive] = useState<PerformanceMetricName | null>(null);
+  const active = activeMetric !== undefined ? activeMetric : internalActive;
+  const setHover = (metric: PerformanceMetricName | null) => {
+    if (onHoverMetric) onHoverMetric(metric);
+    else setInternalActive(metric);
+  };
   const availableWeight = scoring.metrics.reduce(
     (total, { score, weight }) => total + (score === null ? 0 : weight),
     0,
@@ -104,12 +118,26 @@ export function PerformanceScoreRing({
           data-score-metric={name}
           data-score-weight={weight}
           data-active={active === name ? "" : undefined}
+          data-locked={lockedMetric === name ? "" : undefined}
+          role={onToggleMetric ? "button" : undefined}
+          aria-pressed={onToggleMetric ? lockedMetric === name : undefined}
           tabIndex={0}
           aria-label={`${name} · 权重 ${weight}% · ${score === null ? "暂无数据" : `${score} 分，贡献 +${contribution}`}`}
-          onPointerEnter={() => setActive(name)}
-          onPointerLeave={() => setActive(null)}
-          onFocus={() => setActive(name)}
-          onBlur={() => setActive(null)}
+          onPointerEnter={() => setHover(name)}
+          onPointerLeave={() => setHover(null)}
+          onFocus={() => setHover(name)}
+          onBlur={() => setHover(null)}
+          onClick={onToggleMetric ? () => onToggleMetric(name) : undefined}
+          onKeyDown={
+            onToggleMetric
+              ? (event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    onToggleMetric(name);
+                  }
+                }
+              : undefined
+          }
         >
           {/* A wide invisible stroke makes the thin ring easy to point at. */}
           <path className="performance-ring-hit" d={path} />

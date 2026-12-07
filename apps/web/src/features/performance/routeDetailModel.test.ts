@@ -4,6 +4,7 @@ import {
   bucketRating,
   denseDistribution,
   latestReleases,
+  layoutReleaseMarkers,
   previousRange,
   quantileMarks,
   ratingShares,
@@ -160,6 +161,24 @@ describe("release helpers", () => {
     ]);
     // Both already live: their order is unknown, so no comparison.
     expect(latestReleases(grid, releases.slice(0, 2), "p75")).toBeNull();
+  });
+
+  it("staggers close release markers onto separate rows and flips near the right edge", () => {
+    const buckets = Array.from({ length: 12 }, (_, index) => ({
+      bucket: new Date(Date.UTC(2026, 10, 8, index * 2)).toISOString(),
+    }));
+    const placed = layoutReleaseMarkers(buckets, [
+      { bucket: buckets[2].bucket, release: "v1.0.1" },
+      { bucket: buckets[3].bucket, release: "v1.0.2" },
+      { bucket: buckets[4].bucket, release: "v1.0.3" },
+      { bucket: buckets[11].bucket, release: "v1.0.4" },
+    ]);
+    expect(placed.map((item) => [item.release, item.row, item.position])).toEqual([
+      ["v1.0.1", 0, "insideTopLeft"],
+      ["v1.0.2", 1, "insideTopLeft"],
+      ["v1.0.3", 2, "insideTopLeft"],
+      ["v1.0.4", 0, "insideTopRight"],
+    ]);
   });
 });
 

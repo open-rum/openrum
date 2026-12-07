@@ -15,11 +15,14 @@ import { PARTIAL_SUFFIX } from "@/lib/charts/plotData";
 import { intervalLabel, type TimeSeriesRow } from "@/lib/charts/timeSeries";
 import {
   formatPerformanceMetric,
+  type PerformanceMetricKey,
+  type PerformanceMetricName,
   type PerformancePercentile,
   type PerformanceResponse,
 } from "@/lib/api/performance";
+import { cn } from "@/lib/utils";
 import { combinedTrend, vitalSeries } from "./combinedTrend";
-import { formatTrendDate } from "./trendTime";
+import { formatTrendDate, trendAxisFormat } from "./trendTime";
 
 const config = Object.fromEntries(
   vitalSeries.map(({ key, name, color }) => [key, { label: name, color }]),
@@ -57,10 +60,12 @@ export function CombinedVitalTrend({
   trend,
   range,
   percentile,
+  highlightedMetric = null,
 }: {
   trend: PerformanceResponse["trend"];
   range?: { from?: string; to?: string; intervalSeconds?: number };
   percentile: PerformancePercentile;
+  highlightedMetric?: PerformanceMetricName | null;
 }) {
   const animate = useChartMotion();
   const barRadius = useBarRadiusTop();
@@ -69,11 +74,18 @@ export function CombinedVitalTrend({
   const [visible, setVisible] = useState<string[]>(() =>
     vitalSeries.filter(({ core }) => core).map(({ key }) => key),
   );
+  const highlightedKey = highlightedMetric
+    ? (highlightedMetric.toLowerCase() as PerformanceMetricKey)
+    : null;
+  const effectiveVisible =
+    highlightedKey && !visible.includes(highlightedKey)
+      ? [...visible, highlightedKey]
+      : visible;
   const data = combinedTrend(trend, percentile, range);
-  const series = vitalSeries.filter(({ key }) => visible.includes(key));
+  const series = vitalSeries.filter(({ key }) => effectiveVisible.includes(key));
   const hasData = data.some((point) => series.some(({ key }) => point[key] !== null));
   const hasTiming = series.some(({ key }) => key !== "cls");
-  const hasCLS = visible.includes("cls");
+  const hasCLS = effectiveVisible.includes("cls");
   const rawByBucket = new Map(data.map((row) => [row.bucket, row]));
   const partialResult =
     view !== "bar" && range?.from && range?.to && range?.intervalSeconds
@@ -110,11 +122,12 @@ export function CombinedVitalTrend({
     ? partialResult.series.filter((item) => item.role === "partial")
     : [];
   const edgeNote = partialResult?.edgeNote;
-  const shortRange =
-    data.length > 0 &&
-    Date.parse(data[data.length - 1].bucket) - Date.parse(data[0].bucket) < 2 * 86400000;
+  const axisMode = trendAxisFormat(data.map((point) => point.bucket));
   return (
-    <Card className="performance-combined-card">
+    <Card
+      className="performance-combined-card"
+      data-highlighted-metric={highlightedMetric ?? undefined}
+    >
       <CardHeader>
         <div>
           <CardTitle>性能趋势</CardTitle>
@@ -164,7 +177,7 @@ export function CombinedVitalTrend({
               <XAxis
                 dataKey="bucket"
                 minTickGap={40}
-                {...timeAxis((value) => formatTrendDate(String(value), shortRange))}
+                {...timeAxis((value) => formatTrendDate(String(value), axisMode))}
               />
               <YAxis
                 yAxisId="time"
@@ -215,6 +228,8 @@ export function CombinedVitalTrend({
               {series.map(({ key, dash }) => {
                 const axis = key === "cls" ? "cls" : "time";
                 const color = `var(--color-${key})`;
+                const isHighlighted = highlightedKey === key;
+                const isDimmed = highlightedKey !== null && highlightedKey !== key;
                 const dot = isolatedDot(
                   { rows: chartData as unknown as TimeSeriesRow[] },
                   key,
@@ -227,6 +242,7 @@ export function CombinedVitalTrend({
                       yAxisId={axis}
                       dataKey={key}
                       fill={color}
+                      fillOpacity={isDimmed ? 0.2 : 1}
                       radius={barRadius}
                       maxBarSize={12}
                       isAnimationActive={animate}
@@ -241,8 +257,10 @@ export function CombinedVitalTrend({
                       dataKey={key}
                       stroke={color}
                       strokeDasharray={dash}
+                      strokeOpacity={isDimmed ? 0.2 : 1}
                       fill={`url(#${gradientId}-${key})`}
-                      strokeWidth={1.5}
+                      fillOpacity={isDimmed ? 0.15 : 1}
+                      strokeWidth={isHighlighted ? 2.5 : 1.5}
                       dot={dot}
                       activeDot={{ r: 4 }}
                       connectNulls={false}
@@ -257,7 +275,8 @@ export function CombinedVitalTrend({
                     dataKey={key}
                     stroke={color}
                     strokeDasharray={dash}
-                    strokeWidth={2}
+                    strokeOpacity={isDimmed ? 0.2 : 1}
+                    strokeWidth={isHighlighted ? 3 : 2}
                     dot={dot}
                     activeDot={{ r: 4 }}
                     connectNulls={false}
@@ -269,6 +288,8 @@ export function CombinedVitalTrend({
                 const baseKey = item.key.slice(0, -PARTIAL_SUFFIX.length);
                 const axis = baseKey === "cls" ? "cls" : "time";
                 const color = `var(--color-${baseKey})`;
+                const isHighlighted = highlightedKey === baseKey;
+                const isDimmed = highlightedKey !== null && highlightedKey !== baseKey;
                 const dot = isolatedDot(
                   { rows: chartData as unknown as TimeSeriesRow[] },
                   item.key,
@@ -282,7 +303,8 @@ export function CombinedVitalTrend({
                     dataKey={item.key}
                     stroke={color}
                     strokeDasharray="4 4"
-                    strokeWidth={view === "area" ? 1.5 : 2}
+                    strokeOpacity={isDimmed ? 0.2 : 1}
+                    strokeWidth={isHighlighted ? 3 : view === "area" ? 1.5 : 2}
                     dot={dot}
                     activeDot={{ r: 4 }}
                     connectNulls={false}
@@ -311,22 +333,35 @@ export function CombinedVitalTrend({
               if (next.length) setVisible(next);
             }}
           >
-            {vitalSeries.map(({ key, name, color, dash }) => (
-              <ToggleGroupItem key={key} value={key} aria-label={`${name} 趋势`}>
-                <svg viewBox="0 0 24 8" width="24" height="8" aria-hidden="true">
-                  <line
-                    x1="0"
-                    x2="24"
-                    y1="4"
-                    y2="4"
-                    stroke={color}
-                    strokeWidth="2"
-                    strokeDasharray={dash}
-                  />
-                </svg>
-                {name}
-              </ToggleGroupItem>
-            ))}
+            {vitalSeries.map(({ key, name, color, dash }) => {
+              const isHighlighted = highlightedKey === key;
+              const isDimmed = highlightedKey !== null && highlightedKey !== key;
+              return (
+                <ToggleGroupItem
+                  key={key}
+                  value={key}
+                  aria-label={`${name} 趋势`}
+                  data-highlighted={isHighlighted ? "" : undefined}
+                  className={cn(
+                    isHighlighted && "font-semibold text-base-content",
+                    isDimmed && "opacity-50",
+                  )}
+                >
+                  <svg viewBox="0 0 24 8" width="24" height="8" aria-hidden="true">
+                    <line
+                      x1="0"
+                      x2="24"
+                      y1="4"
+                      y2="4"
+                      stroke={color}
+                      strokeWidth={isHighlighted ? "3" : "2"}
+                      strokeDasharray={dash}
+                    />
+                  </svg>
+                  {name}
+                </ToggleGroupItem>
+              );
+            })}
           </ToggleGroup>
         </div>
       </CardContent>

@@ -107,4 +107,51 @@ describe("performance dev mock mode", () => {
     expect(window.location.search).toContain("mock=1");
     expect(screen.queryByRole("button", { name: /造性能数据/ })).toBeNull();
   });
+
+  it("supports header sorting, search/rating filters, off-column poor indicators, whole-row click, and places methodology below routes", async () => {
+    window.history.replaceState({}, "", "/projects/p1/performance?mock=1&clean=1");
+    const { view } = renderPage();
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "/checkout" })).toBeTruthy());
+
+    // Methodology disclosure sits after the routes table, not between vitals and routes.
+    const routesSection = screen.getByRole("region", { name: "路由性能列表" });
+    const methodology = screen.getByText("评分口径与分位数对比").closest("details")!;
+    expect(
+      routesSection.compareDocumentPosition(methodology) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    // Non-sorting metric columns with poor P75 carry a restrained error indicator (e.g. CLS on /search).
+    const searchRow = screen.getByRole("button", { name: "/search" }).closest("tr")!;
+    expect(searchRow.querySelector("[data-poor-indicator]")).not.toBeNull();
+
+    // Header sort: clicking LCP P75 toggles descending -> ascending.
+    const lcpHeaderBtn = screen.getByRole("button", { name: "LCP P75" });
+    expect(lcpHeaderBtn.closest("th")?.getAttribute("aria-sort")).toBe("descending");
+    await userEvent.click(lcpHeaderBtn);
+    expect(lcpHeaderBtn.closest("th")?.getAttribute("aria-sort")).toBe("ascending");
+    const firstRouteAsc = routesSection.querySelector("tbody tr td button")?.textContent;
+    expect(firstRouteAsc).toBe("/login");
+
+    // Rating quick filter narrows to poor routes only.
+    await userEvent.click(screen.getByRole("button", { name: /^较差/ }));
+    expect(screen.queryByRole("button", { name: "/login" })).toBeNull();
+    expect(screen.getByRole("button", { name: "/checkout" })).toBeTruthy();
+
+    // Search filter + empty state + reset.
+    const searchInput = screen.getByRole("searchbox", { name: "筛选路由" });
+    await userEvent.type(searchInput, "no-such-route");
+    expect(screen.getByText("没有匹配当前筛选条件的路由")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "重置筛选" }));
+    expect(screen.getByRole("button", { name: "/checkout" })).toBeTruthy();
+
+    // Whole-row click (on a non-button cell) navigates and preserves mock/clean params.
+    const checkoutRow = screen.getByRole("button", { name: "/checkout" }).closest("tr")!;
+    const pvCell = checkoutRow.querySelectorAll("td")[2]!;
+    await userEvent.click(pvCell);
+    await waitFor(() => expect(window.location.search).toContain("route=%2Fcheckout"));
+    expect(window.location.search).toContain("mock=1");
+    expect(window.location.search).toContain("clean=1");
+    expect(view.container.querySelector("[data-route-summary]")).not.toBeNull();
+  });
 });

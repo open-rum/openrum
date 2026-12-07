@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { CombinedVitalTrend } from "./CombinedVitalTrend";
@@ -90,12 +90,18 @@ describe("VitalThresholdBar", () => {
     expect(container.textContent).toContain("> 4s");
   });
 
-  it("pins slow values to the end and omits the marker without a value", () => {
+  it("pins slow values to the end with an overflow badge and omits the marker without a value", () => {
     const slow = render(<VitalThresholdBar name="INP" value={5000} />);
-    expect(
-      parseFloat(slow.container.querySelector<HTMLElement>("[data-threshold-marker]")!.style.left),
-    ).toBe(99);
+    const marker = slow.container.querySelector<HTMLElement>("[data-threshold-marker]")!;
+    expect(parseFloat(marker.style.left)).toBe(99);
+    expect(marker.hasAttribute("data-threshold-overflow")).toBe(true);
+    expect(slow.container.querySelector("[data-threshold-overflow-badge]")?.textContent).toContain(
+      "超出 750ms",
+    );
     expect(slow.container.textContent).toContain("≤ 200ms");
+    cleanup();
+    const within = render(<VitalThresholdBar name="INP" value={300} />);
+    expect(within.container.querySelector("[data-threshold-overflow-badge]")).toBeNull();
     cleanup();
     const missing = render(<VitalThresholdBar name="CLS" value={null} />);
     expect(missing.container.querySelector("[data-threshold-marker]")).toBeNull();
@@ -149,5 +155,38 @@ describe("PerformanceOverview vitals", () => {
     expect(stat.querySelector(".badge")?.textContent).toBe("良好");
     const marker = stat.querySelector<HTMLElement>("[data-threshold-marker]")!;
     expect(parseFloat(marker.style.left)).toBeCloseTo((2000 / 6000) * 100, 0);
+  });
+
+  it("links hover and click lock across score ring, vital cards and combined trend", async () => {
+    const { container } = render(
+      <PerformanceOverview summary={summary} trend={trend} percentile="p75" />,
+    );
+    const trendCard = container.querySelector(".performance-combined-card")!;
+    const inpCard = container.querySelector('[data-vital-metric="INP"]')!;
+    const fcpSector = container.querySelector('[data-score-metric="FCP"]')!;
+
+    fireEvent.pointerEnter(inpCard);
+    expect(trendCard.getAttribute("data-highlighted-metric")).toBe("INP");
+    expect(container.querySelector('[data-score-metric="INP"]')?.hasAttribute("data-active")).toBe(
+      true,
+    );
+
+    fireEvent.pointerLeave(inpCard);
+    expect(trendCard.getAttribute("data-highlighted-metric")).toBeNull();
+
+    // Clicking locks highlight even after pointer leaves; clicking again unlocks.
+    await userEvent.click(inpCard);
+    fireEvent.pointerLeave(inpCard);
+    expect(inpCard.getAttribute("aria-pressed")).toBe("true");
+    expect(trendCard.getAttribute("data-highlighted-metric")).toBe("INP");
+
+    await userEvent.click(inpCard);
+    expect(inpCard.getAttribute("aria-pressed")).toBe("false");
+    expect(trendCard.getAttribute("data-highlighted-metric")).toBeNull();
+
+    // Clicking an opt-in metric on the score ring temporarily reveals and highlights it in the trend.
+    fireEvent.click(fcpSector);
+    expect(trendCard.getAttribute("data-highlighted-metric")).toBe("FCP");
+    await waitFor(() => expect(container.querySelectorAll(".recharts-line")).toHaveLength(4));
   });
 });

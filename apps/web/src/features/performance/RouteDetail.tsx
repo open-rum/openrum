@@ -40,12 +40,13 @@ import {
   type PerformanceResponse,
 } from "@/lib/api/performance";
 import { performanceRating, performanceThresholds, ratingBadge, ratingLabel } from "./score";
-import { formatTrendDate } from "./trendTime";
+import { formatTrendDate, trendAxisFormat } from "./trendTime";
 import {
   alignPrevious,
   bucketRating,
   denseDistribution,
   latestReleases,
+  layoutReleaseMarkers,
   quantileMarks,
   ratingShares,
   releaseMarkers,
@@ -114,38 +115,34 @@ export function RouteDetail({
   const shares = ratingShares(detail.distribution, metric);
   const grid = trendGrid(detail.trend, range);
   const releases = latestReleases(grid, detail.releases, percentile);
+  const markers = releaseMarkers(grid, detail.releases);
   return (
     <div className="performance-detail">
       <section className="card card-border bg-base-100" aria-label={`${metric} 概况与指标选择`}>
         <div className="card-body gap-4">
           {/* Facts only: value, P75 rating, previous period, poor share. No inferred cause. */}
-          <p
-            className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-base"
-            data-route-summary=""
-          >
-            <strong className="font-semibold tabular-nums">
-              {metric} {label} {formatPerformanceMetric(value, metric)}
-            </strong>
-            {current?.sufficient ? (
-              <span className={cn("badge badge-sm badge-soft", ratingBadge[rating])}>
-                {percentile === "p75" ? "" : "P75 "}
-                {ratingLabel(rating)}
-              </span>
-            ) : null}
-            <span className="text-base-content/40" aria-hidden="true">
-              ·
-            </span>
-            <span className="tabular-nums">
-              上一周期 {compare.previousText}
-              {compare.change === null ? null : (
-                <span className={cn("ml-1 font-medium", compare.tone)}>（{compare.text}）</span>
-              )}
-            </span>
-            {shares ? (
-              <>
-                <span className="text-base-content/40" aria-hidden="true">
-                  ·
+          <div className="flex flex-wrap items-stretch gap-2.5" data-route-summary="">
+            <div className="flex flex-wrap items-center gap-2 rounded-field border border-base-300/80 bg-base-200/40 px-3 py-2 text-sm">
+              <strong className="text-base font-semibold tabular-nums">
+                {metric} {label} {formatPerformanceMetric(value, metric)}
+              </strong>
+              {current?.sufficient ? (
+                <span className={cn("badge badge-sm badge-soft", ratingBadge[rating])}>
+                  {percentile === "p75" ? "" : "P75 "}
+                  {ratingLabel(rating)}
                 </span>
+              ) : null}
+            </div>
+            <div className="flex items-center rounded-field border border-base-300/80 bg-base-200/40 px-3 py-2 text-sm tabular-nums">
+              <span>
+                上一周期 {compare.previousText}
+                {compare.change === null ? null : (
+                  <span className={cn("ml-1 font-medium", compare.tone)}>（{compare.text}）</span>
+                )}
+              </span>
+            </div>
+            {shares ? (
+              <div className="flex items-center rounded-field border border-base-300/80 bg-base-200/40 px-3 py-2 text-sm">
                 <span>
                   <strong className="font-semibold tabular-nums">
                     {shares.approximate ? "约 " : ""}
@@ -153,31 +150,26 @@ export function RouteDetail({
                   </strong>{" "}
                   的样本体验较差
                 </span>
-              </>
+              </div>
             ) : null}
             {releases ? (
-              <>
-                <span className="text-base-content/40" aria-hidden="true">
-                  ·
-                </span>
-                {/* The two newest releases side by side; the reader draws the conclusion. */}
-                <span
-                  className="inline-flex flex-wrap items-center gap-1.5 tabular-nums"
-                  data-release-compare=""
-                >
-                  {releases.map((release, index) => (
-                    <span key={release.value} className="inline-flex items-center gap-1.5">
-                      {index ? <span className="text-base-content/50">vs</span> : null}
-                      <span className="badge badge-sm badge-outline font-mono">
-                        {release.value}
-                      </span>
-                      {formatPerformanceMetric(release.metric[percentile] ?? null, metric)}
+              /* The two newest releases side by side; the reader draws the conclusion. */
+              <div
+                className="flex flex-wrap items-center gap-1.5 rounded-field border border-base-300/80 bg-base-200/40 px-3 py-2 text-sm tabular-nums"
+                data-release-compare=""
+              >
+                {releases.map((release, index) => (
+                  <span key={release.value} className="inline-flex items-center gap-1.5">
+                    {index ? <span className="text-base-content/50">vs</span> : null}
+                    <span className="badge badge-sm badge-outline font-mono">
+                      {release.value}
                     </span>
-                  ))}
-                </span>
-              </>
+                    {formatPerformanceMetric(release.metric[percentile] ?? null, metric)}
+                  </span>
+                ))}
+              </div>
             ) : null}
-          </p>
+          </div>
           <div
             className="grid grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] gap-2"
             role="group"
@@ -199,7 +191,7 @@ export function RouteDetail({
       </section>
 
       <div className="performance-analysis-grid">
-        <Card>
+        <Card className="flex flex-col">
           <CardHeader>
             <CardTitle>
               {metric} {label} 趋势
@@ -208,16 +200,40 @@ export function RouteDetail({
               实线为本周期，灰色虚线为上一周期同一时段，竖线为版本在本范围内首次出现；每个时间桶独立计算，空缺不补零。
             </CardDescription>
           </CardHeader>
-          <CardContent>
-            <RouteTrendChart
-              trend={grid}
-              previous={previousTrend}
-              durationMs={durationMs}
-              range={range}
-              metric={metric}
-              percentile={percentile}
-              releases={releaseMarkers(grid, detail.releases)}
-            />
+          <CardContent className="flex flex-1 flex-col gap-3">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-base-content/70">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-block h-0.5 w-4 rounded-full bg-primary" aria-hidden="true" />
+                本周期 {label}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="inline-block h-0 w-4 border-t-2 border-dashed border-base-content/40"
+                  aria-hidden="true"
+                />
+                上一周期
+              </span>
+              {markers.length ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <span
+                    className="inline-block h-3 w-0 border-l border-base-content/40"
+                    aria-hidden="true"
+                  />
+                  版本首次出现
+                </span>
+              ) : null}
+            </div>
+            <div className="mt-auto">
+              <RouteTrendChart
+                trend={grid}
+                previous={previousTrend}
+                durationMs={durationMs}
+                range={range}
+                metric={metric}
+                percentile={percentile}
+                releases={markers}
+              />
+            </div>
           </CardContent>
         </Card>
         <DistributionCard detail={detail} metric={current} />
@@ -348,8 +364,8 @@ function RouteTrendChart({
       );
     };
   const threshold = performanceThresholds[metric];
-  const short =
-    Date.parse(data[data.length - 1].bucket) - Date.parse(data[0].bucket) < 2 * 86400000;
+  const axisMode = trendAxisFormat(data.map((point) => point.bucket));
+  const placedReleases = layoutReleaseMarkers(data, releases);
   return (
     <>
       <ChartContainer
@@ -368,7 +384,7 @@ function RouteTrendChart({
           <XAxis
             dataKey="bucket"
             minTickGap={32}
-            {...timeAxis((value) => formatTrendDate(String(value), short))}
+            {...timeAxis((value) => formatTrendDate(String(value), axisMode))}
           />
           <YAxis
             domain={[0, "auto"]}
@@ -392,7 +408,7 @@ function RouteTrendChart({
               />
             </>
           ) : null}
-          {releases.map((marker) => (
+          {placedReleases.map((marker) => (
             <ReferenceLine
               key={marker.release}
               x={marker.bucket}
@@ -400,7 +416,8 @@ function RouteTrendChart({
               strokeOpacity={0.35}
               label={{
                 value: marker.release,
-                position: "insideTopLeft",
+                position: marker.position,
+                dy: marker.row * 14,
                 fontSize: 11,
                 fill: "var(--color-base-content)",
               }}
@@ -487,7 +504,7 @@ function DistributionCard({ detail, metric: current }: { detail: Detail; metric?
   const percent = (value: number) =>
     `${shares?.approximate ? "约 " : ""}${Math.round(value * 100)}%`;
   return (
-    <Card>
+    <Card className="flex flex-col">
       <CardHeader>
         <CardTitle>样本分布</CardTitle>
         <CardDescription>
@@ -495,9 +512,9 @@ function DistributionCard({ detail, metric: current }: { detail: Detail; metric?
           ；柱色按区间所在的良好 / 待优化 / 较差档，≥ 表示包含所有更大值。
         </CardDescription>
       </CardHeader>
-      <CardContent className="grid gap-3">
+      <CardContent className="flex flex-1 flex-col gap-3">
         {shares ? (
-          <>
+          <div className="grid gap-1.5">
             <div className="flex h-2 gap-0.5 overflow-hidden rounded-full" aria-hidden="true">
               <span className="bg-success" style={{ width: `${shares.good * 100}%` }} />
               <span className="bg-warning" style={{ width: `${shares.needsImprovement * 100}%` }} />
@@ -511,73 +528,75 @@ function DistributionCard({ detail, metric: current }: { detail: Detail; metric?
               <span className="text-warning">待优化 {percent(shares.needsImprovement)}</span>
               <span className="text-error">较差 {percent(shares.poor)}</span>
             </div>
-          </>
+          </div>
         ) : null}
         {distribution.length ? (
-          <ChartContainer
-            className="performance-metric-trend"
-            config={{ samples: { label: "样本数", color: "var(--color-base-content)" } }}
-            initialDimension={{ width: 360, height: 176 }}
-            role="img"
-            aria-label={
-              shares
-                ? `${metric} 样本分布：良好 ${percent(shares.good)}，待优化 ${percent(shares.needsImprovement)}，较差 ${percent(shares.poor)}`
-                : `${metric} 样本分布`
-            }
-          >
-            <BarChart
-              accessibilityLayer
-              data={distribution}
-              margin={{ top: VALUE_AXIS_MARGIN_TOP, right: 0, left: 0 }}
+          <div className="mt-auto">
+            <ChartContainer
+              className="performance-metric-trend"
+              config={{ samples: { label: "样本数", color: "var(--color-base-content)" } }}
+              initialDimension={{ width: 360, height: 220 }}
+              role="img"
+              aria-label={
+                shares
+                  ? `${metric} 样本分布：良好 ${percent(shares.good)}，待优化 ${percent(shares.needsImprovement)}，较差 ${percent(shares.poor)}`
+                  : `${metric} 样本分布`
+              }
             >
-              <CartesianGrid vertical={false} stroke="var(--ds-border-soft)" />
-              <XAxis
-                dataKey="from"
-                minTickGap={30}
-                {...timeAxis(
-                  (value) =>
-                    `${distribution.find((bucket) => bucket.from === value)?.overflow ? "≥ " : ""}${formatPerformanceMetric(Number(value), metric)}`,
-                )}
-              />
-              <YAxis allowDecimals={false} {...valueAxis({ unit: "个样本" })} />
-              <ChartTooltip
-                cursor={{ fill: "var(--color-base-200)" }}
-                content={({ active, payload }) => {
-                  const point = payload?.[0]?.payload as (typeof distribution)[number] | undefined;
-                  return active && point ? (
-                    <div className="performance-chart-tooltip">
-                      <strong>{point.label}</strong>
-                      <span>
-                        {point.samples} 个样本 · {ratingLabel(point.rating)}
-                      </span>
-                    </div>
-                  ) : null;
-                }}
-              />
-              {marks.map((mark) => (
-                <ReferenceLine
-                  key={mark.from}
-                  x={mark.from}
-                  stroke="var(--color-base-content)"
-                  strokeOpacity={0.7}
-                  strokeDasharray="3 3"
-                  label={{
-                    value: mark.label,
-                    // The last bucket sits on the right edge; keep its label inside the plot.
-                    position: mark.from === distribution.at(-1)?.from ? "insideTopRight" : "top",
-                    fontSize: 11,
-                    fontWeight: 600,
-                    fill: "var(--color-base-content)",
+              <BarChart
+                accessibilityLayer
+                data={distribution}
+                margin={{ top: VALUE_AXIS_MARGIN_TOP, right: 0, left: 0 }}
+              >
+                <CartesianGrid vertical={false} stroke="var(--ds-border-soft)" />
+                <XAxis
+                  dataKey="from"
+                  minTickGap={30}
+                  {...timeAxis(
+                    (value) =>
+                      `${distribution.find((bucket) => bucket.from === value)?.overflow ? "≥ " : ""}${formatPerformanceMetric(Number(value), metric)}`,
+                  )}
+                />
+                <YAxis allowDecimals={false} {...valueAxis({ unit: "个样本" })} />
+                <ChartTooltip
+                  cursor={{ fill: "var(--color-base-200)" }}
+                  content={({ active, payload }) => {
+                    const point = payload?.[0]?.payload as (typeof distribution)[number] | undefined;
+                    return active && point ? (
+                      <div className="performance-chart-tooltip">
+                        <strong>{point.label}</strong>
+                        <span>
+                          {point.samples} 个样本 · {ratingLabel(point.rating)}
+                        </span>
+                      </div>
+                    ) : null;
                   }}
                 />
-              ))}
-              <Bar dataKey="samples" radius={barRadius} isAnimationActive={animate}>
-                {distribution.map((bucket) => (
-                  <Cell key={bucket.from} fill={ratingFill[bucket.rating]} fillOpacity={0.85} />
+                {marks.map((mark) => (
+                  <ReferenceLine
+                    key={mark.from}
+                    x={mark.from}
+                    stroke="var(--color-base-content)"
+                    strokeOpacity={0.7}
+                    strokeDasharray="3 3"
+                    label={{
+                      value: mark.label,
+                      // The last bucket sits on the right edge; keep its label inside the plot.
+                      position: mark.from === distribution.at(-1)?.from ? "insideTopRight" : "top",
+                      fontSize: 11,
+                      fontWeight: 600,
+                      fill: "var(--color-base-content)",
+                    }}
+                  />
                 ))}
-              </Bar>
-            </BarChart>
-          </ChartContainer>
+                <Bar dataKey="samples" radius={barRadius} isAnimationActive={animate}>
+                  {distribution.map((bucket) => (
+                    <Cell key={bucket.from} fill={ratingFill[bucket.rating]} fillOpacity={0.85} />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ChartContainer>
+          </div>
         ) : (
           <p className="performance-scope-note">当前范围没有原始分布样本。</p>
         )}
