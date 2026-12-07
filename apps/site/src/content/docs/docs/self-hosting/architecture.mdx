@@ -1,11 +1,11 @@
 ---
 title: Architecture overview
-description: Core data flows, component boundaries, single-host All-in-One vs Kubernetes split topologies, and data store selection for an OpenRUM Instance.
+description: The layered architecture of an OpenRUM Instance — core data flows, component boundaries, single-host All-in-One vs Kubernetes split topologies, the high-throughput write pipeline, and data store selection.
 appliesTo: Alpha
 ---
 
 import { Aside } from "@astrojs/starlight/components";
-import eventPath from "@/assets/diagrams/event-path.svg?raw";
+import architectureOverview from "@/assets/diagrams/architecture-overview-en.svg?raw";
 
 An OpenRUM Instance turns browser telemetry into searchable errors, performance metrics, sessions, logs, and alerts. It uses **one container image** that can run in two deployment shapes:
 
@@ -16,10 +16,14 @@ Knowing the write path, read path, component boundaries, and store responsibilit
 
 ## 1. Core data flows (write path vs read path)
 
-<figure class="docs-diagram">
-  <Fragment set:html={eventPath} />
+<figure class="docs-diagram docs-diagram--wide">
+  <Fragment set:html={architectureOverview} />
   <figcaption>
-    Solid edges carry Events; the dashed edge is a quota check.
+    Three tiers from top to bottom: clients and edge, the OpenRUM application tier, and buffering
+    and storage. Solid lines are the write path (SDK → Ingest → Kafka → Consumer → ClickHouse),
+    dashed lines are read queries and control-plane calls, and dotted lines are Worker background
+    jobs. The five roles inside the dashed frame run as one process on `:8080` in single-host
+    All-in-One mode, or as five Deployments from the same image on Kubernetes.
   </figcaption>
 </figure>
 
@@ -76,7 +80,7 @@ Both topologies run the **same container image** (`ghcr.io/open-rum/openrum`) an
 | Edge / TLS | Bundled Caddy (`edge`) proxying directly to `openrum:8080`, or external proxy directly to `127.0.0.1:8080` via `production.external-proxy.yml` | Kubernetes Ingress routing `/api/*` & `/sdk/*` → `api`, `/ingest/*` → `ingest`, `/` → `web` |
 | Schema migrations | Built-in `OPENRUM_AUTO_MIGRATE=true` on `openrum` startup | Dedicated Helm `pre-install,pre-upgrade` Job (`/app/migrate up all`) |
 | Scaling & HA | Vertical on one host; simplest operations | Independent replicas, HPA, PDB, and per-service isolation across nodes |
-| Typical fit | Teams getting started, small-to-medium production traffic on 1 VM | High write volume, strict SLA isolation, multi-node clusters |
+| Typical fit | One 8C16G VM sustains hundreds of millions of events per day (tens of millions of daily page views) with the simplest operations | Sustained write volume above the single-host watermark, strict SLA isolation, multi-node clusters |
 
 <Aside type="tip" title="Smooth evolution from single host to Kubernetes">
   Because both modes use identical PostgreSQL and ClickHouse schemas (and `CLICKHOUSE_TOPOLOGY=auto`
@@ -88,7 +92,21 @@ Both topologies run the **same container image** (`ghcr.io/open-rum/openrum`) an
 
 Local development (`deploy/compose/docker-compose.yml` managed by `go run ./cmd/openrum`) keeps the split layout so contributors can run the API and Vite dev server on the host while keeping data stores in containers.
 
-## 4. Data stores and selection
+## 4. High-throughput write pipeline and stability design
+
+The write path is built to absorb heavy concurrent ingestion within one host's resources while keeping at-least-once delivery lossless, retries free of double counting, and ClickHouse inside its memory budget. These mechanisms work together between the Consumer and ClickHouse:
+
+- **Per-worker message batching (at-least-once)**: each Consumer worker groups Kafka messages up to `OPENRUM_CONSUMER_WORKER_BATCH_ROWS` (default `500` rows) or `OPENRUM_CONSUMER_WORKER_LINGER` (default `100ms`). Only after the whole group is written to ClickHouse does it publish dead letters and commit the group's offsets synchronously. A failed write retries the same prepared events as one group, so offsets never move past data that is not yet stored and the deduplication token stays identical.
+- **Immediate flush on `ExpectedProducers`**: the shared batch writer knows how many workers are active and flushes as soon as every one of them has handed over its batch, instead of waiting for a timer. `OPENRUM_CONSUMER_FLUSH_INTERVAL` (default `200ms`) is only a latency fallback when some workers are idle.
+- **Double-buffered concurrent flusher**: up to two ClickHouse insert batches run at once (each capped by `OPENRUM_CONSUMER_MAX_BATCH_ROWS`, default `10000` rows, `32 MiB`, with a `5 s` per-attempt timeout). The next batch assembles while the previous one is written, and retries run inside the flusher so backoff never blocks global batch assembly.
+- **Off-critical-path side effects**: accepted-event usage accounting and Redis `markQueryable` updates run after producers are released, on a bounded background queue (falling back to inline execution when it is full), so they never slow the write path.
+- **Parallel materialized views**: `OPENRUM_CONSUMER_PARALLEL_VIEWS=true` (the default) sets `parallel_view_processing=1` on insert sessions, so the seven synchronous materialized views fed by `rum_events` run in parallel inside ClickHouse and every query page reads pre-aggregated rollups.
+- **Standalone deduplication window**: Migration `0014` sets `non_replicated_deduplication_window=1000` on standalone raw and rollup tables, paired with `deduplicate_blocks_in_dependent_materialized_views=1` on insert sessions. A retried batch is deduplicated block by block, so rollups are never double-counted.
+- **ClickHouse memory guardrails**: `deploy/compose/clickhouse/config.d/openrum-standalone.xml` caps `mark_cache_size` and `primary_index_cache_size` at `256 MiB`, disables `uncompressed_cache_size`, sets `max_server_memory_usage_to_ram_ratio` to `0.55`, disables seven high-overhead system log tables, and keeps a 3-day TTL on `query_log`. Together with `CLICKHOUSE_MAX_THREADS=4`, heavy ingestion and concurrent queries run side by side without `code 241` global memory errors.
+
+Every parameter above is tunable; see [Configuration](/docs/reference/configuration/#consumer). On a single 8C16G All-in-One host this pipeline sustains `10,000 events/s` (about 864 million events per day) with zero backlog, zero loss, and zero duplicates. See [Benchmarks and methodology](/docs/reference/benchmarks/) for the stepped results, resource usage, and how to reproduce them.
+
+## 5. Data stores and selection
 
 OpenRUM separates relational control-plane state from high-volume telemetry:
 
@@ -116,4 +134,5 @@ See [Data stores](/docs/self-hosting/data-stores/) for table details and ClickHo
 - [Components and responsibilities](/docs/self-hosting/components/) — detailed per-component responsibilities and failure modes.
 - [Data stores](/docs/self-hosting/data-stores/) — tables, ClickHouse topology modes, and backup scope.
 - [Event pipeline](/docs/self-hosting/event-pipeline/) — every check and transformation an Event passes in order.
+- [Benchmarks and methodology](/docs/reference/benchmarks/) — measured `10,000 events/s` on one 8C16G host, the 8k–15k stepped results, and local reproduction steps.
 - [Docker production](/docs/self-hosting/docker-production/) or [Kubernetes and Helm](/docs/self-hosting/kubernetes/) — deploy your chosen topology.

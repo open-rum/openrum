@@ -1,6 +1,6 @@
 ---
 title: 基准测试与方法
-description: 单机 8C16G 合成负载测试方法、写入流水线优化、8k–15k events/s 阶梯实测结果与本地复测步骤。
+description: 单机 8C16G 合成负载实测数据、8k–15k events/s 阶梯结果、压测方法、可调参数与本地复测步骤。
 appliesTo: Alpha
 ---
 
@@ -26,17 +26,9 @@ OpenRUM 只发布附带完整测试方法、硬件配置、验收门槛与局限
 | 压测器        | 两个 `grafana/k6` 容器（分别施加写入与查询负载），与被测服务共享同一 Docker 虚拟机                                                                                                                               |
 | 其他负载      | 同一 Docker 虚拟机内常驻本地 kind Kubernetes 节点（`openrum-verify-control-plane`，非独占压测机）                                                                                                                |
 
-## 写入流水线架构与优化
+## 写入链路设计
 
-OpenRUM 在 Consumer 与 ClickHouse 写入链路上内置了以下架构优化与保护机制：
-
-- **Worker 侧按消息聚批（at-least-once）**：每个 Consumer worker 将多条 Kafka 消息合并为一组（默认 `OPENRUM_CONSUMER_WORKER_BATCH_ROWS=500` 行或 `OPENRUM_CONSUMER_WORKER_LINGER=100ms`），整组写入 ClickHouse 成功后再发布死信并按批同步提交 offset；若写入失败，则携带同一批预处理事件整组重试，确保 offset 绝不越过未落盘数据，同时保持去重 token 一致。
-- **`ExpectedProducers` 齐员立即刷盘**：当所有活跃 worker 均就位等待合批时立即触发刷盘，`OPENRUM_CONSUMER_FLUSH_INTERVAL`（默认 `200ms`）仅在部分 worker 空闲时作为延迟兜底。
-- **双缓冲并发写入（flusher 并发上限 2）**：共享写入器最多并发执行 2 个 ClickHouse 写入批次（单批上限由 `OPENRUM_CONSUMER_MAX_BATCH_ROWS` 控制，默认 `10000` 行、`32 MiB`，单次尝试超时 `5 s`），重试在 flusher 内部独立完成，不阻塞全局合批。
-- **非关键路径异步化**：已接受事件用量统计（usage）与 Redis `markQueryable` 更新在应答生产者之后投递至有界后台队列执行（队列满时退化为内联执行），避免非关键副作用拖慢写入主链路。
-- **并行物化视图**：默认开启 `OPENRUM_CONSUMER_PARALLEL_VIEWS=true`（`parallel_view_processing=1`），让单次写入触发的多个 ClickHouse 物化视图并行执行。
-- **Standalone 写入去重窗口**：Migration `0014` 为 standalone 原始表与 rollup 表设置 `non_replicated_deduplication_window=1000`，并在写入会话开启 `deduplicate_blocks_in_dependent_materialized_views=1`，防止失败重试导致物化视图重复计数。
-- **ClickHouse 内存护栏与可调参数**：`deploy/compose/clickhouse/config.d/openrum-standalone.xml`（以及兼容升级的 `openrum-cluster.xml`）将 `mark_cache_size` 与 `primary_index_cache_size` 收敛至 `256 MiB`、关闭 `uncompressed_cache_size`（`0`）、将 `max_server_memory_usage_to_ram_ratio` 设为 `0.55`、停用 7 个高开销系统日志表并仅保留 3 天 TTL 的 `query_log`。配合 `CLICKHOUSE_MAX_THREADS=4` 与[配置参考](/zh/docs/reference/configuration/#consumer)中的 Consumer 批处理参数，ClickHouse 在高吞吐写入与并发查询下全程保持 `0` 次 `code 241` 全局内存异常。
+这些数据背后的写入链路设计——Worker 侧聚批、`ExpectedProducers` 齐员刷盘、双缓冲 flusher、并行物化视图、standalone 去重窗口与 ClickHouse 内存护栏——见总体架构中的[高吞吐写入优化与稳定性设计](/zh/docs/self-hosting/architecture/#4-高吞吐写入优化与稳定性设计)；上表「关键运行参数」中的各项均可按[配置参考](/zh/docs/reference/configuration/#consumer)调整。
 
 ## 测试方法与验收口径
 
@@ -145,8 +137,8 @@ OpenRUM 在 Consumer 与 ClickHouse 写入链路上内置了以下架构优化�
 
 <CardGrid>
   <LinkCard
-    title="架构概览"
-    description="了解事件如何从 Browser SDK 经由 Ingest、Kafka、Consumer 写入 ClickHouse。"
+    title="总体架构"
+    description="分层总体架构，以及支撑这些数据的高吞吐写入链路设计。"
     href="/zh/docs/self-hosting/architecture/"
   />
   <LinkCard

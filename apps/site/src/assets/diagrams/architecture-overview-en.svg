@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="arch-diagram" viewBox="0 0 840 744" width="100%" role="img" aria-labelledby="arch-en-title arch-en-desc">
+<title id="arch-en-title">OpenRUM architecture overview</title>
+<desc id="arch-en-desc">Three tiers: clients and edge (Browser SDK, Console in the browser, and CI build plugins enter through Caddy or a Kubernetes Ingress); the OpenRUM application tier (Console, API, Ingest, Consumer and Worker, combined into one process on :8080 in single-host All-in-One or split into five roles from the same image on Kubernetes); and buffering and storage (Kafka, ClickHouse, PostgreSQL, Redis, OSS/S3). Solid lines are the write path, dashed lines are read and control paths, dotted lines are asynchronous background jobs.</desc>
+<style>
+.arch-diagram{font-family:var(--sl-font,system-ui,sans-serif)}
+.arch-diagram .band{fill:var(--ds-surface-subtle);fill-opacity:.5;stroke:var(--ds-border)}
+.arch-diagram .tier{fill:none;stroke:var(--ds-input);stroke-dasharray:6 5}
+.arch-diagram .box{fill:var(--ds-surface);stroke:var(--ds-input)}
+.arch-diagram .chip{fill:var(--ds-surface);stroke:var(--ds-border)}
+.arch-diagram .label{font-size:11px;font-weight:600;letter-spacing:.06em;fill:var(--ds-text-muted)}
+.arch-diagram .title{font-size:14px;font-weight:650;fill:var(--ds-text)}
+.arch-diagram .mono{font-family:var(--sl-font-mono,ui-monospace,monospace);font-size:11px;fill:var(--ds-primary-ink)}
+.arch-diagram .detail{font-size:11.5px;fill:var(--ds-text-secondary)}
+.arch-diagram .muted{font-size:11px;fill:var(--ds-text-muted)}
+.arch-diagram .dot-write{fill:var(--ds-primary)}
+.arch-diagram .dot-read{fill:var(--ds-text-muted)}
+.arch-diagram .dot-async{fill:var(--ds-secondary)}
+.arch-diagram .write{fill:none;stroke:var(--ds-primary);stroke-width:2;stroke-linejoin:round}
+.arch-diagram .read{fill:none;stroke:var(--ds-text-muted);stroke-width:1.4;stroke-dasharray:5 4;stroke-linejoin:round}
+.arch-diagram .async{fill:none;stroke:var(--ds-secondary);stroke-width:1.8;stroke-dasharray:1.5 4;stroke-linecap:round;stroke-linejoin:round}
+.arch-diagram .head-write{fill:var(--ds-primary)}
+.arch-diagram .head-read{fill:var(--ds-text-muted)}
+.arch-diagram .head-async{fill:var(--ds-secondary)}
+</style>
+<defs>
+<marker id="arch-en-write" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="head-write" d="M0 1 L10 5 L0 9 z"/></marker>
+<marker id="arch-en-read" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="head-read" d="M0 1 L10 5 L0 9 z"/></marker>
+<marker id="arch-en-async" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="head-async" d="M0 1 L10 5 L0 9 z"/></marker>
+</defs>
+<rect class="band" x="10" y="44" width="820" height="212" rx="14"/>
+<text class="label" x="22" y="66">① Clients and edge</text>
+<g class="node"><rect class="box" x="20" y="80" width="256" height="84" rx="9"/><circle class="dot-write" cx="35" cy="99.5" r="3.5"/><text class="title" x="45" y="104">Browser SDK</text><text class="mono" x="32" y="123">POST /ingest/v1/envelope</text><text class="detail" x="32" y="142">Capture · scrub in browser · queue</text></g>
+<g class="node"><rect class="box" x="292" y="80" width="256" height="84" rx="9"/><circle class="dot-read" cx="307" cy="99.5" r="3.5"/><text class="title" x="317" y="104">Console in the browser</text><text class="mono" x="304" y="123">/ · /api/v1/*</text><text class="detail" x="304" y="142">Optional CDN for /sdk/*</text></g>
+<g class="node"><rect class="box" x="564" y="80" width="256" height="84" rx="9"/><circle class="dot-read" cx="579" cy="99.5" r="3.5"/><text class="title" x="589" y="104">CI / build plugins</text><text class="mono" x="576" y="123">Upload Token → /api/*</text><text class="detail" x="576" y="142">Source Map upload (8 MiB parts)</text></g>
+<g class="node"><rect class="box" x="20" y="200" width="800" height="52" rx="9"/>
+<text class="title" x="34" y="222">Edge · Caddy (single host) / Kubernetes Ingress</text>
+<text class="detail" x="34" y="240">TLS termination and path routing:<tspan class="mono" dx="8">/ingest/* → Ingest</tspan><tspan class="muted" dx="6">·</tspan><tspan class="mono" dx="6">/api/* · /sdk/* → API</tspan><tspan class="muted" dx="6">·</tspan><tspan class="mono" dx="6">/ → Console</tspan></text></g>
+<path class="write" d="M148 164 V198" marker-end="url(#arch-en-write)"/>
+<path class="read" d="M420 164 V198" marker-end="url(#arch-en-read)"/>
+<path class="read" d="M692 164 V198" marker-end="url(#arch-en-read)"/>
+<rect class="tier" x="10" y="280" width="820" height="196" rx="14"/>
+<text class="label" x="64" y="305">② Application tier</text>
+<rect class="chip" x="188" y="290" width="176" height="22" rx="11"/><text class="muted" x="276" y="305" text-anchor="middle">All-in-One · one process :8080</text>
+<rect class="chip" x="372" y="290" width="168" height="22" rx="11"/><text class="muted" x="456" y="305" text-anchor="middle">K8s · five roles · same image</text>
+<g class="node"><rect class="box" x="20" y="324" width="148" height="136" rx="9"/><circle class="dot-write" cx="35" cy="343.5" r="3.5"/><text class="title" x="45" y="348">Ingest</text><text class="mono" x="32" y="367">/ingest/*</text><text class="detail" x="32" y="386">Rate limits · key/Origin</text><text class="detail" x="32" y="403">Schema · storage guard</text><text class="detail" x="32" y="420">202 after Kafka ack</text></g>
+<g class="node"><rect class="box" x="183" y="324" width="148" height="136" rx="9"/><circle class="dot-write" cx="198" cy="343.5" r="3.5"/><text class="title" x="208" y="348">Consumer</text><text class="mono" x="195" y="367">12-partition group</text><text class="detail" x="195" y="386">Per-worker batching</text><text class="detail" x="195" y="403">ExpectedProducers</text><text class="detail" x="195" y="420">Double-buffered flush</text><text class="detail" x="195" y="437">Poison items → .dlq</text></g>
+<g class="node"><rect class="box" x="346" y="324" width="148" height="136" rx="9"/><circle class="dot-async" cx="361" cy="343.5" r="3.5"/><text class="title" x="371" y="348">Worker</text><text class="mono" x="358" y="367">Background jobs</text><text class="detail" x="358" y="386">Source Map mapping</text><text class="detail" x="358" y="403">Alert evaluation</text><text class="detail" x="358" y="420">Retention · cleanup</text><text class="detail" x="358" y="437">Project delete / purge</text></g>
+<g class="node"><rect class="box" x="509" y="324" width="148" height="136" rx="9"/><circle class="dot-read" cx="524" cy="343.5" r="3.5"/><text class="title" x="534" y="348">API</text><text class="mono" x="521" y="367">/api/v1/* · /sdk/*</text><text class="detail" x="521" y="386">Rollup-first queries</text><text class="detail" x="521" y="403">Control plane · auth</text><text class="detail" x="521" y="420">Source Map relay</text><text class="detail" x="521" y="437">No Kafka dependency</text></g>
+<g class="node"><rect class="box" x="672" y="324" width="148" height="136" rx="9"/><circle class="dot-read" cx="687" cy="343.5" r="3.5"/><text class="title" x="697" y="348">Console</text><text class="mono" x="684" y="367">/</text><text class="detail" x="684" y="386">React static assets</text><text class="detail" x="684" y="403">Immutable /assets/*</text><text class="detail" x="684" y="420">SPA fallback</text></g>
+<path class="write" d="M50 252 V322" marker-end="url(#arch-en-write)"/>
+<path class="read" d="M583 252 V322" marker-end="url(#arch-en-read)"/>
+<path class="read" d="M746 252 V322" marker-end="url(#arch-en-read)"/>
+<rect class="band" x="10" y="556" width="820" height="160" rx="14"/>
+<text class="label" x="22" y="703">③ Buffering and storage</text>
+<g class="node"><rect class="box" x="20" y="570" width="148" height="108" rx="9"/><circle class="dot-write" cx="35" cy="589.5" r="3.5"/><text class="title" x="45" y="594">Kafka</text><text class="mono" x="32" y="613">rum-events-v1</text><text class="detail" x="32" y="632">+ .dlq dead letters</text><text class="detail" x="32" y="649">Durable write buffer</text></g>
+<g class="node"><rect class="box" x="183" y="570" width="148" height="108" rx="9"/><circle class="dot-write" cx="198" cy="589.5" r="3.5"/><text class="title" x="208" y="594">ClickHouse</text><text class="mono" x="195" y="613">rum_events</text><text class="detail" x="195" y="632">+ 7 synchronous MVs</text><text class="detail" x="195" y="649">Dedup · memory guard</text></g>
+<g class="node"><rect class="box" x="346" y="570" width="148" height="108" rx="9"/><circle class="dot-read" cx="361" cy="589.5" r="3.5"/><text class="title" x="371" y="594">PostgreSQL</text><text class="mono" x="358" y="613">Control plane</text><text class="detail" x="358" y="632">Accounts · Projects</text><text class="detail" x="358" y="649">Keys · Releases · alerts</text></g>
+<g class="node"><rect class="box" x="509" y="570" width="148" height="108" rx="9"/><circle class="dot-read" cx="524" cy="589.5" r="3.5"/><text class="title" x="534" y="594">Redis</text><text class="mono" x="521" y="613">Rebuildable</text><text class="detail" x="521" y="632">Rate-limit counters</text><text class="detail" x="521" y="649">Short query cache</text></g>
+<g class="node"><rect class="box" x="672" y="570" width="148" height="108" rx="9"/><circle class="dot-read" cx="687" cy="589.5" r="3.5"/><text class="title" x="697" y="594">OSS / S3</text><text class="mono" x="684" y="613">Private bucket</text><text class="detail" x="684" y="632">Source Map artifacts</text><text class="detail" x="684" y="649">Avatars (optional)</text></g>
+<path class="write" d="M72 460 V568" marker-end="url(#arch-en-write)"/>
+<path class="write" d="M140 570 V482 H213 V462" marker-end="url(#arch-en-write)"/>
+<path class="write" d="M283 460 V568" marker-end="url(#arch-en-write)"/>
+<path class="async" d="M400 460 V496"/>
+<path class="async" d="M311 496 H712"/>
+<path class="async" d="M311 496 V568" marker-end="url(#arch-en-async)"/>
+<path class="async" d="M400 496 V568" marker-end="url(#arch-en-async)"/>
+<path class="async" d="M712 496 V568" marker-end="url(#arch-en-async)"/>
+<path class="read" d="M583 460 V514"/>
+<path class="read" d="M319 514 H780"/>
+<path class="read" d="M319 514 V568" marker-end="url(#arch-en-read)"/>
+<path class="read" d="M444 514 V568" marker-end="url(#arch-en-read)"/>
+<path class="read" d="M583 514 V568" marker-end="url(#arch-en-read)"/>
+<path class="read" d="M780 514 V568" marker-end="url(#arch-en-read)"/>
+<path class="write" d="M20 734 H48" marker-end="url(#arch-en-write)"/>
+<text class="muted" x="56" y="738">Write path</text>
+<path class="read" d="M160 734 H188" marker-end="url(#arch-en-read)"/>
+<text class="muted" x="196" y="738">Read / control path</text>
+<path class="async" d="M346 734 H374" marker-end="url(#arch-en-async)"/>
+<text class="muted" x="382" y="738">Async background job</text>
+</svg>

@@ -1,6 +1,6 @@
 ---
 title: Benchmarks and methodology
-description: Single-host 8C16G synthetic load methodology, write-pipeline architecture, 8k–15k events/s stepped results, and local reproduction steps.
+description: Single-host 8C16G synthetic load results, the 8k–15k events/s stepped sweep, methodology, tunable parameters, and local reproduction steps.
 appliesTo: Alpha
 ---
 
@@ -27,17 +27,9 @@ OpenRUM publishes single-host synthetic load tests alongside their exact workloa
 | Load generator       | Two `grafana/k6` containers (ingest and query) sharing the same Docker VM                                                                                                                                                                  |
 | Other host load      | A local kind Kubernetes node (`openrum-verify-control-plane`) remained running in the same Docker VM (non-dedicated host)                                                                                                                  |
 
-## Write-pipeline architecture and optimizations
+## Write pipeline design
 
-OpenRUM's Consumer and ClickHouse write path includes the following pipeline optimizations and guardrails:
-
-- **Per-worker Kafka message batching (at-least-once)**: Each Consumer worker groups multiple Kafka messages up to `OPENRUM_CONSUMER_WORKER_BATCH_ROWS` (default `500` rows) or `OPENRUM_CONSUMER_WORKER_LINGER` (default `100ms`), writes the group once to ClickHouse, and only then publishes dead letters and commits the group's offsets synchronously. If a write fails, the entire group is retried with the same prepared events so offsets never advance past undurable data and the deduplication token stays identical.
-- **Immediate flush on `ExpectedProducers`**: The shared batch writer flushes immediately as soon as every active worker is waiting on the batch. `OPENRUM_CONSUMER_FLUSH_INTERVAL` (default `200ms`) acts only as a latency fallback when some workers are idle.
-- **Double-buffered concurrent flusher**: Up to two ClickHouse insert batches run concurrently (capped by `OPENRUM_CONSUMER_MAX_BATCH_ROWS`, default `10000` rows, `32 MiB` max payload, and a `5 s` per-attempt timeout). Retries execute inside the flusher so transient write backoff does not block global batch assembly.
-- **Async off-critical-path side effects**: Accepted event usage accounting and Redis `markQueryable` updates run after producers are unblocked, dispatched to a bounded background queue (falling back to inline execution if full) so non-critical side effects do not stall ClickHouse inserts.
-- **Parallel materialized views**: `OPENRUM_CONSUMER_PARALLEL_VIEWS=true` enables `parallel_view_processing=1`, executing an insert's dependent materialized views in parallel inside ClickHouse.
-- **Standalone insert deduplication window**: Migration `0014` configures `non_replicated_deduplication_window=1000` on standalone raw and rollup tables, paired with `deduplicate_blocks_in_dependent_materialized_views=1` on insert sessions so retried batches cannot double-count rollups.
-- **ClickHouse memory guardrails and tunable parameters**: `deploy/compose/clickhouse/config.d/openrum-standalone.xml` (and `openrum-cluster.xml` for upgrade compatibility) caps `mark_cache_size` and `primary_index_cache_size` at `256 MiB`, sets `uncompressed_cache_size` to `0`, sets `max_server_memory_usage_to_ram_ratio` to `0.55`, disables seven high-overhead system log tables, and keeps a 3-day TTL on `query_log`. Combined with `CLICKHOUSE_MAX_THREADS=4` and the Consumer batching parameters listed in [Configuration](/docs/reference/configuration/#consumer), ClickHouse sustains heavy ingest and concurrent queries with zero `code 241` global memory errors.
+The design behind these numbers — per-worker batching, `ExpectedProducers` flushes, the double-buffered flusher, parallel materialized views, the standalone deduplication window, and ClickHouse memory guardrails — is explained in [High-throughput write pipeline and stability design](/docs/self-hosting/architecture/#4-high-throughput-write-pipeline-and-stability-design) in the architecture overview. Every runtime setting in the table above can be tuned in [Configuration](/docs/reference/configuration/#consumer).
 
 ## Methodology and acceptance criteria
 
@@ -146,8 +138,8 @@ Run these steps only against your local Compose stack—never against a producti
 
 <CardGrid>
   <LinkCard
-    title="Architecture"
-    description="How events flow from Browser SDK through Ingest, Kafka, Consumer and ClickHouse."
+    title="Architecture overview"
+    description="The layered architecture and the high-throughput write pipeline behind these results."
     href="/docs/self-hosting/architecture/"
   />
   <LinkCard

@@ -103,7 +103,6 @@ export default defineConfig({
                   label: "Overview",
                   translations: { zh: "概览", "zh-CN": "概览" },
                 },
-                { slug: "docs/self-hosting/compare-sentry-self-hosting" },
                 {
                   label: "Docker (single host)",
                   translations: { zh: "Docker（单机）", "zh-CN": "Docker（单机）" },
@@ -202,6 +201,7 @@ export default defineConfig({
                     { slug: "docs/self-hosting/security/vulnerability-reporting" },
                   ],
                 },
+                { slug: "docs/reference/benchmarks" },
               ],
             },
           ],
@@ -322,7 +322,6 @@ export default defineConfig({
             { slug: "docs/reference/ingest-responses" },
             { slug: "docs/reference/http-api" },
             { slug: "docs/reference/helm-values" },
-            { slug: "docs/reference/benchmarks" },
           ],
         },
       ],

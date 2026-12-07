@@ -1,11 +1,11 @@
 ---
 title: 总体架构
-description: OpenRUM 的核心读写数据流、组件职责边界、单机 All-in-One 与 Kubernetes 拆分拓扑对比，以及存储分工与选型。
+description: OpenRUM 的分层总体架构、核心读写数据流、组件职责边界、单机 All-in-One 与 Kubernetes 拆分拓扑、高吞吐写入与稳定性设计，以及存储分工与选型。
 appliesTo: Alpha
 ---
 
 import { Aside } from "@astrojs/starlight/components";
-import eventPath from "@/assets/diagrams/event-path.svg?raw";
+import architectureOverview from "@/assets/diagrams/architecture-overview-zh.svg?raw";
 
 OpenRUM 将浏览器端遥测数据转化为可检索的错误、性能指标、会话、日志与告警。整个系统采用**单一容器镜像**，支持两种生产部署形态：
 
@@ -16,10 +16,12 @@ OpenRUM 将浏览器端遥测数据转化为可检索的错误、性能指标、
 
 ## 1. 核心数据流（写路径 vs 读路径）
 
-<figure class="docs-diagram">
-  <Fragment set:html={eventPath} />
+<figure class="docs-diagram docs-diagram--wide">
+  <Fragment set:html={architectureOverview} />
   <figcaption>
-    实线边传递 Event，虚线边是配额检查。
+    自上而下分为三层：客户端与入口、OpenRUM 应用层、缓冲与存储层。实线为写路径（SDK → Ingest → Kafka →
+    Consumer → ClickHouse），虚线为读查询与控制面路径，点线为 Worker 的异步后台任务。虚线框内的五个角色在单机
+    All-in-One 下合为监听 `:8080` 的单个进程，在 Kubernetes 下拆为使用同一镜像的五组 Deployment。
   </figcaption>
 </figure>
 
@@ -75,7 +77,7 @@ OpenRUM 在逻辑上划分为五个角色，因为它们的负载特征、扩缩
 | 入口与 TLS | 内置 Caddy（`edge`）直连 `openrum:8080`；或配合 `production.external-proxy.yml` 由外置反代直连 `127.0.0.1:8080` | Kubernetes Ingress 将 `/api/*` 与 `/sdk/*` 路由至 `api`、`/ingest/*` 路由至 `ingest`、`/` 路由至 `web` |
 | 数据库迁移 | `openrum` 启动时通过 `OPENRUM_AUTO_MIGRATE=true` 自动执行 | 独立 Helm `pre-install,pre-upgrade` Job（`/app/migrate up all`） |
 | 扩容与高可用 | 单机垂直扩容，运维心智最简单 | 按角色独立扩副本、HPA、PDB 与跨节点故障隔离 |
-| 适用规模 | 团队起步、中小规模生产流量（单台云主机） | 高写入量、严格 SLA 隔离、多节点集群 |
+| 适用规模 | 单台 8C16G 云主机即可稳定承载每日数亿条事件（千万级日 PV），运维最简单 | 超出单机水位的持续写入、严格 SLA 隔离、多节点集群 |
 
 <Aside type="tip" title="从单机平滑演进到 Kubernetes">
   由于两种模式共享完全一致的 PostgreSQL 与 ClickHouse Schema（且 `CLICKHOUSE_TOPOLOGY=auto`
@@ -86,7 +88,21 @@ OpenRUM 在逻辑上划分为五个角色，因为它们的负载特征、扩缩
 
 本地开发环境（`deploy/compose/docker-compose.yml`，由 `go run ./cmd/openrum` 管理）保持拆分形态，方便贡献者在宿主机直接运行 API 与 Vite 开发服务器，同时用容器承载数据存储。
 
-## 4. 存储分工与选型
+## 4. 高吞吐写入优化与稳定性设计
+
+写路径的目标是：在单机资源内持续吞下高并发上报，同时保证 at-least-once 不丢数、重试不重复计数、ClickHouse 不被内存压垮。Consumer 与 ClickHouse 之间的写入链路由以下机制协同完成：
+
+- **Worker 侧按消息聚批（at-least-once）**：每个 Consumer worker 把多条 Kafka 消息合并为一组（默认 `OPENRUM_CONSUMER_WORKER_BATCH_ROWS=500` 行或 `OPENRUM_CONSUMER_WORKER_LINGER=100ms`），整组写入 ClickHouse 成功后，才发布死信并按组同步提交 offset。写入失败时携带同一批预处理事件整组重试，offset 永远不会越过尚未落盘的数据，去重 token 也保持一致。
+- **`ExpectedProducers` 齐员立即刷盘**：共享写入器知道当前有多少个活跃 worker；当所有 worker 都已交付批次并等待时立即刷盘，不再空等计时器。`OPENRUM_CONSUMER_FLUSH_INTERVAL`（默认 `200ms`）只在部分 worker 空闲时作为延迟兜底。
+- **双缓冲并发 flusher**：共享写入器最多同时执行 2 个 ClickHouse 写入批次（单批上限 `OPENRUM_CONSUMER_MAX_BATCH_ROWS`，默认 `10000` 行、`32 MiB`，单次尝试超时 `5 s`）。一个批次在写盘时下一个批次继续组装，重试在 flusher 内部完成，不阻塞全局合批。
+- **非关键路径异步化**：已接受事件的用量统计（usage）与 Redis `markQueryable` 更新，在应答生产者之后投递到有界后台队列执行（队列满时退化为内联执行），不拖慢写入主链路。
+- **并行物化视图**：默认 `OPENRUM_CONSUMER_PARALLEL_VIEWS=true`，写入会话开启 `parallel_view_processing=1`，一次 INSERT 触发的 7 张 `rum_events` 同步物化视图在 ClickHouse 内并行执行，各查询页直接读取预聚合 rollup 表。
+- **Standalone 去重窗口**：Migration `0014` 为 standalone 拓扑的原始表与 rollup 表设置 `non_replicated_deduplication_window=1000`，并在写入会话开启 `deduplicate_blocks_in_dependent_materialized_views=1`。同一批次重试时 ClickHouse 按块去重，物化视图不会重复计数。
+- **ClickHouse 内存护栏**：`deploy/compose/clickhouse/config.d/openrum-standalone.xml` 将 `mark_cache_size` 与 `primary_index_cache_size` 收敛到 `256 MiB`、关闭 `uncompressed_cache_size`、把 `max_server_memory_usage_to_ram_ratio` 设为 `0.55`，停用 7 个高开销系统日志表并只保留 3 天 TTL 的 `query_log`；配合 `CLICKHOUSE_MAX_THREADS=4`，高吞吐写入与并发查询同时进行时也不会触发 `code 241` 全局内存异常。
+
+上述参数均可通过[配置参考](/zh/docs/reference/configuration/#consumer)调整。在 8C16G 单机 All-in-One 上，这套写入链路实测稳定承载 `10,000 events/s`（约 8.64 亿事件/天）零积压、零丢数、零重复，阶梯结果、资源占用与复测方法见[基准测试与方法](/zh/docs/reference/benchmarks/)。
+
+## 5. 存储分工与选型
 
 OpenRUM 刻意将强一致控制面数据与高吞吐遥测数据分离存储：
 
@@ -114,4 +130,5 @@ OpenRUM 刻意将强一致控制面数据与高吞吐遥测数据分离存储：
 - [组件与职责](/zh/docs/self-hosting/components/)——逐个组件展开职责边界与故障影响。
 - [数据存储](/zh/docs/self-hosting/data-stores/)——各存储表结构、ClickHouse 三种拓扑选型与备份范围。
 - [事件链路](/zh/docs/self-hosting/event-pipeline/)——一个 Event 依次经过的校验与处理阶段。
+- [基准测试与方法](/zh/docs/reference/benchmarks/)——8C16G 单机 `10,000 events/s` 实测数据、8k–15k 阶梯结果与本地复测步骤。
 - [Docker 生产部署](/zh/docs/self-hosting/docker-production/)或 [Kubernetes 与 Helm](/zh/docs/self-hosting/kubernetes/)——按你的拓扑开始部署。

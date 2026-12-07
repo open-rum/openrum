@@ -5,7 +5,6 @@ appliesTo: Alpha
 ---
 
 import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
-import BadgeLinkCard from "@/components/docs/BadgeLinkCard.astro";
 
 OpenRUM is an open-source, self-hosted frontend monitoring platform built for high throughput and reliable production operation. Deploy an Instance and add the Browser SDK to monitor errors, performance, API requests, logs, and user behavior from a single Console.
 
@@ -13,20 +12,26 @@ OpenRUM is an open-source, self-hosted frontend monitoring platform built for hi
 
 <CardGrid>
   <LinkCard
-    title="Docker · Single host"
-    description="Run the full stack on one Linux server with Docker Compose, automatic HTTPS, and an All-in-One container ready for hundreds of millions of daily events."
-    href="/docs/self-hosting/docker-production/"
+    title="Self-host OpenRUM"
+    description="Compare single-host Docker (10,000 events/s measured on 8C16G) with high-availability Kubernetes/Helm, choose a path, and bring a production Instance online."
+    href="/docs/self-hosting/overview/"
   />
-  <BadgeLinkCard
-    title="Kubernetes / Helm"
-    badge="High availability"
-    badgeVariant="note"
-    description="Deploy a multi-replica, independently scalable high-availability Instance on your Kubernetes cluster using the published Helm chart and images."
-    href="/docs/getting-started/production-deployment/"
+  <LinkCard
+    title="Add the Browser SDK"
+    description="Instrument React, Vue, Next.js, Astro, or plain sites to capture errors, Web Vitals, API requests, and user behavior."
+    href="/docs/sdk/browser/"
+  />
+  <LinkCard
+    title="Architecture and benchmarks"
+    description="See the core read and write data flows, single-host All-in-One and split Kubernetes topologies, the high-throughput write design, and measured benchmarks."
+    href="/docs/self-hosting/architecture/"
+  />
+  <LinkCard
+    title="Local development and trial"
+    description="Start the All-in-One backend and Console locally with one command to explore features, debug, or contribute to the source."
+    href="/docs/getting-started/local-development/"
   />
 </CardGrid>
-
-Unsure which option fits best? Compare them in [Self-hosting overview](/docs/self-hosting/overview/). Already running an Instance? Jump to the [Browser SDK guide](/docs/sdk/browser/). Want to try it locally or contribute? See the [local development guide](/docs/getting-started/local-development/).
 
 ## What it covers
 
@@ -41,7 +46,7 @@ Unsure which option fits best? Compare them in [Self-hosting overview](/docs/sel
 
 ## What runs
 
-An Instance runs five application services: the Console web server, API, Ingest, Consumer, and Worker. They use four required dependencies: PostgreSQL for accounts, projects, and settings; ClickHouse for events and analytical queries; Kafka as the ingestion buffer; and Redis for caching and rate limits. Object storage is optional and only needed for Source Map uploads. See [Architecture](/docs/self-hosting/architecture/) for how events flow through them.
+OpenRUM is split logically into five roles: Console, API, Ingest, Consumer, and Worker. A single-host deployment runs them in one All-in-One process; on Kubernetes each role is deployed and scaled independently. They rely on four core dependencies: PostgreSQL for accounts, projects, and settings; ClickHouse for events and analytical queries; Kafka as the write buffer; and Redis for rate limits and short-lived caches. Object storage is optional and only used for Source Map and avatar uploads. See [Architecture overview](/docs/self-hosting/architecture/) for the full read and write data flows.
 
 <Aside type="caution" title="Alpha stage">
   OpenRUM is currently in Alpha. Expect schema and API changes before the first stable release.

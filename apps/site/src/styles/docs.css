@@ -99,6 +99,14 @@
   max-width: 100%;
   height: auto;
 }
+/* A detailed diagram stays legible on phones by scrolling sideways instead of shrinking
+   its labels below reading size. */
+.docs-diagram--wide {
+  overflow-x: auto;
+}
+.docs-diagram--wide svg {
+  min-width: 640px;
+}
 .docs-diagram figcaption {
   margin-top: 0.5rem;
   color: var(--sl-color-gray-2);
