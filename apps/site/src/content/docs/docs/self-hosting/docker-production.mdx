@@ -6,7 +6,7 @@ appliesTo: Alpha
 
 import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starlight/components";
 
-This path runs OpenRUM and all four data services on **one Linux server**. It is separate from the local development Compose file: no demo data is seeded, `APP_ENV=production` is set, strong random credentials are generated locally, database ports stay private, and Caddy manages HTTPS by default. If you need multiple application replicas or plan to scale out, [Kubernetes with Helm](/docs/getting-started/production-deployment/) remains the recommended path.
+This path runs OpenRUM and all four data services on **one Linux server**. It is separate from the local development Compose file: no demo data is seeded, `APP_ENV=production` is set, strong random credentials are generated locally, database ports stay private, and Caddy manages HTTPS by default. If you need multi-replica high availability or independent per-service scaling, use the [Kubernetes with Helm](/docs/getting-started/production-deployment/) path instead.
 
 <Aside type="caution" title="Single point of failure, not high availability">
   Docker can restart a failed container, but it cannot recover a failed host or disk. You own backups, off-host copies, capacity alerts, upgrades, and restore drills. Do not route live traffic until you have completed the [operations checklist](/docs/self-hosting/docker-operations/). This Alpha path carries no availability or capacity guarantees.

@@ -5,6 +5,7 @@ appliesTo: Alpha
 ---
 
 import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+import BadgeLinkCard from "@/components/docs/BadgeLinkCard.astro";
 
 OpenRUM is an open-source, self-hosted frontend monitoring platform built for high throughput and reliable production operation. Deploy an Instance and add the Browser SDK to monitor errors, performance, API requests, logs, and user behavior from a single Console.
 
@@ -12,14 +13,16 @@ OpenRUM is an open-source, self-hosted frontend monitoring platform built for hi
 
 <CardGrid>
   <LinkCard
-    title="Kubernetes / Helm (recommended)"
-    description="Deploy a shared production Instance on your Kubernetes cluster using the published Helm chart and container images."
-    href="/docs/getting-started/production-deployment/"
-  />
-  <LinkCard
-    title="Docker (single host)"
-    description="Run the full stack on a single Linux server with Docker Compose, automatic HTTPS, and host-level backups."
+    title="Docker · Single host"
+    description="Run the full stack on one Linux server with Docker Compose, automatic HTTPS, and an All-in-One container ready for hundreds of millions of daily events."
     href="/docs/self-hosting/docker-production/"
+  />
+  <BadgeLinkCard
+    title="Kubernetes / Helm"
+    badge="High availability"
+    badgeVariant="note"
+    description="Deploy a multi-replica, independently scalable high-availability Instance on your Kubernetes cluster using the published Helm chart and images."
+    href="/docs/getting-started/production-deployment/"
   />
 </CardGrid>
 

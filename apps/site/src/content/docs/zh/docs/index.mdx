@@ -5,6 +5,7 @@ appliesTo: Alpha
 ---
 
 import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+import BadgeLinkCard from "@/components/docs/BadgeLinkCard.astro";
 
 OpenRUM 是一款开源、可自部署的高性能前端监控平台，专为生产环境下的高吞吐与稳定运行设计。部署实例并接入 Browser SDK 后，即可在控制台统一观测错误、性能、API 请求、日志与用户行为。
 
@@ -12,14 +13,16 @@ OpenRUM 是一款开源、可自部署的高性能前端监控平台，专为生
 
 <CardGrid>
   <LinkCard
-    title="Kubernetes / Helm 部署（推荐）"
-    description="适合已有 K8s 集群与数据服务的团队，拉取已发布 Chart 与镜像部署高可用生产实例。"
-    href="/zh/docs/getting-started/production-deployment/"
-  />
-  <LinkCard
-    title="Docker 单机部署"
-    description="在一台 Linux 服务器上使用 Docker Compose 运行完整服务，内置自动 HTTPS 与备份方案。"
+    title="Docker · 单机"
+    description="在一台 Linux 服务器上使用 Docker Compose 运行完整服务，内置自动 HTTPS 与单容器 All-in-One，开箱即可承载每日数亿条事件。"
     href="/zh/docs/self-hosting/docker-production/"
+  />
+  <BadgeLinkCard
+    title="Kubernetes / Helm"
+    badge="高可用"
+    badgeVariant="note"
+    description="适合已有 K8s 集群与数据服务的团队，拉取已发布 Chart 与镜像部署多副本、可独立扩缩容的高可用生产实例。"
+    href="/zh/docs/getting-started/production-deployment/"
   />
 </CardGrid>
 

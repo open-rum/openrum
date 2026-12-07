@@ -6,7 +6,7 @@ appliesTo: Alpha
 
 import { Steps, Aside, LinkCard } from "@astrojs/starlight/components";
 
-This guide deploys a shared OpenRUM Instance with Kubernetes and Helm, the recommended production path. You need access to the cluster, domain and data services, but not the OpenRUM source code: the Helm chart and the application image are published. If you have one Linux server instead, follow the separate [single-host Docker production guide](/docs/self-hosting/docker-production/). For an initial local experience, use [Local development](/docs/getting-started/local-development/).
+This guide deploys a high-availability OpenRUM Instance with Kubernetes and Helm for multi-replica failover and independent per-service scaling. You need access to the cluster, domain and data services, but not the OpenRUM source code: the Helm chart and the application image are published. If you prefer fast setup with minimal operations on one Linux server, follow the separate [single-host Docker production guide](/docs/self-hosting/docker-production/). For an initial local experience, use [Local development](/docs/getting-started/local-development/).
 
 <Aside type="caution" title="Before accepting production traffic">
   OpenRUM is currently Alpha. Complete this procedure in staging before accepting real traffic.

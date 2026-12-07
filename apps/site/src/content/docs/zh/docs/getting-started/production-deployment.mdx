@@ -6,7 +6,7 @@ appliesTo: Alpha
 
 import { Steps, Aside, LinkCard } from "@astrojs/starlight/components";
 
-本指南使用推荐的 Kubernetes 与 Helm 路径部署一套团队共享的 OpenRUM。你需要能管理集群、域名和数据服务，但不需要 OpenRUM 源码：Helm Chart 和应用镜像都已经发布。如果只有一台 Linux 服务器，请使用独立的[单机 Docker 生产部署指南](/zh/docs/self-hosting/docker-production/)；如果只是先体验功能，请使用[本地开发](/zh/docs/getting-started/local-development/)。
+本指南使用高可用的 Kubernetes 与 Helm 路径部署一套多副本、可按角色独立扩缩容的 OpenRUM。你需要能管理集群、域名和数据服务，但不需要 OpenRUM 源码：Helm Chart 和应用镜像都已经发布。如果希望在一台 Linux 服务器上快速部署且运维极简，请使用独立的[单机 Docker 生产部署指南](/zh/docs/self-hosting/docker-production/)；如果只是先体验功能，请使用[本地开发](/zh/docs/getting-started/local-development/)。
 
 <Aside type="caution" title="接入生产流量前">
   当前产品处于
