@@ -19,10 +19,9 @@ The Browser SDK posts bounded envelopes to ingest. An HTTP success means Kafka d
 
 ## SDK delivery
 
-The Instance serves a versioned IIFE build for pages that cannot install an npm package. The
-script is public, CORS-enabled and immutable for one year; changing its contents requires a new
-versioned URL. The current path is `/sdk/browser/0.1.3/openrum.min.js`, which exposes the
-documented singleton API on `window.OpenRUM`.
+The Instance serves a versioned IIFE build for `<script>`-tag installations without a bundler (for example legacy apps, static pages, or intranet/self-hosted environments that do not depend on a third-party public CDN). Apps bundling `@openrum/browser` via npm **do not need `/sdk/*`** and only call `/ingest/*` (plus `/api/v1/sdk/config` when remote sampling is enabled).
+
+The current path is `/sdk/browser/0.1.3/openrum.min.js`, which exposes the documented singleton API on `window.OpenRUM`. The handler returns `Cache-Control: public, max-age=31536000, immutable`, `Access-Control-Allow-Origin: *`, and `ETag`; changing its contents requires a new versioned URL. For high-traffic production sites using the `<script>` tag, put a CDN with edge caching in front of `/sdk/*` so JS downloads do not hit your origin directly.
 
 ## Console API
 

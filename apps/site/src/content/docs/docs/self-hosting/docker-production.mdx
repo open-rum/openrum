@@ -108,6 +108,8 @@ This path runs OpenRUM and all four data services on **one Linux server**. It is
 
    Create a project, allow your app origin, configure your SDK with the project DSN, and confirm a test event in the Console. The production stack creates **no** demo user or seeded data.
 
+   Apps bundling `@openrum/browser` via npm only talk to `/ingest/*` (and optionally `/api/v1/sdk/config`) and never call `/sdk/*`. If you embed the self-hosted `<script>` bundle (`/sdk/browser/<version>/openrum.min.js`) on high-traffic production sites, place a CDN with edge caching in front of `/sdk/*` (it returns `Cache-Control: public, max-age=31536000, immutable`) as described in [Existing reverse proxy](/docs/self-hosting/reverse-proxy/).
+
    Complete the [Production go-live checklist](/docs/self-hosting/go-live-checklist/) and a [backup and restore drill](/docs/self-hosting/docker-operations/) on a replacement host before sending production traffic.
 
 </Steps>
