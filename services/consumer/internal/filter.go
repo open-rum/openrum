@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"golang.org/x/sync/singleflight"
 
 	"openrum/internal/event"
 	"openrum/internal/filter"
@@ -46,6 +47,7 @@ type CachedFilterSettingsProvider struct {
 	repository projectFilterRepository
 	ttl        time.Duration
 	now        func() time.Time
+	loads      singleflight.Group
 	mutex      sync.RWMutex
 	entries    map[uuid.UUID]cachedFilterSettings
 }
@@ -68,18 +70,26 @@ func (provider *CachedFilterSettingsProvider) Get(ctx context.Context, projectID
 	if ok && now.Before(entry.expiresAt) {
 		return entry.compiled, nil
 	}
-	settings, err := provider.repository.Get(ctx, projectID)
+	// All workers miss the same entry when it expires; one of them reloads it
+	// and the rest share the answer instead of each querying PostgreSQL.
+	loaded, err, _ := provider.loads.Do(projectID.String(), func() (any, error) {
+		settings, err := provider.repository.Get(ctx, projectID)
+		if err != nil {
+			return nil, err
+		}
+		compiled, err := filter.Compile(settings)
+		if err != nil {
+			return nil, err
+		}
+		provider.mutex.Lock()
+		provider.entries[projectID] = cachedFilterSettings{compiled: compiled, expiresAt: now.Add(provider.ttl)}
+		provider.mutex.Unlock()
+		return compiled, nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	compiled, err := filter.Compile(settings)
-	if err != nil {
-		return nil, err
-	}
-	provider.mutex.Lock()
-	provider.entries[projectID] = cachedFilterSettings{compiled: compiled, expiresAt: now.Add(provider.ttl)}
-	provider.mutex.Unlock()
-	return compiled, nil
+	return loaded.(*filter.Compiled), nil
 }
 
 // applyInboundFilters counts every match and returns the events that survive.

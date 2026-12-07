@@ -1,10 +1,11 @@
 ---
 title: 自部署
-description: 生产环境可选择推荐的 Kubernetes/Helm，或单机 Docker。
+description: 按可用性与运维偏好选择单机 Docker 或高可用的 Kubernetes/Helm 生产部署。
 appliesTo: Alpha
 ---
 
 import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+import BadgeLinkCard from "@/components/docs/BadgeLinkCard.astro";
 
 OpenRUM 运行在你自己管理的基础设施中。两种生产部署均处于 Alpha 阶段，不提供可用性保证。先选一条路径；两条路径的准备工作与运维责任不同。
 
@@ -12,25 +13,28 @@ OpenRUM 运行在你自己管理的基础设施中。两种生产部署均处于
 
 <CardGrid>
   <LinkCard
-    title="Kubernetes / Helm · 推荐"
-    href="/zh/docs/getting-started/production-deployment/"
-    description="在你管理的集群上运行应用服务，PostgreSQL、ClickHouse 和 Kafka 由你自己提供。"
-  />
-  <LinkCard
     title="Docker · 单机"
     href="/zh/docs/self-hosting/docker-production/"
-    description="在一台 Linux 服务器上运行完整服务，自动 HTTPS、备份，并接受单机故障边界。"
+    description="在一台 Linux 服务器上运行完整服务：5 个应用服务合为 1 个统一应用容器 openrum，搭配同机运行的数据库与 Kafka 及自动 HTTPS，开箱即可支撑每日数亿条真实监控流量。"
+  />
+  <BadgeLinkCard
+    title="Kubernetes / Helm"
+    badge="高可用"
+    badgeVariant="note"
+    href="/zh/docs/getting-started/production-deployment/"
+    description="在你管理的集群上多副本运行应用服务并支持独立扩缩容，PostgreSQL、ClickHouse 和 Kafka 由你自己提供。"
   />
 </CardGrid>
 
-|            | Kubernetes / Helm                                                        | Docker（单机）                                      |
-| ---------- | ------------------------------------------------------------------------ | --------------------------------------------------- |
-| 适合       | 已经有集群和托管数据服务、需要一套团队共享实例的团队                     | 一台 Linux 服务器、小团队，或预算有限的真实流量     |
-| 你需要提供 | 集群、Ingress 与 HTTPS、PostgreSQL、ClickHouse（集群）、Kafka，可选 Redis | 一台装有 Docker 的 Linux 主机，以及指向它的域名     |
-| 数据服务   | 由你提供，在 Chart 之外                                                  | 随单机 All-in-One `openrum` 容器一起部署在同一台主机上 |
-| 故障边界   | 你的集群和你的数据服务                                                   | 这一台主机和它的磁盘：主机丢失需要从备份恢复        |
-| 镜像与 Chart | 已发布：拉取 Chart 和镜像，不需要构建                                  | 已发布镜像：直接拉取 `ghcr.io/open-rum/openrum`（也可按需从发行标签自构建） |
-| 从这里开始 | [部署准备](/zh/docs/getting-started/production-deployment/)              | [单机 Docker 生产部署](/zh/docs/self-hosting/docker-production/) |
+|            | Docker（单机）                                                                                   | Kubernetes / Helm（高可用）                                                                       |
+| ---------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| 适合       | 希望快速上线、运维极简的团队：一台 Linux 服务器即可稳定承载每日数亿条事件（千万级日 PV）的真实生产流量 | 已有 K8s 集群与托管/高可用数据服务，需要多副本容灾、无单点故障或按角色独立扩缩容的团队            |
+| 你需要提供 | 一台装有 Docker 的 Linux 主机，以及指向它的域名                                                  | 集群、Ingress 与 HTTPS、PostgreSQL、ClickHouse（集群）、Kafka，可选 Redis                         |
+| 数据服务   | 随统一应用容器 `openrum` 一起部署在同一台主机上                                                  | 由你提供，在 Chart 之外                                                                           |
+| 故障边界   | 这一台主机和它的磁盘：主机丢失需要从备份恢复                                                     | 你的集群和你的数据服务                                                                            |
+| 基准测试   | 8 vCPU / 16 GiB 实测 10,000 events/s（约 8.64 亿条/天）、0 丢数、Query P95 127 ms（[基准测试](/zh/docs/reference/benchmarks/)） | —                                                                                                 |
+| 镜像与 Chart | 已发布镜像：直接拉取 `ghcr.io/open-rum/openrum`（也可按需从发行标签自构建）                    | 已发布：拉取 Chart 和镜像，不需要构建                                                             |
+| 从这里开始 | [单机 Docker 生产部署](/zh/docs/self-hosting/docker-production/)                                 | [部署准备](/zh/docs/getting-started/production-deployment/)                                       |
 
 ## 已发布的内容
 

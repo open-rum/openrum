@@ -19,7 +19,9 @@ Browser SDK 向 Ingest 提交有界 Envelope。HTTP 成功表示 Kafka 已持久
 
 ## SDK 分发
 
-Instance 提供版本化 IIFE 构建，当前地址为 `/sdk/browser/0.1.3/openrum.min.js`，在 `window.OpenRUM` 暴露 API。脚本公开、允许 CORS 并缓存一年；修改内容必须发布新版本 URL。
+Instance 直接静态托管版本化 IIFE 构建，仅用于 `<script>` 标签直引场景（例如无构建工具的传统项目、静态页、内网或不依赖第三方公网 CDN 的自托管环境）。通过 npm 安装 `@openrum/browser` 并随业务前端打包时，**完全不需要 `/sdk/*`**，运行时仅访问 `/ingest/*`（以及开启远程采样时的 `/api/v1/sdk/config`）。
+
+当前路径为 `/sdk/browser/0.1.3/openrum.min.js`，在 `window.OpenRUM` 暴露单例 API。接口返回 `Cache-Control: public, max-age=31536000, immutable`、`Access-Control-Allow-Origin: *` 和 `ETag`；修改内容必须发布新版本 URL。高流量生产站点如采用 `<script>` 标签直引，建议在 `/sdk/*` 前开启 CDN 加速与边缘缓存，避免大量 JS 下载直接打到源站。
 
 ## Console API
 
@@ -29,16 +31,16 @@ Console API 由 Session Cookie、CSRF 和 RBAC 保护。Project ID 本身不是�
 
 ## 健康检查
 
-各 Go 服务在各自内部端口暴露 `/health/live` 与 `/health/ready`（`api:8080`、`ingest:8081`、`consumer:8082`、`worker:8083`）。注意：`http://127.0.0.1:4173/health/ready` 由 Console Web Nginx 容器直接响应，仅表示 Web Nginx 就绪，不会探测 API 或后端数据库。
+在分布式部署中，各 Go 服务在各自内部端口暴露 `/health/live` 与 `/health/ready`（`api:8080`、`ingest:8081`、`consumer:8082`、`worker:8083`）；在单机模式与本地统一应用容器（`openrum-server`）下，`:8080` 上的 `/health/live` 与 `/health/ready` 会聚合所有依赖的健康状态。注意：本地 `up` 模式下 `http://127.0.0.1:4173/health/ready` 由 Console Web Nginx 容器直接响应，仅表示 Web Nginx 就绪，不会探测 `openrum` 或后端数据库。
 
-检查 API 就绪请直接请求 `api:8080/health/ready`：
+检查本地后端就绪请直接请求 `:8080/health/ready`：
 
 ```sh
-# 本地 Compose（在 api 容器内检查）
-docker compose -f deploy/compose/docker-compose.yml exec api wget -qO- http://127.0.0.1:8080/health/ready
-
-# 源码开发模式（`pnpm openrum dev`，api 监听宿主机 8080 端口）
+# 本地开发模式（`pnpm openrum dev` 或 `pnpm openrum up`，openrum 监听宿主机 8080 端口）
 curl --fail http://127.0.0.1:8080/health/ready
+
+# 或在本地 Compose 容器内检查（`pnpm openrum up`）
+docker compose -f deploy/compose/docker-compose.yml exec openrum wget -qO- http://127.0.0.1:8080/health/ready
 ```
 
 Alpha API 在首个稳定 Release 前可能变化；优先使用 Browser SDK 和文档化的 Console 流程。

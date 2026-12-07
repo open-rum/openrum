@@ -13,26 +13,30 @@ func composeBase(environmentPath string) []string {
 
 // ComposeUp builds the command that starts a mode's containers.
 //
-// ModeDev names the services it wants; Compose starts those plus whatever they
-// depend on, which leaves the API and proxy containers alone because nothing in
-// that set depends on them. Naming the wanted services rather than marking the
+// ModeDev names only the infrastructure containers it wants; Compose starts
+// those and leaves the openrum and web containers alone because nothing in that
+// set depends on them. Naming the wanted services rather than marking the
 // unwanted ones with a profile keeps a plain `compose up` meaning "everything",
 // which is what the quickstart, the README and the integration script rely on.
 //
 // `--wait` is the readiness a shell cannot express: it blocks until every
-// healthcheck passes and every one-shot job exits successfully, and fails the
-// command when one does not.
+// healthcheck passes and fails the command when one does not.
 //
-// `--build` is not an optimisation to skip. The migration job runs from the
-// locally built image, so a code change rebuilds it, which recreates that
-// container, which reruns it. Without it a newly added migration
-// would never reach an existing stack.
+// ModeUp passes `--build` so code and migration changes rebuild the locally
+// built image. ModeDev only starts upstream dependency images and runs the
+// Go server directly on the host with auto-migrate, so no image build is needed.
 func ComposeUp(environmentPath string, mode Mode) []string {
-	arguments := append(composeBase(environmentPath), "up", "--detach", "--build", "--wait")
-	if mode == ModeDev {
-		arguments = append(arguments, ContainerNamesFor(mode)...)
+	arguments := append(composeBase(environmentPath), "up", "--detach", "--wait")
+	if mode == ModeUp {
+		return append(arguments, "--build")
 	}
-	return arguments
+	return append(arguments, ContainerNamesFor(mode)...)
+}
+
+// ComposeInitKafka runs the one-shot kafka-init job to ensure the event topics
+// exist before the host All-in-One server starts in ModeDev.
+func ComposeInitKafka(environmentPath string) []string {
+	return append(composeBase(environmentPath), "run", "--rm", "--no-deps", "kafka-init")
 }
 
 // ComposeStop halts containers without discarding them, so the next start

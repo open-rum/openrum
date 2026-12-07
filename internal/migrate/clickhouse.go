@@ -23,6 +23,7 @@ type ClickHouseOptions struct {
 
 type clickHouseTemplateData struct {
 	Replicated        bool
+	Standalone        bool
 	Cluster           string
 	OnCluster         string
 	LocalSuffix       string
@@ -48,6 +49,7 @@ func RenderClickHouseSQL(name, source string, topology chtopology.Topology) (str
 	}
 	data := clickHouseTemplateData{
 		Replicated:        topology.IsReplicated(),
+		Standalone:        topology.Mode == chtopology.ModeStandalone,
 		Cluster:           topology.Cluster,
 		OnCluster:         topology.OnClusterClause(),
 		LocalSuffix:       topology.LocalSuffix(),

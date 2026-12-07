@@ -63,7 +63,7 @@ export default function () {
     events,
   });
   const response = http.post(
-    __ENV.OPENRUM_INGEST_URL || "http://127.0.0.1:8081/ingest/v1/envelope",
+    __ENV.OPENRUM_INGEST_URL || "http://127.0.0.1:8080/ingest/v1/envelope",
     body,
     {
       headers: {

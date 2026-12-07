@@ -12,7 +12,8 @@ Run through this checklist once after finishing [Kubernetes / Helm deployment](/
 
 - [ ] **`PUBLIC_BASE_URL` uses `https://`** and matches the exact domain operators open in the browser, with `APP_ENV=production` enabled.
 - [ ] **TLS certificate and auto-renewal are verified** at Caddy, Kubernetes Ingress, or your external proxy (Cloudflare set to **Full (strict)**, never **Flexible**).
-- [ ] **All four prefixes resolve cleanly** on the public hostname: `/` (Console), `/api/*`, `/sdk/*` (versioned SDK script), and `/ingest/*` (served together by `openrum:8080` in single-host Docker, or routed to `web`, `api`, and `ingest` in Kubernetes).
+- [ ] **All four prefixes resolve cleanly** on the public hostname: `/` (Console), `/api/*`, `/sdk/*` (versioned SDK script, needed only for self-hosted `<script>`-tag installs; npm `@openrum/browser` bundles do not call `/sdk/*`), and `/ingest/*` (served together by `openrum:8080` in single-host Docker, or routed to `web`, `api`, and `ingest` in Kubernetes).
+- [ ] **CDN edge caching is enabled for `/sdk/*` (when using the self-hosted `<script>` tag):** `/sdk/*` returns `Cache-Control: public, max-age=31536000, immutable` and should be cached at the CDN edge on high-traffic sites so JS downloads do not hit your origin; always bypass caching on `/api/*` and `/ingest/*`.
 - [ ] **Proxy upload limit is at least `16m`** (for example Nginx `client_max_body_size 16m`, Caddy `max_size 16MB`) with `>= 120s` timeout on `/api/*`, so 8 MiB Source Map multipart uploads succeed. See [Existing reverse proxy](/docs/self-hosting/reverse-proxy/).
 
 ## 2. Secrets and access control

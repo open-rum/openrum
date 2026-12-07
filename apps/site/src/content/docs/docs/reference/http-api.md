@@ -19,10 +19,9 @@ The Browser SDK posts bounded envelopes to ingest. An HTTP success means Kafka d
 
 ## SDK delivery
 
-The Instance serves a versioned IIFE build for pages that cannot install an npm package. The
-script is public, CORS-enabled and immutable for one year; changing its contents requires a new
-versioned URL. The current path is `/sdk/browser/0.1.3/openrum.min.js`, which exposes the
-documented singleton API on `window.OpenRUM`.
+The Instance serves a versioned IIFE build for `<script>`-tag installations without a bundler (for example legacy apps, static pages, or intranet/self-hosted environments that do not depend on a third-party public CDN). Apps bundling `@openrum/browser` via npm **do not need `/sdk/*`** and only call `/ingest/*` (plus `/api/v1/sdk/config` when remote sampling is enabled).
+
+The current path is `/sdk/browser/0.1.3/openrum.min.js`, which exposes the documented singleton API on `window.OpenRUM`. The handler returns `Cache-Control: public, max-age=31536000, immutable`, `Access-Control-Allow-Origin: *`, and `ETag`; changing its contents requires a new versioned URL. For high-traffic production sites using the `<script>` tag, put a CDN with edge caching in front of `/sdk/*` so JS downloads do not hit your origin directly.
 
 ## Console API
 
@@ -42,16 +41,16 @@ Console workflow described in [Storage pressure](/docs/self-hosting/storage-pres
 
 ## Health endpoints
 
-Each Go service exposes `/health/live` and `/health/ready` on its own internal port (`api:8080`, `ingest:8081`, `consumer:8082`, `worker:8083`). Note that `http://127.0.0.1:4173/health/ready` is answered directly by the Console Web Nginx container and only confirms that Nginx is serving static assets—not that `api` or its databases are ready.
+In distributed deployments, each Go service exposes `/health/live` and `/health/ready` on its own internal port (`api:8080`, `ingest:8081`, `consumer:8082`, `worker:8083`). In single-host and local unified app container mode (`openrum-server`), a single `/health/live` and `/health/ready` on `:8080` aggregates all dependencies. Note that `http://127.0.0.1:4173/health/ready` in local `up` mode is answered directly by the Console Web Nginx container and only confirms that Nginx is serving static assets—not that `openrum` or its databases are ready.
 
-Check API readiness directly against `api:8080/health/ready`:
+Check local backend readiness directly against `:8080/health/ready`:
 
 ```sh
-# Local Compose (inside the api container)
-docker compose -f deploy/compose/docker-compose.yml exec api wget -qO- http://127.0.0.1:8080/health/ready
-
-# Source development mode (`pnpm openrum dev`, where api binds host port 8080)
+# Local development (`pnpm openrum dev` or `pnpm openrum up`, where openrum listens on host port 8080)
 curl --fail http://127.0.0.1:8080/health/ready
+
+# Or inside the local Compose container (`pnpm openrum up`)
+docker compose -f deploy/compose/docker-compose.yml exec openrum wget -qO- http://127.0.0.1:8080/health/ready
 ```
 
 ## Compatibility note

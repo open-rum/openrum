@@ -6,7 +6,7 @@
 
 - Docker Engine or Docker Desktop with Compose v2
 - At least 8 GB memory available to Docker
-- Free host ports `4173` (Console), `8081` (Ingest), `5433`, `8123`, `9000`, `9092` and `6379`
+- Free host ports `4173` (Console), `8080` (All-in-One backend), `5433`, `8123`, `9000`, `9092` and `6379`
 
 ## Start
 

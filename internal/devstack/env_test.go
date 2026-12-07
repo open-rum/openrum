@@ -93,7 +93,7 @@ func TestHostEnvironmentPointsEveryDependencyAtItsPublishedPort(t *testing.T) {
 		"CLICKHOUSE_NATIVE_PORT": "9000",
 		"KAFKA_PORT":             "9092",
 		"REDIS_PORT":             "6379",
-		"INGEST_PORT":            "8081",
+		"OPENRUM_PORT":           "8080",
 		"CONSOLE_PORT":           "4173",
 		"OBJECT_STORAGE_BUCKET":  "local-bucket",
 	}}
@@ -103,16 +103,17 @@ func TestHostEnvironmentPointsEveryDependencyAtItsPublishedPort(t *testing.T) {
 	}
 	values := index(assignments)
 	expected := map[string]string{
-		"APP_ENV":         "development",
-		"LISTEN_ADDRESS":  ":8080",
-		"PUBLIC_BASE_URL": "http://127.0.0.1:4173",
+		"APP_ENV":              "development",
+		"LISTEN_ADDRESS":       ":8080",
+		"OPENRUM_AUTO_MIGRATE": "true",
+		"PUBLIC_BASE_URL":      "http://127.0.0.1:4173",
 		// A password with a space has to survive being placed in a URL, or the
-		// API fails to connect for a reason that looks nothing like the cause.
+		// server fails to connect for a reason that looks nothing like the cause.
 		"POSTGRES_DSN":          "postgres://openrum:pass+word@127.0.0.1:5433/openrum?sslmode=disable",
-		"CLICKHOUSE_DSN":        "clickhouse://openrum:secret@127.0.0.1:9000/openrum",
+		"CLICKHOUSE_DSN":        "clickhouse://openrum:secret@127.0.0.1:9000/openrum?max_threads=4",
 		"KAFKA_BROKERS":         "127.0.0.1:9092",
 		"REDIS_ADDR":            "127.0.0.1:6379",
-		"INGEST_BASE_URL":       "http://127.0.0.1:8081/ingest",
+		"INGEST_BASE_URL":       "http://127.0.0.1:8080/ingest",
 		"OBJECT_STORAGE_BUCKET": "local-bucket",
 	}
 	for name, want := range expected {
@@ -123,7 +124,7 @@ func TestHostEnvironmentPointsEveryDependencyAtItsPublishedPort(t *testing.T) {
 	// A container address in a host environment is the failure this derivation
 	// exists to prevent, and it fails at connect time rather than at start.
 	for _, assignment := range assignments {
-		for _, address := range []string{"@postgres:", "@clickhouse:", "kafka:19092", "redis:6379", "//ingest:"} {
+		for _, address := range []string{"@postgres:", "@clickhouse:", "kafka:19092", "redis:6379", "http://openrum:"} {
 			if strings.Contains(assignment, address) {
 				t.Errorf("%q leaks the container address %q", assignment, address)
 			}
@@ -145,8 +146,8 @@ func TestHostEnvironmentOmitsOptionalNamesTheFileNeverMentions(t *testing.T) {
 	}
 }
 
-func TestConsoleEnvironmentSendsBothProxiesAtTheirHostTargets(t *testing.T) {
-	environment := Environment{values: map[string]string{"CONSOLE_PORT": "4173", "INGEST_PORT": "8081"}}
+func TestConsoleEnvironmentSendsBothProxiesAtTheSingleHostServer(t *testing.T) {
+	environment := Environment{values: map[string]string{"CONSOLE_PORT": "4173", "OPENRUM_PORT": "8080"}}
 	assignments, err := environment.ConsoleEnvironment()
 	if err != nil {
 		t.Fatal(err)
@@ -158,7 +159,7 @@ func TestConsoleEnvironmentSendsBothProxiesAtTheirHostTargets(t *testing.T) {
 	if values["OPENRUM_API_PROXY"] != "http://127.0.0.1:8080" {
 		t.Errorf("api proxy=%q", values["OPENRUM_API_PROXY"])
 	}
-	if values["OPENRUM_INGEST_PROXY"] != "http://127.0.0.1:8081" {
+	if values["OPENRUM_INGEST_PROXY"] != "http://127.0.0.1:8080" {
 		t.Errorf("ingest proxy=%q", values["OPENRUM_INGEST_PROXY"])
 	}
 }
@@ -190,7 +191,7 @@ func TestComposeDefaultsMatchTheComposeFile(t *testing.T) {
 	}
 	// Names the host half needs but has no default for would resolve to an
 	// empty string, which is how a stack ends up pointed at port zero.
-	for _, name := range []string{"CONSOLE_PORT", "INGEST_PORT", "POSTGRES_PORT", "KAFKA_PORT", "REDIS_PORT", "CLICKHOUSE_NATIVE_PORT"} {
+	for _, name := range []string{"CONSOLE_PORT", "OPENRUM_PORT", "POSTGRES_PORT", "KAFKA_PORT", "REDIS_PORT", "CLICKHOUSE_NATIVE_PORT"} {
 		if _, found := composeDefaults[name]; !found {
 			t.Errorf("%s is required by the host environment but has no default", name)
 		}

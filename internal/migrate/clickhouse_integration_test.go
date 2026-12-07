@@ -52,7 +52,7 @@ func TestClickHouseStandaloneAndReplicatedTopologiesEndToEnd(t *testing.T) {
 		t.Fatalf("replicated auto resolve = %+v", resolvedReplicated)
 	}
 
-	// 2. Create an isolated database and run all 14 migrations in standalone topology.
+	// 2. Create an isolated database and run all 15 migrations in standalone topology.
 	standaloneDBName := "openrum_standalone_" + strings.ReplaceAll(uuid.NewString(), "-", "")[:12] + "_test"
 	if _, err := replicatedDB.ExecContext(ctx, "CREATE DATABASE IF NOT EXISTS "+standaloneDBName); err != nil {
 		t.Fatalf("create standalone test database: %v", err)

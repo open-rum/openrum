@@ -75,5 +75,5 @@ user's request: grand and minimal, with as little copy as possible.
   wordmark so the palette menu and call to action still fit.
 - Product visuals are schematic mocks (`ProductMock.astro`) until real Console
   screenshots replace them.
-- Performance numbers come from `docs/benchmarks/local-capacity-2026-09-18.md` and must
+- Performance numbers come from `docs/benchmarks/local-capacity-2026-12-06.md` and must
   keep their footnote: a synthetic single-machine run, not a production certification.

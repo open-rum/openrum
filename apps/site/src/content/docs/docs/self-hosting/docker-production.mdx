@@ -6,7 +6,7 @@ appliesTo: Alpha
 
 import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starlight/components";
 
-This path runs OpenRUM and all four data services on **one Linux server**. It is separate from the local development Compose file: no demo data is seeded, `APP_ENV=production` is set, strong random credentials are generated locally, database ports stay private, and Caddy manages HTTPS by default. If you need multiple application replicas or plan to scale out, [Kubernetes with Helm](/docs/getting-started/production-deployment/) remains the recommended path.
+This path runs OpenRUM and all four data services on **one Linux server**. It is separate from the local development Compose file: no demo data is seeded, `APP_ENV=production` is set, strong random credentials are generated locally, database ports stay private, and Caddy manages HTTPS by default. If you need multi-replica high availability or independent per-service scaling, use the [Kubernetes with Helm](/docs/getting-started/production-deployment/) path instead.
 
 <Aside type="caution" title="Single point of failure, not high availability">
   Docker can restart a failed container, but it cannot recover a failed host or disk. You own backups, off-host copies, capacity alerts, upgrades, and restore drills. Do not route live traffic until you have completed the [operations checklist](/docs/self-hosting/docker-operations/). This Alpha path carries no availability or capacity guarantees.
@@ -16,7 +16,7 @@ This path runs OpenRUM and all four data services on **one Linux server**. It is
 
 1. ## Prepare the server and domain
 
-   Provision a Linux server with Docker Engine and Compose v2 installed. The production stack runs PostgreSQL, ClickHouse (with optional embedded Keeper for upgrade compatibility, or `openrum-standalone.xml` without Keeper on fresh installs), Kafka, Redis, **one All-in-One `openrum` container** (`/app/openrum-server`), and Caddy together. Start with at least **4 vCPU, 8 GB RAM, and a dedicated SSD**; size production capacity against your actual event volume and retention with [Capacity planning](/docs/self-hosting/capacity/) rather than treating this starting baseline as a guarantee.
+   Provision a Linux server with Docker Engine and Compose v2 installed. The production stack runs PostgreSQL, ClickHouse (with optional embedded Keeper for upgrade compatibility, or `openrum-standalone.xml` without Keeper on fresh installs), Kafka, Redis, **one unified app container `openrum`** (combining all five application services in `/app/openrum-server`), and Caddy together. Start with at least **4 vCPU, 8 GB RAM, and a dedicated SSD**; size production capacity against your actual event volume and retention with [Capacity planning](/docs/self-hosting/capacity/) rather than treating this starting baseline as a guarantee.
 
    Point a public domain at the server and allow inbound TCP `80`/`443` and UDP `443` for Caddy's automatic HTTPS issuance and renewal. Restrict SSH access and prepare an encrypted off-host backup location in advance.
 
@@ -107,6 +107,8 @@ This path runs OpenRUM and all four data services on **one Linux server**. It is
    Right after creating the Owner account, the setup wizard lets you optionally configure SMTP email and Source Map object storage directly in the Console — no extra environment flags are needed because `./init.sh` already generated `OPENRUM_MASTER_KEY`. You can skip both and configure them later under **System Settings**.
 
    Create a project, allow your app origin, configure your SDK with the project DSN, and confirm a test event in the Console. The production stack creates **no** demo user or seeded data.
+
+   Apps bundling `@openrum/browser` via npm only talk to `/ingest/*` (and optionally `/api/v1/sdk/config`) and never call `/sdk/*`. If you embed the self-hosted `<script>` bundle (`/sdk/browser/<version>/openrum.min.js`) on high-traffic production sites, place a CDN with edge caching in front of `/sdk/*` (it returns `Cache-Control: public, max-age=31536000, immutable`) as described in [Existing reverse proxy](/docs/self-hosting/reverse-proxy/).
 
    Complete the [Production go-live checklist](/docs/self-hosting/go-live-checklist/) and a [backup and restore drill](/docs/self-hosting/docker-operations/) on a replacement host before sending production traffic.
 

@@ -1,10 +1,11 @@
 ---
 title: Self-hosting
-description: Choose recommended Kubernetes/Helm or single-host Docker for production.
+description: Choose single-host Docker or high-availability Kubernetes/Helm for production based on your availability and operational needs.
 appliesTo: Alpha
 ---
 
 import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+import BadgeLinkCard from "@/components/docs/BadgeLinkCard.astro";
 
 OpenRUM runs on infrastructure you control. Both production paths are available in Alpha, without an uptime guarantee. Choose one first; the setup and the operating responsibilities differ.
 
@@ -12,25 +13,28 @@ OpenRUM runs on infrastructure you control. Both production paths are available 
 
 <CardGrid>
   <LinkCard
-    title="Kubernetes / Helm · Recommended"
-    href="/docs/getting-started/production-deployment/"
-    description="Run the application services on a cluster you operate, with PostgreSQL, ClickHouse and Kafka that you provide."
-  />
-  <LinkCard
     title="Docker · Single host"
     href="/docs/self-hosting/docker-production/"
-    description="Run the complete stack on one Linux server, with automatic HTTPS, backups and a single failure boundary."
+    description="Run the complete stack on one Linux server with automatic HTTPS — five application services combined into one unified app container (openrum) alongside local databases and Kafka, ready out of the box for hundreds of millions of real monitoring events per day."
+  />
+  <BadgeLinkCard
+    title="Kubernetes / Helm"
+    badge="High availability"
+    badgeVariant="note"
+    href="/docs/getting-started/production-deployment/"
+    description="Run multi-replica application services with independent scaling on a cluster you operate, backed by PostgreSQL, ClickHouse, and Kafka that you provide."
   />
 </CardGrid>
 
-|                    | Kubernetes / Helm                                                                    | Docker (single host)                                                    |
-| ------------------ | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
-| Best for           | A shared Instance for a team that already runs a cluster and managed data services   | One Linux server, a small team, or real traffic on a small budget       |
-| You provide        | Cluster, Ingress and HTTPS, PostgreSQL, ClickHouse (clustered), Kafka, optionally Redis | A Linux host with Docker, and a domain that points at it                |
-| Data services      | Yours, outside the chart                                                             | Bundled in the stack, alongside one All-in-One `openrum` container      |
-| Failure boundary   | Your cluster and your data services                                                  | The one host and its disk: a lost host needs a restore                  |
-| Image and chart    | Published: pull the chart and the image, build nothing                               | Published image: pull `ghcr.io/open-rum/openrum` (or build from a release tag) |
-| Start with         | [Deployment preparation](/docs/getting-started/production-deployment/)               | [Single-host Docker production](/docs/self-hosting/docker-production/)  |
+|                  | Docker (single host)                                                                                                                                      | Kubernetes / Helm (high availability)                                                                                                               |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Best for         | Teams that want fast setup and minimal operations: one Linux server stably handles hundreds of millions of production events per day (tens of millions of daily page views) | Teams that already run a Kubernetes cluster and managed/HA data services and need multi-replica failover, no single point of failure, or independent per-service scaling |
+| You provide      | A Linux host with Docker, and a domain that points at it                                                                                                  | Cluster, Ingress and HTTPS, PostgreSQL, ClickHouse (clustered), Kafka, optionally Redis                                                             |
+| Data services    | Bundled on the same host alongside the unified app container (`openrum`)                                                                                  | Yours, outside the chart                                                                                                                            |
+| Failure boundary | The one host and its disk: a lost host needs a restore                                                                                                    | Your cluster and your data services                                                                                                                 |
+| Benchmarks       | 8 vCPU / 16 GiB measured at 10,000 events/s (~864M events/day), zero data loss, Query P95 127 ms ([Benchmarks](/docs/reference/benchmarks/))              | —                                                                                                                                                   |
+| Image and chart  | Published image: pull `ghcr.io/open-rum/openrum` (or build from a release tag)                                                                            | Published: pull the chart and the image, build nothing                                                                                              |
+| Start with       | [Single-host Docker production](/docs/self-hosting/docker-production/)                                                                                    | [Deployment preparation](/docs/getting-started/production-deployment/)                                                                              |
 
 ## What is released
 

@@ -6,12 +6,12 @@ appliesTo: Alpha
 
 ## 本地 Compose 无法健康启动
 
-1. 确认 Docker、Compose v2 可用，且 `4173`、`8081`（`INGEST_PORT`）、`5433`、`8123`、`9000`、`9092`、`6379` 未占用。
+1. 确认 Docker、Compose v2 可用，且 `4173`（`CONSOLE_PORT`）、`8080`（`OPENRUM_PORT`）、`5433`、`8123`、`9000`、`9092`、`6379` 未占用。
 2. 查看服务状态：
 
 ```sh
 docker compose -f deploy/compose/docker-compose.yml ps
-docker compose -f deploy/compose/docker-compose.yml logs --tail=100 api ingest consumer worker web
+docker compose -f deploy/compose/docker-compose.yml logs --tail=100 openrum web
 ```
 
 3. 在 `deploy/compose/.env` 覆盖冲突端口。
@@ -20,9 +20,9 @@ docker compose -f deploy/compose/docker-compose.yml logs --tail=100 api ingest c
 ## Console 可以打开但登录失败
 
 - 使用与 `PUBLIC_BASE_URL` 一致的 `http://127.0.0.1:4173`。
-- 直接检查 `api:8080/health/ready` 确认 API 就绪（注意 `http://127.0.0.1:4173/health/ready` 仅表示 Web Nginx 存活，不会探测 API 或后端数据库）：
-  - 容器化运行（`docker compose` / `pnpm openrum up`）：`docker compose -f deploy/compose/docker-compose.yml exec api wget -qO- http://127.0.0.1:8080/health/ready`
-  - 源码开发模式（`pnpm openrum dev`）：`curl --fail http://127.0.0.1:8080/health/ready`
+- 直接检查 `http://127.0.0.1:8080/health/ready` 确认后端就绪（注意 `up` 模式下 `http://127.0.0.1:4173/health/ready` 仅表示 Web Nginx 存活，不会探测 `openrum` 或后端数据库）：
+  - 两种模式（`pnpm openrum dev` 与 `pnpm openrum up`）：`curl --fail http://127.0.0.1:8080/health/ready`
+  - 容器内检查（`pnpm openrum up`）：`docker compose -f deploy/compose/docker-compose.yml exec openrum wget -qO- http://127.0.0.1:8080/health/ready`
 - 确认已完成首次访问的 `/setup` 初始化注册；本地不会预置默认账号。
 
 ## 事件没有出现

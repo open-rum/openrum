@@ -118,6 +118,11 @@ func (stack stack) start(mode devstack.Mode) error {
 	if err := stack.compose(devstack.ComposeUp(stack.environment.Path, mode)); err != nil {
 		return fmt.Errorf("compose did not reach a ready state: %w", err)
 	}
+	if mode == devstack.ModeDev {
+		if err := stack.compose(devstack.ComposeInitKafka(stack.environment.Path)); err != nil {
+			return fmt.Errorf("initialize kafka topics: %w", err)
+		}
+	}
 	for _, service := range devstack.HostServicesFor(mode) {
 		if err := stack.startHost(service); err != nil {
 			return err
@@ -377,7 +382,7 @@ func preflight(mode devstack.Mode) error {
 		return nil
 	}
 	for tool, remedy := range map[string]string{
-		"go":   "install Go, which builds the host API",
+		"go":   "install Go, which builds the host server",
 		"pnpm": "run `corepack enable`, which provides pnpm for the host console",
 	} {
 		if _, err := exec.LookPath(tool); err != nil {
@@ -432,7 +437,7 @@ func (stack stack) resetPassword(arguments []string) error {
 	if err != nil {
 		return err
 	}
-	commandArgs := append([]string{"run", "./services/api/cmd/api", "reset-password"}, arguments...)
+	commandArgs := append([]string{"run", "./cmd/openrum-server", "reset-password"}, arguments...)
 	command := exec.CommandContext(context.Background(), "go", commandArgs...)
 	command.Dir = stack.root
 	command.Env = append(os.Environ(), hostEnv...)
@@ -446,7 +451,7 @@ func usage() {
 	fmt.Print(`openrum manages a local OpenRUM stack.
 
   openrum up               every service in a container, as a deployment runs it
-  openrum dev              API and console on the host, everything else in containers
+  openrum dev              all-in-one server and console on the host, dependencies in containers
   openrum status           what is running, and what is not ready yet
   openrum logs [service]   follow logs; a host service tails its own file
   openrum restart <name>   restart one service
@@ -455,7 +460,7 @@ func usage() {
   openrum reset [--yes]    remove the containers and delete every local database
   openrum reset-password   reset an account password directly in PostgreSQL
 
-The two modes share one console port, so only one of them runs at a time.
+The two modes share the server and console ports, so only one of them runs at a time.
 Ports and credentials come from deploy/compose/.env, falling back to the
 committed .env.example.
 `)

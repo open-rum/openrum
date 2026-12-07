@@ -280,20 +280,22 @@ to the socket peer address.
 
 ## Where it sends
 
-`INGEST_BASE_URL` selects the target. Compose sets it to
-`http://ingest:8081/ingest`, reached container to container, because the public
-origin would resolve to the container's own loopback.
+`INGEST_BASE_URL` selects the target. Local Compose sets it to
+`http://127.0.0.1:8080/ingest`, reached on loopback inside the All-in-One
+`openrum` server, because the public origin (`CONSOLE_PORT`) would resolve to
+the container's own loopback rather than the `web` proxy.
 
-Running the API on the host, point it at ingest's own published port:
+Running the All-in-One server on the host, point it at its own port:
 
 ```sh
-INGEST_BASE_URL=http://127.0.0.1:8081/ingest
+INGEST_BASE_URL=http://127.0.0.1:8080/ingest
 ```
 
-`openrum dev` derives exactly this, so there is nothing to set by hand. Going
-straight to ingest rather than through the bundled proxy costs nothing here: the
-country comes from the header the generator writes, and a development stack
-believes that header whatever the peer address is.
+`openrum dev` derives this automatically from `OPENRUM_PORT`, so there is
+nothing to set by hand. Going straight to the server's `/ingest` route rather
+than through the Console proxy costs nothing here: the country comes from the
+header the generator writes, and a development stack believes that header
+whatever the peer address is.
 
 When `INGEST_BASE_URL` is unset it falls back to `PUBLIC_BASE_URL` + `/ingest`,
 which works because both the bundled proxy and the Vite dev server route

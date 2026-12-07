@@ -55,3 +55,32 @@ func (registerer collectorRegisterer) Register(collectors ...prometheus.Collecto
 	}
 	return nil
 }
+
+func TestConsumerFlushMetricsUseBoundedReasons(t *testing.T) {
+	registry := prometheus.NewRegistry()
+	metrics, err := NewMetrics(collectorRegisterer{registry})
+	if err != nil {
+		t.Fatal(err)
+	}
+	metrics.ObserveClickHouseFlush(flushReasonProducers, 12)
+	metrics.ObserveClickHouseFlush("unexpected", 1)
+	metrics.ObserveClickHouseSideEffects(time.Millisecond, true)
+	families, err := registry.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	reasons := map[string]bool{}
+	for _, family := range families {
+		if family.GetName() != "openrum_consumer_clickhouse_flushes_total" {
+			continue
+		}
+		for _, metric := range family.Metric {
+			for _, label := range metric.Label {
+				reasons[label.GetValue()] = true
+			}
+		}
+	}
+	if !reasons[flushReasonProducers] || !reasons["other"] || reasons["unexpected"] {
+		t.Fatalf("flush reasons=%v", reasons)
+	}
+}

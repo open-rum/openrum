@@ -21,6 +21,11 @@ type fakeClickHouseConnection struct {
 	sendFailures int
 	committed    [][][]any
 	closed       bool
+	// sendGate, when set, holds every Send until a value is received from it.
+	sendGate  chan struct{}
+	sending   int
+	maxSends  int
+	sendStart chan struct{}
 }
 
 func (connection *fakeClickHouseConnection) PrepareBatch(context.Context, string, ...driver.PrepareBatchOption) (driver.Batch, error) {
@@ -77,6 +82,20 @@ func (batch *fakeClickHouseBatch) Append(values ...any) error {
 }
 
 func (batch *fakeClickHouseBatch) Send() error {
+	connection := batch.connection
+	if connection.sendGate != nil {
+		connection.mutex.Lock()
+		connection.sending++
+		connection.maxSends = max(connection.maxSends, connection.sending)
+		connection.mutex.Unlock()
+		if connection.sendStart != nil {
+			connection.sendStart <- struct{}{}
+		}
+		<-connection.sendGate
+		connection.mutex.Lock()
+		connection.sending--
+		connection.mutex.Unlock()
+	}
 	batch.connection.mutex.Lock()
 	defer batch.connection.mutex.Unlock()
 	if batch.connection.sendFailures > 0 {

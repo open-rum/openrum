@@ -13,7 +13,7 @@ import (
 // service does.
 func supervised() (Supervisor, Service, Environment) {
 	service := Service{Name: "web", Kind: KindHost, Command: "sleep", Arguments: []string{"30"}}
-	environment := Environment{values: map[string]string{"CONSOLE_PORT": "4173", "INGEST_PORT": "8081"}}
+	environment := Environment{values: map[string]string{"CONSOLE_PORT": "4173", "OPENRUM_PORT": "8080"}}
 	return Supervisor{}, service, environment
 }
 

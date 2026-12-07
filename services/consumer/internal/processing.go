@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"golang.org/x/sync/singleflight"
 
 	"openrum/internal/event"
 	"openrum/internal/processing"
@@ -40,6 +41,7 @@ type CachedProcessingSettingsProvider struct {
 	repository projectProcessingRepository
 	ttl        time.Duration
 	now        func() time.Time
+	loads      singleflight.Group
 	mutex      sync.RWMutex
 	entries    map[uuid.UUID]cachedProcessingSettings
 }
@@ -68,18 +70,26 @@ func (provider *CachedProcessingSettingsProvider) Get(
 	if ok && now.Before(entry.expiresAt) {
 		return entry.compiled, nil
 	}
-	settings, err := provider.repository.Get(ctx, projectID)
+	// All workers miss the same entry when it expires; one of them reloads it
+	// and the rest share the answer instead of each querying PostgreSQL.
+	loaded, err, _ := provider.loads.Do(projectID.String(), func() (any, error) {
+		settings, err := provider.repository.Get(ctx, projectID)
+		if err != nil {
+			return nil, err
+		}
+		compiled, err := processing.Compile(settings)
+		if err != nil {
+			return nil, err
+		}
+		provider.mutex.Lock()
+		provider.entries[projectID] = cachedProcessingSettings{compiled: compiled, expiresAt: now.Add(provider.ttl)}
+		provider.mutex.Unlock()
+		return compiled, nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	compiled, err := processing.Compile(settings)
-	if err != nil {
-		return nil, err
-	}
-	provider.mutex.Lock()
-	provider.entries[projectID] = cachedProcessingSettings{compiled: compiled, expiresAt: now.Add(provider.ttl)}
-	provider.mutex.Unlock()
-	return compiled, nil
+	return loaded.(*processing.Compiled), nil
 }
 
 // applyProcessingRules rewrites each event in place.

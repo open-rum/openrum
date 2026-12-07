@@ -24,6 +24,10 @@ type Metrics struct {
 	insertRows      prometheus.Histogram
 	insertDuration  prometheus.Histogram
 	storageWritable prometheus.Gauge
+	flushes         *prometheus.CounterVec
+	flushProducers  prometheus.Histogram
+	sideEffects     *prometheus.HistogramVec
+	messageGroups   prometheus.Histogram
 	// inactiveProjectEvents counts queued events dropped because their Project is
 	// deleting or stopped, so a deletion never blocks the shared pipeline.
 	inactiveProjectEvents prometheus.Counter
@@ -82,7 +86,7 @@ func NewMetrics(registerer interface {
 	}, []string{"outcome"})
 	insertRows := prometheus.NewHistogram(prometheus.HistogramOpts{
 		Namespace: "openrum", Subsystem: "consumer", Name: "clickhouse_batch_rows", Help: "Rows per ClickHouse insert batch.",
-		Buckets: []float64{1, 5, 10, 25, 50, 100, 250, 500, 1_000},
+		Buckets: []float64{1, 5, 10, 25, 50, 100, 250, 500, 1_000, 2_500, 5_000, 10_000},
 	})
 	insertDuration := prometheus.NewHistogram(prometheus.HistogramOpts{
 		Namespace: "openrum", Subsystem: "consumer", Name: "clickhouse_insert_duration_seconds", Help: "ClickHouse insert duration including retry.",
@@ -94,18 +98,40 @@ func NewMetrics(registerer interface {
 		ConstLabels: prometheus.Labels{"backend": "clickhouse"},
 	})
 	storageWritable.Set(-1)
+	// Why each batch was sent and how many producers it answered; together with
+	// clickhouse_batch_rows these show whether batches fill or merely time out.
+	flushes := prometheus.NewCounterVec(prometheus.CounterOpts{
+		Namespace: "openrum", Subsystem: "consumer", Name: "clickhouse_flushes_total",
+		Help: "ClickHouse batches sent, by bounded trigger (rows, bytes, producers, timer, close).",
+	}, []string{"reason"})
+	flushProducers := prometheus.NewHistogram(prometheus.HistogramOpts{
+		Namespace: "openrum", Subsystem: "consumer", Name: "clickhouse_flush_producers",
+		Help:    "Worker requests answered by one ClickHouse batch.",
+		Buckets: []float64{1, 2, 4, 8, 12, 16, 24, 32, 64},
+	})
+	sideEffects := prometheus.NewHistogramVec(prometheus.HistogramOpts{
+		Namespace: "openrum", Subsystem: "consumer", Name: "clickhouse_side_effect_duration_seconds",
+		Help:    "Accepted-usage and queryable notification time after a batch is durable, by whether the queue was full.",
+		Buckets: []float64{0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5},
+	}, []string{"mode"})
+	messageGroups := prometheus.NewHistogram(prometheus.HistogramOpts{
+		Namespace: "openrum", Subsystem: "consumer", Name: "message_group_size",
+		Help:    "Kafka messages a worker combined into one ClickHouse write.",
+		Buckets: []float64{1, 2, 5, 10, 25, 50, 100, 250, 500, 1_000},
+	})
 	inactiveProjectEvents := prometheus.NewCounter(prometheus.CounterOpts{
 		Namespace: "openrum", Subsystem: "consumer", Name: "inactive_project_events_total",
 		Help: "Queued events dropped because their Project is deleting or stopped.",
 	})
-	if err := registerer.Register(messages, events, deadLetters, filtered, rewritten, kafkaLag, kafkaHeadroom, dataFreshness, processingTime, insertBatches, insertRows, insertDuration, storageWritable, inactiveProjectEvents); err != nil {
+	if err := registerer.Register(messages, events, deadLetters, filtered, rewritten, kafkaLag, kafkaHeadroom, dataFreshness, processingTime, insertBatches, insertRows, insertDuration, storageWritable, flushes, flushProducers, sideEffects, messageGroups, inactiveProjectEvents); err != nil {
 		return nil, err
 	}
 	return &Metrics{
 		messages: messages, events: events, deadLetters: deadLetters, filtered: filtered, rewritten: rewritten,
 		kafkaLag: kafkaLag, kafkaHeadroom: kafkaHeadroom, kafkaRetention: kafkaRetention, dataFreshness: dataFreshness,
 		processingTime: processingTime, insertBatches: insertBatches, insertRows: insertRows, insertDuration: insertDuration,
-		storageWritable: storageWritable, inactiveProjectEvents: inactiveProjectEvents,
+		storageWritable: storageWritable, flushes: flushes, flushProducers: flushProducers, sideEffects: sideEffects,
+		messageGroups: messageGroups, inactiveProjectEvents: inactiveProjectEvents,
 	}, nil
 }
 
@@ -172,4 +198,26 @@ func boundedCanonicalEventType(value event.EventType) string {
 	default:
 		return "unknown"
 	}
+}
+
+func (metrics *Metrics) ObserveClickHouseFlush(reason string, producers int) {
+	switch reason {
+	case flushReasonRows, flushReasonBytes, flushReasonProducers, flushReasonTimer, flushReasonClose:
+	default:
+		reason = "other"
+	}
+	metrics.flushes.WithLabelValues(reason).Inc()
+	metrics.flushProducers.Observe(float64(producers))
+}
+
+func (metrics *Metrics) ObserveClickHouseSideEffects(duration time.Duration, synchronous bool) {
+	mode := "async"
+	if synchronous {
+		mode = "sync"
+	}
+	metrics.sideEffects.WithLabelValues(mode).Observe(duration.Seconds())
+}
+
+func (metrics *Metrics) observeMessageGroup(messages int) {
+	metrics.messageGroups.Observe(float64(messages))
 }

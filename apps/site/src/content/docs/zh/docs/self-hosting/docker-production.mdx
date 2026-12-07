@@ -6,7 +6,7 @@ appliesTo: Alpha
 
 import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starlight/components";
 
-这条路径在**一台 Linux 服务器**上运行 OpenRUM 和四个数据服务。它与本地开发使用的 Compose 配置分离：不生成演示数据，使用 `APP_ENV=production`，在目标机本地自动生成高强度随机密钥，不开放数据库端口，并默认由 Caddy 自动配置 HTTPS。需要多节点应用服务或计划扩容时，[Kubernetes / Helm](/zh/docs/getting-started/production-deployment/) 仍是推荐路径。
+这条路径在**一台 Linux 服务器**上运行 OpenRUM 和四个数据服务。它与本地开发使用的 Compose 配置分离：不生成演示数据，使用 `APP_ENV=production`，在目标机本地自动生成高强度随机密钥，不开放数据库端口，并默认由 Caddy 自动配置 HTTPS。需要多节点高可用或按服务独立扩缩容时，请选择 [Kubernetes / Helm](/zh/docs/getting-started/production-deployment/) 路径。
 
 <Aside type="caution" title="单一故障点，不是高可用">
   Docker
@@ -18,7 +18,7 @@ import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starli
 
 1. ## 准备服务器和域名
 
-   准备一台安装好 Docker Engine 与 Compose v2 的 Linux 服务器。整套生产 Compose 会同时运行 PostgreSQL、ClickHouse（默认保留内嵌 Keeper 以兼容存量升级，新装可选 `openrum-standalone.xml` 关闭 Keeper）、Kafka、Redis、**1 个 All-in-One 应用容器 `openrum`**（`/app/openrum-server`）与 Caddy，建议起步规格至少 **4 vCPU、8 GB 内存与独立 SSD**；实际规格请结合预期事件量和保留期按[容量规划](/zh/docs/self-hosting/capacity/)评估，不要把起步参考当成容量保证。
+   准备一台安装好 Docker Engine 与 Compose v2 的 Linux 服务器。整套生产 Compose 会同时运行 PostgreSQL、ClickHouse（默认保留内嵌 Keeper 以兼容存量升级，新装可选 `openrum-standalone.xml` 关闭 Keeper）、Kafka、Redis、**1 个统一应用容器 `openrum`**（将 5 个应用服务合为单应用进程 `/app/openrum-server`）与 Caddy，建议起步规格至少 **4 vCPU、8 GB 内存与独立 SSD**；实际规格请结合预期事件量和保留期按[容量规划](/zh/docs/self-hosting/capacity/)评估，不要把起步参考当成容量保证。
 
    将公网域名解析到服务器，开放入站 TCP `80`/`443` 与 UDP `443` 供 Caddy 自动签发和续期证书。限制 SSH 访问，并提前准备好加密的异机备份位置。
 
@@ -109,6 +109,8 @@ import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starli
    创建管理员后，向导会直接提供可选的 SMTP 邮件和 Source Map 对象存储配置入口——因为 `./init.sh` 已在 `.env.production` 中生成 `OPENRUM_MASTER_KEY`，无需再额外开启环境变量开关。你也可以先跳过，日后在 **系统设置** 中按需补配。
 
    随后创建项目、放行应用 Origin、使用 DSN 接入 SDK，并在 Console 确认一条测试事件。生产配置**没有**演示账号或自动生成的测试数据。
+
+   通过 npm 打包 `@openrum/browser` 的应用仅访问 `/ingest/*`（以及可选的 `/api/v1/sdk/config`），完全不需要 `/sdk/*`。如果高流量生产站点使用自托管 `<script>` 标签直引 `/sdk/browser/<版本>/openrum.min.js`，建议按[前置已有反向代理](/zh/docs/self-hosting/reverse-proxy/)在 `/sdk/*` 前开启 CDN 加速与边缘缓存（服务端返回 `Cache-Control: public, max-age=31536000, immutable`）。
 
    接入真实流量前，请逐项核对[生产上线前检查清单](/zh/docs/self-hosting/go-live-checklist/)，并在替换服务器上完成[备份与恢复演练](/zh/docs/self-hosting/docker-operations/)。
 

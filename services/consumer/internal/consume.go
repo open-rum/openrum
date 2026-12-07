@@ -56,6 +56,23 @@ type Consumer struct {
 	filters     FilterSettingsProvider
 	processing  ProcessingSettingsProvider
 	capture     APICaptureSettingsProvider
+	batchRows   int
+	batchLinger time.Duration
+}
+
+// maxGroupMessages bounds one worker group even when its messages carry no
+// storable rows (all dead-lettered or filtered), which never reach batchRows.
+const maxGroupMessages = 1_000
+
+// preparedMessage is one fetched Kafka message after normalization, filtering,
+// rewriting and retention, waiting to be written and committed with its group.
+type preparedMessage struct {
+	message     kafka.Message
+	fetchedAt   time.Time
+	ready       bool
+	events      []event.CanonicalEvent
+	filteredOut []event.CanonicalEvent
+	deadLetters []DeadLetter
 }
 
 type ConsumerOption func(*Consumer)
@@ -91,6 +108,18 @@ func WithProcessingRules(provider ProcessingSettingsProvider) ConsumerOption {
 // feature can never store one.
 func WithAPICapture(provider APICaptureSettingsProvider) ConsumerOption {
 	return func(consumer *Consumer) { consumer.capture = provider }
+}
+
+// WithMessageBatching lets a worker combine consecutive Kafka messages into one
+// ClickHouse write. After the first message it keeps fetching for at most
+// linger, or until rows storable events are gathered, then writes the group
+// once and commits it once. Rows below 2 or a zero linger keep the
+// one-message-at-a-time behaviour.
+func WithMessageBatching(rows int, linger time.Duration) ConsumerOption {
+	return func(consumer *Consumer) {
+		consumer.batchRows = rows
+		consumer.batchLinger = linger
+	}
 }
 
 func NewConsumer(source MessageSource, events EventSink, deadLetters DeadLetterSink, options ...ConsumerOption) *Consumer {
@@ -131,14 +160,18 @@ func (consumer *Consumer) Run(ctx context.Context) error {
 			continue
 		}
 		fetchBackoff = 100 * time.Millisecond
+		group := consumer.gather(ctx, message)
 		backoff := 100 * time.Millisecond
 		for {
 			if consumer.metrics != nil {
 				// Keep lag and retention headroom moving while one uncommitted
-				// message is blocked on ClickHouse rather than only when fetched.
-				consumer.metrics.observeFetched(message.Time)
+				// group is blocked on ClickHouse rather than only when fetched.
+				consumer.metrics.observeFetched(group[0].message.Time)
 			}
-			err = consumer.processMessage(ctx, message)
+			// A failed group is retried whole, in the same order and with the
+			// events already prepared, so the ClickHouse deduplication token
+			// matches and no offset moves until every message is durable.
+			err = consumer.processGroup(ctx, group)
 			if err == nil {
 				break
 			}
@@ -158,16 +191,107 @@ func (consumer *Consumer) ConsumeOne(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("fetch Kafka message: %w", err)
 	}
-	return consumer.processMessage(ctx, message)
+	return consumer.processGroup(ctx, []*preparedMessage{{message: message, fetchedAt: time.Now()}})
 }
 
-func (consumer *Consumer) processMessage(ctx context.Context, message kafka.Message) error {
-	started := time.Now()
-	if consumer.metrics != nil {
-		consumer.metrics.observeFetched(message.Time)
+// gather starts a group with first and keeps fetching until the group holds
+// batchRows storable events, the linger window ends, or a message cannot be
+// prepared yet. kafka-go keeps a message whose fetch was cut short by the
+// linger deadline queued for the next call, so ending the window loses nothing.
+func (consumer *Consumer) gather(ctx context.Context, first kafka.Message) []*preparedMessage {
+	group := []*preparedMessage{{message: first, fetchedAt: time.Now()}}
+	if consumer.batchRows < 2 || consumer.batchLinger <= 0 {
+		return group
 	}
+	if consumer.prepare(ctx, group[0]) != nil {
+		return group
+	}
+	rows := len(group[0].events)
+	lingerCtx, cancel := context.WithTimeout(ctx, consumer.batchLinger)
+	defer cancel()
+	for rows < consumer.batchRows && len(group) < maxGroupMessages {
+		message, err := consumer.source.FetchMessage(lingerCtx)
+		if err != nil {
+			// Linger expired, shutdown, or a fetch failure the next Run
+			// iteration retries with backoff.
+			break
+		}
+		current := &preparedMessage{message: message, fetchedAt: time.Now()}
+		group = append(group, current)
+		if consumer.metrics != nil {
+			consumer.metrics.observeFetched(message.Time)
+		}
+		if consumer.prepare(ctx, current) != nil {
+			// Write what is ready behind it first; processGroup retries this one.
+			break
+		}
+		rows += len(current.events)
+	}
+	return group
+}
+
+// processGroup writes every storable event of the group in one call, then
+// rejected usage and dead letters, and commits the group's offsets last. It
+// returns before committing on any failure, so the group is redelivered or
+// retried and never lost.
+func (consumer *Consumer) processGroup(ctx context.Context, group []*preparedMessage) error {
+	rows := 0
+	for _, current := range group {
+		if !current.ready {
+			if err := consumer.prepare(ctx, current); err != nil {
+				return err
+			}
+		}
+		rows += len(current.events)
+	}
+	if rows > 0 {
+		events := make([]event.CanonicalEvent, 0, rows)
+		for _, current := range group {
+			events = append(events, current.events...)
+		}
+		if err := consumer.events.WriteEvents(ctx, events); err != nil {
+			for _, current := range group {
+				consumer.recordUsage(ctx, current.message, current.events, "failed", "storage_failed")
+			}
+			return fmt.Errorf("write canonical events: %w", err)
+		}
+	}
+	var deadLetters []DeadLetter
+	for _, current := range group {
+		if len(current.filteredOut) > 0 {
+			consumer.recordUsage(ctx, current.message, current.filteredOut, "rejected", "other")
+		}
+		deadLetters = append(deadLetters, current.deadLetters...)
+	}
+	if len(deadLetters) > 0 {
+		if err := consumer.deadLetters.WriteDeadLetters(ctx, deadLetters); err != nil {
+			return fmt.Errorf("write dead letters: %w", err)
+		}
+	}
+	messages := make([]kafka.Message, 0, len(group))
+	for _, current := range group {
+		messages = append(messages, current.message)
+	}
+	// kafka-go commits the highest offset per partition among these.
+	if err := consumer.source.CommitMessages(ctx, messages...); err != nil {
+		return fmt.Errorf("commit Kafka message: %w", err)
+	}
+	if consumer.metrics != nil {
+		consumer.metrics.observeMessageGroup(len(group))
+		for _, current := range group {
+			consumer.metrics.observeProcessed(current.events, current.deadLetters, current.fetchedAt)
+		}
+	}
+	return nil
+}
+
+// prepare turns one Kafka message into the events to store, the events
+// filtered out and the dead letters to publish. It has no side effects outside
+// current, so a message that fails here can be prepared again later.
+func (consumer *Consumer) prepare(ctx context.Context, current *preparedMessage) error {
+	message := current.message
 	normalized, failures, normalizeErr := event.NormalizeQueuedEnvelope(message.Value)
-	deadLetters := make([]DeadLetter, 0, max(1, len(failures)))
+	deadLetters := make([]DeadLetter, 0, len(failures))
 	if normalizeErr != nil {
 		deadLetters = append(deadLetters, consumer.deadLetter(message, "INVALID_ENVELOPE", ""))
 	} else {
@@ -238,25 +362,11 @@ func (consumer *Consumer) processMessage(ctx context.Context, message kafka.Mess
 			return fmt.Errorf("apply event retention: %w", err)
 		}
 		enrichErrorEvents(normalized, consumer.fingerprint)
-		if err := consumer.events.WriteEvents(ctx, normalized); err != nil {
-			consumer.recordUsage(ctx, message, normalized, "failed", "storage_failed")
-			return fmt.Errorf("write canonical events: %w", err)
-		}
 	}
-	if len(filteredOut) > 0 {
-		consumer.recordUsage(ctx, message, filteredOut, "rejected", "other")
-	}
-	if len(deadLetters) > 0 {
-		if err := consumer.deadLetters.WriteDeadLetters(ctx, deadLetters); err != nil {
-			return fmt.Errorf("write dead letters: %w", err)
-		}
-	}
-	if err := consumer.source.CommitMessages(ctx, message); err != nil {
-		return fmt.Errorf("commit Kafka message: %w", err)
-	}
-	if consumer.metrics != nil {
-		consumer.metrics.observeProcessed(normalized, deadLetters, started)
-	}
+	current.events = normalized
+	current.filteredOut = filteredOut
+	current.deadLetters = deadLetters
+	current.ready = true
 	return nil
 }
 

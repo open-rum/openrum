@@ -1,0 +1,435 @@
+---
+import { ArrowRight } from "lucide-astro";
+import report from "../../../../../docs/benchmarks/results/2026-12-06/single-host-8c16g-stepped.json";
+
+interface Props {
+  zh: boolean;
+  docs: string;
+}
+
+const { zh, docs } = Astro.props;
+
+// Everything shown here is derived from the published stepped run at build time.
+const PV_EVENTS = 30;
+const GiB = 1024 ** 3;
+const ramMiB = report.docker.ramBytes / 1024 ** 2;
+const ramGiB = (report.docker.ramBytes / GiB).toFixed(1);
+const cpus = report.docker.vcpus; // cspell:disable-line
+const shape = `${cpus}C${Math.round(report.docker.ramBytes / GiB)}G`;
+const zeroCap = report.highestPassingTargetEPSWithZeroFirstBacklog;
+const first = report.tiers[0];
+const flush = first.configuration.processEnvironment.OPENRUM_CONSUMER_FLUSH_INTERVAL.replace(
+  /(\d)ms$/,
+  "$1 ms",
+);
+const noOOM = report.tiers.every((tier) => tier.oomKilledContainers.length === 0);
+const bytesPerEvent =
+  report.tiers.reduce((sum, t) => sum + t.ingest.summary.metrics.data_sent.count / t.accepted, 0) /
+  report.tiers.length;
+
+const copy = zh
+  ? {
+      title: "性能基准",
+      lead: `单机模式 · 统一应用容器，${shape} 全程 0 丢数，`,
+      more: "查看完整基准测试",
+      tabsLabel: "压测档位",
+      status: ["轻松", "零积压", "近稳态", "洪峰"],
+      sustained: "持续写入",
+      chip: {
+        zero: "零积压",
+        cap: "零积压上限",
+        backlog: (n: string) => `短暂积压 ${n}`,
+        surge: "洪峰 · 仍 0 丢数",
+      },
+      dayPrefix: "≈ ",
+      daySuffix: "事件/天",
+      gbPrefix: "约 ",
+      gbSuffix: " GB 数据",
+      pvSuffix: " 万 PV",
+      dayTipLabel: "换算口径",
+      dayTip: `数据量按压测实测原始 HTTP JSON 流量折算（单条约 ${Math.round(bytesPerEvent)} B），PV 按每 PV 约 ${PV_EVENTS} 条事件估算。`,
+      loss: "丢数",
+      catchup: "积压追平",
+      catchupTip:
+        "压测停止后，Kafka 缓冲队列中剩余事件全部落盘至 ClickHouse 可查所需的时间；越接近 0 秒，说明实时入库无积压。",
+      chartHead: `P95 延迟 · ${first.targetQPS} QPS 并发查询`,
+      chartAria: (ip: string, qp: string) =>
+        `${tierNames} events/s 四档的 Ingest P95 分别为 ${ip} ms，Query P95 分别为 ${qp} ms。`,
+      zone: "零积压",
+      catchupAxis: "追平",
+      memTitle: "全栈内存峰值",
+      memShared: `共享 ${ramGiB} GiB`,
+      memUsedPrefix: "仅用 ",
+      memUsedSuffix: "",
+      mean: "均值",
+      peak: "峰值",
+      cpuTitle: "容器 CPU 均值 / 峰值",
+      note: [
+        `${report.hostChip} · Docker ${cpus} vCPU / ${ramGiB} GiB`,
+        `flush ${flush} · 每档 ${first.durationSeconds} s`,
+        `合成负载，非生产认证 · ${report.date}`,
+      ],
+    }
+  : {
+      title: "Benchmarks",
+      lead: `Single-host · unified app container, ${shape} with zero events lost throughout.`,
+      more: "See the full benchmark",
+      tabsLabel: "Load tier",
+      status: ["Easy", "Zero backlog", "Near-steady", "Surge"],
+      sustained: "Sustained ingest",
+      chip: {
+        zero: "Zero backlog",
+        cap: "Zero-backlog ceiling",
+        backlog: (n: string) => `Brief backlog ${n}`,
+        surge: "Surge · still 0 lost",
+      },
+      dayPrefix: "≈ ",
+      daySuffix: " events/day",
+      gbPrefix: "~",
+      gbSuffix: " GB raw",
+      pvSuffix: "M PVs",
+      dayTipLabel: "How these are estimated",
+      dayTip: `Volume uses the raw HTTP JSON measured during the run (~${Math.round(bytesPerEvent)} B per event); page views assume ~${PV_EVENTS} events each.`,
+      loss: "Lost",
+      catchup: "Catch-up",
+      catchupTip:
+        "Time after load stops for the events still buffered in Kafka to become queryable in ClickHouse. The closer to 0 s, the closer ingest runs to real time.",
+      chartHead: `P95 latency · ${first.targetQPS} QPS concurrent queries`,
+      chartAria: (ip: string, qp: string) =>
+        `Ingest P95 at ${tierNames} events/s is ${ip} ms; Query P95 is ${qp} ms.`,
+      zone: "Zero backlog",
+      catchupAxis: "Catch-up",
+      memTitle: "Memory peak",
+      memShared: `of ${ramGiB} GiB shared`,
+      memUsedPrefix: "",
+      memUsedSuffix: " used",
+      mean: "Avg",
+      peak: "Peak",
+      cpuTitle: "Container CPU avg / peak",
+      note: [
+        `${report.hostChip} · Docker ${cpus} vCPU / ${ramGiB} GiB`,
+        `flush ${flush} · ${first.durationSeconds} s per tier`,
+        `Synthetic load, not a production certification · ${report.date}`,
+      ],
+    };
+
+const tierNames = report.tiers.map((t) => `${t.targetEPS / 1000}k`).join(zh ? "、" : ", ");
+const grouped = (n: number) => n.toLocaleString("en-US");
+const ms = (v: number) => v.toFixed(1);
+const seconds = (v: number) => (v < 1 ? v.toFixed(2) : v.toFixed(1));
+const last = report.tiers.length - 1;
+
+const tiers = report.tiers.map((t, i) => {
+  const daily = t.targetEPS * 86400;
+  const bytes = t.ingest.summary.metrics.data_sent.count / t.accepted;
+  const pv = daily / PV_EVENTS;
+  const chip =
+    t.firstBacklog === 0
+      ? t.targetEPS === zeroCap
+        ? copy.chip.cap
+        : copy.chip.zero
+      : i === last
+        ? copy.chip.surge
+        : copy.chip.backlog(grouped(t.firstBacklog));
+  const r = t.resources;
+  const res = (k: "clickhouse" | "kafka" | "openrum") => [
+    r[k].cpuPercent.mean,
+    r[k].cpuPercent.peak,
+    r[k].memoryMiB.mean,
+    r[k].memoryMiB.peak,
+  ];
+  return {
+    eps: t.targetEPS,
+    // Chinese counts days in 亿 and PVs in 万; English in M/B and M.
+    day: zh
+      ? (daily / 1e8).toPrecision(3)
+      : daily >= 1e9
+        ? (daily / 1e9).toPrecision(3)
+        : (daily / 1e6).toPrecision(3),
+    dayUnit: zh ? " 亿" : daily >= 1e9 ? "B" : "M",
+    gb: Math.round((daily * bytes) / 1e9).toString(),
+    pv: zh ? grouped(Math.round(pv / 1e6) * 100) : Math.round(pv / 1e6).toString(),
+    chip,
+    ok: t.firstBacklog === 0 || i === last,
+    lost: grouped(t.lost),
+    ip: t.ingest.latencyMs.p95,
+    qp: t.query.latencyMs.p95,
+    cu: seconds(t.catchupSeconds),
+    R: { ch: res("clickhouse"), kf: res("kafka"), or: res("openrum") },
+  };
+});
+
+const selected = tiers.findIndex((t) => t.eps === zeroCap);
+const initial = tiers[selected];
+const memPeak = (t: (typeof tiers)[number]) => t.R.ch[3] + t.R.kf[3] + t.R.or[3];
+const cpuMax = cpus * 100;
+const chartAria = copy.chartAria(
+  tiers.map((t) => ms(t.ip)).join(zh ? "、" : ", "),
+  tiers.map((t) => ms(t.qp)).join(zh ? "、" : ", "),
+);
+const state = {
+  tiers,
+  ramMiB,
+  cpuMax,
+  zeroCap,
+  selected,
+  zone: copy.zone,
+  catchupAxis: copy.catchupAxis,
+};
+const tipIcon = `<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.6"/><path d="M6.3 6.2a1.8 1.8 0 0 1 3.5.5c0 1.2-1.8 1.5-1.8 2.5"/><circle cx="8" cy="11.6" r="0.4" fill="currentColor"/></svg>`;
+const gib = (mib: number) => (mib / 1024).toFixed(2);
+const resources = [
+  {
+    key: "ch",
+    name: "ClickHouse",
+    peak: gib(initial.R.ch[3]),
+    mean: gib(initial.R.ch[2]),
+    unit: "GiB",
+  },
+  {
+    key: "kf",
+    name: "Kafka",
+    peak: Math.round(initial.R.kf[3]).toString(),
+    mean: Math.round(initial.R.kf[2]).toString(),
+    unit: "MiB",
+  },
+  {
+    key: "or",
+    name: "openrum",
+    peak: initial.R.or[3].toFixed(1),
+    mean: initial.R.or[2].toFixed(1),
+    unit: "MiB",
+  },
+];
+const cpuRows = ["or", "ch", "kf"].map((key) => {
+  const r = initial.R[key as "or" | "ch" | "kf"];
+  return {
+    key,
+    name: resources.find((x) => x.key === key)!.name,
+    mean: r[0].toFixed(1),
+    peak: r[1].toFixed(1),
+  };
+});
+const scale = [0, 0.25, 0.5, 0.75, 1].map((f) => `${Math.round(cpuMax * f)}%`);
+---
+
+<section
+  class="lp-section lp-bench"
+  id="benchmark"
+  aria-labelledby="lp-bench-title"
+  data-bench-root
+  data-state={JSON.stringify(state)}
+>
+  <div class="lp-wrap">
+    <div class="lp-bench-head-wrap">
+      <h2 id="lp-bench-title" class="lp-title">{copy.title}</h2>
+      <p class="lp-sub lp-bento-lead">
+        {copy.lead}
+        <a class="lp-bento-more" href={`${docs}/reference/benchmarks/`}
+          >{copy.more}<ArrowRight size={15} aria-hidden="true" /></a
+        >
+      </p>
+    </div>
+
+    <div class="lp-tabs" role="tablist" aria-label={copy.tabsLabel}>
+      <span class="lp-tabs-indicator" aria-hidden="true"></span>
+      {
+        tiers.map((t, i) => (
+          <button
+            type="button"
+            role="tab"
+            id={`lp-bench-tab-${i}`}
+            aria-controls="lp-bench-card"
+            aria-selected={i === selected ? "true" : "false"}
+            tabindex={i === selected ? 0 : -1}
+          >
+            <span>
+              {t.eps / 1000}k<small>/s</small>
+            </span>
+            <em>{copy.status[i]}</em>
+          </button>
+        ))
+      }
+    </div>
+
+    <div
+      class="lp-bento-card lp-reveal"
+      id="lp-bench-card"
+      role="tabpanel"
+      aria-labelledby={`lp-bench-tab-${selected}`}
+    >
+      <div class="lp-bench-panel">
+        <div class="lp-bench-cell lp-bench-readout">
+          <div class="lp-bench-head">
+            <span>{copy.sustained}</span>
+            <span class="lp-bench-chip" data-tone={initial.ok ? "ok" : ""} data-bench="chip"
+              ><i></i><span data-bench="chipText">{initial.chip}</span></span
+            >
+          </div>
+          <div class="lp-bench-hero">
+            <p class="lp-bench-big" aria-live="polite">
+              <span data-bench="eps">{grouped(initial.eps)}</span><small>/s</small>
+            </p>
+            <p class="lp-bench-day">
+              <span
+                >{copy.dayPrefix}<b data-bench="day">{initial.day}</b><span data-bench="dayUnit"
+                  >{initial.dayUnit}</span
+                >{copy.daySuffix}</span
+              >
+              <span>{copy.gbPrefix}<b data-bench="gb">{initial.gb}</b>{copy.gbSuffix}</span>
+              <span
+                >~<b data-bench="pv">{initial.pv}</b>{copy.pvSuffix}<button
+                  type="button"
+                  class="lp-bench-term is-icon"
+                  aria-label={copy.dayTipLabel}
+                  aria-describedby="lp-bench-tip-day"
+                  set:html={tipIcon}
+                /></span
+              >
+              <span class="lp-bench-tip" role="tooltip" id="lp-bench-tip-day">{copy.dayTip}</span>
+            </p>
+          </div>
+          <dl class="lp-bench-kpis">
+            <div class="is-loss">
+              <dt>{copy.loss}</dt>
+              <dd><span data-bench="loss">{initial.lost}</span></dd>
+            </div>
+            <div>
+              <dt>
+                <button type="button" class="lp-bench-term" aria-describedby="lp-bench-tip-cu"
+                  >{copy.catchup}<Fragment set:html={tipIcon} /></button
+                ><span class="lp-bench-tip" role="tooltip" id="lp-bench-tip-cu"
+                  >{copy.catchupTip}</span
+                >
+              </dt>
+              <dd><span data-bench="cu">{initial.cu}</span><small>s</small></dd>
+            </div>
+            <div class="is-query">
+              <dt>Query P95</dt>
+              <dd><span data-bench="qp">{ms(initial.qp)}</span><small>ms</small></dd>
+            </div>
+          </dl>
+        </div>
+
+        <div class="lp-bench-cell lp-bench-chart">
+          <div class="lp-bench-chart-head">
+            <span>{copy.chartHead}</span>
+            <div class="lp-bench-legend" aria-hidden="true">
+              <span class="is-ingest"><i></i>Ingest</span>
+              <span class="is-query"><i></i>Query</span>
+            </div>
+          </div>
+          <svg class="lp-bench-svg" data-bench="svg" role="img" aria-label={chartAria}></svg>
+        </div>
+
+        <div class="lp-bench-res">
+          <div class="lp-bench-cell lp-bench-pane">
+            <div class="lp-bench-pane-head">
+              <h3>{copy.memTitle}<span>{copy.memShared}</span></h3>
+              <span
+                >{copy.memUsedPrefix}<b
+                  ><span data-bench="share">{((memPeak(initial) / ramMiB) * 100).toFixed(1)}</span
+                  >%</b
+                >{copy.memUsedSuffix}</span
+              >
+            </div>
+            <div class="lp-bench-mem">
+              <div class="lp-bench-ring">
+                <svg viewBox="0 0 148 148" aria-hidden="true">
+                  <circle class="ticks" cx="74" cy="74" r="70"></circle>
+                  <circle class="track" cx="74" cy="74" r="60"></circle>
+                  <g transform="rotate(-90 74 74)">
+                    {
+                      resources.map(({ key }) => (
+                        <circle
+                          class={`arc ${key}`}
+                          data-bench={`a-${key}`}
+                          cx="74"
+                          cy="74"
+                          r="60"
+                        />
+                      ))
+                    }
+                  </g>
+                </svg>
+                <div class="lp-bench-ring-c">
+                  <strong data-bench="tot">{gib(memPeak(initial))}</strong>
+                  <span>/ {ramGiB} GiB</span>
+                  {
+                    noOOM ? (
+                      <span class="lp-bench-ok">
+                        <i />0 OOM
+                      </span>
+                    ) : null
+                  }
+                </div>
+              </div>
+              <dl class="lp-bench-legend-list">
+                {
+                  resources.map(({ key, name, peak, mean, unit }) => (
+                    <div class={key}>
+                      <dt>
+                        <i />
+                        {name}
+                      </dt>
+                      <dd>
+                        <span data-bench={`${key}m`}>{peak}</span>
+                        <small>{unit}</small>
+                      </dd>
+                      <dd class="lp-bench-mean">
+                        {copy.mean} <span data-bench={`${key}mm`}>{mean}</span> {unit}
+                      </dd>
+                    </div>
+                  ))
+                }
+              </dl>
+            </div>
+          </div>
+          <div class="lp-bench-cell lp-bench-pane">
+            <div class="lp-bench-pane-head">
+              <h3>{copy.cpuTitle}<span>{cpus} vCPU</span></h3>
+              <span class="lp-bench-cpu-key" aria-hidden="true"
+                ><span><i></i>{copy.mean}</span><span class="pk"><i></i>{copy.peak}</span></span
+              >
+            </div>
+            <dl class="lp-bench-cpu">
+              {
+                cpuRows.map(({ key, name, mean, peak }) => (
+                  <div class={key}>
+                    <dt>
+                      <i />
+                      {name}
+                    </dt>
+                    <dd class="lp-bench-cpu-v">
+                      <b>
+                        <span data-bench={`${key}c`}>{mean}</span>%
+                      </b>{" "}
+                      / <span data-bench={`${key}cp`}>{peak}</span>%
+                    </dd>
+                    <dd class="lp-bench-bar" aria-hidden="true">
+                      <s data-bench={`p-${key}`} />
+                      <b data-bench={`m-${key}`} />
+                    </dd>
+                  </div>
+                ))
+              }
+            </dl>
+            <div class="lp-bench-scale" aria-hidden="true">
+              {scale.map((label) => <span>{label}</span>)}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <p class="lp-footnote lp-bench-note">
+      {copy.note.map((line) => <span>{line}</span>)}
+    </p>
+  </div>
+</section>
+
+<script>
+  import { initBenchmark } from "./benchmark";
+
+  document.querySelectorAll<HTMLElement>("[data-bench-root]").forEach(initBenchmark);
+</script>

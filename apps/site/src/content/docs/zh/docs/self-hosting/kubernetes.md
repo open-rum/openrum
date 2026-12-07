@@ -128,11 +128,11 @@ Ingress 暴露一个域名和四条前缀规则，按匹配精确度排列如下
 | 路径 | 服务 |
 | --- | --- |
 | `/api` | `api` |
-| `/sdk` | `api`（带版本号的 Browser SDK 脚本） |
+| `/sdk` | `api`（带版本号的 Browser SDK 脚本，仅 `<script>` 标签直引需要） |
 | `/ingest` | `ingest` |
 | `/` | `web`（Console） |
 
-因此浏览器 SDK 的上报流量会发往 `https://<域名>/ingest`，script 标签接入方式从 `api` 拉取 `/sdk/browser/<版本>/openrum.min.js`，Console 和 SDK 共用 `publicBaseURL` 里的这个源。若 Ingress 之前还有 CDN 或已有反向代理，见[前置已有反向代理](/zh/docs/self-hosting/reverse-proxy/)。
+因此浏览器 SDK 的上报流量会发往 `https://<域名>/ingest`，`<script>` 标签直引方式从 `api` 拉取 `/sdk/browser/<版本>/openrum.min.js`（通过 npm 打包 `@openrum/browser` 时完全不需要 `/sdk/*`），Console 和 SDK 共用 `publicBaseURL` 里的这个源。生产环境若通过自托管 `<script>` 向高流量站点提供 SDK，建议在 `/sdk/*` 前开启 CDN 加速与边缘缓存（服务端返回 `Cache-Control: public, max-age=31536000, immutable`），避免大量 JS 下载直接打到源站。若 Ingress 之前还有 CDN 或已有反向代理，见[前置已有反向代理](/zh/docs/self-hosting/reverse-proxy/)。
 
 **TLS 默认没有配置。** `ingress.tls` 是一个空列表，Chart 既不申请也不引用任何证书。请在 ingress 上终止 TLS：用你自己管理的 Secret 填好 `ingress.tls`；如果你使用自动化的证书控制器，在 `ingress.annotations` 下加上签发者注解。在 `appEnv` 为 `production` 时把这一项留空，会得到一个对外宣称 HTTPS 基址、实际却跑在明文监听上的实例。
 

@@ -20,6 +20,25 @@ const zh = Astro.url.pathname.startsWith("/zh/");
   </p>
 </div>
 
+<script is:inline>
+  (() => {
+    const syncScrollableFocus = () => {
+      document
+        .querySelectorAll(".sl-markdown-content table, .docs-diagram--wide, .expressive-code pre")
+        .forEach((node) => {
+          if (node.tagName === "TABLE" && node.closest(".not-content")) return;
+          if (node.scrollWidth > node.clientWidth + 1) {
+            node.setAttribute("tabindex", "0");
+          } else {
+            node.removeAttribute("tabindex");
+          }
+        });
+    };
+    syncScrollableFocus();
+    window.addEventListener("resize", syncScrollableFocus, { passive: true });
+  })();
+</script>
+
 <style>
   .docs-footer-meta {
     display: flex;

@@ -10,7 +10,7 @@ Many production environments already terminate TLS at a company Nginx, Caddy, cl
 
 ## Single-port mode for single-host Docker (recommended)
 
-For single-host Docker Compose deployments, use `production.external-proxy.yml` so your external reverse proxy connects directly to **one upstream** (`http://127.0.0.1:8080`) with no extra proxy container hop. The override disables the bundled Caddy container (`edge`) and binds the All-in-One `openrum` container (which natively serves `/api/`, `/sdk/`, `/ingest/`, and `/`) directly to `127.0.0.1:${OPENRUM_HTTP_PORT:-8080}`.
+For single-host Docker Compose deployments, use `production.external-proxy.yml` so your external reverse proxy connects directly to **one upstream** (`http://127.0.0.1:8080`) with no extra proxy container hop. The override disables the bundled Caddy container (`edge`) and binds the unified app container (`openrum`, which natively serves `/api/`, `/sdk/`, `/ingest/`, and `/`) directly to `127.0.0.1:${OPENRUM_HTTP_PORT:-8080}`.
 
 1. Generate `.env.production` for external proxy mode (pass `--trusted-proxies` with your external proxy / Docker bridge gateway IP, plus any outer Cloudflare or cloud LB CIDRs):
 
@@ -97,7 +97,7 @@ If you route directly to `api`, `ingest`, and `web` (for example in Kubernetes I
 | Path prefix | Upstream | Body limit & timeout notes |
 | --- | --- | --- |
 | `/api/*` | `api:8080` | Allow at least **16 MiB** (`client_max_body_size 16m`) and **120 s** read/send timeout so 8 MiB Source Map multipart uploads succeed |
-| `/sdk/*` | `api:8080` | Serves versioned Browser SDK bundles (`/sdk/browser/<version>/openrum.min.js`) with immutable cache headers |
+| `/sdk/*` | `api:8080` | Only needed for self-hosted `<script>` tag installs (`/sdk/browser/<version>/openrum.min.js`, returns `Cache-Control: public, max-age=31536000, immutable`); apps bundling `@openrum/browser` via npm do not call `/sdk/*` |
 | `/ingest/*` | `ingest:8081` | Browser SDK event intake (`POST /ingest/v1/envelope`); `2m` body cap is ample |
 | `/` | `web:8080` | Console static assets and SPA fallback |
 
@@ -238,7 +238,7 @@ When `APP_ENV=production`:
 ## Cloud SLB / ALB and Cloudflare notes
 
 - **Cloudflare SSL/TLS mode:** use **Full (strict)** with a valid origin certificate (or Cloudflare Origin CA). Avoid **Flexible**, which talks HTTP to the origin and triggers redirect loops or broken HTTPS checks.
-- **Cloudflare / CDN caching:** bypass caching on `/api/*` and `/ingest/*`; `/sdk/*` and fingerprinted Console assets under `/assets/*` are safe to cache.
+- **Cloudflare / CDN caching:** always bypass caching on `/api/*` and `/ingest/*`. Fingerprinted Console assets under `/assets/*` are safe to cache. For `/sdk/*` (used only by self-hosted `<script>` tag installs; apps bundling `@openrum/browser` via npm never call `/sdk/*`), **enable CDN acceleration and edge caching in production** — the endpoint returns `Cache-Control: public, max-age=31536000, immutable` on versioned URLs, keeping high-traffic JS downloads off your origin.
 - **Cloud SLB / ALB timeouts and body limits:** confirm the listener allows at least `16 MiB` request bodies on `/api/*` and an idle/read timeout of at least `120 s` for Source Map multipart uploads.
 - **Never publish backend or database ports on `0.0.0.0`:** `production.external-proxy.yml` binds only `127.0.0.1:8080`; keep PostgreSQL, ClickHouse, Kafka, and Redis on the private `data` network.
 

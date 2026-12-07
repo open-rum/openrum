@@ -34,8 +34,8 @@ func TestRenderAllClickHouseMigrationsAcrossTopologies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(upMigrations) != 14 {
-		t.Fatalf("expected 14 ClickHouse up migrations, got %d", len(upMigrations))
+	if len(upMigrations) != 15 {
+		t.Fatalf("expected 15 ClickHouse up migrations, got %d", len(upMigrations))
 	}
 
 	topologies := []struct {
@@ -81,7 +81,9 @@ func TestRenderAllClickHouseMigrationsAcrossTopologies(t *testing.T) {
 				if err != nil {
 					t.Fatalf("render up %s: %v", m.Name, err)
 				}
-				if statements := splitClickHouseStatements(rendered); len(statements) == 0 {
+				// A migration that only applies to one topology renders to nothing
+				// elsewhere, which the runner records as applied without executing.
+				if statements := splitClickHouseStatements(rendered); len(statements) == 0 && !strings.Contains(m.SQL, "{{- if .Standalone}}") {
 					t.Fatalf("migration %s rendered zero statements", m.Name)
 				}
 				for _, forbidden := range tc.forbidSubstrings {
@@ -118,5 +120,53 @@ func TestRenderAllClickHouseMigrationsAcrossTopologies(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Retried inserts and Kafka redeliveries reuse insert_deduplication_token; on a
+// standalone server only an explicit window makes MergeTree honour it, and
+// every rollup target needs one or aggregates double count.
+func TestStandaloneDeduplicationCoversEveryConsumerWrittenTable(t *testing.T) {
+	upMigrations, err := load(migrations.Files, "clickhouse")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var source Migration
+	for _, m := range upMigrations {
+		if strings.Contains(m.Name, "standalone_insert_deduplication") {
+			source = m
+		}
+	}
+	if source.SQL == "" {
+		t.Fatal("standalone deduplication migration not found")
+	}
+	standalone, err := RenderClickHouseSQL(source.Name, source.SQL, chtopology.Topology{Mode: chtopology.ModeStandalone})
+	if err != nil {
+		t.Fatal(err)
+	}
+	statements := splitClickHouseStatements(standalone)
+	for _, table := range chtopology.AnalyticsBaseTables() {
+		if table == "event_stack_mappings" {
+			continue // written by source map uploads, never through materialized views
+		}
+		want := "ALTER TABLE " + table + " MODIFY SETTING non_replicated_deduplication_window = 1000"
+		found := false
+		for _, statement := range statements {
+			if strings.HasSuffix(statement, want) {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("standalone migration does not set a deduplication window on %s", table)
+		}
+	}
+	for _, topology := range []chtopology.Topology{chtopology.DefaultReplicated(), {Mode: chtopology.ModeShared}} {
+		rendered, err := RenderClickHouseSQL(source.Name, source.SQL, topology)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rendered != "" {
+			t.Fatalf("%s topology rendered %q; replicated engines deduplicate already", topology.Mode, rendered)
+		}
 	}
 }

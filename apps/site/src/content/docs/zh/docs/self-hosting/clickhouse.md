@@ -42,7 +42,7 @@ SELECT type, event_time, query_id, exception FROM system.query_log WHERE event_t
 
 如果控制台查询报 `MEMORY_LIMIT_EXCEEDED`（ClickHouse `code 241`），或在读写并发下宿主机内存持续攀升：
 
-1. 在盲目加内存前，先检查 ClickHouse 内存护栏：限制 `mark_cache_size` 与 `primary_index_cache_size`、将 `uncompressed_cache_size` 设为 `0`、配置 `max_server_memory_usage_to_ram_ratio`（例如 `0.65`），并关闭非必要的高开销 `system.*_log` 表，仅保留带短 TTL 的 `system.query_log`。
+1. 在盲目加内存前，先检查 ClickHouse 内存护栏：限制 `mark_cache_size` 与 `primary_index_cache_size`、将 `uncompressed_cache_size` 设为 `0`、配置 `max_server_memory_usage_to_ram_ratio`（例如 `0.55`），并关闭非必要的高开销 `system.*_log` 表，仅保留带短 TTL 的 `system.query_log`。
 2. 不要将 `background_pool_size` 设得低于 `number_of_free_entries_in_pool_to_execute_mutation`（ClickHouse 25.8 默认为 `20`），否则服务会在启动自检阶段报错退出。
 3. 使用只读 SQL 定位近 15 分钟扫描量最大的查询与主要内存占用项：
 

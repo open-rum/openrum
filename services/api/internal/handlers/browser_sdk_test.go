@@ -70,7 +70,7 @@ func TestEdgeProxiesRouteSDKPrefixToAPI(t *testing.T) {
 		},
 		{
 			file:    filepath.Join("deploy", "compose", "nginx.conf"),
-			needles: []string{"location /sdk/", "http://api:8080"},
+			needles: []string{"location /sdk/", "http://openrum:8080"},
 		},
 		{
 			file:    filepath.Join("apps", "web", "vite.config.mjs"),

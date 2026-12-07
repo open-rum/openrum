@@ -48,3 +48,44 @@ func TestConsumerWorkerCount(t *testing.T) {
 		})
 	}
 }
+
+func TestConsumerBatchingSettings(t *testing.T) {
+	base := func(extra map[string]string) map[string]string {
+		env := map[string]string{"APP_ENV": "test", "PUBLIC_BASE_URL": "http://localhost:4173", "POSTGRES_DSN": "postgres://local/test", "CLICKHOUSE_DSN": "clickhouse://localhost/test", "KAFKA_BROKERS": "localhost:9092", "REDIS_ADDR": "localhost:6379"}
+		for key, value := range extra {
+			env[key] = value
+		}
+		return env
+	}
+	defaults, err := load(ServiceConsumer, mapLookup(base(nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if defaults.ConsumerMaxBatchRows != 10_000 || defaults.ConsumerWorkerBatchRows != 500 ||
+		defaults.ConsumerWorkerLinger != 100*time.Millisecond || !defaults.ConsumerParallelViews {
+		t.Fatalf("defaults=%d/%d/%s/%v", defaults.ConsumerMaxBatchRows, defaults.ConsumerWorkerBatchRows, defaults.ConsumerWorkerLinger, defaults.ConsumerParallelViews)
+	}
+	for _, test := range []struct {
+		name  string
+		env   map[string]string
+		valid bool
+	}{
+		{"max rows lower bound", map[string]string{"OPENRUM_CONSUMER_MAX_BATCH_ROWS": "100", "OPENRUM_CONSUMER_WORKER_BATCH_ROWS": "100"}, true},
+		{"max rows too small", map[string]string{"OPENRUM_CONSUMER_MAX_BATCH_ROWS": "99"}, false},
+		{"max rows too large", map[string]string{"OPENRUM_CONSUMER_MAX_BATCH_ROWS": "100001"}, false},
+		{"worker rows above writer cap", map[string]string{"OPENRUM_CONSUMER_MAX_BATCH_ROWS": "1000", "OPENRUM_CONSUMER_WORKER_BATCH_ROWS": "1001"}, false},
+		{"worker rows zero", map[string]string{"OPENRUM_CONSUMER_WORKER_BATCH_ROWS": "0"}, false},
+		{"linger disabled", map[string]string{"OPENRUM_CONSUMER_WORKER_LINGER": "0s"}, true},
+		{"linger too long", map[string]string{"OPENRUM_CONSUMER_WORKER_LINGER": "2s"}, false},
+		{"linger negative", map[string]string{"OPENRUM_CONSUMER_WORKER_LINGER": "-1ms"}, false},
+		{"parallel views off", map[string]string{"OPENRUM_CONSUMER_PARALLEL_VIEWS": "false"}, true},
+		{"parallel views invalid", map[string]string{"OPENRUM_CONSUMER_PARALLEL_VIEWS": "sometimes"}, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := load(ServiceConsumer, mapLookup(base(test.env)))
+			if (err == nil) != test.valid {
+				t.Fatalf("load error=%v valid=%v", err, test.valid)
+			}
+		})
+	}
+}

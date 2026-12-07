@@ -146,15 +146,15 @@ export const variables = [
     name: "OPENRUM_AUTO_MIGRATE",
     group: "core",
     default: "`false`",
-    en: "When `true`, `openrum-server` (All-in-One) or `api` applies idempotent PostgreSQL and ClickHouse schema migrations under the shared PostgreSQL advisory lock before serving HTTP traffic (exiting non-zero on failure). Enabled by default in single-host production Docker Compose so upgrades finish in one command; keep `false` on Kubernetes where the Helm pre-install/pre-upgrade Job handles migrations.",
-    zh: "为 `true` 时，`openrum-server`（单机 All-in-One）或 `api` 会在提供 HTTP 服务前在共享 PostgreSQL 咨询锁内自动执行幂等的 PostgreSQL 与 ClickHouse 迁移（失败则非零退出）。单机生产 Docker Compose 默认开启，实现单命令升级；Kubernetes 部署应保持 `false`，继续由 Helm pre-install/pre-upgrade Job 执行迁移。",
+    en: "When `true`, `openrum-server` (single-host unified app container) or `api` applies idempotent PostgreSQL and ClickHouse schema migrations under the shared PostgreSQL advisory lock before serving HTTP traffic (exiting non-zero on failure). Enabled by default in single-host production Docker Compose so upgrades finish in one command; keep `false` on Kubernetes where the Helm pre-install/pre-upgrade Job handles migrations.",
+    zh: "为 `true` 时，`openrum-server`（单机模式统一应用容器）或 `api` 会在提供 HTTP 服务前在共享 PostgreSQL 咨询锁内自动执行幂等的 PostgreSQL 与 ClickHouse 迁移（失败则非零退出）。单机生产 Docker Compose 默认开启，实现单命令升级；Kubernetes 部署应保持 `false`，继续由 Helm pre-install/pre-upgrade Job 执行迁移。",
   },
   {
     name: "OPENRUM_PUBLIC_DIR",
     group: "core",
     default: "`/app/public`",
-    en: "Directory containing the built Console static assets served by the All-in-One `openrum-server` binary.",
-    zh: "All-in-One 二进制 `openrum-server` 托管的控制台静态资源目录。",
+    en: "Directory containing the built Console static assets served by the unified `/app/openrum-server` process.",
+    zh: "单应用进程 `/app/openrum-server` 托管的控制台静态资源目录。",
   },
   // ---- data stores
   {
@@ -250,8 +250,8 @@ export const variables = [
     name: "ALL_HTTP_ADDR",
     group: "listen",
     listenService: "all",
-    en: "Listen address of the All-in-One `openrum-server` process (serving `/`, `/api/*`, `/sdk/*`, `/ingest/*`, `/health/*`, and `/metrics`).",
-    zh: "All-in-One 进程 `openrum-server` 的统一监听地址（同时提供 `/`、`/api/*`、`/sdk/*`、`/ingest/*`、`/health/*` 与 `/metrics`）。",
+    en: "Listen address of the unified `/app/openrum-server` process (serving `/`, `/api/*`, `/sdk/*`, `/ingest/*`, `/health/*`, and `/metrics`).",
+    zh: "单应用进程 `/app/openrum-server` 的统一监听地址（同时提供 `/`、`/api/*`、`/sdk/*`、`/ingest/*`、`/health/*` 与 `/metrics`）。",
   },
   {
     name: "SHUTDOWN_TIMEOUT",
@@ -307,6 +307,34 @@ export const variables = [
     default: "`10ms`",
     en: "How often a writer flushes a partial batch to ClickHouse, from `1ms` to `1s`.",
     zh: "写入进程把未满的批次刷入 ClickHouse 的间隔，取值 `1ms` 到 `1s`。",
+  },
+  {
+    name: "OPENRUM_CONSUMER_MAX_BATCH_ROWS",
+    group: "consumer",
+    default: "`10000`",
+    en: "Most rows the shared writer sends to ClickHouse in one insert, from 100 to 100000.",
+    zh: "共享写入进程单次写入 ClickHouse 的最大行数，取值 100 到 100000。",
+  },
+  {
+    name: "OPENRUM_CONSUMER_WORKER_BATCH_ROWS",
+    group: "consumer",
+    default: "`500`",
+    en: "Rows a writer gathers from several Kafka messages before handing them over, from 1 to `OPENRUM_CONSUMER_MAX_BATCH_ROWS`.",
+    zh: "每个写入进程合并多条 Kafka 消息、凑够多少行后再提交，取值 1 到 `OPENRUM_CONSUMER_MAX_BATCH_ROWS`。",
+  },
+  {
+    name: "OPENRUM_CONSUMER_WORKER_LINGER",
+    group: "consumer",
+    default: "`100ms`",
+    en: "How long a writer keeps gathering messages after the first one, from `0s` (one message at a time) to `1s`.",
+    zh: "写入进程拿到第一条消息后继续合并后续消息的最长时间，取值 `0s`（逐条处理）到 `1s`。",
+  },
+  {
+    name: "OPENRUM_CONSUMER_PARALLEL_VIEWS",
+    group: "consumer",
+    default: "`true`",
+    en: "Run ClickHouse materialized views of an insert in parallel. Set `false` if Console query latency suffers during heavy ingest.",
+    zh: "让一次写入触发的 ClickHouse 物化视图并行执行。如果大量写入时控制台查询变慢，可设为 `false`。",
   },
   // ---- retention defaults
   {

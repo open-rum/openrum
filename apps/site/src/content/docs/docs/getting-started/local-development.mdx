@@ -39,7 +39,7 @@ The first run needs no database or object-storage credentials. Commands read `de
 cp deploy/compose/.env.example deploy/compose/.env
 ```
 
-The Console uses port `4173` and the host API `8080`. Dependencies use `5433`, `8123`, `9000`, `9092` and `6379`, and Ingest `8081`. Both halves of the stack read the same file, so changing `CONSOLE_PORT` moves the Console in both modes. If a port is taken, `openrum` names the process holding it and stops instead of starting a second copy; a process it started itself is cleared automatically, anything else is left for you to decide.
+The Console uses port `4173` (`CONSOLE_PORT`) and the unified backend (`openrum-server`, serving `/api/*`, `/ingest/*`, `/sdk/*`, `/health/*` and `/metrics`) uses port `8080` (`OPENRUM_PORT`). Backing dependencies use `5433`, `8123`, `9000`, `9092` and `6379`. Both halves of the stack read the same file, so changing `CONSOLE_PORT` or `OPENRUM_PORT` updates both modes together. If a port is taken, `openrum` names the process holding it and stops instead of starting a second copy; a process it started itself is cleared automatically, anything else is left for you to decide.
 
 ## Start the stack
 
@@ -47,24 +47,25 @@ The Console uses port `4173` and the host API `8080`. Dependencies use `5433`, `
 pnpm openrum dev
 ```
 
-`dev` builds the required images and the Browser SDK, starts the infrastructure and pipeline services in Docker, applies migrations, then runs the API and the Console from source. That gives you Console hot reload and fast Go restarts without a locally installed PostgreSQL, ClickHouse, Kafka or Redis. The first run downloads images and compiles code, so it takes a while.
+`dev` builds the Browser SDK, starts the four backing dependencies (PostgreSQL, ClickHouse, Kafka and Redis) in Docker, creates the Kafka topics, then runs the unified Go backend (`openrum`, compiled from `cmd/openrum-server` with automatic startup migrations) and the standalone Console Vite dev server (`web`, `apps/web`) from source. That gives you Vite HMR for the Console and fast Go restarts without building local Docker images or installing PostgreSQL, ClickHouse, Kafka or Redis on your host.
 
-| Where                              | Services                                                       |
-| ---------------------------------- | -------------------------------------------------------------- |
-| Docker containers                  | PostgreSQL, ClickHouse, Kafka, Redis, Ingest, Consumer, Worker |
-| Source processes on your computer  | API, Console development server                                |
+| Where                              | Services                                                 |
+| ---------------------------------- | -------------------------------------------------------- |
+| Docker containers                  | PostgreSQL, ClickHouse, Kafka, Redis                     |
+| Source processes on your computer  | Unified backend (`openrum`, `:8080`), Console (`web`, `:4173`) |
 
-To run the product the way a deployment does, with every service in a container, use `up` instead:
+To run everything in containers, including the unified app container (`openrum`) and the separate Nginx Web container (`web`), use `up` instead:
 
 | | `dev` | `up` |
 | --- | --- | --- |
-| API and Console | From source on the host, with hot reload and fast Go restarts | In containers, as a deployment runs them |
-| Infrastructure and pipeline | Containers | Containers |
-| Use it to | Change OpenRUM code | Evaluate the product, or check that a build behaves like a deployment |
+| Unified backend (`openrum`, `:8080`) | From source on the host, with fast Go restarts and auto-migrate | In a container (`/app/openrum-server`) |
+| Console (`web`, `:4173`) | Standalone Vite dev server with HMR, proxying `/api`, `/sdk`, `/ingest` to `:8080` | Separate Nginx container proxying `/api`, `/sdk`, `/ingest` to `openrum:8080` |
+| Backing dependencies | Containers (PostgreSQL, ClickHouse, Kafka, Redis) | Containers (PostgreSQL, ClickHouse, Kafka, Redis) |
+| Use it to | Change OpenRUM code | Evaluate the product, or check that a container build behaves like a deployment |
 
-Both modes serve the Console at the same address, so they never run at the same time. Entering one stops the other's half: `dev` stops the API and proxy containers, and `up` stops the host processes. Two stacks against one set of databases would read as a data bug, not as a setup mistake.
+Both modes claim the same backend and Console ports, so they never run at the same time. Entering one stops the other's half: `dev` stops the `openrum` and `web` containers, and `up` stops the host processes. Two stacks against one set of databases would read as a data bug, not as a setup mistake.
 
-Check what is running with `status`. A successful `dev` or `up` means the Console answers, not only that the processes launched:
+Check what is running with `status`. A successful `dev` or `up` means the backend and Console answer, not only that the processes launched:
 
 ```text
 mode dev, environment deploy/compose/.env.example
@@ -74,10 +75,7 @@ postgres    container  ready    127.0.0.1:5433
 clickhouse  container  ready    127.0.0.1:9000
 kafka       container  ready    127.0.0.1:9092
 redis       container  ready    127.0.0.1:6379
-ingest      container  ready    127.0.0.1:8081
-consumer    container  ready
-worker      container  ready
-api         host       ready    pid 22424, 127.0.0.1:8080
+openrum     host       ready    pid 22424, 127.0.0.1:8080
 web         host       running  http://127.0.0.1:4173
 ```
 
@@ -109,23 +107,22 @@ If the overview is empty, check the Project, Environment and time range first, t
 
 ## Day-to-day development
 
-| Change                                 | How to update                                                               |
-| -------------------------------------- | --------------------------------------------------------------------------- |
-| Console in `apps/web`                  | Development mode normally hot-reloads                                       |
-| API or Go code it imports              | `pnpm openrum restart api` recompiles and starts it                         |
-| Ingest, Consumer, Worker or migrations | Rerun `pnpm openrum dev` to build images and run startup                    |
-| Browser SDK                            | `pnpm --filter @openrum/browser build`, then refresh or restart the example |
-| Documentation site                     | Run `pnpm site:dev` separately                                              |
+| Change                                               | How to update                                                               |
+| ---------------------------------------------------- | --------------------------------------------------------------------------- |
+| Console in `apps/web`                                | Vite dev server hot-reloads automatically                                   |
+| Any Go backend code (API, Ingest, Consumer, Worker) or migrations | `pnpm openrum restart openrum` recompiles and restarts `openrum-server` with auto-migrate |
+| Browser SDK                                          | `pnpm --filter @openrum/browser build`, then refresh or restart the example |
+| Documentation site                                   | Run `pnpm site:dev` separately                                              |
 
-Restarting a container does not rebuild its image. Migrations run on every start from the locally built image, so adding a migration rebuilds the image, recreates the job and applies the new file; there is nothing to rerun by hand.
+In `up` mode, rerun `pnpm openrum up` to rebuild the container image after code changes. In `dev` mode, `openrum-server` runs directly from Go source with `OPENRUM_AUTO_MIGRATE=true`, so adding a migration or changing any backend package only needs `pnpm openrum restart openrum`.
 
 ```sh
-pnpm openrum logs api
-pnpm openrum logs ingest consumer worker
-pnpm openrum restart api
+pnpm openrum logs openrum
+pnpm openrum logs web
+pnpm openrum restart openrum
 ```
 
-In `dev` mode `api` and `web` run on the host, so `logs api` tails their own file under `.openrum/log/`; everything else is a container and uses Compose logs. Host processes are detached from the terminal that started them, so closing it does not stop the stack. Their process IDs and logs live in `.openrum/`, which git ignores.
+In `dev` mode `openrum` and `web` run on the host, so `logs openrum` and `logs web` tail their own files under `.openrum/log/`; the four backing dependencies are containers and use Compose logs. Host processes are detached from the terminal that started them, so closing it does not stop the stack. Their process IDs and logs live in `.openrum/`, which git ignores.
 
 The last three commands differ in how much they keep:
 
@@ -147,8 +144,8 @@ The last three commands differ in how much they keep:
 
 | Command                       | Effect                                                                  |
 | ----------------------------- | ----------------------------------------------------------------------- |
-| `pnpm openrum dev`            | API and Console from source, everything else in containers              |
-| `pnpm openrum up`             | Every service in a container                                            |
+| `pnpm openrum dev`            | Unified backend (`:8080`) and Console (`:4173`) from source; dependencies in containers |
+| `pnpm openrum up`             | Unified app container (`openrum`), Web proxy and dependencies in containers             |
 | `pnpm openrum status`         | What is running, and what is not ready yet                              |
 | `pnpm openrum logs [service]` | Follow logs; a host service tails its own file                          |
 | `pnpm openrum restart <name>` | Restart one service and wait for it to come back                        |
@@ -246,7 +243,7 @@ Run `site:check` before requesting review for public-site or documentation chang
 | Image or package download fails            | Registry connectivity and proxy settings                                                                                                         |
 | Port occupied                              | The process `openrum` names; one it started is cleared automatically, anything else is left to you                                               |
 | Login or CSRF failure                      | The browser origin must exactly match `PUBLIC_BASE_URL`. Both modes serve the Console on `CONSOLE_PORT`, so opening a different port is the usual cause |
-| A host service fails to start              | `.openrum/log/api.log` or `.openrum/log/web.log`, where its output goes                                                                           |
+| A host service fails to start              | `.openrum/log/openrum.log` or `.openrum/log/web.log`, where its output goes                                                                      |
 | SDK delivery fails                         | DSN, allowed origin and Ingest logs                                                                                                              |
 | Accepted data is missing, or charts are empty | Project, Environment and time range, then Consumer and ClickHouse health. Right after the first start, wait for the materialized views and refresh |
 | Code changes are invisible                 | The current mode and the update table above                                                                                                      |

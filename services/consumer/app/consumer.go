@@ -57,8 +57,18 @@ func Start(
 		return errors.Join(errs...)
 	}
 
+	// More workers can fill shared ClickHouse batches across Kafka partitions.
+	// Keep the default conservative; size this against partition count and CPU.
+	workerCount := configuration.ConsumerWorkers
 	writerOptions := consumerservice.DefaultClickHouseWriterOptions()
+	// With every worker waiting on the writer the batch is flushed at once, so
+	// the interval only bounds latency when some workers are idle.
 	writerOptions.FlushInterval = configuration.ConsumerFlushInterval
+	writerOptions.ExpectedProducers = workerCount
+	if configuration.ConsumerMaxBatchRows > 0 {
+		writerOptions.MaxRows = configuration.ConsumerMaxBatchRows
+	}
+	writerOptions.ParallelViews = configuration.ConsumerParallelViews
 	writerOptions.Observer = metrics
 	writerOptions.RecordUsage = true
 
@@ -101,9 +111,6 @@ func Start(
 	)
 	deadLetters := consumerservice.NewKafkaDeadLetterSink(configuration.KafkaBrokers, configuration.KafkaEventTopic+".dlq")
 	workerCtx, cancelWorkers := context.WithCancel(ctx)
-	// More workers can fill shared ClickHouse batches across Kafka partitions.
-	// Keep the default conservative; size this against partition count and CPU.
-	workerCount := configuration.ConsumerWorkers
 	consumers := make([]*consumerservice.Consumer, 0, workerCount)
 	var workers sync.WaitGroup
 	for range workerCount {
@@ -113,7 +120,8 @@ func Start(
 			consumerservice.WithRetentionPolicies(retentionPolicies),
 			consumerservice.WithInboundFilters(inboundFilters),
 			consumerservice.WithProcessingRules(processingRules),
-			consumerservice.WithAPICapture(apiCapture))
+			consumerservice.WithAPICapture(apiCapture),
+			consumerservice.WithMessageBatching(configuration.ConsumerWorkerBatchRows, configuration.ConsumerWorkerLinger))
 		consumers = append(consumers, consumer)
 		workers.Add(1)
 		go func() {
