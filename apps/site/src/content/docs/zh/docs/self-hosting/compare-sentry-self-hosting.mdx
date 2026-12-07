@@ -6,38 +6,38 @@ appliesTo: Alpha
 
 OpenRUM 聚焦浏览器真实用户监控（RUM），覆盖 JavaScript 错误、Web 性能、会话和日志。Sentry Self-Hosted 的错误监控和应用性能监控覆盖更多平台。选型时，先看需要采集哪些信号，以及团队要维护怎样一套部署。
 
-本文对比 OpenRUM [0.2.0] 和 Sentry Self-Hosted [26.11.0]。OpenRUM 处于 Alpha 阶段。Sentry 将其自部署发行版定位于低流量部署和概念验证。
+本文对比 OpenRUM（Alpha）和 Sentry Self-Hosted [26.11.0]。OpenRUM 处于 Alpha 阶段。Sentry 将其自部署发行版定位于低流量部署和概念验证。
 
 ## 一页速览
 
 | 维度 | OpenRUM | Sentry Self-Hosted |
 | --- | --- | --- |
-| 单机部署 | 在 Linux 上运行生产 Docker Compose，内置 Caddy 提供 HTTPS。官方应用镜像支持 `linux/amd64` 和 `linux/arm64`。 | 官方提供 Docker Compose 发行版和安装脚本。Sentry 建议另设负载均衡或反向代理来终止 TLS。 |
-| Kubernetes | 每次产品发版均同步发布 OCI Helm Chart。需自备 PostgreSQL、ClickHouse 和 Kafka。Redis 可使用 Chart 内置实例或外部实例。 | Sentry 官方文档提供 Docker Compose 部署指引。Kubernetes 可使用[社区维护的 Helm Chart]。 |
-| Compose 规模 | 标准生产文件定义 12 个服务，其中 10 个常驻服务（含 Caddy），另有 `kafka-init` 和 `migrate` 两个一次性任务。 | 26.11.0 默认的 `feature-complete` 配置包含 53 个服务定义，切换到 `errors-only` 时为 28 个。 |
-| 文档给出的单机规格 | 评估环境为 4 vCPU、8 GiB 内存和 40 GiB SSD。单机生产从 4–8 vCPU、16 GiB 内存、100 GiB 及以上 SSD 开始规划。 | 最低为 4 个 CPU 核、16 GB 内存加 16 GB 交换空间，以及 20 GB 可用磁盘空间。Sentry 建议使用 32 GB 内存。 |
-| 应用技术栈 | 四个 Go 服务与由 nginx 提供的 React 控制台共享一个 OpenRUM 镜像。PostgreSQL 存配置和元数据，ClickHouse 存事件和聚合数据，Kafka 缓冲上报，Redis 提供缓存和计数器。 | Python/Django 应用搭配负责接收数据的 Relay、访问 ClickHouse 的 Snuba 和解析堆栈的 Symbolicator，完整配置还包括用于性能剖析的 Vroom。数据服务也包括 PostgreSQL、ClickHouse、Kafka 和 Redis。 |
-| 首次安装 | 检出发行标签，设置域名和密钥，拉取镜像并启动 Compose，再创建首位实例所有者。 | 检出发行标签，运行 `./install.sh` 后启动 Compose。接入代理时配置对外 URL 和 TLS 选项。 |
-| 升级 | 单机 Compose 需要安排停机窗口，在启动新服务前执行数据库迁移。Helm 在滚动更新应用前运行迁移 Job。 | 按目标版本说明操作，重新运行安装脚本，并按要求经过涉及重大数据库变更的中间版本。 |
+| 单机部署 | 在 Linux 上运行生产 Docker Compose，使用单个 All-in-One `openrum` 容器（支持 `linux/amd64` 和 `linux/arm64`）并内置 Caddy 自动签发 HTTPS（也可切换外置反向代理）。 | 官方提供 Docker Compose 发行版和安装脚本。Sentry 建议另设负载均衡或反向代理来终止 TLS。 |
+| Kubernetes | 每次产品发版均同步发布 OCI Helm Chart，面向高可用与按角色独立扩缩容场景。需自备 PostgreSQL、ClickHouse 和 Kafka。Redis 可使用 Chart 内置实例或外部实例。 | Sentry 官方文档提供 Docker Compose 部署指引。Kubernetes 可使用[社区维护的 Helm Chart]。 |
+| Compose 规模 | 标准生产文件定义 7 个服务：6 个常驻服务（`openrum`、Caddy `edge`、PostgreSQL、ClickHouse、Kafka、Redis）加 1 个一次性任务（`kafka-init`）；数据库迁移在 `openrum` 启动时自动完成。 | 26.11.0 默认的 `feature-complete` 配置包含 53 个服务定义，切换到 `errors-only` 时为 28 个。 |
+| 文档给出的单机规格 | 评估环境为 4 vCPU、8 GiB 内存和 40 GiB SSD。单机生产从 4–8 vCPU、16 GiB 内存、100 GiB 及以上 SSD 开始规划（8 vCPU / 16 GiB 实测 10,000 events/s）。 | 最低为 4 个 CPU 核、16 GB 内存加 16 GB 交换空间，以及 20 GB 可用磁盘空间。Sentry 建议使用 32 GB 内存。 |
+| 应用技术栈 | 单机部署由单个 All-in-One Go 容器（`openrum-server`）同进程承载 API、Ingest、Consumer、Worker、启动迁移与 React 控制台；Kubernetes/Helm 使用同一镜像按服务独立部署。PostgreSQL 存配置和元数据，ClickHouse 存事件和物化视图聚合，Kafka 缓冲上报，Redis 提供缓存和计数器。 | Python/Django 应用搭配负责接收数据的 Relay、访问 ClickHouse 的 Snuba 和解析堆栈的 Symbolicator，完整配置还包括用于性能剖析的 Vroom。数据服务也包括 PostgreSQL、ClickHouse、Kafka 和 Redis。 |
+| 首次安装 | 下载单机独立部署包，运行 `./init.sh` 配置域名并自动生成密钥，启动 Compose（自动执行迁移），再创建首位实例所有者。 | 检出发行标签，运行 `./install.sh` 后启动 Compose。接入代理时配置对外 URL 和 TLS 选项。 |
+| 升级 | 单机 Compose 拉取新镜像并重启 `openrum` 即可（在短暂重启窗口内由 `openrum` 自动完成 PostgreSQL 与 ClickHouse 迁移）。Helm 在滚动更新应用前运行迁移 Job。 | 按目标版本说明操作，重新运行安装脚本，并按要求经过涉及重大数据库变更的中间版本。 |
 | 许可协议 | MIT 允许商用和再分发，须保留版权声明和许可声明。 | 核心应用和自部署发行版采用 FSL-1.1-Apache-2.0，允许内部使用，并限制将软件用于竞争性商业产品或服务。每个版本自发布之日起两年后可按 Apache 2.0 使用。 |
 
-服务数量按对应版本的 Compose 文件统计，每项服务定义计一次。两边的规格建议各自对应不同工作负载，无法用来推算同等流量下的内存占用、启动时间或承载能力。
+服务数量按对应标准 Compose 文件统计，每项服务定义计一次。两边的规格建议各自对应不同工作负载，无法用来推算同等流量下的内存占用、启动时间或承载能力。
 
-资料来源包括 [OpenRUM Compose 文件]、[OpenRUM 容量规划]、[OpenRUM 许可协议]、[Sentry Compose 文件]、[Sentry 默认配置]、[Sentry 安装指南]、[Sentry 升级指南]、[Sentry 核心应用许可]和[自部署发行版许可]。
+资料来源包括 [OpenRUM 单机 Docker 指南]、[OpenRUM 容量规划]、[OpenRUM 基准测试]、[OpenRUM 许可协议]、[Sentry Compose 文件]、[Sentry 默认配置]、[Sentry 安装指南]、[Sentry 升级指南]、[Sentry 核心应用许可]和[自部署发行版许可]。
 
 ## OpenRUM 的部署与运维
 
-### 一个应用镜像，四个数据服务
+### 一个 All-in-One 容器，四个数据服务
 
-API、Ingest、Consumer 和 Worker 各自以独立的 Go 进程运行。控制台 Web 服务和迁移命令也打包在同一个镜像中，单机运维只需跟踪一个 OpenRUM 镜像版本。Kafka 确认接收事件后，Ingest 才向客户端确认，随后由 Consumer 写入 ClickHouse。控制台里的事件迟迟未出现时，可以分别检查 Kafka 消费积压和 ClickHouse 写入。[架构概览](/zh/docs/self-hosting/architecture/)
+在单机部署中，OpenRUM 使用单个 All-in-One `openrum` 容器（`openrum-server`）统一承载 API、Ingest、Consumer、Worker、启动迁移与 React 控制台，单机运维只需跟踪一个应用容器与一个镜像版本。在 Kubernetes 下，同一官方镜像会按角色拆分为独立 Deployment 以支持水平扩缩容。Kafka 确认接收事件后，Ingest 才向客户端确认，随后由 Consumer 聚批写入 ClickHouse 及其物化视图。控制台里的事件迟迟未出现时，可以分别检查 Kafka 消费积压和 ClickHouse 写入。[架构概览](/zh/docs/self-hosting/architecture/)
 
-在一轮合成压测中，OpenRUM 连续五分钟处理每秒 3,000 个事件和每秒 10 次 API 查询，Ingest P95 为 21.08 ms，查询 P95 为 247.44 ms。测试在一台 Apple M4 Pro 开发机上运行，所有容器共享 7.75 GiB 的 Docker 虚拟机内存，结果仅反映 OpenRUM 在该负载下的表现。[基准测试与方法](/zh/docs/reference/benchmarks/)
+在一台 Apple M4 Pro 开发机（共享 8 vCPU / 15.60 GiB Docker 虚拟机）的 180 秒合成压测中，单机 All-in-One 栈稳定承载 10,000 events/s（约 8.64 亿条/天）写入与每秒 10 次真实权重 Console API 查询，停压零积压（追平 0.07 s）、零丢数零重复，Ingest P95 为 56.09 ms，Query P95 为 127.33 ms（洪峰可借 Kafka 缓冲承压至 15,000 events/s）。该结果仅反映 OpenRUM 在该合成单机负载下的表现，不构成生产容量认证。[基准测试与方法](/zh/docs/reference/benchmarks/)
 
 ### 单机 HTTPS 与反向代理
 
-配置公网 DNS 并开放所需端口后，Caddy 自动签发和续期 HTTPS 证书。OpenRUM 0.2.0 使用对应发行标签的环境变量模板，在启动前配置域名、数据库密码及 `BOOTSTRAP_TOKEN`。接入现有反向代理或负载均衡时，需配置 TLS 和可信代理地址，以便 OpenRUM 使用转发的客户端 IP。[0.2.0 安装指南] · [自部署概览](/zh/docs/self-hosting/overview/)
+配置公网 DNS 并开放所需端口后，Caddy 自动签发和续期 HTTPS 证书。启动前运行 `./init.sh --domain rum.example.com` 即可自动生成强数据库密码与 `OPENRUM_MASTER_KEY`。接入现有反向代理或负载均衡时，传入 `--proxy external` 并使用 `production.external-proxy.yml` 仅监听 `127.0.0.1:8080`，再配置 TLS 和可信代理地址，以便 OpenRUM 使用转发的客户端 IP。[单机 Docker 生产部署](/zh/docs/self-hosting/docker-production/) · [自部署概览](/zh/docs/self-hosting/overview/)
 
-### Helm 发布与独立扩容
+### Helm 发布与高可用扩缩容
 
 OpenRUM 发布的 Chart 位于 `oci://ghcr.io/open-rum/charts/openrum`。Chart 在安装和升级前执行 PostgreSQL 和 ClickHouse 迁移，支持 API、Ingest 和控制台的 Pod 水平自动扩缩容。Consumer 和 Worker 可按各自的负载独立调整副本数。Chart 部署应用，PostgreSQL、ClickHouse 和 Kafka 由团队提供和运维。Helm 回滚恢复之前的工作负载和配置，数据库恢复按备份与恢复流程执行。[Kubernetes 与 Helm](/zh/docs/self-hosting/kubernetes/) · [升级](/zh/docs/self-hosting/upgrades/)
 
@@ -47,15 +47,14 @@ OpenRUM 发布的 Chart 位于 `oci://ghcr.io/open-rum/charts/openrum`。Chart �
 
 ## 如何选择
 
-- **适合选择 OpenRUM**。主要关注浏览器错误、Web 性能和会话，例如排查电商慢页面或中断的用户操作流程。Compose 服务较少，已有 Kubernetes 和数据服务的团队也可使用官方 Chart。评估时考虑 Alpha 阶段的成熟度、数据保留、备份和恢复。[自部署概览](/zh/docs/self-hosting/overview/)
+- **适合选择 OpenRUM**。主要关注浏览器错误、Web 性能和会话，例如排查电商慢页面或中断的用户操作流程。单机 All-in-One Compose 仅 7 个服务定义，一台 Linux 服务器即可开箱承载每日数亿条真实监控事件；需要多副本高可用或独立扩缩容时，也可平滑切换到官方 Helm Chart。评估时考虑 Alpha 阶段的成熟度、数据保留、备份和恢复。[自部署概览](/zh/docs/self-hosting/overview/)
 - **适合选择 Sentry Self-Hosted**。需要多种后端语言的错误与链路监控、移动端崩溃监控，或有现成的 Sentry SDK 和第三方集成需要沿用。先核对依赖的平台、集成和功能在自部署版中的可用性。[Sentry 支持的平台] · [Sentry 集成] · [自部署与 SaaS 的差异]
 
-[0.2.0]: https://github.com/open-rum/openrum/releases/tag/v0.2.0
 [26.11.0]: https://github.com/getsentry/self-hosted/releases/tag/26.11.0
-[OpenRUM Compose 文件]: https://github.com/open-rum/openrum/blob/v0.2.0/deploy/compose/production.compose.yml
+[OpenRUM 单机 Docker 指南]: /zh/docs/self-hosting/docker-production/
 [OpenRUM 容量规划]: /zh/docs/self-hosting/capacity/
+[OpenRUM 基准测试]: /zh/docs/reference/benchmarks/
 [OpenRUM 许可协议]: https://github.com/open-rum/openrum/blob/v0.2.0/LICENSE
-[0.2.0 安装指南]: https://github.com/open-rum/openrum/blob/v0.2.0/apps/site/src/content/docs/zh/docs/self-hosting/docker-production.mdx
 [Sentry Compose 文件]: https://github.com/getsentry/self-hosted/blob/26.11.0/docker-compose.yml
 [Sentry 默认配置]: https://github.com/getsentry/self-hosted/blob/26.11.0/.env
 [Sentry 安装指南]: https://develop.sentry.dev/self-hosted/

@@ -105,20 +105,6 @@ export default defineConfig({
                 },
                 { slug: "docs/self-hosting/compare-sentry-self-hosting" },
                 {
-                  label: "Kubernetes / Helm (recommended)",
-                  translations: {
-                    zh: "Kubernetes / Helm（推荐）",
-                    "zh-CN": "Kubernetes / Helm（推荐）",
-                  },
-                  collapsed: true,
-                  items: [
-                    { slug: "docs/getting-started/production-deployment" },
-                    { slug: "docs/getting-started/production-deployment/install" },
-                    { slug: "docs/getting-started/production-deployment/first-run" },
-                    { slug: "docs/self-hosting/kubernetes" },
-                  ],
-                },
-                {
                   label: "Docker (single host)",
                   translations: { zh: "Docker（单机）", "zh-CN": "Docker（单机）" },
                   collapsed: true,
@@ -126,6 +112,20 @@ export default defineConfig({
                     { slug: "docs/self-hosting/docker-production" },
                     { slug: "docs/self-hosting/docker-configuration" },
                     { slug: "docs/self-hosting/docker-operations" },
+                  ],
+                },
+                {
+                  label: "Kubernetes / Helm (high availability)",
+                  translations: {
+                    zh: "Kubernetes / Helm（高可用）",
+                    "zh-CN": "Kubernetes / Helm（高可用）",
+                  },
+                  collapsed: true,
+                  items: [
+                    { slug: "docs/getting-started/production-deployment" },
+                    { slug: "docs/getting-started/production-deployment/install" },
+                    { slug: "docs/getting-started/production-deployment/first-run" },
+                    { slug: "docs/self-hosting/kubernetes" },
                   ],
                 },
                 { slug: "docs/self-hosting/reverse-proxy" },

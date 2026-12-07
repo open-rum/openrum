@@ -104,8 +104,8 @@ test("docs header uses compact public labels", async () => {
   assert.match(config, /translations: \{ zh: "快速开始", "zh-CN": "快速开始" \}/);
   // Self-hosting holds its overview and one sub-group per deployment path.
   assert.match(config, /label: "Self-hosting"/);
-  assert.match(config, /label: "Kubernetes \/ Helm \(recommended\)"/);
   assert.match(config, /label: "Docker \(single host\)"/);
+  assert.match(config, /label: "Kubernetes \/ Helm \(high availability\)"/);
 });
 
 test("Open Graph source asset is static and privacy-safe", async () => {
