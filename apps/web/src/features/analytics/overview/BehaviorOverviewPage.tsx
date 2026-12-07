@@ -1,7 +1,13 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
-import { ChartNoAxesCombinedIcon, TriangleAlertIcon } from "lucide-react";
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  ChartNoAxesCombinedIcon,
+  MinusIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
 import { ConsolePage, ConsolePageHeader, ConsolePageTabs } from "@/components/layout/ConsolePage";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { AsyncError } from "@/components/ui/AsyncState";
@@ -53,6 +59,7 @@ import {
   sourceRows,
   trafficSeriesQuery,
   valueOf,
+  type Change,
   type MapMetric,
   type OverviewScope,
   type RegionFigures,
@@ -178,6 +185,7 @@ function ActivityCard({ scope }: { scope: OverviewScope }) {
   const currency = useRevenueCurrency();
   const [metric, setMetric] = useState<MapMetric>("active");
   const [selected, setSelected] = useState<string | null>(null);
+  const [hoveredCode, setHoveredCode] = useState<string | null>(null);
   const activeSeries = useActiveMetrics(scope, "series", activeSeriesQuery);
   const activeCountries = useActiveMetrics(scope, "country", activeByCountryQuery);
   const sessions = useMetrics(breakdownQuery(scope, "country", "sessions"));
@@ -193,22 +201,34 @@ function ActivityCard({ scope }: { scope: OverviewScope }) {
       }),
     [activeCountries.data, sessions.data, revenue.data, purchaseSessions.data],
   );
-  const ranked = rankRegions(regions, metric);
-  const values = new Map(ranked.map((region) => [region.code, metricValue(region, metric) ?? 0]));
+  const ranked = useMemo(() => rankRegions(regions, metric), [regions, metric]);
+  const values = useMemo(
+    () => new Map(ranked.map((region) => [region.code, metricValue(region, metric) ?? 0])),
+    [ranked, metric],
+  );
   const top = metricValue(ranked[0] ?? emptyRegion, metric) ?? 0;
-  const markers = rankRegions(regions, "active")
-    .slice(0, 6)
-    .map((region, _index, list) => ({
-      code: region.code,
-      weight: (region.active ?? 0) / (list[0]?.active || 1),
-    }));
+  const markers = useMemo(
+    () =>
+      rankRegions(regions, "active")
+        .slice(0, 6)
+        .map((region, _index, list) => ({
+          code: region.code,
+          weight: (region.active ?? 0) / (list[0]?.active || 1),
+        })),
+    [regions],
+  );
   const activeTotal = valueOf(activeSeries.data?.totals?.["behavior.users"]);
   const minutes = seriesValues(activeSeries.data, "behavior.users");
-  const describe = (code: string) => (
-    <RegionCallout code={code} region={regions.find((region) => region.code === code)} />
+  const describe = useCallback(
+    (code: string) => (
+      <RegionCallout code={code} region={regions.find((region) => region.code === code)} />
+    ),
+    [regions],
   );
-  const selectFromMap = (code: string) =>
-    setSelected((current) => (current === code ? null : code));
+  const selectFromMap = useCallback(
+    (code: string) => setSelected((current) => (current === code ? null : code)),
+    [],
+  );
   const metricInfo = mapMetrics.find((item) => item.id === metric)!;
   const loading =
     metric === "active"
@@ -243,7 +263,7 @@ function ActivityCard({ scope }: { scope: OverviewScope }) {
                 <span className="text-5xl leading-none font-bold tracking-tight tabular-nums">
                   {activeTotal === null ? "—" : formatCount(activeTotal)}
                 </span>
-                <MinuteBars values={minutes} />
+                <MinuteBars values={minutes} buckets={activeSeries.data?.buckets} />
               </div>
               <span className="text-xs text-base-content/70">
                 {ranked.length && metric === "active"
@@ -268,14 +288,16 @@ function ActivityCard({ scope }: { scope: OverviewScope }) {
               ))}
             </ToggleGroup>
           </div>
-          {/* The map sits on its own inset surface so its faint land dots read in every theme. */}
-          <div className="rounded-box bg-base-200/70 p-3 sm:p-4">
+          {/* The map sits on its own inset surface so its faint land outlines read in every theme. */}
+          <div className="overview-map-stage rounded-box p-3 sm:p-4">
             <WorldMap
               values={values}
               selected={selected}
+              hovered={hoveredCode}
               markers={markers}
               label={mapLabel}
               onSelect={selectFromMap}
+              onHover={setHoveredCode}
               describe={describe}
             />
           </div>
@@ -308,14 +330,29 @@ function ActivityCard({ scope }: { scope: OverviewScope }) {
               {ranked.slice(0, 8).map((region, index) => {
                 const value = metricValue(region, metric) ?? 0;
                 const pressed = region.code === selected;
+                const highlighted = region.code === hoveredCode;
                 return (
                   <li key={region.code}>
                     <button
                       type="button"
                       aria-pressed={pressed}
+                      data-country-rank={region.code}
+                      data-highlighted={highlighted ? "true" : undefined}
                       onClick={() => setSelected(pressed ? null : region.code)}
-                      className={`grid min-h-11 w-full grid-cols-[1.25rem_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 rounded-field px-2.5 py-1.5 text-left hover:bg-base-200 ${
-                        pressed ? "bg-base-200 ring-1 ring-base-300" : ""
+                      onPointerEnter={() => setHoveredCode(region.code)}
+                      onPointerLeave={() =>
+                        setHoveredCode((current) => (current === region.code ? null : current))
+                      }
+                      onFocus={() => setHoveredCode(region.code)}
+                      onBlur={() =>
+                        setHoveredCode((current) => (current === region.code ? null : current))
+                      }
+                      className={`grid min-h-11 w-full grid-cols-[1.25rem_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 rounded-field px-2.5 py-1.5 text-left transition-colors duration-150 hover:bg-base-200/80 ${
+                        pressed
+                          ? "bg-base-200 ring-1 ring-primary/50"
+                          : highlighted
+                            ? "bg-base-200/85 ring-1 ring-primary/30"
+                            : ""
                       }`}
                     >
                       <span className="font-mono text-[11px] text-base-content/70">
@@ -333,7 +370,7 @@ function ActivityCard({ scope }: { scope: OverviewScope }) {
                         className="col-span-2 h-1 overflow-hidden rounded-full bg-base-200"
                       >
                         <span
-                          className="block h-full rounded-full bg-primary"
+                          className="block h-full rounded-full bg-primary transition-[width] duration-300 ease-out motion-reduce:transition-none"
                           style={{ width: `${top ? (value / top) * 100 : 0}%` }}
                         />
                       </span>
@@ -387,34 +424,101 @@ function RegionCallout({ code, region }: { code: string; region?: RegionFigures 
   );
 }
 
-function MinuteBars({ values }: { values: Array<number | null> }) {
+function formatMinuteLabel(bucket: string | undefined, index: number, total: number) {
+  const isCurrent = index === total - 1;
+  if (bucket) {
+    const date = new Date(bucket);
+    if (!Number.isNaN(date.getTime())) {
+      const time = new Intl.DateTimeFormat("zh-CN", {
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      }).format(date);
+      return isCurrent ? `${time}（进行中）` : time;
+    }
+  }
+  return isCurrent ? "当前分钟（进行中）" : `${total - 1 - index} 分钟前`;
+}
+
+function MinuteBars({
+  values,
+  buckets,
+}: {
+  values: Array<number | null>;
+  buckets?: ReadonlyArray<string>;
+}) {
+  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const max = Math.max(0, ...values.map((value) => value ?? 0));
-  const width = 6.2;
+  const slotWidth = 6.2;
+  const viewWidth = ACTIVE_WINDOW_MINUTES * slotWidth;
+  const hoveredValue = hoveredIndex !== null ? (values[hoveredIndex] ?? null) : null;
+  const hoveredPercent =
+    hoveredIndex !== null ? ((hoveredIndex * slotWidth + 2) / viewWidth) * 100 : 0;
+  const tooltipAlign =
+    hoveredPercent < 20 ? "left-0" : hoveredPercent > 80 ? "right-0" : "-translate-x-1/2";
+
   return (
-    <svg
-      width={186}
-      height={44}
-      viewBox={`0 0 ${ACTIVE_WINDOW_MINUTES * width} 44`}
-      aria-hidden="true"
-      className="block"
+    <div
+      className="relative inline-flex items-end"
+      onPointerLeave={() => setHoveredIndex(null)}
     >
-      {values.map((value, index) => {
-        if (value === null || !max) return null;
-        const height = Math.max(2, (value / max) * 44);
-        return (
-          <rect
-            key={index}
-            x={index * width}
-            y={44 - height}
-            width={4}
-            height={height}
-            rx={1}
-            fill="var(--color-primary)"
-            fillOpacity={index === values.length - 1 ? 0.4 : 0.85}
-          />
-        );
-      })}
-    </svg>
+      <svg
+        width={186}
+        height={44}
+        viewBox={`0 0 ${viewWidth} 44`}
+        role="img"
+        aria-label="过去 30 分钟每分钟活跃用户柱状图"
+        className="block overflow-visible"
+      >
+        {values.map((value, index) => {
+          const isLast = index === values.length - 1;
+          const isHovered = hoveredIndex === index;
+          const baseOpacity = isLast ? 0.4 : 0.85;
+          const fillOpacity =
+            hoveredIndex === null ? baseOpacity : isHovered ? 1 : isLast ? 0.25 : 0.38;
+          const height = value !== null && max ? Math.max(2, (value / max) * 44) : 0;
+          return (
+            <g
+              key={index}
+              data-minute-bar={index}
+              className={value !== null ? "cursor-pointer" : undefined}
+              onPointerEnter={() => setHoveredIndex(value !== null ? index : null)}
+            >
+              <rect x={index * slotWidth} y={0} width={slotWidth} height={44} fill="transparent" />
+              {height > 0 ? (
+                <rect
+                  className="overview-minute-bar"
+                  x={index * slotWidth}
+                  y={44 - height}
+                  width={4}
+                  height={height}
+                  rx={1}
+                  fill="var(--color-primary)"
+                  fillOpacity={fillOpacity}
+                />
+              ) : null}
+            </g>
+          );
+        })}
+      </svg>
+      {hoveredIndex !== null && hoveredValue !== null ? (
+        <div
+          role="tooltip"
+          data-minute-tooltip="true"
+          className={`pointer-events-none absolute bottom-full z-10 mb-1.5 flex items-center gap-1.5 rounded-box border border-base-300 bg-base-100 px-2 py-1 text-[11px] leading-tight whitespace-nowrap text-base-content shadow-md tabular-nums ${tooltipAlign}`}
+          style={
+            hoveredPercent >= 20 && hoveredPercent <= 80
+              ? { left: `${hoveredPercent}%` }
+              : undefined
+          }
+        >
+          <span className="text-base-content/70">
+            {formatMinuteLabel(buckets?.[hoveredIndex], hoveredIndex, values.length)}
+          </span>
+          <span className="font-semibold">{formatCount(hoveredValue)} 人</span>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -444,6 +548,35 @@ function MapLegend({ label }: { label: string }) {
 // Revenue numbers
 
 type MetricsQuery = ReturnType<typeof useMetrics>;
+
+function ChangeBadge({ change }: { change: Change }) {
+  if (!change) {
+    return (
+      <span className="inline-flex items-center rounded-selector bg-base-200/80 px-1.5 py-0.5 text-[11px] font-medium text-base-content/70">
+        无可比数据
+      </span>
+    );
+  }
+  const Icon =
+    change.value > 0 ? ArrowUpIcon : change.value < 0 ? ArrowDownIcon : MinusIcon;
+  const magnitude = Math.abs(change.value);
+  const label =
+    change.kind === "points" ? `${magnitude.toFixed(2)} 个百分点` : `${magnitude.toFixed(1)}%`;
+  const tone =
+    change.value === 0
+      ? "bg-base-200/80 text-base-content/70"
+      : "bg-primary/10 text-base-content/85";
+  return (
+    <span
+      data-change-badge="true"
+      aria-label={formatChange(change)}
+      className={`inline-flex items-center gap-0.5 rounded-selector px-1.5 py-0.5 text-[11px] font-medium tabular-nums ${tone}`}
+    >
+      <Icon className="size-3 shrink-0 text-primary" aria-hidden="true" />
+      <span>{label}</span>
+    </span>
+  );
+}
 
 function RevenueKpis({
   revenue,
@@ -497,6 +630,8 @@ function RevenueKpis({
       change: percentChange(sum, prevSum),
       hint: "purchase 事件的 amount 合计",
       trend: seriesValues(revenue.data, REVENUE_METRIC),
+      buckets: revenue.data.buckets,
+      formatPoint: (val: number) => formatAmount(val, currency),
     },
     {
       label: "订单",
@@ -505,6 +640,8 @@ function RevenueKpis({
       change: percentChange(orders, prevOrders),
       hint: "purchase 事件数",
       trend: seriesValues(ordersQuery.data, ORDERS_METRIC),
+      buckets: ordersQuery.data.buckets,
+      formatPoint: (val: number) => formatCount(val),
     },
     {
       label: "客单价",
@@ -516,6 +653,8 @@ function RevenueKpis({
         seriesPoints(revenue.data, REVENUE_METRIC),
         seriesPoints(ordersQuery.data, ORDERS_METRIC),
       ),
+      buckets: ordersQuery.data.buckets ?? revenue.data.buckets,
+      formatPoint: (val: number) => formatAmount(val, currency),
     },
     {
       label: "购买转化率",
@@ -527,6 +666,8 @@ function RevenueKpis({
         seriesPoints(purchases.data, "behavior.sessions"),
         seriesPoints(traffic.data, "traffic.sessions"),
       ),
+      buckets: traffic.data.buckets ?? purchases.data.buckets,
+      formatPoint: (val: number) => formatRate(val, 2),
     },
     {
       label: "每访客收入",
@@ -538,6 +679,8 @@ function RevenueKpis({
         seriesPoints(revenue.data, REVENUE_METRIC),
         seriesPoints(traffic.data, "traffic.uniqueUsers"),
       ),
+      buckets: traffic.data.buckets ?? revenue.data.buckets,
+      formatPoint: (val: number) => formatAmount(val, currency),
     },
   ];
   return (
@@ -545,14 +688,21 @@ function RevenueKpis({
       {/* One hairline grid: the gap shows the base-300 behind the cells as dividers. */}
       <div className="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] gap-px bg-base-300">
         {items.map((item) => (
-          <div key={item.label} className="flex flex-col gap-1 bg-base-100 px-5 pt-4 pb-3">
+          <div
+            key={item.label}
+            className="flex flex-col gap-1 bg-base-100 px-5 pt-4 pb-3 transition-colors duration-150 hover:bg-base-200/45"
+          >
             <span className="text-xs font-medium text-base-content/70">{item.label}</span>
             <span className="text-2xl leading-tight font-bold tabular-nums">{item.value}</span>
-            <span className="text-xs text-base-content/70 tabular-nums">
-              上一周期 {item.previous} · {formatChange(item.change)}
-            </span>
+            <div className="flex flex-wrap items-center gap-1.5 text-xs text-base-content/70 tabular-nums">
+              <span>上一周期 {item.previous}</span>
+              <ChangeBadge change={item.change} />
+            </div>
             <Sparkline
               values={item.trend}
+              buckets={item.buckets}
+              formatValue={item.formatPoint}
+              interactive
               color="var(--color-primary)"
               className="mt-1.5 h-8 w-full"
             />
@@ -629,21 +779,19 @@ function PurchaseFunnel({ scope }: { scope: OverviewScope }) {
           <Skeleton className="h-48 w-full" />
         ) : entry ? (
           <>
-            <ol className="flex flex-col gap-2.5">
+            <ol className="flex flex-col gap-1">
               {steps.map((step, index) => (
                 <li
                   key={step.name}
-                  className="grid grid-cols-[6rem_minmax(0,1fr)_7rem] items-center gap-3"
+                  title={`事件：${step.name}`}
+                  className="group -mx-2 grid grid-cols-[6rem_minmax(0,1fr)_7rem] items-center gap-3 rounded-field px-2 py-1.5 transition-colors duration-150 hover:bg-base-200/60"
                 >
-                  <span className="flex flex-col">
-                    <span className="text-[13px] font-medium">
-                      {funnelLabels[step.name as keyof typeof funnelLabels] ?? step.name}
-                    </span>
-                    <code className="text-[11px] text-base-content/70">{step.name}</code>
+                  <span className="truncate text-[13px] font-medium">
+                    {funnelLabels[step.name as keyof typeof funnelLabels] ?? step.name}
                   </span>
                   <span className="block h-7 overflow-hidden rounded-field bg-base-200">
                     <span
-                      className="block h-full bg-primary"
+                      className="block h-full bg-primary transition-[width,opacity,filter] duration-300 ease-out group-hover:brightness-105 motion-reduce:transition-none"
                       style={{
                         width: `${Math.max(1.5, (step.sessions / entry) * 100)}%`,
                         opacity: 1 - index * 0.14,
@@ -737,7 +885,7 @@ function SourceRevenue({
               </TableHeader>
               <TableBody>
                 {rows.map((row) => (
-                  <TableRow key={row.value}>
+                  <TableRow key={row.value} className="group hover:bg-base-200/70">
                     <TableCell>
                       <span className="flex flex-col">
                         <span className="font-medium">{displayDimension(row.value, "source")}</span>
@@ -762,7 +910,7 @@ function SourceRevenue({
                       <span className="flex items-center gap-2">
                         <span className="block h-1.5 flex-1 overflow-hidden rounded-full bg-base-200">
                           <span
-                            className="block h-full rounded-full bg-primary"
+                            className="block h-full rounded-full bg-primary transition-[width,filter] duration-300 ease-out group-hover:brightness-105 motion-reduce:transition-none"
                             style={{ width: `${(row.share ?? 0) * 100}%` }}
                           />
                         </span>

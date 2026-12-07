@@ -121,6 +121,12 @@ function respond(revenueSamples: number) {
       const pick = (source: Record<string, ReturnType<typeof v>>) =>
         Object.fromEntries(params.metrics.map((id) => [id, source[id]]));
       return result({
+        buckets: [
+          "2026-11-08T10:00:00Z",
+          "2026-11-08T10:01:00Z",
+          "2026-11-08T10:02:00Z",
+          "2026-11-08T10:03:00Z",
+        ],
         totals: pick(totals),
         comparison: {
           from: "",
@@ -160,7 +166,7 @@ function mount() {
 }
 
 describe("behaviour overview", () => {
-  it("leads with active users on the map and switches what the map ranks", async () => {
+  it("leads with active users on the map, switches metrics, and links hover both ways", async () => {
     respond(10_900);
     mount();
     expect(await screen.findByRole("heading", { name: "过去 30 分钟活跃用户" })).toBeTruthy();
@@ -189,28 +195,61 @@ describe("behaviour overview", () => {
     // The selection is labelled on the map until another country is pointed at.
     expect(document.querySelector(".overview-map-callout")?.textContent).toContain("日本");
 
-    // Pointing at a country shows its figures beside the pointer.
+    // Hovering a ranking row highlights that country on the map.
+    const usRank = within(ranking).getByRole("button", { name: /美国/ });
+    fireEvent.pointerEnter(usRank);
+    expect(document.querySelector(".overview-map-svg")?.getAttribute("data-has-focus")).toBe(
+      "true",
+    );
+    expect(document.querySelector('[data-focus-overlay="US"]')).toBeTruthy();
+    expect(document.querySelector(".overview-map-callout")?.textContent).toContain("美国");
+    fireEvent.pointerLeave(usRank);
+    expect(document.querySelector(".overview-map-callout")?.textContent).toContain("日本");
+
+    // Pointing at a country on the map highlights its ranking row and shows its callout.
     fireEvent.pointerMove(document.querySelector('[data-country="US"]')!);
     const label = document.querySelector(".overview-map-callout");
     expect(label?.textContent).toContain("美国");
     expect(label?.textContent).toContain("会话4,000");
+    expect(usRank.getAttribute("data-highlighted")).toBe("true");
+
     fireEvent.pointerMove(document.querySelector('[data-country="BR"]')!);
     expect(document.querySelector(".overview-map-callout")?.textContent).toContain(
       "当前范围没有数据",
     );
-    fireEvent.pointerLeave(document.querySelector("svg[role=img]")!);
+    expect(usRank.getAttribute("data-highlighted")).toBeNull();
+
+    fireEvent.pointerLeave(document.querySelector(".overview-map-svg")!);
     expect(document.querySelector(".overview-map-callout")?.textContent).toContain("日本");
   });
 
-  it("shows revenue with its previous period, the funnel and sources", async () => {
+  it("shows a tooltip with time and active users when hovering a minute bar", async () => {
+    respond(10_900);
+    mount();
+    await screen.findByText("52");
+    const bar = document.querySelector('[data-minute-bar="1"]')!;
+    fireEvent.pointerEnter(bar);
+    const tooltip = document.querySelector('[data-minute-tooltip="true"]');
+    expect(tooltip?.textContent).toContain("2 人");
+    fireEvent.pointerLeave(bar.closest("div")!);
+    expect(document.querySelector('[data-minute-tooltip="true"]')).toBeNull();
+  });
+
+  it("shows revenue with previous-period badges, interactive sparklines, funnel and sources", async () => {
     respond(10_900);
     mount();
     const kpis = await screen.findByRole("region", { name: "收入概览" });
     await waitFor(() => expect(within(kpis).getByText("135.3万")).toBeTruthy());
-    expect(within(kpis).getByText("上一周期 120.4万 · ↑ 12.4%")).toBeTruthy();
+    expect(within(kpis).getByText("上一周期 120.4万")).toBeTruthy();
+    expect(within(kpis).getAllByLabelText("↑ 12.4%")[0].textContent).toContain("12.4%");
     expect(within(kpis).getByText("3.10%")).toBeTruthy();
-    expect(await screen.findByText("浏览商品")).toBeTruthy();
+
+    // Funnel labels keep raw event names out of primary copy and expose them via title.
+    const firstStep = await screen.findByText("浏览商品");
+    expect(firstStep.closest("li")?.getAttribute("title")).toBe("事件：view_item");
+    expect(screen.queryByText("view_item")).toBeNull();
     expect(screen.getByText("上一步 25.0%")).toBeTruthy();
+
     expect(await screen.findByText("直接访问")).toBeTruthy();
     expect(screen.queryByRole("status")).toBeNull();
   });
@@ -221,7 +260,8 @@ describe("behaviour overview", () => {
     mount();
     const kpis = await screen.findByRole("region", { name: "收入概览" });
     await waitFor(() => expect(within(kpis).getByText("US$135.3万")).toBeTruthy());
-    expect(within(kpis).getByText("上一周期 US$120.4万 · ↑ 12.4%")).toBeTruthy();
+    expect(within(kpis).getByText("上一周期 US$120.4万")).toBeTruthy();
+    expect(within(kpis).getAllByLabelText("↑ 12.4%")[0].textContent).toContain("12.4%");
   });
 
   it("explains the e-commerce events when there is no revenue", async () => {
