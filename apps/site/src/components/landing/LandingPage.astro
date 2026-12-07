@@ -6,6 +6,7 @@ import BrandWordmark from "../BrandWordmark.astro";
 import GitHubMark from "../GitHubMark.astro";
 import PublicLayout from "../../layouts/PublicLayout.astro";
 import ArchitectureFlow from "./ArchitectureFlow.astro";
+import BenchmarkSection from "./BenchmarkSection.astro";
 import FeatureBento from "./FeatureBento.astro";
 import GlitchBackground from "./GlitchBackground";
 import KafkaIcon from "../../assets/tech/apachekafka.svg";
@@ -45,7 +46,6 @@ const docs = docsBase(zh ? "zh" : "en");
 const home = zh ? "/zh/" : "/";
 const quickstart = `${docs}/self-hosting/overview/`;
 const contributing = `${docs}/contributing/`;
-const benchmark = `${docs}/reference/benchmarks/`;
 const otherLanguage = equivalentPath(Astro.url.pathname, zh ? "zh" : "en");
 const languages = [
   { code: "en", label: "English", href: zh ? otherLanguage : Astro.url.pathname, lang: "en" },
@@ -87,33 +87,8 @@ const copy = zh
         ],
       },
       stackAria: "技术栈",
-      whyTitle: "架构与性能",
+      whyTitle: "架构",
       whyLead: "高并发架构原生支持水平扩展，满足中大型团队的增长所需。",
-      numbersNote:
-        "8C16G 单机 10,000/s 混合压测（180 s + 10 QPS）：写入 180 万条事件 · 写入 P95 56.1 ms · 查询 P95 127.3 ms · 追平 0.07 s · 0 失败 · 0 OOM",
-      numbers: [
-        {
-          value: "10,000",
-          target: 10000,
-          unit: "/s",
-          tone: "write",
-          label: "单机持续写入 · 约 8.64 亿事件/天",
-        },
-        {
-          value: "0",
-          target: undefined,
-          unit: "丢失",
-          tone: "loss",
-          label: "高峰丢数 · Kafka 缓冲兜底",
-        },
-        {
-          value: "< 150",
-          target: undefined,
-          unit: "ms",
-          tone: "query",
-          label: "10k/s 并发查询 P95（实测 127.3 ms）· 追平 0.07 s",
-        },
-      ],
       points: [
         ["写入不丢", "Kafka 削峰缓冲，高峰写入零丢失"],
         ["查询够快", "ClickHouse 物化视图预聚合，查询秒回"],
@@ -121,8 +96,7 @@ const copy = zh
         ["存储保护", "磁盘逼近阈值自动降采样，避免写满"],
       ],
       footnote:
-        "开发机单机 Docker 合成负载实测（Apple M4 Pro，Docker 8 vCPU / 15.60 GiB 内存，统一应用容器 openrum 合并 5 个应用服务并搭配同机数据库与 Kafka，非生产认证），支持 Kubernetes 水平扩展。",
-      method: "查看测试方法",
+        "单机模式用统一应用容器 openrum 合并 5 个应用服务起步，Kubernetes 下按角色拆分、水平扩展。",
       archDocs: "架构文档",
       faqTitle: "常见问题",
       faq: [
@@ -195,34 +169,9 @@ const copy = zh
         ],
       },
       stackAria: "Tech stack",
-      whyTitle: "Architecture and performance",
+      whyTitle: "Architecture",
       whyLead:
         "High-concurrency architecture with horizontal scaling, built to grow with mid-to-large teams.",
-      numbersNote:
-        "8C16G single-host load test at 10,000/s (180 s + 10 QPS): 1.80M events written · Ingest P95 56.1 ms · Query P95 127.3 ms · 0.07 s catch-up · 0 failures · 0 OOM",
-      numbers: [
-        {
-          value: "10,000",
-          target: 10000,
-          unit: "/s",
-          tone: "write",
-          label: "Single-host ingest · ~864M events/day",
-        },
-        {
-          value: "0",
-          target: undefined,
-          unit: "lost",
-          tone: "loss",
-          label: "Dropped at peak · Kafka buffered",
-        },
-        {
-          value: "< 150",
-          target: undefined,
-          unit: "ms",
-          tone: "query",
-          label: "Query P95 at 10k/s (127.3 ms actual) · 0.07 s catch-up",
-        },
-      ],
       points: [
         ["Nothing dropped", "Kafka absorbs spikes so peak writes stay intact"],
         ["Fast queries", "ClickHouse materialized views keep queries fast"],
@@ -230,8 +179,7 @@ const copy = zh
         ["Storage protection", "Automatic downsampling keeps disk usage in check"],
       ],
       footnote:
-        "Synthetic load on a single dev machine (Apple M4 Pro, Docker 8 vCPU / 15.60 GiB RAM, single-host unified app container openrum combining 5 services alongside local databases and Kafka; not a production certification). Scales horizontally on Kubernetes.",
-      method: "See the method",
+        "Start as a single-host unified app container (openrum) running all 5 services, then split by role to scale out on Kubernetes.",
       archDocs: "Architecture docs",
       faqTitle: "FAQ",
       faq: [
@@ -486,31 +434,6 @@ const footerLegal: [string, string][] = [
           <h2 id="lp-why-title" class="lp-title">{copy.whyTitle}</h2>
           <p class="lp-sub">{copy.whyLead}</p>
           <ArchitectureFlow zh={zh} />
-          <p class="lp-numbers-note">{copy.numbersNote}</p>
-          <dl class="lp-numbers" data-count-group>
-            {
-              copy.numbers.map(({ value, target, unit, tone, label }, index) => (
-                <div>
-                  <dt>{label}</dt>
-                  <dd>
-                    <span
-                      data-count-to={target}
-                      data-count-delay={target !== undefined ? index * 90 : undefined}
-                    >
-                      {value}
-                    </span>
-                    {unit ? (
-                      <span
-                        class:list={["lp-number-unit", tone ? `lp-number-unit-${tone}` : undefined]}
-                      >
-                        {unit}
-                      </span>
-                    ) : null}
-                  </dd>
-                </div>
-              ))
-            }
-          </dl>
           <ul class="lp-points">
             {
               copy.points.map(([heading, body]) => (
@@ -523,13 +446,14 @@ const footerLegal: [string, string][] = [
           </ul>
           <p class="lp-footnote">
             <span>{copy.footnote}</span>
-            <a href={benchmark}>{copy.method}<ArrowRight size={14} aria-hidden="true" /></a>
             <a href={`${docs}/self-hosting/architecture/`}
               >{copy.archDocs}<ArrowRight size={14} aria-hidden="true" /></a
             >
           </p>
         </div>
       </section>
+
+      <BenchmarkSection zh={zh} docs={docs} />
 
       <section class="lp-section" aria-labelledby="lp-faq-title">
         <div class="lp-wrap lp-narrow">
@@ -612,49 +536,6 @@ const footerLegal: [string, string][] = [
       { rootMargin: "0px 0px -10% 0px" },
     );
     document.querySelectorAll(".lp-reveal").forEach((element) => reveal.observe(element));
-
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (!reducedMotion) {
-      const formatter = new Intl.NumberFormat("en-US");
-      const animateCount = (el: HTMLElement) => {
-        const target = Number(el.dataset.countTo || 0);
-        const delay = Number(el.dataset.countDelay || 0);
-        const duration = 1050;
-        let start = 0;
-
-        const step = (now: number) => {
-          if (!start) start = now;
-          const progress = Math.min((now - start) / duration, 1);
-          const eased = 1 - Math.pow(1 - progress, 4);
-          el.textContent = formatter.format(Math.round(target * eased));
-          if (progress < 1) {
-            requestAnimationFrame(step);
-          } else {
-            el.textContent = formatter.format(target);
-          }
-        };
-
-        el.textContent = "0";
-        window.setTimeout(() => requestAnimationFrame(step), delay);
-      };
-
-      const countObserver = new IntersectionObserver(
-        (entries) => {
-          for (const entry of entries) {
-            if (!entry.isIntersecting) continue;
-            entry.target
-              .querySelectorAll<HTMLElement>("[data-count-to]")
-              .forEach((el) => animateCount(el));
-            countObserver.unobserve(entry.target);
-          }
-        },
-        { threshold: 0.35 },
-      );
-
-      document
-        .querySelectorAll<HTMLElement>("[data-count-group]")
-        .forEach((group) => countObserver.observe(group));
-    }
   </script>
   <script is:inline>
     (() => {

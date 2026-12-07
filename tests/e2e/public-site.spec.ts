@@ -12,19 +12,30 @@ for (const [width, prefix] of [
     page.on("pageerror", (error) => errors.push(error.message));
     await page.goto(`${prefix}/`);
     await expect(page.locator("html")).toHaveAttribute("data-palette", "amber");
-    const tabs = page.getByRole("tab");
-    await expect(tabs).toHaveCount(6);
-    await tabs.nth(2).click();
-    await expect(tabs.nth(2)).toHaveAttribute("aria-selected", "true");
-    await expect(page.getByRole("tabpanel")).toHaveCount(1);
-    await tabs.nth(2).press("ArrowRight");
-    await expect(tabs.nth(3)).toBeFocused();
+    const bench = page.locator("#benchmark");
+    const tabs = bench.getByRole("tab");
+    await expect(tabs).toHaveCount(4);
+    await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true");
+    await expect(bench.locator('[data-bench="eps"]')).toContainText("10,000");
+    await tabs.nth(3).click();
+    await expect(tabs.nth(3)).toHaveAttribute("aria-selected", "true");
+    await expect(bench.getByRole("tabpanel")).toHaveCount(1);
+    await expect(bench.locator('[data-bench="eps"]')).toContainText("15,000");
+    await expect(bench.locator('[data-bench="loss"]')).toContainText("0");
+    await tabs.nth(3).press("ArrowRight");
+    await expect(tabs.nth(0)).toBeFocused();
+    await expect(bench.locator(".lp-bench-svg .ln")).toHaveCount(4);
+    await expect(
+      bench.getByRole("link", { name: prefix ? "查看完整基准测试" : "See the full benchmark" }),
+    ).toHaveAttribute("href", `${prefix}/docs/reference/benchmarks/`);
     const faq = page.locator(".lp-faq details");
     await faq.nth(0).locator("summary").click();
     await faq.nth(1).locator("summary").click();
     await expect(faq.nth(1)).toHaveAttribute("open", "");
     await expect(faq.nth(0)).not.toHaveAttribute("open", "");
     await expect(page.locator("#architecture")).toContainText("ClickHouse");
+    // Benchmark figures live in their own floor, not repeated under the architecture.
+    await expect(page.locator("#architecture")).not.toContainText("10,000");
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
     ).toBeLessThanOrEqual(1);
@@ -404,13 +415,13 @@ test("a wide reference table keeps every cell reachable", async ({ page }) => {
 // The diagram is rendered to SVG before the build precisely so that it costs no script.
 test("the architecture diagram is inline SVG that follows the theme", async ({ page }) => {
   await page.goto("/docs/self-hosting/architecture/");
-  const diagram = page.locator(".docs-diagram svg");
+  const diagram = page.locator(".docs-diagram svg.arch-diagram");
   await expect(diagram).toBeVisible();
-  await expect(page.locator(".docs-diagram")).toContainText("event-path.mmd");
+  await expect(diagram).toHaveAccessibleName(/^OpenRUM architecture overview/);
   expect(await page.locator(".docs-diagram script").count()).toBe(0);
 
   const stroke = await diagram.evaluate(
-    (svg) => getComputedStyle(svg.querySelector(".flowchart-link")).stroke,
+    (svg) => getComputedStyle(svg.querySelector(".write")!).stroke,
   );
   expect(stroke).not.toBe("");
   expect(stroke).not.toContain("var(");
