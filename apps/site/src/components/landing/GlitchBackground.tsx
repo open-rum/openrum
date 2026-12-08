@@ -55,6 +55,7 @@ export default function GlitchBackground({
           cursorRadius={120}
           clickEffect="tear"
           intro={false}
+          deferStart
         />
       ) : null}
     </div>

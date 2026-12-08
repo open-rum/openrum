@@ -224,6 +224,27 @@ html[data-landing-palette] body {
   -webkit-mask-image: linear-gradient(to bottom, black 0%, black 66%, transparent 100%);
   mask-image: linear-gradient(to bottom, black 0%, black 66%, transparent 100%);
 }
+/* Phones never load the WebGL matrix (its island hydrates from 641px). A still grid of faint
+   dots stands in for the character cells, cleared behind the copy like the matrix's centre fade. */
+@media (max-width: 640px) {
+  .lp-hero-glitch {
+    background-image: radial-gradient(
+      circle,
+      color-mix(in srgb, var(--lp-fg) 18%, transparent) 0 1px,
+      transparent 1.5px
+    );
+    background-size: 16px 20px;
+    background-position: center top;
+    -webkit-mask-image:
+      linear-gradient(to bottom, black 0%, black 66%, transparent 100%),
+      radial-gradient(ellipse 70% 45% at 50% 40%, transparent 35%, black 100%);
+    -webkit-mask-composite: source-in;
+    mask-image:
+      linear-gradient(to bottom, black 0%, black 66%, transparent 100%),
+      radial-gradient(ellipse 70% 45% at 50% 40%, transparent 35%, black 100%);
+    mask-composite: intersect;
+  }
+}
 .lp-hero-inner {
   position: relative;
   z-index: 1;
@@ -4247,7 +4268,7 @@ html[data-landing-palette] body {
   }
   .lp-ide-view {
     height: calc(var(--ln) * 11);
-    font-size: 11.5px;
+    font-size: 12px;
   }
   .lp-ide-ln {
     grid-template-columns: 34px 12px max-content;
@@ -4256,7 +4277,7 @@ html[data-landing-palette] body {
     grid-template-columns: 34px 12px minmax(0, 1fr);
   }
   .lp-ide-lens {
-    font-size: 11.5px;
+    font-size: 12px;
   }
   .lp-ide-lens b {
     display: none;

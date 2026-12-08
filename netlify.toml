@@ -3,3 +3,33 @@
 # Build command and publish directory remain configured in the Netlify dashboard.
 [build]
   ignore = '[ -n "$CACHED_COMMIT_REF" ] && git diff --quiet "$CACHED_COMMIT_REF" "$COMMIT_REF" -- apps/site packages/design-tokens packages/ui docs/operations docs/security scripts/docs scripts/site netlify.toml'
+
+# Vite emits every file under /_astro/ with a content hash in its name, so a changed file
+# always gets a new URL and the old one can be cached forever.
+[[headers]]
+  for = "/_astro/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+# Public assets keep stable, unhashed names. Cache them for a day and revalidate in the
+# background for a week, so a replaced screenshot or badge appears within a day. HTML keeps
+# Netlify's default (max-age=0, must-revalidate) so deploys show up immediately.
+[[headers]]
+  for = "/screenshots/*"
+  [headers.values]
+    Cache-Control = "public, max-age=86400, stale-while-revalidate=604800"
+
+[[headers]]
+  for = "/badges/*"
+  [headers.values]
+    Cache-Control = "public, max-age=86400, stale-while-revalidate=604800"
+
+[[headers]]
+  for = "/favicon.svg"
+  [headers.values]
+    Cache-Control = "public, max-age=86400, stale-while-revalidate=604800"
+
+[[headers]]
+  for = "/logo.png"
+  [headers.values]
+    Cache-Control = "public, max-age=86400, stale-while-revalidate=604800"
