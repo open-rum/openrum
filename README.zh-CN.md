@@ -51,33 +51,40 @@
 
 ## 快速启动
 
-准备 **Git**、带有 **Compose v2 的 Docker**，并为 Docker 分配至少 **8 GB 内存**。
+在本仓库的克隆目录中本地运行 OpenRUM。需要准备：
+
+- **Node.js 24** 和 **pnpm 11.11**（通过 Corepack 启用）
+- **Go 1.26**（具体工具链见 `go.mod`）
+- 带有 **Compose v2 的 Docker**，保持运行，并为 Docker 分配至少 **8 GB 内存**
+- 本机空闲端口 `4173`（控制台）、`8080`（后端），以及 `5433`、`8123`、`9000`、`9092`、`6379`（PostgreSQL、ClickHouse、Kafka 和 Redis）
+
+本地栈管理工具支持 macOS 和 Linux；Windows 请使用 WSL。
 
 ```sh
 git clone https://github.com/open-rum/openrum.git
 cd openrum
-
-docker compose --env-file deploy/compose/.env.example \
-  -f deploy/compose/docker-compose.yml up -d --build
+corepack enable
+pnpm install --frozen-lockfile
+pnpm openrum dev
 ```
 
-首次启动会构建服务并执行数据库迁移。等待常驻服务进入健康状态：
+`pnpm openrum dev` 会在 Docker 中启动 PostgreSQL、ClickHouse、Kafka 和 Redis，在宿主机从源码运行后端（`:8080`，启动时自动执行迁移）与控制台（`:4173`），等它们都能响应后返回。随时查看运行状态：
 
 ```sh
-docker compose --env-file deploy/compose/.env.example \
-  -f deploy/compose/docker-compose.yml ps
+pnpm openrum status
 ```
 
-如果本地克隆并安装了 Go，也可以直接执行 `pnpm openrum up`。打开 **[http://127.0.0.1:4173](http://127.0.0.1:4173)** 完成首次初始化，创建管理员账号后登录使用。邮件服务、对象存储、外部登录与数据生命周期等均为可选配置，可在初始化向导中按需配置或直接跳过。
+打开 **[http://127.0.0.1:4173](http://127.0.0.1:4173)**，在 `/setup` 完成首次初始化：创建管理员账号并登录。邮件服务、对象存储、外部登录与数据生命周期等均为可选配置，可在初始化向导中按需配置或直接跳过，之后也能修改。创建项目后，点击控制台右下角的悬浮烧瓶按钮（**测试数据生成器**），通过真实的 ingest 链路写入一批测试流量；也可以[接入你自己的应用](#接入第一个项目)。
 
 停止服务并保留数据：
 
 ```sh
-docker compose --env-file deploy/compose/.env.example \
-  -f deploy/compose/docker-compose.yml down
+pnpm openrum stop
 ```
 
-这套配置使用示例凭据和单节点依赖，仅用于本地体验。实际部署请使用[单机 Docker](https://openrum.netlify.app/zh/docs/self-hosting/docker-production/) 或 [Kubernetes / Helm](https://openrum.netlify.app/zh/docs/getting-started/production-deployment/) 指南。遇到端口占用或启动失败时，查看[故障排查](https://openrum.netlify.app/zh/docs/self-hosting/troubleshooting/)。
+`pnpm openrum up` 则会用本地构建的镜像把整套服务全部放在容器中运行，不包含测试数据生成器。两种模式的区别、端口覆盖与[故障排查](https://openrum.netlify.app/zh/docs/getting-started/local-development/#故障排查)见 [`pnpm openrum` 命令](#仓库本地开发栈pnpm-openrum)和[本地开发](https://openrum.netlify.app/zh/docs/getting-started/local-development/)。
+
+这套本地服务使用示例凭据和单节点依赖，不要用于承接真实流量。生产部署请使用[单机 Docker](https://openrum.netlify.app/zh/docs/self-hosting/docker-production/) 或 [Kubernetes / Helm](https://openrum.netlify.app/zh/docs/getting-started/production-deployment/)。
 
 ## 接入第一个项目
 
@@ -160,15 +167,7 @@ TypeScript 浏览器 SDK 将事件发送至 Go Ingest，经 Kafka 缓冲、Consu
 
 ## 开发与贡献
 
-源码开发需要 **Node.js 24**、**pnpm 11.11**、**Go 1.26** 和 Docker。在仓库根目录执行：
-
-```sh
-corepack enable
-pnpm install --frozen-lockfile
-pnpm openrum dev
-```
-
-该命令会在宿主机从源码运行统一后端（`cmd/openrum-server`，`:8080`）和独立的 Console Vite 开发服务器（`apps/web`，`:4173`），并将 PostgreSQL、ClickHouse、Kafka 和 Redis 放在容器中。服务管理命令与排错方法见[本地开发](https://openrum.netlify.app/zh/docs/getting-started/local-development/)。
+[快速启动](#快速启动)中的服务同时就是日常开发环境：`pnpm openrum dev` 通过 Vite 开发服务器提供带热更新的控制台，修改 Go 代码或迁移后执行 `pnpm openrum restart openrum` 即可重新编译并重启后端。日常命令、测试与仓库结构见[本地开发](https://openrum.netlify.app/zh/docs/getting-started/local-development/)。
 
 欢迎提交问题、改进文档、补充测试或贡献代码。请先阅读[贡献指南](https://openrum.netlify.app/zh/docs/contributing/)和[行为准则](CODE_OF_CONDUCT.zh-CN.md)，较大的变更先通过 [GitHub Issues](https://github.com/open-rum/openrum/issues) 讨论，提交 Pull Request 前运行 `pnpm run check`。修改文档时，还需运行 `pnpm site:check`。
 

@@ -17,7 +17,7 @@ func composeBase(environmentPath string) []string {
 // those and leaves the openrum and web containers alone because nothing in that
 // set depends on them. Naming the wanted services rather than marking the
 // unwanted ones with a profile keeps a plain `compose up` meaning "everything",
-// which is what the quickstart, the README and the integration script rely on.
+// which is what the Makefile, the integration script and direct Compose use rely on.
 //
 // `--wait` is the readiness a shell cannot express: it blocks until every
 // healthcheck passes and fails the command when one does not.

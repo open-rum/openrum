@@ -4,18 +4,19 @@ description: 排查本地启动、事件缺失、登录和 Source Map 问题。
 appliesTo: Alpha
 ---
 
-## 本地 Compose 无法健康启动
+## 本地服务无法就绪
 
 1. 确认 Docker、Compose v2 可用，且 `4173`（`CONSOLE_PORT`）、`8080`（`OPENRUM_PORT`）、`5433`、`8123`、`9000`、`9092`、`6379` 未占用。
-2. 查看服务状态：
+2. 在仓库根目录查看服务状态与日志：
 
 ```sh
-docker compose -f deploy/compose/docker-compose.yml ps
-docker compose -f deploy/compose/docker-compose.yml logs --tail=100 openrum web
+pnpm openrum status
+pnpm openrum logs openrum
+pnpm openrum logs web
 ```
 
 3. 在 `deploy/compose/.env` 覆盖冲突端口。
-4. 只有明确要清空本地数据时才执行 `docker compose -f deploy/compose/docker-compose.yml down -v`。
+4. 只有明确要清空本地数据时才执行 `pnpm openrum reset`。
 
 ## Console 可以打开但登录失败
 

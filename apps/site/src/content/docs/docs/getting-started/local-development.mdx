@@ -61,9 +61,9 @@ To run everything in containers, including the unified app container (`openrum`)
 | Unified backend (`openrum`, `:8080`) | From source on the host, with fast Go restarts and auto-migrate | In a container (`/app/openrum-server`) |
 | Console (`web`, `:4173`) | Standalone Vite dev server with HMR, proxying `/api`, `/sdk`, `/ingest` to `:8080` | Separate Nginx container proxying `/api`, `/sdk`, `/ingest` to `openrum:8080` |
 | Backing dependencies | Containers (PostgreSQL, ClickHouse, Kafka, Redis) | Containers (PostgreSQL, ClickHouse, Kafka, Redis) |
-| Use it to | Change OpenRUM code | Evaluate the product, or check that a container build behaves like a deployment |
+| Use it to | Run OpenRUM locally and change its code | Check that a locally built container image behaves like a deployment |
 
-Both modes claim the same backend and Console ports, so they never run at the same time. Entering one stops the other's half: `dev` stops the `openrum` and `web` containers, and `up` stops the host processes. Two stacks against one set of databases would read as a data bug, not as a setup mistake.
+`dev` is the recommended way to run OpenRUM locally and the only mode with the [test-data generator](#generate-test-data). Both modes claim the same backend and Console ports, so they never run at the same time. Entering one stops the other's half: `dev` stops the `openrum` and `web` containers, and `up` stops the host processes. Two stacks against one set of databases would read as a data bug, not as a setup mistake.
 
 Check what is running with `status`. A successful `dev` or `up` means the backend and Console answer, not only that the processes launched:
 
@@ -160,7 +160,7 @@ The npm package `@openrum/cli` installs a command with the same name, `openrum`,
 
 ## Generate test data
 
-To generate traffic on demand while you work on a query or a page, use the floating flask button at the bottom-right of the local Console (**Generate test data**). It follows the selected Project, Environment and range, uses the default DSN automatically, and checks that a sample is queryable after delivery. It posts through the real ingest endpoint, so the rows have been through the same normalization and aggregation as production traffic. Start with a small batch and inspect the verification result before raising the volume. The [generator's design notes](https://github.com/open-rum/openrum/blob/main/docs/dev-data.md) describe the scenarios.
+To generate traffic on demand while you work on a query or a page, use the floating flask button at the bottom-right of the local Console (**Generate test data**). It follows the selected Project, Environment and range, uses the default DSN automatically, and checks that a sample is queryable after delivery. It posts through the real ingest endpoint, so the rows have been through the same normalization and aggregation as production traffic. Start with a small batch and inspect the verification result before raising the volume. The button exists only in `dev` mode: `up` serves a production Console bundle, which leaves the generator out. The [generator's design notes](https://github.com/open-rum/openrum/blob/main/docs/dev-data.md) describe the scenarios.
 
 ## Optional: object storage
 

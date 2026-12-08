@@ -4,21 +4,22 @@ description: Diagnose local startup, missing Events, login and Source Map proble
 appliesTo: Alpha
 ---
 
-## Local Compose will not become healthy
+## Local stack will not become ready
 
 1. Confirm Docker and Compose v2 are available and host ports are free: `4173` (`CONSOLE_PORT`), `8080` (`OPENRUM_PORT`), `5433`, `8123`, `9000`, `9092`, `6379`.
-2. Inspect service status:
+2. From the repository root, inspect service status and logs:
 
 ```sh
-docker compose -f deploy/compose/docker-compose.yml ps
-docker compose -f deploy/compose/docker-compose.yml logs --tail=100 openrum web
+pnpm openrum status
+pnpm openrum logs openrum
+pnpm openrum logs web
 ```
 
 3. Override conflicting ports in `deploy/compose/.env`.
-4. Recreate named volumes only when you intend to wipe local data:
+4. Delete the local databases only when you intend to wipe local data:
 
 ```sh
-docker compose -f deploy/compose/docker-compose.yml down -v
+pnpm openrum reset
 ```
 
 ## Console loads but login fails

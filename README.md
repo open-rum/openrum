@@ -51,33 +51,40 @@ By default the Browser SDK omits raw input values, request/response bodies and h
 
 ## Quickstart
 
-You need **Git**, **Docker with Compose v2**, and at least **8 GB of memory available to Docker**.
+Run OpenRUM locally from a clone of this repository. You need:
+
+- **Node.js 24** and **pnpm 11.11** (enabled through Corepack)
+- **Go 1.26** (see `go.mod` for the exact toolchain)
+- **Docker with Compose v2**, running, with at least **8 GB of memory available to Docker**
+- Free host ports `4173` (Console), `8080` (backend), `5433`, `8123`, `9000`, `9092` and `6379` (PostgreSQL, ClickHouse, Kafka and Redis)
+
+The stack manager supports macOS and Linux; on Windows, use WSL.
 
 ```sh
 git clone https://github.com/open-rum/openrum.git
 cd openrum
-
-docker compose --env-file deploy/compose/.env.example \
-  -f deploy/compose/docker-compose.yml up -d --build
+corepack enable
+pnpm install --frozen-lockfile
+pnpm openrum dev
 ```
 
-Wait until the long-running services become healthy:
+`pnpm openrum dev` starts PostgreSQL, ClickHouse, Kafka and Redis in Docker, runs the backend (`:8080`, with automatic migrations) and the Console (`:4173`) from source on your host, and returns once they answer. Check the stack at any time:
 
 ```sh
-docker compose --env-file deploy/compose/.env.example \
-  -f deploy/compose/docker-compose.yml ps
+pnpm openrum status
 ```
 
-If you work from a clone with Go installed, `pnpm openrum up` does the same and waits for readiness. Open **[http://127.0.0.1:4173](http://127.0.0.1:4173)** to complete first-time setup, create your owner account, and sign in. Optional integrations (email service, object storage, external sign-in and retention) can be configured during setup or skipped and changed later.
+Open **[http://127.0.0.1:4173](http://127.0.0.1:4173)** to complete first-time setup on `/setup`: create the owner account and sign in. Optional integrations (email service, object storage, external sign-in and retention) can be configured during setup or skipped and changed later. After you create a Project, click the floating flask button (**Generate test data**) at the bottom-right of the Console to send sample traffic through the real ingest path, or [connect your own app](#connect-your-first-project).
 
-To stop the stack while keeping its data:
+Stop the stack while keeping its data:
 
 ```sh
-docker compose --env-file deploy/compose/.env.example \
-  -f deploy/compose/docker-compose.yml down
+pnpm openrum stop
 ```
 
-This stack uses example credentials and single-node dependencies for local evaluation. For a real deployment, follow [single-host Docker](https://openrum.netlify.app/docs/self-hosting/docker-production/) or [Kubernetes / Helm](https://openrum.netlify.app/docs/getting-started/production-deployment/). For port conflicts or startup failures, see the [local quickstart troubleshooting](docs/quickstart.md#troubleshooting).
+`pnpm openrum up` runs the same stack fully in containers from a locally built image instead; it does not include the test-data generator. See the [`pnpm openrum` commands](#repository-local-stack-pnpm-openrum) and [local development](https://openrum.netlify.app/docs/getting-started/local-development/) for both modes, port overrides and [troubleshooting](https://openrum.netlify.app/docs/getting-started/local-development/#troubleshooting).
+
+This local stack uses example credentials and single-node dependencies; never expose it to real traffic. For production, deploy with [single-host Docker](https://openrum.netlify.app/docs/self-hosting/docker-production/) or [Kubernetes / Helm](https://openrum.netlify.app/docs/getting-started/production-deployment/).
 
 ## Connect your first project
 
@@ -160,15 +167,7 @@ Read the [architecture guide](https://openrum.netlify.app/docs/self-hosting/arch
 
 ## Develop and contribute
 
-Source development requires **Node.js 24**, **pnpm 11.11**, **Go 1.26** and Docker. From the repository root:
-
-```sh
-corepack enable
-pnpm install --frozen-lockfile
-pnpm openrum dev
-```
-
-This runs the unified backend (`cmd/openrum-server`, `:8080`) and the standalone Console Vite dev server (`apps/web`, `:4173`) from source, with PostgreSQL, ClickHouse, Kafka and Redis in containers. See [local development](https://openrum.netlify.app/docs/getting-started/local-development/) for service commands and troubleshooting.
+The [Quickstart](#quickstart) stack is also the development loop: `pnpm openrum dev` serves the Console through the Vite dev server with hot reload, and `pnpm openrum restart openrum` recompiles and restarts the backend after Go or migration changes. See [local development](https://openrum.netlify.app/docs/getting-started/local-development/) for day-to-day commands, tests and the repository map.
 
 Bug reports, documentation, tests and code are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md), discuss substantial changes in [GitHub Issues](https://github.com/open-rum/openrum/issues), and run `pnpm run check` before opening a pull request. For documentation changes, also run `pnpm site:check`.
 
