@@ -1,0 +1,37 @@
+---
+title: Sign in with DingTalk
+description: Connect a DingTalk application to the OpenRUM Console.
+appliesTo: Alpha
+---
+
+import { Steps } from "@astrojs/starlight/components";
+
+Before starting, make the Console available at its canonical HTTPS `PUBLIC_BASE_URL` and [enable encrypted secret storage](/docs/self-hosting/authentication/).
+
+<Steps>
+
+1. ## Create a DingTalk application
+
+   Create an internal enterprise application in the [DingTalk Developer Console](https://open-dev.dingtalk.com/). Copy its **Client ID** (AppKey) and **Client Secret** (AppSecret). Let the test users access the application and publish the configuration.
+
+1. ## Enable web login and set the callback
+
+   In the application's login and sharing settings, configure web login and register the full callback URL. Replace the hostname with your `PUBLIC_BASE_URL` and `dingtalk` with your provider ID if it differs.
+
+   ```text
+   https://rum.example.com/api/v1/auth/providers/dingtalk/callback
+   ```
+
+   OpenRUM requests `openid` and reads the current user with the application's user access token. Allow access to the signed-in user's profile and, if available, the email field. See the [DingTalk web login guide](https://open.dingtalk.com/document/development/tutorial-obtaining-user-personal-information).
+
+1. ## Save and test in OpenRUM
+
+   As Instance Owner, open **System Settings → Authentication and access → DingTalk**. Enter the Client ID and Client Secret, save, and use **Test connection**. Enable the login method after the test returns successfully.
+
+</Steps>
+
+## Troubleshoot sign-in
+
+- If authorization fails, confirm the callback URL, application visibility, and that the test user is in the right enterprise. Create a new provider ID when changing the Client ID.
+- If DingTalk does not return an email, a first-time user can enter an unused address on the profile completion page. Future sign-ins identify that account using DingTalk's stable user identifier.
+- An existing OpenRUM user can connect their DingTalk identity from **Account** while signed in to their existing account.

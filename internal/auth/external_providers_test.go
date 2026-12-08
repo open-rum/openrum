@@ -98,7 +98,7 @@ func TestOIDCExchangeVerifiesSignedTokenNonceAndEmail(t *testing.T) {
 	if err := ValidateProvider(&provider); err != nil {
 		t.Fatal(err)
 	}
-	authorizationURL, err := OAuthAuthorizationURL(context.Background(), provider, "https://openrum.example.test/callback", "state", "expected-nonce", "a-test-verifier")
+	authorizationURL, err := OAuthAuthorizationURL(context.Background(), provider, "https://openrum.example.test/callback", "state", "expected-nonce", "a-test-verifier", false)
 	if err != nil {
 		t.Fatal(err)
 	}

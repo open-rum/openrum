@@ -2,7 +2,7 @@ import { apiFetch, csrfHeaders, type SessionUser } from "./session";
 
 export type AuthMethod = {
   id: string;
-  kind: "google" | "github" | "oidc" | "ldap";
+  kind: "google" | "github" | "oidc" | "ldap" | "feishu" | "dingtalk" | "wecom";
   label: string;
 };
 
@@ -11,6 +11,9 @@ export type AuthMethods = { local: true; providers: AuthMethod[] };
 export type ProviderSettings = {
   clientId?: string;
   issuerUrl?: string;
+  region?: "feishu" | "lark";
+  corpId?: string;
+  agentId?: string;
   ldapUrl?: string;
   baseDn?: string;
   bindDn?: string;
@@ -30,6 +33,7 @@ export type AdminAuthProvider = AuthMethod & {
 
 export type AdminAuthentication = {
   managedSecretsAvailable: boolean;
+  publicBaseUrl?: string;
   providers: AdminAuthProvider[];
 };
 

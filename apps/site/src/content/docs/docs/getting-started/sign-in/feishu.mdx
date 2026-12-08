@@ -1,0 +1,37 @@
+---
+title: Sign in with Feishu or Lark
+description: Connect a Feishu or Lark application to the OpenRUM Console.
+appliesTo: Alpha
+---
+
+import { Steps } from "@astrojs/starlight/components";
+
+Use an enterprise self-built application in the region where your organization runs. Before starting, make the Console available at its canonical HTTPS `PUBLIC_BASE_URL` and [enable encrypted secret storage](/docs/self-hosting/authentication/).
+
+<Steps>
+
+1. ## Create and publish the application
+
+   Create an enterprise self-built app in the [Feishu Developer Console](https://open.feishu.cn/app) or [Lark Developer Console](https://open.larksuite.com/app). Copy its **App ID** and **App Secret**. Publish the app and grant access to the members who should be able to sign in.
+
+1. ## Set permissions and the redirect URL
+
+   Allow the app to read the signed-in user's basic profile. To prefill an email address, authorize the user email field (`contact:user.email:readonly`) and any enterprise email permission required by your organization. Administrator approval and publishing the updated permissions may be necessary. OpenRUM uses the application's granted permissions and does not request an offline token. See the [Feishu user information API](https://open.feishu.cn/document/server-docs/authentication-management/login-state-management/get).
+
+   Register the full callback URL in the application's security settings. Replace the hostname with your `PUBLIC_BASE_URL` and `feishu` with your provider ID if it differs.
+
+   ```text
+   https://rum.example.com/api/v1/auth/providers/feishu/callback
+   ```
+
+1. ## Save and test in OpenRUM
+
+   As Instance Owner, open **System Settings → Authentication and access → Feishu / Lark**. Select **Feishu (China)** or **Lark (International)** according to where the app was created. Enter the App ID and App Secret, save, and use **Test connection**. Enable the login method after the test returns successfully.
+
+</Steps>
+
+## Troubleshoot sign-in
+
+- If the authorization page rejects the app or callback, verify the region, published app availability, and the exact URL copied from OpenRUM. Use a new provider ID when changing the region or App ID.
+- If the first sign-in asks for an email address, check the application's email permissions and whether the employee has an address set. Users can enter an unused address to finish their profile. Returning users are recognized by their external identity.
+- If the user already has an OpenRUM account, connect the Feishu or Lark identity from **Account** while signed in to that account.

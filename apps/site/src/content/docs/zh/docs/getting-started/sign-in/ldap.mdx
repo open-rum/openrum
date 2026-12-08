@@ -24,7 +24,7 @@ LDAP 条目有一个 **DN（Distinguished Name）**，即它在目录树中的�
 
 </Steps>
 
-这与点击 Google、GitHub 或 OIDC 按钮后跳转到外部授权页不同：LDAP 用户名和密码是在 OpenRUM 登录页提交的，**不需要 OAuth 回调地址**。生产环境还应通过 HTTPS 访问 OpenRUM 登录页。
+这与点击 OAuth 或 OIDC 登录按钮后跳转到外部授权页不同：LDAP 用户名和密码是在 OpenRUM 登录页提交的，**不需要 OAuth 回调地址**。生产环境还应通过 HTTPS 访问 OpenRUM 登录页。
 
 <Aside type="note" title="目录账号不等于控制台权限">
   LDAP 只验证用户是否属于目录中的那个账号。OpenRUM 不会根据 LDAP

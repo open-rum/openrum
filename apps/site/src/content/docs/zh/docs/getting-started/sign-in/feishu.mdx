@@ -1,0 +1,37 @@
+---
+title: 使用飞书或 Lark 登录
+description: 将飞书或 Lark 应用接入 OpenRUM 控制台。
+appliesTo: Alpha
+---
+
+import { Steps } from "@astrojs/starlight/components";
+
+请在组织所在的区域创建企业自建应用。开始前，通过 `PUBLIC_BASE_URL` 指定的规范 HTTPS 地址提供控制台，并[启用密钥加密托管](/zh/docs/self-hosting/authentication/)。
+
+<Steps>
+
+1. ## 创建并发布应用
+
+   在[飞书开发者后台](https://open.feishu.cn/app)或 [Lark 开发者后台](https://open.larksuite.com/app)创建企业自建应用。复制 **App ID** 和 **App Secret**，发布应用，并将需要登录的成员加入应用可用范围。
+
+1. ## 设置权限和重定向地址
+
+   允许应用读取当前授权用户的基本资料。如需自动填写邮箱，请授权读取用户邮箱字段（`contact:user.email:readonly`）及组织要求的企业邮箱权限。应用权限可能需要管理员审批并重新发布才能生效。OpenRUM 使用应用已获授权的权限，不申请离线访问令牌。详见[飞书用户信息接口](https://open.feishu.cn/document/server-docs/authentication-management/login-state-management/get)。
+
+   在应用的安全设置中登记完整回调地址。将示例域名替换成 `PUBLIC_BASE_URL` 对应域名，如使用自定义提供者 ID，也将 `feishu` 替换为该 ID。
+
+   ```text
+   https://rum.example.com/api/v1/auth/providers/feishu/callback
+   ```
+
+1. ## 在 OpenRUM 中保存并测试
+
+   以 Instance Owner 身份打开**系统设置 → 认证与访问 → 飞书 / Lark**，根据应用创建位置选择**飞书（中国版）**或 **Lark（国际版）**。填写 App ID 和 App Secret，保存后点击**测试连接**。测试成功返回后启用该登录方式。
+
+</Steps>
+
+## 常见问题
+
+- 如果授权页拒绝应用或回调地址，请核对区域、应用发布状态和可用范围，以及从 OpenRUM 复制的完整地址。更换区域或 App ID 时，请创建新的提供者 ID。
+- 如果首次登录时要求补填邮箱，请检查应用邮箱权限和成员是否已设置邮箱。用户可以输入一个未被使用的地址完成资料。再次登录时将按外部身份识别账号。
+- 用户已有 OpenRUM 账号时，请先登录原账号，再在**账号**设置中连接飞书或 Lark 身份。

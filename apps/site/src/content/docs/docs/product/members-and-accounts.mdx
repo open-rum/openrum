@@ -19,7 +19,7 @@ An Instance Owner can allow self-service account creation under **System Setting
 When enabled, `/register` supports two sign-up paths:
 
 - **Email sign-up:** Enter a name, email and password, then open the one-time confirmation link sent by email (valid **24 hours**). Opening it approves the account, signs the user in and lets them create an Organization immediately. Requires a configured [Email service](/docs/self-hosting/email/); unconfirmed accounts cannot sign in and are deleted after **7 days**. To avoid account enumeration, the form always shows the same confirmation message and emails only unregistered addresses.
-- **External provider sign-up:** Register via enabled Google, GitHub or OIDC providers (if no email is returned, the user types one; OpenRUM checks uniqueness without email verification). LDAP directory accounts are created automatically on first sign-in.
+- **External provider sign-up:** Register via an enabled OAuth or OIDC provider (if no email is returned, the user types one; OpenRUM checks uniqueness without email verification). LDAP directory accounts are created automatically on first sign-in.
 
 All passwords (sign-up, password change and first-run setup) must be at least **8 characters** and include an uppercase letter, a lowercase letter and a symbol.
 
@@ -53,7 +53,7 @@ Disabling open registration stops new sign-ups without affecting existing accoun
 
 ### Add someone who has already signed in
 
-Someone who signed in via Google, GitHub, OIDC or LDAP without an invite sits in the **pending** state (can view their access status and sign out, nothing else). Add them directly without a link:
+Someone who signed in via an external provider while registration is closed and without an invite sits in the **pending** state (can view their access status and sign out, nothing else). Add them directly without a link:
 
 <Steps>
 
@@ -166,7 +166,7 @@ pnpm openrum reset-password --email you@company.com
   />
   <LinkCard
     title="Sign in to OpenRUM"
-    description="Configure Google, GitHub, OIDC or LDAP authentication providers."
+    description="Configure external authentication providers."
     href="/docs/getting-started/sign-in/"
   />
 </CardGrid>

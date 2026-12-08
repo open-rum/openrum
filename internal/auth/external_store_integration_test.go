@@ -29,7 +29,7 @@ func TestExternalIdentityLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = database.Close() }()
+	t.Cleanup(func() { _ = database.Close() })
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	ownerID, localID := uuid.New(), uuid.New()
@@ -110,7 +110,7 @@ func TestExternalIdentityLifecycle(t *testing.T) {
 		t.Fatalf("first sign-in without an address: %v", err)
 	}
 	var created int
-	if err := database.QueryRowContext(ctx, "SELECT count(*) FROM auth_identities WHERE subject='no-email-subject'").Scan(&created); err != nil || created != 0 {
+	if err := database.QueryRowContext(ctx, "SELECT count(*) FROM auth_identities WHERE provider_id=$1 AND subject='no-email-subject'", providerID).Scan(&created); err != nil || created != 0 {
 		t.Fatalf("an identity was created without an address: %d %v", created, err)
 	}
 	typedEmail := "typed-" + uuid.NewString() + "@example.test"

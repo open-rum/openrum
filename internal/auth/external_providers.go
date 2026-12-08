@@ -24,9 +24,10 @@ import (
 )
 
 type ProviderIdentity struct {
-	Subject string
-	Email   string
-	Name    string
+	Subject   string
+	Email     string
+	Name      string
+	AvatarURL string
 }
 
 var providerHTTPClient = &http.Client{Timeout: 10 * time.Second}
@@ -66,6 +67,8 @@ func ValidateProvider(provider *Provider) error {
 			return ErrProviderUnavailable
 		}
 		provider.IdentityScope = s.IssuerURL + "|" + s.ClientID
+	case "feishu", "dingtalk", "wecom":
+		return validateWorkplaceProvider(provider)
 	case "ldap":
 		parsed, err := url.Parse(s.LDAPURL)
 		if err != nil || parsed.Host == "" || (parsed.Scheme != "ldap" && parsed.Scheme != "ldaps") || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" || parsed.Path != "" {
@@ -124,7 +127,11 @@ func oauthConfig(ctx context.Context, p Provider, redirectURL string) (*oauth2.C
 		Endpoint: provider.Endpoint(), Scopes: []string{oidc.ScopeOpenID, oidc.ScopeProfile, oidc.ScopeEmail}}, provider, nil
 }
 
-func OAuthAuthorizationURL(ctx context.Context, p Provider, redirectURL, state, nonce, verifier string) (string, error) {
+func OAuthAuthorizationURL(ctx context.Context, p Provider, redirectURL, state, nonce, verifier string, inWeCom bool) (string, error) {
+	switch p.Kind {
+	case "feishu", "dingtalk", "wecom":
+		return workplaceAuthorizationURL(p, redirectURL, state, verifier, inWeCom)
+	}
 	configuration, _, err := oauthConfig(ctx, p, redirectURL)
 	if err != nil {
 		return "", err
@@ -137,6 +144,10 @@ func OAuthAuthorizationURL(ctx context.Context, p Provider, redirectURL, state, 
 }
 
 func ExchangeOAuthIdentity(ctx context.Context, p Provider, redirectURL, code, nonce, verifier string) (ProviderIdentity, error) {
+	switch p.Kind {
+	case "feishu", "dingtalk", "wecom":
+		return exchangeWorkplaceIdentity(ctx, p, redirectURL, code, verifier)
+	}
 	configuration, oidcProvider, err := oauthConfig(ctx, p, redirectURL)
 	if err != nil {
 		return ProviderIdentity{}, err

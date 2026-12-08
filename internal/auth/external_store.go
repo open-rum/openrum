@@ -31,6 +31,9 @@ var (
 type ProviderSettings struct {
 	ClientID       string `json:"clientId,omitempty"`
 	IssuerURL      string `json:"issuerUrl,omitempty"`
+	Region         string `json:"region,omitempty"`
+	CorpID         string `json:"corpId,omitempty"`
+	AgentID        string `json:"agentId,omitempty"`
 	LDAPURL        string `json:"ldapUrl,omitempty"`
 	BaseDN         string `json:"baseDn,omitempty"`
 	BindDN         string `json:"bindDn,omitempty"`

@@ -49,8 +49,8 @@ Run through this checklist once after finishing [Kubernetes / Helm deployment](/
 - [ ] **End-to-end smoke test passes:** sign in to Console over HTTPS, send a real Browser SDK event (or **Send test Event**), verify it appears in **Events** and **Overview**, and confirm readiness on `/health/ready` (`openrum:8080/health/ready` on single-host Docker or `api:8080/health/ready` on Kubernetes).
 
 <Aside type="tip" title="Keep a recovery path for Instance Owner access">
-  Store the local Instance Owner credentials in your team's password vault even after enabling SSO
-  (OIDC / LDAP / Google / GitHub), and confirm you know how to run the offline
+  Store the local Instance Owner credentials in your team's password vault when enabling external
+  sign-in and confirm you know how to run the offline
   [administrator password reset](/docs/product/members-and-accounts/#resetting-a-forgotten-password)
   command for your deployment.
 </Aside>

@@ -101,7 +101,11 @@ func (handler *ExternalAuthHandler) AdminGet(writer http.ResponseWriter, request
 		handler.internalError(writer, request, err)
 		return
 	}
-	writeJSON(writer, http.StatusOK, map[string]any{"managedSecretsAvailable": handler.store.ManagedSecretsAvailable(), "providers": providers})
+	writeJSON(writer, http.StatusOK, map[string]any{
+		"managedSecretsAvailable": handler.store.ManagedSecretsAvailable(),
+		"publicBaseUrl":           handler.baseURL.String(),
+		"providers":               providers,
+	})
 }
 
 func (handler *ExternalAuthHandler) AdminPut(writer http.ResponseWriter, request *http.Request) {
@@ -124,7 +128,16 @@ func (handler *ExternalAuthHandler) AdminPut(writer http.ResponseWriter, request
 	}
 	provider := auth.Provider{ID: request.PathValue("providerId"), Kind: payload.Kind, Label: payload.Label, Enabled: payload.Enabled, Settings: payload.Settings}
 	if err := auth.ValidateProvider(&provider); err != nil {
-		httpx.WriteError(writer, request, http.StatusBadRequest, "VALIDATION_ERROR", "Provider configuration is invalid.")
+		message := "Provider configuration is invalid."
+		switch provider.Kind {
+		case "feishu":
+			message = "Check the provider ID, display name, Feishu or Lark region, and App ID."
+		case "dingtalk":
+			message = "Check the provider ID, display name, and DingTalk Client ID."
+		case "wecom":
+			message = "Check the provider ID, display name, CorpID, and numeric AgentID."
+		}
+		httpx.WriteError(writer, request, http.StatusBadRequest, "VALIDATION_ERROR", message)
 		return
 	}
 	if err := handler.store.SaveProvider(request.Context(), principal.UserID, provider, payload.Secret); err != nil {
@@ -242,11 +255,13 @@ func (handler *ExternalAuthHandler) startOAuth(writer http.ResponseWriter, reque
 		httpx.WriteError(writer, request, http.StatusTooManyRequests, "LOGIN_RATE_LIMITED", "Too many login attempts. Try again later.")
 		return
 	}
-	state, err := randomFlowToken()
-	if err != nil {
+	// WeCom's in-app authorization accepts only alphanumeric state values.
+	var stateBytes [32]byte
+	if _, err := rand.Read(stateBytes[:]); err != nil {
 		handler.internalError(writer, request, err)
 		return
 	}
+	state := hex.EncodeToString(stateBytes[:])
 	nonce, err := randomFlowToken()
 	if err != nil {
 		handler.internalError(writer, request, err)
@@ -262,7 +277,8 @@ func (handler *ExternalAuthHandler) startOAuth(writer http.ResponseWriter, reque
 		handler.internalError(writer, request, err)
 		return
 	}
-	authorizationURL, err := auth.OAuthAuthorizationURL(request.Context(), provider, handler.callbackURL(provider.ID), state, nonce, verifier)
+	inWeCom := strings.Contains(strings.ToLower(request.UserAgent()), "wxwork/")
+	authorizationURL, err := auth.OAuthAuthorizationURL(request.Context(), provider, handler.callbackURL(provider.ID), state, nonce, verifier, inWeCom)
 	if err != nil {
 		httpx.WriteError(writer, request, http.StatusBadGateway, "PROVIDER_UNAVAILABLE", "Authentication method is unavailable.")
 		return
@@ -314,7 +330,7 @@ func (handler *ExternalAuthHandler) Callback(writer http.ResponseWriter, request
 		handler.redirectFlowFailure(writer, request, flow, "external")
 		return
 	}
-	if providerError := request.URL.Query().Get("error"); providerError != "" || request.URL.Query().Get("code") == "" {
+	if providerError := request.URL.Query().Get("error"); providerError != "" {
 		reason := "external"
 		if providerError == "access_denied" {
 			reason = "cancelled"
@@ -332,7 +348,18 @@ func (handler *ExternalAuthHandler) Callback(writer http.ResponseWriter, request
 		handler.redirectFlowFailure(writer, request, flow, "external")
 		return
 	}
-	identity, err := auth.ExchangeOAuthIdentity(request.Context(), provider, handler.callbackURL(provider.ID), request.URL.Query().Get("code"), flow.Nonce, flow.Verifier)
+	code := request.URL.Query().Get("code")
+	if provider.Kind == "dingtalk" {
+		// DingTalk's web authorization redirects with authCode.
+		if authCode := request.URL.Query().Get("authCode"); authCode != "" {
+			code = authCode
+		}
+	}
+	if code == "" || len(code) > 4096 {
+		handler.redirectFlowFailure(writer, request, flow, "external")
+		return
+	}
+	identity, err := auth.ExchangeOAuthIdentity(request.Context(), provider, handler.callbackURL(provider.ID), code, flow.Nonce, flow.Verifier)
 	if err != nil {
 		handler.logger.Warn().Str("provider", provider.ID).Msg("external login rejected")
 		handler.redirectFlowFailure(writer, request, flow, "external")

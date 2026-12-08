@@ -1,0 +1,37 @@
+---
+title: Sign in with WeCom
+description: Set up WeCom in-app authorization and desktop QR sign-in for OpenRUM.
+appliesTo: Alpha
+---
+
+import { Steps } from "@astrojs/starlight/components";
+
+Use a self-built application in the corporation whose members will sign in. Before starting, make the Console available at its canonical HTTPS `PUBLIC_BASE_URL` and [enable encrypted secret storage](/docs/self-hosting/authentication/).
+
+<Steps>
+
+1. ## Create a WeCom application
+
+   In the [WeCom management console](https://work.weixin.qq.com/), copy the corporation's **CorpID** from **My Enterprise**. Create a self-built application, add the members who should be able to sign in to its visibility scope, then copy its **AgentID** and application **CorpSecret**.
+
+1. ## Configure trusted domains and API access
+
+   Enable WeCom web sign-in and web authorization for the app. Register the `PUBLIC_BASE_URL` hostname as the trusted domain and complete WeCom's domain verification. Use the following callback URL for the provider, replacing the hostname and provider ID where needed.
+
+   ```text
+   https://rum.example.com/api/v1/auth/providers/wecom/callback
+   ```
+
+   OpenRUM uses `snsapi_base` in the WeCom browser and **CorpApp** web login in other browsers. The app's credentials must allow it to read the employee profile from the contacts API. Apply WeCom's trusted server IP settings to the outbound IP of the OpenRUM API if the application requires them. See the [WeCom web login guide](https://developer.work.weixin.qq.com/document/path/98151) and [web authorization settings](https://developer.work.weixin.qq.com/document/path/91022).
+
+1. ## Save and test in OpenRUM
+
+   As Instance Owner, open **System Settings → Authentication and access → WeCom**. Enter the CorpID, AgentID, and CorpSecret, save, and use **Test connection**. Enable the method after the test returns successfully. Use a separate session to confirm desktop QR sign-in and in-app sign-in with an employee account.
+
+</Steps>
+
+## Troubleshoot sign-in
+
+- If authorization fails, confirm the app's visibility, trusted domain, API access, and that the employee belongs to the configured corporation. Visitors without a member identity cannot sign in. Use a new provider ID when changing the CorpID or AgentID.
+- OpenRUM prefers the enterprise mailbox and can also use the employee's email field. If neither is available, a first-time user can enter an unused address. Check the app's profile permissions and the member's contact details when an address is expected.
+- An existing OpenRUM user can connect their WeCom identity from **Account** while signed in to their existing account.

@@ -1,0 +1,37 @@
+---
+title: 使用企业微信登录
+description: 为 OpenRUM 配置企业微信内授权和桌面扫码登录。
+appliesTo: Alpha
+---
+
+import { Steps } from "@astrojs/starlight/components";
+
+请在允许成员登录的企业内创建自建应用。开始前，通过 `PUBLIC_BASE_URL` 指定的规范 HTTPS 地址提供控制台，并[启用密钥加密托管](/zh/docs/self-hosting/authentication/)。
+
+<Steps>
+
+1. ## 创建企业微信应用
+
+   在[企业微信管理后台](https://work.weixin.qq.com/)的**我的企业**中复制企业 ID（**CorpID**）。创建自建应用，将需要登录的成员加入应用可见范围，再复制应用的 **AgentID** 和应用密钥 **CorpSecret**。
+
+1. ## 配置可信域名与接口访问
+
+   为应用开启企业微信网页登录和网页授权。将 `PUBLIC_BASE_URL` 对应域名登记为可信域名，并按企业微信要求完成域名验证。OpenRUM 的回调地址如下，请按需替换域名和提供者 ID。
+
+   ```text
+   https://rum.example.com/api/v1/auth/providers/wecom/callback
+   ```
+
+   企业微信内浏览器使用 `snsapi_base`，其他浏览器使用 **CorpApp** 网页登录。应用凭据须能调用通讯录接口读取成员资料。如应用要求配置企业可信 IP，请将 OpenRUM API 的出口 IP 加入允许范围。详见[企业微信网页登录指南](https://developer.work.weixin.qq.com/document/path/98151)和[网页授权设置](https://developer.work.weixin.qq.com/document/path/91022)。
+
+1. ## 在 OpenRUM 中保存并测试
+
+   以 Instance Owner 身份打开**系统设置 → 认证与访问 → 企业微信**。填写 CorpID、AgentID 和 CorpSecret，保存后点击**测试连接**。测试成功返回后启用该登录方式。再用企业成员账号在独立会话中验证桌面扫码及企业微信内登录。
+
+</Steps>
+
+## 常见问题
+
+- 授权失败时，请核对应用可见范围、可信域名、接口访问权限以及成员是否属于所配置的企业。没有成员身份的访客无法登录。更换 CorpID 或 AgentID 时，请创建新的提供者 ID。
+- OpenRUM 优先使用企业邮箱，也可使用成员的邮箱字段。两个字段均未返回时，首次登录的用户可填写一个未被使用的地址。如果应返回邮箱，请检查应用资料权限和成员通讯录信息。
+- 已有 OpenRUM 账号的用户可以先登录原账号，再在**账号**设置中连接企业微信身份。

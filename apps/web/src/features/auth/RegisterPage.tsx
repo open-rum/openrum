@@ -4,7 +4,7 @@ import { CircleAlertIcon, MailCheckIcon } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { FieldGroup } from "@/components/ui/field";
-import { getAuthMethods, startOAuthLogin } from "@/lib/auth/providers";
+import { getAuthMethods, startOAuthLogin, type AuthMethod } from "@/lib/auth/providers";
 import {
   getRegistrationStatus,
   registerWithEmail,
@@ -99,11 +99,7 @@ export function RegisterPage() {
   );
 }
 
-function ProviderButtons({
-  providers,
-}: {
-  providers: Array<{ id: string; kind: "google" | "github" | "oidc" | "ldap"; label: string }>;
-}) {
+function ProviderButtons({ providers }: { providers: AuthMethod[] }) {
   const oauth = useMutation({
     mutationFn: (providerId: string) => startOAuthLogin(providerId, "/"),
     onSuccess: ({ authorizationUrl }) => window.location.assign(authorizationUrl),

@@ -1,12 +1,12 @@
 ---
 title: 控制台认证
-description: 为自托管实例配置 Google、GitHub、OIDC 和 LDAP 登录。
+description: 为自托管实例配置外部登录。
 appliesTo: Alpha
 ---
 
 import { Aside, Steps } from "@astrojs/starlight/components";
 
-邮箱与 OpenRUM 密码登录始终可用。Instance Owner 可以添加 Google、GitHub、多个 OpenID Connect（OIDC）提供者，以及直连 LDAP。登录页只展示已启用且完整配置的方式。
+邮箱与 OpenRUM 密码登录始终可用。Instance Owner 可以添加 Google、GitHub、飞书 / Lark、钉钉、企业微信、多个 OpenID Connect（OIDC）提供者，以及直连 LDAP。登录页只展示已启用且完整配置的方式。
 
 各提供者的配置和用户登录步骤见[登录指南](/zh/docs/getting-started/sign-in/)。
 
@@ -28,11 +28,11 @@ import { Aside, Steps } from "@astrojs/starlight/components";
    https://rum.example.com/api/v1/auth/providers/<provider-id>/callback
    ```
 
-   Google 需要 Web 类型 OAuth 应用，授权范围为 `openid`、`profile` 和 `email`。GitHub 需要 OAuth App、`read:user` 与 `user:email` 权限，以及已验证的主邮箱。通用 OIDC 须填写发现文档中的精确 HTTPS Issuer URL；OpenRUM 会验证签名后的 ID Token、受众、签发者、有效期、nonce 和 `email_verified` 声明。可以用不同 ID 配置多个 OIDC 提供者。每个提供者均需单独的 Client ID 和 Client Secret。
+   Google 需要 Web 类型 OAuth 应用，授权范围为 `openid`、`profile` 和 `email`。GitHub 需要 OAuth App、`read:user` 与 `user:email` 权限，以及已验证的主邮箱。通用 OIDC 须填写发现文档中的精确 HTTPS Issuer URL；OpenRUM 会验证签名后的 ID Token、受众、签发者、有效期、nonce 和 `email_verified` 声明。可以用不同 ID 配置多个 OIDC 提供者。飞书 / Lark、钉钉和企业微信所需的应用凭据和权限见相应的登录指南。
 
 1. ## 保存、测试并启用
 
-   以 Instance Owner 登录并打开**系统设置 → 认证与访问**。填写提供者 ID、显示名称、Client ID、Client Secret 及相应配置。保存、测试和停用前，Owner 须在最近五分钟内用 OpenRUM 密码重新验证。密钥在 PostgreSQL 中加密保存，设置接口不会返回明文。对于 Google、GitHub 和 OIDC，**测试连接**会完成真实授权及回调，但不会创建账号；对于 LDAP，则检查 TLS、搜索账号绑定和 Base DN。启用后，还应使用独立浏览器会话测试普通登录及账号授权。
+   以 Instance Owner 登录并打开**系统设置 → 认证与访问**。填写提供者 ID、显示名称及该提供者所需的应用或目录凭据。保存、测试和停用前，Owner 须在最近五分钟内用 OpenRUM 密码重新验证。密钥在 PostgreSQL 中加密保存，设置接口不会返回明文。对于 OAuth 和 OIDC 提供者，**测试连接**会完成真实授权及回调，但不会创建账号；对于 LDAP，则检查 TLS、搜索账号绑定和 Base DN。启用后，还应使用独立浏览器会话测试普通登录及账号授权。
 
 </Steps>
 
@@ -46,11 +46,10 @@ LDAP 使用 `ldaps://host:636`，或通过 `ldap://host:389` 在绑定前升级�
 
 ## 账号授权与绑定
 
-外部身份首次登录会创建**待授权**账号。待授权用户只能查看状态和退出登录。组织管理员按现有成员流程添加该邮箱并授予组织角色后，下次状态检查即可进入控制台。授予 Instance 管理员角色前，用户还须在获批后进入 **Account** 设置独立的 OpenRUM 密码。敏感操作的五分钟重新验证也使用该密码。
+外部身份首次登录时，如果已开放注册，账号会直接获批；否则账号处于**待授权**状态。待授权用户只能查看状态和退出登录。组织管理员按现有成员流程添加该邮箱并授予组织角色后，下次状态检查即可进入控制台。授予 Instance 管理员角色前，用户还须在获批后进入 **Account** 设置独立的 OpenRUM 密码。敏感操作的五分钟重新验证也使用该密码。
 
-**相同邮箱不会自动合并账号。** 现有用户须先用当前方式登录，再到 **Account** 主动连接外部身份。稳定的提供者用户标识会绑定到当前账号。停用提供者后，历史身份关联仍保留，不能通过重配同一 ID 将原用户悄然指向别的目录。更换 Issuer、Client ID、LDAP URL、Base DN 或稳定 ID 属性时，请创建新的提供者 ID。只要还有另一种有效登录方式，用户就能解绑原身份。
+**相同邮箱不会自动合并账号。** 现有用户须先用当前方式登录，再到 **Account** 主动连接外部身份。稳定的提供者用户标识会绑定到当前账号。停用提供者后，历史身份关联仍保留，不能通过重配同一 ID 将原用户悄然指向别的目录。更换 Issuer、区域、应用或企业 ID、LDAP URL、Base DN 或稳定 ID 属性时，请创建新的提供者 ID。只要还有另一种有效登录方式，用户就能解绑原身份。
 
 <Aside type="caution" title="部署验收">
-  本地模拟提供者测试能验证协议和账号规则。生产启用前，仍须使用真实测试账号验收 Google、GitHub
-  和自己的 OIDC/LDAP 目录，包括拒绝授权、回调过期、证书失败以及本地 Owner 恢复。
+  本地模拟提供者测试能验证协议和账号规则。生产启用前，仍须使用真实测试账号验收每个已启用的提供者，并验证本地 Owner 的恢复流程。
 </Aside>

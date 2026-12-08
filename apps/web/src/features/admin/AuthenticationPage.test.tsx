@@ -36,7 +36,11 @@ function renderPage(managedSecretsAvailable: boolean, providers: AdminAuthProvid
       }),
     ),
     http.get("/api/v1/admin/authentication", () =>
-      HttpResponse.json({ managedSecretsAvailable, providers }),
+      HttpResponse.json({
+        managedSecretsAvailable,
+        providers,
+        publicBaseUrl: "https://rum.example.test",
+      }),
     ),
     http.get("/api/v1/admin/registration", () =>
       HttpResponse.json({
@@ -135,5 +139,82 @@ describe("Instance authentication settings", () => {
     await user.click(view.getByRole("button", { name: "确认并继续" }));
     await waitFor(() => expect(tested).toBe(true));
     expect(await view.findByText(/目录连接测试成功/)).toBeTruthy();
+  });
+
+  it.each([
+    {
+      kind: "feishu",
+      choice: "飞书 / Lark",
+      secretLabel: "App Secret",
+      fields: { "App ID": "cli_test" },
+      settings: { region: "lark", clientId: "cli_test" },
+    },
+    {
+      kind: "dingtalk",
+      choice: "钉钉",
+      secretLabel: "Client Secret（AppSecret）",
+      fields: { "Client ID（AppKey）": "ding_test" },
+      settings: { clientId: "ding_test" },
+    },
+    {
+      kind: "wecom",
+      choice: "企业微信",
+      secretLabel: "CorpSecret",
+      fields: { CorpID: "wx_test", AgentID: "1000002" },
+      settings: { corpId: "wx_test", agentId: "1000002" },
+    },
+  ])("validates and saves $kind credentials with the correct callback URL", async (fixture) => {
+    const view = renderPage(true);
+    const user = userEvent.setup();
+    let saved: Record<string, unknown> | undefined;
+    server.use(
+      http.post("/api/v1/auth/reauthenticate", () =>
+        HttpResponse.json({ elevated: true, expiresInSeconds: 300 }),
+      ),
+      http.put(`/api/v1/admin/authentication/providers/${fixture.kind}`, async ({ request }) => {
+        saved = (await request.json()) as Record<string, unknown>;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    await view.findByRole("button", { name: "保存配置" });
+    await user.click(view.getByRole("button", { name: `选择 ${fixture.choice} 登录方式` }));
+    const save = view.getByRole("button", { name: "保存配置" });
+
+    await user.click(save);
+    expect(view.queryByLabelText("当前密码")).toBeNull();
+    if (fixture.kind === "feishu") {
+      await user.selectOptions(view.getByRole("combobox", { name: "应用区域" }), "lark");
+      expect((view.getByLabelText("显示名称") as HTMLInputElement).value).toBe("Lark");
+    }
+    for (const [name, value] of Object.entries(fixture.fields)) {
+      await user.type(view.getByRole("textbox", { name }), value!);
+    }
+    await user.type(view.getByLabelText(fixture.secretLabel), "app-secret");
+    if (fixture.kind === "wecom") {
+      const agent = view.getByRole("textbox", { name: "AgentID" }) as HTMLInputElement;
+      await user.type(agent, "x");
+      expect(agent.validity.patternMismatch).toBe(true);
+      await user.click(save);
+      expect(view.queryByLabelText("当前密码")).toBeNull();
+      await user.type(agent, "{Backspace}");
+    }
+    await user.click(view.getByRole("button", { name: "复制" }));
+    expect(await navigator.clipboard.readText()).toBe(
+      `https://rum.example.test/api/v1/auth/providers/${fixture.kind}/callback`,
+    );
+    await user.click(view.getByRole("checkbox", { name: "启用并在登录页展示" }));
+    await user.click(save);
+    await user.type(view.getByLabelText("当前密码"), "owner-password");
+    await user.click(view.getByRole("button", { name: "确认并继续" }));
+    await waitFor(() =>
+      expect(saved).toMatchObject({
+        kind: fixture.kind,
+        settings: fixture.settings,
+        enabled: true,
+        secret: "app-secret",
+      }),
+    );
+    expect(await view.findByText("登录方式已保存。")).toBeTruthy();
+    expect((view.getByLabelText(fixture.secretLabel) as HTMLInputElement).value).toBe("");
   });
 });
