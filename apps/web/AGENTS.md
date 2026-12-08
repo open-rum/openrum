@@ -445,6 +445,8 @@ When implementing from a selected generated mock, treat that image as the source
   grant membership by itself, never offer Owner, and do not promise the person a
   notification; their waiting page only polls. A link's secret is stored hashed, so a copied
   link cannot be shown again and 重发 makes a new one. See `docs/security/threat-model.md`.
+- Login uses one credential form and one submit action at a time. When LDAP is enabled,
+  use separate selection buttons for 邮箱密码 and each directory's configured display name.
 - Open registration (user request, 2026-10-20). An Instance Owner turns it on under 系统设置 →
   认证与访问 → 开放注册 (`RegistrationPolicyCard`, off by default, password re-check). `/register`
   offers the enabled external providers (never LDAP: a directory signs in, it does not register)

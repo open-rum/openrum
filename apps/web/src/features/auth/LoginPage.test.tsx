@@ -71,7 +71,7 @@ describe("login methods", () => {
     const view = renderLogin();
     expect(await view.findByRole("button", { name: "使用 Google 登录" })).toBeTruthy();
     expect(view.getByRole("button", { name: "使用 企业 SSO 登录" })).toBeTruthy();
-    expect(view.getByRole("button", { name: "使用 公司目录 登录" })).toBeTruthy();
+    expect(view.getByRole("button", { name: "公司目录" })).toBeTruthy();
     expect(view.queryByRole("button", { name: "使用 GitHub 登录" })).toBeNull();
     expect(view.getByRole("form", { name: "登录 OpenRUM" })).toBeTruthy();
     expect(view.getByText("登录已过期，请重新登录。完成后会返回刚才的页面。")).toBeTruthy();
@@ -134,11 +134,12 @@ describe("login methods", () => {
     );
     const user = userEvent.setup();
     const view = renderLogin();
-    await user.click(await view.findByRole("button", { name: "使用 公司目录 登录" }));
+    await user.click(await view.findByRole("button", { name: "公司目录" }));
+    expect(view.queryByRole("form", { name: "登录 OpenRUM" })).toBeNull();
     await user.type(view.getByRole("textbox", { name: "目录用户名" }), "alice");
     await user.type(view.getByLabelText("目录密码"), "wrong-password");
     await user.click(
-      view.getByRole("form", { name: "公司目录 登录" }).querySelector('button[type="submit"]')!,
+      view.getByRole("form", { name: "公司目录表单" }).querySelector('button[type="submit"]')!,
     );
     await waitFor(() =>
       expect(submitted).toEqual({
@@ -147,8 +148,13 @@ describe("login methods", () => {
         returnTo: "/projects/example",
       }),
     );
-    expect(await view.findByRole("alert")).toBeTruthy();
+    expect((await view.findByRole("alert")).textContent).toBe("目录用户名或密码不正确。");
+    await user.click(view.getByRole("button", { name: "邮箱密码" }));
     expect(view.getByRole("form", { name: "登录 OpenRUM" })).toBeTruthy();
+    expect(view.queryByRole("form", { name: "公司目录表单" })).toBeNull();
+    await user.click(view.getByRole("button", { name: "公司目录" }));
+    expect(view.queryByRole("alert")).toBeNull();
+    expect((view.getByLabelText("目录密码") as HTMLInputElement).value).toBe("");
   });
 
   it("distinguishes cancelled authorization from an expired callback", async () => {

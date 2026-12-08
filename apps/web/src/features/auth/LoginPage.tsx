@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearch } from "@tanstack/react-router";
-import { CheckCircle2Icon, CircleAlertIcon, ClockAlertIcon } from "lucide-react";
+import { CheckCircle2Icon, CircleAlertIcon, ClockAlertIcon, MailIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { FieldGroup } from "@/components/ui/field";
+import { Toggle } from "@/components/ui/toggle";
 import { HTTPError, login, safeReturnTo, sessionQueryOptions } from "@/lib/auth/session";
-import { getAuthMethods, loginLDAP, startOAuthLogin, type AuthMethod } from "@/lib/auth/providers";
+import { getAuthMethods, loginLDAP, startOAuthLogin } from "@/lib/auth/providers";
 import {
   getRegistrationStatus,
   registrationStatusQueryKey,
@@ -40,7 +41,10 @@ export function LoginPage({ returnTo, expired, reset, externalError }: LoginPage
     queryKey: ["auth", "methods"],
     queryFn: ({ signal }) => getAuthMethods(signal),
   });
-  const [ldapMethod, setLDAPMethod] = useState<AuthMethod | null>(null);
+  const [directoryId, setDirectoryId] = useState<string | null>(null);
+  const ldapMethods = methods.data?.providers.filter((method) => method.kind === "ldap") ?? [];
+  const selectedDirectory = ldapMethods.find((method) => method.id === directoryId);
+  const oauthMethods = methods.data?.providers.filter((method) => method.kind !== "ldap") ?? [];
   const oauth = useMutation({
     mutationFn: (providerId: string) => startOAuthLogin(providerId, safeReturnTo(returnTo)),
     onSuccess: ({ authorizationUrl }) => window.location.assign(authorizationUrl),
@@ -71,6 +75,9 @@ export function LoginPage({ returnTo, expired, reset, externalError }: LoginPage
     authenticate.error instanceof HTTPError && authenticate.error.status === 401;
   const notVerified =
     authenticate.error instanceof HTTPError && authenticate.error.code === "EMAIL_NOT_VERIFIED";
+  const invalidDirectoryCredentials =
+    directory.error instanceof HTTPError && directory.error.status === 401;
+  const signInPending = authenticate.isPending || directory.isPending || oauth.isPending;
   // Without a registration answer the link is simply left out; sign-in never waits for it.
   const registration = useQuery({
     queryKey: registrationStatusQueryKey,
@@ -117,164 +124,176 @@ export function LoginPage({ returnTo, expired, reset, externalError }: LoginPage
         </Alert>
       ) : null}
 
-      {methods.data?.providers.length ? (
-        <section className="mb-6 space-y-2" aria-label="其他登录方式">
-          {methods.data.providers.map((method) => (
+      {ldapMethods.length ? (
+        <div role="group" aria-label="登录方式" className="mb-5 grid grid-cols-2 gap-2.5">
+          {[{ id: null, label: "邮箱密码" }, ...ldapMethods].map((method) => (
+            <Toggle
+              key={method.id === null ? "email" : `ldap:${method.id}`}
+              type="button"
+              variant="selection"
+              size="lg"
+              className="h-11 min-w-0 gap-2 bg-base-100 shadow-none data-[state=on]:font-semibold"
+              pressed={method.id === (selectedDirectory?.id ?? null)}
+              disabled={signInPending}
+              onPressedChange={(pressed) => {
+                if (!pressed) return;
+                authenticate.reset();
+                directory.reset();
+                resend.reset();
+                setDirectoryId(method.id);
+              }}
+            >
+              {method.id === null ? <MailIcon aria-hidden="true" /> : <ProviderIcon kind="ldap" />}
+              <span className="truncate">{method.label}</span>
+            </Toggle>
+          ))}
+        </div>
+      ) : null}
+      {selectedDirectory ? (
+        <form
+          key={`ldap:${selectedDirectory.id}`}
+          aria-label={`${selectedDirectory.label}表单`}
+          aria-busy={directory.isPending}
+          onSubmit={(event) => {
+            event.preventDefault();
+            const form = new FormData(event.currentTarget);
+            directory.mutate({
+              providerId: selectedDirectory.id,
+              username: String(form.get("username") ?? ""),
+              password: String(form.get("password") ?? ""),
+            });
+          }}
+        >
+          <FieldGroup>
+            <AuthField
+              name="username"
+              label="目录用户名"
+              autoComplete="username"
+              required
+              aria-invalid={invalidDirectoryCredentials || undefined}
+              aria-describedby={directory.error ? "login-error" : undefined}
+            />
+            <AuthField
+              name="password"
+              label="目录密码"
+              type="password"
+              autoComplete="current-password"
+              required
+              aria-invalid={invalidDirectoryCredentials || undefined}
+              aria-describedby={directory.error ? "login-error" : undefined}
+            />
+            {directory.error ? (
+              <Alert variant="destructive" id="login-error">
+                <AlertDescription>{loginErrorMessage(directory.error, true)}</AlertDescription>
+              </Alert>
+            ) : null}
+            <Button type="submit" size="lg" className="mt-1 h-11 w-full" disabled={signInPending}>
+              {directory.isPending ? "正在登录…" : "登录"}
+            </Button>
+          </FieldGroup>
+        </form>
+      ) : (
+        <form
+          key="email"
+          aria-label="登录 OpenRUM"
+          aria-busy={authenticate.isPending}
+          onSubmit={(event) => {
+            event.preventDefault();
+            const form = new FormData(event.currentTarget);
+            authenticate.mutate({
+              email: String(form.get("email") ?? ""),
+              password: String(form.get("password") ?? ""),
+            });
+          }}
+        >
+          <FieldGroup>
+            <AuthField
+              name="email"
+              label="邮箱"
+              type="email"
+              placeholder="you@company.com"
+              required
+              maxLength={320}
+              autoComplete="email"
+              autoFocus={!methods.data?.providers.length}
+              aria-invalid={invalidCredentials || undefined}
+              aria-describedby={authenticate.error ? "login-error" : undefined}
+            />
+            <div className="relative">
+              <AuthField
+                name="password"
+                label="密码"
+                type="password"
+                placeholder="输入密码"
+                required
+                autoComplete="current-password"
+                aria-invalid={invalidCredentials || undefined}
+                aria-describedby={authenticate.error ? "login-error" : undefined}
+              />
+              <a
+                className="absolute end-0 top-0 text-xs text-base-content/70 underline underline-offset-2 hover:text-base-content"
+                href="/forgot-password"
+              >
+                忘记密码？
+              </a>
+            </div>
+
+            {authenticate.error ? (
+              <Alert variant="destructive" id="login-error">
+                <AlertDescription>
+                  {loginErrorMessage(authenticate.error)}
+                  {notVerified ? (
+                    <>
+                      {" "}
+                      {resend.isSuccess ? (
+                        <span role="status">验证邮件已重新发送，请查收。</span>
+                      ) : (
+                        <button
+                          type="button"
+                          className="underline underline-offset-2"
+                          disabled={resend.isPending}
+                          onClick={() => resend.mutate(authenticate.variables?.email ?? "")}
+                        >
+                          重新发送验证邮件
+                        </button>
+                      )}
+                    </>
+                  ) : null}
+                </AlertDescription>
+              </Alert>
+            ) : null}
+
+            <Button type="submit" size="lg" className="mt-1 h-11 w-full" disabled={signInPending}>
+              {authenticate.isPending ? "正在登录…" : "登录"}
+            </Button>
+          </FieldGroup>
+        </form>
+      )}
+      {oauthMethods.length ? (
+        <section className="mt-5 space-y-2" aria-label="其他登录方式">
+          <div className="divider my-2 text-xs text-base-content/70" aria-hidden="true">
+            其他登录方式
+          </div>
+          {oauthMethods.map((method) => (
             <Button
               key={method.id}
               type="button"
               variant="outline"
               className="h-11 w-full justify-center"
-              disabled={oauth.isPending || directory.isPending}
-              onClick={() => {
-                directory.reset();
-                if (method.kind === "ldap") setLDAPMethod(method);
-                else {
-                  setLDAPMethod(null);
-                  oauth.mutate(method.id);
-                }
-              }}
+              disabled={signInPending}
+              onClick={() => oauth.mutate(method.id)}
             >
               <ProviderIcon kind={method.kind} />
               使用 {method.label} 登录
             </Button>
           ))}
-          {ldapMethod ? (
-            <form
-              className="mt-4 space-y-3 rounded-box border border-base-300 bg-card p-4"
-              aria-label={`${ldapMethod.label} 登录`}
-              onSubmit={(event) => {
-                event.preventDefault();
-                const data = new FormData(event.currentTarget);
-                directory.mutate({
-                  providerId: ldapMethod.id,
-                  username: String(data.get("username") ?? ""),
-                  password: String(data.get("password") ?? ""),
-                });
-              }}
-            >
-              <AuthField
-                name="username"
-                label="目录用户名"
-                autoComplete="username"
-                required
-                autoFocus
-              />
-              <AuthField
-                name="password"
-                label="目录密码"
-                type="password"
-                autoComplete="current-password"
-                required
-              />
-              {directory.error ? (
-                <p className="text-sm text-destructive" role="alert">
-                  {loginErrorMessage(directory.error, true)}
-                </p>
-              ) : null}
-              <Button type="submit" className="w-full" disabled={directory.isPending}>
-                {directory.isPending ? "正在验证…" : "登录"}
-              </Button>
-            </form>
-          ) : null}
           {oauth.error ? (
-            <p className="text-sm text-destructive" role="alert">
+            <p className="text-sm text-error" role="alert">
               无法开始外部登录，请稍后重试。
             </p>
           ) : null}
         </section>
       ) : null}
-
-      {methods.data?.providers.length ? (
-        <div
-          className="mb-6 flex items-center gap-3 text-xs text-muted-foreground"
-          aria-hidden="true"
-        >
-          <span className="h-px flex-1 bg-border" />
-          或使用邮箱密码
-          <span className="h-px flex-1 bg-border" />
-        </div>
-      ) : null}
-
-      <form
-        aria-label="登录 OpenRUM"
-        aria-busy={authenticate.isPending}
-        onSubmit={(event) => {
-          event.preventDefault();
-          const form = new FormData(event.currentTarget);
-          authenticate.mutate({
-            email: String(form.get("email") ?? ""),
-            password: String(form.get("password") ?? ""),
-          });
-        }}
-      >
-        <FieldGroup>
-          <AuthField
-            name="email"
-            label="邮箱"
-            type="email"
-            placeholder="you@company.com"
-            required
-            maxLength={320}
-            autoComplete="email"
-            autoFocus={!methods.data?.providers.length}
-            aria-invalid={invalidCredentials || undefined}
-            aria-describedby={authenticate.error ? "login-error" : undefined}
-          />
-          <AuthField
-            name="password"
-            label="密码"
-            type="password"
-            placeholder="输入密码"
-            required
-            autoComplete="current-password"
-            aria-invalid={invalidCredentials || undefined}
-            aria-describedby={authenticate.error ? "login-error" : undefined}
-          />
-          <div className="-mt-1 flex justify-end">
-            <a
-              className="text-sm text-base-content/70 underline underline-offset-2 hover:text-base-content"
-              href="/forgot-password"
-            >
-              忘记密码？
-            </a>
-          </div>
-
-          {authenticate.error ? (
-            <Alert variant="destructive" id="login-error">
-              <AlertDescription>
-                {loginErrorMessage(authenticate.error)}
-                {notVerified ? (
-                  <>
-                    {" "}
-                    {resend.isSuccess ? (
-                      <span role="status">验证邮件已重新发送，请查收。</span>
-                    ) : (
-                      <button
-                        type="button"
-                        className="underline underline-offset-2"
-                        disabled={resend.isPending}
-                        onClick={() => resend.mutate(authenticate.variables?.email ?? "")}
-                      >
-                        重新发送验证邮件
-                      </button>
-                    )}
-                  </>
-                ) : null}
-              </AlertDescription>
-            </Alert>
-          ) : null}
-
-          <Button
-            type="submit"
-            size="lg"
-            className="mt-1 h-11 w-full"
-            disabled={authenticate.isPending}
-          >
-            {authenticate.isPending ? "正在登录…" : "登录"}
-          </Button>
-        </FieldGroup>
-      </form>
       {registration.data?.open ? (
         <p className="mt-6 text-center text-sm text-muted-foreground">
           还没有账号？{" "}
