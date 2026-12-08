@@ -28,6 +28,8 @@ Before starting, make the Console available at its canonical HTTPS `PUBLIC_BASE_
 
    As Instance Owner, open **System Settings → Authentication and access → DingTalk**. Enter the Client ID and Client Secret, save, and use **Test connection**. Enable the login method after the test returns successfully.
 
+   Alternatively, you can pre-configure and lock the `dingtalk` provider declaratively via `OPENRUM_AUTH_DINGTALK_CLIENT_ID`, `OPENRUM_AUTH_DINGTALK_CLIENT_SECRET`, and optional `OPENRUM_AUTH_DINGTALK_LABEL` (or Helm `config.auth.dingtalk`) without enabling `OPENRUM_MASTER_KEY`.
+
 </Steps>
 
 ## Troubleshoot sign-in

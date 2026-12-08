@@ -26,6 +26,9 @@ type AuthProviderConfig struct {
 	Label          string
 	ClientID       string
 	IssuerURL      string
+	Region         string
+	CorpID         string
+	AgentID        string
 	LDAPURL        string
 	BaseDN         string
 	BindDN         string
@@ -46,8 +49,10 @@ type oidcProviderEnv struct {
 }
 
 var (
-	authProviderIDPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,39}$`)
-	authLDAPAttrPattern   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9-]*$`)
+	authProviderIDPattern        = regexp.MustCompile(`^[a-z][a-z0-9-]{0,39}$`)
+	authLDAPAttrPattern          = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9-]*$`)
+	authWorkplaceClientIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,256}$`)
+	authWeComAgentIDPattern      = regexp.MustCompile(`^[1-9][0-9]{0,18}$`)
 )
 
 func loadAuth(values func(string) string) (AuthConfig, error) {
@@ -219,6 +224,97 @@ func loadAuth(values func(string) string) (AuthConfig, error) {
 		}
 	}
 
+	// Feishu / Lark
+	if appID := values("OPENRUM_AUTH_FEISHU_APP_ID"); appID != "" {
+		secret := values("OPENRUM_AUTH_FEISHU_APP_SECRET")
+		if secret == "" {
+			return AuthConfig{}, fmt.Errorf("OPENRUM_AUTH_FEISHU_APP_SECRET is required when OPENRUM_AUTH_FEISHU_APP_ID is set")
+		}
+		region := firstValue(values("OPENRUM_AUTH_FEISHU_REGION"), "feishu")
+		defaultLabel := "Feishu"
+		if strings.TrimSpace(region) == "lark" {
+			defaultLabel = "Lark"
+		}
+		label := firstValue(values("OPENRUM_AUTH_FEISHU_LABEL"), defaultLabel)
+		if err := addProvider(AuthProviderConfig{
+			ID:       "feishu",
+			Kind:     "feishu",
+			Label:    label,
+			Region:   region,
+			ClientID: appID,
+			Secret:   secret,
+		}, "OPENRUM_AUTH_FEISHU_*"); err != nil {
+			return AuthConfig{}, err
+		}
+	} else {
+		for _, key := range []string{
+			"OPENRUM_AUTH_FEISHU_APP_SECRET",
+			"OPENRUM_AUTH_FEISHU_REGION",
+			"OPENRUM_AUTH_FEISHU_LABEL",
+		} {
+			if values(key) != "" {
+				return AuthConfig{}, fmt.Errorf("OPENRUM_AUTH_FEISHU_APP_ID is required when %s is set", key)
+			}
+		}
+	}
+
+	// DingTalk
+	if clientID := values("OPENRUM_AUTH_DINGTALK_CLIENT_ID"); clientID != "" {
+		secret := values("OPENRUM_AUTH_DINGTALK_CLIENT_SECRET")
+		if secret == "" {
+			return AuthConfig{}, fmt.Errorf("OPENRUM_AUTH_DINGTALK_CLIENT_SECRET is required when OPENRUM_AUTH_DINGTALK_CLIENT_ID is set")
+		}
+		label := firstValue(values("OPENRUM_AUTH_DINGTALK_LABEL"), "DingTalk")
+		if err := addProvider(AuthProviderConfig{
+			ID:       "dingtalk",
+			Kind:     "dingtalk",
+			Label:    label,
+			ClientID: clientID,
+			Secret:   secret,
+		}, "OPENRUM_AUTH_DINGTALK_*"); err != nil {
+			return AuthConfig{}, err
+		}
+	} else {
+		for _, key := range []string{
+			"OPENRUM_AUTH_DINGTALK_CLIENT_SECRET",
+			"OPENRUM_AUTH_DINGTALK_LABEL",
+		} {
+			if values(key) != "" {
+				return AuthConfig{}, fmt.Errorf("OPENRUM_AUTH_DINGTALK_CLIENT_ID is required when %s is set", key)
+			}
+		}
+	}
+
+	// WeCom
+	if corpID := values("OPENRUM_AUTH_WECOM_CORP_ID"); corpID != "" {
+		agentID := values("OPENRUM_AUTH_WECOM_AGENT_ID")
+		secret := values("OPENRUM_AUTH_WECOM_CORP_SECRET")
+		if agentID == "" || secret == "" {
+			return AuthConfig{}, fmt.Errorf("OPENRUM_AUTH_WECOM_AGENT_ID and OPENRUM_AUTH_WECOM_CORP_SECRET are required when OPENRUM_AUTH_WECOM_CORP_ID is set")
+		}
+		label := firstValue(values("OPENRUM_AUTH_WECOM_LABEL"), "WeCom")
+		if err := addProvider(AuthProviderConfig{
+			ID:      "wecom",
+			Kind:    "wecom",
+			Label:   label,
+			CorpID:  corpID,
+			AgentID: agentID,
+			Secret:  secret,
+		}, "OPENRUM_AUTH_WECOM_*"); err != nil {
+			return AuthConfig{}, err
+		}
+	} else {
+		for _, key := range []string{
+			"OPENRUM_AUTH_WECOM_AGENT_ID",
+			"OPENRUM_AUTH_WECOM_CORP_SECRET",
+			"OPENRUM_AUTH_WECOM_LABEL",
+		} {
+			if values(key) != "" {
+				return AuthConfig{}, fmt.Errorf("OPENRUM_AUTH_WECOM_CORP_ID is required when %s is set", key)
+			}
+		}
+	}
+
 	return result, nil
 }
 
@@ -227,6 +323,9 @@ func validateAuthProviderConfig(p *AuthProviderConfig) error {
 	p.Label = strings.TrimSpace(p.Label)
 	p.ClientID = strings.TrimSpace(p.ClientID)
 	p.IssuerURL = strings.TrimSpace(p.IssuerURL)
+	p.Region = strings.TrimSpace(p.Region)
+	p.CorpID = strings.TrimSpace(p.CorpID)
+	p.AgentID = strings.TrimSpace(p.AgentID)
 	p.LDAPURL = strings.TrimSpace(p.LDAPURL)
 	p.BaseDN = strings.TrimSpace(p.BaseDN)
 	p.BindDN = strings.TrimSpace(p.BindDN)
@@ -285,6 +384,24 @@ func validateAuthProviderConfig(p *AuthProviderConfig) error {
 		}
 		if _, err := ldap.CompileFilter(strings.ReplaceAll(p.UserFilter, "{username}", ldap.EscapeFilter("test-user"))); err != nil {
 			return fmt.Errorf("userFilter is invalid: %w", err)
+		}
+	case "feishu":
+		if p.Region != "feishu" && p.Region != "lark" {
+			return fmt.Errorf("region must be feishu or lark")
+		}
+		if !authWorkplaceClientIDPattern.MatchString(p.ClientID) {
+			return fmt.Errorf("appId is invalid")
+		}
+	case "dingtalk":
+		if !authWorkplaceClientIDPattern.MatchString(p.ClientID) {
+			return fmt.Errorf("clientId is invalid")
+		}
+	case "wecom":
+		if !authWorkplaceClientIDPattern.MatchString(p.CorpID) {
+			return fmt.Errorf("corpId is invalid")
+		}
+		if !authWeComAgentIDPattern.MatchString(p.AgentID) {
+			return fmt.Errorf("agentId is invalid")
 		}
 	default:
 		return fmt.Errorf("unsupported provider kind %q", p.Kind)

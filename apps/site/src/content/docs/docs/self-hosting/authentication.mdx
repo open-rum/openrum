@@ -12,7 +12,7 @@ For provider-specific setup and user sign-in steps, see the [sign-in guide](/doc
 
 ## Pre-configure via environment variables or Helm (optional)
 
-You can pre-configure open registration (`OPENRUM_AUTH_ALLOW_SIGNUP`) and external login providers (`OPENRUM_AUTH_GOOGLE_*`, `OPENRUM_AUTH_GITHUB_*`, `OPENRUM_AUTH_LDAP_*`, `OPENRUM_AUTH_OIDC_*`, and `OPENRUM_AUTH_OIDC_PROVIDERS`) directly in `.env.production` or Helm values / runtime Secrets without enabling `OPENRUM_MASTER_KEY`:
+You can pre-configure open registration (`OPENRUM_AUTH_ALLOW_SIGNUP`) and external login providers (`OPENRUM_AUTH_GOOGLE_*`, `OPENRUM_AUTH_GITHUB_*`, `OPENRUM_AUTH_FEISHU_*`, `OPENRUM_AUTH_DINGTALK_*`, `OPENRUM_AUTH_WECOM_*`, `OPENRUM_AUTH_LDAP_*`, `OPENRUM_AUTH_OIDC_*`, and `OPENRUM_AUTH_OIDC_PROVIDERS`) directly in `.env.production` or Helm values / runtime Secrets without enabling `OPENRUM_MASTER_KEY`:
 
 - **First-run boundary:** `/setup` still creates the local email-and-password Instance Owner account first as a fallback administrator. As soon as initialization finishes, the login page immediately displays every external provider configured via environment variables, and open registration follows `OPENRUM_AUTH_ALLOW_SIGNUP`.
 - **Read-only lock in Console:** Any provider or open-registration switch configured through deployment variables takes precedence over Console-saved settings and appears read-only under **System Settings → Authentication and access** (connection testing remains available to Instance Owners).

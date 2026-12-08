@@ -175,6 +175,18 @@ config:
       label: ""
       issuerUrl: ""
       clientId: ""
+    feishu:
+      appId: ""
+      # "feishu" (China, default) or "lark" (International).
+      region: ""
+      label: ""
+    dingtalk:
+      clientId: ""
+      label: ""
+    wecom:
+      corpId: ""
+      agentId: ""
+      label: ""
   managedSecrets:
     # Leave null to auto-enable Console-managed credentials whenever OPENRUM_MASTER_KEY
     # is present in existingSecret. Set false to force-disable, or true to require the key.
@@ -195,6 +207,9 @@ config:
     authLDAPBindPassword: OPENRUM_AUTH_LDAP_BIND_PASSWORD
     authOIDCClientSecret: OPENRUM_AUTH_OIDC_CLIENT_SECRET
     authOIDCProviders: OPENRUM_AUTH_OIDC_PROVIDERS
+    authFeishuAppSecret: OPENRUM_AUTH_FEISHU_APP_SECRET
+    authDingTalkClientSecret: OPENRUM_AUTH_DINGTALK_CLIENT_SECRET
+    authWeComCorpSecret: OPENRUM_AUTH_WECOM_CORP_SECRET
     managedSecretsMasterKey: OPENRUM_MASTER_KEY
 
 # Redis holds rate-limit counters, login throttling, dashboard caches and short-lived

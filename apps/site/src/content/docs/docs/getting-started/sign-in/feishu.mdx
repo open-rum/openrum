@@ -28,6 +28,8 @@ Use an enterprise self-built application in the region where your organization r
 
    As Instance Owner, open **System Settings → Authentication and access → Feishu / Lark**. Select **Feishu (China)** or **Lark (International)** according to where the app was created. Enter the App ID and App Secret, save, and use **Test connection**. Enable the login method after the test returns successfully.
 
+   Alternatively, you can pre-configure and lock the `feishu` provider declaratively via `OPENRUM_AUTH_FEISHU_APP_ID`, `OPENRUM_AUTH_FEISHU_APP_SECRET`, `OPENRUM_AUTH_FEISHU_REGION` (`feishu` or `lark`), and optional `OPENRUM_AUTH_FEISHU_LABEL` (or Helm `config.auth.feishu`) without enabling `OPENRUM_MASTER_KEY`.
+
 </Steps>
 
 ## Troubleshoot sign-in

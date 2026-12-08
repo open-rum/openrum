@@ -127,6 +127,17 @@ Ingest 如何判断调用方是谁、访客来自哪里。
 | `OPENRUM_AUTH_OIDC_CLIENT_ID` | 设置 `OPENRUM_AUTH_OIDC_ISSUER_URL` 时必填 | 空 | 单组平铺 OIDC 提供者的 Client ID。 |
 | `OPENRUM_AUTH_OIDC_CLIENT_SECRET` | 设置 `OPENRUM_AUTH_OIDC_ISSUER_URL` 时必填 | 空 | 单组平铺 OIDC 提供者的 Client Secret。请放在运行时 Secret 中。 |
 | `OPENRUM_AUTH_OIDC_PROVIDERS` | 否 | 空 | 可选，多组通用 OIDC 提供者的 JSON 数组（`[{id, label, issuerUrl, clientId, clientSecret}]`）。包含密钥，请放在运行时 Secret 中。 |
+| `OPENRUM_AUTH_FEISHU_APP_ID` | 否 | 空 | 飞书 / Lark 企业自建应用的 App ID。设置后会预配置并锁定 `feishu` 登录提供者。 |
+| `OPENRUM_AUTH_FEISHU_APP_SECRET` | 设置 `OPENRUM_AUTH_FEISHU_APP_ID` 时必填 | 空 | 飞书 / Lark 应用的 App Secret。请放在运行时 Secret 中。 |
+| `OPENRUM_AUTH_FEISHU_REGION` | 否 | `feishu` | 飞书 / Lark 区域：`feishu`（中国版）或 `lark`（国际版）。 |
+| `OPENRUM_AUTH_FEISHU_LABEL` | 否 | `Feishu` / `Lark` | 部署级飞书 / Lark 登录按钮的显示名称（`feishu` 区域默认 `Feishu`，`lark` 区域默认 `Lark`）。 |
+| `OPENRUM_AUTH_DINGTALK_CLIENT_ID` | 否 | 空 | 钉钉企业内部应用的 Client ID（AppKey）。设置后会预配置并锁定 `dingtalk` 登录提供者。 |
+| `OPENRUM_AUTH_DINGTALK_CLIENT_SECRET` | 设置 `OPENRUM_AUTH_DINGTALK_CLIENT_ID` 时必填 | 空 | 钉钉应用的 Client Secret（AppSecret）。请放在运行时 Secret 中。 |
+| `OPENRUM_AUTH_DINGTALK_LABEL` | 否 | `DingTalk` | 部署级钉钉登录按钮的显示名称。 |
+| `OPENRUM_AUTH_WECOM_CORP_ID` | 否 | 空 | 企业微信的企业 ID（CorpID）。设置后会预配置并锁定 `wecom` 登录提供者。 |
+| `OPENRUM_AUTH_WECOM_AGENT_ID` | 设置 `OPENRUM_AUTH_WECOM_CORP_ID` 时必填 | 空 | 企业微信自建应用的 AgentID（纯数字）。 |
+| `OPENRUM_AUTH_WECOM_CORP_SECRET` | 设置 `OPENRUM_AUTH_WECOM_CORP_ID` 时必填 | 空 | 企业微信应用的 CorpSecret。请放在运行时 Secret 中。 |
+| `OPENRUM_AUTH_WECOM_LABEL` | 否 | `WeCom` | 部署级企业微信登录按钮的显示名称。 |
 
 ## 对象存储
 

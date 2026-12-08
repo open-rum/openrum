@@ -127,6 +127,17 @@ Optional deployment-managed open registration and external sign-in providers (Go
 | `OPENRUM_AUTH_OIDC_CLIENT_ID` | When `OPENRUM_AUTH_OIDC_ISSUER_URL` is set | empty | Client ID for the single flat OIDC provider. |
 | `OPENRUM_AUTH_OIDC_CLIENT_SECRET` | When `OPENRUM_AUTH_OIDC_ISSUER_URL` is set | empty | Client Secret for the single flat OIDC provider. Keep it in a runtime Secret. |
 | `OPENRUM_AUTH_OIDC_PROVIDERS` | No | empty | Optional JSON array of multiple generic OIDC providers (`[{id, label, issuerUrl, clientId, clientSecret}]`). Contains secrets, so keep it in a runtime Secret. |
+| `OPENRUM_AUTH_FEISHU_APP_ID` | No | empty | Feishu / Lark enterprise self-built application App ID. Setting this pre-configures and locks the `feishu` login provider. |
+| `OPENRUM_AUTH_FEISHU_APP_SECRET` | When `OPENRUM_AUTH_FEISHU_APP_ID` is set | empty | Feishu / Lark application App Secret. Keep it in a runtime Secret. |
+| `OPENRUM_AUTH_FEISHU_REGION` | No | `feishu` | Feishu / Lark region: `feishu` (China) or `lark` (International). |
+| `OPENRUM_AUTH_FEISHU_LABEL` | No | `Feishu` / `Lark` | Optional display label for the deployment-managed Feishu / Lark provider (defaults to `Feishu` for `feishu` region and `Lark` for `lark` region). |
+| `OPENRUM_AUTH_DINGTALK_CLIENT_ID` | No | empty | DingTalk internal enterprise application Client ID (AppKey). Setting this pre-configures and locks the `dingtalk` login provider. |
+| `OPENRUM_AUTH_DINGTALK_CLIENT_SECRET` | When `OPENRUM_AUTH_DINGTALK_CLIENT_ID` is set | empty | DingTalk application Client Secret (AppSecret). Keep it in a runtime Secret. |
+| `OPENRUM_AUTH_DINGTALK_LABEL` | No | `DingTalk` | Optional display label for the deployment-managed DingTalk provider. |
+| `OPENRUM_AUTH_WECOM_CORP_ID` | No | empty | WeCom corporation ID (CorpID). Setting this pre-configures and locks the `wecom` login provider. |
+| `OPENRUM_AUTH_WECOM_AGENT_ID` | When `OPENRUM_AUTH_WECOM_CORP_ID` is set | empty | WeCom self-built application AgentID (numeric). |
+| `OPENRUM_AUTH_WECOM_CORP_SECRET` | When `OPENRUM_AUTH_WECOM_CORP_ID` is set | empty | WeCom application CorpSecret. Keep it in a runtime Secret. |
+| `OPENRUM_AUTH_WECOM_LABEL` | No | `WeCom` | Optional display label for the deployment-managed WeCom provider. |
 
 ## Object storage
 

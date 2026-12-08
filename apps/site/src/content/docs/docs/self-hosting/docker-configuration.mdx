@@ -138,6 +138,9 @@ Leave these empty to keep local email-and-password sign-in by default and manage
 | `OPENRUM_AUTH_LDAP_URL`, `OPENRUM_AUTH_LDAP_BASE_DN`, `OPENRUM_AUTH_LDAP_BIND_DN`, `OPENRUM_AUTH_LDAP_BIND_PASSWORD` | empty | Pre-configure and lock LDAP / Active Directory / LLDAP sign-in (`ldaps://` or `ldap://` with StartTLS). Optional overrides: `OPENRUM_AUTH_LDAP_LABEL`, `OPENRUM_AUTH_LDAP_USER_FILTER`, `OPENRUM_AUTH_LDAP_ID_ATTRIBUTE`, `OPENRUM_AUTH_LDAP_EMAIL_ATTRIBUTE`, `OPENRUM_AUTH_LDAP_NAME_ATTRIBUTE`, `OPENRUM_AUTH_LDAP_CA_CERT`. |
 | `OPENRUM_AUTH_OIDC_ISSUER_URL`, `OPENRUM_AUTH_OIDC_CLIENT_ID`, `OPENRUM_AUTH_OIDC_CLIENT_SECRET` | empty | Pre-configure and lock a single generic OIDC provider (optional `OPENRUM_AUTH_OIDC_ID`, `OPENRUM_AUTH_OIDC_LABEL`). |
 | `OPENRUM_AUTH_OIDC_PROVIDERS` | empty | Optional JSON array of multiple OIDC providers (`[{id, label, issuerUrl, clientId, clientSecret}]`). |
+| `OPENRUM_AUTH_FEISHU_APP_ID`, `OPENRUM_AUTH_FEISHU_APP_SECRET`, `OPENRUM_AUTH_FEISHU_REGION`, `OPENRUM_AUTH_FEISHU_LABEL` | empty (`feishu` / `Feishu`) | Pre-configure and lock Feishu (China, `feishu`) or Lark (International, `lark`) sign-in. |
+| `OPENRUM_AUTH_DINGTALK_CLIENT_ID`, `OPENRUM_AUTH_DINGTALK_CLIENT_SECRET`, `OPENRUM_AUTH_DINGTALK_LABEL` | empty (`DingTalk`) | Pre-configure and lock DingTalk sign-in (Client ID = AppKey, Client Secret = AppSecret). |
+| `OPENRUM_AUTH_WECOM_CORP_ID`, `OPENRUM_AUTH_WECOM_AGENT_ID`, `OPENRUM_AUTH_WECOM_CORP_SECRET`, `OPENRUM_AUTH_WECOM_LABEL` | empty (`WeCom`) | Pre-configure and lock WeCom sign-in. |
 
 ## Managed credentials overrides (optional)
 

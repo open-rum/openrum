@@ -51,3 +51,73 @@ func TestExternalStoreDeploymentProvidersWorkWithoutKeyringAndAreLocked(t *testi
 		t.Fatalf("DisableProvider() error = %v, want ErrProviderLocked", err)
 	}
 }
+
+func TestExternalStoreDeploymentWorkplaceProvidersLockedAndNoSecretLeak(t *testing.T) {
+	providers := []Provider{
+		{
+			ID:       "feishu",
+			Kind:     "feishu",
+			Label:    "Lark",
+			Settings: ProviderSettings{Region: "lark", ClientID: "cli_lark_1"},
+			Secret:   "feishu-secret-value",
+		},
+		{
+			ID:       "dingtalk",
+			Kind:     "dingtalk",
+			Label:    "DingTalk",
+			Settings: ProviderSettings{ClientID: "ding_app_1"},
+			Secret:   "dingtalk-secret-value",
+		},
+		{
+			ID:       "wecom",
+			Kind:     "wecom",
+			Label:    "WeCom",
+			Settings: ProviderSettings{CorpID: "ww_corp_1", AgentID: "1000002"},
+			Secret:   "wecom-secret-value",
+		},
+	}
+	for i := range providers {
+		if err := ValidateProvider(&providers[i]); err != nil {
+			t.Fatalf("ValidateProvider(%s) error = %v", providers[i].ID, err)
+		}
+	}
+
+	store := NewExternalStoreWithDeployment(nil, nil, providers)
+	ctx := context.Background()
+
+	listed, err := store.ListProviders(ctx, true)
+	if err != nil {
+		t.Fatalf("ListProviders(true) error = %v", err)
+	}
+	if len(listed) != 3 {
+		t.Fatalf("got %d providers, want 3", len(listed))
+	}
+	for _, p := range listed {
+		if !p.Enabled || !p.Locked || p.Source != ProviderSourceDeployment {
+			t.Errorf("provider %s not enabled+locked+deployment: %+v", p.ID, p)
+		}
+		if p.Secret != "" {
+			t.Errorf("provider %s leaked secret in ListProviders", p.ID)
+		}
+		if err := store.SaveProvider(ctx, uuid.New(), p, "override-secret"); !errors.Is(err, ErrProviderLocked) {
+			t.Errorf("SaveProvider(%s) = %v, want ErrProviderLocked", p.ID, err)
+		}
+		if err := store.DisableProvider(ctx, p.ID); !errors.Is(err, ErrProviderLocked) {
+			t.Errorf("DisableProvider(%s) = %v, want ErrProviderLocked", p.ID, err)
+		}
+	}
+
+	// Verify GetProvider retains the runtime secret and settings for OAuth flows.
+	feishu, err := store.GetProvider(ctx, "feishu")
+	if err != nil || feishu.Secret != "feishu-secret-value" || feishu.Settings.Region != "lark" {
+		t.Fatalf("GetProvider(feishu) = %+v, err=%v", feishu, err)
+	}
+	dingtalk, err := store.GetProvider(ctx, "dingtalk")
+	if err != nil || dingtalk.Secret != "dingtalk-secret-value" || dingtalk.Settings.ClientID != "ding_app_1" {
+		t.Fatalf("GetProvider(dingtalk) = %+v, err=%v", dingtalk, err)
+	}
+	wecom, err := store.GetProvider(ctx, "wecom")
+	if err != nil || wecom.Secret != "wecom-secret-value" || wecom.Settings.CorpID != "ww_corp_1" || wecom.Settings.AgentID != "1000002" {
+		t.Fatalf("GetProvider(wecom) = %+v, err=%v", wecom, err)
+	}
+}

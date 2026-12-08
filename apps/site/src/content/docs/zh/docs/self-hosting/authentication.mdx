@@ -12,7 +12,7 @@ import { Aside, Steps } from "@astrojs/starlight/components";
 
 ## 通过环境变量或 Helm 预配置（可选）
 
-你可以直接在 `.env.production` 或 Helm values / 运行时 Secret 中预配置开放注册开关（`OPENRUM_AUTH_ALLOW_SIGNUP`）以及外部登录提供者（`OPENRUM_AUTH_GOOGLE_*`、`OPENRUM_AUTH_GITHUB_*`、`OPENRUM_AUTH_LDAP_*`、`OPENRUM_AUTH_OIDC_*` 与 `OPENRUM_AUTH_OIDC_PROVIDERS`），无需开启 `OPENRUM_MASTER_KEY`：
+你可以直接在 `.env.production` 或 Helm values / 运行时 Secret 中预配置开放注册开关（`OPENRUM_AUTH_ALLOW_SIGNUP`）以及外部登录提供者（`OPENRUM_AUTH_GOOGLE_*`、`OPENRUM_AUTH_GITHUB_*`、`OPENRUM_AUTH_FEISHU_*`、`OPENRUM_AUTH_DINGTALK_*`、`OPENRUM_AUTH_WECOM_*`、`OPENRUM_AUTH_LDAP_*`、`OPENRUM_AUTH_OIDC_*` 与 `OPENRUM_AUTH_OIDC_PROVIDERS`），无需开启 `OPENRUM_MASTER_KEY`：
 
 - **首次初始化边界：** `/setup` 仍会先创建本地邮箱与密码的 Instance Owner 管理员作为兜底账号。初始化完成后，登录页会立刻展示所有通过环境变量启用的外部登录方式，开放注册状态也立即按 `OPENRUM_AUTH_ALLOW_SIGNUP` 生效。
 - **控制台只读锁定：** 由部署环境变量控制的登录提供者或开放注册开关优先级高于控制台保存的配置，并在**系统设置 → 认证与访问**中显示为只读（Instance Owner 仍可执行测试连接）。

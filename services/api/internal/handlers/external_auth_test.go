@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -67,6 +68,87 @@ func TestExternalAuthMethodsIncludesDeploymentProvidersWithoutKeyring(t *testing
 	}
 	if !payload.Local || len(payload.Providers) != 1 || payload.Providers[0].ID != "google" || payload.Providers[0].Label != "Google Workspace" {
 		t.Fatalf("unexpected methods payload: %+v", payload)
+	}
+}
+
+func TestExternalAuthMethodsIncludesDeploymentWorkplaceProvidersWithoutSecretLeak(t *testing.T) {
+	providers := []auth.Provider{
+		{
+			ID:       "feishu",
+			Kind:     "feishu",
+			Label:    "Feishu",
+			Settings: auth.ProviderSettings{Region: "feishu", ClientID: "cli_123"},
+			Secret:   "feishu-super-secret",
+		},
+		{
+			ID:       "dingtalk",
+			Kind:     "dingtalk",
+			Label:    "DingTalk",
+			Settings: auth.ProviderSettings{ClientID: "ding_123"},
+			Secret:   "dingtalk-super-secret",
+		},
+		{
+			ID:       "wecom",
+			Kind:     "wecom",
+			Label:    "WeCom",
+			Settings: auth.ProviderSettings{CorpID: "ww_123", AgentID: "1000002"},
+			Secret:   "wecom-super-secret",
+		},
+	}
+	for i := range providers {
+		if err := auth.ValidateProvider(&providers[i]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	store := auth.NewExternalStoreWithDeployment(nil, nil, providers)
+	baseURL, _ := url.Parse("https://rum.example.test")
+	handler := NewExternalAuthHandler(store, nil, nil, nil, nil, baseURL, true, zerolog.Nop())
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/methods", nil)
+	rec := httptest.NewRecorder()
+	handler.Methods(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	for _, leaked := range []string{"feishu-super-secret", "dingtalk-super-secret", "wecom-super-secret"} {
+		if strings.Contains(body, leaked) {
+			t.Fatalf("Methods response leaked secret %q", leaked)
+		}
+	}
+	var payload struct {
+		Local     bool `json:"local"`
+		Providers []struct {
+			ID    string `json:"id"`
+			Kind  string `json:"kind"`
+			Label string `json:"label"`
+		} `json:"providers"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if !payload.Local || len(payload.Providers) != 3 {
+		t.Fatalf("unexpected methods payload: %+v", payload)
+	}
+
+	// Verify the AdminGet provider list JSON never leaks secrets and marks all three locked.
+	adminProviders, err := store.ListProviders(context.Background(), false)
+	if err != nil {
+		t.Fatalf("ListProviders(false) error = %v", err)
+	}
+	adminJSON, err := json.Marshal(adminProviders)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, leaked := range []string{"feishu-super-secret", "dingtalk-super-secret", "wecom-super-secret"} {
+		if strings.Contains(string(adminJSON), leaked) {
+			t.Fatalf("admin provider JSON leaked secret %q", leaked)
+		}
+	}
+	for _, p := range adminProviders {
+		if p.Source != auth.ProviderSourceDeployment || !p.Locked || !p.Configured {
+			t.Errorf("provider %s not locked configured deployment: %+v", p.ID, p)
+		}
 	}
 }
 

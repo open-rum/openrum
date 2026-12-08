@@ -561,6 +561,9 @@ func deploymentAuthProviders(configured []config.AuthProviderConfig) ([]auth.Pro
 			Settings: auth.ProviderSettings{
 				ClientID:       item.ClientID,
 				IssuerURL:      item.IssuerURL,
+				Region:         item.Region,
+				CorpID:         item.CorpID,
+				AgentID:        item.AgentID,
 				LDAPURL:        item.LDAPURL,
 				BaseDN:         item.BaseDN,
 				BindDN:         item.BindDN,

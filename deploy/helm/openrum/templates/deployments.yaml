@@ -88,6 +88,12 @@ spec:
               valueFrom: { secretKeyRef: { name: {{ $.Values.config.existingSecret }}, key: {{ $.Values.config.secretKeys.authOIDCClientSecret }}, optional: true } }
             - name: OPENRUM_AUTH_OIDC_PROVIDERS
               valueFrom: { secretKeyRef: { name: {{ $.Values.config.existingSecret }}, key: {{ $.Values.config.secretKeys.authOIDCProviders }}, optional: true } }
+            - name: OPENRUM_AUTH_FEISHU_APP_SECRET
+              valueFrom: { secretKeyRef: { name: {{ $.Values.config.existingSecret }}, key: {{ $.Values.config.secretKeys.authFeishuAppSecret }}, optional: true } }
+            - name: OPENRUM_AUTH_DINGTALK_CLIENT_SECRET
+              valueFrom: { secretKeyRef: { name: {{ $.Values.config.existingSecret }}, key: {{ $.Values.config.secretKeys.authDingTalkClientSecret }}, optional: true } }
+            - name: OPENRUM_AUTH_WECOM_CORP_SECRET
+              valueFrom: { secretKeyRef: { name: {{ $.Values.config.existingSecret }}, key: {{ $.Values.config.secretKeys.authWeComCorpSecret }}, optional: true } }
             - name: OPENRUM_MASTER_KEY
               valueFrom: { secretKeyRef: { name: {{ $.Values.config.existingSecret }}, key: {{ $.Values.config.secretKeys.managedSecretsMasterKey }}, optional: true } }
           readinessProbe:

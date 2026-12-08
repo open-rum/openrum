@@ -28,6 +28,8 @@ Use a self-built application in the corporation whose members will sign in. Befo
 
    As Instance Owner, open **System Settings → Authentication and access → WeCom**. Enter the CorpID, AgentID, and CorpSecret, save, and use **Test connection**. Enable the method after the test returns successfully. Use a separate session to confirm desktop QR sign-in and in-app sign-in with an employee account.
 
+   Alternatively, you can pre-configure and lock the `wecom` provider declaratively via `OPENRUM_AUTH_WECOM_CORP_ID`, `OPENRUM_AUTH_WECOM_AGENT_ID`, `OPENRUM_AUTH_WECOM_CORP_SECRET`, and optional `OPENRUM_AUTH_WECOM_LABEL` (or Helm `config.auth.wecom`) without enabling `OPENRUM_MASTER_KEY`.
+
 </Steps>
 
 ## Troubleshoot sign-in

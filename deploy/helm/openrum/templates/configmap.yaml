@@ -55,6 +55,14 @@ data:
   OPENRUM_AUTH_OIDC_LABEL: {{ .Values.config.auth.oidc.label | quote }}
   OPENRUM_AUTH_OIDC_ISSUER_URL: {{ .Values.config.auth.oidc.issuerUrl | quote }}
   OPENRUM_AUTH_OIDC_CLIENT_ID: {{ .Values.config.auth.oidc.clientId | quote }}
+  OPENRUM_AUTH_FEISHU_APP_ID: {{ .Values.config.auth.feishu.appId | quote }}
+  OPENRUM_AUTH_FEISHU_REGION: {{ .Values.config.auth.feishu.region | quote }}
+  OPENRUM_AUTH_FEISHU_LABEL: {{ .Values.config.auth.feishu.label | quote }}
+  OPENRUM_AUTH_DINGTALK_CLIENT_ID: {{ .Values.config.auth.dingtalk.clientId | quote }}
+  OPENRUM_AUTH_DINGTALK_LABEL: {{ .Values.config.auth.dingtalk.label | quote }}
+  OPENRUM_AUTH_WECOM_CORP_ID: {{ .Values.config.auth.wecom.corpId | quote }}
+  OPENRUM_AUTH_WECOM_AGENT_ID: {{ .Values.config.auth.wecom.agentId | quote }}
+  OPENRUM_AUTH_WECOM_LABEL: {{ .Values.config.auth.wecom.label | quote }}
   {{- if not (kindIs "invalid" .Values.config.managedSecrets.enabled) }}
   OPENRUM_ALLOW_MANAGED_SECRETS: {{ .Values.config.managedSecrets.enabled | quote }}
   {{- end }}
