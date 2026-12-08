@@ -1,0 +1,266 @@
+---
+title: Helm 配置
+description: Kubernetes / Helm 部署的按场景 values.yaml 与运行时 Secret 配置示例。
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+
+Kubernetes / Helm 部署从独立的 `values.production.yaml` 读取非机密配置，并从已创建的 Kubernetes Secret（`config.existingSecret`，默认 `openrum-runtime`）读取敏感凭据。请始终把环境配置放在自己的 values 文件中，不要直接修改 Chart 源码。完整的权威键位与默认值清单见 [Helm values 参考](/zh/docs/reference/helm-values/)。
+
+修改 `values.production.yaml` 后，先在本地渲染校验再应用到集群：
+
+```sh
+helm template openrum oci://ghcr.io/open-rum/charts/openrum \
+  --version 0.3.0 --namespace openrum \
+  --values values.production.yaml > /dev/null
+```
+
+<Aside type="caution" title="不要把密钥写入 values 文件">
+  数据库密码、`OPENRUM_MASTER_KEY`、SMTP 密码、对象存储密钥以及 OAuth/OIDC/LDAP 的 Client Secret 绝不要放进 `values.production.yaml`。请统一保存在 `openrum-runtime` Kubernetes Secret 中（或由 External Secrets / Sealed Secrets 生成），并离线加密备份 `OPENRUM_MASTER_KEY`。
+</Aside>
+
+## 核心配置与运行时 Secret
+
+`openrum-runtime` 中只有 `POSTGRES_DSN` 和 `CLICKHOUSE_DSN` 是必填项，其余键均以 `optional: true` 挂载。放入 32 字节 Base64 的 `OPENRUM_MASTER_KEY`（`openssl rand -base64 32`）后，控制台加密托管凭据（SMTP、对象存储、告警渠道、外部登录方式）会自动启用。
+
+| 配置项 | 所在位置 | 默认值 | 作用 |
+| --- | --- | --- | --- |
+| `POSTGRES_DSN`、`CLICKHOUSE_DSN` | `openrum-runtime` Secret | 无（必填） | 控制平面 PostgreSQL 与事件存储 ClickHouse 的连接串。 |
+| `OPENRUM_MASTER_KEY` | `openrum-runtime` Secret | 空 | 32 字节 Base64 主密钥，用于启用控制台加密托管凭据（不存入 PostgreSQL）。 |
+| `config.existingSecret` | `values.production.yaml` | `openrum-runtime` | 提前创建的 Kubernetes Secret 名称，供所有工作负载与迁移 Job 挂载。 |
+| `config.kafkaBrokers` | `values.production.yaml` | `kafka.example.svc:9092` | Pod 可直接访问的 Kafka Broker 地址列表（逗号分隔）。 |
+| `ingress.host` / `config.publicBaseURL` | `values.production.yaml` | `rum.example.com` / 自动推导 | 开启 `ingress.enabled: true` 时，`config.publicBaseURL` 默认自动推导为 `https://<ingress.host>`；关闭 Ingress 或对外域名不同时需显式填写。 |
+| `config.ingestTrustedProxies` | `values.production.yaml` | 空 | 逗号分隔的 Ingress / 代理 CIDR，Ingest 仅信任这些来源的 `X-Forwarded-For` 做单 IP 限流。 |
+
+## 在初始化向导与控制台中配置的常见项
+
+在 `/setup` 创建首位管理员后，浏览器会自动进入**可选系统配置向导**（`/setup/optional`）。你可以直接在控制台中配置以下项目（需要 `OPENRUM_MASTER_KEY`），或对支持声明式锁定的项在下方 Helm 配置中预置：
+
+| 配置项 | 默认值 | 配置入口 | 详细指南 |
+| --- | --- | --- | --- |
+| **外部登录方式**（Google、GitHub、飞书 / Lark、钉钉、企业微信、多 OIDC、LDAP） | 仅本地邮箱 + 密码（始终保留） | 初始化向导第 3 步或 **系统设置 → 认证与访问**（依赖 `OPENRUM_MASTER_KEY`），**或**在下方通过 `config.auth.*` + `openrum-runtime` 声明式预配置并锁定 | [控制台认证](/zh/docs/self-hosting/authentication/) |
+| **开放注册** | 关闭（仅受邀加入并由管理员审批） | 初始化向导第 3 步或 **系统设置 → 认证与访问**（仅 Instance Owner 可改；邮箱注册需先配置 SMTP），**或**在下方通过 `config.auth.allowSignup` 锁定 | [成员与账号](/zh/docs/product/members-and-accounts/) |
+| **数据保存天数** | 原始事件 `14` 天（`1`–`90`）、聚合指标 `90` 天（`1`–`730`）、Source Map `0`（跟随 Release） | 初始化向导第 4 步或 **系统设置 → 数据生命周期**（各项目可在 **项目设置 → 数据管理** 覆盖原始事件保留天数；无对应 Helm values） | [数据生命周期](/zh/docs/self-hosting/data-lifecycle/) |
+| **SMTP 邮件** | 未配置 | 初始化向导第 1 步或 **系统设置 → 邮件服务**（依赖 `OPENRUM_MASTER_KEY`），**或**在下方通过 `config.smtp` + `SMTP_PASSWORD` 锁定 | [邮件服务](/zh/docs/self-hosting/email/) |
+| **对象存储**（OSS / S3 / MinIO / R2） | 未配置 | 初始化向导第 2 步或 **系统设置 → 对象存储**（依赖 `OPENRUM_MASTER_KEY`），**或**在下方通过 `config.objectStorage` + Secret / IAM 角色锁定 | [配置对象存储](/zh/docs/self-hosting/object-storage-setup/) |
+
+## 登录方式与开放注册（可选）
+
+将 `config.auth` 留空时，默认仅保留本地邮箱密码登录，并可在控制台（**系统设置 → 认证与访问**）中按需管理外部登录提供者。在 `values.production.yaml` + `openrum-runtime` 中预配置的任何外部登录方式或开放注册开关，会在 `/setup` 完成后立即生效并在控制台以只读方式展示。回调地址与各平台配置步骤见[控制台认证](/zh/docs/self-hosting/authentication/)与[登录指南](/zh/docs/getting-started/sign-in/)。
+
+```yaml title="values.production.yaml"
+config:
+  auth:
+    # 设为 "true" 或 "false" 以锁定开放注册；留空则由控制台管理。
+    allowSignup: "false"
+    google:
+      clientId: "REPLACE_GOOGLE_CLIENT_ID"
+      label: "Google Workspace"
+    github:
+      clientId: "Ov23liExampleClientId"
+      label: "GitHub"
+    feishu:
+      appId: "cli_example_app_id"
+      # "feishu"（中国版，默认）或 "lark"（国际版）。
+      region: "feishu"
+      label: "飞书"
+    dingtalk:
+      clientId: "dingExampleAppKey"
+      label: "钉钉"
+    wecom:
+      corpId: "wwExampleCorpId"
+      agentId: "1000002"
+      label: "企业微信"
+    oidc:
+      id: "okta"
+      label: "Okta"
+      issuerUrl: "https://example.okta.com/oauth2/default"
+      clientId: "0oaExampleClientId"
+    ldap:
+      url: "ldaps://ldap.example.com:636"
+      baseDn: "ou=people,dc=example,dc=com"
+      bindDn: "cn=openrum-ro,ou=service,dc=example,dc=com"
+      label: "企业 LDAP"
+      userFilter: "(uid={username})"
+      idAttribute: "entryUUID"
+      emailAttribute: "mail"
+      nameAttribute: "cn"
+```
+
+将对应的敏感凭据写入 `openrum-runtime`（只需填写你实际启用的提供者）：
+
+```ini title="runtime.env"
+OPENRUM_AUTH_GOOGLE_CLIENT_SECRET=REPLACE_GOOGLE_SECRET
+OPENRUM_AUTH_GITHUB_CLIENT_SECRET=REPLACE_GITHUB_SECRET
+OPENRUM_AUTH_FEISHU_APP_SECRET=REPLACE_FEISHU_SECRET
+OPENRUM_AUTH_DINGTALK_CLIENT_SECRET=REPLACE_DINGTALK_SECRET
+OPENRUM_AUTH_WECOM_CORP_SECRET=REPLACE_WECOM_SECRET
+OPENRUM_AUTH_OIDC_CLIENT_SECRET=REPLACE_OIDC_SECRET
+OPENRUM_AUTH_LDAP_BIND_PASSWORD=REPLACE_LDAP_BIND_PASSWORD
+# 可选：多组 OIDC 提供者的 JSON 数组（需要多个 OIDC 时替代单个 config.auth.oidc）。
+# OPENRUM_AUTH_OIDC_PROVIDERS=[{"id":"okta","label":"Okta","issuerUrl":"https://...","clientId":"...","clientSecret":"..."}]
+```
+
+## 出站邮件 SMTP（可选）
+
+配置了 `OPENRUM_MASTER_KEY` 后，推荐直接在控制台 **系统设置 → 邮件服务** 中管理 SMTP；若希望通过 Helm 声明式锁定，按下方配置并将 `SMTP_PASSWORD` 放入 `openrum-runtime`。详见[邮件服务](/zh/docs/self-hosting/email/)。
+
+```yaml title="values.production.yaml"
+config:
+  smtp:
+    host: "smtp.example.com"
+    port: "587" # 留空按安全模式取默认端口：starttls 为 587，tls 为 465，none 为 25。
+    security: "starttls" # "starttls"、"tls" 或 "none"。
+    username: "noreply@example.com"
+    from: "OpenRUM <noreply@example.com>"
+```
+
+```ini title="runtime.env"
+SMTP_PASSWORD=REPLACE_SMTP_PASSWORD
+```
+
+## 对象存储 OSS / S3（可选）
+
+配置了 `OPENRUM_MASTER_KEY` 后，可在控制台 **系统设置 → 对象存储** 中管理 Source Map 与头像存储；若希望通过 Helm 声明式锁定，按下方配置。对象存储是全有或全无：要么填写 `provider`（`oss` 或 `s3`），要么整块留空。详见[配置对象存储](/zh/docs/self-hosting/object-storage-setup/)。
+
+```yaml title="values.production.yaml"
+config:
+  objectStorage:
+    provider: "s3" # 阿里云 OSS 填 "oss"，AWS S3 / R2 / MinIO 等兼容服务填 "s3"。
+    endpoint: "https://s3.example.com" # 标准 AWS S3 / 阿里云 OSS 端点可留空。
+    bucket: "openrum-artifacts"
+    region: "us-east-1"
+    forcePathStyle: "true" # MinIO 或路径风格自建 S3 需设为 "true"。
+    endpointAllowlist: "s3.example.com" # 生产环境使用自定义 HTTPS 端点时必填。
+```
+
+```ini title="runtime.env"
+# 阿里云 OSS：
+# OSS_ACCESS_KEY_ID=REPLACE_KEY_ID
+# OSS_ACCESS_KEY_SECRET=REPLACE_KEY_SECRET
+
+# Amazon S3 及兼容存储（若使用 IRSA / Pod IAM 角色可省略静态密钥）：
+AWS_ACCESS_KEY_ID=REPLACE_ACCESS_KEY
+AWS_SECRET_ACCESS_KEY=REPLACE_SECRET_KEY
+```
+
+## Ingress、TLS 与可信代理
+
+`ingress.tls` 默认为空。请填入你的证书 Secret（或添加 cert-manager 注解），保留 `proxy-body-size: 16m` 以支持 8 MiB Source Map 分片上传，并将 `config.ingestTrustedProxies` 设为 Ingress Controller / 代理 Pod 网段，避免所有客户端共享同一个单 IP 限流桶。前置额外 CDN 或反向代理时见[前置已有反向代理](/zh/docs/self-hosting/reverse-proxy/)。
+
+```yaml title="values.production.yaml"
+config:
+  ingestTrustedProxies: "10.42.0.0/16"
+  # 可选国家归属（两个字段须成对配置）：
+  # geoCountryHeader: "CF-IPCountry"
+  # geoTrustedProxies: "10.42.0.0/16"
+
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "16m"
+    # cert-manager.io/cluster-issuer: "prod-issuer"
+  host: rum.example.com
+  tls:
+    - hosts: [rum.example.com]
+      secretName: openrum-tls
+```
+
+## 高可用、数据服务与扩缩容
+
+生产高可用集群建议将 Redis 切为外部托管实例，根据 ClickHouse 形态设置 `config.clickhouse.topology`（自建复制集群用 `replicated`，ClickHouse Cloud 用 `shared`），并结合[容量规划](/zh/docs/self-hosting/capacity/)调整副本数、HPA 与 PodDisruptionBudget。
+
+```yaml title="values.production.yaml"
+config:
+  clickhouse:
+    topology: replicated # "auto"、"standalone"、"replicated" 或 "shared"（ClickHouse Cloud）。
+    cluster: openrum_cluster
+  kafkaRetentionDuration: 168h
+  # 离线或严格隔离网络请设为 false：
+  updateCheckEnabled: true
+  storagePressure:
+    # 仅在托管 ClickHouse 限制访问 system.disks 时设为 false：
+    guardEnabled: true
+    warningFreeRatio: "0.15"
+    criticalFreeRatio: "0.10"
+    hardStopFreeRatio: "0.05"
+    recoveryFreeRatio: "0.10"
+    emergencySampleRate: "0.10"
+    pollInterval: 30s
+
+redis:
+  mode: external # "bundled"（单实例）或 "external"（高可用生产推荐）。
+  external:
+    address: redis.example.svc:6379
+
+services:
+  api:
+    replicas: 2
+  ingest:
+    replicas: 3
+  consumer:
+    replicas: 2 # 按 Kafka 消费延迟与分区数手动调整，不启用 HPA。
+  worker:
+    replicas: 1
+  web:
+    replicas: 2
+
+autoscaling:
+  enabled: true
+  targets:
+    api: { minReplicas: 2, maxReplicas: 8, cpu: 70 }
+    ingest: { minReplicas: 3, maxReplicas: 20, cpu: 65 }
+    web: { minReplicas: 2, maxReplicas: 6, cpu: 70 }
+
+pdb:
+  enabled: true
+  minAvailable: 1
+```
+
+## 应用修改、升级与回滚
+
+修改 `config` 下任意字段后，Chart 会更新 ConfigMap 的 checksum 注解，执行 `helm upgrade` 时自动滚动重建 Pod：
+
+```sh
+helm upgrade --install openrum oci://ghcr.io/open-rum/charts/openrum \
+  --version 0.3.0 --namespace openrum \
+  --values values.production.yaml \
+  --wait --timeout 15m
+```
+
+修改 `openrum-runtime` Secret 中的键**不会**自动重启 Pod。轮换或新增 Secret 凭据后，请显式触发滚动更新：
+
+```sh
+kubectl -n openrum rollout restart deployment -l app.kubernetes.io/instance=openrum
+```
+
+如需将工作负载和配置回滚到上一个 Helm 版本：
+
+```sh
+helm history openrum --namespace openrum
+helm rollback openrum <REVISION> --namespace openrum --wait
+```
+
+<Aside type="caution" title="数据库迁移为单向">
+  `helm rollback` 会回退 Deployment 与 ConfigMap，但**不会**回退 `pre-upgrade` Hook 已执行的 PostgreSQL 或 ClickHouse Schema 迁移。生产升级前请先阅读[升级](/zh/docs/self-hosting/upgrades/)并验证[备份与恢复](/zh/docs/self-hosting/backup-restore/)。
+</Aside>
+
+<CardGrid>
+  <LinkCard
+    title="安装服务"
+    href="/zh/docs/getting-started/production-deployment/install/"
+    description="回到 Kubernetes / Helm 分步安装指南。"
+  />
+  <LinkCard
+    title="Kubernetes 与 Helm 参考"
+    href="/zh/docs/self-hosting/kubernetes/"
+    description="查看 Chart 创建的资源、健康探针、安全默认值、扩缩容行为与局限。"
+  />
+  <LinkCard
+    title="Helm values 参考"
+    href="/zh/docs/reference/helm-values/"
+    description="查看由 Chart values.yaml 自动生成的完整键值参考。"
+  />
+</CardGrid>

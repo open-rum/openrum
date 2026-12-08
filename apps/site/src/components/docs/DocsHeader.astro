@@ -34,9 +34,8 @@ const tabs = topics(route.sidebar);
   <div class="docs-header-search print:hidden"><Search /></div>
 
   <div class="docs-header-actions print:hidden">
-    <a class="docs-home-link" href={homeHref} aria-label={homeAriaLabel} title={homeAriaLabel}>
-      <House class="docs-home-icon" size={17} aria-hidden="true" />
-      <span class="docs-home-label">{zh ? "返回官网" : "Home"}</span>
+    <a class="docs-icon-action" href={homeHref} aria-label={homeAriaLabel} title={homeAriaLabel}>
+      <House size={17} aria-hidden="true" />
     </a>
     <div class="docs-header-icons sl-flex"><SocialIcons /></div>
     <DocsThemeMenu />
@@ -106,28 +105,6 @@ const tabs = topics(route.sidebar);
     gap: 0.75rem;
     flex-shrink: 0;
   }
-  .docs-home-link {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0.25rem 0.5rem;
-    border-radius: var(--radius-control);
-    color: var(--ds-text-muted);
-    text-decoration: none;
-    font-size: 0.875rem;
-    font-weight: 550;
-    white-space: nowrap;
-    transition:
-      color 0.15s,
-      background 0.15s;
-  }
-  .docs-home-link:hover {
-    color: var(--ds-text);
-    background: var(--ds-surface-subtle);
-  }
-  .docs-home-icon {
-    display: none;
-  }
   .docs-header-icons {
     align-items: center;
     gap: 0.5rem;
@@ -137,19 +114,6 @@ const tabs = topics(route.sidebar);
      search field, so they move into the sidebar drawer instead. */
   @media (max-width: 72rem) {
     .docs-tabs {
-      display: none;
-    }
-  }
-  @media (max-width: 30rem) {
-    .docs-home-link {
-      width: 1.75rem;
-      height: 1.75rem;
-      padding: 0;
-    }
-    .docs-home-icon {
-      display: block;
-    }
-    .docs-home-label {
       display: none;
     }
   }

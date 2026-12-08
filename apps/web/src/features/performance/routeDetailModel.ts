@@ -164,6 +164,48 @@ export function releaseMarkers(
     }, []);
 }
 
+export type PlacedReleaseMarker = {
+  bucket: string;
+  release: string;
+  /** Vertical stagger row (0 = top, 1 = second row, 2 = third row) to avoid label overlap. */
+  row: number;
+  /** Label alignment relative to the vertical line; flips near the right plot edge. */
+  position: "insideTopLeft" | "insideTopRight";
+};
+
+/**
+ * Places release labels on staggered rows when adjacent markers sit close together on the X axis,
+ * and flips labels near the right edge so they stay inside the plot area.
+ */
+export function layoutReleaseMarkers(
+  buckets: readonly { bucket: string }[],
+  markers: readonly { bucket: string; release: string }[],
+): PlacedReleaseMarker[] {
+  if (!markers.length) return [];
+  const indexByBucket = new Map(buckets.map((item, index) => [item.bucket, index]));
+  const total = Math.max(1, buckets.length);
+  const minGap = Math.max(2, Math.ceil(total * 0.18));
+  const rightEdgeThreshold = Math.max(1, total - Math.max(2, Math.ceil(total * 0.16)));
+
+  const ordered = markers
+    .map((marker) => ({ marker, index: indexByBucket.get(marker.bucket) ?? 0 }))
+    .sort((a, b) => a.index - b.index);
+
+  const lastIndexByRow: number[] = [];
+  return ordered.map(({ marker, index }) => {
+    let row = lastIndexByRow.findIndex((lastIndex) => index - lastIndex >= minGap);
+    if (row === -1) {
+      row = lastIndexByRow.length < 3 ? lastIndexByRow.length : lastIndexByRow.length % 3;
+    }
+    lastIndexByRow[row] = index;
+    return {
+      ...marker,
+      row,
+      position: index >= rightEdgeThreshold && total > 2 ? "insideTopRight" : "insideTopLeft",
+    };
+  });
+}
+
 /**
  * The newest release that appeared inside the window and the release just before it, both
  * with a value. Null when no release is known to be new, since the order is then unknown.

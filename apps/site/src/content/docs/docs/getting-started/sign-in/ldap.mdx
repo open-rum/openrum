@@ -24,7 +24,7 @@ Each directory entry has a **Distinguished Name (DN)**: its full location in the
 
 </Steps>
 
-Unlike Google, GitHub, or OIDC sign-in, this does not redirect the browser to an external consent page. LDAP **does not need an OAuth callback URL**. Production users should also reach the OpenRUM login page over HTTPS.
+Unlike OAuth or OIDC sign-in, this does not redirect the browser to an external consent page. LDAP **does not need an OAuth callback URL**. Production users should also reach the OpenRUM login page over HTTPS.
 
 <Aside type="note" title="Directory identity is not Console access">
   LDAP verifies who owns a directory account. OpenRUM does not automatically map LDAP groups to

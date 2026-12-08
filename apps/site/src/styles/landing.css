@@ -256,7 +256,7 @@ html[data-landing-palette] body {
   align-items: center;
   gap: 6px;
   margin: 0 0 10px;
-  padding: 6px 14px;
+  padding: 4px 14px;
   border: 1px solid var(--lp-line);
   border-radius: 999px;
   background: color-mix(in srgb, var(--lp-surface) 88%, transparent);
@@ -276,6 +276,13 @@ html[data-landing-palette] body {
   border-color: color-mix(in srgb, var(--lp-fg) 24%, var(--lp-line));
   background: var(--lp-surface-2);
   transform: translateY(-1px);
+}
+.lp-announce-alpha {
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--lp-fg) 8%, transparent);
+  color: var(--lp-fg);
 }
 .lp-announce-arrow {
   flex-shrink: 0;
@@ -655,17 +662,15 @@ html[data-landing-palette] body {
   inset: 0;
   margin: 0;
   opacity: 0;
-  transform: scale(1.012);
   pointer-events: none;
-  transition:
-    opacity 640ms var(--lp-ease),
-    transform 640ms var(--lp-ease);
+  /* Keep the outgoing slide opaque under the incoming fade. */
+  transition: opacity 0s 640ms;
 }
 .lp-hero-slide.is-active {
   z-index: 1;
   opacity: 1;
-  transform: scale(1);
   pointer-events: auto;
+  transition: opacity 640ms var(--lp-ease);
 }
 .lp-hero-screenshot {
   display: block;
@@ -797,8 +802,15 @@ html[data-landing-palette] body {
 .lp-section {
   padding-block: clamp(64px, 9vw, 120px);
 }
-.lp-title,
-.lp-make h2 {
+.lp-home-main > .lp-section {
+  --lp-section-content-gap: 48px;
+}
+@media (max-width: 640px) {
+  .lp-home-main > .lp-section {
+    --lp-section-content-gap: 36px;
+  }
+}
+.lp-title {
   margin: 0;
   text-align: center;
   font-size: clamp(34px, 5vw, 60px);
@@ -814,6 +826,9 @@ html[data-landing-palette] body {
   color: var(--lp-muted);
   text-align: center;
   font-size: clamp(16px, 1.8vw, 19px);
+}
+.lp-home-main .lp-sub {
+  margin-top: 16px;
 }
 
 /* Tour */
@@ -880,7 +895,7 @@ html[data-landing-palette] body {
 /* Feature Bento gallery */
 .lp-bento-head {
   text-align: center;
-  margin-bottom: 52px;
+  margin-bottom: var(--lp-section-content-gap);
 }
 .lp-bento-lead {
   display: inline-flex;
@@ -888,7 +903,6 @@ html[data-landing-palette] body {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  margin-top: 16px;
 }
 .lp .lp-bento-more {
   display: inline-flex;
@@ -1688,9 +1702,6 @@ html[data-landing-palette] body {
 }
 
 @media (max-width: 640px) {
-  .lp-bento-head {
-    margin-bottom: 36px;
-  }
   .lp-bento-grid {
     grid-template-columns: minmax(0, 1fr);
     gap: 14px;
@@ -1712,7 +1723,7 @@ html[data-landing-palette] body {
   scroll-margin-top: 72px;
 }
 .lp-arch {
-  margin: 56px 0 0;
+  margin: var(--lp-section-content-gap) 0 0;
 }
 .lp-arch-wide {
   display: block;
@@ -2078,7 +2089,7 @@ html[data-landing-palette] body {
   text-align: center;
 }
 .lp-bench .lp-tabs {
-  margin: 40px auto 28px;
+  margin: var(--lp-section-content-gap, 40px) auto 28px;
 }
 .lp-bench {
   /* Resource series: ClickHouse follows the palette accent; Kafka and openrum keep fixed hues
@@ -3211,25 +3222,8 @@ html[data-landing-palette] body {
 }
 
 /* Make it better */
-.lp-make h2 {
-  font-size: clamp(44px, 8vw, 104px);
-  letter-spacing: -0.04em;
-}
 .lp-make {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
   border-top: 1px solid var(--lp-line);
-}
-.lp-make-glitch {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  opacity: 0.7;
-}
-.lp-make > .lp-wrap {
-  position: relative;
-  z-index: 1;
 }
 
 /* Footer */

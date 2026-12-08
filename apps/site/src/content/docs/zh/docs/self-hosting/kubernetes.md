@@ -35,10 +35,11 @@ Chart 从不创建这个 Secret，只会引用 `config.existingSecret` 里的名
 | --- | --- | --- |
 | `POSTGRES_DSN` | 是 | 控制平面数据库 |
 | `CLICKHOUSE_DSN` | 是 | 事件存储 |
+| `OPENRUM_MASTER_KEY` | 可选（放入即自动启用托管凭据） | 加密控制台保存的外部认证提供商（OAuth、OIDC、LDAP）、SMTP 邮件、对象存储与通知渠道凭据 |
+| `OPENRUM_AUTH_*`（`GOOGLE_CLIENT_SECRET`、`GITHUB_CLIENT_SECRET`、`FEISHU_APP_SECRET`、`DINGTALK_CLIENT_SECRET`、`WECOM_CORP_SECRET`、`OIDC_CLIENT_SECRET`、`OIDC_PROVIDERS`、`LDAP_BIND_PASSWORD`） | 仅部署级外部登录需要（`config.auth.*`） | OAuth/OIDC Client Secret、多 OIDC JSON 或 LDAP 绑定密码，见 [Helm 配置](/zh/docs/self-hosting/helm-configuration/#登录方式与开放注册可选) |
+| `SMTP_PASSWORD` | 仅部署级 SMTP 需要（`config.smtp.host` + `username`） | 邮件外发 SMTP 密码或应用专用密码 |
 | `OSS_ACCESS_KEY_ID`、`OSS_ACCESS_KEY_SECRET` | 仅阿里云 OSS 需要 | Source Map Artifact 与用户头像存储 |
 | `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`、`AWS_SESSION_TOKEN` | 仅 S3 兼容存储需要 | Source Map Artifact 与用户头像存储 |
-| `SMTP_PASSWORD` | 仅部署级 SMTP 需要（`config.smtp.host` + `username`） | 邮件外发 SMTP 密码或应用专用密码 |
-| `OPENRUM_MASTER_KEY` | 可选（放入即自动启用托管凭据） | 加密控制台保存的通知渠道、对象存储、SMTP 邮件与外部认证提供商（OAuth、OIDC、LDAP）凭据 |
 
 如果你的密钥管理系统有自己的命名规范，键名可以在 `config.secretKeys` 下改。
 
@@ -46,7 +47,7 @@ Chart 从不创建这个 Secret，只会引用 `config.existingSecret` 里的名
 
 ## Values
 
-把你的环境配置放在单独的 values 文件里，不要修改 Chart；精简生产示例见 `deploy/helm/openrum/values.minimal.yaml` 或[安装服务](/zh/docs/getting-started/production-deployment/install/)。
+把你的环境配置放在单独的 values 文件里，不要修改 Chart。按场景查看可直接复用的 `values.production.yaml` 与运行时 Secret 示例（登录与开放注册、SMTP、对象存储、Ingress/TLS、高可用与扩缩容），见 [Helm 配置](/zh/docs/self-hosting/helm-configuration/)；完整的权威键值清单见 [Helm values 参考](/zh/docs/reference/helm-values/)。
 
 当开启 `ingress.enabled: true` 且填写了 `ingress.host` 时，`config.publicBaseURL` 可以留空，Chart 会自动推导为 `https://<ingress.host>`。仅在关闭 Ingress 或浏览器访问不同外部域名时才需要显式填写 `config.publicBaseURL`；在 `appEnv: production` 下它必须是绝对 HTTPS URL。
 
@@ -103,6 +104,12 @@ kubectl -n openrum logs -l app.kubernetes.io/component=migration --tail=-1
 安装完成后立即打开 `https://<你的域名>/setup`，按[首次使用与维护](/zh/docs/getting-started/production-deployment/first-run/)创建首位管理员。
 
 `POST /api/v1/setup/bootstrap` 仅在数据库 `users` 表为空时开放，并通过 PostgreSQL 事务级咨询锁（advisory lock）串行化并发请求。一旦首个管理员创建完成，初始化入口便永久关闭，后续请求一律返回 `409 ALREADY_INITIALIZED`。
+
+提交 `/setup` 后会自动进入 4 步**可选系统配置向导**（`/setup/optional`），涵盖 SMTP 邮件、对象存储、认证与访问（开放注册及 Google、GitHub、飞书 / Lark、钉钉、企业微信、多 OIDC、LDAP 外部登录）和默认数据保留期（原始事件 `14` 天 / 聚合指标 `90` 天 / Source Map `0`）。Helm 与控制台的分工如下：
+
+- **仅控制台配置（无 Helm values）：** 未锁定状态下的实例默认保留期调整（另支持按项目覆盖原始事件保留天数）。
+- **控制台或 Helm 二选一（`values.yaml` + Secret 优先并锁定只读）：** 出站 SMTP（`config.smtp`）、对象存储（`config.objectStorage`）、开放注册开关（`config.auth.allowSignup`）以及外部登录方式（`config.auth.*` + 运行时 Secret）。
+- **向导内保存凭据的前置条件：** 需在 `openrum-runtime` Secret 中提供 32 字节 Base64 的 `OPENRUM_MASTER_KEY`，向导才能加密保存 SMTP、对象存储与 OAuth/OIDC/LDAP 凭据。完整环境变量见[配置参考](/zh/docs/reference/configuration/)。
 
 ## Chart 会创建哪些资源
 

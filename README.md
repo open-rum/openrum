@@ -41,7 +41,7 @@
 | **Product analytics**        | Explore Page Views, visitors, acquisition, devices and browsers; analyze Custom Events, funnels, paths and retention.    |
 | **Logs**                     | Search structured browser logs by severity, user or Session, and follow them into related observations.                  |
 | **Dashboards and alerts**    | Build project dashboards, configure metric alerts, and deliver notifications through Feishu/Lark or Webhook.             |
-| **Team access**              | Manage Organizations and roles; enable Google, GitHub, LDAP or multiple OIDC providers alongside local password sign-in. |
+| **Team access**              | Manage Organizations and roles; enable Google, GitHub, Feishu / Lark, DingTalk, WeCom, LDAP or multiple OIDC providers alongside local password sign-in. |
 
 The Browser SDK omits raw input values, request/response bodies and headers from automatic capture. URLs are normalized and sensitive values are scrubbed. See the [privacy guide](https://openrum.netlify.app/docs/self-hosting/security/privacy/) for the capture boundaries.
 
@@ -97,7 +97,7 @@ Replace the DSN with the value from your Project. For a deployed website, use yo
 | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Choose an installation path        | [Getting started](https://openrum.netlify.app/docs/)                                                                                                                          |
 | Connect your frontend              | [Browser SDK](https://openrum.netlify.app/docs/sdk/browser/) · [React](https://openrum.netlify.app/docs/sdk/browser/react/) · [Next.js](https://openrum.netlify.app/docs/sdk/browser/nextjs/) · [Astro](https://openrum.netlify.app/docs/sdk/browser/astro/) |
-| Configure login and email          | [Sign in (Email, Google, GitHub, LDAP, OIDC)](https://openrum.netlify.app/docs/getting-started/sign-in/) · [Email service](https://openrum.netlify.app/docs/self-hosting/email/) |
+| Configure login and email          | [Sign-in methods](https://openrum.netlify.app/docs/getting-started/sign-in/) · [Email service](https://openrum.netlify.app/docs/self-hosting/email/) |
 | Deploy and operate an Instance     | [Self-hosting](https://openrum.netlify.app/docs/self-hosting/overview/) · [Backup and restore](https://openrum.netlify.app/docs/self-hosting/backup-restore/)                 |
 | Upload Source Maps                 | [Source Map integration](https://openrum.netlify.app/docs/sdk/source-maps/) · [CLI reference](https://openrum.netlify.app/docs/reference/cli/)                                |
 | Configure services and SDK options | [Configuration reference](https://openrum.netlify.app/docs/reference/configuration/) · [SDK options](https://openrum.netlify.app/docs/reference/sdk-options/)                 |

@@ -56,7 +56,7 @@
   transition: fill 150ms ease;
 }
 .performance-ring-sector {
-  cursor: default;
+  cursor: pointer;
   outline: none;
   transition: opacity 150ms ease;
 }
@@ -115,20 +115,22 @@
   position: relative;
   display: flex;
   gap: 2px;
-  height: 4px;
-  margin-top: 5px;
+  height: 6px;
+  margin-top: 6px;
 }
 .performance-threshold > span {
-  border-radius: min(2px, var(--radius-selector));
+  border-radius: min(3px, var(--radius-selector));
 }
 .performance-threshold > i {
   position: absolute;
   top: -5px;
-  width: 3px;
-  height: 14px;
-  border-radius: min(2px, var(--radius-selector));
-  transform: translateX(-1px);
-  box-shadow: 0 0 0 2px var(--color-base-100);
+  width: 6px;
+  height: 16px;
+  border-radius: 9999px;
+  transform: translateX(-50%);
+  box-shadow:
+    0 0 0 2px var(--color-base-100),
+    0 1px 3px color-mix(in oklch, var(--color-base-content) 28%, transparent);
 }
 .performance-combined-tooltip i {
   width: 8px;
@@ -165,14 +167,23 @@
 }
 .performance-combined-tooltip > div {
   display: grid;
-  grid-template-columns: 8px 36px auto;
-  align-items: center;
-  gap: 8px;
+  grid-template-columns: 8px 40px minmax(56px, auto) auto;
+  align-items: baseline;
+  gap: 4px 8px;
+  white-space: nowrap;
+}
+.performance-combined-tooltip > div > i {
+  align-self: center;
+}
+.performance-combined-tooltip > div > strong {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 .performance-combined-tooltip small {
-  grid-column: 2 / -1;
   color: var(--ds-text-muted);
-  font-size: 12px;
+  font-size: 11px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 .performance-scope-note {
   font-size: 12px;

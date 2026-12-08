@@ -15,6 +15,8 @@ export type AdminRegistration = {
   open: boolean;
   emailEnabled: boolean;
   mailConfigured: boolean;
+  source?: "default" | "managed" | "deployment";
+  locked?: boolean;
   updatedAt: string | null;
 };
 

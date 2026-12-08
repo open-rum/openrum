@@ -61,6 +61,8 @@ import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starli
 
    请立即将 `.env.production` 加密并离线备份：`OPENRUM_MASTER_KEY` 绝不会写入 PostgreSQL，丢失后控制台内加密保存的凭据将无法读取。
 
+   如需在首次启动前配置外置反代可信网段（`INGEST_TRUSTED_PROXIES`）、内网关闭更新检查（`OPENRUM_UPDATE_CHECK_ENABLED=false`）、部署级锁定的 SMTP / 对象存储，或预配置开放注册与外部登录方式（`OPENRUM_AUTH_*`），可在启动前编辑 `.env.production`（见[Docker 配置](/zh/docs/self-hosting/docker-configuration/)）；也可以留待第 4 步初始化向导在控制台中按需配置。
+
    <Aside type="note" title="需要从源码本机构建而非拉取 GHCR？">
      `production.compose.yml` 默认使用 `pull_policy: missing`，首次启动会自动拉取 `ghcr.io/open-rum/openrum:0.3.0`。如需从 Git 仓库本机构建镜像，请把 `.env.production` 中的 `OPENRUM_IMAGE` 改为本地标签（例如 `openrum-production:0.3.0`）并追加 `-f production.build.yml`：
 
@@ -106,7 +108,16 @@ import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starli
 
    打开 `https://<你的域名>/setup`，创建首个实例所有者（Instance Owner）账号与默认组织。首位用户创建后，`/setup` 入口会永久关闭（后续请求一律返回 `409 ALREADY_INITIALIZED`）。
 
-   创建管理员后，向导会直接提供可选的 SMTP 邮件和 Source Map 对象存储配置入口——因为 `./init.sh` 已在 `.env.production` 中生成 `OPENRUM_MASTER_KEY`，无需再额外开启环境变量开关。你也可以先跳过，日后在 **系统设置** 中按需补配。
+   创建管理员后，页面会自动进入 4 步**可选系统配置向导**（`/setup/optional`），依次覆盖邮件服务、对象存储、认证与访问、数据生命周期。因为 `./init.sh` 已在 `.env.production` 中生成 `OPENRUM_MASTER_KEY`，控制台加密托管凭据开箱即用，无需额外环境变量开关。每一项均可跳过，日后在 **系统设置** 中随时修改。如果你已经在 `.env.production` 中通过 `OPENRUM_AUTH_*` 或 `OPENRUM_AUTH_ALLOW_SIGNUP` 预配置了外部登录方式或开放注册开关，`/setup` 初始化一完成它们就会立刻在登录页生效，并在 **系统设置 → 认证与访问** 中显示为只读。
+
+   | 可选配置项 | 默认值 | 在哪里配置 | 何时需要配与详细指南 |
+   | --- | --- | --- | --- |
+   | **开放注册 / 邀请策略** | 关闭（仅受邀加入并由管理员审批） | 初始化向导第 3 步或 **系统设置 → 认证与访问**（仅 Instance Owner 可改）；或在 `.env.production` 配置 `OPENRUM_AUTH_ALLOW_SIGNUP`（优先且锁定为只读） | 需要允许成员在 `/register` 自助注册时开启；邮箱自主注册需先配置 SMTP，见[成员与账号](/zh/docs/product/members-and-accounts/)。 |
+   | **登录方式**（本地密码、Google、GitHub、飞书 / Lark、钉钉、企业微信、多 OIDC、LDAP） | 仅本地邮箱 + 密码（始终保留） | 初始化向导第 3 步或 **系统设置 → 认证与访问**（依赖 `OPENRUM_MASTER_KEY`）；或在 `.env.production` 配置 `OPENRUM_AUTH_*`（优先且锁定为只读） | 需接入 Google、GitHub、飞书 / Lark、钉钉、企业微信、企业多 OIDC 或 LDAP/LDAPS 目录登录时配置，见[控制台认证](/zh/docs/self-hosting/authentication/)。 |
+   | **数据保存天数**（原始事件、聚合指标、Source Map） | 原始事件 `14` 天（`1`–`90`）；聚合指标 `90` 天（`1`–`730`）；Source Map `0`（跟随 Release） | 初始化向导第 4 步或 **系统设置 → 数据生命周期**（各项目可在 **项目设置 → 数据管理** 覆盖原始事件保留天数；如需环境变量锁定，通过 Compose 覆盖文件注入 `OPENRUM_DEFAULT_*`） | 按磁盘预算或合规周期调整保留期时配置，见[数据生命周期](/zh/docs/self-hosting/data-lifecycle/)。 |
+   | **出站邮件（SMTP）** | 未配置 | 初始化向导第 1 步或 **系统设置 → 邮件服务**；或在 `.env.production` 配置 `SMTP_*`（优先且锁定，向导会自动跳过） | 需要找回密码、邮件邀请成员、邮箱开放注册验证时配置，见[邮件服务](/zh/docs/self-hosting/email/)。 |
+   | **对象存储**（OSS / S3 / MinIO / R2） | 未配置 | 初始化向导第 2 步或 **系统设置 → 对象存储**；或在 `.env.production` 配置 `OBJECT_STORAGE_*`（优先且锁定） | 需要上传 Source Map 还原压缩堆栈或上传自定义头像时配置，见[配置对象存储](/zh/docs/self-hosting/object-storage-setup/)。 |
+   | **启动前运行环境项**（可信代理、地理归属、离线网络、磁盘保护） | 默认信任内置 Caddy；更新检查与存储保护为 `true` | `.env.production`（修改后重新执行 `up -d --wait` 生效） | 前置外置反代/CDN（`INGEST_TRUSTED_PROXIES`、`GEO_COUNTRY_HEADER`）或内网离线环境（`OPENRUM_UPDATE_CHECK_ENABLED=false`）时配置，见[Docker 配置](/zh/docs/self-hosting/docker-configuration/)与[配置参考](/zh/docs/reference/configuration/)。 |
 
    随后创建项目、放行应用 Origin、使用 DSN 接入 SDK，并在 Console 确认一条测试事件。生产配置**没有**演示账号或自动生成的测试数据。
 

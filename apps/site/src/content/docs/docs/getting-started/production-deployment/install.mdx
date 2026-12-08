@@ -4,7 +4,7 @@ description: Install the published Helm chart with your credentials and HTTPS, t
 appliesTo: Alpha
 ---
 
-import { Steps, Aside, LinkCard } from "@astrojs/starlight/components";
+import { Steps, Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
 Complete [Deployment preparation](/docs/getting-started/production-deployment/) first. You do not need the source code: the chart and the application image are published, and these steps use them directly. Replace every example domain, address and credential before running a command.
 
@@ -123,7 +123,13 @@ Complete [Deployment preparation](/docs/getting-started/production-deployment/) 
    - `className`: your installed Ingress controller.
    - `image`: leave it out to use the published image that matches the chart version.
 
-   Leave object-storage fields empty initially. See [Helm values](/docs/reference/helm-values/) for more options.
+   Leave object-storage and SMTP fields empty initially if you plan to configure them in the setup wizard (which requires `OPENRUM_MASTER_KEY` in `openrum-runtime`).
+
+   Common optional settings to decide before or right after install:
+
+   - **Login methods and open registration (pre-configure or manage in Console):** keep local email + password by default and add Google, GitHub, Feishu / Lark, DingTalk, WeCom, multiple OIDC, or LDAP providers in the setup wizard (`/setup/optional`, requires `OPENRUM_MASTER_KEY`), **or** pre-configure and lock them in `values.production.yaml` (`config.auth.*`) + `openrum-runtime` (`OPENRUM_AUTH_*`). See [Helm configuration](/docs/self-hosting/helm-configuration/) and [Console authentication](/docs/self-hosting/authentication/).
+   - **Other pre-start values in `values.production.yaml` / `openrum-runtime`:** `OPENRUM_MASTER_KEY` (recommended so Console-managed secrets work), deployment-locked `config.smtp` + `SMTP_PASSWORD` or `config.objectStorage`, `config.updateCheckEnabled: false` (air-gapped clusters), `config.geoCountryHeader` + `config.geoTrustedProxies` (country attribution), and `config.storagePressure.guardEnabled: false` (managed ClickHouse where `system.disks` is restricted). See [Helm configuration](/docs/self-hosting/helm-configuration/) and [Helm values](/docs/reference/helm-values/).
+   - **Other setup wizard options (`/setup/optional`) after install:** outbound SMTP, object storage, and instance default data retention days (raw `14`d / aggregate `90`d / Source Map `0`; configured in the Console only, not exposed as Helm values). See [First use and maintenance](/docs/getting-started/production-deployment/first-run/).
 
    **Success:** Every placeholder is replaced, DNS points to the Ingress, and the Secret names match the previous step.
 
@@ -161,8 +167,15 @@ Complete [Deployment preparation](/docs/getting-started/production-deployment/) 
 
 </Steps>
 
-<LinkCard
-  title="Next: First use and maintenance"
-  href="/docs/getting-started/production-deployment/first-run/"
-  description="Create an administrator, connect a real Project and arrange ongoing maintenance."
-/>
+<CardGrid>
+  <LinkCard
+    title="Helm configuration"
+    href="/docs/self-hosting/helm-configuration/"
+    description="Scenario-based values.yaml and runtime Secret examples for authentication, SMTP, object storage, TLS, and HA."
+  />
+  <LinkCard
+    title="Next: First use and maintenance"
+    href="/docs/getting-started/production-deployment/first-run/"
+    description="Create an administrator, connect a real Project and arrange ongoing maintenance."
+  />
+</CardGrid>

@@ -16,6 +16,7 @@ await mkdir(chineseOutputDirectory, { recursive: true });
 
 const configSource = await readFile(join(root, "internal/config/config.go"), "utf8");
 const systemSource = await readFile(join(root, "internal/config/system.go"), "utf8");
+const authSource = await readFile(join(root, "internal/config/auth.go"), "utf8");
 
 // ---- Configuration ------------------------------------------------------------------
 // Names, per-service requirements and listen defaults come from the Go source; the catalog adds
@@ -58,14 +59,11 @@ if (
     "internal/config/config.go changed how common requirements or listen addresses are read; update the configuration generator.",
   );
 }
+const combinedConfigSource = configSource + systemSource + authSource;
 const sourceNames = new Set([
-  ...[...(configSource + systemSource).matchAll(/values\("([A-Z][A-Z0-9_]+)"\)/g)].map(
-    (match) => match[1],
-  ),
+  ...[...combinedConfigSource.matchAll(/values\("([A-Z][A-Z0-9_]+)"\)/g)].map((match) => match[1]),
   // Variables read through a table or a loop instead of a direct values("...") call.
-  ...[...(configSource + systemSource).matchAll(/"(OPENRUM_[A-Z0-9_]+)"/g)].map(
-    (match) => match[1],
-  ),
+  ...[...combinedConfigSource.matchAll(/"(OPENRUM_[A-Z0-9_]+)"/g)].map((match) => match[1]),
   ...Object.keys(listenDefaults).map((service) => `${service.toUpperCase()}_HTTP_ADDR`),
   // Read directly by aws-sdk-go-v2's default environment credential chain (internal/sourcemap/s3_storage.go).
   "AWS_SESSION_TOKEN",

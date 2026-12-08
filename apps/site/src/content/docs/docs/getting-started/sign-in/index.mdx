@@ -6,7 +6,7 @@ appliesTo: Alpha
 
 import { CardGrid, LinkCard, Aside } from "@astrojs/starlight/components";
 
-OpenRUM always offers email and OpenRUM password sign-in. An Instance Owner can also enable Google, GitHub, LDAP, and multiple OpenID Connect (OIDC) providers. The login page displays an external method only after it is fully configured and enabled.
+OpenRUM always offers email and OpenRUM password sign-in. An Instance Owner can also enable Google, GitHub, Feishu / Lark, DingTalk, WeCom, LDAP, and multiple OpenID Connect (OIDC) providers. The login page displays an external method only after it is fully configured and enabled.
 
 ## Choose a method
 
@@ -36,16 +36,33 @@ OpenRUM always offers email and OpenRUM password sign-in. An Instance Owner can 
     description="Sign in directly against a directory over LDAPS or StartTLS."
     href="/docs/getting-started/sign-in/ldap/"
   />
+  <LinkCard
+    title="Feishu / Lark"
+    description="Authorize an app from Feishu in China or Lark internationally."
+    href="/docs/getting-started/sign-in/feishu/"
+  />
+  <LinkCard
+    title="DingTalk"
+    description="Sign in with an internal DingTalk application."
+    href="/docs/getting-started/sign-in/dingtalk/"
+  />
+  <LinkCard
+    title="WeCom"
+    description="Use in-app authorization or desktop QR sign-in."
+    href="/docs/getting-started/sign-in/wecom/"
+  />
 </CardGrid>
 
 ## What happens after external sign-in
 
-A first-time external user gets a **pending** account. They can view access status and sign out; an Organization administrator must add their email through the existing member flow and assign a role before they can use the Console. A user who needs an Instance administrator role must also set an independent OpenRUM password in **Account**.
+If registration is open, a first-time external user receives an approved account. Otherwise, the account is **pending**. Pending users can view access status and sign out. An Organization administrator must add their email and assign a role before they can use the Console. Users who need an Instance administrator role must also set an independent OpenRUM password in **Account**.
 
 **Matching email addresses do not merge accounts.** If you already have an OpenRUM account, sign in with your current method, open **Account → Connected sign-in methods**, and connect the new identity there before using its login button. You can disconnect an identity while another working sign-in method remains.
 
 <Aside type="note" title="For Instance Owners">
-  External methods require encrypted secret storage and provider-specific configuration. Keep the
-  local Owner password available for recovery. See the [Console authentication deployment
-  guide](/docs/self-hosting/authentication/) for the shared prerequisites.
+  External methods can be configured either in the Console (requiring `OPENRUM_MASTER_KEY`) or
+  declaratively via `OPENRUM_AUTH_*` environment variables and Helm values (with no master key
+  required; shown read-only in the Console). Open registration can also be locked with
+  `OPENRUM_AUTH_ALLOW_SIGNUP`. Keep the local Owner password available for recovery. See the
+  [Console authentication deployment guide](/docs/self-hosting/authentication/) for full details.
 </Aside>

@@ -123,6 +123,7 @@ export default defineConfig({
                   items: [
                     { slug: "docs/getting-started/production-deployment" },
                     { slug: "docs/getting-started/production-deployment/install" },
+                    { slug: "docs/self-hosting/helm-configuration" },
                     { slug: "docs/getting-started/production-deployment/first-run" },
                     { slug: "docs/self-hosting/kubernetes" },
                   ],
@@ -167,6 +168,9 @@ export default defineConfig({
                     { slug: "docs/getting-started/sign-in/email-password" },
                     { slug: "docs/getting-started/sign-in/google" },
                     { slug: "docs/getting-started/sign-in/github" },
+                    { slug: "docs/getting-started/sign-in/feishu" },
+                    { slug: "docs/getting-started/sign-in/dingtalk" },
+                    { slug: "docs/getting-started/sign-in/wecom" },
                     { slug: "docs/getting-started/sign-in/oidc" },
                     { slug: "docs/getting-started/sign-in/ldap" },
                   ],

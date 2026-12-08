@@ -6,7 +6,7 @@ appliesTo: Alpha
 
 import { CardGrid, LinkCard, Aside } from "@astrojs/starlight/components";
 
-OpenRUM 始终提供邮箱与 OpenRUM 密码登录。Instance Owner 还可以启用 Google、GitHub、LDAP 和多个 OpenID Connect（OIDC）提供者。外部方式只有在配置完整并启用后才会显示在登录页。
+OpenRUM 始终提供邮箱与 OpenRUM 密码登录。Instance Owner 还可以启用 Google、GitHub、飞书 / Lark、钉钉、企业微信、LDAP 和多个 OpenID Connect（OIDC）提供者。外部方式只有在配置完整并启用后才会显示在登录页。
 
 ## 选择登录方式
 
@@ -36,15 +36,32 @@ OpenRUM 始终提供邮箱与 OpenRUM 密码登录。Instance Owner 还可以启
     description="通过 LDAPS 或 StartTLS 直接验证企业目录账号。"
     href="/zh/docs/getting-started/sign-in/ldap/"
   />
+  <LinkCard
+    title="飞书 / Lark"
+    description="支持飞书中国版和 Lark 国际版应用。"
+    href="/zh/docs/getting-started/sign-in/feishu/"
+  />
+  <LinkCard
+    title="钉钉"
+    description="通过钉钉企业内部应用授权登录。"
+    href="/zh/docs/getting-started/sign-in/dingtalk/"
+  />
+  <LinkCard
+    title="企业微信"
+    description="使用企业微信内授权或桌面扫码登录。"
+    href="/zh/docs/getting-started/sign-in/wecom/"
+  />
 </CardGrid>
 
 ## 外部登录后的账号权限
 
-首次通过外部方式登录会创建**待授权**账号。用户只能查看访问状态和退出登录；组织管理员须按现有成员流程添加该邮箱并授予角色，用户才能进入控制台。需要 Instance 管理员角色的用户还须在 **Account** 设置独立的 OpenRUM 密码。
+首次通过外部方式登录时，如果已开放注册，账号会直接获批；否则账号处于**待授权**状态。待授权用户只能查看访问状态和退出登录，组织管理员须添加该邮箱并授予角色，用户才能进入控制台。需要 Instance 管理员角色的用户还须在 **Account** 设置独立的 OpenRUM 密码。
 
 **相同邮箱不会自动合并账号。** 如果你已有 OpenRUM 账号，先用当前方式登录，再到 **Account → 已连接的登录方式** 主动连接外部身份，然后才使用它登录。只要仍有另一种可用登录方式，就可以解除现有身份连接。
 
 <Aside type="note" title="供 Instance Owner 查看">
-  外部登录需要加密托管密钥和提供者配置。请保留本地 Owner
-  密码用于恢复访问。共同前置条件见[控制台认证部署指南](/zh/docs/self-hosting/authentication/)。
+  外部登录既可以在控制台配置（需要 `OPENRUM_MASTER_KEY`），也可以通过 `OPENRUM_AUTH_*`
+  环境变量或 Helm values 声明式预配置（无需主密钥，控制台只读展示）；开放注册开关也可通过
+  `OPENRUM_AUTH_ALLOW_SIGNUP` 锁定。请保留本地 Owner
+  密码用于恢复访问。完整说明见[控制台认证部署指南](/zh/docs/self-hosting/authentication/)。
 </Aside>

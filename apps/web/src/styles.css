@@ -5614,10 +5614,6 @@ dd.event-session {
 }
 .performance-routes {
   overflow: hidden;
-  border: 1px solid var(--ds-border);
-  border-radius: var(--radius-surface);
-  background: var(--ds-surface);
-  box-shadow: var(--shadow-control);
 }
 .performance-routes th {
   height: 44px;

@@ -21,6 +21,23 @@
   --sl-sidebar-width: 15rem;
 }
 
+.docs-header-actions .docs-icon-action {
+  display: grid;
+  width: 1.75rem;
+  height: 1.75rem;
+  place-items: center;
+  border-radius: var(--radius-control);
+  color: var(--ds-text-muted);
+  cursor: pointer;
+  list-style: none;
+  text-decoration: none;
+}
+.docs-header-actions .docs-icon-action:hover,
+.docs-header-actions .docs-icon-menu[open] .docs-icon-action {
+  color: var(--ds-text);
+  background: var(--ds-surface-subtle);
+}
+
 /* Starlight fills the current sidebar item with `--sl-color-text-accent` and labels
    it with `--sl-color-text-invert`. Mapping those onto the shared tokens landed a
    near-black label on dark olive at roughly 2:1, well under the 4.5:1 floor.

@@ -41,7 +41,7 @@
 | **行为分析**     | 分析访问量、访客、来源、设备与浏览器，使用自定义事件、漏斗、路径和留存了解用户行为。       |
 | **日志**         | 按级别、用户或会话搜索结构化浏览器日志，并跳转到相关监控记录。                             |
 | **仪表盘与告警** | 自定义项目仪表盘，配置指标告警，通过飞书 / Lark 或 Webhook 发送通知。                      |
-| **团队访问**     | 管理组织与成员角色，在本地密码登录之外启用 Google、GitHub、LDAP 或多个 OIDC 提供者。       |
+| **团队访问**     | 管理组织与成员角色，在本地密码登录之外启用 Google、GitHub、飞书 / Lark、钉钉、企业微信、LDAP 或多个 OIDC 提供者。       |
 
 浏览器 SDK 自动采集时不读取原始输入值、请求与响应正文或请求头；URL 会经过规范化，敏感值会进行脱敏。完整采集边界见[隐私说明](https://openrum.netlify.app/zh/docs/self-hosting/security/privacy/)。
 
@@ -97,7 +97,7 @@ docker compose --env-file deploy/compose/.env.example \
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 选择安装方式        | [开始使用](https://openrum.netlify.app/zh/docs/)                                                                                                                                      |
 | 接入前端项目        | [浏览器 SDK](https://openrum.netlify.app/zh/docs/sdk/browser/) · [React](https://openrum.netlify.app/zh/docs/sdk/browser/react/) · [Next.js](https://openrum.netlify.app/zh/docs/sdk/browser/nextjs/) · [Astro](https://openrum.netlify.app/zh/docs/sdk/browser/astro/) |
-| 配置登录与邮件服务  | [登录配置（邮箱、Google、GitHub、LDAP 与 OIDC）](https://openrum.netlify.app/zh/docs/getting-started/sign-in/) · [邮件服务](https://openrum.netlify.app/zh/docs/self-hosting/email/) |
+| 配置登录与邮件服务  | [登录方式配置](https://openrum.netlify.app/zh/docs/getting-started/sign-in/) · [邮件服务](https://openrum.netlify.app/zh/docs/self-hosting/email/) |
 | 部署与维护实例      | [自托管概览](https://openrum.netlify.app/zh/docs/self-hosting/overview/) · [备份与恢复](https://openrum.netlify.app/zh/docs/self-hosting/backup-restore/)                             |
 | 上传 Source Map     | [Source Map 接入](https://openrum.netlify.app/zh/docs/sdk/source-maps/) · [CLI 参考](https://openrum.netlify.app/zh/docs/reference/cli/)                                              |
 | 查询服务和 SDK 配置 | [配置参考](https://openrum.netlify.app/zh/docs/reference/configuration/) · [SDK 选项](https://openrum.netlify.app/zh/docs/reference/sdk-options/)                                     |

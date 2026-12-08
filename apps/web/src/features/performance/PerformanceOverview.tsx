@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { CartesianGrid, Line, LineChart, ReferenceLine, XAxis, YAxis } from "recharts";
 import { timeAxis, valueAxis, VALUE_AXIS_MARGIN_TOP } from "@/lib/charts/axes";
 import { Badge } from "@/components/ui/badge";
@@ -31,7 +32,7 @@ import {
   ratingLabel,
   scoreRating,
 } from "./score";
-import { formatTrendDate } from "./trendTime";
+import { formatTrendDate, trendAxisFormat } from "./trendTime";
 import { CombinedVitalTrend } from "./CombinedVitalTrend";
 import { PerformanceScoreRing } from "./PerformanceScoreRing";
 import { vitalSeries } from "./combinedTrend";
@@ -56,11 +57,34 @@ export function PerformanceOverview({
   percentile: PerformancePercentile;
 }) {
   const scoring = overallPerformanceScore(summary);
+  const [hoveredMetric, setHoveredMetric] = useState<PerformanceMetricName | null>(null);
+  const [lockedMetric, setLockedMetric] = useState<PerformanceMetricName | null>(null);
+  const activeMetric = hoveredMetric ?? lockedMetric;
+  const toggleLocked = (metric: PerformanceMetricName) => {
+    setLockedMetric((current) => {
+      if (current === metric) {
+        setHoveredMetric(null);
+        return null;
+      }
+      return metric;
+    });
+  };
   return (
     <section className="performance-summary" aria-label="性能指标概览">
       <div className="performance-overview-top">
-        <PerformanceScoreCard scoring={scoring} />
-        <CombinedVitalTrend trend={trend} range={range} percentile={percentile} />
+        <PerformanceScoreCard
+          scoring={scoring}
+          activeMetric={activeMetric}
+          lockedMetric={lockedMetric}
+          onHoverMetric={setHoveredMetric}
+          onToggleMetric={toggleLocked}
+        />
+        <CombinedVitalTrend
+          trend={trend}
+          range={range}
+          percentile={percentile}
+          highlightedMetric={activeMetric}
+        />
       </div>
       {/* daisyUI stats: one bordered group, a stat per vital with its thresholds drawn as a bar. */}
       <div className="stats stats-vertical mt-4 w-full border border-base-300 bg-base-100 lg:stats-horizontal">
@@ -69,8 +93,30 @@ export function PerformanceOverview({
           const rating = performanceRating(metric?.sufficient ? metric.p75 : null, name);
           const score = metric && metric.samples > 0 ? performanceScore(metric.p75, name) : null;
           const value = metric?.[percentile] ?? null;
+          const isActive = activeMetric === name;
+          const isLocked = lockedMetric === name;
+          const isDimmed = activeMetric !== null && activeMetric !== name;
           return (
-            <div key={name} className="stat min-w-0 gap-1" data-rating={rating}>
+            <button
+              key={name}
+              type="button"
+              className={cn(
+                "stat performance-vital-stat min-w-0 cursor-pointer gap-1 text-left transition-colors hover:bg-base-200/50 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary",
+                isActive && "bg-base-200/60",
+                isLocked && "ring-1 ring-inset ring-primary/40",
+                isDimmed && "opacity-75",
+              )}
+              data-rating={rating}
+              data-vital-metric={name}
+              data-active={isActive ? "" : undefined}
+              data-locked={isLocked ? "" : undefined}
+              aria-pressed={isLocked}
+              onPointerEnter={() => setHoveredMetric(name)}
+              onPointerLeave={() => setHoveredMetric(null)}
+              onFocus={() => setHoveredMetric(name)}
+              onBlur={() => setHoveredMetric(null)}
+              onClick={() => toggleLocked(name)}
+            >
               <div className="stat-title flex items-center justify-between gap-2">
                 <span>
                   {name} · {percentile.toUpperCase()}
@@ -101,63 +147,82 @@ export function PerformanceOverview({
                 {metricDescriptions[name]} · {(metric?.samples ?? 0).toLocaleString()} 样本
                 {score === null ? "" : ` · P75 ${score} 分`}
               </div>
-            </div>
+            </button>
           );
         })}
       </div>
-      <details className="collapse collapse-arrow mt-4 border border-base-300 bg-base-100">
-        <summary className="collapse-title text-sm font-medium">评分口径与分位数对比</summary>
-        <div className="collapse-content text-xs leading-relaxed text-base-content/70">
-          <div className="grid gap-4">
-            <p>
-              P50 看典型体验，P75 用于体验判定，P95 看长尾。图表展示原始值：耗时共用左侧毫秒轴，CLS
-              使用右侧无单位轴； 两轴独立缩放，曲线高低不可跨轴比较。时间桶缺失不补零。
-              整体值按当前筛选下保留期内的原始样本计算，不是路由分位数的平均；更长时间范围可能缺少历史样本。
-            </p>
-            <p>
-              性能评分沿用 OpenRUM 原有 0–100 分曲线：良好阈值为 90 分，较差阈值为 50
-              分，再分段线性变化。整体 P75 分别评分后按 Sentry 默认权重加权：
-              {scoring.metrics.map(({ name, weight }) => `${name} ${weight}%`).join("、")}。
-              评分环按默认权重分段，每段的填色比例表示单项得分，颜色按得分区间显示（90
-              分以上绿色、50–89 分黄色、50 分以下红色）；悬停或聚焦一段可看它为总分贡献了多少分。
-              切换分位数或隐藏曲线不会改变评分。
-              缺失项保留灰色环段，不填零或满分；总分按可用项权重重新归一。五项不全或任一项少于 75
-              个样本时仅显示参考评分。仅权重参考 Sentry，不采用其对数正态评分模型。 此分数不是
-              Sentry 或 Lighthouse 分数，也不等于 CWV 达标结论；建议分别筛选电脑与手机查看。
-            </p>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>指标</TableHead>
+    </section>
+  );
+}
+
+/** Collapsible scoring methodology and P50/P75/P95 summary placed below the routes table. */
+export function PerformanceMethodologyNote({
+  summary,
+}: {
+  summary: PerformanceResponse["summary"];
+}) {
+  const scoring = overallPerformanceScore(summary);
+  return (
+    <details className="collapse collapse-arrow border border-base-300 bg-base-100">
+      <summary className="collapse-title text-sm font-medium">评分口径与分位数对比</summary>
+      <div className="collapse-content text-xs leading-relaxed text-base-content/70">
+        <div className="grid gap-4">
+          <p>
+            P50 看典型体验，P75 用于体验判定，P95 看长尾。图表展示原始值：耗时共用左侧毫秒轴，CLS
+            使用右侧无单位轴； 两轴独立缩放，曲线高低不可跨轴比较。时间桶缺失不补零。
+            整体值按当前筛选下保留期内的原始样本计算，不是路由分位数的平均；更长时间范围可能缺少历史样本。
+          </p>
+          <p>
+            性能评分沿用 OpenRUM 原有 0–100 分曲线：良好阈值为 90 分，较差阈值为 50
+            分，再分段线性变化。整体 P75 分别评分后按 Sentry 默认权重加权：
+            {scoring.metrics.map(({ name, weight }) => `${name} ${weight}%`).join("、")}。
+            评分环按默认权重分段，每段的填色比例表示单项得分，颜色按得分区间显示（90
+            分以上绿色、50–89 分黄色、50 分以下红色）；悬停或聚焦一段可看它为总分贡献了多少分。
+            切换分位数或隐藏曲线不会改变评分。
+            缺失项保留灰色环段，不填零或满分；总分按可用项权重重新归一。五项不全或任一项少于 75
+            个样本时仅显示参考评分。仅权重参考 Sentry，不采用其对数正态评分模型。 此分数不是 Sentry
+            或 Lighthouse 分数，也不等于 CWV 达标结论；建议分别筛选电脑与手机查看。
+          </p>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>指标</TableHead>
+                {performancePercentiles.map((p) => (
+                  <TableHead key={p}>{p.toUpperCase()}</TableHead>
+                ))}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {vitalSeries.map(({ key, name }) => (
+                <TableRow key={name}>
+                  <TableCell>{name}</TableCell>
                   {performancePercentiles.map((p) => (
-                    <TableHead key={p}>{p.toUpperCase()}</TableHead>
+                    <TableCell key={p}>
+                      {formatPerformanceMetric(summary?.[key]?.[p] ?? null, name)}
+                    </TableCell>
                   ))}
                 </TableRow>
-              </TableHeader>
-              <TableBody>
-                {vitalSeries.map(({ key, name }) => (
-                  <TableRow key={name}>
-                    <TableCell>{name}</TableCell>
-                    {performancePercentiles.map((p) => (
-                      <TableCell key={p}>
-                        {formatPerformanceMetric(summary?.[key]?.[p] ?? null, name)}
-                      </TableCell>
-                    ))}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+              ))}
+            </TableBody>
+          </Table>
         </div>
-      </details>
-    </section>
+      </div>
+    </details>
   );
 }
 
 function PerformanceScoreCard({
   scoring,
+  activeMetric,
+  lockedMetric,
+  onHoverMetric,
+  onToggleMetric,
 }: {
   scoring: ReturnType<typeof overallPerformanceScore>;
+  activeMetric: PerformanceMetricName | null;
+  lockedMetric: PerformanceMetricName | null;
+  onHoverMetric: (metric: PerformanceMetricName | null) => void;
+  onToggleMetric: (metric: PerformanceMetricName) => void;
 }) {
   const rating = scoreRating(scoring.score);
   return (
@@ -186,9 +251,15 @@ function PerformanceScoreCard({
         </Badge>
       </CardHeader>
       <CardContent>
-        <PerformanceScoreRing scoring={scoring} />
+        <PerformanceScoreRing
+          scoring={scoring}
+          activeMetric={activeMetric}
+          lockedMetric={lockedMetric}
+          onHoverMetric={onHoverMetric}
+          onToggleMetric={onToggleMetric}
+        />
         <p className="performance-ring-legend text-base-content/70">
-          环段长度 = 权重 · 颜色按得分 · 悬停查看贡献
+          环段长度 = 权重 · 颜色按得分 · 悬停或点击联动趋势
         </p>
         {!scoring.complete ? (
           <p className="text-xs text-base-content/70">
@@ -218,6 +289,7 @@ export function VitalThresholdBar({
 }) {
   const { good, poor } = performanceThresholds[name];
   const max = poor * 1.5;
+  const overflow = value !== null && value > max;
   return (
     <div className="mt-1" aria-hidden="true">
       <div className="performance-threshold">
@@ -226,15 +298,27 @@ export function VitalThresholdBar({
         <span className="flex-1 bg-error" />
         {value === null ? null : (
           <i
-            className="bg-base-content"
+            className={overflow ? "bg-error" : "bg-base-content"}
             data-threshold-marker=""
+            data-threshold-overflow={overflow ? "" : undefined}
             style={{ left: `${Math.min(99, (value / max) * 100).toFixed(1)}%` }}
           />
         )}
       </div>
-      <div className="mt-1 flex justify-between font-mono text-[11px] text-base-content/70">
+      <div className="mt-1.5 flex items-center justify-between gap-2 font-mono text-[11px] text-base-content/70">
         <span>≤ {thresholdText(good, name)}</span>
-        <span>&gt; {thresholdText(poor, name)}</span>
+        <span className="inline-flex items-center gap-1">
+          <span>&gt; {thresholdText(poor, name)}</span>
+          {overflow ? (
+            <span
+              className="badge badge-xs badge-soft badge-error font-sans"
+              data-threshold-overflow-badge=""
+              title={`当前值超出刻度上限（${thresholdText(max, name)}）`}
+            >
+              超出 {thresholdText(max, name)}
+            </span>
+          ) : null}
+        </span>
       </div>
     </div>
   );
@@ -291,10 +375,7 @@ export function VitalTrendChart({
           dataKey="bucket"
           minTickGap={32}
           {...timeAxis((value) =>
-            formatTrendDate(
-              String(value),
-              Date.parse(data[data.length - 1].bucket) - Date.parse(data[0].bucket) < 2 * 86400000,
-            ),
+            formatTrendDate(String(value), trendAxisFormat(data.map((point) => point.bucket))),
           )}
         />
         <YAxis

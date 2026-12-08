@@ -37,9 +37,9 @@ function currentReleaseLabel(configured: string): string {
 const { lang = "en" } = Astro.props;
 const zh = lang === "zh";
 const repository = import.meta.env.PUBLIC_REPOSITORY_URL || "https://github.com/open-rum/openrum";
+const feedback = `${repository.replace(/\/$/, "")}/issues`;
 const release = import.meta.env.PUBLIC_OPENRUM_RELEASE || "Alpha";
 const releaseLabel = currentReleaseLabel(release);
-const versionTag = releaseLabel === "Alpha" ? "Alpha" : `Alpha ${releaseLabel}`;
 const releasesUrl = `${repository}/releases`;
 const commit = import.meta.env.PUBLIC_COMMIT_SHA || "local";
 const docs = docsBase(zh ? "zh" : "en");
@@ -60,21 +60,12 @@ const copy = zh
       title: "OpenRUM · 高性能、开源、可自托管的前端监控平台",
       description: "高性能、开源、可自托管的前端监控平台：错误、性能、会话与用户行为。",
       nav: { docs: "文档", start: "开始部署", language: "语言", github: "GitHub 仓库" },
-      announce: `${versionTag} 现已可用`,
+      announce: "现已可用",
       heroTitle: ["看清每一次", "真实访问"],
       heroLead: "高性能、开源、可自托管的前端监控平台。",
       heroCarousel: {
         ariaLabel: "OpenRUM 控制台产品截图展示",
         slides: [
-          {
-            id: "issue-detail",
-            src: "/screenshots/issue-detail-dark-1920.webp",
-            srcset:
-              "/screenshots/issue-detail-dark-1920.webp 1920w, /screenshots/issue-detail-dark-2880.webp 2880w",
-            width: 1920,
-            height: 1080,
-            alt: "OpenRUM 控制台的错误详情页：包含 24 小时事件趋势、影响标签分布、Source Map 还原后的语法高亮堆栈源码与问题上下文。",
-          },
           {
             id: "dashboard",
             src: "/screenshots/dashboard-dark-1920.webp",
@@ -83,6 +74,15 @@ const copy = zh
             width: 1920,
             height: 1080,
             alt: "OpenRUM 控制台的默认仪表盘：会话、错误率、API 失败率与 LCP P75 核心指标卡，以及访问量、各设备 PV、浏览器分布、各国 PV 与错误数图表。",
+          },
+          {
+            id: "issue-detail",
+            src: "/screenshots/issue-detail-dark-1920.webp",
+            srcset:
+              "/screenshots/issue-detail-dark-1920.webp 1920w, /screenshots/issue-detail-dark-2880.webp 2880w",
+            width: 1920,
+            height: 1080,
+            alt: "OpenRUM 控制台的错误详情页：包含 24 小时事件趋势、影响标签分布、Source Map 还原后的语法高亮堆栈源码与问题上下文。",
           },
         ],
       },
@@ -112,7 +112,7 @@ const copy = zh
       makeTitle: "Make it better, together.",
       makeLead: "OpenRUM 由社区共建。提 Issue、改文档、写代码，都欢迎。",
       makeGithub: "在 GitHub 上参与",
-      makeGuide: "贡献指南",
+      makeFeedback: "反馈",
       footerLead: "开源、可自托管的前端监控平台，帮助你理解用户行为，快速定位并修复线上问题。",
       footer: {
         product: "产品",
@@ -142,21 +142,12 @@ const copy = zh
         language: "Language",
         github: "GitHub repository",
       },
-      announce: `${versionTag} is now available`,
+      announce: "is now available",
       heroTitle: ["See every ", "real visit."],
       heroLead: "High-performance, open-source, self-hosted frontend monitoring.",
       heroCarousel: {
         ariaLabel: "OpenRUM Console product screenshots",
         slides: [
-          {
-            id: "issue-detail",
-            src: "/screenshots/issue-detail-dark-1920.webp",
-            srcset:
-              "/screenshots/issue-detail-dark-1920.webp 1920w, /screenshots/issue-detail-dark-2880.webp 2880w",
-            width: 1920,
-            height: 1080,
-            alt: "OpenRUM Console issue detail view: 24-hour event trend, impact tag breakdown, source-mapped stack trace with syntax highlighting, and issue context.",
-          },
           {
             id: "dashboard",
             src: "/screenshots/dashboard-dark-1920.webp",
@@ -165,6 +156,15 @@ const copy = zh
             width: 1920,
             height: 1080,
             alt: "The OpenRUM Console default dashboard: north-star stat cards for sessions, error rate, API failure rate and LCP P75, above traffic, device, browser, country and error charts.",
+          },
+          {
+            id: "issue-detail",
+            src: "/screenshots/issue-detail-dark-1920.webp",
+            srcset:
+              "/screenshots/issue-detail-dark-1920.webp 1920w, /screenshots/issue-detail-dark-2880.webp 2880w",
+            width: 1920,
+            height: 1080,
+            alt: "OpenRUM Console issue detail view: 24-hour event trend, impact tag breakdown, source-mapped stack trace with syntax highlighting, and issue context.",
           },
         ],
       },
@@ -204,7 +204,7 @@ const copy = zh
       makeTitle: "Make it better, together.",
       makeLead: "OpenRUM is built in the open. Issues, docs and code are all welcome.",
       makeGithub: "Contribute on GitHub",
-      makeGuide: "Contributing guide",
+      makeFeedback: "Feedback",
       footerLead:
         "Open-source, self-hosted frontend monitoring for user behavior and production issues.",
       footer: {
@@ -325,7 +325,7 @@ const footerLegal: [string, string][] = [
       </nav>
     </header>
 
-    <main id="main-content">
+    <main id="main-content" class="lp-home-main">
       <section class="lp-hero" aria-labelledby="lp-hero-title">
         <GlitchBackground
           className="lp-hero-glitch"
@@ -335,7 +335,11 @@ const footerLegal: [string, string][] = [
         />
         <div class="lp-wrap lp-hero-inner">
           <a class="lp-announce" href={releasesUrl} target="_blank" rel="noopener noreferrer">
-            <span class="lp-shiny">{copy.announce}</span>
+            <span>
+              <span class="lp-announce-alpha">Alpha</span>{" "}<span class="lp-shiny">
+                {releaseLabel === "Alpha" ? copy.announce : `${releaseLabel} ${copy.announce}`}
+              </span>
+            </span>
             <ArrowUpRight class="lp-announce-arrow" size={14} aria-hidden="true" />
           </a>
           <h1 id="lp-hero-title" class="lp-rise lp-rise-1">
@@ -475,16 +479,15 @@ const footerLegal: [string, string][] = [
       </section>
 
       <section class="lp-section lp-make" aria-labelledby="lp-make-title">
-        <GlitchBackground className="lp-make-glitch" client:visible={{ rootMargin: "200px" }} />
         <div class="lp-wrap">
-          <h2 id="lp-make-title" lang="en">{copy.makeTitle}</h2>
+          <h2 id="lp-make-title" class="lp-title" lang="en">{copy.makeTitle}</h2>
           <p class="lp-sub">{copy.makeLead}</p>
           <div class="lp-actions">
             <a class="lp-button lp-button-primary" href={repository}
               ><Github size={18} aria-hidden="true" />{copy.makeGithub}</a
             >
-            <a class="lp-button lp-button-ghost" href={contributing}
-              >{copy.makeGuide}<ArrowRight size={16} aria-hidden="true" /></a
+            <a class="lp-button lp-button-ghost" href={feedback}
+              >{copy.makeFeedback}<ArrowRight size={16} aria-hidden="true" /></a
             >
           </div>
         </div>
@@ -544,6 +547,8 @@ const footerLegal: [string, string][] = [
       const slides = Array.from(root.querySelectorAll("[data-hero-slide]"));
       const ring = root.querySelector("[data-hero-ring]");
       if (slides.length < 2) return;
+      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+      const images = slides.map((slide) => Array.from(slide.querySelectorAll("img")));
 
       let current = 0;
       let timer;
@@ -556,18 +561,17 @@ const footerLegal: [string, string][] = [
       };
 
       const show = (nextIndex) => {
-        current = (nextIndex + slides.length) % slides.length;
+        current = nextIndex;
         for (let i = 0; i < slides.length; i++) {
           const active = i === current;
           slides[i].classList.toggle("is-active", active);
           slides[i].setAttribute("aria-hidden", active ? "false" : "true");
         }
-        restartRing();
       };
 
       const stop = () => {
         if (timer !== undefined) {
-          window.clearInterval(timer);
+          window.clearTimeout(timer);
           timer = undefined;
         }
         if (ring) ring.classList.remove("is-running");
@@ -575,9 +579,19 @@ const footerLegal: [string, string][] = [
 
       const start = () => {
         stop();
-        if (document.hidden) return;
+        if (document.hidden || reducedMotion.matches) return;
         restartRing();
-        timer = window.setInterval(() => show(current + 1), 5000);
+        timer = window.setTimeout(async () => {
+          const run = timer;
+          const next = (current + 1) % slides.length;
+          const ready = await Promise.all(images[next].map((image) => image.decode())).then(
+            () => true,
+            () => false,
+          );
+          if (timer !== run) return;
+          if (ready) show(next);
+          start();
+        }, 5000);
       };
 
       document.addEventListener("visibilitychange", () => {
@@ -585,6 +599,7 @@ const footerLegal: [string, string][] = [
         else start();
       });
 
+      reducedMotion.addEventListener("change", start);
       start();
     })();
   </script>

@@ -321,12 +321,23 @@ func RegisterRoutes(
 	registrationRepository := metadata.NewRegistrationRepository(database)
 	registrationHandler := handlers.NewRegistrationHandler(registrationRepository, sessionManager, mailService,
 		instanceMemberRepository, redisClient, configuration.PublicBaseURL, secureCookie, logger)
+	registrationHandler.SetDeploymentOpen(configuration.Auth.AllowSignup)
 	passwordResetRepository := metadata.NewPasswordResetRepository(database)
 	passwordResetHandler := handlers.NewPasswordResetHandler(passwordResetRepository, mailService,
 		redisClient, configuration.PublicBaseURL, logger)
-	externalAuthHandler := handlers.NewExternalAuthHandler(auth.NewExternalStore(database, authKeyring), sessionManager,
+	deploymentProviders, err := deploymentAuthProviders(configuration.Auth.Providers)
+	if err != nil {
+		_ = closeOwned()
+		return nil, err
+	}
+	externalStore := auth.NewExternalStoreWithDeployment(database, authKeyring, deploymentProviders)
+	if err := externalStore.SyncDeploymentProviders(connectCtx); err != nil {
+		_ = closeOwned()
+		return nil, err
+	}
+	externalAuthHandler := handlers.NewExternalAuthHandler(externalStore, sessionManager,
 		redisClient, failureLimiter, instanceMemberRepository, configuration.PublicBaseURL, secureCookie, logger)
-	externalAuthHandler.EnableRegistration(registrationRepository)
+	externalAuthHandler.EnableRegistration(registrationHandler)
 	if instanceSecretRepository != nil {
 		adminStorageHandler.EnableManagedSecrets(instanceSecretRepository, storageSwitcher)
 	}
@@ -535,4 +546,39 @@ func loadBrowserSDKBundle() ([]byte, error) {
 		failures = append(failures, fmt.Errorf("%s: %w", path, err))
 	}
 	return nil, fmt.Errorf("load Browser SDK bundle (run pnpm --filter @openrum/browser build): %w", errors.Join(failures...))
+}
+
+func deploymentAuthProviders(configured []config.AuthProviderConfig) ([]auth.Provider, error) {
+	if len(configured) == 0 {
+		return nil, nil
+	}
+	providers := make([]auth.Provider, 0, len(configured))
+	for _, item := range configured {
+		provider := auth.Provider{
+			ID:    item.ID,
+			Kind:  item.Kind,
+			Label: item.Label,
+			Settings: auth.ProviderSettings{
+				ClientID:       item.ClientID,
+				IssuerURL:      item.IssuerURL,
+				Region:         item.Region,
+				CorpID:         item.CorpID,
+				AgentID:        item.AgentID,
+				LDAPURL:        item.LDAPURL,
+				BaseDN:         item.BaseDN,
+				BindDN:         item.BindDN,
+				UserFilter:     item.UserFilter,
+				IDAttribute:    item.IDAttribute,
+				EmailAttribute: item.EmailAttribute,
+				NameAttribute:  item.NameAttribute,
+				CACertificate:  item.CACertificate,
+			},
+			Secret: item.Secret,
+		}
+		if err := auth.ValidateProvider(&provider); err != nil {
+			return nil, fmt.Errorf("invalid deployment auth provider %q: %w", item.ID, err)
+		}
+		providers = append(providers, provider)
+	}
+	return providers, nil
 }

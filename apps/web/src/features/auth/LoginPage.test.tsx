@@ -88,6 +88,31 @@ describe("login methods", () => {
     expect(await view.findByText("密码已重置，请使用新密码登录。")).toBeTruthy();
   });
 
+  it.each([
+    { id: "feishu", kind: "feishu", label: "飞书", icon: "lark" },
+    { id: "lark", kind: "feishu", label: "Lark", icon: "lark" },
+    { id: "dingtalk", kind: "dingtalk", label: "钉钉", icon: "dingtalk" },
+    { id: "wecom", kind: "wecom", label: "企业微信", icon: "wecom" },
+  ])("starts $label sign-in through the configured provider ID", async (provider) => {
+    let started: unknown;
+    server.use(
+      http.get("/api/v1/auth/methods", () =>
+        HttpResponse.json({ local: true, providers: [provider] }),
+      ),
+      http.post(`/api/v1/auth/providers/${provider.id}/start`, async ({ request }) => {
+        started = await request.json();
+        return HttpResponse.json({ error: { code: "PROVIDER_UNAVAILABLE" } }, { status: 502 });
+      }),
+    );
+    const user = userEvent.setup();
+    const view = renderLogin();
+    const button = await view.findByRole("button", { name: `使用 ${provider.label} 登录` });
+    expect(button.querySelector("img")?.getAttribute("src")).toContain(provider.icon);
+    await user.click(button);
+    await waitFor(() => expect(started).toEqual({ returnTo: "/projects/example" }));
+    expect(view.queryByLabelText("目录用户名")).toBeNull();
+  });
+
   it("shows the LDAP form, submits the safe return address and explains rejected credentials", async () => {
     server.use(
       http.get("/api/v1/auth/methods", () =>

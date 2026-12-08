@@ -49,7 +49,7 @@ import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 - [ ] **端到端冒烟验证通过**：通过 HTTPS 登录 Console，触发一次真实 Browser SDK 上报（或**发送测试 Event**），确认数据出现在**事件**与**概览**页面，并确认就绪检查通过（单机 Docker 为 `openrum:8080/health/ready`，Kubernetes 为 `api:8080/health/ready`）。
 
 <Aside type="tip" title="保留本地 Instance Owner 的应急登录方式">
-  即使启用了 SSO（OIDC / LDAP / Google / GitHub），仍请把本地 Instance Owner 凭据妥善保存在团队密码库中，并熟悉所属部署方式的[离线管理员密码重置命令](/zh/docs/product/members-and-accounts/#找回忘记的密码)。
+  即使启用了外部登录，仍请把本地 Instance Owner 凭据妥善保存在团队密码库中，并熟悉所属部署方式的[离线管理员密码重置命令](/zh/docs/product/members-and-accounts/#找回忘记的密码)。
 </Aside>
 
 ## 相关文档
