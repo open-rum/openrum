@@ -7,7 +7,7 @@ description: 公开部署实例的信任边界、威胁、控制与剩余风险�
 
 OpenRUM 通过公开 Ingest 接收不可信浏览器遥测，通过 Console/API 为已认证运维人员服务。Kafka、ClickHouse、PostgreSQL、Redis 与可选对象存储（阿里云 OSS 或 S3 兼容存储桶）属于私有依赖；Kubernetes Secret 与工作负载身份跨越部署信任边界；Source Map、用户上传头像、SMTP/认证密钥与通知渠道凭据均为敏感资产。项目 ID 与组织 ID 本身绝不是授权依据。
 
-受保护资产包括租户遥测数据、用户/会话标识、项目 Write Key、Console 会话、告警凭据、Source Map、审计历史与服务可用性。即使通过认证，原始遥测数据仍视为不可信输入。
+受保护资产包括租户遥测数据、用户/会话标识、项目 Write Key、Console 会话、个人访问令牌、告警凭据、Source Map、审计历史与服务可用性。即使通过认证，原始遥测数据仍视为不可信输入。
 
 ## 威胁与控制
 
@@ -26,6 +26,7 @@ OpenRUM 通过公开 Ingest 接收不可信浏览器遥测，通过 Console/API 
 | Webhook SSRF / 凭据泄露 | 仅 HTTPS、请求与跳转前校验公网 IP、禁用 Proxy、HMAC、加密配置 | Webhook 安全测试 |
 | Source Map 覆盖/篡改 | 作用域不可变对象 Key、经 API 中转校验预期大小与 SHA-256、私有 Bucket | Source Map 测试与对象存储运行手册 |
 | 上传令牌滥用 | 按项目签发并哈希存储、仅能上传和列出、不能删除、可吊销、显示最近使用时间 | 上传令牌鉴权测试 |
+| 个人访问令牌被盗或越权 | `orpat_` 明文只显示一次，仅存 SHA-256；绑定一个组织，可限定项目；实际权限为持有人当前角色与令牌 scope 的交集，降级即收缩、移出组织即失效；不能删除项目或组织、管理成员或创建令牌；可设有效期、可吊销、显示最近使用时间；仅接受 Bearer（不使用 Cookie，不涉及 CSRF）；每个令牌每分钟 300 次请求；创建和吊销写入审计日志 | 访问令牌仓储、中间件与 RBAC 测试 |
 | 队列/数据库故障 | `acks=all` 后成功、ClickHouse 写入前不提交 Offset、有界重试与背压 | Pipeline 测试与故障运行手册 |
 | 供应链/镜像被篡改 | 锁定 Go/pnpm 依赖、CI 漏洞扫描、非 root 只读容器、丢弃全部 Capabilities | CI 与 Helm 渲染/Lint |
 | 高基数指标/日志泄露 | 有界原因码与路由模式；返回 Request ID 而非原始依赖报错 | 指标与 Handler 测试 |

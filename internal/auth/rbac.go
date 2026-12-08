@@ -2,6 +2,7 @@ package auth
 
 import (
 	"errors"
+	"slices"
 
 	"openrum/internal/metadata"
 )
@@ -73,6 +74,36 @@ func CanInstance(role metadata.InstanceRole, action InstanceAction) bool {
 
 func AuthorizeInstance(role metadata.InstanceRole, action InstanceAction) error {
 	if !CanInstance(role, action) {
+		return ErrForbidden
+	}
+	return nil
+}
+
+// tokenScopeActions is the upper bound each personal access token scope places
+// on the owner's role. Actions absent here (deleting Projects or
+// Organizations, managing members, OIDC, test events) are never reachable with
+// a token whatever its scopes.
+var tokenScopeActions = map[metadata.AccessTokenScope][]Action{
+	metadata.ScopeRead:         {ActionReadProject},
+	metadata.ScopeIssuesWrite:  {ActionResolveIssue},
+	metadata.ScopeProjectWrite: {ActionManageReleases, ActionManageKeys},
+	metadata.ScopeAlertsWrite:  {ActionManageAlerts, ActionManageChannels},
+}
+
+// ScopeAllows reports whether any of scopes covers action.
+func ScopeAllows(scopes []metadata.AccessTokenScope, action Action) bool {
+	for _, scope := range scopes {
+		if slices.Contains(tokenScopeActions[scope], action) {
+			return true
+		}
+	}
+	return false
+}
+
+// AuthorizeToken allows action only when both the owner's current role and the
+// token's scopes allow it: a token never adds rights its owner lacks.
+func AuthorizeToken(role metadata.OrganizationRole, scopes []metadata.AccessTokenScope, action Action) error {
+	if !Can(role, action) || !ScopeAllows(scopes, action) {
 		return ErrForbidden
 	}
 	return nil
