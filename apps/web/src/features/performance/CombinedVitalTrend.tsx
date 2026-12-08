@@ -78,9 +78,7 @@ export function CombinedVitalTrend({
     ? (highlightedMetric.toLowerCase() as PerformanceMetricKey)
     : null;
   const effectiveVisible =
-    highlightedKey && !visible.includes(highlightedKey)
-      ? [...visible, highlightedKey]
-      : visible;
+    highlightedKey && !visible.includes(highlightedKey) ? [...visible, highlightedKey] : visible;
   const data = combinedTrend(trend, percentile, range);
   const series = vitalSeries.filter(({ key }) => effectiveVisible.includes(key));
   const hasData = data.some((point) => series.some(({ key }) => point[key] !== null));

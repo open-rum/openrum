@@ -161,9 +161,7 @@ export function RouteDetail({
                 {releases.map((release, index) => (
                   <span key={release.value} className="inline-flex items-center gap-1.5">
                     {index ? <span className="text-base-content/50">vs</span> : null}
-                    <span className="badge badge-sm badge-outline font-mono">
-                      {release.value}
-                    </span>
+                    <span className="badge badge-sm badge-outline font-mono">{release.value}</span>
                     {formatPerformanceMetric(release.metric[percentile] ?? null, metric)}
                   </span>
                 ))}
@@ -203,7 +201,10 @@ export function RouteDetail({
           <CardContent className="flex flex-1 flex-col gap-3">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-base-content/70">
               <span className="inline-flex items-center gap-1.5">
-                <span className="inline-block h-0.5 w-4 rounded-full bg-primary" aria-hidden="true" />
+                <span
+                  className="inline-block h-0.5 w-4 rounded-full bg-primary"
+                  aria-hidden="true"
+                />
                 本周期 {label}
               </span>
               <span className="inline-flex items-center gap-1.5">
@@ -401,11 +402,7 @@ function RouteTrendChart({
                 stroke="var(--color-success)"
                 strokeDasharray="3 3"
               />
-              <ReferenceLine
-                y={threshold.poor}
-                stroke="var(--color-error)"
-                strokeDasharray="3 3"
-              />
+              <ReferenceLine y={threshold.poor} stroke="var(--color-error)" strokeDasharray="3 3" />
             </>
           ) : null}
           {placedReleases.map((marker) => (
@@ -561,7 +558,8 @@ function DistributionCard({ detail, metric: current }: { detail: Detail; metric?
                 <ChartTooltip
                   cursor={{ fill: "var(--color-base-200)" }}
                   content={({ active, payload }) => {
-                    const point = payload?.[0]?.payload as (typeof distribution)[number] | undefined;
+                    const point = payload?.[0]?.payload as
+                      (typeof distribution)[number] | undefined;
                     return active && point ? (
                       <div className="performance-chart-tooltip">
                         <strong>{point.label}</strong>

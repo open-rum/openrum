@@ -98,7 +98,9 @@ export function Sparkline({
     const width = box?.width ?? 0;
     const innerWidth = Math.max(1, width - SPARKLINE_PADDING * 2);
     const ratio =
-      width > 0 ? Math.max(0, Math.min(1, (clientX - box!.left - SPARKLINE_PADDING) / innerWidth)) : 0;
+      width > 0
+        ? Math.max(0, Math.min(1, (clientX - box!.left - SPARKLINE_PADDING) / innerWidth))
+        : 0;
     const target = rows.length <= 1 ? 0 : Math.round(ratio * (rows.length - 1));
     if (typeof values[target] === "number" && Number.isFinite(values[target])) return target;
     let nearest: number | null = null;
@@ -127,10 +129,8 @@ export function Sparkline({
       : null;
   const xRatio =
     hoverIndex !== null ? (rows.length <= 1 ? 0.5 : hoverIndex / (rows.length - 1)) : 0;
-  const yRatio =
-    activeValue !== null ? (domainMax - activeValue) / (domainMax - domainMin) : 0.5;
-  const tooltipAlign =
-    xRatio < 0.25 ? "left-0" : xRatio > 0.75 ? "right-0" : "-translate-x-1/2";
+  const yRatio = activeValue !== null ? (domainMax - activeValue) / (domainMax - domainMin) : 0.5;
+  const tooltipAlign = xRatio < 0.25 ? "left-0" : xRatio > 0.75 ? "right-0" : "-translate-x-1/2";
   const bucketLabel =
     hoverIndex !== null && buckets?.[hoverIndex]
       ? formatBucket(buckets[hoverIndex], hoverIndex)
@@ -207,7 +207,9 @@ export function Sparkline({
                 : undefined
             }
           >
-            {bucketLabel ? <span className="text-base-content/70 tabular-nums">{bucketLabel}</span> : null}
+            {bucketLabel ? (
+              <span className="text-base-content/70 tabular-nums">{bucketLabel}</span>
+            ) : null}
             <span className="font-semibold tabular-nums">
               {formatValue ? formatValue(activeValue) : activeValue.toLocaleString("zh-CN")}
             </span>

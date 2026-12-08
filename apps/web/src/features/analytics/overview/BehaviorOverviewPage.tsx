@@ -458,10 +458,7 @@ function MinuteBars({
     hoveredPercent < 20 ? "left-0" : hoveredPercent > 80 ? "right-0" : "-translate-x-1/2";
 
   return (
-    <div
-      className="relative inline-flex items-end"
-      onPointerLeave={() => setHoveredIndex(null)}
-    >
+    <div className="relative inline-flex items-end" onPointerLeave={() => setHoveredIndex(null)}>
       <svg
         width={186}
         height={44}
@@ -557,8 +554,7 @@ function ChangeBadge({ change }: { change: Change }) {
       </span>
     );
   }
-  const Icon =
-    change.value > 0 ? ArrowUpIcon : change.value < 0 ? ArrowDownIcon : MinusIcon;
+  const Icon = change.value > 0 ? ArrowUpIcon : change.value < 0 ? ArrowDownIcon : MinusIcon;
   const magnitude = Math.abs(change.value);
   const label =
     change.kind === "points" ? `${magnitude.toFixed(2)} 个百分点` : `${magnitude.toFixed(1)}%`;

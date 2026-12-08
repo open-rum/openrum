@@ -244,7 +244,10 @@ function ProjectPerformance({ project }: { project: Project }) {
           }
           // One percentile for the whole page: trend, vitals, routes and route detail.
           actions={
-            <PercentileSelect value={percentile} onChange={(percentile) => update({ percentile })} />
+            <PercentileSelect
+              value={percentile}
+              onChange={(percentile) => update({ percentile })}
+            />
           }
         />
         <MockDataNotice
@@ -254,70 +257,70 @@ function ProjectPerformance({ project }: { project: Project }) {
           onHide={() => setMockHidden(true)}
         />
         <ConsolePageContent className="grid gap-6">
-        {query.isLoading ? <PerformanceSkeleton compact /> : null}
-        {query.error ? (
-          <AsyncError
-            error={query.error}
-            title="无法加载性能数据"
-            remediation="当前筛选已保留；缩短时间范围后重新加载。"
-            onRetry={() => void query.refetch()}
-          />
-        ) : null}
-        {query.data?.detail ? (
-          <RouteDetail
-            projectId={project.id}
-            detail={query.data.detail}
-            summary={query.data.summary}
-            previousSummary={previous.data?.summary}
-            previousTrend={previous.data?.detail?.trend}
-            durationMs={filters.to.getTime() - filters.from.getTime()}
-            range={query.data}
-            percentile={percentile}
-            onMetricChange={(metric) => update({ metric })}
-          />
-        ) : null}
-        {query.data && !query.data.detail && hasSamples ? (
-          <>
-            <PerformanceOverview
+          {query.isLoading ? <PerformanceSkeleton compact /> : null}
+          {query.error ? (
+            <AsyncError
+              error={query.error}
+              title="无法加载性能数据"
+              remediation="当前筛选已保留；缩短时间范围后重新加载。"
+              onRetry={() => void query.refetch()}
+            />
+          ) : null}
+          {query.data?.detail ? (
+            <RouteDetail
+              projectId={project.id}
+              detail={query.data.detail}
               summary={query.data.summary}
-              trend={query.data.trend}
+              previousSummary={previous.data?.summary}
+              previousTrend={previous.data?.detail?.trend}
+              durationMs={filters.to.getTime() - filters.from.getTime()}
               range={query.data}
               percentile={percentile}
-            />
-            <RoutesTable
-              filters={filters}
-              routes={query.data.routes}
-              onSelect={(route) => update({ route })}
               onMetricChange={(metric) => update({ metric })}
             />
-            <PerformanceMethodologyNote summary={query.data.summary} />
-          </>
-        ) : null}
-        {query.data && !hasSamples ? (
-          <div className="card card-border bg-base-100">
-            <EmptyState
-              icon={ActivityIcon}
-              title="当前范围没有性能样本"
-              description="当前时间与环境下没有可查询的性能样本。请调整范围或检查 Web Vitals 采集；历史原始样本也可能已超过保留期，不能据此判断性能良好。"
-              action={
-                <div className="flex flex-wrap justify-center gap-2">
-                  {filters.route ? (
-                    <button className="btn btn-sm" onClick={() => update({ route: undefined })}>
-                      查看全部路由
-                    </button>
-                  ) : null}
-                  <a
-                    className="btn btn-sm btn-outline"
-                    href={`/projects/${encodeURIComponent(project.id)}/onboarding`}
-                  >
-                    检查性能采集
-                  </a>
-                </div>
-              }
-            />
-          </div>
-        ) : null}
-      </ConsolePageContent>
+          ) : null}
+          {query.data && !query.data.detail && hasSamples ? (
+            <>
+              <PerformanceOverview
+                summary={query.data.summary}
+                trend={query.data.trend}
+                range={query.data}
+                percentile={percentile}
+              />
+              <RoutesTable
+                filters={filters}
+                routes={query.data.routes}
+                onSelect={(route) => update({ route })}
+                onMetricChange={(metric) => update({ metric })}
+              />
+              <PerformanceMethodologyNote summary={query.data.summary} />
+            </>
+          ) : null}
+          {query.data && !hasSamples ? (
+            <div className="card card-border bg-base-100">
+              <EmptyState
+                icon={ActivityIcon}
+                title="当前范围没有性能样本"
+                description="当前时间与环境下没有可查询的性能样本。请调整范围或检查 Web Vitals 采集；历史原始样本也可能已超过保留期，不能据此判断性能良好。"
+                action={
+                  <div className="flex flex-wrap justify-center gap-2">
+                    {filters.route ? (
+                      <button className="btn btn-sm" onClick={() => update({ route: undefined })}>
+                        查看全部路由
+                      </button>
+                    ) : null}
+                    <a
+                      className="btn btn-sm btn-outline"
+                      href={`/projects/${encodeURIComponent(project.id)}/onboarding`}
+                    >
+                      检查性能采集
+                    </a>
+                  </div>
+                }
+              />
+            </div>
+          ) : null}
+        </ConsolePageContent>
       </ConsolePage>
     </MockDataContext.Provider>
   );
@@ -460,7 +463,9 @@ function RoutesTable({
                   type="button"
                   className={cn(
                     "btn btn-sm join-item font-normal",
-                    ratingFilter === option.value ? "btn-active font-medium" : "btn-ghost border border-base-300",
+                    ratingFilter === option.value
+                      ? "btn-active font-medium"
+                      : "btn-ghost border border-base-300",
                   )}
                   aria-pressed={ratingFilter === option.value}
                   onClick={() => setRatingFilter(option.value)}
@@ -611,11 +616,7 @@ function SortableTableHead({
   direction: SortDirection;
   onSort: () => void;
 }) {
-  const Icon = !active
-    ? ArrowUpDownIcon
-    : direction === "desc"
-      ? ArrowDownIcon
-      : ArrowUpIcon;
+  const Icon = !active ? ArrowUpDownIcon : direction === "desc" ? ArrowDownIcon : ArrowUpIcon;
   return (
     <TableHead
       className="text-right"
@@ -669,7 +670,11 @@ function MetricCell({
         title={poorIndicator ? `${name} P75 较差` : undefined}
       >
         {poorIndicator ? (
-          <span className="status status-error shrink-0" aria-hidden="true" data-poor-indicator="" />
+          <span
+            className="status status-error shrink-0"
+            aria-hidden="true"
+            data-poor-indicator=""
+          />
         ) : null}
         {formatPerformanceMetric(metric?.[percentile] ?? null, name)}
       </strong>

@@ -26,9 +26,7 @@ const makeFilters = (patch: Partial<PerformanceFilters> = {}): PerformanceFilter
   ...patch,
 });
 
-function expectMonotonicMetric(
-  metric: PerformanceResponse["routes"][number]["lcp"] | undefined,
-) {
+function expectMonotonicMetric(metric: PerformanceResponse["routes"][number]["lcp"] | undefined) {
   if (!metric || metric.samples === 0) return;
   expect(metric.p50).not.toBeNull();
   expect(metric.p75).not.toBeNull();
@@ -120,9 +118,7 @@ describe("mockPerformance", () => {
       );
       expect(() => performanceResponseSchema.parse(response)).not.toThrow();
       const key = metric.toLowerCase() as PerformanceMetricKey;
-      expect(response.routes[0]![key]!.p95!).toBeGreaterThanOrEqual(
-        response.routes[1]![key]!.p95!,
-      );
+      expect(response.routes[0]![key]!.p95!).toBeGreaterThanOrEqual(response.routes[1]![key]!.p95!);
     }
   });
 

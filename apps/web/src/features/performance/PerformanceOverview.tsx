@@ -180,8 +180,8 @@ export function PerformanceMethodologyNote({
             分以上绿色、50–89 分黄色、50 分以下红色）；悬停或聚焦一段可看它为总分贡献了多少分。
             切换分位数或隐藏曲线不会改变评分。
             缺失项保留灰色环段，不填零或满分；总分按可用项权重重新归一。五项不全或任一项少于 75
-            个样本时仅显示参考评分。仅权重参考 Sentry，不采用其对数正态评分模型。 此分数不是
-            Sentry 或 Lighthouse 分数，也不等于 CWV 达标结论；建议分别筛选电脑与手机查看。
+            个样本时仅显示参考评分。仅权重参考 Sentry，不采用其对数正态评分模型。 此分数不是 Sentry
+            或 Lighthouse 分数，也不等于 CWV 达标结论；建议分别筛选电脑与手机查看。
           </p>
           <Table>
             <TableHeader>
@@ -375,10 +375,7 @@ export function VitalTrendChart({
           dataKey="bucket"
           minTickGap={32}
           {...timeAxis((value) =>
-            formatTrendDate(
-              String(value),
-              trendAxisFormat(data.map((point) => point.bucket)),
-            ),
+            formatTrendDate(String(value), trendAxisFormat(data.map((point) => point.bucket))),
           )}
         />
         <YAxis

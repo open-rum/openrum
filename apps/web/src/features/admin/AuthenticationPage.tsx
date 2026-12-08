@@ -433,7 +433,10 @@ export function AuthenticationSection() {
                     停用
                   </Button>
                 ) : null}
-                {isOwner && Boolean(query.data?.managedSecretsAvailable) && draft.existing && isWorkplace ? (
+                {isOwner &&
+                Boolean(query.data?.managedSecretsAvailable) &&
+                draft.existing &&
+                isWorkplace ? (
                   <Button
                     type="button"
                     variant="outline"

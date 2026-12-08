@@ -13,7 +13,12 @@ function renderMap(props: Partial<Parameters<typeof WorldMap>[0]> = {}) {
   return render(
     <QueryClientProvider client={client}>
       <WorldMap
-        values={new Map([["US", 100], ["CN", 60]])}
+        values={
+          new Map([
+            ["US", 100],
+            ["CN", 60],
+          ])
+        }
         label="世界地图"
         describe={(code) => <span>国家 {code}</span>}
         {...props}

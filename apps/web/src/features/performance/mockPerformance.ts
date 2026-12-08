@@ -253,7 +253,9 @@ function buildRouteRow(
   const next = random(`${seed}:route:${spec.route}`);
   const pageViews = Math.max(
     180,
-    Math.round(spec.dailyPageViews * Math.max(0.25, spanDays) * scale.volume * (0.94 + next() * 0.12)),
+    Math.round(
+      spec.dailyPageViews * Math.max(0.25, spanDays) * scale.volume * (0.94 + next() * 0.12),
+    ),
   );
   const sampleCount = (ratio: number) =>
     Math.max(MINIMUM_SUFFICIENT_SAMPLES + 15, Math.round(pageViews * ratio));
@@ -277,7 +279,8 @@ function aggregateSummary(routes: RouteRow[]): RouteRow {
     const samples = measured.reduce((sum, metric) => sum + metric.samples, 0);
     if (!samples) return { p50: null, p75: null, p95: null, samples: 0, sufficient: false };
     const weighted = (percentile: "p50" | "p75" | "p95") =>
-      measured.reduce((sum, metric) => sum + (metric[percentile] ?? 0) * metric.samples, 0) / samples;
+      measured.reduce((sum, metric) => sum + (metric[percentile] ?? 0) * metric.samples, 0) /
+      samples;
     const p50 = roundMetric(weighted("p50"), key);
     const p75 = Math.max(p50, roundMetric(weighted("p75"), key));
     const p95 = Math.max(p75, roundMetric(weighted("p95"), key));
@@ -345,7 +348,10 @@ function buildDistribution(
   // Log-normal density shaped around P50 and P75 so the histogram is clearly right-skewed
   // and P50 / P75 / P95 sit on distinct bars.
   const mu = Math.log(Math.max(1e-4, p50));
-  const sigma = Math.max(0.32, Math.min(0.85, Math.log(Math.max(1.15, p75 / Math.max(1e-4, p50))) / 0.6745));
+  const sigma = Math.max(
+    0.32,
+    Math.min(0.85, Math.log(Math.max(1.15, p75 / Math.max(1e-4, p50))) / 0.6745),
+  );
   const weights: number[] = [];
   for (let index = 0; index < spec.buckets; index += 1) {
     const mid = (index + 0.5) * spec.width;
