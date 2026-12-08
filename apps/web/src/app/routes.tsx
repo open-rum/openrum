@@ -123,6 +123,10 @@ const OrganizationUsagePage = lazyRouteComponent(
   "OrganizationUsagePage",
 );
 const AlertsPage = lazyRouteComponent(() => import("@/features/alerts/AlertsPage"), "AlertsPage");
+const AccessTokensPage = lazyRouteComponent(
+  () => import("@/features/settings/AccessTokensPage"),
+  "AccessTokensPage",
+);
 const ChannelsPage = lazyRouteComponent(
   () => import("@/features/settings/ChannelsPage"),
   "ChannelsPage",
@@ -679,6 +683,12 @@ const settingsAccountRoute = createRoute({
   component: AccountPage,
 });
 
+const settingsAccessTokensRoute = createRoute({
+  getParentRoute: () => protectedRoute,
+  path: "/settings/account/access-tokens",
+  component: AccessTokensPage,
+});
+
 const settingsMembersRoute = createRoute({
   getParentRoute: () => protectedRoute,
   path: "/settings/org/members",
@@ -1009,6 +1019,7 @@ const routeTree = rootRoute.addChildren([
     alertsRoute,
     projectAlertsRoute,
     settingsAccountRoute,
+    settingsAccessTokensRoute,
     settingsMembersRoute,
     settingsChannelsRoute,
     settingsProjectGeneralRoute,

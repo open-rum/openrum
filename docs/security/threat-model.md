@@ -4,7 +4,7 @@
 
 OpenRUM receives untrusted browser telemetry through a public Ingest endpoint and serves authenticated operators through the Console/API. Kafka, ClickHouse, PostgreSQL, Redis and optional object storage (Alibaba Cloud OSS or S3-compatible buckets) are private dependencies. Kubernetes Secrets/workload identity cross the deployment trust boundary; source maps, uploaded avatars, SMTP/auth secrets and notification channel credentials are sensitive. Project and organization IDs are never authorization by themselves.
 
-Protected assets are tenant telemetry, user/session identifiers, project write keys, Console sessions, alert credentials, source maps, audit history and service availability. Raw telemetry is untrusted even after authentication.
+Protected assets are tenant telemetry, user/session identifiers, project write keys, Console sessions, personal access tokens, alert credentials, source maps, audit history and service availability. Raw telemetry is untrusted even after authentication.
 
 ## Threats and controls
 
@@ -23,6 +23,7 @@ Protected assets are tenant telemetry, user/session identifiers, project write k
 | Webhook SSRF / credential leak       | HTTPS only, public-IP validation before request and redirects, proxy disabled, HMAC, encrypted config        | webhook security tests                                 |
 | Source-map overwrite/tamper          | Scoped immutable object keys, expected size/SHA-256 verification via API relay, private bucket               | source-map tests and object-storage runbook            |
 | Upload-token abuse                   | Hashed project-scoped tokens, upload/list only, no deletes, revocable, last-use shown                        | upload token auth tests                                |
+| Personal access token theft or overreach | `orpat_` secret shown once, only its SHA-256 stored; bound to one Organization and optionally to listed Projects; effective rights are the owner's current role intersected with the token scopes, so demotion narrows and removal from the Organization disables it at once; never deletes Projects or Organizations, manages members or creates tokens; optional expiry, revocable, last use shown; Bearer only (no cookie, no CSRF exposure); 300 requests per minute per token; create and revoke are audited | access token repository, middleware and RBAC tests |
 | Queue/database outage                | Acks-all before success, no offset commit before ClickHouse write, bounded retry/backpressure                | pipeline tests and failure runbooks                    |
 | Supply-chain/image compromise        | Locked Go/pnpm dependencies, CI vulnerability scans, non-root read-only containers, dropped capabilities     | CI and Helm render/lint                                |
 | High-cardinality metrics/log leakage | Bounded reason codes and route patterns; request IDs instead of raw dependency errors                        | metric and handler tests                               |

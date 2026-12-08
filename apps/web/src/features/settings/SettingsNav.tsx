@@ -8,6 +8,7 @@ import {
   DatabaseIcon,
   FileArchiveIcon,
   HardDriveIcon,
+  KeyRoundIcon,
   MailIcon,
   PlugZapIcon,
   ServerCogIcon,
@@ -56,6 +57,9 @@ export function SettingsNav({
           <Scope label="账户">
             <NavItem to="/settings/account" icon={<UserRoundIcon />} exact>
               个人资料
+            </NavItem>
+            <NavItem to="/settings/account/access-tokens" icon={<KeyRoundIcon />}>
+              访问令牌
             </NavItem>
           </Scope>
 

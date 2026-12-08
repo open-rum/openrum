@@ -57,3 +57,34 @@ func TestInstanceRoleMatrix(t *testing.T) {
 		t.Fatal("unknown instance action was allowed")
 	}
 }
+
+func TestAuthorizeTokenIntersectsRoleAndScopes(t *testing.T) {
+	read := []metadata.AccessTokenScope{metadata.ScopeRead}
+	issues := []metadata.AccessTokenScope{metadata.ScopeRead, metadata.ScopeIssuesWrite}
+	everything := metadata.AccessTokenScopes
+	tests := []struct {
+		name   string
+		role   metadata.OrganizationRole
+		scopes []metadata.AccessTokenScope
+		action Action
+		want   bool
+	}{
+		{"viewer reads", metadata.RoleViewer, read, ActionReadProject, true},
+		{"read scope cannot resolve", metadata.RoleOwner, read, ActionResolveIssue, false},
+		{"member resolves with issues scope", metadata.RoleMember, issues, ActionResolveIssue, true},
+		{"viewer with issues scope still cannot resolve", metadata.RoleViewer, issues, ActionResolveIssue, false},
+		{"write-only scope cannot read", metadata.RoleOwner, []metadata.AccessTokenScope{metadata.ScopeIssuesWrite}, ActionReadProject, false},
+		{"member cannot manage channels with alerts scope", metadata.RoleMember, everything, ActionManageChannels, false},
+		{"admin manages channels with alerts scope", metadata.RoleAdmin, everything, ActionManageChannels, true},
+		{"owner never deletes a project by token", metadata.RoleOwner, everything, ActionDeleteProject, false},
+		{"owner never manages members by token", metadata.RoleOwner, everything, ActionManageMembers, false},
+		{"owner never deletes an organization by token", metadata.RoleOwner, everything, ActionDeleteOrg, false},
+		{"owner never sends test events by token", metadata.RoleOwner, everything, ActionSendTestEvent, false},
+		{"unknown scope grants nothing", metadata.RoleOwner, []metadata.AccessTokenScope{"admin"}, ActionReadProject, false},
+	}
+	for _, test := range tests {
+		if got := AuthorizeToken(test.role, test.scopes, test.action) == nil; got != test.want {
+			t.Errorf("%s: allowed=%v want %v", test.name, got, test.want)
+		}
+	}
+}

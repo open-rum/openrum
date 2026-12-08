@@ -107,3 +107,7 @@ _Avoid_: Source map file, debug file
 **Upload Token**:
 A revocable, project-scoped secret that lets a CI pipeline create releases and upload Source Map Artifacts for one project, without a Console session.
 _Avoid_: API key, CI token, session token
+
+**Personal Access Token**:
+A revocable `orpat_` secret that lets a person's own tools, such as an MCP client, act as that person within one organization, limited by its scopes and optional project list and never beyond the person's current role.
+_Avoid_: API key, PAT key, user token
