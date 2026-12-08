@@ -502,3 +502,23 @@ func TestLoadSMTPRejectsInvalidSettings(t *testing.T) {
 		})
 	}
 }
+
+func TestMCPEnabledDefaultsTrue(t *testing.T) {
+	base := map[string]string{
+		"APP_ENV": "test", "PUBLIC_BASE_URL": "http://localhost:8080",
+		"POSTGRES_DSN": "postgres://localhost/openrum", "CLICKHOUSE_DSN": "clickhouse://localhost/openrum",
+		"KAFKA_BROKERS": "localhost:9092", "REDIS_ADDR": "localhost:6379",
+	}
+	configuration, err := load(ServiceAPI, mapLookup(base))
+	if err != nil || !configuration.MCPEnabled {
+		t.Fatalf("MCP should default to enabled: %+v %v", configuration.MCPEnabled, err)
+	}
+	base["OPENRUM_MCP_ENABLED"] = "false"
+	if configuration, err = load(ServiceAPI, mapLookup(base)); err != nil || configuration.MCPEnabled {
+		t.Fatalf("MCP should honour false: %v", err)
+	}
+	base["OPENRUM_MCP_ENABLED"] = "maybe"
+	if _, err := load(ServiceAPI, mapLookup(base)); err == nil {
+		t.Fatal("an invalid value was accepted")
+	}
+}

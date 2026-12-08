@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -139,7 +140,11 @@ func (handler *SessionHandler) Get(writer http.ResponseWriter, request *http.Req
 }
 
 func parseSessionFilters(request *http.Request, projectID uuid.UUID) (query.SessionFilters, error) {
-	values := request.URL.Query()
+	return SessionFiltersFromValues(request.URL.Query(), projectID)
+}
+
+// SessionFiltersFromValues reads the session list filters from Console query parameters.
+func SessionFiltersFromValues(values url.Values, projectID uuid.UUID) (query.SessionFilters, error) {
 	from, err := time.Parse(time.RFC3339Nano, values.Get("from"))
 	if err != nil {
 		return query.SessionFilters{}, err

@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"time"
 
 	"openrum/internal/httpx"
 	"openrum/internal/query"
 
+	"github.com/google/uuid"
 	"github.com/rs/zerolog"
 )
 
@@ -40,7 +42,32 @@ func (handler *LogHandler) List(writer http.ResponseWriter, request *http.Reques
 		writeControlPlaneError(writer, request, handler.logger, err)
 		return
 	}
-	values := request.URL.Query()
+	filters, err := LogFiltersFromValues(request.URL.Query(), projectID)
+	if err != nil && writeSearchError(writer, request, err) {
+		return
+	}
+	if err != nil {
+		httpx.WriteError(writer, request, http.StatusBadRequest, "VALIDATION_ERROR", "Use a range up to 30 days and a valid search.")
+		return
+	}
+	ctx, cancel := context.WithTimeout(request.Context(), 10*time.Second)
+	defer cancel()
+	result, err := handler.queries.List(ctx, filters)
+	if err != nil {
+		if errors.Is(err, query.ErrInvalidLogFilters) {
+			httpx.WriteError(writer, request, http.StatusBadRequest, "VALIDATION_ERROR", "Log filters are invalid.")
+			return
+		}
+		handler.logger.Error().Err(err).Str("project_id", projectID.String()).Msg("log query failed")
+		httpx.WriteError(writer, request, http.StatusServiceUnavailable, "QUERY_UNAVAILABLE", "Logs could not be loaded. Narrow the time range or filters and retry.")
+		return
+	}
+	writeJSON(writer, http.StatusOK, result)
+}
+
+// LogFiltersFromValues reads the log filters from Console query parameters. A search error
+// is returned in preference to the others so callers can point at the search.
+func LogFiltersFromValues(values url.Values, projectID uuid.UUID) (query.LogFilters, error) {
 	from, fromErr := time.Parse(time.RFC3339Nano, values.Get("from"))
 	to, toErr := time.Parse(time.RFC3339Nano, values.Get("to"))
 	limit := 50
@@ -64,24 +91,11 @@ func (handler *LogHandler) List(writer http.ResponseWriter, request *http.Reques
 		Anchor:    values.Get("anchor"), AnchorAt: values.Get("anchorAt"), Direction: values.Get("direction"),
 		Environment: values.Get("environment"), Release: values.Get("release"), Route: values.Get("route"), Browser: values.Get("browser"),
 		DeviceType: values.Get("deviceType"), Country: values.Get("country"), Level: values.Get("level"), Query: values.Get("q"), Cursor: values.Get("cursor")})
-	if err != nil && writeSearchError(writer, request, err) {
-		return
-	}
-	if fromErr != nil || toErr != nil || limitErr != nil || pointsErr != nil || err != nil {
-		httpx.WriteError(writer, request, http.StatusBadRequest, "VALIDATION_ERROR", "Use a range up to 30 days and a valid search.")
-		return
-	}
-	ctx, cancel := context.WithTimeout(request.Context(), 10*time.Second)
-	defer cancel()
-	result, err := handler.queries.List(ctx, filters)
 	if err != nil {
-		if errors.Is(err, query.ErrInvalidLogFilters) {
-			httpx.WriteError(writer, request, http.StatusBadRequest, "VALIDATION_ERROR", "Log filters are invalid.")
-			return
-		}
-		handler.logger.Error().Err(err).Str("project_id", projectID.String()).Msg("log query failed")
-		httpx.WriteError(writer, request, http.StatusServiceUnavailable, "QUERY_UNAVAILABLE", "Logs could not be loaded. Narrow the time range or filters and retry.")
-		return
+		return query.LogFilters{}, err
 	}
-	writeJSON(writer, http.StatusOK, result)
+	if parseErr := errors.Join(fromErr, toErr, limitErr, pointsErr); parseErr != nil {
+		return query.LogFilters{}, parseErr
+	}
+	return filters, nil
 }

@@ -30,6 +30,7 @@ import (
 	"openrum/internal/versioncheck"
 	"openrum/migrations"
 	"openrum/services/api/internal/handlers"
+	"openrum/services/api/internal/mcp"
 )
 
 // Options configures optional shared dependencies when embedding the API
@@ -529,6 +530,20 @@ func RegisterRoutes(
 	router.Handle("PATCH /api/v1/organizations/{orgId}/channels/{channelId}", requireSession(requireCSRF(http.HandlerFunc(channelHandler.Update))))
 	router.Handle("DELETE /api/v1/organizations/{orgId}/channels/{channelId}", requireSession(requireCSRF(http.HandlerFunc(channelHandler.Delete))))
 	router.Handle("POST /api/v1/organizations/{orgId}/channels/{channelId}/test", requireSession(requireCSRF(http.HandlerFunc(channelHandler.Test))))
+	if configuration.MCPEnabled {
+		mcpServer := mcp.NewServer(mcp.Dependencies{
+			Projects: projectRepository, Releases: issueStateRepository,
+			Environments: query.NewEnvironmentRepository(clickHouse),
+			Issues:       issuesRepository, Events: eventRepository, Logs: query.NewLogRepository(clickHouse),
+			Sessions: query.NewSessionRepository(clickHouse), APIs: query.NewAPIRepository(clickHouse),
+			Metrics: query.NewMetricsRepository(clickHouse), Funnels: query.NewFunnelRepository(clickHouse),
+			Paths: query.NewPathRepository(clickHouse), Logger: logger, Version: resolvedVersion,
+		})
+		// The MCP endpoint accepts personal access tokens only; a browser session cannot
+		// reach it, so it needs no CSRF check. Stateless mode answers POST alone.
+		requireAccessToken := httpx.RequireAccessToken(accessTokenRepository, auth.NewRedisTokenLimiter(redisClient))
+		router.Handle("POST /mcp", requireAccessToken(mcp.NewHandler(mcpServer)))
+	}
 	// Registered only outside production, so the generator is absent rather
 	// than merely refusing requests wherever it must not run.
 	if devDataHandler != nil {

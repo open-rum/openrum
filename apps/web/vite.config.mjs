@@ -33,6 +33,10 @@ export default defineConfig({
         target: backendProxy,
         changeOrigin: false,
       },
+      "^/mcp$": {
+        target: backendProxy,
+        changeOrigin: false,
+      },
       "^/sdk/": {
         target: backendProxy,
         changeOrigin: false,
