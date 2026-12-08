@@ -170,7 +170,7 @@ pnpm openrum dev
 
 This runs the unified backend (`cmd/openrum-server`, `:8080`) and the standalone Console Vite dev server (`apps/web`, `:4173`) from source, with PostgreSQL, ClickHouse, Kafka and Redis in containers. See [local development](https://openrum.netlify.app/docs/getting-started/local-development/) for service commands and troubleshooting.
 
-Bug reports, documentation, tests and code are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md), discuss substantial changes in [GitHub Issues](https://github.com/open-rum/openrum/issues), and run `pnpm run check` before opening a pull request. For documentation changes, also run `pnpm site:check`.
+Bug reports, documentation, tests and code are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md), discuss substantial changes in [GitHub Issues](https://github.com/open-rum/openrum/issues), and run `pnpm run check` before opening a pull request. For documentation changes, also run `pnpm site:check`.
 
 Report vulnerabilities privately using the [security reporting guide](https://openrum.netlify.app/docs/self-hosting/security/vulnerability-reporting/).
 

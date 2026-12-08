@@ -127,6 +127,7 @@ const copy = zh
         selfHosting: "自部署",
         architecture: "架构概览",
         contributing: "贡献指南",
+        conduct: "行为准则",
         legalAria: "协议与安全",
         license: "MIT 许可",
         privacy: "隐私说明",
@@ -220,6 +221,7 @@ const copy = zh
         selfHosting: "Self-hosting",
         architecture: "Architecture",
         contributing: "Contributing",
+        conduct: "Code of Conduct",
         legalAria: "License and security",
         license: "MIT License",
         privacy: "Privacy",
@@ -263,6 +265,10 @@ const footerGroups: [string, [string, string][]][] = [
       ["Issues", `${repository}/issues`],
       ["Releases", `${repository}/releases`],
       [copy.footer.contributing, contributing],
+      [
+        copy.footer.conduct,
+        `${repository}/blob/main/${zh ? "CODE_OF_CONDUCT.zh-CN.md" : "CODE_OF_CONDUCT.md"}`,
+      ],
     ],
   ],
 ];
@@ -524,6 +530,14 @@ const footerLegal: [string, string][] = [
           </p>
           <nav class="lp-footer-legal" aria-label={copy.footer.legalAria}>
             {footerLegal.map(([label, href]) => <a href={href}>{label}</a>)}
+            <a class="lp-footer-badge" href="https://www.netlify.com">
+              <img
+                src="/badges/netlify-dark.svg"
+                alt="Built with Netlify"
+                width="118"
+                height="28"
+              />
+            </a>
           </nav>
         </div>
       </div>

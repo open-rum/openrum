@@ -24,12 +24,17 @@ const repository = import.meta.env.PUBLIC_REPOSITORY_URL || "https://github.com/
         <span class="sr-only" data-openrum-build>
           Release {release} · commit {commit.slice(0, 8)}
         </span>
-      </p>
+      </p><a class="footer-badge" href="https://www.netlify.com"
+        ><img src="/badges/netlify-dark.svg" alt="Built with Netlify" width="118" height="28" /></a
+      >
     </div><div class="footer-links">
       <a href="/design/">Design</a>
       <a href={zh ? "/zh/docs/" : "/docs/"}>{zh ? "快速开始" : "Get started"}</a><a
         href={`${repository}/issues`}>Issues</a
-      ><a href={`${repository}/security`}>Security</a><a href={repository}>GitHub</a>
+      ><a href={`${repository}/security`}>Security</a><a href={repository}>GitHub</a><a
+        href={`${repository}/blob/main/${zh ? "CODE_OF_CONDUCT.zh-CN.md" : "CODE_OF_CONDUCT.md"}`}
+        >{zh ? "行为准则" : "Code of Conduct"}</a
+      >
     </div>
   </div>
 </footer>

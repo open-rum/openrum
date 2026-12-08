@@ -13,11 +13,34 @@ const zh = Astro.url.pathname.startsWith("/zh/");
     © 2026 OpenRUM Contributors ·{" "}
     <a class="docs-footer-link" href={`${repository}/blob/main/LICENSE`}>
       {zh ? "MIT 许可" : "MIT License"}
+    </a>{" "}
+    ·{" "}
+    <a
+      class="docs-footer-link"
+      href={`${repository}/blob/main/${zh ? "CODE_OF_CONDUCT.zh-CN.md" : "CODE_OF_CONDUCT.md"}`}
+    >
+      {zh ? "行为准则" : "Code of Conduct"}
     </a>
     <span class="sr-only" data-openrum-build>
       Release {release} · commit {commit.slice(0, 8)}
     </span>
   </p>
+  <a class="docs-footer-badge" href="https://www.netlify.com">
+    <img
+      class="docs-footer-badge-dark"
+      src="/badges/netlify-dark.svg"
+      alt="Built with Netlify"
+      width="118"
+      height="28"
+    />
+    <img
+      class="docs-footer-badge-light"
+      src="/badges/netlify-light.svg"
+      alt="Built with Netlify"
+      width="113"
+      height="28"
+    />
+  </a>
 </div>
 
 <script is:inline>
@@ -57,6 +80,21 @@ const zh = Astro.url.pathname.startsWith("/zh/");
     color: var(--ds-text-muted);
     text-decoration: none;
     transition: color 0.15s;
+  }
+  .docs-footer-badge {
+    display: inline-flex;
+    opacity: 0.85;
+    transition: opacity 0.15s;
+  }
+  .docs-footer-badge:hover {
+    opacity: 1;
+  }
+  .docs-footer-badge img {
+    display: block;
+  }
+  :global(html[data-theme="light"]) .docs-footer-badge-dark,
+  :global(html:not([data-theme="light"])) .docs-footer-badge-light {
+    display: none;
   }
   .docs-footer-link:hover {
     color: var(--ds-text);

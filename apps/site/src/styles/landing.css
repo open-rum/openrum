@@ -3294,6 +3294,17 @@ html[data-landing-palette] body {
 .lp-footer-bottom a {
   transition: color 150ms ease;
 }
+.lp-footer-badge {
+  display: inline-flex;
+  opacity: 0.85;
+  transition: opacity 150ms ease;
+}
+.lp-footer-badge:hover {
+  opacity: 1;
+}
+.lp-footer-badge img {
+  display: block;
+}
 .lp-footer-group a:hover,
 .lp-footer-bottom a:hover {
   color: var(--lp-fg);
