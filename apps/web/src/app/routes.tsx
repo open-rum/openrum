@@ -15,7 +15,6 @@ import {
   setupStatusQueryOptions,
 } from "@/lib/auth/session";
 import { listOrganizations, listProjects } from "@/lib/api/projects";
-import { LoginRoutePage } from "@/features/auth/LoginPage";
 import { AwaitingAccessPage } from "@/features/auth/AwaitingAccessPage";
 import { AuthFrame } from "@/features/auth/AuthFrame";
 import type { OptionalSetupStep } from "@/features/auth/SetupOptionalPage";
@@ -27,6 +26,10 @@ import { PlannedPage } from "./PlannedPage";
 import { RouteLoading } from "./RouteLoading";
 import { queryClient } from "./queryClient";
 
+const LoginRoutePage = lazyRouteComponent(
+  () => import("@/features/auth/LoginPage"),
+  "LoginRoutePage",
+);
 const SetupPage = lazyRouteComponent(() => import("@/features/auth/SetupPage"), "SetupPage");
 const SetupOptionalPage = lazyRouteComponent(
   () => import("@/features/auth/SetupOptionalPage"),
