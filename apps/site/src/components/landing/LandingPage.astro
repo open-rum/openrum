@@ -8,6 +8,7 @@ import PublicLayout from "../../layouts/PublicLayout.astro";
 import ArchitectureFlow from "./ArchitectureFlow.astro";
 import BenchmarkSection from "./BenchmarkSection.astro";
 import FeatureBento from "./FeatureBento.astro";
+import McpSection from "./McpSection.astro";
 import GlitchBackground from "./GlitchBackground";
 import KafkaIcon from "../../assets/tech/apachekafka.svg";
 import ClickHouseIcon from "../../assets/tech/clickhouse.svg";
@@ -432,6 +433,8 @@ const footerLegal: [string, string][] = [
       </section>
 
       <FeatureBento lang={lang} docs={docs} />
+
+      <McpSection zh={zh} docs={docs} />
 
       <section class="lp-section" id="architecture" aria-labelledby="lp-why-title">
         <div class="lp-wrap">
