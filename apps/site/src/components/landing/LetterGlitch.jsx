@@ -161,7 +161,7 @@ const link = (gl) => {
  * glitchAmount?: number, speed?: number, smooth?: boolean, interactive?: boolean,
  * cursorRadius?: number, clickEffect?: 'tear' | 'burst' | 'none', flow?: number,
  * edgeFade?: number, centerFade?: number, intro?: boolean, lightMode?: boolean,
- * backgroundColor?: string, dpr?: number, className?: string,
+ * backgroundColor?: string, dpr?: number, deferStart?: boolean, className?: string,
  * style?: import('react').CSSProperties
  * }} props
  */
@@ -187,6 +187,7 @@ const LetterGlitch = ({
   lightMode = false,
   backgroundColor,
   dpr,
+  deferStart = false,
   className = "",
   style,
   ...rest
@@ -216,6 +217,7 @@ const LetterGlitch = ({
     intro,
     backgroundColor,
     dpr,
+    deferStart,
   };
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
@@ -308,6 +310,12 @@ const LetterGlitch = ({
     let last = 0;
     let visible = true;
     let alive = true;
+    // A deferred matrix draws one still frame and only starts animating once the page has
+    // loaded and the main thread is idle (or the pointer first moves), keeping hydration off
+    // the critical path. Reduced motion keeps it on that still frame.
+    let started = !settingsRef.current.deferStart && !reduce;
+    let idleHandle = 0;
+    let startTimer = 0;
 
     const randomGlyph = () => pool[(Math.random() * pool.length) | 0];
     const randomColor = () => (Math.random() * colorCount) | 0;
@@ -760,42 +768,7 @@ const LetterGlitch = ({
       if (!pending) introLeft = false;
     };
 
-    const frame = (now) => {
-      raf = 0;
-      if (resizePending) {
-        resizePending = false;
-        applyResize();
-      }
-      if (!visible || document.hidden) return;
-      const s = settingsRef.current;
-      const dt = last ? clamp((now - last) / 1000, 0.0005, 0.05) : 1 / 60;
-      last = now;
-      clock += dt;
-      if (!reduce) time += dt * s.speed;
-      syncType();
-      syncPalette();
-      if (s.density !== density) {
-        density = s.density;
-        for (let i = 0; i < count; i++) if (born[i] < 0) data[i * 4 + 1] = restValue(i);
-        dirty = true;
-      }
-      const goal = s.interactive && pointer.inside && !reduce ? 1 : 0;
-      pointer.presence += (goal - pointer.presence) * (1 - Math.exp(-dt / 0.25));
-      if (Math.abs(goal - pointer.presence) < 0.002) pointer.presence = goal;
-      const px = pointer.sx;
-      const py = pointer.sy;
-      const follow = 1 - Math.exp(-dt / 0.07);
-      pointer.sx += (pointer.x - pointer.sx) * follow;
-      pointer.sy += (pointer.y - pointer.sy) * follow;
-      const moved = Math.hypot(pointer.sx - px, pointer.sy - py) / view.ratio / dt;
-      pointer.stir += (clamp(moved / 1400, 0, 1) - pointer.stir) * (1 - Math.exp(-dt / 0.12));
-      if (pointer.stir < 0.001) pointer.stir = 0;
-      reveal(dt);
-      ambient(dt);
-      excite(dt);
-      stepWalkers(dt);
-      settle(dt);
-
+    const draw = (s) => {
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.disable(gl.BLEND);
       gl.useProgram(program.program);
@@ -844,6 +817,51 @@ const LetterGlitch = ({
         gl.uniform4f(u.uBackground, 0, 0, 0, 0);
       }
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+    };
+
+    const frame = (now) => {
+      raf = 0;
+      if (resizePending) {
+        resizePending = false;
+        applyResize();
+      }
+      if (!visible || document.hidden) return;
+      const s = settingsRef.current;
+      if (!started) {
+        syncType();
+        syncPalette();
+        draw(s);
+        return;
+      }
+      const dt = last ? clamp((now - last) / 1000, 0.0005, 0.05) : 1 / 60;
+      last = now;
+      clock += dt;
+      if (!reduce) time += dt * s.speed;
+      syncType();
+      syncPalette();
+      if (s.density !== density) {
+        density = s.density;
+        for (let i = 0; i < count; i++) if (born[i] < 0) data[i * 4 + 1] = restValue(i);
+        dirty = true;
+      }
+      const goal = s.interactive && pointer.inside && !reduce ? 1 : 0;
+      pointer.presence += (goal - pointer.presence) * (1 - Math.exp(-dt / 0.25));
+      if (Math.abs(goal - pointer.presence) < 0.002) pointer.presence = goal;
+      const px = pointer.sx;
+      const py = pointer.sy;
+      const follow = 1 - Math.exp(-dt / 0.07);
+      pointer.sx += (pointer.x - pointer.sx) * follow;
+      pointer.sy += (pointer.y - pointer.sy) * follow;
+      const moved = Math.hypot(pointer.sx - px, pointer.sy - py) / view.ratio / dt;
+      pointer.stir += (clamp(moved / 1400, 0, 1) - pointer.stir) * (1 - Math.exp(-dt / 0.12));
+      if (pointer.stir < 0.001) pointer.stir = 0;
+      reveal(dt);
+      ambient(dt);
+      excite(dt);
+      stepWalkers(dt);
+      settle(dt);
+
+      draw(s);
 
       const busy =
         (!reduce && s.speed > 0) ||
@@ -859,6 +877,19 @@ const LetterGlitch = ({
     function wake() {
       if (!raf && visible && !document.hidden) raf = requestAnimationFrame(frame);
     }
+
+    const begin = () => {
+      if (started || reduce || !alive) return;
+      started = true;
+      last = 0;
+      wake();
+    };
+
+    const scheduleStart = () => {
+      if (window.requestIdleCallback)
+        idleHandle = window.requestIdleCallback(begin, { timeout: 2000 });
+      else startTimer = window.setTimeout(begin, 200);
+    };
 
     let resizePending = false;
     const applyResize = () => {
@@ -893,6 +924,7 @@ const LetterGlitch = ({
 
     const onPointerMove = (event) => {
       locate(event);
+      if (pointer.inside) begin();
       wake();
     };
 
@@ -900,6 +932,7 @@ const LetterGlitch = ({
       locate(event);
       const s = settingsRef.current;
       if (!pointer.inside || s.clickEffect === "none" || reduce || !count) return;
+      begin();
       spawnBurst(pointer.x, pointer.y);
       wake();
     };
@@ -942,10 +975,17 @@ const LetterGlitch = ({
     document.fonts?.addEventListener?.("loadingdone", onFonts);
     resize();
     wakeRef.current = wake;
+    if (!started && !reduce) {
+      if (document.readyState === "complete") scheduleStart();
+      else window.addEventListener("load", scheduleStart, { once: true });
+    }
 
     return () => {
       alive = false;
       cancelAnimationFrame(raf);
+      window.removeEventListener("load", scheduleStart);
+      if (idleHandle) window.cancelIdleCallback?.(idleHandle);
+      window.clearTimeout(startTimer);
       wakeRef.current = null;
       resizeObserver.disconnect();
       intersection.disconnect();

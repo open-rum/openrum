@@ -42,6 +42,12 @@ const feedback = `${repository.replace(/\/$/, "")}/issues`;
 const release = import.meta.env.PUBLIC_OPENRUM_RELEASE || "Alpha";
 const releaseLabel = currentReleaseLabel(release);
 const releasesUrl = `${repository}/releases`;
+// Console screenshots ship as width variants so phones download a fraction of the desktop image.
+const screenshotWidths = [640, 960, 1280, 1920, 2880];
+const screenshot = (name: string) => ({
+  src: `/screenshots/${name}-dark-1920.webp`,
+  srcset: screenshotWidths.map((w) => `/screenshots/${name}-dark-${w}.webp ${w}w`).join(", "),
+});
 const commit = import.meta.env.PUBLIC_COMMIT_SHA || "local";
 const docs = docsBase(zh ? "zh" : "en");
 const home = zh ? "/zh/" : "/";
@@ -69,21 +75,24 @@ const copy = zh
         slides: [
           {
             id: "dashboard",
-            src: "/screenshots/dashboard-dark-1920.webp",
-            srcset:
-              "/screenshots/dashboard-dark-1920.webp 1920w, /screenshots/dashboard-dark-2880.webp 2880w",
+            ...screenshot("dashboard"),
             width: 1920,
             height: 1080,
             alt: "OpenRUM 控制台的默认仪表盘：会话、错误率、API 失败率与 LCP P75 核心指标卡，以及访问量、各设备 PV、浏览器分布、各国 PV 与错误数图表。",
           },
           {
             id: "issue-detail",
-            src: "/screenshots/issue-detail-dark-1920.webp",
-            srcset:
-              "/screenshots/issue-detail-dark-1920.webp 1920w, /screenshots/issue-detail-dark-2880.webp 2880w",
+            ...screenshot("issue-detail"),
             width: 1920,
             height: 1080,
             alt: "OpenRUM 控制台的错误详情页：包含 24 小时事件趋势、影响标签分布、Source Map 还原后的语法高亮堆栈源码与问题上下文。",
+          },
+          {
+            id: "performance",
+            ...screenshot("performance"),
+            width: 1920,
+            height: 1080,
+            alt: "OpenRUM 控制台的真实用户性能页：按权重合成的性能评分、LCP/INP/CLS 趋势、五项 Core Web Vitals P75 指标卡与按路由排序的性能表。",
           },
         ],
       },
@@ -152,21 +161,24 @@ const copy = zh
         slides: [
           {
             id: "dashboard",
-            src: "/screenshots/dashboard-dark-1920.webp",
-            srcset:
-              "/screenshots/dashboard-dark-1920.webp 1920w, /screenshots/dashboard-dark-2880.webp 2880w",
+            ...screenshot("dashboard"),
             width: 1920,
             height: 1080,
             alt: "The OpenRUM Console default dashboard: north-star stat cards for sessions, error rate, API failure rate and LCP P75, above traffic, device, browser, country and error charts.",
           },
           {
             id: "issue-detail",
-            src: "/screenshots/issue-detail-dark-1920.webp",
-            srcset:
-              "/screenshots/issue-detail-dark-1920.webp 1920w, /screenshots/issue-detail-dark-2880.webp 2880w",
+            ...screenshot("issue-detail"),
             width: 1920,
             height: 1080,
             alt: "OpenRUM Console issue detail view: 24-hour event trend, impact tag breakdown, source-mapped stack trace with syntax highlighting, and issue context.",
+          },
+          {
+            id: "performance",
+            ...screenshot("performance"),
+            width: 1920,
+            height: 1080,
+            alt: "OpenRUM Console real-user performance view: weighted performance score, LCP, INP and CLS trends, P75 cards for five Core Web Vitals, and a per-route performance table.",
           },
         ],
       },
@@ -338,7 +350,7 @@ const footerLegal: [string, string][] = [
           className="lp-hero-glitch"
           centerFade={0.62}
           edgeFade={0.12}
-          client:load
+          client:media="(min-width: 641px)"
         />
         <div class="lp-wrap lp-hero-inner">
           <a class="lp-announce" href={releasesUrl} target="_blank" rel="noopener noreferrer">
