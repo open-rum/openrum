@@ -60,9 +60,18 @@ their Chinese counterparts. Reference: https://starlight.astro.build/components/
 The home page (`apps/site/src/components/landing/`) was redesigned on 2026-09-28 at the
 user's request: grand and minimal, with as little copy as possible.
 
-- Five sections only: hero, a six-tab product tour (errors, performance, sessions, logs, alerts, dashboards), architecture and
-  performance, FAQ, and "Make it better, together." for contributors. Each section has
-  one title, at most one line of subtitle and one visual.
+- Seven sections, in order: hero, the feature bento (`FeatureBento.astro`), the MCP floor
+  (`McpSection.astro`), architecture, performance benchmark, FAQ, and "Make it better,
+  together." for contributors. Each section has one title, at most one line of subtitle
+  and one visual.
+- The MCP floor is an editor mock beside an Agent panel: each example question calls
+  OpenRUM MCP tools, the editor jumps to the related line and shows production data above
+  it. Its data lives in `mcp-data.ts` and is illustrative only: keep it consistent with
+  the other floors, never state efficiency or performance gains as fact, and use only tool
+  names the API's `/mcp` endpoint actually serves (read tools unless a write tool has
+  shipped). Point counts such as "15 tools" must match the implementation. Edit Chinese
+  and English copy together; the docs link targets `/docs/product/mcp/` and
+  `/zh/docs/product/mcp/`.
 - Dark only. The site shares the whole-product palettes from
   `packages/design-tokens` (amber default, lime, magenta; see ADR 0010). The choice is a
   per-visitor convenience stored in `localStorage` (`openrum-palette`);

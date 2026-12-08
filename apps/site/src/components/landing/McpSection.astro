@@ -1,0 +1,264 @@
+---
+import { Activity, ArrowRight, Check, ChevronDown, Copy } from "lucide-astro";
+import { type CodeFile, highlight, homeFile, scenes, tree } from "./mcp-data";
+
+interface Props {
+  zh: boolean;
+  docs: string;
+}
+
+const { zh, docs } = Astro.props;
+
+const copy = zh
+  ? {
+      title: ["把线上现场", "交给你的 AI Agent"],
+      lead: "通过 MCP，Claude Code、Cursor 直接读取 Issue、日志、会话与性能数据。",
+      aria: "示意：编辑器里的 Agent 通过 OpenRUM MCP 查到线上数据，代码区跳到相关的行并显示线上数据，再给出修改。",
+      terminal: "终端",
+      copyCommand: "复制命令",
+      local: "本地",
+      tryAsking: "试试问",
+      asksLabel: "示例问题",
+      points: [
+        "Claude Code、Cursor 等任意 MCP 客户端",
+        "15 个工具读取 Issue、日志、会话与指标",
+        "Token 按读写授权，随时撤销",
+      ],
+      more: "MCP 接入文档",
+    }
+  : {
+      title: ["Put production in", "your AI agent's hands"],
+      lead: "Over MCP, Claude Code and Cursor read your issues, logs, sessions and performance data, right where you write code.",
+      aria: "Illustration: an agent in the editor queries OpenRUM over MCP, the editor jumps to the line the data points at and shows production numbers above it, then the agent proposes a change.",
+      terminal: "Terminal",
+      copyCommand: "Copy command",
+      local: "local",
+      tryAsking: "Try asking",
+      asksLabel: "Example questions",
+      points: [
+        "Claude Code, Cursor or any MCP client",
+        "15 tools for issues, logs, sessions and metrics",
+        "Read or read-write tokens, revocable anytime",
+      ],
+      more: "MCP setup guide",
+    };
+
+const turns = scenes(zh);
+const command =
+  'claude mcp add --transport http openrum https://openrum.example.com/mcp --header "Authorization: Bearer orpat_…"';
+const added =
+  "Added HTTP MCP server openrum with URL: https://openrum.example.com/mcp to local config";
+
+type Row = {
+  kind: "code" | "lens" | "new";
+  n?: number;
+  html: string;
+  hit?: boolean;
+  old?: boolean;
+};
+
+// One block per scene, so each carries its own lens text and fix. The lens row sits above the
+// hit line and the fixed line right below the line it replaces; both start collapsed.
+function rows(file: CodeFile, hit?: number, note?: string, fix?: [number, string]): Row[] {
+  return file.lines.flatMap((line, i) => {
+    const n = file.start + i;
+    const out: Row[] = [];
+    if (n === hit && note) out.push({ kind: "lens", html: note });
+    out.push({ kind: "code", n, html: highlight(line), hit: n === hit, old: fix?.[0] === n });
+    if (fix?.[0] === n) out.push({ kind: "new", n, html: highlight(fix[1]) });
+    return out;
+  });
+}
+
+const files = [
+  { key: "home", path: homeFile.path, rows: rows(homeFile) },
+  ...turns.map((s, i) => ({
+    key: `s${i}`,
+    path: s.file.path,
+    rows: rows(s.file, s.hit, s.note, s.fix),
+  })),
+];
+const homeName = homeFile.path.split("/").pop();
+---
+
+<section class="lp-section lp-mcp" id="mcp" aria-labelledby="lp-mcp-title" data-mcp-root>
+  <div class="lp-wrap">
+    <div class="lp-mcp-head">
+      <h2 id="lp-mcp-title" class="lp-title">
+        <span>{copy.title[0]}</span>{zh ? "" : " "}<span>{copy.title[1]}</span>
+      </h2>
+      <p class="lp-sub">{copy.lead}</p>
+    </div>
+
+    <div class="lp-bento-card lp-mcp-card lp-reveal" data-mcp-card>
+      <div class="lp-ide">
+        <div class="lp-ide-top">
+          <span class="lp-ide-proj">shop-web</span>
+          <span class="lp-ide-tab"><span data-mcp-tab>{homeName}</span></span>
+          <span class="lp-ide-conn"><i aria-hidden="true"></i>openrum MCP</span>
+        </div>
+
+        <ul class="lp-ide-tree" aria-hidden="true">
+          {
+            tree.map(([depth, name, path]) => (
+              <li
+                class:list={[
+                  "lp-ide-t",
+                  name.includes(".") ? "is-file" : "is-dir",
+                  path === homeFile.path && "is-active",
+                ]}
+                style={`--d:${depth}`}
+                data-tree={path}
+              >
+                {!name.includes(".") && <ChevronDown size={13} stroke-width={1.8} />}
+                <span>{name}</span>
+              </li>
+            ))
+          }
+        </ul>
+
+        <div class="lp-ide-editor" role="img" aria-label={copy.aria}>
+          <div class="lp-ide-crumb" data-mcp-crumb aria-hidden="true">
+            {homeFile.path.replaceAll("/", " › ")}
+          </div>
+          <div class="lp-ide-view" aria-hidden="true">
+            {
+              files.map((file) => (
+                <div
+                  class:list={["lp-ide-file", file.key === "home" && "is-active"]}
+                  data-file={file.key}
+                  data-path={file.path}
+                >
+                  {file.rows.map((row) =>
+                    row.kind === "lens" ? (
+                      <div class="lp-ide-ln is-lens">
+                        <span class="lp-ide-n" />
+                        <span class="lp-ide-m" />
+                        <span class="lp-ide-lens">
+                          <Activity size={12} stroke-width={2} />
+                          <b>OpenRUM</b>
+                          <span>{row.html}</span>
+                        </span>
+                      </div>
+                    ) : (
+                      <div
+                        class:list={[
+                          "lp-ide-ln",
+                          row.hit && "is-hit-line",
+                          row.old && "is-old-line",
+                          row.kind === "new" && "is-new-line",
+                        ]}
+                        data-line={row.n}
+                      >
+                        <span class="lp-ide-n">{row.n}</span>
+                        <span class="lp-ide-m">{row.kind === "new" ? "+" : ""}</span>
+                        <code set:html={row.html} />
+                      </div>
+                    ),
+                  )}
+                </div>
+              ))
+            }
+          </div>
+        </div>
+
+        <div class="lp-ide-term">
+          <div class="lp-ide-term-head">
+            <span>{copy.terminal}</span>
+            <button
+              type="button"
+              class="lp-ide-copy"
+              data-mcp-copy
+              data-command={command}
+              aria-label={copy.copyCommand}
+              title={copy.copyCommand}
+            >
+              <Copy size={14} aria-hidden="true" />
+              <Check size={14} aria-hidden="true" />
+            </button>
+          </div>
+          <pre><span class="p" aria-hidden="true">$ </span>{command}
+<span class="o">{added}</span></pre>
+        </div>
+
+        <div class="lp-ide-agent">
+          <div class="lp-ide-agent-head"><b>Agent</b><span>Claude Code</span></div>
+          <div class="lp-ide-scenes">
+            {
+              turns.map((s, i) => (
+                <div
+                  class="lp-ide-scene"
+                  data-scene={i}
+                  data-file-key={`s${i}`}
+                  data-active={i === 0 ? "true" : "false"}
+                >
+                  <p class="lp-ide-user">
+                    <span class="lp-ide-type">
+                      <span class="g" aria-hidden="true">
+                        {s.prompt}
+                      </span>
+                      <span class="t" data-text={s.prompt}>
+                        {s.prompt}
+                      </span>
+                    </span>
+                  </p>
+                  <ul class="lp-ide-chips">
+                    {s.tools.map((tool) => (
+                      <li class="lp-ide-chip" data-state="done">
+                        <i>
+                          <Check size={12} stroke-width={2.4} aria-hidden="true" />
+                        </i>
+                        {!tool.local && <em>openrum.</em>}
+                        {tool.name}
+                        {tool.local && <small>{copy.local}</small>}
+                      </li>
+                    ))}
+                  </ul>
+                  <p class="lp-ide-msg" data-msg="found" set:html={s.found} />
+                  <p class="lp-ide-msg" data-msg="done" set:html={s.done} />
+                </div>
+              ))
+            }
+          </div>
+          <div class="lp-ide-asks">
+            <p>{copy.tryAsking}</p>
+            <div class="lp-ide-ask-list" role="group" aria-label={copy.asksLabel}>
+              {
+                turns.map((s, i) => (
+                  <button
+                    type="button"
+                    data-go={i}
+                    aria-pressed={i === 0 ? "true" : "false"}
+                    title={s.prompt}
+                  >
+                    {s.chip}
+                  </button>
+                ))
+              }
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <p class="lp-footnote lp-mcp-foot">
+      {
+        copy.points.map((point, i) => (
+          <>
+            {i > 0 && <span aria-hidden="true">·</span>}
+            <span>{point}</span>
+          </>
+        ))
+      }
+      <a class="lp-bento-more lp-mcp-docs" href={`${docs}/product/mcp/`}
+        >{copy.more}<ArrowRight size={15} aria-hidden="true" /></a
+      >
+    </p>
+  </div>
+</section>
+
+<script>
+  import { initMcp } from "./mcp";
+
+  document.querySelectorAll<HTMLElement>("[data-mcp-root]").forEach(initMcp);
+</script>
