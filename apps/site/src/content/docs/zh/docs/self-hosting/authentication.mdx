@@ -16,7 +16,7 @@ import { Aside, Steps } from "@astrojs/starlight/components";
 
 - **首次初始化边界：** `/setup` 仍会先创建本地邮箱与密码的 Instance Owner 管理员作为兜底账号。初始化完成后，登录页会立刻展示所有通过环境变量启用的外部登录方式，开放注册状态也立即按 `OPENRUM_AUTH_ALLOW_SIGNUP` 生效。
 - **控制台只读锁定：** 由部署环境变量控制的登录提供者或开放注册开关优先级高于控制台保存的配置，并在**系统设置 → 认证与访问**中显示为只读（Instance Owner 仍可执行测试连接）。
-- **密钥安全：** Client Secret、`OPENRUM_AUTH_LDAP_BIND_PASSWORD` 以及包含密钥的 `OPENRUM_AUTH_OIDC_PROVIDERS` 必须存放在 `.env.production`（`chmod 600`）或 Kubernetes 运行时 Secret 中，不要提交到版本控制。完整变量清单见[配置参考](/zh/docs/reference/configuration/)与 [Helm values 参考](/zh/docs/reference/helm-values/)。
+- **密钥安全：** Client Secret、`OPENRUM_AUTH_LDAP_BIND_PASSWORD` 以及包含密钥的 `OPENRUM_AUTH_OIDC_PROVIDERS` 必须存放在 `.env.production`（`chmod 600`）或 Kubernetes 运行时 Secret 中，不要提交到版本控制。可直接复用的示例与完整变量清单见 [Docker 配置](/zh/docs/self-hosting/docker-configuration/#部署级认证与开放注册可选)、[Helm 配置](/zh/docs/self-hosting/helm-configuration/#登录方式与开放注册可选)与 [Helm values 参考](/zh/docs/reference/helm-values/)。
 
 ## 在控制台中配置
 

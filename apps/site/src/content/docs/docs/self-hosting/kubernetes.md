@@ -35,10 +35,11 @@ Only `POSTGRES_DSN` and `CLICKHOUSE_DSN` are mandatory. Every other key is mount
 | --- | --- | --- |
 | `POSTGRES_DSN` | Yes | Control-plane database |
 | `CLICKHOUSE_DSN` | Yes | Event storage |
+| `OPENRUM_MASTER_KEY` | Optional (enables Console-managed credentials) | Encrypts Console-managed credentials for external authentication providers (OAuth, OIDC, LDAP), SMTP email, object storage, and notification channels |
+| `OPENRUM_AUTH_*` (`GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_SECRET`, `FEISHU_APP_SECRET`, `DINGTALK_CLIENT_SECRET`, `WECOM_CORP_SECRET`, `OIDC_CLIENT_SECRET`, `OIDC_PROVIDERS`, `LDAP_BIND_PASSWORD`) | Only with deployment-managed external login (`config.auth.*`) | Client secrets, multi-OIDC JSON, or LDAP bind password; see [Helm configuration](/docs/self-hosting/helm-configuration/#authentication-and-open-registration-optional) |
+| `SMTP_PASSWORD` | Only with deployment SMTP (`config.smtp.host` + `username`) | Password or app-specific password for outbound SMTP mail |
 | `OSS_ACCESS_KEY_ID`, `OSS_ACCESS_KEY_SECRET` | Only for Alibaba OSS | Source Map Artifact and avatar storage |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` | Only for S3-compatible storage | Source Map Artifact and avatar storage |
-| `SMTP_PASSWORD` | Only with deployment SMTP (`config.smtp.host` + `username`) | Password or app-specific password for outbound SMTP mail |
-| `OPENRUM_MASTER_KEY` | Optional (enables Console-managed credentials) | Encrypts Console-managed credentials for notification channels, object storage, SMTP email, and external authentication providers (OAuth, OIDC, LDAP) |
 
 Key names are configurable under `config.secretKeys` if your secret manager imposes its own naming.
 
@@ -46,7 +47,7 @@ Key names are configurable under `config.secretKeys` if your secret manager impo
 
 ## Values
 
-Keep your environment in its own values file rather than editing the chart; see `deploy/helm/openrum/values.minimal.yaml` or [Install services](/docs/getting-started/production-deployment/install/) for a minimal example.
+Keep your environment in its own values file rather than editing the chart. For copy-ready `values.production.yaml` and runtime Secret snippets by scenario — authentication and open registration, SMTP, object storage, Ingress/TLS, and high availability — see [Helm configuration](/docs/self-hosting/helm-configuration/). For the complete verbatim chart defaults, see the [Helm values reference](/docs/reference/helm-values/).
 
 `config.publicBaseURL` can be left empty when `ingress.enabled` is `true` and `ingress.host` is set — the chart automatically derives `https://<ingress.host>`. Set `config.publicBaseURL` explicitly when `ingress.enabled` is `false` or when browsers visit a different external origin. Under `appEnv: production` it must be an absolute HTTPS URL.
 

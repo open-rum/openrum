@@ -1,0 +1,266 @@
+---
+title: Helm configuration
+description: Scenario-based values.yaml and runtime Secret configuration for Kubernetes / Helm deployments.
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+
+The Kubernetes / Helm deployment reads non-secret settings from your own `values.production.yaml` file and sensitive credentials from an existing Kubernetes Secret (`config.existingSecret`, default `openrum-runtime`). Keep your environment settings in a separate values file rather than editing the published chart. For the complete verbatim list of chart keys and defaults, see the [Helm values reference](/docs/reference/helm-values/).
+
+After editing `values.production.yaml`, render and validate it locally before touching the cluster:
+
+```sh
+helm template openrum oci://ghcr.io/open-rum/charts/openrum \
+  --version 0.3.0 --namespace openrum \
+  --values values.production.yaml > /dev/null
+```
+
+<Aside type="caution" title="Keep secrets out of values files">
+  Never put database passwords, `OPENRUM_MASTER_KEY`, SMTP passwords, object-storage keys, or OAuth/OIDC/LDAP client secrets in `values.production.yaml`. Store them in the `openrum-runtime` Kubernetes Secret (or create that Secret through External Secrets / Sealed Secrets) and back up `OPENRUM_MASTER_KEY` offline in encrypted form.
+</Aside>
+
+## Core settings and runtime Secret
+
+Only `POSTGRES_DSN` and `CLICKHOUSE_DSN` are mandatory in `openrum-runtime`; all other keys are mounted as `optional: true`. Including a 32-byte Base64 `OPENRUM_MASTER_KEY` (`openssl rand -base64 32`) automatically enables Console-managed encrypted credentials (SMTP, object storage, alert channels, and external login providers).
+
+| Setting | Location | Default | Purpose |
+| --- | --- | --- | --- |
+| `POSTGRES_DSN`, `CLICKHOUSE_DSN` | `openrum-runtime` Secret | none (required) | Control-plane PostgreSQL and event-store ClickHouse DSNs. |
+| `OPENRUM_MASTER_KEY` | `openrum-runtime` Secret | empty | 32-byte Base64 key enabling Console-managed encrypted credentials (kept outside PostgreSQL). |
+| `config.existingSecret` | `values.production.yaml` | `openrum-runtime` | Name of the pre-created Kubernetes Secret mounted by all workloads and the migration Job. |
+| `config.kafkaBrokers` | `values.production.yaml` | `kafka.example.svc:9092` | Comma-separated Kafka broker addresses reachable from Pods. |
+| `ingress.host` / `config.publicBaseURL` | `values.production.yaml` | `rum.example.com` / auto | When `ingress.enabled: true`, `config.publicBaseURL` defaults to `https://<ingress.host>`. Set `config.publicBaseURL` explicitly if you disable Ingress or use a different external origin. |
+| `config.ingestTrustedProxies` | `values.production.yaml` | empty | Comma-separated proxy/Ingress CIDRs trusted for `X-Forwarded-For` per-IP rate limiting. |
+
+## Settings configured in the setup wizard and Console
+
+After creating the first administrator at `/setup`, the browser opens the **optional setup wizard** (`/setup/optional`). You can configure these items in the Console (requiring `OPENRUM_MASTER_KEY`) or lock supported items declaratively in Helm:
+
+| Setting | Default | Where to configure | Guide |
+| --- | --- | --- | --- |
+| **External login methods** (Google, GitHub, Feishu / Lark, DingTalk, WeCom, multiple OIDC, LDAP) | Local email + password only (always kept) | Setup wizard step 3 or **System Settings → Authentication and access** (requires `OPENRUM_MASTER_KEY`), **or** pre-configure and lock via `config.auth.*` + `openrum-runtime` below | [Console authentication](/docs/self-hosting/authentication/) |
+| **Open registration** | Closed (invite-only with approval) | Setup wizard step 3 or **System Settings → Authentication and access** (Instance Owner only; email sign-up also requires SMTP), **or** lock via `config.auth.allowSignup` below | [Members and accounts](/docs/product/members-and-accounts/) |
+| **Data retention days** | Raw events `14`d (`1`–`90`), aggregates `90`d (`1`–`730`), Source Maps `0` (kept with Release) | Setup wizard step 4 or **System Settings → Data lifecycle** (per-Project raw retention override in **Project settings → Data management**; not exposed as Helm values) | [Data lifecycle](/docs/self-hosting/data-lifecycle/) |
+| **SMTP email** | Not configured | Setup wizard step 1 or **System Settings → Email service** (requires `OPENRUM_MASTER_KEY`), **or** lock via `config.smtp` + `SMTP_PASSWORD` below | [Email service](/docs/self-hosting/email/) |
+| **Object storage** (OSS / S3 / MinIO / R2) | Not configured | Setup wizard step 2 or **System Settings → Object storage** (requires `OPENRUM_MASTER_KEY`), **or** lock via `config.objectStorage` + Secret / IAM role below | [Configure object storage](/docs/self-hosting/object-storage-setup/) |
+
+## Authentication and open registration (optional)
+
+Leave `config.auth` empty to keep local email-and-password sign-in by default and manage providers in the Console (**System Settings → Authentication and access**). Any provider or open-registration switch configured in `values.production.yaml` + `openrum-runtime` takes effect immediately after `/setup` completes and appears read-only in the Console. See [Console authentication](/docs/self-hosting/authentication/) and the [sign-in guide](/docs/getting-started/sign-in/) for callback URLs and provider setup.
+
+```yaml title="values.production.yaml"
+config:
+  auth:
+    # "true" or "false" to lock open registration; leave empty to manage in Console.
+    allowSignup: "false"
+    google:
+      clientId: "REPLACE_GOOGLE_CLIENT_ID"
+      label: "Google Workspace"
+    github:
+      clientId: "Ov23liExampleClientId"
+      label: "GitHub"
+    feishu:
+      appId: "cli_example_app_id"
+      # "feishu" (China, default) or "lark" (International).
+      region: "feishu"
+      label: "Feishu"
+    dingtalk:
+      clientId: "dingExampleAppKey"
+      label: "DingTalk"
+    wecom:
+      corpId: "wwExampleCorpId"
+      agentId: "1000002"
+      label: "WeCom"
+    oidc:
+      id: "okta"
+      label: "Okta"
+      issuerUrl: "https://example.okta.com/oauth2/default"
+      clientId: "0oaExampleClientId"
+    ldap:
+      url: "ldaps://ldap.example.com:636"
+      baseDn: "ou=people,dc=example,dc=com"
+      bindDn: "cn=openrum-ro,ou=service,dc=example,dc=com"
+      label: "Corporate LDAP"
+      userFilter: "(uid={username})"
+      idAttribute: "entryUUID"
+      emailAttribute: "mail"
+      nameAttribute: "cn"
+```
+
+Put the matching secrets in `openrum-runtime` (only include keys for providers you enable):
+
+```ini title="runtime.env"
+OPENRUM_AUTH_GOOGLE_CLIENT_SECRET=REPLACE_GOOGLE_SECRET
+OPENRUM_AUTH_GITHUB_CLIENT_SECRET=REPLACE_GITHUB_SECRET
+OPENRUM_AUTH_FEISHU_APP_SECRET=REPLACE_FEISHU_SECRET
+OPENRUM_AUTH_DINGTALK_CLIENT_SECRET=REPLACE_DINGTALK_SECRET
+OPENRUM_AUTH_WECOM_CORP_SECRET=REPLACE_WECOM_SECRET
+OPENRUM_AUTH_OIDC_CLIENT_SECRET=REPLACE_OIDC_SECRET
+OPENRUM_AUTH_LDAP_BIND_PASSWORD=REPLACE_LDAP_BIND_PASSWORD
+# Optional: multiple OIDC providers as a JSON array (replaces single config.auth.oidc when needed).
+# OPENRUM_AUTH_OIDC_PROVIDERS=[{"id":"okta","label":"Okta","issuerUrl":"https://...","clientId":"...","clientSecret":"..."}]
+```
+
+## Outbound SMTP email (optional)
+
+Configure SMTP in the Console (**System Settings → Email service**) when `OPENRUM_MASTER_KEY` is set, or lock it declaratively in Helm (`SMTP_PASSWORD` goes in `openrum-runtime`). See [Email](/docs/self-hosting/email/).
+
+```yaml title="values.production.yaml"
+config:
+  smtp:
+    host: "smtp.example.com"
+    port: "587" # Empty uses 587 (starttls), 465 (tls), or 25 (none).
+    security: "starttls" # "starttls", "tls", or "none".
+    username: "noreply@example.com"
+    from: "OpenRUM <noreply@example.com>"
+```
+
+```ini title="runtime.env"
+SMTP_PASSWORD=REPLACE_SMTP_PASSWORD
+```
+
+## Object storage for Source Maps and avatars (optional)
+
+Configure object storage in the Console (**System Settings → Object storage**) when `OPENRUM_MASTER_KEY` is set, or lock it declaratively in Helm. Object storage is all-or-nothing: set `provider` (`oss` or `s3`), or leave the entire block empty. See [Configure object storage](/docs/self-hosting/object-storage-setup/).
+
+```yaml title="values.production.yaml"
+config:
+  objectStorage:
+    provider: "s3" # "oss" for Alibaba Cloud OSS, or "s3" for AWS S3 / R2 / MinIO.
+    endpoint: "https://s3.example.com" # Optional for standard AWS S3 / OSS endpoints.
+    bucket: "openrum-artifacts"
+    region: "us-east-1"
+    forcePathStyle: "true" # Set "true" for MinIO or path-style S3 stores.
+    endpointAllowlist: "s3.example.com" # Required for custom HTTPS endpoints in production.
+```
+
+```ini title="runtime.env"
+# For Alibaba Cloud OSS:
+# OSS_ACCESS_KEY_ID=REPLACE_KEY_ID
+# OSS_ACCESS_KEY_SECRET=REPLACE_KEY_SECRET
+
+# For Amazon S3 and S3-compatible storage (omit when using IRSA / pod IAM role):
+AWS_ACCESS_KEY_ID=REPLACE_ACCESS_KEY
+AWS_SECRET_ACCESS_KEY=REPLACE_SECRET_KEY
+```
+
+## Ingress, TLS, and trusted proxies
+
+`ingress.tls` is empty by default. Populate it with your certificate Secret (or add cert-manager annotations), keep `proxy-body-size: 16m` so 8 MiB Source Map upload parts succeed, and set `config.ingestTrustedProxies` to your Ingress controller / proxy pod CIDR so per-IP rate limiting does not collapse onto one shared gateway bucket. See [Existing reverse proxy](/docs/self-hosting/reverse-proxy/).
+
+```yaml title="values.production.yaml"
+config:
+  ingestTrustedProxies: "10.42.0.0/16"
+  # Optional country attribution (both fields are required together):
+  # geoCountryHeader: "CF-IPCountry"
+  # geoTrustedProxies: "10.42.0.0/16"
+
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "16m"
+    # cert-manager.io/cluster-issuer: "prod-issuer"
+  host: rum.example.com
+  tls:
+    - hosts: [rum.example.com]
+      secretName: openrum-tls
+```
+
+## High availability, data services, and scaling
+
+For production clusters, switch Redis to an external HA service, match `config.clickhouse.topology` to your ClickHouse deployment (`replicated` for self-managed clusters, `shared` for ClickHouse Cloud), and size replicas, HPA, and PodDisruptionBudgets against [Capacity planning](/docs/self-hosting/capacity/).
+
+```yaml title="values.production.yaml"
+config:
+  clickhouse:
+    topology: replicated # "auto", "standalone", "replicated", or "shared" (ClickHouse Cloud).
+    cluster: openrum_cluster
+  kafkaRetentionDuration: 168h
+  # Set false on air-gapped clusters:
+  updateCheckEnabled: true
+  storagePressure:
+    # Set false only when managed ClickHouse restricts system.disks:
+    guardEnabled: true
+    warningFreeRatio: "0.15"
+    criticalFreeRatio: "0.10"
+    hardStopFreeRatio: "0.05"
+    recoveryFreeRatio: "0.10"
+    emergencySampleRate: "0.10"
+    pollInterval: 30s
+
+redis:
+  mode: external # "bundled" (single instance) or "external" (recommended for HA).
+  external:
+    address: redis.example.svc:6379
+
+services:
+  api:
+    replicas: 2
+  ingest:
+    replicas: 3
+  consumer:
+    replicas: 2 # Scale manually against Kafka lag and partition count.
+  worker:
+    replicas: 1
+  web:
+    replicas: 2
+
+autoscaling:
+  enabled: true
+  targets:
+    api: { minReplicas: 2, maxReplicas: 8, cpu: 70 }
+    ingest: { minReplicas: 3, maxReplicas: 20, cpu: 65 }
+    web: { minReplicas: 2, maxReplicas: 6, cpu: 70 }
+
+pdb:
+  enabled: true
+  minAvailable: 1
+```
+
+## Applying changes, upgrades, and rollback
+
+Changing any value under `config` updates the ConfigMap checksum annotation and automatically rolls pods during `helm upgrade`:
+
+```sh
+helm upgrade --install openrum oci://ghcr.io/open-rum/charts/openrum \
+  --version 0.3.0 --namespace openrum \
+  --values values.production.yaml \
+  --wait --timeout 15m
+```
+
+Changing keys inside `openrum-runtime` does **not** automatically restart pods. After rotating or adding Secret keys, restart the Deployments explicitly:
+
+```sh
+kubectl -n openrum rollout restart deployment -l app.kubernetes.io/instance=openrum
+```
+
+To revert workloads and configuration to the previous Helm revision:
+
+```sh
+helm history openrum --namespace openrum
+helm rollback openrum <REVISION> --namespace openrum --wait
+```
+
+<Aside type="caution" title="Schema migrations are forward-only">
+  `helm rollback` reverts Deployments and ConfigMaps, but does **not** roll back PostgreSQL or ClickHouse schema migrations applied by the `pre-upgrade` hook. Review [Upgrades](/docs/self-hosting/upgrades/) and verify [Backup and restore](/docs/self-hosting/backup-restore/) before upgrading production.
+</Aside>
+
+<CardGrid>
+  <LinkCard
+    title="Install services"
+    href="/docs/getting-started/production-deployment/install/"
+    description="Return to the step-by-step Kubernetes / Helm installation guide."
+  />
+  <LinkCard
+    title="Kubernetes and Helm reference"
+    href="/docs/self-hosting/kubernetes/"
+    description="Review chart resources, health probes, security defaults, scaling behavior, and limits."
+  />
+  <LinkCard
+    title="Helm values reference"
+    href="/docs/reference/helm-values/"
+    description="Inspect the complete auto-generated values.yaml from the chart."
+  />
+</CardGrid>

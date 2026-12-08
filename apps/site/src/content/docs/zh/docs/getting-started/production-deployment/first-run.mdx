@@ -26,7 +26,7 @@ import { Steps, CardGrid, LinkCard } from "@astrojs/starlight/components";
    | **数据保存天数**（原始事件、聚合指标、Source Map） | 原始事件 `14` 天（`1`–`90`）；聚合指标 `90` 天（`1`–`730`）；Source Map `0`（跟随 Release） | 初始化向导第 4 步或 **系统设置 → 数据生命周期**（各项目可在 **项目设置 → 数据管理** 覆盖原始事件保留天数；Chart 未暴露 `OPENRUM_DEFAULT_*` 锁定变量） | 按 ClickHouse 容量预算或合规周期调整保留期时配置，见[数据生命周期](/zh/docs/self-hosting/data-lifecycle/)。 |
    | **出站邮件（SMTP）** | 未配置 | 初始化向导第 1 步或 **系统设置 → 邮件服务**（需 `OPENRUM_MASTER_KEY`）；或 Helm `config.smtp` + `SMTP_PASSWORD` Secret（优先且锁定，向导自动跳过） | 需要找回密码、邮件邀请成员、邮箱开放注册验证时配置，见[邮件服务](/zh/docs/self-hosting/email/)。 |
    | **对象存储**（OSS / S3 / MinIO / R2） | 未配置 | 初始化向导第 2 步或 **系统设置 → 对象存储**（需 `OPENRUM_MASTER_KEY`）；或 Helm `config.objectStorage` + 运行时 Secret / IAM/RAM 角色（优先且锁定） | 需要上传 Source Map 还原压缩堆栈或上传自定义头像时配置，见[配置对象存储](/zh/docs/self-hosting/object-storage-setup/)。 |
-   | **启动前运行环境项**（可信代理、地理归属、离线集群、磁盘保护） | `updateCheckEnabled: true`、`storagePressure.guardEnabled: true` | `values.production.yaml` + `helm upgrade` | 调整 `config.ingestTrustedProxies`、`config.geoCountryHeader`、`config.updateCheckEnabled` 或 `config.storagePressure` 时，见 [Helm values](/zh/docs/reference/helm-values/) 与[配置参考](/zh/docs/reference/configuration/)。 |
+   | **启动前运行环境项**（可信代理、地理归属、离线集群、磁盘保护） | `updateCheckEnabled: true`、`storagePressure.guardEnabled: true` | `values.production.yaml` + `helm upgrade` | 调整 `config.ingestTrustedProxies`、`config.geoCountryHeader`、`config.updateCheckEnabled` 或 `config.storagePressure` 时，见 [Helm 配置](/zh/docs/self-hosting/helm-configuration/)与 [Helm values](/zh/docs/reference/helm-values/)。 |
 
    生产 Helm 部署不导入本地演示账号。首个管理员创建完成后，该入口永久关闭（后续请求返回 `409 ALREADY_INITIALIZED`）；以后使用创建的账号登录。如果提示已初始化，使用现有管理员账号，不要重复初始化。
 
