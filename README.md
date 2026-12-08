@@ -13,6 +13,8 @@
   <a href="https://openrum.netlify.app/">Website</a> ·
   <a href="https://openrum.netlify.app/docs/">Documentation</a> ·
   <a href="#quickstart">Quickstart</a> ·
+  <a href="#benchmarks">Benchmarks</a> ·
+  <a href="#mcp-for-ai-tools">MCP</a> ·
   <a href="#packages-and-releases">Packages</a> ·
   <a href="#openrum-cli">CLI</a> ·
   <a href="https://github.com/open-rum/openrum/issues">Issues</a>
@@ -28,7 +30,7 @@
 
 <p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
 
-**OpenRUM** is an open-source, self-hostable frontend monitoring platform built for high throughput and fast investigation. Follow JavaScript errors, Core Web Vitals, API latency, structured logs and conversion funnels across real user Sessions.
+**OpenRUM** is an open-source, self-hostable frontend monitoring platform built for high throughput and fast investigation. Follow JavaScript errors, Core Web Vitals, API latency, structured logs and conversion funnels across real user Sessions, and let AI tools read the same data over MCP.
 
 > **Alpha:** OpenRUM is under active development. Expect schema and API changes before `1.0.0`.
 
@@ -41,9 +43,11 @@
 | **Product analytics**        | Explore Page Views, visitors, acquisition, devices and browsers; analyze Custom Events, funnels, paths and retention.    |
 | **Logs**                     | Search structured browser logs by severity, user or Session, and follow them into related observations.                  |
 | **Dashboards and alerts**    | Build project dashboards, configure metric alerts, and deliver notifications through Feishu/Lark or Webhook.             |
-| **Team access**              | Manage Organizations and roles; enable Google, GitHub, Feishu / Lark, DingTalk, WeCom, LDAP or multiple OIDC providers alongside local password sign-in. |
+| **Cost and stability**       | Set sampling and rate limits per Project; a storage-pressure guard samples Ingest automatically as the ClickHouse disk fills.      |
+| **AI tools (MCP)**           | Connect Claude Code, Cursor or another MCP client with a personal access token to read Issues, Sessions, logs and metrics. |
+| **Team access**              | Manage Organizations and roles; enable Google, GitHub, Feishu / Lark, DingTalk, WeCom, LDAP or multiple OIDC providers alongside local password sign-in, from the Console or preconfigured through environment variables / Helm values. |
 
-The Browser SDK omits raw input values, request/response bodies and headers from automatic capture. URLs are normalized and sensitive values are scrubbed. See the [privacy guide](https://openrum.netlify.app/docs/self-hosting/security/privacy/) for the capture boundaries.
+By default the Browser SDK omits raw input values, request/response bodies and headers; API header and body capture is opt-in per endpoint. URLs are normalized and sensitive values are scrubbed. See the [privacy guide](https://openrum.netlify.app/docs/self-hosting/security/privacy/) for the capture boundaries.
 
 ## Quickstart
 
@@ -80,7 +84,7 @@ This stack uses example credentials and single-node dependencies for local evalu
 Create a Project in the Console, add your application's origin to its allowed origins, and copy the client DSN. Install [`@openrum/browser`](https://www.npmjs.com/package/@openrum/browser) from npm or load the SDK served directly by your Instance:
 
 ```html
-<script src="http://127.0.0.1:4173/api/v1/sdk/browser/0.1.3/openrum.min.js"></script>
+<script src="http://127.0.0.1:4173/sdk/browser/0.1.3/openrum.min.js"></script>
 <script>
   OpenRUM.init({
     dsn: "PASTE_YOUR_PROJECT_DSN",
@@ -89,22 +93,59 @@ Create a Project in the Console, add your application's origin to its allowed or
 </script>
 ```
 
-Replace the DSN with the value from your Project. For a deployed website, use your Instance's HTTPS SDK URL or the npm package. See the [Browser SDK guide](https://openrum.netlify.app/docs/sdk/browser/) for asynchronous loading, framework integration and verification. A runnable React + Vite example is available in [examples/react-vite](examples/react-vite).
+Replace the DSN with the value from your Project. For a deployed website, use your Instance's HTTPS SDK URL (put a CDN in front of `/sdk/*` for high-traffic sites) or the npm package, which bundles the SDK and never requests `/sdk/*`. See the [Browser SDK guide](https://openrum.netlify.app/docs/sdk/browser/) for asynchronous loading, framework integration and verification. A runnable React + Vite example is available in [examples/react-vite](examples/react-vite).
+
+## Self-hosting
+
+The current Product release is `0.3.0`. Each [GitHub Release](https://github.com/open-rum/openrum/releases) publishes the image `ghcr.io/open-rum/openrum` (`linux/amd64` and `linux/arm64`), the Helm chart `oci://ghcr.io/open-rum/charts/openrum` and a standalone single-host bundle `openrum-compose-<version>.tar.gz`. Neither path needs the source repository.
+
+| | Docker (single host) | Kubernetes / Helm (high availability) |
+| --- | --- | --- |
+| Best for | Fast setup and minimal operations on one Linux server | Multi-replica failover and independent per-service scaling |
+| Application services | One unified app container (`openrum`) with automatic HTTPS | `api`, `ingest`, `consumer`, `worker` and `web` as separate Deployments, plus a migration job |
+| Data services | PostgreSQL, ClickHouse, Kafka and Redis on the same host | PostgreSQL, ClickHouse and Kafka that you provide; Redis bundled or your own |
+| Start with | [Single-host Docker production](https://openrum.netlify.app/docs/self-hosting/docker-production/) | [Deployment preparation](https://openrum.netlify.app/docs/getting-started/production-deployment/) · [Helm configuration](https://openrum.netlify.app/docs/self-hosting/helm-configuration/) |
+
+Before accepting real traffic, work through the [production go-live checklist](https://openrum.netlify.app/docs/self-hosting/go-live-checklist/).
+
+## Benchmarks
+
+A single-host stepped load test (unified app container, ClickHouse standalone, 8 vCPU / 15.6 GiB Docker VM shared by every container, 180 s per tier, realistic event mix with 10 QPS of concurrent Console queries):
+
+| Target | Ingest P95 | Query P95 | Backlog drained after load | Lost or duplicated events |
+| --- | --- | --- | --- | --- |
+| 10,000 events/s (~864M/day) | 56 ms | 127 ms | 0.07 s (no backlog) | 0 |
+| 12,000 events/s (~1.04B/day) | 89 ms | 155 ms | 2.2 s | 0 |
+| 15,000 events/s (~1.30B/day) | 85 ms | 181 ms | 13.1 s | 0 |
+
+10,000 events/s is the recommended planning baseline for an 8C16G host. These are synthetic runs on one development machine, not a production certification. See [Benchmarks and methodology](https://openrum.netlify.app/docs/reference/benchmarks/) for the hardware, acceptance gates, resource usage and reproduction steps.
+
+## MCP for AI tools
+
+OpenRUM serves a remote [Model Context Protocol](https://modelcontextprotocol.io/) endpoint at `https://<your-openrum-host>/mcp`. Create a personal access token under **Settings → Account → Access tokens**, then add the server to your tool. For Claude Code:
+
+```sh
+claude mcp add --transport http openrum https://openrum.example.com/mcp \
+  --header "Authorization: Bearer orpat_your_token"
+```
+
+Cursor and other clients that support Streamable HTTP need the same URL and `Authorization` header. The 15 tools are read-only: they search Issues and logs, read Sessions and their timelines, list failed API requests, and query metrics, funnels and journeys. A token belongs to one Organization, can be limited to selected Projects and never exceeds its owner's role. See [MCP for AI tools](https://openrum.netlify.app/docs/product/mcp/) for the Cursor configuration and the full tool list.
 
 ## Documentation
 
 | Task                               | Guide                                                                                                                                                                         |
 | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Choose an installation path        | [Getting started](https://openrum.netlify.app/docs/)                                                                                                                          |
+| Learn the product                  | [Features overview](https://openrum.netlify.app/docs/product/) · [MCP for AI tools](https://openrum.netlify.app/docs/product/mcp/) |
 | Connect your frontend              | [Browser SDK](https://openrum.netlify.app/docs/sdk/browser/) · [React](https://openrum.netlify.app/docs/sdk/browser/react/) · [Next.js](https://openrum.netlify.app/docs/sdk/browser/nextjs/) · [Astro](https://openrum.netlify.app/docs/sdk/browser/astro/) |
 | Configure login and email          | [Sign-in methods](https://openrum.netlify.app/docs/getting-started/sign-in/) · [Email service](https://openrum.netlify.app/docs/self-hosting/email/) |
-| Deploy and operate an Instance     | [Self-hosting](https://openrum.netlify.app/docs/self-hosting/overview/) · [Backup and restore](https://openrum.netlify.app/docs/self-hosting/backup-restore/)                 |
+| Deploy and operate an Instance     | [Self-hosting](https://openrum.netlify.app/docs/self-hosting/overview/) · [Backup and restore](https://openrum.netlify.app/docs/self-hosting/backup-restore/) · [Benchmarks](https://openrum.netlify.app/docs/reference/benchmarks/) |
 | Upload Source Maps                 | [Source Map integration](https://openrum.netlify.app/docs/sdk/source-maps/) · [CLI reference](https://openrum.netlify.app/docs/reference/cli/)                                |
 | Configure services and SDK options | [Configuration reference](https://openrum.netlify.app/docs/reference/configuration/) · [SDK options](https://openrum.netlify.app/docs/reference/sdk-options/)                 |
 
 ## Architecture
 
-The TypeScript Browser SDK sends Events through Go Ingest, Kafka and the Consumer into ClickHouse. The React Console queries those Events through the Go API.
+The TypeScript Browser SDK sends Events through Go Ingest, Kafka and the Consumer into ClickHouse. The React Console and MCP clients query those Events through the Go API, which serves overview, trend and ranking queries from pre-aggregated materialized views. On a single host the Go services run together in one unified app container (`openrum`); on Kubernetes each runs as its own Deployment and scales independently.
 
 | Component                             | Role                                                         |
 | ------------------------------------- | ------------------------------------------------------------ |
@@ -112,7 +153,7 @@ The TypeScript Browser SDK sends Events through Go Ingest, Kafka and the Consume
 | Go API, Ingest, Consumer and Worker   | Authentication, event intake, processing and background jobs |
 | ClickHouse                            | Events and analytical queries                                |
 | PostgreSQL                            | Users, Projects and configuration                            |
-| Kafka and Redis                       | Ingestion buffering, quotas and temporary state              |
+| Kafka and Redis                       | Ingestion buffering, rate limits and temporary state         |
 | Optional OSS or S3-compatible storage | Source Map artifacts                                         |
 
 Read the [architecture guide](https://openrum.netlify.app/docs/self-hosting/architecture/) for the full event path and dependency responsibilities.
@@ -127,7 +168,7 @@ pnpm install --frozen-lockfile
 pnpm openrum dev
 ```
 
-This runs the unified `/app/openrum-server` backend (`openrum-server`, `:8080`) and the standalone Console Vite dev server (`apps/web`, `:4173`) from source, with PostgreSQL, ClickHouse, Kafka and Redis in containers. See [local development](https://openrum.netlify.app/docs/getting-started/local-development/) for service commands and troubleshooting.
+This runs the unified backend (`cmd/openrum-server`, `:8080`) and the standalone Console Vite dev server (`apps/web`, `:4173`) from source, with PostgreSQL, ClickHouse, Kafka and Redis in containers. See [local development](https://openrum.netlify.app/docs/getting-started/local-development/) for service commands and troubleshooting.
 
 Bug reports, documentation, tests and code are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md), discuss substantial changes in [GitHub Issues](https://github.com/open-rum/openrum/issues), and run `pnpm run check` before opening a pull request. For documentation changes, also run `pnpm site:check`.
 
@@ -139,7 +180,7 @@ OpenRUM publishes four independently versioned release targets:
 
 | Artifact | Latest version | Tag format | Links | Purpose |
 | --- | --- | --- | --- | --- |
-| **OpenRUM Product** | [![Release](https://img.shields.io/github/v/release/open-rum/openrum?filter=v*&label=release)](https://github.com/open-rum/openrum/releases) | `v*` | [Releases](https://github.com/open-rum/openrum/releases) · [Container image](https://github.com/open-rum/openrum/pkgs/container/openrum) · [Helm chart](https://github.com/open-rum/openrum/pkgs/container/charts%2Fopenrum) · [Deploy guide](https://openrum.netlify.app/docs/getting-started/production-deployment/) | Go backend services (`api`, `ingest`, `consumer`, `worker`, `migrate`), React Console and bundled Browser SDK |
+| **OpenRUM Product** | [![Release](https://img.shields.io/github/v/release/open-rum/openrum?filter=v*&label=release)](https://github.com/open-rum/openrum/releases) | `v*` | [Releases](https://github.com/open-rum/openrum/releases) · [Container image](https://github.com/open-rum/openrum/pkgs/container/openrum) · [Helm chart](https://github.com/open-rum/openrum/pkgs/container/charts%2Fopenrum) · [Deploy guide](https://openrum.netlify.app/docs/getting-started/production-deployment/) | Container image with the unified `openrum-server` and the separate Go services (`api`, `ingest`, `consumer`, `worker`, `migrate`), React Console and bundled Browser SDK; Helm chart; single-host Compose bundle |
 | **`@openrum/browser`** | [![npm](https://img.shields.io/npm/v/@openrum/browser?label=npm)](https://www.npmjs.com/package/@openrum/browser) | `browser-v*` | [npm](https://www.npmjs.com/package/@openrum/browser) · [Source](packages/browser-sdk) · [README](packages/browser-sdk/README.md) · [Docs](https://openrum.netlify.app/docs/sdk/browser/) | Lightweight Browser RUM SDK for errors, Web Vitals, APIs, logs and user analytics |
 | **`@openrum/sourcemap`** | [![npm](https://img.shields.io/npm/v/@openrum/sourcemap?label=npm)](https://www.npmjs.com/package/@openrum/sourcemap) | `sourcemap-v*` | [npm](https://www.npmjs.com/package/@openrum/sourcemap) · [Source](packages/sourcemap) · [README](packages/sourcemap/README.md) · [Docs](https://openrum.netlify.app/docs/sdk/source-maps/) | Source Map upload library and Vite plugin (`@openrum/sourcemap/vite`) |
 | **`@openrum/cli`** | [![npm](https://img.shields.io/npm/v/@openrum/cli?label=npm)](https://www.npmjs.com/package/@openrum/cli) | `cli-v*` | [npm](https://www.npmjs.com/package/@openrum/cli) · [Source](packages/cli) · [README](packages/cli/README.md) · [Docs](https://openrum.netlify.app/docs/reference/cli/) | `openrum` CLI for uploading Source Maps in CI and driving the local dev stack |
@@ -192,7 +233,7 @@ Inside a clone of this repository, `pnpm openrum <command>` runs the Go stack ma
 | `pnpm openrum reset-password --list-admins` | List instance owner/admin email addresses directly from PostgreSQL |
 | `pnpm openrum reset-password --email <email>` | Reset an account password directly in PostgreSQL and revoke all active sessions |
 
-In Docker Compose or Kubernetes deployments, run the same recovery command directly inside the API container: `/app/api reset-password --list-admins` or `/app/api reset-password --email <email>`.
+In a single-host Docker deployment, run the same recovery command inside the `openrum` container as `/app/openrum-server reset-password …`; on Kubernetes, run `/app/api reset-password …` in the `openrum-api` Deployment. See [members and accounts](https://openrum.netlify.app/docs/product/members-and-accounts/) for the full commands.
 
 ## License
 
