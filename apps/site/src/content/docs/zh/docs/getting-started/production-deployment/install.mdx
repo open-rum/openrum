@@ -120,7 +120,12 @@ import { Steps, Aside, LinkCard } from "@astrojs/starlight/components";
    - `className`：与你安装的 Ingress Controller 一致。
    - `image`：不写就使用与 Chart 版本配套的已发布镜像。
 
-   对象存储配置可先全部留空。更多选项见 [Helm values](/zh/docs/reference/helm-values/)。
+   如果打算在安装后的初始化向导中配置对象存储和 SMTP，本步可先留空（需在 `openrum-runtime` 中提供 `OPENRUM_MASTER_KEY`）。
+
+   安装前后常见可选配置的入口分工：
+
+   - **按需在安装前写入 `values.production.yaml` / `openrum-runtime`：** `OPENRUM_MASTER_KEY`（建议配置，用于启用控制台托管加密凭据）、部署级锁定的 `config.smtp` + `SMTP_PASSWORD` 或 `config.objectStorage`、`config.updateCheckEnabled: false`（离线集群）、`config.geoCountryHeader` + `config.geoTrustedProxies`（国家归属），以及 `config.storagePressure.guardEnabled: false`（托管 ClickHouse 无法读取 `system.disks` 时）。完整键位见 [Helm values](/zh/docs/reference/helm-values/) 与[配置参考](/zh/docs/reference/configuration/)。
+   - **安装后在浏览器初始化向导（`/setup/optional`）中配置（无对应 Helm values）：** 开放注册开关（默认关闭）、外部登录方式（Google、GitHub、多 OIDC、LDAP；本地密码始终保留）以及实例默认数据保存天数（原始事件 `14` 天 / 聚合指标 `90` 天 / Source Map `0`）。详见[首次使用与维护](/zh/docs/getting-started/production-deployment/first-run/)。
 
    **完成标志：** 示例地址均已替换，域名已解析到 Ingress，Secret 名称与上一步一致。
 

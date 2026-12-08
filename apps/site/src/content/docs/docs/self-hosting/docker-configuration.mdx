@@ -30,6 +30,17 @@ docker compose --env-file .env.production -f production.compose.yml config --qui
 
 Set both database passwords before the first start and treat them as fixed thereafter. Changing them later is a database operation, not just an edit to this file.
 
+## Settings configured in the setup wizard and Console
+
+Several common initialization options are **not** controlled by `.env.production` — they are configured in the browser setup wizard (`/setup/optional`) after creating the first administrator, or later under **System Settings**:
+
+| Setting | Default | Where to configure | Guide |
+| --- | --- | --- | --- |
+| **Open registration** | Closed (invite-only with approval) | Setup wizard step 3 or **System Settings → Authentication and access** (Instance Owner only; no env var; email sign-up also requires SMTP) | [Members and accounts](/docs/product/members-and-accounts/) |
+| **External login methods** (Google, GitHub, multiple OIDC, LDAP) | Local email + password only (always kept) | Setup wizard step 3 or **System Settings → Authentication and access** (requires `OPENRUM_MASTER_KEY`; no env var) | [Console authentication](/docs/self-hosting/authentication/) |
+| **Data retention days** | Raw events `14`d (`1`–`90`), aggregates `90`d (`1`–`730`), Source Maps `0` (kept with Release) | Setup wizard step 4 or **System Settings → Data lifecycle** (per-Project raw retention override in **Project settings → Data management**; see below to lock via Compose override) | [Data lifecycle](/docs/self-hosting/data-lifecycle/) |
+| **SMTP email & object storage** | Not configured | Setup wizard steps 1–2 / **System Settings** (recommended with `OPENRUM_MASTER_KEY`), **or** lock declaratively in `.env.production` below | [Email service](/docs/self-hosting/email/), [Object storage](/docs/self-hosting/object-storage-setup/) |
+
 ## Reverse proxy and networking
 
 | Variable                 | Default                               | Purpose                                                                                                                                                                                                               |

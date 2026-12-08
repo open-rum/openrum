@@ -17,7 +17,16 @@ import { Steps, CardGrid, LinkCard } from "@astrojs/starlight/components";
    1. 组织名称。
    2. 管理员姓名和工作邮箱。
    3. 密码（至少 8 个字符，须同时包含大写字母、小写字母和符号）与确认密码。
-   4. 点击“创建实例并继续”，进入可选系统配置向导（邮件服务、对象存储、认证与访问、数据生命周期），按需配置或直接跳过进入控制台。向导默认把邮件服务放在第一步，以便后续支持通过邮箱找回密码；如果环境变量或 Helm 配置中已经填好 SMTP，该步骤会自动跳过。
+   4. 点击“创建实例并继续”，进入 4 步**可选系统配置向导**（`/setup/optional`：邮件服务、对象存储、认证与访问、数据生命周期），按需配置或直接跳过进入控制台。向导默认把邮件服务放在第一步，以便后续支持通过邮箱找回密码；如果 Helm 配置中已经填好 SMTP，该步骤会自动跳过。
+
+   | 可选配置项 | 默认值 | 在哪里配置 | 何时需要配与详细指南 |
+   | --- | --- | --- | --- |
+   | **开放注册 / 邀请策略** | 关闭（仅受邀加入并由管理员审批） | 初始化向导第 3 步或 **系统设置 → 认证与访问**（仅 Instance Owner 可改；无 Helm value 或环境变量） | 需要允许成员在 `/register` 自助注册时开启；邮箱自主注册需先配置 SMTP，见[成员与账号](/zh/docs/product/members-and-accounts/)。 |
+   | **登录方式**（本地密码、Google、GitHub、多 OIDC、LDAP） | 仅本地邮箱 + 密码（始终保留） | 初始化向导第 3 步或 **系统设置 → 认证与访问**（需在 `openrum-runtime` 中配置 `OPENRUM_MASTER_KEY`；无 Helm value） | 需接入 Google、GitHub、企业多 OIDC 或 LDAP/LDAPS 目录登录时配置，见[控制台认证](/zh/docs/self-hosting/authentication/)。 |
+   | **数据保存天数**（原始事件、聚合指标、Source Map） | 原始事件 `14` 天（`1`–`90`）；聚合指标 `90` 天（`1`–`730`）；Source Map `0`（跟随 Release） | 初始化向导第 4 步或 **系统设置 → 数据生命周期**（各项目可在 **项目设置 → 数据管理** 覆盖原始事件保留天数；Chart 未暴露 `OPENRUM_DEFAULT_*` 锁定变量） | 按 ClickHouse 容量预算或合规周期调整保留期时配置，见[数据生命周期](/zh/docs/self-hosting/data-lifecycle/)。 |
+   | **出站邮件（SMTP）** | 未配置 | 初始化向导第 1 步或 **系统设置 → 邮件服务**（需 `OPENRUM_MASTER_KEY`）；或 Helm `config.smtp` + `SMTP_PASSWORD` Secret（优先且锁定，向导自动跳过） | 需要找回密码、邮件邀请成员、邮箱开放注册验证时配置，见[邮件服务](/zh/docs/self-hosting/email/)。 |
+   | **对象存储**（OSS / S3 / MinIO / R2） | 未配置 | 初始化向导第 2 步或 **系统设置 → 对象存储**（需 `OPENRUM_MASTER_KEY`）；或 Helm `config.objectStorage` + 运行时 Secret / IAM/RAM 角色（优先且锁定） | 需要上传 Source Map 还原压缩堆栈或上传自定义头像时配置，见[配置对象存储](/zh/docs/self-hosting/object-storage-setup/)。 |
+   | **启动前运行环境项**（可信代理、地理归属、离线集群、磁盘保护） | `updateCheckEnabled: true`、`storagePressure.guardEnabled: true` | `values.production.yaml` + `helm upgrade` | 调整 `config.ingestTrustedProxies`、`config.geoCountryHeader`、`config.updateCheckEnabled` 或 `config.storagePressure` 时，见 [Helm values](/zh/docs/reference/helm-values/) 与[配置参考](/zh/docs/reference/configuration/)。 |
 
    生产 Helm 部署不导入本地演示账号。首个管理员创建完成后，该入口永久关闭（后续请求返回 `409 ALREADY_INITIALIZED`）；以后使用创建的账号登录。如果提示已初始化，使用现有管理员账号，不要重复初始化。
 

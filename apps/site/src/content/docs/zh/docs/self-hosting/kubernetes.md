@@ -104,6 +104,12 @@ kubectl -n openrum logs -l app.kubernetes.io/component=migration --tail=-1
 
 `POST /api/v1/setup/bootstrap` 仅在数据库 `users` 表为空时开放，并通过 PostgreSQL 事务级咨询锁（advisory lock）串行化并发请求。一旦首个管理员创建完成，初始化入口便永久关闭，后续请求一律返回 `409 ALREADY_INITIALIZED`。
 
+提交 `/setup` 后会自动进入 4 步**可选系统配置向导**（`/setup/optional`），涵盖 SMTP 邮件、对象存储、认证与访问（开放注册及 Google、GitHub、多 OIDC、LDAP 外部登录）和默认数据保留期（原始事件 `14` 天 / 聚合指标 `90` 天 / Source Map `0`）。Helm 与控制台的分工如下：
+
+- **仅控制台配置（无 Helm values）：** 开放注册开关（默认关闭）、外部登录方式以及未锁定状态下的实例默认保留期调整（另支持按项目覆盖原始事件保留天数）。
+- **控制台或 Helm 二选一（`values.yaml` + Secret 优先并锁定只读）：** 出站 SMTP（`config.smtp`）与对象存储（`config.objectStorage`）。
+- **向导内保存凭据的前置条件：** 需在 `openrum-runtime` Secret 中提供 32 字节 Base64 的 `OPENRUM_MASTER_KEY`，向导才能加密保存 SMTP、对象存储与 OAuth/OIDC/LDAP 凭据。完整环境变量见[配置参考](/zh/docs/reference/configuration/)。
+
 ## Chart 会创建哪些资源
 
 | 资源 | 说明 |

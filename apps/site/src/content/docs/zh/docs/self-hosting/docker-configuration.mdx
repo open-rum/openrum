@@ -30,6 +30,17 @@ docker compose --env-file .env.production -f production.compose.yml config --qui
 
 两个数据库密码要在第一次启动前确定，之后视为固定。以后更换它们是数据库层面的操作，不是直接修改这个文件。
 
+## 在初始化向导与控制台中配置的常见项
+
+以下初始化阶段常见的可选配置**不通过 `.env.production` 设置**，而是在创建首位管理员后进入浏览器可选配置向导（`/setup/optional`）或日后在 **系统设置** 中配置：
+
+| 配置项 | 默认值 | 配置入口 | 详细指南 |
+| --- | --- | --- | --- |
+| **开放注册** | 关闭（仅受邀加入并由管理员审批） | 初始化向导第 3 步或 **系统设置 → 认证与访问**（仅 Instance Owner 可改；无环境变量；邮箱注册需先配置 SMTP） | [成员与账号](/zh/docs/product/members-and-accounts/) |
+| **外部登录方式**（Google、GitHub、多 OIDC、LDAP） | 仅本地邮箱 + 密码（始终保留） | 初始化向导第 3 步或 **系统设置 → 认证与访问**（依赖 `OPENRUM_MASTER_KEY`；无环境变量） | [控制台认证](/zh/docs/self-hosting/authentication/) |
+| **数据保存天数** | 原始事件 `14` 天（`1`–`90`）、聚合指标 `90` 天（`1`–`730`）、Source Map `0`（跟随 Release） | 初始化向导第 4 步或 **系统设置 → 数据生命周期**（各项目可在 **项目设置 → 数据管理** 覆盖原始事件保留天数；如需环境变量锁定见文末说明） | [数据生命周期](/zh/docs/self-hosting/data-lifecycle/) |
+| **SMTP 邮件与对象存储** | 未配置 | 初始化向导第 1–2 步或 **系统设置**（有 `OPENRUM_MASTER_KEY` 时推荐），**或**在下方 `.env.production` 中声明式锁定 | [邮件服务](/zh/docs/self-hosting/email/)、[配置对象存储](/zh/docs/self-hosting/object-storage-setup/) |
+
 ## 反向代理与网络
 
 | 变量                     | 默认值                                | 作用                                                                                                                                                                       |

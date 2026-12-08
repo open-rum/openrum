@@ -123,7 +123,12 @@ Complete [Deployment preparation](/docs/getting-started/production-deployment/) 
    - `className`: your installed Ingress controller.
    - `image`: leave it out to use the published image that matches the chart version.
 
-   Leave object-storage fields empty initially. See [Helm values](/docs/reference/helm-values/) for more options.
+   Leave object-storage and SMTP fields empty initially if you plan to configure them in the setup wizard (which requires `OPENRUM_MASTER_KEY` in `openrum-runtime`).
+
+   Common optional settings to decide before or right after install:
+
+   - **Set in `values.production.yaml` / `openrum-runtime` before install when needed:** `OPENRUM_MASTER_KEY` (recommended so Console-managed secrets work), deployment-locked `config.smtp` + `SMTP_PASSWORD` or `config.objectStorage`, `config.updateCheckEnabled: false` (air-gapped clusters), `config.geoCountryHeader` + `config.geoTrustedProxies` (country attribution), and `config.storagePressure.guardEnabled: false` (managed ClickHouse where `system.disks` is restricted). See [Helm values](/docs/reference/helm-values/) and [Configuration reference](/docs/reference/configuration/).
+   - **Configured in the browser setup wizard (`/setup/optional`) after install (not Helm values):** open registration (default closed), external login methods (Google, GitHub, multiple OIDC, LDAP; local password stays enabled), and instance default data retention days (raw `14`d / aggregate `90`d / Source Map `0`). See [First use and maintenance](/docs/getting-started/production-deployment/first-run/).
 
    **Success:** Every placeholder is replaced, DNS points to the Ingress, and the Secret names match the previous step.
 
