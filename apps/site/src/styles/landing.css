@@ -4471,6 +4471,19 @@ html[data-landing-palette] body {
   .lp-actions .lp-button {
     width: 100%;
   }
+  /* The hero's single call to action keeps its own width instead of spanning the screen. */
+  .lp-hero .lp-actions {
+    align-items: center;
+    margin-top: 40px;
+  }
+  .lp-hero .lp-actions .lp-hero-cta {
+    width: auto;
+    height: 46px;
+    min-width: 156px;
+    padding: 0 22px 0 26px;
+    gap: 8px;
+    font-size: 15px;
+  }
   .lp-make .lp-actions {
     width: 100%;
   }
