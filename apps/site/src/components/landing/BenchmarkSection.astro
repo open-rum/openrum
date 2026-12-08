@@ -18,10 +18,6 @@ const cpus = report.docker.vcpus; // cspell:disable-line
 const shape = `${cpus}C${Math.round(report.docker.ramBytes / GiB)}G`;
 const zeroCap = report.highestPassingTargetEPSWithZeroFirstBacklog;
 const first = report.tiers[0];
-const flush = first.configuration.processEnvironment.OPENRUM_CONSUMER_FLUSH_INTERVAL.replace(
-  /(\d)ms$/,
-  "$1 ms",
-);
 const noOOM = report.tiers.every((tier) => tier.oomKilledContainers.length === 0);
 const bytesPerEvent =
   report.tiers.reduce((sum, t) => sum + t.ingest.summary.metrics.data_sent.count / t.accepted, 0) /
@@ -30,7 +26,7 @@ const bytesPerEvent =
 const copy = zh
   ? {
       title: "性能基准",
-      lead: `单机模式 · 统一应用容器，${shape} 全程 0 丢数，`,
+      lead: `${zeroCap.toLocaleString("en-US")} 事件/秒持续写入，单机 ${shape} 游刃有余：零积压、零丢数。`,
       more: "查看完整基准测试",
       tabsLabel: "压测档位",
       status: ["轻松", "零积压", "近稳态", "洪峰"],
@@ -64,15 +60,11 @@ const copy = zh
       mean: "均值",
       peak: "峰值",
       cpuTitle: "容器 CPU 均值 / 峰值",
-      note: [
-        `${report.hostChip} · Docker ${cpus} vCPU / ${ramGiB} GiB`,
-        `flush ${flush} · 每档 ${first.durationSeconds} s`,
-        `合成负载，非生产认证 · ${report.date}`,
-      ],
+      note: `仅在本地开发机测试（${report.hostChip}，Docker 分配 ${shape}），合成负载，不代表生产环境性能承诺。`,
     }
   : {
       title: "Benchmarks",
-      lead: `Single-host · unified app container, ${shape} with zero events lost throughout.`,
+      lead: `${zeroCap.toLocaleString("en-US")} events/s of sustained ingest on one ${cpus}-core, ${Math.round(report.docker.ramBytes / GiB)} GB host, with room to spare: zero backlog, zero loss.`,
       more: "See the full benchmark",
       tabsLabel: "Load tier",
       status: ["Easy", "Zero backlog", "Near-steady", "Surge"],
@@ -106,11 +98,7 @@ const copy = zh
       mean: "Avg",
       peak: "Peak",
       cpuTitle: "Container CPU avg / peak",
-      note: [
-        `${report.hostChip} · Docker ${cpus} vCPU / ${ramGiB} GiB`,
-        `flush ${flush} · ${first.durationSeconds} s per tier`,
-        `Synthetic load, not a production certification · ${report.date}`,
-      ],
+      note: `Tested only on a local dev machine (${report.hostChip}, ${cpus} vCPU / ${Math.round(report.docker.ramBytes / GiB)} GB allocated to Docker) with synthetic load; not a production performance guarantee.`,
     };
 
 const tierNames = report.tiers.map((t) => `${t.targetEPS / 1000}k`).join(zh ? "、" : ", ");
@@ -423,7 +411,7 @@ const scale = [0, 0.25, 0.5, 0.75, 1].map((f) => `${Math.round(cpuMax * f)}%`);
     </div>
 
     <p class="lp-footnote lp-bench-note">
-      {copy.note.map((line) => <span>{line}</span>)}
+      {copy.note}
     </p>
   </div>
 </section>

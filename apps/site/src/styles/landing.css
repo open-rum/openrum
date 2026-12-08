@@ -3056,11 +3056,6 @@ html[data-landing-palette] body {
   margin: 24px auto 0;
   font-variant-numeric: tabular-nums;
 }
-.lp-bench-note span + span::before {
-  content: "·";
-  margin-right: 14px;
-  color: var(--lp-line);
-}
 
 @media (prefers-reduced-motion: reduce) {
   .lp-bench-chip,
@@ -3195,11 +3190,7 @@ html[data-landing-palette] body {
   .lp-bench-legend-list .lp-bench-mean {
     font-size: 10.5px;
   }
-  .lp-bench-note span + span::before {
-    content: none;
-  }
   .lp-bench-note {
-    gap: 2px 12px;
     font-size: 12px;
   }
 }
