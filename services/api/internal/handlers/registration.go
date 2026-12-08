@@ -46,14 +46,15 @@ type registrationStore interface {
 // registration, confirms the address with a mailed link, and lets administrators open or
 // close registration.
 type RegistrationHandler struct {
-	store         registrationStore
-	sessions      *auth.SessionManager
-	mail          registrationMailer
-	members       adminOverviewRoles
-	redis         redis.UniversalClient
-	publicBaseURL *url.URL
-	secureCookie  bool
-	logger        zerolog.Logger
+	store          registrationStore
+	sessions       *auth.SessionManager
+	mail           registrationMailer
+	members        adminOverviewRoles
+	redis          redis.UniversalClient
+	publicBaseURL  *url.URL
+	secureCookie   bool
+	deploymentOpen *bool
+	logger         zerolog.Logger
 }
 
 func NewRegistrationHandler(
@@ -72,6 +73,28 @@ func NewRegistrationHandler(
 	}
 }
 
+// SetDeploymentOpen locks the registration policy to a deployment-provided value.
+func (handler *RegistrationHandler) SetDeploymentOpen(open *bool) {
+	if open == nil {
+		handler.deploymentOpen = nil
+		return
+	}
+	value := *open
+	handler.deploymentOpen = &value
+}
+
+// Open reports whether registration is currently open, respecting deployment overrides.
+func (handler *RegistrationHandler) Open(ctx context.Context) (bool, error) {
+	if handler.deploymentOpen != nil {
+		return *handler.deploymentOpen, nil
+	}
+	policy, err := handler.store.Policy(ctx)
+	if err != nil {
+		return false, err
+	}
+	return policy.Open, nil
+}
+
 type registrationStatus struct {
 	// Open is whether anyone may create an account without an invitation.
 	Open bool `json:"open"`
@@ -81,7 +104,7 @@ type registrationStatus struct {
 }
 
 func (handler *RegistrationHandler) status(ctx context.Context) (registrationStatus, error) {
-	policy, err := handler.store.Policy(ctx)
+	open, err := handler.Open(ctx)
 	if err != nil {
 		return registrationStatus{}, err
 	}
@@ -91,7 +114,7 @@ func (handler *RegistrationHandler) status(ctx context.Context) (registrationSta
 		handler.logger.Error().Err(err).Msg("read mail configuration for registration")
 		configured = false
 	}
-	return registrationStatus{Open: policy.Open, Email: policy.Open && configured}, nil
+	return registrationStatus{Open: open, Email: open && configured}, nil
 }
 
 // Status tells the login and registration pages which sign-up methods to offer.
@@ -308,12 +331,23 @@ func (handler *RegistrationHandler) AdminGet(writer http.ResponseWriter, request
 	}
 	configured, _ := handler.mail.Configured(request.Context())
 	var updatedAt *string
-	if policy.UpdatedAt != nil {
+	source := "default"
+	locked := false
+	if handler.deploymentOpen != nil {
+		source = "deployment"
+		locked = true
+	} else if policy.UpdatedAt != nil {
+		source = "managed"
 		formatted := policy.UpdatedAt.UTC().Format(timeFormat)
 		updatedAt = &formatted
 	}
 	writeJSON(writer, http.StatusOK, map[string]any{
-		"open": policy.Open, "emailEnabled": status.Email, "mailConfigured": configured, "updatedAt": updatedAt,
+		"open":           status.Open,
+		"emailEnabled":   status.Email,
+		"mailConfigured": configured,
+		"source":         source,
+		"locked":         locked,
+		"updatedAt":      updatedAt,
 	})
 }
 
@@ -329,6 +363,10 @@ func (handler *RegistrationHandler) AdminPut(writer http.ResponseWriter, request
 		return
 	}
 	if !requireAdminElevation(writer, request, principal, handler.sessions, handler.logger) {
+		return
+	}
+	if handler.deploymentOpen != nil {
+		httpx.WriteError(writer, request, http.StatusConflict, "REGISTRATION_LOCKED_BY_DEPLOYMENT", "Registration policy is managed by OPENRUM_AUTH_ALLOW_SIGNUP; change it in deployment settings.")
 		return
 	}
 	var payload registrationPolicyRequest

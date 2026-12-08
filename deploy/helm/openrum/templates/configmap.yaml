@@ -37,6 +37,24 @@ data:
   SMTP_SECURITY: {{ .Values.config.smtp.security | quote }}
   SMTP_USERNAME: {{ .Values.config.smtp.username | quote }}
   SMTP_FROM: {{ .Values.config.smtp.from | quote }}
+  OPENRUM_AUTH_ALLOW_SIGNUP: {{ .Values.config.auth.allowSignup | quote }}
+  OPENRUM_AUTH_GOOGLE_CLIENT_ID: {{ .Values.config.auth.google.clientId | quote }}
+  OPENRUM_AUTH_GOOGLE_LABEL: {{ .Values.config.auth.google.label | quote }}
+  OPENRUM_AUTH_GITHUB_CLIENT_ID: {{ .Values.config.auth.github.clientId | quote }}
+  OPENRUM_AUTH_GITHUB_LABEL: {{ .Values.config.auth.github.label | quote }}
+  OPENRUM_AUTH_LDAP_URL: {{ .Values.config.auth.ldap.url | quote }}
+  OPENRUM_AUTH_LDAP_BASE_DN: {{ .Values.config.auth.ldap.baseDn | quote }}
+  OPENRUM_AUTH_LDAP_BIND_DN: {{ .Values.config.auth.ldap.bindDn | quote }}
+  OPENRUM_AUTH_LDAP_LABEL: {{ .Values.config.auth.ldap.label | quote }}
+  OPENRUM_AUTH_LDAP_USER_FILTER: {{ .Values.config.auth.ldap.userFilter | quote }}
+  OPENRUM_AUTH_LDAP_ID_ATTRIBUTE: {{ .Values.config.auth.ldap.idAttribute | quote }}
+  OPENRUM_AUTH_LDAP_EMAIL_ATTRIBUTE: {{ .Values.config.auth.ldap.emailAttribute | quote }}
+  OPENRUM_AUTH_LDAP_NAME_ATTRIBUTE: {{ .Values.config.auth.ldap.nameAttribute | quote }}
+  OPENRUM_AUTH_LDAP_CA_CERT: {{ .Values.config.auth.ldap.caCert | quote }}
+  OPENRUM_AUTH_OIDC_ID: {{ .Values.config.auth.oidc.id | quote }}
+  OPENRUM_AUTH_OIDC_LABEL: {{ .Values.config.auth.oidc.label | quote }}
+  OPENRUM_AUTH_OIDC_ISSUER_URL: {{ .Values.config.auth.oidc.issuerUrl | quote }}
+  OPENRUM_AUTH_OIDC_CLIENT_ID: {{ .Values.config.auth.oidc.clientId | quote }}
   {{- if not (kindIs "invalid" .Values.config.managedSecrets.enabled) }}
   OPENRUM_ALLOW_MANAGED_SECRETS: {{ .Values.config.managedSecrets.enabled | quote }}
   {{- end }}

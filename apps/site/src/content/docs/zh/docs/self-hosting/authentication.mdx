@@ -6,9 +6,19 @@ appliesTo: Alpha
 
 import { Aside, Steps } from "@astrojs/starlight/components";
 
-邮箱与 OpenRUM 密码登录始终可用。Instance Owner 可以添加 Google、GitHub、飞书 / Lark、钉钉、企业微信、多个 OpenID Connect（OIDC）提供者，以及直连 LDAP。登录页只展示已启用且完整配置的方式。
+邮箱与 OpenRUM 密码登录始终可用。Instance Owner 可以添加 Google、GitHub、飞书 / Lark、钉钉、企业微信、多个 OpenID Connect（OIDC）提供者以及直连 LDAP——既可以在控制台配置（需 `OPENRUM_MASTER_KEY`），也可以通过 `OPENRUM_AUTH_*` 环境变量或 Helm values 声明式预配置。登录页只展示已启用且完整配置的方式。
 
 各提供者的配置和用户登录步骤见[登录指南](/zh/docs/getting-started/sign-in/)。
+
+## 通过环境变量或 Helm 预配置（可选）
+
+你可以直接在 `.env.production` 或 Helm values / 运行时 Secret 中预配置开放注册开关（`OPENRUM_AUTH_ALLOW_SIGNUP`）以及外部登录提供者（`OPENRUM_AUTH_GOOGLE_*`、`OPENRUM_AUTH_GITHUB_*`、`OPENRUM_AUTH_LDAP_*`、`OPENRUM_AUTH_OIDC_*` 与 `OPENRUM_AUTH_OIDC_PROVIDERS`），无需开启 `OPENRUM_MASTER_KEY`：
+
+- **首次初始化边界：** `/setup` 仍会先创建本地邮箱与密码的 Instance Owner 管理员作为兜底账号。初始化完成后，登录页会立刻展示所有通过环境变量启用的外部登录方式，开放注册状态也立即按 `OPENRUM_AUTH_ALLOW_SIGNUP` 生效。
+- **控制台只读锁定：** 由部署环境变量控制的登录提供者或开放注册开关优先级高于控制台保存的配置，并在**系统设置 → 认证与访问**中显示为只读（Instance Owner 仍可执行测试连接）。
+- **密钥安全：** Client Secret、`OPENRUM_AUTH_LDAP_BIND_PASSWORD` 以及包含密钥的 `OPENRUM_AUTH_OIDC_PROVIDERS` 必须存放在 `.env.production`（`chmod 600`）或 Kubernetes 运行时 Secret 中，不要提交到版本控制。完整变量清单见[配置参考](/zh/docs/reference/configuration/)与 [Helm values 参考](/zh/docs/reference/helm-values/)。
+
+## 在控制台中配置
 
 <Steps>
 

@@ -29,6 +29,9 @@ export type AdminAuthProvider = AuthMethod & {
   configured: boolean;
   version: number;
   settings: ProviderSettings;
+  source?: "managed" | "deployment";
+  locked?: boolean;
+  managedOverridden?: boolean;
 };
 
 export type AdminAuthentication = {

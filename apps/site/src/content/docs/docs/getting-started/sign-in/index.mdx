@@ -60,7 +60,9 @@ If registration is open, a first-time external user receives an approved account
 **Matching email addresses do not merge accounts.** If you already have an OpenRUM account, sign in with your current method, open **Account → Connected sign-in methods**, and connect the new identity there before using its login button. You can disconnect an identity while another working sign-in method remains.
 
 <Aside type="note" title="For Instance Owners">
-  External methods require encrypted secret storage and provider-specific configuration. Keep the
-  local Owner password available for recovery. See the [Console authentication deployment
-  guide](/docs/self-hosting/authentication/) for the shared prerequisites.
+  External methods can be configured either in the Console (requiring `OPENRUM_MASTER_KEY`) or
+  declaratively via `OPENRUM_AUTH_*` environment variables and Helm values (with no master key
+  required; shown read-only in the Console). Open registration can also be locked with
+  `OPENRUM_AUTH_ALLOW_SIGNUP`. Keep the local Owner password available for recovery. See the
+  [Console authentication deployment guide](/docs/self-hosting/authentication/) for full details.
 </Aside>

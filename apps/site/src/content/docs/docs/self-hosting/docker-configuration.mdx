@@ -32,12 +32,12 @@ Set both database passwords before the first start and treat them as fixed there
 
 ## Settings configured in the setup wizard and Console
 
-Several common initialization options are **not** controlled by `.env.production` — they are configured in the browser setup wizard (`/setup/optional`) after creating the first administrator, or later under **System Settings**:
+The following initialization options can be configured in the browser setup wizard (`/setup/optional`) after creating the first administrator or later under **System Settings** (and can also be locked declaratively in `.env.production` where noted below):
 
 | Setting | Default | Where to configure | Guide |
 | --- | --- | --- | --- |
-| **Open registration** | Closed (invite-only with approval) | Setup wizard step 3 or **System Settings → Authentication and access** (Instance Owner only; no env var; email sign-up also requires SMTP) | [Members and accounts](/docs/product/members-and-accounts/) |
-| **External login methods** (Google, GitHub, multiple OIDC, LDAP) | Local email + password only (always kept) | Setup wizard step 3 or **System Settings → Authentication and access** (requires `OPENRUM_MASTER_KEY`; no env var) | [Console authentication](/docs/self-hosting/authentication/) |
+| **Open registration** | Closed (invite-only with approval) | Setup wizard step 3 or **System Settings → Authentication and access** (Instance Owner only; email sign-up also requires SMTP), **or** lock via `OPENRUM_AUTH_ALLOW_SIGNUP` in `.env.production` below | [Members and accounts](/docs/product/members-and-accounts/) |
+| **External login methods** (Google, GitHub, Feishu / Lark, DingTalk, WeCom, multiple OIDC, LDAP) | Local email + password only (always kept) | Setup wizard step 3 or **System Settings → Authentication and access** (requires `OPENRUM_MASTER_KEY`), **or** pre-configure and lock via `OPENRUM_AUTH_*` in `.env.production` below | [Console authentication](/docs/self-hosting/authentication/) |
 | **Data retention days** | Raw events `14`d (`1`–`90`), aggregates `90`d (`1`–`730`), Source Maps `0` (kept with Release) | Setup wizard step 4 or **System Settings → Data lifecycle** (per-Project raw retention override in **Project settings → Data management**; see below to lock via Compose override) | [Data lifecycle](/docs/self-hosting/data-lifecycle/) |
 | **SMTP email & object storage** | Not configured | Setup wizard steps 1–2 / **System Settings** (recommended with `OPENRUM_MASTER_KEY`), **or** lock declaratively in `.env.production` below | [Email service](/docs/self-hosting/email/), [Object storage](/docs/self-hosting/object-storage-setup/) |
 
@@ -125,6 +125,19 @@ When `OPENRUM_MASTER_KEY` is set, you can configure SMTP directly in the Console
 | `SMTP_USERNAME` | empty        | SMTP authentication username.                                                                                           |
 | `SMTP_PASSWORD` | empty        | SMTP authentication password or app-specific password.                                                                  |
 | `SMTP_FROM`     | empty        | Sender address, for example `OpenRUM <noreply@example.com>`.                                                            |
+
+## Deployment-managed authentication and signup (optional)
+
+Leave these empty to keep local email-and-password sign-in by default and manage providers in the Console (**System Settings → Authentication and access**). Any provider or open-registration switch configured here takes effect as soon as first-run `/setup` finishes and appears read-only in the Console. See [Console authentication](/docs/self-hosting/authentication/) for callback URLs and directory details.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `OPENRUM_AUTH_ALLOW_SIGNUP` | empty | `true` or `false` to lock open registration from `.env.production`. Leave empty to manage it in the Console. |
+| `OPENRUM_AUTH_GOOGLE_CLIENT_ID`, `OPENRUM_AUTH_GOOGLE_CLIENT_SECRET`, `OPENRUM_AUTH_GOOGLE_LABEL` | empty (`Google`) | Pre-configure and lock Google OAuth sign-in. |
+| `OPENRUM_AUTH_GITHUB_CLIENT_ID`, `OPENRUM_AUTH_GITHUB_CLIENT_SECRET`, `OPENRUM_AUTH_GITHUB_LABEL` | empty (`GitHub`) | Pre-configure and lock GitHub OAuth sign-in. |
+| `OPENRUM_AUTH_LDAP_URL`, `OPENRUM_AUTH_LDAP_BASE_DN`, `OPENRUM_AUTH_LDAP_BIND_DN`, `OPENRUM_AUTH_LDAP_BIND_PASSWORD` | empty | Pre-configure and lock LDAP / Active Directory / LLDAP sign-in (`ldaps://` or `ldap://` with StartTLS). Optional overrides: `OPENRUM_AUTH_LDAP_LABEL`, `OPENRUM_AUTH_LDAP_USER_FILTER`, `OPENRUM_AUTH_LDAP_ID_ATTRIBUTE`, `OPENRUM_AUTH_LDAP_EMAIL_ATTRIBUTE`, `OPENRUM_AUTH_LDAP_NAME_ATTRIBUTE`, `OPENRUM_AUTH_LDAP_CA_CERT`. |
+| `OPENRUM_AUTH_OIDC_ISSUER_URL`, `OPENRUM_AUTH_OIDC_CLIENT_ID`, `OPENRUM_AUTH_OIDC_CLIENT_SECRET` | empty | Pre-configure and lock a single generic OIDC provider (optional `OPENRUM_AUTH_OIDC_ID`, `OPENRUM_AUTH_OIDC_LABEL`). |
+| `OPENRUM_AUTH_OIDC_PROVIDERS` | empty | Optional JSON array of multiple OIDC providers (`[{id, label, issuerUrl, clientId, clientSecret}]`). |
 
 ## Managed credentials overrides (optional)
 

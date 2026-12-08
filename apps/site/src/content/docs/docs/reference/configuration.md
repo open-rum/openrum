@@ -98,6 +98,36 @@ Optional outgoing mail for invitations, password resets, open-registration verif
 | `SMTP_PASSWORD` | No | empty | Password or app-specific SMTP password. Keep it in the runtime Secret, never in a values file. |
 | `SMTP_FROM` | With `SMTP_HOST` | — | Sender address, for example `no-reply@example.com` or `OpenRUM <no-reply@example.com>`. Use a domain you control and configure SPF and DKIM for it. |
 
+## Authentication and open registration
+
+Optional deployment-managed open registration and external sign-in providers (Google, GitHub, LDAP and OIDC). Leave them empty to configure sign-in in the Console (**System Settings → Authentication**). First-run setup still creates the local Instance Owner account; any provider or signup setting configured here takes precedence immediately and appears read-only in the Console.
+
+| Variable | Required | Default | Description |
+| --- | --- | --- | --- |
+| `OPENRUM_AUTH_ALLOW_SIGNUP` | No | empty | Optional `true` or `false` to lock open registration from the deployment. Leave empty to manage it in the Console (closed by default). |
+| `OPENRUM_AUTH_GOOGLE_CLIENT_ID` | No | empty | Google OAuth Client ID. Setting it enables and locks the `google` provider in the Console. |
+| `OPENRUM_AUTH_GOOGLE_CLIENT_SECRET` | When `OPENRUM_AUTH_GOOGLE_CLIENT_ID` is set | empty | Google OAuth Client Secret. Keep it in a runtime Secret. |
+| `OPENRUM_AUTH_GOOGLE_LABEL` | No | `Google` | Display label for the deployment-managed Google sign-in button. |
+| `OPENRUM_AUTH_GITHUB_CLIENT_ID` | No | empty | GitHub OAuth Client ID. Setting it enables and locks the `github` provider in the Console. |
+| `OPENRUM_AUTH_GITHUB_CLIENT_SECRET` | When `OPENRUM_AUTH_GITHUB_CLIENT_ID` is set | empty | GitHub OAuth Client Secret. Keep it in a runtime Secret. |
+| `OPENRUM_AUTH_GITHUB_LABEL` | No | `GitHub` | Display label for the deployment-managed GitHub sign-in button. |
+| `OPENRUM_AUTH_LDAP_URL` | No | empty | LDAP server URL (`ldaps://host:636` or `ldap://host:389` upgraded via StartTLS). Setting it enables and locks the `ldap` provider. |
+| `OPENRUM_AUTH_LDAP_BASE_DN` | When `OPENRUM_AUTH_LDAP_URL` is set | empty | LDAP search base DN, for example `dc=example,dc=com`. |
+| `OPENRUM_AUTH_LDAP_BIND_DN` | When `OPENRUM_AUTH_LDAP_URL` is set | empty | Read-only LDAP bind DN used to search for users. |
+| `OPENRUM_AUTH_LDAP_BIND_PASSWORD` | When `OPENRUM_AUTH_LDAP_URL` is set | empty | Password for `OPENRUM_AUTH_LDAP_BIND_DN`. Keep it in a runtime Secret. |
+| `OPENRUM_AUTH_LDAP_LABEL` | No | `LDAP` | Display label for the deployment-managed LDAP sign-in option. |
+| `OPENRUM_AUTH_LDAP_USER_FILTER` | No | `(uid={username})` | LDAP search filter containing `{username}`. |
+| `OPENRUM_AUTH_LDAP_ID_ATTRIBUTE` | No | `entryUUID` | Stable directory attribute used as the user's immutable subject (for example `entryUUID`, `objectGUID` or `uid`). |
+| `OPENRUM_AUTH_LDAP_EMAIL_ATTRIBUTE` | No | `mail` | Directory attribute holding the user's email address. |
+| `OPENRUM_AUTH_LDAP_NAME_ATTRIBUTE` | No | `displayName` | Optional directory attribute holding the user's display name. |
+| `OPENRUM_AUTH_LDAP_CA_CERT` | No | empty | Optional PEM-encoded CA certificate trusted when verifying the LDAP server certificate. |
+| `OPENRUM_AUTH_OIDC_ID` | No | `oidc` | Provider ID for the single flat OIDC configuration (lowercase letters, digits and hyphens). |
+| `OPENRUM_AUTH_OIDC_LABEL` | No | `OIDC` | Display label for the single flat OIDC provider. |
+| `OPENRUM_AUTH_OIDC_ISSUER_URL` | No | empty | HTTPS issuer URL for a single generic OIDC provider. Setting it enables and locks that provider. |
+| `OPENRUM_AUTH_OIDC_CLIENT_ID` | When `OPENRUM_AUTH_OIDC_ISSUER_URL` is set | empty | Client ID for the single flat OIDC provider. |
+| `OPENRUM_AUTH_OIDC_CLIENT_SECRET` | When `OPENRUM_AUTH_OIDC_ISSUER_URL` is set | empty | Client Secret for the single flat OIDC provider. Keep it in a runtime Secret. |
+| `OPENRUM_AUTH_OIDC_PROVIDERS` | No | empty | Optional JSON array of multiple generic OIDC providers (`[{id, label, issuerUrl, clientId, clientSecret}]`). Contains secrets, so keep it in a runtime Secret. |
+
 ## Object storage
 
 Optional. Needed for Source Maps and uploaded profile pictures. The `OSS_*` variables are older names for the same settings and apply when the provider is `oss`.

@@ -150,11 +150,11 @@ export function AuthenticationSection() {
     },
   });
 
-  const canEdit =
-    session.data?.instanceRole === "instance_owner" && query.data?.managedSecretsAvailable;
-  const currentProvider = draft.existing
-    ? query.data?.providers.find((provider) => provider.id === draft.id)
-    : undefined;
+  const isOwner = session.data?.instanceRole === "instance_owner";
+  const currentProvider = query.data?.providers.find((provider) => provider.id === draft.id);
+  const isLocked = Boolean(currentProvider?.locked || currentProvider?.source === "deployment");
+  const canEdit = isOwner && Boolean(query.data?.managedSecretsAvailable) && !isLocked;
+  const canTest = isOwner && draft.existing && Boolean(currentProvider?.configured);
   const publicBaseUrl = query.data?.publicBaseUrl ?? window.location.origin;
   const callbackUrl = `${publicBaseUrl.replace(/\/$/, "")}/api/v1/auth/providers/${draft.id ? encodeURIComponent(draft.id) : "<provider-id>"}/callback`;
   const isWorkplace =
@@ -176,11 +176,12 @@ export function AuthenticationSection() {
           <AlertTitle>需要启用加密托管</AlertTitle>
           <AlertDescription>
             可以选择卡片查看配置项。部署时设置 32 字节 Base64 的 OPENRUM_MASTER_KEY，重启 API
-            后即可保存并启用外部登录。
+            后即可在控制台保存并启用外部登录；也可以直接通过 <code>OPENRUM_AUTH_*</code>{" "}
+            环境变量预配置，无需启用托管。
           </AlertDescription>
         </Alert>
       ) : null}
-      <RegistrationPolicyCard canEdit={session.data?.instanceRole === "instance_owner"} />
+      <RegistrationPolicyCard canEdit={isOwner} />
       <section
         className="card card-border bg-base-100 p-6"
         aria-labelledby="provider-choices-title"
@@ -256,26 +257,48 @@ export function AuthenticationSection() {
                     "border-[var(--ds-selection-border)] bg-[var(--ds-selection)]",
                 )}
               >
-                <span>{provider.label}</span>
-                <StatusPill
-                  status={
-                    provider.enabled
-                      ? { tone: "enabled", label: "已启用" }
-                      : { tone: "configured", label: "已停用" }
-                  }
-                />
+                <span className="truncate">{provider.label}</span>
+                <span className="flex shrink-0 items-center gap-1.5">
+                  {provider.locked || provider.source === "deployment" ? (
+                    <Badge variant="secondary">环境变量</Badge>
+                  ) : null}
+                  <StatusPill
+                    status={
+                      provider.enabled
+                        ? { tone: "enabled", label: "已启用" }
+                        : { tone: "configured", label: "已停用" }
+                    }
+                  />
+                </span>
               </button>
             ))}
           </div>
         </section>
 
         <section className="card card-border bg-base-100 p-6" aria-labelledby="provider-form-title">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <KeyRoundIcon className="size-5 text-primary" />
             <h2 id="provider-form-title" className="text-base font-semibold">
               配置登录方式
             </h2>
+            {isLocked ? <Badge variant="secondary">环境变量管理</Badge> : null}
           </div>
+          {isLocked ? (
+            <Alert className="mt-4">
+              <AlertTitle>由部署环境配置（只读）</AlertTitle>
+              <AlertDescription>
+                该登录方式通过部署环境变量预配置，控制台只读，无法在此修改或停用。如需变更，请更新部署配置并重启服务。
+              </AlertDescription>
+            </Alert>
+          ) : null}
+          {currentProvider?.managedOverridden ? (
+            <Alert variant="warning" className="mt-4">
+              <AlertTitle>控制台里保存的配置目前没有生效</AlertTitle>
+              <AlertDescription>
+                部署环境变量优先级更高。移除对应的部署环境变量后，控制台保存的配置会重新生效。
+              </AlertDescription>
+            </Alert>
+          ) : null}
           {query.error ? (
             <p className="mt-4 text-sm text-destructive" role="alert">
               无法读取认证配置，请检查 API。
@@ -353,7 +376,13 @@ export function AuthenticationSection() {
                 value={draft.secret}
                 disabled={!canEdit}
                 required={!currentProvider?.configured}
-                placeholder={currentProvider?.configured ? "留空以保留现有密钥" : "输入密钥"}
+                placeholder={
+                  isLocked
+                    ? "已通过部署环境变量设置"
+                    : currentProvider?.configured
+                      ? "留空以保留现有密钥"
+                      : "输入密钥"
+                }
                 onChange={(event) =>
                   setDraft((current) => ({ ...current, secret: event.target.value }))
                 }
@@ -378,15 +407,23 @@ export function AuthenticationSection() {
             ) : null}
             {save.error || disable.error || test.error ? (
               <p className="text-sm text-destructive" role="alert">
-                操作失败，请检查配置与当前密码后重试。
+                {test.error instanceof Error && test.error.message
+                  ? test.error.message
+                  : save.error instanceof Error && save.error.message
+                    ? save.error.message
+                    : disable.error instanceof Error && disable.error.message
+                      ? disable.error.message
+                      : "操作失败，请检查配置与当前密码后重试。"}
               </p>
             ) : null}
-            {canEdit ? (
+            {canEdit || canTest ? (
               <div className="flex flex-wrap gap-2">
-                <Button type="submit" disabled={save.isPending || !draft.id}>
-                  保存配置
-                </Button>
-                {draft.existing ? (
+                {canEdit ? (
+                  <Button type="submit" disabled={save.isPending || !draft.id}>
+                    保存配置
+                  </Button>
+                ) : null}
+                {canEdit && draft.existing ? (
                   <Button
                     type="button"
                     variant="outline"
@@ -396,7 +433,7 @@ export function AuthenticationSection() {
                     停用
                   </Button>
                 ) : null}
-                {draft.existing && isWorkplace ? (
+                {isOwner && Boolean(query.data?.managedSecretsAvailable) && draft.existing && isWorkplace ? (
                   <Button
                     type="button"
                     variant="outline"
@@ -408,11 +445,11 @@ export function AuthenticationSection() {
                     新建此类型的配置
                   </Button>
                 ) : null}
-                {draft.existing ? (
+                {canTest ? (
                   <Button
                     type="button"
                     variant="outline"
-                    disabled={!currentProvider?.configured || test.isPending}
+                    disabled={test.isPending}
                     onClick={() => setAction("test")}
                   >
                     测试连接

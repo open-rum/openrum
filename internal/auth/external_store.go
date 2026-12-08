@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/mail"
 	"regexp"
+	"sort"
 	"strings"
 
 	openrumcrypto "openrum/internal/crypto"
@@ -25,7 +26,13 @@ var (
 	// the first time. Nothing has been created; the caller asks the person for one.
 	ErrEmailRequired   = errors.New("an email address is required to finish signing up")
 	ErrProviderChanged = errors.New("provider identity scope cannot be changed")
+	ErrProviderLocked  = errors.New("authentication provider is managed by deployment configuration")
 	providerIDPattern  = regexp.MustCompile(`^[a-z][a-z0-9-]{0,39}$`)
+)
+
+const (
+	ProviderSourceManaged    = "managed"
+	ProviderSourceDeployment = "deployment"
 )
 
 type ProviderSettings struct {
@@ -45,15 +52,18 @@ type ProviderSettings struct {
 }
 
 type Provider struct {
-	ID            string           `json:"id"`
-	Kind          string           `json:"kind"`
-	Label         string           `json:"label"`
-	IdentityScope string           `json:"-"`
-	Settings      ProviderSettings `json:"settings"`
-	Enabled       bool             `json:"enabled"`
-	Version       int64            `json:"version"`
-	Configured    bool             `json:"configured"`
-	Secret        string           `json:"-"`
+	ID                string           `json:"id"`
+	Kind              string           `json:"kind"`
+	Label             string           `json:"label"`
+	IdentityScope     string           `json:"-"`
+	Settings          ProviderSettings `json:"settings"`
+	Enabled           bool             `json:"enabled"`
+	Version           int64            `json:"version"`
+	Configured        bool             `json:"configured"`
+	Source            string           `json:"source"`
+	Locked            bool             `json:"locked"`
+	ManagedOverridden bool             `json:"managedOverridden,omitempty"`
+	Secret            string           `json:"-"`
 }
 
 type ExternalUser struct {
@@ -71,47 +81,144 @@ type LinkedIdentity struct {
 }
 
 type ExternalStore struct {
-	database *sql.DB
-	keyring  *openrumcrypto.Keyring
+	database   *sql.DB
+	keyring    *openrumcrypto.Keyring
+	deployment map[string]Provider
 }
 
 func NewExternalStore(database *sql.DB, keyring *openrumcrypto.Keyring) *ExternalStore {
-	return &ExternalStore{database: database, keyring: keyring}
+	return NewExternalStoreWithDeployment(database, keyring, nil)
+}
+
+func NewExternalStoreWithDeployment(database *sql.DB, keyring *openrumcrypto.Keyring, deployment []Provider) *ExternalStore {
+	byID := make(map[string]Provider, len(deployment))
+	for _, p := range deployment {
+		p.Enabled = true
+		p.Configured = true
+		p.Source = ProviderSourceDeployment
+		p.Locked = true
+		if p.Version == 0 {
+			p.Version = 1
+		}
+		byID[p.ID] = p
+	}
+	return &ExternalStore{database: database, keyring: keyring, deployment: byID}
 }
 
 func (store *ExternalStore) ManagedSecretsAvailable() bool { return store.keyring != nil }
 
-func (store *ExternalStore) ListProviders(ctx context.Context, enabledOnly bool) ([]Provider, error) {
-	if enabledOnly && store.keyring == nil {
-		return []Provider{}, nil
+func (store *ExternalStore) IsDeploymentManaged(id string) bool {
+	_, ok := store.deployment[id]
+	return ok
+}
+
+// SyncDeploymentProviders upserts non-secret metadata for deployment-configured
+// providers into auth_providers so foreign-key references from auth_identities
+// and account identity listings work without storing deployment secrets in PostgreSQL.
+func (store *ExternalStore) SyncDeploymentProviders(ctx context.Context) error {
+	if store.database == nil || len(store.deployment) == 0 {
+		return nil
 	}
-	query := `SELECT p.id,p.kind,p.label,p.identity_scope,p.settings,p.enabled,p.version,
-		EXISTS(SELECT 1 FROM instance_secrets s WHERE s.name='auth-provider:'||p.id)
-		FROM auth_providers p`
-	if enabledOnly {
-		query += " WHERE p.enabled=true"
+	ids := make([]string, 0, len(store.deployment))
+	for id := range store.deployment {
+		ids = append(ids, id)
 	}
-	query += " ORDER BY p.kind,p.label,p.id"
-	rows, err := store.database.QueryContext(ctx, query)
+	sort.Strings(ids)
+	for _, id := range ids {
+		p := store.deployment[id]
+		if err := upsertDeploymentProviderRow(ctx, store.database, p); err != nil {
+			return fmt.Errorf("sync deployment auth provider %q: %w", p.ID, err)
+		}
+	}
+	return nil
+}
+
+type sqlExecer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+func upsertDeploymentProviderRow(ctx context.Context, execer sqlExecer, p Provider) error {
+	settings, err := json.Marshal(p.Settings)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	defer func() { _ = rows.Close() }()
-	providers := make([]Provider, 0)
-	for rows.Next() {
-		var p Provider
-		var settings []byte
-		if err := rows.Scan(&p.ID, &p.Kind, &p.Label, &p.IdentityScope, &settings, &p.Enabled, &p.Version, &p.Configured); err != nil {
+	result, err := execer.ExecContext(ctx, `INSERT INTO auth_providers(id,kind,label,identity_scope,settings,enabled)
+		VALUES($1,$2,$3,$4,$5,true) ON CONFLICT(id) DO UPDATE SET label=EXCLUDED.label,
+		settings=EXCLUDED.settings,enabled=true,updated_at=now()
+		WHERE auth_providers.kind=EXCLUDED.kind AND auth_providers.identity_scope=EXCLUDED.identity_scope`,
+		p.ID, p.Kind, p.Label, p.IdentityScope, settings)
+	if err != nil {
+		return err
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if count != 1 {
+		return ErrProviderChanged
+	}
+	return nil
+}
+
+func (store *ExternalStore) ListProviders(ctx context.Context, enabledOnly bool) ([]Provider, error) {
+	byID := make(map[string]Provider, len(store.deployment))
+	for id, p := range store.deployment {
+		// Never leak secrets in list views.
+		p.Secret = ""
+		byID[id] = p
+	}
+	if store.database != nil && (!enabledOnly || store.keyring != nil) {
+		query := `SELECT p.id,p.kind,p.label,p.identity_scope,p.settings,p.enabled,p.version,
+			EXISTS(SELECT 1 FROM instance_secrets s WHERE s.name='auth-provider:'||p.id)
+			FROM auth_providers p`
+		if enabledOnly {
+			query += " WHERE p.enabled=true"
+		}
+		query += " ORDER BY p.kind,p.label,p.id"
+		rows, err := store.database.QueryContext(ctx, query)
+		if err != nil {
 			return nil, err
 		}
-		if err := json.Unmarshal(settings, &p.Settings); err != nil {
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var p Provider
+			var settings []byte
+			if err := rows.Scan(&p.ID, &p.Kind, &p.Label, &p.IdentityScope, &settings, &p.Enabled, &p.Version, &p.Configured); err != nil {
+				return nil, err
+			}
+			if err := json.Unmarshal(settings, &p.Settings); err != nil {
+				return nil, err
+			}
+			if dep, ok := byID[p.ID]; ok {
+				dep.Version = p.Version
+				dep.ManagedOverridden = p.Configured
+				byID[p.ID] = dep
+				continue
+			}
+			p.Source = ProviderSourceManaged
+			p.Locked = false
+			if !enabledOnly || (store.keyring != nil && p.Configured) {
+				byID[p.ID] = p
+			}
+		}
+		if err := rows.Err(); err != nil {
 			return nil, err
 		}
-		if !enabledOnly || p.Configured {
-			providers = append(providers, p)
-		}
 	}
-	return providers, rows.Err()
+	providers := make([]Provider, 0, len(byID))
+	for _, p := range byID {
+		providers = append(providers, p)
+	}
+	sort.Slice(providers, func(i, j int) bool {
+		if providers[i].Kind != providers[j].Kind {
+			return providers[i].Kind < providers[j].Kind
+		}
+		if providers[i].Label != providers[j].Label {
+			return providers[i].Label < providers[j].Label
+		}
+		return providers[i].ID < providers[j].ID
+	})
+	return providers, nil
 }
 
 func (store *ExternalStore) GetProvider(ctx context.Context, id string) (Provider, error) {
@@ -124,7 +231,16 @@ func (store *ExternalStore) GetProviderForTest(ctx context.Context, id string) (
 }
 
 func (store *ExternalStore) getProvider(ctx context.Context, id string, enabledOnly bool) (Provider, error) {
-	if store.keyring == nil {
+	if dep, ok := store.deployment[id]; ok {
+		if store.database != nil {
+			var version int64
+			if err := store.database.QueryRowContext(ctx, "SELECT version FROM auth_providers WHERE id=$1", id).Scan(&version); err == nil {
+				dep.Version = version
+			}
+		}
+		return dep, nil
+	}
+	if store.keyring == nil || store.database == nil {
 		return Provider{}, ErrProviderUnavailable
 	}
 	var p Provider
@@ -149,10 +265,15 @@ func (store *ExternalStore) getProvider(ctx context.Context, id string, enabledO
 	defer clear(plain)
 	p.Secret = string(plain)
 	p.Configured = true
+	p.Source = ProviderSourceManaged
+	p.Locked = false
 	return p, nil
 }
 
 func (store *ExternalStore) SaveProvider(ctx context.Context, actorID uuid.UUID, p Provider, secret string) error {
+	if store.IsDeploymentManaged(p.ID) {
+		return ErrProviderLocked
+	}
 	if store.keyring == nil {
 		return ErrProviderUnavailable
 	}
@@ -216,6 +337,9 @@ func (store *ExternalStore) SaveProvider(ctx context.Context, actorID uuid.UUID,
 }
 
 func (store *ExternalStore) DisableProvider(ctx context.Context, id string) error {
+	if store.IsDeploymentManaged(id) {
+		return ErrProviderLocked
+	}
 	result, err := store.database.ExecContext(ctx, "UPDATE auth_providers SET enabled=false,version=version+1,updated_at=now() WHERE id=$1", id)
 	if err != nil {
 		return err
@@ -256,7 +380,7 @@ func (store *ExternalStore) ResolveIdentity(ctx context.Context, p Provider, sub
 		return ExternalUser{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if err := requireEnabledProvider(ctx, tx, p); err != nil {
+	if err := store.requireEnabledProvider(ctx, tx, p); err != nil {
 		return ExternalUser{}, err
 	}
 	// Serialize first logins by subject and email across API replicas.
@@ -321,7 +445,7 @@ func (store *ExternalStore) LinkIdentity(ctx context.Context, userID uuid.UUID, 
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if err := requireEnabledProvider(ctx, tx, p); err != nil {
+	if err := store.requireEnabledProvider(ctx, tx, p); err != nil {
 		return err
 	}
 	var exists bool
@@ -339,7 +463,10 @@ func (store *ExternalStore) LinkIdentity(ctx context.Context, userID uuid.UUID, 
 	return tx.Commit()
 }
 
-func requireEnabledProvider(ctx context.Context, tx *sql.Tx, provider Provider) error {
+func (store *ExternalStore) requireEnabledProvider(ctx context.Context, tx *sql.Tx, provider Provider) error {
+	if dep, ok := store.deployment[provider.ID]; ok {
+		return upsertDeploymentProviderRow(ctx, tx, dep)
+	}
 	var version int64
 	var enabled bool
 	err := tx.QueryRowContext(ctx, "SELECT version,enabled FROM auth_providers WHERE id=$1 FOR SHARE", provider.ID).Scan(&version, &enabled)

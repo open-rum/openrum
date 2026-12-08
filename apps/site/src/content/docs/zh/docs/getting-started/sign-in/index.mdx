@@ -60,6 +60,8 @@ OpenRUM 始终提供邮箱与 OpenRUM 密码登录。Instance Owner 还可以启
 **相同邮箱不会自动合并账号。** 如果你已有 OpenRUM 账号，先用当前方式登录，再到 **Account → 已连接的登录方式** 主动连接外部身份，然后才使用它登录。只要仍有另一种可用登录方式，就可以解除现有身份连接。
 
 <Aside type="note" title="供 Instance Owner 查看">
-  外部登录需要加密托管密钥和提供者配置。请保留本地 Owner
-  密码用于恢复访问。共同前置条件见[控制台认证部署指南](/zh/docs/self-hosting/authentication/)。
+  外部登录既可以在控制台配置（需要 `OPENRUM_MASTER_KEY`），也可以通过 `OPENRUM_AUTH_*`
+  环境变量或 Helm values 声明式预配置（无需主密钥，控制台只读展示）；开放注册开关也可通过
+  `OPENRUM_AUTH_ALLOW_SIGNUP` 锁定。请保留本地 Owner
+  密码用于恢复访问。完整说明见[控制台认证部署指南](/zh/docs/self-hosting/authentication/)。
 </Aside>

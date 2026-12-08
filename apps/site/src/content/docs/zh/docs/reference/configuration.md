@@ -98,6 +98,36 @@ Ingest 如何判断调用方是谁、访客来自哪里。
 | `SMTP_PASSWORD` | 否 | 空 | 密码或服务商提供的 SMTP 专用密码。放进运行时 Secret，不要写进 values 文件。 |
 | `SMTP_FROM` | 设置 `SMTP_HOST` 时 | — | 发件人地址，例如 `no-reply@example.com` 或 `OpenRUM <no-reply@example.com>`。使用你控制的域名，并为它配置 SPF 和 DKIM。 |
 
+## 认证与开放注册
+
+可选，通过部署环境变量预配置开放注册开关和外部登录提供者（Google、GitHub、LDAP、OIDC）。留空则保持默认本地邮箱密码登录，并可在控制台（**系统设置 → 认证与访问**）配置。首次初始化仍会先创建本地 Instance Owner 管理员；这里配置的项立即生效并在控制台以只读方式展示。
+
+| 变量 | 必填 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `OPENRUM_AUTH_ALLOW_SIGNUP` | 否 | 空 | 可选，`true` 或 `false`，由部署环境锁定开放注册开关。留空则由控制台管理（默认关闭）。 |
+| `OPENRUM_AUTH_GOOGLE_CLIENT_ID` | 否 | 空 | Google OAuth Client ID。设置后即启用并锁定控制台中的 `google` 登录方式。 |
+| `OPENRUM_AUTH_GOOGLE_CLIENT_SECRET` | 设置 `OPENRUM_AUTH_GOOGLE_CLIENT_ID` 时必填 | 空 | Google OAuth Client Secret。请放在运行时 Secret 中。 |
+| `OPENRUM_AUTH_GOOGLE_LABEL` | 否 | `Google` | 部署预配置的 Google 登录按钮显示名称。 |
+| `OPENRUM_AUTH_GITHUB_CLIENT_ID` | 否 | 空 | GitHub OAuth Client ID。设置后即启用并锁定控制台中的 `github` 登录方式。 |
+| `OPENRUM_AUTH_GITHUB_CLIENT_SECRET` | 设置 `OPENRUM_AUTH_GITHUB_CLIENT_ID` 时必填 | 空 | GitHub OAuth Client Secret。请放在运行时 Secret 中。 |
+| `OPENRUM_AUTH_GITHUB_LABEL` | 否 | `GitHub` | 部署预配置的 GitHub 登录按钮显示名称。 |
+| `OPENRUM_AUTH_LDAP_URL` | 否 | 空 | LDAP 服务器地址（`ldaps://host:636` 或通过 StartTLS 升级的 `ldap://host:389`）。设置后即启用并锁定 `ldap` 登录方式。 |
+| `OPENRUM_AUTH_LDAP_BASE_DN` | 设置 `OPENRUM_AUTH_LDAP_URL` 时必填 | 空 | LDAP 搜索 Base DN，例如 `dc=example,dc=com`。 |
+| `OPENRUM_AUTH_LDAP_BIND_DN` | 设置 `OPENRUM_AUTH_LDAP_URL` 时必填 | 空 | 用于搜索用户的只读 LDAP Bind DN。 |
+| `OPENRUM_AUTH_LDAP_BIND_PASSWORD` | 设置 `OPENRUM_AUTH_LDAP_URL` 时必填 | 空 | `OPENRUM_AUTH_LDAP_BIND_DN` 的密码。请放在运行时 Secret 中。 |
+| `OPENRUM_AUTH_LDAP_LABEL` | 否 | `LDAP` | 部署预配置的 LDAP 登录方式显示名称。 |
+| `OPENRUM_AUTH_LDAP_USER_FILTER` | 否 | `(uid={username})` | 包含 `{username}` 占位符的 LDAP 用户搜索过滤器。 |
+| `OPENRUM_AUTH_LDAP_ID_ATTRIBUTE` | 否 | `entryUUID` | 用作用户稳定唯一标识的目录属性（例如 `entryUUID`、`objectGUID` 或 `uid`）。 |
+| `OPENRUM_AUTH_LDAP_EMAIL_ATTRIBUTE` | 否 | `mail` | 保存用户邮箱地址的目录属性。 |
+| `OPENRUM_AUTH_LDAP_NAME_ATTRIBUTE` | 否 | `displayName` | 可选，保存用户显示名称的目录属性。 |
+| `OPENRUM_AUTH_LDAP_CA_CERT` | 否 | 空 | 可选，校验 LDAP 服务器证书时信任的 PEM 格式 CA 证书。 |
+| `OPENRUM_AUTH_OIDC_ID` | 否 | `oidc` | 单组平铺 OIDC 配置的提供者 ID（小写字母、数字和连字符）。 |
+| `OPENRUM_AUTH_OIDC_LABEL` | 否 | `OIDC` | 单组平铺 OIDC 提供者的显示名称。 |
+| `OPENRUM_AUTH_OIDC_ISSUER_URL` | 否 | 空 | 单个通用 OIDC 提供者的 HTTPS Issuer URL。设置后即启用并锁定该提供者。 |
+| `OPENRUM_AUTH_OIDC_CLIENT_ID` | 设置 `OPENRUM_AUTH_OIDC_ISSUER_URL` 时必填 | 空 | 单组平铺 OIDC 提供者的 Client ID。 |
+| `OPENRUM_AUTH_OIDC_CLIENT_SECRET` | 设置 `OPENRUM_AUTH_OIDC_ISSUER_URL` 时必填 | 空 | 单组平铺 OIDC 提供者的 Client Secret。请放在运行时 Secret 中。 |
+| `OPENRUM_AUTH_OIDC_PROVIDERS` | 否 | 空 | 可选，多组通用 OIDC 提供者的 JSON 数组（`[{id, label, issuerUrl, clientId, clientSecret}]`）。包含密钥，请放在运行时 Secret 中。 |
+
 ## 对象存储
 
 可选，Source Map 与用户自定义头像上传需要。`OSS_*` 是同一组设置的旧名称，仅在 provider 为 `oss` 时生效。

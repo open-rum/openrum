@@ -32,12 +32,12 @@ docker compose --env-file .env.production -f production.compose.yml config --qui
 
 ## 在初始化向导与控制台中配置的常见项
 
-以下初始化阶段常见的可选配置**不通过 `.env.production` 设置**，而是在创建首位管理员后进入浏览器可选配置向导（`/setup/optional`）或日后在 **系统设置** 中配置：
+以下初始化阶段常见的可选配置可在创建首位管理员后进入浏览器可选配置向导（`/setup/optional`）或日后在 **系统设置** 中配置；其中支持部署级锁定的项也可在下方 `.env.production` 中声明式预配置：
 
 | 配置项 | 默认值 | 配置入口 | 详细指南 |
 | --- | --- | --- | --- |
-| **开放注册** | 关闭（仅受邀加入并由管理员审批） | 初始化向导第 3 步或 **系统设置 → 认证与访问**（仅 Instance Owner 可改；无环境变量；邮箱注册需先配置 SMTP） | [成员与账号](/zh/docs/product/members-and-accounts/) |
-| **外部登录方式**（Google、GitHub、多 OIDC、LDAP） | 仅本地邮箱 + 密码（始终保留） | 初始化向导第 3 步或 **系统设置 → 认证与访问**（依赖 `OPENRUM_MASTER_KEY`；无环境变量） | [控制台认证](/zh/docs/self-hosting/authentication/) |
+| **开放注册** | 关闭（仅受邀加入并由管理员审批） | 初始化向导第 3 步或 **系统设置 → 认证与访问**（仅 Instance Owner 可改；邮箱注册需先配置 SMTP），**或**在下方 `.env.production` 中通过 `OPENRUM_AUTH_ALLOW_SIGNUP` 锁定 | [成员与账号](/zh/docs/product/members-and-accounts/) |
+| **外部登录方式**（Google、GitHub、飞书 / Lark、钉钉、企业微信、多 OIDC、LDAP） | 仅本地邮箱 + 密码（始终保留） | 初始化向导第 3 步或 **系统设置 → 认证与访问**（依赖 `OPENRUM_MASTER_KEY`），**或**在下方 `.env.production` 中通过 `OPENRUM_AUTH_*` 声明式预配置并锁定 | [控制台认证](/zh/docs/self-hosting/authentication/) |
 | **数据保存天数** | 原始事件 `14` 天（`1`–`90`）、聚合指标 `90` 天（`1`–`730`）、Source Map `0`（跟随 Release） | 初始化向导第 4 步或 **系统设置 → 数据生命周期**（各项目可在 **项目设置 → 数据管理** 覆盖原始事件保留天数；如需环境变量锁定见文末说明） | [数据生命周期](/zh/docs/self-hosting/data-lifecycle/) |
 | **SMTP 邮件与对象存储** | 未配置 | 初始化向导第 1–2 步或 **系统设置**（有 `OPENRUM_MASTER_KEY` 时推荐），**或**在下方 `.env.production` 中声明式锁定 | [邮件服务](/zh/docs/self-hosting/email/)、[配置对象存储](/zh/docs/self-hosting/object-storage-setup/) |
 
@@ -125,6 +125,19 @@ ClickHouse 和应用在同一台主机上，所以保护保持开启。它检查
 | `SMTP_USERNAME` | 空         | SMTP 认证用户名。                                                                                  |
 | `SMTP_PASSWORD` | 空         | SMTP 认证密码或应用专用授权码。                                                                    |
 | `SMTP_FROM`     | 空         | 发件人地址，例如 `OpenRUM <noreply@example.com>`。                                                 |
+
+## 部署级认证与开放注册（可选）
+
+留空时保持默认本地邮箱密码登录，可在控制台（**系统设置 → 认证与访问**）中按需配置。这里配置的任何外部登录提供者或开放注册开关在首次 `/setup` 完成后立即生效，并在控制台以只读方式展示。回调地址与目录参数说明见[控制台认证](/zh/docs/self-hosting/authentication/)。
+
+| 变量 | 默认值 | 作用 |
+| --- | --- | --- |
+| `OPENRUM_AUTH_ALLOW_SIGNUP` | 空 | `true` 或 `false`，在 `.env.production` 中锁定开放注册开关；留空则由控制台管理。 |
+| `OPENRUM_AUTH_GOOGLE_CLIENT_ID`、`OPENRUM_AUTH_GOOGLE_CLIENT_SECRET`、`OPENRUM_AUTH_GOOGLE_LABEL` | 空（`Google`） | 预配置并锁定 Google OAuth 登录。 |
+| `OPENRUM_AUTH_GITHUB_CLIENT_ID`、`OPENRUM_AUTH_GITHUB_CLIENT_SECRET`、`OPENRUM_AUTH_GITHUB_LABEL` | 空（`GitHub`） | 预配置并锁定 GitHub OAuth 登录。 |
+| `OPENRUM_AUTH_LDAP_URL`、`OPENRUM_AUTH_LDAP_BASE_DN`、`OPENRUM_AUTH_LDAP_BIND_DN`、`OPENRUM_AUTH_LDAP_BIND_PASSWORD` | 空 | 预配置并锁定 LDAP / Active Directory / LLDAP 登录（`ldaps://` 或 `ldap://` + StartTLS）。可选字段：`OPENRUM_AUTH_LDAP_LABEL`、`OPENRUM_AUTH_LDAP_USER_FILTER`、`OPENRUM_AUTH_LDAP_ID_ATTRIBUTE`、`OPENRUM_AUTH_LDAP_EMAIL_ATTRIBUTE`、`OPENRUM_AUTH_LDAP_NAME_ATTRIBUTE`、`OPENRUM_AUTH_LDAP_CA_CERT`。 |
+| `OPENRUM_AUTH_OIDC_ISSUER_URL`、`OPENRUM_AUTH_OIDC_CLIENT_ID`、`OPENRUM_AUTH_OIDC_CLIENT_SECRET` | 空 | 预配置并锁定单个通用 OIDC 提供者（可选 `OPENRUM_AUTH_OIDC_ID`、`OPENRUM_AUTH_OIDC_LABEL`）。 |
+| `OPENRUM_AUTH_OIDC_PROVIDERS` | 空 | 可选，多组通用 OIDC 提供者的 JSON 数组（`[{id, label, issuerUrl, clientId, clientSecret}]`）。 |
 
 ## 托管凭证高级选项（可选）
 

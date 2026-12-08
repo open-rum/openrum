@@ -33,7 +33,8 @@ export function RegistrationPolicyCard({ canEdit }: { canEdit: boolean }) {
     },
   });
   if (!query.data) return null;
-  const { open, mailConfigured } = query.data;
+  const { open, mailConfigured, locked, source } = query.data;
+  const isLocked = Boolean(locked || source === "deployment");
 
   return (
     <section
@@ -44,10 +45,11 @@ export function RegistrationPolicyCard({ canEdit }: { canEdit: boolean }) {
         <div className="min-w-0">
           <h2
             id="registration-policy-title"
-            className="flex items-center gap-2 text-base font-semibold"
+            className="flex flex-wrap items-center gap-2 text-base font-semibold"
           >
             开放注册
             <Badge variant={open ? "brand" : "outline"}>{open ? "已开放" : "仅受邀"}</Badge>
+            {isLocked ? <Badge variant="secondary">环境变量管理</Badge> : null}
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
             开放后，任何人都能在 /register
@@ -58,10 +60,16 @@ export function RegistrationPolicyCard({ canEdit }: { canEdit: boolean }) {
         <Switch
           aria-label="开放注册"
           checked={open}
-          disabled={!canEdit || save.isPending}
+          disabled={!canEdit || isLocked || save.isPending}
           onCheckedChange={(next) => setTarget(next)}
         />
       </div>
+      {isLocked ? (
+        <p className="mt-3 text-xs leading-5 text-muted-foreground">
+          由部署环境配置（<code>OPENRUM_AUTH_ALLOW_SIGNUP</code>
+          ）；控制台只读，修改请更新部署配置并重启服务。
+        </p>
+      ) : null}
       <ul className="mt-4 space-y-1.5 text-sm text-muted-foreground">
         <li>
           邮箱注册：必须点开邮件里的链接验证邮箱。
@@ -87,7 +95,7 @@ export function RegistrationPolicyCard({ canEdit }: { canEdit: boolean }) {
         </li>
         <li>密码规则：至少 8 个字符，须同时包含大写字母、小写字母和符号。</li>
       </ul>
-      {!canEdit ? (
+      {!isLocked && !canEdit ? (
         <p className="mt-3 text-sm text-muted-foreground">只有 Instance Owner 可以修改。</p>
       ) : null}
       {save.error ? (

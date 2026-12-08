@@ -10,11 +10,13 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -298,4 +300,109 @@ func writeMockLDAPResponse(connection net.Conn, id any, operation *ber.Packet) {
 	packet.AppendChild(ber.NewInteger(ber.ClassUniversal, ber.TypePrimitive, ber.TagInteger, id, "message ID"))
 	packet.AppendChild(operation)
 	_, _ = connection.Write(packet.Bytes())
+}
+
+type fakeLDAPTestClient struct {
+	bindErr    error
+	searchRes  *ldap.SearchResult
+	searchErr  error
+	lastFilter string
+	lastScope  int
+}
+
+func (c *fakeLDAPTestClient) Bind(username, password string) error { return c.bindErr }
+func (c *fakeLDAPTestClient) Close() error                         { return nil }
+func (c *fakeLDAPTestClient) Search(req *ldap.SearchRequest) (*ldap.SearchResult, error) {
+	c.lastFilter = req.Filter
+	c.lastScope = req.Scope
+	return c.searchRes, c.searchErr
+}
+
+func TestLDAPConnectionProbeCompatibility(t *testing.T) {
+	provider := Provider{
+		ID:     "ldap",
+		Kind:   "ldap",
+		Label:  "LDAP",
+		Secret: "super-secret-bind-password",
+		Settings: ProviderSettings{
+			LDAPURL: "ldaps://ldap.example.test:636",
+			BaseDN:  "dc=example,dc=test",
+			BindDN:  "uid=reader,ou=people,dc=example,dc=test",
+		},
+	}
+
+	t.Run("accepts single entry for OpenLDAP and AD", func(t *testing.T) {
+		client := &fakeLDAPTestClient{
+			searchRes: &ldap.SearchResult{
+				Entries: []*ldap.Entry{{DN: "dc=example,dc=test"}},
+			},
+		}
+		if err := testLDAPConnection(client, provider); err != nil {
+			t.Fatalf("expected success for single base DN entry, got %v", err)
+		}
+	})
+
+	t.Run("accepts multiple entries for LLDAP compatibility", func(t *testing.T) {
+		entries := make([]*ldap.Entry, 7)
+		for i := range entries {
+			entries[i] = &ldap.Entry{DN: fmt.Sprintf("uid=user%d,ou=people,dc=example,dc=test", i)}
+		}
+		client := &fakeLDAPTestClient{
+			searchRes: &ldap.SearchResult{Entries: entries},
+		}
+		if err := testLDAPConnection(client, provider); err != nil {
+			t.Fatalf("expected success for multiple entries (LLDAP), got %v", err)
+		}
+	})
+
+	t.Run("accepts size limit exceeded when at least one entry returned", func(t *testing.T) {
+		client := &fakeLDAPTestClient{
+			searchRes: &ldap.SearchResult{
+				Entries: []*ldap.Entry{{DN: "dc=example,dc=test"}},
+			},
+			searchErr: ldap.NewError(ldap.LDAPResultSizeLimitExceeded, errors.New("size limit exceeded")),
+		}
+		if err := testLDAPConnection(client, provider); err != nil {
+			t.Fatalf("expected success when size limit exceeded with entries, got %v", err)
+		}
+	})
+
+	t.Run("rejects zero entries as invalid base DN", func(t *testing.T) {
+		client := &fakeLDAPTestClient{
+			searchRes: &ldap.SearchResult{Entries: nil},
+		}
+		err := testLDAPConnection(client, provider)
+		if err == nil {
+			t.Fatal("expected error for zero entries")
+		}
+		var ldapErr *LDAPTestError
+		if !errors.As(err, &ldapErr) || ldapErr.Stage != "base_dn" {
+			t.Fatalf("expected base_dn LDAPTestError, got %T %v", err, err)
+		}
+	})
+
+	t.Run("rejects no such object as invalid base DN", func(t *testing.T) {
+		client := &fakeLDAPTestClient{
+			searchErr: ldap.NewError(ldap.LDAPResultNoSuchObject, errors.New("no such object")),
+		}
+		err := testLDAPConnection(client, provider)
+		var ldapErr *LDAPTestError
+		if !errors.As(err, &ldapErr) || ldapErr.Stage != "base_dn" {
+			t.Fatalf("expected base_dn LDAPTestError, got %T %v", err, err)
+		}
+	})
+
+	t.Run("reports bind failure without leaking secret", func(t *testing.T) {
+		client := &fakeLDAPTestClient{
+			bindErr: ldap.NewError(ldap.LDAPResultInvalidCredentials, errors.New("invalid credentials")),
+		}
+		err := testLDAPConnection(client, provider)
+		var ldapErr *LDAPTestError
+		if !errors.As(err, &ldapErr) || ldapErr.Stage != "bind" {
+			t.Fatalf("expected bind LDAPTestError, got %T %v", err, err)
+		}
+		if strings.Contains(ldapErr.Message, provider.Secret) {
+			t.Fatal("bind error message leaked bind password")
+		}
+	})
 }

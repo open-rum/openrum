@@ -23,7 +23,23 @@ afterEach(() => {
 });
 afterAll(() => server.close());
 
-function renderPage(managedSecretsAvailable: boolean, providers: AdminAuthProvider[] = []) {
+function renderPage(
+  managedSecretsAvailable: boolean,
+  providers: AdminAuthProvider[] = [],
+  registration: {
+    open: boolean;
+    emailEnabled: boolean;
+    mailConfigured: boolean;
+    source?: "default" | "managed" | "deployment";
+    locked?: boolean;
+    updatedAt: string | null;
+  } = {
+    open: false,
+    emailEnabled: false,
+    mailConfigured: false,
+    updatedAt: null,
+  },
+) {
   server.use(
     http.get("/api/v1/auth/me", () =>
       HttpResponse.json({
@@ -42,14 +58,7 @@ function renderPage(managedSecretsAvailable: boolean, providers: AdminAuthProvid
         publicBaseUrl: "https://rum.example.test",
       }),
     ),
-    http.get("/api/v1/admin/registration", () =>
-      HttpResponse.json({
-        open: false,
-        emailEnabled: false,
-        mailConfigured: false,
-        updatedAt: null,
-      }),
-    ),
+    http.get("/api/v1/admin/registration", () => HttpResponse.json(registration)),
   );
   return render(
     <QueryClientProvider
@@ -216,5 +225,66 @@ describe("Instance authentication settings", () => {
     );
     expect(await view.findByText("登录方式已保存。")).toBeTruthy();
     expect((view.getByLabelText(fixture.secretLabel) as HTMLInputElement).value).toBe("");
+  });
+
+  it("shows deployment-managed providers and signup switch as read-only while still allowing connection tests", async () => {
+    const view = renderPage(
+      false,
+      [
+        {
+          id: "ldap",
+          kind: "ldap",
+          label: "Company LDAP",
+          enabled: true,
+          configured: true,
+          source: "deployment",
+          locked: true,
+          version: 1,
+          settings: {
+            ldapUrl: "ldaps://ldap.example.test:636",
+            baseDn: "dc=example,dc=test",
+            bindDn: "cn=reader,dc=example,dc=test",
+            userFilter: "(uid={username})",
+            idAttribute: "entryUUID",
+            emailAttribute: "mail",
+          },
+        },
+      ],
+      {
+        open: true,
+        emailEnabled: false,
+        mailConfigured: false,
+        source: "deployment",
+        locked: true,
+        updatedAt: null,
+      },
+    );
+    const user = userEvent.setup();
+    let tested = false;
+    server.use(
+      http.post("/api/v1/auth/reauthenticate", () =>
+        HttpResponse.json({ elevated: true, expiresInSeconds: 300 }),
+      ),
+      http.post("/api/v1/admin/authentication/providers/ldap/test", () => {
+        tested = true;
+        return HttpResponse.json({ connected: true });
+      }),
+    );
+
+    const signupSwitch = await view.findByRole("switch", { name: "开放注册" });
+    expect(signupSwitch.hasAttribute("disabled")).toBe(true);
+    expect(view.getByText(/OPENRUM_AUTH_ALLOW_SIGNUP/)).toBeTruthy();
+
+    await user.click(await view.findByRole("button", { name: /Company LDAP/ }));
+    expect(await view.findByText("由部署环境配置（只读）")).toBeTruthy();
+    expect(view.queryByRole("button", { name: "保存配置" })).toBeNull();
+    expect(view.queryByRole("button", { name: "停用" })).toBeNull();
+    expect((view.getByLabelText("显示名称") as HTMLInputElement).disabled).toBe(true);
+
+    await user.click(view.getByRole("button", { name: "测试连接" }));
+    await user.type(view.getByLabelText("当前密码"), "owner-password");
+    await user.click(view.getByRole("button", { name: "确认并继续" }));
+    await waitFor(() => expect(tested).toBe(true));
+    expect(await view.findByText(/目录连接测试成功/)).toBeTruthy();
   });
 });

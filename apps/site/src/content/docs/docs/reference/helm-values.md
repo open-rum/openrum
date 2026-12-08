@@ -146,6 +146,35 @@ config:
     username: ""
     # Sender address, for example no-reply@example.com or "OpenRUM <no-reply@example.com>".
     from: ""
+  # Optional deployment-managed authentication and open registration.
+  # Leave fields empty to manage authentication in the Console instead. Any provider or
+  # signup setting configured here locks that item read-only in the Console.
+  # Secrets (client secrets, LDAP bind password, and OPENRUM_AUTH_OIDC_PROVIDERS JSON)
+  # never go in values: put them in the runtime Secret referenced by existingSecret.
+  auth:
+    # "true" or "false" to lock open registration from the deployment; empty lets the Console manage it.
+    allowSignup: ""
+    google:
+      clientId: ""
+      label: ""
+    github:
+      clientId: ""
+      label: ""
+    ldap:
+      url: ""
+      baseDn: ""
+      bindDn: ""
+      label: ""
+      userFilter: ""
+      idAttribute: ""
+      emailAttribute: ""
+      nameAttribute: ""
+      caCert: ""
+    oidc:
+      id: ""
+      label: ""
+      issuerUrl: ""
+      clientId: ""
   managedSecrets:
     # Leave null to auto-enable Console-managed credentials whenever OPENRUM_MASTER_KEY
     # is present in existingSecret. Set false to force-disable, or true to require the key.
@@ -161,6 +190,11 @@ config:
     awsSecretAccessKey: AWS_SECRET_ACCESS_KEY
     awsSessionToken: AWS_SESSION_TOKEN
     smtpPassword: SMTP_PASSWORD
+    authGoogleClientSecret: OPENRUM_AUTH_GOOGLE_CLIENT_SECRET
+    authGitHubClientSecret: OPENRUM_AUTH_GITHUB_CLIENT_SECRET
+    authLDAPBindPassword: OPENRUM_AUTH_LDAP_BIND_PASSWORD
+    authOIDCClientSecret: OPENRUM_AUTH_OIDC_CLIENT_SECRET
+    authOIDCProviders: OPENRUM_AUTH_OIDC_PROVIDERS
     managedSecretsMasterKey: OPENRUM_MASTER_KEY
 
 # Redis holds rate-limit counters, login throttling, dashboard caches and short-lived

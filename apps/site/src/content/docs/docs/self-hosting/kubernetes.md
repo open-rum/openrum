@@ -104,10 +104,10 @@ Open `https://<your-domain>/setup` immediately after installation and follow [Fi
 
 `POST /api/v1/setup/bootstrap` is only open while the `users` table is empty and serialises concurrent requests with a PostgreSQL advisory lock. As soon as the first administrator is created, the setup window closes permanently and any further bootstrap attempt returns `409 ALREADY_INITIALIZED`.
 
-Submitting `/setup` opens the four-step **optional setup wizard** (`/setup/optional`) covering SMTP email, object storage, authentication & access (open registration plus Google, GitHub, multiple OIDC, and LDAP providers), and default data retention (`14`d raw / `90`d aggregate / `0` Source Map). Note the split between Helm and the Console:
+Submitting `/setup` opens the four-step **optional setup wizard** (`/setup/optional`) covering SMTP email, object storage, authentication & access (open registration plus Google, GitHub, Feishu / Lark, DingTalk, WeCom, multiple OIDC, and LDAP providers), and default data retention (`14`d raw / `90`d aggregate / `0` Source Map). Note the split between Helm and the Console:
 
-- **Console-only (no Helm values):** open registration (default closed), external login methods, and unlocked instance default retention adjustments (plus per-Project raw retention overrides).
-- **Console or Helm (`values.yaml` + Secret wins and locks read-only):** outbound SMTP (`config.smtp`) and object storage (`config.objectStorage`).
+- **Console-only (no Helm values):** unlocked instance default retention adjustments (plus per-Project raw retention overrides).
+- **Console or Helm (`values.yaml` + Secret wins and locks read-only):** outbound SMTP (`config.smtp`), object storage (`config.objectStorage`), open registration (`config.auth.allowSignup`), and external login providers (`config.auth.*` + runtime Secret keys).
 - **Prerequisite for Console-managed credentials:** include a 32-byte Base64 `OPENRUM_MASTER_KEY` in `openrum-runtime` so the wizard can encrypt and store SMTP, object-storage, and OAuth/OIDC/LDAP secrets. See [Configuration reference](/docs/reference/configuration/).
 
 ## What the chart creates

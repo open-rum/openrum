@@ -1,6 +1,21 @@
 package handlers
 
-import "testing"
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/rs/zerolog"
+
+	"openrum/internal/auth"
+	"openrum/internal/httpx"
+	"openrum/internal/mailer"
+	"openrum/internal/metadata"
+)
 
 func TestSafeServerReturnToRejectsExternalAndAuthLoops(t *testing.T) {
 	for _, scenario := range []struct{ input, want string }{
@@ -15,5 +30,123 @@ func TestSafeServerReturnToRejectsExternalAndAuthLoops(t *testing.T) {
 		if got := safeServerReturnTo(scenario.input); got != scenario.want {
 			t.Errorf("returnTo %q: got %q, want %q", scenario.input, got, scenario.want)
 		}
+	}
+}
+
+func TestExternalAuthMethodsIncludesDeploymentProvidersWithoutKeyring(t *testing.T) {
+	provider := auth.Provider{
+		ID:       "google",
+		Kind:     "google",
+		Label:    "Google Workspace",
+		Settings: auth.ProviderSettings{ClientID: "cid"},
+		Secret:   "sec",
+	}
+	if err := auth.ValidateProvider(&provider); err != nil {
+		t.Fatal(err)
+	}
+	store := auth.NewExternalStoreWithDeployment(nil, nil, []auth.Provider{provider})
+	baseURL, _ := url.Parse("https://rum.example.test")
+	handler := NewExternalAuthHandler(store, nil, nil, nil, nil, baseURL, true, zerolog.Nop())
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/methods", nil)
+	rec := httptest.NewRecorder()
+	handler.Methods(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	var payload struct {
+		Local     bool `json:"local"`
+		Providers []struct {
+			ID    string `json:"id"`
+			Kind  string `json:"kind"`
+			Label string `json:"label"`
+		} `json:"providers"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if !payload.Local || len(payload.Providers) != 1 || payload.Providers[0].ID != "google" || payload.Providers[0].Label != "Google Workspace" {
+		t.Fatalf("unexpected methods payload: %+v", payload)
+	}
+}
+
+type fakeRegistrationStore struct {
+	policy metadata.RegistrationPolicy
+	setErr error
+}
+
+func (f *fakeRegistrationStore) Policy(context.Context) (metadata.RegistrationPolicy, error) {
+	return f.policy, nil
+}
+func (f *fakeRegistrationStore) SetOpen(context.Context, uuid.UUID, bool) error { return f.setErr }
+func (f *fakeRegistrationStore) Register(context.Context, metadata.EmailRegistration) (metadata.RegistrationOutcome, error) {
+	return metadata.RegistrationNoMail, nil
+}
+func (f *fakeRegistrationStore) Resend(context.Context, string, []byte) (metadata.RegistrationOutcome, error) {
+	return metadata.RegistrationNoMail, nil
+}
+func (f *fakeRegistrationStore) Verify(context.Context, string) (uuid.UUID, error) {
+	return uuid.Nil, nil
+}
+
+type fakeRegistrationMailer struct{ configured bool }
+
+func (f fakeRegistrationMailer) Configured(context.Context) (bool, error)   { return f.configured, nil }
+func (f fakeRegistrationMailer) Send(context.Context, mailer.Message) error { return nil }
+
+func TestRegistrationHandlerDeploymentOverrideLocksPolicy(t *testing.T) {
+	ownerID := uuid.New()
+	store := &fakeRegistrationStore{policy: metadata.RegistrationPolicy{Open: false}}
+	baseURL, _ := url.Parse("http://openrum.test")
+	members := &fakeInstanceMembers{roles: map[uuid.UUID]metadata.InstanceRole{ownerID: metadata.InstanceRoleOwner}}
+	handler := NewRegistrationHandler(store, nil, fakeRegistrationMailer{configured: true}, members, nil, baseURL, false, zerolog.Nop())
+
+	open := true
+	handler.SetDeploymentOpen(&open)
+
+	router := httpx.NewRouter(zerolog.Nop())
+	requireSession := httpx.RequireSession(adminAuthenticator{principals: map[string]auth.Principal{
+		"session": {UserID: ownerID, Email: "owner@example.test", AccessStatus: "approved"},
+	}})
+	router.HandleFunc("GET /api/v1/auth/registration", handler.Status)
+	router.Handle("GET /api/v1/admin/registration", requireSession(http.HandlerFunc(handler.AdminGet)))
+
+	// Public status reflects deployment override
+	statusRec := httptest.NewRecorder()
+	router.ServeHTTP(statusRec, httptest.NewRequest(http.MethodGet, "/api/v1/auth/registration", nil))
+	if statusRec.Code != http.StatusOK {
+		t.Fatalf("status = %d", statusRec.Code)
+	}
+	var pub struct {
+		Open  bool `json:"open"`
+		Email bool `json:"email"`
+	}
+	if err := json.Unmarshal(statusRec.Body.Bytes(), &pub); err != nil {
+		t.Fatal(err)
+	}
+	if !pub.Open || !pub.Email {
+		t.Fatalf("unexpected public registration status: %+v", pub)
+	}
+
+	// AdminGet reports source=deployment, locked=true
+	adminRec := performAdminRequest(router, "session", http.MethodGet, "/api/v1/admin/registration", "", false)
+	if adminRec.Code != http.StatusOK {
+		t.Fatalf("AdminGet status = %d: %s", adminRec.Code, adminRec.Body.String())
+	}
+	var adminResp struct {
+		Open   bool   `json:"open"`
+		Source string `json:"source"`
+		Locked bool   `json:"locked"`
+	}
+	if err := json.Unmarshal(adminRec.Body.Bytes(), &adminResp); err != nil {
+		t.Fatal(err)
+	}
+	if !adminResp.Open || adminResp.Source != "deployment" || !adminResp.Locked {
+		t.Fatalf("unexpected AdminGet response: %+v", adminResp)
+	}
+
+	// Open() helper used by ExternalAuthHandler returns true
+	if isOpen, err := handler.Open(context.Background()); err != nil || !isOpen {
+		t.Fatalf("Open() = %v, %v; want true, nil", isOpen, err)
 	}
 }

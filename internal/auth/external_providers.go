@@ -244,31 +244,99 @@ func githubIdentityAt(ctx context.Context, accessToken, baseURL string) (Provide
 	return ProviderIdentity{Subject: fmt.Sprint(user.ID), Name: name}, nil
 }
 
+type LDAPTestError struct {
+	Stage   string
+	Message string
+	Err     error
+}
+
+func (e *LDAPTestError) Error() string {
+	if e.Message != "" {
+		return e.Message
+	}
+	if e.Err != nil {
+		return e.Err.Error()
+	}
+	return "LDAP connection failed."
+}
+
+func (e *LDAPTestError) Unwrap() error { return e.Err }
+
+type ldapTestClient interface {
+	Bind(username, password string) error
+	Search(searchRequest *ldap.SearchRequest) (*ldap.SearchResult, error)
+	Close() error
+}
+
 func ldapConnection(p Provider) (*ldap.Conn, error) {
 	pool, err := x509.SystemCertPool()
 	if err != nil || pool == nil {
 		pool = x509.NewCertPool()
 	}
 	if p.Settings.CACertificate != "" && !pool.AppendCertsFromPEM([]byte(p.Settings.CACertificate)) {
-		return nil, ErrProviderUnavailable
+		return nil, &LDAPTestError{
+			Stage:   "tls",
+			Message: "LDAP CA certificate is invalid.",
+			Err:     ErrProviderUnavailable,
+		}
 	}
 	u, err := url.Parse(p.Settings.LDAPURL)
 	if err != nil {
-		return nil, err
+		return nil, &LDAPTestError{
+			Stage:   "connect",
+			Message: "LDAP URL is invalid.",
+			Err:     err,
+		}
 	}
 	tlsConfig := &tls.Config{ServerName: u.Hostname(), MinVersion: tls.VersionTLS12, RootCAs: pool}
 	conn, err := ldap.DialURL(p.Settings.LDAPURL, ldap.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}), ldap.DialWithTLSConfig(tlsConfig))
 	if err != nil {
-		return nil, err
+		return nil, classifyLDAPDialError(err)
 	}
 	conn.SetTimeout(5 * time.Second)
 	if u.Scheme == "ldap" {
 		if err := conn.StartTLS(tlsConfig); err != nil {
 			_ = conn.Close()
-			return nil, err
+			return nil, &LDAPTestError{
+				Stage:   "tls",
+				Message: "LDAP StartTLS handshake or certificate verification failed. Check that the server supports StartTLS and that the CA certificate is trusted.",
+				Err:     err,
+			}
 		}
 	}
 	return conn, nil
+}
+
+func classifyLDAPDialError(err error) error {
+	if isLDAPTLSError(err) {
+		return &LDAPTestError{
+			Stage:   "tls",
+			Message: "LDAP TLS handshake or certificate verification failed. Check the LDAP URL scheme and CA certificate.",
+			Err:     err,
+		}
+	}
+	return &LDAPTestError{
+		Stage:   "connect",
+		Message: "Could not connect to the LDAP server. Check the host, port, and network reachability.",
+		Err:     err,
+	}
+}
+
+func isLDAPTLSError(err error) bool {
+	if err == nil {
+		return false
+	}
+	var unknownAuthority x509.UnknownAuthorityError
+	var certInvalid x509.CertificateInvalidError
+	var hostErr x509.HostnameError
+	var recordErr tls.RecordHeaderError
+	var alertErr tls.AlertError
+	if errors.As(err, &unknownAuthority) || errors.As(err, &certInvalid) ||
+		errors.As(err, &hostErr) || errors.As(err, &recordErr) || errors.As(err, &alertErr) {
+		return true
+	}
+	lower := strings.ToLower(err.Error())
+	return strings.Contains(lower, "x509:") || strings.Contains(lower, "tls:") || strings.Contains(lower, "certificate")
 }
 
 func TestLDAPProvider(p Provider) error {
@@ -277,15 +345,35 @@ func TestLDAPProvider(p Provider) error {
 		return err
 	}
 	defer func() { _ = conn.Close() }()
+	return testLDAPConnection(conn, p)
+}
+
+func testLDAPConnection(conn ldapTestClient, p Provider) error {
 	if err := conn.Bind(p.Settings.BindDN, p.Secret); err != nil {
-		return err
+		message := "LDAP bind failed. Check the bind DN and password."
+		if ldap.IsErrorWithCode(err, ldap.LDAPResultInvalidCredentials) {
+			message = "LDAP bind failed: invalid bind DN or password."
+		}
+		return &LDAPTestError{Stage: "bind", Message: message, Err: err}
 	}
 	result, err := conn.Search(ldap.NewSearchRequest(p.Settings.BaseDN, ldap.ScopeBaseObject, ldap.NeverDerefAliases, 1, 5, false, "(objectClass=*)", []string{"dn"}, nil))
 	if err != nil {
-		return err
+		// Some directory implementations (such as LLDAP) return multiple entries or a
+		// SizeLimitExceeded result even for ScopeBaseObject probes when the base DN is valid.
+		if ldap.IsErrorWithCode(err, ldap.LDAPResultSizeLimitExceeded) && result != nil && len(result.Entries) >= 1 {
+			return nil
+		}
+		switch {
+		case ldap.IsErrorWithCode(err, ldap.LDAPResultNoSuchObject):
+			return &LDAPTestError{Stage: "base_dn", Message: "LDAP base DN was not found.", Err: err}
+		case ldap.IsErrorWithCode(err, ldap.LDAPResultInsufficientAccessRights):
+			return &LDAPTestError{Stage: "base_dn", Message: "LDAP bind account does not have permission to search the base DN.", Err: err}
+		default:
+			return &LDAPTestError{Stage: "base_dn", Message: "LDAP base DN search failed. Check the base DN and server permissions.", Err: err}
+		}
 	}
-	if len(result.Entries) != 1 {
-		return errors.New("LDAP base DN was not found")
+	if result == nil || len(result.Entries) == 0 {
+		return &LDAPTestError{Stage: "base_dn", Message: "LDAP base DN was not found."}
 	}
 	return nil
 }

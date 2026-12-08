@@ -76,6 +76,8 @@ type Config struct {
 	// SMTP is the deployment's mail server. When it names a host the Console shows it as
 	// locked and ignores any Console-managed server.
 	SMTP mailer.Settings
+	// Auth holds optional deployment-managed signup policy and external login providers.
+	Auth AuthConfig
 }
 
 // StoragePressureConfig controls the optional ClickHouse capacity guard. The
@@ -211,6 +213,10 @@ func load(service Service, lookup lookupEnv) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	authSettings, err := loadAuth(values)
+	if err != nil {
+		return Config{}, err
+	}
 
 	clickHouseTopology, err := chtopology.ParseMode(values("CLICKHOUSE_TOPOLOGY"))
 	if err != nil {
@@ -331,6 +337,7 @@ func load(service Service, lookup lookupEnv) (Config, error) {
 		PublicDir:                   publicDir,
 		DocsURL:                     docsURL,
 		SMTP:                        smtpSettings,
+		Auth:                        authSettings,
 	}, nil
 }
 

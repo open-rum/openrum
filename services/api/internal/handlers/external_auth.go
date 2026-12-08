@@ -142,6 +142,8 @@ func (handler *ExternalAuthHandler) AdminPut(writer http.ResponseWriter, request
 	}
 	if err := handler.store.SaveProvider(request.Context(), principal.UserID, provider, payload.Secret); err != nil {
 		switch {
+		case errors.Is(err, auth.ErrProviderLocked):
+			httpx.WriteError(writer, request, http.StatusConflict, "PROVIDER_LOCKED_BY_DEPLOYMENT", "This authentication provider is managed by deployment environment variables; change it there.")
 		case errors.Is(err, auth.ErrProviderChanged):
 			httpx.WriteError(writer, request, http.StatusConflict, "PROVIDER_IDENTITY_CHANGED", "Create a new provider ID for a different identity directory.")
 		case errors.Is(err, auth.ErrProviderUnavailable):
@@ -163,6 +165,10 @@ func (handler *ExternalAuthHandler) AdminDisable(writer http.ResponseWriter, req
 		return
 	}
 	if err := handler.store.DisableProvider(request.Context(), request.PathValue("providerId")); err != nil {
+		if errors.Is(err, auth.ErrProviderLocked) {
+			httpx.WriteError(writer, request, http.StatusConflict, "PROVIDER_LOCKED_BY_DEPLOYMENT", "This authentication provider is managed by deployment environment variables; change it there.")
+			return
+		}
 		httpx.WriteError(writer, request, http.StatusNotFound, "PROVIDER_NOT_FOUND", "Provider was not found.")
 		return
 	}
@@ -185,7 +191,13 @@ func (handler *ExternalAuthHandler) AdminTest(writer http.ResponseWriter, reques
 	if provider.Kind == "ldap" {
 		err = auth.TestLDAPProvider(provider)
 		if err != nil {
-			httpx.WriteError(writer, request, http.StatusBadGateway, "PROVIDER_UNAVAILABLE", "Provider connection failed.")
+			message := "Provider connection failed."
+			var ldapErr *auth.LDAPTestError
+			if errors.As(err, &ldapErr) && ldapErr.Message != "" {
+				message = ldapErr.Message
+			}
+			handler.logger.Warn().Err(err).Str("provider", provider.ID).Msg("LDAP provider connection test failed")
+			httpx.WriteError(writer, request, http.StatusBadGateway, "PROVIDER_UNAVAILABLE", message)
 			return
 		}
 		writeJSON(writer, http.StatusOK, map[string]bool{"connected": true})

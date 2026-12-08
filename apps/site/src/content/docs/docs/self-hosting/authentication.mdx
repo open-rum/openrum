@@ -6,9 +6,19 @@ appliesTo: Alpha
 
 import { Aside, Steps } from "@astrojs/starlight/components";
 
-Email and OpenRUM password sign-in remain available. An Instance Owner can add Google, GitHub, Feishu / Lark, DingTalk, WeCom, multiple OpenID Connect (OIDC) providers, and direct LDAP sign-in. The login page shows only enabled and fully configured providers.
+Email and OpenRUM password sign-in remain available. An Instance Owner can add Google, GitHub, Feishu / Lark, DingTalk, WeCom, multiple OpenID Connect (OIDC) providers, and direct LDAP sign-in — either from the Console (with `OPENRUM_MASTER_KEY`) or declaratively through `OPENRUM_AUTH_*` environment variables and Helm values. The login page shows only enabled and fully configured providers.
 
 For provider-specific setup and user sign-in steps, see the [sign-in guide](/docs/getting-started/sign-in/).
+
+## Pre-configure via environment variables or Helm (optional)
+
+You can pre-configure open registration (`OPENRUM_AUTH_ALLOW_SIGNUP`) and external login providers (`OPENRUM_AUTH_GOOGLE_*`, `OPENRUM_AUTH_GITHUB_*`, `OPENRUM_AUTH_LDAP_*`, `OPENRUM_AUTH_OIDC_*`, and `OPENRUM_AUTH_OIDC_PROVIDERS`) directly in `.env.production` or Helm values / runtime Secrets without enabling `OPENRUM_MASTER_KEY`:
+
+- **First-run boundary:** `/setup` still creates the local email-and-password Instance Owner account first as a fallback administrator. As soon as initialization finishes, the login page immediately displays every external provider configured via environment variables, and open registration follows `OPENRUM_AUTH_ALLOW_SIGNUP`.
+- **Read-only lock in Console:** Any provider or open-registration switch configured through deployment variables takes precedence over Console-saved settings and appears read-only under **System Settings → Authentication and access** (connection testing remains available to Instance Owners).
+- **Secret handling:** Keep client secrets, `OPENRUM_AUTH_LDAP_BIND_PASSWORD`, and `OPENRUM_AUTH_OIDC_PROVIDERS` in `.env.production` (`chmod 600`) or the Kubernetes runtime Secret, never in version-controlled values files. See the [Configuration reference](/docs/reference/configuration/) and [Helm values reference](/docs/reference/helm-values/) for the complete variable list.
+
+## Configure in the Console
 
 <Steps>
 
