@@ -49,7 +49,7 @@ func TestExternalAuthMethodsIncludesDeploymentProvidersWithoutKeyring(t *testing
 	baseURL, _ := url.Parse("https://rum.example.test")
 	handler := NewExternalAuthHandler(store, nil, nil, nil, nil, baseURL, true, zerolog.Nop())
 
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/methods", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/auth/methods", nil)
 	rec := httptest.NewRecorder()
 	handler.Methods(rec, req)
 	if rec.Code != http.StatusOK {
@@ -104,7 +104,7 @@ func TestExternalAuthMethodsIncludesDeploymentWorkplaceProvidersWithoutSecretLea
 	baseURL, _ := url.Parse("https://rum.example.test")
 	handler := NewExternalAuthHandler(store, nil, nil, nil, nil, baseURL, true, zerolog.Nop())
 
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/methods", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/auth/methods", nil)
 	rec := httptest.NewRecorder()
 	handler.Methods(rec, req)
 	if rec.Code != http.StatusOK {
@@ -195,7 +195,7 @@ func TestRegistrationHandlerDeploymentOverrideLocksPolicy(t *testing.T) {
 
 	// Public status reflects deployment override
 	statusRec := httptest.NewRecorder()
-	router.ServeHTTP(statusRec, httptest.NewRequest(http.MethodGet, "/api/v1/auth/registration", nil))
+	router.ServeHTTP(statusRec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/auth/registration", nil))
 	if statusRec.Code != http.StatusOK {
 		t.Fatalf("status = %d", statusRec.Code)
 	}
