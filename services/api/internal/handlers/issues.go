@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -321,10 +322,14 @@ func (handler *IssueHandler) writeQueryError(writer http.ResponseWriter, request
 	httpx.WriteError(writer, request, http.StatusServiceUnavailable, "QUERY_UNAVAILABLE", "Issue data is temporarily unavailable.")
 }
 
-// parseIssueFilters reads the shared Issue filters. The caller's own user ID stands in for the
-// assignee value "me", so a bookmarked link means whoever opens it.
 func parseIssueFilters(request *http.Request, projectID, userID uuid.UUID) (query.IssueFilters, error) {
-	values := request.URL.Query()
+	return IssueFiltersFromValues(request.URL.Query(), projectID, userID)
+}
+
+// IssueFiltersFromValues reads the shared Issue filters from Console query parameters; the
+// MCP tools build the same parameters so both read Issues alike. The caller's own user ID
+// stands in for the assignee value "me", so a bookmarked link means whoever opens it.
+func IssueFiltersFromValues(values url.Values, projectID, userID uuid.UUID) (query.IssueFilters, error) {
 	from, err := time.Parse(time.RFC3339Nano, values.Get("from"))
 	if err != nil {
 		return query.IssueFilters{}, err

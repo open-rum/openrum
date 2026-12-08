@@ -104,6 +104,8 @@ config:
   kafkaRetentionDuration: 168h
   # Asks GitHub Releases for a newer Product version. Disable on air-gapped networks.
   updateCheckEnabled: true
+  # Serves the remote MCP endpoint at /mcp for personal access tokens.
+  mcpEnabled: true
   # Optional documentation base URL shown in the Console. Leave empty to read the repository homepage.
   docsURL: ""
   storagePressure:

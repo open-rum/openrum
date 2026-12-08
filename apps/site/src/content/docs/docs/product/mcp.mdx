@@ -1,0 +1,110 @@
+---
+title: MCP for AI tools
+description: Connect Cursor, Claude Code and other MCP clients to OpenRUM with a personal access token and let them read Issues, sessions, logs and metrics.
+appliesTo: Alpha
+---
+
+import { Aside, Steps } from "@astrojs/starlight/components";
+
+OpenRUM serves a remote [Model Context Protocol](https://modelcontextprotocol.io/) endpoint at
+`https://<your-openrum-host>/mcp`. An AI tool that speaks MCP over Streamable HTTP, such as
+Cursor or Claude Code, connects with the URL and a personal access token, then reads the same
+data you see in the Console: Issues and stacks, sessions and their timelines, logs, failed API
+requests and metrics.
+
+The tools only fetch data. Comparing releases, finding a cause or writing a summary is left to
+the AI tool, so every answer can be traced back to the data it read.
+
+## Connect an AI tool
+
+<Steps>
+
+1. **Create a personal access token.** In the Console, open **Settings → Account → Access
+   tokens** and select **New token**. Choose the organization, whether the token reaches all of
+   its projects or only some, and how long it stays valid. Copy the `orpat_…` value: it is shown
+   only once.
+
+2. **Add the server to your tool.** For Claude Code:
+
+   ```sh
+   claude mcp add --transport http openrum https://openrum.example.com/mcp \
+     --header "Authorization: Bearer orpat_your_token"
+   ```
+
+   For Cursor, add it to `.cursor/mcp.json` in your project or `~/.cursor/mcp.json`:
+
+   ```json title=".cursor/mcp.json"
+   {
+     "mcpServers": {
+       "openrum": {
+         "url": "https://openrum.example.com/mcp",
+         "headers": { "Authorization": "Bearer orpat_your_token" }
+       }
+     }
+   }
+   ```
+
+   Other clients need the URL, the Streamable HTTP transport and the same `Authorization`
+   header.
+
+3. **Check the connection.** Ask the tool to list your OpenRUM projects. It calls
+   `list_projects` and shows the projects the token can read.
+
+</Steps>
+
+<Aside type="caution" title="Treat the token like a password">
+  Keep the token in your MCP client's configuration or a secret store, never in a shared
+  repository. If it leaks, revoke it under **Settings → Account → Access tokens**; the next
+  request with it is refused.
+</Aside>
+
+## What a token can reach
+
+- A token belongs to you and one organization. It can be limited to a list of projects;
+  otherwise it reaches every project in the organization, including projects created later.
+- It never grants more than your own role. If you are made a Viewer, or removed from the
+  organization, the token narrows or stops working at once.
+- Tokens currently grant read access (`read` scope). They cannot change, delete or create
+  anything, manage members or create other tokens.
+- A token may expire after 30 days, 90 days or a year, or never. Each token can make up to
+  300 requests per minute.
+
+## Tools
+
+| Tool                   | Returns                                                                                                      |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `list_projects`        | Projects the token can read, with IDs and environments                                                       |
+| `list_environments`    | A project's environments and when each last reported                                                         |
+| `list_releases`        | Releases, newest first, with deploy time and Source Map status                                               |
+| `search_issues`        | Error Issues in a range with counts, status (including regressions) and where the latest event failed        |
+| `get_issue`            | One Issue with its trend and latest event                                                                    |
+| `list_issue_events`    | An Issue's individual events with source-mapped stacks, breadcrumbs and session IDs                          |
+| `get_event`            | One error event by ID                                                                                        |
+| `search_logs`          | Log entries by level and [search](/docs/product/search/)                                                     |
+| `list_sessions`        | Sessions in a range, optionally of one `user.id`                                                             |
+| `get_session`          | A session's timeline: page views, clicks, API requests, errors, logs and Web Vitals                          |
+| `list_failed_requests` | Endpoints with the most failures, or one endpoint's failed requests                                          |
+| `list_metrics`         | The metrics, dimensions and filters `query_metrics` accepts                                                  |
+| `query_metrics`        | Totals, time series or rankings for catalog metrics, the same numbers as the Overview and performance pages |
+| `run_funnel`           | Step-by-step conversion for 2–5 ordered steps                                                                |
+| `get_journeys`         | The most common paths at the start of sessions                                                               |
+
+Times are RFC 3339 in UTC and most tools default to the last 24 hours. Lists return at most
+100 items per call and page with a cursor or page number. Stacks are cut to their innermost 20
+frames and breadcrumbs to the latest 20, so one event fits comfortably in the tool's context.
+
+## Example questions
+
+- "Which Issues are new since release 1.4.0, and what do their stacks have in common?" — the
+  tool calls `search_issues` with `new_only`, then `get_issue` for each.
+- "Compare LCP and API p95 before and after 1.4.0." — `query_metrics` with a `release` breakdown
+  and both versions as groups, once for each metric.
+- "What did user 123 do today?" — `list_sessions` with `user_id` and today's range, then
+  `get_session` for each session. A session timeline reports whether it was sampled or its logs
+  have expired, and the tool should say so.
+
+## Turn the endpoint off
+
+Set `OPENRUM_MCP_ENABLED=false` (Helm: `config.mcpEnabled: false`) and restart the API. The
+API then no longer serves `/mcp` and existing tokens have no effect. See
+[Configuration](/docs/reference/configuration/).

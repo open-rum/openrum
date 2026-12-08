@@ -4,13 +4,14 @@ description: Overview of Console, ingest and control-plane HTTP surfaces in Alph
 appliesTo: Alpha
 ---
 
-OpenRUM exposes four HTTP surfaces:
+OpenRUM exposes five HTTP surfaces:
 
 | Surface          | Typical base                            | Audience                            |
 | ---------------- | --------------------------------------- | ----------------------------------- |
 | **Ingest**       | `/ingest/v1/envelope`                   | Browser SDK                         |
 | **SDK delivery** | `/sdk/browser/{version}/openrum.min.js` | Browser pages without a bundler     |
 | **Console API**  | `/api/*`                                | Authenticated Console and operators |
+| **MCP**          | `/mcp`                                  | AI tools with a personal access token |
 | **Health**       | `/health/live`, `/health/ready`         | Orchestrators and local checks      |
 
 ## Ingest
@@ -39,6 +40,14 @@ Instance emergency storage recovery uses three Console-only endpoints:
 These are maintenance surfaces rather than public automation APIs. Prefer the
 Console workflow described in [Storage pressure](/docs/self-hosting/storage-pressure/).
 
+## MCP
+
+`POST /mcp` is a remote [Model Context Protocol](https://modelcontextprotocol.io/) server over
+Streamable HTTP in stateless mode. It accepts only `Authorization: Bearer orpat_…` personal
+access tokens, never a session cookie, and is the supported way to read OpenRUM data from
+automation. Its tools, scopes and client setup are described in
+[MCP for AI tools](/docs/product/mcp/).
+
 ## Health endpoints
 
 In distributed deployments, each Go service exposes `/health/live` and `/health/ready` on its own internal port (`api:8080`, `ingest:8081`, `consumer:8082`, `worker:8083`). In single-host and local unified app container mode (`openrum-server`), a single `/health/live` and `/health/ready` on `:8080` aggregates all dependencies. Note that `http://127.0.0.1:4173/health/ready` in local `up` mode is answered directly by the Console Web Nginx container and only confirms that Nginx is serving static assets—not that `openrum` or its databases are ready.
@@ -55,4 +64,4 @@ docker compose -f deploy/compose/docker-compose.yml exec openrum wget -qO- http:
 
 ## Compatibility note
 
-Alpha APIs may change before the first stable Release. Prefer the Browser SDK and documented Console workflows over raw HTTP integrations until the reference catalog is complete.
+Alpha APIs may change before the first stable Release. Prefer the Browser SDK, the [MCP endpoint](/docs/product/mcp/) and documented Console workflows over raw `/api/*` integrations: the Console API is not a public automation API.

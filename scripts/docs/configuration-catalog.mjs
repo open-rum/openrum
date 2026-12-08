@@ -148,6 +148,13 @@ export const variables = [
     zh: "为 `true` 时，API 会向 GitHub Releases 查询是否有更新的 Product 版本（`v*`）以便实例管理员看到升级提示，并在 `OPENRUM_DOCS_URL` 留空时读取仓库主页作为文档地址。请求只带标准 `Accept` 与 `User-Agent: openrum/<version>`，不发送任何实例或用户数据。隔离网络或策略禁止外联时设为 `false`。离线或限流时静默降级。",
   },
   {
+    name: "OPENRUM_MCP_ENABLED",
+    group: "core",
+    default: "`true`",
+    en: "When `true`, the API serves the remote MCP endpoint at `/mcp`, which AI tools reach with a personal access token. Set `false` to turn the endpoint off; existing tokens then have no effect.",
+    zh: "为 `true` 时，API 在 `/mcp` 提供远程 MCP 端点，AI 工具使用个人访问令牌访问。设为 `false` 可关闭该端点，此时已有令牌不再起作用。",
+  },
+  {
     name: "OPENRUM_DOCS_URL",
     group: "core",
     default: "empty",

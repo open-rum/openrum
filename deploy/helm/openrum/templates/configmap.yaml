@@ -15,6 +15,7 @@ data:
   OPENRUM_KAFKA_RETENTION_DURATION: {{ .Values.config.kafkaRetentionDuration | quote }}
   REDIS_ADDR: {{ include "openrum.redisAddress" . | quote }}
   OPENRUM_UPDATE_CHECK_ENABLED: {{ .Values.config.updateCheckEnabled | quote }}
+  OPENRUM_MCP_ENABLED: {{ .Values.config.mcpEnabled | quote }}
   OPENRUM_DOCS_URL: {{ .Values.config.docsURL | quote }}
   OPENRUM_STORAGE_PRESSURE_GUARD_ENABLED: {{ .Values.config.storagePressure.guardEnabled | quote }}
   OPENRUM_STORAGE_WARNING_FREE_RATIO: {{ .Values.config.storagePressure.warningFreeRatio | quote }}

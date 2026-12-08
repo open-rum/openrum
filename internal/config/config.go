@@ -64,6 +64,8 @@ type Config struct {
 	// UpdateCheckEnabled controls whether the API asks GitHub Releases for a newer
 	// Product version. The check never sends Instance or user data.
 	UpdateCheckEnabled bool
+	// MCPEnabled serves the remote MCP endpoint at /mcp for personal access tokens.
+	MCPEnabled bool
 	// AutoMigrate runs idempotent PostgreSQL and ClickHouse migrations during API
 	// or All-in-One startup under the shared PostgreSQL advisory lock before serving traffic.
 	AutoMigrate bool
@@ -269,6 +271,13 @@ func load(service Service, lookup lookupEnv) (Config, error) {
 			return Config{}, fmt.Errorf("OPENRUM_CONSUMER_PARALLEL_VIEWS must be true or false")
 		}
 	}
+	mcpEnabled := true
+	if raw := values("OPENRUM_MCP_ENABLED"); raw != "" {
+		mcpEnabled, err = strconv.ParseBool(raw)
+		if err != nil {
+			return Config{}, fmt.Errorf("OPENRUM_MCP_ENABLED must be true or false")
+		}
+	}
 	updateCheckEnabled := true
 	if raw := values("OPENRUM_UPDATE_CHECK_ENABLED"); raw != "" {
 		updateCheckEnabled, err = strconv.ParseBool(raw)
@@ -333,6 +342,7 @@ func load(service Service, lookup lookupEnv) (Config, error) {
 		SystemSettings:              systemSettings,
 		StoragePressure:             storagePressure,
 		UpdateCheckEnabled:          updateCheckEnabled,
+		MCPEnabled:                  mcpEnabled,
 		AutoMigrate:                 autoMigrate,
 		PublicDir:                   publicDir,
 		DocsURL:                     docsURL,

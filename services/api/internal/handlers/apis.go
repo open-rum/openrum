@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/google/uuid"
@@ -70,7 +71,11 @@ func (handler *APIHandler) Get(writer http.ResponseWriter, request *http.Request
 }
 
 func parseAPIFilters(request *http.Request, projectID uuid.UUID) (query.APIFilters, error) {
-	values := request.URL.Query()
+	return APIFiltersFromValues(request.URL.Query(), projectID)
+}
+
+// APIFiltersFromValues reads the API monitoring filters from Console query parameters.
+func APIFiltersFromValues(values url.Values, projectID uuid.UUID) (query.APIFilters, error) {
 	from, err := time.Parse(time.RFC3339Nano, values.Get("from"))
 	if err != nil {
 		return query.APIFilters{}, err

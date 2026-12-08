@@ -59,6 +59,11 @@ const expiryOptions = [
   { value: "never", label: "永不过期" },
 ];
 
+/** The Claude Code command that adds this instance's MCP endpoint with the new token. */
+function mcpCommand(secret: string, origin = window.location.origin) {
+  return `claude mcp add --transport http openrum ${origin}/mcp \\\n  --header "Authorization: Bearer ${secret}"`;
+}
+
 function formatDate(value: string) {
   return new Intl.DateTimeFormat("zh-CN", {
     year: "numeric",
@@ -299,6 +304,17 @@ function CreateAccessTokenDialog({
             >
               {secret}
             </code>
+            <div className="grid gap-2">
+              <p className="text-sm text-base-content/70">
+                Claude Code 接入示例（其他 MCP 客户端使用相同的地址和请求头）：
+              </p>
+              <pre
+                className="overflow-x-auto rounded-box border border-base-300 bg-base-200 px-3 py-2 font-mono text-xs"
+                aria-label="MCP 接入示例"
+              >
+                {mcpCommand(secret)}
+              </pre>
+            </div>
             <DialogFooter>
               <Button
                 type="button"
@@ -340,6 +356,7 @@ function CreateAccessTokenDialog({
               <legend className="fieldset-legend">名称</legend>
               <Input
                 autoFocus
+                aria-label="名称"
                 value={name}
                 maxLength={120}
                 placeholder="例如：Cursor · 工作电脑"

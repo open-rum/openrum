@@ -267,6 +267,7 @@ export default defineConfig({
                 { slug: "docs/product/logs" },
                 { slug: "docs/product/performance" },
                 { slug: "docs/product/api-monitoring" },
+                { slug: "docs/product/mcp" },
               ],
             },
             {
