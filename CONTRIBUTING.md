@@ -1,6 +1,6 @@
 # Contributing to OpenRUM
 
-Thank you for helping improve OpenRUM. Start with the published contributor guides:
+Thank you for helping improve OpenRUM. Everyone who participates is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md) ([简体中文](CODE_OF_CONDUCT.zh-CN.md)). Start with the published contributor guides:
 
 - [Contribution process and review expectations](https://openrum.netlify.app/docs/contributing/) · [简体中文](https://openrum.netlify.app/zh/docs/contributing/)
 - [Local development and validation commands](https://openrum.netlify.app/docs/getting-started/local-development/) · [简体中文](https://openrum.netlify.app/zh/docs/getting-started/local-development/)

@@ -116,7 +116,7 @@ docker compose --env-file deploy/compose/.env.production \
   -f deploy/compose/production.compose.yml exec openrum /app/openrum-server reset-password --email you@company.com
 ```
 
-For the local evaluation stack, pass `--env-file deploy/compose/.env.example -f deploy/compose/docker-compose.yml exec api /app/api reset-password ...` instead.
+For the local evaluation stack, pass `--env-file deploy/compose/.env.example -f deploy/compose/docker-compose.yml exec openrum /app/openrum-server reset-password ...` instead.
 
   </TabItem>
   <TabItem label="Kubernetes">

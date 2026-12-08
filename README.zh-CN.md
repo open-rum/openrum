@@ -170,7 +170,7 @@ pnpm openrum dev
 
 该命令会在宿主机从源码运行统一后端（`cmd/openrum-server`，`:8080`）和独立的 Console Vite 开发服务器（`apps/web`，`:4173`），并将 PostgreSQL、ClickHouse、Kafka 和 Redis 放在容器中。服务管理命令与排错方法见[本地开发](https://openrum.netlify.app/zh/docs/getting-started/local-development/)。
 
-欢迎提交问题、改进文档、补充测试或贡献代码。请先阅读[贡献指南](https://openrum.netlify.app/zh/docs/contributing/)，较大的变更先通过 [GitHub Issues](https://github.com/open-rum/openrum/issues) 讨论，提交 Pull Request 前运行 `pnpm run check`。修改文档时，还需运行 `pnpm site:check`。
+欢迎提交问题、改进文档、补充测试或贡献代码。请先阅读[贡献指南](https://openrum.netlify.app/zh/docs/contributing/)和[行为准则](CODE_OF_CONDUCT.zh-CN.md)，较大的变更先通过 [GitHub Issues](https://github.com/open-rum/openrum/issues) 讨论，提交 Pull Request 前运行 `pnpm run check`。修改文档时，还需运行 `pnpm site:check`。
 
 安全漏洞请按[安全报告指南](https://openrum.netlify.app/zh/docs/self-hosting/security/vulnerability-reporting/)私下反馈。
 
