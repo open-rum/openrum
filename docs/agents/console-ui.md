@@ -117,7 +117,7 @@ skill) and read the guides for the components you use before writing Console mar
   two lists in step.
 - The theme switch is `ThemeController`, top-right in the app status bar and on the
   authentication pages: daisyUI's four-dot swatch icon and a menu of every theme.
-  The account menu keeps the two quick buttons (light, dark).
+  The account menu has no theme buttons (user request, 2026-12-09).
 - **Custom themes** (user decision, 2026-11-09): there is no theme editor and a saved theme
   never changes. "随机" always shows a random theme as an unsaved preview, whatever is
   selected (`data-theme="custom-preview"`, gone on reload or any theme choice); the menu's

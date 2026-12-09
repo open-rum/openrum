@@ -4,7 +4,6 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { AnchorHTMLAttributes, ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import { ThemeProvider } from "@/components/theme/ThemeProvider";
 import { AccountMenu } from "./AccountMenu";
 
 vi.mock("@tanstack/react-router", () => ({
@@ -40,16 +39,14 @@ afterEach(() => {
 async function renderMenu(props: Partial<Parameters<typeof AccountMenu>[0]> = {}) {
   const user = userEvent.setup();
   render(
-    <ThemeProvider>
-      <AccountMenu
-        userId="u1"
-        displayName="Ada"
-        email="ada@example.com"
-        signingOut={false}
-        onSignOut={() => undefined}
-        {...props}
-      />
-    </ThemeProvider>,
+    <AccountMenu
+      userId="u1"
+      displayName="Ada"
+      email="ada@example.com"
+      signingOut={false}
+      onSignOut={() => undefined}
+      {...props}
+    />,
   );
   await user.click(screen.getByRole("button", { name: "打开账户菜单" }));
 }

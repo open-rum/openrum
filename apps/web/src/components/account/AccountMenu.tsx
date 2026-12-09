@@ -4,10 +4,8 @@ import {
   ExternalLink,
   LogOut,
   MessageSquareWarning,
-  Moon,
   Settings,
   Shield,
-  Sun,
   UserRound,
 } from "lucide-react";
 import { UserAvatar } from "@/components/account/UserAvatar";
@@ -19,7 +17,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useTheme } from "@/components/theme/ThemeProvider";
 import { formatDisplayVersion, isUpdateDismissed, type SystemVersion } from "@/lib/api/version";
 import { docsUrl } from "@/lib/docs";
 
@@ -53,7 +50,6 @@ export function AccountMenu({
   version,
   onOpenFeedback,
 }: AccountMenuProps) {
-  const { theme, setTheme } = useTheme();
   const displayVersion = version ? formatDisplayVersion(version.currentVersion) : null;
   const docsHref = docsUrl("", "zh", version?.docsUrl);
   const showUpgradeHint =
@@ -149,31 +145,6 @@ export function AccountMenu({
               </DropdownMenuItem>
             ) : null}
           </DropdownMenuGroup>
-          <DropdownMenuSeparator />
-          <div className="account-menu__appearance" role="group" aria-label="外观">
-            <span>外观</span>
-            <div className="account-menu__theme-options">
-              {(
-                [
-                  ["light", Sun, "亮色模式"],
-                  ["dark", Moon, "暗色模式"],
-                ] as const
-              ).map(([value, Icon, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  className="account-menu__theme-button"
-                  data-active={theme === value}
-                  aria-label={label}
-                  aria-pressed={theme === value}
-                  title={label}
-                  onClick={() => setTheme(value)}
-                >
-                  <Icon aria-hidden="true" />
-                </button>
-              ))}
-            </div>
-          </div>
           {displayVersion ? (
             <>
               <DropdownMenuSeparator />

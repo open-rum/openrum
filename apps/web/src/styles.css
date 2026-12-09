@@ -840,55 +840,6 @@ select {
   color: color-mix(in oklab, var(--color-base-content) 70%, transparent);
   font-size: var(--text-caption);
 }
-.account-menu__appearance {
-  min-height: 40px;
-  padding: 4px 6px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  color: var(--ds-text);
-  font-size: var(--text-table);
-}
-.account-menu__theme-options {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--ds-border);
-  border-radius: var(--radius-control);
-  background: var(--ds-muted);
-}
-.account-menu__theme-button {
-  width: 28px;
-  height: 26px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-control);
-  color: var(--ds-text-muted);
-  background: transparent;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-}
-.account-menu__theme-button:hover {
-  color: var(--ds-text);
-  background: var(--ds-surface);
-}
-.account-menu__theme-button:focus-visible {
-  outline: 2px solid var(--ds-focus);
-  outline-offset: 1px;
-}
-.account-menu__theme-button[data-active="true"] {
-  color: var(--ds-text);
-  background: var(--ds-surface);
-  box-shadow: var(--shadow-xs);
-}
-.account-menu__theme-button svg {
-  width: 15px;
-  height: 15px;
-}
 .sidebar__error {
   margin: 0;
   color: var(--ds-danger);
