@@ -71,6 +71,7 @@ type adminOverviewResponse struct {
 	Version        string                    `json:"version"`
 	Environment    string                    `json:"environment"`
 	DeploymentMode string                    `json:"deploymentMode"`
+	Deployment     string                    `json:"deployment,omitempty"`
 	StartedAt      string                    `json:"startedAt"`
 	UptimeSeconds  int64                     `json:"uptimeSeconds"`
 	LastMigration  *string                   `json:"lastMigrationAt"`
@@ -257,6 +258,7 @@ func (source *SQLAdminOverviewSource) Snapshot(ctx context.Context) adminOvervie
 	if source.versionChecker != nil {
 		update := versionUpdatePayload(source.versionChecker.Check(ctx))
 		response.Update = &update
+		response.Deployment = source.versionChecker.Deployment()
 	}
 	return response
 }

@@ -24,6 +24,7 @@ type systemVersionResponse struct {
 	ReleaseURL      string  `json:"releaseUrl,omitempty"`
 	PublishedAt     *string `json:"publishedAt,omitempty"`
 	CheckStatus     string  `json:"checkStatus,omitempty"`
+	Deployment      string  `json:"deployment,omitempty"`
 }
 
 type adminUpdateResponse struct {
@@ -88,6 +89,7 @@ func (handler *SystemVersionHandler) Get(writer http.ResponseWriter, request *ht
 	response.LatestVersion = result.LatestVersion
 	response.ReleaseURL = result.ReleaseURL
 	response.CheckStatus = result.CheckStatus
+	response.Deployment = handler.checker.Deployment()
 	if result.PublishedAt != nil {
 		formatted := result.PublishedAt.UTC().Format(time.RFC3339)
 		response.PublishedAt = &formatted

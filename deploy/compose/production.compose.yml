@@ -6,6 +6,8 @@ x-log-config: &log-config
 
 x-application-env: &application-env
   APP_ENV: production
+  # Lets the Console show the ./upgrade.sh command for this deployment.
+  OPENRUM_DEPLOYMENT: compose
   PUBLIC_BASE_URL: https://${OPENRUM_DOMAIN:?Set OPENRUM_DOMAIN in .env.production}
   POSTGRES_DSN: postgres://openrum:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}@postgres:5432/openrum?sslmode=disable
   CLICKHOUSE_DSN: clickhouse://openrum:${CLICKHOUSE_PASSWORD:?Set CLICKHOUSE_PASSWORD in .env.production}@clickhouse:9000/openrum?max_threads=${CLICKHOUSE_MAX_THREADS:-4}

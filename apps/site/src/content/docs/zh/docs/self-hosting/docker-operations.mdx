@@ -94,6 +94,33 @@ bash ./backup-production.sh --proxy external "$backup_dir"
 
 另行加密备份 `.env.production`，恢复数据库和解密控制台凭据都需要原有密码与 `OPENRUM_MASTER_KEY`。外部对象存储需配置自己的备份策略。数据卷和 TLS 私钥须加密并复制到异机，定期演练恢复。恢复点取决于上次验证过的备份。
 
+## 每日备份 PostgreSQL
+
+PostgreSQL 控制面保存用户、组织、项目、Project Key、采样与限流设置、告警规则和访问令牌。每天在线导出一次，文件小、几秒即可完成，也不需要停服。在宿主机上保存以下脚本，并把 `cd /opt/openrum` 改为你的部署目录。`-f` 参数与启动服务时保持一致；外置反代模式需要再加 `-f production.external-proxy.yml`。
+
+```sh title="/usr/local/bin/openrum-pg-backup"
+#!/bin/sh
+# 在线导出 OpenRUM 的 PostgreSQL 控制面，保留最近 7 天。
+set -eu
+cd /opt/openrum
+mkdir -p -m 700 backups/pg
+umask 077
+file="backups/pg/openrum-$(date -u +%Y%m%dT%H%M%SZ).dump"
+docker compose --env-file .env.production -f production.compose.yml \
+  exec -T postgres sh -c 'exec pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' >"$file.tmp"
+mv "$file.tmp" "$file"
+find backups/pg -name 'openrum-*.dump*' -mtime +7 -delete
+```
+
+设置可执行权限，并在每天凌晨 03:30 运行：
+
+```sh
+chmod 700 /usr/local/bin/openrum-pg-backup
+echo '30 3 * * * root /usr/local/bin/openrum-pg-backup' > /etc/cron.d/openrum-pg-backup
+```
+
+每个导出文件的权限为 `600`，超过 7 天的文件会被自动删除。请定期把导出文件复制到其他机器或对象存储，并与 `.env.production` 一同保存：仅有导出文件无法解密控制台中保存的凭据。导出文件不包含事件数据；ClickHouse 和 Kafka 数据请使用[一致性备份](#一致性备份)。
+
 <Aside type="danger" title="正常运维不要删除数据卷">
   `docker compose down` 会保留卷；`down --volumes` 会删除数据库、Kafka 积压、Redis
   状态和证书存储。不要把后者当作常规停止或升级命令。
@@ -133,6 +160,55 @@ bash ./backup-production.sh --proxy external "$backup_dir"
 </Steps>
 
 ## 升级
+
+### 使用 upgrade.sh 升级
+
+有新版本时，控制台的 **系统设置 → 实例概览** 会显示提示，并给出适用于本部署的命令。在宿主机的部署目录（即 `.env.production` 所在的目录）中执行：
+
+```sh
+./upgrade.sh --to {versions.openrum}
+```
+
+0.3.1 及更早版本的部署还没有 `upgrade.sh`。先在部署目录下载一次新版本，再执行新版本中的脚本：
+
+```sh
+curl -fsSL -O https://github.com/open-rum/openrum/releases/download/v{versions.openrum}/openrum-compose-{versions.openrum}.tar.gz -O https://github.com/open-rum/openrum/releases/download/v{versions.openrum}/SHA256SUMS
+sha256sum --ignore-missing -c SHA256SUMS && tar -xzf openrum-compose-{versions.openrum}.tar.gz
+./openrum-compose-{versions.openrum}/upgrade.sh --install-dir "$PWD"
+```
+
+<Steps>
+
+1. **检查。** 脚本下载新版本并校验校验和，读取正在运行的服务所用的 Compose 文件（包括你的 override 文件），然后检查：当前版本能否直接升级到目标版本；`.env.production` 是否包含新版本要求的全部配置；运行中的实例使用了 `OPENRUM_MASTER_KEY` 时，`.env.production` 中是否仍有该值；上次升级后发布包自带的文件是否被修改过；Kafka 日志是否保存在数据卷中。随后在 OpenRUM 继续运行的情况下拉取新镜像。任何一项未通过，脚本都会在改动部署之前停止。
+
+2. **确认升级计划。** 脚本列出版本、镜像、Compose 文件、备份位置与备份模式、将被替换的文件和需要重建的容器，然后请你确认。加 `--yes` 可跳过确认。
+
+3. **备份。** 默认模式（`--backup-mode control-plane`）在 OpenRUM 继续运行时用 `pg_dump` 导出 PostgreSQL，保存到 `backups/pre-upgrade-<当前版本>-to-<目标版本>-<时间>/`，并附带 `MANIFEST` 和 `SHA256SUMS`。`--backup-mode full` 会停止服务，用发布包中的 `backup-production.sh` 完整备份所有数据卷。备份失败时升级会停止。
+
+4. **升级。** 脚本把当前文件保存到 `.upgrade/<版本>/prev/`，替换发布包自带的文件，只修改 `.env.production` 中的 `OPENRUM_IMAGE` 一行（保持 `600` 权限和你使用的镜像仓库地址），然后执行 `docker compose up -d --wait`。ClickHouse 或 Caddy 的配置有变化时，会重建对应容器。
+
+5. **验收。** 在 `openrum` 容器内检查 `/health/ready`，确认容器报告的版本与目标版本一致，并确认 Kafka 写入数据卷。
+
+</Steps>
+
+| 参数 | 作用 |
+| --- | --- |
+| `--check` | 只运行全部检查、拉取镜像并显示升级计划，不做任何改动。 |
+| `--yes` | 不再询问确认。 |
+| `--backup-mode full` | 停止服务并完整备份所有数据卷，代替在线导出 PostgreSQL。 |
+| `--backup-dir /绝对路径` | 把备份写入这个新目录。 |
+| `--bundle 文件.tar.gz` | 使用已下载的发布包，适用于无法访问外网的服务器。把对应的 `SHA256SUMS` 放在同一目录即可校验。 |
+| `--wait-timeout 900` | 等待容器健康（包括执行迁移）的秒数。 |
+| `--ingress-paused` | Kafka 日志保存在数据卷之外时（持久化修复之前的版本），确认已暂停入口写入。脚本随后会等待消费积压降为零。 |
+| `--overwrite-modified` | 已把修改移到 override 文件后，用新版本替换你改过的发布包文件。被修改的副本保存在 `.upgrade/<版本>/prev/`。 |
+| `--rollback` | 还原上次升级前的文件和 `.env.production`，并打印恢复对应备份的命令。 |
+
+**升级失败时。** 文件替换之前失败，部署不会有任何改动，OpenRUM 继续运行。新版本无法启动或未通过验收时，查看 `compose logs --tail=200 openrum`，排除原因后重新执行同一条命令，脚本会继续升级，不会再备份一次。需要回到旧版本时，执行 `./upgrade.sh --rollback`。它会还原文件，并打印恢复备份的命令；这些命令会替换当前数据，请你自行执行。在线 PostgreSQL 备份对应的命令会停止 `openrum`、用 `postgres.dump` 重建 PostgreSQL 数据库，再启动服务；ClickHouse 保持新版本的表结构，旧版本仍能读取。完整备份对应的命令是 `down -v` 和 `restore-production.sh`。
+
+### 手动升级
+
+源码构建，或希望逐步执行时，按以下步骤操作。
+
 
 1. 在**旧部署目录**按[一致性备份](#一致性备份)核对 Kafka 的实际日志目录并验证备份。由卷外写日志的老版本升级到修复版时，先在入口停流，等所有分区消费 lag 为 `0` 再做备份、重建容器。旧备份不含当时的 Kafka 积压。确认目标包的 `production.compose.yml` 将 `KAFKA_LOG_DIRS` 设为 `/var/lib/kafka/data` 且 `kafka-data` 挂载于同一路径，再按修复版执行升级。外置反代请沿用上方的外置反代备份和启动方式。
 2. **Release 发布包**：从旧包目录开始，把目标版本解压到旁边的**新目录**（目标目录应尚不存在），再复制旧配置并保持 `600` 权限。
@@ -180,7 +256,7 @@ compose -f production.build.yml up -d --wait
 恢复入口流量前，运行 `compose ps -a`，检查 `compose logs openrum` 与 `/health/ready`，如本次升级包含 Kafka 持久化修复，再用上面的 `kafka-log-dirs.sh` 命令核对新 Broker 已将事件分区写入持久化卷。详见[迁移核验](/zh/docs/self-hosting/upgrades/)。
 
 <Aside type="note" title="留意新增物化视图与 ClickHouse 配置变更">
-  如果新版本新增了 ClickHouse 物化视图（例如 `performance_metrics_1m`、`session_metrics_1h`），迁移之后写入的事件才会自动进入新汇总表；如需保留升级前历史窗口，请按[通用升级约定](/zh/docs/self-hosting/upgrades/#物化视图迁移与历史数据回填)分批回填。如果目标版本更新了 ClickHouse 服务端配置（`openrum-cluster.xml` 或 `openrum-standalone.xml`），请在维护窗口重启 `clickhouse` 容器使新的内存护栏生效；升级已有 `*_local` 表的存量卷时，请保持 `OPENRUM_CLICKHOUSE_CONFIG=openrum-cluster.xml`。
+  如果新版本新增了 ClickHouse 物化视图（例如 `performance_metrics_1m`、`session_metrics_1h`），迁移之后写入的事件才会自动进入新汇总表；如需保留升级前历史窗口，请按[通用升级约定](/zh/docs/self-hosting/upgrades/#物化视图迁移与历史数据回填)分批回填。如果目标版本更新了 ClickHouse 服务端配置（`openrum-cluster.xml` 或 `openrum-standalone.xml`），请在维护窗口重启 `clickhouse` 容器使新的内存护栏生效（`upgrade.sh` 会自动完成）；升级已有 `*_local` 表的存量卷时，请保持 `OPENRUM_CLICKHOUSE_CONFIG=openrum-cluster.xml`。
 </Aside>
 
 迁移在实践中只能向前。回退镜像**不会**回退 PostgreSQL 或 ClickHouse Schema；若新版本不兼容，应在另一台服务器上用升级前的备份恢复。详见[通用升级约定](/zh/docs/self-hosting/upgrades/)。单机 Compose 升级需要计划停机，不提供滚动发布。

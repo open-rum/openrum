@@ -3,8 +3,10 @@ import {
   ActivityIcon,
   BoxIcon,
   CheckCircle2Icon,
+  CheckIcon,
   CircleHelpIcon,
   Clock3Icon,
+  CopyIcon,
   DatabaseIcon,
   HardDriveIcon,
   RefreshCwIcon,
@@ -16,6 +18,7 @@ import { AsyncError, AsyncLoading } from "@/components/ui/AsyncState";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CodeMockup } from "@/components/ui/code-mockup";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -29,6 +32,7 @@ import {
 import { adminOverviewQueryOptions, type AdminOverview } from "@/lib/api/admin";
 import { dismissUpdateVersion, formatDisplayVersion, isUpdateDismissed } from "@/lib/api/version";
 import { docsUrl } from "@/lib/docs";
+import { upgradeCommand, type UpgradeCommand } from "@/lib/upgradeCommand";
 import { cn } from "@/lib/utils";
 import { AdminPageLayout } from "./AdminPageLayout";
 
@@ -127,6 +131,9 @@ function AdminOverviewContent({ overview }: { overview: AdminOverview }) {
               {update.publishedAt ? `，发布于 ${formatDateTime(update.publishedAt)}` : ""}
               。可查看发布说明并按升级指南操作。
             </p>
+            <UpgradeCommandBlock
+              command={upgradeCommand(overview.version, update.latestVersion, overview.deployment)}
+            />
             <div className="flex flex-wrap items-center gap-2">
               {update.releaseUrl ? (
                 <a
@@ -236,6 +243,46 @@ function AdminOverviewContent({ overview }: { overview: AdminOverview }) {
           </CardContent>
         </Card>
       </div>
+    </div>
+  );
+}
+
+function UpgradeCommandBlock({ command }: { command: UpgradeCommand | null }) {
+  const [copied, setCopied] = useState(false);
+  if (!command) return null;
+
+  async function copyCommand(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // Clipboard may be unavailable in insecure contexts; the command stays selectable.
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm">
+          {command.kind === "script"
+            ? "在宿主机的 OpenRUM 部署目录（包含 .env.production 的目录）中执行："
+            : "当前版本尚无升级脚本。请在宿主机的 OpenRUM 部署目录（包含 .env.production 的目录）中执行："}
+        </p>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => void copyCommand(command.command)}
+        >
+          {copied ? <CheckIcon /> : <CopyIcon />}
+          {copied ? "已复制" : "复制命令"}
+        </Button>
+      </div>
+      <CodeMockup code={command.command} mode="shell" />
+      <p className="text-xs text-base-content/70">
+        升级前将检查版本兼容性与配置，并在线备份 PostgreSQL；检查未通过时不会更改现有部署。
+      </p>
     </div>
   );
 }

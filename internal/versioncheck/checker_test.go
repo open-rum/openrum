@@ -272,3 +272,21 @@ func (client *fakeVersionRedis) Set(_ context.Context, _ string, value interface
 	}
 	return redis.NewStatusResult("OK", nil)
 }
+
+func TestNormalizeDeploymentKeepsOnlyKnownKinds(t *testing.T) {
+	t.Parallel()
+	for input, want := range map[string]string{
+		"compose":      DeploymentCompose,
+		" Kubernetes ": DeploymentKubernetes,
+		"":             "",
+		"swarm":        "",
+		"compose; rm":  "",
+	} {
+		if got := NormalizeDeployment(input); got != want {
+			t.Fatalf("NormalizeDeployment(%q) = %q, want %q", input, got, want)
+		}
+	}
+	if got := New(false, "v0.3.1", nil).WithDeployment("docker").Deployment(); got != "" {
+		t.Fatalf("unknown deployment kept as %q", got)
+	}
+}

@@ -22,7 +22,7 @@ func TestSystemVersionHidesUpdateFieldsFromMembers(t *testing.T) {
 	members := &fakeInstanceMembers{roles: map[uuid.UUID]metadata.InstanceRole{
 		adminID: metadata.InstanceRoleAdmin,
 	}}
-	checker := versioncheck.New(false, "v0.1.2", nil).WithDocsURL("https://docs.example.com/docs")
+	checker := versioncheck.New(false, "v0.1.2", nil).WithDocsURL("https://docs.example.com/docs").WithDeployment("compose")
 	handler := NewSystemVersionHandler(members, checker)
 	router := httpx.NewRouter(zerolog.Nop())
 	router.HandleFunc("GET /api/v1/system/version/current", handler.Current)
@@ -54,7 +54,7 @@ func TestSystemVersionHidesUpdateFieldsFromMembers(t *testing.T) {
 	if memberBody["currentVersion"] != "v0.1.2" || memberBody["checkEnabled"] != false || memberBody["docsUrl"] != "https://docs.example.com/docs" {
 		t.Fatalf("member body=%v", memberBody)
 	}
-	for _, key := range []string{"latestVersion", "updateAvailable", "releaseUrl", "checkStatus"} {
+	for _, key := range []string{"latestVersion", "updateAvailable", "releaseUrl", "checkStatus", "deployment"} {
 		if _, exists := memberBody[key]; exists {
 			t.Fatalf("member response leaked %s: %v", key, memberBody)
 		}
@@ -71,7 +71,8 @@ func TestSystemVersionHidesUpdateFieldsFromMembers(t *testing.T) {
 	if err := json.Unmarshal(adminRecorder.Body.Bytes(), &adminBody); err != nil {
 		t.Fatal(err)
 	}
-	if adminBody["checkStatus"] != "disabled" || adminBody["updateAvailable"] != false || adminBody["docsUrl"] != "https://docs.example.com/docs" {
+	if adminBody["checkStatus"] != "disabled" || adminBody["updateAvailable"] != false ||
+		adminBody["docsUrl"] != "https://docs.example.com/docs" || adminBody["deployment"] != "compose" {
 		t.Fatalf("admin body=%v", adminBody)
 	}
 }

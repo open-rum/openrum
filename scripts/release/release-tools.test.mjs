@@ -1,15 +1,17 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { packageComposeBundle } from "./package-compose.mjs";
+import { packageComposeBundle, parseUpgradeConfig } from "./package-compose.mjs";
 import { checkMarkedFile, checkVersions } from "./check-versions.mjs";
 import { RELEASE_TARGETS, incrementSemver, isValidSemver, resolveVersion } from "./targets.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
+const versions = JSON.parse(readFileSync(join(root, "versions.json"), "utf8"));
 const statusScript = join(root, "scripts/release/status.mjs");
 
 function writeFixtureFile(baseDir, relPath, content) {
@@ -334,34 +336,126 @@ test("production backup and restore script scenarios", () => {
   execFileSync("bash", [join(root, "scripts/release/compose-backup.test.sh")]);
 });
 
-test("packageComposeBundle creates a standalone tarball without source files", async () => {
+test("production upgrade script scenarios", () => {
+  execFileSync("bash", [join(root, "scripts/release/compose-upgrade.test.sh")]);
+});
+
+test("backup, restore and upgrade resolve Compose files with identical code", () => {
+  const resolver = (name) => {
+    const source = readFileSync(join(root, "deploy/compose", name), "utf8");
+    const body = source.match(/^resolve_compose\(\) \{\n[\s\S]*?^\}$/m)?.[0];
+    assert.ok(body, `missing resolve_compose in ${name}`);
+    return body;
+  };
+  const backup = resolver("backup-production.sh");
+  assert.equal(resolver("restore-production.sh"), backup);
+  assert.equal(resolver("upgrade.sh"), backup);
+});
+
+test("deployment scripts pass bash -n and ShellCheck when it is installed", () => {
+  const scripts = ["backup-production.sh", "restore-production.sh", "upgrade.sh"].map((name) =>
+    join(root, "deploy/compose", name),
+  );
+  for (const script of scripts) execFileSync("bash", ["-n", script]);
+  execFileSync("sh", ["-n", join(root, "deploy/compose/init.sh")]);
+  if (spawnSync("shellcheck", ["--version"]).status !== 0) return;
+  const tests = ["compose-backup.test.sh", "compose-upgrade.test.sh"].map((name) =>
+    join(root, "scripts/release", name),
+  );
+  const result = spawnSync("shellcheck", [...scripts, ...tests], { encoding: "utf8" });
+  assert.equal(result.status, 0, result.stdout);
+});
+
+test("upgrade.conf parsing rejects unsafe or inconsistent rules", () => {
+  const config = readFileSync(join(root, "deploy/compose/upgrade.conf"), "utf8");
+  const nextVersion = incrementSemver(versions.openrum, "patch");
+  assert.match(parseUpgradeConfig(config, nextVersion).minFromVersion, /^\d+\.\d+\.\d+$/);
+  const parsed = parseUpgradeConfig(
+    "MIN_FROM_VERSION=0.3.0\nRENAMED_ENV=OLD_HOST:NEW_HOST\nREMOVED_ENV=OLD_FLAG\nACK=clickhouse-restart\n",
+    "0.4.0",
+  );
+  assert.deepEqual(parsed.lists, [
+    ["RENAMED_ENV", "OLD_HOST:NEW_HOST"],
+    ["REMOVED_ENV", "OLD_FLAG"],
+    ["ACK", "clickhouse-restart"],
+  ]);
+  for (const [text, message] of [
+    ["MIN_FROM_VERSION=0.4.0\n", /must be older than 0\.4\.0/],
+    ["MIN_FROM_VERSION=v0.3\n", /release version/],
+    ["", /release version/],
+    ["MIN_FROM_VERSION=0.3.0\nMIN_FROM_VERSION=0.3.1\n", /set twice/],
+    ["MIN_FROM_VERSION=0.3.0\nRENAMED_ENV=OLD_HOST\n", /invalid RENAMED_ENV/],
+    ["MIN_FROM_VERSION=0.3.0\nREMOVED_ENV=$(id)\n", /invalid REMOVED_ENV/],
+    ["MIN_FROM_VERSION=0.3.0\nFILE=abc  init.sh\n", /unknown key FILE/],
+  ]) {
+    assert.throws(() => parseUpgradeConfig(text, "0.4.0"), message);
+  }
+});
+
+test("packageComposeBundle creates a standalone tarball with a verified upgrade manifest", async () => {
   const outDir = mkdtempSync(join(tmpdir(), "openrum-bundle-test-"));
+  const version = incrementSemver(versions.openrum, "patch");
+  const prefix = `openrum-compose-${version}`;
   try {
-    const archivePath = await packageComposeBundle({
-      root,
-      version: "0.2.0",
-      outputDir: outDir,
-    });
+    const archivePath = await packageComposeBundle({ root, version, outputDir: outDir });
     const listing = execFileSync("tar", ["-tzf", archivePath], { encoding: "utf8" })
       .trim()
       .split("\n");
     for (const expected of [
-      "openrum-compose-0.2.0/production.compose.yml",
-      "openrum-compose-0.2.0/production.external-proxy.yml",
-      "openrum-compose-0.2.0/production.Caddyfile",
-      "openrum-compose-0.2.0/clickhouse/config.d/openrum-cluster.xml",
-      "openrum-compose-0.2.0/clickhouse/config.d/openrum-standalone.xml",
-      "openrum-compose-0.2.0/.env.production.example",
-      "openrum-compose-0.2.0/init.sh",
-      "openrum-compose-0.2.0/backup-production.sh",
-      "openrum-compose-0.2.0/restore-production.sh",
-      "openrum-compose-0.2.0/README.md",
+      "production.compose.yml",
+      "production.external-proxy.yml",
+      "production.Caddyfile",
+      "clickhouse/config.d/openrum-cluster.xml",
+      "clickhouse/config.d/openrum-standalone.xml",
+      ".env.production.example",
+      "init.sh",
+      "backup-production.sh",
+      "restore-production.sh",
+      "upgrade.sh",
+      "UPGRADE",
+      "README.md",
     ]) {
-      assert.ok(listing.includes(expected), `missing ${expected} in bundle: ${listing.join(", ")}`);
+      assert.ok(
+        listing.includes(`${prefix}/${expected}`),
+        `missing ${expected} in bundle: ${listing.join(", ")}`,
+      );
     }
     assert.equal(
       listing.some((entry) => entry.includes("Dockerfile") || entry.includes("services/")),
       false,
+    );
+
+    execFileSync("tar", ["-xzf", archivePath, "-C", outDir]);
+    const bundleDir = join(outDir, prefix);
+    for (const script of [
+      "init.sh",
+      "backup-production.sh",
+      "restore-production.sh",
+      "upgrade.sh",
+    ]) {
+      assert.ok(statSync(join(bundleDir, script)).mode & 0o100, `${script} is not executable`);
+    }
+    const manifest = readFileSync(join(bundleDir, "UPGRADE"), "utf8");
+    assert.match(manifest, /^FORMAT=1$/m);
+    assert.match(manifest, new RegExp(`^VERSION=${version.replaceAll(".", "\\.")}$`, "m"));
+    assert.match(manifest, new RegExp(`^IMAGE=ghcr\\.io/open-rum/openrum:${version}$`, "m"));
+    assert.match(manifest, /^MIN_FROM_VERSION=\d+\.\d+\.\d+$/m);
+    const files = [...manifest.matchAll(/^FILE=([0-9a-f]{64}) {2}(.+)$/gm)];
+    const bundled = listing
+      .filter((entry) => !entry.endsWith("/"))
+      .map((entry) => entry.slice(prefix.length + 1))
+      .filter((entry) => entry !== "UPGRADE")
+      .sort();
+    assert.deepEqual(files.map((match) => match[2]).sort(), bundled);
+    for (const [, digest, rel] of files) {
+      const actual = createHash("sha256")
+        .update(readFileSync(join(bundleDir, rel)))
+        .digest("hex");
+      assert.equal(actual, digest, `UPGRADE checksum for ${rel}`);
+    }
+    assert.match(
+      readFileSync(join(bundleDir, ".env.production.example"), "utf8"),
+      new RegExp(`^OPENRUM_IMAGE=ghcr\\.io/open-rum/openrum:${version}$`, "m"),
     );
   } finally {
     rmSync(outDir, { recursive: true, force: true });

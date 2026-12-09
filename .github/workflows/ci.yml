@@ -118,6 +118,13 @@ jobs:
       - name: Check release versions against versions.json
         run: pnpm run release:versions
 
+      - name: Check deployment shell scripts
+        run: |
+          for script in deploy/compose/*.sh scripts/release/*.test.sh; do bash -n "$script"; done
+          shellcheck deploy/compose/backup-production.sh deploy/compose/restore-production.sh \
+            deploy/compose/upgrade.sh scripts/release/compose-backup.test.sh scripts/release/compose-upgrade.test.sh
+          shellcheck -s sh deploy/compose/init.sh
+
       - name: Test release metadata validation
         run: node --test scripts/release/check-version.test.mjs scripts/release/check-package-version.test.mjs scripts/release/release-tools.test.mjs
 

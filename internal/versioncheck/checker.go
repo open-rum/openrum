@@ -18,6 +18,11 @@ import (
 )
 
 const (
+	// Deployment kinds reported by OPENRUM_DEPLOYMENT. The Console shows an upgrade
+	// command only for DeploymentCompose.
+	DeploymentCompose    = "compose"
+	DeploymentKubernetes = "kubernetes"
+
 	StatusOK          = "ok"
 	StatusDisabled    = "disabled"
 	StatusUnavailable = "unavailable"
@@ -71,6 +76,7 @@ type Checker struct {
 	enabled           bool
 	current           string
 	configuredDocsURL string
+	deployment        string
 	redis             RedisCache
 	httpClient        *http.Client
 	releasesURL       string
@@ -114,6 +120,30 @@ func New(enabled bool, currentVersion string, redisClient RedisCache) *Checker {
 func (checker *Checker) WithDocsURL(docsURL string) *Checker {
 	checker.configuredDocsURL = strings.TrimRight(strings.TrimSpace(docsURL), "/")
 	return checker
+}
+
+// WithDeployment records how this instance is deployed (OPENRUM_DEPLOYMENT).
+// Unknown values are dropped so the Console never suggests the wrong upgrade path.
+func (checker *Checker) WithDeployment(deployment string) *Checker {
+	checker.deployment = NormalizeDeployment(deployment)
+	return checker
+}
+
+// Deployment returns DeploymentCompose, DeploymentKubernetes or an empty string.
+func (checker *Checker) Deployment() string {
+	return checker.deployment
+}
+
+// NormalizeDeployment maps an OPENRUM_DEPLOYMENT value to a known deployment kind.
+func NormalizeDeployment(value string) string {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case DeploymentCompose:
+		return DeploymentCompose
+	case DeploymentKubernetes:
+		return DeploymentKubernetes
+	default:
+		return ""
+	}
 }
 
 // CurrentVersion returns the running Product version string.

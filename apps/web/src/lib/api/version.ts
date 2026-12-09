@@ -13,6 +13,7 @@ export const systemVersionSchema = z.object({
   releaseUrl: z.string().url().optional(),
   publishedAt: isoTime.optional(),
   checkStatus: z.enum(["ok", "disabled", "unavailable"]).optional(),
+  deployment: z.enum(["compose", "kubernetes"]).optional(),
 });
 
 export type SystemVersion = z.infer<typeof systemVersionSchema>;

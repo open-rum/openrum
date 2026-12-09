@@ -94,6 +94,33 @@ If your bundle's scripts accept only the backup directory, they use `production.
 
 Back up `.env.production` separately in encrypted form. Recovery needs the original database passwords and `OPENRUM_MASTER_KEY` to read data and decrypt Console credentials. Back up external object storage through its provider. Encrypt volumes and TLS keys, copy them off-host, and rehearse restores regularly. The recovery point is your last verified backup.
 
+## Daily PostgreSQL backup
+
+The PostgreSQL control plane holds users, Organizations, Projects, Project Keys, sampling and rate limits, alert rules and access tokens. A daily online dump is small, takes seconds and needs no downtime. Save this script on the host and change `cd /opt/openrum` to your deployment directory. Use the same `-f` files you start the stack with; external proxy mode adds `-f production.external-proxy.yml`.
+
+```sh title="/usr/local/bin/openrum-pg-backup"
+#!/bin/sh
+# Online dump of the OpenRUM PostgreSQL control plane; keeps the last 7 days.
+set -eu
+cd /opt/openrum
+mkdir -p -m 700 backups/pg
+umask 077
+file="backups/pg/openrum-$(date -u +%Y%m%dT%H%M%SZ).dump"
+docker compose --env-file .env.production -f production.compose.yml \
+  exec -T postgres sh -c 'exec pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' >"$file.tmp"
+mv "$file.tmp" "$file"
+find backups/pg -name 'openrum-*.dump*' -mtime +7 -delete
+```
+
+Make it executable and run it every night at 03:30:
+
+```sh
+chmod 700 /usr/local/bin/openrum-pg-backup
+echo '30 3 * * * root /usr/local/bin/openrum-pg-backup' > /etc/cron.d/openrum-pg-backup
+```
+
+Each dump is mode `600` and files older than seven days are deleted. Copy the dumps off this host regularly, for example to object storage, and keep `.env.production` with them: a dump alone cannot decrypt Console credentials. The dump does not contain events; use [Consistent backup](#consistent-backup) for ClickHouse and Kafka data.
+
 <Aside type="danger" title="Do not remove volumes during routine operations">
   `docker compose down` keeps volumes; `down --volumes` destroys databases, Kafka backlog, Redis state, and certificate storage. Never use `--volumes` for routine stops or upgrades.
 </Aside>
@@ -132,6 +159,55 @@ Back up `.env.production` separately in encrypted form. Recovery needs the origi
 </Steps>
 
 ## Upgrades
+
+### Upgrade with upgrade.sh
+
+When a new release is out, **System Settings → Instance overview** in the Console shows it with the command for this deployment. Run the command on the host, in the deployment directory (the one that holds `.env.production`):
+
+```sh
+./upgrade.sh --to {versions.openrum}
+```
+
+A deployment from 0.3.1 or earlier has no `upgrade.sh`. Download the new release into the deployment directory once and run its script:
+
+```sh
+curl -fsSL -O https://github.com/open-rum/openrum/releases/download/v{versions.openrum}/openrum-compose-{versions.openrum}.tar.gz -O https://github.com/open-rum/openrum/releases/download/v{versions.openrum}/SHA256SUMS
+sha256sum --ignore-missing -c SHA256SUMS && tar -xzf openrum-compose-{versions.openrum}.tar.gz
+./openrum-compose-{versions.openrum}/upgrade.sh --install-dir "$PWD"
+```
+
+<Steps>
+
+1. **Checks.** The script downloads the release and verifies its checksum. It reads the Compose files of the running stack, your overrides included, and checks the following. Your version can upgrade to the target directly. `.env.production` has every setting the new release requires and still has `OPENRUM_MASTER_KEY` when the running instance uses one. You have not edited the bundled files since the last upgrade. Kafka keeps its log on the data volume. It also pulls the new images while OpenRUM keeps running. A failed check stops the script before any change.
+
+2. **Plan and confirmation.** It shows the versions, image, Compose files, backup location and backup mode, files to replace and containers to recreate, then asks for confirmation. Pass `--yes` to skip the question.
+
+3. **Backup.** By default (`--backup-mode control-plane`) it dumps PostgreSQL with `pg_dump` while OpenRUM keeps running, into `backups/pre-upgrade-<from>-to-<to>-<time>/` with `MANIFEST` and `SHA256SUMS`. `--backup-mode full` instead stops the stack and archives every data volume with the bundle's `backup-production.sh`. The upgrade stops if the backup fails.
+
+4. **Upgrade.** It saves the current files under `.upgrade/<version>/prev/`, replaces the bundled files, changes only the `OPENRUM_IMAGE` line of `.env.production` (keeping mode `600` and your registry), and runs `docker compose up -d --wait`. ClickHouse and Caddy are recreated when their configuration changed.
+
+5. **Verification.** It checks `/health/ready` inside the `openrum` container, compares the version the container reports with the target, and confirms that Kafka writes to its data volume.
+
+</Steps>
+
+| Option | Effect |
+| --- | --- |
+| `--check` | Run every check, pull the images, show the plan, and change nothing. |
+| `--yes` | Do not ask for confirmation. |
+| `--backup-mode full` | Stop the stack and archive every data volume instead of the online PostgreSQL dump. |
+| `--backup-dir /abs/path` | Write the backup to this new directory. |
+| `--bundle file.tar.gz` | Use a downloaded release, for hosts without internet access. Put its `SHA256SUMS` next to it to verify it. |
+| `--wait-timeout 900` | Seconds allowed for containers to become healthy, migrations included. |
+| `--ingress-paused` | Confirm incoming writes are paused when Kafka keeps its log outside the data volume (releases before the persistence fix). The script then waits for zero consumer lag. |
+| `--overwrite-modified` | Replace bundled files you edited, after you moved the changes into an override file. The edited copies stay under `.upgrade/<version>/prev/`. |
+| `--rollback` | Restore the files and `.env.production` from before the last upgrade and print the commands that restore its backup. |
+
+**If the upgrade fails.** Before the files change, nothing is changed and OpenRUM keeps running. If the new version does not start or fails verification, read `compose logs --tail=200 openrum`, fix the cause and run the same command again; it continues without another backup. To return to the old version, run `./upgrade.sh --rollback`. It restores the files and prints the commands to restore the backup, which you run yourself because they replace the current data. For a control-plane backup, they stop `openrum`, recreate the PostgreSQL database from `postgres.dump` and start the stack; ClickHouse keeps its newer schema, which the previous release can still read. For a full backup, they are `down -v` and `restore-production.sh`.
+
+### Manual upgrade
+
+Use these steps for source builds, or when you prefer to run each step yourself.
+
 
 1. From the **old deployment directory**, follow [Consistent backup](#consistent-backup) to check the broker's log directory and verify the backup. When moving from a release that wrote logs outside the volume to one with the fix, pause incoming writes and wait for zero lag on every partition before taking the backup or recreating containers. Older backups omit the backlog from that time. For this fix, check that the target bundle sets `KAFKA_LOG_DIRS=/var/lib/kafka/data` in `production.compose.yml` and mounts `kafka-data` there. Keep the external proxy backup and startup configuration if you use that mode.
 2. **Release bundle** — starting in the old bundle directory, extract the target release alongside it into a **new directory** that does not already exist. Copy the existing configuration with mode `600`.
@@ -179,7 +255,7 @@ compose -f production.build.yml up -d --wait
 Before reopening traffic, run `compose ps -a`, check `compose logs openrum` and `/health/ready`, and, for a Kafka persistence upgrade, repeat the `kafka-log-dirs.sh` check above to confirm the new broker writes event partitions to the named volume. See [migration verification](/docs/self-hosting/upgrades/).
 
 <Aside type="note" title="Check materialized views and ClickHouse config changes">
-  If the release adds new ClickHouse materialized views (for example `performance_metrics_1m` or `session_metrics_1h`), only events ingested after the migration enter the new rollups automatically; follow [Upgrades](/docs/self-hosting/upgrades/#materialized-view-migrations-and-historical-backfill) to backfill recent history in bounded slices if needed. If the release updates ClickHouse server settings (`openrum-cluster.xml` or `openrum-standalone.xml`), restart the `clickhouse` container during the maintenance window so the new limits take effect. Keep `OPENRUM_CLICKHOUSE_CONFIG=openrum-cluster.xml` on upgrades of existing single-host volumes that already use `*_local` tables.
+  If the release adds new ClickHouse materialized views (for example `performance_metrics_1m` or `session_metrics_1h`), only events ingested after the migration enter the new rollups automatically; follow [Upgrades](/docs/self-hosting/upgrades/#materialized-view-migrations-and-historical-backfill) to backfill recent history in bounded slices if needed. If the release updates ClickHouse server settings (`openrum-cluster.xml` or `openrum-standalone.xml`), restart the `clickhouse` container during the maintenance window so the new limits take effect; `upgrade.sh` does this for you. Keep `OPENRUM_CLICKHOUSE_CONFIG=openrum-cluster.xml` on upgrades of existing single-host volumes that already use `*_local` tables.
 </Aside>
 
 Migrations are forward-only in practice. Rolling back an image tag does **not** roll back PostgreSQL or ClickHouse schemas; if a release is incompatible, restore the pre-upgrade backup on a replacement host. See [Upgrades](/docs/self-hosting/upgrades/) for the general upgrade contract. Single-host Compose upgrades require planned downtime and do not provide rolling deploys.

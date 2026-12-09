@@ -65,6 +65,8 @@ Branch from the latest `main` and put every unit of this release into **one** pu
 
 Lines outside `package.json` carry a `versions.json:<key>` comment, or sit between `versions.json:<key> start` and `versions.json:end`; `scripts/release/check-versions.mjs` lists the files. Find every one with `git grep -n 'versions.json:'`. Run `pnpm release:versions` before pushing; it fails on any version you missed. The public docs need no edit: they print `{versions.openrum}`, `{versions.browser}`, `{versions.sourcemap}` and `{versions.cli}` from `versions.json` (`apps/site/src/lib/versions.mjs`), and the generated Helm values page does the same for `image.tag`. Statements about a specific past version, such as "later than 0.2.0", stay literal.
 
+For a Product release, also review `deploy/compose/upgrade.conf`, which the Compose bundle's `upgrade.sh` reads. Raise `MIN_FROM_VERSION` when a merged change cannot upgrade directly from older releases, and add `RENAMED_ENV`, `REMOVED_ENV` or `ACK` lines for settings and steps named in the upgrade notes. These changes belong in the pull requests that caused them; the release preparation pull request only confirms them.
+
 Do not change anything else in this pull request. For a Product release, first merge a separate pull request that refreshes the built-in IP country database (it downloads DB-IP's current monthly Lite CSV; deployments never download anything): `go run ./internal/geo/ipdb/cmd/geoip-update`, then `go test ./internal/geo/...`.
 
 ### 4. Write the release notes
@@ -119,7 +121,7 @@ Leave out a group that has no entries, and leave out internal changes (tests, CI
 1. Find each tag's run (`gh run list --repo open-rum/openrum --workflow release.yml --limit 3`, likewise `publish-sdk.yml` and `publish-tools.yml`) and follow it with `gh run watch <run-id> --repo open-rum/openrum`. Report the run links to the owner, and tell them when a run waits at **Review deployments** for `public-release` approval.
 2. When a run fails, read its log (`gh run view <run-id> --log-failed`), fix the cause and rerun only the failed jobs (`gh run rerun <run-id> --failed`); see the troubleshooting notes in each publish section below. Use a new patch version when an artifact may already have been published with different contents.
 3. Verify what was published:
-   - Product: `docker manifest inspect ghcr.io/open-rum/openrum:0.4.0` (or `docker pull`) and `helm show chart oci://ghcr.io/open-rum/charts/openrum --version 0.4.0`.
+   - Product: `docker manifest inspect ghcr.io/open-rum/openrum:0.4.0` (or `docker pull`), `helm show chart oci://ghcr.io/open-rum/charts/openrum --version 0.4.0`, and `gh release view v0.4.0` listing `openrum-compose-0.4.0.tar.gz` with `SHA256SUMS` (`upgrade.sh --to` refuses a bundle without its checksum).
    - npm packages: `npm view @openrum/browser@0.3.0 version` (likewise `@openrum/sourcemap`, `@openrum/cli`), and `npm view @openrum/browser dist-tags` to check `latest` or `next`.
 4. Put the notes from the merged pull request on the GitHub Release, without the heading line, and confirm they appear:
    - Product: `release.yml` creates the pre-release with generated notes after the artifacts exist. Replace them: `gh release edit v0.4.0 --notes-file notes-v0.4.0.md`.
