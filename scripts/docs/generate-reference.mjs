@@ -545,8 +545,14 @@ const sdkOptionNotes = {
     "unset",
     "Transforms a log or returns null to drop it; final privacy scrubbing still applies.",
   ],
-  flushIntervalMs: [`\`${flushDefaultMs}\``, "Also flushed on `pagehide` and on reconnect."],
-  beaconEndpoint: ["unset", "Pre-authenticated `sendBeacon` URL. Never gets the DSN credential."],
+  flushIntervalMs: [
+    `\`${flushDefaultMs}\``,
+    "Also flushed when the page is hidden, on `pagehide` and on reconnect. See [Delivery](/docs/sdk/browser/#delivery).",
+  ],
+  beaconEndpoint: [
+    "ignored",
+    "Deprecated and ignored; `init()` logs a warning. Page-exit data uses fetch keepalive to the DSN endpoint.",
+  ],
   configEndpoint: ["DSN origin", "Remote sampling from `/api/v1/sdk/config`. `false` disables it."],
   integrations: ["all of the above", "Replaces the default set rather than adding to it."],
 };

@@ -350,3 +350,61 @@ Session 会一直命中，因此一个 Session 不会只被记录一半。默认
 
 Instance 可以通过 `/api/v1/sdk/config` 远端下调这些比例。SDK 的刷新间隔最短 10 秒、最长 5
 分钟，会缓存最近一次有效响应，并在响应无效时回退到本地配置的值。
+
+## 上报机制
+
+本节说明 `@openrum/browser` 怎样把 Event 送到 Ingest，供规划 Instance 容量、排查数据缺失，或修改 `packages/browser-sdk/src/transport/` 时参考。
+
+### 队列与批次
+
+采集到的 Event 先进入队列，队列同步保存在 `localStorage` 中，键名由 DSN 派生。队列最多保留 1,000 条 Event 或 1 MB；满了以后先淘汰低优先级 Event，关键 Event（错误）最后淘汰。每个请求携带一个 Envelope，最多 100 条同一页面上下文的 Event。请求体达到 1 KB 且浏览器支持 `CompressionStream` 时用 gzip 压缩；Ingest 两种格式都接受。
+
+### 发送时机
+
+| 触发条件 | 发送方式 |
+| --- | --- |
+| 第一条 Event 入队后经过 `flushIntervalMs`（5 秒） | 按顺序分批，同一时间只有一个请求 |
+| 页面变为隐藏（`visibilitychange`）：切换标签页、App 切到后台、锁屏 | 与定时发送相同，立即执行。移动端这往往是页面最后一次能运行代码的时机 |
+| `pagehide`：跳转、刷新、关闭标签页 | 一次同步兜底发送，见下文 |
+| 浏览器恢复联网 | 立即发送 |
+| 下次在同一 Origin 打开页面 | 发送之前页面留在 `localStorage` 中的数据 |
+
+浏览器处于离线状态时不发送，队列在上限内继续累积。
+
+### 页面离开与 60 KB keepalive 预算
+
+请求体不超过 keepalive 预算的请求都用 `fetch(..., { keepalive: true })` 发送，即使用户在请求进行中离开页面，请求也会继续完成。浏览器规定同一文档中在途 keepalive 请求体总和不超过 64 KiB。SDK 统计自己在途的 keepalive 字节数，保持在 60 KB 以内，给应用自身留出余量。放不下的批次改用普通 `fetch`。
+
+`pagehide` 时，文档可能在任何 `await` 恢复之前就被销毁，所以 SDK 不能等待压缩。它从队列头部取数据生成未压缩的 JSON，裁剪到剩余预算以内，并同步发出 keepalive 请求，一般能带上几十条常规 Event。其余数据留在 `localStorage`，访客下次在同一 Origin 打开页面时补发；不再回来的访客，这部分数据不会发出。
+
+### 乐观出队与去重
+
+keepalive 请求通常在页面离开后才完成，SDK 看不到它的响应。如果这些 Event 仍留在队列里，下次访问会重复发送。原始 Event 最终会按 `event_id` 去重，但聚合视图在写入时就计数，重复发送会让统计偏高。因此 SDK 在 keepalive 请求发出时就把对应 Event 移出队列：
+
+- 页面仍然存活、收到 `429`、`5xx` 或网络错误时，这些 Event 放回队列头部，稍后重试。
+- 页面已经离开时，失败无法被观察到，这些 Event 会丢失。这是为了避免重复计数做的取舍。
+- `pagehide` 触发时如果还有一次发送正在压缩，它在真正发出前会先核对队列，不会重复发送兜底请求已经带走的 Event。
+
+### 重试与限流
+
+`429`、`5xx` 和网络错误按指数退避重试，从 1 秒开始，最长 60 秒，带随机抖动；`Retry-After` 会被遵守，上限 60 秒。退避期间，页面隐藏和 `pagehide` 都不会额外发送，数据留在 `localStorage` 等待下一次重试或下次访问，避免在 Instance 压力大时再叠加一波页面离开请求。`401` 和 `403` 会让 SDK 在本页面剩余时间内停用并清空队列。其他 `4xx` 丢弃该批次。服务端行为见[速率限制](/zh/docs/product/rate-limits/)。
+
+### 广告拦截扩展与 sendBeacon
+
+SDK 不使用 `navigator.sendBeacon`。uBlock Origin、uBlock Origin Lite 和 Brave Shields 默认启用的 EasyPrivacy 列表中有 `*$ping,third-party` 规则，会拦截所有跨站 beacon。请求被拦截时 `sendBeacon` 仍然返回 `true`，数据就这样无声无息地丢了。keepalive `fetch` 的资源类型是 fetch 而不是 `ping`，上述列表中也没有任何规则命中 `/ingest/v1/envelope`、`/api/v1/sdk/config` 或 SDK 脚本路径。
+
+`beaconEndpoint` 已弃用并被忽略。设置了它时 `init()` 会在控制台输出一次警告，请从配置中删除。
+
+以下数据用 Playwright 实测，页面与 Ingest 跨站。除注明外，每个场景在队列中留下 20 条 Event，重复 5 次；单元格是 5 次合计的"场景进行期间到达 Ingest 的 Event 数 / 采集的 Event 数"。包括下次访问补发在内，没有任何一次运行重复发送 Event。
+
+| 场景 | Chromium 151 | + uBlock Origin Lite | Chromium 145 + uBlock Origin | WebKit 26.5 |
+| --- | --- | --- | --- | --- |
+| 跳转离开 | 100/100 | 100/100 | 100/100 | 100/100 |
+| 关闭标签页 | 100/100 | 100/100 | 100/100 | 0/100（100 条在下次访问补发） |
+| 先切到后台，再关闭标签页 | 100/100 | 100/100 | 100/100 | 100/100 |
+| 有一次发送在途时跳转（30 条） | 150/150 | 150/150 | 150/150 | 150/150 |
+| 积压 250 条约 1.4 KB 的 Event 后跳转 | 215/1250（其余下次访问补发） | 215/1250 | 215/1250 | 215/1250 |
+
+改造前，同样的测试中跳转离开当场送达 0/100，跨站 `sendBeacon` 在两种拦截扩展下都没有送达。Firefox 未实测。移动端只做了模拟（Pixel 7、iPhone 15 设备配置加模拟的隐藏状态）：页面隐藏期间 100/100 条发出，但没有复现真实的后台冻结和进程被杀。
+
+Instance 的主机名如果以常见的追踪类词开头（`rum.`、`analytics.`、`track.`、`stats.`、`metrics.`、`telemetry.`），建议换成中性的子域名，路径保持默认：过滤列表会拦截 `/beacon/`、`/rum-collector/`、`/rum-track` 这类路径。如果要彻底避开第三方规则，可以经由应用自己的站点转发 SDK 请求，见[前置已有反向代理](/zh/docs/self-hosting/reverse-proxy/#可选经由应用自己的站点转发-sdk-请求)。

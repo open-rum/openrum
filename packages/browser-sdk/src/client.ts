@@ -53,7 +53,10 @@ export interface ClientOptions {
   /** Return null to drop a log. Called before the final privacy scrub. */
   beforeSendLog?: (log: LogInput) => LogInput | null;
   flushIntervalMs?: number;
-  /** Optional pre-authenticated endpoint for sendBeacon; never receives the DSN credential. */
+  /**
+   * @deprecated Ignored. Page-exit data is sent with `fetch` keepalive to the DSN endpoint,
+   * because ad blockers drop cross-site sendBeacon requests while reporting success.
+   */
   beaconEndpoint?: string;
   /** Defaults to `/api/v1/sdk/config` on the ingest endpoint origin. Set false to disable. */
   configEndpoint?: string | false;

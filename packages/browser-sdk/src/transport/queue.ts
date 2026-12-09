@@ -60,6 +60,31 @@ export class PersistentQueue implements EventSink {
     this.#persist();
   }
 
+  /** Removes the given events by id, so concurrent removals stay idempotent. */
+  remove(events: readonly CapturedEvent[]): void {
+    if (!events.length) return;
+    const ids = new Set(events.map((item) => item.event.event_id));
+    const before = this.#items.length;
+    this.#items = this.#items.filter((item) => !ids.has(item.event.event_id));
+    if (this.#items.length !== before) this.#persist();
+  }
+
+  /** Puts events that were dequeued optimistically back at the head of the queue. */
+  restore(events: readonly CapturedEvent[]): void {
+    if (!events.length) return;
+    const ids = new Set(this.#items.map((item) => item.event.event_id));
+    const missing = events.filter((item) => !ids.has(item.event.event_id));
+    if (!missing.length) return;
+    this.#items = [...missing, ...this.#items];
+    this.#enforceLimits();
+    this.#persist();
+  }
+
+  includesAll(events: readonly CapturedEvent[]): boolean {
+    const ids = new Set(this.#items.map((item) => item.event.event_id));
+    return events.every((item) => ids.has(item.event.event_id));
+  }
+
   clear(): void {
     this.#items = [];
     this.#persist();

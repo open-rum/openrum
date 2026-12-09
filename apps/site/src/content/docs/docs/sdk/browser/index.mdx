@@ -382,3 +382,103 @@ half-recorded. Defaults and bounds are in [SDK options](/docs/reference/sdk-opti
 An Instance can lower these rates remotely through `/api/v1/sdk/config`. The SDK refreshes
 no more often than every 10 seconds and no less often than every 5 minutes, caches the
 last valid response, and falls back to the local values when a response is invalid.
+
+## Delivery
+
+This section describes how `@openrum/browser` gets Events to Ingest, for anyone sizing an
+Instance, debugging missing data, or changing `packages/browser-sdk/src/transport/`.
+
+### Queue and batches
+
+Captured Events wait in a queue that is mirrored to `localStorage` under a key derived from
+the DSN. The queue holds at most 1,000 Events or 1 MB; when it is full, low-priority Events
+are evicted first and critical ones (Errors) last. Each request carries one Envelope of up to
+100 Events that share a page context. Bodies of 1 KB or more are gzip-compressed with
+`CompressionStream` when the browser has it; Ingest accepts both forms.
+
+### When the SDK sends
+
+| Trigger                                                          | How it sends                                                                         |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `flushIntervalMs` (5 s) after the first queued Event              | Batches in order, one request at a time                                              |
+| The page becomes hidden (`visibilitychange`): tab switch, app sent to background, screen lock | Same as the timer, immediately. On mobile this is often the last moment the page can run code |
+| `pagehide`: navigation, reload, closing the tab                  | One synchronous fallback, described below                                            |
+| The browser comes back online                                    | Immediately                                                                          |
+| The next page load on the same origin                            | Whatever is still in `localStorage` from an earlier page                             |
+
+While the browser reports itself offline, nothing is sent and the queue keeps growing up to
+its limits.
+
+### Page exit and the 60 KB keepalive budget
+
+Every request whose body fits the keepalive budget is sent with `fetch(..., { keepalive: true })`,
+so it completes even if the user navigates away while it is in flight. Browsers cap the
+in-flight keepalive request bodies of one document at 64 KiB in total. The SDK counts its own
+in-flight keepalive bytes and stays under 60 KB, leaving room for the application. A batch that
+does not fit uses an ordinary `fetch`.
+
+On `pagehide` the document may be torn down before any `await` resumes, so the SDK cannot wait
+for compression. It builds uncompressed JSON from the head of the queue, trims it to the
+remaining budget, and starts the keepalive request synchronously. In practice that is a few
+dozen typical Events. The rest stays in `localStorage` and is sent on the visitor's next page
+load on the same origin; a visitor who never returns does not send it.
+
+### Optimistic dequeue and duplicates
+
+A keepalive request usually finishes after the page is gone, so its response is never seen.
+If its Events stayed queued, the next visit would send them again. Raw Events are deduplicated
+by `event_id` eventually, but the aggregated views count rows as they are inserted, so a resend
+would inflate counts. The SDK therefore removes Events from the queue as soon as their keepalive
+request starts:
+
+- If the page is still alive when a `429`, `5xx` or network error comes back, the Events return
+  to the head of the queue and are retried.
+- If the page has already left, the failure cannot be observed and those Events are lost. This
+  is the trade-off for not double-counting.
+- A flush that is still compressing when `pagehide` fires checks the queue before sending, so it
+  does not resend Events the fallback already sent.
+
+### Retries and rate limits
+
+`429`, `5xx` and network errors are retried with exponential backoff from 1 s up to 60 s, with
+jitter, and `Retry-After` is honored up to 60 s. While the SDK is backing off, hiding the page or
+`pagehide` does not send anything extra; the queue stays in `localStorage` for the next attempt or
+the next visit, so a struggling Instance is not hit by a burst of page-exit requests. `401` and
+`403` disable the SDK for the rest of the page and clear the queue. Any other `4xx` drops that
+batch. See [Rate limits](/docs/product/rate-limits/) for the server side.
+
+### Ad blockers and sendBeacon
+
+The SDK does not use `navigator.sendBeacon`. EasyPrivacy, which uBlock Origin, uBlock Origin
+Lite and Brave Shields enable by default, contains `*$ping,third-party`, a rule that blocks
+every cross-site beacon. `sendBeacon` still returns `true` when the request is blocked, so the
+data is dropped without a trace. A keepalive `fetch` is classified as a fetch request rather
+than a `ping`, and none of these lists has a rule for `/ingest/v1/envelope`,
+`/api/v1/sdk/config` or the SDK script path.
+
+`beaconEndpoint` is deprecated and ignored. `init()` logs one console warning when it is set;
+remove it from your configuration.
+
+Measured with Playwright, with the page and Ingest on different sites. Each scenario left 20
+Events in the queue unless noted and ran 5 times; a cell shows Events that reached Ingest during
+the scenario out of Events captured, summed over the 5 runs. No run sent an Event twice, including
+the next-visit retries.
+
+| Scenario                                          | Chromium 151 | + uBlock Origin Lite | Chromium 145 + uBlock Origin | WebKit 26.5 |
+| ------------------------------------------------- | ------------ | -------------------- | ---------------------------- | ----------- |
+| Navigate away                                     | 100/100      | 100/100              | 100/100                      | 100/100     |
+| Close the tab                                     | 100/100      | 100/100              | 100/100                      | 0/100 (all 100 on the next visit) |
+| Page hidden, then tab closed                      | 100/100      | 100/100              | 100/100                      | 100/100     |
+| Navigate while a flush is in flight (30 Events)   | 150/150      | 150/150              | 150/150                      | 150/150     |
+| Navigate with 250 queued Events of about 1.4 KB   | 215/1250 (rest on the next visit) | 215/1250 | 215/1250             | 215/1250    |
+
+Before this design, the same runs delivered 0/100 on navigation, and a cross-site `sendBeacon`
+delivered nothing with either blocker. Firefox was not measured. Mobile was only emulated (Pixel 7
+and iPhone 15 profiles with a simulated hidden state): 100/100 Events left while the page was
+hidden, but real background freezing and process kills were not reproduced.
+
+If the Instance's host name starts with a common tracking word (`rum.`, `analytics.`, `track.`,
+`stats.`, `metrics.`, `telemetry.`), prefer a neutral subdomain, and keep the default paths:
+filter lists block paths such as `/beacon/`, `/rum-collector/` and `/rum-track`. To take
+third-party rules out of the picture entirely, forward SDK traffic through the application's own
+site; see [Existing reverse proxy](/docs/self-hosting/reverse-proxy/#optional-forward-sdk-traffic-through-the-applications-own-site).

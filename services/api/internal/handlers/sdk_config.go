@@ -120,7 +120,7 @@ func (handler *SDKConfigHandler) Get(writer http.ResponseWriter, request *http.R
 
 func (handler *SDKConfigHandler) Options(writer http.ResponseWriter, _ *http.Request) {
 	setSDKConfigCORS(writer)
-	writer.Header().Set("Access-Control-Max-Age", "600")
+	writer.Header().Set("Access-Control-Max-Age", "7200")
 	writer.WriteHeader(http.StatusNoContent)
 }
 
