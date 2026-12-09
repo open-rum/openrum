@@ -135,9 +135,8 @@ async function main() {
   console.log("");
   if (results.some((item) => item.state === "changes")) {
     console.log(
-      "Next step: review the release pull requests that release-please keeps open on GitHub.",
+      "Next step: prepare a release pull request for the changed targets; see docs/operations/releasing.md.",
     );
-    console.log("  gh pr list --label 'autorelease: pending'");
   } else if (results.some((item) => item.state === "pending-tag")) {
     console.log("Some targets have bumped manifests waiting for a release tag.");
   } else {

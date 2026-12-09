@@ -6,13 +6,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { packageComposeBundle } from "./package-compose.mjs";
-import {
-  extractSummary,
-  prependSummary,
-  releasedTags,
-  withSummary,
-  workflowFor,
-} from "./release-summary.mjs";
+import { checkMarkedFile, checkVersions } from "./check-versions.mjs";
 import { RELEASE_TARGETS, incrementSemver, isValidSemver, resolveVersion } from "./targets.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -215,101 +209,37 @@ test("release:status reports clean, changed and pending-tag targets", () => {
   assert.equal(payload.targets.find((item) => item.id === "cli")?.state, "pending-tag");
 });
 
-test("release-please keeps the existing tags and every annotated version in step", () => {
-  const config = JSON.parse(readFileSync(join(root, "release-please-config.json"), "utf8"));
-  const manifest = JSON.parse(readFileSync(join(root, ".release-please-manifest.json"), "utf8"));
-  const expectedTags = {
-    ".": "v",
-    "packages/browser-sdk": "browser-v",
-    "packages/sourcemap": "sourcemap-v",
-    "packages/cli": "cli-v",
-  };
-  assert.deepEqual(Object.keys(config.packages).sort(), Object.keys(expectedTags).sort());
-
-  for (const [path, prefix] of Object.entries(expectedTags)) {
-    const pkg = { ...config, ...config.packages[path] };
-    const tagPrefix = `${pkg["include-component-in-tag"] ? `${pkg.component}${pkg["tag-separator"]}` : ""}${pkg["include-v-in-tag"] ? "v" : ""}`;
-    assert.equal(tagPrefix, prefix, `${path} tag prefix`);
-    const target = RELEASE_TARGETS.find((item) => item.tagPrefix === prefix);
-    assert.ok(target, `no release target uses ${prefix}`);
-
-    const version = manifest[path];
-    if (path !== ".") {
-      assert.equal(
-        JSON.parse(readFileSync(join(root, path, "package.json"), "utf8")).version,
-        version,
-        `${path}/package.json`,
-      );
-    }
-    // The generic updater rewrites the first version on an annotated line, or on each line
-    // between start and end markers. A file without markers would silently keep its old version.
-    for (const { path: file } of pkg["extra-files"] ?? []) {
-      const source = readFileSync(
-        join(root, file.startsWith("/") ? file : join(path, file)),
-        "utf8",
-      );
-      const lines = source.split("\n");
-      let inBlock = false;
-      let annotated = 0;
-      for (const line of lines) {
-        if (/x-release-please-start-version/.test(line)) inBlock = true;
-        else if (/x-release-please-end/.test(line)) inBlock = false;
-        else if (inBlock || /x-release-please-version/.test(line)) {
-          const found = line.match(/\d+\.\d+\.\d+(?:-[\w.]+)?/)?.[0];
-          if (!found) continue;
-          annotated += 1;
-          assert.equal(found, version, `${file}: ${line.trim()}`);
-        }
-      }
-      assert.ok(annotated > 0, `${file} has no x-release-please annotation`);
-    }
-  }
+test("versions.json agrees with every package and marked version in the repository", async () => {
+  assert.deepEqual(await checkVersions(root), []);
 });
 
-test("release summaries survive a regenerated release pull request and lead the release", () => {
-  const { "pull-request-header": header } = JSON.parse(
-    readFileSync(join(root, "release-please-config.json"), "utf8"),
+test("check-versions catches a stale marked line, a missing marker and an unclosed block", () => {
+  const versions = { openrum: "0.4.0", browser: "0.3.0", sourcemap: "0.2.0", cli: "0.2.0" };
+  assert.deepEqual(
+    checkMarkedFile(
+      "Chart.yaml",
+      'version: 0.4.0 # versions.json:openrum\nappVersion: "0.3.1" # versions.json:openrum\n',
+      versions,
+    ),
+    ["Chart.yaml:2: 0.3.1 should be openrum 0.4.0 from versions.json"],
   );
-  const generated = `${header}\n---\n\n\n## [0.3.2](https://example.test) (2026-12-10)\n\n### Bug Fixes\n\n* fix a thing\n\n---\nfooter`;
-  assert.equal(extractSummary(generated), "");
-
-  const summary = "Fixes sign-in.\n\n修复登录问题。";
-  const edited = `${summary}\r\n\r\n${generated.replaceAll("\n", "\r\n")}`;
-  assert.equal(extractSummary(edited), summary);
-
-  // release-please overwrote the description: the saved summary goes back above its header,
-  // once, and a body that still carries it is left alone.
-  const restored = withSummary(generated, summary);
-  assert.equal(extractSummary(restored), summary);
-  assert.ok(restored.endsWith(generated));
-  assert.equal(withSummary(restored, summary), restored);
-  assert.equal(withSummary(generated, ""), generated);
-
-  const notes = "### Bug Fixes\n\n* fix a thing";
-  assert.equal(prependSummary(notes, summary), `${summary}\n\n${notes}`);
-  assert.equal(prependSummary(prependSummary(notes, summary), summary), `${summary}\n\n${notes}`);
-});
-
-test("released tags start their publish workflows with npm packages before the product", () => {
-  const outputs = {
-    paths_released: JSON.stringify([".", "packages/cli", "packages/browser-sdk"]),
-    tag_name: "v0.4.0",
-    prNumber: 70,
-    "packages/cli--tag_name": "cli-v0.2.1",
-    "packages/cli--prNumber": 71,
-    "packages/browser-sdk--tag_name": "browser-v0.3.0",
-    "packages/browser-sdk--prNumber": 72,
-  };
-  assert.deepEqual(releasedTags(outputs), [
-    { tag: "browser-v0.3.0", pr: 72 },
-    { tag: "cli-v0.2.1", pr: 71 },
-    { tag: "v0.4.0", pr: 70 },
+  const block = [
+    "<!-- versions.json:browser start -->",
+    '<script src="http://127.0.0.1:4173/sdk/browser/0.3.0/openrum.min.js"></script>',
+    "",
+    "<!-- versions.json:end -->",
+  ].join("\n");
+  assert.deepEqual(checkMarkedFile("README.md", block, versions), []);
+  assert.deepEqual(checkMarkedFile("README.md", block.replace("0.3.0", "0.2.0"), versions), [
+    "README.md:2: 0.2.0 should be browser 0.3.0 from versions.json",
   ]);
-  assert.deepEqual(releasedTags({}), []);
-  assert.equal(workflowFor("v0.4.0"), "release.yml");
-  assert.equal(workflowFor("browser-v0.3.0"), "publish-sdk.yml");
-  assert.equal(workflowFor("sourcemap-v0.2.1"), "publish-tools.yml");
-  assert.equal(workflowFor("cli-v0.2.1"), "publish-tools.yml");
+  assert.deepEqual(checkMarkedFile("dsn.ts", 'export const V = "0.3.0";\n', versions), [
+    "dsn.ts: no line is marked with versions.json:<key>",
+  ]);
+  assert.deepEqual(
+    checkMarkedFile("go.go", '// versions.json:browser start\nconst V = "0.3.0"\n', versions),
+    ["go.go: versions.json:browser start without an end"],
+  );
 });
 
 test("deploy/compose/init.sh validates POSIX syntax and generates chmod 600 production env files", () => {

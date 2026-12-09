@@ -1,16 +1,16 @@
 # Releases and commits
 
-Follow these rules whenever committing changes, opening pull requests, bumping versions or publishing releases. The full human-facing runbook lives in `docs/operations/releasing.md`.
+Follow these rules whenever committing changes, opening pull requests, bumping versions or publishing releases. Releases are prepared and published by an agent following the runbook in `docs/operations/releasing.md` ("Release procedure"); read it before any release work.
 
 ## Ordinary changes (not a release)
 
-1. **Never bump release versions in ordinary PRs.** Release Please owns them. Do not touch `.release-please-manifest.json`, `CHANGELOG.md` files, `deploy/helm/openrum/Chart.yaml` versions, `image.tag` in `deploy/helm/openrum/values.yaml`, `packages/*/package.json` versions, or any line marked `x-release-please-version` / between `x-release-please-start-version` and `x-release-please-end`.
-   - In public docs, write the current version as `{versions.openrum}`, `{versions.browser}`, `{versions.sourcemap}` or `{versions.cli}` (prose, code blocks and `appliesTo` alike); the site build fills them in from the manifest. Keep statements about a specific past version, such as "later than 0.2.0", literal.
-   - Do not put another `X.Y.Z`-looking string (for example `127.0.0.1`) on a marked line: Release Please replaces the first one on the line.
+1. **Never bump release versions in ordinary PRs.** Only a release preparation PR does. Do not touch `versions.json`, `deploy/helm/openrum/Chart.yaml` versions, `image.tag` in `deploy/helm/openrum/values.yaml`, `packages/*/package.json` versions, or any line marked `versions.json:<key>` / between `versions.json:<key> start` and `versions.json:end`. CI (`pnpm release:versions`) fails when any of them disagrees with `versions.json`.
+   - In public docs, write the current version as `{versions.openrum}`, `{versions.browser}`, `{versions.sourcemap}` or `{versions.cli}` (prose, code blocks and `appliesTo` alike); the site build fills them in from `versions.json`. Keep statements about a specific past version, such as "later than 0.2.0", literal.
+   - A line that names a current version outside a `package.json` needs a `versions.json:<key>` marker, and its file belongs in `MARKED_FILES` in `scripts/release/check-versions.mjs`.
 2. **Use Conventional Commits for PR titles and commits merged to `main`**: `<type>(<scope>): <short summary>`.
    - Common types: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `ci`, `chore`.
    - Mark breaking changes with `!` (e.g. `feat(api)!: ...`) or a `BREAKING CHANGE:` footer.
-   - The PR title becomes the squashed commit, and Release Please builds each target's changelog and version bump from it: `fix` -> patch, `feat` or `!` -> minor while `0.x`. `docs`, `chore`, `ci`, `test` and `refactor` do not release anything.
+   - The PR title becomes the squashed commit. The releasing agent reads it, together with the changed paths, to decide which targets to release and how to bump them: fixes -> patch, features or `!` -> minor while `0.x`. `docs`, `chore`, `ci`, `test` and `refactor` alone do not need a release.
    - Align `scope` with release targets:
      - `api`, `ingest`, `console`, `helm`, `migrations` -> Product (`vX.Y.Z`)
      - `browser`, `protocol` -> `@openrum/browser` (`browser-vX.Y.Z`)
@@ -31,20 +31,21 @@ OpenRUM publishes four independently versioned targets:
 | SourceMap | `sourcemap-vX.Y.Z`| `@openrum/sourcemap` on npm                                               |
 | CLI       | `cli-vX.Y.Z`      | `@openrum/cli` on npm                                                     |
 
-- **Release only what changed**: Release Please versions each target from its own commits. Only align all four targets to the same version (with `Release-As` footers) when the user explicitly requests a full/milestone release.
+- **Release only what changed**: decide from each target's changed paths since its last tag (`pnpm release:status`). Only align all four targets to the same version when the user explicitly requests a full/milestone release.
 - **Console changes (`apps/web`) ship inside the Product image**, so delivering Console changes requires a Product (`vX.Y.Z`) release, whereas public-site changes (`apps/site`) need no tag of their own: Netlify deploys them on the next product release or a manual **Deploy public site** run.
 - **Breaking changes**: bump `minor` during `0.x` (`major` after `1.0`), call out upgrade and rollback steps at the top of the GitHub Release notes, and never rely on `helm rollback` to revert schema migrations.
 
-## Release procedure (Release Please)
+## Release procedure
 
-The full runbook is `docs/operations/releasing.md` ("Release automation").
+Follow `docs/operations/releasing.md` ("Release procedure") step by step. In short:
 
-1. **Release Please opens one pull request per target** (`chore(release): prepare <component> <version>`) on pushes to `main` when releasable commits touched that target's path. Do not create release-preparation PRs by hand, and do not push to a `release-please--*` branch; Release Please replaces it. `pnpm release:status` still lists unreleased commits per target.
-2. **The owner writes the release summary** (English and Chinese) in the release PR's description, above the `<!-- Write the English and Chinese release summary ... -->` line. It is kept when Release Please regenerates the PR and becomes the top of the GitHub Release. When an SDK feature needs a minimum Product version (or the reverse), the summary states it.
-3. **Product release**: refresh the IP country database in a separate PR first (`go run ./internal/geo/ipdb/cmd/geoip-update`, `go test ./internal/geo/...`).
-4. **Merge order**: npm release PRs (`browser`, `sourcemap`, `cli`) before the Product PR when both are pending, so npm packages exist before the Product release announces them. Merge only with the user's go-ahead; merging a release PR publishes.
-5. **After a merge**, Release Please tags the merge commit (`vX.Y.Z`, `browser-vX.Y.Z`, `sourcemap-vX.Y.Z`, `cli-vX.Y.Z`) and creates the GitHub Release (a draft for the Product, published by `release.yml` once the image and Chart exist). The tag starts `release.yml`, `publish-sdk.yml` or `publish-tools.yml`; without the `RELEASE_PLEASE_TOKEN` secret the Release Please workflow starts them through `workflow_dispatch` with `publish: true`. Report the run links and whether `public-release` approval is pending.
-6. **Manual fallback**: only when the user asks. Update the manifest and every marked file in a PR, then push an annotated tag from `main`. Never create tags through the GitHub web Release UI, and never delete, move or republish an existing public version tag.
+1. Decide which targets changed and their versions (before 1.0: features -> minor, fixes -> patch; the user's choice wins), and confirm them with the user.
+2. Open **one** release preparation PR, `chore(release): prepare <targets and versions>`, that updates `versions.json`, the package `package.json` files, the Helm Chart `version`/`appVersion`, `image.tag` and every marked line of the released targets (`git grep -n 'versions.json:'`, `pnpm release:versions`). For a Product release, merge the IP country database refresh in a separate PR first.
+3. Write English and Chinese release notes for each target in that PR's description: a short summary first, then Features, Fixes and Performance groups and upgrade notes, based on the merged PRs' actual content.
+4. Merge only with the user's go-ahead. Then push annotated tags from the merged `main` commit, npm packages (`browser-v*`, `sourcemap-v*`, `cli-v*`) before the Product (`v*`).
+5. Watch `release.yml`, `publish-sdk.yml` and `publish-tools.yml`, report run links and pending `public-release` approvals, check the ghcr image, the Chart and the npm versions, and put the reviewed notes on each GitHub Release (`gh release edit` for the Product, `gh release create --verify-tag` for npm packages).
+
+Do not run the Playwright end-to-end tests for a release. Never create tags through the GitHub web Release UI, and never delete, move or republish an existing public version tag.
 
 ## Public site and Netlify builds
 

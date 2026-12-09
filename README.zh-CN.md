@@ -90,7 +90,7 @@ pnpm openrum stop
 
 在控制台创建项目，将被监控网站的 Origin 加入允许列表，并复制客户端 DSN。可以通过 npm 安装 [`@openrum/browser`](https://www.npmjs.com/package/@openrum/browser)，或直接加载实例自带的浏览器 SDK：
 
-<!-- x-release-please-start-version -->
+<!-- versions.json:browser start -->
 ```html
 <script src="http://localhost:4173/sdk/browser/0.2.0/openrum.min.js"></script>
 <script>
@@ -100,7 +100,7 @@ pnpm openrum stop
   });
 </script>
 ```
-<!-- x-release-please-end -->
+<!-- versions.json:end -->
 
 将 DSN 替换为项目提供的值。接入线上网站时，请使用你自己的实例 HTTPS SDK 地址（高流量站点建议在 `/sdk/*` 前加 CDN），或使用 npm 包——npm 包会把 SDK 打进你的产物，不会请求 `/sdk/*`。[浏览器 SDK 指南](https://openrum.netlify.app/zh/docs/sdk/browser/)介绍了异步加载、框架接入与验证步骤；可运行的 React + Vite 示例位于 [examples/react-vite](examples/react-vite)。
 

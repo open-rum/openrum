@@ -11,11 +11,6 @@ on:
         description: "SDK tag to validate without publishing, for example browser-v0.1.1"
         required: true
         type: string
-      publish:
-        description: "Publish the tag named by version (run on that tag). Release Please sets this; leave it off for a dry run."
-        required: false
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -36,7 +31,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Confirm a release tag is on main
-        if: (github.event_name == 'push' || (inputs.publish && github.ref_type == 'tag' && github.ref_name == inputs.version))
+        if: github.event_name == 'push'
         run: |
           git fetch origin main:refs/remotes/origin/main
           git merge-base --is-ancestor HEAD origin/main
@@ -60,10 +55,8 @@ jobs:
         run: node scripts/release/verify-package.mjs packages/browser-sdk
 
   publish:
-    # A manual run only validates. Publishing needs a pushed tag, or a run on that tag with
-    # publish set (Release Please starts one when its own token cannot trigger tag pushes),
-    # in the official repository.
-    if: (github.event_name == 'push' || (inputs.publish && github.ref_type == 'tag' && github.ref_name == inputs.version)) && github.repository == 'open-rum/openrum'
+    # A manual run only validates; publishing needs a pushed tag in the official repository.
+    if: github.event_name == 'push' && github.repository == 'open-rum/openrum'
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 20

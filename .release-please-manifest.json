@@ -1,6 +1,0 @@
-{
-  ".": "0.3.1",
-  "packages/browser-sdk": "0.2.0",
-  "packages/sourcemap": "0.2.0",
-  "packages/cli": "0.2.0"
-}

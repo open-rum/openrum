@@ -105,4 +105,4 @@ import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components"
   将 Pull Request 合入 `main` **不会**自动发布容器镜像、Helm Chart 或 npm 包，也不会升级任何正在运行的 OpenRUM 实例。
 </Aside>
 
-OpenRUM 对产品（`vX.Y.Z`）、`@openrum/browser`（`browser-vX.Y.Z`）、`@openrum/sourcemap`（`sourcemap-vX.Y.Z`）和 `@openrum/cli`（`cli-vX.Y.Z`）实行独立版本管理。Release Please 根据 Conventional Commits 格式的 PR 标题，为每个有未发布改动的发布单元自动开发版 PR；维护者补充发版摘要后合并，生成的版本标签会触发该单元的发布工作流；运维人员在确认备份和[升级兼容性](/zh/docs/self-hosting/upgrades/)后，自行决定何时安装或升级 Chart。
+OpenRUM 对产品（`vX.Y.Z`）、`@openrum/browser`（`browser-vX.Y.Z`）、`@openrum/sourcemap`（`sourcemap-vX.Y.Z`）和 `@openrum/cli`（`cli-vX.Y.Z`）实行独立版本管理。普通 PR 不修改这些版本号，也不推送标签。维护者决定发版时，由 agent 按发版规程执行：根据已合并 PR 的改动路径以及 Conventional Commits 的类型和 scope 判断哪些发布单元有变化，开一个发版准备 PR，在其中升级这些单元的版本号并附上中英文发版说明；维护者审阅并合并后，agent 推送版本标签，触发各单元的发布工作流。运维人员在确认备份和[升级兼容性](/zh/docs/self-hosting/upgrades/)后，自行决定何时安装或升级 Chart。

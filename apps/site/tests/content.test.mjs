@@ -43,24 +43,20 @@ test("English and Chinese documentation have exact page parity", async () => {
   }
 });
 
-test("docs print current release versions through the release-please manifest", async () => {
+test("docs print current release versions through versions.json", async () => {
   const manifest = JSON.parse(
-    await readFile(new URL("../../../.release-please-manifest.json", import.meta.url), "utf8"),
+    await readFile(new URL("../../../versions.json", import.meta.url), "utf8"),
   );
-  assert.deepEqual(versions, {
-    openrum: manifest["."],
-    browser: manifest["packages/browser-sdk"],
-    sourcemap: manifest["packages/sourcemap"],
-    cli: manifest["packages/cli"],
-  });
+  assert.deepEqual(Object.keys(manifest).sort(), ["browser", "cli", "openrum", "sourcemap"]);
+  assert.deepEqual(versions, manifest);
   assert.equal(
     substituteVersions("--version {versions.openrum} /sdk/browser/{versions.browser}/"),
     `--version ${versions.openrum} /sdk/browser/${versions.browser}/`,
   );
   assert.throws(() => substituteVersions("{versions.product}"), /Unknown version placeholder/);
 
-  // A literal version in these spots goes stale at the next release; the release pull request
-  // only updates the manifest. Historical statements such as "later than 0.2.0" stay literal.
+  // A literal version in these spots goes stale at the next release; a release preparation pull
+  // request only updates versions.json. Historical statements such as "later than 0.2.0" stay literal.
   const pinned = [
     /ghcr\.io\/open-rum\/openrum:\d/,
     /openrum-compose-\d/,
