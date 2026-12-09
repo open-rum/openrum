@@ -466,3 +466,77 @@ export function instanceAuditQueryOptions() {
       ),
   });
 }
+
+export const directoryUserSchema = z.object({
+  id: z.string(),
+  email: z.string(),
+  name: z.string(),
+  status: z.string(),
+  accessStatus: z.string(),
+  instanceRole: z.string(),
+  organizationCount: z.number().int().nonnegative(),
+  createdAt: isoTime,
+});
+
+export const directoryProjectSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  slug: z.string(),
+  status: z.string(),
+  description: z.string(),
+  createdAt: isoTime,
+});
+
+export const directoryOrganizationSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  slug: z.string(),
+  isDefault: z.boolean(),
+  memberCount: z.number().int().nonnegative(),
+  projectCount: z.number().int().nonnegative(),
+  createdAt: isoTime,
+  projects: z.array(directoryProjectSchema),
+});
+
+export type DirectoryUser = z.infer<typeof directoryUserSchema>;
+export type DirectoryProject = z.infer<typeof directoryProjectSchema>;
+export type DirectoryOrganization = z.infer<typeof directoryOrganizationSchema>;
+
+export type DirectoryPageInput = { search: string; limit: number; offset: number };
+
+/** The query string for a directory page; an empty search and a zero offset are left out. */
+export function directoryPagePath(path: string, { search, limit, offset }: DirectoryPageInput) {
+  const params = new URLSearchParams();
+  const query = search.trim();
+  if (query) params.set("q", query);
+  params.set("limit", String(limit));
+  if (offset > 0) params.set("offset", String(offset));
+  return `${path}?${params.toString()}`;
+}
+
+export function directoryUsersQueryOptions(input: DirectoryPageInput) {
+  return queryOptions({
+    queryKey: ["admin", "directory", "users", input],
+    queryFn: ({ signal }) =>
+      requestJSON(
+        z.object({ total: z.number().int().nonnegative(), items: z.array(directoryUserSchema) }),
+        directoryPagePath("/api/v1/admin/users", input),
+        { signal },
+      ),
+  });
+}
+
+export function directoryOrganizationsQueryOptions(input: DirectoryPageInput) {
+  return queryOptions({
+    queryKey: ["admin", "directory", "organizations", input],
+    queryFn: ({ signal }) =>
+      requestJSON(
+        z.object({
+          total: z.number().int().nonnegative(),
+          items: z.array(directoryOrganizationSchema),
+        }),
+        directoryPagePath("/api/v1/admin/organizations", input),
+        { signal },
+      ),
+  });
+}

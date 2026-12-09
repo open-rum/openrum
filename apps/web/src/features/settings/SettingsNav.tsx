@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import {
   ArrowLeft,
   BellRingIcon,
+  Building2Icon,
   ClipboardListIcon,
   ChartColumnIcon,
   DatabaseIcon,
@@ -138,6 +139,9 @@ export function SettingsNav({
           </NavItem>
           <NavItem to="/settings/instance/account-approvals" icon={<UsersRoundIcon />}>
             账号审批
+          </NavItem>
+          <NavItem to="/settings/instance/directory" icon={<Building2Icon />}>
+            用户与组织
           </NavItem>
           {instanceOwner ? (
             <NavItem to="/settings/instance/authentication" icon={<ServerCogIcon />}>

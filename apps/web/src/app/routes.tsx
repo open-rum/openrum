@@ -189,6 +189,10 @@ const AccountApprovalsPage = lazyRouteComponent(
   () => import("@/features/admin/AccountApprovalsPage"),
   "AccountApprovalsPage",
 );
+const DirectoryPage = lazyRouteComponent(
+  () => import("@/features/admin/DirectoryPage"),
+  "DirectoryPage",
+);
 const EmailServicePage = lazyRouteComponent(
   () => import("@/features/admin/EmailServicePage"),
   "EmailServicePage",
@@ -849,6 +853,13 @@ const settingsInstanceAccountApprovalsRoute = createRoute({
   component: AccountApprovalsPage,
 });
 
+const settingsInstanceDirectoryRoute = createRoute({
+  getParentRoute: () => protectedRoute,
+  path: "/settings/instance/directory",
+  beforeLoad: requireInstanceRole,
+  component: DirectoryPage,
+});
+
 const settingsInstanceAuditRoute = createRoute({
   getParentRoute: () => protectedRoute,
   path: "/settings/instance/audit",
@@ -1091,6 +1102,7 @@ const routeTree = rootRoute.addChildren([
     settingsInstanceEmailRoute,
     settingsInstanceAuthenticationRoute,
     settingsInstanceAccountApprovalsRoute,
+    settingsInstanceDirectoryRoute,
     settingsInstanceAuditRoute,
     legacySettingsRoute,
     legacyChannelsRoute,
