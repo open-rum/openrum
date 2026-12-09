@@ -18,7 +18,6 @@ import { BrandMark } from "@/components/brand/BrandMark";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { ProjectSwitcher } from "@/features/projects/ProjectSwitcher";
-import { OrganizationCreateDialog } from "@/features/projects/OrganizationCreateDialog";
 import { SettingsNav } from "@/features/settings/SettingsNav";
 import {
   AnalysisContextProvider,
@@ -51,6 +50,11 @@ import { DevDataDialogContext, type DevDataDialogRequest } from "@/features/devd
 
 const ProjectSdkGate = lazy(() => import("@/features/onboarding/ProjectSdkGate"));
 const FeedbackDialog = lazy(() => import("@/components/feedback/FeedbackDialog"));
+const OrganizationCreateDialog = lazy(() =>
+  import("@/features/projects/OrganizationCreateDialog").then((module) => ({
+    default: module.OrganizationCreateDialog,
+  })),
+);
 
 const SIDEBAR_STORAGE_KEY = "openrum-sidebar-collapsed";
 const DevDataQuickEntry = import.meta.env.DEV
@@ -157,6 +161,10 @@ export function App() {
   const createOrganizationFromURL = useRouterState({
     select: (state) => pathname === "/projects" && state.location.search.newOrganization === true,
   });
+  const organizationDialogOpen = creatingOrganization || createOrganizationFromURL;
+  // Load the dialog on first use, then keep it mounted so closing still restores focus.
+  const [organizationDialogLoaded, setOrganizationDialogLoaded] = useState(false);
+  if (organizationDialogOpen && !organizationDialogLoaded) setOrganizationDialogLoaded(true);
   const queryClient = useQueryClient();
   const { data: user } = useSuspenseQuery(sessionQueryOptions());
   const [selectedOrganizationId, setSelectedOrganizationId] = useState(() =>
@@ -492,24 +500,31 @@ export function App() {
             />
           </Suspense>
         ) : null}
-        <OrganizationCreateDialog
-          open={creatingOrganization || createOrganizationFromURL}
-          restoreFocus={() => {
-            const trigger = organizationDialogTrigger.current;
-            if (trigger?.isConnected) trigger.focus();
-            else document.querySelector<HTMLButtonElement>("[data-organization-switcher]")?.focus();
-            organizationDialogTrigger.current = null;
-          }}
-          onClose={() => {
-            setCreatingOrganization(false);
-            if (createOrganizationFromURL) void navigate({ to: "/projects", replace: true });
-          }}
-          onCreated={(created) => {
-            selectOrganization(created.id);
-            setCreatingOrganization(false);
-            void navigate({ to: "/projects", replace: createOrganizationFromURL });
-          }}
-        />
+        {organizationDialogLoaded ? (
+          <Suspense fallback={null}>
+            <OrganizationCreateDialog
+              open={organizationDialogOpen}
+              restoreFocus={() => {
+                const trigger = organizationDialogTrigger.current;
+                if (trigger?.isConnected) trigger.focus();
+                else
+                  document
+                    .querySelector<HTMLButtonElement>("[data-organization-switcher]")
+                    ?.focus();
+                organizationDialogTrigger.current = null;
+              }}
+              onClose={() => {
+                setCreatingOrganization(false);
+                if (createOrganizationFromURL) void navigate({ to: "/projects", replace: true });
+              }}
+              onCreated={(created) => {
+                selectOrganization(created.id);
+                setCreatingOrganization(false);
+                void navigate({ to: "/projects", replace: createOrganizationFromURL });
+              }}
+            />
+          </Suspense>
+        ) : null}
       </AnalysisContextProvider>
     </DevDataDialogContext.Provider>
   );
