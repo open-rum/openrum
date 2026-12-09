@@ -236,7 +236,8 @@ func (handler *Handler) preflight(response http.ResponseWriter, request *http.Re
 	setCORSHeaders(response.Header(), origin)
 	response.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS")
 	response.Header().Set("Access-Control-Allow-Headers", "Content-Type, Content-Encoding, X-OpenRUM-Key")
-	response.Header().Set("Access-Control-Max-Age", "600")
+	// Two hours is Chromium's cap; longer caching saves one OPTIONS per browser and origin.
+	response.Header().Set("Access-Control-Max-Age", "7200")
 	response.WriteHeader(http.StatusNoContent)
 }
 
