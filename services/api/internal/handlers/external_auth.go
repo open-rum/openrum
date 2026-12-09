@@ -510,12 +510,9 @@ func isInvitationReturnTo(target string) bool {
 	if !ok || len(token) == 0 || len(token) > 124 {
 		return false
 	}
-	for _, char := range token {
-		if !(char >= 'a' && char <= 'z' || char >= 'A' && char <= 'Z' || char >= '0' && char <= '9' || char == '-' || char == '_') {
-			return false
-		}
-	}
-	return true
+	return strings.IndexFunc(token, func(char rune) bool {
+		return (char < 'a' || char > 'z') && (char < 'A' || char > 'Z') && (char < '0' || char > '9') && char != '-' && char != '_'
+	}) == -1
 }
 
 func (handler *ExternalAuthHandler) Identities(writer http.ResponseWriter, request *http.Request) {
