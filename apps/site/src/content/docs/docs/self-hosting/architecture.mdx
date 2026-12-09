@@ -30,7 +30,7 @@ Knowing the write path, read path, component boundaries, and store responsibilit
 
 ### Write path (telemetry ingestion)
 
-1. The **Browser SDK** captures Page Views, interactions, Errors, Web Vitals, Logs, and API Requests, scrubs sensitive fields in the browser, queues batches locally, and sends an Envelope (up to 100 Events) to `POST /ingest/v1/envelope` (or via `sendBeacon` on `pagehide`).
+1. The **Browser SDK** captures Page Views, interactions, Errors, Web Vitals, Logs, and API Requests, scrubs sensitive fields in the browser, queues batches locally, and sends an Envelope (up to 100 Events) to `POST /ingest/v1/envelope` (with `fetch` keepalive when the page is hidden or unloads; see [Delivery](/docs/sdk/browser/#delivery)).
 2. **Ingest** enforces per-IP and per-Project rate limits (Redis), validates Project key and Origin (PostgreSQL cache), checks the Event schema and optional ClickHouse disk-pressure guard, and produces the Envelope to Kafka. A `202` is returned only after Kafka acknowledges the write.
 3. **Consumer** reads Kafka as a consumer group, normalizes and scrubs Events, applies Project inbound filters and processing rules, computes error Fingerprints, and writes batched rows to ClickHouse. Materialized views update per-minute and hourly rollups as rows land. Offsets are committed only after ClickHouse confirms the insert; malformed items go to the `.dlq` topic.
 4. **Worker** runs asynchronous jobs after storage: mapping minified stack frames against uploaded Source Maps, remapping late-uploaded Source Maps, evaluating alert rules, and running retention, emergency cleanup, and Project deletion/purge jobs.
