@@ -683,25 +683,36 @@ EOF
 verify_backup() {
   local dir=$1 mode=$2 refusal="No files were changed." name proxy line digest listed=" " expected=" "
   local sum_pattern='^([0-9a-f]{64}) [ *](\./)?([A-Za-z0-9][A-Za-z0-9._-]*)$'
-  local volumes=(postgres-data clickhouse-data clickhouse-logs kafka-data redis-data)
+  local required=(postgres-data clickhouse-data clickhouse-logs kafka-data redis-data) volumes=()
   [[ -n $dir && -d $dir ]] || die "The pre-upgrade backup ${dir:-(none)} is missing. $refusal"
   [[ -f $dir/SHA256SUMS && -f $dir/MANIFEST ]] ||
     die "The pre-upgrade backup $dir has no SHA256SUMS or MANIFEST. $refusal"
   if [[ $mode == control-plane ]]; then
     expected+="MANIFEST postgres.dump "
   else
-    # The volumes restore-production.sh requires, those MANIFEST names, and the
-    # Caddy volumes that a bundled Caddy backup always contains.
-    [[ $(grep -c '^VOLUMES=' "$dir/MANIFEST") -le 1 ]] || die "Ambiguous VOLUMES in $dir/MANIFEST. $refusal"
-    for name in $(manifest_value "$dir/MANIFEST" VOLUMES); do volumes+=("$name"); done
+    # Mirror restore-production.sh: MANIFEST names one valid proxy mode and one
+    # volume list, and that list holds every core volume. A bundled Caddy backup
+    # also lists both Caddy volumes, which the restore would otherwise skip.
+    [[ $(grep -c '^OPENRUM_PROXY=' "$dir/MANIFEST") == 1 ]] || die "$dir/MANIFEST has no single OPENRUM_PROXY. $refusal"
     proxy=$(manifest_value "$dir/MANIFEST" OPENRUM_PROXY)
-    if [[ $proxy == caddy ]]; then volumes+=(caddy-data caddy-config); fi
+    [[ $proxy == caddy || $proxy == external ]] || die "Invalid proxy mode '$proxy' in $dir/MANIFEST. $refusal"
+    [[ $(grep -c '^VOLUMES=' "$dir/MANIFEST") == 1 ]] || die "$dir/MANIFEST has no single VOLUMES list. $refusal"
+    read -r -a volumes <<<"$(manifest_value "$dir/MANIFEST" VOLUMES)"
+    if [[ $proxy == caddy ]]; then required+=(caddy-data caddy-config); fi
     expected+="MANIFEST "
-    for name in "${volumes[@]}"; do
-      [[ $name =~ ^[a-z0-9][a-z0-9_.-]*$ ]] || die "Invalid volume $name in $dir/MANIFEST. $refusal"
-      [[ $expected == *" $name.tgz "* ]] || expected+="$name.tgz "
+    for name in ${volumes[@]+"${volumes[@]}"}; do
+      [[ $name =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ && $expected != *" $name.tgz "* ]] ||
+        die "Invalid or duplicate volume $name in $dir/MANIFEST. $refusal"
+      expected+="$name.tgz "
+    done
+    for name in "${required[@]}"; do
+      [[ $expected == *" $name.tgz "* ]] || die "$dir/MANIFEST does not list the required volume $name. $refusal"
     done
   fi
+  # Bash drops NUL bytes when it reads lines, so check the raw bytes first.
+  # shellcheck disable=SC2094 # Both commands only read the file.
+  tr -d '\000' <"$dir/SHA256SUMS" | cmp -s - "$dir/SHA256SUMS" ||
+    die "SHA256SUMS in $dir contains NUL bytes. $refusal"
   while IFS= read -r line || [[ -n $line ]]; do
     line=${line%$'\r'}
     [[ $line =~ $sum_pattern ]] || die "SHA256SUMS in $dir has a malformed line: $line. $refusal"
@@ -716,6 +727,12 @@ verify_backup() {
   for name in $expected; do
     [[ $listed == *" $name "* ]] || die "SHA256SUMS in $dir does not cover $name, or the file is missing. $refusal"
   done
+  # Let the checksum tool verify the whole file too, as restore-production.sh does.
+  if command -v sha256sum >/dev/null 2>&1; then
+    (cd "$dir" && sha256sum -c --quiet SHA256SUMS) >/dev/null 2>&1
+  else
+    (cd "$dir" && shasum -a 256 -c --quiet SHA256SUMS) >/dev/null 2>&1
+  fi || die "$dir does not match its SHA256SUMS. $refusal"
   if [[ $mode == control-plane ]]; then
     [[ $(head -c 5 "$dir/postgres.dump") == PGDMP ]] ||
       die "$dir/postgres.dump is not a PostgreSQL custom-format dump. $refusal"

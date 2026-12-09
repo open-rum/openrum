@@ -118,13 +118,14 @@ curl_fixture() {
 
 # Stands in for the bundle's backup-production.sh in full backup mode.
 backup_fixture() {
-  local dir=${!#} image
+  local dir=${!#} image proxy=caddy volumes=(postgres-data clickhouse-data clickhouse-logs kafka-data redis-data)
   printf 'backup %s\n' "$*" >>"$trace"
   [[ -z $FULL_BACKUP_FAIL ]] || return 1
+  if [[ $* == *production.external-proxy.yml* ]]; then proxy=external; else volumes+=(caddy-data caddy-config); fi
   image=$(sed -n 's/^OPENRUM_IMAGE=//p' "$(dirname "$0")/.env.production" | tr -d "\r\"'")
   mkdir -m 700 "$dir"
-  printf 'OPENRUM_IMAGE=%s\nVOLUMES=postgres-data clickhouse-data clickhouse-logs kafka-data redis-data\n' "$image" >"$dir/MANIFEST"
-  for name in postgres-data clickhouse-data clickhouse-logs kafka-data redis-data; do
+  printf 'OPENRUM_PROXY=%s\nOPENRUM_IMAGE=%s\nVOLUMES=%s\n' "$proxy" "$image" "${volumes[*]}" >"$dir/MANIFEST"
+  for name in "${volumes[@]}"; do
     tar -czf "$dir/$name.tgz" -C "$dir" MANIFEST
   done
   (cd "$dir" && sha256sum MANIFEST ./*.tgz >SHA256SUMS)
@@ -668,22 +669,37 @@ rollback_strict_checksums() {
   succeed bash "$install/upgrade.sh" --rollback --check
 }
 
+# Rewrites the full backup's MANIFEST and SHA256SUMS so only the MANIFEST check fails.
+full_manifest() {
+  printf '%s\n' "$@" >"$work/full-backup/MANIFEST"
+  (cd "$work/full-backup" && sha256sum MANIFEST ./*.tgz >SHA256SUMS)
+}
+
 rollback_verifies_full_backup() {
   succeed apply --yes --backup-mode full --backup-dir "$work/full-backup"
-  # MANIFEST naming fewer volumes does not lower what the restore requires.
+  local core='postgres-data clickhouse-data clickhouse-logs kafka-data redis-data'
   cp "$work/full-backup/MANIFEST" "$work/full-manifest"
-  printf 'VOLUMES=redis-data\n' >"$work/full-backup/MANIFEST"
-  mv "$work/full-backup/postgres-data.tgz" "$work/postgres-data.tgz"
-  (cd "$work/full-backup" && sha256sum MANIFEST ./*.tgz >SHA256SUMS)
-  refused_rollback 'does not cover postgres-data.tgz'
-  mv "$work/postgres-data.tgz" "$work/full-backup/postgres-data.tgz"
-  # A bundled Caddy backup also needs both Caddy volumes.
-  printf 'OPENRUM_PROXY=caddy\nVOLUMES=postgres-data clickhouse-data clickhouse-logs kafka-data redis-data\n' >"$work/full-backup/MANIFEST"
-  (cd "$work/full-backup" && sha256sum MANIFEST ./*.tgz >SHA256SUMS)
-  refused_rollback 'does not cover caddy-data.tgz'
+  grep -Fxq 'OPENRUM_PROXY=caddy' "$work/full-manifest"
+  # Every archive is on disk; only MANIFEST is wrong in each case.
+  full_manifest "VOLUMES=$core caddy-data caddy-config"
+  refused_rollback 'has no single OPENRUM_PROXY'
+  full_manifest 'OPENRUM_PROXY=haproxy' "VOLUMES=$core caddy-data caddy-config"
+  refused_rollback "Invalid proxy mode 'haproxy'"
+  full_manifest 'OPENRUM_PROXY=caddy' 'VOLUMES=redis-data caddy-data caddy-config'
+  refused_rollback 'does not list the required volume postgres-data'
+  full_manifest 'OPENRUM_PROXY=caddy' "VOLUMES=$core"
+  refused_rollback 'does not list the required volume caddy-data'
+  full_manifest 'OPENRUM_PROXY=caddy' "VOLUMES=$core caddy-data caddy-data caddy-config"
+  refused_rollback 'Invalid or duplicate volume caddy-data'
+  full_manifest 'OPENRUM_PROXY=caddy'
+  refused_rollback 'has no single VOLUMES list'
   cp "$work/full-manifest" "$work/full-backup/MANIFEST"
   (cd "$work/full-backup" && sha256sum MANIFEST ./*.tgz >SHA256SUMS)
   cp "$work/full-backup/SHA256SUMS" "$work/sums"
+  # A NUL byte that line reads would drop still refuses the backup.
+  { head -n 1 "$work/sums" && printf '\000' && tail -n +2 "$work/sums"; } >"$work/full-backup/SHA256SUMS"
+  refused_rollback 'contains NUL bytes'
+  cp "$work/sums" "$work/full-backup/SHA256SUMS"
   mv "$work/full-backup/redis-data.tgz" "$work/redis-data.tgz"
   (cd "$work/full-backup" && sha256sum MANIFEST ./*.tgz >SHA256SUMS)
   refused_rollback 'does not cover redis-data.tgz'
