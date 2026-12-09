@@ -30,8 +30,8 @@ import {
   type AlertRule,
   type DeliveryState,
 } from "@/lib/api/alerts";
-import { getProject, listOrganizations, listProjects, type Project } from "@/lib/api/projects";
-import { readRecentProjectId } from "@/lib/projects/currentProject";
+import { getProject, type Project } from "@/lib/api/projects";
+import { useRouteProject } from "@/lib/projects/useRouteProject";
 import { AlertOverview } from "./AlertOverview";
 import { alertOverview, ruleAttentions, type RuleFilter } from "./alertPresentation";
 import { DeliveryLog } from "./DeliveryLog";
@@ -71,17 +71,7 @@ export function AlertsPage() {
 /** The old /alerts address opens the alerts of the most recently used project. */
 function LegacyAlertsRedirect() {
   const navigate = useNavigate();
-  const organizations = useQuery({ queryKey: ["organizations"], queryFn: listOrganizations });
-  const organization = organizations.data?.organizations[0];
-  const projects = useQuery({
-    queryKey: ["projects", organization?.id],
-    queryFn: () => listProjects(organization!.id),
-    enabled: Boolean(organization),
-  });
-  const list = projects.data?.projects ?? [];
-  const target =
-    list.find((item) => organization && item.id === readRecentProjectId(organization.id)) ??
-    list[0];
+  const { project: target, isLoading, error, retry } = useRouteProject();
   useEffect(() => {
     if (target)
       void navigate({
@@ -90,7 +80,18 @@ function LegacyAlertsRedirect() {
         replace: true,
       });
   }, [navigate, target]);
-  if (projects.data && !target)
+  if (error)
+    return (
+      <ConsolePage width="wide">
+        <AsyncError
+          error={error}
+          title="无法加载项目"
+          remediation="请检查项目权限后重试。"
+          onRetry={() => void retry()}
+        />
+      </ConsolePage>
+    );
+  if (!isLoading && !target)
     return (
       <ConsolePage width="wide">
         <ConsolePageHeader title="告警" description="请先创建并接入一个项目。" />

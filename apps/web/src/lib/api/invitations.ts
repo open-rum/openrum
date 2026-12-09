@@ -154,8 +154,10 @@ export function joinWithInvitation(token: string) {
   );
 }
 
-/** The sign-in address for someone who already has an account, back to this invitation. */
-export function invitationLoginHref(token: string) {
-  const returnTo = `/invite/${encodeURIComponent(token)}`;
-  return `/login?returnTo=${encodeURIComponent(returnTo)}`;
+export function invitationPath(token: string) {
+  return `/invite/${encodeURIComponent(token)}`;
+}
+
+export function invitationReturnToken(returnTo: string | undefined) {
+  return returnTo?.match(/^\/invite\/(ori_[A-Za-z0-9_-]{1,124})$/)?.[1];
 }

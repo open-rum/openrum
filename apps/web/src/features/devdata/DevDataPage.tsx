@@ -36,7 +36,8 @@ import {
   type DevDataScenario,
 } from "@/lib/api/devData";
 import { getSessionTimelinePage } from "@/lib/api/sessions";
-import { listOrganizations, listProjects, type Project } from "@/lib/api/projects";
+import type { Project } from "@/lib/api/projects";
+import { useRouteProject } from "@/lib/projects/useRouteProject";
 import { HTTPError } from "@/lib/auth/session";
 import { projectIdFromPathname } from "@/lib/projects/currentProject";
 import { projectEnvironments } from "@/lib/projects/environments";
@@ -236,29 +237,23 @@ export function DevDataQuickEntry({
 
 export function DevDataPage() {
   const projectId = projectIdFromPathname(window.location.pathname);
-  const organizations = useQuery({ queryKey: ["organizations"], queryFn: listOrganizations });
-  const organization = organizations.data?.organizations[0];
-  const projects = useQuery({
-    queryKey: ["projects", organization?.id],
-    queryFn: () => listProjects(organization!.id),
-    enabled: Boolean(organization),
-  });
-  const project = projects.data?.projects.find((item) => item.id === projectId);
+  const { project, isLoading, error, retry } = useRouteProject(projectId);
   return (
     <ConsolePage width="wide">
       <ConsolePageHeader
         title="生成测试数据"
         description="为当前项目生成示例数据，体验图表和列表。"
       />
-      {organizations.error || projects.error ? (
+      {error ? (
         <AsyncError
-          error={organizations.error ?? projects.error}
+          error={error}
           title="项目加载失败"
-          remediation="请刷新后重试。"
+          remediation="请检查项目权限后重试。"
+          onRetry={() => void retry()}
         />
       ) : project ? (
         <DevDataForm key={project.id} project={project} />
-      ) : projects.isLoading || organizations.isLoading ? (
+      ) : isLoading ? (
         <Skeleton className="h-64 w-full" />
       ) : (
         <EmptyState icon={DatabaseIcon} title="找不到项目" description="请选择有权限访问的项目。" />

@@ -1,14 +1,16 @@
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useParams } from "@tanstack/react-router";
+import { Link, useParams, useSearch } from "@tanstack/react-router";
 import { CircleAlertIcon, CircleCheckIcon } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { FieldGroup } from "@/components/ui/field";
 import { AuthField, AuthFrame } from "@/features/auth/AuthFrame";
+import { LoginPage } from "@/features/auth/LoginPage";
 import { roleLabels } from "@/features/settings/roleLabels";
 import {
   getInvitationPreview,
-  invitationLoginHref,
+  invitationPath,
   joinWithInvitation,
   registerWithInvitation,
   type InvitationPreview,
@@ -23,6 +25,7 @@ import { HTTPError, logout, sessionQueryOptions } from "@/lib/auth/session";
  */
 export function InvitePage() {
   const { token } = useParams({ from: "/invite/$token" });
+  const { error: externalError } = useSearch({ from: "/invite/$token" });
   const preview = useQuery({
     queryKey: ["invitation", token],
     queryFn: ({ signal }) => getInvitationPreview(token, signal),
@@ -60,45 +63,90 @@ export function InvitePage() {
       />
     );
   }
-  if (session.data?.accessStatus === "pending") {
+  if (signedOut) {
     return (
-      <Notice
-        tone="default"
-        title="你的账号正在等待管理员通过"
-        text="在已有的申请通过之前，暂时不能再申请加入其他组织。"
-        action={
-          <Button asChild variant="outline">
-            <Link to="/awaiting-access" search={{ returnTo: undefined }}>
-              查看申请状态
-            </Link>
-          </Button>
-        }
+      <GuestInvitation
+        key={token}
+        token={token}
+        invitation={invitation}
+        externalError={externalError}
       />
     );
   }
-  if (signedOut) return <RegisterForm token={token} invitation={invitation} />;
+  if (!session.data) {
+    return <Notice tone="warning" title="无法检查登录状态" text="请稍后重试。" />;
+  }
   return (
     <JoinPanel
+      key={`${token}:${session.data.userId}`}
       token={token}
       invitation={invitation}
-      account={session.data ? `${session.data.displayName}（${session.data.email}）` : ""}
+      account={`${session.data.displayName}（${session.data.email}）`}
+      pending={session.data.accessStatus === "pending"}
     />
   );
 }
 
-function Heading({ invitation }: { invitation: InvitationPreview }) {
+function GuestInvitation({
+  token,
+  invitation,
+  externalError,
+}: {
+  token: string;
+  invitation: InvitationPreview;
+  externalError?: "external" | "cancelled" | "expired";
+}) {
+  const [registering, setRegistering] = useState(false);
+  if (registering) {
+    return (
+      <RegisterForm token={token} invitation={invitation} onSignIn={() => setRegistering(false)} />
+    );
+  }
+  return (
+    <LoginPage
+      returnTo={invitationPath(token)}
+      externalError={externalError}
+      invitation={{
+        heading: <Heading invitation={invitation} signIn />,
+        registrationPrompt: (
+          <p className="mt-6 text-center text-sm text-base-content/70">
+            只有邮箱？{" "}
+            <button
+              type="button"
+              className="text-base-content underline underline-offset-2"
+              onClick={() => setRegistering(true)}
+            >
+              使用邮箱注册并申请
+            </button>
+          </p>
+        ),
+      }}
+    />
+  );
+}
+
+function Heading({ invitation, signIn }: { invitation: InvitationPreview; signIn?: boolean }) {
   return (
     <div className="auth-heading">
       <h1>加入「{invitation.organizationName}」</h1>
       <p>
         {invitation.inviterName ? `${invitation.inviterName} 邀请你` : "你被邀请"}以{" "}
-        {roleLabels[invitation.role]} 身份加入。提交申请后，需要管理员通过才会生效。
+        {roleLabels[invitation.role]} 身份加入。{signIn ? "登录后可提交申请。" : null}
+        提交申请后，需要管理员通过才会生效。
       </p>
     </div>
   );
 }
 
-function RegisterForm({ token, invitation }: { token: string; invitation: InvitationPreview }) {
+function RegisterForm({
+  token,
+  invitation,
+  onSignIn,
+}: {
+  token: string;
+  invitation: InvitationPreview;
+  onSignIn: () => void;
+}) {
   const register = useMutation({
     mutationFn: (input: { email: string; displayName: string; password: string }) =>
       registerWithInvitation(token, input),
@@ -161,9 +209,13 @@ function RegisterForm({ token, invitation }: { token: string; invitation: Invita
                 {code === "EMAIL_TAKEN" ? (
                   <>
                     {" "}
-                    <a className="underline underline-offset-2" href={invitationLoginHref(token)}>
-                      去登录
-                    </a>
+                    <button
+                      type="button"
+                      className="underline underline-offset-2"
+                      onClick={onSignIn}
+                    >
+                      返回登录
+                    </button>
                   </>
                 ) : null}
               </AlertDescription>
@@ -181,12 +233,14 @@ function RegisterForm({ token, invitation }: { token: string; invitation: Invita
       </form>
       <p className="mt-6 text-center text-sm text-muted-foreground">
         已有账号？{" "}
-        <a
-          className="text-foreground underline underline-offset-2"
-          href={invitationLoginHref(token)}
+        <button
+          type="button"
+          className="text-base-content underline underline-offset-2"
+          disabled={register.isPending}
+          onClick={onSignIn}
         >
-          登录后申请
-        </a>
+          返回登录
+        </button>
       </p>
     </AuthFrame>
   );
@@ -196,13 +250,20 @@ function JoinPanel({
   token,
   invitation,
   account,
+  pending,
 }: {
   token: string;
   invitation: InvitationPreview;
   account: string;
+  pending: boolean;
 }) {
   const queryClient = useQueryClient();
-  const join = useMutation({ mutationFn: () => joinWithInvitation(token) });
+  const join = useMutation({
+    mutationFn: () => joinWithInvitation(token),
+    onSuccess: ({ outcome }) => {
+      if (pending && outcome !== "already_member") window.location.replace("/awaiting-access");
+    },
+  });
   const signOut = useMutation({
     mutationFn: logout,
     onSuccess: () => {
@@ -273,7 +334,7 @@ function Notice({
   note,
   action,
 }: {
-  tone: "warning" | "success" | "default";
+  tone: "warning" | "success";
   title: string;
   text: string;
   /** A quieter line under the text, with a check mark. */

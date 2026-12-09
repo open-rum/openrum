@@ -112,7 +112,7 @@ func (repository *InstanceMemberRepository) Add(ctx context.Context, actorID, us
 		userID, role, actorID); err != nil {
 		return translateConstraintError(err)
 	}
-	if _, err := transaction.ExecContext(ctx, "UPDATE users SET access_status='approved', updated_at=now() WHERE id=$1 AND access_status='pending'", userID); err != nil {
+	if err := approvePendingAccount(ctx, transaction, userID); err != nil {
 		return err
 	}
 	return transaction.Commit()

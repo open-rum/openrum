@@ -28,6 +28,7 @@ import {
   ConsolePageContent,
   ConsolePageHeader,
 } from "@/components/layout/ConsolePage";
+import { AsyncError } from "@/components/ui/AsyncState";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -67,7 +68,7 @@ import {
   type StoredIssueStatus,
   type IssueFilters,
 } from "@/lib/api/issues";
-import { listMembers, listOrganizations, listProjects, type Project } from "@/lib/api/projects";
+import { getProject, listMembers, type Project } from "@/lib/api/projects";
 import { sessionEventHref } from "@/lib/api/sessions";
 import { culpritFrame } from "./displayFrames";
 import { EventBreadcrumbs, EventRelatedApis, FactGrid } from "./EventContext";
@@ -107,17 +108,30 @@ export function IssueDetailPage() {
     projectId?: string;
     fingerprint?: string;
   };
-  const organizations = useQuery({ queryKey: ["organizations"], queryFn: listOrganizations });
-  const organization = organizations.data?.organizations[0];
-  const projects = useQuery({
-    queryKey: ["projects", organization?.id],
-    queryFn: () => listProjects(organization!.id),
-    enabled: Boolean(organization),
+  const {
+    data: project,
+    isLoading,
+    error,
+    refetch,
+  } = useQuery({
+    queryKey: ["project", projectId],
+    queryFn: ({ signal }) => getProject(projectId!, signal),
+    enabled: Boolean(projectId && fingerprint),
   });
-  const project = projects.data?.projects.find((item) => item.id === projectId);
   if (!projectId || !fingerprint)
     return <IssueDetailError title="链接无效" description="项目或问题指纹缺失。" />;
-  if (organizations.isLoading || projects.isLoading) return <IssueDetailSkeleton />;
+  if (isLoading) return <IssueDetailSkeleton />;
+  if (error)
+    return (
+      <ConsolePage width="fluid">
+        <AsyncError
+          error={error}
+          title="无法加载项目"
+          remediation="请确认项目链接和访问权限，或稍后重试。"
+          onRetry={() => void refetch()}
+        />
+      </ConsolePage>
+    );
   if (!project)
     return (
       <IssueDetailError title="项目不可用" description="项目不存在，或当前账号没有访问权限。" />
@@ -125,7 +139,7 @@ export function IssueDetailPage() {
   return (
     <ProjectIssueDetail
       project={project}
-      organizationId={organization!.id}
+      organizationId={project.organizationId}
       fingerprint={fingerprint}
     />
   );

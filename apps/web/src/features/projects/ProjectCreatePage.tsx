@@ -6,12 +6,15 @@ import { ConsolePage, ConsolePageHeader } from "@/components/layout/ConsolePage"
 import { Button } from "@/components/ui/button";
 import {
   canManageProjects,
-  createOrganization,
   createProject,
   listOrganizations,
   type Project,
   type SDKPlatform,
 } from "@/lib/api/projects";
+import {
+  useCurrentOrganization,
+  useOrganizationSelector,
+} from "@/lib/projects/currentOrganization";
 import { recordProductEvent } from "@/lib/telemetry/productEvents";
 import { SliderField } from "@/components/ui/slider-field";
 import { ProjectPlatformSelector } from "./ProjectPlatformSelector";
@@ -20,6 +23,7 @@ import { validateProjectOrigins } from "./projectOrigins";
 const DEFAULT_ALLOWED_ORIGINS = "http://localhost:4173";
 
 export function ProjectCreatePage() {
+  const currentOrganization = useCurrentOrganization();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [originsValue, setOriginsValue] = useState(DEFAULT_ALLOWED_ORIGINS);
@@ -27,8 +31,6 @@ export function ProjectCreatePage() {
   const originsRef = useRef<HTMLTextAreaElement>(null);
   const originValidation = validateProjectOrigins(originsValue);
   const originIssues = showOriginIssues ? originValidation.issues : [];
-  const [organizationId, setOrganizationId] = useState("");
-  const [showOrganizationForm, setShowOrganizationForm] = useState(false);
   const [createdProject, setCreatedProject] = useState<Project | null>(null);
   const [copied, setCopied] = useState(false);
   const [sdkPlatform, setSDKPlatform] = useState<SDKPlatform>("javascript");
@@ -37,25 +39,13 @@ export function ProjectCreatePage() {
     queryFn: listOrganizations,
   });
   const organizations = useMemo(
-    () => organizationsQuery.data?.organizations ?? [],
+    () => organizationsQuery.data?.organizations.filter((item) => !item.system) ?? [],
     [organizationsQuery.data],
   );
 
-  const activeOrganizationId = organizationId || organizations[0]?.id || "";
+  const [activeOrganizationId, setOrganizationId] = useOrganizationSelector(organizations);
   const organization = organizations.find((item) => item.id === activeOrganizationId);
   const canCreate = organization ? canManageProjects(organization.role) : false;
-  const organizationMutation = useMutation({
-    mutationFn: createOrganization,
-    onSuccess: async (created) => {
-      queryClient.setQueryData<{ organizations: typeof organizations }>(
-        ["organizations"],
-        (current) => ({ organizations: [...(current?.organizations ?? []), created] }),
-      );
-      setOrganizationId(created.id);
-      setShowOrganizationForm(false);
-      await queryClient.invalidateQueries({ queryKey: ["organizations"] });
-    },
-  });
   const projectMutation = useMutation({
     mutationFn: (input: Parameters<typeof createProject>[1]) =>
       createProject(activeOrganizationId, input),
@@ -67,6 +57,28 @@ export function ProjectCreatePage() {
       await navigate({ to: "/projects/$projectId/onboarding", params: { projectId: project.id } });
     },
   });
+
+  if (organizationsQuery.isSuccess && !organization) {
+    return (
+      <ConsolePage width="narrow">
+        <ConsolePageHeader
+          title="创建项目"
+          description={
+            currentOrganization?.organization?.system
+              ? "系统组织只能保留内置的控制台监控项目。请切换到其他组织或创建组织。"
+              : "创建组织后即可添加项目。"
+          }
+          actions={
+            <Button
+              onClick={(event) => currentOrganization?.openCreateOrganization(event.currentTarget)}
+            >
+              创建组织
+            </Button>
+          }
+        />
+      </ConsolePage>
+    );
+  }
 
   return (
     <ConsolePage width="narrow" className="mx-auto max-w-[744px]">
@@ -94,17 +106,17 @@ export function ProjectCreatePage() {
               <h2 id="project-organization-label" className="text-sm font-medium">
                 所属组织
               </h2>
-              {organizations.length > 0 ? (
+              {organization ? (
                 <Button
                   type="button"
                   size="sm"
                   variant="ghost"
                   disabled={projectMutation.isPending}
-                  aria-expanded={showOrganizationForm}
-                  aria-controls="create-organization-form"
-                  onClick={() => setShowOrganizationForm((value) => !value)}
+                  onClick={(event) =>
+                    currentOrganization?.openCreateOrganization(event.currentTarget)
+                  }
                 >
-                  {showOrganizationForm ? "取消新建" : "新建组织"}
+                  新建组织
                 </Button>
               ) : null}
             </div>
@@ -147,60 +159,12 @@ export function ProjectCreatePage() {
                 先创建一个组织，用于管理项目和成员。
               </p>
             )}
-            {!organizationsQuery.isLoading &&
-            !organizationsQuery.error &&
-            (showOrganizationForm || organizations.length === 0) ? (
-              <form
-                id="create-organization-form"
-                className="mt-4 space-y-4"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  if (organizationMutation.isPending || projectMutation.isPending) return;
-                  const form = new FormData(event.currentTarget);
-                  organizationMutation.mutate({
-                    name: String(form.get("organizationName") ?? "").trim(),
-                    slug: String(form.get("organizationSlug") ?? ""),
-                  });
-                }}
-              >
-                <fieldset
-                  disabled={organizationMutation.isPending || projectMutation.isPending}
-                  className="grid gap-4 sm:grid-cols-2"
-                >
-                  <FormField label="组织名称">
-                    <input name="organizationName" required maxLength={120} />
-                  </FormField>
-                  <FormField label="组织标识" hint="小写字母、数字或连字符">
-                    <input
-                      name="organizationSlug"
-                      required
-                      maxLength={63}
-                      placeholder="my-team"
-                      pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
-                    />
-                  </FormField>
-                </fieldset>
-                {organizationMutation.error ? (
-                  <p className="text-sm text-error" role="alert">
-                    {organizationMutation.error.message}
-                  </p>
-                ) : null}
-                <Button
-                  type="submit"
-                  size="sm"
-                  variant="outline"
-                  disabled={organizationMutation.isPending || projectMutation.isPending}
-                >
-                  {organizationMutation.isPending ? "正在创建…" : "创建组织"}
-                </Button>
-              </form>
-            ) : null}
           </section>
 
           <form
             onSubmit={(event) => {
               event.preventDefault();
-              if (!canCreate || projectMutation.isPending || organizationMutation.isPending) return;
+              if (!canCreate || projectMutation.isPending) return;
               setShowOriginIssues(true);
               if (originValidation.issues.length) {
                 originsRef.current?.focus();
@@ -209,6 +173,7 @@ export function ProjectCreatePage() {
               const form = new FormData(event.currentTarget);
               projectMutation.mutate({
                 name: String(form.get("name") ?? "").trim(),
+                description: String(form.get("description") ?? "").trim() || undefined,
                 sdkPlatform,
                 allowedOrigins: originValidation.origins,
                 retentionDays: Number(form.get("retentionDays") ?? 14),
@@ -218,9 +183,12 @@ export function ProjectCreatePage() {
               });
             }}
           >
-            <fieldset disabled={projectMutation.isPending} className="space-y-5">
+            <fieldset disabled={!canCreate || projectMutation.isPending} className="space-y-5">
               <FormField label="项目名称">
                 <input name="name" required maxLength={120} placeholder="例如：商城 H5" />
+              </FormField>
+              <FormField label="项目描述（可选）">
+                <textarea name="description" className="textarea w-full" maxLength={500} rows={2} />
               </FormField>
               <ProjectPlatformSelector
                 value={sdkPlatform}
@@ -358,10 +326,7 @@ export function ProjectCreatePage() {
                   <Link to="/projects">取消</Link>
                 </Button>
               )}
-              <Button
-                type="submit"
-                disabled={!canCreate || projectMutation.isPending || organizationMutation.isPending}
-              >
+              <Button type="submit" disabled={!canCreate || projectMutation.isPending}>
                 {projectMutation.isPending ? "正在创建…" : "创建并接入"}
               </Button>
             </div>

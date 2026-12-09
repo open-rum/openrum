@@ -1,31 +1,19 @@
-import { lazy, Suspense, useState, type ReactElement } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { CaretUpDown } from "@phosphor-icons/react";
+import { lazy, Suspense, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { CheckIcon, PlusIcon, Rows3Icon, UserPlusIcon } from "lucide-react";
+import { Building2Icon, CheckIcon, PlusIcon, Rows3Icon, UserPlusIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { projectSwitchDestination } from "./projectSwitchDestination";
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import {
   canManageMembers,
-  getReportedEnvironments,
+  canManageProjects,
   type Organization,
   type Project,
 } from "@/lib/api/projects";
-import { environmentLabel, projectEnvironments } from "@/lib/projects/environments";
-import { rememberProject } from "@/lib/projects/currentProject";
+import { projectSwitchDestination } from "./projectSwitchDestination";
 import { ProjectPlatformIcon, getProjectPlatform } from "./projectPlatforms";
 
-// Only people who can invite ever open it, and the menu is on every project page, so the
-// dialog stays out of the first load.
 const InviteDialog = lazy(() =>
   import("@/features/invitations/InviteDialog").then((module) => ({
     default: module.InviteDialog,
@@ -34,128 +22,190 @@ const InviteDialog = lazy(() =>
 
 export function ProjectSwitcher({
   organization,
+  organizations,
+  organizationsLoading,
+  organizationsError,
+  retryOrganizations,
+  switchOrganization,
+  openCreateOrganization,
   projects,
   project,
-  loading,
-  currentEnvironment,
-  onEnvironmentChange,
-  children,
+  projectsLoading,
+  projectsError,
+  retryProjects,
 }: {
   organization?: Organization;
+  organizations: Organization[];
+  organizationsLoading: boolean;
+  organizationsError: boolean;
+  retryOrganizations: () => void;
+  switchOrganization: (id: string) => void;
+  openCreateOrganization: (trigger: HTMLButtonElement | null) => void;
   projects: Project[];
   project?: Project;
-  loading: boolean;
-  currentEnvironment?: string;
-  onEnvironmentChange?: (environment?: string) => void;
-  children: ReactElement;
+  projectsLoading: boolean;
+  projectsError: boolean;
+  retryProjects: () => void;
 }) {
   const navigate = useNavigate();
-  // The invitation dialog stays mounted independently of the project picker.
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const openingCreateDialog = useRef(false);
   const [inviting, setInviting] = useState(false);
-  // Mounted from the first click on, so closing it can still play its exit.
   const [inviteLoaded, setInviteLoaded] = useState(false);
-  const canInvite = organization ? canManageMembers(organization.role) : false;
   const [open, setOpen] = useState(false);
-  const [choosingEnvironment, setChoosingEnvironment] = useState(false);
-  // Every project accepts the four fixed environments; offer the ones that have data.
-  const reported = useQuery({
-    queryKey: ["reported-environments", project?.id],
-    queryFn: ({ signal }) => getReportedEnvironments(project!.id, signal),
-    enabled: Boolean(project && onEnvironmentChange),
-    staleTime: 60_000,
-  });
-  const reportedNames = new Set(reported.data?.environments.map((item) => item.name));
-  const environments = projectEnvironments
-    .map((item) => item.id)
-    .filter((name) => reportedNames.has(name) || name === currentEnvironment);
+  const canInvite = organization && canManageMembers(organization.role);
+  const canCreateProject =
+    organization && !organization.system && canManageProjects(organization.role);
+  const loading = organizationsLoading || projectsLoading;
+  const organizationName = organization?.name ?? (loading ? "正在加载组织…" : "选择组织");
 
   return (
     <>
-      <Popover open={open || choosingEnvironment} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>{children}</PopoverTrigger>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <button
+            ref={triggerRef}
+            type="button"
+            data-organization-switcher
+            className="brand sidebar__workspace-switcher btn btn-ghost justify-start text-left"
+            aria-label={
+              organization ? `切换组织和项目，当前组织 ${organization.name}` : "切换组织和项目"
+            }
+            title={organization?.name}
+          >
+            <span className="brand__identity">
+              <strong>{project?.name ?? organizationName}</strong>
+              {project && organization ? <small>{organization.name}</small> : null}
+            </span>
+            <CaretUpDown className="brand__switcher-icon" aria-hidden="true" />
+          </button>
+        </PopoverTrigger>
         <PopoverContent
-          className="project-hover-card max-h-[calc(100dvh-2rem)] overflow-y-auto"
+          className="project-hover-card max-h-[var(--radix-popover-content-available-height)] max-w-[calc(100vw-1rem)] overflow-y-auto"
           side="bottom"
           align="start"
           sideOffset={8}
+          aria-label="切换组织和项目"
+          onCloseAutoFocus={(event) => {
+            if (!openingCreateDialog.current) return;
+            openingCreateDialog.current = false;
+            event.preventDefault();
+          }}
         >
           <div className="project-hover-card__heading">
             <span>
               <small>当前组织</small>
-              <strong>{organization?.name ?? "未命名"}</strong>
+              <strong>{organization?.name ?? (loading ? "正在加载…" : "未选择组织")}</strong>
             </span>
-            <small>{loading ? "加载项目…" : `${projects.length} 个项目`}</small>
+            {organization && !projectsError ? (
+              <small role={projectsLoading ? "status" : undefined}>
+                {projectsLoading ? "正在加载项目…" : `${projects.length} 个项目`}
+              </small>
+            ) : null}
           </div>
           <Separator />
-          <nav className="project-hover-card__list" aria-label="切换项目">
-            {projects.map((item) => (
+          <div className="project-hover-card__list" role="group" aria-label="切换组织">
+            <p className="px-2 text-xs text-base-content/70">切换组织</p>
+            {organizationsLoading ? (
+              <p className="px-2" role="status">
+                正在加载组织…
+              </p>
+            ) : null}
+            {organizationsError ? (
+              <div className="flex items-center justify-between gap-2 px-2">
+                <p className="text-error" role="alert">
+                  组织加载失败。
+                </p>
+                <Button size="sm" variant="ghost" onClick={retryOrganizations}>
+                  重试
+                </Button>
+              </div>
+            ) : null}
+            {organizations.map((item) => (
               <Button
                 key={item.id}
                 className="project-hover-card__item"
-                type="button"
                 variant="ghost"
                 size="sm"
-                aria-current={item.id === project?.id ? "page" : undefined}
+                aria-current={item.id === organization?.id ? "true" : undefined}
+                title={item.name}
                 onClick={() => {
-                  rememberProject(item);
                   setOpen(false);
-                  void navigate(
-                    projectSwitchDestination(
-                      item.id,
-                      window.location.pathname,
-                      window.location.search,
-                    ),
-                  );
+                  if (item.id !== organization?.id) switchOrganization(item.id);
                 }}
               >
-                <ProjectPlatformIcon platform={item.sdkPlatform} data-icon="inline-start" />
+                <Building2Icon data-icon="inline-start" />
                 <span>
                   <strong>{item.name}</strong>
-                  <small>{getProjectPlatform(item.sdkPlatform).label}</small>
+                  {item.system ? <small>系统组织</small> : null}
                 </span>
-                {item.id === project?.id ? <CheckIcon data-icon="inline-end" /> : null}
+                {item.id === organization?.id ? <CheckIcon data-icon="inline-end" /> : null}
               </Button>
             ))}
-          </nav>
-          {project && onEnvironmentChange ? (
+            <Button
+              className="project-hover-card__item"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                openingCreateDialog.current = true;
+                setOpen(false);
+                openCreateOrganization(triggerRef.current);
+              }}
+            >
+              <PlusIcon data-icon="inline-start" />
+              创建组织
+            </Button>
+          </div>
+          <Separator />
+          {organization ? (
             <>
+              <nav className="project-hover-card__list" aria-label="切换项目">
+                {projectsError ? (
+                  <div className="flex items-center justify-between gap-2 px-2">
+                    <p className="text-error" role="alert">
+                      项目加载失败。
+                    </p>
+                    <Button size="sm" variant="ghost" onClick={retryProjects}>
+                      重试
+                    </Button>
+                  </div>
+                ) : null}
+                {!loading && !projectsError && projects.length === 0 ? (
+                  <p className="px-2 text-base-content/70">此组织暂无项目。</p>
+                ) : null}
+                {projects.map((item) => (
+                  <Button
+                    key={item.id}
+                    className="project-hover-card__item"
+                    variant="ghost"
+                    size="sm"
+                    aria-current={item.id === project?.id ? "page" : undefined}
+                    title={item.name}
+                    onClick={() => {
+                      setOpen(false);
+                      void navigate(
+                        projectSwitchDestination(
+                          item.id,
+                          window.location.pathname,
+                          window.location.search,
+                        ),
+                      );
+                    }}
+                  >
+                    <ProjectPlatformIcon platform={item.sdkPlatform} data-icon="inline-start" />
+                    <span>
+                      <strong>{item.name}</strong>
+                      <small>{getProjectPlatform(item.sdkPlatform).label}</small>
+                    </span>
+                    {item.id === project?.id ? <CheckIcon data-icon="inline-end" /> : null}
+                  </Button>
+                ))}
+              </nav>
               <Separator />
-              <div className="project-hover-card__environment">
-                <div className="project-hover-card__environment-heading">
-                  <span>环境</span>
-                  <small>
-                    {reported.isSuccess && !environments.length ? "尚无上报数据" : "按上报数据列出"}
-                  </small>
-                </div>
-                <Select
-                  open={choosingEnvironment}
-                  onOpenChange={setChoosingEnvironment}
-                  value={currentEnvironment ?? "all"}
-                  onValueChange={(value) => {
-                    onEnvironmentChange(value === "all" ? undefined : value);
-                  }}
-                >
-                  <SelectTrigger className="w-full" size="sm" aria-label="切换数据环境">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent align="start">
-                    <SelectGroup>
-                      <SelectItem value="all">全部环境</SelectItem>
-                      {environments.map((environment) => (
-                        <SelectItem key={environment} value={environment}>
-                          {formatEnvironmentLabel(environment)}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              </div>
             </>
           ) : null}
-          {projects.length || (project && onEnvironmentChange) ? <Separator /> : null}
           <div className="project-hover-card__footer">
             <Button
-              type="button"
               variant="ghost"
               size="sm"
               onClick={() => {
@@ -166,21 +216,21 @@ export function ProjectSwitcher({
               <Rows3Icon data-icon="inline-start" />
               所有项目
             </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setOpen(false);
-                void navigate({ to: "/projects/new" });
-              }}
-            >
-              <PlusIcon data-icon="inline-start" />
-              创建项目
-            </Button>
+            {canCreateProject ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setOpen(false);
+                  void navigate({ to: "/projects/new" });
+                }}
+              >
+                <PlusIcon data-icon="inline-start" />
+                创建项目
+              </Button>
+            ) : null}
             {canInvite ? (
               <Button
-                type="button"
                 variant="ghost"
                 size="sm"
                 onClick={() => {
@@ -202,9 +252,4 @@ export function ProjectSwitcher({
       ) : null}
     </>
   );
-}
-
-function formatEnvironmentLabel(value?: string) {
-  if (!value) return "全部环境";
-  return `${environmentLabel(value)} · ${value}`;
 }

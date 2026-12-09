@@ -251,7 +251,7 @@ func (repository *InvitationRepository) Join(ctx context.Context, userID uuid.UU
 		return "", InvitationPreview{}, err
 	}
 	defer func() { _ = transaction.Rollback() }()
-	loaded, err := loadAndLock(ctx, transaction, hash, repository.now())
+	loaded, err := repository.loadAndLock(ctx, transaction, hash)
 	if errors.Is(err, ErrNotFound) {
 		return "", InvitationPreview{}, ErrInvitationInvalid
 	}
@@ -260,15 +260,6 @@ func (repository *InvitationRepository) Join(ctx context.Context, userID uuid.UU
 	}
 	if loaded.state != InvitationValid {
 		return "", loaded.preview(), ErrInvitationInvalid
-	}
-	var member bool
-	if err := transaction.QueryRowContext(ctx,
-		"SELECT EXISTS (SELECT 1 FROM organization_members WHERE organization_id=$1 AND user_id=$2)",
-		loaded.organizationID, userID).Scan(&member); err != nil {
-		return "", InvitationPreview{}, err
-	}
-	if member {
-		return JoinAlreadyMember, loaded.preview(), nil
 	}
 	var pending bool
 	if err := transaction.QueryRowContext(ctx,
@@ -279,6 +270,16 @@ func (repository *InvitationRepository) Join(ctx context.Context, userID uuid.UU
 	}
 	if pending {
 		return JoinAlreadyRequested, loaded.preview(), nil
+	}
+	var member bool
+	if err := transaction.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM organization_members WHERE organization_id=$1 AND user_id=$2
+		 AND (NOT automatic_viewer OR $3='viewer'))`,
+		loaded.organizationID, userID, loaded.role).Scan(&member); err != nil {
+		return "", InvitationPreview{}, err
+	}
+	if member {
+		return JoinAlreadyMember, loaded.preview(), nil
 	}
 	if err := insertJoinRequest(ctx, transaction, loaded, userID); err != nil {
 		return "", InvitationPreview{}, err
@@ -302,7 +303,7 @@ func (repository *InvitationRepository) Register(ctx context.Context, token stri
 		return InvitationRegistrationResult{}, err
 	}
 	defer func() { _ = transaction.Rollback() }()
-	loaded, err := loadAndLock(ctx, transaction, hash, repository.now())
+	loaded, err := repository.loadAndLock(ctx, transaction, hash)
 	if errors.Is(err, ErrNotFound) {
 		return InvitationRegistrationResult{}, ErrInvitationInvalid
 	}
@@ -385,15 +386,12 @@ func (repository *InvitationRepository) Approve(ctx context.Context, actorID, or
 	if err != nil {
 		return err
 	}
-	// Someone may have been added by hand since they asked; the request is then just closed.
-	inserted, err := transaction.ExecContext(ctx,
-		`INSERT INTO organization_members (organization_id, user_id, role) VALUES ($1,$2,$3)
-		 ON CONFLICT (organization_id, user_id) DO NOTHING`, organizationID, userID, role)
-	if err != nil {
+	if err := approvePendingAccount(ctx, transaction, userID); err != nil {
 		return err
 	}
-	if _, err := transaction.ExecContext(ctx,
-		"UPDATE users SET access_status='approved', updated_at=now() WHERE id=$1 AND access_status='pending'", userID); err != nil {
+	// An automatic Viewer can receive the role decided here. An explicit existing role stays.
+	added, err := grantOrganizationRole(ctx, transaction, organizationID, userID, role)
+	if err != nil {
 		return err
 	}
 	if _, err := transaction.ExecContext(ctx,
@@ -401,7 +399,7 @@ func (repository *InvitationRepository) Approve(ctx context.Context, actorID, or
 		requestID, role, actorID); err != nil {
 		return err
 	}
-	if added, _ := inserted.RowsAffected(); added > 0 {
+	if added > 0 {
 		if err := insertAudit(ctx, transaction, organizationID, actorID, "member.added", "user", userID); err != nil {
 			return err
 		}
@@ -509,15 +507,15 @@ func loadInvitation(ctx context.Context, queryer invitationQueryer, hash []byte,
 // again, so a revocation that committed in between is seen. The organization is always
 // locked before anything else, as Revoke does, which keeps the two from deadlocking and
 // serializes requests to one organization so the pending cap holds.
-func loadAndLock(ctx context.Context, transaction *sql.Tx, hash []byte, now time.Time) (loadedInvitation, error) {
-	loaded, err := loadInvitation(ctx, transaction, hash, now)
+func (repository *InvitationRepository) loadAndLock(ctx context.Context, transaction *sql.Tx, hash []byte) (loadedInvitation, error) {
+	loaded, err := loadInvitation(ctx, transaction, hash, repository.now())
 	if err != nil {
 		return loadedInvitation{}, err
 	}
 	if err := lockOrganization(ctx, transaction, loaded.organizationID); err != nil {
 		return loadedInvitation{}, err
 	}
-	return loadInvitation(ctx, transaction, hash, now)
+	return loadInvitation(ctx, transaction, hash, repository.now())
 }
 
 // insertJoinRequest runs inside a transaction that already holds the organization lock.

@@ -16,7 +16,8 @@ import {
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { sessionQueryOptions } from "@/lib/auth/session";
-import { listOrganizations, listProjects, type Project } from "@/lib/api/projects";
+import { useRouteProject } from "@/lib/projects/useRouteProject";
+import type { Project } from "@/lib/api/projects";
 import { createRelease, getSourceMapStatus, listReleases, type Release } from "@/lib/api/releases";
 import { CreateReleaseCard, type ReleaseInput } from "./CreateReleaseCard";
 import { MatchTester } from "./MatchTester";
@@ -28,16 +29,8 @@ import { StorageStatusBanner } from "./StorageStatusBanner";
 
 export function SourceMapPage() {
   const { projectId } = useParams({ strict: false }) as { projectId?: string };
-  const organizations = useQuery({ queryKey: ["organizations"], queryFn: listOrganizations });
-  const organization = organizations.data?.organizations[0];
-  const projects = useQuery({
-    queryKey: ["projects", organization?.id],
-    queryFn: () => listProjects(organization!.id),
-    enabled: Boolean(organization),
-  });
-  const project =
-    projects.data?.projects.find((item) => item.id === projectId) ?? projects.data?.projects[0];
-  if (organizations.isLoading || projects.isLoading) return <ReleasesSkeleton />;
+  const { project, isLoading } = useRouteProject(projectId);
+  if (isLoading) return <ReleasesSkeleton />;
   if (!project)
     return (
       <Empty>

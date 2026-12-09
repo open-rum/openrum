@@ -160,7 +160,14 @@ func RegisterRoutes(
 	}
 
 	secureCookie := configuration.PublicBaseURL.Scheme == "https"
-	setupHandler := handlers.NewSetupHandler(auth.NewBootstrapper(database), logger, secureCookie)
+	publicOrigin := configuration.PublicBaseURL.Scheme + "://" + configuration.PublicBaseURL.Host
+	consoleRepository := metadata.NewInstanceConsoleRepository(database)
+	if err := consoleRepository.EnsureProject(ctx, publicOrigin); err != nil {
+		_ = closeOwned()
+		return nil, fmt.Errorf("ensure Console Project: %w", err)
+	}
+	setupHandler := handlers.NewSetupHandler(auth.NewBootstrapper(database, publicOrigin), logger, secureCookie)
+	consoleHandler := handlers.NewInstanceConsoleHandler(consoleRepository, configuration.PublicBaseURL)
 
 	redisClient := options.RedisClient
 	if redisClient == nil {
@@ -228,6 +235,7 @@ func RegisterRoutes(
 	adminMutationAudit := handlers.AdminMutationAudit(instanceAuditRepository, logger)
 	adminAuditHandler := handlers.NewAdminAuditHandler(instanceMemberRepository, instanceAuditRepository, logger)
 	adminMemberHandler := handlers.NewAdminMemberHandler(instanceMemberRepository, sessionManager, logger)
+	accountApprovalHandler := handlers.NewAccountApprovalHandler(instanceMemberRepository, logger)
 	adminConfigurationHandler := handlers.NewAdminConfigurationHandler(
 		metadata.NewInstanceSettingRepository(database), instanceMemberRepository, sessionManager, configuration.SystemSettings, logger,
 	)
@@ -336,6 +344,12 @@ func RegisterRoutes(
 		_ = closeOwned()
 		return nil, err
 	}
+	sessionManager.EnableReauthentication(externalStore, failureLimiter)
+	for _, provider := range deploymentProviders {
+		if provider.Kind == "ldap" {
+			setupHandler.EnableLDAP(provider, publicOrigin, failureLimiter)
+		}
+	}
 	externalAuthHandler := handlers.NewExternalAuthHandler(externalStore, sessionManager,
 		redisClient, failureLimiter, instanceMemberRepository, configuration.PublicBaseURL, secureCookie, logger)
 	externalAuthHandler.EnableRegistration(registrationHandler)
@@ -367,6 +381,7 @@ func RegisterRoutes(
 	channelHandler := handlers.NewChannelHandler(alertRepository, organizationRepository, logger)
 	router.HandleFunc("GET /api/v1/setup/status", setupHandler.Status)
 	router.HandleFunc("POST /api/v1/setup/bootstrap", setupHandler.Bootstrap)
+	router.HandleFunc("GET /api/v1/system/version/current", systemVersionHandler.Current)
 	router.HandleFunc("POST /api/v1/auth/login", authHandler.Login)
 	router.HandleFunc("GET /api/v1/auth/methods", externalAuthHandler.Methods)
 	router.HandleFunc("GET /api/v1/auth/registration", registrationHandler.Status)
@@ -388,11 +403,13 @@ func RegisterRoutes(
 	router.HandleFunc("GET /api/v1/sdk/config", sdkConfigHandler.Get)
 	router.HandleFunc("OPTIONS /api/v1/sdk/config", sdkConfigHandler.Options)
 	requireSession := httpx.RequireSession(sessionManager)
+	requireSessionAllowPending := httpx.RequireSessionAllowPending(sessionManager)
 	requireCSRF := httpx.RequireCSRF(configuration.PublicBaseURL)
-	router.Handle("GET /api/v1/auth/me", requireSession(http.HandlerFunc(authHandler.Me)))
+	router.Handle("GET /api/v1/auth/me", requireSessionAllowPending(http.HandlerFunc(authHandler.Me)))
+	router.Handle("GET /api/v1/console-monitoring", requireSession(http.HandlerFunc(consoleHandler.Get)))
 	router.Handle("GET /api/v1/storage-pressure", requireSession(http.HandlerFunc(storagePressureHandler.Get)))
 	router.Handle("GET /api/v1/system/version", requireSession(http.HandlerFunc(systemVersionHandler.Get)))
-	router.Handle("POST /api/v1/auth/logout", requireSession(requireCSRF(http.HandlerFunc(authHandler.Logout))))
+	router.Handle("POST /api/v1/auth/logout", requireSessionAllowPending(requireCSRF(http.HandlerFunc(authHandler.Logout))))
 	router.Handle("POST /api/v1/auth/password", requireSession(requireCSRF(http.HandlerFunc(authHandler.ChangePassword))))
 	router.Handle("POST /api/v1/auth/password/set", requireSession(requireCSRF(http.HandlerFunc(authHandler.SetInitialPassword))))
 	router.Handle("POST /api/v1/auth/reauthenticate", requireSession(requireCSRF(http.HandlerFunc(authHandler.Reauthenticate))))
@@ -415,8 +432,10 @@ func RegisterRoutes(
 	router.Handle("GET /api/v1/organizations/{orgId}/join-requests", requireSession(http.HandlerFunc(invitationHandler.ListRequests)))
 	router.Handle("POST /api/v1/organizations/{orgId}/join-requests/{requestId}/approve", requireSession(requireCSRF(http.HandlerFunc(invitationHandler.Approve))))
 	router.Handle("POST /api/v1/organizations/{orgId}/join-requests/{requestId}/reject", requireSession(requireCSRF(http.HandlerFunc(invitationHandler.Reject))))
-	router.Handle("POST /api/v1/invitations/{token}/join", requireSession(requireCSRF(http.HandlerFunc(invitationHandler.Join))))
+	router.Handle("POST /api/v1/invitations/{token}/join", requireSessionAllowPending(requireCSRF(http.HandlerFunc(invitationHandler.Join))))
 	router.Handle("GET /api/v1/admin/members", requireSession(http.HandlerFunc(adminMemberHandler.List)))
+	router.Handle("GET /api/v1/admin/account-approvals", requireSession(http.HandlerFunc(accountApprovalHandler.List)))
+	router.Handle("POST /api/v1/admin/account-approvals/{userId}/approve", requireSession(adminMutationAudit(requireCSRF(http.HandlerFunc(accountApprovalHandler.Approve)))))
 	router.Handle("POST /api/v1/admin/members", requireSession(adminMutationAudit(requireCSRF(http.HandlerFunc(adminMemberHandler.Add)))))
 	router.Handle("PATCH /api/v1/admin/members/{userId}", requireSession(adminMutationAudit(requireCSRF(http.HandlerFunc(adminMemberHandler.Update)))))
 	router.Handle("DELETE /api/v1/admin/members/{userId}", requireSession(adminMutationAudit(requireCSRF(http.HandlerFunc(adminMemberHandler.Remove)))))
@@ -474,11 +493,18 @@ func RegisterRoutes(
 	router.Handle("GET /api/v1/projects/{projectId}/metrics/catalog", requireSession(http.HandlerFunc(metricsHandler.Catalog)))
 	router.Handle("GET /api/v1/projects/{projectId}/metrics/query", requireSession(http.HandlerFunc(metricsHandler.Query)))
 	router.Handle("GET /api/v1/projects/{projectId}/environments", requireSession(http.HandlerFunc(environmentHandler.List)))
-	router.Handle("GET /api/v1/projects/{projectId}/analytics/events", requireSession(http.HandlerFunc(analyticsHandler.Get)))
-	router.Handle("GET /api/v1/projects/{projectId}/analytics/events/samples", requireSession(http.HandlerFunc(analyticsHandler.Samples)))
-	router.Handle("POST /api/v1/projects/{projectId}/analytics/funnels/query", requireSession(requireCSRF(http.HandlerFunc(funnelHandler.Query))))
-	router.Handle("GET /api/v1/projects/{projectId}/analytics/paths", requireSession(http.HandlerFunc(journeyHandler.Paths)))
-	router.Handle("GET /api/v1/projects/{projectId}/analytics/retention", requireSession(http.HandlerFunc(journeyHandler.Retention)))
+	// Behavior queries live under /behavior/: EasyPrivacy and the ad blockers that ship it
+	// block any request whose path contains /analytics/event, so the Console must not call
+	// one. The /analytics/ paths stay registered for existing API clients.
+	for _, prefix := range []string{"/behavior", "/analytics"} {
+		router.Handle("GET /api/v1/projects/{projectId}"+prefix+"/events", requireSession(http.HandlerFunc(analyticsHandler.Get)))
+		router.Handle("GET /api/v1/projects/{projectId}"+prefix+"/events/samples", requireSession(http.HandlerFunc(analyticsHandler.Samples)))
+		router.Handle("POST /api/v1/projects/{projectId}"+prefix+"/funnels/query", requireSession(requireCSRF(http.HandlerFunc(funnelHandler.Query))))
+		router.Handle("GET /api/v1/projects/{projectId}"+prefix+"/paths", requireSession(http.HandlerFunc(journeyHandler.Paths)))
+		router.Handle("GET /api/v1/projects/{projectId}"+prefix+"/retention", requireSession(http.HandlerFunc(journeyHandler.Retention)))
+		router.Handle("GET /api/v1/projects/{projectId}"+prefix+"/sessions", requireSession(http.HandlerFunc(sessionHandler.List)))
+		router.Handle("GET /api/v1/projects/{projectId}"+prefix+"/sessions/{sessionId}", requireSession(http.HandlerFunc(sessionHandler.Get)))
+	}
 	router.Handle("GET /api/v1/projects/{projectId}/performance", requireSession(http.HandlerFunc(performanceHandler.Get)))
 	router.Handle("GET /api/v1/projects/{projectId}/logs", requireSession(http.HandlerFunc(logHandler.List)))
 	router.Handle("GET /api/v1/projects/{projectId}/search/values", requireSession(http.HandlerFunc(searchValueHandler.List)))
@@ -493,8 +519,6 @@ func RegisterRoutes(
 	router.Handle("PATCH /api/v1/projects/{projectId}/issues/{fingerprint}", requireSession(requireCSRF(http.HandlerFunc(issueHandler.Patch))))
 	router.Handle("GET /api/v1/projects/{projectId}/issues/{fingerprint}/events", requireSession(http.HandlerFunc(issueHandler.Events)))
 	router.Handle("GET /api/v1/events/{eventId}", requireSession(http.HandlerFunc(eventHandler.Get)))
-	router.Handle("GET /api/v1/projects/{projectId}/analytics/sessions", requireSession(http.HandlerFunc(sessionHandler.List)))
-	router.Handle("GET /api/v1/projects/{projectId}/analytics/sessions/{sessionId}", requireSession(http.HandlerFunc(sessionHandler.Get)))
 	// Release and artifact routes also accept a project upload token so build
 	// pipelines need no Console session; the handlers scope tokens to their
 	// project and refuse them on DELETE.

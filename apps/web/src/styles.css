@@ -453,15 +453,10 @@ select {
   font-weight: 680;
   letter-spacing: -0.025em;
 }
-.brand__identity--product strong {
-  font-size: var(--brand-lockup-name-size);
-  letter-spacing: -0.035em;
-}
 .brand__identity small {
   color: var(--ds-text-muted);
   font-size: var(--text-caption);
   line-height: 1.2;
-  text-transform: capitalize;
 }
 .brand__switcher-icon {
   width: 16px;
@@ -533,27 +528,6 @@ select {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.project-hover-card__environment {
-  padding: 6px 7px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 132px;
-  align-items: center;
-  gap: 10px;
-}
-.project-hover-card__environment-heading {
-  min-width: 0;
-  display: grid;
-  gap: 1px;
-}
-.project-hover-card__environment-heading span {
-  color: var(--ds-text);
-  font-size: var(--text-table);
-  font-weight: 600;
-}
-.project-hover-card__environment-heading small {
-  color: var(--ds-text-muted);
-  font-size: var(--text-caption);
 }
 .project-hover-card__footer {
   padding-top: 4px;
@@ -923,13 +897,9 @@ select {
   padding: 0;
 }
 .app-shell[data-sidebar-state="collapsed"] .sidebar__brand-row {
+  flex-direction: column;
   justify-content: center;
   padding: 8px 0 10px;
-}
-/* The project switcher is only a name, an environment and an up/down caret; with the names
-   hidden the caret would stand alone beside the mark. The mark still links to the projects. */
-.app-shell[data-sidebar-state="collapsed"] .sidebar__brand-row > button.brand {
-  display: none;
 }
 .app-shell[data-sidebar-state="collapsed"] .sidebar__brand-row > a {
   padding-left: 0;
@@ -2203,10 +2173,32 @@ body {
     justify-content: center;
     padding: 0;
   }
-  .brand__identity,
   .nav-item span,
-  .sidebar__footer {
+  .sidebar__footer .sidebar__utility-nav,
+  .sidebar__footer .sidebar__error,
+  .sidebar__footer .account-menu__identity {
     display: none;
+  }
+  .sidebar__brand-row > a {
+    padding-left: 0;
+  }
+  .sidebar__brand-row > .sidebar__workspace-switcher {
+    flex: none;
+    width: clamp(60px, 25vw, 130px);
+    height: 42px;
+    gap: 4px;
+    padding-inline: 6px;
+  }
+  .app-shell[data-sidebar-state="collapsed"] .sidebar__brand-row {
+    flex-direction: row;
+    padding: 0;
+  }
+  .app-shell[data-sidebar-state="collapsed"] .sidebar__brand-row > .sidebar__workspace-switcher {
+    width: var(--brand-lockup-mark-size);
+  }
+  .sidebar .sidebar__footer {
+    margin-top: 0;
+    padding: 0 0 0 4px;
   }
   .brand {
     width: var(--brand-lockup-mark-size);

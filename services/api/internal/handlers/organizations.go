@@ -33,6 +33,7 @@ type organizationResponse struct {
 	ID        string                    `json:"id"`
 	Name      string                    `json:"name"`
 	Slug      string                    `json:"slug"`
+	System    bool                      `json:"system"`
 	Role      metadata.OrganizationRole `json:"role"`
 	CreatedAt string                    `json:"createdAt"`
 	UpdatedAt string                    `json:"updatedAt"`
@@ -87,7 +88,8 @@ func (handler *OrganizationHandler) Create(writer http.ResponseWriter, request *
 func organizationDTO(access metadata.OrganizationAccess) organizationResponse {
 	return organizationResponse{
 		ID: access.Organization.ID.String(), Name: access.Organization.Name, Slug: access.Organization.Slug,
-		Role: access.Role, CreatedAt: access.Organization.CreatedAt.UTC().Format(timeFormat),
+		System: access.Organization.System,
+		Role:   access.Role, CreatedAt: access.Organization.CreatedAt.UTC().Format(timeFormat),
 		UpdatedAt: access.Organization.UpdatedAt.UTC().Format(timeFormat),
 	}
 }
@@ -112,6 +114,10 @@ func parsePathUUID(writer http.ResponseWriter, request *http.Request, name strin
 
 func writeControlPlaneError(writer http.ResponseWriter, request *http.Request, logger zerolog.Logger, err error) {
 	switch {
+	case errors.Is(err, metadata.ErrSystemOrganization):
+		httpx.WriteError(writer, request, http.StatusForbidden, "SYSTEM_ORGANIZATION", "Only the built-in Console Project belongs to the default Organization.")
+	case errors.Is(err, metadata.ErrSystemProject):
+		httpx.WriteError(writer, request, http.StatusForbidden, "SYSTEM_PROJECT", "The built-in Console Project cannot be renamed, moved or deleted.")
 	case errors.Is(err, metadata.ErrNotFound):
 		httpx.WriteError(writer, request, http.StatusNotFound, "NOT_FOUND", "Resource not found.")
 	case errors.Is(err, metadata.ErrForbidden):

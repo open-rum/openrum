@@ -12,8 +12,7 @@ vi.mock("@/features/devdata/DevDataPage", () => ({
   DevDataQuickEntry: ({ trigger }: { trigger?: React.ReactNode }) => <>{trigger}</>,
 }));
 vi.mock("@/lib/api/projects", () => ({
-  listOrganizations: async () => ({ organizations: [{ id: "org1" }] }),
-  listProjects: async () => ({ projects: [{ id: "p1" }, { id: "p2" }] }),
+  getProject: async (id: string) => ({ id, organizationId: id === "p1" ? "org1" : "org2" }),
 }));
 vi.mock("@/lib/api/performance", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api/performance")>()),

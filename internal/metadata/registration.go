@@ -147,6 +147,13 @@ func (repository *RegistrationRepository) Register(ctx context.Context, input Em
 		return RegistrationNoMail, err
 	}
 	defer func() { _ = transaction.Rollback() }()
+	initialized, err := InstanceInitialized(ctx, transaction)
+	if err != nil {
+		return RegistrationNoMail, err
+	}
+	if !initialized {
+		return RegistrationNoMail, ErrInstanceNotInitialized
+	}
 	now := repository.now()
 	if _, err := transaction.ExecContext(ctx,
 		"DELETE FROM users WHERE access_status='unverified' AND created_at < $1", now.Add(-UnverifiedAccountTTL)); err != nil {

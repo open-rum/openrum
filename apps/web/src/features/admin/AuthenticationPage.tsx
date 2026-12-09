@@ -479,7 +479,7 @@ export function AuthenticationSection() {
           if (!open) setAction(null);
         }}
         title="确认认证配置操作"
-        description="输入当前 OpenRUM 密码。验证有效期为五分钟。"
+        description="请重新验证 Instance Owner 身份。"
         confirmVariant="default"
         onConfirmed={async () => {
           if (action === "save") await save.mutateAsync();

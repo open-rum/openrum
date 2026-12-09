@@ -264,10 +264,10 @@ func TestWorkplaceOAuthCallbackAndConfiguration(t *testing.T) {
 			assertStatus(t, save(changed, false, ""), http.StatusConflict)
 			assertStatus(t, save(tc.settings, true, ""), http.StatusNoContent)
 
-			startLogin := func() (string, *http.Cookie) {
-				return start(request(http.MethodPost, loginPath+"/start", []byte(`{"returnTo":"/projects/example"}`)))
+			startLogin := func(target string) (string, *http.Cookie) {
+				return start(request(http.MethodPost, loginPath+"/start", []byte(`{"returnTo":"`+target+`"}`)))
 			}
-			state, binding = startLogin()
+			state, binding = startLogin("/projects/example")
 			before := calls.Load()
 			w = callback(strings.Repeat("0", 64), binding)
 			if w.Header().Get("Location") != "/login?error=expired" || calls.Load() != before {
@@ -287,14 +287,17 @@ func TestWorkplaceOAuthCallbackAndConfiguration(t *testing.T) {
 			if w.Header().Get("Location") != "/login?error=expired" {
 				t.Fatal("OAuth state was replayable")
 			}
-			verifyLogin := func() uuid.UUID {
+			verifyLogin := func(target string) uuid.UUID {
 				t.Helper()
-				state, binding := startLogin()
+				state, binding := startLogin(target)
 				w := callback(state, binding)
 				assertStatus(t, w, http.StatusSeeOther)
-				want, wantStatus := "/projects/example", "approved"
+				want, wantStatus := target, "approved"
 				if !open {
-					want, wantStatus = "/awaiting-access?returnTo=%2Fprojects%2Fexample", "pending"
+					wantStatus = "pending"
+					if target == "/projects/example" {
+						want = "/awaiting-access?returnTo=%2Fprojects%2Fexample"
+					}
 				}
 				if w.Header().Get("Location") != want {
 					t.Fatalf("login redirected to %s, want %s", w.Header().Get("Location"), want)
@@ -312,9 +315,9 @@ func TestWorkplaceOAuthCallbackAndConfiguration(t *testing.T) {
 				return uuid.Nil
 			}
 			noEmail.Store(false)
-			firstUser := verifyLogin()
+			firstUser := verifyLogin("/invite/ori_fixture")
 			noEmail.Store(true)
-			if returningUser := verifyLogin(); returningUser != firstUser {
+			if returningUser := verifyLogin("/projects/example"); returningUser != firstUser {
 				t.Fatal("a returning provider identity did not reuse its account")
 			}
 			if err := db.QueryRowContext(ctx, "SELECT count(*) FROM auth_identities WHERE provider_id=$1 AND user_id=$2", id, firstUser).Scan(&count); err != nil || count != 1 {

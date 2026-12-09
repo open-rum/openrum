@@ -23,8 +23,7 @@ vi.mock("@/features/settings/UploadTokensSection", () => ({
   UploadTokensSection: () => <section aria-label="上传令牌区">tokens</section>,
 }));
 vi.mock("@/lib/api/projects", () => ({
-  listOrganizations: async () => ({ organizations: [{ id: "org-1" }] }),
-  listProjects: async () => ({ projects: [{ id: "project-1", name: "Web", role: "owner" }] }),
+  getProject: async () => ({ id: "project-1", name: "Web", role: "owner" }),
 }));
 vi.mock("@/lib/auth/session", async (original) => ({
   ...(await original<typeof import("@/lib/auth/session")>()),

@@ -183,6 +183,10 @@ func (handler *RegistrationHandler) Register(writer http.ResponseWriter, request
 	outcome, err := handler.store.Register(request.Context(), metadata.EmailRegistration{
 		Email: payload.Email, DisplayName: payload.DisplayName, PasswordHash: hash, TokenHash: tokenHash,
 	})
+	if errors.Is(err, metadata.ErrInstanceNotInitialized) {
+		httpx.WriteError(writer, request, http.StatusConflict, "SETUP_REQUIRED", "Complete instance setup before registering.")
+		return
+	}
 	if err != nil {
 		handler.internalError(writer, request, err)
 		return

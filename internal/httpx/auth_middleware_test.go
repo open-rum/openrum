@@ -60,24 +60,30 @@ func TestRequireSessionRejectsInvalidSession(t *testing.T) {
 	}
 }
 
-func TestRequireSessionLimitsPendingAccountsToStatusAndLogout(t *testing.T) {
-	handler := RequireSession(stubAuthenticator{principal: auth.Principal{UserID: uuid.New(), AccessStatus: "pending"}})(
-		http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) { writer.WriteHeader(http.StatusNoContent) }),
-	)
+func TestPendingSessionsNeedAnExplicitRouteOptIn(t *testing.T) {
+	authenticator := stubAuthenticator{principal: auth.Principal{UserID: uuid.New(), AccessStatus: "pending"}}
+	router := http.NewServeMux()
+	next := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) { writer.WriteHeader(http.StatusNoContent) })
+	router.Handle("GET /api/v1/auth/me", RequireSessionAllowPending(authenticator)(next))
+	router.Handle("POST /api/v1/auth/logout", RequireSessionAllowPending(authenticator)(next))
+	router.Handle("POST /api/v1/invitations/{token}/join", RequireSessionAllowPending(authenticator)(next))
+	router.Handle("GET /api/v1/organizations", RequireSession(authenticator)(next))
+	router.Handle("GET /api/v1/admin/authentication", RequireSession(authenticator)(next))
 	for _, scenario := range []struct {
-		path string
-		want int
+		method, path string
+		want         int
 	}{
-		{"/api/v1/auth/me", http.StatusNoContent},
-		{"/api/v1/auth/logout", http.StatusNoContent},
-		{"/api/v1/auth/password/set", http.StatusForbidden},
-		{"/api/v1/organizations", http.StatusForbidden},
-		{"/api/v1/admin/authentication", http.StatusForbidden},
+		{http.MethodGet, "/api/v1/auth/me", http.StatusNoContent},
+		{http.MethodPost, "/api/v1/auth/logout", http.StatusNoContent},
+		{http.MethodPost, "/api/v1/invitations/ori_test/join", http.StatusNoContent},
+		{http.MethodGet, "/api/v1/invitations/ori_test/join", http.StatusMethodNotAllowed},
+		{http.MethodGet, "/api/v1/organizations", http.StatusForbidden},
+		{http.MethodGet, "/api/v1/admin/authentication", http.StatusForbidden},
 	} {
-		request := httptest.NewRequestWithContext(context.Background(), http.MethodGet, scenario.path, nil)
+		request := httptest.NewRequestWithContext(context.Background(), scenario.method, scenario.path, nil)
 		request.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: "token"})
 		response := httptest.NewRecorder()
-		handler.ServeHTTP(response, request)
+		router.ServeHTTP(response, request)
 		if response.Code != scenario.want {
 			t.Fatalf("path=%s status=%d want=%d", scenario.path, response.Code, scenario.want)
 		}

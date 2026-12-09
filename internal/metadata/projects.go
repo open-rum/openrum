@@ -18,6 +18,7 @@ type ProjectAccess struct {
 type CreateProjectInput struct {
 	OrganizationID  uuid.UUID
 	Name            string
+	Description     string
 	Slug            string
 	SDKPlatform     SDKPlatform
 	AllowedOrigins  []string
@@ -31,6 +32,7 @@ type CreateProjectInput struct {
 
 type UpdateProjectInput struct {
 	Name            *string
+	Description     *string
 	Slug            *string
 	SDKPlatform     *SDKPlatform
 	AllowedOrigins  *[]string
@@ -67,7 +69,8 @@ func (repository *ProjectRepository) ListForOrganization(ctx context.Context, us
 		        projects.environment, `+projectEnvironmentsSQL+`, projects.retention_days, projects.event_sample_rate, projects.api_sample_rate,
 		        projects.error_sample_rate, projects.ingest_rate_limit, projects.error_dedupe_window_ms,
 		        projects.max_errors_per_minute, projects.over_limit_behavior,
-		        projects.revenue_currency, projects.status, projects.created_at, projects.updated_at
+		        projects.revenue_currency, projects.status, projects.created_at, projects.updated_at,
+		        projects.description, `+systemProjectSQL+`
 		 FROM projects
 		 JOIN organization_members ON organization_members.organization_id=projects.organization_id
 		 WHERE projects.organization_id=$1 AND organization_members.user_id=$2 AND projects.status!='deleting'
@@ -96,7 +99,8 @@ func (repository *ProjectRepository) GetForUser(ctx context.Context, userID, pro
 		        projects.environment, `+projectEnvironmentsSQL+`, projects.retention_days, projects.event_sample_rate, projects.api_sample_rate,
 		        projects.error_sample_rate, projects.ingest_rate_limit, projects.error_dedupe_window_ms,
 		        projects.max_errors_per_minute, projects.over_limit_behavior,
-		        projects.revenue_currency, projects.status, projects.created_at, projects.updated_at, organization_members.role
+		        projects.revenue_currency, projects.status, projects.created_at, projects.updated_at,
+		        projects.description, `+systemProjectSQL+`, organization_members.role
 		 FROM projects
 		 JOIN organization_members ON organization_members.organization_id=projects.organization_id
 		 WHERE projects.id=$1 AND organization_members.user_id=$2 AND projects.status!='deleting'`,
@@ -104,7 +108,7 @@ func (repository *ProjectRepository) GetForUser(ctx context.Context, userID, pro
 	).Scan(&access.Project.ID, &access.Project.OrganizationID, &access.Project.Name, &access.Project.Slug, &access.Project.SDKPlatform,
 		&allowedOriginsJSON, &access.Project.Environment, &environmentsJSON, &access.Project.RetentionDays,
 		&access.Project.EventSampleRate, &access.Project.APISampleRate, &access.Project.ErrorSampleRate,
-		&access.Project.IngestRateLimit, &access.Project.ErrorDedupeWindowMs, &access.Project.MaxErrorsPerMinute, &access.Project.OverLimitBehavior, &access.Project.RevenueCurrency, &access.Project.Status, &access.Project.CreatedAt, &access.Project.UpdatedAt, &access.Role)
+		&access.Project.IngestRateLimit, &access.Project.ErrorDedupeWindowMs, &access.Project.MaxErrorsPerMinute, &access.Project.OverLimitBehavior, &access.Project.RevenueCurrency, &access.Project.Status, &access.Project.CreatedAt, &access.Project.UpdatedAt, &access.Project.Description, &access.Project.System, &access.Role)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ProjectAccess{}, ErrNotFound
 	}
@@ -129,7 +133,8 @@ func (repository *ProjectRepository) RequestDeletion(ctx context.Context, actorI
 	}
 	defer func() { _ = transaction.Rollback() }()
 	var organizationID uuid.UUID
-	err = transaction.QueryRowContext(ctx, "SELECT organization_id FROM projects WHERE id=$1 FOR UPDATE", projectID).Scan(&organizationID)
+	var system bool
+	err = transaction.QueryRowContext(ctx, "SELECT organization_id, "+systemProjectSQL+" FROM projects WHERE id=$1 FOR UPDATE", projectID).Scan(&organizationID, &system)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	}
@@ -142,6 +147,9 @@ func (repository *ProjectRepository) RequestDeletion(ctx context.Context, actorI
 	}
 	if role != RoleOwner {
 		return ErrForbidden
+	}
+	if system {
+		return ErrSystemProject
 	}
 	if _, err := transaction.ExecContext(ctx, "UPDATE projects SET status='deleting',updated_at=now() WHERE id=$1", projectID); err != nil {
 		return err
@@ -194,26 +202,44 @@ func (repository *ProjectRepository) create(ctx context.Context, actorID uuid.UU
 	if !canManageProjectSettings(actorRole) {
 		return Project{}, nil, ErrForbidden
 	}
+	var system bool
+	if err := transaction.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM instance_console WHERE organization_id=$1)", input.OrganizationID).Scan(&system); err != nil {
+		return Project{}, nil, err
+	}
+	if system {
+		return Project{}, nil, ErrSystemOrganization
+	}
+	project, credential, err := insertProject(ctx, transaction, actorID, input, keyName)
+	if err != nil {
+		return Project{}, nil, err
+	}
+	if err := transaction.Commit(); err != nil {
+		return Project{}, nil, err
+	}
+	return project, credential, nil
+}
+
+func insertProject(ctx context.Context, transaction *sql.Tx, actorID uuid.UUID, input CreateProjectInput, keyName string) (Project, *ProjectKeyCredential, error) {
 	allowedOrigins := input.AllowedOrigins
 	if allowedOrigins == nil {
 		allowedOrigins = []string{}
 	}
 	project := Project{ID: uuid.New(), OrganizationID: input.OrganizationID}
 	var allowedOriginsJSON []byte
-	err = transaction.QueryRowContext(ctx,
+	err := transaction.QueryRowContext(ctx,
 		`INSERT INTO projects
 		 (id, organization_id, name, slug, sdk_platform, allowed_origins, environment, retention_days, event_sample_rate, api_sample_rate,
-		  error_sample_rate)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+		  error_sample_rate, description)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
 		 RETURNING name, slug, sdk_platform, to_json(allowed_origins), environment, retention_days, event_sample_rate, api_sample_rate,
 		           error_sample_rate, ingest_rate_limit, error_dedupe_window_ms, max_errors_per_minute, over_limit_behavior,
-		           revenue_currency, status, created_at, updated_at`,
+		           revenue_currency, status, created_at, updated_at, description`,
 		project.ID, input.OrganizationID, input.Name, input.Slug, input.SDKPlatform, allowedOrigins, input.Environment,
-		input.RetentionDays, input.EventSampleRate, input.APISampleRate, input.ErrorSampleRate,
+		input.RetentionDays, input.EventSampleRate, input.APISampleRate, input.ErrorSampleRate, input.Description,
 	).Scan(&project.Name, &project.Slug, &project.SDKPlatform, &allowedOriginsJSON, &project.Environment, &project.RetentionDays,
 		&project.EventSampleRate, &project.APISampleRate, &project.ErrorSampleRate,
 		&project.IngestRateLimit, &project.ErrorDedupeWindowMs, &project.MaxErrorsPerMinute, &project.OverLimitBehavior,
-		&project.RevenueCurrency, &project.Status, &project.CreatedAt, &project.UpdatedAt)
+		&project.RevenueCurrency, &project.Status, &project.CreatedAt, &project.UpdatedAt, &project.Description)
 	if err != nil {
 		return Project{}, nil, translateConstraintError(err)
 	}
@@ -251,9 +277,6 @@ func (repository *ProjectRepository) create(ctx context.Context, actorID uuid.UU
 			return Project{}, nil, err
 		}
 	}
-	if err := transaction.Commit(); err != nil {
-		return Project{}, nil, err
-	}
 	return project, credential, nil
 }
 
@@ -264,7 +287,9 @@ func (repository *ProjectRepository) Update(ctx context.Context, actorID, projec
 	}
 	defer func() { _ = transaction.Rollback() }()
 	var organizationID uuid.UUID
-	err = transaction.QueryRowContext(ctx, "SELECT organization_id FROM projects WHERE id=$1", projectID).Scan(&organizationID)
+	var system bool
+	var name, slug string
+	err = transaction.QueryRowContext(ctx, "SELECT organization_id, name, slug, "+systemProjectSQL+" FROM projects WHERE id=$1", projectID).Scan(&organizationID, &name, &slug, &system)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Project{}, ErrNotFound
 	}
@@ -280,6 +305,10 @@ func (repository *ProjectRepository) Update(ctx context.Context, actorID, projec
 	}
 	if !canManageProjectSettings(actorRole) {
 		return Project{}, ErrForbidden
+	}
+	if system && ((input.Name != nil && *input.Name != name) || (input.Slug != nil && *input.Slug != slug) ||
+		(input.Status != nil && *input.Status == ProjectStatusDeleting)) {
+		return Project{}, ErrSystemProject
 	}
 	if input.Status != nil && *input.Status == ProjectStatusActive {
 		var purgeActive bool
@@ -336,17 +365,20 @@ func (repository *ProjectRepository) Update(ctx context.Context, actorID, projec
 		   error_dedupe_window_ms=CASE WHEN $17 THEN $18::integer ELSE error_dedupe_window_ms END,
 		   max_errors_per_minute=CASE WHEN $19 THEN $20::integer ELSE max_errors_per_minute END,
 		   revenue_currency=COALESCE($16, revenue_currency),
+		   description=COALESCE($21, description),
 		   sdk_config_version=CASE WHEN $14 THEN sdk_config_version+1 ELSE sdk_config_version END,
 		   sdk_config_effective_at=CASE WHEN $14 THEN now() ELSE sdk_config_effective_at END,
 		   updated_at=now()
 		 WHERE id=$15
 		 RETURNING id, organization_id, name, slug, sdk_platform, to_json(allowed_origins), environment, json_build_array(environment), retention_days,
 		           event_sample_rate, api_sample_rate, error_sample_rate, ingest_rate_limit, error_dedupe_window_ms,
-		           max_errors_per_minute, over_limit_behavior, revenue_currency, status, created_at, updated_at`,
+		           max_errors_per_minute, over_limit_behavior, revenue_currency, status, created_at, updated_at,
+		           description, `+systemProjectSQL,
 		input.Name, input.Slug, input.SDKPlatform, allowedOrigins, input.Environment, input.RetentionDays, input.EventSampleRate,
 		input.APISampleRate, input.ErrorSampleRate, status, input.IngestRateLimit != nil, ingestRateLimit,
 		overLimitBehavior, samplingChanged, projectID, input.RevenueCurrency,
-		input.ErrorDedupeWindowMs != nil, errorDedupeWindowMs, input.MaxErrorsPerMinute != nil, maxErrorsPerMinute)
+		input.ErrorDedupeWindowMs != nil, errorDedupeWindowMs, input.MaxErrorsPerMinute != nil, maxErrorsPerMinute,
+		input.Description)
 	project, err := scanProject(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Project{}, ErrNotFound
@@ -396,7 +428,7 @@ func scanProject(scanner rowScanner) (Project, error) {
 		&project.Environment, &environmentsJSON, &project.RetentionDays, &project.EventSampleRate, &project.APISampleRate,
 		&project.ErrorSampleRate, &project.IngestRateLimit, &project.ErrorDedupeWindowMs, &project.MaxErrorsPerMinute,
 		&project.OverLimitBehavior, &project.RevenueCurrency, &project.Status,
-		&project.CreatedAt, &project.UpdatedAt)
+		&project.CreatedAt, &project.UpdatedAt, &project.Description, &project.System)
 	if err != nil {
 		return Project{}, err
 	}
@@ -416,6 +448,8 @@ const projectEnvironmentsSQL = `COALESCE((
 	FROM project_environments
 	WHERE project_environments.project_id=projects.id
 ), json_build_array(projects.environment))`
+
+const systemProjectSQL = `EXISTS (SELECT 1 FROM instance_console c WHERE c.project_id=projects.id)`
 
 func listProjectEnvironments(ctx context.Context, transaction *sql.Tx, projectID uuid.UUID, defaultEnvironment string) ([]string, error) {
 	rows, err := transaction.QueryContext(ctx,

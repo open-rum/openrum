@@ -1,7 +1,6 @@
 import {
   Bell,
   ChartPieSlice,
-  CaretUpDown,
   Gauge,
   ListBullets,
   Pulse,
@@ -10,16 +9,16 @@ import {
   WarningCircle,
   UsersThree,
 } from "@phosphor-icons/react";
-import { lazy, Suspense, useCallback, useEffect, useState, type ReactElement } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactElement } from "react";
 import { LogsIcon, ChartColumnIcon } from "lucide-react";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { Link, Outlet, useParams, useRouterState } from "@tanstack/react-router";
+import { Link, Outlet, useNavigate, useParams, useRouterState } from "@tanstack/react-router";
 import { AccountMenu } from "@/components/account/AccountMenu";
 import { BrandMark } from "@/components/brand/BrandMark";
-import { environmentLabel } from "@/lib/projects/environments";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { ProjectSwitcher } from "@/features/projects/ProjectSwitcher";
+import { OrganizationCreateDialog } from "@/features/projects/OrganizationCreateDialog";
 import { SettingsNav } from "@/features/settings/SettingsNav";
 import {
   AnalysisContextProvider,
@@ -28,13 +27,21 @@ import {
   isAnalysisRoute,
   useAnalysisContextState,
 } from "@/features/filters/AnalysisContextBar";
-import { listOrganizations, listProjects, type Project } from "@/lib/api/projects";
+import { getProject, listOrganizations, listProjects, type Project } from "@/lib/api/projects";
+import { consoleMonitoringQueryOptions } from "@/lib/api/consoleMonitoring";
+import { useConsoleMonitoring } from "./useConsoleMonitoring";
+import { ConsolePage } from "@/components/layout/ConsolePage";
 import { storagePressureQueryOptions } from "@/lib/api/storagePressure";
 import { getConnectionStatus } from "@/lib/api/client";
 import { systemVersionQueryOptions } from "@/lib/api/version";
 import { setRuntimeDocsUrl } from "@/lib/docs";
 import { logout, sessionQueryOptions } from "@/lib/auth/session";
-import { rememberProject, selectProject } from "@/lib/projects/currentProject";
+import { readRecentProjectId, rememberProject, selectProject } from "@/lib/projects/currentProject";
+import {
+  CurrentOrganizationContext,
+  readOrganizationPreference,
+  rememberOrganization,
+} from "@/lib/projects/currentOrganization";
 import { AppShell } from "./AppShell";
 import { AppStatusBar } from "./AppStatusBar";
 import { StoragePressureBanner } from "./StoragePressureBanner";
@@ -60,11 +67,6 @@ function isSecondaryNavigationPath(pathname: string) {
     pathname.includes("/onboarding") ||
     pathname.includes("/dev-data")
   );
-}
-
-function formatEnvironmentLabel(value?: string) {
-  if (!value) return "全部环境";
-  return environmentLabel(value);
 }
 
 const primaryNavigation = [
@@ -135,29 +137,84 @@ export function App() {
       window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === "true",
   );
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [creatingOrganization, setCreatingOrganization] = useState(false);
+  const organizationDialogTrigger = useRef<HTMLButtonElement | null>(null);
+  const openCreateOrganization = useCallback((trigger: HTMLButtonElement | null) => {
+    organizationDialogTrigger.current = trigger;
+    setCreatingOrganization(true);
+  }, []);
+  const navigate = useNavigate();
   const { projectId: routeProjectId } = useParams({ strict: false }) as { projectId?: string };
   const pathname = useRouterState({
     select: (state) => state.resolvedLocation?.pathname ?? state.location.pathname,
   });
+  const usageOrganizationId = useRouterState({
+    select: (state) =>
+      pathname === "/usage"
+        ? new URLSearchParams(state.location.searchStr).get("organization")
+        : null,
+  });
+  const createOrganizationFromURL = useRouterState({
+    select: (state) => pathname === "/projects" && state.location.search.newOrganization === true,
+  });
   const queryClient = useQueryClient();
   const { data: user } = useSuspenseQuery(sessionQueryOptions());
+  const [selectedOrganizationId, setSelectedOrganizationId] = useState(() =>
+    readOrganizationPreference(user.userId),
+  );
+  const selectOrganization = useCallback(
+    (id: string) => {
+      rememberOrganization(user.userId, id);
+      setSelectedOrganizationId(id);
+      setDevDataRequest((request) =>
+        request?.project.organizationId === id ? request : undefined,
+      );
+    },
+    [user.userId],
+  );
+  const monitoring = useQuery(consoleMonitoringQueryOptions()).data;
+  useConsoleMonitoring(monitoring?.dsn);
+  const isConsoleProject = Boolean(routeProjectId && routeProjectId === monitoring?.projectId);
   const organizationsQuery = useQuery({ queryKey: ["organizations"], queryFn: listOrganizations });
-  const organization = organizationsQuery.data?.organizations[0];
+  const activeProject = useQuery({
+    queryKey: ["project", routeProjectId],
+    queryFn: ({ signal }) => getProject(routeProjectId!, signal),
+    enabled: Boolean(routeProjectId),
+  });
+  const organizations = organizationsQuery.data?.organizations ?? [];
+  const projectOrganizationId = !activeProject.isError
+    ? activeProject.data?.organizationId
+    : undefined;
+  const organization = routeProjectId
+    ? organizations.find(({ id }) => id === projectOrganizationId)
+    : (organizations.find(({ id }) => id === usageOrganizationId) ??
+      organizations.find(({ id }) => id === selectedOrganizationId) ??
+      organizations.find(({ id }) => readRecentProjectId(id)) ??
+      organizations.find(({ id, system }) => system || id === monitoring?.organizationId) ??
+      organizations[0]);
   const projectsQuery = useQuery({
     queryKey: ["projects", organization?.id],
     queryFn: () => listProjects(organization!.id),
     enabled: Boolean(organization),
   });
   const projects = projectsQuery.data?.projects ?? [];
-  const project = organization
-    ? selectProject(projects, organization.id, routeProjectId)
-    : undefined;
+  const project = routeProjectId
+    ? !activeProject.isError
+      ? activeProject.data
+      : undefined
+    : organization
+      ? selectProject(projects, organization.id)
+      : undefined;
   const connectionStatusQuery = useQuery({
     queryKey: ["connection-status", routeProjectId],
     queryFn: ({ signal }) => getConnectionStatus(routeProjectId!, signal),
     enabled: Boolean(routeProjectId),
     staleTime: 30_000,
-    refetchInterval: (query) => (query.state.data?.sdkConnected === false ? 3_000 : 30_000),
+    refetchInterval: (query) =>
+      (isConsoleProject && !query.state.data?.lastEventQueryableAt) ||
+      query.state.data?.sdkConnected === false
+        ? 3_000
+        : 30_000,
   });
   const storagePressureQuery = useQuery(storagePressureQueryOptions());
   const systemVersionQuery = useQuery(systemVersionQueryOptions());
@@ -165,7 +222,6 @@ export function App() {
     setRuntimeDocsUrl(systemVersionQuery.data?.docsUrl);
   }, [systemVersionQuery.data?.docsUrl]);
   const analysisContext = useAnalysisContextState(project, isAnalysisRoute(pathname));
-  const currentEnvironment = formatEnvironmentLabel(analysisContext?.environment);
   const settingsActive = isSecondaryNavigationPath(pathname);
   const [previousSettingsActive, setPreviousSettingsActive] = useState(settingsActive);
   if (settingsActive !== previousSettingsActive) {
@@ -175,6 +231,25 @@ export function App() {
   useEffect(() => {
     if (project) rememberProject(project);
   }, [project]);
+  const explicitOrganizationId =
+    organization &&
+    (projectOrganizationId === organization.id || usageOrganizationId === organization.id)
+      ? organization.id
+      : undefined;
+  const [previousExplicitOrganizationId, setPreviousExplicitOrganizationId] = useState<string>();
+  // Only a change in the resolved route's scope overrides an explicit switch in progress.
+  if (explicitOrganizationId !== previousExplicitOrganizationId) {
+    setPreviousExplicitOrganizationId(explicitOrganizationId);
+    if (explicitOrganizationId) {
+      setSelectedOrganizationId(explicitOrganizationId);
+      setDevDataRequest((request) =>
+        request?.project.organizationId === explicitOrganizationId ? request : undefined,
+      );
+    }
+  }
+  useEffect(() => {
+    if (explicitOrganizationId) rememberOrganization(user.userId, explicitOrganizationId);
+  }, [explicitOrganizationId, user.userId]);
   useEffect(() => {
     window.localStorage.setItem(SIDEBAR_STORAGE_KEY, String(sidebarCollapsed));
   }, [sidebarCollapsed]);
@@ -195,22 +270,35 @@ export function App() {
     },
   });
 
-  return (
+  const shell = (
     <DevDataDialogContext.Provider value={import.meta.env.DEV ? openDevData : undefined}>
       <AnalysisContextProvider value={analysisContext}>
         <AppShell
           contentKey={routeProjectId}
           content={
             routeProjectId && isSdkDataRoute(pathname) ? (
-              <Suspense fallback={null}>
-                <ProjectSdkGate
-                  key={routeProjectId}
-                  projectId={routeProjectId}
-                  connection={connectionStatusQuery}
-                >
+              isConsoleProject ? (
+                !connectionStatusQuery.isError &&
+                !connectionStatusQuery.data?.lastEventQueryableAt ? (
+                  <ConsolePage width="wide">
+                    <p className="text-base-content/70" role="status">
+                      正在等待首批控制台监控数据入库…
+                    </p>
+                  </ConsolePage>
+                ) : (
                   <Outlet key={routeProjectId} />
-                </ProjectSdkGate>
-              </Suspense>
+                )
+              ) : (
+                <Suspense fallback={null}>
+                  <ProjectSdkGate
+                    key={routeProjectId}
+                    projectId={routeProjectId}
+                    connection={connectionStatusQuery}
+                  >
+                    <Outlet key={routeProjectId} />
+                  </ProjectSdkGate>
+                </Suspense>
+              )
             ) : undefined
           }
           sidebarCollapsed={sidebarCollapsed}
@@ -223,7 +311,16 @@ export function App() {
           floatingTools={
             DevDataQuickEntry && !cleanScreenshotMode ? (
               <Suspense fallback={null}>
-                <DevDataQuickEntry projects={projects} project={project} request={devDataRequest} />
+                <DevDataQuickEntry
+                  key={organization?.id}
+                  projects={projects}
+                  project={project}
+                  request={
+                    devDataRequest?.project.organizationId === organization?.id
+                      ? devDataRequest
+                      : undefined
+                  }
+                />
               </Suspense>
             ) : undefined
           }
@@ -261,44 +358,26 @@ export function App() {
           navigation={
             <TooltipProvider>
               <div className="sidebar__brand-row">
-                {routeProjectId && project ? (
-                  <>
-                    <Link to="/projects" className="shrink-0 pl-3" aria-label="OpenRUM 项目列表">
-                      <BrandMark size="lockup" />
-                    </Link>
-                    <ProjectSwitcher
-                      organization={organization}
-                      projects={projects}
-                      project={project}
-                      loading={organizationsQuery.isLoading || projectsQuery.isLoading}
-                      currentEnvironment={analysisContext?.environment}
-                      onEnvironmentChange={
-                        analysisContext
-                          ? (environment) => analysisContext.update({ environment })
-                          : undefined
-                      }
-                    >
-                      <button
-                        type="button"
-                        className="brand btn btn-ghost justify-start text-left"
-                        aria-label={`切换项目，当前为 ${project.name}，环境 ${currentEnvironment}`}
-                      >
-                        <span className="brand__identity">
-                          <strong>{project.name}</strong>
-                          <small>{currentEnvironment}</small>
-                        </span>
-                        <CaretUpDown className="brand__switcher-icon" aria-hidden="true" />
-                      </button>
-                    </ProjectSwitcher>
-                  </>
-                ) : (
-                  <Link className="brand" to="/projects" aria-label="OpenRUM 项目列表">
-                    <BrandMark size="lockup" />
-                    <span className="brand__identity brand__identity--product">
-                      <strong>OpenRUM</strong>
-                    </span>
-                  </Link>
-                )}
+                <Link to="/projects" className="shrink-0 pl-3" aria-label="OpenRUM 项目列表">
+                  <BrandMark size="lockup" />
+                </Link>
+                <ProjectSwitcher
+                  organization={organization}
+                  organizations={organizations}
+                  organizationsLoading={organizationsQuery.isLoading}
+                  organizationsError={organizationsQuery.isError}
+                  retryOrganizations={() => void organizationsQuery.refetch()}
+                  switchOrganization={(id) => {
+                    selectOrganization(id);
+                    void navigate({ to: "/projects" });
+                  }}
+                  openCreateOrganization={openCreateOrganization}
+                  projects={projects}
+                  project={routeProjectId ? project : undefined}
+                  projectsLoading={activeProject.isLoading || projectsQuery.isLoading}
+                  projectsError={projectsQuery.isError}
+                  retryProjects={() => void projectsQuery.refetch()}
+                />
               </div>
 
               <div
@@ -345,7 +424,7 @@ export function App() {
                                 <span>{label}</span>
                               </Link>
                             ) : (
-                              <Link className="nav-item" to="/projects/new" aria-label={label}>
+                              <Link className="nav-item" to="/projects" aria-label={label}>
                                 <Icon size={17} />
                                 <span>{label}</span>
                               </Link>
@@ -391,7 +470,6 @@ export function App() {
                     displayName={user.displayName}
                     avatar={user.avatar}
                     email={user.email}
-                    organizationName={organization?.name}
                     settingsProjectId={project?.id}
                     signingOut={signOut.isPending}
                     onSignOut={() => signOut.mutate()}
@@ -414,8 +492,33 @@ export function App() {
             />
           </Suspense>
         ) : null}
+        <OrganizationCreateDialog
+          open={creatingOrganization || createOrganizationFromURL}
+          restoreFocus={() => {
+            const trigger = organizationDialogTrigger.current;
+            if (trigger?.isConnected) trigger.focus();
+            else document.querySelector<HTMLButtonElement>("[data-organization-switcher]")?.focus();
+            organizationDialogTrigger.current = null;
+          }}
+          onClose={() => {
+            setCreatingOrganization(false);
+            if (createOrganizationFromURL) void navigate({ to: "/projects", replace: true });
+          }}
+          onCreated={(created) => {
+            selectOrganization(created.id);
+            setCreatingOrganization(false);
+            void navigate({ to: "/projects", replace: createOrganizationFromURL });
+          }}
+        />
       </AnalysisContextProvider>
     </DevDataDialogContext.Provider>
+  );
+  return (
+    <CurrentOrganizationContext.Provider
+      value={{ organization, selectOrganization, openCreateOrganization }}
+    >
+      {shell}
+    </CurrentOrganizationContext.Provider>
   );
 }
 

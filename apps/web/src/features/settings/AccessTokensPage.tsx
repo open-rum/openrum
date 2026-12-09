@@ -42,6 +42,7 @@ import {
   type AccessTokenScope,
 } from "@/lib/api/accessTokens";
 import { listOrganizations, listProjects } from "@/lib/api/projects";
+import { useCurrentOrganization } from "@/lib/projects/currentOrganization";
 
 const queryKey = ["access-tokens"];
 
@@ -247,7 +248,9 @@ function CreateAccessTokenDialog({
     () => organizationsQuery.data?.organizations ?? [],
     [organizationsQuery.data],
   );
-  const activeOrganizationId = organizationId || organizations[0]?.id || "";
+  const current = useCurrentOrganization();
+  const activeOrganizationId =
+    organizationId || (current ? current.organization?.id : organizations[0]?.id) || "";
   const projectsQuery = useQuery({
     queryKey: ["projects", activeOrganizationId],
     queryFn: () => listProjects(activeOrganizationId),

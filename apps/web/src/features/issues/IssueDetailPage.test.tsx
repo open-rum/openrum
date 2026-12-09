@@ -17,8 +17,7 @@ vi.mock("./IssueTrend", () => ({
   ),
 }));
 vi.mock("@/lib/api/projects", () => ({
-  listOrganizations: async () => ({ organizations: [{ id: "org-1" }] }),
-  listProjects: async () => ({ projects: [{ id: "project-1", role: "owner" }] }),
+  getProject: async () => ({ id: "project-1", organizationId: "org-1", role: "owner" }),
   listMembers: async () => ({ members: [] }),
 }));
 vi.mock("@/lib/api/issues", async (original) => ({

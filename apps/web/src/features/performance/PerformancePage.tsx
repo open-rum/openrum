@@ -45,7 +45,8 @@ import {
   type PerformanceFilters,
   type PerformanceMetricName,
 } from "@/lib/api/performance";
-import { listOrganizations, listProjects, type Project } from "@/lib/api/projects";
+import type { Project } from "@/lib/api/projects";
+import { useRouteProject } from "@/lib/projects/useRouteProject";
 import { keepTimePreset } from "@/lib/filters/timeRange";
 import { useMinuteClock } from "@/lib/filters/useMinuteClock";
 import { MockDataNotice } from "@/components/dev/MockDataNotice";
@@ -75,31 +76,19 @@ const DevDataQuickEntry = import.meta.env.DEV
 
 export function PerformancePage() {
   const { projectId } = useParams({ strict: false }) as { projectId?: string };
-  const organizations = useQuery({ queryKey: ["organizations"], queryFn: listOrganizations });
-  const organization = organizations.data?.organizations[0];
-  const projects = useQuery({
-    queryKey: ["projects", organization?.id],
-    queryFn: () => listProjects(organization!.id),
-    enabled: Boolean(organization),
-  });
-  if (organizations.isLoading || projects.isLoading) return <PerformanceSkeleton />;
-  if (organizations.error || projects.error)
+  const { project, isLoading, error, retry } = useRouteProject(projectId);
+  if (isLoading) return <PerformanceSkeleton />;
+  if (error)
     return (
       <ConsolePage width="fluid">
         <AsyncError
-          error={organizations.error ?? projects.error}
+          error={error}
           title="无法加载项目"
           remediation="检查连接后重试。"
-          onRetry={() => {
-            void organizations.refetch();
-            void projects.refetch();
-          }}
+          onRetry={() => void retry()}
         />
       </ConsolePage>
     );
-  const project = projectId
-    ? projects.data?.projects.find((item) => item.id === projectId)
-    : projects.data?.projects[0];
   if (!project)
     return (
       <EmptyState

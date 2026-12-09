@@ -10,8 +10,7 @@ vi.mock("@tanstack/react-router", () => ({ useParams: () => ({ projectId: "p1" }
 vi.mock("./AnalysisTabs", () => ({ AnalysisTabs: () => null }));
 vi.mock("@/features/filters/AnalysisContextBar", () => ({ useAnalysisContext: () => null }));
 vi.mock("@/lib/api/projects", () => ({
-  listOrganizations: async () => ({ organizations: [{ id: "org1" }] }),
-  listProjects: async () => ({ projects: [{ id: "p1" }] }),
+  getProject: async () => ({ id: "p1" }),
 }));
 vi.mock("@/lib/api/analytics", () => ({
   getBehaviorAnalytics: async () => ({

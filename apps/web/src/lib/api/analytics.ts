@@ -236,7 +236,7 @@ export function serializeBehaviorFilters(filters: BehaviorFilters) {
 export function getBehaviorAnalytics(filters: BehaviorFilters, signal?: AbortSignal) {
   return requestJSON(
     behaviorAnalyticsSchema,
-    `/api/v1/projects/${encodeURIComponent(filters.projectId)}/analytics/events?${serializeBehaviorFilters(filters)}`,
+    `/api/v1/projects/${encodeURIComponent(filters.projectId)}/behavior/events?${serializeBehaviorFilters(filters)}`,
     { signal },
   );
 }
@@ -245,7 +245,7 @@ export function getBehaviorAnalytics(filters: BehaviorFilters, signal?: AbortSig
 export function getBehaviorSamples(filters: BehaviorFilters, signal?: AbortSignal) {
   return requestJSON(
     behaviorSamplesSchema,
-    `/api/v1/projects/${encodeURIComponent(filters.projectId)}/analytics/events/samples?${serializeBehaviorFilters(filters)}`,
+    `/api/v1/projects/${encodeURIComponent(filters.projectId)}/behavior/events/samples?${serializeBehaviorFilters(filters)}`,
     { signal },
   );
 }
@@ -253,7 +253,7 @@ export function getBehaviorSamples(filters: BehaviorFilters, signal?: AbortSigna
 export function queryFunnel(definition: FunnelDefinition, signal?: AbortSignal) {
   return requestJSON(
     funnelResultSchema,
-    `/api/v1/projects/${encodeURIComponent(definition.projectId)}/analytics/funnels/query`,
+    `/api/v1/projects/${encodeURIComponent(definition.projectId)}/behavior/funnels/query`,
     {
       method: "POST",
       signal,
@@ -290,7 +290,7 @@ export function getPaths(
   if (input.environment) parameters.set("environment", input.environment);
   return requestJSON(
     pathResultSchema,
-    `/api/v1/projects/${encodeURIComponent(input.projectId)}/analytics/paths?${parameters}`,
+    `/api/v1/projects/${encodeURIComponent(input.projectId)}/behavior/paths?${parameters}`,
     { signal },
   );
 }
@@ -307,7 +307,7 @@ export function getRetention(
   if (input.environment) parameters.set("environment", input.environment);
   return requestJSON(
     retentionResultSchema,
-    `/api/v1/projects/${encodeURIComponent(input.projectId)}/analytics/retention?${parameters}`,
+    `/api/v1/projects/${encodeURIComponent(input.projectId)}/behavior/retention?${parameters}`,
     { signal },
   );
 }

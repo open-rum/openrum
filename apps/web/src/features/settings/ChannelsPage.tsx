@@ -68,8 +68,7 @@ export function ChannelsPage() {
     () => organizationsQuery.data?.organizations ?? [],
     [organizationsQuery.data],
   );
-  const [selectedOrganization, setSelectedOrganization] = useState("");
-  const organizationId = selectedOrganization || organizations[0]?.id || "";
+  const [organizationId, setSelectedOrganization] = useOrganizationSelector(organizations);
   const channelsKey = ["channels", organizationId] as const;
   const channels = useQuery({
     queryKey: channelsKey,
@@ -364,3 +363,4 @@ export function ChannelsPage() {
     </SettingsShell>
   );
 }
+import { useOrganizationSelector } from "@/lib/projects/currentOrganization";

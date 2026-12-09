@@ -25,10 +25,20 @@ func TestSystemVersionHidesUpdateFieldsFromMembers(t *testing.T) {
 	checker := versioncheck.New(false, "v0.1.2", nil).WithDocsURL("https://docs.example.com/docs")
 	handler := NewSystemVersionHandler(members, checker)
 	router := httpx.NewRouter(zerolog.Nop())
+	router.HandleFunc("GET /api/v1/system/version/current", handler.Current)
 	router.Handle("GET /api/v1/system/version", httpx.RequireSession(adminAuthenticator{principals: map[string]auth.Principal{
 		"admin":  {UserID: adminID},
 		"member": {UserID: memberID},
 	}})(http.HandlerFunc(handler.Get)))
+
+	publicRequest := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/system/version/current", nil)
+	publicRecorder := httptest.NewRecorder()
+	router.ServeHTTP(publicRecorder, publicRequest)
+	var publicBody map[string]any
+	if publicRecorder.Code != http.StatusOK || json.Unmarshal(publicRecorder.Body.Bytes(), &publicBody) != nil ||
+		len(publicBody) != 1 || publicBody["currentVersion"] != "v0.1.2" {
+		t.Fatalf("public version = %d %s", publicRecorder.Code, publicRecorder.Body.String())
+	}
 
 	memberRequest := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/system/version", nil)
 	memberRequest.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: "member"})

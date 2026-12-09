@@ -60,7 +60,7 @@ func (fixture retentionPreviewFixture) Plan(context.Context, uuid.UUID, int, int
 
 type retentionReauthFixture struct{ err error }
 
-func (fixture retentionReauthFixture) Elevate(context.Context, auth.Principal, string) error {
+func (fixture retentionReauthFixture) ConfirmElevation(context.Context, auth.Principal, auth.ReauthenticationInput, string) error {
 	return fixture.err
 }
 

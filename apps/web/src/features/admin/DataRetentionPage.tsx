@@ -44,6 +44,11 @@ import { listOrganizations, listProjects, type Project } from "@/lib/api/project
 import { AdminPageLayout } from "./AdminPageLayout";
 import { EmergencyStorageRecovery } from "./EmergencyStorageRecovery";
 import { ReauthenticationDialog } from "./ReauthenticationDialog";
+import { ReauthenticationFields } from "./ReauthenticationFields";
+import {
+  reauthenticationErrorMessage,
+  useReauthenticationCredentials,
+} from "./useReauthenticationCredentials";
 
 const definitions = {
   rawDays: {
@@ -109,7 +114,7 @@ export function DataRetentionPage() {
   const [projectSelection, setProjectSelection] = useState("");
   const selectedProjectId = projectSelection || projects.data?.[0]?.id || "";
   const [preview, setPreview] = useState<RetentionPreview | null>(null);
-  const [password, setPassword] = useState("");
+  const verification = useReauthenticationCredentials(Boolean(preview));
   const [saveDialogOpen, setSaveDialogOpen] = useState(false);
   const hasInvalidValue = retentionKeys.some(
     (key) => values[key] < definitions[key].min || values[key] > definitions[key].max,
@@ -151,11 +156,10 @@ export function DataRetentionPage() {
     onSuccess: setPreview,
   });
   const runJob = useMutation({
-    mutationFn: () =>
-      createRetentionJob({ previewToken: preview?.previewToken ?? "", currentPassword: password }),
+    mutationFn: createRetentionJob,
     onSuccess: async () => {
       setPreview(null);
-      setPassword("");
+      verification.reset();
       await queryClient.invalidateQueries({ queryKey: ["admin", "maintenance-jobs"] });
     },
   });
@@ -254,12 +258,21 @@ export function DataRetentionPage() {
       ) : null}
       <RetentionDialog
         preview={preview}
-        password={password}
-        setPassword={setPassword}
+        verification={verification}
         running={runJob.isPending}
         error={runJob.error}
-        onOpenChange={(open) => !open && setPreview(null)}
-        onConfirm={() => runJob.mutate()}
+        onOpenChange={(open) => {
+          if (!open && !runJob.isPending) {
+            setPreview(null);
+            verification.reset();
+            runJob.reset();
+          }
+        }}
+        onConfirm={() => {
+          if (preview && verification.credentials) {
+            runJob.mutate({ previewToken: preview.previewToken, ...verification.credentials });
+          }
+        }}
       />
       <ReauthenticationDialog
         open={saveDialogOpen}
@@ -548,16 +561,14 @@ function MaintenanceJobs({
 
 function RetentionDialog({
   preview,
-  password,
-  setPassword,
+  verification,
   running,
   error,
   onOpenChange,
   onConfirm,
 }: {
   preview: RetentionPreview | null;
-  password: string;
-  setPassword: (value: string) => void;
+  verification: ReturnType<typeof useReauthenticationCredentials>;
   running: boolean;
   error: Error | null;
   onOpenChange: (open: boolean) => void;
@@ -586,21 +597,15 @@ function RetentionDialog({
                 个按月步骤。
               </AlertDescription>
             </Alert>
-            <Field data-invalid={Boolean(error)}>
-              <FieldLabel htmlFor="retention-password">当前密码</FieldLabel>
-              <Input
-                id="retention-password"
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                aria-invalid={Boolean(error)}
-              />
-              <FieldDescription>危险操作需要重新验证 Instance Owner 身份。</FieldDescription>
-            </Field>
+            <ReauthenticationFields
+              fields={verification.fields}
+              invalid={Boolean(error)}
+              disabled={running}
+              description="请重新验证 Instance Owner 身份。"
+            />
             {error ? (
               <p className="text-sm text-destructive" role="alert">
-                {error.message}
+                {reauthenticationErrorMessage(error, verification.fields.ldap)}
               </p>
             ) : null}
           </div>
@@ -609,7 +614,11 @@ function RetentionDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             取消
           </Button>
-          <Button variant="destructive" disabled={!password || running} onClick={onConfirm}>
+          <Button
+            variant="destructive"
+            disabled={!verification.credentials || running}
+            onClick={onConfirm}
+          >
             {running ? "正在创建…" : "确认并创建任务"}
           </Button>
         </DialogFooter>

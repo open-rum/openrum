@@ -1,9 +1,8 @@
 import { lazy, Suspense } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { ConsolePage } from "@/components/layout/ConsolePage";
 import { AsyncError } from "@/components/ui/AsyncState";
-import { getProject, listOrganizations, listProjects } from "@/lib/api/projects";
+import { useRouteProject } from "@/lib/projects/useRouteProject";
 
 const ProjectDashboard = lazy(() => import("@/features/dashboard/ProjectDashboard"));
 
@@ -12,27 +11,8 @@ export function OverviewPage() {
     projectId?: string;
     dashboardId?: string;
   };
-  const directProject = useQuery({
-    queryKey: ["project", routeProjectId],
-    queryFn: ({ signal }) => getProject(routeProjectId!, signal),
-    enabled: Boolean(routeProjectId),
-  });
-  const organizations = useQuery({
-    queryKey: ["organizations"],
-    queryFn: listOrganizations,
-    enabled: !routeProjectId,
-  });
-  const organization = organizations.data?.organizations[0];
-  const projects = useQuery({
-    queryKey: ["projects", organization?.id],
-    queryFn: () => listProjects(organization!.id),
-    enabled: !routeProjectId && Boolean(organization),
-  });
-  const project = routeProjectId ? directProject.data : projects.data?.projects[0];
-
-  if (routeProjectId ? directProject.isLoading : organizations.isLoading || projects.isLoading)
-    return <OverviewShellSkeleton />;
-  const error = routeProjectId ? directProject.error : (organizations.error ?? projects.error);
+  const { project, isLoading, error, retry } = useRouteProject(routeProjectId);
+  if (isLoading) return <OverviewShellSkeleton />;
   if (error)
     return (
       <ConsolePage width="fluid">
@@ -40,11 +20,7 @@ export function OverviewPage() {
           error={error}
           title="无法加载项目"
           remediation="项目可能已被移除，或你已失去访问权限。"
-          onRetry={() => {
-            if (routeProjectId) void directProject.refetch();
-            else if (organizations.error) void organizations.refetch();
-            else void projects.refetch();
-          }}
+          onRetry={() => void retry()}
         />
       </ConsolePage>
     );

@@ -15,6 +15,9 @@ import {
   setupStatusQueryOptions,
 } from "@/lib/auth/session";
 import { listOrganizations, listProjects } from "@/lib/api/projects";
+import { readOrganizationPreference } from "@/lib/projects/currentOrganization";
+import { selectProject } from "@/lib/projects/currentProject";
+import { invitationReturnToken } from "@/lib/api/invitations";
 import { AwaitingAccessPage } from "@/features/auth/AwaitingAccessPage";
 import { AuthFrame } from "@/features/auth/AuthFrame";
 import type { OptionalSetupStep } from "@/features/auth/SetupOptionalPage";
@@ -178,6 +181,10 @@ const AdminOverviewPage = lazyRouteComponent(
   () => import("@/features/admin/AdminOverviewPage"),
   "AdminOverviewPage",
 );
+const AccountApprovalsPage = lazyRouteComponent(
+  () => import("@/features/admin/AccountApprovalsPage"),
+  "AccountApprovalsPage",
+);
 const EmailServicePage = lazyRouteComponent(
   () => import("@/features/admin/EmailServicePage"),
   "EmailServicePage",
@@ -273,23 +280,30 @@ const setupOptionalRoute = createRoute({
   component: SetupOptionalPage,
 });
 
+type ExternalLoginError = "external" | "cancelled" | "expired";
+
+function externalLoginError(value: unknown): ExternalLoginError | undefined {
+  return value === "external" || value === "cancelled" || value === "expired" ? value : undefined;
+}
+
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/login",
   validateSearch: (
     search: Record<string, unknown>,
-  ): { returnTo?: string; expired?: boolean; reset?: boolean; error?: string } => ({
+  ): { returnTo?: string; expired?: boolean; reset?: boolean; error?: ExternalLoginError } => ({
     returnTo: typeof search.returnTo === "string" ? search.returnTo : undefined,
     expired: search.expired === true || search.expired === "1" ? true : undefined,
     reset: search.reset === true || search.reset === "1" ? true : undefined,
-    error:
-      search.error === "external" || search.error === "cancelled" || search.error === "expired"
-        ? search.error
-        : undefined,
+    error: externalLoginError(search.error),
   }),
   beforeLoad: async ({ context, search }) => {
     const status = await context.queryClient.fetchQuery(setupStatusQueryOptions());
     if (!status.initialized) throw redirect({ to: "/setup" });
+    const token = invitationReturnToken(search.returnTo);
+    if (token) {
+      throw redirect({ to: "/invite/$token", params: { token }, search: { error: search.error } });
+    }
     try {
       const user = await context.queryClient.fetchQuery(sessionQueryOptions());
       if (user.accessStatus === "pending")
@@ -360,6 +374,9 @@ const resetPasswordRoute = createRoute({
 const inviteRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/invite/$token",
+  validateSearch: (search: Record<string, unknown>): { error?: ExternalLoginError } => ({
+    error: externalLoginError(search.error),
+  }),
   component: InvitePage,
 });
 
@@ -417,12 +434,23 @@ const indexRoute = createRoute({
 const projectsRoute = createRoute({
   getParentRoute: () => protectedRoute,
   path: "/projects",
+  validateSearch: (search: Record<string, unknown>): { newOrganization?: boolean } => ({
+    newOrganization: search.newOrganization === true ? true : undefined,
+  }),
   component: ProjectListPage,
 });
 
 const projectCreateRoute = createRoute({
   getParentRoute: () => protectedRoute,
   path: "/projects/new",
+  validateSearch: (search: Record<string, unknown>): { newOrganization?: boolean } => ({
+    newOrganization: search.newOrganization === true ? true : undefined,
+  }),
+  beforeLoad: ({ search }) => {
+    if (search.newOrganization) {
+      throw redirect({ to: "/projects", search: { newOrganization: true }, replace: true });
+    }
+  },
   component: ProjectCreatePage,
 });
 
@@ -579,19 +607,23 @@ const releasesRoute = createRoute({
   getParentRoute: () => protectedRoute,
   path: "/releases",
   beforeLoad: async ({ context, location }) => {
-    // No project in the address: use the first one, as the page did before.
+    const user = await context.queryClient.ensureQueryData(sessionQueryOptions());
     const { organizations } = await context.queryClient.fetchQuery({
       queryKey: ["organizations"],
       queryFn: listOrganizations,
     });
-    const organization = organizations[0];
+    const preferredId = readOrganizationPreference(user.userId);
+    const organization = organizations.find(({ id }) => id === preferredId) ?? organizations[0];
     const project = organization
-      ? (
-          await context.queryClient.fetchQuery({
-            queryKey: ["projects", organization.id],
-            queryFn: () => listProjects(organization.id),
-          })
-        ).projects[0]
+      ? selectProject(
+          (
+            await context.queryClient.fetchQuery({
+              queryKey: ["projects", organization.id],
+              queryFn: () => listProjects(organization.id),
+            })
+          ).projects,
+          organization.id,
+        )
       : undefined;
     if (!project) throw redirect({ to: "/projects" });
     throw redirect({ href: sourceMapSettingsHref(project.id, location.searchStr) });
@@ -797,6 +829,13 @@ const settingsInstanceAuthenticationRoute = createRoute({
   path: "/settings/instance/authentication",
   beforeLoad: requireInstanceOwner,
   component: AuthenticationPage,
+});
+
+const settingsInstanceAccountApprovalsRoute = createRoute({
+  getParentRoute: () => protectedRoute,
+  path: "/settings/instance/account-approvals",
+  beforeLoad: requireInstanceRole,
+  component: AccountApprovalsPage,
 });
 
 const settingsInstanceAuditRoute = createRoute({
@@ -1039,6 +1078,7 @@ const routeTree = rootRoute.addChildren([
     settingsInstanceObjectStorageRoute,
     settingsInstanceEmailRoute,
     settingsInstanceAuthenticationRoute,
+    settingsInstanceAccountApprovalsRoute,
     settingsInstanceAuditRoute,
     legacySettingsRoute,
     legacyChannelsRoute,

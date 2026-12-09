@@ -10,13 +10,19 @@ import {
   type InvitationPreview,
 } from "@/lib/api/invitations";
 import { HTTPError, type SessionUser } from "@/lib/auth/session";
+import { getAuthMethods } from "@/lib/auth/providers";
 import { InvitePage } from "./InvitePage";
 
 vi.mock("@tanstack/react-router", () => ({
   useParams: () => ({ token: "ori_secret" }),
+  useSearch: () => ({}),
   Link: ({ to, children }: { to: string; children: React.ReactNode }) => (
     <a href={to}>{children}</a>
   ),
+}));
+vi.mock("@/lib/auth/providers", async (original) => ({
+  ...(await original<typeof import("@/lib/auth/providers")>()),
+  getAuthMethods: vi.fn(),
 }));
 vi.mock("@/lib/api/invitations", async (original) => ({
   ...(await original<typeof import("@/lib/api/invitations")>()),
@@ -67,6 +73,13 @@ beforeEach(() => {
   vi.clearAllMocks();
   signedIn.user = undefined;
   vi.mocked(getInvitationPreview).mockResolvedValue(preview());
+  vi.mocked(getAuthMethods).mockResolvedValue({
+    local: true,
+    providers: [
+      { id: "ldap", kind: "ldap", label: "Directory" },
+      { id: "company", kind: "oidc", label: "Company SSO" },
+    ],
+  });
 });
 afterEach(cleanup);
 
@@ -94,11 +107,12 @@ describe("invitation page", () => {
   it("lets a visitor register, and makes clear that approval is still needed", async () => {
     vi.mocked(registerWithInvitation).mockResolvedValue({ userId: "u1", organizationName: "Acme" });
     renderPage();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "使用邮箱注册并申请" }));
     await screen.findByRole("form", { name: "注册并申请加入" });
     expect(screen.getByText(/Olivia 邀请你以 Member 身份加入/)).toBeTruthy();
     expect(screen.getByText(/需要管理员通过才会生效/)).toBeTruthy();
 
-    const user = userEvent.setup();
     await user.type(screen.getByLabelText("姓名"), "Nina");
     await user.type(screen.getByLabelText("邮箱"), "nina@example.test");
     await user.type(screen.getByLabelText("密码"), "A-production-password");
@@ -111,10 +125,12 @@ describe("invitation page", () => {
     });
   });
 
-  it("sends someone who already has an account to sign in and come back", async () => {
+  it("offers the instance's enabled login methods from the invitation", async () => {
     renderPage();
-    const login = await screen.findByRole("link", { name: "登录后申请" });
-    expect(login.getAttribute("href")).toBe("/login?returnTo=%2Finvite%2Fori_secret");
+    expect(await screen.findByRole("button", { name: "使用 Company SSO 登录" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "邮箱密码" })).toBeTruthy();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Directory" }));
+    expect(screen.getByRole("form", { name: "Directory表单" })).toBeTruthy();
   });
 
   it("tells a taken email to sign in instead", async () => {
@@ -123,6 +139,7 @@ describe("invitation page", () => {
     );
     renderPage();
     const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "使用邮箱注册并申请" }));
     await user.type(await screen.findByLabelText("姓名"), "Nina");
     await user.type(screen.getByLabelText("邮箱"), "nina@example.test");
     await user.type(screen.getByLabelText("密码"), "A-production-password");
@@ -130,7 +147,8 @@ describe("invitation page", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("这个邮箱已经注册过了");
-    expect(screen.getAllByRole("link", { name: /登录/ }).length).toBeGreaterThan(0);
+    await user.click(screen.getAllByRole("button", { name: "返回登录" })[0]!);
+    expect(screen.getByRole("form", { name: "登录 OpenRUM" })).toBeTruthy();
   });
 
   it("lets a signed-in user ask to join with the account they are using", async () => {
@@ -186,18 +204,22 @@ describe("invitation page", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("这个邀请已经失效");
   });
 
-  it("sends a waiting account back to its own request instead of a second one", async () => {
+  it("allows a pending account to file a request only on explicit submission", async () => {
     signedIn.user = {
       userId: "u5",
       email: "wait@example.test",
       displayName: "Wait",
       accessStatus: "pending",
     };
+    vi.mocked(joinWithInvitation).mockResolvedValue({
+      outcome: "already_requested",
+      organizationName: "Acme",
+    });
     renderPage();
-    expect(await screen.findByText("你的账号正在等待管理员通过")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "申请加入" })).toBeNull();
-    expect(screen.getByRole("link", { name: "查看申请状态" }).getAttribute("href")).toBe(
-      "/awaiting-access",
-    );
+    const submit = await screen.findByRole("button", { name: "申请加入" });
+    expect(joinWithInvitation).not.toHaveBeenCalled();
+    await userEvent.setup().click(submit);
+    expect(joinWithInvitation).toHaveBeenCalledWith("ori_secret");
+    expect(await screen.findByText(/管理员通过后，「Acme」/)).toBeTruthy();
   });
 });

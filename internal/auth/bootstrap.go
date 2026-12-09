@@ -8,10 +8,11 @@ import (
 	"net/mail"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+
+	"openrum/internal/metadata"
 )
 
 var (
@@ -27,10 +28,9 @@ func (validationError *ValidationError) Error() string {
 }
 
 type BootstrapInput struct {
-	Email            string
-	DisplayName      string
-	Password         string
-	OrganizationName string
+	Email       string
+	DisplayName string
+	Password    string
 }
 
 type BootstrapResult struct {
@@ -43,34 +43,56 @@ type passwordHasher func(string) (string, error)
 type Bootstrapper struct {
 	database     *sql.DB
 	hashPassword passwordHasher
+	publicOrigin string
 }
 
-func NewBootstrapper(database *sql.DB) *Bootstrapper {
+func NewBootstrapper(database *sql.DB, publicOrigin string) *Bootstrapper {
 	return &Bootstrapper{
 		database:     database,
 		hashPassword: HashPassword,
+		publicOrigin: publicOrigin,
 	}
 }
 
 func (bootstrapper *Bootstrapper) Status(ctx context.Context) (bool, error) {
-	var initialized bool
-	err := bootstrapper.database.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM users)").Scan(&initialized)
-	return initialized, err
+	return metadata.InstanceInitialized(ctx, bootstrapper.database)
 }
 
 func (bootstrapper *Bootstrapper) Bootstrap(ctx context.Context, input BootstrapInput) (BootstrapResult, error) {
-	result, _, err := bootstrapper.bootstrap(ctx, input, "", "", false)
+	result, _, err := bootstrapper.bootstrap(ctx, input, "", "", "", false)
 	return result, err
 }
 
 func (bootstrapper *Bootstrapper) BootstrapWithSession(ctx context.Context, input BootstrapInput, ipAddress, userAgent string) (BootstrapResult, SessionCredentials, error) {
-	return bootstrapper.bootstrap(ctx, input, ipAddress, userAgent, true)
+	return bootstrapper.bootstrap(ctx, input, "", ipAddress, userAgent, true)
 }
 
-func (bootstrapper *Bootstrapper) bootstrap(ctx context.Context, input BootstrapInput, ipAddress, userAgent string, createSession bool) (BootstrapResult, SessionCredentials, error) {
-	input, err := validateBootstrapInput(input)
+func (bootstrapper *Bootstrapper) BootstrapLDAPWithSession(ctx context.Context, identity ProviderIdentity, ipAddress, userAgent string) (BootstrapResult, SessionCredentials, error) {
+	if identity.Subject == "" || len(identity.Subject) > 512 {
+		return BootstrapResult{}, SessionCredentials{}, ErrInvalidCredentials
+	}
+	name := strings.TrimSpace(identity.Name)
+	if name == "" {
+		name = strings.TrimSpace(identity.Email)
+	}
+	if runes := []rune(name); len(runes) > 120 {
+		name = string(runes[:120])
+	}
+	return bootstrapper.bootstrap(ctx, BootstrapInput{
+		Email: identity.Email, DisplayName: name,
+	}, identity.Subject, ipAddress, userAgent, true)
+}
+
+func (bootstrapper *Bootstrapper) bootstrap(ctx context.Context, input BootstrapInput, ldapSubject, ipAddress, userAgent string, createSession bool) (BootstrapResult, SessionCredentials, error) {
+	input, err := validateBootstrapProfile(input)
 	if err != nil {
 		return BootstrapResult{}, SessionCredentials{}, err
+	}
+	var passwordHash *string
+	if ldapSubject == "" {
+		if err := ValidatePassword(input.Password); err != nil {
+			return BootstrapResult{}, SessionCredentials{}, err
+		}
 	}
 
 	transaction, err := bootstrapper.database.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
@@ -78,37 +100,44 @@ func (bootstrapper *Bootstrapper) bootstrap(ctx context.Context, input Bootstrap
 		return BootstrapResult{}, SessionCredentials{}, err
 	}
 	defer func() { _ = transaction.Rollback() }()
-	if _, err := transaction.ExecContext(ctx, "SELECT pg_advisory_xact_lock(764680621013)"); err != nil {
+	if err := metadata.LockInstanceInitialization(ctx, transaction); err != nil {
 		return BootstrapResult{}, SessionCredentials{}, err
 	}
-	var initialized bool
-	if err := transaction.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM users)").Scan(&initialized); err != nil {
+	initialized, err := metadata.InstanceInitialized(ctx, transaction)
+	if err != nil {
 		return BootstrapResult{}, SessionCredentials{}, err
 	}
 	if initialized {
 		return BootstrapResult{}, SessionCredentials{}, ErrAlreadyInitialized
 	}
 
-	passwordHash, err := bootstrapper.hashPassword(input.Password)
-	if err != nil {
-		return BootstrapResult{}, SessionCredentials{}, fmt.Errorf("hash bootstrap password: %w", err)
+	result := BootstrapResult{UserID: uuid.New()}
+	authSource := "local"
+	if ldapSubject != "" {
+		authSource = "ldap"
+	} else {
+		hash, err := bootstrapper.hashPassword(input.Password)
+		if err != nil {
+			return BootstrapResult{}, SessionCredentials{}, fmt.Errorf("hash bootstrap password: %w", err)
+		}
+		passwordHash = &hash
 	}
-	result := BootstrapResult{UserID: uuid.New(), OrganizationID: uuid.New()}
-	organizationSlug := slugify(input.OrganizationName)
 	if _, err := transaction.ExecContext(ctx,
-		"INSERT INTO users (id, email, display_name, password_hash) VALUES ($1, $2, $3, $4)",
-		result.UserID, input.Email, input.DisplayName, passwordHash); err != nil {
+		"INSERT INTO users (id, email, display_name, password_hash, auth_source) VALUES ($1, $2, $3, $4, $5)",
+		result.UserID, input.Email, input.DisplayName, passwordHash, authSource); err != nil {
 		return BootstrapResult{}, SessionCredentials{}, fmt.Errorf("create bootstrap user: %w", err)
 	}
-	if _, err := transaction.ExecContext(ctx,
-		"INSERT INTO organizations (id, name, slug, created_by) VALUES ($1, $2, $3, $4)",
-		result.OrganizationID, input.OrganizationName, organizationSlug, result.UserID); err != nil {
-		return BootstrapResult{}, SessionCredentials{}, fmt.Errorf("create bootstrap organization: %w", err)
+	source := `{"source":"bootstrap"}`
+	if ldapSubject != "" {
+		if _, err := transaction.ExecContext(ctx,
+			"INSERT INTO auth_identities (user_id, provider_id, subject, can_reauthenticate) VALUES ($1, 'ldap', $2, true)", result.UserID, ldapSubject); err != nil {
+			return BootstrapResult{}, SessionCredentials{}, fmt.Errorf("link bootstrap LDAP identity: %w", err)
+		}
+		source = `{"source":"ldap_bootstrap"}`
 	}
-	if _, err := transaction.ExecContext(ctx,
-		"INSERT INTO organization_members (organization_id, user_id, role) VALUES ($1, $2, 'owner')",
-		result.OrganizationID, result.UserID); err != nil {
-		return BootstrapResult{}, SessionCredentials{}, fmt.Errorf("create bootstrap owner membership: %w", err)
+	result.OrganizationID, err = metadata.CreateDefaultOrganization(ctx, transaction, result.UserID)
+	if err != nil {
+		return BootstrapResult{}, SessionCredentials{}, fmt.Errorf("create bootstrap organization: %w", err)
 	}
 	if _, err := transaction.ExecContext(ctx,
 		"INSERT INTO instance_members (user_id, role, created_by) VALUES ($1, 'instance_owner', $1)",
@@ -117,8 +146,11 @@ func (bootstrapper *Bootstrapper) bootstrap(ctx context.Context, input Bootstrap
 	}
 	if _, err := transaction.ExecContext(ctx,
 		"INSERT INTO audit_logs (organization_id, actor_user_id, action, resource_type, resource_id, metadata) VALUES ($1, $2, 'instance.bootstrapped', 'organization', $1, $3)",
-		result.OrganizationID, result.UserID, `{"source":"bootstrap"}`); err != nil {
+		result.OrganizationID, result.UserID, source); err != nil {
 		return BootstrapResult{}, SessionCredentials{}, fmt.Errorf("record bootstrap audit log: %w", err)
+	}
+	if err := metadata.InitializeInstanceConsole(ctx, transaction, result.OrganizationID, result.UserID, bootstrapper.publicOrigin); err != nil {
+		return BootstrapResult{}, SessionCredentials{}, fmt.Errorf("initialize Console Project: %w", err)
 	}
 	var credentials SessionCredentials
 	if createSession {
@@ -142,10 +174,9 @@ func (bootstrapper *Bootstrapper) bootstrap(ctx context.Context, input Bootstrap
 	return result, credentials, nil
 }
 
-func validateBootstrapInput(input BootstrapInput) (BootstrapInput, error) {
+func validateBootstrapProfile(input BootstrapInput) (BootstrapInput, error) {
 	input.Email = strings.ToLower(strings.TrimSpace(input.Email))
 	input.DisplayName = strings.TrimSpace(input.DisplayName)
-	input.OrganizationName = strings.TrimSpace(input.OrganizationName)
 	parsedEmail, err := mail.ParseAddress(input.Email)
 	if err != nil || parsedEmail.Address != input.Email || len(input.Email) > 320 {
 		return BootstrapInput{}, &ValidationError{Field: "email"}
@@ -153,36 +184,5 @@ func validateBootstrapInput(input BootstrapInput) (BootstrapInput, error) {
 	if count := utf8.RuneCountInString(input.DisplayName); count < 1 || count > 120 {
 		return BootstrapInput{}, &ValidationError{Field: "displayName"}
 	}
-	if err := ValidatePassword(input.Password); err != nil {
-		return BootstrapInput{}, err
-	}
-	if count := utf8.RuneCountInString(input.OrganizationName); count < 1 || count > 120 {
-		return BootstrapInput{}, &ValidationError{Field: "organizationName"}
-	}
 	return input, nil
-}
-
-func slugify(value string) string {
-	var builder strings.Builder
-	lastWasSeparator := false
-	for _, character := range strings.ToLower(value) {
-		switch {
-		case character >= 'a' && character <= 'z', character >= '0' && character <= '9':
-			builder.WriteRune(character)
-			lastWasSeparator = false
-		case unicode.IsSpace(character), character == '-', character == '_':
-			if builder.Len() > 0 && !lastWasSeparator {
-				builder.WriteByte('-')
-				lastWasSeparator = true
-			}
-		}
-		if builder.Len() >= 63 {
-			break
-		}
-	}
-	result := strings.Trim(builder.String(), "-")
-	if result == "" {
-		return "organization"
-	}
-	return result
 }

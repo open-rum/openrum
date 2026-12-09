@@ -29,8 +29,6 @@ type AccountMenuProps = {
   /** Profile picture reference, see lib/avatar.ts. */
   avatar?: string;
   email: string;
-  /** Active organization label shown beneath the display name on the trigger. */
-  organizationName?: string;
   /** Active project ID used by the Settings links when a project is selected. */
   settingsProjectId?: string;
   signingOut: boolean;
@@ -48,7 +46,6 @@ export function AccountMenu({
   displayName,
   avatar,
   email,
-  organizationName,
   settingsProjectId,
   signingOut,
   onSignOut,
@@ -59,7 +56,6 @@ export function AccountMenu({
   const { theme, setTheme } = useTheme();
   const displayVersion = version ? formatDisplayVersion(version.currentVersion) : null;
   const docsHref = docsUrl("", "zh", version?.docsUrl);
-  const subtitle = organizationName?.trim() || email;
   const showUpgradeHint =
     showInstanceSettings &&
     Boolean(version?.updateAvailable && version.latestVersion) &&
@@ -76,7 +72,12 @@ export function AccountMenu({
     <div className="account-menu__bar">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button type="button" className="account-menu__trigger" aria-label="打开账户菜单">
+          <button
+            type="button"
+            className="account-menu__trigger"
+            aria-label="打开账户菜单"
+            aria-description={email || undefined}
+          >
             <UserAvatar
               className="account-menu__avatar"
               size="sm"
@@ -86,7 +87,7 @@ export function AccountMenu({
             />
             <span className="account-menu__identity">
               <strong>{displayName}</strong>
-              {subtitle ? <span>{subtitle}</span> : null}
+              {email ? <span title={email}>{email}</span> : null}
             </span>
           </button>
         </DropdownMenuTrigger>
@@ -96,6 +97,12 @@ export function AccountMenu({
           align="start"
           sideOffset={8}
         >
+          {email ? (
+            <>
+              <p className="break-all px-3 py-2 text-xs text-base-content/70">{email}</p>
+              <DropdownMenuSeparator />
+            </>
+          ) : null}
           <DropdownMenuGroup>
             <DropdownMenuItem asChild>
               <Link {...settingsLinkProps}>

@@ -14,25 +14,30 @@ import {
 } from "@/components/layout/ConsolePage";
 import { useBehaviorFilters } from "@/features/analytics/useBehaviorFilters";
 import { getBehaviorAnalytics } from "@/lib/api/analytics";
-import { listOrganizations, listProjects, type Project } from "@/lib/api/projects";
+import type { Project } from "@/lib/api/projects";
 import { TIME_SERIES_MAX_POINTS } from "@/lib/charts/timeSeries";
 import { searchErrorFrom } from "@/lib/api/search";
+import { HTTPError, RequestNotSentError } from "@/lib/auth/session";
+import { useRouteProject } from "@/lib/projects/useRouteProject";
 import { EventExplorer } from "./EventExplorer";
 import { EventFilterComposer } from "./EventFilterComposer";
 import { rollupSplit, tooExpensive } from "./searchCost";
 
 export function EventsPage() {
   const { projectId } = useParams({ strict: false }) as { projectId?: string };
-  const organizations = useQuery({ queryKey: ["organizations"], queryFn: listOrganizations });
-  const organization = organizations.data?.organizations[0];
-  const projects = useQuery({
-    queryKey: ["projects", organization?.id],
-    queryFn: () => listProjects(organization!.id),
-    enabled: Boolean(organization),
-  });
-  if (organizations.isLoading || projects.isLoading) return <EventsSkeleton />;
-  const project =
-    projects.data?.projects.find((item) => item.id === projectId) ?? projects.data?.projects[0];
+  const { project, isLoading, error, retry } = useRouteProject(projectId);
+  if (isLoading) return <EventsSkeleton />;
+  if (error)
+    return (
+      <ConsolePage width="fluid">
+        <AsyncError
+          error={error}
+          title="无法加载项目"
+          remediation="请确认项目链接和访问权限，或稍后重试。"
+          onRetry={() => void retry()}
+        />
+      </ConsolePage>
+    );
   if (!project)
     return (
       <EmptyState
@@ -62,6 +67,8 @@ function ProjectEvents({ project }: { project: Project }) {
     // the whole page to a skeleton on every click.
     placeholderData: keepPreviousData,
   });
+  const failure = query.error && describeEventQueryError(query.error, filters.q);
+  const split = tooExpensive(query.error) ? rollupSplit(filters.q) : undefined;
   return (
     <ConsolePage width="fluid">
       <ConsolePageHeader
@@ -80,21 +87,14 @@ function ProjectEvents({ project }: { project: Project }) {
       />
       <ConsolePageContent className="grid gap-6">
         {query.isLoading ? <EventsSkeleton compact /> : null}
-        {query.error ? (
+        {failure ? (
           <AsyncError
             error={query.error}
-            title={tooExpensive(query.error, filters.q) ? "这个搜索的范围太大" : "事件探索加载失败"}
-            remediation={
-              tooExpensive(query.error, filters.q)
-                ? "这个搜索要逐条读取原始事件，选中一个事件时最多查 7 天，不选时最多 1 天。可以选一个事件或缩短时间范围；只有一个国家、设备、浏览器或属性条件时，把分布卡片改为按同一维度拆分，就能用汇总数据查完整范围。"
-                : "筛选已保留；请缩短范围、改用内置维度或清除高基数属性。"
-            }
+            title={failure.title}
+            remediation={failure.remediation}
             onRetry={() => void query.refetch()}
-            action={(() => {
-              const split = tooExpensive(query.error, filters.q)
-                ? rollupSplit(filters.q)
-                : undefined;
-              return split && split.dimension !== filters.dimension ? (
+            action={
+              split && split.dimension !== filters.dimension ? (
                 <Button
                   type="button"
                   size="sm"
@@ -102,8 +102,8 @@ function ProjectEvents({ project }: { project: Project }) {
                 >
                   改为{split.label}
                 </Button>
-              ) : undefined;
-            })()}
+              ) : undefined
+            }
           />
         ) : null}
         {query.data ? (
@@ -118,6 +118,45 @@ function ProjectEvents({ project }: { project: Project }) {
       </ConsolePageContent>
     </ConsolePage>
   );
+}
+
+function describeEventQueryError(error: Error, search?: string) {
+  if (error instanceof RequestNotSentError) {
+    return {
+      title: "事件请求未送达",
+      remediation: "浏览器没有把事件查询发送到 OpenRUM，筛选已保留。",
+    };
+  }
+  if (error instanceof HTTPError) {
+    switch (error.code) {
+      case "QUERY_TOO_EXPENSIVE":
+        return {
+          title: search ? "这个搜索的范围太大" : "事件查询超出处理限制",
+          remediation: search
+            ? "请缩短时间范围或选择一个事件。只搜索国家、设备、浏览器或单个属性时，也可尝试按相同字段拆分。"
+            : "请缩短时间范围或改用内置维度拆分。",
+        };
+      case "INVALID_SEARCH":
+        return {
+          title: "事件搜索条件无效",
+          remediation: "请修改搜索框中标出的条件后重新查询。",
+        };
+      case "VALIDATION_ERROR":
+        return {
+          title: "事件筛选条件无效",
+          remediation: "请检查时间范围和其他筛选条件后重新查询。",
+        };
+      case "INVALID_API_RESPONSE":
+        return { title: "事件数据响应无法识别", remediation: "请重新加载事件数据。" };
+      case "QUERY_UNAVAILABLE":
+        return { title: "事件查询暂不可用", remediation: "请稍后重试。" };
+    }
+    return {
+      title: "事件请求失败",
+      remediation: `服务端返回 HTTP ${error.status}。请重试。`,
+    };
+  }
+  return { title: "事件页面出错", remediation: "事件查询没有发出，筛选已保留。" };
 }
 
 function EventsSkeleton({ compact = false }: { compact?: boolean }) {

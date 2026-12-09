@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Clock3Icon, PlusIcon, SettingsIcon } from "lucide-react";
@@ -33,6 +33,10 @@ import {
   type Project,
 } from "@/lib/api/projects";
 import { rememberProject } from "@/lib/projects/currentProject";
+import {
+  useCurrentOrganization,
+  useOrganizationSelector,
+} from "@/lib/projects/currentOrganization";
 import { cn } from "@/lib/utils";
 import { ProjectPlatformIcon, getProjectPlatform } from "./projectPlatforms";
 import { ProjectEmptyState } from "./ProjectEmptyState";
@@ -44,7 +48,7 @@ const compactNumber = new Intl.NumberFormat("zh-CN", {
 });
 
 export function ProjectListPage() {
-  const [selectedOrganizationId, setSelectedOrganizationId] = useState("");
+  const currentOrganization = useCurrentOrganization();
   const organizationsQuery = useQuery({
     queryKey: ["organizations"],
     queryFn: listOrganizations,
@@ -53,7 +57,7 @@ export function ProjectListPage() {
     () => organizationsQuery.data?.organizations ?? [],
     [organizationsQuery.data],
   );
-  const organizationId = selectedOrganizationId || organizations[0]?.id || "";
+  const [organizationId, setOrganizationId] = useOrganizationSelector(organizations);
   const organization = organizations.find((item) => item.id === organizationId);
   const projectsQuery = useQuery({
     queryKey: ["projects", organizationId],
@@ -76,7 +80,7 @@ export function ProjectListPage() {
         actions={
           <>
             {organizations.length > 1 ? (
-              <Select value={organizationId} onValueChange={setSelectedOrganizationId}>
+              <Select value={organizationId} onValueChange={setOrganizationId}>
                 <SelectTrigger aria-label="组织" className="min-w-44">
                   <SelectValue />
                 </SelectTrigger>
@@ -85,18 +89,29 @@ export function ProjectListPage() {
                     {organizations.map((item) => (
                       <SelectItem key={item.id} value={item.id}>
                         {item.name}
+                        {item.system ? "（系统组织）" : ""}
                       </SelectItem>
                     ))}
                   </SelectGroup>
                 </SelectContent>
               </Select>
             ) : null}
-            {organization && !canManageProjects(organization.role) ? (
+            {organization ? (
+              <Button
+                variant="outline"
+                onClick={(event) =>
+                  currentOrganization?.openCreateOrganization(event.currentTarget)
+                }
+              >
+                新建组织
+              </Button>
+            ) : null}
+            {!organization || organization.system ? null : !canManageProjects(organization.role) ? (
               <Button disabled>
                 <PlusIcon data-icon="inline-start" />
                 创建项目
               </Button>
-            ) : isEmpty && organization ? null : (
+            ) : isEmpty ? null : (
               <Button asChild>
                 <Link to="/projects/new">
                   <PlusIcon data-icon="inline-start" />
@@ -124,9 +139,18 @@ export function ProjectListPage() {
       ) : null}
       {isEmpty ? (
         <ProjectEmptyState
-          restricted={Boolean(organization && !canManageProjects(organization.role))}
+          noOrganization={!organization}
+          restricted={Boolean(
+            organization && (organization.system || !canManageProjects(organization.role)),
+          )}
         >
-          {organization && canManageProjects(organization.role) ? (
+          {!organization ? (
+            <Button
+              onClick={(event) => currentOrganization?.openCreateOrganization(event.currentTarget)}
+            >
+              新建组织
+            </Button>
+          ) : !organization.system && canManageProjects(organization.role) ? (
             <Button asChild>
               <Link to="/projects/new">
                 <PlusIcon data-icon="inline-start" />
@@ -198,6 +222,14 @@ function ProjectTableRow({ project }: { project: Project }) {
           <ProjectPlatformIcon platform={project.sdkPlatform} className="size-5" />
           <div className="min-w-0">
             <ProjectNameLink project={project} className="block max-w-52" />
+            {project.description ? (
+              <p
+                className="mt-1 line-clamp-2 max-w-52 break-words text-xs text-base-content/70"
+                title={project.description}
+              >
+                {project.description}
+              </p>
+            ) : null}
             <p className="mt-1 text-xs text-muted-foreground">
               {getProjectPlatform(project.sdkPlatform).label}
             </p>

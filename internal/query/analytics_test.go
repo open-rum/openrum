@@ -47,6 +47,35 @@ func TestBehaviorBudgetRejectsBroadAndHighCardinalityQueriesPredictably(t *testi
 	}
 }
 
+func TestBehaviorBudgetAllowsThirtyDayConsoleRollups(t *testing.T) {
+	to := time.Date(2026, 9, 3, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name        string
+		dimension   string
+		environment string
+		query       string
+		measurement string
+		want        error
+	}{
+		{name: "all environments", dimension: "country"},
+		{name: "one environment", dimension: "country", environment: "development"},
+		{name: "rollup search", dimension: "country", query: "country:US"},
+		{name: "raw search", dimension: "country", query: "route:/checkout", want: ErrBehaviorQueryTooExpensive},
+		{name: "property split", dimension: "property:campaign", want: ErrBehaviorQueryTooExpensive},
+		{name: "measurement breakdown", dimension: "country", measurement: "value", want: ErrBehaviorQueryTooExpensive},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			filters := BehaviorFilters{
+				ProjectID: uuid.New(), From: to.Add(-behaviorMaxRange), To: to, MaxPoints: ConsoleSeriesMaxPoints,
+				Dimension: tc.dimension, Environment: tc.environment, Query: tc.query, Measurement: tc.measurement,
+			}
+			if err := CheckBehaviorBudget(filters); !errors.Is(err, tc.want) {
+				t.Fatalf("budget error = %v, want %v", err, tc.want)
+			}
+		})
+	}
+}
+
 func TestBehaviorFreshness(t *testing.T) {
 	now := time.Date(2026, 9, 3, 12, 0, 0, 0, time.UTC)
 	latest := now.Add(-3 * time.Minute)

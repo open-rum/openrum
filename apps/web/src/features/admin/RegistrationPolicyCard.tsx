@@ -111,8 +111,8 @@ export function RegistrationPolicyCard({ canEdit }: { canEdit: boolean }) {
         title={target ? "开放注册？" : "关闭注册？"}
         description={
           target
-            ? "开放后任何能访问这个实例的人都可以创建账号并建立组织。输入当前 OpenRUM 密码确认，验证有效期为五分钟。"
-            : "关闭后不能再新注册，已有账号不受影响。输入当前 OpenRUM 密码确认。"
+            ? "开放后任何能访问这个实例的人都可以创建账号并建立组织。请重新验证 Instance Owner 身份。"
+            : "关闭后不能再新注册，已有账号不受影响。请重新验证 Instance Owner 身份。"
         }
         confirmVariant="default"
         onConfirmed={async () => {

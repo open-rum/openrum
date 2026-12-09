@@ -9,6 +9,9 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),
+      "@openrum/console-monitoring": fileURLToPath(
+        new URL("../../packages/browser-sdk/src/console.ts", import.meta.url),
+      ),
     },
   },
   build: {

@@ -37,6 +37,30 @@ afterAll(() => {
 });
 
 describe("issues page states", () => {
+  it("loads the issue list for the routed project in another organization", async () => {
+    const routedProjectId = "018f4d9c-83a1-76c9-81c2-3020ab660002";
+    const routedOrganizationId = "018f4d9c-83a1-76c9-81c2-3020ab660003";
+    window.history.replaceState({}, "", `/projects/${routedProjectId}/issues`);
+    useControlPlaneHandlers();
+    server.use(
+      http.get(`/api/v1/projects/${routedProjectId}`, () =>
+        HttpResponse.json({
+          id: routedProjectId,
+          organizationId: routedOrganizationId,
+          role: "viewer",
+        }),
+      ),
+      http.get(`/api/v1/projects/${routedProjectId}/issues`, () =>
+        HttpResponse.json({ issues: [issue("other-org")], facets: emptyFacets() }),
+      ),
+      http.get(`/api/v1/projects/${routedProjectId}/issues/overview`, () =>
+        HttpResponse.json({ trend: [], errorTypes: [], pages: [], countries: [] }),
+      ),
+    );
+    const view = renderPage();
+    await waitFor(() => expect(view.getByText(issue("other-org").title)).toBeTruthy());
+  });
+
   it("renders loading then empty state", async () => {
     useControlPlaneHandlers();
     server.use(

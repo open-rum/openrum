@@ -1,11 +1,10 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearch } from "@tanstack/react-router";
-import { CheckCircle2Icon, CircleAlertIcon, ClockAlertIcon, MailIcon } from "lucide-react";
+import { CheckCircle2Icon, CircleAlertIcon, ClockAlertIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { FieldGroup } from "@/components/ui/field";
-import { Toggle } from "@/components/ui/toggle";
 import { HTTPError, login, safeReturnTo, sessionQueryOptions } from "@/lib/auth/session";
 import { getAuthMethods, loginLDAP, startOAuthLogin } from "@/lib/auth/providers";
 import {
@@ -14,6 +13,7 @@ import {
   resendVerification,
 } from "@/lib/auth/registration";
 import { AuthField, AuthFrame } from "./AuthFrame";
+import { AuthCredentialMethods } from "./AuthCredentialMethods";
 import { ProviderIcon } from "./ProviderIcon";
 
 type LoginPageProps = {
@@ -21,6 +21,7 @@ type LoginPageProps = {
   expired?: boolean;
   reset?: boolean;
   externalError?: "external" | "cancelled" | "expired";
+  invitation?: { heading: ReactNode; registrationPrompt: ReactNode };
 };
 
 export function LoginRoutePage() {
@@ -30,12 +31,12 @@ export function LoginRoutePage() {
       returnTo={search.returnTo}
       expired={search.expired}
       reset={search.reset}
-      externalError={search.error as LoginPageProps["externalError"]}
+      externalError={search.error}
     />
   );
 }
 
-export function LoginPage({ returnTo, expired, reset, externalError }: LoginPageProps) {
+export function LoginPage({ returnTo, expired, reset, externalError, invitation }: LoginPageProps) {
   const queryClient = useQueryClient();
   const methods = useQuery({
     queryKey: ["auth", "methods"],
@@ -83,15 +84,18 @@ export function LoginPage({ returnTo, expired, reset, externalError }: LoginPage
     queryKey: registrationStatusQueryKey,
     queryFn: ({ signal }) => getRegistrationStatus(signal),
     retry: false,
+    enabled: !invitation,
   });
   const resend = useMutation({ mutationFn: (email: string) => resendVerification(email) });
 
   return (
     <AuthFrame>
-      <div className="auth-heading">
-        <h1>欢迎使用 OpenRUM</h1>
-        <p>登录监控控制台</p>
-      </div>
+      {invitation?.heading ?? (
+        <div className="auth-heading">
+          <h1>欢迎使用 OpenRUM</h1>
+          <p>登录监控控制台</p>
+        </div>
+      )}
 
       {reset ? (
         <Alert variant="success" className="mb-5" role="status">
@@ -124,31 +128,17 @@ export function LoginPage({ returnTo, expired, reset, externalError }: LoginPage
         </Alert>
       ) : null}
 
-      {ldapMethods.length ? (
-        <div role="group" aria-label="登录方式" className="mb-5 grid grid-cols-2 gap-2.5">
-          {[{ id: null, label: "邮箱密码" }, ...ldapMethods].map((method) => (
-            <Toggle
-              key={method.id === null ? "email" : `ldap:${method.id}`}
-              type="button"
-              variant="selection"
-              size="lg"
-              className="h-11 min-w-0 gap-2 bg-base-100 shadow-none data-[state=on]:font-semibold"
-              pressed={method.id === (selectedDirectory?.id ?? null)}
-              disabled={signInPending}
-              onPressedChange={(pressed) => {
-                if (!pressed) return;
-                authenticate.reset();
-                directory.reset();
-                resend.reset();
-                setDirectoryId(method.id);
-              }}
-            >
-              {method.id === null ? <MailIcon aria-hidden="true" /> : <ProviderIcon kind="ldap" />}
-              <span className="truncate">{method.label}</span>
-            </Toggle>
-          ))}
-        </div>
-      ) : null}
+      <AuthCredentialMethods
+        directories={ldapMethods}
+        selectedDirectoryId={selectedDirectory?.id ?? null}
+        disabled={signInPending}
+        onSelect={(id) => {
+          authenticate.reset();
+          directory.reset();
+          resend.reset();
+          setDirectoryId(id);
+        }}
+      />
       {selectedDirectory ? (
         <form
           key={`ldap:${selectedDirectory.id}`}
@@ -294,14 +284,15 @@ export function LoginPage({ returnTo, expired, reset, externalError }: LoginPage
           ) : null}
         </section>
       ) : null}
-      {registration.data?.open ? (
-        <p className="mt-6 text-center text-sm text-muted-foreground">
-          还没有账号？{" "}
-          <a className="text-foreground underline underline-offset-2" href="/register">
-            注册
-          </a>
-        </p>
-      ) : null}
+      {invitation?.registrationPrompt ??
+        (registration.data?.open ? (
+          <p className="mt-6 text-center text-sm text-muted-foreground">
+            还没有账号？{" "}
+            <a className="text-foreground underline underline-offset-2" href="/register">
+              注册
+            </a>
+          </p>
+        ) : null)}
     </AuthFrame>
   );
 }

@@ -1,0 +1,2 @@
+DROP INDEX auth_identities_reauthentication_user_idx;
+ALTER TABLE auth_identities DROP COLUMN can_reauthenticate;
