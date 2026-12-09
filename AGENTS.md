@@ -69,7 +69,7 @@ Before changing which HTTP headers an API Request may carry, the capture rules o
 
 ### Releases and commits
 
-Before bumping versions, preparing a release, pushing release tags, or writing PR titles and release notes, read `docs/agents/releases.md`. Never bump package or Chart versions in ordinary feature/fix PRs; use `pnpm release:status` and `pnpm release:bump` in a dedicated release-preparation PR, release only changed targets by default, and push annotated tags from `main` in order (`browser-v*`, `sourcemap-v*`, `cli-v*`, `v*`).
+Before bumping versions, preparing a release, pushing release tags, or writing PR titles and release notes, read `docs/agents/releases.md`. Never bump package or Chart versions in ordinary feature/fix PRs: Release Please (`release-please-config.json`, `.release-please-manifest.json`) opens one release PR per changed target and tags it on merge (`v*`, `browser-v*`, `sourcemap-v*`, `cli-v*`). Public docs print current versions only through `{versions.*}` placeholders. Merge npm release PRs before the Product one, and only with the user's go-ahead.
 
 ### Tests
 

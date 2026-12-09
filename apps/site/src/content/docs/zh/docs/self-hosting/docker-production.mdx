@@ -30,14 +30,14 @@ import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starli
 
 1. ## 下载部署包并运行 `./init.sh`
 
-   每个 GitHub Release 均附带独立的单机部署压缩包（`openrum-compose-0.3.1.tar.gz`），仅包含 Compose、代理、ClickHouse 配置与运维脚本，无需克隆源码仓库。
+   每个 GitHub Release 均附带独立的单机部署压缩包（`openrum-compose-{versions.openrum}.tar.gz`），仅包含 Compose、代理、ClickHouse 配置与运维脚本，无需克隆源码仓库。
 
    <Tabs>
      <TabItem label="下载 Release 独立部署包（推荐）">
        ```sh
-       curl -fsSLO https://github.com/open-rum/openrum/releases/download/v0.3.1/openrum-compose-0.3.1.tar.gz
-       tar -xzf openrum-compose-0.3.1.tar.gz
-       cd openrum-compose-0.3.1
+       curl -fsSLO https://github.com/open-rum/openrum/releases/download/v{versions.openrum}/openrum-compose-{versions.openrum}.tar.gz
+       tar -xzf openrum-compose-{versions.openrum}.tar.gz
+       cd openrum-compose-{versions.openrum}
        ./init.sh --domain rum.example.com
        ```
      </TabItem>
@@ -45,7 +45,7 @@ import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starli
        ```sh
        git clone https://github.com/open-rum/openrum.git
        cd openrum
-       git checkout v0.3.1
+       git checkout v{versions.openrum}
        cd deploy/compose
        ./init.sh --domain rum.example.com
        ```
@@ -56,7 +56,7 @@ import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starli
 
    - 在本机使用 CSPRNG 分别生成随机十六进制的 `POSTGRES_PASSWORD` 与 `CLICKHOUSE_PASSWORD`（十六进制可避免 DSN 中的 URL 转义问题）。
    - 在本机生成 32 字节 Base64 的 `OPENRUM_MASTER_KEY`，使控制台加密托管凭据（SMTP、对象存储、告警渠道、OAuth/OIDC/LDAP）开箱即用，同时保持主密钥与 PostgreSQL 物理分离。
-   - 自动写入匹配当前版本的官方镜像 `OPENRUM_IMAGE=ghcr.io/open-rum/openrum:0.3.1`。
+   - 自动写入匹配当前版本的官方镜像 `OPENRUM_IMAGE=ghcr.io/open-rum/openrum:{versions.openrum}`。
    - 以 `chmod 600` 写入 `.env.production`（默认不覆盖已有文件，除非显式传 `--force`），并在本机装有 Docker Compose 时自动执行 `config --quiet` 校验。
 
    请立即将 `.env.production` 加密并离线备份：`OPENRUM_MASTER_KEY` 绝不会写入 PostgreSQL，丢失后控制台内加密保存的凭据将无法读取。
@@ -64,11 +64,11 @@ import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starli
    如需在首次启动前配置外置反代可信网段（`INGEST_TRUSTED_PROXIES`）、内网关闭更新检查（`OPENRUM_UPDATE_CHECK_ENABLED=false`）、部署级锁定的 SMTP / 对象存储，或预配置开放注册与外部登录方式（`OPENRUM_AUTH_*`），可在启动前编辑 `.env.production`（见[Docker 配置](/zh/docs/self-hosting/docker-configuration/)）；也可以留待第 4 步初始化向导在控制台中按需配置。
 
    <Aside type="note" title="需要从源码本机构建而非拉取 GHCR？">
-     `production.compose.yml` 默认使用 `pull_policy: missing`，首次启动会自动拉取 `ghcr.io/open-rum/openrum:0.3.1`。如需从 Git 仓库本机构建镜像，请把 `.env.production` 中的 `OPENRUM_IMAGE` 改为本地标签（例如 `openrum-production:0.3.1`）并追加 `-f production.build.yml`：
+     `production.compose.yml` 默认使用 `pull_policy: missing`，首次启动会自动拉取 `ghcr.io/open-rum/openrum:{versions.openrum}`。如需从 Git 仓库本机构建镜像，请把 `.env.production` 中的 `OPENRUM_IMAGE` 改为本地标签（例如 `openrum-production:{versions.openrum}`）并追加 `-f production.build.yml`：
 
      ```sh
      docker compose --env-file .env.production \
-       -f production.compose.yml -f production.build.yml build --build-arg VERSION=0.3.1 openrum
+       -f production.compose.yml -f production.build.yml build --build-arg VERSION={versions.openrum} openrum
      docker compose --env-file .env.production \
        -f production.compose.yml -f production.build.yml up -d --wait
      ```
@@ -76,7 +76,7 @@ import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starli
 
 1. ## 启动并验证
 
-   启动整套服务（首次运行会自动拉取 `ghcr.io/open-rum/openrum:0.3.1`，并由 `openrum` 在就绪前自动执行 PostgreSQL 与 ClickHouse 迁移）：
+   启动整套服务（首次运行会自动拉取 `ghcr.io/open-rum/openrum:{versions.openrum}`，并由 `openrum` 在就绪前自动执行 PostgreSQL 与 ClickHouse 迁移）：
 
    ```sh
    docker compose --env-file .env.production -f production.compose.yml up -d --wait

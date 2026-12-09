@@ -4,6 +4,7 @@ import react from "@astrojs/react";
 import sitemap from "@astrojs/sitemap";
 import starlight from "@astrojs/starlight";
 import tailwindcss from "@tailwindcss/vite";
+import { remarkVersions } from "./src/lib/versions.mjs";
 
 const site = process.env.PUBLIC_SITE_URL || "https://openrum.netlify.app";
 const repository = process.env.PUBLIC_REPOSITORY_URL || "https://github.com/open-rum/openrum";
@@ -37,6 +38,8 @@ export default defineConfig({
   },
   site,
   output: "static",
+  // Docs print release versions as `{versions.browser}` and so on; see src/lib/versions.mjs.
+  markdown: { remarkPlugins: [remarkVersions] },
   integrations: [
     {
       name: "openrum:isolate-vite-cache",

@@ -465,7 +465,12 @@ ${t.footer}
 const eventSchema = eventSchemaPage("en");
 const chineseEventSchema = eventSchemaPage("zh");
 
-const helmSource = await readFile(join(root, "deploy/helm/openrum/values.yaml"), "utf8");
+// release-please bumps the annotated image tag in values.yaml. The page prints the version
+// through the site's placeholder instead, so a release pull request leaves it unchanged.
+const helmSource = (await readFile(join(root, "deploy/helm/openrum/values.yaml"), "utf8")).replace(
+  /\d+\.\d+\.\d+(?:-[\w.]+)?(.*?)\s*# x-release-please-version$/gm,
+  "{versions.openrum}$1",
+);
 const helmValues = `---
 title: Helm values reference
 description: Generated source-of-truth values for the OpenRUM Helm chart.
@@ -626,7 +631,7 @@ const sdkRows = sdkOptions
 const sdkOptionsReference = `---
 title: SDK options
 description: Generated reference for every @openrum/browser initialization option.
-appliesTo: "${sdkPackage.name} ${sdkPackage.version}"
+appliesTo: "${sdkPackage.name} {versions.browser}"
 ---
 
 <!-- GENERATED: scripts/docs/generate-reference.mjs -->

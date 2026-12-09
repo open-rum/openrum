@@ -12,7 +12,7 @@ After editing `values.production.yaml`, render and validate it locally before to
 
 ```sh
 helm template openrum oci://ghcr.io/open-rum/charts/openrum \
-  --version 0.3.0 --namespace openrum \
+  --version {versions.openrum} --namespace openrum \
   --values values.production.yaml > /dev/null
 ```
 
@@ -225,7 +225,7 @@ Changing any value under `config` updates the ConfigMap checksum annotation and 
 
 ```sh
 helm upgrade --install openrum oci://ghcr.io/open-rum/charts/openrum \
-  --version 0.3.0 --namespace openrum \
+  --version {versions.openrum} --namespace openrum \
   --values values.production.yaml \
   --wait --timeout 15m
 ```

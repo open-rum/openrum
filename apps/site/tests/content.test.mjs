@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
+import { substituteVersions, versions } from "../src/lib/versions.mjs";
 
 async function contentFiles(root, prefix = "") {
   const entries = await readdir(root, { withFileTypes: true });
@@ -39,6 +40,44 @@ test("English and Chinese documentation have exact page parity", async () => {
       "utf8",
     );
     assert.doesNotMatch(source, /Alpha \/ main/, `${component} exposes an internal branch name`);
+  }
+});
+
+test("docs print current release versions through the release-please manifest", async () => {
+  const manifest = JSON.parse(
+    await readFile(new URL("../../../.release-please-manifest.json", import.meta.url), "utf8"),
+  );
+  assert.deepEqual(versions, {
+    openrum: manifest["."],
+    browser: manifest["packages/browser-sdk"],
+    sourcemap: manifest["packages/sourcemap"],
+    cli: manifest["packages/cli"],
+  });
+  assert.equal(
+    substituteVersions("--version {versions.openrum} /sdk/browser/{versions.browser}/"),
+    `--version ${versions.openrum} /sdk/browser/${versions.browser}/`,
+  );
+  assert.throws(() => substituteVersions("{versions.product}"), /Unknown version placeholder/);
+
+  // A literal version in these spots goes stale at the next release; the release pull request
+  // only updates the manifest. Historical statements such as "later than 0.2.0" stay literal.
+  const pinned = [
+    /ghcr\.io\/open-rum\/openrum:\d/,
+    /openrum-compose-\d/,
+    /--version \d/,
+    /\/sdk\/browser\/\d/,
+    /appliesTo: "@openrum\/[a-z]+ \d/,
+  ];
+  const root = new URL("../src/content/docs/", import.meta.url);
+  for (const file of await contentFiles(root)) {
+    if (file.endsWith("self-hosting/docker-operations.mdx")) continue; // upgrade example
+    const source = await readFile(new URL(file, root), "utf8");
+    for (const pattern of pinned) {
+      assert.doesNotMatch(source, pattern, `${file} pins a release version; use {versions.*}`);
+    }
+    for (const [, key] of source.matchAll(/\{versions\.([A-Za-z]+)\}/g)) {
+      assert.ok(key in versions, `${file} uses unknown placeholder {versions.${key}}`);
+    }
   }
 });
 

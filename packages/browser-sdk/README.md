@@ -34,6 +34,7 @@ Without a bundler, load the immutable IIFE build from the OpenRUM Instance that 
 
 Synchronous loading initializes as early as possible, but blocks HTML parsing while the bundle downloads:
 
+<!-- x-release-please-start-version -->
 ```html
 <script src="https://rum.example.com/sdk/browser/0.2.0/openrum.min.js"></script>
 <script>
@@ -43,9 +44,11 @@ Synchronous loading initializes as early as possible, but blocks HTML parsing wh
   });
 </script>
 ```
+<!-- x-release-please-end -->
 
 Asynchronous loading is recommended for most pages because it does not block HTML parsing. Inline the loader snippet (`dist/loader.min.js`, under 500 bytes) in `<head>` before any other script, then load the bundle with `async`. Until the bundle arrives, the snippet queues `init`, `captureEvent`, `setUser`, `setTag`, `setRoute`, `addBreadcrumb`, `close` and `logger` calls and holds uncaught errors and unhandled rejections; the bundle then replays them in order, at their original times, and reports each held error once:
 
+<!-- x-release-please-start-version -->
 ```html
 <script>/* contents of @openrum/browser/dist/loader.min.js */</script>
 <script async src="https://rum.example.com/sdk/browser/0.2.0/openrum.min.js"></script>
@@ -56,6 +59,7 @@ Asynchronous loading is recommended for most pages because it does not block HTM
   });
 </script>
 ```
+<!-- x-release-please-end -->
 
 The documentation has the snippet ready to copy.
 

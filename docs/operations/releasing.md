@@ -13,49 +13,68 @@ The Chart and release workflow are pinned to `ghcr.io/open-rum`. Before tagging,
 3. Configure the `public-release` GitHub Environment with required reviewers. The workflow names this environment, but GitHub will not require approval unless the repository configures protection rules.
 4. Protect `v*` tags against updates and deletion in repository rulesets; a published tag must keep naming the same commit.
 5. The documentation site is built by Netlify from `main` at `openrum.netlify.app` when its build hook is called. Complete the one-time setup in [Public site deploys](#public-site-deploys) and verify the Netlify production deployment after each release. The release workflow attaches the tagged documentation archive to the GitHub Release.
+6. Set up Release Please's token and permissions; see [One-time setup for Release Please](#one-time-setup-for-release-please).
 
-## Prepare a version
+## Release automation
 
-Before deciding which packages to release, inspect unreleased changes since each target's latest Git tag:
+[Release Please](https://github.com/googleapis/release-please) prepares every release. Its configuration is `release-please-config.json`, and `.release-please-manifest.json` records the current version of each release target:
 
-```sh
-pnpm release:status
-```
+| Target | Manifest path | Tag | Publish workflow |
+| --- | --- | --- | --- |
+| Product (image and Helm Chart) | `.` | `vX.Y.Z` | `release.yml` |
+| `@openrum/browser` | `packages/browser-sdk` | `browser-vX.Y.Z` | `publish-sdk.yml` |
+| `@openrum/sourcemap` | `packages/sourcemap` | `sourcemap-vX.Y.Z` | `publish-tools.yml` |
+| `@openrum/cli` | `packages/cli` | `cli-vX.Y.Z` | `publish-tools.yml` |
 
-Then bump only the targets that changed (or pass `--all <version>` for a milestone release):
+On every push to `main`, the **Release Please** workflow (`release-please.yml`) reads the Conventional Commit titles merged since each target's last tag. A target gets a release pull request only when a releasable commit (`feat`, `fix`, `perf`, `revert` or a breaking change) touched its path, so each target keeps its own version. The pull request is titled `chore(release): prepare <component> <version>` and contains the version bump, the target's `CHANGELOG.md` and the release notes. While it is open, later commits update it.
 
-```sh
-pnpm release:bump --product 0.1.4 --browser 0.1.4
-# or preview first:
-pnpm release:bump --all patch --dry-run
-```
+Versions follow SemVer while `0.x`: `fix` bumps the patch version, `feat` and breaking changes bump the minor version. To choose a version yourself, add a `Release-As: 0.5.0` footer to a commit in that target's path.
 
-`pnpm release:bump` updates manifests, code constants and bilingual documentation for the selected targets, regenerates reference docs (`pnpm docs:generate`), runs the version check scripts, and prints the exact tag commands to run after merging.
+Which commits count for which target:
 
-Make one release-preparation PR that updates `deploy/helm/openrum/Chart.yaml` (`version` and `appVersion`), `deploy/helm/openrum/values.yaml` (`image.tag`), the public Chinese and English documentation, and any release notes. The product version uses `vX.Y.Z` Git tags; the Chart and image omit the leading `v`. The Browser SDK has its own version and is published by a separate workflow; see [Publish the browser SDK](#publish-the-browser-sdk).
+- Product is the repository root, minus `apps/site`, `docs`, `examples`, `packages/browser-sdk`, `packages/cli`, `packages/sourcemap`, `scripts`, `tests`, `cmd` and the agent and workflow directories. `packages/protocol`, `packages/ui`, `packages/design-tokens` and `deploy/` count as Product. A commit that also touches a root file such as `pnpm-lock.yaml` counts for Product too, so read the Product changelog before merging.
+- Each npm package is its own directory. Release Please cannot add a second path to a package, so a protocol change that also needs a Browser SDK release must touch `packages/browser-sdk`, or carry a `Release-As` footer there.
 
-### Where each version number lives
+### What a release pull request changes
 
-The version is repeated in several places, and the release checks only catch some of them. Change them together in the preparation PR, then search for the old number to find stragglers:
+Release Please updates every place that names a current version, so there is no separate release-preparation pull request:
 
-```sh
-git grep -nIP '(?<![\d.])0\.1\.1(?!\d)' -- . ':!pnpm-lock.yaml' ':!go.mod' ':!go.sum' ':!docs/benchmarks'
-```
+| Target | Files |
+| --- | --- |
+| Product | `deploy/helm/openrum/Chart.yaml` (`version`, `appVersion`), `deploy/helm/openrum/values.yaml` (`image.tag`), `OPENRUM_IMAGE` in `deploy/compose/.env.production.example`, root `CHANGELOG.md` |
+| `@openrum/browser` | `packages/browser-sdk/package.json`, `SDK_VERSION` in `src/transport/sender.ts`, `OPENRUM_BROWSER_SDK_VERSION` in `packages/protocol/src/dsn.ts`, the SDK path constants in `services/api/internal/handlers/browser_sdk.go`, the CDN path in the Console onboarding test and in `README.md`, `README.zh-CN.md` and `packages/browser-sdk/README.md`, `packages/browser-sdk/CHANGELOG.md` |
+| `@openrum/sourcemap`, `@openrum/cli` | the package's `package.json` and `CHANGELOG.md` |
 
-The look-behind and look-ahead keep `0.1.10` and Go module versions such as `v0.1.14` out of the list. What should stay: the example tags in this document, in `.github/workflows/*.yml` input descriptions and in `scripts/release/` (they illustrate the tag format), test fixtures that name an arbitrary version, and application release names such as `storefront@0.1.0` in examples. Besides the files in the table, the search finds the root `README.md` and `README.zh-CN.md`, `packages/browser-sdk/README.md`, and the Console and end-to-end tests that assert the CDN path (`apps/web/src/features/onboarding/onboarding.test.tsx`, `tests/e2e/onboarding.spec.ts`).
+Lines outside `package.json` carry an `x-release-please-version` comment, or sit between `x-release-please-start-version` and `x-release-please-end`. Release Please replaces the first `X.Y.Z` on each marked line, so keep anything else that looks like a version, such as `127.0.0.1`, off those lines. `node --test scripts/release/*.test.mjs` fails when a marked line disagrees with the manifest.
 
-| Release                               | Change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Product `vX.Y.Z` (image and Chart)    | `deploy/helm/openrum/Chart.yaml` (`version`, `appVersion`) and `deploy/helm/openrum/values.yaml` (`image.tag`); `check-version.mjs` fails the release if they disagree with the tag. Docs that print the Chart version or `helm install --version` (English and Chinese).                                                                                                                                                                                                                                     |
-| Browser SDK `browser-vX.Y.Z`          | `packages/browser-sdk/package.json` (`version`); `SDK_VERSION` in `packages/browser-sdk/src/transport/sender.ts`; `OPENRUM_BROWSER_SDK_VERSION` in `packages/protocol/src/dsn.ts`; the SDK path constants in `services/api/internal/handlers/browser_sdk.go`; the `appliesTo` front matter and `/sdk/browser/X.Y.Z/` URLs in the SDK docs, English and Chinese. `check-package-version.mjs` compares the tag with `package.json`, and `pnpm run sdk:size` compares `package.json` with the protocol constant. |
-| Source Map package `sourcemap-vX.Y.Z` | `packages/sourcemap/package.json` (`version`); the Source Map docs when the options or the import path change, English and Chinese. `check-package-version.mjs` compares the tag with `package.json`.                                                                                                                                                                                                                                                                                                         |
-| CLI `cli-vX.Y.Z`                      | `packages/cli/package.json` (`version`, printed by `openrum --version`); the Source Map and `openrum` command docs when commands or flags change, English and Chinese.                                                                                                                                                                                                                                                                                                                                        |
+The public docs do not contain version numbers. They write `{versions.openrum}`, `{versions.browser}`, `{versions.sourcemap}` or `{versions.cli}` in prose, code blocks and `appliesTo`, and the site build replaces them with the versions in `.release-please-manifest.json` (`apps/site/src/lib/versions.mjs`). The generated Helm values page does the same for `image.tag`. Statements about a specific past version, such as "later than 0.2.0", stay literal. The site content test rejects a literal version in an image tag, a `--version` flag, a `/sdk/browser/` path or an `appliesTo` field.
 
-The npm package is independent of the product, but the script an Instance serves at `/sdk/browser/X.Y.Z/` is built into its image, so Instances only serve a new SDK path after the next product release.
+### Write the release summary
 
-Keep the docs for unreleased features in review until the corresponding artifact is published. The current public docs site shows one current version; the versioned static archive preserves the exact docs built from each tag, but the site does not yet serve archived versions at separate URLs.
+Before merging a release pull request, edit its description and write a short English and Chinese summary above the `<!-- Write the English and Chinese release summary ... -->` line, that is, above the generated list. Do not use a line that contains only `---`; Release Please uses that line to find the generated list. Cover what an operator needs:
 
-In the default release deploy mode, merging the preparation PR does not change the public site; it is deployed after the product release is published. If the site is switched back to `auto` mode, merging the preparation PR immediately tells readers to install a Chart and an npm version that do not exist yet. Keep that window short: run the dry runs on the PR branch's head before merging, then push the tags as soon as `main` is green.
+- **Upgrade steps**: new migrations and whether they are additive (they must be, see [upgrades](upgrades.md)), new or changed Helm values, anything to do before or after `helm upgrade`.
+- **Behaviour changes**: anything an existing user would notice without changing anything, such as a filter that now matches more, a default that moved, or a field that is now collected.
+- **Compatibility**: when a Browser SDK feature needs a minimum Product version, or a Product feature needs a minimum SDK version, say so in both releases' summaries, for example "`setRoute` needs OpenRUM 0.4.0 or later". Release Please does not know about these relationships, so they are written by hand.
+
+Release Please rewrites the description on every push to `main`. The workflow saves the summary before that and puts it back afterwards, and when the pull request is merged it places the summary at the top of the GitHub Release, above the generated list.
+
+### Merge and publish
+
+1. For a Product release, first merge a separate pull request that refreshes the built-in IP country database (it downloads DB-IP's current monthly Lite CSV; deployments never download anything): `go run ./internal/geo/ipdb/cmd/geoip-update`, then `go test ./internal/geo/...`. Do not push to the release pull request's branch; Release Please replaces it.
+2. Check that the release pull request's CI is green (see [One-time setup for Release Please](#one-time-setup-for-release-please) when it has not run). Use **Publish release → Run workflow** or the npm workflows' **Run workflow** on the pull request branch for a dry run when the change is risky.
+3. When the Product and npm packages are released together, merge the npm release pull requests first: the documentation tells readers to `npm install @openrum/browser`, so the package should exist before the Product release announces it.
+4. Write the [release summary](#write-the-release-summary), then squash and merge. Release Please then tags the merge commit with the target's tag and creates the GitHub Release: a draft for the Product, which `release.yml` publishes after the image and Chart exist, and a pre-release for each npm package.
+5. The tag starts the target's publish workflow, which waits for approval in the `public-release` environment as before. Check **Publish release**, **Publish browser SDK** or **Publish CLI and Source Map packages** in the Actions tab.
+
+You can still publish by pushing an annotated tag by hand (see [Publish](#publish)); first update the manifest and the marked files in a pull request so they agree with the tag.
+
+### One-time setup for Release Please
+
+- **Token**: GitHub does not run workflows for pull requests and tags created with the default `GITHUB_TOKEN`. Add a GitHub App installation token or a fine-grained personal access token (contents, pull requests and issues: read and write; workflows: read and write) as the repository secret `RELEASE_PLEASE_TOKEN`. Then release pull requests run CI like any other pull request, and the tags start the publish workflows themselves.
+- **Without the token**: the workflow uses `GITHUB_TOKEN`. Release pull requests show no checks until a maintainer closes and reopens them (or pushes to their branch), and after a merge the Release Please workflow starts the publish workflow for each new tag itself, through **Run workflow** with `publish` set.
+- **Allow GitHub Actions to create pull requests**: **Settings → Actions → General → Workflow permissions → Allow GitHub Actions to create and approve pull requests** must be on when the default token is used.
+- **Tag rulesets**: if a ruleset restricts who can create `v*`, `browser-v*`, `sourcemap-v*` or `cli-v*` tags, allow the token's identity (the App, the user behind the token, or GitHub Actions) to create them. Keep updates and deletion blocked.
 
 ### Compatibility between the SDK and an Instance
 
@@ -64,27 +83,21 @@ The npm package and the Instance are upgraded by different people at different t
 - An Instance must accept what the previous SDK sends. New fields in the envelope or in an automatic event's attributes are optional, and the server drops what it does not recognise rather than rejecting the Event.
 - A new SDK sent to an older Instance must degrade quietly: a feature that needs the new server (a new attribute, a new config endpoint) does nothing there, and nothing errors.
 
-When a release relies on either rule, say so in the release notes.
+The npm package is independent of the product, but the script an Instance serves at `/sdk/browser/X.Y.Z/` is built into its image, so Instances only serve a new SDK path after the next product release. When a release relies on a minimum version of the other side, write it in the release summary.
 
-### Release notes
-
-The workflow creates the GitHub Release with notes generated from PR titles. After it finishes, edit the Release and add a short section above them for operators:
-
-- **Upgrade steps**: new migrations and whether they are additive (they must be, see [upgrades](upgrades.md)), new or changed Helm values, anything to do before or after `helm upgrade`.
-- **Behaviour changes**: anything an existing user would notice without changing anything, such as a filter that now matches more, a default that moved, or a field that is now collected.
-- **SDK**: the `@openrum/browser` version released alongside, and which of its features need this Instance version.
-
-Run normal CI on the PR, then use **Publish release → Run workflow** with a version such as `v0.1.1` to run the full release validation without publishing. The dry run checks the version contract, renders and packages the Chart, builds the documentation from the candidate commit, and retains both artifacts for inspection. It does not push images, Chart packages, tags, GitHub Releases, or production deployments.
+Keep the docs for unreleased features in review until the corresponding artifact is published. The current public docs site shows one current version; the versioned static archive preserves the exact docs built from each tag, but the site does not yet serve archived versions at separate URLs. In the default release deploy mode, a merged release pull request changes the versions the site prints only when the site is next deployed, which happens after the Product release is published.
 
 ## Publish
 
-A release is published by pushing a Git tag, from a clone, not from the GitHub web interface. Before tagging:
+Release Please normally creates the tags. This section describes what the workflows do, and how to publish by hand when you need to.
 
-1. The preparation PR is merged and the `main` commit you are releasing has a green CI run (`gh run list --repo open-rum/openrum --branch main --limit 3`). CI on the PR runs the integration tests; run them locally with `bash scripts/test-integration.sh` against the development stack when the change touches queries or migrations.
+A tag pushed by hand must come from a clone, not from the GitHub web interface. Before tagging:
+
+1. The version files and `.release-please-manifest.json` already name the version, and the `main` commit you are releasing has a green CI run (`gh run list --repo open-rum/openrum --branch main --limit 3`). CI on the PR runs the integration tests; run them locally with `bash scripts/test-integration.sh` against the development stack when the change touches queries or migrations.
 2. The dry run of the workflow you are about to trigger passed on that commit. If anything landed or a day passed since the dry run, look at the latest CI on `main` again: the Go vulnerability scan fails as soon as a new advisory is published against the pinned Go version or a dependency, even with no code change. The fix is usually the patch release of Go in `go.mod`, `go.work` and the `Dockerfile` build stage.
 3. Your clone is on that commit: `git checkout main && git pull`. Both release workflows refuse a tag that is not on `main`.
 
-Do not create the tag through **Releases → Draft a new release**. That also creates a GitHub Release, and the workflow deliberately fails when a release for the tag already exists.
+Do not create the tag through **Releases → Draft a new release**. That publishes a GitHub Release, and the workflow deliberately fails when a published release for the tag already exists. (A draft, which Release Please creates, is allowed.)
 
 Then create and push an immutable tag:
 
@@ -98,7 +111,7 @@ git push origin v0.1.1
 1. Build and publish `ghcr.io/open-rum/openrum:0.1.1` for amd64 and arm64, then inspect the published image.
 2. Push `openrum-0.1.1.tgz` to `oci://ghcr.io/open-rum/charts`, then pull its metadata back.
 3. Attach the static docs archive built from the same commit to the GitHub Release. The Netlify site deploys from `main` through its build hook, not from this archive.
-4. Create the GitHub pre-release with generated notes only after the artifacts have been published.
+4. Publish the Release Please draft as a pre-release with the artifacts attached, or create the GitHub pre-release with generated notes when the tag was pushed by hand, only after the artifacts have been published.
 5. Call the Netlify build hook through `deploy-site.yml` so the public site deploys `main`. A missing `NETLIFY_BUILD_HOOK_URL` secret prints a notice and does not fail the release.
 
 Do not move or republish a public version tag. If publication fails partway through, inspect which versioned artifacts exist before retrying; use a new patch/prerelease version when their contents might differ. Publishing does not run `helm upgrade` against any cluster.
@@ -140,11 +153,9 @@ One-time setup:
 2. The package publishes through npm Trusted Publishing, so there is no npm token in GitHub. On npmjs.com open the package's **Settings → Trusted Publisher → GitHub Actions** and enter organization `open-rum`, repository `openrum`, workflow filename `publish-sdk.yml` and environment `public-release`, and tick **Allow npm publish** (without it npm only accepts staged publishing, which the workflow does not use). npm fixes these fields when the connection is created; to change one, delete the connection and create it again. The workflow needs `id-token: write`, which it already declares.
 3. Run the workflow in the official `open-rum/openrum` repository; like the product release it will not publish from a fork.
 
-To release:
+To release, merge the `chore(release): prepare browser X.Y.Z` pull request (see [Merge and publish](#merge-and-publish)). Release Please tags `browser-vX.Y.Z` and the workflow publishes it. To validate first, use **Publish browser SDK → Run workflow** on the release pull request's branch with a tag such as `browser-v0.1.1`. It checks the tag against the package version and that `repository.url` names this repository (npm rejects a provenance-signed upload otherwise), runs lint, type check, tests and the build, then packs the tarball and installs it into an empty project to import it and type-check against it. That last step is what catches a private workspace dependency leaking into the published package. A dry run never publishes.
 
-1. Bump `version` in `packages/browser-sdk/package.json`, update the SDK docs, and merge to `main`.
-2. Use **Publish browser SDK → Run workflow** with a tag such as `browser-v0.1.1` for a dry run. It checks the tag against the package version and that `repository.url` names this repository (npm rejects a provenance-signed upload otherwise), runs lint, type check, tests and the build, then packs the tarball and installs it into an empty project to import it and type-check against it. That last step is what catches a private workspace dependency leaking into the published package. A dry run never publishes.
-3. Run the same pre-tag checks as for a product release (green `main`, clone on the latest `main`, no GitHub web Release), then push the tag:
+To publish by hand instead, run the same pre-tag checks as for a product release (green `main`, clone on the latest `main`, no GitHub web Release), then push the tag:
 
 ```sh
 git tag -a browser-v0.1.1 -m "@openrum/browser 0.1.1"
@@ -153,7 +164,7 @@ git push origin browser-v0.1.1
 
 If **Publish to npm** fails with `ERR_PNPM_AUTH_TOKEN_EXCHANGE ... (status code 404)` followed by `E404 Not Found - PUT https://registry.npmjs.org/@openrum%2fbrowser`, npm did not accept the workflow's identity: the package has no Trusted Publisher, or one of its fields (organization, repository, workflow filename, environment) differs from this workflow. npm answers 404 rather than 403 here. Fix the connection on npmjs.com (delete and recreate it to change a field), then rerun only the failed job; the tag stays as it is: `gh run rerun <run-id> --failed --repo open-rum/openrum`.
 
-The workflow refuses an existing npm version, publishes with provenance (only while the repository is public; npm cannot sign provenance for a private repository), and reads the version back from the registry (waiting up to 10 minutes, because a new version can take a few minutes to appear). A plain version publishes under `latest`; a prerelease such as `browser-v0.1.1-alpha.1` publishes under `next`, so `npm install @openrum/browser` never picks it up. npm does not allow republishing a version, so fix a bad release with a new patch version. When both are released together, push the SDK tag first: the documentation tells readers to `npm install @openrum/browser`, so the package should exist before the product release announces it. Verify with `npm view @openrum/browser@0.1.1 version`.
+The workflow refuses an existing npm version, publishes with provenance (only while the repository is public; npm cannot sign provenance for a private repository), and reads the version back from the registry (waiting up to 10 minutes, because a new version can take a few minutes to appear). A plain version publishes under `latest`; a prerelease such as `browser-v0.1.1-alpha.1` publishes under `next`, so `npm install @openrum/browser` never picks it up. npm does not allow republishing a version, so fix a bad release with a new patch version. When both are released together, merge the SDK release pull request first: the documentation tells readers to `npm install @openrum/browser`, so the package should exist before the product release announces it. Verify with `npm view @openrum/browser@0.1.1 version`.
 
 ## Publish the CLI and Source Map packages
 
@@ -165,11 +176,9 @@ Bootstrapping a new package. Trusted Publishing is configured on the package's o
 2. On npmjs.com open the package's **Settings → Trusted Publisher → GitHub Actions** and enter organization `open-rum`, repository `openrum`, workflow filename `publish-tools.yml` and environment `public-release`, and tick **Allow npm publish**.
 3. Release the real first version through the workflow, so it carries provenance.
 
-Do this once for each package. To release afterwards:
+Do this once for each package. Afterwards, merge the package's `chore(release): prepare cli X.Y.Z` or `chore(release): prepare sourcemap X.Y.Z` pull request; Release Please tags it and the workflow publishes it. For a dry run, use **Publish CLI and Source Map packages → Run workflow** on the release pull request's branch with a tag such as `cli-v0.1.0`. It checks the tag against the package, type-checks, tests and builds it, then packs the tarball, installs it into an empty project and runs it the way a user would (imports for the library, the installed `openrum` bin for the CLI). A dry run never publishes.
 
-1. Bump `version` in the package's `package.json`, update the docs, and merge to `main`.
-2. Use **Publish CLI and Source Map packages → Run workflow** with a tag such as `cli-v0.1.0` for a dry run. It checks the tag against the package, type-checks, tests and builds it, then packs the tarball, installs it into an empty project and runs it the way a user would (imports for the library, the installed `openrum` bin for the CLI). A dry run never publishes.
-3. Run the same pre-tag checks as for a product release (green `main`, clone on the latest `main`, no GitHub web Release), then push the tag:
+To publish by hand instead, run the same pre-tag checks as for a product release (green `main`, clone on the latest `main`, no GitHub web Release), then push the tag:
 
 ```sh
 git tag -a cli-v0.1.0 -m "@openrum/cli 0.1.0"

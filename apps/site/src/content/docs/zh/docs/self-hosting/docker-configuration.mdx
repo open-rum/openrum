@@ -26,7 +26,7 @@ docker compose --env-file .env.production -f production.compose.yml config --qui
 | 变量                  | 默认值                           | 作用                                                                                                                                                                   |
 | --------------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `OPENRUM_DOMAIN`      | 无（必填）                       | 这台主机的公网域名，**不要带 `https://` 或路径**（例如 `rum.example.com`）。Caddy 为它自动签发 HTTPS，OpenRUM 将 `https://<域名>` 作为公开基础地址。                   |
-| `OPENRUM_IMAGE`       | `ghcr.io/open-rum/openrum:0.3.1` | 统一应用容器 `openrum` 使用的镜像标签。默认指向官方发行镜像；若配合 `production.build.yml` 从源码构建，可改为本地标签（例如 `openrum-production:0.3.1`）。             |
+| `OPENRUM_IMAGE`       | `ghcr.io/open-rum/openrum:{versions.openrum}` | 统一应用容器 `openrum` 使用的镜像标签。默认指向官方发行镜像；若配合 `production.build.yml` 从源码构建，可改为本地标签（例如 `openrum-production:{versions.openrum}`）。             |
 | `POSTGRES_PASSWORD`   | 无（必填）                       | OpenRUM 使用的 PostgreSQL 账号密码，由 `./init.sh` 自动生成。                                                                                                          |
 | `CLICKHOUSE_PASSWORD` | 无（必填）                       | OpenRUM 使用的 ClickHouse 账号密码，由 `./init.sh` 自动生成。                                                                                                          |
 | `OPENRUM_MASTER_KEY`  | 空（`./init.sh` 自动生成）       | 恰好 32 字节随机数据的 Base64（`openssl rand -base64 32`）。填写后即自动启用控制台加密托管凭据（SMTP、对象存储、告警渠道、OAuth/OIDC/LDAP），主密钥不存入 PostgreSQL。 |

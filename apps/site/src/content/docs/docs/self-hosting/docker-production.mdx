@@ -28,14 +28,14 @@ This path runs OpenRUM and all four data services on **one Linux server**. It is
 
 1. ## Download the deployment bundle and run `./init.sh`
 
-   Each GitHub Release attaches a standalone single-host bundle (`openrum-compose-0.3.1.tar.gz`) with only the Compose, proxy, ClickHouse, and backup files — no source repository required.
+   Each GitHub Release attaches a standalone single-host bundle (`openrum-compose-{versions.openrum}.tar.gz`) with only the Compose, proxy, ClickHouse, and backup files — no source repository required.
 
    <Tabs>
      <TabItem label="Download release bundle (recommended)">
        ```sh
-       curl -fsSLO https://github.com/open-rum/openrum/releases/download/v0.3.1/openrum-compose-0.3.1.tar.gz
-       tar -xzf openrum-compose-0.3.1.tar.gz
-       cd openrum-compose-0.3.1
+       curl -fsSLO https://github.com/open-rum/openrum/releases/download/v{versions.openrum}/openrum-compose-{versions.openrum}.tar.gz
+       tar -xzf openrum-compose-{versions.openrum}.tar.gz
+       cd openrum-compose-{versions.openrum}
        ./init.sh --domain rum.example.com
        ```
      </TabItem>
@@ -43,7 +43,7 @@ This path runs OpenRUM and all four data services on **one Linux server**. It is
        ```sh
        git clone https://github.com/open-rum/openrum.git
        cd openrum
-       git checkout v0.3.1
+       git checkout v{versions.openrum}
        cd deploy/compose
        ./init.sh --domain rum.example.com
        ```
@@ -54,7 +54,7 @@ This path runs OpenRUM and all four data services on **one Linux server**. It is
 
    - Generates distinct random hex passwords for `POSTGRES_PASSWORD` and `CLICKHOUSE_PASSWORD` (hex avoids URL-escaping issues in DSNs).
    - Generates a 32-byte Base64 `OPENRUM_MASTER_KEY` locally so Console-managed encrypted credentials (SMTP, object storage, alert channels, OAuth/OIDC/LDAP) work out of the box while keeping the master key outside PostgreSQL.
-   - Pins `OPENRUM_IMAGE` to the matching official release image (`ghcr.io/open-rum/openrum:0.3.1`).
+   - Pins `OPENRUM_IMAGE` to the matching official release image (`ghcr.io/open-rum/openrum:{versions.openrum}`).
    - Writes `.env.production` with `chmod 600` (refusing to overwrite an existing file unless `--force` is passed) and validates the Compose config when Docker Compose is installed.
 
    Back up `.env.production` offline in encrypted form immediately: `OPENRUM_MASTER_KEY` is never stored in PostgreSQL, and losing it makes Console-managed secrets unreadable.
@@ -62,11 +62,11 @@ This path runs OpenRUM and all four data services on **one Linux server**. It is
    If you need pre-start environment overrides — such as external proxy CIDRs (`INGEST_TRUSTED_PROXIES`), offline mode (`OPENRUM_UPDATE_CHECK_ENABLED=false`), deployment-locked SMTP / object storage, or pre-configured open registration and external login providers (`OPENRUM_AUTH_*`) — edit `.env.production` before starting the stack (see [Docker configuration](/docs/self-hosting/docker-configuration/)). Otherwise, configure email, object storage, sign-in methods, and default data retention in the Console setup wizard in step 4.
 
    <Aside type="note" title="Building from source instead of pulling GHCR">
-     `production.compose.yml` uses `pull_policy: missing` by default and pulls `ghcr.io/open-rum/openrum:0.3.1` on first start. If you want to build locally from a Git checkout instead, set `OPENRUM_IMAGE=openrum-production:0.3.1` in `.env.production` and pass `-f production.build.yml`:
+     `production.compose.yml` uses `pull_policy: missing` by default and pulls `ghcr.io/open-rum/openrum:{versions.openrum}` on first start. If you want to build locally from a Git checkout instead, set `OPENRUM_IMAGE=openrum-production:{versions.openrum}` in `.env.production` and pass `-f production.build.yml`:
 
      ```sh
      docker compose --env-file .env.production \
-       -f production.compose.yml -f production.build.yml build --build-arg VERSION=0.3.1 openrum
+       -f production.compose.yml -f production.build.yml build --build-arg VERSION={versions.openrum} openrum
      docker compose --env-file .env.production \
        -f production.compose.yml -f production.build.yml up -d --wait
      ```
@@ -74,7 +74,7 @@ This path runs OpenRUM and all four data services on **one Linux server**. It is
 
 1. ## Start and verify
 
-   Start the stack (Compose pulls `ghcr.io/open-rum/openrum:0.3.1` automatically on first run, and `openrum` applies PostgreSQL and ClickHouse migrations before reporting healthy):
+   Start the stack (Compose pulls `ghcr.io/open-rum/openrum:{versions.openrum}` automatically on first run, and `openrum` applies PostgreSQL and ClickHouse migrations before reporting healthy):
 
    ```sh
    docker compose --env-file .env.production -f production.compose.yml up -d --wait

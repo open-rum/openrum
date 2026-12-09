@@ -1,0 +1,117 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "separate-pull-requests": true,
+  "bump-minor-pre-major": true,
+  "prerelease": true,
+  "tag-separator": "-",
+  "include-v-in-tag": true,
+  "pull-request-title-pattern": "chore(release): prepare${component} ${version}",
+  "pull-request-header": "<!-- Write the English and Chinese release summary above this line. It is kept when the list below is regenerated and becomes the top of the GitHub Release notes. Do not use a line that is only ---. -->",
+  "changelog-sections": [
+    {
+      "type": "feat",
+      "section": "Features"
+    },
+    {
+      "type": "fix",
+      "section": "Bug Fixes"
+    },
+    {
+      "type": "perf",
+      "section": "Performance Improvements"
+    },
+    {
+      "type": "revert",
+      "section": "Reverts"
+    }
+  ],
+  "packages": {
+    ".": {
+      "release-type": "go",
+      "component": "openrum",
+      "package-name": "OpenRUM",
+      "include-component-in-tag": false,
+      "draft": true,
+      "force-tag-creation": true,
+      "exclude-paths": [
+        ".claude",
+        ".cursor",
+        ".github",
+        "apps/site",
+        "cmd",
+        "docs",
+        "examples",
+        "packages/browser-sdk",
+        "packages/cli",
+        "packages/sourcemap",
+        "scripts",
+        "tests"
+      ],
+      "extra-files": [
+        {
+          "type": "generic",
+          "path": "deploy/helm/openrum/Chart.yaml"
+        },
+        {
+          "type": "generic",
+          "path": "deploy/helm/openrum/values.yaml"
+        },
+        {
+          "type": "generic",
+          "path": "deploy/compose/.env.production.example"
+        }
+      ]
+    },
+    "packages/browser-sdk": {
+      "release-type": "node",
+      "component": "browser",
+      "package-name": "@openrum/browser",
+      "include-component-in-tag": true,
+      "make-latest": false,
+      "extra-files": [
+        {
+          "type": "generic",
+          "path": "src/transport/sender.ts"
+        },
+        {
+          "type": "generic",
+          "path": "README.md"
+        },
+        {
+          "type": "generic",
+          "path": "/packages/protocol/src/dsn.ts"
+        },
+        {
+          "type": "generic",
+          "path": "/services/api/internal/handlers/browser_sdk.go"
+        },
+        {
+          "type": "generic",
+          "path": "/apps/web/src/features/onboarding/onboarding.test.tsx"
+        },
+        {
+          "type": "generic",
+          "path": "/README.md"
+        },
+        {
+          "type": "generic",
+          "path": "/README.zh-CN.md"
+        }
+      ]
+    },
+    "packages/sourcemap": {
+      "release-type": "node",
+      "component": "sourcemap",
+      "package-name": "@openrum/sourcemap",
+      "include-component-in-tag": true,
+      "make-latest": false
+    },
+    "packages/cli": {
+      "release-type": "node",
+      "component": "cli",
+      "package-name": "@openrum/cli",
+      "include-component-in-tag": true,
+      "make-latest": false
+    }
+  }
+}

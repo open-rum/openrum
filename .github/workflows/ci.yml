@@ -84,7 +84,7 @@ jobs:
           go_deps_changed=$(match_any '^(go\.mod$|go\.sum$|go\.work$|go\.work\.sum$|Dockerfile$|\.github/workflows/ci\.yml$)')
           web_changed=$(match_any '^(apps/web/|packages/design-tokens/|packages/ui/|packages/protocol/|packages/browser-sdk/|tests/perf/|scripts/check-console-size\.mjs$|package\.json$|pnpm-lock\.yaml$|\.github/workflows/ci\.yml$)')
           packages_changed=$(match_any '^(packages/|examples/|scripts/check-sdk-size\.mjs$|scripts/release/|services/api/internal/handlers/browser_sdk\.go$|deploy/helm/openrum/Chart\.yaml$|deploy/helm/openrum/values\.yaml$|package\.json$|pnpm-lock\.yaml$|\.github/workflows/ci\.yml$)')
-          site_changed=$(match_any '^(apps/site/|packages/design-tokens/|packages/ui/|docs/|scripts/docs/|scripts/site/|netlify\.toml$|README\.md$|README\.zh-CN\.md$|packages/[^/]+/README\.md$|examples/react-vite/README\.md$|cspell\.json$|deploy/helm/openrum/values\.yaml$|internal/config/|packages/browser-sdk/src/client\.ts$|packages/cli/|package\.json$|pnpm-lock\.yaml$|\.github/workflows/ci\.yml$)')
+          site_changed=$(match_any '^(apps/site/|packages/design-tokens/|packages/ui/|docs/|scripts/docs/|scripts/site/|netlify\.toml$|README\.md$|README\.zh-CN\.md$|packages/[^/]+/README\.md$|examples/react-vite/README\.md$|cspell\.json$|\.release-please-manifest\.json$|release-please-config\.json$|deploy/helm/openrum/values\.yaml$|internal/config/|packages/browser-sdk/src/client\.ts$|packages/cli/|package\.json$|pnpm-lock\.yaml$|\.github/workflows/ci\.yml$)')
 
           {
             echo "go=$go_changed"

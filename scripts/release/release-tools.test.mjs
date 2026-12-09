@@ -6,11 +6,17 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { packageComposeBundle } from "./package-compose.mjs";
-import { incrementSemver, isValidSemver, resolveVersion } from "./targets.mjs";
+import {
+  extractSummary,
+  prependSummary,
+  releasedTags,
+  withSummary,
+  workflowFor,
+} from "./release-summary.mjs";
+import { RELEASE_TARGETS, incrementSemver, isValidSemver, resolveVersion } from "./targets.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const statusScript = join(root, "scripts/release/status.mjs");
-const bumpScript = join(root, "scripts/release/bump.mjs");
 
 function writeFixtureFile(baseDir, relPath, content) {
   const fullPath = join(baseDir, relPath);
@@ -209,96 +215,101 @@ test("release:status reports clean, changed and pending-tag targets", () => {
   assert.equal(payload.targets.find((item) => item.id === "cli")?.state, "pending-tag");
 });
 
-test("release:bump updates all selected target files and isolates untouched targets", () => {
-  const dir = createRepoFixture("0.1.3");
+test("release-please keeps the existing tags and every annotated version in step", () => {
+  const config = JSON.parse(readFileSync(join(root, "release-please-config.json"), "utf8"));
+  const manifest = JSON.parse(readFileSync(join(root, ".release-please-manifest.json"), "utf8"));
+  const expectedTags = {
+    ".": "v",
+    "packages/browser-sdk": "browser-v",
+    "packages/sourcemap": "sourcemap-v",
+    "packages/cli": "cli-v",
+  };
+  assert.deepEqual(Object.keys(config.packages).sort(), Object.keys(expectedTags).sort());
 
-  // Single-target bump: cli only
-  const cliOnly = spawnSync(
-    process.execPath,
-    [bumpScript, "--root", dir, "--cli", "patch", "--no-generate", "--no-check"],
-    { encoding: "utf8" },
-  );
-  assert.equal(cliOnly.status, 0, cliOnly.stderr);
-  assert.equal(
-    JSON.parse(readFileSync(join(dir, "packages/cli/package.json"), "utf8")).version,
-    "0.1.4",
-  );
-  assert.match(
-    readFileSync(join(dir, "apps/site/src/content/docs/zh/docs/reference/cli.md"), "utf8"),
-    /@openrum\/cli 0\.1\.4/,
-  );
-  // Other targets remain untouched
-  assert.equal(
-    JSON.parse(readFileSync(join(dir, "packages/browser-sdk/package.json"), "utf8")).version,
-    "0.1.3",
-  );
-  assert.match(
-    readFileSync(join(dir, "deploy/helm/openrum/Chart.yaml"), "utf8"),
-    /version: 0\.1\.3/,
-  );
+  for (const [path, prefix] of Object.entries(expectedTags)) {
+    const pkg = { ...config, ...config.packages[path] };
+    const tagPrefix = `${pkg["include-component-in-tag"] ? `${pkg.component}${pkg["tag-separator"]}` : ""}${pkg["include-v-in-tag"] ? "v" : ""}`;
+    assert.equal(tagPrefix, prefix, `${path} tag prefix`);
+    const target = RELEASE_TARGETS.find((item) => item.tagPrefix === prefix);
+    assert.ok(target, `no release target uses ${prefix}`);
 
-  // Bump all targets to 0.2.0
-  const allBump = spawnSync(
-    process.execPath,
-    [bumpScript, "--root", dir, "--all", "0.2.0", "--no-generate", "--no-check"],
-    { encoding: "utf8" },
-  );
-  assert.equal(allBump.status, 0, allBump.stderr);
-  assert.match(
-    readFileSync(join(dir, "deploy/helm/openrum/Chart.yaml"), "utf8"),
-    /version: 0\.2\.0/,
-  );
-  assert.match(
-    readFileSync(join(dir, "deploy/helm/openrum/Chart.yaml"), "utf8"),
-    /appVersion: "0\.2\.0"/,
-  );
-  assert.match(
-    readFileSync(join(dir, "deploy/helm/openrum/values.yaml"), "utf8"),
-    /tag: "0\.2\.0"/,
-  );
-  assert.match(
-    readFileSync(join(dir, "deploy/compose/.env.production.example"), "utf8"),
-    /^OPENRUM_IMAGE=ghcr\.io\/open-rum\/openrum:0\.2\.0$/m,
-  );
-  assert.match(
-    readFileSync(
-      join(dir, "apps/site/src/content/docs/docs/self-hosting/docker-production.mdx"),
-      "utf8",
-    ),
-    /0\.2\.0/,
-  );
-  assert.match(
-    readFileSync(join(dir, "packages/browser-sdk/src/transport/sender.ts"), "utf8"),
-    /SDK_VERSION = "0\.2\.0"/,
-  );
-  assert.match(
-    readFileSync(join(dir, "packages/protocol/src/dsn.ts"), "utf8"),
-    /OPENRUM_BROWSER_SDK_VERSION = "0\.2\.0"/,
-  );
-  assert.match(
-    readFileSync(join(dir, "services/api/internal/handlers/browser_sdk.go"), "utf8"),
-    /\/sdk\/browser\/0\.2\.0\/openrum\.min\.js/,
-  );
-  assert.equal(
-    JSON.parse(readFileSync(join(dir, "packages/sourcemap/package.json"), "utf8")).version,
-    "0.2.0",
-  );
-  assert.match(allBump.stdout, /git tag -a browser-v0\.2\.0/);
-  assert.match(allBump.stdout, /git tag -a v0\.2\.0/);
+    const version = manifest[path];
+    if (path !== ".") {
+      assert.equal(
+        JSON.parse(readFileSync(join(root, path, "package.json"), "utf8")).version,
+        version,
+        `${path}/package.json`,
+      );
+    }
+    // The generic updater rewrites the first version on an annotated line, or on each line
+    // between start and end markers. A file without markers would silently keep its old version.
+    for (const { path: file } of pkg["extra-files"] ?? []) {
+      const source = readFileSync(
+        join(root, file.startsWith("/") ? file : join(path, file)),
+        "utf8",
+      );
+      const lines = source.split("\n");
+      let inBlock = false;
+      let annotated = 0;
+      for (const line of lines) {
+        if (/x-release-please-start-version/.test(line)) inBlock = true;
+        else if (/x-release-please-end/.test(line)) inBlock = false;
+        else if (inBlock || /x-release-please-version/.test(line)) {
+          const found = line.match(/\d+\.\d+\.\d+(?:-[\w.]+)?/)?.[0];
+          if (!found) continue;
+          annotated += 1;
+          assert.equal(found, version, `${file}: ${line.trim()}`);
+        }
+      }
+      assert.ok(annotated > 0, `${file} has no x-release-please annotation`);
+    }
+  }
 });
 
-test("release:bump dry-run works on the real repository without modifying files", () => {
-  const result = spawnSync(process.execPath, [bumpScript, "--all", "patch", "--dry-run"], {
-    cwd: root,
-    encoding: "utf8",
-  });
-  assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /Dry run — planned version updates/);
-  assert.match(result.stdout, /deploy\/helm\/openrum\/Chart\.yaml/);
-  assert.match(result.stdout, /deploy\/compose\/\.env\.production\.example/);
-  assert.match(result.stdout, /packages\/browser-sdk\/package\.json/);
-  assert.match(result.stdout, /packages\/sourcemap\/package\.json/);
-  assert.match(result.stdout, /packages\/cli\/package\.json/);
+test("release summaries survive a regenerated release pull request and lead the release", () => {
+  const { "pull-request-header": header } = JSON.parse(
+    readFileSync(join(root, "release-please-config.json"), "utf8"),
+  );
+  const generated = `${header}\n---\n\n\n## [0.3.2](https://example.test) (2026-12-10)\n\n### Bug Fixes\n\n* fix a thing\n\n---\nfooter`;
+  assert.equal(extractSummary(generated), "");
+
+  const summary = "Fixes sign-in.\n\n修复登录问题。";
+  const edited = `${summary}\r\n\r\n${generated.replaceAll("\n", "\r\n")}`;
+  assert.equal(extractSummary(edited), summary);
+
+  // release-please overwrote the description: the saved summary goes back above its header,
+  // once, and a body that still carries it is left alone.
+  const restored = withSummary(generated, summary);
+  assert.equal(extractSummary(restored), summary);
+  assert.ok(restored.endsWith(generated));
+  assert.equal(withSummary(restored, summary), restored);
+  assert.equal(withSummary(generated, ""), generated);
+
+  const notes = "### Bug Fixes\n\n* fix a thing";
+  assert.equal(prependSummary(notes, summary), `${summary}\n\n${notes}`);
+  assert.equal(prependSummary(prependSummary(notes, summary), summary), `${summary}\n\n${notes}`);
+});
+
+test("released tags start their publish workflows with npm packages before the product", () => {
+  const outputs = {
+    paths_released: JSON.stringify([".", "packages/cli", "packages/browser-sdk"]),
+    tag_name: "v0.4.0",
+    prNumber: 70,
+    "packages/cli--tag_name": "cli-v0.2.1",
+    "packages/cli--prNumber": 71,
+    "packages/browser-sdk--tag_name": "browser-v0.3.0",
+    "packages/browser-sdk--prNumber": 72,
+  };
+  assert.deepEqual(releasedTags(outputs), [
+    { tag: "browser-v0.3.0", pr: 72 },
+    { tag: "cli-v0.2.1", pr: 71 },
+    { tag: "v0.4.0", pr: 70 },
+  ]);
+  assert.deepEqual(releasedTags({}), []);
+  assert.equal(workflowFor("v0.4.0"), "release.yml");
+  assert.equal(workflowFor("browser-v0.3.0"), "publish-sdk.yml");
+  assert.equal(workflowFor("sourcemap-v0.2.1"), "publish-tools.yml");
+  assert.equal(workflowFor("cli-v0.2.1"), "publish-tools.yml");
 });
 
 test("deploy/compose/init.sh validates POSIX syntax and generates chmod 600 production env files", () => {

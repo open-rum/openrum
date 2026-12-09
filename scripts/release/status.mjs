@@ -132,14 +132,12 @@ async function main() {
     }
   }
 
-  const bumpArgs = results
-    .filter((item) => item.state === "changes")
-    .map((item) => `--${item.id} ${item.suggestedVersion}`);
-
   console.log("");
-  if (bumpArgs.length > 0) {
-    console.log("Suggested next step:");
-    console.log(`  pnpm release:bump ${bumpArgs.join(" ")}`);
+  if (results.some((item) => item.state === "changes")) {
+    console.log(
+      "Next step: review the release pull requests that release-please keeps open on GitHub.",
+    );
+    console.log("  gh pr list --label 'autorelease: pending'");
   } else if (results.some((item) => item.state === "pending-tag")) {
     console.log("Some targets have bumped manifests waiting for a release tag.");
   } else {
