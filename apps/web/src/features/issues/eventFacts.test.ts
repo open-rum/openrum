@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EventDetail } from "@/lib/api/issues";
-import { eventFacts, formatRelativeOffset } from "./eventFacts";
+import { eventFacts, formatRelativeOffset, repeatLabel } from "./eventFacts";
 
 describe("formatRelativeOffset", () => {
   const errorAt = "2026-12-03T10:00:00.000Z";
@@ -51,5 +51,13 @@ describe("eventFacts", () => {
     expect(facts["设备"]).toBe("手机 / Mobile");
     expect(facts["国家 / 地区"]).toContain("中国");
     expect(facts["浏览器"]).toBe("Chrome 131");
+  });
+});
+
+describe("repeatLabel", () => {
+  it("labels only events that stand for more than one occurrence", () => {
+    expect(repeatLabel(undefined)).toBeUndefined();
+    expect(repeatLabel(1)).toBeUndefined();
+    expect(repeatLabel(1200)).toBe("重复 1,200 次");
   });
 });

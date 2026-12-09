@@ -149,6 +149,8 @@ export const eventDetailSchema = z.object({
   fingerprint: z.string(),
   fingerprintVersion: z.number().int().positive(),
   handled: z.boolean(),
+  /** Occurrences the event stands for; absent from servers that predate the field. */
+  repeatCount: z.number().int().positive().optional(),
   breadcrumbs: z.array(z.string()),
   ingestFlags: z.array(z.string()),
   availability: z.object({

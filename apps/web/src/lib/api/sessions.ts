@@ -95,6 +95,7 @@ export const sessionTimelineEventSchema = z.object({
   errorType: z.string().optional(),
   errorMessage: z.string().optional(),
   errorMechanism: z.string().optional(),
+  repeatCount: z.number().int().positive().optional(),
   fingerprint: z.string().optional(),
   handled: z.boolean().optional(),
   apiMethod: z.string().optional(),

@@ -71,7 +71,7 @@ import { listMembers, listOrganizations, listProjects, type Project } from "@/li
 import { sessionEventHref } from "@/lib/api/sessions";
 import { culpritFrame } from "./displayFrames";
 import { EventBreadcrumbs, EventRelatedApis, FactGrid } from "./EventContext";
-import { eventFacts } from "./eventFacts";
+import { eventFacts, repeatLabel } from "./eventFacts";
 import {
   BrowserBrandIcon,
   DeviceTypeIcon,
@@ -925,6 +925,11 @@ function EventNavigation({
               <time dateTime={event.timestamp} title={formatAbsoluteTime(event.timestamp)}>
                 {formatRelativeTime(event.timestamp)}
               </time>
+              {repeatLabel(event.repeatCount) ? (
+                <Badge variant="secondary" title="该事件汇总了合并窗口内同一错误的重复发生">
+                  {repeatLabel(event.repeatCount)}
+                </Badge>
+              ) : null}
               {position >= 0 && pageSize > 1 ? (
                 <span className="issue-event-bar__count">
                   {isLatest ? "最新事件 · " : ""}本页第 {position + 1} / {pageSize} 个
@@ -1258,6 +1263,7 @@ function SamplesPanel({
                     <Badge variant={item.handled ? "outline" : "destructive"}>
                       {item.handled ? "已捕获" : "未捕获"}
                     </Badge>
+                    <small>{repeatLabel(item.repeatCount)}</small>
                   </span>
                 </button>
               </SheetClose>
