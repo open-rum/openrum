@@ -1,0 +1,341 @@
+#!/usr/bin/env bash
+# Exercise the released script entry points with a Docker CLI fixture. Archives
+# and checksums are real; these tests do not start containers or need a daemon.
+set -euo pipefail
+
+docker_fixture() {
+  local files="" mode=caddy name mount owner="" arg
+  case "$1" in
+    ps)
+      printf '%s\n' "$LABELS"
+      ;;
+    compose)
+      shift
+      while (($#)); do
+        case "$1" in
+          -p | --env-file | --profile) shift 2 ;;
+          -f)
+            files+="${2}"$'\n'
+            [[ $2 != */production.external-proxy.yml ]] || mode=external
+            shift 2
+            ;;
+          *) break ;;
+        esac
+      done
+      if [[ $* == 'config --environment' ]]; then
+        printf 'COMPOSE_PROJECT_NAME=fixture\nOPENRUM_IMAGE=fixture/image:1\n'
+        return
+      fi
+      [[ $files == "$EXPECTED_FILES" ]] || {
+        echo "Unexpected -f list: $files" >&2
+        return 1
+      }
+      printf 'compose %s\n' "$*" >>"$trace"
+      case "$*" in
+        'config --services')
+          printf 'openrum\nkafka\n'
+          if [[ $mode == caddy ]]; then echo edge; fi
+          ;;
+        config)
+          echo 'volumes:'
+          for name in postgres-data clickhouse-data clickhouse-logs kafka-data redis-data caddy-data caddy-config; do
+            printf '  %s:\n    name: "engine_%s"\n' "$name" "$name"
+          done
+          ;;
+        'exec -T kafka '*kafka-configs.sh*) printf '  log.dirs=%s sensitive=false synonyms={}\n' "$KAFKA_DIR" ;;
+        'exec -T kafka '*kafka-get-offsets.sh*) printf '%s\n' "$OFFSETS" ;;
+        'ps -q kafka') echo broker-id ;;
+        'ps -aq') printf '%s' "$EXISTING_CONTAINER" ;;
+        stop | 'up -d --wait') ;;
+        *)
+          echo "Unexpected compose command: $*" >&2
+          return 1
+          ;;
+      esac
+      ;;
+    volume)
+      name=${!#}
+      printf 'volume %s %s\n' "$2" "$name" >>"$trace"
+      case "$2" in
+        inspect)
+          [[ -f $work/engine/$name ]] || return 1
+          if [[ $3 == --format ]]; then cat "$work/engine/$name"; fi
+          ;;
+        create)
+          for arg in "$@"; do
+            if [[ $arg == net.openrum.restore=* ]]; then owner=${arg#*=}; fi
+          done
+          if [[ $name == "$RACE_VOLUME" ]]; then owner=another-restore; fi
+          if [[ ! -e $work/engine/$name ]]; then printf '%s' "$owner" >"$work/engine/$name"; fi
+          ;;
+        rm) rm "$work/engine/$name" ;;
+        *) return 1 ;;
+      esac
+      ;;
+    inspect) printf '%s\n' "$KAFKA_VOLUME" ;;
+    pull) ;;
+    run)
+      shift
+      while [[ $1 != --mount ]]; do shift; done
+      mount=${2#*src=engine_}
+      name=${mount%%,*}
+      printf 'archive %s\n' "$name" >>"$trace"
+      [[ $name != "$FAIL_ARCHIVE" ]] || return 1
+      if [[ $2 == *,readonly ]]; then
+        tar -czf - -C "$work/source/$name" .
+      else
+        mkdir -p "$work/restored/$name"
+        tar -xzf - -C "$work/restored/$name"
+      fi
+      ;;
+    *)
+      echo "Unexpected docker command: $*" >&2
+      return 1
+      ;;
+  esac
+}
+
+if [[ ${0##*/} == docker ]]; then
+  docker_fixture "$@"
+  exit
+fi
+
+test_dir=$(cd "$(dirname "$0")" && pwd)
+sandbox=$(mktemp -d)
+trap 'rm -rf -- "$sandbox"' EXIT
+mkdir "$sandbox/bin"
+ln -s "$test_dir/compose-backup.test.sh" "$sandbox/bin/docker"
+export PATH="$sandbox/bin:$PATH"
+export LABELS EXPECTED_FILES KAFKA_DIR KAFKA_VOLUME OFFSETS EXISTING_CONTAINER FAIL_ARCHIVE work trace
+export RACE_VOLUME
+unset COMPOSE_PROJECT_NAME
+required=(postgres-data clickhouse-data clickhouse-logs kafka-data redis-data)
+
+setup_case() {
+  work=$(mktemp -d "$sandbox/case.XXXXXX")
+  bundle="$work/bundle with spaces"
+  mkdir -p "$work/engine" "$bundle"
+  cp "$test_dir"/../../deploy/compose/{backup,restore}-production.sh "$bundle/"
+  base="$bundle/production.compose.yml"
+  external="$bundle/production.external-proxy.yml"
+  custom="$bundle/local override.yml"
+  touch "$base" "$external" "$custom"
+  printf 'OPENRUM_PROXY=caddy\n' >"$bundle/.env.production"
+  # Any attempt to source the env file fails this test.
+  printf 'touch "%s"\n' "$work/env-was-sourced" >>"$bundle/.env.production"
+  LABELS=""
+  expected_files "$base"
+  KAFKA_DIR=/var/lib/kafka/data
+  KAFKA_VOLUME=engine_kafka-data
+  OFFSETS=$'rum-events-v1:0:19\nrum-events-v1:1:0\nrum-events-v1.dlq:0:2'
+  EXISTING_CONTAINER=""
+  FAIL_ARCHIVE=""
+  RACE_VOLUME=""
+  trace="$work/commands"
+  : >"$trace"
+  archive="$work/snapshot"
+  for name in "${required[@]}" caddy-data caddy-config; do
+    mkdir -p "$work/source/$name"
+    touch "$work/engine/engine_$name"
+  done
+  kafka="$work/source/kafka-data"
+  mkdir "$kafka/__cluster_metadata-0" "$kafka/rum-events-v1-10"
+  touch "$kafka/meta.properties" "$work/source/postgres-data/sentinel"
+}
+
+expected_files() {
+  EXPECTED_FILES=""
+  local file
+  for file in "$@"; do EXPECTED_FILES+="$file"$'\n'; done
+}
+
+backup() { bash "$bundle/backup-production.sh" "$@" "$archive"; }
+restore() { bash "$bundle/restore-production.sh" "$@" "$archive"; }
+fresh_target() { rm -f "$work/engine/"*; }
+fail() {
+  echo "$*" >&2
+  exit 1
+}
+expect_failure() {
+  local message=$1
+  shift
+  if "$@" >"$work/output" 2>&1; then fail "Expected failure: $*"; fi
+  [[ -z $message ]] || grep -Fq -- "$message" "$work/output" || {
+    cat "$work/output" >&2
+    fail "Missing diagnostic: $message"
+  }
+}
+before_stop() {
+  if grep -Fxq 'compose stop' "$trace"; then fail "Stopped before preflight completed"; fi
+  [[ ! -e $archive ]] || fail "Incomplete backup directory survived"
+}
+checksums() { (cd "$archive" && sha256sum -c SHA256SUMS >/dev/null); }
+
+labels_and_manifest() {
+  sed -i.bak 's/=caddy/=external/' "$bundle/.env.production"
+  LABELS="$base,$external,$custom"
+  expected_files "$base" "$external" "$custom"
+  backup
+  checksums
+  [[ -n $(find "$archive/MANIFEST" -perm 0600) && ! -e $archive/caddy-data.tgz ]]
+  [[ ! -e $work/env-was-sourced ]]
+  grep -Fx 'OPENRUM_PROXY=external' "$archive/MANIFEST"
+  grep -Fx 'OPENRUM_IMAGE=fixture/image:1' "$archive/MANIFEST"
+  grep -Fx "VOLUMES=${required[*]}" "$archive/MANIFEST"
+  grep -Eq '^BACKUP_TIME=[[:digit:]-]+T[[:digit:]:]+Z$' "$archive/MANIFEST"
+  diff -u <(printf '%s\n' "${base##*/}" "${external##*/}" "${custom##*/}") \
+    <(sed -n 's/^COMPOSE_FILE=//p' "$archive/MANIFEST")
+  diff -u <(printf '%s\n' "$OFFSETS") <(sed -n 's/^KAFKA_END_OFFSET=//p' "$archive/MANIFEST")
+  grep -Fx 'compose stop' "$trace"
+  grep -Fx 'compose up -d --wait' "$trace"
+  grep -Eq '  (\./)?MANIFEST$' "$archive/SHA256SUMS"
+  fresh_target
+  LABELS=""
+  : >"$bundle/.env.production"
+  mv "$custom" "$work/renamed.yml"
+  expect_failure 'Repeat --compose-file' restore
+  expected_files "$base" "$external" "$work/renamed.yml"
+  restore --compose-file "$base" --compose-file "$external" --compose-file "$work/renamed.yml"
+  fresh_target
+  mv "$work/renamed.yml" "$custom"
+  expected_files "$base" "$external" "$custom"
+  EXISTING_CONTAINER=stopped-container
+  expect_failure 'containers already exist' restore
+  EXISTING_CONTAINER=""
+  restore >"$work/start"
+  grep -Fq "$(printf '%q' "$custom") up -d --wait" "$work/start"
+  [[ -f $work/restored/postgres-data/sentinel && ! -e $work/engine/engine_caddy-data ]]
+}
+
+confirm_mode_change() {
+  backup
+  [[ -f $archive/caddy-config.tgz && -f $archive/caddy-data.tgz ]]
+  fresh_target
+  printf 'OPENRUM_PROXY=external\n' >"$bundle/.env.production"
+  expected_files "$base" "$external"
+  expect_failure 'Pass --proxy external' restore
+  [[ -z $(ls -A "$work/engine") ]]
+  restore --proxy external
+  [[ -f $work/engine/engine_caddy-config && -f $work/engine/engine_caddy-data ]]
+}
+
+refuse_ambiguous_inputs() {
+  expect_failure 'Usage:' backup --proxy invalid
+  expect_failure 'Usage:' bash "$bundle/restore-production.sh" --compose-file
+  expect_failure 'Usage:' restore --allow-ephemeral-kafka
+  expect_failure 'Usage:' backup --proxy caddy --proxy external
+  LABELS="$base,$external"
+  expected_files "$base" "$external"
+  expect_failure 'proxy setting is caddy' backup
+  before_stop
+  LABELS="$base"$'\n'"$custom"
+  expect_failure 'Ambiguous Compose file labels' backup
+  LABELS=""
+  : >"$bundle/.env.production"
+  expect_failure 'Cannot determine Compose files' backup
+  before_stop
+  # Explicit files take priority over both saved settings.
+  LABELS="$base"
+  printf 'OPENRUM_PROXY=caddy\n' >"$bundle/.env.production"
+  expected_files "$base" "$external" "$custom"
+  backup --compose-file "$base" --compose-file "$external" --compose-file "$custom"
+  [[ ! -e $archive/caddy-config.tgz ]]
+}
+
+backup_preflight() {
+  rm "$work/engine/engine_redis-data"
+  expect_failure '' backup
+  before_stop
+  touch "$work/engine/engine_redis-data"
+  KAFKA_VOLUME=old_kafka_volume
+  expect_failure 'does not mount' backup
+  before_stop
+  KAFKA_VOLUME=engine_kafka-data
+  KAFKA_DIR=/tmp/kraft-combined-logs
+  expect_failure 'Migrate the backlog' backup
+  before_stop
+  OFFSETS=""
+  expect_failure 'partition end offset' backup --allow-ephemeral-kafka
+  before_stop
+  OFFSETS=rum-events-v1:0:21
+  backup --allow-ephemeral-kafka >"$work/output" 2>&1
+  grep -Fq 'backlog will be lost' "$work/output"
+}
+
+reject_incomplete_archives() {
+  local entry
+  for entry in meta.properties __cluster_metadata-0 rum-events-v1-10; do
+    mv "$kafka/$entry" "$kafka/$entry.bak"
+    : >"$trace"
+    expect_failure 'Invalid kafka-data.tgz' backup --allow-ephemeral-kafka
+    grep -Fxq 'compose up -d --wait' "$trace"
+    [[ ! -e $archive ]]
+    mv "$kafka/$entry.bak" "$kafka/$entry"
+  done
+  FAIL_ARCHIVE=clickhouse-data
+  : >"$trace"
+  expect_failure '' backup
+  grep -Fxq 'compose stop' "$trace"
+  grep -Fxq 'compose up -d --wait' "$trace"
+  [[ ! -e $archive ]]
+}
+
+legacy_restore() {
+  : >"$bundle/.env.production"
+  expected_files "$base" "$external"
+  mkdir "$archive"
+  rm "$kafka/meta.properties"
+  for name in "${required[@]}"; do
+    tar -czf "$archive/$name.tgz" -C "$work/source/$name" .
+  done
+  (cd "$archive" && sha256sum ./*.tgz >SHA256SUMS)
+  fresh_target
+  rm "$archive/redis-data.tgz"
+  (cd "$archive" && sha256sum ./*.tgz >SHA256SUMS)
+  expect_failure 'Missing required volume redis-data' restore
+  tar -czf "$archive/redis-data.tgz" -C "$work/source/redis-data" .
+  (cd "$archive" && sha256sum ./*.tgz >SHA256SUMS)
+  restore >"$work/output" 2>&1
+  grep -Fq 'contains no Kafka backlog' "$work/output"
+  [[ -f $work/engine/engine_kafka-data && ! -e $work/engine/engine_caddy-config ]]
+  fresh_target
+  for name in caddy-data caddy-config; do tar -czf "$archive/$name.tgz" -C "$work/source/$name" .; done
+  (cd "$archive" && sha256sum ./*.tgz >SHA256SUMS)
+  expected_files "$base"
+  restore >"$work/output" 2>&1
+  [[ -f $work/engine/engine_caddy-data && -f $work/engine/engine_caddy-config ]]
+}
+
+protect_restore_target() {
+  backup
+  fresh_target
+  touch "$work/engine/engine_redis-data"
+  expect_failure 'already exists' restore
+  [[ ! -e $work/engine/engine_postgres-data ]]
+  fresh_target
+  FAIL_ARCHIVE=redis-data
+  expect_failure '' restore
+  [[ -z $(ls -A "$work/engine") ]] || fail "Failed restore left partial volumes"
+  FAIL_ARCHIVE=""
+  RACE_VOLUME=engine_clickhouse-data
+  expect_failure 'created by another process' restore
+  [[ $(cat "$work/engine/$RACE_VOLUME") == another-restore && ! -e $work/engine/engine_postgres-data ]]
+  RACE_VOLUME=""
+  fresh_target
+  cp "$archive/SHA256SUMS" "$work/sums"
+  sed '/MANIFEST$/d' "$work/sums" >"$archive/SHA256SUMS"
+  expect_failure 'checksum for MANIFEST' restore
+  sed '/postgres-data\.tgz$/d' "$work/sums" >"$archive/SHA256SUMS"
+  expect_failure 'checksum for postgres-data.tgz' restore
+  cp "$work/sums" "$archive/SHA256SUMS"
+  echo 'tamper' >>"$archive/MANIFEST"
+  expect_failure 'MANIFEST' restore
+  [[ -z $(ls -A "$work/engine") ]]
+}
+
+for scenario in labels_and_manifest confirm_mode_change refuse_ambiguous_inputs backup_preflight \
+  reject_incomplete_archives legacy_restore protect_restore_target; do
+  setup_case
+  "$scenario"
+  echo "Passed $scenario"
+done

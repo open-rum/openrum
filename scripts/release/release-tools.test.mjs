@@ -267,6 +267,7 @@ test("deploy/compose/init.sh validates POSIX syntax and generates chmod 600 prod
         }),
     );
     assert.equal(entries.OPENRUM_DOMAIN, "rum.example.com");
+    assert.equal(entries.OPENRUM_PROXY, "caddy");
     assert.match(entries.OPENRUM_IMAGE, /^ghcr\.io\/open-rum\/openrum:/);
     assert.match(entries.POSTGRES_PASSWORD, /^[0-9a-f]{48}$/);
     assert.match(entries.CLICKHOUSE_PASSWORD, /^[0-9a-f]{48}$/);
@@ -301,6 +302,7 @@ test("deploy/compose/init.sh validates POSIX syntax and generates chmod 600 prod
     assert.equal(external.status, 0, external.stderr);
     assert.match(external.stdout, /production\.external-proxy\.yml/);
     const updated = readFileSync(outFile, "utf8");
+    assert.match(updated, /^OPENRUM_PROXY=external$/m);
     assert.match(updated, /^OPENRUM_HTTP_PORT=8090$/m);
     assert.match(updated, /^INGEST_TRUSTED_PROXIES=127\.0\.0\.1,10\.0\.0\.0\/8$/m);
 
@@ -314,6 +316,22 @@ test("deploy/compose/init.sh validates POSIX syntax and generates chmod 600 prod
   } finally {
     rmSync(workDir, { recursive: true, force: true });
   }
+});
+
+test("both single-host brokers store their KRaft logs on the Kafka data volume", () => {
+  for (const name of ["docker-compose.yml", "production.compose.yml"]) {
+    const yaml = readFileSync(join(root, "deploy/compose", name), "utf8");
+    const kafka = yaml.match(/^  kafka:\n([\s\S]+?)(?=^  \S|^\S)/m)?.[1];
+    assert.ok(kafka, `missing kafka service in ${name}`);
+    const target = kafka.match(/kafka-data:([^\s,\]]+)/)?.[1];
+    assert.equal(target, "/var/lib/kafka/data");
+    assert.equal(kafka.match(/^      KAFKA_LOG_DIRS: (.+)$/m)?.[1], target);
+    assert.match(kafka, /^      CLUSTER_ID: 5L6g3nShT-eMCtK--X86sw$/m);
+  }
+});
+
+test("production backup and restore script scenarios", () => {
+  execFileSync("bash", [join(root, "scripts/release/compose-backup.test.sh")]);
 });
 
 test("packageComposeBundle creates a standalone tarball without source files", async () => {
