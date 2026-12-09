@@ -76,7 +76,17 @@ OpenRUM 在 `https://<你的 OpenRUM 地址>/mcp` 提供远程 [Model Context Pr
 | `run_funnel`           | 2–5 个有序步骤的逐步转化                                         |
 | `get_journeys`         | 会话开始阶段最常见的路径                                         |
 
-时间使用 UTC 的 RFC 3339 格式，多数工具默认最近 24 小时。查询原始事件或明细的工具（`search_issues`、`get_issue`、`list_issue_events`、`search_logs`、`list_sessions`、`list_failed_requests`、`run_funnel` 与 `get_journeys`）单次最长 7 天，`get_session` 最长 24 小时；如需查看最长 30 天的预聚合趋势，请使用 `query_metrics`。列表每次最多返回 100 条，并通过游标或页码翻页。堆栈只保留最内层 20 帧，面包屑只保留最近 20 条，以控制单个事件占用的上下文。
+时间使用 UTC 的 RFC 3339 格式，多数工具默认查询最近 24 小时。
+
+## 限流与查询护栏
+
+为避免 AI Agent 的突发或大跨度查询拖垮 ClickHouse 或影响控制台，`/mcp` 默认启用以下保护：
+
+- **按令牌频率限流：** 默认每个个人访问令牌每分钟最多 **60 次**请求，通过 Redis 在所有 API 副本间共享计数（环境变量 `OPENRUM_MCP_RATE_LIMIT_PER_MINUTE`，Helm：`config.mcpRateLimitPerMinute`，设为 `0` 关闭）；超限返回 HTTP `429` 与 `Retry-After`。
+- **按令牌并发上限：** 默认每个个人访问令牌同时最多 **4 个**在途请求（环境变量 `OPENRUM_MCP_MAX_CONCURRENCY`，Helm：`config.mcpMaxConcurrency`，设为 `0` 关闭）；超限立即返回 HTTP `429` 与 `Retry-After`。
+- **时间窗上限：** 多数工具默认最近 24 小时；查询原始事件或明细的工具（`search_issues`、`get_issue`、`list_issue_events`、`search_logs`、`list_sessions`、`list_failed_requests`、`run_funnel` 与 `get_journeys`）单次最长 **7 天**，`get_session` 最长 **24 小时**；如需查看最长 **30 天**的预聚合趋势，请使用 `query_metrics`。
+- **查询超时与预算拦截：** 工具查询默认超时 **10 秒**（`list_environments` 为 5 秒）。`query_metrics`、`run_funnel` 与 `get_journeys` 同时启用扫描预算与基数预算拦截，超出预算时直接拒绝并提示缩短时间范围、增加筛选条件（如 `environment`、`release`、`route`）或改用内置维度。
+- **分页与载荷裁剪：** 列表每次最多返回 **100 条**，通过游标或页码翻页；错误事件堆栈只保留最内层 **20 帧**（未映射原始堆栈截断至 4 KB）、面包屑保留最近 **20 条**、关联 API 请求最多 **10 条**，以控制单条事件占用的上下文。
 
 ## 提问示例
 

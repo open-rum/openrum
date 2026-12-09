@@ -91,13 +91,34 @@ the AI tool, so every answer can be traced back to the data it read.
 | `run_funnel`           | Step-by-step conversion for 2–5 ordered steps                                                                |
 | `get_journeys`         | The most common paths at the start of sessions                                                               |
 
-Times are RFC 3339 in UTC and most tools default to the last 24 hours. Tools that query raw
-events or details (`search_issues`, `get_issue`, `list_issue_events`, `search_logs`,
-`list_sessions`, `list_failed_requests`, `run_funnel` and `get_journeys`) allow at most 7 days
-per call, and `get_session` allows at most 24 hours; use `query_metrics` for pre-aggregated
-trends up to 30 days. Lists return at most 100 items per call and page with a cursor or page
-number. Stacks are cut to their innermost 20 frames and breadcrumbs to the latest 20, so one
-event fits comfortably in the tool's context.
+Times are RFC 3339 in UTC and most tools default to the last 24 hours.
+
+## Limits and guardrails
+
+To keep agent bursts from overloading ClickHouse or the Console API, `/mcp` enforces these
+bounds:
+
+- **Per-token rate limit:** 60 requests per minute per personal access token by default,
+  counted in Redis across API replicas (`OPENRUM_MCP_RATE_LIMIT_PER_MINUTE`, Helm:
+  `config.mcpRateLimitPerMinute`; set `0` to disable). Excess requests receive HTTP `429` with
+  `Retry-After`.
+- **Per-token concurrency:** 4 simultaneous in-flight requests per personal access token by
+  default (`OPENRUM_MCP_MAX_CONCURRENCY`, Helm: `config.mcpMaxConcurrency`; set `0` to
+  disable). Excess concurrent requests are rejected immediately with HTTP `429` and
+  `Retry-After`.
+- **Time windows:** Most tools default to the last 24 hours. Tools that query raw events or
+  details (`search_issues`, `get_issue`, `list_issue_events`, `search_logs`, `list_sessions`,
+  `list_failed_requests`, `run_funnel` and `get_journeys`) allow at most **7 days** per call,
+  and `get_session` allows at most **24 hours**. Use `query_metrics` for pre-aggregated trends
+  up to **30 days**.
+- **Query timeout and scan budgets:** Tool queries time out after **10 seconds** (5 seconds
+  for `list_environments`). `query_metrics`, `run_funnel` and `get_journeys` also enforce scan
+  and cardinality budgets and refuse overly expensive queries, asking the client to shorten
+  the range, add filters (`environment`, `release`, `route`) or use a built-in dimension.
+- **Paging and payload trimming:** Lists return at most 100 items per call and page with a
+  cursor or page number. Stacks are cut to their innermost 20 frames (unmapped raw stacks to
+  4 KB), breadcrumbs to the latest 20 and related API requests to 10, so one event fits
+  comfortably in the tool's context.
 
 ## Example questions
 
