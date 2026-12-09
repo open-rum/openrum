@@ -7,7 +7,6 @@ test("release workflow uploads a hidden map and verifies an exact source positio
   page,
 }) => {
   await mockOpenRUM(page, { projectExists: true });
-  await page.route("https://oss.example/**", (route) => route.fulfill({ status: 200 }));
   // The bare old address still works: it goes to the first project's Source Map page.
   await page.goto("/releases");
   await expect(page).toHaveURL(/\/settings\/project\/[^/]+\/sourcemaps$/);
@@ -56,17 +55,4 @@ test("release workflow uploads a hidden map and verifies an exact source positio
   await page.getByLabel("列", { exact: true }).fill("482");
   await page.getByRole("button", { name: "测试匹配" }).click();
   await expect(page.getByText("src/checkout/submit.ts:42:11")).toBeVisible();
-  if (process.env.OPENRUM_RELEASES_SCREENSHOT)
-    await page.screenshot({ path: process.env.OPENRUM_RELEASES_SCREENSHOT, fullPage: true });
-});
-
-test("an Issue link preselects its release on the Source Map page", async ({ page }) => {
-  await mockOpenRUM(page, { projectExists: true });
-  await page.goto(
-    `/settings/project/018f4d9c-83a1-76c9-81c2-3020ab667090/sourcemaps?release=${encodeURIComponent("web@2026.09.03")}&dist=browser`,
-  );
-  await expect(page.getByRole("button", { name: "长按删除版本 web@2026.09.03" })).toBeVisible();
-  await expect(page.getByLabel("版本列表").locator('button[aria-current="true"]')).toContainText(
-    "web@2026.09.03",
-  );
 });

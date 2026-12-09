@@ -534,7 +534,7 @@ Instance 的主机名如果以常见的追踪类词开头（`rum.`、`analytics.
 
 ### 可靠性与测试
 
-SDK 的上报和数据质量行为由单元测试和 Playwright 测试覆盖。Playwright 测试用真实浏览器运行，页面与 Ingest 位于不同站点。每个场景都会检查没有任何 Event 被 Ingest 收到两次，包括下次访问时补发的 Event。
+SDK 的上报和数据质量行为由单元测试覆盖。页面离开时的上报另有 Playwright 测试：用真实浏览器运行，页面与 Ingest 位于不同站点，每个场景都会检查没有任何 Event 被 Ingest 收到两次，包括下次访问时补发的 Event。
 
 | 场景 | 结果 |
 | --- | --- |
@@ -567,7 +567,7 @@ SDK 的上报和数据质量行为由单元测试和 Playwright 测试覆盖。P
 ```sh
 pnpm --filter @openrum/browser test
 pnpm exec playwright install chromium
-pnpm exec playwright test tests/e2e/browser-sdk-delivery.spec.ts tests/e2e/browser-sdk-data-quality.spec.ts
+pnpm exec playwright test tests/e2e/browser-sdk-delivery.spec.ts
 ```
 
-单元测试位于 `packages/browser-sdk/test/`（`transport.test.ts` 覆盖队列与上报，另有 `errorLimits.test.ts`、`sampling.test.ts`、`page.test.ts`、`react.test.ts`、`vue.test.ts`、`frameworkErrors.test.ts`）。仓库的 Playwright 配置只运行 Chromium；如需在 WebKit 中运行这两个 SDK 测试，先安装 WebKit，并在本地添加一个 WebKit project。
+单元测试位于 `packages/browser-sdk/test/`（`transport.test.ts` 覆盖队列与上报，另有 `errorLimits.test.ts`、`sampling.test.ts`、`page.test.ts`、`react.test.ts`、`vue.test.ts`、`frameworkErrors.test.ts`）。仓库的 Playwright 配置只运行 Chromium；如需在 WebKit 中运行上报测试，先安装 WebKit，并在本地添加一个 WebKit project。

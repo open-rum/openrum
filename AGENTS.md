@@ -75,6 +75,8 @@ Before bumping versions, preparing a release, pushing release tags, or writing P
 
 Do not add Playwright end-to-end tests (`tests/e2e`) unless the user explicitly asks for them. Existing e2e specs stay as they are unless the user asks to change them.
 
+Do not run Playwright e2e tests (`pnpm run test:e2e`, locally or by triggering CI) unless the user explicitly asks. Verify changes with unit, component and integration tests and the build and type checks instead. The CI e2e job stays opt-in (the `run-e2e` label or a manual run).
+
 Write unit, component and integration tests for real regression risk, not as a mirror of JSX:
 
 - **Test**: pure logic and edge cases (parsing, formatting, URL/query building, validation, state machines), permission/security/privacy boundaries, cross-layer contracts and failure recovery, and regression tests for real bugs.

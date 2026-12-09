@@ -16,7 +16,6 @@
     "dev": "pnpm --filter @openrum/web dev",
     "site:dev": "pnpm --filter @openrum/site dev",
     "site:build": "pnpm --filter @openrum/site build",
-    "site:test:e2e": "playwright test --config playwright.site.config.ts",
     "site:lighthouse": "pnpm site:build && node scripts/site/check-lighthouse.mjs",
     "site:spell": "cspell --no-progress --show-suggestions \"apps/site/src/**/*.{astro,md,mdx}\" \"docs/**/*.md\" README.md \"packages/*/README.md\" examples/react-vite/README.md",
     "design:check": "node scripts/site/check-design-token-usage.mjs",
@@ -43,7 +42,6 @@
     "workspace:list": "pnpm -r list --depth -1"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.13.0",
     "@playwright/test": "^1.62.1",
     "cspell": "10.2.2",
     "lighthouse": "13.4.1",

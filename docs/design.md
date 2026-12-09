@@ -387,9 +387,8 @@ anchor-shaped primary button inherited body text instead of
 `--ds-primary-foreground`. In light mode that still passed, which is why it
 shipped; in dark mode it painted near-white text on the lemon-green fill at
 1.12:1. The rule is now `a:not(.ui-button)`, which leaves buttons to the
-layered rule rather than fighting it with a counter-override. The dark theme is
-covered by its own Axe assertion in `tests/e2e/public-site.spec.ts`, because the
-rest of the accessibility suite only ever loaded the light theme.
+layered rule rather than fighting it with a counter-override. Check the dark
+theme's contrast on its own: a light-theme pass says nothing about it.
 
 Any new global element rule in `global.css` carries the same hazard.
 

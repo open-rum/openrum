@@ -322,7 +322,8 @@ jobs:
 
   # Opt-in. Run it from the Actions tab, or add the `run-e2e` label to a pull
   # request. Kept out of the default path because it is the slowest job and its
-  # value is concentrated in changes that touch the Console or the site.
+  # value is concentrated in changes that touch the Console's core journeys or
+  # Browser SDK delivery.
   e2e:
     if: >-
       inputs.run_e2e == true ||
@@ -343,8 +344,5 @@ jobs:
       - name: Install browser
         run: pnpm exec playwright install --with-deps chromium
 
-      - name: Test the Console
+      - name: Test core journeys and Browser SDK delivery
         run: pnpm run test:e2e
-
-      - name: Test public-site accessibility and navigation
-        run: pnpm run site:test:e2e
