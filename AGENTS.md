@@ -22,6 +22,11 @@ in the same change. Chinese internal links use `/zh/docs/`; English links use
 never internal branch names such as `main`. The site content tests enforce path
 parity, localized links, and this public-version boundary.
 
+After changing the public site (`apps/site`, or the `docs/` sources it syncs), run
+`pnpm run site:check` before committing and fix every new warning or hint it reports.
+`astro check` fails on hints, and the build fails on any `[WARN]` line that
+`scripts/site/build-without-warnings.mjs` does not explicitly allow.
+
 ### Console UI
 
 The Console (`apps/web`) uses daisyUI 5. Before changing any Console component, page style,

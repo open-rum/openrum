@@ -1,3 +1,8 @@
+/* The layouts import this file on its own, so Tailwind compiles it as a separate root.
+   `@reference` lets Tailwind consume the theme block below instead of passing an
+   unknown at-rule through to the minifier, without emitting a second copy of Tailwind. */
+@reference "tailwindcss";
+
 @theme inline {
   --color-background: var(--ds-surface);
   --color-foreground: var(--ds-text);
