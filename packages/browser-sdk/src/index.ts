@@ -12,6 +12,7 @@ export {
   type ClientOptions,
   type Environment,
   type EventInput,
+  type ErrorCaptureInput,
   type EventSink,
   type Integration,
 } from "./client.ts";

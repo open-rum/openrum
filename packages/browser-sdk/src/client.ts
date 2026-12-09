@@ -11,6 +11,7 @@ import {
 import { sanitizeAttribute, sanitizeUserID } from "./privacy/scrub.ts";
 import { createLogger, sanitizeLog, type LogInput } from "./logs.ts";
 import { consoleLoggingIntegration, type ConsoleLogLevel } from "./integrations/console.ts";
+import { describeError } from "./integrations/errors.ts";
 import {
   deterministicFraction,
   eventPriority,
@@ -89,6 +90,15 @@ export function resolveClientOptions(options: ClientOptions): ResolvedClientOpti
   return { ...options, ...parseOpenRUMDSN(options.dsn) };
 }
 
+export interface ErrorCaptureInput {
+  /** Where the error was caught, such as `react.error_boundary`. At most 64 characters. */
+  mechanism: string;
+  /** True when the application recovered, for example by rendering a fallback. */
+  handled: boolean;
+  /** Sent with this error only, after the Session's own breadcrumbs. */
+  breadcrumb?: BreadcrumbInput;
+}
+
 export interface CapturedEvent {
   context: EventContext;
   event: EventV1;
@@ -150,6 +160,7 @@ export class OpenRUMClient {
   #capture: CompiledCapture | undefined;
   readonly #teardowns: Array<() => void> = [];
   readonly #breadcrumbs: Breadcrumb[] = [];
+  readonly #claimedErrors = new WeakSet<object>();
   #state: "running" | "closing" | "closed" = "running";
   #capturingLog = false;
   readonly logger = createLogger((log) => this.capture({ type: "log", ...log }));
@@ -271,6 +282,40 @@ export class OpenRUMClient {
       if (!breadcrumb) return;
       this.#breadcrumbs.push(breadcrumb);
       if (this.#breadcrumbs.length > 50) this.#breadcrumbs.shift();
+    });
+  }
+
+  /**
+   * Marks a thrown object as reported. False when it already was: a framework
+   * hook and the window listener can both see one throw, and only the first
+   * reports it. Primitives cannot be marked; their repeats fold by error key.
+   */
+  claimError(value: unknown): boolean {
+    if (!value || (typeof value !== "object" && typeof value !== "function")) return true;
+    if (this.#claimedErrors.has(value)) return false;
+    this.#claimedErrors.add(value);
+    return true;
+  }
+
+  /**
+   * Reports an error a framework caught before it could reach the window,
+   * under the same repeat folding, budget and sampling as any other error.
+   */
+  captureError(error: unknown, input: ErrorCaptureInput): void {
+    runSafely(this.#diagnostics, undefined, () => {
+      if (!this.claimError(error)) return;
+      const breadcrumb =
+        input.breadcrumb && sanitizeBreadcrumb(this.#diagnostics, input.breadcrumb, this.#nowISO());
+      const breadcrumbs = [...this.#breadcrumbs, ...(breadcrumb ? [breadcrumb] : [])].slice(-50);
+      this.capture({
+        type: "error",
+        error: {
+          ...describeError(error),
+          handled: input.handled,
+          mechanism: input.mechanism.slice(0, 64),
+        },
+        ...(breadcrumbs.length ? { breadcrumbs: breadcrumbs.map((crumb) => ({ ...crumb })) } : {}),
+      });
     });
   }
 
