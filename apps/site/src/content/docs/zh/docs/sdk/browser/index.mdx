@@ -492,7 +492,7 @@ Instance 可以通过 `/api/v1/sdk/config` 远端下调这些比例，并覆盖�
 
 ### 队列与批次
 
-采集到的 Event 先进入队列，队列同步保存在 `localStorage` 中，键名由 DSN 派生。队列最多保留 1,000 条 Event 或 1 MB；满了以后先淘汰低优先级 Event，关键 Event（错误）最后淘汰。每个请求携带一个 Envelope，最多 100 条同一页面上下文的 Event。请求体达到 1 KB 且浏览器支持 `CompressionStream` 时用 gzip 压缩；Ingest 两种格式都接受。
+采集到的 Event 先进入内存中的队列，再写入 `localStorage`，键名由 DSN 派生。每条 Event 只在采集时序列化一次，所以队列为空和接近满时，加入一条 Event 的开销相同。新 Event 最多每秒批量写入一次 `localStorage`；移出队列的 Event 立即写入；页面隐藏或离开时整个队列同步写入。因此页面可见期间如果浏览器崩溃或进程被杀，最多可能丢失最后一秒的 Event。队列最多保留 1,000 条 Event 或 1 MB；满了以后先淘汰低优先级 Event，关键 Event（错误）最后淘汰。队列不使用 IndexedDB：它的写入是异步的，页面离开时可能来不及完成，而那正是必须保存队列的时刻。每个请求携带一个 Envelope，最多 100 条同一页面上下文的 Event。请求体达到 1 KB 且浏览器支持 `CompressionStream` 时用 gzip 压缩；Ingest 两种格式都接受。
 
 ### 发送时机
 
@@ -530,7 +530,27 @@ SDK 不使用 `navigator.sendBeacon`。uBlock Origin、uBlock Origin Lite 和 Br
 
 `beaconEndpoint` 已弃用并被忽略。设置了它时 `init()` 会在控制台输出一次警告，请从配置中删除。
 
-以下数据用 Playwright 实测，页面与 Ingest 跨站。除注明外，每个场景在队列中留下 20 条 Event，重复 5 次；单元格是 5 次合计的"场景进行期间到达 Ingest 的 Event 数 / 采集的 Event 数"。包括下次访问补发在内，没有任何一次运行重复发送 Event。
+Instance 的主机名如果以常见的追踪类词开头（`rum.`、`analytics.`、`track.`、`stats.`、`metrics.`、`telemetry.`），建议换成中性的子域名，路径保持默认：过滤列表会拦截 `/beacon/`、`/rum-collector/`、`/rum-track` 这类路径。如果要彻底避开第三方规则，可以经由应用自己的站点转发 SDK 请求，见[前置已有反向代理](/zh/docs/self-hosting/reverse-proxy/#可选经由应用自己的站点转发-sdk-请求)。
+
+### 可靠性与测试
+
+SDK 的上报和数据质量行为由单元测试和 Playwright 测试覆盖。Playwright 测试用真实浏览器运行，页面与 Ingest 位于不同站点。每个场景都会检查没有任何 Event 被 Ingest 收到两次，包括下次访问时补发的 Event。
+
+| 场景 | 结果 |
+| --- | --- |
+| 跳转离开 | 队列中的 Event 全部通过 keepalive 发出 |
+| 关闭标签页 | Chromium 当场全部发出；WebKit 在下次访问该站点时补发 |
+| 页面隐藏（切换标签页、App 切到后台）后关闭 | 页面隐藏时全部发出 |
+| 有一次发送在途时跳转 | 每条 Event 只发送一次 |
+| 积压超过 60 KB keepalive 预算 | 离开时发出预算内的部分，其余下次访问补发 |
+| 离线、刷新、恢复联网 | 离线期间采集的 Event 在刷新后保留，恢复联网后发送一次 |
+| 错误重复与每分钟限额 | 重复只发送一次并带 `repeat_count`；超出限额的错误被丢弃并计数 |
+| Ingest 不支持 `repeat_count` | 只发送第一次出现，不发送会被拒绝的字段 |
+| 按会话采样 | 被采中的 Session 同时保留 Page View、API Request 和错误；未被采中的只保留错误，并标记 `session_sampled: false` |
+| `setRoute` | 该页面的 Page View 及之后的 Event 都带路由模式，下一页不受影响 |
+| React 与 Vue 组件错误 | 被错误边界或 `errorHandler` 捕获的错误只上报一次，不会被 window 处理器再报一次 |
+
+浏览器：以上场景在 Chromium 和 WebKit 中运行。安装广告拦截扩展时的送达情况为手动实测，页面与 Ingest 跨站，除注明外每次在队列中留下 20 条 Event，每个场景 5 次；单元格是"场景进行期间到达 Ingest 的 Event 数 / 采集的 Event 数"：
 
 | 场景 | Chromium 151 | + uBlock Origin Lite | Chromium 145 + uBlock Origin | WebKit 26.5 |
 | --- | --- | --- | --- | --- |
@@ -540,6 +560,14 @@ SDK 不使用 `navigator.sendBeacon`。uBlock Origin、uBlock Origin Lite 和 Br
 | 有一次发送在途时跳转（30 条） | 150/150 | 150/150 | 150/150 | 150/150 |
 | 积压 250 条约 1.4 KB 的 Event 后跳转 | 215/1250（其余下次访问补发） | 215/1250 | 215/1250 | 215/1250 |
 
-改造前，同样的测试中跳转离开当场送达 0/100，跨站 `sendBeacon` 在两种拦截扩展下都没有送达。Firefox 未实测。移动端只做了模拟（Pixel 7、iPhone 15 设备配置加模拟的隐藏状态）：页面隐藏期间 100/100 条发出，但没有复现真实的后台冻结和进程被杀。
+未覆盖的情况：Firefox 未实测。移动端只做了模拟（Pixel 7、iPhone 15 设备配置加模拟的隐藏状态），没有复现真实的后台冻结和进程被杀。页面离开后随 keepalive 请求发出的 Event，如果该请求失败，无法重试。
 
-Instance 的主机名如果以常见的追踪类词开头（`rum.`、`analytics.`、`track.`、`stats.`、`metrics.`、`telemetry.`），建议换成中性的子域名，路径保持默认：过滤列表会拦截 `/beacon/`、`/rum-collector/`、`/rum-track` 这类路径。如果要彻底避开第三方规则，可以经由应用自己的站点转发 SDK 请求，见[前置已有反向代理](/zh/docs/self-hosting/reverse-proxy/#可选经由应用自己的站点转发-sdk-请求)。
+在本地运行这些测试：
+
+```sh
+pnpm --filter @openrum/browser test
+pnpm exec playwright install chromium
+pnpm exec playwright test tests/e2e/browser-sdk-delivery.spec.ts tests/e2e/browser-sdk-data-quality.spec.ts
+```
+
+单元测试位于 `packages/browser-sdk/test/`（`transport.test.ts` 覆盖队列与上报，另有 `errorLimits.test.ts`、`sampling.test.ts`、`page.test.ts`、`react.test.ts`、`vue.test.ts`、`frameworkErrors.test.ts`）。仓库的 Playwright 配置只运行 Chromium；如需在 WebKit 中运行这两个 SDK 测试，先安装 WebKit，并在本地添加一个 WebKit project。

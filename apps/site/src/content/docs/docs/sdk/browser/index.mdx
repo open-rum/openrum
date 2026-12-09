@@ -546,9 +546,15 @@ Instance, debugging missing data, or changing `packages/browser-sdk/src/transpor
 
 ### Queue and batches
 
-Captured Events wait in a queue that is mirrored to `localStorage` under a key derived from
-the DSN. The queue holds at most 1,000 Events or 1 MB; when it is full, low-priority Events
-are evicted first and critical ones (Errors) last. Each request carries one Envelope of up to
+Captured Events wait in a queue in memory that is mirrored to `localStorage` under a key
+derived from the DSN. Each Event is serialized once, when it is captured, so adding one costs
+the same with an empty queue as with a full one. New Events are written to `localStorage` in
+one batch at most once a second; Events taken off the queue are written at once, and the whole
+queue is written synchronously when the page is hidden or left. A crash or a killed process
+while the page is visible can therefore lose up to the last second of Events. The queue holds
+at most 1,000 Events or 1 MB; when it is full, low-priority Events are evicted first and
+critical ones (Errors) last. The queue does not use IndexedDB: its writes are asynchronous and
+may not finish while the page is being left, which is exactly when the queue must be saved. Each request carries one Envelope of up to
 100 Events that share a page context. Bodies of 1 KB or more are gzip-compressed with
 `CompressionStream` when the browser has it; Ingest accepts both forms.
 
@@ -615,10 +621,36 @@ than a `ping`, and none of these lists has a rule for `/ingest/v1/envelope`,
 `beaconEndpoint` is deprecated and ignored. `init()` logs one console warning when it is set;
 remove it from your configuration.
 
-Measured with Playwright, with the page and Ingest on different sites. Each scenario left 20
-Events in the queue unless noted and ran 5 times; a cell shows Events that reached Ingest during
-the scenario out of Events captured, summed over the 5 runs. No run sent an Event twice, including
-the next-visit retries.
+If the Instance's host name starts with a common tracking word (`rum.`, `analytics.`, `track.`,
+`stats.`, `metrics.`, `telemetry.`), prefer a neutral subdomain, and keep the default paths:
+filter lists block paths such as `/beacon/`, `/rum-collector/` and `/rum-track`. To take
+third-party rules out of the picture entirely, forward SDK traffic through the application's own
+site; see [Existing reverse proxy](/docs/self-hosting/reverse-proxy/#optional-forward-sdk-traffic-through-the-applications-own-site).
+
+### Reliability and testing
+
+The SDK's delivery and data-quality behaviour is covered by unit tests and by Playwright tests
+that run a real browser against a page and an Ingest on different sites. Every scenario also
+checks that no Event reaches Ingest twice, including Events sent again on the next visit.
+
+| Scenario | Result |
+| --- | --- |
+| Navigate away | Every queued Event is sent with keepalive |
+| Close the tab | Chromium sends every Event; WebKit sends them on the next visit to the site |
+| Page hidden (tab switch, app in the background), then closed | Every Event is sent while the page is hidden |
+| Navigate while a send is in flight | Every Event is sent once |
+| Backlog larger than the 60 KB keepalive budget | What fits is sent at exit, the rest on the next visit |
+| Offline, reload, back online | Events captured offline survive the reload and are sent once |
+| Error repeats and the per-minute limit | Repeats are sent once with `repeat_count`; errors past the limit are dropped and counted |
+| Ingest without `repeat_count` support | Only first occurrences are sent; nothing the ingest would reject |
+| Per-Session sampling | A sampled Session keeps Page Views, API Requests and errors; an unsampled one keeps only errors, marked `session_sampled: false` |
+| `setRoute` | The Page View and the rest of that page carry the pattern; the next page does not |
+| React and Vue component errors | Errors caught by an error boundary or `errorHandler` are reported once, not again by the window handler |
+
+Browsers: Chromium and WebKit run the scenarios above. Delivery with ad blockers was measured by
+hand, with the page and Ingest on different sites, 20 queued Events per run unless noted and 5
+runs per scenario; a cell shows Events that reached Ingest during the scenario out of Events
+captured:
 
 | Scenario                                          | Chromium 151 | + uBlock Origin Lite | Chromium 145 + uBlock Origin | WebKit 26.5 |
 | ------------------------------------------------- | ------------ | -------------------- | ---------------------------- | ----------- |
@@ -628,13 +660,20 @@ the next-visit retries.
 | Navigate while a flush is in flight (30 Events)   | 150/150      | 150/150              | 150/150                      | 150/150     |
 | Navigate with 250 queued Events of about 1.4 KB   | 215/1250 (rest on the next visit) | 215/1250 | 215/1250             | 215/1250    |
 
-Before this design, the same runs delivered 0/100 on navigation, and a cross-site `sendBeacon`
-delivered nothing with either blocker. Firefox was not measured. Mobile was only emulated (Pixel 7
-and iPhone 15 profiles with a simulated hidden state): 100/100 Events left while the page was
-hidden, but real background freezing and process kills were not reproduced.
+Not covered: Firefox has not been tested. Mobile browsers were only emulated (Pixel 7 and
+iPhone 15 profiles with a simulated hidden state); real background freezing and process kills
+were not reproduced. Events that leave with a keepalive request after the page is gone cannot be
+retried if that request fails.
 
-If the Instance's host name starts with a common tracking word (`rum.`, `analytics.`, `track.`,
-`stats.`, `metrics.`, `telemetry.`), prefer a neutral subdomain, and keep the default paths:
-filter lists block paths such as `/beacon/`, `/rum-collector/` and `/rum-track`. To take
-third-party rules out of the picture entirely, forward SDK traffic through the application's own
-site; see [Existing reverse proxy](/docs/self-hosting/reverse-proxy/#optional-forward-sdk-traffic-through-the-applications-own-site).
+To run the tests locally:
+
+```sh
+pnpm --filter @openrum/browser test
+pnpm exec playwright install chromium
+pnpm exec playwright test tests/e2e/browser-sdk-delivery.spec.ts tests/e2e/browser-sdk-data-quality.spec.ts
+```
+
+The unit tests are in `packages/browser-sdk/test/` (`transport.test.ts` for the queue and
+delivery, `errorLimits.test.ts`, `sampling.test.ts`, `page.test.ts`, `react.test.ts`, `frameworkErrors.test.ts`,
+`vue.test.ts`). The repository's Playwright configuration runs Chromium; to run the two SDK
+specs in WebKit, install it and add a WebKit project locally.
