@@ -9,6 +9,7 @@ export {
 export {
   OpenRUMClient,
   type CapturedEvent,
+  type EventHint,
   type ClientOptions,
   type Environment,
   type EventInput,
@@ -38,6 +39,7 @@ import { webVitalsIntegration } from "./integrations/webVitals.ts";
 import { xhrIntegration } from "./integrations/xhr.ts";
 import { createBrowserSender } from "./transport/sender.ts";
 import { createLogger } from "./logs.ts";
+import { replayPending } from "./loader/replay.ts";
 
 let activeClient: OpenRUMClient | undefined;
 export const logger = createLogger((log) => activeClient?.capture({ type: "log", ...log }));
@@ -72,6 +74,8 @@ export function init(options: ClientOptions): OpenRUMClient {
   );
   client.registerTeardown(startRemoteConfig(client, resolved));
   activeClient = client;
+  // Calls the loader snippet queued before this bundle loaded; empty otherwise.
+  replayPending(client);
   return client;
 }
 

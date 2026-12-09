@@ -572,6 +572,11 @@ const sdkOptionNotes = {
     "unset",
     "Transforms a log or returns null to drop it; final privacy scrubbing still applies.",
   ],
+  beforeSend: [
+    "unset",
+    "Changes any Event or returns null to drop it, before error repeats, sampling and limits. See [Browser SDK](/docs/sdk/browser/#change-or-drop-events-before-sending).",
+  ],
+  debug: ["`false`", "Warns in the console when `beforeSend` throws or returns something invalid."],
   flushIntervalMs: [`\`${flushDefaultMs}\``, "Also flushed on `pagehide` and on reconnect."],
   beaconEndpoint: ["unset", "Pre-authenticated `sendBeacon` URL. Never gets the DSN credential."],
   configEndpoint: ["DSN origin", "Remote sampling from `/api/v1/sdk/config`. `false` disables it."],

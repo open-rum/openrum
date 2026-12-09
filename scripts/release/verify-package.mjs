@@ -39,6 +39,8 @@ const smoke = {
       "dist/react.d.ts",
       "dist/vue.js",
       "dist/vue.d.ts",
+      "dist/index.iife.js",
+      "dist/loader.min.js",
     ],
     imports: [
       ["@openrum/browser", ["init", "parseOpenRUMDSN"]],
@@ -46,7 +48,7 @@ const smoke = {
       ["@openrum/browser/vue", ["captureVueError"]],
     ],
     types:
-      'import { init, type EventV1 } from "@openrum/browser";\nimport { ErrorBoundary, reactErrorHandler } from "@openrum/browser/react";\nimport { openRUMVue } from "@openrum/browser/vue";\nexport const probe: EventV1 | undefined = undefined;\nvoid init;\nvoid ErrorBoundary;\nvoid reactErrorHandler;\nvoid openRUMVue.install;\n',
+      'import { init, type ClientOptions, type EventV1 } from "@openrum/browser";\nimport { ErrorBoundary, reactErrorHandler } from "@openrum/browser/react";\nimport { openRUMVue } from "@openrum/browser/vue";\nexport const probe: EventV1 | undefined = undefined;\nexport const options: ClientOptions = { dsn: "", beforeSend: (event, hint) => (hint.originalException ? event : null) };\nvoid init;\nvoid ErrorBoundary;\nvoid reactErrorHandler;\nvoid openRUMVue.install;\n',
   },
   "@openrum/sourcemap": {
     // `@openrum/sourcemap/vite` has `vite` as an optional peer; a Vite user always has it.

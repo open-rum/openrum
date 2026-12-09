@@ -21,9 +21,16 @@ export default defineConfig([
   },
   {
     ...shared,
-    entry: ["src/index.ts"],
+    entry: { index: "src/global.ts" },
     format: ["iife"],
     globalName: "OpenRUM",
     outExtension: () => ({ js: ".iife.js" }),
+  },
+  {
+    ...shared,
+    // Inlined by applications in <head>; see src/loader/snippet.ts.
+    entry: { loader: "src/loader/snippet.ts" },
+    format: ["iife"],
+    outExtension: () => ({ js: ".min.js" }),
   },
 ]);

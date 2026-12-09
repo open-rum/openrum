@@ -33,6 +33,8 @@ void test("session and anonymous identifiers persist safely and renew after inac
     filteredEvents: 0,
     repeatedErrors: 0,
     throttledErrors: 0,
+    beforeSendDropped: 0,
+    beforeSendErrors: 0,
   };
   const randomUUID = deterministicUUIDs();
   let now = 1_000;
@@ -68,6 +70,8 @@ void test("active sessions rotate at the absolute duration limit", () => {
     filteredEvents: 0,
     repeatedErrors: 0,
     throttledErrors: 0,
+    beforeSendDropped: 0,
+    beforeSendErrors: 0,
   };
   let now = 1_000;
   const manager = new SessionManager(diagnostics, {
@@ -101,6 +105,8 @@ void test("legacy session storage without startedAt is upgraded without rotation
     filteredEvents: 0,
     repeatedErrors: 0,
     throttledErrors: 0,
+    beforeSendDropped: 0,
+    beforeSendErrors: 0,
   };
   const manager = new SessionManager(diagnostics, {
     sessionStorage,
