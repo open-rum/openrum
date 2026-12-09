@@ -23,3 +23,20 @@ func TestNormalizeRouteUsesStableIdentifierPlaceholders(t *testing.T) {
 		t.Fatalf("absolute route=%q", got)
 	}
 }
+
+// Routers name pages with templates (`setRoute` in the Browser SDK). A template
+// passes through unchanged, so an explicit template wins over the heuristics,
+// which still replace any identifier a template happens to contain.
+func TestNormalizeRouteKeepsRouterTemplates(t *testing.T) {
+	for route, want := range map[string]string{
+		"/orders/:orderId/items/:itemId": "/orders/:orderId/items/:itemId",
+		"/docs/:slug(.*)":                "/docs/:slug(.*)",
+		"/:pathMatch(.*)*":               "/:pathMatch(.*)*",
+		"/teams/[team]/settings":         "/teams/[team]/settings",
+		"/reports/:id/2026":              "/reports/:id/:id",
+	} {
+		if got := NormalizeRoute(route); got != want {
+			t.Fatalf("NormalizeRoute(%q) = %q, want %q", route, got, want)
+		}
+	}
+}

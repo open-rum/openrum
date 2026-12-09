@@ -6,5 +6,7 @@
   { "file": "valid-api-headers.json", "valid": true },
   { "file": "invalid-api-headers.json", "valid": false },
   { "file": "valid-api-bodies.json", "valid": true },
-  { "file": "invalid-api-body.json", "valid": false }
+  { "file": "invalid-api-body.json", "valid": false },
+  { "file": "valid-error-repeats.json", "valid": true },
+  { "file": "invalid-error-repeat-count.json", "valid": false }
 ]

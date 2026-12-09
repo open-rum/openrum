@@ -154,7 +154,7 @@ func (repository *OverviewRepository) readTopIssues(ctx context.Context, filters
 	where, arguments := filters.where(true)
 	rows, err := repository.database.QueryContext(ctx, `
 SELECT fingerprint, argMaxMerge(error_message),
-  uniqCombined64Merge(events) AS event_count,
+  `+issueOccurrences+` AS event_count,
   uniqCombined64Merge(users) AS user_count,
   maxMerge(last_seen) AS last_seen_at
 FROM issue_metrics_5m WHERE `+where+`

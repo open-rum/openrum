@@ -146,6 +146,11 @@ func TestSDKConfigServesCaptureRulesAndDefaultsToNone(t *testing.T) {
 	}
 	base := metadata.ProjectSDKConfig{ProjectID: projectID, Version: 3, EffectiveAt: now, EventSampleRate: 1, APISampleRate: 1, ErrorSampleRate: 1}
 
+	// Always listed: a newer SDK sends these optional fields only to an ingest that names them.
+	if fields, _ := get(base)["eventFields"].([]any); len(fields) != 2 || fields[0] != "repeat_count" || fields[1] != "session_sampled" {
+		t.Fatalf("eventFields = %#v", get(base)["eventFields"])
+	}
+
 	none, ok := get(base)["apiCapture"].(map[string]any)
 	if !ok || len(none) != 0 {
 		t.Fatalf("a project that never opted in must serve an empty apiCapture object, got %#v", get(base)["apiCapture"])

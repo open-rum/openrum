@@ -17,6 +17,9 @@ import (
 
 var ErrInvalidQueueEnvelope = errors.New("invalid queued envelope")
 
+// maxErrorRepeatCount matches the envelope schema's bound on repeat_count.
+const maxErrorRepeatCount = 1_000_000
+
 const (
 	QueueSchemaVersion         = "1.0"
 	PreviousQueueSchemaVersion = "0.9"
@@ -63,6 +66,7 @@ type CanonicalEvent struct {
 	FingerprintVersion uint16
 	CustomFingerprint  []string
 	Handled            bool
+	ErrorRepeatCount   uint32 // occurrences the event stands for; 1 unless the SDK folded repeats
 	APIMethod          string
 	APIURLNormalized   string
 	APIStatus          uint16
@@ -252,6 +256,18 @@ func normalizeEvent(input normalizeInput) (CanonicalEvent, error) {
 		result.ErrorMechanism, anonymousChanged = privacy.ScrubString(input.event.Error.Mechanism, 64)
 		result.CustomFingerprint = append([]string(nil), input.event.Fingerprint...)
 		result.Handled = input.event.Error.Handled
+		result.ErrorRepeatCount = 1
+		if input.event.RepeatCount != nil {
+			if *input.event.RepeatCount < 1 || *input.event.RepeatCount > maxErrorRepeatCount {
+				return CanonicalEvent{}, errors.New("invalid error repeat count")
+			}
+			result.ErrorRepeatCount = uint32(*input.event.RepeatCount)
+		}
+		// Kept by the error sample rate from a Session whose page views and
+		// API Requests were not sampled: the Session view is incomplete.
+		if input.event.SessionSampled != nil && !*input.event.SessionSampled {
+			result.IngestFlags = appendFlag(result.IngestFlags, "session_unsampled")
+		}
 		result.Breadcrumbs, attributesChanged = scrubBreadcrumbs(input.event.Breadcrumbs)
 		if titleChanged || userChanged || anonymousChanged || attributesChanged {
 			result.IngestFlags = appendFlag(result.IngestFlags, "pii_scrubbed")

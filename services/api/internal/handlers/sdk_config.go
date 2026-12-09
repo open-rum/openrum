@@ -54,7 +54,15 @@ type sdkConfigResponse struct {
 	// present, and empty by default, so an SDK never has to guess whether the
 	// server predates the feature.
 	APICapture capture.Settings `json:"apiCapture"`
+	// EventFields lists the optional envelope fields this ingest accepts. The
+	// schema rejects unknown fields, so an SDK sends one only when it is listed
+	// here, and a newer SDK stays compatible with an older server.
+	EventFields []string `json:"eventFields"`
 }
+
+// sdkEventFields are the optional error event fields added after the first
+// envelope release: folded repeat counts and the session sampling mark.
+var sdkEventFields = []string{"repeat_count", "session_sampled"}
 
 func NewSDKConfigHandler(keys sdkConfigKeys, config sdkConfigReader, logger zerolog.Logger, emergency ...emergencySamplingProvider) *SDKConfigHandler {
 	handler := &SDKConfigHandler{keys: keys, config: config, logger: logger, now: time.Now}
@@ -91,6 +99,7 @@ func (handler *SDKConfigHandler) Get(writer http.ResponseWriter, request *http.R
 		APISampleRate:       config.APISampleRate,
 		ErrorSampleRate:     config.ErrorSampleRate,
 		APICapture:          config.APICapture,
+		EventFields:         sdkEventFields,
 	}
 	if config.EmergencySampleRate != nil && config.EmergencyExpiresAt != nil {
 		response.Emergency = true

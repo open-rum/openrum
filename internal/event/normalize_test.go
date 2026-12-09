@@ -246,3 +246,30 @@ func fixtureEnvelope(t *testing.T) event.EnvelopeV1 {
 	}
 	return envelope
 }
+
+func TestNormalizeErrorRepeatCountAndSessionSampling(t *testing.T) {
+	envelope := fixtureEnvelope(t)
+	repeats, sampled := 41, false
+	envelope.Events[1].RepeatCount = &repeats
+	envelope.Events[1].SessionSampled = &sampled
+	canonical, failures, err := event.NormalizeQueuedEnvelope(queuedPayload(t, envelope, event.QueueSchemaVersion))
+	if err != nil || len(failures) != 0 {
+		t.Fatalf("failures=%+v error=%v", failures, err)
+	}
+	if canonical[1].ErrorRepeatCount != 41 || !slices.Contains(canonical[1].IngestFlags, "session_unsampled") {
+		t.Fatalf("repeat=%d flags=%v", canonical[1].ErrorRepeatCount, canonical[1].IngestFlags)
+	}
+
+	// An older SDK sends neither field: one occurrence from a sampled Session.
+	canonical, _, _ = event.NormalizeQueuedEnvelope(queuedPayload(t, fixtureEnvelope(t), event.QueueSchemaVersion))
+	if canonical[1].ErrorRepeatCount != 1 || slices.Contains(canonical[1].IngestFlags, "session_unsampled") {
+		t.Fatalf("repeat=%d flags=%v", canonical[1].ErrorRepeatCount, canonical[1].IngestFlags)
+	}
+
+	invalid := 0
+	envelope.Events[1].RepeatCount = &invalid
+	_, failures, _ = event.NormalizeQueuedEnvelope(queuedPayload(t, envelope, event.QueueSchemaVersion))
+	if len(failures) != 1 {
+		t.Fatalf("a zero repeat count must fail the event, failures=%+v", failures)
+	}
+}
