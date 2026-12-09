@@ -1,7 +1,7 @@
 ---
 title: Astro
 description: Initialize the OpenRUM browser SDK from an Astro client script or island.
-appliesTo: "@openrum/browser 0.1.3"
+appliesTo: "@openrum/browser 0.2.0"
 ---
 
 import { Aside, Tabs, TabItem } from "@astrojs/starlight/components";
@@ -118,5 +118,5 @@ navigates through `history.pushState`, which the SDK observes — but the script
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------ |
 | Errors during SSR or the build | Not captured. The SDK observes the browser only.                                                             |
 | Astro endpoints and actions    | Not captured directly. Their failures appear as failed fetch Requests from the browser.                      |
-| Route patterns                 | Call `setRoute` (later than 0.1.3). See [Route patterns](/docs/sdk/browser/#name-routes-with-their-pattern). |
+| Route patterns                 | Call `setRoute` (later than 0.2.0). See [Route patterns](/docs/sdk/browser/#name-routes-with-their-pattern). |
 | Source Maps                    | Upload per Release after the build. See [Source Maps](/docs/sdk/source-maps/).                               |

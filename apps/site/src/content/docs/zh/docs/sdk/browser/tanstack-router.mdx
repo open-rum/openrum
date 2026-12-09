@@ -1,7 +1,7 @@
 ---
 title: TanStack Router
 description: 在使用 TanStack Router 的应用中只初始化一次 OpenRUM browser SDK。
-appliesTo: "@openrum/browser 0.1.3"
+appliesTo: "@openrum/browser 0.2.0"
 ---
 
 开始之前，先按 [Browser SDK 概览](/zh/docs/sdk/browser/#初始化)安装 SDK 并复制 Project 的 DSN，
@@ -29,7 +29,7 @@ Route 是解析后的 pathname：会记成 `/orders/8fc1`，而不是 `/orders/$
 
 ## 用路由模式命名路由
 
-导航完成解析后上报匹配到的路由模式（需要 0.1.3 之后的 Browser SDK）：
+导航完成解析后上报匹配到的路由模式（需要 0.2.0 之后的 Browser SDK）：
 
 ```ts title="src/main.tsx"
 import { setRoute } from "@openrum/browser";

@@ -1,7 +1,7 @@
 ---
 title: Astro
 description: 从 Astro 客户端脚本或 Island 初始化 OpenRUM Browser SDK。
-appliesTo: "@openrum/browser 0.1.3"
+appliesTo: "@openrum/browser 0.2.0"
 ---
 
 import { Aside, Tabs, TabItem } from "@astrojs/starlight/components";
@@ -104,5 +104,5 @@ captureEvent("newsletter_subscribed", { attributes: { placement: "footer" } });
 | ------------------------ | --------------------------------------------------------------------------------------------- |
 | SSR 或构建错误           | 不采集，Browser SDK 只观察浏览器                                                              |
 | Astro endpoint 和 action | 不直接采集；浏览器侧失败会表现为失败请求                                                      |
-| 路由模板                 | 调用 `setRoute`（0.1.3 之后的版本），参见[路由模式](/zh/docs/sdk/browser/#用路由模式命名路由) |
+| 路由模板                 | 调用 `setRoute`（0.2.0 之后的版本），参见[路由模式](/zh/docs/sdk/browser/#用路由模式命名路由) |
 | Source Map               | 构建后按 Release 上传，参见 [Source Map](/zh/docs/sdk/source-maps/)                           |

@@ -91,7 +91,7 @@ This local stack uses example credentials and single-node dependencies; never ex
 Create a Project in the Console, add your application's origin to its allowed origins, and copy the client DSN. Install [`@openrum/browser`](https://www.npmjs.com/package/@openrum/browser) from npm or load the SDK served directly by your Instance:
 
 ```html
-<script src="http://127.0.0.1:4173/sdk/browser/0.1.3/openrum.min.js"></script>
+<script src="http://127.0.0.1:4173/sdk/browser/0.2.0/openrum.min.js"></script>
 <script>
   OpenRUM.init({
     dsn: "PASTE_YOUR_PROJECT_DSN",
@@ -104,7 +104,7 @@ Replace the DSN with the value from your Project. For a deployed website, use yo
 
 ## Self-hosting
 
-The current Product release is `0.3.0`. Each [GitHub Release](https://github.com/open-rum/openrum/releases) publishes the image `ghcr.io/open-rum/openrum` (`linux/amd64` and `linux/arm64`), the Helm chart `oci://ghcr.io/open-rum/charts/openrum` and a standalone single-host bundle `openrum-compose-<version>.tar.gz`. Neither path needs the source repository.
+The current Product release is `0.3.1`. Each [GitHub Release](https://github.com/open-rum/openrum/releases) publishes the image `ghcr.io/open-rum/openrum` (`linux/amd64` and `linux/arm64`), the Helm chart `oci://ghcr.io/open-rum/charts/openrum` and a standalone single-host bundle `openrum-compose-<version>.tar.gz`. Neither path needs the source repository.
 
 | | Docker (single host) | Kubernetes / Helm (high availability) |
 | --- | --- | --- |
