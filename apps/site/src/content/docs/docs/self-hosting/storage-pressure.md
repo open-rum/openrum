@@ -77,6 +77,27 @@ prometheusRules:
   enabled: true
 ```
 
+On single-host Docker, the guard is on by default with the same thresholds. To change them,
+set the matching variables in `.env.production` and recreate the container with
+`compose up -d openrum` (see the `compose` function in
+[Production Docker operations](/docs/self-hosting/docker-operations/)):
+
+```sh title=".env.production"
+OPENRUM_KAFKA_RETENTION_DURATION=168h # set this to the real topic retention
+OPENRUM_STORAGE_PRESSURE_GUARD_ENABLED=true
+OPENRUM_STORAGE_WARNING_FREE_RATIO=0.15
+OPENRUM_STORAGE_CRITICAL_FREE_RATIO=0.10
+OPENRUM_STORAGE_HARD_STOP_FREE_RATIO=0.05
+OPENRUM_STORAGE_RECOVERY_FREE_RATIO=0.10
+OPENRUM_STORAGE_EMERGENCY_SAMPLE_RATE=0.10
+OPENRUM_STORAGE_POLL_INTERVAL=30s
+```
+
+A single host without Prometheus can rely on the Console instead: the global banner and
+**System Settings → Instance overview** show capacity and any active protection. Still
+watch host disk space with your own monitoring, since Kafka, PostgreSQL and ClickHouse share
+the host's disk.
+
 The ClickHouse account must be able to read `system.disks`. If it cannot before a
 hard stop has been observed, the guard fails open, emits
 `openrum_storage_capacity_probe_success 0`, and reports capacity as unknown. A

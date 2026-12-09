@@ -63,6 +63,25 @@ prometheusRules:
   enabled: true
 ```
 
+单机 Docker 默认已开启该保护，阈值相同。需要调整时，在 `.env.production` 中设置对应变量，
+然后执行 `compose up -d openrum` 重建容器（`compose` 函数见
+[生产 Docker 运维](/zh/docs/self-hosting/docker-operations/)）：
+
+```sh title=".env.production"
+OPENRUM_KAFKA_RETENTION_DURATION=168h # 必须与真实 topic 保留期一致
+OPENRUM_STORAGE_PRESSURE_GUARD_ENABLED=true
+OPENRUM_STORAGE_WARNING_FREE_RATIO=0.15
+OPENRUM_STORAGE_CRITICAL_FREE_RATIO=0.10
+OPENRUM_STORAGE_HARD_STOP_FREE_RATIO=0.05
+OPENRUM_STORAGE_RECOVERY_FREE_RATIO=0.10
+OPENRUM_STORAGE_EMERGENCY_SAMPLE_RATE=0.10
+OPENRUM_STORAGE_POLL_INTERVAL=30s
+```
+
+单机未部署 Prometheus 时，可以直接依赖控制台：全局 Banner 与 **系统设置 → 实例概览**
+会显示容量和当前生效的保护。单机上 Kafka、PostgreSQL 与 ClickHouse 共用宿主机磁盘，仍建议用
+自己的监控关注宿主机磁盘空间。
+
 ClickHouse 账号必须能读取 `system.disks`。从未进入硬熔断时，探测失败会保持开放，
 同时输出 `openrum_storage_capacity_probe_success 0`，Instance 概览也会显示容量未知；
 一旦确认进入硬熔断，就必须由成功的容量探测确认恢复后才会重新开放。这项保护不会

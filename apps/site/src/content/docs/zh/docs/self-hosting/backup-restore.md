@@ -3,19 +3,156 @@ title: 备份与恢复
 description: 保护控制面状态、事件和可选 Source Map Artifact。
 ---
 
-将 **PostgreSQL**、**ClickHouse**、**运行时密钥**（启用控制台托管密钥时包含 `OPENRUM_MASTER_KEY`）以及可选的**对象存储桶**作为同一套恢复集合进行备份。Kafka 与 Redis 属于缓冲与缓存，不通过备份恢复。
+以下内容作为同一套恢复集合备份：
 
-> 使用单机 Docker 生产部署？请直接使用内置的离线备份与恢复脚本（`deploy/compose/backup-production.sh` 与 `deploy/compose/restore-production.sh`），详见[生产 Docker 运维](/zh/docs/self-hosting/docker-operations/#一致性备份)。
+- **PostgreSQL**，即控制面：用户、组织、项目、Project Key、各项设置、告警规则和访问令牌。
+- **运行时密钥**：单机为 `.env.production`，Kubernetes 为对应的 Secret。其中包含数据库密码和 `OPENRUM_MASTER_KEY`，缺少主密钥时，恢复后无法解密控制台托管的凭据。
+- **ClickHouse**：事件与汇总表。
+- **对象存储**（可选）：Source Map Artifact 与用户头像。OpenRUM 的备份不会复制存储桶内容，请使用服务商的版本控制或复制功能保护存储桶。
 
-## 恢复目标
+Kafka 与 Redis 属于缓冲与缓存，不通过备份恢复。先确认 OpenRUM 是怎么部署的，再看对应的一节。
+
+## 单机 Docker
+
+以下命令均在包含 `production.compose.yml` 的目录执行。先在当前 shell 中按实际 TLS 入口定义 `compose` 函数。
+
+内置 Caddy：
+
+```sh
+compose() {
+  docker compose --env-file .env.production -f production.compose.yml "$@"
+}
+```
+
+外置反向代理：
+
+```sh
+compose() {
+  docker compose --env-file .env.production -f production.compose.yml \
+    -f production.external-proxy.yml "$@"
+}
+```
+
+### 每日备份 PostgreSQL
+
+每天在线导出一次控制面，文件小、几秒即可完成，也不需要停服。在宿主机上保存以下脚本，并把 `cd /opt/openrum` 改为你的部署目录。`-f` 参数与启动服务时保持一致；外置反代模式需要再加 `-f production.external-proxy.yml`。
+
+```sh title="/usr/local/bin/openrum-pg-backup"
+#!/bin/sh
+# 在线导出 OpenRUM 的 PostgreSQL 控制面，保留最近 7 天。
+set -eu
+cd /opt/openrum
+mkdir -p -m 700 backups/pg
+umask 077
+file="backups/pg/openrum-$(date -u +%Y%m%dT%H%M%SZ).dump"
+docker compose --env-file .env.production -f production.compose.yml \
+  exec -T postgres sh -c 'exec pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' >"$file.tmp"
+mv "$file.tmp" "$file"
+find backups/pg -name 'openrum-*.dump*' -mtime +7 -delete
+```
+
+设置可执行权限，并在每天凌晨 03:30 运行：
+
+```sh
+chmod 700 /usr/local/bin/openrum-pg-backup
+echo '30 3 * * * root /usr/local/bin/openrum-pg-backup' > /etc/cron.d/openrum-pg-backup
+```
+
+每个导出文件的权限为 `600`，超过 7 天的文件会被自动删除。请定期把导出文件复制到其他机器或对象存储，并与加密后的 `.env.production` 一同保存：仅有导出文件无法解密控制台中保存的凭据。导出文件不包含事件数据；ClickHouse 和 Kafka 数据请使用[全量离线备份](#全量离线备份与校验)。
+
+### 全量离线备份与校验
+
+`backup-production.sh` 会停掉整套服务、归档全部数据卷并生成 `SHA256SUMS`，然后重启服务。请安排停机窗口，在挂载的备份磁盘上指定一个尚不存在的绝对路径；离线环境需预先加载辅助镜像 `alpine:3.24`。
+
+1. **确认 Kafka 的写入位置。** 事件分区应位于命名卷 `openrum-production_kafka-data` 内。比较该卷的挂载点与 Broker 输出的 `logDir`：
+
+   ```sh
+   docker inspect --format '{{range .Mounts}}{{println .Name .Destination}}{{end}}' "$(compose ps -q kafka)"
+   compose exec -T kafka /opt/kafka/bin/kafka-log-dirs.sh \
+     --bootstrap-server kafka:19092 --describe --topic-list rum-events-v1
+   ```
+
+   如果日志目录在卷外（Kafka 持久化修复之前的版本），先在代理或防火墙暂停外部写入，保持 `openrum` 和 Kafka 运行，反复执行以下命令，直到 `rum-events-v1` 所有分区的 `LAG` 均为 `0`。否则容器内的积压不会进入备份。
+
+   ```sh
+   compose exec -T kafka /opt/kafka/bin/kafka-consumer-groups.sh \
+     --bootstrap-server kafka:19092 --group openrum-consumer-v1 --describe
+   ```
+
+2. **执行备份。** 内置 Caddy：
+
+   ```sh
+   backup_dir="/mnt/openrum-backups/openrum-$(date -u +%Y%m%dT%H%M%SZ)"
+   bash ./backup-production.sh "$backup_dir"
+   ```
+
+   外置反向代理加上 `--proxy external`，脚本会按外置反代配置停启服务，并跳过内置 Caddy 的卷。代理配置与 TLS 密钥需另行备份。
+
+   ```sh
+   bash ./backup-production.sh --proxy external "$backup_dir"
+   ```
+
+3. **校验归档。** 先校验校验和，再确认 Kafka 归档包含 `meta.properties`、KRaft 元数据和事件分区：
+
+   ```sh
+   (cd "$backup_dir" && sha256sum -c SHA256SUMS)
+   tar -tzf "$backup_dir/kafka-data.tgz" | awk '
+     $0 == "./meta.properties" { meta = 1 }
+     $0 == "./__cluster_metadata-0/" { cluster = 1 }
+     /^\.\/rum-events-v1-[0-9]+\/$/ { partition = 1 }
+     END { exit !(meta && cluster && partition) }
+   '
+   ```
+
+   `SHA256SUMS` 只能证明归档完整。Kafka 日志写在卷外的实例，其备份无法通过 Kafka 检查；只有停流并确认消费 lag 为零后，才能把它作为恢复点。
+
+4. **异机保存。** 加密备份目录和 `.env.production`，复制到其他机器，并定期演练恢复。恢复点取决于上次验证过的备份。
+
+如果部署包中的脚本只接受备份目录，则会固定使用 `production.compose.yml` 并归档 Caddy 卷。此时外置反代实例应先停流并等消费 lag 清零，执行 `compose stop`，对存放 Docker 数据卷的全部磁盘做快照，再执行 `compose up -d --wait`；恢复时在干净主机上还原同一组快照。
+
+### 在替换服务器上恢复
+
+1. **准备空服务器。** 安装 Docker 与 Compose，解压与原服务器**相同版本**的部署包（或检出相应源码标签并进入 `deploy/compose/`）。按原代理模式定义 `compose` 函数，恢复 `.env.production` 并设为 `600` 权限，再拉取或构建与 `OPENRUM_IMAGE` 完全一致的镜像；离线环境同时准备好 `alpine:3.24`。此时不要运行 `docker compose up`：已存在 `openrum-production` 容器或卷时，恢复脚本会拒绝执行。
+
+2. **恢复归档。** 将解密后的备份目录复制到该主机，并指定原部署的代理模式：
+
+   ```sh
+   bash ./restore-production.sh --proxy caddy /mnt/openrum-backups/openrum-YYYYMMDDTHHMMSSZ
+   ```
+
+   外置反代归档使用 `--proxy external`；也可以在恢复的 `.env.production` 中设置 `OPENRUM_PROXY`，然后只传入备份目录。脚本会先校验 `.env.production` 与 `SHA256SUMS`，不会覆盖已有数据。如果上次恢复中途失败，请先调查，再在干净主机上重试；脚本不会替你删除残留数据。
+
+3. **启动、验证，再切换流量。**
+
+   ```sh
+   compose up -d --wait
+   compose ps -a
+   ```
+
+   确认全部核心服务为 `healthy`，检查公网 HTTPS 与 `/health/ready`，再验证管理员登录、项目设置、一条历史事件和一条新上报事件，并观察 Kafka 积压逐步清空。记录恢复点和丢失的事件后，再切换真实流量。
+
+需要在同一台主机上把控制面回退到某次每日导出时，停止 `openrum`、重建数据库并导入导出文件。第二条命令会**删除**当前 PostgreSQL 数据库；ClickHouse 中的事件保持不变，导出之后的控制面改动会丢失。
+
+```sh
+compose stop openrum
+compose exec -T postgres sh -c 'dropdb -U "$POSTGRES_USER" --force "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" "$POSTGRES_DB"'
+compose exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --exit-on-error' < backups/pg/openrum-YYYYMMDDTHHMMSSZ.dump
+compose up -d --wait
+```
+
+## Kubernetes 与集群
+
+在 Kubernetes 上，PostgreSQL、ClickHouse、Kafka 和 Redis 运行在 Chart 之外，通常是云厂商托管服务。Chart 不负责备份它们；请使用服务商的备份能力或下方工具。
+
+### 恢复目标
 
 - **PostgreSQL（控制面）：** 目标 RPO 为 15 分钟、RTO 为 60 分钟。托管 PostgreSQL 启用自动物理备份与连续日志/PITR（跨可用区存储、加密、删除保护且至少保留 14 天）；自建 PostgreSQL 使用 pgBackRest（每周全量、每日差异、持续 WAL 归档到私有加密对象存储）。`pg_dump --format=custom` 逻辑备份只作为可移植性补充校验，不替代主 PITR 机制。
 - **ClickHouse（遥测事件与汇总表）：** 按数据保留窗口配置定期备份——托管实例启用定期快照，自建集群使用 ClickHouse 原生 `BACKUP DATABASE openrum TO ...` 或 `clickhouse-backup` 归档至私有加密对象存储，并将集群配置（`openrum_cluster` 宏与 Keeper/ZooKeeper 元数据）纳入版本控制。
-- **对象存储（可选）：** 为存放 Source Map Artifact 与用户头像的 Bucket 开启版本控制及跨区域/定时复制；OpenRUM 备份脚本不会复制外部对象存储桶内容。
+- **对象存储（可选）：** 为存放 Source Map Artifact 与用户头像的 Bucket 开启版本控制及跨区域/定时复制。
 - **密钥与主密钥：** 将 `OPENRUM_MASTER_KEY`（及 `OPENRUM_MASTER_KEY_ID`）与 PostgreSQL 分开备份到加密密钥库中。缺少主密钥时，恢复 PostgreSQL 后将无法解密控制台托管的通知渠道、对象存储、SMTP 和外部认证凭据。
 - 最新成功备份或 WAL 归档超过 RPO 时立即告警；至少每季度以及大版本升级或破坏性迁移前执行一次恢复演练。
 
-## PostgreSQL 恢复演练
+### PostgreSQL 恢复演练
 
 1. 记录恢复时间点；真实恢复时停止所有 OpenRUM 写入服务，并将原数据库以只读方式保留。
 2. 恢复到全新的数据库/实例，验证期间绝不覆盖源数据库。
@@ -33,7 +170,7 @@ pg_restore --exit-on-error --single-transaction --dbname=<new-drill-dsn> <encryp
 psql <new-drill-dsn> -c 'SELECT version, applied_at FROM openrum_schema_migrations ORDER BY version'
 ```
 
-## ClickHouse 备份与恢复
+### ClickHouse 备份与恢复
 
 1. **创建一致备份：** 托管 ClickHouse 开启定时磁盘/集群快照；自建集群使用原生 `BACKUP DATABASE openrum TO S3(...)`（或 `clickhouse-backup`）写入私有加密桶，覆盖 `rum_events_local`、所有 `*_local` 汇总表以及 `openrum_schema_migrations`。
 2. **先恢复到隔离集群或库：** 在执行 `RESTORE DATABASE openrum FROM ...` 或挂载快照前，先确认 `openrum_cluster` 定义、分片/副本宏与 Keeper/ZooKeeper 健康。

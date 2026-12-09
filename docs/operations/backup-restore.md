@@ -1,18 +1,155 @@
 # Backup, restore and project deletion
 
-Back up **PostgreSQL**, **ClickHouse**, your **runtime secrets** (including `OPENRUM_MASTER_KEY` when Console-managed secrets are enabled), and any optional **object-storage bucket** as one recovery set. Kafka and Redis are buffers/caches and are not restored from backups.
+Back up these as one recovery set:
 
-> Running the single-host Docker production stack? Use the bundled offline backup and restore scripts (`deploy/compose/backup-production.sh` and `deploy/compose/restore-production.sh`) documented in [Production Docker operations](/docs/self-hosting/docker-operations/#consistent-backup).
+- **PostgreSQL**, the control plane: users, Organizations, Projects, Project Keys, settings, alert rules and access tokens.
+- **Runtime secrets**: `.env.production` on a single host, or your Kubernetes Secrets. They include the database passwords and `OPENRUM_MASTER_KEY`, without which Console-managed credentials cannot be decrypted after a restore.
+- **ClickHouse**: Events and rollups.
+- **Object storage** (optional): Source Map Artifacts and uploaded avatars. OpenRUM backups never copy bucket contents; protect the bucket with the provider's versioning or replication.
 
-## Recovery objectives
+Kafka and Redis are buffers and caches and are not restored from backups. Find how you deployed OpenRUM below and follow that section.
+
+## Single-host Docker
+
+Run the commands below from the directory that holds `production.compose.yml`. Define the `compose` function for your TLS entry point in the current shell.
+
+With bundled Caddy:
+
+```sh
+compose() {
+  docker compose --env-file .env.production -f production.compose.yml "$@"
+}
+```
+
+Behind an external reverse proxy:
+
+```sh
+compose() {
+  docker compose --env-file .env.production -f production.compose.yml \
+    -f production.external-proxy.yml "$@"
+}
+```
+
+### Daily PostgreSQL backup
+
+A daily online dump of the control plane is small, takes seconds and needs no downtime. Save this script on the host and change `cd /opt/openrum` to your deployment directory. Use the same `-f` files you start the stack with; external proxy mode adds `-f production.external-proxy.yml`.
+
+```sh title="/usr/local/bin/openrum-pg-backup"
+#!/bin/sh
+# Online dump of the OpenRUM PostgreSQL control plane; keeps the last 7 days.
+set -eu
+cd /opt/openrum
+mkdir -p -m 700 backups/pg
+umask 077
+file="backups/pg/openrum-$(date -u +%Y%m%dT%H%M%SZ).dump"
+docker compose --env-file .env.production -f production.compose.yml \
+  exec -T postgres sh -c 'exec pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' >"$file.tmp"
+mv "$file.tmp" "$file"
+find backups/pg -name 'openrum-*.dump*' -mtime +7 -delete
+```
+
+Make it executable and run it every night at 03:30:
+
+```sh
+chmod 700 /usr/local/bin/openrum-pg-backup
+echo '30 3 * * * root /usr/local/bin/openrum-pg-backup' > /etc/cron.d/openrum-pg-backup
+```
+
+Each dump is mode `600` and files older than seven days are deleted. Copy the dumps off this host regularly, for example to object storage, and keep an encrypted copy of `.env.production` with them: a dump alone cannot decrypt Console credentials. The dump does not contain Events; take a [full offline backup](#full-offline-backup-and-verification) for ClickHouse and Kafka.
+
+### Full offline backup and verification
+
+`backup-production.sh` stops the stack, archives every data volume with a `SHA256SUMS` file, then restarts the stack. Schedule downtime, choose a new absolute path on a mounted backup disk, and preload the helper image `alpine:3.24` in offline environments.
+
+1. **Check where Kafka writes.** The event partitions should be inside the named volume `openrum-production_kafka-data`. Compare its mount point with the broker's `logDir`:
+
+   ```sh
+   docker inspect --format '{{range .Mounts}}{{println .Name .Destination}}{{end}}' "$(compose ps -q kafka)"
+   compose exec -T kafka /opt/kafka/bin/kafka-log-dirs.sh \
+     --bootstrap-server kafka:19092 --describe --topic-list rum-events-v1
+   ```
+
+   If the log directory is outside the volume (releases before the Kafka persistence fix), block incoming writes at the proxy or firewall, leave `openrum` and Kafka running, and repeat the command below until `LAG` is `0` for every `rum-events-v1` partition. Otherwise the backlog in the container is not in the backup.
+
+   ```sh
+   compose exec -T kafka /opt/kafka/bin/kafka-consumer-groups.sh \
+     --bootstrap-server kafka:19092 --group openrum-consumer-v1 --describe
+   ```
+
+2. **Run the backup.** With bundled Caddy:
+
+   ```sh
+   backup_dir="/mnt/openrum-backups/openrum-$(date -u +%Y%m%dT%H%M%SZ)"
+   bash ./backup-production.sh "$backup_dir"
+   ```
+
+   With an external reverse proxy, add `--proxy external`. The script then uses the external proxy override and skips the bundled Caddy volumes. Back up your proxy configuration and TLS keys separately.
+
+   ```sh
+   bash ./backup-production.sh --proxy external "$backup_dir"
+   ```
+
+3. **Verify the archive.** Check the checksums, then check that the Kafka archive holds `meta.properties`, KRaft metadata and event partitions:
+
+   ```sh
+   (cd "$backup_dir" && sha256sum -c SHA256SUMS)
+   tar -tzf "$backup_dir/kafka-data.tgz" | awk '
+     $0 == "./meta.properties" { meta = 1 }
+     $0 == "./__cluster_metadata-0/" { cluster = 1 }
+     /^\.\/rum-events-v1-[0-9]+\/$/ { partition = 1 }
+     END { exit !(meta && cluster && partition) }
+   '
+   ```
+
+   `SHA256SUMS` only proves the archive is intact. A backup from an installation that wrote Kafka logs outside the volume fails the Kafka check; use it as a recovery point only after draining ingress to zero lag.
+
+4. **Store it off-host.** Encrypt the backup directory and `.env.production`, copy them off this host, and rehearse a restore regularly. The recovery point is your last verified backup.
+
+If your bundle's scripts accept only the backup directory, they always use `production.compose.yml` and archive the Caddy volumes. For an external proxy installation with these scripts, pause writes, drain consumer lag, run `compose stop`, snapshot every disk holding Docker volumes, then run `compose up -d --wait`; restore the same snapshot set on a clean host.
+
+### Restore on a replacement host
+
+1. **Prepare a clean host.** Install Docker and Compose and unpack the **same release bundle** that produced the backup (or check out its source tag and enter `deploy/compose/`). Define the `compose` function for the original proxy mode, restore `.env.production` with mode `600`, and pull or build the exact image in `OPENRUM_IMAGE`. Preload `alpine:3.24` for an offline restore. Do not run `docker compose up` yet: the restore script refuses to run when `openrum-production` containers or volumes already exist.
+
+2. **Restore the archive.** Copy the decrypted backup directory to the host and pass the original proxy mode:
+
+   ```sh
+   bash ./restore-production.sh --proxy caddy /mnt/openrum-backups/openrum-YYYYMMDDTHHMMSSZ
+   ```
+
+   Use `--proxy external` for an external proxy archive, or set `OPENRUM_PROXY` in the restored `.env.production` and pass only the directory. The script verifies `.env.production` and `SHA256SUMS` first and never overwrites existing data. If an earlier restore failed mid-way, investigate and retry on a clean host; the script will not delete leftovers for you.
+
+3. **Start, verify, then cut over traffic.**
+
+   ```sh
+   compose up -d --wait
+   compose ps -a
+   ```
+
+   Confirm every core service is `healthy`, check public HTTPS and `/health/ready`, then test admin sign-in, Project settings, one historical Event and one new Event while Kafka lag drains. Record the recovery point and any lost Events before moving live traffic.
+
+To roll back only the control plane to a daily dump on the same host, stop `openrum`, recreate the database and load the dump. The second command **deletes** the current PostgreSQL database; Events in ClickHouse are kept, and control-plane changes made after the dump are lost.
+
+```sh
+compose stop openrum
+compose exec -T postgres sh -c 'dropdb -U "$POSTGRES_USER" --force "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" "$POSTGRES_DB"'
+compose exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --exit-on-error' < backups/pg/openrum-YYYYMMDDTHHMMSSZ.dump
+compose up -d --wait
+```
+
+## Kubernetes and clusters
+
+On Kubernetes, PostgreSQL, ClickHouse, Kafka and Redis run outside the chart, usually as managed services. The chart does not back them up; use the provider's backups or the tools below.
+
+### Recovery objectives
 
 - **PostgreSQL (control plane):** target RPO of 15 minutes and RTO of 60 minutes. Use managed automated physical backups plus continuous log backup/PITR (with cross-zone storage, encryption, deletion protection and at least 14-day retention), or pgBackRest (weekly full, daily differential, continuous WAL archive to encrypted object storage) for self-managed instances. A `pg_dump --format=custom` logical backup is an additional portability check, not the primary PITR mechanism.
 - **ClickHouse (telemetry and rollups):** schedule regular backups using managed snapshots or ClickHouse native `BACKUP DATABASE openrum TO ...` / `clickhouse-backup` to encrypted object storage, aligned with your data retention window. Keep cluster configuration (`openrum_cluster` macros and Keeper/ZooKeeper metadata) under version control alongside the backup.
-- **Object storage (optional):** enable bucket versioning and cross-region or scheduled replication for Source Map Artifacts and uploaded avatars; OpenRUM backups do not copy bucket contents.
+- **Object storage (optional):** enable bucket versioning and cross-region or scheduled replication for Source Map Artifacts and uploaded avatars.
 - **Secrets and master key:** back up `OPENRUM_MASTER_KEY` (and `OPENRUM_MASTER_KEY_ID`) separately from PostgreSQL in an encrypted secret store. Without the master key, Console-managed credentials for notification channels, object storage, SMTP and external auth providers cannot be decrypted after a PostgreSQL restore.
 - Alert when the newest successful backup or archived WAL exceeds the RPO. Run a restore drill at least quarterly and before any major upgrade or destructive migration.
 
-## PostgreSQL restore drill
+### PostgreSQL restore drill
 
 1. Record the incident recovery timestamp and stop all OpenRUM writers if this is a real restore. Preserve the original database read-only.
 2. Restore into a new database/instance; never overwrite the source during validation.
@@ -30,7 +167,7 @@ pg_restore --exit-on-error --single-transaction --dbname=<new-drill-dsn> <encryp
 psql <new-drill-dsn> -c 'SELECT version, applied_at FROM openrum_schema_migrations ORDER BY version'
 ```
 
-## ClickHouse backup and restore
+### ClickHouse backup and restore
 
 1. **Take consistent backups:** on managed ClickHouse, enable scheduled volume/cluster snapshots; on self-managed clusters, use ClickHouse native `BACKUP DATABASE openrum TO S3(...)` (or `clickhouse-backup`) targeting a private encrypted bucket, covering both `rum_events_local` and all `*_local` rollup tables plus `openrum_schema_migrations`.
 2. **Restore into an isolated cluster or database first:** ensure the `openrum_cluster` definition, shard/replica macros and Keeper/ZooKeeper are healthy before running `RESTORE DATABASE openrum FROM ...` or attaching restored disk snapshots.
