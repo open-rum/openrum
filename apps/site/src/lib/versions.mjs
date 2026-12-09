@@ -1,18 +1,11 @@
-// Current release versions for the public docs, read from release-please's manifest so the
-// release pull request that bumps a version also updates every page that prints it.
-// Pages write `{versions.openrum}`, `{versions.browser}`, `{versions.cli}` or
-// `{versions.sourcemap}`; the key is the component name in release-please-config.json.
-import config from "../../../../release-please-config.json" with { type: "json" };
-import manifest from "../../../../.release-please-manifest.json" with { type: "json" };
+// Current release versions for the public docs, read from versions.json at the repository root,
+// so the release preparation pull request that bumps a version also updates every page that
+// prints it. Pages write `{versions.openrum}`, `{versions.browser}`, `{versions.cli}` or
+// `{versions.sourcemap}`; the key is the entry in versions.json.
+import manifest from "../../../../versions.json" with { type: "json" };
 
 /** @type {Record<string, string>} */
-export const versions = Object.fromEntries(
-  Object.entries(config.packages).map(([path, { component }]) => {
-    const version = /** @type {Record<string, string>} */ (manifest)[path];
-    if (!version) throw new Error(`.release-please-manifest.json has no version for ${path}`);
-    return [component, version];
-  }),
-);
+export const versions = manifest;
 
 const placeholder = /\{versions\.([A-Za-z]+)\}/g;
 

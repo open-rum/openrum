@@ -9,14 +9,14 @@ import (
 	"time"
 )
 
-// x-release-please-start-version
+// versions.json:browser start
 const (
 	BrowserSDKVersion          = "0.2.0"
 	BrowserSDKPublicPath       = "/sdk/browser/0.2.0/openrum.min.js"
 	BrowserSDKLegacyPublicPath = "/api/v1/sdk/browser/0.2.0/openrum.min.js"
 )
 
-// x-release-please-end
+// versions.json:end
 
 type BrowserSDKHandler struct {
 	bundle []byte

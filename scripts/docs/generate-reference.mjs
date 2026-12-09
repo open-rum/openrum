@@ -465,10 +465,10 @@ ${t.footer}
 const eventSchema = eventSchemaPage("en");
 const chineseEventSchema = eventSchemaPage("zh");
 
-// release-please bumps the annotated image tag in values.yaml. The page prints the version
-// through the site's placeholder instead, so a release pull request leaves it unchanged.
+// A release bumps the marked image tag in values.yaml. The page prints the version through the
+// site's placeholder instead, so a release preparation pull request leaves it unchanged.
 const helmSource = (await readFile(join(root, "deploy/helm/openrum/values.yaml"), "utf8")).replace(
-  /\d+\.\d+\.\d+(?:-[\w.]+)?(.*?)\s*# x-release-please-version$/gm,
+  /\d+\.\d+\.\d+(?:-[\w.]+)?(.*?)\s*# versions\.json:openrum$/gm,
   "{versions.openrum}$1",
 );
 const helmValues = `---

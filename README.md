@@ -90,7 +90,7 @@ This local stack uses example credentials and single-node dependencies; never ex
 
 Create a Project in the Console, add your application's origin to its allowed origins, and copy the client DSN. Install [`@openrum/browser`](https://www.npmjs.com/package/@openrum/browser) from npm or load the SDK served directly by your Instance:
 
-<!-- x-release-please-start-version -->
+<!-- versions.json:browser start -->
 ```html
 <script src="http://localhost:4173/sdk/browser/0.2.0/openrum.min.js"></script>
 <script>
@@ -100,7 +100,7 @@ Create a Project in the Console, add your application's origin to its allowed or
   });
 </script>
 ```
-<!-- x-release-please-end -->
+<!-- versions.json:end -->
 
 Replace the DSN with the value from your Project. For a deployed website, use your Instance's HTTPS SDK URL (put a CDN in front of `/sdk/*` for high-traffic sites) or the npm package, which bundles the SDK and never requests `/sdk/*`. See the [Browser SDK guide](https://openrum.netlify.app/docs/sdk/browser/) for asynchronous loading, framework integration and verification. A runnable React + Vite example is available in [examples/react-vite](examples/react-vite).
 

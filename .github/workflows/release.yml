@@ -9,11 +9,6 @@ on:
         description: "Version tag to validate without publishing, for example v0.1.1"
         required: true
         type: string
-      publish:
-        description: "Publish the tag named by version (run on that tag). Release Please sets this; leave it off for a dry run."
-        required: false
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -41,7 +36,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Confirm a release tag is on main
-        if: (github.event_name == 'push' || (inputs.publish && github.ref_type == 'tag' && github.ref_name == inputs.version))
+        if: github.event_name == 'push'
         run: |
           git fetch origin main:refs/remotes/origin/main
           git merge-base --is-ancestor HEAD origin/main
@@ -88,7 +83,7 @@ jobs:
           retention-days: 30
 
   publish:
-    if: (github.event_name == 'push' || (inputs.publish && github.ref_type == 'tag' && github.ref_name == inputs.version)) && github.repository == 'open-rum/openrum'
+    if: github.event_name == 'push' && github.repository == 'open-rum/openrum'
     needs: prepare
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -109,12 +104,11 @@ jobs:
         with:
           name: openrum-release-${{ needs.prepare.outputs.version }}
           path: release-artifacts
-      - name: Reject an already published GitHub release
+      - name: Reject an existing GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # Release Please leaves a draft with the release notes; it is published below.
-          if draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft 2>/dev/null) && [ "$draft" != "true" ]; then
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             echo "Release $GITHUB_REF_NAME already exists; publish a new version instead of overwriting it." >&2
             exit 1
           fi
@@ -165,19 +159,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          assets=(
-            "release-artifacts/openrum-${{ needs.prepare.outputs.version }}.tgz"
-            "release-artifacts/openrum-compose-${{ needs.prepare.outputs.version }}.tar.gz"
-            "release-artifacts/openrum-docs-${{ needs.prepare.outputs.version }}.tar.gz"
-          )
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            # The Release Please draft already carries the summary and the changelog.
-            gh release upload "$GITHUB_REF_NAME" "${assets[@]}"
-            gh release edit "$GITHUB_REF_NAME" --draft=false --prerelease --title "$GITHUB_REF_NAME"
-          else
-            gh release create "$GITHUB_REF_NAME" "${assets[@]}" \
-              --verify-tag --title "$GITHUB_REF_NAME" --generate-notes --prerelease
-          fi
+          gh release create "$GITHUB_REF_NAME" \
+            "release-artifacts/openrum-${{ needs.prepare.outputs.version }}.tgz" \
+            "release-artifacts/openrum-compose-${{ needs.prepare.outputs.version }}.tar.gz" \
+            "release-artifacts/openrum-docs-${{ needs.prepare.outputs.version }}.tar.gz" \
+            --verify-tag --title "$GITHUB_REF_NAME" --generate-notes --prerelease
 
   deploy-site:
     needs: publish
