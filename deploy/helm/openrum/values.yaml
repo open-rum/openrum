@@ -93,6 +93,10 @@ config:
   updateCheckEnabled: true
   # Serves the remote MCP endpoint at /mcp for personal access tokens.
   mcpEnabled: true
+  # Per-token POST /mcp rate limit in requests per minute (0 disables).
+  mcpRateLimitPerMinute: 60
+  # Per-token POST /mcp maximum simultaneous in-flight requests (0 disables).
+  mcpMaxConcurrency: 4
   # Optional documentation base URL shown in the Console. Leave empty to read the repository homepage.
   docsURL: ""
   storagePressure:

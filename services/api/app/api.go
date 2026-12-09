@@ -541,8 +541,12 @@ func RegisterRoutes(
 		})
 		// The MCP endpoint accepts personal access tokens only; a browser session cannot
 		// reach it, so it needs no CSRF check. Stateless mode answers POST alone.
-		requireAccessToken := httpx.RequireAccessToken(accessTokenRepository, auth.NewRedisTokenLimiter(redisClient))
-		router.Handle("POST /mcp", requireAccessToken(mcp.NewHandler(mcpServer)))
+		requireAccessToken := httpx.RequireAccessToken(accessTokenRepository, nil)
+		mcpGuard := mcp.NewGuard(mcp.GuardOptions{
+			RateLimitPerMinute: configuration.MCPRateLimitPerMinute,
+			MaxConcurrency:     configuration.MCPMaxConcurrency,
+		})
+		router.Handle("POST /mcp", requireAccessToken(mcpGuard.Middleware(mcp.NewHandler(mcpServer))))
 	}
 	// Registered only outside production, so the generator is absent rather
 	// than merely refusing requests wherever it must not run.

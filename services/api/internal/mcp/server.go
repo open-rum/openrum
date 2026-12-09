@@ -97,10 +97,11 @@ type service struct {
 
 const instructions = `OpenRUM is a real user monitoring product. These tools read one organization's
 Projects with the permissions of the access token's owner. Start with list_projects to get a
-project_id. Times are RFC 3339 in UTC; most tools default to the last 24 hours. List tools page
-with a cursor or page number and return at most 100 items. Tools only return data: compare,
-attribute and summarize the results yourself, and say when a result reports sampling, expired
-data or truncation.`
+project_id. Times are RFC 3339 in UTC; most tools default to the last 24 hours. Tools that query
+raw events or details allow at most 7 days per call (get_session allows at most 24 hours); use
+query_metrics for pre-aggregated trends up to 30 days. List tools page with a cursor or page
+number and return at most 100 items. Tools only return data: compare, attribute and summarize the
+results yourself, and say when a result reports sampling, expired data or truncation.`
 
 // NewServer builds the MCP server with every read tool registered.
 func NewServer(dependencies Dependencies) *mcp.Server {

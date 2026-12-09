@@ -111,6 +111,23 @@ func (service *service) window(rawFrom, rawTo string, fallback time.Duration) (t
 	return from, to, nil
 }
 
+const maxRawEventsWindow = 7 * 24 * time.Hour
+
+var errRawEventsWindowTooLong = errors.New("time range must be at most 7 days for raw event queries; shorten the range to 7 days or less, or use query_metrics for aggregated trends up to 30 days")
+
+// rawEventsWindow resolves a time range for MCP tools that can read raw rum_events rows,
+// capping the span to 7 days while keeping the 24-hour default.
+func (service *service) rawEventsWindow(rawFrom, rawTo string, fallback time.Duration) (time.Time, time.Time, error) {
+	from, to, err := service.window(rawFrom, rawTo, fallback)
+	if err != nil {
+		return time.Time{}, time.Time{}, err
+	}
+	if to.Sub(from) > maxRawEventsWindow {
+		return time.Time{}, time.Time{}, errRawEventsWindowTooLong
+	}
+	return from, to, nil
+}
+
 // pageSize applies a tool's default and the shared ceiling of 100.
 func pageSize(requested, fallback int) int {
 	if requested <= 0 {

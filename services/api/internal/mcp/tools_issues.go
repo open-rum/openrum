@@ -32,7 +32,7 @@ const (
 
 type searchIssuesInput struct {
 	ProjectID   string `json:"project_id" jsonschema:"Project ID from list_projects"`
-	From        string `json:"from,omitempty" jsonschema:"range start, RFC 3339 UTC; default 24 hours before to; the range may be at most 30 days"`
+	From        string `json:"from,omitempty" jsonschema:"range start, RFC 3339 UTC; default 24 hours before to; at most 7 days"`
 	To          string `json:"to,omitempty" jsonschema:"range end, RFC 3339 UTC; default now"`
 	Environment string `json:"environment,omitempty" jsonschema:"environment name, such as production"`
 	Release     string `json:"release,omitempty" jsonschema:"release version"`
@@ -47,7 +47,7 @@ type searchIssuesInput struct {
 type issueInput struct {
 	ProjectID   string `json:"project_id" jsonschema:"Project ID from list_projects"`
 	Fingerprint string `json:"fingerprint" jsonschema:"Issue fingerprint from search_issues"`
-	From        string `json:"from,omitempty" jsonschema:"range start, RFC 3339 UTC; default 24 hours before to; at most 30 days"`
+	From        string `json:"from,omitempty" jsonschema:"range start, RFC 3339 UTC; default 24 hours before to; at most 7 days"`
 	To          string `json:"to,omitempty" jsonschema:"range end, RFC 3339 UTC; default now"`
 	Environment string `json:"environment,omitempty" jsonschema:"environment name"`
 	Release     string `json:"release,omitempty" jsonschema:"release version"`
@@ -56,7 +56,7 @@ type issueInput struct {
 type issueEventsInput struct {
 	ProjectID   string `json:"project_id" jsonschema:"Project ID from list_projects"`
 	Fingerprint string `json:"fingerprint" jsonschema:"Issue fingerprint from search_issues"`
-	From        string `json:"from,omitempty" jsonschema:"range start, RFC 3339 UTC; default 24 hours before to; at most 30 days"`
+	From        string `json:"from,omitempty" jsonschema:"range start, RFC 3339 UTC; default 24 hours before to; at most 7 days"`
 	To          string `json:"to,omitempty" jsonschema:"range end, RFC 3339 UTC; default now"`
 	Environment string `json:"environment,omitempty" jsonschema:"environment name"`
 	Release     string `json:"release,omitempty" jsonschema:"release version"`
@@ -94,7 +94,7 @@ func (service *service) registerIssueTools(server *mcp.Server) {
 }
 
 func (service *service) issueFilters(values url.Values, rawFrom, rawTo string, userID uuid.UUID, projectID uuid.UUID) (query.IssueFilters, error) {
-	from, to, err := service.window(rawFrom, rawTo, defaultIssueWindow)
+	from, to, err := service.rawEventsWindow(rawFrom, rawTo, defaultIssueWindow)
 	if err != nil {
 		return query.IssueFilters{}, err
 	}
@@ -102,7 +102,7 @@ func (service *service) issueFilters(values url.Values, rawFrom, rawTo string, u
 	values.Set("to", formatTime(to))
 	filters, err := handlers.IssueFiltersFromValues(values, projectID, userID)
 	if err != nil {
-		return query.IssueFilters{}, invalid("invalid Issue filters: use a range of at most 30 days, a known status and sort, and at most 100 results", err)
+		return query.IssueFilters{}, invalid("invalid Issue filters: use a range of at most 7 days, a known status and sort, and at most 100 results", err)
 	}
 	return filters, nil
 }

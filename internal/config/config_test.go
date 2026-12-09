@@ -526,22 +526,54 @@ func TestLoadSMTPRejectsInvalidSettings(t *testing.T) {
 	}
 }
 
-func TestMCPEnabledDefaultsTrue(t *testing.T) {
-	base := map[string]string{
-		"APP_ENV": "test", "PUBLIC_BASE_URL": "http://localhost:8080",
-		"POSTGRES_DSN": "postgres://localhost/openrum", "CLICKHOUSE_DSN": "clickhouse://localhost/openrum",
-		"KAFKA_BROKERS": "localhost:9092", "REDIS_ADDR": "localhost:6379",
+func TestMCPConfigurationDefaultsAndValidation(t *testing.T) {
+	base := func() map[string]string {
+		return map[string]string{
+			"APP_ENV": "test", "PUBLIC_BASE_URL": "http://localhost:8080",
+			"POSTGRES_DSN": "postgres://localhost/openrum", "CLICKHOUSE_DSN": "clickhouse://localhost/openrum",
+			"KAFKA_BROKERS": "localhost:9092", "REDIS_ADDR": "localhost:6379",
+		}
 	}
-	configuration, err := load(ServiceAPI, mapLookup(base))
-	if err != nil || !configuration.MCPEnabled {
-		t.Fatalf("MCP should default to enabled: %+v %v", configuration.MCPEnabled, err)
+	configuration, err := load(ServiceAPI, mapLookup(base()))
+	if err != nil || !configuration.MCPEnabled || configuration.MCPRateLimitPerMinute != 60 || configuration.MCPMaxConcurrency != 4 {
+		t.Fatalf("unexpected MCP defaults: enabled=%v rpm=%d concurrency=%d err=%v",
+			configuration.MCPEnabled, configuration.MCPRateLimitPerMinute, configuration.MCPMaxConcurrency, err)
 	}
-	base["OPENRUM_MCP_ENABLED"] = "false"
-	if configuration, err = load(ServiceAPI, mapLookup(base)); err != nil || configuration.MCPEnabled {
-		t.Fatalf("MCP should honour false: %v", err)
+
+	env := base()
+	env["OPENRUM_MCP_ENABLED"] = "false"
+	env["OPENRUM_MCP_RATE_LIMIT_PER_MINUTE"] = "0"
+	env["OPENRUM_MCP_MAX_CONCURRENCY"] = "0"
+	if configuration, err = load(ServiceAPI, mapLookup(env)); err != nil || configuration.MCPEnabled ||
+		configuration.MCPRateLimitPerMinute != 0 || configuration.MCPMaxConcurrency != 0 {
+		t.Fatalf("MCP should honour explicit disable values: %+v err=%v", configuration, err)
 	}
-	base["OPENRUM_MCP_ENABLED"] = "maybe"
-	if _, err := load(ServiceAPI, mapLookup(base)); err == nil {
-		t.Fatal("an invalid value was accepted")
+
+	env = base()
+	env["OPENRUM_MCP_RATE_LIMIT_PER_MINUTE"] = "120"
+	env["OPENRUM_MCP_MAX_CONCURRENCY"] = "8"
+	if configuration, err = load(ServiceAPI, mapLookup(env)); err != nil ||
+		configuration.MCPRateLimitPerMinute != 120 || configuration.MCPMaxConcurrency != 8 {
+		t.Fatalf("MCP should honour custom limits: rpm=%d concurrency=%d err=%v",
+			configuration.MCPRateLimitPerMinute, configuration.MCPMaxConcurrency, err)
+	}
+
+	for _, test := range []struct {
+		key   string
+		value string
+	}{
+		{"OPENRUM_MCP_ENABLED", "maybe"},
+		{"OPENRUM_MCP_RATE_LIMIT_PER_MINUTE", "-1"},
+		{"OPENRUM_MCP_RATE_LIMIT_PER_MINUTE", "10001"},
+		{"OPENRUM_MCP_RATE_LIMIT_PER_MINUTE", "fast"},
+		{"OPENRUM_MCP_MAX_CONCURRENCY", "-1"},
+		{"OPENRUM_MCP_MAX_CONCURRENCY", "129"},
+		{"OPENRUM_MCP_MAX_CONCURRENCY", "many"},
+	} {
+		invalid := base()
+		invalid[test.key] = test.value
+		if _, err := load(ServiceAPI, mapLookup(invalid)); err == nil || !strings.Contains(err.Error(), test.key) {
+			t.Fatalf("%s=%q: err=%v, want error naming key", test.key, test.value, err)
+		}
 	}
 }

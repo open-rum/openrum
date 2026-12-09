@@ -10,9 +10,9 @@ import (
 	"openrum/internal/metadata"
 )
 
-// AccessTokenRequestsPerMinute is the per-token request budget. It is sized for
-// an agent issuing bursts of tool calls, not for bulk export.
-const AccessTokenRequestsPerMinute = 300
+// AccessTokenRequestsPerMinute is the default per-token request budget. It is
+// sized for an agent issuing tool calls, not for bulk export.
+const AccessTokenRequestsPerMinute = 60
 
 // RedisTokenLimiter counts personal access token requests in one-minute
 // windows shared by every API replica. It fails open when Redis is

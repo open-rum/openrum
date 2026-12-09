@@ -16,6 +16,8 @@ data:
   REDIS_ADDR: {{ include "openrum.redisAddress" . | quote }}
   OPENRUM_UPDATE_CHECK_ENABLED: {{ .Values.config.updateCheckEnabled | quote }}
   OPENRUM_MCP_ENABLED: {{ .Values.config.mcpEnabled | quote }}
+  OPENRUM_MCP_RATE_LIMIT_PER_MINUTE: {{ .Values.config.mcpRateLimitPerMinute | quote }}
+  OPENRUM_MCP_MAX_CONCURRENCY: {{ .Values.config.mcpMaxConcurrency | quote }}
   OPENRUM_DOCS_URL: {{ .Values.config.docsURL | quote }}
   OPENRUM_STORAGE_PRESSURE_GUARD_ENABLED: {{ .Values.config.storagePressure.guardEnabled | quote }}
   OPENRUM_STORAGE_WARNING_FREE_RATIO: {{ .Values.config.storagePressure.warningFreeRatio | quote }}

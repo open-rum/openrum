@@ -26,7 +26,7 @@ const (
 
 type searchLogsInput struct {
 	ProjectID   string `json:"project_id" jsonschema:"Project ID from list_projects"`
-	From        string `json:"from,omitempty" jsonschema:"range start, RFC 3339 UTC; default 24 hours before to; at most 30 days"`
+	From        string `json:"from,omitempty" jsonschema:"range start, RFC 3339 UTC; default 24 hours before to; at most 7 days"`
 	To          string `json:"to,omitempty" jsonschema:"range end, RFC 3339 UTC; default now"`
 	Environment string `json:"environment,omitempty" jsonschema:"environment name"`
 	Release     string `json:"release,omitempty" jsonschema:"release version"`
@@ -38,7 +38,7 @@ type searchLogsInput struct {
 
 type listSessionsInput struct {
 	ProjectID   string `json:"project_id" jsonschema:"Project ID from list_projects"`
-	From        string `json:"from,omitempty" jsonschema:"range start, RFC 3339 UTC; default 24 hours before to; at most 30 days"`
+	From        string `json:"from,omitempty" jsonschema:"range start, RFC 3339 UTC; default 24 hours before to; at most 7 days"`
 	To          string `json:"to,omitempty" jsonschema:"range end, RFC 3339 UTC; default now"`
 	Environment string `json:"environment,omitempty" jsonschema:"environment name"`
 	Release     string `json:"release,omitempty" jsonschema:"release version"`
@@ -62,7 +62,7 @@ type getSessionInput struct {
 
 type failedRequestsInput struct {
 	ProjectID       string `json:"project_id" jsonschema:"Project ID from list_projects"`
-	From            string `json:"from,omitempty" jsonschema:"range start, RFC 3339 UTC; default 24 hours before to; at most 30 days"`
+	From            string `json:"from,omitempty" jsonschema:"range start, RFC 3339 UTC; default 24 hours before to; at most 7 days"`
 	To              string `json:"to,omitempty" jsonschema:"range end, RFC 3339 UTC; default now"`
 	Environment     string `json:"environment,omitempty" jsonschema:"environment name"`
 	Release         string `json:"release,omitempty" jsonschema:"release version"`
@@ -104,7 +104,7 @@ func (service *service) searchLogs(ctx context.Context, _ *mcp.CallToolRequest, 
 	if err != nil {
 		return nil, nil, err
 	}
-	from, to, err := service.window(input.From, input.To, defaultTelemetryWindow)
+	from, to, err := service.rawEventsWindow(input.From, input.To, defaultTelemetryWindow)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -116,7 +116,7 @@ func (service *service) searchLogs(ctx context.Context, _ *mcp.CallToolRequest, 
 	setIfPresent(values, "cursor", input.Cursor)
 	filters, err := handlers.LogFiltersFromValues(values, access.Project.ID)
 	if err != nil {
-		return nil, nil, invalid("invalid log filters: use a range of at most 30 days, a known level and a valid search", err)
+		return nil, nil, invalid("invalid log filters: use a range of at most 7 days, a known level and a valid search", err)
 	}
 	queryCtx, cancel := context.WithTimeout(ctx, service.timeout)
 	defer cancel()
@@ -135,7 +135,7 @@ func (service *service) listSessions(ctx context.Context, _ *mcp.CallToolRequest
 	if err != nil {
 		return nil, nil, err
 	}
-	from, to, err := service.window(input.From, input.To, defaultTelemetryWindow)
+	from, to, err := service.rawEventsWindow(input.From, input.To, defaultTelemetryWindow)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -154,7 +154,7 @@ func (service *service) listSessions(ctx context.Context, _ *mcp.CallToolRequest
 	setIfPresent(values, "q", joinSearch(userCondition, input.Query))
 	filters, err := handlers.SessionFiltersFromValues(values, access.Project.ID)
 	if err != nil {
-		return nil, nil, invalid("invalid session filters: use a range of at most 30 days, a known sort and signal, and a valid search", err)
+		return nil, nil, invalid("invalid session filters: use a range of at most 7 days, a known sort and signal, and a valid search", err)
 	}
 	queryCtx, cancel := context.WithTimeout(ctx, service.timeout)
 	defer cancel()
@@ -236,7 +236,7 @@ func (service *service) listFailedRequests(ctx context.Context, _ *mcp.CallToolR
 	if err != nil {
 		return nil, nil, err
 	}
-	from, to, err := service.window(input.From, input.To, defaultTelemetryWindow)
+	from, to, err := service.rawEventsWindow(input.From, input.To, defaultTelemetryWindow)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -253,7 +253,7 @@ func (service *service) listFailedRequests(ctx context.Context, _ *mcp.CallToolR
 	}
 	filters, err := handlers.APIFiltersFromValues(values, access.Project.ID)
 	if err != nil {
-		return nil, nil, invalid("invalid API filters: use a range of at most 30 days, method and url together, and a valid search", err)
+		return nil, nil, invalid("invalid API filters: use a range of at most 7 days, method and url together, and a valid search", err)
 	}
 	queryCtx, cancel := context.WithTimeout(ctx, service.timeout)
 	defer cancel()

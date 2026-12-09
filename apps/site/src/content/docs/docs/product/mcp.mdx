@@ -66,8 +66,10 @@ the AI tool, so every answer can be traced back to the data it read.
   organization, the token narrows or stops working at once.
 - Tokens currently grant read access (`read` scope). They cannot change, delete or create
   anything, manage members or create other tokens.
-- A token may expire after 30 days, 90 days or a year, or never. Each token can make up to
-  300 requests per minute.
+- A token may expire after 30 days, 90 days or a year, or never. By default, each token is
+  limited to 60 requests per minute and 4 concurrent in-flight requests on `POST /mcp`
+  (configurable via `OPENRUM_MCP_RATE_LIMIT_PER_MINUTE` and `OPENRUM_MCP_MAX_CONCURRENCY`;
+  excess requests receive HTTP `429` with `Retry-After`).
 
 ## Tools
 
@@ -89,9 +91,13 @@ the AI tool, so every answer can be traced back to the data it read.
 | `run_funnel`           | Step-by-step conversion for 2–5 ordered steps                                                                |
 | `get_journeys`         | The most common paths at the start of sessions                                                               |
 
-Times are RFC 3339 in UTC and most tools default to the last 24 hours. Lists return at most
-100 items per call and page with a cursor or page number. Stacks are cut to their innermost 20
-frames and breadcrumbs to the latest 20, so one event fits comfortably in the tool's context.
+Times are RFC 3339 in UTC and most tools default to the last 24 hours. Tools that query raw
+events or details (`search_issues`, `get_issue`, `list_issue_events`, `search_logs`,
+`list_sessions`, `list_failed_requests`, `run_funnel` and `get_journeys`) allow at most 7 days
+per call, and `get_session` allows at most 24 hours; use `query_metrics` for pre-aggregated
+trends up to 30 days. Lists return at most 100 items per call and page with a cursor or page
+number. Stacks are cut to their innermost 20 frames and breadcrumbs to the latest 20, so one
+event fits comfortably in the tool's context.
 
 ## Example questions
 
