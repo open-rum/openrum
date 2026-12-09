@@ -14,6 +14,7 @@ package main
 import (
 	"bytes"
 	"compress/gzip"
+	"context"
 	"encoding/csv"
 	"errors"
 	"flag"
@@ -112,12 +113,17 @@ func download(month string) ([]byte, error) {
 		return nil, fmt.Errorf("month %q must look like 2026-12", month)
 	}
 	url := "https://download.db-ip.com/free/dbip-country-lite-" + month + ".csv.gz"
-	client := &http.Client{Timeout: 5 * time.Minute}
-	response, err := client.Get(url)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
 	}
-	defer response.Body.Close()
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("GET %s: %s", url, response.Status)
 	}

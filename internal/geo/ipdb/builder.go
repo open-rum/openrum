@@ -56,7 +56,7 @@ func (builder *Builder) Build(source string) (*Table, error) {
 
 	// next is the first address the previous range did not cover; an invalid
 	// value means the previous range ended at the top of the address space.
-	var v4Next, v6Next netip.Addr = netip.IPv4Unspecified(), netip.IPv6Unspecified()
+	v4Next, v6Next := netip.IPv4Unspecified(), netip.IPv6Unspecified()
 	appendRange := func(start netip.Addr, code uint8) {
 		if start.Is4() {
 			raw := start.As4()

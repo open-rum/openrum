@@ -76,7 +76,7 @@ func Decode(data []byte) (*Table, error) {
 	if err != nil {
 		return nil, fmt.Errorf("ip database: %w", err)
 	}
-	defer compressed.Close()
+	defer func() { _ = compressed.Close() }()
 	reader := bufio.NewReaderSize(compressed, 64<<10)
 
 	header := make([]byte, len(magic))
@@ -106,8 +106,11 @@ func Decode(data []byte) (*Table, error) {
 	table.Source = string(source)
 
 	countryCount, err := readCount(math.MaxUint8 + 1)
-	if err != nil || countryCount == 0 {
-		return nil, fmt.Errorf("ip database countries: %v", err)
+	if err != nil {
+		return nil, fmt.Errorf("ip database countries: %w", err)
+	}
+	if countryCount == 0 {
+		return nil, errors.New("ip database: no countries")
 	}
 	codes := make([]byte, countryCount*2)
 	if _, err := io.ReadFull(reader, codes); err != nil {
@@ -122,8 +125,11 @@ func Decode(data []byte) (*Table, error) {
 	}
 
 	v4Count, err := readCount(1 << 24)
-	if err != nil || v4Count == 0 {
-		return nil, fmt.Errorf("ip database ipv4 ranges: %v", err)
+	if err != nil {
+		return nil, fmt.Errorf("ip database ipv4 ranges: %w", err)
+	}
+	if v4Count == 0 {
+		return nil, errors.New("ip database: no ipv4 ranges")
 	}
 	table.v4Starts = make([]uint32, v4Count)
 	current := uint64(0)
@@ -150,8 +156,11 @@ func Decode(data []byte) (*Table, error) {
 	}
 
 	v6Count, err := readCount(1 << 24)
-	if err != nil || v6Count == 0 {
-		return nil, fmt.Errorf("ip database ipv6 ranges: %v", err)
+	if err != nil {
+		return nil, fmt.Errorf("ip database ipv6 ranges: %w", err)
+	}
+	if v6Count == 0 {
+		return nil, errors.New("ip database: no ipv6 ranges")
 	}
 	table.v6High = make([]uint64, v6Count)
 	table.v6Low = make([]uint64, v6Count)
@@ -183,7 +192,7 @@ func Decode(data []byte) (*Table, error) {
 		table.v6High[index], table.v6Low[index] = high, low
 	}
 	if table.v6High[0] != 0 || table.v6Low[0] != 0 {
-		return nil, errors.New("ip database: ipv6 ranges must start at ::")
+		return nil, errors.New("ip database: ipv6 ranges must start at the unspecified address")
 	}
 	table.v6Codes = make([]uint8, v6Count)
 	if _, err := io.ReadFull(reader, table.v6Codes); err != nil {
