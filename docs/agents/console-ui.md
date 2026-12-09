@@ -35,8 +35,8 @@ skill) and read the guides for the components you use before writing Console mar
   `--ds-warning-ink` (with `--ds-danger-ink` and `--ds-success-ink`), and gives inactive tabs
   the muted text token. Dark themes keep the raw colour (`--ds-ink-mix: 100%` under `.dark`).
   Use those, not the raw colour, for text. A danger action is `btn btn-error btn-soft` or a
-  `HoldButton`; both draw the same tint and ink, so they must look alike. Run axe
-  (`@axe-core/playwright`) after changing a tint.
+  `HoldButton`; both draw the same tint and ink, so they must look alike. Check contrast
+  with axe (for example the axe DevTools browser extension) after changing a tint.
 - **Radius comes from the theme.** `rounded-box` for cards, panels, notes and code blocks,
   `rounded-field` for buttons, inputs, options and icon tiles, `rounded-selector` for badges,
   chips and small tags. In CSS use `var(--radius-box|field|selector)`. Data marks (bars,

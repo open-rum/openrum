@@ -26,7 +26,6 @@ Read this file before changing Ingest throttling, the Project Rate Limit setting
 | Browser SDK retry queue and `Retry-After` parsing | `packages/browser-sdk/src/transport/sender.ts`, `packages/browser-sdk/test/transport.test.ts`                            |
 | Console API model                                 | `apps/web/src/lib/api/projects.ts`                                                                                       |
 | Console Project setting                           | `apps/web/src/features/settings/ProjectQuotaPage.tsx`, `apps/web/src/features/settings/ProjectDataSettingsShell.tsx`, `apps/web/src/features/settings/projectDataSettings.ts` |
-| E2E API fixture                                   | `tests/e2e/mockOpenRUM.ts`, `tests/e2e/rate-limits.spec.ts`                                                              |
 | Public product documentation                      | `apps/site/src/content/docs/docs/product/rate-limits.md`, `apps/site/src/content/docs/zh/docs/product/rate-limits.md`    |
 | Deployment implications                           | `apps/site/src/content/docs/docs/self-hosting/capacity.md`, `apps/site/src/content/docs/docs/self-hosting/kubernetes.md` |
 
@@ -52,7 +51,6 @@ Run the smallest relevant set first, then the broader repository checks required
 ```sh
 go test ./internal/ingest ./services/ingest/internal ./services/api/internal/handlers
 pnpm --filter @openrum/web typecheck
-pnpm exec playwright test tests/e2e/rate-limits.spec.ts
 pnpm site:build
 pnpm site:spell
 ```

@@ -629,9 +629,10 @@ site; see [Existing reverse proxy](/docs/self-hosting/reverse-proxy/#optional-fo
 
 ### Reliability and testing
 
-The SDK's delivery and data-quality behaviour is covered by unit tests and by Playwright tests
-that run a real browser against a page and an Ingest on different sites. Every scenario also
-checks that no Event reaches Ingest twice, including Events sent again on the next visit.
+The SDK's delivery and data-quality behaviour is covered by unit tests. Page-exit delivery is also
+covered by Playwright tests that run a real browser against a page and an Ingest on different
+sites; every one of them checks that no Event reaches Ingest twice, including Events sent again on
+the next visit.
 
 | Scenario | Result |
 | --- | --- |
@@ -670,10 +671,10 @@ To run the tests locally:
 ```sh
 pnpm --filter @openrum/browser test
 pnpm exec playwright install chromium
-pnpm exec playwright test tests/e2e/browser-sdk-delivery.spec.ts tests/e2e/browser-sdk-data-quality.spec.ts
+pnpm exec playwright test tests/e2e/browser-sdk-delivery.spec.ts
 ```
 
 The unit tests are in `packages/browser-sdk/test/` (`transport.test.ts` for the queue and
 delivery, `errorLimits.test.ts`, `sampling.test.ts`, `page.test.ts`, `react.test.ts`, `frameworkErrors.test.ts`,
-`vue.test.ts`). The repository's Playwright configuration runs Chromium; to run the two SDK
-specs in WebKit, install it and add a WebKit project locally.
+`vue.test.ts`). The repository's Playwright configuration runs Chromium; to run the delivery
+spec in WebKit, install it and add a WebKit project locally.
