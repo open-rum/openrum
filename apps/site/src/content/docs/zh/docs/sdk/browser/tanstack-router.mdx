@@ -24,9 +24,23 @@ import "./monitoring.ts";
 import { createRouter } from "@tanstack/react-router";
 ```
 
-TanStack Router 通过 `history.pushState` 提交导航，每次导航都会产生一个 Page View。要注意记录
-下来的 Route 是解析后的 pathname，而不是路由模式：会记成 `/orders/8fc1`，而不是
-`/orders/$orderId`，见[路由模式](/zh/docs/sdk/browser/#路由模式暂未被记录)。
+TanStack Router 通过 `history.pushState` 提交导航，每次导航都会产生一个 Page View。默认记录下来的
+Route 是解析后的 pathname：会记成 `/orders/8fc1`，而不是 `/orders/$orderId`。
+
+## 用路由模式命名路由
+
+导航完成解析后上报匹配到的路由模式（需要 0.1.3 之后的 Browser SDK）：
+
+```ts title="src/main.tsx"
+import { setRoute } from "@openrum/browser";
+
+router.subscribe("onResolved", () => {
+  setRoute(router.state.matches.at(-1)?.fullPath ?? location.pathname);
+});
+```
+
+`onResolved` 在 loader 完成后才触发，所以要在 `init()` 里用 `routeWaitMs` 给 Page View 留出等待时间，
+例如 `routeWaitMs: 1000`。见[用路由模式命名路由](/zh/docs/sdk/browser/#用路由模式命名路由)。
 
 ## 下一步
 

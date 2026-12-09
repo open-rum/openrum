@@ -152,6 +152,7 @@ function errorMoment(event: EventDetail): SessionTimeline["events"][number] {
     errorMessage: event.errorMessage,
     fingerprint: event.fingerprint,
     handled: event.handled,
+    repeatCount: event.repeatCount,
     attributes: {},
   };
 }

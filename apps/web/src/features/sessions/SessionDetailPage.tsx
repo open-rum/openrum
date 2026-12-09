@@ -71,6 +71,7 @@ import {
   subscribeSessionLocation,
   updateSessionDetailSearch,
 } from "./sessionNavigation";
+import { repeatLabel } from "@/features/issues/eventFacts";
 
 const visibleKinds = ["page", "click", "custom", "error", "api", "log", "performance"] as const;
 type VisibleKind = (typeof visibleKinds)[number];
@@ -1000,6 +1001,7 @@ function EventHighlight({ event }: { event: SessionTimelineEvent }) {
         <div className="font-mono text-xs font-semibold text-error">
           {event.errorType || "Error"}
           {event.handled !== undefined ? ` · ${event.handled ? "已捕获" : "未捕获"}` : ""}
+          {repeatLabel(event.repeatCount) ? ` · ${repeatLabel(event.repeatCount)}` : ""}
         </div>
         <p className="mt-1 break-words font-mono text-xs leading-relaxed text-base-content">
           {event.errorMessage || "无错误消息"}
@@ -1440,6 +1442,9 @@ function inspectorFields(event: SessionTimelineEvent): InspectorFieldItem[] {
         ? { label: "指纹", value: event.fingerprint, mono: true, copyLabel: "错误指纹" }
         : undefined,
       event.errorMechanism ? { label: "捕获机制", value: event.errorMechanism } : undefined,
+      repeatLabel(event.repeatCount)
+        ? { label: "重复次数", value: repeatLabel(event.repeatCount)! }
+        : undefined,
     );
   } else if (event.kind === "api") {
     items.push(

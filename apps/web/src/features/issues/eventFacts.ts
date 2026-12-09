@@ -14,6 +14,7 @@ export function eventFacts(event: EventDetail): [string, string][] {
     ["设备", event.deviceType ? deviceLabel(event.deviceType) : undefined],
     ["国家 / 地区", event.country ? countryLabel(event.country) : undefined],
     ["捕获机制", event.errorMechanism],
+    ["重复次数", repeatLabel(event.repeatCount)],
     ["会话", event.sessionId],
     ["匿名访客", event.visitorId],
     ["事件 ID", event.eventId],
@@ -43,6 +44,14 @@ function formatDelta(ms: number): string {
   const minutes = Math.floor(seconds / 60);
   const remSeconds = Math.round(seconds % 60);
   return remSeconds ? `${minutes}m ${remSeconds}s` : `${minutes}m`;
+}
+
+/**
+ * How many occurrences an error event stands for, as shown next to it. The Browser SDK
+ * folds repeats of one error into a summary event; a single occurrence shows nothing.
+ */
+export function repeatLabel(count: number | undefined): string | undefined {
+  return count && count > 1 ? `重复 ${count.toLocaleString("zh-CN")} 次` : undefined;
 }
 
 function compact(entries: [string, string | undefined][]) {

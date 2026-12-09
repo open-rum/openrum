@@ -296,7 +296,7 @@ func buildSessionListQuery(filters SessionFilters, sort string) (string, []any) 
 		toUInt64(greatest(0,dateDiff('second',started_at,ended_at))) AS duration_seconds,
 		uniqCombined64(event_id) AS event_count,
 		countIf(event_type='page_view') AS page_view_count,
-		countIf(event_type='error') AS error_count,
+		` + errorOccurrences + ` AS error_count,
 		countIf(event_type='api' AND (api_failure!='' OR api_status=0 OR api_status>=400)) AS api_failure_count,
 		countIf(event_type='custom') AS custom_event_count,
 		argMax(environment,timestamp),argMax(release,timestamp),argMax(browser,timestamp),argMax(os,timestamp),

@@ -34,6 +34,10 @@ type ProjectSDKConfig struct {
 	// Empty for a project that never opted in, which tells the SDK to read no
 	// header at all.
 	APICapture capture.Settings `json:"apiCapture"`
+	// ErrorDedupeWindowMs and MaxErrorsPerMinute override the Browser SDK's
+	// error limits. Nil when the project kept the SDK's own values.
+	ErrorDedupeWindowMs *int32 `json:"errorDedupeWindowMs,omitempty"`
+	MaxErrorsPerMinute  *int32 `json:"maxErrorsPerMinute,omitempty"`
 }
 
 type ProjectRetentionPolicy struct {
@@ -51,10 +55,12 @@ func (repository *ProjectConfigRepository) Get(ctx context.Context, projectID uu
 	var config ProjectSDKConfig
 	var filters, captureRules []byte
 	err := repository.database.QueryRowContext(ctx, `SELECT id,sdk_config_version,sdk_config_effective_at,
-		event_sample_rate,api_sample_rate,error_sample_rate,emergency_sample_rate,emergency_expires_at,inbound_filters,api_capture_rules
+		event_sample_rate,api_sample_rate,error_sample_rate,emergency_sample_rate,emergency_expires_at,inbound_filters,api_capture_rules,
+		error_dedupe_window_ms,max_errors_per_minute
 		FROM projects WHERE id=$1 AND status='active'`, projectID).Scan(&config.ProjectID, &config.Version,
 		&config.EffectiveAt, &config.EventSampleRate, &config.APISampleRate, &config.ErrorSampleRate,
-		&config.EmergencySampleRate, &config.EmergencyExpiresAt, &filters, &captureRules)
+		&config.EmergencySampleRate, &config.EmergencyExpiresAt, &filters, &captureRules,
+		&config.ErrorDedupeWindowMs, &config.MaxErrorsPerMinute)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ProjectSDKConfig{}, ErrNotFound
 	}

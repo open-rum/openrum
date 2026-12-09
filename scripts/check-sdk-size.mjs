@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { runInNewContext } from "node:vm";
 import { gzipSync } from "node:zlib";
 
@@ -23,12 +24,31 @@ if (missing.length > 0) {
   process.exit(0);
 }
 
+// The ESM entries share their code through chunks, so an entry's size is the
+// entry together with every chunk it statically imports.
+function withChunks(artifact, seen = new Set()) {
+  if (seen.has(artifact)) return "";
+  seen.add(artifact);
+  const source = readFileSync(artifact, "utf8");
+  const chunks = [...source.matchAll(/from\s*"(\.\/[^"]+)"/g)].map((match) =>
+    withChunks(join(dirname(artifact), match[1]), seen),
+  );
+  return source + chunks.join("");
+}
+
 for (const artifact of artifacts) {
-  const bytes = gzipSync(readFileSync(artifact), { level: 9 }).byteLength;
+  const bytes = gzipSync(withChunks(artifact), { level: 9 }).byteLength;
   if (bytes > config.maxBytes) {
     throw new Error(`${artifact} gzip is ${bytes} bytes; budget is ${config.maxBytes} bytes`);
   }
   console.log(`${artifact} gzip size: ${bytes}/${config.maxBytes} bytes`);
+}
+
+// Framework entries are reported on their own: what an app adds on top of the main entry.
+for (const entry of config.frameworkArtifacts ?? []) {
+  if (!existsSync(entry)) throw new Error(`${entry} was not built`);
+  const bytes = gzipSync(readFileSync(entry), { level: 9 }).byteLength;
+  console.log(`${entry} gzip size beyond the main entry: ${bytes} bytes`);
 }
 
 const iifeSource = readFileSync(config.iifeArtifact, "utf8");
@@ -38,6 +58,41 @@ for (const method of ["init", "captureEvent", "setUser", "setTag", "addBreadcrum
   if (typeof sandbox.OpenRUM?.[method] !== "function") {
     throw new Error(`${config.iifeArtifact} does not expose OpenRUM.${method}()`);
   }
+}
+
+// The loader snippet is inlined in <head>, so its budget is on minified bytes, and
+// the docs must carry exactly what the build produces.
+const loaderSource = readFileSync(config.loaderArtifact, "utf8").trim();
+const loaderBytes = Buffer.byteLength(loaderSource);
+if (loaderBytes > config.loaderMaxBytes) {
+  throw new Error(
+    `${config.loaderArtifact} is ${loaderBytes} bytes; budget is ${config.loaderMaxBytes} bytes`,
+  );
+}
+console.log(
+  `${config.loaderArtifact} size: ${loaderBytes}/${config.loaderMaxBytes} bytes, gzip ${gzipSync(loaderSource, { level: 9 }).byteLength} bytes`,
+);
+for (const page of config.loaderDocs ?? []) {
+  if (!readFileSync(page, "utf8").includes(loaderSource)) {
+    throw new Error(`${page} does not contain the current ${config.loaderArtifact}`);
+  }
+}
+
+// The snippet queues a call, and the bundle loaded after it takes over and stops listening.
+const listeners = new Set();
+const loaderWindow = {
+  addEventListener: (type, listener) => listeners.add(`${type}:${typeof listener}`),
+  removeEventListener: (type, listener) => listeners.delete(`${type}:${typeof listener}`),
+};
+loaderWindow.window = loaderWindow;
+runInNewContext(loaderSource, loaderWindow);
+loaderWindow.OpenRUM.setTag("probe", "1");
+if (loaderWindow.OpenRUM.q?.length !== 1 || listeners.size !== 2) {
+  throw new Error(`${config.loaderArtifact} does not queue calls and listen for errors`);
+}
+runInNewContext(iifeSource, loaderWindow);
+if (typeof loaderWindow.OpenRUM.getClient !== "function" || listeners.size !== 0) {
+  throw new Error(`${config.iifeArtifact} does not take over from the loader snippet`);
 }
 
 const packageVersion = JSON.parse(

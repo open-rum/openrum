@@ -96,13 +96,64 @@ export default function App({ Component, pageProps }: AppProps) {
 }
 ```
 
+## Errors Next.js catches
+
+`app/error.tsx` and `app/global-error.tsx` are error boundaries. In a production build an error
+they catch is not passed on to the window, so `init()` alone does not see it. Report it from
+the boundary with `captureReactError` from `@openrum/browser/react` (Browser SDK later than
+0.1.3):
+
+```tsx
+// app/error.tsx — and the same call in app/global-error.tsx
+"use client";
+
+import { captureReactError } from "@openrum/browser/react";
+import { useEffect } from "react";
+
+export default function Error({ error, reset }: { error: Error; reset: () => void }) {
+  useEffect(() => {
+    captureReactError(error);
+  }, [error]);
+
+  return <button onClick={reset}>Try again</button>;
+}
+```
+
+Next.js does not hand these files a component stack, so the report has none. An error thrown
+in a Server Component arrives in the browser with a generic message and a `digest`; the
+original stays in the server logs.
+
+With the Pages Router, wrap the page in `ErrorBoundary`:
+
+```tsx
+// pages/_app.tsx
+import { ErrorBoundary } from "@openrum/browser/react";
+import type { AppProps } from "next/app";
+
+export default function App({ Component, pageProps }: AppProps) {
+  // init() in an effect, as above.
+  return (
+    <ErrorBoundary fallback={<p>Something went wrong.</p>}>
+      <Component {...pageProps} />
+    </ErrorBoundary>
+  );
+}
+```
+
+`ErrorBoundary` is a class component, so in the App Router use it only from a file marked
+`"use client"`. Each error is reported once, even if it also reaches the window. See
+[Capture errors React catches](/docs/sdk/browser/react/#capture-errors-react-catches) for what
+the report contains.
+
 ## Navigations
 
 Both routers change the URL through `history.pushState`, so client-side navigations produce
-Page Views with no router hook. The recorded Route is the resolved pathname, which means a
-dynamic segment such as `app/orders/[id]` is stored as `/orders/8fc1`, not `/orders/[id]`.
-See [Route patterns](/docs/sdk/browser/#route-patterns-are-not-recorded-yet) for how this
-affects Analysis.
+Page Views with no router hook. The recorded Route is the resolved pathname, so a dynamic
+segment such as `app/orders/[id]` is stored as `/orders/8fc1`; the server then groups segments
+that look like identifiers as `/orders/:id`. With the Pages Router, `useRouter().pathname` is
+the pattern itself and can be passed to `setRoute` from a `routeChangeComplete` handler
+(Browser SDK later than 0.1.3). The App Router exposes no route pattern to client code. See
+[Name routes with their pattern](/docs/sdk/browser/#name-routes-with-their-pattern).
 
 ## What is not covered
 

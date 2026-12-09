@@ -18,9 +18,14 @@ pnpm --filter @openrum/example-react-vite dev
 Open the URL printed by Vite and use the controls to emit data. The example is deliberately small
 and is not a production SDK configuration template.
 
-The three buttons exercise the shipped singleton APIs and default automatic integrations. In the
+The buttons exercise the shipped singleton APIs and default automatic integrations. In the
 Console, open **用户行为** to find `demo_checkout`, **API 监控** for `/demo-api`, and **错误** for
 `OpenRUM example error`; the same `session_id` connects them in **会话**.
+
+**触发渲染 Error** throws while a component renders. `ErrorBoundary` from
+`@openrum/browser/react` shows its fallback and reports `OpenRUM example render error`, with the
+component stack as a breadcrumb; the `reactErrorHandler()` root options cover errors no
+boundary catches.
 
 ## Trying Source Maps with a production build
 

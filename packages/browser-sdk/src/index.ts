@@ -9,9 +9,11 @@ export {
 export {
   OpenRUMClient,
   type CapturedEvent,
+  type EventHint,
   type ClientOptions,
   type Environment,
   type EventInput,
+  type ErrorCaptureInput,
   type EventSink,
   type Integration,
 } from "./client.ts";
@@ -24,6 +26,7 @@ export type {
 } from "./integrations/behavior.ts";
 export type { RemoteSDKConfig } from "./config.ts";
 export type { EventPriority, SamplingOptions } from "./sampling.ts";
+export type { ErrorLimitOptions } from "./errorLimits.ts";
 
 import { OpenRUMClient, resolveClientOptions, type ClientOptions } from "./client.ts";
 import { resolveConfigEndpoint, startRemoteConfig } from "./config.ts";
@@ -36,6 +39,7 @@ import { webVitalsIntegration } from "./integrations/webVitals.ts";
 import { xhrIntegration } from "./integrations/xhr.ts";
 import { createBrowserSender } from "./transport/sender.ts";
 import { createLogger } from "./logs.ts";
+import { replayPending } from "./loader/replay.ts";
 
 let activeClient: OpenRUMClient | undefined;
 export const logger = createLogger((log) => activeClient?.capture({ type: "log", ...log }));
@@ -70,6 +74,8 @@ export function init(options: ClientOptions): OpenRUMClient {
   );
   client.registerTeardown(startRemoteConfig(client, resolved));
   activeClient = client;
+  // Calls the loader snippet queued before this bundle loaded; empty otherwise.
+  replayPending(client);
   return client;
 }
 
@@ -79,6 +85,11 @@ export function getClient(): OpenRUMClient | undefined {
 
 export function captureEvent(name: string, input?: CustomEventInput): void {
   activeClient?.captureEvent(name, input);
+}
+
+/** Names the current page's route with your router's template, such as `/orders/:id`. */
+export function setRoute(route: string): void {
+  activeClient?.setRoute(route);
 }
 
 export function setUser(userId: string | undefined): void {

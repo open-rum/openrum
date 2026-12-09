@@ -238,6 +238,55 @@ Ingest resolves each visitor's country with the DB-IP Lite Country database buil
 
 Set `GEO_IP_DATABASE_ENABLED=false` to turn the database off. The database is IP Geolocation by [DB-IP](https://db-ip.com), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), and is refreshed with each OpenRUM release.
 
+## Optional: forward SDK traffic through the application's own site
+
+A working deployment does not need this. It is an optional operations step for sites whose
+visitors run ad blockers: browser requests to a path on the application's own origin are
+first-party, so filter rules marked `$third-party` no longer apply, and same-origin requests
+skip the CORS preflight. See [Delivery](/docs/sdk/browser/#delivery) for what ad blockers
+actually block.
+
+1. On the application's web server, forward one path prefix to the Instance, for example
+   `https://www.example.com/_o/` to `https://rum.example.com/`. Forward only
+   `/_o/ingest/v1/envelope` and `/_o/api/v1/sdk/config`. Pass the request body and the
+   `Origin`, `Content-Type`, `Content-Encoding` and `X-OpenRUM-Key` headers through
+   unchanged, allow bodies of at least 1 MiB, and append the client address to
+   `X-Forwarded-For`.
+
+   ```nginx title="nginx.conf"
+   location = /_o/ingest/v1/envelope {
+     proxy_pass https://rum.example.com/ingest/v1/envelope;
+     proxy_ssl_server_name on;
+     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+     client_max_body_size 1m;
+   }
+   location = /_o/api/v1/sdk/config {
+     proxy_pass https://rum.example.com/api/v1/sdk/config;
+     proxy_ssl_server_name on;
+     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+   }
+   ```
+
+2. Point the DSN at the forwarded path and set `configEndpoint` explicitly. Without it the
+   SDK derives the remote-config URL from the DSN origin and asks the application server for
+   `/api/v1/sdk/config`.
+
+   ```ts
+   init({
+     dsn: "https://YOUR_PUBLIC_KEY@www.example.com/_o/ingest/v1/envelope",
+     configEndpoint: "https://www.example.com/_o/api/v1/sdk/config",
+   });
+   ```
+
+3. Add the forwarding server's egress addresses to
+   [`INGEST_TRUSTED_PROXIES`](#ingest_trusted_proxies-per-ip-rate-limiting) on the Instance,
+   next to the proxies already listed there. Otherwise every visitor appears to come from that
+   server's IP, shares one per-IP bucket of `1000 req/s`, and receives `429` responses at
+   peak traffic. If you use country enrichment, the same applies to `GEO_TRUSTED_PROXIES`.
+
+The Project's allowed origins stay the same: same-origin `POST` requests still carry the page's
+`Origin`. Bypass caching on both forwarded paths.
+
 ## HTTPS, Secure cookies and CSRF under `APP_ENV=production`
 
 When `APP_ENV=production`:

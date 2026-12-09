@@ -238,6 +238,39 @@ Ingest 使用镜像内置的 DB-IP Lite Country 地址库解析访客国家，�
 
 设置 `GEO_IP_DATABASE_ENABLED=false` 可关闭地址库。地址库为 [DB-IP](https://db-ip.com) 提供的 IP Geolocation 数据，采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 许可，随 OpenRUM 发版更新。
 
+## 可选：经由应用自己的站点转发 SDK 请求
+
+正常部署不需要这一步。它是可选的运维配置，适合访客较多使用广告拦截扩展的站点：浏览器请求的是应用自己域名下的路径，属于第一方请求，带 `$third-party` 的过滤规则不再生效，同源请求也不再需要 CORS 预检。广告拦截扩展实际会拦截什么，见[上报机制](/zh/docs/sdk/browser/#上报机制)。
+
+1. 在应用的 Web 服务器上把一个路径前缀转发到 Instance，例如把 `https://www.example.com/_o/` 转发到 `https://rum.example.com/`，只转发 `/_o/ingest/v1/envelope` 和 `/_o/api/v1/sdk/config`。请求体以及 `Origin`、`Content-Type`、`Content-Encoding`、`X-OpenRUM-Key` 请求头原样透传，请求体上限不低于 1 MiB，并把客户端地址追加到 `X-Forwarded-For`。
+
+   ```nginx title="nginx.conf"
+   location = /_o/ingest/v1/envelope {
+     proxy_pass https://rum.example.com/ingest/v1/envelope;
+     proxy_ssl_server_name on;
+     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+     client_max_body_size 1m;
+   }
+   location = /_o/api/v1/sdk/config {
+     proxy_pass https://rum.example.com/api/v1/sdk/config;
+     proxy_ssl_server_name on;
+     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+   }
+   ```
+
+2. DSN 改为转发路径，并显式设置 `configEndpoint`。不设置时，SDK 会按 DSN 的 Origin 推导远程配置地址，去请求应用服务器自己的 `/api/v1/sdk/config`。
+
+   ```ts
+   init({
+     dsn: "https://YOUR_PUBLIC_KEY@www.example.com/_o/ingest/v1/envelope",
+     configEndpoint: "https://www.example.com/_o/api/v1/sdk/config",
+   });
+   ```
+
+3. 在 Instance 上把这台转发服务器的出口地址加入 [`INGEST_TRUSTED_PROXIES`](#ingest_trusted_proxies单-ip-速率限制)，与已有的代理地址并列。否则所有访客在 Ingest 看来都来自这台服务器的 IP，共享同一个 `1000 req/s` 的单 IP 限流桶，高峰时会大面积返回 `429`。启用了国家/地区识别时，`GEO_TRUSTED_PROXIES` 同理。
+
+Project 的允许来源（Allowed Origins）不用改：同源 `POST` 请求仍然携带页面的 `Origin`。两个转发路径都不要缓存。
+
 ## `APP_ENV=production` 下的 HTTPS、Secure Cookie 与同源 CSRF
 
 在 `APP_ENV=production` 模式下：

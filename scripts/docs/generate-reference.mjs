@@ -515,6 +515,15 @@ const sdkPackage = JSON.parse(
 const samplingDefaults = Object.fromEntries(
   [...samplingSource.matchAll(/(\w+SampleRate): ([\d.]+),/g)].map((match) => [match[1], match[2]]),
 );
+const errorLimitsSource = await readFile(
+  join(root, "packages/browser-sdk/src/errorLimits.ts"),
+  "utf8",
+);
+const errorLimitDefaults = Object.fromEntries(
+  [...errorLimitsSource.matchAll(/(errorDedupeWindowMs|maxErrorsPerMinute): ([\d_]+),/g)].map(
+    (match) => [match[1], match[2].replaceAll("_", "")],
+  ),
+);
 const flushDefaultMs = Number(
   senderSource.match(/DEFAULT_FLUSH_INTERVAL_MS = ([\d_]+)/)?.[1].replaceAll("_", ""),
 );
@@ -533,8 +542,26 @@ const sdkOptionNotes = {
     `\`${samplingDefaults.eventSampleRate}\``,
     "Page Views, interactions, Custom Events and opted-in Logs.",
   ],
-  apiSampleRate: [`\`${samplingDefaults.apiSampleRate}\``, "fetch and XHR timing."],
-  errorSampleRate: [`\`${samplingDefaults.errorSampleRate}\``, "Errors and unhandled rejections."],
+  apiSampleRate: [
+    `\`${samplingDefaults.apiSampleRate}\``,
+    "fetch and XHR timing. Capped at `eventSampleRate`.",
+  ],
+  errorSampleRate: [
+    `\`${samplingDefaults.errorSampleRate}\``,
+    "Errors and unhandled rejections. May exceed `eventSampleRate`; see below.",
+  ],
+  errorDedupeWindowMs: [
+    `\`${errorLimitDefaults.errorDedupeWindowMs}\``,
+    "Repeats of one error inside the window are sent once with a count. `0` turns it off.",
+  ],
+  maxErrorsPerMinute: [
+    `\`${errorLimitDefaults.maxErrorsPerMinute}\``,
+    "Errors past the budget are dropped and counted in `diagnostics().throttledErrors`.",
+  ],
+  routeWaitMs: [
+    "`0`",
+    "How long a Page View waits for `setRoute` before it is sent with the path. Max 10000.",
+  ],
   captureClicks: ["`true`", "Privacy-safe descriptions of interactive elements."],
   enableLogs: [
     "ignored",
@@ -545,8 +572,19 @@ const sdkOptionNotes = {
     "unset",
     "Transforms a log or returns null to drop it; final privacy scrubbing still applies.",
   ],
-  flushIntervalMs: [`\`${flushDefaultMs}\``, "Also flushed on `pagehide` and on reconnect."],
-  beaconEndpoint: ["unset", "Pre-authenticated `sendBeacon` URL. Never gets the DSN credential."],
+  beforeSend: [
+    "unset",
+    "Changes any Event or returns null to drop it, before error repeats, sampling and limits. See [Browser SDK](/docs/sdk/browser/#change-or-drop-events-before-sending).",
+  ],
+  debug: ["`false`", "Warns in the console when `beforeSend` throws or returns something invalid."],
+  flushIntervalMs: [
+    `\`${flushDefaultMs}\``,
+    "Also flushed when the page is hidden, on `pagehide` and on reconnect. See [Delivery](/docs/sdk/browser/#delivery).",
+  ],
+  beaconEndpoint: [
+    "ignored",
+    "Deprecated and ignored; `init()` logs a warning. Page-exit data uses fetch keepalive to the DSN endpoint.",
+  ],
   configEndpoint: ["DSN origin", "Remote sampling from `/api/v1/sdk/config`. `false` disables it."],
   integrations: ["all of the above", "Replaces the default set rather than adding to it."],
 };
@@ -601,11 +639,16 @@ Generated from \`packages/browser-sdk/src/client.ts\`; do not edit by hand. Pass
 ${sdkRows}
 
 Sample rates outside 0 to 1 are ignored and the built-in default applies instead, so a typo
-cannot silently stop collection. The three rates are decided independently but
-deterministically per Session, so a Session is never half-recorded.
+cannot silently stop collection. Each rate is the share of Sessions that keep that type, and
+every type is decided against one per-Session value, so a Session that keeps its API
+Requests or errors also keeps its Page Views. Errors are the one type allowed above
+\`eventSampleRate\`: an error kept from a Session that is not sampled carries
+\`session_sampled: false\`.
 
-\`configEndpoint\` responses are cached, and an invalid one leaves the locally configured
-rates in place. Passing \`integrations\` replaces the defaults, so a list without the page
+Error limits outside their bounds (0 to 60000 ms, 1 to 10000 errors) are ignored the same
+way. \`configEndpoint\` responses can override the sample rates, \`errorDedupeWindowMs\` and
+\`maxErrorsPerMinute\`; they are cached, and an invalid one leaves the locally configured
+values in place. Passing \`integrations\` replaces the defaults, so a list without the page
 integration turns off automatic Page Views.
 `;
 

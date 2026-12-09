@@ -30,10 +30,25 @@ const run = (command, args, options = {}) =>
 // installed bins.
 const smoke = {
   "@openrum/browser": {
-    required: ["dist/index.js", "dist/index.d.ts"],
-    imports: [["@openrum/browser", ["init", "parseOpenRUMDSN"]]],
+    // React and Vue are optional peers of the `/react` and `/vue` entries.
+    alongside: ["react@19", "@types/react@19", "vue@3"],
+    required: [
+      "dist/index.js",
+      "dist/index.d.ts",
+      "dist/react.js",
+      "dist/react.d.ts",
+      "dist/vue.js",
+      "dist/vue.d.ts",
+      "dist/index.iife.js",
+      "dist/loader.min.js",
+    ],
+    imports: [
+      ["@openrum/browser", ["init", "parseOpenRUMDSN"]],
+      ["@openrum/browser/react", ["ErrorBoundary", "captureReactError", "reactErrorHandler"]],
+      ["@openrum/browser/vue", ["captureVueError"]],
+    ],
     types:
-      'import { init, type EventV1 } from "@openrum/browser";\nexport const probe: EventV1 | undefined = undefined;\nvoid init;\n',
+      'import { init, type ClientOptions, type EventV1 } from "@openrum/browser";\nimport { ErrorBoundary, reactErrorHandler } from "@openrum/browser/react";\nimport { openRUMVue } from "@openrum/browser/vue";\nexport const probe: EventV1 | undefined = undefined;\nexport const options: ClientOptions = { dsn: "", beforeSend: (event, hint) => (hint.originalException ? event : null) };\nvoid init;\nvoid ErrorBoundary;\nvoid reactErrorHandler;\nvoid openRUMVue.install;\n',
   },
   "@openrum/sourcemap": {
     // `@openrum/sourcemap/vite` has `vite` as an optional peer; a Vite user always has it.

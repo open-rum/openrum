@@ -54,7 +54,19 @@ type sdkConfigResponse struct {
 	// present, and empty by default, so an SDK never has to guess whether the
 	// server predates the feature.
 	APICapture capture.Settings `json:"apiCapture"`
+	// EventFields lists the optional envelope fields this ingest accepts. The
+	// schema rejects unknown fields, so an SDK sends one only when it is listed
+	// here, and a newer SDK stays compatible with an older server.
+	EventFields []string `json:"eventFields"`
+	// Present only when the project overrides the SDK's error limits, so an
+	// unconfigured project leaves every SDK on its init option or default.
+	ErrorDedupeWindowMs *int32 `json:"errorDedupeWindowMs,omitempty"`
+	MaxErrorsPerMinute  *int32 `json:"maxErrorsPerMinute,omitempty"`
 }
+
+// sdkEventFields are the optional error event fields added after the first
+// envelope release: folded repeat counts and the session sampling mark.
+var sdkEventFields = []string{"repeat_count", "session_sampled"}
 
 func NewSDKConfigHandler(keys sdkConfigKeys, config sdkConfigReader, logger zerolog.Logger, emergency ...emergencySamplingProvider) *SDKConfigHandler {
 	handler := &SDKConfigHandler{keys: keys, config: config, logger: logger, now: time.Now}
@@ -91,6 +103,9 @@ func (handler *SDKConfigHandler) Get(writer http.ResponseWriter, request *http.R
 		APISampleRate:       config.APISampleRate,
 		ErrorSampleRate:     config.ErrorSampleRate,
 		APICapture:          config.APICapture,
+		EventFields:         sdkEventFields,
+		ErrorDedupeWindowMs: config.ErrorDedupeWindowMs,
+		MaxErrorsPerMinute:  config.MaxErrorsPerMinute,
 	}
 	if config.EmergencySampleRate != nil && config.EmergencyExpiresAt != nil {
 		response.Emergency = true
@@ -120,7 +135,7 @@ func (handler *SDKConfigHandler) Get(writer http.ResponseWriter, request *http.R
 
 func (handler *SDKConfigHandler) Options(writer http.ResponseWriter, _ *http.Request) {
 	setSDKConfigCORS(writer)
-	writer.Header().Set("Access-Control-Max-Age", "600")
+	writer.Header().Set("Access-Control-Max-Age", "7200")
 	writer.WriteHeader(http.StatusNoContent)
 }
 

@@ -27,7 +27,7 @@ OpenRUM 将浏览器端遥测数据转化为可检索的错误、性能指标、
 
 ### 写路径（遥测上报与入库）
 
-1. **Browser SDK** 在页面内采集 Page View、交互、错误、Web Vitals、日志与 API Request，在发出前完成隐私清洗与本地队列缓冲，将批次（每个 Envelope 最多 100 条 Event）发送到 `POST /ingest/v1/envelope`（页面隐藏时经由 `sendBeacon` 刷出）。
+1. **Browser SDK** 在页面内采集 Page View、交互、错误、Web Vitals、日志与 API Request，在发出前完成隐私清洗与本地队列缓冲，将批次（每个 Envelope 最多 100 条 Event）发送到 `POST /ingest/v1/envelope`（页面隐藏或离开时用 `fetch` keepalive 发出，见[上报机制](/zh/docs/sdk/browser/#上报机制)）。
 2. **Ingest** 执行按 IP 与 Project 的限流（Redis）、Project Key 与 Origin 校验（PostgreSQL 缓存）、Envelope Schema 校验以及可选的 ClickHouse 存储压力保护检查，并将批次写入 Kafka。只有在 Kafka 确认落盘后才返回 `202`。
 3. **Consumer** 以消费组方式消费 Kafka，完成规范化、隐私脱敏、Project 入站过滤、处理规则改写与错误指纹计算，再批量写入 ClickHouse。物化视图在数据写入时同步更新分钟级与小时级聚合表。仅在 ClickHouse 写入成功后才提交 Kafka offset；无法解析的异常数据进入 `.dlq` 死信主题。
 4. **Worker** 在入库后执行异步后台任务：用已上传的 Source Map 映射压缩堆栈帧、补传 Source Map 后的延迟重映射、告警规则评估，以及数据保留期清理、紧急清理、Project 删除与数据清空。

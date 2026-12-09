@@ -44,26 +44,30 @@ Synchronous loading initializes as early as possible, but blocks HTML parsing wh
 </script>
 ```
 
-Asynchronous loading is recommended for most pages because it does not block HTML parsing. Initialize only from `onload`; placing `OpenRUM.init()` immediately after a script with the `async` attribute creates a race:
+Asynchronous loading is recommended for most pages because it does not block HTML parsing. Inline the loader snippet (`dist/loader.min.js`, under 500 bytes) in `<head>` before any other script, then load the bundle with `async`. Until the bundle arrives, the snippet queues `init`, `captureEvent`, `setUser`, `setTag`, `setRoute`, `addBreadcrumb`, `close` and `logger` calls and holds uncaught errors and unhandled rejections; the bundle then replays them in order, at their original times, and reports each held error once:
 
 ```html
+<script>/* contents of @openrum/browser/dist/loader.min.js */</script>
+<script async src="https://rum.example.com/sdk/browser/0.1.3/openrum.min.js"></script>
 <script>
-  (function () {
-    var script = document.createElement("script");
-    script.src = "https://rum.example.com/sdk/browser/0.1.3/openrum.min.js";
-    script.async = true;
-    script.onload = function () {
-      OpenRUM.init({
-        dsn: "https://YOUR_PUBLIC_DSN@rum.example.com/ingest/v1/envelope",
-        environment: "production",
-      });
-    };
-    document.head.appendChild(script);
-  })();
+  OpenRUM.init({
+    dsn: "https://YOUR_PUBLIC_DSN@rum.example.com/ingest/v1/envelope",
+    environment: "production",
+  });
 </script>
 ```
 
-`init()` installs the default integrations and returns the active client. Repeated calls while it is running return the same client. Use `captureEvent`, `setUser`, `setTag`, `addBreadcrumb`, `getClient` and `close` for the shipped singleton API; advanced integrations can use `OpenRUMClient` directly.
+The documentation has the snippet ready to copy.
+
+`init()` installs the default integrations and returns the active client. Repeated calls while it is running return the same client. Use `captureEvent`, `setUser`, `setTag`, `setRoute`, `addBreadcrumb`, `getClient` and `close` for the shipped singleton API; advanced integrations can use `OpenRUMClient` directly.
+
+## Routes, error repeats and sampling
+
+- `beforeSend(event, hint)` receives every Event (Page Views, errors, API Requests, Web Vitals, Custom Events and logs) after privacy scrubbing and before error repeats, sampling, inbound filters and the error budget. Return the Event, changed or not, or `null` to drop it. It must be synchronous; if it throws, the original Event is sent and `debug: true` logs a warning. `beforeSendLog` still handles logs first.
+
+- `setRoute("/orders/:id")` names the current page with your router's pattern; call it from the router's after-navigation hook. Page Views wait until the end of the current task (or `routeWaitMs`) for it.
+- Repeats of one error (same type, message and first stack frame) within `errorDedupeWindowMs` (10 s) are sent once, and a later event carries `repeat_count`. At most `maxErrorsPerMinute` (30) errors are sent per minute; `getClient()?.diagnostics()` reports `repeatedErrors` and `throttledErrors`.
+- Sampling is decided once per Session, so a Session keeps all of its sampled types together. `apiSampleRate` is capped at `eventSampleRate`; errors may be kept above it and are then marked `session_sampled: false`.
 
 ## Structured logs
 

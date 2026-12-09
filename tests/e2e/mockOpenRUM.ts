@@ -1085,6 +1085,8 @@ function eventDetail(fingerprint: string, includeContext = false) {
     fingerprint,
     fingerprintVersion: 1,
     handled: false,
+    // The Browser SDK folded 39 repeats of this error into the event.
+    repeatCount: 40,
     breadcrumbs: includeContext
       ? [JSON.stringify({ category: "ui.click", message: "点击提交订单", timestamp: now })]
       : [],
@@ -1187,6 +1189,8 @@ type MutableProject = {
   ingestRateLimit: number | null;
   overLimitBehavior: "reject" | "sample";
   defaultIngestRateLimit: number;
+  errorDedupeWindowMs: number | null;
+  maxErrorsPerMinute: number | null;
   status: "active" | "disabled";
 };
 
@@ -1215,6 +1219,8 @@ const defaultProjectSettings: MutableProject = {
   ingestRateLimit: null,
   overLimitBehavior: "reject",
   defaultIngestRateLimit: 5000,
+  errorDedupeWindowMs: null,
+  maxErrorsPerMinute: null,
   status: "active",
 };
 

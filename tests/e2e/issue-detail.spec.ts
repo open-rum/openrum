@@ -42,3 +42,14 @@ test("failed issue action rolls optimistic state back", async ({ page }) => {
   await expect(page.getByText("更新失败，已恢复原状态")).toBeVisible();
   await expect(page.getByText("待处理", { exact: true })).toBeVisible();
 });
+
+test("an event that stands for folded repeats shows its count", async ({ page }) => {
+  await mockOpenRUM(page, { projectExists: true });
+  await page.goto(`/projects/${projectId}/issues/v1%3Ae2e-0`);
+  // The event stands for 40 occurrences the Browser SDK folded into it.
+  await expect(page.locator(".issue-event-bar").getByText("重复 40 次")).toBeVisible();
+  if (process.env.OPENRUM_REPEAT_SCREENSHOT)
+    await page
+      .locator(".issue-event-bar")
+      .screenshot({ path: process.env.OPENRUM_REPEAT_SCREENSHOT });
+});

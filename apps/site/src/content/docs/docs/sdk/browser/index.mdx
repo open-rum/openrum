@@ -36,26 +36,22 @@ yarn add @openrum/browser
   </TabItem>
   <TabItem label="CDN script">
 
-Asynchronous loading (recommended) does not block HTML parsing and initializes after the SDK loads:
+Asynchronous loading (recommended) does not block HTML parsing. Paste the
+[loader snippet](#the-loader-snippet) into `<head>` before any other script, then load the
+bundle with `async`:
 
-```html
+```html title="index.html"
+<script>"use strict";(()=>{(r=>{if(r.OpenRUM)return;let n=[],t={v:1,q:n,logger:{}},o=e=>(...a)=>{n.push([e,a,Date.now()])};for(let e of["init","captureEvent","setUser","setTag","setRoute","addBreadcrumb","close"])t[e]=o(e);for(let e of["trace","debug","info","warn","error","fatal"])t.logger[e]=o("logger."+e);t.e=e=>{r.OpenRUM===t&&n.push([e.type,[e],Date.now()])},r.addEventListener("error",t.e,!0),r.addEventListener("unhandledrejection",t.e),r.OpenRUM=t})(window);})();</script>
+<script async src="https://rum.example.com/sdk/browser/0.1.3/openrum.min.js"></script>
 <script>
-  (function () {
-    var script = document.createElement("script");
-    script.src = "https://rum.example.com/sdk/browser/0.1.3/openrum.min.js";
-    script.async = true;
-    script.onload = function () {
-      OpenRUM.init({
-        dsn: "https://YOUR_PUBLIC_DSN@rum.example.com/ingest/v1/envelope",
-        environment: "production",
-      });
-    };
-    document.head.appendChild(script);
-  })();
+  OpenRUM.init({
+    dsn: "https://YOUR_PUBLIC_DSN@rum.example.com/ingest/v1/envelope",
+    environment: "production",
+  });
 </script>
 ```
 
-Synchronous loading starts collection earlier, but blocks HTML parsing while the bundle downloads:
+Synchronous loading blocks HTML parsing while the bundle downloads, and needs no snippet:
 
 ```html
 <script src="https://rum.example.com/sdk/browser/0.1.3/openrum.min.js"></script>
@@ -69,11 +65,6 @@ Synchronous loading starts collection earlier, but blocks HTML parsing while the
 
   </TabItem>
 </Tabs>
-
-Do not add `async` to the external script and then call `OpenRUM.init()` immediately in the next
-script: those scripts have an execution race. Initialize from `onload` when loading asynchronously.
-Very early events may happen before an asynchronous bundle is ready; use synchronous loading when
-covering those events matters more than avoiding parser blocking.
 
 <Aside type="note" title="npm package vs. self-hosted <script> tag">
   - **Bundled via npm (`@openrum/browser`):** your application bundles the SDK itself and **never
@@ -89,6 +80,30 @@ covering those events matters more than avoiding parser blocking.
     downloads do not hit your origin directly. See
     [Existing reverse proxy](/docs/self-hosting/reverse-proxy/).
 </Aside>
+
+### The loader snippet
+
+<Aside type="note" title="Requires a Browser SDK later than 0.1.3">
+  The `@openrum/browser 0.1.3` bundle does not take over from the snippet; with it, load the bundle
+  synchronously.
+</Aside>
+
+The snippet, under 500 bytes and also shipped in the npm package as `dist/loader.min.js`,
+stands in for `OpenRUM` until the bundle arrives, so the page can call it right away:
+
+- `init`, `captureEvent`, `setUser`, `setTag`, `setRoute`, `addBreadcrumb`, `close` and the
+  `logger` methods are queued with the time they were called.
+- Uncaught errors and unhandled rejections are held as they happen.
+
+When the bundle loads it runs the first queued `init()`, then replays everything else in
+order. Custom Events, logs, breadcrumbs and errors keep the time they happened, not the time
+the bundle arrived. Each held error is reported once: the snippet stops listening when the
+bundle takes over, and a framework hook that later sees the same thrown value does not report
+it again. Without a queued `init()`, the calls wait for the page's own `init()`.
+
+Queued calls return nothing, so call `OpenRUM.getClient()` only after the bundle has loaded.
+The snippet is the same for every SDK version; only the bundle URL changes on upgrade. Under
+a Content Security Policy, allow it with a nonce or hash like any other inline script.
 
 ## Initialize
 
@@ -147,13 +162,13 @@ than once.
 
 ## What is captured automatically
 
-| Signal          | Detail                                                                                   |
-| --------------- | ---------------------------------------------------------------------------------------- |
-| Page Views      | Initial load plus every `pushState`, `replaceState`, `popstate` and restored `pageshow`. |
-| Interactions    | Bounded descriptions of interactive elements. Disable with `captureClicks: false`.       |
-| Errors          | Uncaught errors and unhandled rejections, with up to 50 preceding breadcrumbs.           |
-| API Requests    | fetch and XHR timing, excluding OpenRUM's own ingest and config endpoints.               |
-| Core Web Vitals | Collected through `web-vitals`, which is bundled into the package.                       |
+| Signal          | Detail                                                                                                                                                                                                                                                                                                                                           |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Page Views      | Initial load plus every `pushState`, `replaceState`, `popstate` and restored `pageshow`.                                                                                                                                                                                                                                                         |
+| Interactions    | Bounded descriptions of interactive elements. Disable with `captureClicks: false`.                                                                                                                                                                                                                                                               |
+| Errors          | Uncaught errors and unhandled rejections, with up to 50 preceding breadcrumbs. Repeats are counted, not resent; see [Error repeats and limits](#error-repeats-and-limits). Errors React or Vue catch need their [React](/docs/sdk/browser/react/#capture-errors-react-catches) or [Vue](/docs/sdk/browser/vue/#capture-errors-vue-handles) hook. |
+| API Requests    | fetch and XHR timing, excluding OpenRUM's own ingest and config endpoints.                                                                                                                                                                                                                                                                       |
+| Core Web Vitals | Collected through `web-vitals`, which is bundled into the package.                                                                                                                                                                                                                                                                               |
 
 Query strings, URL fragments and raw input values are stripped in the browser before an
 Event is queued. Headers and bodies are not read at all unless the Project opted that API
@@ -201,6 +216,9 @@ init({
 });
 ```
 
+`beforeSendLog` sees logs only and runs before
+[`beforeSend`](#change-or-drop-events-before-sending), which sees every Event.
+
 Omit `captureConsole` to keep every console message local. Object arguments are represented
 as `[Object]`, not serialized. The former `enableLogs` option is deprecated and ignored;
 existing configurations may leave it in place until a future breaking upgrade.
@@ -221,16 +239,16 @@ privacy boundaries.
 Stated against `@openrum/browser 0.1.3`. The table describes current behavior, not inferred
 support based on a framework's popularity.
 
-| Target                                                    | State                       | What that means                                                                              |
-| --------------------------------------------------------- | --------------------------- | -------------------------------------------------------------------------------------------- |
-| React, Vue, Solid, Svelte, plain JavaScript               | Works                       | Any bundler that consumes ES modules.                                                        |
-| React Router, Vue Router in history mode, TanStack Router | Works                       | Navigations go through `history.pushState`, which the SDK observes.                          |
+| Target                                                    | State                       | What that means                                                                                      |
+| --------------------------------------------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------- |
+| React, Vue, Solid, Svelte, plain JavaScript               | Works                       | Any bundler that consumes ES modules.                                                                |
+| React Router, Vue Router in history mode, TanStack Router | Works                       | Navigations go through `history.pushState`, which the SDK observes.                                  |
 | Next.js                                                   | Works, with placement rules | `init()` must not run during server rendering. See [Next.js](/docs/sdk/browser/nextjs/).             |
 | Astro                                                     | Works, with placement rules | Runs in a client island, not in a `.astro` frontmatter block. See [Astro](/docs/sdk/browser/astro/). |
-| Hash-based routing                                        | Not captured                | The SDK does not listen for `hashchange`, so only the first Page View is recorded.           |
-| Route patterns instead of resolved paths                  | Not recorded                | See below.                                                                                   |
-| CDN `<script>` tag                                        | Works                       | The Instance serves the versioned IIFE bundle at `/sdk/browser/0.1.3/openrum.min.js`.        |
-| React Native and other non-browser runtimes               | Not supported               | The SDK reads `window` and keeps its queue in `localStorage`.                                |
+| Hash-based routing                                        | Not captured                | The SDK does not listen for `hashchange`, so only the first Page View is recorded.                   |
+| Route patterns instead of resolved paths                  | Works with `setRoute`       | Later than 0.1.3. See [Name routes with their pattern](#name-routes-with-their-pattern).             |
+| CDN `<script>` tag                                        | Works                       | The Instance serves the versioned IIFE bundle at `/sdk/browser/0.1.3/openrum.min.js`.                |
+| React Native and other non-browser runtimes               | Not supported               | The SDK reads `window` and keeps its queue in `localStorage`.                                        |
 
 ### Server rendering drops Events silently
 
@@ -239,16 +257,42 @@ normally, and every `captureEvent()` after it is counted as dropped rather than 
 The count is readable through `getClient()?.diagnostics()`, but nothing is logged and
 nothing is sent. Initialize only on the client.
 
-### Route patterns are not recorded yet
+### Name routes with their pattern
 
-The recorded Route is `location.pathname`. On a route like `/orders/$orderId` that means
-one distinct Route per order, which spreads a single page's data across thousands of rows
-in Analysis.
+<Aside type="note" title="Requires a Browser SDK later than 0.1.3">
+  `@openrum/browser 0.1.3` records only `location.pathname`.
+</Aside>
 
-`getClient()?.startPage({ route: "/orders/:orderId" })` does set the Route, but the
-automatic Page View for that navigation has already been sent with the resolved path, and
-`startPage` begins a new Page — so the Page View and the Events after it land on different
-`page_id` values. The current SDK cannot record route patterns correctly for automatic Page Views.
+Without help the recorded Route is `location.pathname`. The server replaces segments that
+look like identifiers (numbers, UUIDs, long hexadecimal or opaque IDs) with `:id`, so
+`/orders/8812` is grouped as `/orders/:id`. A slug such as `/posts/hello-world` is not an
+identifier and stays one Route per post.
+
+Your router already knows the pattern. Pass it to `setRoute` after each navigation:
+
+```ts title="src/router.ts"
+import { setRoute } from "@openrum/browser";
+
+// Vue Router
+router.afterEach((to) => setRoute(to.matched.at(-1)?.path ?? to.path));
+```
+
+The pattern names the current page until the next navigation, and is used instead of the
+path for the Page View and every Event on that page. The page URL itself is unchanged and
+still has its query string and fragment removed. The server keeps a pattern as it is
+(`:orderId`, `$orderId` and `[slug]` are not identifiers), and still replaces a literal
+identifier inside one.
+
+Each Page View waits until the end of the current task for `setRoute`, which is enough for
+hooks that run as the navigation commits. If your router names the route later, for example
+after loading a lazy route, raise `routeWaitMs` (say `500`): the Page View is sent as soon as
+`setRoute` is called, when the next navigation starts or when the page is hidden, and at the
+latest after `routeWaitMs`, always with the time of the navigation.
+
+<Aside type="caution" title="Two Route names during the switch">
+  Data recorded before you adopt `setRoute` is grouped under the server's `/orders/:id`, and data
+  after it under your pattern, such as `/orders/:orderId`.
+</Aside>
 
 ### A rejected DSN disables the page
 
@@ -373,12 +417,263 @@ Prefer an internal opaque ID; values that look like email addresses are rejected
 counted as dropped attributes. `setUser(undefined)` clears the identity. Sessions are
 activity windows and renew independently of identity. At most 20 tags are kept.
 
+## Error repeats and limits
+
+A render loop or a failing poll can throw the same error hundreds of times a second. The
+SDK sends the first occurrence at once and counts the repeats that follow within
+`errorDedupeWindowMs` (10 seconds). Two errors are the same when their type, message and
+first stack frame match; the frame's query string is ignored, so a cache-busting `?v=` does
+not split them. When the window closes, one more event carries the count as `repeat_count`,
+and an error that keeps repeating yields one such event per window. Issue counts, Session error
+counts, Overview error totals and alert rules count the occurrences, not the events, and the
+Issue's events and the Session timeline show "重复 N 次" (repeated N times) on an event that
+stands for repeats.
+
+On top of that, at most `maxErrorsPerMinute` (30) errors are sent per minute. Errors past
+the budget are dropped. A Project can override both limits for every SDK that reads remote
+configuration under **Data management → Sampling → 错误上报限额 (error limits)**; an empty field
+keeps each SDK's init option or default. Both counts are readable in the browser:
+
+```ts
+getClient()?.diagnostics(); // { repeatedErrors, throttledErrors, ... }
+```
+
+<Aside type="note" title="Older servers get the first occurrence only">
+  The SDK sends `repeat_count` only when the Instance's `/api/v1/sdk/config` lists it in
+  `eventFields`, because an older ingest rejects fields it does not know. With an older Instance, or
+  with `configEndpoint: false`, repeats are still held back but their count stays in
+  `diagnostics()`. Requires a Browser SDK later than 0.1.3.
+</Aside>
+
+## Change or drop Events before sending
+
+<Aside type="note" title="Requires a Browser SDK later than 0.1.3">
+  `@openrum/browser 0.1.3` has `beforeSendLog` only.
+</Aside>
+
+`beforeSend` receives every Event the SDK is about to send: Page Views, interactions, errors,
+API Requests, Web Vitals, Custom Events and logs. Return the Event, changed or not, to send
+it, or `null` to drop it.
+
+```ts
+import { init } from "@openrum/browser";
+
+init({
+  dsn: import.meta.env.VITE_OPENRUM_DSN,
+  beforeSend(event, hint) {
+    // Errors from browser extensions are not ours to fix.
+    if (event.type === "error" && event.error.stack?.includes("chrome-extension://")) {
+      return null;
+    }
+    // Group API Requests by route rather than by order number.
+    if (event.type === "api") {
+      event.request.url = event.request.url.replace(/\/orders\/\d+/, "/orders/:id");
+    }
+    // A cancelled request is not a failure.
+    if (hint.originalException instanceof DOMException && hint.originalException.name === "AbortError") {
+      return null;
+    }
+    return event;
+  },
+});
+```
+
+The second argument is a hint. `hint.originalException` is the thrown value behind an error,
+when there was one. `hint.context` is the Session, page, user and tags the Event is sent
+with; it is read-only.
+
+Each Event passes through these steps in order:
+
+1. **Privacy scrubbing.** Query strings, fragments, attribute keys and values, and log text
+   are cleaned as described above.
+2. **`beforeSendLog`**, for logs only. What it returns is scrubbed again.
+3. **`beforeSend`.** It sees the Event with its `event_id`, `timestamp` and breadcrumbs.
+4. **Error repeats**, the **sample rates**, the Project's **inbound filters** and the
+   **error budget**.
+5. The upload queue.
+
+Because `beforeSend` runs before step 4, an error it drops spends none of
+`maxErrorsPerMinute`, and an error whose message it rewrites is folded with others that end
+up with the same message. It also runs for Events that sampling then discards.
+
+`beforeSend` must be synchronous and must return an Event of the same `type`. If it throws,
+or returns anything else other than `null`, the Event is sent as the SDK built it; changes
+made before the throw are discarded. Collection carries on either way. Removing `event_id` or
+`timestamp` keeps the original values. What it returns is not scrubbed again, so do not add
+personal data to an Event here.
+
+Set `debug: true` during development to see a console warning whenever `beforeSend` throws
+or returns something that is not an Event. The counts are always readable:
+
+```ts
+getClient()?.diagnostics(); // { beforeSendDropped, beforeSendErrors, ... }
+```
+
 ## Sampling
 
-Errors, API Requests and everything else are sampled independently, and the decision is
-deterministic per Session — a sampled-in Session stays sampled in, so a Session is never
-half-recorded. Defaults and bounds are in [SDK options](/docs/reference/sdk-options/).
+Sampling is decided once per Session. The Session ID is hashed to a value between 0 and 1,
+and an Event of a type is kept when that value is below the type's rate. Every rate is
+therefore the share of Sessions that keep that type, and the kept sets nest: a Session that
+keeps its API Requests or its errors also keeps its Page Views, so a sampled Session is
+never half-recorded.
 
-An Instance can lower these rates remotely through `/api/v1/sdk/config`. The SDK refreshes
-no more often than every 10 seconds and no less often than every 5 minutes, caches the
-last valid response, and falls back to the local values when a response is invalid.
+- `eventSampleRate` is the share of complete Sessions: Page Views, interactions, Web
+  Vitals, Custom Events and Logs.
+- `apiSampleRate` is capped at `eventSampleRate`, so API Requests never come from a Session
+  that has no Page Views.
+- `errorSampleRate` may be higher. Errors from a Session that is not sampled are then kept
+  by the error rate alone and marked `session_sampled: false` (stored as the
+  `session_unsampled` [ingest flag](/docs/reference/ingest-flags/)), because their Session
+  view has no Page Views or API Requests. The default of `1` keeps every error.
+
+Every Event records the rate it was kept at in `sample_rate`, and totals are scaled by it.
+Defaults and bounds are in [SDK options](/docs/reference/sdk-options/).
+
+<Aside type="note" title="Sampling in 0.1.3">
+  `@openrum/browser 0.1.3` decides each type independently, so an API Request can come from a
+  Session whose Page Views were not sampled.
+</Aside>
+
+An Instance can lower these rates, and override the two error limits, remotely through
+`/api/v1/sdk/config`. The SDK refreshes no more often than every 10 seconds and no less
+often than every 5 minutes, caches the last valid response, and falls back to the local
+values when a response is invalid or leaves a value out.
+
+## Delivery
+
+This section describes how `@openrum/browser` gets Events to Ingest, for anyone sizing an
+Instance, debugging missing data, or changing `packages/browser-sdk/src/transport/`.
+
+### Queue and batches
+
+Captured Events wait in a queue in memory that is mirrored to `localStorage` under a key
+derived from the DSN. Each Event is serialized once, when it is captured, so adding one costs
+the same with an empty queue as with a full one. New Events are written to `localStorage` in
+one batch at most once a second; Events taken off the queue are written at once, and the whole
+queue is written synchronously when the page is hidden or left. A crash or a killed process
+while the page is visible can therefore lose up to the last second of Events. The queue holds
+at most 1,000 Events or 1 MB; when it is full, low-priority Events are evicted first and
+critical ones (Errors) last. The queue does not use IndexedDB: its writes are asynchronous and
+may not finish while the page is being left, which is exactly when the queue must be saved. Each request carries one Envelope of up to
+100 Events that share a page context. Bodies of 1 KB or more are gzip-compressed with
+`CompressionStream` when the browser has it; Ingest accepts both forms.
+
+### When the SDK sends
+
+| Trigger                                                          | How it sends                                                                         |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `flushIntervalMs` (5 s) after the first queued Event              | Batches in order, one request at a time                                              |
+| The page becomes hidden (`visibilitychange`): tab switch, app sent to background, screen lock | Same as the timer, immediately. On mobile this is often the last moment the page can run code |
+| `pagehide`: navigation, reload, closing the tab                  | One synchronous fallback, described below                                            |
+| The browser comes back online                                    | Immediately                                                                          |
+| The next page load on the same origin                            | Whatever is still in `localStorage` from an earlier page                             |
+
+While the browser reports itself offline, nothing is sent and the queue keeps growing up to
+its limits.
+
+### Page exit and the 60 KB keepalive budget
+
+Every request whose body fits the keepalive budget is sent with `fetch(..., { keepalive: true })`,
+so it completes even if the user navigates away while it is in flight. Browsers cap the
+in-flight keepalive request bodies of one document at 64 KiB in total. The SDK counts its own
+in-flight keepalive bytes and stays under 60 KB, leaving room for the application. A batch that
+does not fit uses an ordinary `fetch`.
+
+On `pagehide` the document may be torn down before any `await` resumes, so the SDK cannot wait
+for compression. It builds uncompressed JSON from the head of the queue, trims it to the
+remaining budget, and starts the keepalive request synchronously. In practice that is a few
+dozen typical Events. The rest stays in `localStorage` and is sent on the visitor's next page
+load on the same origin; a visitor who never returns does not send it.
+
+### Optimistic dequeue and duplicates
+
+A keepalive request usually finishes after the page is gone, so its response is never seen.
+If its Events stayed queued, the next visit would send them again. Raw Events are deduplicated
+by `event_id` eventually, but the aggregated views count rows as they are inserted, so a resend
+would inflate counts. The SDK therefore removes Events from the queue as soon as their keepalive
+request starts:
+
+- If the page is still alive when a `429`, `5xx` or network error comes back, the Events return
+  to the head of the queue and are retried.
+- If the page has already left, the failure cannot be observed and those Events are lost. This
+  is the trade-off for not double-counting.
+- A flush that is still compressing when `pagehide` fires checks the queue before sending, so it
+  does not resend Events the fallback already sent.
+
+### Retries and rate limits
+
+`429`, `5xx` and network errors are retried with exponential backoff from 1 s up to 60 s, with
+jitter, and `Retry-After` is honored up to 60 s. While the SDK is backing off, hiding the page or
+`pagehide` does not send anything extra; the queue stays in `localStorage` for the next attempt or
+the next visit, so a struggling Instance is not hit by a burst of page-exit requests. `401` and
+`403` disable the SDK for the rest of the page and clear the queue. Any other `4xx` drops that
+batch. See [Rate limits](/docs/product/rate-limits/) for the server side.
+
+### Ad blockers and sendBeacon
+
+The SDK does not use `navigator.sendBeacon`. EasyPrivacy, which uBlock Origin, uBlock Origin
+Lite and Brave Shields enable by default, contains `*$ping,third-party`, a rule that blocks
+every cross-site beacon. `sendBeacon` still returns `true` when the request is blocked, so the
+data is dropped without a trace. A keepalive `fetch` is classified as a fetch request rather
+than a `ping`, and none of these lists has a rule for `/ingest/v1/envelope`,
+`/api/v1/sdk/config` or the SDK script path.
+
+`beaconEndpoint` is deprecated and ignored. `init()` logs one console warning when it is set;
+remove it from your configuration.
+
+If the Instance's host name starts with a common tracking word (`rum.`, `analytics.`, `track.`,
+`stats.`, `metrics.`, `telemetry.`), prefer a neutral subdomain, and keep the default paths:
+filter lists block paths such as `/beacon/`, `/rum-collector/` and `/rum-track`. To take
+third-party rules out of the picture entirely, forward SDK traffic through the application's own
+site; see [Existing reverse proxy](/docs/self-hosting/reverse-proxy/#optional-forward-sdk-traffic-through-the-applications-own-site).
+
+### Reliability and testing
+
+The SDK's delivery and data-quality behaviour is covered by unit tests and by Playwright tests
+that run a real browser against a page and an Ingest on different sites. Every scenario also
+checks that no Event reaches Ingest twice, including Events sent again on the next visit.
+
+| Scenario | Result |
+| --- | --- |
+| Navigate away | Every queued Event is sent with keepalive |
+| Close the tab | Chromium sends every Event; WebKit sends them on the next visit to the site |
+| Page hidden (tab switch, app in the background), then closed | Every Event is sent while the page is hidden |
+| Navigate while a send is in flight | Every Event is sent once |
+| Backlog larger than the 60 KB keepalive budget | What fits is sent at exit, the rest on the next visit |
+| Offline, reload, back online | Events captured offline survive the reload and are sent once |
+| Error repeats and the per-minute limit | Repeats are sent once with `repeat_count`; errors past the limit are dropped and counted |
+| Ingest without `repeat_count` support | Only first occurrences are sent; nothing the ingest would reject |
+| Per-Session sampling | A sampled Session keeps Page Views, API Requests and errors; an unsampled one keeps only errors, marked `session_sampled: false` |
+| `setRoute` | The Page View and the rest of that page carry the pattern; the next page does not |
+| React and Vue component errors | Errors caught by an error boundary or `errorHandler` are reported once, not again by the window handler |
+
+Browsers: Chromium and WebKit run the scenarios above. Delivery with ad blockers was measured by
+hand, with the page and Ingest on different sites, 20 queued Events per run unless noted and 5
+runs per scenario; a cell shows Events that reached Ingest during the scenario out of Events
+captured:
+
+| Scenario                                          | Chromium 151 | + uBlock Origin Lite | Chromium 145 + uBlock Origin | WebKit 26.5 |
+| ------------------------------------------------- | ------------ | -------------------- | ---------------------------- | ----------- |
+| Navigate away                                     | 100/100      | 100/100              | 100/100                      | 100/100     |
+| Close the tab                                     | 100/100      | 100/100              | 100/100                      | 0/100 (all 100 on the next visit) |
+| Page hidden, then tab closed                      | 100/100      | 100/100              | 100/100                      | 100/100     |
+| Navigate while a flush is in flight (30 Events)   | 150/150      | 150/150              | 150/150                      | 150/150     |
+| Navigate with 250 queued Events of about 1.4 KB   | 215/1250 (rest on the next visit) | 215/1250 | 215/1250             | 215/1250    |
+
+Not covered: Firefox has not been tested. Mobile browsers were only emulated (Pixel 7 and
+iPhone 15 profiles with a simulated hidden state); real background freezing and process kills
+were not reproduced. Events that leave with a keepalive request after the page is gone cannot be
+retried if that request fails.
+
+To run the tests locally:
+
+```sh
+pnpm --filter @openrum/browser test
+pnpm exec playwright install chromium
+pnpm exec playwright test tests/e2e/browser-sdk-delivery.spec.ts tests/e2e/browser-sdk-data-quality.spec.ts
+```
+
+The unit tests are in `packages/browser-sdk/test/` (`transport.test.ts` for the queue and
+delivery, `errorLimits.test.ts`, `sampling.test.ts`, `page.test.ts`, `react.test.ts`, `frameworkErrors.test.ts`,
+`vue.test.ts`). The repository's Playwright configuration runs Chromium; to run the two SDK
+specs in WebKit, install it and add a WebKit project locally.

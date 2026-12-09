@@ -34,8 +34,8 @@ func TestRenderAllClickHouseMigrationsAcrossTopologies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(upMigrations) != 15 {
-		t.Fatalf("expected 15 ClickHouse up migrations, got %d", len(upMigrations))
+	if len(upMigrations) != 16 {
+		t.Fatalf("expected 16 ClickHouse up migrations, got %d", len(upMigrations))
 	}
 
 	topologies := []struct {

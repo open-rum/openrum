@@ -94,12 +94,59 @@ export default function App({ Component, pageProps }: AppProps) {
 }
 ```
 
+## Next.js 接住的错误
+
+`app/error.tsx` 和 `app/global-error.tsx` 是错误边界。生产构建中，它们接住的错误不会再交给 window，
+所以只调用 `init()` 看不到。在边界里用 `@openrum/browser/react` 的 `captureReactError` 上报
+（需要 0.1.3 之后的 Browser SDK）：
+
+```tsx
+// app/error.tsx —— app/global-error.tsx 里也做同样的调用
+"use client";
+
+import { captureReactError } from "@openrum/browser/react";
+import { useEffect } from "react";
+
+export default function Error({ error, reset }: { error: Error; reset: () => void }) {
+  useEffect(() => {
+    captureReactError(error);
+  }, [error]);
+
+  return <button onClick={reset}>重试</button>;
+}
+```
+
+Next.js 不会给这些文件传组件栈，所以上报里没有组件栈。Server Component 里抛出的错误到达浏览器时只有
+一条通用消息和一个 `digest`，原始错误留在服务端日志里。
+
+使用 Pages Router 时，用 `ErrorBoundary` 包住页面：
+
+```tsx
+// pages/_app.tsx
+import { ErrorBoundary } from "@openrum/browser/react";
+import type { AppProps } from "next/app";
+
+export default function App({ Component, pageProps }: AppProps) {
+  // 和上面一样在 effect 里调用 init()。
+  return (
+    <ErrorBoundary fallback={<p>出错了。</p>}>
+      <Component {...pageProps} />
+    </ErrorBoundary>
+  );
+}
+```
+
+`ErrorBoundary` 是类组件，所以在 App Router 里只能从标注了 `"use client"` 的文件中使用。即使错误也
+冒到了 window，同一个错误也只上报一次。上报包含哪些内容，见
+[采集 React 自己接住的错误](/zh/docs/sdk/browser/react/#采集-react-自己接住的错误)。
+
 ## 导航
 
 两种 Router 都通过 `history.pushState` 改变 URL，因此客户端导航无需路由钩子就会产生 Page View。
-记录下来的 Route 是解析后的 pathname，也就是说 `app/orders/[id]` 这样的动态段会被存成
-`/orders/8fc1`，而不是 `/orders/[id]`。这对 Analysis 的影响见
-[路由模式](/zh/docs/sdk/browser/#路由模式暂未被记录)。
+记录下来的 Route 是解析后的 pathname，所以 `app/orders/[id]` 这样的动态段会被存成 `/orders/8fc1`，
+服务端再把看起来像标识符的路径段归为 `/orders/:id`。使用 Pages Router 时，`useRouter().pathname` 本身就是
+路由模式，可以在 `routeChangeComplete` 回调里传给 `setRoute`（需要 0.1.3 之后的 Browser SDK）。App Router
+不向客户端代码暴露路由模式。见[用路由模式命名路由](/zh/docs/sdk/browser/#用路由模式命名路由)。
 
 ## 不在覆盖范围内
 

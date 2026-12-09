@@ -4,6 +4,8 @@ description: 在用 Vite 构建的 React 应用中只初始化一次 OpenRUM bro
 appliesTo: "@openrum/browser 0.1.3"
 ---
 
+import { Aside } from "@astrojs/starlight/components";
+
 开始之前，先按 [Browser SDK 概览](/zh/docs/sdk/browser/#初始化)安装 SDK 并复制 Project 的 DSN，
 再把应用的 origin 加入该 Project 的允许列表。
 
@@ -26,6 +28,91 @@ import { createRoot } from "react-dom/client";
 
 以副作用方式导入模块，可以把初始化留在组件之外，因此它不会在 Strict Mode 下或重新渲染时执行
 两次。React Router 通过 `history.pushState` 跳转，所以客户端导航无需额外接线即可被采集。
+
+## 采集 React 自己接住的错误
+
+生产构建中，被错误边界接住的错误只会交给 `console.error`，不会冒到 window，所以只调用 `init()`
+看不到它们。用 `@openrum/browser/react` 上报这些错误（需要 0.1.3 之后的 Browser SDK）。它在同一个
+包里，gzip 后约增加 0.9 KB；React 仍是可选的 peer dependency。
+
+把需要独立失败的界面用 `ErrorBoundary` 包起来：
+
+```tsx title="src/App.tsx"
+import { ErrorBoundary } from "@openrum/browser/react";
+
+export function App() {
+  return (
+    <ErrorBoundary
+      fallback={({ resetError }) => <button onClick={resetError}>重试</button>}
+      onError={(error, componentStack) => console.warn(error, componentStack)}
+    >
+      <Checkout />
+    </ErrorBoundary>
+  );
+}
+```
+
+`fallback` 可以是元素，也可以是接收 `{ error, componentStack, resetError }` 的函数；不传时边界什么
+都不渲染。`onError` 在错误上报之后调用。
+
+React 19 还应把 `reactErrorHandler()` 传给根节点。它能覆盖你自己写的错误边界，以及没有任何边界
+接住的错误：
+
+```tsx title="src/main.tsx"
+import "./monitoring.ts";
+import { reactErrorHandler } from "@openrum/browser/react";
+import { createRoot } from "react-dom/client";
+
+createRoot(document.getElementById("root")!, {
+  onCaughtError: reactErrorHandler(),
+  onUncaughtError: reactErrorHandler(),
+  onRecoverableError: reactErrorHandler(),
+}).render(<App />);
+```
+
+不传回调时，处理函数仍会把错误打印到控制台，与 React 未设置该选项时的行为一致；
+`reactErrorHandler((error, info) => ...)` 会用你的回调代替这条打印。React 18 没有这些根节点选项：
+在自己的错误边界的 `componentDidCatch` 里调用 `captureReactError(error, info)`，或者改用
+`ErrorBoundary`。
+
+即使错误边界、根节点处理函数和 window 监听都看到了同一个错误，它也只上报一次，并且和其他错误
+一样计入[重复折叠和每分钟限量](/zh/docs/sdk/browser/#错误重复与限量)。组件栈作为这条错误上的
+`react.component_stack` 面包屑发送，最内层组件在前，带有脚本路径、行号和列号。错误边界接住的错误
+标记为已捕获（mechanism 为 `react.error_boundary` 或 `react.caught_error`）；导致根节点卸载的错误
+标记为未捕获（`react.root_error`）。
+
+<Aside type="note" title="生产环境的组件名是压缩过的">
+  生产构建会重命名组件，所以面包屑显示的是 `vs (/assets/index-Ca.js:57:509)` 而不是
+  `PriceTag`。其中的路径和位置对应你上传了 Source Map 的同一次构建。
+</Aside>
+
+## 用路由模式命名路由
+
+Page View 记录的是解析后的路径，比如 `/orders/8812`。如果要按路由模式归组，每次导航后上报模式即可
+（需要 0.1.3 之后的 Browser SDK）：
+
+```tsx title="src/RouteName.tsx"
+import { useEffect } from "react";
+import { matchRoutes, useLocation } from "react-router-dom";
+import { setRoute } from "@openrum/browser";
+import { routes } from "./routes";
+
+// 在 Router 内部渲染一次。
+export function RouteName() {
+  const location = useLocation();
+  useEffect(() => {
+    const pattern = (matchRoutes(routes, location) ?? [])
+      .map((match) => match.route.path ?? "")
+      .join("/")
+      .replace(/\/+/g, "/");
+    setRoute(pattern || location.pathname);
+  }, [location]);
+  return null;
+}
+```
+
+如果导航运行在 `startTransition` 里，这个 effect 可能晚于 Page View 发送；在 `init()` 里设置
+`routeWaitMs: 500` 让它等待。见[用路由模式命名路由](/zh/docs/sdk/browser/#用路由模式命名路由)。
 
 ## 运行示例
 

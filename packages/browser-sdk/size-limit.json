@@ -1,5 +1,12 @@
 {
   "artifact": "packages/browser-sdk/dist/index.js",
   "iifeArtifact": "packages/browser-sdk/dist/index.iife.js",
+  "loaderArtifact": "packages/browser-sdk/dist/loader.min.js",
+  "loaderMaxBytes": 1024,
+  "loaderDocs": [
+    "apps/site/src/content/docs/docs/sdk/browser/index.mdx",
+    "apps/site/src/content/docs/zh/docs/sdk/browser/index.mdx"
+  ],
+  "frameworkArtifacts": ["packages/browser-sdk/dist/react.js", "packages/browser-sdk/dist/vue.js"],
   "maxBytes": 30720
 }

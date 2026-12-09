@@ -23,9 +23,10 @@ class ControlledSenderRuntime implements SenderRuntime {
   readonly fetchCalls: Array<{ input: string; init: RequestInit }> = [];
   readonly timers = new Map<number, { callback: () => void; delay: number }>();
   readonly listeners = new Map<string, Set<EventListener>>();
-  readonly beaconCalls: Array<{ url: string; data: BodyInit }> = [];
-  readonly responses: Array<Response | Error> = [];
+  readonly responses: Array<Response | Error | Promise<Response>> = [];
+  hidden = false;
   storage?: StorageLike;
+  createGzipStream?: () => TransformStream<Uint8Array, Uint8Array>;
   #nextTimer = 1;
 
   async fetch(input: string, init: RequestInit): Promise<Response> {
@@ -37,6 +38,10 @@ class ControlledSenderRuntime implements SenderRuntime {
 
   isOnline(): boolean {
     return this.online;
+  }
+
+  isHidden(): boolean {
+    return this.hidden;
   }
 
   setTimeout(callback: () => void, delay: number): number {
@@ -59,11 +64,6 @@ class ControlledSenderRuntime implements SenderRuntime {
     this.listeners.get(type)?.delete(listener);
   }
 
-  sendBeacon(url: string, data: BodyInit): boolean {
-    this.beaconCalls.push({ url, data });
-    return true;
-  }
-
   random(): number {
     return 0;
   }
@@ -75,6 +75,36 @@ class ControlledSenderRuntime implements SenderRuntime {
   emit(type: string): void {
     for (const listener of this.listeners.get(type) ?? []) listener(new Event(type));
   }
+}
+
+function deferred<T>(): {
+  promise: Promise<T>;
+  resolve: (value: T) => void;
+  reject: (error: Error) => void;
+} {
+  let resolve!: (value: T) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<T>((ok, fail) => {
+    resolve = ok;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
+
+function sentEventNames(runtime: ControlledSenderRuntime): string[] {
+  return runtime.fetchCalls.flatMap((call) => {
+    const body = new TextDecoder().decode(call.init.body as Uint8Array);
+    return (JSON.parse(body) as { events: Array<{ name: string }> }).events.map(
+      (event) => event.name,
+    );
+  });
+}
+
+function paddedEvent(index: number, bytes: number): CapturedEvent {
+  const event = capturedEvent(index);
+  if (event.event.type !== "custom") assert.fail("expected custom event");
+  event.event.attributes = { pad: "x".repeat(bytes) };
+  return event;
 }
 
 function capturedEvent(
@@ -117,11 +147,66 @@ void test("persistent queue restores data, groups contexts, and evicts low prior
   );
   assert.equal(queue.stats().droppedEvents, 1);
 
+  queue.persist();
   const restored = new PersistentQueue({ storage, storageKey: "test" });
   restored.add(capturedEvent(5, "normal", "00000000-0000-4000-8000-000000000099"));
   assert.equal(restored.peekBatch().length, 3);
   restored.removePrefix(3);
   assert.equal(restored.peekBatch().length, 1);
+});
+
+void test("adds are written to storage in one deferred write, removals at once", () => {
+  const storage = new MemoryStorage();
+  const writes: string[] = [];
+  const recording: StorageLike = {
+    getItem: (key) => storage.getItem(key),
+    setItem: (key, value) => {
+      writes.push(value);
+      storage.setItem(key, value);
+    },
+  };
+  const scheduled: Array<() => void> = [];
+  const queue = new PersistentQueue({
+    storage: recording,
+    storageKey: "test",
+    schedule: (callback) => scheduled.push(callback),
+  });
+  for (let index = 1; index <= 50; index += 1) queue.add(capturedEvent(index));
+  assert.equal(writes.length, 0);
+  assert.equal(scheduled.length, 1);
+  scheduled[0]?.();
+  assert.equal(writes.length, 1);
+  assert.equal((JSON.parse(writes[0]!) as unknown[]).length, 50);
+
+  // An optimistic dequeue must reach storage before the page can go away.
+  queue.remove(queue.peekBatch(10));
+  assert.equal(writes.length, 2);
+  assert.equal((JSON.parse(writes[1]!) as unknown[]).length, 40);
+  queue.persist();
+  assert.equal(writes.length, 2, "nothing pending, nothing written");
+  queue.add(capturedEvent(99));
+  queue.persist();
+  assert.equal((JSON.parse(writes.at(-1)!) as unknown[]).length, 41);
+});
+
+void test("queued bytes match what is stored, and the byte limit evicts without re-measuring", () => {
+  const storage = new MemoryStorage();
+  const event = (index: number, priority: CapturedEvent["priority"]) => {
+    const captured = capturedEvent(index, priority);
+    (captured.event as { name: string }).name = `结账 ✓ 🛒 ${"x".repeat(400)}`;
+    return captured;
+  };
+  const queue = new PersistentQueue({ storage, storageKey: "test", maxBufferedBytes: 20_000 });
+  for (let index = 1; index <= 100; index += 1)
+    queue.add(event(index, index % 2 ? "low" : "critical"));
+  queue.persist();
+  const stored = storage.getItem("test")!;
+  assert.equal(queue.stats().queuedBytes, new TextEncoder().encode(stored).byteLength);
+  assert.ok(queue.stats().queuedBytes <= 20_000);
+  // Low-priority events went first: every survivor of the eviction is critical.
+  const kept = JSON.parse(stored) as CapturedEvent[];
+  assert.ok(kept.length > 0 && kept.every((item) => item.priority === "critical"));
+  assert.equal(queue.stats().droppedEvents, 100 - kept.length);
 });
 
 void test("sender batches at 100 events and acknowledges only successful responses", async () => {
@@ -131,7 +216,8 @@ void test("sender batches at 100 events and acknowledges only successful respons
     runtime,
   );
   for (let index = 1; index <= 101; index += 1) sender.add(capturedEvent(index));
-  assert.equal(runtime.timers.size, 1);
+  // One flush timer and one deferred storage write, however many events were added.
+  assert.deepEqual([...runtime.timers.values()].map((timer) => timer.delay).sort(), [1_000, 5_000]);
   await sender.flush();
 
   assert.equal(runtime.fetchCalls.length, 2);
@@ -212,24 +298,170 @@ void test("invalid or revoked keys disable delivery and stop blind retries", asy
   await sender.close();
 });
 
-void test("close uses keepalive and a configured pre-authenticated beacon can flush pagehide", async () => {
+void test("close flushes with keepalive", async () => {
   const runtime = new ControlledSenderRuntime();
   const sender = new Sender({ endpoint: "/ingest", writeKey: "key" }, runtime);
   sender.add(capturedEvent(1));
   await sender.close();
   assert.equal(runtime.fetchCalls[0]?.init.keepalive, true);
+});
 
-  const beaconRuntime = new ControlledSenderRuntime();
-  const beaconSender = new Sender(
-    { endpoint: "/ingest", writeKey: "key", beaconEndpoint: "/beacon-ticket/abc" },
-    beaconRuntime,
+void test("pagehide sends synchronously without compression and dequeues optimistically", () => {
+  const storage = new MemoryStorage();
+  const runtime = new ControlledSenderRuntime();
+  runtime.storage = storage;
+  runtime.responses.push(new Promise<Response>(() => undefined));
+  const sender = new Sender(
+    { endpoint: "/ingest", writeKey: "key", storageKey: "unload" },
+    runtime,
   );
-  beaconSender.add(capturedEvent(2));
-  beaconRuntime.emit("pagehide");
-  assert.equal(beaconRuntime.beaconCalls.length, 1);
-  assert.equal(beaconRuntime.beaconCalls[0]?.url, "/beacon-ticket/abc");
-  assert.equal(beaconSender.stats().queuedEvents, 0);
-  await beaconSender.close();
+  for (let index = 1; index <= 20; index += 1) sender.add(paddedEvent(index, 200));
+  runtime.emit("pagehide");
+
+  assert.equal(runtime.fetchCalls.length, 1);
+  const init = runtime.fetchCalls[0]?.init;
+  assert.equal(init?.keepalive, true);
+  assert.equal((init?.headers as Record<string, string>)["content-encoding"], undefined);
+  assert.equal((init?.headers as Record<string, string>)["x-openrum-key"], "key");
+  assert.equal(sentEventNames(runtime).length, 20);
+  assert.equal(sender.stats().queuedEvents, 0);
+  assert.equal(storage.getItem("unload"), "[]");
+});
+
+void test("pagehide stays within the keepalive budget and keeps the rest for the next visit", () => {
+  const storage = new MemoryStorage();
+  const runtime = new ControlledSenderRuntime();
+  runtime.storage = storage;
+  const sender = new Sender(
+    { endpoint: "/ingest", writeKey: "key", storageKey: "budget" },
+    runtime,
+  );
+  for (let index = 1; index <= 100; index += 1) sender.add(paddedEvent(index, 1_500));
+  runtime.emit("pagehide");
+
+  const sentBytes = runtime.fetchCalls.reduce(
+    (total, call) => total + (call.init.body as Uint8Array).byteLength,
+    0,
+  );
+  assert.ok(sentBytes <= 60 * 1_024, `sent ${sentBytes} bytes`);
+  const sent = sentEventNames(runtime).length;
+  assert.ok(sent > 0 && sent < 100);
+  const persisted = JSON.parse(storage.getItem("budget") ?? "[]") as unknown[];
+  assert.equal(persisted.length, 100 - sent);
+});
+
+void test("pagehide does not resend a keepalive batch that is still in flight", async () => {
+  const runtime = new ControlledSenderRuntime();
+  const pending = deferred<Response>();
+  runtime.responses.push(pending.promise);
+  const sender = new Sender({ endpoint: "/ingest", writeKey: "key" }, runtime);
+  sender.add(capturedEvent(1));
+  sender.add(capturedEvent(2));
+  const flushing = sender.flush();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(runtime.fetchCalls[0]?.init.keepalive, true);
+  assert.equal(sender.stats().queuedEvents, 0);
+
+  sender.add(capturedEvent(3));
+  runtime.emit("pagehide");
+  pending.resolve(new Response(null, { status: 202 }));
+  await flushing;
+
+  assert.deepEqual(sentEventNames(runtime), ["event_1", "event_2", "event_3"]);
+  assert.equal(sender.stats().queuedEvents, 0);
+  await sender.close();
+  assert.equal(runtime.fetchCalls.length, 2);
+});
+
+void test("a flush still compressing when pagehide fires does not resend the same events", async () => {
+  const runtime = new ControlledSenderRuntime();
+  const gate = deferred<void>();
+  runtime.createGzipStream = () =>
+    new TransformStream<Uint8Array, Uint8Array>({
+      async transform(chunk, controller) {
+        await gate.promise;
+        controller.enqueue(chunk);
+      },
+    });
+  const sender = new Sender({ endpoint: "/ingest", writeKey: "key" }, runtime);
+  for (let index = 1; index <= 5; index += 1) sender.add(paddedEvent(index, 500));
+  const flushing = sender.flush();
+  runtime.emit("pagehide");
+  assert.equal(runtime.fetchCalls.length, 1);
+  gate.resolve();
+  await flushing;
+
+  assert.equal(runtime.fetchCalls.length, 1);
+  assert.equal(sentEventNames(runtime).length, 5);
+});
+
+void test("after pagehide only batches that fit the keepalive budget are sent", async () => {
+  const runtime = new ControlledSenderRuntime();
+  const sender = new Sender({ endpoint: "/ingest", writeKey: "key" }, runtime);
+  for (let index = 1; index <= 100; index += 1) sender.add(paddedEvent(index, 1_500));
+  runtime.responses.push(new Promise<Response>(() => undefined));
+  runtime.emit("pagehide");
+  const sentAtPageHide = runtime.fetchCalls.length;
+  const queued = sender.stats().queuedEvents;
+
+  runtime.hidden = true;
+  runtime.emit("visibilitychange");
+  await sender.flush();
+  assert.equal(runtime.fetchCalls.length, sentAtPageHide);
+  assert.equal(sender.stats().queuedEvents, queued);
+
+  runtime.emit("pageshow");
+  await sender.flush();
+  assert.equal(sender.stats().queuedEvents, 0);
+  assert.equal(new Set(sentEventNames(runtime)).size, 100);
+});
+
+void test("keepalive network errors requeue while the page lives but not after pagehide", async () => {
+  const runtime = new ControlledSenderRuntime();
+  runtime.responses.push(new TypeError("Failed to fetch"));
+  const sender = new Sender({ endpoint: "/ingest", writeKey: "key" }, runtime);
+  sender.add(capturedEvent(1));
+  await sender.flush();
+  assert.equal(sender.stats().queuedEvents, 1);
+  assert.equal(sender.stats().retryableFailures, 1);
+
+  const unloadRuntime = new ControlledSenderRuntime();
+  const pending = deferred<Response>();
+  unloadRuntime.responses.push(pending.promise);
+  const unloadSender = new Sender({ endpoint: "/ingest", writeKey: "key" }, unloadRuntime);
+  unloadSender.add(capturedEvent(2));
+  const flushing = unloadSender.flush();
+  await new Promise((resolve) => setImmediate(resolve));
+  unloadRuntime.emit("pagehide");
+  pending.reject(new TypeError("Failed to fetch"));
+  await flushing;
+  assert.equal(unloadSender.stats().queuedEvents, 0);
+  assert.equal(unloadRuntime.fetchCalls.length, 1);
+});
+
+void test("hiding the page flushes with keepalive unless delivery is backing off", async () => {
+  const runtime = new ControlledSenderRuntime();
+  const sender = new Sender({ endpoint: "/ingest", writeKey: "key" }, runtime);
+  sender.add(capturedEvent(1));
+  runtime.emit("visibilitychange");
+  assert.equal(runtime.fetchCalls.length, 0);
+
+  runtime.hidden = true;
+  runtime.emit("visibilitychange");
+  await sender.flush();
+  assert.equal(runtime.fetchCalls.length, 1);
+  assert.equal(runtime.fetchCalls[0]?.init.keepalive, true);
+  assert.equal(sender.stats().queuedEvents, 0);
+
+  runtime.responses.push(new Response(null, { status: 429, headers: { "retry-after": "30" } }));
+  sender.add(capturedEvent(2));
+  await sender.flush();
+  assert.equal(sender.stats().queuedEvents, 1);
+  runtime.emit("visibilitychange");
+  runtime.emit("pagehide");
+  assert.equal(runtime.fetchCalls.length, 2);
+  assert.equal([...runtime.timers.values()].at(-1)?.delay, 30_000);
+  await sender.close();
 });
 
 void test("gzip encoding is bounded and reversible for compressible envelopes", async () => {
@@ -251,4 +483,42 @@ void test("gzip encoding is bounded and reversible for compressible envelopes", 
     new Blob([compressedBody]).stream().pipeThrough(new DecompressionStream("gzip")),
   ).json();
   assert.deepEqual(decompressed, envelope);
+});
+
+void test("hiding or leaving the page writes the queue at once, without the events already sent", () => {
+  const storage = new MemoryStorage();
+  const runtime = new ControlledSenderRuntime();
+  runtime.storage = storage;
+  runtime.online = false;
+  const sender = new Sender(
+    {
+      endpoint: "https://rum.example.test/ingest/v1/envelope",
+      writeKey: "orr_pk_test",
+      storageKey: "q",
+    },
+    runtime,
+  );
+  for (let index = 1; index <= 5; index += 1) sender.add(capturedEvent(index));
+  assert.equal(storage.getItem("q"), null, "adds wait for the deferred write");
+  runtime.hidden = true;
+  runtime.emit("visibilitychange");
+  assert.equal((JSON.parse(storage.getItem("q")!) as unknown[]).length, 5);
+
+  // Back online, the page leaves: the fallback sends the five and storage must not keep them.
+  runtime.online = true;
+  sender.add(capturedEvent(6));
+  runtime.emit("pagehide");
+  assert.equal(runtime.fetchCalls.length, 1);
+  assert.deepEqual(JSON.parse(storage.getItem("q")!), []);
+  const nextVisit = new ControlledSenderRuntime();
+  nextVisit.storage = storage;
+  const next = new Sender(
+    {
+      endpoint: "https://rum.example.test/ingest/v1/envelope",
+      writeKey: "orr_pk_test",
+      storageKey: "q",
+    },
+    nextVisit,
+  );
+  assert.equal(next.stats().queuedEvents, 0, "nothing is sent twice on the next visit");
 });

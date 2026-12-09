@@ -49,6 +49,7 @@ type SessionTimelineEvent struct {
 	ErrorMechanism string             `json:"errorMechanism,omitempty"`
 	Fingerprint    string             `json:"fingerprint,omitempty"`
 	Handled        bool               `json:"handled,omitempty"`
+	RepeatCount    uint32             `json:"repeatCount,omitempty"`
 	APIMethod      string             `json:"apiMethod,omitempty"`
 	APIURL         string             `json:"apiUrl,omitempty"`
 	APIStatus      uint16             `json:"apiStatus,omitempty"`
@@ -133,6 +134,7 @@ type EventDetail struct {
 	Fingerprint        string                   `json:"fingerprint"`
 	FingerprintVersion uint16                   `json:"fingerprintVersion"`
 	Handled            bool                     `json:"handled"`
+	RepeatCount        uint32                   `json:"repeatCount"`
 	Breadcrumbs        []string                 `json:"breadcrumbs"`
 	IngestFlags        []string                 `json:"ingestFlags"`
 	Availability       EventContextAvailability `json:"availability"`
@@ -192,7 +194,8 @@ func (repository *EventRepository) ListSession(ctx context.Context, requested Se
 	rows, err := repository.database.QueryContext(ctx, `SELECT event_id,timestamp,received_at,event_type,navigation_type,custom_name,
 		route,page_url_normalized,title,page_id,environment,release,error_type,error_message,error_mechanism,fingerprint,handled,
 		api_method,api_url_normalized,api_status,api_failure,duration_ms,transfer_size,attributes,measurements,
-		log_level,log_message,log_logger,metric_name,metric_value,metric_delta,metric_rating,trace_id,span_id,sample_rate,ingest_flags
+		log_level,log_message,log_logger,metric_name,metric_value,metric_delta,metric_rating,trace_id,span_id,sample_rate,ingest_flags,
+		error_repeat_count
 		FROM rum_events FINAL WHERE `+where+` ORDER BY timestamp,event_id LIMIT ?`, arguments...)
 	if err != nil {
 		return SessionTimeline{}, fmt.Errorf("query session timeline: %w", err)
@@ -208,7 +211,7 @@ func (repository *EventRepository) ListSession(ctx context.Context, requested Se
 			&current.APIMethod, &current.APIURL, &current.APIStatus, &current.APIFailure, &current.DurationMS, &current.TransferSize,
 			&current.Attributes, &current.Measurements, &current.LogLevel, &current.LogMessage, &current.Logger,
 			&current.MetricName, &current.MetricValue, &current.MetricDelta, &current.MetricRating,
-			&current.TraceID, &current.SpanID, &current.SampleRate, &current.IngestFlags); err != nil {
+			&current.TraceID, &current.SpanID, &current.SampleRate, &current.IngestFlags, &current.RepeatCount); err != nil {
 			return SessionTimeline{}, fmt.Errorf("scan session timeline: %w", err)
 		}
 		current.Timestamp, current.ReceivedAt = current.Timestamp.UTC(), current.ReceivedAt.UTC()
@@ -227,6 +230,7 @@ func (repository *EventRepository) ListSession(ctx context.Context, requested Se
 			}
 		case "error":
 			current.Kind, current.Title = "error", firstNonEmpty(current.ErrorType, "前端错误")
+			current.RepeatCount = max(current.RepeatCount, 1)
 		case "api":
 			current.Kind, current.Title = "api", strings.TrimSpace(current.APIMethod+" "+current.APIURL)
 		case "log":
@@ -306,7 +310,7 @@ func (repository *EventRepository) sessionSummary(ctx context.Context, filters S
 	err := repository.database.QueryRowContext(ctx, `SELECT session_id,argMin(anonymous_user_id,timestamp),
 		argMaxIf(user_id,timestamp,user_id!=''),min(timestamp),max(timestamp),
 		toUInt64(greatest(0,dateDiff('second',min(timestamp),max(timestamp)))),count(),
-		countIf(event_type='page_view'),countIf(event_type='error'),
+		countIf(event_type='page_view'),`+errorOccurrences+`,
 		countIf(event_type='api' AND (api_failure!='' OR api_status=0 OR api_status>=400)),countIf(event_type='custom'),
 		argMax(environment,timestamp),argMax(release,timestamp),argMax(browser,timestamp),argMax(os,timestamp),
 		argMax(device_type,timestamp),argMax(toString(country),timestamp),
@@ -346,7 +350,12 @@ func firstNonEmpty(values ...string) string {
 
 const eventColumns = `project_id,event_id,timestamp,received_at,environment,release,dist,session_id,
 anonymous_user_id,page_id,page_url_normalized,route,browser,browser_version,os,os_version,device_type,country,
-error_type,error_message,error_stack,error_mechanism,fingerprint,fingerprint_version,handled,breadcrumbs,ingest_flags`
+error_type,error_message,error_stack,error_mechanism,fingerprint,fingerprint_version,handled,breadcrumbs,ingest_flags,
+error_repeat_count`
+
+// errorOccurrences counts the errors among raw events, each standing for the
+// repeats the Browser SDK folded into it.
+const errorOccurrences = "sumIf(toUInt64(greatest(error_repeat_count, 1)), event_type='error')"
 
 func (repository *EventRepository) Get(ctx context.Context, eventID uuid.UUID) (EventDetail, error) {
 	row := repository.database.QueryRowContext(ctx, `SELECT `+eventColumns+`
@@ -501,11 +510,12 @@ func scanEvent(scanner eventScanner) (EventDetail, error) {
 		&event.Release, &event.Dist, &event.SessionID, &event.VisitorID, &event.PageID, &event.PageURL, &event.Route,
 		&event.Browser, &event.BrowserVersion, &event.OS, &event.OSVersion, &event.DeviceType, &event.Country,
 		&event.ErrorType, &event.ErrorMessage, &event.OriginalStack, &event.ErrorMechanism, &event.Fingerprint,
-		&event.FingerprintVersion, &event.Handled, &event.Breadcrumbs, &event.IngestFlags)
+		&event.FingerprintVersion, &event.Handled, &event.Breadcrumbs, &event.IngestFlags, &event.RepeatCount)
 	if err != nil {
 		return EventDetail{}, err
 	}
 	event.Timestamp, event.ReceivedAt = event.Timestamp.UTC(), event.ReceivedAt.UTC()
+	event.RepeatCount = max(event.RepeatCount, 1)
 	if event.Breadcrumbs == nil {
 		event.Breadcrumbs = []string{}
 	}
