@@ -406,11 +406,15 @@ SDK sends the first occurrence at once and counts the repeats that follow within
 `errorDedupeWindowMs` (10 seconds). Two errors are the same when their type, message and
 first stack frame match; the frame's query string is ignored, so a cache-busting `?v=` does
 not split them. When the window closes, one more event carries the count as `repeat_count`,
-and an error that keeps repeating yields one such event per window. Issue counts, Overview
-error totals and alert rules count the occurrences, not the events.
+and an error that keeps repeating yields one such event per window. Issue counts, Session error
+counts, Overview error totals and alert rules count the occurrences, not the events, and the
+Issue's events and the Session timeline show "重复 N 次" (repeated N times) on an event that
+stands for repeats.
 
 On top of that, at most `maxErrorsPerMinute` (30) errors are sent per minute. Errors past
-the budget are dropped. Both counts are readable in the browser:
+the budget are dropped. A Project can override both limits for every SDK that reads remote
+configuration under **Data management → Sampling → 错误上报限额 (error limits)**; an empty field
+keeps each SDK's init option or default. Both counts are readable in the browser:
 
 ```ts
 getClient()?.diagnostics(); // { repeatedErrors, throttledErrors, ... }
