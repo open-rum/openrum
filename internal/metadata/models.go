@@ -120,8 +120,12 @@ type Project struct {
 	// IngestRateLimit is the project's own ceiling in requests per second. Nil
 	// means the instance default applies, which is how every project behaved
 	// while the limit was a constant shared by all of them.
-	IngestRateLimit   *int32
-	OverLimitBehavior OverLimitBehavior
+	IngestRateLimit *int32
+	// ErrorDedupeWindowMs and MaxErrorsPerMinute override the Browser SDK's error
+	// limits. Nil means the project set nothing and each SDK keeps its own value.
+	ErrorDedupeWindowMs *int32
+	MaxErrorsPerMinute  *int32
+	OverLimitBehavior   OverLimitBehavior
 	// RevenueCurrency is the ISO 4217 code the Console labels revenue with, or empty
 	// for none. It is a label only: amounts are never converted.
 	RevenueCurrency string

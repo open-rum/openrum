@@ -58,6 +58,10 @@ type sdkConfigResponse struct {
 	// schema rejects unknown fields, so an SDK sends one only when it is listed
 	// here, and a newer SDK stays compatible with an older server.
 	EventFields []string `json:"eventFields"`
+	// Present only when the project overrides the SDK's error limits, so an
+	// unconfigured project leaves every SDK on its init option or default.
+	ErrorDedupeWindowMs *int32 `json:"errorDedupeWindowMs,omitempty"`
+	MaxErrorsPerMinute  *int32 `json:"maxErrorsPerMinute,omitempty"`
 }
 
 // sdkEventFields are the optional error event fields added after the first
@@ -100,6 +104,8 @@ func (handler *SDKConfigHandler) Get(writer http.ResponseWriter, request *http.R
 		ErrorSampleRate:     config.ErrorSampleRate,
 		APICapture:          config.APICapture,
 		EventFields:         sdkEventFields,
+		ErrorDedupeWindowMs: config.ErrorDedupeWindowMs,
+		MaxErrorsPerMinute:  config.MaxErrorsPerMinute,
 	}
 	if config.EmergencySampleRate != nil && config.EmergencyExpiresAt != nil {
 		response.Emergency = true

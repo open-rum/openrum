@@ -36,6 +36,12 @@ export type Project = {
   overLimitBehavior: OverLimitBehavior;
   /** What "default" currently means, so the Console does not hard-code it. */
   defaultIngestRateLimit: number;
+  /**
+   * Browser SDK error limits. Null (or absent from an older server) when the project
+   * keeps the SDK's own values.
+   */
+  errorDedupeWindowMs?: number | null;
+  maxErrorsPerMinute?: number | null;
   /** ISO 4217 code revenue is labelled with, or empty when none was chosen. Never converts. */
   revenueCurrency?: string;
   status: ProjectStatus;
@@ -155,6 +161,9 @@ export type ProjectUpdate = {
    * instance default. The server distinguishes the two.
    */
   ingestRateLimit?: number | null;
+  /** Same convention: null clears the override and the SDK's own value applies. */
+  errorDedupeWindowMs?: number | null;
+  maxErrorsPerMinute?: number | null;
   overLimitBehavior?: OverLimitBehavior;
   /** An ISO 4217 code from `REVENUE_CURRENCIES`, or an empty string to clear it. */
   revenueCurrency?: string;

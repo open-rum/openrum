@@ -208,3 +208,56 @@ func TestProjectRevenueCurrencyRoundTrip(t *testing.T) {
 		t.Fatalf("revenue currency = %q, want cleared", updated.RevenueCurrency)
 	}
 }
+
+// The Browser SDK error limits are optional: unset they stay out of the SDK
+// configuration, set they reach it with a new configuration version, and an
+// explicit null clears them again.
+func TestProjectErrorLimitsReachSDKConfigAndCanBeCleared(t *testing.T) {
+	database := openIntegrationDatabase(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	owner, project := seedProject(t, ctx)
+	repository := NewProjectRepository(database)
+	configs := NewProjectConfigRepository(database)
+
+	before, err := configs.Get(ctx, project, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if before.ErrorDedupeWindowMs != nil || before.MaxErrorsPerMinute != nil {
+		t.Fatalf("a fresh project overrides the SDK error limits: %+v", before)
+	}
+
+	window, perMinute := int32(0), int32(120)
+	updated, err := repository.Update(ctx, owner, project, UpdateProjectInput{
+		ErrorDedupeWindowMs: pointerTo(&window), MaxErrorsPerMinute: pointerTo(&perMinute),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.ErrorDedupeWindowMs == nil || *updated.ErrorDedupeWindowMs != 0 ||
+		updated.MaxErrorsPerMinute == nil || *updated.MaxErrorsPerMinute != 120 {
+		t.Fatalf("limits stored as %v %v", updated.ErrorDedupeWindowMs, updated.MaxErrorsPerMinute)
+	}
+	after, err := configs.Get(ctx, project, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.Version <= before.Version || after.MaxErrorsPerMinute == nil || *after.MaxErrorsPerMinute != 120 {
+		t.Fatalf("SDK configuration = version %d limits %v", after.Version, after.MaxErrorsPerMinute)
+	}
+
+	tooMany := int32(10_001)
+	if _, err := repository.Update(ctx, owner, project, UpdateProjectInput{MaxErrorsPerMinute: pointerTo(&tooMany)}); err == nil {
+		t.Fatal("the database accepted a limit the SDK would ignore")
+	}
+
+	var cleared *int32
+	updated, err = repository.Update(ctx, owner, project, UpdateProjectInput{MaxErrorsPerMinute: &cleared})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.MaxErrorsPerMinute != nil || updated.ErrorDedupeWindowMs == nil {
+		t.Fatalf("clearing one limit gave %v %v", updated.ErrorDedupeWindowMs, updated.MaxErrorsPerMinute)
+	}
+}
