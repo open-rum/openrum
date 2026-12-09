@@ -33,7 +33,7 @@ import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 ## 4. 存储护栏与告警
 
 - [ ] **ClickHouse 内存护栏已生效**（单机 Docker 挂载 `openrum-cluster.xml`，集群/托管 ClickHouse 配置对应内存与系统日志限制）。
-- [ ] **ClickHouse 存储压力保护已开启**（`OPENRUM_STORAGE_PRESSURE_GUARD_ENABLED=true`），并确认预警/临界/硬熔断阈值符合磁盘规划。见[存储压力](/zh/docs/self-hosting/storage-pressure/)。
+- [ ] **ClickHouse 存储压力保护已开启**（`OPENRUM_STORAGE_PRESSURE_GUARD_ENABLED=true`），并确认预警/临界/硬熔断阈值符合磁盘规划。见[数据保留与磁盘管理](/zh/docs/self-hosting/storage-pressure/)。
 - [ ] **Prometheus 告警及磁盘 / inode / Kafka Lag 告警已接通**（`deploy/helm/openrum/files/openrum-rules.yaml` 或等效规则），并已向值班渠道发送过测试告警。
 - [ ] **数据保留周期**（原始事件、汇总表、对象存储桶生命周期）已在 **系统设置 → 数据生命周期** 与 **项目设置 → 数据管理** 中明确设定。
 
@@ -71,7 +71,7 @@ import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
     description="PostgreSQL、ClickHouse、主密钥与对象存储恢复演练。"
   />
   <LinkCard
-    title="存储压力"
+    title="数据保留与磁盘管理"
     href="/zh/docs/self-hosting/storage-pressure/"
     description="配置 ClickHouse 容量阈值与紧急清理恢复。"
   />

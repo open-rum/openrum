@@ -9,36 +9,6 @@ const repositoryOutput = join(docsRoot, "repository");
 /** @type {Array<[string, string, string, string]>} */
 const publicGuides = [
   [
-    "self-hosting/kafka",
-    "Kafka",
-    "Operate the ingestion buffer when brokers, lag or acknowledgement fail.",
-    "docs/operations/kafka.md",
-  ],
-  [
-    "self-hosting/postgres",
-    "PostgreSQL",
-    "Operate the control-plane database for users, projects and workflow state.",
-    "docs/operations/postgres.md",
-  ],
-  [
-    "self-hosting/redis",
-    "Redis",
-    "Operate quotas, short-lived state and rate-limit dependencies.",
-    "docs/operations/redis.md",
-  ],
-  [
-    "self-hosting/clickhouse",
-    "ClickHouse",
-    "Operate event storage, aggregates and query freshness.",
-    "docs/operations/clickhouse.md",
-  ],
-  [
-    "self-hosting/object-storage",
-    "Object storage",
-    "Operate optional OSS or S3-compatible storage for Source Map Artifacts.",
-    "docs/operations/oss.md",
-  ],
-  [
     "self-hosting/upgrades",
     "Upgrades",
     "Upgrade OpenRUM services, schema and dependencies safely.",

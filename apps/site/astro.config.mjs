@@ -35,6 +35,22 @@ export default defineConfig({
     "/zh/docs/getting-started/create-first-project": "/zh/docs/sdk/browser/",
     "/docs/introduction": "/docs/",
     "/zh/docs/introduction": "/zh/docs/",
+    // The Operate group folded its dependency runbooks, data lifecycle and object storage pages
+    // into the pages they belonged to; the old addresses land on the matching section.
+    "/docs/self-hosting/postgres": "/docs/self-hosting/dependencies/#postgresql",
+    "/docs/self-hosting/clickhouse": "/docs/self-hosting/dependencies/#clickhouse",
+    "/docs/self-hosting/kafka": "/docs/self-hosting/dependencies/#kafka",
+    "/docs/self-hosting/redis": "/docs/self-hosting/dependencies/#redis",
+    "/docs/self-hosting/object-storage":
+      "/docs/self-hosting/object-storage-setup/#operate-and-recover",
+    "/docs/self-hosting/data-lifecycle": "/docs/self-hosting/storage-pressure/#retention-policy",
+    "/zh/docs/self-hosting/postgres": "/zh/docs/self-hosting/dependencies/#postgresql",
+    "/zh/docs/self-hosting/clickhouse": "/zh/docs/self-hosting/dependencies/#clickhouse",
+    "/zh/docs/self-hosting/kafka": "/zh/docs/self-hosting/dependencies/#kafka",
+    "/zh/docs/self-hosting/redis": "/zh/docs/self-hosting/dependencies/#redis",
+    "/zh/docs/self-hosting/object-storage":
+      "/zh/docs/self-hosting/object-storage-setup/#运维与恢复",
+    "/zh/docs/self-hosting/data-lifecycle": "/zh/docs/self-hosting/storage-pressure/#保留策略",
   },
   site,
   output: "static",
@@ -144,21 +160,8 @@ export default defineConfig({
                 { slug: "docs/self-hosting/backup-restore" },
                 { slug: "docs/self-hosting/troubleshooting" },
                 { slug: "docs/self-hosting/capacity" },
-                { slug: "docs/self-hosting/dependencies" },
-                { slug: "docs/self-hosting/data-lifecycle" },
                 { slug: "docs/self-hosting/storage-pressure" },
-                {
-                  label: "Dependency runbooks",
-                  translations: { zh: "依赖 runbook", "zh-CN": "依赖 runbook" },
-                  collapsed: true,
-                  items: [
-                    { slug: "docs/self-hosting/postgres" },
-                    { slug: "docs/self-hosting/clickhouse" },
-                    { slug: "docs/self-hosting/kafka" },
-                    { slug: "docs/self-hosting/redis" },
-                    { slug: "docs/self-hosting/object-storage" },
-                  ],
-                },
+                { slug: "docs/self-hosting/dependencies" },
                 { slug: "docs/self-hosting/object-storage-setup" },
                 { slug: "docs/self-hosting/email" },
                 {

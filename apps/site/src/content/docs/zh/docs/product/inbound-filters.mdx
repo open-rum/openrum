@@ -77,7 +77,7 @@ OpenRUM 刻意不在此处引入正则：服务端 RE2 不支持回溯（无前�
 
 ## 查看过滤计数与适用边界
 
-运维人员可通过 Prometheus 指标 `openrum_consumer_filtered_total`（按 `reason` 与 `mode` 维度标注）查看实例级过滤总量。只有 `enforced` 丢弃会实际移除事件，从而保证 [Kafka 运维手册](/zh/docs/self-hosting/kafka/) 中的对账恒等式（`已接收 = 已写入 + 死信 + 强制丢弃`）精确成立。机器人标记同时写入事件字段供项目级查询，详见 [入站标记](/zh/docs/reference/ingest-flags/)。
+运维人员可通过 Prometheus 指标 `openrum_consumer_filtered_total`（按 `reason` 与 `mode` 维度标注）查看实例级过滤总量。只有 `enforced` 丢弃会实际移除事件，从而保证 [Kafka 运维要点](/zh/docs/self-hosting/dependencies/#kafka) 中的对账恒等式（`已接收 = 已写入 + 死信 + 强制丢弃`）精确成立。机器人标记同时写入事件字段供项目级查询，详见 [入站标记](/zh/docs/reference/ingest-flags/)。
 
 <Aside type="caution" title="入站过滤不是抗攻击防护">
   入站过滤运行在 Consumer 阶段——此时请求已通过 Ingest、消耗了速率限制配额并写入 Kafka。边缘防护请使用 [速率限制](/zh/docs/product/rate-limits/)、Origin 白名单与包体上限，详见 [威胁模型](/zh/docs/self-hosting/security/threat-model/)。

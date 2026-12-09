@@ -51,7 +51,7 @@ pnpm openrum logs web
 | 错误码 | 含义 | 处理方法 |
 | --- | --- | --- |
 | `OBJECT_STORAGE_NOT_CONFIGURED`（503） | Instance 没有配置对象存储。插件会停止上传剩余文件。 | 由 Instance 管理员通过环境变量或 **系统设置 → 对象存储** 配置 OSS 或 S3，参见[配置对象存储](/zh/docs/self-hosting/object-storage-setup/)。 |
-| `OBJECT_STORAGE_UNAVAILABLE`（503） | 已配置存储，但当前客户端无法使用：凭据错误、Bucket 被删除、网络或 DNS 故障，或供应商故障。插件会重试 2 次。 | 检查 API 日志和供应商状态。Console 托管的配置约 30 秒内同步到所有 API 和 Worker 副本，修改后至少等待这么久再重试。故障处置参见[对象存储运维手册](/zh/docs/self-hosting/object-storage/)。 |
+| `OBJECT_STORAGE_UNAVAILABLE`（503） | 已配置存储，但当前客户端无法使用：凭据错误、Bucket 被删除、网络或 DNS 故障，或供应商故障。插件会重试 2 次。 | 检查 API 日志和供应商状态。Console 托管的配置约 30 秒内同步到所有 API 和 Worker 副本，修改后至少等待这么久再重试。故障处置参见[运维与恢复](/zh/docs/self-hosting/object-storage-setup/#运维与恢复)。 |
 | `ARTIFACT_TOO_LARGE`（400） | 单个 Source Map 超过 64 MiB。插件会在上传前拒绝这类文件。 | 拆分产物，例如使用 `build.rollupOptions.output.manualChunks`，让每个 Source Map 更小。 |
 | `ARTIFACT_EXISTS`（409） | 该 Release 已有同名且可用的 Source Map，但内容不同，通常是内容变化的构建沿用了旧 Release 版本号。 | 为变化后的构建使用新 Release。确实需要覆盖时，设置 `replace: true` 或传入 `--replace`。内容相同的重复上传会被跳过，不会触发此错误。 |
 | `ARTIFACT_MISMATCH`（422） | 上传字节的大小或 SHA-256 与声明不一致，例如反向代理改写了请求体、传输中断，或未完成的上传已被清理。该文件会被标记为失败，不会用于堆栈还原。 | 重新上传。若反复出现，检查 CI Runner 与 OpenRUM API 之间的反向代理配置。凭据没有 `DeleteObject` 权限时，校验失败的已完成对象会留在存储桶中，API 日志会记录其对象键。 |
@@ -77,12 +77,12 @@ pnpm openrum logs web
 | --- | --- | --- |
 | 单机 Docker `openrum` 容器无法就绪 | 启动自动迁移失败，或 PostgreSQL / ClickHouse / Kafka / Redis 不可达 | 查看 `docker compose --env-file deploy/compose/.env.production -f deploy/compose/production.compose.yml logs --tail=100 openrum` 与 `curl -sS https://<域名>/health/ready` |
 | 升级后 **Performance** 或 **Sessions** 在升级前的历史窗口为空，但新流量正常显示 | 新版本新增了 ClickHouse 物化视图（`performance_metrics_1m` / `session_metrics_1h`），默认只捕获迁移后的增量写入 | 确认迁移已完成，然后按时间窗分批回填历史数据；见[升级](/zh/docs/self-hosting/upgrades/#物化视图迁移与历史数据回填) |
-| 查询报 ClickHouse `MEMORY_LIMIT_EXCEEDED`（`code 241`） | Mark/Index 缓存未设上限、高开销 `system.*_log` 堆积，或读写并发下存在重扫描 | 检查 ClickHouse 内存护栏并用 `system.query_log` 定位重查询；见 [ClickHouse 运行手册](/zh/docs/self-hosting/clickhouse/#内存压力与慢查询排查) |
-| 控制台横幅提示存储压力降采样或写入硬停 | ClickHouse 剩余磁盘空间低于配置的告警/降采样/硬停阈值 | 扩容 ClickHouse 数据卷或在实例设置中执行预览后的紧急清理；见[存储压力](/zh/docs/self-hosting/storage-pressure/) |
+| 查询报 ClickHouse `MEMORY_LIMIT_EXCEEDED`（`code 241`） | Mark/Index 缓存未设上限、高开销 `system.*_log` 堆积，或读写并发下存在重扫描 | 检查 ClickHouse 内存护栏并用 `system.query_log` 定位重查询；见 [ClickHouse 运维要点](/zh/docs/self-hosting/dependencies/#内存压力与慢查询排查) |
+| 控制台横幅提示存储压力降采样或写入硬停 | ClickHouse 剩余磁盘空间低于配置的告警/降采样/硬停阈值 | 扩容 ClickHouse 数据卷或在实例设置中执行预览后的紧急清理；见[数据保留与磁盘管理](/zh/docs/self-hosting/storage-pressure/) |
 
 ## 仍无法解决
 
 - [容量规划](/zh/docs/self-hosting/capacity/)
-- 侧边栏 **依赖 runbook** 下的各依赖运维手册
+- [外部依赖与数据库运维](/zh/docs/self-hosting/dependencies/)
 - 对公网开放 Instance 前阅读[威胁模型](/zh/docs/self-hosting/security/threat-model/)
 - 提交仓库 Issue，并附 Compose 状态、Request ID 和脱敏日志

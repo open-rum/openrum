@@ -77,7 +77,7 @@ OpenRUM deliberately avoids regex here: server-side RE2 has no backtracking (no 
 
 ## Reading filter counts and operational scope
 
-Operators can inspect instance-wide hit totals via the Prometheus metric `openrum_consumer_filtered_total` labeled by `reason` and `mode`. Only `enforced` drops remove events, keeping [Kafka runbook](/docs/self-hosting/kafka/) reconciliation exact (`accepted = written + dead-lettered + enforced drops`). Bot flags are also stored on events for project-level queries—see [Ingest flags](/docs/reference/ingest-flags/).
+Operators can inspect instance-wide hit totals via the Prometheus metric `openrum_consumer_filtered_total` labeled by `reason` and `mode`. Only `enforced` drops remove events, keeping [Kafka operations](/docs/self-hosting/dependencies/#kafka) reconciliation exact (`accepted = written + dead-lettered + enforced drops`). Bot flags are also stored on events for project-level queries—see [Ingest flags](/docs/reference/ingest-flags/).
 
 <Aside type="caution" title="Inbound filters are not abuse protection">
   Filtering runs in the Consumer—after requests pass Ingest, spend rate-limit quota and land in Kafka. Use [Rate limits](/docs/product/rate-limits/), Origin allowlists and payload caps to defend the edge. See [Threat model](/docs/self-hosting/security/threat-model/).

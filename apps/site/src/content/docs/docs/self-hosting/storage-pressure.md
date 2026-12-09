@@ -1,15 +1,43 @@
 ---
-title: Storage pressure
-description: Detect, contain and recover from full disks with explicit sampling and Ingest protection.
+title: Data retention and disk management
+description: Set how long telemetry is kept, and detect, contain and recover from full disks with explicit sampling and Ingest protection.
 appliesTo: Alpha
 ---
+
+OpenRUM keeps control-plane metadata in PostgreSQL, raw telemetry and rollups in ClickHouse, and
+optional Source Map Artifacts and uploaded avatars in object storage. Retention keeps that data
+bounded day to day; the storage-pressure guard protects the Instance when a disk fills anyway.
+
+## Retention policy
+
+Configure instance defaults under **System Settings → Data lifecycle** and per-Project overrides
+under **Project settings → Data management**. Defaults are 14 days for raw Events (`1`–`90`),
+90 days for aggregates (`1`–`730`), and Source Maps kept with their Release.
+
+- Keep raw Event retention as short as investigation and compliance allow; do not keep unbounded
+  Event history.
+- Aggregates may outlive raw Events, provided they do not retain identifying attributes.
+- ClickHouse expires data with TTL and partition drops. Never run ad-hoc bulk `DELETE` queries,
+  and estimate merge, disk and query impact before shortening a window.
+- Cleanup, maintenance, Project data purge and Project deletion run as previewed, audited,
+  rate-limited jobs that verify nothing is left in ClickHouse or object storage.
+- Kafka and Redis are not long-term stores. Source Map Artifacts follow the bucket's own lifecycle
+  rules, separate from Event retention.
+- Backup retention is separate from live retention; a restore must still honour deletion and
+  privacy commitments. See [Backup and restore](/docs/self-hosting/backup-restore/) and
+  [Privacy](/docs/self-hosting/security/privacy/).
+
+To verify that a policy reached new rows, see
+[Retention evidence](/docs/self-hosting/dependencies/#retention-evidence).
+
+## When a disk fills
 
 A full disk does not have one universal failure mode. ClickHouse pressure delays
 query visibility, Kafka pressure stops durable Ingest acknowledgements, and
 PostgreSQL pressure interrupts the control plane. OpenRUM never turns a failed
 Kafka acknowledgement into a successful response.
 
-## Alerts to install
+### Alerts to install
 
 Enable both `serviceMonitor` and `prometheusRules` in the Helm values. The bundled
 rules cover:
@@ -23,7 +51,7 @@ The PVC rules cover claims in the OpenRUM release namespace. Managed PostgreSQL,
 Kafka or ClickHouse in another namespace or provider still require the provider's
 disk alarms.
 
-## Automatic ClickHouse protection
+### Automatic ClickHouse protection
 
 The storage-pressure guard reads ClickHouse `system.disks` every 30 seconds. At
 90% used it caps the Browser SDK's Event, error and API sampling rates at 10%.
@@ -55,7 +83,7 @@ hard stop has been observed, the guard fails open, emits
 known hard stop stays latched until a successful reading confirms recovery. This
 protection does not resize storage and does not protect a Kafka disk hosted elsewhere.
 
-## What operators see
+### What operators see
 
 Every Console route shows a top banner for low capacity, automatic sampling and
 the Ingest hard stop. Instance Settings also shows used/free capacity and the
@@ -80,6 +108,6 @@ partitions to avoid a large rewrite on an already-full disk. If the safe old
 months cannot reach the 85% target, the Console explicitly says that storage
 must still be expanded. Deletion is irreversible.
 
-Follow the [ClickHouse](/docs/self-hosting/clickhouse/) and
-[Kafka](/docs/self-hosting/kafka/) runbooks for recovery. Never delete database
+Follow the [ClickHouse](/docs/self-hosting/dependencies/#clickhouse) and
+[Kafka](/docs/self-hosting/dependencies/#kafka) guidance for recovery. Never delete database
 files, Kafka topics or Docker volumes merely to make free space.

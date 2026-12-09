@@ -37,7 +37,7 @@ A `202` or `207` means **Kafka has the Events**, not that they are queryable. Th
 <Aside type="note" title="Why a full disk answers 202">
   When ClickHouse reaches its hard-stop threshold, Ingest accepts requests and discards the Events,
   setting `X-OpenRUM-Storage-Pressure: hard-stop`. Returning `429` or `503` would make every browser
-  retry and turn a full disk into a retry storm. See [Storage pressure](/docs/self-hosting/storage-pressure/).
+  retry and turn a full disk into a retry storm. See [Data retention and disk management](/docs/self-hosting/storage-pressure/).
 </Aside>
 
 ## Half two: Consumer

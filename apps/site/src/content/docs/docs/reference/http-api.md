@@ -38,7 +38,7 @@ Instance emergency storage recovery uses three Console-only endpoints:
   guided Console workflow.
 
 These are maintenance surfaces rather than public automation APIs. Prefer the
-Console workflow described in [Storage pressure](/docs/self-hosting/storage-pressure/).
+Console workflow described in [Data retention and disk management](/docs/self-hosting/storage-pressure/).
 
 ## MCP
 

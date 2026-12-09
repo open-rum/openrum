@@ -223,6 +223,42 @@ OpenRUM 支持两种协议：`oss`（阿里云 OSS 原生 API）和 `s3`（AWS S
 | 8 MiB 及以下的文件可以上传，更大的文件返回 `OBJECT_STORAGE_UNAVAILABLE` | 凭据或服务商拒绝分片上传，连接测试会显示分片上传警告 | 为 `<bucket>/*` 授予分片上传所需的写入权限，并确认服务实现了 S3 或 OSS 分片上传接口 |
 | 上传 Source Map 返回 HTTP `413` | API 前置反代或 Ingress 限制了单次请求体小于 8 MiB | 调大代理请求体上限（例如 Nginx `client_max_body_size 16m` 或 Ingress `proxy-body-size: "16m"`） |
 
+## 运维与恢复
+
+存储桶中存放 Source Map（`projects/<project-id>/releases/<release-id>/artifacts/<artifact-id>/<artifact-name>`）
+和用户上传的头像（`users/<user-id>/avatar/<hash>.png`）。它们的元数据保存在 PostgreSQL，事件保存在
+Kafka 和 ClickHouse。请把存储桶视为私有构建产物，把其凭据视为 Secret。
+
+存储桶不可用时，错误事件照常接收，但新 Release 无法还原堆栈，也无法上传头像（已有头像在恢复前显示首字母），
+项目删除后的清理也可能延迟。请关注服务商 API 错误与延迟、Source Map 上传失败，以及未还原栈帧的增长。
+
+### 轮换凭据
+
+在控制台轮换托管凭据时，Instance Owner 必须在五分钟内重新认证过。探测或数据库写入失败不会切换当前客户端；
+加密写入成功后各副本切换到新客户端，旧的明文凭据不会保留为回滚值。轮换信封主密钥本身时，请在 API 和 Worker
+上同时设置 `OPENRUM_MASTER_KEY_ID`。
+
+### 故障处置
+
+<Steps>
+
+1. 记录 Region、Bucket、Endpoint、受影响的对象前缀、服务商事故、Worker 错误、凭据到期时间和近期策略变更。
+   不要记录 Access Key 或任何密钥。
+2. 如果反复重试在放大故障，暂停 Source Map 重试。保持错误接收，并把堆栈还原视为延迟。
+3. 与云平台负责人一起恢复 Endpoint、DNS、IAM 或 KMS 访问。确认阿里云原生 API 选择 `oss`，AWS Signature V4
+   服务选择 `s3`。
+4. 用唯一 Key（例如 `runbook-canary/<incident-id>/<uuid>.txt`）上传一个 Canary 对象，记录其 SHA-256，
+   通过 Worker 路径读回校验，然后只删除这个精确 Key。
+5. 逐步恢复 Worker，确认一个已知的压缩堆栈还原到预期源码。故障期间读取不到 Source Map 的事件会在之后的轮次重试；
+   对受影响的 Release 重新运行 CI 上传是安全的：相同文件会被跳过，新变为可用的 Artifact 会重新还原近 7 天内未还原的错误。
+
+</Steps>
+
+<Aside type="caution" title="不要为了恢复牺牲安全">
+  不要把存储桶改为公开、关闭加密或版本控制、覆盖不可变的 Release 对象、批量删除前缀，或修改生产生命周期规则来恢复服务。
+  如怀疑密钥泄露、出现异常删除或覆盖、校验和不匹配、区域级故障，或可能无法兑现 24 小时删除承诺，请立即升级处理。
+</Aside>
+
 ## 下一步
 
 <CardGrid>
@@ -232,8 +268,8 @@ OpenRUM 支持两种协议：`oss`（阿里云 OSS 原生 API）和 `s3`（AWS S
     href="/zh/docs/sdk/source-maps/"
   />
   <LinkCard
-    title="对象存储运维手册"
-    description="面向运维值班的故障响应、Canary 演练、密钥轮换与恢复流程。"
-    href="/zh/docs/self-hosting/object-storage/"
+    title="备份与恢复"
+    description="把存储桶与 PostgreSQL、ClickHouse 作为同一恢复集一起备份。"
+    href="/zh/docs/self-hosting/backup-restore/"
   />
 </CardGrid>

@@ -62,7 +62,7 @@ X-OpenRUM-RateLimit-Limit: 5000
 
 Redis 正常时，所有 Ingest 副本共享 1 秒固定窗口计数器。若 Redis 不可用，每个 Ingest 副本会自动退回本地计数器，并以配置上限的**一半**作为本地阈值以保护单进程——此时集群总上限不再精确，且会随副本数成比例放大。
 
-应将 Redis 不可用视为降级状态，并按 [Redis 运维手册](/zh/docs/self-hosting/redis/) 尽快恢复共享计数。
+应将 Redis 不可用视为降级状态，并按 [Redis 运维要点](/zh/docs/self-hosting/dependencies/#redis) 尽快恢复共享计数。
 
 ## 估算项目上限
 
@@ -119,8 +119,8 @@ Redis 正常时，所有 Ingest 副本共享 1 秒固定窗口计数器。若 Re
     href="/zh/docs/self-hosting/capacity/"
   />
   <LinkCard
-    title="Redis 运维手册"
+    title="Redis 运维要点"
     description="当 Redis 降级时恢复多副本共享限流计数。"
-    href="/zh/docs/self-hosting/redis/"
+    href="/zh/docs/self-hosting/dependencies/#redis"
   />
 </CardGrid>

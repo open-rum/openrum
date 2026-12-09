@@ -28,7 +28,7 @@ Instance 直接静态托管版本化 IIFE 构建，仅用于 `<script>` 标签�
 
 Console API 由 Session Cookie、CSRF 和 RBAC 保护。Project ID 本身不是授权凭据，服务端始终检查成员关系。
 
-紧急存储恢复使用三个仅供 Console 的维护接口：预览可清理分区、经 Instance Owner 重新认证后创建任务、查询最新任务。请优先使用[存储压力](/zh/docs/self-hosting/storage-pressure/)中的引导流程，而不是将其当作公共自动化 API。
+紧急存储恢复使用三个仅供 Console 的维护接口：预览可清理分区、经 Instance Owner 重新认证后创建任务、查询最新任务。请优先使用[数据保留与磁盘管理](/zh/docs/self-hosting/storage-pressure/)中的引导流程，而不是将其当作公共自动化 API。
 
 ## MCP
 

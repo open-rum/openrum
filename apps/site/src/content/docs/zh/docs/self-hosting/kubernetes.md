@@ -51,11 +51,11 @@ Chart 从不创建这个 Secret，只会引用 `config.existingSecret` 里的名
 
 当开启 `ingress.enabled: true` 且填写了 `ingress.host` 时，`config.publicBaseURL` 可以留空，Chart 会自动推导为 `https://<ingress.host>`。仅在关闭 Ingress 或浏览器访问不同外部域名时才需要显式填写 `config.publicBaseURL`；在 `appEnv: production` 下它必须是绝对 HTTPS URL。
 
-ClickHouse 拓扑通过 `config.clickhouse.topology`（`auto`、`standalone`、`replicated` 或 `shared`）和 `config.clickhouse.cluster`（默认 `openrum_cluster`）控制，并同步注入应用 ConfigMap 与 `pre-install,pre-upgrade` 迁移 Job。接入 ClickHouse Cloud 时可将拓扑设为 `shared`（或保持 `auto`），若受限于 `system.disks` 权限请关闭 `config.storagePressure.guardEnabled`；详见[ClickHouse 拓扑模式](/zh/docs/self-hosting/clickhouse/#拓扑模式与云托管-clickhouse)。
+ClickHouse 拓扑通过 `config.clickhouse.topology`（`auto`、`standalone`、`replicated` 或 `shared`）和 `config.clickhouse.cluster`（默认 `openrum_cluster`）控制，并同步注入应用 ConfigMap 与 `pre-install,pre-upgrade` 迁移 Job。接入 ClickHouse Cloud 时可将拓扑设为 `shared`（或保持 `auto`），若受限于 `system.disks` 权限请关闭 `config.storagePressure.guardEnabled`；详见[ClickHouse 拓扑模式](/zh/docs/self-hosting/dependencies/#拓扑模式与云托管-clickhouse)。
 
 ConfigMap 还会自动把 `INGEST_BASE_URL` 设为集群内的 `ingest` Service（`http://<release>-ingest/ingest`），让 `api` 通过内网 HTTP 转发控制台测试事件，无需直连 Kafka 或把 Kafka 纳入 `api` 就绪探针。
 
-对象存储是可选的，但它是全有或全无：如果你填了 `endpoint`、`bucket`、`region` 中任意一项却把 `provider` 留空，所有 Pod 都会以 `OBJECT_STORAGE_PROVIDER is required when object storage fields are configured` 退出。要么把 `provider` 设为 `oss` 或 `s3`，要么整块留空。见[对象存储](/zh/docs/self-hosting/object-storage/)。
+对象存储是可选的，但它是全有或全无：如果你填了 `endpoint`、`bucket`、`region` 中任意一项却把 `provider` 留空，所有 Pod 都会以 `OBJECT_STORAGE_PROVIDER is required when object storage fields are configured` 退出。要么把 `provider` 设为 `oss` 或 `s3`，要么整块留空。见[配置对象存储](/zh/docs/self-hosting/object-storage-setup/)。
 
 完整的带注释列表是 [Helm values 参考](/zh/docs/reference/helm-values/)，由 `values.yaml` 生成。
 
@@ -147,7 +147,7 @@ SDK 将事件发送到 `https://<域名>/ingest`。业务应用首选通过 npm 
 
 自动扩缩容默认对 `api`（2–8）、`ingest`（3–20）和 `web`（2–6）开启，CPU 目标除 ingest 是 65% 外都是 70%，扩容稳定窗口 30 秒，缩容 300 秒。
 
-`consumer` 和 `worker` 是刻意不自动扩缩的。消费者的吞吐受 Kafka 分区数和 ClickHouse 写入压力约束，所以要按实测的消费延迟来调整，而不是按 CPU——见 [Kafka](/zh/docs/self-hosting/kafka/)。
+`consumer` 和 `worker` 是刻意不自动扩缩的。消费者的吞吐受 Kafka 分区数和 ClickHouse 写入压力约束，所以要按实测的消费延迟来调整，而不是按 CPU——见 [Kafka](/zh/docs/self-hosting/dependencies/#kafka)。
 
 `worker` 默认只有一个副本，因为它的八类后台任务扩展方式不同。告警评估通过 `pg_try_advisory_lock` 做主节点选举，所以永远只有一个副本在评估规则，其余副本在此循环上空转；其余队列/批处理循环（Source Map 堆栈映射、补传重映射、过期未完成上传清理、保留期清理、紧急清理、项目删除与项目数据清空）通过 PostgreSQL 和 ClickHouse 协作，因此增加 worker 换来的是任务吞吐和故障转移，而不是更快的告警评估。
 
