@@ -90,7 +90,7 @@ bash ./backup-production.sh --proxy external "$backup_dir"
 
 Verify `SHA256SUMS` and the Kafka archive on the backup disk with the checks above. On the replacement host, set `backup_dir` to the archive directory's absolute path and run the matching script with `bash ./restore-production.sh --proxy external "$backup_dir"`, then start with the external proxy `compose` function.
 
-Older scripts may accept only the backup directory, use `production.compose.yml` exclusively, and always archive Caddy volumes. For an external proxy installation with these scripts, pause writes, drain consumer lag, run `compose stop` with the external proxy function, take a consistent snapshot of all disks holding Docker volumes, then run `compose up -d --wait`. For recovery, restore the same snapshot set on a clean replacement host and start with the same external proxy configuration.
+If your bundle's scripts accept only the backup directory, they use `production.compose.yml` exclusively and always archive Caddy volumes. For an external proxy installation with these scripts, pause writes, drain consumer lag, run `compose stop` with the external proxy function, take a consistent snapshot of all disks holding Docker volumes, then run `compose up -d --wait`. For recovery, restore the same snapshot set on a clean replacement host and start with the same external proxy configuration.
 
 Back up `.env.production` separately in encrypted form. Recovery needs the original database passwords and `OPENRUM_MASTER_KEY` to read data and decrypt Console credentials. Back up external object storage through its provider. Encrypt volumes and TLS keys, copy them off-host, and rehearse restores regularly. The recovery point is your last verified backup.
 
@@ -104,15 +104,19 @@ Back up `.env.production` separately in encrypted form. Recovery needs the origi
 
 1. ## Prepare a clean host
 
-   Install Docker and Compose and unpack the **same release bundle** that produced the backup (or check out its source tag and enter `deploy/compose/`). Define the `compose` function above for the original proxy mode. Restore `.env.production` with mode `600`, then pull or build the exact image in `OPENRUM_IMAGE`. Preload `alpine:3.24` for an offline restore. Keep traffic off this host until verification finishes.
+   Install Docker and Compose and unpack the **same release bundle** that produced the backup (or check out its source tag and enter `deploy/compose/`). Define the `compose` function above for the original proxy mode. Restore `.env.production` with mode `600`, then pull or build the exact image in `OPENRUM_IMAGE`. Preload `alpine:3.24` for an offline restore. Do not run `docker compose up` until the restore finishes. It would create the containers and volumes that the restore script requires to be absent. Keep traffic off this host until verification finishes.
 
 1. ## Verify and restore the archive
 
-   For a bundled Caddy archive, copy the decrypted backup directory to the host and run the command below. For an external proxy, use the matching restore method under [Consistent backup](#consistent-backup).
+   Copy the decrypted backup directory to the replacement host. Check the usage in your bundle's `restore-production.sh`. If it supports `--proxy`, specify the original deployment's proxy mode. A clean host has no running container labels to identify that mode when an older `.env.production` lacks `OPENRUM_PROXY`. The following command restores a bundled Caddy archive.
 
    ```sh
-   bash ./restore-production.sh /mnt/openrum-backups/openrum-YYYYMMDDTHHMMSSZ
+   bash ./restore-production.sh --proxy caddy /mnt/openrum-backups/openrum-YYYYMMDDTHHMMSSZ
    ```
+
+   For an external proxy archive, use `--proxy external`. Alternatively, set `OPENRUM_PROXY=caddy` or `OPENRUM_PROXY=external` in the restored `.env.production` and pass only the backup directory to the script.
+
+   If the script accepts only a directory, restore a bundled Caddy archive with `bash ./restore-production.sh /mnt/openrum-backups/openrum-YYYYMMDDTHHMMSSZ`. For an external proxy disk snapshot, follow [Consistent backup](#consistent-backup).
 
    The script verifies `.env.production` and `SHA256SUMS` first, and requires a clean host with no existing `openrum-production` containers or volumes so it never overwrites existing data. If an earlier restore failed mid-way, investigate first and retry on a clean host or explicitly cleaned test environment; the script will not delete leftover data for you.
 
@@ -142,7 +146,7 @@ Back up `.env.production` separately in encrypted form. Recovery needs the origi
    ```
 
    **Source checkout** — switch to the target release tag and enter its `deploy/compose/` directory. Keep the existing `.env.production`. For a fresh checkout, use the same `install -m 600` command to copy it from the old deployment.
-3. Review the target release notes and `.env.production.example`. Edit only `OPENRUM_IMAGE` in the copied configuration to use the image tag below. **Do not rerun `init.sh`.** Running it in a fresh directory or using `--force` to overwrite the file generates new database passwords and a new `OPENRUM_MASTER_KEY`, making existing encrypted credentials unreadable.
+3. In the copied `.env.production`, set `OPENRUM_IMAGE` to the target tag shown below. Check the target release notes and the new bundle's `.env.production.example` for newly required variables and add them with values for your deployment. Preserve all existing secrets, including the database passwords and `OPENRUM_MASTER_KEY`. **Do not rerun `init.sh`.** It generates new credentials and a new master key, which cannot decrypt existing Console credentials.
 4. In the target deployment directory, run the commands for your image in the same shell. Keep using the `compose` function with `-f production.external-proxy.yml` for an external proxy.
 
 <Tabs>
@@ -158,6 +162,8 @@ compose up -d --wait
 
   </TabItem>
   <TabItem label="Local source build">
+
+Only the source checkout includes `production.build.yml`. Run these commands from its `deploy/compose/` directory.
 
 `OPENRUM_IMAGE=openrum-production:{versions.openrum}`
 

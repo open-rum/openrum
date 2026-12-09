@@ -90,7 +90,7 @@ bash ./backup-production.sh --proxy external "$backup_dir"
 
 在备份磁盘上按上面的命令校验 `SHA256SUMS` 和 Kafka 归档。在替换主机上将 `backup_dir` 设为归档的绝对路径，使用同样支持该参数的脚本执行 `bash ./restore-production.sh --proxy external "$backup_dir"`，再用外置反代的 `compose` 函数启动。
 
-旧包的脚本可能只接受备份目录、固定使用 `production.compose.yml` 并归档 Caddy 卷。此时外置反代实例应先在入口停流并等消费 lag 清零，用外置反代的 `compose stop` 停服，对存放 Docker 数据卷的全部磁盘做一致性快照，再用 `compose up -d --wait` 启动。恢复时在干净的替换主机还原同一组快照，并使用相同的外置反代配置。
+如果部署包中的脚本只接受备份目录，则会固定使用 `production.compose.yml` 并归档 Caddy 卷。此时外置反代实例应先在入口停流并等消费 lag 清零，用外置反代的 `compose stop` 停服，对存放 Docker 数据卷的全部磁盘做一致性快照，再用 `compose up -d --wait` 启动。恢复时在干净的替换主机还原同一组快照，并使用相同的外置反代配置。
 
 另行加密备份 `.env.production`，恢复数据库和解密控制台凭据都需要原有密码与 `OPENRUM_MASTER_KEY`。外部对象存储需配置自己的备份策略。数据卷和 TLS 私钥须加密并复制到异机，定期演练恢复。恢复点取决于上次验证过的备份。
 
@@ -105,15 +105,19 @@ bash ./backup-production.sh --proxy external "$backup_dir"
 
 1. ## 准备空服务器
 
-   安装 Docker 与 Compose，解压与原服务器**相同版本**的部署包（或检出相应源码标签并进入 `deploy/compose/`），在该目录按原代理模式定义上方的 `compose` 函数，恢复加密保存的 `.env.production` 并设为 `600` 权限，再按原部署方式拉取（`docker pull`）或构建与 `OPENRUM_IMAGE` 完全一致的镜像（离线环境同时准备好 `alpine:3.24`）。验证完成前不要切换域名，也不要执行 `compose up`。
+   安装 Docker 与 Compose，解压与原服务器**相同版本**的部署包（或检出相应源码标签并进入 `deploy/compose/`），在该目录按原代理模式定义上方的 `compose` 函数，恢复加密保存的 `.env.production` 并设为 `600` 权限，再按原部署方式拉取（`docker pull`）或构建与 `OPENRUM_IMAGE` 完全一致的镜像（离线环境同时准备好 `alpine:3.24`）。恢复完成前不要运行 `docker compose up`，提前创建的容器和卷会导致恢复脚本拒绝执行。验证完成后再切换流量。
 
 1. ## 校验并恢复归档
 
-   使用内置 Caddy 归档时，将解密后的备份目录复制到服务器并运行下方命令。外置反代按[一致性备份](#一致性备份)中对应的恢复方法操作。
+   将解密后的备份目录复制到替换主机，查看部署包中 `restore-production.sh` 的用法。如果脚本支持 `--proxy`，请指定原部署的代理模式。干净主机上没有运行中的容器标签，若旧 `.env.production` 也缺少 `OPENRUM_PROXY`，脚本就无法判断该用哪种模式。内置 Caddy 使用以下命令。
 
    ```sh
-   bash ./restore-production.sh /mnt/openrum-backups/openrum-YYYYMMDDTHHMMSSZ
+   bash ./restore-production.sh --proxy caddy /mnt/openrum-backups/openrum-YYYYMMDDTHHMMSSZ
    ```
+
+   恢复外置反代归档时，将参数改为 `--proxy external`。也可以在恢复的 `.env.production` 中按原部署补上 `OPENRUM_PROXY=caddy` 或 `OPENRUM_PROXY=external`，随后只向脚本传入备份目录。
+
+   如果脚本只接受目录参数，使用 `bash ./restore-production.sh /mnt/openrum-backups/openrum-YYYYMMDDTHHMMSSZ` 恢复内置 Caddy 归档。外置反代的磁盘快照按[一致性备份](#一致性备份)中的方法恢复。
 
    脚本会先校验 `.env.production` 与 `SHA256SUMS`，且只接受没有任何 `openrum-production` 容器和卷的新环境，不会覆盖已有数据。如果上次恢复中途失败，请先调查，并在新服务器或明确清理的测试环境重试；脚本不会替你删除残留数据。
 
@@ -143,7 +147,7 @@ bash ./backup-production.sh --proxy external "$backup_dir"
    ```
 
    **源码仓库**：在检出目录切换到目标发行标签，然后进入该版本的 `deploy/compose/`。沿用原来的 `.env.production`；如使用了新检出目录，用上面的 `install -m 600` 从旧部署复制该文件。
-3. 核对目标版本的发布说明及 `.env.production.example`。在原配置中只将 `OPENRUM_IMAGE` 改为下方对应标签。**不要重跑 `init.sh`**：在新目录运行或用 `--force` 覆盖旧文件都会生成新的数据库密码和 `OPENRUM_MASTER_KEY`，已有加密凭据将无法读取。
+3. 在复制的 `.env.production` 中，将 `OPENRUM_IMAGE` 更新为下方对应的目标标签。对照目标版本的发布说明和新包的 `.env.production.example`，按实际部署补齐新增的必需变量。保留原有数据库密码、`OPENRUM_MASTER_KEY` 和其他密钥。**不要重跑 `init.sh`**，它会生成新的凭据和主密钥，已有控制台凭据无法用新密钥解密。
 4. 在目标版本的部署目录、同一个 shell 中运行对应命令。外置反代继续使用带 `-f production.external-proxy.yml` 的 `compose` 函数。
 
 <Tabs>
@@ -159,6 +163,8 @@ compose up -d --wait
 
   </TabItem>
   <TabItem label="源码本机构建">
+
+只有源码仓库包含 `production.build.yml`。请在该仓库的 `deploy/compose/` 目录下运行以下命令。
 
 `OPENRUM_IMAGE=openrum-production:{versions.openrum}`
 

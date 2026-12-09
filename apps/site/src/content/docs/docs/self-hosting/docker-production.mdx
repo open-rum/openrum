@@ -66,7 +66,7 @@ This path runs OpenRUM and all four data services on **one Linux server**. It is
    If you need pre-start environment overrides — such as external proxy CIDRs (`INGEST_TRUSTED_PROXIES`), offline mode (`OPENRUM_UPDATE_CHECK_ENABLED=false`), deployment-locked SMTP / object storage, or pre-configured open registration and external login providers (`OPENRUM_AUTH_*`) — edit `.env.production` before starting the stack (see [Docker configuration](/docs/self-hosting/docker-configuration/)). Otherwise, configure email, object storage, sign-in methods, and default data retention in the Console setup wizard in step 4.
 
    <Aside type="note" title="Building from source instead of pulling GHCR">
-     `production.compose.yml` uses `pull_policy: missing` by default and pulls `ghcr.io/open-rum/openrum:{versions.openrum}` on first start. If you want to build locally from a Git checkout instead, set `OPENRUM_IMAGE=openrum-production:{versions.openrum}` in `.env.production` and pass `-f production.build.yml`:
+     `production.compose.yml` uses `pull_policy: missing` by default and pulls `ghcr.io/open-rum/openrum:{versions.openrum}` on first start. Only the source checkout includes the build override, `production.build.yml`. To build locally, run these commands from the checkout's `deploy/compose/` directory after setting `OPENRUM_IMAGE=openrum-production:{versions.openrum}` in `.env.production`.
 
      ```sh
      docker compose --env-file .env.production \
@@ -84,7 +84,7 @@ This path runs OpenRUM and all four data services on **one Linux server**. It is
    docker compose --env-file .env.production -f production.compose.yml up -d --wait
    ```
 
-   If you chose `--proxy external`, add `-f production.external-proxy.yml` before the subcommand on every Compose invocation (including `up`, `ps`, and `logs`) and point your external reverse proxy to `http://127.0.0.1:8080` as shown in [Existing reverse proxy](/docs/self-hosting/reverse-proxy/).
+   If you chose `--proxy external`, add `-f production.external-proxy.yml` before the subcommand on every Compose invocation (including `up`, `ps`, and `logs`). Point your external reverse proxy to `http://127.0.0.1:8080` as shown in [Existing reverse proxy](/docs/self-hosting/reverse-proxy/).
 
    Confirm that all long-running services are healthy and one-shot initialization jobs completed cleanly:
 

@@ -66,7 +66,7 @@ import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starli
    如需在首次启动前配置外置反代可信网段（`INGEST_TRUSTED_PROXIES`）、内网关闭更新检查（`OPENRUM_UPDATE_CHECK_ENABLED=false`）、部署级锁定的 SMTP / 对象存储，或预配置开放注册与外部登录方式（`OPENRUM_AUTH_*`），可在启动前编辑 `.env.production`（见[Docker 配置](/zh/docs/self-hosting/docker-configuration/)）；也可以留待第 4 步初始化向导在控制台中按需配置。
 
    <Aside type="note" title="需要从源码本机构建而非拉取 GHCR？">
-     `production.compose.yml` 默认使用 `pull_policy: missing`，首次启动会自动拉取 `ghcr.io/open-rum/openrum:{versions.openrum}`。如需从 Git 仓库本机构建镜像，请把 `.env.production` 中的 `OPENRUM_IMAGE` 改为本地标签（例如 `openrum-production:{versions.openrum}`）并追加 `-f production.build.yml`：
+     `production.compose.yml` 默认使用 `pull_policy: missing`，首次启动会自动拉取 `ghcr.io/open-rum/openrum:{versions.openrum}`。只有源码仓库包含构建所需的 `production.build.yml`。如需本机构建，请在仓库的 `deploy/compose/` 目录下，将 `.env.production` 中的 `OPENRUM_IMAGE` 改为本地标签（例如 `openrum-production:{versions.openrum}`），再运行以下命令。
 
      ```sh
      docker compose --env-file .env.production \
@@ -84,7 +84,7 @@ import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starli
    docker compose --env-file .env.production -f production.compose.yml up -d --wait
    ```
 
-   如果初始化时选择了 `--proxy external`，以下每条 Compose 命令（含 `up`、`ps`、`logs`）都要在子命令前加上 `-f production.external-proxy.yml` 并将外置反代指向 `http://127.0.0.1:8080`，详见[前置已有反向代理](/zh/docs/self-hosting/reverse-proxy/)。
+   如果初始化时选择了 `--proxy external`，请在每条 Compose 命令的子命令（如 `up`、`ps`、`logs`）前加上 `-f production.external-proxy.yml`。再将外置反代的上游地址设为 `http://127.0.0.1:8080`，详见[前置已有反向代理](/zh/docs/self-hosting/reverse-proxy/)。
 
    确认所有常驻服务健康、一次性初始化任务成功退出：
 
