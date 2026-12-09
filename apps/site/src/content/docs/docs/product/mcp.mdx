@@ -4,7 +4,7 @@ description: Connect Cursor, Claude Code and other MCP clients to OpenRUM with a
 appliesTo: Alpha
 ---
 
-import { Aside, Steps } from "@astrojs/starlight/components";
+import { Aside, Steps, TabItem, Tabs } from "@astrojs/starlight/components";
 
 OpenRUM serves a remote [Model Context Protocol](https://modelcontextprotocol.io/) endpoint at
 `https://<your-openrum-host>/mcp`. An AI tool that speaks MCP over Streamable HTTP, such as
@@ -24,14 +24,22 @@ the AI tool, so every answer can be traced back to the data it read.
    its projects or only some, and how long it stays valid. Copy the `orpat_…` value: it is shown
    only once.
 
-2. **Add the server to your tool.** For Claude Code:
+2. **Add the server to your tool.** Pick your client:
+
+   <Tabs syncKey="mcp-client">
+   <TabItem label="Claude Code">
 
    ```sh
    claude mcp add --transport http openrum https://openrum.example.com/mcp \
      --header "Authorization: Bearer orpat_your_token"
    ```
 
-   For Cursor, add it to `.cursor/mcp.json` in your project or `~/.cursor/mcp.json`:
+   Add `--scope user` to make the server available in every project, or `--scope project` to share it through `.mcp.json`.
+
+   </TabItem>
+   <TabItem label="Cursor">
+
+   Add it to `.cursor/mcp.json` in your project, or to `~/.cursor/mcp.json` for every project:
 
    ```json title=".cursor/mcp.json"
    {
@@ -44,8 +52,81 @@ the AI tool, so every answer can be traced back to the data it read.
    }
    ```
 
-   Other clients need the URL, the Streamable HTTP transport and the same `Authorization`
-   header.
+   </TabItem>
+   <TabItem label="Codex">
+
+   Add the server to `~/.codex/config.toml`. Codex reads the token from the environment variable named in `bearer_token_env_var` and sends it as `Authorization: Bearer …`:
+
+   ```toml title="~/.codex/config.toml"
+   [mcp_servers.openrum]
+   url = "https://openrum.example.com/mcp"
+   bearer_token_env_var = "OPENRUM_TOKEN"
+   ```
+
+   Then export the token in the shell that starts Codex:
+
+   ```sh
+   export OPENRUM_TOKEN=orpat_your_token
+   ```
+
+   To write the header directly instead, replace `bearer_token_env_var` with `http_headers = { "Authorization" = "Bearer orpat_your_token" }`.
+
+   </TabItem>
+   <TabItem label="VS Code / Copilot">
+
+   Add it to `.vscode/mcp.json` in your workspace. The `inputs` entry makes VS Code prompt for the token once and store it securely, so it never lands in the file:
+
+   ```json title=".vscode/mcp.json"
+   {
+     "inputs": [
+       {
+         "type": "promptString",
+         "id": "openrum-token",
+         "description": "OpenRUM personal access token",
+         "password": true
+       }
+     ],
+     "servers": {
+       "openrum": {
+         "type": "http",
+         "url": "https://openrum.example.com/mcp",
+         "headers": { "Authorization": "Bearer ${input:openrum-token}" }
+       }
+     }
+   }
+   ```
+
+   Use the tools from Copilot Chat in Agent mode.
+
+   </TabItem>
+   <TabItem label="Windsurf">
+
+   Add it to Windsurf's `mcp_config.json` (you can open the raw file from the MCP settings in Cascade):
+
+   ```json title="~/.codeium/windsurf/mcp_config.json"
+   {
+     "mcpServers": {
+       "openrum": {
+         "serverUrl": "https://openrum.example.com/mcp",
+         "headers": { "Authorization": "Bearer orpat_your_token" }
+       }
+     }
+   }
+   ```
+
+   </TabItem>
+   <TabItem label="Other clients">
+
+   Any client that supports remote MCP servers over Streamable HTTP can connect with:
+
+   - **URL:** `https://<your-openrum-host>/mcp`
+   - **Transport:** Streamable HTTP
+   - **Header:** `Authorization: Bearer orpat_your_token`
+
+   A client that only launches local stdio servers needs a bridge such as `mcp-remote` to reach the endpoint.
+
+   </TabItem>
+   </Tabs>
 
 3. **Check the connection.** Ask the tool to list your OpenRUM projects. It calls
    `list_projects` and shows the projects the token can read.

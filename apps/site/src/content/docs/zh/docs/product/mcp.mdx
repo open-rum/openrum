@@ -4,7 +4,7 @@ description: 使用个人访问令牌将 Cursor、Claude Code 等 MCP 客户端�
 appliesTo: Alpha
 ---
 
-import { Aside, Steps } from "@astrojs/starlight/components";
+import { Aside, Steps, TabItem, Tabs } from "@astrojs/starlight/components";
 
 OpenRUM 在 `https://<你的 OpenRUM 地址>/mcp` 提供远程 [Model Context Protocol](https://modelcontextprotocol.io/)
 端点。支持 Streamable HTTP 传输的 MCP 客户端（例如 Cursor、Claude Code）使用该地址和个人访问令牌连接后，
@@ -18,14 +18,22 @@ OpenRUM 在 `https://<你的 OpenRUM 地址>/mcp` 提供远程 [Model Context Pr
 
 1. **创建个人访问令牌。** 在控制台打开 **设置 → 账户 → 访问令牌**，选择 **新建令牌**。选择组织、令牌可访问全部项目还是指定项目，以及有效期。复制 `orpat_…` 开头的令牌：明文只显示一次。
 
-2. **在工具中添加服务器。** Claude Code：
+2. **在工具中添加服务器。** 选择你使用的客户端：
+
+   <Tabs syncKey="mcp-client">
+   <TabItem label="Claude Code">
 
    ```sh
    claude mcp add --transport http openrum https://openrum.example.com/mcp \
      --header "Authorization: Bearer orpat_your_token"
    ```
 
-   Cursor：写入项目中的 `.cursor/mcp.json` 或 `~/.cursor/mcp.json`：
+   加上 `--scope user` 可在所有项目中使用该服务器，加上 `--scope project` 则写入 `.mcp.json` 与团队共享。
+
+   </TabItem>
+   <TabItem label="Cursor">
+
+   写入项目中的 `.cursor/mcp.json`，或写入 `~/.cursor/mcp.json` 供所有项目使用：
 
    ```json title=".cursor/mcp.json"
    {
@@ -38,7 +46,81 @@ OpenRUM 在 `https://<你的 OpenRUM 地址>/mcp` 提供远程 [Model Context Pr
    }
    ```
 
-   其他客户端同样需要该地址、Streamable HTTP 传输方式和相同的 `Authorization` 请求头。
+   </TabItem>
+   <TabItem label="Codex">
+
+   写入 `~/.codex/config.toml`。Codex 从 `bearer_token_env_var` 指定的环境变量读取令牌，并以 `Authorization: Bearer …` 发送：
+
+   ```toml title="~/.codex/config.toml"
+   [mcp_servers.openrum]
+   url = "https://openrum.example.com/mcp"
+   bearer_token_env_var = "OPENRUM_TOKEN"
+   ```
+
+   然后在启动 Codex 的终端中导出令牌：
+
+   ```sh
+   export OPENRUM_TOKEN=orpat_your_token
+   ```
+
+   如需直接写入请求头，可将 `bearer_token_env_var` 换成 `http_headers = { "Authorization" = "Bearer orpat_your_token" }`。
+
+   </TabItem>
+   <TabItem label="VS Code / Copilot">
+
+   写入工作区的 `.vscode/mcp.json`。`inputs` 会让 VS Code 首次连接时提示输入令牌并安全保存，令牌不会写进文件：
+
+   ```json title=".vscode/mcp.json"
+   {
+     "inputs": [
+       {
+         "type": "promptString",
+         "id": "openrum-token",
+         "description": "OpenRUM personal access token",
+         "password": true
+       }
+     ],
+     "servers": {
+       "openrum": {
+         "type": "http",
+         "url": "https://openrum.example.com/mcp",
+         "headers": { "Authorization": "Bearer ${input:openrum-token}" }
+       }
+     }
+   }
+   ```
+
+   在 Copilot Chat 的 Agent 模式中使用这些工具。
+
+   </TabItem>
+   <TabItem label="Windsurf">
+
+   写入 Windsurf 的 `mcp_config.json`（可在 Cascade 的 MCP 设置中打开原始配置）：
+
+   ```json title="~/.codeium/windsurf/mcp_config.json"
+   {
+     "mcpServers": {
+       "openrum": {
+         "serverUrl": "https://openrum.example.com/mcp",
+         "headers": { "Authorization": "Bearer orpat_your_token" }
+       }
+     }
+   }
+   ```
+
+   </TabItem>
+   <TabItem label="其他客户端">
+
+   任何支持 Streamable HTTP 远程 MCP 服务器的客户端，都可以用以下信息连接：
+
+   - **地址：** `https://<你的 OpenRUM 地址>/mcp`
+   - **传输方式：** Streamable HTTP
+   - **请求头：** `Authorization: Bearer orpat_your_token`
+
+   只能启动本地 stdio 服务器的客户端，需要借助 `mcp-remote` 等桥接工具访问该端点。
+
+   </TabItem>
+   </Tabs>
 
 3. **确认连接。** 让工具列出你的 OpenRUM 项目。它会调用 `list_projects`，并显示令牌可读取的项目。
 

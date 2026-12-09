@@ -16,20 +16,22 @@ const tabs = topics(route.sidebar);
 ---
 
 <div class="docs-header">
-  <a class="site-brand docs-brand" href={`${prefix}/docs/`} aria-label="Docs">
-    <span class="brand-mark" aria-hidden="true"><BrandMark /></span>
-    <span class="docs-wordmark">Docs</span>
-  </a>
+  <div class="docs-header-start">
+    <a class="site-brand docs-brand" href={`${prefix}/docs/`} aria-label="Docs">
+      <span class="brand-mark" aria-hidden="true"><BrandMark /></span>
+      <span class="docs-wordmark">Docs</span>
+    </a>
 
-  <nav class="docs-tabs" aria-label={zh ? "文档分类" : "Documentation sections"}>
-    {
-      tabs.map((tab) => (
-        <a href={tab.href} aria-current={tab.isCurrent ? "true" : undefined}>
-          {tab.label}
-        </a>
-      ))
-    }
-  </nav>
+    <nav class="docs-tabs" aria-label={zh ? "文档分类" : "Documentation sections"}>
+      {
+        tabs.map((tab) => (
+          <a href={tab.href} aria-current={tab.isCurrent ? "true" : undefined}>
+            {tab.label}
+          </a>
+        ))
+      }
+    </nav>
+  </div>
 
   <div class="docs-header-search print:hidden"><Search /></div>
 
@@ -51,6 +53,12 @@ const tabs = topics(route.sidebar);
     height: 100%;
     min-width: 0;
   }
+  .docs-header-start {
+    display: flex;
+    align-items: center;
+    gap: var(--sl-nav-gap);
+    min-width: 0;
+  }
   .docs-brand {
     flex-shrink: 0;
     gap: 0.375rem;
@@ -63,8 +71,8 @@ const tabs = topics(route.sidebar);
     letter-spacing: -0.025em;
   }
 
-  /* Four tabs fit at desktop widths; below that the row scrolls rather than wrapping,
-     which would change the header height and cost layout stability. */
+  /* The tabs never wrap, which would change the header height and cost layout
+     stability; if the row ever runs out of room it scrolls instead. */
   .docs-tabs {
     display: flex;
     gap: 1.25rem;
@@ -98,6 +106,26 @@ const tabs = topics(route.sidebar);
     flex: 1;
     min-width: 0;
     margin-inline-start: auto;
+  }
+
+  /* From the width where Starlight shows the full search field, the header is three
+     columns: brand and tabs, search, actions. The outer columns share the leftover
+     space equally so the search field sits in the middle of the header; each keeps at
+     least its content's width, so when the tabs need more room the field moves right
+     instead of overlapping them. */
+  @media (min-width: 50rem) {
+    .docs-header {
+      display: grid;
+      grid-template-columns: minmax(max-content, 1fr) minmax(12rem, 22rem) minmax(max-content, 1fr);
+    }
+    .docs-header-search {
+      display: flex;
+      justify-content: center;
+      margin-inline-start: 0;
+    }
+    .docs-header-actions {
+      justify-self: end;
+    }
   }
   .docs-header-actions {
     display: flex;
