@@ -50,7 +50,7 @@ description: 安全升级 OpenRUM 服务、Schema 与依赖。
 
 ## 跨版本升级
 
-- 阅读当前版本与目标版本之间**每一个**版本的发布说明。说明中会列出改名的配置、升级前后需要做的操作，以及不能跳过的版本。
+- 阅读当前版本与目标版本之间**每一个**版本的发布说明。说明中会列出改名的配置、升级前后需要做的操作，以及不能跳过的版本。跨多个版本时，也可以让你的 AI Agent（如 Claude Code、Cursor、Codex）阅读 [GitHub Releases](https://github.com/open-rum/openrum/releases) 中两个版本之间的发布说明，帮你汇总需要改名的配置、升级前后的手工步骤以及不能跳过的版本。
 - 新版本可以声明能直接升级的最低版本。单机 Compose 上，当前版本过旧时 `upgrade.sh` 会停止，并指出需要先升级到哪个版本；Kubernetes 上，发布说明要求时请逐个版本升级。
 - PostgreSQL、ClickHouse、Kafka、Redis 自身的大版本升级，请与 OpenRUM 升级分开、放在不同的维护窗口进行，便于判断问题来源。支持的版本：Kubernetes `>= 1.28`、PostgreSQL `16`、ClickHouse `25.8`（见 [ClickHouse 拓扑](/zh/docs/self-hosting/dependencies/#拓扑模式与云托管-clickhouse)）、Kafka `4.x`（KRaft）和 Redis `7.2`。
 
