@@ -36,26 +36,22 @@ yarn add @openrum/browser
   </TabItem>
   <TabItem label="CDN script">
 
-Asynchronous loading (recommended) does not block HTML parsing and initializes after the SDK loads:
+Asynchronous loading (recommended) does not block HTML parsing. Paste the
+[loader snippet](#the-loader-snippet) into `<head>` before any other script, then load the
+bundle with `async`:
 
-```html
+```html title="index.html"
+<script>"use strict";(()=>{(r=>{if(r.OpenRUM)return;let n=[],t={v:1,q:n,logger:{}},o=e=>(...a)=>{n.push([e,a,Date.now()])};for(let e of["init","captureEvent","setUser","setTag","setRoute","addBreadcrumb","close"])t[e]=o(e);for(let e of["trace","debug","info","warn","error","fatal"])t.logger[e]=o("logger."+e);t.e=e=>{r.OpenRUM===t&&n.push([e.type,[e],Date.now()])},r.addEventListener("error",t.e,!0),r.addEventListener("unhandledrejection",t.e),r.OpenRUM=t})(window);})();</script>
+<script async src="https://rum.example.com/sdk/browser/0.1.3/openrum.min.js"></script>
 <script>
-  (function () {
-    var script = document.createElement("script");
-    script.src = "https://rum.example.com/sdk/browser/0.1.3/openrum.min.js";
-    script.async = true;
-    script.onload = function () {
-      OpenRUM.init({
-        dsn: "https://YOUR_PUBLIC_DSN@rum.example.com/ingest/v1/envelope",
-        environment: "production",
-      });
-    };
-    document.head.appendChild(script);
-  })();
+  OpenRUM.init({
+    dsn: "https://YOUR_PUBLIC_DSN@rum.example.com/ingest/v1/envelope",
+    environment: "production",
+  });
 </script>
 ```
 
-Synchronous loading starts collection earlier, but blocks HTML parsing while the bundle downloads:
+Synchronous loading blocks HTML parsing while the bundle downloads, and needs no snippet:
 
 ```html
 <script src="https://rum.example.com/sdk/browser/0.1.3/openrum.min.js"></script>
@@ -69,11 +65,6 @@ Synchronous loading starts collection earlier, but blocks HTML parsing while the
 
   </TabItem>
 </Tabs>
-
-Do not add `async` to the external script and then call `OpenRUM.init()` immediately in the next
-script: those scripts have an execution race. Initialize from `onload` when loading asynchronously.
-Very early events may happen before an asynchronous bundle is ready; use synchronous loading when
-covering those events matters more than avoiding parser blocking.
 
 <Aside type="note" title="npm package vs. self-hosted <script> tag">
   - **Bundled via npm (`@openrum/browser`):** your application bundles the SDK itself and **never
@@ -89,6 +80,30 @@ covering those events matters more than avoiding parser blocking.
     downloads do not hit your origin directly. See
     [Existing reverse proxy](/docs/self-hosting/reverse-proxy/).
 </Aside>
+
+### The loader snippet
+
+<Aside type="note" title="Requires a Browser SDK later than 0.1.3">
+  The `@openrum/browser 0.1.3` bundle does not take over from the snippet; with it, load the bundle
+  synchronously.
+</Aside>
+
+The snippet, under 500 bytes and also shipped in the npm package as `dist/loader.min.js`,
+stands in for `OpenRUM` until the bundle arrives, so the page can call it right away:
+
+- `init`, `captureEvent`, `setUser`, `setTag`, `setRoute`, `addBreadcrumb`, `close` and the
+  `logger` methods are queued with the time they were called.
+- Uncaught errors and unhandled rejections are held as they happen.
+
+When the bundle loads it runs the first queued `init()`, then replays everything else in
+order. Custom Events, logs, breadcrumbs and errors keep the time they happened, not the time
+the bundle arrived. Each held error is reported once: the snippet stops listening when the
+bundle takes over, and a framework hook that later sees the same thrown value does not report
+it again. Without a queued `init()`, the calls wait for the page's own `init()`.
+
+Queued calls return nothing, so call `OpenRUM.getClient()` only after the bundle has loaded.
+The snippet is the same for every SDK version; only the bundle URL changes on upgrade. Under
+a Content Security Policy, allow it with a nonce or hash like any other inline script.
 
 ## Initialize
 
@@ -200,6 +215,9 @@ init({
   beforeSendLog: (log) => (log.message.includes("ResizeObserver loop") ? null : log),
 });
 ```
+
+`beforeSendLog` sees logs only and runs before
+[`beforeSend`](#change-or-drop-events-before-sending), which sees every Event.
 
 Omit `captureConsole` to keep every console message local. Object arguments are represented
 as `[Object]`, not serialized. The former `enableLogs` option is deprecated and ignored;
@@ -422,6 +440,70 @@ getClient()?.diagnostics(); // { repeatedErrors, throttledErrors, ... }
   with `configEndpoint: false`, repeats are still held back but their count stays in
   `diagnostics()`. Requires a Browser SDK later than 0.1.3.
 </Aside>
+
+## Change or drop Events before sending
+
+<Aside type="note" title="Requires a Browser SDK later than 0.1.3">
+  `@openrum/browser 0.1.3` has `beforeSendLog` only.
+</Aside>
+
+`beforeSend` receives every Event the SDK is about to send: Page Views, interactions, errors,
+API Requests, Web Vitals, Custom Events and logs. Return the Event, changed or not, to send
+it, or `null` to drop it.
+
+```ts
+import { init } from "@openrum/browser";
+
+init({
+  dsn: import.meta.env.VITE_OPENRUM_DSN,
+  beforeSend(event, hint) {
+    // Errors from browser extensions are not ours to fix.
+    if (event.type === "error" && event.error.stack?.includes("chrome-extension://")) {
+      return null;
+    }
+    // Group API Requests by route rather than by order number.
+    if (event.type === "api") {
+      event.request.url = event.request.url.replace(/\/orders\/\d+/, "/orders/:id");
+    }
+    // A cancelled request is not a failure.
+    if (hint.originalException instanceof DOMException && hint.originalException.name === "AbortError") {
+      return null;
+    }
+    return event;
+  },
+});
+```
+
+The second argument is a hint. `hint.originalException` is the thrown value behind an error,
+when there was one. `hint.context` is the Session, page, user and tags the Event is sent
+with; it is read-only.
+
+Each Event passes through these steps in order:
+
+1. **Privacy scrubbing.** Query strings, fragments, attribute keys and values, and log text
+   are cleaned as described above.
+2. **`beforeSendLog`**, for logs only. What it returns is scrubbed again.
+3. **`beforeSend`.** It sees the Event with its `event_id`, `timestamp` and breadcrumbs.
+4. **Error repeats**, the **sample rates**, the Project's **inbound filters** and the
+   **error budget**.
+5. The upload queue.
+
+Because `beforeSend` runs before step 4, an error it drops spends none of
+`maxErrorsPerMinute`, and an error whose message it rewrites is folded with others that end
+up with the same message. It also runs for Events that sampling then discards.
+
+`beforeSend` must be synchronous and must return an Event of the same `type`. If it throws,
+or returns anything else other than `null`, the Event is sent as the SDK built it; changes
+made before the throw are discarded. Collection carries on either way. Removing `event_id` or
+`timestamp` keeps the original values. What it returns is not scrubbed again, so do not add
+personal data to an Event here.
+
+Set `debug: true` during development to see a console warning whenever `beforeSend` throws
+or returns something that is not an Event. The counts are always readable:
+
+```ts
+getClient()?.diagnostics(); // { beforeSendDropped, beforeSendErrors, ... }
+```
 
 ## Sampling
 

@@ -24,6 +24,8 @@ appliesTo: "@openrum/browser 0.1.3"
 | `enableLogs`          | `boolean`              | 忽略           | 仅兼容旧配置；logger 和 `captureConsole` 分别显式启用         |
 | `captureConsole`      | `ConsoleLogLevel[]`    | 未设置         | 可选 `debug`、`log`、`info`、`warn`、`error`                  |
 | `beforeSendLog`       | `(log) => log \| null` | 未设置         | 转换或丢弃 Log，最终隐私清洗仍会执行                          |
+| `beforeSend`          | `(event, hint) => event \| null` | 未设置 | 在错误折叠、采样和限额之前修改任意 Event，返回 `null` 丢弃；见 [Browser SDK](/zh/docs/sdk/browser/#在发送前修改或丢弃-event) |
+| `debug`               | `boolean`              | `false`        | `beforeSend` 抛错或返回无效值时在控制台告警                   |
 | `flushIntervalMs`     | `number`               | `5000`         | `pagehide` 和重新联网时也会 Flush                             |
 | `beaconEndpoint`      | `string`               | 未设置         | 预认证 `sendBeacon` URL，不携带 DSN 凭据                      |
 | `configEndpoint`      | `string \| false`      | DSN Origin     | 从 `/api/v1/sdk/config` 获取远程采样；`false` 禁用            |
