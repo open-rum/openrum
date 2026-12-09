@@ -1,7 +1,7 @@
 ---
 title: SDK 选项
 description: "@openrum/browser 全部初始化选项的生成参考。"
-appliesTo: "@openrum/browser 0.2.0"
+appliesTo: "@openrum/browser {versions.browser}"
 ---
 
 <!-- GENERATED: scripts/docs/generate-reference.mjs -->

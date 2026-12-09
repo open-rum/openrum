@@ -1,7 +1,7 @@
 ---
 title: CLI
 description: The openrum command from @openrum/cli, its commands, options, environment variables and exit codes.
-appliesTo: "@openrum/cli 0.2.0"
+appliesTo: "@openrum/cli {versions.cli}"
 ---
 
 `@openrum/cli` installs the `openrum` command. It uploads Source Maps from your own build, and inside a checkout of the OpenRUM repository it is also the front door to the local development stack. It needs Node.js 20 or later.

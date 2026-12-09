@@ -1,0 +1,58 @@
+name: Release Please
+
+# Keeps one release pull request open per release target (Product, @openrum/browser,
+# @openrum/sourcemap, @openrum/cli) with its version bump and CHANGELOG. Merging one tags the
+# commit with the existing tag format, and the tag's publish workflow releases it.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    if: github.repository == 'open-rum/openrum'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      # Starts the publish workflows when the default token created the tags.
+      actions: write
+    env:
+      # A token from a GitHub App or a fine-grained PAT lets the release pull requests run CI
+      # and lets the tags start the publish workflows on their own. Without it the default
+      # token is used: pull request CI needs a manual close and reopen, and this job starts
+      # the publish workflows itself.
+      HAS_RELEASE_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN != '' }}
+      GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Save release summaries written on open release pull requests
+        run: node scripts/release/release-summary.mjs save "$RUNNER_TEMP/release-summaries.json"
+
+      - name: Update release pull requests and tag merged ones
+        id: release
+        uses: googleapis/release-please-action@v5
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+      - name: Put release summaries back
+        run: node scripts/release/release-summary.mjs restore "$RUNNER_TEMP/release-summaries.json"
+
+      - name: Add summaries to new releases and start their publish workflows
+        if: steps.release.outputs.releases_created == 'true'
+        env:
+          RELEASE_PLEASE_OUTPUTS: ${{ toJSON(steps.release.outputs) }}
+          DISPATCH_PUBLISH: ${{ env.HAS_RELEASE_TOKEN != 'true' }}
+        run: node scripts/release/release-summary.mjs publish

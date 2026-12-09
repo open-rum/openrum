@@ -2,6 +2,7 @@
 import { Check, Copy } from "lucide-astro";
 import { docsBase } from "../../lib/site";
 import { activeTopic, trail } from "../../lib/docsTopics";
+import { substituteVersions } from "../../lib/versions.mjs";
 
 const route = Astro.locals.starlightRoute;
 const sidebar = route.sidebar;
@@ -25,7 +26,8 @@ const appliesTo = route.entry.data.appliesTo;
 
 // Inlined instead of fetched: the site is statically built with no external scripts,
 // and a page's markdown is a couple of kilobytes against a 120 KB HTML budget.
-const markdown = topic && typeof route.entry.body === "string" ? route.entry.body : "";
+const markdown =
+  topic && typeof route.entry.body === "string" ? substituteVersions(route.entry.body) : "";
 ---
 
 {

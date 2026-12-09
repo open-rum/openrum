@@ -4,7 +4,7 @@ fullnameOverride: ""
 
 image:
   repository: ghcr.io/open-rum/openrum
-  tag: "0.3.1"
+  tag: "0.3.1" # x-release-please-version
   pullPolicy: IfNotPresent
 
 services:

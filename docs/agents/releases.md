@@ -4,10 +4,13 @@ Follow these rules whenever committing changes, opening pull requests, bumping v
 
 ## Ordinary changes (not a release)
 
-1. **Never bump release versions in ordinary PRs.** Do not touch `deploy/helm/openrum/Chart.yaml`, `deploy/helm/openrum/values.yaml`, `packages/*/package.json`, `SDK_VERSION`, `OPENRUM_BROWSER_SDK_VERSION`, `services/api/internal/handlers/browser_sdk.go` or versioned doc strings when fixing bugs or shipping features.
+1. **Never bump release versions in ordinary PRs.** Release Please owns them. Do not touch `.release-please-manifest.json`, `CHANGELOG.md` files, `deploy/helm/openrum/Chart.yaml` versions, `image.tag` in `deploy/helm/openrum/values.yaml`, `packages/*/package.json` versions, or any line marked `x-release-please-version` / between `x-release-please-start-version` and `x-release-please-end`.
+   - In public docs, write the current version as `{versions.openrum}`, `{versions.browser}`, `{versions.sourcemap}` or `{versions.cli}` (prose, code blocks and `appliesTo` alike); the site build fills them in from the manifest. Keep statements about a specific past version, such as "later than 0.2.0", literal.
+   - Do not put another `X.Y.Z`-looking string (for example `127.0.0.1`) on a marked line: Release Please replaces the first one on the line.
 2. **Use Conventional Commits for PR titles and commits merged to `main`**: `<type>(<scope>): <short summary>`.
    - Common types: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `ci`, `chore`.
    - Mark breaking changes with `!` (e.g. `feat(api)!: ...`) or a `BREAKING CHANGE:` footer.
+   - The PR title becomes the squashed commit, and Release Please builds each target's changelog and version bump from it: `fix` -> patch, `feat` or `!` -> minor while `0.x`. `docs`, `chore`, `ci`, `test` and `refactor` do not release anything.
    - Align `scope` with release targets:
      - `api`, `ingest`, `console`, `helm`, `migrations` -> Product (`vX.Y.Z`)
      - `browser`, `protocol` -> `@openrum/browser` (`browser-vX.Y.Z`)
@@ -28,43 +31,20 @@ OpenRUM publishes four independently versioned targets:
 | SourceMap | `sourcemap-vX.Y.Z`| `@openrum/sourcemap` on npm                                               |
 | CLI       | `cli-vX.Y.Z`      | `@openrum/cli` on npm                                                     |
 
-- **Release only what changed** by default. Only align all four targets to the same version when the user explicitly requests a full/milestone release.
+- **Release only what changed**: Release Please versions each target from its own commits. Only align all four targets to the same version (with `Release-As` footers) when the user explicitly requests a full/milestone release.
 - **Console changes (`apps/web`) ship inside the Product image**, so delivering Console changes requires a Product (`vX.Y.Z`) release, whereas public-site changes (`apps/site`) need no tag of their own: Netlify deploys them on the next product release or a manual **Deploy public site** run.
 - **Breaking changes**: bump `minor` during `0.x` (`major` after `1.0`), call out upgrade and rollback steps at the top of the GitHub Release notes, and never rely on `helm rollback` to revert schema migrations.
 
-## Release preparation and tagging procedure
+## Release procedure (Release Please)
 
-Always execute releases through this exact sequence:
+The full runbook is `docs/operations/releasing.md` ("Release automation").
 
-1. **Inspect unreleased changes per target** on clean `main`:
-   ```sh
-   pnpm release:status
-   ```
-2. **Bump versions with the helper script** instead of editing scattered files manually (preview with `--dry-run` first when unsure):
-   ```sh
-   pnpm release:bump --product 0.1.4 --browser 0.1.4
-   # or --all <version> / patch / minor
-   ```
-   This updates manifests, Go/TS constants and bilingual docs, runs `scripts/docs/generate-reference.mjs`, runs `check-version.mjs` / `check-package-version.mjs`, and prints the exact tag commands.
-   For a Product (`v*`) release, also refresh the built-in IP country database in the same PR (it downloads DB-IP's current monthly Lite CSV; deployments never download anything):
-   ```sh
-   go run ./internal/geo/ipdb/cmd/geoip-update
-   go test ./internal/geo/...
-   ```
-3. **Validate locally before opening the release-prep PR**:
-   - `pnpm run check`
-   - `pnpm run site:check`
-   - `node --test scripts/release/*.test.mjs`
-   - For each bumped npm package: `node scripts/release/verify-package.mjs <package-directory>`
-   - Do not modify `tests/e2e/*` unless the user explicitly asks.
-4. **Merge the release-prep PR to `main` first**, wait for all required PR CI checks (`quality`, `integration`, `preview`) to pass, merge, then `git checkout main && git pull origin main`.
-5. **Create and push annotated tags from `main` one at a time** in this order (so npm packages exist before the Product release announces them):
-   - `browser-vX.Y.Z`
-   - `sourcemap-vX.Y.Z`
-   - `cli-vX.Y.Z`
-   - `vX.Y.Z`
-   Never create tags through the GitHub Web Release UI (`release.yml` fails if a Release already exists), and never delete, move or republish an existing public version tag.
-6. **Verify triggered workflows**: inspect the GitHub Actions runs (`Publish browser SDK`, `Publish CLI and Source Map packages`, `Publish release`) and report their links and status (including if `public-release` environment approval is pending).
+1. **Release Please opens one pull request per target** (`chore(release): prepare <component> <version>`) on pushes to `main` when releasable commits touched that target's path. Do not create release-preparation PRs by hand, and do not push to a `release-please--*` branch; Release Please replaces it. `pnpm release:status` still lists unreleased commits per target.
+2. **The owner writes the release summary** (English and Chinese) in the release PR's description, above the `<!-- Write the English and Chinese release summary ... -->` line. It is kept when Release Please regenerates the PR and becomes the top of the GitHub Release. When an SDK feature needs a minimum Product version (or the reverse), the summary states it.
+3. **Product release**: refresh the IP country database in a separate PR first (`go run ./internal/geo/ipdb/cmd/geoip-update`, `go test ./internal/geo/...`).
+4. **Merge order**: npm release PRs (`browser`, `sourcemap`, `cli`) before the Product PR when both are pending, so npm packages exist before the Product release announces them. Merge only with the user's go-ahead; merging a release PR publishes.
+5. **After a merge**, Release Please tags the merge commit (`vX.Y.Z`, `browser-vX.Y.Z`, `sourcemap-vX.Y.Z`, `cli-vX.Y.Z`) and creates the GitHub Release (a draft for the Product, published by `release.yml` once the image and Chart exist). The tag starts `release.yml`, `publish-sdk.yml` or `publish-tools.yml`; without the `RELEASE_PLEASE_TOKEN` secret the Release Please workflow starts them through `workflow_dispatch` with `publish: true`. Report the run links and whether `public-release` approval is pending.
+6. **Manual fallback**: only when the user asks. Update the manifest and every marked file in a PR, then push an annotated tag from `main`. Never create tags through the GitHub web Release UI, and never delete, move or republish an existing public version tag.
 
 ## Public site and Netlify builds
 

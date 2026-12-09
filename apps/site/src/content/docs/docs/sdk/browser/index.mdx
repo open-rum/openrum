@@ -1,7 +1,7 @@
 ---
 title: Browser SDK
 description: Install @openrum/browser, initialize it once, and know what it does and does not capture.
-appliesTo: "@openrum/browser 0.2.0"
+appliesTo: "@openrum/browser {versions.browser}"
 ---
 
 import { Aside, CardGrid, LinkCard, Steps, Tabs, TabItem } from "@astrojs/starlight/components";
@@ -42,7 +42,7 @@ bundle with `async`:
 
 ```html title="index.html"
 <script>"use strict";(()=>{(r=>{if(r.OpenRUM)return;let n=[],t={v:1,q:n,logger:{}},o=e=>(...a)=>{n.push([e,a,Date.now()])};for(let e of["init","captureEvent","setUser","setTag","setRoute","addBreadcrumb","close"])t[e]=o(e);for(let e of["trace","debug","info","warn","error","fatal"])t.logger[e]=o("logger."+e);t.e=e=>{r.OpenRUM===t&&n.push([e.type,[e],Date.now()])},r.addEventListener("error",t.e,!0),r.addEventListener("unhandledrejection",t.e),r.OpenRUM=t})(window);})();</script>
-<script async src="https://rum.example.com/sdk/browser/0.2.0/openrum.min.js"></script>
+<script async src="https://rum.example.com/sdk/browser/{versions.browser}/openrum.min.js"></script>
 <script>
   OpenRUM.init({
     dsn: "https://YOUR_PUBLIC_DSN@rum.example.com/ingest/v1/envelope",
@@ -54,7 +54,7 @@ bundle with `async`:
 Synchronous loading blocks HTML parsing while the bundle downloads, and needs no snippet:
 
 ```html
-<script src="https://rum.example.com/sdk/browser/0.2.0/openrum.min.js"></script>
+<script src="https://rum.example.com/sdk/browser/{versions.browser}/openrum.min.js"></script>
 <script>
   OpenRUM.init({
     dsn: "https://YOUR_PUBLIC_DSN@rum.example.com/ingest/v1/envelope",
@@ -70,7 +70,7 @@ Synchronous loading blocks HTML parsing while the bundle downloads, and needs no
   - **Bundled via npm (`@openrum/browser`):** your application bundles the SDK itself and **never
     calls `/sdk/*`**. At runtime it only talks to `/ingest/*` (and optionally `/api/v1/sdk/config`
     for remote sampling).
-  - **Self-hosted `<script>` tag:** `/sdk/browser/0.2.0/openrum.min.js` is served directly by your
+  - **Self-hosted `<script>` tag:** `/sdk/browser/{versions.browser}/openrum.min.js` is served directly by your
     OpenRUM Instance (not a third-party public CDN) for pages without a bundler, legacy apps,
     static sites, or air-gapped/intranet environments. Replace `rum.example.com` with your Instance
     origin, and update the version in the URL when upgrading.
@@ -236,7 +236,7 @@ privacy boundaries.
 
 ## Support matrix
 
-Stated against `@openrum/browser 0.2.0`. The table describes current behavior, not inferred
+Stated against `@openrum/browser {versions.browser}`. The table describes current behavior, not inferred
 support based on a framework's popularity.
 
 | Target                                                    | State                       | What that means                                                                                      |
@@ -247,7 +247,7 @@ support based on a framework's popularity.
 | Astro                                                     | Works, with placement rules | Runs in a client island, not in a `.astro` frontmatter block. See [Astro](/docs/sdk/browser/astro/). |
 | Hash-based routing                                        | Not captured                | The SDK does not listen for `hashchange`, so only the first Page View is recorded.                   |
 | Route patterns instead of resolved paths                  | Works with `setRoute`       | Later than 0.2.0. See [Name routes with their pattern](#name-routes-with-their-pattern).             |
-| CDN `<script>` tag                                        | Works                       | The Instance serves the versioned IIFE bundle at `/sdk/browser/0.2.0/openrum.min.js`.                |
+| CDN `<script>` tag                                        | Works                       | The Instance serves the versioned IIFE bundle at `/sdk/browser/{versions.browser}/openrum.min.js`.                |
 | React Native and other non-browser runtimes               | Not supported               | The SDK reads `window` and keeps its queue in `localStorage`.                                        |
 
 ### Server rendering drops Events silently
