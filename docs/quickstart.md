@@ -38,7 +38,7 @@ Stop or reset the local stack:
 
 ## Troubleshooting
 
-- **Port occupied:** `openrum` names the process holding the port and stops. Free the port, or override it in `deploy/compose/.env` (copy `deploy/compose/.env.example` first).
+- **Port occupied:** `openrum` names the process holding the port and stops. Free the port, or override it in `deploy/compose/.env` (copy `deploy/compose/.env.example` first), for example `CONSOLE_PORT`, `OPENRUM_PORT` or `POSTGRES_PORT`. Both `dev` and `up` follow the same values; if you change `CONSOLE_PORT`, open the Console on the new port.
 - **A service is not ready:** run `pnpm openrum status`, then `pnpm openrum logs <service>`. Host processes write to `.openrum/log/openrum.log` and `.openrum/log/web.log`.
 - **Login fails:** open the Console at exactly `http://127.0.0.1:4173`, which must match `PUBLIC_BASE_URL`.
 

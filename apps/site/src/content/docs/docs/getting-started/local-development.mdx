@@ -39,7 +39,7 @@ The first run needs no database or object-storage credentials. Commands read `de
 cp deploy/compose/.env.example deploy/compose/.env
 ```
 
-The Console uses port `4173` (`CONSOLE_PORT`) and the unified backend (`openrum-server`, serving `/api/*`, `/ingest/*`, `/sdk/*`, `/health/*` and `/metrics`) uses port `8080` (`OPENRUM_PORT`). Backing dependencies use `5433`, `8123`, `9000`, `9092` and `6379`. Both halves of the stack read the same file, so changing `CONSOLE_PORT` or `OPENRUM_PORT` updates both modes together. If a port is taken, `openrum` names the process holding it and stops instead of starting a second copy; a process it started itself is cleared automatically, anything else is left for you to decide.
+The Console uses port `4173` (`CONSOLE_PORT`) and the unified backend (`openrum-server`, serving `/api/*`, `/ingest/*`, `/sdk/*`, `/health/*` and `/metrics`) uses port `8080` (`OPENRUM_PORT`). Backing dependencies use `5433`, `8123`, `9000`, `9092` and `6379`. Both halves of the stack read the same file, so changing `CONSOLE_PORT` or `OPENRUM_PORT` updates both modes together: in `dev` the host backend listens on `OPENRUM_PORT` (passed to it as `ALL_HTTP_ADDR`) and the Vite proxy follows it, and in `up` Compose publishes the container on that port. If a port is taken, `openrum` names the process holding it and stops instead of starting a second copy; a process it started itself is cleared automatically, anything else is left for you to decide.
 
 ## Start the stack
 

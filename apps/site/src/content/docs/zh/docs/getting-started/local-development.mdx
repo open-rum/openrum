@@ -39,7 +39,7 @@ pnpm install --frozen-lockfile
 cp deploy/compose/.env.example deploy/compose/.env
 ```
 
-控制台使用 `4173` 端口（`CONSOLE_PORT`），单应用进程后端（`openrum-server`，统一提供 `/api/*`、`/ingest/*`、`/sdk/*`、`/health/*` 与 `/metrics`）使用 `8080` 端口（`OPENRUM_PORT`）。依赖中间件使用 `5433`、`8123`、`9000`、`9092` 和 `6379`。两部分服务读取同一个文件，所以修改 `CONSOLE_PORT` 或 `OPENRUM_PORT` 会让两种模式一起生效。如果端口被占用，`openrum` 会指出占用它的进程并停止，而不是再启动第二份；它自己启动的进程会被自动清理，其他进程留给你决定。
+控制台使用 `4173` 端口（`CONSOLE_PORT`），单应用进程后端（`openrum-server`，统一提供 `/api/*`、`/ingest/*`、`/sdk/*`、`/health/*` 与 `/metrics`）使用 `8080` 端口（`OPENRUM_PORT`）。依赖中间件使用 `5433`、`8123`、`9000`、`9092` 和 `6379`。两部分服务读取同一个文件，所以修改 `CONSOLE_PORT` 或 `OPENRUM_PORT` 会让两种模式一起生效：`dev` 模式下宿主机后端监听 `OPENRUM_PORT`（以 `ALL_HTTP_ADDR` 传给它），Vite 代理也随之指向该端口；`up` 模式下由 Compose 把容器发布到这个端口。如果端口被占用，`openrum` 会指出占用它的进程并停止，而不是再启动第二份；它自己启动的进程会被自动清理，其他进程留给你决定。
 
 ## 启动服务
 
