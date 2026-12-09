@@ -30,8 +30,10 @@ func TestRedisTokenLimiterEnforcesLimitIsolatesTokensAndResetsEachMinute(t *test
 	tokenB := metadata.AccessTokenPrincipal{TokenID: uuid.New()}
 	ctx := context.Background()
 
-	if !limiter.Allow(ctx, tokenA) || !limiter.Allow(ctx, tokenA) {
-		t.Fatal("first two requests for tokenA should be allowed")
+	for i := 0; i < 2; i++ {
+		if !limiter.Allow(ctx, tokenA) {
+			t.Fatalf("request %d for tokenA should be allowed", i+1)
+		}
 	}
 	if limiter.Allow(ctx, tokenA) {
 		t.Fatal("third request for tokenA in same minute should be rejected")
