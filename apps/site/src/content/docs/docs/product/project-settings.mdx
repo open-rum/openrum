@@ -14,7 +14,7 @@ Console routes make the scope explicit:
 
 | Area | Route | What you configure |
 | --- | --- | --- |
-| **General** | `/settings/project/<id>/general` | Project name, platform, revenue currency, allowed Origins, raw/aggregate retention days, disable/enable and permanent delete |
+| **General** | `/settings/project/<id>/general` | Project name, optional description, platform, revenue currency, allowed Origins, raw/aggregate retention days, disable/enable and permanent delete |
 | **Onboarding** | `/projects/<id>/onboarding` | Copy the default client DSN and framework setup snippet |
 | **Source Maps** | `/settings/project/<id>/sourcemaps` | Uploaded releases, artifact file browser, match tester and CI **Upload Tokens** (plaintext shown once). Projects with no releases see a 3-step setup guide |
 | **Data management** | `/settings/project/<id>/…` | Tabbed controls for sampling, rate limits, inbound filters, API headers, URL normalization and privacy scrubbing (applies to all environments in the project) |
@@ -57,7 +57,7 @@ See [Rate limits](/docs/product/rate-limits/) for full headers, Redis fallback a
 ## Deleting a project
 
 <Aside type="danger" title="Permanent deletion cannot be undone">
-  Under **General**, **Delete project** is available only to **Organization Owners** and requires **holding the button for 2 seconds** to confirm. Releasing early cancels the action. If you only want to pause ingestion, use **Disable project** instead.
+  Under **General**, **Delete project** is available to **Organization Owners** for ordinary Projects and requires **holding the button for 2 seconds** to confirm. Releasing early cancels the action. Use **Disable project** to pause ingestion. The built-in **OpenRUM Console** Project stays in the system Organization with a fixed name; its description and operational settings are editable.
 </Aside>
 
 Confirming deletion triggers:

@@ -14,7 +14,7 @@ import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
 | 分区 | 路由 | 配置内容 |
 | --- | --- | --- |
-| **常规设置** | `/settings/project/<id>/general` | 项目名称、平台、营收币种、允许的 Origin、原始/聚合保留天数、停用/启用与永久删除 |
+| **常规设置** | `/settings/project/<id>/general` | 项目名称、可选描述、平台、营收币种、允许的 Origin、原始/聚合保留天数、停用/启用与永久删除 |
 | **接入指南** | `/projects/<id>/onboarding` | 复制默认客户端 DSN 与框架接入代码片段 |
 | **Source Maps** | `/settings/project/<id>/sourcemaps` | 已上传的 Release、产物文件浏览、路径匹配测试与 CI **上传令牌**（明文仅展示一次）；无 Release 时自动展示 3 步引导 |
 | **数据管理** | `/settings/project/<id>/…` | 采样、速率限制、入站过滤、API Header 采集、URL 归一化与隐私脱敏标签页（对项目内全部环境生效） |
@@ -57,7 +57,7 @@ URL 归一化与自定义隐私脱敏在 **Consumer** 中执行，保存后约 *
 ## 删除项目
 
 <Aside type="danger" title="永久删除不可恢复">
-  在**常规设置**页中，**删除项目**仅对 **Organization Owner** 可见，且必须**按住按钮 2 秒**确认，中途松开自动取消。若只是想暂停上报，请使用**停用项目**。
+  在**常规设置**页中，**Organization Owner** 可删除普通项目，需**按住按钮 2 秒**确认，中途松开自动取消。暂停上报可使用**停用项目**。内置 **OpenRUM Console** 项目固定保留在系统组织，名称不可修改，描述和运维设置可以编辑。
 </Aside>
 
 确认删除后会执行：
