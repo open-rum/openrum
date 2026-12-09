@@ -139,7 +139,7 @@ The Ingress publishes one host with four prefix rules, in this order of specific
 | `/ingest` | `ingest` |
 | `/` | `web` (Console) |
 
-Browser SDK traffic therefore posts to `https://<host>/ingest`, script-tag installations fetch `/sdk/browser/<version>/openrum.min.js` from `api` (apps bundling `@openrum/browser` via npm do not call `/sdk/*` at all), and the Console and SDK share the origin in `publicBaseURL`. If production sites load the self-hosted `<script>` bundle at scale, put a CDN with edge caching in front of `/sdk/*` (it returns `Cache-Control: public, max-age=31536000, immutable`) so JS downloads do not hit your origin. If an external CDN or reverse proxy sits in front of the Ingress, see [Existing reverse proxy](/docs/self-hosting/reverse-proxy/).
+The SDK sends events to `https://<host>/ingest`. Prefer bundling `@openrum/browser` with npm. For `<script>` installs, download the matching version from `/sdk/browser/<version>/openrum.min.js` on `api` and host it on your CDN or object storage so pages can still load the script during OpenRUM maintenance. Alternatively, cache `/sdk/*` at the CDN edge. If a CDN or proxy sits in front of Ingress, see [Existing reverse proxy](/docs/self-hosting/reverse-proxy/).
 
 **TLS is not configured by default.** `ingress.tls` is an empty list, and the chart neither requests nor references a certificate. Terminate TLS at the ingress by populating `ingress.tls` with a Secret you manage, and add issuer annotations under `ingress.annotations` if you use an automated certificate controller. Leaving this empty while `appEnv` is `production` produces an Instance that advertises an HTTPS base URL over a plaintext listener.
 

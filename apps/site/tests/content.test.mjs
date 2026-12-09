@@ -66,7 +66,6 @@ test("docs print current release versions through versions.json", async () => {
   ];
   const root = new URL("../src/content/docs/", import.meta.url);
   for (const file of await contentFiles(root)) {
-    if (file.endsWith("self-hosting/docker-operations.mdx")) continue; // upgrade example
     const source = await readFile(new URL(file, root), "utf8");
     for (const pattern of pinned) {
       assert.doesNotMatch(source, pattern, `${file} pins a release version; use {versions.*}`);

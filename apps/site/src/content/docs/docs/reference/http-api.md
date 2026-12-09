@@ -22,7 +22,7 @@ The Browser SDK posts bounded envelopes to ingest. An HTTP success means Kafka d
 
 The Instance serves a versioned IIFE build for `<script>`-tag installations without a bundler (for example legacy apps, static pages, or intranet/self-hosted environments that do not depend on a third-party public CDN). Apps bundling `@openrum/browser` via npm **do not need `/sdk/*`** and only call `/ingest/*` (plus `/api/v1/sdk/config` when remote sampling is enabled).
 
-The current path is `/sdk/browser/{versions.browser}/openrum.min.js`, which exposes the documented singleton API on `window.OpenRUM`. The handler returns `Cache-Control: public, max-age=31536000, immutable`, `Access-Control-Allow-Origin: *`, and `ETag`; changing its contents requires a new versioned URL. For high-traffic production sites using the `<script>` tag, put a CDN with edge caching in front of `/sdk/*` so JS downloads do not hit your origin directly.
+The current path is `/sdk/browser/{versions.browser}/openrum.min.js`, which exposes the documented singleton API on `window.OpenRUM`. The handler returns `Cache-Control: public, max-age=31536000, immutable`, `Access-Control-Allow-Origin: *`, and `ETag`; changing its contents requires a new versioned URL. Prefer bundling `@openrum/browser` with npm. For `<script>` installs, host the matching download on your CDN or object storage, or cache `/sdk/*` at the CDN edge so pages can load the script during OpenRUM maintenance. See [Browser SDK](/docs/sdk/browser/).
 
 ## Console API
 

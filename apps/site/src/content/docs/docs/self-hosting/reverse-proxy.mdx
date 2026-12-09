@@ -298,7 +298,7 @@ When `APP_ENV=production`:
 ## Cloud SLB / ALB and Cloudflare notes
 
 - **Cloudflare SSL/TLS mode:** use **Full (strict)** with a valid origin certificate (or Cloudflare Origin CA). Avoid **Flexible**, which talks HTTP to the origin and triggers redirect loops or broken HTTPS checks.
-- **Cloudflare / CDN caching:** always bypass caching on `/api/*` and `/ingest/*`. Fingerprinted Console assets under `/assets/*` are safe to cache. For `/sdk/*` (used only by self-hosted `<script>` tag installs; apps bundling `@openrum/browser` via npm never call `/sdk/*`), **enable CDN acceleration and edge caching in production** — the endpoint returns `Cache-Control: public, max-age=31536000, immutable` on versioned URLs, keeping high-traffic JS downloads off your origin.
+- **Cloudflare / CDN caching.** Always bypass caching on `/api/*` and `/ingest/*`. Fingerprinted Console assets under `/assets/*` are safe to cache. Prefer bundling `@openrum/browser` via npm. For `<script>` installs, download the matching version to your CDN or object storage so pages can load it during OpenRUM restarts or upgrades. Alternatively, cache `/sdk/*` at the CDN and warm the versions your apps use before maintenance. Versioned scripts return `Cache-Control: public, max-age=31536000, immutable`. See [Browser SDK](/docs/sdk/browser/).
 - **Cloud SLB / ALB timeouts and body limits:** confirm the listener allows at least `16 MiB` request bodies on `/api/*` and an idle/read timeout of at least `120 s` for Source Map multipart uploads.
 - **Never publish backend or database ports on `0.0.0.0`:** `production.external-proxy.yml` binds only `127.0.0.1:8080`; keep PostgreSQL, ClickHouse, Kafka, and Redis on the private `data` network.
 

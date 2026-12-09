@@ -282,7 +282,7 @@ Project 的允许来源（Allowed Origins）不用改：同源 `POST` 请求仍�
 ## 云 SLB / ALB 与 Cloudflare 注意事项
 
 - **Cloudflare SSL/TLS 模式：** 使用 **Full (strict)** 配合有效源站证书（或 Cloudflare Origin CA）；不要使用 **Flexible**，否则回源走 HTTP 会引发重定向循环或 HTTPS 校验异常。
-- **Cloudflare / CDN 缓存策略：** `/api/*` 与 `/ingest/*` 必须始终绕过缓存；带内容哈希的 Console 静态资源 `/assets/*` 可安全缓存。对于 `/sdk/*`（仅自托管 `<script>` 标签直引使用，npm 打包 `@openrum/browser` 不会访问 `/sdk/*`），**生产环境建议开启 CDN 加速与边缘缓存**——该路径带版本号且服务端返回 `Cache-Control: public, max-age=31536000, immutable`，适合长期缓存，避免高流量业务把大量 JS 下载请求直接打到源站。
+- **Cloudflare / CDN 缓存策略。** `/api/*` 与 `/ingest/*` 始终绕过缓存，带内容哈希的 Console 资源 `/assets/*` 可缓存。SDK 首选通过 npm 打包 `@openrum/browser`。如用 `<script>` 直引，把对应版本下载到自己的 CDN 或对象存储，使页面加载脚本不受 OpenRUM 重启或升级影响。也可在 `/sdk/*` 前使用 CDN，维护前预热业务所用的版本；版本化脚本返回 `Cache-Control: public, max-age=31536000, immutable`。见 [Browser SDK](/zh/docs/sdk/browser/)。
 - **云 SLB / ALB 超时与包体上限：** 确认监听器在 `/api/*` 上允许至少 `16 MiB` 请求体，且读写超时不少于 `120 秒`，避免 Source Map 分片上传被截断。
 - **切勿在 `0.0.0.0` 暴露后端或数据库端口：** `production.external-proxy.yml` 仅绑定 `127.0.0.1:8080`，PostgreSQL、ClickHouse、Kafka 与 Redis 均隔离在私有 `data` 网络中。
 

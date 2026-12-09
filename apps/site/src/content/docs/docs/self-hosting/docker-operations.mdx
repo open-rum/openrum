@@ -6,31 +6,93 @@ appliesTo: Alpha
 
 import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starlight/components";
 
-This page applies only to the dedicated [production Docker deployment](/docs/self-hosting/docker-production/), not the local demo Compose project. Unless noted otherwise, run commands from the repository root on the Linux host.
+This guide covers the [single-host production Docker deployment](/docs/self-hosting/docker-production/). Run the commands from the directory containing `production.compose.yml`.
+
+- **Release bundle** — enter the extracted `openrum-compose-{versions.openrum}/` directory (or the directory for the version you currently run). The files are at its root, with no `deploy/compose/` prefix.
+- **Source checkout** — the files have a `deploy/compose/` prefix from the repository root. Run `cd deploy/compose` there before using the commands below.
+
+In the current shell, define the `compose` function for your TLS setup. Every Compose command in external proxy mode needs the second `-f production.external-proxy.yml` argument.
+
+<Tabs>
+  <TabItem label="Bundled Caddy">
+
+```sh
+compose() {
+  docker compose --env-file .env.production -f production.compose.yml "$@"
+}
+```
+
+  </TabItem>
+  <TabItem label="External reverse proxy">
+
+```sh
+compose() {
+  docker compose --env-file .env.production -f production.compose.yml \
+    -f production.external-proxy.yml "$@"
+}
+```
+
+  </TabItem>
+</Tabs>
 
 ## Daily checks
 
 ```sh
-docker compose --env-file deploy/compose/.env.production \
-  -f deploy/compose/production.compose.yml ps
-docker compose --env-file deploy/compose/.env.production \
-  -f deploy/compose/production.compose.yml logs --tail=100 openrum edge
+compose ps -a
+compose logs --tail=100 openrum
 ```
 
-In normal operation, `postgres`, `clickhouse`, `kafka`, `redis`, and `openrum` report `Up (healthy)` (`edge` reports `Up`), and the one-shot initialization container `kafka-init` reports `Exited (0)`. (`openrum` runs idempotent startup migrations automatically when `OPENRUM_AUTO_MIGRATE=true`.)
+Expect `postgres`, `clickhouse`, `kafka`, `redis`, and `openrum` to report `Up (healthy)`. The `-a` flag also lists the one-shot `kafka-init` container, which should show `Exited (0)`. Only bundled Caddy runs `edge`. Expect `Up` and use `compose logs --tail=100 edge` for its logs.
 
-Monitor ClickHouse free disk space and [storage-pressure state](/docs/self-hosting/storage-pressure/), Kafka consumer lag, container failures, TLS renewal, backup age, and host CPU, memory, and disk. Only TCP `80`/`443` and UDP `443` should be open from the Compose stack. Send alerts off-host so host failure does not silence them.
+Monitor ClickHouse free disk space and [storage-pressure state](/docs/self-hosting/storage-pressure/), Kafka consumer lag, container failures, TLS renewal, backup age, and host CPU, memory, and disk. Bundled Caddy exposes TCP `80`/`443` and UDP `443`. In external proxy mode Compose binds the upstream port to loopback. Send alerts off-host so host failure does not silence them.
 
 ## Consistent backup
 
-The repository backup script **stops the entire stack**, archives the PostgreSQL, ClickHouse, Kafka, Redis, and Caddy volumes, and restarts the stack. Plan a maintenance window. This is an offline backup, not continuous point-in-time recovery; data loss is bounded by the age of the last verified backup. The script pulls `alpine:3.24` as a helper image when archiving (preload it locally in offline environments). Write to a separate disk or mounted backup destination with enough free space:
+On the running installation, check where Kafka actually writes partitions. Compare the mount point of `openrum-production_kafka-data` with the broker's `logDir`. The event partitions should be inside the named volume.
+
+```sh
+docker inspect --format '{{range .Mounts}}{{println .Name .Destination}}{{end}}' "$(compose ps -q kafka)"
+compose exec -T kafka /opt/kafka/bin/kafka-log-dirs.sh \
+  --bootstrap-server kafka:19092 --describe --topic-list rum-events-v1
+```
+
+**If the log directory is outside the volume, pause ingress before a backup or upgrade.** Block incoming writes at the proxy or firewall and pause any other producers. Leave `openrum` and Kafka running. Repeat the following command until `LAG` is `0` for every `rum-events-v1` partition. Resolve any unknown or nonzero lag before stopping services. For a routine backup, reopen traffic once the services are healthy. For an upgrade, keep writes paused through verification, including when the backup script restarts services.
+
+```sh
+compose exec -T kafka /opt/kafka/bin/kafka-consumer-groups.sh \
+  --bootstrap-server kafka:19092 --group openrum-consumer-v1 --describe
+```
+
+Backups made before the persistence fix can pass checksum verification while omitting the Kafka backlog stored inside the old container. Upgrading to a release with persistent logs cannot recover those events from an old archive.
+
+**Bundled Caddy.** Schedule downtime and choose a new absolute path on a mounted backup disk. The backup script stops the stack, archives its volumes, then restarts it. Preload its helper image, `alpine:3.24`, in offline environments.
 
 ```sh
 backup_dir="/mnt/openrum-backups/openrum-$(date -u +%Y%m%dT%H%M%SZ)"
-bash deploy/compose/backup-production.sh "$backup_dir"
+bash ./backup-production.sh "$backup_dir"
+(cd "$backup_dir" && sha256sum -c SHA256SUMS)
+tar -tzf "$backup_dir/kafka-data.tgz" | awk '
+  $0 == "./meta.properties" { meta = 1 }
+  $0 == "./__cluster_metadata-0/" { cluster = 1 }
+  /^\.\/rum-events-v1-[0-9]+\/$/ { partition = 1 }
+  END { exit !(meta && cluster && partition) }
+'
 ```
 
-The script refuses to reuse an existing directory and generates `SHA256SUMS`. It does **not** include `.env.production`: database passwords and `OPENRUM_MASTER_KEY` are required to restore the stack and decrypt Console-managed credentials, so back up `.env.production` separately in encrypted form. External object-storage buckets are also outside this backup; configure provider versioning and backup policies separately. Because the Caddy volume contains TLS private keys, encrypt all archives and private config and copy them off the host. Drill a restore on a replacement host before routing live traffic, and repeat the drill regularly. For larger datasets, take a consistent cloud disk snapshot while the stack is stopped to avoid long `tar` downtime.
+For an installation with persistent logs, the archive check should exit successfully. It verifies the presence of `meta.properties`, KRaft metadata, and event partition directories. `SHA256SUMS` verifies archive integrity. It cannot establish that Kafka wrote data to the volume. A legacy backup with logs outside the volume will fail the Kafka content check. Use it as an upgrade recovery point only after draining ingress to zero consumer lag and rehearsing recovery of the other volumes.
+
+**External reverse proxy.** Back up your proxy configuration and TLS keys separately. Check the usage in your bundle's `backup-production.sh` and `restore-production.sh`. If both list `--proxy external`, run this from the old deployment directory. The script stops and restarts the Compose services using the external proxy override and skips the bundled Caddy volumes.
+
+```sh
+backup_dir="/mnt/openrum-backups/openrum-$(date -u +%Y%m%dT%H%M%SZ)"
+bash ./backup-production.sh --proxy external "$backup_dir"
+```
+
+Verify `SHA256SUMS` and the Kafka archive on the backup disk with the checks above. On the replacement host, set `backup_dir` to the archive directory's absolute path and run the matching script with `bash ./restore-production.sh --proxy external "$backup_dir"`, then start with the external proxy `compose` function.
+
+Older scripts may accept only the backup directory, use `production.compose.yml` exclusively, and always archive Caddy volumes. For an external proxy installation with these scripts, pause writes, drain consumer lag, run `compose stop` with the external proxy function, take a consistent snapshot of all disks holding Docker volumes, then run `compose up -d --wait`. For recovery, restore the same snapshot set on a clean replacement host and start with the same external proxy configuration.
+
+Back up `.env.production` separately in encrypted form. Recovery needs the original database passwords and `OPENRUM_MASTER_KEY` to read data and decrypt Console credentials. Back up external object storage through its provider. Encrypt volumes and TLS keys, copy them off-host, and rehearse restores regularly. The recovery point is your last verified backup.
 
 <Aside type="danger" title="Do not remove volumes during routine operations">
   `docker compose down` keeps volumes; `down --volumes` destroys databases, Kafka backlog, Redis state, and certificate storage. Never use `--volumes` for routine stops or upgrades.
@@ -42,14 +104,14 @@ The script refuses to reuse an existing directory and generates `SHA256SUMS`. It
 
 1. ## Prepare a clean host
 
-   Install Docker and Compose, check out the **same OpenRUM release tag** that produced the backup, restore your encrypted `.env.production` with mode `600`, and either `docker pull` or build the exact image matching `OPENRUM_IMAGE` (and preload `alpine:3.24` in offline environments). Do not switch DNS or run `compose up` before verification finishes.
+   Install Docker and Compose and unpack the **same release bundle** that produced the backup (or check out its source tag and enter `deploy/compose/`). Define the `compose` function above for the original proxy mode. Restore `.env.production` with mode `600`, then pull or build the exact image in `OPENRUM_IMAGE`. Preload `alpine:3.24` for an offline restore. Keep traffic off this host until verification finishes.
 
 1. ## Verify and restore the archive
 
-   Copy the decrypted backup directory to the host and run:
+   For a bundled Caddy archive, copy the decrypted backup directory to the host and run the command below. For an external proxy, use the matching restore method under [Consistent backup](#consistent-backup).
 
    ```sh
-   bash deploy/compose/restore-production.sh /mnt/openrum-backups/openrum-YYYYMMDDTHHMMSSZ
+   bash ./restore-production.sh /mnt/openrum-backups/openrum-YYYYMMDDTHHMMSSZ
    ```
 
    The script verifies `.env.production` and `SHA256SUMS` first, and requires a clean host with no existing `openrum-production` containers or volumes so it never overwrites existing data. If an earlier restore failed mid-way, investigate first and retry on a clean host or explicitly cleaned test environment; the script will not delete leftover data for you.
@@ -57,10 +119,8 @@ The script refuses to reuse an existing directory and generates `SHA256SUMS`. It
 1. ## Start, verify, then cut over traffic
 
    ```sh
-   docker compose --env-file deploy/compose/.env.production \
-     -f deploy/compose/production.compose.yml up -d --wait
-   docker compose --env-file deploy/compose/.env.production \
-     -f deploy/compose/production.compose.yml ps
+   compose up -d --wait
+   compose ps -a
    ```
 
    Confirm every core service reports `healthy` in `compose ps`, verify public HTTPS and `/health/ready` reachability, and test admin sign-in, project settings, one historical event, and one newly ingested event while watching Kafka lag drain. Record the recovery point and any lost events before cutting over live traffic.
@@ -69,37 +129,48 @@ The script refuses to reuse an existing directory and generates `SHA256SUMS`. It
 
 ## Upgrades
 
-Before upgrading, take and verify a backup, check out the target release tag (or unpack the new release Compose bundle), review `.env.production.example` for any added or changed variables, and update `OPENRUM_IMAGE` in `.env.production` to the **new release tag**.
+1. From the **old deployment directory**, follow [Consistent backup](#consistent-backup) to check the broker's log directory and verify the backup. When moving from a release that wrote logs outside the volume to one with the fix, pause incoming writes and wait for zero lag on every partition before taking the backup or recreating containers. Older backups omit the backlog from that time. For this fix, check that the target bundle sets `KAFKA_LOG_DIRS=/var/lib/kafka/data` in `production.compose.yml` and mounts `kafka-data` there. Keep the external proxy backup and startup configuration if you use that mode.
+2. **Release bundle** — starting in the old bundle directory, extract the target release alongside it into a **new directory** that does not already exist. Copy the existing configuration with mode `600`.
 
-Validate the config, pull or build the new image, and bring the stack up in one command — `openrum` runs PostgreSQL and ClickHouse migrations under a shared advisory lock before becoming healthy (`OPENRUM_AUTO_MIGRATE=true`), and `edge` waits for `openrum` to become healthy before starting:
+   ```sh
+   old_dir="$PWD"
+   cd ..
+   curl -fsSLO https://github.com/open-rum/openrum/releases/download/v{versions.openrum}/openrum-compose-{versions.openrum}.tar.gz
+   tar -xzf openrum-compose-{versions.openrum}.tar.gz
+   cd openrum-compose-{versions.openrum}
+   install -m 600 "$old_dir/.env.production" .env.production
+   ```
+
+   **Source checkout** — switch to the target release tag and enter its `deploy/compose/` directory. Keep the existing `.env.production`. For a fresh checkout, use the same `install -m 600` command to copy it from the old deployment.
+3. Review the target release notes and `.env.production.example`. Edit only `OPENRUM_IMAGE` in the copied configuration to use the image tag below. **Do not rerun `init.sh`.** Running it in a fresh directory or using `--force` to overwrite the file generates new database passwords and a new `OPENRUM_MASTER_KEY`, making existing encrypted credentials unreadable.
+4. In the target deployment directory, run the commands for your image in the same shell. Keep using the `compose` function with `-f production.external-proxy.yml` for an external proxy.
 
 <Tabs>
   <TabItem label="Official prebuilt image (recommended)">
-    Assuming the new release is `0.2.0` and `.env.production` now sets `OPENRUM_IMAGE=ghcr.io/open-rum/openrum:0.2.0`:
 
-    ```sh
-    docker compose --env-file deploy/compose/.env.production \
-      -f deploy/compose/production.compose.yml config --quiet
-    docker pull ghcr.io/open-rum/openrum:0.2.0
-    docker compose --env-file deploy/compose/.env.production \
-      -f deploy/compose/production.compose.yml up -d --wait
-    ```
+`OPENRUM_IMAGE=ghcr.io/open-rum/openrum:{versions.openrum}`
+
+```sh
+compose config --quiet
+compose pull openrum
+compose up -d --wait
+```
+
   </TabItem>
   <TabItem label="Local source build">
-    Assuming the new release is `0.2.0` and `.env.production` now sets `OPENRUM_IMAGE=openrum-production:0.2.0`:
 
-    ```sh
-    docker compose --env-file deploy/compose/.env.production \
-      -f deploy/compose/production.compose.yml -f deploy/compose/production.build.yml config --quiet
-    docker compose --env-file deploy/compose/.env.production \
-      -f deploy/compose/production.compose.yml -f deploy/compose/production.build.yml build --build-arg VERSION=0.2.0 openrum
-    docker compose --env-file deploy/compose/.env.production \
-      -f deploy/compose/production.compose.yml -f deploy/compose/production.build.yml up -d --wait
-    ```
+`OPENRUM_IMAGE=openrum-production:{versions.openrum}`
+
+```sh
+compose -f production.build.yml config --quiet
+compose -f production.build.yml build --build-arg VERSION={versions.openrum} openrum
+compose -f production.build.yml up -d --wait
+```
+
   </TabItem>
 </Tabs>
 
-After the upgrade completes, run `compose ps` and spot-check logs to confirm all services are healthy with no migration or startup errors.
+Before reopening traffic, run `compose ps -a`, check `compose logs openrum` and `/health/ready`, and, for a Kafka persistence upgrade, repeat the `kafka-log-dirs.sh` check above to confirm the new broker writes event partitions to the named volume. See [migration verification](/docs/self-hosting/upgrades/).
 
 <Aside type="note" title="Check materialized views and ClickHouse config changes">
   If the release adds new ClickHouse materialized views (for example `performance_metrics_1m` or `session_metrics_1h`), only events ingested after the migration enter the new rollups automatically; follow [Upgrades](/docs/self-hosting/upgrades/#materialized-view-migrations-and-historical-backfill) to backfill recent history in bounded slices if needed. If the release updates ClickHouse server settings (`openrum-cluster.xml` or `openrum-standalone.xml`), restart the `clickhouse` container during the maintenance window so the new limits take effect. Keep `OPENRUM_CLICKHOUSE_CONFIG=openrum-cluster.xml` on upgrades of existing single-host volumes that already use `*_local` tables.

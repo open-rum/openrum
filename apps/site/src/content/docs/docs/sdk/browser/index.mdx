@@ -12,6 +12,8 @@ timing, and Core Web Vitals.
 
 ## Install
 
+Prefer installing `@openrum/browser` from npm and bundling it with your application. Pages can then load the SDK from your application assets during a single-host OpenRUM upgrade or restart.
+
 <Tabs syncKey="pkg">
   <TabItem label="pnpm">
 
@@ -36,13 +38,19 @@ yarn add @openrum/browser
   </TabItem>
   <TabItem label="CDN script">
 
-Asynchronous loading (recommended) does not block HTML parsing. Paste the
-[loader snippet](#the-loader-snippet) into `<head>` before any other script, then load the
-bundle with `async`:
+For pages without a bundler, download the matching script from your Instance. Replace `rum.example.com` with its hostname.
 
-```html title="index.html"
-<script>"use strict";(()=>{(r=>{if(r.OpenRUM)return;let n=[],t={v:1,q:n,logger:{}},o=e=>(...a)=>{n.push([e,a,Date.now()])};for(let e of["init","captureEvent","setUser","setTag","setRoute","addBreadcrumb","close"])t[e]=o(e);for(let e of["trace","debug","info","warn","error","fatal"])t.logger[e]=o("logger."+e);t.e=e=>{r.OpenRUM===t&&n.push([e.type,[e],Date.now()])},r.addEventListener("error",t.e,!0),r.addEventListener("unhandledrejection",t.e),r.OpenRUM=t})(window);})();</script>
-<script async src="https://rum.example.com/sdk/browser/{versions.browser}/openrum.min.js"></script>
+```sh
+curl -fSLo openrum.min.js \
+  https://rum.example.com/sdk/browser/{versions.browser}/openrum.min.js
+```
+
+Publish the file to your CDN or object storage at `/sdk/browser/{versions.browser}/openrum.min.js` and keep older versions available for deployed pages. Replace `cdn.example.com` below with your asset host. Keep the `dsn` pointed at your Project's OpenRUM ingest endpoint.
+
+This synchronous example works with `0.2.0` and blocks HTML parsing while the bundle downloads.
+
+```html
+<script src="https://cdn.example.com/sdk/browser/{versions.browser}/openrum.min.js"></script>
 <script>
   OpenRUM.init({
     dsn: "https://YOUR_PUBLIC_DSN@rum.example.com/ingest/v1/envelope",
@@ -51,10 +59,11 @@ bundle with `async`:
 </script>
 ```
 
-Synchronous loading blocks HTML parsing while the bundle downloads, and needs no snippet:
+With a later SDK version that supports [the loader snippet](#the-loader-snippet), place the snippet in `<head>` before other scripts, then load the matching hosted version with `async`.
 
-```html
-<script src="https://rum.example.com/sdk/browser/{versions.browser}/openrum.min.js"></script>
+```html title="index.html"
+<script>"use strict";(()=>{(r=>{if(r.OpenRUM)return;let n=[],t={v:1,q:n,logger:{}},o=e=>(...a)=>{n.push([e,a,Date.now()])};for(let e of["init","captureEvent","setUser","setTag","setRoute","addBreadcrumb","close"])t[e]=o(e);for(let e of["trace","debug","info","warn","error","fatal"])t.logger[e]=o("logger."+e);t.e=e=>{r.OpenRUM===t&&n.push([e.type,[e],Date.now()])},r.addEventListener("error",t.e,!0),r.addEventListener("unhandledrejection",t.e),r.OpenRUM=t})(window);})();</script>
+<script async src="https://cdn.example.com/sdk/browser/YOUR_SDK_VERSION/openrum.min.js"></script>
 <script>
   OpenRUM.init({
     dsn: "https://YOUR_PUBLIC_DSN@rum.example.com/ingest/v1/envelope",
@@ -66,19 +75,8 @@ Synchronous loading blocks HTML parsing while the bundle downloads, and needs no
   </TabItem>
 </Tabs>
 
-<Aside type="note" title="npm package vs. self-hosted <script> tag">
-  - **Bundled via npm (`@openrum/browser`):** your application bundles the SDK itself and **never
-    calls `/sdk/*`**. At runtime it only talks to `/ingest/*` (and optionally `/api/v1/sdk/config`
-    for remote sampling).
-  - **Self-hosted `<script>` tag:** `/sdk/browser/{versions.browser}/openrum.min.js` is served directly by your
-    OpenRUM Instance (not a third-party public CDN) for pages without a bundler, legacy apps,
-    static sites, or air-gapped/intranet environments. Replace `rum.example.com` with your Instance
-    origin, and update the version in the URL when upgrading.
-  - **Production CDN caching:** the `/sdk/*` endpoint returns
-    `Cache-Control: public, max-age=31536000, immutable`. If high-traffic production sites load the
-    self-hosted `<script>` bundle, place a CDN with edge caching in front of `/sdk/*` so JS
-    downloads do not hit your origin directly. See
-    [Existing reverse proxy](/docs/self-hosting/reverse-proxy/).
+<Aside type="note" title="Using a CDN in front of /sdk/*">
+  If OpenRUM is your script origin, cache `/sdk/*` at the CDN and warm the versions you serve before maintenance. Versioned scripts return `Cache-Control: public, max-age=31536000, immutable`. A cache miss still needs the origin. Bundled npm installs skip `/sdk/*`. Both installation methods send events to `/ingest/*` and use `/api/v1/sdk/config` when remote sampling is enabled. See [Existing reverse proxy](/docs/self-hosting/reverse-proxy/).
 </Aside>
 
 ### The loader snippet

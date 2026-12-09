@@ -12,13 +12,13 @@ Run through this checklist once after finishing [Kubernetes / Helm deployment](/
 
 - [ ] **`PUBLIC_BASE_URL` uses `https://`** and matches the exact domain operators open in the browser, with `APP_ENV=production` enabled.
 - [ ] **TLS certificate and auto-renewal are verified** at Caddy, Kubernetes Ingress, or your external proxy (Cloudflare set to **Full (strict)**, never **Flexible**).
-- [ ] **All four prefixes resolve cleanly** on the public hostname: `/` (Console), `/api/*`, `/sdk/*` (versioned SDK script, needed only for self-hosted `<script>`-tag installs; npm `@openrum/browser` bundles do not call `/sdk/*`), and `/ingest/*` (served together by `openrum:8080` in single-host Docker, or routed to `web`, `api`, and `ingest` in Kubernetes).
-- [ ] **CDN edge caching is enabled for `/sdk/*` (when using the self-hosted `<script>` tag):** `/sdk/*` returns `Cache-Control: public, max-age=31536000, immutable` and should be cached at the CDN edge on high-traffic sites so JS downloads do not hit your origin; always bypass caching on `/api/*` and `/ingest/*`.
+- [ ] **The public hostname routes Console, API and ingest traffic.** Check `/`, `/api/*`, and `/ingest/*`. Single-host Docker serves these through `openrum:8080`. Kubernetes routes them to `web`, `api` and `ingest` respectively. If your CDN uses OpenRUM as its SDK origin, also verify `/sdk/*` reaches `openrum` on Compose or `api` on Kubernetes.
+- [ ] **Business pages can load the SDK during OpenRUM restarts or upgrades.** Prefer bundling `@openrum/browser` with npm. For `<script>` installs, publish the matching download to your CDN or object storage, or verify that your CDN has cached the version under `/sdk/*`. Always bypass caching on `/api/*` and `/ingest/*`.
 - [ ] **Proxy upload limit is at least `16m`** (for example Nginx `client_max_body_size 16m`, Caddy `max_size 16MB`) with `>= 120s` timeout on `/api/*`, so 8 MiB Source Map multipart uploads succeed. See [Existing reverse proxy](/docs/self-hosting/reverse-proxy/).
 
 ## 2. Secrets and access control
 
-- [ ] **First-run initialization is completed on `/setup`** right after deployment, and `/setup` is closed (`POST /api/v1/setup/bootstrap` returns `409 ALREADY_INITIALIZED`).
+- [ ] **First-run initialization is completed on `/setup`** right after deployment, and a repeat `POST /api/v1/setup/bootstrap` returns `409 ALREADY_INITIALIZED`. `GET /setup` still serves the Console page with `200`.
 - [ ] **`OPENRUM_MASTER_KEY` (32 random bytes, base64) is backed up off-host** in an encrypted secret store separate from PostgreSQL (it automatically enables Console-managed encrypted credentials whenever present).
 - [ ] **Database and storage credentials use strong unique passwords** (no defaults from `.env.example` or sample values), and object storage uses a private bucket with minimum permissions (never public ACL).
 - [ ] **Open registration stays off** unless you deliberately allow self-signup on a trusted network; if you use email invites or password reset, outbound SMTP is configured and tested under **System Settings → Email service**.

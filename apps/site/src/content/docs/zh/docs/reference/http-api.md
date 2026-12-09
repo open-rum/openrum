@@ -22,7 +22,7 @@ Browser SDK 向 Ingest 提交有界 Envelope。HTTP 成功表示 Kafka 已持久
 
 Instance 直接静态托管版本化 IIFE 构建，仅用于 `<script>` 标签直引场景（例如无构建工具的传统项目、静态页、内网或不依赖第三方公网 CDN 的自托管环境）。通过 npm 安装 `@openrum/browser` 并随业务前端打包时，**完全不需要 `/sdk/*`**，运行时仅访问 `/ingest/*`（以及开启远程采样时的 `/api/v1/sdk/config`）。
 
-当前路径为 `/sdk/browser/{versions.browser}/openrum.min.js`，在 `window.OpenRUM` 暴露单例 API。接口返回 `Cache-Control: public, max-age=31536000, immutable`、`Access-Control-Allow-Origin: *` 和 `ETag`；修改内容必须发布新版本 URL。高流量生产站点如采用 `<script>` 标签直引，建议在 `/sdk/*` 前开启 CDN 加速与边缘缓存，避免大量 JS 下载直接打到源站。
+当前路径为 `/sdk/browser/{versions.browser}/openrum.min.js`，在 `window.OpenRUM` 暴露单例 API。接口返回 `Cache-Control: public, max-age=31536000, immutable`、`Access-Control-Allow-Origin: *` 和 `ETag`；修改内容必须发布新版本 URL。首选通过 npm 打包 `@openrum/browser`。采用 `<script>` 时，建议下载对应版本并托管至自己的 CDN 或对象存储，或在 `/sdk/*` 前配置 CDN 缓存，以便业务页面在 OpenRUM 维护期间继续加载脚本。见 [Browser SDK](/zh/docs/sdk/browser/)。
 
 ## Console API
 

@@ -6,6 +6,8 @@ appliesTo: Alpha
 
 import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starlight/components";
 
+{/* cspell:ignore CAROOT */}
+
 This path runs OpenRUM and all four data services on **one Linux server**. It is separate from the local development Compose file: no demo data is seeded, `APP_ENV=production` is set, strong random credentials are generated locally, database ports stay private, and Caddy manages HTTPS by default. If you need multi-replica high availability or independent per-service scaling, use the [Kubernetes with Helm](/docs/getting-started/production-deployment/) path instead.
 
 <Aside type="caution" title="Single point of failure, not high availability">
@@ -25,6 +27,8 @@ This path runs OpenRUM and all four data services on **one Linux server**. It is
    <Aside type="note" title="Behind an existing reverse proxy, cloud load balancer, or private network?">
      If an existing Nginx, Caddy, cloud load balancer, or Cloudflare edge already terminates TLS on ports `80`/`443`, pass `--proxy external` to `./init.sh` and start Compose with `-f production.external-proxy.yml`. That disables the bundled Caddy container and exposes one loopback gateway on `127.0.0.1:8080`; see [Existing reverse proxy](/docs/self-hosting/reverse-proxy/).
    </Aside>
+
+   For a local trial without public DNS, download the bundle and follow the [local HTTPS example](#local-https) with a `.localhost` hostname and a test certificate.
 
 1. ## Download the deployment bundle and run `./init.sh`
 
@@ -80,12 +84,12 @@ This path runs OpenRUM and all four data services on **one Linux server**. It is
    docker compose --env-file .env.production -f production.compose.yml up -d --wait
    ```
 
-   If you chose `--proxy external`, add `-f production.external-proxy.yml` and point your external reverse proxy to `http://127.0.0.1:8080` as shown in [Existing reverse proxy](/docs/self-hosting/reverse-proxy/).
+   If you chose `--proxy external`, add `-f production.external-proxy.yml` before the subcommand on every Compose invocation (including `up`, `ps`, and `logs`) and point your external reverse proxy to `http://127.0.0.1:8080` as shown in [Existing reverse proxy](/docs/self-hosting/reverse-proxy/).
 
    Confirm that all long-running services are healthy and one-shot initialization jobs completed cleanly:
 
    ```sh
-   docker compose --env-file .env.production -f production.compose.yml ps
+   docker compose --env-file .env.production -f production.compose.yml ps -a
    ```
 
    `postgres`, `clickhouse`, `kafka`, `redis`, and `openrum` should report `healthy`, `edge` should be `Up` (in bundled Caddy mode), and `kafka-init` should have exited with status `0` (`Exited (0)`).
@@ -99,12 +103,14 @@ This path runs OpenRUM and all four data services on **one Linux server**. It is
    `/health/ready` is answered by `openrum` and verifies PostgreSQL, ClickHouse, Kafka, and Redis connectivity. If startup or certificate issuance fails, inspect logs instead of bypassing browser TLS warnings:
 
    ```sh
-   docker compose --env-file .env.production -f production.compose.yml logs --tail=100 edge openrum
+   docker compose --env-file .env.production -f production.compose.yml logs --tail=100 openrum
    ```
+
+   For bundled Caddy's TLS logs, run `docker compose --env-file .env.production -f production.compose.yml logs --tail=100 edge`. In external mode, inspect your proxy's logs.
 
 1. ## Create the admin and verify a real event
 
-   Open `https://<your-domain>/setup` and create the first Instance Owner account and default Organization. Creating the first user permanently disables `/setup` (subsequent requests return `409 ALREADY_INITIALIZED`).
+   Open `https://<your-domain>/setup` and create the first Instance Owner account and default Organization. After initialization, `GET /setup` still returns `200` and serves the Console single-page app (SPA). Submitting `POST /api/v1/setup/bootstrap` again returns `409 ALREADY_INITIALIZED`. Sign in with the existing account.
 
    Right after creating the Owner account, the browser opens the **optional setup wizard** (`/setup/optional`) with four steps — email service, object storage, authentication & access, and data lifecycle. Because `./init.sh` already generated `OPENRUM_MASTER_KEY`, all Console-managed credentials work out of the box without extra environment flags. You can skip any step and revisit it later under **System Settings**. If you pre-configured external sign-in providers (`OPENRUM_AUTH_*`) or open registration (`OPENRUM_AUTH_ALLOW_SIGNUP`) in `.env.production`, they take effect immediately after `/setup` completes and appear read-only under **System Settings → Authentication and access**.
 
@@ -119,11 +125,51 @@ This path runs OpenRUM and all four data services on **one Linux server**. It is
 
    Create a project, allow your app origin, configure your SDK with the project DSN, and confirm a test event in the Console. The production stack creates **no** demo user or seeded data.
 
-   Apps bundling `@openrum/browser` via npm only talk to `/ingest/*` (and optionally `/api/v1/sdk/config`) and never call `/sdk/*`. If you embed the self-hosted `<script>` bundle (`/sdk/browser/<version>/openrum.min.js`) on high-traffic production sites, place a CDN with edge caching in front of `/sdk/*` (it returns `Cache-Control: public, max-age=31536000, immutable`) as described in [Existing reverse proxy](/docs/self-hosting/reverse-proxy/).
+   Prefer bundling `@openrum/browser` with npm so pages can load the SDK without requesting `/sdk/*` from OpenRUM. For a `<script>` install, download the matching SDK version and serve it from your CDN or object storage so pages can still load it during a single-host upgrade or restart. Alternatively, put a CDN in front of `/sdk/*` and cache that version ahead of maintenance. Events still go to the Project DSN. See [Browser SDK installation](/docs/sdk/browser/).
 
    Complete the [Production go-live checklist](/docs/self-hosting/go-live-checklist/) and a [backup and restore drill](/docs/self-hosting/docker-operations/) on a replacement host before sending production traffic.
 
 </Steps>
+
+<details id="local-https">
+<summary>Local HTTPS trial without a public domain</summary>
+
+On a Linux test machine, install Caddy and mkcert and make ports `443` and `8080` available. From a **freshly extracted bundle**, use the commands below in place of the public-domain initialization and startup commands above. The [Docker configuration](/docs/self-hosting/docker-configuration/) fixes `PUBLIC_BASE_URL` to HTTPS, so Caddy terminates TLS locally.
+
+```sh
+./init.sh --domain rum.localhost --proxy external
+docker compose --env-file .env.production -f production.compose.yml \
+  -f production.external-proxy.yml up -d --wait
+mkcert -cert-file rum.localhost.pem -key-file rum.localhost-key.pem rum.localhost
+```
+
+Save this `Caddyfile.local` next to the certificate and key.
+
+```text title="Caddyfile.local"
+{
+	auto_https disable_redirects
+}
+https://rum.localhost {
+	bind 127.0.0.1
+	tls rum.localhost.pem rum.localhost-key.pem
+	reverse_proxy 127.0.0.1:8080
+}
+```
+
+Start Caddy from that directory. Use a second terminal to verify the local hostname, certificate, and readiness endpoint.
+
+```sh
+sudo caddy run --config ./Caddyfile.local --adapter caddyfile
+```
+
+```sh
+curl --fail --resolve rum.localhost:443:127.0.0.1 \
+  --cacert "$(mkcert -CAROOT)/rootCA.pem" https://rum.localhost/health/ready
+```
+
+Expect HTTP `200`. To complete setup in a browser, run `mkcert -install` on the test machine to trust the local test CA, then open `https://rum.localhost/setup`.
+
+</details>
 
 <CardGrid>
   <LinkCard

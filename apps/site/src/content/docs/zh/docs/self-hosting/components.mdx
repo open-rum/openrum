@@ -41,7 +41,7 @@ API 是 Console 唯一访问的服务。每个请求携带会话 Cookie，写操
 - 登录、账号与成员管理，包括外部认证提供者（OIDC、LDAP、Google、GitHub、飞书 / Lark、钉钉、企业微信）
 - Project、Release、告警和通知渠道的配置
 - 面向实例管理员的实例设置与维护流程
-- 带版本号的 `/sdk/*` Browser SDK 脚本分发
+- 通过 `/sdk/*` 提供版本化 Browser SDK 下载。业务应用首选通过 npm 打包 `@openrum/browser`。使用 `<script>` 时，将对应版本上传到自己的 CDN 或对象存储，或在 `/sdk/*` 前配置 CDN 缓存，以便单机升级或重启时仍能加载脚本。见 [Browser SDK](/zh/docs/sdk/browser/)。
 - Source Map 分片上传中转（每片 8 MiB），由 CI / Vite 插件上传到 API 后写入私有对象存储
 - 面向 ClickHouse 的全部分析查询
 - **发送测试 Event**（拆分模式经 `INGEST_BASE_URL` 转发至 Ingest，单机模式同进程直发），使 API 与 Kafka 可用性保持解耦
