@@ -1,18 +1,24 @@
 ---
 title: Architecture overview
-description: The layered architecture of an OpenRUM Instance — core data flows, component boundaries, single-host unified app container (openrum) vs Kubernetes split topologies, the high-throughput write pipeline, and data store selection.
+description: How OpenRUM fits together — how data flows from the browser into storage, what each of the five service roles does, and how to choose between single-host and Kubernetes deployments.
 appliesTo: Alpha
 ---
 
 import { Aside } from "@astrojs/starlight/components";
 import architectureOverview from "@/assets/diagrams/architecture-overview-en.svg?raw";
 
-An OpenRUM Instance turns browser telemetry into searchable errors, performance metrics, sessions, logs, and alerts. It uses **one container image** that can run in two deployment shapes:
+OpenRUM turns data collected in the browser into searchable errors, performance metrics, sessions, logs, and alerts. The system has five roles — Console, API, Ingest, Consumer, and Worker — backed by PostgreSQL, ClickHouse, Kafka, and Redis.
 
-- **Single-host unified app container (`openrum` / `/app/openrum-server`)** — combines all five application services (Console static server, API, Ingest, Consumer, and Worker) into **one `openrum` container** running a unified `/app/openrum-server` process on port `8080`, alongside PostgreSQL, ClickHouse, Kafka, and Redis on the same host.
-- **Split Kubernetes / Helm services** — runs each role as an independent Deployment (`/app/web`, `/app/api`, `/app/ingest`, `/app/consumer`, `/app/worker`) plus a dedicated `/app/migrate` Job so every tier scales and fails independently.
+Every program ships in **one container image**, which you can deploy in two ways:
 
-Knowing the write path, read path, component boundaries, and store responsibilities makes capacity planning and incident triage straightforward.
+- **Single host**: run the combined `openrum-server` program from the image, and all five roles share one container and one port. This suits most teams.
+- **Split on Kubernetes**: each role starts its own program from the same image and is deployed separately, so each can scale on its own and a failure in one does not take down the others.
+
+Both modes use exactly the same data layout, so you can move smoothly from a single host to a cluster. Where to start:
+
+- To follow one event from upload to query, read [Core data flows](#1-core-data-flows-write-path-vs-read-path).
+- To choose a deployment, read [Two deployment topologies](#3-two-deployment-topologies-and-the-upgrade-path).
+- To investigate missing or delayed data, read [Event pipeline](/docs/self-hosting/event-pipeline/).
 
 ## 1. Core data flows (write path vs read path)
 
