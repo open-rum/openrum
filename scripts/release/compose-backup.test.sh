@@ -219,6 +219,23 @@ confirm_mode_change() {
   [[ -f $work/engine/engine_caddy-config && -f $work/engine/engine_caddy-data ]]
 }
 
+proxy_with_live_overrides() {
+  LABELS="$base,$external,$custom"
+  expected_files "$base" "$external" "$custom"
+  expect_failure 'proxy setting is caddy' backup --proxy caddy
+  before_stop
+  backup --proxy external
+  diff -u <(printf '%s\n' "${base##*/}" "${external##*/}" "${custom##*/}") \
+    <(sed -n 's/^COMPOSE_FILE=//p' "$archive/MANIFEST")
+  grep -Fxq 'compose stop' "$trace"
+  grep -Fxq 'compose up -d --wait' "$trace"
+
+  EXISTING_CONTAINER=live-openrum
+  expect_failure 'proxy setting is caddy' restore --proxy caddy
+  expect_failure 'containers already exist' restore --proxy external
+  grep -Fxq 'compose ps -aq' "$trace"
+}
+
 refuse_ambiguous_inputs() {
   expect_failure 'Usage:' backup --proxy invalid
   expect_failure 'Usage:' bash "$bundle/restore-production.sh" --compose-file
@@ -252,6 +269,8 @@ backup_preflight() {
   before_stop
   KAFKA_VOLUME=engine_kafka-data
   KAFKA_DIR=/tmp/kraft-combined-logs
+  rm "$kafka/meta.properties"
+  rmdir "$kafka/__cluster_metadata-0" "$kafka/rum-events-v1-10"
   expect_failure 'Migrate the backlog' backup
   before_stop
   OFFSETS=""
@@ -260,6 +279,20 @@ backup_preflight() {
   OFFSETS=rum-events-v1:0:21
   backup --allow-ephemeral-kafka >"$work/output" 2>&1
   grep -Fq 'backlog will be lost' "$work/output"
+  checksums
+  grep -Fxq "KAFKA_LOG_DIRS=$KAFKA_DIR" "$archive/MANIFEST"
+  [[ $(tar -tzf "$archive/kafka-data.tgz") == ./ ]]
+  fresh_target
+  restore >"$work/output" 2>&1
+  grep -Fq 'Kafka backlog is missing' "$work/output"
+  [[ -z $(ls -A "$work/restored/kafka-data") && -f $work/restored/postgres-data/sentinel ]]
+
+  # The same empty archive is invalid for a broker that used persistent logs.
+  fresh_target
+  sed -i.bak 's|^KAFKA_LOG_DIRS=.*|KAFKA_LOG_DIRS=/var/lib/kafka/data|' "$archive/MANIFEST"
+  (cd "$archive" && sha256sum MANIFEST ./*.tgz >SHA256SUMS)
+  expect_failure 'missing ./meta.properties' restore
+  [[ -z $(ls -A "$work/engine") ]]
 }
 
 reject_incomplete_archives() {
@@ -333,7 +366,7 @@ protect_restore_target() {
   [[ -z $(ls -A "$work/engine") ]]
 }
 
-for scenario in labels_and_manifest confirm_mode_change refuse_ambiguous_inputs backup_preflight \
+for scenario in labels_and_manifest confirm_mode_change proxy_with_live_overrides refuse_ambiguous_inputs backup_preflight \
   reject_incomplete_archives legacy_restore protect_restore_target; do
   setup_case
   "$scenario"

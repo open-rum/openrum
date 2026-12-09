@@ -25,16 +25,18 @@ resolve_compose() {
   shift
   compose=(docker compose --env-file "$env_file")
   if [[ -n ${COMPOSE_PROJECT_NAME:-} ]]; then compose+=(-p "$COMPOSE_PROJECT_NAME"); fi
-  if [[ ${#files[@]} -eq 0 && -z $mode ]]; then
-    [[ -r $env_file ]] || die "Cannot read $env_file."
-    # Never evaluate shell code from the operator's env file.
-    env_setting=$(grep '^OPENRUM_PROXY=' "$env_file" || [[ $? -eq 1 ]])
-    env_setting=${env_setting%$'\r'}
-    case "$env_setting" in
-      OPENRUM_PROXY=caddy | OPENRUM_PROXY=external) mode=${env_setting#*=} ;;
-      '') ;;
-      *) die "Invalid or ambiguous OPENRUM_PROXY. Specify --proxy or --compose-file." ;;
-    esac
+  if [[ ${#files[@]} -eq 0 ]]; then
+    if [[ -z $mode ]]; then
+      [[ -r $env_file ]] || die "Cannot read $env_file."
+      # Never evaluate shell code from the operator's env file.
+      env_setting=$(grep '^OPENRUM_PROXY=' "$env_file" || [[ $? -eq 1 ]])
+      env_setting=${env_setting%$'\r'}
+      case "$env_setting" in
+        OPENRUM_PROXY=caddy | OPENRUM_PROXY=external) mode=${env_setting#*=} ;;
+        '') ;;
+        *) die "Invalid or ambiguous OPENRUM_PROXY. Specify --proxy or --compose-file." ;;
+      esac
+    fi
     project=$("${compose[@]}" -f "$script_dir/production.compose.yml" config --environment | sed -n 's/^COMPOSE_PROJECT_NAME=//p')
     [[ -n $project ]] || die "Cannot determine the production Compose project."
     labels=$(docker ps --filter "label=com.docker.compose.project=$project" \
@@ -44,7 +46,7 @@ resolve_compose() {
       [[ $labels != *$'\n'* && $labels != ,* && $labels != *, && $labels != *,,* ]] ||
         die "Ambiguous Compose file labels. Specify --compose-file for each file."
       IFS=, read -r -a files <<<"$labels"
-    elif [[ -n $fallback_mode ]] && [[ -z $mode || $mode == "$fallback_mode" ]]; then
+    elif [[ -z $proxy_arg && -n $fallback_mode ]] && [[ -z $mode || $mode == "$fallback_mode" ]]; then
       # A fresh restore target can replay the backup's mode and file order.
       mode=$fallback_mode
       for file in "$@"; do
@@ -138,7 +140,7 @@ if [[ $log_dirs != /var/lib/kafka/data ]]; then
   if [[ $allow_ephemeral == false ]]; then
     die "Kafka log.dirs=$log_dirs. Migrate the backlog to /var/lib/kafka/data before upgrading, or explicitly pass --allow-ephemeral-kafka."
   fi
-  echo "WARNING: Kafka log.dirs=$log_dirs is outside the bundled volume. The live backlog will be lost on restore. Archive validation still applies." >&2
+  echo "WARNING: Kafka log.dirs=$log_dirs is outside the bundled volume. The live backlog will be lost on restore." >&2
 fi
 offsets=$("${kafka[@]}" /opt/kafka/bin/kafka-get-offsets.sh "${bootstrap[@]}" --time latest)
 while IFS= read -r offset; do
@@ -188,12 +190,16 @@ resume_needed=false
 # Consume the entire tar stream so a truncated archive also fails with pipefail.
 (
   cd "$backup_dir"
-  tar -tzf kafka-data.tgz | awk '
-    $0 == "./meta.properties" { meta = 1 }
-    $0 == "./__cluster_metadata-0/" { cluster = 1 }
-    /^\.\/rum-events-v1-[0-9]+\/$/ { partition = 1 }
-    END { exit !(meta && cluster && partition) }
-  ' || die "Invalid kafka-data.tgz: expected ./meta.properties, ./__cluster_metadata-0/ and a ./rum-events-v1-<partition>/ directory."
+  if [[ $log_dirs == /var/lib/kafka/data ]]; then
+    tar -tzf kafka-data.tgz | awk '
+      $0 == "./meta.properties" { meta = 1 }
+      $0 == "./__cluster_metadata-0/" { cluster = 1 }
+      /^\.\/rum-events-v1-[0-9]+\/$/ { partition = 1 }
+      END { exit !(meta && cluster && partition) }
+    ' || die "Invalid kafka-data.tgz: expected ./meta.properties, ./__cluster_metadata-0/ and a ./rum-events-v1-<partition>/ directory."
+  else
+    tar -tzf kafka-data.tgz >/dev/null
+  fi
   sha256sum MANIFEST ./*.tgz >SHA256SUMS
 )
 echo "Backup created at $backup_dir. Encrypt and copy it off-host, together with .env.production."

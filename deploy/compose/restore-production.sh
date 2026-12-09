@@ -24,16 +24,18 @@ resolve_compose() {
   shift
   compose=(docker compose --env-file "$env_file")
   if [[ -n ${COMPOSE_PROJECT_NAME:-} ]]; then compose+=(-p "$COMPOSE_PROJECT_NAME"); fi
-  if [[ ${#files[@]} -eq 0 && -z $mode ]]; then
-    [[ -r $env_file ]] || die "Cannot read $env_file."
-    # Never evaluate shell code from the operator's env file.
-    env_setting=$(grep '^OPENRUM_PROXY=' "$env_file" || [[ $? -eq 1 ]])
-    env_setting=${env_setting%$'\r'}
-    case "$env_setting" in
-      OPENRUM_PROXY=caddy | OPENRUM_PROXY=external) mode=${env_setting#*=} ;;
-      '') ;;
-      *) die "Invalid or ambiguous OPENRUM_PROXY. Specify --proxy or --compose-file." ;;
-    esac
+  if [[ ${#files[@]} -eq 0 ]]; then
+    if [[ -z $mode ]]; then
+      [[ -r $env_file ]] || die "Cannot read $env_file."
+      # Never evaluate shell code from the operator's env file.
+      env_setting=$(grep '^OPENRUM_PROXY=' "$env_file" || [[ $? -eq 1 ]])
+      env_setting=${env_setting%$'\r'}
+      case "$env_setting" in
+        OPENRUM_PROXY=caddy | OPENRUM_PROXY=external) mode=${env_setting#*=} ;;
+        '') ;;
+        *) die "Invalid or ambiguous OPENRUM_PROXY. Specify --proxy or --compose-file." ;;
+      esac
+    fi
     project=$("${compose[@]}" -f "$script_dir/production.compose.yml" config --environment | sed -n 's/^COMPOSE_PROJECT_NAME=//p')
     [[ -n $project ]] || die "Cannot determine the production Compose project."
     labels=$(docker ps --filter "label=com.docker.compose.project=$project" \
@@ -43,7 +45,7 @@ resolve_compose() {
       [[ $labels != *$'\n'* && $labels != ,* && $labels != *, && $labels != *,,* ]] ||
         die "Ambiguous Compose file labels. Specify --compose-file for each file."
       IFS=, read -r -a files <<<"$labels"
-    elif [[ -n $fallback_mode ]] && [[ -z $mode || $mode == "$fallback_mode" ]]; then
+    elif [[ -z $proxy_arg && -n $fallback_mode ]] && [[ -z $mode || $mode == "$fallback_mode" ]]; then
       # A fresh restore target can replay the backup's mode and file order.
       mode=$fallback_mode
       for file in "$@"; do
@@ -120,10 +122,13 @@ require_checksum() {
 
 manifest="$backup_dir/MANIFEST"
 source_mode=""
+source_log_dirs=""
 if [[ -f $manifest ]]; then
   require_checksum MANIFEST
   source_mode=$(sed -n 's/^OPENRUM_PROXY=//p' "$manifest")
   [[ $source_mode == external || $source_mode == caddy ]] || die "Invalid MANIFEST proxy mode."
+  source_log_dirs=$(sed -n 's/^KAFKA_LOG_DIRS=//p' "$manifest")
+  [[ $source_log_dirs != *$'\n'* ]] || die "Ambiguous KAFKA_LOG_DIRS in MANIFEST."
   fallback=("$source_mode")
   while IFS= read -r entry; do
     [[ $entry == COMPOSE_FILE=* ]] || continue
@@ -172,11 +177,11 @@ for name in postgres-data clickhouse-data clickhouse-logs kafka-data redis-data;
 done
 
 has_meta=$(tar -tzf "$backup_dir/kafka-data.tgz" | awk '/^(\.\/)?meta\.properties$/ { found = 1 } END { print found+0 }')
-if [[ $has_meta != 1 ]]; then
+if [[ -n $source_log_dirs && $source_log_dirs != /var/lib/kafka/data ]]; then
+  echo "WARNING: the source broker used ephemeral storage ($source_log_dirs). The live Kafka backlog is missing." >&2
+elif [[ $has_meta != 1 ]]; then
   [[ ! -f $manifest ]] || die "Invalid kafka-data.tgz: MANIFEST backup is missing ./meta.properties."
   echo "WARNING: legacy kafka-data.tgz has no meta.properties. This backup contains no Kafka backlog." >&2
-elif [[ -f $manifest ]] && ! grep -Fxq 'KAFKA_LOG_DIRS=/var/lib/kafka/data' "$manifest"; then
-  echo "WARNING: the source broker used ephemeral storage. The live Kafka backlog is missing." >&2
 fi
 docker pull alpine:3.24 >/dev/null
 
