@@ -1,6 +1,6 @@
 # Publishing an OpenRUM release
 
-The tagged product release publishes an application image, an OCI Helm Chart, a versioned static documentation archive, and finally a GitHub Release. The operator decides when to install the Chart. Netlify deploys the documentation website at `https://openrum.netlify.app` separately from the connected `main` branch.
+The tagged product release publishes an application image, an OCI Helm Chart, a versioned static documentation archive, and finally a GitHub Release. The operator decides when to install the Chart. Netlify deploys the documentation website at `https://openrum.netlify.app` from `main` when a release calls its build hook; see [Public site deploys](#public-site-deploys).
 
 Architecture diagrams are committed SVG assets edited directly. Preview and release workflows build from the committed asset; they do not start a headless browser or rerender the diagram. Browser E2E remains an opt-in job in the standalone CI workflow, not a release gate.
 
@@ -12,7 +12,7 @@ The Chart and release workflow are pinned to `ghcr.io/open-rum`. Before tagging,
 2. Grant Actions package write access, and make the `ghcr.io/open-rum/openrum` and `ghcr.io/open-rum/charts/openrum` packages public before telling readers that they can install anonymously.
 3. Configure the `public-release` GitHub Environment with required reviewers. The workflow names this environment, but GitHub will not require approval unless the repository configures protection rules.
 4. Protect `v*` tags against updates and deletion in repository rulesets; a published tag must keep naming the same commit.
-5. The documentation site is built by Netlify from `main` at `openrum.netlify.app`. Verify the Netlify production deployment separately. The release workflow attaches the tagged documentation archive to the GitHub Release.
+5. The documentation site is built by Netlify from `main` at `openrum.netlify.app` when its build hook is called. Complete the one-time setup in [Public site deploys](#public-site-deploys) and verify the Netlify production deployment after each release. The release workflow attaches the tagged documentation archive to the GitHub Release.
 
 ## Prepare a version
 
@@ -55,7 +55,7 @@ The npm package is independent of the product, but the script an Instance serves
 
 Keep the docs for unreleased features in review until the corresponding artifact is published. The current public docs site shows one current version; the versioned static archive preserves the exact docs built from each tag, but the site does not yet serve archived versions at separate URLs.
 
-Netlify deploys `main`, so merging the preparation PR immediately tells readers to install a Chart and an npm version that do not exist yet. Keep that window short: run the dry runs on the PR branch's head before merging, then push the tags as soon as `main` is green.
+In the default release deploy mode, merging the preparation PR does not change the public site; it is deployed after the product release is published. If the site is switched back to `auto` mode, merging the preparation PR immediately tells readers to install a Chart and an npm version that do not exist yet. Keep that window short: run the dry runs on the PR branch's head before merging, then push the tags as soon as `main` is green.
 
 ### Compatibility between the SDK and an Instance
 
@@ -97,8 +97,9 @@ git push origin v0.1.1
 
 1. Build and publish `ghcr.io/open-rum/openrum:0.1.1` for amd64 and arm64, then inspect the published image.
 2. Push `openrum-0.1.1.tgz` to `oci://ghcr.io/open-rum/charts`, then pull its metadata back.
-3. Attach the static docs archive built from the same commit to the GitHub Release. The current Netlify site deploys from its connected branch, not from this archive.
+3. Attach the static docs archive built from the same commit to the GitHub Release. The Netlify site deploys from `main` through its build hook, not from this archive.
 4. Create the GitHub pre-release with generated notes only after the artifacts have been published.
+5. Call the Netlify build hook through `deploy-site.yml` so the public site deploys `main`. A missing `NETLIFY_BUILD_HOOK_URL` secret prints a notice and does not fail the release.
 
 Do not move or republish a public version tag. If publication fails partway through, inspect which versioned artifacts exist before retrying; use a new patch/prerelease version when their contents might differ. Publishing does not run `helm upgrade` against any cluster.
 
@@ -109,6 +110,25 @@ After the workflow finishes:
 - If a `public-release` reviewer is configured, the publish job waits at **Review deployments** until that person approves it.
 
 The mutable Docker registry cache entry only stores intermediate build layers across release tags. It is not an installable product version and must not be used in Helm values.
+
+## Public site deploys
+
+The public site (`openrum.netlify.app`) deploys only when a product release is published, by default. `scripts/site/netlify-ignore.sh` is the `build.ignore` command in `netlify.toml` and reads the Netlify environment variable `OPENRUM_SITE_DEPLOY_MODE`:
+
+| Mode | Behavior |
+| --- | --- |
+| `release` (default, also when unset) | Netlify skips every Git-triggered build: pushes to `main`, deploy previews and branch deploys. Only build-hook builds run. |
+| `auto` | Netlify builds when a commit touches a site input (the paths listed in the script), as it did before release-only deploys. |
+
+Netlify always runs a build that a build hook triggers. The `deploy-site` job in `release.yml` calls the hook after a product release (`vX.Y.Z`) is published; npm-only tags (`browser-v*`, `sourcemap-v*`, `cli-v*`) do not deploy the site. To publish site changes between releases, run the **Deploy public site** workflow (`deploy-site.yml`) manually. A hook builds the current head of `main`, not the release tag.
+
+One-time setup:
+
+1. In Netlify, open **Site configuration → Build & deploy → Continuous deployment → Build hooks**, add a hook named `GitHub release` for the `main` branch, and copy its URL.
+2. In GitHub, add the URL as the repository secret `NETLIFY_BUILD_HOOK_URL` (**Settings → Secrets and variables → Actions**). Without it, releases still succeed and print a notice instead of deploying the site.
+3. Optional: in Netlify, under **Site configuration → Environment variables**, set `OPENRUM_SITE_DEPLOY_MODE` to `release` (Builds scope) to make the mode visible. Leaving it unset has the same effect.
+
+To switch back to deploying on every site change, set `OPENRUM_SITE_DEPLOY_MODE=auto` in Netlify; no code change is needed. Set it back to `release`, or delete it, to return to release-only deploys. A new value applies to the next build.
 
 ## Publish the browser SDK
 
@@ -172,4 +192,4 @@ helm upgrade --install openrum oci://ghcr.io/open-rum/charts/openrum \
   --wait --timeout 15m
 ```
 
-Before production use, follow the [upgrade](upgrades.md), [backup and restore](backup-restore.md), and public [Kubernetes installation](/docs/self-hosting/kubernetes/) guides. The migration Job runs before application Pods roll, so publishing a package and deploying it are deliberately separate decisions. The live documentation follows the Netlify deployment of `main`.
+Before production use, follow the [upgrade](upgrades.md), [backup and restore](backup-restore.md), and public [Kubernetes installation](/docs/self-hosting/kubernetes/) guides. The migration Job runs before application Pods roll, so publishing a package and deploying it are deliberately separate decisions. The live documentation follows the latest Netlify deployment of `main`, which runs on each product release by default.
