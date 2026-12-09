@@ -53,9 +53,9 @@ On Kubernetes, OpenRUM keeps its data in PostgreSQL, ClickHouse, Kafka and Redis
 
 ## Skipping releases
 
-- Read the release notes of **every** version between yours and the target. They list renamed settings, steps before or after the upgrade, and releases you must not skip.
+- Read the release notes of **every** version between yours and the target. They list renamed settings, steps before or after the upgrade, and releases you must not skip. When you are several versions behind, you can ask your AI agent (such as Claude Code, Cursor or Codex) to read the notes between the two versions on [GitHub Releases](https://github.com/open-rum/openrum/releases) and summarize what needs your attention.
 - A release can name the oldest version it upgrades from directly. On single-host Compose, `upgrade.sh` stops with the release to upgrade to first when yours is older. On Kubernetes, upgrade one release at a time whenever the notes ask for it.
-- Upgrade PostgreSQL, ClickHouse, Kafka or Redis themselves in a separate maintenance window from OpenRUM, so you know which change caused a problem. Supported versions: Kubernetes `>= 1.28`, PostgreSQL `16`, ClickHouse `25.8` (see [ClickHouse topologies](/docs/self-hosting/clickhouse/#topologies-and-managed-clickhouse)), Kafka `4.x` (KRaft) and Redis `7.2`.
+- Upgrade PostgreSQL, ClickHouse, Kafka or Redis themselves in a separate maintenance window from OpenRUM, so you know which change caused a problem. Supported versions: Kubernetes `>= 1.28`, PostgreSQL `16`, ClickHouse `25.8` (see [ClickHouse topologies](/docs/self-hosting/dependencies/#topologies-and-managed-clickhouse)), Kafka `4.x` (KRaft) and Redis `7.2`.
 
 ## When an upgrade fails
 

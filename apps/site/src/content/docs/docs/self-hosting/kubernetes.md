@@ -51,11 +51,11 @@ Keep your environment in its own values file rather than editing the chart. For 
 
 `config.publicBaseURL` can be left empty when `ingress.enabled` is `true` and `ingress.host` is set — the chart automatically derives `https://<ingress.host>`. Set `config.publicBaseURL` explicitly when `ingress.enabled` is `false` or when browsers visit a different external origin. Under `appEnv: production` it must be an absolute HTTPS URL.
 
-ClickHouse topology is controlled by `config.clickhouse.topology` (`auto`, `standalone`, `replicated`, or `shared`) and `config.clickhouse.cluster` (default `openrum_cluster`). Both values are forwarded to the application ConfigMap and the `pre-install,pre-upgrade` migration Job. For ClickHouse Cloud, set `config.clickhouse.topology: shared` (or keep `auto`) and `config.storagePressure.guardEnabled: false` if `system.disks` is restricted; see [ClickHouse topologies](/docs/self-hosting/clickhouse/#topologies-and-managed-clickhouse).
+ClickHouse topology is controlled by `config.clickhouse.topology` (`auto`, `standalone`, `replicated`, or `shared`) and `config.clickhouse.cluster` (default `openrum_cluster`). Both values are forwarded to the application ConfigMap and the `pre-install,pre-upgrade` migration Job. For ClickHouse Cloud, set `config.clickhouse.topology: shared` (or keep `auto`) and `config.storagePressure.guardEnabled: false` if `system.disks` is restricted; see [ClickHouse topologies](/docs/self-hosting/dependencies/#topologies-and-managed-clickhouse).
 
 The ConfigMap also sets `INGEST_BASE_URL` to the in-cluster `ingest` Service (`http://<release>-ingest/ingest`) so `api` relays synthetic Console test events over HTTP without requiring direct Kafka access or a Kafka readiness probe.
 
-Object storage is optional, but it is all-or-nothing: if you set any of `endpoint`, `bucket` or `region` while leaving `provider` empty, every pod exits with `OBJECT_STORAGE_PROVIDER is required when object storage fields are configured`. Set `provider` to `oss` or `s3`, or leave the whole block empty. See [Object storage](/docs/self-hosting/object-storage/).
+Object storage is optional, but it is all-or-nothing: if you set any of `endpoint`, `bucket` or `region` while leaving `provider` empty, every pod exits with `OBJECT_STORAGE_PROVIDER is required when object storage fields are configured`. Set `provider` to `oss` or `s3`, or leave the whole block empty. See [Configure object storage](/docs/self-hosting/object-storage-setup/).
 
 The full annotated list is the [Helm values reference](/docs/reference/helm-values/), generated from `values.yaml`.
 
@@ -147,7 +147,7 @@ The SDK sends events to `https://<host>/ingest`. Prefer bundling `@openrum/brows
 
 Autoscaling is enabled by default for `api` (2–8), `ingest` (3–20) and `web` (2–6), all on 70% CPU except ingest at 65%, scaling up after 30 seconds and down after 300.
 
-`consumer` and `worker` are deliberately not autoscaled. Consumer throughput is bounded by Kafka partitions and ClickHouse insert pressure, so scale it against measured lag rather than CPU — see [Kafka](/docs/self-hosting/kafka/).
+`consumer` and `worker` are deliberately not autoscaled. Consumer throughput is bounded by Kafka partitions and ClickHouse insert pressure, so scale it against measured lag rather than CPU — see [Kafka](/docs/self-hosting/dependencies/#kafka).
 
 `worker` ships one replica because its eight background job loops scale differently. Alert evaluation is leader-elected with `pg_try_advisory_lock`, so only one replica evaluates alert rules at a time and the rest idle on that loop. Queue-backed loops (Source Map mapping, late-upload remapping, expired upload cleanup, retention cleanup, emergency cleanup, project deletion and data purge) coordinate through PostgreSQL and ClickHouse, so adding workers buys job throughput and failover, not faster alert evaluation.
 

@@ -27,7 +27,7 @@ PostgreSQL 是控制面，数据表主要分为六组：
 | 实例运维 | `instance_settings`、`instance_secrets`、`maintenance_jobs`、`emergency_cleanup_jobs`、`project_deletions`、`project_data_purges` |
 | 审计 | `audit_logs`、`instance_audit_logs` |
 
-PostgreSQL 不可用意味着无法登录或修改配置，Ingest 也会失去 Project Key 与设置的来源。已经在 ClickHouse 里的 Event 不受影响。运维与恢复见 [PostgreSQL 运行手册](/zh/docs/self-hosting/postgres/)。
+PostgreSQL 不可用意味着无法登录或修改配置，Ingest 也会失去 Project Key 与设置的来源。已经在 ClickHouse 里的 Event 不受影响。运维与恢复见 [PostgreSQL 运维要点](/zh/docs/self-hosting/dependencies/#postgresql)。
 
 ## ClickHouse
 
@@ -63,21 +63,21 @@ OpenRUM 通过 `CLICKHOUSE_TOPOLOGY`（默认 `auto`）支持三种 ClickHouse �
 3. 否则若服务端支持 `SharedMergeTree`，选用 `shared`；
 4. 否则回退为 `standalone`。
 
-Event 按 Project 保留策略过期，聚合表按各自策略过期，因此原始数据可比图表更早过期。详见[数据生命周期](/zh/docs/self-hosting/data-lifecycle/)与 [ClickHouse 运行手册](/zh/docs/self-hosting/clickhouse/)。
+Event 按 Project 保留策略过期，聚合表按各自策略过期，因此原始数据可比图表更早过期。详见[数据保留](/zh/docs/self-hosting/storage-pressure/)与 [ClickHouse 运维要点](/zh/docs/self-hosting/dependencies/#clickhouse)。
 
 ## Kafka
 
 Ingest 将已接收的 Envelope 写入事件主题（默认 `rum-events-v1`），Consumer 以消费组方式消费。无法处理的条目进入同名加 `.dlq` 的死信主题。单机 Compose 默认为两者各创建 12 个分区。
 
-Kafka 是唯一一个丢失即意味着丢失已接收 Event 的存储，因为 Ingest 已经返回过 `202`。它也是让 Consumer 可以安全滞后的缓冲，保留期必须长于预期的最长 ClickHouse 故障窗口。详见[容量规划](/zh/docs/self-hosting/capacity/)与 [Kafka 运行手册](/zh/docs/self-hosting/kafka/)。
+Kafka 是唯一一个丢失即意味着丢失已接收 Event 的存储，因为 Ingest 已经返回过 `202`。它也是让 Consumer 可以安全滞后的缓冲，保留期必须长于预期的最长 ClickHouse 故障窗口。详见[容量规划](/zh/docs/self-hosting/capacity/)与 [Kafka 运维要点](/zh/docs/self-hosting/dependencies/#kafka)。
 
 ## Redis
 
-Redis 保存可安全丢失的短期状态：[速率限制](/zh/docs/product/rate-limits/)的固定窗口计数器、查询缓存、登录限流、各 Project 最近接入状态，以及可选的 Worker 存活心跳。Redis 不可用时，每个 Ingest 进程会在本地按配置值的一半执行降级限流，而不是失效放行。Redis 无需备份。见 [Redis 运行手册](/zh/docs/self-hosting/redis/)。
+Redis 保存可安全丢失的短期状态：[速率限制](/zh/docs/product/rate-limits/)的固定窗口计数器、查询缓存、登录限流、各 Project 最近接入状态，以及可选的 Worker 存活心跳。Redis 不可用时，每个 Ingest 进程会在本地按配置值的一半执行降级限流，而不是失效放行。Redis 无需备份。见 [Redis 运维要点](/zh/docs/self-hosting/dependencies/#redis)。
 
 ## 对象存储
 
-对象存储是可选的，用于存放各 Release 上传的 Source Map 文件以及用户上传的个人头像，元数据保存在 PostgreSQL 中。未配置时其余功能均正常运行，仅无法上传新的 Source Map 与自定义头像，压缩堆栈帧保持原始状态。请使用阿里云 OSS 或 S3 兼容存储桶（AWS S3、MinIO、Cloudflare R2），并为其单独设置生命周期规则（Artifact 不遵循 Event 保留期）。见[对象存储运行手册](/zh/docs/self-hosting/object-storage/)与[配置对象存储](/zh/docs/self-hosting/object-storage-setup/)。
+对象存储是可选的，用于存放各 Release 上传的 Source Map 文件以及用户上传的个人头像，元数据保存在 PostgreSQL 中。未配置时其余功能均正常运行，仅无法上传新的 Source Map 与自定义头像，压缩堆栈帧保持原始状态。请使用阿里云 OSS 或 S3 兼容存储桶（AWS S3、MinIO、Cloudflare R2），并为其单独设置生命周期规则（Artifact 不遵循 Event 保留期）。见[配置对象存储](/zh/docs/self-hosting/object-storage-setup/)。
 
 ## 备份要覆盖哪些存储
 

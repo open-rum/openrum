@@ -68,4 +68,4 @@ OpenRUM 在[基准测试与方法](/zh/docs/reference/benchmarks/)公布了单�
 | ClickHouse 每事件存储字节 | 取决于实际负载（随 URL、堆栈、属性长度及压缩比变化） | 请以实际保留样本实测 |
 | 每小时流量所需 Kafka 保留量 | 取决于实际负载（按实测 Envelope 字节速率 × 停机缓冲时长估算） | 请以实际流量实测 |
 
-上线前请使用接近生产的输入执行自己的压测，核对[外部依赖](/zh/docs/self-hosting/dependencies/)，并配置[存储压力](/zh/docs/self-hosting/storage-pressure/)中描述的磁盘、inode、填满预测和 Kafka 保留余量保护。
+上线前请使用接近生产的输入执行自己的压测，核对[外部依赖](/zh/docs/self-hosting/dependencies/)，并配置[数据保留与磁盘管理](/zh/docs/self-hosting/storage-pressure/)中描述的磁盘、inode、填满预测和 Kafka 保留余量保护。

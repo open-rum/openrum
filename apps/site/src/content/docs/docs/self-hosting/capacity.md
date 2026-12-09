@@ -67,4 +67,4 @@ OpenRUM publishes single-host synthetic benchmark runs in [Benchmarks and method
 | ClickHouse bytes per stored Event | Workload-dependent (varies with URL/stack/attribute payload and compression) | Measure on your own retention sample |
 | Kafka retention needed per hour of traffic | Workload-dependent (size from measured envelope byte rate × outage buffer) | Measure on your own traffic |
 
-Before exposing a production Instance, run the load harness against your own workload profile, review [External dependencies](/docs/self-hosting/dependencies/), and configure the disk, inode, fill-prediction and Kafka retention-headroom protections described in [Storage pressure](/docs/self-hosting/storage-pressure/).
+Before exposing a production Instance, run the load harness against your own workload profile, review [External dependencies](/docs/self-hosting/dependencies/), and configure the disk, inode, fill-prediction and Kafka retention-headroom protections described in [Data retention and disk management](/docs/self-hosting/storage-pressure/).

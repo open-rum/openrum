@@ -275,6 +275,53 @@ Signature V4, covering Amazon S3, Cloudflare R2, MinIO, Ceph and other S3-compat
 | Maps up to 8 MiB upload, larger ones fail with `OBJECT_STORAGE_UNAVAILABLE` | The credential or provider refuses multipart uploads; the connectivity test shows the multipart warning | Grant write permission for multipart uploads on `<bucket>/*`, and confirm the service implements the S3 or OSS multipart upload API |
 | Upload fails with HTTP `413` | A reverse proxy or Ingress in front of the API rejects bodies smaller than 8 MiB | Raise the proxy body limit (for example Nginx `client_max_body_size 16m` or Ingress `proxy-body-size: "16m"`) |
 
+## Operate and recover
+
+The bucket holds Source Maps
+(`projects/<project-id>/releases/<release-id>/artifacts/<artifact-id>/<artifact-name>`) and uploaded
+profile pictures (`users/<user-id>/avatar/<hash>.png`). PostgreSQL keeps their metadata; Events stay
+in Kafka and ClickHouse. Treat the bucket as private build artifacts and its credentials as secrets.
+
+When the bucket is unreachable, error ingestion continues, but new Releases cannot be symbolicated,
+profile pictures cannot be uploaded (existing ones show initials until storage returns), and
+Project deletion cleanup may be delayed. Watch provider API errors and latency, Source Map upload
+failures and growth in unmapped stack frames.
+
+### Rotate credentials
+
+Console-managed rotation requires the Instance Owner to have re-authenticated within the last five
+minutes. A failed probe or database write leaves the live client unchanged; after a successful
+encrypted write, replicas switch to the new client and the previous plaintext credentials are not
+kept as a rollback value. Set `OPENRUM_MASTER_KEY_ID` on both API and Worker when you rotate the
+envelope key itself.
+
+### During an outage
+
+<Steps>
+
+1. Record the region, bucket, endpoint, affected object prefix, provider incident, Worker errors,
+   credential expiry and recent policy changes. Never log access keys or secrets.
+2. If repeated requests amplify the outage, pause Source Map retries. Keep error ingestion running
+   and treat symbolication as delayed.
+3. Restore endpoint, DNS, IAM or KMS access with the cloud owner. Confirm that `oss` is selected for
+   Alibaba's native API and `s3` for AWS Signature V4 services.
+4. Upload a canary object under a unique key such as
+   `runbook-canary/<incident-id>/<uuid>.txt`, record its SHA-256, read it back through the Worker
+   path, then delete only that exact key.
+5. Resume Workers gradually and check that one known minified stack resolves to the expected source.
+   Events whose map could not be read are retried on a later pass; re-running the CI upload for an
+   affected Release is safe, because identical files are skipped and a newly ready Artifact remaps
+   unmapped errors from the last 7 days.
+
+</Steps>
+
+<Aside type="caution" title="Do not trade safety for recovery">
+  Never make the bucket public, disable encryption or versioning, overwrite immutable Release
+  objects, bulk-delete prefixes or change the production lifecycle rules to restore service.
+  Escalate on suspected key exposure, unexpected deletion or overwrite, checksum mismatch, regional
+  loss, or when the 24-hour deletion commitment is at risk.
+</Aside>
+
 ## Next steps
 
 <CardGrid>
@@ -284,8 +331,8 @@ Signature V4, covering Amazon S3, Cloudflare R2, MinIO, Ceph and other S3-compat
     href="/docs/sdk/source-maps/"
   />
   <LinkCard
-    title="Object storage runbook"
-    description="Incident response, canary verification, key rotation and recovery procedures for operators."
-    href="/docs/self-hosting/object-storage/"
+    title="Backup and restore"
+    description="Back up the bucket together with PostgreSQL and ClickHouse as one recovery set."
+    href="/docs/self-hosting/backup-restore/"
   />
 </CardGrid>

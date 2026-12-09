@@ -41,7 +41,7 @@ helm template openrum oci://ghcr.io/open-rum/charts/openrum \
 | --- | --- | --- | --- |
 | **外部登录方式**（Google、GitHub、飞书 / Lark、钉钉、企业微信、多 OIDC、LDAP） | 仅本地邮箱 + 密码（始终保留） | 初始化向导第 3 步或 **系统设置 → 认证与访问**（依赖 `OPENRUM_MASTER_KEY`），**或**在下方通过 `config.auth.*` + `openrum-runtime` 声明式预配置并锁定 | [控制台认证](/zh/docs/self-hosting/authentication/) |
 | **开放注册** | 关闭（仅受邀加入并由管理员审批） | 初始化向导第 3 步或 **系统设置 → 认证与访问**（仅 Instance Owner 可改；邮箱注册需先配置 SMTP），**或**在下方通过 `config.auth.allowSignup` 锁定 | [成员与账号](/zh/docs/product/members-and-accounts/) |
-| **数据保存天数** | 原始事件 `14` 天（`1`–`90`）、聚合指标 `90` 天（`1`–`730`）、Source Map `0`（跟随 Release） | 初始化向导第 4 步或 **系统设置 → 数据生命周期**（各项目可在 **项目设置 → 数据管理** 覆盖原始事件保留天数；无对应 Helm values） | [数据生命周期](/zh/docs/self-hosting/data-lifecycle/) |
+| **数据保存天数** | 原始事件 `14` 天（`1`–`90`）、聚合指标 `90` 天（`1`–`730`）、Source Map `0`（跟随 Release） | 初始化向导第 4 步或 **系统设置 → 数据生命周期**（各项目可在 **项目设置 → 数据管理** 覆盖原始事件保留天数；无对应 Helm values） | [数据保留](/zh/docs/self-hosting/storage-pressure/) |
 | **SMTP 邮件** | 未配置 | 初始化向导第 1 步或 **系统设置 → 邮件服务**（依赖 `OPENRUM_MASTER_KEY`），**或**在下方通过 `config.smtp` + `SMTP_PASSWORD` 锁定 | [邮件服务](/zh/docs/self-hosting/email/) |
 | **对象存储**（OSS / S3 / MinIO / R2） | 未配置 | 初始化向导第 2 步或 **系统设置 → 对象存储**（依赖 `OPENRUM_MASTER_KEY`），**或**在下方通过 `config.objectStorage` + Secret / IAM 角色锁定 | [配置对象存储](/zh/docs/self-hosting/object-storage-setup/) |
 

@@ -36,7 +36,7 @@ The browser first sends an `OPTIONS` preflight. A preflight with a valid `Origin
 
 A success means **Kafka has the Events**, not that they are queryable. See [Event pipeline](/docs/self-hosting/event-pipeline/).
 
-**Storage pressure.** A `202` with `accepted: 0` and the header `X-OpenRUM-Storage-Pressure: hard-stop` means the Instance is refusing to store data because ClickHouse reached its hard-stop threshold. It is deliberately a success so browsers drain their queues instead of retrying. See [Storage pressure](/docs/self-hosting/storage-pressure/).
+**Storage pressure.** A `202` with `accepted: 0` and the header `X-OpenRUM-Storage-Pressure: hard-stop` means the Instance is refusing to store data because ClickHouse reached its hard-stop threshold. It is deliberately a success so browsers drain their queues instead of retrying. See [Data retention and disk management](/docs/self-hosting/storage-pressure/).
 
 ## Error responses
 
@@ -100,5 +100,5 @@ If a single Event is too large to fit in a request on its own, the SDK drops it 
 | `400` `ENVIRONMENT_MISMATCH` | The `environment` option against the Environments registered for the Project |
 | `413` | Very large attributes, breadcrumbs or stack traces; reduce what you send |
 | Repeated `429` | `X-OpenRUM-RateLimit-Scope` first, then [Rate limits](/docs/product/rate-limits/) |
-| `503` | Kafka health; see the [Kafka runbook](/docs/self-hosting/kafka/) |
+| `503` | Kafka health; see [Kafka operations](/docs/self-hosting/dependencies/#kafka) |
 | `202` but nothing in the Console | [Event pipeline](/docs/self-hosting/event-pipeline/), starting with Consumer lag and filters |

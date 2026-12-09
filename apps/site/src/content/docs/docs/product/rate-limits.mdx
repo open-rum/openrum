@@ -62,7 +62,7 @@ X-OpenRUM-RateLimit-Limit: 5000
 
 When Redis is healthy, all Ingest replicas share fixed one-second counters. If Redis becomes unavailable, each Ingest replica falls back to a local counter at **half** the configured limit so individual processes remain protected—though the cluster-wide ceiling is no longer exact and scales with replica count.
 
-Treat Redis unavailability as degraded enforcement and follow the [Redis runbook](/docs/self-hosting/redis/) to restore shared counting.
+Treat Redis unavailability as degraded enforcement and follow the [Redis operating notes](/docs/self-hosting/dependencies/#redis) to restore shared counting.
 
 ## Size a Project limit
 
@@ -119,8 +119,8 @@ For example, `24,000` peak Events/second averaging `8` Events/request needs `3,0
     href="/docs/self-hosting/capacity/"
   />
   <LinkCard
-    title="Redis runbook"
+    title="Redis operations"
     description="Recover shared rate-limit counters when Redis is degraded."
-    href="/docs/self-hosting/redis/"
+    href="/docs/self-hosting/dependencies/#redis"
   />
 </CardGrid>

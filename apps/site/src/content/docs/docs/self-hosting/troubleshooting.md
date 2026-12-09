@@ -1,50 +1,91 @@
 ---
 title: Troubleshooting
-description: Diagnose local startup, missing Events, login and Source Map problems.
+description: Diagnose production startup, sign-in, missing Events, Source Map and ClickHouse problems, then local development issues.
 appliesTo: Alpha
 ---
 
-## Local stack will not become ready
+This page starts with production problems. Each check shows the single-host Docker command and
+the Kubernetes command. On a single host, run the commands from the deployment directory with
+the `compose` function from [Production Docker operations](/docs/self-hosting/docker-operations/);
+`openrum` is one container that serves the API, Ingest, Consumer and Worker. On Kubernetes, the
+examples assume the `openrum` namespace; each service is its own Deployment, labelled
+`app.kubernetes.io/component` = `api`, `ingest`, `consumer`, `worker` or `web`. Local development
+problems are [at the end](#local-development).
 
-1. Confirm Docker and Compose v2 are available and host ports are free: `4173` (`CONSOLE_PORT`), `8080` (`OPENRUM_PORT`), `5433`, `8123`, `9000`, `9092`, `6379`.
-2. From the repository root, inspect service status and logs:
+## Services do not become ready
 
-```sh
-pnpm openrum status
-pnpm openrum logs openrum
-pnpm openrum logs web
-```
-
-3. Override conflicting ports in `deploy/compose/.env`.
-4. Delete the local databases only when you intend to wipe local data:
+**Single-host Docker**
 
 ```sh
-pnpm openrum reset
+compose ps -a
+compose logs --tail=200 openrum
+curl -sS https://<your-domain>/health/ready
 ```
 
-## Console loads but login fails
+`postgres`, `clickhouse`, `kafka`, `redis` and `openrum` should be `Up (healthy)` and `kafka-init`
+`Exited (0)`. `openrum` applies database migrations when it starts; a failed migration or an
+unreachable PostgreSQL, ClickHouse, Kafka or Redis appears near the top of its log, and the
+container keeps restarting until it is fixed.
 
-- Use exactly `http://127.0.0.1:4173`, matching `PUBLIC_BASE_URL`.
-- Confirm backend readiness directly against `http://127.0.0.1:8080/health/ready` (`http://127.0.0.1:4173/health/ready` only checks the Web Nginx container in `up` mode, not `openrum` or its databases):
-  - Both modes (`pnpm openrum dev` and `pnpm openrum up`): `curl --fail http://127.0.0.1:8080/health/ready`
-  - Inside the Compose container (`pnpm openrum up`): `docker compose -f deploy/compose/docker-compose.yml exec openrum wget -qO- http://127.0.0.1:8080/health/ready`
-- Confirm you completed first-time owner registration on `/setup`; OpenRUM does not pre-seed default credentials.
+**Kubernetes**
+
+```sh
+kubectl -n openrum get pods
+kubectl -n openrum logs -l app.kubernetes.io/component=migration --tail=-1
+kubectl -n openrum logs -l app.kubernetes.io/component=api --tail=200
+kubectl -n openrum describe pod <pod-name>
+```
+
+The migration Job runs as a Helm pre-install and pre-upgrade hook, before the Deployments roll out. When it fails, fix the cause it logs and run
+the `helm upgrade` again. Pods that start but never become ready fail their `/health/ready` probe,
+which checks the databases the service needs; `describe pod` shows the probe failures. See
+[Kubernetes](/docs/self-hosting/kubernetes/).
+
+In both cases, `/health/ready` returns `200` only when the service can reach its dependencies.
+Check credentials and network access to the managed services before restarting anything.
+
+## Console opens but sign-in fails
+
+- **`PUBLIC_BASE_URL`** must be the exact `https://` origin people type in the browser, including a
+  non-standard port. Services refuse to start in production with an `http://` value.
+- **Proxy headers:** every proxy layer must keep the browser's `Origin`, `Host` and `Cookie` headers.
+  Same-origin CSRF compares `Origin` with `PUBLIC_BASE_URL`, so a rewritten host makes every write
+  fail. See [Reverse proxy](/docs/self-hosting/reverse-proxy/).
+- **HTTPS cookies:** in production the session cookie is `Secure`, so the browser only sends it over
+  HTTPS. Terminate TLS at your proxy or CDN; with Cloudflare, use **Full (strict)**, not
+  **Flexible**.
+- **First sign-in:** OpenRUM has no default account. Open `https://<your-domain>/setup` to create
+  the first Instance Owner; after that, `/setup` only serves the Console.
+- **External sign-in:** the callback registered with the provider must be
+  `PUBLIC_BASE_URL` followed by `/api/v1/auth/providers/<provider>/callback`. A mismatch fails at
+  the provider's redirect. See [Sign-in setup](/docs/getting-started/sign-in/).
 
 ## Events do not appear
 
-1. Confirm the Browser SDK `dsn` and the Project's allowed Origin.
-2. Check ingest logs and Origin allowlist for the Project key.
-3. Confirm Kafka, Consumer and ClickHouse are healthy.
-4. Open **Events** with a wide time range, then inspect **Sessions** for the same `session_id`.
+Follow the Event's path from the browser to ClickHouse and stop at the first broken step:
 
-## Investigation path incomplete
+1. **SDK:** the `dsn` in `init()` belongs to the Project, and the browser's network panel shows
+   `POST /ingest/v1/envelope` succeeding.
+2. **Origin:** the page's origin is in the Project's allowed origins. A `401` or `403` from Ingest
+   stops the SDK for the rest of the page without logging; see
+   [A rejected DSN disables the page](/docs/sdk/browser/#a-rejected-dsn-disables-the-page).
+3. **Ingest:** look for rejections in `compose logs openrum` or
+   `kubectl -n openrum logs -l app.kubernetes.io/component=ingest`.
+4. **Kafka and Consumer:** Consumer lag should stay near zero. On a single host, run
+   `compose exec -T kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server kafka:19092 --group openrum-consumer-v1 --describe`;
+   on Kubernetes, check the Consumer logs and your Kafka provider's lag for `openrum-consumer-v1`.
+5. **ClickHouse:** a storage-pressure banner means Events are being sampled or dropped; see
+   [ClickHouse capacity and storage pressure](#clickhouse-capacity-and-storage-pressure).
+6. **Console:** open **Events** with a wide time range, then **Sessions** for the same `session_id`.
 
-| Symptom                         | Likely cause                                                    | Next step                                               |
-| ------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------- |
-| Behavior charts empty           | No events ingested yet, or ClickHouse unhealthy                 | Send traffic from the example app or local test-data generator, then check Consumer/ClickHouse |
-| Session without errors          | Selected Session has no error Events                            | Filter Sessions that contain errors                     |
-| Issue missing Source Map frames | Object storage not configured, or no Artifact matches the frame | See [Source Map upload fails](#source-map-upload-fails) |
-| API panel empty                 | No fetch/XHR captured or sampling disabled                      | Trigger traffic from the React example                  |
+### Investigation path incomplete
+
+| Symptom                         | Likely cause                                                    | Next step                                                                                      |
+| ------------------------------- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Behavior charts empty           | No Events ingested yet, or ClickHouse unhealthy                 | Send traffic from the example app or the test-data generator, then check Consumer/ClickHouse |
+| Session without errors          | Selected Session has no error Events                            | Filter Sessions that contain errors                                                            |
+| Issue missing Source Map frames | Object storage not configured, or no Artifact matches the frame | See [Source Map upload fails](#source-map-upload-fails)                                        |
+| API panel empty                 | No fetch/XHR captured or sampling disabled                      | Trigger traffic from the React example                                                         |
 
 ## Source Map upload fails
 
@@ -55,7 +96,7 @@ The plugin and CLI print a line per failed file with the API error code and a Re
 | Code                                  | Meaning                                                                                                                                                                 | What to do                                                                                                                                                                                                                                                          |
 | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `OBJECT_STORAGE_NOT_CONFIGURED` (503) | No object storage is configured on the Instance. The plugin stops uploading the remaining files.                                                                        | An Instance administrator configures OSS or S3 through environment variables or **System Settings → Object storage**; see [Configure object storage](/docs/self-hosting/object-storage-setup/).                                                                 |
-| `OBJECT_STORAGE_UNAVAILABLE` (503)    | Storage is configured but the live client cannot use it: wrong credentials, a deleted Bucket, a network or DNS failure, or a provider outage. The plugin retries twice. | Check API logs and the provider status. Console-managed settings reach every API and Worker replica within about 30 seconds, so wait that long after a change before retrying. Follow the [Object storage runbook](/docs/self-hosting/object-storage/) for outages. |
+| `OBJECT_STORAGE_UNAVAILABLE` (503)    | Storage is configured but the live client cannot use it: wrong credentials, a deleted Bucket, a network or DNS failure, or a provider outage. The plugin retries twice. | Check API logs and the provider status. Console-managed settings reach every API and Worker replica within about 30 seconds, so wait that long after a change before retrying. Follow [Operate and recover](/docs/self-hosting/object-storage-setup/#operate-and-recover) for outages. |
 | `ARTIFACT_TOO_LARGE` (400)            | A map is larger than 64 MiB. The plugin rejects such files before upload.                                                                                               | Split the bundle, for example with `build.rollupOptions.output.manualChunks`, so each map is smaller.                                                                                                                                                               |
 | `ARTIFACT_EXISTS` (409)               | The Release already has a ready map with that name but different contents, usually because a changed build reused the Release version.                                  | Give the changed build a new Release. To overwrite deliberately, set `replace: true` or pass `--replace`. Identical re-uploads are skipped and never raise this error.                                                                                              |
 | `ARTIFACT_MISMATCH` (422)             | The uploaded bytes did not match the declared size or SHA-256, for example because a proxy altered the body or an upload was truncated, or an unfinished upload was already cleaned up. The map is marked failed and is never used for symbolication. | Run the upload again. If it repeats, check reverse proxies between the CI runner and the OpenRUM API. When the credential has no `DeleteObject` permission, a completed object that failed verification stays in the Bucket and its key is logged by the API. |
@@ -75,18 +116,43 @@ Open the error from **Issues**. Each unmapped frame shows a reason:
 
 Errors from the last 7 days are remapped automatically once a missing Artifact becomes ready, so a fixed upload also fixes recent Events.
 
-## Production runtime issues
+## ClickHouse capacity and storage pressure
 
-| Symptom | Likely cause | Next step |
-| --- | --- | --- |
-| Single-host Docker `openrum` fails to become healthy | Startup migration failed, or PostgreSQL / ClickHouse / Kafka / Redis is unreachable | Check `docker compose --env-file deploy/compose/.env.production -f deploy/compose/production.compose.yml logs --tail=100 openrum` and `curl -sS https://<domain>/health/ready` |
-| **Performance** or **Sessions** history before an upgrade is empty while new traffic appears | A release added new ClickHouse materialized views (`performance_metrics_1m` / `session_metrics_1h`), which capture only post-migration inserts | Confirm migration status, then backfill historical windows in bounded slices; see [Upgrades](/docs/self-hosting/upgrades/#materialized-view-migrations-and-historical-backfill) |
-| Queries fail with ClickHouse `MEMORY_LIMIT_EXCEEDED` (`code 241`) | Uncapped mark/index caches, verbose `system.*_log` tables, or expensive raw-table scans during concurrent ingest | Apply the ClickHouse memory guardrails and inspect `system.query_log`; see [ClickHouse runbook](/docs/self-hosting/clickhouse/#memory-pressure-and-slow-query-diagnostics) |
-| Console banner reports emergency sampling or ingest hard stop | ClickHouse free disk space fell below the configured warning/critical/hard-stop ratio | Expand the ClickHouse volume or run previewed emergency cleanup; see [Storage pressure](/docs/self-hosting/storage-pressure/) |
+| Symptom                                                                                        | Likely cause                                                                                                                                        | Next step                                                                                                                                                                                                    |
+| ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Queries fail with ClickHouse `MEMORY_LIMIT_EXCEEDED` (`code 241`)                              | Uncapped mark/index caches, verbose `system.*_log` tables, or expensive raw-table scans during concurrent ingest                                    | Apply the ClickHouse memory guardrails and inspect `system.query_log`; see [ClickHouse operations](/docs/self-hosting/dependencies/#memory-pressure-and-slow-query-diagnostics)                              |
+| **Performance** or **Sessions** history before an upgrade is empty while new traffic appears   | A release added ClickHouse materialized views (`performance_metrics_1m` / `session_metrics_1h`), which capture only inserts after the migration | Confirm migration status, then backfill historical windows in bounded slices; see [Upgrades](/docs/self-hosting/upgrades/#materialized-view-migrations-and-historical-backfill)                              |
+| Console banner reports emergency sampling                                                      | ClickHouse disk usage passed 90%, so SDK sampling is capped                                                                                         | Expand the ClickHouse volume or run the previewed emergency cleanup; sampling returns to normal below 90%. See [Data retention and disk management](/docs/self-hosting/storage-pressure/)                   |
+| Console banner reports an Ingest hard stop                                                     | ClickHouse disk usage passed 95%; Ingest accepts and drops Events to avoid a retry storm                                                            | An Instance Owner selects **Clean up old data** in the banner, or expands storage. Never delete database files, Kafka topics or Docker volumes to free space                                                 |
+| Instance overview shows capacity as unknown                                                    | The ClickHouse account cannot read `system.disks`                                                                                                   | Grant read access to `system.disks`; until then the guard cannot protect the disk                                                                                                                           |
+
+## Local development
+
+These checks apply to the development stack started with `pnpm openrum` from the repository root.
+
+1. Confirm Docker and Compose v2 are available and these host ports are free: `4173` (`CONSOLE_PORT`), `8080` (`OPENRUM_PORT`), `5433`, `8123`, `9000`, `9092`, `6379`. Override conflicting ports in `deploy/compose/.env`.
+2. Inspect service status and logs:
+
+   ```sh
+   pnpm openrum status
+   pnpm openrum logs openrum
+   pnpm openrum logs web
+   ```
+
+3. Open the Console at exactly `http://127.0.0.1:4173`, matching `PUBLIC_BASE_URL`.
+4. Check backend readiness at `http://127.0.0.1:8080/health/ready`. In `up` mode, `http://127.0.0.1:4173/health/ready` only checks the Web Nginx container, not `openrum` or its databases:
+   - Both modes (`pnpm openrum dev` and `pnpm openrum up`): `curl --fail http://127.0.0.1:8080/health/ready`
+   - Inside the Compose container (`pnpm openrum up`): `docker compose -f deploy/compose/docker-compose.yml exec openrum wget -qO- http://127.0.0.1:8080/health/ready`
+5. Complete first-time owner registration on `/setup`; the local stack has no default credentials.
+6. Delete the local databases only when you intend to wipe local data:
+
+   ```sh
+   pnpm openrum reset
+   ```
 
 ## Still stuck
 
 - [Capacity planning](/docs/self-hosting/capacity/)
-- Dependency runbooks under **Operations**
+- [External dependencies and database operations](/docs/self-hosting/dependencies/)
 - [Threat model](/docs/self-hosting/security/threat-model/) before exposing an Instance publicly
-- Open a repository Issue with Compose status, Request IDs and redacted logs
+- Open a repository Issue with Compose or Pod status, Request IDs and redacted logs

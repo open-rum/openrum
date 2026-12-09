@@ -62,7 +62,7 @@ Helm Chart 部署五个 OpenRUM 应用服务、数据库迁移任务，默认还
    请数据库负责人为 OpenRUM 创建独立数据库和账号。PostgreSQL、ClickHouse 账号需要能执行首次迁移中的建表及后续迁移。
 
    <Aside type="note" title="按实际环境选择 ClickHouse 拓扑">
-     OpenRUM 通过 `config.clickhouse.topology`（默认 `auto`）支持三种 ClickHouse 布局：`standalone`（单节点，无需 Keeper）、`shared`（ClickHouse Cloud 等托管共享存储）与 `replicated`（带 Keeper/ZooKeeper 与 shard/replica 宏的多节点 `ON CLUSTER <config.clickhouse.cluster>`）。接入 ClickHouse Cloud 时可设为 `shared`（或保留 `auto`），若限制访问 `system.disks` 请关闭 `config.storagePressure.guardEnabled`。详见[ClickHouse 拓扑模式](/zh/docs/self-hosting/clickhouse/#拓扑模式与云托管-clickhouse)。
+     OpenRUM 通过 `config.clickhouse.topology`（默认 `auto`）支持三种 ClickHouse 布局：`standalone`（单节点，无需 Keeper）、`shared`（ClickHouse Cloud 等托管共享存储）与 `replicated`（带 Keeper/ZooKeeper 与 shard/replica 宏的多节点 `ON CLUSTER <config.clickhouse.cluster>`）。接入 ClickHouse Cloud 时可设为 `shared`（或保留 `auto`），若限制访问 `system.disks` 请关闭 `config.storagePressure.guardEnabled`。详见[ClickHouse 拓扑模式](/zh/docs/self-hosting/dependencies/#拓扑模式与云托管-clickhouse)。
    </Aside>
 
    **完成标志：** 两个数据库都能从集群连接，且与所选 ClickHouse 拓扑匹配。

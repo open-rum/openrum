@@ -37,7 +37,7 @@ SDK 一次 `POST` 发送一个批次，称为 Envelope，包含 1 到 100 个 Ev
 <Aside type="note" title="为什么磁盘满了反而返回 202">
   ClickHouse 达到硬停止阈值时，Ingest 仍会接收请求但丢弃 Event，并设置
   `X-OpenRUM-Storage-Pressure: hard-stop`。如果返回 `429` 或 `503`，每个浏览器都会重试，
-  磁盘写满就会演变成重试风暴。见[存储压力](/zh/docs/self-hosting/storage-pressure/)。
+  磁盘写满就会演变成重试风暴。见[数据保留与磁盘管理](/zh/docs/self-hosting/storage-pressure/)。
 </Aside>
 
 ## 后一半：Consumer

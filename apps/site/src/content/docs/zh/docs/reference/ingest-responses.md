@@ -36,7 +36,7 @@ Browser SDK 把批次发送到 Ingest 端点 `POST /ingest/v1/envelope`。本页
 
 成功只表示 **Kafka 已经拿到这些 Event**，不代表它们已经可查询。见[事件链路](/zh/docs/self-hosting/event-pipeline/)。
 
-**存储压力。** 带有 `X-OpenRUM-Storage-Pressure: hard-stop` 头、`accepted` 为 `0` 的 `202`，表示 ClickHouse 已达到硬停止阈值，Instance 拒绝存储数据。它被有意设计成成功响应，这样浏览器会清空队列而不是不断重试。见[存储压力](/zh/docs/self-hosting/storage-pressure/)。
+**存储压力。** 带有 `X-OpenRUM-Storage-Pressure: hard-stop` 头、`accepted` 为 `0` 的 `202`，表示 ClickHouse 已达到硬停止阈值，Instance 拒绝存储数据。它被有意设计成成功响应，这样浏览器会清空队列而不是不断重试。见[数据保留与磁盘管理](/zh/docs/self-hosting/storage-pressure/)。
 
 ## 错误响应
 
@@ -100,5 +100,5 @@ Browser SDK 把批次发送到 Ingest 端点 `POST /ingest/v1/envelope`。本页
 | `400` `ENVIRONMENT_MISMATCH` | SDK 的 `environment` 选项与 Project 已注册的 Environment 是否一致 |
 | `413` | 属性、面包屑或堆栈是否过大，减少发送的内容 |
 | 反复出现 `429` | 先看 `X-OpenRUM-RateLimit-Scope`，再看[速率限制](/zh/docs/product/rate-limits/) |
-| `503` | Kafka 的健康状况，见 [Kafka 运行手册](/zh/docs/self-hosting/kafka/) |
+| `503` | Kafka 的健康状况，见 [Kafka 运维要点](/zh/docs/self-hosting/dependencies/#kafka) |
 | 返回 `202` 但 Console 里什么都没有 | [事件链路](/zh/docs/self-hosting/event-pipeline/)，先看 Consumer 积压和过滤规则 |

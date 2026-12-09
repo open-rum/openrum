@@ -72,8 +72,8 @@ The Worker runs eight background job loops that should not block online requests
 | Late Source Map remapping | Remaps unmapped errors from the past 7 days when a Release's Source Maps are uploaded after the errors arrived |
 | Expired upload cleanup | Sweeps unfinished or failed Source Map uploads older than 24 hours and aborts orphaned multipart uploads |
 | Alert evaluation | Leader-elected scheduler that evaluates alert rules and delivers notifications to channels |
-| Retention cleanup | Applies [data lifecycle](/docs/self-hosting/data-lifecycle/) policy and previewed maintenance jobs |
-| Emergency cleanup | Runs the guided partition-drop recovery described in [Storage pressure](/docs/self-hosting/storage-pressure/) |
+| Retention cleanup | Applies [data retention](/docs/self-hosting/storage-pressure/) policy and previewed maintenance jobs |
+| Emergency cleanup | Runs the guided partition-drop recovery described in [Data retention and disk management](/docs/self-hosting/storage-pressure/) |
 | Project deletion | Permanently deletes a Project's events, artifacts, and control-plane records after deletion is confirmed |
 | Project data purge | Purges stored events for an active Project while keeping the Project and its configuration intact |
 

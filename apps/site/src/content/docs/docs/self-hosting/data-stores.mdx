@@ -27,7 +27,7 @@ PostgreSQL is the control plane. Its tables fall into six groups:
 | Instance operations | `instance_settings`, `instance_secrets`, `maintenance_jobs`, `emergency_cleanup_jobs`, `project_deletions`, `project_data_purges` |
 | Audit | `audit_logs`, `instance_audit_logs` |
 
-Losing PostgreSQL means nobody can sign in or change configuration, and Ingest loses the source of its Project keys and settings. Events already in ClickHouse are untouched. See the [PostgreSQL runbook](/docs/self-hosting/postgres/).
+Losing PostgreSQL means nobody can sign in or change configuration, and Ingest loses the source of its Project keys and settings. Events already in ClickHouse are untouched. See [PostgreSQL operations](/docs/self-hosting/dependencies/#postgresql).
 
 ## ClickHouse
 
@@ -63,21 +63,21 @@ With `CLICKHOUSE_TOPOLOGY=auto`:
 3. Otherwise, if the server advertises `SharedMergeTree`, OpenRUM selects `shared`.
 4. Otherwise, OpenRUM selects `standalone`.
 
-Events expire by the Project's retention policy, and aggregates by their own, so raw data can be shorter-lived than the charts built from it. See [Data lifecycle](/docs/self-hosting/data-lifecycle/) and the [ClickHouse runbook](/docs/self-hosting/clickhouse/).
+Events expire by the Project's retention policy, and aggregates by their own, so raw data can be shorter-lived than the charts built from it. See [Data retention](/docs/self-hosting/storage-pressure/) and [ClickHouse operations](/docs/self-hosting/dependencies/#clickhouse).
 
 ## Kafka
 
 Ingest writes accepted Envelopes to the event topic (`rum-events-v1` by default), and the Consumer reads them as a consumer group. Failed items go to a second topic with the same name plus `.dlq`. Single-host Compose creates both with 12 partitions.
 
-Kafka is the one store where loss means losing accepted Events, because Ingest has already answered `202`. It is also the buffer that lets the Consumer fall behind safely, so its retention must outlast your longest expected ClickHouse outage. See [Capacity planning](/docs/self-hosting/capacity/) and the [Kafka runbook](/docs/self-hosting/kafka/).
+Kafka is the one store where loss means losing accepted Events, because Ingest has already answered `202`. It is also the buffer that lets the Consumer fall behind safely, so its retention must outlast your longest expected ClickHouse outage. See [Capacity planning](/docs/self-hosting/capacity/) and [Kafka operations](/docs/self-hosting/dependencies/#kafka).
 
 ## Redis
 
-Redis holds short-lived state that is safe to lose: fixed-window counters behind [rate limits](/docs/product/rate-limits/), query caches, sign-in throttling, each Project's last-seen SDK status, and the optional Worker heartbeat. When Redis is unavailable, each Ingest process enforces half the configured limit locally so rate limiting degrades rather than failing open. Nothing in Redis needs a backup. See the [Redis runbook](/docs/self-hosting/redis/).
+Redis holds short-lived state that is safe to lose: fixed-window counters behind [rate limits](/docs/product/rate-limits/), query caches, sign-in throttling, each Project's last-seen SDK status, and the optional Worker heartbeat. When Redis is unavailable, each Ingest process enforces half the configured limit locally so rate limiting degrades rather than failing open. Nothing in Redis needs a backup. See [Redis operations](/docs/self-hosting/dependencies/#redis).
 
 ## Object storage
 
-Object storage is optional. It holds the Source Map files uploaded for each Release and uploaded user profile avatars; PostgreSQL keeps their metadata. Without it, every other feature works, but new Source Maps and user avatars cannot be uploaded and minified stack frames stay unmapped. Use an Alibaba Cloud OSS or S3-compatible bucket (AWS S3, MinIO, Cloudflare R2) with its own lifecycle rules, because artifacts do not follow Event retention. See the [object storage runbook](/docs/self-hosting/object-storage/) and [Configure object storage](/docs/self-hosting/object-storage-setup/).
+Object storage is optional. It holds the Source Map files uploaded for each Release and uploaded user profile avatars; PostgreSQL keeps their metadata. Without it, every other feature works, but new Source Maps and user avatars cannot be uploaded and minified stack frames stay unmapped. Use an Alibaba Cloud OSS or S3-compatible bucket (AWS S3, MinIO, Cloudflare R2) with its own lifecycle rules, because artifacts do not follow Event retention. See [Configure object storage](/docs/self-hosting/object-storage-setup/).
 
 ## Which stores a backup must cover
 

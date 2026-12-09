@@ -72,8 +72,8 @@ Worker 运行八类不应阻塞在线请求的后台任务循环：
 | 补传 Source Map 重映射 | 当某 Release 的 Source Map 晚于错误到达时，自动重映射最近 7 天内的未映射错误 |
 | 过期上传清理 | 清理超过 24 小时未完成或失败的 Source Map 上传记录，并中止残留的分片上传 |
 | 告警评估 | 经主节点选举的调度器，定期评估告警规则并向通知渠道投递通知 |
-| 保留期清理 | 执行[数据生命周期](/zh/docs/self-hosting/data-lifecycle/)策略和经过预览的维护任务 |
-| 紧急清理 | 执行[存储压力](/zh/docs/self-hosting/storage-pressure/)中描述的引导式分区删除恢复 |
+| 保留期清理 | 执行[数据保留](/zh/docs/self-hosting/storage-pressure/)策略和经过预览的维护任务 |
+| 紧急清理 | 执行[数据保留与磁盘管理](/zh/docs/self-hosting/storage-pressure/)中描述的引导式分区删除恢复 |
 | Project 删除 | 确认删除 Project 后，彻底清除其事件、Artifact 与控制面记录 |
 | Project 数据清空 | 在保留 Project 与配置的前提下，清空该 Project 已存储的事件数据 |
 

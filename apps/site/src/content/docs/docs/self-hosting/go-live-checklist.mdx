@@ -33,7 +33,7 @@ Run through this checklist once after finishing [Kubernetes / Helm deployment](/
 ## 4. Storage guardrails and alerting
 
 - [ ] **ClickHouse memory guardrails are active** (`openrum-cluster.xml` on single-host Docker, or equivalent limits on managed/cluster ClickHouse).
-- [ ] **ClickHouse storage-pressure guard is enabled** (`OPENRUM_STORAGE_PRESSURE_GUARD_ENABLED=true`) with warning / critical / hard-stop thresholds reviewed. See [Storage pressure](/docs/self-hosting/storage-pressure/).
+- [ ] **ClickHouse storage-pressure guard is enabled** (`OPENRUM_STORAGE_PRESSURE_GUARD_ENABLED=true`) with warning / critical / hard-stop thresholds reviewed. See [Data retention and disk management](/docs/self-hosting/storage-pressure/).
 - [ ] **Prometheus alerts and disk/inode/Kafka lag alerts are wired up** (`deploy/helm/openrum/files/openrum-rules.yaml` or equivalent), and a test alert notification reaches your on-call channel.
 - [ ] **Retention windows** (raw Events, aggregates, Source Map bucket lifecycle) are set intentionally under **System Settings → Data lifecycle** and **Project settings → Data management**.
 
@@ -74,7 +74,7 @@ Run through this checklist once after finishing [Kubernetes / Helm deployment](/
     description="PostgreSQL, ClickHouse, master key and object storage recovery drills."
   />
   <LinkCard
-    title="Storage pressure"
+    title="Data retention and disk management"
     href="/docs/self-hosting/storage-pressure/"
     description="Configure ClickHouse capacity thresholds and emergency recovery."
   />

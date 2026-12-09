@@ -67,7 +67,7 @@ Prefer managed or highly available services your team already operates, and veri
      and `replicated` (multi-node `ON CLUSTER <config.clickhouse.cluster>` with Keeper/ZooKeeper and
      shard/replica macros). For ClickHouse Cloud, set `config.clickhouse.topology: shared` (or keep
      `auto`) and disable `config.storagePressure.guardEnabled` if `system.disks` is restricted. See
-     [ClickHouse topologies](/docs/self-hosting/clickhouse/#topologies-and-managed-clickhouse).
+     [ClickHouse topologies](/docs/self-hosting/dependencies/#topologies-and-managed-clickhouse).
    </Aside>
 
    **Success:** Both databases accept connections from the cluster and match your chosen ClickHouse topology.
