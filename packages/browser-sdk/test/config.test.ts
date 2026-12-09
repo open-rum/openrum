@@ -54,6 +54,7 @@ void test("applies remote sampling, caps refresh at five minutes, and expires em
       updateSampling: (sampling) => updates.push(sampling),
       updateFilters: () => undefined,
       updateCapture: () => undefined,
+      updateErrorLimits: () => undefined,
     },
     { endpoint: "https://rum.example.test/ingest/v1/envelope", writeKey: "orr_pk_test" },
     runtime,
@@ -85,6 +86,7 @@ void test("keeps local sampling when remote payload is invalid", async () => {
       updateSampling: (sampling) => updates.push(sampling),
       updateFilters: () => undefined,
       updateCapture: () => undefined,
+      updateErrorLimits: () => undefined,
     },
     { endpoint: "https://rum.example.test/ingest/v1/envelope", writeKey: "orr_pk_test" },
     {
@@ -120,6 +122,7 @@ async function appliedCapture(payload: Record<string, unknown>) {
       updateSampling: () => undefined,
       updateFilters: () => undefined,
       updateCapture: (settings) => applied.push(settings),
+      updateErrorLimits: () => undefined,
     },
     { endpoint: "https://rum.example.test/ingest/v1/envelope", writeKey: "orr_pk_test" },
     {
@@ -172,4 +175,31 @@ void test("an unreadable capture document switches capture off instead of reject
   );
   // The sampling half is still applied, and the rules are empty, not stale.
   assert.deepEqual(applied.at(-1), {});
+});
+
+void test("hands remote error limits and accepted event fields to the client", async () => {
+  const applied: unknown[][] = [];
+  startRemoteConfig(
+    {
+      updateSampling: () => undefined,
+      updateFilters: () => undefined,
+      updateCapture: () => undefined,
+      updateErrorLimits: (limits, fields) => applied.push([limits.maxErrorsPerMinute, fields]),
+    },
+    { endpoint: "https://rum.example.test/ingest/v1/envelope", writeKey: "orr_pk_test" },
+    {
+      fetch: async () =>
+        new Response(
+          JSON.stringify(
+            remoteConfig({ maxErrorsPerMinute: 5, eventFields: ["repeat_count", 7, "x"] }),
+          ),
+          { status: 200 },
+        ),
+      now: () => Date.parse("2026-10-13T08:00:00Z"),
+      setTimeout: (() => 1) as unknown as typeof setTimeout,
+      clearTimeout: (() => undefined) as typeof clearTimeout,
+    },
+  );
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(applied.at(-1), [5, ["repeat_count", "x"]]);
 });

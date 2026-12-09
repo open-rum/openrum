@@ -2,6 +2,7 @@ import type { ResolvedClientOptions } from "./client.ts";
 import { parseCaptureSettings, type CaptureSettings } from "./capture.ts";
 import { parseFilterSettings, type FilterSettings } from "./filters.ts";
 import type { SamplingOptions } from "./sampling.ts";
+import type { ErrorLimitOptions } from "./errorLimits.ts";
 
 const maximumRefreshMs = 5 * 60 * 1000;
 const minimumRefreshMs = 10 * 1000;
@@ -10,6 +11,7 @@ export interface SamplingTarget {
   updateSampling(options: Partial<SamplingOptions>): void;
   updateFilters(settings: FilterSettings | undefined): void;
   updateCapture(settings: CaptureSettings | undefined): void;
+  updateErrorLimits(limits: Partial<ErrorLimitOptions>, eventFields?: readonly string[]): void;
 }
 
 export interface ConfigRuntime {
@@ -39,6 +41,14 @@ export interface RemoteSDKConfig extends SamplingOptions {
   apiCapture?: CaptureSettings;
   emergencySampleRate?: number;
   emergencyExpiresAt?: string;
+  /** Overrides the init option when present; invalid values are ignored. */
+  errorDedupeWindowMs?: number;
+  maxErrorsPerMinute?: number;
+  /**
+   * Optional event fields this ingest accepts, such as `repeat_count` and
+   * `session_sampled`. The SDK sends none an older server would reject.
+   */
+  eventFields?: string[];
 }
 
 interface CachedConfig {
@@ -91,6 +101,7 @@ export function startRemoteConfig(
     });
     target.updateFilters(config.filters);
     target.updateCapture(config.apiCapture);
+    target.updateErrorLimits(config, config.eventFields);
   };
 
   const queue = (config: RemoteSDKConfig | undefined) => {
@@ -168,6 +179,9 @@ export function parseRemoteConfig(value: unknown): RemoteSDKConfig | undefined {
     ...(candidate as unknown as RemoteSDKConfig),
     filters,
     apiCapture: parseCaptureSettings(candidate.apiCapture),
+    eventFields: Array.isArray(candidate.eventFields)
+      ? candidate.eventFields.filter((field): field is string => typeof field === "string")
+      : [],
   };
 }
 

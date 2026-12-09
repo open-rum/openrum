@@ -60,6 +60,17 @@ export class ContextManager {
     this.#page = sanitizePage({ ...this.#readPage(), ...page });
   }
 
+  /** False when the value is not a path, which leaves the route unchanged. */
+  setRoute(route: string): boolean {
+    const path = typeof route === "string" ? route.split(/[?#]/, 1)[0]!.trim() : "";
+    if (!path) return false;
+    this.#page = {
+      ...this.#page,
+      route: (path.startsWith("/") ? path : `/${path}`).slice(0, 512),
+    };
+    return true;
+  }
+
   setUser(userId: string | undefined): void {
     this.#userId = userId?.slice(0, 128) || undefined;
   }

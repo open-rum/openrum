@@ -8,6 +8,10 @@ export interface Diagnostics {
    * asked for them to go, and the consumer would have removed them anyway.
    */
   filteredEvents: number;
+  /** Error occurrences folded into an earlier report of the same error. */
+  repeatedErrors: number;
+  /** Errors dropped because the minute's error budget was spent. */
+  throttledErrors: number;
 }
 
 export function runSafely<T>(diagnostics: Diagnostics, fallback: T, operation: () => T): T {
