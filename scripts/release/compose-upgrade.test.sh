@@ -7,8 +7,8 @@ docker_fixture() {
   local env_file="" files="" external=false image tag
   case "$1" in
     ps)
-      if [[ $* == *'project"}} {{'*config_files* ]]; then
-        if [[ -n $LABELS ]]; then printf '%s %s\n' "$PS_PROJECT" "$LABELS"; fi
+      if [[ $* == *'project"}}\t{{'*config_files* ]]; then
+        if [[ -n $LABELS ]]; then printf '%s\t%s\n' "$PS_PROJECT" "$LABELS"; fi
       elif [[ $* == *config_files* ]]; then
         printf '%s\n' "$LABELS"
       else
@@ -186,7 +186,7 @@ write_manifest() {
 setup_case() {
   work=$(mktemp -d "$sandbox/case.XXXXXX")
   FIXTURE_DIR=$work
-  install="$work/install"
+  install="$work/${1:-install}"
   bundle="$work/openrum-compose-0.3.2"
   override="$work/custom/override.yml"
   trace="$work/trace"
@@ -644,12 +644,49 @@ rollback_verifies_control_plane_backup() {
   refused_rollback 'has no SHA256SUMS or MANIFEST'
 }
 
+rewrite_sums() {
+  (cd "$1" && shift && sha256sum "$@" >SHA256SUMS)
+}
+
+rollback_strict_checksums() {
+  succeed apply --yes
+  local backup sums
+  backup=$(backup_path)
+  sums=$(cat "$backup/SHA256SUMS")
+  # A second line for postgres.dump, even a matching one, is refused.
+  printf '%s\n%s\n' "$sums" "$(grep 'postgres.dump' <<<"$sums")" >"$backup/SHA256SUMS"
+  refused_rollback 'lists postgres.dump more than once'
+  printf '%s\nnot a checksum line\n' "$sums" >"$backup/SHA256SUMS"
+  refused_rollback 'has a malformed line'
+  echo extra >"$backup/notes.txt"
+  rewrite_sums "$backup" MANIFEST postgres.dump notes.txt
+  refused_rollback 'lists notes.txt, which this backup should not contain'
+  rm "$backup/notes.txt"
+  printf '%s\n' "$sums" | sed 's/^[0-9a-f]\{64\}  \(.*postgres.dump\)$/0000000000000000000000000000000000000000000000000000000000000000  \1/' >"$backup/SHA256SUMS"
+  refused_rollback 'postgres.dump does not match its SHA256SUMS line'
+  printf '%s\n' "$sums" >"$backup/SHA256SUMS"
+  succeed bash "$install/upgrade.sh" --rollback --check
+}
+
 rollback_verifies_full_backup() {
   succeed apply --yes --backup-mode full --backup-dir "$work/full-backup"
+  # MANIFEST naming fewer volumes does not lower what the restore requires.
+  cp "$work/full-backup/MANIFEST" "$work/full-manifest"
+  printf 'VOLUMES=redis-data\n' >"$work/full-backup/MANIFEST"
+  mv "$work/full-backup/postgres-data.tgz" "$work/postgres-data.tgz"
+  (cd "$work/full-backup" && sha256sum MANIFEST ./*.tgz >SHA256SUMS)
+  refused_rollback 'does not cover postgres-data.tgz'
+  mv "$work/postgres-data.tgz" "$work/full-backup/postgres-data.tgz"
+  # A bundled Caddy backup also needs both Caddy volumes.
+  printf 'OPENRUM_PROXY=caddy\nVOLUMES=postgres-data clickhouse-data clickhouse-logs kafka-data redis-data\n' >"$work/full-backup/MANIFEST"
+  (cd "$work/full-backup" && sha256sum MANIFEST ./*.tgz >SHA256SUMS)
+  refused_rollback 'does not cover caddy-data.tgz'
+  cp "$work/full-manifest" "$work/full-backup/MANIFEST"
+  (cd "$work/full-backup" && sha256sum MANIFEST ./*.tgz >SHA256SUMS)
   cp "$work/full-backup/SHA256SUMS" "$work/sums"
   mv "$work/full-backup/redis-data.tgz" "$work/redis-data.tgz"
   (cd "$work/full-backup" && sha256sum MANIFEST ./*.tgz >SHA256SUMS)
-  refused_rollback 'missing the redis-data.tgz volume archive'
+  refused_rollback 'does not cover redis-data.tgz'
   cp "$work/sums" "$work/full-backup/SHA256SUMS"
   { cat "$work/redis-data.tgz" && echo truncated-copy; } >"$work/full-backup/redis-data.tgz"
   refused_rollback 'does not match its SHA256SUMS'
@@ -658,7 +695,12 @@ rollback_verifies_full_backup() {
 }
 
 rollback_project_detection() {
+  # The deployment path has a space, as container labels then do too.
+  setup_case "my install"
   succeed apply --yes
+  # --project may only repeat the project the upgrade recorded.
+  refused_rollback 'not other-stack. Drop --project' --project other-stack
+  succeed bash "$install/upgrade.sh" --rollback --check --project openrum-production
   # A STATE written before PROJECT existed takes the project from the running stack.
   sed -i.bak '/^PROJECT=/d' "$install/.upgrade/0.3.2/STATE"
   rm "$install/.upgrade/0.3.2/STATE.bak"
@@ -694,7 +736,8 @@ refuse_bad_bundles() {
 for scenario in control_plane_upgrade full_backup_upgrade fetch_release version_gates environment_gates \
   drift_and_recreate legacy_install kafka_gates unknown_offsets empty_partitions uncommitted_backlog lag_warning \
   backup_failures restore_after_rejected_files resume_after_failed_start verification_failures rollback_control_plane \
-  rollback_full rollback_check_and_missing_backup rollback_verifies_control_plane_backup rollback_verifies_full_backup \
+  rollback_full rollback_check_and_missing_backup rollback_verifies_control_plane_backup rollback_strict_checksums \
+  rollback_verifies_full_backup \
   rollback_project_detection refuse_bad_bundles; do
   setup_case
   cp "$install/.env.production" "$work/before.env"

@@ -645,7 +645,12 @@ run_rollback() {
     [[ -f $tools/restore-production.sh ]] || die "The restore script for this upgrade is missing from $tools. No files were changed."
   fi
   # Name the project explicitly so the printed commands only reach this stack.
-  project=${project_arg:-$(manifest_value "$state" PROJECT)}
+  # --project only fills in a record written before the project was stored.
+  project=$(manifest_value "$state" PROJECT)
+  if [[ -n $project && -n $project_arg && $project_arg != "$project" ]]; then
+    die "This upgrade ran on the Compose project $project, not $project_arg. Drop --project. No files were changed."
+  fi
+  project=${project:-$project_arg}
   if [[ -z $project ]]; then project=$(detect_project "${compose_files[0]}"); fi
   [[ $project =~ ^[a-z0-9][a-z0-9_-]*$ ]] ||
     die "Cannot determine the Compose project of this deployment. Re-run with --project <name> (the project shown by docker compose ls). No files were changed."
@@ -672,32 +677,48 @@ EOF
   print_restore_commands
 }
 
-# Checks a pre-upgrade backup completely before a rollback relies on it.
+# Checks a pre-upgrade backup completely before a rollback relies on it. Every
+# file the restore needs must appear on exactly one well-formed SHA256SUMS line and
+# match it, and SHA256SUMS may list nothing else.
 verify_backup() {
-  local dir=$1 mode=$2 name volumes refusal="No files were changed."
+  local dir=$1 mode=$2 refusal="No files were changed." name proxy line digest listed=" " expected=" "
+  local sum_pattern='^([0-9a-f]{64}) [ *](\./)?([A-Za-z0-9][A-Za-z0-9._-]*)$'
+  local volumes=(postgres-data clickhouse-data clickhouse-logs kafka-data redis-data)
   [[ -n $dir && -d $dir ]] || die "The pre-upgrade backup ${dir:-(none)} is missing. $refusal"
   [[ -f $dir/SHA256SUMS && -f $dir/MANIFEST ]] ||
     die "The pre-upgrade backup $dir has no SHA256SUMS or MANIFEST. $refusal"
-  if command -v sha256sum >/dev/null 2>&1; then
-    (cd "$dir" && sha256sum -c --quiet SHA256SUMS) >/dev/null 2>&1
-  else
-    (cd "$dir" && shasum -a 256 -c --quiet SHA256SUMS) >/dev/null 2>&1
-  fi || die "The pre-upgrade backup $dir does not match its SHA256SUMS. $refusal"
-  backup_listed() { awk -v name="$1" '$2 == name || $2 == "./" name || $2 == "*" name { found = 1 } END { exit !found }' "$dir/SHA256SUMS"; }
-  backup_listed MANIFEST || die "SHA256SUMS in $dir does not cover MANIFEST. $refusal"
   if [[ $mode == control-plane ]]; then
-    [[ -s $dir/postgres.dump ]] || die "$dir has no postgres.dump. $refusal"
-    backup_listed postgres.dump || die "SHA256SUMS in $dir does not cover postgres.dump. $refusal"
+    expected+="MANIFEST postgres.dump "
+  else
+    # The volumes restore-production.sh requires, those MANIFEST names, and the
+    # Caddy volumes that a bundled Caddy backup always contains.
+    [[ $(grep -c '^VOLUMES=' "$dir/MANIFEST") -le 1 ]] || die "Ambiguous VOLUMES in $dir/MANIFEST. $refusal"
+    for name in $(manifest_value "$dir/MANIFEST" VOLUMES); do volumes+=("$name"); done
+    proxy=$(manifest_value "$dir/MANIFEST" OPENRUM_PROXY)
+    if [[ $proxy == caddy ]]; then volumes+=(caddy-data caddy-config); fi
+    expected+="MANIFEST "
+    for name in "${volumes[@]}"; do
+      [[ $name =~ ^[a-z0-9][a-z0-9_.-]*$ ]] || die "Invalid volume $name in $dir/MANIFEST. $refusal"
+      [[ $expected == *" $name.tgz "* ]] || expected+="$name.tgz "
+    done
+  fi
+  while IFS= read -r line || [[ -n $line ]]; do
+    line=${line%$'\r'}
+    [[ $line =~ $sum_pattern ]] || die "SHA256SUMS in $dir has a malformed line: $line. $refusal"
+    digest=${BASH_REMATCH[1]}
+    name=${BASH_REMATCH[3]}
+    [[ $expected == *" $name "* ]] || die "SHA256SUMS in $dir lists $name, which this backup should not contain. $refusal"
+    [[ $listed != *" $name "* ]] || die "SHA256SUMS in $dir lists $name more than once. $refusal"
+    listed+="$name "
+    [[ -f $dir/$name && -s $dir/$name ]] || die "$dir is missing $name or it is empty. $refusal"
+    [[ $(sha256_of "$dir/$name") == "$digest" ]] || die "$dir/$name does not match its SHA256SUMS line. $refusal"
+  done <"$dir/SHA256SUMS"
+  for name in $expected; do
+    [[ $listed == *" $name "* ]] || die "SHA256SUMS in $dir does not cover $name, or the file is missing. $refusal"
+  done
+  if [[ $mode == control-plane ]]; then
     [[ $(head -c 5 "$dir/postgres.dump") == PGDMP ]] ||
       die "$dir/postgres.dump is not a PostgreSQL custom-format dump. $refusal"
-  else
-    volumes=$(manifest_value "$dir/MANIFEST" VOLUMES)
-    [[ -n $volumes ]] || volumes="postgres-data clickhouse-data clickhouse-logs kafka-data redis-data"
-    for name in $volumes; do
-      [[ $name =~ ^[a-z0-9-]+$ ]] || die "Invalid volume $name in $dir/MANIFEST. $refusal"
-      [[ -s $dir/$name.tgz ]] || die "$dir is missing the $name.tgz volume archive. $refusal"
-      backup_listed "$name.tgz" || die "SHA256SUMS in $dir does not cover $name.tgz. $refusal"
-    done
   fi
 }
 
@@ -705,7 +726,8 @@ verify_backup() {
 # COMPOSE_PROJECT_NAME, .env.production or the containers' labels. Prints nothing
 # rather than guess.
 detect_project() {
-  local file=$1 name labels
+  local target name line project label file found="" files_of_project=()
+  target=$(abs_path "$1")
   if [[ -n ${COMPOSE_PROJECT_NAME:-} ]]; then
     printf '%s\n' "$COMPOSE_PROJECT_NAME"
     return
@@ -715,9 +737,19 @@ detect_project() {
     printf '%s\n' "$name"
     return
   fi
-  labels=$(docker ps -a --format '{{.Label "com.docker.compose.project"}} {{.Label "com.docker.compose.project.config_files"}}' 2>/dev/null |
-    awk -v file="$file" '{ n = split($2, files, ","); for (i = 1; i <= n; i++) if (files[i] == file) print $1 }' | sort -u)
-  if [[ -n $labels && $labels != *$'\n'* ]]; then printf '%s\n' "$labels"; fi
+  # A tab separates the fields because deployment paths may contain spaces.
+  while IFS= read -r line; do
+    project=${line%%$'\t'*}
+    label=${line#*$'\t'}
+    [[ -n $project && $line == *$'\t'* ]] || continue
+    IFS=, read -r -a files_of_project <<<"$label"
+    for file in ${files_of_project[@]+"${files_of_project[@]}"}; do
+      [[ -f $file && $(abs_path "$file") == "$target" ]] || continue
+      [[ -z $found || $found == "$project" ]] || return 0
+      found=$project
+    done
+  done < <(docker ps -a --format '{{.Label "com.docker.compose.project"}}\t{{.Label "com.docker.compose.project.config_files"}}' 2>/dev/null || true)
+  if [[ -n $found ]]; then printf '%s\n' "$found"; fi
 }
 
 # Prints the commands that restore the backup of the rollback in run_rollback.
