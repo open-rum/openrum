@@ -254,6 +254,11 @@ export default defineConfig({
           ],
         },
         {
+          label: "MCP",
+          translations: { zh: "MCP", "zh-CN": "MCP" },
+          items: [{ slug: "docs/product/mcp" }],
+        },
+        {
           label: "Features",
           translations: { zh: "功能", "zh-CN": "功能" },
           items: [
@@ -318,11 +323,6 @@ export default defineConfig({
               ],
             },
           ],
-        },
-        {
-          label: "MCP",
-          translations: { zh: "MCP", "zh-CN": "MCP" },
-          items: [{ slug: "docs/product/mcp" }],
         },
         {
           label: "Reference",
