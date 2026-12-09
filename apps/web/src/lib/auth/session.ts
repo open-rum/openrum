@@ -7,6 +7,7 @@ export type SessionUser = {
   instanceRole?: "instance_owner" | "instance_admin";
   accessStatus?: "approved" | "pending";
   hasPassword?: boolean;
+  ldapReauthentication?: boolean;
   /** Organizations this account has asked to join and not yet heard back from. */
   pendingOrganizations?: string[];
   /** Profile picture reference, see lib/avatar.ts. Absent when none was chosen. */
@@ -14,6 +15,7 @@ export type SessionUser = {
 };
 
 export type SetupStatus = {
+  ldapLabel?: string;
   initialized: boolean;
 };
 
@@ -34,6 +36,32 @@ export class HTTPError extends Error {
   }
 }
 
+/**
+ * fetch() rejected without a response: the request never reached OpenRUM, so there is no
+ * Request ID. An ad or privacy blocker (ERR_BLOCKED_BY_CLIENT) or a network failure does this.
+ */
+export class RequestNotSentError extends Error {
+  constructor(
+    readonly method: string,
+    /** The request path without its query string, which may hold search text. */
+    readonly path: string,
+    cause: unknown,
+  ) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+    this.name = "RequestNotSentError";
+  }
+}
+
+/** Calls fetch, turning a rejection other than a cancellation into RequestNotSentError. */
+export async function sendRequest(path: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(path, init);
+  } catch (error) {
+    if (init.signal?.aborted) throw error;
+    throw new RequestNotSentError(init.method ?? "GET", path.split("?")[0] ?? path, error);
+  }
+}
+
 type APIOptions = {
   redirectOnUnauthorized?: boolean;
 };
@@ -43,7 +71,7 @@ export async function apiFetch<T>(
   init: RequestInit = {},
   options: APIOptions = {},
 ): Promise<T> {
-  const response = await fetch(path, {
+  const response = await sendRequest(path, {
     ...init,
     credentials: "same-origin",
     headers: {
@@ -106,12 +134,11 @@ export function login(input: { email: string; password: string }) {
   );
 }
 
-export function bootstrap(input: {
-  email: string;
-  displayName: string;
-  password: string;
-  organizationName: string;
-}) {
+export function bootstrap(
+  input:
+    | { email: string; displayName: string; password: string }
+    | { ldap: { username: string; password: string } },
+) {
   return apiFetch<{ userId: string; organizationId: string }>(
     "/api/v1/setup/bootstrap",
     {

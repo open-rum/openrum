@@ -5,25 +5,39 @@ import { ConsolePage } from "@/components/layout/ConsolePage";
 import { AsyncError } from "@/components/ui/AsyncState";
 import { Skeleton } from "@/components/ui/skeleton";
 import { listOrganizations, listProjects } from "@/lib/api/projects";
-import { rememberProject, selectProject } from "@/lib/projects/currentProject";
+import { consoleMonitoringQueryOptions } from "@/lib/api/consoleMonitoring";
+import { readRecentProjectId, rememberProject, selectProject } from "@/lib/projects/currentProject";
+import { useCurrentOrganization } from "@/lib/projects/currentOrganization";
 
 export function ProjectEntryPage() {
   const navigate = useNavigate();
   const organizations = useQuery({ queryKey: ["organizations"], queryFn: listOrganizations });
-  const organization = organizations.data?.organizations[0];
+  const monitoring = useQuery(consoleMonitoringQueryOptions());
+  const current = useCurrentOrganization();
+  const accessible = organizations.data?.organizations ?? [];
+  const recent = accessible.find(({ id }) => readRecentProjectId(id));
+  const organization = current
+    ? current.organization
+    : (recent ??
+      accessible.find(({ id }) => id === monitoring.data?.organizationId) ??
+      accessible[0]);
   const projects = useQuery({
     queryKey: ["projects", organization?.id],
     queryFn: () => listProjects(organization!.id),
     enabled: Boolean(organization),
   });
   const project = organization
-    ? selectProject(projects.data?.projects ?? [], organization.id)
+    ? selectProject(
+        projects.data?.projects ?? [],
+        organization.id,
+        readRecentProjectId(organization.id) ? undefined : monitoring.data?.projectId,
+      )
     : undefined;
   useEffect(() => {
     if (organizations.error || projects.error) return;
-    if (organizations.isLoading || projects.isLoading) return;
+    if (organizations.isLoading || projects.isLoading || monitoring.isLoading) return;
     if (!organization || !project) {
-      void navigate({ to: "/projects/new", replace: true });
+      void navigate({ to: "/projects", replace: true });
       return;
     }
     rememberProject(project);
@@ -37,6 +51,7 @@ export function ProjectEntryPage() {
     organization,
     organizations.error,
     organizations.isLoading,
+    monitoring.isLoading,
     project,
     projects.error,
     projects.isLoading,

@@ -37,6 +37,10 @@ func (stub *stubBootstrapper) BootstrapWithSession(_ context.Context, input auth
 	return stub.result, stub.credentials, nil
 }
 
+func (stub *stubBootstrapper) BootstrapLDAPWithSession(context.Context, auth.ProviderIdentity, string, string) (auth.BootstrapResult, auth.SessionCredentials, error) {
+	panic("unexpected LDAP bootstrap")
+}
+
 func TestSetupStatusReturnsOnlyInitialized(t *testing.T) {
 	stub := &stubBootstrapper{initialized: false}
 	handler := NewSetupHandler(stub, zerolog.Nop(), false)
@@ -70,7 +74,7 @@ func TestSetupBootstrapWithoutTokenSucceedsAndRejectsReinitialization(t *testing
 	}
 	handler := NewSetupHandler(stub, zerolog.Nop(), false)
 
-	payload := `{"email":"owner@example.com","displayName":"Owner","password":"A-production-password!","organizationName":"Platform"}`
+	payload := `{"email":"owner@example.com","displayName":"Owner","password":"A-production-password!"}`
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/setup/bootstrap", strings.NewReader(payload))
 	request.Header.Set("Content-Type", "application/json")
 	response := httptest.NewRecorder()
@@ -79,7 +83,7 @@ func TestSetupBootstrapWithoutTokenSucceedsAndRejectsReinitialization(t *testing
 	if response.Code != http.StatusCreated {
 		t.Fatalf("status = %d, body = %s, want 201", response.Code, response.Body.String())
 	}
-	if stub.lastInput.Email != "owner@example.com" || stub.lastInput.OrganizationName != "Platform" {
+	if stub.lastInput.Email != "owner@example.com" {
 		t.Fatalf("input = %+v", stub.lastInput)
 	}
 
@@ -95,4 +99,25 @@ func TestSetupBootstrapWithoutTokenSucceedsAndRejectsReinitialization(t *testing
 	if !strings.Contains(secondResponse.Body.String(), "ALREADY_INITIALIZED") {
 		t.Fatalf("second body = %s, want ALREADY_INITIALIZED", secondResponse.Body.String())
 	}
+}
+
+func TestSetupLDAPRequiresDeploymentConfigAndSameOrigin(t *testing.T) {
+	stub := &stubBootstrapper{}
+	handler := NewSetupHandler(stub, zerolog.Nop(), false)
+	const origin = "http://localhost:4173"
+	const payload = `{"ldap":{"username":"alice","password":"Same-password!"},"password":"Same-password!"}`
+	post := func(requestOrigin string, wantStatus int, wantCode string) {
+		t.Helper()
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/setup/bootstrap", strings.NewReader(payload))
+		request.Header.Set("Origin", requestOrigin)
+		response := httptest.NewRecorder()
+		handler.Bootstrap(response, request)
+		if response.Code != wantStatus || !strings.Contains(response.Body.String(), wantCode) || stub.initialized {
+			t.Fatalf("got %d %s; want %d %s without initialization", response.Code, response.Body.String(), wantStatus, wantCode)
+		}
+	}
+	post(origin, http.StatusForbidden, "SETUP_METHOD_UNAVAILABLE")
+	handler.EnableLDAP(auth.Provider{ID: "ldap", Kind: "ldap"}, origin, nil)
+	post("https://other.example", http.StatusForbidden, "CSRF_FAILED")
+	post(origin, http.StatusBadRequest, "VALIDATION_ERROR")
 }

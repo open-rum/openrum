@@ -19,6 +19,23 @@ export type SystemVersion = z.infer<typeof systemVersionSchema>;
 
 const dismissedUpdateKey = "openrum-dismissed-update-version";
 
+export function currentVersionQueryOptions() {
+  return queryOptions({
+    queryKey: ["system", "version", "current"],
+    queryFn: ({ signal }) =>
+      requestJSON(
+        systemVersionSchema.pick({ currentVersion: true }),
+        "/api/v1/system/version/current",
+        {
+          signal,
+          redirectOnUnauthorized: false,
+        },
+      ),
+    staleTime: 30 * 60 * 1000,
+    retry: false,
+  });
+}
+
 export function systemVersionQueryOptions() {
   return queryOptions({
     queryKey: ["system", "version"],

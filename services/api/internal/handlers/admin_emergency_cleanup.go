@@ -50,9 +50,9 @@ type AdminEmergencyCleanupHandler struct {
 }
 
 type emergencyCleanupJobRequest struct {
-	PreviewToken    string `json:"previewToken"`
-	CurrentPassword string `json:"currentPassword"`
-	Confirmation    string `json:"confirmation"`
+	PreviewToken string `json:"previewToken"`
+	Confirmation string `json:"confirmation"`
+	auth.ReauthenticationInput
 }
 
 type emergencyCleanupGroupResponse struct {
@@ -146,21 +146,16 @@ func (handler *AdminEmergencyCleanupHandler) CreateJob(writer http.ResponseWrite
 	if !decodeJSONBody(writer, request, &payload) {
 		return
 	}
-	if payload.PreviewToken == "" || payload.CurrentPassword == "" ||
+	if payload.PreviewToken == "" || !payload.HasCredentials() ||
 		payload.Confirmation != emergencyCleanupConfirmation {
-		httpx.WriteError(writer, request, http.StatusBadRequest, "VALIDATION_ERROR", "Preview token, exact confirmation phrase, and current password are required.")
+		httpx.WriteError(writer, request, http.StatusBadRequest, "VALIDATION_ERROR", "Preview token, exact confirmation phrase, and verification credentials are required.")
 		return
 	}
 	if _, err := handler.activeSnapshot(); err != nil {
 		handler.writeError(writer, request, err)
 		return
 	}
-	if err := handler.reauth.Elevate(request.Context(), principal, payload.CurrentPassword); err != nil {
-		if errors.Is(err, auth.ErrInvalidCredentials) {
-			httpx.WriteError(writer, request, http.StatusUnauthorized, "REAUTHENTICATION_FAILED", "Current password is incorrect or unavailable for this account.")
-			return
-		}
-		handler.writeError(writer, request, err)
+	if !confirmAdminElevation(writer, request, principal, handler.reauth, payload.ReauthenticationInput, handler.logger) {
 		return
 	}
 	if err := handler.reauth.RequireRecentElevation(request.Context(), principal, 5*time.Minute); err != nil {

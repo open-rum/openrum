@@ -32,7 +32,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import {
@@ -51,6 +51,11 @@ import {
 } from "@/lib/api/admin";
 import { storagePressureQueryOptions } from "@/lib/api/storagePressure";
 import { sessionQueryOptions } from "@/lib/auth/session";
+import { ReauthenticationFields } from "./ReauthenticationFields";
+import {
+  reauthenticationErrorMessage,
+  useReauthenticationCredentials,
+} from "./useReauthenticationCredentials";
 
 const confirmationText = "清理旧数据";
 
@@ -60,7 +65,7 @@ export function EmergencyStorageRecovery() {
   const pressure = useQuery(storagePressureQueryOptions());
   const latestJob = useQuery(emergencyCleanupJobQueryOptions());
   const [preview, setPreview] = useState<EmergencyCleanupPreview | null>(null);
-  const [password, setPassword] = useState("");
+  const verification = useReauthenticationCredentials(Boolean(preview));
   const [confirmation, setConfirmation] = useState("");
   const autoPreviewed = useRef(false);
   const previewMutation = useMutation({
@@ -71,7 +76,7 @@ export function EmergencyStorageRecovery() {
     mutationFn: createEmergencyCleanupJob,
     onSuccess: async () => {
       setPreview(null);
-      setPassword("");
+      verification.reset();
       setConfirmation("");
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["admin", "emergency-cleanup"] }),
@@ -228,7 +233,8 @@ export function EmergencyStorageRecovery() {
         onOpenChange={(open) => {
           if (!open && !createMutation.isPending) {
             setPreview(null);
-            setPassword("");
+            verification.reset();
+            createMutation.reset();
             setConfirmation("");
           }
         }}
@@ -309,18 +315,12 @@ export function EmergencyStorageRecovery() {
                       autoComplete="off"
                     />
                   </Field>
-                  <Field data-invalid={Boolean(createMutation.error)}>
-                    <FieldLabel htmlFor="emergency-cleanup-password">当前密码</FieldLabel>
-                    <Input
-                      id="emergency-cleanup-password"
-                      type="password"
-                      value={password}
-                      onChange={(event) => setPassword(event.target.value)}
-                      aria-invalid={Boolean(createMutation.error)}
-                      autoComplete="current-password"
-                    />
-                    <FieldDescription>只有 Instance Owner 可以执行数据删除。</FieldDescription>
-                  </Field>
+                  <ReauthenticationFields
+                    fields={verification.fields}
+                    invalid={Boolean(createMutation.error)}
+                    disabled={createMutation.isPending}
+                    description="请重新验证 Instance Owner 身份。"
+                  />
                 </FieldGroup>
               ) : (
                 <Alert>
@@ -334,7 +334,7 @@ export function EmergencyStorageRecovery() {
 
               {createMutation.error ? (
                 <p className="text-sm text-destructive" role="alert">
-                  {createMutation.error.message}
+                  {reauthenticationErrorMessage(createMutation.error, verification.fields.ldap)}
                 </p>
               ) : null}
             </div>
@@ -345,15 +345,17 @@ export function EmergencyStorageRecovery() {
               <AlertDialogAction
                 variant="destructive"
                 disabled={
-                  confirmation !== confirmationText || !password || createMutation.isPending
+                  confirmation !== confirmationText ||
+                  !verification.credentials ||
+                  createMutation.isPending
                 }
                 onClick={(event) => {
                   event.preventDefault();
-                  if (!preview) return;
+                  if (!preview || !verification.credentials) return;
                   createMutation.mutate({
                     previewToken: preview.previewToken,
                     confirmation,
-                    currentPassword: password,
+                    ...verification.credentials,
                   });
                 }}
               >

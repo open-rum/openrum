@@ -33,7 +33,8 @@ import {
   type APIFilters,
   type APISort,
 } from "@/lib/api/apis";
-import { listOrganizations, listProjects, type Project } from "@/lib/api/projects";
+import { useRouteProject } from "@/lib/projects/useRouteProject";
+import type { Project } from "@/lib/api/projects";
 import { keepTimePreset } from "@/lib/filters/timeRange";
 import { useMinuteClock } from "@/lib/filters/useMinuteClock";
 import { ApiDetail, MethodBadge } from "./ApiDetail";
@@ -46,16 +47,8 @@ import { mockAPIs } from "./mockApis";
 
 export function ApisPage() {
   const { projectId } = useParams({ strict: false }) as { projectId?: string };
-  const organizations = useQuery({ queryKey: ["organizations"], queryFn: listOrganizations });
-  const organization = organizations.data?.organizations[0];
-  const projects = useQuery({
-    queryKey: ["projects", organization?.id],
-    queryFn: () => listProjects(organization!.id),
-    enabled: Boolean(organization),
-  });
-  if (organizations.isLoading || projects.isLoading) return <APISkeleton />;
-  const project =
-    projects.data?.projects.find((item) => item.id === projectId) ?? projects.data?.projects[0];
+  const { project, isLoading } = useRouteProject(projectId);
+  if (isLoading) return <APISkeleton />;
   if (!project)
     return (
       <EmptyState

@@ -251,7 +251,7 @@ export async function mockOpenRUM(
     if (path === `/api/v1/projects/${projectId}/overview/config`)
       return json(route, { config: null, revision: 0, updatedAt: null });
     if (path === `/api/v1/projects/${projectId}/overview`) return json(route, overview());
-    if (path === `/api/v1/projects/${projectId}/analytics/funnels/query`)
+    if (path === `/api/v1/projects/${projectId}/behavior/funnels/query`)
       return json(route, {
         from: "2026-09-02T00:00:00.000Z",
         to: now,
@@ -282,16 +282,16 @@ export async function mockOpenRUM(
           { sessionId: "018f4d9c-83a1-76c9-81c2-3020ab667094", reachedStep: 2, lastSeenAt: now },
         ],
       });
-    if (path === `/api/v1/projects/${projectId}/analytics/events/samples`)
+    if (path === `/api/v1/projects/${projectId}/behavior/events/samples`)
       return json(route, behaviorSamples());
-    if (path === `/api/v1/projects/${projectId}/analytics/events`)
+    if (path === `/api/v1/projects/${projectId}/behavior/events`)
       return json(route, behaviorAnalytics());
-    if (path === `/api/v1/projects/${secondProjectId}/analytics/events`)
+    if (path === `/api/v1/projects/${secondProjectId}/behavior/events`)
       return json(route, behaviorAnalytics());
     if (path === `/api/v1/projects/${projectId}/search/values`)
       return json(route, searchValues(url.searchParams));
-    if (path === `/api/v1/projects/${projectId}/analytics/sessions`) return json(route, sessions());
-    if (path.startsWith(`/api/v1/projects/${projectId}/analytics/sessions/`))
+    if (path === `/api/v1/projects/${projectId}/behavior/sessions`) return json(route, sessions());
+    if (path.startsWith(`/api/v1/projects/${projectId}/behavior/sessions/`))
       return json(route, sessionTimeline(url.searchParams));
     if (path === `/api/v1/projects/${projectId}/performance`) {
       if (options.performanceState === "error")

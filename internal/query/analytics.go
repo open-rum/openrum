@@ -252,8 +252,16 @@ func CheckBehaviorBudget(requested BehaviorFilters) error {
 	if err != nil {
 		return err
 	}
+	propertyDimension := strings.HasPrefix(filters.Dimension, "property:")
+	rawEvents := behaviorUsesRawEvents(filters)
+	budget := behaviorBudgetUnits
+	// The adaptive Console trend supports the full analysis range for built-in rollups.
+	// Raw searches, property splits, measurement breakdowns and legacy requests retain their budgets.
+	if filters.MaxPoints > 0 && !propertyDimension && filters.Measurement == "" && !rawEvents {
+		budget = 3 * int64(behaviorMaxRange/time.Minute)
+	}
 	units := int64(filters.To.Sub(filters.From).Minutes()+0.999) * 3
-	if strings.HasPrefix(filters.Dimension, "property:") {
+	if propertyDimension {
 		units *= 4
 	}
 	if filters.Environment != "" {
@@ -269,10 +277,10 @@ func CheckBehaviorBudget(requested BehaviorFilters) error {
 	}
 	// Raw events cost far more per minute than the rollup; a property search that needs them
 	// fits a week with an event selected, and a day without one.
-	if behaviorUsesRawEvents(filters) {
+	if rawEvents {
 		units *= 4
 	}
-	if units > behaviorBudgetUnits {
+	if units > budget {
 		return ErrBehaviorQueryTooExpensive
 	}
 	return nil

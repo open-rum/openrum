@@ -6,6 +6,7 @@ export type Organization = {
   id: string;
   name: string;
   slug: string;
+  system?: boolean;
   role: OrganizationRole;
   createdAt: string;
   updatedAt: string;
@@ -20,6 +21,8 @@ export type Project = {
   id: string;
   organizationId: string;
   name: string;
+  description?: string;
+  system?: boolean;
   slug: string;
   sdkPlatform: SDKPlatform;
   allowedOrigins: string[];
@@ -125,6 +128,7 @@ export function createProject(
   organizationId: string,
   input: {
     name: string;
+    description?: string;
     sdkPlatform: SDKPlatform;
     allowedOrigins: string[];
     retentionDays: number;
@@ -148,6 +152,7 @@ export function createProject(
 // the server keeps the rest untouched via COALESCE.
 export type ProjectUpdate = {
   name?: string;
+  description?: string;
   sdkPlatform?: SDKPlatform;
   allowedOrigins?: string[];
   environment?: string;

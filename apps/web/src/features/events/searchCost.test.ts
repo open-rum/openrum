@@ -20,10 +20,10 @@ describe("search cost", () => {
     expect(rollupSplit("")).toBeUndefined();
   });
 
-  it("only treats a refused search as too expensive", () => {
+  it("recognizes the server's query budget error independently of the search text", () => {
     const refused = new HTTPError(422, "QUERY_TOO_EXPENSIVE", "r1", "too much");
-    expect(tooExpensive(refused, "device:mobile")).toBe(true);
-    expect(tooExpensive(refused, "")).toBe(false);
-    expect(tooExpensive(new HTTPError(503, "QUERY_UNAVAILABLE", "r2", "down"), "x:1")).toBe(false);
+    expect(tooExpensive(refused)).toBe(true);
+    expect(tooExpensive(new HTTPError(422, "UNEXPECTED_CODE", "r2", "failed"))).toBe(false);
+    expect(tooExpensive(new HTTPError(503, "QUERY_UNAVAILABLE", "r3", "down"))).toBe(false);
   });
 });

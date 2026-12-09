@@ -1,0 +1,150 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useId } from "react";
+import { createOrganization, type Organization } from "@/lib/api/projects";
+import { HTTPError } from "@/lib/auth/session";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+
+export function OrganizationCreateDialog({
+  open,
+  restoreFocus,
+  onClose,
+  onCreated,
+}: {
+  open: boolean;
+  restoreFocus: () => void;
+  onClose: () => void;
+  onCreated: (organization: Organization) => void;
+}) {
+  const create = useCreateOrganization(onCreated);
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (next || create.isPending) return;
+        create.reset();
+        onClose();
+      }}
+    >
+      <DialogContent
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md"
+        showCloseButton={false}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          restoreFocus();
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle>创建组织</DialogTitle>
+          <DialogDescription>组织用于管理项目和成员。</DialogDescription>
+        </DialogHeader>
+        <form
+          className="grid gap-4"
+          aria-busy={create.isPending}
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!create.isPending) create.mutate(new FormData(event.currentTarget));
+          }}
+        >
+          <OrganizationCreateFields disabled={create.isPending} />
+          {create.error ? <OrganizationCreateError error={create.error} /> : null}
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={create.isPending}
+              onClick={() => {
+                create.reset();
+                onClose();
+              }}
+            >
+              取消
+            </Button>
+            <Button type="submit" disabled={create.isPending}>
+              {create.isPending ? "正在创建…" : "创建组织"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function useCreateOrganization(onCreated: (organization: Organization) => void) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (form: FormData) =>
+      createOrganization({
+        name: String(form.get("organizationName") ?? "").trim(),
+        slug: String(form.get("organizationSlug") ?? "").trim(),
+      }),
+    onSuccess: async (created) => {
+      await queryClient.cancelQueries({ queryKey: ["organizations"] });
+      queryClient.setQueryData<{ organizations: Organization[] }>(["organizations"], (current) => ({
+        organizations: [
+          ...(current?.organizations ?? []).filter(({ id }) => id !== created.id),
+          created,
+        ],
+      }));
+      onCreated(created);
+      void queryClient.invalidateQueries({ queryKey: ["organizations"] });
+    },
+  });
+}
+
+function OrganizationCreateFields({ disabled }: { disabled: boolean }) {
+  const slugId = useId();
+  return (
+    <fieldset disabled={disabled} className="grid gap-4 sm:grid-cols-2">
+      <label className="grid gap-1.5">
+        组织名称
+        <input className="input w-full" name="organizationName" required maxLength={120} />
+      </label>
+      <div className="grid gap-1.5">
+        <label htmlFor={slugId}>组织标识</label>
+        <input
+          id={slugId}
+          aria-describedby={`${slugId}-hint`}
+          className="input w-full"
+          name="organizationSlug"
+          required
+          maxLength={63}
+          placeholder="my-team"
+          pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
+        />
+        <span id={`${slugId}-hint`} className="text-xs text-base-content/70">
+          小写字母、数字或连字符。连字符仅用于分隔。
+        </span>
+      </div>
+    </fieldset>
+  );
+}
+
+function OrganizationCreateError({ error }: { error: Error }) {
+  let message = "创建组织失败，请重试。";
+  if (error instanceof HTTPError) {
+    switch (error.code) {
+      case "CONFLICT":
+        message = "此组织标识已被使用，请更换标识。";
+        break;
+      case "VALIDATION_ERROR":
+        message = "请检查组织名称和组织标识的格式。";
+        break;
+      case "FORBIDDEN":
+        message = "你没有创建组织的权限。";
+        break;
+    }
+  }
+  return (
+    <p className="text-sm text-error" role="alert">
+      {message}
+    </p>
+  );
+}

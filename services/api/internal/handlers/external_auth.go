@@ -471,6 +471,10 @@ func (handler *ExternalAuthHandler) ldapAuthenticate(writer http.ResponseWriter,
 		return
 	}
 	user, err := handler.store.ResolveIdentity(request.Context(), provider, identity.Subject, identity.Email, identity.Name, handler.approveNewAccounts(request.Context()))
+	if errors.Is(err, metadata.ErrInstanceNotInitialized) {
+		httpx.WriteError(writer, request, http.StatusConflict, "SETUP_REQUIRED", "Complete instance setup before signing in.")
+		return
+	}
 	if err != nil {
 		httpx.WriteError(writer, request, http.StatusConflict, "IDENTITY_CONFLICT", "Use an existing sign-in method and link this identity in Account settings.")
 		return
@@ -493,10 +497,22 @@ func (handler *ExternalAuthHandler) issueSession(writer http.ResponseWriter, req
 		return "", false
 	}
 	setAuthenticationCookies(writer, credentials, handler.secureCookie)
-	if user.AccessStatus == "pending" {
+	if user.AccessStatus == "pending" && !isInvitationReturnTo(returnTo) {
 		returnTo = "/awaiting-access?returnTo=" + url.QueryEscape(returnTo)
 	}
 	return returnTo, true
+}
+
+// The invitation page checks the link again after sign-in. Other destinations still wait
+// for account approval before they can be opened.
+func isInvitationReturnTo(target string) bool {
+	token, ok := strings.CutPrefix(target, "/invite/"+metadata.InvitationPrefix)
+	if !ok || len(token) == 0 || len(token) > 124 {
+		return false
+	}
+	return strings.IndexFunc(token, func(char rune) bool {
+		return (char < 'a' || char > 'z') && (char < 'A' || char > 'Z') && (char < '0' || char > '9') && char != '-' && char != '_'
+	}) == -1
 }
 
 func (handler *ExternalAuthHandler) Identities(writer http.ResponseWriter, request *http.Request) {
@@ -523,6 +539,10 @@ func (handler *ExternalAuthHandler) Unlink(writer http.ResponseWriter, request *
 		return
 	}
 	if err := handler.store.UnlinkIdentity(request.Context(), principal.UserID, id); err != nil {
+		if errors.Is(err, auth.ErrIdentityReauthentication) {
+			httpx.WriteError(writer, request, http.StatusConflict, "REAUTHENTICATION_METHOD_REQUIRED", "Set an OpenRUM password before unlinking this LDAP identity.")
+			return
+		}
 		if errors.Is(err, auth.ErrIdentityLastMethod) {
 			httpx.WriteError(writer, request, http.StatusConflict, "LAST_LOGIN_METHOD", "The last login method cannot be removed.")
 			return

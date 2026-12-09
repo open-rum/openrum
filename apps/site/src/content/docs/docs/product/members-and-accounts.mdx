@@ -39,7 +39,7 @@ Disabling open registration stops new sign-ups without affecting existing accoun
 
 3. **Recipient requests to join**
 
-   The recipient opens the link: new users register with a name, email and password matching the [password rule](#open-registration); existing users sign in and click **Request to join**.
+   The link names the Organization. The recipient can use any sign-in method enabled on the Instance, including email and password, LDAP, OAuth or OIDC. After signing in, select **Request to join** and wait for the Organization administrator to approve it. A recipient with only an email address can select **Register with email and request to join** and enter a name, email and [password](#open-registration), even when open registration is closed.
 
 4. **Review and approve**
 
@@ -63,6 +63,14 @@ With open registration disabled, someone who first signs in via an external prov
 4. The user gains Organization access. A pending account switches to **approved**, and the next status check opens the Console.
 
 </Steps>
+
+### Approve an external account at the Instance level
+
+When open registration is closed, an Instance Owner or Admin can open **System Settings → Account approvals** and approve an account after its first external sign-in. On approval, the user becomes a Viewer of the default Organization unless they already have a role there.
+
+Organization administrators decide their own **Join requests** and assign the Organization role. An Instance approval leaves those requests open, including requests for an explicit role in the default Organization.
+
+The default system Organization holds only the built-in **OpenRUM Console** Project. Access to business Projects follows their Organizations' membership. See [first-run setup and upgrade behavior](/docs/getting-started/production-deployment/first-run/) for when the system Organization is created.
 
 ## Managing members
 

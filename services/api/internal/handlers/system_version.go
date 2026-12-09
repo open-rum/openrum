@@ -42,6 +42,10 @@ func NewSystemVersionHandler(
 	return &SystemVersionHandler{members: members, checker: checker}
 }
 
+func (handler *SystemVersionHandler) Current(writer http.ResponseWriter, _ *http.Request) {
+	writeJSON(writer, http.StatusOK, map[string]string{"currentVersion": handler.checker.CurrentVersion()})
+}
+
 func (handler *SystemVersionHandler) Get(writer http.ResponseWriter, request *http.Request) {
 	principal, ok := httpx.PrincipalFromContext(request.Context())
 	if !ok {

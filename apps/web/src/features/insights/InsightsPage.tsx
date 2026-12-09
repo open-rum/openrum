@@ -21,7 +21,8 @@ import { getBehaviorAnalytics } from "@/lib/api/analytics";
 import { getAPIs } from "@/lib/api/apis";
 import { getOverview } from "@/lib/api/client";
 import { getPerformance } from "@/lib/api/performance";
-import { listOrganizations, listProjects, type Project } from "@/lib/api/projects";
+import { useRouteProject } from "@/lib/projects/useRouteProject";
+import type { Project } from "@/lib/api/projects";
 import { rollingRangeEnd } from "@/lib/filters/timeRange";
 
 type Insight = {
@@ -38,16 +39,8 @@ type Insight = {
 
 export function InsightsPage() {
   const { projectId } = useParams({ strict: false }) as { projectId?: string };
-  const organizations = useQuery({ queryKey: ["organizations"], queryFn: listOrganizations });
-  const organization = organizations.data?.organizations[0];
-  const projects = useQuery({
-    queryKey: ["projects", organization?.id],
-    queryFn: () => listProjects(organization!.id),
-    enabled: Boolean(organization),
-  });
-  if (organizations.isLoading || projects.isLoading) return <InsightsSkeleton />;
-  const project =
-    projects.data?.projects.find((item) => item.id === projectId) ?? projects.data?.projects[0];
+  const { project, isLoading } = useRouteProject(projectId);
+  if (isLoading) return <InsightsSkeleton />;
   if (!project) {
     return (
       <ConsolePage width="wide">

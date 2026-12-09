@@ -70,7 +70,7 @@ Emergency storage recovery**:
 2. Review current usage, estimated space release and projected usage. Only a
    calendar month that ended more than 24 hours ago is eligible; a quiet current
    month is never selected.
-3. Enter the confirmation phrase and current password. The Console then tracks
+3. Enter the confirmation phrase and reverify your Owner identity. The Console then tracks
    the background job.
 4. The capacity guard checks the result and reopens Ingest only after usage is
    below 90%.

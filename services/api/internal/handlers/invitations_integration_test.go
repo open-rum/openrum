@@ -96,7 +96,10 @@ func TestInvitationsFlow(t *testing.T) {
 		"owner":    {UserID: owner, Email: "owner@example.com", DisplayName: "Olivia Owner", AccessStatus: "approved"},
 		"admin":    {UserID: admin, Email: "admin@example.com", DisplayName: "Adam Admin", AccessStatus: "approved"},
 		"member":   {UserID: member, Email: "member@example.com", DisplayName: "Mia Member", AccessStatus: "approved"},
-		"outsider": {UserID: outsider, Email: "outsider@example.com", DisplayName: "Otto Outsider", AccessStatus: "approved"},
+		"outsider": {UserID: outsider, Email: "outsider@example.com", DisplayName: "Otto Outsider", AccessStatus: "pending"},
+	}
+	if _, err := database.ExecContext(ctx, "UPDATE users SET access_status='pending' WHERE id=$1", outsider); err != nil {
+		t.Fatal(err)
 	}
 	mail := &fakeInvitationMail{}
 	router := invitationTestRouter(database, organizations, mail, redisClient, principals)
@@ -105,7 +108,7 @@ func TestInvitationsFlow(t *testing.T) {
 	t.Run("only owners and admins create invitations", func(t *testing.T) {
 		assertStatus(t, performControlPlaneRequest(t, router, "member", http.MethodPost, base+"/invitations", `{"role":"member"}`, true), http.StatusForbidden)
 		assertStatus(t, performControlPlaneRequest(t, router, "member", http.MethodGet, base+"/invitations", "", false), http.StatusForbidden)
-		assertStatus(t, performControlPlaneRequest(t, router, "outsider", http.MethodGet, base+"/invitations", "", false), http.StatusNotFound)
+		assertStatus(t, performControlPlaneRequest(t, router, "outsider", http.MethodGet, base+"/invitations", "", false), http.StatusForbidden)
 		assertStatus(t, performControlPlaneRequest(t, router, "admin", http.MethodPost, base+"/invitations", `{"role":"owner"}`, true), http.StatusBadRequest)
 		assertStatus(t, performControlPlaneRequest(t, router, "admin", http.MethodPost, base+"/invitations", `{"role":"member","email":"not-an-email"}`, true), http.StatusBadRequest)
 	})
@@ -280,7 +283,7 @@ func TestInvitationsFlow(t *testing.T) {
 		}
 	})
 
-	t.Run("an existing user asks to join once", func(t *testing.T) {
+	t.Run("a pending user asks to join once", func(t *testing.T) {
 		joinPath := "/api/v1/invitations/" + token + "/join"
 		for _, expected := range []string{"requested", "already_requested"} {
 			response := performControlPlaneRequest(t, router, "outsider", http.MethodPost, joinPath, "", true)
@@ -479,6 +482,6 @@ func invitationTestRouter(database *sql.DB, organizations *metadata.Organization
 	router.Handle("POST /api/v1/organizations/{orgId}/join-requests/{requestId}/reject", write(handler.Reject))
 	router.HandleFunc("GET /api/v1/invitations/{token}", handler.Preview)
 	router.HandleFunc("POST /api/v1/invitations/{token}/register", handler.Register)
-	router.Handle("POST /api/v1/invitations/{token}/join", write(handler.Join))
+	router.Handle("POST /api/v1/invitations/{token}/join", httpx.RequireSessionAllowPending(fixtureAuthenticator{principals: principals})(requireCSRF(http.HandlerFunc(handler.Join))))
 	return router
 }

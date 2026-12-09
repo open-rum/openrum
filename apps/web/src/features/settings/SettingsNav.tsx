@@ -136,6 +136,9 @@ export function SettingsNav({
           <NavItem to="/settings/instance/email" icon={<MailIcon />}>
             邮件服务
           </NavItem>
+          <NavItem to="/settings/instance/account-approvals" icon={<UsersRoundIcon />}>
+            账号审批
+          </NavItem>
           {instanceOwner ? (
             <NavItem to="/settings/instance/authentication" icon={<ServerCogIcon />}>
               认证与访问

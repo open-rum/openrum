@@ -12,16 +12,18 @@ import (
 	"strings"
 
 	openrumcrypto "openrum/internal/crypto"
+	"openrum/internal/metadata"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
 var (
-	ErrProviderUnavailable = errors.New("authentication provider is unavailable")
-	ErrIdentityConflict    = errors.New("email already belongs to another account")
-	ErrIdentityLinked      = errors.New("identity is already linked")
-	ErrIdentityLastMethod  = errors.New("cannot remove the last login method")
+	ErrProviderUnavailable      = errors.New("authentication provider is unavailable")
+	ErrIdentityConflict         = errors.New("email already belongs to another account")
+	ErrIdentityLinked           = errors.New("identity is already linked")
+	ErrIdentityLastMethod       = errors.New("cannot remove the last login method")
+	ErrIdentityReauthentication = errors.New("cannot remove the only reauthentication method")
 	// ErrEmailRequired means the provider gave no usable address for someone signing up for
 	// the first time. Nothing has been created; the caller asks the person for one.
 	ErrEmailRequired   = errors.New("an email address is required to finish signing up")
@@ -406,6 +408,15 @@ func (store *ExternalStore) ResolveIdentity(ctx context.Context, p Provider, sub
 	if !errors.Is(err, sql.ErrNoRows) {
 		return ExternalUser{}, err
 	}
+	// A regular sign-in must never create the first user. Setup commits the
+	// first Owner before this transaction is allowed to provision accounts.
+	initialized, err := metadata.InstanceInitialized(ctx, tx)
+	if err != nil {
+		return ExternalUser{}, err
+	}
+	if !initialized {
+		return ExternalUser{}, metadata.ErrInstanceNotInitialized
+	}
 	if email == "" {
 		return ExternalUser{}, ErrEmailRequired
 	}
@@ -500,13 +511,16 @@ func (store *ExternalStore) UnlinkIdentity(ctx context.Context, userID, identity
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	var hasPassword, targetEnabled bool
+	var hasPassword, targetEnabled, canReauthenticate bool
 	if err := tx.QueryRowContext(ctx, "SELECT password_hash IS NOT NULL FROM users WHERE id=$1 FOR UPDATE", userID).Scan(&hasPassword); err != nil {
 		return err
 	}
-	if err := tx.QueryRowContext(ctx, `SELECT p.enabled FROM auth_identities i JOIN auth_providers p ON p.id=i.provider_id
-		WHERE i.id=$1 AND i.user_id=$2`, identityID, userID).Scan(&targetEnabled); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT p.enabled, i.can_reauthenticate FROM auth_identities i JOIN auth_providers p ON p.id=i.provider_id
+		WHERE i.id=$1 AND i.user_id=$2`, identityID, userID).Scan(&targetEnabled, &canReauthenticate); err != nil {
 		return err
+	}
+	if canReauthenticate && !hasPassword {
+		return ErrIdentityReauthentication
 	}
 	var activeMethods int
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM auth_identities i JOIN auth_providers p ON p.id=i.provider_id

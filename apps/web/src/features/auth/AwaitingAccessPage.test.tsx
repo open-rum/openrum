@@ -77,7 +77,7 @@ it("shows only status and sign-out actions while organization access is pending"
     ),
   );
   const view = renderAwaiting();
-  expect(await view.findByText(/new@example.test/)).toBeTruthy();
+  expect(await view.findByText(/等待实例管理员批准/)).toBeTruthy();
   expect(view.getByRole("button", { name: "检查状态" })).toBeTruthy();
   expect(view.getByRole("button", { name: "退出登录" })).toBeTruthy();
   expect(view.queryByRole("link", { name: "创建组织" })).toBeNull();

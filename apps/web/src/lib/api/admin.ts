@@ -54,14 +54,17 @@ export const adminOverviewSchema = z.object({
 
 export type AdminOverview = z.infer<typeof adminOverviewSchema>;
 
-export function reauthenticateAdmin(currentPassword: string) {
+export type ReauthenticationCredentials =
+  { currentPassword: string } | { ldap: { username: string; password: string } };
+
+export function reauthenticateAdmin(input: ReauthenticationCredentials) {
   return requestJSON(
     z.object({ elevated: z.literal(true), expiresInSeconds: z.number().int().positive() }),
     "/api/v1/auth/reauthenticate",
     {
       method: "POST",
       headers: { "Content-Type": "application/json", ...csrfHeaders() },
-      body: JSON.stringify({ currentPassword }),
+      body: JSON.stringify(input),
     },
   );
 }
@@ -332,7 +335,7 @@ export function previewRetention(input: {
   });
 }
 
-export function createRetentionJob(input: { previewToken: string; currentPassword: string }) {
+export function createRetentionJob(input: { previewToken: string } & ReauthenticationCredentials) {
   return requestJSON(maintenanceJobSchema, "/api/v1/admin/retention-jobs", {
     method: "POST",
     headers: { "Content-Type": "application/json", ...csrfHeaders() },
@@ -410,11 +413,9 @@ export function previewEmergencyCleanup() {
   });
 }
 
-export function createEmergencyCleanupJob(input: {
-  previewToken: string;
-  confirmation: string;
-  currentPassword: string;
-}) {
+export function createEmergencyCleanupJob(
+  input: { previewToken: string; confirmation: string } & ReauthenticationCredentials,
+) {
   return requestJSON(emergencyCleanupJobSchema, "/api/v1/admin/emergency-cleanup/jobs", {
     method: "POST",
     headers: { "Content-Type": "application/json", ...csrfHeaders() },

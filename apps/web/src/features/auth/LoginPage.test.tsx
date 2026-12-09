@@ -28,6 +28,9 @@ beforeAll(() => {
 beforeEach(() => {
   server.use(
     http.get("/api/v1/auth/registration", () => HttpResponse.json({ open: false, email: false })),
+    http.get("/api/v1/system/version/current", () =>
+      HttpResponse.json({ currentVersion: "development" }),
+    ),
   );
 });
 afterEach(() => {

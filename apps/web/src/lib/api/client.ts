@@ -1,5 +1,11 @@
 import { z, type ZodType } from "zod";
-import { HTTPError, csrfHeaders, isSessionExpired, redirectToLogin } from "@/lib/auth/session";
+import {
+  HTTPError,
+  csrfHeaders,
+  isSessionExpired,
+  redirectToLogin,
+  sendRequest,
+} from "@/lib/auth/session";
 import type { OverviewFilters } from "@/lib/filters/schema";
 
 const errorEnvelopeSchema = z.object({
@@ -134,7 +140,7 @@ export async function requestJSONWithStatus<T>(
   options: RequestOptions = {},
 ): Promise<{ data: T; status: number }> {
   const { redirectOnUnauthorized = true, ...init } = options;
-  const response = await fetch(path, {
+  const response = await sendRequest(path, {
     ...init,
     credentials: "same-origin",
     headers: { Accept: "application/json", ...init.headers },
@@ -171,7 +177,7 @@ export async function requestNoContent(
   init: RequestInit,
   fallbackMessage = "请求失败，请稍后重试。",
 ): Promise<void> {
-  const response = await fetch(path, {
+  const response = await sendRequest(path, {
     ...init,
     credentials: "same-origin",
     headers: { Accept: "application/json", ...init.headers },

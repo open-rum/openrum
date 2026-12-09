@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import {
@@ -9,9 +8,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { reauthenticateAdmin } from "@/lib/api/admin";
+import { reauthenticateAdmin, type ReauthenticationCredentials } from "@/lib/api/admin";
+import { ReauthenticationFields } from "./ReauthenticationFields";
+import {
+  reauthenticationErrorMessage,
+  useReauthenticationCredentials,
+} from "./useReauthenticationCredentials";
 
 export function ReauthenticationDialog({
   open,
@@ -30,14 +32,14 @@ export function ReauthenticationDialog({
   confirmLabel?: string;
   confirmVariant?: React.ComponentProps<typeof Button>["variant"];
 }) {
-  const [password, setPassword] = useState("");
+  const verification = useReauthenticationCredentials(open);
   const confirm = useMutation({
-    mutationFn: async () => {
-      await reauthenticateAdmin(password);
+    mutationFn: async (credentials: ReauthenticationCredentials) => {
+      await reauthenticateAdmin(credentials);
       return onConfirmed();
     },
     onSuccess: () => {
-      setPassword("");
+      verification.reset();
       onOpenChange(false);
     },
   });
@@ -48,7 +50,7 @@ export function ReauthenticationDialog({
       onOpenChange={(nextOpen) => {
         if (confirm.isPending) return;
         if (!nextOpen) {
-          setPassword("");
+          verification.reset();
           confirm.reset();
         }
         onOpenChange(nextOpen);
@@ -59,36 +61,36 @@ export function ReauthenticationDialog({
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
-        <Field data-invalid={Boolean(confirm.error)}>
-          <FieldLabel htmlFor="admin-current-password">当前密码</FieldLabel>
-          <Input
-            id="admin-current-password"
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            aria-invalid={Boolean(confirm.error)}
-            autoFocus
-          />
-          <FieldDescription>验证有效期最多五分钟，密码不会写入审计日志。</FieldDescription>
-        </Field>
+        <ReauthenticationFields
+          fields={verification.fields}
+          invalid={Boolean(confirm.error)}
+          disabled={confirm.isPending}
+          description="验证有效期最多五分钟。"
+          autoFocus
+        />
         {confirm.error ? (
           <p className="text-sm text-destructive" role="alert">
-            {confirm.error.message}
+            {reauthenticationErrorMessage(confirm.error, verification.fields.ldap)}
           </p>
         ) : null}
         <DialogFooter>
           <Button
             variant="outline"
             disabled={confirm.isPending}
-            onClick={() => onOpenChange(false)}
+            onClick={() => {
+              verification.reset();
+              confirm.reset();
+              onOpenChange(false);
+            }}
           >
             取消
           </Button>
           <Button
             variant={confirmVariant}
-            disabled={!password || confirm.isPending}
-            onClick={() => confirm.mutate()}
+            disabled={!verification.credentials || confirm.isPending}
+            onClick={() => {
+              if (verification.credentials) confirm.mutate(verification.credentials);
+            }}
           >
             {confirm.isPending ? "验证中…" : confirmLabel}
           </Button>

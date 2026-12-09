@@ -59,7 +59,8 @@ import {
   type SessionSummary,
   type SessionsResponse,
 } from "@/lib/api/sessions";
-import { listOrganizations, listProjects, type Project } from "@/lib/api/projects";
+import { useRouteProject } from "@/lib/projects/useRouteProject";
+import type { Project } from "@/lib/api/projects";
 import { searchErrorFrom } from "@/lib/api/search";
 import { equalsTerm, foldIntoQuery, textTerm } from "@/lib/search/legacy";
 import { joinQuery, splitQuery } from "@/lib/search/terms";
@@ -72,16 +73,8 @@ import { rollingRangeEnd } from "@/lib/filters/timeRange";
 
 export function SessionsPage() {
   const { projectId } = useParams({ strict: false }) as { projectId?: string };
-  const organizations = useQuery({ queryKey: ["organizations"], queryFn: listOrganizations });
-  const organization = organizations.data?.organizations[0];
-  const projects = useQuery({
-    queryKey: ["projects", organization?.id],
-    queryFn: () => listProjects(organization!.id),
-    enabled: Boolean(organization),
-  });
-  if (organizations.isLoading || projects.isLoading) return <SessionsSkeleton />;
-  const project =
-    projects.data?.projects.find((item) => item.id === projectId) ?? projects.data?.projects[0];
+  const { project, isLoading } = useRouteProject(projectId);
+  if (isLoading) return <SessionsSkeleton />;
   if (!project) {
     return (
       <ConsolePage width="narrow">

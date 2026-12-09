@@ -37,6 +37,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { AsyncError } from "@/components/ui/AsyncState";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { listOrganizations, listProjects } from "@/lib/api/projects";
+import { useCurrentOrganization } from "@/lib/projects/currentOrganization";
 import { intervalLabel } from "@/lib/charts/timeSeries";
 import { useChartMotion } from "@/lib/charts/useChartMotion";
 import { usageRange } from "@/lib/api/usage";
@@ -75,7 +76,10 @@ export function OrganizationUsagePage() {
   const animate = useChartMotion();
   const organizations = useQuery({ queryKey: ["organizations"], queryFn: listOrganizations });
   const orgs = organizations.data?.organizations ?? [];
-  const orgId = orgs.find((org) => org.id === search.get("organization"))?.id ?? orgs[0]?.id;
+  const current = useCurrentOrganization();
+  const orgId = current
+    ? current.organization?.id
+    : (orgs.find((org) => org.id === search.get("organization"))?.id ?? orgs[0]?.id);
   const projects = useQuery({
     queryKey: ["projects", orgId],
     queryFn: () => listProjects(orgId!),

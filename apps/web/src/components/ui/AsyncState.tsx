@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { RefreshCwIcon, TriangleAlertIcon } from "lucide-react";
-import { HTTPError } from "@/lib/auth/session";
+import { HTTPError, RequestNotSentError } from "@/lib/auth/session";
 import { Alert, AlertDescription, AlertTitle } from "./alert";
 import { Button } from "./button";
 import { Skeleton } from "./skeleton";
@@ -20,6 +20,7 @@ export function AsyncError({
   action?: ReactNode;
 }) {
   const requestId = error instanceof HTTPError ? error.requestId : "";
+  const diagnosis = describeUnansweredError(error);
   return (
     <Alert variant="destructive" role="alert">
       <TriangleAlertIcon />
@@ -27,6 +28,7 @@ export function AsyncError({
       <AlertDescription>
         <span>{remediation}</span>
         {requestId ? <small className="mt-1 block font-mono">Request ID: {requestId}</small> : null}
+        {diagnosis ? <small className="mt-1 block">{diagnosis}</small> : null}
         {action || onRetry ? (
           <span className="mt-3 flex flex-wrap gap-2">
             {action}
@@ -40,6 +42,19 @@ export function AsyncError({
       </AlertDescription>
     </Alert>
   );
+}
+
+/** Explains a failure that never got a server response, and so has no Request ID. */
+function describeUnansweredError(error: unknown) {
+  if (error instanceof RequestNotSentError)
+    return `请求未到达服务端，所以没有 Request ID（${error.method} ${error.path}：${error.message}）。如果开发者工具的网络面板显示 ERR_BLOCKED_BY_CLIENT，是广告拦截或隐私扩展拦截了它，请对本站停用后重试；否则请检查网络连接。`;
+  // A built-in exception is a Console bug; a plain Error already carries a message for people.
+  if (
+    error instanceof Error &&
+    [TypeError, RangeError, ReferenceError, SyntaxError].some((type) => error instanceof type)
+  )
+    return `控制台在本地出错，没有服务端 Request ID（${error.name}: ${error.message}）。请刷新页面；仍出现时请把这条信息反馈给管理员。`;
+  return undefined;
 }
 
 export function AsyncLoading({

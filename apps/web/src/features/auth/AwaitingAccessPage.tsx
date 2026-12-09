@@ -36,8 +36,7 @@ export function AwaitingAccessPage() {
             </p>
           ) : (
             <p className="mt-2 text-sm leading-6 text-muted-foreground">
-              账号已创建。请将邮箱 {session.data?.email ?? ""}{" "}
-              告知组织管理员，由管理员添加成员后即可进入控制台。
+              账号已创建，等待实例管理员批准。您也可以打开组织管理员提供的邀请链接，申请加入指定组织。
             </p>
           )}
         </div>

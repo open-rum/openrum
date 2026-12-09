@@ -6,23 +6,23 @@ This directory contains protocol-valid k6 workloads and a local orchestration ha
 
 ### Ingest (`ingest.js` / `ingest-production.js`)
 
-| Variable | Default | Description |
-| --- | --- | --- |
-| `EVENT_RATE` | `10000` | Target accepted events per second (`rate = ceil(EVENT_RATE / BATCH_SIZE)` requests/s). |
-| `BATCH_SIZE` | `100` | Events per envelope (`1..100`). Use `25` or `50` to better reflect real Browser SDK batches, or `100` for high-rate stress runs so per-IP request-rate limits are not the bottleneck. |
-| `WORKLOAD` | `custom` | `custom` (100% custom events), `mixed` (40% custom / 20% PV / 20% API / 10% LCP / 10% error, single route), or `realistic` (same 40/20/20/10/10 mix with 24 routes, 20 API endpoints, all 5 Web Vitals, 18 errors with multi-frame stacks, and 3 releases). |
-| `DURATION` | `30s` | k6 constant-arrival-rate duration (for example `60s`, `300s`, `15m`). |
-| `PREALLOCATED_VUS` / `MAX_VUS` | `200` / `1000` | k6 VU pool sizing (`run-local.mjs` defaults to `32` / `256`). |
+| Variable                       | Default        | Description                                                                                                                                                                                                                                                 |
+| ------------------------------ | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `EVENT_RATE`                   | `10000`        | Target accepted events per second (`rate = ceil(EVENT_RATE / BATCH_SIZE)` requests/s).                                                                                                                                                                      |
+| `BATCH_SIZE`                   | `100`          | Events per envelope (`1..100`). Use `25` or `50` to better reflect real Browser SDK batches, or `100` for high-rate stress runs so per-IP request-rate limits are not the bottleneck.                                                                       |
+| `WORKLOAD`                     | `custom`       | `custom` (100% custom events), `mixed` (40% custom / 20% PV / 20% API / 10% LCP / 10% error, single route), or `realistic` (same 40/20/20/10/10 mix with 24 routes, 20 API endpoints, all 5 Web Vitals, 18 errors with multi-frame stacks, and 3 releases). |
+| `DURATION`                     | `30s`          | k6 constant-arrival-rate duration (for example `60s`, `300s`, `15m`).                                                                                                                                                                                       |
+| `PREALLOCATED_VUS` / `MAX_VUS` | `200` / `1000` | k6 VU pool sizing (`run-local.mjs` defaults to `32` / `256`).                                                                                                                                                                                               |
 
 Run `node --test tests/load/events.test.mjs` after changing `events.mjs` to verify all workloads stay compliant with `packages/protocol/schema/envelope-v1.json`.
 
 ### Query (`query-production.js`)
 
-| Variable | Default | Description |
-| --- | --- | --- |
-| `QUERY_RATE` | `100` | Target API requests per second. |
-| `QUERY_PROFILE` | `legacy` | `legacy` queries `overview`, `issues`, `performance`, `apis`, `usage` evenly over the last `1h`. `realistic` mixes `1h` (60%), `6h` (25%) and `24h` (15%) windows across weighted console endpoints (`overview` 30%, `issues` 25%, `apis` 20%, `performance` 15%, `usage` 7%, `analytics/sessions` 3%). |
-| `DURATION` | `15m` | k6 constant-arrival-rate duration. |
+| Variable        | Default  | Description                                                                                                                                                                                                                                                                                            |
+| --------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `QUERY_RATE`    | `100`    | Target API requests per second.                                                                                                                                                                                                                                                                        |
+| `QUERY_PROFILE` | `legacy` | `legacy` queries `overview`, `issues`, `performance`, `apis`, `usage` evenly over the last `1h`. `realistic` mixes `1h` (60%), `6h` (25%) and `24h` (15%) windows across weighted console endpoints (`overview` 30%, `issues` 25%, `apis` 20%, `performance` 15%, `usage` 7%, `behavior/sessions` 3%). |
+| `DURATION`      | `15m`    | k6 constant-arrival-rate duration.                                                                                                                                                                                                                                                                     |
 
 ## Standalone ingest run
 

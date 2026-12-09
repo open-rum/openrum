@@ -22,7 +22,8 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getPaths } from "@/lib/api/analytics";
-import { listOrganizations, listProjects, type Project } from "@/lib/api/projects";
+import { useRouteProject } from "@/lib/projects/useRouteProject";
+import type { Project } from "@/lib/api/projects";
 import { AnalysisTabs } from "./AnalysisTabs";
 import { rollingRangeEnd } from "@/lib/filters/timeRange";
 
@@ -33,16 +34,8 @@ type PathControls = {
 
 export function PathsPage() {
   const { projectId } = useParams({ strict: false }) as { projectId?: string };
-  const organizations = useQuery({ queryKey: ["organizations"], queryFn: listOrganizations });
-  const organization = organizations.data?.organizations[0];
-  const projects = useQuery({
-    queryKey: ["projects", organization?.id],
-    queryFn: () => listProjects(organization!.id),
-    enabled: Boolean(organization),
-  });
-  if (organizations.isLoading || projects.isLoading) return <PathsSkeleton />;
-  const project =
-    projects.data?.projects.find((item) => item.id === projectId) ?? projects.data?.projects[0];
+  const { project, isLoading } = useRouteProject(projectId);
+  if (isLoading) return <PathsSkeleton />;
   if (!project) {
     return (
       <EmptyState

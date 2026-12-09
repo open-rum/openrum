@@ -34,7 +34,7 @@ These steps configure LDAP in the Console. For deployment-managed LDAP settings,
 
    Sign in as Instance Owner and confirm that the API has a [master key for encrypted secret storage](/docs/self-hosting/authentication/#enable-encrypted-secrets). Go to **System Settings → Authentication and access → LDAP**. Keep the default provider ID `ldap` and choose a display name such as “Company account”. Employees see that name on the login page.
 
-   Fill in the fields from the table, leave **Enable and show on login** unchecked, and select **Save configuration**. When prompted, reverify with the Owner's OpenRUM password.
+   Fill in the fields from the table, leave **Enable and show on login** unchecked, and select **Save configuration**. When prompted, reverify with the LDAP identity linked during setup or with the Owner's OpenRUM password.
 
 1. ### Test the connection and enable sign-in
 
@@ -44,7 +44,7 @@ These steps configure LDAP in the Console. For deployment-managed LDAP settings,
 
    Open the OpenRUM login page in a separate browser session. Select the new sign-in option and have the test user enter their own directory username and password. This verifies that the filter finds **exactly one** user, the attributes map correctly, and the directory accepts the user's password.
 
-   - **New users.** When open registration is disabled, sign-in creates an account and shows the pending access page. When open registration is enabled, the new account is approved immediately. To grant access to an existing Organization, an Organization administrator adds the employee by email in **Settings → Members and permissions** and chooses a role. LDAP groups do not automatically assign OpenRUM Organization roles. [Add someone who has already signed in](/docs/product/members-and-accounts/#add-someone-who-has-already-signed-in)
+   - **New users.** When open registration is disabled, a direct LDAP sign-in creates a pending account. An Instance Owner or Admin can approve it under **System Settings → Account approvals** and the user gains Viewer access to the default Organization. With an invitation, the employee returns to the named Organization after sign-in and selects **Request to join**. That Organization's administrator approves the request and chooses the role. When open registration is enabled, the account is approved immediately. LDAP groups do not assign OpenRUM Organization roles. [Members and accounts](/docs/product/members-and-accounts/)
    - **Users with an existing account and the same email.** Sign in with the current OpenRUM method first, then connect LDAP under **Account → Connected sign-in methods**. LDAP can then sign the user in to the existing account.
 
 </Steps>
@@ -65,7 +65,7 @@ The OpenRUM API uses the read-only account to find the user, then verifies the p
 | The connection test fails | Check network access from the API environment, the port, LDAPS or StartTLS, certificate hostname and CA trust, the search account credentials, and whether a Base DN search returns exactly one entry |
 | The connection test passes, but an employee cannot sign in | Check the username format, whether the filter finds exactly one employee, whether the search account can read the stable ID and email, and the employee password |
 | No LDAP option appears at sign-in | Verify that the provider is saved and enabled and that the encryption key is available |
-| Sign-in lands on the pending access page | Have the Organization administrator add the user's email as a member, then check the access status again |
+| Sign-in lands on the pending access page | Ask an Instance administrator to approve the account, or open an Organization invitation and request to join |
 
 <Aside type="caution" title="Changing directories">
   Keep a provider ID tied to the same directory. If its LDAP URL, Base DN, or stable ID attribute

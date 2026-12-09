@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog"
@@ -18,6 +19,7 @@ import (
 )
 
 const maxProjectEnvironments = 4
+const maxProjectDescriptionLength = 500
 
 // validProjectEnvironment accepts only the fixed set: development, test, staging and
 // production.
@@ -39,6 +41,7 @@ type ProjectHandler struct {
 
 type createProjectRequest struct {
 	Name            string               `json:"name"`
+	Description     string               `json:"description"`
 	Slug            string               `json:"slug"`
 	SDKPlatform     metadata.SDKPlatform `json:"sdkPlatform"`
 	AllowedOrigins  []string             `json:"allowedOrigins"`
@@ -52,6 +55,7 @@ type createProjectRequest struct {
 
 type updateProjectRequest struct {
 	Name            *string               `json:"name"`
+	Description     *string               `json:"description"`
 	Slug            *string               `json:"slug"`
 	SDKPlatform     *metadata.SDKPlatform `json:"sdkPlatform"`
 	AllowedOrigins  *[]string             `json:"allowedOrigins"`
@@ -94,6 +98,8 @@ type projectResponse struct {
 	ID              string               `json:"id"`
 	OrganizationID  string               `json:"organizationId"`
 	Name            string               `json:"name"`
+	Description     string               `json:"description"`
+	System          bool                 `json:"system"`
 	Slug            string               `json:"slug"`
 	SDKPlatform     metadata.SDKPlatform `json:"sdkPlatform"`
 	AllowedOrigins  []string             `json:"allowedOrigins"`
@@ -332,6 +338,7 @@ func projectDataPurgeDTO(purge metadata.ProjectDataPurge) projectDataPurgeRespon
 
 func validateCreateProject(payload createProjectRequest, organizationID uuid.UUID) (metadata.CreateProjectInput, bool) {
 	payload.Name = strings.TrimSpace(payload.Name)
+	payload.Description = strings.TrimSpace(payload.Description)
 	payload.Slug = strings.TrimSpace(payload.Slug)
 	if payload.Slug == "" && validName(payload.Name) {
 		payload.Slug = generatedProjectSlug(payload.Name)
@@ -352,7 +359,7 @@ func validateCreateProject(payload createProjectRequest, organizationID uuid.UUI
 	environments = ensureEnvironment(environments, payload.Environment)
 	origins, ok := normalizeOrigins(payload.AllowedOrigins)
 	if !validName(payload.Name) || !validSlug(payload.Slug) || !validSDKPlatform(payload.SDKPlatform) || !validProjectEnvironment(payload.Environment) ||
-		!environmentsOK || len(environments) > maxProjectEnvironments || !ok {
+		!environmentsOK || len(environments) > maxProjectEnvironments || !ok || !validProjectDescription(payload.Description) {
 		return metadata.CreateProjectInput{}, false
 	}
 	retentionDays, eventSampleRate, apiSampleRate, errorSampleRate := int16(14), 1.0, 0.2, 1.0
@@ -373,17 +380,18 @@ func validateCreateProject(payload createProjectRequest, organizationID uuid.UUI
 		return metadata.CreateProjectInput{}, false
 	}
 	return metadata.CreateProjectInput{
-		OrganizationID: organizationID, Name: payload.Name, Slug: payload.Slug, SDKPlatform: payload.SDKPlatform, AllowedOrigins: origins,
+		OrganizationID: organizationID, Name: payload.Name, Description: payload.Description, Slug: payload.Slug, SDKPlatform: payload.SDKPlatform, AllowedOrigins: origins,
 		Environment: payload.Environment, Environments: environments, RetentionDays: retentionDays, EventSampleRate: eventSampleRate,
 		APISampleRate: apiSampleRate, ErrorSampleRate: errorSampleRate,
 	}, true
 }
 
 func validateUpdateProject(payload updateProjectRequest) (metadata.UpdateProjectInput, bool) {
-	if payload.Name == nil && payload.Slug == nil && payload.SDKPlatform == nil && payload.AllowedOrigins == nil && payload.Environment == nil && payload.Environments == nil &&
+	if payload.Name == nil && payload.Description == nil && payload.Slug == nil && payload.SDKPlatform == nil && payload.AllowedOrigins == nil && payload.Environment == nil && payload.Environments == nil &&
 		payload.RetentionDays == nil && payload.EventSampleRate == nil && payload.APISampleRate == nil &&
 		payload.ErrorSampleRate == nil && payload.ErrorDedupeWindowMs == nil && payload.MaxErrorsPerMinute == nil &&
-		payload.RevenueCurrency == nil && payload.Status == nil {
+		payload.RevenueCurrency == nil && payload.Status == nil &&
+		payload.IngestRateLimit == nil && payload.OverLimitBehavior == nil {
 		return metadata.UpdateProjectInput{}, false
 	}
 	if payload.Name != nil {
@@ -392,6 +400,13 @@ func validateUpdateProject(payload updateProjectRequest) (metadata.UpdateProject
 		if !validName(trimmed) {
 			return metadata.UpdateProjectInput{}, false
 		}
+	}
+	if payload.Description != nil {
+		trimmed := strings.TrimSpace(*payload.Description)
+		if !validProjectDescription(trimmed) {
+			return metadata.UpdateProjectInput{}, false
+		}
+		payload.Description = &trimmed
 	}
 	if payload.Slug != nil {
 		trimmed := strings.TrimSpace(*payload.Slug)
@@ -465,6 +480,10 @@ func validateUpdateProject(payload updateProjectRequest) (metadata.UpdateProject
 		return metadata.UpdateProjectInput{}, false
 	}
 	return metadata.UpdateProjectInput(payload), true
+}
+
+func validProjectDescription(value string) bool {
+	return utf8.RuneCountInString(value) <= maxProjectDescriptionLength && !strings.ContainsRune(value, 0)
 }
 
 func normalizeOrigins(values []string) ([]string, bool) {
@@ -569,6 +588,7 @@ func validSDKPlatform(value metadata.SDKPlatform) bool {
 func projectDTO(project metadata.Project, role metadata.OrganizationRole) projectResponse {
 	return projectResponse{
 		ID: project.ID.String(), OrganizationID: project.OrganizationID.String(), Name: project.Name, Slug: project.Slug, SDKPlatform: project.SDKPlatform,
+		Description: project.Description, System: project.System,
 		AllowedOrigins: project.AllowedOrigins, Environment: project.Environment, Environments: project.Environments, RetentionDays: project.RetentionDays,
 		EventSampleRate: project.EventSampleRate, APISampleRate: project.APISampleRate,
 		ErrorSampleRate: project.ErrorSampleRate, IngestRateLimit: project.IngestRateLimit,

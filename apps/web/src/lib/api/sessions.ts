@@ -175,7 +175,7 @@ export function getSessions(filters: SessionFilters, signal?: AbortSignal) {
   }
   return requestJSON(
     sessionsResponseSchema,
-    `/api/v1/projects/${encodeURIComponent(filters.projectId)}/analytics/sessions?${parameters}`,
+    `/api/v1/projects/${encodeURIComponent(filters.projectId)}/behavior/sessions?${parameters}`,
     { signal },
   );
 }
@@ -190,7 +190,7 @@ export function getSessionTimelinePage(filters: SessionTimelineFilters, signal?:
   if (filters.kinds?.length) parameters.set("type", filters.kinds.join(","));
   return requestJSON(
     sessionTimelineSchema,
-    `/api/v1/projects/${encodeURIComponent(filters.projectId)}/analytics/sessions/${encodeURIComponent(filters.sessionId)}?${parameters}`,
+    `/api/v1/projects/${encodeURIComponent(filters.projectId)}/behavior/sessions/${encodeURIComponent(filters.sessionId)}?${parameters}`,
     { signal },
   );
 }

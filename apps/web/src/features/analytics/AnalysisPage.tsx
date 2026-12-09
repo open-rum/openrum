@@ -20,11 +20,12 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { getBehaviorAnalytics } from "@/lib/api/analytics";
-import { listOrganizations, listProjects, type Project } from "@/lib/api/projects";
+import type { Project } from "@/lib/api/projects";
 import { BehaviorControls } from "./BehaviorControls";
 import { BehaviorMetric } from "./BehaviorMetric";
 import { PlotChart } from "@/components/charts/PlotChart";
 import { TIME_SERIES_MAX_POINTS } from "@/lib/charts/timeSeries";
+import { useRouteProject } from "@/lib/projects/useRouteProject";
 import { behaviorTrendPlot } from "./plotData";
 import { AnalysisTabs } from "./AnalysisTabs";
 import {
@@ -39,16 +40,19 @@ import { useBehaviorFilters } from "./useBehaviorFilters";
 
 export function AnalysisPage() {
   const { projectId } = useParams({ strict: false }) as { projectId?: string };
-  const organizations = useQuery({ queryKey: ["organizations"], queryFn: listOrganizations });
-  const organization = organizations.data?.organizations[0];
-  const projects = useQuery({
-    queryKey: ["projects", organization?.id],
-    queryFn: () => listProjects(organization!.id),
-    enabled: Boolean(organization),
-  });
-  if (organizations.isLoading || projects.isLoading) return <AnalysisSkeleton />;
-  const project =
-    projects.data?.projects.find((item) => item.id === projectId) ?? projects.data?.projects[0];
+  const { project, isLoading, error, retry } = useRouteProject(projectId);
+  if (isLoading) return <AnalysisSkeleton />;
+  if (error)
+    return (
+      <ConsolePage width="fluid">
+        <AsyncError
+          error={error}
+          title="无法加载项目"
+          remediation="请确认项目链接和访问权限，或稍后重试。"
+          onRetry={() => void retry()}
+        />
+      </ConsolePage>
+    );
   if (!project) {
     return (
       <EmptyState

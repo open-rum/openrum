@@ -45,10 +45,6 @@ type passwordRequest struct {
 	NewPassword     string `json:"newPassword"`
 }
 
-type reauthenticationRequest struct {
-	CurrentPassword string `json:"currentPassword"`
-}
-
 func NewAuthHandler(loginManager *auth.LoginManager, sessions *auth.SessionManager, logger zerolog.Logger, secureCookie bool) *AuthHandler {
 	return &AuthHandler{loginManager: loginManager, sessions: sessions, logger: logger, secureCookie: secureCookie}
 }
@@ -122,9 +118,10 @@ func (handler *AuthHandler) Me(writer http.ResponseWriter, request *http.Request
 		InstanceRole         string   `json:"instanceRole,omitempty"`
 		AccessStatus         string   `json:"accessStatus"`
 		HasPassword          bool     `json:"hasPassword"`
+		LDAPReauthentication bool     `json:"ldapReauthentication,omitempty"`
 		PendingOrganizations []string `json:"pendingOrganizations,omitempty"`
 		Avatar               string   `json:"avatar,omitempty"`
-	}{principal.UserID.String(), principal.Email, principal.DisplayName, principal.InstanceRole, principal.AccessStatus, principal.HasPassword, waiting, principal.Avatar})
+	}{principal.UserID.String(), principal.Email, principal.DisplayName, principal.InstanceRole, principal.AccessStatus, principal.HasPassword, principal.LDAPReauthentication, waiting, principal.Avatar})
 }
 
 func (handler *AuthHandler) SetInitialPassword(writer http.ResponseWriter, request *http.Request) {
@@ -199,16 +196,11 @@ func (handler *AuthHandler) Reauthenticate(writer http.ResponseWriter, request *
 		httpx.WriteError(writer, request, http.StatusUnauthorized, "UNAUTHENTICATED", "Authentication is required.")
 		return
 	}
-	var payload reauthenticationRequest
+	var payload auth.ReauthenticationInput
 	if !decodeJSONBody(writer, request, &payload) {
 		return
 	}
-	if err := handler.sessions.Elevate(request.Context(), principal, payload.CurrentPassword); err != nil {
-		if errors.Is(err, auth.ErrInvalidCredentials) {
-			httpx.WriteError(writer, request, http.StatusUnauthorized, "REAUTHENTICATION_FAILED", "Current password is incorrect or unavailable for this account.")
-			return
-		}
-		handler.internalError(writer, request, err)
+	if !confirmAdminElevation(writer, request, principal, handler.sessions, payload, handler.logger) {
 		return
 	}
 	writeJSON(writer, http.StatusOK, map[string]any{"elevated": true, "expiresInSeconds": 300})

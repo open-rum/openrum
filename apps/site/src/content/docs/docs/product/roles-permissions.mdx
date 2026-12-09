@@ -62,8 +62,8 @@ Instance roles govern installation-wide infrastructure and security settings. Th
 | Add, edit or remove sign-in providers | Yes | No |
 | Manage Instance members | Yes | No |
 
-<Aside type="caution" title="Five-minute password re-verification">
-  Modifying Instance settings or launching any data-deleting operation requires re-entering your local OpenRUM password, valid for **5 minutes**. Anyone granted an Instance role must therefore set a local OpenRUM password under **Settings → Profile** even if they normally sign in with SSO.
+<Aside type="caution" title="Five-minute re-verification">
+  Modifying Instance settings or launching a data-deleting operation requires re-verification, valid for **5 minutes**. An Owner who initialized the Instance with LDAP can verify with that same directory account. A local OpenRUM password, if set, also works. Users who are later granted an Instance role still need a local OpenRUM password.
 </Aside>
 
 An Instance always keeps at least one **Instance Owner** (initially the person who completed first-run setup).

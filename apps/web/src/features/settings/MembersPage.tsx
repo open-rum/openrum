@@ -32,14 +32,13 @@ import { roleLabels } from "./roleLabels";
 export function MembersPage() {
   const queryClient = useQueryClient();
   const { data: currentUser } = useSuspenseQuery(sessionQueryOptions());
-  const [organizationId, setOrganizationId] = useState("");
   const [inviteRole, setInviteRole] = useState<OrganizationRole>("member");
   const organizationsQuery = useQuery({ queryKey: ["organizations"], queryFn: listOrganizations });
   const organizations = useMemo(
     () => organizationsQuery.data?.organizations ?? [],
     [organizationsQuery.data],
   );
-  const activeOrganizationId = organizationId || organizations[0]?.id || "";
+  const [activeOrganizationId, setOrganizationId] = useOrganizationSelector(organizations);
   const organization = organizations.find((item) => item.id === activeOrganizationId);
   const membersQuery = useQuery({
     queryKey: ["organization-members", activeOrganizationId],
@@ -419,3 +418,4 @@ function formatDate(value: string) {
     day: "2-digit",
   }).format(new Date(value));
 }
+import { useOrganizationSelector } from "@/lib/projects/currentOrganization";

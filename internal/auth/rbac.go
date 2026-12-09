@@ -28,6 +28,7 @@ const (
 
 const (
 	InstanceActionRead             InstanceAction = "instance.read"
+	InstanceActionApproveAccounts  InstanceAction = "instance.accounts.approve"
 	InstanceActionManageMembers    InstanceAction = "instance.members.manage"
 	InstanceActionManageSettings   InstanceAction = "instance.settings.manage"
 	InstanceActionDangerousChanges InstanceAction = "instance.dangerous.manage"
@@ -63,7 +64,7 @@ func Authorize(role metadata.OrganizationRole, action Action) error {
 
 func CanInstance(role metadata.InstanceRole, action InstanceAction) bool {
 	switch action {
-	case InstanceActionRead, InstanceActionManageSettings:
+	case InstanceActionRead, InstanceActionManageSettings, InstanceActionApproveAccounts:
 		return role == metadata.InstanceRoleOwner || role == metadata.InstanceRoleAdmin
 	case InstanceActionManageMembers, InstanceActionDangerousChanges:
 		return role == metadata.InstanceRoleOwner

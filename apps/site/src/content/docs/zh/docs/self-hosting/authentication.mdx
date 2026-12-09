@@ -14,7 +14,7 @@ import { Aside, Steps } from "@astrojs/starlight/components";
 
 你可以直接在 `.env.production` 或 Helm values / 运行时 Secret 中预配置开放注册开关（`OPENRUM_AUTH_ALLOW_SIGNUP`）以及外部登录提供者（`OPENRUM_AUTH_GOOGLE_*`、`OPENRUM_AUTH_GITHUB_*`、`OPENRUM_AUTH_FEISHU_*`、`OPENRUM_AUTH_DINGTALK_*`、`OPENRUM_AUTH_WECOM_*`、`OPENRUM_AUTH_LDAP_*`、`OPENRUM_AUTH_OIDC_*` 与 `OPENRUM_AUTH_OIDC_PROVIDERS`），无需开启 `OPENRUM_MASTER_KEY`：
 
-- **首次初始化边界：** `/setup` 仍会先创建本地邮箱与密码的 Instance Owner 管理员作为兜底账号。初始化完成后，登录页会立刻展示所有通过环境变量启用的外部登录方式，开放注册状态也立即按 `OPENRUM_AUTH_ALLOW_SIGNUP` 生效。
+- **首次初始化**。在 `/setup` 可使用本地账号或部署时配置的 LDAP 账号。完成 LDAP 初始化后，同一账号成为实例 Owner 和默认组织 Owner。敏感操作由同一个 LDAP 身份二次验证。可在 **Account** 设置独立的 OpenRUM 密码作为备用。初始化完成后，普通 LDAP 登录遵循账号审批策略。[首次使用与维护](/zh/docs/getting-started/production-deployment/first-run/)
 - **控制台只读锁定：** 由部署环境变量控制的登录提供者或开放注册开关优先级高于控制台保存的配置，并在**系统设置 → 认证与访问**中显示为只读（Instance Owner 仍可执行测试连接）。
 - **密钥安全：** Client Secret、`OPENRUM_AUTH_LDAP_BIND_PASSWORD` 以及包含密钥的 `OPENRUM_AUTH_OIDC_PROVIDERS` 必须存放在 `.env.production`（`chmod 600`）或 Kubernetes 运行时 Secret 中，不要提交到版本控制。可直接复用的示例与完整变量清单见 [Docker 配置](/zh/docs/self-hosting/docker-configuration/#部署级认证与开放注册可选)、[Helm 配置](/zh/docs/self-hosting/helm-configuration/#登录方式与开放注册可选)与 [Helm values 参考](/zh/docs/reference/helm-values/)。
 
@@ -42,7 +42,7 @@ import { Aside, Steps } from "@astrojs/starlight/components";
 
 1. ## 保存、测试并启用
 
-   以 Instance Owner 登录并打开**系统设置 → 认证与访问**。填写提供者 ID、显示名称及该提供者所需的应用或目录凭据。保存、测试和停用前，Owner 须在最近五分钟内用 OpenRUM 密码重新验证。密钥在 PostgreSQL 中加密保存，设置接口不会返回明文。对于 OAuth 和 OIDC 提供者，**测试连接**会完成真实授权及回调，但不会创建账号；对于 LDAP，则检查 TLS、搜索账号绑定和 Base DN。启用后，还应使用独立浏览器会话测试普通登录及账号授权。
+   以 Instance Owner 登录并打开**系统设置 → 认证与访问**。填写提供者 ID、显示名称及该提供者所需的应用或目录凭据。保存、测试和停用前，Owner 须在最近五分钟内使用初始化时绑定的 LDAP 身份或已有的 OpenRUM 密码重新验证。密钥在 PostgreSQL 中加密保存，设置接口不会返回明文。对于 OAuth 和 OIDC 提供者，**测试连接**会完成真实授权及回调，但不会创建账号；对于 LDAP，则检查 TLS、搜索账号绑定和 Base DN。启用后，还应使用独立浏览器会话测试普通登录及账号授权。
 
 </Steps>
 
@@ -56,7 +56,7 @@ LDAP 使用 `ldaps://host:636`，或通过 `ldap://host:389` 在绑定前升级�
 
 ## 账号授权与绑定
 
-开放注册关闭时，外部身份首次登录会创建**待授权**账号，用户只能查看状态和退出登录。开放注册开启时，新账号直接获批。要授予现有组织的访问权限，由组织管理员[按邮箱添加成员并选择组织角色](/zh/docs/product/members-and-accounts/#添加已经登录过的成员)。授予 Instance 管理员角色前，用户还须在获批后进入 **Account** 设置独立的 OpenRUM 密码。敏感操作的五分钟重新验证也使用该密码。
+开放注册关闭时，外部身份首次登录会创建**待审批**账号。用户可查看状态、退出登录，或通过有效邀请链接申请加入组织。Instance Owner 或 Admin 可在**系统设置 → 账号审批**批准外部账号，批准后用户成为默认组织的 Viewer，并保留已有角色。组织管理员可[审批加入申请或按邮箱添加成员](/zh/docs/product/members-and-accounts/)。开放注册开启时，外部登录创建的新账号直接获批。授予 Instance 管理员角色前，用户还须在获批后进入 **Account** 设置独立的 OpenRUM 密码。敏感操作的五分钟重新验证也使用该密码。
 
 **相同邮箱不会自动合并账号。** 现有用户须先用当前方式登录，再到 **Account** 主动连接外部身份。稳定的提供者用户标识会绑定到当前账号。停用提供者后，历史身份关联仍保留，不能通过重配同一 ID 将原用户悄然指向别的目录。更换 Issuer、区域、应用或企业 ID、LDAP URL、Base DN 或稳定 ID 属性时，请创建新的提供者 ID。只要还有另一种有效登录方式，用户就能解绑原身份。
 

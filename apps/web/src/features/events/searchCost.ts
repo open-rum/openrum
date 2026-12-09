@@ -26,7 +26,7 @@ export function rollupSplit(
     : undefined;
 }
 
-/** The server refused a search that would read too many raw events for the range. */
-export function tooExpensive(error: unknown, q?: string) {
-  return Boolean(q) && error instanceof HTTPError && error.code === "QUERY_TOO_EXPENSIVE";
+/** The server refused the query because it exceeded a processing limit. */
+export function tooExpensive(error: unknown) {
+  return error instanceof HTTPError && error.code === "QUERY_TOO_EXPENSIVE";
 }

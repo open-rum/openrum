@@ -46,7 +46,8 @@ func NewOrganizationRepository(database *sql.DB) *OrganizationRepository {
 func (repository *OrganizationRepository) ListForUser(ctx context.Context, userID uuid.UUID) ([]OrganizationAccess, error) {
 	rows, err := repository.database.QueryContext(ctx,
 		`SELECT organizations.id, organizations.name, organizations.slug, organizations.created_by,
-		        organizations.created_at, organizations.updated_at, organization_members.role
+		        organizations.created_at, organizations.updated_at, organization_members.role,
+		        EXISTS (SELECT 1 FROM instance_console c WHERE c.organization_id=organizations.id)
 		 FROM organizations
 		 JOIN organization_members ON organization_members.organization_id=organizations.id
 		 WHERE organization_members.user_id=$1
@@ -59,7 +60,7 @@ func (repository *OrganizationRepository) ListForUser(ctx context.Context, userI
 	for rows.Next() {
 		var access OrganizationAccess
 		if err := rows.Scan(&access.Organization.ID, &access.Organization.Name, &access.Organization.Slug,
-			&access.Organization.CreatedBy, &access.Organization.CreatedAt, &access.Organization.UpdatedAt, &access.Role); err != nil {
+			&access.Organization.CreatedBy, &access.Organization.CreatedAt, &access.Organization.UpdatedAt, &access.Role, &access.Organization.System); err != nil {
 			return nil, err
 		}
 		accesses = append(accesses, access)
@@ -99,13 +100,14 @@ func (repository *OrganizationRepository) GetForUser(ctx context.Context, userID
 	var access OrganizationAccess
 	err := repository.database.QueryRowContext(ctx,
 		`SELECT organizations.id, organizations.name, organizations.slug, organizations.created_by,
-		        organizations.created_at, organizations.updated_at, organization_members.role
+		        organizations.created_at, organizations.updated_at, organization_members.role,
+		        EXISTS (SELECT 1 FROM instance_console c WHERE c.organization_id=organizations.id)
 		 FROM organizations
 		 JOIN organization_members ON organization_members.organization_id=organizations.id
 		 WHERE organizations.id=$1 AND organization_members.user_id=$2`,
 		organizationID, userID,
 	).Scan(&access.Organization.ID, &access.Organization.Name, &access.Organization.Slug,
-		&access.Organization.CreatedBy, &access.Organization.CreatedAt, &access.Organization.UpdatedAt, &access.Role)
+		&access.Organization.CreatedBy, &access.Organization.CreatedAt, &access.Organization.UpdatedAt, &access.Role, &access.Organization.System)
 	if errors.Is(err, sql.ErrNoRows) {
 		return OrganizationAccess{}, ErrNotFound
 	}
@@ -186,13 +188,15 @@ func (repository *OrganizationRepository) AddMember(ctx context.Context, actorID
 	if !canManageMembers(actorRole) || (role == RoleOwner && actorRole != RoleOwner) {
 		return ErrForbidden
 	}
-	if _, err := transaction.ExecContext(ctx,
-		"INSERT INTO organization_members (organization_id, user_id, role) VALUES ($1, $2, $3)",
-		organizationID, userID, role); err != nil {
+	if err := approvePendingAccount(ctx, transaction, userID); err != nil {
+		return err
+	}
+	added, err := grantOrganizationRole(ctx, transaction, organizationID, userID, role)
+	if err != nil {
 		return translateConstraintError(err)
 	}
-	if _, err := transaction.ExecContext(ctx, "UPDATE users SET access_status='approved', updated_at=now() WHERE id=$1 AND access_status='pending'", userID); err != nil {
-		return err
+	if added == 0 {
+		return ErrConflict
 	}
 	if err := insertAudit(ctx, transaction, organizationID, actorID, "member.added", "user", userID); err != nil {
 		return err
@@ -230,7 +234,7 @@ func (repository *OrganizationRepository) UpdateMemberRole(ctx context.Context, 
 		}
 	}
 	if _, err := transaction.ExecContext(ctx,
-		"UPDATE organization_members SET role=$1, updated_at=now() WHERE organization_id=$2 AND user_id=$3",
+		"UPDATE organization_members SET role=$1, automatic_viewer=false, updated_at=now() WHERE organization_id=$2 AND user_id=$3",
 		role, organizationID, userID); err != nil {
 		return err
 	}
@@ -283,11 +287,39 @@ func (repository *OrganizationRepository) RemoveMember(ctx context.Context, acto
 func lockOrganization(ctx context.Context, transaction *sql.Tx, organizationID uuid.UUID) error {
 	var id uuid.UUID
 	err := transaction.QueryRowContext(ctx,
-		"SELECT id FROM organizations WHERE id=$1 FOR UPDATE", organizationID).Scan(&id)
+		"SELECT id FROM organizations WHERE id=$1 FOR NO KEY UPDATE", organizationID).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	}
 	return err
+}
+
+// Account approval may insert the automatic Viewer role. Lock the account before adding an
+// explicit membership so concurrent instance and organization decisions use the same order.
+func approvePendingAccount(ctx context.Context, transaction *sql.Tx, userID uuid.UUID) error {
+	var accessStatus string
+	err := transaction.QueryRowContext(ctx,
+		"SELECT access_status FROM users WHERE id=$1 AND status='active' FOR NO KEY UPDATE", userID).Scan(&accessStatus)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil || accessStatus != "pending" {
+		return err
+	}
+	_, err = transaction.ExecContext(ctx, "UPDATE users SET access_status='approved', updated_at=now() WHERE id=$1", userID)
+	return err
+}
+
+func grantOrganizationRole(ctx context.Context, transaction *sql.Tx, organizationID, userID uuid.UUID, role OrganizationRole) (int64, error) {
+	result, err := transaction.ExecContext(ctx,
+		`INSERT INTO organization_members (organization_id, user_id, role) VALUES ($1,$2,$3)
+		 ON CONFLICT (organization_id, user_id) DO UPDATE
+		 SET role=EXCLUDED.role, automatic_viewer=false, updated_at=now()
+		 WHERE organization_members.automatic_viewer`, organizationID, userID, role)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 func lockMembership(ctx context.Context, transaction *sql.Tx, organizationID, userID uuid.UUID) (OrganizationRole, error) {

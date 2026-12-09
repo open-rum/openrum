@@ -24,8 +24,9 @@ import { DaisyDropdown } from "@/components/daisy/DaisyDropdown";
 import { cn } from "@/lib/utils";
 import { getIssueOverview, getIssues, updateIssue, type IssuesResponse } from "@/lib/api/issues";
 import { TIME_SERIES_MAX_POINTS } from "@/lib/charts/timeSeries";
-import { listMembers, listOrganizations, listProjects, type Project } from "@/lib/api/projects";
+import { listMembers, type Project } from "@/lib/api/projects";
 import { projectIdFromPathname } from "@/lib/projects/currentProject";
+import { useRouteProject } from "@/lib/projects/useRouteProject";
 import { searchErrorFrom } from "@/lib/api/search";
 import { IssueFilterComposer } from "./IssueFilterComposer";
 import { IssueBulkBar } from "./IssueBulkBar";
@@ -52,37 +53,16 @@ import "./issues.css";
 
 export function IssuesPage() {
   const projectId = projectIdFromPathname(window.location.pathname);
-  const organizations = useQuery({ queryKey: ["organizations"], queryFn: listOrganizations });
-  const organization = organizations.data?.organizations[0];
-  const projects = useQuery({
-    queryKey: ["projects", organization?.id],
-    queryFn: () => listProjects(organization!.id),
-    enabled: Boolean(organization),
-  });
-  if (organizations.isLoading || projects.isLoading) return <IssuesLoading />;
-  if (organizations.error || projects.error)
+  const { project, isLoading, error, retry } = useRouteProject(projectId);
+  if (isLoading) return <IssuesLoading />;
+  if (error)
     return (
       <ConsolePage width="fluid">
         <AsyncError
-          error={organizations.error ?? projects.error}
+          error={error}
           title="无法加载项目"
-          remediation="请检查连接后重试，当前项目链接已保留。"
-          onRetry={() => {
-            void organizations.refetch();
-            void projects.refetch();
-          }}
-        />
-      </ConsolePage>
-    );
-  const project = projectId
-    ? projects.data?.projects.find((item) => item.id === projectId)
-    : projects.data?.projects[0];
-  if (!project && projectId)
-    return (
-      <ConsolePage width="fluid">
-        <EmptyCard
-          title="项目不可用"
-          description="项目不存在或当前账号没有权限，请从项目列表重新选择。"
+          remediation="请确认项目链接和访问权限，或稍后重试。"
+          onRetry={() => void retry()}
         />
       </ConsolePage>
     );

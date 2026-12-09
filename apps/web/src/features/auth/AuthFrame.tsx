@@ -1,11 +1,14 @@
 import { useId, type ComponentProps, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { BrandMark } from "@/components/brand/BrandMark";
 import { ThemeController } from "@/components/theme/ThemeController";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { currentVersionQueryOptions } from "@/lib/api/version";
 import { cn } from "@/lib/utils";
 
 export function AuthFrame({ children }: { children: ReactNode }) {
+  const { data } = useQuery(currentVersionQueryOptions());
   return (
     <div className="auth-page">
       <header className="auth-toolbar">
@@ -18,7 +21,9 @@ export function AuthFrame({ children }: { children: ReactNode }) {
       <main className="auth-body">
         <div className="auth-content">{children}</div>
       </main>
-      <footer className="auth-footer">Open-source real user monitoring</footer>
+      <footer className="auth-footer break-all">
+        {data?.currentVersion ? `版本 ${data.currentVersion}` : null}
+      </footer>
     </div>
   );
 }

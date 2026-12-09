@@ -18,9 +18,10 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 const projectCurrency = vi.hoisted(() => ({ code: "" }));
 vi.mock("@/lib/api/projects", () => ({
-  listOrganizations: vi.fn(async () => ({ organizations: [{ id: "o1" }] })),
-  listProjects: vi.fn(async () => ({
-    projects: [{ id: "p1", name: "Store", revenueCurrency: projectCurrency.code }],
+  getProject: vi.fn(async () => ({
+    id: "p1",
+    name: "Store",
+    revenueCurrency: projectCurrency.code,
   })),
 }));
 vi.mock("@/features/filters/AnalysisContextBar", () => ({

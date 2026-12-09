@@ -36,7 +36,7 @@ const realisticWeightedPaths = [
   ...Array(20).fill("apis"),
   ...Array(15).fill("performance"),
   ...Array(7).fill("usage"),
-  ...Array(3).fill("analytics/sessions"),
+  ...Array(3).fill("behavior/sessions"),
 ];
 
 function pickWindowHours() {

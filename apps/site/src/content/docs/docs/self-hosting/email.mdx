@@ -50,7 +50,7 @@ Certificates are always verified in `starttls` and `tls` mode, and verification 
 
 1. ## Configure the server
 
-   **In the Console.** Sign in as an Instance Owner and open **System Settings → Email service**. Enter the server, sender, security mode, username and password, then choose **Verify connection and save**. OpenRUM connects to the server and signs in, without sending any mail, and saves only if that succeeds. Saving needs your OpenRUM password again within five minutes and is written to the audit log. A blank password keeps the stored one only while the username and host are unchanged.
+   **In the Console.** Sign in as an Instance Owner and open **System Settings → Email service**. Enter the server, sender, security mode, username and password, then choose **Verify connection and save**. OpenRUM connects to the server and signs in, without sending any mail, and saves only if that succeeds. Saving requires Owner re-verification within five minutes and is written to the audit log. A blank password keeps the stored one only while the username and host are unchanged.
 
    **In the deployment.** Use the variables in the [configuration reference](/docs/reference/configuration/#email-smtp). With Helm, put the non-secret values in your values file and the password in the runtime Secret:
 

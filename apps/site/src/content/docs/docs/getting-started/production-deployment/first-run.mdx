@@ -12,12 +12,12 @@ Complete [Install services](/docs/getting-started/production-deployment/install/
 
 1. ## Create the first administrator
 
-   Open `https://rum.example.com/setup` and fill in:
+   Open `https://rum.example.com/setup` from a network restricted to the people deploying the Instance. Complete the form with one of these methods:
 
-   1. Organization name.
-   2. Administrator display name and work email.
-   3. A password of at least 8 characters including an upper-case letter, a lower-case letter and a symbol, and its confirmation.
-   4. Submit the initialization form, then review the four-step **optional setup wizard** (`/setup/optional`) — email service, object storage, authentication & access, and data lifecycle — or skip directly to the Console. Email service comes first so you can recover forgotten passwords later; if SMTP is already configured in environment variables or Helm values, the wizard skips that step automatically. Any external login providers (`OPENRUM_AUTH_*`) or open-registration policy (`OPENRUM_AUTH_ALLOW_SIGNUP`) pre-configured through environment variables or Helm take effect on the login page as soon as `/setup` finishes and appear read-only under **System Settings → Authentication and access**.
+   - **Local account** — enter your administrator display name, work email, and a password of at least 8 characters including an upper-case letter, a lower-case letter, and a symbol.
+   - **LDAP account** — if [LDAP was configured for this deployment](/docs/self-hosting/authentication/#pre-configure-via-environment-variables-or-helm-optional), select its configured name above the form and enter your directory credentials. OpenRUM creates the Owner without a local password. Use the same directory account to verify sensitive actions. To add a fallback for directory outages, set an OpenRUM password in **Account**.
+
+   Submit the form, then review the four-step **optional setup wizard** (`/setup/optional`) for email service, object storage, authentication and access, and data lifecycle. You can also skip directly to the Console. The wizard skips email setup when SMTP is already configured in environment variables or Helm. Deployment-managed login providers and registration policy take effect on the login page after initialization and appear read-only under **System Settings → Authentication and access**.
 
    | Optional setting | Default | Where to configure | When to set & guide |
    | --- | --- | --- | --- |
@@ -30,9 +30,13 @@ Complete [Install services](/docs/getting-started/production-deployment/install/
 
    Helm production deployment does not seed local demo accounts. This entry closes permanently once the first administrator is created (further requests return `409 ALREADY_INITIALIZED`); use the created account for subsequent logins. If the Instance is already initialized, sign in with an existing administrator account.
 
-   **Success:** You are signed into the Console and can access your Organization.
+   The first account owns both the Instance and the default **OpenRUM** Organization. The Console opens the **OpenRUM Console** Project overview and displays data once the first browser Events are queryable.
 
-1. ## Connect the first real Project
+   The built-in Browser SDK sends Console page visits, browser error categories and performance metrics through this Instance's regular Ingest pipeline. Page names use route templates. Console monitoring omits form input, request and response data, and error text.
+
+   When the API starts after an upgrade, it creates the system Organization and its Console Project if the Instance has an active, approved Instance Owner. This also works when the original setup audit record is missing. One eligible Instance Owner becomes the system Organization's Owner, and other active, approved users receive Viewer access there. Existing Organizations, Projects and roles stay in place. Subsequent starts reuse the system Organization and its Project.
+
+1. ## Connect the first application Project
 
    Create a Project in the Console, select the SDK platform, configure the application origin and `production` Environment, copy the onboarding DSN, and follow the [Browser SDK guide](/docs/sdk/browser/) to initialize the SDK.
 

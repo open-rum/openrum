@@ -43,7 +43,7 @@ func TestBootstrapCreatesAuthenticatedSession(t *testing.T) {
 	})
 
 	logger := zerolog.Nop()
-	bootstrapper := auth.NewBootstrapper(database)
+	bootstrapper := auth.NewBootstrapper(database, "http://openrum.test")
 	sessions := auth.NewSessionManager(database)
 	setupHandler := NewSetupHandler(bootstrapper, logger, false)
 	authHandler := NewAuthHandler(nil, sessions, logger, false)
@@ -52,7 +52,7 @@ func TestBootstrapCreatesAuthenticatedSession(t *testing.T) {
 	router.Handle("GET /api/v1/auth/me", httpx.RequireSession(sessions)(http.HandlerFunc(authHandler.Me)))
 
 	request := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/setup/bootstrap", strings.NewReader(
-		`{"email":"bootstrap@example.com","displayName":"Bootstrap Owner","password":"A-production-password","organizationName":"Bootstrap Team"}`,
+		`{"email":"bootstrap@example.com","displayName":"Bootstrap Owner","password":"A-production-password"}`,
 	))
 	request.Header.Set("Content-Type", "application/json")
 	response := httptest.NewRecorder()
@@ -78,6 +78,50 @@ func TestBootstrapCreatesAuthenticatedSession(t *testing.T) {
 	}
 	if sessionsCount != 1 {
 		t.Fatalf("active bootstrap sessions=%d", sessionsCount)
+	}
+	var initialized struct {
+		UserID         uuid.UUID `json:"userId"`
+		OrganizationID uuid.UUID `json:"organizationId"`
+	}
+	decodeResponse(t, response, &initialized)
+	organizations := metadata.NewOrganizationRepository(database)
+	access, err := organizations.GetForUser(ctx, initialized.UserID, initialized.OrganizationID)
+	if err != nil || !access.Organization.System || access.Role != metadata.RoleOwner {
+		t.Fatalf("default organization access: %+v, %v", access, err)
+	}
+	projects := metadata.NewProjectRepository(database)
+	entries, err := projects.ListForOrganization(ctx, initialized.UserID, initialized.OrganizationID)
+	if err != nil || len(entries) != 1 || !entries[0].System || entries[0].Description != "我监控我自己" {
+		t.Fatalf("default Console Project: %+v, %v", entries, err)
+	}
+	builtIn := entries[0]
+	input := metadata.CreateProjectInput{
+		OrganizationID: initialized.OrganizationID, Name: builtIn.Name, Slug: builtIn.Slug,
+		Environment: "production", RetentionDays: 14,
+	}
+	if _, err := projects.Create(ctx, initialized.UserID, input); !errors.Is(err, metadata.ErrSystemOrganization) {
+		t.Fatalf("ordinary project in default organization: %v", err)
+	}
+	if err := projects.RequestDeletion(ctx, initialized.UserID, builtIn.ID); !errors.Is(err, metadata.ErrSystemProject) {
+		t.Fatalf("delete Console Project: %v", err)
+	}
+	name := "Renamed Console"
+	if _, err := projects.Update(ctx, initialized.UserID, builtIn.ID, metadata.UpdateProjectInput{Name: &name}); !errors.Is(err, metadata.ErrSystemProject) {
+		t.Fatalf("rename Console Project: %v", err)
+	}
+	ordinary, err := organizations.Create(ctx, initialized.UserID, "OpenRUM", "ordinary-openrum")
+	if err != nil {
+		t.Fatal(err)
+	}
+	input.OrganizationID = ordinary.Organization.ID
+	input.Description = "Ordinary Project description"
+	created, err := projects.Create(ctx, initialized.UserID, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	updated, err := projects.Update(ctx, initialized.UserID, created.ID, metadata.UpdateProjectInput{Name: &name})
+	if err != nil || updated.System || updated.Description != input.Description {
+		t.Fatalf("ordinary Project update without a description: %+v, %v", updated, err)
 	}
 }
 
