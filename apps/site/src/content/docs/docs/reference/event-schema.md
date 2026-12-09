@@ -71,7 +71,7 @@ What applies to every Event in the Envelope.
 | `type` | What it records | Fields it adds (required in bold) |
 | --- | --- | --- |
 | `page_view` | A page view or a route change | **`navigation_type`** |
-| `error` | A captured error, with its stack and the actions that led to it | **`error`**, `fingerprint`, `breadcrumbs` |
+| `error` | A captured error, with its stack and the actions that led to it | **`error`**, `repeat_count`, `session_sampled`, `fingerprint`, `breadcrumbs` |
 | `web_vital` | A Core Web Vitals measurement | **`metric`** |
 | `api` | A request the browser made | **`request`** |
 | `custom` | A project-defined business Event with attributes and measurements | **`name`**, `attributes`, `measurements` |
@@ -101,6 +101,8 @@ A captured error, with its stack and the actions that led to it.
 | Field | Type | Required | Limits |
 | --- | --- | --- | --- |
 | `error` | object | Yes | fields listed below |
+| `repeat_count` | integer | No | 1–1000000 |
+| `session_sampled` | boolean | No | — |
 | `fingerprint` | array of string | No | up to 10 items; each item up to 128 characters |
 | `breadcrumbs` | array of object | No | up to 50 items; each item's fields are listed below |
 

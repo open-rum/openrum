@@ -114,9 +114,9 @@ navigates through `history.pushState`, which the SDK observes — but the script
 
 ## What is not covered
 
-| Concern                        | State                                                                                       |
-| ------------------------------ | ------------------------------------------------------------------------------------------- |
-| Errors during SSR or the build | Not captured. The SDK observes the browser only.                                            |
-| Astro endpoints and actions    | Not captured directly. Their failures appear as failed fetch Requests from the browser.     |
-| Route patterns                 | Not recorded. See [Route patterns](/docs/sdk/browser/#route-patterns-are-not-recorded-yet). |
-| Source Maps                    | Upload per Release after the build. See [Source Maps](/docs/sdk/source-maps/).              |
+| Concern                        | State                                                                                                        |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| Errors during SSR or the build | Not captured. The SDK observes the browser only.                                                             |
+| Astro endpoints and actions    | Not captured directly. Their failures appear as failed fetch Requests from the browser.                      |
+| Route patterns                 | Call `setRoute` (later than 0.1.3). See [Route patterns](/docs/sdk/browser/#name-routes-with-their-pattern). |
+| Source Maps                    | Upload per Release after the build. See [Source Maps](/docs/sdk/source-maps/).                               |

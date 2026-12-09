@@ -100,9 +100,9 @@ captureEvent("newsletter_subscribed", { attributes: { placement: "footer" } });
 
 ## 当前边界
 
-| 场景                     | 支持情况                                                            |
-| ------------------------ | ------------------------------------------------------------------- |
-| SSR 或构建错误           | 不采集，Browser SDK 只观察浏览器                                    |
-| Astro endpoint 和 action | 不直接采集；浏览器侧失败会表现为失败请求                            |
-| 路由模板                 | 尚未记录，参见[路由模式](/zh/docs/sdk/browser/#路由模式暂未被记录)  |
-| Source Map               | 构建后按 Release 上传，参见 [Source Map](/zh/docs/sdk/source-maps/) |
+| 场景                     | 支持情况                                                                                      |
+| ------------------------ | --------------------------------------------------------------------------------------------- |
+| SSR 或构建错误           | 不采集，Browser SDK 只观察浏览器                                                              |
+| Astro endpoint 和 action | 不直接采集；浏览器侧失败会表现为失败请求                                                      |
+| 路由模板                 | 调用 `setRoute`（0.1.3 之后的版本），参见[路由模式](/zh/docs/sdk/browser/#用路由模式命名路由) |
+| Source Map               | 构建后按 Release 上传，参见 [Source Map](/zh/docs/sdk/source-maps/)                           |
