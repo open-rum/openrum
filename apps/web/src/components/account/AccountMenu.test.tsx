@@ -99,7 +99,7 @@ it("lists system settings after the version with the instance role", async () =>
   });
   const settings = screen.getByText("系统设置").closest("a");
   expect(settings?.getAttribute("href")).toBe("/settings/instance");
-  expect(settings?.textContent).toContain("Instance Owner");
+  expect(settings?.textContent).toContain("实例 Owner");
   const version = screen.getByLabelText("当前版本 v0.1.4");
   expect(
     version.compareDocumentPosition(settings!) & Node.DOCUMENT_POSITION_FOLLOWING,

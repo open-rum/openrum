@@ -24,8 +24,8 @@ import { docsUrl } from "@/lib/docs";
 type InstanceRole = NonNullable<SessionUser["instanceRole"]>;
 
 const instanceRoleLabels: Record<InstanceRole, string> = {
-  instance_owner: "Instance Owner",
-  instance_admin: "Instance Admin",
+  instance_owner: "实例 Owner",
+  instance_admin: "实例管理员",
 };
 
 type AccountMenuProps = {
@@ -174,7 +174,7 @@ export function AccountMenu({
               <Link to="/settings/instance">
                 <Shield />
                 <span>系统设置</span>
-                <span className="badge badge-soft badge-xs ml-auto">
+                <span className="badge badge-soft badge-primary badge-xs ml-auto">
                   {instanceRoleLabels[instanceRole]}
                 </span>
               </Link>
