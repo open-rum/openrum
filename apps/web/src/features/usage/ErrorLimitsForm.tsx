@@ -134,7 +134,7 @@ export function ErrorLimitsForm({ project }: { project: Project }) {
             {mutation.isPending ? "保存中…" : "保存错误限额"}
           </Button>
           {!canManage ? (
-            <span className="text-sm text-muted-foreground">Member / Viewer 仅可查看</span>
+            <span className="text-sm text-muted-foreground">仅 Owner / Admin 可修改</span>
           ) : null}
           {mutation.isSuccess && !changed ? (
             <span className="text-sm text-(--ds-success)" role="status">
