@@ -1,18 +1,24 @@
 ---
 title: 总体架构
-description: OpenRUM 的分层总体架构、核心读写数据流、组件职责边界、单机模式（统一应用容器 openrum）与 Kubernetes 拆分拓扑、高吞吐写入与稳定性设计，以及存储分工与选型。
+description: OpenRUM 的整体架构：数据如何从浏览器流入存储、五个服务角色各管什么，以及单机与 Kubernetes 两种部署形态怎么选。
 appliesTo: Alpha
 ---
 
 import { Aside } from "@astrojs/starlight/components";
 import architectureOverview from "@/assets/diagrams/architecture-overview-zh.svg?raw";
 
-OpenRUM 将浏览器端遥测数据转化为可检索的错误、性能指标、会话、日志与告警。整个系统采用**单一容器镜像**，支持两种生产部署形态：
+OpenRUM 把浏览器端采集到的数据转化为可检索的错误、性能指标、会话、日志与告警。系统由五个角色组成：Console、API、Ingest、Consumer、Worker，底层依赖 PostgreSQL、ClickHouse、Kafka 与 Redis。
 
-- **单机模式（统一应用容器 `openrum` / `/app/openrum-server`）**——将 Console 静态资源服务、API、Ingest、Consumer、Worker 这 5 个应用服务合为 1 个 `openrum` 容器（**单应用进程 `/app/openrum-server`**），统一监听 `8080` 端口，搭配同机运行的 PostgreSQL、ClickHouse、Kafka 与 Redis。
-- **Kubernetes / Helm 拆分高可用**——将五个角色拆分为独立 Deployment（`/app/web`、`/app/api`、`/app/ingest`、`/app/consumer`、`/app/worker`）外加独立迁移 Job（`/app/migrate`），按读写与异步维度独立扩缩容与故障隔离。
+所有程序都打包在**同一个容器镜像**里，部署方式有两种：
 
-理清读写路径、组件边界与存储分工，是容量规划和故障排查的基础。
+- **单机模式**：启动镜像里的合并程序 `openrum-server`，五个角色在一个容器、一个端口里运行，适合大多数团队。
+- **Kubernetes 拆分模式**：每个角色从同一镜像启动各自的程序，单独部署，可以各自扩容，故障互不影响。
+
+两种模式的数据结构完全一致，可以从单机平滑迁移到集群。阅读建议：
+
+- 想了解一条数据从上报到可查的全过程，看[核心数据流](#1-核心数据流写路径-vs-读路径)。
+- 想选部署方式，看[两种部署拓扑](#3-两种部署拓扑与平滑演进路径)。
+- 想排查数据丢失或延迟，看[事件链路](/zh/docs/self-hosting/event-pipeline/)。
 
 ## 1. 核心数据流（写路径 vs 读路径）
 
