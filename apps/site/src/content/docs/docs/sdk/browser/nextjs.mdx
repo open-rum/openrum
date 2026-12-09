@@ -1,7 +1,7 @@
 ---
 title: Next.js
 description: Initialize the OpenRUM browser SDK in a Next.js application without running it on the server.
-appliesTo: "@openrum/browser 0.1.3"
+appliesTo: "@openrum/browser 0.2.0"
 ---
 
 import { Aside, Steps } from "@astrojs/starlight/components";
@@ -101,7 +101,7 @@ export default function App({ Component, pageProps }: AppProps) {
 `app/error.tsx` and `app/global-error.tsx` are error boundaries. In a production build an error
 they catch is not passed on to the window, so `init()` alone does not see it. Report it from
 the boundary with `captureReactError` from `@openrum/browser/react` (Browser SDK later than
-0.1.3):
+0.2.0):
 
 ```tsx
 // app/error.tsx — and the same call in app/global-error.tsx
@@ -152,7 +152,7 @@ Page Views with no router hook. The recorded Route is the resolved pathname, so 
 segment such as `app/orders/[id]` is stored as `/orders/8fc1`; the server then groups segments
 that look like identifiers as `/orders/:id`. With the Pages Router, `useRouter().pathname` is
 the pattern itself and can be passed to `setRoute` from a `routeChangeComplete` handler
-(Browser SDK later than 0.1.3). The App Router exposes no route pattern to client code. See
+(Browser SDK later than 0.2.0). The App Router exposes no route pattern to client code. See
 [Name routes with their pattern](/docs/sdk/browser/#name-routes-with-their-pattern).
 
 ## What is not covered

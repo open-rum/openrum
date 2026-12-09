@@ -91,7 +91,7 @@ pnpm openrum stop
 在控制台创建项目，将被监控网站的 Origin 加入允许列表，并复制客户端 DSN。可以通过 npm 安装 [`@openrum/browser`](https://www.npmjs.com/package/@openrum/browser)，或直接加载实例自带的浏览器 SDK：
 
 ```html
-<script src="http://127.0.0.1:4173/sdk/browser/0.1.3/openrum.min.js"></script>
+<script src="http://127.0.0.1:4173/sdk/browser/0.2.0/openrum.min.js"></script>
 <script>
   OpenRUM.init({
     dsn: "PASTE_YOUR_PROJECT_DSN",
@@ -104,7 +104,7 @@ pnpm openrum stop
 
 ## 自托管部署
 
-当前产品版本为 `0.3.0`。每个 [GitHub Release](https://github.com/open-rum/openrum/releases) 都会发布镜像 `ghcr.io/open-rum/openrum`（`linux/amd64` 与 `linux/arm64`）、Helm Chart `oci://ghcr.io/open-rum/charts/openrum`，以及单机部署包 `openrum-compose-<version>.tar.gz`。两种部署方式都不需要源码仓库。
+当前产品版本为 `0.3.1`。每个 [GitHub Release](https://github.com/open-rum/openrum/releases) 都会发布镜像 `ghcr.io/open-rum/openrum`（`linux/amd64` 与 `linux/arm64`）、Helm Chart `oci://ghcr.io/open-rum/charts/openrum`，以及单机部署包 `openrum-compose-<version>.tar.gz`。两种部署方式都不需要源码仓库。
 
 | | Docker（单机） | Kubernetes / Helm（高可用） |
 | --- | --- | --- |
