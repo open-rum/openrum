@@ -24,6 +24,7 @@ type systemVersionResponse struct {
 	ReleaseURL      string  `json:"releaseUrl,omitempty"`
 	PublishedAt     *string `json:"publishedAt,omitempty"`
 	CheckStatus     string  `json:"checkStatus,omitempty"`
+	Deployment      string  `json:"deployment,omitempty"`
 }
 
 type adminUpdateResponse struct {
@@ -42,8 +43,14 @@ func NewSystemVersionHandler(
 	return &SystemVersionHandler{members: members, checker: checker}
 }
 
+// Current is public: it reports only the running version and how the instance is
+// deployed, which the upgrade script uses to verify the result.
 func (handler *SystemVersionHandler) Current(writer http.ResponseWriter, _ *http.Request) {
-	writeJSON(writer, http.StatusOK, map[string]string{"currentVersion": handler.checker.CurrentVersion()})
+	response := map[string]string{"currentVersion": handler.checker.CurrentVersion()}
+	if deployment := handler.checker.Deployment(); deployment != "" {
+		response["deployment"] = deployment
+	}
+	writeJSON(writer, http.StatusOK, response)
 }
 
 func (handler *SystemVersionHandler) Get(writer http.ResponseWriter, request *http.Request) {
@@ -88,6 +95,7 @@ func (handler *SystemVersionHandler) Get(writer http.ResponseWriter, request *ht
 	response.LatestVersion = result.LatestVersion
 	response.ReleaseURL = result.ReleaseURL
 	response.CheckStatus = result.CheckStatus
+	response.Deployment = handler.checker.Deployment()
 	if result.PublishedAt != nil {
 		formatted := result.PublishedAt.UTC().Format(time.RFC3339)
 		response.PublishedAt = &formatted

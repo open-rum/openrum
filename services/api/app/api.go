@@ -251,7 +251,9 @@ func RegisterRoutes(
 		sessionManager,
 		logger,
 	)
-	versionChecker := versioncheck.New(configuration.UpdateCheckEnabled, resolvedVersion, redisClient).WithDocsURL(configuration.DocsURL)
+	versionChecker := versioncheck.New(configuration.UpdateCheckEnabled, resolvedVersion, redisClient).
+		WithDocsURL(configuration.DocsURL).
+		WithDeployment(os.Getenv("OPENRUM_DEPLOYMENT"))
 	adminOverviewHandler := handlers.NewAdminOverviewHandler(
 		instanceMemberRepository,
 		handlers.NewSQLAdminOverviewSource(

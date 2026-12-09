@@ -3,64 +3,93 @@ title: 升级
 description: 安全升级 OpenRUM 服务、Schema 与依赖。
 ---
 
-## 在控制台查看当前版本
+先确认 OpenRUM 是怎么部署的，再看对应的一节。单机 Docker Compose 在宿主机上执行一条命令即可完成升级；Kubernetes 在确认数据库已有备份后执行一次 `helm upgrade`。
 
-所有已登录用户可在账户菜单中看到当前运行的 Product 版本。实例 Owner / Admin 在 GitHub Releases 发布了更新的 `v*` 标签时，还会在账户菜单和 **系统设置 → 实例概览** 看到温和的升级提示；概览页可跳转到 Release Notes 与本指南。实例不能访问 GitHub 时，用 `OPENRUM_UPDATE_CHECK_ENABLED=false` 关闭检查，见[安全与隐私默认值](/zh/docs/self-hosting/security/privacy/)。
+## 单机 Docker Compose
 
-## 兼容性契约
+1. **查看是否有新版本。** 有新版本时，控制台的 **系统设置 → 实例概览** 会显示提示，并附带发布说明和需要执行的命令。
+2. **在宿主机上执行升级**，工作目录是部署目录（即 `.env.production` 所在的目录）：
 
-**单机 Docker Compose** 默认在统一的 `openrum` 容器上启用 `OPENRUM_AUTO_MIGRATE=true`。该进程在 `/health/ready` 就绪前完成 PostgreSQL 与 ClickHouse 迁移。按[生产 Docker 运维](/zh/docs/self-hosting/docker-operations/)选择代理模式并定义 `compose` 函数，再核验以下三项。
+   ```sh
+   ./upgrade.sh --to {versions.openrum}
+   ```
 
-1. 运行 `compose logs openrum`，确认本次启动记录了 `startup migrations applied`。
-2. 在 PostgreSQL 和 ClickHouse 的 `openrum` 数据库中分别运行 `SELECT version, name FROM openrum_schema_migrations ORDER BY version DESC LIMIT 1`，将结果与目标版本各自的最新迁移比对。
-3. 从部署的 HTTPS 入口请求 `GET /health/ready`，确认返回 `200`。
+   脚本会先检查当前版本能否直接升级到目标版本、`.env.production` 是否包含新版本需要的全部配置，然后在线备份 PostgreSQL、替换部署文件、只修改 `.env.production` 中的 `OPENRUM_IMAGE`、启动新版本，最后确认新版本健康且版本号正确。任何一项检查未通过，脚本都会在改动部署之前停止。
 
-**Kubernetes / Helm** 将 API、Ingest、Consumer、Worker 和 Web 拆分部署。Helm 的 `pre-install,pre-upgrade` Job 在各应用 Pod 滚动前执行迁移，工作负载保持 `OPENRUM_AUTO_MIGRATE=false`。迁移失败时先检查 Job 日志。
+3. **0.3.1 及更早版本的部署**还没有 `upgrade.sh`。在部署目录执行一次以下命令：它会下载新版本、校验 SHA-256、解压，再用新版本的脚本升级当前部署目录；任何一步失败都会立即停止。
 
-常规 Release 的迁移必须 Expand First：只增加列或表，Reader 同时兼容 N-1 与 N，破坏性清理至少延后一个 Release。
+   ```sh
+   curl -fsSL -O https://github.com/open-rum/openrum/releases/download/v{versions.openrum}/openrum-compose-{versions.openrum}.tar.gz \
+     -O https://github.com/open-rum/openrum/releases/download/v{versions.openrum}/SHA256SUMS && \
+     awk '$2 == "openrum-compose-{versions.openrum}.tar.gz"' SHA256SUMS | sha256sum -c - && \
+     tar -xzf openrum-compose-{versions.openrum}.tar.gz && \
+     ./openrum-compose-{versions.openrum}/upgrade.sh --install-dir "$PWD"
+   ```
 
-无论是迁移 Job 还是 `OPENRUM_AUTO_MIGRATE`，均保证幂等，并在同一把 PostgreSQL 咨询锁（Advisory Lock）内串行执行 PostgreSQL 与 ClickHouse DDL；迁移失败会中止发布，避免下游服务带着不兼容 Schema 启动。镜像必须提供 `/bin/sh`，五秒 `preStop` 用于端点摘除和在途请求排空。
+加 `--check` 只运行检查，不拉取镜像，也不做任何改动。默认的备份是在 OpenRUM 继续运行时导出的 PostgreSQL 数据，包含用户、项目、Key、各项设置和告警规则，不包含事件数据。加 `--backup-mode full` 会先停止服务并完整备份所有数据卷。全部参数、手动升级步骤和源码构建见[生产 Docker 运维](/zh/docs/self-hosting/docker-operations/#升级)。
 
-## N-1 到 N
+## Kubernetes / Helm
 
-以下步骤适用于 Kubernetes / Helm。单机 Compose 的操作步骤见[生产 Docker 运维](/zh/docs/self-hosting/docker-operations/#升级)。
+在 Kubernetes 上，OpenRUM 的数据保存在 Chart 之外的 PostgreSQL、ClickHouse、Kafka 和 Redis 中，通常是云厂商的托管服务。Chart 不负责备份这些数据。
 
-1. 确认 PostgreSQL/ClickHouse 备份、Kafka Lag、Ingest 接收和查询新鲜度健康。
-2. 阅读目标版本发布说明里的升级步骤和行为变化，再用已发布的 Chart 渲染准确的生产 Values：`helm template openrum oci://ghcr.io/open-rum/charts/openrum --version X.Y.Z -f values.production.yaml`。
-3. 执行（始终固定 `--version`；本地检出的 `deploy/helm/openrum` 只用于开发）：
+1. **确认 PostgreSQL 和 ClickHouse 有最近的备份或快照**，例如云厂商当天的自动快照。见[备份与恢复](/zh/docs/self-hosting/backup-restore/)。
+2. **阅读目标版本的发布说明**，再确认现有 Values 能用新版本正常渲染：
 
-```sh
-helm upgrade openrum oci://ghcr.io/open-rum/charts/openrum --version X.Y.Z --namespace openrum --atomic --wait --timeout 15m -f values.production.yaml
-```
+   ```sh
+   helm template openrum oci://ghcr.io/open-rum/charts/openrum --version {versions.openrum} -f values.production.yaml >/dev/null
+   ```
 
-4. 确认迁移 Job 完成、所有 Deployment 可用、Kafka Lag 恢复基线且 `helm test openrum --namespace openrum` 成功。
-5. 全程保留 SDK 接收探测；接收下降或 P99 超预算时中止。
+3. **执行升级。** 务必写明版本号；本地检出的 `deploy/helm/openrum` 只用于开发。
 
-## 跨多版本升级与依赖兼容
+   ```sh
+   helm upgrade openrum oci://ghcr.io/open-rum/charts/openrum --version {versions.openrum} \
+     --namespace openrum --atomic --wait --timeout 15m -f values.production.yaml
+   ```
 
-- **谨慎跨版本跳跃。** OpenRUM 的滚动兼容契约覆盖 `N-1 → N`。跨越多个小版本或大版本时，请逐一阅读所有中间版本的发布说明，确认是否存在破坏性变更、配置项更名（例如 `config.redisAddress` → `redis.external.address`）或新增物化视图。如任一中间版本声明了非兼容迁移或配置移除，应分步升级而非一步跨越。
-- **升级应用前核对依赖基线。** 确认集群与数据存储仍满足目标版本支持的基线：Kubernetes `>= 1.28`、PostgreSQL `16`、ClickHouse `25.8`（支持单节点 `standalone`、ClickHouse Cloud `shared` 或带 Keeper/ZooKeeper 的 `replicated` 集群，见 [ClickHouse 拓扑模式](/zh/docs/self-hosting/clickhouse/#拓扑模式与云托管-clickhouse)）、Kafka `4.x`（KRaft）与 Redis `7.2`。外部数据存储的升级应安排在与 OpenRUM 应用升级独立的维护窗口中，便于隔离回归问题。
-- **单机 Docker 升级**需要停机维护窗口，操作步骤见[生产 Docker 运维](/zh/docs/self-hosting/docker-operations/#升级)。
+4. **核对结果。** 迁移 Job 已完成，所有 Deployment 均可用，`helm test openrum --namespace openrum` 通过，控制台显示新版本号，并能看到新上报的事件。
 
-## 物化视图迁移与历史数据回填
+## 跨版本升级
 
-部分版本会新增 ClickHouse 物化视图和汇总表（例如 `performance_metrics_1m`、`session_metrics_1h`），让高频控制台查询不再直接扫描原始 `rum_events`。升级存量实例时需注意以下四点：
+- 阅读当前版本与目标版本之间**每一个**版本的发布说明。说明中会列出改名的配置、升级前后需要做的操作，以及不能跳过的版本。
+- 新版本可以声明能直接升级的最低版本。单机 Compose 上，当前版本过旧时 `upgrade.sh` 会停止，并指出需要先升级到哪个版本；Kubernetes 上，发布说明要求时请逐个版本升级。
+- PostgreSQL、ClickHouse、Kafka、Redis 自身的大版本升级，请与 OpenRUM 升级分开、放在不同的维护窗口进行，便于判断问题来源。支持的版本：Kubernetes `>= 1.28`、PostgreSQL `16`、ClickHouse `25.8`（见 [ClickHouse 拓扑](/zh/docs/self-hosting/clickhouse/)）、Kafka `4.x`（KRaft）和 Redis `7.2`。
 
-1. **必须先完成迁移，再对外提供新版 API**：Helm 通过 `pre-upgrade` Job 保证顺序。单机 Compose 由统一的 `openrum` 容器在就绪前完成迁移，按[兼容性契约](#兼容性契约)核验。关闭自动迁移的自定义部署需先运行 `/app/migrate up all` 再启动新版服务。
-2. **新建物化视图只捕获增量写入**：ClickHouse 不会自动把 `rum_events`（`replicated` 模式下为 `rum_events_local`）中已有历史数据回填到新汇总表。升级刚完成时，受影响页面（如 **Performance** 或 **Sessions**）在升级时间点之前的历史窗口会显示为空，升级后的新流量会正常进入图表和列表。
-3. **如需历史数据连续，按时间窗分批回填**：先确认 ClickHouse 磁盘余量充足（新增汇总表通常会带来相对存量原始事件约 30%–40% 的额外占用），确认迁移已生效后，再按天或按小时分批执行一次性 `INSERT INTO <rollup> SELECT ... FROM rum_events WHERE timestamp >= ... AND timestamp < ...`（`replicated` 模式下在各分片改用 `*_local` 表名），避免单次大查询打满内存；`SELECT` 中保留 `max(aggregate_expires_at)` 以沿用各项目现有的聚合保留策略。
-4. **ClickHouse 服务端配置变更需重启生效**：如果目标版本同时更新了 ClickHouse 服务端配置（例如 `openrum-cluster.xml` 或 `openrum-standalone.xml` 中的内存护栏与系统日志开关），请在维护窗口重启 ClickHouse 节点使其生效。
+## 升级失败与回滚
 
-## 应用回滚
+数据库迁移只会向前执行。没有命令会自动撤销迁移，换回旧镜像也不会把数据库结构改回去。
 
-只有目标应用版本明确兼容已应用 Schema 时，才能执行
-`helm rollback openrum <revision> --namespace openrum --wait`。Helm 回滚绝不执行数据库 Down Migration。
+**单机 Docker Compose**
 
-不要自动逆转迁移；新 Writer 或已存数据可能依赖扩展后的 Schema。不向后兼容的迁移必须使用单独评审的
-维护方案、备份检查点和数据丢失评估。
+- 检查未通过时，部署没有任何改动。按提示处理后，重新执行同一条命令即可。
+- 新版本无法启动或未通过验收时，先查看 `docker compose logs openrum`。排除原因后重新执行同一条命令，脚本会继续上次未完成的升级，不会再备份一次。
+- 需要回到旧版本时，执行 `./upgrade.sh --rollback`。它会先校验升级前的备份，备份缺失或损坏时直接拒绝，不改动任何文件；校验通过后还原升级前的部署文件和 `.env.production`，并打印恢复备份的命令。请自行执行这些命令；它们会替换当前数据库。
 
-## 迁移失败恢复
+**Kubernetes / Helm**
 
-- 保留 Job 日志和迁移表状态。
-- 优先修复后向前执行；Lock 与版本行会避免重复应用。
-- 只有停止全部 Writer 并确认恢复点目标后才能恢复备份；重新开放 Ingest 前核对 Kafka Offset。
+- 升级失败时，`--atomic` 会把 Chart 退回上一个版本，但已经执行的迁移会保留。
+- 只有发布说明写明旧版本兼容新的数据库结构时，才执行 `helm rollback openrum <revision> --namespace openrum --wait`。
+- 其他情况请修复问题后重新升级，或恢复升级前的数据库备份。恢复前先停止所有写入 OpenRUM 的服务，并保留迁移 Job 的日志。
+
+## 进阶说明：迁移机制与物化视图回填
+
+### 版本检查
+
+所有已登录用户都可以在账户菜单中看到当前运行的版本。GitHub Releases 发布了更新的 `v*` 版本时，实例 Owner 和 Admin 还会在账户菜单和 **系统设置 → 实例概览** 中看到提示。实例不能访问 GitHub 时，设置 `OPENRUM_UPDATE_CHECK_ENABLED=false` 关闭检查，见[安全与隐私默认值](/zh/docs/self-hosting/security/privacy/)。
+
+### 迁移如何执行
+
+- **单机 Docker Compose：** `openrum` 容器设置了 `OPENRUM_AUTO_MIGRATE=true`，在 `/health/ready` 就绪之前完成 PostgreSQL 与 ClickHouse 迁移，因此一次 `docker compose up -d --wait` 即可完成升级。日志中会出现 `startup migrations applied`。
+- **Kubernetes / Helm：** `pre-install,pre-upgrade` Job 在应用 Pod 滚动之前执行迁移，各工作负载保持 `OPENRUM_AUTO_MIGRATE=false`。
+- 两种方式都可以重复执行，并共用一把 PostgreSQL 咨询锁（Advisory Lock），不会有两个进程同时迁移。迁移失败时升级会停止，新版本不会对外提供服务。
+- 查看已执行的迁移：分别在 PostgreSQL 和 ClickHouse 的 `openrum` 数据库中执行 `SELECT version, name FROM openrum_schema_migrations ORDER BY version DESC LIMIT 1`，与目标版本中对应数据库的最新迁移比较。
+- 常规版本只新增表和列，旧版本和新版本都能读取迁移后的结构。删除旧结构至少再推迟一个版本。
+- 在 Kubernetes 上，每个 Deployment 会等新 Pod 就绪五秒后才停止旧 Pod。五秒的 `preStop` 延迟（镜像必须提供 `/bin/sh`）让正在停止的 Pod 处理完手上的请求。
+
+### 物化视图迁移与历史数据回填
+
+部分版本会新增 ClickHouse 物化视图和汇总表（例如 `performance_metrics_1m`、`session_metrics_1h`），让控制台页面不再直接读取原始的 `rum_events`。
+
+1. **物化视图只处理新写入的事件。** ClickHouse 不会用 `rum_events`（`replicated` 拓扑下为 `rum_events_local`）中已有的数据填充新的汇总表。刚升级后，**性能**、**会话**等页面在升级之前的时间段可能没有数据。
+2. **需要这段历史时，按小时间段分批回填。** 先确认 ClickHouse 剩余磁盘空间（新汇总表通常会增加相当于已保留原始事件 30–40% 的空间），再按天或按小时执行 `INSERT INTO <汇总表> SELECT ... FROM rum_events WHERE timestamp >= ... AND timestamp < ...`（`replicated` 拓扑下在每个分片上写入 `*_local` 表），避免单条查询内存不足。`SELECT` 中保留 `max(aggregate_expires_at)`，各项目的数据保留策略才会继续生效。
+3. **ClickHouse 服务端配置变化后需要重启。** 新版本修改了 `openrum-cluster.xml` 或 `openrum-standalone.xml` 时，ClickHouse 需要重启才能生效。`upgrade.sh` 会自动重建 `clickhouse` 容器；其他部署方式请在升级时手动重启。
+4. **自定义部署**如果关闭了自动迁移，必须在启动新版本前执行 `/app/migrate up all`。

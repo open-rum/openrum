@@ -2,6 +2,7 @@ import { useState } from "react";
 import { CheckCircle2Icon, CheckIcon, CopyIcon, KeyRoundIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { CodeMockup } from "@/components/ui/code-mockup";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { docsUrl } from "@/lib/docs";
 import { cliQuickStartSnippet, quickStartSnippet } from "./releaseLinks";
@@ -92,35 +93,5 @@ export function QuickStart({ projectId }: { projectId: string }) {
         </div>
       </CardContent>
     </Card>
-  );
-}
-
-function CodeMockup({ code, mode }: { code: string; mode: "lines" | "shell" }) {
-  const lines = code.split("\n");
-  return (
-    <div className="mockup-code w-full border border-base-300 text-xs leading-relaxed">
-      {lines.map((line, index) => {
-        if (mode === "lines") {
-          return (
-            <pre key={index} data-prefix={String(index + 1)}>
-              <code>{line || " "}</code>
-            </pre>
-          );
-        }
-        const trimmed = line.trim();
-        const continued = index > 0 && lines[index - 1].trimEnd().endsWith("\\");
-        const isComment = trimmed.startsWith("#");
-        const prefix = !trimmed || isComment ? undefined : continued ? ">" : "$";
-        return (
-          <pre
-            key={index}
-            data-prefix={prefix}
-            className={isComment ? "text-neutral-content/60" : undefined}
-          >
-            <code>{line || " "}</code>
-          </pre>
-        );
-      })}
-    </div>
   );
 }

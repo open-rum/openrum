@@ -6,6 +6,7 @@ metadata:
     {{- include "openrum.labels" . | nindent 4 }}
 data:
   APP_ENV: {{ .Values.config.appEnv | quote }}
+  OPENRUM_DEPLOYMENT: "kubernetes"
   PUBLIC_BASE_URL: {{ include "openrum.publicBaseURL" . | quote }}
   CLICKHOUSE_TOPOLOGY: {{ .Values.config.clickhouse.topology | quote }}
   CLICKHOUSE_CLUSTER: {{ .Values.config.clickhouse.cluster | quote }}

@@ -17,7 +17,7 @@ die() {
 }
 
 # The release ships these scripts independently. Keep compose resolution identical
-# in backup-production.sh and restore-production.sh.
+# in backup-production.sh, restore-production.sh and upgrade.sh.
 resolve_compose() {
   local env_file="$script_dir/.env.production" mode="$proxy_arg" env_setting="" labels="" file
   local fallback_mode=$1 project

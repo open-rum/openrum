@@ -18,6 +18,7 @@ export const adminOverviewSchema = z.object({
   version: z.string(),
   environment: z.string(),
   deploymentMode: z.enum(["standalone", "kubernetes"]),
+  deployment: z.enum(["compose", "kubernetes"]).optional(),
   startedAt: isoTime,
   uptimeSeconds: z.number().int().nonnegative(),
   lastMigrationAt: isoTime.nullable(),

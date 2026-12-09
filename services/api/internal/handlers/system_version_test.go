@@ -22,7 +22,7 @@ func TestSystemVersionHidesUpdateFieldsFromMembers(t *testing.T) {
 	members := &fakeInstanceMembers{roles: map[uuid.UUID]metadata.InstanceRole{
 		adminID: metadata.InstanceRoleAdmin,
 	}}
-	checker := versioncheck.New(false, "v0.1.2", nil).WithDocsURL("https://docs.example.com/docs")
+	checker := versioncheck.New(false, "v0.1.2", nil).WithDocsURL("https://docs.example.com/docs").WithDeployment("compose")
 	handler := NewSystemVersionHandler(members, checker)
 	router := httpx.NewRouter(zerolog.Nop())
 	router.HandleFunc("GET /api/v1/system/version/current", handler.Current)
@@ -36,7 +36,7 @@ func TestSystemVersionHidesUpdateFieldsFromMembers(t *testing.T) {
 	router.ServeHTTP(publicRecorder, publicRequest)
 	var publicBody map[string]any
 	if publicRecorder.Code != http.StatusOK || json.Unmarshal(publicRecorder.Body.Bytes(), &publicBody) != nil ||
-		len(publicBody) != 1 || publicBody["currentVersion"] != "v0.1.2" {
+		len(publicBody) != 2 || publicBody["currentVersion"] != "v0.1.2" || publicBody["deployment"] != "compose" {
 		t.Fatalf("public version = %d %s", publicRecorder.Code, publicRecorder.Body.String())
 	}
 
@@ -54,7 +54,7 @@ func TestSystemVersionHidesUpdateFieldsFromMembers(t *testing.T) {
 	if memberBody["currentVersion"] != "v0.1.2" || memberBody["checkEnabled"] != false || memberBody["docsUrl"] != "https://docs.example.com/docs" {
 		t.Fatalf("member body=%v", memberBody)
 	}
-	for _, key := range []string{"latestVersion", "updateAvailable", "releaseUrl", "checkStatus"} {
+	for _, key := range []string{"latestVersion", "updateAvailable", "releaseUrl", "checkStatus", "deployment"} {
 		if _, exists := memberBody[key]; exists {
 			t.Fatalf("member response leaked %s: %v", key, memberBody)
 		}
@@ -71,7 +71,8 @@ func TestSystemVersionHidesUpdateFieldsFromMembers(t *testing.T) {
 	if err := json.Unmarshal(adminRecorder.Body.Bytes(), &adminBody); err != nil {
 		t.Fatal(err)
 	}
-	if adminBody["checkStatus"] != "disabled" || adminBody["updateAvailable"] != false || adminBody["docsUrl"] != "https://docs.example.com/docs" {
+	if adminBody["checkStatus"] != "disabled" || adminBody["updateAvailable"] != false ||
+		adminBody["docsUrl"] != "https://docs.example.com/docs" || adminBody["deployment"] != "compose" {
 		t.Fatalf("admin body=%v", adminBody)
 	}
 }
@@ -112,5 +113,18 @@ func TestAdminOverviewIncludesUpdatePayload(t *testing.T) {
 	}
 	if body.Update == nil || !body.Update.UpdateAvailable || body.Update.LatestVersion != "v0.1.3" {
 		t.Fatalf("update=%+v", body.Update)
+	}
+}
+
+func TestSystemVersionCurrentOmitsUnknownDeployment(t *testing.T) {
+	handler := NewSystemVersionHandler(&fakeInstanceMembers{}, versioncheck.New(false, "v0.3.2", nil).WithDeployment("swarm"))
+	recorder := httptest.NewRecorder()
+	handler.Current(recorder, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/system/version/current", nil))
+	var body map[string]any
+	if recorder.Code != http.StatusOK || json.Unmarshal(recorder.Body.Bytes(), &body) != nil {
+		t.Fatalf("current version = %d %s", recorder.Code, recorder.Body.String())
+	}
+	if _, exists := body["deployment"]; exists || body["currentVersion"] != "v0.3.2" {
+		t.Fatalf("body=%v", body)
 	}
 }

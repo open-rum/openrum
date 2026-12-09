@@ -62,6 +62,8 @@ jobs:
       - name: Package standalone Compose bundle
         run: |
           sh -n deploy/compose/init.sh
+          for script in deploy/compose/*-production.sh deploy/compose/upgrade.sh; do bash -n "$script"; done
+          shellcheck deploy/compose/backup-production.sh deploy/compose/restore-production.sh deploy/compose/upgrade.sh
           node scripts/release/package-compose.mjs \
             --version "${{ steps.version.outputs.version }}" \
             --output-dir release-artifacts
@@ -75,6 +77,12 @@ jobs:
           node scripts/site/check-built-links.mjs
           node scripts/site/check-performance-budget.mjs
           tar -C apps/site/dist -czf "release-artifacts/openrum-docs-${{ steps.version.outputs.version }}.tar.gz" .
+      - name: Write release checksums
+        # upgrade.sh verifies the Compose bundle against this file before applying it.
+        run: |
+          cd release-artifacts
+          sha256sum openrum-*.tgz openrum-*.tar.gz > SHA256SUMS
+          cat SHA256SUMS
       - uses: actions/upload-artifact@v6
         with:
           name: openrum-release-${{ steps.version.outputs.version }}
@@ -163,6 +171,7 @@ jobs:
             "release-artifacts/openrum-${{ needs.prepare.outputs.version }}.tgz" \
             "release-artifacts/openrum-compose-${{ needs.prepare.outputs.version }}.tar.gz" \
             "release-artifacts/openrum-docs-${{ needs.prepare.outputs.version }}.tar.gz" \
+            release-artifacts/SHA256SUMS \
             --verify-tag --title "$GITHUB_REF_NAME" --generate-notes --prerelease
 
   deploy-site:
