@@ -236,6 +236,7 @@ func RegisterRoutes(
 	adminAuditHandler := handlers.NewAdminAuditHandler(instanceMemberRepository, instanceAuditRepository, logger)
 	adminMemberHandler := handlers.NewAdminMemberHandler(instanceMemberRepository, sessionManager, logger)
 	accountApprovalHandler := handlers.NewAccountApprovalHandler(instanceMemberRepository, logger)
+	adminDirectoryHandler := handlers.NewAdminDirectoryHandler(instanceMemberRepository, metadata.NewInstanceDirectoryRepository(database), logger)
 	adminConfigurationHandler := handlers.NewAdminConfigurationHandler(
 		metadata.NewInstanceSettingRepository(database), instanceMemberRepository, sessionManager, configuration.SystemSettings, logger,
 	)
@@ -437,6 +438,8 @@ func RegisterRoutes(
 	router.Handle("POST /api/v1/invitations/{token}/join", requireSessionAllowPending(requireCSRF(http.HandlerFunc(invitationHandler.Join))))
 	router.Handle("GET /api/v1/admin/members", requireSession(http.HandlerFunc(adminMemberHandler.List)))
 	router.Handle("GET /api/v1/admin/account-approvals", requireSession(http.HandlerFunc(accountApprovalHandler.List)))
+	router.Handle("GET /api/v1/admin/users", requireSession(http.HandlerFunc(adminDirectoryHandler.ListUsers)))
+	router.Handle("GET /api/v1/admin/organizations", requireSession(http.HandlerFunc(adminDirectoryHandler.ListOrganizations)))
 	router.Handle("POST /api/v1/admin/account-approvals/{userId}/approve", requireSession(adminMutationAudit(requireCSRF(http.HandlerFunc(accountApprovalHandler.Approve)))))
 	router.Handle("POST /api/v1/admin/members", requireSession(adminMutationAudit(requireCSRF(http.HandlerFunc(adminMemberHandler.Add)))))
 	router.Handle("PATCH /api/v1/admin/members/{userId}", requireSession(adminMutationAudit(requireCSRF(http.HandlerFunc(adminMemberHandler.Update)))))

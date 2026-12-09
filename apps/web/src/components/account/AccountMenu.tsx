@@ -4,10 +4,8 @@ import {
   ExternalLink,
   LogOut,
   MessageSquareWarning,
-  Moon,
   Settings,
   Shield,
-  Sun,
   UserRound,
 } from "lucide-react";
 import { UserAvatar } from "@/components/account/UserAvatar";
@@ -19,9 +17,16 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useTheme } from "@/components/theme/ThemeProvider";
+import type { SessionUser } from "@/lib/auth/session";
 import { formatDisplayVersion, isUpdateDismissed, type SystemVersion } from "@/lib/api/version";
 import { docsUrl } from "@/lib/docs";
+
+type InstanceRole = NonNullable<SessionUser["instanceRole"]>;
+
+const instanceRoleLabels: Record<InstanceRole, string> = {
+  instance_owner: "实例 Owner",
+  instance_admin: "实例管理员",
+};
 
 type AccountMenuProps = {
   userId: string;
@@ -33,8 +38,8 @@ type AccountMenuProps = {
   settingsProjectId?: string;
   signingOut: boolean;
   onSignOut: () => void;
-  /** Instance administrators reach system settings from here. */
-  showInstanceSettings?: boolean;
+  /** Instance administrators reach system settings from here, labelled with their role. */
+  instanceRole?: InstanceRole;
   /** Running Product version and docs base URL from GET /api/v1/system/version. */
   version?: SystemVersion;
   /** Opens the shared feedback dialog that prepares a GitHub Issue. */
@@ -49,15 +54,14 @@ export function AccountMenu({
   settingsProjectId,
   signingOut,
   onSignOut,
-  showInstanceSettings = false,
+  instanceRole,
   version,
   onOpenFeedback,
 }: AccountMenuProps) {
-  const { theme, setTheme } = useTheme();
   const displayVersion = version ? formatDisplayVersion(version.currentVersion) : null;
   const docsHref = docsUrl("", "zh", version?.docsUrl);
   const showUpgradeHint =
-    showInstanceSettings &&
+    Boolean(instanceRole) &&
     Boolean(version?.updateAvailable && version.latestVersion) &&
     !isUpdateDismissed(version?.latestVersion);
 
@@ -119,14 +123,6 @@ export function AccountMenu({
                 Account
               </Link>
             </DropdownMenuItem>
-            {showInstanceSettings ? (
-              <DropdownMenuItem asChild>
-                <Link to="/settings/instance">
-                  <Shield />
-                  系统设置
-                </Link>
-              </DropdownMenuItem>
-            ) : null}
             <DropdownMenuItem asChild>
               <a href={docsHref} target="_blank" rel="noreferrer">
                 <BookOpen />
@@ -149,34 +145,9 @@ export function AccountMenu({
               </DropdownMenuItem>
             ) : null}
           </DropdownMenuGroup>
-          <DropdownMenuSeparator />
-          <div className="account-menu__appearance" role="group" aria-label="外观">
-            <span>外观</span>
-            <div className="account-menu__theme-options">
-              {(
-                [
-                  ["light", Sun, "亮色模式"],
-                  ["dark", Moon, "暗色模式"],
-                ] as const
-              ).map(([value, Icon, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  className="account-menu__theme-button"
-                  data-active={theme === value}
-                  aria-label={label}
-                  aria-pressed={theme === value}
-                  title={label}
-                  onClick={() => setTheme(value)}
-                >
-                  <Icon aria-hidden="true" />
-                </button>
-              ))}
-            </div>
-          </div>
+          {displayVersion || instanceRole ? <DropdownMenuSeparator /> : null}
           {displayVersion ? (
             <>
-              <DropdownMenuSeparator />
               {showUpgradeHint ? (
                 <DropdownMenuItem asChild>
                   <Link to="/settings/instance" className="account-menu__version-item">
@@ -197,6 +168,17 @@ export function AccountMenu({
                 </div>
               )}
             </>
+          ) : null}
+          {instanceRole ? (
+            <DropdownMenuItem asChild>
+              <Link to="/settings/instance">
+                <Shield />
+                <span>系统设置</span>
+                <span className="badge badge-soft badge-primary badge-xs ml-auto">
+                  {instanceRoleLabels[instanceRole]}
+                </span>
+              </Link>
+            </DropdownMenuItem>
           ) : null}
           <DropdownMenuSeparator />
           <DropdownMenuGroup>

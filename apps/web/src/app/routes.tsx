@@ -129,6 +129,10 @@ const OrganizationUsagePage = lazyRouteComponent(
   "OrganizationUsagePage",
 );
 const AlertsPage = lazyRouteComponent(() => import("@/features/alerts/AlertsPage"), "AlertsPage");
+const IntegrationsPage = lazyRouteComponent(
+  () => import("@/features/integrations/IntegrationsPage"),
+  "IntegrationsPage",
+);
 const AccessTokensPage = lazyRouteComponent(
   () => import("@/features/settings/AccessTokensPage"),
   "AccessTokensPage",
@@ -184,6 +188,10 @@ const AdminOverviewPage = lazyRouteComponent(
 const AccountApprovalsPage = lazyRouteComponent(
   () => import("@/features/admin/AccountApprovalsPage"),
   "AccountApprovalsPage",
+);
+const DirectoryPage = lazyRouteComponent(
+  () => import("@/features/admin/DirectoryPage"),
+  "DirectoryPage",
 );
 const EmailServicePage = lazyRouteComponent(
   () => import("@/features/admin/EmailServicePage"),
@@ -698,6 +706,13 @@ const projectAlertsRoute = createRoute({
   path: "/projects/$projectId/alerts",
   component: AlertsPage,
 });
+
+const projectIntegrationsRoute = createRoute({
+  getParentRoute: () => protectedRoute,
+  path: "/projects/$projectId/integrations",
+  component: IntegrationsPage,
+});
+
 // Settings addresses carry their scope as a path segment — account, org, project or
 // instance — so a settings link is unambiguous about which of the four it belongs to and
 // survives being shared. The three separate navigations these replace had no such marker.
@@ -836,6 +851,13 @@ const settingsInstanceAccountApprovalsRoute = createRoute({
   path: "/settings/instance/account-approvals",
   beforeLoad: requireInstanceRole,
   component: AccountApprovalsPage,
+});
+
+const settingsInstanceDirectoryRoute = createRoute({
+  getParentRoute: () => protectedRoute,
+  path: "/settings/instance/directory",
+  beforeLoad: requireInstanceRole,
+  component: DirectoryPage,
 });
 
 const settingsInstanceAuditRoute = createRoute({
@@ -1060,6 +1082,7 @@ const routeTree = rootRoute.addChildren([
     legacyProjectUsageRoute,
     alertsRoute,
     projectAlertsRoute,
+    projectIntegrationsRoute,
     settingsAccountRoute,
     settingsAccessTokensRoute,
     settingsMembersRoute,
@@ -1079,6 +1102,7 @@ const routeTree = rootRoute.addChildren([
     settingsInstanceEmailRoute,
     settingsInstanceAuthenticationRoute,
     settingsInstanceAccountApprovalsRoute,
+    settingsInstanceDirectoryRoute,
     settingsInstanceAuditRoute,
     legacySettingsRoute,
     legacyChannelsRoute,

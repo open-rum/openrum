@@ -45,6 +45,7 @@ import { AdminPageLayout } from "./AdminPageLayout";
 import { EmergencyStorageRecovery } from "./EmergencyStorageRecovery";
 import { ReauthenticationDialog } from "./ReauthenticationDialog";
 import { ReauthenticationFields } from "./ReauthenticationFields";
+import { retentionErrorMessage } from "./retentionErrors";
 import {
   reauthenticationErrorMessage,
   useReauthenticationCredentials,
@@ -243,7 +244,7 @@ export function DataRetentionPage() {
                 </Button>
                 {previewMutation.error ? (
                   <p className="text-sm text-destructive" role="alert">
-                    {previewMutation.error.message}
+                    {retentionErrorMessage(previewMutation.error) ?? previewMutation.error.message}
                   </p>
                 ) : null}
               </CardContent>
@@ -599,13 +600,14 @@ function RetentionDialog({
             </Alert>
             <ReauthenticationFields
               fields={verification.fields}
-              invalid={Boolean(error)}
+              invalid={error ? !retentionErrorMessage(error) : false}
               disabled={running}
               description="请重新验证 Instance Owner 身份。"
             />
             {error ? (
               <p className="text-sm text-destructive" role="alert">
-                {reauthenticationErrorMessage(error, verification.fields.ldap)}
+                {retentionErrorMessage(error) ??
+                  reauthenticationErrorMessage(error, verification.fields.ldap)}
               </p>
             ) : null}
           </div>

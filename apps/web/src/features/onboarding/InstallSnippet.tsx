@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
 import { CheckIcon, CopyIcon } from "lucide-react";
-import { OPENRUM_BROWSER_SDK_PATH } from "@openrum/protocol/dsn";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { SDKPlatform } from "@/lib/api/projects";
 import { SnippetCode } from "./SnippetCode";
+import { cdnSnippet, integrationSnippet, type CDNLoadMode } from "./sdkSnippets";
 
 type InstallSnippetProps = {
   dsn: string | null;
@@ -24,74 +24,6 @@ const platformPlacement: Record<SDKPlatform, { file: string; instruction: string
     instruction: "在应用启动前初始化；SvelteKit 使用 src/hooks.client.ts。",
   },
 };
-
-function integrationSnippet(platform: SDKPlatform, dsn: string | null, environment: string) {
-  const configuration = `init({
-  dsn: "${dsn ?? "<YOUR_DSN>"}",
-  environment: "${environment}",
-});`;
-  if (platform === "nextjs") {
-    return `"use client";
-
-import { useEffect } from "react";
-import { init } from "@openrum/browser";
-
-export function OpenRUM() {
-  useEffect(() => {
-    ${configuration.replaceAll("\n", "\n    ")}
-  }, []);
-
-  return null;
-}`;
-  }
-  if (platform === "nuxt") {
-    return `import { init } from "@openrum/browser";
-
-export default defineNuxtPlugin(() => {
-  ${configuration.replaceAll("\n", "\n  ")}
-});`;
-  }
-  return `import { init } from "@openrum/browser";
-
-${configuration}`;
-}
-
-type CDNLoadMode = "sync" | "async";
-
-function cdnSnippet(dsn: string | null, environment: string, loadMode: CDNLoadMode) {
-  let source = `<YOUR_OPENRUM_INSTANCE>${OPENRUM_BROWSER_SDK_PATH}`;
-  if (dsn) {
-    try {
-      source = new URL(OPENRUM_BROWSER_SDK_PATH, new URL(dsn).origin).toString();
-    } catch {
-      // A malformed legacy value should keep the snippet usable as a template.
-    }
-  }
-  if (loadMode === "async") {
-    return `<script>
-  (function () {
-    var script = document.createElement("script");
-    script.src = "${source}";
-    script.async = true;
-    script.onload = function () {
-      OpenRUM.init({
-        dsn: "${dsn ?? "<YOUR_DSN>"}",
-        environment: "${environment}"
-      });
-    };
-    document.head.appendChild(script);
-  })();
-</script>`;
-  }
-
-  return `<script src="${source}"></script>
-<script>
-  OpenRUM.init({
-    dsn: "${dsn ?? "<YOUR_DSN>"}",
-    environment: "${environment}"
-  });
-</script>`;
-}
 
 type InstallMethod = "install" | "package" | "cdn-sync" | "cdn-async";
 const installCommand = "pnpm add @openrum/browser";

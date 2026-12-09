@@ -9,8 +9,17 @@ import {
   WarningCircle,
   UsersThree,
 } from "@phosphor-icons/react";
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactElement } from "react";
-import { LogsIcon, ChartColumnIcon } from "lucide-react";
+import {
+  Fragment,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactElement,
+} from "react";
+import { LogsIcon, ChartColumnIcon, PlugZapIcon } from "lucide-react";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate, useParams, useRouterState } from "@tanstack/react-router";
 import { AccountMenu } from "@/components/account/AccountMenu";
@@ -73,56 +82,65 @@ function isSecondaryNavigationPath(pathname: string) {
   );
 }
 
+// Three unlabelled groups, divided by a hairline: monitoring and investigation,
+// behaviour analysis, then configuration and integrations.
 const primaryNavigation = [
-  {
-    label: "仪表盘",
-    icon: SquaresFour,
-    to: "/projects/$projectId/overview",
-    preserveAnalysisContext: true,
-  },
-  {
-    label: "错误",
-    icon: WarningCircle,
-    to: "/projects/$projectId/issues",
-    preserveAnalysisContext: true,
-  },
-  {
-    label: "日志",
-    icon: LogsIcon,
-    to: "/projects/$projectId/logs",
-    preserveAnalysisContext: true,
-  },
-  {
-    label: "性能",
-    icon: Gauge,
-    to: "/projects/$projectId/performance",
-    preserveAnalysisContext: true,
-  },
-  {
-    label: "分析",
-    icon: ChartPieSlice,
-    to: "/projects/$projectId/analytics",
-    preserveAnalysisContext: true,
-  },
-  {
-    label: "事件",
-    icon: ListBullets,
-    to: "/projects/$projectId/events",
-    preserveAnalysisContext: true,
-  },
-  {
-    label: "API",
-    icon: Pulse,
-    to: "/projects/$projectId/apis",
-    preserveAnalysisContext: true,
-  },
-  { label: "告警", icon: Bell, to: "/projects/$projectId/alerts" },
-  {
-    label: "会话",
-    icon: UsersThree,
-    to: "/projects/$projectId/sessions",
-    preserveAnalysisContext: true,
-  },
+  [
+    {
+      label: "仪表盘",
+      icon: SquaresFour,
+      to: "/projects/$projectId/overview",
+      preserveAnalysisContext: true,
+    },
+    {
+      label: "错误",
+      icon: WarningCircle,
+      to: "/projects/$projectId/issues",
+      preserveAnalysisContext: true,
+    },
+    {
+      label: "性能",
+      icon: Gauge,
+      to: "/projects/$projectId/performance",
+      preserveAnalysisContext: true,
+    },
+    {
+      label: "API",
+      icon: Pulse,
+      to: "/projects/$projectId/apis",
+      preserveAnalysisContext: true,
+    },
+    {
+      label: "日志",
+      icon: LogsIcon,
+      to: "/projects/$projectId/logs",
+      preserveAnalysisContext: true,
+    },
+    {
+      label: "会话",
+      icon: UsersThree,
+      to: "/projects/$projectId/sessions",
+      preserveAnalysisContext: true,
+    },
+  ],
+  [
+    {
+      label: "分析",
+      icon: ChartPieSlice,
+      to: "/projects/$projectId/analytics",
+      preserveAnalysisContext: true,
+    },
+    {
+      label: "事件",
+      icon: ListBullets,
+      to: "/projects/$projectId/events",
+      preserveAnalysisContext: true,
+    },
+  ],
+  [
+    { label: "告警", icon: Bell, to: "/projects/$projectId/alerts" },
+    { label: "集成", icon: PlugZapIcon, to: "/projects/$projectId/integrations" },
+  ],
 ] as const;
 
 export function App() {
@@ -399,47 +417,54 @@ export function App() {
                     inert={settingsActive ? true : undefined}
                   >
                     <nav className="sidebar__nav" aria-label="主导航">
-                      {primaryNavigation.map((item) => {
-                        const { label, icon: Icon, to } = item;
-                        const sharedAnalysisSearch =
-                          "preserveAnalysisContext" in item &&
-                          item.preserveAnalysisContext &&
-                          analysisContext
-                            ? {
-                                // A relative range travels by name and resolves on arrival.
-                                ...(analysisContext.timePreset
-                                  ? {}
-                                  : {
-                                      from: analysisContext.from.toISOString(),
-                                      to: analysisContext.to.toISOString(),
-                                    }),
-                                timePreset: analysisContext.timePreset,
-                                environment: analysisContext.environment,
-                              }
-                            : undefined;
-                        return (
-                          <SidebarTooltip key={to} label={label} enabled={sidebarCollapsed}>
-                            {project ? (
-                              <Link
-                                className="nav-item"
-                                to={to}
-                                params={{ projectId: project.id }}
-                                search={sharedAnalysisSearch}
-                                activeProps={{ className: "is-active" }}
-                                aria-label={label}
-                              >
-                                <Icon size={17} />
-                                <span>{label}</span>
-                              </Link>
-                            ) : (
-                              <Link className="nav-item" to="/projects" aria-label={label}>
-                                <Icon size={17} />
-                                <span>{label}</span>
-                              </Link>
-                            )}
-                          </SidebarTooltip>
-                        );
-                      })}
+                      {primaryNavigation.map((group, index) => (
+                        <Fragment key={group[0].to}>
+                          {index > 0 ? (
+                            <div className="sidebar__nav-divider" role="separator" />
+                          ) : null}
+                          {group.map((item) => {
+                            const { label, icon: Icon, to } = item;
+                            const sharedAnalysisSearch =
+                              "preserveAnalysisContext" in item &&
+                              item.preserveAnalysisContext &&
+                              analysisContext
+                                ? {
+                                    // A relative range travels by name and resolves on arrival.
+                                    ...(analysisContext.timePreset
+                                      ? {}
+                                      : {
+                                          from: analysisContext.from.toISOString(),
+                                          to: analysisContext.to.toISOString(),
+                                        }),
+                                    timePreset: analysisContext.timePreset,
+                                    environment: analysisContext.environment,
+                                  }
+                                : undefined;
+                            return (
+                              <SidebarTooltip key={to} label={label} enabled={sidebarCollapsed}>
+                                {project ? (
+                                  <Link
+                                    className="nav-item"
+                                    to={to}
+                                    params={{ projectId: project.id }}
+                                    search={sharedAnalysisSearch}
+                                    activeProps={{ className: "is-active" }}
+                                    aria-label={label}
+                                  >
+                                    <Icon size={17} />
+                                    <span>{label}</span>
+                                  </Link>
+                                ) : (
+                                  <Link className="nav-item" to="/projects" aria-label={label}>
+                                    <Icon size={17} />
+                                    <span>{label}</span>
+                                  </Link>
+                                )}
+                              </SidebarTooltip>
+                            );
+                          })}
+                        </Fragment>
+                      ))}
                     </nav>
                   </div>
 
@@ -481,7 +506,7 @@ export function App() {
                     settingsProjectId={project?.id}
                     signingOut={signOut.isPending}
                     onSignOut={() => signOut.mutate()}
-                    showInstanceSettings={Boolean(user.instanceRole)}
+                    instanceRole={user.instanceRole}
                     version={systemVersionQuery.data}
                     onOpenFeedback={() => setFeedbackOpen(true)}
                   />

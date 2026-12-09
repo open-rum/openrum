@@ -49,6 +49,8 @@ export function DaisyDropdown({
         aria-label={label}
         className={cn(
           "dropdown menu rounded-box bg-base-100 p-2 shadow-lg",
+          // The chosen item is a soft tint, like a Select option, not daisyUI's solid neutral.
+          "[--menu-active-bg:color-mix(in_oklab,var(--color-base-content)_8%,transparent)] [--menu-active-fg:var(--color-base-content)]",
           placement === "end" && "dropdown-end",
           placement === "top-end" && "dropdown-top dropdown-end",
           menuClassName,

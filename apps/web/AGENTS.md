@@ -426,6 +426,13 @@ When implementing from a selected generated mock, treat that image as the source
   scoped settings navigation using a short horizontal slide. Keep the brand and
   account areas stable, provide an explicit back row at the top, and never repeat
   the same settings rail inside the page content.
+- The primary sidebar navigation has three unlabelled groups split by a hairline
+  (`.sidebar__nav-divider`, user request, 2026-12-09): 仪表盘、错误、性能、API、日志、会话;
+  分析、事件; 告警、集成. Do not add group titles. 集成
+  (`/projects/:projectId/integrations`) summarises real state only: MCP (endpoint, Claude Code
+  and Cursor snippets, read from a token-less `POST /mcp` probe), SDK and Source Map, the
+  Organization's Feishu and Webhook channels, and, for the Instance Owner only, sign-in
+  providers. Sections a reader cannot access are hidden, never shown as errors.
 - On desktop, sidebar expand/collapse lives at the far-left edge of the sticky
   content status bar. The sidebar brand row uses that former action slot for a
   project-switch indicator; when collapsed, show only the mark and hide the

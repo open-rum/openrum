@@ -4,7 +4,6 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { AnchorHTMLAttributes, ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import { ThemeProvider } from "@/components/theme/ThemeProvider";
 import { AccountMenu } from "./AccountMenu";
 
 vi.mock("@tanstack/react-router", () => ({
@@ -40,16 +39,14 @@ afterEach(() => {
 async function renderMenu(props: Partial<Parameters<typeof AccountMenu>[0]> = {}) {
   const user = userEvent.setup();
   render(
-    <ThemeProvider>
-      <AccountMenu
-        userId="u1"
-        displayName="Ada"
-        email="ada@example.com"
-        signingOut={false}
-        onSignOut={() => undefined}
-        {...props}
-      />
-    </ThemeProvider>,
+    <AccountMenu
+      userId="u1"
+      displayName="Ada"
+      email="ada@example.com"
+      signingOut={false}
+      onSignOut={() => undefined}
+      {...props}
+    />,
   );
   await user.click(screen.getByRole("button", { name: "打开账户菜单" }));
 }
@@ -68,7 +65,7 @@ it("shows a short version label without build metadata", async () => {
 
 it("links the version row to instance settings when an upgrade is available", async () => {
   await renderMenu({
-    showInstanceSettings: true,
+    instanceRole: "instance_admin",
     version: {
       currentVersion: "v0.1.2",
       checkEnabled: true,
@@ -93,6 +90,20 @@ it("hides the upgrade badge for ordinary members", async () => {
     },
   });
   expect(screen.queryByText("可升级")).toBeNull();
+});
+
+it("lists system settings after the version with the instance role", async () => {
+  await renderMenu({
+    instanceRole: "instance_owner",
+    version: { currentVersion: "v0.1.4", checkEnabled: true },
+  });
+  const settings = screen.getByText("系统设置").closest("a");
+  expect(settings?.getAttribute("href")).toBe("/settings/instance");
+  expect(settings?.textContent).toContain("实例 Owner");
+  const version = screen.getByLabelText("当前版本 v0.1.4");
+  expect(
+    version.compareDocumentPosition(settings!) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
 });
 
 it("links the Docs menu item to the API-resolved documentation URL", async () => {

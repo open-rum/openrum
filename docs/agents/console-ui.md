@@ -117,7 +117,7 @@ skill) and read the guides for the components you use before writing Console mar
   two lists in step.
 - The theme switch is `ThemeController`, top-right in the app status bar and on the
   authentication pages: daisyUI's four-dot swatch icon and a menu of every theme.
-  The account menu keeps the two quick buttons (light, dark).
+  The account menu has no theme buttons (user request, 2026-12-09).
 - **Custom themes** (user decision, 2026-11-09): there is no theme editor and a saved theme
   never changes. "随机" always shows a random theme as an unsaved preview, whatever is
   selected (`data-theme="custom-preview"`, gone on reload or any theme choice); the menu's
@@ -159,6 +159,9 @@ charts follow it. Prefer daisyUI classes in new code rather than these aliases.
 
 Radix primitives stay where they own behaviour (dialogs, sheets, selects, dropdown menus,
 popovers, tooltips, hover cards); their class strings are daisyUI-styled.
+The chosen item in a `DaisyDropdown` menu (`menu-active`) is a soft `base-content` tint, like
+a `Select` option, not daisyUI's solid `neutral` fill (user request,
+2026-12-09); the component sets `--menu-active-bg` and `--menu-active-fg`.
 
 ## Change map
 
