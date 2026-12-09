@@ -29,6 +29,41 @@ Vue Router's HTML5 history mode navigates through `history.pushState`, so Page V
 captured without a router hook. Hash mode is not captured; see
 [Support matrix](/docs/sdk/browser/#support-matrix).
 
+## Capture errors Vue handles
+
+Vue sends errors from `setup`, render functions, lifecycle hooks, watchers and `v-on` handlers
+to `app.config.errorHandler`. In a production build without a handler it only logs them with
+`console.error`, so they never reach the window and `init()` alone does not see them, even a
+click handler that throws. Install the plugin from `@openrum/browser/vue` (Browser SDK later
+than 0.1.3). It is part of the same package and adds about 0.8 KB gzip; Vue stays an optional
+peer dependency.
+
+```ts title="src/main.ts"
+import "./monitoring.ts";
+import { openRUMVue } from "@openrum/browser/vue";
+import { createApp } from "vue";
+import App from "./App.vue";
+
+const app = createApp(App);
+app.config.errorHandler = (error, instance, info) => {
+  // Your own handler, if you have one, still runs after the report.
+};
+app.use(openRUMVue);
+app.mount("#app");
+```
+
+Install the plugin after assigning your own `errorHandler`: it wraps the handler that is set
+when it installs, and a later assignment replaces it. Without an earlier handler the plugin logs
+the error to the console as Vue would; pass `{ logErrors: false }` to `app.use` to stop that.
+
+The report carries a `vue` breadcrumb, such as
+`Error in setup function of PriceTag < Checkout < App`, with `component` and `info` in its
+data. Production builds pass Vue's numbered error codes as `info`; the plugin turns them back
+into names such as `render function` or `mounted hook`. Components are named by `name` or, for `<script setup>`, by their file name, which
+production builds keep. The mechanism is `vue.error_handler`. Each error is reported once,
+even if your handler rethrows it to the window, and it counts toward the same [repeat folding
+and per-minute limit](/docs/sdk/browser/#error-repeats-and-limits) as any other error.
+
 ## Name routes with their pattern
 
 Page Views record the resolved path, such as `/orders/8812`. To group them by the route

@@ -147,13 +147,13 @@ than once.
 
 ## What is captured automatically
 
-| Signal          | Detail                                                                                                                                                                     |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Page Views      | Initial load plus every `pushState`, `replaceState`, `popstate` and restored `pageshow`.                                                                                   |
-| Interactions    | Bounded descriptions of interactive elements. Disable with `captureClicks: false`.                                                                                         |
-| Errors          | Uncaught errors and unhandled rejections, with up to 50 preceding breadcrumbs. Repeats are counted, not resent; see [Error repeats and limits](#error-repeats-and-limits). |
-| API Requests    | fetch and XHR timing, excluding OpenRUM's own ingest and config endpoints.                                                                                                 |
-| Core Web Vitals | Collected through `web-vitals`, which is bundled into the package.                                                                                                         |
+| Signal          | Detail                                                                                                                                                                                                                                                                                                                                           |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Page Views      | Initial load plus every `pushState`, `replaceState`, `popstate` and restored `pageshow`.                                                                                                                                                                                                                                                         |
+| Interactions    | Bounded descriptions of interactive elements. Disable with `captureClicks: false`.                                                                                                                                                                                                                                                               |
+| Errors          | Uncaught errors and unhandled rejections, with up to 50 preceding breadcrumbs. Repeats are counted, not resent; see [Error repeats and limits](#error-repeats-and-limits). Errors React or Vue catch need their [React](/docs/sdk/browser/react/#capture-errors-react-catches) or [Vue](/docs/sdk/browser/vue/#capture-errors-vue-handles) hook. |
+| API Requests    | fetch and XHR timing, excluding OpenRUM's own ingest and config endpoints.                                                                                                                                                                                                                                                                       |
+| Core Web Vitals | Collected through `web-vitals`, which is bundled into the package.                                                                                                                                                                                                                                                                               |
 
 Query strings, URL fragments and raw input values are stripped in the browser before an
 Event is queued. Headers and bodies are not read at all unless the Project opted that API
