@@ -1,8 +1,9 @@
-# Skip Netlify builds when commits do not touch the public site, shared design/UI
-# packages, synced canonical docs, or site/doc build scripts.
 # Build command and publish directory remain configured in the Netlify dashboard.
+# Deploys follow OPENRUM_SITE_DEPLOY_MODE (Netlify environment variable): by default only
+# the release build hook deploys; `auto` deploys when a commit touches site inputs.
+# See scripts/site/netlify-ignore.sh and docs/operations/releasing.md.
 [build]
-  ignore = '[ -n "$CACHED_COMMIT_REF" ] && git diff --quiet "$CACHED_COMMIT_REF" "$COMMIT_REF" -- apps/site packages/design-tokens packages/ui docs/operations docs/security scripts/docs scripts/site netlify.toml'
+  ignore = "sh scripts/site/netlify-ignore.sh"
 
 # Vite emits every file under /_astro/ with a content hash in its name, so a changed file
 # always gets a new URL and the old one can be cached forever.

@@ -1,0 +1,37 @@
+name: Deploy public site
+
+# Netlify only deploys the public site when its build hook is called (see
+# scripts/site/netlify-ignore.sh). release.yml calls this after a product release;
+# run it manually to publish site changes from main between releases.
+on:
+  workflow_call:
+    secrets:
+      NETLIFY_BUILD_HOOK_URL:
+        required: false
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: deploy-site
+  cancel-in-progress: false
+
+jobs:
+  trigger:
+    if: github.repository == 'open-rum/openrum'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Trigger the Netlify build hook
+        env:
+          NETLIFY_BUILD_HOOK_URL: ${{ secrets.NETLIFY_BUILD_HOOK_URL }}
+          HOOK_TITLE: ${{ github.event_name == 'workflow_dispatch' && 'manual deploy' || github.ref_name }}
+        run: |
+          if [ -z "$NETLIFY_BUILD_HOOK_URL" ]; then
+            echo "::notice title=Public site not deployed::Set the NETLIFY_BUILD_HOOK_URL repository secret to deploy the site through its Netlify build hook."
+            exit 0
+          fi
+          title=$(printf '%s' "$HOOK_TITLE" | jq -sRr @uri)
+          curl --fail --silent --show-error --retry 3 --retry-all-errors --max-time 30 \
+            -X POST -d '{}' "${NETLIFY_BUILD_HOOK_URL}?trigger_title=${title}"
+          echo "Netlify build hook triggered (${HOOK_TITLE}); it builds the branch the hook is configured for."

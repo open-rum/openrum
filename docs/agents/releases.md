@@ -29,7 +29,7 @@ OpenRUM publishes four independently versioned targets:
 | CLI       | `cli-vX.Y.Z`      | `@openrum/cli` on npm                                                     |
 
 - **Release only what changed** by default. Only align all four targets to the same version when the user explicitly requests a full/milestone release.
-- **Console changes (`apps/web`) ship inside the Product image**, so delivering Console changes requires a Product (`vX.Y.Z`) release, whereas public-site changes (`apps/site`) deploy independently via Netlify and need no tag.
+- **Console changes (`apps/web`) ship inside the Product image**, so delivering Console changes requires a Product (`vX.Y.Z`) release, whereas public-site changes (`apps/site`) need no tag of their own: Netlify deploys them on the next product release or a manual **Deploy public site** run.
 - **Breaking changes**: bump `minor` during `0.x` (`major` after `1.0`), call out upgrade and rollback steps at the top of the GitHub Release notes, and never rely on `helm rollback` to revert schema migrations.
 
 ## Release preparation and tagging procedure
@@ -63,4 +63,6 @@ Always execute releases through this exact sequence:
 
 ## Public site and Netlify builds
 
-`netlify.toml` defines `build.ignore` so commits that do not touch site inputs skip Netlify deploys. Whenever a new repository path becomes an input to `pnpm site:build`, update both `.github/workflows/ci.yml` (`site` filter) and `netlify.toml` together.
+The public site deploys only on product releases by default: `netlify.toml` runs `scripts/site/netlify-ignore.sh` as `build.ignore`, which skips every Git-triggered Netlify build (including deploy previews) unless the Netlify environment variable `OPENRUM_SITE_DEPLOY_MODE=auto`. Build-hook builds always run; `release.yml` calls the hook through `deploy-site.yml` after publishing a product release, and `deploy-site.yml` can be run manually. Merging `apps/site` changes therefore does not update `openrum.netlify.app` until the next release or manual deploy. Setup and switching back are in `docs/operations/releasing.md` ("Public site deploys").
+
+Whenever a new repository path becomes an input to `pnpm site:build`, update both `.github/workflows/ci.yml` (`site` filter) and the path list in `scripts/site/netlify-ignore.sh` together.
