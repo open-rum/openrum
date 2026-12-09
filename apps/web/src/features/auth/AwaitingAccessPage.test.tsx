@@ -77,7 +77,9 @@ it("shows only status and sign-out actions while organization access is pending"
     ),
   );
   const view = renderAwaiting();
-  expect(await view.findByText(/等待实例管理员批准/)).toBeTruthy();
+  expect(await view.findByText("new@example.test")).toBeTruthy();
+  expect(view.getByRole("heading", { name: "等待审核" })).toBeTruthy();
+  expect(view.getByText(/等待实例管理员批准/)).toBeTruthy();
   expect(view.getByRole("button", { name: "检查状态" })).toBeTruthy();
   expect(view.getByRole("button", { name: "退出登录" })).toBeTruthy();
   expect(view.queryByRole("link", { name: "创建组织" })).toBeNull();
@@ -99,4 +101,21 @@ it("names the organizations the account has asked to join", async () => {
   const view = renderAwaiting();
   expect(await view.findByText(/已申请加入「Acme」、「Globex」，等待管理员通过/)).toBeTruthy();
   expect(view.queryByText(/告知组织管理员/)).toBeNull();
+  expect(view.getByText("nina@example.test")).toBeTruthy();
+});
+
+it("names an account without an email by its display name", async () => {
+  server.use(
+    http.get("/api/v1/auth/me", () =>
+      HttpResponse.json({
+        userId: "ldap",
+        email: "",
+        displayName: "jdoe",
+        accessStatus: "pending",
+        hasPassword: false,
+      }),
+    ),
+  );
+  const view = renderAwaiting();
+  expect(await view.findByText("jdoe")).toBeTruthy();
 });

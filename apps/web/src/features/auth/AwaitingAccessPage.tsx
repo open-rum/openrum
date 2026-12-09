@@ -15,6 +15,8 @@ export function AwaitingAccessPage() {
   });
 
   const waiting = session.data?.pendingOrganizations ?? [];
+  // LDAP accounts may have no email; fall back to the name they signed in with.
+  const account = session.data?.email || session.data?.displayName;
 
   useEffect(() => {
     if (session.data?.accessStatus === "approved")
@@ -28,7 +30,7 @@ export function AwaitingAccessPage() {
           <Clock3Icon aria-hidden="true" />
         </span>
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">等待组织授权</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">等待审核</h1>
           {waiting.length ? (
             <p className="mt-2 text-sm leading-6 text-muted-foreground">
               已申请加入{waiting.map((name) => `「${name}」`).join("、")}
@@ -43,6 +45,11 @@ export function AwaitingAccessPage() {
         {session.error ? (
           <p className="text-sm text-destructive" role="alert">
             无法检查授权状态，请刷新页面。
+          </p>
+        ) : null}
+        {account ? (
+          <p className="text-xs text-muted-foreground">
+            当前账号：<span className="font-medium text-foreground">{account}</span>
           </p>
         ) : null}
         <div className="flex justify-center gap-3">

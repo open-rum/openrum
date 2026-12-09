@@ -59,7 +59,7 @@ test("pending users only see status and sign-out", async ({ page }) => {
   // A protected page sends a pending account to the awaiting-access screen.
   await page.goto("/projects");
   await expect(page).toHaveURL(/\/awaiting-access/);
-  await expect(page.getByRole("heading", { name: "等待组织授权" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "等待审核" })).toBeVisible();
   await expect(page.getByText(/等待实例管理员批准/)).toBeVisible();
   await expect(page.getByRole("button", { name: "退出登录" })).toBeVisible();
   await expect(page.getByRole("link", { name: "创建组织" })).toHaveCount(0);

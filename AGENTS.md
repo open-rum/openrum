@@ -82,6 +82,14 @@ Write unit, component and integration tests for real regression risk, not as a m
 - **Test**: pure logic and edge cases (parsing, formatting, URL/query building, validation, state machines), permission/security/privacy boundaries, cross-layer contracts and failure recovery, and regression tests for real bugs.
 - **Skip**: static layout, item ordering, copy/header/icon checks, plain prop-to-render assertions, simple one-line conditional links, and pass-through `onClick` callbacks that only verify React/library wiring. Let TypeScript and visual review cover those.
 
+### PR screenshots
+
+When a PR needs screenshots, commit them to the orphan `pr-assets` branch under
+`pr-<number>/` and reference them in the PR description with links pinned to that commit's
+SHA (`https://github.com/open-rum/openrum/blob/<sha>/pr-<number>/<file>.png?raw=true`).
+Screenshots never go into `main`, and no PR gets a screenshot branch of its own. Only add to
+`pr-assets`; never rewrite or delete it, so older links keep working.
+
 ### Local accounts and browser login
 
 When local development, testing or screenshots need a signed-in Console and the agent has no account or the browser has no login, create one yourself instead of stopping to ask. Registration is closed and requires email verification, so use `go run ./tests/load/local-fixture` against the local dev environment; remove what it created with `go run ./tests/load/local-fixture revoke <project-id>` when done. Keep session tokens and passwords out of the repository, commits and logs. Never register on production or third-party services.
