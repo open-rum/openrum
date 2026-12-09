@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { runInNewContext } from "node:vm";
 import { gzipSync } from "node:zlib";
 
@@ -23,12 +24,31 @@ if (missing.length > 0) {
   process.exit(0);
 }
 
+// The ESM entries share their code through chunks, so an entry's size is the
+// entry together with every chunk it statically imports.
+function withChunks(artifact, seen = new Set()) {
+  if (seen.has(artifact)) return "";
+  seen.add(artifact);
+  const source = readFileSync(artifact, "utf8");
+  const chunks = [...source.matchAll(/from\s*"(\.\/[^"]+)"/g)].map((match) =>
+    withChunks(join(dirname(artifact), match[1]), seen),
+  );
+  return source + chunks.join("");
+}
+
 for (const artifact of artifacts) {
-  const bytes = gzipSync(readFileSync(artifact), { level: 9 }).byteLength;
+  const bytes = gzipSync(withChunks(artifact), { level: 9 }).byteLength;
   if (bytes > config.maxBytes) {
     throw new Error(`${artifact} gzip is ${bytes} bytes; budget is ${config.maxBytes} bytes`);
   }
   console.log(`${artifact} gzip size: ${bytes}/${config.maxBytes} bytes`);
+}
+
+// Framework entries are reported on their own: what an app adds on top of the main entry.
+for (const entry of config.frameworkArtifacts ?? []) {
+  if (!existsSync(entry)) throw new Error(`${entry} was not built`);
+  const bytes = gzipSync(readFileSync(entry), { level: 9 }).byteLength;
+  console.log(`${entry} gzip size beyond the main entry: ${bytes} bytes`);
 }
 
 const iifeSource = readFileSync(config.iifeArtifact, "utf8");

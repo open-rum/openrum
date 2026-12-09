@@ -4,6 +4,8 @@ description: Initialize the OpenRUM browser SDK once in a Vite-built React app.
 appliesTo: "@openrum/browser 0.1.3"
 ---
 
+import { Aside } from "@astrojs/starlight/components";
+
 Before you start, install the SDK and copy the Project's DSN as described in the
 [Browser SDK overview](/docs/sdk/browser/#initialize). Add your app's origin to the Project's
 allowed origins.
@@ -28,6 +30,67 @@ import { createRoot } from "react-dom/client";
 Importing the module for its side effect keeps initialization out of a component, so it
 cannot run twice under Strict Mode or on a re-render. Client-side navigations are captured
 without extra wiring, because React Router navigates through `history.pushState`.
+
+## Capture errors React catches
+
+In a production build, an error that an error boundary catches is only passed to
+`console.error`; it never reaches the window, so `init()` alone does not see it. Report those
+errors from `@openrum/browser/react` (Browser SDK later than 0.1.3). It is part of the same
+package and adds about 0.9 KB gzip; React stays an optional peer dependency.
+
+Wrap the parts of the UI that should fail on their own in `ErrorBoundary`:
+
+```tsx title="src/App.tsx"
+import { ErrorBoundary } from "@openrum/browser/react";
+
+export function App() {
+  return (
+    <ErrorBoundary
+      fallback={({ resetError }) => <button onClick={resetError}>Try again</button>}
+      onError={(error, componentStack) => console.warn(error, componentStack)}
+    >
+      <Checkout />
+    </ErrorBoundary>
+  );
+}
+```
+
+`fallback` is an element or a function of `{ error, componentStack, resetError }`; without
+one the boundary renders nothing. `onError` runs after the error is reported.
+
+With React 19, also pass `reactErrorHandler()` to the root. It covers boundaries you wrote
+yourself and errors no boundary caught:
+
+```tsx title="src/main.tsx"
+import "./monitoring.ts";
+import { reactErrorHandler } from "@openrum/browser/react";
+import { createRoot } from "react-dom/client";
+
+createRoot(document.getElementById("root")!, {
+  onCaughtError: reactErrorHandler(),
+  onUncaughtError: reactErrorHandler(),
+  onRecoverableError: reactErrorHandler(),
+}).render(<App />);
+```
+
+Without a callback the handler still logs the error to the console, as React does when the
+option is not set; `reactErrorHandler((error, info) => ...)` replaces that log with your
+callback. React 18 has no root options: report from your own boundary's `componentDidCatch`
+with `captureReactError(error, info)`, or use `ErrorBoundary`.
+
+Each error is reported once, even when the boundary, the root handler and the window listener
+all see it, and it counts toward the same [repeat folding and per-minute
+limit](/docs/sdk/browser/#error-repeats-and-limits) as any other error. The component stack
+travels as a `react.component_stack` breadcrumb on that error, innermost component first,
+with its script path, line and column. Errors from a boundary are marked handled (mechanism
+`react.error_boundary` or `react.caught_error`); errors that unmounted the root are unhandled
+(`react.root_error`).
+
+<Aside type="note" title="Component names are minified in production">
+  Production builds rename components, so the breadcrumb reads `vs (/assets/index-Ca.js:57:509)`
+  rather than `PriceTag`. The path and position point into the same build whose Source Map you
+  upload.
+</Aside>
 
 ## Name routes with their pattern
 

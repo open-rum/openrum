@@ -1,5 +1,6 @@
 {
   "artifact": "packages/browser-sdk/dist/index.js",
   "iifeArtifact": "packages/browser-sdk/dist/index.iife.js",
+  "frameworkArtifacts": ["packages/browser-sdk/dist/react.js", "packages/browser-sdk/dist/vue.js"],
   "maxBytes": 30720
 }

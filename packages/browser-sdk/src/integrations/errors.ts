@@ -56,6 +56,7 @@ export function errorIntegration(
 
 function captureWindowError(client: OpenRUMClient, event: ErrorLikeEvent): void {
   try {
+    if (!client.claimError(event.error)) return;
     const details = readError(event.error);
     const resource = details ? undefined : resourceDescription(event.target);
     const message = details?.message || event.message || resource || "Unknown browser error";
@@ -79,6 +80,7 @@ function captureWindowError(client: OpenRUMClient, event: ErrorLikeEvent): void 
 
 function captureRejection(client: OpenRUMClient, event: RejectionLikeEvent): void {
   try {
+    if (!client.claimError(event.reason)) return;
     const details = readError(event.reason);
     client.capture({
       type: "error",
@@ -93,6 +95,19 @@ function captureRejection(client: OpenRUMClient, event: RejectionLikeEvent): voi
   } catch {
     // Rejection reasons may be proxies with throwing property getters.
   }
+}
+
+/** The name, message and stack of anything thrown, bounded for the wire. */
+export function describeError(value: unknown): { name: string; message: string; stack?: string } {
+  const details = readError(value);
+  return {
+    name: bounded(details?.name || "Error", MAX_NAME),
+    message: bounded(
+      details?.message ?? (value === undefined ? "undefined" : stringifyReason(value)),
+      MAX_MESSAGE,
+    ),
+    ...(details?.stack ? { stack: bounded(details.stack, MAX_STACK) } : {}),
+  };
 }
 
 function readError(
