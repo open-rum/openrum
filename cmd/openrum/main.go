@@ -10,6 +10,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"os"
@@ -41,6 +42,15 @@ func run(command string, arguments []string) error {
 	root, err := repositoryRoot()
 	if err != nil {
 		return err
+	}
+	if command == "up" || command == "dev" {
+		generated, err := ensureMasterKey(root, os.LookupEnv, rand.Reader)
+		if err != nil {
+			return err
+		}
+		if generated {
+			fmt.Printf("generated OPENRUM_MASTER_KEY in %s for console-managed secrets\n", devstack.EnvironmentFile)
+		}
 	}
 	environment, err := devstack.LoadEnvironment(root)
 	if err != nil {
