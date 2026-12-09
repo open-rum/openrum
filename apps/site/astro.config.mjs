@@ -177,6 +177,7 @@ export default defineConfig({
                 },
               ],
             },
+            { slug: "docs/product/mcp" },
             {
               label: "Development guide",
               translations: { zh: "开发指南", "zh-CN": "开发指南" },
@@ -267,7 +268,6 @@ export default defineConfig({
                 { slug: "docs/product/logs" },
                 { slug: "docs/product/performance" },
                 { slug: "docs/product/api-monitoring" },
-                { slug: "docs/product/mcp" },
               ],
             },
             {
