@@ -46,6 +46,11 @@ Always execute releases through this exact sequence:
    # or --all <version> / patch / minor
    ```
    This updates manifests, Go/TS constants and bilingual docs, runs `scripts/docs/generate-reference.mjs`, runs `check-version.mjs` / `check-package-version.mjs`, and prints the exact tag commands.
+   For a Product (`v*`) release, also refresh the built-in IP country database in the same PR (it downloads DB-IP's current monthly Lite CSV; deployments never download anything):
+   ```sh
+   go run ./internal/geo/ipdb/cmd/geoip-update
+   go test ./internal/geo/...
+   ```
 3. **Validate locally before opening the release-prep PR**:
    - `pnpm run check`
    - `pnpm run site:check`

@@ -46,6 +46,7 @@ type Config struct {
 	RedisAddress                string
 	GeoCountryHeader            string
 	GeoTrustedProxies           []string
+	GeoIPDatabaseEnabled        bool
 	IngestTrustedProxies        []string
 	IngestBaseURL               string
 	ObjectStorageProvider       ObjectStorageProvider
@@ -285,6 +286,13 @@ func load(service Service, lookup lookupEnv) (Config, error) {
 			return Config{}, fmt.Errorf("OPENRUM_UPDATE_CHECK_ENABLED must be true or false")
 		}
 	}
+	geoIPDatabaseEnabled := true
+	if raw := values("GEO_IP_DATABASE_ENABLED"); raw != "" {
+		geoIPDatabaseEnabled, err = strconv.ParseBool(raw)
+		if err != nil {
+			return Config{}, fmt.Errorf("GEO_IP_DATABASE_ENABLED must be true or false")
+		}
+	}
 	autoMigrate := false
 	if raw := values("OPENRUM_AUTO_MIGRATE"); raw != "" {
 		autoMigrate, err = strconv.ParseBool(raw)
@@ -326,6 +334,7 @@ func load(service Service, lookup lookupEnv) (Config, error) {
 		RedisAddress:                values("REDIS_ADDR"),
 		GeoCountryHeader:            strings.TrimSpace(values("GEO_COUNTRY_HEADER")),
 		GeoTrustedProxies:           splitCommaSeparated(values("GEO_TRUSTED_PROXIES")),
+		GeoIPDatabaseEnabled:        geoIPDatabaseEnabled,
 		IngestTrustedProxies:        splitCommaSeparated(values("INGEST_TRUSTED_PROXIES")),
 		IngestBaseURL:               strings.TrimRight(strings.TrimSpace(values("INGEST_BASE_URL")), "/"),
 		ObjectStorageProvider:       storage.provider,

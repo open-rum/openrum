@@ -46,6 +46,7 @@ RUN apk upgrade --no-cache && apk add --no-cache ca-certificates nginx tzdata &&
 COPY --from=go-build --chown=65532:65532 /out/* /app/
 COPY --from=console-build --chown=65532:65532 /src/apps/web/dist/client/ /app/public/
 COPY --from=console-build --chown=65532:65532 /src/packages/browser-sdk/dist/index.iife.js /app/sdk/index.iife.js
+COPY --chown=65532:65532 LICENSE NOTICE /app/
 COPY --chown=65532:65532 deploy/images/nginx.conf /app/nginx.conf
 COPY --chown=65532:65532 --chmod=755 deploy/images/web /app/web
 USER 65532:65532

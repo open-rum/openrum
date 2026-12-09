@@ -1,6 +1,13 @@
 // Package geo resolves the country of an inbound event without trusting
 // client-controlled input.
 //
+// Two sources are consulted in order. A country header is honoured only when
+// the operator named it and the request arrived from a proxy they declared,
+// because only then did somebody other than the caller write it. Otherwise the
+// country is looked up from the client address, which the caller resolves with
+// the same trusted-proxy rules as Ingest rate limiting, so a forged
+// X-Forwarded-For from an undeclared peer never reaches the lookup.
+//
 // Country is deliberately kept out of the ingest rate-limit identity. That
 // identity stays bound to the socket peer address, because a country taken from
 // a request header can be forged by whoever sends the request. Honouring such a
@@ -16,22 +23,30 @@ import (
 	"strings"
 )
 
+// Lookup maps a public address to its alpha-2 country. Implementations must be
+// safe for concurrent use; the embedded IP database is.
+type Lookup interface {
+	Country(address netip.Addr) string
+}
+
 // Unknown is the ISO 3166-1 alpha-2 user-assigned code this project stores when
 // a country cannot be established.
 const Unknown = "ZZ"
 
 // Resolver reads a country from a named header, but only for requests that
-// arrived through a proxy the operator has declared trustworthy. Anything else
-// resolves to Unknown, so an untrusted caller cannot choose its own country.
+// arrived through a proxy the operator has declared trustworthy, and otherwise
+// looks the client address up in an IP database when one is attached. An
+// untrusted caller therefore cannot choose its own country.
 type Resolver struct {
 	header  string
 	proxies []netip.Prefix
 	anyPeer bool
+	lookup  Lookup
 }
 
-// New builds a resolver. An empty header disables country resolution entirely,
-// which is the default: without a proxy that injects the header, every value a
-// client could supply would be self-reported.
+// New builds a resolver. An empty header disables header resolution, which is
+// the default: without a proxy that injects the header, every value a client
+// could supply would be self-reported.
 func New(header string, trustedProxies []string) (*Resolver, error) {
 	resolver := &Resolver{header: http.CanonicalHeaderKey(strings.TrimSpace(header))}
 	for _, candidate := range trustedProxies {
@@ -70,17 +85,51 @@ func NewForDevelopment(header string) *Resolver {
 	return &Resolver{header: http.CanonicalHeaderKey(strings.TrimSpace(header)), anyPeer: true}
 }
 
+// WithLookup attaches an IP database consulted when no trusted header names a
+// country. It returns the resolver so construction reads as one expression.
+func (resolver *Resolver) WithLookup(lookup Lookup) *Resolver {
+	resolver.lookup = lookup
+	return resolver
+}
+
 // Enabled reports whether the resolver can ever return a country.
 func (resolver *Resolver) Enabled() bool {
-	return resolver != nil && resolver.header != ""
+	return resolver != nil && (resolver.header != "" || resolver.lookup != nil)
 }
 
 // Country resolves the country for a request whose direct peer is remoteAddr.
-func (resolver *Resolver) Country(remoteAddr string, header http.Header) string {
-	if !resolver.Enabled() || !resolver.trusts(remoteAddr) {
+// clientIP is the caller's address as Ingest resolved it for rate limiting:
+// the socket peer, or the X-Forwarded-For hop a declared proxy observed.
+func (resolver *Resolver) Country(remoteAddr, clientIP string, header http.Header) string {
+	if !resolver.Enabled() {
 		return Unknown
 	}
-	return Normalize(header.Get(resolver.header))
+	if resolver.header != "" && resolver.trusts(remoteAddr) {
+		// A trusted edge that could not place the caller (Cloudflare's XX)
+		// falls through to the database rather than settling for Unknown.
+		if country := Normalize(header.Get(resolver.header)); country != Unknown {
+			return country
+		}
+	}
+	if resolver.lookup == nil {
+		return Unknown
+	}
+	address, err := netip.ParseAddr(clientIP)
+	if err != nil {
+		return Unknown
+	}
+	address = address.Unmap()
+	if !isPublic(address) {
+		return Unknown
+	}
+	return Normalize(resolver.lookup.Country(address))
+}
+
+// isPublic rejects addresses no registry allocates to a country, so a request
+// from inside the deployment's own network stores Unknown rather than whatever
+// a database happens to say about private space.
+func isPublic(address netip.Addr) bool {
+	return address.IsGlobalUnicast() && !address.IsPrivate()
 }
 
 // Normalize accepts a candidate country code and returns either a canonical

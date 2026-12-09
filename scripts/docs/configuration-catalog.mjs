@@ -294,8 +294,8 @@ export const variables = [
     group: "ingest",
     default: "empty",
     zhDefault: "空",
-    en: "Header that your edge proxy sets to the visitor's country, for example `CF-IPCountry`. When empty, country is not resolved and is stored as `ZZ`.",
-    zh: "由边缘代理写入访客国家的 header，例如 `CF-IPCountry`。留空时不解析国家，统一存为 `ZZ`。",
+    en: "Header that your edge proxy sets to the visitor's country, for example `CF-IPCountry`. When set and the request comes from `GEO_TRUSTED_PROXIES`, it takes precedence over the built-in IP database. When empty, the country comes from the built-in database.",
+    zh: "由边缘代理写入访客国家的 header，例如 `CF-IPCountry`。设置后，来自 `GEO_TRUSTED_PROXIES` 的请求优先使用它，而不是内置地址库。留空时由内置地址库解析国家。",
   },
   {
     name: "GEO_TRUSTED_PROXIES",
@@ -305,6 +305,13 @@ export const variables = [
     required: { en: "With `GEO_COUNTRY_HEADER`", zh: "设置 `GEO_COUNTRY_HEADER` 时" },
     en: "Comma-separated CIDRs or addresses whose country header is trusted. Never widen this to the public internet.",
     zh: "以逗号分隔的 CIDR 或地址，只有它们转发的国家 header 才被信任。切勿放宽到公网。",
+  },
+  {
+    name: "GEO_IP_DATABASE_ENABLED",
+    group: "ingest",
+    default: "`true`",
+    en: "When `true`, Ingest looks the visitor's country up in the DB-IP Lite Country database built into the image, using the client address resolved with `INGEST_TRUSTED_PROXIES`. A trusted `GEO_COUNTRY_HEADER` still wins. Nothing is downloaded at runtime. Set `false` to store `ZZ` unless a trusted header supplies a country.",
+    zh: "为 `true` 时，Ingest 用镜像内置的 DB-IP Lite Country 地址库，按 `INGEST_TRUSTED_PROXIES` 解析出的客户端地址查询访客国家；受信任的 `GEO_COUNTRY_HEADER` 仍然优先。运行时不联网下载。设为 `false` 后，除非受信任的请求头提供了国家，否则统一存为 `ZZ`。",
   },
   {
     name: "INGEST_BASE_URL",

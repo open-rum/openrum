@@ -27,7 +27,7 @@ Run through this checklist once after finishing [Kubernetes / Helm deployment](/
 ## 3. Ingestion, rate limits and trusted proxies
 
 - [ ] **`INGEST_TRUSTED_PROXIES` lists every proxy hop** between the browser and `openrum` / `ingest` (for example bundled Caddy's `OPENRUM_EDGE_IP`, the external proxy / Docker bridge gateway IP in `production.external-proxy.yml`, Ingress controller CIDR, cloud SLB / Cloudflare CIDRs) so per-IP rate limiting does not collapse all users into one shared bucket.
-- [ ] **If country enrichment is enabled**, `GEO_TRUSTED_PROXIES` matches only the direct TCP peer to `ingest`, and the outermost edge strips client-supplied `GEO_COUNTRY_HEADER` values.
+- [ ] **If `GEO_COUNTRY_HEADER` is set**, `GEO_TRUSTED_PROXIES` matches only the direct TCP peer to `ingest`, and the outermost edge strips client-supplied `GEO_COUNTRY_HEADER` values.
 - [ ] **Project Origin allowlists** are set to exact origins (no wildcards or unused dev origins), and per-Project rate limits are sized from measured traffic. See [Rate limits](/docs/product/rate-limits/).
 
 ## 4. Storage guardrails and alerting

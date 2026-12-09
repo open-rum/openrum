@@ -59,8 +59,9 @@ Ingest 如何判断调用方是谁、访客来自哪里。
 | 变量 | 必填 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `INGEST_TRUSTED_PROXIES` | 否 | 空 | 以逗号分隔的 CIDR 或地址，指明 Ingest 前面的代理。留空时限流按 socket 对端计数，共享代理后面的所有调用方会被算作同一个。填写后只读取来自这些对端的 `X-Forwarded-For`。切勿放宽到公网。 |
-| `GEO_COUNTRY_HEADER` | 否 | 空 | 由边缘代理写入访客国家的 header，例如 `CF-IPCountry`。留空时不解析国家，统一存为 `ZZ`。 |
+| `GEO_COUNTRY_HEADER` | 否 | 空 | 由边缘代理写入访客国家的 header，例如 `CF-IPCountry`。设置后，来自 `GEO_TRUSTED_PROXIES` 的请求优先使用它，而不是内置地址库。留空时由内置地址库解析国家。 |
 | `GEO_TRUSTED_PROXIES` | 设置 `GEO_COUNTRY_HEADER` 时 | 空 | 以逗号分隔的 CIDR 或地址，只有它们转发的国家 header 才被信任。切勿放宽到公网。 |
+| `GEO_IP_DATABASE_ENABLED` | 否 | `true` | 为 `true` 时，Ingest 用镜像内置的 DB-IP Lite Country 地址库，按 `INGEST_TRUSTED_PROXIES` 解析出的客户端地址查询访客国家；受信任的 `GEO_COUNTRY_HEADER` 仍然优先。运行时不联网下载。设为 `false` 后，除非受信任的请求头提供了国家，否则统一存为 `ZZ`。 |
 | `INGEST_BASE_URL` | 否 | `PUBLIC_BASE_URL` + `/ingest` | `api` 向 `ingest` 内部端点转发控制台测试事件（避免 `api` 直连 Kafka）以及开发数据生成器使用的 Ingest 地址。推荐指向内网 Ingest 地址（例如 `http://ingest:8081/ingest`）。 |
 
 ## Consumer
