@@ -99,29 +99,43 @@ function useCreateOrganization(onCreated: (organization: Organization) => void) 
   });
 }
 
+// One column of daisyUI fieldsets, like the Console's other form dialogs: two columns in a
+// narrow dialog squeezed the fields and the slug hint pushed them out of line.
 function OrganizationCreateFields({ disabled }: { disabled: boolean }) {
+  const nameId = useId();
   const slugId = useId();
   return (
-    <fieldset disabled={disabled} className="grid gap-4 sm:grid-cols-2">
-      <label className="grid gap-1.5">
-        组织名称
-        <input className="input w-full" name="organizationName" required maxLength={120} />
-      </label>
-      <div className="grid gap-1.5">
-        <label htmlFor={slugId}>组织标识</label>
+    <fieldset disabled={disabled} className="grid gap-4">
+      <div className="fieldset">
+        <label htmlFor={nameId} className="fieldset-legend">
+          组织名称
+        </label>
+        <input
+          id={nameId}
+          className="input w-full"
+          name="organizationName"
+          required
+          maxLength={120}
+          placeholder="例如：增长团队"
+        />
+      </div>
+      <div className="fieldset">
+        <label htmlFor={slugId} className="fieldset-legend">
+          组织标识
+        </label>
         <input
           id={slugId}
           aria-describedby={`${slugId}-hint`}
-          className="input w-full"
+          className="input w-full font-mono"
           name="organizationSlug"
           required
           maxLength={63}
           placeholder="my-team"
           pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
         />
-        <span id={`${slugId}-hint`} className="text-xs text-base-content/70">
+        <p id={`${slugId}-hint`} className="label whitespace-normal">
           小写字母、数字或连字符。连字符仅用于分隔。
-        </span>
+        </p>
       </div>
     </fieldset>
   );
