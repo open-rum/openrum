@@ -90,35 +90,32 @@ export function MembersPage() {
         title="成员与权限"
         description="管理组织成员与角色。组织至少需要保留一名 Owner。"
         actions={
-          <div className="flex items-end gap-3">
+          <>
+            <Select
+              value={activeOrganizationId}
+              onValueChange={(value) => {
+                setOrganizationId(value);
+                setInviteRole("member");
+              }}
+              disabled={!organizations.length}
+            >
+              <SelectTrigger aria-label="组织" className="w-64">
+                <SelectValue placeholder="选择组织" />
+              </SelectTrigger>
+              <SelectContent>
+                {organizations.map((item) => (
+                  <SelectItem key={item.id} value={item.id}>
+                    {item.name} · {roleLabels[item.role]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             {canManage && organization ? (
-              <Button type="button" className="h-10" onClick={() => setInviting(true)}>
+              <Button type="button" onClick={() => setInviting(true)}>
                 <UserPlus weight="bold" /> 邀请成员
               </Button>
             ) : null}
-            <div className="text-sm font-medium text-foreground">
-              <label htmlFor="members-organization">组织</label>
-              <Select
-                value={activeOrganizationId}
-                onValueChange={(value) => {
-                  setOrganizationId(value);
-                  setInviteRole("member");
-                }}
-                disabled={!organizations.length}
-              >
-                <SelectTrigger id="members-organization" className="mt-2 min-w-64">
-                  <SelectValue placeholder="选择组织" />
-                </SelectTrigger>
-                <SelectContent>
-                  {organizations.map((item) => (
-                    <SelectItem key={item.id} value={item.id}>
-                      {item.name} · {roleLabels[item.role]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
+          </>
         }
       />
       {canManage && organization ? (
