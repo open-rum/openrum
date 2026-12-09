@@ -264,7 +264,10 @@ void test("captures redacted bodies for an opted-in endpoint and leaves the page
   const request = apiRequest(harness.captured, 0);
   assert.equal(request?.status, 201);
   assert.match(request?.request_body ?? "", /"sku":"A-1"/);
-  assert.doesNotMatch(JSON.stringify(harness.captured), /buyer@example|4242|tok_secret/);
+  // Event, session and page IDs are random hex and can contain "4242" by chance,
+  // so the bare digits are only looked for in the bodies.
+  assert.doesNotMatch(JSON.stringify(harness.captured), /buyer@example|4242 4242|tok_secret/);
+  assert.doesNotMatch(`${request?.request_body}${request?.response_body}`, /4242/);
   assert.match(request?.request_body ?? "", /"email":"\[REDACTED\]"/);
   assert.match(request?.response_body ?? "", /"orderId":"o-1"/);
   assert.match(request?.response_body ?? "", /"token":"\[REDACTED\]"/);
