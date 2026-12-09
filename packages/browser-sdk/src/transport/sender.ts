@@ -19,11 +19,12 @@ const MAX_RETRY_DELAY_MS = 60_000;
 export interface SenderRuntime extends CompressionRuntime {
   fetch(input: string, init: RequestInit): Promise<Response>;
   isOnline(): boolean;
+  /** True when the document is hidden (tab in the background, app switched away). */
+  isHidden?(): boolean;
   setTimeout(callback: () => void, delay: number): number;
   clearTimeout(handle: number): void;
   addEventListener?(type: string, listener: EventListener): void;
   removeEventListener?(type: string, listener: EventListener): void;
-  sendBeacon?(url: string, data: BodyInit): boolean;
   random?: () => number;
   now?: () => number;
   storage?: StorageLike;
@@ -32,7 +33,6 @@ export interface SenderRuntime extends CompressionRuntime {
 export interface SenderOptions {
   endpoint: string;
   writeKey: string;
-  beaconEndpoint?: string;
   flushIntervalMs?: number;
   storageKey?: string;
 }
@@ -44,6 +44,19 @@ export interface SenderStats extends QueueStats {
   disabled: boolean;
 }
 
+interface Batch {
+  events: CapturedEvent[];
+  encoded: EncodedEnvelope;
+}
+
+/**
+ * Delivers queued events with fetch. Requests that fit the keepalive budget are sent with
+ * `keepalive: true` and dequeued optimistically: a keepalive request outlives the page, so
+ * keeping its events queued would resend them on the next visit and double-count rollups.
+ * The page-exit fallback on `pagehide` is synchronous and uncompressed, because an awaited
+ * gzip would let the document unload before the request starts. sendBeacon is not used:
+ * EasyPrivacy blocks cross-site `ping` requests and the browser still reports success.
+ */
 export class Sender implements EventSink {
   readonly #options: SenderOptions;
   readonly #runtime: SenderRuntime;
@@ -51,6 +64,7 @@ export class Sender implements EventSink {
   readonly #flushIntervalMs: number;
   readonly #onOnline: EventListener;
   readonly #onPageHide: EventListener;
+  readonly #onVisibilityChange: EventListener;
   #timer?: number;
   #flushPromise?: Promise<void>;
   #retryAttempt = 0;
@@ -59,6 +73,10 @@ export class Sender implements EventSink {
   #acceptedBatches = 0;
   #rejectedBatches = 0;
   #retryableFailures = 0;
+  /** Body bytes of keepalive requests still in flight; browsers cap the sum at 64 KiB. */
+  #keepaliveBytes = 0;
+  /** Increments on every pagehide so late network errors can tell the page has left. */
+  #pageHides = 0;
 
   constructor(options: SenderOptions, runtime: SenderRuntime) {
     this.#options = options;
@@ -70,10 +88,15 @@ export class Sender implements EventSink {
     });
     this.#onOnline = () => this.#schedule(0, true);
     this.#onPageHide = () => {
-      if (!this.#flushBeacon()) void this.flush(true);
+      this.#pageHides += 1;
+      this.#sendOnPageHide();
+    };
+    this.#onVisibilityChange = () => {
+      if (this.#runtime.isHidden?.() && !this.#backingOff()) void this.flush(true);
     };
     runtime.addEventListener?.("online", this.#onOnline);
     runtime.addEventListener?.("pagehide", this.#onPageHide);
+    runtime.addEventListener?.("visibilitychange", this.#onVisibilityChange);
     if (this.#queue.stats().queuedEvents) this.#schedule(0, true);
   }
 
@@ -83,6 +106,7 @@ export class Sender implements EventSink {
     this.#schedule(this.#flushIntervalMs);
   }
 
+  /** `keepalive` splits batches until each fits the keepalive limit. */
   flush(keepalive = false): Promise<void> {
     if (this.#flushPromise) return this.#flushPromise;
     this.#clearTimer();
@@ -98,8 +122,8 @@ export class Sender implements EventSink {
     this.#clearTimer();
     this.#runtime.removeEventListener?.("online", this.#onOnline);
     this.#runtime.removeEventListener?.("pagehide", this.#onPageHide);
+    this.#runtime.removeEventListener?.("visibilitychange", this.#onVisibilityChange);
     await this.flush(true);
-    this.#flushBeacon();
   }
 
   stats(): SenderStats {
@@ -121,85 +145,132 @@ export class Sender implements EventSink {
         this.#rejectedBatches += 1;
         continue;
       }
-      const outcome = await this.#send(batch.encoded, keepalive);
-      if (outcome.kind === "accepted" || outcome.kind === "rejected") {
-        this.#queue.removePrefix(batch.count);
-        this.#retryAttempt = 0;
-        if (outcome.kind === "accepted") this.#acceptedBatches += 1;
-        else this.#rejectedBatches += 1;
-        continue;
-      }
-      if (outcome.kind === "disabled") {
-        this.#disabled = true;
-        this.#queue.clear();
-        this.#rejectedBatches += 1;
+      if (this.#disabled) return;
+      // The pagehide fallback may have sent these events while gzip was running.
+      if (!this.#queue.includesAll(batch.events)) continue;
+      const outcome = await this.#send(batch);
+      if (outcome.kind === "retry") {
+        this.#retryableFailures += 1;
+        this.#retryAttempt += 1;
+        this.#schedule(outcome.retryAfterMs ?? this.#backoffDelay(), true);
         return;
       }
-      this.#retryableFailures += 1;
-      this.#retryAttempt += 1;
-      this.#schedule(outcome.retryAfterMs ?? this.#backoffDelay(), true);
-      return;
+      if (outcome.kind === "disabled") return;
+      this.#retryAttempt = 0;
     }
   }
 
-  async #fittingBatch(
-    keepalive: boolean,
-  ): Promise<{ count: number; encoded: EncodedEnvelope } | undefined> {
+  async #fittingBatch(keepalive: boolean): Promise<Batch | undefined> {
     let events = this.#queue.peekBatch(MAX_BATCH_EVENTS);
     while (events.length) {
       const envelope = buildEnvelope(events, { name: SDK_NAME, version: SDK_VERSION });
       const encoded = await encodeEnvelope(envelope, this.#runtime);
-      if (encodedEnvelopeFits(encoded, keepalive)) return { count: events.length, encoded };
+      if (encodedEnvelopeFits(encoded, keepalive)) return { events, encoded };
       if (events.length === 1) return undefined;
       events = events.slice(0, Math.max(1, Math.floor(events.length / 2)));
     }
     return undefined;
   }
 
-  async #send(encoded: EncodedEnvelope, keepalive: boolean): Promise<SendOutcome> {
+  async #send({ events, encoded }: Batch): Promise<SendOutcome> {
+    const bytes = encoded.body.byteLength;
+    const keepalive = bytes <= MAX_KEEPALIVE_BYTES - this.#keepaliveBytes;
+    const pageHides = this.#pageHides;
+    if (keepalive) {
+      this.#keepaliveBytes += bytes;
+      this.#queue.remove(events);
+    }
     try {
-      const response = await this.#runtime.fetch(this.#options.endpoint, {
-        method: "POST",
-        mode: "cors",
-        credentials: "omit",
-        keepalive,
-        headers: {
-          "content-type": "application/json",
-          "x-openrum-key": this.#options.writeKey,
-          ...(encoded.compressed ? { "content-encoding": "gzip" } : {}),
-        },
-        body: encoded.body as BodyInit,
-      });
-      if (response.status >= 200 && response.status < 300) return { kind: "accepted" };
-      if (response.status === 401 || response.status === 403) return { kind: "disabled" };
-      if (response.status === 429 || response.status >= 500) {
-        return { kind: "retry", retryAfterMs: retryAfter(response.headers, this.#runtime.now?.()) };
-      }
-      return { kind: "rejected" };
+      const response = await this.#post(encoded.body, encoded.compressed, keepalive);
+      return this.#settle(events, classify(response, this.#runtime.now?.()));
     } catch {
-      return { kind: "retry" };
+      // A keepalive request that fails after the page left was probably cut off by the
+      // navigation itself; requeueing it would resend delivered events on the next visit.
+      if (keepalive && this.#pageHides !== pageHides) return { kind: "rejected" };
+      return this.#settle(events, { kind: "retry" });
+    } finally {
+      if (keepalive) this.#keepaliveBytes -= bytes;
     }
   }
 
-  #flushBeacon(): boolean {
-    if (!this.#options.beaconEndpoint || !this.#runtime.sendBeacon || this.#disabled) return false;
-    const events = this.#queue.peekBatch(MAX_BATCH_EVENTS);
-    if (!events.length) return false;
-    try {
-      const body = JSON.stringify(buildEnvelope(events, { name: SDK_NAME, version: SDK_VERSION }));
-      if (new TextEncoder().encode(body).byteLength > MAX_KEEPALIVE_BYTES) return false;
-      const sent = this.#runtime.sendBeacon(
-        this.#options.beaconEndpoint,
-        new Blob([body], { type: "application/json" }),
-      );
-      if (sent) {
-        this.#queue.removePrefix(events.length);
-        this.#acceptedBatches += 1;
+  /**
+   * Last chance before the document goes away: one synchronous, uncompressed keepalive
+   * fetch per context batch within the remaining keepalive budget. Everything sent is
+   * dequeued at once; what does not fit stays in storage for the next visit.
+   */
+  #sendOnPageHide(): void {
+    if (this.#disabled || this.#backingOff() || !this.#runtime.isOnline()) return;
+    for (;;) {
+      const budget = MAX_KEEPALIVE_BYTES - this.#keepaliveBytes;
+      let events = this.#queue.peekBatch(MAX_BATCH_EVENTS);
+      let body: Uint8Array | undefined;
+      while (events.length) {
+        body = encodeSync(events);
+        if (body && body.byteLength <= budget) break;
+        events = events.length > 1 ? events.slice(0, Math.floor(events.length / 2)) : [];
       }
-      return sent;
-    } catch {
-      return false;
+      if (!events.length || !body) return;
+      const bytes = body.byteLength;
+      let request: Promise<Response>;
+      try {
+        request = this.#post(body, false, true);
+      } catch {
+        return;
+      }
+      this.#keepaliveBytes += bytes;
+      this.#queue.remove(events);
+      const sent = events;
+      void request
+        .then(
+          (response) => this.#settle(sent, classify(response, this.#runtime.now?.())),
+          () => undefined,
+        )
+        .finally(() => {
+          this.#keepaliveBytes -= bytes;
+        });
     }
+  }
+
+  #post(body: Uint8Array, compressed: boolean, keepalive: boolean): Promise<Response> {
+    return this.#runtime.fetch(this.#options.endpoint, {
+      method: "POST",
+      mode: "cors",
+      credentials: "omit",
+      keepalive,
+      headers: {
+        "content-type": "application/json",
+        "x-openrum-key": this.#options.writeKey,
+        ...(compressed ? { "content-encoding": "gzip" } : {}),
+      },
+      body: body as BodyInit,
+    });
+  }
+
+  #settle(events: CapturedEvent[], outcome: SendOutcome): SendOutcome {
+    switch (outcome.kind) {
+      case "accepted":
+        this.#queue.remove(events);
+        this.#acceptedBatches += 1;
+        break;
+      case "rejected":
+        this.#queue.remove(events);
+        this.#rejectedBatches += 1;
+        break;
+      case "disabled":
+        this.#disabled = true;
+        this.#clearTimer();
+        this.#queue.clear();
+        this.#rejectedBatches += 1;
+        break;
+      case "retry":
+        if (!this.#disabled) this.#queue.restore(events);
+        break;
+    }
+    return outcome;
+  }
+
+  #backingOff(): boolean {
+    return this.#retryAttempt > 0;
   }
 
   #schedule(delay: number, replace = false): void {
@@ -234,6 +305,26 @@ type SendOutcome =
   | { kind: "disabled" }
   | { kind: "retry"; retryAfterMs?: number };
 
+function classify(response: Response, now?: number): SendOutcome {
+  if (response.status >= 200 && response.status < 300) return { kind: "accepted" };
+  if (response.status === 401 || response.status === 403) return { kind: "disabled" };
+  if (response.status === 429 || response.status >= 500) {
+    return { kind: "retry", retryAfterMs: retryAfter(response.headers, now) };
+  }
+  return { kind: "rejected" };
+}
+
+function encodeSync(events: CapturedEvent[]): Uint8Array | undefined {
+  try {
+    const envelope = buildEnvelope(events, { name: SDK_NAME, version: SDK_VERSION });
+    return new TextEncoder().encode(JSON.stringify(envelope));
+  } catch {
+    return undefined;
+  }
+}
+
+let warnedBeaconEndpoint = false;
+
 export function createBrowserSender(options: ResolvedClientOptions): Sender | undefined {
   if (typeof window === "undefined" || typeof window.fetch !== "function") return undefined;
   let storage: StorageLike | undefined;
@@ -242,24 +333,30 @@ export function createBrowserSender(options: ResolvedClientOptions): Sender | un
   } catch {
     storage = undefined;
   }
+  if (options.beaconEndpoint && !warnedBeaconEndpoint) {
+    warnedBeaconEndpoint = true;
+    try {
+      console.warn(
+        "[OpenRUM] beaconEndpoint is deprecated and ignored: page-exit data is sent with fetch keepalive to the DSN endpoint.",
+      );
+    } catch {
+      // A missing or locked-down console must not break init.
+    }
+  }
   return new Sender(
     {
       endpoint: options.endpoint,
       writeKey: options.writeKey,
-      beaconEndpoint: options.beaconEndpoint,
       flushIntervalMs: options.flushIntervalMs,
     },
     {
       fetch: window.fetch.bind(window),
       isOnline: () => window.navigator.onLine,
+      isHidden: () => typeof document !== "undefined" && document.visibilityState === "hidden",
       setTimeout: (callback, delay) => window.setTimeout(callback, delay),
       clearTimeout: (handle) => window.clearTimeout(handle),
       addEventListener: (type, listener) => window.addEventListener(type, listener),
       removeEventListener: (type, listener) => window.removeEventListener(type, listener),
-      sendBeacon:
-        typeof window.navigator.sendBeacon === "function"
-          ? (url, data) => window.navigator.sendBeacon(url, data)
-          : undefined,
       createGzipStream:
         typeof CompressionStream === "function"
           ? () => new CompressionStream("gzip") as TransformStream<Uint8Array, Uint8Array>

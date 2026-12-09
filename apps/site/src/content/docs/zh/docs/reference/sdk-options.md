@@ -21,8 +21,8 @@ appliesTo: "@openrum/browser 0.1.3"
 | `enableLogs` | `boolean` | 忽略 | 仅兼容旧配置；logger 和 `captureConsole` 分别显式启用 |
 | `captureConsole` | `ConsoleLogLevel[]` | 未设置 | 可选 `debug`、`log`、`info`、`warn`、`error` |
 | `beforeSendLog` | `(log) => log \| null` | 未设置 | 转换或丢弃 Log，最终隐私清洗仍会执行 |
-| `flushIntervalMs` | `number` | `5000` | `pagehide` 和重新联网时也会 Flush |
-| `beaconEndpoint` | `string` | 未设置 | 预认证 `sendBeacon` URL，不携带 DSN 凭据 |
+| `flushIntervalMs` | `number` | `5000` | 页面隐藏、`pagehide` 和重新联网时也会 Flush，见[上报机制](/zh/docs/sdk/browser/#上报机制) |
+| `beaconEndpoint` | `string` | 忽略 | 已弃用并忽略，`init()` 会输出警告；页面离开时改用 fetch keepalive 发到 DSN 地址 |
 | `configEndpoint` | `string \| false` | DSN Origin | 从 `/api/v1/sdk/config` 获取远程采样；`false` 禁用 |
 | `integrations` | `Integration[]` | 内置集合 | 替换而不是追加默认 Integration |
 
