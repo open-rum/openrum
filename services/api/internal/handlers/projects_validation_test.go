@@ -117,3 +117,29 @@ func TestValidateUpdateProjectRevenueCurrency(t *testing.T) {
 		}
 	}
 }
+
+func TestValidateUpdateProjectErrorLimits(t *testing.T) {
+	value := func(v int32) **int32 { pointer := &v; return &pointer }
+	var none *int32
+	for _, request := range []updateProjectRequest{
+		{ErrorDedupeWindowMs: value(0)},
+		{ErrorDedupeWindowMs: value(60_000)},
+		{MaxErrorsPerMinute: value(1)},
+		{MaxErrorsPerMinute: value(10_000)},
+		{ErrorDedupeWindowMs: &none, MaxErrorsPerMinute: &none},
+	} {
+		if _, ok := validateUpdateProject(request); !ok {
+			t.Fatalf("rejected %+v", request)
+		}
+	}
+	for _, request := range []updateProjectRequest{
+		{ErrorDedupeWindowMs: value(-1)},
+		{ErrorDedupeWindowMs: value(60_001)},
+		{MaxErrorsPerMinute: value(0)},
+		{MaxErrorsPerMinute: value(10_001)},
+	} {
+		if _, ok := validateUpdateProject(request); ok {
+			t.Fatalf("accepted %+v", request)
+		}
+	}
+}

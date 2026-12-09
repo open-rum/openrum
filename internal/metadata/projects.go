@@ -43,10 +43,14 @@ type UpdateProjectInput struct {
 	// IngestRateLimit is a pointer to a pointer so that "not mentioned" and
 	// "set back to the instance default" stay distinguishable: the outer
 	// pointer says whether the field was present, the inner one carries null.
-	IngestRateLimit   **int32
-	OverLimitBehavior *OverLimitBehavior
-	RevenueCurrency   *string
-	Status            *ProjectStatus
+	IngestRateLimit **int32
+	// ErrorDedupeWindowMs and MaxErrorsPerMinute follow the same convention: an
+	// explicit null clears the override and the SDK's own value applies again.
+	ErrorDedupeWindowMs **int32
+	MaxErrorsPerMinute  **int32
+	OverLimitBehavior   *OverLimitBehavior
+	RevenueCurrency     *string
+	Status              *ProjectStatus
 }
 
 type ProjectRepository struct {
@@ -61,7 +65,8 @@ func (repository *ProjectRepository) ListForOrganization(ctx context.Context, us
 	rows, err := repository.database.QueryContext(ctx,
 		`SELECT projects.id, projects.organization_id, projects.name, projects.slug, projects.sdk_platform, to_json(projects.allowed_origins),
 		        projects.environment, `+projectEnvironmentsSQL+`, projects.retention_days, projects.event_sample_rate, projects.api_sample_rate,
-		        projects.error_sample_rate, projects.ingest_rate_limit, projects.over_limit_behavior,
+		        projects.error_sample_rate, projects.ingest_rate_limit, projects.error_dedupe_window_ms,
+		        projects.max_errors_per_minute, projects.over_limit_behavior,
 		        projects.revenue_currency, projects.status, projects.created_at, projects.updated_at
 		 FROM projects
 		 JOIN organization_members ON organization_members.organization_id=projects.organization_id
@@ -89,7 +94,8 @@ func (repository *ProjectRepository) GetForUser(ctx context.Context, userID, pro
 	err := repository.database.QueryRowContext(ctx,
 		`SELECT projects.id, projects.organization_id, projects.name, projects.slug, projects.sdk_platform, to_json(projects.allowed_origins),
 		        projects.environment, `+projectEnvironmentsSQL+`, projects.retention_days, projects.event_sample_rate, projects.api_sample_rate,
-		        projects.error_sample_rate, projects.ingest_rate_limit, projects.over_limit_behavior,
+		        projects.error_sample_rate, projects.ingest_rate_limit, projects.error_dedupe_window_ms,
+		        projects.max_errors_per_minute, projects.over_limit_behavior,
 		        projects.revenue_currency, projects.status, projects.created_at, projects.updated_at, organization_members.role
 		 FROM projects
 		 JOIN organization_members ON organization_members.organization_id=projects.organization_id
@@ -98,7 +104,7 @@ func (repository *ProjectRepository) GetForUser(ctx context.Context, userID, pro
 	).Scan(&access.Project.ID, &access.Project.OrganizationID, &access.Project.Name, &access.Project.Slug, &access.Project.SDKPlatform,
 		&allowedOriginsJSON, &access.Project.Environment, &environmentsJSON, &access.Project.RetentionDays,
 		&access.Project.EventSampleRate, &access.Project.APISampleRate, &access.Project.ErrorSampleRate,
-		&access.Project.IngestRateLimit, &access.Project.OverLimitBehavior, &access.Project.RevenueCurrency, &access.Project.Status, &access.Project.CreatedAt, &access.Project.UpdatedAt, &access.Role)
+		&access.Project.IngestRateLimit, &access.Project.ErrorDedupeWindowMs, &access.Project.MaxErrorsPerMinute, &access.Project.OverLimitBehavior, &access.Project.RevenueCurrency, &access.Project.Status, &access.Project.CreatedAt, &access.Project.UpdatedAt, &access.Role)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ProjectAccess{}, ErrNotFound
 	}
@@ -200,13 +206,14 @@ func (repository *ProjectRepository) create(ctx context.Context, actorID uuid.UU
 		  error_sample_rate)
 		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
 		 RETURNING name, slug, sdk_platform, to_json(allowed_origins), environment, retention_days, event_sample_rate, api_sample_rate,
-		           error_sample_rate, ingest_rate_limit, over_limit_behavior, revenue_currency, status, created_at, updated_at`,
+		           error_sample_rate, ingest_rate_limit, error_dedupe_window_ms, max_errors_per_minute, over_limit_behavior,
+		           revenue_currency, status, created_at, updated_at`,
 		project.ID, input.OrganizationID, input.Name, input.Slug, input.SDKPlatform, allowedOrigins, input.Environment,
 		input.RetentionDays, input.EventSampleRate, input.APISampleRate, input.ErrorSampleRate,
 	).Scan(&project.Name, &project.Slug, &project.SDKPlatform, &allowedOriginsJSON, &project.Environment, &project.RetentionDays,
 		&project.EventSampleRate, &project.APISampleRate, &project.ErrorSampleRate,
-		&project.IngestRateLimit, &project.OverLimitBehavior, &project.RevenueCurrency, &project.Status,
-		&project.CreatedAt, &project.UpdatedAt)
+		&project.IngestRateLimit, &project.ErrorDedupeWindowMs, &project.MaxErrorsPerMinute, &project.OverLimitBehavior,
+		&project.RevenueCurrency, &project.Status, &project.CreatedAt, &project.UpdatedAt)
 	if err != nil {
 		return Project{}, nil, translateConstraintError(err)
 	}
@@ -309,7 +316,15 @@ func (repository *ProjectRepository) Update(ctx context.Context, actorID, projec
 	}
 	// Every sample rate reaches the browser through /api/v1/sdk/config, so any change to
 	// one of them has to bump the version SDKs poll against.
-	samplingChanged := input.EventSampleRate != nil || input.APISampleRate != nil || input.ErrorSampleRate != nil
+	samplingChanged := input.EventSampleRate != nil || input.APISampleRate != nil || input.ErrorSampleRate != nil ||
+		input.ErrorDedupeWindowMs != nil || input.MaxErrorsPerMinute != nil
+	var errorDedupeWindowMs, maxErrorsPerMinute any
+	if input.ErrorDedupeWindowMs != nil {
+		errorDedupeWindowMs = *input.ErrorDedupeWindowMs
+	}
+	if input.MaxErrorsPerMinute != nil {
+		maxErrorsPerMinute = *input.MaxErrorsPerMinute
+	}
 	row := transaction.QueryRowContext(ctx,
 		`UPDATE projects SET
 		   name=COALESCE($1, name), slug=COALESCE($2, slug), sdk_platform=COALESCE($3, sdk_platform), allowed_origins=COALESCE($4, allowed_origins),
@@ -318,17 +333,20 @@ func (repository *ProjectRepository) Update(ctx context.Context, actorID, projec
 		   error_sample_rate=COALESCE($9, error_sample_rate), status=COALESCE($10, status),
 		   ingest_rate_limit=CASE WHEN $11 THEN $12::integer ELSE ingest_rate_limit END,
 		   over_limit_behavior=COALESCE($13, over_limit_behavior),
+		   error_dedupe_window_ms=CASE WHEN $17 THEN $18::integer ELSE error_dedupe_window_ms END,
+		   max_errors_per_minute=CASE WHEN $19 THEN $20::integer ELSE max_errors_per_minute END,
 		   revenue_currency=COALESCE($16, revenue_currency),
 		   sdk_config_version=CASE WHEN $14 THEN sdk_config_version+1 ELSE sdk_config_version END,
 		   sdk_config_effective_at=CASE WHEN $14 THEN now() ELSE sdk_config_effective_at END,
 		   updated_at=now()
 		 WHERE id=$15
 		 RETURNING id, organization_id, name, slug, sdk_platform, to_json(allowed_origins), environment, json_build_array(environment), retention_days,
-		           event_sample_rate, api_sample_rate, error_sample_rate, ingest_rate_limit, over_limit_behavior,
-		           revenue_currency, status, created_at, updated_at`,
+		           event_sample_rate, api_sample_rate, error_sample_rate, ingest_rate_limit, error_dedupe_window_ms,
+		           max_errors_per_minute, over_limit_behavior, revenue_currency, status, created_at, updated_at`,
 		input.Name, input.Slug, input.SDKPlatform, allowedOrigins, input.Environment, input.RetentionDays, input.EventSampleRate,
 		input.APISampleRate, input.ErrorSampleRate, status, input.IngestRateLimit != nil, ingestRateLimit,
-		overLimitBehavior, samplingChanged, projectID, input.RevenueCurrency)
+		overLimitBehavior, samplingChanged, projectID, input.RevenueCurrency,
+		input.ErrorDedupeWindowMs != nil, errorDedupeWindowMs, input.MaxErrorsPerMinute != nil, maxErrorsPerMinute)
 	project, err := scanProject(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Project{}, ErrNotFound
@@ -376,7 +394,8 @@ func scanProject(scanner rowScanner) (Project, error) {
 	var environmentsJSON []byte
 	err := scanner.Scan(&project.ID, &project.OrganizationID, &project.Name, &project.Slug, &project.SDKPlatform, &allowedOriginsJSON,
 		&project.Environment, &environmentsJSON, &project.RetentionDays, &project.EventSampleRate, &project.APISampleRate,
-		&project.ErrorSampleRate, &project.IngestRateLimit, &project.OverLimitBehavior, &project.RevenueCurrency, &project.Status,
+		&project.ErrorSampleRate, &project.IngestRateLimit, &project.ErrorDedupeWindowMs, &project.MaxErrorsPerMinute,
+		&project.OverLimitBehavior, &project.RevenueCurrency, &project.Status,
 		&project.CreatedAt, &project.UpdatedAt)
 	if err != nil {
 		return Project{}, err

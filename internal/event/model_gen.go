@@ -60,6 +60,8 @@ type EventV1 struct {
 	SampleRate     *float64           `json:"sample_rate,omitempty"`
 	NavigationType string             `json:"navigation_type,omitempty"`
 	Error          *ErrorDetails      `json:"error,omitempty"`
+	RepeatCount    *int               `json:"repeat_count,omitempty"`
+	SessionSampled *bool              `json:"session_sampled,omitempty"`
 	Fingerprint    []string           `json:"fingerprint,omitempty"`
 	Breadcrumbs    []Breadcrumb       `json:"breadcrumbs,omitempty"`
 	Metric         *WebVitalMetric    `json:"metric,omitempty"`

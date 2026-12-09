@@ -21,7 +21,7 @@ const insertEventsQuery = `INSERT INTO rum_events (
 project_id,event_id,event_type,timestamp,received_at,raw_expires_at,aggregate_expires_at,environment,release,dist,session_id,anonymous_user_id,user_id,page_id,
 page_url,page_url_normalized,route,referrer,title,navigation_type,sdk_name,sdk_version,schema_version,sample_rate,
 browser,browser_version,os,os_version,device_type,country,trace_id,span_id,error_type,error_message,error_stack,
-error_mechanism,fingerprint,fingerprint_version,handled,api_method,api_url_normalized,api_status,api_failure,duration_ms,transfer_size,
+error_mechanism,fingerprint,fingerprint_version,handled,error_repeat_count,api_method,api_url_normalized,api_status,api_failure,duration_ms,transfer_size,
 metric_name,metric_value,metric_delta,metric_rating,custom_name,attributes,measurements,breadcrumbs,ingest_flags,log_level,log_message,log_logger,
 api_request_headers,api_response_headers,api_request_body,api_response_body
 )`
@@ -444,7 +444,7 @@ func (writer *BufferedClickHouseWriter) insert(ctx context.Context, events []eve
 			current.PageURL, current.PageURLNormalized, current.Route, current.Referrer, current.Title, current.NavigationType,
 			current.SDKName, current.SDKVersion, current.SchemaVersion, current.SampleRate, current.Browser, current.BrowserVersion,
 			current.OS, current.OSVersion, current.DeviceType, current.Country, current.TraceID, current.SpanID,
-			current.ErrorType, current.ErrorMessage, current.ErrorStack, current.ErrorMechanism, current.Fingerprint, current.FingerprintVersion, current.Handled,
+			current.ErrorType, current.ErrorMessage, current.ErrorStack, current.ErrorMechanism, current.Fingerprint, current.FingerprintVersion, current.Handled, current.ErrorRepeatCount,
 			current.APIMethod, current.APIURLNormalized, current.APIStatus, current.APIFailure, current.DurationMS, current.TransferSize,
 			current.MetricName, current.MetricValue, current.MetricDelta, current.MetricRating, current.CustomName,
 			current.Attributes, current.Measurements, current.Breadcrumbs, current.IngestFlags,

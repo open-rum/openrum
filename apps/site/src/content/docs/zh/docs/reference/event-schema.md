@@ -71,7 +71,7 @@ Schema 版本 `1.0`。Browser SDK 每次请求发送一个 **Envelope**。Envelo
 | `type` | 记录什么 | 增加的字段（必填的加粗） |
 | --- | --- | --- |
 | `page_view` | 一次页面访问或路由切换 | **`navigation_type`** |
-| `error` | 捕获到的错误，包括堆栈和导致它的操作 | **`error`**, `fingerprint`, `breadcrumbs` |
+| `error` | 捕获到的错误，包括堆栈和导致它的操作 | **`error`**, `repeat_count`, `session_sampled`, `fingerprint`, `breadcrumbs` |
 | `web_vital` | 一项 Core Web Vitals 指标 | **`metric`** |
 | `api` | 浏览器发出的一次请求 | **`request`** |
 | `custom` | 项目自定义的业务 Event，带属性和度量 | **`name`**, `attributes`, `measurements` |
@@ -101,6 +101,8 @@ Schema 版本 `1.0`。Browser SDK 每次请求发送一个 **Envelope**。Envelo
 | 字段 | 类型 | 必填 | 限制 |
 | --- | --- | --- | --- |
 | `error` | object | 是 | 字段见下方 |
+| `repeat_count` | integer | 否 | 1–1000000 |
+| `session_sampled` | boolean | 否 | — |
 | `fingerprint` | string 数组 | 否 | 最多 10 项；每一项 最多 128 个字符 |
 | `breadcrumbs` | object 数组 | 否 | 最多 50 项；每一项的字段见下方 |
 

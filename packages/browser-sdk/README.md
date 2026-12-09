@@ -63,7 +63,13 @@ Asynchronous loading is recommended for most pages because it does not block HTM
 </script>
 ```
 
-`init()` installs the default integrations and returns the active client. Repeated calls while it is running return the same client. Use `captureEvent`, `setUser`, `setTag`, `addBreadcrumb`, `getClient` and `close` for the shipped singleton API; advanced integrations can use `OpenRUMClient` directly.
+`init()` installs the default integrations and returns the active client. Repeated calls while it is running return the same client. Use `captureEvent`, `setUser`, `setTag`, `setRoute`, `addBreadcrumb`, `getClient` and `close` for the shipped singleton API; advanced integrations can use `OpenRUMClient` directly.
+
+## Routes, error repeats and sampling
+
+- `setRoute("/orders/:id")` names the current page with your router's pattern; call it from the router's after-navigation hook. Page Views wait until the end of the current task (or `routeWaitMs`) for it.
+- Repeats of one error (same type, message and first stack frame) within `errorDedupeWindowMs` (10 s) are sent once, and a later event carries `repeat_count`. At most `maxErrorsPerMinute` (30) errors are sent per minute; `getClient()?.diagnostics()` reports `repeatedErrors` and `throttledErrors`.
+- Sampling is decided once per Session, so a Session keeps all of its sampled types together. `apiSampleRate` is capped at `eventSampleRate`; errors may be kept above it and are then marked `session_sampled: false`.
 
 ## Structured logs
 

@@ -64,8 +64,12 @@ type updateProjectRequest struct {
 	// IngestRateLimit is decoded as a pointer to a pointer so that omitting the
 	// field and sending an explicit null stay distinguishable: omitted leaves
 	// the override as it is, null clears it back to the instance default.
-	IngestRateLimit   **int32                     `json:"ingestRateLimit"`
-	OverLimitBehavior *metadata.OverLimitBehavior `json:"overLimitBehavior"`
+	IngestRateLimit **int32 `json:"ingestRateLimit"`
+	// The Browser SDK error limits follow the same convention: null clears the
+	// override and the SDK's own value applies again.
+	ErrorDedupeWindowMs **int32                     `json:"errorDedupeWindowMs"`
+	MaxErrorsPerMinute  **int32                     `json:"maxErrorsPerMinute"`
+	OverLimitBehavior   *metadata.OverLimitBehavior `json:"overLimitBehavior"`
 	// RevenueCurrency labels revenue in the Console; an empty string clears it.
 	RevenueCurrency *string                 `json:"revenueCurrency"`
 	Status          *metadata.ProjectStatus `json:"status"`
@@ -106,6 +110,9 @@ type projectResponse struct {
 	// override. Reported alongside so the Console can show what "default"
 	// currently means without hard-coding a number that lives in the ingest.
 	DefaultIngestRateLimit int `json:"defaultIngestRateLimit"`
+	// Null when the project keeps the Browser SDK's own error limits.
+	ErrorDedupeWindowMs *int32 `json:"errorDedupeWindowMs"`
+	MaxErrorsPerMinute  *int32 `json:"maxErrorsPerMinute"`
 	// RevenueCurrency is an ISO 4217 code, or empty when none was chosen.
 	RevenueCurrency string                    `json:"revenueCurrency"`
 	Status          metadata.ProjectStatus    `json:"status"`
@@ -375,7 +382,8 @@ func validateCreateProject(payload createProjectRequest, organizationID uuid.UUI
 func validateUpdateProject(payload updateProjectRequest) (metadata.UpdateProjectInput, bool) {
 	if payload.Name == nil && payload.Slug == nil && payload.SDKPlatform == nil && payload.AllowedOrigins == nil && payload.Environment == nil && payload.Environments == nil &&
 		payload.RetentionDays == nil && payload.EventSampleRate == nil && payload.APISampleRate == nil &&
-		payload.ErrorSampleRate == nil && payload.RevenueCurrency == nil && payload.Status == nil {
+		payload.ErrorSampleRate == nil && payload.ErrorDedupeWindowMs == nil && payload.MaxErrorsPerMinute == nil &&
+		payload.RevenueCurrency == nil && payload.Status == nil {
 		return metadata.UpdateProjectInput{}, false
 	}
 	if payload.Name != nil {
@@ -436,6 +444,14 @@ func validateUpdateProject(payload updateProjectRequest) (metadata.UpdateProject
 	}
 	if payload.IngestRateLimit != nil && *payload.IngestRateLimit != nil &&
 		!validIngestRateLimit(**payload.IngestRateLimit) {
+		return metadata.UpdateProjectInput{}, false
+	}
+	if payload.ErrorDedupeWindowMs != nil && *payload.ErrorDedupeWindowMs != nil &&
+		(**payload.ErrorDedupeWindowMs < 0 || **payload.ErrorDedupeWindowMs > maxErrorDedupeWindowMs) {
+		return metadata.UpdateProjectInput{}, false
+	}
+	if payload.MaxErrorsPerMinute != nil && *payload.MaxErrorsPerMinute != nil &&
+		(**payload.MaxErrorsPerMinute < 1 || **payload.MaxErrorsPerMinute > maxErrorsPerMinuteLimit) {
 		return metadata.UpdateProjectInput{}, false
 	}
 	if payload.OverLimitBehavior != nil && *payload.OverLimitBehavior != metadata.OverLimitReject &&
@@ -515,6 +531,13 @@ func validRetention(value int16) bool {
 // validIngestRateLimit bounds the override to what the column accepts. The
 // floor is 1 rather than 0 because a project that wants no traffic disables
 // itself; a limit of zero would look like a quota and behave like an outage.
+// The bounds the Browser SDK accepts for its error limits; the projects table
+// checks the same ones.
+const (
+	maxErrorDedupeWindowMs  = 60_000
+	maxErrorsPerMinuteLimit = 10_000
+)
+
 func validIngestRateLimit(value int32) bool {
 	return value >= 1 && value <= 1_000_000
 }
@@ -550,6 +573,7 @@ func projectDTO(project metadata.Project, role metadata.OrganizationRole) projec
 		EventSampleRate: project.EventSampleRate, APISampleRate: project.APISampleRate,
 		ErrorSampleRate: project.ErrorSampleRate, IngestRateLimit: project.IngestRateLimit,
 		OverLimitBehavior: project.OverLimitBehavior, DefaultIngestRateLimit: ingest.DefaultProjectRequestsPerSecond,
+		ErrorDedupeWindowMs: project.ErrorDedupeWindowMs, MaxErrorsPerMinute: project.MaxErrorsPerMinute,
 		RevenueCurrency: project.RevenueCurrency,
 		Status:          project.Status,
 		Role:            role, CreatedAt: project.CreatedAt.UTC().Format(timeFormat), UpdatedAt: project.UpdatedAt.UTC().Format(timeFormat),

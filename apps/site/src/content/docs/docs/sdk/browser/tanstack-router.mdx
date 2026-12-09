@@ -26,9 +26,25 @@ import { createRouter } from "@tanstack/react-router";
 ```
 
 TanStack Router commits navigations through `history.pushState`, so each one produces a
-Page View. The recorded Route is the resolved pathname, not the route pattern:
-`/orders/8fc1` rather than `/orders/$orderId`. See
-[Route patterns](/docs/sdk/browser/#route-patterns-are-not-recorded-yet).
+Page View. By default the recorded Route is the resolved pathname: `/orders/8fc1` rather
+than `/orders/$orderId`.
+
+## Name routes with their pattern
+
+Report the matched route's pattern once a navigation resolves (Browser SDK later than
+0.1.3):
+
+```ts title="src/main.tsx"
+import { setRoute } from "@openrum/browser";
+
+router.subscribe("onResolved", () => {
+  setRoute(router.state.matches.at(-1)?.fullPath ?? location.pathname);
+});
+```
+
+`onResolved` fires after loaders finish, so give the Page View time to wait for it with
+`routeWaitMs` in `init()`, for example `routeWaitMs: 1000`. See
+[Name routes with their pattern](/docs/sdk/browser/#name-routes-with-their-pattern).
 
 ## Next steps
 

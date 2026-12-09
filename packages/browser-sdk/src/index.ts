@@ -24,6 +24,7 @@ export type {
 } from "./integrations/behavior.ts";
 export type { RemoteSDKConfig } from "./config.ts";
 export type { EventPriority, SamplingOptions } from "./sampling.ts";
+export type { ErrorLimitOptions } from "./errorLimits.ts";
 
 import { OpenRUMClient, resolveClientOptions, type ClientOptions } from "./client.ts";
 import { resolveConfigEndpoint, startRemoteConfig } from "./config.ts";
@@ -79,6 +80,11 @@ export function getClient(): OpenRUMClient | undefined {
 
 export function captureEvent(name: string, input?: CustomEventInput): void {
   activeClient?.captureEvent(name, input);
+}
+
+/** Names the current page's route with your router's template, such as `/orders/:id`. */
+export function setRoute(route: string): void {
+  activeClient?.setRoute(route);
 }
 
 export function setUser(userId: string | undefined): void {

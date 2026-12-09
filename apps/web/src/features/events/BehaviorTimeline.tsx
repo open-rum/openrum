@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import type { SessionTimeline } from "@/lib/api/issues";
 import { parseBehaviorTimelineItem, type BehaviorTimelineItem } from "./timeline";
+import { repeatLabel } from "@/features/issues/eventFacts";
 
 export function BehaviorTimeline({
   breadcrumbs,
@@ -286,6 +287,7 @@ function SessionEventDetail({
           entries={[
             ["类型", event.errorType],
             ["处理", event.handled === undefined ? undefined : event.handled ? "已捕获" : "未捕获"],
+            ["重复", repeatLabel(event.repeatCount)],
             ["页面", event.route],
           ]}
         />

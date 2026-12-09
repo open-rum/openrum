@@ -1,4 +1,4 @@
-import type { EventContext, EventV1 } from "@openrum/protocol";
+import type { ErrorEvent, EventContext, EventV1 } from "@openrum/protocol";
 import { parseOpenRUMDSN } from "@openrum/protocol/dsn";
 import { ContextManager, type PageReader, type PageSnapshot } from "./context.ts";
 import {
@@ -12,13 +12,21 @@ import { sanitizeAttribute, sanitizeUserID } from "./privacy/scrub.ts";
 import { createLogger, sanitizeLog, type LogInput } from "./logs.ts";
 import { consoleLoggingIntegration, type ConsoleLogLevel } from "./integrations/console.ts";
 import {
+  deterministicFraction,
   eventPriority,
   normalizeSamplingOptions,
   sampleRateFor,
+  sessionSampled,
   shouldSample,
   type EventPriority,
   type SamplingOptions,
 } from "./sampling.ts";
+import {
+  ErrorLimiter,
+  errorKey,
+  normalizeErrorLimits,
+  type ErrorLimitOptions,
+} from "./errorLimits.ts";
 import {
   compileCapture,
   type CaptureSettings,
@@ -44,6 +52,18 @@ export interface ClientOptions {
   eventSampleRate?: number;
   apiSampleRate?: number;
   errorSampleRate?: number;
+  /**
+   * Repeats of one error (same type, message and first stack frame) within this
+   * many milliseconds are sent as one count. Defaults to 10 000; 0 turns it off.
+   */
+  errorDedupeWindowMs?: number;
+  /** Errors sent per minute before further ones are dropped. Defaults to 30. */
+  maxErrorsPerMinute?: number;
+  /**
+   * How long a page view waits for `setRoute` before it is sent with the
+   * address bar's path. Defaults to 0: the end of the current task.
+   */
+  routeWaitMs?: number;
   /** Automatically capture privacy-safe interactive element clicks. Defaults to true. */
   captureClicks?: boolean;
   /** @deprecated Compatibility-only; logger calls and captureConsole are independently explicit. */
@@ -114,6 +134,8 @@ export class OpenRUMClient {
     droppedAttributes: 0,
     droppedBreadcrumbs: 0,
     filteredEvents: 0,
+    repeatedErrors: 0,
+    throttledErrors: 0,
   };
   readonly #context: ContextManager;
   readonly #sink?: EventSink;
@@ -121,11 +143,17 @@ export class OpenRUMClient {
   readonly #randomUUID: () => string;
   readonly #onClose?: () => void;
   #sampling: SamplingOptions;
+  readonly #errors: ErrorLimiter;
+  readonly #localLimits: ErrorLimitOptions;
+  #eventFields: ReadonlySet<string> = noHeaders;
+  #fractionOf = "";
+  #fraction = 0;
+  #onRoute?: () => void;
   #filters: CompiledFilters | undefined;
   #capture: CompiledCapture | undefined;
   readonly #teardowns: Array<() => void> = [];
   readonly #breadcrumbs: Breadcrumb[] = [];
-  #state: "running" | "closed" = "running";
+  #state: "running" | "closing" | "closed" = "running";
   #capturingLog = false;
   readonly logger = createLogger((log) => this.capture({ type: "log", ...log }));
 
@@ -139,6 +167,24 @@ export class OpenRUMClient {
     this.#randomUUID = dependencies.randomUUID ?? createUUID;
     this.#onClose = dependencies.onClose;
     this.#sampling = normalizeSamplingOptions(this.options);
+    this.#localLimits = normalizeErrorLimits(this.options);
+    this.#errors = new ErrorLimiter(
+      this.#localLimits,
+      (first, repeats, lastAt) => {
+        // An ingest that predates the field would reject the whole batch; the
+        // repeats stay counted in diagnostics instead.
+        if (!this.#eventFields.has("repeat_count")) return;
+        const event: ErrorEvent = {
+          ...(first.event as ErrorEvent),
+          event_id: this.#randomUUID(),
+          timestamp: lastAt,
+          repeat_count: repeats,
+        };
+        delete event.breadcrumbs;
+        this.#sink?.add({ ...first, event });
+      },
+      dependencies.now ?? Date.now,
+    );
     const session = new SessionManager(this.#diagnostics, dependencies);
     this.#context = new ContextManager(
       this.#diagnostics,
@@ -165,7 +211,7 @@ export class OpenRUMClient {
   }
 
   get state(): "running" | "closed" {
-    return this.#state;
+    return this.#state === "running" ? "running" : "closed";
   }
 
   getContext(): EventContext {
@@ -174,6 +220,22 @@ export class OpenRUMClient {
 
   startPage(page?: Partial<PageSnapshot>): void {
     runSafely(this.#diagnostics, undefined, () => this.#context.startPage(page));
+  }
+
+  /**
+   * Names the current page's route with the router's template, such as
+   * `/orders/:id`. It applies until the next page view and is sent instead of
+   * the address bar's path; a page view still waiting is sent at once.
+   */
+  setRoute(route: string): void {
+    runSafely(this.#diagnostics, undefined, () => {
+      if (this.#context.setRoute(route)) this.#onRoute?.();
+    });
+  }
+
+  /** Lets the page integration hear about setRoute. One listener; undefined removes it. */
+  onRoute(listener: (() => void) | undefined): void {
+    this.#onRoute = listener;
   }
 
   setUser(userId: string | undefined): void {
@@ -232,12 +294,23 @@ export class OpenRUMClient {
           }
           event = { type: "log", event_id: event.event_id, timestamp: event.timestamp, ...log };
         }
-        if (this.#state !== "running" || !this.#sink) {
+        if (this.#state === "closed" || !this.#sink) {
           this.#diagnostics.droppedEvents += 1;
           return;
         }
+        // Repeats are counted before the context snapshot, which writes session
+        // storage: an error storm must stay cheap on the main thread.
+        const key = event.type === "error" ? errorKey(event) : "";
+        if (key && this.#errors.repeat(key, event.timestamp ?? this.#nowISO())) {
+          this.#diagnostics.repeatedErrors += 1;
+          return;
+        }
         const context = this.#context.snapshot();
-        if (!shouldSample(context.session_id, event.type, this.#sampling)) {
+        if (context.session_id !== this.#fractionOf) {
+          this.#fractionOf = context.session_id;
+          this.#fraction = deterministicFraction(context.session_id);
+        }
+        if (!shouldSample(this.#fraction, event.type, this.#sampling)) {
           this.#diagnostics.droppedEvents += 1;
           return;
         }
@@ -245,6 +318,10 @@ export class OpenRUMClient {
         // still applies the full rule set, so this only saves bandwidth.
         if (this.#filters?.shouldDrop(event as EventV1, context)) {
           this.#diagnostics.filteredEvents += 1;
+          return;
+        }
+        if (key && !this.#errors.admit()) {
+          this.#diagnostics.throttledErrors += 1;
           return;
         }
         const complete = {
@@ -255,8 +332,15 @@ export class OpenRUMClient {
           event_id: event.event_id ?? this.#randomUUID(),
           timestamp: event.timestamp ?? this.#nowISO(),
           sample_rate: sampleRateFor(event.type, this.#sampling),
+          ...(key &&
+          this.#eventFields.has("session_sampled") &&
+          !sessionSampled(this.#fraction, this.#sampling)
+            ? { session_sampled: false }
+            : {}),
         } as EventV1;
-        this.#sink.add({ context, event: complete, priority: eventPriority(event.type) });
+        const captured = { context, event: complete, priority: eventPriority(event.type) };
+        this.#sink.add(captured);
+        if (key) this.#errors.track(key, captured);
       });
     } finally {
       if (isLog) this.#capturingLog = false;
@@ -312,17 +396,38 @@ export class OpenRUMClient {
     return { ...this.#sampling };
   }
 
+  /**
+   * Applies remote error limits over the init options, and records which
+   * optional event fields the ingest accepts. A limit the response leaves out
+   * falls back to the init option.
+   */
+  updateErrorLimits(limits: Partial<ErrorLimitOptions>, eventFields: readonly string[] = []): void {
+    runSafely(this.#diagnostics, undefined, () => {
+      this.#errors.options = normalizeErrorLimits(limits, this.#localLimits);
+      this.#eventFields = new Set(eventFields);
+    });
+  }
+
+  /** Sends the pending repeat counts now. Called when the page is hidden. */
+  flushErrors(): void {
+    runSafely(this.#diagnostics, undefined, () => this.#errors.flush());
+  }
+
   registerTeardown(teardown: () => void): void {
     if (this.#state === "running") this.#teardowns.push(teardown);
     else runSafely(this.#diagnostics, undefined, teardown);
   }
 
   async close(): Promise<void> {
-    if (this.#state === "closed") return;
-    this.#state = "closed";
+    if (this.#state !== "running") return;
+    // Integrations may still send what they hold (a waiting page view) while
+    // they tear down; the client counts as closed to callers meanwhile.
+    this.#state = "closing";
     for (const teardown of this.#teardowns.splice(0).reverse()) {
       await runSafelyAsync(this.#diagnostics, teardown);
     }
+    this.#state = "closed";
+    this.flushErrors();
     if (this.#sink?.close) await runSafelyAsync(this.#diagnostics, () => this.#sink?.close?.());
     runSafely(this.#diagnostics, undefined, () => this.#onClose?.());
   }

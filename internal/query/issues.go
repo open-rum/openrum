@@ -16,6 +16,13 @@ import (
 	"openrum/internal/search"
 )
 
+// An Issue's occurrences: its distinct error events plus the repeats the Browser
+// SDK folded into summary events (`repeat_count`, stored less one as `repeats`).
+const (
+	issueOccurrences    = "(uniqCombined64Merge(events) + sum(repeats))"
+	issueRawOccurrences = "(uniqCombined64(event_id) + sum(toUInt64(greatest(error_repeat_count, 1) - 1)))"
+)
+
 var ErrInvalidIssueFilters = errors.New("invalid issue filters")
 
 // issueSchema is what the Issues search accepts. A bare word searches the title.
@@ -199,23 +206,25 @@ func (repository *IssuesRepository) List(ctx context.Context, requested IssueFil
 		}
 	}
 	query := `SELECT fingerprint, max(fingerprint_version) AS fingerprint_version_value, argMaxMerge(error_type) AS error_type_value, argMaxMerge(error_message) AS issue_title,
-  uniqCombined64Merge(events) AS event_count, uniqCombined64Merge(users) AS user_count, uniqCombined64Merge(sessions) AS session_count,
+  ` + issueOccurrences + ` AS event_count, uniqCombined64Merge(users) AS user_count, uniqCombined64Merge(sessions) AS session_count,
   minMerge(first_seen) AS first_seen_at, maxMerge(last_seen) AS last_seen_at,
-  toInt64(uniqCombined64MergeIf(events, bucket >= ?)) - toInt64(uniqCombined64MergeIf(events, bucket < ?)) AS trend_delta,
+  toInt64(uniqCombined64MergeIf(events, bucket >= ?) + sumIf(repeats, bucket >= ?)) -
+  toInt64(uniqCombined64MergeIf(events, bucket < ?) + sumIf(repeats, bucket < ?)) AS trend_delta,
   ` + stackSelect + `
 FROM issue_metrics_5m WHERE ` + where + `
 GROUP BY fingerprint`
 	if usesRawEvents {
 		where, arguments = issueEventWhere(filters)
 		query = `SELECT fingerprint, max(fingerprint_version) AS fingerprint_version_value, argMax(error_type, timestamp) AS error_type_value, argMax(error_message, timestamp) AS issue_title,
-  uniqCombined64(event_id) AS event_count, uniqCombined64If(anonymous_user_id, anonymous_user_id != '') AS user_count,
+  ` + issueRawOccurrences + ` AS event_count, uniqCombined64If(anonymous_user_id, anonymous_user_id != '') AS user_count,
   uniqCombined64(session_id) AS session_count, min(timestamp) AS first_seen_at, max(timestamp) AS last_seen_at,
-  toInt64(uniqCombined64If(event_id, timestamp >= ?)) - toInt64(uniqCombined64If(event_id, timestamp < ?)) AS trend_delta,
+  toInt64(uniqCombined64If(event_id, timestamp >= ?) + sumIf(toUInt64(greatest(error_repeat_count, 1) - 1), timestamp >= ?)) -
+  toInt64(uniqCombined64If(event_id, timestamp < ?) + sumIf(toUInt64(greatest(error_repeat_count, 1) - 1), timestamp < ?)) AS trend_delta,
   ` + stackSelect + `
 FROM rum_events WHERE ` + where + `
 GROUP BY fingerprint`
 	}
-	arguments = append([]any{middle, middle}, arguments...)
+	arguments = append([]any{middle, middle, middle, middle}, arguments...)
 	having := make([]string, 0, 3)
 	if filters.ErrorType != "" && !usesRawEvents {
 		having = append(having, "error_type_value = ?")
@@ -412,7 +421,7 @@ func (repository *IssuesRepository) fillRowDetails(ctx context.Context, filters 
 	where, arguments := issueWhere(filters)
 	minutes := max(1, int(interval/time.Minute))
 	rows, err := repository.database.QueryContext(ctx, fmt.Sprintf(`SELECT fingerprint,
-  toStartOfInterval(bucket, INTERVAL %d MINUTE) AS point, uniqCombined64Merge(events)
+  toStartOfInterval(bucket, INTERVAL %d MINUTE) AS point, `+issueOccurrences+`
 FROM issue_metrics_5m WHERE %s AND fingerprint IN (%s)
 GROUP BY fingerprint, point`, minutes, where, in), append(arguments, fingerprints...)...)
 	if err != nil {
@@ -459,7 +468,7 @@ func (repository *IssuesRepository) Trend(ctx context.Context, requested IssueFi
 	interval := ConsoleSeriesInterval(filters.To.Sub(filters.From), 5*time.Minute)
 	minutes := int(interval / time.Minute)
 	rows, err := repository.database.QueryContext(ctx, fmt.Sprintf(`SELECT
-  toStartOfInterval(bucket, INTERVAL %d MINUTE), uniqCombined64Merge(events),
+  toStartOfInterval(bucket, INTERVAL %d MINUTE), `+issueOccurrences+`,
   uniqCombined64Merge(users), uniqCombined64Merge(sessions)
 FROM issue_metrics_5m WHERE %s AND fingerprint = ?
 GROUP BY 1 ORDER BY 1`, minutes, where), arguments...)
@@ -495,7 +504,7 @@ func (repository *IssuesRepository) Overview(ctx context.Context, requested Issu
 	minutes := int(interval / time.Minute)
 	rows, err := repository.database.QueryContext(ctx, fmt.Sprintf(`SELECT
   toStartOfInterval(timestamp, INTERVAL %d MINUTE) AS bucket,
-  uniqCombined64(event_id),
+  `+issueRawOccurrences+`,
   uniqCombined64If(anonymous_user_id, anonymous_user_id != ''),
   uniqCombined64If(user_id, user_id != ''),
   uniqCombined64If(session_id, session_id != toUUID('00000000-0000-0000-0000-000000000000')),
@@ -521,7 +530,7 @@ GROUP BY bucket ORDER BY bucket`, minutes, where), arguments...)
 	}
 	_ = rows.Close()
 
-	distributionQuery := `SELECT tupleElement(pair, 1) AS dimension, tupleElement(pair, 2) AS value, uniqCombined64(event_id) AS events
+	distributionQuery := `SELECT tupleElement(pair, 1) AS dimension, tupleElement(pair, 2) AS value, ` + issueRawOccurrences + ` AS events
 FROM rum_events
 ARRAY JOIN [
   ('error_type', if(error_type = '', 'unknown', error_type)),
@@ -565,7 +574,7 @@ LIMIT 7 BY dimension`
 func (repository *IssuesRepository) readFacets(ctx context.Context, filters IssueFilters) (IssueFacets, error) {
 	where, arguments := issueWhere(filters)
 	query := `SELECT tupleElement(pair, 1) AS dimension, tupleElement(pair, 2) AS value,
-  uniqCombined64Merge(events) AS event_count, uniqCombined64Merge(users) AS user_count
+  ` + issueOccurrences + ` AS event_count, uniqCombined64Merge(users) AS user_count
 FROM issue_metrics_5m
 ARRAY JOIN [
   ('environment', toString(environment)),

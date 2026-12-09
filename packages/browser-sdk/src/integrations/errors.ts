@@ -5,6 +5,7 @@ const MAX_MESSAGE = 2_048;
 const MAX_STACK = 65_536;
 
 export interface ErrorRuntime {
+  document?: { visibilityState?: string };
   addEventListener(type: string, listener: EventListener, options?: AddEventListenerOptions): void;
   removeEventListener(type: string, listener: EventListener, options?: EventListenerOptions): void;
 }
@@ -32,11 +33,22 @@ export function errorIntegration(
       const onError: EventListener = (event) => captureWindowError(client, event as ErrorLikeEvent);
       const onUnhandledRejection: EventListener = (event) =>
         captureRejection(client, event as RejectionLikeEvent);
+      // Repeat counts still waiting for their window are queued when the page
+      // is hidden. Capture phase runs before the sender's flush on the window.
+      const onHidden: EventListener = (event) => {
+        if (event.type === "pagehide" || runtime.document?.visibilityState === "hidden") {
+          client.flushErrors();
+        }
+      };
       runtime.addEventListener("error", onError, { capture: true });
       runtime.addEventListener("unhandledrejection", onUnhandledRejection);
+      runtime.addEventListener("pagehide", onHidden, { capture: true });
+      runtime.addEventListener("visibilitychange", onHidden, { capture: true });
       return () => {
         runtime.removeEventListener("error", onError, { capture: true });
         runtime.removeEventListener("unhandledrejection", onUnhandledRejection);
+        runtime.removeEventListener("pagehide", onHidden, { capture: true });
+        runtime.removeEventListener("visibilitychange", onHidden, { capture: true });
       };
     },
   };

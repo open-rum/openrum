@@ -99,10 +99,12 @@ export default function App({ Component, pageProps }: AppProps) {
 ## Navigations
 
 Both routers change the URL through `history.pushState`, so client-side navigations produce
-Page Views with no router hook. The recorded Route is the resolved pathname, which means a
-dynamic segment such as `app/orders/[id]` is stored as `/orders/8fc1`, not `/orders/[id]`.
-See [Route patterns](/docs/sdk/browser/#route-patterns-are-not-recorded-yet) for how this
-affects Analysis.
+Page Views with no router hook. The recorded Route is the resolved pathname, so a dynamic
+segment such as `app/orders/[id]` is stored as `/orders/8fc1`; the server then groups segments
+that look like identifiers as `/orders/:id`. With the Pages Router, `useRouter().pathname` is
+the pattern itself and can be passed to `setRoute` from a `routeChangeComplete` handler
+(Browser SDK later than 0.1.3). The App Router exposes no route pattern to client code. See
+[Name routes with their pattern](/docs/sdk/browser/#name-routes-with-their-pattern).
 
 ## What is not covered
 

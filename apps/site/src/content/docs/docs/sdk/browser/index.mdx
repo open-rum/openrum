@@ -147,13 +147,13 @@ than once.
 
 ## What is captured automatically
 
-| Signal          | Detail                                                                                   |
-| --------------- | ---------------------------------------------------------------------------------------- |
-| Page Views      | Initial load plus every `pushState`, `replaceState`, `popstate` and restored `pageshow`. |
-| Interactions    | Bounded descriptions of interactive elements. Disable with `captureClicks: false`.       |
-| Errors          | Uncaught errors and unhandled rejections, with up to 50 preceding breadcrumbs.           |
-| API Requests    | fetch and XHR timing, excluding OpenRUM's own ingest and config endpoints.               |
-| Core Web Vitals | Collected through `web-vitals`, which is bundled into the package.                       |
+| Signal          | Detail                                                                                                                                                                     |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Page Views      | Initial load plus every `pushState`, `replaceState`, `popstate` and restored `pageshow`.                                                                                   |
+| Interactions    | Bounded descriptions of interactive elements. Disable with `captureClicks: false`.                                                                                         |
+| Errors          | Uncaught errors and unhandled rejections, with up to 50 preceding breadcrumbs. Repeats are counted, not resent; see [Error repeats and limits](#error-repeats-and-limits). |
+| API Requests    | fetch and XHR timing, excluding OpenRUM's own ingest and config endpoints.                                                                                                 |
+| Core Web Vitals | Collected through `web-vitals`, which is bundled into the package.                                                                                                         |
 
 Query strings, URL fragments and raw input values are stripped in the browser before an
 Event is queued. Headers and bodies are not read at all unless the Project opted that API
@@ -221,16 +221,16 @@ privacy boundaries.
 Stated against `@openrum/browser 0.1.3`. The table describes current behavior, not inferred
 support based on a framework's popularity.
 
-| Target                                                    | State                       | What that means                                                                              |
-| --------------------------------------------------------- | --------------------------- | -------------------------------------------------------------------------------------------- |
-| React, Vue, Solid, Svelte, plain JavaScript               | Works                       | Any bundler that consumes ES modules.                                                        |
-| React Router, Vue Router in history mode, TanStack Router | Works                       | Navigations go through `history.pushState`, which the SDK observes.                          |
+| Target                                                    | State                       | What that means                                                                                      |
+| --------------------------------------------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------- |
+| React, Vue, Solid, Svelte, plain JavaScript               | Works                       | Any bundler that consumes ES modules.                                                                |
+| React Router, Vue Router in history mode, TanStack Router | Works                       | Navigations go through `history.pushState`, which the SDK observes.                                  |
 | Next.js                                                   | Works, with placement rules | `init()` must not run during server rendering. See [Next.js](/docs/sdk/browser/nextjs/).             |
 | Astro                                                     | Works, with placement rules | Runs in a client island, not in a `.astro` frontmatter block. See [Astro](/docs/sdk/browser/astro/). |
-| Hash-based routing                                        | Not captured                | The SDK does not listen for `hashchange`, so only the first Page View is recorded.           |
-| Route patterns instead of resolved paths                  | Not recorded                | See below.                                                                                   |
-| CDN `<script>` tag                                        | Works                       | The Instance serves the versioned IIFE bundle at `/sdk/browser/0.1.3/openrum.min.js`.        |
-| React Native and other non-browser runtimes               | Not supported               | The SDK reads `window` and keeps its queue in `localStorage`.                                |
+| Hash-based routing                                        | Not captured                | The SDK does not listen for `hashchange`, so only the first Page View is recorded.                   |
+| Route patterns instead of resolved paths                  | Works with `setRoute`       | Later than 0.1.3. See [Name routes with their pattern](#name-routes-with-their-pattern).             |
+| CDN `<script>` tag                                        | Works                       | The Instance serves the versioned IIFE bundle at `/sdk/browser/0.1.3/openrum.min.js`.                |
+| React Native and other non-browser runtimes               | Not supported               | The SDK reads `window` and keeps its queue in `localStorage`.                                        |
 
 ### Server rendering drops Events silently
 
@@ -239,16 +239,42 @@ normally, and every `captureEvent()` after it is counted as dropped rather than 
 The count is readable through `getClient()?.diagnostics()`, but nothing is logged and
 nothing is sent. Initialize only on the client.
 
-### Route patterns are not recorded yet
+### Name routes with their pattern
 
-The recorded Route is `location.pathname`. On a route like `/orders/$orderId` that means
-one distinct Route per order, which spreads a single page's data across thousands of rows
-in Analysis.
+<Aside type="note" title="Requires a Browser SDK later than 0.1.3">
+  `@openrum/browser 0.1.3` records only `location.pathname`.
+</Aside>
 
-`getClient()?.startPage({ route: "/orders/:orderId" })` does set the Route, but the
-automatic Page View for that navigation has already been sent with the resolved path, and
-`startPage` begins a new Page — so the Page View and the Events after it land on different
-`page_id` values. The current SDK cannot record route patterns correctly for automatic Page Views.
+Without help the recorded Route is `location.pathname`. The server replaces segments that
+look like identifiers (numbers, UUIDs, long hexadecimal or opaque IDs) with `:id`, so
+`/orders/8812` is grouped as `/orders/:id`. A slug such as `/posts/hello-world` is not an
+identifier and stays one Route per post.
+
+Your router already knows the pattern. Pass it to `setRoute` after each navigation:
+
+```ts title="src/router.ts"
+import { setRoute } from "@openrum/browser";
+
+// Vue Router
+router.afterEach((to) => setRoute(to.matched.at(-1)?.path ?? to.path));
+```
+
+The pattern names the current page until the next navigation, and is used instead of the
+path for the Page View and every Event on that page. The page URL itself is unchanged and
+still has its query string and fragment removed. The server keeps a pattern as it is
+(`:orderId`, `$orderId` and `[slug]` are not identifiers), and still replaces a literal
+identifier inside one.
+
+Each Page View waits until the end of the current task for `setRoute`, which is enough for
+hooks that run as the navigation commits. If your router names the route later, for example
+after loading a lazy route, raise `routeWaitMs` (say `500`): the Page View is sent as soon as
+`setRoute` is called, when the next navigation starts or when the page is hidden, and at the
+latest after `routeWaitMs`, always with the time of the navigation.
+
+<Aside type="caution" title="Two Route names during the switch">
+  Data recorded before you adopt `setRoute` is grouped under the server's `/orders/:id`, and data
+  after it under your pattern, such as `/orders/:orderId`.
+</Aside>
 
 ### A rejected DSN disables the page
 
@@ -373,15 +399,63 @@ Prefer an internal opaque ID; values that look like email addresses are rejected
 counted as dropped attributes. `setUser(undefined)` clears the identity. Sessions are
 activity windows and renew independently of identity. At most 20 tags are kept.
 
+## Error repeats and limits
+
+A render loop or a failing poll can throw the same error hundreds of times a second. The
+SDK sends the first occurrence at once and counts the repeats that follow within
+`errorDedupeWindowMs` (10 seconds). Two errors are the same when their type, message and
+first stack frame match; the frame's query string is ignored, so a cache-busting `?v=` does
+not split them. When the window closes, one more event carries the count as `repeat_count`,
+and an error that keeps repeating yields one such event per window. Issue counts, Session error
+counts, Overview error totals and alert rules count the occurrences, not the events, and the
+Issue's events and the Session timeline show "重复 N 次" (repeated N times) on an event that
+stands for repeats.
+
+On top of that, at most `maxErrorsPerMinute` (30) errors are sent per minute. Errors past
+the budget are dropped. A Project can override both limits for every SDK that reads remote
+configuration under **Data management → Sampling → 错误上报限额 (error limits)**; an empty field
+keeps each SDK's init option or default. Both counts are readable in the browser:
+
+```ts
+getClient()?.diagnostics(); // { repeatedErrors, throttledErrors, ... }
+```
+
+<Aside type="note" title="Older servers get the first occurrence only">
+  The SDK sends `repeat_count` only when the Instance's `/api/v1/sdk/config` lists it in
+  `eventFields`, because an older ingest rejects fields it does not know. With an older Instance, or
+  with `configEndpoint: false`, repeats are still held back but their count stays in
+  `diagnostics()`. Requires a Browser SDK later than 0.1.3.
+</Aside>
+
 ## Sampling
 
-Errors, API Requests and everything else are sampled independently, and the decision is
-deterministic per Session — a sampled-in Session stays sampled in, so a Session is never
-half-recorded. Defaults and bounds are in [SDK options](/docs/reference/sdk-options/).
+Sampling is decided once per Session. The Session ID is hashed to a value between 0 and 1,
+and an Event of a type is kept when that value is below the type's rate. Every rate is
+therefore the share of Sessions that keep that type, and the kept sets nest: a Session that
+keeps its API Requests or its errors also keeps its Page Views, so a sampled Session is
+never half-recorded.
 
-An Instance can lower these rates remotely through `/api/v1/sdk/config`. The SDK refreshes
-no more often than every 10 seconds and no less often than every 5 minutes, caches the
-last valid response, and falls back to the local values when a response is invalid.
+- `eventSampleRate` is the share of complete Sessions: Page Views, interactions, Web
+  Vitals, Custom Events and Logs.
+- `apiSampleRate` is capped at `eventSampleRate`, so API Requests never come from a Session
+  that has no Page Views.
+- `errorSampleRate` may be higher. Errors from a Session that is not sampled are then kept
+  by the error rate alone and marked `session_sampled: false` (stored as the
+  `session_unsampled` [ingest flag](/docs/reference/ingest-flags/)), because their Session
+  view has no Page Views or API Requests. The default of `1` keeps every error.
+
+Every Event records the rate it was kept at in `sample_rate`, and totals are scaled by it.
+Defaults and bounds are in [SDK options](/docs/reference/sdk-options/).
+
+<Aside type="note" title="Sampling in 0.1.3">
+  `@openrum/browser 0.1.3` decides each type independently, so an API Request can come from a
+  Session whose Page Views were not sampled.
+</Aside>
+
+An Instance can lower these rates, and override the two error limits, remotely through
+`/api/v1/sdk/config`. The SDK refreshes no more often than every 10 seconds and no less
+often than every 5 minutes, caches the last valid response, and falls back to the local
+values when a response is invalid or leaves a value out.
 
 ## Delivery
 

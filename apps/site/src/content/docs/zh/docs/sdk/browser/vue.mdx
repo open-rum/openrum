@@ -27,6 +27,20 @@ import { createApp } from "vue";
 Vue Router 的 HTML5 history 模式通过 `history.pushState` 跳转，因此不需要路由钩子即可采集
 Page View。hash 模式不会被采集，见[支持矩阵](/zh/docs/sdk/browser/#支持矩阵)。
 
+## 用路由模式命名路由
+
+Page View 记录的是解析后的路径，比如 `/orders/8812`。如果要按路由模式（`/orders/:id`）归组，在
+`afterEach` 钩子里上报即可（需要 0.1.3 之后的 Browser SDK）：
+
+```ts title="src/router.ts"
+import { setRoute } from "@openrum/browser";
+
+router.afterEach((to) => setRoute(to.matched.at(-1)?.path ?? to.path));
+```
+
+`afterEach` 在导航提交时运行，所以这次导航的 Page View 已经带上了模式。见
+[用路由模式命名路由](/zh/docs/sdk/browser/#用路由模式命名路由)。
+
 ## 下一步
 
 - [验证](/zh/docs/sdk/browser/#验证)采集、ingest 和聚合是否一致。

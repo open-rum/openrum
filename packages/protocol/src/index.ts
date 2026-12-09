@@ -43,6 +43,16 @@ export interface PageViewEvent extends EventBase {
 export interface ErrorEvent extends EventBase {
   type: "error";
   error: { name: string; message: string; stack?: string; handled: boolean; mechanism?: string };
+  /**
+   * How many occurrences of this error the event stands for. Absent means one.
+   * Sent only to an ingest that lists it in the SDK configuration's `eventFields`.
+   */
+  repeat_count?: number;
+  /**
+   * False when the error was kept by the error sample rate from a Session whose
+   * page views and API Requests were not sampled. Absent means sampled.
+   */
+  session_sampled?: boolean;
   fingerprint?: string[];
   breadcrumbs?: Array<{
     timestamp: string;

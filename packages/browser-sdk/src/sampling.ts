@@ -22,22 +22,42 @@ export function normalizeSamplingOptions(input: Partial<SamplingOptions>): Sampl
   };
 }
 
+/**
+ * The rate an event of this type is kept at, as recorded in `sample_rate`.
+ *
+ * Every rate is the share of Sessions that keep that type, and every decision
+ * compares the same per-Session fraction (see shouldSample), so the kept sets
+ * nest: a Session that keeps its API Requests also keeps its page views. API
+ * Requests are therefore capped at the event rate: a higher API rate would
+ * record requests of Sessions that have no page views. Errors are the one
+ * exception and may be kept above the event rate; see sessionSampled.
+ */
 export function sampleRateFor(eventType: EventType, options: SamplingOptions): number {
   if (eventType === "error") return options.errorSampleRate;
-  if (eventType === "api") return options.apiSampleRate;
+  if (eventType === "api") return Math.min(options.apiSampleRate, options.eventSampleRate);
   return options.eventSampleRate;
 }
 
+/**
+ * One decision per Session: the Session's fraction is compared with each
+ * type's rate, so page views, API Requests and errors of a Session are kept or
+ * dropped together rather than by independent coin flips.
+ */
 export function shouldSample(
-  sessionID: string,
+  sessionFraction: number,
   eventType: EventType,
   options: SamplingOptions,
 ): boolean {
-  const rate = sampleRateFor(eventType, options);
-  if (rate <= 0) return false;
-  if (rate >= 1) return true;
-  const group = eventType === "error" ? "error" : eventType === "api" ? "api" : "event";
-  return deterministicFraction(`${sessionID}:${group}`) < rate;
+  return sessionFraction < sampleRateFor(eventType, options);
+}
+
+/**
+ * Whether the Session is kept as a whole. An error kept by a higher error rate
+ * from a Session that is not is reported with `session_sampled: false`: its
+ * page views and API Requests were not recorded.
+ */
+export function sessionSampled(sessionFraction: number, options: SamplingOptions): boolean {
+  return sessionFraction < options.eventSampleRate;
 }
 
 export function eventPriority(eventType: EventType): EventPriority {
@@ -52,7 +72,11 @@ export function deterministicFraction(value: string): number {
     hash ^= value.charCodeAt(index);
     hash = Math.imul(hash, 0x01000193);
   }
-  return (hash >>> 0) / 0x1_0000_0000;
+  // FNV-1a mixes the last characters poorly into the high bits; the murmur3
+  // finaliser spreads them so neighbouring ids do not share a decision.
+  hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
+  hash = Math.imul(hash ^ (hash >>> 13), 0xc2b2ae35);
+  return ((hash ^ (hash >>> 16)) >>> 0) / 0x1_0000_0000;
 }
 
 function validRate(value: number | undefined, fallback: number): number {
