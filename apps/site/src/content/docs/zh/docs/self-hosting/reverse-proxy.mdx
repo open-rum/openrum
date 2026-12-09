@@ -94,12 +94,12 @@ rum.example.com {
 
 如果你需要由外置代理直接分别转发至 `api`、`ingest` 与 `web`（例如 Kubernetes Ingress 或自定义多端口拆分拓扑），边缘代理必须在同一来源下转发以下四条前缀：
 
-| 路径前缀 | 上游服务 | 请求体上限与超时说明 |
-| --- | --- | --- |
-| `/api/*` | `api:8080` | 至少允许 **16 MiB**（`client_max_body_size 16m`）与 **120 秒**读写超时，确保 8 MiB Source Map 分片上传成功 |
-| `/sdk/*` | `api:8080` | 仅用于自托管 `<script>` 标签直引（`/sdk/browser/<版本>/openrum.min.js`，返回 `Cache-Control: public, max-age=31536000, immutable`）；通过 npm 打包 `@openrum/browser` 时不会请求 `/sdk/*` |
-| `/ingest/*` | `ingest:8081` | Browser SDK 事件上报入口（`POST /ingest/v1/envelope`）；`2m` 请求体上限即可 |
-| `/` | `web:8080` | Console 静态资源与 SPA 回退 |
+| 路径前缀    | 上游服务      | 请求体上限与超时说明                                                                                                                                                                      |
+| ----------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/api/*`    | `api:8080`    | 至少允许 **16 MiB**（`client_max_body_size 16m`）与 **120 秒**读写超时，确保 8 MiB Source Map 分片上传成功                                                                                |
+| `/sdk/*`    | `api:8080`    | 仅用于自托管 `<script>` 标签直引（`/sdk/browser/<版本>/openrum.min.js`，返回 `Cache-Control: public, max-age=31536000, immutable`）；通过 npm 打包 `@openrum/browser` 时不会请求 `/sdk/*` |
+| `/ingest/*` | `ingest:8081` | Browser SDK 事件上报入口（`POST /ingest/v1/envelope`）；`2m` 请求体上限即可                                                                                                               |
+| `/`         | `web:8080`    | Console 静态资源与 SPA 回退                                                                                                                                                               |
 
 <Tabs>
   <TabItem label="Nginx（多上游）">
@@ -220,12 +220,23 @@ INGEST_TRUSTED_PROXIES=172.30.77.10,10.0.0.0/8,173.245.48.0/20
 
 若遗漏任一中间代理，Ingest 会在该代理 IP 处停止解析，导致所有访客共享同一个 `1000 req/s` 限流桶。
 
-### `GEO_TRUSTED_PROXIES` 与 `GEO_COUNTRY_HEADER`（可选国家/地区识别）
+### 访客国家/地区（可选）
 
-与 `INGEST_TRUSTED_PROXIES` 不同，国家头信任列表只校验与 `ingest` 建立 **直接 TCP 连接的对端地址**（`remoteAddr`）：
+Ingest 使用镜像内置的 DB-IP Lite Country 地址库解析访客国家，无需下载、许可证密钥或联网，离线环境同样可用。查询使用与限流相同的客户端地址，未声明对端伪造的 `X-Forwarded-For` 会被忽略。私网、回环和无法解析的地址存为 `ZZ`。
 
-- 只有在最外层边缘代理会覆盖或清除客户端伪造值时，才设置 `GEO_COUNTRY_HEADER`（例如 `CF-IPCountry` 或 `X-Geo-Country`）。
-- 将 `GEO_TRUSTED_PROXIES` 设为直接连接 `openrum` / `ingest` 的那一跳代理的 IP 或 CIDR（例如 `production.external-proxy.yml` 模式下宿主机代理连入容器的 Docker 网桥网关 IP，内置 Caddy 模式为 `172.30.77.10`，Kubernetes 中为 Ingress Controller Pod 网段）。
+- **OpenRUM 直接对外：** 无需配置。
+- **前面有 Nginx 或负载均衡：** 按上文把代理写入 `INGEST_TRUSTED_PROXIES`，并让代理追加它看到的对端地址；否则所有访客都会被解析成代理的私网地址（`ZZ`）。
+
+  ```nginx title="nginx.conf"
+  location /ingest/ {
+      proxy_pass http://127.0.0.1:8080;
+      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+  }
+  ```
+
+- **前面有 Cloudflare：** 把 Cloudflare 网段加入 `INGEST_TRUSTED_PROXIES` 后，内置地址库即可工作。若想改用 Cloudflare 自己的国家判断，设置 `GEO_COUNTRY_HEADER=CF-IPCountry`，并把 `GEO_TRUSTED_PROXIES` 设为直接与 `openrum` / `ingest` 建立 TCP 连接的那一跳代理（国家请求头只校验这一跳直连对端）。只有在最外层代理会覆盖客户端伪造值时才设置该请求头。受信任的请求头优先；`XX` 或缺失时回退到地址库。
+
+设置 `GEO_IP_DATABASE_ENABLED=false` 可关闭地址库。地址库为 [DB-IP](https://db-ip.com) 提供的 IP Geolocation 数据，采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 许可，随 OpenRUM 发版更新。
 
 ## `APP_ENV=production` 下的 HTTPS、Secure Cookie 与同源 CSRF
 
@@ -243,7 +254,8 @@ INGEST_TRUSTED_PROXIES=172.30.77.10,10.0.0.0/8,173.245.48.0/20
 - **切勿在 `0.0.0.0` 暴露后端或数据库端口：** `production.external-proxy.yml` 仅绑定 `127.0.0.1:8080`，PostgreSQL、ClickHouse、Kafka 与 Redis 均隔离在私有 `data` 网络中。
 
 <Aside type="caution" title="上线前务必验证真实客户端 IP 解析">
-  配置 `INGEST_TRUSTED_PROXIES` 后，请从两个不同来源网络发送测试上报，确认 Ingest 指标与日志没有把所有流量都归属到负载均衡 IP。
+  配置 `INGEST_TRUSTED_PROXIES` 后，请从两个不同来源网络发送测试上报，确认 Ingest
+  指标与日志没有把所有流量都归属到负载均衡 IP。
 </Aside>
 
 ## 相关文档

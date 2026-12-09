@@ -224,6 +224,29 @@ func TestUpdateCheckEnabledDefaultsTrue(t *testing.T) {
 	}
 }
 
+func TestGeoIPDatabaseIsOnUnlessExplicitlyDisabled(t *testing.T) {
+	base := map[string]string{
+		"APP_ENV": "test", "PUBLIC_BASE_URL": "http://localhost:8080",
+		"KAFKA_BROKERS": "localhost:9092", "REDIS_ADDR": "localhost:6379", "POSTGRES_DSN": "postgres://localhost/openrum",
+	}
+	configuration, err := load(ServiceIngest, mapLookup(base))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Countries must resolve on a fresh installation with no extra setting.
+	if !configuration.GeoIPDatabaseEnabled {
+		t.Fatal("the built-in IP database should default to enabled")
+	}
+	base["GEO_IP_DATABASE_ENABLED"] = "false"
+	if configuration, err = load(ServiceIngest, mapLookup(base)); err != nil || configuration.GeoIPDatabaseEnabled {
+		t.Fatalf("enabled=%v err=%v, want disabled", configuration.GeoIPDatabaseEnabled, err)
+	}
+	base["GEO_IP_DATABASE_ENABLED"] = "sometimes"
+	if _, err := load(ServiceIngest, mapLookup(base)); err == nil || !strings.Contains(err.Error(), "GEO_IP_DATABASE_ENABLED") {
+		t.Fatalf("err=%v", err)
+	}
+}
+
 func TestStoragePressureConfiguration(t *testing.T) {
 	base := map[string]string{
 		"APP_ENV": "test", "PUBLIC_BASE_URL": "http://localhost:8080",

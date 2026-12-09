@@ -94,12 +94,12 @@ Do not strip `Origin`, `Cookie`, `X-OpenRUM-Key`, `X-OpenRUM-Upload-Token`, or `
 
 If you route directly to `api`, `ingest`, and `web` (for example in Kubernetes Ingress or a custom multi-port topology), every edge layer must forward four prefixes on the same origin:
 
-| Path prefix | Upstream | Body limit & timeout notes |
-| --- | --- | --- |
-| `/api/*` | `api:8080` | Allow at least **16 MiB** (`client_max_body_size 16m`) and **120 s** read/send timeout so 8 MiB Source Map multipart uploads succeed |
-| `/sdk/*` | `api:8080` | Only needed for self-hosted `<script>` tag installs (`/sdk/browser/<version>/openrum.min.js`, returns `Cache-Control: public, max-age=31536000, immutable`); apps bundling `@openrum/browser` via npm do not call `/sdk/*` |
-| `/ingest/*` | `ingest:8081` | Browser SDK event intake (`POST /ingest/v1/envelope`); `2m` body cap is ample |
-| `/` | `web:8080` | Console static assets and SPA fallback |
+| Path prefix | Upstream      | Body limit & timeout notes                                                                                                                                                                                                 |
+| ----------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/api/*`    | `api:8080`    | Allow at least **16 MiB** (`client_max_body_size 16m`) and **120 s** read/send timeout so 8 MiB Source Map multipart uploads succeed                                                                                       |
+| `/sdk/*`    | `api:8080`    | Only needed for self-hosted `<script>` tag installs (`/sdk/browser/<version>/openrum.min.js`, returns `Cache-Control: public, max-age=31536000, immutable`); apps bundling `@openrum/browser` via npm do not call `/sdk/*` |
+| `/ingest/*` | `ingest:8081` | Browser SDK event intake (`POST /ingest/v1/envelope`); `2m` body cap is ample                                                                                                                                              |
+| `/`         | `web:8080`    | Console static assets and SPA fallback                                                                                                                                                                                     |
 
 <Tabs>
   <TabItem label="Nginx (multi-upstream)">
@@ -220,12 +220,23 @@ INGEST_TRUSTED_PROXIES=172.30.77.10,10.0.0.0/8,173.245.48.0/20
 
 If any intermediate proxy is missing from `INGEST_TRUSTED_PROXIES`, Ingest stops at that proxy's IP and collapses all callers into one shared `1000 req/s` rate-limit bucket.
 
-### `GEO_TRUSTED_PROXIES` and `GEO_COUNTRY_HEADER` (optional country enrichment)
+### Visitor country (optional)
 
-Unlike `INGEST_TRUSTED_PROXIES`, country-header trust checks only the **direct TCP peer** (`remoteAddr`) that connects to `ingest`:
+Ingest resolves each visitor's country with the DB-IP Lite Country database built into the image. It needs no download, licence key or network access, so it also works offline. Lookups use the same client address as rate limiting, so a forged `X-Forwarded-For` from an undeclared peer is ignored. Private, loopback and unresolvable addresses are stored as `ZZ`.
 
-- Only set `GEO_COUNTRY_HEADER` (for example `CF-IPCountry` or `X-Geo-Country`) when your outermost proxy overwrites or strips any client-supplied value of that header.
-- Set `GEO_TRUSTED_PROXIES` to the IP or CIDR of the proxy that opens the TCP connection directly to `openrum` / `ingest` (for example the Docker bridge gateway IP in `production.external-proxy.yml` mode when a host proxy connects to `127.0.0.1:8080`, `172.30.77.10` with bundled Caddy, or your Ingress controller pod CIDR in Kubernetes).
+- **OpenRUM faces the internet directly:** no configuration.
+- **Behind Nginx or a load balancer:** list the proxy in `INGEST_TRUSTED_PROXIES` (as above) and have it append the peer it saw. Otherwise every visitor resolves to the proxy's private address (`ZZ`).
+
+  ```nginx title="nginx.conf"
+  location /ingest/ {
+      proxy_pass http://127.0.0.1:8080;
+      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+  }
+  ```
+
+- **Behind Cloudflare:** the database works once Cloudflare's ranges are in `INGEST_TRUSTED_PROXIES`. To use Cloudflare's own country instead, set `GEO_COUNTRY_HEADER=CF-IPCountry` and set `GEO_TRUSTED_PROXIES` to the proxy that opens the TCP connection to `openrum` / `ingest` (country-header trust checks only that direct peer). Set the header only when your outermost proxy overwrites any client-supplied value. A trusted header wins; `XX` and missing values fall back to the database.
+
+Set `GEO_IP_DATABASE_ENABLED=false` to turn the database off. The database is IP Geolocation by [DB-IP](https://db-ip.com), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), and is refreshed with each OpenRUM release.
 
 ## HTTPS, Secure cookies and CSRF under `APP_ENV=production`
 

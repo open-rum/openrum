@@ -27,7 +27,7 @@ import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 ## 3. 上报、限流与可信代理
 
 - [ ] **`INGEST_TRUSTED_PROXIES` 已包含浏览器到 `openrum` / `ingest` 之间的每一层可信代理**（如内置 Caddy 的 `OPENRUM_EDGE_IP`、`production.external-proxy.yml` 下的外置代理 / Docker 网桥网关 IP、Ingress Controller 网段、云 SLB / Cloudflare CIDR），避免单 IP 限流退化为全局共享桶。
-- [ ] **如启用了国家/地区识别**，`GEO_TRUSTED_PROXIES` 仅包含直连 `ingest` 的那一跳代理，且最外层代理已清除客户端伪造的 `GEO_COUNTRY_HEADER`。
+- [ ] **如设置了 `GEO_COUNTRY_HEADER`**，`GEO_TRUSTED_PROXIES` 仅包含直连 `ingest` 的那一跳代理，且最外层代理已清除客户端伪造的 `GEO_COUNTRY_HEADER`。
 - [ ] **项目 Origin 白名单**仅填写精确来源（无通配符、无残留测试来源），并已按实测流量评估项目速率限制。见[速率限制](/zh/docs/product/rate-limits/)。
 
 ## 4. 存储护栏与告警

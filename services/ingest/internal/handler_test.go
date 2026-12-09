@@ -19,6 +19,7 @@ import (
 
 	"openrum/internal/clientip"
 	"openrum/internal/geo"
+	"openrum/internal/geo/ipdb"
 	"openrum/internal/httpx"
 	"openrum/internal/ingest"
 	"openrum/internal/metadata"
@@ -255,6 +256,63 @@ func TestHandlerOnlyTrustsTheCountryHeaderBehindADeclaredProxy(t *testing.T) {
 			request := ingestRequest(validEnvelope(t))
 			request.RemoteAddr = testCase.remoteAddr
 			request.Header.Set("CF-IPCountry", "JP")
+
+			testRouter(handler).ServeHTTP(httptest.NewRecorder(), request)
+
+			if acceptor.accepted == nil {
+				t.Fatal("envelope was not accepted")
+			}
+			if acceptor.accepted.ClientCountry != testCase.want {
+				t.Fatalf("country = %q, want %q", acceptor.accepted.ClientCountry, testCase.want)
+			}
+		})
+	}
+}
+
+func TestHandlerResolvesTheCountryFromTheClientAddressTheRateLimiterUses(t *testing.T) {
+	table, err := ipdb.Embedded()
+	if err != nil {
+		t.Fatalf("embedded table: %v", err)
+	}
+	countries, err := geo.New("CF-IPCountry", []string{"10.0.0.0/8"})
+	if err != nil {
+		t.Fatalf("new resolver: %v", err)
+	}
+	countries.WithLookup(table)
+	callers, err := clientip.New([]string{"10.0.0.0/8"})
+	if err != nil {
+		t.Fatalf("new client resolver: %v", err)
+	}
+	for _, testCase := range []struct {
+		name, remoteAddr, forwarded, header, want string
+	}{
+		{name: "direct public caller", remoteAddr: "1.0.1.1:4321", want: "CN"},
+		{name: "forwarded by a declared proxy", remoteAddr: "10.0.0.5:4321", forwarded: "133.242.0.1", want: "JP"},
+		// The leftmost hop is whatever the caller wrote; only the hop the
+		// declared proxy appended identifies the caller.
+		{name: "spoofed hop behind a declared proxy", remoteAddr: "10.0.0.5:4321", forwarded: "1.0.1.1, 81.2.69.142", want: "GB"},
+		// An undeclared peer cannot move itself to another country.
+		{name: "forged header from an undeclared peer", remoteAddr: "81.2.69.142:4321", forwarded: "1.0.1.1", want: "GB"},
+		{name: "forged country from an undeclared peer", remoteAddr: "81.2.69.142:4321", header: "JP", want: "GB"},
+		{name: "country header from a declared proxy", remoteAddr: "10.0.0.5:4321", forwarded: "1.0.1.1", header: "JP", want: "JP"},
+		{name: "proxy that sees no caller", remoteAddr: "10.0.0.5:4321", want: geo.Unknown},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			authenticator := &fakeAuthenticator{access: metadata.ProjectKeyAccess{Project: metadata.Project{
+				ID: uuid.MustParse("00000000-0000-4000-8000-000000000001"), Environment: "production",
+				AllowedOrigins: []string{"https://shop.example.com"}, Status: metadata.ProjectStatusActive,
+			}}}
+			acceptor := &fakeAcceptor{}
+			handler := NewHandler(authenticator, fakeLimiter{allowIP: true, allowProject: true}, acceptor,
+				zerolog.Nop(), WithGeoResolver(countries), WithClientIPResolver(callers))
+			request := ingestRequest(validEnvelope(t))
+			request.RemoteAddr = testCase.remoteAddr
+			if testCase.forwarded != "" {
+				request.Header.Set("X-Forwarded-For", testCase.forwarded)
+			}
+			if testCase.header != "" {
+				request.Header.Set("CF-IPCountry", testCase.header)
+			}
 
 			testRouter(handler).ServeHTTP(httptest.NewRecorder(), request)
 
@@ -579,5 +637,61 @@ func assertError(t *testing.T, response *httptest.ResponseRecorder, status int, 
 	}
 	if payload.Error.Code != code {
 		t.Fatalf("code=%q want=%q body=%s", payload.Error.Code, code, response.Body.String())
+	}
+}
+
+type discardAcceptor struct{}
+
+func (discardAcceptor) Accept(_ context.Context, envelope AcceptedEnvelope) (Acceptance, error) {
+	return Acceptance{Accepted: len(envelope.Envelope.Events), Rejected: envelope.Rejected}, nil
+}
+
+// BenchmarkHandlerCountryResolution compares a full envelope request with the
+// trusted-header resolver alone (the behaviour before the built-in database)
+// against the same request also consulting the embedded IP table.
+func BenchmarkHandlerCountryResolution(b *testing.B) {
+	table, err := ipdb.Embedded()
+	if err != nil {
+		b.Fatal(err)
+	}
+	body := validEnvelope(b)
+	callers, err := clientip.New([]string{"10.0.0.0/8"})
+	if err != nil {
+		b.Fatal(err)
+	}
+	for _, variant := range []struct {
+		name     string
+		database bool
+	}{{name: "header-only", database: false}, {name: "ip-database", database: true}} {
+		b.Run(variant.name, func(b *testing.B) {
+			countries, err := geo.New("CF-IPCountry", []string{"10.0.0.0/8"})
+			if err != nil {
+				b.Fatal(err)
+			}
+			if variant.database {
+				countries.WithLookup(table)
+			}
+			authenticator := &fakeAuthenticator{access: metadata.ProjectKeyAccess{Project: metadata.Project{
+				ID: uuid.MustParse("00000000-0000-4000-8000-000000000001"), Environment: "production",
+				AllowedOrigins: []string{"https://shop.example.com"}, Status: metadata.ProjectStatusActive,
+			}}}
+			router := testRouter(NewHandler(authenticator, fakeLimiter{allowIP: true, allowProject: true}, discardAcceptor{},
+				zerolog.Nop(), WithGeoResolver(countries), WithClientIPResolver(callers)))
+			b.ReportAllocs()
+			b.SetBytes(int64(len(body)))
+			b.ResetTimer()
+			b.RunParallel(func(pb *testing.PB) {
+				for pb.Next() {
+					request := ingestRequest(body)
+					request.RemoteAddr = "10.0.0.5:4321"
+					request.Header.Set("X-Forwarded-For", "133.242.0.1")
+					response := httptest.NewRecorder()
+					router.ServeHTTP(response, request)
+					if response.Code != http.StatusAccepted && response.Code != http.StatusMultiStatus {
+						b.Fatalf("status %d", response.Code)
+					}
+				}
+			})
+		})
 	}
 }

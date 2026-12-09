@@ -74,8 +74,7 @@ func WithMetrics(metrics *Metrics) HandlerOption {
 }
 
 // WithGeoResolver enables country resolution. Without it every event stores an
-// unknown country, which is the safe default for a deployment that has not
-// declared which proxy it trusts.
+// unknown country.
 func WithGeoResolver(resolver *geo.Resolver) HandlerOption {
 	return func(handler *Handler) { handler.geo = resolver }
 }
@@ -192,7 +191,7 @@ func (handler *Handler) ServeHTTP(response http.ResponseWriter, request *http.Re
 	receivedAt := handler.now().UTC()
 	result, err := handler.acceptor.Accept(request.Context(), AcceptedEnvelope{
 		Access: access, Envelope: envelope, Raw: body, Origin: origin, ClientIP: clientIP,
-		ClientCountry: handler.geo.Country(request.RemoteAddr, request.Header),
+		ClientCountry: handler.geo.Country(request.RemoteAddr, clientIP, request.Header),
 		UserAgent:     boundedHeader(request.UserAgent(), 512), ReceivedAt: receivedAt, Rejected: rejections,
 	})
 	if err != nil {

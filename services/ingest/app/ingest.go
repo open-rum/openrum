@@ -13,6 +13,7 @@ import (
 	"openrum/internal/clientip"
 	"openrum/internal/config"
 	"openrum/internal/geo"
+	"openrum/internal/geo/ipdb"
 	"openrum/internal/httpx"
 	"openrum/internal/ingest"
 	"openrum/internal/metadata"
@@ -140,6 +141,24 @@ func RegisterRoutes(
 		if err != nil {
 			_ = closeOwned()
 			return nil, err
+		}
+	}
+
+	if configuration.GeoIPDatabaseEnabled {
+		// The table is compiled into the binary and decoded once, so a
+		// deployment resolves countries with no download and no network.
+		// A table that cannot be decoded is a build defect; Ingest keeps
+		// accepting events and stores ZZ rather than refusing to start.
+		loadStarted := time.Now()
+		table, loadErr := ipdb.Embedded()
+		if loadErr != nil {
+			logger.Error().Err(loadErr).Msg("built-in IP country database unavailable; countries resolve from the trusted header only")
+		} else {
+			ipv4, ipv6 := table.Ranges()
+			logger.Info().Str("source", table.Source).Int("ipv4_ranges", ipv4).Int("ipv6_ranges", ipv6).
+				Int("memory_bytes", table.MemoryBytes()).Dur("load", time.Since(loadStarted)).
+				Msg("loaded built-in IP country database (IP Geolocation by DB-IP, CC BY 4.0)")
+			countries.WithLookup(table)
 		}
 	}
 

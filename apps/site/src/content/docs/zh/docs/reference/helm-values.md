@@ -127,6 +127,9 @@ config:
   # geoTrustedProxies, and setting the header without that list fails startup.
   geoCountryHeader: ""
   geoTrustedProxies: ""
+  # Built-in DB-IP Lite country database, used when no trusted header supplies
+  # a country. Shipped in the image; nothing is downloaded.
+  geoIpDatabaseEnabled: true
   objectStorage:
     # Optional: "oss" for Alibaba OSS native API or "s3" for Amazon S3 and compatible providers.
     provider: ""
