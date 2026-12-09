@@ -159,6 +159,9 @@ charts follow it. Prefer daisyUI classes in new code rather than these aliases.
 
 Radix primitives stay where they own behaviour (dialogs, sheets, selects, dropdown menus,
 popovers, tooltips, hover cards); their class strings are daisyUI-styled.
+The chosen item in a `DaisyDropdown` menu (`menu-active`) is a soft `base-content` tint, like
+a `Select` option, not daisyUI's solid `neutral` fill (user request,
+2026-12-09); the component sets `--menu-active-bg` and `--menu-active-fg`.
 
 ## Change map
 
