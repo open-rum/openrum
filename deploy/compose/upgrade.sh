@@ -307,6 +307,8 @@ release_lock() {
   if [[ -n ${upgrade_root:-} && $(cat "$lock/pid" 2>/dev/null || true) == "$$" ]]; then rm -rf -- "$lock"; fi
 }
 
+# Sets install_dir, env_file and upgrade_root. Pass "existing" to leave the
+# deployment directory untouched when .upgrade is missing.
 prepare_install_dir() {
   install_dir=$(abs_path "$1")
   [[ -d $install_dir ]] || die "Deployment directory $install_dir does not exist."
@@ -314,6 +316,10 @@ prepare_install_dir() {
   [[ -f $env_file && -r $env_file ]] ||
     die "No readable .env.production in $install_dir. Run upgrade.sh from the deployment directory or pass --install-dir."
   upgrade_root="$install_dir/.upgrade"
+  if [[ ${2:-} == existing ]]; then
+    [[ -d $upgrade_root ]] || die "No upgrade to roll back in $install_dir."
+    return
+  fi
   (umask 077 && mkdir -p "$upgrade_root")
   chmod 700 "$upgrade_root"
 }
@@ -443,42 +449,58 @@ running_version() {
   sed -n 's/.*"currentVersion"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' <<<"$body"
 }
 
+# Prints the broker's log directory. Kafka reports an unset log.dirs as null and
+# then writes to log.dir, so a null value never stands for a path.
 kafka_log_dirs() {
-  "${compose[@]}" exec -T kafka /opt/kafka/bin/kafka-configs.sh --bootstrap-server kafka:19092 \
-    --describe --entity-type brokers --all | sed -n 's/^[[:space:]]*log\.dirs=\(.*\) sensitive=.*/\1/p'
+  local described
+  described=$("${compose[@]}" exec -T kafka /opt/kafka/bin/kafka-configs.sh --bootstrap-server kafka:19092 \
+    --describe --entity-type brokers --all) || return 1
+  awk '
+    match($0, /^[[:space:]]*log\.dirs?=/) {
+      key = substr($0, RSTART, RLENGTH); sub(/^[[:space:]]*/, "", key); sub(/=$/, "", key)
+      value = substr($0, RSTART + RLENGTH); sub(/ sensitive=.*/, "", value)
+      if (value != "" && value != "null") found[key] = value
+    }
+    END {
+      if ("log.dirs" in found) print found["log.dirs"]
+      else if ("log.dir" in found) print found["log.dir"]
+    }
+  ' <<<"$described"
 }
 
-# Prints "<total lag> <partitions without a committed offset>", or nothing if the
-# consumer group cannot be described.
+# Prints the total consumer lag of the event topic, or nothing if the consumer group
+# cannot be described. A partition without a committed offset counts its whole log
+# (LOG-END-OFFSET), so an empty partition counts as zero and never blocks the upgrade.
 kafka_lag() {
   local described
   described=$("${compose[@]}" exec -T kafka /opt/kafka/bin/kafka-consumer-groups.sh \
     --bootstrap-server kafka:19092 --describe --group "$consumer_group" 2>/dev/null) || return 0
   awk -v topic="$event_topic" '
-    $2 == topic && $6 ~ /^[0-9]+$/ { lag += $6; seen++ }
-    $2 == topic && $6 !~ /^[0-9]+$/ { unknown++; seen++ }
-    END { if (seen) print lag + 0, unknown + 0 }
+    $2 != topic { next }
+    { seen++ }
+    $6 ~ /^[0-9]+$/ { lag += $6; next }
+    $5 ~ /^[0-9]+$/ { lag += $5 }
+    END { if (seen) print lag + 0 }
   ' <<<"$described"
 }
 
 # Waits up to drain_timeout seconds for the lag to reach the limit. Prints the last
 # reading and fails when it stays above the limit or cannot be read.
 wait_for_lag() {
-  local limit=$1 deadline reading lag unknown
+  local limit=$1 deadline lag
   deadline=$(($(date +%s) + drain_timeout))
   while :; do
-    reading=$(kafka_lag)
-    if [[ -z $reading ]]; then
+    lag=$(kafka_lag)
+    if [[ -z $lag ]]; then
       echo unknown
       return 1
     fi
-    read -r lag unknown <<<"$reading"
-    if ((unknown == 0 && lag <= limit)); then
+    if ((lag <= limit)); then
       echo "$lag"
       return 0
     fi
     if (($(date +%s) >= deadline)); then
-      if ((unknown > 0)); then echo "$lag (and $unknown partitions without a committed offset)"; else echo "$lag"; fi
+      echo "$lag"
       return 1
     fi
     sleep "$poll_seconds"
@@ -530,6 +552,7 @@ write_state() {
   local stage=$1 file
   {
     printf 'FROM=%s\nTO=%s\nSTAGE=%s\nBACKUP_MODE=%s\nBACKUP_DIR=%s\n' "$from" "$target" "$stage" "$backup_mode" "$backup_dir"
+    printf 'PROJECT=%s\n' "$project"
     for file in "${files[@]}"; do printf 'COMPOSE_FILE=%s\n' "$file"; done
   } >"$workdir/STATE.tmp"
   mv -f "$workdir/STATE.tmp" "$workdir/STATE"
@@ -578,7 +601,7 @@ backup_control_plane() {
 # ---------------------------------------------------------------------------
 
 run_rollback() {
-  local state="" candidate version="" best="" from_version backup mode stage answer compose_files=() tools
+  local state="" candidate version="" best="" from_version backup mode stage answer compose_files=() tools project
   for candidate in "$upgrade_root"/*/STATE; do
     [[ -f $candidate ]] || continue
     stage=$(manifest_value "$candidate" STAGE)
@@ -591,37 +614,64 @@ run_rollback() {
   done
   [[ -n $state ]] || die "No upgrade to roll back in $install_dir."
   workdir=$(dirname "$state")
+  tools="$workdir/tools"
   from_version=$(manifest_value "$state" FROM)
   backup=$(manifest_value "$state" BACKUP_DIR)
   mode=$(manifest_value "$state" BACKUP_MODE)
   while IFS= read -r candidate; do compose_files+=("$candidate"); done < <(manifest_value "$state" COMPOSE_FILE)
+  ((${#compose_files[@]} > 0)) || die "$state lists no Compose files."
   [[ -f $workdir/prev/.complete ]] || die "The file snapshot in $workdir/prev is incomplete."
-  [[ $mode == control-plane || -f $workdir/tools/restore-production.sh ]] ||
-    die "The restore script for this upgrade is missing from $workdir/tools."
+  # Check the backup before touching any file, so a rollback never leaves the
+  # deployment without a way back to its data.
+  [[ -n $backup && -d $backup && -f $backup/SHA256SUMS && -f $backup/MANIFEST ]] ||
+    die "The pre-upgrade backup ${backup:-(none)} is missing or incomplete. No files were changed."
+  if [[ $mode == control-plane ]]; then
+    [[ -s $backup/postgres.dump ]] || die "$backup has no postgres.dump. No files were changed."
+  else
+    [[ -f $tools/restore-production.sh ]] || die "The restore script for this upgrade is missing from $tools. No files were changed."
+  fi
+  # Name the project explicitly so the printed commands only reach this stack.
+  project=$(manifest_value "$state" PROJECT)
+  if [[ -z $project ]]; then
+    project=${COMPOSE_PROJECT_NAME:-$(docker compose --env-file "$env_file" -f "${compose_files[0]}" config --environment |
+      sed -n 's/^COMPOSE_PROJECT_NAME=//p')}
+  fi
+  [[ $project =~ ^[a-z0-9][a-z0-9_-]*$ ]] || die "Cannot determine the Compose project of this deployment."
+
   cat >&2 <<EOF
 This restores the deployment files and .env.production of OpenRUM $from_version
 from $workdir/prev.
 Database migrations only move forward: the data must also be restored from the
 pre-upgrade $mode backup $backup.
 EOF
+  if [[ $check_only == true ]]; then
+    echo "Check only: no files were changed. After the rollback, these commands restore the backup:" >&2
+    print_restore_commands >&2
+    return
+  fi
   read -r -p "Type ROLLBACK to restore the previous files: " answer || true
   [[ $answer == ROLLBACK ]] || die "Rollback cancelled."
   restore_snapshot "$workdir/prev"
   sed 's/^STAGE=.*/STAGE=rolled-back/' "$state" >"$state.tmp"
   mv -f "$state.tmp" "$state"
-  tools="$workdir/tools"
-  local stack=(docker compose --env-file "$env_file") restore=(bash "$tools/restore-production.sh") app=(openrum)
-  if [[ -n ${COMPOSE_PROJECT_NAME:-} ]]; then stack+=(-p "$COMPOSE_PROJECT_NAME"); fi
-  for candidate in ${compose_files[@]+"${compose_files[@]}"}; do
-    stack+=(-f "$candidate")
-    restore+=(--compose-file "$candidate")
+  if [[ $mode != control-plane ]]; then ln -sfn "$env_file" "$tools/.env.production"; fi
+  echo "Restored the OpenRUM $from_version files. The containers and data were not touched."
+  echo
+  print_restore_commands
+}
+
+# Prints the commands that restore the backup of the rollback in run_rollback.
+print_restore_commands() {
+  local stack=(docker compose --env-file "$env_file" -p "$project") app=(openrum) file
+  local restore=(env "COMPOSE_PROJECT_NAME=$project" bash "$tools/restore-production.sh")
+  for file in "${compose_files[@]}"; do
+    stack+=(-f "$file")
+    restore+=(--compose-file "$file")
   done
   restore+=("$backup")
   if [[ $mode == control-plane ]]; then
     if grep -Fxq edge <<<"$("${stack[@]}" config --services 2>/dev/null || true)"; then app+=(edge); fi
     cat <<EOF
-Restored the OpenRUM $from_version files. The containers and data were not touched.
-
 To finish the rollback, run these commands yourself. The second one DELETES the
 current PostgreSQL database, so first check the archive with
 (cd $(printf '%q' "$backup") && sha256sum -c SHA256SUMS):
@@ -636,12 +686,10 @@ read. Events received after the upgrade stay in ClickHouse; PostgreSQL changes m
 after the upgrade are lost.
 EOF
   else
-    ln -sfn "$env_file" "$tools/.env.production"
     cat <<EOF
-Restored the OpenRUM $from_version files. The containers and data were not touched.
-
 To finish the rollback, run these commands yourself. The first one DELETES ALL
-OpenRUM data volumes, so check that the backup is complete before running it:
+volumes of the Compose project $project, so check that the backup is complete
+before running it:
 
   $(shell_quote "${stack[@]}") down -v
   $(shell_quote "${restore[@]}")
@@ -1007,8 +1055,8 @@ run_apply() {
 
   candidate_env="$workdir/env.candidate"
   resolve_compose ""
-  local project
   project=$(compose_project)
+  [[ -n $project ]] || die "Cannot determine the production Compose project."
   openrum_id=$(openrum_container "$project")
   if [[ $resume != true ]]; then
     [[ -n $openrum_id ]] || die "OpenRUM is not running. Start the current version and make it healthy before upgrading."
@@ -1045,18 +1093,18 @@ run_apply() {
         die "PostgreSQL is not ready for an online backup."
     fi
   fi
-  step "Pulling the OpenRUM $target images (the stack keeps running)"
-  "${compose_new[@]}" pull --quiet || die "Cannot pull the images for OpenRUM $target. Check registry access and try again."
   if [[ $resume != true ]]; then
     free=$(df -Pk "$(dirname "$backup_dir")" 2>/dev/null | awk 'NR == 2 { printf "%.1f GiB", $4 / 1048576 }' || true)
     if [[ -n $free ]]; then step "Free space for the backup: $free"; fi
   fi
   print_plan
   if [[ $check_only == true ]]; then
-    echo "Pre-flight checks passed. No changes were made." >&2
+    echo "Pre-flight checks passed. No changes were made and no images were pulled." >&2
     exit 0
   fi
   confirm "Upgrade OpenRUM from $from to $target?" || die "Upgrade cancelled."
+  step "Pulling the OpenRUM $target images (the stack keeps running)"
+  "${compose_new[@]}" pull --quiet || die "Cannot pull the images for OpenRUM $target. Check registry access and try again."
 
   # Keep the new release's backup and restore scripts next to this upgrade. They
   # read .env.production from their own directory.
@@ -1138,9 +1186,11 @@ EOF
 }
 
 if [[ $rollback == true ]]; then
-  prepare_install_dir "${install_arg:-$self_dir}"
-  acquire_lock
-  trap release_lock EXIT
+  prepare_install_dir "${install_arg:-$self_dir}" existing
+  if [[ $check_only != true ]]; then
+    acquire_lock
+    trap release_lock EXIT
+  fi
   run_rollback
 elif [[ -n $to || -n $bundle_arg ]]; then
   prepare_install_dir "${install_arg:-$self_dir}"

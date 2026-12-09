@@ -48,11 +48,19 @@ docker_fixture() {
           printf '{"currentVersion":"%s"}\n' "$(cat "$FIXTURE_DIR/running")"
           ;;
         *health/ready*) [[ -z $READY_FAIL ]] ;;
-        *kafka-configs.sh*) printf '  log.dirs=%s sensitive=false synonyms={}\n' "$(cat "$FIXTURE_DIR/logdirs")" ;;
+        *kafka-configs.sh*)
+          # An unset log.dirs reads null; the broker then writes to log.dir.
+          printf '  log.dir=/tmp/kraft-combined-logs sensitive=false synonyms={DEFAULT_CONFIG:log.dir=/tmp/kraft-combined-logs}\n'
+          printf '  log.dirs=%s sensitive=false synonyms={}\n' "$(cat "$FIXTURE_DIR/logdirs")"
+          ;;
         *kafka-consumer-groups.sh*)
           echo 'GROUP TOPIC PARTITION CURRENT-OFFSET LOG-END-OFFSET LAG CONSUMER-ID HOST CLIENT-ID'
           printf 'openrum-consumer-v1 rum-events-v1 0 100 %s %s - - -\n' "$((100 + LAG))" "$LAG"
           printf 'openrum-consumer-v1 rum-events-v1 1 7 7 0 - - -\n'
+          # Partitions that never received a message have no offsets at all.
+          printf 'openrum-consumer-v1 rum-events-v1 2 - 0 - - - -\n'
+          printf 'openrum-consumer-v1 rum-events-v1 3 - - - - - -\n'
+          printf 'openrum-consumer-v1 rum-events-v1 4 - %s - - - -\n' "$UNCOMMITTED"
           ;;
         *pg_isready*) ;;
         *pg_dump*)
@@ -137,7 +145,7 @@ ln -s "$test_script" "$sandbox/bin/docker"
 ln -s "$test_script" "$sandbox/bin/curl"
 export PATH="$sandbox/bin:$PATH"
 export OPENRUM_UPGRADE_POLL_SECONDS=0
-export LABELS OPENRUM_ID HEALTH RUNNING_KEY LAG CONFIG_FAIL_TAG PULL_FAIL READY_FAIL PG_DUMP_FAIL
+export LABELS OPENRUM_ID HEALTH RUNNING_KEY LAG UNCOMMITTED CONFIG_FAIL_TAG PULL_FAIL READY_FAIL PG_DUMP_FAIL
 export UP_FAIL REPORTED_VERSION FULL_BACKUP_FAIL FIXTURE_DIR trace
 unset COMPOSE_PROJECT_NAME
 
@@ -201,6 +209,7 @@ EOF
   HEALTH=healthy
   RUNNING_KEY=master-secret
   LAG=0
+  UNCOMMITTED=0
   CONFIG_FAIL_TAG=""
   PULL_FAIL=""
   READY_FAIL=""
@@ -212,6 +221,13 @@ EOF
   echo /var/lib/kafka/data >"$work/logdirs"
   : >"$trace"
   fingerprint >"$work/before"
+}
+
+# Every file in the deployment directory, upgrade state and backups included.
+everything() {
+  (cd "$install" && find . -type f | LC_ALL=C sort | while IFS= read -r file; do
+    printf '%s %s\n' "$(sha256sum "$file" | awk '{print $1}')" "$file"
+  done)
 }
 
 fingerprint() {
@@ -391,9 +407,10 @@ environment_gates() {
   : >"$trace"
   succeed apply --yes --check
   grep -Fq 'no longer reads: OLD_SMTP_HOST' "$work/output"
-  grep -Fq 'Pre-flight checks passed. No changes were made.' "$work/output"
+  grep -Fq 'Pre-flight checks passed. No changes were made and no images were pulled.' "$work/output"
   unchanged
-  traced ':: pull --quiet'
+  # A dry run must not refresh any image on the host.
+  not_traced ':: pull'
   not_traced 'pg_dump'
   PULL_FAIL=1
   expect_failure 'Cannot pull the images' apply --yes
@@ -430,6 +447,9 @@ legacy_install() {
 }
 
 kafka_gates() {
+  echo null >"$work/logdirs"
+  expect_failure 'Kafka keeps its log in /tmp/kraft-combined-logs' apply --yes
+  if grep -Fq 'log in null' "$work/output"; then fail "null was read as a log directory"; fi
   echo /tmp/kraft-combined-logs >"$work/logdirs"
   expect_failure 'Pause incoming writes' apply --yes
   LAG=5
@@ -440,6 +460,21 @@ kafka_gates() {
   traced 'backup --compose-file'
   traced '--allow-ephemeral-kafka'
   [[ $(cat "$work/logdirs") == /var/lib/kafka/data ]]
+}
+
+empty_partitions() {
+  # Partitions 2 and 3 hold no messages and must not count as backlog.
+  echo /tmp/kraft-combined-logs >"$work/logdirs"
+  succeed apply --yes --ingress-paused --drain-timeout 0
+  grep -Fxq 'STAGE=done' "$install/.upgrade/0.3.2/STATE"
+}
+
+uncommitted_backlog() {
+  # A partition with messages but no committed offset still has a backlog.
+  echo /tmp/kraft-combined-logs >"$work/logdirs"
+  UNCOMMITTED=40
+  expect_failure 'lag is still 40' apply --yes --ingress-paused --drain-timeout 0
+  unchanged
 }
 
 lag_warning() {
@@ -514,8 +549,28 @@ rollback_control_plane() {
   grep -Fq 'dropdb' "$work/output"
   grep -Fq 'pg_restore' "$work/output"
   grep -Fq 'stop openrum edge' "$work/output"
+  # The printed commands name the project even though COMPOSE_PROJECT_NAME is unset.
+  grep -Fq "docker compose --env-file $install/.env.production -p openrum-production -f $install/production.compose.yml -f $override stop" "$work/output"
   if grep -Fq 'down -v' "$work/output"; then fail "Control-plane rollback suggested deleting volumes"; fi
   grep -Fxq 'STAGE=rolled-back' "$install/.upgrade/0.3.2/STATE"
+}
+
+rollback_check_and_missing_backup() {
+  # Without an upgrade, a rollback check creates nothing.
+  expect_failure 'No upgrade to roll back' bash "$install/upgrade.sh" --rollback --check
+  [[ ! -e $install/.upgrade ]] || fail "A rollback check created .upgrade"
+  succeed apply --yes
+  everything >"$work/upgraded"
+  succeed bash "$install/upgrade.sh" --rollback --check
+  grep -Fq 'Check only: no files were changed' "$work/output"
+  grep -Fq -- '-p openrum-production' "$work/output"
+  diff -u "$work/upgraded" <(everything) || fail "A rollback check changed the deployment"
+  # A missing backup stops the rollback before it restores anything.
+  rm -rf "$(backup_path)"
+  everything >"$work/upgraded"
+  if printf 'ROLLBACK\n' | bash "$install/upgrade.sh" --rollback >"$work/output" 2>&1; then fail "Rolled back without a backup"; fi
+  grep -Fq 'missing or incomplete. No files were changed.' "$work/output"
+  diff -u "$work/upgraded" <(everything) || fail "A refused rollback changed the deployment"
 }
 
 rollback_full() {
@@ -525,8 +580,8 @@ rollback_full() {
     fail "Rollback failed"
   }
   diff -u "$work/before" <(fingerprint)
-  grep -Fq ' down -v' "$work/output"
-  grep -Fq "restore-production.sh --compose-file $install/production.compose.yml --compose-file $override $work/full-backup" "$work/output"
+  grep -Fq "docker compose --env-file $install/.env.production -p openrum-production -f $install/production.compose.yml -f $override down -v" "$work/output"
+  grep -Fq "env COMPOSE_PROJECT_NAME=openrum-production bash $install/.upgrade/0.3.2/tools/restore-production.sh --compose-file $install/production.compose.yml --compose-file $override $work/full-backup" "$work/output"
   [[ -L $install/.upgrade/0.3.2/tools/.env.production ]]
 }
 
@@ -547,8 +602,9 @@ refuse_bad_bundles() {
 }
 
 for scenario in control_plane_upgrade full_backup_upgrade fetch_release version_gates environment_gates \
-  drift_and_recreate legacy_install kafka_gates lag_warning backup_failures restore_after_rejected_files \
-  resume_after_failed_start verification_failures rollback_control_plane rollback_full refuse_bad_bundles; do
+  drift_and_recreate legacy_install kafka_gates empty_partitions uncommitted_backlog lag_warning backup_failures \
+  restore_after_rejected_files resume_after_failed_start verification_failures rollback_control_plane rollback_full \
+  rollback_check_and_missing_backup refuse_bad_bundles; do
   setup_case
   cp "$install/.env.production" "$work/before.env"
   "$scenario"

@@ -43,8 +43,14 @@ func NewSystemVersionHandler(
 	return &SystemVersionHandler{members: members, checker: checker}
 }
 
+// Current is public: it reports only the running version and how the instance is
+// deployed, which the upgrade script uses to verify the result.
 func (handler *SystemVersionHandler) Current(writer http.ResponseWriter, _ *http.Request) {
-	writeJSON(writer, http.StatusOK, map[string]string{"currentVersion": handler.checker.CurrentVersion()})
+	response := map[string]string{"currentVersion": handler.checker.CurrentVersion()}
+	if deployment := handler.checker.Deployment(); deployment != "" {
+		response["deployment"] = deployment
+	}
+	writeJSON(writer, http.StatusOK, response)
 }
 
 func (handler *SystemVersionHandler) Get(writer http.ResponseWriter, request *http.Request) {

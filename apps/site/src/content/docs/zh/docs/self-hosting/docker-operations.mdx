@@ -169,12 +169,14 @@ echo '30 3 * * * root /usr/local/bin/openrum-pg-backup' > /etc/cron.d/openrum-pg
 ./upgrade.sh --to {versions.openrum}
 ```
 
-0.3.1 及更早版本的部署还没有 `upgrade.sh`。先在部署目录下载一次新版本，再执行新版本中的脚本：
+0.3.1 及更早版本的部署还没有 `upgrade.sh`。在部署目录执行一次以下命令：它会下载新版本、校验 SHA-256、解压并执行新版本中的脚本；任何一步失败都会立即停止。
 
 ```sh
-curl -fsSL -O https://github.com/open-rum/openrum/releases/download/v{versions.openrum}/openrum-compose-{versions.openrum}.tar.gz -O https://github.com/open-rum/openrum/releases/download/v{versions.openrum}/SHA256SUMS
-sha256sum --ignore-missing -c SHA256SUMS && tar -xzf openrum-compose-{versions.openrum}.tar.gz
-./openrum-compose-{versions.openrum}/upgrade.sh --install-dir "$PWD"
+curl -fsSL -O https://github.com/open-rum/openrum/releases/download/v{versions.openrum}/openrum-compose-{versions.openrum}.tar.gz \
+  -O https://github.com/open-rum/openrum/releases/download/v{versions.openrum}/SHA256SUMS && \
+  grep " openrum-compose-{versions.openrum}.tar.gz$" SHA256SUMS | sha256sum -c - && \
+  tar -xzf openrum-compose-{versions.openrum}.tar.gz && \
+  ./openrum-compose-{versions.openrum}/upgrade.sh --install-dir "$PWD"
 ```
 
 <Steps>

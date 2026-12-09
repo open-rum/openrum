@@ -16,12 +16,14 @@ description: 安全升级 OpenRUM 服务、Schema 与依赖。
 
    脚本会先检查当前版本能否直接升级到目标版本、`.env.production` 是否包含新版本需要的全部配置，然后在线备份 PostgreSQL、替换部署文件、只修改 `.env.production` 中的 `OPENRUM_IMAGE`、启动新版本，最后确认新版本健康且版本号正确。任何一项检查未通过，脚本都会在改动部署之前停止。
 
-3. **0.3.1 及更早版本的部署**还没有 `upgrade.sh`。先在部署目录下载一次新版本，再用新版本的脚本升级当前部署目录：
+3. **0.3.1 及更早版本的部署**还没有 `upgrade.sh`。在部署目录执行一次以下命令：它会下载新版本、校验 SHA-256、解压，再用新版本的脚本升级当前部署目录；任何一步失败都会立即停止。
 
    ```sh
-   curl -fsSL -O https://github.com/open-rum/openrum/releases/download/v{versions.openrum}/openrum-compose-{versions.openrum}.tar.gz -O https://github.com/open-rum/openrum/releases/download/v{versions.openrum}/SHA256SUMS
-   sha256sum --ignore-missing -c SHA256SUMS && tar -xzf openrum-compose-{versions.openrum}.tar.gz
-   ./openrum-compose-{versions.openrum}/upgrade.sh --install-dir "$PWD"
+   curl -fsSL -O https://github.com/open-rum/openrum/releases/download/v{versions.openrum}/openrum-compose-{versions.openrum}.tar.gz \
+     -O https://github.com/open-rum/openrum/releases/download/v{versions.openrum}/SHA256SUMS && \
+     grep " openrum-compose-{versions.openrum}.tar.gz$" SHA256SUMS | sha256sum -c - && \
+     tar -xzf openrum-compose-{versions.openrum}.tar.gz && \
+     ./openrum-compose-{versions.openrum}/upgrade.sh --install-dir "$PWD"
    ```
 
 加 `--check` 只运行检查，不做任何改动。默认的备份是在 OpenRUM 继续运行时导出的 PostgreSQL 数据，包含用户、项目、Key、各项设置和告警规则，不包含事件数据。加 `--backup-mode full` 会先停止服务并完整备份所有数据卷。全部参数、手动升级步骤和源码构建见[生产 Docker 运维](/zh/docs/self-hosting/docker-operations/#升级)。

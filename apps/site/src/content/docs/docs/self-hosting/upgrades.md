@@ -19,12 +19,14 @@ Find how you deployed OpenRUM below and follow that section. The single-host Doc
 
    The script checks that your version can upgrade directly and that `.env.production` has every setting the new release needs. It then backs up PostgreSQL online, replaces the deployment files, changes only `OPENRUM_IMAGE` in `.env.production`, starts the new version, and checks that it is healthy and reports the new version. It stops before changing anything when a check fails.
 
-3. **Deployments from 0.3.1 or earlier** do not have `upgrade.sh` yet. Download the new release next to them once, then run its script against the deployment directory:
+3. **Deployments from 0.3.1 or earlier** do not have `upgrade.sh` yet. From the deployment directory, run this once. It downloads the new release, checks its SHA-256 checksum, unpacks it and runs its script against the deployment directory, stopping at the first step that fails:
 
    ```sh
-   curl -fsSL -O https://github.com/open-rum/openrum/releases/download/v{versions.openrum}/openrum-compose-{versions.openrum}.tar.gz -O https://github.com/open-rum/openrum/releases/download/v{versions.openrum}/SHA256SUMS
-   sha256sum --ignore-missing -c SHA256SUMS && tar -xzf openrum-compose-{versions.openrum}.tar.gz
-   ./openrum-compose-{versions.openrum}/upgrade.sh --install-dir "$PWD"
+   curl -fsSL -O https://github.com/open-rum/openrum/releases/download/v{versions.openrum}/openrum-compose-{versions.openrum}.tar.gz \
+     -O https://github.com/open-rum/openrum/releases/download/v{versions.openrum}/SHA256SUMS && \
+     grep " openrum-compose-{versions.openrum}.tar.gz$" SHA256SUMS | sha256sum -c - && \
+     tar -xzf openrum-compose-{versions.openrum}.tar.gz && \
+     ./openrum-compose-{versions.openrum}/upgrade.sh --install-dir "$PWD"
    ```
 
 Add `--check` to run only the checks. The default backup is a PostgreSQL dump taken while OpenRUM keeps running. It holds users, projects, keys, settings and alert rules, not events. Add `--backup-mode full` to stop the stack and archive every data volume first. [Production Docker operations](/docs/self-hosting/docker-operations/#upgrades) lists every option, the manual steps and source builds.

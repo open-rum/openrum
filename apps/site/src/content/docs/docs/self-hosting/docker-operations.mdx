@@ -168,12 +168,14 @@ When a new release is out, **System Settings → Instance overview** in the Cons
 ./upgrade.sh --to {versions.openrum}
 ```
 
-A deployment from 0.3.1 or earlier has no `upgrade.sh`. Download the new release into the deployment directory once and run its script:
+A deployment from 0.3.1 or earlier has no `upgrade.sh`. Run this once in the deployment directory. It downloads the new release, checks its SHA-256 checksum, unpacks it and runs its script, stopping at the first step that fails:
 
 ```sh
-curl -fsSL -O https://github.com/open-rum/openrum/releases/download/v{versions.openrum}/openrum-compose-{versions.openrum}.tar.gz -O https://github.com/open-rum/openrum/releases/download/v{versions.openrum}/SHA256SUMS
-sha256sum --ignore-missing -c SHA256SUMS && tar -xzf openrum-compose-{versions.openrum}.tar.gz
-./openrum-compose-{versions.openrum}/upgrade.sh --install-dir "$PWD"
+curl -fsSL -O https://github.com/open-rum/openrum/releases/download/v{versions.openrum}/openrum-compose-{versions.openrum}.tar.gz \
+  -O https://github.com/open-rum/openrum/releases/download/v{versions.openrum}/SHA256SUMS && \
+  grep " openrum-compose-{versions.openrum}.tar.gz$" SHA256SUMS | sha256sum -c - && \
+  tar -xzf openrum-compose-{versions.openrum}.tar.gz && \
+  ./openrum-compose-{versions.openrum}/upgrade.sh --install-dir "$PWD"
 ```
 
 <Steps>
