@@ -164,10 +164,10 @@ func (repository *EventRepository) ListSession(ctx context.Context, requested Se
 	if err != nil {
 		return SessionTimeline{}, err
 	}
-	where := `project_id=? AND session_id=? AND timestamp>=? AND timestamp<=?
+	where := `project_id=? AND session_id=? AND ` + eventTimeRangeInclusive + `
 		AND event_type IN ('page_view','custom','error','api','log','web_vital') AND NOT has(ingest_flags,'synthetic')
 		AND (event_type!='log' OR raw_expires_at>now64(3))`
-	arguments := []any{filters.ProjectID, filters.SessionID, filters.From, filters.To}
+	arguments := []any{filters.ProjectID, filters.SessionID, dateTime64Arg(filters.From), dateTime64Arg(filters.To)}
 	if len(filters.Kinds) > 0 {
 		predicates := make([]string, 0, len(filters.Kinds))
 		for _, kind := range filters.Kinds {
@@ -187,8 +187,8 @@ func (repository *EventRepository) ListSession(ctx context.Context, requested Se
 		where += " AND (" + strings.Join(predicates, " OR ") + ")"
 	}
 	if cursor != nil {
-		where += " AND (timestamp>? OR (timestamp=? AND event_id>?))"
-		arguments = append(arguments, cursor.Timestamp, cursor.Timestamp, cursor.EventID)
+		where += " AND (timestamp,event_id)>" + eventCursorParams
+		arguments = append(arguments, dateTime64Arg(cursor.Timestamp), cursor.EventID)
 	}
 	arguments = append(arguments, filters.Limit+1)
 	rows, err := repository.database.QueryContext(ctx, `SELECT event_id,timestamp,received_at,event_type,navigation_type,custom_name,
@@ -319,8 +319,9 @@ func (repository *EventRepository) sessionSummary(ctx context.Context, filters S
 		maxIf(duration_ms,event_type='api'),maxIf(metric_value,metric_name='LCP'),maxIf(metric_value,metric_name='INP'),
 		maxIf(metric_value,metric_name='CLS'),countIf(sample_rate>0 AND sample_rate<1),
 		countIf(event_type='log' AND raw_expires_at<=now64(3))
-		FROM rum_events FINAL WHERE project_id=? AND session_id=? AND timestamp>=? AND timestamp<=?
-		AND NOT has(ingest_flags,'synthetic') GROUP BY session_id`, filters.ProjectID, filters.SessionID, filters.From, filters.To).Scan(
+		FROM rum_events FINAL WHERE project_id=? AND session_id=? AND `+eventTimeRangeInclusive+`
+		AND NOT has(ingest_flags,'synthetic') GROUP BY session_id`, filters.ProjectID, filters.SessionID,
+		dateTime64Arg(filters.From), dateTime64Arg(filters.To)).Scan(
 		&summary.SessionID, &summary.VisitorID, &summary.UserID, &summary.StartedAt, &summary.EndedAt,
 		&summary.DurationSeconds, &summary.Events, &summary.PageViews, &summary.Errors, &summary.APIFailures,
 		&summary.CustomEvents, &summary.Environment, &summary.Release, &summary.Browser, &summary.OS,
@@ -403,8 +404,8 @@ func (repository *EventRepository) ListIssueEvents(ctx context.Context, filters 
 		return EventPage{}, ErrInvalidIssueFilters
 	}
 	query := `SELECT ` + eventColumns + ` FROM rum_events FINAL
-WHERE project_id=? AND event_type='error' AND fingerprint=? AND timestamp>=? AND timestamp<?`
-	arguments := []any{projectID, fingerprint, from.UTC(), to.UTC()}
+WHERE project_id=? AND event_type='error' AND fingerprint=? AND ` + eventTimeRange
+	arguments := []any{projectID, fingerprint, dateTime64Arg(from), dateTime64Arg(to)}
 	for _, filter := range []struct{ column, value string }{
 		{"environment", filters.Environment}, {"release", filters.Release}, {"route", filters.Route},
 		{"browser", filters.Browser}, {"device_type", filters.DeviceType}, {"country", filters.Country},
@@ -430,8 +431,8 @@ WHERE project_id=? AND event_type='error' AND fingerprint=? AND timestamp>=? AND
 		if newer {
 			comparison = ">"
 		}
-		query += ` AND (timestamp ` + comparison + ` ? OR (timestamp = ? AND event_id ` + comparison + ` ?))`
-		arguments = append(arguments, cursor.Timestamp, cursor.Timestamp, cursor.EventID)
+		query += " AND (timestamp,event_id)" + comparison + eventCursorParams
+		arguments = append(arguments, dateTime64Arg(cursor.Timestamp), cursor.EventID)
 	}
 	order := "DESC"
 	if ascending {
@@ -482,9 +483,9 @@ WHERE project_id=? AND event_type='error' AND fingerprint=? AND timestamp>=? AND
 func (repository *EventRepository) relatedAPIs(ctx context.Context, event EventDetail) ([]RelatedAPI, error) {
 	rows, err := repository.database.QueryContext(ctx, `SELECT event_id,timestamp,api_method,api_url_normalized,
 api_status,api_failure,duration_ms,route FROM rum_events FINAL
-WHERE project_id=? AND session_id=? AND event_type='api' AND timestamp>=? AND timestamp<=?
-ORDER BY abs(dateDiff('millisecond',timestamp,?)),timestamp LIMIT 20`, event.ProjectID, event.SessionID,
-		event.Timestamp.Add(-5*time.Minute), event.Timestamp.Add(5*time.Minute), event.Timestamp)
+WHERE project_id=? AND session_id=? AND event_type='api' AND `+eventTimeRangeInclusive+`
+ORDER BY abs(dateDiff('millisecond',timestamp,`+dateTime64Param+`)),timestamp LIMIT 20`, event.ProjectID, event.SessionID,
+		dateTime64Arg(event.Timestamp.Add(-5*time.Minute)), dateTime64Arg(event.Timestamp.Add(5*time.Minute)), dateTime64Arg(event.Timestamp))
 	if err != nil {
 		return nil, fmt.Errorf("query related APIs: %w", err)
 	}

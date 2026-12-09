@@ -41,7 +41,7 @@ It owns:
 - Sign-in, account and member management, including external providers (OIDC, LDAP, Google, GitHub, Feishu / Lark, DingTalk, WeCom)
 - Project, Release, alert, and notification-channel configuration
 - Instance settings and maintenance workflows for Instance administrators
-- Versioned `/sdk/*` Browser SDK bundle delivery
+- Serves versioned Browser SDK downloads at `/sdk/*`. Prefer bundling `@openrum/browser` with npm. For `<script>` installs, publish the matching version to your CDN or object storage, or cache `/sdk/*` at a CDN so pages can load the script during a single-host upgrade or restart. See [Browser SDK](/docs/sdk/browser/).
 - Source Map multipart upload relay (8 MiB parts) from CI / Vite plugin to private object storage
 - Every analytical query against ClickHouse
 - The **Send test Event** action (relayed to Ingest over `INGEST_BASE_URL` in split mode, or in-process in single-host mode) so API stays decoupled from Kafka availability

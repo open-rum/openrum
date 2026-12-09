@@ -12,13 +12,23 @@ Every signed-in Console user can see the running Product version in the account 
 
 ## Compatibility contract
 
-On Kubernetes, OpenRUM applies PostgreSQL and ClickHouse migrations in a Helm `pre-install,pre-upgrade` Job before rolling application pods (`OPENRUM_AUTO_MIGRATE` stays `false`). Single-host Docker Compose enables `OPENRUM_AUTO_MIGRATE=true` on `api`, so `api` applies the same idempotent PostgreSQL and ClickHouse migrations before opening HTTP traffic while `ingest`, `consumer` and `worker` wait for `api` to become healthy. Every migration in a normal release must be expand-first: additive columns/tables and readers that tolerate both N-1 and N schemas. Destructive cleanup is deferred until all N-1 pods have been retired for at least one release.
+**Single-host Docker Compose** enables `OPENRUM_AUTO_MIGRATE=true` on the unified `openrum` container by default. This process completes the PostgreSQL and ClickHouse migrations before `/health/ready` becomes ready. Define the `compose` function for your proxy mode in [Production Docker operations](/docs/self-hosting/docker-operations/), then check all three signals.
+
+1. Run `compose logs openrum` and look for `startup migrations applied` from this startup.
+2. In the `openrum` database on both PostgreSQL and ClickHouse, run `SELECT version, name FROM openrum_schema_migrations ORDER BY version DESC LIMIT 1`. Compare each result with the latest migration for that database in the target release.
+3. Send `GET /health/ready` through the deployment's HTTPS endpoint and confirm it returns `200`.
+
+**Kubernetes / Helm** deploys API, Ingest, Consumer, Worker, and Web separately. The Helm `pre-install,pre-upgrade` Job runs migrations before the application pods roll. The workloads keep `OPENRUM_AUTO_MIGRATE=false`. Check the Job logs if a migration fails.
+
+Normal releases use expand-first migrations. They add columns or tables and support readers on both N-1 and N schemas. Destructive cleanup waits until all N-1 pods have been retired for at least one release.
 
 Both the migration Job and `OPENRUM_AUTO_MIGRATE` are idempotent and serialize PostgreSQL and ClickHouse DDL under a shared PostgreSQL advisory lock. A failed migration stops the rollout before downstream workloads switch over.
 
 Application images must provide `/bin/sh`; the chart's five-second `preStop` drain delay keeps a terminating process alive while Kubernetes removes its Service endpoint. Deployments allow zero unavailable pods, add one surge pod, and require it to remain ready for five seconds before retiring an old replica. The remaining termination grace period is reserved for the Go HTTP server and Kafka producer to finish in-flight work.
 
 ## N-1 to N procedure
+
+These steps apply to Kubernetes / Helm. For single-host Compose, follow [Production Docker operations](/docs/self-hosting/docker-operations/#upgrades).
 
 1. Confirm PostgreSQL/ClickHouse backups, Kafka lag, ingest acceptance and query freshness are healthy.
 2. Read the target version's release notes for upgrade steps and behaviour changes, then render the exact production values against the published Chart: `helm template openrum oci://ghcr.io/open-rum/charts/openrum --version X.Y.Z -f values.production.yaml`.
@@ -36,7 +46,7 @@ Application images must provide `/bin/sh`; the chart's five-second `preStop` dra
 
 Some releases add new ClickHouse materialized views and rollup tables (for example, `performance_metrics_1m` and `session_metrics_1h`) so high-frequency Console pages stop scanning raw `rum_events`. Keep four operational rules in mind when upgrading an existing Instance:
 
-1. **Always finish migrations before serving the new API**: Helm enforces this via its `pre-upgrade` Job; single-host Docker Compose enables `OPENRUM_AUTO_MIGRATE=true` on `api` so `api` finishes migrations before reporting healthy and `ingest`/`consumer`/`worker` start after it. Custom deployments that leave `OPENRUM_AUTO_MIGRATE=false` must run `/app/migrate up all` before starting the new `api`.
+1. **Always finish migrations before serving the new API**: Helm runs its `pre-upgrade` Job first. In single-host Compose the unified `openrum` container finishes migrations before readiness. Verify it as described under [Compatibility contract](#compatibility-contract). Custom deployments that disable automatic migrations must run `/app/migrate up all` before starting the new application.
 2. **Materialized views capture new writes only**: ClickHouse does not retroactively populate a new rollup table from rows already stored in `rum_events` (or `rum_events_local` in `replicated` topology). Immediately after an upgrade, historical windows before the upgrade timestamp may appear empty on affected pages (such as **Performance** or **Sessions**) while newly ingested events populate normally.
 3. **Backfill in bounded time slices if you need continuous history**: Verify ClickHouse free disk headroom first (new rollups typically add 30–40% relative to retained raw events), confirm migration status, and run one-time `INSERT INTO <rollup> SELECT ... FROM rum_events WHERE timestamp >= ... AND timestamp < ...` batches (using `*_local` table names on each shard in `replicated` topology) day-by-day or hour-by-hour so a single backfill query never exceeds ClickHouse memory limits. Preserve `max(aggregate_expires_at)` in the `SELECT` so each Project's retention policy stays intact.
 4. **Restart ClickHouse when server config changes**: If the release also updates ClickHouse server settings (such as memory guardrails in `openrum-cluster.xml` or `openrum-standalone.xml`), schedule a ClickHouse restart during the maintenance window so the new limits take effect.

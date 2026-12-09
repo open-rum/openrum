@@ -147,7 +147,7 @@ func TestLogContextValidation(t *testing.T) {
 }
 
 func TestLogWindowsKeepProjectFiltersAndMillisecondPrecision(t *testing.T) {
-	at := time.Date(2026, 11, 11, 13, 21, 31, 184000000, time.UTC)
+	at := time.Date(2026, 11, 11, 21, 21, 31, 184000000, time.FixedZone("UTC+8", 8*60*60))
 	f := LogFilters{ProjectID: uuid.New(), From: at.Add(-time.Hour), To: at.Add(time.Hour), Environment: "production", Query: `session_id:"` + uuid.NewString() + `"`}
 	pivot := &eventCursor{Timestamp: at, EventID: uuid.New()}
 	statement, args := logWindowQuery(f, logWindow{pivot: pivot, comparison: ">=", ascending: true, limit: 25})
@@ -155,6 +155,10 @@ func TestLogWindowsKeepProjectFiltersAndMillisecondPrecision(t *testing.T) {
 		if !strings.Contains(statement, fragment) {
 			t.Fatalf("missing %s in %s", fragment, statement)
 		}
+	}
+	if !strings.Contains(statement, "timestamp>=toDateTime64(?,3,'UTC') AND timestamp<toDateTime64(?,3,'UTC')") ||
+		args[1] != "2026-11-11 12:21:31.184" || args[2] != "2026-11-11 14:21:31.184" {
+		t.Fatalf("time range lost millisecond precision: %s %v", statement, args)
 	}
 	if args[len(args)-3] != "2026-11-11 13:21:31.184" || args[len(args)-2] != pivot.EventID || args[len(args)-1] != 26 {
 		t.Fatalf("boundary %v", args)

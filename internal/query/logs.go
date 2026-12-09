@@ -156,8 +156,8 @@ func logSearch(input string) (string, []any, error) {
 }
 
 func logWhere(f LogFilters) (string, []any) {
-	where := "project_id=? AND event_type='log' AND timestamp>=? AND timestamp<? AND raw_expires_at>now64(3) AND NOT has(ingest_flags,'synthetic')"
-	args := []any{f.ProjectID, f.From, f.To}
+	where := "project_id=? AND event_type='log' AND " + eventTimeRange + " AND raw_expires_at>now64(3) AND NOT has(ingest_flags,'synthetic')"
+	args := []any{f.ProjectID, dateTime64Arg(f.From), dateTime64Arg(f.To)}
 	for _, pair := range [][2]string{{"environment", f.Environment}, {"release", f.Release}, {"route", f.Route}, {"browser", f.Browser}, {"device_type", f.DeviceType}, {"country", f.Country}, {"log_level", f.Level}} {
 		if pair[1] != "" {
 			where += " AND " + pair[0] + "=?"
@@ -255,9 +255,8 @@ type logWindow struct {
 func logWindowQuery(f LogFilters, window logWindow) (string, []any) {
 	where, args := logWhere(f)
 	if window.pivot != nil {
-		// Binding time.Time can lose milliseconds in ClickHouse's SQL driver.
-		where += " AND (timestamp,event_id)" + window.comparison + "(toDateTime64(?,3,'UTC'),?)"
-		args = append(args, window.pivot.Timestamp.UTC().Format("2006-01-02 15:04:05.000"), window.pivot.EventID)
+		where += " AND (timestamp,event_id)" + window.comparison + eventCursorParams
+		args = append(args, dateTime64Arg(window.pivot.Timestamp), window.pivot.EventID)
 	}
 	order := "DESC"
 	if window.ascending {

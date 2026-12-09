@@ -12,6 +12,8 @@ Vitals。
 
 ## 安装
 
+首选通过 npm 安装 `@openrum/browser` 并随应用打包。这样单机 OpenRUM 升级或重启时，业务页面仍能从自己的静态资源加载 SDK。
+
 <Tabs syncKey="pkg">
   <TabItem label="pnpm">
 
@@ -36,12 +38,19 @@ yarn add @openrum/browser
   </TabItem>
   <TabItem label="CDN 脚本">
 
-异步加载（推荐）不会阻塞 HTML 解析。把[预加载片段](#预加载片段)粘贴到 `<head>` 中、所有其他脚本之前，
-再用 `async` 加载 SDK：
+没有构建工具时，从自己的实例下载匹配版本的脚本。将示例中的 `rum.example.com` 替换为实例域名。
 
-```html title="index.html"
-<script>"use strict";(()=>{(r=>{if(r.OpenRUM)return;let n=[],t={v:1,q:n,logger:{}},o=e=>(...a)=>{n.push([e,a,Date.now()])};for(let e of["init","captureEvent","setUser","setTag","setRoute","addBreadcrumb","close"])t[e]=o(e);for(let e of["trace","debug","info","warn","error","fatal"])t.logger[e]=o("logger."+e);t.e=e=>{r.OpenRUM===t&&n.push([e.type,[e],Date.now()])},r.addEventListener("error",t.e,!0),r.addEventListener("unhandledrejection",t.e),r.OpenRUM=t})(window);})();</script>
-<script async src="https://rum.example.com/sdk/browser/{versions.browser}/openrum.min.js"></script>
+```sh
+curl -fSLo openrum.min.js \
+  https://rum.example.com/sdk/browser/{versions.browser}/openrum.min.js
+```
+
+将文件上传到自己的 CDN 或对象存储，以 `/sdk/browser/{versions.browser}/openrum.min.js` 作为公开路径，并保留已上线的旧版本。下例的 `cdn.example.com` 换为静态资源域名，`dsn` 继续指向项目的 OpenRUM 接收地址。
+
+同步加载的示例只需两个脚本标签，适用于 `0.2.0`，下载期间会阻塞 HTML 解析。
+
+```html
+<script src="https://cdn.example.com/sdk/browser/{versions.browser}/openrum.min.js"></script>
 <script>
   OpenRUM.init({
     dsn: "https://YOUR_PUBLIC_DSN@rum.example.com/ingest/v1/envelope",
@@ -50,10 +59,11 @@ yarn add @openrum/browser
 </script>
 ```
 
-同步加载在下载期间会阻塞 HTML 解析，不需要预加载片段：
+使用支持[预加载片段](#预加载片段)的较新版本时，可将片段放在 `<head>` 的其他脚本之前，再用 `async` 加载所托管的对应版本。
 
-```html
-<script src="https://rum.example.com/sdk/browser/{versions.browser}/openrum.min.js"></script>
+```html title="index.html"
+<script>"use strict";(()=>{(r=>{if(r.OpenRUM)return;let n=[],t={v:1,q:n,logger:{}},o=e=>(...a)=>{n.push([e,a,Date.now()])};for(let e of["init","captureEvent","setUser","setTag","setRoute","addBreadcrumb","close"])t[e]=o(e);for(let e of["trace","debug","info","warn","error","fatal"])t.logger[e]=o("logger."+e);t.e=e=>{r.OpenRUM===t&&n.push([e.type,[e],Date.now()])},r.addEventListener("error",t.e,!0),r.addEventListener("unhandledrejection",t.e),r.OpenRUM=t})(window);})();</script>
+<script async src="https://cdn.example.com/sdk/browser/YOUR_SDK_VERSION/openrum.min.js"></script>
 <script>
   OpenRUM.init({
     dsn: "https://YOUR_PUBLIC_DSN@rum.example.com/ingest/v1/envelope",
@@ -65,16 +75,8 @@ yarn add @openrum/browser
   </TabItem>
 </Tabs>
 
-<Aside type="note" title="npm 接入与自托管 <script> 接入的区别">
-  - **通过 npm 打包（`@openrum/browser`）：** SDK 随业务前端一起构建分发，**完全不需要**后端的
-    `/sdk/*` 路由；运行时仅访问 `/ingest/*`（以及可选的远程采样接口 `/api/v1/sdk/config`）。
-  - **自托管 `<script>` 直引：** `/sdk/browser/{versions.browser}/openrum.min.js` 由 OpenRUM 服务端直接静态托管
-    （不依赖第三方公网 CDN），仅用于无构建工具的传统项目、静态页、内网或离线自托管环境。请把
-    `rum.example.com` 换成你的实例域名，升级时同步更新 URL 中的版本号。
-  - **生产环境 CDN 加速建议：** `/sdk/*` 带版本号且内容不可变，服务端返回
-    `Cache-Control: public, max-age=31536000, immutable`。高流量生产业务如采用自托管 `<script>`
-    方式，建议在 `/sdk/*` 前开启 CDN 加速与边缘长缓存，避免大量 JS 下载请求直接打到源站。详见
-    [前置已有反向代理](/zh/docs/self-hosting/reverse-proxy/)。
+<Aside type="note" title="在 /sdk/* 前使用 CDN">
+  如果选择以 OpenRUM 为脚本源站，请让 CDN 缓存 `/sdk/*` 并在维护前预热用到的版本。版本化脚本返回 `Cache-Control: public, max-age=31536000, immutable`；缓存未命中仍需回源。npm 打包的应用无需请求 `/sdk/*`。两种安装方式都将事件发到 `/ingest/*`，启用远程采样时还会请求 `/api/v1/sdk/config`。见[前置已有反向代理](/zh/docs/self-hosting/reverse-proxy/)。
 </Aside>
 
 ### 预加载片段

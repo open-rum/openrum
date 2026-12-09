@@ -12,13 +12,13 @@ import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
 - [ ] **`PUBLIC_BASE_URL` 使用 `https://`**，与运维人员浏览器访问的域名完全一致，且已启用 `APP_ENV=production`。
 - [ ] **TLS 证书与自动续期已验证**（Caddy、Kubernetes Ingress 或外层代理均可；使用 Cloudflare 时设为 **Full (strict)**，切勿使用 **Flexible**）。
-- [ ] **四条入口前缀在公网域名上均可达**：`/`（Console）、`/api/*`、`/sdk/*`（带版本 SDK 脚本，仅自托管 `<script>` 标签直引需要；npm 打包 `@openrum/browser` 不访问 `/sdk/*`）和 `/ingest/*`（单机 Docker 由 `openrum:8080` 统一提供，Kubernetes 分别路由到 `web`、`api` 与 `ingest`）。
-- [ ] **若使用自托管 `<script>` 标签接入，已在 `/sdk/*` 前开启 CDN 边缘缓存：** `/sdk/*` 返回 `Cache-Control: public, max-age=31536000, immutable`，高流量站点建议开启边缘长缓存避免 JS 下载直打源站；`/api/*` 与 `/ingest/*` 必须绕过缓存。
+- [ ] **公网入口路由正确。** 检查 `/`（控制台）、`/api/*` 和 `/ingest/*`。单机 Docker 由 `openrum:8080` 处理这三条路由，Kubernetes 分别转发至 `web`、`api` 和 `ingest`。如果 CDN 从 OpenRUM 拉取 SDK，也要检查 `/sdk/*` 是否转发到单机的 `openrum` 或 Kubernetes 的 `api`。
+- [ ] **业务页面能在 OpenRUM 重启或升级时加载 SDK。** 首选通过 npm 打包 `@openrum/browser`。采用 `<script>` 时，将对应版本上传至自己的 CDN 或对象存储，或在 `/sdk/*` 前使用 CDN 并验证该版本已缓存。`/api/*` 与 `/ingest/*` 始终绕过缓存。
 - [ ] **`/api/*` 代理请求体上限不低于 `16m`**（如 Nginx `client_max_body_size 16m`、Caddy `max_size 16MB`），读写超时不少于 `120s`，确保 8 MiB Source Map 分片上传正常。详见[前置已有反向代理](/zh/docs/self-hosting/reverse-proxy/)。
 
 ## 2. 密钥与访问控制
 
-- [ ] **部署完成后立即在 `/setup` 创建了首个 Instance Owner**，初始化入口已永久关闭（`POST /api/v1/setup/bootstrap` 返回 `409 ALREADY_INITIALIZED`）。
+- [ ] **部署完成后立即在 `/setup` 创建了首个 Instance Owner**，重复提交 `POST /api/v1/setup/bootstrap` 返回 `409 ALREADY_INITIALIZED`。`GET /setup` 仍会返回 `200` 并加载控制台页面。
 - [ ] **`OPENRUM_MASTER_KEY`（32 字节随机值的 base64）已异机加密备份**，与 PostgreSQL 备份分离保存（只要配置了该主密钥，控制台托管加密凭据即自动启用）。
 - [ ] **数据库与对象存储均使用高强度独立密码**（不含 `.env.example` 或示例值），对象存储为私有 Bucket 且仅授予最小权限（禁止公网 ACL）。
 - [ ] **开放注册保持关闭**，除非明确在可信内网需要自助注册；如需邮件邀请或自助重置密码，已在 **系统设置 → 邮件服务** 中配置并测试 SMTP。

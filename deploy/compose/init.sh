@@ -265,6 +265,7 @@ trap 'rm -f "$TMP_FILE"' EXIT INT TERM
   printf '# Back it up offline in encrypted form: POSTGRES_PASSWORD, CLICKHOUSE_PASSWORD,\n'
   printf '# and OPENRUM_MASTER_KEY are not stored in PostgreSQL.\n\n'
   printf 'OPENRUM_DOMAIN=%s\n' "$DOMAIN"
+  printf 'OPENRUM_PROXY=%s\n' "$PROXY"
   printf 'OPENRUM_IMAGE=%s\n' "$IMAGE"
   printf 'POSTGRES_PASSWORD=%s\n' "$POSTGRES_PASSWORD"
   printf 'CLICKHOUSE_PASSWORD=%s\n' "$CLICKHOUSE_PASSWORD"
