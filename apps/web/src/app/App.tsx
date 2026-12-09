@@ -3,7 +3,6 @@ import {
   ChartPieSlice,
   Gauge,
   ListBullets,
-  PlugsConnected,
   Pulse,
   SidebarSimple,
   SquaresFour,
@@ -20,7 +19,7 @@ import {
   useState,
   type ReactElement,
 } from "react";
-import { LogsIcon, ChartColumnIcon } from "lucide-react";
+import { LogsIcon, ChartColumnIcon, PlugZapIcon } from "lucide-react";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate, useParams, useRouterState } from "@tanstack/react-router";
 import { AccountMenu } from "@/components/account/AccountMenu";
@@ -140,7 +139,7 @@ const primaryNavigation = [
   ],
   [
     { label: "告警", icon: Bell, to: "/projects/$projectId/alerts" },
-    { label: "集成", icon: PlugsConnected, to: "/projects/$projectId/integrations" },
+    { label: "集成", icon: PlugZapIcon, to: "/projects/$projectId/integrations" },
   ],
 ] as const;
 
