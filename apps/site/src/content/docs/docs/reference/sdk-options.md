@@ -25,6 +25,8 @@ Generated from `packages/browser-sdk/src/client.ts`; do not edit by hand. Pass t
 | `enableLogs` | `boolean` | ignored | Compatibility-only; logger calls and captureConsole are independently explicit. |
 | `captureConsole` | `ConsoleLogLevel[]` | unset | Opt-in console methods: debug, log, info, warn, error. |
 | `beforeSendLog` | `(log: LogInput) => LogInput \| null` | unset | Transforms a log or returns null to drop it; final privacy scrubbing still applies. |
+| `beforeSend` | `(event: EventV1, hint: EventHint) => EventV1 \| null` | unset | Changes any Event or returns null to drop it, before error repeats, sampling and limits. See [Browser SDK](/docs/sdk/browser/#change-or-drop-events-before-sending). |
+| `debug` | `boolean` | `false` | Warns in the console when `beforeSend` throws or returns something invalid. |
 | `flushIntervalMs` | `number` | `5000` | Also flushed when the page is hidden, on `pagehide` and on reconnect. See [Delivery](/docs/sdk/browser/#delivery). |
 | `beaconEndpoint` | `string` | ignored | Deprecated and ignored; `init()` logs a warning. Page-exit data uses fetch keepalive to the DSN endpoint. |
 | `configEndpoint` | `string \| false` | DSN origin | Remote sampling from `/api/v1/sdk/config`. `false` disables it. |

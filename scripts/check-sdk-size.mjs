@@ -60,6 +60,41 @@ for (const method of ["init", "captureEvent", "setUser", "setTag", "addBreadcrum
   }
 }
 
+// The loader snippet is inlined in <head>, so its budget is on minified bytes, and
+// the docs must carry exactly what the build produces.
+const loaderSource = readFileSync(config.loaderArtifact, "utf8").trim();
+const loaderBytes = Buffer.byteLength(loaderSource);
+if (loaderBytes > config.loaderMaxBytes) {
+  throw new Error(
+    `${config.loaderArtifact} is ${loaderBytes} bytes; budget is ${config.loaderMaxBytes} bytes`,
+  );
+}
+console.log(
+  `${config.loaderArtifact} size: ${loaderBytes}/${config.loaderMaxBytes} bytes, gzip ${gzipSync(loaderSource, { level: 9 }).byteLength} bytes`,
+);
+for (const page of config.loaderDocs ?? []) {
+  if (!readFileSync(page, "utf8").includes(loaderSource)) {
+    throw new Error(`${page} does not contain the current ${config.loaderArtifact}`);
+  }
+}
+
+// The snippet queues a call, and the bundle loaded after it takes over and stops listening.
+const listeners = new Set();
+const loaderWindow = {
+  addEventListener: (type, listener) => listeners.add(`${type}:${typeof listener}`),
+  removeEventListener: (type, listener) => listeners.delete(`${type}:${typeof listener}`),
+};
+loaderWindow.window = loaderWindow;
+runInNewContext(loaderSource, loaderWindow);
+loaderWindow.OpenRUM.setTag("probe", "1");
+if (loaderWindow.OpenRUM.q?.length !== 1 || listeners.size !== 2) {
+  throw new Error(`${config.loaderArtifact} does not queue calls and listen for errors`);
+}
+runInNewContext(iifeSource, loaderWindow);
+if (typeof loaderWindow.OpenRUM.getClient !== "function" || listeners.size !== 0) {
+  throw new Error(`${config.iifeArtifact} does not take over from the loader snippet`);
+}
+
 const packageVersion = JSON.parse(
   readFileSync("packages/browser-sdk/package.json", "utf8"),
 ).version;

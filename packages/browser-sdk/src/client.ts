@@ -73,6 +73,10 @@ export interface ClientOptions {
   captureConsole?: ConsoleLogLevel[];
   /** Return null to drop a log. Called before the final privacy scrub. */
   beforeSendLog?: (log: LogInput) => LogInput | null;
+  /** Changes any event before it is queued, or returns null to drop it. Synchronous. */
+  beforeSend?: (event: EventV1, hint: EventHint) => EventV1 | null;
+  /** Warns in the console when a callback such as beforeSend throws. Defaults to false. */
+  debug?: boolean;
   flushIntervalMs?: number;
   /**
    * @deprecated Ignored. Page-exit data is sent with `fetch` keepalive to the DSN endpoint,
@@ -100,6 +104,17 @@ export interface ErrorCaptureInput {
   handled: boolean;
   /** Sent with this error only, after the Session's own breadcrumbs. */
   breadcrumb?: BreadcrumbInput;
+}
+
+/** What beforeSend receives besides the event. */
+export interface EventHint {
+  /** The thrown value behind an error event, when there was one. */
+  readonly originalException?: unknown;
+  /**
+   * The Session, page and user the event is sent with. Read-only: changing it
+   * changes nothing. Read it only when needed; it is resolved on first access.
+   */
+  readonly context: EventContext;
 }
 
 export interface CapturedEvent {
@@ -146,6 +161,8 @@ export class OpenRUMClient {
     filteredEvents: 0,
     repeatedErrors: 0,
     throttledErrors: 0,
+    beforeSendDropped: 0,
+    beforeSendErrors: 0,
   };
   readonly #context: ContextManager;
   readonly #sink?: EventSink;
@@ -166,6 +183,7 @@ export class OpenRUMClient {
   readonly #claimedErrors = new WeakSet<object>();
   #state: "running" | "closing" | "closed" = "running";
   #capturingLog = false;
+  #replayAt: string | undefined;
   readonly logger = createLogger((log) => this.capture({ type: "log", ...log }));
 
   constructor(options: ClientOptions, dependencies: ClientDependencies = {}) {
@@ -218,6 +236,25 @@ export class OpenRUMClient {
         () => integration.setup(this),
       );
       if (teardown) this.#teardowns.push(teardown);
+    }
+  }
+
+  #now(): string {
+    return this.#replayAt ?? this.#nowISO();
+  }
+
+  /**
+   * Runs `operation` with its events and breadcrumbs stamped at `timestamp`.
+   * Used to replay calls the loader snippet queued before the SDK arrived.
+   * @internal
+   */
+  replayAt(timestamp: string, operation: () => void): void {
+    const previous = this.#replayAt;
+    this.#replayAt = timestamp;
+    try {
+      runSafely(this.#diagnostics, undefined, operation);
+    } finally {
+      this.#replayAt = previous;
     }
   }
 
@@ -281,7 +318,7 @@ export class OpenRUMClient {
 
   addBreadcrumb(input: BreadcrumbInput): void {
     runSafely(this.#diagnostics, undefined, () => {
-      const breadcrumb = sanitizeBreadcrumb(this.#diagnostics, input, this.#nowISO());
+      const breadcrumb = sanitizeBreadcrumb(this.#diagnostics, input, this.#now());
       if (!breadcrumb) return;
       this.#breadcrumbs.push(breadcrumb);
       if (this.#breadcrumbs.length > 50) this.#breadcrumbs.shift();
@@ -308,21 +345,31 @@ export class OpenRUMClient {
     runSafely(this.#diagnostics, undefined, () => {
       if (!this.claimError(error)) return;
       const breadcrumb =
-        input.breadcrumb && sanitizeBreadcrumb(this.#diagnostics, input.breadcrumb, this.#nowISO());
+        input.breadcrumb && sanitizeBreadcrumb(this.#diagnostics, input.breadcrumb, this.#now());
       const breadcrumbs = [...this.#breadcrumbs, ...(breadcrumb ? [breadcrumb] : [])].slice(-50);
-      this.capture({
-        type: "error",
-        error: {
-          ...describeError(error),
-          handled: input.handled,
-          mechanism: input.mechanism.slice(0, 64),
+      this.capture(
+        {
+          type: "error",
+          error: {
+            ...describeError(error),
+            handled: input.handled,
+            mechanism: input.mechanism.slice(0, 64),
+          },
+          ...(breadcrumbs.length
+            ? { breadcrumbs: breadcrumbs.map((crumb) => ({ ...crumb })) }
+            : {}),
         },
-        ...(breadcrumbs.length ? { breadcrumbs: breadcrumbs.map((crumb) => ({ ...crumb })) } : {}),
-      });
+        { originalException: error },
+      );
     });
   }
 
-  capture(event: EventInput): void {
+  /**
+   * Sends one event through the pipeline: privacy scrubbing (done by the
+   * integration or, for logs, here), beforeSendLog, beforeSend, repeat
+   * folding, sampling, project filters, the error budget, then the queue.
+   */
+  capture(event: EventInput, hint: { originalException?: unknown } = {}): void {
     const isLog = event.type === "log";
     if (isLog && this.#capturingLog) return;
     if (isLog) this.#capturingLog = true;
@@ -343,25 +390,47 @@ export class OpenRUMClient {
           this.#diagnostics.droppedEvents += 1;
           return;
         }
+        let context: EventContext | undefined;
+        const snapshot = () => (context ??= this.#context.snapshot());
+        let complete = {
+          ...event,
+          ...(event.type === "error" && !("breadcrumbs" in event) && this.#breadcrumbs.length
+            ? { breadcrumbs: this.#breadcrumbs.map((breadcrumb) => ({ ...breadcrumb })) }
+            : {}),
+          event_id: event.event_id ?? this.#randomUUID(),
+          timestamp: event.timestamp ?? this.#now(),
+        } as EventV1;
+        // beforeSend sees every event the application could have sent, before
+        // repeats are folded or the error budget is charged: an error it drops
+        // costs no budget, and one it rewrites is folded by its new message.
+        if (this.options.beforeSend) {
+          const changed = this.#beforeSend(complete, hint.originalException, snapshot);
+          if (!changed) {
+            this.#diagnostics.beforeSendDropped += 1;
+            return;
+          }
+          complete = changed;
+        }
         // Repeats are counted before the context snapshot, which writes session
         // storage: an error storm must stay cheap on the main thread.
-        const key = event.type === "error" ? errorKey(event) : "";
-        if (key && this.#errors.repeat(key, event.timestamp ?? this.#nowISO())) {
+        const key = complete.type === "error" ? errorKey(complete) : "";
+        if (key && this.#errors.repeat(key, complete.timestamp)) {
           this.#diagnostics.repeatedErrors += 1;
           return;
         }
-        const context = this.#context.snapshot();
-        if (context.session_id !== this.#fractionOf) {
-          this.#fractionOf = context.session_id;
-          this.#fraction = deterministicFraction(context.session_id);
+        snapshot();
+        const resolved = context as EventContext;
+        if (resolved.session_id !== this.#fractionOf) {
+          this.#fractionOf = resolved.session_id;
+          this.#fraction = deterministicFraction(resolved.session_id);
         }
-        if (!shouldSample(this.#fraction, event.type, this.#sampling)) {
+        if (!shouldSample(this.#fraction, complete.type, this.#sampling)) {
           this.#diagnostics.droppedEvents += 1;
           return;
         }
         // Skipping an upload the consumer would discard anyway. The consumer
         // still applies the full rule set, so this only saves bandwidth.
-        if (this.#filters?.shouldDrop(event as EventV1, context)) {
+        if (this.#filters?.shouldDrop(complete, resolved)) {
           this.#diagnostics.filteredEvents += 1;
           return;
         }
@@ -369,26 +438,75 @@ export class OpenRUMClient {
           this.#diagnostics.throttledErrors += 1;
           return;
         }
-        const complete = {
-          ...event,
-          ...(event.type === "error" && !("breadcrumbs" in event) && this.#breadcrumbs.length
-            ? { breadcrumbs: this.#breadcrumbs.map((breadcrumb) => ({ ...breadcrumb })) }
-            : {}),
-          event_id: event.event_id ?? this.#randomUUID(),
-          timestamp: event.timestamp ?? this.#nowISO(),
-          sample_rate: sampleRateFor(event.type, this.#sampling),
+        complete = {
+          ...complete,
+          sample_rate: sampleRateFor(complete.type, this.#sampling),
           ...(key &&
           this.#eventFields.has("session_sampled") &&
           !sessionSampled(this.#fraction, this.#sampling)
             ? { session_sampled: false }
             : {}),
         } as EventV1;
-        const captured = { context, event: complete, priority: eventPriority(event.type) };
+        const captured = {
+          context: resolved,
+          event: complete,
+          priority: eventPriority(complete.type),
+        };
         this.#sink.add(captured);
         if (key) this.#errors.track(key, captured);
       });
     } finally {
       if (isLog) this.#capturingLog = false;
+    }
+  }
+
+  /**
+   * Runs beforeSend on a copy, so a callback that throws halfway leaves the
+   * original intact. Null drops the event; anything that is not an event of
+   * the same type keeps the original.
+   */
+  #beforeSend(
+    event: EventV1,
+    originalException: unknown,
+    context: () => EventContext,
+  ): EventV1 | null {
+    const beforeSend = this.options.beforeSend as NonNullable<ClientOptions["beforeSend"]>;
+    let result: EventV1 | null;
+    try {
+      const hint: EventHint = {
+        ...(originalException === undefined ? {} : { originalException }),
+        get context() {
+          return context();
+        },
+      };
+      result = beforeSend(structuredClone(event), hint);
+    } catch (error) {
+      this.#diagnostics.beforeSendErrors += 1;
+      this.#warn("beforeSend threw; the event is sent unchanged.", error);
+      return event;
+    }
+    if (result === null) return null;
+    if (!result || typeof result !== "object" || result.type !== event.type) {
+      this.#diagnostics.beforeSendErrors += 1;
+      this.#warn(
+        "beforeSend must return an event of the same type or null; the event is sent unchanged.",
+        result,
+      );
+      return event;
+    }
+    return {
+      ...result,
+      event_id: typeof result.event_id === "string" ? result.event_id : event.event_id,
+      timestamp: typeof result.timestamp === "string" ? result.timestamp : event.timestamp,
+    };
+  }
+
+  #warn(message: string, detail: unknown): void {
+    if (!this.options.debug || typeof console === "undefined") return;
+    try {
+      console.warn(`[OpenRUM] ${message}`, detail);
+    } catch {
+      // A console replaced by the page must not break capture.
     }
   }
 

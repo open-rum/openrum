@@ -572,6 +572,11 @@ const sdkOptionNotes = {
     "unset",
     "Transforms a log or returns null to drop it; final privacy scrubbing still applies.",
   ],
+  beforeSend: [
+    "unset",
+    "Changes any Event or returns null to drop it, before error repeats, sampling and limits. See [Browser SDK](/docs/sdk/browser/#change-or-drop-events-before-sending).",
+  ],
+  debug: ["`false`", "Warns in the console when `beforeSend` throws or returns something invalid."],
   flushIntervalMs: [
     `\`${flushDefaultMs}\``,
     "Also flushed when the page is hidden, on `pagehide` and on reconnect. See [Delivery](/docs/sdk/browser/#delivery).",

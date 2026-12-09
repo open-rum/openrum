@@ -12,6 +12,10 @@ export interface Diagnostics {
   repeatedErrors: number;
   /** Errors dropped because the minute's error budget was spent. */
   throttledErrors: number;
+  /** Events beforeSend returned null for. */
+  beforeSendDropped: number;
+  /** Times beforeSend threw or returned something that is not an event; the event was sent unchanged. */
+  beforeSendErrors: number;
 }
 
 export function runSafely<T>(diagnostics: Diagnostics, fallback: T, operation: () => T): T {

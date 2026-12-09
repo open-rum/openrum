@@ -10,7 +10,7 @@ export interface ErrorRuntime {
   removeEventListener(type: string, listener: EventListener, options?: EventListenerOptions): void;
 }
 
-interface ErrorLikeEvent extends Event {
+export interface ErrorLikeEvent extends Event {
   error?: unknown;
   message?: string;
   filename?: string;
@@ -19,7 +19,7 @@ interface ErrorLikeEvent extends Event {
   target: EventTarget | null;
 }
 
-interface RejectionLikeEvent extends Event {
+export interface RejectionLikeEvent extends Event {
   reason?: unknown;
 }
 
@@ -54,7 +54,8 @@ export function errorIntegration(
   };
 }
 
-function captureWindowError(client: OpenRUMClient, event: ErrorLikeEvent): void {
+/** Reports a window `error` event; the loader replay calls it for errors it held. */
+export function captureWindowError(client: OpenRUMClient, event: ErrorLikeEvent): void {
   try {
     if (!client.claimError(event.error)) return;
     const details = readError(event.error);
@@ -63,35 +64,42 @@ function captureWindowError(client: OpenRUMClient, event: ErrorLikeEvent): void 
     const location = event.filename
       ? ` (${safeResourceURL(event.filename)}:${event.lineno ?? 0}:${event.colno ?? 0})`
       : "";
-    client.capture({
-      type: "error",
-      error: {
-        name: bounded(details?.name || (resource ? "ResourceError" : "Error"), MAX_NAME),
-        message: bounded(message + location, MAX_MESSAGE),
-        ...(details?.stack ? { stack: bounded(details.stack, MAX_STACK) } : {}),
-        handled: false,
-        mechanism: resource ? "resource" : "window.onerror",
+    client.capture(
+      {
+        type: "error",
+        error: {
+          name: bounded(details?.name || (resource ? "ResourceError" : "Error"), MAX_NAME),
+          message: bounded(message + location, MAX_MESSAGE),
+          ...(details?.stack ? { stack: bounded(details.stack, MAX_STACK) } : {}),
+          handled: false,
+          mechanism: resource ? "resource" : "window.onerror",
+        },
       },
-    });
+      { originalException: event.error },
+    );
   } catch {
     // Never interfere with the browser's own error dispatch.
   }
 }
 
-function captureRejection(client: OpenRUMClient, event: RejectionLikeEvent): void {
+/** Reports an `unhandledrejection` event; the loader replay calls it for ones it held. */
+export function captureRejection(client: OpenRUMClient, event: RejectionLikeEvent): void {
   try {
     if (!client.claimError(event.reason)) return;
     const details = readError(event.reason);
-    client.capture({
-      type: "error",
-      error: {
-        name: bounded(details?.name || "UnhandledRejection", MAX_NAME),
-        message: bounded(details?.message || stringifyReason(event.reason), MAX_MESSAGE),
-        ...(details?.stack ? { stack: bounded(details.stack, MAX_STACK) } : {}),
-        handled: false,
-        mechanism: "unhandledrejection",
+    client.capture(
+      {
+        type: "error",
+        error: {
+          name: bounded(details?.name || "UnhandledRejection", MAX_NAME),
+          message: bounded(details?.message || stringifyReason(event.reason), MAX_MESSAGE),
+          ...(details?.stack ? { stack: bounded(details.stack, MAX_STACK) } : {}),
+          handled: false,
+          mechanism: "unhandledrejection",
+        },
       },
-    });
+      { originalException: event.reason },
+    );
   } catch {
     // Rejection reasons may be proxies with throwing property getters.
   }
