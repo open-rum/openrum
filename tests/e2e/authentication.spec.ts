@@ -77,7 +77,7 @@ test("pending users only see status and sign-out", async ({ page }) => {
   );
   await page.goto("/awaiting-access?returnTo=%2Fprojects%2Fexample");
   await expect(page.getByRole("heading", { name: "等待组织授权" })).toBeVisible();
-  await expect(page.getByText(/new@example.test/)).toBeVisible();
+  await expect(page.getByText(/等待实例管理员批准/)).toBeVisible();
   await expect(page.getByRole("button", { name: "退出登录" })).toBeVisible();
   await expect(page.getByRole("link", { name: "创建组织" })).toHaveCount(0);
 });
