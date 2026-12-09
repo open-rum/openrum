@@ -173,16 +173,16 @@ A deployment from 0.3.1 or earlier has no `upgrade.sh`. Run this once in the dep
 ```sh
 curl -fsSL -O https://github.com/open-rum/openrum/releases/download/v{versions.openrum}/openrum-compose-{versions.openrum}.tar.gz \
   -O https://github.com/open-rum/openrum/releases/download/v{versions.openrum}/SHA256SUMS && \
-  grep " openrum-compose-{versions.openrum}.tar.gz$" SHA256SUMS | sha256sum -c - && \
+  awk '$2 == "openrum-compose-{versions.openrum}.tar.gz"' SHA256SUMS | sha256sum -c - && \
   tar -xzf openrum-compose-{versions.openrum}.tar.gz && \
   ./openrum-compose-{versions.openrum}/upgrade.sh --install-dir "$PWD"
 ```
 
 <Steps>
 
-1. **Checks.** The script downloads the release and verifies its checksum. It reads the Compose files of the running stack, your overrides included, and checks the following. Your version can upgrade to the target directly. `.env.production` has every setting the new release requires and still has `OPENRUM_MASTER_KEY` when the running instance uses one. You have not edited the bundled files since the last upgrade. Kafka keeps its log on the data volume. It also pulls the new images while OpenRUM keeps running. A failed check stops the script before any change.
+1. **Checks.** The script downloads the release and verifies its checksum. It reads the Compose files of the running stack, your overrides included, and checks the following. Your version can upgrade to the target directly. `.env.production` has every setting the new release requires and still has `OPENRUM_MASTER_KEY` when the running instance uses one. You have not edited the bundled files since the last upgrade. Kafka keeps its log on the data volume and reports offsets for every partition. A failed check stops the script before any change.
 
-2. **Plan and confirmation.** It shows the versions, image, Compose files, backup location and backup mode, files to replace and containers to recreate, then asks for confirmation. Pass `--yes` to skip the question.
+2. **Plan and confirmation.** It shows the versions, image, Compose files, backup location and backup mode, files to replace and containers to recreate, then asks for confirmation. Pass `--yes` to skip the question. After you confirm, it pulls the new images while OpenRUM keeps running.
 
 3. **Backup.** By default (`--backup-mode control-plane`) it dumps PostgreSQL with `pg_dump` while OpenRUM keeps running, into `backups/pre-upgrade-<from>-to-<to>-<time>/` with `MANIFEST` and `SHA256SUMS`. `--backup-mode full` instead stops the stack and archives every data volume with the bundle's `backup-production.sh`. The upgrade stops if the backup fails.
 
@@ -194,7 +194,7 @@ curl -fsSL -O https://github.com/open-rum/openrum/releases/download/v{versions.o
 
 | Option | Effect |
 | --- | --- |
-| `--check` | Run every check, pull the images, show the plan, and change nothing. |
+| `--check` | Run every check and show the plan. It pulls no images and changes nothing. |
 | `--yes` | Do not ask for confirmation. |
 | `--backup-mode full` | Stop the stack and archive every data volume instead of the online PostgreSQL dump. |
 | `--backup-dir /abs/path` | Write the backup to this new directory. |
@@ -202,9 +202,10 @@ curl -fsSL -O https://github.com/open-rum/openrum/releases/download/v{versions.o
 | `--wait-timeout 900` | Seconds allowed for containers to become healthy, migrations included. |
 | `--ingress-paused` | Confirm incoming writes are paused when Kafka keeps its log outside the data volume (releases before the persistence fix). The script then waits for zero consumer lag. |
 | `--overwrite-modified` | Replace bundled files you edited, after you moved the changes into an override file. The edited copies stay under `.upgrade/<version>/prev/`. |
-| `--rollback` | Restore the files and `.env.production` from before the last upgrade and print the commands that restore its backup. |
+| `--rollback` | Verify the pre-upgrade backup, restore the files and `.env.production` from before the last upgrade, and print the commands that restore the backup. Add `--check` to only verify and print. |
+| `--project <name>` | Compose project for the `--rollback` commands when it cannot be detected. |
 
-**If the upgrade fails.** Before the files change, nothing is changed and OpenRUM keeps running. If the new version does not start or fails verification, read `compose logs --tail=200 openrum`, fix the cause and run the same command again; it continues without another backup. To return to the old version, run `./upgrade.sh --rollback`. It restores the files and prints the commands to restore the backup, which you run yourself because they replace the current data. For a control-plane backup, they stop `openrum`, recreate the PostgreSQL database from `postgres.dump` and start the stack; ClickHouse keeps its newer schema, which the previous release can still read. For a full backup, they are `down -v` and `restore-production.sh`.
+**If the upgrade fails.** Before the files change, nothing is changed and OpenRUM keeps running. If the new version does not start or fails verification, read `compose logs --tail=200 openrum`, fix the cause and run the same command again; it continues without another backup. To return to the old version, run `./upgrade.sh --rollback`. It first verifies the pre-upgrade backup against its `SHA256SUMS` and refuses without changing any file if the backup is missing, incomplete or damaged. It then restores the files and prints the commands to restore the backup, naming the Compose project with `-p`. Run them yourself, because they replace the current data. For a control-plane backup, they stop `openrum`, recreate the PostgreSQL database from `postgres.dump` and start the stack; ClickHouse keeps its newer schema, which the previous release can still read. For a full backup, they are `down -v`, `restore-production.sh`, which restores the volumes without starting anything, and `up -d --wait`. If the project cannot be read from the upgrade record, `.env.production` or the containers, pass `--project <name>`.
 
 ### Manual upgrade
 

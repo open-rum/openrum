@@ -38,6 +38,7 @@ wait_timeout=900
 max_lag=100000
 drain_timeout=120
 proxy_arg=""
+project_arg=""
 files=()
 passthrough=()
 
@@ -64,6 +65,8 @@ Options:
   --overwrite-modified    Replace bundle files that were edited locally
   --compose-file FILE     Compose files of the running stack, in order (repeatable)
   --proxy caddy|external  Proxy mode when the running stack cannot be inspected
+  --project NAME          Compose project for the --rollback commands, when it cannot
+                          be detected
   -h, --help              Show this help
 EOF
 }
@@ -217,6 +220,11 @@ while (($#)); do
     --rollback)
       rollback=true
       shift
+      ;;
+    --project)
+      [[ ${2:-} =~ ^[a-z0-9][a-z0-9_-]*$ ]] || die "--project expects a Compose project name."
+      project_arg=$2
+      shift 2
       ;;
     -h | --help)
       usage
@@ -468,9 +476,11 @@ kafka_log_dirs() {
   ' <<<"$described"
 }
 
-# Prints the total consumer lag of the event topic, or nothing if the consumer group
-# cannot be described. A partition without a committed offset counts its whole log
-# (LOG-END-OFFSET), so an empty partition counts as zero and never blocks the upgrade.
+# Prints "<total lag> <partitions with unknown offsets>" for the event topic, or
+# nothing if the consumer group cannot be described. A partition without a committed
+# offset counts its whole log (LOG-END-OFFSET), so an empty partition counts as zero.
+# A partition whose LAG and LOG-END-OFFSET are both unknown is counted separately and
+# always stops the upgrade.
 kafka_lag() {
   local described
   described=$("${compose[@]}" exec -T kafka /opt/kafka/bin/kafka-consumer-groups.sh \
@@ -479,20 +489,27 @@ kafka_lag() {
     $2 != topic { next }
     { seen++ }
     $6 ~ /^[0-9]+$/ { lag += $6; next }
-    $5 ~ /^[0-9]+$/ { lag += $5 }
-    END { if (seen) print lag + 0 }
+    $5 ~ /^[0-9]+$/ { lag += $5; next }
+    { unknown++ }
+    END { if (seen) print lag + 0, unknown + 0 }
   ' <<<"$described"
 }
 
 # Waits up to drain_timeout seconds for the lag to reach the limit. Prints the last
 # reading and fails when it stays above the limit or cannot be read.
+# A reading of "unknown" or "unknown-offsets" is final: waiting does not change it.
 wait_for_lag() {
-  local limit=$1 deadline lag
+  local limit=$1 deadline reading lag unknown
   deadline=$(($(date +%s) + drain_timeout))
   while :; do
-    lag=$(kafka_lag)
-    if [[ -z $lag ]]; then
+    reading=$(kafka_lag)
+    if [[ -z $reading ]]; then
       echo unknown
+      return 1
+    fi
+    read -r lag unknown <<<"$reading"
+    if ((unknown > 0)); then
+      echo unknown-offsets
       return 1
     fi
     if ((lag <= limit)); then
@@ -623,20 +640,15 @@ run_rollback() {
   [[ -f $workdir/prev/.complete ]] || die "The file snapshot in $workdir/prev is incomplete."
   # Check the backup before touching any file, so a rollback never leaves the
   # deployment without a way back to its data.
-  [[ -n $backup && -d $backup && -f $backup/SHA256SUMS && -f $backup/MANIFEST ]] ||
-    die "The pre-upgrade backup ${backup:-(none)} is missing or incomplete. No files were changed."
-  if [[ $mode == control-plane ]]; then
-    [[ -s $backup/postgres.dump ]] || die "$backup has no postgres.dump. No files were changed."
-  else
+  verify_backup "$backup" "$mode"
+  if [[ $mode != control-plane ]]; then
     [[ -f $tools/restore-production.sh ]] || die "The restore script for this upgrade is missing from $tools. No files were changed."
   fi
   # Name the project explicitly so the printed commands only reach this stack.
-  project=$(manifest_value "$state" PROJECT)
-  if [[ -z $project ]]; then
-    project=${COMPOSE_PROJECT_NAME:-$(docker compose --env-file "$env_file" -f "${compose_files[0]}" config --environment |
-      sed -n 's/^COMPOSE_PROJECT_NAME=//p')}
-  fi
-  [[ $project =~ ^[a-z0-9][a-z0-9_-]*$ ]] || die "Cannot determine the Compose project of this deployment."
+  project=${project_arg:-$(manifest_value "$state" PROJECT)}
+  if [[ -z $project ]]; then project=$(detect_project "${compose_files[0]}"); fi
+  [[ $project =~ ^[a-z0-9][a-z0-9_-]*$ ]] ||
+    die "Cannot determine the Compose project of this deployment. Re-run with --project <name> (the project shown by docker compose ls). No files were changed."
 
   cat >&2 <<EOF
 This restores the deployment files and .env.production of OpenRUM $from_version
@@ -658,6 +670,54 @@ EOF
   echo "Restored the OpenRUM $from_version files. The containers and data were not touched."
   echo
   print_restore_commands
+}
+
+# Checks a pre-upgrade backup completely before a rollback relies on it.
+verify_backup() {
+  local dir=$1 mode=$2 name volumes refusal="No files were changed."
+  [[ -n $dir && -d $dir ]] || die "The pre-upgrade backup ${dir:-(none)} is missing. $refusal"
+  [[ -f $dir/SHA256SUMS && -f $dir/MANIFEST ]] ||
+    die "The pre-upgrade backup $dir has no SHA256SUMS or MANIFEST. $refusal"
+  if command -v sha256sum >/dev/null 2>&1; then
+    (cd "$dir" && sha256sum -c --quiet SHA256SUMS) >/dev/null 2>&1
+  else
+    (cd "$dir" && shasum -a 256 -c --quiet SHA256SUMS) >/dev/null 2>&1
+  fi || die "The pre-upgrade backup $dir does not match its SHA256SUMS. $refusal"
+  backup_listed() { awk -v name="$1" '$2 == name || $2 == "./" name || $2 == "*" name { found = 1 } END { exit !found }' "$dir/SHA256SUMS"; }
+  backup_listed MANIFEST || die "SHA256SUMS in $dir does not cover MANIFEST. $refusal"
+  if [[ $mode == control-plane ]]; then
+    [[ -s $dir/postgres.dump ]] || die "$dir has no postgres.dump. $refusal"
+    backup_listed postgres.dump || die "SHA256SUMS in $dir does not cover postgres.dump. $refusal"
+    [[ $(head -c 5 "$dir/postgres.dump") == PGDMP ]] ||
+      die "$dir/postgres.dump is not a PostgreSQL custom-format dump. $refusal"
+  else
+    volumes=$(manifest_value "$dir/MANIFEST" VOLUMES)
+    [[ -n $volumes ]] || volumes="postgres-data clickhouse-data clickhouse-logs kafka-data redis-data"
+    for name in $volumes; do
+      [[ $name =~ ^[a-z0-9-]+$ ]] || die "Invalid volume $name in $dir/MANIFEST. $refusal"
+      [[ -s $dir/$name.tgz ]] || die "$dir is missing the $name.tgz volume archive. $refusal"
+      backup_listed "$name.tgz" || die "SHA256SUMS in $dir does not cover $name.tgz. $refusal"
+    done
+  fi
+}
+
+# Prints the project of the running stack started from this Compose file, from
+# COMPOSE_PROJECT_NAME, .env.production or the containers' labels. Prints nothing
+# rather than guess.
+detect_project() {
+  local file=$1 name labels
+  if [[ -n ${COMPOSE_PROJECT_NAME:-} ]]; then
+    printf '%s\n' "$COMPOSE_PROJECT_NAME"
+    return
+  fi
+  name=$(env_value COMPOSE_PROJECT_NAME)
+  if [[ -n $name ]]; then
+    printf '%s\n' "$name"
+    return
+  fi
+  labels=$(docker ps -a --format '{{.Label "com.docker.compose.project"}} {{.Label "com.docker.compose.project.config_files"}}' 2>/dev/null |
+    awk -v file="$file" '{ n = split($2, files, ","); for (i = 1; i <= n; i++) if (files[i] == file) print $1 }' | sort -u)
+  if [[ -n $labels && $labels != *$'\n'* ]]; then printf '%s\n' "$labels"; fi
 }
 
 # Prints the commands that restore the backup of the rollback in run_rollback.
@@ -693,8 +753,11 @@ before running it:
 
   $(shell_quote "${stack[@]}") down -v
   $(shell_quote "${restore[@]}")
+  $(shell_quote "${stack[@]}") up -d --wait
 
-The restore script brings the stack up with OpenRUM $from_version.
+The restore script only restores the volumes; it does not start anything. Check
+.env.production (OPENRUM_IMAGE should name OpenRUM $from_version) before the last
+command starts the stack.
 EOF
   fi
 }
@@ -954,7 +1017,10 @@ storage, alert and sign-in secrets cannot be read."
 }
 
 check_kafka() {
-  local reading
+  local reading unknown_offsets_message
+  unknown_offsets_message="Kafka reports neither LAG nor LOG-END-OFFSET for some $event_topic partitions, so the
+backlog cannot be measured. Check the broker with:
+  $(shell_quote "${compose[@]}") exec -T kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server kafka:19092 --describe --group $consumer_group"
   log_dirs=$(kafka_log_dirs) || die "Cannot read the Kafka broker configuration."
   [[ -n $log_dirs && $log_dirs != *$'\n'* ]] || die "Cannot determine the running Kafka broker's log.dirs."
   if [[ $log_dirs != "$kafka_data_dir" ]]; then
@@ -962,10 +1028,14 @@ check_kafka() {
 include the event backlog. Pause incoming writes at your proxy or firewall, then re-run
 with --ingress-paused. The upgrade waits for zero consumer lag before stopping services."
     step "Waiting for Kafka consumer lag to reach zero"
-    reading=$(wait_for_lag 0) || die "Kafka consumer lag is still $reading. Check that incoming writes are paused."
+    if ! reading=$(wait_for_lag 0); then
+      [[ $reading != unknown-offsets ]] || die "$unknown_offsets_message"
+      die "Kafka consumer lag is still $reading. Check that incoming writes are paused."
+    fi
     return
   fi
   if ! reading=$(wait_for_lag "$max_lag"); then
+    [[ $reading != unknown-offsets ]] || die "$unknown_offsets_message"
     if [[ $reading == unknown ]]; then
       warn "Cannot read the consumer lag of $consumer_group."
     else

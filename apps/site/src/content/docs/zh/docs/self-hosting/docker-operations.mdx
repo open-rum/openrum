@@ -174,16 +174,16 @@ echo '30 3 * * * root /usr/local/bin/openrum-pg-backup' > /etc/cron.d/openrum-pg
 ```sh
 curl -fsSL -O https://github.com/open-rum/openrum/releases/download/v{versions.openrum}/openrum-compose-{versions.openrum}.tar.gz \
   -O https://github.com/open-rum/openrum/releases/download/v{versions.openrum}/SHA256SUMS && \
-  grep " openrum-compose-{versions.openrum}.tar.gz$" SHA256SUMS | sha256sum -c - && \
+  awk '$2 == "openrum-compose-{versions.openrum}.tar.gz"' SHA256SUMS | sha256sum -c - && \
   tar -xzf openrum-compose-{versions.openrum}.tar.gz && \
   ./openrum-compose-{versions.openrum}/upgrade.sh --install-dir "$PWD"
 ```
 
 <Steps>
 
-1. **检查。** 脚本下载新版本并校验校验和，读取正在运行的服务所用的 Compose 文件（包括你的 override 文件），然后检查：当前版本能否直接升级到目标版本；`.env.production` 是否包含新版本要求的全部配置；运行中的实例使用了 `OPENRUM_MASTER_KEY` 时，`.env.production` 中是否仍有该值；上次升级后发布包自带的文件是否被修改过；Kafka 日志是否保存在数据卷中。随后在 OpenRUM 继续运行的情况下拉取新镜像。任何一项未通过，脚本都会在改动部署之前停止。
+1. **检查。** 脚本下载新版本并校验校验和，读取正在运行的服务所用的 Compose 文件（包括你的 override 文件），然后检查：当前版本能否直接升级到目标版本；`.env.production` 是否包含新版本要求的全部配置；运行中的实例使用了 `OPENRUM_MASTER_KEY` 时，`.env.production` 中是否仍有该值；上次升级后发布包自带的文件是否被修改过；Kafka 日志是否保存在数据卷中，以及每个分区能否读到 offset。任何一项未通过，脚本都会在改动部署之前停止。
 
-2. **确认升级计划。** 脚本列出版本、镜像、Compose 文件、备份位置与备份模式、将被替换的文件和需要重建的容器，然后请你确认。加 `--yes` 可跳过确认。
+2. **确认升级计划。** 脚本列出版本、镜像、Compose 文件、备份位置与备份模式、将被替换的文件和需要重建的容器，然后请你确认。加 `--yes` 可跳过确认。确认后，脚本在 OpenRUM 继续运行的情况下拉取新镜像。
 
 3. **备份。** 默认模式（`--backup-mode control-plane`）在 OpenRUM 继续运行时用 `pg_dump` 导出 PostgreSQL，保存到 `backups/pre-upgrade-<当前版本>-to-<目标版本>-<时间>/`，并附带 `MANIFEST` 和 `SHA256SUMS`。`--backup-mode full` 会停止服务，用发布包中的 `backup-production.sh` 完整备份所有数据卷。备份失败时升级会停止。
 
@@ -195,7 +195,7 @@ curl -fsSL -O https://github.com/open-rum/openrum/releases/download/v{versions.o
 
 | 参数 | 作用 |
 | --- | --- |
-| `--check` | 只运行全部检查、拉取镜像并显示升级计划，不做任何改动。 |
+| `--check` | 只运行全部检查并显示升级计划，不拉取镜像，也不做任何改动。 |
 | `--yes` | 不再询问确认。 |
 | `--backup-mode full` | 停止服务并完整备份所有数据卷，代替在线导出 PostgreSQL。 |
 | `--backup-dir /绝对路径` | 把备份写入这个新目录。 |
@@ -203,9 +203,10 @@ curl -fsSL -O https://github.com/open-rum/openrum/releases/download/v{versions.o
 | `--wait-timeout 900` | 等待容器健康（包括执行迁移）的秒数。 |
 | `--ingress-paused` | Kafka 日志保存在数据卷之外时（持久化修复之前的版本），确认已暂停入口写入。脚本随后会等待消费积压降为零。 |
 | `--overwrite-modified` | 已把修改移到 override 文件后，用新版本替换你改过的发布包文件。被修改的副本保存在 `.upgrade/<版本>/prev/`。 |
-| `--rollback` | 还原上次升级前的文件和 `.env.production`，并打印恢复对应备份的命令。 |
+| `--rollback` | 校验升级前的备份，还原上次升级前的文件和 `.env.production`，并打印恢复备份的命令。加 `--check` 只校验并打印。 |
+| `--project <名称>` | 无法自动识别时，为 `--rollback` 打印的命令指定 Compose 项目。 |
 
-**升级失败时。** 文件替换之前失败，部署不会有任何改动，OpenRUM 继续运行。新版本无法启动或未通过验收时，查看 `compose logs --tail=200 openrum`，排除原因后重新执行同一条命令，脚本会继续升级，不会再备份一次。需要回到旧版本时，执行 `./upgrade.sh --rollback`。它会还原文件，并打印恢复备份的命令；这些命令会替换当前数据，请你自行执行。在线 PostgreSQL 备份对应的命令会停止 `openrum`、用 `postgres.dump` 重建 PostgreSQL 数据库，再启动服务；ClickHouse 保持新版本的表结构，旧版本仍能读取。完整备份对应的命令是 `down -v` 和 `restore-production.sh`。
+**升级失败时。** 文件替换之前失败，部署不会有任何改动，OpenRUM 继续运行。新版本无法启动或未通过验收时，查看 `compose logs --tail=200 openrum`，排除原因后重新执行同一条命令，脚本会继续升级，不会再备份一次。需要回到旧版本时，执行 `./upgrade.sh --rollback`。它会先用 `SHA256SUMS` 校验升级前的备份；备份缺失、不完整或损坏时直接拒绝，不改动任何文件。校验通过后，它会还原文件，并打印恢复备份的命令，命令中用 `-p` 指明 Compose 项目；这些命令会替换当前数据，请你自行执行。在线 PostgreSQL 备份对应的命令会停止 `openrum`、用 `postgres.dump` 重建 PostgreSQL 数据库，再启动服务；ClickHouse 保持新版本的表结构，旧版本仍能读取。完整备份对应的命令是 `down -v`、`restore-production.sh`（只恢复数据卷，不启动服务）和 `up -d --wait`。无法从升级记录、`.env.production` 或容器读出项目名时，请加 `--project <名称>`。
 
 ### 手动升级
 

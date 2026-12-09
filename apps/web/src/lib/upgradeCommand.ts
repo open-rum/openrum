@@ -48,12 +48,13 @@ export function upgradeCommand(
   }
   const bundle = `openrum-compose-${latest}`;
   const base = `${RELEASE_DOWNLOADS}/v${latest}`;
-  // One && chain: a failed download or checksum stops before anything runs.
+  // One && chain: a failed download or checksum stops before anything runs. awk
+  // compares the file name exactly, so no other entry can stand in for the bundle.
   return {
     kind: "bootstrap",
     command: [
       `curl -fsSL -O ${base}/${bundle}.tar.gz -O ${base}/SHA256SUMS &&`,
-      `  grep " ${bundle}.tar.gz$" SHA256SUMS | sha256sum -c - &&`,
+      `  awk '$2 == "${bundle}.tar.gz"' SHA256SUMS | sha256sum -c - &&`,
       `  tar -xzf ${bundle}.tar.gz &&`,
       `  ./${bundle}/upgrade.sh --install-dir "$PWD"`,
     ].join(" \\\n"),

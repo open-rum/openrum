@@ -7,7 +7,13 @@ docker_fixture() {
   local env_file="" files="" external=false image tag
   case "$1" in
     ps)
-      if [[ $* == *config_files* ]]; then printf '%s\n' "$LABELS"; else printf '%s' "$OPENRUM_ID"; fi
+      if [[ $* == *'project"}} {{'*config_files* ]]; then
+        if [[ -n $LABELS ]]; then printf '%s %s\n' "$PS_PROJECT" "$LABELS"; fi
+      elif [[ $* == *config_files* ]]; then
+        printf '%s\n' "$LABELS"
+      else
+        printf '%s' "$OPENRUM_ID"
+      fi
       ;;
     inspect)
       if [[ $* == *Health* ]]; then
@@ -59,7 +65,8 @@ docker_fixture() {
           printf 'openrum-consumer-v1 rum-events-v1 1 7 7 0 - - -\n'
           # Partitions that never received a message have no offsets at all.
           printf 'openrum-consumer-v1 rum-events-v1 2 - 0 - - - -\n'
-          printf 'openrum-consumer-v1 rum-events-v1 3 - - - - - -\n'
+          # A partition without any offsets cannot be measured.
+          if [[ -n $UNKNOWN_OFFSETS ]]; then printf 'openrum-consumer-v1 rum-events-v1 3 - - - - - -\n'; fi
           printf 'openrum-consumer-v1 rum-events-v1 4 - %s - - - -\n' "$UNCOMMITTED"
           ;;
         *pg_isready*) ;;
@@ -116,8 +123,11 @@ backup_fixture() {
   [[ -z $FULL_BACKUP_FAIL ]] || return 1
   image=$(sed -n 's/^OPENRUM_IMAGE=//p' "$(dirname "$0")/.env.production" | tr -d "\r\"'")
   mkdir -m 700 "$dir"
-  printf 'OPENRUM_IMAGE=%s\n' "$image" >"$dir/MANIFEST"
-  (cd "$dir" && sha256sum MANIFEST >SHA256SUMS)
+  printf 'OPENRUM_IMAGE=%s\nVOLUMES=postgres-data clickhouse-data clickhouse-logs kafka-data redis-data\n' "$image" >"$dir/MANIFEST"
+  for name in postgres-data clickhouse-data clickhouse-logs kafka-data redis-data; do
+    tar -czf "$dir/$name.tgz" -C "$dir" MANIFEST
+  done
+  (cd "$dir" && sha256sum MANIFEST ./*.tgz >SHA256SUMS)
 }
 
 case ${0##*/} in
@@ -145,7 +155,7 @@ ln -s "$test_script" "$sandbox/bin/docker"
 ln -s "$test_script" "$sandbox/bin/curl"
 export PATH="$sandbox/bin:$PATH"
 export OPENRUM_UPGRADE_POLL_SECONDS=0
-export LABELS OPENRUM_ID HEALTH RUNNING_KEY LAG UNCOMMITTED CONFIG_FAIL_TAG PULL_FAIL READY_FAIL PG_DUMP_FAIL
+export LABELS PS_PROJECT UNKNOWN_OFFSETS OPENRUM_ID HEALTH RUNNING_KEY LAG UNCOMMITTED CONFIG_FAIL_TAG PULL_FAIL READY_FAIL PG_DUMP_FAIL
 export UP_FAIL REPORTED_VERSION FULL_BACKUP_FAIL FIXTURE_DIR trace
 unset COMPOSE_PROJECT_NAME
 
@@ -210,6 +220,8 @@ EOF
   RUNNING_KEY=master-secret
   LAG=0
   UNCOMMITTED=0
+  UNKNOWN_OFFSETS=""
+  PS_PROJECT=openrum-production
   CONFIG_FAIL_TAG=""
   PULL_FAIL=""
   READY_FAIL=""
@@ -462,8 +474,17 @@ kafka_gates() {
   [[ $(cat "$work/logdirs") == /var/lib/kafka/data ]]
 }
 
+unknown_offsets() {
+  # A partition reporting neither LAG nor LOG-END-OFFSET stops both Kafka paths.
+  UNKNOWN_OFFSETS=1
+  expect_failure 'neither LAG nor LOG-END-OFFSET' apply --yes
+  echo /tmp/kraft-combined-logs >"$work/logdirs"
+  expect_failure 'neither LAG nor LOG-END-OFFSET' apply --yes --ingress-paused --drain-timeout 0
+  unchanged
+}
+
 empty_partitions() {
-  # Partitions 2 and 3 hold no messages and must not count as backlog.
+  # Partition 2 holds no messages and must not count as backlog.
   echo /tmp/kraft-combined-logs >"$work/logdirs"
   succeed apply --yes --ingress-paused --drain-timeout 0
   grep -Fxq 'STAGE=done' "$install/.upgrade/0.3.2/STATE"
@@ -569,7 +590,7 @@ rollback_check_and_missing_backup() {
   rm -rf "$(backup_path)"
   everything >"$work/upgraded"
   if printf 'ROLLBACK\n' | bash "$install/upgrade.sh" --rollback >"$work/output" 2>&1; then fail "Rolled back without a backup"; fi
-  grep -Fq 'missing or incomplete. No files were changed.' "$work/output"
+  grep -Fq 'is missing. No files were changed.' "$work/output"
   diff -u "$work/upgraded" <(everything) || fail "A refused rollback changed the deployment"
 }
 
@@ -582,7 +603,76 @@ rollback_full() {
   diff -u "$work/before" <(fingerprint)
   grep -Fq "docker compose --env-file $install/.env.production -p openrum-production -f $install/production.compose.yml -f $override down -v" "$work/output"
   grep -Fq "env COMPOSE_PROJECT_NAME=openrum-production bash $install/.upgrade/0.3.2/tools/restore-production.sh --compose-file $install/production.compose.yml --compose-file $override $work/full-backup" "$work/output"
+  grep -Fq "$install/production.compose.yml -f $override up -d --wait" "$work/output"
+  grep -Fq 'only restores the volumes; it does not start anything' "$work/output"
+  if grep -Fq 'brings the stack up' "$work/output"; then fail "The rollback claims the restore starts the stack"; fi
   [[ -L $install/.upgrade/0.3.2/tools/.env.production ]]
+}
+
+# Runs a rollback that must be refused and leave every file as it was.
+refused_rollback() {
+  local message=$1
+  shift
+  everything >"$work/upgraded"
+  if printf 'ROLLBACK\n' | bash "$install/upgrade.sh" --rollback "$@" >"$work/output" 2>&1; then
+    cat "$work/output" >&2
+    fail "Rollback was not refused"
+  fi
+  grep -Fq -- "$message" "$work/output" || {
+    cat "$work/output" >&2
+    fail "Missing diagnostic: $message"
+  }
+  grep -Fq 'No files were changed.' "$work/output"
+  if grep -Fq 'down -v' "$work/output" || grep -Fq dropdb "$work/output"; then fail "A refused rollback printed restore commands"; fi
+  diff -u "$work/upgraded" <(everything) || fail "A refused rollback changed the deployment"
+}
+
+rollback_verifies_control_plane_backup() {
+  succeed apply --yes
+  local backup
+  backup=$(backup_path)
+  cp "$backup/postgres.dump" "$work/dump"
+  echo tampered >>"$backup/postgres.dump"
+  refused_rollback 'does not match its SHA256SUMS'
+  printf 'not a dump\n' >"$backup/postgres.dump"
+  (cd "$backup" && sha256sum MANIFEST postgres.dump >SHA256SUMS)
+  refused_rollback 'not a PostgreSQL custom-format dump'
+  cp "$work/dump" "$backup/postgres.dump"
+  (cd "$backup" && sha256sum MANIFEST >SHA256SUMS)
+  refused_rollback 'does not cover postgres.dump'
+  rm "$backup/SHA256SUMS"
+  refused_rollback 'has no SHA256SUMS or MANIFEST'
+}
+
+rollback_verifies_full_backup() {
+  succeed apply --yes --backup-mode full --backup-dir "$work/full-backup"
+  cp "$work/full-backup/SHA256SUMS" "$work/sums"
+  mv "$work/full-backup/redis-data.tgz" "$work/redis-data.tgz"
+  (cd "$work/full-backup" && sha256sum MANIFEST ./*.tgz >SHA256SUMS)
+  refused_rollback 'missing the redis-data.tgz volume archive'
+  cp "$work/sums" "$work/full-backup/SHA256SUMS"
+  { cat "$work/redis-data.tgz" && echo truncated-copy; } >"$work/full-backup/redis-data.tgz"
+  refused_rollback 'does not match its SHA256SUMS'
+  mv "$work/redis-data.tgz" "$work/full-backup/redis-data.tgz"
+  printf 'ROLLBACK\n' | bash "$install/upgrade.sh" --rollback >"$work/output" 2>&1 || fail "A verified full backup was refused"
+}
+
+rollback_project_detection() {
+  succeed apply --yes
+  # A STATE written before PROJECT existed takes the project from the running stack.
+  sed -i.bak '/^PROJECT=/d' "$install/.upgrade/0.3.2/STATE"
+  rm "$install/.upgrade/0.3.2/STATE.bak"
+  PS_PROJECT=custom-stack
+  succeed bash "$install/upgrade.sh" --rollback --check
+  grep -Fq -- '-p custom-stack -f' "$work/output"
+  # Without containers or settings naming it, the project is never guessed.
+  LABELS=""
+  refused_rollback 'Re-run with --project <name>'
+  succeed bash "$install/upgrade.sh" --rollback --check --project my-stack
+  grep -Fq -- '-p my-stack -f' "$work/output"
+  printf 'COMPOSE_PROJECT_NAME=from-env\n' >>"$install/.env.production"
+  succeed bash "$install/upgrade.sh" --rollback --check
+  grep -Fq -- '-p from-env -f' "$work/output"
 }
 
 refuse_bad_bundles() {
@@ -602,9 +692,10 @@ refuse_bad_bundles() {
 }
 
 for scenario in control_plane_upgrade full_backup_upgrade fetch_release version_gates environment_gates \
-  drift_and_recreate legacy_install kafka_gates empty_partitions uncommitted_backlog lag_warning backup_failures \
-  restore_after_rejected_files resume_after_failed_start verification_failures rollback_control_plane rollback_full \
-  rollback_check_and_missing_backup refuse_bad_bundles; do
+  drift_and_recreate legacy_install kafka_gates unknown_offsets empty_partitions uncommitted_backlog lag_warning \
+  backup_failures restore_after_rejected_files resume_after_failed_start verification_failures rollback_control_plane \
+  rollback_full rollback_check_and_missing_backup rollback_verifies_control_plane_backup rollback_verifies_full_backup \
+  rollback_project_detection refuse_bad_bundles; do
   setup_case
   cp "$install/.env.production" "$work/before.env"
   "$scenario"

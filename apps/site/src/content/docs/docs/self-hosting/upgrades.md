@@ -24,12 +24,12 @@ Find how you deployed OpenRUM below and follow that section. The single-host Doc
    ```sh
    curl -fsSL -O https://github.com/open-rum/openrum/releases/download/v{versions.openrum}/openrum-compose-{versions.openrum}.tar.gz \
      -O https://github.com/open-rum/openrum/releases/download/v{versions.openrum}/SHA256SUMS && \
-     grep " openrum-compose-{versions.openrum}.tar.gz$" SHA256SUMS | sha256sum -c - && \
+     awk '$2 == "openrum-compose-{versions.openrum}.tar.gz"' SHA256SUMS | sha256sum -c - && \
      tar -xzf openrum-compose-{versions.openrum}.tar.gz && \
      ./openrum-compose-{versions.openrum}/upgrade.sh --install-dir "$PWD"
    ```
 
-Add `--check` to run only the checks. The default backup is a PostgreSQL dump taken while OpenRUM keeps running. It holds users, projects, keys, settings and alert rules, not events. Add `--backup-mode full` to stop the stack and archive every data volume first. [Production Docker operations](/docs/self-hosting/docker-operations/#upgrades) lists every option, the manual steps and source builds.
+Add `--check` to run only the checks; it pulls no images and changes nothing. The default backup is a PostgreSQL dump taken while OpenRUM keeps running. It holds users, projects, keys, settings and alert rules, not events. Add `--backup-mode full` to stop the stack and archive every data volume first. [Production Docker operations](/docs/self-hosting/docker-operations/#upgrades) lists every option, the manual steps and source builds.
 
 ## Kubernetes / Helm
 
@@ -65,7 +65,7 @@ Database migrations only move forward. No command undoes them automatically, and
 
 - If a check fails, nothing has changed. Fix what the message names and run the same command again.
 - If the new version does not start or does not pass its checks, read `docker compose logs openrum`. After you fix the cause, run the same command again: it continues the interrupted upgrade without taking another backup.
-- To go back to the old version, run `./upgrade.sh --rollback`. It restores the previous deployment files and `.env.production`, then prints the commands that restore the pre-upgrade backup. Check the backup and run those commands yourself; they replace the current database.
+- To go back to the old version, run `./upgrade.sh --rollback`. It first verifies the pre-upgrade backup and refuses, changing nothing, when the backup is missing or damaged. It then restores the previous deployment files and `.env.production` and prints the commands that restore the backup. Run those commands yourself; they replace the current database.
 
 **Kubernetes / Helm**
 

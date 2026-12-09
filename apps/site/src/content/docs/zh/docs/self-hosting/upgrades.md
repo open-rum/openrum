@@ -21,12 +21,12 @@ description: 安全升级 OpenRUM 服务、Schema 与依赖。
    ```sh
    curl -fsSL -O https://github.com/open-rum/openrum/releases/download/v{versions.openrum}/openrum-compose-{versions.openrum}.tar.gz \
      -O https://github.com/open-rum/openrum/releases/download/v{versions.openrum}/SHA256SUMS && \
-     grep " openrum-compose-{versions.openrum}.tar.gz$" SHA256SUMS | sha256sum -c - && \
+     awk '$2 == "openrum-compose-{versions.openrum}.tar.gz"' SHA256SUMS | sha256sum -c - && \
      tar -xzf openrum-compose-{versions.openrum}.tar.gz && \
      ./openrum-compose-{versions.openrum}/upgrade.sh --install-dir "$PWD"
    ```
 
-加 `--check` 只运行检查，不做任何改动。默认的备份是在 OpenRUM 继续运行时导出的 PostgreSQL 数据，包含用户、项目、Key、各项设置和告警规则，不包含事件数据。加 `--backup-mode full` 会先停止服务并完整备份所有数据卷。全部参数、手动升级步骤和源码构建见[生产 Docker 运维](/zh/docs/self-hosting/docker-operations/#升级)。
+加 `--check` 只运行检查，不拉取镜像，也不做任何改动。默认的备份是在 OpenRUM 继续运行时导出的 PostgreSQL 数据，包含用户、项目、Key、各项设置和告警规则，不包含事件数据。加 `--backup-mode full` 会先停止服务并完整备份所有数据卷。全部参数、手动升级步骤和源码构建见[生产 Docker 运维](/zh/docs/self-hosting/docker-operations/#升级)。
 
 ## Kubernetes / Helm
 
@@ -62,7 +62,7 @@ description: 安全升级 OpenRUM 服务、Schema 与依赖。
 
 - 检查未通过时，部署没有任何改动。按提示处理后，重新执行同一条命令即可。
 - 新版本无法启动或未通过验收时，先查看 `docker compose logs openrum`。排除原因后重新执行同一条命令，脚本会继续上次未完成的升级，不会再备份一次。
-- 需要回到旧版本时，执行 `./upgrade.sh --rollback`。它会还原升级前的部署文件和 `.env.production`，并打印恢复升级前备份的命令。请先核对备份，再自行执行这些命令；它们会替换当前数据库。
+- 需要回到旧版本时，执行 `./upgrade.sh --rollback`。它会先校验升级前的备份，备份缺失或损坏时直接拒绝，不改动任何文件；校验通过后还原升级前的部署文件和 `.env.production`，并打印恢复备份的命令。请自行执行这些命令；它们会替换当前数据库。
 
 **Kubernetes / Helm**
 

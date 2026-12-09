@@ -16,7 +16,7 @@ describe("upgradeCommand", () => {
     const base = "https://github.com/open-rum/openrum/releases/download/v0.3.2";
     expect(command?.command.split("\n")).toEqual([
       `curl -fsSL -O ${base}/openrum-compose-0.3.2.tar.gz -O ${base}/SHA256SUMS && \\`,
-      '  grep " openrum-compose-0.3.2.tar.gz$" SHA256SUMS | sha256sum -c - && \\',
+      `  awk '$2 == "openrum-compose-0.3.2.tar.gz"' SHA256SUMS | sha256sum -c - && \\`,
       "  tar -xzf openrum-compose-0.3.2.tar.gz && \\",
       '  ./openrum-compose-0.3.2/upgrade.sh --install-dir "$PWD"',
     ]);
