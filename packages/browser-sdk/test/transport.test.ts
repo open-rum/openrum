@@ -147,11 +147,66 @@ void test("persistent queue restores data, groups contexts, and evicts low prior
   );
   assert.equal(queue.stats().droppedEvents, 1);
 
+  queue.persist();
   const restored = new PersistentQueue({ storage, storageKey: "test" });
   restored.add(capturedEvent(5, "normal", "00000000-0000-4000-8000-000000000099"));
   assert.equal(restored.peekBatch().length, 3);
   restored.removePrefix(3);
   assert.equal(restored.peekBatch().length, 1);
+});
+
+void test("adds are written to storage in one deferred write, removals at once", () => {
+  const storage = new MemoryStorage();
+  const writes: string[] = [];
+  const recording: StorageLike = {
+    getItem: (key) => storage.getItem(key),
+    setItem: (key, value) => {
+      writes.push(value);
+      storage.setItem(key, value);
+    },
+  };
+  const scheduled: Array<() => void> = [];
+  const queue = new PersistentQueue({
+    storage: recording,
+    storageKey: "test",
+    schedule: (callback) => scheduled.push(callback),
+  });
+  for (let index = 1; index <= 50; index += 1) queue.add(capturedEvent(index));
+  assert.equal(writes.length, 0);
+  assert.equal(scheduled.length, 1);
+  scheduled[0]?.();
+  assert.equal(writes.length, 1);
+  assert.equal((JSON.parse(writes[0]!) as unknown[]).length, 50);
+
+  // An optimistic dequeue must reach storage before the page can go away.
+  queue.remove(queue.peekBatch(10));
+  assert.equal(writes.length, 2);
+  assert.equal((JSON.parse(writes[1]!) as unknown[]).length, 40);
+  queue.persist();
+  assert.equal(writes.length, 2, "nothing pending, nothing written");
+  queue.add(capturedEvent(99));
+  queue.persist();
+  assert.equal((JSON.parse(writes.at(-1)!) as unknown[]).length, 41);
+});
+
+void test("queued bytes match what is stored, and the byte limit evicts without re-measuring", () => {
+  const storage = new MemoryStorage();
+  const event = (index: number, priority: CapturedEvent["priority"]) => {
+    const captured = capturedEvent(index, priority);
+    (captured.event as { name: string }).name = `结账 ✓ 🛒 ${"x".repeat(400)}`;
+    return captured;
+  };
+  const queue = new PersistentQueue({ storage, storageKey: "test", maxBufferedBytes: 20_000 });
+  for (let index = 1; index <= 100; index += 1)
+    queue.add(event(index, index % 2 ? "low" : "critical"));
+  queue.persist();
+  const stored = storage.getItem("test")!;
+  assert.equal(queue.stats().queuedBytes, new TextEncoder().encode(stored).byteLength);
+  assert.ok(queue.stats().queuedBytes <= 20_000);
+  // Low-priority events went first: every survivor of the eviction is critical.
+  const kept = JSON.parse(stored) as CapturedEvent[];
+  assert.ok(kept.length > 0 && kept.every((item) => item.priority === "critical"));
+  assert.equal(queue.stats().droppedEvents, 100 - kept.length);
 });
 
 void test("sender batches at 100 events and acknowledges only successful responses", async () => {
@@ -161,7 +216,8 @@ void test("sender batches at 100 events and acknowledges only successful respons
     runtime,
   );
   for (let index = 1; index <= 101; index += 1) sender.add(capturedEvent(index));
-  assert.equal(runtime.timers.size, 1);
+  // One flush timer and one deferred storage write, however many events were added.
+  assert.deepEqual([...runtime.timers.values()].map((timer) => timer.delay).sort(), [1_000, 5_000]);
   await sender.flush();
 
   assert.equal(runtime.fetchCalls.length, 2);
@@ -427,4 +483,42 @@ void test("gzip encoding is bounded and reversible for compressible envelopes", 
     new Blob([compressedBody]).stream().pipeThrough(new DecompressionStream("gzip")),
   ).json();
   assert.deepEqual(decompressed, envelope);
+});
+
+void test("hiding or leaving the page writes the queue at once, without the events already sent", () => {
+  const storage = new MemoryStorage();
+  const runtime = new ControlledSenderRuntime();
+  runtime.storage = storage;
+  runtime.online = false;
+  const sender = new Sender(
+    {
+      endpoint: "https://rum.example.test/ingest/v1/envelope",
+      writeKey: "orr_pk_test",
+      storageKey: "q",
+    },
+    runtime,
+  );
+  for (let index = 1; index <= 5; index += 1) sender.add(capturedEvent(index));
+  assert.equal(storage.getItem("q"), null, "adds wait for the deferred write");
+  runtime.hidden = true;
+  runtime.emit("visibilitychange");
+  assert.equal((JSON.parse(storage.getItem("q")!) as unknown[]).length, 5);
+
+  // Back online, the page leaves: the fallback sends the five and storage must not keep them.
+  runtime.online = true;
+  sender.add(capturedEvent(6));
+  runtime.emit("pagehide");
+  assert.equal(runtime.fetchCalls.length, 1);
+  assert.deepEqual(JSON.parse(storage.getItem("q")!), []);
+  const nextVisit = new ControlledSenderRuntime();
+  nextVisit.storage = storage;
+  const next = new Sender(
+    {
+      endpoint: "https://rum.example.test/ingest/v1/envelope",
+      writeKey: "orr_pk_test",
+      storageKey: "q",
+    },
+    nextVisit,
+  );
+  assert.equal(next.stats().queuedEvents, 0, "nothing is sent twice on the next visit");
 });

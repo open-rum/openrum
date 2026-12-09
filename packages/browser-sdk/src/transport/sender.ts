@@ -88,15 +88,21 @@ export class Sender implements EventSink {
     this.#queue = new PersistentQueue({
       storage: runtime.storage,
       storageKey: options.storageKey ?? queueStorageKey(options.endpoint, options.writeKey),
+      schedule: (callback, delay) => runtime.setTimeout(callback, delay),
     });
     this.#onOnline = () => this.#schedule(0, true);
     this.#onPageHide = () => {
       this.#pageHides += 1;
       this.#leaving = true;
       this.#sendOnPageHide();
+      // After the fallback dequeued what it sent, so storage holds exactly the rest.
+      this.#queue.persist();
     };
     this.#onVisibilityChange = () => {
-      if (this.#runtime.isHidden?.() && !this.#backingOff()) void this.flush(true);
+      if (!this.#runtime.isHidden?.()) return;
+      // A hidden page may be frozen or killed without another event.
+      this.#queue.persist();
+      if (!this.#backingOff()) void this.flush(true);
     };
     runtime.addEventListener?.("online", this.#onOnline);
     this.#onPageShow = () => {
@@ -134,6 +140,7 @@ export class Sender implements EventSink {
     this.#runtime.removeEventListener?.("pageshow", this.#onPageShow);
     this.#runtime.removeEventListener?.("visibilitychange", this.#onVisibilityChange);
     await this.flush(true);
+    this.#queue.persist();
   }
 
   stats(): SenderStats {
