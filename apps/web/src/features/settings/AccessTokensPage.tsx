@@ -42,6 +42,7 @@ import {
   type AccessTokenScope,
 } from "@/lib/api/accessTokens";
 import { listOrganizations, listProjects } from "@/lib/api/projects";
+import { claudeCodeMCPCommand } from "@/features/integrations/integrations";
 import { useCurrentOrganization } from "@/lib/projects/currentOrganization";
 
 const queryKey = ["access-tokens"];
@@ -59,11 +60,6 @@ const expiryOptions = [
   { value: "365", label: "1 年" },
   { value: "never", label: "永不过期" },
 ];
-
-/** The Claude Code command that adds this instance's MCP endpoint with the new token. */
-function mcpCommand(secret: string, origin = window.location.origin) {
-  return `claude mcp add --transport http openrum ${origin}/mcp \\\n  --header "Authorization: Bearer ${secret}"`;
-}
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat("zh-CN", {
@@ -315,7 +311,7 @@ function CreateAccessTokenDialog({
                 className="overflow-x-auto rounded-box border border-base-300 bg-base-200 px-3 py-2 font-mono text-xs"
                 aria-label="MCP 接入示例"
               >
-                {mcpCommand(secret)}
+                {claudeCodeMCPCommand(window.location.origin, secret)}
               </pre>
             </div>
             <DialogFooter>

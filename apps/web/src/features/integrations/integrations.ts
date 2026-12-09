@@ -1,0 +1,101 @@
+import type { NotificationChannel } from "@/lib/api/alerts";
+import type { ConnectionStatus } from "@/lib/api/client";
+import type { SourceMapStatus } from "@/lib/api/releases";
+import type { AdminAuthProvider, AuthMethod } from "@/lib/auth/providers";
+
+export type IntegrationState =
+  "connected" | "enabled" | "waiting" | "disabled" | "unconfigured" | "unknown" | "unavailable";
+
+export const ACCESS_TOKEN_PLACEHOLDER = "<YOUR_ACCESS_TOKEN>";
+
+export function mcpEndpoint(origin: string) {
+  return `${origin.replace(/\/+$/, "")}/mcp`;
+}
+
+/** The Claude Code command that adds this instance's MCP endpoint. */
+export function claudeCodeMCPCommand(origin: string, secret = ACCESS_TOKEN_PLACEHOLDER) {
+  return `claude mcp add --transport http openrum ${mcpEndpoint(origin)} \\\n  --header "Authorization: Bearer ${secret}"`;
+}
+
+/** The `.cursor/mcp.json` entry for this instance's MCP endpoint. */
+export function cursorMCPConfig(origin: string, secret = ACCESS_TOKEN_PLACEHOLDER) {
+  return JSON.stringify(
+    {
+      mcpServers: {
+        openrum: { url: mcpEndpoint(origin), headers: { Authorization: `Bearer ${secret}` } },
+      },
+    },
+    null,
+    2,
+  );
+}
+
+/** Connected once the SDK or an event has been seen; unknown when the server cannot say. */
+export function sdkConnectionState(status: ConnectionStatus | undefined): IntegrationState {
+  if (!status) return "unknown";
+  if (status.sdkConnected || status.lastEventReceivedAt) return "connected";
+  return "waiting";
+}
+
+export function sourceMapState(
+  status: SourceMapStatus | undefined,
+  hasRelease: boolean | undefined,
+): IntegrationState {
+  if (!status) return "unknown";
+  if (status.storage === "not_configured") return "unconfigured";
+  if (status.storage === "unavailable") return "unavailable";
+  return hasRelease ? "connected" : "enabled";
+}
+
+export type ChannelSummary = { total: number; enabled: number; state: IntegrationState };
+
+/** Feishu robots and custom webhooks of an organization, counted for the overview. */
+export function summarizeChannels(channels: NotificationChannel[]) {
+  const summary = (kind: NotificationChannel["kind"]): ChannelSummary => {
+    const ofKind = channels.filter((channel) => channel.kind === kind);
+    const enabled = ofKind.filter((channel) => channel.enabled).length;
+    return {
+      total: ofKind.length,
+      enabled,
+      state: enabled > 0 ? "enabled" : ofKind.length > 0 ? "disabled" : "unconfigured",
+    };
+  };
+  return { feishu: summary("feishu"), webhook: summary("webhook") };
+}
+
+export const authProviderKinds: Array<{ kind: AuthMethod["kind"]; label: string }> = [
+  { kind: "feishu", label: "飞书 / Lark" },
+  { kind: "dingtalk", label: "钉钉" },
+  { kind: "wecom", label: "企业微信" },
+  { kind: "google", label: "Google" },
+  { kind: "github", label: "GitHub" },
+  { kind: "oidc", label: "OIDC" },
+  { kind: "ldap", label: "LDAP" },
+];
+
+export type AuthProviderSummary = {
+  kind: AuthMethod["kind"];
+  label: string;
+  state: IntegrationState;
+  /** Enabled providers of this kind; OIDC may have several. */
+  enabled: number;
+};
+
+/** One entry per sign-in kind: enabled when any provider of the kind is on. */
+export function summarizeAuthProviders(providers: AdminAuthProvider[]): AuthProviderSummary[] {
+  return authProviderKinds.map(({ kind, label }) => {
+    const ofKind = providers.filter((provider) => provider.kind === kind);
+    const enabled = ofKind.filter((provider) => provider.enabled).length;
+    return {
+      kind,
+      label,
+      enabled,
+      state:
+        enabled > 0
+          ? "enabled"
+          : ofKind.some((provider) => provider.configured)
+            ? "disabled"
+            : "unconfigured",
+    };
+  });
+}

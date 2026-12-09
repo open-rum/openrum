@@ -129,6 +129,10 @@ const OrganizationUsagePage = lazyRouteComponent(
   "OrganizationUsagePage",
 );
 const AlertsPage = lazyRouteComponent(() => import("@/features/alerts/AlertsPage"), "AlertsPage");
+const IntegrationsPage = lazyRouteComponent(
+  () => import("@/features/integrations/IntegrationsPage"),
+  "IntegrationsPage",
+);
 const AccessTokensPage = lazyRouteComponent(
   () => import("@/features/settings/AccessTokensPage"),
   "AccessTokensPage",
@@ -698,6 +702,13 @@ const projectAlertsRoute = createRoute({
   path: "/projects/$projectId/alerts",
   component: AlertsPage,
 });
+
+const projectIntegrationsRoute = createRoute({
+  getParentRoute: () => protectedRoute,
+  path: "/projects/$projectId/integrations",
+  component: IntegrationsPage,
+});
+
 // Settings addresses carry their scope as a path segment — account, org, project or
 // instance — so a settings link is unambiguous about which of the four it belongs to and
 // survives being shared. The three separate navigations these replace had no such marker.
@@ -1060,6 +1071,7 @@ const routeTree = rootRoute.addChildren([
     legacyProjectUsageRoute,
     alertsRoute,
     projectAlertsRoute,
+    projectIntegrationsRoute,
     settingsAccountRoute,
     settingsAccessTokensRoute,
     settingsMembersRoute,

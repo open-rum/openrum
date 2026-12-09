@@ -570,6 +570,12 @@ select {
   gap: 4px;
   padding: var(--space-3) 9px 0;
 }
+/* Hairline between the unlabelled primary navigation groups. */
+.sidebar__nav-divider {
+  height: 1px;
+  margin: 4px 12px;
+  background: var(--color-base-300);
+}
 .nav-item {
   height: var(--nav-item-height);
   padding: 0 12px;
@@ -915,6 +921,9 @@ select {
 }
 .app-shell[data-sidebar-state="collapsed"] .sidebar__nav {
   padding-inline: 10px;
+}
+.app-shell[data-sidebar-state="collapsed"] .sidebar__nav-divider {
+  margin-inline: 8px;
 }
 .app-shell[data-sidebar-state="collapsed"] .nav-item {
   justify-content: center;
@@ -2209,6 +2218,13 @@ body {
     overflow-x: auto;
     padding: 0;
     gap: 3px;
+  }
+  .sidebar__nav-divider {
+    flex: none;
+    align-self: center;
+    width: 1px;
+    height: 20px;
+    margin: 0 4px;
   }
   .sidebar-nav-switcher {
     height: 52px;
