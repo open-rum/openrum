@@ -507,7 +507,7 @@ export function App() {
                     settingsProjectId={project?.id}
                     signingOut={signOut.isPending}
                     onSignOut={() => signOut.mutate()}
-                    showInstanceSettings={Boolean(user.instanceRole)}
+                    instanceRole={user.instanceRole}
                     version={systemVersionQuery.data}
                     onOpenFeedback={() => setFeedbackOpen(true)}
                   />

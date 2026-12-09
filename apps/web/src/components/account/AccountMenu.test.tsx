@@ -65,7 +65,7 @@ it("shows a short version label without build metadata", async () => {
 
 it("links the version row to instance settings when an upgrade is available", async () => {
   await renderMenu({
-    showInstanceSettings: true,
+    instanceRole: "instance_admin",
     version: {
       currentVersion: "v0.1.2",
       checkEnabled: true,
@@ -90,6 +90,20 @@ it("hides the upgrade badge for ordinary members", async () => {
     },
   });
   expect(screen.queryByText("可升级")).toBeNull();
+});
+
+it("lists system settings after the version with the instance role", async () => {
+  await renderMenu({
+    instanceRole: "instance_owner",
+    version: { currentVersion: "v0.1.4", checkEnabled: true },
+  });
+  const settings = screen.getByText("系统设置").closest("a");
+  expect(settings?.getAttribute("href")).toBe("/settings/instance");
+  expect(settings?.textContent).toContain("Instance Owner");
+  const version = screen.getByLabelText("当前版本 v0.1.4");
+  expect(
+    version.compareDocumentPosition(settings!) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
 });
 
 it("links the Docs menu item to the API-resolved documentation URL", async () => {
