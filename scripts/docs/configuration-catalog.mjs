@@ -155,6 +155,20 @@ export const variables = [
     zh: "为 `true` 时，API 在 `/mcp` 提供远程 MCP 端点，AI 工具使用个人访问令牌访问。设为 `false` 可关闭该端点，此时已有令牌不再起作用。",
   },
   {
+    name: "OPENRUM_MCP_RATE_LIMIT_PER_MINUTE",
+    group: "core",
+    default: "`60`",
+    en: "Maximum `POST /mcp` requests per minute allowed for each personal access token (`0`–`10000`). Set `0` to disable per-token MCP rate limiting.",
+    zh: "每个个人访问令牌每分钟允许的 `POST /mcp` 请求上限（`0`–`10000`）。设为 `0` 可关闭按令牌频率限流。",
+  },
+  {
+    name: "OPENRUM_MCP_MAX_CONCURRENCY",
+    group: "core",
+    default: "`4`",
+    en: "Maximum simultaneous in-flight `POST /mcp` requests allowed for each personal access token (`0`–`128`). Set `0` to disable per-token MCP concurrency limiting.",
+    zh: "每个个人访问令牌允许同时在途的 `POST /mcp` 最大并发请求数（`0`–`128`）。设为 `0` 可关闭按令牌并发限制。",
+  },
+  {
     name: "OPENRUM_DOCS_URL",
     group: "core",
     default: "empty",

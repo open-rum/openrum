@@ -32,7 +32,7 @@ type queryMetricsInput struct {
 
 type runFunnelInput struct {
 	ProjectID     string             `json:"project_id" jsonschema:"Project ID from list_projects"`
-	From          string             `json:"from,omitempty" jsonschema:"range start, RFC 3339 UTC; default 24 hours before to; at most 30 days"`
+	From          string             `json:"from,omitempty" jsonschema:"range start, RFC 3339 UTC; default 24 hours before to; at most 7 days"`
 	To            string             `json:"to,omitempty" jsonschema:"range end, RFC 3339 UTC; default now"`
 	Environment   string             `json:"environment,omitempty" jsonschema:"environment name"`
 	Steps         []query.FunnelStep `json:"steps" jsonschema:"2 to 5 ordered steps. kind is page_view, navigation, click or custom; name is the custom event name and is empty for the other kinds"`
@@ -127,7 +127,7 @@ func (service *service) runFunnel(ctx context.Context, _ *mcp.CallToolRequest, i
 	if err != nil {
 		return nil, nil, err
 	}
-	from, to, err := service.window(input.From, input.To, defaultTelemetryWindow)
+	from, to, err := service.rawEventsWindow(input.From, input.To, defaultTelemetryWindow)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -164,7 +164,7 @@ func (service *service) getJourneys(ctx context.Context, _ *mcp.CallToolRequest,
 	if err != nil {
 		return nil, nil, err
 	}
-	from, to, err := service.window(input.From, input.To, defaultTelemetryWindow)
+	from, to, err := service.rawEventsWindow(input.From, input.To, defaultTelemetryWindow)
 	if err != nil {
 		return nil, nil, err
 	}

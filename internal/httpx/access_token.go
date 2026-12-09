@@ -46,7 +46,7 @@ func RequireAccessToken(tokens AccessTokenAuthenticator, limiter AccessTokenRate
 			}
 			if limiter != nil && !limiter.Allow(request.Context(), principal) {
 				writer.Header().Set("Retry-After", "60")
-				WriteError(writer, request, http.StatusTooManyRequests, "RATE_LIMITED", "Too many requests for this access token.")
+				WriteError(writer, request, http.StatusTooManyRequests, "RATE_LIMITED", "Too many requests for this access token; slow down and retry later.")
 				return
 			}
 			ctx := context.WithValue(request.Context(), accessTokenContextKey{}, principal)

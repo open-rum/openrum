@@ -68,16 +68,62 @@ func (fake fakeEvents) ListIssueEvents(context.Context, query.IssueFilters, stri
 	return query.EventPage{}, nil
 }
 
+type fakeLogs struct{}
+
+func (fakeLogs) List(_ context.Context, filters query.LogFilters) (query.LogPage, error) {
+	return query.LogPage{From: filters.From, To: filters.To, Items: []query.LogEntry{}}, nil
+}
+
+type fakeIssues struct{}
+
+func (fakeIssues) List(context.Context, query.IssueFilters) (query.IssuePage, error) {
+	return query.IssuePage{Issues: []query.IssueSummary{{Fingerprint: "fp-1"}}}, nil
+}
+
+func (fakeIssues) Trend(context.Context, query.IssueFilters, string) ([]query.IssueTrendPoint, error) {
+	return []query.IssueTrendPoint{}, nil
+}
+
+type fakeAPIs struct{}
+
+func (fakeAPIs) Get(_ context.Context, filters query.APIFilters) (query.APIResult, error) {
+	return query.APIResult{From: filters.From, To: filters.To}, nil
+}
+
+func (fakeAPIs) Samples(context.Context, query.APIFilters) (query.APISamples, error) {
+	return query.APISamples{}, nil
+}
+
+type fakeMetrics struct{ last query.MetricsQuery }
+
+func (fake *fakeMetrics) Run(_ context.Context, request query.MetricsQuery) (query.MetricsResult, error) {
+	fake.last = request
+	return query.MetricsResult{From: request.From, To: request.To}, nil
+}
+
+type fakeFunnels struct{}
+
+func (fakeFunnels) Query(_ context.Context, request query.FunnelQuery) (query.FunnelResult, error) {
+	return query.FunnelResult{From: request.From, To: request.To}, nil
+}
+
+type fakePaths struct{}
+
+func (fakePaths) Query(_ context.Context, request query.PathQuery) (query.PathResult, error) {
+	return query.PathResult{From: request.From, To: request.To}, nil
+}
+
 type fixture struct {
 	organizationID, readable, other, foreign uuid.UUID
 	sessionFilters                           *query.SessionFilters
 	events                                   *fakeEvents
+	metrics                                  *fakeMetrics
 }
 
 func newFixture() fixture {
 	organizationID := uuid.New()
 	fixture := fixture{organizationID: organizationID, readable: uuid.New(), other: uuid.New(), foreign: uuid.New(),
-		sessionFilters: &query.SessionFilters{}, events: &fakeEvents{}}
+		sessionFilters: &query.SessionFilters{}, events: &fakeEvents{}, metrics: &fakeMetrics{}}
 	return fixture
 }
 
@@ -94,8 +140,17 @@ func (fixture fixture) client(t *testing.T, token metadata.AccessTokenPrincipal)
 			// The owner also belongs to another Organization; the token must not reach it.
 			fixture.foreign: project(fixture.foreign, uuid.New(), metadata.RoleOwner),
 		}},
-		Environments: fakeEnvironments{}, Sessions: fakeSessions{filters: fixture.sessionFilters}, Events: fixture.events,
-		Logger: zerolog.Nop(), Version: "test",
+		Environments: fakeEnvironments{},
+		Issues:       fakeIssues{},
+		Events:       fixture.events,
+		Logs:         fakeLogs{},
+		Sessions:     fakeSessions{filters: fixture.sessionFilters},
+		APIs:         fakeAPIs{},
+		Metrics:      fixture.metrics,
+		Funnels:      fakeFunnels{},
+		Paths:        fakePaths{},
+		Logger:       zerolog.Nop(),
+		Version:      "test",
 	})
 	handler := NewHandler(server)
 	httpServer := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
@@ -287,5 +342,95 @@ func TestSessionWindow(t *testing.T) {
 	}
 	if _, _, err := service.sessionWindow("2026-12-08T10:00:00Z", "2026-12-08T09:00:00Z"); err == nil {
 		t.Fatal("reversed window accepted")
+	}
+}
+
+func TestRawEventsToolsEnforceSevenDayWindow(t *testing.T) {
+	fixture := newFixture()
+	session := fixture.client(t, fixture.token([]metadata.AccessTokenScope{metadata.ScopeRead}, nil))
+	projectID := fixture.readable.String()
+
+	const (
+		to            = "2026-12-09T00:00:00Z"
+		within7Days   = "2026-12-02T00:00:00Z" // exactly 7 days
+		exceeding7Day = "2026-12-01T23:59:59Z" // 7 days + 1 second
+	)
+
+	funnelSteps := []map[string]any{
+		{"kind": "page_view", "name": ""},
+		{"kind": "click", "name": ""},
+	}
+
+	cases := []struct {
+		name string
+		tool string
+		args map[string]any
+	}{
+		{name: "search_logs", tool: "search_logs", args: map[string]any{"project_id": projectID}},
+		{name: "list_sessions", tool: "list_sessions", args: map[string]any{"project_id": projectID}},
+		{name: "list_issue_events", tool: "list_issue_events", args: map[string]any{"project_id": projectID, "fingerprint": "fp-1"}},
+		{name: "list_failed_requests_summary", tool: "list_failed_requests", args: map[string]any{"project_id": projectID}},
+		{name: "list_failed_requests_samples", tool: "list_failed_requests", args: map[string]any{"project_id": projectID, "method": "GET", "url": "/api/orders"}},
+		{name: "run_funnel", tool: "run_funnel", args: map[string]any{"project_id": projectID, "environment": "production", "steps": funnelSteps}},
+		{name: "search_issues", tool: "search_issues", args: map[string]any{"project_id": projectID}},
+		{name: "get_issue", tool: "get_issue", args: map[string]any{"project_id": projectID, "fingerprint": "fp-1"}},
+		{name: "get_journeys", tool: "get_journeys", args: map[string]any{"project_id": projectID}},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			overArgs := make(map[string]any, len(tc.args)+2)
+			for k, v := range tc.args {
+				overArgs[k] = v
+			}
+			overArgs["from"] = exceeding7Day
+			overArgs["to"] = to
+			_, text, isError := call(t, session, tc.tool, overArgs)
+			if !isError || !strings.Contains(text, "7 days") || !strings.Contains(text, "query_metrics") {
+				t.Fatalf("%s >7d: isError=%v text=%q, want 7-day limit guidance mentioning query_metrics", tc.tool, isError, text)
+			}
+
+			okArgs := make(map[string]any, len(tc.args)+2)
+			for k, v := range tc.args {
+				okArgs[k] = v
+			}
+			okArgs["from"] = within7Days
+			okArgs["to"] = to
+			if _, text, isError := call(t, session, tc.tool, okArgs); isError {
+				t.Fatalf("%s 7d: unexpected error %q", tc.tool, text)
+			}
+		})
+	}
+}
+
+func TestQueryMetricsKeepsThirtyDayWindow(t *testing.T) {
+	fixture := newFixture()
+	session := fixture.client(t, fixture.token([]metadata.AccessTokenScope{metadata.ScopeRead}, nil))
+
+	_, text, isError := call(t, session, "query_metrics", map[string]any{
+		"project_id":  fixture.readable.String(),
+		"environment": "production",
+		"from":        "2026-11-09T00:00:00Z",
+		"to":          "2026-12-09T00:00:00Z",
+		"metrics":     []string{"traffic.pageViews"},
+		"shape":       "series",
+	})
+	if isError {
+		t.Fatalf("query_metrics 30d failed: %s", text)
+	}
+	if fixture.metrics.last.To.Sub(fixture.metrics.last.From) != 30*24*time.Hour {
+		t.Fatalf("unexpected query_metrics window: %s..%s", fixture.metrics.last.From, fixture.metrics.last.To)
+	}
+
+	_, text, isError = call(t, session, "query_metrics", map[string]any{
+		"project_id":  fixture.readable.String(),
+		"environment": "production",
+		"from":        "2026-11-08T00:00:00Z",
+		"to":          "2026-12-09T00:00:00Z",
+		"metrics":     []string{"traffic.pageViews"},
+		"shape":       "series",
+	})
+	if !isError || !strings.Contains(text, "30 days") {
+		t.Fatalf("query_metrics 31d: isError=%v text=%q, want 30 days error", isError, text)
 	}
 }

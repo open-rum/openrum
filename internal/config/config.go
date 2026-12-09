@@ -67,6 +67,12 @@ type Config struct {
 	UpdateCheckEnabled bool
 	// MCPEnabled serves the remote MCP endpoint at /mcp for personal access tokens.
 	MCPEnabled bool
+	// MCPRateLimitPerMinute caps POST /mcp requests per personal access token per minute.
+	// Zero disables the per-token rate limit.
+	MCPRateLimitPerMinute int
+	// MCPMaxConcurrency caps simultaneous in-flight POST /mcp requests per personal access token.
+	// Zero disables the per-token concurrency limit.
+	MCPMaxConcurrency int
 	// AutoMigrate runs idempotent PostgreSQL and ClickHouse migrations during API
 	// or All-in-One startup under the shared PostgreSQL advisory lock before serving traffic.
 	AutoMigrate bool
@@ -279,6 +285,20 @@ func load(service Service, lookup lookupEnv) (Config, error) {
 			return Config{}, fmt.Errorf("OPENRUM_MCP_ENABLED must be true or false")
 		}
 	}
+	mcpRateLimitPerMinute := 60
+	if raw := values("OPENRUM_MCP_RATE_LIMIT_PER_MINUTE"); raw != "" {
+		mcpRateLimitPerMinute, err = strconv.Atoi(raw)
+		if err != nil || mcpRateLimitPerMinute < 0 || mcpRateLimitPerMinute > 10_000 {
+			return Config{}, fmt.Errorf("OPENRUM_MCP_RATE_LIMIT_PER_MINUTE must be an integer between 0 and 10000")
+		}
+	}
+	mcpMaxConcurrency := 4
+	if raw := values("OPENRUM_MCP_MAX_CONCURRENCY"); raw != "" {
+		mcpMaxConcurrency, err = strconv.Atoi(raw)
+		if err != nil || mcpMaxConcurrency < 0 || mcpMaxConcurrency > 128 {
+			return Config{}, fmt.Errorf("OPENRUM_MCP_MAX_CONCURRENCY must be an integer between 0 and 128")
+		}
+	}
 	updateCheckEnabled := true
 	if raw := values("OPENRUM_UPDATE_CHECK_ENABLED"); raw != "" {
 		updateCheckEnabled, err = strconv.ParseBool(raw)
@@ -352,6 +372,8 @@ func load(service Service, lookup lookupEnv) (Config, error) {
 		StoragePressure:             storagePressure,
 		UpdateCheckEnabled:          updateCheckEnabled,
 		MCPEnabled:                  mcpEnabled,
+		MCPRateLimitPerMinute:       mcpRateLimitPerMinute,
+		MCPMaxConcurrency:           mcpMaxConcurrency,
 		AutoMigrate:                 autoMigrate,
 		PublicDir:                   publicDir,
 		DocsURL:                     docsURL,
