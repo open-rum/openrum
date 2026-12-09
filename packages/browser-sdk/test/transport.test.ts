@@ -339,6 +339,27 @@ void test("a flush still compressing when pagehide fires does not resend the sam
   assert.equal(sentEventNames(runtime).length, 5);
 });
 
+void test("after pagehide only batches that fit the keepalive budget are sent", async () => {
+  const runtime = new ControlledSenderRuntime();
+  const sender = new Sender({ endpoint: "/ingest", writeKey: "key" }, runtime);
+  for (let index = 1; index <= 100; index += 1) sender.add(paddedEvent(index, 1_500));
+  runtime.responses.push(new Promise<Response>(() => undefined));
+  runtime.emit("pagehide");
+  const sentAtPageHide = runtime.fetchCalls.length;
+  const queued = sender.stats().queuedEvents;
+
+  runtime.hidden = true;
+  runtime.emit("visibilitychange");
+  await sender.flush();
+  assert.equal(runtime.fetchCalls.length, sentAtPageHide);
+  assert.equal(sender.stats().queuedEvents, queued);
+
+  runtime.emit("pageshow");
+  await sender.flush();
+  assert.equal(sender.stats().queuedEvents, 0);
+  assert.equal(new Set(sentEventNames(runtime)).size, 100);
+});
+
 void test("keepalive network errors requeue while the page lives but not after pagehide", async () => {
   const runtime = new ControlledSenderRuntime();
   runtime.responses.push(new TypeError("Failed to fetch"));

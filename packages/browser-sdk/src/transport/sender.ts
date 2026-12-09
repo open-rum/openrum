@@ -64,6 +64,7 @@ export class Sender implements EventSink {
   readonly #flushIntervalMs: number;
   readonly #onOnline: EventListener;
   readonly #onPageHide: EventListener;
+  readonly #onPageShow: EventListener;
   readonly #onVisibilityChange: EventListener;
   #timer?: number;
   #flushPromise?: Promise<void>;
@@ -77,6 +78,8 @@ export class Sender implements EventSink {
   #keepaliveBytes = 0;
   /** Increments on every pagehide so late network errors can tell the page has left. */
   #pageHides = 0;
+  /** Between pagehide and pageshow: the page may be gone before any response arrives. */
+  #leaving = false;
 
   constructor(options: SenderOptions, runtime: SenderRuntime) {
     this.#options = options;
@@ -89,13 +92,19 @@ export class Sender implements EventSink {
     this.#onOnline = () => this.#schedule(0, true);
     this.#onPageHide = () => {
       this.#pageHides += 1;
+      this.#leaving = true;
       this.#sendOnPageHide();
     };
     this.#onVisibilityChange = () => {
       if (this.#runtime.isHidden?.() && !this.#backingOff()) void this.flush(true);
     };
     runtime.addEventListener?.("online", this.#onOnline);
+    this.#onPageShow = () => {
+      this.#leaving = false;
+      if (this.#queue.stats().queuedEvents) this.#schedule(this.#flushIntervalMs);
+    };
     runtime.addEventListener?.("pagehide", this.#onPageHide);
+    runtime.addEventListener?.("pageshow", this.#onPageShow);
     runtime.addEventListener?.("visibilitychange", this.#onVisibilityChange);
     if (this.#queue.stats().queuedEvents) this.#schedule(0, true);
   }
@@ -122,6 +131,7 @@ export class Sender implements EventSink {
     this.#clearTimer();
     this.#runtime.removeEventListener?.("online", this.#onOnline);
     this.#runtime.removeEventListener?.("pagehide", this.#onPageHide);
+    this.#runtime.removeEventListener?.("pageshow", this.#onPageShow);
     this.#runtime.removeEventListener?.("visibilitychange", this.#onVisibilityChange);
     await this.flush(true);
   }
@@ -148,6 +158,10 @@ export class Sender implements EventSink {
       if (this.#disabled) return;
       // The pagehide fallback may have sent these events while gzip was running.
       if (!this.#queue.includesAll(batch.events)) continue;
+      // After pagehide only keepalive requests are dequeued safely. An ordinary request may
+      // still reach Ingest while its response is lost with the page, and the events left in
+      // storage would be sent again on the next visit.
+      if (this.#leaving && !this.#fitsKeepalive(batch.encoded)) return;
       const outcome = await this.#send(batch);
       if (outcome.kind === "retry") {
         this.#retryableFailures += 1;
@@ -174,7 +188,7 @@ export class Sender implements EventSink {
 
   async #send({ events, encoded }: Batch): Promise<SendOutcome> {
     const bytes = encoded.body.byteLength;
-    const keepalive = bytes <= MAX_KEEPALIVE_BYTES - this.#keepaliveBytes;
+    const keepalive = this.#fitsKeepalive(encoded);
     const pageHides = this.#pageHides;
     if (keepalive) {
       this.#keepaliveBytes += bytes;
@@ -191,6 +205,10 @@ export class Sender implements EventSink {
     } finally {
       if (keepalive) this.#keepaliveBytes -= bytes;
     }
+  }
+
+  #fitsKeepalive(encoded: EncodedEnvelope): boolean {
+    return encoded.body.byteLength <= MAX_KEEPALIVE_BYTES - this.#keepaliveBytes;
   }
 
   /**
