@@ -78,7 +78,8 @@ void test("captures only a bounded, explicit description of an interactive targe
     name: "checkout.submit",
     selector: "button",
   });
-  assert.doesNotMatch(JSON.stringify(event), /person@|customer-42|4242|token|secret input/);
+  // Not a bare "4242": the random hex event_id can contain it by chance.
+  assert.doesNotMatch(JSON.stringify(event), /person@|customer-42|card-number|token|secret input/);
 });
 
 void test("does not collect text input values and enforces a per-minute event budget", () => {
