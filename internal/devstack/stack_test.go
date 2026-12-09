@@ -119,8 +119,8 @@ func TestComposeUpSelectsServicesOnlyForTheModeThatNeedsFewer(t *testing.T) {
 	up := ComposeUp(path, ModeUp)
 	dev := strings.Join(ComposeUp(path, ModeDev), " ")
 	// An unqualified `up` has to keep meaning "everything", because the
-	// quickstart, the README, the Makefile and the integration script all run
-	// Compose directly and would otherwise stop starting the console.
+	// Makefile, the integration script and direct Compose use would otherwise
+	// stop starting the console.
 	if last := up[len(up)-1]; strings.HasPrefix(last, "-") == false {
 		t.Errorf("up names individual services: %v", up)
 	}

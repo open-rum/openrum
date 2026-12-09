@@ -252,7 +252,7 @@ func (environment Environment) HostEnvironment() ([]string, error) {
 	}
 	derived := map[string]string{
 		"APP_ENV":              "development",
-		"LISTEN_ADDRESS":       fmt.Sprintf(":%d", server),
+		"ALL_HTTP_ADDR":        fmt.Sprintf(":%d", server),
 		"OPENRUM_AUTO_MIGRATE": environment.Value("OPENRUM_AUTO_MIGRATE"),
 		// The browser and the server must agree on the origin or every write fails
 		// the CSRF origin check. Both modes serve the console from CONSOLE_PORT.

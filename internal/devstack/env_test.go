@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"openrum/internal/config"
 )
 
 func TestLoadEnvironmentPrefersTheDeveloperFileOverTheExample(t *testing.T) {
@@ -104,7 +106,7 @@ func TestHostEnvironmentPointsEveryDependencyAtItsPublishedPort(t *testing.T) {
 	values := index(assignments)
 	expected := map[string]string{
 		"APP_ENV":              "development",
-		"LISTEN_ADDRESS":       ":8080",
+		"ALL_HTTP_ADDR":        ":8080",
 		"OPENRUM_AUTO_MIGRATE": "true",
 		"PUBLIC_BASE_URL":      "http://127.0.0.1:4173",
 		// A password with a space has to survive being placed in a URL, or the
@@ -143,6 +145,28 @@ func TestHostEnvironmentOmitsOptionalNamesTheFileNeverMentions(t *testing.T) {
 	// but would mask a missing entry elsewhere.
 	if _, found := index(assignments)["OBJECT_STORAGE_PROVIDER"]; found {
 		t.Error("an absent optional name was materialised")
+	}
+}
+
+// TestHostEnvironmentMovesTheServerToAnOverriddenPort guards the contract
+// between the stack and the server's configuration: a name the server never
+// reads would leave it on its default port while the console proxy and the
+// readiness probe follow OPENRUM_PORT elsewhere.
+func TestHostEnvironmentMovesTheServerToAnOverriddenPort(t *testing.T) {
+	environment := Environment{values: map[string]string{"OPENRUM_PORT": "18080"}}
+	assignments, err := environment.HostEnvironment()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, value := range index(assignments) {
+		t.Setenv(name, value)
+	}
+	loaded, err := config.Load(config.ServiceAll)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.ListenAddress != ":18080" {
+		t.Errorf("server listens on %q, want :18080", loaded.ListenAddress)
 	}
 }
 
