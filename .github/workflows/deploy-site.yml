@@ -1,13 +1,9 @@
 name: Deploy public site
 
 # Netlify only deploys the public site when its build hook is called (see
-# scripts/site/netlify-ignore.sh). release.yml calls this after a product release;
-# run it manually to publish site changes from main between releases.
+# scripts/site/netlify-ignore.sh). Nothing calls the hook automatically, not even a
+# release: run this workflow by hand when the site on main should be published.
 on:
-  workflow_call:
-    secrets:
-      NETLIFY_BUILD_HOOK_URL:
-        required: false
   workflow_dispatch:
 
 permissions: {}
@@ -25,7 +21,7 @@ jobs:
       - name: Trigger the Netlify build hook
         env:
           NETLIFY_BUILD_HOOK_URL: ${{ secrets.NETLIFY_BUILD_HOOK_URL }}
-          HOOK_TITLE: ${{ github.event_name == 'workflow_dispatch' && 'manual deploy' || github.ref_name }}
+          HOOK_TITLE: manual deploy
         run: |
           if [ -z "$NETLIFY_BUILD_HOOK_URL" ]; then
             echo "::notice title=Public site not deployed::Set the NETLIFY_BUILD_HOOK_URL repository secret to deploy the site through its Netlify build hook."

@@ -173,9 +173,3 @@ jobs:
             "release-artifacts/openrum-docs-${{ needs.prepare.outputs.version }}.tar.gz" \
             release-artifacts/SHA256SUMS \
             --verify-tag --title "$GITHUB_REF_NAME" --generate-notes --prerelease
-
-  deploy-site:
-    needs: publish
-    uses: ./.github/workflows/deploy-site.yml
-    secrets:
-      NETLIFY_BUILD_HOOK_URL: ${{ secrets.NETLIFY_BUILD_HOOK_URL }}

@@ -3,7 +3,9 @@
 # exit 0 skips (cancels) the build, exit 1 lets it continue.
 #
 # OPENRUM_SITE_DEPLOY_MODE, set in the Netlify site's environment variables (Builds scope):
-#   release (default) - only build-hook builds run; release.yml and deploy-site.yml call the hook.
+#   release (default) - manual deploys only: build-hook builds run, and only the manually run
+#                       "Deploy public site" workflow (deploy-site.yml) or a deploy started in
+#                       the Netlify UI triggers one. Releases do not deploy the site.
 #                       Git pushes, deploy previews and branch deploys are all skipped.
 #   auto              - build when a commit touches a site input, as before release-only mode.
 
@@ -31,7 +33,7 @@ case "$mode" in
     exit 1
     ;;
   release)
-    echo "netlify-ignore: OPENRUM_SITE_DEPLOY_MODE=release; only release build hooks deploy. Skipping ${CONTEXT:-this} build."
+    echo "netlify-ignore: OPENRUM_SITE_DEPLOY_MODE=release; only manual deploys (build hook or Netlify UI) run. Skipping ${CONTEXT:-this} build."
     exit 0
     ;;
   *)

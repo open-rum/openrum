@@ -1,6 +1,7 @@
 # Build command and publish directory remain configured in the Netlify dashboard.
 # Deploys follow OPENRUM_SITE_DEPLOY_MODE (Netlify environment variable): by default only
-# the release build hook deploys; `auto` deploys when a commit touches site inputs.
+# manual deploys run (the Deploy public site workflow's build hook or the Netlify UI);
+# `auto` deploys when a commit touches site inputs.
 # See scripts/site/netlify-ignore.sh and docs/operations/releasing.md.
 [build]
   ignore = "sh scripts/site/netlify-ignore.sh"
