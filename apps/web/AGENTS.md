@@ -24,8 +24,11 @@ When implementing from a selected generated mock, treat that image as the source
   changes presentation only. The standard lists adopted and legacy consumers;
   do not claim unmodified historical pages are already migrated.
 
-- Sessions keeps its high-density list full width and opens row previews in a
-  right-side shadcn Drawer whose state is URL-backed. Full investigation lives
+- Sessions keeps its high-density list full width, and a row opens the Session's
+  detail page directly (user decision, 2026-12-10: the right-side preview drawer
+  repeated the row and added a step, so it was removed). The row's identity cell
+  is a real link (Cmd/Ctrl/middle-click open a new tab) with a hover copy-ID
+  button; old `?preview=<id>` links redirect to the detail page. Full investigation lives
   at `/projects/:projectId/sessions/:sessionId`: lock the page to the Session's
   own time range, page the unified timeline by cursor, select events through
   the URL, and keep the type-specific inspector sticky on desktop. A browser
