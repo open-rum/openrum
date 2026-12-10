@@ -6005,6 +6005,59 @@ tr:hover .resource-url__copy,
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.resource-url__host-filter {
+  cursor: pointer;
+  text-underline-offset: 2px;
+}
+.resource-url__host-filter:hover,
+.resource-url__host-filter:focus-visible {
+  color: var(--ds-text);
+  text-decoration: underline;
+}
+.resource-detail-breakdowns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: var(--space-4);
+}
+.resource-countries__row {
+  display: contents;
+  cursor: pointer;
+  text-align: left;
+}
+.resource-countries li:has(.resource-countries__row[aria-pressed="true"]) {
+  margin-inline: calc(var(--space-2) * -1);
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-field);
+  background: color-mix(in oklab, var(--color-primary) 10%, transparent);
+}
+.resource-countries li:hover {
+  color: var(--ds-text);
+}
+.resource-countries li:hover .resource-countries__name {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.resource-routes {
+  display: grid;
+  gap: 6px;
+}
+.resource-routes li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-table);
+}
+.resource-routes code {
+  overflow: hidden;
+  font-size: var(--text-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.resource-detail-trend {
+  display: grid;
+  gap: var(--space-2);
+}
 .resource-url__path {
   margin-left: var(--space-1);
   opacity: 0.8;

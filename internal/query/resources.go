@@ -27,6 +27,7 @@ const (
 	resourceTopLimit         = 5
 	resourceSampleLimit      = 50
 	resourceCountryLimit     = 50
+	resourceRouteLimit       = 5
 	// resourceSampleCountryLimit bounds one resource's countries, like the
 	// dimension facets of an API endpoint or a route.
 	resourceSampleCountryLimit = 10
@@ -184,8 +185,22 @@ type ResourceSamples struct {
 	// Summary is the resource's aggregate over the range, so a drawer opened
 	// from anywhere shows it; nil when the resource has no loads.
 	Summary *ResourceRow `json:"summary"`
-	// Countries are the resource's top countries, read from its raw loads.
+	// Countries are the resource's top countries, read from its raw loads. They
+	// ignore the country filter so the selected one can be compared.
 	Countries []ResourceCountry `json:"countries"`
+	// Routes are the pages that loaded the resource most (in the selected country).
+	Routes []ResourceRoute `json:"routes"`
+	// Trend is the resource over the range, IntervalSeconds apart.
+	Trend           []ResourceTrendPoint `json:"trend"`
+	IntervalSeconds int64                `json:"intervalSeconds"`
+}
+
+// ResourceRoute is one page's share of a resource's stored loads.
+type ResourceRoute struct {
+	Route    string   `json:"route"`
+	Loads    uint64   `json:"loads"`
+	Failures uint64   `json:"failures"`
+	P95      *float64 `json:"p95"`
 }
 
 type ResourceRepository struct{ database *sql.DB }
@@ -359,6 +374,10 @@ func (repository *ResourceRepository) trend(ctx context.Context, filters Resourc
 	if err != nil {
 		return nil, fmt.Errorf("query resource trend: %w", err)
 	}
+	return scanResourceTrend(rows)
+}
+
+func scanResourceTrend(rows *sql.Rows) ([]ResourceTrendPoint, error) {
 	defer func() { _ = rows.Close() }()
 	result := make([]ResourceTrendPoint, 0)
 	for rows.Next() {
@@ -392,13 +411,19 @@ func (repository *ResourceRepository) Samples(ctx context.Context, requested Res
 	}
 	where := "project_id=? AND event_type='resource' AND timestamp>=? AND timestamp<? AND resource_url=? AND NOT has(ingest_flags,'synthetic')"
 	arguments := []any{filters.ProjectID, filters.From, filters.To, filters.URL}
-	for _, item := range []struct{ column, value string }{{"environment", filters.Environment}, {"resource_type", filters.Type}, {"country", filters.Country}} {
+	for _, item := range []struct{ column, value string }{{"environment", filters.Environment}, {"resource_type", filters.Type}} {
 		if item.value != "" {
 			where += " AND " + item.column + "=?"
 			arguments = append(arguments, item.value)
 		}
 	}
-	// The resource as a whole, before the sample kind narrows the rows.
+	// Every country of the resource, so the drawer can compare them while one is selected.
+	countryWhere, countryArguments := where, append([]any(nil), arguments...)
+	if filters.Country != "" {
+		where += " AND country=?"
+		arguments = append(arguments, filters.Country)
+	}
+	// The resource as a whole (in the selected country), before the sample kind narrows the rows.
 	resourceWhere, resourceArguments := where, append([]any(nil), arguments...)
 	order := "timestamp DESC,event_id"
 	switch filters.Sample {
@@ -440,10 +465,62 @@ func (repository *ResourceRepository) Samples(ctx context.Context, requested Res
 	if result.Summary, err = repository.resourceSummary(ctx, filters); err != nil {
 		return ResourceSamples{}, err
 	}
-	if result.Countries, err = repository.resourceCountries(ctx, resourceWhere, resourceArguments); err != nil {
+	if result.Countries, err = repository.resourceCountries(ctx, countryWhere, countryArguments); err != nil {
+		return ResourceSamples{}, err
+	}
+	if result.Routes, err = repository.resourceRoutes(ctx, resourceWhere, resourceArguments); err != nil {
+		return ResourceSamples{}, err
+	}
+	interval := ConsoleSeriesInterval(filters.To.Sub(filters.From), time.Minute)
+	result.IntervalSeconds = int64(interval / time.Second)
+	if result.Trend, err = repository.resourceTrend(ctx, filters, interval); err != nil {
 		return ResourceSamples{}, err
 	}
 	return result, nil
+}
+
+// resourceTrend is one resource's loads, failures and P95 over the range, from
+// resource_metrics_1m (so it covers every country, like the summary).
+func (repository *ResourceRepository) resourceTrend(ctx context.Context, filters ResourceFilters, interval time.Duration) ([]ResourceTrendPoint, error) {
+	filters.Search, filters.Country = "", ""
+	where, arguments := resourceAggregateWhere(filters)
+	rows, err := repository.database.QueryContext(ctx, `SELECT toStartOfInterval(bucket, INTERVAL `+performanceIntervalSQL(interval)+`) AS point,
+		uniqCombined64Merge(requests),sumMerge(estimated),uniqCombined64IfMerge(failures),
+		quantilesTDigestIfMerge(0.5,0.75,0.9,0.95,0.99)(duration_quantiles) AS duration_values,
+		toFloat64(duration_values[2]),toFloat64(duration_values[4])
+		FROM resource_metrics_1m WHERE `+where+` AND url=? GROUP BY point ORDER BY point`, append(arguments, filters.URL)...)
+	if err != nil {
+		return nil, fmt.Errorf("query resource trend: %w", err)
+	}
+	return scanResourceTrend(rows)
+}
+
+// resourceRoutes are the pages that loaded the resource most, from its raw loads.
+func (repository *ResourceRepository) resourceRoutes(ctx context.Context, where string, arguments []any) ([]ResourceRoute, error) {
+	rows, err := repository.database.QueryContext(ctx, `SELECT if(route!='',route,page_url_normalized) AS page,
+		count() AS loaded_rows,countIf(NOT resource_success),
+		toFloat64(quantileTDigestIf(0.95)(duration_ms,resource_success AND isFinite(duration_ms) AND duration_ms>=0)),
+		countIf(resource_success)
+		FROM rum_events WHERE `+where+fmt.Sprintf(` GROUP BY page ORDER BY loaded_rows DESC,page LIMIT %d`, resourceRouteLimit), arguments...)
+	if err != nil {
+		return nil, fmt.Errorf("query resource routes: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	result := make([]ResourceRoute, 0)
+	for rows.Next() {
+		var current ResourceRoute
+		var p95 sql.NullFloat64
+		var successes uint64
+		if err := rows.Scan(&current.Route, &current.Loads, &current.Failures, &p95, &successes); err != nil {
+			return nil, err
+		}
+		if successes > 0 {
+			current.P95 = nullableFloat(p95)
+		}
+		current.Route = sanitizeAPIURL(current.Route)
+		result = append(result, current)
+	}
+	return result, rows.Err()
 }
 
 // countries ranks the countries of the filtered loads from resource_country_1m.

@@ -132,6 +132,16 @@ func TestResourceRepositoryAggregatesFiltersSortsAndSamples(t *testing.T) {
 	if err != nil || len(german.Samples) != 5 || german.Samples[0].Country != "DE" {
 		t.Fatalf("german samples=%d err=%v", len(german.Samples), err)
 	}
+	// Countries stay complete while one is selected; routes follow the selection.
+	if len(german.Countries) != 2 || len(german.Routes) != 1 || german.Routes[0].Loads != 5 || german.Routes[0].Route == "" {
+		t.Fatalf("german countries=%+v routes=%+v", german.Countries, german.Routes)
+	}
+	if len(slow.Trend) != 1 || slow.Trend[0].Loads != 25 || slow.Trend[0].P95 == nil || slow.IntervalSeconds != 120 {
+		t.Fatalf("script trend=%+v interval=%d", slow.Trend, slow.IntervalSeconds)
+	}
+	if len(samples.Routes) != 1 || samples.Routes[0].Failures != 2 || samples.Routes[0].P95 == nil {
+		t.Fatalf("image routes=%+v", samples.Routes)
+	}
 
 	// Countries come from resource_country_1m; a country narrows the summary, trend and types.
 	byCountry := map[string]uint64{}

@@ -75,6 +75,27 @@ export function resourceLoadsPlot(
   );
 }
 
+/**
+ * One resource's failures (left axis) and P95 (right axis), bucket by bucket: a spike that
+ * starts at a release reads differently from a resource that is always slow.
+ */
+export function resourceDetailPlot(
+  trend: readonly ResourceTrendPoint[],
+  range: ResourceTrendRange,
+): PlotData {
+  return plot(
+    trend,
+    range,
+    [
+      define("failures", "失败次数", "count", "var(--ds-danger)"),
+      define("p95", "P95 耗时", "ms", categoryColor(2), { axis: "right" }),
+    ],
+    (point) => ({ failures: point.failures, p95: point.p95 }),
+    "失败按错误采样率上报，P95 来自采样的成功加载",
+    trend.every((point) => point.loads === 0),
+  );
+}
+
 /** P75 and P95 load time of the sampled successful loads, bucket by bucket. */
 export function resourceLatencyPlot(
   trend: readonly ResourceTrendPoint[],

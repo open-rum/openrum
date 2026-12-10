@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import {
   getResourceSamples,
@@ -68,7 +68,13 @@ it("shows the server's summary and countries, and links each load to its session
     ],
     truncated: false,
     summary: { type: "script", host: "cdn.example", url: filters.url!, ...stats },
-    countries: [{ country: "JP", ...stats }],
+    countries: [
+      { country: "JP", ...stats },
+      { country: "US", ...stats, estimated: 100 },
+    ],
+    routes: [{ route: "/checkout", loads: 30, failures: 2, p95: 900 }],
+    trend: [],
+    intervalSeconds: 600,
   };
   vi.mocked(getResourceSamples).mockResolvedValue(response);
   render(
@@ -84,6 +90,8 @@ it("shows the server's summary and countries, and links each load to its session
   expect(vi.mocked(getResourceSamples).mock.calls[0]?.[2]).toBe("recent");
   await waitFor(() => expect(screen.getByLabelText("资源汇总").textContent).toContain("400"));
   expect(screen.getByLabelText("地区分布").textContent).toContain("JP");
+  expect(screen.getByLabelText("受影响页面").textContent).toContain("/checkout");
+  expect(screen.getByLabelText("加载记录").textContent).toContain("/");
   // The header names the file, its host, and copies the full address.
   expect(screen.getByRole("heading", { name: /app\.:hash\.js/ })).toBeTruthy();
   expect(screen.getByTitle("域名").textContent).toBe("cdn.example");
@@ -107,4 +115,35 @@ it("opens on the tab its origin asked for", () => {
     </QueryClientProvider>,
   );
   expect(vi.mocked(getResourceSamples).mock.calls[0]?.[2]).toBe("slow");
+});
+
+it("narrows its loads to a country picked in its breakdown, and back", async () => {
+  vi.mocked(getResourceSamples).mockResolvedValue({
+    samples: [],
+    truncated: false,
+    summary: null,
+    countries: [{ country: "JP", ...stats }],
+    routes: [],
+    trend: [],
+    intervalSeconds: 600,
+  });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ResourceDetail
+        filters={filters}
+        resource={{ url: filters.url!, type: "script" }}
+        onClose={() => undefined}
+      />
+    </QueryClientProvider>,
+  );
+  const japan = await screen.findByRole("button", { name: /日本/ });
+  fireEvent.click(japan);
+  await waitFor(() =>
+    expect(vi.mocked(getResourceSamples).mock.calls.at(-1)?.[0].country).toBe("JP"),
+  );
+  expect(screen.getByRole("button", { name: /日本/ }).getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(screen.getByRole("button", { name: "清除地区筛选" }));
+  await waitFor(() =>
+    expect(vi.mocked(getResourceSamples).mock.calls.at(-1)?.[0].country).toBeUndefined(),
+  );
 });

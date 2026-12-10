@@ -310,7 +310,11 @@ function ProjectResources({ project }: { project: Project }) {
                       <ResourceTypeBadge type={row.type} />
                     </TableCell>
                     <TableCell>
-                      <ResourceURL url={row.url} host={row.host} />
+                      <ResourceURL
+                        url={row.url}
+                        host={row.host}
+                        onHost={(host) => refine({ search: host })}
+                      />
                     </TableCell>
                     <TableCell className="apis-number">
                       {Math.round(row.estimated).toLocaleString()}
@@ -616,7 +620,16 @@ function TopList({
  * A resource's address in two lines: the file name first, the host (first party or CDN)
  * underneath. The full URL is the tooltip and can be copied.
  */
-function ResourceURL({ url, host }: { url: string; host: string }) {
+function ResourceURL({
+  url,
+  host,
+  onHost,
+}: {
+  url: string;
+  host: string;
+  /** Narrows the list to the host (first party or a CDN). */
+  onHost: (host: string) => void;
+}) {
   const parts = resourceURLParts(url);
   return (
     <span className="resource-url" title={url}>
@@ -638,7 +651,17 @@ function ResourceURL({ url, host }: { url: string; host: string }) {
         </button>
       </span>
       <small className="resource-url__host">
-        {host || parts.host}
+        <button
+          type="button"
+          className="resource-url__host-filter"
+          title={`只看 ${host || parts.host} 的资源`}
+          onClick={(event) => {
+            event.stopPropagation();
+            onHost(host || parts.host);
+          }}
+        >
+          {host || parts.host}
+        </button>
         {parts.path !== "/" ? <span className="resource-url__path">{parts.path}</span> : null}
       </small>
     </span>

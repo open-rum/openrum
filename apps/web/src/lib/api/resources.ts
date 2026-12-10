@@ -99,6 +99,19 @@ export const resourceSamplesSchema = z.object({
   truncated: z.boolean(),
   summary: resourceRow.nullable().default(null),
   countries: z.array(countryStats).default([]),
+  // The pages that loaded the resource most, and its trend; absent from older responses.
+  routes: z
+    .array(
+      z.object({
+        route: z.string(),
+        loads: count,
+        failures: count,
+        p95: z.number().nullable(),
+      }),
+    )
+    .default([]),
+  trend: z.array(trendPoint).default([]),
+  intervalSeconds: z.number().int().nonnegative().default(0),
 });
 
 export type ResourceOverview = z.infer<typeof resourceOverviewSchema>;
@@ -109,6 +122,7 @@ export type ResourceTrendPoint = z.infer<typeof trendPoint>;
 export type ResourceSamples = z.infer<typeof resourceSamplesSchema>;
 export type ResourceSample = ResourceSamples["samples"][number];
 export type ResourceCountry = z.infer<typeof countryStats>;
+export type ResourceRoute = ResourceSamples["routes"][number];
 
 export const resourceSorts = [
   "loads",
