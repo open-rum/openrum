@@ -32,7 +32,7 @@ OpenRUM publishes four independently versioned targets:
 | CLI       | `cli-vX.Y.Z`      | `@openrum/cli` on npm                                                     |
 
 - **Release only what changed**: decide from each target's changed paths since its last tag (`pnpm release:status`). Only align all four targets to the same version when the user explicitly requests a full/milestone release.
-- **Console changes (`apps/web`) ship inside the Product image**, so delivering Console changes requires a Product (`vX.Y.Z`) release, whereas public-site changes (`apps/site`) need no tag of their own: Netlify deploys them on the next product release or a manual **Deploy public site** run.
+- **Console changes (`apps/web`) ship inside the Product image**, so delivering Console changes requires a Product (`vX.Y.Z`) release, whereas public-site changes (`apps/site`) need no tag of their own and do not deploy with a release: they reach `openrum.netlify.app` only when someone manually runs the **Deploy public site** workflow or triggers a deploy in Netlify.
 - **Breaking changes**: bump `minor` during `0.x` (`major` after `1.0`), call out upgrade and rollback steps at the top of the GitHub Release notes, and never rely on `helm rollback` to revert schema migrations.
 
 ## Release procedure
@@ -49,6 +49,6 @@ Do not run the Playwright end-to-end tests for a release. Never create tags thro
 
 ## Public site and Netlify builds
 
-The public site deploys only on product releases by default: `netlify.toml` runs `scripts/site/netlify-ignore.sh` as `build.ignore`, which skips every Git-triggered Netlify build (including deploy previews) unless the Netlify environment variable `OPENRUM_SITE_DEPLOY_MODE=auto`. Build-hook builds always run; `release.yml` calls the hook through `deploy-site.yml` after publishing a product release, and `deploy-site.yml` can be run manually. Merging `apps/site` changes therefore does not update `openrum.netlify.app` until the next release or manual deploy. Setup and switching back are in `docs/operations/releasing.md` ("Public site deploys").
+The public site deploys only when someone triggers it by hand: `netlify.toml` runs `scripts/site/netlify-ignore.sh` as `build.ignore`, which skips every Git-triggered Netlify build (including deploy previews) unless the Netlify environment variable `OPENRUM_SITE_DEPLOY_MODE=auto`. Build-hook builds always run, and only the manually run **Deploy public site** workflow (`deploy-site.yml`, `workflow_dispatch` only) calls the hook; a deploy can also be started in the Netlify UI. Releases, including Product releases, never deploy the site. Merging `apps/site` changes therefore does not update `openrum.netlify.app` until a manual deploy; do not start one without the owner's go-ahead. Setup and switching back are in `docs/operations/releasing.md` ("Public site deploys").
 
 Whenever a new repository path becomes an input to `pnpm site:build`, update both `.github/workflows/ci.yml` (`site` filter) and the path list in `scripts/site/netlify-ignore.sh` together.

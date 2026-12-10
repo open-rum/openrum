@@ -1,14 +1,29 @@
 {{- range $name, $service := .Values.services }}
+{{- $fullname := printf "%s-%s" (include "openrum.fullname" $) $name }}
+{{- $autoscaled := include "openrum.autoscaled" (dict "root" $ "name" $name) }}
 ---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "openrum.fullname" $ }}-{{ $name }}
+  name: {{ $fullname }}
   labels:
     {{- include "openrum.labels" $ | nindent 4 }}
     app.kubernetes.io/component: {{ $name }}
 spec:
+  {{- if $autoscaled }}
+  {{- /*
+  The HorizontalPodAutoscaler owns the replica count. Rendering a fixed value
+  would reset it on every upgrade, and dropping the field from a release that
+  set it would make Kubernetes default it to 1, so keep the live count when the
+  Deployment already exists and omit it otherwise.
+  */}}
+  {{- $existing := lookup "apps/v1" "Deployment" $.Release.Namespace $fullname }}
+  {{- if and $existing $existing.spec $existing.spec.replicas }}
+  replicas: {{ $existing.spec.replicas }}
+  {{- end }}
+  {{- else }}
   replicas: {{ $service.replicas }}
+  {{- end }}
   revisionHistoryLimit: 3
   minReadySeconds: 5
   strategy:
@@ -35,6 +50,8 @@ spec:
       {{- end }}
       securityContext:
         runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
         fsGroup: 65532
         fsGroupChangePolicy: OnRootMismatch
         seccompProfile: { type: RuntimeDefault }
@@ -119,7 +136,21 @@ spec:
       {{- with $.Values.tolerations }}
       tolerations: {{ toYaml . | nindent 8 }}
       {{- end }}
-      {{- with $.Values.affinity }}
+      {{- with (ternary $service.affinity $.Values.affinity (hasKey $service "affinity")) }}
       affinity: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if $service.topologySpreadConstraints }}
+      topologySpreadConstraints: {{ toYaml $service.topologySpreadConstraints | nindent 8 }}
+      {{- else if and $.Values.topologySpread.enabled (gt (int (include "openrum.maxReplicas" (dict "root" $ "name" $name))) 1) }}
+      topologySpreadConstraints:
+        {{- range $.Values.topologySpread.topologyKeys }}
+        - maxSkew: {{ $.Values.topologySpread.maxSkew }}
+          topologyKey: {{ . }}
+          whenUnsatisfiable: {{ $.Values.topologySpread.whenUnsatisfiable }}
+          labelSelector:
+            matchLabels:
+              {{- include "openrum.selectorLabels" $ | nindent 14 }}
+              app.kubernetes.io/component: {{ $name }}
+        {{- end }}
       {{- end }}
 {{- end }}

@@ -1,6 +1,6 @@
 {{- if .Values.pdb.enabled }}
 {{- range $name, $service := .Values.services }}
-{{- if gt (int $service.replicas) 1 }}
+{{- if gt (int (include "openrum.minReplicas" (dict "root" $ "name" $name))) 1 }}
 ---
 apiVersion: policy/v1
 kind: PodDisruptionBudget
@@ -8,7 +8,11 @@ metadata:
   name: {{ include "openrum.fullname" $ }}-{{ $name }}
   labels: {{- include "openrum.labels" $ | nindent 4 }}
 spec:
+  {{- if and (not (kindIs "invalid" $.Values.pdb.minAvailable)) (ne (toString $.Values.pdb.minAvailable) "") }}
   minAvailable: {{ $.Values.pdb.minAvailable }}
+  {{- else }}
+  maxUnavailable: {{ $.Values.pdb.maxUnavailable }}
+  {{- end }}
   selector:
     matchLabels:
       {{- include "openrum.selectorLabels" $ | nindent 6 }}

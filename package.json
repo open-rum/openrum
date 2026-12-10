@@ -46,6 +46,7 @@
     "cspell": "10.2.2",
     "lighthouse": "13.4.1",
     "prettier": "^3.9.6",
-    "prettier-plugin-astro": "^0.14.1"
+    "prettier-plugin-astro": "^0.14.1",
+    "yaml": "^2.9.0"
   }
 }

@@ -41,12 +41,7 @@ func main() {
 		}
 		return
 	}
-	// Allow up to 120s for 8-16 MiB source map multipart uploads through /api/*.
-	opts := service.ServerOptions{
-		ReadTimeout:  120 * time.Second,
-		WriteTimeout: 120 * time.Second,
-	}
-	if err := service.MainWithOptions(config.ServiceAll, registerAll, opts); err != nil {
+	if err := service.MainWithOptions(config.ServiceAll, registerAll, service.LargeRequestServerOptions()); err != nil {
 		log.Fatal(err)
 	}
 }

@@ -47,7 +47,14 @@ spec:
               value: {{ .Values.config.clickhouse.topology | quote }}
             - name: CLICKHOUSE_CLUSTER
               value: {{ .Values.config.clickhouse.cluster | quote }}
-          resources:
-            requests: { cpu: 50m, memory: 64Mi }
-            limits: { memory: 256Mi }
+          resources: {{ toYaml .Values.migration.resources | nindent 12 }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity: {{ toYaml . | nindent 8 }}
+      {{- end }}
 {{- end }}

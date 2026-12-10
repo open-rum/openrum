@@ -101,7 +101,7 @@ Keep the pull request reviewable and respond to feedback with concrete changes o
 
 ## What happens after merge
 
-Merging into `main` runs repository CI checks. Public-site changes also run the dedicated site checks and trigger a Netlify deploy when site inputs change; unrelated repository edits skip Netlify builds automatically.
+Merging into `main` runs repository CI checks. Public-site changes also run the dedicated site checks. Merging does not deploy the public site: maintainers publish it to Netlify by hand when needed, and releases do not deploy it either.
 
 <Aside type="note" title="Merging code does not publish a release">
   Merging a pull request into `main` does **not** publish a container image, Helm Chart or npm

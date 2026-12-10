@@ -99,7 +99,7 @@ import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components"
 
 ## 合并之后会发生什么
 
-合并到 `main` 会触发仓库 CI。涉及公开站点的改动还会运行独立的站点检查，并由 Netlify 在站点相关文件发生变化时触发构建与部署；修改与站点无关的代码时，Netlify 会自动跳过构建。
+合并到 `main` 会触发仓库 CI。涉及公开站点的改动还会运行独立的站点检查。合并不会部署公开站点：维护者会在需要时手动发布到 Netlify，发版也不会自动部署。
 
 <Aside type="note" title="合并代码不会自动发版">
   将 Pull Request 合入 `main` **不会**自动发布容器镜像、Helm Chart 或 npm 包，也不会升级任何正在运行的 OpenRUM 实例。

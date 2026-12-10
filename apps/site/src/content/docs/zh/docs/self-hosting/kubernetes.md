@@ -53,7 +53,7 @@ Chart 从不创建这个 Secret，只会引用 `config.existingSecret` 里的名
 
 ClickHouse 拓扑通过 `config.clickhouse.topology`（`auto`、`standalone`、`replicated` 或 `shared`）和 `config.clickhouse.cluster`（默认 `openrum_cluster`）控制，并同步注入应用 ConfigMap 与 `pre-install,pre-upgrade` 迁移 Job。接入 ClickHouse Cloud 时可将拓扑设为 `shared`（或保持 `auto`），若受限于 `system.disks` 权限请关闭 `config.storagePressure.guardEnabled`；详见[ClickHouse 拓扑模式](/zh/docs/self-hosting/dependencies/#拓扑模式与云托管-clickhouse)。
 
-ConfigMap 还会自动把 `INGEST_BASE_URL` 设为集群内的 `ingest` Service（`http://<release>-ingest/ingest`），让 `api` 通过内网 HTTP 转发控制台测试事件，无需直连 Kafka 或把 Kafka 纳入 `api` 就绪探针。
+ConfigMap 还会自动把 `INGEST_BASE_URL` 设为集群内的 `ingest` Service（`http://<release>-openrum-ingest/ingest`），让 `api` 通过内网 HTTP 转发控制台测试事件，无需直连 Kafka 或把 Kafka 纳入 `api` 就绪探针。
 
 对象存储是可选的，但它是全有或全无：如果你填了 `endpoint`、`bucket`、`region` 中任意一项却把 `provider` 留空，所有 Pod 都会以 `OBJECT_STORAGE_PROVIDER is required when object storage fields are configured` 退出。要么把 `provider` 设为 `oss` 或 `s3`，要么整块留空。见[配置对象存储](/zh/docs/self-hosting/object-storage-setup/)。
 
@@ -65,7 +65,7 @@ ConfigMap 还会自动把 `INGEST_BASE_URL` 设为集群内的 `ingest` Service�
 
 | 模式 | Chart 做什么 | 适用场景 |
 | --- | --- | --- |
-| `bundled`（默认） | 以 StatefulSet 运行一个 Redis（`redis:7.2-alpine`），Service 名为 `<release>-openrum-redis`，并把 `REDIS_ADDR` 指向它 | 评估、小规模实例或首次安装 |
+| `bundled`（默认） | 以 StatefulSet 运行一个 Redis（`redis:7.2.16-alpine`），Service 名为 `<release>-openrum-redis`，并把 `REDIS_ADDR` 指向它 | 评估、小规模实例或首次安装 |
 | `external` | 不创建 Redis，使用 `redis.external.address`（`host:port`） | 需要高可用的生产环境：使用单一地址、后台自动切换的托管 Redis |
 
 自带 Redis 的默认设置：
@@ -87,11 +87,17 @@ ConfigMap 还会自动把 `INGEST_BASE_URL` 设为集群内的 `ingest` Service�
 
 迁移器在整个过程中持有一个 PostgreSQL advisory lock，因此同时应用两个 Release 会串行执行，而不是互相竞争。
 
-迁移失败会导致整个 Release 失败。这个 Job 会被保留（`hook-delete-policy: before-hook-creation,hook-succeeded`），方便你排查：
+Job 的 `hook-delete-policy` 是 `before-hook-creation,hook-succeeded`，所以成功和失败的表现不同：
+
+- **成功：** Job 一完成，Helm 就会删除它和它的 Pod。安装或升级成功后找不到迁移 Job 是正常的。要确认 Schema 版本，请改用[迁移如何执行](/zh/docs/self-hosting/upgrades/#迁移如何执行)里的查询。
+- **失败：** Release 失败，Job 会保留到下一次安装或升级替换它为止，方便你排查：
 
 ```sh
+kubectl -n openrum get jobs -l app.kubernetes.io/component=migration
 kubectl -n openrum logs -l app.kubernetes.io/component=migration --tail=-1
 ```
+
+迁移 Job 和 `helm test` Pod 会使用全局的 `nodeSelector`、`tolerations` 和 `affinity`，与应用调度到同一批节点。迁移 Job 的 requests 和 limits 由 `migration.resources` 设置。
 
 ## 验证发布结果
 
@@ -119,9 +125,9 @@ kubectl -n openrum logs -l app.kubernetes.io/component=migration --tail=-1
 | 5 个 Service | 端口 `80`，转发到各容器端口 |
 | Redis 的 StatefulSet、Service 和 NetworkPolicy | 仅在 `redis.mode: bundled` 时创建 |
 | 1 个 ConfigMap | 非机密环境变量，其 checksum 会写进 Pod 注解 |
-| 1 个 Ingress | 单域名，四条路径规则 |
+| 1 个 Ingress | 单域名，五条路径规则 |
 | 3 个 HorizontalPodAutoscaler | 仅 `api`、`ingest`、`web` |
-| PodDisruptionBudget | 仅为副本数大于 1 的服务创建 |
+| PodDisruptionBudget | 仅为始终运行多于一个副本的服务创建（自动扩缩的服务按 HPA 的 `minReplicas` 判断） |
 | 迁移 Job | 每个 Release 版本一个，作为安装/升级 Hook |
 | Kafka Topic 初始化 Job | 可选（`kafkaInit.enabled: true`），作为权重 `-10` 的 `pre-install` Hook |
 | ServiceMonitor、PrometheusRule | 默认都关闭 |
@@ -130,14 +136,17 @@ kubectl -n openrum logs -l app.kubernetes.io/component=migration --tail=-1
 
 ## 路由与 TLS
 
-Ingress 暴露一个域名和四条前缀规则，按匹配精确度排列如下：
+Ingress 暴露一个域名和五条路径规则，按匹配精确度排列如下：
 
-| 路径 | 服务 |
-| --- | --- |
-| `/api` | `api` |
-| `/sdk` | `api`（带版本号的 Browser SDK 脚本，仅 `<script>` 标签直引需要） |
-| `/ingest` | `ingest` |
-| `/` | `web`（Console） |
+| 路径 | 匹配方式 | 服务 |
+| --- | --- | --- |
+| `/api` | Prefix | `api` |
+| `/mcp` | Exact | `api`（远程 MCP 端点，`config.mcpEnabled` 为 `true` 时提供） |
+| `/sdk` | Prefix | `api`（带版本号的 Browser SDK 脚本，仅 `<script>` 标签直引需要） |
+| `/ingest` | Prefix | `ingest` |
+| `/` | Prefix | `web`（Console） |
+
+`/mcp` 是精确匹配：带斜杠的 `/mcp/` 及其下的任何路径都会落到 `/`，到达 Console 而不是 API。为 AI 工具配置地址时请使用 `https://<域名>/mcp`。
 
 SDK 将事件发送到 `https://<域名>/ingest`。业务应用首选通过 npm 打包 `@openrum/browser`。若使用 `<script>`，从 `api` 的 `/sdk/browser/<版本>/openrum.min.js` 下载对应版本，并托管至自己的 CDN 或对象存储，使业务页面可在 OpenRUM 维护时继续加载脚本。也可在 `/sdk/*` 前配置 CDN 边缘缓存。如果 Ingress 前还有 CDN 或反向代理，见[前置已有反向代理](/zh/docs/self-hosting/reverse-proxy/)。
 
@@ -147,20 +156,58 @@ SDK 将事件发送到 `https://<域名>/ingest`。业务应用首选通过 npm 
 
 自动扩缩容默认对 `api`（2–8）、`ingest`（3–20）和 `web`（2–6）开启，CPU 目标除 ingest 是 65% 外都是 70%，扩容稳定窗口 30 秒，缩容 300 秒。
 
+HPA 通过资源指标 API 读取 CPU，所以集群需要安装 [Metrics Server](https://github.com/kubernetes-sigs/metrics-server) 或其他提供 `metrics.k8s.io` 的组件。大多数托管集群自带；可用 `kubectl top pods -n openrum` 检查。没有它时，HPA 的目标显示为 `<unknown>`，永远不会扩缩，服务会一直停留在当前副本数。
+
 `consumer` 和 `worker` 是刻意不自动扩缩的。消费者的吞吐受 Kafka 分区数和 ClickHouse 写入压力约束，所以要按实测的消费延迟来调整，而不是按 CPU——见 [Kafka](/zh/docs/self-hosting/dependencies/#kafka)。
 
 `worker` 默认只有一个副本，因为它的八类后台任务扩展方式不同。告警评估通过 `pg_try_advisory_lock` 做主节点选举，所以永远只有一个副本在评估规则，其余副本在此循环上空转；其余队列/批处理循环（Source Map 堆栈映射、补传重映射、过期未完成上传清理、保留期清理、紧急清理、项目删除与项目数据清空）通过 PostgreSQL 和 ClickHouse 协作，因此增加 worker 换来的是任务吞吐和故障转移，而不是更快的告警评估。
 
-Chart 的写法带来两个值得知道的后果：
+HPA、副本数和中断预算如何配合：
 
-- Deployment 模板每次都会写出 `services.*.replicas`，因此 `helm upgrade` 会把副本数重置为这个静态值，再由 HPA 扩回去。升级期间自动扩缩的服务会有一次短暂的副本下降。
-- PodDisruptionBudget 是根据 `services.*.replicas` 生成的，不是根据 HPA 的 `minReplicas`。如果你把某个服务的 `replicas` 降到 1 而依赖 HPA 扩容，这个服务就会静默地失去中断预算。
+- 服务开启自动扩缩后，Deployment 把副本数交给 HPA：`services.<name>.replicas` 不再生效，`helm upgrade` 会保留 HPA 当前扩到的副本数，而不是把它重置。全新安装时，或使用 `helm template` 和 GitOps 工具时，这个字段会被省略，由 HPA 把 Deployment 扩到 `minReplicas`。
+- PodDisruptionBudget 默认使用 `maxUnavailable: 1`，无论 HPA 把服务扩到多少副本，节点排空时每个服务一次只驱逐一个 Pod。设置 `pdb.minAvailable` 可改用最少可用数，它优先于 `maxUnavailable`。只有服务始终运行多于一个 Pod 时才会生成中断预算，自动扩缩的服务按 HPA 的 `minReplicas` 判断，因为单个 Pod 上的中断预算会阻塞节点排空。
+
+### 高可用
+
+副本只有不在同一个节点上，才能扛住故障。默认情况下，每个可能运行多个 Pod 的服务都会带上两条 `topologySpreadConstraints`：一条按 `kubernetes.io/hostname`，一条按 `topology.kubernetes.io/zone`，都匹配该服务的 `app.kubernetes.io/component` 标签，`maxSkew: 1`、`whenUnsatisfiable: ScheduleAnyway`。调度器会尽量把 Pod 均匀分布到各节点和可用区，但在单节点或单可用区集群上仍能正常调度。可以在 `topologySpread` 下调整，或为单个服务替换：
+
+```yaml title="values.production.yaml"
+services:
+  ingest:
+    # 只替换 ingest 的默认打散规则。
+    topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: topology.kubernetes.io/zone
+        whenUnsatisfiable: DoNotSchedule
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/instance: openrum
+            app.kubernetes.io/component: ingest
+    # 只替换 ingest 的全局 affinity；{} 表示不使用。
+    affinity: {}
+```
+
+高可用的其余部分在 Chart 之外：
+
+- **Redis 必须使用外部实例。** 自带 Redis 只有一个 Pod，它重启时 API 和 Ingest 会报告未就绪。请使用 `redis.mode: external`，接入在单一地址后自动切换的托管 Redis，见 [Redis：自带或外部](#redis自带或外部)。
+- **PostgreSQL、ClickHouse 和 Kafka** 需要各自的复制方案，见[外部依赖](/zh/docs/self-hosting/dependencies/)。
+- **保持 Kafka 保留期一致。** `kafkaInit.retentionMs` 是 Hook 创建 Topic 时设置的 `retention.ms`，`config.kafkaRetentionDuration` 则告诉 OpenRUM Broker 保留事件多久，用来估算剩余的消费时间。两者默认一致（`604800000` 毫秒与 `168h`），修改时请一起改。对于自行创建的 Topic，把 `config.kafkaRetentionDuration` 设为它们的实际保留期。
 
 ## 默认的安全加固
 
-所有 Pod 都以 `runAsNonRoot` 运行，根文件系统只读，丢弃全部 capabilities，`allowPrivilegeEscalation: false`，使用 `RuntimeDefault` seccomp 配置，`fsGroup: 65532`。镜像里唯一可写的路径是挂在 `/tmp` 的 128 MiB `emptyDir`，nginx 用它存放自己的临时目录。自带的 Redis 遵守同样的限制，以镜像内的 `redis` 用户（UID 999）运行，只写 `/data`。
+Chart 创建的每个 Pod 都设置了 `runAsNonRoot` 和数字用户，丢弃全部 capabilities，`allowPrivilegeEscalation: false`，并使用 `RuntimeDefault` seccomp 配置。不同工作负载的细节如下：
 
-正因为根文件系统只读，任何期望在 `/tmp` 之外写入的自定义镜像都会陷入崩溃重启。在把 ingest 暴露到公网之前，请先看[威胁模型](/zh/docs/self-hosting/security/threat-model/)和[隐私](/zh/docs/self-hosting/security/privacy/)。
+| 工作负载 | 用户 | 根文件系统 | 可写路径 |
+| --- | --- | --- | --- |
+| `api`、`ingest`、`consumer`、`worker`、`web` | `65532`，`fsGroup: 65532` | 只读 | 挂在 `/tmp` 的 128 MiB `emptyDir`，Console 的 nginx 也用它 |
+| 迁移 Job | `65532` | 只读 | 无 |
+| `helm test` Pod | `65532` | 只读 | 无 |
+| 自带 Redis | `999`（镜像内的 `redis` 用户），`fsGroup: 999` | 只读 | `/data` |
+| Kafka Topic 初始化 Job | `1000`（`apache/kafka` 镜像的 `appuser`） | 可写，因为 Kafka CLI 会在 `/opt/kafka` 下写日志 | 镜像内路径 |
+
+Topic 初始化 Pod 的安全上下文由 `kafkaInit.podSecurityContext` 设置；把 `kafkaInit.image` 换成用户不同的镜像时，请同时修改其中的用户。
+
+正因为应用的根文件系统只读，任何期望在 `/tmp` 之外写入的自定义镜像都会陷入崩溃重启。在把 ingest 暴露到公网之前，请先看[威胁模型](/zh/docs/self-hosting/security/threat-model/)和[隐私](/zh/docs/self-hosting/security/privacy/)。
 
 ### 声明你的边缘，否则单 IP 限流会退化成一个总闸
 
@@ -173,7 +220,13 @@ config:
   ingestTrustedProxies: 10.42.0.0/16
 ```
 
-此后 `X-Forwarded-For` 会被读取，但仅限对端在该列表内的请求，且只取链条右端——也就是你的代理写入的那部分。调用方自行前置塞入的条目会被忽略。这个列表只填你真正在运行的代理：任何能匹配上的一方，都能自行决定被限流的身份。
+此后 `X-Forwarded-For` 会被读取，但仅限对端在该列表内的请求，且只取链条右端——也就是你的代理写入的那部分。调用方自行前置塞入的条目会被忽略。这个列表只填你真正在运行的代理：任何能匹配上的一方，都能自行决定被限流的身份。不要使用 `10.0.0.0/8` 这类覆盖整个集群的网段，否则其中任何 Pod 都能自行设定身份。
+
+Ingress Controller 只能转交它收到的地址。如果前面还有云负载均衡，请确认 Controller 实际看到的是什么：
+
+- **源地址转换（SNAT）。** 使用默认 `externalTrafficPolicy: Cluster` 的 `LoadBalancer` Service 会把客户端地址改写成节点地址，所有请求看起来都来自集群内部，限流又会变成共享一个桶。在 Controller 的 Service 上设置 `externalTrafficPolicy: Local` 可保留客户端地址，此后流量只会发往运行着 Controller Pod 的节点。
+- **PROXY protocol。** 无法保留地址的四层负载均衡可以改用 PROXY protocol 传递地址。负载均衡和 Controller 两侧都要开启（ingress-nginx 在其 ConfigMap 中设置 `use-proxy-protocol: "true"`）；只开启一侧会让所有连接失败。
+- **七层负载均衡**会追加自己的 `X-Forwarded-For` 条目。请把它们的地址段也加入 `config.ingestTrustedProxies`，并参阅[前置已有反向代理](/zh/docs/self-hosting/reverse-proxy/)。
 
 ## 这个 Chart 的局限
 
