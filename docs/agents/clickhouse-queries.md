@@ -40,6 +40,7 @@ Raw-table queries are appropriate only in two categories:
    - Issue sample events and stack traces (`fingerprint = ?`)
    - Single-route Performance histogram distribution and top slow samples (`event_type = 'web_vital' AND metric_name = ? AND route = ?`)
    - Single-endpoint API request samples, headers, and bodies (`event_type = 'api' AND api_method = ? AND api_url_normalized = ?`)
+   - Single-resource load samples (`event_type = 'resource' AND resource_url = ?`)
 2. **Ad-hoc / event-level search fallback** — when the user supplies predicates that a
    bounded rollup cannot pre-compute without cardinality explosion:
    - Arbitrary `attributes.*` filters, free-text search over `error_message` / `custom_name`,
