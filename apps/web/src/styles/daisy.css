@@ -51,11 +51,13 @@
   --ds-selection-border: color-mix(in oklab, var(--color-primary) 40%, transparent);
   --ds-selection-foreground: var(--color-base-content);
   --ds-sidebar: var(--color-base-200);
-  /* The active item is lifted to card level with a hairline; hover is a tint of the
-     sidebar itself, so resting, hover and active read as three steps. */
-  --ds-sidebar-hover: color-mix(in oklab, var(--color-base-content) 6%, var(--color-base-200));
+  /* Sidebar items step resting (muted text, no fill) → hover (full text over a whisper of
+     tint) → active (semibold on a base-100 pill with a hairline and a soft lift), so a
+     hovered neighbour never reads as the current page. */
+  --ds-sidebar-hover: color-mix(in oklab, var(--color-base-content) 4%, transparent);
   --ds-sidebar-accent: var(--color-base-100);
   --ds-sidebar-accent-ring: var(--ds-border);
+  --ds-sidebar-accent-lift: 0 1px 2px color-mix(in oklab, var(--color-base-content) 6%, transparent);
   --ds-sidebar-accent-foreground: var(--color-base-content);
   --ds-success: var(--color-success);
   --ds-success-soft: color-mix(in oklab, var(--color-success) 15%, transparent);
@@ -172,8 +174,12 @@
   --ds-ink-mix: 100%;
   --ds-warning-ink-mix: 100%;
   /* A dark base-100 can sit within a few percent of base-200 (Vercel Dark: #0a0a0a on
-     #000), so the active item also takes a little of the text colour to stand out. */
-  --ds-sidebar-accent: color-mix(in oklab, var(--color-base-content) 9%, var(--color-base-100));
+     #000), so the active item takes some of the text colour and a brighter ring instead
+     of a shadow, which does not show on a dark sidebar. */
+  --ds-sidebar-hover: color-mix(in oklab, var(--color-base-content) 5%, transparent);
+  --ds-sidebar-accent: color-mix(in oklab, var(--color-base-content) 12%, var(--color-base-100));
+  --ds-sidebar-accent-ring: color-mix(in oklab, var(--color-base-content) 14%, transparent);
+  --ds-sidebar-accent-lift: 0 0 #0000;
 }
 
 /* Soft buttons get the same treatment: a pale tint behind text in the raw semantic colour

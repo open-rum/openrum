@@ -26,10 +26,14 @@ skill) and read the guides for the components you use before writing Console mar
   front: the sidebar is `base-200` (`--ds-sidebar`); the page canvas is `base-200` 55% mixed
   into `base-100` (`--ds-canvas`), and the top status bar is that canvas at 90% over a 12px
   blur, so it reads as part of the page rather than a frame; cards, panels, menus and dialogs
-  are `base-100`, the brightest layer. Sidebar items step resting → hover
-  (`--ds-sidebar-hover`, 6% `base-content` over `base-200`) → active (`--ds-sidebar-accent`,
-  `base-100` with an inset hairline; dark themes add 9% `base-content` because a dark
-  `base-100` can sit within a few percent of `base-200`). Table headers and row hover inside
+  are `base-100`, the brightest layer. Sidebar items (`.nav-item` and
+  `.settings-sidebar-nav__item`, user request 2026-12-10) step resting → hover → active:
+  resting is muted text (72%) at weight 400 with no fill; hover is full text over
+  `--ds-sidebar-hover` (4% `base-content`, 5% in dark themes); active, unchanged under the
+  pointer, is semibold on `--ds-sidebar-accent` (`base-100`) with an inset hairline and a
+  1px lift (`--ds-sidebar-accent-lift`). Dark themes make the active pill 12% `base-content`
+  over `base-100` with a 14% ring and no lift, because a dark `base-100` can sit within a
+  few percent of `base-200`. Items show an outline only for keyboard focus (`:focus-visible`). Table headers and row hover inside
   cards use `base-200` 65% into `base-100`. Borders (`--ds-border`, `--line`) are `base-300`
   at 75%; inputs keep the full `base-300`. daisyUI draws `card-border` in `base-200`, so
   `styles/daisy.css` points `card-border` and `card-dash` at `--ds-border` with `@utility`.

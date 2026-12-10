@@ -651,7 +651,7 @@ select {
 .sidebar__nav-divider {
   height: 1px;
   margin: 4px 12px;
-  background: var(--color-base-300);
+  background: var(--ds-border);
 }
 .nav-item {
   height: var(--nav-item-height);
@@ -659,23 +659,45 @@ select {
   border: 0;
   border-radius: var(--radius-field);
   background: transparent;
-  color: var(--ds-text-secondary);
+  color: var(--ds-text-muted);
   display: flex;
   align-items: center;
   gap: 11px;
   cursor: pointer;
   font-size: 13px;
+  font-weight: 400;
   text-align: left;
   text-decoration: none;
+  transition:
+    color var(--motion-fast) var(--ease-standard),
+    background-color var(--motion-fast) var(--ease-standard),
+    box-shadow var(--motion-fast) var(--ease-standard);
 }
 .nav-item:hover {
+  color: var(--ds-text);
   background: var(--ds-sidebar-hover);
 }
-.nav-item.is-active {
+/* Unchanged under the pointer, so the current page never dims or flickers. */
+.nav-item.is-active,
+.nav-item.is-active:hover {
   color: var(--ds-sidebar-accent-foreground);
   background: var(--ds-sidebar-accent);
-  box-shadow: inset 0 0 0 1px var(--ds-sidebar-accent-ring);
+  box-shadow:
+    inset 0 0 0 1px var(--ds-sidebar-accent-ring),
+    var(--ds-sidebar-accent-lift);
   font-weight: 600;
+}
+/* A ring for keyboard focus only; a mouse click leaves no outline behind. */
+.nav-item:focus:not(:focus-visible),
+.settings-sidebar-nav__item:focus:not(:focus-visible),
+.settings-sidebar-nav__back:focus:not(:focus-visible) {
+  outline: none;
+}
+.nav-item:focus-visible,
+.settings-sidebar-nav__item:focus-visible,
+.settings-sidebar-nav__back:focus-visible {
+  outline: 2px solid var(--ds-ring);
+  outline-offset: 1px;
 }
 .nav-item__next {
   margin-left: auto;
@@ -754,26 +776,30 @@ select {
   height: var(--settings-nav-item-height);
   padding: 0 12px;
   border-radius: var(--radius-field);
-  color: var(--ds-text);
+  color: var(--ds-text-muted);
   display: flex;
   align-items: center;
   gap: 9px;
   font-size: var(--text-body);
-  font-weight: 500;
+  font-weight: 400;
   text-decoration: none;
   transition:
     color var(--motion-fast) var(--ease-standard),
-    background-color var(--motion-fast) var(--ease-standard);
+    background-color var(--motion-fast) var(--ease-standard),
+    box-shadow var(--motion-fast) var(--ease-standard);
 }
 .settings-sidebar-nav__item:hover {
   color: var(--ds-text);
   background: var(--ds-sidebar-hover);
 }
-.settings-sidebar-nav__item.is-active {
+.settings-sidebar-nav__item.is-active,
+.settings-sidebar-nav__item.is-active:hover {
   color: var(--ds-sidebar-accent-foreground);
   background: var(--ds-sidebar-accent);
-  box-shadow: inset 0 0 0 1px var(--ds-sidebar-accent-ring);
-  font-weight: 500;
+  box-shadow:
+    inset 0 0 0 1px var(--ds-sidebar-accent-ring),
+    var(--ds-sidebar-accent-lift);
+  font-weight: 600;
 }
 .settings-sidebar-nav__label {
   min-width: 0;
@@ -7093,15 +7119,19 @@ body {
   border-color: var(--ds-border);
 }
 .nav-item {
-  color: var(--ds-text-secondary);
+  color: var(--ds-text-muted);
 }
 .nav-item:hover {
+  color: var(--ds-text);
   background: var(--ds-sidebar-hover);
 }
-.nav-item.is-active {
+.nav-item.is-active,
+.nav-item.is-active:hover {
   color: var(--ds-sidebar-accent-foreground);
   background: var(--ds-sidebar-accent);
-  box-shadow: inset 0 0 0 1px var(--ds-sidebar-accent-ring);
+  box-shadow:
+    inset 0 0 0 1px var(--ds-sidebar-accent-ring),
+    var(--ds-sidebar-accent-lift);
 }
 .select-control select,
 .select-control span,
