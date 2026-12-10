@@ -436,6 +436,11 @@ When implementing from a selected generated mock, treat that image as the source
   and Cursor snippets, read from a token-less `POST /mcp` probe), SDK and Source Map, the
   Organization's Feishu and Webhook channels, and, for the Instance Owner only, sign-in
   providers. Sections a reader cannot access are hidden, never shown as errors.
+- Analysis pages show 「AI 分析」 in the status bar's right-hand actions (user request,
+  2026-12-10): a quiet primary-tinted button with the Sparkles icon that opens a popover
+  suggesting OpenRUM MCP, with 3–4 copyable questions for the current page, project, range
+  and environment (`features/ai/aiPrompts.ts`; the selected resource on /resources), a
+  「接入 MCP」 link to the Integrations page and the MCP docs. The panel loads lazily.
 - On desktop, sidebar expand/collapse lives at the far-left edge of the sticky
   content status bar. The sidebar brand row uses that former action slot for a
   project-switch indicator; when collapsed, show only the mark and hide the

@@ -8079,3 +8079,91 @@ body {
 tr[data-disabled] td:first-child {
   opacity: 0.6;
 }
+
+/* 「AI 分析」: a quiet primary tint marks it as the AI entry without a loud gradient. */
+.ai-trigger {
+  display: inline-flex;
+  height: 2rem;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 1px solid color-mix(in oklab, var(--color-primary) 35%, var(--color-base-300));
+  border-radius: var(--radius-field);
+  background: color-mix(in oklab, var(--color-primary) 7%, var(--color-base-100));
+  color: var(--ds-text);
+  font-size: var(--text-table);
+  font-weight: 550;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+.ai-trigger svg {
+  width: 15px;
+  height: 15px;
+  color: var(--color-primary);
+}
+.ai-trigger:hover,
+.ai-trigger[data-state="open"] {
+  border-color: color-mix(in oklab, var(--color-primary) 60%, var(--color-base-300));
+  background: color-mix(in oklab, var(--color-primary) 12%, var(--color-base-100));
+}
+.ai-trigger:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.ai-panel {
+  display: grid;
+}
+.ai-panel__header {
+  display: grid;
+  gap: 4px;
+  padding: var(--space-4);
+  border-bottom: 1px solid var(--color-base-300);
+}
+.ai-panel__header h2 {
+  margin: 0;
+  font-size: var(--text-table);
+  font-weight: 650;
+}
+.ai-panel__header p {
+  margin: 0;
+  color: var(--ds-text-muted);
+  font-size: var(--text-caption);
+  line-height: 1.5;
+}
+.ai-panel__prompts {
+  display: grid;
+  max-height: min(22rem, 60vh);
+  gap: 2px;
+  padding: var(--space-2);
+  overflow-y: auto;
+}
+.ai-panel__prompts li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-field);
+}
+.ai-panel__prompts li:hover {
+  background: var(--color-base-200);
+}
+.ai-panel__prompts strong {
+  font-size: var(--text-table);
+  font-weight: 600;
+}
+.ai-panel__prompts p {
+  margin: 2px 0 0;
+  color: var(--ds-text-muted);
+  font-size: var(--text-caption);
+  line-height: 1.5;
+}
+.ai-panel__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--color-base-300);
+}
