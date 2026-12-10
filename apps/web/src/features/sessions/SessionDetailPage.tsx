@@ -1240,7 +1240,8 @@ function countByVisibleKind(events: SessionTimelineEvent[]): Record<VisibleKind,
   };
   for (const event of events) {
     if (event.kind === "page_view" || event.kind === "navigation") counts.page += 1;
-    else if (event.kind === "web_vital") counts.performance += 1;
+    // Resource loads count with performance until they get a filter of their own.
+    else if (event.kind === "web_vital" || event.kind === "resource") counts.performance += 1;
     else counts[event.kind] += 1;
   }
   return counts;
@@ -1387,6 +1388,7 @@ function eventKindLabel(kind: SessionEventKind) {
       api: "API",
       log: "日志",
       web_vital: "性能",
+      resource: "静态资源",
     } as const
   )[kind];
 }

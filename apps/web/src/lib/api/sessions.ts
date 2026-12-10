@@ -77,6 +77,7 @@ export const sessionEventKindSchema = z.enum([
   "api",
   "log",
   "web_vital",
+  "resource",
 ]);
 
 export const sessionTimelineEventSchema = z.object({
@@ -98,6 +99,11 @@ export const sessionTimelineEventSchema = z.object({
   repeatCount: z.number().int().positive().optional(),
   fingerprint: z.string().optional(),
   handled: z.boolean().optional(),
+  resourceType: z.string().optional(),
+  resourceUrl: z.string().optional(),
+  resourceStatus: z.number().int().nonnegative().optional(),
+  resourceSuccess: z.boolean().optional(),
+  resourceCacheHit: z.boolean().optional(),
   apiMethod: z.string().optional(),
   apiUrl: z.string().optional(),
   apiStatus: z.number().int().nonnegative().optional(),

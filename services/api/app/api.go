@@ -569,7 +569,8 @@ func RegisterRoutes(
 			Environments: query.NewEnvironmentRepository(clickHouse),
 			Issues:       issuesRepository, Events: eventRepository, Logs: query.NewLogRepository(clickHouse),
 			Sessions: query.NewSessionRepository(clickHouse), APIs: query.NewAPIRepository(clickHouse),
-			Metrics: query.NewMetricsRepository(clickHouse), Funnels: query.NewFunnelRepository(clickHouse),
+			Resources: query.NewResourceRepository(clickHouse),
+			Metrics:   query.NewMetricsRepository(clickHouse), Funnels: query.NewFunnelRepository(clickHouse),
 			Paths: query.NewPathRepository(clickHouse), Logger: logger, Version: resolvedVersion,
 		})
 		// The MCP endpoint accepts personal access tokens only; a browser session cannot

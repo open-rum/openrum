@@ -59,6 +59,12 @@ type APIs interface {
 	Samples(context.Context, query.APIFilters) (query.APISamples, error)
 }
 
+type Resources interface {
+	Overview(context.Context, query.ResourceFilters) (query.ResourceOverview, error)
+	List(context.Context, query.ResourceFilters) (query.ResourceList, error)
+	Samples(context.Context, query.ResourceFilters) (query.ResourceSamples, error)
+}
+
 type Metrics interface {
 	Run(context.Context, query.MetricsQuery) (query.MetricsResult, error)
 }
@@ -81,6 +87,7 @@ type Dependencies struct {
 	Logs         Logs
 	Sessions     Sessions
 	APIs         APIs
+	Resources    Resources
 	Metrics      Metrics
 	Funnels      Funnels
 	Paths        Paths
@@ -111,6 +118,7 @@ func NewServer(dependencies Dependencies) *mcp.Server {
 	service.registerMetadataTools(server)
 	service.registerIssueTools(server)
 	service.registerTelemetryTools(server)
+	service.registerResourceTools(server)
 	service.registerMetricTools(server)
 	return server
 }

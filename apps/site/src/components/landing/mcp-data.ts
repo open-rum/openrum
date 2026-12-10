@@ -225,7 +225,7 @@ const shape = (emptyHint: string) =>
       fix: [117, "  const items = cart.payload?.items ?? [];"],
     },
     {
-      tools: [t("list_metrics"), t("query_metrics"), local("Grep")],
+      tools: [t("list_metrics"), t("query_metrics"), t("list_slow_resources"), local("Grep")],
       file: cartApiFile,
       hit: 38,
     },

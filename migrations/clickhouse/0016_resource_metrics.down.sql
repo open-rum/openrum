@@ -1,3 +1,9 @@
+DROP TABLE IF EXISTS resource_country_1m_mv{{.OnCluster}};
+{{- if .Replicated}}
+DROP TABLE IF EXISTS resource_country_1m{{.OnCluster}};
+{{- end}}
+DROP TABLE IF EXISTS resource_country_1m{{.LocalSuffix}}{{.OnCluster}};
+
 DROP TABLE IF EXISTS resource_metrics_1m_mv{{.OnCluster}};
 {{- if .Replicated}}
 DROP TABLE IF EXISTS resource_metrics_1m{{.OnCluster}};

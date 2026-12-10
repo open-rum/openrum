@@ -97,9 +97,74 @@ SELECT
 FROM rum_events{{.LocalSuffix}}
 WHERE event_type = 'resource' AND resource_url != '' AND NOT has(ingest_flags, 'synthetic')
 GROUP BY project_id, bucket, environment, resource_type, host, url;
+
+-- Country breakdown of the same loads. It drops `url`, so its size is bounded by
+-- hosts x countries x resource types rather than by every asset in every
+-- country; one resource's countries are read from rum_events instead. The
+-- metrics follow resource_metrics_1m exactly.
+CREATE TABLE IF NOT EXISTS resource_country_1m{{.LocalSuffix}}{{.OnCluster}}
+(
+    project_id UUID,
+    bucket DateTime('UTC'),
+    environment LowCardinality(String),
+    resource_type LowCardinality(String),
+    host LowCardinality(String),
+    country FixedString(2),
+
+    requests AggregateFunction(uniqCombined64, UUID),
+    estimated AggregateFunction(sum, Float64),
+    failures AggregateFunction(uniqCombined64If, UUID, UInt8),
+    cache_hits AggregateFunction(uniqCombined64If, UUID, UInt8),
+    sized_loads AggregateFunction(uniqCombined64If, UUID, UInt8),
+    duration_quantiles AggregateFunction(quantilesTDigestIf(0.5, 0.75, 0.9, 0.95, 0.99), Float64, UInt8),
+    transfer_bytes AggregateFunction(sum, UInt64),
+    encoded_body_bytes AggregateFunction(sum, UInt64),
+    aggregate_expires_at SimpleAggregateFunction(max, DateTime64(3, 'UTC'))
+        DEFAULT toDateTime64(bucket, 3, 'UTC') + toIntervalDay(90)
+)
+ENGINE = {{.AggregatingEngine}}
+PARTITION BY (toYYYYMM(bucket), project_id)
+ORDER BY (project_id, bucket, environment, resource_type, host, country)
+TTL aggregate_expires_at DELETE
+SETTINGS index_granularity = 8192;
+{{- if .Replicated}}
+
+CREATE TABLE IF NOT EXISTS resource_country_1m{{.OnCluster}}
+AS resource_country_1m_local
+ENGINE = Distributed(
+    '{{.Cluster}}',
+    currentDatabase(),
+    resource_country_1m_local,
+    cityHash64(project_id)
+);
+{{- end}}
+
+CREATE MATERIALIZED VIEW IF NOT EXISTS resource_country_1m_mv{{.OnCluster}}
+TO resource_country_1m{{.LocalSuffix}}
+AS
+SELECT
+    project_id,
+    toStartOfMinute(timestamp) AS bucket,
+    environment,
+    resource_type,
+    resource_host AS host,
+    country,
+    uniqCombined64State(event_id) AS requests,
+    sumState(1.0 / greatest(toFloat64(sample_rate), 0.000001)) AS estimated,
+    uniqCombined64IfState(event_id, NOT resource_success) AS failures,
+    uniqCombined64IfState(event_id, resource_success AND resource_cache_hit AND resource_encoded_body_size > 0) AS cache_hits,
+    uniqCombined64IfState(event_id, resource_success AND resource_encoded_body_size > 0) AS sized_loads,
+    quantilesTDigestIfState(0.5, 0.75, 0.9, 0.95, 0.99)(duration_ms, resource_success AND isFinite(duration_ms) AND duration_ms >= 0) AS duration_quantiles,
+    sumState(if(resource_success AND resource_encoded_body_size > 0, transfer_size, 0)) AS transfer_bytes,
+    sumState(if(resource_success, resource_encoded_body_size, 0)) AS encoded_body_bytes,
+    max(aggregate_expires_at) AS aggregate_expires_at
+FROM rum_events{{.LocalSuffix}}
+WHERE event_type = 'resource' AND resource_url != '' AND NOT has(ingest_flags, 'synthetic')
+GROUP BY project_id, bucket, environment, resource_type, host, country;
 {{- if .Standalone}}
 
 -- See 0014: plain MergeTree needs an explicit window to honour the Consumer's
 -- insert_deduplication_token on retries.
 ALTER TABLE resource_metrics_1m MODIFY SETTING non_replicated_deduplication_window = 1000;
+ALTER TABLE resource_country_1m MODIFY SETTING non_replicated_deduplication_window = 1000;
 {{- end}}

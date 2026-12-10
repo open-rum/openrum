@@ -94,6 +94,28 @@ func (fakeAPIs) Samples(context.Context, query.APIFilters) (query.APISamples, er
 	return query.APISamples{}, nil
 }
 
+type fakeResources struct{ calls *[]query.ResourceFilters }
+
+func (fake fakeResources) record(filters query.ResourceFilters) {
+	*fake.calls = append(*fake.calls, filters)
+}
+
+func (fake fakeResources) Overview(_ context.Context, filters query.ResourceFilters) (query.ResourceOverview, error) {
+	fake.record(filters)
+	return query.ResourceOverview{From: filters.From, To: filters.To, Country: filters.Country}, nil
+}
+
+func (fake fakeResources) List(_ context.Context, filters query.ResourceFilters) (query.ResourceList, error) {
+	fake.record(filters)
+	return query.ResourceList{Resources: []query.ResourceRow{{Type: "script", URL: "https://cdn.example/app.:hash.js"}}, Total: 1}, nil
+}
+
+func (fake fakeResources) Samples(_ context.Context, filters query.ResourceFilters) (query.ResourceSamples, error) {
+	fake.record(filters)
+	return query.ResourceSamples{Samples: []query.ResourceSample{{URL: filters.URL, Status: 404, Country: "DE"}},
+		Countries: []query.ResourceCountry{{Country: "DE"}}}, nil
+}
+
 type fakeMetrics struct{ last query.MetricsQuery }
 
 func (fake *fakeMetrics) Run(_ context.Context, request query.MetricsQuery) (query.MetricsResult, error) {
@@ -118,12 +140,13 @@ type fixture struct {
 	sessionFilters                           *query.SessionFilters
 	events                                   *fakeEvents
 	metrics                                  *fakeMetrics
+	resources                                *[]query.ResourceFilters
 }
 
 func newFixture() fixture {
 	organizationID := uuid.New()
 	fixture := fixture{organizationID: organizationID, readable: uuid.New(), other: uuid.New(), foreign: uuid.New(),
-		sessionFilters: &query.SessionFilters{}, events: &fakeEvents{}, metrics: &fakeMetrics{}}
+		sessionFilters: &query.SessionFilters{}, events: &fakeEvents{}, metrics: &fakeMetrics{}, resources: &[]query.ResourceFilters{}}
 	return fixture
 }
 
@@ -146,6 +169,7 @@ func (fixture fixture) client(t *testing.T, token metadata.AccessTokenPrincipal)
 		Logs:         fakeLogs{},
 		Sessions:     fakeSessions{filters: fixture.sessionFilters},
 		APIs:         fakeAPIs{},
+		Resources:    fakeResources{calls: fixture.resources},
 		Metrics:      fixture.metrics,
 		Funnels:      fakeFunnels{},
 		Paths:        fakePaths{},
@@ -202,8 +226,8 @@ func TestToolsAreListedAsReadOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{"get_event", "get_issue", "get_journeys", "get_session", "list_environments", "list_failed_requests",
-		"list_issue_events", "list_metrics", "list_projects", "list_releases", "list_sessions", "query_metrics",
-		"run_funnel", "search_issues", "search_logs"}
+		"list_failed_resources", "list_issue_events", "list_metrics", "list_projects", "list_releases", "list_sessions",
+		"list_slow_resources", "query_metrics", "run_funnel", "search_issues", "search_logs"}
 	names := make([]string, 0, len(tools.Tools))
 	for _, tool := range tools.Tools {
 		names = append(names, tool.Name)
@@ -371,6 +395,8 @@ func TestRawEventsToolsEnforceSevenDayWindow(t *testing.T) {
 		{name: "list_issue_events", tool: "list_issue_events", args: map[string]any{"project_id": projectID, "fingerprint": "fp-1"}},
 		{name: "list_failed_requests_summary", tool: "list_failed_requests", args: map[string]any{"project_id": projectID}},
 		{name: "list_failed_requests_samples", tool: "list_failed_requests", args: map[string]any{"project_id": projectID, "method": "GET", "url": "/api/orders"}},
+		{name: "list_failed_resources_summary", tool: "list_failed_resources", args: map[string]any{"project_id": projectID}},
+		{name: "list_failed_resources_samples", tool: "list_failed_resources", args: map[string]any{"project_id": projectID, "url": "https://cdn.example/a.png"}},
 		{name: "run_funnel", tool: "run_funnel", args: map[string]any{"project_id": projectID, "environment": "production", "steps": funnelSteps}},
 		{name: "search_issues", tool: "search_issues", args: map[string]any{"project_id": projectID}},
 		{name: "get_issue", tool: "get_issue", args: map[string]any{"project_id": projectID, "fingerprint": "fp-1"}},
@@ -432,5 +458,55 @@ func TestQueryMetricsKeepsThirtyDayWindow(t *testing.T) {
 	})
 	if !isError || !strings.Contains(text, "30 days") {
 		t.Fatalf("query_metrics 31d: isError=%v text=%q, want 30 days error", isError, text)
+	}
+}
+
+func TestResourceToolsPassFiltersAndKeepTheirWindows(t *testing.T) {
+	fixture := newFixture()
+	session := fixture.client(t, fixture.token([]metadata.AccessTokenScope{metadata.ScopeRead}, nil))
+	projectID := fixture.readable.String()
+
+	// Rollup-only, so the 30-day window of query_metrics applies.
+	result, text, isError := call(t, session, "list_slow_resources", map[string]any{
+		"project_id": projectID, "from": "2026-11-09T00:00:00Z", "to": "2026-12-09T00:00:00Z",
+		"resource_type": "image", "country": "de", "search": "cdn",
+	})
+	if isError {
+		t.Fatalf("list_slow_resources: %s", text)
+	}
+	calls := *fixture.resources
+	if len(calls) != 2 || calls[0].Sort != "p95Duration" || calls[0].Country != "DE" || calls[0].Type != "image" || calls[0].Search != "cdn" ||
+		calls[0].Limit != 20 || calls[1].Country != "" {
+		t.Fatalf("calls=%+v", calls)
+	}
+	if result["country"] != "DE" || result["totalResources"] != float64(1) {
+		t.Fatalf("result=%v", result)
+	}
+	if _, text, isError := call(t, session, "list_slow_resources", map[string]any{"project_id": projectID, "sort": "random"}); !isError {
+		t.Fatalf("an unknown sort was accepted: %s", text)
+	}
+
+	*fixture.resources = nil
+	result, text, isError = call(t, session, "list_failed_resources", map[string]any{
+		"project_id": projectID, "url": "https://cdn.example/a.png", "resource_type": "image",
+	})
+	if isError {
+		t.Fatalf("list_failed_resources: %s", text)
+	}
+	calls = *fixture.resources
+	if len(calls) != 1 || calls[0].Sample != "failed" || calls[0].URL != "https://cdn.example/a.png" {
+		t.Fatalf("calls=%+v", calls)
+	}
+	if loads, _ := result["failedLoads"].([]any); len(loads) != 1 {
+		t.Fatalf("result=%v", result)
+	}
+
+	*fixture.resources = nil
+	if _, text, isError := call(t, session, "list_failed_resources", map[string]any{"project_id": projectID}); isError {
+		t.Fatalf("list_failed_resources summary: %s", text)
+	}
+	calls = *fixture.resources
+	if len(calls) != 2 || calls[1].Sort != "failures" || !calls[1].OnlyFailed {
+		t.Fatalf("calls=%+v", calls)
 	}
 }

@@ -26,6 +26,10 @@ const (
 	resourceListMaxOffset    = 10_000
 	resourceTopLimit         = 5
 	resourceSampleLimit      = 50
+	resourceCountryLimit     = 50
+	// resourceSampleCountryLimit bounds one resource's countries, like the
+	// dimension facets of an API endpoint or a route.
+	resourceSampleCountryLimit = 10
 )
 
 // resourceSorts maps each accepted sort to its ordering over the list projection.
@@ -61,6 +65,10 @@ type ResourceFilters struct {
 	// URL selects one resource for samples; Sample is "failed", "slow" or "recent".
 	URL    string
 	Sample string
+	// Country narrows to one ISO 3166 alpha-2 code. The overview's summary,
+	// trend and types then read resource_country_1m, which has no url, so a
+	// search there matches the host only; samples filter the raw rows.
+	Country string
 }
 
 // ResourceStats are the merged rollup values of a set of loads.
@@ -90,6 +98,12 @@ type ResourceStats struct {
 type ResourceSummary struct {
 	ResourceStats
 	Resources uint64 `json:"resources"`
+}
+
+// ResourceCountry is one country's share of the loads. "ZZ" is unknown.
+type ResourceCountry struct {
+	Country string `json:"country"`
+	ResourceStats
 }
 
 type ResourceTypeBreakdown struct {
@@ -122,8 +136,14 @@ type ResourceOverview struct {
 	Summary         ResourceSummary         `json:"summary"`
 	Trend           []ResourceTrendPoint    `json:"trend"`
 	Types           []ResourceTypeBreakdown `json:"types"`
-	TopSlow         []ResourceRow           `json:"topSlow"`
-	TopFailing      []ResourceRow           `json:"topFailing"`
+	// Countries ranks countries by estimated loads, ignoring the country filter
+	// so the selected one stays comparable with the rest.
+	Countries []ResourceCountry `json:"countries"`
+	// TopSlow and TopFailing are per url and therefore not narrowed by country.
+	TopSlow    []ResourceRow `json:"topSlow"`
+	TopFailing []ResourceRow `json:"topFailing"`
+	// Country echoes the country filter, when one was applied.
+	Country string `json:"country,omitempty"`
 }
 
 type ResourceList struct {
@@ -161,6 +181,11 @@ type ResourceSample struct {
 type ResourceSamples struct {
 	Samples   []ResourceSample `json:"samples"`
 	Truncated bool             `json:"truncated"`
+	// Summary is the resource's aggregate over the range, so a drawer opened
+	// from anywhere shows it; nil when the resource has no loads.
+	Summary *ResourceRow `json:"summary"`
+	// Countries are the resource's top countries, read from its raw loads.
+	Countries []ResourceCountry `json:"countries"`
 }
 
 type ResourceRepository struct{ database *sql.DB }
@@ -177,6 +202,7 @@ func NormalizeResourceFilters(filters ResourceFilters) (ResourceFilters, error) 
 	filters.Sort = strings.TrimSpace(filters.Sort)
 	filters.URL = strings.TrimSpace(filters.URL)
 	filters.Sample = strings.TrimSpace(filters.Sample)
+	filters.Country = strings.ToUpper(strings.TrimSpace(filters.Country))
 	if filters.Sort == "" {
 		filters.Sort = "loads"
 	}
@@ -195,7 +221,8 @@ func NormalizeResourceFilters(filters ResourceFilters) (ResourceFilters, error) 
 	if filters.ProjectID == uuid.Nil || filters.From.IsZero() || !filters.From.Before(filters.To) || filters.To.Sub(filters.From) > 30*24*time.Hour ||
 		len(filters.Environment) > 64 || len(filters.Search) > 256 || len(filters.URL) > 2048 ||
 		filters.Limit < 1 || filters.Limit > resourceListMaxLimit || filters.Offset < 0 || filters.Offset > resourceListMaxOffset ||
-		!knownSort || !knownType || !knownSample || containsControl(filters.Environment+filters.Search+filters.URL) {
+		!knownSort || !knownType || !knownSample || !validResourceCountry(filters.Country) ||
+		containsControl(filters.Environment+filters.Search+filters.URL) {
 		return ResourceFilters{}, ErrInvalidResourceFilters
 	}
 	return filters, nil
@@ -217,16 +244,26 @@ func (repository *ResourceRepository) Overview(ctx context.Context, requested Re
 	}
 	interval := ConsoleSeriesInterval(filters.To.Sub(filters.From), time.Minute)
 	result := ResourceOverview{From: filters.From, To: filters.To, IntervalSeconds: int64(interval / time.Second)}
-	where, arguments := resourceAggregateWhere(filters)
-	row := repository.database.QueryRowContext(ctx, `SELECT `+resourceStatsColumns+`,uniq(resource_type,url)
-		FROM resource_metrics_1m WHERE `+where, arguments...)
-	if result.Summary.ResourceStats, err = scanResourceStats(row, &result.Summary.Resources); err != nil {
+	result.Country = filters.Country
+	table, where, arguments := resourceSource(filters)
+	row := repository.database.QueryRowContext(ctx, `SELECT `+resourceStatsColumns+`
+		FROM `+table+` WHERE `+where, arguments...)
+	if result.Summary.ResourceStats, err = scanResourceStats(row, nil); err != nil {
 		return ResourceOverview{}, fmt.Errorf("query resource summary: %w", err)
+	}
+	// The number of distinct resources needs url, which only the main rollup keeps.
+	mainWhere, mainArguments := resourceAggregateWhere(filters)
+	if err := repository.database.QueryRowContext(ctx, `SELECT uniq(resource_type,url) FROM resource_metrics_1m WHERE `+mainWhere,
+		mainArguments...).Scan(&result.Summary.Resources); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return ResourceOverview{}, fmt.Errorf("count resources: %w", err)
 	}
 	if result.Trend, err = repository.trend(ctx, filters, interval); err != nil {
 		return ResourceOverview{}, err
 	}
 	if result.Types, err = repository.types(ctx, filters); err != nil {
+		return ResourceOverview{}, err
+	}
+	if result.Countries, err = repository.countries(ctx, filters); err != nil {
 		return ResourceOverview{}, err
 	}
 	slow := filters
@@ -294,9 +331,9 @@ func (repository *ResourceRepository) rows(ctx context.Context, filters Resource
 
 func (repository *ResourceRepository) types(ctx context.Context, filters ResourceFilters) ([]ResourceTypeBreakdown, error) {
 	filters.Type = ""
-	where, arguments := resourceAggregateWhere(filters)
+	table, where, arguments := resourceSource(filters)
 	rows, err := repository.database.QueryContext(ctx, `SELECT resource_type,`+resourceStatsColumns+`
-		FROM resource_metrics_1m WHERE `+where+` GROUP BY resource_type ORDER BY estimated_loads DESC,resource_type`, arguments...)
+		FROM `+table+` WHERE `+where+` GROUP BY resource_type ORDER BY estimated_loads DESC,resource_type`, arguments...)
 	if err != nil {
 		return nil, fmt.Errorf("query resource types: %w", err)
 	}
@@ -313,12 +350,12 @@ func (repository *ResourceRepository) types(ctx context.Context, filters Resourc
 }
 
 func (repository *ResourceRepository) trend(ctx context.Context, filters ResourceFilters, interval time.Duration) ([]ResourceTrendPoint, error) {
-	where, arguments := resourceAggregateWhere(filters)
+	table, where, arguments := resourceSource(filters)
 	rows, err := repository.database.QueryContext(ctx, `SELECT toStartOfInterval(bucket, INTERVAL `+performanceIntervalSQL(interval)+`) AS point,
 		uniqCombined64Merge(requests),sumMerge(estimated),uniqCombined64IfMerge(failures),
 		quantilesTDigestIfMerge(0.5,0.75,0.9,0.95,0.99)(duration_quantiles) AS duration_values,
 		toFloat64(duration_values[2]),toFloat64(duration_values[4])
-		FROM resource_metrics_1m WHERE `+where+` GROUP BY point ORDER BY point`, arguments...)
+		FROM `+table+` WHERE `+where+` GROUP BY point ORDER BY point`, arguments...)
 	if err != nil {
 		return nil, fmt.Errorf("query resource trend: %w", err)
 	}
@@ -355,12 +392,14 @@ func (repository *ResourceRepository) Samples(ctx context.Context, requested Res
 	}
 	where := "project_id=? AND event_type='resource' AND timestamp>=? AND timestamp<? AND resource_url=? AND NOT has(ingest_flags,'synthetic')"
 	arguments := []any{filters.ProjectID, filters.From, filters.To, filters.URL}
-	for _, item := range []struct{ column, value string }{{"environment", filters.Environment}, {"resource_type", filters.Type}} {
+	for _, item := range []struct{ column, value string }{{"environment", filters.Environment}, {"resource_type", filters.Type}, {"country", filters.Country}} {
 		if item.value != "" {
 			where += " AND " + item.column + "=?"
 			arguments = append(arguments, item.value)
 		}
 	}
+	// The resource as a whole, before the sample kind narrows the rows.
+	resourceWhere, resourceArguments := where, append([]any(nil), arguments...)
 	order := "timestamp DESC,event_id"
 	switch filters.Sample {
 	case "failed":
@@ -395,7 +434,121 @@ func (repository *ResourceRepository) Samples(ctx context.Context, requested Res
 		current.Country = strings.Trim(current.Country, "\x00 ")
 		result.Samples = append(result.Samples, current)
 	}
+	if err := rows.Err(); err != nil {
+		return ResourceSamples{}, err
+	}
+	if result.Summary, err = repository.resourceSummary(ctx, filters); err != nil {
+		return ResourceSamples{}, err
+	}
+	if result.Countries, err = repository.resourceCountries(ctx, resourceWhere, resourceArguments); err != nil {
+		return ResourceSamples{}, err
+	}
+	return result, nil
+}
+
+// countries ranks the countries of the filtered loads from resource_country_1m.
+func (repository *ResourceRepository) countries(ctx context.Context, filters ResourceFilters) ([]ResourceCountry, error) {
+	_, where, arguments := resourceSource(ResourceFilters{
+		ProjectID: filters.ProjectID, From: filters.From, To: filters.To, Environment: filters.Environment,
+		Type: filters.Type, Search: filters.Search, Country: "*",
+	})
+	rows, err := repository.database.QueryContext(ctx, `SELECT toString(country),`+resourceStatsColumns+`
+		FROM resource_country_1m WHERE `+where+fmt.Sprintf(` GROUP BY country ORDER BY estimated_loads DESC,country LIMIT %d`, resourceCountryLimit),
+		arguments...)
+	if err != nil {
+		return nil, fmt.Errorf("query resource countries: %w", err)
+	}
+	return scanResourceCountries(rows)
+}
+
+// resourceSummary aggregates one resource over the range from the rollup.
+func (repository *ResourceRepository) resourceSummary(ctx context.Context, filters ResourceFilters) (*ResourceRow, error) {
+	filters.Search, filters.Country = "", ""
+	where, arguments := resourceAggregateWhere(filters)
+	row := repository.database.QueryRowContext(ctx, `SELECT resource_type,any(host),url,`+resourceStatsColumns+`
+		FROM resource_metrics_1m WHERE `+where+` AND url=? GROUP BY resource_type,url ORDER BY estimated_loads DESC LIMIT 1`,
+		append(arguments, filters.URL)...)
+	var summary ResourceRow
+	stats, err := scanResourceStats(row, nil, &summary.Type, &summary.Host, &summary.URL)
+	if err != nil {
+		return nil, fmt.Errorf("query resource summary: %w", err)
+	}
+	if summary.URL == "" {
+		return nil, nil
+	}
+	summary.ResourceStats = stats
+	return &summary, nil
+}
+
+// resourceCountries is one resource's top countries, from its raw loads (a
+// single-entity drill-down, like an API endpoint's or a route's dimensions).
+func (repository *ResourceRepository) resourceCountries(ctx context.Context, where string, arguments []any) ([]ResourceCountry, error) {
+	rows, err := repository.database.QueryContext(ctx, `SELECT toString(country) AS country_code,
+		count() AS loaded_rows,sum(1.0/greatest(toFloat64(sample_rate),0.000001)) AS estimated_loads,
+		countIf(NOT resource_success) AS failed_loads,countIf(resource_success AND resource_cache_hit AND resource_encoded_body_size>0),
+		countIf(resource_success AND resource_encoded_body_size>0) AS sized_rows,
+		quantilesTDigestIf(0.5,0.75,0.9,0.95,0.99)(duration_ms,resource_success AND isFinite(duration_ms) AND duration_ms>=0) AS duration_values,
+		toFloat64(duration_values[1]),toFloat64(duration_values[2]),toFloat64(duration_values[4]),
+		sumIf(transfer_size,resource_success AND resource_encoded_body_size>0)
+		FROM rum_events WHERE `+where+fmt.Sprintf(` GROUP BY country_code ORDER BY estimated_loads DESC,country_code LIMIT %d`, resourceSampleCountryLimit),
+		arguments...)
+	if err != nil {
+		return nil, fmt.Errorf("query resource sample countries: %w", err)
+	}
+	return scanResourceCountries(rows)
+}
+
+func scanResourceCountries(rows *sql.Rows) ([]ResourceCountry, error) {
+	defer func() { _ = rows.Close() }()
+	result := make([]ResourceCountry, 0)
+	for rows.Next() {
+		var current ResourceCountry
+		stats, err := scanResourceStats(rows, nil, &current.Country)
+		if err != nil {
+			return nil, err
+		}
+		current.ResourceStats = stats
+		current.Country = strings.Trim(current.Country, "\x00 ")
+		if current.Country == "" {
+			current.Country = "ZZ"
+		}
+		result = append(result, current)
+	}
 	return result, rows.Err()
+}
+
+// resourceSource picks the rollup the summary, trend and types read: the
+// country rollup when a country is selected, whose search matches the host.
+// Country "*" selects the country rollup without narrowing to one country.
+func resourceSource(filters ResourceFilters) (string, string, []any) {
+	if filters.Country == "" {
+		where, arguments := resourceAggregateWhere(filters)
+		return "resource_metrics_1m", where, arguments
+	}
+	where := "project_id=? AND bucket>=? AND bucket<?"
+	arguments := []any{filters.ProjectID, filters.From, filters.To}
+	for _, item := range []struct{ column, value string }{{"environment", filters.Environment}, {"resource_type", filters.Type}} {
+		if item.value != "" {
+			where += " AND " + item.column + "=?"
+			arguments = append(arguments, item.value)
+		}
+	}
+	if filters.Country != "*" {
+		where += " AND country=?"
+		arguments = append(arguments, filters.Country)
+	}
+	if filters.Search != "" {
+		where += " AND positionCaseInsensitive(host,?)>0"
+		arguments = append(arguments, filters.Search)
+	}
+	return "resource_country_1m", where, arguments
+}
+
+func validResourceCountry(value string) bool {
+	if value == "" {
+		return true
+	}
+	return len(value) == 2 && value[0] >= 'A' && value[0] <= 'Z' && value[1] >= 'A' && value[1] <= 'Z'
 }
 
 func resourceAggregateWhere(filters ResourceFilters) (string, []any) {

@@ -109,5 +109,6 @@ func ResourceFiltersFromValues(values url.Values, projectID uuid.UUID) (query.Re
 		ProjectID: projectID, From: from, To: to, Environment: values.Get("environment"),
 		Type: values.Get("resourceType"), Search: values.Get("search"), OnlyFailed: values.Get("onlyFailed") == "true",
 		Sort: values.Get("sort"), Limit: limit, Offset: offset, URL: values.Get("url"), Sample: values.Get("sample"),
+		Country: values.Get("country"),
 	})
 }

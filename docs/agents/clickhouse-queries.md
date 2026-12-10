@@ -24,7 +24,7 @@ Do not query `rum_events` directly for these workloads:
 | Performance routes, summary, trends, facets, filter options | `performance_metrics_1m` |
 | Sessions list (default / dimension / signal filters) and session facets | `session_metrics_1h` |
 | API endpoints, summary, trends, facets | `api_metrics_1m` |
-| Static resources (script, stylesheet, image, font, other) | `resource_metrics_1m` |
+| Static resources (script, stylesheet, image, font, other) | `resource_metrics_1m`; by country `resource_country_1m` |
 | Issues list (including row trends, culprits, and facets) | `issue_metrics_5m` |
 | Behavior events, trends, property breakdowns | `behavior_metrics_1m` |
 | Custom Event numeric measurements | `measurement_metrics_1m` |

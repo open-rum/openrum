@@ -84,3 +84,27 @@ func TestResourceAggregateWhereBindsEveryValue(t *testing.T) {
 		t.Fatalf("arguments=%v", arguments)
 	}
 }
+
+func TestResourceCountryFilterReadsTheCountryRollup(t *testing.T) {
+	filters := validResourceFilters()
+	filters.Country = " us "
+	normalized, err := NormalizeResourceFilters(filters)
+	if err != nil || normalized.Country != "US" {
+		t.Fatalf("country=%q err=%v", normalized.Country, err)
+	}
+	for _, bad := range []string{"USA", "1A", "u"} {
+		filters.Country = bad
+		if _, err := NormalizeResourceFilters(filters); !errors.Is(err, ErrInvalidResourceFilters) {
+			t.Errorf("country %q accepted", bad)
+		}
+	}
+	normalized.Search = "cdn"
+	table, where, arguments := resourceSource(normalized)
+	if table != "resource_country_1m" || where != "project_id=? AND bucket>=? AND bucket<? AND country=? AND positionCaseInsensitive(host,?)>0" || len(arguments) != 5 {
+		t.Fatalf("table=%s where=%s arguments=%v", table, where, arguments)
+	}
+	normalized.Country = ""
+	if table, _, _ := resourceSource(normalized); table != "resource_metrics_1m" {
+		t.Fatalf("table=%s", table)
+	}
+}

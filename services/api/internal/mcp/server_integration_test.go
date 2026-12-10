@@ -20,6 +20,9 @@ import (
 
 	"openrum/internal/httpx"
 	"openrum/internal/metadata"
+	"openrum/internal/migrate"
+	"openrum/internal/query"
+	"openrum/migrations"
 )
 
 func openIntegrationPostgres(t *testing.T) *sql.DB {
@@ -84,9 +87,22 @@ func TestMCPEndpointWithPersonalAccessTokens(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := NewServer(Dependencies{
+	dependencies := Dependencies{
 		Projects: metadata.NewProjectRepository(database), Environments: fakeEnvironments{}, Logger: zerolog.Nop(), Version: "test",
-	})
+	}
+	// With ClickHouse available, the resource tools run against the real rollups.
+	if dsn := os.Getenv("TEST_CLICKHOUSE_DSN"); dsn != "" {
+		clickHouse, err := migrate.OpenClickHouse(dsn)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = clickHouse.Close() })
+		if err := migrate.ClickHouseUp(ctx, clickHouse, migrations.Files); err != nil {
+			t.Fatal(err)
+		}
+		dependencies.Resources = query.NewResourceRepository(clickHouse)
+	}
+	server := NewServer(dependencies)
 	httpServer := httptest.NewServer(httpx.RequireAccessToken(tokens, nil)(NewHandler(server)))
 	t.Cleanup(httpServer.Close)
 
@@ -103,7 +119,7 @@ func TestMCPEndpointWithPersonalAccessTokens(t *testing.T) {
 	}
 	defer func() { _ = session.Close() }()
 	tools, err := session.ListTools(ctx, nil)
-	if err != nil || len(tools.Tools) != 15 {
+	if err != nil || len(tools.Tools) != 17 {
 		t.Fatalf("tools=%v err=%v", tools, err)
 	}
 	result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "list_projects"})
@@ -118,6 +134,18 @@ func TestMCPEndpointWithPersonalAccessTokens(t *testing.T) {
 	}
 	if len(listed.Projects) != 1 || listed.Projects[0].ID != projectID.String() {
 		t.Fatalf("projects=%+v", listed.Projects)
+	}
+	if dependencies.Resources != nil {
+		for _, call := range []*mcp.CallToolParams{
+			{Name: "list_slow_resources", Arguments: map[string]any{"project_id": projectID.String(), "country": "US"}},
+			{Name: "list_failed_resources", Arguments: map[string]any{"project_id": projectID.String()}},
+			{Name: "list_failed_resources", Arguments: map[string]any{"project_id": projectID.String(), "url": "https://cdn.example/a.js"}},
+		} {
+			result, err := session.CallTool(ctx, call)
+			if err != nil || result.IsError {
+				t.Fatalf("%s=%+v err=%v", call.Name, result, err)
+			}
+		}
 	}
 	// The owner reaches the other Organization in the Console, but this token does not.
 	result, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "list_environments", Arguments: map[string]any{"project_id": foreignProjectID.String()}})

@@ -53,6 +53,7 @@ func TestResourceRepositoryAggregatesFiltersSortsAndSamples(t *testing.T) {
 	rows := make([]map[string]any, 0, 40)
 	for index := range 25 {
 		row := resource("script", script, float64(100+index), true, 0.1, "production")
+		row["country"] = map[bool]string{true: "US", false: "DE"}[index%5 != 0]
 		if index == 0 {
 			// A cross-origin load without Timing-Allow-Origin: no size is known.
 			row["transfer_size"], row["resource_encoded_body_size"] = 0, 0
@@ -60,9 +61,15 @@ func TestResourceRepositoryAggregatesFiltersSortsAndSamples(t *testing.T) {
 		rows = append(rows, row)
 	}
 	for range 4 {
-		rows = append(rows, resource("image", image, 900, true, 0.1, "production"))
+		row := resource("image", image, 900, true, 0.1, "production")
+		row["country"] = "JP"
+		rows = append(rows, row)
 	}
-	rows = append(rows, resource("image", image, 0, false, 1, "production"), resource("image", image, 0, false, 1, "production"))
+	for range 2 {
+		row := resource("image", image, 0, false, 1, "production")
+		row["country"] = "JP"
+		rows = append(rows, row)
+	}
 	rows = append(rows, resource("font", "https://cdn.example.com/inter.woff2", 50, true, 0.1, "staging"))
 	insertOverviewRows(t, ctx, database, rows)
 
@@ -110,8 +117,43 @@ func TestResourceRepositoryAggregatesFiltersSortsAndSamples(t *testing.T) {
 	if err != nil || len(samples.Samples) != 2 || samples.Samples[0].Success || samples.Samples[0].Status != 404 {
 		t.Fatalf("failed samples=%+v err=%v", samples, err)
 	}
+	if samples.Summary == nil || samples.Summary.Failures != 2 || samples.Summary.Host != "cdn.example.com" ||
+		len(samples.Countries) != 1 || samples.Countries[0].Country != "JP" || samples.Countries[0].Loads != 6 || samples.Samples[0].Country != "JP" {
+		t.Fatalf("image summary=%+v countries=%+v", samples.Summary, samples.Countries)
+	}
 	slow, err := repository.Samples(ctx, ResourceFilters{ProjectID: projectID, From: from, To: from.Add(time.Hour), URL: script, Sample: "slow"})
 	if err != nil || len(slow.Samples) != 25 || slow.Samples[0].DurationMS != 124 || slow.Samples[0].PageURL == "" {
 		t.Fatalf("slow samples=%+v err=%v", slow.Samples[:1], err)
+	}
+	if len(slow.Countries) != 2 || slow.Countries[0].Country != "US" || slow.Countries[0].Loads != 20 || slow.Countries[1].Loads != 5 {
+		t.Fatalf("script countries=%+v", slow.Countries)
+	}
+	german, err := repository.Samples(ctx, ResourceFilters{ProjectID: projectID, From: from, To: from.Add(time.Hour), URL: script, Country: "de"})
+	if err != nil || len(german.Samples) != 5 || german.Samples[0].Country != "DE" {
+		t.Fatalf("german samples=%d err=%v", len(german.Samples), err)
+	}
+
+	// Countries come from resource_country_1m; a country narrows the summary, trend and types.
+	byCountry := map[string]uint64{}
+	for _, country := range overview.Countries {
+		byCountry[country.Country] = country.Loads
+	}
+	if len(overview.Countries) != 3 || byCountry["US"] != 20 || byCountry["DE"] != 5 || byCountry["JP"] != 6 || overview.Countries[0].Country != "US" {
+		t.Fatalf("countries=%+v", overview.Countries)
+	}
+	japan := production
+	japan.Country = "JP"
+	japanese, err := repository.Overview(ctx, japan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if japanese.Country != "JP" || japanese.Summary.Loads != 6 || japanese.Summary.Failures != 2 || len(japanese.Types) != 1 ||
+		japanese.Types[0].Type != "image" || len(japanese.Trend) != 1 || japanese.Trend[0].Failures != 2 || len(japanese.Countries) != 3 {
+		t.Fatalf("japan overview=%+v", japanese)
+	}
+	// The country rollup has no url, so a search there matches the host.
+	japan.Search = "hero.png"
+	if hidden, err := repository.Overview(ctx, japan); err != nil || hidden.Summary.Loads != 0 {
+		t.Fatalf("url search in country rollup=%+v err=%v", hidden.Summary, err)
 	}
 }
