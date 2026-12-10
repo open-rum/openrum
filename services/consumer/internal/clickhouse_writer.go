@@ -23,7 +23,8 @@ page_url,page_url_normalized,route,referrer,title,navigation_type,sdk_name,sdk_v
 browser,browser_version,os,os_version,device_type,country,trace_id,span_id,error_type,error_message,error_stack,
 error_mechanism,fingerprint,fingerprint_version,handled,error_repeat_count,api_method,api_url_normalized,api_status,api_failure,duration_ms,transfer_size,
 metric_name,metric_value,metric_delta,metric_rating,custom_name,attributes,measurements,breadcrumbs,ingest_flags,log_level,log_message,log_logger,
-api_request_headers,api_response_headers,api_request_body,api_response_body
+api_request_headers,api_response_headers,api_request_body,api_response_body,
+resource_type,resource_url,resource_host,resource_status,resource_encoded_body_size,resource_cache_hit,resource_success
 )`
 
 var ErrClickHouseWriterClosed = errors.New("ClickHouse writer is closed")
@@ -451,6 +452,8 @@ func (writer *BufferedClickHouseWriter) insert(ctx context.Context, events []eve
 			current.LogLevel, current.LogMessage, current.LogLogger,
 			nonNilHeaders(current.APIRequestHeaders), nonNilHeaders(current.APIResponseHeaders),
 			current.APIRequestBody, current.APIResponseBody,
+			current.ResourceType, current.ResourceURL, current.ResourceHost, current.ResourceStatus,
+			current.ResourceEncodedBodySize, current.ResourceCacheHit, current.ResourceSuccess,
 		); err != nil {
 			return err
 		}
@@ -487,7 +490,7 @@ func estimateEventsBytes(events []event.CanonicalEvent) int {
 func estimateEventBytes(current event.CanonicalEvent) int {
 	total := 512 + len(current.PageURL) + len(current.PageURLNormalized) + len(current.Title) +
 		len(current.ErrorMessage) + len(current.ErrorStack) + len(current.APIURLNormalized) + len(current.LogMessage) + len(current.LogLogger) +
-		len(current.APIRequestBody) + len(current.APIResponseBody)
+		len(current.APIRequestBody) + len(current.APIResponseBody) + len(current.ResourceURL) + len(current.ResourceHost)
 	for key, value := range current.Attributes {
 		total += len(key) + len(value)
 	}

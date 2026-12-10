@@ -65,6 +65,9 @@ type updateProjectRequest struct {
 	EventSampleRate *float64              `json:"eventSampleRate"`
 	APISampleRate   *float64              `json:"apiSampleRate"`
 	ErrorSampleRate *float64              `json:"errorSampleRate"`
+	// ResourceSampleRate is the share of successful static resource loads the
+	// Browser SDK reports. Failed loads are always reported.
+	ResourceSampleRate *float64 `json:"resourceSampleRate"`
 	// IngestRateLimit is decoded as a pointer to a pointer so that omitting the
 	// field and sending an explicit null stay distinguishable: omitted leaves
 	// the override as it is, null clears it back to the instance default.
@@ -95,20 +98,21 @@ type projectDataPurgeResponse struct {
 }
 
 type projectResponse struct {
-	ID              string               `json:"id"`
-	OrganizationID  string               `json:"organizationId"`
-	Name            string               `json:"name"`
-	Description     string               `json:"description"`
-	System          bool                 `json:"system"`
-	Slug            string               `json:"slug"`
-	SDKPlatform     metadata.SDKPlatform `json:"sdkPlatform"`
-	AllowedOrigins  []string             `json:"allowedOrigins"`
-	Environment     string               `json:"environment"`
-	Environments    []string             `json:"environments"`
-	RetentionDays   int16                `json:"retentionDays"`
-	EventSampleRate float64              `json:"eventSampleRate"`
-	APISampleRate   float64              `json:"apiSampleRate"`
-	ErrorSampleRate float64              `json:"errorSampleRate"`
+	ID                 string               `json:"id"`
+	OrganizationID     string               `json:"organizationId"`
+	Name               string               `json:"name"`
+	Description        string               `json:"description"`
+	System             bool                 `json:"system"`
+	Slug               string               `json:"slug"`
+	SDKPlatform        metadata.SDKPlatform `json:"sdkPlatform"`
+	AllowedOrigins     []string             `json:"allowedOrigins"`
+	Environment        string               `json:"environment"`
+	Environments       []string             `json:"environments"`
+	RetentionDays      int16                `json:"retentionDays"`
+	EventSampleRate    float64              `json:"eventSampleRate"`
+	APISampleRate      float64              `json:"apiSampleRate"`
+	ErrorSampleRate    float64              `json:"errorSampleRate"`
+	ResourceSampleRate float64              `json:"resourceSampleRate"`
 	// Null means the project has no override and the instance default applies.
 	IngestRateLimit   *int32                     `json:"ingestRateLimit"`
 	OverLimitBehavior metadata.OverLimitBehavior `json:"overLimitBehavior"`
@@ -389,7 +393,7 @@ func validateCreateProject(payload createProjectRequest, organizationID uuid.UUI
 func validateUpdateProject(payload updateProjectRequest) (metadata.UpdateProjectInput, bool) {
 	if payload.Name == nil && payload.Description == nil && payload.Slug == nil && payload.SDKPlatform == nil && payload.AllowedOrigins == nil && payload.Environment == nil && payload.Environments == nil &&
 		payload.RetentionDays == nil && payload.EventSampleRate == nil && payload.APISampleRate == nil &&
-		payload.ErrorSampleRate == nil && payload.ErrorDedupeWindowMs == nil && payload.MaxErrorsPerMinute == nil &&
+		payload.ErrorSampleRate == nil && payload.ResourceSampleRate == nil && payload.ErrorDedupeWindowMs == nil && payload.MaxErrorsPerMinute == nil &&
 		payload.RevenueCurrency == nil && payload.Status == nil &&
 		payload.IngestRateLimit == nil && payload.OverLimitBehavior == nil {
 		return metadata.UpdateProjectInput{}, false
@@ -455,6 +459,9 @@ func validateUpdateProject(payload updateProjectRequest) (metadata.UpdateProject
 		return metadata.UpdateProjectInput{}, false
 	}
 	if payload.ErrorSampleRate != nil && !validSampleRate(*payload.ErrorSampleRate) {
+		return metadata.UpdateProjectInput{}, false
+	}
+	if payload.ResourceSampleRate != nil && !validSampleRate(*payload.ResourceSampleRate) {
 		return metadata.UpdateProjectInput{}, false
 	}
 	if payload.IngestRateLimit != nil && *payload.IngestRateLimit != nil &&
@@ -591,7 +598,8 @@ func projectDTO(project metadata.Project, role metadata.OrganizationRole) projec
 		Description: project.Description, System: project.System,
 		AllowedOrigins: project.AllowedOrigins, Environment: project.Environment, Environments: project.Environments, RetentionDays: project.RetentionDays,
 		EventSampleRate: project.EventSampleRate, APISampleRate: project.APISampleRate,
-		ErrorSampleRate: project.ErrorSampleRate, IngestRateLimit: project.IngestRateLimit,
+		ErrorSampleRate: project.ErrorSampleRate, ResourceSampleRate: project.ResourceSampleRate,
+		IngestRateLimit:   project.IngestRateLimit,
 		OverLimitBehavior: project.OverLimitBehavior, DefaultIngestRateLimit: ingest.DefaultProjectRequestsPerSecond,
 		ErrorDedupeWindowMs: project.ErrorDedupeWindowMs, MaxErrorsPerMinute: project.MaxErrorsPerMinute,
 		RevenueCurrency: project.RevenueCurrency,

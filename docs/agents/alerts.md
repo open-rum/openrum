@@ -11,6 +11,12 @@ the Alerts and Notification channels pages.
    finished fixed window from ClickHouse `project_metrics_1m` and records one
    `alert_evaluations` row per rule and window. A breach inside the cooldown of the last
    successful notification is stored as `suppressed`.
+   Static resource rules (`resource_failure_rate`, `resource_p95`) read
+   `resource_metrics_1m` instead, may narrow to one `resource_type` and `resource_host`
+   (empty for every other metric, enforced by a CHECK), and use the Resources page's
+   measures. A window with fewer than `MinimumResourceAlertSamples` sampled loads, or a
+   failure rate while the Project's `resource_sample_rate` is 0, is stored as `ok` with no
+   value and `error_code = 'insufficient_samples'`; it never fires.
 3. `ChannelDispatcher` (`alert_dispatcher.go`) sends a breach to the rule's enabled
    channels (`alert_rule_channels`), decrypting each config with the Instance keyring, and
    writes one `alert_deliveries` row per channel. The window is marked notified when at

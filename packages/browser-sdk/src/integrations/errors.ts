@@ -77,6 +77,8 @@ export function captureWindowError(client: OpenRUMClient, event: ErrorLikeEvent)
       },
       { originalException: event.error },
     );
+    // Also counted as a failed resource load, whatever the resource sample rate.
+    if (resource) client.resourceError(event.target);
   } catch {
     // Never interfere with the browser's own error dispatch.
   }

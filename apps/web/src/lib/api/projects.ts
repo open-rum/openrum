@@ -34,6 +34,8 @@ export type Project = {
   eventSampleRate: number;
   apiSampleRate: number;
   errorSampleRate: number;
+  /** Share of successful static resource loads reported; absent from an older server. */
+  resourceSampleRate?: number;
   /** Null when the project has no override and the instance default applies. */
   ingestRateLimit: number | null;
   overLimitBehavior: OverLimitBehavior;
@@ -161,6 +163,7 @@ export type ProjectUpdate = {
   eventSampleRate?: number;
   apiSampleRate?: number;
   errorSampleRate?: number;
+  resourceSampleRate?: number;
   /**
    * Omit to leave the override alone; send null to clear it back to the
    * instance default. The server distinguishes the two.

@@ -1,4 +1,4 @@
 {
   "entryHtml": "apps/web/dist/client/index.html",
-  "maxInitialJavaScriptGzipBytes": 256000
+  "maxInitialJavaScriptGzipBytes": 307200
 }

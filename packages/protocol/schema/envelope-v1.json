@@ -20,7 +20,8 @@
           { "$ref": "#/$defs/webVitalEvent" },
           { "$ref": "#/$defs/apiEvent" },
           { "$ref": "#/$defs/customEvent" },
-          { "$ref": "#/$defs/logEvent" }
+          { "$ref": "#/$defs/logEvent" },
+          { "$ref": "#/$defs/resourceEvent" }
         ]
       }
     }
@@ -254,6 +255,39 @@
         "response_headers": { "$ref": "#/$defs/headers" },
         "request_body": { "type": "string", "maxLength": 8192 },
         "response_body": { "type": "string", "maxLength": 8192 }
+      }
+    },
+    "resourceEvent": {
+      "allOf": [
+        { "$ref": "#/$defs/eventBase" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["event_id", "type", "timestamp", "resource"],
+          "properties": {
+            "event_id": { "$ref": "#/$defs/id" },
+            "type": { "const": "resource" },
+            "timestamp": { "type": "string", "format": "date-time" },
+            "sample_rate": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+            "resource": { "$ref": "#/$defs/resource" }
+          }
+        }
+      ]
+    },
+    "resource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["resource_type", "url", "host", "duration_ms", "cache_hit", "success"],
+      "properties": {
+        "resource_type": { "enum": ["script", "stylesheet", "image", "font", "other"] },
+        "url": { "type": "string", "format": "uri", "maxLength": 2048 },
+        "host": { "type": "string", "minLength": 1, "maxLength": 255 },
+        "duration_ms": { "type": "number", "minimum": 0, "maximum": 3600000 },
+        "transfer_size": { "type": "integer", "minimum": 0 },
+        "encoded_body_size": { "type": "integer", "minimum": 0 },
+        "cache_hit": { "type": "boolean" },
+        "status": { "type": "integer", "minimum": 0, "maximum": 599 },
+        "success": { "type": "boolean" }
       }
     },
     "customEvent": {

@@ -138,7 +138,7 @@ claude mcp add --transport http openrum https://openrum.example.com/mcp \
   --header "Authorization: Bearer orpat_your_token"
 ```
 
-Cursor and other clients that support Streamable HTTP need the same URL and `Authorization` header. The 15 tools are read-only: they search Issues and logs, read Sessions and their timelines, list failed API requests, and query metrics, funnels and journeys. A token belongs to one Organization, can be limited to selected Projects and never exceeds its owner's role. See [MCP for AI tools](https://openrum.netlify.app/docs/product/mcp/) for the Cursor configuration and the full tool list.
+Cursor and other clients that support Streamable HTTP need the same URL and `Authorization` header. The 17 tools are read-only: they search Issues and logs, read Sessions and their timelines, list failed API requests, rank slow and failing static resources, and query metrics, funnels and journeys. A token belongs to one Organization, can be limited to selected Projects and never exceeds its owner's role. See [MCP for AI tools](https://openrum.netlify.app/docs/product/mcp/) for the Cursor configuration and the full tool list.
 
 ## Documentation
 

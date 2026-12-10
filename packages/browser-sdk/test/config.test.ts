@@ -203,3 +203,30 @@ void test("hands remote error limits and accepted event fields to the client", a
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(applied.at(-1), [5, ["repeat_count", "x"]]);
 });
+
+void test("applies a remote resource sample rate only when the server sends a valid one", async () => {
+  const applied = async (extra: Record<string, unknown>) => {
+    const updates: Partial<SamplingOptions>[] = [];
+    startRemoteConfig(
+      {
+        updateSampling: (sampling) => updates.push(sampling),
+        updateFilters: () => undefined,
+        updateCapture: () => undefined,
+        updateErrorLimits: () => undefined,
+      },
+      { endpoint: "https://rum.example.test/ingest/v1/envelope", writeKey: "orr_pk_test" },
+      {
+        fetch: async () => new Response(JSON.stringify(remoteConfig(extra)), { status: 200 }),
+        now: () => Date.parse("2026-10-13T08:00:00Z"),
+        setTimeout: (() => 1) as unknown as typeof setTimeout,
+        clearTimeout: (() => undefined) as typeof clearTimeout,
+      },
+    );
+    await new Promise((resolve) => setImmediate(resolve));
+    return updates.at(-1)?.resourceSampleRate;
+  };
+  assert.equal(await applied({ resourceSampleRate: 0.3 }), 0.3);
+  // An older server, or a bad value, keeps the init option or the SDK default.
+  assert.equal(await applied({}), undefined);
+  assert.equal(await applied({ resourceSampleRate: 2 }), undefined);
+});

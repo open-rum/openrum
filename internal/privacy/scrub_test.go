@@ -33,3 +33,27 @@ func containsAny(value string, candidates ...string) bool {
 	}
 	return false
 }
+
+func TestScrubStringKeepsPackageVersionsAndRedactsEmails(t *testing.T) {
+	for _, kept := range []string{
+		"https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js",
+		"https://unpkg.com/react@18.3.1/umd/react.production.min.js",
+		"https://cdn.jsdelivr.net/npm/lodash@4.17.21/lodash.min.js",
+		"https://cdn.jsdelivr.net/npm/@scope/pkg@1.2.3/index.js",
+		"https://esm.sh/vue@3.5.0-beta.1",
+	} {
+		if got, changed := ScrubString(kept, 2048); changed || got != kept {
+			t.Errorf("ScrubString(%q) = %q, changed=%v", kept, got, changed)
+		}
+	}
+	for input, want := range map[string]string{
+		"contact user@example.com today": "contact [REDACTED_EMAIL] today",
+		"bob@sub.domain.co":              "[REDACTED_EMAIL]",
+		"jane.doe+rum@corp.example.io":   "[REDACTED_EMAIL]",
+		"ops@1and1.com":                  "[REDACTED_EMAIL]",
+	} {
+		if got, changed := ScrubString(input, 2048); !changed || got != want {
+			t.Errorf("ScrubString(%q) = %q, want %q", input, got, want)
+		}
+	}
+}

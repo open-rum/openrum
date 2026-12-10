@@ -7,7 +7,12 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { DARK_DAISY_THEMES, isDaisyTheme, type DaisyTheme } from "@/components/daisy/daisyTheme";
+import {
+  DARK_DAISY_THEMES,
+  DEFAULT_DAISY_THEME,
+  isDaisyTheme,
+  type DaisyTheme,
+} from "@/components/daisy/daisyTheme";
 import {
   CUSTOM_THEME_STYLE_ID,
   CUSTOM_THEMES_STORAGE_KEY,
@@ -51,7 +56,7 @@ type ThemeContextValue = {
 const STORAGE_KEY = "openrum-theme";
 /** The `data-theme` of a random theme being tried out; it is never stored. */
 const PREVIEW_ID = "custom-preview";
-const DEFAULT_THEME: Theme = "light";
+const DEFAULT_THEME: Theme = DEFAULT_DAISY_THEME;
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 function readStorage(key: string) {

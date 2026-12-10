@@ -24,6 +24,7 @@ type ProjectSDKConfig struct {
 	EventSampleRate     float64    `json:"eventSampleRate"`
 	APISampleRate       float64    `json:"apiSampleRate"`
 	ErrorSampleRate     float64    `json:"errorSampleRate"`
+	ResourceSampleRate  float64    `json:"resourceSampleRate"`
 	EmergencySampleRate *float64   `json:"emergencySampleRate,omitempty"`
 	EmergencyExpiresAt  *time.Time `json:"emergencyExpiresAt,omitempty"`
 	// Filters carries only the rules a browser should act on. The consumer
@@ -55,10 +56,10 @@ func (repository *ProjectConfigRepository) Get(ctx context.Context, projectID uu
 	var config ProjectSDKConfig
 	var filters, captureRules []byte
 	err := repository.database.QueryRowContext(ctx, `SELECT id,sdk_config_version,sdk_config_effective_at,
-		event_sample_rate,api_sample_rate,error_sample_rate,emergency_sample_rate,emergency_expires_at,inbound_filters,api_capture_rules,
+		event_sample_rate,api_sample_rate,error_sample_rate,resource_sample_rate,emergency_sample_rate,emergency_expires_at,inbound_filters,api_capture_rules,
 		error_dedupe_window_ms,max_errors_per_minute
 		FROM projects WHERE id=$1 AND status='active'`, projectID).Scan(&config.ProjectID, &config.Version,
-		&config.EffectiveAt, &config.EventSampleRate, &config.APISampleRate, &config.ErrorSampleRate,
+		&config.EffectiveAt, &config.EventSampleRate, &config.APISampleRate, &config.ErrorSampleRate, &config.ResourceSampleRate,
 		&config.EmergencySampleRate, &config.EmergencyExpiresAt, &filters, &captureRules,
 		&config.ErrorDedupeWindowMs, &config.MaxErrorsPerMinute)
 	if errors.Is(err, sql.ErrNoRows) {

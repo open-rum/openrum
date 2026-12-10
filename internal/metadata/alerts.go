@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -47,7 +48,25 @@ const (
 	AlertErrorRate      AlertMetric = "error_rate"
 	AlertAPIFailureRate AlertMetric = "api_failure_rate"
 	AlertLCPP75         AlertMetric = "lcp_p75"
+	// AlertResourceFailureRate and AlertResourceP95 read static resource loads
+	// from resource_metrics_1m and may narrow to one resource type and host.
+	AlertResourceFailureRate AlertMetric = "resource_failure_rate"
+	AlertResourceP95         AlertMetric = "resource_p95"
 )
+
+// IsResource reports whether a metric reads static resource loads, the only
+// metrics a rule may narrow by resource type and host.
+func (metric AlertMetric) IsResource() bool {
+	return metric == AlertResourceFailureRate || metric == AlertResourceP95
+}
+
+// MinimumResourceAlertSamples is how many sampled loads a window needs before a
+// static resource rule is judged, like minimumResourceSamples on the Resources
+// page. A thinner window is recorded as ok without a value.
+const MinimumResourceAlertSamples = 20
+
+// AlertResourceTypes are the resource types a rule may narrow to.
+var AlertResourceTypes = []string{"script", "stylesheet", "image", "font", "other"}
 
 type NotificationChannel struct {
 	ID              uuid.UUID   `json:"id"`
@@ -72,8 +91,16 @@ type AlertRule struct {
 	WindowMinutes   int16       `json:"windowMinutes"`
 	CooldownMinutes int16       `json:"cooldownMinutes"`
 	Environment     string      `json:"environment"`
-	Enabled         bool        `json:"enabled"`
-	ChannelIDs      []uuid.UUID `json:"channelIds"`
+	// ResourceType and ResourceHost narrow a static resource rule; both are empty
+	// for every other metric and when the rule watches all resources.
+	ResourceType string      `json:"resourceType"`
+	ResourceHost string      `json:"resourceHost"`
+	Enabled      bool        `json:"enabled"`
+	ChannelIDs   []uuid.UUID `json:"channelIds"`
+	// ResourceSampleRate is the project's share of successful resource loads the
+	// SDK reports. Only the worker reads it, to tell an unmeasurable failure rate
+	// from a real one.
+	ResourceSampleRate float64 `json:"-"`
 	// LastStatus is the most recent evaluation's status, or "" before the first one.
 	LastStatus      string     `json:"lastStatus"`
 	LastEvaluatedAt *time.Time `json:"lastEvaluatedAt,omitempty"`
@@ -89,15 +116,17 @@ type AlertRule struct {
 // carries the rule's threshold so a notification stays readable after the rule
 // has been retuned.
 type AlertNotification struct {
-	ID          uuid.UUID
-	RuleID      uuid.UUID
-	ProjectID   uuid.UUID
-	Title       string
-	Metric      AlertMetric
-	Comparator  string
-	Environment string
-	Value       float64
-	Threshold   float64
+	ID           uuid.UUID
+	RuleID       uuid.UUID
+	ProjectID    uuid.UUID
+	Title        string
+	Metric       AlertMetric
+	Comparator   string
+	Environment  string
+	ResourceType string
+	ResourceHost string
+	Value        float64
+	Threshold    float64
 	// Status is "breached" or "suppressed" (inside the rule's cooldown).
 	Status     string
 	StartedAt  time.Time
@@ -125,6 +154,8 @@ type CreateAlertRuleInput struct {
 	WindowMinutes   int16
 	CooldownMinutes int16
 	Environment     string
+	ResourceType    string
+	ResourceHost    string
 	Enabled         bool
 	ChannelIDs      []uuid.UUID
 }
@@ -160,7 +191,8 @@ func (repository *AlertRepository) ListRules(ctx context.Context, actorID, proje
 		return nil, "", err
 	}
 	rows, err := repository.database.QueryContext(ctx, `SELECT r.id,r.project_id,r.name,r.metric,r.comparator,r.threshold,
-		r.window_minutes,r.cooldown_minutes,r.environment,r.enabled,r.created_by,r.created_at,r.updated_at,
+		r.window_minutes,r.cooldown_minutes,r.environment,r.resource_type,r.resource_host,r.enabled,
+		r.created_by,r.created_at,r.updated_at,
 		coalesce((SELECT string_agg(rc.channel_id::text, ',' ORDER BY rc.created_at, rc.channel_id)
 		          FROM alert_rule_channels rc WHERE rc.rule_id=r.id), ''),
 		coalesce(last.status,''), last.evaluated_at,
@@ -182,8 +214,8 @@ func (repository *AlertRepository) ListRules(ctx context.Context, actorID, proje
 		var lastEvaluated sql.NullTime
 		var recent string
 		if err := rows.Scan(&rule.ID, &rule.ProjectID, &rule.Name, &rule.Metric, &rule.Comparator,
-			&rule.Threshold, &rule.WindowMinutes, &rule.CooldownMinutes, &rule.Environment, &rule.Enabled,
-			&rule.CreatedBy, &rule.CreatedAt, &rule.UpdatedAt, &channels, &rule.LastStatus, &lastEvaluated, &recent); err != nil {
+			&rule.Threshold, &rule.WindowMinutes, &rule.CooldownMinutes, &rule.Environment, &rule.ResourceType,
+			&rule.ResourceHost, &rule.Enabled, &rule.CreatedBy, &rule.CreatedAt, &rule.UpdatedAt, &channels, &rule.LastStatus, &lastEvaluated, &recent); err != nil {
 			return nil, "", err
 		}
 		rule.ChannelIDs = parseUUIDList(channels)
@@ -208,7 +240,7 @@ func (repository *AlertRepository) ListNotifications(ctx context.Context, actorI
 	}
 	rows, err := repository.database.QueryContext(ctx, `SELECT alert_evaluations.id, alert_rules.id, alert_rules.project_id,
 		alert_rules.name, alert_rules.metric, alert_rules.comparator, alert_rules.environment,
-		coalesce(alert_evaluations.value,0), alert_rules.threshold, alert_evaluations.status,
+		alert_rules.resource_type, alert_rules.resource_host, coalesce(alert_evaluations.value,0), alert_rules.threshold, alert_evaluations.status,
 		alert_evaluations.window_started_at, alert_evaluations.window_ended_at, alert_evaluations.notified_at
 		FROM alert_evaluations
 		JOIN alert_rules ON alert_rules.id=alert_evaluations.rule_id
@@ -228,7 +260,8 @@ func (repository *AlertRepository) ListNotifications(ctx context.Context, actorI
 		var notification AlertNotification
 		var notified sql.NullTime
 		if err := rows.Scan(&notification.ID, &notification.RuleID, &notification.ProjectID, &notification.Title,
-			&notification.Metric, &notification.Comparator, &notification.Environment, &notification.Value,
+			&notification.Metric, &notification.Comparator, &notification.Environment, &notification.ResourceType,
+			&notification.ResourceHost, &notification.Value,
 			&notification.Threshold, &notification.Status, &notification.StartedAt, &notification.OccurredAt, &notified); err != nil {
 			return nil, err
 		}
@@ -286,6 +319,7 @@ func (repository *AlertRepository) latestDeliveries(ctx context.Context, evaluat
 
 func (repository *AlertRepository) CreateRule(ctx context.Context, actorID, projectID uuid.UUID, input CreateAlertRuleInput) (AlertRule, error) {
 	input.Name = strings.TrimSpace(input.Name)
+	input.ResourceHost = normalizeAlertHost(input.ResourceHost)
 	if !validAlertRule(input) {
 		return AlertRule{}, ErrInvalidAlertConfig
 	}
@@ -300,14 +334,16 @@ func (repository *AlertRepository) CreateRule(ctx context.Context, actorID, proj
 	}
 	rule := AlertRule{ID: uuid.New(), ProjectID: projectID}
 	err = transaction.QueryRowContext(ctx, `INSERT INTO alert_rules
-		(id,project_id,name,metric,comparator,threshold,window_minutes,cooldown_minutes,environment,enabled,created_by)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
-		RETURNING name,metric,comparator,threshold,window_minutes,cooldown_minutes,environment,enabled,created_by,
-		          created_at,updated_at`,
+		(id,project_id,name,metric,comparator,threshold,window_minutes,cooldown_minutes,environment,resource_type,
+		 resource_host,enabled,created_by)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+		RETURNING name,metric,comparator,threshold,window_minutes,cooldown_minutes,environment,resource_type,
+		          resource_host,enabled,created_by,created_at,updated_at`,
 		rule.ID, projectID, input.Name, input.Metric, input.Comparator, input.Threshold, input.WindowMinutes,
-		input.CooldownMinutes, input.Environment, input.Enabled, actorID,
+		input.CooldownMinutes, input.Environment, input.ResourceType, input.ResourceHost, input.Enabled, actorID,
 	).Scan(&rule.Name, &rule.Metric, &rule.Comparator, &rule.Threshold, &rule.WindowMinutes, &rule.CooldownMinutes,
-		&rule.Environment, &rule.Enabled, &rule.CreatedBy, &rule.CreatedAt, &rule.UpdatedAt)
+		&rule.Environment, &rule.ResourceType, &rule.ResourceHost, &rule.Enabled, &rule.CreatedBy, &rule.CreatedAt,
+		&rule.UpdatedAt)
 	if err != nil {
 		return AlertRule{}, translateConstraintError(err)
 	}
@@ -351,8 +387,17 @@ func (repository *AlertRepository) ListChannels(ctx context.Context, actorID, or
 // rejected as a validation error instead of surfacing as a constraint failure.
 func validAlertRule(input CreateAlertRuleInput) bool {
 	switch input.Metric {
-	case AlertErrorCount, AlertErrorRate, AlertAPIFailureRate, AlertLCPP75:
+	case AlertErrorCount, AlertErrorRate, AlertAPIFailureRate, AlertLCPP75, AlertResourceFailureRate, AlertResourceP95:
 	default:
+		return false
+	}
+	if !input.Metric.IsResource() && (input.ResourceType != "" || input.ResourceHost != "") {
+		return false
+	}
+	if input.ResourceType != "" && !slices.Contains(AlertResourceTypes, input.ResourceType) {
+		return false
+	}
+	if input.ResourceHost != "" && !alertHostPattern.MatchString(input.ResourceHost) {
 		return false
 	}
 	switch input.WindowMinutes {
@@ -376,6 +421,13 @@ func validAlertRule(input CreateAlertRuleInput) bool {
 }
 
 var alertEnvironmentPattern = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
+
+// alertHostPattern matches a host as resource_metrics_1m keeps it: lowercase,
+// with the port when the URL named one.
+var alertHostPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$`)
+
+// normalizeAlertHost trims a host filter and lowercases it, as browsers report hosts.
+func normalizeAlertHost(host string) string { return strings.ToLower(strings.TrimSpace(host)) }
 
 func (repository *AlertRepository) CreateChannel(ctx context.Context, actorID, organizationID uuid.UUID, name string, kind ChannelKind, config json.RawMessage) (NotificationChannel, error) {
 	name = strings.TrimSpace(name)

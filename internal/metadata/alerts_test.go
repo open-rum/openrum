@@ -90,7 +90,7 @@ func TestAlertDeepLinkTargetsThePageThatExplainsTheMetric(t *testing.T) {
 		{AlertLCPP75, "performance"},
 		{AlertMetric("unknown"), "overview"},
 	} {
-		link := AlertDeepLink(projectID, testCase.metric, from, to, "production")
+		link := AlertDeepLink(projectID, testCase.metric, from, to, AlertScope{Environment: "production"})
 		want := "/projects/" + projectID.String() + "/" + testCase.page + "?"
 		if !strings.HasPrefix(link, want) {
 			t.Fatalf("metric %q produced %q, want prefix %q", testCase.metric, link, want)
@@ -101,7 +101,85 @@ func TestAlertDeepLinkTargetsThePageThatExplainsTheMetric(t *testing.T) {
 			}
 		}
 	}
-	if strings.Contains(AlertDeepLink(projectID, AlertErrorRate, from, to, ""), "environment=") {
+	if strings.Contains(AlertDeepLink(projectID, AlertErrorRate, from, to, AlertScope{}), "environment=") {
 		t.Fatal("a rule over every environment must not pin one")
+	}
+}
+
+// A static resource breach opens the Resources page narrowed the way the rule is,
+// ranked by what breached.
+func TestAlertDeepLinkNarrowsResourcesToTheRuleFilters(t *testing.T) {
+	projectID := uuid.New()
+	from := time.Date(2026, 9, 6, 11, 55, 0, 0, time.UTC)
+	to := time.Date(2026, 9, 6, 12, 0, 0, 0, time.UTC)
+	scope := AlertScope{Environment: "production", ResourceType: "script", ResourceHost: "cdn.example.com:8443"}
+	for metric, sort := range map[AlertMetric]string{AlertResourceFailureRate: "failures", AlertResourceP95: "p95Duration"} {
+		link := AlertDeepLink(projectID, metric, from, to, scope)
+		if !strings.HasPrefix(link, "/projects/"+projectID.String()+"/resources?") {
+			t.Fatalf("metric %q produced %q", metric, link)
+		}
+		for _, part := range []string{"from=2026-09-06T11%3A55%3A00Z", "to=2026-09-06T12%3A00%3A00Z",
+			"environment=production", "resourceType=script", "search=cdn.example.com%3A8443", "sort=" + sort} {
+			if !strings.Contains(link, part) {
+				t.Fatalf("metric %q lost %s: %q", metric, part, link)
+			}
+		}
+	}
+	unscoped := AlertDeepLink(projectID, AlertResourceP95, from, to, AlertScope{})
+	if strings.Contains(unscoped, "resourceType=") || strings.Contains(unscoped, "search=") {
+		t.Fatalf("a rule over every resource must not pin a type or host: %q", unscoped)
+	}
+}
+
+func TestValidAlertRuleScopesResourceFiltersToResourceMetrics(t *testing.T) {
+	resource := validRuleFixture()
+	resource.Metric, resource.Threshold = AlertResourceFailureRate, 5
+	resource.ResourceType, resource.ResourceHost = "script", "cdn.example.com"
+	if !validAlertRule(resource) {
+		t.Fatal("a resource rule narrowed to scripts on one host was rejected")
+	}
+	p95 := resource
+	p95.Metric, p95.ResourceType, p95.ResourceHost = AlertResourceP95, "", "localhost:4173"
+	if !validAlertRule(p95) {
+		t.Fatal("a P95 rule on a host with a port was rejected")
+	}
+	for name, mutate := range map[string]func(CreateAlertRuleInput) CreateAlertRuleInput{
+		"type on a non-resource metric": func(input CreateAlertRuleInput) CreateAlertRuleInput {
+			input.Metric = AlertErrorRate
+			input.ResourceHost = ""
+			return input
+		},
+		"host on a non-resource metric": func(input CreateAlertRuleInput) CreateAlertRuleInput {
+			input.Metric = AlertAPIFailureRate
+			input.ResourceType = ""
+			return input
+		},
+		"unknown type": func(input CreateAlertRuleInput) CreateAlertRuleInput {
+			input.ResourceType = "img"
+			return input
+		},
+		"host with a scheme": func(input CreateAlertRuleInput) CreateAlertRuleInput {
+			input.ResourceHost = "https://cdn.example.com"
+			return input
+		},
+		"host with a path": func(input CreateAlertRuleInput) CreateAlertRuleInput {
+			input.ResourceHost = "cdn.example.com/assets"
+			return input
+		},
+		"uppercase host": func(input CreateAlertRuleInput) CreateAlertRuleInput {
+			input.ResourceHost = "CDN.example.com"
+			return input
+		},
+		"overlong host": func(input CreateAlertRuleInput) CreateAlertRuleInput {
+			input.ResourceHost = strings.Repeat("a", 254)
+			return input
+		},
+	} {
+		if validAlertRule(mutate(resource)) {
+			t.Fatalf("%s was accepted", name)
+		}
+	}
+	if normalizeAlertHost("  CDN.Example.com ") != "cdn.example.com" {
+		t.Fatal("a host filter is not trimmed and lowercased")
 	}
 }

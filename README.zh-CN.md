@@ -138,7 +138,7 @@ claude mcp add --transport http openrum https://openrum.example.com/mcp \
   --header "Authorization: Bearer orpat_your_token"
 ```
 
-Cursor 以及其他支持 Streamable HTTP 的客户端使用同样的 URL 和 `Authorization` 请求头。15 个工具均为只读：搜索 Issue 与日志、读取会话及其时间线、列出失败的 API 请求，以及查询指标、漏斗和用户路径。令牌只属于一个组织，可限定到部分项目，权限不会超过令牌所有者的角色。Cursor 配置与完整工具列表见 [AI 工具接入（MCP）](https://openrum.netlify.app/zh/docs/product/mcp/)。
+Cursor 以及其他支持 Streamable HTTP 的客户端使用同样的 URL 和 `Authorization` 请求头。17 个工具均为只读：搜索 Issue 与日志、读取会话及其时间线、列出失败的 API 请求、对慢加载和加载失败的静态资源排序，以及查询指标、漏斗和用户路径。令牌只属于一个组织，可限定到部分项目，权限不会超过令牌所有者的角色。Cursor 配置与完整工具列表见 [AI 工具接入（MCP）](https://openrum.netlify.app/zh/docs/product/mcp/)。
 
 ## 文档导航
 

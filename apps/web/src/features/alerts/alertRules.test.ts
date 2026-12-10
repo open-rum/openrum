@@ -5,15 +5,24 @@ import {
   copyName,
   deliveryErrorText,
   formatMetricValue,
+  metricText,
   ruleSummary,
   ruleTemplates,
   validateRule,
+  withMetric,
 } from "./alertRules";
 
 describe("alert rule helpers", () => {
   it("describes a rule in one line with its unit", () => {
     expect(
-      conditionText({ metric: "error_rate", comparator: "gte", threshold: 2, windowMinutes: 5 }),
+      conditionText({
+        metric: "error_rate",
+        comparator: "gte",
+        threshold: 2,
+        windowMinutes: 5,
+        resourceType: "",
+        resourceHost: "",
+      }),
     ).toBe("错误率 ≥ 2% · 5 分钟固定窗口");
     expect(formatMetricValue("lcp_p75", 2500)).toBe("2,500 ms");
     expect(formatMetricValue("error_count", 12)).toBe("12");
@@ -74,5 +83,38 @@ describe("alert rule helpers", () => {
     expect(deliveryErrorText("http_404")).toBe("目标地址返回 HTTP 404");
     expect(deliveryErrorText("something_new")).toBe("发送失败");
     expect(deliveryErrorText(undefined)).toBe("发送失败");
+  });
+
+  it("narrows static resource rules by type and host, and only those", () => {
+    const resource = {
+      ...withMetric({ ...blankRule("production"), name: "JS" }, "resource_failure_rate"),
+      resourceType: "script",
+      resourceHost: " CDN.Example.com ",
+    };
+    expect(resource.threshold).toBe(5);
+    expect(validateRule(resource)).toEqual({});
+    expect(metricText({ ...resource, resourceHost: "cdn.example.com" })).toBe(
+      "静态资源失败率（JS · cdn.example.com）",
+    );
+    expect(ruleSummary(resource, [])).toBe(
+      "当生产环境最近完成的 5 分钟固定窗口内，静态资源失败率（JS · cdn.example.com） ≥ 5%时，只在控制台记录，不发送通知。窗口内加载样本少于 20 次时不触发。",
+    );
+    expect(validateRule({ ...resource, threshold: 101 }).threshold).toBe(
+      "静态资源失败率不会超过 100%。",
+    );
+    expect(validateRule({ ...resource, resourceType: "img" }).resourceType).toBeTruthy();
+    for (const host of ["https://cdn.example.com", "cdn.example.com/app.js", "-cdn.example.com"])
+      expect(validateRule({ ...resource, resourceHost: host }).resourceHost).toBeTruthy();
+    expect(validateRule({ ...resource, resourceHost: "localhost:4173" })).toEqual({});
+
+    // Another metric drops the filters it cannot use and takes its own default.
+    const switched = withMetric(resource, "lcp_p75");
+    expect(switched).toMatchObject({ threshold: 2500, resourceType: "", resourceHost: "" });
+    expect(validateRule({ ...switched, resourceType: "script" }).resourceType).toBeTruthy();
+    expect(withMetric(resource, "resource_p95")).toMatchObject({
+      threshold: 3000,
+      resourceType: "script",
+    });
+    expect(metricText({ ...switched, resourceType: "script" })).toBe("LCP P75");
   });
 });

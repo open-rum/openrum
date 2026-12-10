@@ -22,11 +22,22 @@ skill) and read the guides for the components you use before writing Console mar
   Tailwind palette colour (`text-slate-*`, `text-white`): it becomes unreadable in some
   themes. The exceptions are brand marks that must not change (Google's G, the
   `--ds-channel-*` notification tiles).
-- **Surfaces.** The page is `base-200`; the sidebar and the top status bar share `base-100`
-  and the same border, framing the page as one L. Cards, panels, menus and dialogs are `base-100` with a
-  `base-300` border. daisyUI draws `card-border` in `base-200`, so `styles/daisy.css`
-  overrides `card-border` and `card-dash` to `base-300` with `@utility`. Cards are flat; only
-  menus, popovers and dialogs keep a shadow.
+- **Surfaces** (Plan A, user decision 2026-12-10: chrome recedes, content leads). Back to
+  front: the sidebar is `base-200` (`--ds-sidebar`); the page canvas is `base-200` 55% mixed
+  into `base-100` (`--ds-canvas`), and the top status bar is that canvas at 90% over a 12px
+  blur, so it reads as part of the page rather than a frame; cards, panels, menus and dialogs
+  are `base-100`, the brightest layer. Sidebar items (`.nav-item` and
+  `.settings-sidebar-nav__item`, user request 2026-12-10) step resting → hover → active:
+  resting is muted text (72%) at weight 400 with no fill; hover is full text over
+  `--ds-sidebar-hover` (4% `base-content`, 5% in dark themes); active, unchanged under the
+  pointer, is semibold on `--ds-sidebar-accent` (`base-100`) with an inset hairline and a
+  1px lift (`--ds-sidebar-accent-lift`). Dark themes make the active pill 12% `base-content`
+  over `base-100` with a 14% ring and no lift, because a dark `base-100` can sit within a
+  few percent of `base-200`. Items show an outline only for keyboard focus (`:focus-visible`). Table headers and row hover inside
+  cards use `base-200` 65% into `base-100`. Borders (`--ds-border`, `--line`) are `base-300`
+  at 75%; inputs keep the full `base-300`. daisyUI draws `card-border` in `base-200`, so
+  `styles/daisy.css` points `card-border` and `card-dash` at `--ds-border` with `@utility`.
+  Cards are flat; only menus, popovers and dialogs keep a shadow.
 - **Text contrast.** Secondary text is `base-content` at 85%, muted text at 72%
   (`text-base-content/70` in markup). Do not go lower for readable copy.
 - **Semantic text stays readable.** A semantic colour is a fill colour; as text on a white
@@ -110,11 +121,18 @@ skill) and read the guides for the components you use before writing Console mar
 ## Themes
 
 - `@plugin "daisyui" { themes: all; }` in `src/styles.css` enables every built-in theme.
-- `ThemeProvider` stores `openrum-theme`: any daisyUI theme name, `light` by default. The
-  Console does not follow the operating system's appearance (user decision, 2026-11-05); a
-  stored `system` from before reads as `light`. It writes `<html data-theme>`, toggles `.dark` for the dark themes
+- `ThemeProvider` stores `openrum-theme`: any daisyUI theme name, `amber-light` by default
+  (`DEFAULT_DAISY_THEME`, user decision 2026-12-10; `styles.css` marks it `default: true`).
+  The Console does not follow the operating system's appearance (user decision, 2026-11-05); a
+  stored `system` from before reads as the default. It writes `<html data-theme>`, toggles `.dark` for the dark themes
   listed in `DARK_DAISY_THEMES`, and `index.html` repeats this before first paint; keep the
   two lists in step.
+- Menu order (user decision, 2026-12-10): Amber, Coral and Vercel Light/Dark first, then
+  daisyUI's `light` and `dark` labelled "DaisyUI Light" and "DaisyUI Dark" (their ids stay, so
+  stored choices load), then Lime, Slack, Notion and Linear Light/Dark (user request,
+  2026-12-10), then daisyUI's other themes. Brand fills that fall below 4.5:1 against their
+  text are darkened or lightened; `styles.css` lists which. The Vercel pair follows Geist;
+  its light success and error fills are darkened so white text keeps 4.5:1.
 - The theme switch is `ThemeController`, top-right in the app status bar and on the
   authentication pages: daisyUI's four-dot swatch icon and a menu of every theme.
   The account menu has no theme buttons (user request, 2026-12-09).

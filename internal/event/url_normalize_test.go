@@ -1,6 +1,11 @@
 package event
 
-import "testing"
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 func TestNormalizeURLRemovesSensitivePartsAndDynamicSegments(t *testing.T) {
 	safe, normalized, ok := NormalizeURL("HTTPS://Shop.Example.com:443/orders/018f4d9c-83a1-76c9-81c2-3020ab667004?token=secret#card")
@@ -38,5 +43,39 @@ func TestNormalizeRouteKeepsRouterTemplates(t *testing.T) {
 		if got := NormalizeRoute(route); got != want {
 			t.Fatalf("NormalizeRoute(%q) = %q, want %q", route, got, want)
 		}
+	}
+}
+
+// The Browser SDK runs the same cases (packages/browser-sdk/test/resources.test.ts),
+// so the two sides fold build hashes identically.
+func TestFoldBuildHashMatchesSharedCases(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join(protocolFixturesDirectory(t), "build-hash-cases.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []struct {
+		Name   string `json:"name"`
+		Folded string `json:"folded"`
+	}
+	if err := json.Unmarshal(data, &cases); err != nil {
+		t.Fatal(err)
+	}
+	for _, current := range cases {
+		if got := FoldBuildHash(current.Name); got != current.Folded {
+			t.Errorf("FoldBuildHash(%q) = %q, want %q", current.Name, got, current.Folded)
+		}
+	}
+}
+
+func TestNormalizeResourceURLFoldsHashesAndReadsHost(t *testing.T) {
+	if normalized, _, ok := NormalizeResourceURL("https://user:pw@cdn.example.com/a.js"); ok {
+		t.Fatalf("credentials accepted: %q", normalized)
+	}
+	normalized, host, ok := NormalizeResourceURL("HTTPS://CDN.Example.com:8443/static/1042/app.a1b2c3d4.js?v=3#x")
+	if !ok || normalized != "https://cdn.example.com:8443/static/:id/app.:hash.js" || host != "cdn.example.com:8443" {
+		t.Fatalf("normalized=%q host=%q ok=%v", normalized, host, ok)
+	}
+	if _, _, ok := NormalizeResourceURL("data:image/png;base64,AAAA"); ok {
+		t.Fatal("data URL accepted")
 	}
 }

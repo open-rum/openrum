@@ -4,6 +4,8 @@ export interface SamplingOptions {
   eventSampleRate: number;
   apiSampleRate: number;
   errorSampleRate: number;
+  /** Share of Sessions whose successful static resource loads are reported. Failures always are. */
+  resourceSampleRate: number;
 }
 
 export type EventPriority = "critical" | "normal" | "low";
@@ -12,6 +14,7 @@ export const defaultSamplingOptions: SamplingOptions = {
   eventSampleRate: 1,
   apiSampleRate: 0.2,
   errorSampleRate: 1,
+  resourceSampleRate: 0.1,
 };
 
 export function normalizeSamplingOptions(input: Partial<SamplingOptions>): SamplingOptions {
@@ -19,6 +22,10 @@ export function normalizeSamplingOptions(input: Partial<SamplingOptions>): Sampl
     eventSampleRate: validRate(input.eventSampleRate, defaultSamplingOptions.eventSampleRate),
     apiSampleRate: validRate(input.apiSampleRate, defaultSamplingOptions.apiSampleRate),
     errorSampleRate: validRate(input.errorSampleRate, defaultSamplingOptions.errorSampleRate),
+    resourceSampleRate: validRate(
+      input.resourceSampleRate,
+      defaultSamplingOptions.resourceSampleRate,
+    ),
   };
 }
 
@@ -30,11 +37,14 @@ export function normalizeSamplingOptions(input: Partial<SamplingOptions>): Sampl
  * nest: a Session that keeps its API Requests also keeps its page views. API
  * Requests are therefore capped at the event rate: a higher API rate would
  * record requests of Sessions that have no page views. Errors are the one
- * exception and may be kept above the event rate; see sessionSampled.
+ * exception and may be kept above the event rate; see sessionSampled. Resource
+ * loads nest like API Requests; a failed one is always kept (see the client).
  */
 export function sampleRateFor(eventType: EventType, options: SamplingOptions): number {
   if (eventType === "error") return options.errorSampleRate;
   if (eventType === "api") return Math.min(options.apiSampleRate, options.eventSampleRate);
+  if (eventType === "resource")
+    return Math.min(options.resourceSampleRate, options.eventSampleRate);
   return options.eventSampleRate;
 }
 
@@ -62,7 +72,7 @@ export function sessionSampled(sessionFraction: number, options: SamplingOptions
 
 export function eventPriority(eventType: EventType): EventPriority {
   if (eventType === "error") return "critical";
-  if (eventType === "api" || eventType === "log") return "low";
+  if (eventType === "api" || eventType === "log" || eventType === "resource") return "low";
   return "normal";
 }
 

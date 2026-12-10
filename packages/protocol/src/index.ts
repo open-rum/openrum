@@ -1,7 +1,8 @@
 // Code generated from schema/envelope-v1.json; DO NOT EDIT BY HAND.
 
 export type SchemaVersion = "1.0";
-export type EventType = "page_view" | "error" | "web_vital" | "api" | "custom" | "log";
+export type EventType = "page_view" | "error" | "web_vital" | "api" | "custom" | "log" | "resource";
+export type ResourceType = "script" | "stylesheet" | "image" | "font" | "other";
 export type LogLevel = "trace" | "debug" | "info" | "warn" | "error" | "fatal";
 export type NavigationType = "navigate" | "reload" | "back_forward" | "prerender" | "route_change";
 export type Attributes = Record<string, string>;
@@ -106,5 +107,29 @@ export interface LogEvent extends EventBase {
   attributes?: Attributes;
 }
 
+/**
+ * One static resource load (script, stylesheet, image, font or other). `fetch`,
+ * XHR and beacon requests are API Requests and never resource events. Sent only
+ * to an ingest that lists `resource` in the SDK configuration's `eventFields`.
+ */
+export interface ResourceEvent extends EventBase {
+  type: "resource";
+  resource: {
+    resource_type: ResourceType;
+    /** The resource URL without credentials, query or fragment; build hashes may be folded. */
+    url: string;
+    host: string;
+    duration_ms: number;
+    transfer_size?: number;
+    encoded_body_size?: number;
+    /** True when the browser served the body from its cache (transfer size 0, body size above 0). */
+    cache_hit: boolean;
+    /** The HTTP status, when the browser exposes `responseStatus`. */
+    status?: number;
+    /** False when the resource failed to load. */
+    success: boolean;
+  };
+}
+
 export type EventV1 =
-  PageViewEvent | ErrorEvent | WebVitalEvent | APIEvent | CustomEvent | LogEvent;
+  PageViewEvent | ErrorEvent | WebVitalEvent | APIEvent | CustomEvent | LogEvent | ResourceEvent;

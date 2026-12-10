@@ -211,3 +211,45 @@ func TestEventPaginationWithinSecond(t *testing.T) {
 		}
 	})
 }
+
+func TestSessionTimelineListsResourceLoads(t *testing.T) {
+	database := openEventTestDatabase(t)
+	ctx := t.Context()
+	projectID, sessionID := uuid.New(), uuid.New()
+	from := time.Now().UTC().Truncate(time.Hour).Add(-24 * time.Hour)
+	pageAt, okAt, failedAt := dateTime64Arg(from.Add(time.Minute)), dateTime64Arg(from.Add(time.Minute+300*time.Millisecond)), dateTime64Arg(from.Add(2*time.Minute))
+	_, err := database.ExecContext(ctx, `INSERT INTO rum_events
+		(project_id,event_id,event_type,timestamp,received_at,environment,session_id,page_id,navigation_type,
+		resource_type,resource_url,resource_host,resource_status,resource_success,resource_cache_hit,duration_ms,transfer_size)
+		VALUES
+		(?,?,'page_view',?,?,'production',?,?,'navigate','','','',0,false,false,0,0),
+		(?,?,'resource',?,?,'production',?,?,'','script','https://cdn.example/app.:hash.js','cdn.example',200,true,true,12.5,0),
+		(?,?,'resource',?,?,'production',?,?,'','image','https://img.example/hero.png','img.example',404,false,false,0,0)`,
+		projectID, uuid.New(), pageAt, pageAt, sessionID, uuid.New(),
+		projectID, uuid.New(), okAt, okAt, sessionID, uuid.New(),
+		projectID, uuid.New(), failedAt, failedAt, sessionID, uuid.New(),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repository := NewEventRepository(database)
+	result, err := repository.ListSession(ctx, SessionTimelineFilters{ProjectID: projectID, SessionID: sessionID, From: from, To: from.Add(time.Hour)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Events) != 3 || result.Events[0].Kind != "page_view" || result.Events[0].ResourceSuccess != nil {
+		t.Fatalf("timeline=%+v", result.Events)
+	}
+	script, image := result.Events[1], result.Events[2]
+	if script.Kind != "resource" || script.ResourceType != "script" || script.Title != "https://cdn.example/app.:hash.js" ||
+		script.ResourceSuccess == nil || !*script.ResourceSuccess || !script.ResourceCacheHit || script.DurationMS != 12.5 {
+		t.Fatalf("script=%+v", script)
+	}
+	if image.ResourceStatus != 404 || image.ResourceSuccess == nil || *image.ResourceSuccess {
+		t.Fatalf("image=%+v", image)
+	}
+	resources, err := repository.ListSession(ctx, SessionTimelineFilters{ProjectID: projectID, SessionID: sessionID, From: from, To: from.Add(time.Hour), Kinds: []string{"resource"}})
+	if err != nil || len(resources.Events) != 2 {
+		t.Fatalf("resource timeline=%+v err=%v", resources.Events, err)
+	}
+}

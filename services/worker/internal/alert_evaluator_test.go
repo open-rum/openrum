@@ -96,3 +96,36 @@ func TestAlertComparatorBoundaries(t *testing.T) {
 		t.Fatal("unexpected comparator result")
 	}
 }
+
+type insufficientMetric struct{}
+
+func (insufficientMetric) Read(context.Context, metadata.AlertRule, AlertWindow) (float64, error) {
+	return 0, ErrInsufficientAlertSamples
+}
+
+type recordingHistory struct{ evaluations []AlertEvaluation }
+
+func (history *recordingHistory) Record(_ context.Context, _ metadata.AlertRule, evaluation AlertEvaluation) (bool, error) {
+	history.evaluations = append(history.evaluations, evaluation)
+	return evaluation.Status == "breached", nil
+}
+
+func (*recordingHistory) MarkNotified(context.Context, uuid.UUID, AlertWindow, time.Time) error {
+	return nil
+}
+
+// A window too thin to judge is recorded as ok without a value, never as a
+// failure or a breach, so a quiet site neither alerts nor shows as broken.
+func TestAnInsufficientWindowIsRecordedOkWithoutAValue(t *testing.T) {
+	rule := metadata.AlertRule{ID: uuid.New(), Metric: metadata.AlertResourceFailureRate, Comparator: "gte", WindowMinutes: 5}
+	history := &recordingHistory{}
+	dispatcher := &fixtureDispatcher{}
+	evaluator := NewAlertEvaluator(fixtureRules{rules: []metadata.AlertRule{rule}}, insufficientMetric{}, history, dispatcher)
+	if err := evaluator.Evaluate(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(history.evaluations) != 1 || history.evaluations[0].Status != "ok" || history.evaluations[0].Value != nil ||
+		history.evaluations[0].ErrorCode != "insufficient_samples" || dispatcher.count.Load() != 0 {
+		t.Fatalf("evaluations=%+v dispatched=%d", history.evaluations, dispatcher.count.Load())
+	}
+}

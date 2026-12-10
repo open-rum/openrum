@@ -1,16 +1,18 @@
 import { analysisReturnHref } from "@/features/analytics/investigationLinks";
 import { useQuery } from "@tanstack/react-query";
-import { useParams } from "@tanstack/react-router";
+import { useNavigate, useParams } from "@tanstack/react-router";
+import { toast } from "sonner";
 import {
   AlertTriangleIcon,
   ArrowDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   Clock3Icon,
+  CopyIcon,
   ServerOffIcon,
   UsersIcon,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AsyncError } from "@/components/ui/AsyncState";
 import {
   ConsoleFilterBar,
@@ -67,7 +69,7 @@ import { joinQuery, splitQuery } from "@/lib/search/terms";
 import { cn } from "@/lib/utils";
 import { SessionClientMeta } from "./SessionClientMeta";
 import { SessionFilterComposer } from "./SessionFilterComposer";
-import { SessionPreviewDrawer } from "./SessionPreviewDrawer";
+import { sessionDetailHrefFromList } from "./sessionNavigation";
 import { SessionSignals } from "./SessionSignals";
 import { rollingRangeEnd } from "@/lib/filters/timeRange";
 
@@ -109,8 +111,6 @@ function ProjectSessions({ project }: { project: Project }) {
     sort: initial.sort,
     page: initial.page,
   }));
-  const [previewID, setPreviewID] = useState(initial.preview);
-  const previewPushed = useRef(false);
   const effectiveFilters = {
     ...filters,
     projectId: project.id,
@@ -122,19 +122,18 @@ function ProjectSessions({ project }: { project: Project }) {
     queryKey: ["sessions", effectiveFilters],
     queryFn: ({ signal }) => getSessions(effectiveFilters, signal),
   });
-  const selected = query.data?.sessions.find((session) => session.sessionId === previewID);
+  const navigate = useNavigate();
+  // Links from before rows opened the detail page carried ?preview=<id>: open that session.
+  const legacyPreview = query.data?.sessions.find(
+    (session) => session.sessionId === initial.preview,
+  );
   useEffect(() => {
     syncSessionListSearch(filters);
   }, [filters]);
   useEffect(() => {
-    const restorePreview = () => {
-      const preview = new URLSearchParams(window.location.search).get("preview");
-      setPreviewID(preview ?? undefined);
-      previewPushed.current = false;
-    };
-    window.addEventListener("popstate", restorePreview);
-    return () => window.removeEventListener("popstate", restorePreview);
-  }, []);
+    if (!legacyPreview) return;
+    void navigate({ href: sessionDetailHrefFromList(project.id, legacyPreview), replace: true });
+  }, [legacyPreview, navigate, project.id]);
   const update = (patch: Partial<SessionFilters>) => {
     setFilters((current) => ({
       ...current,
@@ -148,24 +147,10 @@ function ProjectSessions({ project }: { project: Project }) {
     const next = terms.includes(term) ? terms.filter((item) => item !== term) : [...terms, term];
     update({ q: joinQuery(next) });
   };
-  const openPreview = (session: SessionSummary) => {
-    const url = new URL(window.location.href);
-    url.searchParams.set("preview", session.sessionId);
-    window.history.pushState({}, "", url);
-    window.dispatchEvent(new Event("openrum:urlchange"));
-    previewPushed.current = true;
-    setPreviewID(session.sessionId);
-  };
-  const closePreview = () => {
-    if (previewPushed.current) {
-      window.history.back();
-      return;
-    }
-    const url = new URL(window.location.href);
-    url.searchParams.delete("preview");
-    window.history.replaceState({}, "", url);
-    window.dispatchEvent(new Event("openrum:urlchange"));
-    setPreviewID(undefined);
+  const openSession = (session: SessionSummary, newTab: boolean) => {
+    const href = sessionDetailHrefFromList(project.id, session);
+    if (newTab) window.open(href, "_blank", "noopener");
+    else void navigate({ href });
   };
   return (
     <ConsolePage width="fluid">
@@ -258,10 +243,10 @@ function ProjectSessions({ project }: { project: Project }) {
           <div className="sessions-workspace">
             <SessionTable
               sessions={query.data.sessions}
-              selected={selected?.sessionId}
+              projectId={project.id}
               sort={filters.sort}
               onSortChange={(sort) => update({ sort })}
-              onSelect={openPreview}
+              onOpen={openSession}
             />
           </div>
         ) : null}
@@ -317,14 +302,6 @@ function ProjectSessions({ project }: { project: Project }) {
           </footer>
         ) : null}
       </ConsolePageContent>
-      <SessionPreviewDrawer
-        projectId={project.id}
-        session={selected}
-        open={Boolean(selected)}
-        onOpenChange={(open) => {
-          if (!open) closePreview();
-        }}
-      />
     </ConsolePage>
   );
 }
@@ -425,16 +402,17 @@ function SessionOverview({
 
 function SessionTable({
   sessions,
-  selected,
+  projectId,
   sort,
   onSortChange,
-  onSelect,
+  onOpen,
 }: {
   sessions: SessionSummary[];
-  selected?: string;
+  projectId: string;
   sort: SessionSort;
   onSortChange: (sort: SessionSort) => void;
-  onSelect: (session: SessionSummary) => void;
+  /** Opens the session's detail page, in a new tab for a modified or middle click. */
+  onOpen: (session: SessionSummary, newTab: boolean) => void;
 }) {
   const sortableHead = (target: SessionSort, label: string, align: "left" | "right" = "left") => (
     <TableHead
@@ -459,7 +437,9 @@ function SessionTable({
     <Card className="session-table-card">
       <CardHeader className="border-b">
         <CardTitle>全部会话</CardTitle>
-        <CardDescription>点击任一会话行可在右侧预览时间线，或进入完整详情。</CardDescription>
+        <CardDescription>
+          点击会话可查看完整时间线；按住 Cmd/Ctrl 点击在新标签页打开。
+        </CardDescription>
       </CardHeader>
       <CardContent className="px-0">
         <Table className="session-table">
@@ -485,31 +465,42 @@ function SessionTable({
               return (
                 <TableRow
                   key={session.sessionId}
-                  data-state={selected === session.sessionId ? "selected" : undefined}
-                  tabIndex={0}
-                  className="cursor-pointer"
-                  onClick={() => onSelect(session)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" || event.key === " ") {
-                      event.preventDefault();
-                      onSelect(session);
-                    }
+                  className="session-row cursor-pointer"
+                  onClick={(event) => onOpen(session, event.metaKey || event.ctrlKey)}
+                  onAuxClick={(event) => {
+                    if (event.button === 1) onOpen(session, true);
                   }}
                 >
                   <TableCell>
-                    <button
-                      type="button"
-                      className="session-identity"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        onSelect(session);
-                      }}
-                    >
-                      <strong title={identity}>
-                        {isUser ? "用户" : "访客"} {formatIdentity(identity)}
-                      </strong>
-                      <span title={session.sessionId}>会话 {shortID(session.sessionId)}</span>
-                    </button>
+                    <span className="session-identity-cell">
+                      {/* A real link, so keyboard, Cmd/Ctrl-click and middle-click behave as links do. */}
+                      <a
+                        className="session-identity"
+                        href={sessionDetailHrefFromList(projectId, session)}
+                        aria-label={`查看会话 ${shortID(session.sessionId)} 的详情`}
+                        onClick={(event) => event.stopPropagation()}
+                        onAuxClick={(event) => event.stopPropagation()}
+                      >
+                        <strong title={identity}>
+                          {isUser ? "用户" : "访客"} {formatIdentity(identity)}
+                        </strong>
+                        <span title={session.sessionId}>会话 {shortID(session.sessionId)}</span>
+                      </a>
+                      <button
+                        type="button"
+                        className="session-copy-id btn btn-ghost btn-xs btn-square"
+                        aria-label="复制会话 ID"
+                        title="复制会话 ID"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          void navigator.clipboard
+                            ?.writeText(session.sessionId)
+                            .then(() => toast.success("已复制会话 ID"));
+                        }}
+                      >
+                        <CopyIcon aria-hidden="true" className="size-3.5" />
+                      </button>
+                    </span>
                   </TableCell>
                   <TableCell>
                     <div

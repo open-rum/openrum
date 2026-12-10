@@ -1,0 +1,108 @@
+{
+  "schema_version": "1.0",
+  "sent_at": "2026-09-02T10:00:01.000Z",
+  "sdk": {
+    "name": "@openrum/browser",
+    "version": "0.1.0"
+  },
+  "context": {
+    "environment": "production",
+    "release": "2.18.0",
+    "dist": "web",
+    "session_id": "018f4d9c-6f21-7d33-8cae-91a48a9c7811",
+    "page_id": "018f4d9c-7b42-73aa-b6f7-e1119cf70622",
+    "anonymous_user_id": "anon_6c7783",
+    "user_id": "user_1042",
+    "page": {
+      "url": "https://shop.example.com/checkout",
+      "route": "/checkout",
+      "title": "\u7ed3\u7b97"
+    },
+    "trace": {
+      "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+      "span_id": "00f067aa0ba902b7"
+    },
+    "tags": {
+      "channel": "organic"
+    }
+  },
+  "events": [
+    {
+      "event_id": "018f4d9c-83a1-76c9-81c2-3020ab667101",
+      "type": "resource",
+      "timestamp": "2026-09-02T10:00:00.200Z",
+      "sample_rate": 0.1,
+      "resource": {
+        "resource_type": "script",
+        "url": "https://cdn.example.com/assets/app.:hash.js",
+        "host": "cdn.example.com",
+        "duration_ms": 182.4,
+        "transfer_size": 48211,
+        "encoded_body_size": 47911,
+        "cache_hit": false,
+        "status": 200,
+        "success": true
+      }
+    },
+    {
+      "event_id": "018f4d9c-83a1-76c9-81c2-3020ab667102",
+      "type": "resource",
+      "timestamp": "2026-09-02T10:00:00.300Z",
+      "resource": {
+        "resource_type": "image",
+        "url": "https://img.example.com/banner.png",
+        "host": "img.example.com",
+        "duration_ms": 0,
+        "cache_hit": false,
+        "success": false
+      }
+    },
+    {
+      "event_id": "018f4d9c-83a1-76c9-81c2-3020ab667103",
+      "type": "resource",
+      "timestamp": "2026-09-02T10:00:00.400Z",
+      "sample_rate": 0.1,
+      "resource": {
+        "resource_type": "font",
+        "url": "https://shop.example.com/fonts/inter.woff2",
+        "host": "shop.example.com",
+        "duration_ms": 3.2,
+        "transfer_size": 0,
+        "encoded_body_size": 31000,
+        "cache_hit": true,
+        "success": true
+      }
+    },
+    {
+      "event_id": "018f4d9c-83a1-76c9-81c2-3020ab667104",
+      "type": "resource",
+      "timestamp": "2026-09-02T10:00:00.500Z",
+      "sample_rate": 0.1,
+      "resource": {
+        "resource_type": "stylesheet",
+        "url": "https://shop.example.com/assets/chunk-:hash.css",
+        "host": "shop.example.com",
+        "duration_ms": 41,
+        "transfer_size": 9120,
+        "encoded_body_size": 8820,
+        "cache_hit": false,
+        "status": 200,
+        "success": true
+      }
+    },
+    {
+      "event_id": "018f4d9c-83a1-76c9-81c2-3020ab667105",
+      "type": "resource",
+      "timestamp": "2026-09-02T10:00:00.600Z",
+      "sample_rate": 0.1,
+      "resource": {
+        "resource_type": "other",
+        "url": "https://shop.example.com/manifest.webmanifest",
+        "host": "shop.example.com",
+        "duration_ms": 12.5,
+        "cache_hit": false,
+        "success": true
+      }
+    }
+  ]
+}

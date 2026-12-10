@@ -69,7 +69,7 @@ user's request: grand and minimal, with as little copy as possible.
   it. Its data lives in `mcp-data.ts` and is illustrative only: keep it consistent with
   the other floors, never state efficiency or performance gains as fact, and use only tool
   names the API's `/mcp` endpoint actually serves (read tools unless a write tool has
-  shipped). Point counts such as "15 tools" must match the implementation. Edit Chinese
+  shipped). Point counts such as "17 tools" must match the implementation. Edit Chinese
   and English copy together; the docs link targets `/docs/product/mcp/` and
   `/zh/docs/product/mcp/`.
 - Dark only. The site shares the whole-product palettes from

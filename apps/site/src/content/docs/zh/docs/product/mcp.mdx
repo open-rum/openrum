@@ -151,8 +151,10 @@ OpenRUM 在 `https://<你的 OpenRUM 地址>/mcp` 提供远程 [Model Context Pr
 | `get_event`            | 按 ID 获取单个错误事件                                           |
 | `search_logs`          | 按级别和[搜索语法](/zh/docs/product/search/)查询日志             |
 | `list_sessions`        | 时间范围内的会话，可按 `user.id` 筛选                            |
-| `get_session`          | 会话时间线：页面浏览、点击、API 请求、错误、日志与 Web Vitals    |
+| `get_session`          | 会话时间线：页面浏览、点击、API 请求、静态资源加载、错误、日志与 Web Vitals |
 | `list_failed_requests` | 失败最多的接口，或单个接口的失败请求                             |
+| `list_slow_resources`  | 按加载耗时或失败排序的静态资源（脚本、样式表、图片、字体），含类型与国家/地区分布 |
+| `list_failed_resources` | 加载失败最多的资源，或单个资源的失败加载记录（含状态码、页面、国家/地区与会话） |
 | `list_metrics`         | `query_metrics` 可用的指标、维度与筛选条件                       |
 | `query_metrics`        | 目录指标的汇总、趋势或排名，口径与概览和性能页面一致             |
 | `run_funnel`           | 2–5 个有序步骤的逐步转化                                         |
@@ -166,7 +168,7 @@ OpenRUM 在 `https://<你的 OpenRUM 地址>/mcp` 提供远程 [Model Context Pr
 
 - **按令牌频率限流：** 默认每个个人访问令牌每分钟最多 **60 次**请求，通过 Redis 在所有 API 副本间共享计数（环境变量 `OPENRUM_MCP_RATE_LIMIT_PER_MINUTE`，Helm：`config.mcpRateLimitPerMinute`，设为 `0` 关闭）；超限返回 HTTP `429` 与 `Retry-After`。
 - **按令牌并发上限：** 默认每个个人访问令牌同时最多 **4 个**在途请求（环境变量 `OPENRUM_MCP_MAX_CONCURRENCY`，Helm：`config.mcpMaxConcurrency`，设为 `0` 关闭）；超限立即返回 HTTP `429` 与 `Retry-After`。
-- **时间窗上限：** 多数工具默认最近 24 小时；查询原始事件或明细的工具（`search_issues`、`get_issue`、`list_issue_events`、`search_logs`、`list_sessions`、`list_failed_requests`、`run_funnel` 与 `get_journeys`）单次最长 **7 天**，`get_session` 最长 **24 小时**；如需查看最长 **30 天**的预聚合趋势，请使用 `query_metrics`。
+- **时间窗上限：** 多数工具默认最近 24 小时；查询原始事件或明细的工具（`search_issues`、`get_issue`、`list_issue_events`、`search_logs`、`list_sessions`、`list_failed_requests`、`list_failed_resources`、`run_funnel` 与 `get_journeys`）单次最长 **7 天**，`get_session` 最长 **24 小时**；如需查看最长 **30 天**的预聚合趋势，请使用 `query_metrics`；`list_slow_resources` 只读预聚合数据，同样最长 **30 天**。
 - **查询超时与预算拦截：** 工具查询默认超时 **10 秒**（`list_environments` 为 5 秒）。`query_metrics`、`run_funnel` 与 `get_journeys` 同时启用扫描预算与基数预算拦截，超出预算时直接拒绝并提示缩短时间范围、增加筛选条件（如 `environment`、`release`、`route`）或改用内置维度。
 - **分页与载荷裁剪：** 列表每次最多返回 **100 条**，通过游标或页码翻页；错误事件堆栈只保留最内层 **20 帧**（未映射原始堆栈截断至 4 KB）、面包屑保留最近 **20 条**、关联 API 请求最多 **10 条**，以控制单条事件占用的上下文。
 

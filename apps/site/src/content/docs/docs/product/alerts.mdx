@@ -1,6 +1,6 @@
 ---
 title: Alerts
-description: Monitor project errors, API failure rates and LCP P75 on fixed windows and deliver notifications to Feishu/Lark or signed Webhooks.
+description: Monitor project errors, API failure rates, LCP P75 and static resource failure rates and load times on fixed windows and deliver notifications to Feishu/Lark or signed Webhooks.
 appliesTo: Alpha
 ---
 
@@ -20,10 +20,11 @@ An alert rule watches one metric for one project. Every minute, OpenRUM's alert 
 
    | Setting | Meaning |
    | --- | --- |
-   | **Metric** | Error count, error rate, API failure rate or LCP P75 |
+   | **Metric** | Error count, error rate, API failure rate, LCP P75, static resource failure rate or static resource load time P95 |
    | **Condition** | At least (`≥`) or greater than (`>`) your threshold, in the metric's native unit |
    | **Window** | `5`, `10`, `15`, `30` or `60` minutes; evaluated once after each fixed window finishes |
    | **Environment** | One specific environment (`production`, `staging`, etc.) or all environments |
+   | **Resource type / host** | Static resource metrics only: one resource type (JS, CSS, image, font or other) and one host (such as `cdn.example.com`, port included when there is one); leave empty for all |
    | **Cooldown** | Minimum quiet period after a successful notification before the same rule notifies again |
    | **Notification channels** | Organization channels to notify; leave empty to record triggers only in the Console |
 
@@ -37,12 +38,15 @@ An alert rule watches one metric for one project. Every minute, OpenRUM's alert 
 
 - **Error rate** is `errors ÷ page views` and can exceed 100% when a page throws multiple errors per visit.
 - **API failures** count network failures and `5xx` responses; `4xx` responses are not counted as failures.
+- **Static resource failure rate** is `failed loads ÷ estimated loads`, the same measure as the [Resources page](/docs/product/performance/#static-resources): successful loads are scaled up by the Project's resource sample rate. **Static resource load time P95** covers successful loads only.
+- **Too few samples never fire:** when a window has fewer than 20 sampled loads (20 successful loads for P95), or the Project's resource sample rate is 0 (only failures are reported, so no failure rate can be computed), the evaluation is recorded as OK and does not fire.
+- **Narrow by type and host:** limit a rule to JS or CSS on your own CDN host to watch the assets that break a page, without noise from occasional third-party image failures. The host must match the one shown on the Resources page exactly.
 - **Evaluation history bar:** Each rule in the list displays a 24-bar strip of its most recent evaluations so you can see healthy, breached and cooldown windows at a glance.
 - **Permissions:** Owners, Admins and Members can create and edit alert rules; Viewers have read-only access. Only Owners and Admins can manage notification channels.
 
 ## Notification history
 
-The **Notification history** tab logs every breach with its observed value, threshold, per-channel outcome and a **Go to diagnostics** link that opens the matching Errors, API or Performance page pre-filtered to that exact time window and environment:
+The **Notification history** tab logs every breach with its observed value, threshold, per-channel outcome and a **Go to diagnostics** link that opens the matching Errors, API, Performance or Resources page pre-filtered to that exact time window and environment (static resource alerts also carry the rule's resource type and host):
 
 | Status | Meaning |
 | --- | --- |

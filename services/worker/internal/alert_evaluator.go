@@ -30,6 +30,10 @@ type AlertRuleSource interface {
 	ListEnabled(context.Context) ([]metadata.AlertRule, error)
 }
 
+// ErrInsufficientAlertSamples means a window has too few loads to judge a static
+// resource rule. The window is recorded as ok without a value and never fires.
+var ErrInsufficientAlertSamples = errors.New("too few samples to evaluate the alert")
+
 type AlertMetricReader interface {
 	Read(context.Context, metadata.AlertRule, AlertWindow) (float64, error)
 }
@@ -64,6 +68,11 @@ func (evaluator *AlertEvaluator) Evaluate(ctx context.Context) error {
 	for _, rule := range rules {
 		window := fixedAlertWindow(evaluator.now().UTC(), time.Duration(rule.WindowMinutes)*time.Minute)
 		value, readErr := evaluator.metrics.Read(ctx, rule, window)
+		if errors.Is(readErr, ErrInsufficientAlertSamples) {
+			_, recordErr := evaluator.history.Record(ctx, rule, AlertEvaluation{RuleID: rule.ID, Window: window, Status: "ok", ErrorCode: "insufficient_samples"})
+			result = errors.Join(result, recordErr)
+			continue
+		}
 		if readErr != nil {
 			code := "metric_unavailable"
 			_, recordErr := evaluator.history.Record(ctx, rule, AlertEvaluation{RuleID: rule.ID, Window: window, Status: "failed", ErrorCode: code})
@@ -116,9 +125,10 @@ func NewPostgresAlertStore(database *sql.DB) *PostgresAlertStore {
 }
 
 func (store *PostgresAlertStore) ListEnabled(ctx context.Context) ([]metadata.AlertRule, error) {
-	rows, err := store.database.QueryContext(ctx, `SELECT id,project_id,name,metric,comparator,threshold,
-		window_minutes,cooldown_minutes,environment,enabled,created_by,created_at,updated_at
-		FROM alert_rules WHERE enabled=true ORDER BY id`)
+	rows, err := store.database.QueryContext(ctx, `SELECT r.id,r.project_id,r.name,r.metric,r.comparator,r.threshold,
+		r.window_minutes,r.cooldown_minutes,r.environment,r.resource_type,r.resource_host,p.resource_sample_rate,
+		r.enabled,r.created_by,r.created_at,r.updated_at
+		FROM alert_rules r JOIN projects p ON p.id=r.project_id WHERE r.enabled=true ORDER BY r.id`)
 	if err != nil {
 		return nil, err
 	}
@@ -127,8 +137,9 @@ func (store *PostgresAlertStore) ListEnabled(ctx context.Context) ([]metadata.Al
 	for rows.Next() {
 		var rule metadata.AlertRule
 		if err := rows.Scan(&rule.ID, &rule.ProjectID, &rule.Name, &rule.Metric, &rule.Comparator,
-			&rule.Threshold, &rule.WindowMinutes, &rule.CooldownMinutes, &rule.Environment, &rule.Enabled,
-			&rule.CreatedBy, &rule.CreatedAt, &rule.UpdatedAt); err != nil {
+			&rule.Threshold, &rule.WindowMinutes, &rule.CooldownMinutes, &rule.Environment, &rule.ResourceType,
+			&rule.ResourceHost, &rule.ResourceSampleRate, &rule.Enabled, &rule.CreatedBy, &rule.CreatedAt,
+			&rule.UpdatedAt); err != nil {
 			return nil, err
 		}
 		rules = append(rules, rule)
@@ -213,6 +224,9 @@ func NewClickHouseAlertMetrics(database *sql.DB) *ClickHouseAlertMetrics {
 }
 
 func (metrics *ClickHouseAlertMetrics) Read(ctx context.Context, rule metadata.AlertRule, window AlertWindow) (float64, error) {
+	if rule.Metric.IsResource() {
+		return metrics.readResource(ctx, rule, window)
+	}
 	where := "project_id=? AND bucket>=? AND bucket<?"
 	arguments := []any{rule.ProjectID, window.StartedAt, window.EndedAt}
 	if rule.Environment != "" {
@@ -240,4 +254,51 @@ func (metrics *ClickHouseAlertMetrics) Read(ctx context.Context, rule metadata.A
 		return 0, nil
 	}
 	return value.Float64, nil
+}
+
+// readResource reads a static resource rule from resource_metrics_1m with the
+// Resources page's semantics: failures over the loads they stand for once
+// sampled successes are weighed by 1 / sample_rate, and the P95 of successful
+// loads. A window with fewer than MinimumResourceAlertSamples sampled loads is
+// insufficient, and so is a failure rate while the project samples no
+// successful loads: only failures arrive then, which would read as 100%.
+func (metrics *ClickHouseAlertMetrics) readResource(ctx context.Context, rule metadata.AlertRule, window AlertWindow) (float64, error) {
+	where := "project_id=? AND bucket>=? AND bucket<?"
+	arguments := []any{rule.ProjectID, window.StartedAt, window.EndedAt}
+	for _, filter := range []struct{ column, value string }{
+		{"environment", rule.Environment}, {"resource_type", rule.ResourceType}, {"host", rule.ResourceHost},
+	} {
+		if filter.value != "" {
+			where += " AND " + filter.column + "=?"
+			arguments = append(arguments, filter.value)
+		}
+	}
+	// Quantile index 4 is p95 of (0.5, 0.75, 0.9, 0.95, 0.99), as the rollup stores them.
+	var loads, failures uint64
+	var estimated float64
+	var p95 sql.NullFloat64
+	err := metrics.database.QueryRowContext(ctx, `SELECT uniqCombined64Merge(requests),sumMerge(estimated),
+		uniqCombined64IfMerge(failures),toFloat64(quantilesTDigestIfMerge(0.5,0.75,0.9,0.95,0.99)(duration_quantiles)[4])
+		FROM resource_metrics_1m WHERE `+where, arguments...).Scan(&loads, &estimated, &failures, &p95)
+	if err != nil {
+		return 0, err
+	}
+	switch rule.Metric {
+	case metadata.AlertResourceFailureRate:
+		if rule.ResourceSampleRate <= 0 || estimated <= 0 || loads < metadata.MinimumResourceAlertSamples {
+			return 0, ErrInsufficientAlertSamples
+		}
+		return min(float64(failures)/estimated, 1) * 100, nil
+	case metadata.AlertResourceP95:
+		successes := uint64(0)
+		if loads > failures {
+			successes = loads - failures
+		}
+		if successes < metadata.MinimumResourceAlertSamples || !p95.Valid || math.IsNaN(p95.Float64) {
+			return 0, ErrInsufficientAlertSamples
+		}
+		return p95.Float64, nil
+	default:
+		return 0, errors.New("unsupported alert metric")
+	}
 }

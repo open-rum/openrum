@@ -1,4 +1,11 @@
-export type { EventContext, EventV1, LogEvent, LogLevel } from "@openrum/protocol";
+export type {
+  EventContext,
+  EventV1,
+  LogEvent,
+  LogLevel,
+  ResourceEvent,
+  ResourceType,
+} from "@openrum/protocol";
 export type { Logger, LogInput, LogAttributes } from "./logs.ts";
 export { consoleLoggingIntegration } from "./integrations/console.ts";
 export {
@@ -19,6 +26,7 @@ export {
 } from "./client.ts";
 export type { BreadcrumbInput, CustomEventInput } from "./custom.ts";
 export { behaviorIntegration, describeTarget } from "./integrations/behavior.ts";
+export { resourceIntegration } from "./integrations/resources.ts";
 export type {
   BehaviorElement,
   BehaviorIntegrationOptions,
@@ -35,6 +43,7 @@ import { behaviorIntegration } from "./integrations/behavior.ts";
 import { errorIntegration } from "./integrations/errors.ts";
 import { fetchIntegration } from "./integrations/fetch.ts";
 import { pageIntegration } from "./integrations/page.ts";
+import { resourceIntegration } from "./integrations/resources.ts";
 import { webVitalsIntegration } from "./integrations/webVitals.ts";
 import { xhrIntegration } from "./integrations/xhr.ts";
 import { createBrowserSender } from "./transport/sender.ts";
@@ -53,6 +62,7 @@ export function init(options: ClientOptions): OpenRUMClient {
     resolved.configEndpoint,
     typeof location === "undefined" ? undefined : location.href,
   );
+  const ownEndpoints = [resolved.endpoint, ...(configEndpoint ? [configEndpoint] : [])];
   const client = new OpenRUMClient(
     {
       ...resolved,
@@ -61,8 +71,9 @@ export function init(options: ClientOptions): OpenRUMClient {
         ...(resolved.captureClicks === false ? [] : [behaviorIntegration()]),
         errorIntegration(),
         webVitalsIntegration(),
-        fetchIntegration([resolved.endpoint, ...(configEndpoint ? [configEndpoint] : [])]),
-        xhrIntegration([resolved.endpoint, ...(configEndpoint ? [configEndpoint] : [])]),
+        fetchIntegration(ownEndpoints),
+        xhrIntegration(ownEndpoints),
+        ...(resolved.captureResources === false ? [] : [resourceIntegration(ownEndpoints)]),
       ],
     },
     {

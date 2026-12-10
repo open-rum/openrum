@@ -523,6 +523,9 @@ never half-recorded.
   by the error rate alone and marked `session_sampled: false` (stored as the
   `session_unsampled` [ingest flag](/docs/reference/ingest-flags/)), because their Session
   view has no Page Views or API Requests. The default of `1` keeps every error.
+- `resourceSampleRate` (default `0.1`) is capped at `eventSampleRate` and covers successful
+  static resource loads only. Failed loads are kept at `errorSampleRate`; see
+  [Static resources](#static-resources).
 
 Every Event records the rate it was kept at in `sample_rate`, and totals are scaled by it.
 Defaults and bounds are in [SDK options](/docs/reference/sdk-options/).
@@ -536,6 +539,46 @@ An Instance can lower these rates, and override the two error limits, remotely t
 `/api/v1/sdk/config`. The SDK refreshes no more often than every 10 seconds and no less
 often than every 5 minutes, caches the last valid response, and falls back to the local
 values when a response is invalid or leaves a value out.
+
+## Static resources
+
+The SDK reports static resource loads as `resource` Events: scripts, stylesheets, images,
+fonts and other assets the page loads, read from the browser's resource timing. `fetch`,
+`XMLHttpRequest` and `sendBeacon` requests are API Requests and never appear here, and
+`data:`, `blob:` and extension URLs and the SDK's own Ingest and configuration requests are
+skipped. Each Event carries the resource type, URL, host, duration, transfer and encoded body
+size, whether it was served from the browser cache, the HTTP status when the browser exposes
+it, and whether it loaded.
+
+- **Sampling.** `resourceSampleRate` (default `0.1`) is the share of Sessions whose
+  successful loads are reported. One page view can load dozens of assets, so keep it low;
+  10% is enough for load-time trends.
+- **Failures are kept like errors.** A script, stylesheet or image whose element fires an
+  `error` event, or whose response status is 4xx or 5xx, is kept at `errorSampleRate` (every
+  failure by default; an emergency cap lowers it like any error), whatever the
+  `resourceSampleRate`. Each failed load counts once, even when it is seen both ways.
+  Loads are stamped with the time they finished, not the time the SDK read them.
+- **Per-page limits.** At most 150 successful loads and 50 failures are sent per page load.
+- **URLs.** Credentials, the query string and the fragment are removed, and content hashes
+  that bundlers put in file names become `:hash` (`app.a1b2c3d4.js` → `app.:hash.js`), so every
+  build of an asset is one row. Ingest applies the same rule and also replaces identifier
+  segments with `:id`.
+- **Sizes and cache hits.** A load counts as a cache hit when nothing was transferred but the
+  body has a size. A cross-origin asset without `Timing-Allow-Origin` reports every size as
+  0, so the SDK sends no size for it; such loads are left out of the average transfer size
+  and the cache hit rate.
+
+Turn it off with `captureResources: false`. Passing your own `integrations` replaces the
+default set; add `resourceIntegration()` to keep resource monitoring.
+
+<Aside type="caution" title="Needs remote configuration">
+  The envelope schema rejects unknown Event types, so the SDK sends `resource` Events only
+  after `/api/v1/sdk/config` lists `resource` in `eventFields`. That keeps a newer SDK
+  compatible with an older Instance. It is the same rule as the error `repeat_count` and
+  `session_sampled` fields: with `configEndpoint: false` the SDK never learns what the
+  Ingest accepts, so it sends none of them. Resource monitoring arrives in the Browser SDK
+  release after `@openrum/browser` 0.2.0.
+</Aside>
 
 ## Delivery
 

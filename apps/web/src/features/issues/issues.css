@@ -901,7 +901,7 @@ li[data-library] .stack-frame__text {
   font-style: italic;
 }
 .issue-stack .source-context .code-tok-keyword {
-  color: var(--color-primary);
+  color: var(--ds-primary-ink);
   font-weight: 500;
 }
 .issue-stack .source-context .code-tok-string {
@@ -1026,7 +1026,7 @@ li[data-library] .stack-frame__text {
   align-items: center;
   gap: 4px;
   width: fit-content;
-  color: var(--color-primary);
+  color: var(--ds-primary-ink);
   font-weight: 500;
 }
 .issue-sidebar__session-link svg {

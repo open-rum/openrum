@@ -155,6 +155,8 @@ describe("rule editing workflow", () => {
       windowMinutes: 5,
       cooldownMinutes: 30,
       environment: "production",
+      resourceType: "",
+      resourceHost: "",
       enabled: false,
       channelIds: [],
       lastStatus: "",
@@ -167,6 +169,33 @@ describe("rule editing workflow", () => {
       expect(createAlert).toHaveBeenCalledWith(
         "p1",
         expect.objectContaining({ name: "Draft", enabled: false, channelIds: [] }),
+      ),
+    );
+  });
+  it("sends a static resource rule's filters normalized, and blocks a URL as the host", async () => {
+    const user = userEvent.setup();
+    renderEditor();
+    vi.mocked(createAlert).mockResolvedValue({} as never);
+    await user.type(screen.getByLabelText("规则名称"), "JS 失败");
+    await user.selectOptions(screen.getByLabelText("指标"), "resource_failure_rate");
+    await user.selectOptions(screen.getByLabelText("资源类型"), "script");
+    await user.type(screen.getByLabelText("资源域名（可选）"), "https://cdn.example.com/app.js");
+    await user.click(screen.getByRole("button", { name: "创建规则" }));
+    expect(screen.getByText(/不含 https:\/\/ 或路径/)).toBeTruthy();
+    expect(createAlert).not.toHaveBeenCalled();
+
+    await user.clear(screen.getByLabelText("资源域名（可选）"));
+    await user.type(screen.getByLabelText("资源域名（可选）"), " CDN.Example.com ");
+    await user.click(screen.getByRole("button", { name: "创建规则" }));
+    await waitFor(() =>
+      expect(createAlert).toHaveBeenCalledWith(
+        "p1",
+        expect.objectContaining({
+          metric: "resource_failure_rate",
+          threshold: 5,
+          resourceType: "script",
+          resourceHost: "cdn.example.com",
+        }),
       ),
     );
   });

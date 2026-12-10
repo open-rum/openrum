@@ -7,6 +7,7 @@ export const usageTypes = [
   ["error", "错误"],
   ["web_vital", "性能"],
   ["api", "API"],
+  ["resource", "静态资源"],
   ["custom", "自定义事件"],
   ["log", "日志"],
 ] as const;

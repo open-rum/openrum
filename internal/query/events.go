@@ -32,43 +32,49 @@ type SessionTimelineFilters struct {
 }
 
 type SessionTimelineEvent struct {
-	EventID        uuid.UUID          `json:"eventId"`
-	Timestamp      time.Time          `json:"timestamp"`
-	ReceivedAt     time.Time          `json:"receivedAt"`
-	Kind           string             `json:"kind"`
-	Title          string             `json:"title"`
-	Route          string             `json:"route,omitempty"`
-	PageID         uuid.UUID          `json:"pageId,omitempty"`
-	PageURL        string             `json:"pageUrl,omitempty"`
-	PageTitle      string             `json:"pageTitle,omitempty"`
-	NavigationType string             `json:"navigationType,omitempty"`
-	Environment    string             `json:"environment,omitempty"`
-	Release        string             `json:"release,omitempty"`
-	ErrorType      string             `json:"errorType,omitempty"`
-	ErrorMessage   string             `json:"errorMessage,omitempty"`
-	ErrorMechanism string             `json:"errorMechanism,omitempty"`
-	Fingerprint    string             `json:"fingerprint,omitempty"`
-	Handled        bool               `json:"handled,omitempty"`
-	RepeatCount    uint32             `json:"repeatCount,omitempty"`
-	APIMethod      string             `json:"apiMethod,omitempty"`
-	APIURL         string             `json:"apiUrl,omitempty"`
-	APIStatus      uint16             `json:"apiStatus,omitempty"`
-	APIFailure     string             `json:"apiFailure,omitempty"`
-	DurationMS     float64            `json:"durationMs,omitempty"`
-	TransferSize   uint64             `json:"transferSize,omitempty"`
-	LogLevel       string             `json:"logLevel,omitempty"`
-	LogMessage     string             `json:"logMessage,omitempty"`
-	Logger         string             `json:"logger,omitempty"`
-	MetricName     string             `json:"metricName,omitempty"`
-	MetricValue    float64            `json:"metricValue,omitempty"`
-	MetricDelta    float64            `json:"metricDelta,omitempty"`
-	MetricRating   string             `json:"metricRating,omitempty"`
-	TraceID        string             `json:"traceId,omitempty"`
-	SpanID         string             `json:"spanId,omitempty"`
-	SampleRate     float64            `json:"sampleRate,omitempty"`
-	Attributes     map[string]string  `json:"attributes"`
-	Measurements   map[string]float64 `json:"measurements"`
-	IngestFlags    []string           `json:"ingestFlags"`
+	EventID        uuid.UUID `json:"eventId"`
+	Timestamp      time.Time `json:"timestamp"`
+	ReceivedAt     time.Time `json:"receivedAt"`
+	Kind           string    `json:"kind"`
+	Title          string    `json:"title"`
+	Route          string    `json:"route,omitempty"`
+	PageID         uuid.UUID `json:"pageId,omitempty"`
+	PageURL        string    `json:"pageUrl,omitempty"`
+	PageTitle      string    `json:"pageTitle,omitempty"`
+	NavigationType string    `json:"navigationType,omitempty"`
+	Environment    string    `json:"environment,omitempty"`
+	Release        string    `json:"release,omitempty"`
+	ErrorType      string    `json:"errorType,omitempty"`
+	ErrorMessage   string    `json:"errorMessage,omitempty"`
+	ErrorMechanism string    `json:"errorMechanism,omitempty"`
+	Fingerprint    string    `json:"fingerprint,omitempty"`
+	Handled        bool      `json:"handled,omitempty"`
+	RepeatCount    uint32    `json:"repeatCount,omitempty"`
+	APIMethod      string    `json:"apiMethod,omitempty"`
+	APIURL         string    `json:"apiUrl,omitempty"`
+	APIStatus      uint16    `json:"apiStatus,omitempty"`
+	APIFailure     string    `json:"apiFailure,omitempty"`
+	DurationMS     float64   `json:"durationMs,omitempty"`
+	TransferSize   uint64    `json:"transferSize,omitempty"`
+	// Resource fields describe one static resource load (kind "resource").
+	ResourceType     string             `json:"resourceType,omitempty"`
+	ResourceURL      string             `json:"resourceUrl,omitempty"`
+	ResourceStatus   uint16             `json:"resourceStatus,omitempty"`
+	ResourceSuccess  *bool              `json:"resourceSuccess,omitempty"`
+	ResourceCacheHit bool               `json:"resourceCacheHit,omitempty"`
+	LogLevel         string             `json:"logLevel,omitempty"`
+	LogMessage       string             `json:"logMessage,omitempty"`
+	Logger           string             `json:"logger,omitempty"`
+	MetricName       string             `json:"metricName,omitempty"`
+	MetricValue      float64            `json:"metricValue,omitempty"`
+	MetricDelta      float64            `json:"metricDelta,omitempty"`
+	MetricRating     string             `json:"metricRating,omitempty"`
+	TraceID          string             `json:"traceId,omitempty"`
+	SpanID           string             `json:"spanId,omitempty"`
+	SampleRate       float64            `json:"sampleRate,omitempty"`
+	Attributes       map[string]string  `json:"attributes"`
+	Measurements     map[string]float64 `json:"measurements"`
+	IngestFlags      []string           `json:"ingestFlags"`
 }
 
 type SessionTimelineAvailability struct {
@@ -165,7 +171,7 @@ func (repository *EventRepository) ListSession(ctx context.Context, requested Se
 		return SessionTimeline{}, err
 	}
 	where := `project_id=? AND session_id=? AND ` + eventTimeRangeInclusive + `
-		AND event_type IN ('page_view','custom','error','api','log','web_vital') AND NOT has(ingest_flags,'synthetic')
+		AND event_type IN ('page_view','custom','error','api','log','web_vital','resource') AND NOT has(ingest_flags,'synthetic')
 		AND (event_type!='log' OR raw_expires_at>now64(3))`
 	arguments := []any{filters.ProjectID, filters.SessionID, dateTime64Arg(filters.From), dateTime64Arg(filters.To)}
 	if len(filters.Kinds) > 0 {
@@ -195,7 +201,7 @@ func (repository *EventRepository) ListSession(ctx context.Context, requested Se
 		route,page_url_normalized,title,page_id,environment,release,error_type,error_message,error_mechanism,fingerprint,handled,
 		api_method,api_url_normalized,api_status,api_failure,duration_ms,transfer_size,attributes,measurements,
 		log_level,log_message,log_logger,metric_name,metric_value,metric_delta,metric_rating,trace_id,span_id,sample_rate,ingest_flags,
-		error_repeat_count
+		error_repeat_count,resource_type,resource_url,resource_status,resource_success,resource_cache_hit
 		FROM rum_events FINAL WHERE `+where+` ORDER BY timestamp,event_id LIMIT ?`, arguments...)
 	if err != nil {
 		return SessionTimeline{}, fmt.Errorf("query session timeline: %w", err)
@@ -205,13 +211,15 @@ func (repository *EventRepository) ListSession(ctx context.Context, requested Se
 	for rows.Next() {
 		var current SessionTimelineEvent
 		var eventType, customName string
+		var resourceSuccess bool
 		if err := rows.Scan(&current.EventID, &current.Timestamp, &current.ReceivedAt, &eventType, &current.NavigationType, &customName,
 			&current.Route, &current.PageURL, &current.PageTitle, &current.PageID, &current.Environment, &current.Release,
 			&current.ErrorType, &current.ErrorMessage, &current.ErrorMechanism, &current.Fingerprint, &current.Handled,
 			&current.APIMethod, &current.APIURL, &current.APIStatus, &current.APIFailure, &current.DurationMS, &current.TransferSize,
 			&current.Attributes, &current.Measurements, &current.LogLevel, &current.LogMessage, &current.Logger,
 			&current.MetricName, &current.MetricValue, &current.MetricDelta, &current.MetricRating,
-			&current.TraceID, &current.SpanID, &current.SampleRate, &current.IngestFlags, &current.RepeatCount); err != nil {
+			&current.TraceID, &current.SpanID, &current.SampleRate, &current.IngestFlags, &current.RepeatCount,
+			&current.ResourceType, &current.ResourceURL, &current.ResourceStatus, &resourceSuccess, &current.ResourceCacheHit); err != nil {
 			return SessionTimeline{}, fmt.Errorf("scan session timeline: %w", err)
 		}
 		current.Timestamp, current.ReceivedAt = current.Timestamp.UTC(), current.ReceivedAt.UTC()
@@ -237,6 +245,12 @@ func (repository *EventRepository) ListSession(ctx context.Context, requested Se
 			current.Kind, current.Title = "log", strings.ToUpper(current.LogLevel)+" · "+current.LogMessage
 		case "web_vital":
 			current.Kind, current.Title = "web_vital", firstNonEmpty(current.MetricName, "性能指标")
+		case "resource":
+			current.Kind, current.Title = "resource", firstNonEmpty(current.ResourceURL, "静态资源")
+			current.ResourceSuccess = &resourceSuccess
+		}
+		if eventType != "resource" {
+			current.ResourceType, current.ResourceURL, current.ResourceStatus, current.ResourceCacheHit = "", "", 0, false
 		}
 		if current.Attributes == nil {
 			current.Attributes = map[string]string{}
@@ -272,7 +286,7 @@ func normalizeSessionTimelineFilters(filters SessionTimelineFilters) (SessionTim
 		!filters.From.Before(filters.To) || filters.To.Sub(filters.From) > 24*time.Hour || filters.Limit < 1 || filters.Limit > 100 {
 		return SessionTimelineFilters{}, nil, ErrInvalidSessionTimeline
 	}
-	allowed := map[string]bool{"page_view": true, "navigation": true, "click": true, "custom": true, "error": true, "api": true, "log": true, "web_vital": true}
+	allowed := map[string]bool{"page_view": true, "navigation": true, "click": true, "custom": true, "error": true, "api": true, "log": true, "web_vital": true, "resource": true}
 	seen := map[string]bool{}
 	for _, kind := range filters.Kinds {
 		kind = strings.TrimSpace(kind)

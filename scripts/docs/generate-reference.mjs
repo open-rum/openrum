@@ -202,6 +202,7 @@ const schemaText = {
       api: "A request the browser made",
       custom: "A project-defined business Event with attributes and measurements",
       log: "A structured diagnostic log line",
+      resource: "A static resource load (script, stylesheet, image, font or other)",
     },
     list: ", ",
     stop: ".",
@@ -269,6 +270,7 @@ const schemaText = {
       api: "浏览器发出的一次请求",
       custom: "项目自定义的业务 Event，带属性和度量",
       log: "一条结构化的诊断日志",
+      resource: "一次静态资源加载（脚本、样式表、图片、字体或其他）",
     },
     list: "、",
     stop: "。",
@@ -554,6 +556,14 @@ const sdkOptionNotes = {
   errorSampleRate: [
     `\`${samplingDefaults.errorSampleRate}\``,
     "Errors and unhandled rejections. May exceed `eventSampleRate`; see below.",
+  ],
+  resourceSampleRate: [
+    `\`${samplingDefaults.resourceSampleRate}\``,
+    "Successful static resource loads. Capped at `eventSampleRate`; failed loads are kept at `errorSampleRate`. See [Static resources](/docs/sdk/browser/#static-resources).",
+  ],
+  captureResources: [
+    "`true`",
+    "Scripts, stylesheets, images and fonts; fetch and XHR stay API Requests. Needs remote configuration.",
   ],
   errorDedupeWindowMs: [
     `\`${errorLimitDefaults.errorDedupeWindowMs}\``,

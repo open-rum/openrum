@@ -181,6 +181,12 @@ func feishuMessage(notification Notification) map[string]any {
 			feishuField("当前值", formatAlertValue(alert.Value, alert.Unit)),
 			feishuField("阈值", comparatorSymbol(alert.Comparator)+" "+formatAlertValue(alert.Threshold, alert.Unit)),
 		}
+		if alert.ResourceType != "" {
+			fields = append(fields, feishuField("资源类型", ResourceTypeLabel(alert.ResourceType)))
+		}
+		if alert.ResourceHost != "" {
+			fields = append(fields, feishuField("资源域名", alert.ResourceHost))
+		}
 		elements = append(elements, map[string]any{"tag": "div", "fields": fields})
 	}
 	if notification.DeepLink != "" {
@@ -198,6 +204,24 @@ func feishuMessage(notification Notification) map[string]any {
 			"header":   map[string]any{"template": template, "title": plainText(title)},
 			"elements": elements,
 		},
+	}
+}
+
+// ResourceTypeLabel names a static resource type as the Console does.
+func ResourceTypeLabel(kind string) string {
+	switch kind {
+	case "script":
+		return "JS"
+	case "stylesheet":
+		return "CSS"
+	case "image":
+		return "图片"
+	case "font":
+		return "字体"
+	case "other":
+		return "其他"
+	default:
+		return kind
 	}
 }
 

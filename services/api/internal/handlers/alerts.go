@@ -24,6 +24,8 @@ type createAlertRuleRequest struct {
 	WindowMinutes   int16                `json:"windowMinutes"`
 	CooldownMinutes int16                `json:"cooldownMinutes"`
 	Environment     string               `json:"environment"`
+	ResourceType    string               `json:"resourceType"`
+	ResourceHost    string               `json:"resourceHost"`
 	Enabled         *bool                `json:"enabled"`
 	ChannelIDs      []string             `json:"channelIds"`
 }
@@ -36,6 +38,8 @@ type updateAlertRuleRequest struct {
 	WindowMinutes   *int16                `json:"windowMinutes"`
 	CooldownMinutes *int16                `json:"cooldownMinutes"`
 	Environment     *string               `json:"environment"`
+	ResourceType    *string               `json:"resourceType"`
+	ResourceHost    *string               `json:"resourceHost"`
 	Enabled         *bool                 `json:"enabled"`
 	ChannelIDs      *[]string             `json:"channelIds"`
 }
@@ -50,6 +54,8 @@ type alertRuleResponse struct {
 	WindowMinutes   int16                `json:"windowMinutes"`
 	CooldownMinutes int16                `json:"cooldownMinutes"`
 	Environment     string               `json:"environment"`
+	ResourceType    string               `json:"resourceType"`
+	ResourceHost    string               `json:"resourceHost"`
 	Enabled         bool                 `json:"enabled"`
 	ChannelIDs      []string             `json:"channelIds"`
 	LastStatus      string               `json:"lastStatus"`
@@ -59,19 +65,21 @@ type alertRuleResponse struct {
 }
 
 type alertNotificationResponse struct {
-	ID          string                   `json:"id"`
-	RuleID      string                   `json:"ruleId"`
-	Title       string                   `json:"title"`
-	Metric      metadata.AlertMetric     `json:"metric"`
-	Comparator  string                   `json:"comparator"`
-	Environment string                   `json:"environment"`
-	Value       float64                  `json:"value"`
-	Threshold   float64                  `json:"threshold"`
-	OccurredAt  string                   `json:"occurredAt"`
-	DeepLink    string                   `json:"deepLink"`
-	Status      string                   `json:"status"`
-	Delivery    string                   `json:"delivery"`
-	Deliveries  []metadata.AlertDelivery `json:"deliveries"`
+	ID           string                   `json:"id"`
+	RuleID       string                   `json:"ruleId"`
+	Title        string                   `json:"title"`
+	Metric       metadata.AlertMetric     `json:"metric"`
+	Comparator   string                   `json:"comparator"`
+	Environment  string                   `json:"environment"`
+	ResourceType string                   `json:"resourceType"`
+	ResourceHost string                   `json:"resourceHost"`
+	Value        float64                  `json:"value"`
+	Threshold    float64                  `json:"threshold"`
+	OccurredAt   string                   `json:"occurredAt"`
+	DeepLink     string                   `json:"deepLink"`
+	Status       string                   `json:"status"`
+	Delivery     string                   `json:"delivery"`
+	Deliveries   []metadata.AlertDelivery `json:"deliveries"`
 }
 
 func NewAlertHandler(alerts *metadata.AlertRepository, logger zerolog.Logger) *AlertHandler {
@@ -131,7 +139,8 @@ func (handler *AlertHandler) Create(writer http.ResponseWriter, request *http.Re
 	rule, err := handler.alerts.CreateRule(request.Context(), principal.UserID, projectID, metadata.CreateAlertRuleInput{
 		Name: payload.Name, Metric: payload.Metric, Comparator: payload.Comparator, Threshold: payload.Threshold,
 		WindowMinutes: payload.WindowMinutes, CooldownMinutes: payload.CooldownMinutes,
-		Environment: payload.Environment, Enabled: enabled, ChannelIDs: channels,
+		Environment: payload.Environment, ResourceType: payload.ResourceType, ResourceHost: payload.ResourceHost,
+		Enabled: enabled, ChannelIDs: channels,
 	})
 	if err != nil {
 		writeControlPlaneError(writer, request, handler.logger, err)
@@ -156,7 +165,8 @@ func (handler *AlertHandler) Update(writer http.ResponseWriter, request *http.Re
 	input := metadata.UpdateAlertRuleInput{
 		Name: payload.Name, Metric: payload.Metric, Comparator: payload.Comparator, Threshold: payload.Threshold,
 		WindowMinutes: payload.WindowMinutes, CooldownMinutes: payload.CooldownMinutes,
-		Environment: payload.Environment, Enabled: payload.Enabled,
+		Environment: payload.Environment, ResourceType: payload.ResourceType, ResourceHost: payload.ResourceHost,
+		Enabled: payload.Enabled,
 	}
 	if payload.ChannelIDs != nil {
 		channels, valid := parseChannelIDs(*payload.ChannelIDs)
@@ -210,7 +220,8 @@ func alertRuleDTO(rule metadata.AlertRule) alertRuleResponse {
 	response := alertRuleResponse{
 		ID: rule.ID.String(), ProjectID: rule.ProjectID.String(), Name: rule.Name, Metric: rule.Metric,
 		Comparator: rule.Comparator, Threshold: rule.Threshold, WindowMinutes: rule.WindowMinutes,
-		CooldownMinutes: rule.CooldownMinutes, Environment: rule.Environment, Enabled: rule.Enabled,
+		CooldownMinutes: rule.CooldownMinutes, Environment: rule.Environment, ResourceType: rule.ResourceType,
+		ResourceHost: rule.ResourceHost, Enabled: rule.Enabled,
 		ChannelIDs: channels, LastStatus: rule.LastStatus, RecentStatuses: append([]string{}, rule.RecentStatuses...),
 	}
 	if rule.LastEvaluatedAt != nil {
@@ -224,10 +235,10 @@ func alertNotificationDTO(notification metadata.AlertNotification) alertNotifica
 	return alertNotificationResponse{
 		ID: notification.ID.String(), RuleID: notification.RuleID.String(), Title: notification.Title,
 		Metric: notification.Metric, Comparator: notification.Comparator, Environment: notification.Environment,
-		Value: notification.Value, Threshold: notification.Threshold,
+		ResourceType: notification.ResourceType, ResourceHost: notification.ResourceHost, Value: notification.Value, Threshold: notification.Threshold,
 		OccurredAt: notification.OccurredAt.UTC().Format(timeFormat),
 		DeepLink: metadata.AlertDeepLink(notification.ProjectID, notification.Metric, notification.StartedAt,
-			notification.OccurredAt, notification.Environment),
+			notification.OccurredAt, notification.Scope()),
 		Status:     notification.Status,
 		Delivery:   deliveryState(notification),
 		Deliveries: notification.Deliveries,

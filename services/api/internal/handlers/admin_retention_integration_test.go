@@ -42,6 +42,8 @@ func TestSQLRetentionPreviewSourceBuildsBoundedMonthlyPlan(t *testing.T) {
 			"behavior_metrics_1m_local",
 			"performance_metrics_1m_local",
 			"project_metrics_1m_local",
+			"resource_metrics_1m_local",
+			"resource_country_1m_local",
 			"rum_events_local",
 			"session_metrics_1h_local",
 		} {

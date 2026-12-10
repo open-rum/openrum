@@ -200,3 +200,21 @@ func TestChannelKindsNormalizeAndKeepWriteOnlySecrets(t *testing.T) {
 		}
 	}
 }
+
+// A static resource rule's type and host appear as card fields; other rules
+// carry no resource fields at all.
+func TestFeishuCardShowsResourceFiltersOnlyWhenSet(t *testing.T) {
+	resource := alertNotification()
+	resource.Alert.Metric, resource.Alert.MetricLabel, resource.Alert.Unit = "resource_p95", "静态资源加载耗时 P95", "ms"
+	resource.Alert.ResourceType, resource.Alert.ResourceHost, resource.Alert.Value = "stylesheet", "cdn.example.com", 1830
+	encoded, _ := json.Marshal(feishuMessage(resource))
+	for _, want := range []string{"资源类型：CSS", "资源域名：cdn.example.com", "当前值：1830 ms"} {
+		if !strings.Contains(string(encoded), want) {
+			t.Errorf("card is missing %q: %s", want, encoded)
+		}
+	}
+	plain, _ := json.Marshal(feishuMessage(alertNotification()))
+	if strings.Contains(string(plain), "资源类型") || strings.Contains(string(plain), "资源域名") {
+		t.Fatalf("a non-resource alert shows resource fields: %s", plain)
+	}
+}

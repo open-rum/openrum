@@ -6,7 +6,9 @@ import {
   CircleAlertIcon,
   CopyIcon,
   EllipsisIcon,
+  FileWarningIcon,
   GaugeIcon,
+  HourglassIcon,
   PencilIcon,
   PlusIcon,
   TrendingUpIcon,
@@ -369,6 +371,8 @@ const templateIcons: Record<AlertMetric, typeof ActivityIcon> = {
   error_rate: TrendingUpIcon,
   api_failure_rate: ActivityIcon,
   lcp_p75: GaugeIcon,
+  resource_failure_rate: FileWarningIcon,
+  resource_p95: HourglassIcon,
 };
 
 function TemplateIcon({ metric, tile = false }: { metric: AlertMetric; tile?: boolean }) {

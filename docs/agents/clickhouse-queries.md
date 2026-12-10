@@ -24,6 +24,7 @@ Do not query `rum_events` directly for these workloads:
 | Performance routes, summary, trends, facets, filter options | `performance_metrics_1m` |
 | Sessions list (default / dimension / signal filters) and session facets | `session_metrics_1h` |
 | API endpoints, summary, trends, facets | `api_metrics_1m` |
+| Static resources (script, stylesheet, image, font, other) | `resource_metrics_1m`; by country `resource_country_1m` |
 | Issues list (including row trends, culprits, and facets) | `issue_metrics_5m` |
 | Behavior events, trends, property breakdowns | `behavior_metrics_1m` |
 | Custom Event numeric measurements | `measurement_metrics_1m` |
@@ -39,6 +40,7 @@ Raw-table queries are appropriate only in two categories:
    - Issue sample events and stack traces (`fingerprint = ?`)
    - Single-route Performance histogram distribution and top slow samples (`event_type = 'web_vital' AND metric_name = ? AND route = ?`)
    - Single-endpoint API request samples, headers, and bodies (`event_type = 'api' AND api_method = ? AND api_url_normalized = ?`)
+   - Single-resource load samples (`event_type = 'resource' AND resource_url = ?`)
 2. **Ad-hoc / event-level search fallback** — when the user supplies predicates that a
    bounded rollup cannot pre-compute without cardinality explosion:
    - Arbitrary `attributes.*` filters, free-text search over `error_message` / `custom_name`,

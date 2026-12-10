@@ -6,11 +6,14 @@ import { Button } from "@/components/ui/button";
 
 export function AppStatusBar({
   context,
+  aiAction,
   navigationToggle,
   dataDelayed = false,
   onOpenFeedback,
 }: {
   context?: ReactNode;
+  /** The 「AI 分析」entry, shown on analysis pages. */
+  aiAction?: ReactNode;
   navigationToggle: ReactNode;
   dataDelayed?: boolean;
   onOpenFeedback?: () => void;
@@ -20,6 +23,7 @@ export function AppStatusBar({
       {navigationToggle}
       {context}
       <div className="app-status-bar__actions" role="group" aria-label="全局操作">
+        {aiAction}
         {dataDelayed ? (
           <Badge variant="warning" title="最新接收事件尚未完成查询入库" role="status">
             <Clock3Icon aria-hidden="true" /> 数据延迟

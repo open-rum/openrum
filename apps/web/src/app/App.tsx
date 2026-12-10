@@ -1,6 +1,7 @@
 import {
   Bell,
   ChartPieSlice,
+  FileCode,
   Gauge,
   ListBullets,
   Pulse,
@@ -38,6 +39,7 @@ import {
 import { getProject, listOrganizations, listProjects, type Project } from "@/lib/api/projects";
 import { consoleMonitoringQueryOptions } from "@/lib/api/consoleMonitoring";
 import { useConsoleMonitoring } from "./useConsoleMonitoring";
+import { AIAnalysisButton } from "@/features/ai/AIAnalysisButton";
 import { ConsolePage } from "@/components/layout/ConsolePage";
 import { storagePressureQueryOptions } from "@/lib/api/storagePressure";
 import { getConnectionStatus } from "@/lib/api/client";
@@ -108,6 +110,12 @@ const primaryNavigation = [
       label: "API",
       icon: Pulse,
       to: "/projects/$projectId/apis",
+      preserveAnalysisContext: true,
+    },
+    {
+      label: "资源",
+      icon: FileCode,
+      to: "/projects/$projectId/resources",
       preserveAnalysisContext: true,
     },
     {
@@ -354,6 +362,15 @@ export function App() {
             <AppStatusBar
               dataDelayed={isPipelineDelayed(connectionStatusQuery.data)}
               onOpenFeedback={() => setFeedbackOpen(true)}
+              aiAction={
+                analysisContext && isAnalysisRoute(pathname) && project ? (
+                  <AIAnalysisButton
+                    projectId={project.id}
+                    projectName={project.name}
+                    pathname={pathname}
+                  />
+                ) : undefined
+              }
               context={
                 analysisContext &&
                 isAnalysisRoute(pathname) &&

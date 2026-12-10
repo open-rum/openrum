@@ -165,8 +165,10 @@ the AI tool, so every answer can be traced back to the data it read.
 | `get_event`            | One error event by ID                                                                                        |
 | `search_logs`          | Log entries by level and [search](/docs/product/search/)                                                     |
 | `list_sessions`        | Sessions in a range, optionally of one `user.id`                                                             |
-| `get_session`          | A session's timeline: page views, clicks, API requests, errors, logs and Web Vitals                          |
+| `get_session`          | A session's timeline: page views, clicks, API requests, static resource loads, errors, logs and Web Vitals    |
 | `list_failed_requests` | Endpoints with the most failures, or one endpoint's failed requests                                          |
+| `list_slow_resources`  | Static resources (scripts, stylesheets, images, fonts) by load time or failures, with type and country breakdowns |
+| `list_failed_resources` | Resources with the most failed loads, or one resource's failed loads with status, page, country and session |
 | `list_metrics`         | The metrics, dimensions and filters `query_metrics` accepts                                                  |
 | `query_metrics`        | Totals, time series or rankings for catalog metrics, the same numbers as the Overview and performance pages |
 | `run_funnel`           | Step-by-step conversion for 2–5 ordered steps                                                                |
@@ -189,9 +191,10 @@ bounds:
   `Retry-After`.
 - **Time windows:** Most tools default to the last 24 hours. Tools that query raw events or
   details (`search_issues`, `get_issue`, `list_issue_events`, `search_logs`, `list_sessions`,
-  `list_failed_requests`, `run_funnel` and `get_journeys`) allow at most **7 days** per call,
-  and `get_session` allows at most **24 hours**. Use `query_metrics` for pre-aggregated trends
-  up to **30 days**.
+  `list_failed_requests`, `list_failed_resources`, `run_funnel` and `get_journeys`) allow at
+  most **7 days** per call, and `get_session` allows at most **24 hours**. Use `query_metrics`
+  for pre-aggregated trends up to **30 days**; `list_slow_resources` reads rollups only and
+  also allows **30 days**.
 - **Query timeout and scan budgets:** Tool queries time out after **10 seconds** (5 seconds
   for `list_environments`). `query_metrics`, `run_funnel` and `get_journeys` also enforce scan
   and cardinality budgets and refuse overly expensive queries, asking the client to shorten

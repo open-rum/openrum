@@ -13,6 +13,7 @@ const (
 	EventTypeAPI      EventType = "api"
 	EventTypeCustom   EventType = "custom"
 	EventTypeLog      EventType = "log"
+	EventTypeResource EventType = "resource"
 )
 
 type EnvelopeV1 struct {
@@ -66,6 +67,7 @@ type EventV1 struct {
 	Breadcrumbs    []Breadcrumb       `json:"breadcrumbs,omitempty"`
 	Metric         *WebVitalMetric    `json:"metric,omitempty"`
 	Request        *APIRequest        `json:"request,omitempty"`
+	Resource       *ResourceLoad      `json:"resource,omitempty"`
 	Name           string             `json:"name,omitempty"`
 	Level          string             `json:"level,omitempty"`
 	Message        string             `json:"message,omitempty"`
@@ -111,6 +113,20 @@ type APIRequest struct {
 	// Body snapshots the project opted in to capture; see internal/capture.
 	RequestBody  string `json:"request_body,omitempty"`
 	ResponseBody string `json:"response_body,omitempty"`
+}
+
+// ResourceLoad is one static resource (script, stylesheet, image, font or
+// other) the page loaded or failed to load.
+type ResourceLoad struct {
+	ResourceType    string  `json:"resource_type"`
+	URL             string  `json:"url"`
+	Host            string  `json:"host"`
+	DurationMS      float64 `json:"duration_ms"`
+	TransferSize    *int64  `json:"transfer_size,omitempty"`
+	EncodedBodySize *int64  `json:"encoded_body_size,omitempty"`
+	CacheHit        bool    `json:"cache_hit"`
+	Status          *int    `json:"status,omitempty"`
+	Success         bool    `json:"success"`
 }
 
 func DecodeEnvelopeV1(data []byte) (EnvelopeV1, error) {

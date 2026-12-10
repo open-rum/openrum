@@ -55,7 +55,7 @@ type getSessionInput struct {
 	SessionID string   `json:"session_id" jsonschema:"session ID from list_sessions, an event or a log entry"`
 	From      string   `json:"from,omitempty" jsonschema:"the session's startedAt from list_sessions; default 24 hours before to"`
 	To        string   `json:"to,omitempty" jsonschema:"the session's endedAt from list_sessions; default from plus 24 hours or now"`
-	Kinds     []string `json:"kinds,omitempty" jsonschema:"only these kinds: page_view, navigation, click, custom, error, api, log, web_vital"`
+	Kinds     []string `json:"kinds,omitempty" jsonschema:"only these kinds: page_view, navigation, click, custom, error, api, log, web_vital, resource"`
 	Limit     int      `json:"limit,omitempty" jsonschema:"events per page, default 100, at most 100"`
 	Cursor    string   `json:"cursor,omitempty" jsonschema:"nextCursor from the previous page"`
 }
@@ -87,7 +87,7 @@ func (service *service) registerTelemetryTools(server *mcp.Server) {
 	}, service.listSessions)
 	addTool(server, &mcp.Tool{
 		Name: "get_session",
-		Description: "Get one session's timeline in time order: page views, clicks, custom events, errors, API requests, logs and Web Vitals, at most 24 hours per call. " +
+		Description: "Get one session's timeline in time order: page views, clicks, custom events, errors, API requests, static resource loads, logs and Web Vitals, at most 24 hours per call. " +
 			"Check availability: sampled means some events were not kept, expiredLogs means log entries have expired, and timelineExact false means the list is incomplete. Say so when you describe the session.",
 		Annotations: readOnly("Get session"),
 	}, service.getSession)

@@ -8,24 +8,32 @@
  * is picked.
  */
 :root[data-theme] {
-  --ds-canvas: var(--color-base-200);
+  /* Surface hierarchy, back to front: the sidebar recedes on base-200, the page canvas (and
+     the translucent status bar over it) sits between base-200 and base-100, and cards,
+     menus and dialogs are base-100, the brightest layer, so content leads. */
+  --ds-canvas: color-mix(in oklab, var(--color-base-200) 55%, var(--color-base-100));
   --ds-surface: var(--color-base-100);
-  --ds-surface-subtle: var(--color-base-200);
-  --ds-surface-hover: var(--color-base-200);
+  /* Table headers, chips and row hover inside base-100 cards. */
+  --ds-surface-subtle: color-mix(in oklab, var(--color-base-200) 65%, var(--color-base-100));
+  --ds-surface-hover: color-mix(in oklab, var(--color-base-200) 65%, var(--color-base-100));
   --ds-surface-overlay: var(--color-base-100);
   --ds-text: var(--color-base-content);
   /* Secondary text stays at or above WCAG AA on every base colour daisyUI ships. */
   --ds-text-secondary: color-mix(in oklab, var(--color-base-content) 85%, transparent);
   --ds-text-muted: color-mix(in oklab, var(--color-base-content) 72%, transparent);
   --ds-muted-foreground: var(--ds-text-muted);
-  --ds-border: var(--color-base-300);
-  --ds-border-soft: color-mix(in oklab, var(--color-base-300) 60%, transparent);
+  /* Dividers and card edges at 75% keep a hairline without a heavy grid; inputs keep the
+     full base-300 so their edge stays clear. */
+  --ds-border: color-mix(in oklab, var(--color-base-300) 75%, transparent);
+  --ds-border-soft: color-mix(in oklab, var(--color-base-300) 50%, transparent);
   --ds-input: var(--color-base-300);
   --ds-ring: var(--color-primary);
   --ds-primary: var(--color-primary);
   --ds-primary-foreground: var(--color-primary-content);
   --ds-primary-soft: color-mix(in oklab, var(--color-primary) 12%, transparent);
   --ds-primary-border: color-mix(in oklab, var(--color-primary) 40%, transparent);
+  /* Primary used as text, icons or links. Most themes' primary already reads on their base;
+     a pale one (Amber Light) sets a darker ink below. Buttons keep the raw fill. */
   --ds-primary-ink: var(--color-primary);
   --ds-primary-action: var(--color-primary);
   --ds-primary-on-action: var(--color-primary-content);
@@ -44,8 +52,14 @@
   --ds-selection: color-mix(in oklab, var(--color-primary) 12%, transparent);
   --ds-selection-border: color-mix(in oklab, var(--color-primary) 40%, transparent);
   --ds-selection-foreground: var(--color-base-content);
-  --ds-sidebar: var(--color-base-100);
-  --ds-sidebar-accent: var(--color-base-200);
+  --ds-sidebar: var(--color-base-200);
+  /* Sidebar items step resting (muted text, no fill) → hover (full text over a whisper of
+     tint) → active (semibold on a base-100 pill with a hairline and a soft lift), so a
+     hovered neighbour never reads as the current page. */
+  --ds-sidebar-hover: color-mix(in oklab, var(--color-base-content) 4%, transparent);
+  --ds-sidebar-accent: var(--color-base-100);
+  --ds-sidebar-accent-ring: var(--ds-border);
+  --ds-sidebar-accent-lift: 0 1px 2px color-mix(in oklab, var(--color-base-content) 6%, transparent);
   --ds-sidebar-accent-foreground: var(--color-base-content);
   --ds-success: var(--color-success);
   --ds-success-soft: color-mix(in oklab, var(--color-success) 15%, transparent);
@@ -136,15 +150,21 @@
 }
 
 /*
- * daisyUI draws card borders in base-200, the colour the Console uses for the page itself,
- * so a bordered card would lose its edge. Cards take base-300 like every other bordered
- * surface here (stats, collapse, tables).
+ * daisyUI draws card borders in base-200, close to the page canvas, so a bordered card would
+ * lose its edge. Cards take the Console's border token (base-300 at 75%) instead.
  */
 @utility card-border {
-  border-color: var(--color-base-300);
+  border-color: var(--ds-border);
 }
 @utility card-dash {
-  border-color: var(--color-base-300);
+  border-color: var(--ds-border);
+}
+
+/* daisyUI fills skeletons with the full base-300, which is now the darkest grey on the page
+   (borders are 75% of it). A placeholder should be quieter than the content it stands for,
+   so it takes base-300 55% into base-100; the base-100 shimmer is unchanged. */
+@utility skeleton {
+  background-color: color-mix(in oklab, var(--color-base-300) 55%, var(--color-base-100));
 }
 
 /* Soft badges use a base surface. Mix their semantic ink toward readable body text,
@@ -162,6 +182,13 @@
 :root.dark[data-theme] {
   --ds-ink-mix: 100%;
   --ds-warning-ink-mix: 100%;
+  /* A dark base-100 can sit within a few percent of base-200 (Vercel Dark: #0a0a0a on
+     #000), so the active item takes some of the text colour and a brighter ring instead
+     of a shadow, which does not show on a dark sidebar. */
+  --ds-sidebar-hover: color-mix(in oklab, var(--color-base-content) 5%, transparent);
+  --ds-sidebar-accent: color-mix(in oklab, var(--color-base-content) 12%, var(--color-base-100));
+  --ds-sidebar-accent-ring: color-mix(in oklab, var(--color-base-content) 14%, transparent);
+  --ds-sidebar-accent-lift: 0 0 #0000;
 }
 
 /* Soft buttons get the same treatment: a pale tint behind text in the raw semantic colour
@@ -192,6 +219,17 @@
     var(--alert-color, var(--color-base-content)) var(--ds-ink-mix),
     var(--color-base-content)
   );
+}
+
+/* Amber Light's #ffb020 reads 1.8:1 as text on white; its ink is a deep amber at 5.4:1 (5.0:1
+   on the sidebar). */
+:root[data-theme="amber-light"] {
+  --ds-primary-ink: #9a5b00;
+}
+
+/* Primary text goes through the ink token, unlayered so it wins over the generated utility. */
+.text-primary {
+  color: var(--ds-primary-ink);
 }
 
 /* Plain semantic text has the same problem on a white card: warning is 1.8:1 and error 2.9:1.

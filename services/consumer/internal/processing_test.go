@@ -188,3 +188,19 @@ func TestProjectScrubbingAppliesToAPIBodies(t *testing.T) {
 		t.Fatalf("a project pattern did not reach the bodies: %s", encoded)
 	}
 }
+
+func TestProjectScrubbingAppliesToResourceURLAndHost(t *testing.T) {
+	compiled := compileProcessing(t, processing.Settings{Scrub: processing.ScrubRules{
+		Patterns: []processing.ScrubPattern{{ID: "tenant", Expression: `acme-[a-z]+`}},
+	}})
+	events := []event.CanonicalEvent{{
+		EventID: uuid.New(), EventType: event.EventTypeResource,
+		ResourceURL: "https://acme-corp.cdn.example/app.:hash.js", ResourceHost: "acme-corp.cdn.example",
+	}}
+
+	applyProcessingRules(events, compiled, nil)
+
+	if strings.Contains(events[0].ResourceURL, "acme-corp") || strings.Contains(events[0].ResourceHost, "acme-corp") {
+		t.Fatalf("resource url=%q host=%q", events[0].ResourceURL, events[0].ResourceHost)
+	}
+}

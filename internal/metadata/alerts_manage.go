@@ -22,6 +22,8 @@ type UpdateAlertRuleInput struct {
 	WindowMinutes   *int16
 	CooldownMinutes *int16
 	Environment     *string
+	ResourceType    *string
+	ResourceHost    *string
 	Enabled         *bool
 	ChannelIDs      *[]uuid.UUID
 }
@@ -47,10 +49,11 @@ func (repository *AlertRepository) UpdateRule(ctx context.Context, actorID, proj
 	}
 	var rule AlertRule
 	err = transaction.QueryRowContext(ctx, `SELECT id,project_id,name,metric,comparator,threshold,window_minutes,
-		cooldown_minutes,environment,enabled,created_by,created_at,updated_at
+		cooldown_minutes,environment,resource_type,resource_host,enabled,created_by,created_at,updated_at
 		FROM alert_rules WHERE id=$1 AND project_id=$2 FOR UPDATE`, ruleID, projectID).Scan(
 		&rule.ID, &rule.ProjectID, &rule.Name, &rule.Metric, &rule.Comparator, &rule.Threshold, &rule.WindowMinutes,
-		&rule.CooldownMinutes, &rule.Environment, &rule.Enabled, &rule.CreatedBy, &rule.CreatedAt, &rule.UpdatedAt)
+		&rule.CooldownMinutes, &rule.Environment, &rule.ResourceType, &rule.ResourceHost, &rule.Enabled, &rule.CreatedBy,
+		&rule.CreatedAt, &rule.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return AlertRule{}, ErrNotFound
 	}
@@ -60,7 +63,7 @@ func (repository *AlertRepository) UpdateRule(ctx context.Context, actorID, proj
 	next := CreateAlertRuleInput{
 		Name: rule.Name, Metric: rule.Metric, Comparator: rule.Comparator, Threshold: rule.Threshold,
 		WindowMinutes: rule.WindowMinutes, CooldownMinutes: rule.CooldownMinutes, Environment: rule.Environment,
-		Enabled: rule.Enabled,
+		ResourceType: rule.ResourceType, ResourceHost: rule.ResourceHost, Enabled: rule.Enabled,
 	}
 	if input.Name != nil {
 		next.Name = strings.TrimSpace(*input.Name)
@@ -83,6 +86,22 @@ func (repository *AlertRepository) UpdateRule(ctx context.Context, actorID, proj
 	if input.Environment != nil {
 		next.Environment = *input.Environment
 	}
+	if input.ResourceType != nil {
+		next.ResourceType = *input.ResourceType
+	}
+	if input.ResourceHost != nil {
+		next.ResourceHost = normalizeAlertHost(*input.ResourceHost)
+	}
+	// Switching a resource rule to another metric drops the filters it can no
+	// longer use, unless the same request sets them.
+	if !next.Metric.IsResource() {
+		if input.ResourceType == nil {
+			next.ResourceType = ""
+		}
+		if input.ResourceHost == nil {
+			next.ResourceHost = ""
+		}
+	}
 	if input.Enabled != nil {
 		next.Enabled = *input.Enabled
 	}
@@ -90,11 +109,13 @@ func (repository *AlertRepository) UpdateRule(ctx context.Context, actorID, proj
 		return AlertRule{}, ErrInvalidAlertConfig
 	}
 	err = transaction.QueryRowContext(ctx, `UPDATE alert_rules SET name=$1,metric=$2,comparator=$3,threshold=$4,
-		window_minutes=$5,cooldown_minutes=$6,environment=$7,enabled=$8,updated_at=now()
-		WHERE id=$9 RETURNING name,metric,comparator,threshold,window_minutes,cooldown_minutes,environment,enabled,updated_at`,
+		window_minutes=$5,cooldown_minutes=$6,environment=$7,resource_type=$8,resource_host=$9,enabled=$10,updated_at=now()
+		WHERE id=$11 RETURNING name,metric,comparator,threshold,window_minutes,cooldown_minutes,environment,resource_type,
+		resource_host,enabled,updated_at`,
 		next.Name, next.Metric, next.Comparator, next.Threshold, next.WindowMinutes, next.CooldownMinutes,
-		next.Environment, next.Enabled, ruleID).Scan(&rule.Name, &rule.Metric, &rule.Comparator, &rule.Threshold,
-		&rule.WindowMinutes, &rule.CooldownMinutes, &rule.Environment, &rule.Enabled, &rule.UpdatedAt)
+		next.Environment, next.ResourceType, next.ResourceHost, next.Enabled, ruleID).Scan(&rule.Name, &rule.Metric,
+		&rule.Comparator, &rule.Threshold, &rule.WindowMinutes, &rule.CooldownMinutes, &rule.Environment,
+		&rule.ResourceType, &rule.ResourceHost, &rule.Enabled, &rule.UpdatedAt)
 	if err != nil {
 		return AlertRule{}, translateConstraintError(err)
 	}
@@ -367,15 +388,40 @@ func AlertMetricPresentation(metric AlertMetric) (string, string) {
 		return "API 失败率", "percent"
 	case AlertLCPP75:
 		return "LCP P75", "ms"
+	case AlertResourceFailureRate:
+		return "静态资源失败率", "percent"
+	case AlertResourceP95:
+		return "静态资源加载耗时 P95", "ms"
 	default:
 		return string(metric), ""
 	}
 }
 
+// AlertScope is what a rule watches beyond its metric: an environment and, for a
+// static resource rule, one resource type and host. Empty fields mean all.
+type AlertScope struct {
+	Environment  string
+	ResourceType string
+	ResourceHost string
+}
+
+// Scope returns the rule's environment and resource filters.
+func (rule AlertRule) Scope() AlertScope {
+	return AlertScope{Environment: rule.Environment, ResourceType: rule.ResourceType, ResourceHost: rule.ResourceHost}
+}
+
+// Scope returns the environment and resource filters of the notification's rule.
+func (notification AlertNotification) Scope() AlertScope {
+	return AlertScope{Environment: notification.Environment, ResourceType: notification.ResourceType,
+		ResourceHost: notification.ResourceHost}
+}
+
 // AlertDeepLink points at the Console page that can explain a breach, over the
-// breached window and in the rule's environment.
-func AlertDeepLink(projectID uuid.UUID, metric AlertMetric, from, to time.Time, environment string) string {
+// breached window and in the rule's scope. A static resource breach opens the
+// Resources page narrowed to the rule's type and host, ranked by what breached.
+func AlertDeepLink(projectID uuid.UUID, metric AlertMetric, from, to time.Time, scope AlertScope) string {
 	page := "overview"
+	query := url.Values{"to": {to.UTC().Format(time.RFC3339)}}
 	switch metric {
 	case AlertErrorCount, AlertErrorRate:
 		page = "issues"
@@ -383,13 +429,21 @@ func AlertDeepLink(projectID uuid.UUID, metric AlertMetric, from, to time.Time, 
 		page = "apis"
 	case AlertLCPP75:
 		page = "performance"
+	case AlertResourceFailureRate, AlertResourceP95:
+		page = "resources"
+		query.Set("sort", map[AlertMetric]string{AlertResourceFailureRate: "failures", AlertResourceP95: "p95Duration"}[metric])
+		if scope.ResourceType != "" {
+			query.Set("resourceType", scope.ResourceType)
+		}
+		if scope.ResourceHost != "" {
+			query.Set("search", scope.ResourceHost)
+		}
 	}
-	query := url.Values{"to": {to.UTC().Format(time.RFC3339)}}
 	if !from.IsZero() {
 		query.Set("from", from.UTC().Format(time.RFC3339))
 	}
-	if environment != "" {
-		query.Set("environment", environment)
+	if scope.Environment != "" {
+		query.Set("environment", scope.Environment)
 	}
 	return fmt.Sprintf("/projects/%s/%s?%s", projectID.String(), page, query.Encode())
 }

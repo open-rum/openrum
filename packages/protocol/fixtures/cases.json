@@ -8,5 +8,7 @@
   { "file": "valid-api-bodies.json", "valid": true },
   { "file": "invalid-api-body.json", "valid": false },
   { "file": "valid-error-repeats.json", "valid": true },
-  { "file": "invalid-error-repeat-count.json", "valid": false }
+  { "file": "invalid-error-repeat-count.json", "valid": false },
+  { "file": "valid-resources.json", "valid": true },
+  { "file": "invalid-resource-type.json", "valid": false }
 ]

@@ -24,8 +24,11 @@ When implementing from a selected generated mock, treat that image as the source
   changes presentation only. The standard lists adopted and legacy consumers;
   do not claim unmodified historical pages are already migrated.
 
-- Sessions keeps its high-density list full width and opens row previews in a
-  right-side shadcn Drawer whose state is URL-backed. Full investigation lives
+- Sessions keeps its high-density list full width, and a row opens the Session's
+  detail page directly (user decision, 2026-12-10: the right-side preview drawer
+  repeated the row and added a step, so it was removed). The row's identity cell
+  is a real link (Cmd/Ctrl/middle-click open a new tab) with a hover copy-ID
+  button; old `?preview=<id>` links redirect to the detail page. Full investigation lives
   at `/projects/:projectId/sessions/:sessionId`: lock the page to the Session's
   own time range, page the unified timeline by cursor, select events through
   the URL, and keep the type-specific inspector sticky on desktop. A browser
@@ -346,7 +349,7 @@ When implementing from a selected generated mock, treat that image as the source
   controls are 40px high and table rows are at least 44px. Compact variants are
   opt-in for secondary inline actions, toolbars, and icon rails; never use them
   for a page's primary form or main action without a documented reason.
-- Themes are daisyUI's: `ThemeProvider` stores any built-in theme (default `light`; there is no follow-the-system option, user decision 2026-11-05), writes
+- Themes are daisyUI's: `ThemeProvider` stores any built-in theme (default `amber-light`, user decision 2026-12-10; there is no follow-the-system option, user decision 2026-11-05), writes
   `<html data-theme>`, and `index.html` applies it before first paint. Custom themes (user
   request, 2026-11-09) are random daisyUI-generator themes: 随机 always previews, a hold
   saves the preview as a new theme; see `docs/agents/console-ui.md`. The theme switch
@@ -427,12 +430,19 @@ When implementing from a selected generated mock, treat that image as the source
   account areas stable, provide an explicit back row at the top, and never repeat
   the same settings rail inside the page content.
 - The primary sidebar navigation has three unlabelled groups split by a hairline
-  (`.sidebar__nav-divider`, user request, 2026-12-09): 仪表盘、错误、性能、API、日志、会话;
+  (`.sidebar__nav-divider`, user request, 2026-12-09): 仪表盘、错误、性能、API、资源、日志、会话;
   分析、事件; 告警、集成. Do not add group titles. 集成
   (`/projects/:projectId/integrations`) summarises real state only: MCP (endpoint, Claude Code
   and Cursor snippets, read from a token-less `POST /mcp` probe), SDK and Source Map, the
   Organization's Feishu and Webhook channels, and, for the Instance Owner only, sign-in
   providers. Sections a reader cannot access are hidden, never shown as errors.
+- Analysis pages show an icon-only AI entry (Sparkles, `aria-label` 「AI 分析（MCP）」) among the
+  status bar's right-hand actions (user requests, 2026-12-10): a soft primary tint at rest. Its
+  popover says what OpenRUM MCP gives, lists 3–4 short 「你可以这样问」 questions for the page
+  (`features/ai/aiPrompts.ts`; the open resource's file name first on /resources) with the
+  project, range and environment stated once, and ends with a primary 「前往接入 MCP」 to the
+  Integrations page and a quiet 配置文档 link. Questions are inspiration, not copy buttons. The
+  panel loads lazily.
 - On desktop, sidebar expand/collapse lives at the far-left edge of the sticky
   content status bar. The sidebar brand row uses that former action slot for a
   project-switch indicator; when collapsed, show only the mark and hide the

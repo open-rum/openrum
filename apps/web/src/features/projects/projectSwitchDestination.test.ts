@@ -24,6 +24,18 @@ describe("project switching context", () => {
       search: { environment: "production" },
     });
   });
+  it("keeps the Resources page and its shared range, but not the selected resource", () => {
+    expect(
+      projectSwitchDestination(
+        "next",
+        "/projects/current/resources",
+        "?timePreset=1h&environment=staging&url=https%3A%2F%2Fcdn.example%2Fa.js&selectedType=script",
+      ),
+    ).toEqual({
+      to: "/projects/next/resources",
+      search: { timePreset: "1h", environment: "staging" },
+    });
+  });
   it("keeps supported settings pages and falls back to the overview elsewhere", () => {
     expect(projectSwitchDestination("next", "/projects/current/alerts", "?rule=old-rule")).toEqual({
       to: "/projects/next/alerts",

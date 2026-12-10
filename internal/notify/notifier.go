@@ -30,9 +30,13 @@ const (
 
 // AlertContext describes the breach behind an alert notification.
 type AlertContext struct {
-	RuleName      string  `json:"ruleName"`
-	ProjectName   string  `json:"projectName"`
-	Environment   string  `json:"environment"`
+	RuleName    string `json:"ruleName"`
+	ProjectName string `json:"projectName"`
+	Environment string `json:"environment"`
+	// ResourceType and ResourceHost are a static resource rule's filters; empty
+	// for every other metric and when the rule watches all resources.
+	ResourceType  string  `json:"resourceType,omitempty"`
+	ResourceHost  string  `json:"resourceHost,omitempty"`
 	Metric        string  `json:"metric"`
 	MetricLabel   string  `json:"metricLabel"`
 	Comparator    string  `json:"comparator"`

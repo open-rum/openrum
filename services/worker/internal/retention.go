@@ -72,6 +72,8 @@ var retentionMutationBaseTables = map[string]retentionMutationDefinition{
 	"issue_metrics_5m":       {timeColumn: "bucket", expiryColumn: "aggregate_expires_at", maximumDays: 730, bucketSeconds: 300},
 	"behavior_metrics_1m":    {timeColumn: "bucket", expiryColumn: "aggregate_expires_at", maximumDays: 730, bucketSeconds: 60},
 	"performance_metrics_1m": {timeColumn: "bucket", expiryColumn: "aggregate_expires_at", maximumDays: 730, bucketSeconds: 60},
+	"resource_metrics_1m":    {timeColumn: "bucket", expiryColumn: "aggregate_expires_at", maximumDays: 730, bucketSeconds: 60},
+	"resource_country_1m":    {timeColumn: "bucket", expiryColumn: "aggregate_expires_at", maximumDays: 730, bucketSeconds: 60},
 	"session_metrics_1h":     {timeColumn: "bucket", expiryColumn: "aggregate_expires_at", maximumDays: 730, bucketSeconds: 3600},
 }
 

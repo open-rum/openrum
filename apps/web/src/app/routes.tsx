@@ -123,6 +123,10 @@ const PerformancePage = lazyRouteComponent(
   "PerformancePage",
 );
 const ApisPage = lazyRouteComponent(() => import("@/features/apis/ApisPage"), "ApisPage");
+const ResourcesPage = lazyRouteComponent(
+  () => import("@/features/resources/ResourcesPage"),
+  "ResourcesPage",
+);
 const UsagePage = lazyRouteComponent(() => import("@/features/usage/UsagePage"), "UsagePage");
 const OrganizationUsagePage = lazyRouteComponent(
   () => import("@/features/usage/OrganizationUsagePage"),
@@ -680,6 +684,18 @@ const projectApisRoute = createRoute({
   component: ApisPage,
 });
 
+const resourcesRoute = createRoute({
+  getParentRoute: () => protectedRoute,
+  path: "/resources",
+  component: ResourcesPage,
+});
+
+const projectResourcesRoute = createRoute({
+  getParentRoute: () => protectedRoute,
+  path: "/projects/$projectId/resources",
+  component: ResourcesPage,
+});
+
 const usageRoute = createRoute({
   getParentRoute: () => protectedRoute,
   path: "/usage",
@@ -1078,6 +1094,8 @@ const routeTree = rootRoute.addChildren([
     projectPerformanceRoute,
     apisRoute,
     projectApisRoute,
+    resourcesRoute,
+    projectResourcesRoute,
     usageRoute,
     legacyProjectUsageRoute,
     alertsRoute,

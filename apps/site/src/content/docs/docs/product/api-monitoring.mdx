@@ -8,6 +8,9 @@ import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components"
 
 API Request events automatically capture browser `fetch` and `XMLHttpRequest` timing and failure signals. Because they share the same event store as page views and errors, you can trace a spiking endpoint straight into the user Sessions and Issues it impacted.
 
+Scripts, stylesheets, images and fonts are not API Requests; they are analyzed on the
+[Resources](/docs/product/performance/#static-resources) page.
+
 ## Endpoint overview and metrics
 
 The **API** page aggregates requests by **normalized endpoint** (replacing high-cardinality IDs with stable templates such as `/orders/:id` via your project's URL normalization rules):

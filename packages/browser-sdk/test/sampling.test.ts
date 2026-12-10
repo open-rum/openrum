@@ -12,7 +12,12 @@ import {
 } from "../src/sampling.ts";
 
 void test("one decision per session keeps page views, API Requests and errors together", () => {
-  const options = { eventSampleRate: 0.5, apiSampleRate: 0.3, errorSampleRate: 0.2 };
+  const options = {
+    eventSampleRate: 0.5,
+    apiSampleRate: 0.3,
+    errorSampleRate: 0.2,
+    resourceSampleRate: 0.1,
+  };
   let pages = 0;
   for (let index = 0; index < 5_000; index += 1) {
     const fraction = deterministicFraction(`session-${index}`);
@@ -27,10 +32,17 @@ void test("one decision per session keeps page views, API Requests and errors to
 });
 
 void test("API Requests are capped at the event rate; errors may exceed it", () => {
-  const options = { eventSampleRate: 0.1, apiSampleRate: 0.5, errorSampleRate: 1 };
+  const options = {
+    eventSampleRate: 0.1,
+    apiSampleRate: 0.5,
+    errorSampleRate: 1,
+    resourceSampleRate: 0.5,
+  };
   assert.equal(sampleRateFor("api", options), 0.1);
   assert.equal(sampleRateFor("error", options), 1);
   assert.equal(sampleRateFor("api", defaultSamplingOptions), 0.2);
+  assert.equal(sampleRateFor("resource", options), 0.1);
+  assert.equal(sampleRateFor("resource", defaultSamplingOptions), 0.1);
   assert.equal(shouldSample(0.99, "error", options), true);
   assert.equal(sessionSampled(0.99, options), false);
 });
