@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { aiPage, aiPrompts } from "./aiPrompts";
+import { aiContextLine, aiPage, aiPrompts } from "./aiPrompts";
 
 const base = { projectName: "Shop", range: "最近 24 小时", environment: "production" };
 
-describe("AI prompts", () => {
+describe("AI questions", () => {
   it("picks the page from the route", () => {
     expect(aiPage("/projects/p1/resources")).toBe("resources");
     expect(aiPage("/projects/p1/apis")).toBe("apis");
@@ -14,41 +14,33 @@ describe("AI prompts", () => {
     expect(aiPage("/projects/p1/logs")).toBe("default");
   });
 
-  it("offers three or four questions that name the project, window and environment", () => {
-    for (const path of [
-      "resources",
-      "apis",
-      "issues",
-      "performance",
-      "sessions",
-      "overview",
-      "logs",
-      "analytics",
-    ]) {
-      const prompts = aiPrompts({ ...base, pathname: `/projects/p1/${path}` });
-      expect(prompts.length, path).toBeGreaterThanOrEqual(3);
-      expect(prompts.length, path).toBeLessThanOrEqual(4);
-      for (const item of prompts) {
-        expect(item.prompt).toContain("OpenRUM 项目「Shop」最近 24 小时（production 环境）");
+  it("asks three or four short questions per page without repeating the scope", () => {
+    const seen = new Set<string>();
+    for (const path of ["resources", "apis", "issues", "performance", "sessions", "overview"]) {
+      const questions = aiPrompts({ ...base, pathname: `/projects/p1/${path}` });
+      expect(questions.length, path).toBeGreaterThanOrEqual(3);
+      expect(questions.length, path).toBeLessThanOrEqual(4);
+      for (const question of questions) {
+        expect(question.length, question).toBeLessThan(45);
+        expect(question).not.toContain("Shop");
       }
+      seen.add(questions[0]!);
     }
-    expect(
-      aiPrompts({ ...base, environment: undefined, pathname: "/projects/p1/apis" })[0]?.prompt,
-    ).toContain("（全部环境）");
+    expect(seen.size).toBe(6);
+    expect(aiPrompts({ ...base, pathname: "/projects/p1/performance" })[0]).toContain("LCP");
   });
 
-  it("asks about the resource open in the drawer first", () => {
-    const url = "https://cdn.example/app.:hash.js";
-    const prompts = aiPrompts({ ...base, pathname: "/projects/p1/resources", resourceUrl: url });
-    expect(prompts).toHaveLength(4);
-    expect(prompts[0]?.prompt).toContain(url);
-    expect(
-      aiPrompts({ ...base, pathname: "/projects/p1/resources" }).some((item) =>
-        item.prompt.includes("缓存命中率"),
-      ),
-    ).toBe(true);
-    expect(aiPrompts({ ...base, pathname: "/projects/p1/performance" })[0]?.prompt).toContain(
-      "LCP",
+  it("starts with the open resource by its file name, and states the scope once", () => {
+    const questions = aiPrompts({
+      ...base,
+      pathname: "/projects/p1/resources",
+      resourceUrl: "https://cdn.example/assets/app.:hash.js",
+    });
+    expect(questions).toHaveLength(4);
+    expect(questions[0]).toMatch(/^app\.:hash\.js /);
+    expect(aiContextLine(base)).toBe("Shop · 最近 24 小时 · production");
+    expect(aiContextLine({ ...base, environment: undefined })).toBe(
+      "Shop · 最近 24 小时 · 全部环境",
     );
   });
 });

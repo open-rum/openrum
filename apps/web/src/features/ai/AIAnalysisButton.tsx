@@ -39,9 +39,13 @@ export function AIAnalysisButton({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button type="button" className="ai-trigger" aria-label="AI 分析：用 MCP 查询当前数据">
+        <button
+          type="button"
+          className="ai-trigger"
+          aria-label="AI 分析（MCP）"
+          title="AI 分析：接入 MCP，用 AI 助手查询监控数据"
+        >
           <SparklesIcon aria-hidden="true" />
-          <span className="hidden sm:inline">AI 分析</span>
         </button>
       </PopoverTrigger>
       <PopoverContent align="end" className="ai-popover w-[min(26rem,calc(100vw-2rem))] p-0">

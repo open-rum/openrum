@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -7,23 +7,15 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it } from "vitest";
 import { AIAnalysisPanel } from "./AIAnalysisPanel";
 
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-});
+afterEach(cleanup);
 
-function renderPanel() {
+function renderPanel(pathname: string) {
   const rootRoute = createRootRoute({
     component: () => (
-      <AIAnalysisPanel
-        projectId="p1"
-        pathname="/projects/p1/resources"
-        projectName="Shop"
-        range="最近 1 小时"
-      />
+      <AIAnalysisPanel projectId="p1" pathname={pathname} projectName="Shop" range="最近 1 小时" />
     ),
   });
   const integrations = createRoute({
@@ -37,20 +29,18 @@ function renderPanel() {
   render(<RouterProvider router={router} />);
 }
 
-it("copies a question with feedback and links to the MCP setup", async () => {
-  const writeText = vi.fn(() => Promise.resolve());
-  vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
-  renderPanel();
-  const copy = (await screen.findAllByRole("button", { name: /^复制提问/ }))[0]!;
-  fireEvent.click(copy);
-  await waitFor(() => expect(screen.getByText("已复制")).toBeTruthy());
-  expect(writeText).toHaveBeenCalledWith(
-    expect.stringContaining("OpenRUM 项目「Shop」最近 1 小时"),
-  );
-  expect(screen.getByRole("link", { name: "接入 MCP" }).getAttribute("href")).toBe(
+it("lists the page's questions as plain text and points to the MCP setup", async () => {
+  renderPanel("/projects/p1/apis");
+  expect(await screen.findByText("你可以这样问")).toBeTruthy();
+  expect(screen.getByText("哪些接口失败率最高、P95 最慢？")).toBeTruthy();
+  expect(screen.getByText("Shop · 最近 1 小时 · 全部环境")).toBeTruthy();
+  // Inspiration only: no copy buttons, and the questions are not buttons.
+  expect(screen.queryByRole("button")).toBeNull();
+  expect(screen.queryByText(/复制/)).toBeNull();
+  expect(screen.getByRole("link", { name: /前往接入 MCP/ }).getAttribute("href")).toBe(
     "/projects/p1/integrations",
   );
-  expect(screen.getByRole("link", { name: /MCP 文档/ }).getAttribute("href")).toContain(
+  expect(screen.getByRole("link", { name: "配置文档" }).getAttribute("href")).toContain(
     "product/mcp/",
   );
 });
