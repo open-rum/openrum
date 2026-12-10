@@ -10,6 +10,7 @@ import {
   CopyIcon,
   EllipsisIcon,
   ExternalLinkIcon,
+  FileCode2Icon,
   FileTextIcon,
   FilterIcon,
   GaugeIcon,
@@ -56,6 +57,8 @@ import {
   type SessionTimelineEvent,
 } from "@/lib/api/sessions";
 import { formatTerm } from "@/lib/search/terms";
+import { resourceTypeLabel, resourceURLParts, formatResourceBytes } from "@/lib/api/resources";
+import { resourceTitle } from "./resourceEvent";
 import { cn } from "@/lib/utils";
 import {
   performanceRating,
@@ -73,7 +76,16 @@ import {
 } from "./sessionNavigation";
 import { repeatLabel } from "@/features/issues/eventFacts";
 
-const visibleKinds = ["page", "click", "custom", "error", "api", "log", "performance"] as const;
+const visibleKinds = [
+  "page",
+  "click",
+  "custom",
+  "error",
+  "api",
+  "resource",
+  "log",
+  "performance",
+] as const;
 type VisibleKind = (typeof visibleKinds)[number];
 
 const kindLabels: Record<VisibleKind, string> = {
@@ -82,6 +94,7 @@ const kindLabels: Record<VisibleKind, string> = {
   custom: "自定义",
   error: "错误",
   api: "API",
+  resource: "资源",
   log: "日志",
   performance: "性能",
 };
@@ -709,7 +722,9 @@ function SessionTimeline({
                                 {statusBadge.label}
                               </span>
                             ) : null}
-                            {event.kind === "api" && event.durationMs !== undefined ? (
+                            {(event.kind === "api" ||
+                              (event.kind === "resource" && event.resourceSuccess !== false)) &&
+                            event.durationMs !== undefined ? (
                               <span className="ml-auto shrink-0 font-mono text-xs tabular-nums text-base-content/60">
                                 {Math.round(event.durationMs)} ms
                               </span>
@@ -731,6 +746,24 @@ function SessionTimeline({
 }
 
 function TimelineEventHeadline({ event }: { event: SessionTimelineEvent }) {
+  if (event.kind === "resource") {
+    const parts = resourceURLParts(event.resourceUrl || event.title);
+    return (
+      <span className="flex min-w-0 items-center gap-1.5">
+        <span className="badge badge-outline badge-xs shrink-0">
+          {resourceTypeLabel(event.resourceType ?? "other")}
+        </span>
+        <strong className="truncate font-mono text-[13px]" title={event.resourceUrl || event.title}>
+          {parts.name}
+        </strong>
+        {parts.host ? (
+          <span className="hidden truncate font-mono text-xs text-base-content/50 md:inline">
+            {parts.host}
+          </span>
+        ) : null}
+      </span>
+    );
+  }
   if (event.kind === "api") {
     const parsed = splitApiUrl(event.apiUrl || event.title);
     return (
@@ -803,11 +836,13 @@ function EventInspector({
   const statusBadge = eventStatusBadge(event);
   const metaFields = inspectorMetaFields(event);
   const titleText =
-    event.kind === "api"
-      ? splitApiUrl(event.apiUrl || event.title).path
-      : event.kind === "click"
-        ? `点击「${event.attributes.name || event.attributes.role || event.title}」`
-        : eventLabel(event);
+    event.kind === "resource"
+      ? resourceTitle(event)
+      : event.kind === "api"
+        ? splitApiUrl(event.apiUrl || event.title).path
+        : event.kind === "click"
+          ? `点击「${event.attributes.name || event.attributes.role || event.title}」`
+          : eventLabel(event);
 
   const apiHref =
     event.kind === "api" && event.apiUrl
@@ -815,6 +850,10 @@ function EventInspector({
       : undefined;
   const logHref =
     event.kind === "log" ? buildLogExploreHref(projectId, event.eventId, from, to) : undefined;
+  const resourceHref =
+    event.kind === "resource" && event.resourceUrl
+      ? buildResourceExploreHref(projectId, event, from, to)
+      : undefined;
 
   return (
     <aside className="session-event-inspector" aria-label="事件检查器">
@@ -950,6 +989,14 @@ function EventInspector({
               </a>
             </Button>
           ) : null}
+          {resourceHref ? (
+            <Button asChild variant="outline" className="w-full">
+              <a href={resourceHref}>
+                在静态资源中查看
+                <ExternalLinkIcon data-icon="inline-end" />
+              </a>
+            </Button>
+          ) : null}
         </CardContent>
       </Card>
     </aside>
@@ -957,6 +1004,46 @@ function EventInspector({
 }
 
 function EventHighlight({ event }: { event: SessionTimelineEvent }) {
+  if (event.kind === "resource") {
+    const failed = event.resourceSuccess === false;
+    return (
+      <div className="grid gap-2">
+        <div className="session-inspector-kpis">
+          <div>
+            <span>状态</span>
+            <strong className={failed ? "text-error" : undefined}>
+              {event.resourceStatus || (failed ? "失败" : "—")}
+            </strong>
+          </div>
+          <div>
+            <span>耗时</span>
+            <strong>
+              {failed || event.durationMs === undefined
+                ? "—"
+                : `${Math.round(event.durationMs)} ms`}
+            </strong>
+          </div>
+          <div>
+            <span>传输大小</span>
+            <strong>
+              {event.resourceCacheHit
+                ? "缓存"
+                : event.transferSize
+                  ? formatResourceBytes(event.transferSize)
+                  : "—"}
+            </strong>
+          </div>
+        </div>
+        {failed ? (
+          <div className="alert alert-soft alert-error py-2 text-xs">
+            <span>
+              资源加载失败{event.resourceStatus ? `（HTTP ${event.resourceStatus}）` : ""}
+            </span>
+          </div>
+        ) : null}
+      </div>
+    );
+  }
   if (event.kind === "api") {
     const statusTone =
       event.apiFailure || (event.apiStatus ?? 0) >= 500
@@ -1235,13 +1322,14 @@ function countByVisibleKind(events: SessionTimelineEvent[]): Record<VisibleKind,
     custom: 0,
     error: 0,
     api: 0,
+    resource: 0,
     log: 0,
     performance: 0,
   };
   for (const event of events) {
     if (event.kind === "page_view" || event.kind === "navigation") counts.page += 1;
     // Resource loads count with performance until they get a filter of their own.
-    else if (event.kind === "web_vital" || event.kind === "resource") counts.performance += 1;
+    else if (event.kind === "web_vital") counts.performance += 1;
     else counts[event.kind] += 1;
   }
   return counts;
@@ -1251,6 +1339,7 @@ function eventTone(
   event: SessionTimelineEvent,
 ): "error" | "warning" | "info" | "primary" | "secondary" | "neutral" {
   if (event.kind === "error") return "error";
+  if (event.kind === "resource") return event.resourceSuccess === false ? "error" : "neutral";
   if (event.kind === "api") {
     if (event.apiFailure || (event.apiStatus ?? 0) >= 500) return "error";
     if ((event.apiStatus ?? 0) >= 400) return "warning";
@@ -1280,6 +1369,16 @@ function eventStatusBadge(
       label: event.handled === false ? "未捕获错误" : "错误",
       className: "badge-error",
     };
+  }
+  if (event.kind === "resource") {
+    if (event.resourceSuccess === false) {
+      return {
+        label: event.resourceStatus ? String(event.resourceStatus) : "加载失败",
+        className: "badge-error",
+      };
+    }
+    if (event.resourceCacheHit) return { label: "缓存", className: "badge-ghost" };
+    return undefined;
   }
   if (event.kind === "api") {
     if (event.apiFailure) return { label: event.apiFailure, className: "badge-error" };
@@ -1362,6 +1461,7 @@ function groupEvents(events: SessionTimelineEvent[]) {
 function eventIcon(kind: SessionEventKind) {
   if (kind === "error") return AlertCircleIcon;
   if (kind === "api") return ServerIcon;
+  if (kind === "resource") return FileCode2Icon;
   if (kind === "click") return MousePointerClickIcon;
   if (kind === "custom") return BracesIcon;
   if (kind === "web_vital") return GaugeIcon;
@@ -1394,6 +1494,7 @@ function eventKindLabel(kind: SessionEventKind) {
 }
 
 function eventLabel(event: SessionTimelineEvent) {
+  if (event.kind === "resource") return resourceTitle(event);
   if (event.kind === "api") return `${event.apiMethod || "请求"} ${event.apiUrl || event.title}`;
   if (event.kind === "log")
     return `${event.logLevel?.toUpperCase() || "LOG"} · ${event.logMessage || event.title}`;
@@ -1404,6 +1505,15 @@ function eventLabel(event: SessionTimelineEvent) {
 
 function eventDescription(event: SessionTimelineEvent, groupRoute: string) {
   if (event.kind === "error") return event.errorMessage || "前端错误";
+  if (event.kind === "resource") {
+    const parts = resourceURLParts(event.resourceUrl || event.title);
+    const size = event.resourceCacheHit
+      ? "缓存命中"
+      : event.transferSize
+        ? formatResourceBytes(event.transferSize)
+        : "";
+    return [parts.host, size].filter(Boolean).join(" · ");
+  }
   if (event.kind === "api") {
     return event.apiFailure || "";
   }
@@ -1447,6 +1557,22 @@ function inspectorFields(event: SessionTimelineEvent): InspectorFieldItem[] {
       repeatLabel(event.repeatCount)
         ? { label: "重复次数", value: repeatLabel(event.repeatCount)! }
         : undefined,
+    );
+  } else if (event.kind === "resource") {
+    items.push(
+      event.resourceUrl
+        ? { label: "完整地址", value: event.resourceUrl, mono: true, copyLabel: "资源地址" }
+        : undefined,
+      { label: "资源类型", value: resourceTypeLabel(event.resourceType ?? "other") },
+      {
+        label: "加载结果",
+        value:
+          event.resourceSuccess === false
+            ? `失败${event.resourceStatus ? ` · HTTP ${event.resourceStatus}` : ""}`
+            : event.resourceCacheHit
+              ? "成功 · 缓存命中"
+              : `成功${event.resourceStatus ? ` · HTTP ${event.resourceStatus}` : ""}`,
+      },
     );
   } else if (event.kind === "api") {
     items.push(
@@ -1505,6 +1631,22 @@ function inspectorMetaFields(event: SessionTimelineEvent): InspectorFieldItem[] 
       : undefined,
   ];
   return items.filter((item): item is InspectorFieldItem => Boolean(item));
+}
+
+function buildResourceExploreHref(
+  projectId: string,
+  event: SessionTimelineEvent,
+  from: Date,
+  to: Date,
+) {
+  const parameters = new URLSearchParams({
+    from: from.toISOString(),
+    to: to.toISOString(),
+    url: event.resourceUrl ?? "",
+    selectedType: event.resourceType ?? "other",
+    sample: event.resourceSuccess === false ? "failed" : "slow",
+  });
+  return `/projects/${encodeURIComponent(projectId)}/resources?${parameters}`;
 }
 
 function buildApiExploreHref(projectId: string, event: SessionTimelineEvent, from: Date, to: Date) {

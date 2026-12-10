@@ -124,3 +124,9 @@ it("hides the resource rate for a server that does not report one", () => {
   renderForm();
   expect(screen.queryByRole("slider", { name: "静态资源加载（成功）采样率" })).toBeNull();
 });
+
+it("warns about the effective resource rate, which the event rate caps", () => {
+  renderForm({ ...project, eventSampleRate: 0.1, resourceSampleRate: 0.5 });
+  expect(screen.queryByText(/ClickHouse 存储用量将显著增加/)).toBeNull();
+  expect(screen.getByText(/静态资源实际按\s*10% 采样/)).toBeTruthy();
+});

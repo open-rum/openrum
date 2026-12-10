@@ -61,6 +61,9 @@ export function SamplingForm({
       setResourceRate(savedProject.resourceSampleRate ?? DEFAULT_RESOURCE_SAMPLE_RATE);
     },
   });
+  // The SDK keeps successful loads at the resource rate capped by the event rate; the warning
+  // and the projection both read this effective rate.
+  const effectiveResourceRate = Math.min(resourceRate, eventRate);
   const impact = usage
     ? calculateSamplingImpact(usage, eventRate, apiRate, errorRate, resourceRate)
     : undefined;
@@ -114,10 +117,17 @@ export function SamplingForm({
               足以反映加载耗时与趋势；加载失败的资源按错误事件采样率上报（默认
               100%），不受此比例影响。
             </p>
-            {resourceRate > RESOURCE_SAMPLE_RATE_WARNING ? (
+            {resourceRate > eventRate ? (
+              <p className="mt-2 text-xs leading-5 text-base-content/70" data-resource-capped="">
+                页面、性能与自定义事件的保留比例为 {Math.round(eventRate * 100)}%，静态资源实际按{" "}
+                {Math.round(effectiveResourceRate * 100)}%
+                采样：被采样的会话才会上报成功加载的资源。
+              </p>
+            ) : null}
+            {effectiveResourceRate > RESOURCE_SAMPLE_RATE_WARNING ? (
               <Alert variant="warning" className="mt-3">
                 <AlertDescription>
-                  静态资源采样率高于 {Math.round(RESOURCE_SAMPLE_RATE_WARNING * 100)}%
+                  静态资源实际采样率高于 {Math.round(RESOURCE_SAMPLE_RATE_WARNING * 100)}%
                   时，接收的事件量与 ClickHouse 存储用量将显著增加。请确认用量与存储容量后再保存。
                 </AlertDescription>
               </Alert>

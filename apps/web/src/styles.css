@@ -5959,6 +5959,56 @@ dd.event-session {
 .api-charts .chart-card {
   height: 260px;
 }
+/* Three charts side by side need room; narrower screens take two, then one, so a chart
+   and the resource type list never clip. */
+@media (max-width: 1280px) {
+  .api-charts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 768px) {
+  .api-charts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.resource-types .chart-card__body {
+  overflow-y: auto;
+}
+/* A resource address: the file name, then its host and path in muted text. */
+.resource-url {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+.resource-url__name {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-1);
+}
+.resource-url__name code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.resource-url__copy {
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+tr:hover .resource-url__copy,
+.resource-url__copy:focus-visible {
+  opacity: 1;
+}
+.resource-url__host {
+  overflow: hidden;
+  color: var(--ds-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.resource-url__path {
+  margin-left: var(--space-1);
+  opacity: 0.8;
+}
 .method-badge {
   min-width: 50px;
   justify-content: center;

@@ -1,7 +1,8 @@
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { useQuery, type Query } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
-import { ArrowDownIcon, FileCode2Icon, SearchIcon } from "lucide-react";
+import { ArrowDownIcon, CopyIcon, FileCode2Icon, SearchIcon, XIcon } from "lucide-react";
+import { toast } from "sonner";
 import { AsyncError } from "@/components/ui/AsyncState";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -35,6 +36,7 @@ import {
 } from "@/components/ui/table";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { Project } from "@/lib/api/projects";
+import { countryLabel } from "@/features/filters/dimensionLabels";
 import {
   defaultResourceFilters,
   formatResourceBytes,
@@ -47,6 +49,8 @@ import {
   RESOURCE_PAGE_SIZE,
   resourceFailurePercent,
   resourceSamplingNote,
+  resourceURLParts,
+  effectiveResourceSampleRate,
   resourceSortLabels,
   resourceSorts,
   resourceTypeLabel,
@@ -56,6 +60,7 @@ import {
   type ResourceFilters,
   type ResourceOverview,
   type ResourceRow,
+  type ResourceSampleKind,
   type ResourceSort,
   type ResourceType,
 } from "@/lib/api/resources";
@@ -63,6 +68,7 @@ import { keepTimePreset } from "@/lib/filters/timeRange";
 import { useMinuteClock } from "@/lib/filters/useMinuteClock";
 import { useRouteProject } from "@/lib/projects/useRouteProject";
 import { resourceLatencyPlot, resourceLoadsPlot, type ResourceTrendRange } from "./plotData";
+import { CountryBreakdown } from "./CountryBreakdown";
 import { ResourceDetail } from "./ResourceDetail";
 
 export function ResourcesPage() {
@@ -101,7 +107,7 @@ function ProjectResources({ project }: { project: Project }) {
     filters.search,
   ];
   const overview = useQuery({
-    queryKey: ["resources-overview", ...scope],
+    queryKey: ["resources-overview", ...scope, filters.country],
     queryFn: ({ signal }) => getResourceOverview(filters, signal),
     placeholderData: sameProject(project.id),
   });
@@ -120,7 +126,11 @@ function ProjectResources({ project }: { project: Project }) {
   };
   // Any change to what is listed starts again at the first page.
   const refine = (patch: Partial<ResourceFilters>) =>
-    update({ page: 1, url: undefined, selectedType: undefined, ...patch });
+    update({ page: 1, url: undefined, selectedType: undefined, sample: undefined, ...patch });
+  // Opens a resource's drawer; `sample` is the tab its origin implies.
+  const open = (row: ResourceRow, sample?: ResourceSampleKind) =>
+    update({ url: row.url, selectedType: row.type as ResourceType, sample });
+  const effectiveRate = effectiveResourceSampleRate(project);
   const range: ResourceTrendRange | undefined = overview.data
     ? {
         from: overview.data.from,
@@ -192,6 +202,19 @@ function ProjectResources({ project }: { project: Project }) {
               value={filters.search ?? ""}
               onSubmit={(value) => refine({ search: value || undefined })}
             />
+            {filters.country ? (
+              <span className="badge badge-soft badge-primary gap-1" data-country-filter="">
+                地区：{countryLabel(filters.country)}
+                <button
+                  type="button"
+                  className="cursor-pointer"
+                  aria-label="清除地区筛选"
+                  onClick={() => refine({ country: undefined })}
+                >
+                  <XIcon className="size-3.5" aria-hidden="true" />
+                </button>
+              </span>
+            ) : null}
           </>
         }
         secondary={
@@ -237,7 +260,12 @@ function ProjectResources({ project }: { project: Project }) {
           <ResourceOverviewSection
             overview={overview.data}
             range={range}
-            onSelect={(row) => update({ url: row.url, selectedType: row.type as ResourceType })}
+            effectiveRate={effectiveRate}
+            country={filters.country}
+            onSelect={open}
+            onCountry={(country) =>
+              refine({ country: country === filters.country ? undefined : country })
+            }
           />
         ) : null}
         {list.error ? (
@@ -248,8 +276,14 @@ function ProjectResources({ project }: { project: Project }) {
             onRetry={() => void list.refetch()}
           />
         ) : null}
+        {list.data?.resources.length && filters.country ? (
+          <p className="text-sm text-base-content/70" data-country-note="">
+            资源列表与最慢、失败最多的资源按资源地址汇总，不随地区筛选；打开资源后，加载记录只显示
+            {countryLabel(filters.country)}。
+          </p>
+        ) : null}
         {list.data?.resources.length ? (
-          <section className="apis-table" aria-label="静态资源列表">
+          <section className="apis-table resources-table" aria-label="静态资源列表">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -260,6 +294,7 @@ function ProjectResources({ project }: { project: Project }) {
                   {sortableHead("p75Duration", "P75")}
                   {sortableHead("p95Duration", "P95")}
                   {sortableHead("avgTransferSize", "平均传输")}
+                  <TableHead className="apis-number">缓存命中率</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -269,19 +304,19 @@ function ProjectResources({ project }: { project: Project }) {
                     tabIndex={0}
                     className="cursor-pointer"
                     aria-label={`查看 ${row.url} 的加载记录`}
-                    onClick={() => update({ url: row.url, selectedType: row.type as ResourceType })}
+                    onClick={() => open(row)}
                     onKeyDown={(event) => {
                       if (event.target !== event.currentTarget) return;
                       if (event.key !== "Enter" && event.key !== " ") return;
                       event.preventDefault();
-                      update({ url: row.url, selectedType: row.type as ResourceType });
+                      open(row);
                     }}
                   >
                     <TableCell>
                       <Badge variant="outline">{resourceTypeLabel(row.type)}</Badge>
                     </TableCell>
                     <TableCell>
-                      <code>{row.url}</code>
+                      <ResourceURL url={row.url} host={row.host} />
                     </TableCell>
                     <TableCell className="apis-number">
                       {Math.round(row.estimated).toLocaleString()}
@@ -307,6 +342,12 @@ function ProjectResources({ project }: { project: Project }) {
                     <TableCell className="apis-number">
                       {formatResourceBytes(row.avgTransferBytes)}
                     </TableCell>
+                    <TableCell className="apis-number">
+                      {formatResourcePercent(
+                        row.cacheHitRate === null ? null : row.cacheHitRate * 100,
+                        1,
+                      )}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -314,7 +355,9 @@ function ProjectResources({ project }: { project: Project }) {
             <Pagination
               page={filters.page}
               total={list.data.total}
-              onChange={(page) => update({ page, url: undefined, selectedType: undefined })}
+              onChange={(page) =>
+                update({ page, url: undefined, selectedType: undefined, sample: undefined })
+              }
             />
           </section>
         ) : null}
@@ -359,10 +402,11 @@ function ProjectResources({ project }: { project: Project }) {
         ) : null}
         {filters.url && filters.selectedType ? (
           <ResourceDetail
+            key={`${filters.selectedType}:${filters.url}`}
             filters={filters}
             resource={{ url: filters.url, type: filters.selectedType }}
             row={selected}
-            onClose={() => update({ url: undefined, selectedType: undefined })}
+            onClose={() => update({ url: undefined, selectedType: undefined, sample: undefined })}
           />
         ) : null}
       </ConsolePageContent>
@@ -373,13 +417,21 @@ function ProjectResources({ project }: { project: Project }) {
 function ResourceOverviewSection({
   overview,
   range,
+  effectiveRate,
+  country,
   onSelect,
+  onCountry,
 }: {
   overview: ResourceOverview;
   range: ResourceTrendRange;
-  onSelect: (row: ResourceRow) => void;
+  /** The share of successful loads the SDK keeps, for the charts' explanations. */
+  effectiveRate: number;
+  country?: string;
+  onSelect: (row: ResourceRow, sample?: ResourceSampleKind) => void;
+  onCountry: (country: string) => void;
 }) {
   const { summary, trend } = overview;
+  const ratePercent = `${Math.round(effectiveRate * 1000) / 10}%`;
   const loads = useMemo(() => resourceLoadsPlot(trend, range), [trend, range]);
   const latency = useMemo(() => resourceLatencyPlot(trend, range), [trend, range]);
   return (
@@ -425,9 +477,13 @@ function ResourceOverviewSection({
               title="加载次数与失败率"
               info={
                 <>
-                  <p>成功加载按采样率折算为估算次数，失败率读右侧坐标轴。</p>
                   <p>
-                    加载失败的资源全部上报，不受采样率影响。
+                    成功加载按 {ratePercent}{" "}
+                    的有效采样率折算为估算次数，失败率（估算）读右侧坐标轴。
+                  </p>
+                  <p>
+                    加载失败的资源按错误采样率上报，与静态资源采样率无关。
+                    {country ? `当前仅含 ${countryLabel(country)}。` : ""}
                     {loads.edgeNote ? `${loads.edgeNote}。` : ""}
                   </p>
                 </>
@@ -440,7 +496,8 @@ function ResourceOverviewSection({
               title="加载耗时"
               info={
                 <p>
-                  成功加载的 P75 与 P95 耗时，各时间桶独立计算分位数。
+                  按 {ratePercent} 有效采样率采集的成功加载的 P75 与 P95
+                  耗时，各时间桶独立计算分位数。
                   {latency.edgeNote ? `${latency.edgeNote}。` : ""}
                 </p>
               }
@@ -449,6 +506,11 @@ function ResourceOverviewSection({
             </ChartCard>
             <TypeBreakdown overview={overview} />
           </div>
+          <CountryBreakdown
+            countries={overview.countries}
+            selected={country}
+            onSelect={onCountry}
+          />
           <div className="grid gap-4 lg:grid-cols-2">
             <TopList
               title="最慢的资源"
@@ -456,7 +518,7 @@ function ResourceOverviewSection({
               rows={overview.topSlow}
               value={(row) => formatResourceDuration(row.p95)}
               empty="暂无样本充足的资源。"
-              onSelect={onSelect}
+              onSelect={(row) => onSelect(row, "slow")}
             />
             <TopList
               title="失败最多的资源"
@@ -464,7 +526,7 @@ function ResourceOverviewSection({
               rows={overview.topFailing}
               value={(row) => `${row.failures.toLocaleString()} 次`}
               empty="这段时间没有资源加载失败。"
-              onSelect={onSelect}
+              onSelect={(row) => onSelect(row, "failed")}
             />
           </div>
         </>
@@ -479,6 +541,7 @@ function TypeBreakdown({ overview }: { overview: ResourceOverview }) {
     <ChartCard
       id="resource-types-title"
       title="资源类型"
+      className="resource-types"
       info={<p>各类型的估算加载次数占比与失败率。</p>}
     >
       <ul className="grid gap-3 text-sm">
@@ -533,7 +596,8 @@ function TopList({
                   title={row.url}
                   onClick={() => onSelect(row)}
                 >
-                  {row.url}
+                  {resourceURLParts(row.url).name}
+                  <span className="ml-2 text-base-content/60">{row.host}</span>
                 </button>
                 <span className="text-sm font-semibold tabular-nums">{value(row)}</span>
               </li>
@@ -544,6 +608,39 @@ function TopList({
         )}
       </div>
     </section>
+  );
+}
+
+/**
+ * A resource's address in two lines: the file name first, the host (first party or CDN)
+ * underneath. The full URL is the tooltip and can be copied.
+ */
+function ResourceURL({ url, host }: { url: string; host: string }) {
+  const parts = resourceURLParts(url);
+  return (
+    <span className="resource-url" title={url}>
+      <span className="resource-url__name">
+        <code>{parts.name}</code>
+        <button
+          type="button"
+          className="resource-url__copy btn btn-ghost btn-xs btn-square"
+          aria-label="复制资源地址"
+          onClick={(event) => {
+            event.stopPropagation();
+            void navigator.clipboard?.writeText(url).then(
+              () => toast.success("已复制资源地址"),
+              () => toast.error("复制失败"),
+            );
+          }}
+        >
+          <CopyIcon className="size-3.5" aria-hidden="true" />
+        </button>
+      </span>
+      <small className="resource-url__host">
+        {host || parts.host}
+        {parts.path !== "/" ? <span className="resource-url__path">{parts.path}</span> : null}
+      </small>
+    </span>
   );
 }
 

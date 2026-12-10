@@ -40,6 +40,7 @@ const resourceRow = z.object({
   ...stats,
 });
 const summary = z.object({ ...stats, resources: count });
+const countryStats = z.object({ country: z.string(), ...stats });
 const trendPoint = z.object({
   bucket: isoTime,
   loads: count,
@@ -57,8 +58,11 @@ export const resourceOverviewSchema = z.object({
   summary,
   trend: z.array(trendPoint),
   types: z.array(z.object({ type: z.string(), ...stats })),
+  // Older responses of this branch had no country breakdown.
+  countries: z.array(countryStats).default([]),
   topSlow: z.array(resourceRow),
   topFailing: z.array(resourceRow),
+  country: z.string().optional(),
 });
 export const resourceListSchema = z.object({
   resources: z.array(resourceRow),
@@ -93,6 +97,8 @@ export const resourceSamplesSchema = z.object({
     }),
   ),
   truncated: z.boolean(),
+  summary: resourceRow.nullable().default(null),
+  countries: z.array(countryStats).default([]),
 });
 
 export type ResourceOverview = z.infer<typeof resourceOverviewSchema>;
@@ -102,6 +108,7 @@ export type ResourceSummary = z.infer<typeof summary>;
 export type ResourceTrendPoint = z.infer<typeof trendPoint>;
 export type ResourceSamples = z.infer<typeof resourceSamplesSchema>;
 export type ResourceSample = ResourceSamples["samples"][number];
+export type ResourceCountry = z.infer<typeof countryStats>;
 
 export const resourceSorts = [
   "loads",
@@ -149,7 +156,16 @@ export type ResourceFilters = {
   /** With type, selects the resource whose loads the drawer lists. */
   url?: string;
   selectedType?: ResourceType;
+  /** The drawer's first tab, chosen by where the resource was opened from. */
+  sample?: ResourceSampleKind;
+  /**
+   * ISO 3166 alpha-2 code. Narrows the summary, trends and types and the drawer's loads; the
+   * per-URL lists stay global because the country rollup keeps no URL.
+   */
+  country?: string;
 };
+
+const sampleKinds: readonly ResourceSampleKind[] = ["failed", "slow", "recent"];
 
 export function defaultResourceFilters(
   projectId: string,
@@ -172,7 +188,44 @@ export function defaultResourceFilters(
     page: Number.isSafeInteger(page) && page > 0 ? Math.min(page, RESOURCE_MAX_PAGE) : 1,
     url: clean(search.get("url")),
     selectedType: resourceTypes.find((value) => value === search.get("selectedType")),
+    sample: sampleKinds.find((value) => value === search.get("sample")),
+    country: countryCode(search.get("country")),
   };
+}
+
+function countryCode(value: string | null) {
+  const code = value?.trim().toUpperCase();
+  return code && /^[A-Z]{2}$/.test(code) ? code : undefined;
+}
+
+/**
+ * The tab a resource's drawer opens on. A row from the slowest list opens its slowest loads,
+ * one from the failing list its failures; anything else opens failures only when there are
+ * some, so a healthy resource never lands on an empty tab.
+ */
+export function initialSampleKind(
+  requested: ResourceSampleKind | undefined,
+  stats: { failures: number } | undefined,
+): ResourceSampleKind {
+  if (requested) return requested;
+  if (!stats) return "recent";
+  return stats.failures > 0 ? "failed" : "slow";
+}
+
+/** A resource URL split for display: the file name (or last path part) and the path before it. */
+export function resourceURLParts(url: string): { name: string; path: string; host: string } {
+  try {
+    const parsed = new URL(url);
+    const segments = parsed.pathname.split("/").filter(Boolean);
+    const name = segments.at(-1) ?? "/";
+    return {
+      name,
+      path: segments.length > 1 ? `/${segments.slice(0, -1).join("/")}/` : "/",
+      host: parsed.host,
+    };
+  } catch {
+    return { name: url, path: "", host: "" };
+  }
 }
 
 /** The page's URL parameters. Paging and the selected resource stay in the address bar. */
@@ -190,6 +243,8 @@ export function serializeResourceFilters(filters: ResourceFilters) {
     ["search", filters.search],
     ["url", filters.url],
     ["selectedType", filters.selectedType],
+    ["sample", filters.url ? filters.sample : undefined],
+    ["country", filters.country],
   ] as const)
     if (value) parameters.set(key, value);
   return parameters;
@@ -203,6 +258,7 @@ function queryParameters(filters: ResourceFilters) {
   if (filters.environment) parameters.set("environment", filters.environment);
   if (filters.type) parameters.set("resourceType", filters.type);
   if (filters.search) parameters.set("search", filters.search);
+  if (filters.country) parameters.set("country", filters.country);
   return parameters;
 }
 
@@ -217,7 +273,8 @@ export function getResourceOverview(filters: ResourceFilters, signal?: AbortSign
 }
 
 export function getResources(filters: ResourceFilters, signal?: AbortSignal) {
-  const parameters = queryParameters(filters);
+  // The list is per URL, which the country rollup does not keep: it stays global.
+  const parameters = queryParameters({ ...filters, country: undefined });
   parameters.set("sort", filters.sort);
   parameters.set("limit", String(RESOURCE_PAGE_SIZE));
   parameters.set("offset", String((filters.page - 1) * RESOURCE_PAGE_SIZE));
@@ -262,6 +319,17 @@ export function formatResourceBytes(value: number | null) {
   return `${Math.round(value)} B`;
 }
 
+/** The share of successful loads the SDK keeps: the resource rate, capped by the event rate. */
+export function effectiveResourceSampleRate(project: {
+  resourceSampleRate?: number;
+  eventSampleRate: number;
+}) {
+  return Math.min(
+    project.resourceSampleRate ?? DEFAULT_RESOURCE_SAMPLE_RATE,
+    project.eventSampleRate,
+  );
+}
+
 /**
  * The sampling sentence shown above the page. The SDK keeps successful loads at
  * min(resourceSampleRate, eventSampleRate) and failures at the error rate, so
@@ -274,7 +342,7 @@ export function resourceSamplingNote(project: {
 }) {
   const percent = (rate: number) => `${Math.round(rate * 1000) / 10}%`;
   const configured = project.resourceSampleRate ?? DEFAULT_RESOURCE_SAMPLE_RATE;
-  const effective = Math.min(configured, project.eventSampleRate);
+  const effective = effectiveResourceSampleRate(project);
   const success =
     effective < configured
       ? `当前成功加载的静态资源实际按 ${percent(effective)} 采样（配置为 ${percent(configured)}，受页面事件采样率 ${percent(project.eventSampleRate)} 限制）`
