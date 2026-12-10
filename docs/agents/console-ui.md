@@ -22,11 +22,18 @@ skill) and read the guides for the components you use before writing Console mar
   Tailwind palette colour (`text-slate-*`, `text-white`): it becomes unreadable in some
   themes. The exceptions are brand marks that must not change (Google's G, the
   `--ds-channel-*` notification tiles).
-- **Surfaces.** The page is `base-200`; the sidebar and the top status bar share `base-100`
-  and the same border, framing the page as one L. Cards, panels, menus and dialogs are `base-100` with a
-  `base-300` border. daisyUI draws `card-border` in `base-200`, so `styles/daisy.css`
-  overrides `card-border` and `card-dash` to `base-300` with `@utility`. Cards are flat; only
-  menus, popovers and dialogs keep a shadow.
+- **Surfaces** (Plan A, user decision 2026-12-10: chrome recedes, content leads). Back to
+  front: the sidebar is `base-200` (`--ds-sidebar`); the page canvas is `base-200` 55% mixed
+  into `base-100` (`--ds-canvas`), and the top status bar is that canvas at 90% over a 12px
+  blur, so it reads as part of the page rather than a frame; cards, panels, menus and dialogs
+  are `base-100`, the brightest layer. Sidebar items step resting → hover
+  (`--ds-sidebar-hover`, 6% `base-content` over `base-200`) → active (`--ds-sidebar-accent`,
+  `base-100` with an inset hairline; dark themes add 9% `base-content` because a dark
+  `base-100` can sit within a few percent of `base-200`). Table headers and row hover inside
+  cards use `base-200` 65% into `base-100`. Borders (`--ds-border`, `--line`) are `base-300`
+  at 75%; inputs keep the full `base-300`. daisyUI draws `card-border` in `base-200`, so
+  `styles/daisy.css` points `card-border` and `card-dash` at `--ds-border` with `@utility`.
+  Cards are flat; only menus, popovers and dialogs keep a shadow.
 - **Text contrast.** Secondary text is `base-content` at 85%, muted text at 72%
   (`text-base-content/70` in markup). Do not go lower for readable copy.
 - **Semantic text stays readable.** A semantic colour is a fill colour; as text on a white
