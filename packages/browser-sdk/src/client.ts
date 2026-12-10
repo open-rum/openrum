@@ -18,7 +18,6 @@ import {
   normalizeSamplingOptions,
   sampleRateFor,
   sessionSampled,
-  shouldSample,
   type EventPriority,
   type SamplingOptions,
 } from "./sampling.ts";
@@ -53,6 +52,14 @@ export interface ClientOptions {
   eventSampleRate?: number;
   apiSampleRate?: number;
   errorSampleRate?: number;
+  /**
+   * Share of Sessions whose successful static resource loads (scripts,
+   * stylesheets, images, fonts) are reported. Defaults to 0.1; failed loads are
+   * always reported. Remote configuration overrides it.
+   */
+  resourceSampleRate?: number;
+  /** Report static resource loads and failures. Defaults to true. */
+  captureResources?: boolean;
   /**
    * Repeats of one error (same type, message and first stack frame) within this
    * many milliseconds are sent as one count. Defaults to 10 000; 0 turns it off.
@@ -176,6 +183,8 @@ export class OpenRUMClient {
   #fractionOf = "";
   #fraction = 0;
   #onRoute?: () => void;
+  #onFields?: () => void;
+  #onResourceError?: (target: EventTarget | null) => void;
   #filters: CompiledFilters | undefined;
   #capture: CompiledCapture | undefined;
   readonly #teardowns: Array<() => void> = [];
@@ -424,7 +433,14 @@ export class OpenRUMClient {
           this.#fractionOf = resolved.session_id;
           this.#fraction = deterministicFraction(resolved.session_id);
         }
-        if (!shouldSample(this.#fraction, complete.type, this.#sampling)) {
+        // A failed resource load is always kept, so the failure rate holds at
+        // any resourceSampleRate. An ingest that predates resource events
+        // would reject the whole batch.
+        const rate =
+          complete.type === "resource" && !complete.resource.success
+            ? 1
+            : sampleRateFor(complete.type, this.#sampling);
+        if (this.#fraction >= rate || (complete.type === "resource" && !this.acceptsResources())) {
           this.#diagnostics.droppedEvents += 1;
           return;
         }
@@ -440,7 +456,7 @@ export class OpenRUMClient {
         }
         complete = {
           ...complete,
-          sample_rate: sampleRateFor(complete.type, this.#sampling),
+          sample_rate: rate,
           ...(key &&
           this.#eventFields.has("session_sampled") &&
           !sessionSampled(this.#fraction, this.#sampling)
@@ -568,7 +584,28 @@ export class OpenRUMClient {
     runSafely(this.#diagnostics, undefined, () => {
       this.#errors.options = normalizeErrorLimits(limits, this.#localLimits);
       this.#eventFields = new Set(eventFields);
+      this.#onFields?.();
     });
+  }
+
+  /** True once the ingest lists the `resource` event type in its configuration. */
+  acceptsResources(): boolean {
+    return this.#eventFields.has("resource");
+  }
+
+  /** Lets the resource integration hear when the accepted event fields change. One listener. */
+  onEventFields(listener: (() => void) | undefined): void {
+    this.#onFields = listener;
+  }
+
+  /** Lets the resource integration hear about failed element loads. One listener. */
+  onResourceError(listener: ((target: EventTarget | null) => void) | undefined): void {
+    this.#onResourceError = listener;
+  }
+
+  /** Called by the error integration for a script, stylesheet or image that failed to load. */
+  resourceError(target: EventTarget | null): void {
+    runSafely(this.#diagnostics, undefined, () => this.#onResourceError?.(target));
   }
 
   /** Sends the pending repeat counts now. Called when the page is hidden. */

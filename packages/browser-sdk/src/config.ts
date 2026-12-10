@@ -23,7 +23,7 @@ export interface ConfigRuntime {
   clearTimeout?: typeof globalThis.clearTimeout;
 }
 
-export interface RemoteSDKConfig extends SamplingOptions {
+export interface RemoteSDKConfig extends Omit<SamplingOptions, "resourceSampleRate"> {
   version: number;
   effectiveAt: string;
   expiresAt: string;
@@ -44,6 +44,8 @@ export interface RemoteSDKConfig extends SamplingOptions {
   /** Overrides the init option when present; invalid values are ignored. */
   errorDedupeWindowMs?: number;
   maxErrorsPerMinute?: number;
+  /** Absent from older servers: the init option or the SDK default (0.1) applies. */
+  resourceSampleRate?: number;
   /**
    * Optional event fields this ingest accepts, such as `repeat_count` and
    * `session_sampled`. The SDK sends none an older server would reject.
@@ -98,6 +100,10 @@ export function startRemoteConfig(
       apiSampleRate: cap === undefined ? config.apiSampleRate : Math.min(config.apiSampleRate, cap),
       errorSampleRate:
         cap === undefined ? config.errorSampleRate : Math.min(config.errorSampleRate, cap),
+      // Capped by the event rate (and so by an emergency) when sampled.
+      ...(validRate(config.resourceSampleRate)
+        ? { resourceSampleRate: config.resourceSampleRate }
+        : {}),
     });
     target.updateFilters(config.filters);
     target.updateCapture(config.apiCapture);
