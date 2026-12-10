@@ -42,14 +42,14 @@ describe("ThemeProvider", () => {
     delete document.documentElement.dataset.theme;
   });
 
-  it("starts on light and ignores a dark operating system", () => {
-    expect(renderWith(null, true)).toBe("light/light/light");
-    expect(document.documentElement.dataset.theme).toBe("light");
+  it("starts on Amber Light and ignores a dark operating system", () => {
+    expect(renderWith(null, true)).toBe("amber-light/amber-light/light");
+    expect(document.documentElement.dataset.theme).toBe("amber-light");
     expect(document.documentElement.classList.contains("dark")).toBe(false);
   });
 
-  it("reads the retired system setting as light", () => {
-    expect(renderWith("system", true)).toBe("light/light/light");
+  it("reads the retired system setting as the default", () => {
+    expect(renderWith("system", true)).toBe("amber-light/amber-light/light");
   });
 
   it("restores the brand light and dark themes with matching color-scheme", () => {
@@ -60,6 +60,11 @@ describe("ThemeProvider", () => {
       ["coral-dark", "dark"],
       ["lime-light", "light"],
       ["lime-dark", "dark"],
+      ["vercel-light", "light"],
+      ["vercel-dark", "dark"],
+      // daisyUI's own light and dark keep their ids, so a stored choice still loads.
+      ["light", "light"],
+      ["dark", "dark"],
     ];
     for (const [name, mode] of cases) {
       cleanup();
@@ -79,7 +84,7 @@ describe("ThemeProvider", () => {
     expect(renderWith("nord")).toBe("nord/nord/light");
     cleanup();
     window.localStorage.clear();
-    expect(renderWith("citrus")).toBe("light/light/light");
+    expect(renderWith("citrus")).toBe("amber-light/amber-light/light");
   });
 
   it("no longer writes the retired palette and density attributes", () => {
@@ -104,11 +109,11 @@ describe("ThemeProvider", () => {
 
     act(() => api!.removeCustomTheme(added.id));
     expect(api!.customThemes).toEqual([]);
-    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(document.documentElement.dataset.theme).toBe("amber-light");
   });
 
-  it("falls back to light when the stored custom theme is gone", () => {
-    expect(renderWith("custom-deadbeef")).toBe("light/light/light");
+  it("falls back to the default when the stored custom theme is gone", () => {
+    expect(renderWith("custom-deadbeef")).toBe("amber-light/amber-light/light");
   });
 
   it("tries out a random theme without saving it, then keeps it on add", () => {

@@ -21,7 +21,7 @@ track with a sliding thumb, `Checkbox` and `Switch` are `checkbox` and `toggle`,
 
 ## Themes
 
-- `ThemeProvider` stores any daisyUI theme (default `light`) under `openrum-theme` and writes
+- `ThemeProvider` stores any daisyUI theme (default `amber-light`) under `openrum-theme` and writes
   `<html data-theme>`; dark themes also set `.dark`.
 - `styles/daisy.css` points the older `--ds-*` and shadcn variables at the active theme so
   page CSS and charts follow it. New code uses daisyUI classes rather than those aliases.

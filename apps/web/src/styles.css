@@ -13,7 +13,7 @@
 /* Console brand themes paired as light and dark native daisyUI themes. */
 @plugin "daisyui/theme" {
   name: "amber-light";
-  default: false;
+  default: true;
   prefersdark: false;
   color-scheme: light;
 
@@ -226,6 +226,83 @@
   --radius-selector: 1rem;
   --radius-field: 2rem;
   --radius-box: 0.75rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+/* Vercel (Geist) themes: white or obsidian surfaces, hairline borders, black or white
+   primary and Geist blue. Light mode darkens Geist's success and error fills so their
+   white text keeps 4.5:1. */
+@plugin "daisyui/theme" {
+  name: "vercel-light";
+  default: false;
+  prefersdark: false;
+  color-scheme: light;
+
+  --color-base-100: #ffffff;
+  --color-base-200: #fafafa;
+  --color-base-300: #eaeaea;
+  --color-base-content: #171717;
+  --color-primary: #171717;
+  --color-primary-content: #ffffff;
+  --color-secondary: #0070f3;
+  --color-secondary-content: #ffffff;
+  --color-accent: #7928ca;
+  --color-accent-content: #ffffff;
+  --color-neutral: #171717;
+  --color-neutral-content: #fafafa;
+  --color-info: #0070f3;
+  --color-info-content: #ffffff;
+  --color-success: #15803d;
+  --color-success-content: #ffffff;
+  --color-warning: #f5a623;
+  --color-warning-content: #171717;
+  --color-error: #d93036;
+  --color-error-content: #ffffff;
+
+  --radius-selector: 0.5rem;
+  --radius-field: 0.5rem;
+  --radius-box: 0.5rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+@plugin "daisyui/theme" {
+  name: "vercel-dark";
+  default: false;
+  prefersdark: false;
+  color-scheme: dark;
+
+  --color-base-100: #0a0a0a;
+  --color-base-200: #000000;
+  --color-base-300: #262626;
+  --color-base-content: #ededed;
+  --color-primary: #ededed;
+  --color-primary-content: #0a0a0a;
+  --color-secondary: #3291ff;
+  --color-secondary-content: #0a0a0a;
+  --color-accent: #bf7af0;
+  --color-accent-content: #0a0a0a;
+  --color-neutral: #1f1f1f;
+  --color-neutral-content: #ededed;
+  --color-info: #3291ff;
+  --color-info-content: #0a0a0a;
+  --color-success: #46a758;
+  --color-success-content: #0a0a0a;
+  --color-warning: #f5a623;
+  --color-warning-content: #0a0a0a;
+  --color-error: #e5484d;
+  --color-error-content: #0a0a0a;
+
+  --radius-selector: 0.5rem;
+  --radius-field: 0.5rem;
+  --radius-box: 0.5rem;
   --size-selector: 0.25rem;
   --size-field: 0.25rem;
   --border: 1px;

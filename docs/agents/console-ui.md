@@ -110,11 +110,16 @@ skill) and read the guides for the components you use before writing Console mar
 ## Themes
 
 - `@plugin "daisyui" { themes: all; }` in `src/styles.css` enables every built-in theme.
-- `ThemeProvider` stores `openrum-theme`: any daisyUI theme name, `light` by default. The
-  Console does not follow the operating system's appearance (user decision, 2026-11-05); a
-  stored `system` from before reads as `light`. It writes `<html data-theme>`, toggles `.dark` for the dark themes
+- `ThemeProvider` stores `openrum-theme`: any daisyUI theme name, `amber-light` by default
+  (`DEFAULT_DAISY_THEME`, user decision 2026-12-10; `styles.css` marks it `default: true`).
+  The Console does not follow the operating system's appearance (user decision, 2026-11-05); a
+  stored `system` from before reads as the default. It writes `<html data-theme>`, toggles `.dark` for the dark themes
   listed in `DARK_DAISY_THEMES`, and `index.html` repeats this before first paint; keep the
   two lists in step.
+- Menu order (user decision, 2026-12-10): Amber, Coral and Vercel Light/Dark first, then
+  daisyUI's `light` and `dark` labelled "DaisyUI Light" and "DaisyUI Dark" (their ids stay, so
+  stored choices load), then Lime and daisyUI's other themes. The Vercel pair follows Geist;
+  its light success and error fills are darkened so white text keeps 4.5:1.
 - The theme switch is `ThemeController`, top-right in the app status bar and on the
   authentication pages: daisyUI's four-dot swatch icon and a menu of every theme.
   The account menu has no theme buttons (user request, 2026-12-09).

@@ -27,8 +27,8 @@ describe("ThemeController", () => {
         <ThemeController />
       </ThemeProvider>,
     );
-    expect(screen.getByRole("button", { name: "切换主题，当前为 light" })).toBeTruthy();
-    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(screen.getByRole("button", { name: "切换主题，当前为 Amber Light" })).toBeTruthy();
+    expect(document.documentElement.dataset.theme).toBe("amber-light");
 
     await user.click(screen.getByRole("button", { name: "Amber Dark", hidden: true }));
     expect(document.documentElement.dataset.theme).toBe("amber-dark");
@@ -66,8 +66,48 @@ describe("ThemeController", () => {
 
     expect(screen.queryByRole("button", { name: "跟随系统", hidden: true })).toBeNull();
 
-    await user.click(screen.getByRole("button", { name: "light", hidden: true }));
+    await user.click(screen.getByRole("button", { name: "DaisyUI Light", hidden: true }));
     expect(document.documentElement.dataset.theme).toBe("light");
     expect(window.localStorage.getItem("openrum-theme")).toBe("light");
+    expect(screen.getByRole("button", { name: "切换主题，当前为 DaisyUI Light" })).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "DaisyUI Dark", hidden: true }));
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+
+    await user.click(screen.getByRole("button", { name: "Vercel Dark", hidden: true }));
+    expect(document.documentElement.dataset.theme).toBe("vercel-dark");
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+    expect(window.localStorage.getItem("openrum-theme")).toBe("vercel-dark");
+
+    await user.click(screen.getByRole("button", { name: "Vercel Light", hidden: true }));
+    expect(document.documentElement.dataset.theme).toBe("vercel-light");
+    expect(document.documentElement.classList.contains("dark")).toBe(false);
+  });
+
+  it("lists the default pair first and daisyUI's light and dark after the sixth theme", async () => {
+    const user = userEvent.setup();
+    render(
+      <ThemeProvider>
+        <ThemeController />
+      </ThemeProvider>,
+    );
+    await user.click(screen.getByRole("button", { name: "切换主题，当前为 Amber Light" }));
+    const names = screen
+      .getAllByRole("button", { hidden: true })
+      .filter((button) => button.hasAttribute("aria-pressed"))
+      .map((button) => button.textContent);
+    expect(names.slice(0, 10)).toEqual([
+      "Amber Light",
+      "Amber Dark",
+      "Coral Light",
+      "Coral Dark",
+      "Vercel Light",
+      "Vercel Dark",
+      "DaisyUI Light",
+      "DaisyUI Dark",
+      "Lime Light",
+      "Lime Dark",
+    ]);
   });
 });

@@ -349,7 +349,7 @@ When implementing from a selected generated mock, treat that image as the source
   controls are 40px high and table rows are at least 44px. Compact variants are
   opt-in for secondary inline actions, toolbars, and icon rails; never use them
   for a page's primary form or main action without a documented reason.
-- Themes are daisyUI's: `ThemeProvider` stores any built-in theme (default `light`; there is no follow-the-system option, user decision 2026-11-05), writes
+- Themes are daisyUI's: `ThemeProvider` stores any built-in theme (default `amber-light`, user decision 2026-12-10; there is no follow-the-system option, user decision 2026-11-05), writes
   `<html data-theme>`, and `index.html` applies it before first paint. Custom themes (user
   request, 2026-11-09) are random daisyUI-generator themes: 随机 always previews, a hold
   saves the preview as a new theme; see `docs/agents/console-ui.md`. The theme switch
