@@ -1,11 +1,13 @@
 import { environmentLabel } from "@/lib/projects/environments";
-import type {
-  AlertComparator,
-  AlertMetric,
-  AlertRule,
-  AlertRuleInput,
-  DeliveryState,
+import {
+  isResourceAlertMetric,
+  type AlertComparator,
+  type AlertMetric,
+  type AlertRule,
+  type AlertRuleInput,
+  type DeliveryState,
 } from "@/lib/api/alerts";
+import { resourceTypeLabels, resourceTypes, type ResourceType } from "@/lib/api/resources";
 
 export type MetricDefinition = {
   label: string;
@@ -44,7 +46,73 @@ export const metricDefinitions: Record<AlertMetric, MetricDefinition> = {
     unitLabel: "ms",
     step: 100,
   },
+  resource_failure_rate: {
+    label: "静态资源失败率",
+    description:
+      "加载失败的 JS、CSS、图片、字体等静态资源占全部加载的百分比，成功加载按资源采样率还原",
+    unit: "percent",
+    unitLabel: "%",
+    step: 0.1,
+  },
+  resource_p95: {
+    label: "静态资源加载耗时 P95",
+    description: "成功加载的静态资源耗时的 P95，单位毫秒",
+    unit: "ms",
+    unitLabel: "ms",
+    step: 100,
+  },
 };
+
+/** Mirrors MinimumResourceAlertSamples in internal/metadata/alerts.go. */
+export const MINIMUM_RESOURCE_ALERT_SAMPLES = 20;
+
+/** The threshold a rule starts from when its metric is picked. */
+const defaultThresholds: Record<AlertMetric, number> = {
+  error_count: 10,
+  error_rate: 2,
+  api_failure_rate: 5,
+  lcp_p75: 2500,
+  resource_failure_rate: 5,
+  resource_p95: 3000,
+};
+
+/**
+ * Switches a draft to another metric with that metric's default threshold. Resource
+ * filters only apply to static resource metrics, so another metric drops them.
+ */
+export function withMetric(input: AlertRuleInput, metric: AlertMetric): AlertRuleInput {
+  const resource = isResourceAlertMetric(metric);
+  return {
+    ...input,
+    metric,
+    threshold: defaultThresholds[metric],
+    resourceType: resource ? input.resourceType : "",
+    resourceHost: resource ? input.resourceHost : "",
+  };
+}
+
+/** A host as the rollup keeps it: trimmed and lowercased, with any port. */
+export function normalizeResourceHost(host: string) {
+  return host.trim().toLowerCase();
+}
+
+/** "JS · cdn.example.com" for a static resource rule's filters, or "". */
+export function resourceFilterText(
+  rule: Pick<AlertRule, "metric" | "resourceType" | "resourceHost">,
+) {
+  if (!isResourceAlertMetric(rule.metric)) return "";
+  const type = resourceTypes.find((value) => value === rule.resourceType);
+  return [type ? resourceTypeLabels[type] : rule.resourceType, rule.resourceHost]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** The metric's label with a static resource rule's filters, as notifications show it. */
+export function metricText(rule: Pick<AlertRule, "metric" | "resourceType" | "resourceHost">) {
+  const filters = resourceFilterText(rule);
+  const label = metricDefinitions[rule.metric].label;
+  return filters ? `${label}（${filters}）` : label;
+}
 
 export const windowOptions = [5, 10, 15, 30, 60] as const;
 export const cooldownOptions = [5, 15, 30, 60, 120, 360, 1440] as const;
@@ -68,10 +136,12 @@ export function formatDuration(minutes: number) {
 
 /** "错误率 ≥ 2% · 5 分钟固定窗口" */
 export function conditionText(
-  rule: Pick<AlertRule, "metric" | "comparator" | "threshold" | "windowMinutes">,
+  rule: Pick<
+    AlertRule,
+    "metric" | "comparator" | "threshold" | "windowMinutes" | "resourceType" | "resourceHost"
+  >,
 ) {
-  const definition = metricDefinitions[rule.metric];
-  return `${definition.label} ${comparatorLabels[rule.comparator]} ${formatMetricValue(rule.metric, rule.threshold)} · ${formatDuration(rule.windowMinutes)}固定窗口`;
+  return `${metricText(rule)} ${comparatorLabels[rule.comparator]} ${formatMetricValue(rule.metric, rule.threshold)} · ${formatDuration(rule.windowMinutes)}固定窗口`;
 }
 
 /** The editor's live sentence, based on the last completed fixed window. */
@@ -80,9 +150,8 @@ export function ruleSummary(
   channelNames: string[],
   unavailableChannels = false,
 ) {
-  const definition = metricDefinitions[input.metric];
   const scope = input.environment ? `${environmentLabel(input.environment)}环境` : "所有环境合并";
-  const condition = `${definition.label} ${comparatorLabels[input.comparator]} ${formatMetricValue(input.metric, input.threshold)}`;
+  const condition = `${metricText({ ...input, resourceHost: normalizeResourceHost(input.resourceHost) })} ${comparatorLabels[input.comparator]} ${formatMetricValue(input.metric, input.threshold)}`;
   const target = channelNames.length
     ? `通知 ${channelNames.join("、")}`
     : unavailableChannels
@@ -91,7 +160,10 @@ export function ruleSummary(
   const cooldown = channelNames.length
     ? `通知成功后，${formatDuration(input.cooldownMinutes)}内不重复通知。`
     : "";
-  return `当${scope}最近完成的 ${formatDuration(input.windowMinutes)}固定窗口内，${condition}时，${target}。${cooldown}`;
+  const samples = isResourceAlertMetric(input.metric)
+    ? `窗口内加载样本少于 ${MINIMUM_RESOURCE_ALERT_SAMPLES} 次时不触发。`
+    : "";
+  return `当${scope}最近完成的 ${formatDuration(input.windowMinutes)}固定窗口内，${condition}时，${target}。${cooldown}${samples}`;
 }
 
 /** Mirrors validAlertRule in internal/metadata/alerts.go. Returns field → message. */
@@ -102,14 +174,24 @@ export function validateRule(input: AlertRuleInput): Partial<Record<keyof AlertR
   else if (new TextEncoder().encode(name).length > 120) errors.name = "名称过长。";
   if (!Number.isFinite(input.threshold) || input.threshold < 0 || input.threshold >= 1e12)
     errors.threshold = "阈值需为不小于 0 的数字。";
-  else if (input.metric === "api_failure_rate" && input.threshold > 100)
-    errors.threshold = "API 失败率不会超过 100%。";
+  else if (
+    (input.metric === "api_failure_rate" || input.metric === "resource_failure_rate") &&
+    input.threshold > 100
+  )
+    errors.threshold = `${metricDefinitions[input.metric].label}不会超过 100%。`;
   if (!(windowOptions as readonly number[]).includes(input.windowMinutes))
     errors.windowMinutes = "请选择统计窗口。";
   if (input.cooldownMinutes < 5 || input.cooldownMinutes > 1440)
     errors.cooldownMinutes = "冷却时间需在 5 分钟到 1 天之间。";
   if (input.environment && !/^[a-z][a-z0-9_-]{0,63}$/.test(input.environment))
     errors.environment = "环境名称不合法。";
+  const host = normalizeResourceHost(input.resourceHost);
+  if (!isResourceAlertMetric(input.metric) && (input.resourceType || host))
+    errors.resourceType = "只有静态资源指标可以按资源类型或域名筛选。";
+  else if (input.resourceType && !resourceTypes.includes(input.resourceType as ResourceType))
+    errors.resourceType = "请选择资源类型。";
+  if (host && !/^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$/.test(host))
+    errors.resourceHost = "请填写域名，例如 cdn.example.com，可带端口，不含 https:// 或路径。";
   if (input.channelIds.length > 10) errors.channelIds = "每条规则最多通知 10 个渠道。";
   return errors;
 }
@@ -118,7 +200,14 @@ export type RuleTemplate = { id: string; description: string; rule: AlertRuleInp
 
 /** Starting points for a new rule. They prefill the editor; nothing is created until saved. */
 export function ruleTemplates(environment: string): RuleTemplate[] {
-  const base = { environment, enabled: true, channelIds: [], comparator: "gte" as const };
+  const base = {
+    environment,
+    resourceType: "",
+    resourceHost: "",
+    enabled: true,
+    channelIds: [],
+    comparator: "gte" as const,
+  };
   return [
     {
       id: "error-count",
@@ -168,6 +257,31 @@ export function ruleTemplates(environment: string): RuleTemplate[] {
         cooldownMinutes: 60,
       },
     },
+    {
+      id: "resource-script-failure",
+      description: "10 分钟内 JS 加载失败率达到 5%，不含图片等非关键资源",
+      rule: {
+        ...base,
+        name: "JS 加载失败率过高",
+        metric: "resource_failure_rate",
+        threshold: 5,
+        windowMinutes: 10,
+        cooldownMinutes: 30,
+        resourceType: "script",
+      },
+    },
+    {
+      id: "resource-p95",
+      description: "15 分钟内静态资源加载耗时 P95 达到 3 秒",
+      rule: {
+        ...base,
+        name: "静态资源加载变慢",
+        metric: "resource_p95",
+        threshold: 3000,
+        windowMinutes: 15,
+        cooldownMinutes: 60,
+      },
+    },
   ];
 }
 
@@ -180,6 +294,8 @@ export function blankRule(environment: string): AlertRuleInput {
     windowMinutes: 5,
     cooldownMinutes: 30,
     environment,
+    resourceType: "",
+    resourceHost: "",
     enabled: true,
     channelIds: [],
   };

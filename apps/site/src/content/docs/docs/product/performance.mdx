@@ -81,6 +81,9 @@ monitoring](/docs/product/api-monitoring/) page.
   default). The failure rate is therefore an estimate, and shows as unavailable while no
   successful load of a resource was sampled. Load times describe the sampled successful
   loads; cache hits and transfer sizes describe those with a known size.
+- **Alerts:** an [alert rule](/docs/product/alerts/) can watch the static resource failure
+  rate or load time P95, narrowed to one resource type and host, and links back to this page
+  with the same filters.
 
 <Aside type="caution" title="Resource sampling and storage">
   Static resources are the highest-volume Event type: one page view can load dozens of

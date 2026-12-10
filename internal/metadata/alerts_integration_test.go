@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -173,5 +174,85 @@ func TestAlertRulesChannelsAndDeliveries(t *testing.T) {
 		('alert_rule.updated','alert_rule.deleted','notification_channel.updated','notification_channel.deleted','notification_channel.tested')`).Scan(&audited)
 	if audited < 5 {
 		t.Fatalf("write actions are audited: %d", audited)
+	}
+}
+
+// A static resource rule stores its type and host, normalized; filters never
+// stick to another metric; and its notifications carry them back with a link
+// to the Resources page.
+func TestStaticResourceAlertRulesKeepTheirFilters(t *testing.T) {
+	database := openIntegrationDatabase(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := migrate.PostgresUp(ctx, database, migrations.Files); err != nil {
+		t.Fatal(err)
+	}
+	owner, organization, project := uuid.New(), uuid.New(), uuid.New()
+	mustExec := func(query string, arguments ...any) {
+		t.Helper()
+		if _, err := database.ExecContext(ctx, query, arguments...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustExec("INSERT INTO users (id,email,display_name,password_hash) VALUES ($1,$2,'Owner','hash')", owner, owner.String()+"@example.com")
+	t.Cleanup(func() {
+		_, _ = database.ExecContext(context.Background(), "DELETE FROM organizations WHERE id=$1", organization)
+		_, _ = database.ExecContext(context.Background(), "DELETE FROM users WHERE id=$1", owner)
+	})
+	mustExec("INSERT INTO organizations (id,name,slug,created_by) VALUES ($1,'R',$2,$3)", organization, "r-"+organization.String(), owner)
+	mustExec("INSERT INTO organization_members (organization_id,user_id,role) VALUES ($1,$2,'owner')", organization, owner)
+	mustExec("INSERT INTO projects (id,organization_id,name,slug) VALUES ($1,$2,'Web',$3)", project, organization, "web-"+project.String())
+	alerts := NewAlertRepository(database, nil)
+
+	input := CreateAlertRuleInput{Name: "核心 JS 加载失败", Metric: AlertResourceFailureRate, Comparator: "gte", Threshold: 5,
+		WindowMinutes: 10, CooldownMinutes: 30, Environment: "production", ResourceType: "script",
+		ResourceHost: " CDN.Example.com ", Enabled: true}
+	rule, err := alerts.CreateRule(ctx, owner, project, input)
+	if err != nil || rule.ResourceType != "script" || rule.ResourceHost != "cdn.example.com" {
+		t.Fatalf("rule=%+v err=%v", rule, err)
+	}
+	invalid := input
+	invalid.Name, invalid.Metric = "错误率", AlertErrorRate
+	if _, err := alerts.CreateRule(ctx, owner, project, invalid); !errors.Is(err, ErrInvalidAlertConfig) {
+		t.Fatalf("an error rate rule must not take resource filters: %v", err)
+	}
+	// The database refuses the same shape should a caller skip validation.
+	if _, err := database.ExecContext(ctx, `INSERT INTO alert_rules (project_id,name,metric,threshold,window_minutes,resource_type)
+		VALUES ($1,'raw','error_rate',1,5,'script')`, project); err == nil {
+		t.Fatal("alert_rules accepted a resource type on an error rate rule")
+	}
+
+	p95, host := AlertResourceP95, "static.example.com:8443"
+	updated, err := alerts.UpdateRule(ctx, owner, project, rule.ID, UpdateAlertRuleInput{Metric: &p95, ResourceHost: &host})
+	if err != nil || updated.Metric != AlertResourceP95 || updated.ResourceType != "script" || updated.ResourceHost != host {
+		t.Fatalf("a partial update keeps the type it does not mention: %+v %v", updated, err)
+	}
+	lcp := AlertLCPP75
+	switched, err := alerts.UpdateRule(ctx, owner, project, rule.ID, UpdateAlertRuleInput{Metric: &lcp})
+	if err != nil || switched.ResourceType != "" || switched.ResourceHost != "" {
+		t.Fatalf("switching to another metric drops the resource filters: %+v %v", switched, err)
+	}
+	failureRate, kind, cdn := AlertResourceFailureRate, "stylesheet", "cdn.example.com"
+	if _, err := alerts.UpdateRule(ctx, owner, project, rule.ID, UpdateAlertRuleInput{Metric: &failureRate,
+		ResourceType: &kind, ResourceHost: &cdn}); err != nil {
+		t.Fatal(err)
+	}
+
+	end := time.Date(2026, 9, 29, 10, 0, 0, 0, time.UTC)
+	mustExec(`INSERT INTO alert_evaluations (rule_id,window_started_at,window_ended_at,value,status)
+		VALUES ($1,$2,$3,12.5,'breached')`, rule.ID, end.Add(-10*time.Minute), end)
+	notifications, err := alerts.ListNotifications(ctx, owner, project, 20)
+	if err != nil || len(notifications) != 1 || notifications[0].ResourceType != "stylesheet" ||
+		notifications[0].ResourceHost != "cdn.example.com" || notifications[0].Metric != AlertResourceFailureRate {
+		t.Fatalf("notifications=%+v err=%v", notifications, err)
+	}
+	link := AlertDeepLink(project, notifications[0].Metric, notifications[0].StartedAt, notifications[0].OccurredAt, notifications[0].Scope())
+	if !strings.Contains(link, "/resources?") || !strings.Contains(link, "resourceType=stylesheet") ||
+		!strings.Contains(link, "search=cdn.example.com") {
+		t.Fatalf("link=%q", link)
+	}
+	rules, _, err := alerts.ListRules(ctx, owner, project)
+	if err != nil || len(rules) != 1 || rules[0].ResourceType != "stylesheet" || rules[0].ResourceHost != "cdn.example.com" {
+		t.Fatalf("rules=%+v err=%v", rules, err)
 	}
 }

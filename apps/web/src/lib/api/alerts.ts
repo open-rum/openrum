@@ -4,8 +4,21 @@ import { requestJSON } from "./client";
 
 const iso = z.iso.datetime({ offset: true });
 
-export const alertMetrics = ["error_count", "error_rate", "api_failure_rate", "lcp_p75"] as const;
+export const alertMetrics = [
+  "error_count",
+  "error_rate",
+  "api_failure_rate",
+  "lcp_p75",
+  "resource_failure_rate",
+  "resource_p95",
+] as const;
 export type AlertMetric = (typeof alertMetrics)[number];
+/** Metrics over static resource loads; only these may narrow by resource type and host. */
+export const resourceAlertMetrics: readonly AlertMetric[] = [
+  "resource_failure_rate",
+  "resource_p95",
+];
+export const isResourceAlertMetric = (metric: AlertMetric) => resourceAlertMetrics.includes(metric);
 export const alertComparators = ["gte", "gt"] as const;
 export type AlertComparator = (typeof alertComparators)[number];
 /** Channel kinds the server can store today; others appear in the Console as coming soon. */
@@ -22,6 +35,9 @@ const ruleSchema = z.object({
   windowMinutes: z.number().int(),
   cooldownMinutes: z.number().int(),
   environment: z.string(),
+  /** A static resource rule's resource type and host; empty means all. */
+  resourceType: z.string().default(""),
+  resourceHost: z.string().default(""),
   enabled: z.boolean(),
   channelIds: z.array(z.string()).default([]),
   lastStatus: z.enum(["", "ok", "breached", "suppressed", "failed"]).catch(""),
@@ -39,6 +55,8 @@ export type AlertRuleInput = Pick<
   | "windowMinutes"
   | "cooldownMinutes"
   | "environment"
+  | "resourceType"
+  | "resourceHost"
   | "enabled"
   | "channelIds"
 >;
@@ -71,6 +89,8 @@ const notificationSchema = z.object({
   metric: z.enum(alertMetrics),
   comparator: z.enum(alertComparators),
   environment: z.string(),
+  resourceType: z.string().default(""),
+  resourceHost: z.string().default(""),
   value: z.number(),
   threshold: z.number(),
   occurredAt: iso,

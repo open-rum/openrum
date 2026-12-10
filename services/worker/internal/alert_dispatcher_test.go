@@ -153,3 +153,34 @@ func TestDispatcherTreatsARuleWithoutChannelsAsHandled(t *testing.T) {
 		t.Fatalf("err=%v deliveries=%+v", err, store.recorded)
 	}
 }
+
+// A static resource alert names its filters and links to the Resources page
+// narrowed the same way.
+func TestDispatcherCarriesAResourceRuleFiltersAndLink(t *testing.T) {
+	channel := uuid.New()
+	store := &fixtureDeliveryStore{evaluation: uuid.New(), targets: []DeliveryTarget{
+		{ChannelID: channel, Kind: "webhook", EncryptedConfig: sealFor(channel, map[string]string{"url": "ok"})},
+	}}
+	base, _ := url.Parse("https://rum.example.com")
+	dispatcher := NewChannelDispatcher(store, plainOpener{}, base, nil)
+	var sent []notify.Notification
+	dispatcher.build = func(string, map[string]string, notify.IPResolver) (notify.Notifier, error) {
+		return capturingNotifier{got: &sent}, nil
+	}
+	rule, window := dispatchFixture()
+	rule.Metric, rule.Threshold, rule.ResourceType, rule.ResourceHost = metadata.AlertResourceFailureRate, 5, "script", "cdn.example.com"
+	if err := dispatcher.Dispatch(context.Background(), rule, window, 12.5); err != nil {
+		t.Fatal(err)
+	}
+	alert := sent[0]
+	if alert.Message != "静态资源失败率（JS · cdn.example.com） ≥ 阈值（最近 5 分钟）" || alert.Alert.Unit != "percent" ||
+		alert.Alert.ResourceType != "script" || alert.Alert.ResourceHost != "cdn.example.com" {
+		t.Fatalf("notification: %+v %+v", alert, alert.Alert)
+	}
+	for _, part := range []string{"https://rum.example.com/projects/" + rule.ProjectID.String() + "/resources?",
+		"resourceType=script", "search=cdn.example.com", "environment=production", "sort=failures"} {
+		if !strings.Contains(alert.DeepLink, part) {
+			t.Fatalf("deep link lost %s: %q", part, alert.DeepLink)
+		}
+	}
+}

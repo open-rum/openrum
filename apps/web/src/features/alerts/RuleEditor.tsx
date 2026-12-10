@@ -25,6 +25,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import {
   alertMetrics,
+  isResourceAlertMetric,
   createAlert,
   updateAlert,
   type AlertComparator,
@@ -46,10 +47,14 @@ import {
   copyName,
   formatDuration,
   metricDefinitions,
+  MINIMUM_RESOURCE_ALERT_SAMPLES,
+  normalizeResourceHost,
   ruleSummary,
   validateRule,
   windowOptions,
+  withMetric,
 } from "./alertRules";
+import { resourceTypeLabels, resourceTypes } from "@/lib/api/resources";
 import { environmentLabel, projectEnvironments } from "@/lib/projects/environments";
 
 export type RuleEditorState =
@@ -74,6 +79,8 @@ function initialInput(
     windowMinutes: rule.windowMinutes,
     cooldownMinutes: rule.cooldownMinutes,
     environment: rule.environment,
+    resourceType: rule.resourceType,
+    resourceHost: rule.resourceHost,
     enabled: rule.enabled,
     channelIds: rule.channelIds,
   };
@@ -123,11 +130,18 @@ export function RuleEditor({
   const targets = notificationTargets(input, channels);
   const update = (patch: Partial<AlertRuleInput>) =>
     setInput((current) => ({ ...current, ...patch }));
+  const resource = isResourceAlertMetric(input.metric);
   const save = useMutation({
-    mutationFn: () =>
-      editing
-        ? updateAlert(project.id, state.rule.id, { ...input, name: input.name.trim() })
-        : createAlert(project.id, { ...input, name: input.name.trim() }),
+    mutationFn: () => {
+      const payload = {
+        ...input,
+        name: input.name.trim(),
+        resourceHost: normalizeResourceHost(input.resourceHost),
+      };
+      return editing
+        ? updateAlert(project.id, state.rule.id, payload)
+        : createAlert(project.id, payload);
+    },
     onSuccess: (rule) =>
       onSaved(editing ? `已保存规则「${rule.name}」。` : `已创建规则「${rule.name}」。`),
   });
@@ -182,7 +196,12 @@ export function RuleEditor({
             event.preventDefault();
             setTouched(true);
             if (!Object.keys(errors).length) save.mutate();
-            else document.getElementById(`${id}-${errors.name ? "name" : "threshold"}`)?.focus();
+            else
+              document
+                .getElementById(
+                  `${id}-${errors.name ? "name" : errors.resourceHost ? "host" : "threshold"}`,
+                )
+                ?.focus();
           }}
         >
           <div className="flex min-w-0 flex-col gap-6">
@@ -208,17 +227,9 @@ export function RuleEditor({
                     className="select w-full"
                     value={input.metric}
                     onChange={(event) => {
-                      const metric = event.target.value as AlertMetric;
-                      const threshold =
-                        metric === "lcp_p75"
-                          ? 2500
-                          : metric === "error_count"
-                            ? 10
-                            : metric === "api_failure_rate"
-                              ? 5
-                              : 2;
-                      update({ metric, threshold });
-                      setThresholdText(String(threshold));
+                      const next = withMetric(input, event.target.value as AlertMetric);
+                      setInput(next);
+                      setThresholdText(String(next.threshold));
                     }}
                   >
                     {alertMetrics.map((metric) => (
@@ -250,7 +261,57 @@ export function RuleEditor({
                   </select>
                 </Field>
               </div>
-              <p className="text-sm text-base-content/70">{definition.description}</p>
+              {resource ? (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field>
+                    <FieldLabel htmlFor={`${id}-resource-type`}>资源类型</FieldLabel>
+                    <select
+                      id={`${id}-resource-type`}
+                      className="select w-full"
+                      value={input.resourceType}
+                      onChange={(event) => update({ resourceType: event.target.value })}
+                    >
+                      <option value="">全部类型</option>
+                      {resourceTypes.map((type) => (
+                        <option key={type} value={type}>
+                          {resourceTypeLabels[type]}
+                        </option>
+                      ))}
+                    </select>
+                    <FieldDescription>
+                      只选 JS 或 CSS 可排除第三方图片等非关键资源的偶发失败。
+                    </FieldDescription>
+                    {touched && errors.resourceType ? (
+                      <FieldError>{errors.resourceType}</FieldError>
+                    ) : null}
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor={`${id}-host`}>资源域名（可选）</FieldLabel>
+                    <Input
+                      id={`${id}-host`}
+                      value={input.resourceHost}
+                      maxLength={260}
+                      placeholder="例如：cdn.example.com"
+                      aria-invalid={touched && Boolean(errors.resourceHost)}
+                      onChange={(event) => update({ resourceHost: event.target.value })}
+                    />
+                    <FieldDescription>
+                      留空表示全部域名；需与资源页显示的域名完全一致。
+                    </FieldDescription>
+                    {touched && errors.resourceHost ? (
+                      <FieldError>{errors.resourceHost}</FieldError>
+                    ) : null}
+                  </Field>
+                </div>
+              ) : null}
+              <p className="text-sm text-base-content/70">
+                {definition.description}
+                {input.metric === "resource_failure_rate"
+                  ? `。窗口内加载样本少于 ${MINIMUM_RESOURCE_ALERT_SAMPLES} 次，或项目资源采样率为 0 时无法计算，记为正常、不触发。`
+                  : input.metric === "resource_p95"
+                    ? `。窗口内成功加载样本少于 ${MINIMUM_RESOURCE_ALERT_SAMPLES} 次时记为正常、不触发。`
+                    : null}
+              </p>
             </fieldset>
             <fieldset className="fieldset gap-4 border-t border-base-300">
               <legend className="fieldset-legend text-base">2. 触发条件</legend>

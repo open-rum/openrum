@@ -141,7 +141,7 @@ func (dispatcher *ChannelDispatcher) send(ctx context.Context, target DeliveryTa
 
 func (dispatcher *ChannelDispatcher) notification(rule metadata.AlertRule, window AlertWindow, value float64, projectName string, evaluationID uuid.UUID) notify.Notification {
 	label, unit := metadata.AlertMetricPresentation(rule.Metric)
-	link := metadata.AlertDeepLink(rule.ProjectID, rule.Metric, window.StartedAt, window.EndedAt, rule.Environment)
+	link := metadata.AlertDeepLink(rule.ProjectID, rule.Metric, window.StartedAt, window.EndedAt, rule.Scope())
 	if dispatcher.baseURL != "" {
 		link = dispatcher.baseURL + link
 	} else {
@@ -151,16 +151,33 @@ func (dispatcher *ChannelDispatcher) notification(rule metadata.AlertRule, windo
 	if rule.Comparator == "gt" {
 		comparator = ">"
 	}
+	subject := label
+	if filters := resourceFilterText(rule); filters != "" {
+		subject += "（" + filters + "）"
+	}
 	return notify.Notification{
 		ID: evaluationID.String(), Kind: notify.NotificationAlert, Title: rule.Name,
-		Message:  fmt.Sprintf("%s %s 阈值（最近 %d 分钟）", label, comparator, rule.WindowMinutes),
+		Message:  fmt.Sprintf("%s %s 阈值（最近 %d 分钟）", subject, comparator, rule.WindowMinutes),
 		Severity: "critical", ProjectID: rule.ProjectID.String(), DeepLink: link, OccurredAt: window.EndedAt.UTC(),
 		Alert: &notify.AlertContext{
-			RuleName: rule.Name, ProjectName: projectName, Environment: rule.Environment, Metric: string(rule.Metric),
+			RuleName: rule.Name, ProjectName: projectName, Environment: rule.Environment,
+			ResourceType: rule.ResourceType, ResourceHost: rule.ResourceHost, Metric: string(rule.Metric),
 			MetricLabel: label, Comparator: rule.Comparator, Value: value, Threshold: rule.Threshold, Unit: unit,
 			WindowMinutes: int(rule.WindowMinutes),
 		},
 	}
+}
+
+// resourceFilterText is a static resource rule's filters, such as "JS · cdn.example.com".
+func resourceFilterText(rule metadata.AlertRule) string {
+	parts := make([]string, 0, 2)
+	if rule.ResourceType != "" {
+		parts = append(parts, notify.ResourceTypeLabel(rule.ResourceType))
+	}
+	if rule.ResourceHost != "" {
+		parts = append(parts, rule.ResourceHost)
+	}
+	return strings.Join(parts, " · ")
 }
 
 func (store *PostgresAlertStore) DeliveryTargets(ctx context.Context, ruleID uuid.UUID) ([]DeliveryTarget, error) {

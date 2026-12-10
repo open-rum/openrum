@@ -59,6 +59,8 @@ OpenRUM sends an HTTP `POST` with `Content-Type: application/json` and two signa
 }
 ```
 
+Static resource rules (`resource_failure_rate`, `resource_p95`) add `resourceType` and `resourceHost` to the `alert` object when the rule narrows to a resource type or host; other rules omit both fields.
+
 <Aside type="note" title="Test payloads and retries">
   Test messages set `"kind": "test"` and omit the `alert` object. Return any `2xx` status code to acknowledge receipt; on `429` or `5xx` responses, OpenRUM retries up to **3 attempts** total.
 </Aside>

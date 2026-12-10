@@ -17,7 +17,7 @@ import {
   deliveryErrorText,
   deliveryStateLabels,
   formatMetricValue,
-  metricDefinitions,
+  metricText,
 } from "./alertRules";
 import { StatusBadge } from "./StatusBadge";
 
@@ -135,7 +135,7 @@ export function DeliveryLog({
                   <TableCell className="min-w-36 whitespace-normal">
                     <strong>{formatMetricValue(item.metric, item.value)}</strong>
                     <p className="mt-1 text-xs text-base-content/70">
-                      {metricDefinitions[item.metric].label} {comparatorLabels[item.comparator]}{" "}
+                      {metricText(item)} {comparatorLabels[item.comparator]}{" "}
                       {formatMetricValue(item.metric, item.threshold)}
                     </p>
                   </TableCell>

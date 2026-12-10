@@ -13,7 +13,7 @@ export function filterRules(
   return rules.filter((rule) => {
     const matches =
       !needle ||
-      `${rule.name} ${rule.environment} ${environmentLabel(rule.environment)}`
+      `${rule.name} ${rule.environment} ${environmentLabel(rule.environment)} ${rule.resourceHost}`
         .toLocaleLowerCase()
         .includes(needle);
     return (

@@ -56,6 +56,8 @@ const notification: AlertNotification = {
   title: "Checkout LCP",
   metric: "lcp_p75",
   comparator: "gte",
+  resourceType: "",
+  resourceHost: "",
   value: 4500,
   threshold: 2500,
   environment: "production",

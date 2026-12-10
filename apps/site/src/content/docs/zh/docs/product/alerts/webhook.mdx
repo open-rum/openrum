@@ -59,6 +59,8 @@ OpenRUM 发送 `POST` 请求，`Content-Type` 为 `application/json`，并附带
 }
 ```
 
+静态资源规则（`resource_failure_rate`、`resource_p95`）限定了资源类型或域名时，`alert` 对象还会包含 `resourceType` 和 `resourceHost`；其他规则不含这两个字段。
+
 <Aside type="note" title="测试载荷与重试机制">
   测试消息的 `kind` 为 `"test"` 且不包含 `alert` 对象。接收端返回任意 `2xx` 状态码即视为成功；遇到 `429` 或 `5xx` 时 OpenRUM 最多共尝试 **3 次**。
 </Aside>
