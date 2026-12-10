@@ -30,14 +30,15 @@ const (
 
 // resourceSorts maps each accepted sort to its ordering over the list projection.
 var resourceSorts = map[string]string{
-	"loads":       "estimated_loads DESC,url,resource_type",
-	"failures":    "failed_loads DESC,estimated_loads DESC,url,resource_type",
-	"failureRate": "failed_loads/greatest(estimated_loads,1) DESC,failed_loads DESC,url,resource_type",
+	"loads":    "estimated_loads DESC,url,resource_type",
+	"failures": "failed_loads DESC,estimated_loads DESC,url,resource_type",
+	// Without a sampled successful load the rate is unknown and ranks last.
+	"failureRate": "(loaded_rows>failed_loads) DESC,failed_loads/greatest(estimated_loads,1) DESC,failed_loads DESC,url,resource_type",
 	"p75Duration": fmt.Sprintf("(loaded_rows-failed_loads>=%d) DESC,p75_value DESC,estimated_loads DESC,url,resource_type",
 		minimumResourceSamples),
 	"p95Duration": fmt.Sprintf("(loaded_rows-failed_loads>=%d) DESC,p95_value DESC,estimated_loads DESC,url,resource_type",
 		minimumResourceSamples),
-	"avgTransferSize": "transfer_sum/greatest(loaded_rows-failed_loads,1) DESC,estimated_loads DESC,url,resource_type",
+	"avgTransferSize": "(sized_rows>0) DESC,transfer_sum/greatest(sized_rows,1) DESC,estimated_loads DESC,url,resource_type",
 }
 
 // ResourceFilters selects static resource loads. Every aggregate reads
@@ -65,15 +66,18 @@ type ResourceFilters struct {
 // ResourceStats are the merged rollup values of a set of loads.
 //
 // Loads counts the stored rows and Estimated weighs each by 1 / sample_rate:
-// successful loads are sampled at resourceSampleRate and failures are always
-// kept, so FailureRate is Failures / Estimated. Durations, cache hits and bytes
-// describe the sampled successful loads.
+// successful loads are sampled at resourceSampleRate and failures at the error
+// rate, so FailureRate is the estimate Failures / Estimated. It is null while no
+// successful load was sampled: the failures alone cannot tell how many loads
+// succeeded. Durations describe the sampled successful loads; cache hits and
+// bytes describe those with a known size (SizedLoads).
 type ResourceStats struct {
 	Loads            uint64   `json:"loads"`
 	Estimated        float64  `json:"estimated"`
 	Failures         uint64   `json:"failures"`
-	FailureRate      float64  `json:"failureRate"`
+	FailureRate      *float64 `json:"failureRate"`
 	CacheHits        uint64   `json:"cacheHits"`
+	SizedLoads       uint64   `json:"sizedLoads"`
 	CacheHitRate     *float64 `json:"cacheHitRate"`
 	P50              *float64 `json:"p50"`
 	P75              *float64 `json:"p75"`
@@ -105,7 +109,7 @@ type ResourceTrendPoint struct {
 	Loads       uint64    `json:"loads"`
 	Estimated   float64   `json:"estimated"`
 	Failures    uint64    `json:"failures"`
-	FailureRate float64   `json:"failureRate"`
+	FailureRate *float64  `json:"failureRate"`
 	P75         *float64  `json:"p75"`
 	P95         *float64  `json:"p95"`
 }
@@ -200,7 +204,7 @@ func NormalizeResourceFilters(filters ResourceFilters) (ResourceFilters, error) 
 // resourceStatsColumns merges one group's rollup states. Quantile index 2 is
 // p75 and 4 is p95 of (0.5, 0.75, 0.9, 0.95, 0.99).
 const resourceStatsColumns = `uniqCombined64Merge(requests) AS loaded_rows,sumMerge(estimated) AS estimated_loads,
-	uniqCombined64IfMerge(failures) AS failed_loads,uniqCombined64IfMerge(cache_hits),
+	uniqCombined64IfMerge(failures) AS failed_loads,uniqCombined64IfMerge(cache_hits),uniqCombined64IfMerge(sized_loads) AS sized_rows,
 	quantilesTDigestIfMerge(0.5,0.75,0.9,0.95,0.99)(duration_quantiles) AS duration_values,
 	toFloat64(duration_values[1]),toFloat64(duration_values[2]) AS p75_value,toFloat64(duration_values[4]) AS p95_value,
 	sumMerge(transfer_bytes) AS transfer_sum`
@@ -328,8 +332,8 @@ func (repository *ResourceRepository) trend(ctx context.Context, filters Resourc
 			return nil, err
 		}
 		current.Bucket = current.Bucket.UTC()
-		current.FailureRate = resourceRatio(current.Failures, current.Estimated)
 		if current.Loads > current.Failures {
+			current.FailureRate = resourceRatio(current.Failures, current.Estimated)
 			current.P75, current.P95 = nullableFloat(p75), nullableFloat(p95)
 		}
 		result = append(result, current)
@@ -418,7 +422,7 @@ func scanResourceStats(scanner resourceScanner, trailing *uint64, leading ...any
 	var stats ResourceStats
 	var quantiles []float32
 	var p50, p75, p95 sql.NullFloat64
-	targets := append(leading, &stats.Loads, &stats.Estimated, &stats.Failures, &stats.CacheHits, &quantiles, &p50, &p75, &p95, &stats.TransferBytes)
+	targets := append(leading, &stats.Loads, &stats.Estimated, &stats.Failures, &stats.CacheHits, &stats.SizedLoads, &quantiles, &p50, &p75, &p95, &stats.TransferBytes)
 	if trailing != nil {
 		targets = append(targets, trailing)
 	}
@@ -436,7 +440,6 @@ func scanResourceStats(scanner resourceScanner, trailing *uint64, leading ...any
 // denominator of the cache hit rate and the average transfer size; with none,
 // both and the quantiles stay null rather than reading as zero.
 func finishResourceStats(stats *ResourceStats, p50, p75, p95 sql.NullFloat64) {
-	stats.FailureRate = resourceRatio(stats.Failures, stats.Estimated)
 	successes := uint64(0)
 	if stats.Loads > stats.Failures {
 		successes = stats.Loads - stats.Failures
@@ -445,15 +448,20 @@ func finishResourceStats(stats *ResourceStats, p50, p75, p95 sql.NullFloat64) {
 	if successes == 0 {
 		return
 	}
+	stats.FailureRate = resourceRatio(stats.Failures, stats.Estimated)
 	stats.P50, stats.P75, stats.P95 = nullableFloat(p50), nullableFloat(p75), nullableFloat(p95)
-	cacheRate := min(float64(stats.CacheHits)/float64(successes), 1)
-	average := float64(stats.TransferBytes) / float64(successes)
+	if stats.SizedLoads == 0 {
+		return
+	}
+	cacheRate := min(float64(stats.CacheHits)/float64(stats.SizedLoads), 1)
+	average := float64(stats.TransferBytes) / float64(stats.SizedLoads)
 	stats.CacheHitRate, stats.AvgTransferBytes = &cacheRate, &average
 }
 
-func resourceRatio(failures uint64, estimated float64) float64 {
+func resourceRatio(failures uint64, estimated float64) *float64 {
 	if estimated <= 0 {
-		return 0
+		return nil
 	}
-	return min(float64(failures)/estimated, 1)
+	rate := min(float64(failures)/estimated, 1)
+	return &rate
 }

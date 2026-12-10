@@ -31,6 +31,11 @@ ALTER TABLE rum_events{{.OnCluster}}
 -- The SDK and ingest fold build hashes in file names (app.:hash.js) and
 -- identifiers in paths (:id), which keeps `url` bounded by the assets a site
 -- ships rather than by its builds.
+--
+-- Sizes are known only for successful loads with a body size: the SDK sends no
+-- size for a cross-origin response without Timing-Allow-Origin, which reports
+-- every size as 0. `sized_loads` counts those loads and is the denominator of
+-- the byte averages and the cache hit rate.
 CREATE TABLE IF NOT EXISTS resource_metrics_1m{{.LocalSuffix}}{{.OnCluster}}
 (
     project_id UUID,
@@ -44,6 +49,7 @@ CREATE TABLE IF NOT EXISTS resource_metrics_1m{{.LocalSuffix}}{{.OnCluster}}
     estimated AggregateFunction(sum, Float64),
     failures AggregateFunction(uniqCombined64If, UUID, UInt8),
     cache_hits AggregateFunction(uniqCombined64If, UUID, UInt8),
+    sized_loads AggregateFunction(uniqCombined64If, UUID, UInt8),
     duration_quantiles AggregateFunction(quantilesTDigestIf(0.5, 0.75, 0.9, 0.95, 0.99), Float64, UInt8),
     transfer_bytes AggregateFunction(sum, UInt64),
     encoded_body_bytes AggregateFunction(sum, UInt64),
@@ -82,10 +88,11 @@ SELECT
     uniqCombined64State(event_id) AS requests,
     sumState(1.0 / greatest(toFloat64(sample_rate), 0.000001)) AS estimated,
     uniqCombined64IfState(event_id, NOT resource_success) AS failures,
-    uniqCombined64IfState(event_id, resource_success AND resource_cache_hit) AS cache_hits,
+    uniqCombined64IfState(event_id, resource_success AND resource_cache_hit AND resource_encoded_body_size > 0) AS cache_hits,
+    uniqCombined64IfState(event_id, resource_success AND resource_encoded_body_size > 0) AS sized_loads,
     quantilesTDigestIfState(0.5, 0.75, 0.9, 0.95, 0.99)(duration_ms, resource_success AND isFinite(duration_ms) AND duration_ms >= 0) AS duration_quantiles,
-    sumState(transfer_size) AS transfer_bytes,
-    sumState(resource_encoded_body_size) AS encoded_body_bytes,
+    sumState(if(resource_success AND resource_encoded_body_size > 0, transfer_size, 0)) AS transfer_bytes,
+    sumState(if(resource_success, resource_encoded_body_size, 0)) AS encoded_body_bytes,
     max(aggregate_expires_at) AS aggregate_expires_at
 FROM rum_events{{.LocalSuffix}}
 WHERE event_type = 'resource' AND resource_url != '' AND NOT has(ingest_flags, 'synthetic')

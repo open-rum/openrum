@@ -1,5 +1,5 @@
 import { useMemo, useState, useSyncExternalStore } from "react";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery, type Query } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { ArrowDownIcon, FileCode2Icon, SearchIcon } from "lucide-react";
 import { AsyncError } from "@/components/ui/AsyncState";
@@ -43,6 +43,7 @@ import {
   getResourceOverview,
   getResources,
   minimumResourceSamples,
+  RESOURCE_MAX_PAGE,
   RESOURCE_PAGE_SIZE,
   resourceFailurePercent,
   resourceSamplingNote,
@@ -102,12 +103,12 @@ function ProjectResources({ project }: { project: Project }) {
   const overview = useQuery({
     queryKey: ["resources-overview", ...scope],
     queryFn: ({ signal }) => getResourceOverview(filters, signal),
-    placeholderData: keepPreviousData,
+    placeholderData: sameProject(project.id),
   });
   const list = useQuery({
     queryKey: ["resources", ...scope, filters.sort, filters.onlyFailed, filters.page],
     queryFn: ({ signal }) => getResources(filters, signal),
-    placeholderData: keepPreviousData,
+    placeholderData: sameProject(project.id),
   });
   const update = (patch: Partial<ResourceFilters>) => {
     const parameters = serializeResourceFilters({ ...filters, ...patch });
@@ -155,7 +156,7 @@ function ProjectResources({ project }: { project: Project }) {
       <Alert variant="info">
         <AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span>
-            {resourceSamplingNote(project.resourceSampleRate)} fetch 与 XHR 请求在「API」中分析。
+            {resourceSamplingNote(project)}失败率为估算值。fetch 与 XHR 请求在「API」中分析。
           </span>
           <Link
             to="/settings/project/$projectId/sampling"
@@ -317,7 +318,22 @@ function ProjectResources({ project }: { project: Project }) {
             />
           </section>
         ) : null}
-        {list.data && !list.data.resources.length ? (
+        {list.data && !list.data.resources.length && filters.page > 1 ? (
+          // A page past the end, after the data or the range moved on.
+          <div className="card card-border bg-base-100">
+            <EmptyState
+              icon={FileCode2Icon}
+              title={`第 ${filters.page} 页没有资源`}
+              description={`当前筛选共 ${list.data.total.toLocaleString()} 个资源，可返回第一页查看。`}
+            />
+            <div className="card-actions justify-center px-6 pb-6">
+              <Button variant="outline" onClick={() => update({ page: 1 })}>
+                返回第一页
+              </Button>
+            </div>
+          </div>
+        ) : null}
+        {list.data && !list.data.resources.length && filters.page === 1 ? (
           <div className="card card-border bg-base-100">
             <EmptyState
               icon={FileCode2Icon}
@@ -379,9 +395,13 @@ function ResourceOverviewSection({
           }
         />
         <SummaryCard
-          label="失败率"
+          label="失败率（估算）"
           value={formatResourcePercent(resourceFailurePercent(summary))}
-          note={`${summary.failures.toLocaleString()} 次加载失败，全部上报`}
+          note={
+            summary.failureRate === null && summary.failures
+              ? `${summary.failures.toLocaleString()} 次加载失败 · 暂无成功加载样本，无法估算`
+              : `${summary.failures.toLocaleString()} 次加载失败，按错误采样率上报`
+          }
         />
         <SummaryCard
           label="P95 耗时"
@@ -541,17 +561,18 @@ function SummaryCard({ label, value, note }: { label: string; value: string; not
   );
 }
 
-function FailureRate({
-  stats,
-}: {
-  stats: { estimated: number; failureRate: number; failures: number };
-}) {
+function FailureRate({ stats }: { stats: { failureRate: number | null; failures: number } }) {
   const percent = resourceFailurePercent(stats);
   const level =
     percent === null ? "unknown" : percent > 5 ? "danger" : percent >= 1 ? "warning" : "normal";
   return (
     <>
-      <span data-level={level}>{formatResourcePercent(percent)}</span>
+      <span
+        data-level={level}
+        title={percent === null ? "暂无成功加载样本，无法估算失败率" : "按采样率估算"}
+      >
+        {formatResourcePercent(percent)}
+      </span>
       {stats.failures ? <small>{stats.failures.toLocaleString()} 次失败</small> : null}
     </>
   );
@@ -598,7 +619,7 @@ function Pagination({
   total: number;
   onChange: (page: number) => void;
 }) {
-  const pages = Math.max(1, Math.ceil(total / RESOURCE_PAGE_SIZE));
+  const pages = Math.min(Math.max(1, Math.ceil(total / RESOURCE_PAGE_SIZE)), RESOURCE_MAX_PAGE);
   if (pages <= 1) return null;
   return (
     <nav
@@ -639,6 +660,17 @@ function ResourceSkeleton({ compact = false }: { compact?: boolean }) {
     </div>
   );
   return compact ? content : <ConsolePage width="fluid">{content}</ConsolePage>;
+}
+
+/**
+ * Keeps the previous result on screen while new filters load, but never one of
+ * another project: the key's second element is the project ID.
+ */
+function sameProject(projectId: string) {
+  return <Data,>(
+    previous: Data | undefined,
+    query: Query<Data, Error, Data, readonly unknown[]> | undefined,
+  ) => (query?.queryKey[1] === projectId ? previous : undefined);
 }
 
 function subscribeLocation(callback: () => void) {

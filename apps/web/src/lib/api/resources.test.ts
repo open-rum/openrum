@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   defaultResourceFilters,
   formatResourceDuration,
+  RESOURCE_MAX_PAGE,
   resourceFailurePercent,
   resourceSamplingNote,
   serializeResourceFilters,
@@ -39,6 +40,9 @@ describe("resource filters", () => {
       new URLSearchParams({ resourceType: "xhr", sort: "drop", page: "-2", selectedType: "fetch" }),
       now,
     );
+    expect(defaultResourceFilters("project", new URLSearchParams({ page: "999" }), now).page).toBe(
+      RESOURCE_MAX_PAGE,
+    );
     expect(invalid).toMatchObject({
       type: undefined,
       sort: "loads",
@@ -55,15 +59,23 @@ describe("resource filters", () => {
 });
 
 describe("resource figures", () => {
-  it("reads the failure rate against estimated loads and has none without loads", () => {
-    expect(resourceFailurePercent({ estimated: 200, failureRate: 0.02 })).toBe(2);
-    expect(resourceFailurePercent({ estimated: 0, failureRate: 0 })).toBeNull();
+  it("reads an unknown failure rate as null", () => {
+    expect(resourceFailurePercent({ failureRate: 0.02 })).toBe(2);
+    expect(resourceFailurePercent({ failureRate: null })).toBeNull();
   });
 
-  it("describes the project's rate, or the SDK default for an older server", () => {
-    expect(resourceSamplingNote(0.25)).toContain("25%");
-    expect(resourceSamplingNote(undefined)).toContain("10%");
-    expect(resourceSamplingNote(0.1)).toContain("100% 上报");
+  it("describes the effective rate when the event rate caps the configured one", () => {
+    const base = { eventSampleRate: 1, errorSampleRate: 1 };
+    expect(resourceSamplingNote({ ...base, resourceSampleRate: 0.25 })).toContain("按 25% 采样");
+    expect(resourceSamplingNote(base)).toContain("按 10% 采样");
+    const capped = resourceSamplingNote({
+      ...base,
+      resourceSampleRate: 0.3,
+      eventSampleRate: 0.05,
+    });
+    expect(capped).toContain("实际按 5% 采样");
+    expect(capped).toContain("配置为 30%");
+    expect(resourceSamplingNote({ ...base, errorSampleRate: 0.5 })).toContain("错误采样率 50%");
   });
 
   it("formats long durations in seconds", () => {

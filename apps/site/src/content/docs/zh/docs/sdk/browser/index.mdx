@@ -477,7 +477,7 @@ getClient()?.diagnostics(); // { beforeSendDropped, beforeSendErrors, ... }
   `session_sampled: false`（入库为 `session_unsampled` [入库标记](/zh/docs/reference/ingest-flags/)），因为它们的
   Session 视图里没有 Page View 和 API Request。默认值 `1` 会保留全部错误。
 - `resourceSampleRate`（默认 `0.1`）不会超过 `eventSampleRate`，只作用于加载成功的静态资源；
-  加载失败的资源始终保留，见[静态资源](#静态资源)。
+  加载失败的资源按 `errorSampleRate` 保留，见[静态资源](#静态资源)。
 
 每个 Event 都会在 `sample_rate` 里记录它被保留时的比例，总数会据此换算。默认值和取值范围见
 [SDK 选项](/zh/docs/reference/sdk-options/)。
@@ -499,14 +499,15 @@ Resource Timing。`fetch`、`XMLHttpRequest` 和 `sendBeacon` 请求属于 API R
 
 - **采样。** `resourceSampleRate`（默认 `0.1`）是上报成功加载的 Session 比例。一次页面访问可能加载数十个
   资源，因此建议保持较低比例；10% 已足以反映加载耗时趋势。
-- **失败始终上报。** 元素触发 `error` 事件，或响应状态码为 4xx、5xx 的脚本、样式表和图片按采样率 `1`
-  上报，因此任何 `resourceSampleRate` 下失败率都保持准确。两种途径都观察到的同一次失败只计一次。
+- **失败按错误采样率保留。** 元素触发 `error` 事件，或响应状态码为 4xx、5xx 的脚本、样式表和图片按
+  `errorSampleRate` 保留（默认全部保留；紧急采样上限会像对错误一样降低它），与 `resourceSampleRate` 无关。
+  每次失败的加载只计一次，即使两种途径都观察到。加载记录的时间是加载完成的时间，而不是 SDK 读取的时间。
 - **单页上限。** 每次页面加载最多上报 150 次成功加载和 50 次失败。
 - **URL。** 去掉用户信息、query 和 fragment，并把构建工具写入文件名的内容哈希替换为 `:hash`
   （`app.a1b2c3d4.js` → `app.:hash.js`），同一资源的每次构建合并为一行。Ingest 使用相同规则，并把标识符
   路径段替换为 `:id`。
-- **缓存命中。** 没有传输字节但响应体有大小时记为命中缓存。未设置 `Timing-Allow-Origin` 的跨域资源所有
-  大小都为 0，不计为命中。
+- **大小与缓存命中。** 没有传输字节但响应体有大小时记为命中缓存。未设置 `Timing-Allow-Origin` 的跨域资源
+  所有大小都为 0，SDK 不发送其大小；这类加载不计入平均传输大小和缓存命中率。
 
 设置 `captureResources: false` 可以关闭。传入自定义 `integrations` 会替换默认集成；如需保留静态资源监控，
 请加入 `resourceIntegration()`。

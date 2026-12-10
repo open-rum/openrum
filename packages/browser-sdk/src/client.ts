@@ -433,12 +433,13 @@ export class OpenRUMClient {
           this.#fractionOf = resolved.session_id;
           this.#fraction = deterministicFraction(resolved.session_id);
         }
-        // A failed resource load is always kept, so the failure rate holds at
-        // any resourceSampleRate. An ingest that predates resource events
-        // would reject the whole batch.
+        // A failed resource load is kept like an error, at the error rate
+        // (100% by default, lowered by an emergency cap), so the failure rate
+        // holds at any resourceSampleRate. An ingest that predates resource
+        // events would reject the whole batch.
         const rate =
           complete.type === "resource" && !complete.resource.success
-            ? 1
+            ? this.#sampling.errorSampleRate
             : sampleRateFor(complete.type, this.#sampling);
         if (this.#fraction >= rate || (complete.type === "resource" && !this.acceptsResources())) {
           this.#diagnostics.droppedEvents += 1;

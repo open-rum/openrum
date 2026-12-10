@@ -52,7 +52,7 @@ function plot(
 
 /**
  * Estimated loads on the left axis and the failure rate on the right. Successful loads are
- * sampled and weighted back up; failures are always reported, so the rate divides failures
+ * sampled and weighted back up; failures are kept at the error rate, so the rate divides failures
  * by the estimated loads.
  */
 export function resourceLoadsPlot(
@@ -68,7 +68,7 @@ export function resourceLoadsPlot(
     ],
     (point) => ({
       loads: Math.round(point.estimated),
-      failureRate: point.estimated > 0 ? point.failureRate * 100 : null,
+      failureRate: point.failureRate === null ? null : point.failureRate * 100,
     }),
     "按采样率估算",
     trend.every((point) => point.loads === 0),

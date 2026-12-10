@@ -49,19 +49,26 @@ func TestNormalizeResourceFiltersDefaultsAndBounds(t *testing.T) {
 // Failures are kept at sample rate 1 and successes are weighted up, so the
 // failure rate divides by the estimated loads, not the stored rows.
 func TestFinishResourceStatsWeighsSampledLoads(t *testing.T) {
-	stats := ResourceStats{Loads: 30, Estimated: 255, Failures: 5, CacheHits: 10, TransferBytes: 50_000}
+	stats := ResourceStats{Loads: 30, Estimated: 255, Failures: 5, CacheHits: 10, SizedLoads: 20, TransferBytes: 50_000}
 	finishResourceStats(&stats, sql.NullFloat64{Float64: 10, Valid: true}, sql.NullFloat64{Float64: 20, Valid: true}, sql.NullFloat64{Float64: 40, Valid: true})
-	if stats.FailureRate != 5.0/255 || *stats.CacheHitRate != 10.0/25 || *stats.AvgTransferBytes != 2000 || *stats.P95 != 40 || !stats.Sufficient {
+	if *stats.FailureRate != 5.0/255 || *stats.CacheHitRate != 10.0/20 || *stats.AvgTransferBytes != 2500 || *stats.P95 != 40 || !stats.Sufficient {
 		t.Fatalf("stats=%+v", stats)
 	}
+	// Failures without a sampled success: how many loads succeeded is unknown.
 	onlyFailures := ResourceStats{Loads: 3, Estimated: 3, Failures: 3}
 	finishResourceStats(&onlyFailures, sql.NullFloat64{}, sql.NullFloat64{Float64: 0, Valid: true}, sql.NullFloat64{})
-	if onlyFailures.FailureRate != 1 || onlyFailures.P75 != nil || onlyFailures.CacheHitRate != nil || onlyFailures.AvgTransferBytes != nil {
+	if onlyFailures.FailureRate != nil || onlyFailures.P75 != nil || onlyFailures.CacheHitRate != nil || onlyFailures.AvgTransferBytes != nil {
 		t.Fatalf("only failures=%+v", onlyFailures)
+	}
+	// Successes whose sizes were all opaque have durations but no byte figures.
+	opaque := ResourceStats{Loads: 4, Estimated: 40, Failures: 0}
+	finishResourceStats(&opaque, sql.NullFloat64{}, sql.NullFloat64{Float64: 30, Valid: true}, sql.NullFloat64{Float64: 50, Valid: true})
+	if *opaque.FailureRate != 0 || opaque.P75 == nil || opaque.CacheHitRate != nil || opaque.AvgTransferBytes != nil {
+		t.Fatalf("opaque=%+v", opaque)
 	}
 	empty := ResourceStats{}
 	finishResourceStats(&empty, sql.NullFloat64{}, sql.NullFloat64{}, sql.NullFloat64{})
-	if empty.FailureRate != 0 || empty.Sufficient {
+	if empty.FailureRate != nil || empty.Sufficient {
 		t.Fatalf("empty=%+v", empty)
 	}
 }

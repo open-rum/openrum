@@ -61,7 +61,9 @@ export function SamplingForm({
       setResourceRate(savedProject.resourceSampleRate ?? DEFAULT_RESOURCE_SAMPLE_RATE);
     },
   });
-  const impact = usage ? calculateSamplingImpact(usage, eventRate, apiRate, errorRate) : undefined;
+  const impact = usage
+    ? calculateSamplingImpact(usage, eventRate, apiRate, errorRate, resourceRate)
+    : undefined;
   const changed =
     eventRate !== savedProject.eventSampleRate ||
     apiRate !== savedProject.apiSampleRate ||
@@ -109,7 +111,8 @@ export function SamplingForm({
             />
             <p className="mt-2 text-xs leading-5 text-base-content/70">
               JS、CSS、图片与字体的加载事件数量较大，一次页面访问即可产生数十条。默认 10%
-              足以反映加载耗时与趋势；加载失败的资源始终 100% 上报，不受此比例影响。
+              足以反映加载耗时与趋势；加载失败的资源按错误事件采样率上报（默认
+              100%），不受此比例影响。
             </p>
             {resourceRate > RESOURCE_SAMPLE_RATE_WARNING ? (
               <Alert variant="warning" className="mt-3">

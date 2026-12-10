@@ -42,16 +42,22 @@ func TestResourceRepositoryAggregatesFiltersSortsAndSamples(t *testing.T) {
 		row["event_id"], row["event_type"], row["navigation_type"] = uuid.NewString(), "resource", ""
 		row["resource_type"], row["resource_url"], row["resource_host"] = kind, url, "cdn.example.com"
 		row["duration_ms"], row["resource_success"], row["sample_rate"], row["environment"] = duration, success, rate, environment
-		row["transfer_size"], row["resource_status"] = 1000, 200
+		row["transfer_size"], row["resource_encoded_body_size"], row["resource_status"] = 1000, 900, 200
 		if !success {
-			row["duration_ms"], row["transfer_size"], row["resource_status"] = 0.0, 0, 404
+			// An error page's bytes must not count toward the asset's size.
+			row["duration_ms"], row["transfer_size"], row["resource_encoded_body_size"], row["resource_status"] = 0.0, 500, 400, 404
 		}
 		return row
 	}
 	const script, image = "https://cdn.example.com/app.:hash.js", "https://cdn.example.com/hero.png"
 	rows := make([]map[string]any, 0, 40)
 	for index := range 25 {
-		rows = append(rows, resource("script", script, float64(100+index), true, 0.1, "production"))
+		row := resource("script", script, float64(100+index), true, 0.1, "production")
+		if index == 0 {
+			// A cross-origin load without Timing-Allow-Origin: no size is known.
+			row["transfer_size"], row["resource_encoded_body_size"] = 0, 0
+		}
+		rows = append(rows, row)
 	}
 	for range 4 {
 		rows = append(rows, resource("image", image, 900, true, 0.1, "production"))
@@ -69,7 +75,8 @@ func TestResourceRepositoryAggregatesFiltersSortsAndSamples(t *testing.T) {
 	summary := overview.Summary
 	// 29 sampled successes at 0.1 stand for 290 loads; the 2 failures count once each.
 	if summary.Loads != 31 || summary.Failures != 2 || summary.Resources != 2 || !near(summary.Estimated, 292) ||
-		!near(summary.FailureRate, 2.0/292) || summary.P75 == nil || summary.AvgTransferBytes == nil || *summary.AvgTransferBytes != 1000 {
+		summary.FailureRate == nil || !near(*summary.FailureRate, 2.0/292) || summary.P75 == nil || summary.SizedLoads != 28 || summary.AvgTransferBytes == nil || *summary.AvgTransferBytes != 1000 ||
+		summary.CacheHitRate == nil || *summary.CacheHitRate != 0 {
 		t.Fatalf("summary=%+v", summary)
 	}
 	if len(overview.Types) != 2 || overview.Types[0].Type != "script" || len(overview.Trend) != 1 || overview.Trend[0].Failures != 2 {

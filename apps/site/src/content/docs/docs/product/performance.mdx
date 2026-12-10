@@ -77,8 +77,10 @@ monitoring](/docs/product/api-monitoring/) page.
   size. Selecting a row opens its recent failed, slowest or latest loads with status, page,
   environment, release and browser, and a link to the Session.
 - **Sampling:** successful loads are sampled at the Project's resource sample rate (default
-  10%) and scaled back up; failed loads are always reported, so the failure rate is exact.
-  Load times, cache hits and transfer sizes describe the sampled successful loads.
+  10%) and scaled back up; failed loads are kept at the error sample rate (all of them by
+  default). The failure rate is therefore an estimate, and shows as unavailable while no
+  successful load of a resource was sampled. Load times describe the sampled successful
+  loads; cache hits and transfer sizes describe those with a known size.
 
 <Aside type="caution" title="Resource sampling and storage">
   Static resources are the highest-volume Event type: one page view can load dozens of

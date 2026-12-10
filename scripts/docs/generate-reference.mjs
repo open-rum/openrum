@@ -559,7 +559,7 @@ const sdkOptionNotes = {
   ],
   resourceSampleRate: [
     `\`${samplingDefaults.resourceSampleRate}\``,
-    "Successful static resource loads. Capped at `eventSampleRate`; failed loads are always sent. See [Static resources](/docs/sdk/browser/#static-resources).",
+    "Successful static resource loads. Capped at `eventSampleRate`; failed loads are kept at `errorSampleRate`. See [Static resources](/docs/sdk/browser/#static-resources).",
   ],
   captureResources: [
     "`true`",

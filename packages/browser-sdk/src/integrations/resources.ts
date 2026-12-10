@@ -8,6 +8,7 @@ type Resource = ResourceEvent["resource"];
 export interface ResourceTiming {
   name: string;
   initiatorType: string;
+  startTime?: number;
   duration: number;
   transferSize?: number;
   encodedBodySize?: number;
@@ -26,6 +27,7 @@ export interface ResourceRuntime {
     readonly supportedEntryTypes?: readonly string[];
   };
   location?: { href: string };
+  performance?: { timeOrigin?: number };
 }
 
 /**
@@ -60,24 +62,36 @@ export function resourceIntegration(
       let observer: ObserverLike | undefined;
       let loaded = 0;
       let failed = 0;
-      let pending: Resource[] | undefined = [];
-      // URLs reported as failed whose timing entry may still arrive, or the
-      // reverse: whichever of the two signals comes second is skipped.
-      const failures = new Set<string>();
+      // Failures held until the ingest accepts resource events, with the time
+      // they happened.
+      let pending: Array<[Resource, string]> | undefined = [];
+      // One failed load can be seen twice: as the element's error event and as
+      // its timing entry. Per URL, a positive balance counts error events whose
+      // timing entry has not arrived yet, a negative one failed timing entries
+      // whose error event has not; the second signal of a pair is skipped, so
+      // two failures of one URL still count twice.
+      const unmatched = new Map<string, number>();
+      const origin = runtime.performance?.timeOrigin;
 
-      const send = (resource: Resource) => {
+      const send = (resource: Resource, timestamp: string) => {
         if (pending) {
-          if (pending.length < maxFailedResources) pending.push(resource);
+          if (pending.length < maxFailedResources) pending.push([resource, timestamp]);
           return;
         }
-        client.capture({ type: "resource", resource });
+        client.capture({ type: "resource", resource, timestamp });
       };
-      const fail = (resource: Resource) => {
-        if (failures.delete(resource.url) || failed >= maxFailedResources) return;
-        if (failures.size >= maxFailedResources) failures.clear();
-        failures.add(resource.url);
+      // Signals from element errors count +1, from timing entries -1.
+      const pair = (url: string, signal: 1 | -1) => {
+        const balance = unmatched.get(url) ?? 0;
+        if (unmatched.size >= maxFailedResources && !unmatched.has(url)) unmatched.clear();
+        if (balance + signal === 0) unmatched.delete(url);
+        else unmatched.set(url, balance + signal);
+        return balance * signal < 0;
+      };
+      const fail = (resource: Resource, signal: 1 | -1, timestamp: string) => {
+        if (pair(resource.url, signal) || failed >= maxFailedResources) return;
         failed += 1;
-        send(resource);
+        send(resource, timestamp);
       };
       const observe = (entries: ResourceTiming[]) => {
         for (const entry of entries) {
@@ -87,12 +101,19 @@ export function resourceIntegration(
             if (!resource || ownEndpoints.some((url) => isIngestURL(resource.url, url, base))) {
               continue;
             }
-            if (!resource.success) fail(resource);
+            // When the load finished, not when the observer read it: buffered
+            // entries can be read long after the page loaded.
+            const at =
+              origin && Number.isFinite(entry.startTime)
+                ? new Date(origin + (entry.startTime as number) + entry.duration).toISOString()
+                : new Date().toISOString();
+            if (!resource.success) fail(resource, -1, at);
             // A load that failed without a status: its error event reported it.
-            else if (!resource.status && failures.delete(resource.url)) continue;
-            else if (loaded < maxLoadedResources) {
+            else if (!resource.status && (unmatched.get(resource.url) ?? 0) > 0) {
+              pair(resource.url, -1);
+            } else if (loaded < maxLoadedResources) {
               loaded += 1;
-              send(resource);
+              send(resource, at);
             }
           } catch {
             // One unreadable entry must not stop the others.
@@ -103,7 +124,7 @@ export function resourceIntegration(
         if (observer || !client.acceptsResources()) return;
         const queued = pending ?? [];
         pending = undefined;
-        for (const resource of queued) send(resource);
+        for (const [resource, timestamp] of queued) send(resource, timestamp);
         const Observer = runtime.PerformanceObserver;
         if (!Observer || !Observer.supportedEntryTypes?.includes("resource")) return;
         try {
@@ -116,7 +137,7 @@ export function resourceIntegration(
 
       client.onResourceError((target) => {
         const resource = describeElement(target, base);
-        if (resource) fail(resource);
+        if (resource) fail(resource, 1, new Date().toISOString());
       });
       client.onEventFields(start);
       start();
@@ -139,15 +160,16 @@ export function describeTiming(entry: ResourceTiming, base?: string): Resource |
   const encoded = byteCount(entry.encodedBodySize);
   const decoded = byteCount(entry.decodedBodySize);
   const duration = Number.isFinite(entry.duration) ? entry.duration : 0;
+  const opaque = !transfer && !encoded && !decoded;
   return {
     resource_type: classifyResource(entry.initiatorType, location.path),
     url: location.url,
     host: location.host,
     duration_ms: Math.round(Math.min(Math.max(duration, 0), 3_600_000) * 10) / 10,
-    ...(transfer === undefined ? {} : { transfer_size: transfer }),
-    ...(encoded === undefined ? {} : { encoded_body_size: encoded }),
     // A cross-origin response without Timing-Allow-Origin reports every size
-    // as 0; that is unknown, not a cache hit.
+    // as 0. That is unknown rather than empty, so no size is sent.
+    ...(opaque || transfer === undefined ? {} : { transfer_size: transfer }),
+    ...(opaque || encoded === undefined ? {} : { encoded_body_size: encoded }),
     cache_hit: transfer === 0 && ((decoded ?? 0) > 0 || (encoded ?? 0) > 0),
     ...(status ? { status } : {}),
     success: !status || status < 400,
@@ -157,9 +179,19 @@ export function describeTiming(entry: ResourceTiming, base?: string): Resource |
 /** A failed resource event for the element behind an `error` event. */
 export function describeElement(target: EventTarget | null, base?: string): Resource | undefined {
   if (!target || typeof target !== "object") return undefined;
-  const element = target as { tagName?: unknown; src?: unknown; href?: unknown; rel?: unknown };
+  const element = target as {
+    tagName?: unknown;
+    currentSrc?: unknown;
+    src?: unknown;
+    href?: unknown;
+    rel?: unknown;
+  };
   if (typeof element.tagName !== "string") return undefined;
-  const raw = typeof element.src === "string" && element.src ? element.src : element.href;
+  // currentSrc is the srcset candidate the browser picked, which is what its
+  // timing entry names.
+  const raw = [element.currentSrc, element.src, element.href].find(
+    (value) => typeof value === "string" && value,
+  );
   const location = typeof raw === "string" ? resourceLocation(raw, base) : undefined;
   if (!location) return undefined;
   const tag = element.tagName.toLowerCase();

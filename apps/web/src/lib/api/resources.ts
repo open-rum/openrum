@@ -20,8 +20,11 @@ const stats = {
   loads: count,
   estimated: z.number().nonnegative(),
   failures: count,
-  failureRate: z.number().nonnegative(),
+  // Null while no successful load was sampled: the rate cannot be estimated.
+  failureRate: z.number().nonnegative().nullable(),
   cacheHits: count,
+  // Older responses of this branch left it out; only the averages read it.
+  sizedLoads: count.default(0),
   cacheHitRate: z.number().nullable(),
   p50: z.number().nullable(),
   p75: z.number().nullable(),
@@ -42,7 +45,7 @@ const trendPoint = z.object({
   loads: count,
   estimated: z.number().nonnegative(),
   failures: count,
-  failureRate: z.number().nonnegative(),
+  failureRate: z.number().nonnegative().nullable(),
   p75: z.number().nullable(),
   p95: z.number().nullable(),
 });
@@ -121,9 +124,14 @@ export type ResourceSampleKind = "recent" | "failed" | "slow";
 
 /** Rows per page. Mirrors resourceListDefaultLimit in internal/query/resources.go. */
 export const RESOURCE_PAGE_SIZE = 50;
+/**
+ * The last page the list can reach: the server reads at most 10,000 rows ahead
+ * (resourceListMaxOffset in internal/query/resources.go).
+ */
+export const RESOURCE_MAX_PAGE = 10_000 / 50 + 1;
 /** Successful loads below this rank last on quantile sorts. Mirrors minimumResourceSamples. */
 export const minimumResourceSamples = 20;
-/** The SDK's default share of successful loads reported; failures are always reported. */
+/** The SDK's default share of successful loads reported; failures follow the error rate. */
 export const DEFAULT_RESOURCE_SAMPLE_RATE = 0.1;
 /** Above this rate the sampling settings warn about volume. */
 export const RESOURCE_SAMPLE_RATE_WARNING = 0.2;
@@ -161,7 +169,7 @@ export function defaultResourceFilters(
     search: clean(search.get("search"))?.slice(0, 256),
     onlyFailed: search.get("onlyFailed") === "true",
     sort,
-    page: Number.isSafeInteger(page) && page > 0 ? Math.min(page, 200) : 1,
+    page: Number.isSafeInteger(page) && page > 0 ? Math.min(page, RESOURCE_MAX_PAGE) : 1,
     url: clean(search.get("url")),
     selectedType: resourceTypes.find((value) => value === search.get("selectedType")),
   };
@@ -233,8 +241,9 @@ export function getResourceSamples(
 }
 
 /** The failure rate as a percentage, or null with no loads. */
-export function resourceFailurePercent(stats: { estimated: number; failureRate: number }) {
-  return stats.estimated > 0 ? stats.failureRate * 100 : null;
+/** The estimated failure rate as a percentage, or null when it cannot be estimated. */
+export function resourceFailurePercent(stats: { failureRate: number | null }) {
+  return stats.failureRate === null ? null : stats.failureRate * 100;
 }
 
 export function formatResourcePercent(value: number | null, digits = 2) {
@@ -253,10 +262,24 @@ export function formatResourceBytes(value: number | null) {
   return `${Math.round(value)} B`;
 }
 
-/** The sampling sentence shown above the page, from the project's resourceSampleRate. */
-export function resourceSamplingNote(rate: number | undefined) {
-  const percent = Math.round((rate ?? DEFAULT_RESOURCE_SAMPLE_RATE) * 1000) / 10;
-  return `当前成功加载的静态资源按 ${percent}% 采样，加载失败的资源 100% 上报。`;
+/**
+ * The sampling sentence shown above the page. The SDK keeps successful loads at
+ * min(resourceSampleRate, eventSampleRate) and failures at the error rate, so
+ * the effective rate is shown with the configured one when the two differ.
+ */
+export function resourceSamplingNote(project: {
+  resourceSampleRate?: number;
+  eventSampleRate: number;
+  errorSampleRate: number;
+}) {
+  const percent = (rate: number) => `${Math.round(rate * 1000) / 10}%`;
+  const configured = project.resourceSampleRate ?? DEFAULT_RESOURCE_SAMPLE_RATE;
+  const effective = Math.min(configured, project.eventSampleRate);
+  const success =
+    effective < configured
+      ? `当前成功加载的静态资源实际按 ${percent(effective)} 采样（配置为 ${percent(configured)}，受页面事件采样率 ${percent(project.eventSampleRate)} 限制）`
+      : `当前成功加载的静态资源按 ${percent(configured)} 采样`;
+  return `${success}，加载失败的资源按错误采样率 ${percent(project.errorSampleRate)} 上报。`;
 }
 
 export function resourceTypeLabel(type: string) {

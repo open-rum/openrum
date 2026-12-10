@@ -49,4 +49,27 @@ describe("sampling impact", () => {
     const halvedErrors = calculateSamplingImpact(usage, 0.2, 0.25, 0.5);
     expect(halvedErrors.projectedDaily).toBe(125);
   });
+
+  it("projects resource events at the resource rate, capped by the event rate", () => {
+    const usage: UsageResponse = {
+      from: "2026-09-01T00:00:00.000Z",
+      to: "2026-09-02T00:00:00.000Z",
+      intervalSeconds: 3600,
+      totals: { accepted: 100, estimated: 1000, sampled: 0, rejected: 0, failed: 0, bytes: 10000 },
+      breakdown: [
+        {
+          bucket: "2026-09-01T00:00:00.000Z",
+          eventType: "resource",
+          outcome: "accepted",
+          reason: "",
+          events: 100,
+          estimated: 1000,
+          bytes: 10000,
+        },
+      ],
+    };
+    expect(calculateSamplingImpact(usage, 1, 0.2, 1, 0.1).projectedDaily).toBe(100);
+    expect(calculateSamplingImpact(usage, 1, 0.2, 1, 0.5).projectedDaily).toBe(500);
+    expect(calculateSamplingImpact(usage, 0.2, 0.2, 1, 0.5).projectedDaily).toBe(200);
+  });
 });

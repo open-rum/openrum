@@ -275,3 +275,64 @@ void test("browsers without resource timing still report failures and never thro
   await client.close();
   await throwing.client.close();
 });
+
+void test("pairs each failure's error event with its timing entry, per load", async () => {
+  const { client, window, resources } = setup({ resourceSampleRate: 0 });
+  client.updateErrorLimits({}, ["resource"]);
+  const image = { tagName: "IMG", src: "https://img.example.test/a.png" };
+  // Two failed loads of one URL: both error events first, then both timing entries.
+  window.failLoad(image);
+  window.failLoad(image);
+  FakeObserver.instances[0]?.deliver([
+    entry("https://img.example.test/a.png", { initiatorType: "img", responseStatus: 0 }),
+    entry("https://img.example.test/a.png", { initiatorType: "img", responseStatus: 0 }),
+  ]);
+  assert.deepEqual(
+    resources().map((event) => event.resource.success),
+    [false, false],
+  );
+  // A 404 entry first, then its error event: still one failure.
+  FakeObserver.instances[0]?.deliver([
+    entry("https://img.example.test/b.png", { initiatorType: "img", responseStatus: 404 }),
+  ]);
+  window.failLoad({ tagName: "IMG", src: "https://img.example.test/b.png" });
+  assert.equal(resources().length, 3);
+  await client.close();
+});
+
+void test("stamps a load with when it finished and keeps failures at the error rate", async () => {
+  const { client, window, resources } = setup(
+    { resourceSampleRate: 1, errorSampleRate: 1 },
+    {
+      PerformanceObserver: FakeObserver,
+      location: { href: "https://shop.example.test/" },
+      performance: { timeOrigin: Date.parse("2026-12-10T08:00:00.000Z") },
+    },
+  );
+  client.updateErrorLimits({}, ["resource"]);
+  FakeObserver.instances[0]?.deliver([
+    entry("https://shop.example.test/app.js", { startTime: 1000, duration: 250 }),
+  ]);
+  assert.equal(resources()[0]?.timestamp, "2026-12-10T08:00:01.250Z");
+  client.updateSampling({ errorSampleRate: 0 });
+  window.failLoad({ tagName: "SCRIPT", src: "https://shop.example.test/missing.js" });
+  assert.equal(resources().length, 1);
+  await client.close();
+});
+
+void test("sends no sizes for an opaque entry and prefers an image's currentSrc", async () => {
+  const opaque = describeTiming(
+    entry("https://cdn.test/x.css", { transferSize: 0, encodedBodySize: 0, decodedBodySize: 0 }),
+  );
+  assert.equal(opaque?.transfer_size, undefined);
+  assert.equal(opaque?.encoded_body_size, undefined);
+  const { client, window, resources } = setup({ resourceSampleRate: 1 });
+  client.updateErrorLimits({}, ["resource"]);
+  window.failLoad({
+    tagName: "IMG",
+    src: "https://img.example.test/small.png",
+    currentSrc: "https://img.example.test/large.png",
+  });
+  assert.equal(resources()[0]?.resource.url, "https://img.example.test/large.png");
+  await client.close();
+});
