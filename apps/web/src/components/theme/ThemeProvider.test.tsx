@@ -50,6 +50,10 @@ describe("ThemeProvider", () => {
 
   it("reads the retired system setting as the default", () => {
     expect(renderWith("system", true)).toBe("amber-light/amber-light/light");
+    cleanup();
+    window.localStorage.clear();
+    // acid was removed from the menu; a stored choice falls back the same way.
+    expect(renderWith("acid")).toBe("amber-light/amber-light/light");
   });
 
   it("restores the brand light and dark themes with matching color-scheme", () => {
@@ -62,6 +66,12 @@ describe("ThemeProvider", () => {
       ["lime-dark", "dark"],
       ["vercel-light", "light"],
       ["vercel-dark", "dark"],
+      ["slack-light", "light"],
+      ["slack-dark", "dark"],
+      ["notion-light", "light"],
+      ["notion-dark", "dark"],
+      ["linear-light", "light"],
+      ["linear-dark", "dark"],
       // daisyUI's own light and dark keep their ids, so a stored choice still loads.
       ["light", "light"],
       ["dark", "dark"],

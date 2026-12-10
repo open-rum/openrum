@@ -9,10 +9,11 @@
     <title>OpenRUM</title>
     <script>
       try {
-        // Any daisyUI theme name. Nothing saved, or the retired "system", is the default
-        // amber-light; keep in step with DEFAULT_DAISY_THEME in src/components/daisy/daisyTheme.ts.
+        // Any daisyUI theme name. Nothing saved, or the retired "system" and "acid", is the
+        // default amber-light; keep in step with DEFAULT_DAISY_THEME and DAISY_THEMES in
+        // src/components/daisy/daisyTheme.ts.
         const saved = localStorage.getItem("openrum-theme");
-        let theme = !saved || saved === "system" ? "amber-light" : saved;
+        let theme = !saved || saved === "system" || saved === "acid" ? "amber-light" : saved;
         // A custom theme is a rule this page writes itself. Keep in step with
         // customThemesCss in src/components/theme/customThemes.ts; ThemeProvider validates
         // and rewrites the same element once the app starts.
@@ -52,6 +53,9 @@
               "coral-dark",
               "lime-dark",
               "vercel-dark",
+              "slack-dark",
+              "notion-dark",
+              "linear-dark",
               "synthwave",
               "halloween",
               "forest",

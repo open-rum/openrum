@@ -129,7 +129,9 @@ skill) and read the guides for the components you use before writing Console mar
   two lists in step.
 - Menu order (user decision, 2026-12-10): Amber, Coral and Vercel Light/Dark first, then
   daisyUI's `light` and `dark` labelled "DaisyUI Light" and "DaisyUI Dark" (their ids stay, so
-  stored choices load), then Lime and daisyUI's other themes. The Vercel pair follows Geist;
+  stored choices load), then Lime, Slack, Notion and Linear Light/Dark (user request,
+  2026-12-10), then daisyUI's other themes. Brand fills that fall below 4.5:1 against their
+  text are darkened or lightened; `styles.css` lists which. The Vercel pair follows Geist;
   its light success and error fills are darkened so white text keeps 4.5:1.
 - The theme switch is `ThemeController`, top-right in the app status bar and on the
   authentication pages: daisyUI's four-dot swatch icon and a menu of every theme.

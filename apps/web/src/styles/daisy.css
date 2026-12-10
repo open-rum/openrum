@@ -32,6 +32,8 @@
   --ds-primary-foreground: var(--color-primary-content);
   --ds-primary-soft: color-mix(in oklab, var(--color-primary) 12%, transparent);
   --ds-primary-border: color-mix(in oklab, var(--color-primary) 40%, transparent);
+  /* Primary used as text, icons or links. Most themes' primary already reads on their base;
+     a pale one (Amber Light) sets a darker ink below. Buttons keep the raw fill. */
   --ds-primary-ink: var(--color-primary);
   --ds-primary-action: var(--color-primary);
   --ds-primary-on-action: var(--color-primary-content);
@@ -158,6 +160,13 @@
   border-color: var(--ds-border);
 }
 
+/* daisyUI fills skeletons with the full base-300, which is now the darkest grey on the page
+   (borders are 75% of it). A placeholder should be quieter than the content it stands for,
+   so it takes base-300 55% into base-100; the base-100 shimmer is unchanged. */
+@utility skeleton {
+  background-color: color-mix(in oklab, var(--color-base-300) 55%, var(--color-base-100));
+}
+
 /* Soft badges use a base surface. Mix their semantic ink toward readable body text,
    especially for light themes whose success/error colours are too pale for small text. */
 @utility badge-soft {
@@ -210,6 +219,17 @@
     var(--alert-color, var(--color-base-content)) var(--ds-ink-mix),
     var(--color-base-content)
   );
+}
+
+/* Amber Light's #ffb020 reads 1.8:1 as text on white; its ink is a deep amber at 5.4:1 (5.0:1
+   on the sidebar). */
+:root[data-theme="amber-light"] {
+  --ds-primary-ink: #9a5b00;
+}
+
+/* Primary text goes through the ink token, unlayered so it wins over the generated utility. */
+.text-primary {
+  color: var(--ds-primary-ink);
 }
 
 /* Plain semantic text has the same problem on a white card: warning is 1.8:1 and error 2.9:1.

@@ -97,7 +97,7 @@ describe("ThemeController", () => {
       .getAllByRole("button", { hidden: true })
       .filter((button) => button.hasAttribute("aria-pressed"))
       .map((button) => button.textContent);
-    expect(names.slice(0, 10)).toEqual([
+    expect(names.slice(0, 16)).toEqual([
       "Amber Light",
       "Amber Dark",
       "Coral Light",
@@ -108,6 +108,12 @@ describe("ThemeController", () => {
       "DaisyUI Dark",
       "Lime Light",
       "Lime Dark",
+      "Slack Light",
+      "Slack Dark",
+      "Notion Light",
+      "Notion Dark",
+      "Linear Light",
+      "Linear Dark",
     ]);
   });
 });

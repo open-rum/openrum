@@ -1,7 +1,7 @@
 /**
  * Console themes in menu order: the default Amber pair, Coral and Vercel, then daisyUI's own
- * light and dark (kept under their daisyUI ids so stored choices still load), then Lime and
- * daisyUI's other built-in themes.
+ * light and dark (kept under their daisyUI ids so stored choices still load), then Lime,
+ * Slack, Notion and Linear, then daisyUI's other built-in themes.
  */
 export const DAISY_THEMES = [
   "amber-light",
@@ -14,6 +14,12 @@ export const DAISY_THEMES = [
   "dark",
   "lime-light",
   "lime-dark",
+  "slack-light",
+  "slack-dark",
+  "notion-light",
+  "notion-dark",
+  "linear-light",
+  "linear-dark",
   "cupcake",
   "bumblebee",
   "emerald",
@@ -36,7 +42,6 @@ export const DAISY_THEMES = [
   "cmyk",
   "autumn",
   "business",
-  "acid",
   "lemonade",
   "night",
   "coffee",
@@ -61,6 +66,9 @@ export const DARK_DAISY_THEMES: ReadonlySet<DaisyTheme> = new Set([
   "coral-dark",
   "lime-dark",
   "vercel-dark",
+  "slack-dark",
+  "notion-dark",
+  "linear-dark",
   "synthwave",
   "halloween",
   "forest",
@@ -91,6 +99,12 @@ const THEME_LABELS: Partial<Record<DaisyTheme, string>> = {
   "lime-dark": "Lime Dark",
   "vercel-light": "Vercel Light",
   "vercel-dark": "Vercel Dark",
+  "slack-light": "Slack Light",
+  "slack-dark": "Slack Dark",
+  "notion-light": "Notion Light",
+  "notion-dark": "Notion Dark",
+  "linear-light": "Linear Light",
+  "linear-dark": "Linear Dark",
 };
 
 export function themeLabel(theme: string): string {
