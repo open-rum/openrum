@@ -68,11 +68,10 @@ func TestFoldBuildHashMatchesSharedCases(t *testing.T) {
 }
 
 func TestNormalizeResourceURLFoldsHashesAndReadsHost(t *testing.T) {
-	normalized, host, ok := NormalizeResourceURL("https://user:pw@cdn.example.com/a.js")
-	if ok {
+	if normalized, _, ok := NormalizeResourceURL("https://user:pw@cdn.example.com/a.js"); ok {
 		t.Fatalf("credentials accepted: %q", normalized)
 	}
-	normalized, host, ok = NormalizeResourceURL("HTTPS://CDN.Example.com:8443/static/1042/app.a1b2c3d4.js?v=3#x")
+	normalized, host, ok := NormalizeResourceURL("HTTPS://CDN.Example.com:8443/static/1042/app.a1b2c3d4.js?v=3#x")
 	if !ok || normalized != "https://cdn.example.com:8443/static/:id/app.:hash.js" || host != "cdn.example.com:8443" {
 		t.Fatalf("normalized=%q host=%q ok=%v", normalized, host, ok)
 	}
