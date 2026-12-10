@@ -1,7 +1,7 @@
 /** Only shared analysis context crosses projects; entity IDs and page searches do not. */
 export function projectSwitchDestination(projectId: string, pathname: string, search: string) {
   const analysis = pathname.match(
-    /^\/projects\/[^/]+\/(overview|analytics(?:\/(?:funnels|paths|retention))?|issues|logs|performance|events|apis|sessions)(?:\/.*)?$/,
+    /^\/projects\/[^/]+\/(overview|analytics(?:\/(?:funnels|paths|retention))?|issues|logs|performance|events|apis|resources|sessions)(?:\/.*)?$/,
   );
   const settings = pathname.match(
     /^\/settings\/project\/[^/]+\/(general|sampling|quota|filters|api-capture|url-rules|scrubbing|usage|sourcemaps)$/,
