@@ -173,6 +173,7 @@ func applyScrubRules(candidate *event.CanonicalEvent, rules *processing.Compiled
 		scrub(&candidate.PageURL)
 		scrub(&candidate.PageURLNormalized)
 		scrub(&candidate.APIURLNormalized)
+		scrub(&candidate.ResourceURL)
 		// Header values are free text a server controls. They are only kept for
 		// an endpoint a project opted in to, but a project's own patterns apply
 		// to them like to any other stored text.

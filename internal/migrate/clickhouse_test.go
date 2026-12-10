@@ -34,8 +34,8 @@ func TestRenderAllClickHouseMigrationsAcrossTopologies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(upMigrations) != 16 {
-		t.Fatalf("expected 16 ClickHouse up migrations, got %d", len(upMigrations))
+	if len(upMigrations) != 17 {
+		t.Fatalf("expected 17 ClickHouse up migrations, got %d", len(upMigrations))
 	}
 
 	topologies := []struct {
@@ -131,20 +131,25 @@ func TestStandaloneDeduplicationCoversEveryConsumerWrittenTable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var source Migration
+	// 0014 covers the tables that existed then; a later rollup sets its own
+	// window in the migration that creates it.
+	var statements []string
 	for _, m := range upMigrations {
-		if strings.Contains(m.Name, "standalone_insert_deduplication") {
-			source = m
+		standalone, err := RenderClickHouseSQL(m.Name, m.SQL, chtopology.Topology{Mode: chtopology.ModeStandalone})
+		if err != nil {
+			t.Fatal(err)
+		}
+		statements = append(statements, splitClickHouseStatements(standalone)...)
+		for _, topology := range []chtopology.Topology{chtopology.DefaultReplicated(), {Mode: chtopology.ModeShared}} {
+			rendered, err := RenderClickHouseSQL(m.Name, m.SQL, topology)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(rendered, "non_replicated_deduplication_window") {
+				t.Fatalf("%s topology rendered a deduplication window in %s; replicated engines deduplicate already", topology.Mode, m.Name)
+			}
 		}
 	}
-	if source.SQL == "" {
-		t.Fatal("standalone deduplication migration not found")
-	}
-	standalone, err := RenderClickHouseSQL(source.Name, source.SQL, chtopology.Topology{Mode: chtopology.ModeStandalone})
-	if err != nil {
-		t.Fatal(err)
-	}
-	statements := splitClickHouseStatements(standalone)
 	for _, table := range chtopology.AnalyticsBaseTables() {
 		if table == "event_stack_mappings" {
 			continue // written by source map uploads, never through materialized views
@@ -157,16 +162,7 @@ func TestStandaloneDeduplicationCoversEveryConsumerWrittenTable(t *testing.T) {
 			}
 		}
 		if !found {
-			t.Errorf("standalone migration does not set a deduplication window on %s", table)
-		}
-	}
-	for _, topology := range []chtopology.Topology{chtopology.DefaultReplicated(), {Mode: chtopology.ModeShared}} {
-		rendered, err := RenderClickHouseSQL(source.Name, source.SQL, topology)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if rendered != "" {
-			t.Fatalf("%s topology rendered %q; replicated engines deduplicate already", topology.Mode, rendered)
+			t.Errorf("standalone migrations do not set a deduplication window on %s", table)
 		}
 	}
 }

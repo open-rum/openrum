@@ -78,3 +78,89 @@ func dynamicSegment(segment string) bool {
 	return uuidSegmentPattern.MatchString(segment) || numberSegmentPattern.MatchString(segment) ||
 		hexSegmentPattern.MatchString(segment) || opaqueIDSegmentPattern.MatchString(segment)
 }
+
+// NormalizeResourceURL normalizes a static resource URL for aggregation: no
+// credentials, query or fragment, identifier-like path segments replaced by
+// ":id", and content hashes in the file name replaced by ":hash" (see
+// FoldBuildHash). It also returns the host, with a non-default port.
+//
+// The Browser SDK applies the same file name rule before sending, so this only
+// matters for clients that do not, and keeps resource_metrics_1m bounded by
+// the number of distinct assets a site ships rather than the number of builds.
+func NormalizeResourceURL(raw string) (string, string, bool) {
+	_, normalized, valid := NormalizeURL(raw)
+	if !valid {
+		return "", "", false
+	}
+	parsed, err := url.Parse(normalized)
+	if err != nil {
+		return "", "", false
+	}
+	slash := strings.LastIndexByte(parsed.Path, '/')
+	parsed.Path = parsed.Path[:slash+1] + FoldBuildHash(parsed.Path[slash+1:])
+	parsed.RawPath = ""
+	return parsed.String(), parsed.Host, true
+}
+
+// FoldBuildHash replaces content hashes that bundlers put in asset file names
+// with ":hash", so every build of one asset aggregates as one URL:
+//
+//	app.a1b2c3d4.js      -> app.:hash.js       (webpack [contenthash])
+//	chunk-8f9e1a2b.css   -> chunk-:hash.css
+//	index-DiwrgTda.js    -> index-:hash.js     (Vite/Rollup, 8 base64url chars)
+//
+// The name is split on "." and "-"; the extension is never touched. A part is
+// a hash when it is 8 to 64 characters of [A-Za-z0-9_] and either mixes
+// letters and digits, or (not as the first part) is exactly 8 characters with
+// both cases. Readable names such as "jquery.min.js", "polyfills-es2015.js",
+// "bootstrap-5.3.0.css" or "MyWidget.js" are kept.
+func FoldBuildHash(name string) string {
+	extension := strings.LastIndexByte(name, '.')
+	if extension <= 0 {
+		return name
+	}
+	stem := name[:extension]
+	var builder strings.Builder
+	start, part := 0, 0
+	for index := 0; index <= len(stem); index++ {
+		if index < len(stem) && stem[index] != '.' && stem[index] != '-' {
+			continue
+		}
+		token := stem[start:index]
+		if buildHashToken(token, part == 0) {
+			builder.WriteString(":hash")
+		} else {
+			builder.WriteString(token)
+		}
+		if index < len(stem) {
+			builder.WriteByte(stem[index])
+		}
+		start = index + 1
+		part++
+	}
+	return builder.String() + name[extension:]
+}
+
+func buildHashToken(token string, first bool) bool {
+	if len(token) < 8 || len(token) > 64 {
+		return false
+	}
+	var digit, lower, upper bool
+	for index := 0; index < len(token); index++ {
+		switch character := token[index]; {
+		case character >= '0' && character <= '9':
+			digit = true
+		case character >= 'a' && character <= 'z':
+			lower = true
+		case character >= 'A' && character <= 'Z':
+			upper = true
+		case character == '_':
+		default:
+			return false
+		}
+	}
+	if digit {
+		return lower || upper
+	}
+	return !first && len(token) == 8 && lower && upper
+}

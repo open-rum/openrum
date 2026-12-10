@@ -120,6 +120,9 @@ type Project struct {
 	EventSampleRate float64
 	APISampleRate   float64
 	ErrorSampleRate float64
+	// ResourceSampleRate is the share of successful static resource loads the
+	// Browser SDK reports; failed loads are always reported.
+	ResourceSampleRate float64
 	// IngestRateLimit is the project's own ceiling in requests per second. Nil
 	// means the instance default applies, which is how every project behaved
 	// while the limit was a constant shared by all of them.

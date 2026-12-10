@@ -116,7 +116,8 @@ func (metrics *Metrics) observeEnvelopeRejected(reason string) {
 
 func boundedEventType(value event.EventType) string {
 	switch value {
-	case event.EventTypePageView, event.EventTypeError, event.EventTypeWebVital, event.EventTypeAPI, event.EventTypeCustom, event.EventTypeLog:
+	case event.EventTypePageView, event.EventTypeError, event.EventTypeWebVital, event.EventTypeAPI, event.EventTypeCustom, event.EventTypeLog,
+		event.EventTypeResource:
 		return string(value)
 	default:
 		return "unknown"

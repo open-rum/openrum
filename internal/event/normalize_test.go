@@ -273,3 +273,35 @@ func TestNormalizeErrorRepeatCountAndSessionSampling(t *testing.T) {
 		t.Fatalf("a zero repeat count must fail the event, failures=%+v", failures)
 	}
 }
+
+func TestNormalizeResourceEvents(t *testing.T) {
+	envelope := fixtureEnvelope(t)
+	transfer, encoded, status := int64(0), int64(4096), 200
+	resource := func(load event.ResourceLoad) event.EventV1 {
+		return event.EventV1{EventID: uuid.NewString(), Type: event.EventTypeResource, Timestamp: envelope.Events[0].Timestamp, Resource: &load}
+	}
+	envelope.Events = []event.EventV1{
+		resource(event.ResourceLoad{ResourceType: "script", URL: "https://CDN.example.com/assets/app.a1b2c3d4.js?v=1", Host: "spoofed.example",
+			DurationMS: 12.5, TransferSize: &transfer, EncodedBodySize: &encoded, CacheHit: true, Status: &status, Success: true}),
+		// A failed load is never a cache hit, whatever the client said.
+		resource(event.ResourceLoad{ResourceType: "image", URL: "https://img.example.com/a.png", Host: "img.example.com", CacheHit: true}),
+		resource(event.ResourceLoad{ResourceType: "fetch", URL: "https://api.example.com/x", Host: "api.example.com", Success: true}),
+		resource(event.ResourceLoad{ResourceType: "font", URL: "blob:https://example.com/1", Host: "example.com", Success: true}),
+	}
+	canonical, failures, err := event.NormalizeQueuedEnvelope(queuedPayload(t, envelope, event.QueueSchemaVersion))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(canonical) != 2 || len(failures) != 2 {
+		t.Fatalf("canonical=%d failures=%+v", len(canonical), failures)
+	}
+	script := canonical[0]
+	if script.ResourceType != "script" || script.ResourceURL != "https://cdn.example.com/assets/app.:hash.js" || script.ResourceHost != "cdn.example.com" ||
+		script.DurationMS != 12.5 || script.TransferSize != 0 || script.ResourceEncodedBodySize != 4096 || !script.ResourceCacheHit ||
+		script.ResourceStatus != 200 || !script.ResourceSuccess {
+		t.Fatalf("script = %+v", script)
+	}
+	if image := canonical[1]; image.ResourceSuccess || image.ResourceCacheHit {
+		t.Fatalf("image = %+v", image)
+	}
+}

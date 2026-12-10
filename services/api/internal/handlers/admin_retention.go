@@ -268,6 +268,7 @@ var retentionProductTables = []retentionTableDefinition{
 	{baseTable: "issue_metrics_5m", timeColumn: "bucket", expiryColumn: "aggregate_expires_at", bucketSeconds: 300},
 	{baseTable: "behavior_metrics_1m", timeColumn: "bucket", expiryColumn: "aggregate_expires_at", bucketSeconds: 60},
 	{baseTable: "performance_metrics_1m", timeColumn: "bucket", expiryColumn: "aggregate_expires_at", bucketSeconds: 60},
+	{baseTable: "resource_metrics_1m", timeColumn: "bucket", expiryColumn: "aggregate_expires_at", bucketSeconds: 60},
 	{baseTable: "session_metrics_1h", timeColumn: "bucket", expiryColumn: "aggregate_expires_at", bucketSeconds: 3600},
 }
 

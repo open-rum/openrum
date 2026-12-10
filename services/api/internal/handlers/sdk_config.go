@@ -39,13 +39,16 @@ type SDKConfigHandler struct {
 }
 
 type sdkConfigResponse struct {
-	Version             int64    `json:"version"`
-	EffectiveAt         string   `json:"effectiveAt"`
-	ExpiresAt           string   `json:"expiresAt"`
-	RefreshAfterSeconds int      `json:"refreshAfterSeconds"`
-	EventSampleRate     float64  `json:"eventSampleRate"`
-	APISampleRate       float64  `json:"apiSampleRate"`
-	ErrorSampleRate     float64  `json:"errorSampleRate"`
+	Version             int64   `json:"version"`
+	EffectiveAt         string  `json:"effectiveAt"`
+	ExpiresAt           string  `json:"expiresAt"`
+	RefreshAfterSeconds int     `json:"refreshAfterSeconds"`
+	EventSampleRate     float64 `json:"eventSampleRate"`
+	APISampleRate       float64 `json:"apiSampleRate"`
+	ErrorSampleRate     float64 `json:"errorSampleRate"`
+	// ResourceSampleRate is the share of successful static resource loads to
+	// report. Older SDKs ignore it; newer SDKs keep their default when it is absent.
+	ResourceSampleRate  float64  `json:"resourceSampleRate"`
 	Emergency           bool     `json:"emergency"`
 	EmergencySampleRate *float64 `json:"emergencySampleRate,omitempty"`
 	EmergencyExpiresAt  *string  `json:"emergencyExpiresAt,omitempty"`
@@ -64,9 +67,10 @@ type sdkConfigResponse struct {
 	MaxErrorsPerMinute  *int32 `json:"maxErrorsPerMinute,omitempty"`
 }
 
-// sdkEventFields are the optional error event fields added after the first
-// envelope release: folded repeat counts and the session sampling mark.
-var sdkEventFields = []string{"repeat_count", "session_sampled"}
+// sdkEventFields are the optional envelope additions made after the first
+// release: folded error repeat counts, the session sampling mark, and the
+// "resource" event type for static resource loads.
+var sdkEventFields = []string{"repeat_count", "session_sampled", "resource"}
 
 func NewSDKConfigHandler(keys sdkConfigKeys, config sdkConfigReader, logger zerolog.Logger, emergency ...emergencySamplingProvider) *SDKConfigHandler {
 	handler := &SDKConfigHandler{keys: keys, config: config, logger: logger, now: time.Now}
@@ -102,6 +106,7 @@ func (handler *SDKConfigHandler) Get(writer http.ResponseWriter, request *http.R
 		EventSampleRate:     config.EventSampleRate,
 		APISampleRate:       config.APISampleRate,
 		ErrorSampleRate:     config.ErrorSampleRate,
+		ResourceSampleRate:  config.ResourceSampleRate,
 		APICapture:          config.APICapture,
 		EventFields:         sdkEventFields,
 		ErrorDedupeWindowMs: config.ErrorDedupeWindowMs,

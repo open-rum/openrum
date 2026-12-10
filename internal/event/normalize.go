@@ -82,18 +82,27 @@ type CanonicalEvent struct {
 	APIResponseBody string
 	DurationMS      float64
 	TransferSize    uint64
-	MetricName      string
-	MetricValue     float64
-	MetricDelta     float64
-	MetricRating    string
-	CustomName      string
-	LogLevel        string
-	LogMessage      string
-	LogLogger       string
-	Attributes      map[string]string
-	Measurements    map[string]float64
-	Breadcrumbs     []string
-	IngestFlags     []string
+	// Resource fields describe one static resource load. DurationMS and
+	// TransferSize above are shared with API Requests.
+	ResourceType            string
+	ResourceURL             string
+	ResourceHost            string
+	ResourceStatus          uint16
+	ResourceEncodedBodySize uint64
+	ResourceCacheHit        bool
+	ResourceSuccess         bool
+	MetricName              string
+	MetricValue             float64
+	MetricDelta             float64
+	MetricRating            string
+	CustomName              string
+	LogLevel                string
+	LogMessage              string
+	LogLogger               string
+	Attributes              map[string]string
+	Measurements            map[string]float64
+	Breadcrumbs             []string
+	IngestFlags             []string
 }
 
 type EventFailure struct {
@@ -313,6 +322,35 @@ func normalizeEvent(input normalizeInput) (CanonicalEvent, error) {
 		if requestChanged || responseChanged || requestBodyChanged || responseBodyChanged {
 			result.IngestFlags = appendFlag(result.IngestFlags, "pii_scrubbed")
 		}
+	case EventTypeResource:
+		resource := input.event.Resource
+		if resource == nil || !validResourceType(resource.ResourceType) || resource.DurationMS < 0 {
+			return CanonicalEvent{}, errors.New("resource details are required")
+		}
+		normalized, host, valid := NormalizeResourceURL(resource.URL)
+		if !valid {
+			return CanonicalEvent{}, errors.New("invalid resource URL")
+		}
+		result.ResourceType = resource.ResourceType
+		result.ResourceURL = normalized
+		// The host is read from the URL rather than trusted from the SDK, so the
+		// rollup's host and url columns can never disagree.
+		result.ResourceHost = host
+		result.DurationMS = resource.DurationMS
+		if resource.TransferSize != nil && *resource.TransferSize >= 0 {
+			result.TransferSize = uint64(*resource.TransferSize)
+		}
+		if resource.EncodedBodySize != nil && *resource.EncodedBodySize >= 0 {
+			result.ResourceEncodedBodySize = uint64(*resource.EncodedBodySize)
+		}
+		if resource.Status != nil {
+			if *resource.Status < 0 || *resource.Status > 599 {
+				return CanonicalEvent{}, errors.New("invalid resource status")
+			}
+			result.ResourceStatus = uint16(*resource.Status)
+		}
+		result.ResourceCacheHit = resource.CacheHit && resource.Success
+		result.ResourceSuccess = resource.Success
 	case EventTypeLog:
 		if !ValidLogLevel(input.event.Level) || strings.TrimSpace(input.event.Message) == "" {
 			return CanonicalEvent{}, errors.New("invalid log level or message")
@@ -378,6 +416,15 @@ func validMetricName(value string) bool {
 func validMetricRating(value string) bool {
 	switch value {
 	case "good", "needs-improvement", "poor":
+		return true
+	default:
+		return false
+	}
+}
+
+func validResourceType(value string) bool {
+	switch value {
+	case "script", "stylesheet", "image", "font", "other":
 		return true
 	default:
 		return false

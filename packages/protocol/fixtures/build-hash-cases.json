@@ -1,0 +1,17 @@
+[
+  { "name": "app.a1b2c3d4.js", "folded": "app.:hash.js" },
+  { "name": "chunk-8f9e1a2b.css", "folded": "chunk-:hash.css" },
+  { "name": "index-DiwrgTda.js", "folded": "index-:hash.js" },
+  { "name": "main.3f2a9c1e8b7d6a5f4e3d.chunk.js", "folded": "main.:hash.chunk.js" },
+  { "name": "8f9e1a2b3c4d.js", "folded": ":hash.js" },
+  { "name": "vendor-react_Ab12Cd34.mjs", "folded": "vendor-:hash.mjs" },
+  { "name": "jquery.min.js", "folded": "jquery.min.js" },
+  { "name": "polyfills-es2015.js", "folded": "polyfills-es2015.js" },
+  { "name": "bootstrap-5.3.0.min.css", "folded": "bootstrap-5.3.0.min.css" },
+  { "name": "MyWidget.js", "folded": "MyWidget.js" },
+  { "name": "my-component-loader.js", "folded": "my-component-loader.js" },
+  { "name": "IconFont.woff2", "folded": "IconFont.woff2" },
+  { "name": "logo.png", "folded": "logo.png" },
+  { "name": "README", "folded": "README" },
+  { "name": ".a1b2c3d4e5", "folded": ".a1b2c3d4e5" }
+]
