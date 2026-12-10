@@ -4,8 +4,6 @@ import { Link, useParams } from "@tanstack/react-router";
 import { ArrowDownIcon, CopyIcon, FileCode2Icon, SearchIcon, XIcon } from "lucide-react";
 import { toast } from "sonner";
 import { AsyncError } from "@/components/ui/AsyncState";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChartCard } from "@/components/charts/ChartCard";
@@ -53,7 +51,6 @@ import {
   effectiveResourceSampleRate,
   resourceSortLabels,
   resourceSorts,
-  resourceTypeLabel,
   resourceTypeLabels,
   resourceTypes,
   serializeResourceFilters,
@@ -68,7 +65,8 @@ import { keepTimePreset } from "@/lib/filters/timeRange";
 import { useMinuteClock } from "@/lib/filters/useMinuteClock";
 import { useRouteProject } from "@/lib/projects/useRouteProject";
 import { resourceLatencyPlot, resourceLoadsPlot, type ResourceTrendRange } from "./plotData";
-import { CountryBreakdown } from "./CountryBreakdown";
+import { ResourceTypeBadge, ResourceTypeIcon } from "./ResourceTypeIcon";
+import { cacheLevel, durationLevel, failureLevel } from "./resourceLevels";
 import { ResourceDetail } from "./ResourceDetail";
 
 export function ResourcesPage() {
@@ -163,20 +161,18 @@ function ProjectResources({ project }: { project: Project }) {
         title="静态资源"
         description="按资源地址比较 JS、CSS、图片与字体的加载次数、失败率、耗时与传输大小。"
       />
-      <Alert variant="info">
-        <AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span>
-            {resourceSamplingNote(project)}失败率为估算值。fetch 与 XHR 请求在「API」中分析。
-          </span>
-          <Link
-            to="/settings/project/$projectId/sampling"
-            params={{ projectId: project.id }}
-            className="link link-hover"
-          >
-            调整采样率
-          </Link>
-        </AlertDescription>
-      </Alert>
+      <p className="resource-meta" data-sampling-note="">
+        <span>
+          {resourceSamplingNote(project)}失败率为估算值；fetch 与 XHR 请求在「API」中分析。
+        </span>
+        <Link
+          to="/settings/project/$projectId/sampling"
+          params={{ projectId: project.id }}
+          className="link link-hover whitespace-nowrap"
+        >
+          调整采样率 →
+        </Link>
+      </p>
       <ConsoleFilterBar
         primary={
           <>
@@ -194,6 +190,7 @@ function ProjectResources({ project }: { project: Project }) {
               <ToggleGroupItem value="all">全部</ToggleGroupItem>
               {resourceTypes.map((type) => (
                 <ToggleGroupItem key={type} value={type}>
+                  <ResourceTypeIcon type={type} />
                   {resourceTypeLabels[type]}
                 </ToggleGroupItem>
               ))}
@@ -263,9 +260,6 @@ function ProjectResources({ project }: { project: Project }) {
             effectiveRate={effectiveRate}
             country={filters.country}
             onSelect={open}
-            onCountry={(country) =>
-              refine({ country: country === filters.country ? undefined : country })
-            }
           />
         ) : null}
         {list.error ? (
@@ -313,7 +307,7 @@ function ProjectResources({ project }: { project: Project }) {
                     }}
                   >
                     <TableCell>
-                      <Badge variant="outline">{resourceTypeLabel(row.type)}</Badge>
+                      <ResourceTypeBadge type={row.type} />
                     </TableCell>
                     <TableCell>
                       <ResourceURL url={row.url} host={row.host} />
@@ -321,7 +315,9 @@ function ProjectResources({ project }: { project: Project }) {
                     <TableCell className="apis-number">
                       {Math.round(row.estimated).toLocaleString()}
                       {Math.round(row.estimated) !== row.loads ? (
-                        <small>由 {row.loads.toLocaleString()} 个采样事件估算</small>
+                        <small title={`由 ${row.loads.toLocaleString()} 个采样事件估算`}>
+                          采样 {row.loads.toLocaleString()}
+                        </small>
                       ) : null}
                     </TableCell>
                     <TableCell className="apis-number">
@@ -329,7 +325,9 @@ function ProjectResources({ project }: { project: Project }) {
                     </TableCell>
                     <TableCell className="apis-number">{formatResourceDuration(row.p75)}</TableCell>
                     <TableCell className="apis-number font-semibold">
-                      {formatResourceDuration(row.p95)}
+                      <span data-level={durationLevel(row.p95)}>
+                        {formatResourceDuration(row.p95)}
+                      </span>
                       {row.sufficient ? null : (
                         <small
                           className="apis-insufficient"
@@ -343,10 +341,12 @@ function ProjectResources({ project }: { project: Project }) {
                       {formatResourceBytes(row.avgTransferBytes)}
                     </TableCell>
                     <TableCell className="apis-number">
-                      {formatResourcePercent(
-                        row.cacheHitRate === null ? null : row.cacheHitRate * 100,
-                        1,
-                      )}
+                      <span data-cache={cacheLevel(row.cacheHitRate)}>
+                        {formatResourcePercent(
+                          row.cacheHitRate === null ? null : row.cacheHitRate * 100,
+                          1,
+                        )}
+                      </span>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -420,7 +420,6 @@ function ResourceOverviewSection({
   effectiveRate,
   country,
   onSelect,
-  onCountry,
 }: {
   overview: ResourceOverview;
   range: ResourceTrendRange;
@@ -428,7 +427,6 @@ function ResourceOverviewSection({
   effectiveRate: number;
   country?: string;
   onSelect: (row: ResourceRow, sample?: ResourceSampleKind) => void;
-  onCountry: (country: string) => void;
 }) {
   const { summary, trend } = overview;
   const ratePercent = `${Math.round(effectiveRate * 1000) / 10}%`;
@@ -448,6 +446,7 @@ function ResourceOverviewSection({
         />
         <SummaryCard
           label="失败率（估算）"
+          level={failureLevel(resourceFailurePercent(summary))}
           value={formatResourcePercent(resourceFailurePercent(summary))}
           note={
             summary.failureRate === null && summary.failures
@@ -457,6 +456,7 @@ function ResourceOverviewSection({
         />
         <SummaryCard
           label="P95 耗时"
+          level={durationLevel(summary.p95)}
           value={formatResourceDuration(summary.p95)}
           note={`P75 ${formatResourceDuration(summary.p75)} · 仅成功加载`}
         />
@@ -506,17 +506,13 @@ function ResourceOverviewSection({
             </ChartCard>
             <TypeBreakdown overview={overview} />
           </div>
-          <CountryBreakdown
-            countries={overview.countries}
-            selected={country}
-            onSelect={onCountry}
-          />
           <div className="grid gap-4 lg:grid-cols-2">
             <TopList
               title="最慢的资源"
               description={`按 P95 耗时排序，仅含成功样本不少于 ${minimumResourceSamples} 次的资源。`}
               rows={overview.topSlow}
               value={(row) => formatResourceDuration(row.p95)}
+              level={(row) => durationLevel(row.p95)}
               empty="暂无样本充足的资源。"
               onSelect={(row) => onSelect(row, "slow")}
             />
@@ -525,6 +521,7 @@ function ResourceOverviewSection({
               description="按失败次数排序。"
               rows={overview.topFailing}
               value={(row) => `${row.failures.toLocaleString()} 次`}
+              level={(row) => (row.failures ? "danger" : "zero")}
               empty="这段时间没有资源加载失败。"
               onSelect={(row) => onSelect(row, "failed")}
             />
@@ -550,7 +547,7 @@ function TypeBreakdown({ overview }: { overview: ResourceOverview }) {
           return (
             <li key={type.type} className="grid gap-1">
               <span className="flex items-center justify-between gap-3">
-                <span className="font-medium">{resourceTypeLabel(type.type)}</span>
+                <ResourceTypeBadge type={type.type} />
                 <span className="text-base-content/70 tabular-nums">
                   {share.toFixed(1)}% · 失败{" "}
                   {formatResourcePercent(resourceFailurePercent(type), 1)}
@@ -570,6 +567,7 @@ function TopList({
   description,
   rows,
   value,
+  level,
   empty,
   onSelect,
 }: {
@@ -577,31 +575,34 @@ function TopList({
   description: string;
   rows: ResourceRow[];
   value: (row: ResourceRow) => string;
+  level: (row: ResourceRow) => string;
   empty: string;
   onSelect: (row: ResourceRow) => void;
 }) {
   return (
     <section className="card card-border card-sm bg-base-100" aria-label={title}>
-      <div className="card-body">
-        <h2 className="card-title text-base">{title}</h2>
-        <p className="text-sm text-base-content/70">{description}</p>
+      <div className="card-body gap-1">
+        <h2 className="card-title text-sm">{title}</h2>
+        <p className="text-xs text-base-content/70">{description}</p>
         {rows.length ? (
-          <ul className="list">
-            {rows.map((row) => (
-              <li key={`${row.type}:${row.url}`} className="list-row items-center px-0 py-2">
-                <Badge variant="outline">{resourceTypeLabel(row.type)}</Badge>
-                <button
-                  type="button"
-                  className="link link-hover min-w-0 truncate text-left font-mono text-xs"
-                  title={row.url}
-                  onClick={() => onSelect(row)}
-                >
-                  {resourceURLParts(row.url).name}
-                  <span className="ml-2 text-base-content/60">{row.host}</span>
-                </button>
-                <span className="text-sm font-semibold tabular-nums">{value(row)}</span>
-              </li>
-            ))}
+          <ul className="resource-top-list">
+            {rows.map((row) => {
+              const parts = resourceURLParts(row.url);
+              return (
+                <li key={`${row.type}:${row.url}`}>
+                  <button type="button" title={row.url} onClick={() => onSelect(row)}>
+                    <ResourceTypeIcon type={row.type} />
+                    <span className="resource-top-list__name">
+                      <span>{parts.name}</span>
+                      <small>{row.host || parts.host}</small>
+                    </span>
+                    <span className="resource-top-list__value" data-level={level(row)}>
+                      {value(row)}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         ) : (
           <p className="text-sm text-base-content/70">{empty}</p>
@@ -644,14 +645,25 @@ function ResourceURL({ url, host }: { url: string; host: string }) {
   );
 }
 
-function SummaryCard({ label, value, note }: { label: string; value: string; note: string }) {
+function SummaryCard({
+  label,
+  value,
+  note,
+  level,
+}: {
+  label: string;
+  value: string;
+  note: string;
+  /** Tints the value for a failure rate or a duration that needs attention. */
+  level?: string;
+}) {
   return (
-    <Card className="api-summary-card" size="sm">
+    <Card className="api-summary-card resource-summary-card" size="sm">
       <CardHeader>
         <CardTitle>{label}</CardTitle>
       </CardHeader>
       <CardContent>
-        <strong>{value}</strong>
+        <strong data-level={level}>{value}</strong>
         <span>{note}</span>
       </CardContent>
     </Card>
@@ -660,8 +672,7 @@ function SummaryCard({ label, value, note }: { label: string; value: string; not
 
 function FailureRate({ stats }: { stats: { failureRate: number | null; failures: number } }) {
   const percent = resourceFailurePercent(stats);
-  const level =
-    percent === null ? "unknown" : percent > 5 ? "danger" : percent >= 1 ? "warning" : "normal";
+  const level = failureLevel(percent);
   return (
     <>
       <span

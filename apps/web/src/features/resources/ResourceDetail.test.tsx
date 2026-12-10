@@ -84,6 +84,10 @@ it("shows the server's summary and countries, and links each load to its session
   expect(vi.mocked(getResourceSamples).mock.calls[0]?.[2]).toBe("recent");
   await waitFor(() => expect(screen.getByLabelText("资源汇总").textContent).toContain("400"));
   expect(screen.getByLabelText("地区分布").textContent).toContain("JP");
+  // The header names the file, its host, and copies the full address.
+  expect(screen.getByRole("heading", { name: /app\.:hash\.js/ })).toBeTruthy();
+  expect(screen.getByTitle("域名").textContent).toBe("cdn.example");
+  expect(screen.getByRole("button", { name: "复制完整资源地址" })).toBeTruthy();
   const link = screen.getByRole("link", { name: "查看会话" });
   expect(link.getAttribute("href")).toContain("event=00000000-0000-4000-8000-000000000001");
   // The time itself is no longer a hidden link, and an opaque size reads "—", not 0 B.

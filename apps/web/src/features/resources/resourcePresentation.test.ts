@@ -10,7 +10,7 @@ import {
 } from "@/lib/api/resources";
 import { resourceTitle } from "@/features/sessions/resourceEvent";
 import { usageEventTypeLabel } from "@/features/usage/organizationUsage";
-import { countryMetricValue, countryRankingData } from "./countryData";
+import { cacheLevel, countryBars, durationLevel, failureLevel } from "./resourceLevels";
 import { sampleFigures } from "./sampleFigures";
 
 const stats = {
@@ -83,20 +83,33 @@ describe("resource presentation", () => {
     expect(effectiveResourceSampleRate({ eventSampleRate: 1 })).toBe(0.1);
   });
 
-  it("ranks countries by loads with shares, and leaves rates unshared and unknown rates empty", () => {
+  it("scales country bars to the busiest country and grades the figures", () => {
     const countries: ResourceCountry[] = [
       { country: "US", ...stats },
       { country: "DE", ...stats, estimated: 50, failureRate: null, p95: null },
     ];
-    const loads = countryRankingData(countries, "loads");
-    expect(loads.distribution?.shareable).toBe(true);
-    expect(loads.rows.map((row) => [row.key, row.value])).toEqual([
-      ["US", 100],
-      ["DE", 50],
+    expect(countryBars(countries).map((row) => [row.country, row.share])).toEqual([
+      ["US", 1],
+      ["DE", 0.5],
     ]);
-    expect(countryRankingData(countries, "failureRate").distribution?.shareable).toBe(false);
-    expect(countryMetricValue(countries[1]!, "failureRate")).toBeNull();
-    expect(countryMetricValue(countries[0]!, "failureRate")).toBe(2);
+    expect(countryBars([])).toEqual([]);
+    expect([
+      failureLevel(null),
+      failureLevel(0),
+      failureLevel(0.5),
+      failureLevel(2),
+      failureLevel(8),
+    ]).toEqual(["unknown", "zero", "normal", "warning", "danger"]);
+    expect([durationLevel(400), durationLevel(1500), durationLevel(4000)]).toEqual([
+      "normal",
+      "warning",
+      "danger",
+    ]);
+    expect([cacheLevel(null), cacheLevel(0.2), cacheLevel(0.8)]).toEqual([
+      "unknown",
+      "normal",
+      "good",
+    ]);
   });
 
   it("never shows 0 B or 0 ms for an opaque or failed load", () => {

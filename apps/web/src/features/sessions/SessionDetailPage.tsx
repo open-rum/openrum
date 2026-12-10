@@ -59,6 +59,7 @@ import {
 import { formatTerm } from "@/lib/search/terms";
 import { resourceTypeLabel, resourceURLParts, formatResourceBytes } from "@/lib/api/resources";
 import { resourceTitle } from "./resourceEvent";
+import { ResourceTypeIcon } from "@/features/resources/ResourceTypeIcon";
 import { cn } from "@/lib/utils";
 import {
   performanceRating,
@@ -750,7 +751,8 @@ function TimelineEventHeadline({ event }: { event: SessionTimelineEvent }) {
     const parts = resourceURLParts(event.resourceUrl || event.title);
     return (
       <span className="flex min-w-0 items-center gap-1.5">
-        <span className="badge badge-outline badge-xs shrink-0">
+        <span className="badge badge-outline badge-xs shrink-0 gap-1">
+          <ResourceTypeIcon type={event.resourceType ?? "other"} className="size-3" />
           {resourceTypeLabel(event.resourceType ?? "other")}
         </span>
         <strong className="truncate font-mono text-[13px]" title={event.resourceUrl || event.title}>
