@@ -66,7 +66,7 @@ Schema 版本 `1.0`。Browser SDK 每次请求发送一个 **Envelope**。Envelo
 
 ## Event
 
-`events` 里有 6 种 Event，用 `type` 区分。每个 Event 都带有下面的公共字段，每种再各自增加字段。
+`events` 里有 7 种 Event，用 `type` 区分。每个 Event 都带有下面的公共字段，每种再各自增加字段。
 
 | `type` | 记录什么 | 增加的字段（必填的加粗） |
 | --- | --- | --- |
@@ -76,13 +76,14 @@ Schema 版本 `1.0`。Browser SDK 每次请求发送一个 **Envelope**。Envelo
 | `api` | 浏览器发出的一次请求 | **`request`** |
 | `custom` | 项目自定义的业务 Event，带属性和度量 | **`name`**, `attributes`, `measurements` |
 | `log` | 一条结构化的诊断日志 | **`level`**, **`message`**, `logger`, `attributes` |
+| `resource` | 一次静态资源加载（脚本、样式表、图片、字体或其他） | **`resource`** |
 
 ### 公共字段
 
 | 字段 | 类型 | 必填 | 限制 |
 | --- | --- | --- | --- |
 | `event_id` | uuid | 是 | — |
-| `type` | string | 是 | 取值：`page_view`、`error`、`web_vital`、`api`、`custom`、`log` |
+| `type` | string | 是 | 取值：`page_view`、`error`、`web_vital`、`api`、`custom`、`log`、`resource` |
 | `timestamp` | date-time | 是 | — |
 | `sample_rate` | number | 否 | > 0, ≤ 1 |
 
@@ -187,5 +188,27 @@ Schema 版本 `1.0`。Browser SDK 每次请求发送一个 **Envelope**。Envelo
 | `message` | string | 是 | 1–4096 个字符 |
 | `logger` | string | 否 | 最多 80 个字符 |
 | `attributes` | `map<string, string>` | 否 | 最多 20 项；键 1–64 个字符；值 最多 512 个字符 |
+
+### `resource`
+
+一次静态资源加载（脚本、样式表、图片、字体或其他）。
+
+| 字段 | 类型 | 必填 | 限制 |
+| --- | --- | --- | --- |
+| `resource` | object | 是 | 字段见下方 |
+
+#### `resource` 的字段
+
+| 字段 | 类型 | 必填 | 限制 |
+| --- | --- | --- | --- |
+| `resource_type` | string | 是 | 取值：`script`、`stylesheet`、`image`、`font`、`other` |
+| `url` | uri | 是 | 最多 2048 个字符 |
+| `host` | string | 是 | 1–255 个字符 |
+| `duration_ms` | number | 是 | 0–3600000 |
+| `transfer_size` | integer | 否 | ≥ 0 |
+| `encoded_body_size` | integer | 否 | ≥ 0 |
+| `cache_hit` | boolean | 是 | — |
+| `status` | integer | 否 | 0–599 |
+| `success` | boolean | 是 | — |
 
 边界和格式以权威 JSON Schema 为准；`pnpm run protocol:check` 会验证生成的 Go 校验代码。

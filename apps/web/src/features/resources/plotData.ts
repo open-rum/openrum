@@ -1,0 +1,91 @@
+import type { ResourceTrendPoint } from "@/lib/api/resources";
+import { categoryColor } from "@/lib/charts/palette";
+import { withPartialEdges } from "@/lib/charts/partialEdges";
+import type { PlotData, SeriesDefinition, Unit } from "@/lib/charts/plotData";
+import { continuousRows } from "@/lib/charts/timeSeries";
+
+// The Resources page's two trends: how many loads and how many failed, and how long the
+// successful ones took. Both read the same trend points, so they cover the same buckets.
+
+export type ResourceTrendRange = { from: string; to: string; intervalSeconds: number };
+
+function define(
+  key: string,
+  label: string,
+  unit: Unit,
+  color: string,
+  extra: Partial<SeriesDefinition> = {},
+): SeriesDefinition {
+  return { key, label, unit, color, ink: color, ...extra };
+}
+
+function plot(
+  trend: readonly ResourceTrendPoint[],
+  range: ResourceTrendRange,
+  series: SeriesDefinition[],
+  read: (point: ResourceTrendPoint) => Record<string, number | null>,
+  note: string,
+  empty: boolean,
+): PlotData {
+  const keys = series.map((item) => item.key);
+  const seconds = range.intervalSeconds;
+  // Absent buckets stay gaps rather than zeroes.
+  const rows = continuousRows(
+    trend.map((point) => ({ label: point.bucket, ...read(point) })),
+    range.from,
+    range.to,
+    seconds,
+    keys,
+  );
+  const edges = withPartialEdges({ rows, keys, series, from: range.from, to: range.to, seconds });
+  return {
+    kind: "series",
+    series: edges.series,
+    rows: edges.rows,
+    intervalSeconds: seconds,
+    rangeMs: Date.parse(range.to) - Date.parse(range.from),
+    note,
+    edgeNote: edges.edgeNote,
+    empty,
+  };
+}
+
+/**
+ * Estimated loads on the left axis and the failure rate on the right. Successful loads are
+ * sampled and weighted back up; failures are always reported, so the rate divides failures
+ * by the estimated loads.
+ */
+export function resourceLoadsPlot(
+  trend: readonly ResourceTrendPoint[],
+  range: ResourceTrendRange,
+): PlotData {
+  return plot(
+    trend,
+    range,
+    [
+      define("loads", "加载次数（估算）", "count", categoryColor(0)),
+      define("failureRate", "失败率", "percent", "var(--ds-danger)", { axis: "right" }),
+    ],
+    (point) => ({
+      loads: Math.round(point.estimated),
+      failureRate: point.estimated > 0 ? point.failureRate * 100 : null,
+    }),
+    "按采样率估算",
+    trend.every((point) => point.loads === 0),
+  );
+}
+
+/** P75 and P95 load time of the sampled successful loads, bucket by bucket. */
+export function resourceLatencyPlot(
+  trend: readonly ResourceTrendPoint[],
+  range: ResourceTrendRange,
+): PlotData {
+  return plot(
+    trend,
+    range,
+    [define("p75", "P75", "ms", categoryColor(1)), define("p95", "P95", "ms", categoryColor(2))],
+    (point) => ({ p75: point.p75, p95: point.p95 }),
+    "各时间桶独立计算分位数",
+    trend.every((point) => point.p95 === null),
+  );
+}

@@ -26,7 +26,7 @@ Legacy URLs (`/projects/<id>/releases`, `/projects/<id>/settings/…`, `/project
 
 | Tab | Route | Purpose |
 | --- | --- | --- |
-| **Sampling** | `/settings/project/<id>/sampling` | Control SDK pre-ingest retention rates for behavior, API and error events, with a 7-day volume impact preview, and optionally override the Browser SDK's error limits (repeat window and errors per minute) |
+| **Sampling** | `/settings/project/<id>/sampling` | Control SDK pre-ingest retention rates for behavior, API, error and successful static resource events (default 10%; failed loads are always kept, and rates above 20% show a volume warning), with a 7-day volume impact preview, and optionally override the Browser SDK's error limits (repeat window and errors per minute) |
 | **Rate limits** | `/settings/project/<id>/quota` | Cap Ingest requests per second and choose over-limit strategy; independent of normal SDK sampling |
 | **Inbound filters** | `/settings/project/<id>/filters` | Dry-run or drop bots, browser extensions, localhost and custom wildcard noise |
 | **API headers** | `/settings/project/<id>/api-capture` | Opt specific APIs in to recording named headers and optionally redacted bodies (off by default, 3-day TTL). See [API monitoring](/docs/product/api-monitoring/#request-and-response-headers-and-bodies) |

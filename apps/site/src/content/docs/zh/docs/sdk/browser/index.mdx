@@ -476,6 +476,8 @@ getClient()?.diagnostics(); // { beforeSendDropped, beforeSendErrors, ... }
 - `errorSampleRate` 可以更高。这时未被采中的 Session 中的错误只按错误采样率保留，并标记为
   `session_sampled: false`（入库为 `session_unsampled` [入库标记](/zh/docs/reference/ingest-flags/)），因为它们的
   Session 视图里没有 Page View 和 API Request。默认值 `1` 会保留全部错误。
+- `resourceSampleRate`（默认 `0.1`）不会超过 `eventSampleRate`，只作用于加载成功的静态资源；
+  加载失败的资源始终保留，见[静态资源](#静态资源)。
 
 每个 Event 都会在 `sample_rate` 里记录它被保留时的比例，总数会据此换算。默认值和取值范围见
 [SDK 选项](/zh/docs/reference/sdk-options/)。
@@ -487,6 +489,34 @@ getClient()?.diagnostics(); // { beforeSendDropped, beforeSendErrors, ... }
 
 Instance 可以通过 `/api/v1/sdk/config` 远端下调这些比例，并覆盖两项错误限额。SDK 的刷新间隔最短 10 秒、
 最长 5 分钟，会缓存最近一次有效响应，并在响应无效或缺少某个值时回退到本地配置的值。
+
+## 静态资源
+
+SDK 把静态资源加载上报为 `resource` Event：页面加载的脚本、样式表、图片、字体和其他资源，数据来自浏览器的
+Resource Timing。`fetch`、`XMLHttpRequest` 和 `sendBeacon` 请求属于 API Request，不会出现在这里；`data:`、
+`blob:`、浏览器扩展地址以及 SDK 自身的 Ingest 和配置请求也会被跳过。每个 Event 带有资源类型、URL、域名、
+耗时、传输大小与编码后大小、是否命中浏览器缓存、浏览器提供时的 HTTP 状态码，以及是否加载成功。
+
+- **采样。** `resourceSampleRate`（默认 `0.1`）是上报成功加载的 Session 比例。一次页面访问可能加载数十个
+  资源，因此建议保持较低比例；10% 已足以反映加载耗时趋势。
+- **失败始终上报。** 元素触发 `error` 事件，或响应状态码为 4xx、5xx 的脚本、样式表和图片按采样率 `1`
+  上报，因此任何 `resourceSampleRate` 下失败率都保持准确。两种途径都观察到的同一次失败只计一次。
+- **单页上限。** 每次页面加载最多上报 150 次成功加载和 50 次失败。
+- **URL。** 去掉用户信息、query 和 fragment，并把构建工具写入文件名的内容哈希替换为 `:hash`
+  （`app.a1b2c3d4.js` → `app.:hash.js`），同一资源的每次构建合并为一行。Ingest 使用相同规则，并把标识符
+  路径段替换为 `:id`。
+- **缓存命中。** 没有传输字节但响应体有大小时记为命中缓存。未设置 `Timing-Allow-Origin` 的跨域资源所有
+  大小都为 0，不计为命中。
+
+设置 `captureResources: false` 可以关闭。传入自定义 `integrations` 会替换默认集成；如需保留静态资源监控，
+请加入 `resourceIntegration()`。
+
+<Aside type="caution" title="需要远程配置">
+  Envelope Schema 会拒绝未知的 Event 类型，因此 SDK 只在 `/api/v1/sdk/config` 的 `eventFields` 列出
+  `resource` 后才发送 `resource` Event，较新的 SDK 也能兼容较旧的 Instance。这与错误的 `repeat_count`、
+  `session_sampled` 字段规则相同：设置 `configEndpoint: false` 时，SDK 无法得知 Ingest 接受哪些字段，
+  因此都不会发送。静态资源监控随 `@openrum/browser` 0.2.0 之后的 Browser SDK 版本提供。
+</Aside>
 
 ## 上报机制
 

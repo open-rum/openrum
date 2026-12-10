@@ -8,6 +8,8 @@ import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components"
 
 API Request 事件自动记录浏览器发起的 `fetch` 和 `XMLHttpRequest` 的耗时与失败信号。因为与页面浏览、错误共用同一份事件数据，你可以把接口异常直接追溯到受影响的会话与 Issue。
 
+脚本、样式表、图片和字体不属于 API Request，在[资源](/zh/docs/product/performance/#静态资源)页面分析。
+
 ## 端点列表与核心指标
 
 **API** 页面按**归一化后的端点**聚合请求（借助项目的 URL 归一化规则，将动态 ID 归并为稳定的路由模板，例如 `/orders/:id`）：

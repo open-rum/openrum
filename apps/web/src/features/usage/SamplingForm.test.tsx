@@ -98,3 +98,29 @@ it("keeps sampling read-only for members even when usage is unavailable", () => 
   }
   expect(updateProject).not.toHaveBeenCalled();
 });
+
+it("saves the resource rate and warns about volume above 20%", async () => {
+  const withResources = { ...project, resourceSampleRate: 0.1 };
+  vi.mocked(updateProject).mockResolvedValueOnce({ ...withResources, resourceSampleRate: 0.3 });
+  renderForm(withResources);
+  const slider = screen.getByRole("slider", { name: "静态资源加载（成功）采样率" });
+  expect(screen.queryByText(/ClickHouse 存储用量将显著增加/)).toBeNull();
+  fireEvent.change(slider, { target: { value: "20" } });
+  expect(screen.queryByText(/ClickHouse 存储用量将显著增加/)).toBeNull();
+  fireEvent.change(slider, { target: { value: "30" } });
+  expect(screen.getByText(/ClickHouse 存储用量将显著增加/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "保存采样配置" }));
+  await waitFor(() =>
+    expect(updateProject).toHaveBeenCalledWith(project.id, {
+      eventSampleRate: 1,
+      apiSampleRate: 0.2,
+      errorSampleRate: 1,
+      resourceSampleRate: 0.3,
+    }),
+  );
+});
+
+it("hides the resource rate for a server that does not report one", () => {
+  renderForm();
+  expect(screen.queryByRole("slider", { name: "静态资源加载（成功）采样率" })).toBeNull();
+});

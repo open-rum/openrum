@@ -62,6 +62,30 @@ Select any route in the performance table to open its detailed breakdown:
   Project [Dashboards](/docs/product/dashboards/) intentionally expose P75 for LCP, INP and CLS so overview widgets stay fast and comparable. Use the **Performance** page whenever you need FCP, TTFB, histograms, release markers or route-level drill-down.
 </Aside>
 
+## Static resources
+
+The **Resources** page (under **API** in the sidebar) ranks the scripts, stylesheets, images,
+fonts and other assets pages load, from the Browser SDK's [static resource
+Events](/docs/sdk/browser/#static-resources). `fetch` and XHR calls stay on the [API
+monitoring](/docs/product/api-monitoring/) page.
+
+- **Overview:** estimated loads, failure rate, P75 and P95 load time, average transfer size
+  and cache hit rate, a loads and failure-rate trend, a load-time trend, the share of each
+  resource type, and the slowest and most-failing resources.
+- **Resource table:** one row per resource type and normalized URL, filtered by type, URL or
+  host and **failures only**, and sorted by loads, failure rate, P75, P95 or average transfer
+  size. Selecting a row opens its recent failed, slowest or latest loads with status, page,
+  environment, release and browser, and a link to the Session.
+- **Sampling:** successful loads are sampled at the Project's resource sample rate (default
+  10%) and scaled back up; failed loads are always reported, so the failure rate is exact.
+  Load times, cache hits and transfer sizes describe the sampled successful loads.
+
+<Aside type="caution" title="Resource sampling and storage">
+  Static resources are the highest-volume Event type: one page view can load dozens of
+  assets. Raise the resource sample rate in [Project settings](/docs/product/project-settings/)
+  above 20% only after checking ingest volume and ClickHouse capacity.
+</Aside>
+
 ## Next steps
 
 <CardGrid>

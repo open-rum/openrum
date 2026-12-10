@@ -10,11 +10,11 @@ Compose Demo volume exists for product evaluation and says nothing about product
 
 - Peak Events per second and daily Event volume
 - Session length and Events per Session
-- Error and API Request sample rates
+- Error, API Request and static resource sample rates
 - Raw and aggregate retention days
 - Source Map Artifact size and upload frequency
 
-Multiply expected traffic by the sample rates before sizing anything. At the default rates an Instance stores every Page View and error but only one in five API Requests, so a naive Event-per-second figure overstates ClickHouse load and understates it as soon as `apiSampleRate` is raised.
+Multiply expected traffic by the sample rates before sizing anything. At the default rates an Instance stores every Page View and error but only one in five API Requests, so a naive Event-per-second figure overstates ClickHouse load and understates it as soon as `apiSampleRate` is raised. Static resource Events are the largest stream: a page view can load dozens of assets, so the default `resourceSampleRate` of `0.1` keeps them near a few Events per page view, and every point above it adds load roughly in proportion.
 
 The Project Rate Limit is measured in Ingest requests rather than Events. Convert peak Events per second using the measured average Events per request, keep operational headroom, and treat the result as a load-test input. See [Rate limits](/docs/product/rate-limits/#size-a-project-limit) for the formula and failure semantics.
 

@@ -1,6 +1,7 @@
 import {
   Bell,
   ChartPieSlice,
+  FileCode,
   Gauge,
   ListBullets,
   Pulse,
@@ -108,6 +109,12 @@ const primaryNavigation = [
       label: "API",
       icon: Pulse,
       to: "/projects/$projectId/apis",
+      preserveAnalysisContext: true,
+    },
+    {
+      label: "资源",
+      icon: FileCode,
+      to: "/projects/$projectId/resources",
       preserveAnalysisContext: true,
     },
     {

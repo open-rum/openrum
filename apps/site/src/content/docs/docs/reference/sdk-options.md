@@ -18,6 +18,8 @@ Generated from `packages/browser-sdk/src/client.ts`; do not edit by hand. Pass t
 | `eventSampleRate` | `number` | `1` | Page Views, interactions, Custom Events and opted-in Logs. |
 | `apiSampleRate` | `number` | `0.2` | fetch and XHR timing. Capped at `eventSampleRate`. |
 | `errorSampleRate` | `number` | `1` | Errors and unhandled rejections. May exceed `eventSampleRate`; see below. |
+| `resourceSampleRate` | `number` | `0.1` | Successful static resource loads. Capped at `eventSampleRate`; failed loads are always sent. See [Static resources](/docs/sdk/browser/#static-resources). |
+| `captureResources` | `boolean` | `true` | Scripts, stylesheets, images and fonts; fetch and XHR stay API Requests. Needs remote configuration. |
 | `errorDedupeWindowMs` | `number` | `10000` | Repeats of one error inside the window are sent once with a count. `0` turns it off. |
 | `maxErrorsPerMinute` | `number` | `30` | Errors past the budget are dropped and counted in `diagnostics().throttledErrors`. |
 | `routeWaitMs` | `number` | `0` | How long a Page View waits for `setRoute` before it is sent with the path. Max 10000. |

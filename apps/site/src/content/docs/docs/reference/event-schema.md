@@ -66,7 +66,7 @@ What applies to every Event in the Envelope.
 
 ## Events
 
-`events` holds 6 kinds of Event, told apart by `type`. Every Event carries the common fields below, and each kind adds its own.
+`events` holds 7 kinds of Event, told apart by `type`. Every Event carries the common fields below, and each kind adds its own.
 
 | `type` | What it records | Fields it adds (required in bold) |
 | --- | --- | --- |
@@ -76,13 +76,14 @@ What applies to every Event in the Envelope.
 | `api` | A request the browser made | **`request`** |
 | `custom` | A project-defined business Event with attributes and measurements | **`name`**, `attributes`, `measurements` |
 | `log` | A structured diagnostic log line | **`level`**, **`message`**, `logger`, `attributes` |
+| `resource` | A static resource load (script, stylesheet, image, font or other) | **`resource`** |
 
 ### Common fields
 
 | Field | Type | Required | Limits |
 | --- | --- | --- | --- |
 | `event_id` | uuid | Yes | — |
-| `type` | string | Yes | one of `page_view`, `error`, `web_vital`, `api`, `custom`, `log` |
+| `type` | string | Yes | one of `page_view`, `error`, `web_vital`, `api`, `custom`, `log`, `resource` |
 | `timestamp` | date-time | Yes | — |
 | `sample_rate` | number | No | > 0, ≤ 1 |
 
@@ -187,5 +188,27 @@ A structured diagnostic log line.
 | `message` | string | Yes | 1–4096 characters |
 | `logger` | string | No | up to 80 characters |
 | `attributes` | `map<string, string>` | No | up to 20 entries; keys 1–64 characters; values up to 512 characters |
+
+### `resource`
+
+A static resource load (script, stylesheet, image, font or other).
+
+| Field | Type | Required | Limits |
+| --- | --- | --- | --- |
+| `resource` | object | Yes | fields listed below |
+
+#### `resource` fields
+
+| Field | Type | Required | Limits |
+| --- | --- | --- | --- |
+| `resource_type` | string | Yes | one of `script`, `stylesheet`, `image`, `font`, `other` |
+| `url` | uri | Yes | up to 2048 characters |
+| `host` | string | Yes | 1–255 characters |
+| `duration_ms` | number | Yes | 0–3600000 |
+| `transfer_size` | integer | No | ≥ 0 |
+| `encoded_body_size` | integer | No | ≥ 0 |
+| `cache_hit` | boolean | Yes | — |
+| `status` | integer | No | 0–599 |
+| `success` | boolean | Yes | — |
 
 The canonical JSON Schema is the authority for bounds and formats. Generated Go validation is verified by `pnpm run protocol:check`.

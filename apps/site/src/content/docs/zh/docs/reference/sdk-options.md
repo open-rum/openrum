@@ -17,6 +17,8 @@ appliesTo: "@openrum/browser {versions.browser}"
 | `eventSampleRate`     | `number`                         | `1`            | Page View、交互、Custom Event 和显式启用的 Log                                                                               |
 | `apiSampleRate`       | `number`                         | `0.2`          | fetch 和 XHR 耗时，不超过 `eventSampleRate`                                                                                  |
 | `errorSampleRate`     | `number`                         | `1`            | 错误和未处理 Promise 拒绝，可以高于 `eventSampleRate`，见下文                                                                |
+| `resourceSampleRate`  | `number`                         | `0.1`          | 成功加载的静态资源，不超过 `eventSampleRate`；加载失败始终上报，见[静态资源](/zh/docs/sdk/browser/#静态资源)                 |
+| `captureResources`    | `boolean`                        | `true`         | 脚本、样式表、图片和字体；fetch 与 XHR 仍属 API Request。需要远程配置                                                        |
 | `errorDedupeWindowMs` | `number`                         | `10000`        | 窗口内同一错误的重复只上报一次并带次数；`0` 关闭                                                                             |
 | `maxErrorsPerMinute`  | `number`                         | `30`           | 超出预算的错误被丢弃，计入 `diagnostics().throttledErrors`                                                                   |
 | `routeWaitMs`         | `number`                         | `0`            | Page View 等待 `setRoute` 的时长，超时按路径发送；最大 10000                                                                 |

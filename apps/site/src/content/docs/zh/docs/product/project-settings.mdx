@@ -26,7 +26,7 @@ import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
 | 标签页 | 路由 | 用途 |
 | --- | --- | --- |
-| **采样** | `/settings/project/<id>/sampling` | 调整浏览器端行为、API 与错误事件入库前的采样保留比例，并提供 7 天数据量变化预览；可选覆盖 Browser SDK 的错误上报限额（重复错误合并窗口与每分钟错误上限） |
+| **采样** | `/settings/project/<id>/sampling` | 调整浏览器端行为、API、错误与成功加载的静态资源事件入库前的采样保留比例（静态资源默认 10%，加载失败始终保留，高于 20% 时显示用量提醒），并提供 7 天数据量变化预览；可选覆盖 Browser SDK 的错误上报限额（重复错误合并窗口与每分钟错误上限） |
 | **速率限制** | `/settings/project/<id>/quota` | 限制每秒 Ingest 请求数与超限策略，与日常 SDK 采样相互独立 |
 | **入站过滤** | `/settings/project/<id>/filters` | 先仅计数再丢弃机器人、浏览器扩展、本机页面和自定义通配符噪声 |
 | **API 请求头** | `/settings/project/<id>/api-capture` | 按指定 API 路径显式开启指定 Header 与可选脱敏 Body 采集（默认关闭，3 天过期）。详见 [API 监控](/zh/docs/product/api-monitoring/#请求头响应头和请求响应体) |

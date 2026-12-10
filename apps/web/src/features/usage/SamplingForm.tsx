@@ -1,7 +1,9 @@
 import { useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { canManageProjects, updateProject, type Project } from "@/lib/api/projects";
+import { DEFAULT_RESOURCE_SAMPLE_RATE, RESOURCE_SAMPLE_RATE_WARNING } from "@/lib/api/resources";
 import type { UsageResponse } from "@/lib/api/usage";
 import { ImpactPreview } from "./ImpactPreview";
 import { calculateSamplingImpact } from "./impact";
@@ -20,6 +22,11 @@ export function SamplingForm({
   const [eventRate, setEventRate] = useState(project.eventSampleRate);
   const [apiRate, setAPIRate] = useState(project.apiSampleRate);
   const [errorRate, setErrorRate] = useState(project.errorSampleRate);
+  // An older server has no resource rate; the field is then hidden and never sent.
+  const resourceSupported = project.resourceSampleRate !== undefined;
+  const [resourceRate, setResourceRate] = useState(
+    project.resourceSampleRate ?? DEFAULT_RESOURCE_SAMPLE_RATE,
+  );
   const canManage = canManageProjects(project.role);
   const mutation = useMutation({
     mutationFn: () =>
@@ -27,12 +34,14 @@ export function SamplingForm({
         eventSampleRate: eventRate,
         apiSampleRate: apiRate,
         errorSampleRate: errorRate,
+        ...(resourceSupported ? { resourceSampleRate: resourceRate } : {}),
       }),
     onSuccess: (updated) => {
       setSavedProject(updated);
       setEventRate(updated.eventSampleRate);
       setAPIRate(updated.apiSampleRate);
       setErrorRate(updated.errorSampleRate);
+      setResourceRate(updated.resourceSampleRate ?? DEFAULT_RESOURCE_SAMPLE_RATE);
       queryClient.setQueryData(["project", project.id], updated);
       queryClient.setQueryData<{ projects: Project[] }>(
         ["projects", project.organizationId],
@@ -49,13 +58,15 @@ export function SamplingForm({
       setEventRate(savedProject.eventSampleRate);
       setAPIRate(savedProject.apiSampleRate);
       setErrorRate(savedProject.errorSampleRate);
+      setResourceRate(savedProject.resourceSampleRate ?? DEFAULT_RESOURCE_SAMPLE_RATE);
     },
   });
   const impact = usage ? calculateSamplingImpact(usage, eventRate, apiRate, errorRate) : undefined;
   const changed =
     eventRate !== savedProject.eventSampleRate ||
     apiRate !== savedProject.apiSampleRate ||
-    errorRate !== savedProject.errorSampleRate;
+    errorRate !== savedProject.errorSampleRate ||
+    (resourceSupported && resourceRate !== savedProject.resourceSampleRate);
   return (
     <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
       <form
@@ -87,6 +98,29 @@ export function SamplingForm({
           onChange={setErrorRate}
           disabled={!canManage || mutation.isPending}
         />
+        {resourceSupported ? (
+          <>
+            <RateField
+              label="静态资源加载（成功）"
+              value={resourceRate}
+              step={5}
+              onChange={setResourceRate}
+              disabled={!canManage || mutation.isPending}
+            />
+            <p className="mt-2 text-xs leading-5 text-base-content/70">
+              JS、CSS、图片与字体的加载事件数量较大，一次页面访问即可产生数十条。默认 10%
+              足以反映加载耗时与趋势；加载失败的资源始终 100% 上报，不受此比例影响。
+            </p>
+            {resourceRate > RESOURCE_SAMPLE_RATE_WARNING ? (
+              <Alert variant="warning" className="mt-3">
+                <AlertDescription>
+                  静态资源采样率高于 {Math.round(RESOURCE_SAMPLE_RATE_WARNING * 100)}%
+                  时，接收的事件量与 ClickHouse 存储用量将显著增加。请确认用量与存储容量后再保存。
+                </AlertDescription>
+              </Alert>
+            ) : null}
+          </>
+        ) : null}
         <div className="mt-5 flex flex-row-reverse flex-wrap justify-start items-center gap-3 border-t border-base-300 pt-5">
           <Button type="submit" disabled={!canManage || mutation.isPending || !changed}>
             {mutation.isPending ? "保存中…" : "保存采样配置"}
@@ -130,11 +164,14 @@ export function SamplingForm({
 function RateField({
   label,
   value,
+  step = 10,
   onChange,
   disabled,
 }: {
   label: string;
   value: number;
+  /** Percentage points per slider step. */
+  step?: number;
   onChange: (value: number) => void;
   disabled: boolean;
 }) {
@@ -150,7 +187,7 @@ function RateField({
         className="range range-primary range-xs mt-3 w-full"
         min={0}
         max={100}
-        step={10}
+        step={step}
         value={percentage}
         disabled={disabled}
         aria-label={`${label}采样率`}
