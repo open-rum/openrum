@@ -53,7 +53,7 @@ Keep your environment in its own values file rather than editing the chart. For 
 
 ClickHouse topology is controlled by `config.clickhouse.topology` (`auto`, `standalone`, `replicated`, or `shared`) and `config.clickhouse.cluster` (default `openrum_cluster`). Both values are forwarded to the application ConfigMap and the `pre-install,pre-upgrade` migration Job. For ClickHouse Cloud, set `config.clickhouse.topology: shared` (or keep `auto`) and `config.storagePressure.guardEnabled: false` if `system.disks` is restricted; see [ClickHouse topologies](/docs/self-hosting/dependencies/#topologies-and-managed-clickhouse).
 
-The ConfigMap also sets `INGEST_BASE_URL` to the in-cluster `ingest` Service (`http://<release>-ingest/ingest`) so `api` relays synthetic Console test events over HTTP without requiring direct Kafka access or a Kafka readiness probe.
+The ConfigMap also sets `INGEST_BASE_URL` to the in-cluster `ingest` Service (`http://<release>-openrum-ingest/ingest`) so `api` relays synthetic Console test events over HTTP without requiring direct Kafka access or a Kafka readiness probe.
 
 Object storage is optional, but it is all-or-nothing: if you set any of `endpoint`, `bucket` or `region` while leaving `provider` empty, every pod exits with `OBJECT_STORAGE_PROVIDER is required when object storage fields are configured`. Set `provider` to `oss` or `s3`, or leave the whole block empty. See [Configure object storage](/docs/self-hosting/object-storage-setup/).
 
@@ -65,7 +65,7 @@ The full annotated list is the [Helm values reference](/docs/reference/helm-valu
 
 | Mode | What the chart does | Use it when |
 | --- | --- | --- |
-| `bundled` (default) | Runs one Redis (`redis:7.2-alpine`) as a StatefulSet with a Service named `<release>-openrum-redis`, and points `REDIS_ADDR` at it | Evaluation, small Instances, or a first install |
+| `bundled` (default) | Runs one Redis (`redis:7.2.16-alpine`) as a StatefulSet with a Service named `<release>-openrum-redis`, and points `REDIS_ADDR` at it | Evaluation, small Instances, or a first install |
 | `external` | Creates no Redis and uses `redis.external.address` (`host:port`) | Production that needs high availability: use a managed Redis with automatic failover behind one address |
 
 The bundled Redis has these defaults:
@@ -87,11 +87,17 @@ The `pre-install,pre-upgrade` hook runs `/app/migrate up all` — PostgreSQL mig
 
 The migrator takes a PostgreSQL advisory lock for the duration, so two releases applied at once serialise instead of racing.
 
-A failed migration fails the release. The Job is kept (`hook-delete-policy: before-hook-creation,hook-succeeded`) so you can read it:
+The Job's `hook-delete-policy` is `before-hook-creation,hook-succeeded`, so the two outcomes look different:
+
+- **Success:** Helm deletes the Job and its Pod as soon as it completes. Finding no migration Job after a good install or upgrade is expected. Confirm the schema version with the query in [How migrations run](/docs/self-hosting/upgrades/#how-migrations-run) instead.
+- **Failure:** the release fails and the Job is kept until the next install or upgrade replaces it, so you can read it:
 
 ```sh
+kubectl -n openrum get jobs -l app.kubernetes.io/component=migration
 kubectl -n openrum logs -l app.kubernetes.io/component=migration --tail=-1
 ```
+
+The migration Job and the `helm test` Pod use the global `nodeSelector`, `tolerations` and `affinity`, so they run on the same nodes as the application. The migration Job's requests and limits are `migration.resources`.
 
 ## Verify the rollout
 
@@ -119,9 +125,9 @@ Submitting `/setup` opens the four-step **optional setup wizard** (`/setup/optio
 | 5 Services | Port `80` forwarding to each container's port |
 | Redis StatefulSet, Service and NetworkPolicy | Only with `redis.mode: bundled` |
 | 1 ConfigMap | Non-secret environment; its checksum is a pod annotation |
-| 1 Ingress | Single host, four path rules |
+| 1 Ingress | Single host, five path rules |
 | 3 HorizontalPodAutoscaler resources | `api`, `ingest`, `web` only |
-| PodDisruptionBudgets | Only for services with more than one replica |
+| PodDisruptionBudgets | Only for services that always run more than one replica (the HPA's `minReplicas` when autoscaled) |
 | Migration Job | Per release revision, as an install/upgrade hook |
 | Kafka topic-init Job | Optional (`kafkaInit.enabled: true`), as a `pre-install` hook at weight `-10` |
 | ServiceMonitor, PrometheusRule | Both disabled by default |
@@ -130,14 +136,17 @@ Because the ConfigMap checksum is annotated onto every pod template, changing a 
 
 ## Routing and TLS
 
-The Ingress publishes one host with four prefix rules, in this order of specificity:
+The Ingress publishes one host with five path rules, in this order of specificity:
 
-| Path | Service |
-| --- | --- |
-| `/api` | `api` |
-| `/sdk` | `api` (versioned Browser SDK script, `<script>`-tag installs only) |
-| `/ingest` | `ingest` |
-| `/` | `web` (Console) |
+| Path | Match | Service |
+| --- | --- | --- |
+| `/api` | Prefix | `api` |
+| `/mcp` | Exact | `api` (remote MCP endpoint, served when `config.mcpEnabled` is `true`) |
+| `/sdk` | Prefix | `api` (versioned Browser SDK script, `<script>`-tag installs only) |
+| `/ingest` | Prefix | `ingest` |
+| `/` | Prefix | `web` (Console) |
+
+`/mcp` is an exact match: `/mcp/` with a trailing slash, or any path below it, falls through to `/` and reaches the Console instead of the API. Configure AI tools with `https://<host>/mcp`.
 
 The SDK sends events to `https://<host>/ingest`. Prefer bundling `@openrum/browser` with npm. For `<script>` installs, download the matching version from `/sdk/browser/<version>/openrum.min.js` on `api` and host it on your CDN or object storage so pages can still load the script during OpenRUM maintenance. Alternatively, cache `/sdk/*` at the CDN edge. If a CDN or proxy sits in front of Ingress, see [Existing reverse proxy](/docs/self-hosting/reverse-proxy/).
 
@@ -147,20 +156,58 @@ The SDK sends events to `https://<host>/ingest`. Prefer bundling `@openrum/brows
 
 Autoscaling is enabled by default for `api` (2–8), `ingest` (3–20) and `web` (2–6), all on 70% CPU except ingest at 65%, scaling up after 30 seconds and down after 300.
 
+The HPAs read CPU from the resource metrics API, so the cluster needs [Metrics Server](https://github.com/kubernetes-sigs/metrics-server) or another provider of `metrics.k8s.io`. Most managed clusters ship one; check with `kubectl top pods -n openrum`. Without it the HPAs report `<unknown>` targets and never scale, and the services stay at whatever replica count they have.
+
 `consumer` and `worker` are deliberately not autoscaled. Consumer throughput is bounded by Kafka partitions and ClickHouse insert pressure, so scale it against measured lag rather than CPU — see [Kafka](/docs/self-hosting/dependencies/#kafka).
 
 `worker` ships one replica because its eight background job loops scale differently. Alert evaluation is leader-elected with `pg_try_advisory_lock`, so only one replica evaluates alert rules at a time and the rest idle on that loop. Queue-backed loops (Source Map mapping, late-upload remapping, expired upload cleanup, retention cleanup, emergency cleanup, project deletion and data purge) coordinate through PostgreSQL and ClickHouse, so adding workers buys job throughput and failover, not faster alert evaluation.
 
-Two consequences of how the chart is written are worth knowing:
+How the HPA, replica counts and disruption budgets fit together:
 
-- The Deployment template always writes `services.*.replicas`, so a `helm upgrade` resets the replica count to that static value and leaves the HPA to scale back up. Expect a brief dip on autoscaled services during upgrades.
-- PodDisruptionBudgets are generated from `services.*.replicas`, not from the HPA's `minReplicas`. If you lower a service's `replicas` to 1 while relying on the HPA, that service silently loses its disruption budget.
+- When a service is autoscaled, its Deployment leaves the replica count to the HPA: `services.<name>.replicas` is ignored, and `helm upgrade` keeps the count the HPA has reached instead of resetting it. On a fresh install, or with `helm template` and GitOps tools, the field is left out and the HPA scales the Deployment to `minReplicas`.
+- PodDisruptionBudgets default to `maxUnavailable: 1`, so a node drain evicts one Pod of a service at a time whatever the HPA has scaled it to. Set `pdb.minAvailable` to use a minimum instead; it takes precedence over `maxUnavailable`. A budget is rendered only when a service always runs more than one Pod, judged by the HPA's `minReplicas` for autoscaled services, because a budget on a single Pod would block drains.
+
+### High availability
+
+Replicas only survive a failure if they are not on the same node. By default every service that can run more than one Pod gets two `topologySpreadConstraints`, one on `kubernetes.io/hostname` and one on `topology.kubernetes.io/zone`, each matching that service's `app.kubernetes.io/component` label with `maxSkew: 1` and `whenUnsatisfiable: ScheduleAnyway`. The scheduler prefers an even spread across nodes and zones but still places Pods on a single-node or single-zone cluster. Tune it under `topologySpread`, or replace it for one service:
+
+```yaml title="values.production.yaml"
+services:
+  ingest:
+    # Replaces the default spread for ingest only.
+    topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: topology.kubernetes.io/zone
+        whenUnsatisfiable: DoNotSchedule
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/instance: openrum
+            app.kubernetes.io/component: ingest
+    # Replaces the global affinity for ingest only; {} drops it.
+    affinity: {}
+```
+
+The rest of a highly available setup is outside the chart:
+
+- **Redis must be external.** The bundled Redis is one Pod, and API and Ingest report not ready while it restarts. Use `redis.mode: external` with a managed Redis that fails over behind one address; see [Redis: bundled or external](#redis-bundled-or-external).
+- **PostgreSQL, ClickHouse and Kafka** need their own replication; see [External dependencies](/docs/self-hosting/dependencies/).
+- **Keep Kafka retention in step.** `kafkaInit.retentionMs` sets the topics' `retention.ms` when the hook creates them, and `config.kafkaRetentionDuration` tells OpenRUM how long the broker keeps events, which it uses to estimate the remaining drain time. The defaults agree (`604800000` ms and `168h`); change both together. For topics you created yourself, set `config.kafkaRetentionDuration` to their actual retention.
 
 ## Security defaults
 
-Every pod runs `runAsNonRoot` with a read-only root filesystem, all capabilities dropped, `allowPrivilegeEscalation: false`, the `RuntimeDefault` seccomp profile and `fsGroup: 65532`. The image's only writable path is a 128 MiB `emptyDir` at `/tmp`, which nginx uses for its own temporary directories. The bundled Redis follows the same restrictions as the image's `redis` user (UID 999) and writes only to `/data`.
+Every Pod the chart creates sets `runAsNonRoot` with a numeric user, drops all capabilities, sets `allowPrivilegeEscalation: false` and uses the `RuntimeDefault` seccomp profile. The details differ by workload:
 
-Because the root filesystem is read only, a custom image that expects to write outside `/tmp` will crash-loop. Review the [Threat model](/docs/self-hosting/security/threat-model/) and [Privacy](/docs/self-hosting/security/privacy/) before opening ingest to the internet.
+| Workload | User | Root filesystem | Writable paths |
+| --- | --- | --- | --- |
+| `api`, `ingest`, `consumer`, `worker`, `web` | `65532`, `fsGroup: 65532` | Read only | A 128 MiB `emptyDir` at `/tmp`, also used by the Console's nginx |
+| Migration Job | `65532` | Read only | None |
+| `helm test` Pod | `65532` | Read only | None |
+| Bundled Redis | `999` (the image's `redis` user), `fsGroup: 999` | Read only | `/data` |
+| Kafka topic-init Job | `1000` (the `apache/kafka` image's `appuser`) | Writable, because the Kafka CLI writes logs under `/opt/kafka` | Image paths |
+
+The topic-init Pod's security context is `kafkaInit.podSecurityContext`; change its user when you point `kafkaInit.image` at an image with a different one.
+
+Because the application root filesystem is read only, a custom image that expects to write outside `/tmp` will crash-loop. Review the [Threat model](/docs/self-hosting/security/threat-model/) and [Privacy](/docs/self-hosting/security/privacy/) before opening ingest to the internet.
 
 ### Declare your edge, or the per-IP limit becomes one shared limit
 
@@ -175,7 +222,13 @@ config:
   ingestTrustedProxies: 10.42.0.0/16
 ```
 
-`X-Forwarded-For` is then read, but only on requests whose peer is in that list, and only from the right-hand end of the chain — the part your proxy wrote. Entries a caller prepended are ignored. Keep the list to the proxies you actually run: anything that matches can choose the identity it is limited on.
+`X-Forwarded-For` is then read, but only on requests whose peer is in that list, and only from the right-hand end of the chain — the part your proxy wrote. Entries a caller prepended are ignored. Keep the list to the proxies you actually run: anything that matches can choose the identity it is limited on. Do not use a cluster-wide range such as `10.0.0.0/8`, because every Pod inside it could then set its own identity.
+
+The Ingress controller can only pass on an address it received. Behind a cloud load balancer, check what the controller sees:
+
+- **Source NAT.** A `LoadBalancer` Service with the default `externalTrafficPolicy: Cluster` rewrites the client address to a node address, so every request looks like it came from the cluster and the limit is shared again. Set `externalTrafficPolicy: Local` on the controller's Service to keep the client address; traffic then only goes to nodes that run a controller Pod.
+- **PROXY protocol.** Layer-4 load balancers that cannot keep the address can send it with the PROXY protocol instead. Enable it on both the load balancer and the controller (for ingress-nginx, `use-proxy-protocol: "true"` in its ConfigMap); enabling it on only one side breaks every connection.
+- **Layer-7 load balancers** add their own `X-Forwarded-For` entry. Add their address range to `config.ingestTrustedProxies` as well, and see [Existing reverse proxy](/docs/self-hosting/reverse-proxy/).
 
 ## Limits of this chart
 

@@ -19,6 +19,9 @@ import (
 var (
 	version   = "development"
 	startedAt = time.Now().UTC()
+	// Match the all-in-one server: Source Map parts and slow queries reach the
+	// split API through an ingress that streams request bodies.
+	serverOptions = service.LargeRequestServerOptions()
 )
 
 func main() {
@@ -29,7 +32,7 @@ func main() {
 		}
 		return
 	}
-	if err := service.MainWithRoutes(config.ServiceAPI, registerRoutes); err != nil {
+	if err := service.MainWithOptions(config.ServiceAPI, registerRoutes, serverOptions); err != nil {
 		log.Fatal(err)
 	}
 }

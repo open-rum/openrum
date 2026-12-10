@@ -20,6 +20,8 @@ image:
   tag: "{versions.openrum}"
   pullPolicy: IfNotPresent
 
+# Each service also accepts optional `affinity` (replaces the global affinity for that
+# service) and `topologySpreadConstraints` (replaces the default spread below).
 services:
   api:
     {
@@ -237,7 +239,7 @@ redis:
   bundled:
     image:
       repository: redis
-      tag: "7.2-alpine"
+      tag: "7.2.16-alpine"
       pullPolicy: IfNotPresent
     # Cap Redis below the memory limit and evict least-recently-used keys when full,
     # matching the Compose topology.
@@ -273,9 +275,25 @@ autoscaling:
     ingest: { minReplicas: 3, maxReplicas: 20, cpu: 65 }
     web: { minReplicas: 2, maxReplicas: 6, cpu: 70 }
 
+# Rendered for services that always run more than one replica (the HPA floor when
+# autoscaled). maxUnavailable keeps working as the HPA scales; set minAvailable to use
+# it instead.
 pdb:
   enabled: true
-  minAvailable: 1
+  maxUnavailable: 1
+  minAvailable: null
+
+# Spreads every service that can run more than one replica across nodes and zones.
+# ScheduleAnyway prefers an even spread but still schedules when the cluster cannot
+# provide one, such as a single-zone cluster. Override per service with
+# services.<name>.topologySpreadConstraints.
+topologySpread:
+  enabled: true
+  maxSkew: 1
+  whenUnsatisfiable: ScheduleAnyway
+  topologyKeys:
+    - kubernetes.io/hostname
+    - topology.kubernetes.io/zone
 
 serviceMonitor:
   enabled: false
@@ -296,6 +314,9 @@ migration:
   command: ["/app/migrate", "up", "all"]
   backoffLimit: 2
   activeDeadlineSeconds: 600
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { memory: 256Mi }
 
 kafkaInit:
   # Optional pre-install hook that idempotently creates the Kafka event and DLQ topics.
@@ -308,12 +329,21 @@ kafkaInit:
   partitions: 12
   replicationFactor: 3
   minInsyncReplicas: 2
+  # Keep in step with config.kafkaRetentionDuration (604800000 ms = 168h).
   retentionMs: "604800000"
   backoffLimit: 3
   activeDeadlineSeconds: 300
   resources:
     requests: { cpu: 100m, memory: 256Mi }
     limits: { memory: 512Mi }
+  # appuser in the apache/kafka image. A numeric user lets clusters that enforce
+  # runAsNonRoot admit the Pod. The Kafka CLI writes logs under /opt/kafka, so the
+  # root filesystem stays writable.
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    seccompProfile: { type: RuntimeDefault }
 
 smokeTest:
   image: busybox:1.37

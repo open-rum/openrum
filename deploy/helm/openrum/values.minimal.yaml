@@ -14,8 +14,11 @@
 config:
   kafkaBrokers: kafka.example.svc:9092
   existingSecret: openrum-runtime
-  # Set to your Ingress controller / load balancer CIDR so per-client rate limiting works.
-  ingestTrustedProxies: "10.0.0.0/8"
+  # List only the addresses or CIDRs of the proxies that actually forward traffic to
+  # OpenRUM (your Ingress controller Pods or load balancer), for example "10.42.0.0/16".
+  # Never use a broad range such as 10.0.0.0/8: any in-cluster caller inside it could
+  # choose the identity it is rate limited on. Empty limits per socket peer.
+  ingestTrustedProxies: ""
   # Optional: override ClickHouse topology or cluster name (defaults to auto / openrum_cluster).
   # Use topology: "shared" for ClickHouse Cloud, or set cluster for an existing Replicated cluster.
   # clickhouse:

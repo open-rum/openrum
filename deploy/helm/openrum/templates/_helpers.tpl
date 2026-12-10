@@ -36,3 +36,15 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- fail (printf "redis.mode must be \"bundled\" or \"external\", got %q" .Values.redis.mode) }}
 {{- end }}
 {{- end }}
+{{- /* Prints "true" when a HorizontalPodAutoscaler manages the named service. */}}
+{{- define "openrum.autoscaled" -}}
+{{- if and .root.Values.autoscaling.enabled (hasKey .root.Values.autoscaling.targets .name) }}true{{ end }}
+{{- end }}
+{{- /* The fewest replicas a service runs: the HPA floor when autoscaled. */}}
+{{- define "openrum.minReplicas" -}}
+{{- if include "openrum.autoscaled" . }}{{ int (index .root.Values.autoscaling.targets .name).minReplicas }}{{ else }}{{ int (index .root.Values.services .name).replicas }}{{ end }}
+{{- end }}
+{{- /* The most replicas a service can run: the HPA ceiling when autoscaled. */}}
+{{- define "openrum.maxReplicas" -}}
+{{- if include "openrum.autoscaled" . }}{{ int (index .root.Values.autoscaling.targets .name).maxReplicas }}{{ else }}{{ int (index .root.Values.services .name).replicas }}{{ end }}
+{{- end }}

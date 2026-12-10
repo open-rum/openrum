@@ -46,7 +46,7 @@ description: 安全升级 OpenRUM 服务、Schema 与依赖。
      --namespace openrum --atomic --wait --timeout 15m -f values.production.yaml
    ```
 
-4. **核对结果。** 迁移 Job 已完成，所有 Deployment 均可用，`helm test openrum --namespace openrum` 通过，控制台显示新版本号，并能看到新上报的事件。
+4. **核对结果。** `helm upgrade` 结束时没有 Hook 报错，所有 Deployment 均可用，`helm test openrum --namespace openrum` 通过，控制台显示新版本号，并能看到新上报的事件。迁移 Job 成功后会被 Helm 立即删除，找不到它是正常的；只有失败的 Job 会保留下来供 `kubectl logs` 排查。
 
 ## 跨版本升级
 
@@ -79,7 +79,7 @@ description: 安全升级 OpenRUM 服务、Schema 与依赖。
 ### 迁移如何执行
 
 - **单机 Docker Compose：** `openrum` 容器设置了 `OPENRUM_AUTO_MIGRATE=true`，在 `/health/ready` 就绪之前完成 PostgreSQL 与 ClickHouse 迁移，因此一次 `docker compose up -d --wait` 即可完成升级。日志中会出现 `startup migrations applied`。
-- **Kubernetes / Helm：** `pre-install,pre-upgrade` Job 在应用 Pod 滚动之前执行迁移，各工作负载保持 `OPENRUM_AUTO_MIGRATE=false`。
+- **Kubernetes / Helm：** `pre-install,pre-upgrade` Job 在应用 Pod 滚动之前执行迁移，各工作负载保持 `OPENRUM_AUTO_MIGRATE=false`。Job 的 `hook-succeeded` 删除策略会在它成功后立即删除它；失败的 Job 会保留到下一次安装或升级，可用 `kubectl -n openrum logs -l app.kubernetes.io/component=migration --tail=-1` 读取日志，成功的运行请用下面的查询核对。
 - 两种方式都可以重复执行，并共用一把 PostgreSQL 咨询锁（Advisory Lock），不会有两个进程同时迁移。迁移失败时升级会停止，新版本不会对外提供服务。
 - 查看已执行的迁移：分别在 PostgreSQL 和 ClickHouse 的 `openrum` 数据库中执行 `SELECT version, name FROM openrum_schema_migrations ORDER BY version DESC LIMIT 1`，与目标版本中对应数据库的最新迁移比较。
 - 常规版本只新增表和列，旧版本和新版本都能读取迁移后的结构。删除旧结构至少再推迟一个版本。

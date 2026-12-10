@@ -147,7 +147,7 @@ AWS_SECRET_ACCESS_KEY=REPLACE_SECRET_KEY
 
 ## Ingress、TLS 与可信代理
 
-`ingress.tls` 默认为空。请填入你的证书 Secret（或添加 cert-manager 注解），保留 `proxy-body-size: 16m` 以支持 8 MiB Source Map 分片上传，并将 `config.ingestTrustedProxies` 设为 Ingress Controller / 代理 Pod 网段，避免所有客户端共享同一个单 IP 限流桶。前置额外 CDN 或反向代理时见[前置已有反向代理](/zh/docs/self-hosting/reverse-proxy/)。
+`ingress.tls` 默认为空。请填入你的证书 Secret（或添加 cert-manager 注解），保留 `proxy-body-size: 16m` 以支持 8 MiB Source Map 分片上传，并将 `config.ingestTrustedProxies` 设为 Ingress Controller / 代理 Pod 网段，避免所有客户端共享同一个单 IP 限流桶。只填写真正转发流量的代理，不要使用 `10.0.0.0/8` 这类覆盖整个集群的网段。如果 Controller 前还有云负载均衡，请用 `externalTrafficPolicy: Local` 或 PROXY protocol 保留客户端地址，见[声明你的边缘](/zh/docs/self-hosting/kubernetes/#声明你的边缘否则单-ip-限流会退化成一个总闸)。前置额外 CDN 或反向代理时见[前置已有反向代理](/zh/docs/self-hosting/reverse-proxy/)。
 
 ```yaml title="values.production.yaml"
 config:
@@ -170,14 +170,18 @@ ingress:
 
 ## 高可用、数据服务与扩缩容
 
-生产高可用集群建议将 Redis 切为外部托管实例，根据 ClickHouse 形态设置 `config.clickhouse.topology`（自建复制集群用 `replicated`，ClickHouse Cloud 用 `shared`），并结合[容量规划](/zh/docs/self-hosting/capacity/)调整副本数、HPA 与 PodDisruptionBudget。
+生产高可用集群建议将 Redis 切为外部托管实例，根据 ClickHouse 形态设置 `config.clickhouse.topology`（自建复制集群用 `replicated`，ClickHouse Cloud 用 `shared`），并结合[容量规划](/zh/docs/self-hosting/capacity/)调整副本数、HPA 与 PodDisruptionBudget。Chart 如何打散 Pod、HPA 与中断预算如何配合，见[高可用](/zh/docs/self-hosting/kubernetes/#高可用)。
+
+- HPA 需要集群中安装 [Metrics Server](https://github.com/kubernetes-sigs/metrics-server)（或其他 `metrics.k8s.io` 提供者），否则永远不会扩缩。
+- `autoscaling.enabled` 为 `true` 时，列在 `autoscaling.targets` 下的服务会忽略 `services.<name>.replicas`，副本范围由 HPA 的 `minReplicas` 和 `maxReplicas` 决定。
+- 由 `kafkaInit` 创建 Topic 时，请让 `kafkaInit.retentionMs` 与 `config.kafkaRetentionDuration` 保持一致（`604800000` 毫秒即 `168h`）。
 
 ```yaml title="values.production.yaml"
 config:
   clickhouse:
     topology: replicated # "auto"、"standalone"、"replicated" 或 "shared"（ClickHouse Cloud）。
     cluster: openrum_cluster
-  kafkaRetentionDuration: 168h
+  kafkaRetentionDuration: 168h # 与 kafkaInit.retentionMs 保持一致。
   # 离线或严格隔离网络请设为 false：
   updateCheckEnabled: true
   storagePressure:
@@ -197,7 +201,7 @@ redis:
 
 services:
   api:
-    replicas: 2
+    replicas: 2 # 下方 HPA 管理 api 时不生效。
   ingest:
     replicas: 3
   consumer:
@@ -216,7 +220,12 @@ autoscaling:
 
 pdb:
   enabled: true
-  minAvailable: 1
+  maxUnavailable: 1 # 也可设置 minAvailable，它优先生效。
+
+# 将多副本服务打散到不同节点和可用区（默认开启）。
+topologySpread:
+  enabled: true
+  whenUnsatisfiable: ScheduleAnyway
 ```
 
 ## 应用修改、升级与回滚

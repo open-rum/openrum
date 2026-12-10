@@ -33,6 +33,17 @@ type ServerOptions struct {
 	WriteTimeout time.Duration
 }
 
+// LargeRequestServerOptions allows up to 120s for 8-16 MiB source map
+// multipart uploads and slow queries through /api/*. The all-in-one server
+// and the standalone API share it, because a Kubernetes ingress that streams
+// request bodies does not shield the API from slow uploads.
+func LargeRequestServerOptions() ServerOptions {
+	return ServerOptions{
+		ReadTimeout:  120 * time.Second,
+		WriteTimeout: 120 * time.Second,
+	}
+}
+
 func Main(service config.Service) error {
 	return MainWithRoutes(service, nil)
 }
@@ -73,24 +84,7 @@ func MainWithOptions(service config.Service, register RouteRegistrar, options Se
 		}
 	}
 
-	readTimeout := options.ReadTimeout
-	if readTimeout <= 0 {
-		readTimeout = 15 * time.Second
-	}
-	writeTimeout := options.WriteTimeout
-	if writeTimeout <= 0 {
-		writeTimeout = 30 * time.Second
-	}
-
-	server := &http.Server{
-		Addr:              configuration.ListenAddress,
-		Handler:           router,
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       readTimeout,
-		WriteTimeout:      writeTimeout,
-		IdleTimeout:       60 * time.Second,
-		MaxHeaderBytes:    1 << 20,
-	}
+	server := newHTTPServer(configuration.ListenAddress, router, options)
 	serverErrors := make(chan error, 1)
 	hooks := Hooks{
 		Start: func(context.Context, config.Config) error {
@@ -111,6 +105,26 @@ func MainWithOptions(service config.Service, register RouteRegistrar, options Se
 		Errors: serverErrors,
 	}
 	return Run(ctx, configuration, hooks)
+}
+
+func newHTTPServer(address string, handler http.Handler, options ServerOptions) *http.Server {
+	readTimeout := options.ReadTimeout
+	if readTimeout <= 0 {
+		readTimeout = 15 * time.Second
+	}
+	writeTimeout := options.WriteTimeout
+	if writeTimeout <= 0 {
+		writeTimeout = 30 * time.Second
+	}
+	return &http.Server{
+		Addr:              address,
+		Handler:           handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       readTimeout,
+		WriteTimeout:      writeTimeout,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    1 << 20,
+	}
 }
 
 func Run(ctx context.Context, configuration config.Config, hooks Hooks) error {

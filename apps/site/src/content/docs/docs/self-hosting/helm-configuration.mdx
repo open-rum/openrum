@@ -147,7 +147,7 @@ AWS_SECRET_ACCESS_KEY=REPLACE_SECRET_KEY
 
 ## Ingress, TLS, and trusted proxies
 
-`ingress.tls` is empty by default. Populate it with your certificate Secret (or add cert-manager annotations), keep `proxy-body-size: 16m` so 8 MiB Source Map upload parts succeed, and set `config.ingestTrustedProxies` to your Ingress controller / proxy pod CIDR so per-IP rate limiting does not collapse onto one shared gateway bucket. See [Existing reverse proxy](/docs/self-hosting/reverse-proxy/).
+`ingress.tls` is empty by default. Populate it with your certificate Secret (or add cert-manager annotations), keep `proxy-body-size: 16m` so 8 MiB Source Map upload parts succeed, and set `config.ingestTrustedProxies` to your Ingress controller / proxy pod CIDR so per-IP rate limiting does not collapse onto one shared gateway bucket. List only the proxies that actually forward traffic, never a cluster-wide range such as `10.0.0.0/8`. If a cloud load balancer sits in front of the controller, keep the client address with `externalTrafficPolicy: Local` or the PROXY protocol; see [Declare your edge](/docs/self-hosting/kubernetes/#declare-your-edge-or-the-per-ip-limit-becomes-one-shared-limit) and [Existing reverse proxy](/docs/self-hosting/reverse-proxy/).
 
 ```yaml title="values.production.yaml"
 config:
@@ -170,14 +170,18 @@ ingress:
 
 ## High availability, data services, and scaling
 
-For production clusters, switch Redis to an external HA service, match `config.clickhouse.topology` to your ClickHouse deployment (`replicated` for self-managed clusters, `shared` for ClickHouse Cloud), and size replicas, HPA, and PodDisruptionBudgets against [Capacity planning](/docs/self-hosting/capacity/).
+For production clusters, switch Redis to an external HA service, match `config.clickhouse.topology` to your ClickHouse deployment (`replicated` for self-managed clusters, `shared` for ClickHouse Cloud), and size replicas, HPA, and PodDisruptionBudgets against [Capacity planning](/docs/self-hosting/capacity/). [High availability](/docs/self-hosting/kubernetes/#high-availability) explains how the chart spreads Pods and how the HPA and disruption budgets work together.
+
+- The HPAs need [Metrics Server](https://github.com/kubernetes-sigs/metrics-server) (or another `metrics.k8s.io` provider) in the cluster; without it they never scale.
+- For a service listed under `autoscaling.targets`, `services.<name>.replicas` is ignored while `autoscaling.enabled` is `true`; the HPA's `minReplicas` and `maxReplicas` set the range.
+- When `kafkaInit` creates the topics, keep `kafkaInit.retentionMs` equal to `config.kafkaRetentionDuration` (`604800000` ms is `168h`).
 
 ```yaml title="values.production.yaml"
 config:
   clickhouse:
     topology: replicated # "auto", "standalone", "replicated", or "shared" (ClickHouse Cloud).
     cluster: openrum_cluster
-  kafkaRetentionDuration: 168h
+  kafkaRetentionDuration: 168h # Match kafkaInit.retentionMs.
   # Set false on air-gapped clusters:
   updateCheckEnabled: true
   storagePressure:
@@ -197,7 +201,7 @@ redis:
 
 services:
   api:
-    replicas: 2
+    replicas: 2 # Ignored while the HPA below manages api.
   ingest:
     replicas: 3
   consumer:
@@ -216,7 +220,12 @@ autoscaling:
 
 pdb:
   enabled: true
-  minAvailable: 1
+  maxUnavailable: 1 # Or set minAvailable, which takes precedence.
+
+# Spread multi-replica services across nodes and zones (on by default).
+topologySpread:
+  enabled: true
+  whenUnsatisfiable: ScheduleAnyway
 ```
 
 ## Applying changes, upgrades, and rollback

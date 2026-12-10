@@ -43,7 +43,7 @@ On Kubernetes, OpenRUM keeps its data in PostgreSQL, ClickHouse, Kafka and Redis
      --namespace openrum --atomic --wait --timeout 15m -f values.production.yaml
    ```
 
-4. **Check the result.** The migration Job has completed, every Deployment is available, `helm test openrum --namespace openrum` passes, the Console shows the new version, and new events arrive in the Console.
+4. **Check the result.** `helm upgrade` finished without a hook error, every Deployment is available, `helm test openrum --namespace openrum` passes, the Console shows the new version, and new events arrive in the Console. Helm deletes a migration Job as soon as it succeeds, so finding none is expected; only a failed one stays for `kubectl logs`.
 
 ## Skipping releases
 
@@ -76,7 +76,7 @@ Every signed-in Console user sees the running version in the account menu. Insta
 ### How migrations run
 
 - **Single-host Docker Compose:** the `openrum` container sets `OPENRUM_AUTO_MIGRATE=true`. It applies the PostgreSQL and ClickHouse migrations before `/health/ready` reports ready, so one `docker compose up -d --wait` finishes the upgrade. Its log contains `startup migrations applied`.
-- **Kubernetes / Helm:** a `pre-install,pre-upgrade` Job applies the migrations before the application Pods roll. The workloads keep `OPENRUM_AUTO_MIGRATE=false`.
+- **Kubernetes / Helm:** a `pre-install,pre-upgrade` Job applies the migrations before the application Pods roll. The workloads keep `OPENRUM_AUTO_MIGRATE=false`. The Job's `hook-succeeded` delete policy removes it the moment it succeeds; a failed Job stays until the next install or upgrade, so read its logs with `kubectl -n openrum logs -l app.kubernetes.io/component=migration --tail=-1` and use the query below to check a successful run.
 - Both paths are idempotent and take a shared PostgreSQL advisory lock, so two processes never migrate at once. A failed migration stops the upgrade before the new version serves traffic.
 - To see the applied migrations, run `SELECT version, name FROM openrum_schema_migrations ORDER BY version DESC LIMIT 1` in the `openrum` database of PostgreSQL and of ClickHouse, and compare each with the newest migration of the target release.
 - Normal releases only add tables and columns, and both the previous and the new version can read the result. Removing old structures waits at least one more release.

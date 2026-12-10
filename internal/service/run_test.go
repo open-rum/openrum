@@ -84,3 +84,17 @@ func TestRunReturnsRuntimeErrorAndStillShutsDown(t *testing.T) {
 		t.Fatal("shutdown hook was not called")
 	}
 }
+
+func TestNewHTTPServerTimeouts(t *testing.T) {
+	defaults := newHTTPServer(":0", nil, ServerOptions{})
+	if defaults.ReadTimeout != 15*time.Second || defaults.WriteTimeout != 30*time.Second {
+		t.Fatalf("default timeouts = %s/%s, want 15s/30s", defaults.ReadTimeout, defaults.WriteTimeout)
+	}
+	large := newHTTPServer(":0", nil, LargeRequestServerOptions())
+	if large.ReadTimeout != 120*time.Second || large.WriteTimeout != 120*time.Second {
+		t.Fatalf("large request timeouts = %s/%s, want 120s/120s", large.ReadTimeout, large.WriteTimeout)
+	}
+	if large.ReadHeaderTimeout != 5*time.Second {
+		t.Fatalf("ReadHeaderTimeout = %s, want 5s", large.ReadHeaderTimeout)
+	}
+}
