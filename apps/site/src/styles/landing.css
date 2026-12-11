@@ -434,6 +434,18 @@ html[data-landing-palette] body {
     transition: transform 180ms var(--lp-ease);
     -webkit-tap-highlight-color: transparent;
   }
+  /* The hero's pair stands larger than "lg", in proportion to its headline. The glass measures
+     its host, so its pill, rim and shading follow this box. */
+  .lp .lp-hero .lp-actions {
+    gap: 14px;
+  }
+  .lp .lp-hero .lp-actions .lp-glass-cta {
+    gap: 10px;
+    height: 54px;
+    padding: 0 30px;
+    font-size: 16px;
+    letter-spacing: -0.01em;
+  }
   /* The glass swells and stretches under the pointer itself. */
   .lp .lp-actions .lp-glass-cta:hover,
   .lp .lp-actions .lp-glass-cta:focus-visible,
