@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>See every real visit.</strong><br />
-  Open-source frontend monitoring for errors, performance, APIs, logs and user behavior.
+  Open-source, self-hosted frontend monitoring (RUM) — high-throughput, lightweight, and AI-ready with built-in MCP.
 </p>
 
 <p align="center">
@@ -30,7 +30,7 @@
 
 <p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
 
-**OpenRUM** is an open-source, self-hostable frontend monitoring platform built for high throughput and fast investigation. Follow JavaScript errors, Core Web Vitals, API latency, structured logs and conversion funnels across real user Sessions, and let AI tools read the same data over MCP.
+**OpenRUM** is an open-source, self-hosted frontend monitoring (RUM) platform — high-throughput, lightweight, and AI-ready with built-in MCP. Track JavaScript errors, Core Web Vitals, API requests, structured logs, and user sessions from one Console, and let AI tools inspect the same production data over MCP.
 
 > **Alpha:** OpenRUM is under active development. Expect schema and API changes before `1.0.0`.
 

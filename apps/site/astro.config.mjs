@@ -85,7 +85,7 @@ export default defineConfig({
     starlight({
       title: "OpenRUM",
       description:
-        "Open-source, self-hosted frontend monitoring for user behavior and production issues.",
+        "Open-source, self-hosted frontend monitoring (RUM) — high-throughput, lightweight, and AI-ready with built-in MCP.",
       defaultLocale: "root",
       locales,
       customCss: ["./src/styles/global.css", "./src/styles/docs.css"],

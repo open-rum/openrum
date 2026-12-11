@@ -4,7 +4,7 @@ export const GET: APIRoute = ({ site }) => {
   const url = (path: string) => new URL(path, site).href;
   const text = `# OpenRUM
 
-> OpenRUM is an open-source, self-hosted frontend monitoring and real user monitoring (RUM) platform. Its Browser SDK captures JavaScript errors, Core Web Vitals, API failures and latency, structured logs, and user behavior for investigation in the OpenRUM Console.
+> OpenRUM is an open-source, self-hosted frontend monitoring (RUM) platform — high-throughput, lightweight, and AI-ready with built-in MCP. Its Browser SDK captures JavaScript errors, Core Web Vitals, API failures and latency, structured logs, and user sessions for investigation in the OpenRUM Console or via MCP.
 
 OpenRUM is in Alpha. You can deploy it with Docker or Kubernetes. The official documentation covers installation, SDK integration, operations, and the data collected by the SDK.
 

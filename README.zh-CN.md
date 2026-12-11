@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>看清每一次真实访问。</strong><br />
-  开源、可自托管的前端监控平台，覆盖错误、性能、API、日志与用户行为。
+  开源、可自托管的前端监控（RUM）平台——高吞吐、轻量，内置 MCP、面向 AI 工作流。
 </p>
 
 <p align="center">
@@ -30,7 +30,7 @@
 
 <p align="center"><a href="README.md">English</a> · <strong>简体中文</strong></p>
 
-**OpenRUM** 是一款开源、可自托管的高性能前端监控平台，面向高吞吐写入与快速排查设计。结合真实用户会话，跟踪 JavaScript 错误、Core Web Vitals、接口性能、结构化日志与行为转化，并可通过 MCP 让 AI 工具读取同一份数据。
+**OpenRUM** 是一款开源、可自托管的前端监控（RUM）平台——高吞吐、轻量，内置 MCP、面向 AI 工作流。在统一控制台中跟踪 JavaScript 错误、Core Web Vitals、API 请求、结构化日志与用户会话，并让 AI 工具通过 MCP 直接读取同一份线上数据。
 
 > **Alpha 阶段：** 项目正在持续迭代，`1.0.0` 稳定版发布前，数据结构与 API 仍可能调整。
 
