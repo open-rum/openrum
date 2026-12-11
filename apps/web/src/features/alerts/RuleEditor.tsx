@@ -15,13 +15,14 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
+  DrawerDescription,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+  StackedDrawer,
+  StackedDrawerContent,
+} from "@/components/ui/drawer";
+import { useDrawerExit } from "@/components/ui/use-drawer-exit";
 import { Switch } from "@/components/ui/switch";
 import {
   alertMetrics,
@@ -123,6 +124,7 @@ export function RuleEditor({
   channels,
   canManageChannels,
   defaultEnvironment,
+  fromTemplates = false,
   onClose,
   onSaved,
 }: {
@@ -132,9 +134,12 @@ export function RuleEditor({
   channels: NotificationChannel[];
   canManageChannels: boolean;
   defaultEnvironment: string;
+  /** Opened from the template gallery, which stays open beneath the editor. */
+  fromTemplates?: boolean;
   onClose: () => void;
   onSaved: (message: string) => void;
 }) {
+  const { open, close } = useDrawerExit(onClose);
   const id = useId();
   const queryClient = useQueryClient();
   const [channelEditor, setChannelEditor] = useState<ChannelDialogState | null>(null);
@@ -173,13 +178,15 @@ export function RuleEditor({
       }
       return createAlert(project.id, payload);
     },
-    onSuccess: (rule) =>
-      onSaved(editing ? `已保存规则「${rule.name}」。` : `已创建规则「${rule.name}」。`),
+    onSuccess: (rule) => {
+      onSaved(editing ? `已保存规则「${rule.name}」。` : `已创建规则「${rule.name}」。`);
+      close();
+    },
   });
   const requestClose = () => {
     if (save.isPending) return;
     if (JSON.stringify(input) !== JSON.stringify(initial)) setDiscarding(true);
-    else onClose();
+    else close();
   };
   const serverMessage =
     save.error instanceof HTTPError && save.error.status === 409
@@ -194,35 +201,35 @@ export function RuleEditor({
     ]),
   );
   return (
-    <Sheet open onOpenChange={(open) => !open && requestClose()}>
-      <SheetContent
-        style={{ width: "min(100vw, 920px)", maxWidth: "none" }}
-        showCloseButton={false}
-      >
-        <SheetHeader className="border-b border-base-300 pr-14">
+    <StackedDrawer width={920} open={open} onOpenChange={(next) => !next && requestClose()}>
+      <StackedDrawerContent className="gap-4">
+        <DrawerHeader className="border-b border-base-300 pr-14">
           <div className="flex flex-wrap items-center gap-3">
-            <SheetTitle>
+            <DrawerTitle>
               {editing
                 ? "编辑告警规则"
                 : state.mode === "duplicate"
                   ? "复制告警规则"
                   : "新建告警规则"}
-            </SheetTitle>
+            </DrawerTitle>
             {state.mode === "create" ? (
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
                 disabled={save.isPending}
-                onClick={(event) => setTemplateTrigger(event.currentTarget)}
+                onClick={(event) =>
+                  // The gallery that opened this editor is still open beneath it.
+                  fromTemplates ? requestClose() : setTemplateTrigger(event.currentTarget)
+                }
               >
                 <LayoutTemplateIcon data-icon="inline-start" />
-                套用模板
+                {fromTemplates ? "换个模板" : "套用模板"}
               </Button>
             ) : null}
           </div>
-          <SheetDescription>{project.name} · 配置监控条件与通知去向</SheetDescription>
-        </SheetHeader>
+          <DrawerDescription>{project.name} · 配置监控条件与通知去向</DrawerDescription>
+        </DrawerHeader>
         <Button
           type="button"
           variant="ghost"
@@ -571,7 +578,7 @@ export function RuleEditor({
             ) : null}
           </aside>
         </form>
-        <SheetFooter className="flex-row items-center justify-between border-t border-base-300">
+        <DrawerFooter className="flex-row items-center justify-between border-t border-base-300">
           <p className="text-xs text-base-content/70">
             {!input.channelIds.length
               ? noChannelReminder
@@ -593,8 +600,8 @@ export function RuleEditor({
               {editing ? "保存修改" : "创建规则"}
             </Button>
           </div>
-        </SheetFooter>
-      </SheetContent>
+        </DrawerFooter>
+      </StackedDrawerContent>
       {templateTrigger ? (
         <Suspense fallback={null}>
           <TemplateGallery
@@ -603,6 +610,7 @@ export function RuleEditor({
             channels={channels}
             rules={rules}
             focusTarget={templateTrigger}
+            closeOnSelect
             onClose={() => setTemplateTrigger(null)}
             onSelect={(template) => {
               const name = uniqueRuleName(
@@ -613,7 +621,6 @@ export function RuleEditor({
               setThresholdText(String(template.rule.threshold));
               setTemplateName({ base: template.rule.name, draft: name });
               save.reset();
-              setTemplateTrigger(null);
             }}
           />
         </Suspense>
@@ -658,12 +665,12 @@ export function RuleEditor({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>继续编辑</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={onClose}>
+            <AlertDialogAction variant="destructive" onClick={close}>
               放弃修改
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </Sheet>
+    </StackedDrawer>
   );
 }

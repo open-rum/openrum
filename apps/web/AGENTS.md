@@ -323,6 +323,12 @@ When implementing from a selected generated mock, treat that image as the source
   collapsible metric-domain groups, all expanded by default (user request, 2026-12-11: no
   category tabs, no height jumps); recommended templates carry a 推荐 badge and 推荐基线（4）
   opens 批量套用 with them selected, so they are never duplicated as a separate group.
+  The gallery, rule details and rule editor are stacked Vaul right drawers
+  (`StackedDrawer` in `components/ui/drawer.tsx`, user request, 2026-12-11): a template
+  opens the editor on top of the gallery, 编辑规则/复制 open it on top of the details and
+  套用模板 opens the gallery on top of a new rule. The parent stays open, narrower drawers
+  leave it visible and it recedes; closing the top drawer returns to the one beneath, and a
+  rule created from the gallery closes both. Drawers drag only by a handle.
   A single template prefills the editor; 批量套用 creates the selected templates with
   shared channels, keeping each template's environment unless one is chosen. The new-rule editor can apply a template in place.
   The overview counts only the newest 100

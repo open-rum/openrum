@@ -321,6 +321,83 @@ describe("alerts workflow", () => {
     client.clear();
   });
 
+  it("stacks the editor on the gallery, returns to it on cancel and closes both on save", async () => {
+    vi.mocked(getAlerts).mockResolvedValue({ rules: [rule], notifications: [], canManage: true });
+    vi.mocked(createAlert).mockImplementation(async (_, input) => ({
+      ...rule,
+      ...input,
+      id: "new-rule",
+    }));
+    const user = userEvent.setup();
+    const client = show();
+    await user.click(await screen.findByRole("button", { name: "告警模板" }));
+    const gallery = await screen.findByRole("dialog", { name: "告警模板" });
+    await user.type(within(gallery).getByRole("searchbox"), "lcp");
+    await user.click(within(gallery).getByRole("button", { name: /LCP 体验退化/ }));
+    const editor = await screen.findByRole("dialog", { name: "新建告警规则" });
+    // The gallery stays mounted beneath, hidden from assistive technology meanwhile.
+    expect(gallery.isConnected).toBe(true);
+    expect(gallery.closest("[aria-hidden=true]")).toBeTruthy();
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "新建告警规则" })).toBeNull());
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    // The gallery is where it was left, search included.
+    expect(screen.getByRole("dialog", { name: "告警模板" })).toBe(gallery);
+    expect((within(gallery).getByRole("searchbox") as HTMLInputElement).value).toBe("lcp");
+
+    await user.click(within(gallery).getByRole("button", { name: /LCP 体验退化/ }));
+    const again = await screen.findByRole("dialog", { name: "新建告警规则" });
+    expect(again).not.toBe(editor);
+    await user.click(within(again).getByRole("button", { name: "换个模板" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "新建告警规则" })).toBeNull());
+    expect(screen.getByRole("dialog", { name: "告警模板" })).toBe(gallery);
+
+    await user.click(within(gallery).getByRole("button", { name: /LCP 体验退化/ }));
+    await user.click(
+      within(await screen.findByRole("dialog", { name: "新建告警规则" })).getByRole("button", {
+        name: "创建规则",
+      }),
+    );
+    expect(await screen.findByText("已创建规则「LCP 体验退化」。")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    client.clear();
+  });
+
+  it("stacks the editor on rule details and returns to the updated details", async () => {
+    let stored = rule;
+    vi.mocked(getAlerts).mockImplementation(async () => ({
+      rules: [stored],
+      notifications: [],
+      canManage: true,
+    }));
+    vi.mocked(updateAlert).mockImplementation(async (_, __, input) => {
+      stored = { ...stored, ...input };
+      return stored;
+    });
+    const user = userEvent.setup();
+    const client = show();
+    await user.click(await screen.findByRole("button", { name: "Checkout LCP" }));
+    const details = screen.getByRole("dialog", { name: "Checkout LCP" });
+    await user.click(within(details).getByRole("button", { name: "编辑规则" }));
+    let editor = await screen.findByRole("dialog", { name: "编辑告警规则" });
+    await user.click(within(editor).getByRole("button", { name: "取消" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "编辑告警规则" })).toBeNull());
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(screen.getByRole("dialog", { name: "Checkout LCP" })).toBe(details);
+
+    await user.click(within(details).getByRole("button", { name: "编辑规则" }));
+    editor = await screen.findByRole("dialog", { name: "编辑告警规则" });
+    const name = within(editor).getByLabelText("规则名称");
+    await user.clear(name);
+    await user.type(name, "Checkout LCP slow");
+    await user.click(within(editor).getByRole("button", { name: "保存修改" }));
+    expect(await screen.findByText("已保存规则「Checkout LCP slow」。")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "编辑告警规则" })).toBeNull());
+    expect(await screen.findByRole("dialog", { name: "Checkout LCP slow" })).toBeTruthy();
+    client.clear();
+  });
+
   it("lists every template once in collapsible domain groups", async () => {
     vi.mocked(getAlerts).mockResolvedValue({ rules: [rule], notifications: [], canManage: true });
     const user = userEvent.setup();

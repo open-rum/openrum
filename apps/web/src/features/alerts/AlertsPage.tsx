@@ -124,10 +124,20 @@ export function ProjectAlerts({ project }: { project: Project }) {
   });
   const refresh = () => queryClient.invalidateQueries({ queryKey: alertsKey });
   const [tab, setTab] = useState<AlertsTab>(readTab);
-  const [editor, setEditor] = useState<RuleEditorState | null>(null);
-  const [gallery, setGallery] = useState<{ trigger: HTMLElement; starterPack: boolean } | null>(
-    null,
-  );
+  // The editor and gallery are drawers that can stack: `over` names the drawer an editor was
+  // opened from, which stays open beneath it. Each opening gets its own id, so a drawer still
+  // sliding out never closes the one that replaced it.
+  const [editor, setEditor] = useState<{
+    state: RuleEditorState;
+    over?: "gallery" | "details";
+    id: number;
+  } | null>(null);
+  const [gallery, setGallery] = useState<{
+    trigger: HTMLElement;
+    starterPack: boolean;
+    id: number;
+  } | null>(null);
+  const drawerCount = useRef(0);
   const galleryHeader = useRef<HTMLButtonElement>(null);
   const [removing, setRemoving] = useState<AlertRule | null>(null);
   const [notice, setNotice] = useState("");
@@ -139,7 +149,10 @@ export function ProjectAlerts({ project }: { project: Project }) {
   // Every project accepts the fixed environments, so new rules watch production.
   const defaultEnvironment = "production";
   function openTemplates(trigger: HTMLElement, starterPack = false) {
-    setGallery({ trigger, starterPack });
+    setGallery({ trigger, starterPack, id: ++drawerCount.current });
+  }
+  function openEditor(state: RuleEditorState, over?: "gallery" | "details") {
+    setEditor({ state, over, id: ++drawerCount.current });
   }
 
   function changeTab(next: string) {
@@ -192,6 +205,31 @@ export function ProjectAlerts({ project }: { project: Project }) {
     changeTab("history");
   };
 
+  const editorDrawer = editor ? (
+    <RuleEditor
+      key={editor.id}
+      project={project}
+      state={editor.state}
+      rules={rules}
+      channels={channelList}
+      canManageChannels={channels.data?.canManage ?? false}
+      defaultEnvironment={defaultEnvironment}
+      fromTemplates={editor.over === "gallery"}
+      onClose={() => setEditor((current) => (current?.id === editor.id ? null : current))}
+      onSaved={(message) => {
+        // A rule created from the gallery closes the gallery too, to show the new rule in
+        // the list; edits from the details return to the updated details.
+        if (editor.over === "gallery") {
+          setGallery(null);
+          setEditor(null);
+        }
+        setNotice(message);
+        changeTab("rules");
+        void refresh();
+      }}
+    />
+  ) : null;
+
   return (
     <ConsolePage width="wide">
       <ConsolePageHeader
@@ -220,7 +258,7 @@ export function ProjectAlerts({ project }: { project: Project }) {
                   <LayoutTemplateIcon data-icon="inline-start" />
                   告警模板
                 </Button>
-                <Button disabled={!canEdit} onClick={() => setEditor({ mode: "create" })}>
+                <Button disabled={!canEdit} onClick={() => openEditor({ mode: "create" })}>
                   <PlusIcon data-icon="inline-start" />
                   新建规则
                 </Button>
@@ -305,10 +343,10 @@ export function ProjectAlerts({ project }: { project: Project }) {
                   channelsAvailable={channels.isSuccess}
                   onInspect={(rule) => setInspectingId(rule.id)}
                   toggling={toggle.isPending}
-                  onCreate={() => setEditor({ mode: "create" })}
+                  onCreate={() => openEditor({ mode: "create" })}
                   onOpenTemplates={openTemplates}
-                  onEdit={(rule) => setEditor({ mode: "edit", rule })}
-                  onDuplicate={(rule) => setEditor({ mode: "duplicate", rule })}
+                  onEdit={(rule) => openEditor({ mode: "edit", rule })}
+                  onDuplicate={(rule) => openEditor({ mode: "duplicate", rule })}
                   onToggle={(rule) => toggle.mutate(rule)}
                   onDelete={requestDelete}
                 />
@@ -330,6 +368,7 @@ export function ProjectAlerts({ project }: { project: Project }) {
 
       {inspecting ? (
         <RuleDetails
+          key={inspecting.id}
           rule={inspecting}
           channels={channelList}
           notifications={notifications}
@@ -338,15 +377,12 @@ export function ProjectAlerts({ project }: { project: Project }) {
           toggling={toggle.isPending}
           toggleFailed={Boolean(toggle.error && toggle.variables?.id === inspecting.id)}
           channelsAvailable={channels.isSuccess}
-          onClose={() => setInspectingId(null)}
-          onEdit={() => {
-            setInspectingId(null);
-            setEditor({ mode: "edit", rule: inspecting });
+          onClose={() => {
+            setInspectingId((current) => (current === inspecting.id ? null : current));
+            setEditor((current) => (current?.over === "details" ? null : current));
           }}
-          onDuplicate={() => {
-            setInspectingId(null);
-            setEditor({ mode: "duplicate", rule: inspecting });
-          }}
+          onEdit={() => openEditor({ mode: "edit", rule: inspecting }, "details")}
+          onDuplicate={() => openEditor({ mode: "duplicate", rule: inspecting }, "details")}
           onToggle={() => toggle.mutate(inspecting)}
           onDelete={() => requestDelete(inspecting)}
           onHistory={() => {
@@ -355,11 +391,14 @@ export function ProjectAlerts({ project }: { project: Project }) {
             setInspectingId(null);
             changeTab("history");
           }}
-        />
+        >
+          {editor?.over === "details" ? editorDrawer : null}
+        </RuleDetails>
       ) : null}
       {gallery ? (
         <Suspense fallback={null}>
           <TemplateGallery
+            key={gallery.id}
             projectId={project.id}
             rules={rules}
             channels={channelList}
@@ -367,11 +406,11 @@ export function ProjectAlerts({ project }: { project: Project }) {
             starterPack={gallery.starterPack}
             focusTarget={gallery.trigger}
             focusFallback={() => galleryHeader.current?.focus()}
-            onClose={() => setGallery(null)}
-            onSelect={(template) => {
-              setGallery(null);
-              setEditor({ mode: "create", template });
+            onClose={() => {
+              setGallery((current) => (current?.id === gallery.id ? null : current));
+              setEditor((current) => (current?.over === "gallery" ? null : current));
             }}
+            onSelect={(template) => openEditor({ mode: "create", template }, "gallery")}
             onBatchSettled={(created) => {
               if (created.length) {
                 queryClient.setQueryData<Awaited<ReturnType<typeof getAlerts>>>(
@@ -389,27 +428,12 @@ export function ProjectAlerts({ project }: { project: Project }) {
               }
               void refresh();
             }}
-          />
+          >
+            {editor?.over === "gallery" ? editorDrawer : null}
+          </TemplateGallery>
         </Suspense>
       ) : null}
-      {editor ? (
-        <RuleEditor
-          key={editor.mode === "create" ? "create" : `${editor.mode}-${editor.rule.id}`}
-          project={project}
-          state={editor}
-          rules={rules}
-          channels={channelList}
-          canManageChannels={channels.data?.canManage ?? false}
-          defaultEnvironment={defaultEnvironment}
-          onClose={() => setEditor(null)}
-          onSaved={(message) => {
-            setEditor(null);
-            setNotice(message);
-            changeTab("rules");
-            void refresh();
-          }}
-        />
-      ) : null}
+      {editor && !editor.over ? editorDrawer : null}
 
       <AlertDialog
         open={removing !== null}

@@ -1,13 +1,15 @@
+import type { ReactNode } from "react";
 import { CopyIcon, PauseIcon, PencilIcon, PlayIcon, Trash2Icon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
+  DrawerDescription,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+  StackedDrawer,
+  StackedDrawerContent,
+} from "@/components/ui/drawer";
+import { useDrawerExit } from "@/components/ui/use-drawer-exit";
 import type { AlertNotification, AlertRule, NotificationChannel } from "@/lib/api/alerts";
 import { environmentLabel } from "@/lib/projects/environments";
 import { conditionText, formatDuration, ruleStatusLabels } from "./alertRules";
@@ -31,6 +33,7 @@ export function RuleDetails({
   onToggle,
   onDelete,
   onHistory,
+  children,
 }: {
   rule: AlertRule;
   channels: NotificationChannel[];
@@ -46,28 +49,28 @@ export function RuleDetails({
   onToggle: () => void;
   onDelete: () => void;
   onHistory: () => void;
+  /** A drawer opened from the details, such as the editor, stacked on top of them. */
+  children?: ReactNode;
 }) {
+  const { open, close } = useDrawerExit(onClose);
   const status = ruleStatusLabels[rule.lastStatus];
   const targets = notificationTargets(rule, channels, channelsAvailable);
   const history = recentRuleNotifications(notifications, rule.id);
   return (
-    <Sheet open onOpenChange={(open) => !open && onClose()}>
-      <SheetContent
-        style={{ width: "min(100vw, 860px)", maxWidth: "none" }}
-        showCloseButton={false}
-      >
-        <SheetHeader className="pr-14">
-          <SheetTitle className="break-words">{rule.name}</SheetTitle>
-          <SheetDescription>
+    <StackedDrawer width={860} open={open} onOpenChange={(next) => !next && close()}>
+      <StackedDrawerContent className="gap-4">
+        <DrawerHeader className="pr-14">
+          <DrawerTitle className="break-words">{rule.name}</DrawerTitle>
+          <DrawerDescription>
             规则详情 · {environmentLabel(rule.environment) || "全部环境"}
-          </SheetDescription>
-        </SheetHeader>
+          </DrawerDescription>
+        </DrawerHeader>
         <Button
           variant="ghost"
           size="icon-sm"
           className="absolute top-4 right-4"
           aria-label="关闭规则详情"
-          onClick={onClose}
+          onClick={close}
         >
           <XIcon />
         </Button>
@@ -125,11 +128,11 @@ export function RuleDetails({
             </div>
           ) : null}
         </div>
-        <SheetFooter className="grid shrink-0 grid-cols-6 border-t border-base-300 sm:flex sm:flex-row sm:flex-wrap sm:justify-end">
+        <DrawerFooter className="grid shrink-0 grid-cols-6 border-t border-base-300 sm:flex sm:flex-row sm:flex-wrap sm:justify-end">
           <Button
             className={canManage ? "col-span-2" : "col-span-full"}
             variant="outline"
-            onClick={onClose}
+            onClick={close}
           >
             关闭
           </Button>
@@ -167,8 +170,9 @@ export function RuleDetails({
               </Button>
             </>
           ) : null}
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+        </DrawerFooter>
+      </StackedDrawerContent>
+      {children}
+    </StackedDrawer>
   );
 }

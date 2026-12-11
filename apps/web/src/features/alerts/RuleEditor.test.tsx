@@ -157,6 +157,23 @@ describe("rule editing workflow", () => {
     expect(screen.getByText("未勾选外部渠道，触发时仅在控制台记录。")).toBeTruthy();
     expect(onClose).not.toHaveBeenCalled();
   });
+  it("stacks the template gallery on the editor and returns to it on Escape", async () => {
+    const user = userEvent.setup();
+    const { onClose } = renderEditor();
+    await user.type(screen.getByLabelText("规则名称"), "Draft rule");
+    await user.click(screen.getByRole("button", { name: "套用模板" }));
+    const gallery = await screen.findByRole("dialog", { name: "告警模板" });
+    expect(screen.getByRole("dialog", { name: "新建告警规则" })).toBeTruthy();
+    within(gallery).getByRole("searchbox").focus();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "告警模板" })).toBeNull());
+    expect(screen.getByRole("dialog", { name: "新建告警规则" })).toBeTruthy();
+    expect((screen.getByLabelText("规则名称") as HTMLInputElement).value).toBe("Draft rule");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    // Outlast the gallery's exit so a late close would have reached the editor.
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(onClose).not.toHaveBeenCalled();
+  });
   it("protects unsaved edits when the editor is dismissed", async () => {
     const user = userEvent.setup();
     const { onClose } = renderEditor();
@@ -168,7 +185,8 @@ describe("rule editing workflow", () => {
     expect((screen.getByLabelText("规则名称") as HTMLInputElement).value).toBe("Draft rule");
     await user.click(screen.getByRole("button", { name: "关闭规则编辑器" }));
     await user.click(screen.getByRole("button", { name: "放弃修改" }));
-    expect(onClose).toHaveBeenCalledOnce();
+    // The drawer reports that it closed once it has slid out.
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
   });
   it("validates the new metric's unit and never submits an invalid threshold", async () => {
     const user = userEvent.setup();

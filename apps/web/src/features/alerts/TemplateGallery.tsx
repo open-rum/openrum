@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useMutation } from "@tanstack/react-query";
 import {
   ArrowRightIcon,
@@ -12,14 +12,14 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
-  Sheet,
-  SheetClose,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
+  DrawerDescription,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+  StackedDrawer,
+  StackedDrawerContent,
+} from "@/components/ui/drawer";
+import { useDrawerExit } from "@/components/ui/use-drawer-exit";
 import type { AlertRule, NotificationChannel } from "@/lib/api/alerts";
 import { HTTPError } from "@/lib/auth/session";
 import { projectEnvironments } from "@/lib/projects/environments";
@@ -50,9 +50,11 @@ export default function TemplateGallery({
   starterPack = false,
   focusTarget,
   focusFallback,
+  closeOnSelect = false,
   onClose,
   onSelect,
   onBatchSettled,
+  children,
 }: {
   projectId: string;
   defaultEnvironment: string;
@@ -61,10 +63,15 @@ export default function TemplateGallery({
   starterPack?: boolean;
   focusTarget: HTMLElement;
   focusFallback?: () => void;
+  /** Close after a pick; otherwise the gallery stays open beneath what the pick opens. */
+  closeOnSelect?: boolean;
   onClose: () => void;
   onSelect: (template: RuleTemplate) => void;
   onBatchSettled?: (created: AlertRule[]) => void;
+  /** A drawer opened from the gallery, stacked on top of it. */
+  children?: ReactNode;
 }) {
+  const { open, close } = useDrawerExit(onClose);
   const [templates] = useState(() => ruleTemplates(defaultEnvironment));
   const [collapsed, setCollapsed] = useState(new Set<string>());
   const [search, setSearch] = useState("");
@@ -81,7 +88,6 @@ export default function TemplateGallery({
   const [failures, setFailures] = useState<
     { id: string; name: string; message: string; retryable: boolean }[]
   >([]);
-  const closingForEditor = useRef(false);
   const enabledChannels = channels.filter((channel) => channel.enabled);
   const activeChannelIds = channelIds.filter((id) =>
     enabledChannels.some((channel) => channel.id === id),
@@ -151,7 +157,7 @@ export default function TemplateGallery({
       onBatchSettled?.(created.map((item) => item.rule));
       if (!failed.length) {
         toast.success(`已创建 ${created.length} 条告警规则。`);
-        onClose();
+        close();
         return;
       }
       setCompleted((current) => new Set([...current, ...created.map((item) => item.id)]));
@@ -229,8 +235,8 @@ export default function TemplateGallery({
         type="button"
         className={`${cardClass} group cursor-pointer hover:border-base-content/40 focus-visible:outline-2 focus-visible:outline-primary`}
         onClick={() => {
-          closingForEditor.current = Boolean(onBatchSettled);
           onSelect(template);
+          if (closeOnSelect) close();
         }}
       >
         <span className="card-body w-full flex-row items-start gap-3">
@@ -242,38 +248,37 @@ export default function TemplateGallery({
   }
 
   return (
-    <Sheet open onOpenChange={(open) => !open && !batch.isPending && onClose()}>
-      <SheetContent
-        style={{ width: "min(100vw, 880px)", maxWidth: "none" }}
-        showCloseButton={false}
-        className="gap-0"
+    <StackedDrawer
+      width={880}
+      open={open}
+      onOpenChange={(next) => !next && !batch.isPending && close()}
+    >
+      <StackedDrawerContent
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          if (closingForEditor.current) return;
           if (focusTarget.isConnected) focusTarget.focus();
           else focusFallback?.();
         }}
       >
-        <SheetHeader className="shrink-0 gap-3 border-b border-base-300 px-4 pt-4 pb-3 sm:px-6">
+        <DrawerHeader className="shrink-0 gap-3 border-b border-base-300 px-4 pt-4 pb-3 sm:px-6">
           <div className="pr-10">
-            <SheetTitle>告警模板</SheetTitle>
-            <SheetDescription>
+            <DrawerTitle>告警模板</DrawerTitle>
+            <DrawerDescription>
               {onBatchSettled
                 ? "选择一个模板编辑，或为多个模板统一配置环境和通知渠道。"
                 : "选择模板，将监控条件填入当前草稿。"}
-            </SheetDescription>
+            </DrawerDescription>
           </div>
-          <SheetClose asChild>
-            <Button
-              className="absolute top-3 right-3"
-              variant="ghost"
-              size="icon-sm"
-              aria-label="关闭"
-              disabled={batch.isPending}
-            >
-              <XIcon />
-            </Button>
-          </SheetClose>
+          <Button
+            className="absolute top-3 right-3"
+            variant="ghost"
+            size="icon-sm"
+            aria-label="关闭"
+            disabled={batch.isPending}
+            onClick={close}
+          >
+            <XIcon />
+          </Button>
           <div className="flex flex-wrap items-center gap-2">
             <label className="input input-sm w-full sm:w-auto sm:max-w-xs sm:flex-1">
               <SearchIcon size={16} aria-hidden />
@@ -312,7 +317,7 @@ export default function TemplateGallery({
               </div>
             ) : null}
           </div>
-        </SheetHeader>
+        </DrawerHeader>
         {batchMode ? (
           <fieldset
             disabled={batch.isPending}
@@ -441,7 +446,7 @@ export default function TemplateGallery({
         </div>
 
         {batchMode ? (
-          <SheetFooter className="mt-0 shrink-0 flex-row flex-wrap items-center justify-between gap-2 border-t border-base-300 px-4 py-3 sm:px-6">
+          <DrawerFooter className="mt-0 shrink-0 flex-row flex-wrap items-center justify-between gap-2 border-t border-base-300 px-4 py-3 sm:px-6">
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 variant="outline"
@@ -459,10 +464,11 @@ export default function TemplateGallery({
               {batch.isPending ? <LoaderCircleIcon className="animate-spin" /> : null}
               {batch.isPending ? "正在创建…" : `创建 ${selected.size} 条规则`}
             </Button>
-          </SheetFooter>
+          </DrawerFooter>
         ) : null}
-      </SheetContent>
-    </Sheet>
+      </StackedDrawerContent>
+      {children}
+    </StackedDrawer>
   );
 }
 
