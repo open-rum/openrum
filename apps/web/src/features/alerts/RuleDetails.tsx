@@ -1,18 +1,21 @@
-import { XIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { CopyIcon, PauseIcon, PencilIcon, PlayIcon, Trash2Icon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
+  DrawerDescription,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+  StackedDrawer,
+  StackedDrawerContent,
+} from "@/components/ui/drawer";
+import { useDrawerExit } from "@/components/ui/use-drawer-exit";
 import type { AlertNotification, AlertRule, NotificationChannel } from "@/lib/api/alerts";
 import { environmentLabel } from "@/lib/projects/environments";
 import { conditionText, formatDuration, ruleStatusLabels } from "./alertRules";
 import { notificationTargets, recentRuleNotifications } from "./alertPresentation";
 import { DeliveryLog } from "./DeliveryLog";
+import { EvaluationBars } from "./EvaluationBars";
 import { StatusBadge } from "./StatusBadge";
 
 export function RuleDetails({
@@ -20,41 +23,54 @@ export function RuleDetails({
   channels,
   notifications,
   canManage,
+  canEdit,
+  toggling,
+  toggleFailed,
   channelsAvailable,
   onClose,
   onEdit,
+  onDuplicate,
+  onToggle,
+  onDelete,
   onHistory,
+  children,
 }: {
   rule: AlertRule;
   channels: NotificationChannel[];
   notifications: AlertNotification[];
   canManage: boolean;
+  canEdit: boolean;
+  toggling: boolean;
+  toggleFailed: boolean;
   channelsAvailable: boolean;
   onClose: () => void;
   onEdit: () => void;
+  onDuplicate: () => void;
+  onToggle: () => void;
+  onDelete: () => void;
   onHistory: () => void;
+  /** A drawer opened from the details, such as the editor, stacked on top of them. */
+  children?: ReactNode;
 }) {
+  const { open, close } = useDrawerExit(onClose);
   const status = ruleStatusLabels[rule.lastStatus];
   const targets = notificationTargets(rule, channels, channelsAvailable);
   const history = recentRuleNotifications(notifications, rule.id);
   return (
-    <Sheet open onOpenChange={(open) => !open && onClose()}>
-      <SheetContent
-        style={{ width: "min(100vw, 860px)", maxWidth: "none" }}
-        showCloseButton={false}
-      >
-        <SheetHeader className="pr-14">
-          <SheetTitle className="break-words">{rule.name}</SheetTitle>
-          <SheetDescription>
+    <StackedDrawer width={860} open={open} onOpenChange={(next) => !next && close()}>
+      <StackedDrawerContent className="gap-4">
+        <DrawerHeader className="pr-14">
+          <DrawerTitle className="break-words">{rule.name}</DrawerTitle>
+          <DrawerDescription>
             规则详情 · {environmentLabel(rule.environment) || "全部环境"}
-          </SheetDescription>
-        </SheetHeader>
+          </DrawerDescription>
+        </DrawerHeader>
         <Button
           variant="ghost"
           size="icon-sm"
           className="absolute top-4 right-4"
           aria-label="关闭规则详情"
-          onClick={onClose}
+          onClick={close}
         >
           <XIcon />
         </Button>
@@ -73,6 +89,10 @@ export function RuleDetails({
                 </span>
               </div>
               <h2 className="text-lg font-semibold">{conditionText(rule)}</h2>
+              <div>
+                <h3 className="text-sm font-medium">最近 24 次评估</h3>
+                <EvaluationBars statuses={rule.recentStatuses} />
+              </div>
               <dl className="grid gap-4 text-sm sm:grid-cols-2">
                 <div>
                   <dt className="text-base-content/70">通知去向</dt>
@@ -102,14 +122,57 @@ export function RuleDetails({
               从项目最近 100 条触发记录中选取，最多展示 5 条。
             </p>
           </section>
+          {toggleFailed ? (
+            <div className="alert alert-soft alert-error" role="alert">
+              规则状态更新失败，请重试。
+            </div>
+          ) : null}
         </div>
-        <SheetFooter className="flex-row justify-end border-t border-base-300">
-          <Button variant="outline" onClick={onClose}>
+        <DrawerFooter className="grid shrink-0 grid-cols-6 border-t border-base-300 sm:flex sm:flex-row sm:flex-wrap sm:justify-end">
+          <Button
+            className={canManage ? "col-span-2" : "col-span-full"}
+            variant="outline"
+            onClick={close}
+          >
             关闭
           </Button>
-          {canManage ? <Button onClick={onEdit}>编辑规则</Button> : null}
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+          {canManage ? (
+            <>
+              <Button
+                className="col-span-2"
+                variant="outline"
+                disabled={toggling}
+                onClick={onToggle}
+              >
+                {rule.enabled ? (
+                  <PauseIcon data-icon="inline-start" />
+                ) : (
+                  <PlayIcon data-icon="inline-start" />
+                )}
+                {rule.enabled ? "停用" : "启用"}
+              </Button>
+              <Button
+                className="col-span-2"
+                variant="outline"
+                disabled={!canEdit}
+                onClick={onDuplicate}
+              >
+                <CopyIcon data-icon="inline-start" />
+                复制
+              </Button>
+              <Button className="col-span-2" variant="destructive" onClick={onDelete}>
+                <Trash2Icon data-icon="inline-start" />
+                删除
+              </Button>
+              <Button className="col-span-4" disabled={!canEdit} onClick={onEdit}>
+                <PencilIcon data-icon="inline-start" />
+                编辑规则
+              </Button>
+            </>
+          ) : null}
+        </DrawerFooter>
+      </StackedDrawerContent>
+      {children}
+    </StackedDrawer>
   );
 }

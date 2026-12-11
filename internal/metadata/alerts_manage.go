@@ -386,12 +386,28 @@ func AlertMetricPresentation(metric AlertMetric) (string, string) {
 		return "错误率", "percent"
 	case AlertAPIFailureRate:
 		return "API 失败率", "percent"
+	case AlertAPI4xxRate:
+		return "API 4xx 响应率", "percent"
+	case AlertAPIDurationP95:
+		return "API 请求耗时 P95", "ms"
 	case AlertLCPP75:
 		return "LCP P75", "ms"
+	case AlertINPP75:
+		return "INP P75", "ms"
+	case AlertCLSP75:
+		return "CLS P75", "score"
+	case AlertTTFBP75:
+		return "TTFB P75", "ms"
+	case AlertFCPP75:
+		return "FCP P75", "ms"
+	case AlertPageViewCount:
+		return "页面浏览量", "count"
 	case AlertResourceFailureRate:
 		return "静态资源失败率", "percent"
 	case AlertResourceP95:
 		return "静态资源加载耗时 P95", "ms"
+	case AlertResourceCacheHitRate:
+		return "静态资源缓存命中率", "percent"
 	default:
 		return string(metric), ""
 	}
@@ -425,13 +441,18 @@ func AlertDeepLink(projectID uuid.UUID, metric AlertMetric, from, to time.Time, 
 	switch metric {
 	case AlertErrorCount, AlertErrorRate:
 		page = "issues"
-	case AlertAPIFailureRate:
+	case AlertAPIFailureRate, AlertAPI4xxRate, AlertAPIDurationP95:
 		page = "apis"
-	case AlertLCPP75:
+	case AlertLCPP75, AlertINPP75, AlertCLSP75, AlertTTFBP75, AlertFCPP75:
 		page = "performance"
-	case AlertResourceFailureRate, AlertResourceP95:
+	case AlertResourceFailureRate, AlertResourceP95, AlertResourceCacheHitRate:
 		page = "resources"
-		query.Set("sort", map[AlertMetric]string{AlertResourceFailureRate: "failures", AlertResourceP95: "p95Duration"}[metric])
+		switch metric {
+		case AlertResourceFailureRate:
+			query.Set("sort", "failures")
+		case AlertResourceP95:
+			query.Set("sort", "p95Duration")
+		}
 		if scope.ResourceType != "" {
 			query.Set("resourceType", scope.ResourceType)
 		}

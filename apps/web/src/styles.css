@@ -8528,3 +8528,21 @@ tr[data-disabled] td:first-child {
   padding: var(--space-3) var(--space-4);
   border-top: 1px solid var(--color-base-300);
 }
+
+/* Stacked right drawers (components/ui/drawer.tsx). Vaul disables text selection inside
+   drawers on fine pointers; these drawers only drag by a handle, so selection stays on.
+   A drawer with a nested drawer open recedes: it shifts left, shrinks slightly and dims.
+   The individual translate and scale properties compose with the transform Vaul animates. */
+[data-vaul-drawer][data-stacked-drawer] {
+  user-select: text;
+  transition:
+    transform 0.5s cubic-bezier(0.32, 0.72, 0, 1),
+    translate 0.5s cubic-bezier(0.32, 0.72, 0, 1),
+    scale 0.5s cubic-bezier(0.32, 0.72, 0, 1),
+    filter 0.5s cubic-bezier(0.32, 0.72, 0, 1);
+}
+[data-vaul-drawer][data-stacked-drawer][data-receded] {
+  translate: -1.5rem 0;
+  scale: 0.97;
+  filter: brightness(0.96);
+}

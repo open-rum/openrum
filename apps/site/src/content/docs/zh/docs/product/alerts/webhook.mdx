@@ -59,7 +59,18 @@ OpenRUM 发送 `POST` 请求，`Content-Type` 为 `application/json`，并附带
 }
 ```
 
-静态资源规则（`resource_failure_rate`、`resource_p95`）限定了资源类型或域名时，`alert` 对象还会包含 `resourceType` 和 `resourceHost`；其他规则不含这两个字段。
+`alert.metric` 表示监控指标，`alert.unit` 同时适用于 `value` 和 `threshold`。
+
+| `unit`    | `metric` 取值                                                                                        | 数值含义                         |
+| --------- | ---------------------------------------------------------------------------------------------------- | -------------------------------- |
+| `count`   | `error_count`、`page_view_count`                                                                     | 按采样率还原的事件数             |
+| `percent` | `error_rate`、`api_failure_rate`、`api_4xx_rate`、`resource_failure_rate`、`resource_cache_hit_rate` | 百分比，例如 `3.5` 表示 3.5%     |
+| `ms`      | `lcp_p75`、`inp_p75`、`ttfb_p75`、`fcp_p75`、`api_duration_p95`、`resource_p95`                      | 以毫秒为单位的耗时               |
+| `score`   | `cls_p75`                                                                                            | 无量纲的布局偏移分数，例如 `0.1` |
+
+`alert.comparator` 可以是 `gt`（大于）、`gte`（大于等于）、`lt`（小于）或 `lte`（小于等于）。对于 `lt` 和 `lte`，OpenRUM 会在统计窗口结束至少两分钟后评估规则。`occurredAt` 为被评估窗口的结束时间。
+
+指标为 `resource_failure_rate`、`resource_p95` 或 `resource_cache_hit_rate` 时，如果规则按类型筛选，`alert` 对象会包含 `resourceType`。如果按域名筛选，则会包含 `resourceHost`。两个字段可独立设置。
 
 <Aside type="note" title="测试载荷与重试机制">
   测试消息的 `kind` 为 `"test"` 且不包含 `alert` 对象。接收端返回任意 `2xx` 状态码即视为成功；遇到 `429` 或 `5xx` 时 OpenRUM 最多共尝试 **3 次**。

@@ -4,17 +4,21 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
 import {
+  createAlert,
   getAlerts,
   getChannels,
   updateAlert,
   type AlertRule,
   type AlertNotification,
+  type NotificationChannel,
 } from "@/lib/api/alerts";
+import { HTTPError } from "@/lib/auth/session";
 import type { Project } from "@/lib/api/projects";
 import { blankRule } from "./alertRules";
 import { ProjectAlerts } from "./AlertsPage";
 vi.mock("@/lib/api/alerts", async (original) => ({
   ...(await original<typeof import("@/lib/api/alerts")>()),
+  createAlert: vi.fn(),
   getAlerts: vi.fn(),
   getChannels: vi.fn(),
   updateAlert: vi.fn(),
@@ -39,6 +43,15 @@ beforeEach(() => {
   vi.mocked(getChannels).mockResolvedValue({ channels: [], canManage: false });
 });
 const project = { id: "p1", name: "Store", organizationId: "o1" } as Project;
+const channel: NotificationChannel = {
+  id: "c1",
+  organizationId: "o1",
+  name: "值班群",
+  kind: "feishu",
+  enabled: true,
+  ruleCount: 0,
+  createdAt: "2026-11-05T00:00:00Z",
+};
 const rule: AlertRule = {
   ...blankRule("production"),
   id: "r1",
@@ -164,7 +177,7 @@ describe("alerts workflow", () => {
     expect((screen.getByRole("button", { name: "新建规则" }) as HTMLButtonElement).disabled).toBe(
       true,
     );
-    expect((screen.getByRole("button", { name: "从模板添加" }) as HTMLButtonElement).disabled).toBe(
+    expect((screen.getByRole("button", { name: "告警模板" }) as HTMLButtonElement).disabled).toBe(
       true,
     );
     client.clear();
@@ -186,14 +199,259 @@ describe("alerts workflow", () => {
     expect(await screen.findByRole("switch", { name: "启用规则 Checkout LCP" })).toBeTruthy();
     client.clear();
   });
-  it("opens a template from the add menu and a blank rule from the empty state", async () => {
-    vi.mocked(getAlerts).mockResolvedValue({ rules: [rule], notifications: [], canManage: true });
-    vi.mocked(getChannels).mockResolvedValue({ channels: [], canManage: true });
+  it("opens a searchable gallery and prefills a distinct name and the only enabled channel", async () => {
+    const existing = { ...rule, metric: "error_rate" as const, name: "生产错误率飙升" };
+    vi.mocked(getAlerts).mockResolvedValue({
+      rules: [existing],
+      notifications: [],
+      canManage: true,
+    });
+    vi.mocked(getChannels).mockResolvedValue({ channels: [channel], canManage: true });
     const user = userEvent.setup();
     const client = show();
-    await user.click(await screen.findByRole("button", { name: "从模板添加" }));
-    await user.click(await screen.findByRole("menuitem", { name: /错误率超标/ }));
-    expect(await screen.findByDisplayValue("错误率超标")).toBeTruthy();
+    await user.click(await screen.findByRole("button", { name: "告警模板" }));
+    const gallery = await screen.findByRole("dialog", { name: "告警模板" });
+    expect(within(gallery).getByText("已有同类规则")).toBeTruthy();
+    const search = within(gallery).getByRole("searchbox");
+    await user.type(search, "cls");
+    expect(within(gallery).getByText("搜索结果（1 条）")).toBeTruthy();
+    // Groups without a match disappear and the matching group cannot be collapsed.
+    expect(within(gallery).queryByRole("button", { name: /错误与稳定性/ })).toBeNull();
+    expect(within(gallery).getByText("1 条匹配")).toBeTruthy();
+    expect(within(gallery).getByRole("button", { name: /CLS 布局偏移/ })).toBeTruthy();
+    expect(within(gallery).queryByRole("button", { name: /生产错误率飙升/ })).toBeNull();
+    await user.clear(search);
+    await user.click(within(gallery).getByRole("button", { name: /生产错误率飙升/ }));
+    expect(await screen.findByDisplayValue("生产错误率飙升 2")).toBeTruthy();
+    expect((screen.getByRole("checkbox", { name: "值班群" }) as HTMLInputElement).checked).toBe(
+      true,
+    );
+    client.clear();
+  });
+
+  it("resolves a concurrent collision on a generated template name", async () => {
+    vi.mocked(getAlerts).mockResolvedValue({ rules: [rule], notifications: [], canManage: true });
+    vi.mocked(createAlert)
+      .mockRejectedValueOnce(new HTTPError(409, "CONFLICT", "", ""))
+      .mockImplementationOnce(async (_, input) => ({ ...rule, ...input, id: "new-rule" }));
+    const user = userEvent.setup();
+    const client = show();
+    await user.click(await screen.findByRole("button", { name: "告警模板" }));
+    const gallery = await screen.findByRole("dialog", { name: "告警模板" });
+    await user.click(within(gallery).getByRole("button", { name: /LCP 体验退化/ }));
+    expect(await screen.findByDisplayValue("LCP 体验退化")).toBeTruthy();
+    vi.mocked(getAlerts).mockResolvedValue({
+      rules: [rule, { ...rule, id: "concurrent", name: "LCP 体验退化" }],
+      notifications: [],
+      canManage: true,
+    });
+    await user.click(screen.getByRole("button", { name: "创建规则" }));
+    expect(await screen.findByText("已创建规则「LCP 体验退化 2」。")).toBeTruthy();
+    expect(vi.mocked(createAlert).mock.calls.map(([, input]) => input.name)).toEqual([
+      "LCP 体验退化",
+      "LCP 体验退化 2",
+    ]);
+    client.clear();
+  });
+
+  it("retries only the failed starter-pack rules after partial success", async () => {
+    const stored: AlertRule[] = [];
+    vi.mocked(getAlerts).mockImplementation(async () => ({
+      rules: [...stored],
+      notifications: [],
+      canManage: true,
+    }));
+    vi.mocked(getChannels).mockResolvedValue({ channels: [channel], canManage: true });
+    let rejectAPI = true;
+    vi.mocked(createAlert).mockImplementation(async (_, input) => {
+      if (input.metric === "api_failure_rate" && rejectAPI)
+        throw new HTTPError(400, "INVALID_CONFIG", "", "");
+      const created = { ...rule, ...input, id: String(stored.length + 1), lastStatus: "" as const };
+      stored.push(created);
+      return created;
+    });
+
+    const client = show();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "套用推荐基线" }));
+    const gallery = await screen.findByRole("dialog", { name: "告警模板" });
+    await user.selectOptions(within(gallery).getByLabelText("环境"), "staging");
+    await user.click(within(gallery).getByRole("button", { name: "创建 4 条规则" }));
+    expect(await within(gallery).findByText("已创建 3 条，1 条需要处理")).toBeTruthy();
+    expect(stored).toHaveLength(3);
+    expect(
+      stored.every((item) => item.environment === "staging" && item.channelIds[0] === "c1"),
+    ).toBe(true);
+    rejectAPI = false;
+    await user.click(within(gallery).getByRole("button", { name: "创建 1 条规则" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "告警模板" })).toBeNull());
+    expect(vi.mocked(createAlert).mock.calls.map(([, item]) => item.metric)).toEqual([
+      "error_rate",
+      "api_failure_rate",
+      "lcp_p75",
+      "resource_failure_rate",
+      "api_failure_rate",
+    ]);
+    expect(await screen.findByRole("button", { name: "告警模板" })).toBeTruthy();
+    client.clear();
+  });
+
+  it("preserves each template's environment by default in a mixed batch", async () => {
+    vi.mocked(getAlerts).mockResolvedValue({ rules: [rule], notifications: [], canManage: true });
+    vi.mocked(createAlert).mockImplementation(async (_, input) => ({
+      ...rule,
+      ...input,
+      id: input.name,
+    }));
+    const user = userEvent.setup();
+    const client = show();
+    await user.click(await screen.findByRole("button", { name: "告警模板" }));
+    const gallery = await screen.findByRole("dialog", { name: "告警模板" });
+    await user.click(within(gallery).getByRole("button", { name: "批量套用" }));
+    await user.click(within(gallery).getByRole("checkbox", { name: "生产错误率飙升" }));
+    await user.click(within(gallery).getByRole("checkbox", { name: "灰度环境错误门禁" }));
+    await user.click(within(gallery).getByRole("button", { name: "创建 2 条规则" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "告警模板" })).toBeNull());
+    expect(
+      vi.mocked(createAlert).mock.calls.map(([, input]) => [input.name, input.environment]),
+    ).toEqual([
+      ["生产错误率飙升", "production"],
+      ["灰度环境错误门禁", "staging"],
+    ]);
+    client.clear();
+  });
+
+  it("stacks the editor on the gallery, returns to it on cancel and closes both on save", async () => {
+    vi.mocked(getAlerts).mockResolvedValue({ rules: [rule], notifications: [], canManage: true });
+    vi.mocked(createAlert).mockImplementation(async (_, input) => ({
+      ...rule,
+      ...input,
+      id: "new-rule",
+    }));
+    const user = userEvent.setup();
+    const client = show();
+    await user.click(await screen.findByRole("button", { name: "告警模板" }));
+    const gallery = await screen.findByRole("dialog", { name: "告警模板" });
+    await user.type(within(gallery).getByRole("searchbox"), "lcp");
+    await user.click(within(gallery).getByRole("button", { name: /LCP 体验退化/ }));
+    const editor = await screen.findByRole("dialog", { name: "新建告警规则" });
+    // The gallery stays mounted beneath, hidden from assistive technology meanwhile.
+    expect(gallery.isConnected).toBe(true);
+    expect(gallery.closest("[aria-hidden=true]")).toBeTruthy();
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "新建告警规则" })).toBeNull());
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    // The gallery is where it was left, search included.
+    expect(screen.getByRole("dialog", { name: "告警模板" })).toBe(gallery);
+    expect((within(gallery).getByRole("searchbox") as HTMLInputElement).value).toBe("lcp");
+
+    await user.click(within(gallery).getByRole("button", { name: /LCP 体验退化/ }));
+    const again = await screen.findByRole("dialog", { name: "新建告警规则" });
+    expect(again).not.toBe(editor);
+    await user.click(within(again).getByRole("button", { name: "换个模板" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "新建告警规则" })).toBeNull());
+    expect(screen.getByRole("dialog", { name: "告警模板" })).toBe(gallery);
+
+    await user.click(within(gallery).getByRole("button", { name: /LCP 体验退化/ }));
+    await user.click(
+      within(await screen.findByRole("dialog", { name: "新建告警规则" })).getByRole("button", {
+        name: "创建规则",
+      }),
+    );
+    expect(await screen.findByText("已创建规则「LCP 体验退化」。")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    client.clear();
+  });
+
+  it("stacks the editor on rule details and returns to the updated details", async () => {
+    let stored = rule;
+    vi.mocked(getAlerts).mockImplementation(async () => ({
+      rules: [stored],
+      notifications: [],
+      canManage: true,
+    }));
+    vi.mocked(updateAlert).mockImplementation(async (_, __, input) => {
+      stored = { ...stored, ...input };
+      return stored;
+    });
+    const user = userEvent.setup();
+    const client = show();
+    await user.click(await screen.findByRole("button", { name: "Checkout LCP" }));
+    const details = screen.getByRole("dialog", { name: "Checkout LCP" });
+    await user.click(within(details).getByRole("button", { name: "编辑规则" }));
+    let editor = await screen.findByRole("dialog", { name: "编辑告警规则" });
+    await user.click(within(editor).getByRole("button", { name: "取消" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "编辑告警规则" })).toBeNull());
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(screen.getByRole("dialog", { name: "Checkout LCP" })).toBe(details);
+
+    await user.click(within(details).getByRole("button", { name: "编辑规则" }));
+    editor = await screen.findByRole("dialog", { name: "编辑告警规则" });
+    const name = within(editor).getByLabelText("规则名称");
+    await user.clear(name);
+    await user.type(name, "Checkout LCP slow");
+    await user.click(within(editor).getByRole("button", { name: "保存修改" }));
+    expect(await screen.findByText("已保存规则「Checkout LCP slow」。")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "编辑告警规则" })).toBeNull());
+    expect(await screen.findByRole("dialog", { name: "Checkout LCP slow" })).toBeTruthy();
+    client.clear();
+  });
+
+  it("lists every template once in collapsible domain groups", async () => {
+    vi.mocked(getAlerts).mockResolvedValue({ rules: [rule], notifications: [], canManage: true });
+    const user = userEvent.setup();
+    const client = show();
+    await user.click(await screen.findByRole("button", { name: "告警模板" }));
+    const gallery = await screen.findByRole("dialog", { name: "告警模板" });
+    const cards = within(gallery)
+      .getAllByRole("button")
+      .filter((button) => button.classList.contains("card"));
+    expect(cards).toHaveLength(17);
+    expect(within(gallery).getAllByText("推荐")).toHaveLength(4);
+    const errors = within(gallery).getByRole("button", { name: /错误与稳定性/ });
+    expect(errors.getAttribute("aria-expanded")).toBe("true");
+    await user.click(errors);
+    expect(errors.getAttribute("aria-expanded")).toBe("false");
+    expect(within(gallery).queryByRole("button", { name: /生产错误率飙升/ })).toBeNull();
+    expect(within(gallery).getByRole("button", { name: /LCP 体验退化/ })).toBeTruthy();
+    await user.click(errors);
+    expect(within(gallery).getByRole("button", { name: /生产错误率飙升/ })).toBeTruthy();
+
+    await user.click(within(gallery).getByRole("button", { name: "推荐基线（4）" }));
+    expect(within(gallery).getByText("已选 4 条")).toBeTruthy();
+    expect(
+      (within(gallery).getByRole("checkbox", { name: "LCP 体验退化" }) as HTMLInputElement).checked,
+    ).toBe(true);
+    expect(within(gallery).queryByRole("button", { name: "推荐基线（4）" })).toBeNull();
+    client.clear();
+  });
+
+  it("groups the ranked table while preserving search and collapse", async () => {
+    const api = {
+      ...rule,
+      id: "r2",
+      name: "API baseline",
+      environment: "staging",
+      metric: "api_4xx_rate" as const,
+    };
+    vi.mocked(getAlerts).mockResolvedValue({
+      rules: [rule, api],
+      notifications: [],
+      canManage: false,
+    });
+    const client = show();
+    const user = userEvent.setup();
+    await user.selectOptions(await screen.findByLabelText("规则分组"), "domain");
+    const group = screen.getByRole("button", { name: /API 可用性/ });
+    await user.click(group);
+    expect(group.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("button", { name: api.name })).toBeNull();
+    expect(screen.getByRole("button", { name: rule.name })).toBeTruthy();
+    await user.selectOptions(screen.getByLabelText("规则分组"), "environment");
+    await user.type(screen.getByRole("textbox", { name: "搜索规则" }), "API");
+    expect(screen.getByRole("button", { name: /灰度/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: rule.name })).toBeNull();
     client.clear();
   });
   it("summarises what needs attention and opens the matching rules", async () => {
@@ -245,7 +503,7 @@ describe("alerts workflow", () => {
       .map((row) => row.querySelector("button.link")?.textContent);
     expect(names).toEqual(["Checkout LCP", "Orphan", "Healthy API", "Paused"]);
     expect(
-      screen.getByRole("img", { name: "最近 3 次评估：1 次超过阈值，1 次评估失败" }),
+      screen.getByRole("img", { name: "最近 3 次评估：1 次命中阈值，1 次评估失败" }),
     ).toBeTruthy();
     expect(screen.getByText("值班群 发送失败")).toBeTruthy();
     await user.click(within(overview).getByRole("button", { name: /需要处理的规则/ }));

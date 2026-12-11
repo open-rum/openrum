@@ -46,18 +46,25 @@ type AlertMetric string
 const (
 	AlertErrorCount     AlertMetric = "error_count"
 	AlertErrorRate      AlertMetric = "error_rate"
+	AlertPageViewCount  AlertMetric = "page_view_count"
 	AlertAPIFailureRate AlertMetric = "api_failure_rate"
+	AlertAPI4xxRate     AlertMetric = "api_4xx_rate"
+	AlertAPIDurationP95 AlertMetric = "api_duration_p95"
 	AlertLCPP75         AlertMetric = "lcp_p75"
-	// AlertResourceFailureRate and AlertResourceP95 read static resource loads
-	// from resource_metrics_1m and may narrow to one resource type and host.
-	AlertResourceFailureRate AlertMetric = "resource_failure_rate"
-	AlertResourceP95         AlertMetric = "resource_p95"
+	AlertINPP75         AlertMetric = "inp_p75"
+	AlertCLSP75         AlertMetric = "cls_p75"
+	AlertTTFBP75        AlertMetric = "ttfb_p75"
+	AlertFCPP75         AlertMetric = "fcp_p75"
+	// Static resource metrics may narrow to one resource type and host.
+	AlertResourceFailureRate  AlertMetric = "resource_failure_rate"
+	AlertResourceP95          AlertMetric = "resource_p95"
+	AlertResourceCacheHitRate AlertMetric = "resource_cache_hit_rate"
 )
 
 // IsResource reports whether a metric reads static resource loads, the only
 // metrics a rule may narrow by resource type and host.
 func (metric AlertMetric) IsResource() bool {
-	return metric == AlertResourceFailureRate || metric == AlertResourceP95
+	return metric == AlertResourceFailureRate || metric == AlertResourceP95 || metric == AlertResourceCacheHitRate
 }
 
 // MinimumResourceAlertSamples is how many sampled loads a window needs before a
@@ -387,7 +394,9 @@ func (repository *AlertRepository) ListChannels(ctx context.Context, actorID, or
 // rejected as a validation error instead of surfacing as a constraint failure.
 func validAlertRule(input CreateAlertRuleInput) bool {
 	switch input.Metric {
-	case AlertErrorCount, AlertErrorRate, AlertAPIFailureRate, AlertLCPP75, AlertResourceFailureRate, AlertResourceP95:
+	case AlertErrorCount, AlertErrorRate, AlertPageViewCount, AlertAPIFailureRate, AlertAPI4xxRate, AlertAPIDurationP95,
+		AlertLCPP75, AlertINPP75, AlertCLSP75, AlertTTFBP75, AlertFCPP75,
+		AlertResourceFailureRate, AlertResourceP95, AlertResourceCacheHitRate:
 	default:
 		return false
 	}
@@ -405,7 +414,9 @@ func validAlertRule(input CreateAlertRuleInput) bool {
 	default:
 		return false
 	}
-	if input.Comparator != "gt" && input.Comparator != "gte" {
+	switch input.Comparator {
+	case "gt", "gte", "lt", "lte":
+	default:
 		return false
 	}
 	if input.Name == "" || len(input.Name) > 120 {

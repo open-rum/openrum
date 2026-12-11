@@ -2,6 +2,9 @@ package internal
 
 import (
 	"context"
+	"database/sql"
+	"errors"
+	"math"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -92,8 +95,56 @@ func TestTwoAlertSchedulersProduceOneNotificationPerFixedWindow(t *testing.T) {
 }
 
 func TestAlertComparatorBoundaries(t *testing.T) {
-	if !alertBreached("gte", 10, 10) || alertBreached("gt", 10, 10) || !alertBreached("gt", 11, 10) {
-		t.Fatal("unexpected comparator result")
+	for _, test := range []struct {
+		comparator string
+		value      float64
+		breached   bool
+	}{
+		{"gte", 10, true}, {"gt", 10, false}, {"gt", 11, true},
+		{"lt", 9, true}, {"lt", 10, false}, {"lte", 10, true}, {"lte", 11, false},
+		{"lt", math.NaN(), false}, {"lte", math.Inf(-1), false},
+		{"unknown", 11, false},
+	} {
+		if got := alertBreached(test.comparator, test.value, 10); got != test.breached {
+			t.Errorf("%v %s 10 = %v, want %v", test.value, test.comparator, got, test.breached)
+		}
+	}
+}
+
+func TestAlertRollupsRequireUsableSamples(t *testing.T) {
+	for _, test := range []struct {
+		metric  metadata.AlertMetric
+		minimum float64
+	}{
+		{metadata.AlertINPP75, 1}, {metadata.AlertCLSP75, 1},
+		{metadata.AlertTTFBP75, 1}, {metadata.AlertFCPP75, 1},
+		{metadata.AlertAPI4xxRate, 1}, {metadata.AlertAPIDurationP95, 1},
+		{metadata.AlertResourceCacheHitRate, 20}, {metadata.AlertResourceP95, 20},
+		{metadata.AlertResourceFailureRate, 20}, {metadata.AlertPageViewCount, 0},
+	} {
+		t.Run(string(test.metric), func(t *testing.T) {
+			query, err := alertMetricQuery(metadata.AlertRule{Metric: test.metric, ResourceSampleRate: 0.1})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, invalid := range []sql.NullFloat64{
+				{}, {Valid: true, Float64: math.NaN()}, {Valid: true, Float64: math.Inf(1)},
+			} {
+				if _, err := query.result(invalid, test.minimum); !errors.Is(err, ErrInsufficientAlertSamples) {
+					t.Fatalf("accepted invalid value %+v: %v", invalid, err)
+				}
+			}
+			zero := sql.NullFloat64{Valid: true}
+			if test.minimum > 0 {
+				if _, err := query.result(zero, test.minimum-1); !errors.Is(err, ErrInsufficientAlertSamples) {
+					t.Fatalf("accepted fewer than %.0f samples: %v", test.minimum, err)
+				}
+			}
+			value, err := query.result(zero, test.minimum)
+			if err != nil || !alertBreached("lt", value, 10) {
+				t.Fatalf("an observed zero at minimum samples must be comparable: %v, %v", value, err)
+			}
+		})
 	}
 }
 
@@ -112,6 +163,75 @@ func (history *recordingHistory) Record(_ context.Context, _ metadata.AlertRule,
 
 func (*recordingHistory) MarkNotified(context.Context, uuid.UUID, AlertWindow, time.Time) error {
 	return nil
+}
+
+type fixtureWindowMetrics map[time.Time]float64
+
+func (metrics fixtureWindowMetrics) Read(_ context.Context, _ metadata.AlertRule, window AlertWindow) (float64, error) {
+	return metrics[window.EndedAt], nil
+}
+
+func TestLowerBoundAlertsWaitTwoMinutesForTheClosedWindow(t *testing.T) {
+	closed := time.Date(2026, 9, 3, 8, 5, 0, 0, time.UTC)
+	previous := closed.Add(-5 * time.Minute)
+	for _, comparator := range []string{"lt", "lte"} {
+		t.Run(comparator, func(t *testing.T) {
+			rule := metadata.AlertRule{ID: uuid.New(), Metric: metadata.AlertPageViewCount, Comparator: comparator, Threshold: 10, WindowMinutes: 5}
+			history := &recordingHistory{}
+			dispatcher := &fixtureDispatcher{}
+			evaluator := NewAlertEvaluator(fixtureRules{rules: []metadata.AlertRule{rule}},
+				fixtureWindowMetrics{previous: 20, closed: 0}, history, dispatcher)
+			now := closed.Add(2*time.Minute - time.Second)
+			evaluator.now = func() time.Time { return now }
+
+			if err := evaluator.Evaluate(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if len(history.evaluations) != 1 {
+				t.Fatalf("before grace expired: evaluations=%+v", history.evaluations)
+			}
+			early := history.evaluations[0]
+			if early.Window.EndedAt != previous || early.Status != "ok" || dispatcher.count.Load() != 0 {
+				t.Fatalf("before grace expired: evaluation=%+v, sent=%d", early, dispatcher.count.Load())
+			}
+
+			now = closed.Add(2 * time.Minute)
+			if err := evaluator.Evaluate(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if len(history.evaluations) != 2 {
+				t.Fatalf("after grace expired: evaluations=%+v", history.evaluations)
+			}
+			mature := history.evaluations[1]
+			if mature.Window.StartedAt != previous || mature.Window.EndedAt != closed ||
+				mature.Status != "breached" || mature.Value == nil || *mature.Value != 0 || dispatcher.count.Load() != 1 {
+				t.Fatalf("after grace expired: evaluation=%+v, sent=%d", mature, dispatcher.count.Load())
+			}
+		})
+	}
+}
+
+func TestUpperBoundAlertsEvaluateTheWindowAsSoonAsItCloses(t *testing.T) {
+	closed := time.Date(2026, 9, 3, 8, 5, 0, 0, time.UTC)
+	for _, comparator := range []string{"gt", "gte"} {
+		t.Run(comparator, func(t *testing.T) {
+			rule := metadata.AlertRule{ID: uuid.New(), Comparator: comparator, Threshold: 10, WindowMinutes: 5}
+			history := &recordingHistory{}
+			dispatcher := &fixtureDispatcher{}
+			evaluator := NewAlertEvaluator(fixtureRules{rules: []metadata.AlertRule{rule}},
+				fixtureWindowMetrics{closed: 11}, history, dispatcher)
+			evaluator.now = func() time.Time { return closed }
+			if err := evaluator.Evaluate(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if len(history.evaluations) != 1 {
+				t.Fatalf("immediately after window close: evaluations=%+v", history.evaluations)
+			}
+			if evaluation := history.evaluations[0]; evaluation.Window.EndedAt != closed || evaluation.Status != "breached" || dispatcher.count.Load() != 1 {
+				t.Fatalf("immediately after window close: evaluation=%+v, sent=%d", evaluation, dispatcher.count.Load())
+			}
+		})
+	}
 }
 
 // A window too thin to judge is recorded as ok without a value, never as a

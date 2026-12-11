@@ -27,6 +27,19 @@ func TestValidAlertRuleMirrorsTheDatabaseConstraints(t *testing.T) {
 	if !validAlertRule(anyEnvironment) {
 		t.Fatal("an unscoped rule was rejected")
 	}
+	for _, metric := range []AlertMetric{AlertINPP75, AlertCLSP75, AlertTTFBP75, AlertFCPP75,
+		AlertAPIDurationP95, AlertAPI4xxRate, AlertResourceCacheHitRate, AlertPageViewCount} {
+		for _, comparator := range []string{"lt", "lte"} {
+			input := validRuleFixture()
+			input.Metric, input.Comparator = metric, comparator
+			if metric == AlertResourceCacheHitRate {
+				input.ResourceType, input.ResourceHost = "script", "cdn.example.com:8443"
+			}
+			if !validAlertRule(input) {
+				t.Errorf("rejected %s %s: %+v", metric, comparator, input)
+			}
+		}
+	}
 
 	for name, mutate := range map[string]func(CreateAlertRuleInput) CreateAlertRuleInput{
 		"unknown metric": func(input CreateAlertRuleInput) CreateAlertRuleInput {
@@ -38,7 +51,7 @@ func TestValidAlertRuleMirrorsTheDatabaseConstraints(t *testing.T) {
 			return input
 		},
 		"unsupported comparator": func(input CreateAlertRuleInput) CreateAlertRuleInput {
-			input.Comparator = "lt"
+			input.Comparator = "eq"
 			return input
 		},
 		"empty name": func(input CreateAlertRuleInput) CreateAlertRuleInput {
@@ -87,7 +100,15 @@ func TestAlertDeepLinkTargetsThePageThatExplainsTheMetric(t *testing.T) {
 		{AlertErrorCount, "issues"},
 		{AlertErrorRate, "issues"},
 		{AlertAPIFailureRate, "apis"},
+		{AlertAPI4xxRate, "apis"},
+		{AlertAPIDurationP95, "apis"},
 		{AlertLCPP75, "performance"},
+		{AlertINPP75, "performance"},
+		{AlertCLSP75, "performance"},
+		{AlertTTFBP75, "performance"},
+		{AlertFCPP75, "performance"},
+		{AlertPageViewCount, "overview"},
+		{AlertResourceCacheHitRate, "resources"},
 		{AlertMetric("unknown"), "overview"},
 	} {
 		link := AlertDeepLink(projectID, testCase.metric, from, to, AlertScope{Environment: "production"})

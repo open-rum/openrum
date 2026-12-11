@@ -103,7 +103,84 @@ function DrawerDescription({
   );
 }
 
+// Right-side drawers that can stack. A drawer rendered inside another one opens as a Vaul
+// nested drawer: it is a little narrower, so the parent stays visible on its left, and the
+// parent recedes (data-receded, see styles.css) until the child closes. Dragging is limited
+// to handles, so text selection and form controls inside never move the panel.
+type StackFrame = { width: number; nested: boolean; setChildOpen: (open: boolean) => void };
+const StackContext = React.createContext<StackFrame | null>(null);
+const RecededContext = React.createContext(false);
+const nestedInset = 56;
+
+function StackedDrawer({
+  width,
+  open,
+  onOpenChange,
+  children,
+}: {
+  width: number;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  children: React.ReactNode;
+}) {
+  const parent = React.useContext(StackContext);
+  const [childOpen, setChildOpen] = React.useState(false);
+  const parentSetChildOpen = parent?.setChildOpen;
+  React.useEffect(() => {
+    if (!parentSetChildOpen) return;
+    parentSetChildOpen(open);
+    return () => parentSetChildOpen(false);
+  }, [parentSetChildOpen, open]);
+  const effectiveWidth = parent ? Math.min(width, parent.width - nestedInset) : width;
+  const nested = parent !== null;
+  const frame = React.useMemo(
+    () => ({ width: effectiveWidth, nested, setChildOpen }),
+    [effectiveWidth, nested],
+  );
+  const Root = parent ? DrawerPrimitive.NestedRoot : DrawerPrimitive.Root;
+  return (
+    <Root direction="right" handleOnly autoFocus open={open} onOpenChange={onOpenChange}>
+      <StackContext.Provider value={frame}>
+        <RecededContext.Provider value={childOpen}>{children}</RecededContext.Provider>
+      </StackContext.Provider>
+    </Root>
+  );
+}
+
+function StackedDrawerContent({
+  className,
+  style,
+  children,
+  ...props
+}: React.ComponentProps<typeof DrawerPrimitive.Content>) {
+  const frame = React.useContext(StackContext);
+  const receded = React.useContext(RecededContext);
+  const nested = frame?.nested ?? false;
+  // A nested drawer leaves a strip of its parent visible, even on a phone.
+  const width = `min(${frame?.width ?? 0}px, ${nested ? "100vw - 1.5rem" : "100vw"})`;
+  return (
+    <DrawerPortal>
+      <DrawerOverlay className={nested ? "bg-black/25" : undefined} />
+      <DrawerPrimitive.Content
+        data-slot="drawer-content"
+        data-stacked-drawer=""
+        data-receded={receded ? "" : undefined}
+        className={cn(
+          "fixed inset-y-0 right-0 z-50 flex h-dvh flex-col overflow-clip border-l border-base-300 bg-base-100 text-sm text-base-content shadow-2xl outline-none sm:rounded-l-box",
+          className,
+        )}
+        style={{ width, maxWidth: "none", ...style }}
+        {...props}
+      >
+        {children}
+      </DrawerPrimitive.Content>
+    </DrawerPortal>
+  );
+}
+
 export {
+  StackedDrawer,
+  StackedDrawerContent,
   Drawer,
   DrawerPortal,
   DrawerOverlay,

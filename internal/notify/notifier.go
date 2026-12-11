@@ -28,6 +28,20 @@ const (
 	NotificationTest  = "test"
 )
 
+// AlertComparatorSymbol is the operator used in alert delivery text.
+func AlertComparatorSymbol(comparator string) string {
+	switch comparator {
+	case "gt":
+		return ">"
+	case "lt":
+		return "<"
+	case "lte":
+		return "≤"
+	default:
+		return "≥"
+	}
+}
+
 // AlertContext describes the breach behind an alert notification.
 type AlertContext struct {
 	RuleName    string `json:"ruleName"`

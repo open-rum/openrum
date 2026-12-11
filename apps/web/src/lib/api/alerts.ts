@@ -7,19 +7,28 @@ const iso = z.iso.datetime({ offset: true });
 export const alertMetrics = [
   "error_count",
   "error_rate",
+  "page_view_count",
   "api_failure_rate",
+  "api_4xx_rate",
+  "api_duration_p95",
   "lcp_p75",
+  "inp_p75",
+  "cls_p75",
+  "ttfb_p75",
+  "fcp_p75",
   "resource_failure_rate",
   "resource_p95",
+  "resource_cache_hit_rate",
 ] as const;
 export type AlertMetric = (typeof alertMetrics)[number];
 /** Metrics over static resource loads; only these may narrow by resource type and host. */
 export const resourceAlertMetrics: readonly AlertMetric[] = [
   "resource_failure_rate",
   "resource_p95",
+  "resource_cache_hit_rate",
 ];
 export const isResourceAlertMetric = (metric: AlertMetric) => resourceAlertMetrics.includes(metric);
-export const alertComparators = ["gte", "gt"] as const;
+export const alertComparators = ["gte", "gt", "lt", "lte"] as const;
 export type AlertComparator = (typeof alertComparators)[number];
 /** Channel kinds the server can store today; others appear in the Console as coming soon. */
 export const storedChannelKinds = ["webhook", "feishu", "smtp"] as const;
