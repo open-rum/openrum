@@ -1,6 +1,6 @@
 ---
 import { readFileSync } from "node:fs";
-import { ArrowRight, ArrowUpRight, Github, Languages, Plus } from "lucide-astro";
+import { ArrowRight, ArrowUpRight, Languages, Plus } from "lucide-astro";
 import BrandMark from "../BrandMark.astro";
 import BrandWordmark from "../BrandWordmark.astro";
 import GitHubMark from "../GitHubMark.astro";
@@ -372,16 +372,18 @@ const footerLegal: [string, string][] = [
             <HeroGlassCta
               href={quickstart}
               label={copy.nav.start}
-              material="tinted"
+              variant="white"
               icon="arrow"
+              buttonClass="lp-button lp-button-primary lp-hero-cta"
               client:media="(min-width: 641px) and (prefers-reduced-motion: no-preference)"
             />
             <HeroGlassCta
               href={repository}
               label="Star"
               ariaLabel={copy.starAria}
-              material="clear"
+              variant="clear"
               icon="star"
+              buttonClass="lp-button lp-button-ghost"
               external
               client:media="(min-width: 641px) and (prefers-reduced-motion: no-preference)"
             />
@@ -519,12 +521,24 @@ const footerLegal: [string, string][] = [
           <h2 id="lp-make-title" class="lp-title" lang="en">{copy.makeTitle}</h2>
           <p class="lp-sub">{copy.makeLead}</p>
           <div class="lp-actions">
-            <a class="lp-button lp-button-primary" href={repository}
-              ><Github size={18} aria-hidden="true" />{copy.makeGithub}</a
-            >
-            <a class="lp-button lp-button-ghost" href={feedback}
-              >{copy.makeFeedback}<ArrowRight size={16} aria-hidden="true" /></a
-            >
+            <HeroGlassCta
+              href={repository}
+              label={copy.makeGithub}
+              variant="accent"
+              icon="github"
+              load="visible"
+              buttonClass="lp-button lp-button-primary"
+              client:media="(min-width: 641px) and (prefers-reduced-motion: no-preference)"
+            />
+            <HeroGlassCta
+              href={feedback}
+              label={copy.makeFeedback}
+              variant="clear"
+              icon="arrow"
+              load="visible"
+              buttonClass="lp-button lp-button-ghost"
+              client:media="(min-width: 641px) and (prefers-reduced-motion: no-preference)"
+            />
           </div>
         </div>
       </section>

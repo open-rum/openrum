@@ -386,73 +386,93 @@ html[data-landing-palette] body {
 .lp-hero .lp-button:focus-visible svg {
   transform: translateX(4px);
 }
-/* The hero's calls to action are Liquid Glass buttons (HeroGlassCta, GlassButton size "lg"):
-   "Get started" in tinted glass, "Star" in clear glass over the glitch matrix. This is their look
-   before the glass draws and their permanent look on phones, under reduced motion and without
-   WebGL2, in the same box as the glass. Once the glass draws, the host gets `data-glass-ready`
-   and the glass's own CSS clears these fills, borders and shadows. */
-.lp-hero .lp-hero-glass {
-  position: relative;
-  isolation: isolate;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  height: 48px;
-  padding: 0 24px;
-  border-radius: 999px;
-  font-size: 15px;
-  font-weight: 600;
-  white-space: nowrap;
-  transition: transform 180ms var(--lp-ease);
-  -webkit-tap-highlight-color: transparent;
+.lp-hero .lp-hero-cta {
+  height: 54px;
+  min-width: 180px;
+  padding: 0 28px 0 32px;
+  gap: 10px;
+  font-size: 16px;
+  letter-spacing: -0.01em;
+  background: var(--lp-fg);
+  color: var(--lp-bg);
+  transition:
+    transform 180ms var(--lp-ease),
+    background-color 160ms ease;
 }
-.lp-hero .lp-hero-glass svg {
-  flex-shrink: 0;
-  width: 18px;
-  height: 18px;
-  transition: transform 220ms var(--lp-ease);
+.lp-hero .lp-hero-cta:hover,
+.lp-hero .lp-hero-cta:focus-visible {
+  background: #ffffff;
+  transform: translateY(-1px);
 }
-/* The glass answers a press itself; the CSS look only dips. */
-.lp-hero .lp-hero-glass:not([data-glass-ready]):active {
-  transform: scale(0.98);
+.lp-hero .lp-hero-cta:active {
+  background: color-mix(in srgb, var(--lp-fg) 88%, var(--lp-bg));
+  transform: translateY(0) scale(0.98);
 }
-.lp-hero .lp-hero-glass-tinted {
-  color: var(--lp-on-action);
-  background-color: var(--lp-action);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.38),
-    inset 0 -1px 0 rgb(0 0 0 / 0.16),
-    0 10px 28px -10px color-mix(in srgb, var(--lp-action) 70%, transparent);
-}
-/* The lit sheen is CSS-only: tinted glass refuses a host with a background image and would
-   stay on this look, so the sheen leaves once the glass takes the link (`data-glass-host`). */
-.lp-hero .lp-hero-glass-tinted:not([data-glass-host]) {
-  background-image: linear-gradient(
-    to bottom,
-    rgb(255 255 255 / 0.24),
-    rgb(255 255 255 / 0.04) 52%,
-    rgb(0 0 0 / 0.06)
-  );
-}
-.lp-hero .lp-hero-glass-tinted:hover svg,
-.lp-hero .lp-hero-glass-tinted:focus-visible svg {
-  transform: translateX(3px);
-}
-/* Frosted pane with a lit rim. The 1px border stays (transparent) under the glass, so the box
-   never changes when it draws. */
-.lp-hero .lp-hero-glass-clear {
-  color: var(--lp-fg);
-  border: 1px solid rgb(255 255 255 / 0.16);
-  background-color: rgb(255 255 255 / 0.07);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.14),
-    0 10px 28px -14px rgb(0 0 0 / 0.7);
-  -webkit-backdrop-filter: blur(10px) saturate(1.4);
-  backdrop-filter: blur(10px) saturate(1.4);
-}
-.lp-hero .lp-hero-glass-clear:not([data-glass-ready]):hover {
-  background-color: rgb(255 255 255 / 0.11);
+/* Landing calls to action in Liquid Glass (HeroGlassCta, GlassButton size "lg"): the hero's
+   "Get started" (white tinted glass) and "Star" (clear glass), and the closing band's links,
+   which keep their colour roles (accent tinted glass, then clear glass). Phones and reduced
+   motion keep the OpenRUM buttons above; only where the glass hydrates do the links take its
+   box and look, in CSS until the glass draws, so nothing flashes or shifts when it does. Once
+   it draws, the host gets `data-glass-ready` and the glass's own CSS clears these fills,
+   borders and shadows. */
+@media (min-width: 641px) and (prefers-reduced-motion: no-preference) {
+  .lp .lp-actions .lp-glass-cta {
+    position: relative;
+    isolation: isolate;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 48px;
+    min-width: 0;
+    padding: 0 24px;
+    border-radius: 999px;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: normal;
+    white-space: nowrap;
+    transition: transform 180ms var(--lp-ease);
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* The glass swells and stretches under the pointer itself. */
+  .lp .lp-actions .lp-glass-cta:hover,
+  .lp .lp-actions .lp-glass-cta:focus-visible,
+  .lp .lp-actions .lp-glass-cta[data-glass-ready]:active {
+    transform: none;
+  }
+  .lp .lp-actions .lp-glass-cta svg {
+    flex-shrink: 0;
+    width: 18px;
+    height: 18px;
+  }
+  /* GlassButton's docs recipes, before the glass draws: white tinted glass (`border
+     border-black/15 bg-white text-neutral-900`), tinted glass in the palette's action colour,
+     and clear glass on a dark page. Borders stay (transparent) under the glass, so the box never
+     changes when it draws. Tinted glass refuses a host with a background image: plain fills. */
+  .lp .lp-actions .lp-glass-cta-white,
+  .lp .lp-actions .lp-glass-cta-white:hover {
+    color: #171717;
+    border: 1px solid rgb(0 0 0 / 0.15);
+    background: #ffffff;
+    box-shadow: none;
+  }
+  .lp .lp-actions .lp-glass-cta-accent,
+  .lp .lp-actions .lp-glass-cta-accent:hover {
+    color: var(--lp-on-action);
+    background: var(--lp-action);
+    box-shadow: none;
+  }
+  .lp .lp-actions .lp-glass-cta-clear,
+  .lp .lp-actions .lp-glass-cta-clear:hover {
+    color: #ffffff;
+    border: 1px solid rgb(255 255 255 / 0.15);
+    background: rgb(255 255 255 / 0.1);
+    box-shadow:
+      0 1px 3px 0 rgb(0 0 0 / 0.1),
+      0 1px 2px -1px rgb(0 0 0 / 0.1);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+  }
 }
 .lp-hero-shot {
   position: relative;
@@ -4514,6 +4534,16 @@ html[data-landing-palette] body {
     justify-content: center;
     align-self: auto;
     margin-top: 40px;
+  }
+  .lp-hero .lp-actions .lp-button {
+    width: auto;
+    height: 46px;
+  }
+  .lp-hero .lp-actions .lp-hero-cta {
+    min-width: 156px;
+    padding: 0 22px 0 26px;
+    gap: 8px;
+    font-size: 15px;
   }
   .lp-make .lp-actions {
     width: 100%;
