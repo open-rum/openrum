@@ -39,7 +39,7 @@ export function ChannelDialog({
   organizationId: string;
   state: ChannelDialogState;
   onClose: () => void;
-  onSaved: (message: string) => void;
+  onSaved: (message: string, channel: NotificationChannel) => void;
 }) {
   const id = useId();
   const editing = state.mode === "edit";
@@ -82,13 +82,21 @@ export function ChannelDialog({
             kind: kind.id as StoredChannelKind,
             settings,
           });
-      if (!testAfter) return `已保存渠道「${channel.name}」。`;
-      const result = await testChannel(organizationId, channel.id);
-      return result.delivered
-        ? `已保存渠道「${channel.name}」，测试消息已送达。`
-        : `已保存渠道「${channel.name}」，但测试消息发送失败：${deliveryErrorText(result.errorCode)}。`;
+      const saved = `已保存渠道「${channel.name}」`;
+      if (!testAfter) return { channel, message: `${saved}。` };
+      try {
+        const result = await testChannel(organizationId, channel.id);
+        return {
+          channel,
+          message: result.delivered
+            ? `${saved}，测试消息已送达。`
+            : `${saved}，但测试消息发送失败：${deliveryErrorText(result.errorCode)}。`,
+        };
+      } catch {
+        return { channel, message: `${saved}，测试消息的送达结果暂不可用。` };
+      }
     },
-    onSuccess: onSaved,
+    onSuccess: ({ channel, message }) => onSaved(message, channel),
   });
   const serverMessage =
     save.error instanceof HTTPError && save.error.status === 400

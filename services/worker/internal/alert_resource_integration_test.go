@@ -72,40 +72,45 @@ func TestStaticResourceAlertsEvaluateTheResourceRollup(t *testing.T) {
 	end := time.Now().UTC().Add(-2 * time.Hour).Truncate(10 * time.Minute)
 	window := AlertWindow{StartedAt: end.Add(-10 * time.Minute), EndedAt: end}
 	rows := make([]string, 0, 256)
-	load := func(environment, kind, host string, success bool, rate, duration float64) {
+	load := func(environment, kind, host string, success bool, rate, duration float64, sized, hit bool) {
+		var bodySize int
+		if sized {
+			bodySize = 100
+		}
 		row, _ := json.Marshal(map[string]any{
 			"event_id": uuid.NewString(), "project_id": project.String(), "event_type": "resource",
 			"timestamp": end.Add(-5 * time.Minute).Format("2006-01-02 15:04:05.000"), "environment": environment,
 			"resource_type": kind, "resource_host": host, "resource_url": "https://" + host + "/asset." + kind,
 			"resource_success": success, "sample_rate": rate, "duration_ms": duration,
+			"resource_encoded_body_size": bodySize, "resource_cache_hit": hit,
 		})
 		rows = append(rows, string(row))
 	}
 	// Own CDN scripts in production: 30 sampled successes at 0.1 stand for 300
 	// loads, and 15 failures are reported in full.
 	for index := range 30 {
-		load("production", "script", "cdn.example.com", true, 0.1, float64(100+index))
+		load("production", "script", "cdn.example.com", true, 0.1, float64(100+index), index < 20, index < 10)
 	}
 	for range 15 {
-		load("production", "script", "cdn.example.com", false, 1, 0)
+		load("production", "script", "cdn.example.com", false, 1, 0, false, false)
 	}
 	// Noise the filters must leave out: third-party images, another host's
 	// scripts, and the same scripts in staging.
 	for range 50 {
-		load("production", "image", "ads.example.net", false, 1, 0)
+		load("production", "image", "ads.example.net", false, 1, 0, false, false)
 	}
 	for range 40 {
-		load("production", "script", "widgets.example.org", false, 1, 0)
+		load("production", "script", "widgets.example.org", false, 1, 0, false, false)
 	}
 	for range 40 {
-		load("staging", "script", "cdn.example.com", false, 1, 0)
+		load("staging", "script", "cdn.example.com", false, 1, 0, false, false)
 	}
 	// Too few stylesheet loads to judge: 3 sampled successes and 2 failures.
 	for index := range 5 {
 		if index < 3 {
-			load("production", "stylesheet", "cdn.example.com", true, 0.1, 900)
+			load("production", "stylesheet", "cdn.example.com", true, 0.1, 900, true, true)
 		} else {
-			load("production", "stylesheet", "cdn.example.com", false, 1, 0)
+			load("production", "stylesheet", "cdn.example.com", false, 1, 0, false, false)
 		}
 	}
 	if _, err := clickHouse.ExecContext(ctx, "INSERT INTO rum_events SETTINGS insert_distributed_sync=1,date_time_input_format='best_effort' FORMAT JSONEachRow\n"+
@@ -147,6 +152,12 @@ func TestStaticResourceAlertsEvaluateTheResourceRollup(t *testing.T) {
 			rule.Metric, rule.ResourceType = metadata.AlertResourceP95, "stylesheet"
 		},
 		"p95 without successes": func(rule *metadata.AlertRule) { rule.Metric, rule.ResourceType = metadata.AlertResourceP95, "image" },
+		"cache without sized loads": func(rule *metadata.AlertRule) {
+			rule.Metric, rule.ResourceType = metadata.AlertResourceCacheHitRate, "image"
+		},
+		"cache with too few sized loads": func(rule *metadata.AlertRule) {
+			rule.Metric, rule.ResourceType = metadata.AlertResourceCacheHitRate, "stylesheet"
+		},
 		"another environment": func(rule *metadata.AlertRule) {
 			rule.Environment, rule.ResourceType = "preview", "script"
 		},
@@ -159,6 +170,11 @@ func TestStaticResourceAlertsEvaluateTheResourceRollup(t *testing.T) {
 		rule.Metric, rule.ResourceType, rule.ResourceHost = metadata.AlertResourceP95, "script", "cdn.example.com"
 	}); err != nil || value < 120 || value > 130 {
 		t.Fatalf("own CDN script P95=%v err=%v, want the slowest successful loads (100-129 ms)", value, err)
+	}
+	if value, err := read(func(rule *metadata.AlertRule) {
+		rule.Metric, rule.ResourceType, rule.ResourceHost = metadata.AlertResourceCacheHitRate, "script", "cdn.example.com"
+	}); err != nil || value != 50 || !alertBreached("lt", value, 60) {
+		t.Fatalf("own CDN script hit rate=%v err=%v, want 10 of 20 sized loads (50%%)", value, err)
 	}
 
 	// End to end: the scheduler's store loads the filters and the project's

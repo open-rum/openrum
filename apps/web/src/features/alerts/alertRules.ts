@@ -1,24 +1,37 @@
 import { environmentLabel } from "@/lib/projects/environments";
 import {
+  alertComparators,
   isResourceAlertMetric,
   type AlertComparator,
   type AlertMetric,
   type AlertRule,
   type AlertRuleInput,
   type DeliveryState,
+  type NotificationChannel,
 } from "@/lib/api/alerts";
 import { resourceTypeLabels, resourceTypes, type ResourceType } from "@/lib/api/resources";
 
 export type MetricDefinition = {
   label: string;
   description: string;
-  unit: "count" | "percent" | "ms";
+  unit: "count" | "percent" | "ms" | "score";
+  domain: AlertDomain;
   unitLabel: string;
   step: number;
 };
 
+export const alertDomains = [
+  { id: "errors", label: "错误与稳定性" },
+  { id: "apis", label: "API 可用性" },
+  { id: "performance", label: "页面性能" },
+  { id: "resources", label: "静态资源与 CDN" },
+  { id: "traffic", label: "流量与活跃" },
+] as const;
+export type AlertDomain = (typeof alertDomains)[number]["id"];
+
 export const metricDefinitions: Record<AlertMetric, MetricDefinition> = {
   error_count: {
+    domain: "errors",
     label: "错误数",
     description: "统计窗口内的错误事件数，按采样率还原",
     unit: "count",
@@ -26,6 +39,7 @@ export const metricDefinitions: Record<AlertMetric, MetricDefinition> = {
     step: 1,
   },
   error_rate: {
+    domain: "errors",
     label: "错误率",
     description: "错误事件数占页面浏览量的百分比",
     unit: "percent",
@@ -33,6 +47,7 @@ export const metricDefinitions: Record<AlertMetric, MetricDefinition> = {
     step: 0.1,
   },
   api_failure_rate: {
+    domain: "apis",
     label: "API 失败率",
     description: "网络失败和 5xx 响应占全部 API 请求的百分比，不含 4xx",
     unit: "percent",
@@ -40,6 +55,7 @@ export const metricDefinitions: Record<AlertMetric, MetricDefinition> = {
     step: 0.1,
   },
   lcp_p75: {
+    domain: "performance",
     label: "LCP P75",
     description: "主要内容加载耗时的 P75，单位毫秒",
     unit: "ms",
@@ -47,6 +63,7 @@ export const metricDefinitions: Record<AlertMetric, MetricDefinition> = {
     step: 100,
   },
   resource_failure_rate: {
+    domain: "resources",
     label: "静态资源失败率",
     description:
       "加载失败的 JS、CSS、图片、字体等静态资源占全部加载的百分比，成功加载按资源采样率还原",
@@ -55,11 +72,76 @@ export const metricDefinitions: Record<AlertMetric, MetricDefinition> = {
     step: 0.1,
   },
   resource_p95: {
+    domain: "resources",
     label: "静态资源加载耗时 P95",
     description: "成功加载的静态资源耗时的 P95，单位毫秒",
     unit: "ms",
     unitLabel: "ms",
     step: 100,
+  },
+  inp_p75: {
+    domain: "performance",
+    label: "INP P75",
+    description: "页面交互到下一帧绘制耗时的 P75，单位毫秒",
+    unit: "ms",
+    unitLabel: "ms",
+    step: 50,
+  },
+  cls_p75: {
+    domain: "performance",
+    label: "CLS P75",
+    description: "累积布局偏移分数的 P75",
+    unit: "score",
+    unitLabel: "分",
+    step: 0.01,
+  },
+  ttfb_p75: {
+    domain: "performance",
+    label: "TTFB P75",
+    description: "从页面请求开始到接收首字节耗时的 P75，单位毫秒",
+    unit: "ms",
+    unitLabel: "ms",
+    step: 100,
+  },
+  fcp_p75: {
+    domain: "performance",
+    label: "FCP P75",
+    description: "首次内容绘制耗时的 P75，单位毫秒",
+    unit: "ms",
+    unitLabel: "ms",
+    step: 100,
+  },
+  api_duration_p95: {
+    domain: "apis",
+    label: "API 请求耗时 P95",
+    description: "API 请求耗时的 P95，单位毫秒",
+    unit: "ms",
+    unitLabel: "ms",
+    step: 100,
+  },
+  api_4xx_rate: {
+    domain: "apis",
+    label: "API 4xx 响应率",
+    description: "HTTP 4xx 响应占全部 API 请求的百分比",
+    unit: "percent",
+    unitLabel: "%",
+    step: 0.1,
+  },
+  resource_cache_hit_rate: {
+    domain: "resources",
+    label: "静态资源缓存命中率",
+    description: "在成功加载且可读取响应大小的资源中，命中缓存的百分比",
+    unit: "percent",
+    unitLabel: "%",
+    step: 1,
+  },
+  page_view_count: {
+    domain: "traffic",
+    label: "页面浏览量",
+    description: "统计窗口内的页面浏览量，按采样率还原；没有浏览记录时计为 0",
+    unit: "count",
+    unitLabel: "次",
+    step: 10,
   },
 };
 
@@ -74,6 +156,14 @@ const defaultThresholds: Record<AlertMetric, number> = {
   lcp_p75: 2500,
   resource_failure_rate: 5,
   resource_p95: 3000,
+  inp_p75: 200,
+  cls_p75: 0.1,
+  ttfb_p75: 800,
+  fcp_p75: 1800,
+  api_duration_p95: 1500,
+  api_4xx_rate: 10,
+  resource_cache_hit_rate: 60,
+  page_view_count: 10,
 };
 
 /**
@@ -117,7 +207,12 @@ export function metricText(rule: Pick<AlertRule, "metric" | "resourceType" | "re
 export const windowOptions = [5, 10, 15, 30, 60] as const;
 export const cooldownOptions = [5, 15, 30, 60, 120, 360, 1440] as const;
 
-export const comparatorLabels: Record<AlertComparator, string> = { gte: "≥", gt: ">" };
+export const comparatorLabels: Record<AlertComparator, string> = {
+  gte: "≥",
+  gt: ">",
+  lt: "<",
+  lte: "≤",
+};
 
 export function formatMetricValue(metric: AlertMetric, value: number) {
   const definition = metricDefinitions[metric];
@@ -172,10 +267,12 @@ export function validateRule(input: AlertRuleInput): Partial<Record<keyof AlertR
   const name = input.name.trim();
   if (!name) errors.name = "请填写规则名称。";
   else if (new TextEncoder().encode(name).length > 120) errors.name = "名称过长。";
+  if (!alertComparators.includes(input.comparator)) errors.comparator = "请选择比较方式。";
   if (!Number.isFinite(input.threshold) || input.threshold < 0 || input.threshold >= 1e12)
     errors.threshold = "阈值需为不小于 0 的数字。";
   else if (
-    (input.metric === "api_failure_rate" || input.metric === "resource_failure_rate") &&
+    metricDefinitions[input.metric].unit === "percent" &&
+    input.metric !== "error_rate" &&
     input.threshold > 100
   )
     errors.threshold = `${metricDefinitions[input.metric].label}不会超过 100%。`;
@@ -192,97 +289,374 @@ export function validateRule(input: AlertRuleInput): Partial<Record<keyof AlertR
     errors.resourceType = "请选择资源类型。";
   if (host && !/^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$/.test(host))
     errors.resourceHost = "请填写域名，例如 cdn.example.com，可带端口，不含 https:// 或路径。";
-  if (input.channelIds.length > 10) errors.channelIds = "每条规则最多通知 10 个渠道。";
+  if (input.channelIds.length > maxRuleChannels) errors.channelIds = "每条规则最多通知 10 个渠道。";
   return errors;
 }
 
-export type RuleTemplate = { id: string; description: string; rule: AlertRuleInput };
+export type RuleTemplate = {
+  id: string;
+  scene: string;
+  description: string;
+  recommended?: boolean;
+  rule: AlertRuleInput;
+};
 
-/** Starting points for a new rule. They prefill the editor; nothing is created until saved. */
 export function ruleTemplates(environment: string): RuleTemplate[] {
-  const base = {
-    environment,
-    resourceType: "",
-    resourceHost: "",
-    enabled: true,
-    channelIds: [],
-    comparator: "gte" as const,
-  };
+  function template(
+    id: string,
+    name: string,
+    scene: string,
+    description: string,
+    metric: AlertMetric,
+    threshold: number,
+    windowMinutes: number,
+    cooldownMinutes: number,
+    options: {
+      recommended?: boolean;
+      environment?: string;
+      resourceType?: ResourceType;
+      comparator?: AlertComparator;
+    } = {},
+  ): RuleTemplate {
+    const { recommended, ...ruleOptions } = options;
+    return {
+      id,
+      scene,
+      description,
+      recommended,
+      rule: {
+        name,
+        metric,
+        threshold,
+        windowMinutes,
+        cooldownMinutes,
+        environment,
+        comparator: "gte",
+        resourceType: "",
+        resourceHost: "",
+        enabled: true,
+        channelIds: [],
+        ...ruleOptions,
+      },
+    };
+  }
+
   return [
-    {
-      id: "error-count",
-      description: "5 分钟内错误事件达到 10 次，适合低流量项目",
-      rule: {
-        ...base,
-        name: "错误数超标",
-        metric: "error_count",
-        threshold: 10,
-        windowMinutes: 5,
-        cooldownMinutes: 30,
-      },
-    },
-    {
-      id: "error-rate",
-      description: "5 分钟内错误率达到 2%",
-      rule: {
-        ...base,
-        name: "错误率超标",
-        metric: "error_rate",
-        threshold: 2,
-        windowMinutes: 5,
-        cooldownMinutes: 30,
-      },
-    },
-    {
-      id: "api-failure",
-      description: "10 分钟内 API 失败率达到 5%",
-      rule: {
-        ...base,
-        name: "API 失败率过高",
-        metric: "api_failure_rate",
-        threshold: 5,
-        windowMinutes: 10,
-        cooldownMinutes: 30,
-      },
-    },
-    {
-      id: "lcp",
-      description: "15 分钟内 LCP P75 达到 2.5 秒",
-      rule: {
-        ...base,
-        name: "LCP 体验退化",
-        metric: "lcp_p75",
-        threshold: 2500,
-        windowMinutes: 15,
-        cooldownMinutes: 60,
-      },
-    },
-    {
-      id: "resource-script-failure",
-      description: "10 分钟内 JS 加载失败率达到 5%，不含图片等非关键资源",
-      rule: {
-        ...base,
-        name: "JS 加载失败率过高",
-        metric: "resource_failure_rate",
-        threshold: 5,
-        windowMinutes: 10,
-        cooldownMinutes: 30,
-        resourceType: "script",
-      },
-    },
-    {
-      id: "resource-p95",
-      description: "15 分钟内静态资源加载耗时 P95 达到 3 秒",
-      rule: {
-        ...base,
-        name: "静态资源加载变慢",
-        metric: "resource_p95",
-        threshold: 3000,
-        windowMinutes: 15,
-        cooldownMinutes: 60,
-      },
-    },
+    template(
+      "error-rate-prod",
+      "生产错误率飙升",
+      "生产基线",
+      "监测生产环境错误率，发现影响较广的异常。",
+      "error_rate",
+      2,
+      5,
+      30,
+      { recommended: true },
+    ),
+    template(
+      "error-rate-critical",
+      "严重错误率事故",
+      "事故响应",
+      "错误率大幅升高时缩短重复通知间隔。",
+      "error_rate",
+      5,
+      5,
+      15,
+    ),
+    template(
+      "error-count-low-traffic",
+      "低流量错误数超标",
+      "低流量适用",
+      "按错误事件数评估，适用于低访问量或刚上线的项目。",
+      "error_count",
+      10,
+      5,
+      30,
+    ),
+    template(
+      "error-count-burst",
+      "短时错误突增",
+      "高流量适用",
+      "监测访问量较大时短时间内集中出现的错误事件。",
+      "error_count",
+      100,
+      5,
+      15,
+    ),
+    template(
+      "error-rate-staging",
+      "灰度环境错误门禁",
+      "灰度守卫",
+      "监测灰度发布期间的错误率回归。",
+      "error_rate",
+      1,
+      10,
+      30,
+      { environment: "staging" },
+    ),
+
+    template(
+      "api-failure-prod",
+      "API 失败率过高",
+      "生产基线",
+      "监测 API 网络失败和 HTTP 5xx 响应。",
+      "api_failure_rate",
+      5,
+      10,
+      30,
+      { recommended: true },
+    ),
+    template(
+      "api-failure-strict",
+      "核心接口高敏感告警",
+      "高敏感",
+      "适用于对 API 可用性要求较高的项目。",
+      "api_failure_rate",
+      1,
+      5,
+      15,
+    ),
+    template(
+      "api-failure-outage",
+      "API 大面积不可用",
+      "事故响应",
+      "监测服务宕机或网关异常时的集中失败。",
+      "api_failure_rate",
+      20,
+      5,
+      15,
+    ),
+    template(
+      "api-duration-slow",
+      "API 慢请求 P95",
+      "性能基线",
+      "监测 API 请求耗时长尾的上升。",
+      "api_duration_p95",
+      1500,
+      15,
+      30,
+    ),
+    template(
+      "api-duration-poor",
+      "API 请求严重延迟",
+      "事故响应",
+      "当长尾请求持续延迟时发出通知。",
+      "api_duration_p95",
+      3000,
+      10,
+      30,
+    ),
+    template(
+      "api-4xx-spike",
+      "API 4xx 响应激增",
+      "请求异常",
+      "监测鉴权错误、请求参数错误或失效路由引起的 4xx 集中响应。",
+      "api_4xx_rate",
+      10,
+      10,
+      30,
+    ),
+
+    template(
+      "lcp-needs-improvement",
+      "LCP 体验退化",
+      "生产基线",
+      "主要内容加载时间达到 Core Web Vitals 的需改进范围。",
+      "lcp_p75",
+      2500,
+      15,
+      60,
+      { recommended: true },
+    ),
+    template(
+      "lcp-poor",
+      "LCP 严重劣化",
+      "体验下限",
+      "监测主要内容加载明显变慢的情况。",
+      "lcp_p75",
+      4000,
+      15,
+      30,
+    ),
+    template(
+      "inp-slow",
+      "INP 交互卡顿",
+      "体验基线",
+      "监测点击、触摸或键盘交互后的响应延迟。",
+      "inp_p75",
+      200,
+      15,
+      60,
+    ),
+    template(
+      "inp-poor",
+      "INP 交互严重卡顿",
+      "体验下限",
+      "捕捉页面交互响应超过半秒的情况。",
+      "inp_p75",
+      500,
+      15,
+      30,
+    ),
+    template(
+      "cls-shift",
+      "CLS 布局偏移",
+      "体验基线",
+      "监测页面内容在用户浏览时发生的意外位移。",
+      "cls_p75",
+      0.1,
+      15,
+      60,
+    ),
+    template(
+      "cls-poor",
+      "CLS 严重布局偏移",
+      "体验下限",
+      "监测影响阅读或交互的明显布局跳动。",
+      "cls_p75",
+      0.25,
+      15,
+      30,
+    ),
+    template(
+      "ttfb-slow",
+      "TTFB 首字节响应变慢",
+      "性能基线",
+      "监测页面请求至首字节的延迟。",
+      "ttfb_p75",
+      800,
+      15,
+      60,
+    ),
+    template(
+      "fcp-slow",
+      "FCP 首次内容绘制变慢",
+      "体验基线",
+      "监测用户等待页面首次显示内容的时间。",
+      "fcp_p75",
+      1800,
+      15,
+      60,
+    ),
+
+    template(
+      "resource-script-failure",
+      "JS 脚本加载失败率过高",
+      "生产基线",
+      "监测关键脚本加载失败，发现白屏或功能不可用的风险。",
+      "resource_failure_rate",
+      5,
+      10,
+      30,
+      { resourceType: "script", recommended: true },
+    ),
+    template(
+      "resource-style-failure",
+      "CSS 样式加载失败率过高",
+      "样式可用性",
+      "监测样式表加载失败引起的页面显示异常。",
+      "resource_failure_rate",
+      5,
+      10,
+      30,
+      { resourceType: "stylesheet" },
+    ),
+    template(
+      "resource-image-failure",
+      "图片资源大面积加载失败",
+      "图片可用性",
+      "监测图片托管或分发异常。",
+      "resource_failure_rate",
+      10,
+      15,
+      60,
+      { resourceType: "image" },
+    ),
+    template(
+      "resource-font-failure",
+      "字体资源加载失败",
+      "字体可用性",
+      "监测自定义字体和图标字体加载异常。",
+      "resource_failure_rate",
+      10,
+      15,
+      60,
+      { resourceType: "font" },
+    ),
+    template(
+      "resource-p95-slow",
+      "静态资源加载变慢",
+      "CDN 性能",
+      "监测静态资源加载的长尾延迟。",
+      "resource_p95",
+      3000,
+      15,
+      60,
+    ),
+    template(
+      "resource-script-slow",
+      "JS 包加载耗时过长",
+      "发布守卫",
+      "监测脚本包体积增加或 CDN 延迟造成的加载变慢。",
+      "resource_p95",
+      2000,
+      15,
+      60,
+      { resourceType: "script" },
+    ),
+    template(
+      "resource-cache-hit-drop",
+      "CDN 缓存命中率下降",
+      "CDN 缓存",
+      "监测具备响应大小的成功加载中缓存命中率的下降。",
+      "resource_cache_hit_rate",
+      60,
+      15,
+      60,
+      { comparator: "lt" },
+    ),
+
+    template(
+      "page-view-drop",
+      "页面浏览量过低",
+      "断流监测",
+      "适用于常有访问的项目，零浏览量也会参与评估。",
+      "page_view_count",
+      10,
+      15,
+      60,
+      { comparator: "lt" },
+    ),
+    template(
+      "page-view-spike",
+      "页面浏览量突增",
+      "高流量适用",
+      "按采样率还原浏览量，监测明显的流量增长。",
+      "page_view_count",
+      10000,
+      10,
+      60,
+    ),
   ];
+}
+
+export const noChannelReminder = "未勾选外部渠道，触发时仅在控制台记录。";
+export const maxRuleChannels = 10;
+
+export function defaultRuleChannelIds(channels: NotificationChannel[]) {
+  const enabled = channels.filter((channel) => channel.enabled);
+  return enabled.length === 1 ? [enabled[0].id] : [];
+}
+
+export function ruleScopeKey(
+  rule: Pick<AlertRule, "metric" | "environment" | "resourceType" | "resourceHost">,
+) {
+  return JSON.stringify([
+    rule.metric,
+    rule.environment,
+    rule.resourceType,
+    normalizeResourceHost(rule.resourceHost),
+  ]);
 }
 
 export function blankRule(environment: string): AlertRuleInput {
@@ -301,14 +675,20 @@ export function blankRule(environment: string): AlertRuleInput {
   };
 }
 
-/** A copy's name that does not collide with an existing rule. */
-export function copyName(name: string, existing: string[]) {
+export function uniqueRuleName(name: string, existing: Iterable<string>, label = "") {
   const taken = new Set(existing);
-  for (let index = 1; index < 100; index++) {
-    const candidate = index === 1 ? `${name} 副本` : `${name} 副本 ${index}`;
+  const encoder = new TextEncoder();
+  for (let index = 1; ; index++) {
+    const suffix = index === 1 ? label : `${label} ${index}`;
+    const characters = Array.from(name);
+    while (encoder.encode(characters.join("") + suffix).length > 120) characters.pop();
+    const candidate = characters.join("").trimEnd() + suffix;
     if (!taken.has(candidate)) return candidate;
   }
-  return `${name} 副本`;
+}
+
+export function copyName(name: string, existing: string[]) {
+  return uniqueRuleName(name, existing, " 副本");
 }
 
 export const ruleStatusLabels: Record<
@@ -316,8 +696,8 @@ export const ruleStatusLabels: Record<
   { label: string; tone: "ok" | "danger" | "muted" | "warning" }
 > = {
   "": { label: "尚未评估", tone: "muted" },
-  ok: { label: "未超阈值", tone: "ok" },
-  breached: { label: "超过阈值", tone: "danger" },
+  ok: { label: "未命中阈值", tone: "ok" },
+  breached: { label: "命中阈值", tone: "danger" },
   suppressed: { label: "冷却期命中", tone: "warning" },
   failed: { label: "评估失败", tone: "warning" },
 };

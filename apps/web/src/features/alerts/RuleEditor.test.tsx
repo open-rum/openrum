@@ -3,7 +3,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { createAlert, createChannel, testChannel } from "@/lib/api/alerts";
+import {
+  createAlert,
+  createChannel,
+  testChannel,
+  type NotificationChannel,
+} from "@/lib/api/alerts";
 import type { Project } from "@/lib/api/projects";
 import { RuleEditor } from "./RuleEditor";
 
@@ -49,7 +54,7 @@ const project: Project = {
   createdAt: "2026-11-01T00:00:00Z",
   updatedAt: "2026-11-01T00:00:00Z",
 };
-function renderEditor() {
+function renderEditor(channels: NotificationChannel[] = []) {
   const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
   const onClose = vi.fn();
   render(
@@ -58,7 +63,7 @@ function renderEditor() {
         project={project}
         state={{ mode: "create" }}
         rules={[]}
-        channels={[]}
+        channels={channels}
         canManageChannels
         defaultEnvironment="production"
         onClose={onClose}
@@ -86,7 +91,7 @@ describe("alert draft while configuring channels", () => {
     expect(createChannel).not.toHaveBeenCalled();
   });
 
-  it("refreshes selectable channels after saving without submitting or clearing the rule", async () => {
+  it("selects the inline channel even when its test result is unavailable", async () => {
     const user = userEvent.setup();
     vi.mocked(createChannel).mockResolvedValue({
       id: "ch1",
@@ -97,7 +102,8 @@ describe("alert draft while configuring channels", () => {
       ruleCount: 0,
       createdAt: project.createdAt,
     });
-    vi.mocked(testChannel).mockResolvedValue({ delivered: true });
+    vi.mocked(testChannel).mockRejectedValue(new Error("test network failure"));
+    vi.mocked(createAlert).mockResolvedValue({} as never);
     const { client, onClose } = renderEditor();
     const invalidate = vi.spyOn(client, "invalidateQueries");
     await user.type(screen.getByLabelText("规则名称"), "Keep this draft");
@@ -113,10 +119,45 @@ describe("alert draft while configuring channels", () => {
     );
     expect((screen.getByLabelText("规则名称") as HTMLInputElement).value).toBe("Keep this draft");
     expect(onClose).not.toHaveBeenCalled();
+    expect(createAlert).not.toHaveBeenCalled();
+    expect(screen.getByText(/测试消息的送达结果暂不可用/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "创建规则" }));
+    await waitFor(() =>
+      expect(createAlert).toHaveBeenCalledWith(
+        "p1",
+        expect.objectContaining({ channelIds: ["ch1"] }),
+      ),
+    );
   });
 });
 
 describe("rule editing workflow", () => {
+  it("applies a lower-bound template in place and preserves manual channel selection", async () => {
+    const user = userEvent.setup();
+    const { onClose } = renderEditor([
+      {
+        id: "ch1",
+        organizationId: "org1",
+        name: "值班群",
+        kind: "feishu",
+        enabled: true,
+        ruleCount: 0,
+        createdAt: project.createdAt,
+      },
+    ]);
+    await user.click(screen.getByRole("checkbox", { name: "值班群" }));
+    await user.click(screen.getByRole("button", { name: "套用模板" }));
+    const gallery = await screen.findByRole("dialog", { name: "告警模板" });
+    await user.click(within(gallery).getByRole("tab", { name: "流量与活跃" }));
+    await user.click(within(gallery).getByRole("button", { name: /页面浏览量过低/ }));
+    expect((screen.getByLabelText("规则名称") as HTMLInputElement).value).toBe("页面浏览量过低");
+    expect((screen.getByLabelText("比较方式") as HTMLSelectElement).value).toBe("lt");
+    expect((screen.getByRole("checkbox", { name: "值班群" }) as HTMLInputElement).checked).toBe(
+      false,
+    );
+    expect(screen.getByText("未勾选外部渠道，触发时仅在控制台记录。")).toBeTruthy();
+    expect(onClose).not.toHaveBeenCalled();
+  });
   it("protects unsaved edits when the editor is dismissed", async () => {
     const user = userEvent.setup();
     const { onClose } = renderEditor();

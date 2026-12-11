@@ -1,6 +1,6 @@
-import { useId, useState } from "react";
+import { lazy, Suspense, useId, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { LoaderCircleIcon, XIcon } from "lucide-react";
+import { LayoutTemplateIcon, LoaderCircleIcon, XIcon } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -27,6 +27,7 @@ import {
   alertMetrics,
   isResourceAlertMetric,
   createAlert,
+  type getChannels,
   updateAlert,
   type AlertComparator,
   type AlertMetric,
@@ -45,31 +46,51 @@ import {
   comparatorLabels,
   cooldownOptions,
   copyName,
+  defaultRuleChannelIds,
   formatDuration,
   metricDefinitions,
+  maxRuleChannels,
   MINIMUM_RESOURCE_ALERT_SAMPLES,
   normalizeResourceHost,
+  noChannelReminder,
   ruleSummary,
   validateRule,
+  uniqueRuleName,
   windowOptions,
   withMetric,
+  type RuleTemplate,
 } from "./alertRules";
+import { createAlertFromTemplate } from "./templateApplication";
 import { resourceTypeLabels, resourceTypes } from "@/lib/api/resources";
 import { environmentLabel, projectEnvironments } from "@/lib/projects/environments";
 
 export type RuleEditorState =
-  | { mode: "create"; initial?: AlertRuleInput }
+  | { mode: "create"; template?: RuleTemplate }
   | { mode: "edit"; rule: AlertRule }
   | { mode: "duplicate"; rule: AlertRule };
 
 const allEnvironments = "__all__";
+const TemplateGallery = lazy(() => import("./TemplateGallery"));
 
 function initialInput(
   state: RuleEditorState,
   rules: AlertRule[],
   environment: string,
+  channels: NotificationChannel[],
 ): AlertRuleInput {
-  if (state.mode === "create") return state.initial ?? blankRule(environment);
+  if (state.mode === "create") {
+    const draft = state.template?.rule ?? blankRule(environment);
+    return {
+      ...draft,
+      name: state.template
+        ? uniqueRuleName(
+            draft.name,
+            rules.map((rule) => rule.name),
+          )
+        : draft.name,
+      channelIds: defaultRuleChannelIds(channels),
+    };
+  }
   const { rule } = state;
   const input: AlertRuleInput = {
     name: rule.name,
@@ -119,10 +140,16 @@ export function RuleEditor({
   const [channelEditor, setChannelEditor] = useState<ChannelDialogState | null>(null);
   const [channelNotice, setChannelNotice] = useState("");
   const [discarding, setDiscarding] = useState(false);
-  const [initial] = useState(() => initialInput(state, rules, defaultEnvironment));
+  const [initial] = useState(() => initialInput(state, rules, defaultEnvironment, channels));
   const [input, setInput] = useState(initial);
   const [thresholdText, setThresholdText] = useState(() => String(initial.threshold));
   const [touched, setTouched] = useState(false);
+  const [templateTrigger, setTemplateTrigger] = useState<HTMLElement | null>(null);
+  const [templateName, setTemplateName] = useState(() =>
+    state.mode === "create" && state.template
+      ? { base: state.template.rule.name, draft: initial.name }
+      : null,
+  );
   const editing = state.mode === "edit";
   const errors = validateRule(input);
   const definition = metricDefinitions[input.metric];
@@ -138,9 +165,13 @@ export function RuleEditor({
         name: input.name.trim(),
         resourceHost: normalizeResourceHost(input.resourceHost),
       };
-      return editing
-        ? updateAlert(project.id, state.rule.id, payload)
-        : createAlert(project.id, payload);
+      if (editing) return updateAlert(project.id, state.rule.id, payload);
+      if (templateName && payload.name === templateName.draft) {
+        const names = new Set(rules.map((rule) => rule.name));
+        if (names.has(payload.name)) payload.name = uniqueRuleName(templateName.base, names);
+        return createAlertFromTemplate(project.id, payload, templateName.base);
+      }
+      return createAlert(project.id, payload);
     },
     onSuccess: (rule) =>
       onSaved(editing ? `已保存规则「${rule.name}」。` : `已创建规则「${rule.name}」。`),
@@ -169,13 +200,27 @@ export function RuleEditor({
         showCloseButton={false}
       >
         <SheetHeader className="border-b border-base-300 pr-14">
-          <SheetTitle>
-            {editing
-              ? "编辑告警规则"
-              : state.mode === "duplicate"
-                ? "复制告警规则"
-                : "新建告警规则"}
-          </SheetTitle>
+          <div className="flex flex-wrap items-center gap-3">
+            <SheetTitle>
+              {editing
+                ? "编辑告警规则"
+                : state.mode === "duplicate"
+                  ? "复制告警规则"
+                  : "新建告警规则"}
+            </SheetTitle>
+            {state.mode === "create" ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={save.isPending}
+                onClick={(event) => setTemplateTrigger(event.currentTarget)}
+              >
+                <LayoutTemplateIcon data-icon="inline-start" />
+                套用模板
+              </Button>
+            ) : null}
+          </div>
           <SheetDescription>{project.name} · 配置监控条件与通知去向</SheetDescription>
         </SheetHeader>
         <Button
@@ -195,6 +240,7 @@ export function RuleEditor({
           onSubmit={(event) => {
             event.preventDefault();
             setTouched(true);
+            if (save.isPending) return;
             if (!Object.keys(errors).length) save.mutate();
             else
               document
@@ -310,7 +356,9 @@ export function RuleEditor({
                   ? `。窗口内加载样本少于 ${MINIMUM_RESOURCE_ALERT_SAMPLES} 次，或项目资源采样率为 0 时无法计算，记为正常、不触发。`
                   : input.metric === "resource_p95"
                     ? `。窗口内成功加载样本少于 ${MINIMUM_RESOURCE_ALERT_SAMPLES} 次时记为正常、不触发。`
-                    : null}
+                    : input.metric === "resource_cache_hit_rate"
+                      ? `。窗口内可读取响应大小的成功加载少于 ${MINIMUM_RESOURCE_ALERT_SAMPLES} 次时不触发。`
+                      : null}
               </p>
             </fieldset>
             <fieldset className="fieldset gap-4 border-t border-base-300">
@@ -319,7 +367,7 @@ export function RuleEditor({
                 <FieldLabel htmlFor={`${id}-threshold`}>触发条件</FieldLabel>
                 <div className="flex gap-2">
                   <select
-                    className="select w-28"
+                    className="select w-32"
                     aria-label="比较方式"
                     value={input.comparator}
                     onChange={(event) =>
@@ -328,10 +376,15 @@ export function RuleEditor({
                   >
                     <option value="gte">{comparatorLabels.gte} 达到</option>
                     <option value="gt">{comparatorLabels.gt} 超过</option>
+                    <option value="lt">{comparatorLabels.lt} 低于</option>
+                    <option value="lte">{comparatorLabels.lte} 不高于</option>
                   </select>
                   <label className="input min-w-0 flex-1">
                     <input
                       id={`${id}-threshold`}
+                      type="number"
+                      min={0}
+                      step={definition.step}
                       inputMode="decimal"
                       className="min-w-0 w-full"
                       value={thresholdText}
@@ -383,7 +436,10 @@ export function RuleEditor({
                             type="checkbox"
                             className="checkbox checkbox-sm"
                             checked={input.channelIds.includes(channel.id)}
-                            disabled={!channel.enabled && !input.channelIds.includes(channel.id)}
+                            disabled={
+                              !input.channelIds.includes(channel.id) &&
+                              (!channel.enabled || input.channelIds.length >= maxRuleChannels)
+                            }
                             onChange={(event) =>
                               update({
                                 channelIds: event.target.checked
@@ -418,6 +474,7 @@ export function RuleEditor({
                           type="button"
                           size="sm"
                           variant="outline"
+                          disabled={input.channelIds.length >= maxRuleChannels}
                           onClick={() => setChannelEditor({ mode: "create", kind })}
                         >
                           添加{kind.name}渠道
@@ -429,8 +486,11 @@ export function RuleEditor({
                 )}
                 {channelNotice ? (
                   <p role="status" className="text-sm text-base-content/70">
-                    {channelNotice} 请勾选要通知的渠道。
+                    {channelNotice}
                   </p>
+                ) : null}
+                {input.channelIds.length === maxRuleChannels ? (
+                  <FieldDescription>每条规则最多选择 {maxRuleChannels} 个渠道。</FieldDescription>
                 ) : null}
                 {errors.channelIds ? <FieldError>{errors.channelIds}</FieldError> : null}
               </Field>
@@ -513,7 +573,11 @@ export function RuleEditor({
         </form>
         <SheetFooter className="flex-row items-center justify-between border-t border-base-300">
           <p className="text-xs text-base-content/70">
-            {input.enabled ? "保存后生效" : "保存为停用规则"}
+            {!input.channelIds.length
+              ? noChannelReminder
+              : input.enabled
+                ? "保存后生效"
+                : "保存为停用规则"}
           </p>
           <div className="flex gap-2">
             <Button
@@ -531,15 +595,56 @@ export function RuleEditor({
           </div>
         </SheetFooter>
       </SheetContent>
+      {templateTrigger ? (
+        <Suspense fallback={null}>
+          <TemplateGallery
+            projectId={project.id}
+            defaultEnvironment={defaultEnvironment}
+            channels={channels}
+            rules={rules}
+            focusTarget={templateTrigger}
+            onClose={() => setTemplateTrigger(null)}
+            onSelect={(template) => {
+              const name = uniqueRuleName(
+                template.rule.name,
+                rules.map((rule) => rule.name),
+              );
+              update({ ...template.rule, name, channelIds: input.channelIds });
+              setThresholdText(String(template.rule.threshold));
+              setTemplateName({ base: template.rule.name, draft: name });
+              save.reset();
+              setTemplateTrigger(null);
+            }}
+          />
+        </Suspense>
+      ) : null}
       {channelEditor ? (
         <ChannelDialog
           organizationId={project.organizationId}
           state={channelEditor}
           onClose={() => setChannelEditor(null)}
-          onSaved={(message) => {
+          onSaved={(message, channel) => {
             setChannelEditor(null);
             setChannelNotice(message);
-            void queryClient.invalidateQueries({ queryKey: ["channels", project.organizationId] });
+            setInput((current) => ({
+              ...current,
+              channelIds: [...new Set([...current.channelIds, channel.id])],
+            }));
+            const queryKey = ["channels", project.organizationId];
+            queryClient.setQueryData<Awaited<ReturnType<typeof getChannels>>>(
+              queryKey,
+              (current) =>
+                current
+                  ? {
+                      ...current,
+                      channels: [
+                        ...current.channels.filter((item) => item.id !== channel.id),
+                        channel,
+                      ],
+                    }
+                  : current,
+            );
+            void queryClient.invalidateQueries({ queryKey });
           }}
         />
       ) : null}

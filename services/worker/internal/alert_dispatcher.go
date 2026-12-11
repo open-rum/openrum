@@ -147,10 +147,7 @@ func (dispatcher *ChannelDispatcher) notification(rule metadata.AlertRule, windo
 	} else {
 		link = ""
 	}
-	comparator := "≥"
-	if rule.Comparator == "gt" {
-		comparator = ">"
-	}
+	comparator := notify.AlertComparatorSymbol(rule.Comparator)
 	subject := label
 	if filters := resourceFilterText(rule); filters != "" {
 		subject += "（" + filters + "）"

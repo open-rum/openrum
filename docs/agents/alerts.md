@@ -8,15 +8,9 @@ the Alerts and Notification channels pages.
 1. The worker's alert scheduler (`services/worker/internal/alert_scheduler.go`) runs every
    minute under a Postgres advisory lock, so one worker evaluates at a time.
 2. `AlertEvaluator` (`alert_evaluator.go`) reads each enabled rule's metric for the last
-   finished fixed window from ClickHouse `project_metrics_1m` and records one
+   finished fixed window from a ClickHouse rollup and records one
    `alert_evaluations` row per rule and window. A breach inside the cooldown of the last
    successful notification is stored as `suppressed`.
-   Static resource rules (`resource_failure_rate`, `resource_p95`) read
-   `resource_metrics_1m` instead, may narrow to one `resource_type` and `resource_host`
-   (empty for every other metric, enforced by a CHECK), and use the Resources page's
-   measures. A window with fewer than `MinimumResourceAlertSamples` sampled loads, or a
-   failure rate while the Project's `resource_sample_rate` is 0, is stored as `ok` with no
-   value and `error_code = 'insufficient_samples'`; it never fires.
 3. `ChannelDispatcher` (`alert_dispatcher.go`) sends a breach to the rule's enabled
    channels (`alert_rule_channels`), decrypting each config with the Instance keyring, and
    writes one `alert_deliveries` row per channel. The window is marked notified when at
@@ -28,6 +22,32 @@ The API (`services/api/internal/handlers/{alerts,channels}.go`) serves rule and 
 CRUD, the notification history with per-channel outcomes, and test sends. Each listed rule
 also carries `recentStatuses`, the statuses of its newest `RecentEvaluationCount` (24)
 evaluations, oldest first; the Console draws them as a bar per evaluation.
+
+## Metrics and comparison
+
+| Rollup | Metrics |
+| --- | --- |
+| `project_metrics_1m` | `error_count`, `error_rate`, `api_failure_rate`, `lcp_p75`, `inp_p75`, `cls_p75`, `page_view_count` |
+| `performance_metrics_1m` | `ttfb_p75`, `fcp_p75` |
+| `api_metrics_1m` | `api_duration_p95`, `api_4xx_rate` |
+| `resource_metrics_1m` | `resource_failure_rate`, `resource_p95`, `resource_cache_hit_rate` |
+
+Rules accept `gt`, `gte`, `lt` and `lte`. Durations are in milliseconds, rates are in
+percentage points, and CLS uses the unitless score reported by the SDK. Page views are
+estimated using the sample rate and evaluate as 0 when no views arrive. Other metrics
+require observations for their calculation. An unusable window is stored as `ok` with
+no value and `error_code = 'insufficient_samples'`.
+
+Static resource metrics may narrow to one `resource_type` and `resource_host`.
+Their minimum of `MinimumResourceAlertSamples` (20) applies to all sampled loads for
+failure rate, successful loads for load time P95, and successful loads with known
+response body size for cache hit rate. Cache hit rate divides `cache_hits` by
+`sized_loads`. Failure rate also requires a positive estimated load count and a
+nonzero Project `resource_sample_rate`.
+
+Rolling back the metric and comparator migration requires first removing or updating
+rules that use the newly supported metrics or comparators. Postgres refuses to restore
+the older constraints while incompatible rules exist.
 
 ## Channel kinds
 

@@ -1,17 +1,11 @@
 import { useState } from "react";
 import {
-  ActivityIcon,
-  ArrowRightIcon,
   CheckIcon,
-  CircleAlertIcon,
+  ChevronDownIcon,
+  LayoutTemplateIcon,
   CopyIcon,
   EllipsisIcon,
-  FileWarningIcon,
-  GaugeIcon,
-  HourglassIcon,
   PencilIcon,
-  PlusIcon,
-  TrendingUpIcon,
   Trash2Icon,
 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
@@ -33,31 +27,22 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import type {
-  AlertMetric,
-  AlertNotification,
-  AlertRule,
-  AlertRuleInput,
-  NotificationChannel,
-} from "@/lib/api/alerts";
+import type { AlertNotification, AlertRule, NotificationChannel } from "@/lib/api/alerts";
 import { environmentLabel } from "@/lib/projects/environments";
-import {
-  conditionText,
-  deliveryStateLabels,
-  formatDuration,
-  ruleStatusLabels,
-  ruleTemplates,
-} from "./alertRules";
+import { conditionText, deliveryStateLabels, formatDuration, ruleStatusLabels } from "./alertRules";
 import {
   filterRules,
   formatRelativeTime,
+  groupAlertRules,
   latestRuleNotification,
   notificationTargets,
   rankRules,
   ruleAttentions,
   type RuleFilter,
+  type RuleGrouping,
 } from "./alertPresentation";
 import { StatusBadge } from "./StatusBadge";
+import { EvaluationBars } from "./EvaluationBars";
 
 const filterOptions: { value: RuleFilter; label: string }[] = [
   { value: "all", label: "全部" },
@@ -78,11 +63,11 @@ export function RulesTable({
   channels,
   notifications = [],
   canManage,
-  defaultEnvironment,
   toggling,
   filter,
   onFilterChange,
   onCreate,
+  onOpenTemplates,
   onInspect,
   onEdit,
   onDuplicate,
@@ -95,11 +80,11 @@ export function RulesTable({
   channels: NotificationChannel[];
   notifications?: AlertNotification[];
   canManage: boolean;
-  defaultEnvironment: string;
   toggling: boolean;
   filter: RuleFilter;
   onFilterChange: (filter: RuleFilter) => void;
-  onCreate: (initial?: AlertRuleInput) => void;
+  onCreate: () => void;
+  onOpenTemplates: (trigger: HTMLElement, starterPack?: boolean) => void;
   onInspect: (rule: AlertRule) => void;
   onEdit: (rule: AlertRule) => void;
   onDuplicate: (rule: AlertRule) => void;
@@ -109,19 +94,22 @@ export function RulesTable({
   canCreate?: boolean;
 }) {
   const [search, setSearch] = useState("");
+  const [grouping, setGrouping] = useState<RuleGrouping>("urgency");
+  const [collapsed, setCollapsed] = useState(new Set<string>());
   if (!rules.length)
     return (
       <FirstRun
         canManage={canManage}
         canCreate={canCreate}
-        environment={defaultEnvironment}
         channels={channels}
         channelsAvailable={channelsAvailable}
         onCreate={onCreate}
+        onOpenTemplates={onOpenTemplates}
       />
     );
   const attention = ruleAttentions(rules, notifications, channels, channelsAvailable);
   const visible = rankRules(filterRules(rules, search, filter, attention), attention);
+  const groups = groupAlertRules(visible, grouping);
   const enabledCount = rules.filter((rule) => rule.enabled).length;
   return (
     <div className="flex flex-col gap-4">
@@ -155,32 +143,16 @@ export function RulesTable({
         <span className="text-sm text-base-content/70" role="status">
           {visible.length} / {rules.length} 条规则 · {enabledCount} 条已启用 · 每 30 秒更新
         </span>
-        {canManage ? (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="sm" className="ml-auto" disabled={!canCreate}>
-                <PlusIcon data-icon="inline-start" />
-                从模板添加
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-72">
-              {ruleTemplates(defaultEnvironment).map((template) => (
-                <DropdownMenuItem key={template.id} onSelect={() => onCreate(template.rule)}>
-                  <TemplateIcon metric={template.rule.metric} />
-                  <span className="flex flex-col">
-                    <span>{template.rule.name}</span>
-                    <span className="text-xs text-base-content/70">{template.description}</span>
-                  </span>
-                </DropdownMenuItem>
-              ))}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={() => onCreate()}>
-                <PlusIcon />
-                空白规则
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        ) : null}
+        <select
+          className="select select-sm ml-auto w-auto"
+          aria-label="规则分组"
+          value={grouping}
+          onChange={(event) => setGrouping(event.target.value as RuleGrouping)}
+        >
+          <option value="urgency">按紧急度</option>
+          <option value="domain">按指标领域</option>
+          <option value="environment">按环境</option>
+        </select>
       </div>
       <div className="card card-border overflow-hidden bg-base-100">
         <Table>
@@ -196,116 +168,162 @@ export function RulesTable({
               </TableHead>
             </TableRow>
           </TableHeader>
-          <TableBody>
-            {visible.map((rule) => {
-              const status = ruleStatusLabels[rule.lastStatus];
-              const targets = notificationTargets(rule, channels, channelsAvailable);
-              const last = latestRuleNotification(notifications, rule.id);
-              const lastState = last ? lastTriggerState(last) : null;
-              return (
-                <TableRow
-                  key={rule.id}
-                  className="cursor-pointer hover:bg-base-200/50"
-                  onClick={(event) => {
-                    // Controls inside the row keep their own behaviour.
-                    if ((event.target as HTMLElement).closest("button,a,input,[role=switch]"))
-                      return;
-                    onInspect(rule);
-                  }}
-                >
-                  <TableCell className="min-w-64 max-w-96 whitespace-normal">
-                    <button
-                      type="button"
-                      className="link link-hover text-left font-semibold break-words"
-                      onClick={() => onInspect(rule)}
-                    >
-                      {rule.name}
-                    </button>
-                    <p className="mt-1 text-sm text-base-content/70">{conditionText(rule)}</p>
-                    <p className="mt-1 text-xs text-base-content/70">
-                      {environmentLabel(rule.environment) || "全部环境"} · 通知间隔{" "}
-                      {formatDuration(rule.cooldownMinutes)}
-                    </p>
-                  </TableCell>
-                  <TableCell className="min-w-56">
-                    <StatusBadge
-                      tone={rule.enabled ? status.tone : "muted"}
-                      label={rule.enabled ? status.label : "已停用"}
-                    />
-                    {rule.enabled ? (
-                      <EvaluationBars statuses={rule.recentStatuses} />
-                    ) : (
-                      <p className="mt-2 text-xs text-base-content/70">不再评估</p>
-                    )}
-                  </TableCell>
-                  <TableCell className="min-w-40 whitespace-normal">
-                    {last && lastState ? (
-                      <>
-                        <p className="text-sm">{formatRelativeTime(last.occurredAt)}</p>
-                        <p className={cn("mt-1 text-xs", toneText[lastState.tone])}>
-                          {lastState.label}
-                        </p>
-                      </>
-                    ) : (
-                      <span className="text-sm text-base-content/70">尚未触发</span>
-                    )}
-                  </TableCell>
-                  <TableCell className="max-w-64 whitespace-normal">
-                    <span className={targets.warning ? "text-warning" : "text-base-content/70"}>
-                      {targets.label}
-                    </span>
-                    {targets.warning ? (
-                      <p className="mt-1 text-xs text-base-content/70">
-                        <Link to="/settings/org/channels" className="link">
-                          检查组织渠道配置
-                        </Link>
-                      </p>
-                    ) : null}
-                  </TableCell>
-                  <TableCell>
-                    <Switch
-                      checked={rule.enabled}
-                      disabled={!canManage || toggling}
-                      onCheckedChange={() => onToggle(rule)}
-                      aria-label={`${rule.enabled ? "停用" : "启用"}规则 ${rule.name}`}
-                    />
-                  </TableCell>
-                  <TableCell>
-                    {canManage ? (
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon-sm" aria-label={`${rule.name} 的操作`}>
-                            <EllipsisIcon />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem
-                            disabled={!channelsAvailable}
-                            onSelect={() => onEdit(rule)}
-                          >
-                            <PencilIcon />
-                            编辑
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            disabled={!channelsAvailable}
-                            onSelect={() => onDuplicate(rule)}
-                          >
-                            <CopyIcon />
-                            复制
-                          </DropdownMenuItem>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem variant="destructive" onSelect={() => onDelete(rule)}>
-                            <Trash2Icon />
-                            删除
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    ) : null}
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
+          {groups.map((group) => {
+            const key = `${grouping}:${group.id}`;
+            const expanded = !collapsed.has(key);
+            return (
+              <TableBody key={key}>
+                {group.label ? (
+                  <TableRow>
+                    <TableHead scope="rowgroup" colSpan={6} className="p-0">
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-ghost h-auto min-h-9 w-full justify-start rounded-none px-3 py-2 text-left"
+                        aria-expanded={expanded}
+                        onClick={() =>
+                          setCollapsed((current) => {
+                            const next = new Set(current);
+                            if (next.has(key)) next.delete(key);
+                            else next.add(key);
+                            return next;
+                          })
+                        }
+                      >
+                        <ChevronDownIcon aria-hidden className={cn(!expanded && "-rotate-90")} />
+                        {group.label}
+                        <span className="font-normal text-base-content/70">
+                          {group.rules.length} 条
+                        </span>
+                      </button>
+                    </TableHead>
+                  </TableRow>
+                ) : null}
+                {expanded
+                  ? group.rules.map((rule) => {
+                      const status = ruleStatusLabels[rule.lastStatus];
+                      const targets = notificationTargets(rule, channels, channelsAvailable);
+                      const last = latestRuleNotification(notifications, rule.id);
+                      const lastState = last ? lastTriggerState(last) : null;
+                      return (
+                        <TableRow
+                          key={rule.id}
+                          className="cursor-pointer hover:bg-base-200/50"
+                          onClick={(event) => {
+                            // Controls inside the row keep their own behaviour.
+                            if (
+                              (event.target as HTMLElement).closest("button,a,input,[role=switch]")
+                            )
+                              return;
+                            onInspect(rule);
+                          }}
+                        >
+                          <TableCell className="min-w-64 max-w-96 whitespace-normal">
+                            <button
+                              type="button"
+                              className="link link-hover text-left font-semibold break-words"
+                              onClick={() => onInspect(rule)}
+                            >
+                              {rule.name}
+                            </button>
+                            <p className="mt-1 text-sm text-base-content/70">
+                              {conditionText(rule)}
+                            </p>
+                            <p className="mt-1 text-xs text-base-content/70">
+                              {environmentLabel(rule.environment) || "全部环境"} · 通知间隔{" "}
+                              {formatDuration(rule.cooldownMinutes)}
+                            </p>
+                          </TableCell>
+                          <TableCell className="min-w-56">
+                            <StatusBadge
+                              tone={rule.enabled ? status.tone : "muted"}
+                              label={rule.enabled ? status.label : "已停用"}
+                            />
+                            {rule.enabled ? (
+                              <EvaluationBars statuses={rule.recentStatuses} />
+                            ) : (
+                              <p className="mt-2 text-xs text-base-content/70">不再评估</p>
+                            )}
+                          </TableCell>
+                          <TableCell className="min-w-40 whitespace-normal">
+                            {last && lastState ? (
+                              <>
+                                <p className="text-sm">{formatRelativeTime(last.occurredAt)}</p>
+                                <p className={cn("mt-1 text-xs", toneText[lastState.tone])}>
+                                  {lastState.label}
+                                </p>
+                              </>
+                            ) : (
+                              <span className="text-sm text-base-content/70">尚未触发</span>
+                            )}
+                          </TableCell>
+                          <TableCell className="max-w-64 whitespace-normal">
+                            <span
+                              className={targets.warning ? "text-warning" : "text-base-content/70"}
+                            >
+                              {targets.label}
+                            </span>
+                            {targets.warning ? (
+                              <p className="mt-1 text-xs text-base-content/70">
+                                <Link to="/settings/org/channels" className="link">
+                                  检查组织渠道配置
+                                </Link>
+                              </p>
+                            ) : null}
+                          </TableCell>
+                          <TableCell>
+                            <Switch
+                              checked={rule.enabled}
+                              disabled={!canManage || toggling}
+                              onCheckedChange={() => onToggle(rule)}
+                              aria-label={`${rule.enabled ? "停用" : "启用"}规则 ${rule.name}`}
+                            />
+                          </TableCell>
+                          <TableCell>
+                            {canManage ? (
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    aria-label={`${rule.name} 的操作`}
+                                  >
+                                    <EllipsisIcon />
+                                  </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                  <DropdownMenuItem
+                                    disabled={!channelsAvailable}
+                                    onSelect={() => onEdit(rule)}
+                                  >
+                                    <PencilIcon />
+                                    编辑
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem
+                                    disabled={!channelsAvailable}
+                                    onSelect={() => onDuplicate(rule)}
+                                  >
+                                    <CopyIcon />
+                                    复制
+                                  </DropdownMenuItem>
+                                  <DropdownMenuSeparator />
+                                  <DropdownMenuItem
+                                    variant="destructive"
+                                    onSelect={() => onDelete(rule)}
+                                  >
+                                    <Trash2Icon />
+                                    删除
+                                  </DropdownMenuItem>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            ) : null}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })
+                  : null}
+              </TableBody>
+            );
+          })}
         </Table>
         {!visible.length ? (
           <div className="flex flex-col items-center gap-3 p-8">
@@ -339,80 +357,59 @@ function lastTriggerState(item: AlertNotification) {
   };
 }
 
-const barTone: Record<string, string> = {
-  breached: "h-4 bg-error",
-  suppressed: "h-4 bg-error",
-  failed: "h-4 bg-warning",
-};
-
-/** One bar per evaluation, oldest first: tall and coloured when it breached or failed. */
-function EvaluationBars({ statuses }: { statuses: string[] }) {
-  if (!statuses.length) return <p className="mt-2 text-xs text-base-content/70">等待首次评估</p>;
-  const breached = statuses.filter((item) => item === "breached" || item === "suppressed").length;
-  const failed = statuses.filter((item) => item === "failed").length;
-  return (
-    <div
-      role="img"
-      aria-label={`最近 ${statuses.length} 次评估：${breached} 次超过阈值，${failed} 次评估失败`}
-      className="mt-2 flex h-4 items-end gap-0.5"
-    >
-      {statuses.map((status, index) => (
-        <span
-          key={index}
-          className={cn("w-1.5 rounded-[1px]", barTone[status] ?? "h-1.5 bg-base-content/50")}
-        />
-      ))}
-    </div>
-  );
-}
-
-const templateIcons: Record<AlertMetric, typeof ActivityIcon> = {
-  error_count: CircleAlertIcon,
-  error_rate: TrendingUpIcon,
-  api_failure_rate: ActivityIcon,
-  lcp_p75: GaugeIcon,
-  resource_failure_rate: FileWarningIcon,
-  resource_p95: HourglassIcon,
-};
-
-function TemplateIcon({ metric, tile = false }: { metric: AlertMetric; tile?: boolean }) {
-  const Icon = templateIcons[metric];
-  return tile ? (
-    <span className="grid size-9 shrink-0 place-items-center rounded-field bg-base-200">
-      <Icon className="size-[18px]" aria-hidden="true" />
-    </span>
-  ) : (
-    <Icon aria-hidden="true" />
-  );
-}
-
-/** No rules yet: pick a template on the left, follow the real setup progress on the right. */
 function FirstRun({
   canManage,
   canCreate,
-  environment,
   channels,
   channelsAvailable,
   onCreate,
+  onOpenTemplates,
 }: {
   canManage: boolean;
   canCreate: boolean;
-  environment: string;
   channels: NotificationChannel[];
   channelsAvailable: boolean;
-  onCreate: (initial?: AlertRuleInput) => void;
+  onCreate: () => void;
+  onOpenTemplates: (trigger: HTMLElement, starterPack?: boolean) => void;
 }) {
   const channelCount = channels.filter((channel) => channel.enabled).length;
   const done = channelsAvailable && channelCount > 0 ? 1 : 0;
   return (
     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-      <RuleTemplates
-        canManage={canManage}
-        canCreate={canCreate}
-        environment={environment}
-        onCreate={onCreate}
-        firstRun
-      />
+      <section aria-labelledby="alert-templates-title" className="card card-border bg-base-100">
+        <div className="card-body gap-4">
+          <h2 id="alert-templates-title" className="card-title">
+            创建第一条告警规则
+          </h2>
+          <p className="text-sm text-base-content/70">
+            {canManage
+              ? "可为错误、API、页面性能和静态资源套用推荐基线，也可按项目需要配置监控条件。"
+              : "这个项目还没有告警规则。由具有告警管理权限的组织成员创建。"}
+          </p>
+          {canManage ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="outline"
+                disabled={!canCreate}
+                onClick={(event) => onOpenTemplates(event.currentTarget)}
+              >
+                <LayoutTemplateIcon data-icon="inline-start" />
+                浏览告警模板
+              </Button>
+              <Button
+                variant="outline"
+                disabled={!canCreate}
+                onClick={(event) => onOpenTemplates(event.currentTarget, true)}
+              >
+                套用推荐基线
+              </Button>
+              <Button variant="ghost" disabled={!canCreate} onClick={onCreate}>
+                从空白规则开始
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      </section>
       <section aria-labelledby="alert-steps-title" className="card card-border bg-base-100">
         <div className="card-body gap-4">
           <div className="flex items-baseline justify-between gap-3">
@@ -453,7 +450,7 @@ function FirstRun({
             </Step>
             <Step state="current" index={2} title="创建第一条规则">
               <p className="text-sm text-base-content/70">
-                从左边选一个模板，调整阈值后保存才会生效。
+                选择模板或配置监控条件，保存后开始评估。
               </p>
             </Step>
             <Step state="todo" index={3} title="确认送达">
@@ -502,73 +499,5 @@ function Step({
         {children}
       </div>
     </li>
-  );
-}
-
-export function RuleTemplates({
-  canManage,
-  environment,
-  onCreate,
-  firstRun = false,
-  canCreate = canManage,
-}: {
-  canManage: boolean;
-  environment: string;
-  onCreate: (initial?: AlertRuleInput) => void;
-  firstRun?: boolean;
-  canCreate?: boolean;
-}) {
-  return (
-    <section
-      aria-labelledby="alert-templates-title"
-      className={firstRun ? "card card-border bg-base-100" : undefined}
-    >
-      <div className={firstRun ? "card-body gap-5" : "flex flex-col gap-5"}>
-        <div>
-          <h2 id="alert-templates-title" className="card-title">
-            {firstRun ? "先选一个你想监控的问题" : "选择一个起点"}
-          </h2>
-          <p className="mt-2 text-sm text-base-content/70">
-            {canManage
-              ? "模板只填入建议条件，阈值、环境和通知去向在保存前都能改。"
-              : "这个项目还没有规则。组织成员、Admin 或 Owner 可以创建规则。"}
-          </p>
-        </div>
-        <ul className="grid gap-3 sm:grid-cols-2">
-          {ruleTemplates(environment).map((template) => (
-            <li key={template.id}>
-              <button
-                type="button"
-                disabled={!canManage || !canCreate}
-                onClick={() => onCreate(template.rule)}
-                className="card card-border h-full w-full flex-row items-start gap-3 p-4 text-left transition-colors hover:bg-base-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-70"
-              >
-                <TemplateIcon metric={template.rule.metric} tile />
-                <span className="min-w-0 flex-1">
-                  <span className="block font-medium">{template.rule.name}</span>
-                  <span className="mt-1 block text-sm text-base-content/70">
-                    {template.description}
-                  </span>
-                </span>
-                <ArrowRightIcon className="mt-1 size-4 shrink-0" aria-hidden="true" />
-              </button>
-            </li>
-          ))}
-        </ul>
-        {canManage ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-base-300 pt-4 text-sm">
-            <span className="text-base-content/70">这些都不是你要的？</span>
-            <button
-              type="button"
-              className="link link-hover font-medium disabled:opacity-70"
-              disabled={!canCreate}
-              onClick={() => onCreate()}
-            >
-              从空白规则开始，自己选指标和条件
-            </button>
-          </div>
-        ) : null}
-      </div>
-    </section>
   );
 }

@@ -66,11 +66,19 @@ describe("alert rule helpers", () => {
   });
 
   it("offers templates that are valid rules without channels", () => {
-    for (const template of ruleTemplates("production")) {
+    const templates = ruleTemplates("production");
+    expect(templates.length).toBeGreaterThan(20);
+    expect(new Set(templates.map((template) => template.id)).size).toBe(templates.length);
+    for (const template of templates) {
       expect(validateRule(template.rule)).toEqual({});
       expect(template.rule.channelIds).toEqual([]);
-      expect(template.rule.environment).toBe("production");
     }
+    expect(
+      templates.find((template) => template.id === "error-rate-staging")?.rule.environment,
+    ).toBe("staging");
+    expect(templates.find((template) => template.id === "page-view-drop")?.rule.comparator).toBe(
+      "lt",
+    );
   });
 
   it("names copies without colliding", () => {

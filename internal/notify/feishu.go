@@ -179,7 +179,7 @@ func feishuMessage(notification Notification) map[string]any {
 			feishuField("指标", alert.MetricLabel),
 			feishuField("统计窗口", fmt.Sprintf("最近 %d 分钟", alert.WindowMinutes)),
 			feishuField("当前值", formatAlertValue(alert.Value, alert.Unit)),
-			feishuField("阈值", comparatorSymbol(alert.Comparator)+" "+formatAlertValue(alert.Threshold, alert.Unit)),
+			feishuField("阈值", AlertComparatorSymbol(alert.Comparator)+" "+formatAlertValue(alert.Threshold, alert.Unit)),
 		}
 		if alert.ResourceType != "" {
 			fields = append(fields, feishuField("资源类型", ResourceTypeLabel(alert.ResourceType)))
@@ -231,13 +231,6 @@ func plainText(content string) map[string]any {
 
 func feishuField(label, value string) map[string]any {
 	return map[string]any{"is_short": true, "text": plainText(label + "：" + value)}
-}
-
-func comparatorSymbol(comparator string) string {
-	if comparator == "gt" {
-		return ">"
-	}
-	return "≥"
 }
 
 func formatAlertValue(value float64, unit string) string {

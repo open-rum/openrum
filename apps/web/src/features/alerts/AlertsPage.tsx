@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
-import { BellRingIcon, PlusIcon } from "lucide-react";
+import { BellRingIcon, LayoutTemplateIcon, PlusIcon } from "lucide-react";
 import { AsyncError } from "@/components/ui/AsyncState";
 import {
   ConsolePage,
@@ -40,6 +40,7 @@ import { RulesTable } from "./RulesTable";
 import { RuleDetails } from "./RuleDetails";
 
 type AlertsTab = "rules" | "history";
+const TemplateGallery = lazy(() => import("./TemplateGallery"));
 
 function readTab(): AlertsTab {
   return new URLSearchParams(window.location.search).get("tab") === "history" ? "history" : "rules";
@@ -124,6 +125,10 @@ export function ProjectAlerts({ project }: { project: Project }) {
   const refresh = () => queryClient.invalidateQueries({ queryKey: alertsKey });
   const [tab, setTab] = useState<AlertsTab>(readTab);
   const [editor, setEditor] = useState<RuleEditorState | null>(null);
+  const [gallery, setGallery] = useState<{ trigger: HTMLElement; starterPack: boolean } | null>(
+    null,
+  );
+  const galleryHeader = useRef<HTMLButtonElement>(null);
   const [removing, setRemoving] = useState<AlertRule | null>(null);
   const [notice, setNotice] = useState("");
   const [inspectingId, setInspectingId] = useState<string | null>(null);
@@ -133,6 +138,9 @@ export function ProjectAlerts({ project }: { project: Project }) {
   const canManage = alerts.data?.canManage ?? false;
   // Every project accepts the fixed environments, so new rules watch production.
   const defaultEnvironment = "production";
+  function openTemplates(trigger: HTMLElement, starterPack = false) {
+    setGallery({ trigger, starterPack });
+  }
 
   function changeTab(next: string) {
     const value: AlertsTab = next === "history" ? "history" : "rules";
@@ -147,17 +155,22 @@ export function ProjectAlerts({ project }: { project: Project }) {
     mutationFn: (rule: AlertRule) => updateAlert(project.id, rule.id, { enabled: !rule.enabled }),
     onSuccess: (_, rule) => {
       setNotice(`已${rule.enabled ? "停用" : "启用"}规则「${rule.name}」。`);
-      void refresh();
+      return refresh();
     },
   });
   const remove = useMutation({
     mutationFn: (rule: AlertRule) => deleteAlert(project.id, rule.id),
     onSuccess: (_, rule) => {
       setRemoving(null);
+      setInspectingId((current) => (current === rule.id ? null : current));
       setNotice(`已删除规则「${rule.name}」。`);
       void refresh();
     },
   });
+  const requestDelete = (rule: AlertRule) => {
+    remove.reset();
+    setRemoving(rule);
+  };
 
   const rules = alerts.data?.rules ?? [];
   const notifications = alerts.data?.notifications ?? [];
@@ -196,10 +209,21 @@ export function ProjectAlerts({ project }: { project: Project }) {
               </Link>
             </Button>
             {canManage ? (
-              <Button disabled={!canEdit} onClick={() => setEditor({ mode: "create" })}>
-                <PlusIcon data-icon="inline-start" />
-                新建规则
-              </Button>
+              <>
+                <Button
+                  ref={galleryHeader}
+                  variant="outline"
+                  disabled={!canEdit}
+                  onClick={(event) => openTemplates(event.currentTarget)}
+                >
+                  <LayoutTemplateIcon data-icon="inline-start" />
+                  告警模板
+                </Button>
+                <Button disabled={!canEdit} onClick={() => setEditor({ mode: "create" })}>
+                  <PlusIcon data-icon="inline-start" />
+                  新建规则
+                </Button>
+              </>
             ) : null}
           </>
         }
@@ -279,13 +303,13 @@ export function ProjectAlerts({ project }: { project: Project }) {
                   canCreate={canEdit}
                   channelsAvailable={channels.isSuccess}
                   onInspect={(rule) => setInspectingId(rule.id)}
-                  defaultEnvironment={defaultEnvironment}
                   toggling={toggle.isPending}
-                  onCreate={(initial) => setEditor({ mode: "create", initial })}
+                  onCreate={() => setEditor({ mode: "create" })}
+                  onOpenTemplates={openTemplates}
                   onEdit={(rule) => setEditor({ mode: "edit", rule })}
                   onDuplicate={(rule) => setEditor({ mode: "duplicate", rule })}
                   onToggle={(rule) => toggle.mutate(rule)}
-                  onDelete={setRemoving}
+                  onDelete={requestDelete}
                 />
               </TabsContent>
               <TabsContent value="history">
@@ -308,13 +332,22 @@ export function ProjectAlerts({ project }: { project: Project }) {
           rule={inspecting}
           channels={channelList}
           notifications={notifications}
-          canManage={canEdit}
+          canManage={canManage}
+          canEdit={canEdit}
+          toggling={toggle.isPending}
+          toggleFailed={Boolean(toggle.error && toggle.variables?.id === inspecting.id)}
           channelsAvailable={channels.isSuccess}
           onClose={() => setInspectingId(null)}
           onEdit={() => {
             setInspectingId(null);
             setEditor({ mode: "edit", rule: inspecting });
           }}
+          onDuplicate={() => {
+            setInspectingId(null);
+            setEditor({ mode: "duplicate", rule: inspecting });
+          }}
+          onToggle={() => toggle.mutate(inspecting)}
+          onDelete={() => requestDelete(inspecting)}
           onHistory={() => {
             setHistoryRuleId(inspecting.id);
             setHistoryDelivery("all");
@@ -322,6 +355,41 @@ export function ProjectAlerts({ project }: { project: Project }) {
             changeTab("history");
           }}
         />
+      ) : null}
+      {gallery ? (
+        <Suspense fallback={null}>
+          <TemplateGallery
+            projectId={project.id}
+            rules={rules}
+            channels={channelList}
+            defaultEnvironment={defaultEnvironment}
+            starterPack={gallery.starterPack}
+            focusTarget={gallery.trigger}
+            focusFallback={() => galleryHeader.current?.focus()}
+            onClose={() => setGallery(null)}
+            onSelect={(template) => {
+              setGallery(null);
+              setEditor({ mode: "create", template });
+            }}
+            onBatchSettled={(created) => {
+              if (created.length) {
+                queryClient.setQueryData<Awaited<ReturnType<typeof getAlerts>>>(
+                  alertsKey,
+                  (current) => {
+                    if (!current) return current;
+                    const seen = new Set(current.rules.map((rule) => rule.id));
+                    return {
+                      ...current,
+                      rules: [...current.rules, ...created.filter((rule) => !seen.has(rule.id))],
+                    };
+                  },
+                );
+                changeTab("rules");
+              }
+              void refresh();
+            }}
+          />
+        </Suspense>
       ) : null}
       {editor ? (
         <RuleEditor
@@ -342,7 +410,10 @@ export function ProjectAlerts({ project }: { project: Project }) {
         />
       ) : null}
 
-      <AlertDialog open={removing !== null} onOpenChange={(open) => !open && setRemoving(null)}>
+      <AlertDialog
+        open={removing !== null}
+        onOpenChange={(open) => !open && !remove.isPending && setRemoving(null)}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>删除规则「{removing?.name}」？</AlertDialogTitle>
@@ -350,6 +421,11 @@ export function ProjectAlerts({ project }: { project: Project }) {
               规则和它的评估、通知记录会一并删除，无法恢复。只想暂时不通知的话，可以关闭启用开关。
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {remove.error ? (
+            <p className="alert alert-soft alert-error" role="alert">
+              未能确认规则已删除，请返回规则列表核对后重试。
+            </p>
+          ) : null}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={remove.isPending}>取消</AlertDialogCancel>
             <AlertDialogAction

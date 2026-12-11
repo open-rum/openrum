@@ -30,8 +30,8 @@ type AlertRuleSource interface {
 	ListEnabled(context.Context) ([]metadata.AlertRule, error)
 }
 
-// ErrInsufficientAlertSamples means a window has too few loads to judge a static
-// resource rule. The window is recorded as ok without a value and never fires.
+// ErrInsufficientAlertSamples means a window cannot provide a usable metric.
+// The window is recorded as ok without a value and never fires.
 var ErrInsufficientAlertSamples = errors.New("too few samples to evaluate the alert")
 
 type AlertMetricReader interface {
@@ -68,7 +68,7 @@ func (evaluator *AlertEvaluator) Evaluate(ctx context.Context) error {
 	for _, rule := range rules {
 		window := fixedAlertWindow(evaluator.now().UTC(), time.Duration(rule.WindowMinutes)*time.Minute)
 		value, readErr := evaluator.metrics.Read(ctx, rule, window)
-		if errors.Is(readErr, ErrInsufficientAlertSamples) {
+		if errors.Is(readErr, ErrInsufficientAlertSamples) || (readErr == nil && !finiteAlertValue(value)) {
 			_, recordErr := evaluator.history.Record(ctx, rule, AlertEvaluation{RuleID: rule.ID, Window: window, Status: "ok", ErrorCode: "insufficient_samples"})
 			result = errors.Join(result, recordErr)
 			continue
@@ -109,14 +109,24 @@ func fixedAlertWindow(now time.Time, duration time.Duration) AlertWindow {
 }
 
 func alertBreached(comparator string, value, threshold float64) bool {
-	if math.IsNaN(value) || math.IsInf(value, 0) {
+	if !finiteAlertValue(value) {
 		return false
 	}
-	if comparator == "gt" {
+	switch comparator {
+	case "gt":
 		return value > threshold
+	case "gte":
+		return value >= threshold
+	case "lt":
+		return value < threshold
+	case "lte":
+		return value <= threshold
+	default:
+		return false
 	}
-	return value >= threshold
 }
+
+func finiteAlertValue(value float64) bool { return !math.IsNaN(value) && !math.IsInf(value, 0) }
 
 type PostgresAlertStore struct{ database *sql.DB }
 
@@ -224,45 +234,10 @@ func NewClickHouseAlertMetrics(database *sql.DB) *ClickHouseAlertMetrics {
 }
 
 func (metrics *ClickHouseAlertMetrics) Read(ctx context.Context, rule metadata.AlertRule, window AlertWindow) (float64, error) {
-	if rule.Metric.IsResource() {
-		return metrics.readResource(ctx, rule, window)
-	}
-	where := "project_id=? AND bucket>=? AND bucket<?"
-	arguments := []any{rule.ProjectID, window.StartedAt, window.EndedAt}
-	if rule.Environment != "" {
-		where += " AND environment=?"
-		arguments = append(arguments, rule.Environment)
-	}
-	var expression string
-	switch rule.Metric {
-	case metadata.AlertErrorCount:
-		expression = "coalesce(sumMerge(error_estimated),0)"
-	case metadata.AlertErrorRate:
-		expression = "if(sumMerge(page_view_estimated)=0,0,sumMerge(error_estimated)/sumMerge(page_view_estimated)*100)"
-	case metadata.AlertAPIFailureRate:
-		expression = "if(uniqCombined64Merge(api_requests)=0,0,uniqCombined64Merge(api_failures)/uniqCombined64Merge(api_requests)*100)"
-	case metadata.AlertLCPP75:
-		expression = "quantileTDigestMerge(0.75)(lcp_p75)"
-	default:
-		return 0, errors.New("unsupported alert metric")
-	}
-	var value sql.NullFloat64
-	if err := metrics.database.QueryRowContext(ctx, "SELECT "+expression+" FROM project_metrics_1m WHERE "+where, arguments...).Scan(&value); err != nil {
+	query, err := alertMetricQuery(rule)
+	if err != nil {
 		return 0, err
 	}
-	if !value.Valid {
-		return 0, nil
-	}
-	return value.Float64, nil
-}
-
-// readResource reads a static resource rule from resource_metrics_1m with the
-// Resources page's semantics: failures over the loads they stand for once
-// sampled successes are weighed by 1 / sample_rate, and the P95 of successful
-// loads. A window with fewer than MinimumResourceAlertSamples sampled loads is
-// insufficient, and so is a failure rate while the project samples no
-// successful loads: only failures arrive then, which would read as 100%.
-func (metrics *ClickHouseAlertMetrics) readResource(ctx context.Context, rule metadata.AlertRule, window AlertWindow) (float64, error) {
 	where := "project_id=? AND bucket>=? AND bucket<?"
 	arguments := []any{rule.ProjectID, window.StartedAt, window.EndedAt}
 	for _, filter := range []struct{ column, value string }{
@@ -273,32 +248,81 @@ func (metrics *ClickHouseAlertMetrics) readResource(ctx context.Context, rule me
 			arguments = append(arguments, filter.value)
 		}
 	}
-	// Quantile index 4 is p95 of (0.5, 0.75, 0.9, 0.95, 0.99), as the rollup stores them.
-	var loads, failures uint64
-	var estimated float64
-	var p95 sql.NullFloat64
-	err := metrics.database.QueryRowContext(ctx, `SELECT uniqCombined64Merge(requests),sumMerge(estimated),
-		uniqCombined64IfMerge(failures),toFloat64(quantilesTDigestIfMerge(0.5,0.75,0.9,0.95,0.99)(duration_quantiles)[4])
-		FROM resource_metrics_1m WHERE `+where, arguments...).Scan(&loads, &estimated, &failures, &p95)
+	var value sql.NullFloat64
+	var samples sql.NullFloat64
+	err = metrics.database.QueryRowContext(ctx, "SELECT "+query.value+","+query.samples+" FROM "+query.table+" WHERE "+where, arguments...).
+		Scan(&value, &samples)
 	if err != nil {
 		return 0, err
 	}
+	// Merge of a Nullable input state can return NULL when it saw no events.
+	return query.result(value, samples.Float64)
+}
+
+type alertRollupQuery struct {
+	table, value, samples string
+	minimum               float64
+}
+
+func (query alertRollupQuery) result(value sql.NullFloat64, samples float64) (float64, error) {
+	if samples < query.minimum || !value.Valid || !finiteAlertValue(value.Float64) {
+		return 0, ErrInsufficientAlertSamples
+	}
+	return value.Float64, nil
+}
+
+// All expressions are fixed by the metric. A rate's denominator also counts
+// its usable samples, and quantiles count the same events as their digest.
+func alertMetricQuery(rule metadata.AlertRule) (alertRollupQuery, error) {
+	const (
+		project        = "project_metrics_1m"
+		api            = "api_metrics_1m"
+		performance    = "performance_metrics_1m"
+		resources      = "resource_metrics_1m"
+		pv             = "sumMerge(page_view_estimated)"
+		apiRequests    = "uniqCombined64Merge(requests)"
+		projectAPI     = "uniqCombined64Merge(api_requests)"
+		resourceLoads  = "uniqCombined64Merge(requests)"
+		resourceFailed = "uniqCombined64IfMerge(failures)"
+		resourceSized  = "uniqCombined64IfMerge(sized_loads)"
+		resourceMin    = metadata.MinimumResourceAlertSamples
+	)
 	switch rule.Metric {
+	case metadata.AlertPageViewCount:
+		// A window without rows has zero traffic, a meaningful observation.
+		return alertRollupQuery{project, "coalesce(" + pv + ",0)", "0", 0}, nil
+	case metadata.AlertErrorCount:
+		return alertRollupQuery{project, "sumMerge(error_estimated)", pv + "+sumMerge(error_estimated)", 1}, nil
+	case metadata.AlertErrorRate:
+		return alertRollupQuery{project, "sumMerge(error_estimated)/nullIf(" + pv + ",0)*100", pv, 1}, nil
+	case metadata.AlertAPIFailureRate:
+		return alertRollupQuery{project, "coalesce(uniqCombined64Merge(api_failures),0)/nullIf(" + projectAPI + ",0)*100", projectAPI, 1}, nil
+	case metadata.AlertAPI4xxRate:
+		return alertRollupQuery{api, "coalesce(uniqCombined64Merge(client_errors),0)/nullIf(" + apiRequests + ",0)*100", apiRequests, 1}, nil
+	case metadata.AlertAPIDurationP95:
+		return alertRollupQuery{api, "quantileTDigestMerge(0.95)(duration_p95)", apiRequests, 1}, nil
+	case metadata.AlertLCPP75:
+		return alertRollupQuery{project, "quantileTDigestMerge(0.75)(lcp_p75)", "uniqCombined64Merge(lcp_samples)", 1}, nil
+	case metadata.AlertINPP75:
+		return alertRollupQuery{project, "quantileTDigestMerge(0.75)(inp_p75)", "uniqCombined64Merge(inp_samples)", 1}, nil
+	case metadata.AlertCLSP75:
+		return alertRollupQuery{project, "quantileTDigestMerge(0.75)(cls_p75)", "uniqCombined64Merge(cls_samples)", 1}, nil
+	case metadata.AlertTTFBP75:
+		return alertRollupQuery{performance, "quantilesTDigestIfMerge(0.5,0.75,0.9,0.95,0.99)(ttfb_quantiles)[2]", "uniqCombined64IfMerge(ttfb_samples)", 1}, nil
+	case metadata.AlertFCPP75:
+		return alertRollupQuery{performance, "quantilesTDigestIfMerge(0.5,0.75,0.9,0.95,0.99)(fcp_quantiles)[2]", "uniqCombined64IfMerge(fcp_samples)", 1}, nil
 	case metadata.AlertResourceFailureRate:
-		if rule.ResourceSampleRate <= 0 || estimated <= 0 || loads < metadata.MinimumResourceAlertSamples {
-			return 0, ErrInsufficientAlertSamples
+		if rule.ResourceSampleRate <= 0 {
+			// With successful loads disabled the SDK sends only failures.
+			return alertRollupQuery{}, ErrInsufficientAlertSamples
 		}
-		return min(float64(failures)/estimated, 1) * 100, nil
+		return alertRollupQuery{resources, "if(sumMerge(estimated)>0,least(" + resourceFailed + "/sumMerge(estimated),1)*100,NULL)", resourceLoads, resourceMin}, nil
 	case metadata.AlertResourceP95:
-		successes := uint64(0)
-		if loads > failures {
-			successes = loads - failures
-		}
-		if successes < metadata.MinimumResourceAlertSamples || !p95.Valid || math.IsNaN(p95.Float64) {
-			return 0, ErrInsufficientAlertSamples
-		}
-		return p95.Float64, nil
+		return alertRollupQuery{resources, "quantilesTDigestIfMerge(0.5,0.75,0.9,0.95,0.99)(duration_quantiles)[4]",
+			"toFloat64(" + resourceLoads + ")-toFloat64(" + resourceFailed + ")", resourceMin}, nil
+	case metadata.AlertResourceCacheHitRate:
+		return alertRollupQuery{resources, "least(uniqCombined64IfMerge(cache_hits)/nullIf(" + resourceSized + ",0),1)*100", resourceSized, resourceMin}, nil
 	default:
-		return 0, errors.New("unsupported alert metric")
+		return alertRollupQuery{}, errors.New("unsupported alert metric")
 	}
 }

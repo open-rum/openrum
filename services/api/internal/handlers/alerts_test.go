@@ -98,3 +98,21 @@ func TestAlertRuleResponseCarriesRecentStatuses(t *testing.T) {
 		t.Fatal("a never-evaluated rule must report an empty list")
 	}
 }
+
+func TestLowerBoundNotificationCarriesItsScopeAndComparator(t *testing.T) {
+	now := time.Now().UTC()
+	notification := alertNotificationDTO(metadata.AlertNotification{
+		ProjectID: uuid.New(), Metric: metadata.AlertResourceCacheHitRate, Comparator: "lt",
+		ResourceType: "script", ResourceHost: "cdn.example.com", Environment: "staging",
+		Value: 50, Threshold: 60, StartedAt: now.Add(-10 * time.Minute), OccurredAt: now,
+	})
+	if notification.Comparator != "lt" || notification.Metric != metadata.AlertResourceCacheHitRate ||
+		notification.Value != 50 || notification.Threshold != 60 {
+		t.Fatalf("notification lost its condition: %+v", notification)
+	}
+	for _, part := range []string{"/resources?", "environment=staging", "resourceType=script", "search=cdn.example.com"} {
+		if !strings.Contains(notification.DeepLink, part) {
+			t.Errorf("notification link lost %s: %s", part, notification.DeepLink)
+		}
+	}
+}

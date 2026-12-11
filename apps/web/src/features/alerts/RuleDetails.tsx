@@ -1,4 +1,4 @@
-import { XIcon } from "lucide-react";
+import { CopyIcon, PauseIcon, PencilIcon, PlayIcon, Trash2Icon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -13,6 +13,7 @@ import { environmentLabel } from "@/lib/projects/environments";
 import { conditionText, formatDuration, ruleStatusLabels } from "./alertRules";
 import { notificationTargets, recentRuleNotifications } from "./alertPresentation";
 import { DeliveryLog } from "./DeliveryLog";
+import { EvaluationBars } from "./EvaluationBars";
 import { StatusBadge } from "./StatusBadge";
 
 export function RuleDetails({
@@ -20,18 +21,30 @@ export function RuleDetails({
   channels,
   notifications,
   canManage,
+  canEdit,
+  toggling,
+  toggleFailed,
   channelsAvailable,
   onClose,
   onEdit,
+  onDuplicate,
+  onToggle,
+  onDelete,
   onHistory,
 }: {
   rule: AlertRule;
   channels: NotificationChannel[];
   notifications: AlertNotification[];
   canManage: boolean;
+  canEdit: boolean;
+  toggling: boolean;
+  toggleFailed: boolean;
   channelsAvailable: boolean;
   onClose: () => void;
   onEdit: () => void;
+  onDuplicate: () => void;
+  onToggle: () => void;
+  onDelete: () => void;
   onHistory: () => void;
 }) {
   const status = ruleStatusLabels[rule.lastStatus];
@@ -73,6 +86,10 @@ export function RuleDetails({
                 </span>
               </div>
               <h2 className="text-lg font-semibold">{conditionText(rule)}</h2>
+              <div>
+                <h3 className="text-sm font-medium">最近 24 次评估</h3>
+                <EvaluationBars statuses={rule.recentStatuses} />
+              </div>
               <dl className="grid gap-4 text-sm sm:grid-cols-2">
                 <div>
                   <dt className="text-base-content/70">通知去向</dt>
@@ -102,12 +119,40 @@ export function RuleDetails({
               从项目最近 100 条触发记录中选取，最多展示 5 条。
             </p>
           </section>
+          {toggleFailed ? (
+            <div className="alert alert-soft alert-error" role="alert">
+              规则状态更新失败，请重试。
+            </div>
+          ) : null}
         </div>
-        <SheetFooter className="flex-row justify-end border-t border-base-300">
+        <SheetFooter className="flex-row flex-wrap justify-end border-t border-base-300">
           <Button variant="outline" onClick={onClose}>
             关闭
           </Button>
-          {canManage ? <Button onClick={onEdit}>编辑规则</Button> : null}
+          {canManage ? (
+            <>
+              <Button variant="outline" disabled={toggling} onClick={onToggle}>
+                {rule.enabled ? (
+                  <PauseIcon data-icon="inline-start" />
+                ) : (
+                  <PlayIcon data-icon="inline-start" />
+                )}
+                {rule.enabled ? "停用" : "启用"}
+              </Button>
+              <Button variant="outline" disabled={!canEdit} onClick={onDuplicate}>
+                <CopyIcon data-icon="inline-start" />
+                复制
+              </Button>
+              <Button variant="destructive" onClick={onDelete}>
+                <Trash2Icon data-icon="inline-start" />
+                删除
+              </Button>
+              <Button disabled={!canEdit} onClick={onEdit}>
+                <PencilIcon data-icon="inline-start" />
+                编辑规则
+              </Button>
+            </>
+          ) : null}
         </SheetFooter>
       </SheetContent>
     </Sheet>

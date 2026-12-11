@@ -12,11 +12,72 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	secure "openrum/internal/crypto"
 	"openrum/internal/migrate"
 	"openrum/migrations"
 )
+
+func TestAlertMetricMigrationUpAndDown(t *testing.T) {
+	database := openIntegrationDatabase(t)
+	ctx := t.Context()
+	if err := migrate.PostgresUp(ctx, database, migrations.Files); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := database.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	exec := func(statement string, args ...any) {
+		t.Helper()
+		if _, err := tx.ExecContext(ctx, statement, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	migration := func(direction string) string {
+		t.Helper()
+		body, err := migrations.Files.ReadFile("postgres/0045_alert_metrics_and_comparators." + direction + ".sql")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(body)
+	}
+	refused := func(constraint, statement string, args ...any) {
+		t.Helper()
+		exec("SAVEPOINT candidate")
+		_, err := tx.ExecContext(ctx, statement, args...)
+		var checkErr *pgconn.PgError
+		if !errors.As(err, &checkErr) || checkErr.Code != "23514" || (constraint != "" && checkErr.ConstraintName != constraint) {
+			t.Fatalf("expected CHECK failure for %s, got %v", constraint, err)
+		}
+		exec("ROLLBACK TO SAVEPOINT candidate")
+		exec("RELEASE SAVEPOINT candidate")
+	}
+
+	exec("CREATE TEMP TABLE alert_rules (LIKE public.alert_rules INCLUDING DEFAULTS INCLUDING CONSTRAINTS)")
+	insert := `INSERT INTO alert_rules (project_id,name,metric,comparator,threshold,window_minutes,resource_type,resource_host)
+		VALUES ($1,$2,$2,$3,1,5,$4,$5)`
+	project := uuid.New()
+	exec(insert, project, "resource_p95", "gte", "script", "cdn.example.com")
+	exec(migration("down"))
+	refused("alert_rules_metric_check", insert, project, "page_view_count", "gte", "", "")
+	refused("alert_rules_comparator_check", insert, project, "error_rate", "lt", "", "")
+	exec(migration("up"))
+	for _, metric := range []AlertMetric{AlertINPP75, AlertCLSP75, AlertTTFBP75, AlertFCPP75,
+		AlertAPIDurationP95, AlertAPI4xxRate, AlertPageViewCount} {
+		exec(insert, project, string(metric), "lte", "", "")
+	}
+	exec(insert, project, "resource_cache_hit_rate", "lt", "script", "cdn.example.com")
+	refused("alert_rules_resource_scope_check", insert, project, "api_4xx_rate", "lte", "", "cdn.example.com")
+	refused("alert_rules_comparator_check", insert, project, "error_rate", "neq", "", "")
+	refused("", migration("down"))
+	var count int
+	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM alert_rules").Scan(&count); err != nil || count != 9 {
+		t.Fatalf("rollback should preserve all rules: count=%d err=%v", count, err)
+	}
+}
 
 func TestAlertRulesChannelsAndDeliveries(t *testing.T) {
 	database := openIntegrationDatabase(t)

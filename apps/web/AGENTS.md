@@ -316,11 +316,13 @@ When implementing from a selected generated mock, treat that image as the source
   recent evaluation (API `recentStatuses`, newest 24, oldest first), last trigger with its
   delivery result, channel chips, an enable switch and a row menu (编辑/复制/删除). The whole
   row opens the rule details. Status filters are a `join` of buttons with counts (全部,
-  超阈值, 需处理, 已停用), and templates live in a 从模板添加 menu. A project without rules
-  shows templates beside a three-step checklist driven by the real channel state; templates
-  prefill the editor instead of creating rules. The overview counts only the newest 100
+  超阈值, 需处理, 已停用). The table can also group rules by metric domain or environment.
+  The header and the first-run checklist open the same searchable 告警模板 gallery.
+  A single template prefills the editor; 批量套用 creates the selected templates with a
+  shared environment and channels. The new-rule editor can apply a template in place.
+  The overview counts only the newest 100
   loaded notifications and says so when they stop inside the 24-hour window. The rule
-  editor is a right Sheet (560px) that ends with a one-sentence summary of the rule. 通知记录 shows each breach's
+  editor is a right Sheet with a one-sentence summary of the rule. 通知记录 shows each breach's
   delivery state and per-channel result, with failure reasons in plain words. The
   Notification channels page lists channel kinds as cards (飞书 and Webhook available;
   钉钉、企业微信、Slack、邮件 disabled with 即将支持), then configured channels with enable,

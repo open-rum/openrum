@@ -2,6 +2,9 @@ package internal
 
 import (
 	"context"
+	"database/sql"
+	"errors"
+	"math"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -92,8 +95,56 @@ func TestTwoAlertSchedulersProduceOneNotificationPerFixedWindow(t *testing.T) {
 }
 
 func TestAlertComparatorBoundaries(t *testing.T) {
-	if !alertBreached("gte", 10, 10) || alertBreached("gt", 10, 10) || !alertBreached("gt", 11, 10) {
-		t.Fatal("unexpected comparator result")
+	for _, test := range []struct {
+		comparator string
+		value      float64
+		breached   bool
+	}{
+		{"gte", 10, true}, {"gt", 10, false}, {"gt", 11, true},
+		{"lt", 9, true}, {"lt", 10, false}, {"lte", 10, true}, {"lte", 11, false},
+		{"lt", math.NaN(), false}, {"lte", math.Inf(-1), false},
+		{"unknown", 11, false},
+	} {
+		if got := alertBreached(test.comparator, test.value, 10); got != test.breached {
+			t.Errorf("%v %s 10 = %v, want %v", test.value, test.comparator, got, test.breached)
+		}
+	}
+}
+
+func TestAlertRollupsRequireUsableSamples(t *testing.T) {
+	for _, test := range []struct {
+		metric  metadata.AlertMetric
+		minimum float64
+	}{
+		{metadata.AlertINPP75, 1}, {metadata.AlertCLSP75, 1},
+		{metadata.AlertTTFBP75, 1}, {metadata.AlertFCPP75, 1},
+		{metadata.AlertAPI4xxRate, 1}, {metadata.AlertAPIDurationP95, 1},
+		{metadata.AlertResourceCacheHitRate, 20}, {metadata.AlertResourceP95, 20},
+		{metadata.AlertResourceFailureRate, 20}, {metadata.AlertPageViewCount, 0},
+	} {
+		t.Run(string(test.metric), func(t *testing.T) {
+			query, err := alertMetricQuery(metadata.AlertRule{Metric: test.metric, ResourceSampleRate: 0.1})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, invalid := range []sql.NullFloat64{
+				{}, {Valid: true, Float64: math.NaN()}, {Valid: true, Float64: math.Inf(1)},
+			} {
+				if _, err := query.result(invalid, test.minimum); !errors.Is(err, ErrInsufficientAlertSamples) {
+					t.Fatalf("accepted invalid value %+v: %v", invalid, err)
+				}
+			}
+			zero := sql.NullFloat64{Valid: true}
+			if test.minimum > 0 {
+				if _, err := query.result(zero, test.minimum-1); !errors.Is(err, ErrInsufficientAlertSamples) {
+					t.Fatalf("accepted fewer than %.0f samples: %v", test.minimum, err)
+				}
+			}
+			value, err := query.result(zero, test.minimum)
+			if err != nil || !alertBreached("lt", value, 10) {
+				t.Fatalf("an observed zero at minimum samples must be comparable: %v, %v", value, err)
+			}
+		})
 	}
 }
 

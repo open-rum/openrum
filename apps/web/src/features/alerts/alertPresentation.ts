@@ -1,8 +1,35 @@
 import type { AlertNotification, AlertRule, NotificationChannel } from "@/lib/api/alerts";
 
 import { environmentLabel } from "@/lib/projects/environments";
+import { alertDomains, metricDefinitions } from "./alertRules";
 
 export type RuleFilter = "all" | "enabled" | "disabled" | "breached" | "failed" | "attention";
+
+export type RuleGrouping = "urgency" | "domain" | "environment";
+
+/** Group a filtered, urgency-ordered list while keeping its order within each group. */
+export function groupAlertRules(rules: AlertRule[], grouping: RuleGrouping) {
+  if (grouping === "urgency") return [{ id: "", label: "", rules }];
+  const groups = new Map<string, AlertRule[]>();
+  for (const rule of rules) {
+    const id = grouping === "domain" ? metricDefinitions[rule.metric].domain : rule.environment;
+    const group = groups.get(id);
+    if (group) group.push(rule);
+    else groups.set(id, [rule]);
+  }
+  const labels =
+    grouping === "domain"
+      ? alertDomains
+      : Array.from(groups.keys(), (id) => ({
+          id,
+          label: environmentLabel(id) || "全部环境",
+        }));
+  return labels.flatMap(({ id, label }) => {
+    const members = groups.get(id);
+    return members ? [{ id, label, rules: members }] : [];
+  });
+}
+
 export function filterRules(
   rules: AlertRule[],
   search: string,
