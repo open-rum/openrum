@@ -4,7 +4,7 @@ fullnameOverride: ""
 
 image:
   repository: ghcr.io/open-rum/openrum
-  tag: "0.3.3" # versions.json:openrum
+  tag: "0.4.0" # versions.json:openrum
   pullPolicy: IfNotPresent
 
 # Each service also accepts optional `affinity` (replaces the global affinity for that
