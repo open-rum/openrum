@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
-import { substituteVersions, versions } from "../src/lib/versions.mjs";
+import { currentReleaseLabel, substituteVersions, versions } from "../src/lib/versions.mjs";
 
 async function contentFiles(root, prefix = "") {
   const entries = await readdir(root, { withFileTypes: true });
@@ -140,6 +140,18 @@ test("docs header uses compact public labels", async () => {
   assert.match(config, /label: "Self-hosting"/);
   assert.match(config, /label: "Docker \(single host\)"/);
   assert.match(config, /label: "Kubernetes \/ Helm \(high availability\)"/);
+});
+
+test("landing page release label reads versions.json without needing Chart.yaml", async () => {
+  assert.equal(currentReleaseLabel("Alpha"), `v${versions.openrum}`);
+  assert.equal(currentReleaseLabel("v9.9.9-rc.1"), "v9.9.9-rc.1");
+  assert.equal(currentReleaseLabel("Alpha", ""), "Alpha");
+  const landing = await readFile(
+    new URL("../src/components/landing/LandingPage.astro", import.meta.url),
+    "utf8",
+  );
+  assert.doesNotMatch(landing, /Chart\.yaml/);
+  assert.match(landing, /currentReleaseLabel/);
 });
 
 test("Open Graph source asset is static and privacy-safe", async () => {

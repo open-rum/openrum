@@ -1,5 +1,4 @@
 ---
-import { readFileSync } from "node:fs";
 import { ArrowRight, ArrowUpRight, Languages, Plus } from "lucide-astro";
 import BrandMark from "../BrandMark.astro";
 import BrandWordmark from "../BrandWordmark.astro";
@@ -19,22 +18,8 @@ import ReactIcon from "../../assets/tech/react.svg";
 import TypeScriptIcon from "../../assets/tech/typescript.svg";
 import { docsBase, equivalentPath } from "../../lib/site";
 import { MIN_STARS_SHOWN, formatStars, githubStars } from "../../lib/githubStars";
+import { currentReleaseLabel } from "../../lib/versions.mjs";
 import "../../styles/landing.css";
-
-function currentReleaseLabel(configured: string): string {
-  if (/^v\d+\.\d+\.\d+/.test(configured)) return configured;
-  try {
-    const chart = readFileSync(
-      new URL("../../../../../deploy/helm/openrum/Chart.yaml", import.meta.url),
-      "utf8",
-    );
-    const match = chart.match(/^appVersion:\s*"?([0-9]+\.[0-9]+\.[0-9]+[^"\s]*)"?/m);
-    if (match) return `v${match[1]}`;
-  } catch {
-    // Fall back to the configured release label when Chart.yaml is unavailable.
-  }
-  return configured;
-}
 
 const { lang = "en" } = Astro.props;
 const zh = lang === "zh";
