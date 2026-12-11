@@ -1,0 +1,51 @@
+---
+import { Moon, Sun } from "lucide-astro";
+
+const label = Astro.locals.starlightRoute.lang === "zh-CN" ? "深色模式" : "Dark mode";
+---
+
+<button
+  type="button"
+  class="docs-icon-action"
+  data-docs-theme-toggle
+  aria-label={label}
+  title={label}
+>
+  <Sun data-theme-icon="light" size={17} aria-hidden="true" />
+  <Moon data-theme-icon="dark" size={17} aria-hidden="true" />
+</button>
+
+<script>
+  import "../../lib/docs-theme";
+</script>
+
+<style>
+  button {
+    display: grid;
+    width: 1.75rem;
+    height: 1.75rem;
+    place-items: center;
+    align-self: center;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--ds-text-muted);
+    cursor: pointer;
+  }
+  button:hover {
+    color: var(--ds-text);
+    background: var(--ds-surface-subtle);
+  }
+  button:focus-visible {
+    outline: 2px solid var(--ds-primary-ink);
+    outline-offset: 2px;
+  }
+  button :global([data-theme-icon="light"]),
+  :global(html[data-theme="light"]) button :global([data-theme-icon="dark"]) {
+    display: none;
+  }
+  :global(html[data-theme="light"]) button :global([data-theme-icon="light"]) {
+    display: block;
+  }
+</style>
