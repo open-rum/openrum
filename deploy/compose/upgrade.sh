@@ -19,7 +19,7 @@ kafka_data_dir=/var/lib/kafka/data
 consumer_group=openrum-consumer-v1
 event_topic=rum-events-v1
 release_base=${OPENRUM_RELEASE_BASE_URL:-https://github.com/open-rum/openrum/releases/download}
-docs_url=https://openrum.netlify.app/docs/self-hosting/docker-operations/#upgrades
+docs_url=https://openrum.dev/docs/self-hosting/docker-operations/#upgrades
 poll_seconds=${OPENRUM_UPGRADE_POLL_SECONDS:-5}
 semver_pattern='^[0-9]+\.[0-9]+\.[0-9]+$'
 

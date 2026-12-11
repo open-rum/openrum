@@ -6,12 +6,12 @@
 
 <p align="center">
   <strong>See every real visit.</strong><br />
-  Open-source frontend monitoring for errors, performance, APIs, logs and user behavior.
+  Open-source, self-hosted frontend monitoring (RUM) — high-throughput, lightweight, and AI-ready with built-in MCP.
 </p>
 
 <p align="center">
-  <a href="https://openrum.netlify.app/">Website</a> ·
-  <a href="https://openrum.netlify.app/docs/">Documentation</a> ·
+  <a href="https://openrum.dev/">Website</a> ·
+  <a href="https://openrum.dev/docs/">Documentation</a> ·
   <a href="#quickstart">Quickstart</a> ·
   <a href="#benchmarks">Benchmarks</a> ·
   <a href="#mcp-for-ai-tools">MCP</a> ·
@@ -30,7 +30,7 @@
 
 <p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
 
-**OpenRUM** is an open-source, self-hostable frontend monitoring platform built for high throughput and fast investigation. Follow JavaScript errors, Core Web Vitals, API latency, structured logs and conversion funnels across real user Sessions, and let AI tools read the same data over MCP.
+**OpenRUM** is an open-source, self-hosted frontend monitoring (RUM) platform — high-throughput, lightweight, and AI-ready with built-in MCP. Track JavaScript errors, Core Web Vitals, API requests, structured logs, and user sessions from one Console, and let AI tools inspect the same production data over MCP.
 
 > **Alpha:** OpenRUM is under active development. Expect schema and API changes before `1.0.0`.
 
@@ -47,7 +47,7 @@
 | **AI tools (MCP)**           | Connect Claude Code, Cursor or another MCP client with a personal access token to read Issues, Sessions, logs and metrics. |
 | **Team access**              | Manage Organizations and roles; enable Google, GitHub, Feishu / Lark, DingTalk, WeCom, LDAP or multiple OIDC providers alongside local password sign-in, from the Console or preconfigured through environment variables / Helm values. |
 
-By default the Browser SDK omits raw input values, request/response bodies and headers; API header and body capture is opt-in per endpoint. URLs are normalized and sensitive values are scrubbed. See the [privacy guide](https://openrum.netlify.app/docs/self-hosting/security/privacy/) for the capture boundaries.
+By default the Browser SDK omits raw input values, request/response bodies and headers; API header and body capture is opt-in per endpoint. URLs are normalized and sensitive values are scrubbed. See the [privacy guide](https://openrum.dev/docs/self-hosting/security/privacy/) for the capture boundaries.
 
 ## Quickstart
 
@@ -82,9 +82,9 @@ Stop the stack while keeping its data:
 pnpm openrum stop
 ```
 
-`pnpm openrum up` runs the same stack fully in containers from a locally built image instead; it does not include the test-data generator. See the [`pnpm openrum` commands](#repository-local-stack-pnpm-openrum) and [local development](https://openrum.netlify.app/docs/getting-started/local-development/) for both modes, port overrides and [troubleshooting](https://openrum.netlify.app/docs/getting-started/local-development/#troubleshooting).
+`pnpm openrum up` runs the same stack fully in containers from a locally built image instead; it does not include the test-data generator. See the [`pnpm openrum` commands](#repository-local-stack-pnpm-openrum) and [local development](https://openrum.dev/docs/getting-started/local-development/) for both modes, port overrides and [troubleshooting](https://openrum.dev/docs/getting-started/local-development/#troubleshooting).
 
-This local stack uses example credentials and single-node dependencies; never expose it to real traffic. For production, deploy with [single-host Docker](https://openrum.netlify.app/docs/self-hosting/docker-production/) or [Kubernetes / Helm](https://openrum.netlify.app/docs/getting-started/production-deployment/).
+This local stack uses example credentials and single-node dependencies; never expose it to real traffic. For production, deploy with [single-host Docker](https://openrum.dev/docs/self-hosting/docker-production/) or [Kubernetes / Helm](https://openrum.dev/docs/getting-started/production-deployment/).
 
 ## Connect your first project
 
@@ -102,7 +102,7 @@ Create a Project in the Console, add your application's origin to its allowed or
 ```
 <!-- versions.json:end -->
 
-Replace the DSN with the value from your Project. For a deployed website, use your Instance's HTTPS SDK URL (put a CDN in front of `/sdk/*` for high-traffic sites) or the npm package, which bundles the SDK and never requests `/sdk/*`. See the [Browser SDK guide](https://openrum.netlify.app/docs/sdk/browser/) for asynchronous loading, framework integration and verification. A runnable React + Vite example is available in [examples/react-vite](examples/react-vite).
+Replace the DSN with the value from your Project. For a deployed website, use your Instance's HTTPS SDK URL (put a CDN in front of `/sdk/*` for high-traffic sites) or the npm package, which bundles the SDK and never requests `/sdk/*`. See the [Browser SDK guide](https://openrum.dev/docs/sdk/browser/) for asynchronous loading, framework integration and verification. A runnable React + Vite example is available in [examples/react-vite](examples/react-vite).
 
 ## Self-hosting
 
@@ -113,9 +113,9 @@ Each Product release on [GitHub Releases](https://github.com/open-rum/openrum/re
 | Best for | Fast setup and minimal operations on one Linux server | Multi-replica failover and independent per-service scaling |
 | Application services | One unified app container (`openrum`) with automatic HTTPS | `api`, `ingest`, `consumer`, `worker` and `web` as separate Deployments, plus a migration job |
 | Data services | PostgreSQL, ClickHouse, Kafka and Redis on the same host | PostgreSQL, ClickHouse and Kafka that you provide; Redis bundled or your own |
-| Start with | [Single-host Docker production](https://openrum.netlify.app/docs/self-hosting/docker-production/) | [Deployment preparation](https://openrum.netlify.app/docs/getting-started/production-deployment/) · [Helm configuration](https://openrum.netlify.app/docs/self-hosting/helm-configuration/) |
+| Start with | [Single-host Docker production](https://openrum.dev/docs/self-hosting/docker-production/) | [Deployment preparation](https://openrum.dev/docs/getting-started/production-deployment/) · [Helm configuration](https://openrum.dev/docs/self-hosting/helm-configuration/) |
 
-Before accepting real traffic, work through the [production go-live checklist](https://openrum.netlify.app/docs/self-hosting/go-live-checklist/).
+Before accepting real traffic, work through the [production go-live checklist](https://openrum.dev/docs/self-hosting/go-live-checklist/).
 
 ## Benchmarks
 
@@ -127,7 +127,7 @@ A single-host stepped load test (unified app container, ClickHouse standalone, 8
 | 12,000 events/s (~1.04B/day) | 89 ms | 155 ms | 2.2 s | 0 |
 | 15,000 events/s (~1.30B/day) | 85 ms | 181 ms | 13.1 s | 0 |
 
-10,000 events/s is the recommended planning baseline for an 8C16G host. These are synthetic runs on one development machine, not a production certification. See [Benchmarks and methodology](https://openrum.netlify.app/docs/reference/benchmarks/) for the hardware, acceptance gates, resource usage and reproduction steps.
+10,000 events/s is the recommended planning baseline for an 8C16G host. These are synthetic runs on one development machine, not a production certification. See [Benchmarks and methodology](https://openrum.dev/docs/reference/benchmarks/) for the hardware, acceptance gates, resource usage and reproduction steps.
 
 ## MCP for AI tools
 
@@ -138,19 +138,19 @@ claude mcp add --transport http openrum https://openrum.example.com/mcp \
   --header "Authorization: Bearer orpat_your_token"
 ```
 
-Cursor and other clients that support Streamable HTTP need the same URL and `Authorization` header. The 17 tools are read-only: they search Issues and logs, read Sessions and their timelines, list failed API requests, rank slow and failing static resources, and query metrics, funnels and journeys. A token belongs to one Organization, can be limited to selected Projects and never exceeds its owner's role. See [MCP for AI tools](https://openrum.netlify.app/docs/product/mcp/) for the Cursor configuration and the full tool list.
+Cursor and other clients that support Streamable HTTP need the same URL and `Authorization` header. The 17 tools are read-only: they search Issues and logs, read Sessions and their timelines, list failed API requests, rank slow and failing static resources, and query metrics, funnels and journeys. A token belongs to one Organization, can be limited to selected Projects and never exceeds its owner's role. See [MCP for AI tools](https://openrum.dev/docs/product/mcp/) for the Cursor configuration and the full tool list.
 
 ## Documentation
 
 | Task                               | Guide                                                                                                                                                                         |
 | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Choose an installation path        | [Getting started](https://openrum.netlify.app/docs/)                                                                                                                          |
-| Learn the product                  | [Features overview](https://openrum.netlify.app/docs/product/) · [MCP for AI tools](https://openrum.netlify.app/docs/product/mcp/) |
-| Connect your frontend              | [Browser SDK](https://openrum.netlify.app/docs/sdk/browser/) · [React](https://openrum.netlify.app/docs/sdk/browser/react/) · [Next.js](https://openrum.netlify.app/docs/sdk/browser/nextjs/) · [Astro](https://openrum.netlify.app/docs/sdk/browser/astro/) |
-| Configure login and email          | [Sign-in methods](https://openrum.netlify.app/docs/getting-started/sign-in/) · [Email service](https://openrum.netlify.app/docs/self-hosting/email/) |
-| Deploy and operate an Instance     | [Self-hosting](https://openrum.netlify.app/docs/self-hosting/overview/) · [Backup and restore](https://openrum.netlify.app/docs/self-hosting/backup-restore/) · [Benchmarks](https://openrum.netlify.app/docs/reference/benchmarks/) |
-| Upload Source Maps                 | [Source Map integration](https://openrum.netlify.app/docs/sdk/source-maps/) · [CLI reference](https://openrum.netlify.app/docs/reference/cli/)                                |
-| Configure services and SDK options | [Configuration reference](https://openrum.netlify.app/docs/reference/configuration/) · [SDK options](https://openrum.netlify.app/docs/reference/sdk-options/)                 |
+| Choose an installation path        | [Getting started](https://openrum.dev/docs/)                                                                                                                          |
+| Learn the product                  | [Features overview](https://openrum.dev/docs/product/) · [MCP for AI tools](https://openrum.dev/docs/product/mcp/) |
+| Connect your frontend              | [Browser SDK](https://openrum.dev/docs/sdk/browser/) · [React](https://openrum.dev/docs/sdk/browser/react/) · [Next.js](https://openrum.dev/docs/sdk/browser/nextjs/) · [Astro](https://openrum.dev/docs/sdk/browser/astro/) |
+| Configure login and email          | [Sign-in methods](https://openrum.dev/docs/getting-started/sign-in/) · [Email service](https://openrum.dev/docs/self-hosting/email/) |
+| Deploy and operate an Instance     | [Self-hosting](https://openrum.dev/docs/self-hosting/overview/) · [Backup and restore](https://openrum.dev/docs/self-hosting/backup-restore/) · [Benchmarks](https://openrum.dev/docs/reference/benchmarks/) |
+| Upload Source Maps                 | [Source Map integration](https://openrum.dev/docs/sdk/source-maps/) · [CLI reference](https://openrum.dev/docs/reference/cli/)                                |
+| Configure services and SDK options | [Configuration reference](https://openrum.dev/docs/reference/configuration/) · [SDK options](https://openrum.dev/docs/reference/sdk-options/)                 |
 
 ## Architecture
 
@@ -165,15 +165,15 @@ The TypeScript Browser SDK sends Events through Go Ingest, Kafka and the Consume
 | Kafka and Redis                       | Ingestion buffering, rate limits and temporary state         |
 | Optional OSS or S3-compatible storage | Source Map artifacts                                         |
 
-Read the [architecture guide](https://openrum.netlify.app/docs/self-hosting/architecture/) for the full event path and dependency responsibilities.
+Read the [architecture guide](https://openrum.dev/docs/self-hosting/architecture/) for the full event path and dependency responsibilities.
 
 ## Develop and contribute
 
-The [Quickstart](#quickstart) stack is also the development loop: `pnpm openrum dev` serves the Console through the Vite dev server with hot reload, and `pnpm openrum restart openrum` recompiles and restarts the backend after Go or migration changes. See [local development](https://openrum.netlify.app/docs/getting-started/local-development/) for day-to-day commands, tests and the repository map.
+The [Quickstart](#quickstart) stack is also the development loop: `pnpm openrum dev` serves the Console through the Vite dev server with hot reload, and `pnpm openrum restart openrum` recompiles and restarts the backend after Go or migration changes. See [local development](https://openrum.dev/docs/getting-started/local-development/) for day-to-day commands, tests and the repository map.
 
 Bug reports, documentation, tests and code are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md), discuss substantial changes in [GitHub Issues](https://github.com/open-rum/openrum/issues), and run `pnpm run check` before opening a pull request. For documentation changes, also run `pnpm site:check`.
 
-Report vulnerabilities privately using the [security reporting guide](https://openrum.netlify.app/docs/self-hosting/security/vulnerability-reporting/).
+Report vulnerabilities privately using the [security reporting guide](https://openrum.dev/docs/self-hosting/security/vulnerability-reporting/).
 
 ## Packages and releases
 
@@ -181,10 +181,10 @@ OpenRUM publishes four independently versioned release targets:
 
 | Artifact | Latest version | Tag format | Links | Purpose |
 | --- | --- | --- | --- | --- |
-| **OpenRUM Product** | [![Release](https://img.shields.io/github/v/release/open-rum/openrum?filter=v*&label=release)](https://github.com/open-rum/openrum/releases) | `v*` | [Releases](https://github.com/open-rum/openrum/releases) · [Container image](https://github.com/open-rum/openrum/pkgs/container/openrum) · [Helm chart](https://github.com/open-rum/openrum/pkgs/container/charts%2Fopenrum) · [Deploy guide](https://openrum.netlify.app/docs/getting-started/production-deployment/) | Container image with the unified `openrum-server` and the separate Go services (`api`, `ingest`, `consumer`, `worker`, `migrate`), React Console and bundled Browser SDK; Helm chart; single-host Compose bundle |
-| **`@openrum/browser`** | [![npm](https://img.shields.io/npm/v/@openrum/browser?label=npm)](https://www.npmjs.com/package/@openrum/browser) | `browser-v*` | [npm](https://www.npmjs.com/package/@openrum/browser) · [Source](packages/browser-sdk) · [README](packages/browser-sdk/README.md) · [Docs](https://openrum.netlify.app/docs/sdk/browser/) | Lightweight Browser RUM SDK for errors, Web Vitals, APIs, logs and user analytics |
-| **`@openrum/sourcemap`** | [![npm](https://img.shields.io/npm/v/@openrum/sourcemap?label=npm)](https://www.npmjs.com/package/@openrum/sourcemap) | `sourcemap-v*` | [npm](https://www.npmjs.com/package/@openrum/sourcemap) · [Source](packages/sourcemap) · [README](packages/sourcemap/README.md) · [Docs](https://openrum.netlify.app/docs/sdk/source-maps/) | Source Map upload library and Vite plugin (`@openrum/sourcemap/vite`) |
-| **`@openrum/cli`** | [![npm](https://img.shields.io/npm/v/@openrum/cli?label=npm)](https://www.npmjs.com/package/@openrum/cli) | `cli-v*` | [npm](https://www.npmjs.com/package/@openrum/cli) · [Source](packages/cli) · [README](packages/cli/README.md) · [Docs](https://openrum.netlify.app/docs/reference/cli/) | `openrum` CLI for uploading Source Maps in CI and driving the local dev stack |
+| **OpenRUM Product** | [![Release](https://img.shields.io/github/v/release/open-rum/openrum?filter=v*&label=release)](https://github.com/open-rum/openrum/releases) | `v*` | [Releases](https://github.com/open-rum/openrum/releases) · [Container image](https://github.com/open-rum/openrum/pkgs/container/openrum) · [Helm chart](https://github.com/open-rum/openrum/pkgs/container/charts%2Fopenrum) · [Deploy guide](https://openrum.dev/docs/getting-started/production-deployment/) | Container image with the unified `openrum-server` and the separate Go services (`api`, `ingest`, `consumer`, `worker`, `migrate`), React Console and bundled Browser SDK; Helm chart; single-host Compose bundle |
+| **`@openrum/browser`** | [![npm](https://img.shields.io/npm/v/@openrum/browser?label=npm)](https://www.npmjs.com/package/@openrum/browser) | `browser-v*` | [npm](https://www.npmjs.com/package/@openrum/browser) · [Source](packages/browser-sdk) · [README](packages/browser-sdk/README.md) · [Docs](https://openrum.dev/docs/sdk/browser/) | Lightweight Browser RUM SDK for errors, Web Vitals, APIs, logs and user analytics |
+| **`@openrum/sourcemap`** | [![npm](https://img.shields.io/npm/v/@openrum/sourcemap?label=npm)](https://www.npmjs.com/package/@openrum/sourcemap) | `sourcemap-v*` | [npm](https://www.npmjs.com/package/@openrum/sourcemap) · [Source](packages/sourcemap) · [README](packages/sourcemap/README.md) · [Docs](https://openrum.dev/docs/sdk/source-maps/) | Source Map upload library and Vite plugin (`@openrum/sourcemap/vite`) |
+| **`@openrum/cli`** | [![npm](https://img.shields.io/npm/v/@openrum/cli?label=npm)](https://www.npmjs.com/package/@openrum/cli) | `cli-v*` | [npm](https://www.npmjs.com/package/@openrum/cli) · [Source](packages/cli) · [README](packages/cli/README.md) · [Docs](https://openrum.dev/docs/reference/cli/) | `openrum` CLI for uploading Source Maps in CI and driving the local dev stack |
 
 ### Versioning policy
 
@@ -215,7 +215,7 @@ pnpm exec openrum sourcemaps upload --out-dir dist --url-prefix static/app/
 | `openrum --version` | Print the installed CLI version |
 | `openrum help` | Show CLI usage |
 
-See the [CLI reference](https://openrum.netlify.app/docs/reference/cli/) for every option and CI examples.
+See the [CLI reference](https://openrum.dev/docs/reference/cli/) for every option and CI examples.
 
 ### Repository local stack (`pnpm openrum`)
 
@@ -234,7 +234,7 @@ Inside a clone of this repository, `pnpm openrum <command>` runs the Go stack ma
 | `pnpm openrum reset-password --list-admins` | List instance owner/admin email addresses directly from PostgreSQL |
 | `pnpm openrum reset-password --email <email>` | Reset an account password directly in PostgreSQL and revoke all active sessions |
 
-In a single-host Docker deployment, run the same recovery command inside the `openrum` container as `/app/openrum-server reset-password …`; on Kubernetes, run `/app/api reset-password …` in the `openrum-api` Deployment. See [members and accounts](https://openrum.netlify.app/docs/product/members-and-accounts/) for the full commands.
+In a single-host Docker deployment, run the same recovery command inside the `openrum` container as `/app/openrum-server reset-password …`; on Kubernetes, run `/app/api reset-password …` in the `openrum-api` Deployment. See [members and accounts](https://openrum.dev/docs/product/members-and-accounts/) for the full commands.
 
 ## License
 

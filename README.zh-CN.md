@@ -6,12 +6,12 @@
 
 <p align="center">
   <strong>看清每一次真实访问。</strong><br />
-  开源、可自托管的前端监控平台，覆盖错误、性能、API、日志与用户行为。
+  开源、可自托管的前端监控（RUM）平台——高吞吐、轻量，内置 MCP、面向 AI 工作流。
 </p>
 
 <p align="center">
-  <a href="https://openrum.netlify.app/zh/">官网</a> ·
-  <a href="https://openrum.netlify.app/zh/docs/">文档</a> ·
+  <a href="https://openrum.dev/zh/">官网</a> ·
+  <a href="https://openrum.dev/zh/docs/">文档</a> ·
   <a href="#快速启动">快速启动</a> ·
   <a href="#性能基准">性能基准</a> ·
   <a href="#ai-工具接入mcp">MCP</a> ·
@@ -30,7 +30,7 @@
 
 <p align="center"><a href="README.md">English</a> · <strong>简体中文</strong></p>
 
-**OpenRUM** 是一款开源、可自托管的高性能前端监控平台，面向高吞吐写入与快速排查设计。结合真实用户会话，跟踪 JavaScript 错误、Core Web Vitals、接口性能、结构化日志与行为转化，并可通过 MCP 让 AI 工具读取同一份数据。
+**OpenRUM** 是一款开源、可自托管的前端监控（RUM）平台——高吞吐、轻量，内置 MCP、面向 AI 工作流。在统一控制台中跟踪 JavaScript 错误、Core Web Vitals、API 请求、结构化日志与用户会话，并让 AI 工具通过 MCP 直接读取同一份线上数据。
 
 > **Alpha 阶段：** 项目正在持续迭代，`1.0.0` 稳定版发布前，数据结构与 API 仍可能调整。
 
@@ -47,7 +47,7 @@
 | **AI 工具（MCP）** | 用个人访问令牌接入 Claude Code、Cursor 等 MCP 客户端，读取 Issue、会话、日志与指标。     |
 | **团队访问**     | 管理组织与成员角色，在本地密码登录之外启用 Google、GitHub、飞书 / Lark、钉钉、企业微信、LDAP 或多个 OIDC 提供者，可在控制台配置，也可通过环境变量 / Helm values 预置。 |
 
-浏览器 SDK 默认不读取原始输入值、请求与响应正文或请求头，API 请求头与正文采集需按接口单独开启；URL 会经过规范化，敏感值会进行脱敏。完整采集边界见[隐私说明](https://openrum.netlify.app/zh/docs/self-hosting/security/privacy/)。
+浏览器 SDK 默认不读取原始输入值、请求与响应正文或请求头，API 请求头与正文采集需按接口单独开启；URL 会经过规范化，敏感值会进行脱敏。完整采集边界见[隐私说明](https://openrum.dev/zh/docs/self-hosting/security/privacy/)。
 
 ## 快速启动
 
@@ -82,9 +82,9 @@ pnpm openrum status
 pnpm openrum stop
 ```
 
-`pnpm openrum up` 则会用本地构建的镜像把整套服务全部放在容器中运行，不包含测试数据生成器。两种模式的区别、端口覆盖与[故障排查](https://openrum.netlify.app/zh/docs/getting-started/local-development/#故障排查)见 [`pnpm openrum` 命令](#仓库本地开发栈pnpm-openrum)和[本地开发](https://openrum.netlify.app/zh/docs/getting-started/local-development/)。
+`pnpm openrum up` 则会用本地构建的镜像把整套服务全部放在容器中运行，不包含测试数据生成器。两种模式的区别、端口覆盖与[故障排查](https://openrum.dev/zh/docs/getting-started/local-development/#故障排查)见 [`pnpm openrum` 命令](#仓库本地开发栈pnpm-openrum)和[本地开发](https://openrum.dev/zh/docs/getting-started/local-development/)。
 
-这套本地服务使用示例凭据和单节点依赖，不要用于承接真实流量。生产部署请使用[单机 Docker](https://openrum.netlify.app/zh/docs/self-hosting/docker-production/) 或 [Kubernetes / Helm](https://openrum.netlify.app/zh/docs/getting-started/production-deployment/)。
+这套本地服务使用示例凭据和单节点依赖，不要用于承接真实流量。生产部署请使用[单机 Docker](https://openrum.dev/zh/docs/self-hosting/docker-production/) 或 [Kubernetes / Helm](https://openrum.dev/zh/docs/getting-started/production-deployment/)。
 
 ## 接入第一个项目
 
@@ -102,7 +102,7 @@ pnpm openrum stop
 ```
 <!-- versions.json:end -->
 
-将 DSN 替换为项目提供的值。接入线上网站时，请使用你自己的实例 HTTPS SDK 地址（高流量站点建议在 `/sdk/*` 前加 CDN），或使用 npm 包——npm 包会把 SDK 打进你的产物，不会请求 `/sdk/*`。[浏览器 SDK 指南](https://openrum.netlify.app/zh/docs/sdk/browser/)介绍了异步加载、框架接入与验证步骤；可运行的 React + Vite 示例位于 [examples/react-vite](examples/react-vite)。
+将 DSN 替换为项目提供的值。接入线上网站时，请使用你自己的实例 HTTPS SDK 地址（高流量站点建议在 `/sdk/*` 前加 CDN），或使用 npm 包——npm 包会把 SDK 打进你的产物，不会请求 `/sdk/*`。[浏览器 SDK 指南](https://openrum.dev/zh/docs/sdk/browser/)介绍了异步加载、框架接入与验证步骤；可运行的 React + Vite 示例位于 [examples/react-vite](examples/react-vite)。
 
 ## 自托管部署
 
@@ -113,9 +113,9 @@ pnpm openrum stop
 | 适合 | 一台 Linux 服务器上快速部署、运维量最小 | 需要多副本故障切换、各服务独立扩缩容 |
 | 应用服务 | 一个统一应用容器（`openrum`），自动 HTTPS | `api`、`ingest`、`consumer`、`worker`、`web` 各自独立部署，另有迁移 Job |
 | 数据服务 | PostgreSQL、ClickHouse、Kafka、Redis 与应用同机运行 | 自备 PostgreSQL、ClickHouse、Kafka；Redis 可用内置或自备 |
-| 从这里开始 | [单机 Docker 生产部署](https://openrum.netlify.app/zh/docs/self-hosting/docker-production/) | [部署准备](https://openrum.netlify.app/zh/docs/getting-started/production-deployment/) · [Helm 配置](https://openrum.netlify.app/zh/docs/self-hosting/helm-configuration/) |
+| 从这里开始 | [单机 Docker 生产部署](https://openrum.dev/zh/docs/self-hosting/docker-production/) | [部署准备](https://openrum.dev/zh/docs/getting-started/production-deployment/) · [Helm 配置](https://openrum.dev/zh/docs/self-hosting/helm-configuration/) |
 
-接入真实流量前，请逐项完成[生产上线前检查清单](https://openrum.netlify.app/zh/docs/self-hosting/go-live-checklist/)。
+接入真实流量前，请逐项完成[生产上线前检查清单](https://openrum.dev/zh/docs/self-hosting/go-live-checklist/)。
 
 ## 性能基准
 
@@ -127,7 +127,7 @@ pnpm openrum stop
 | 12,000 事件/秒（约 10.4 亿/天） | 89 ms | 155 ms | 2.2 秒 | 0 |
 | 15,000 事件/秒（约 13.0 亿/天） | 85 ms | 181 ms | 13.1 秒 | 0 |
 
-8C16G 单机建议按 10,000 事件/秒做容量规划。以上为单台开发机上的合成负载结果，不构成生产认证。硬件配置、验收门槛、资源占用与复现步骤见[基准测试与方法](https://openrum.netlify.app/zh/docs/reference/benchmarks/)。
+8C16G 单机建议按 10,000 事件/秒做容量规划。以上为单台开发机上的合成负载结果，不构成生产认证。硬件配置、验收门槛、资源占用与复现步骤见[基准测试与方法](https://openrum.dev/zh/docs/reference/benchmarks/)。
 
 ## AI 工具接入（MCP）
 
@@ -138,19 +138,19 @@ claude mcp add --transport http openrum https://openrum.example.com/mcp \
   --header "Authorization: Bearer orpat_your_token"
 ```
 
-Cursor 以及其他支持 Streamable HTTP 的客户端使用同样的 URL 和 `Authorization` 请求头。17 个工具均为只读：搜索 Issue 与日志、读取会话及其时间线、列出失败的 API 请求、对慢加载和加载失败的静态资源排序，以及查询指标、漏斗和用户路径。令牌只属于一个组织，可限定到部分项目，权限不会超过令牌所有者的角色。Cursor 配置与完整工具列表见 [AI 工具接入（MCP）](https://openrum.netlify.app/zh/docs/product/mcp/)。
+Cursor 以及其他支持 Streamable HTTP 的客户端使用同样的 URL 和 `Authorization` 请求头。17 个工具均为只读：搜索 Issue 与日志、读取会话及其时间线、列出失败的 API 请求、对慢加载和加载失败的静态资源排序，以及查询指标、漏斗和用户路径。令牌只属于一个组织，可限定到部分项目，权限不会超过令牌所有者的角色。Cursor 配置与完整工具列表见 [AI 工具接入（MCP）](https://openrum.dev/zh/docs/product/mcp/)。
 
 ## 文档导航
 
 | 你想做什么          | 对应文档                                                                                                                                                                              |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 选择安装方式        | [开始使用](https://openrum.netlify.app/zh/docs/)                                                                                                                                      |
-| 了解产品功能        | [功能概览](https://openrum.netlify.app/zh/docs/product/) · [AI 工具接入（MCP）](https://openrum.netlify.app/zh/docs/product/mcp/) |
-| 接入前端项目        | [浏览器 SDK](https://openrum.netlify.app/zh/docs/sdk/browser/) · [React](https://openrum.netlify.app/zh/docs/sdk/browser/react/) · [Next.js](https://openrum.netlify.app/zh/docs/sdk/browser/nextjs/) · [Astro](https://openrum.netlify.app/zh/docs/sdk/browser/astro/) |
-| 配置登录与邮件服务  | [登录方式配置](https://openrum.netlify.app/zh/docs/getting-started/sign-in/) · [邮件服务](https://openrum.netlify.app/zh/docs/self-hosting/email/) |
-| 部署与维护实例      | [自托管概览](https://openrum.netlify.app/zh/docs/self-hosting/overview/) · [备份与恢复](https://openrum.netlify.app/zh/docs/self-hosting/backup-restore/) · [性能基准](https://openrum.netlify.app/zh/docs/reference/benchmarks/) |
-| 上传 Source Map     | [Source Map 接入](https://openrum.netlify.app/zh/docs/sdk/source-maps/) · [CLI 参考](https://openrum.netlify.app/zh/docs/reference/cli/)                                              |
-| 查询服务和 SDK 配置 | [配置参考](https://openrum.netlify.app/zh/docs/reference/configuration/) · [SDK 选项](https://openrum.netlify.app/zh/docs/reference/sdk-options/)                                     |
+| 选择安装方式        | [开始使用](https://openrum.dev/zh/docs/)                                                                                                                                      |
+| 了解产品功能        | [功能概览](https://openrum.dev/zh/docs/product/) · [AI 工具接入（MCP）](https://openrum.dev/zh/docs/product/mcp/) |
+| 接入前端项目        | [浏览器 SDK](https://openrum.dev/zh/docs/sdk/browser/) · [React](https://openrum.dev/zh/docs/sdk/browser/react/) · [Next.js](https://openrum.dev/zh/docs/sdk/browser/nextjs/) · [Astro](https://openrum.dev/zh/docs/sdk/browser/astro/) |
+| 配置登录与邮件服务  | [登录方式配置](https://openrum.dev/zh/docs/getting-started/sign-in/) · [邮件服务](https://openrum.dev/zh/docs/self-hosting/email/) |
+| 部署与维护实例      | [自托管概览](https://openrum.dev/zh/docs/self-hosting/overview/) · [备份与恢复](https://openrum.dev/zh/docs/self-hosting/backup-restore/) · [性能基准](https://openrum.dev/zh/docs/reference/benchmarks/) |
+| 上传 Source Map     | [Source Map 接入](https://openrum.dev/zh/docs/sdk/source-maps/) · [CLI 参考](https://openrum.dev/zh/docs/reference/cli/)                                              |
+| 查询服务和 SDK 配置 | [配置参考](https://openrum.dev/zh/docs/reference/configuration/) · [SDK 选项](https://openrum.dev/zh/docs/reference/sdk-options/)                                     |
 
 ## 架构
 
@@ -165,15 +165,15 @@ TypeScript 浏览器 SDK 将事件发送至 Go Ingest，经 Kafka 缓冲、Consu
 | Kafka 和 Redis                     | 采集缓冲、限流与临时状态       |
 | 可选 OSS 或 S3 兼容存储            | Source Map 产物                |
 
-完整事件链路与依赖职责见[架构说明](https://openrum.netlify.app/zh/docs/self-hosting/architecture/)。
+完整事件链路与依赖职责见[架构说明](https://openrum.dev/zh/docs/self-hosting/architecture/)。
 
 ## 开发与贡献
 
-[快速启动](#快速启动)中的服务同时就是日常开发环境：`pnpm openrum dev` 通过 Vite 开发服务器提供带热更新的控制台，修改 Go 代码或迁移后执行 `pnpm openrum restart openrum` 即可重新编译并重启后端。日常命令、测试与仓库结构见[本地开发](https://openrum.netlify.app/zh/docs/getting-started/local-development/)。
+[快速启动](#快速启动)中的服务同时就是日常开发环境：`pnpm openrum dev` 通过 Vite 开发服务器提供带热更新的控制台，修改 Go 代码或迁移后执行 `pnpm openrum restart openrum` 即可重新编译并重启后端。日常命令、测试与仓库结构见[本地开发](https://openrum.dev/zh/docs/getting-started/local-development/)。
 
-欢迎提交问题、改进文档、补充测试或贡献代码。请先阅读[贡献指南](https://openrum.netlify.app/zh/docs/contributing/)和[行为准则](CODE_OF_CONDUCT.zh-CN.md)，较大的变更先通过 [GitHub Issues](https://github.com/open-rum/openrum/issues) 讨论，提交 Pull Request 前运行 `pnpm run check`。修改文档时，还需运行 `pnpm site:check`。
+欢迎提交问题、改进文档、补充测试或贡献代码。请先阅读[贡献指南](https://openrum.dev/zh/docs/contributing/)和[行为准则](CODE_OF_CONDUCT.zh-CN.md)，较大的变更先通过 [GitHub Issues](https://github.com/open-rum/openrum/issues) 讨论，提交 Pull Request 前运行 `pnpm run check`。修改文档时，还需运行 `pnpm site:check`。
 
-安全漏洞请按[安全报告指南](https://openrum.netlify.app/zh/docs/self-hosting/security/vulnerability-reporting/)私下反馈。
+安全漏洞请按[安全报告指南](https://openrum.dev/zh/docs/self-hosting/security/vulnerability-reporting/)私下反馈。
 
 ## 发布产物与版本说明
 
@@ -181,10 +181,10 @@ OpenRUM 包含 4 个独立维护和发布的产物目标：
 
 | 产物 | 最新版本 | Tag 前缀 | 链接 | 说明 |
 | --- | --- | --- | --- | --- |
-| **OpenRUM 产品本体** | [![Release](https://img.shields.io/github/v/release/open-rum/openrum?filter=v*&label=release)](https://github.com/open-rum/openrum/releases) | `v*` | [Releases](https://github.com/open-rum/openrum/releases) · [容器镜像](https://github.com/open-rum/openrum/pkgs/container/openrum) · [Helm Chart](https://github.com/open-rum/openrum/pkgs/container/charts%2Fopenrum) · [部署文档](https://openrum.netlify.app/zh/docs/getting-started/production-deployment/) | 容器镜像（包含统一的 `openrum-server` 与独立 Go 服务 `api`、`ingest`、`consumer`、`worker`、`migrate`）、React 控制台与内置浏览器 SDK；Helm Chart；单机 Compose 部署包 |
-| **`@openrum/browser`** | [![npm](https://img.shields.io/npm/v/@openrum/browser?label=npm)](https://www.npmjs.com/package/@openrum/browser) | `browser-v*` | [npm](https://www.npmjs.com/package/@openrum/browser) · [源码](packages/browser-sdk) · [README](packages/browser-sdk/README.md) · [接入文档](https://openrum.netlify.app/zh/docs/sdk/browser/) | 轻量浏览器 RUM SDK，覆盖错误、Web Vitals、API 监控、日志与行为分析 |
-| **`@openrum/sourcemap`** | [![npm](https://img.shields.io/npm/v/@openrum/sourcemap?label=npm)](https://www.npmjs.com/package/@openrum/sourcemap) | `sourcemap-v*` | [npm](https://www.npmjs.com/package/@openrum/sourcemap) · [源码](packages/sourcemap) · [README](packages/sourcemap/README.md) · [接入文档](https://openrum.netlify.app/zh/docs/sdk/source-maps/) | Source Map 上传核心库与 Vite 插件（`@openrum/sourcemap/vite`） |
-| **`@openrum/cli`** | [![npm](https://img.shields.io/npm/v/@openrum/cli?label=npm)](https://www.npmjs.com/package/@openrum/cli) | `cli-v*` | [npm](https://www.npmjs.com/package/@openrum/cli) · [源码](packages/cli) · [README](packages/cli/README.md) · [CLI 文档](https://openrum.netlify.app/zh/docs/reference/cli/) | `openrum` 命令行工具，用于在 CI 中上传 Source Map 及驱动本地开发栈 |
+| **OpenRUM 产品本体** | [![Release](https://img.shields.io/github/v/release/open-rum/openrum?filter=v*&label=release)](https://github.com/open-rum/openrum/releases) | `v*` | [Releases](https://github.com/open-rum/openrum/releases) · [容器镜像](https://github.com/open-rum/openrum/pkgs/container/openrum) · [Helm Chart](https://github.com/open-rum/openrum/pkgs/container/charts%2Fopenrum) · [部署文档](https://openrum.dev/zh/docs/getting-started/production-deployment/) | 容器镜像（包含统一的 `openrum-server` 与独立 Go 服务 `api`、`ingest`、`consumer`、`worker`、`migrate`）、React 控制台与内置浏览器 SDK；Helm Chart；单机 Compose 部署包 |
+| **`@openrum/browser`** | [![npm](https://img.shields.io/npm/v/@openrum/browser?label=npm)](https://www.npmjs.com/package/@openrum/browser) | `browser-v*` | [npm](https://www.npmjs.com/package/@openrum/browser) · [源码](packages/browser-sdk) · [README](packages/browser-sdk/README.md) · [接入文档](https://openrum.dev/zh/docs/sdk/browser/) | 轻量浏览器 RUM SDK，覆盖错误、Web Vitals、API 监控、日志与行为分析 |
+| **`@openrum/sourcemap`** | [![npm](https://img.shields.io/npm/v/@openrum/sourcemap?label=npm)](https://www.npmjs.com/package/@openrum/sourcemap) | `sourcemap-v*` | [npm](https://www.npmjs.com/package/@openrum/sourcemap) · [源码](packages/sourcemap) · [README](packages/sourcemap/README.md) · [接入文档](https://openrum.dev/zh/docs/sdk/source-maps/) | Source Map 上传核心库与 Vite 插件（`@openrum/sourcemap/vite`） |
+| **`@openrum/cli`** | [![npm](https://img.shields.io/npm/v/@openrum/cli?label=npm)](https://www.npmjs.com/package/@openrum/cli) | `cli-v*` | [npm](https://www.npmjs.com/package/@openrum/cli) · [源码](packages/cli) · [README](packages/cli/README.md) · [CLI 文档](https://openrum.dev/zh/docs/reference/cli/) | `openrum` 命令行工具，用于在 CI 中上传 Source Map 及驱动本地开发栈 |
 
 ### 版本号说明
 
@@ -215,7 +215,7 @@ pnpm exec openrum sourcemaps upload --out-dir dist --url-prefix static/app/
 | `openrum --version` | 查看当前 CLI 版本号 |
 | `openrum help` | 显示帮助信息 |
 
-完整参数说明与 CI 示例见 [CLI 参考文档](https://openrum.netlify.app/zh/docs/reference/cli/)。
+完整参数说明与 CI 示例见 [CLI 参考文档](https://openrum.dev/zh/docs/reference/cli/)。
 
 ### 仓库本地开发栈（`pnpm openrum`）
 
@@ -234,7 +234,7 @@ pnpm exec openrum sourcemaps upload --out-dir dist --url-prefix static/app/
 | `pnpm openrum reset-password --list-admins` | 直接从 PostgreSQL 列出当前实例管理员的邮箱列表 |
 | `pnpm openrum reset-password --email <email>` | 直接重置指定账号的密码并吊销其所有现有登录会话 |
 
-单机 Docker 部署时，在 `openrum` 容器内以 `/app/openrum-server reset-password …` 执行同样的恢复命令；Kubernetes 部署时，在 `openrum-api` Deployment 中执行 `/app/api reset-password …`。完整命令见[成员与账号](https://openrum.netlify.app/zh/docs/product/members-and-accounts/)。
+单机 Docker 部署时，在 `openrum` 容器内以 `/app/openrum-server reset-password …` 执行同样的恢复命令；Kubernetes 部署时，在 `openrum-api` Deployment 中执行 `/app/api reset-password …`。完整命令见[成员与账号](https://openrum.dev/zh/docs/product/members-and-accounts/)。
 
 ## 许可证
 

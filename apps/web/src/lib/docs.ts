@@ -2,7 +2,7 @@
 // URL at runtime with OPENRUM_DOCS_URL (returned by /api/v1/system/version) or at build
 // time with VITE_DOCS_URL.
 const buildDocsBase =
-  (import.meta.env.VITE_DOCS_URL as string | undefined) ?? "https://openrum.netlify.app/docs";
+  (import.meta.env.VITE_DOCS_URL as string | undefined) ?? "https://openrum.dev/docs";
 
 let runtimeDocsBase: string | undefined;
 

@@ -1,8 +1,8 @@
 blank_issues_enabled: true
 contact_links:
   - name: Documentation
-    url: https://openrum.netlify.app/docs/
+    url: https://openrum.dev/docs/
     about: Installation, upgrades, configuration and product guides.
   - name: Vulnerability reporting
-    url: https://openrum.netlify.app/docs/self-hosting/security/vulnerability-reporting/
+    url: https://openrum.dev/docs/self-hosting/security/vulnerability-reporting/
     about: Report security issues privately instead of opening a public Issue.

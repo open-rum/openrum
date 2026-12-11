@@ -186,7 +186,7 @@ func TestResolveDocsURLPrefersConfiguredValue(t *testing.T) {
 	var hits atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		hits.Add(1)
-		_ = json.NewEncoder(writer).Encode(map[string]any{"homepage": "https://openrum.netlify.app"})
+		_ = json.NewEncoder(writer).Encode(map[string]any{"homepage": "https://openrum.dev"})
 	}))
 	t.Cleanup(server.Close)
 
@@ -209,7 +209,7 @@ func TestResolveDocsURLFetchesAndCachesRepoHomepage(t *testing.T) {
 		if request.Header.Get("User-Agent") != "openrum/v0.1.4" {
 			t.Errorf("user-agent=%q", request.Header.Get("User-Agent"))
 		}
-		_ = json.NewEncoder(writer).Encode(map[string]any{"homepage": "https://openrum.netlify.app"})
+		_ = json.NewEncoder(writer).Encode(map[string]any{"homepage": "https://openrum.dev"})
 	}))
 	t.Cleanup(server.Close)
 
@@ -219,7 +219,7 @@ func TestResolveDocsURLFetchesAndCachesRepoHomepage(t *testing.T) {
 	checker.httpClient = server.Client()
 
 	first := checker.ResolveDocsURL(context.Background())
-	if first != "https://openrum.netlify.app/docs" {
+	if first != "https://openrum.dev/docs" {
 		t.Fatalf("first=%q", first)
 	}
 	second := checker.ResolveDocsURL(context.Background())
