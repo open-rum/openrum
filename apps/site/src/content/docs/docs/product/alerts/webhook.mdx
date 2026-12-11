@@ -59,7 +59,18 @@ OpenRUM sends an HTTP `POST` with `Content-Type: application/json` and two signa
 }
 ```
 
-Static resource rules (`resource_failure_rate`, `resource_p95`) add `resourceType` and `resourceHost` to the `alert` object when the rule narrows to a resource type or host; other rules omit both fields.
+The `alert.metric` identifies the measure. The `alert.unit` applies to both `value` and `threshold`.
+
+| `unit`    | `metric` values                                                                                      | What the number means                          |
+| --------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| `count`   | `error_count`, `page_view_count`                                                                     | Estimated event count adjusted for sampling    |
+| `percent` | `error_rate`, `api_failure_rate`, `api_4xx_rate`, `resource_failure_rate`, `resource_cache_hit_rate` | Percentage, for example `3.5` means 3.5%       |
+| `ms`      | `lcp_p75`, `inp_p75`, `ttfb_p75`, `fcp_p75`, `api_duration_p95`, `resource_p95`                      | Duration in milliseconds                       |
+| `score`   | `cls_p75`                                                                                            | Unitless layout shift score, for example `0.1` |
+
+The `alert.comparator` is `gt` (greater than), `gte` (greater than or equal to), `lt` (less than), or `lte` (less than or equal to). For `lt` and `lte`, OpenRUM waits at least two minutes after the window ends before evaluating the rule. The `occurredAt` field reports the end of the evaluated window.
+
+For `resource_failure_rate`, `resource_p95`, and `resource_cache_hit_rate`, the `alert` object includes `resourceType` when the rule filters by type and `resourceHost` when it filters by host. Each field is optional.
 
 <Aside type="note" title="Test payloads and retries">
   Test messages set `"kind": "test"` and omit the `alert` object. Return any `2xx` status code to acknowledge receipt; on `429` or `5xx` responses, OpenRUM retries up to **3 attempts** total.

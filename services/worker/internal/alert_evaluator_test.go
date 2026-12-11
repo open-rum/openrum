@@ -165,6 +165,75 @@ func (*recordingHistory) MarkNotified(context.Context, uuid.UUID, AlertWindow, t
 	return nil
 }
 
+type fixtureWindowMetrics map[time.Time]float64
+
+func (metrics fixtureWindowMetrics) Read(_ context.Context, _ metadata.AlertRule, window AlertWindow) (float64, error) {
+	return metrics[window.EndedAt], nil
+}
+
+func TestLowerBoundAlertsWaitTwoMinutesForTheClosedWindow(t *testing.T) {
+	closed := time.Date(2026, 9, 3, 8, 5, 0, 0, time.UTC)
+	previous := closed.Add(-5 * time.Minute)
+	for _, comparator := range []string{"lt", "lte"} {
+		t.Run(comparator, func(t *testing.T) {
+			rule := metadata.AlertRule{ID: uuid.New(), Metric: metadata.AlertPageViewCount, Comparator: comparator, Threshold: 10, WindowMinutes: 5}
+			history := &recordingHistory{}
+			dispatcher := &fixtureDispatcher{}
+			evaluator := NewAlertEvaluator(fixtureRules{rules: []metadata.AlertRule{rule}},
+				fixtureWindowMetrics{previous: 20, closed: 0}, history, dispatcher)
+			now := closed.Add(2*time.Minute - time.Second)
+			evaluator.now = func() time.Time { return now }
+
+			if err := evaluator.Evaluate(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if len(history.evaluations) != 1 {
+				t.Fatalf("before grace expired: evaluations=%+v", history.evaluations)
+			}
+			early := history.evaluations[0]
+			if early.Window.EndedAt != previous || early.Status != "ok" || dispatcher.count.Load() != 0 {
+				t.Fatalf("before grace expired: evaluation=%+v, sent=%d", early, dispatcher.count.Load())
+			}
+
+			now = closed.Add(2 * time.Minute)
+			if err := evaluator.Evaluate(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if len(history.evaluations) != 2 {
+				t.Fatalf("after grace expired: evaluations=%+v", history.evaluations)
+			}
+			mature := history.evaluations[1]
+			if mature.Window.StartedAt != previous || mature.Window.EndedAt != closed ||
+				mature.Status != "breached" || mature.Value == nil || *mature.Value != 0 || dispatcher.count.Load() != 1 {
+				t.Fatalf("after grace expired: evaluation=%+v, sent=%d", mature, dispatcher.count.Load())
+			}
+		})
+	}
+}
+
+func TestUpperBoundAlertsEvaluateTheWindowAsSoonAsItCloses(t *testing.T) {
+	closed := time.Date(2026, 9, 3, 8, 5, 0, 0, time.UTC)
+	for _, comparator := range []string{"gt", "gte"} {
+		t.Run(comparator, func(t *testing.T) {
+			rule := metadata.AlertRule{ID: uuid.New(), Comparator: comparator, Threshold: 10, WindowMinutes: 5}
+			history := &recordingHistory{}
+			dispatcher := &fixtureDispatcher{}
+			evaluator := NewAlertEvaluator(fixtureRules{rules: []metadata.AlertRule{rule}},
+				fixtureWindowMetrics{closed: 11}, history, dispatcher)
+			evaluator.now = func() time.Time { return closed }
+			if err := evaluator.Evaluate(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if len(history.evaluations) != 1 {
+				t.Fatalf("immediately after window close: evaluations=%+v", history.evaluations)
+			}
+			if evaluation := history.evaluations[0]; evaluation.Window.EndedAt != closed || evaluation.Status != "breached" || dispatcher.count.Load() != 1 {
+				t.Fatalf("immediately after window close: evaluation=%+v, sent=%d", evaluation, dispatcher.count.Load())
+			}
+		})
+	}
+}
+
 // A window too thin to judge is recorded as ok without a value, never as a
 // failure or a breach, so a quiet site neither alerts nor shows as broken.
 func TestAnInsufficientWindowIsRecordedOkWithoutAValue(t *testing.T) {

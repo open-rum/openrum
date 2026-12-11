@@ -8,9 +8,12 @@ the Alerts and Notification channels pages.
 1. The worker's alert scheduler (`services/worker/internal/alert_scheduler.go`) runs every
    minute under a Postgres advisory lock, so one worker evaluates at a time.
 2. `AlertEvaluator` (`alert_evaluator.go`) reads each enabled rule's metric for the last
-   finished fixed window from a ClickHouse rollup and records one
+   eligible fixed window from a ClickHouse rollup and records one
    `alert_evaluations` row per rule and window. A breach inside the cooldown of the last
    successful notification is stored as `suppressed`.
+   With `lt` or `lte`, the worker subtracts two minutes from the evaluation time before
+   choosing the completed window so recent events have time to reach the rollup.
+   With `gt` or `gte`, the most recently completed window is eligible immediately.
 3. `ChannelDispatcher` (`alert_dispatcher.go`) sends a breach to the rule's enabled
    channels (`alert_rule_channels`), decrypting each config with the Instance keyring, and
    writes one `alert_deliveries` row per channel. The window is marked notified when at

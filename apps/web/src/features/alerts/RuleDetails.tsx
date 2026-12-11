@@ -125,13 +125,22 @@ export function RuleDetails({
             </div>
           ) : null}
         </div>
-        <SheetFooter className="flex-row flex-wrap justify-end border-t border-base-300">
-          <Button variant="outline" onClick={onClose}>
+        <SheetFooter className="grid shrink-0 grid-cols-6 border-t border-base-300 sm:flex sm:flex-row sm:flex-wrap sm:justify-end">
+          <Button
+            className={canManage ? "col-span-2" : "col-span-full"}
+            variant="outline"
+            onClick={onClose}
+          >
             关闭
           </Button>
           {canManage ? (
             <>
-              <Button variant="outline" disabled={toggling} onClick={onToggle}>
+              <Button
+                className="col-span-2"
+                variant="outline"
+                disabled={toggling}
+                onClick={onToggle}
+              >
                 {rule.enabled ? (
                   <PauseIcon data-icon="inline-start" />
                 ) : (
@@ -139,15 +148,20 @@ export function RuleDetails({
                 )}
                 {rule.enabled ? "停用" : "启用"}
               </Button>
-              <Button variant="outline" disabled={!canEdit} onClick={onDuplicate}>
+              <Button
+                className="col-span-2"
+                variant="outline"
+                disabled={!canEdit}
+                onClick={onDuplicate}
+              >
                 <CopyIcon data-icon="inline-start" />
                 复制
               </Button>
-              <Button variant="destructive" onClick={onDelete}>
+              <Button className="col-span-2" variant="destructive" onClick={onDelete}>
                 <Trash2Icon data-icon="inline-start" />
                 删除
               </Button>
-              <Button disabled={!canEdit} onClick={onEdit}>
+              <Button className="col-span-4" disabled={!canEdit} onClick={onEdit}>
                 <PencilIcon data-icon="inline-start" />
                 编辑规则
               </Button>

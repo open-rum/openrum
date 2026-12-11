@@ -32,6 +32,7 @@ import {
 import { createAlertFromTemplate } from "./templateApplication";
 
 const categories = [{ id: "recommended", label: "推荐起步" }, ...alertDomains] as const;
+const templateEnvironment = "__template__";
 
 export default function TemplateGallery({
   projectId,
@@ -60,7 +61,7 @@ export default function TemplateGallery({
   const [category, setCategory] = useState<string>("recommended");
   const [search, setSearch] = useState("");
   const [batchMode, setBatchMode] = useState(starterPack);
-  const [environment, setEnvironment] = useState(defaultEnvironment);
+  const [environmentOverride, setEnvironmentOverride] = useState<string | null>(null);
   const [channelIds, setChannelIds] = useState(() => defaultRuleChannelIds(channels));
   const [selected, setSelected] = useState(
     () =>
@@ -102,7 +103,12 @@ export default function TemplateGallery({
         try {
           const saved = await createAlertFromTemplate(
             projectId,
-            { ...rule, name, environment, channelIds: activeChannelIds },
+            {
+              ...rule,
+              name,
+              environment: environmentOverride ?? rule.environment,
+              channelIds: activeChannelIds,
+            },
             rule.name,
           );
           names.add(saved.name);
@@ -162,7 +168,7 @@ export default function TemplateGallery({
           else focusFallback?.();
         }}
       >
-        <DialogHeader className="gap-1 px-4 pt-5 pr-24 sm:px-6 sm:pr-24">
+        <DialogHeader className="shrink-0 gap-1 px-4 pt-5 pr-24 sm:px-6 sm:pr-24">
           <DialogTitle>告警模板</DialogTitle>
           <DialogDescription>
             {onBatchSettled
@@ -189,7 +195,7 @@ export default function TemplateGallery({
           }}
           className="min-h-0 flex-auto gap-0"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-4 sm:px-6">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-4 pt-4 sm:px-6">
             <label className="input input-sm w-full sm:max-w-xs">
               <SearchIcon size={16} aria-hidden />
               <input
@@ -215,7 +221,7 @@ export default function TemplateGallery({
           <TabsList
             variant="line"
             aria-label="模板分类"
-            className="h-auto w-full flex-nowrap justify-start overflow-x-auto px-4 py-1 sm:px-6"
+            className="h-auto w-full shrink-0 flex-nowrap justify-start overflow-x-auto overflow-y-hidden px-4 py-1 sm:px-6"
           >
             {categories.map((item) => (
               <TabsTrigger key={item.id} value={item.id} className="shrink-0">
@@ -227,6 +233,11 @@ export default function TemplateGallery({
             value={category}
             className="min-h-0 overflow-y-auto border-t border-base-300 bg-base-200/50 p-4 sm:p-6"
           >
+            {needle ? (
+              <p role="status" className="mb-3 text-sm font-medium">
+                搜索结果（{visible.length} 条，全部分类）
+              </p>
+            ) : null}
             <div
               className={
                 batchMode ? "grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_15rem]" : ""
@@ -236,7 +247,11 @@ export default function TemplateGallery({
                 {visible.map((template) => {
                   const { id, rule } = template;
                   const similar = existingScopes.has(
-                    ruleScopeKey(batchMode ? { ...rule, environment } : rule),
+                    ruleScopeKey(
+                      batchMode
+                        ? { ...rule, environment: environmentOverride ?? rule.environment }
+                        : rule,
+                    ),
                   );
                   const applied = completed.has(id);
                   const card = (
@@ -294,13 +309,18 @@ export default function TemplateGallery({
                       <span>环境</span>
                       <select
                         className="select select-sm w-full"
-                        value={environment}
-                        onChange={(event) => setEnvironment(event.target.value)}
+                        value={environmentOverride ?? templateEnvironment}
+                        onChange={(event) =>
+                          setEnvironmentOverride(
+                            event.target.value === templateEnvironment ? null : event.target.value,
+                          )
+                        }
                       >
-                        <option value="">全部环境</option>
+                        <option value={templateEnvironment}>保持模板默认环境</option>
+                        <option value="">统一为全部环境</option>
                         {projectEnvironments.map((item) => (
                           <option key={item.id} value={item.id}>
-                            {item.label}
+                            统一为{item.label}环境
                           </option>
                         ))}
                       </select>
@@ -359,7 +379,7 @@ export default function TemplateGallery({
         </Tabs>
 
         {batchMode ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-base-300 px-4 py-3 sm:px-6">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-base-300 px-4 py-3 sm:px-6">
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 variant="outline"

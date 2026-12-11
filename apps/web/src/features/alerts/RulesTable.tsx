@@ -115,7 +115,7 @@ export function RulesTable({
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3" role="search" aria-label="筛选告警规则">
         <input
-          className="input input-sm min-w-0 flex-1 sm:max-w-xs"
+          className="input input-sm w-full sm:w-56 sm:min-w-44 sm:max-w-xs sm:flex-1"
           aria-label="搜索规则"
           placeholder="搜索规则名称或环境"
           value={search}

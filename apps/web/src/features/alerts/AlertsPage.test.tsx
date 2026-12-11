@@ -214,6 +214,7 @@ describe("alerts workflow", () => {
     expect(within(gallery).getByText("已有同类规则")).toBeTruthy();
     const search = within(gallery).getByRole("searchbox");
     await user.type(search, "cls");
+    expect(within(gallery).getByText("搜索结果（2 条，全部分类）")).toBeTruthy();
     expect(within(gallery).getByRole("button", { name: /CLS 布局偏移/ })).toBeTruthy();
     expect(within(gallery).queryByRole("button", { name: /生产错误率飙升/ })).toBeNull();
     await user.clear(search);
@@ -289,6 +290,32 @@ describe("alerts workflow", () => {
       "api_failure_rate",
     ]);
     expect(await screen.findByRole("button", { name: "告警模板" })).toBeTruthy();
+    client.clear();
+  });
+
+  it("preserves each template's environment by default in a mixed batch", async () => {
+    vi.mocked(getAlerts).mockResolvedValue({ rules: [rule], notifications: [], canManage: true });
+    vi.mocked(createAlert).mockImplementation(async (_, input) => ({
+      ...rule,
+      ...input,
+      id: input.name,
+    }));
+    const user = userEvent.setup();
+    const client = show();
+    await user.click(await screen.findByRole("button", { name: "告警模板" }));
+    const gallery = await screen.findByRole("dialog", { name: "告警模板" });
+    await user.click(within(gallery).getByRole("button", { name: "批量套用" }));
+    await user.click(within(gallery).getByRole("tab", { name: "错误与稳定性" }));
+    await user.click(within(gallery).getByRole("checkbox", { name: "生产错误率飙升" }));
+    await user.click(within(gallery).getByRole("checkbox", { name: "灰度环境错误门禁" }));
+    await user.click(within(gallery).getByRole("button", { name: "创建 2 条规则" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "告警模板" })).toBeNull());
+    expect(
+      vi.mocked(createAlert).mock.calls.map(([, input]) => [input.name, input.environment]),
+    ).toEqual([
+      ["生产错误率飙升", "production"],
+      ["灰度环境错误门禁", "staging"],
+    ]);
     client.clear();
   });
 

@@ -59,6 +59,9 @@ func NewAlertEvaluator(rules AlertRuleSource, metrics AlertMetricReader, history
 	return &AlertEvaluator{rules: rules, metrics: metrics, history: history, dispatcher: dispatcher, now: time.Now}
 }
 
+// Lower-bound rules wait for late telemetry before treating a low reading as a breach.
+const lowerBoundAlertGrace = 2 * time.Minute
+
 func (evaluator *AlertEvaluator) Evaluate(ctx context.Context) error {
 	rules, err := evaluator.rules.ListEnabled(ctx)
 	if err != nil {
@@ -66,7 +69,11 @@ func (evaluator *AlertEvaluator) Evaluate(ctx context.Context) error {
 	}
 	var result error
 	for _, rule := range rules {
-		window := fixedAlertWindow(evaluator.now().UTC(), time.Duration(rule.WindowMinutes)*time.Minute)
+		windowTime := evaluator.now().UTC()
+		if rule.Comparator == "lt" || rule.Comparator == "lte" {
+			windowTime = windowTime.Add(-lowerBoundAlertGrace)
+		}
+		window := fixedAlertWindow(windowTime, time.Duration(rule.WindowMinutes)*time.Minute)
 		value, readErr := evaluator.metrics.Read(ctx, rule, window)
 		if errors.Is(readErr, ErrInsufficientAlertSamples) || (readErr == nil && !finiteAlertValue(value)) {
 			_, recordErr := evaluator.history.Record(ctx, rule, AlertEvaluation{RuleID: rule.ID, Window: window, Status: "ok", ErrorCode: "insufficient_samples"})
