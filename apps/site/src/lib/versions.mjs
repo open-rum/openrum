@@ -26,6 +26,21 @@ export function substituteVersions(text) {
 }
 
 /**
+ * Resolves the landing page release badge label: honors an explicit semver
+ * override (e.g. PUBLIC_OPENRUM_RELEASE=v0.3.4) and otherwise formats
+ * `versions.openrum` from versions.json so static builds that only copy
+ * versions.json do not fall back to "Alpha".
+ *
+ * @param {string} configured
+ * @param {string | undefined} [openrumVersion]
+ */
+export function currentReleaseLabel(configured, openrumVersion = versions.openrum) {
+  if (/^v\d+\.\d+\.\d+/.test(configured)) return configured;
+  if (openrumVersion && /^\d+\.\d+\.\d+/.test(openrumVersion)) return `v${openrumVersion}`;
+  return configured;
+}
+
+/**
  * Replaces placeholders in prose, inline code, code blocks, link targets and raw HTML. In MDX a
  * bare `{versions.x}` in prose parses as an expression, so those nodes become plain text.
  */
