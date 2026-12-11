@@ -199,7 +199,7 @@ export function ProjectAlerts({ project }: { project: Project }) {
         description="管理告警规则，查看触发记录与送达结果。"
         actions={
           <>
-            <Button asChild variant="outline">
+            <Button asChild variant="ghost">
               <Link to="/settings/org/channels">
                 <BellRingIcon data-icon="inline-start" />
                 通知渠道
@@ -212,7 +212,8 @@ export function ProjectAlerts({ project }: { project: Project }) {
               <>
                 <Button
                   ref={galleryHeader}
-                  variant="outline"
+                  variant="secondary"
+                  className="btn-primary border-primary/25"
                   disabled={!canEdit}
                   onClick={(event) => openTemplates(event.currentTarget)}
                 >

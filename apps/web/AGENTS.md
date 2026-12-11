@@ -317,9 +317,10 @@ When implementing from a selected generated mock, treat that image as the source
   delivery result, channel chips, an enable switch and a row menu (编辑/复制/删除). The whole
   row opens the rule details. Status filters are a `join` of buttons with counts (全部,
   超阈值, 需处理, 已停用). The table can also group rules by metric domain or environment.
-  The header and the first-run checklist open the same searchable 告警模板 gallery.
-  A single template prefills the editor; 批量套用 creates the selected templates with a
-  shared environment and channels. The new-rule editor can apply a template in place.
+  The header and the first-run checklist open the same searchable 告警模板 gallery of 17
+  templates, one or more per metric and no threshold-only variants of the same rule.
+  A single template prefills the editor; 批量套用 creates the selected templates with
+  shared channels, keeping each template's environment unless one is chosen. The new-rule editor can apply a template in place.
   The overview counts only the newest 100
   loaded notifications and says so when they stop inside the 24-hour window. The rule
   editor is a right Sheet with a one-sentence summary of the rule. 通知记录 shows each breach's

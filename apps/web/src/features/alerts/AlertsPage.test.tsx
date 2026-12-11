@@ -214,7 +214,7 @@ describe("alerts workflow", () => {
     expect(within(gallery).getByText("已有同类规则")).toBeTruthy();
     const search = within(gallery).getByRole("searchbox");
     await user.type(search, "cls");
-    expect(within(gallery).getByText("搜索结果（2 条，全部分类）")).toBeTruthy();
+    expect(within(gallery).getByText("搜索结果（1 条，全部分类）")).toBeTruthy();
     expect(within(gallery).getByRole("button", { name: /CLS 布局偏移/ })).toBeTruthy();
     expect(within(gallery).queryByRole("button", { name: /生产错误率飙升/ })).toBeNull();
     await user.clear(search);

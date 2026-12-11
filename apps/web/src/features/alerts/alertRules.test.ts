@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { alertMetrics } from "@/lib/api/alerts";
 import {
   blankRule,
   conditionText,
@@ -23,7 +24,7 @@ describe("alert rule helpers", () => {
         resourceType: "",
         resourceHost: "",
       }),
-    ).toBe("错误率 ≥ 2% · 5 分钟固定窗口");
+    ).toBe("错误率 ≥ 2% · 5 分钟窗口");
     expect(formatMetricValue("lcp_p75", 2500)).toBe("2,500 ms");
     expect(formatMetricValue("error_count", 12)).toBe("12");
     expect(formatMetricValue("api_failure_rate", 3.456)).toBe("3.46%");
@@ -38,6 +39,10 @@ describe("alert rule helpers", () => {
       "所有环境",
     );
     expect(ruleSummary({ ...rule, channelIds: [] }, [])).toContain("只在控制台记录");
+    expect(ruleSummary(rule, [])).not.toContain("延迟 2 分钟");
+    expect(ruleSummary({ ...rule, comparator: "lt" }, [])).toContain(
+      "延迟 2 分钟评估最近完成的窗口，避免上报延迟误报。",
+    );
     expect(ruleSummary(rule, [], true)).toContain("暂无可用通知渠道");
     expect(ruleSummary(rule, [], true)).not.toContain("只在控制台记录");
   });
@@ -67,7 +72,13 @@ describe("alert rule helpers", () => {
 
   it("offers templates that are valid rules without channels", () => {
     const templates = ruleTemplates("production");
-    expect(templates.length).toBeGreaterThan(20);
+    expect(templates).toHaveLength(17);
+    expect(new Set(templates.map((template) => template.rule.metric))).toEqual(
+      new Set(alertMetrics),
+    );
+    expect(
+      templates.filter((template) => template.recommended).map((template) => template.rule.name),
+    ).toEqual(["生产错误率飙升", "API 失败率过高", "LCP 体验退化", "JS 脚本加载失败率过高"]);
     expect(new Set(templates.map((template) => template.id)).size).toBe(templates.length);
     for (const template of templates) {
       expect(validateRule(template.rule)).toEqual({});

@@ -229,14 +229,14 @@ export function formatDuration(minutes: number) {
   return `${minutes} 分钟`;
 }
 
-/** "错误率 ≥ 2% · 5 分钟固定窗口" */
+/** "错误率 ≥ 2% · 5 分钟窗口" */
 export function conditionText(
   rule: Pick<
     AlertRule,
     "metric" | "comparator" | "threshold" | "windowMinutes" | "resourceType" | "resourceHost"
   >,
 ) {
-  return `${metricText(rule)} ${comparatorLabels[rule.comparator]} ${formatMetricValue(rule.metric, rule.threshold)} · ${formatDuration(rule.windowMinutes)}固定窗口`;
+  return `${metricText(rule)} ${comparatorLabels[rule.comparator]} ${formatMetricValue(rule.metric, rule.threshold)} · ${formatDuration(rule.windowMinutes)}窗口`;
 }
 
 /** The editor's live sentence, based on the last completed fixed window. */
@@ -258,7 +258,11 @@ export function ruleSummary(
   const samples = isResourceAlertMetric(input.metric)
     ? `窗口内加载样本少于 ${MINIMUM_RESOURCE_ALERT_SAMPLES} 次时不触发。`
     : "";
-  return `当${scope}最近完成的 ${formatDuration(input.windowMinutes)}固定窗口内，${condition}时，${target}。${cooldown}${samples}`;
+  const lag =
+    input.comparator === "lt" || input.comparator === "lte"
+      ? "延迟 2 分钟评估最近完成的窗口，避免上报延迟误报。"
+      : "";
+  return `当${scope}最近完成的 ${formatDuration(input.windowMinutes)}固定窗口内，${condition}时，${target}。${cooldown}${samples}${lag}`;
 }
 
 /** Mirrors validAlertRule in internal/metadata/alerts.go. Returns field → message. */
@@ -354,34 +358,14 @@ export function ruleTemplates(environment: string): RuleTemplate[] {
       { recommended: true },
     ),
     template(
-      "error-rate-critical",
-      "严重错误率事故",
-      "事故响应",
-      "错误率大幅升高时缩短重复通知间隔。",
-      "error_rate",
-      5,
-      5,
-      15,
-    ),
-    template(
       "error-count-low-traffic",
       "低流量错误数超标",
       "低流量适用",
-      "按错误事件数评估，适用于低访问量或刚上线的项目。",
+      "按错误事件数评估，适用于访问量较低或刚上线的项目。",
       "error_count",
       10,
       5,
       30,
-    ),
-    template(
-      "error-count-burst",
-      "短时错误突增",
-      "高流量适用",
-      "监测访问量较大时短时间内集中出现的错误事件。",
-      "error_count",
-      100,
-      5,
-      15,
     ),
     template(
       "error-rate-staging",
@@ -407,26 +391,6 @@ export function ruleTemplates(environment: string): RuleTemplate[] {
       { recommended: true },
     ),
     template(
-      "api-failure-strict",
-      "核心接口高敏感告警",
-      "高敏感",
-      "适用于对 API 可用性要求较高的项目。",
-      "api_failure_rate",
-      1,
-      5,
-      15,
-    ),
-    template(
-      "api-failure-outage",
-      "API 大面积不可用",
-      "事故响应",
-      "监测服务宕机或网关异常时的集中失败。",
-      "api_failure_rate",
-      20,
-      5,
-      15,
-    ),
-    template(
       "api-duration-slow",
       "API 慢请求 P95",
       "性能基线",
@@ -437,18 +401,8 @@ export function ruleTemplates(environment: string): RuleTemplate[] {
       30,
     ),
     template(
-      "api-duration-poor",
-      "API 请求严重延迟",
-      "事故响应",
-      "当长尾请求持续延迟时发出通知。",
-      "api_duration_p95",
-      3000,
-      10,
-      30,
-    ),
-    template(
       "api-4xx-spike",
-      "API 4xx 响应激增",
+      "API 4xx 异常激增",
       "请求异常",
       "监测鉴权错误、请求参数错误或失效路由引起的 4xx 集中响应。",
       "api_4xx_rate",
@@ -469,16 +423,6 @@ export function ruleTemplates(environment: string): RuleTemplate[] {
       { recommended: true },
     ),
     template(
-      "lcp-poor",
-      "LCP 严重劣化",
-      "体验下限",
-      "监测主要内容加载明显变慢的情况。",
-      "lcp_p75",
-      4000,
-      15,
-      30,
-    ),
-    template(
       "inp-slow",
       "INP 交互卡顿",
       "体验基线",
@@ -489,40 +433,20 @@ export function ruleTemplates(environment: string): RuleTemplate[] {
       60,
     ),
     template(
-      "inp-poor",
-      "INP 交互严重卡顿",
-      "体验下限",
-      "捕捉页面交互响应超过半秒的情况。",
-      "inp_p75",
-      500,
-      15,
-      30,
-    ),
-    template(
       "cls-shift",
       "CLS 布局偏移",
       "体验基线",
-      "监测页面内容在用户浏览时发生的意外位移。",
+      "监测页面内容在浏览过程中发生的意外位移。",
       "cls_p75",
       0.1,
       15,
       60,
     ),
     template(
-      "cls-poor",
-      "CLS 严重布局偏移",
-      "体验下限",
-      "监测影响阅读或交互的明显布局跳动。",
-      "cls_p75",
-      0.25,
-      15,
-      30,
-    ),
-    template(
       "ttfb-slow",
-      "TTFB 首字节响应变慢",
+      "TTFB 服务端响应慢",
       "性能基线",
-      "监测页面请求至首字节的延迟。",
+      "监测页面请求至接收首字节的延迟。",
       "ttfb_p75",
       800,
       15,
@@ -530,9 +454,9 @@ export function ruleTemplates(environment: string): RuleTemplate[] {
     ),
     template(
       "fcp-slow",
-      "FCP 首次内容绘制变慢",
+      "FCP 首屏绘制慢",
       "体验基线",
-      "监测用户等待页面首次显示内容的时间。",
+      "监测页面首次显示内容所需的时间。",
       "fcp_p75",
       1800,
       15,
@@ -563,25 +487,14 @@ export function ruleTemplates(environment: string): RuleTemplate[] {
     ),
     template(
       "resource-image-failure",
-      "图片资源大面积加载失败",
+      "图片资源大面积裂图",
       "图片可用性",
-      "监测图片托管或分发异常。",
+      "监测图片托管或分发异常导致的图片无法显示。",
       "resource_failure_rate",
       10,
       15,
       60,
       { resourceType: "image" },
-    ),
-    template(
-      "resource-font-failure",
-      "字体资源加载失败",
-      "字体可用性",
-      "监测自定义字体和图标字体加载异常。",
-      "resource_failure_rate",
-      10,
-      15,
-      60,
-      { resourceType: "font" },
     ),
     template(
       "resource-p95-slow",
@@ -594,21 +507,10 @@ export function ruleTemplates(environment: string): RuleTemplate[] {
       60,
     ),
     template(
-      "resource-script-slow",
-      "JS 包加载耗时过长",
-      "发布守卫",
-      "监测脚本包体积增加或 CDN 延迟造成的加载变慢。",
-      "resource_p95",
-      2000,
-      15,
-      60,
-      { resourceType: "script" },
-    ),
-    template(
       "resource-cache-hit-drop",
       "CDN 缓存命中率下降",
       "CDN 缓存",
-      "监测具备响应大小的成功加载中缓存命中率的下降。",
+      "监测可读取响应大小的成功加载中缓存命中率的下降。",
       "resource_cache_hit_rate",
       60,
       15,
@@ -618,24 +520,14 @@ export function ruleTemplates(environment: string): RuleTemplate[] {
 
     template(
       "page-view-drop",
-      "页面浏览量过低",
+      "页面访问量骤降",
       "断流监测",
-      "适用于常有访问的项目，零浏览量也会参与评估。",
+      "适用于持续有访问的项目，零浏览量同样参与评估。",
       "page_view_count",
       10,
       15,
       60,
       { comparator: "lt" },
-    ),
-    template(
-      "page-view-spike",
-      "页面浏览量突增",
-      "高流量适用",
-      "按采样率还原浏览量，监测明显的流量增长。",
-      "page_view_count",
-      10000,
-      10,
-      60,
     ),
   ];
 }

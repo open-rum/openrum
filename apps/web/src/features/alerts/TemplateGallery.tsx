@@ -1,6 +1,12 @@
 import { useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { ArrowRightIcon, LayoutTemplateIcon, LoaderCircleIcon, SearchIcon } from "lucide-react";
+import {
+  ArrowRightIcon,
+  LayoutTemplateIcon,
+  LoaderCircleIcon,
+  SearchIcon,
+  XIcon,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -168,7 +174,7 @@ export default function TemplateGallery({
           else focusFallback?.();
         }}
       >
-        <DialogHeader className="shrink-0 gap-1 px-4 pt-5 pr-24 sm:px-6 sm:pr-24">
+        <DialogHeader className="shrink-0 gap-1 px-4 pt-5 pr-14 sm:px-6 sm:pr-14">
           <DialogTitle>告警模板</DialogTitle>
           <DialogDescription>
             {onBatchSettled
@@ -180,10 +186,11 @@ export default function TemplateGallery({
           <Button
             className="absolute top-4 right-4"
             variant="ghost"
-            size="sm"
+            size="icon-sm"
+            aria-label="关闭"
             disabled={batch.isPending}
           >
-            关闭
+            <XIcon />
           </Button>
         </DialogClose>
 
@@ -229,6 +236,68 @@ export default function TemplateGallery({
               </TabsTrigger>
             ))}
           </TabsList>
+          {batchMode ? (
+            <fieldset
+              disabled={batch.isPending}
+              aria-label="批量配置"
+              className="flex shrink-0 flex-col gap-3 border-t border-base-300 bg-base-200/60 px-4 py-3 text-sm sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6 sm:px-6"
+            >
+              <label className="flex items-center gap-2">
+                <span className="shrink-0 text-base-content/70">环境</span>
+                <select
+                  className="select select-sm w-full sm:w-44"
+                  value={environmentOverride ?? templateEnvironment}
+                  onChange={(event) =>
+                    setEnvironmentOverride(
+                      event.target.value === templateEnvironment ? null : event.target.value,
+                    )
+                  }
+                >
+                  <option value={templateEnvironment}>保持模板默认环境</option>
+                  <option value="">统一为全部环境</option>
+                  {projectEnvironments.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      统一为{item.label}环境
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div
+                className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2"
+                role="group"
+                aria-label="批量通知渠道"
+              >
+                <span className="shrink-0 text-base-content/70">通知渠道</span>
+                {enabledChannels.map((channel) => {
+                  const checked = activeChannelIds.includes(channel.id);
+                  return (
+                    <label key={channel.id} className="flex min-w-0 items-center gap-2">
+                      <input
+                        type="checkbox"
+                        className="checkbox checkbox-sm"
+                        checked={checked}
+                        disabled={!checked && activeChannelIds.length >= maxRuleChannels}
+                        onChange={() =>
+                          setChannelIds(
+                            checked
+                              ? activeChannelIds.filter((id) => id !== channel.id)
+                              : [...activeChannelIds, channel.id],
+                          )
+                        }
+                      />
+                      <span className="min-w-0 break-words">{channel.name}</span>
+                    </label>
+                  );
+                })}
+                {activeChannelIds.length === maxRuleChannels ? (
+                  <span className="text-xs text-base-content/70">每条规则最多选择 10 个渠道。</span>
+                ) : null}
+                {!activeChannelIds.length ? (
+                  <span className="text-xs text-base-content/70">{noChannelReminder}</span>
+                ) : null}
+              </div>
+            </fieldset>
+          ) : null}
           <TabsContent
             value={category}
             className="min-h-0 overflow-y-auto border-t border-base-300 bg-base-200/50 p-4 sm:p-6"
@@ -238,11 +307,7 @@ export default function TemplateGallery({
                 搜索结果（{visible.length} 条，全部分类）
               </p>
             ) : null}
-            <div
-              className={
-                batchMode ? "grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_15rem]" : ""
-              }
-            >
+            <div>
               <div className="grid gap-3 sm:grid-cols-2">
                 {visible.map((template) => {
                   const { id, rule } = template;
@@ -300,64 +365,6 @@ export default function TemplateGallery({
                   <p className="p-6 text-base-content/70 sm:col-span-2">没有符合搜索条件的模板。</p>
                 ) : null}
               </div>
-
-              {batchMode ? (
-                <aside className="card card-sm card-border order-first bg-base-100 lg:order-last">
-                  <fieldset disabled={batch.isPending} className="card-body gap-4">
-                    <h3 className="font-semibold">批量配置</h3>
-                    <label className="grid gap-2">
-                      <span>环境</span>
-                      <select
-                        className="select select-sm w-full"
-                        value={environmentOverride ?? templateEnvironment}
-                        onChange={(event) =>
-                          setEnvironmentOverride(
-                            event.target.value === templateEnvironment ? null : event.target.value,
-                          )
-                        }
-                      >
-                        <option value={templateEnvironment}>保持模板默认环境</option>
-                        <option value="">统一为全部环境</option>
-                        {projectEnvironments.map((item) => (
-                          <option key={item.id} value={item.id}>
-                            统一为{item.label}环境
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <div className="grid gap-2" role="group" aria-label="批量通知渠道">
-                      <span>通知渠道</span>
-                      {enabledChannels.map((channel) => {
-                        const checked = activeChannelIds.includes(channel.id);
-                        return (
-                          <label key={channel.id} className="flex items-start gap-2">
-                            <input
-                              type="checkbox"
-                              className="checkbox checkbox-sm"
-                              checked={checked}
-                              disabled={!checked && activeChannelIds.length >= maxRuleChannels}
-                              onChange={() =>
-                                setChannelIds(
-                                  checked
-                                    ? activeChannelIds.filter((id) => id !== channel.id)
-                                    : [...activeChannelIds, channel.id],
-                                )
-                              }
-                            />
-                            <span className="min-w-0 break-words">{channel.name}</span>
-                          </label>
-                        );
-                      })}
-                      {activeChannelIds.length === maxRuleChannels ? (
-                        <p className="text-xs text-base-content/70">每条规则最多选择 10 个渠道。</p>
-                      ) : null}
-                      {!activeChannelIds.length ? (
-                        <p className="text-xs text-base-content/70">{noChannelReminder}</p>
-                      ) : null}
-                    </div>
-                  </fieldset>
-                </aside>
-              ) : null}
             </div>
             {failures.length ? (
               <div className="alert alert-soft alert-warning mt-4 items-start" role="status">
@@ -436,7 +443,7 @@ function TemplateCard({
     <span className="flex min-w-0 flex-1 flex-col gap-2">
       <span className="font-semibold">{rule.name}</span>
       <span className="flex flex-wrap items-center gap-1.5">
-        <span className="badge badge-sm badge-outline">{template.scene}</span>
+        <span className="badge badge-sm badge-ghost">{template.scene}</span>
         <span className="badge badge-sm badge-soft badge-neutral h-auto whitespace-normal">
           {comparatorLabels[rule.comparator]} {value}
           {rule.metric === "page_view_count" || rule.metric === "error_count" ? " 次" : ""} ·{" "}

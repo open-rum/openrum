@@ -174,11 +174,11 @@ export function RulesTable({
             return (
               <TableBody key={key}>
                 {group.label ? (
-                  <TableRow>
+                  <TableRow className="border-y border-base-300 bg-base-200/60 hover:bg-base-200/60">
                     <TableHead scope="rowgroup" colSpan={6} className="p-0">
                       <button
                         type="button"
-                        className="btn btn-sm btn-ghost h-auto min-h-9 w-full justify-start rounded-none px-3 py-2 text-left"
+                        className="btn btn-sm btn-ghost h-auto min-h-10 w-full justify-start rounded-none px-4 py-2.5 text-left"
                         aria-expanded={expanded}
                         onClick={() =>
                           setCollapsed((current) => {
