@@ -485,6 +485,12 @@ html[data-landing-palette] body {
     -webkit-backdrop-filter: blur(12px);
     backdrop-filter: blur(12px);
   }
+  /* The hero's Star has no CSS border at all, before or after the glass draws (the same box
+     both ways); the rim it shows once drawn is the glass's own shading. */
+  .lp .lp-hero .lp-actions .lp-glass-cta-clear,
+  .lp .lp-hero .lp-actions .lp-glass-cta-clear:hover {
+    border: 0;
+  }
 }
 .lp-hero-shot {
   position: relative;
