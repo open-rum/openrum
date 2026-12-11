@@ -108,7 +108,7 @@ export async function buildUpgradeManifest({ bundleDir, version, configText }) {
     `IMAGE=ghcr.io/open-rum/openrum:${version}`,
     `MIN_FROM_VERSION=${minFromVersion}`,
     `NOTES_URL=https://github.com/open-rum/openrum/releases/tag/v${version}`,
-    "UPGRADE_DOCS_URL=https://openrum.netlify.app/docs/self-hosting/upgrades/",
+    "UPGRADE_DOCS_URL=https://openrum.dev/docs/self-hosting/upgrades/",
     ...lists.map(([key, value]) => `${key}=${value}`),
   ];
   for (const rel of await listFiles(bundleDir)) {
@@ -176,7 +176,7 @@ Add \`--check\` to run only the checks, or \`--backup-mode full\` to archive eve
 - Back up data volumes: \`./backup-production.sh /absolute/path/to/new-backup-dir\`
 - Restore to a fresh host: \`./restore-production.sh /absolute/path/to/backup-dir\`
 
-Full documentation: https://openrum.netlify.app/docs/self-hosting/docker-production/
+Full documentation: https://openrum.dev/docs/self-hosting/docker-production/
 `;
 }
 

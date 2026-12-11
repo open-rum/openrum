@@ -6,7 +6,7 @@ import starlight from "@astrojs/starlight";
 import tailwindcss from "@tailwindcss/vite";
 import { remarkVersions } from "./src/lib/versions.mjs";
 
-const site = process.env.PUBLIC_SITE_URL || "https://openrum.netlify.app";
+const site = process.env.PUBLIC_SITE_URL || "https://openrum.dev";
 const repository = process.env.PUBLIC_REPOSITORY_URL || "https://github.com/open-rum/openrum";
 const locales = {
   root: { label: "English", lang: "en" },

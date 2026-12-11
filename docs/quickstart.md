@@ -1,6 +1,6 @@
 # OpenRUM Alpha quickstart
 
-> Looking for the full documentation? See [Local development](https://openrum.netlify.app/docs/getting-started/local-development/), [Troubleshooting](https://openrum.netlify.app/docs/self-hosting/troubleshooting/), and [Self-hosting overview](https://openrum.netlify.app/docs/self-hosting/overview/).
+> Looking for the full documentation? See [Local development](https://openrum.dev/docs/getting-started/local-development/), [Troubleshooting](https://openrum.dev/docs/self-hosting/troubleshooting/), and [Self-hosting overview](https://openrum.dev/docs/self-hosting/overview/).
 
 This runs OpenRUM locally from a clone of this repository, the same way as the README Quickstart.
 
@@ -42,4 +42,4 @@ Stop or reset the local stack:
 - **A service is not ready:** run `pnpm openrum status`, then `pnpm openrum logs <service>`. Host processes write to `.openrum/log/openrum.log` and `.openrum/log/web.log`.
 - **Login fails:** open the Console at exactly `http://127.0.0.1:4173`, which must match `PUBLIC_BASE_URL`.
 
-This local stack uses example credentials, a single Kafka broker, and single-node ClickHouse. Never use it in production; deploy with [single-host Docker](https://openrum.netlify.app/docs/self-hosting/docker-production/) or [Kubernetes / Helm](https://openrum.netlify.app/docs/getting-started/production-deployment/). For port overrides, optional object storage, and more troubleshooting, see [Local development](https://openrum.netlify.app/docs/getting-started/local-development/) and [Troubleshooting](https://openrum.netlify.app/docs/self-hosting/troubleshooting/).
+This local stack uses example credentials, a single Kafka broker, and single-node ClickHouse. Never use it in production; deploy with [single-host Docker](https://openrum.dev/docs/self-hosting/docker-production/) or [Kubernetes / Helm](https://openrum.dev/docs/getting-started/production-deployment/). For port overrides, optional object storage, and more troubleshooting, see [Local development](https://openrum.dev/docs/getting-started/local-development/) and [Troubleshooting](https://openrum.dev/docs/self-hosting/troubleshooting/).

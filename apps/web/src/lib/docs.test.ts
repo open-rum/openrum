@@ -6,23 +6,21 @@ afterEach(() => {
 });
 
 it("localizes standard /docs base URLs and preserves custom bases", () => {
-  expect(docsUrl("", "zh", "https://openrum.netlify.app/docs")).toBe(
-    "https://openrum.netlify.app/zh/docs/",
-  );
-  expect(docsUrl("self-hosting/upgrades/", "en", "https://openrum.netlify.app/docs")).toBe(
-    "https://openrum.netlify.app/docs/self-hosting/upgrades/",
+  expect(docsUrl("", "zh", "https://openrum.dev/docs")).toBe("https://openrum.dev/zh/docs/");
+  expect(docsUrl("self-hosting/upgrades/", "en", "https://openrum.dev/docs")).toBe(
+    "https://openrum.dev/docs/self-hosting/upgrades/",
   );
   expect(docsUrl("", "zh", "https://docs.internal.example")).toBe("https://docs.internal.example/");
 });
 
 it("falls back to the current public docs host when no override is configured", () => {
-  expect(docsUrl()).toBe("https://openrum.netlify.app/zh/docs/");
+  expect(docsUrl()).toBe("https://openrum.dev/zh/docs/");
   expect(docsUrl("self-hosting/upgrades/")).toBe(
-    "https://openrum.netlify.app/zh/docs/self-hosting/upgrades/",
+    "https://openrum.dev/zh/docs/self-hosting/upgrades/",
   );
 });
 
 it("uses runtime docs URL when provided by the API", () => {
-  setRuntimeDocsUrl("https://openrum.netlify.app/docs");
-  expect(docsUrl("sdk/source-maps/")).toBe("https://openrum.netlify.app/zh/docs/sdk/source-maps/");
+  setRuntimeDocsUrl("https://openrum.dev/docs");
+  expect(docsUrl("sdk/source-maps/")).toBe("https://openrum.dev/zh/docs/sdk/source-maps/");
 });

@@ -111,10 +111,10 @@ it("links the Docs menu item to the API-resolved documentation URL", async () =>
     version: {
       currentVersion: "v0.1.4",
       checkEnabled: true,
-      docsUrl: "https://openrum.netlify.app/docs",
+      docsUrl: "https://openrum.dev/docs",
     },
   });
   const docsLink = screen.getByText("Docs").closest("a");
-  expect(docsLink?.getAttribute("href")).toBe("https://openrum.netlify.app/zh/docs/");
+  expect(docsLink?.getAttribute("href")).toBe("https://openrum.dev/zh/docs/");
   expect(docsLink?.getAttribute("target")).toBe("_blank");
 });

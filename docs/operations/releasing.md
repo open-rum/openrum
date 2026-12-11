@@ -1,6 +1,6 @@
 # Publishing an OpenRUM release
 
-The tagged product release publishes an application image, an OCI Helm Chart, a versioned static documentation archive, and finally a GitHub Release. The operator decides when to install the Chart. Releases do not deploy the documentation website at `https://openrum.netlify.app`; it is deployed from `main` by hand when needed; see [Public site deploys](#public-site-deploys).
+The tagged product release publishes an application image, an OCI Helm Chart, a versioned static documentation archive, and finally a GitHub Release. The operator decides when to install the Chart. Releases do not deploy the documentation website at `https://openrum.dev`; it is deployed from `main` by hand when needed; see [Public site deploys](#public-site-deploys).
 
 Architecture diagrams are committed SVG assets edited directly. Preview and release workflows build from the committed asset; they do not start a headless browser or rerender the diagram. Browser E2E remains an opt-in job in the standalone CI workflow, not a release gate.
 
@@ -12,7 +12,7 @@ The Chart and release workflow are pinned to `ghcr.io/open-rum`. Before tagging,
 2. Grant Actions package write access, and make the `ghcr.io/open-rum/openrum` and `ghcr.io/open-rum/charts/openrum` packages public before telling readers that they can install anonymously.
 3. Configure the `public-release` GitHub Environment with required reviewers. The workflow names this environment, but GitHub will not require approval unless the repository configures protection rules.
 4. Protect `v*` tags against updates and deletion in repository rulesets; a published tag must keep naming the same commit.
-5. The documentation site is built by Netlify from `main` at `openrum.netlify.app` only when someone deploys it by hand, never by a release; see [Public site deploys](#public-site-deploys). The release workflow attaches the tagged documentation archive to the GitHub Release.
+5. The documentation site is built by Netlify from `main` at `openrum.dev` only when someone deploys it by hand, never by a release; see [Public site deploys](#public-site-deploys). The release workflow attaches the tagged documentation archive to the GitHub Release.
 6. If a tag ruleset restricts who can create `v*`, `browser-v*`, `sourcemap-v*` or `cli-v*` tags, allow the identity the releasing agent pushes with. Keep updates and deletion blocked.
 
 ## Release procedure
@@ -127,7 +127,7 @@ Leave out a group that has no entries, and leave out internal changes (tests, CI
    - Product: `release.yml` creates the pre-release with generated notes after the artifacts exist. Replace them: `gh release edit v0.4.0 --notes-file notes-v0.4.0.md`.
    - npm packages: the publish workflows do not create a GitHub Release. After the package is on npm, create it: `gh release create browser-v0.3.0 --verify-tag --title "@openrum/browser 0.3.0" --prerelease --notes-file notes-browser-v0.3.0.md`.
    - Check the result with `gh release view <tag>`.
-5. A release does not update `https://openrum.netlify.app`. If the owner wants the public site to show the new versions, they (or you, on their request) run the **Deploy public site** workflow manually (`gh workflow run deploy-site.yml --repo open-rum/openrum`) or trigger a deploy in Netlify, then check that the site prints the new versions.
+5. A release does not update `https://openrum.dev`. If the owner wants the public site to show the new versions, they (or you, on their request) run the **Deploy public site** workflow manually (`gh workflow run deploy-site.yml --repo open-rum/openrum`) or trigger a deploy in Netlify, then check that the site prints the new versions.
 
 Report the tags, the run links, the published image, Chart and npm versions, and the GitHub Release links to the owner.
 
@@ -182,7 +182,7 @@ The mutable Docker registry cache entry only stores intermediate build layers ac
 
 ## Public site deploys
 
-The public site (`openrum.netlify.app`) deploys only when someone triggers a deploy by hand, by default. No release deploys it, Product releases included. `scripts/site/netlify-ignore.sh` is the `build.ignore` command in `netlify.toml` and reads the Netlify environment variable `OPENRUM_SITE_DEPLOY_MODE`:
+The public site (`openrum.dev`) deploys only when someone triggers a deploy by hand, by default. No release deploys it, Product releases included. `scripts/site/netlify-ignore.sh` is the `build.ignore` command in `netlify.toml` and reads the Netlify environment variable `OPENRUM_SITE_DEPLOY_MODE`:
 
 | Mode | Behavior |
 | --- | --- |

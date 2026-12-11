@@ -22,7 +22,7 @@ appliesTo: Alpha
 | `OPENRUM_MCP_ENABLED` | 否 | `true` | 为 `true` 时，API 在 `/mcp` 提供远程 MCP 端点，AI 工具使用个人访问令牌访问。设为 `false` 可关闭该端点，此时已有令牌不再起作用。 |
 | `OPENRUM_MCP_RATE_LIMIT_PER_MINUTE` | 否 | `60` | 每个个人访问令牌每分钟允许的 `POST /mcp` 请求上限（`0`–`10000`）。设为 `0` 可关闭按令牌频率限流。 |
 | `OPENRUM_MCP_MAX_CONCURRENCY` | 否 | `4` | 每个个人访问令牌允许同时在途的 `POST /mcp` 最大并发请求数（`0`–`128`）。设为 `0` 可关闭按令牌并发限制。 |
-| `OPENRUM_DOCS_URL` | 否 | 空 | 控制台文档入口跳转的基础地址（例如 `https://openrum.netlify.app/docs` 或自建文档地址）。留空且 `OPENRUM_UPDATE_CHECK_ENABLED` 为 `true` 时，API 会自动拉取 OpenRUM GitHub 仓库配置的主页地址并缓存。 |
+| `OPENRUM_DOCS_URL` | 否 | 空 | 控制台文档入口跳转的基础地址（例如 `https://openrum.dev/docs` 或自建文档地址）。留空且 `OPENRUM_UPDATE_CHECK_ENABLED` 为 `true` 时，API 会自动拉取 OpenRUM GitHub 仓库配置的主页地址并缓存。 |
 | `OPENRUM_AUTO_MIGRATE` | 否 | `false` | 为 `true` 时，`openrum-server`（单机模式统一应用容器）或 `api` 会在提供 HTTP 服务前在共享 PostgreSQL 咨询锁内自动执行幂等的 PostgreSQL 与 ClickHouse 迁移（失败则非零退出）。单机生产 Docker Compose 默认开启，实现单命令升级；Kubernetes 部署应保持 `false`，继续由 Helm pre-install/pre-upgrade Job 执行迁移。 |
 | `OPENRUM_PUBLIC_DIR` | 否 | `/app/public` | 单应用进程 `/app/openrum-server` 托管的控制台静态资源目录。 |
 

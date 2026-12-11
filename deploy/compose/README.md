@@ -2,8 +2,8 @@
 
 For production deployments, do **not** use `docker-compose.yml`. Use either:
 
-- [Kubernetes / Helm (recommended)](https://openrum.netlify.app/docs/getting-started/production-deployment/)
-- [Single-host Docker production](https://openrum.netlify.app/docs/self-hosting/docker-production/) (`production.compose.yml`, see also [configuration](https://openrum.netlify.app/docs/self-hosting/docker-configuration/) and [operations](https://openrum.netlify.app/docs/self-hosting/docker-operations/))
+- [Kubernetes / Helm (recommended)](https://openrum.dev/docs/getting-started/production-deployment/)
+- [Single-host Docker production](https://openrum.dev/docs/self-hosting/docker-production/) (`production.compose.yml`, see also [configuration](https://openrum.dev/docs/self-hosting/docker-configuration/) and [operations](https://openrum.dev/docs/self-hosting/docker-operations/))
 
 ## Quick local start
 
@@ -24,4 +24,4 @@ Stop containers without deleting data:
 docker compose --env-file deploy/compose/.env.example -f deploy/compose/docker-compose.yml down
 ```
 
-For source development (`pnpm openrum dev`), Vite hot reload, and troubleshooting, see [Local development](https://openrum.netlify.app/docs/getting-started/local-development/) and [Troubleshooting](https://openrum.netlify.app/docs/self-hosting/troubleshooting/).
+For source development (`pnpm openrum dev`), Vite hot reload, and troubleshooting, see [Local development](https://openrum.dev/docs/getting-started/local-development/) and [Troubleshooting](https://openrum.dev/docs/self-hosting/troubleshooting/).

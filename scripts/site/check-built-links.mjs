@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const dist = join(root, "apps/site/dist");
-const site = new URL(process.env.PUBLIC_SITE_URL || "https://openrum.netlify.app");
+const site = new URL(process.env.PUBLIC_SITE_URL || "https://openrum.dev");
 const pages = [];
 
 async function walk(directory) {
