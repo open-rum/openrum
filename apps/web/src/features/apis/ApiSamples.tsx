@@ -30,6 +30,7 @@ import {
 import { SampleExtras } from "./SampleExtras";
 import { useMockData } from "@/components/dev/mockData";
 import { mockAPISamples } from "./mockApis";
+import { writeClipboardText } from "@/lib/clipboard";
 
 /** Waits for typing to pause, so a user ID is searched once rather than once per keystroke. */
 function useSettled(value: string, delay = 300) {
@@ -315,7 +316,7 @@ function Copyable({ value, label }: { value: string | undefined; label: string }
         aria-label={label}
         onClick={async () => {
           try {
-            await navigator.clipboard.writeText(value);
+            await writeClipboardText(value);
             toast.success("已复制");
           } catch {
             toast.error("复制失败，请手动选择文本");

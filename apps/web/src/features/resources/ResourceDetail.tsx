@@ -46,6 +46,7 @@ import { sampleFigures } from "./sampleFigures";
 import { resourceDetailPlot, type ResourceTrendRange } from "./plotData";
 import { ResourceTypeBadge } from "./ResourceTypeIcon";
 import { cacheLevel, countryBars, durationLevel, failureLevel } from "./resourceLevels";
+import { writeClipboardText } from "@/lib/clipboard";
 
 const sampleKinds: { value: ResourceSampleKind; label: string }[] = [
   { value: "failed", label: "加载失败" },
@@ -128,7 +129,7 @@ export function ResourceDetail({
                 className="btn btn-ghost btn-xs btn-square"
                 aria-label="复制完整资源地址"
                 onClick={() =>
-                  void navigator.clipboard?.writeText(resource.url).then(
+                  void writeClipboardText(resource.url).then(
                     () => toast.success("已复制资源地址"),
                     () => toast.error("复制失败"),
                   )

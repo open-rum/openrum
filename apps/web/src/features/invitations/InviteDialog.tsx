@@ -32,6 +32,7 @@ import {
 import type { Organization } from "@/lib/api/projects";
 import { HTTPError, sessionQueryOptions } from "@/lib/auth/session";
 import { roleLabels } from "@/features/settings/roleLabels";
+import { writeClipboardText } from "@/lib/clipboard";
 
 const roles: InvitationRole[] = ["member", "viewer", "admin"];
 
@@ -79,7 +80,7 @@ export function InviteDialog({
 
   async function copy(text: string) {
     try {
-      await navigator.clipboard.writeText(text);
+      await writeClipboardText(text);
       toast.success("已复制");
     } catch {
       toast.error("复制失败，请手动选择链接");

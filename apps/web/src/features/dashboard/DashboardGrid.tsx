@@ -31,6 +31,7 @@ import {
 import { DaisyDropdown } from "@/components/daisy/DaisyDropdown";
 import { catalogFilterLabels } from "./catalogRules";
 import { cn } from "@/lib/utils";
+import { randomUUID } from "@/lib/uuid";
 import type { OverviewFilters } from "@/lib/filters/schema";
 import {
   MAX_WIDGETS,
@@ -224,7 +225,7 @@ export function DashboardGrid({
                                         ...widgets.slice(0, at),
                                         {
                                           ...copy,
-                                          id: crypto.randomUUID(),
+                                          id: randomUUID(),
                                           title: `${recordTitle(record)} 副本`.slice(0, 80),
                                         },
                                         ...widgets.slice(at),

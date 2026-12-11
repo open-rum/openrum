@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { randomUUID } from "@/lib/uuid";
 
 export const MAX_WIDGETS = 24;
 /** A tabbed card holds two or three modules. */
@@ -299,7 +300,7 @@ export function createWidget(
     "metric-table": "页面概况",
   };
   return widgetSchema.parse({
-    id: crypto.randomUUID(),
+    id: randomUUID(),
     type,
     version: 1,
     title: titles[type],
@@ -337,7 +338,7 @@ export function createCatalogWidget(
 ): Widget {
   const table = type === "ranked-table" || type === "metric-table";
   return widgetSchema.parse({
-    id: crypto.randomUUID(),
+    id: randomUUID(),
     type,
     version: 2,
     title: table ? (type === "ranked-table" ? "Top 页面" : "页面概况") : "指标",

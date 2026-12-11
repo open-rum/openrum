@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { metricCatalogSchema } from "@/lib/api/metricsQuery";
+import { randomUUID } from "@/lib/uuid";
 import golden from "../../../../../internal/catalog/testdata/catalog.golden.json";
 import { validateCatalogWidget } from "./catalogRules";
 import {
@@ -16,7 +17,7 @@ import { MAX_WIDGETS, widgetSchema } from "./model";
 
 const catalog = metricCatalogSchema.parse(golden);
 const summary = (name: string) => ({
-  id: crypto.randomUUID(),
+  id: randomUUID(),
   name,
   position: 0,
   revision: 1,

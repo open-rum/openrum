@@ -19,6 +19,8 @@ import { recordProductEvent } from "@/lib/telemetry/productEvents";
 import { SliderField } from "@/components/ui/slider-field";
 import { ProjectPlatformSelector } from "./ProjectPlatformSelector";
 import { validateProjectOrigins } from "./projectOrigins";
+import { toast } from "sonner";
+import { writeClipboardText } from "@/lib/clipboard";
 
 const DEFAULT_ALLOWED_ORIGINS = "http://localhost:4173";
 
@@ -89,8 +91,12 @@ export function ProjectCreatePage() {
           project={createdProject}
           copied={copied}
           onCopy={async () => {
-            await navigator.clipboard.writeText(createdProject.dsn ?? "");
-            setCopied(true);
+            try {
+              await writeClipboardText(createdProject.dsn ?? "");
+              setCopied(true);
+            } catch {
+              toast.error("复制失败，请手动复制 DSN");
+            }
           }}
           onDismiss={() => setCreatedProject(null)}
         />

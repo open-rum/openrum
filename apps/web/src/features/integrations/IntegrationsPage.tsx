@@ -33,6 +33,8 @@ import {
   type ChannelSummary,
   type IntegrationState,
 } from "./integrations";
+import { toast } from "sonner";
+import { writeClipboardText } from "@/lib/clipboard";
 
 const stateBadges: Record<
   IntegrationState,
@@ -138,10 +140,13 @@ function useCopy() {
   return {
     copied,
     copy: (key: string, value: string) => {
-      void navigator.clipboard.writeText(value).then(() => {
-        setCopied(key);
-        window.setTimeout(() => setCopied((current) => (current === key ? null : current)), 1800);
-      });
+      void writeClipboardText(value).then(
+        () => {
+          setCopied(key);
+          window.setTimeout(() => setCopied((current) => (current === key ? null : current)), 1800);
+        },
+        () => toast.error("复制失败，请手动复制"),
+      );
     },
   };
 }

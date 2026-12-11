@@ -44,6 +44,7 @@ import {
 import { listOrganizations, listProjects } from "@/lib/api/projects";
 import { claudeCodeMCPCommand } from "@/features/integrations/integrations";
 import { useCurrentOrganization } from "@/lib/projects/currentOrganization";
+import { writeClipboardText } from "@/lib/clipboard";
 
 const queryKey = ["access-tokens"];
 
@@ -319,7 +320,10 @@ function CreateAccessTokenDialog({
                 type="button"
                 variant="outline"
                 onClick={() => {
-                  void navigator.clipboard.writeText(secret).then(() => setCopied(true));
+                  void writeClipboardText(secret).then(
+                    () => setCopied(true),
+                    () => toast.error("复制失败，请手动选择令牌"),
+                  );
                 }}
               >
                 {copied ? <CheckIcon /> : <CopyIcon />}

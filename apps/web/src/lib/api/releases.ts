@@ -2,6 +2,7 @@ import { z } from "zod";
 import { HTTPError, csrfHeaders } from "@/lib/auth/session";
 import { requestJSON, requestJSONWithStatus, requestNoContent } from "./client";
 import { mappedStackSchema } from "./issues";
+import { sha256HexBytes } from "@/lib/sha256";
 
 const isoTime = z.iso.datetime({ offset: true });
 
@@ -200,8 +201,7 @@ export function uploadArtifactPart(
 }
 
 export async function sha256Hex(file: Blob) {
-  const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
-  return [...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, "0")).join("");
+  return sha256HexBytes(await file.arrayBuffer());
 }
 
 export function deleteArtifact(projectId: string, releaseId: string, artifactId: string) {

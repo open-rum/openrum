@@ -72,6 +72,7 @@ import { SessionFilterComposer } from "./SessionFilterComposer";
 import { sessionDetailHrefFromList } from "./sessionNavigation";
 import { SessionSignals } from "./SessionSignals";
 import { rollingRangeEnd } from "@/lib/filters/timeRange";
+import { writeClipboardText } from "@/lib/clipboard";
 
 export function SessionsPage() {
   const { projectId } = useParams({ strict: false }) as { projectId?: string };
@@ -493,9 +494,10 @@ function SessionTable({
                         title="复制会话 ID"
                         onClick={(event) => {
                           event.stopPropagation();
-                          void navigator.clipboard
-                            ?.writeText(session.sessionId)
-                            .then(() => toast.success("已复制会话 ID"));
+                          void writeClipboardText(session.sessionId).then(
+                            () => toast.success("已复制会话 ID"),
+                            () => toast.error("复制失败，请手动复制"),
+                          );
                         }}
                       >
                         <CopyIcon aria-hidden="true" className="size-3.5" />

@@ -35,6 +35,7 @@ import { docsUrl } from "@/lib/docs";
 import { upgradeCommand, type UpgradeCommand } from "@/lib/upgradeCommand";
 import { cn } from "@/lib/utils";
 import { AdminPageLayout } from "./AdminPageLayout";
+import { writeClipboardText } from "@/lib/clipboard";
 
 const dependencyIcons: Record<string, typeof DatabaseIcon> = {
   api: ServerCogIcon,
@@ -253,7 +254,7 @@ function UpgradeCommandBlock({ command }: { command: UpgradeCommand | null }) {
 
   async function copyCommand(text: string) {
     try {
-      await navigator.clipboard.writeText(text);
+      await writeClipboardText(text);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
