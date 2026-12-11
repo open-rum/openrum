@@ -7,3 +7,6 @@ work/
 pnpm-lock.yaml
 internal/event/model_gen.go
 internal/event/schema_gen.go
+
+# Liquid Glass UI, vendored verbatim from its shadcn registry (see the files' headers).
+apps/site/src/components/liquid-glass/
