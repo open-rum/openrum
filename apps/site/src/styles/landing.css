@@ -408,6 +408,90 @@ html[data-landing-palette] body {
   background: color-mix(in srgb, var(--lp-fg) 88%, var(--lp-bg));
   transform: translateY(0) scale(0.98);
 }
+/* Landing calls to action in Liquid Glass (HeroGlassCta, GlassButton size "lg"): the hero's
+   "Get started" (white tinted glass) and "Star" (clear glass), and the closing band's links,
+   which keep their colour roles (accent tinted glass, then clear glass). Phones and reduced
+   motion keep the OpenRUM buttons above; only where the glass hydrates do the links take its
+   box and look, in CSS until the glass draws, so nothing flashes or shifts when it does. Once
+   it draws, the host gets `data-glass-ready` and the glass's own CSS clears these fills,
+   borders and shadows. */
+@media (min-width: 641px) and (prefers-reduced-motion: no-preference) {
+  .lp .lp-actions .lp-glass-cta {
+    position: relative;
+    isolation: isolate;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 48px;
+    min-width: 0;
+    padding: 0 24px;
+    border-radius: 999px;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: normal;
+    white-space: nowrap;
+    transition: transform 180ms var(--lp-ease);
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* The hero's pair stands larger than "lg", in proportion to its headline. The glass measures
+     its host, so its pill, rim and shading follow this box. */
+  .lp .lp-hero .lp-actions {
+    gap: 14px;
+  }
+  .lp .lp-hero .lp-actions .lp-glass-cta {
+    gap: 10px;
+    height: 54px;
+    padding: 0 30px;
+    font-size: 16px;
+    letter-spacing: -0.01em;
+  }
+  /* The glass swells and stretches under the pointer itself. */
+  .lp .lp-actions .lp-glass-cta:hover,
+  .lp .lp-actions .lp-glass-cta:focus-visible,
+  .lp .lp-actions .lp-glass-cta[data-glass-ready]:active {
+    transform: none;
+  }
+  .lp .lp-actions .lp-glass-cta svg {
+    flex-shrink: 0;
+    width: 18px;
+    height: 18px;
+  }
+  /* GlassButton's docs recipes, before the glass draws: white tinted glass (`border
+     border-black/15 bg-white text-neutral-900`), tinted glass in the palette's action colour,
+     and clear glass on a dark page. Borders stay (transparent) under the glass, so the box never
+     changes when it draws. Tinted glass refuses a host with a background image: plain fills. */
+  .lp .lp-actions .lp-glass-cta-white,
+  .lp .lp-actions .lp-glass-cta-white:hover {
+    color: #171717;
+    border: 1px solid rgb(0 0 0 / 0.15);
+    background: #ffffff;
+    box-shadow: none;
+  }
+  .lp .lp-actions .lp-glass-cta-accent,
+  .lp .lp-actions .lp-glass-cta-accent:hover {
+    color: var(--lp-on-action);
+    background: var(--lp-action);
+    box-shadow: none;
+  }
+  .lp .lp-actions .lp-glass-cta-clear,
+  .lp .lp-actions .lp-glass-cta-clear:hover {
+    color: #ffffff;
+    border: 1px solid rgb(255 255 255 / 0.15);
+    background: rgb(255 255 255 / 0.1);
+    box-shadow:
+      0 1px 3px 0 rgb(0 0 0 / 0.1),
+      0 1px 2px -1px rgb(0 0 0 / 0.1);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+  }
+  /* The hero's Star has no CSS border at all, before or after the glass draws (the same box
+     both ways); the rim it shows once drawn is the glass's own shading. */
+  .lp .lp-hero .lp-actions .lp-glass-cta-clear,
+  .lp .lp-hero .lp-actions .lp-glass-cta-clear:hover {
+    border: 0;
+  }
+}
 .lp-hero-shot {
   position: relative;
   z-index: 1;
@@ -4462,14 +4546,18 @@ html[data-landing-palette] body {
   .lp-actions .lp-button {
     width: 100%;
   }
-  /* The hero's single call to action keeps its own width instead of spanning the screen. */
+  /* The hero's two calls to action stay side by side, each at its own width. */
   .lp-hero .lp-actions {
-    align-items: center;
+    flex-direction: row;
+    justify-content: center;
+    align-self: auto;
     margin-top: 40px;
   }
-  .lp-hero .lp-actions .lp-hero-cta {
+  .lp-hero .lp-actions .lp-button {
     width: auto;
     height: 46px;
+  }
+  .lp-hero .lp-actions .lp-hero-cta {
     min-width: 156px;
     padding: 0 22px 0 26px;
     gap: 8px;

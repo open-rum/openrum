@@ -1,6 +1,6 @@
 ---
 import { readFileSync } from "node:fs";
-import { ArrowRight, ArrowUpRight, Github, Languages, Plus } from "lucide-astro";
+import { ArrowRight, ArrowUpRight, Languages, Plus } from "lucide-astro";
 import BrandMark from "../BrandMark.astro";
 import BrandWordmark from "../BrandWordmark.astro";
 import GitHubMark from "../GitHubMark.astro";
@@ -10,6 +10,7 @@ import BenchmarkSection from "./BenchmarkSection.astro";
 import FeatureBento from "./FeatureBento.astro";
 import McpSection from "./McpSection.astro";
 import GlitchBackground from "./GlitchBackground";
+import HeroGlassCta from "./HeroGlassCta";
 import KafkaIcon from "../../assets/tech/apachekafka.svg";
 import ClickHouseIcon from "../../assets/tech/clickhouse.svg";
 import GoIcon from "../../assets/tech/go.svg";
@@ -70,6 +71,7 @@ const copy = zh
       announce: "现已可用",
       heroTitle: ["看清每一次", "真实访问"],
       heroLead: "高性能、开源、可自托管的前端监控平台。",
+      starAria: "在 GitHub 上为 OpenRUM 点 Star",
       heroCarousel: {
         ariaLabel: "OpenRUM 控制台产品截图展示",
         slides: [
@@ -156,6 +158,7 @@ const copy = zh
       announce: "is now available",
       heroTitle: ["See every ", "real visit."],
       heroLead: "High-performance, open-source, self-hosted frontend monitoring.",
+      starAria: "Star OpenRUM on GitHub",
       heroCarousel: {
         ariaLabel: "OpenRUM Console product screenshots",
         slides: [
@@ -366,10 +369,24 @@ const footerLegal: [string, string][] = [
           </h1>
           <p class="lp-lead lp-rise lp-rise-2">{copy.heroLead}</p>
           <div class="lp-actions lp-rise lp-rise-3">
-            <a class="lp-button lp-button-primary lp-hero-cta" href={quickstart}>
-              <span>{copy.nav.start}</span>
-              <ArrowRight size={17} stroke-width={2.2} aria-hidden="true" />
-            </a>
+            <HeroGlassCta
+              href={quickstart}
+              label={copy.nav.start}
+              variant="white"
+              icon="arrow"
+              buttonClass="lp-button lp-button-primary lp-hero-cta"
+              client:media="(min-width: 641px) and (prefers-reduced-motion: no-preference)"
+            />
+            <HeroGlassCta
+              href={repository}
+              label="Star"
+              ariaLabel={copy.starAria}
+              variant="clear"
+              icon="star"
+              buttonClass="lp-button lp-button-ghost"
+              external
+              client:media="(min-width: 641px) and (prefers-reduced-motion: no-preference)"
+            />
           </div>
           <ul class="lp-stack lp-rise lp-rise-3" aria-label={copy.stackAria}>
             {
@@ -504,12 +521,24 @@ const footerLegal: [string, string][] = [
           <h2 id="lp-make-title" class="lp-title" lang="en">{copy.makeTitle}</h2>
           <p class="lp-sub">{copy.makeLead}</p>
           <div class="lp-actions">
-            <a class="lp-button lp-button-primary" href={repository}
-              ><Github size={18} aria-hidden="true" />{copy.makeGithub}</a
-            >
-            <a class="lp-button lp-button-ghost" href={feedback}
-              >{copy.makeFeedback}<ArrowRight size={16} aria-hidden="true" /></a
-            >
+            <HeroGlassCta
+              href={repository}
+              label={copy.makeGithub}
+              variant="accent"
+              icon="github"
+              load="visible"
+              buttonClass="lp-button lp-button-primary"
+              client:media="(min-width: 641px) and (prefers-reduced-motion: no-preference)"
+            />
+            <HeroGlassCta
+              href={feedback}
+              label={copy.makeFeedback}
+              variant="clear"
+              icon="arrow"
+              load="visible"
+              buttonClass="lp-button lp-button-ghost"
+              client:media="(min-width: 641px) and (prefers-reduced-motion: no-preference)"
+            />
           </div>
         </div>
       </section>

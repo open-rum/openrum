@@ -95,6 +95,8 @@ export default defineConfig({
         Header: "./src/components/docs/DocsHeader.astro",
         Sidebar: "./src/components/docs/DocsSidebar.astro",
         PageTitle: "./src/components/docs/DocsPageTitle.astro",
+        ThemeProvider: "./src/components/docs/DocsThemeProvider.astro",
+        ThemeSelect: "./src/components/docs/DocsThemeToggle.astro",
       },
       // Starlight appends the entry's own path, which already starts at
       // src/content/docs/. Repeating it here produced a 404 on every edit link.

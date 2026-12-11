@@ -1,0 +1,18 @@
+<script is:inline>
+  (() => {
+    let preference;
+    try {
+      preference = localStorage.getItem("starlight-theme");
+    } catch {
+      // Storage may be disabled. Start with the system theme.
+    }
+    const explicit = preference === "light" || preference === "dark";
+    const { dataset } = document.documentElement;
+    dataset.docsThemePreference = explicit ? preference : "auto";
+    dataset.theme = explicit
+      ? preference
+      : matchMedia("(prefers-color-scheme: light)").matches
+        ? "light"
+        : "dark";
+  })();
+</script>

@@ -24,6 +24,8 @@
     "@openrum/design-tokens": "workspace:*",
     "@openrum/ui": "workspace:*",
     "@tailwindcss/vite": "^4.3.3",
+    "@ui-sdk/core": "0.1.0-beta.13",
+    "@ui-sdk/react": "0.1.0-beta.13",
     "astro": "^7.3.1",
     "gsap": "^3.15.0",
     "lucide-astro": "^0.556.0",
