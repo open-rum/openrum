@@ -1,4 +1,5 @@
 import { arrayMove } from "@dnd-kit/sortable";
+import { randomUUID } from "@/lib/uuid";
 import { MAX_GROUP_TABS, readWidget, type StoredWidget, type WidgetSize } from "./model";
 
 /**
@@ -77,7 +78,7 @@ export function mergeBlocks(widgets: StoredWidget[], sourceKey: string, targetKe
   const target = blocks.find((block) => block.key === targetKey);
   if (!source || !target || source === target) return widgets;
   if (source.records.length + target.records.length > MAX_GROUP_TABS) return widgets;
-  const groupId = target.groupId ?? `group-${crypto.randomUUID().slice(0, 8)}`;
+  const groupId = target.groupId ?? `group-${randomUUID().slice(0, 8)}`;
   const size = target.records[0].size as WidgetSize;
   const merged: ModuleBlock = {
     key: target.key,

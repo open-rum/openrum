@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { AdminPageLayout } from "./AdminPageLayout";
 import { ReauthenticationDialog } from "./ReauthenticationDialog";
 import { RegistrationPolicyCard } from "./RegistrationPolicyCard";
+import { writeClipboardText } from "@/lib/clipboard";
 
 type Draft = {
   id: string;
@@ -625,7 +626,7 @@ function CallbackField({ url, canCopy }: { url: string; canCopy: boolean }) {
           disabled={!canCopy}
           onClick={async () => {
             try {
-              await navigator.clipboard.writeText(url);
+              await writeClipboardText(url);
               setMessage("已复制回调地址。");
             } catch {
               setMessage("无法访问剪贴板，请手动复制回调地址。");

@@ -13,6 +13,7 @@ import { sessionEventHref } from "@/lib/api/sessions";
 import { BehaviorTimeline } from "./BehaviorTimeline";
 import { attributePreview, sampleWindowLabel, shortID } from "./catalog";
 import { sessionTimelineRange } from "./timeline";
+import { writeClipboardText } from "@/lib/clipboard";
 
 /**
  * The event's recent raw samples: a list to scan on the left and everything known about the
@@ -124,7 +125,7 @@ function CopyButton({ value, label }: { value: string; label: string }) {
       onClick={async (click) => {
         click.stopPropagation();
         try {
-          await navigator.clipboard.writeText(value);
+          await writeClipboardText(value);
           toast.success("已复制");
         } catch {
           toast.error("复制失败，请手动选择文本");

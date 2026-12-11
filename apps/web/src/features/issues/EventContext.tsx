@@ -16,6 +16,7 @@ import { getSessionTimeline, type EventDetail, type SessionTimeline } from "@/li
 import { MOCK_DATA_AVAILABLE, useMockData } from "@/components/dev/mockData";
 import { formatRelativeOffset } from "./eventFacts";
 import { mockSessionTimeline } from "./mockIssues";
+import { writeClipboardText } from "@/lib/clipboard";
 
 /** The session around the error: 15 minutes before to 5 minutes after. */
 function timelineWindow(event: EventDetail) {
@@ -165,8 +166,7 @@ function apiStatusBadgeClass(status: number, failure?: string) {
 }
 
 function copyText(text: string, label: string) {
-  void navigator.clipboard
-    .writeText(text)
+  void writeClipboardText(text)
     .then(() => toast.success(`${label}已复制`))
     .catch(() => toast.error("复制失败，请手动复制"));
 }

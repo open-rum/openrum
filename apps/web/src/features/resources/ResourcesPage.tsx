@@ -68,6 +68,7 @@ import { resourceLatencyPlot, resourceLoadsPlot, type ResourceTrendRange } from 
 import { ResourceTypeBadge, ResourceTypeIcon } from "./ResourceTypeIcon";
 import { cacheLevel, durationLevel, failureLevel } from "./resourceLevels";
 import { ResourceDetail } from "./ResourceDetail";
+import { writeClipboardText } from "@/lib/clipboard";
 
 export function ResourcesPage() {
   const { projectId } = useParams({ strict: false }) as { projectId?: string };
@@ -641,7 +642,7 @@ function ResourceURL({
           aria-label="复制资源地址"
           onClick={(event) => {
             event.stopPropagation();
-            void navigator.clipboard?.writeText(url).then(
+            void writeClipboardText(url).then(
               () => toast.success("已复制资源地址"),
               () => toast.error("复制失败"),
             );

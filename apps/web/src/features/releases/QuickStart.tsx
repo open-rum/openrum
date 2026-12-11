@@ -6,6 +6,7 @@ import { CodeMockup } from "@/components/ui/code-mockup";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { docsUrl } from "@/lib/docs";
 import { cliQuickStartSnippet, quickStartSnippet } from "./releaseLinks";
+import { writeClipboardText } from "@/lib/clipboard";
 
 export function QuickStart({ projectId }: { projectId: string }) {
   const [mode, setMode] = useState<"vite" | "cli">("vite");
@@ -17,7 +18,7 @@ export function QuickStart({ projectId }: { projectId: string }) {
 
   async function copySnippet() {
     try {
-      await navigator.clipboard.writeText(activeCode);
+      await writeClipboardText(activeCode);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
     } catch {

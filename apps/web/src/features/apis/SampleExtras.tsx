@@ -6,6 +6,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { apiCaptureHref, HEADER_RETENTION_DAYS } from "@/lib/api/apiCapture";
 import type { APISample } from "@/lib/api/apis";
 import { bodyView } from "./sampleFormat";
+import { writeClipboardText } from "@/lib/clipboard";
 
 type Direction = "request" | "response";
 type ExtraTab = Direction | "attributes";
@@ -163,7 +164,7 @@ function BodyBlock({ title, body }: { title: string; body: string | undefined })
             aria-label={`复制${title}`}
             onClick={async () => {
               try {
-                await navigator.clipboard.writeText(body);
+                await writeClipboardText(body);
                 toast.success("已复制");
               } catch {
                 toast.error("复制失败，请手动选择文本");

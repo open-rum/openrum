@@ -76,6 +76,7 @@ import {
   updateSessionDetailSearch,
 } from "./sessionNavigation";
 import { repeatLabel } from "@/features/issues/eventFacts";
+import { writeClipboardText } from "@/lib/clipboard";
 
 const visibleKinds = [
   "page",
@@ -1723,6 +1724,10 @@ function formatDuration(seconds: number) {
 }
 
 async function copyText(value: string, message: string) {
-  await navigator.clipboard.writeText(value);
-  toast.success(message);
+  try {
+    await writeClipboardText(value);
+    toast.success(message);
+  } catch {
+    toast.error("复制失败，请手动复制");
+  }
 }

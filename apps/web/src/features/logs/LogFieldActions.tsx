@@ -13,6 +13,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { writeClipboardText } from "@/lib/clipboard";
 
 export type LogFieldCallbacks = {
   onFilter: (key: string, value: string, exclude?: boolean) => void;
@@ -73,7 +74,7 @@ export function LogFieldActions({
         <DropdownMenuItem
           onSelect={async () => {
             try {
-              await navigator.clipboard.writeText(value);
+              await writeClipboardText(value);
               toast.success("已复制");
             } catch {
               toast.error("复制失败，请检查剪贴板权限。");

@@ -5,6 +5,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { SDKPlatform } from "@/lib/api/projects";
 import { SnippetCode } from "./SnippetCode";
 import { cdnSnippet, integrationSnippet, type CDNLoadMode } from "./sdkSnippets";
+import { toast } from "sonner";
+import { writeClipboardText } from "@/lib/clipboard";
 
 type InstallSnippetProps = {
   dsn: string | null;
@@ -42,9 +44,13 @@ export function InstallSnippet({ dsn, environment, platform }: InstallSnippetPro
   );
 
   async function copy(method: InstallMethod, snippet: string) {
-    await navigator.clipboard.writeText(snippet);
-    setCopied(method);
-    window.setTimeout(() => setCopied(null), 1800);
+    try {
+      await writeClipboardText(snippet);
+      setCopied(method);
+      window.setTimeout(() => setCopied(null), 1800);
+    } catch {
+      toast.error("复制失败，请手动复制");
+    }
   }
 
   return (

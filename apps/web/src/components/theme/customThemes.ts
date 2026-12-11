@@ -1,3 +1,4 @@
+import { randomUUID } from "@/lib/uuid";
 import { TAILWIND_PALETTE, type TailwindShade } from "./tailwindPalette";
 
 // Custom themes: random daisyUI themes a person adds from the theme menu. They follow the
@@ -163,7 +164,7 @@ export function createCustomTheme(
   themes: CustomTheme[],
   random: Random = Math.random,
 ): CustomTheme {
-  const id = `${ID_PREFIX}${crypto.randomUUID().slice(0, 8)}` as CustomThemeId;
+  const id = `${ID_PREFIX}${randomUUID().slice(0, 8)}` as CustomThemeId;
   return { id, name: nextCustomThemeName(themes), ...randomThemeVars(random) };
 }
 

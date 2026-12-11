@@ -14,6 +14,7 @@ import type { EventDetail } from "@/lib/api/issues";
 import { displayFrames, type OriginalPosition } from "./displayFrames";
 import { tokenizeCodeLine } from "./highlightCode";
 import { SourceMapGuidance } from "./SourceMapGuidance";
+import { writeClipboardText } from "@/lib/clipboard";
 
 export function StackTrace({ event }: { event: EventDetail }) {
   const mapped = event.mappedStack;
@@ -51,7 +52,7 @@ export function StackTrace({ event }: { event: EventDetail }) {
       .join("\n");
     const payload = rawText || (formattedFrames ? `${headline}\n${formattedFrames}` : headline);
     try {
-      await navigator.clipboard.writeText(payload);
+      await writeClipboardText(payload);
       setCopied(true);
       toast.success("堆栈已复制");
       window.setTimeout(() => setCopied(false), 1800);

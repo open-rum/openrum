@@ -102,6 +102,7 @@ import {
   type MockIssueOverride,
 } from "./mockIssues";
 import "./issues.css";
+import { writeClipboardText } from "@/lib/clipboard";
 
 export function IssueDetailPage() {
   const { projectId, fingerprint } = useParams({ strict: false }) as {
@@ -430,7 +431,7 @@ function IssueInvestigation({
   const assignee = members.data?.members.find((member) => member.userId === issue.assigneeUserId);
   const copy = async (text: string, success: string) => {
     try {
-      await navigator.clipboard.writeText(text);
+      await writeClipboardText(text);
       toast.success(success);
     } catch {
       toast.error("复制失败，请手动复制");

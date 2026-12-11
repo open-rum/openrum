@@ -5,6 +5,8 @@ import { ArrowClockwise, Check, Copy, Key, Plus, Trash } from "@phosphor-icons/r
 import { Button } from "@/components/ui/button";
 import { apiFetch, csrfHeaders } from "@/lib/auth/session";
 import { SettingsShell } from "./SettingsShell";
+import { toast } from "sonner";
+import { writeClipboardText } from "@/lib/clipboard";
 
 type ProjectKey = {
   id: string;
@@ -104,8 +106,12 @@ export function ProjectKeys({ projectId }: ProjectKeysProps) {
 
   async function copyKey(key: ProjectKey) {
     if (!key.dsn) return;
-    await navigator.clipboard.writeText(key.dsn);
-    setCopiedKeyId(key.id);
+    try {
+      await writeClipboardText(key.dsn);
+      setCopiedKeyId(key.id);
+    } catch {
+      toast.error("复制失败，请手动复制 DSN");
+    }
   }
 
   return (

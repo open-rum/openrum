@@ -28,11 +28,11 @@ import { logDetailLink, logTime } from "./logNavigation";
 import { LogMessage } from "./LogMessage";
 import { LogFieldActions, type LogFieldCallbacks } from "./LogFieldActions";
 import { validLogAttribute } from "./logPresentation";
+import { writeClipboardText } from "@/lib/clipboard";
 
 async function copyText(value: string) {
   try {
-    if (!navigator.clipboard) throw new Error("unavailable");
-    await navigator.clipboard.writeText(value);
+    await writeClipboardText(value);
     toast.success("已复制");
   } catch {
     toast.error("复制失败，请检查剪贴板权限。");
