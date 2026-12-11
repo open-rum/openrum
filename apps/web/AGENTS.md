@@ -318,7 +318,11 @@ When implementing from a selected generated mock, treat that image as the source
   row opens the rule details. Status filters are a `join` of buttons with counts (全部,
   超阈值, 需处理, 已停用). The table can also group rules by metric domain or environment.
   The header and the first-run checklist open the same searchable 告警模板 gallery of 17
-  templates, one or more per metric and no threshold-only variants of the same rule.
+  templates, one or more per metric and no threshold-only variants of the same rule. The
+  gallery is a fixed-height right Sheet (880px) that lists every template once, flat, in
+  collapsible metric-domain groups, all expanded by default (user request, 2026-12-11: no
+  category tabs, no height jumps); recommended templates carry a 推荐 badge and 推荐基线（4）
+  opens 批量套用 with them selected, so they are never duplicated as a separate group.
   A single template prefills the editor; 批量套用 creates the selected templates with
   shared channels, keeping each template's environment unless one is chosen. The new-rule editor can apply a template in place.
   The overview counts only the newest 100

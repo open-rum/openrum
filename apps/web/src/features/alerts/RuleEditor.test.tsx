@@ -148,7 +148,6 @@ describe("rule editing workflow", () => {
     await user.click(screen.getByRole("checkbox", { name: "值班群" }));
     await user.click(screen.getByRole("button", { name: "套用模板" }));
     const gallery = await screen.findByRole("dialog", { name: "告警模板" });
-    await user.click(within(gallery).getByRole("tab", { name: "流量与活跃" }));
     await user.click(within(gallery).getByRole("button", { name: /页面访问量骤降/ }));
     expect((screen.getByLabelText("规则名称") as HTMLInputElement).value).toBe("页面访问量骤降");
     expect((screen.getByLabelText("比较方式") as HTMLSelectElement).value).toBe("lt");

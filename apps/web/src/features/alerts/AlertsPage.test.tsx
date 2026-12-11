@@ -214,7 +214,10 @@ describe("alerts workflow", () => {
     expect(within(gallery).getByText("已有同类规则")).toBeTruthy();
     const search = within(gallery).getByRole("searchbox");
     await user.type(search, "cls");
-    expect(within(gallery).getByText("搜索结果（1 条，全部分类）")).toBeTruthy();
+    expect(within(gallery).getByText("搜索结果（1 条）")).toBeTruthy();
+    // Groups without a match disappear and the matching group cannot be collapsed.
+    expect(within(gallery).queryByRole("button", { name: /错误与稳定性/ })).toBeNull();
+    expect(within(gallery).getByText("1 条匹配")).toBeTruthy();
     expect(within(gallery).getByRole("button", { name: /CLS 布局偏移/ })).toBeTruthy();
     expect(within(gallery).queryByRole("button", { name: /生产错误率飙升/ })).toBeNull();
     await user.clear(search);
@@ -305,7 +308,6 @@ describe("alerts workflow", () => {
     await user.click(await screen.findByRole("button", { name: "告警模板" }));
     const gallery = await screen.findByRole("dialog", { name: "告警模板" });
     await user.click(within(gallery).getByRole("button", { name: "批量套用" }));
-    await user.click(within(gallery).getByRole("tab", { name: "错误与稳定性" }));
     await user.click(within(gallery).getByRole("checkbox", { name: "生产错误率飙升" }));
     await user.click(within(gallery).getByRole("checkbox", { name: "灰度环境错误门禁" }));
     await user.click(within(gallery).getByRole("button", { name: "创建 2 条规则" }));
@@ -316,6 +318,35 @@ describe("alerts workflow", () => {
       ["生产错误率飙升", "production"],
       ["灰度环境错误门禁", "staging"],
     ]);
+    client.clear();
+  });
+
+  it("lists every template once in collapsible domain groups", async () => {
+    vi.mocked(getAlerts).mockResolvedValue({ rules: [rule], notifications: [], canManage: true });
+    const user = userEvent.setup();
+    const client = show();
+    await user.click(await screen.findByRole("button", { name: "告警模板" }));
+    const gallery = await screen.findByRole("dialog", { name: "告警模板" });
+    const cards = within(gallery)
+      .getAllByRole("button")
+      .filter((button) => button.classList.contains("card"));
+    expect(cards).toHaveLength(17);
+    expect(within(gallery).getAllByText("推荐")).toHaveLength(4);
+    const errors = within(gallery).getByRole("button", { name: /错误与稳定性/ });
+    expect(errors.getAttribute("aria-expanded")).toBe("true");
+    await user.click(errors);
+    expect(errors.getAttribute("aria-expanded")).toBe("false");
+    expect(within(gallery).queryByRole("button", { name: /生产错误率飙升/ })).toBeNull();
+    expect(within(gallery).getByRole("button", { name: /LCP 体验退化/ })).toBeTruthy();
+    await user.click(errors);
+    expect(within(gallery).getByRole("button", { name: /生产错误率飙升/ })).toBeTruthy();
+
+    await user.click(within(gallery).getByRole("button", { name: "推荐基线（4）" }));
+    expect(within(gallery).getByText("已选 4 条")).toBeTruthy();
+    expect(
+      (within(gallery).getByRole("checkbox", { name: "LCP 体验退化" }) as HTMLInputElement).checked,
+    ).toBe(true);
+    expect(within(gallery).queryByRole("button", { name: "推荐基线（4）" })).toBeNull();
     client.clear();
   });
 

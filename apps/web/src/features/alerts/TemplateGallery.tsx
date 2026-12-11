@@ -1,8 +1,10 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useMutation } from "@tanstack/react-query";
 import {
   ArrowRightIcon,
+  ChevronDownIcon,
   LayoutTemplateIcon,
+  ListChecksIcon,
   LoaderCircleIcon,
   SearchIcon,
   XIcon,
@@ -10,17 +12,18 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import type { AlertRule, NotificationChannel } from "@/lib/api/alerts";
 import { HTTPError } from "@/lib/auth/session";
 import { projectEnvironments } from "@/lib/projects/environments";
+import { cn } from "@/lib/utils";
 import {
   alertDomains,
   comparatorLabels,
@@ -37,7 +40,6 @@ import {
 } from "./alertRules";
 import { createAlertFromTemplate } from "./templateApplication";
 
-const categories = [{ id: "recommended", label: "推荐起步" }, ...alertDomains] as const;
 const templateEnvironment = "__template__";
 
 export default function TemplateGallery({
@@ -64,7 +66,7 @@ export default function TemplateGallery({
   onBatchSettled?: (created: AlertRule[]) => void;
 }) {
   const [templates] = useState(() => ruleTemplates(defaultEnvironment));
-  const [category, setCategory] = useState<string>("recommended");
+  const [collapsed, setCollapsed] = useState(new Set<string>());
   const [search, setSearch] = useState("");
   const [batchMode, setBatchMode] = useState(starterPack);
   const [environmentOverride, setEnvironmentOverride] = useState<string | null>(null);
@@ -86,16 +88,25 @@ export default function TemplateGallery({
   );
   const existingScopes = new Set(rules.map(ruleScopeKey));
   const needle = search.trim().toLocaleLowerCase();
-  const visible = templates.filter((template) => {
-    const definition = metricDefinitions[template.rule.metric];
-    if (needle) {
-      const domain = alertDomains.find((item) => item.id === definition.domain)?.label;
-      return `${template.rule.name} ${template.scene} ${template.description} ${definition.label} ${domain}`
-        .toLocaleLowerCase()
-        .includes(needle);
-    }
-    return category === "recommended" ? template.recommended : definition.domain === category;
-  });
+  const visible = needle
+    ? templates.filter((template) => {
+        const definition = metricDefinitions[template.rule.metric];
+        const domain = alertDomains.find((item) => item.id === definition.domain)?.label;
+        return `${template.rule.name} ${template.scene} ${template.description} ${definition.label} ${domain}`
+          .toLocaleLowerCase()
+          .includes(needle);
+      })
+    : templates;
+  // Every domain is laid out in one scrolling list; a search hides only the empty groups.
+  const groups = alertDomains
+    .map((domain) => ({
+      ...domain,
+      templates: visible.filter(
+        (template) => metricDefinitions[template.rule.metric].domain === domain.id,
+      ),
+    }))
+    .filter((group) => group.templates.length);
+  const recommendedIds = templates.filter((item) => item.recommended).map((item) => item.id);
 
   const batch = useMutation({
     mutationFn: async () => {
@@ -162,11 +173,80 @@ export default function TemplateGallery({
     });
   }
 
+  function selectRecommended() {
+    setSelected(
+      (current) =>
+        new Set([
+          ...current,
+          ...recommendedIds.filter(
+            (id) =>
+              !completed.has(id) &&
+              !failures.some((failure) => failure.id === id && !failure.retryable),
+          ),
+        ]),
+    );
+  }
+
+  function toggleGroup(id: string) {
+    setCollapsed((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function renderTemplate(template: RuleTemplate) {
+    const { id, rule } = template;
+    const similar = existingScopes.has(
+      ruleScopeKey(
+        batchMode ? { ...rule, environment: environmentOverride ?? rule.environment } : rule,
+      ),
+    );
+    const applied = completed.has(id);
+    const card = <TemplateCard template={template} similar={similar} applied={applied} />;
+    const cardClass = "card card-sm card-border bg-base-100 text-left transition-colors";
+    return batchMode ? (
+      <label
+        key={id}
+        className={`${cardClass} has-checked:border-primary has-checked:bg-primary/5`}
+      >
+        <div className="card-body flex-row items-start gap-3">
+          <input
+            type="checkbox"
+            className="checkbox checkbox-sm checkbox-primary mt-0.5"
+            aria-label={rule.name}
+            checked={selected.has(id) || applied}
+            disabled={batch.isPending || applied}
+            onChange={(event) => selectTemplate(id, event.target.checked)}
+          />
+          {card}
+        </div>
+      </label>
+    ) : (
+      <button
+        key={id}
+        type="button"
+        className={`${cardClass} group cursor-pointer hover:border-base-content/40 focus-visible:outline-2 focus-visible:outline-primary`}
+        onClick={() => {
+          closingForEditor.current = Boolean(onBatchSettled);
+          onSelect(template);
+        }}
+      >
+        <span className="card-body w-full flex-row items-start gap-3">
+          {card}
+          <ArrowRightIcon className="mt-0.5 size-4 shrink-0 text-base-content/70" aria-hidden />
+        </span>
+      </button>
+    );
+  }
+
   return (
-    <Dialog open onOpenChange={(open) => !open && !batch.isPending && onClose()}>
-      <DialogContent
+    <Sheet open onOpenChange={(open) => !open && !batch.isPending && onClose()}>
+      <SheetContent
+        style={{ width: "min(100vw, 880px)", maxWidth: "none" }}
         showCloseButton={false}
-        className="flex max-h-[min(90dvh,42rem)] min-h-[min(25rem,85dvh)] max-w-[calc(100%-1rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl"
+        className="gap-0"
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           if (closingForEditor.current) return;
@@ -174,36 +254,28 @@ export default function TemplateGallery({
           else focusFallback?.();
         }}
       >
-        <DialogHeader className="shrink-0 gap-1 px-4 pt-5 pr-14 sm:px-6 sm:pr-14">
-          <DialogTitle>告警模板</DialogTitle>
-          <DialogDescription>
-            {onBatchSettled
-              ? "选择一个模板编辑，或为多个模板统一配置环境和通知渠道。"
-              : "选择模板，将监控条件填入当前草稿。"}
-          </DialogDescription>
-        </DialogHeader>
-        <DialogClose asChild>
-          <Button
-            className="absolute top-4 right-4"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="关闭"
-            disabled={batch.isPending}
-          >
-            <XIcon />
-          </Button>
-        </DialogClose>
-
-        <Tabs
-          value={category}
-          onValueChange={(next) => {
-            setCategory(next);
-            setSearch("");
-          }}
-          className="min-h-0 flex-auto gap-0"
-        >
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-4 pt-4 sm:px-6">
-            <label className="input input-sm w-full sm:max-w-xs">
+        <SheetHeader className="shrink-0 gap-3 border-b border-base-300 px-4 pt-4 pb-3 sm:px-6">
+          <div className="pr-10">
+            <SheetTitle>告警模板</SheetTitle>
+            <SheetDescription>
+              {onBatchSettled
+                ? "选择一个模板编辑，或为多个模板统一配置环境和通知渠道。"
+                : "选择模板，将监控条件填入当前草稿。"}
+            </SheetDescription>
+          </div>
+          <SheetClose asChild>
+            <Button
+              className="absolute top-3 right-3"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="关闭"
+              disabled={batch.isPending}
+            >
+              <XIcon />
+            </Button>
+          </SheetClose>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="input input-sm w-full sm:w-auto sm:max-w-xs sm:flex-1">
               <SearchIcon size={16} aria-hidden />
               <input
                 type="search"
@@ -214,202 +286,168 @@ export default function TemplateGallery({
               />
             </label>
             {onBatchSettled ? (
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={batch.isPending}
-                onClick={() => setBatchMode(!batchMode)}
-              >
-                <LayoutTemplateIcon data-icon="inline-start" />
-                {batchMode ? "返回单条选择" : "批量套用"}
-              </Button>
+              <div className="ml-auto flex items-center gap-2">
+                {batchMode ? null : (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      setBatchMode(true);
+                      selectRecommended();
+                    }}
+                  >
+                    <ListChecksIcon data-icon="inline-start" />
+                    推荐基线（{recommendedIds.length}）
+                  </Button>
+                )}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={batch.isPending}
+                  onClick={() => setBatchMode(!batchMode)}
+                >
+                  <LayoutTemplateIcon data-icon="inline-start" />
+                  {batchMode ? "返回单条选择" : "批量套用"}
+                </Button>
+              </div>
             ) : null}
           </div>
-          <TabsList
-            variant="line"
-            aria-label="模板分类"
-            className="h-auto w-full shrink-0 flex-nowrap justify-start overflow-x-auto overflow-y-hidden px-4 py-1 sm:px-6"
+        </SheetHeader>
+        {batchMode ? (
+          <fieldset
+            disabled={batch.isPending}
+            aria-label="批量配置"
+            className="flex shrink-0 flex-col gap-3 border-b border-base-300 bg-base-200/60 px-4 py-3 text-sm sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6 sm:px-6"
           >
-            {categories.map((item) => (
-              <TabsTrigger key={item.id} value={item.id} className="shrink-0">
-                {item.label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-          {batchMode ? (
-            <fieldset
-              disabled={batch.isPending}
-              aria-label="批量配置"
-              className="flex shrink-0 flex-col gap-3 border-t border-base-300 bg-base-200/60 px-4 py-3 text-sm sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6 sm:px-6"
-            >
-              <label className="flex items-center gap-2">
-                <span className="shrink-0 text-base-content/70">环境</span>
-                <select
-                  className="select select-sm w-full sm:w-44"
-                  value={environmentOverride ?? templateEnvironment}
-                  onChange={(event) =>
-                    setEnvironmentOverride(
-                      event.target.value === templateEnvironment ? null : event.target.value,
-                    )
-                  }
-                >
-                  <option value={templateEnvironment}>保持模板默认环境</option>
-                  <option value="">统一为全部环境</option>
-                  {projectEnvironments.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      统一为{item.label}环境
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <div
-                className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2"
-                role="group"
-                aria-label="批量通知渠道"
+            <label className="flex items-center gap-2">
+              <span className="shrink-0 text-base-content/70">环境</span>
+              <select
+                className="select select-sm w-full sm:w-44"
+                value={environmentOverride ?? templateEnvironment}
+                onChange={(event) =>
+                  setEnvironmentOverride(
+                    event.target.value === templateEnvironment ? null : event.target.value,
+                  )
+                }
               >
-                <span className="shrink-0 text-base-content/70">通知渠道</span>
-                {enabledChannels.map((channel) => {
-                  const checked = activeChannelIds.includes(channel.id);
-                  return (
-                    <label key={channel.id} className="flex min-w-0 items-center gap-2">
-                      <input
-                        type="checkbox"
-                        className="checkbox checkbox-sm"
-                        checked={checked}
-                        disabled={!checked && activeChannelIds.length >= maxRuleChannels}
-                        onChange={() =>
-                          setChannelIds(
-                            checked
-                              ? activeChannelIds.filter((id) => id !== channel.id)
-                              : [...activeChannelIds, channel.id],
-                          )
-                        }
-                      />
-                      <span className="min-w-0 break-words">{channel.name}</span>
-                    </label>
-                  );
-                })}
-                {activeChannelIds.length === maxRuleChannels ? (
-                  <span className="text-xs text-base-content/70">每条规则最多选择 10 个渠道。</span>
-                ) : null}
-                {!activeChannelIds.length ? (
-                  <span className="text-xs text-base-content/70">{noChannelReminder}</span>
-                ) : null}
-              </div>
-            </fieldset>
-          ) : null}
-          <TabsContent
-            value={category}
-            className="min-h-0 overflow-y-auto border-t border-base-300 bg-base-200/50 p-4 sm:p-6"
-          >
-            {needle ? (
-              <p role="status" className="mb-3 text-sm font-medium">
-                搜索结果（{visible.length} 条，全部分类）
-              </p>
-            ) : null}
-            <div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                {visible.map((template) => {
-                  const { id, rule } = template;
-                  const similar = existingScopes.has(
-                    ruleScopeKey(
-                      batchMode
-                        ? { ...rule, environment: environmentOverride ?? rule.environment }
-                        : rule,
-                    ),
-                  );
-                  const applied = completed.has(id);
-                  const card = (
-                    <TemplateCard template={template} similar={similar} applied={applied} />
-                  );
-                  const cardClass =
-                    "card card-sm card-border bg-base-100 text-left transition-colors";
-                  return batchMode ? (
-                    <label
-                      key={id}
-                      className={`${cardClass} has-checked:border-primary has-checked:bg-primary/5`}
-                    >
-                      <div className="card-body flex-row items-start gap-3">
-                        <input
-                          type="checkbox"
-                          className="checkbox checkbox-sm checkbox-primary mt-0.5"
-                          aria-label={rule.name}
-                          checked={selected.has(id) || applied}
-                          disabled={batch.isPending || applied}
-                          onChange={(event) => selectTemplate(id, event.target.checked)}
-                        />
-                        {card}
-                      </div>
-                    </label>
-                  ) : (
-                    <button
-                      key={id}
-                      type="button"
-                      className={`${cardClass} group cursor-pointer hover:border-base-content/40 focus-visible:outline-2 focus-visible:outline-primary`}
-                      onClick={() => {
-                        closingForEditor.current = Boolean(onBatchSettled);
-                        onSelect(template);
-                      }}
-                    >
-                      <span className="card-body w-full flex-row items-start gap-3">
-                        {card}
-                        <ArrowRightIcon
-                          className="mt-0.5 size-4 shrink-0 text-base-content/70"
-                          aria-hidden
-                        />
-                      </span>
-                    </button>
-                  );
-                })}
-                {!visible.length ? (
-                  <p className="p-6 text-base-content/70 sm:col-span-2">没有符合搜索条件的模板。</p>
-                ) : null}
+                <option value={templateEnvironment}>保持模板默认环境</option>
+                <option value="">统一为全部环境</option>
+                {projectEnvironments.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    统一为{item.label}环境
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div
+              className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2"
+              role="group"
+              aria-label="批量通知渠道"
+            >
+              <span className="shrink-0 text-base-content/70">通知渠道</span>
+              {enabledChannels.map((channel) => {
+                const checked = activeChannelIds.includes(channel.id);
+                return (
+                  <label key={channel.id} className="flex min-w-0 items-center gap-2">
+                    <input
+                      type="checkbox"
+                      className="checkbox checkbox-sm"
+                      checked={checked}
+                      disabled={!checked && activeChannelIds.length >= maxRuleChannels}
+                      onChange={() =>
+                        setChannelIds(
+                          checked
+                            ? activeChannelIds.filter((id) => id !== channel.id)
+                            : [...activeChannelIds, channel.id],
+                        )
+                      }
+                    />
+                    <span className="min-w-0 break-words">{channel.name}</span>
+                  </label>
+                );
+              })}
+              {activeChannelIds.length === maxRuleChannels ? (
+                <span className="text-xs text-base-content/70">每条规则最多选择 10 个渠道。</span>
+              ) : null}
+              {!activeChannelIds.length ? (
+                <span className="text-xs text-base-content/70">{noChannelReminder}</span>
+              ) : null}
+            </div>
+          </fieldset>
+        ) : null}
+
+        <div className="min-h-0 flex-1 overflow-y-auto bg-base-200/50 px-4 py-4 sm:px-6">
+          {failures.length ? (
+            <div className="alert alert-soft alert-warning mb-4 items-start" role="status">
+              <div>
+                <p className="font-medium">
+                  已创建 {completed.size} 条，{failures.length} 条需要处理
+                </p>
+                <ul className="mt-1 space-y-1">
+                  {failures.map(({ id, name, message }) => (
+                    <li key={id}>
+                      {name} · {message}
+                    </li>
+                  ))}
+                </ul>
               </div>
             </div>
-            {failures.length ? (
-              <div className="alert alert-soft alert-warning mt-4 items-start" role="status">
-                <div>
-                  <p className="font-medium">
-                    已创建 {completed.size} 条，{failures.length} 条需要处理
-                  </p>
-                  <ul className="mt-1 space-y-1">
-                    {failures.map(({ id, name, message }) => (
-                      <li key={id}>
-                        {name} · {message}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
+          ) : null}
+          {needle ? (
+            <p role="status" className="mb-3 text-sm font-medium">
+              搜索结果（{visible.length} 条）
+            </p>
+          ) : null}
+          <div className="flex flex-col gap-5">
+            {groups.map((group) => {
+              const expanded = Boolean(needle) || !collapsed.has(group.id);
+              const panelId = `alert-template-group-${group.id}`;
+              const heading = (
+                <>
+                  <span className="font-semibold">{group.label}</span>
+                  <span className="badge badge-sm badge-ghost">
+                    {needle ? `${group.templates.length} 条匹配` : group.templates.length}
+                  </span>
+                  <span className="h-px flex-1 bg-base-300" aria-hidden />
+                </>
+              );
+              return (
+                <section key={group.id} aria-labelledby={`${panelId}-title`}>
+                  <h3 id={`${panelId}-title`} className="mb-2.5 text-sm">
+                    {needle ? (
+                      <span className="flex items-center gap-2">{heading}</span>
+                    ) : (
+                      <GroupToggle
+                        expanded={expanded}
+                        controls={panelId}
+                        onToggle={() => toggleGroup(group.id)}
+                      >
+                        {heading}
+                      </GroupToggle>
+                    )}
+                  </h3>
+                  {expanded ? (
+                    <div id={panelId} className="grid gap-3 sm:grid-cols-2">
+                      {group.templates.map(renderTemplate)}
+                    </div>
+                  ) : null}
+                </section>
+              );
+            })}
+            {!groups.length ? (
+              <p className="p-6 text-center text-base-content/70">没有符合搜索条件的模板。</p>
             ) : null}
-          </TabsContent>
-        </Tabs>
+          </div>
+        </div>
 
         {batchMode ? (
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-base-300 px-4 py-3 sm:px-6">
+          <SheetFooter className="mt-0 shrink-0 flex-row flex-wrap items-center justify-between gap-2 border-t border-base-300 px-4 py-3 sm:px-6">
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 variant="outline"
                 size="sm"
                 disabled={batch.isPending}
-                onClick={() =>
-                  setSelected(
-                    (current) =>
-                      new Set([
-                        ...current,
-                        ...templates
-                          .filter(
-                            (item) =>
-                              item.recommended &&
-                              !completed.has(item.id) &&
-                              !failures.some(
-                                (failure) => failure.id === item.id && !failure.retryable,
-                              ),
-                          )
-                          .map((item) => item.id),
-                      ]),
-                  )
-                }
+                onClick={selectRecommended}
               >
                 选中推荐基线
               </Button>
@@ -421,10 +459,41 @@ export default function TemplateGallery({
               {batch.isPending ? <LoaderCircleIcon className="animate-spin" /> : null}
               {batch.isPending ? "正在创建…" : `创建 ${selected.size} 条规则`}
             </Button>
-          </div>
+          </SheetFooter>
         ) : null}
-      </DialogContent>
-    </Dialog>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function GroupToggle({
+  expanded,
+  controls,
+  onToggle,
+  children,
+}: {
+  expanded: boolean;
+  controls: string;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      className="flex w-full cursor-pointer items-center gap-2 rounded-field py-1 text-left hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary"
+      aria-expanded={expanded}
+      aria-controls={controls}
+      onClick={onToggle}
+    >
+      <ChevronDownIcon
+        aria-hidden
+        className={cn(
+          "size-4 shrink-0 text-base-content/70 transition-transform",
+          !expanded && "-rotate-90",
+        )}
+      />
+      {children}
+    </button>
   );
 }
 
@@ -441,7 +510,12 @@ function TemplateCard({
   const value = formatMetricValue(rule.metric, rule.threshold);
   return (
     <span className="flex min-w-0 flex-1 flex-col gap-2">
-      <span className="font-semibold">{rule.name}</span>
+      <span className="flex flex-wrap items-center gap-1.5">
+        <span className="font-semibold">{rule.name}</span>
+        {template.recommended ? (
+          <span className="badge badge-sm badge-soft badge-primary">推荐</span>
+        ) : null}
+      </span>
       <span className="flex flex-wrap items-center gap-1.5">
         <span className="badge badge-sm badge-ghost">{template.scene}</span>
         <span className="badge badge-sm badge-soft badge-neutral h-auto whitespace-normal">
