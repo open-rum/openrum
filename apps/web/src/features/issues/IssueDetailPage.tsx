@@ -90,19 +90,6 @@ import { useIssueFilters } from "./useIssueFilters";
 import { IssueTrend } from "./IssueTrend";
 import { coverLastSeen, formatAbsoluteTime, formatRelativeTime, isNewInRange } from "./issueTime";
 import { TIME_SERIES_MAX_POINTS } from "@/lib/charts/timeSeries";
-import { MockDataNotice } from "@/components/dev/MockDataNotice";
-import {
-  MOCK_DATA_AVAILABLE,
-  MockDataContext,
-  appendDevMockParams,
-  useDevMockState,
-} from "@/components/dev/mockData";
-import {
-  mockEventDetail,
-  mockIssueDetail,
-  mockIssueEvents,
-  type MockIssueOverride,
-} from "./mockIssues";
 import "./issues.css";
 import { writeClipboardText } from "@/lib/clipboard";
 
@@ -209,20 +196,13 @@ function IssueInvestigation({
     () => coverLastSeen(requestedFilters, lastSeenAt),
     [requestedFilters, lastSeenAt],
   );
-  const {
-    enabled: mock,
-    setEnabled: setMock,
-    hidden: mockHidden,
-    setHidden: setMockHidden,
-  } = useDevMockState();
-  const [mockOverride, setMockOverride] = useState<MockIssueOverride>({});
   const members = useQuery({
     queryKey: ["members", organizationId],
     queryFn: () => listMembers(organizationId),
     enabled: project.role !== "viewer",
   });
   const detailKey = [
-    mock ? "issue-mock" : "issue",
+    "issue",
     project.id,
     fingerprint,
     filters.from.toISOString(),
@@ -234,17 +214,10 @@ function IssueInvestigation({
     filters.country,
     filters.route,
     TIME_SERIES_MAX_POINTS,
-    mock ? mockOverride : undefined,
-    mock ? members.data?.members : undefined,
   ] as const;
   const detail = useQuery({
     queryKey: detailKey,
-    queryFn: ({ signal }) =>
-      MOCK_DATA_AVAILABLE && mock
-        ? Promise.resolve(
-            mockIssueDetail(filters, fingerprint, members.data?.members, mockOverride),
-          )
-        : getIssueDetail(filters, fingerprint, signal),
+    queryFn: ({ signal }) => getIssueDetail(filters, fingerprint, signal),
   });
   const detailLastSeenAt = detail.data?.issue.lastSeenAt;
   if (detailLastSeenAt && (!lastSeenAt || Date.parse(detailLastSeenAt) > Date.parse(lastSeenAt))) {
@@ -254,7 +227,7 @@ function IssueInvestigation({
   const [eventPage, setEventPage] = useState<IssueEventPage & { selectLast?: boolean }>({});
   const samples = useQuery({
     queryKey: [
-      mock ? "issue-events-mock" : "issue-events",
+      "issue-events",
       project.id,
       fingerprint,
       filters.from.toISOString(),
@@ -269,14 +242,12 @@ function IssueInvestigation({
       eventPage.toward,
     ],
     queryFn: ({ signal }) =>
-      MOCK_DATA_AVAILABLE && mock
-        ? Promise.resolve(mockIssueEvents(filters, fingerprint))
-        : getIssueEvents(
-            filters,
-            fingerprint,
-            { cursor: eventPage.cursor, toward: eventPage.toward },
-            signal,
-          ),
+      getIssueEvents(
+        filters,
+        fingerprint,
+        { cursor: eventPage.cursor, toward: eventPage.toward },
+        signal,
+      ),
   });
   const [selectedEventId, setSelectedEventId] = useState<string | undefined>(
     () => new URLSearchParams(window.location.search).get("event") ?? undefined,
@@ -302,11 +273,8 @@ function IssueInvestigation({
     window.history.replaceState(window.history.state, "", url);
   }, [eventId, eventSelectionTouched]);
   const event = useQuery({
-    queryKey: [mock ? "event-mock" : "event", eventId, mock ? fingerprint : undefined],
-    queryFn: ({ signal }) =>
-      MOCK_DATA_AVAILABLE && mock
-        ? Promise.resolve(mockEventDetail(filters, fingerprint, eventId!))
-        : getEvent(eventId!, signal),
+    queryKey: ["event", eventId],
+    queryFn: ({ signal }) => getEvent(eventId!, signal),
     enabled: Boolean(eventId),
   });
   const mutation = useMutation({
@@ -338,22 +306,6 @@ function IssueInvestigation({
     },
   });
   const applyChange = (patch: { status?: StoredIssueStatus; assigneeUserId?: string }) => {
-    if (mock) {
-      setMockOverride((current) => ({
-        ...current,
-        ...(patch.status ? { status: patch.status } : {}),
-        ...(patch.assigneeUserId !== undefined
-          ? { assigneeUserId: patch.assigneeUserId || null }
-          : {}),
-      }));
-      if (patch.status === "resolved") toast.success(tr("已标记为解决"));
-      else if (patch.status === "ignored") toast.success(tr("已忽略该问题"));
-      else if (patch.status === "unresolved") toast.success(tr("已重新打开问题"));
-      else if (patch.assigneeUserId !== undefined) {
-        toast.success(patch.assigneeUserId ? tr("已分配负责人") : tr("已取消分配"));
-      }
-      return;
-    }
     mutation.mutate(patch);
   };
   const canChange = project.role !== "viewer";
@@ -457,345 +409,333 @@ function IssueInvestigation({
     1,
   );
   return (
-    <MockDataContext.Provider value={mock}>
-      <ConsolePage width="fluid" className="issue-investigation">
-        <ConsolePageHeader
-          breadcrumbs={[
-            {
-              label: tr("错误问题"),
-              href: appendDevMockParams(
-                `/projects/${encodeURIComponent(project.id)}/issues?${withTimePreset(serializeIssueFilters(filters))}`,
-                mock,
-                mockHidden,
-              ),
-            },
-            { label: issue.errorType },
-          ]}
-          title={
-            <span className="issue-title-row">
-              <span className="issue-title-type">{issue.errorType}</span>
-              {culprit ? (
-                <span className="issue-title-culprit" title={culprit.location}>
-                  {culprit.function ? `${culprit.function}(${culprit.file})` : culprit.file}
-                </span>
+    <ConsolePage width="fluid" className="issue-investigation">
+      <ConsolePageHeader
+        breadcrumbs={[
+          {
+            label: tr("错误问题"),
+            href: `/projects/${encodeURIComponent(project.id)}/issues?${withTimePreset(serializeIssueFilters(filters))}`,
+          },
+          { label: issue.errorType },
+        ]}
+        title={
+          <span className="issue-title-row">
+            <span className="issue-title-type">{issue.errorType}</span>
+            {culprit ? (
+              <span className="issue-title-culprit" title={culprit.location}>
+                {culprit.function ? `${culprit.function}(${culprit.file})` : culprit.file}
+              </span>
+            ) : null}
+          </span>
+        }
+        description={
+          <span className="issue-header-summary">
+            <span className="issue-header-message">{issue.title}</span>
+            <span className="issue-header-badges">
+              <IssueStatusLabel status={issue.status} />
+              {isNew ? (
+                <Badge variant="warning" title={tr("首次发生在当前时间范围内")}>
+                  {tr("新问题")}
+                </Badge>
               ) : null}
-            </span>
-          }
-          description={
-            <span className="issue-header-summary">
-              <span className="issue-header-message">{issue.title}</span>
-              <span className="issue-header-badges">
-                <IssueStatusLabel status={issue.status} />
-                {isNew ? (
-                  <Badge variant="warning" title={tr("首次发生在当前时间范围内")}>
-                    {tr("新问题")}
-                  </Badge>
-                ) : null}
-                <span>
-                  {tr("最近")}{" "}
-                  <time dateTime={issue.lastSeenAt} title={formatAbsoluteTime(issue.lastSeenAt)}>
-                    {formatRelativeTime(issue.lastSeenAt)}
-                  </time>
-                </span>
+              <span>
+                {tr("最近")}{" "}
+                <time dateTime={issue.lastSeenAt} title={formatAbsoluteTime(issue.lastSeenAt)}>
+                  {formatRelativeTime(issue.lastSeenAt)}
+                </time>
               </span>
             </span>
-          }
-          actions={
-            <div className="issue-workflow">
-              {issue.status === "unresolved" || issue.status === "regressed" ? (
-                <>
-                  <Button
-                    disabled={!canChange || busy}
-                    onClick={() => applyChange({ status: "resolved" })}
-                  >
-                    <CheckIcon />
-                    {tr("标记解决")}
-                  </Button>
-                  <Button
-                    variant="outline"
-                    disabled={!canChange || busy}
-                    onClick={() => applyChange({ status: "ignored" })}
-                  >
-                    <EyeOffIcon />
-                    {tr("忽略")}
-                  </Button>
-                </>
-              ) : (
+          </span>
+        }
+        actions={
+          <div className="issue-workflow">
+            {issue.status === "unresolved" || issue.status === "regressed" ? (
+              <>
                 <Button
                   disabled={!canChange || busy}
-                  onClick={() => applyChange({ status: "unresolved" })}
+                  onClick={() => applyChange({ status: "resolved" })}
                 >
-                  <RotateCcwIcon />
-                  {tr("重新打开")}
+                  <CheckIcon />
+                  {tr("标记解决")}
                 </Button>
-              )}
-              {canChange ? (
-                <Select
-                  value={issue.assigneeUserId ?? "none"}
-                  disabled={busy || members.isLoading || Boolean(members.error)}
-                  onValueChange={(value) =>
-                    applyChange({ assigneeUserId: value === "none" ? "" : value })
-                  }
+                <Button
+                  variant="outline"
+                  disabled={!canChange || busy}
+                  onClick={() => applyChange({ status: "ignored" })}
                 >
-                  <SelectTrigger
-                    aria-label={tr("负责人")}
-                    className="issue-assignee"
-                    title={members.error ? tr("成员列表加载失败，暂不可分配") : tr("负责人")}
-                  >
-                    {assignee ? null : <UserRoundIcon data-icon="inline-start" />}
-                    <SelectValue placeholder={tr("未分配")} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      <SelectItem value="none">{tr("未分配")}</SelectItem>
-                      {issue.assigneeUserId && !assignee ? (
-                        <SelectItem value={issue.assigneeUserId}>{tr("已分配成员")}</SelectItem>
-                      ) : null}
-                      {members.data?.members.map((member) => (
-                        <SelectItem key={member.userId} value={member.userId}>
-                          <MemberLabel member={member} />
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              ) : null}
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="outline" size="icon" aria-label={tr("更多操作")}>
-                    <EllipsisIcon />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem
-                    onSelect={() => void copy(window.location.href, tr("问题链接已复制"))}
-                  >
-                    <LinkIcon />
-                    {tr("复制问题链接")}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => void copy(issue.fingerprint, tr("指纹已复制"))}>
-                    <FingerprintIcon />
-                    {tr("复制问题指纹")}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-          }
-        />
-        <MockDataNotice
-          enabled={mock}
-          onChange={setMock}
-          hidden={mockHidden}
-          onHide={() => setMockHidden(true)}
-        />
-        <ConsolePageContent className="issue-content">
-          {mutation.error ? (
-            <Alert variant="destructive">
-              <TriangleAlertIcon />
-              <AlertTitle>{tr("更新失败，已恢复原状态")}</AlertTitle>
-              <AlertDescription>{tr("请确认权限与服务状态后重试。")}</AlertDescription>
-            </Alert>
-          ) : null}
-          <div className="issue-layout">
-            <div className="issue-main">
-              <ActiveTagFilters filters={filters} onFilter={onFilter} />
-              {detail.data ? (
-                <IssueTrend
-                  trend={detail.data.trend}
-                  range={detail.data}
-                  totals={{ events: issue.events, users: issue.users }}
-                  tags={
-                    <TagPreview
-                      facets={detail.data.facets}
-                      total={issue.events}
-                      filters={filters}
-                      onFilter={onFilter}
-                    />
-                  }
-                />
-              ) : (
-                <Skeleton className="h-40" aria-label={tr("正在加载趋势")} />
-              )}
-              <section className="issue-panel issue-events" aria-labelledby="issue-events-title">
-                <EventNavigation
-                  event={event.data}
-                  loading={samples.isLoading || event.isLoading}
-                  position={sampleIndex}
-                  pageSize={pageEvents.length}
-                  isLatest={isLatest}
-                  isOldest={isOldest}
-                  canNewer={canNewer}
-                  canOlder={canOlder}
-                  onLatest={navigation.latest}
-                  onOldest={navigation.oldest}
-                  onNewer={navigation.newer}
-                  onOlder={navigation.older}
-                  onCopyId={(id) => void copy(id, tr("事件 ID 已复制"))}
-                  onJumpSection={jumpToSection}
-                  allEvents={
-                    <SamplesPanel
-                      loading={samples.isLoading}
-                      events={pageEvents}
-                      issueTitle={issue.title}
-                      selected={eventId}
-                      onSelect={selectEvent}
-                      hasPrevious={!samples.isFetching && Boolean(newerCursor)}
-                      hasNext={!samples.isFetching && Boolean(olderCursor)}
-                      onPrevious={() =>
-                        newerCursor ? goToPage({ cursor: newerCursor, toward: "newer" }) : undefined
-                      }
-                      onNext={() => (olderCursor ? goToPage({ cursor: olderCursor }) : undefined)}
-                    />
-                  }
-                />
-                {samples.error ? (
-                  <IssueDetailError
-                    title={tr("无法加载事件样本")}
-                    description={tr("可重试加载；问题影响与趋势仍然可用。")}
-                    onRetry={() => void samples.refetch()}
-                    compact
-                  />
-                ) : null}
-                {event.isLoading ? <Skeleton className="m-4 h-96" /> : null}
-                {event.error ? (
-                  <IssueDetailError
-                    title={tr("事件详情暂不可用")}
-                    description={tr("Issue 聚合数据仍然可用；可切换其他事件或稍后重试。")}
-                    onRetry={() => void event.refetch()}
-                    compact
-                  />
-                ) : null}
-                {!samples.isLoading && !samples.error && !pageEvents.length ? (
-                  <div className="p-4 text-sm text-base-content/70" role="status">
-                    <p className="font-medium text-base-content">
-                      {issue.events > 0
-                        ? tr("历史统计仍可用，原始事件现场不可用")
-                        : tr("当前筛选下没有可查看的原始事件")}
-                    </p>
-                    <p className="mt-2">
-                      {issue.events > 0
-                        ? tr(
-                            "当前范围的历史聚合记录了 {0} 次错误。",
-                            issue.events.toLocaleString(formatLocale),
-                          )
-                        : ""}
-                      {tr(
-                        "原始事件与聚合统计的保留时间可能不同；也可能没有符合当前筛选的现场。请调整时间或筛选条件，历史统计并不保证原始现场仍在保留期内。",
-                      )}
-                    </p>
-                  </div>
-                ) : null}
-                {event.data ? (
-                  <EventSections
-                    key={event.data.eventId}
-                    event={event.data}
+                  <EyeOffIcon />
+                  {tr("忽略")}
+                </Button>
+              </>
+            ) : (
+              <Button
+                disabled={!canChange || busy}
+                onClick={() => applyChange({ status: "unresolved" })}
+              >
+                <RotateCcwIcon />
+                {tr("重新打开")}
+              </Button>
+            )}
+            {canChange ? (
+              <Select
+                value={issue.assigneeUserId ?? "none"}
+                disabled={busy || members.isLoading || Boolean(members.error)}
+                onValueChange={(value) =>
+                  applyChange({ assigneeUserId: value === "none" ? "" : value })
+                }
+              >
+                <SelectTrigger
+                  aria-label={tr("负责人")}
+                  className="issue-assignee"
+                  title={members.error ? tr("成员列表加载失败，暂不可分配") : tr("负责人")}
+                >
+                  {assignee ? null : <UserRoundIcon data-icon="inline-start" />}
+                  <SelectValue placeholder={tr("未分配")} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value="none">{tr("未分配")}</SelectItem>
+                    {issue.assigneeUserId && !assignee ? (
+                      <SelectItem value={issue.assigneeUserId}>{tr("已分配成员")}</SelectItem>
+                    ) : null}
+                    {members.data?.members.map((member) => (
+                      <SelectItem key={member.userId} value={member.userId}>
+                        <MemberLabel member={member} />
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            ) : null}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="icon" aria-label={tr("更多操作")}>
+                  <EllipsisIcon />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem
+                  onSelect={() => void copy(window.location.href, tr("问题链接已复制"))}
+                >
+                  <LinkIcon />
+                  {tr("复制问题链接")}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => void copy(issue.fingerprint, tr("指纹已复制"))}>
+                  <FingerprintIcon />
+                  {tr("复制问题指纹")}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        }
+      />
+      <ConsolePageContent className="issue-content">
+        {mutation.error ? (
+          <Alert variant="destructive">
+            <TriangleAlertIcon />
+            <AlertTitle>{tr("更新失败，已恢复原状态")}</AlertTitle>
+            <AlertDescription>{tr("请确认权限与服务状态后重试。")}</AlertDescription>
+          </Alert>
+        ) : null}
+        <div className="issue-layout">
+          <div className="issue-main">
+            <ActiveTagFilters filters={filters} onFilter={onFilter} />
+            {detail.data ? (
+              <IssueTrend
+                trend={detail.data.trend}
+                range={detail.data}
+                totals={{ events: issue.events, users: issue.users }}
+                tags={
+                  <TagPreview
+                    facets={detail.data.facets}
+                    total={issue.events}
                     filters={filters}
                     onFilter={onFilter}
-                    openSections={openSections}
-                    onToggleSection={(id) =>
-                      setOpenSections((current) => ({ ...current, [id]: !current[id] }))
-                    }
                   />
-                ) : null}
-              </section>
-            </div>
-            <aside className="issue-sidebar" aria-label={tr("问题信息")}>
-              <SidebarItem label={tr("首次发生")}>
-                <time dateTime={issue.firstSeenAt}>{formatRelativeTime(issue.firstSeenAt)}</time>
-                <small>{formatAbsoluteTime(issue.firstSeenAt)}</small>
-              </SidebarItem>
-              <SidebarItem label={tr("最近发生")}>
-                <time dateTime={issue.lastSeenAt}>{formatRelativeTime(issue.lastSeenAt)}</time>
-                <small>{formatAbsoluteTime(issue.lastSeenAt)}</small>
-              </SidebarItem>
-              <SidebarItem label={tr("影响会话")}>
-                <span>{issue.sessions.toLocaleString(formatLocale)}</span>
-                <small>{tr("当前时间与筛选范围内去重")}</small>
-              </SidebarItem>
-              {releases.length ? (
-                <SidebarItem label={tr("受影响版本")}>
-                  <ul className="issue-sidebar__releases" aria-label={tr("受影响版本")}>
-                    {releases.slice(0, 3).map((item) => {
-                      const active = filters.release === item.value;
-                      const pct = `${Math.round((item.events / releaseTotal) * 100)}%`;
-                      return (
-                        <li key={item.value}>
-                          <button
-                            type="button"
-                            className="issue-sidebar__release-btn"
-                            aria-pressed={active}
-                            data-active={active || undefined}
-                            title={
-                              active
-                                ? tr("取消版本筛选：{0}", item.value)
-                                : tr("筛选版本：{0}", item.value)
-                            }
-                            onClick={() => onFilter("release", active ? undefined : item.value)}
-                          >
-                            <code>{item.value}</code>
-                            <span>{pct}</span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                  {releases.length > 3 ? (
-                    <small>
-                      {tr("共")} {releases.length}
-                      {tr(" 个版本受影响")}
-                    </small>
-                  ) : null}
-                </SidebarItem>
+                }
+              />
+            ) : (
+              <Skeleton className="h-40" aria-label={tr("正在加载趋势")} />
+            )}
+            <section className="issue-panel issue-events" aria-labelledby="issue-events-title">
+              <EventNavigation
+                event={event.data}
+                loading={samples.isLoading || event.isLoading}
+                position={sampleIndex}
+                pageSize={pageEvents.length}
+                isLatest={isLatest}
+                isOldest={isOldest}
+                canNewer={canNewer}
+                canOlder={canOlder}
+                onLatest={navigation.latest}
+                onOldest={navigation.oldest}
+                onNewer={navigation.newer}
+                onOlder={navigation.older}
+                onCopyId={(id) => void copy(id, tr("事件 ID 已复制"))}
+                onJumpSection={jumpToSection}
+                allEvents={
+                  <SamplesPanel
+                    loading={samples.isLoading}
+                    events={pageEvents}
+                    issueTitle={issue.title}
+                    selected={eventId}
+                    onSelect={selectEvent}
+                    hasPrevious={!samples.isFetching && Boolean(newerCursor)}
+                    hasNext={!samples.isFetching && Boolean(olderCursor)}
+                    onPrevious={() =>
+                      newerCursor ? goToPage({ cursor: newerCursor, toward: "newer" }) : undefined
+                    }
+                    onNext={() => (olderCursor ? goToPage({ cursor: olderCursor }) : undefined)}
+                  />
+                }
+              />
+              {samples.error ? (
+                <IssueDetailError
+                  title={tr("无法加载事件样本")}
+                  description={tr("可重试加载；问题影响与趋势仍然可用。")}
+                  onRetry={() => void samples.refetch()}
+                  compact
+                />
               ) : null}
-              {event.data?.sessionId ? (
-                <SidebarItem label={tr("所属会话")}>
-                  <a
-                    className="issue-sidebar__session-link link link-hover"
-                    href={sessionEventHref(
-                      project.id,
-                      event.data.sessionId,
-                      event.data.timestamp,
-                      event.data.eventId,
+              {event.isLoading ? <Skeleton className="m-4 h-96" /> : null}
+              {event.error ? (
+                <IssueDetailError
+                  title={tr("事件详情暂不可用")}
+                  description={tr("Issue 聚合数据仍然可用；可切换其他事件或稍后重试。")}
+                  onRetry={() => void event.refetch()}
+                  compact
+                />
+              ) : null}
+              {!samples.isLoading && !samples.error && !pageEvents.length ? (
+                <div className="p-4 text-sm text-base-content/70" role="status">
+                  <p className="font-medium text-base-content">
+                    {issue.events > 0
+                      ? tr("历史统计仍可用，原始事件现场不可用")
+                      : tr("当前筛选下没有可查看的原始事件")}
+                  </p>
+                  <p className="mt-2">
+                    {issue.events > 0
+                      ? tr(
+                          "当前范围的历史聚合记录了 {0} 次错误。",
+                          issue.events.toLocaleString(formatLocale),
+                        )
+                      : ""}
+                    {tr(
+                      "原始事件与聚合统计的保留时间可能不同；也可能没有符合当前筛选的现场。请调整时间或筛选条件，历史统计并不保证原始现场仍在保留期内。",
                     )}
-                    title={tr("查看会话 {0}", event.data.sessionId)}
-                  >
-                    <code>{event.data.sessionId.replaceAll("-", "").slice(0, 12)}</code>
-                    <ArrowUpRightIcon aria-hidden="true" />
-                  </a>
-                  <small>{tr("查看该事件完整会话轨迹")}</small>
-                </SidebarItem>
+                  </p>
+                </div>
               ) : null}
-              {!canChange ? (
-                <SidebarItem label={tr("负责人")}>
-                  {assignee ? (
-                    <MemberLabel member={assignee} />
-                  ) : (
-                    <span>{issue.assigneeUserId ? tr("已分配") : tr("未分配")}</span>
-                  )}
-                </SidebarItem>
+              {event.data ? (
+                <EventSections
+                  key={event.data.eventId}
+                  event={event.data}
+                  filters={filters}
+                  onFilter={onFilter}
+                  openSections={openSections}
+                  onToggleSection={(id) =>
+                    setOpenSections((current) => ({ ...current, [id]: !current[id] }))
+                  }
+                />
               ) : null}
-              <SidebarItem label={tr("问题指纹")}>
-                <button
-                  type="button"
-                  className="issue-sidebar__fingerprint-btn"
-                  title={tr("点击复制：{0}", issue.fingerprint)}
-                  onClick={() => void copy(issue.fingerprint, tr("指纹已复制"))}
-                >
-                  <code className="issue-sidebar__fingerprint">{issue.fingerprint}</code>
-                  <CopyIcon aria-hidden="true" />
-                </button>
-                <small>
-                  {tr("相同指纹的错误聚合为这个问题（v")}
-                  {issue.fingerprintVersion}
-                  {tr("）")}
-                  {tr("。")}
-                </small>
-              </SidebarItem>
-            </aside>
+            </section>
           </div>
-        </ConsolePageContent>
-      </ConsolePage>
-    </MockDataContext.Provider>
+          <aside className="issue-sidebar" aria-label={tr("问题信息")}>
+            <SidebarItem label={tr("首次发生")}>
+              <time dateTime={issue.firstSeenAt}>{formatRelativeTime(issue.firstSeenAt)}</time>
+              <small>{formatAbsoluteTime(issue.firstSeenAt)}</small>
+            </SidebarItem>
+            <SidebarItem label={tr("最近发生")}>
+              <time dateTime={issue.lastSeenAt}>{formatRelativeTime(issue.lastSeenAt)}</time>
+              <small>{formatAbsoluteTime(issue.lastSeenAt)}</small>
+            </SidebarItem>
+            <SidebarItem label={tr("影响会话")}>
+              <span>{issue.sessions.toLocaleString(formatLocale)}</span>
+              <small>{tr("当前时间与筛选范围内去重")}</small>
+            </SidebarItem>
+            {releases.length ? (
+              <SidebarItem label={tr("受影响版本")}>
+                <ul className="issue-sidebar__releases" aria-label={tr("受影响版本")}>
+                  {releases.slice(0, 3).map((item) => {
+                    const active = filters.release === item.value;
+                    const pct = `${Math.round((item.events / releaseTotal) * 100)}%`;
+                    return (
+                      <li key={item.value}>
+                        <button
+                          type="button"
+                          className="issue-sidebar__release-btn"
+                          aria-pressed={active}
+                          data-active={active || undefined}
+                          title={
+                            active
+                              ? tr("取消版本筛选：{0}", item.value)
+                              : tr("筛选版本：{0}", item.value)
+                          }
+                          onClick={() => onFilter("release", active ? undefined : item.value)}
+                        >
+                          <code>{item.value}</code>
+                          <span>{pct}</span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+                {releases.length > 3 ? (
+                  <small>
+                    {tr("共")} {releases.length}
+                    {tr(" 个版本受影响")}
+                  </small>
+                ) : null}
+              </SidebarItem>
+            ) : null}
+            {event.data?.sessionId ? (
+              <SidebarItem label={tr("所属会话")}>
+                <a
+                  className="issue-sidebar__session-link link link-hover"
+                  href={sessionEventHref(
+                    project.id,
+                    event.data.sessionId,
+                    event.data.timestamp,
+                    event.data.eventId,
+                  )}
+                  title={tr("查看会话 {0}", event.data.sessionId)}
+                >
+                  <code>{event.data.sessionId.replaceAll("-", "").slice(0, 12)}</code>
+                  <ArrowUpRightIcon aria-hidden="true" />
+                </a>
+                <small>{tr("查看该事件完整会话轨迹")}</small>
+              </SidebarItem>
+            ) : null}
+            {!canChange ? (
+              <SidebarItem label={tr("负责人")}>
+                {assignee ? (
+                  <MemberLabel member={assignee} />
+                ) : (
+                  <span>{issue.assigneeUserId ? tr("已分配") : tr("未分配")}</span>
+                )}
+              </SidebarItem>
+            ) : null}
+            <SidebarItem label={tr("问题指纹")}>
+              <button
+                type="button"
+                className="issue-sidebar__fingerprint-btn"
+                title={tr("点击复制：{0}", issue.fingerprint)}
+                onClick={() => void copy(issue.fingerprint, tr("指纹已复制"))}
+              >
+                <code className="issue-sidebar__fingerprint">{issue.fingerprint}</code>
+                <CopyIcon aria-hidden="true" />
+              </button>
+              <small>
+                {tr("相同指纹的错误聚合为这个问题（v")}
+                {issue.fingerprintVersion}
+                {tr("）")}
+                {tr("。")}
+              </small>
+            </SidebarItem>
+          </aside>
+        </div>
+      </ConsolePageContent>
+    </ConsolePage>
   );
 }
 

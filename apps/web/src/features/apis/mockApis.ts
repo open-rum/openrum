@@ -9,7 +9,7 @@ import type {
 import { minimumAPISamples } from "@/lib/api/apis";
 import { TIME_SERIES_MAX_POINTS } from "@/lib/charts/timeSeries";
 
-// Preview data for the API page (development builds only, user decision 2026-11-11). It is
+// Playground API data is
 // built in the browser from the current filters, never sent or stored, and the same filters
 // always give the same numbers, so switching views does not reshuffle the page.
 

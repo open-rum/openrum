@@ -9,7 +9,6 @@ import {
   sessionTimelineSchema,
 } from "@/lib/api/issues";
 import {
-  mockEventDetail,
   mockIssueDetail,
   mockIssueEvents,
   mockIssueOverview,
@@ -39,9 +38,7 @@ describe("mockIssues", () => {
     const events = issueEventsResponseSchema.parse(mockIssueEvents(filters, first.fingerprint));
     expect(events.events.length).toBeGreaterThan(0);
 
-    const event = eventDetailSchema.parse(
-      mockEventDetail(filters, first.fingerprint, events.events[0].eventId),
-    );
+    const event = eventDetailSchema.parse(mockIssueEvents(filters, first.fingerprint).events[0]);
     expect(event.mappedStack?.status).toBe("mapped");
     expect(event.mappedStack?.frames[0]?.original?.sourceContent).toBeTruthy();
 
@@ -49,14 +46,12 @@ describe("mockIssues", () => {
     expect(timeline.events.some((item) => item.eventId === event.eventId)).toBe(true);
   });
 
-  it("applies status, sort, search filters and local overrides deterministically", () => {
+  it("applies status, sort and search filters deterministically", () => {
     const base = defaultIssueFilters(projectId, fixedNow);
     const first = mockIssues(base).issues[0];
 
-    const resolvedOnly = mockIssues({ ...base, status: "resolved" }, undefined, {
-      [first.fingerprint]: { status: "resolved" },
-    });
-    expect(resolvedOnly.issues.some((item) => item.fingerprint === first.fingerprint)).toBe(true);
+    const resolvedOnly = mockIssues({ ...base, status: "resolved" });
+    expect(resolvedOnly.issues.length).toBeGreaterThan(0);
     expect(resolvedOnly.issues.every((item) => item.status === "resolved")).toBe(true);
 
     const byUsers = mockIssues({ ...base, sort: "users" }).issues;

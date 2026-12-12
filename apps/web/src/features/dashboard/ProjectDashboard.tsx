@@ -18,8 +18,6 @@ import {
   ConsolePageContent,
   ConsolePageHeader,
 } from "@/components/layout/ConsolePage";
-import { MockDataNotice } from "@/components/dev/MockDataNotice";
-import { MockDataContext, useDevMockState } from "@/components/dev/mockData";
 import { AsyncError } from "@/components/ui/AsyncState";
 import { DaisyModal } from "@/components/daisy/DaisyModal";
 import {
@@ -116,7 +114,6 @@ function DashboardResolver({
   dashboardId?: string;
 }) {
   const navigate = useNavigate();
-  const mock = useDevMockState();
   const list = useQuery({
     queryKey: ["dashboards", userId, project.id],
     queryFn: ({ signal }) => listDashboards(project.id, signal),
@@ -161,17 +158,14 @@ function DashboardResolver({
           },
     );
   return (
-    <MockDataContext.Provider value={mock.enabled}>
-      <PersonalDashboard
-        key={activeId}
-        project={project}
-        userId={userId}
-        activeId={activeId}
-        dashboards={dashboards}
-        onNavigate={onNavigate}
-        mock={mock}
-      />
-    </MockDataContext.Provider>
+    <PersonalDashboard
+      key={activeId}
+      project={project}
+      userId={userId}
+      activeId={activeId}
+      dashboards={dashboards}
+      onNavigate={onNavigate}
+    />
   );
 }
 
@@ -181,14 +175,12 @@ function PersonalDashboard({
   activeId,
   dashboards,
   onNavigate,
-  mock,
 }: {
   project: Project;
   userId: string;
   activeId: string;
   dashboards: DashboardSummary[];
   onNavigate: (dashboardId: string | undefined, replace?: boolean) => void;
-  mock: ReturnType<typeof useDevMockState>;
 }) {
   const client = useQueryClient();
   const builtInDashboard = getBuiltInDashboard(activeId);
@@ -462,12 +454,6 @@ function PersonalDashboard({
         }
       />
       <ConsolePageContent className="grid gap-6">
-        <MockDataNotice
-          enabled={mock.enabled}
-          onChange={mock.setEnabled}
-          hidden={mock.hidden}
-          onHide={() => mock.setHidden(true)}
-        />
         {notice ? (
           <div role="status" className="alert alert-success alert-soft">
             <CheckIcon className="size-4" aria-hidden="true" />

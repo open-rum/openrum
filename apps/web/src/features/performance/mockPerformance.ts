@@ -7,7 +7,7 @@ import {
 } from "@/lib/api/performance";
 import { TIME_SERIES_MAX_POINTS } from "@/lib/charts/timeSeries";
 
-// Preview data for the Performance page (development builds only). Built deterministically
+// Playground performance fixtures. Built deterministically
 // in the browser from the active filters, never sent or stored.
 
 type MetricValue = PerformanceResponse["routes"][number]["lcp"];
@@ -247,7 +247,6 @@ function buildRouteRow(
   spec: MockRouteSpec,
   spanDays: number,
   scale: { latency: number; volume: number },
-  periodScale: number,
   seed: string,
 ): RouteRow {
   const next = random(`${seed}:route:${spec.route}`);
@@ -262,11 +261,11 @@ function buildRouteRow(
   return {
     route: spec.route,
     pageViews,
-    lcp: buildMetric(spec.p75.lcp * scale.latency * periodScale, sampleCount(0.76), "lcp", next),
-    inp: buildMetric(spec.p75.inp * scale.latency * periodScale, sampleCount(0.62), "inp", next),
-    cls: buildMetric(spec.p75.cls * scale.latency * periodScale, sampleCount(0.79), "cls", next),
-    fcp: buildMetric(spec.p75.fcp * scale.latency * periodScale, sampleCount(0.82), "fcp", next),
-    ttfb: buildMetric(spec.p75.ttfb * scale.latency * periodScale, sampleCount(0.84), "ttfb", next),
+    lcp: buildMetric(spec.p75.lcp * scale.latency, sampleCount(0.76), "lcp", next),
+    inp: buildMetric(spec.p75.inp * scale.latency, sampleCount(0.62), "inp", next),
+    cls: buildMetric(spec.p75.cls * scale.latency, sampleCount(0.79), "cls", next),
+    fcp: buildMetric(spec.p75.fcp * scale.latency, sampleCount(0.82), "fcp", next),
+    ttfb: buildMetric(spec.p75.ttfb * scale.latency, sampleCount(0.84), "ttfb", next),
   };
 }
 
@@ -495,18 +494,11 @@ function buildDetail(
   };
 }
 
-/** Deterministic preview response for the Performance page (development builds only). */
-export function mockPerformance(
-  filters: PerformanceFilters,
-  options?: { previous?: boolean },
-): PerformanceResponse {
+export function mockPerformance(filters: PerformanceFilters): PerformanceResponse {
   const intervalSeconds = chooseIntervalSeconds(filters.from, filters.to);
   const buckets = buildBuckets(filters.from, filters.to, intervalSeconds);
   const spanDays = Math.max(0.05, (filters.to.getTime() - filters.from.getTime()) / 86_400_000);
   const scale = filterMultiplier(filters);
-  // Previous window sits slightly lower so period-over-period comparisons read naturally
-  // alongside the web@2.4.0 release bump.
-  const periodScale = options?.previous ? 0.91 : 1;
   const seed = [
     filters.projectId,
     filters.environment ?? "",
@@ -514,13 +506,13 @@ export function mockPerformance(
     filters.browser ?? "",
     filters.deviceType ?? "",
     filters.country ?? "",
-    options?.previous ? "previous" : "current",
+    "current",
   ].join(":");
 
   const metricKey = filters.metric.toLowerCase() as PerformanceMetricKey;
   const percentile = filters.percentile ?? "p75";
 
-  const routes = ROUTES.map((spec) => buildRouteRow(spec, spanDays, scale, periodScale, seed)).sort(
+  const routes = ROUTES.map((spec) => buildRouteRow(spec, spanDays, scale, seed)).sort(
     (left, right) => (right[metricKey]?.[percentile] ?? -1) - (left[metricKey]?.[percentile] ?? -1),
   );
 
@@ -533,7 +525,7 @@ export function mockPerformance(
     : null;
   const selectedRow = selectedSpec
     ? (routes.find((row) => row.route === selectedSpec.route) ??
-      buildRouteRow(selectedSpec, spanDays, scale, periodScale, seed))
+      buildRouteRow(selectedSpec, spanDays, scale, seed))
     : null;
 
   const summary = selectedRow ?? aggregateSummary(routes);

@@ -1,5 +1,4 @@
 import { tr } from "@/i18n/dashboard";
-import type { BehaviorAnalyticsResponse } from "@/lib/api/analytics";
 import type { OverviewResponse } from "@/lib/api/client";
 import type {
   MetricChange,
@@ -10,8 +9,6 @@ import type {
 } from "@/lib/api/metricsQuery";
 import type { OverviewFilters } from "@/lib/filters/schema";
 import { DASHBOARD_MAX_POINTS } from "./chartDensity";
-import type { Widget } from "./model";
-import { catalogQueryParams, type DashboardData } from "./queries";
 
 type MetricSpec = {
   meta: MetricMeta;
@@ -1073,128 +1070,5 @@ export function buildOverviewMock(
       ageSeconds: 18,
       stale: false,
     },
-  };
-}
-
-function pickEventsInterval(spanMs: number): { label: string; seconds: number } {
-  const hours = spanMs / 3_600_000;
-  if (hours <= 6) return { label: "15m", seconds: 900 };
-  if (hours <= 48) return { label: "1h", seconds: 3_600 };
-  if (hours <= 24 * 14) return { label: "6h", seconds: 21_600 };
-  return { label: "1d", seconds: 86_400 };
-}
-
-function buildEventsMock(
-  widget: Widget,
-  filters: OverviewFilters,
-  maxPoints: number,
-): BehaviorAnalyticsResponse {
-  const spanMs = Math.max(3_600_000, filters.to.getTime() - filters.from.getTime());
-  const { label: interval, seconds } = pickEventsInterval(spanMs);
-  const stepMs = seconds * 1000;
-  const startMs = Math.floor(filters.from.getTime() / stepMs) * stepMs;
-  const count = Math.max(
-    8,
-    Math.min(maxPoints || DASHBOARD_MAX_POINTS, Math.floor(spanMs / stepMs) + 1),
-  );
-  const buckets = Array.from({ length: count }, (_, index) =>
-    new Date(startMs + index * stepMs).toISOString(),
-  );
-  const dimension = widget.data.source === "events" ? widget.data.dimension : "route";
-  const trend = buckets.map((bucket, index) => {
-    const wave = curveAt(index, count, 0.2, 0.11);
-    const events = Math.round(1_240 * wave);
-    return {
-      bucket,
-      metric: {
-        events,
-        estimated: Math.round(events * 1.4),
-        uniqueUsers: Math.round(events * 0.42),
-        uniqueSessions: Math.round(events * 0.56),
-        approximate: true,
-      },
-    };
-  });
-  const totalEvents = trend.reduce((sum, item) => sum + item.metric.events, 0);
-  const dimGroups =
-    DIMENSION_GROUPS[
-      dimension === "page" ? "route" : dimension === "event" ? "eventName" : dimension
-    ] ?? DIMENSION_GROUPS.route;
-  return {
-    from: filters.from.toISOString(),
-    to: filters.to.toISOString(),
-    dimension,
-    interval,
-    totals: {
-      events: totalEvents,
-      estimated: Math.round(totalEvents * 1.4),
-      uniqueUsers: Math.round(totalEvents * 0.36),
-      uniqueSessions: Math.round(totalEvents * 0.48),
-      approximate: true,
-    },
-    trend,
-    breakdown: dimGroups.map((group) => {
-      const ev = Math.round(totalEvents * group.share);
-      return {
-        value: group.value,
-        metric: {
-          events: ev,
-          estimated: Math.round(ev * 1.4),
-          uniqueUsers: Math.round(ev * 0.4),
-          uniqueSessions: Math.round(ev * 0.52),
-          approximate: true,
-        },
-      };
-    }),
-    catalog: DIMENSION_GROUPS.eventName.map((group) => {
-      const ev = Math.round(totalEvents * group.share);
-      return {
-        kind: "custom",
-        name: group.value,
-        metric: {
-          events: ev,
-          estimated: Math.round(ev * 1.4),
-          uniqueUsers: Math.round(ev * 0.4),
-          uniqueSessions: Math.round(ev * 0.52),
-          approximate: true,
-        },
-      };
-    }),
-    properties: [],
-    measurements: [],
-    freshness: {
-      latestReceivedAt: new Date(filters.to.getTime() - 18_000).toISOString(),
-      ageSeconds: 18,
-      stale: false,
-    },
-    sampleCount: totalEvents,
-    rowLimit: 20,
-  };
-}
-
-/** Builds deterministic, visually realistic preview data for any dashboard widget in dev mode. */
-export function buildMockDashboardData(
-  widget: Widget,
-  filters: OverviewFilters,
-  maxPoints = DASHBOARD_MAX_POINTS,
-): DashboardData {
-  if (widget.data.source === "catalog") {
-    return {
-      source: "catalog",
-      result: buildCatalogMock(
-        catalogQueryParams(widget, filters, maxPoints),
-        widget.data.direction,
-      ),
-    };
-  }
-  if (widget.data.source === "overview") {
-    return {
-      source: "overview",
-      result: buildOverviewMock(filters, maxPoints),
-    };
-  }
-  return {
-    source: "events",
-    result: buildEventsMock(widget, filters, maxPoints),
   };
 }

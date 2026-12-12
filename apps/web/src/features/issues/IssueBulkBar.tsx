@@ -17,12 +17,10 @@ export function IssueBulkBar({
   project,
   selected,
   onClear,
-  onMockApply,
 }: {
   project: Project;
   selected: IssuesResponse["issues"];
   onClear: () => void;
-  onMockApply?: (patch: Patch) => void;
 }) {
   const queryClient = useQueryClient();
   const members = useQuery({
@@ -39,10 +37,6 @@ export function IssueBulkBar({
     onError: () => toast.error(tr("批量更新失败，请稍后重试")),
   });
   const apply = (patch: Patch) => {
-    if (onMockApply) {
-      onMockApply(patch);
-      return;
-    }
     mutation.mutate(patch);
   };
   const busy = mutation.isPending;

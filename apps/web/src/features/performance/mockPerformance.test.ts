@@ -125,15 +125,15 @@ describe("mockPerformance", () => {
   it("builds complete route detail with distinct quantile bars, release markers and previous window", () => {
     const currentFilters = makeFilters({ route: "/checkout", metric: "LCP" });
     const current = mockPerformance(currentFilters);
-    const prev = mockPerformance(
-      { ...currentFilters, ...previousRange(currentFilters.from, currentFilters.to) },
-      { previous: true },
-    );
+    const prev = mockPerformance({
+      ...currentFilters,
+      ...previousRange(currentFilters.from, currentFilters.to),
+    });
 
     expect(() => performanceResponseSchema.parse(current)).not.toThrow();
     expect(() => performanceResponseSchema.parse(prev)).not.toThrow();
     expect(current.summary?.route).toBe("/checkout");
-    expect(current.summary!.lcp.p75!).not.toBe(prev.summary!.lcp.p75!);
+    expect(prev.to).toBe(current.from);
 
     const detail = current.detail!;
     expect(detail.route).toBe("/checkout");

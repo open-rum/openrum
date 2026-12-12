@@ -70,13 +70,12 @@ skill) and read the guides for the components you use before writing Console mar
   implementation details ("服务端逐 API 校验"), or how something was built. Prefer
   "可查看…" or "将显示…" over clipped phrasing, and keep product terms (SDK, DSN, Source Map,
   event names) as they are.
-- **Preview data** (user decision, 2026-11-11). In development builds a page may offer
-  front-end preview data: `MockDataNotice` (`components/dev`) under the page title, an
-  `alert` with a "使用模拟数据" switch, `warning` while preview data shows. The state is
-  plain page state (no URL, no storage, gone on reload), shared with nested parts through
-  `MockDataContext`, and the page's queries use their own `*-mock` keys and a generator
-  next to the page (`features/apis/mockApis.ts`). Nothing renders in production builds.
-  The API page is the first; add other pages the same way.
+- **Preview data** (user decision, 2026-12-12). The global “模拟数据” switch in the
+  development Console and auth toolbars persists in `openrum.devMockMode` and reloads
+  the Console. Use the shared Playground API fixtures in `apps/web/src/demo` for
+  new pages. Keep page queries on the normal client and avoid per-page switches.
+  The static Playground always uses fixtures. Its notice can be dismissed for the
+  tab session. Keep fixtures and controls out of production Console chunks.
 - **No refresh buttons.** Pages do not offer a manual refresh (user decision, 2026-11-05).
   Data follows the time range and filters; status that must stay current polls with
   `refetchInterval` (connection status, instance overview). A retry inside an error state

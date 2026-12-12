@@ -67,6 +67,20 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
+    !demo && {
+      name: "exclude-demo-from-console",
+      apply: "build",
+      generateBundle(_, bundle) {
+        for (const chunk of Object.values(bundle)) {
+          if (chunk.type !== "chunk") continue;
+          for (const [id, module] of Object.entries(chunk.modules)) {
+            if (module.renderedLength && /\/src\/(demo\/|features\/[^/]+\/mock[A-Z])/.test(id)) {
+              this.error(`Production chunk ${chunk.fileName} includes ${id}`);
+            }
+          }
+        }
+      },
+    },
     demo && {
       name: "playground-metadata",
       configResolved(config) {

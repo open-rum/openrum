@@ -1,4 +1,5 @@
 import { tr } from "@/i18n";
+import { DevMockToggle } from "@/demo/DevMockToggle";
 import { useId, type ComponentProps, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { BrandMark } from "@/components/brand/BrandMark";
@@ -20,6 +21,9 @@ export function AuthFrame({ children }: { children: ReactNode }) {
           <span>OpenRUM</span>
         </div>
         <div className="flex items-center gap-1">
+          {import.meta.env.DEV && import.meta.env.VITE_DEMO_MODE !== "true" ? (
+            <DevMockToggle />
+          ) : null}
           <LanguageSwitcher />
           <ThemeController />
         </div>

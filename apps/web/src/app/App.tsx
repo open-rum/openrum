@@ -1,5 +1,7 @@
 import { LanguageSwitcher } from "@/i18n/LanguageSwitcher";
 import { locale, tr } from "@/i18n";
+import { DemoBanner } from "@/demo/DemoBanner";
+import { devMockMode } from "@/demo/mode";
 import {
   Bell,
   ChartPieSlice,
@@ -71,7 +73,7 @@ const OrganizationCreateDialog = lazy(() =>
 
 const SIDEBAR_STORAGE_KEY = "openrum-sidebar-collapsed";
 const DevDataQuickEntry =
-  import.meta.env.DEV && import.meta.env.VITE_DEMO_MODE !== "true"
+  import.meta.env.DEV && import.meta.env.VITE_DEMO_MODE !== "true" && !devMockMode
     ? lazy(() =>
         import("@/features/devdata/DevDataPage").then((module) => ({
           default: module.DevDataQuickEntry,
@@ -319,7 +321,9 @@ export function App() {
   const shell = (
     <DevDataDialogContext.Provider
       value={
-        import.meta.env.DEV && import.meta.env.VITE_DEMO_MODE !== "true" ? openDevData : undefined
+        import.meta.env.DEV && import.meta.env.VITE_DEMO_MODE !== "true" && !devMockMode
+          ? openDevData
+          : undefined
       }
     >
       <AnalysisContextProvider value={analysisContext}>
@@ -353,18 +357,8 @@ export function App() {
           }
           sidebarCollapsed={sidebarCollapsed}
           banner={
-            import.meta.env.VITE_DEMO_MODE === "true" ? (
-              <div className="alert alert-soft flex justify-center gap-2 rounded-none py-2 text-xs">
-                <strong>Demo</strong> 只读体验 · 告警修改仅在当前页面有效
-                <a
-                  className="link"
-                  href="https://openrum.dev/docs/"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  自托管指南
-                </a>
-              </div>
+            import.meta.env.VITE_DEMO_MODE === "true" || (import.meta.env.DEV && devMockMode) ? (
+              <DemoBanner />
             ) : (
               <StoragePressureBanner
                 pressure={storagePressureQuery.data}

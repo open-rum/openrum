@@ -10,7 +10,7 @@
     "build": "vite build && node scripts/prepare-sites-build.mjs",
     "lint": "eslint . --max-warnings=0",
     "preview": "vite preview",
-    "test": "npm run test:unit && npm run test:sites",
+    "test": "npm run test:unit && npm run test:sites && node --test tests/production-bundle.test.mjs",
     "test:unit": "vitest run src",
     "test:sites": "node --test tests/sites-worker.test.mjs",
     "typecheck": "tsc --noEmit"

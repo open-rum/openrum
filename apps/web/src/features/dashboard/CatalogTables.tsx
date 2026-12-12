@@ -1,4 +1,5 @@
 import { tr } from "@/i18n/dashboard";
+import { devMockMode } from "@/demo/mode";
 import { TrendCell } from "@/demo/TrendCell";
 import { useState } from "react";
 import { ArrowDownIcon, ArrowUpIcon, TrendingDownIcon, TrendingUpIcon } from "lucide-react";
@@ -141,7 +142,8 @@ export function RankedTable({
                       direction={data.meta.direction}
                     />
                   </td>
-                  {import.meta.env.VITE_DEMO_MODE === "true" ? (
+                  {import.meta.env.VITE_DEMO_MODE === "true" ||
+                  (import.meta.env.DEV && devMockMode) ? (
                     <TrendCell>
                       <Sparkline values={row.sparkline} color={categoryColor(0)} />
                     </TrendCell>

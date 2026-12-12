@@ -1,4 +1,5 @@
 import { tr } from "@/i18n";
+import { devMockMode } from "@/demo/mode";
 import { PlayCircle, WarningCircle } from "@phosphor-icons/react";
 import { type QueryClient } from "@tanstack/react-query";
 import {
@@ -222,6 +223,15 @@ type RouterContext = {
 
 const rootRoute = createRootRouteWithContext<RouterContext>()({
   component: Outlet,
+  ...(import.meta.env.DEV &&
+    import.meta.env.VITE_DEMO_MODE !== "true" &&
+    !devMockMode && {
+      errorComponent: ({ error }: { error: Error }) => (
+        <AuthFrame>
+          <p>{error.message}</p>
+        </AuthFrame>
+      ),
+    }),
   notFoundComponent: () => (
     <PlannedPage
       title={tr("页面不存在")}
@@ -1022,7 +1032,7 @@ const plannedRoutes = [
 // the lazy import inside the branch means a production bundle contains no
 // reference to it at all, rather than shipping a chunk that is never loaded.
 const previewRoutes =
-  import.meta.env.VITE_DEMO_MODE === "true"
+  import.meta.env.VITE_DEMO_MODE === "true" || (import.meta.env.DEV && devMockMode)
     ? [
         createRoute({
           getParentRoute: () => protectedRoute,

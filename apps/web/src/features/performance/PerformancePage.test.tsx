@@ -4,6 +4,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { getPerformance } from "@/lib/api/performance";
+import { mockPerformance } from "./mockPerformance";
 import { PerformancePage } from "./PerformancePage";
 
 const route = vi.hoisted(() => ({ projectId: "p1" }));
@@ -74,41 +75,9 @@ describe("performance project switching", () => {
   });
 });
 
-describe("performance dev mock mode", () => {
-  it("toggles preview data via the switch and preserves mock params on route drill-down", async () => {
-    renderPage();
-    const toggle = await screen.findByRole("switch", { name: "使用模拟数据" });
-    expect(screen.getByRole("button", { name: /造性能数据/ })).toBeTruthy();
-
-    const callsBeforeMock = vi.mocked(getPerformance).mock.calls.length;
-    await userEvent.click(toggle);
-
-    await waitFor(() => expect(screen.getByText("当前显示模拟数据")).toBeTruthy());
-    expect(screen.getByRole("button", { name: "/checkout" })).toBeTruthy();
-    expect(vi.mocked(getPerformance).mock.calls.length).toBe(callsBeforeMock);
-
-    await userEvent.click(screen.getByRole("button", { name: "/checkout" }));
-    await waitFor(() => expect(window.location.search).toContain("mock=1"));
-    expect(window.location.search).toContain("route=%2Fcheckout");
-    expect(screen.getByRole("region", { name: "影响了谁" })).toBeTruthy();
-  });
-
-  it("hides both MockDataNotice and DevDataQuickEntry when ?mock=1&clean=1 is active", async () => {
-    window.history.replaceState({}, "", "/projects/p1/performance?mock=1&clean=1");
-    renderPage();
-
-    await waitFor(() => expect(screen.getByRole("button", { name: "/checkout" })).toBeTruthy());
-    expect(screen.queryByRole("status")).toBeNull();
-    expect(screen.queryByRole("button", { name: /造性能数据/ })).toBeNull();
-
-    await userEvent.click(screen.getByRole("button", { name: "/checkout" }));
-    await waitFor(() => expect(window.location.search).toContain("clean=1"));
-    expect(window.location.search).toContain("mock=1");
-    expect(screen.queryByRole("button", { name: /造性能数据/ })).toBeNull();
-  });
-
+describe("performance routes", () => {
   it("supports header sorting, search/rating filters, off-column poor indicators, whole-row click, and places methodology below routes", async () => {
-    window.history.replaceState({}, "", "/projects/p1/performance?mock=1&clean=1");
+    vi.mocked(getPerformance).mockImplementation(async (filters) => mockPerformance(filters));
     const { view } = renderPage();
 
     await waitFor(() => expect(screen.getByRole("button", { name: "/checkout" })).toBeTruthy());
@@ -144,13 +113,12 @@ describe("performance dev mock mode", () => {
     await userEvent.click(screen.getByRole("button", { name: "重置筛选" }));
     expect(screen.getByRole("button", { name: "/checkout" })).toBeTruthy();
 
-    // Whole-row click (on a non-button cell) navigates and preserves mock/clean params.
+    // Whole-row click (on a non-button cell) navigates.
     const checkoutRow = screen.getByRole("button", { name: "/checkout" }).closest("tr")!;
     const pvCell = checkoutRow.querySelectorAll("td")[2]!;
     await userEvent.click(pvCell);
     await waitFor(() => expect(window.location.search).toContain("route=%2Fcheckout"));
-    expect(window.location.search).toContain("mock=1");
-    expect(window.location.search).toContain("clean=1");
+    expect(screen.getByRole("region", { name: "影响了谁" })).toBeTruthy();
     expect(view.container.querySelector("[data-route-summary]")).not.toBeNull();
   });
 });

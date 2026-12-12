@@ -1,5 +1,6 @@
 import { tr } from "@/i18n/analytics";
 import { formatLocale } from "@/i18n";
+import { devMockMode } from "@/demo/mode";
 import { readFunnelDraft, rememberFunnelDraft } from "./funnelDraft";
 import { equalsTerm } from "@/lib/search/legacy";
 import { analysisSessionsHref } from "./investigationLinks";
@@ -97,7 +98,7 @@ function ProjectFunnels({ project }: { project: Project }) {
     dimension: "country",
     windowSeconds: 3600,
     steps:
-      import.meta.env.VITE_DEMO_MODE === "true"
+      import.meta.env.VITE_DEMO_MODE === "true" || (import.meta.env.DEV && devMockMode)
         ? ["view_item", "add_to_cart", "begin_checkout", "purchase"].map((name) => ({
             kind: "custom",
             name,
@@ -108,7 +109,7 @@ function ProjectFunnels({ project }: { project: Project }) {
   const [applied, setApplied] = useState<FunnelDefinition | null>(() =>
     restored?.applied
       ? { ...draft, ...restored.applied }
-      : import.meta.env.VITE_DEMO_MODE === "true"
+      : import.meta.env.VITE_DEMO_MODE === "true" || (import.meta.env.DEV && devMockMode)
         ? draft
         : null,
   );

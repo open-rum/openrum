@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { behaviorAnalyticsSchema } from "@/lib/api/analytics";
+
 import { overviewResponseSchema } from "@/lib/api/client";
 import { metricsResultSchema } from "@/lib/api/metricsQuery";
 import type { OverviewFilters } from "@/lib/filters/schema";
@@ -7,9 +7,9 @@ import { adaptMetricTable, adaptRankedTable } from "./adaptCatalog";
 import { adaptPlot, adaptStat } from "./adapters";
 import { defaultDashboard } from "./builtIn";
 import { ecommerceWidgets } from "./ecommerce";
-import { buildMockDashboardData } from "./mockDashboard";
-import { createWidget, type Widget } from "./model";
-import { moduleQueryOptions } from "./queries";
+import { buildCatalogMock, buildOverviewMock } from "./mockDashboard";
+import type { Widget } from "./model";
+import { catalogQueryParams, type DashboardData } from "./queries";
 
 const filters: OverviewFilters = {
   projectId: "proj-mock",
@@ -18,6 +18,23 @@ const filters: OverviewFilters = {
   environment: "production",
 };
 
+function buildMockDashboardData(
+  widget: Widget,
+  filters: OverviewFilters,
+  maxPoints: number,
+): DashboardData {
+  if (widget.data.source === "catalog")
+    return {
+      source: "catalog",
+      result: buildCatalogMock(
+        catalogQueryParams(widget, filters, maxPoints),
+        widget.data.direction,
+      ),
+    };
+  if (widget.data.source === "overview")
+    return { source: "overview", result: buildOverviewMock(filters, maxPoints) };
+  throw new Error("Unexpected widget source");
+}
 function assertWidgetValid(widget: Widget) {
   const data = buildMockDashboardData(widget, filters, 24);
   if (data.source === "catalog") {
@@ -45,10 +62,6 @@ function assertWidgetValid(widget: Widget) {
   } else if (data.source === "overview") {
     expect(() => overviewResponseSchema.parse(data.result)).not.toThrow();
     expect(data.result.topIssues.length).toBeGreaterThan(0);
-  } else {
-    expect(() => behaviorAnalyticsSchema.parse(data.result)).not.toThrow();
-    const plot = adaptPlot(widget, data);
-    expect(plot.empty).toBe(false);
   }
 }
 
@@ -79,19 +92,5 @@ describe("buildMockDashboardData", () => {
       expect(sums[1]).toBeGreaterThan(sums[2]);
       expect(sums[2]).toBeGreaterThan(sums[3]);
     }
-  });
-
-  it("supports legacy events widgets and keeps mock queries isolated from real cache keys", async () => {
-    const eventsWidget = createWidget("timeseries", {
-      data: { source: "events", metrics: ["estimated"], dimension: "country" },
-    });
-    assertWidgetValid(eventsWidget);
-
-    const realOptions = moduleQueryOptions(eventsWidget, filters, "user-1", 24, false);
-    const mockOptions = moduleQueryOptions(eventsWidget, filters, "user-1", 24, true);
-    expect(realOptions.queryKey[0]).toBe("dashboard-data");
-    expect(mockOptions.queryKey[0]).toBe("dashboard-data-mock");
-    const result = await mockOptions.queryFn({ signal: new AbortController().signal });
-    expect(result.source).toBe("events");
   });
 });

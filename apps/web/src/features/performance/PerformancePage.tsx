@@ -1,5 +1,6 @@
 import { tr } from "@/i18n/performance";
 import { formatLocale } from "@/i18n";
+import { devMockMode } from "@/demo/mode";
 import { lazy, Suspense, useMemo, useState, useSyncExternalStore } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
@@ -51,14 +52,6 @@ import type { Project } from "@/lib/api/projects";
 import { useRouteProject } from "@/lib/projects/useRouteProject";
 import { keepTimePreset } from "@/lib/filters/timeRange";
 import { useMinuteClock } from "@/lib/filters/useMinuteClock";
-import { MockDataNotice } from "@/components/dev/MockDataNotice";
-import {
-  MOCK_DATA_AVAILABLE,
-  MockDataContext,
-  appendDevMockParams,
-  useDevMockState,
-} from "@/components/dev/mockData";
-import { mockPerformance } from "./mockPerformance";
 import { PercentileSelect } from "./PerformanceControls";
 import { RouteDetail } from "./RouteDetail";
 import { previousRange } from "./routeDetailModel";
@@ -69,7 +62,7 @@ import "./performance.css";
 // Development-only shortcut to the dev-data dialog with the web-vitals preset. The lazy import
 // sits inside the branch so a production bundle carries no reference to the generator.
 const DevDataQuickEntry =
-  import.meta.env.DEV && import.meta.env.VITE_DEMO_MODE !== "true"
+  import.meta.env.DEV && import.meta.env.VITE_DEMO_MODE !== "true" && !devMockMode
     ? lazy(() =>
         import("@/features/devdata/DevDataPage").then((module) => ({
           default: module.DevDataQuickEntry,
@@ -115,22 +108,9 @@ function ProjectPerformance({ project }: { project: Project }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `minute` rolls a relative range
     [project.id, search, minute],
   );
-  const {
-    enabled: mock,
-    setEnabled: setMock,
-    hidden: mockHidden,
-    setHidden: setMockHidden,
-  } = useDevMockState();
   const query = useQuery({
-    queryKey: [
-      mock ? "performance-mock" : "performance",
-      project.id,
-      serializePerformanceFilters(filters).toString(),
-    ],
-    queryFn: ({ signal }) =>
-      MOCK_DATA_AVAILABLE && mock
-        ? Promise.resolve(mockPerformance(filters))
-        : getPerformance(filters, signal),
+    queryKey: ["performance", project.id, serializePerformanceFilters(filters).toString()],
+    queryFn: ({ signal }) => getPerformance(filters, signal),
     placeholderData: keepPreviousData,
   });
   // The route detail compares against the window of the same length just before this one.
@@ -140,15 +120,12 @@ function ProjectPerformance({ project }: { project: Project }) {
   );
   const previous = useQuery({
     queryKey: [
-      mock ? "performance-mock" : "performance",
+      "performance",
       project.id,
       "previous",
       previousFilters ? serializePerformanceFilters(previousFilters).toString() : "",
     ],
-    queryFn: ({ signal }) =>
-      MOCK_DATA_AVAILABLE && mock
-        ? Promise.resolve(mockPerformance(previousFilters!, { previous: true }))
-        : getPerformance(previousFilters!, signal),
+    queryFn: ({ signal }) => getPerformance(previousFilters!, signal),
     enabled: Boolean(previousFilters),
   });
   const update = (patch: Partial<PerformanceFilters>) => {
@@ -156,11 +133,7 @@ function ProjectPerformance({ project }: { project: Project }) {
     if (patch.from === undefined && patch.to === undefined) {
       keepTimePreset(parameters, new URLSearchParams(window.location.search));
     }
-    window.history.pushState(
-      {},
-      "",
-      appendDevMockParams(`${window.location.pathname}?${parameters}`, mock, mockHidden),
-    );
+    window.history.pushState({}, "", `${window.location.pathname}?${parameters}`);
     window.dispatchEvent(new Event("openrum:urlchange"));
   };
   const percentile = filters.percentile ?? "p75";
@@ -177,152 +150,135 @@ function ProjectPerformance({ project }: { project: Project }) {
         ),
       );
   return (
-    <MockDataContext.Provider value={mock}>
-      <ConsolePage width="fluid">
-        <ConsolePageHeader
-          // A route detail takes the route as its title; the breadcrumb returns to the list.
-          title={
-            filters.route ? (
-              <span className="font-mono break-all">{filters.route}</span>
-            ) : (
-              tr("真实用户性能")
-            )
-          }
-          documentTitle={
-            filters.route ? tr("{0} · 真实用户性能", filters.route) : tr("真实用户性能")
-          }
-          breadcrumbs={
-            filters.route
-              ? [
-                  {
-                    label: tr("真实用户性能"),
-                    href: appendDevMockParams(
-                      `${window.location.pathname}?${serializePerformanceFilters({ ...filters, route: undefined })}`,
-                      mock,
-                      mockHidden,
-                    ),
-                    onNavigate: () => update({ route: undefined }),
-                  },
-                  { label: <span className="font-mono">{filters.route}</span> },
-                ]
-              : undefined
-          }
-          description={
-            filters.route && query.data?.summary
-              ? tr(
-                  "{0} 次页面浏览 · {1}",
-                  query.data.summary.pageViews.toLocaleString(formatLocale),
-                  formatRange(filters.from, filters.to),
-                )
-              : filters.route
-                ? undefined
-                : tr("基于真实访问的 Core Web Vitals 汇总整体评分与各路由性能表现。")
-          }
-          titleAside={
-            DevDataQuickEntry && !mockHidden ? (
-              <Suspense fallback={null}>
-                <DevDataQuickEntry
-                  projects={[project]}
-                  project={project}
-                  preset="web-vitals"
-                  trigger={
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-soft btn-warning"
-                      title={tr("本地开发 · 生成性能测试数据")}
-                    >
-                      <FlaskConicalIcon className="size-4" aria-hidden="true" />
-                      {tr("造性能数据")}
-                      <span className="badge badge-xs badge-warning">{tr("开发")}</span>
-                    </button>
-                  }
-                />
-              </Suspense>
-            ) : null
-          }
-          // One percentile for the whole page: trend, vitals, routes and route detail.
-          actions={
-            <PercentileSelect
-              value={percentile}
-              onChange={(percentile) => update({ percentile })}
-            />
-          }
-        />
-        <MockDataNotice
-          enabled={mock}
-          onChange={setMock}
-          hidden={mockHidden}
-          onHide={() => setMockHidden(true)}
-        />
-        <ConsolePageContent className="grid gap-6">
-          {query.isLoading ? <PerformanceSkeleton compact /> : null}
-          {query.error ? (
-            <AsyncError
-              error={query.error}
-              title={tr("无法加载性能数据")}
-              remediation={tr("当前筛选已保留；缩短时间范围后重新加载。")}
-              onRetry={() => void query.refetch()}
-            />
-          ) : null}
-          {query.data?.detail ? (
-            <RouteDetail
-              projectId={project.id}
-              detail={query.data.detail}
-              summary={query.data.summary}
-              previousSummary={previous.data?.summary}
-              previousTrend={previous.data?.detail?.trend}
-              durationMs={filters.to.getTime() - filters.from.getTime()}
-              range={query.data}
-              percentile={percentile}
-              onMetricChange={(metric) => update({ metric })}
-            />
-          ) : null}
-          {query.data && !query.data.detail && hasSamples ? (
-            <>
-              <PerformanceOverview
-                summary={query.data.summary}
-                trend={query.data.trend}
-                range={query.data}
-                percentile={percentile}
-              />
-              <RoutesTable
-                filters={filters}
-                routes={query.data.routes}
-                onSelect={(route) => update({ route })}
-                onMetricChange={(metric) => update({ metric })}
-              />
-              <PerformanceMethodologyNote summary={query.data.summary} />
-            </>
-          ) : null}
-          {query.data && !hasSamples ? (
-            <div className="card card-border bg-base-100">
-              <EmptyState
-                icon={ActivityIcon}
-                title={tr("当前范围没有性能样本")}
-                description={tr(
-                  "当前时间与环境下没有可查询的性能样本。请调整范围或检查 Web Vitals 采集；历史原始样本也可能已超过保留期，不能据此判断性能良好。",
-                )}
-                action={
-                  <div className="flex flex-wrap justify-center gap-2">
-                    {filters.route ? (
-                      <button className="btn btn-sm" onClick={() => update({ route: undefined })}>
-                        {tr("查看全部路由")}
-                      </button>
-                    ) : null}
-                    <a
-                      className="btn btn-sm btn-outline"
-                      href={`/projects/${encodeURIComponent(project.id)}/onboarding`}
-                    >
-                      {tr("检查性能采集")}
-                    </a>
-                  </div>
+    <ConsolePage width="fluid">
+      <ConsolePageHeader
+        // A route detail takes the route as its title; the breadcrumb returns to the list.
+        title={
+          filters.route ? (
+            <span className="font-mono break-all">{filters.route}</span>
+          ) : (
+            tr("真实用户性能")
+          )
+        }
+        documentTitle={filters.route ? tr("{0} · 真实用户性能", filters.route) : tr("真实用户性能")}
+        breadcrumbs={
+          filters.route
+            ? [
+                {
+                  label: tr("真实用户性能"),
+                  href: `${window.location.pathname}?${serializePerformanceFilters({ ...filters, route: undefined })}`,
+                  onNavigate: () => update({ route: undefined }),
+                },
+                { label: <span className="font-mono">{filters.route}</span> },
+              ]
+            : undefined
+        }
+        description={
+          filters.route && query.data?.summary
+            ? tr(
+                "{0} 次页面浏览 · {1}",
+                query.data.summary.pageViews.toLocaleString(formatLocale),
+                formatRange(filters.from, filters.to),
+              )
+            : filters.route
+              ? undefined
+              : tr("基于真实访问的 Core Web Vitals 汇总整体评分与各路由性能表现。")
+        }
+        titleAside={
+          DevDataQuickEntry ? (
+            <Suspense fallback={null}>
+              <DevDataQuickEntry
+                projects={[project]}
+                project={project}
+                preset="web-vitals"
+                trigger={
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-soft btn-warning"
+                    title={tr("本地开发 · 生成性能测试数据")}
+                  >
+                    <FlaskConicalIcon className="size-4" aria-hidden="true" />
+                    {tr("造性能数据")}
+                    <span className="badge badge-xs badge-warning">{tr("开发")}</span>
+                  </button>
                 }
               />
-            </div>
-          ) : null}
-        </ConsolePageContent>
-      </ConsolePage>
-    </MockDataContext.Provider>
+            </Suspense>
+          ) : null
+        }
+        // One percentile for the whole page: trend, vitals, routes and route detail.
+        actions={
+          <PercentileSelect value={percentile} onChange={(percentile) => update({ percentile })} />
+        }
+      />
+      <ConsolePageContent className="grid gap-6">
+        {query.isLoading ? <PerformanceSkeleton compact /> : null}
+        {query.error ? (
+          <AsyncError
+            error={query.error}
+            title={tr("无法加载性能数据")}
+            remediation={tr("当前筛选已保留；缩短时间范围后重新加载。")}
+            onRetry={() => void query.refetch()}
+          />
+        ) : null}
+        {query.data?.detail ? (
+          <RouteDetail
+            projectId={project.id}
+            detail={query.data.detail}
+            summary={query.data.summary}
+            previousSummary={previous.data?.summary}
+            previousTrend={previous.data?.detail?.trend}
+            durationMs={filters.to.getTime() - filters.from.getTime()}
+            range={query.data}
+            percentile={percentile}
+            onMetricChange={(metric) => update({ metric })}
+          />
+        ) : null}
+        {query.data && !query.data.detail && hasSamples ? (
+          <>
+            <PerformanceOverview
+              summary={query.data.summary}
+              trend={query.data.trend}
+              range={query.data}
+              percentile={percentile}
+            />
+            <RoutesTable
+              filters={filters}
+              routes={query.data.routes}
+              onSelect={(route) => update({ route })}
+              onMetricChange={(metric) => update({ metric })}
+            />
+            <PerformanceMethodologyNote summary={query.data.summary} />
+          </>
+        ) : null}
+        {query.data && !hasSamples ? (
+          <div className="card card-border bg-base-100">
+            <EmptyState
+              icon={ActivityIcon}
+              title={tr("当前范围没有性能样本")}
+              description={tr(
+                "当前时间与环境下没有可查询的性能样本。请调整范围或检查 Web Vitals 采集；历史原始样本也可能已超过保留期，不能据此判断性能良好。",
+              )}
+              action={
+                <div className="flex flex-wrap justify-center gap-2">
+                  {filters.route ? (
+                    <button className="btn btn-sm" onClick={() => update({ route: undefined })}>
+                      {tr("查看全部路由")}
+                    </button>
+                  ) : null}
+                  <a
+                    className="btn btn-sm btn-outline"
+                    href={`/projects/${encodeURIComponent(project.id)}/onboarding`}
+                  >
+                    {tr("检查性能采集")}
+                  </a>
+                </div>
+              }
+            />
+          </div>
+        ) : null}
+      </ConsolePageContent>
+    </ConsolePage>
   );
 }
 
