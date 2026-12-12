@@ -749,16 +749,19 @@ function groupsFor(params: MetricsQueryParams): DimensionGroup[] {
   return list.slice(0, limit);
 }
 
-function buildCatalogMock(
+export function buildCatalogMock(
   params: MetricsQueryParams,
   directionOverride?: "up" | "down" | "neutral",
+  timeline?: ReturnType<typeof buildBuckets> & { volume: number },
 ): MetricsResult {
-  const { buckets, intervalSeconds, count } = buildBuckets(
-    params.from,
-    params.to,
-    params.maxPoints ?? DASHBOARD_MAX_POINTS,
-  );
-  const specs = params.metrics.map((id) => specFor(id, params));
+  const { buckets, intervalSeconds, count } =
+    timeline ?? buildBuckets(params.from, params.to, params.maxPoints ?? DASHBOARD_MAX_POINTS);
+  const specs = params.metrics.map((id) => {
+    const spec = specFor(id, params);
+    if (!timeline || !(spec.meta.unit === "count" || spec.meta.additiveOverTime)) return spec;
+    const { volume } = timeline;
+    return { ...spec, base: spec.base * volume, samplesPerBucket: spec.samplesPerBucket * volume };
+  });
   const metas = specs.map((spec, index) =>
     index === 0 && directionOverride ? { ...spec.meta, direction: directionOverride } : spec.meta,
   );
@@ -939,13 +942,19 @@ function buildCatalogMock(
   return baseResult;
 }
 
-function buildOverviewMock(filters: OverviewFilters, maxPoints: number): OverviewResponse {
-  const { buckets, intervalSeconds, count } = buildBuckets(filters.from, filters.to, maxPoints);
+export function buildOverviewMock(
+  filters: OverviewFilters,
+  maxPoints: number,
+  timeline?: ReturnType<typeof buildBuckets> & { volume: number },
+): OverviewResponse {
+  const { buckets, intervalSeconds, count } =
+    timeline ?? buildBuckets(filters.from, filters.to, maxPoints);
   const rangeMs = filters.to.getTime() - filters.from.getTime();
   const series = buckets.map((bucket, index) => {
     const wave = curveAt(index, count, 0.1, 0.1);
-    const pv = Math.round(7_850 * wave);
-    const uv = Math.round(3_420 * wave);
+    const volume = timeline?.volume ?? 1;
+    const pv = Math.round(7_850 * wave * volume);
+    const uv = Math.round(3_420 * wave * volume);
     const errRate = Number((0.0086 * (0.82 + wave * 0.26)).toFixed(5));
     const apiRate = Number((0.0054 * (0.85 + wave * 0.22)).toFixed(5));
     return {

@@ -1,4 +1,5 @@
 import { tr } from "@/i18n/dashboard";
+import { TrendCell } from "@/demo/TrendCell";
 import { useState } from "react";
 import { ArrowDownIcon, ArrowUpIcon, TrendingDownIcon, TrendingUpIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -140,9 +141,15 @@ export function RankedTable({
                       direction={data.meta.direction}
                     />
                   </td>
-                  <td className="dashboard-catalog-trend">
-                    <Sparkline values={row.sparkline} color={categoryColor(0)} />
-                  </td>
+                  {import.meta.env.VITE_DEMO_MODE === "true" ? (
+                    <TrendCell>
+                      <Sparkline values={row.sparkline} color={categoryColor(0)} />
+                    </TrendCell>
+                  ) : (
+                    <td className="dashboard-catalog-trend">
+                      <Sparkline values={row.sparkline} color={categoryColor(0)} />
+                    </td>
+                  )}
                   {data.shareable ? (
                     <td className="dashboard-catalog-share text-right text-base-content/70 tabular-nums">
                       {total > 0 && row.current !== null ? donutShare(row.current / total) : "—"}

@@ -70,13 +70,14 @@ const OrganizationCreateDialog = lazy(() =>
 );
 
 const SIDEBAR_STORAGE_KEY = "openrum-sidebar-collapsed";
-const DevDataQuickEntry = import.meta.env.DEV
-  ? lazy(() =>
-      import("@/features/devdata/DevDataPage").then((module) => ({
-        default: module.DevDataQuickEntry,
-      })),
-    )
-  : null;
+const DevDataQuickEntry =
+  import.meta.env.DEV && import.meta.env.VITE_DEMO_MODE !== "true"
+    ? lazy(() =>
+        import("@/features/devdata/DevDataPage").then((module) => ({
+          default: module.DevDataQuickEntry,
+        })),
+      )
+    : null;
 
 function isSecondaryNavigationPath(pathname: string) {
   return (
@@ -348,10 +349,24 @@ export function App() {
           }
           sidebarCollapsed={sidebarCollapsed}
           banner={
-            <StoragePressureBanner
-              pressure={storagePressureQuery.data}
-              canRecover={user.instanceRole === "instance_owner"}
-            />
+            import.meta.env.VITE_DEMO_MODE === "true" ? (
+              <div className="alert alert-soft flex justify-center gap-2 rounded-none py-2 text-xs">
+                <strong>Demo</strong> 只读体验 · 告警修改仅在当前页面有效
+                <a
+                  className="link"
+                  href="https://openrum.dev/docs/"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  自托管指南
+                </a>
+              </div>
+            ) : (
+              <StoragePressureBanner
+                pressure={storagePressureQuery.data}
+                canRecover={user.instanceRole === "instance_owner"}
+              />
+            )
           }
           floatingTools={
             DevDataQuickEntry && !cleanScreenshotMode ? (

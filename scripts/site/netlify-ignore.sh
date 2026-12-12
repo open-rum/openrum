@@ -24,7 +24,7 @@ case "$mode" in
     fi
     # Keep these paths in sync with the `site` filter in .github/workflows/ci.yml.
     if git diff --quiet "$CACHED_COMMIT_REF" "$COMMIT_REF" -- \
-      apps/site packages/design-tokens packages/ui docs/operations docs/security \
+      apps/site apps/web packages/browser-sdk packages/protocol internal/catalog/testdata packages/design-tokens packages/ui docs/operations docs/security \
       scripts/docs scripts/site netlify.toml versions.json; then
       echo "netlify-ignore: no site inputs changed; skipping."
       exit 0

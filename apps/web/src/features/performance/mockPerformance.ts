@@ -142,7 +142,7 @@ function random(seed: string) {
   };
 }
 
-function chooseIntervalSeconds(from: Date, to: Date): number {
+export function chooseIntervalSeconds(from: Date, to: Date): number {
   const span = Math.max(60, (to.getTime() - from.getTime()) / 1000);
   return (
     ALLOWED_INTERVALS.find((seconds) => span / seconds <= TIME_SERIES_MAX_POINTS) ??
@@ -225,7 +225,7 @@ function filterMultiplier(filters: PerformanceFilters): { latency: number; volum
   return { latency, volume };
 }
 
-function buildBuckets(from: Date, to: Date, intervalSeconds: number): number[] {
+export function buildBuckets(from: Date, to: Date, intervalSeconds: number): number[] {
   const step = intervalSeconds * 1000;
   const start = Math.floor(from.getTime() / step) * step;
   const end = to.getTime();

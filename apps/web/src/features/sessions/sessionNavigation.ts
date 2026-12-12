@@ -29,6 +29,12 @@ export function sessionDetailHrefFromList(
 ) {
   const detail = new URL(sessionDetailHref(projectId, session, eventId), window.location.origin);
   const list = new URL(window.location.href);
+  if (
+    import.meta.env.VITE_DEMO_MODE === "true" &&
+    list.pathname.startsWith(import.meta.env.BASE_URL)
+  ) {
+    list.pathname = list.pathname.slice(import.meta.env.BASE_URL.length - 1);
+  }
   list.searchParams.delete("preview");
   detail.searchParams.set("returnTo", `${list.pathname}${list.search}`);
   return `${detail.pathname}${detail.search}`;

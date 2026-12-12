@@ -16,6 +16,7 @@ export function mcpAvailabilityFromStatus(status: number): MCPAvailability {
 export async function probeMCPEndpoint(signal?: AbortSignal): Promise<MCPAvailability> {
   try {
     // No credentials: the endpoint accepts personal access tokens only.
+    if (import.meta.env.VITE_DEMO_MODE === "true") return "enabled";
     const response = await fetch("/mcp", { method: "POST", credentials: "omit", signal });
     return mcpAvailabilityFromStatus(response.status);
   } catch (error) {

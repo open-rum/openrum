@@ -1,0 +1,317 @@
+import type { AccessToken } from "@/lib/api/accessTokens";
+import type { AdminOverview, EmailStatus, ObjectStorageStatus } from "@/lib/api/admin";
+import type { UsageResponse } from "@/lib/api/usage";
+import type { Release } from "@/lib/api/releases";
+import { openrum } from "../../../../versions.json";
+import { ago, organization, project, members, user, uuid, range } from "./storefront";
+
+export function usage(q: URLSearchParams): UsageResponse {
+  const { window, intervalSeconds, buckets } = range(q);
+  const breakdown = ["api", "page_view", "resource", "custom", "web_vital", "log", "error"]
+    .filter((type) => !q.get("eventType") || q.get("eventType") === type)
+    .flatMap((eventType, i) =>
+      buckets.map((bucket, j) => {
+        const events = Math.round((5400 + 1800 * Math.sin(j * 0.45) + j * 72) / (i + 1));
+        return {
+          eventType,
+          bucket,
+          events,
+          bytes: events * (560 + i * 17),
+          estimated: events,
+          outcome: "accepted",
+          reason: "",
+        };
+      }),
+    );
+  const accepted = breakdown.reduce((n, row) => n + row.events, 0);
+  return {
+    ...window,
+    intervalSeconds,
+    breakdown,
+    totals: {
+      accepted,
+      estimated: accepted,
+      sampled: 0,
+      rejected: 0,
+      failed: 0,
+      bytes: breakdown.reduce((n, row) => n + row.bytes, 0),
+    },
+  };
+}
+
+export function settings(path: string, q: URLSearchParams): unknown {
+  const createdAt = ago(27000),
+    lastUsedAt = ago(3);
+  const pressure = {
+    mode: "normal",
+    level: "normal",
+    usedPercent: 34,
+    automaticSamplingActive: false,
+    automaticSamplingRate: null,
+    ingestBlocked: false,
+    observedAt: ago(1),
+  } as const;
+  const version = { currentVersion: openrum, checkEnabled: false, checkStatus: "disabled" };
+  const releases: Release[] = ["web@2.14.3", "web@2.14.2", "web@2.14.1"].map((version, i) => {
+    const deployedAt = ago(342 + i * 4320);
+    return {
+      id: uuid(80 + i),
+      projectId: project.id,
+      version,
+      dist: "",
+      commitSha: ["c712ae4", "b523fa1", "f16bc82"][i],
+      deployedAt,
+      createdAt: deployedAt,
+      updatedAt: deployedAt,
+      artifactCount: 3,
+      readyCount: 3,
+    };
+  });
+  if (path.startsWith("releases/") && path.endsWith("/artifacts"))
+    return {
+      artifacts: ["checkout", "vendor", "ProductGallery"].map((file, i) => ({
+        id: uuid(90 + i),
+        releaseId: path.split("/")[1],
+        artifactName: `/assets/${file}-8f2a9c.js.map`,
+        sizeBytes: 854921 + i * 201267,
+        status: "ready",
+        createdAt,
+      })),
+    };
+  switch (path) {
+    case "auth/me":
+      return user;
+    case "setup/status":
+      return { initialized: true };
+    case "auth/avatar/status":
+      return { uploadAvailable: false, maxUploadBytes: 1048576, styles: [] };
+    case "auth/identities":
+      return { identities: [], hasPassword: true };
+    case "storage-pressure":
+      return pressure;
+    case "system/version/current":
+    case "system/version":
+      return version;
+    case "organizations":
+      return { organizations: [organization] };
+    case "projects":
+      return { projects: [project] };
+    case "members":
+      return { members };
+    case "join-requests":
+      return { requests: [] };
+    case "invitations":
+      return { invitations: [], emailEnabled: true };
+    case "":
+      return project;
+    case "environments":
+      return {
+        environments: project.environments.map((name, i) => ({
+          name,
+          lastSeenAt: ago(1 + i * 14),
+        })),
+      };
+    case "connection-status":
+      return {
+        keyConfigured: true,
+        sdkConnected: true,
+        lastSdkSeenAt: ago(0.1),
+        lastEventReceivedAt: ago(0.2),
+        lastEventQueryableAt: ago(0.3),
+        lastRejectReason: null,
+        lastRejectAt: null,
+      };
+    case "dashboards":
+      return { dashboards: [] };
+    case "me/access-tokens":
+      return {
+        tokens: [
+          {
+            id: uuid(62),
+            organizationId: organization.id,
+            organizationName: organization.name,
+            name: "Cursor · MCP",
+            tokenPrefix: "orum_demo",
+            scopes: ["read"],
+            projectIds: [project.id],
+            createdAt,
+            lastUsedAt,
+          } satisfies AccessToken,
+        ],
+      };
+    case "keys":
+      return {
+        keys: [
+          {
+            id: uuid(63),
+            projectId: project.id,
+            name: "Storefront",
+            prefix: "demo",
+            isDefault: true,
+            createdAt,
+            lastUsedAt,
+            revokedAt: null,
+            dsn: "https://demo@ingest.acme.example/2",
+          },
+        ],
+      };
+    case "releases":
+      return { releases };
+    case "sourcemaps/status":
+      return { storage: "ready" };
+    case "upload-tokens":
+      return {
+        tokens: [
+          {
+            id: uuid(64),
+            name: "GitHub Actions",
+            tokenPrefix: "demo_ci",
+            createdByName: user.displayName,
+            createdAt,
+            lastUsedAt: releases[0].createdAt,
+          },
+        ],
+        canManage: true,
+      };
+    case "usage":
+      return usage(q);
+    case "filters":
+      return { builtin: {}, rules: [] };
+    case "scrub-rules":
+      return { sensitiveKeys: ["password", "token", "authorization"], patterns: [] };
+    case "url-rules":
+      return { rules: [] };
+    case "api-capture":
+      return { rules: [], retentionDays: 7, maxRules: 20, maxHeaders: 10 };
+    case "data-purge":
+      return { projectId: project.id, status: "idle", attempts: 0, lastError: "" };
+    case "admin/overview":
+      return {
+        version: openrum,
+        environment: "production",
+        deploymentMode: "kubernetes",
+        startedAt: createdAt,
+        uptimeSeconds: 27000 * 60,
+        lastMigrationAt: createdAt,
+        dependencies: ["PostgreSQL", "ClickHouse", "Kafka", "Redis"].map((label, i) => ({
+          id: label.toLowerCase(),
+          label,
+          status: "healthy",
+          latencyMs: i + 1,
+          detail: "",
+        })),
+        pipeline: {
+          latestEventAt: ago(0.1),
+          kafkaLag: 0,
+          failedJobs: 0,
+          capacity: {
+            ...pressure,
+            status: "available",
+            pressure: "normal",
+            capacityBytes: 1e12,
+            freeBytes: 6.6e11,
+            usedBytes: 3.4e11,
+            detail: "",
+          },
+        },
+      } satisfies AdminOverview;
+    case "admin/organizations":
+      return {
+        total: 1,
+        items: [
+          {
+            ...organization,
+            isDefault: true,
+            memberCount: members.length,
+            projectCount: 1,
+            projects: [project],
+          },
+        ],
+      };
+    case "admin/users":
+      return {
+        total: members.length,
+        items: members.map((m) => ({
+          ...m,
+          id: m.userId,
+          name: m.displayName,
+          status: "active",
+          accessStatus: "approved",
+          instanceRole: m === members[0] ? "instance_owner" : "",
+          organizationCount: 1,
+        })),
+      };
+    case "admin/account-approvals":
+      return { accounts: [] };
+    case "admin/object-storage":
+      return {
+        provider: "s3",
+        providerLabel: "Amazon S3",
+        configured: true,
+        region: "us-east-1",
+        bucket: "acme-sourcemaps",
+        endpoint: "https://s3.us-east-1.amazonaws.com",
+        diagnosticPrefix: "health",
+        credentialSource: "iam_role",
+        maskedIdentity: "acme-***",
+        managedBy: "deployment",
+        testAvailable: true,
+        managedSecretsAvailable: true,
+        configurationSource: "deployment",
+        deleteAllowed: true,
+        artifactCount: 9,
+        artifactBytes: 9535698,
+      } satisfies ObjectStorageStatus;
+    case "admin/email":
+      return {
+        configured: true,
+        source: "managed",
+        locked: false,
+        managedSecretsAvailable: true,
+        settings: {
+          host: "smtp.acme.example",
+          port: 587,
+          security: "starttls",
+          username: "alerts",
+          from: "alerts@acme.example",
+          passwordSet: true,
+        },
+        managedOverridden: false,
+        updatedAt: createdAt,
+      } satisfies EmailStatus;
+    case "admin/authentication":
+      return { managedSecretsAvailable: true, providers: [] };
+    case "admin/registration":
+      return { open: false, emailEnabled: true, mailConfigured: true, updatedAt: createdAt };
+    case "admin/configuration":
+      return {
+        settings: ["rawDays", "aggregateDays", "sourceMapDays"].map((key, i) => ({
+          namespace: "retention",
+          key,
+          effectiveValue: [30, 90, 0][i],
+          source: "instance",
+          locked: false,
+          version: 1,
+          updatedAt: createdAt,
+        })),
+      };
+    case "admin/maintenance-jobs":
+      return { jobs: [] };
+    case "admin/audit-logs":
+      return {
+        entries: [
+          {
+            id: 1,
+            actorEmail: user.email,
+            requestId: uuid(76),
+            action: "update",
+            resourceType: "email",
+            resourcePath: "/admin/email",
+            configSource: "managed",
+            changeSummary: { host: "smtp.acme.example" },
+            createdAt,
+          },
+        ],
+      };
+  }
+}

@@ -3,9 +3,15 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath } from "node:url";
 
+const demo = process.env.VITE_DEMO_MODE === "true";
+let resolvedBase;
+const demoBase = process.env.VITE_DEMO_BASE ?? "/playground/";
 const backendProxy = process.env.OPENRUM_API_PROXY ?? "http://127.0.0.1:8080";
 
 export default defineConfig({
+  // Explicitly fold an absent flag, too. Leaving it undefined can retain a dynamic import.
+  define: { "import.meta.env.VITE_DEMO_MODE": JSON.stringify(String(demo)) },
+  base: demo ? demoBase : "/",
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),
@@ -16,7 +22,7 @@ export default defineConfig({
   },
   build: {
     target: "es2022",
-    outDir: "dist/client",
+    outDir: demo ? "dist/demo" : "dist/client",
     assetsInlineLimit: 0,
   },
   optimizeDeps: {
@@ -30,31 +36,63 @@ export default defineConfig({
     // it when everything runs in containers. Sliding to the next free port on a
     // collision would quietly break that, and with it the origin the API
     // expects, so the collision is an error instead.
-    port: Number(process.env.CONSOLE_PORT ?? 4173),
+    port: Number(process.env.CONSOLE_PORT ?? (demo ? 5174 : 4173)),
     strictPort: true,
-    proxy: {
-      "^/api/": {
-        target: backendProxy,
-        changeOrigin: false,
-      },
-      "^/mcp$": {
-        target: backendProxy,
-        changeOrigin: false,
-      },
-      "^/sdk/": {
-        target: backendProxy,
-        changeOrigin: false,
-      },
-      // Lets a page served from the dev server reach ingest on the same origin,
-      // which is what keeps the browser's origin equal to PUBLIC_BASE_URL.
-      "^/ingest/": {
-        target: process.env.OPENRUM_INGEST_PROXY ?? backendProxy,
-        changeOrigin: false,
-      },
-    },
+    proxy: demo
+      ? undefined
+      : {
+          "^/api/": {
+            target: backendProxy,
+            changeOrigin: false,
+          },
+          "^/mcp$": {
+            target: backendProxy,
+            changeOrigin: false,
+          },
+          "^/sdk/": {
+            target: backendProxy,
+            changeOrigin: false,
+          },
+          // Lets a page served from the dev server reach ingest on the same origin,
+          // which is what keeps the browser's origin equal to PUBLIC_BASE_URL.
+          "^/ingest/": {
+            target: process.env.OPENRUM_INGEST_PROXY ?? backendProxy,
+            changeOrigin: false,
+          },
+        },
     warmup: {
       clientFiles: ["./src/main.tsx"],
     },
   },
-  plugins: [react(), tailwindcss()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    demo && {
+      name: "playground-metadata",
+      configResolved(config) {
+        resolvedBase = config.base;
+      },
+      transformIndexHtml() {
+        const base = resolvedBase;
+        return [
+          { tag: "meta", attrs: { name: "robots", content: "noindex" } },
+          {
+            tag: "meta",
+            attrs: {
+              "data-openrum-build": process.env.PUBLIC_COMMIT_SHA || "local",
+              name: "application-name",
+              content: "OpenRUM Playground",
+            },
+          },
+          {
+            tag: "link",
+            attrs: {
+              rel: "canonical",
+              href: new URL(base, process.env.PUBLIC_SITE_URL || "https://openrum.dev").href,
+            },
+          },
+        ];
+      },
+    },
+  ],
 });

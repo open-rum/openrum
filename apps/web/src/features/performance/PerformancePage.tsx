@@ -68,13 +68,14 @@ import "./performance.css";
 
 // Development-only shortcut to the dev-data dialog with the web-vitals preset. The lazy import
 // sits inside the branch so a production bundle carries no reference to the generator.
-const DevDataQuickEntry = import.meta.env.DEV
-  ? lazy(() =>
-      import("@/features/devdata/DevDataPage").then((module) => ({
-        default: module.DevDataQuickEntry,
-      })),
-    )
-  : null;
+const DevDataQuickEntry =
+  import.meta.env.DEV && import.meta.env.VITE_DEMO_MODE !== "true"
+    ? lazy(() =>
+        import("@/features/devdata/DevDataPage").then((module) => ({
+          default: module.DevDataQuickEntry,
+        })),
+      )
+    : null;
 
 export function PerformancePage() {
   const { projectId } = useParams({ strict: false }) as { projectId?: string };

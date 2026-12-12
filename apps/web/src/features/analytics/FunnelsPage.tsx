@@ -96,11 +96,21 @@ function ProjectFunnels({ project }: { project: Project }) {
     environment: analysisContext?.environment,
     dimension: "country",
     windowSeconds: 3600,
-    steps: defaultSteps,
+    steps:
+      import.meta.env.VITE_DEMO_MODE === "true"
+        ? ["view_item", "add_to_cart", "begin_checkout", "purchase"].map((name) => ({
+            kind: "custom",
+            name,
+          }))
+        : defaultSteps,
     ...restored?.draft,
   }));
   const [applied, setApplied] = useState<FunnelDefinition | null>(() =>
-    restored?.applied ? { ...draft, ...restored.applied } : null,
+    restored?.applied
+      ? { ...draft, ...restored.applied }
+      : import.meta.env.VITE_DEMO_MODE === "true"
+        ? draft
+        : null,
   );
   useEffect(() => rememberFunnelDraft(project.id, draft, applied), [project.id, draft, applied]);
   const effectiveApplied = {

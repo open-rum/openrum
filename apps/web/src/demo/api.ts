@@ -1,0 +1,177 @@
+import "./links";
+import { toast } from "sonner";
+import catalog from "../../../../internal/catalog/testdata/catalog.golden.json";
+import { buildCatalogMock, buildOverviewMock } from "@/features/dashboard/mockDashboard";
+import {
+  mockIssues,
+  mockIssueDetail,
+  mockIssueEvents,
+  mockIssueOverview,
+} from "@/features/issues/mockIssues";
+import { mockAPIs, mockAPISamples } from "@/features/apis/mockApis";
+import { mockPerformance } from "@/features/performance/mockPerformance";
+import { defaultAPIFilters } from "@/lib/api/apis";
+import { defaultPerformanceFilters } from "@/lib/api/performance";
+import { parseIssueFilters } from "@/lib/api/issues";
+import type { MetricsShape } from "@/lib/api/metricsQuery";
+import { TIME_SERIES_MAX_POINTS } from "@/lib/charts/timeSeries";
+import { alerts } from "./alerts";
+import { events, funnel, paths, retention, samples } from "./analytics";
+import { issueSamples, logs, sessions, timeline } from "./activity";
+import { resources } from "./resources";
+import { settings } from "./settings";
+import {
+  project,
+  members,
+  range,
+  browsers,
+  countries,
+  routes,
+  uuid,
+  matches,
+  visitor,
+} from "./storefront";
+
+function read(path: string, q: URLSearchParams): unknown {
+  const id = project.id;
+  const [area, detail, action] = path.split("/");
+  const { filters, buckets, intervalSeconds, scale } = range(q);
+  const series = {
+    buckets,
+    intervalSeconds,
+    count: buckets.length,
+    volume: (scale * 24) / buckets.length,
+  };
+  switch (area) {
+    case "overview": {
+      const overview = buildOverviewMock(filters, TIME_SERIES_MAX_POINTS, series);
+      overview.topIssues = mockIssues(parseIssueFilters(id, q), members).issues.slice(0, 4);
+      return overview;
+    }
+    case "metrics": {
+      if (detail === "catalog") return catalog;
+      return buildCatalogMock(
+        {
+          ...filters,
+          metrics: q.getAll("metric"),
+          shape: q.get("shape") as MetricsShape,
+          dimension: q.get("dimension") ?? undefined,
+          measurement: q.get("measurement") ?? undefined,
+          filters: Object.fromEntries(q),
+          groups: q.getAll("group"),
+          maxPoints: TIME_SERIES_MAX_POINTS,
+          topN: Number(q.get("topN")),
+          compare: q.has("compare"),
+          sparkline: q.has("sparkline"),
+          sort: q.get("sort") ?? undefined,
+          order: q.get("order") === "asc" ? "asc" : "desc",
+          stack: q.get("stack") === "dimension" ? "dimension" : undefined,
+        },
+        undefined,
+        series,
+      );
+    }
+    case "issues": {
+      const issue = parseIssueFilters(id, q);
+      if (!detail) return mockIssues(issue, members);
+      if (detail === "overview") return mockIssueOverview(issue, members);
+      if (action === "events") return mockIssueEvents(issue, detail);
+      return mockIssueDetail(issue, detail, members);
+    }
+    case "events":
+      return issueSamples(q).find((e) => e.eventId === detail);
+    case "performance": {
+      const result = mockPerformance(defaultPerformanceFilters(id, q));
+      result.detail?.samples.forEach((s, i) => {
+        s.sessionId = visitor(i, filters.environment).sessionId;
+        if (s.pageUrl) s.pageUrl = s.pageUrl.replace("shop.example.com", "shop.openrum.dev");
+        s.eventId = uuid(10001 + i * 20);
+      });
+      return result;
+    }
+    case "apis": {
+      const api = defaultAPIFilters(id, q);
+      if (!detail)
+        return mockAPIs(api, (endpoint) =>
+          matches(q, {
+            endpoint: endpoint.url,
+            method: endpoint.method,
+            route: endpoint.routes.join(","),
+            release: "web@2.14.3,web@2.14.2,web@2.14.1",
+          }),
+        );
+      const result = mockAPISamples(api, q.get("user") ?? "");
+      result.samples.forEach((s, i) => {
+        s.sessionId = visitor(i, filters.environment).sessionId;
+        if (s.pageUrl) s.pageUrl = s.pageUrl.replace("shop.example.com", "shop.openrum.dev");
+        s.eventId = uuid(20000 + i);
+        s.url = s.url.replace("shop.example.com", "shop.openrum.dev");
+      });
+      return result;
+    }
+    case "resources":
+      return resources(q, detail);
+    case "logs":
+      return logs(q);
+    case "behavior":
+      switch (detail) {
+        case "events":
+          return action === "samples" ? samples(q) : events(q);
+        case "sessions":
+          return action ? timeline(q, action) : sessions(q);
+        case "paths":
+          return paths(q);
+        case "retention":
+          return retention(q);
+      }
+      break;
+    case "search": {
+      const options: Record<string, string[]> = {
+        country: countries,
+        route: routes,
+        browser: browsers,
+        release: ["web@2.14.3", "web@2.14.2", "web@2.14.1"],
+        device: ["mobile", "desktop", "tablet"],
+        level: ["info", "warn", "error", "debug"],
+        logger: ["checkout", "payments", "inventory", "catalog"],
+        method: ["GET", "POST", "PUT"],
+        attributes: ["sku", "currency", "region"],
+        "user.id": ["C-84302", "C-84303", "C-84304"],
+      };
+      const values = options[q.get("field") ?? ""] ?? [];
+      return {
+        values: values
+          .filter((v) => v.toLowerCase().includes(q.get("contains")?.toLowerCase() ?? ""))
+          .map((value, i) => ({ value, count: 752 - i * 91 })),
+      };
+    }
+    default:
+      return settings(path, q);
+  }
+}
+
+// Fail closed. No demo request, including a future write, can reach a backend.
+export function respond(input: string, init: RequestInit = {}): Response {
+  const { pathname, searchParams } = new URL(input, "https://demo.invalid");
+  const path = pathname
+    .replace(/^\/api\/v1\//, "")
+    .replace(/^(projects|organizations)\/[^/]+\/?/, "");
+  const method = init.method ?? "GET";
+  if (path === "console-monitoring") return new Response(null, { status: 204 });
+  if (method === "POST" && path === "behavior/funnels/query")
+    return Response.json(funnel(JSON.parse(String(init.body))));
+  const result = alerts(path, method, init);
+  if (result !== undefined) return Response.json(result);
+  if (method !== "GET") {
+    const message = "在线体验不会保存此操作。请在自托管实例中使用此功能。";
+    toast.info(message, { id: "demo-read-only" });
+    return Response.json({ error: { code: "DEMO_READ_ONLY", message } }, { status: 403 });
+  }
+  const data = read(path, searchParams);
+  if (data === undefined)
+    return Response.json(
+      { error: { code: "DEMO_NOT_FOUND", message: "演示数据中没有此记录。" } },
+      { status: 404 },
+    );
+  return Response.json(data);
+}

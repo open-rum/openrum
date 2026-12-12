@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:demo": "VITE_DEMO_MODE=true vite",
+    "build:demo": "VITE_DEMO_MODE=true vite build",
     "build": "vite build && node scripts/prepare-sites-build.mjs",
     "lint": "eslint . --max-warnings=0",
     "preview": "vite preview",

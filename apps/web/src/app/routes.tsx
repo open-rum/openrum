@@ -1151,6 +1151,7 @@ const routeTree = rootRoute.addChildren([
 let scrolledPathname = typeof window === "undefined" ? "" : window.location.pathname;
 
 export const router = createRouter({
+  ...(import.meta.env.VITE_DEMO_MODE === "true" && { basepath: import.meta.env.BASE_URL }),
   routeTree,
   context: { queryClient },
   defaultPreload: "intent",

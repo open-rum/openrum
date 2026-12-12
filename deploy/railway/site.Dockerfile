@@ -4,12 +4,16 @@ WORKDIR /src
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc versions.json ./
 COPY apps/site apps/site
+COPY apps/web apps/web
+COPY packages/browser-sdk packages/browser-sdk
+COPY packages/protocol packages/protocol
+COPY internal/catalog/testdata/catalog.golden.json internal/catalog/testdata/catalog.golden.json
 COPY packages/design-tokens packages/design-tokens
 COPY packages/ui packages/ui
 COPY docs docs
 COPY scripts/docs scripts/docs
 
-RUN corepack enable && pnpm --filter @openrum/site... install --frozen-lockfile --no-runtime
+RUN corepack enable && pnpm --filter @openrum/site... --filter @openrum/web... install --frozen-lockfile --no-runtime
 
 ARG RAILWAY_GIT_COMMIT_SHA
 RUN PUBLIC_COMMIT_SHA="${RAILWAY_GIT_COMMIT_SHA:-local}" pnpm run site:build

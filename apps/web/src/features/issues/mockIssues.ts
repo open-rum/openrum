@@ -791,7 +791,8 @@ function buildIssueItem(
   members: OrganizationMember[] | undefined,
   override?: MockIssueOverride,
 ): IssuesResponse["issues"][number] {
-  const scale = scaleFactor(filters.from, filters.to);
+  const scale =
+    scaleFactor(filters.from, filters.to) * (filters.environment === "staging" ? 0.08 : 1);
   const rangeMs = Math.max(60_000, filters.to.getTime() - filters.from.getTime());
   const events = Math.max(1, Math.round(seed.events * scale));
   const users = Math.max(1, Math.round(seed.users * scale));
@@ -842,7 +843,12 @@ function matchesFilters(
   if (filters.deviceType && seed.primaryDevice !== filters.deviceType) return false;
   if (filters.country && seed.primaryCountry !== filters.country) return false;
   if (filters.route && seed.route !== filters.route) return false;
-  if (filters.environment && filters.environment !== "production") return false;
+  if (
+    filters.environment &&
+    filters.environment !== "production" &&
+    !(import.meta.env.VITE_DEMO_MODE === "true" && filters.environment === "staging")
+  )
+    return false;
   if (filters.newOnly && Date.parse(item.firstSeenAt) < filters.from.getTime()) return false;
   if (filters.assignee === "none" && item.assigneeUserId) return false;
   if (
@@ -1362,9 +1368,10 @@ export function mockIssueEvents(
   fingerprint: string,
 ): { events: EventDetail[]; nextCursor?: string; newerCursor?: string } {
   const seed = findSeed(fingerprint);
-  const events = Array.from({ length: SAMPLE_PROFILES.length }, (_, index) =>
-    buildSampleEvent(filters.projectId, seed, filters.to, index),
-  );
+  const events = Array.from({ length: SAMPLE_PROFILES.length }, (_, index) => ({
+    ...buildSampleEvent(filters.projectId, seed, filters.to, index),
+    environment: filters.environment ?? "production",
+  }));
   return { events };
 }
 

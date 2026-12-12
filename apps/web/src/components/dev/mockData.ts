@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 // state here, so nested parts (a detail drawer, its sample list) read the same choice.
 
 /** Whether this build may offer preview data at all. */
-export const MOCK_DATA_AVAILABLE = import.meta.env.DEV;
+export const MOCK_DATA_AVAILABLE = import.meta.env.DEV && import.meta.env.VITE_DEMO_MODE !== "true";
 
 export const MockDataContext = createContext(false);
 

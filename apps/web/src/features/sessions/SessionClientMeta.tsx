@@ -134,7 +134,7 @@ export function OsBrandIcon({ os, className = "size-4" }: { os: string; classNam
 function DeviconBrowserIcon({ name }: { name: "chrome" | "safari" }) {
   return (
     <img
-      src={`/icons/devicon-${name}.svg`}
+      src={`${import.meta.env.BASE_URL}icons/devicon-${name}.svg`}
       alt=""
       className="size-4 shrink-0"
       aria-hidden="true"
