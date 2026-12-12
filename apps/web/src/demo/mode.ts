@@ -18,5 +18,8 @@ export function switchDevMockMode() {
   if (devMockMode) localStorage.removeItem(mockKey);
   else localStorage.setItem(mockKey, "true");
   // Discard the query client, session and project-specific URL together.
-  window.location.replace(import.meta.env.BASE_URL);
+  // The login route resumes a live session or shows a fresh login without an expiry notice.
+  window.location.replace(
+    devMockMode ? import.meta.env.BASE_URL + "login" : import.meta.env.BASE_URL,
+  );
 }

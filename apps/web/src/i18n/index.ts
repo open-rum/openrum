@@ -81,10 +81,10 @@ function createTranslator<T extends Messages>(english: Messages | undefined) {
 }
 
 // Keep the import behind a compile-time guard so production emits no demo dictionary.
-type Demo = typeof import("./en/demo").default;
+type Demo = typeof import("../demo/en").default;
 const demo =
   (import.meta.env.DEV || import.meta.env.VITE_DEMO_MODE === "true") && locale === "en"
-    ? (await import("./en/demo")).default
+    ? (await import("../demo/en")).default
     : undefined;
 export const tr = createTranslator<Common & Demo>(demo);
 

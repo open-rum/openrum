@@ -2,6 +2,23 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath } from "node:url";
+import demoMessages from "./src/demo/en.ts";
+
+// Fixture copy can leak through an ordinary route dictionary even if every
+// demo module is tree-shaken. Check rendered chunks, including lazy locales.
+const demoMarkers = [
+  "openrum.devMockMode",
+  "openrum.demoBannerHidden",
+  "Acme Shop",
+  "formatDeliveryWindow(",
+  "SPRING26",
+  "Runner Pro 2",
+  "Opened storefront",
+  "预览指标",
+  "Preview metric",
+  "Showing simulated data",
+  "使用模拟数据",
+];
 
 const demo = process.env.VITE_DEMO_MODE === "true";
 let resolvedBase;
@@ -73,6 +90,13 @@ export default defineConfig({
       generateBundle(_, bundle) {
         for (const chunk of Object.values(bundle)) {
           if (chunk.type !== "chunk") continue;
+          const leaked =
+            demoMarkers.find((marker) => chunk.code.includes(marker)) ??
+            Object.entries(demoMessages).find(
+              ([key, value]) => chunk.code.includes(key) && chunk.code.includes(value),
+            )?.[0];
+          if (leaked)
+            this.error(`Production chunk ${chunk.fileName} includes demo content: ${leaked}`);
           for (const [id, module] of Object.entries(chunk.modules)) {
             if (
               module.renderedLength &&

@@ -1,4 +1,5 @@
-import { tr } from "@/i18n/dashboard";
+import { tr } from "@/i18n";
+import { tr as dashboardTr } from "@/i18n/dashboard";
 import type { OverviewResponse } from "@/lib/api/client";
 import type {
   MetricChange,
@@ -47,7 +48,7 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
   "measurement.avg": {
     meta: {
       id: "measurement.avg",
-      label: tr("客单价"),
+      label: dashboardTr("客单价"),
       description: tr("单次成交平均金额"),
       unit: "number",
       weighting: "none",
@@ -104,7 +105,7 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
   "behavior.events": {
     meta: {
       id: "behavior.events",
-      label: tr("事件数"),
+      label: dashboardTr("事件数"),
       description: tr("按采样率还原的行为事件次数"),
       unit: "count",
       weighting: "estimated",
@@ -124,7 +125,7 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
     meta: {
       id: "traffic.pageViews",
       label: "PV",
-      description: tr("页面浏览次数（按采样率还原）"),
+      description: dashboardTr("页面浏览次数（按采样率还原）"),
       unit: "count",
       weighting: "estimated",
       kind: "count",
@@ -161,7 +162,7 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
   "traffic.sessions": {
     meta: {
       id: "traffic.sessions",
-      label: tr("会话数"),
+      label: dashboardTr("会话数"),
       description: tr("发生过页面浏览的会话数"),
       unit: "count",
       weighting: "none",
@@ -180,7 +181,7 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
   "traffic.errors": {
     meta: {
       id: "traffic.errors",
-      label: tr("错误数"),
+      label: dashboardTr("错误数"),
       description: tr("捕获到的前端错误事件数"),
       unit: "count",
       weighting: "estimated",
@@ -200,7 +201,7 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
   "traffic.errorRate": {
     meta: {
       id: "traffic.errorRate",
-      label: tr("错误率"),
+      label: dashboardTr("错误率"),
       description: tr("发生错误的会话占比"),
       unit: "ratio",
       weighting: "none",
@@ -220,7 +221,7 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
   "traffic.apiFailureRate": {
     meta: {
       id: "traffic.apiFailureRate",
-      label: tr("API 失败率"),
+      label: dashboardTr("API 失败率"),
       description: tr("4xx / 5xx 与网络异常请求占比"),
       unit: "ratio",
       weighting: "none",
@@ -300,7 +301,7 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
   "api.requests": {
     meta: {
       id: "api.requests",
-      label: tr("API 请求数"),
+      label: dashboardTr("API 请求数"),
       description: tr("采集到的接口请求总量"),
       unit: "count",
       weighting: "estimated",
@@ -319,7 +320,7 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
   "api.failureRate": {
     meta: {
       id: "api.failureRate",
-      label: tr("API 失败率"),
+      label: dashboardTr("API 失败率"),
       description: tr("失败请求占总请求的比例"),
       unit: "ratio",
       weighting: "none",
@@ -339,7 +340,7 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
   "api.clientErrorRate": {
     meta: {
       id: "api.clientErrorRate",
-      label: tr("4xx 占比"),
+      label: dashboardTr("4xx 占比"),
       description: tr("客户端错误状态码占比"),
       unit: "ratio",
       weighting: "none",
@@ -358,7 +359,7 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
   "api.serverErrorRate": {
     meta: {
       id: "api.serverErrorRate",
-      label: tr("5xx 占比"),
+      label: dashboardTr("5xx 占比"),
       description: tr("服务端错误状态码占比"),
       unit: "ratio",
       weighting: "none",
@@ -455,7 +456,7 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
   "issues.events": {
     meta: {
       id: "issues.events",
-      label: tr("错误事件数"),
+      label: dashboardTr("错误事件数"),
       description: tr("归类到问题的错误事件次数"),
       unit: "count",
       weighting: "estimated",
@@ -475,7 +476,7 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
   "issues.users": {
     meta: {
       id: "issues.users",
-      label: tr("受影响用户"),
+      label: dashboardTr("受影响用户"),
       description: tr("遇到错误的独立用户数"),
       unit: "count",
       weighting: "none",
@@ -603,7 +604,7 @@ function specFor(metricId: string, params?: MetricsQueryParams): MetricSpec {
     if (metricId === "behavior.events" && params?.filters?.eventName === "purchase") {
       return {
         ...existing,
-        meta: { ...existing.meta, label: tr("订单数") },
+        meta: { ...existing.meta, label: dashboardTr("订单数") },
         base: 43,
         delta: 6.2,
         samplesPerBucket: 43,

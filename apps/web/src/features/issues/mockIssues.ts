@@ -1,4 +1,4 @@
-import { tr } from "@/i18n/issues";
+import { tr } from "@/i18n";
 import type {
   EventDetail,
   IssueDetailResponse,

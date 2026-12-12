@@ -33,7 +33,7 @@ it("switches the entire request layer on the next document without mixing live a
     displayName: "Alex Chen",
   });
   mock.switchDevMockMode();
-  expect(replace).toHaveBeenCalledTimes(2);
+  expect(replace).toHaveBeenNthCalledWith(2, "/login");
   expect(localStorage.getItem("openrum.devMockMode")).toBeNull();
   expect(await (await sendRequest("/api/v1/projects", {})).json()).toMatchObject({
     projects: [{ name: "Acme Shop" }],
