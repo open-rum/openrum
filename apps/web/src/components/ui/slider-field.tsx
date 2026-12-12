@@ -15,6 +15,7 @@ export function SliderField({
   step = 1,
   scale = 1,
   defaultValue,
+  onValueChange,
   format = (value) => String(value),
   disabled,
 }: {
@@ -26,6 +27,7 @@ export function SliderField({
   step?: number;
   scale?: number;
   defaultValue: number;
+  onValueChange?: (value: number) => void;
   format?: (value: number) => string;
   disabled?: boolean;
 }) {
@@ -46,7 +48,11 @@ export function SliderField({
         disabled={disabled}
         aria-label={label}
         aria-valuetext={format(value)}
-        onChange={(event) => setValue(Number(event.target.value) / scale)}
+        onChange={(event) => {
+          const next = Number(event.target.value) / scale;
+          setValue(next);
+          onValueChange?.(next);
+        }}
       />
       {hint ? (
         <span className="mt-2 block text-xs font-normal text-base-content/70">{hint}</span>

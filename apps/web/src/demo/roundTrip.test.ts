@@ -10,6 +10,7 @@ import {
   updateInboundFilters,
   builtinLabels,
 } from "@/lib/api/filters";
+import { createProject, getProject, listProjects } from "@/lib/api/projects";
 import { project } from "./storefront";
 
 const projectId = project.id;
@@ -24,6 +25,23 @@ describe("Playground client round trips", () => {
     vi.stubEnv("VITE_DEMO_MODE", "true");
   });
   afterEach(() => vi.unstubAllEnvs());
+
+  it("keeps a newly created project's sampling separate from the storefront", async () => {
+    const created = await createProject(project.organizationId, {
+      name: "Mobile",
+      sdkPlatform: "vue",
+      allowedOrigins: ["https://mobile.example.org"],
+      eventSampleRate: 0.5,
+      apiSampleRate: 0.2,
+      errorSampleRate: 1,
+      resourceSampleRate: 0,
+    });
+    expect(created.id).not.toBe(project.id);
+    const saved = await getProject(created.id);
+    expect(saved).toMatchObject({ name: "Mobile", resourceSampleRate: 0, retentionDays: 30 });
+    expect((await listProjects(project.organizationId)).projects).toContainEqual(saved);
+    expect((await getProject(project.id)).resourceSampleRate).toBe(0.1);
+  });
 
   it("keeps filter fixtures, both time windows and temporary changes on the demo transport", async () => {
     const original = await getInboundFilters(projectId);

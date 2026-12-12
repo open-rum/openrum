@@ -428,8 +428,8 @@ export default {
   "删除敏感 key {0}": "Remove sensitive key {0}",
   "添加 key": "Add key",
   "已保存。Consumer 约 30 秒内生效。": "Saved. Consumers update within about 30 seconds.",
-  "这些设置决定哪些站点可以上报、事件归属哪个环境，以及原始数据保留多久。":
-    "Manage allowed origins, event environments and raw data retention.",
+  "管理项目基本信息和允许上报的站点，查看原始数据保留期。":
+    "Manage project details and allowed origins, and view raw data retention.",
   "正在加载项目设置…": "Loading project settings…",
   无法加载项目设置: "Cannot load project settings",
   "，只有 Owner 或 Admin 可以修改项目设置。":
@@ -440,8 +440,8 @@ export default {
   "允许的 Origin": "Allowed origins",
   "每行一个，不含路径；移除后该站点的上报立即被拒绝":
     "One per line without paths. Removed sites are immediately blocked.",
-  "受实例级保留策略约束，以更短的上限为准。":
-    "The shorter of project and instance retention limits applies.",
+  "由实例管理员在「数据保留期」中统一配置。":
+    "Instance administrators manage this setting in Data retention.",
   "了解更多：环境与采样": "More about environments and sampling",
   "项目自动接收开发 ": "Supported environments: ",
   "、测试": ", ",

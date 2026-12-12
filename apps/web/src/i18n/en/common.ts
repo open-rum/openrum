@@ -934,9 +934,10 @@ export default {
     "One per line. Include scheme and port if applicable. Omit paths and trailing slashes.",
   "第 {0} 行：": "Line {0}: ",
   "改为 ": "Change to ",
-  "采样与保留设置 · 可选": "Sampling and retention · Optional",
-  "默认保留 14 天；事件与错误采样 100%，API 采样 20%。创建后可在数据管理中调整。":
-    "Defaults: 14 days, 100% event and error sampling, 20% API sampling. Adjust later in Data management.",
+  "采样设置 · 可选": "Sampling · Optional",
+  静态资源采样率: "Static resource sampling rate",
+  "默认事件与错误采样 100%，API 采样 20%，静态资源采样 10%（失败资源按错误采样率 100% 上报）。创建后可在数据管理中调整。":
+    "By default, events and errors are sampled at 100%, API requests at 20%, and static resources at 10%. Failed resources use the 100% error sampling rate. Adjust these rates later in Data management.",
   原始数据保留天数: "Raw data retention (days)",
   事件采样率: "Event sampling rate",
   "API 采样率": "API sampling rate",

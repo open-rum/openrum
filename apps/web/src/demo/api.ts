@@ -16,8 +16,17 @@ import { alerts } from "./alerts";
 import { events, funnel, paths, retention, samples } from "./analytics";
 import { issueEvent, issueEvents, logs, sessions, timeline } from "./activity";
 import { resources } from "./resources";
-import { settings, saveDemoFilters } from "./settings";
-import { project, members, range, browsers, countries, routes, matches } from "./storefront";
+import { settings, saveDemoFilters, createDemoProject } from "./settings";
+import {
+  organization,
+  project,
+  members,
+  range,
+  browsers,
+  countries,
+  routes,
+  matches,
+} from "./storefront";
 
 export function demoIssueParams(id: string) {
   const { issues } = mockIssues(parseIssueFilters(project.id, new URLSearchParams()), members);
@@ -25,7 +34,7 @@ export function demoIssueParams(id: string) {
   return { projectId: project.id, fingerprint: issue.fingerprint };
 }
 
-function read(path: string, q: URLSearchParams): unknown {
+function read(path: string, q: URLSearchParams, projectId?: string): unknown {
   const id = project.id;
   const [area, detail, action] = path.split("/");
   const { filters, buckets, intervalSeconds, scale } = range(q);
@@ -134,7 +143,7 @@ function read(path: string, q: URLSearchParams): unknown {
       };
     }
     default:
-      return settings(path, q);
+      return settings(path, q, projectId);
   }
 }
 
@@ -148,6 +157,9 @@ export function respond(input: string, init: RequestInit = {}): Response {
   if (path === "console-monitoring") return new Response(null, { status: 204 });
   if (method === "POST" && path === "behavior/funnels/query")
     return Response.json(funnel(JSON.parse(String(init.body))));
+  if (method === "POST" && pathname === `/api/v1/organizations/${organization.id}/projects`) {
+    return Response.json(createDemoProject(JSON.parse(String(init.body))), { status: 201 });
+  }
   if (method === "PUT" && pathname === `/api/v1/projects/${project.id}/filters`) {
     return Response.json(saveDemoFilters(JSON.parse(String(init.body))));
   }
@@ -158,7 +170,8 @@ export function respond(input: string, init: RequestInit = {}): Response {
     toast.info(message, { id: "demo-read-only" });
     return Response.json({ error: { code: "DEMO_READ_ONLY", message } }, { status: 403 });
   }
-  const data = read(path, searchParams);
+  const projectId = /^\/api\/v1\/projects\/([^/]+)/.exec(pathname)?.[1];
+  const data = read(path, searchParams, projectId);
   if (data === undefined)
     return Response.json(
       { error: { code: "DEMO_NOT_FOUND", message: tr("演示数据中没有此记录。") } },

@@ -7,8 +7,8 @@ export default {
   "无法保存模拟数据设置，请允许浏览器使用本地存储":
     "Could not save the mock data setting. Allow local storage in your browser.",
   演示: "Demo",
-  告警和入站过滤的修改仅在刷新前有效:
-    "Alert and inbound filter changes last until you reload this page.",
+  "新建项目、告警和入站过滤的修改仅在刷新前有效":
+    "New projects and changes to alerts and inbound filters last until you reload this page.",
   自托管指南: "Self-hosting guide",
   "隐藏说明（方便截图）": "Hide banner for screenshots",
   "示例地址不可用，请勿在演示中输入真实令牌。":
