@@ -1,4 +1,5 @@
 import { tr } from "@/i18n";
+import { devMockMode } from "@/demo/mode";
 import { queryOptions } from "@tanstack/react-query";
 
 export type SessionUser = {
@@ -56,6 +57,11 @@ export class RequestNotSentError extends Error {
 /** Calls fetch, turning a rejection other than a cancellation into RequestNotSentError. */
 export async function sendRequest(path: string, init: RequestInit): Promise<Response> {
   try {
+    if (import.meta.env.VITE_DEMO_MODE === "true" || (import.meta.env.DEV && devMockMode)) {
+      const { respond } = await import("@/demo/api");
+      init.signal?.throwIfAborted();
+      return respond(path, init);
+    }
     return await fetch(path, init);
   } catch (error) {
     if (init.signal?.aborted) throw error;

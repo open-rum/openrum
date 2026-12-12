@@ -1337,10 +1337,13 @@ select {
     transform: rotate(360deg);
   }
 }
-.app-status-bar {
+/* Stick both rows together so the banner follows the actual height of the status bar. */
+.app-sticky-header {
   position: sticky;
   top: 0;
   z-index: 30;
+}
+.app-status-bar {
   min-height: 58px;
   padding: 7px clamp(16px, 2.5vw, 32px) 7px 8px;
   padding-right: 8px;
@@ -1360,9 +1363,7 @@ select {
   gap: 8px;
 }
 .app-global-banner {
-  position: sticky;
-  top: 58px;
-  z-index: 29;
+  background: var(--ds-canvas);
 }
 .storage-pressure-banner {
   border-top: 0;
@@ -2442,8 +2443,10 @@ body {
   .app-status-bar__sidebar-toggle {
     display: none;
   }
-  .app-status-bar {
+  .app-sticky-header {
     top: 52px;
+  }
+  .app-status-bar {
     min-height: 52px;
     padding: 5px 10px;
     align-items: stretch;

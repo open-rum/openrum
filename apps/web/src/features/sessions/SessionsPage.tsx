@@ -154,7 +154,12 @@ function ProjectSessions({ project }: { project: Project }) {
   };
   const openSession = (session: SessionSummary, newTab: boolean) => {
     const href = sessionDetailHrefFromList(project.id, session);
-    if (newTab) window.open(href, "_blank", "noopener");
+    if (newTab)
+      window.open(
+        import.meta.env.VITE_DEMO_MODE === "true" ? import.meta.env.BASE_URL + href.slice(1) : href,
+        "_blank",
+        "noopener",
+      );
     else void navigate({ href });
   };
   return (

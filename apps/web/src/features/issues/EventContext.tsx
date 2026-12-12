@@ -15,9 +15,7 @@ import {
 } from "@/components/ui/drawer";
 import { BehaviorTimeline } from "@/features/events/BehaviorTimeline";
 import { getSessionTimeline, type EventDetail, type SessionTimeline } from "@/lib/api/issues";
-import { MOCK_DATA_AVAILABLE, useMockData } from "@/components/dev/mockData";
 import { formatRelativeOffset } from "./eventFacts";
-import { mockSessionTimeline } from "./mockIssues";
 import { writeClipboardText } from "@/lib/clipboard";
 
 /** The session around the error: 15 minutes before to 5 minutes after. */
@@ -27,20 +25,10 @@ function timelineWindow(event: EventDetail) {
 }
 
 function useEventTimeline(event: EventDetail) {
-  const mock = useMockData();
   const { from, to } = timelineWindow(event);
   return useQuery({
-    queryKey: [
-      mock ? "session-timeline-mock" : "session-timeline",
-      event.projectId,
-      event.sessionId,
-      mock ? event.eventId : from,
-      mock ? undefined : to,
-    ],
-    queryFn: ({ signal }) =>
-      MOCK_DATA_AVAILABLE && mock
-        ? Promise.resolve(mockSessionTimeline(event))
-        : getSessionTimeline(event.projectId, event.sessionId, from, to, signal),
+    queryKey: ["session-timeline", event.projectId, event.sessionId, from, to],
+    queryFn: ({ signal }) => getSessionTimeline(event.projectId, event.sessionId, from, to, signal),
   });
 }
 

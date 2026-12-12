@@ -33,8 +33,10 @@ export function AppShell({
         {navigation}
       </aside>
       <main className="app-main" id="main-content" tabIndex={-1}>
-        {statusBar}
-        {banner ? <div className="app-global-banner">{banner}</div> : null}
+        <div className="app-sticky-header">
+          {statusBar}
+          {banner ? <div className="app-global-banner">{banner}</div> : null}
+        </div>
         {content ?? <Outlet key={contentKey} />}
       </main>
       {floatingTools}

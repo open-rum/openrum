@@ -150,7 +150,14 @@ export function IssueTable({
                     window.getSelection()?.toString()
                   )
                     return;
-                  if (event.metaKey || event.ctrlKey) window.open(href, "_blank", "noopener");
+                  if (event.metaKey || event.ctrlKey)
+                    window.open(
+                      import.meta.env.VITE_DEMO_MODE === "true"
+                        ? import.meta.env.BASE_URL + href.slice(1)
+                        : href,
+                      "_blank",
+                      "noopener",
+                    );
                   else open(href);
                 }}
                 onKeyDown={(event) => handleRowKey(event, index, href)}

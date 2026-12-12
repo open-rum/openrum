@@ -1,4 +1,4 @@
-import { tr } from "@/i18n/issues";
+import { tr } from "@/i18n";
 import type {
   EventDetail,
   IssueDetailResponse,
@@ -7,21 +7,12 @@ import type {
   IssueStatus,
   IssuesResponse,
   SessionTimeline,
-  StoredIssueStatus,
 } from "@/lib/api/issues";
 import type { OrganizationMember } from "@/lib/api/projects";
 import { TIME_SERIES_MAX_POINTS } from "@/lib/charts/timeSeries";
 import { queryTerms } from "@/lib/search/query";
 import { parseTerm } from "@/lib/search/terms";
 import { withStatusInQuery } from "./issueQuery";
-
-// Preview data for the Issues list and detail pages (development builds only).
-// Everything is deterministic for a given filter set and lives strictly in memory.
-
-export type MockIssueOverride = {
-  status?: StoredIssueStatus;
-  assigneeUserId?: string | null;
-};
 
 type MockStackFrameSeed = {
   fn: string;
@@ -184,7 +175,7 @@ const PAY_BRIDGE_SOURCE = `export function mountPayBridge(iframe: HTMLIFrameElem
   return bridgeWindow;
 }`;
 
-const ISSUE_SEEDS: MockIssueSeed[] = [
+export const ISSUE_SEEDS: MockIssueSeed[] = [
   {
     fingerprint: "a4f91e0c72b8d3014e9a6b2f5c108e7d",
     errorType: "TypeError",
@@ -776,11 +767,7 @@ function resampleCurve(curve: number[], count: number, total: number): number[] 
 function resolveAssignee(
   seed: MockIssueSeed,
   members: OrganizationMember[] | undefined,
-  override?: MockIssueOverride,
 ): string | null {
-  if (override && override.assigneeUserId !== undefined) {
-    return override.assigneeUserId || null;
-  }
   if (seed.assigneeSlot === undefined || !members?.length) return null;
   return members[seed.assigneeSlot % members.length]?.userId ?? null;
 }
@@ -789,9 +776,9 @@ function buildIssueItem(
   seed: MockIssueSeed,
   filters: IssueFilters,
   members: OrganizationMember[] | undefined,
-  override?: MockIssueOverride,
 ): IssuesResponse["issues"][number] {
-  const scale = scaleFactor(filters.from, filters.to);
+  const scale =
+    scaleFactor(filters.from, filters.to) * (filters.environment === "staging" ? 0.08 : 1);
   const rangeMs = Math.max(60_000, filters.to.getTime() - filters.from.getTime());
   const events = Math.max(1, Math.round(seed.events * scale));
   const users = Math.max(1, Math.round(seed.users * scale));
@@ -800,7 +787,7 @@ function buildIssueItem(
   const lastSeenAt = new Date(
     Math.max(firstSeenAt.getTime(), filters.to.getTime() - seed.lastSeenMinutesAgo * 60_000),
   );
-  const status: IssueStatus = override?.status ?? seed.status;
+  const status: IssueStatus = seed.status;
   return {
     fingerprint: seed.fingerprint,
     fingerprintVersion: 2,
@@ -812,7 +799,7 @@ function buildIssueItem(
     firstSeenAt: firstSeenAt.toISOString(),
     lastSeenAt: lastSeenAt.toISOString(),
     status,
-    assigneeUserId: resolveAssignee(seed, members, override),
+    assigneeUserId: resolveAssignee(seed, members),
     resolvedInReleaseId: status === "resolved" ? "web@2.14.3" : null,
     resolvedAt:
       status === "resolved"
@@ -842,7 +829,12 @@ function matchesFilters(
   if (filters.deviceType && seed.primaryDevice !== filters.deviceType) return false;
   if (filters.country && seed.primaryCountry !== filters.country) return false;
   if (filters.route && seed.route !== filters.route) return false;
-  if (filters.environment && filters.environment !== "production") return false;
+  if (
+    filters.environment &&
+    filters.environment !== "production" &&
+    filters.environment !== "staging"
+  )
+    return false;
   if (filters.newOnly && Date.parse(item.firstSeenAt) < filters.from.getTime()) return false;
   if (filters.assignee === "none" && item.assigneeUserId) return false;
   if (
@@ -953,15 +945,11 @@ function buildFacets(
   };
 }
 
-export function mockIssues(
-  filters: IssueFilters,
-  members?: OrganizationMember[],
-  overrides: Record<string, MockIssueOverride> = {},
-): IssuesResponse {
+export function mockIssues(filters: IssueFilters, members?: OrganizationMember[]): IssuesResponse {
   const { intervalSeconds } = buildBuckets(filters.from, filters.to);
   const built = ISSUE_SEEDS.map((seed) => ({
     seed,
-    item: buildIssueItem(seed, filters, members, overrides[seed.fingerprint]),
+    item: buildIssueItem(seed, filters, members),
   }));
   const matched = built.filter(({ seed, item }) => matchesFilters(seed, item, filters));
   const sorted = [...matched].sort((a, b) => {
@@ -991,13 +979,12 @@ export function mockIssues(
 export function mockIssueOverview(
   filters: IssueFilters,
   members?: OrganizationMember[],
-  overrides: Record<string, MockIssueOverride> = {},
 ): IssueOverviewResponse {
   const { intervalSeconds, buckets } = buildBuckets(filters.from, filters.to);
   const overviewQuery = withStatusInQuery(filters.q, "all");
   const built = ISSUE_SEEDS.map((seed) => ({
     seed,
-    item: buildIssueItem(seed, filters, members, overrides[seed.fingerprint]),
+    item: buildIssueItem(seed, filters, members),
   })).filter(({ seed, item }) =>
     matchesFilters(seed, item, {
       ...filters,
@@ -1063,10 +1050,9 @@ export function mockIssueDetail(
   filters: IssueFilters,
   fingerprint: string,
   members?: OrganizationMember[],
-  override?: MockIssueOverride,
 ): IssueDetailResponse {
   const seed = findSeed(fingerprint);
-  const issue = buildIssueItem(seed, filters, members, override);
+  const issue = buildIssueItem(seed, filters, members);
   const { intervalSeconds, buckets } = buildBuckets(filters.from, filters.to);
   const counts = resampleCurve(seed.curve, buckets.length, issue.events);
   const userRatio = issue.events > 0 ? issue.users / issue.events : 0.48;
@@ -1362,19 +1348,11 @@ export function mockIssueEvents(
   fingerprint: string,
 ): { events: EventDetail[]; nextCursor?: string; newerCursor?: string } {
   const seed = findSeed(fingerprint);
-  const events = Array.from({ length: SAMPLE_PROFILES.length }, (_, index) =>
-    buildSampleEvent(filters.projectId, seed, filters.to, index),
-  );
+  const events = Array.from({ length: SAMPLE_PROFILES.length }, (_, index) => ({
+    ...buildSampleEvent(filters.projectId, seed, filters.to, index),
+    environment: filters.environment ?? "production",
+  }));
   return { events };
-}
-
-export function mockEventDetail(
-  filters: IssueFilters,
-  fingerprint: string,
-  eventId: string,
-): EventDetail {
-  const { events } = mockIssueEvents(filters, fingerprint);
-  return events.find((item) => item.eventId === eventId) ?? events[0];
 }
 
 export function mockSessionTimeline(event: EventDetail): SessionTimeline {

@@ -1,4 +1,5 @@
 import { tr } from "@/i18n";
+import { DevMockToggle } from "@/demo/DevMockToggle";
 import type { ReactNode } from "react";
 import { Clock3Icon, MessageSquareWarningIcon } from "lucide-react";
 import { ThemeController } from "@/components/theme/ThemeController";
@@ -44,6 +45,9 @@ export function AppStatusBar({
             <MessageSquareWarningIcon className="size-4" aria-hidden="true" />
             <span className="hidden sm:inline">{tr("反馈")}</span>
           </Button>
+        ) : null}
+        {import.meta.env.DEV && import.meta.env.VITE_DEMO_MODE !== "true" ? (
+          <DevMockToggle />
         ) : null}
         <ThemeController />
       </div>

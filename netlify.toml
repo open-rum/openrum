@@ -3,6 +3,7 @@
 # manual deploys run (the Deploy public site workflow's build hook or the Netlify UI);
 # `auto` deploys when a commit touches site inputs.
 # See scripts/site/netlify-ignore.sh and docs/operations/releasing.md.
+# apps/site/public/_redirects supplies the scoped Playground SPA rewrite on both hosts.
 [build]
   ignore = "sh scripts/site/netlify-ignore.sh"
 

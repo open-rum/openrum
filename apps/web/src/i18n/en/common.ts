@@ -115,16 +115,6 @@ export default {
   分组: "Group",
   样本: "Samples",
   "其他（{0} 项）": "Other ({0:item|items})",
-  当前显示模拟数据: "Showing simulated data",
-  开发环境: "Development",
-  "页面数据由浏览器生成，仅用于预览页面效果，不代表项目真实数据。":
-    "Your browser generated this preview data. It does not reflect actual project activity.",
-  "可启用模拟数据以预览页面效果。模拟数据不会写入项目。":
-    "Preview this page with simulated data without writing to the project.",
-  "隐藏模拟数据提示条以便截图（按 Alt+Shift+M 或刷新页面可恢复）":
-    "Hide the banner for screenshots (press Alt+Shift+M or reload to restore)",
-  隐藏提示条: "Hide banner",
-  使用模拟数据: "Use simulated data",
   "选择反馈类型后可前往 GitHub 提交 Issue。不会上传实例地址、项目或业务数据。":
     "Choose a feedback type to open a GitHub issue. No instance URL, project or business data will be uploaded.",
   反馈类型: "Feedback type",

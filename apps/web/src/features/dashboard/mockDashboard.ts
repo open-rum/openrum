@@ -1,5 +1,5 @@
-import { tr } from "@/i18n/dashboard";
-import type { BehaviorAnalyticsResponse } from "@/lib/api/analytics";
+import { tr } from "@/i18n";
+import { tr as dashboardTr } from "@/i18n/dashboard";
 import type { OverviewResponse } from "@/lib/api/client";
 import type {
   MetricChange,
@@ -10,8 +10,6 @@ import type {
 } from "@/lib/api/metricsQuery";
 import type { OverviewFilters } from "@/lib/filters/schema";
 import { DASHBOARD_MAX_POINTS } from "./chartDensity";
-import type { Widget } from "./model";
-import { catalogQueryParams, type DashboardData } from "./queries";
 
 type MetricSpec = {
   meta: MetricMeta;
@@ -50,7 +48,7 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
   "measurement.avg": {
     meta: {
       id: "measurement.avg",
-      label: tr("客单价"),
+      label: dashboardTr("客单价"),
       description: tr("单次成交平均金额"),
       unit: "number",
       weighting: "none",
@@ -107,7 +105,7 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
   "behavior.events": {
     meta: {
       id: "behavior.events",
-      label: tr("事件数"),
+      label: dashboardTr("事件数"),
       description: tr("按采样率还原的行为事件次数"),
       unit: "count",
       weighting: "estimated",
@@ -127,7 +125,7 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
     meta: {
       id: "traffic.pageViews",
       label: "PV",
-      description: tr("页面浏览次数（按采样率还原）"),
+      description: dashboardTr("页面浏览次数（按采样率还原）"),
       unit: "count",
       weighting: "estimated",
       kind: "count",
@@ -164,7 +162,7 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
   "traffic.sessions": {
     meta: {
       id: "traffic.sessions",
-      label: tr("会话数"),
+      label: dashboardTr("会话数"),
       description: tr("发生过页面浏览的会话数"),
       unit: "count",
       weighting: "none",
@@ -183,7 +181,7 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
   "traffic.errors": {
     meta: {
       id: "traffic.errors",
-      label: tr("错误数"),
+      label: dashboardTr("错误数"),
       description: tr("捕获到的前端错误事件数"),
       unit: "count",
       weighting: "estimated",
@@ -203,7 +201,7 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
   "traffic.errorRate": {
     meta: {
       id: "traffic.errorRate",
-      label: tr("错误率"),
+      label: dashboardTr("错误率"),
       description: tr("发生错误的会话占比"),
       unit: "ratio",
       weighting: "none",
@@ -223,7 +221,7 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
   "traffic.apiFailureRate": {
     meta: {
       id: "traffic.apiFailureRate",
-      label: tr("API 失败率"),
+      label: dashboardTr("API 失败率"),
       description: tr("4xx / 5xx 与网络异常请求占比"),
       unit: "ratio",
       weighting: "none",
@@ -303,7 +301,7 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
   "api.requests": {
     meta: {
       id: "api.requests",
-      label: tr("API 请求数"),
+      label: dashboardTr("API 请求数"),
       description: tr("采集到的接口请求总量"),
       unit: "count",
       weighting: "estimated",
@@ -322,7 +320,7 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
   "api.failureRate": {
     meta: {
       id: "api.failureRate",
-      label: tr("API 失败率"),
+      label: dashboardTr("API 失败率"),
       description: tr("失败请求占总请求的比例"),
       unit: "ratio",
       weighting: "none",
@@ -342,7 +340,7 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
   "api.clientErrorRate": {
     meta: {
       id: "api.clientErrorRate",
-      label: tr("4xx 占比"),
+      label: dashboardTr("4xx 占比"),
       description: tr("客户端错误状态码占比"),
       unit: "ratio",
       weighting: "none",
@@ -361,7 +359,7 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
   "api.serverErrorRate": {
     meta: {
       id: "api.serverErrorRate",
-      label: tr("5xx 占比"),
+      label: dashboardTr("5xx 占比"),
       description: tr("服务端错误状态码占比"),
       unit: "ratio",
       weighting: "none",
@@ -458,7 +456,7 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
   "issues.events": {
     meta: {
       id: "issues.events",
-      label: tr("错误事件数"),
+      label: dashboardTr("错误事件数"),
       description: tr("归类到问题的错误事件次数"),
       unit: "count",
       weighting: "estimated",
@@ -478,7 +476,7 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
   "issues.users": {
     meta: {
       id: "issues.users",
-      label: tr("受影响用户"),
+      label: dashboardTr("受影响用户"),
       description: tr("遇到错误的独立用户数"),
       unit: "count",
       weighting: "none",
@@ -606,7 +604,7 @@ function specFor(metricId: string, params?: MetricsQueryParams): MetricSpec {
     if (metricId === "behavior.events" && params?.filters?.eventName === "purchase") {
       return {
         ...existing,
-        meta: { ...existing.meta, label: tr("订单数") },
+        meta: { ...existing.meta, label: dashboardTr("订单数") },
         base: 43,
         delta: 6.2,
         samplesPerBucket: 43,
@@ -749,16 +747,19 @@ function groupsFor(params: MetricsQueryParams): DimensionGroup[] {
   return list.slice(0, limit);
 }
 
-function buildCatalogMock(
+export function buildCatalogMock(
   params: MetricsQueryParams,
   directionOverride?: "up" | "down" | "neutral",
+  timeline?: ReturnType<typeof buildBuckets> & { volume: number },
 ): MetricsResult {
-  const { buckets, intervalSeconds, count } = buildBuckets(
-    params.from,
-    params.to,
-    params.maxPoints ?? DASHBOARD_MAX_POINTS,
-  );
-  const specs = params.metrics.map((id) => specFor(id, params));
+  const { buckets, intervalSeconds, count } =
+    timeline ?? buildBuckets(params.from, params.to, params.maxPoints ?? DASHBOARD_MAX_POINTS);
+  const specs = params.metrics.map((id) => {
+    const spec = specFor(id, params);
+    if (!timeline || !(spec.meta.unit === "count" || spec.meta.additiveOverTime)) return spec;
+    const { volume } = timeline;
+    return { ...spec, base: spec.base * volume, samplesPerBucket: spec.samplesPerBucket * volume };
+  });
   const metas = specs.map((spec, index) =>
     index === 0 && directionOverride ? { ...spec.meta, direction: directionOverride } : spec.meta,
   );
@@ -939,13 +940,19 @@ function buildCatalogMock(
   return baseResult;
 }
 
-function buildOverviewMock(filters: OverviewFilters, maxPoints: number): OverviewResponse {
-  const { buckets, intervalSeconds, count } = buildBuckets(filters.from, filters.to, maxPoints);
+export function buildOverviewMock(
+  filters: OverviewFilters,
+  maxPoints: number,
+  timeline?: ReturnType<typeof buildBuckets> & { volume: number },
+): OverviewResponse {
+  const { buckets, intervalSeconds, count } =
+    timeline ?? buildBuckets(filters.from, filters.to, maxPoints);
   const rangeMs = filters.to.getTime() - filters.from.getTime();
   const series = buckets.map((bucket, index) => {
     const wave = curveAt(index, count, 0.1, 0.1);
-    const pv = Math.round(7_850 * wave);
-    const uv = Math.round(3_420 * wave);
+    const volume = timeline?.volume ?? 1;
+    const pv = Math.round(7_850 * wave * volume);
+    const uv = Math.round(3_420 * wave * volume);
     const errRate = Number((0.0086 * (0.82 + wave * 0.26)).toFixed(5));
     const apiRate = Number((0.0054 * (0.85 + wave * 0.22)).toFixed(5));
     return {
@@ -1064,128 +1071,5 @@ function buildOverviewMock(filters: OverviewFilters, maxPoints: number): Overvie
       ageSeconds: 18,
       stale: false,
     },
-  };
-}
-
-function pickEventsInterval(spanMs: number): { label: string; seconds: number } {
-  const hours = spanMs / 3_600_000;
-  if (hours <= 6) return { label: "15m", seconds: 900 };
-  if (hours <= 48) return { label: "1h", seconds: 3_600 };
-  if (hours <= 24 * 14) return { label: "6h", seconds: 21_600 };
-  return { label: "1d", seconds: 86_400 };
-}
-
-function buildEventsMock(
-  widget: Widget,
-  filters: OverviewFilters,
-  maxPoints: number,
-): BehaviorAnalyticsResponse {
-  const spanMs = Math.max(3_600_000, filters.to.getTime() - filters.from.getTime());
-  const { label: interval, seconds } = pickEventsInterval(spanMs);
-  const stepMs = seconds * 1000;
-  const startMs = Math.floor(filters.from.getTime() / stepMs) * stepMs;
-  const count = Math.max(
-    8,
-    Math.min(maxPoints || DASHBOARD_MAX_POINTS, Math.floor(spanMs / stepMs) + 1),
-  );
-  const buckets = Array.from({ length: count }, (_, index) =>
-    new Date(startMs + index * stepMs).toISOString(),
-  );
-  const dimension = widget.data.source === "events" ? widget.data.dimension : "route";
-  const trend = buckets.map((bucket, index) => {
-    const wave = curveAt(index, count, 0.2, 0.11);
-    const events = Math.round(1_240 * wave);
-    return {
-      bucket,
-      metric: {
-        events,
-        estimated: Math.round(events * 1.4),
-        uniqueUsers: Math.round(events * 0.42),
-        uniqueSessions: Math.round(events * 0.56),
-        approximate: true,
-      },
-    };
-  });
-  const totalEvents = trend.reduce((sum, item) => sum + item.metric.events, 0);
-  const dimGroups =
-    DIMENSION_GROUPS[
-      dimension === "page" ? "route" : dimension === "event" ? "eventName" : dimension
-    ] ?? DIMENSION_GROUPS.route;
-  return {
-    from: filters.from.toISOString(),
-    to: filters.to.toISOString(),
-    dimension,
-    interval,
-    totals: {
-      events: totalEvents,
-      estimated: Math.round(totalEvents * 1.4),
-      uniqueUsers: Math.round(totalEvents * 0.36),
-      uniqueSessions: Math.round(totalEvents * 0.48),
-      approximate: true,
-    },
-    trend,
-    breakdown: dimGroups.map((group) => {
-      const ev = Math.round(totalEvents * group.share);
-      return {
-        value: group.value,
-        metric: {
-          events: ev,
-          estimated: Math.round(ev * 1.4),
-          uniqueUsers: Math.round(ev * 0.4),
-          uniqueSessions: Math.round(ev * 0.52),
-          approximate: true,
-        },
-      };
-    }),
-    catalog: DIMENSION_GROUPS.eventName.map((group) => {
-      const ev = Math.round(totalEvents * group.share);
-      return {
-        kind: "custom",
-        name: group.value,
-        metric: {
-          events: ev,
-          estimated: Math.round(ev * 1.4),
-          uniqueUsers: Math.round(ev * 0.4),
-          uniqueSessions: Math.round(ev * 0.52),
-          approximate: true,
-        },
-      };
-    }),
-    properties: [],
-    measurements: [],
-    freshness: {
-      latestReceivedAt: new Date(filters.to.getTime() - 18_000).toISOString(),
-      ageSeconds: 18,
-      stale: false,
-    },
-    sampleCount: totalEvents,
-    rowLimit: 20,
-  };
-}
-
-/** Builds deterministic, visually realistic preview data for any dashboard widget in dev mode. */
-export function buildMockDashboardData(
-  widget: Widget,
-  filters: OverviewFilters,
-  maxPoints = DASHBOARD_MAX_POINTS,
-): DashboardData {
-  if (widget.data.source === "catalog") {
-    return {
-      source: "catalog",
-      result: buildCatalogMock(
-        catalogQueryParams(widget, filters, maxPoints),
-        widget.data.direction,
-      ),
-    };
-  }
-  if (widget.data.source === "overview") {
-    return {
-      source: "overview",
-      result: buildOverviewMock(filters, maxPoints),
-    };
-  }
-  return {
-    source: "events",
-    result: buildEventsMock(widget, filters, maxPoints),
   };
 }

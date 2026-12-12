@@ -1,5 +1,6 @@
 import { tr } from "@/i18n/analytics";
 import { formatLocale } from "@/i18n";
+import { devMockMode } from "@/demo/mode";
 import { readFunnelDraft, rememberFunnelDraft } from "./funnelDraft";
 import { equalsTerm } from "@/lib/search/legacy";
 import { analysisSessionsHref } from "./investigationLinks";
@@ -96,11 +97,21 @@ function ProjectFunnels({ project }: { project: Project }) {
     environment: analysisContext?.environment,
     dimension: "country",
     windowSeconds: 3600,
-    steps: defaultSteps,
+    steps:
+      import.meta.env.VITE_DEMO_MODE === "true" || (import.meta.env.DEV && devMockMode)
+        ? ["view_item", "add_to_cart", "begin_checkout", "purchase"].map((name) => ({
+            kind: "custom",
+            name,
+          }))
+        : defaultSteps,
     ...restored?.draft,
   }));
   const [applied, setApplied] = useState<FunnelDefinition | null>(() =>
-    restored?.applied ? { ...draft, ...restored.applied } : null,
+    restored?.applied
+      ? { ...draft, ...restored.applied }
+      : import.meta.env.VITE_DEMO_MODE === "true" || (import.meta.env.DEV && devMockMode)
+        ? draft
+        : null,
   );
   useEffect(() => rememberFunnelDraft(project.id, draft, applied), [project.id, draft, applied]);
   const effectiveApplied = {

@@ -1,4 +1,5 @@
 import { tr } from "@/i18n";
+import { devMockMode } from "@/demo/mode";
 import { PlayCircle, WarningCircle } from "@phosphor-icons/react";
 import { type QueryClient } from "@tanstack/react-query";
 import {
@@ -222,6 +223,15 @@ type RouterContext = {
 
 const rootRoute = createRootRouteWithContext<RouterContext>()({
   component: Outlet,
+  ...(import.meta.env.DEV &&
+    import.meta.env.VITE_DEMO_MODE !== "true" &&
+    !devMockMode && {
+      errorComponent: ({ error }: { error: Error }) => (
+        <AuthFrame>
+          <p>{error.message}</p>
+        </AuthFrame>
+      ),
+    }),
   notFoundComponent: () => (
     <PlannedPage
       title={tr("页面不存在")}
@@ -1021,26 +1031,42 @@ const plannedRoutes = [
 // The generator is a development affordance, not a product surface. Declaring
 // the lazy import inside the branch means a production bundle contains no
 // reference to it at all, rather than shipping a chunk that is never loaded.
-const devDataRoutes = import.meta.env.DEV
-  ? (() => {
-      const DevDataPage = lazyRouteComponent(
-        () => import("@/features/devdata/DevDataPage"),
-        "DevDataPage",
-      );
-      return [
+const previewRoutes =
+  import.meta.env.VITE_DEMO_MODE === "true" || (import.meta.env.DEV && devMockMode)
+    ? [
         createRoute({
           getParentRoute: () => protectedRoute,
-          path: "/dev-data",
-          component: DevDataPage,
+          path: "/issues/$id",
+          beforeLoad: async ({ params }) => {
+            const { demoIssueParams } = await import("@/demo/api");
+            throw redirect({
+              to: "/projects/$projectId/issues/$fingerprint",
+              params: demoIssueParams(params.id),
+              replace: true,
+            });
+          },
         }),
-        createRoute({
-          getParentRoute: () => protectedRoute,
-          path: "/projects/$projectId/dev-data",
-          component: DevDataPage,
-        }),
-      ];
-    })()
-  : [];
+      ]
+    : import.meta.env.DEV
+      ? (() => {
+          const DevDataPage = lazyRouteComponent(
+            () => import("@/features/devdata/DevDataPage"),
+            "DevDataPage",
+          );
+          return [
+            createRoute({
+              getParentRoute: () => protectedRoute,
+              path: "/dev-data",
+              component: DevDataPage,
+            }),
+            createRoute({
+              getParentRoute: () => protectedRoute,
+              path: "/projects/$projectId/dev-data",
+              component: DevDataPage,
+            }),
+          ];
+        })()
+      : [];
 
 const protectedChildren = plannedRoutes.map(({ path, title, description, icon }) =>
   createRoute({
@@ -1136,7 +1162,7 @@ const routeTree = rootRoute.addChildren([
     legacyProjectURLRulesRoute,
     legacyProjectScrubbingRoute,
     legacyProjectQuotaRoute,
-    ...devDataRoutes,
+    ...previewRoutes,
     ...protectedChildren,
   ]),
 ]);
@@ -1151,6 +1177,7 @@ const routeTree = rootRoute.addChildren([
 let scrolledPathname = typeof window === "undefined" ? "" : window.location.pathname;
 
 export const router = createRouter({
+  ...(import.meta.env.VITE_DEMO_MODE === "true" && { basepath: import.meta.env.BASE_URL }),
   routeTree,
   context: { queryClient },
   defaultPreload: "intent",

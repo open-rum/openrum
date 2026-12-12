@@ -25,6 +25,9 @@ export function readRecentProjectId(organizationId: string) {
 }
 
 export function projectIdFromPathname(pathname: string) {
+  if (import.meta.env.VITE_DEMO_MODE === "true" && pathname.startsWith(import.meta.env.BASE_URL)) {
+    pathname = pathname.slice(import.meta.env.BASE_URL.length - 1);
+  }
   const match = pathname.match(/^\/(?:projects|settings\/project)\/([^/]+)(?:\/|$)/);
   return match ? decodeURIComponent(match[1]) : undefined;
 }

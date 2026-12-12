@@ -1,4 +1,5 @@
 import { tr, formatLocale } from "@/i18n";
+import { devMockMode } from "@/demo/mode";
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
@@ -273,9 +274,11 @@ function MCPCard({ className }: { className?: string }) {
         </TabsContent>
       </Tabs>
       <p className="text-sm text-base-content/70">
-        {tr(
-          "请将 <YOUR_ACCESS_TOKEN> 替换为个人访问令牌。令牌仅具备只读权限，且不会超过您在组织中的角色。",
-        )}
+        {import.meta.env.VITE_DEMO_MODE === "true" || (import.meta.env.DEV && devMockMode)
+          ? tr("示例地址不可用，请勿在演示中输入真实令牌。")
+          : tr(
+              "请将 <YOUR_ACCESS_TOKEN> 替换为个人访问令牌。令牌仅具备只读权限，且不会超过您在组织中的角色。",
+            )}
       </p>
     </IntegrationCard>
   );

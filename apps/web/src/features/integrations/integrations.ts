@@ -1,4 +1,5 @@
 import { tr } from "@/i18n";
+import { devMockMode } from "@/demo/mode";
 import type { NotificationChannel } from "@/lib/api/alerts";
 import type { ConnectionStatus } from "@/lib/api/client";
 import type { SourceMapStatus } from "@/lib/api/releases";
@@ -10,6 +11,8 @@ export type IntegrationState =
 export const ACCESS_TOKEN_PLACEHOLDER = "<YOUR_ACCESS_TOKEN>";
 
 export function mcpEndpoint(origin: string) {
+  if (import.meta.env.VITE_DEMO_MODE === "true" || (import.meta.env.DEV && devMockMode))
+    return "https://openrum.example.com/mcp";
   return `${origin.replace(/\/+$/, "")}/mcp`;
 }
 

@@ -1,5 +1,7 @@
 import { LanguageSwitcher } from "@/i18n/LanguageSwitcher";
 import { locale, tr } from "@/i18n";
+import { DemoBanner } from "@/demo/DemoBanner";
+import { devMockMode } from "@/demo/mode";
 import {
   Bell,
   ChartPieSlice,
@@ -70,13 +72,14 @@ const OrganizationCreateDialog = lazy(() =>
 );
 
 const SIDEBAR_STORAGE_KEY = "openrum-sidebar-collapsed";
-const DevDataQuickEntry = import.meta.env.DEV
-  ? lazy(() =>
-      import("@/features/devdata/DevDataPage").then((module) => ({
-        default: module.DevDataQuickEntry,
-      })),
-    )
-  : null;
+const DevDataQuickEntry =
+  import.meta.env.DEV && import.meta.env.VITE_DEMO_MODE !== "true" && !devMockMode
+    ? lazy(() =>
+        import("@/features/devdata/DevDataPage").then((module) => ({
+          default: module.DevDataQuickEntry,
+        })),
+      )
+    : null;
 
 function isSecondaryNavigationPath(pathname: string) {
   return (
@@ -316,7 +319,13 @@ export function App() {
   });
 
   const shell = (
-    <DevDataDialogContext.Provider value={import.meta.env.DEV ? openDevData : undefined}>
+    <DevDataDialogContext.Provider
+      value={
+        import.meta.env.DEV && import.meta.env.VITE_DEMO_MODE !== "true" && !devMockMode
+          ? openDevData
+          : undefined
+      }
+    >
       <AnalysisContextProvider value={analysisContext}>
         <AppShell
           contentKey={routeProjectId}
@@ -348,10 +357,14 @@ export function App() {
           }
           sidebarCollapsed={sidebarCollapsed}
           banner={
-            <StoragePressureBanner
-              pressure={storagePressureQuery.data}
-              canRecover={user.instanceRole === "instance_owner"}
-            />
+            import.meta.env.VITE_DEMO_MODE === "true" || (import.meta.env.DEV && devMockMode) ? (
+              <DemoBanner />
+            ) : (
+              <StoragePressureBanner
+                pressure={storagePressureQuery.data}
+                canRecover={user.instanceRole === "instance_owner"}
+              />
+            )
           }
           floatingTools={
             DevDataQuickEntry && !cleanScreenshotMode ? (

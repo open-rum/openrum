@@ -9,7 +9,7 @@ import type {
 import { minimumAPISamples } from "@/lib/api/apis";
 import { TIME_SERIES_MAX_POINTS } from "@/lib/charts/timeSeries";
 
-// Preview data for the API page (development builds only, user decision 2026-11-11). It is
+// Playground API data is
 // built in the browser from the current filters, never sent or stored, and the same filters
 // always give the same numbers, so switching views does not reshuffle the page.
 
@@ -25,7 +25,7 @@ type MockEndpoint = {
   routes: string[];
 };
 
-const ENDPOINTS: MockEndpoint[] = [
+export const ENDPOINTS: MockEndpoint[] = [
   {
     method: "GET",
     url: "/api/products",
@@ -282,12 +282,17 @@ function share(total: number, values: string[], next: () => number) {
 }
 
 /** The API page's response, built from the filters instead of fetched. */
-export function mockAPIs(filters: APIFilters): APIsResponse {
+export function mockAPIs(
+  filters: APIFilters,
+  match?: (endpoint: MockEndpoint) => boolean,
+): APIsResponse {
   const seed = `${filters.projectId}:${filters.environment ?? ""}:${filters.release ?? ""}`;
   const [, intervalName] = interval(filters.from, filters.to);
   const span = filters.to.getTime() - filters.from.getTime();
   const previousFrom = new Date(filters.from.getTime() - span);
-  const visible = ENDPOINTS.filter((endpoint) => matchesQuery(endpoint, filters));
+  const visible = ENDPOINTS.filter((endpoint) =>
+    match ? match(endpoint) : matchesQuery(endpoint, filters),
+  );
   const trends = visible.map((endpoint) => endpointTrend(endpoint, filters.from, filters.to, seed));
   const previous = visible.map((endpoint) =>
     endpointTrend(endpoint, previousFrom, filters.from, `${seed}:previous`),

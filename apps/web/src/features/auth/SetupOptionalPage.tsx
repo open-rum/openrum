@@ -1,4 +1,5 @@
 import { tr } from "@/i18n";
+import { DevMockToggle } from "@/demo/DevMockToggle";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowLeftIcon, ArrowRightIcon, InfoIcon } from "lucide-react";
@@ -138,6 +139,9 @@ export function SetupOptionalView({
           <span>OpenRUM</span>
         </div>
         <div className="flex items-center gap-1">
+          {import.meta.env.DEV && import.meta.env.VITE_DEMO_MODE !== "true" ? (
+            <DevMockToggle />
+          ) : null}
           <LanguageSwitcher />
           <ThemeController />
         </div>
