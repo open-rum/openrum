@@ -1,7 +1,6 @@
 import { tr } from "@/i18n";
 import type { ReactNode } from "react";
 import { Clock3Icon, MessageSquareWarningIcon } from "lucide-react";
-import { LanguageSwitcher } from "@/i18n/LanguageSwitcher";
 import { ThemeController } from "@/components/theme/ThemeController";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -46,7 +45,6 @@ export function AppStatusBar({
             <span className="hidden sm:inline">{tr("反馈")}</span>
           </Button>
         ) : null}
-        <LanguageSwitcher />
         <ThemeController />
       </div>
     </header>

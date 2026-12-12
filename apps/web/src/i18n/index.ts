@@ -5,25 +5,32 @@ function valid(value: string | null): value is Locale {
   return value === "zh" || value === "en";
 }
 
+function rememberLocale(locale: Locale, storage: () => Storage) {
+  try {
+    storage().setItem(storageKey, locale);
+  } catch {
+    // The URL still carries the choice when storage is unavailable.
+  }
+}
+
 export function resolveLocale(search: string, browser: string, storage: () => Storage): Locale {
   const lang = new URLSearchParams(search).get("lang");
-  if (valid(lang)) return lang;
+  if (valid(lang)) {
+    rememberLocale(lang, storage);
+    return lang;
+  }
   try {
     const stored = storage().getItem(storageKey);
     if (valid(stored)) return stored;
   } catch {
     // Private browsing may block storage.
   }
-  return /^zh(?:-|$)/i.test(browser) ? "zh" : "en";
+  return /^zh/i.test(browser) ? "zh" : "en";
 }
 
 export function languageUrl(url: URL, next: Locale, storage: () => Storage) {
   const target = new URL(url);
-  try {
-    storage().setItem(storageKey, next);
-  } catch {
-    // The URL also carries the choice when storage is unavailable.
-  }
+  rememberLocale(next, storage);
   target.searchParams.set("lang", next);
   return target.href;
 }
@@ -33,7 +40,7 @@ export const locale =
     ? "zh"
     : resolveLocale(
         window.location.search,
-        import.meta.env.MODE === "test" ? "zh" : navigator.language,
+        navigator.languages?.[0] || navigator.language,
         () => window.localStorage,
       );
 export const formatLocale = locale === "zh" ? "zh-CN" : "en-US";

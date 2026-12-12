@@ -1,11 +1,15 @@
+import { LanguagesIcon } from "lucide-react";
 import { languageUrl, locale } from "./index";
 
-export function LanguageSwitcher() {
+export function LanguageSwitcher({ sidebar = false }: { sidebar?: boolean }) {
   const next = locale === "zh" ? "en" : "zh";
+  const label = next === "zh" ? "中文" : "English";
   return (
     <button
       type="button"
-      className="btn btn-ghost btn-sm"
+      className={sidebar ? "nav-item" : "btn btn-ghost btn-sm"}
+      aria-label={label}
+      title={sidebar ? label : undefined}
       lang={next}
       onClick={() =>
         window.location.assign(
@@ -13,7 +17,8 @@ export function LanguageSwitcher() {
         )
       }
     >
-      {next === "zh" ? "中文" : "English"}
+      {sidebar && <LanguagesIcon size={17} aria-hidden="true" />}
+      <span>{label}</span>
     </button>
   );
 }

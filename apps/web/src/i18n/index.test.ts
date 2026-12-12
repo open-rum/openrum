@@ -2,7 +2,7 @@
 import { createElement } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
-import { fireEvent, render } from "@testing-library/react";
+import { fireEvent, render, within } from "@testing-library/react";
 import golden from "../../../../internal/catalog/testdata/catalog.golden.json";
 import { afterEach, expect, it, vi } from "vitest";
 import { languageUrl, resolveLocale } from "./index";
@@ -15,6 +15,7 @@ const unavailable = () => {
 afterEach(() => {
   window.history.replaceState(null, "", "/");
   localStorage.clear();
+  vi.unstubAllGlobals();
   vi.resetModules();
 });
 
@@ -24,6 +25,29 @@ it("uses the browser language only if neither the URL nor storage selects a supp
   localStorage.setItem("openrum-language", "unsupported");
   expect(resolveLocale("?lang=invalid", "zh-CN", storage)).toBe("zh");
   expect(resolveLocale("", "fr-FR", unavailable)).toBe("en");
+});
+
+it.each([
+  [["zh-Hant", "en"], "en-US", "zh"],
+  [["fr-FR", "zh"], "zh-CN", "en"],
+  [[], "zh-TW", "zh"],
+  [[], "en-GB", "en"],
+] as const)(
+  "uses the first browser choice %j or falls back to %s",
+  async (languages, language, expected) => {
+    vi.stubGlobal("navigator", { languages, language });
+    vi.resetModules();
+    expect((await import("./index")).locale).toBe(expected);
+    expect(localStorage.getItem("openrum-language")).toBeNull();
+  },
+);
+
+it("persists explicit URL choices, including on a later visit without lang", () => {
+  expect(resolveLocale("?lang=en", "zh", storage)).toBe("en");
+  expect(resolveLocale("", "zh", storage)).toBe("en");
+  expect(resolveLocale("?lang=zh", "en", storage)).toBe("zh");
+  expect(resolveLocale("?lang=bad", "en", storage)).toBe("zh");
+  expect(resolveLocale("?lang=en", "zh", unavailable)).toBe("en");
 });
 
 it("persists switches without dropping query filters, return paths or fragments", () => {
@@ -161,7 +185,16 @@ it("switches a signed-in Console and restores the choice on a fresh page without
     expect(
       await zh.view.findByText("最近 45 秒内收到进程心跳；后台任务结果需单独检查"),
     ).toBeTruthy();
-    fireEvent.click(zh.view.getByRole("button", { name: "English" }));
+    const sidebar = within(zh.view.getByRole("complementary", { name: "主导航" }));
+    const expanded = sidebar.getByRole("button", { name: "English" });
+    expect(expanded.textContent).toBe("English");
+    expect(zh.view.getAllByRole("button", { name: "English" })).toHaveLength(1);
+    fireEvent.click(zh.view.getByRole("button", { name: "收起侧边栏" }));
+    const collapsed = sidebar.getByRole("button", { name: "English" });
+    expect(collapsed.closest('[data-sidebar-state="collapsed"]')).toBeTruthy();
+    expect(collapsed.title).toBe("English");
+    expect(collapsed.querySelector("svg")).toBeTruthy();
+    fireEvent.click(collapsed);
     expect(localStorage.getItem("openrum-language")).toBe("en");
   } finally {
     zh.close();

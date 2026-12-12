@@ -1,3 +1,4 @@
+import { LanguageSwitcher } from "@/i18n/LanguageSwitcher";
 import { locale, tr } from "@/i18n";
 import {
   Bell,
@@ -162,11 +163,16 @@ export function App() {
       setDevDataRequest((current) => ({ project, sequence: (current?.sequence ?? 0) + 1 }));
     }
   }, []);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(
-    () =>
-      !isSecondaryNavigationPath(window.location.pathname) &&
-      window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === "true",
-  );
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try {
+      return (
+        !isSecondaryNavigationPath(window.location.pathname) &&
+        window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === "true"
+      );
+    } catch {
+      return false;
+    }
+  });
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [creatingOrganization, setCreatingOrganization] = useState(false);
   const organizationDialogTrigger = useRef<HTMLButtonElement | null>(null);
@@ -286,7 +292,11 @@ export function App() {
     if (explicitOrganizationId) rememberOrganization(user.userId, explicitOrganizationId);
   }, [explicitOrganizationId, user.userId]);
   useEffect(() => {
-    window.localStorage.setItem(SIDEBAR_STORAGE_KEY, String(sidebarCollapsed));
+    try {
+      window.localStorage.setItem(SIDEBAR_STORAGE_KEY, String(sidebarCollapsed));
+    } catch {
+      // Sidebar controls remain usable when browser storage is blocked.
+    }
   }, [sidebarCollapsed]);
   useEffect(() => {
     const toggleSidebar = (event: KeyboardEvent) => {
@@ -514,6 +524,7 @@ export function App() {
                       <span>{tr("组织用量")}</span>
                     </Link>
                   </SidebarTooltip>
+                  <LanguageSwitcher sidebar />
                 </nav>
                 <div className="account-panel">
                   <AccountMenu
