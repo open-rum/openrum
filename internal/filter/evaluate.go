@@ -75,11 +75,13 @@ func (compiled *Compiled) Active() bool {
 func (compiled *Compiled) MatchSource(source event.EnvelopeSource) []Match {
 	var matches []Match
 	var addr netip.Addr
+	var parsed bool
 	var ua string
 	for _, rule := range compiled.sourceRules {
 		switch rule.kind {
 		case KindIP:
-			if !addr.IsValid() {
+			if !parsed {
+				parsed = true
 				addr, _ = netip.ParseAddr(source.ClientIP)
 				addr = addr.Unmap()
 			}

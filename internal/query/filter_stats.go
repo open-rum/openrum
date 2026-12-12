@@ -38,7 +38,7 @@ func (repository *FilterStatsRepository) Get(ctx context.Context, projectID uuid
 	if err != nil {
 		return FilterStats{}, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	result := FilterStats{Builtin: make(map[string]FilterCounts), Rules: make(map[string]FilterCounts)}
 	for count := 1; rows.Next(); count++ {
 		var reason, ruleID string

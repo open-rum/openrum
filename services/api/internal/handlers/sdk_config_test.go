@@ -195,7 +195,7 @@ func TestSDKConfigFiltersOnlyExposeClientEnforcedRules(t *testing.T) {
 	}
 	handler := NewSDKConfigHandler(fakeSDKConfigKeys{}, fakeSDKConfigReader{value: metadata.ProjectSDKConfig{Filters: settings.ClientEnforced()}}, zerolog.Nop())
 	response := httptest.NewRecorder()
-	handler.Get(response, httptest.NewRequest(http.MethodGet, "/api/v1/sdk/config", nil))
+	handler.Get(response, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/sdk/config", nil))
 	var payload struct {
 		Filters filter.Settings `json:"filters"`
 	}

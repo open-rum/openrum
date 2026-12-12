@@ -295,14 +295,11 @@ func TestControlPlaneCRUDAndRBAC(t *testing.T) {
 	response = performControlPlaneRequest(t, router, "viewer", http.MethodPatch, "/api/v1/projects/"+projectA.ID,
 		`{"retentionDays":30}`, true)
 	assertStatus(t, response, http.StatusForbidden)
-	response = performControlPlaneRequest(t, router, "owner-a", http.MethodPatch, "/api/v1/projects/"+projectA.ID,
-		`{"retentionDays":30,"status":"disabled"}`, true)
-	assertStatus(t, response, http.StatusOK)
-	decodeResponse(t, response, &projectA)
-	if projectA.RetentionDays != 30 || projectA.Status != metadata.ProjectStatusDisabled {
-		t.Fatalf("updated project=%+v", projectA)
+	configs := metadata.NewProjectConfigRepository(database)
+	before, err := configs.Get(ctx, uuid.MustParse(projectA.ID), time.Now())
+	if err != nil {
+		t.Fatal(err)
 	}
-
 	filterPath := "/api/v1/projects/" + projectA.ID + "/filters"
 	// A project that has never been configured must read as filtering nothing,
 	// so an upgrade does not silently start discarding events.
@@ -331,7 +328,11 @@ func TestControlPlaneCRUDAndRBAC(t *testing.T) {
 		`{"builtin":{"bot":"nuke"},"rules":[]}`, true)
 	assertStatus(t, response, http.StatusBadRequest)
 	response = performControlPlaneRequest(t, router, "owner-a", http.MethodPut, filterPath,
-		`{"builtin":{"bot":"enforced","localhost":"dry_run","legacy_browsers":"dry_run"},"rules":[{"id":"net","kind":"ip","pattern":"192.0.2.0/24","mode":"dry_run"},{"id":"agent","kind":"user_agent","pattern":"*MyBot*","mode":"enforced"},{"id":"r1","kind":"error_message","pattern":"ResizeObserver loop*","mode":"enforced","note":"known noise"}]}`, true)
+		`{"builtin":{"bot":"enforced","localhost":"dry_run","legacy_browsers":"dry_run"},"rules":[
+			{"id":"net","kind":"ip","pattern":"192.0.2.0/24","mode":"enforced"},
+			{"id":"agent","kind":"user_agent","pattern":"*MyBot*","mode":"enforced"},
+			{"id":"r1","kind":"error_message","pattern":"ResizeObserver loop*","mode":"enforced","note":"known noise"}
+		]}`, true)
 	assertStatus(t, response, http.StatusOK)
 	decodeResponse(t, response, &filters)
 	if filters.Builtin["bot"] != "enforced" || filters.Builtin["localhost"] != "dry_run" ||
@@ -342,6 +343,27 @@ func TestControlPlaneCRUDAndRBAC(t *testing.T) {
 	// against or a client would keep enforcing the previous set.
 	response = performControlPlaneRequest(t, router, "owner-a", http.MethodGet, filterPath, "", false)
 	assertStatus(t, response, http.StatusOK)
+
+	sdk := NewSDKConfigHandler(keys, configs, zerolog.Nop())
+	request := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v1/sdk/config", nil)
+	request.Header.Set("X-OpenRUM-Key", rotatedWriteKey)
+	response = httptest.NewRecorder()
+	sdk.Get(response, request)
+	assertStatus(t, response, http.StatusOK)
+	var public sdkConfigResponse
+	decodeResponse(t, response, &public)
+	if public.Version <= before.Version || len(public.Filters.Builtin) != 0 || len(public.Filters.Rules) != 1 ||
+		public.Filters.Rules[0].ID != "r1" || public.Filters.Rules[0].Note != "" {
+		t.Fatalf("unexpected SDK filters after saving version %d: %+v", public.Version, public.Filters)
+	}
+
+	response = performControlPlaneRequest(t, router, "owner-a", http.MethodPatch, "/api/v1/projects/"+projectA.ID,
+		`{"retentionDays":30,"status":"disabled"}`, true)
+	assertStatus(t, response, http.StatusOK)
+	decodeResponse(t, response, &projectA)
+	if projectA.RetentionDays != 30 || projectA.Status != metadata.ProjectStatusDisabled {
+		t.Fatalf("updated project=%+v", projectA)
+	}
 
 	response = performControlPlaneRequest(t, router, "owner-a", http.MethodPost, memberPath,
 		`{"email":"admin@example.com","role":"admin"}`, true)

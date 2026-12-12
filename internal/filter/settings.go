@@ -103,12 +103,9 @@ func (settings Settings) ModeOf(reason Reason) Mode {
 
 // ClientEnforced projects the settings down to what a browser should act on.
 //
-// Two things are removed. Anything still measuring is dropped, because a client
-// that discarded a dry-run match would stop the event from ever reaching the
-// counter that the measurement depends on — the mode would report zero and look
-// like the rule matched nothing. The bot category is dropped because deciding
-// it needs the same user-agent parsing the server does, and a second
-// implementation in the browser would drift from the first.
+// Dry-run matches must reach the server to be counted. Only allowlisted
+// categories and rule types with reproducible browser inputs are public.
+// User agents, IP networks and browser versions stay server-side.
 //
 // What remains is an optimisation only: the consumer applies the full settings
 // regardless, so an outdated or ignored client costs bandwidth, not accuracy.

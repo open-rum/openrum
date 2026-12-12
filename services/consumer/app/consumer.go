@@ -103,7 +103,7 @@ func Start(
 	inboundFilters := consumerservice.NewCachedFilterSettingsProvider(
 		metadata.NewProjectFilterRepository(metadataDatabase), 30*time.Second,
 	)
-	filterStats := consumerservice.NewFilterStats(writer, retentionPolicies, logger)
+	filterStats := consumerservice.NewFilterStats(ctx, writer, retentionPolicies, logger)
 	processingRules := consumerservice.NewCachedProcessingSettingsProvider(
 		metadata.NewProjectProcessingRepository(metadataDatabase), 30*time.Second,
 	)

@@ -67,7 +67,7 @@ func TestFilterStatsBatchRoundTrip(t *testing.T) {
 	consumer.filters = NewCachedFilterSettingsProvider(&stubFilterRepository{settings: filter.Settings{
 		Rules: []filter.Rule{{ID: "agent", Kind: filter.KindUserAgent, Pattern: "*Chrome*", Mode: filter.ModeEnforced}},
 	}}, time.Minute)
-	consumer.filterStats = NewFilterStats(writer, policies, zerolog.Nop())
+	consumer.filterStats = NewFilterStats(ctx, writer, policies, zerolog.Nop())
 	consumer.usage = writer
 	current := &preparedMessage{message: source.message}
 	err = consumer.processGroup(ctx, []*preparedMessage{current})

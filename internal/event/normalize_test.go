@@ -329,3 +329,21 @@ func TestAutomationTokensAndOrdinaryWebViews(t *testing.T) {
 		check(ua, false)
 	}
 }
+
+func TestLegacyBrowserIdentitySurvivesNormalization(t *testing.T) {
+	for _, tc := range []struct{ ua, browser, major string }{
+		{"Mozilla/5.0 (compatible; MSIE 9.0; Windows NT 6.1; Trident/5.0)", "Internet Explorer", "9"},
+		{"Mozilla/5.0 (Windows NT 6.3; Trident/7.0; rv:11.0) like Gecko", "Internet Explorer", "11"},
+		{"Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/64.0 Safari/537.36 Edge/18.19041", "Edge", "18"},
+		{"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_12) AppleWebKit/604.3.5 Version/11.0 Safari/604.3.5", "Safari", "11"},
+	} {
+		items, _, err := event.NormalizeQueuedEnvelope(queuedPayloadWithUserAgent(t, fixtureEnvelope(t), "1.0", tc.ua))
+		if err != nil || len(items) == 0 {
+			t.Fatalf("normalize %q: %v", tc.ua, err)
+		}
+		major, _, _ := strings.Cut(items[0].BrowserVersion, ".")
+		if items[0].Browser != tc.browser || major != tc.major {
+			t.Errorf("%q: %s %s", tc.ua, items[0].Browser, major)
+		}
+	}
+}

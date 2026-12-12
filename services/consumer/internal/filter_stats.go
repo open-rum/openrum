@@ -65,8 +65,8 @@ type FilterStats struct {
 	cancel context.CancelFunc
 }
 
-func NewFilterStats(writer *BufferedClickHouseWriter, policies RetentionPolicyProvider, logger zerolog.Logger) *FilterStats {
-	parent, stop := context.WithCancel(context.Background())
+func NewFilterStats(ctx context.Context, writer *BufferedClickHouseWriter, policies RetentionPolicyProvider, logger zerolog.Logger) *FilterStats {
+	parent, stop := context.WithCancel(context.WithoutCancel(ctx))
 	stats := &FilterStats{cancel: stop, queue: make(chan filterHits, 2048), done: make(chan struct{})}
 	go stats.run(func(batch filterBatch, rejected []UsageRecord) {
 		ctx, cancel := context.WithTimeout(parent, 5*time.Second)

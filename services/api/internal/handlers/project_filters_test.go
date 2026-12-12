@@ -47,7 +47,7 @@ func TestProjectFilterStatsRequiresAccessAndBoundsWindow(t *testing.T) {
 		router := httpx.NewRouter(zerolog.Nop())
 		authenticated := httpx.RequireSession(connectionFixtureAuthenticator{principal: auth.Principal{UserID: uuid.New()}})
 		router.Handle("GET /api/v1/projects/{projectId}/filters/stats", authenticated(http.HandlerFunc(handler.Stats)))
-		request := httptest.NewRequest(http.MethodGet, "/api/v1/projects/"+projectID.String()+"/filters/stats?window="+tc.window, nil)
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/projects/"+projectID.String()+"/filters/stats?window="+tc.window, nil)
 		request.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: "valid"})
 		response := httptest.NewRecorder()
 		router.ServeHTTP(response, request)
