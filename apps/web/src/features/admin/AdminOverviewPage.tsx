@@ -1,3 +1,4 @@
+import { capacityDetail, dependencyDetail } from "./serverLabels";
 import { tr } from "@/i18n/admin";
 import { formatLocale } from "@/i18n";
 import { useQuery } from "@tanstack/react-query";
@@ -197,10 +198,10 @@ function AdminOverviewContent({ overview }: { overview: AdminOverview }) {
                 >
                   <div className="flex items-center gap-2 font-medium">
                     <Icon className="size-4 text-muted-foreground" />
-                    {dependency.label}
+                    {dependency.id === "object-storage" ? tr("对象存储") : dependency.label}
                   </div>
                   <StatusBadge status={dependency.status} />
-                  <p className="text-sm text-muted-foreground">{dependency.detail}</p>
+                  <p className="text-sm text-muted-foreground">{dependencyDetail(dependency)}</p>
                   {dependency.latencyMs !== null ? (
                     <span className="font-mono text-xs text-muted-foreground">
                       {dependency.latencyMs} ms
@@ -466,7 +467,7 @@ function Capacity({ capacity }: { capacity: AdminOverview["pipeline"]["capacity"
           </AlertDescription>
         </Alert>
       ) : null}
-      <p className="text-xs text-muted-foreground">{capacity.detail}</p>
+      <p className="text-xs text-muted-foreground">{capacityDetail(capacity)}</p>
     </div>
   );
 }

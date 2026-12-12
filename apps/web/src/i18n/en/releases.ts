@@ -20,15 +20,15 @@ export default {
   选择文件: "Choose files",
   "选择 Source Map 文件": "Choose source maps",
   "已选择 {0} 个 .map 文件": "Selected {0} .map files",
-  "，忽略 {0} 个非 .map 文件": ", ignored {0} other files",
+  "，忽略 {0} 个非 .map 文件": ", ignored {0:other file|other files}",
   "上传 ": "Upload ",
-  " 个文件": " files",
+  "{0} 个文件": "{0:file|files}",
   清空结果: "Clear results",
   上传队列: "Upload queue",
   待上传: "Queued",
   "已上传。近 {0} 天内版本 {1}{2}未能还原的错误会自动重新还原。":
-    "Uploaded. Unresolved errors from the last {0} days for release {1}{2} will be processed again.",
-  "正在处理 {0} 个文件 · ": "Processing {0} files · ",
+    "Uploaded. Unresolved errors from the last {0:day|days} for release {1}{2} will be processed again.",
+  "正在处理 {0} 个文件 · ": "Processing {0:file|files} · ",
   "上传结束 · ": "Upload finished · ",
   "，跳过 ": ", skipped ",
   "，失败": ", failed ",
@@ -87,7 +87,7 @@ export default {
   "上传和堆栈还原不受影响。删除文件或版本只移除记录，存储桶里的文件会保留，需要自行清理，或配置生命周期规则。":
     "Uploads and resolution still work. Deleting files or releases removes records only. Clean up bucket files manually or configure lifecycle rules.",
   "无 Source Map": "No source maps",
-  "{0} 个可用，共 {1} 个文件": "{0} ready of {1} files",
+  "{0} 个可用，共 {1} 个文件": "{0} ready of {1:file|files}",
   " 可用": " ready",
   "选择一个版本，在右侧查看、上传或删除它的 Source Map。":
     "Select a release to view, upload or delete its source maps on the right.",

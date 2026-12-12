@@ -288,8 +288,7 @@ function ProjectSessions({ project }: { project: Project }) {
             <span>
               {tr("第 ")}
               {filters.page}
-              {tr(" 页 · 本页")} {query.data.sessions.length}
-              {tr(" 个会话")}
+              {tr(" 页 · 本页")} {tr("{0} 个会话", query.data.sessions.length)}
             </span>
             <div className="flex gap-2">
               <Button

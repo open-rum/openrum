@@ -59,7 +59,9 @@ import {
   useReauthenticationCredentials,
 } from "./useReauthenticationCredentials";
 
-const confirmationText = tr("清理旧数据");
+// The API requires this exact wire value in every language.
+const cleanupConfirmation = "清理旧数据";
+const confirmationText = tr(cleanupConfirmation);
 
 export function EmergencyStorageRecovery() {
   const queryClient = useQueryClient();
@@ -369,10 +371,11 @@ export function EmergencyStorageRecovery() {
                 }
                 onClick={(event) => {
                   event.preventDefault();
-                  if (!preview || !verification.credentials) return;
+                  if (!preview || !verification.credentials || confirmation !== confirmationText)
+                    return;
                   createMutation.mutate({
                     previewToken: preview.previewToken,
-                    confirmation,
+                    confirmation: cleanupConfirmation,
                     ...verification.credentials,
                   });
                 }}

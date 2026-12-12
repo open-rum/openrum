@@ -41,13 +41,13 @@ export default {
   "超出 ": "Above ",
   当前范围暂无趋势数据: "No trend data for this range",
   "{0} {1} 日期趋势": "{0} {1} trend over time",
-  " 个样本": " samples",
+  "{0} 个样本": "{0:sample|samples}",
   "检查连接后重试。": "Check connection and retry.",
   "请确认项目权限，或创建项目并接入 SDK。":
     "Check project permissions or create a project and connect the SDK.",
   真实用户性能: "Real user performance",
   "{0} · 真实用户性能": "{0} · Real user performance",
-  "{0} 次页面浏览 · {1}": "{0} page views · {1}",
+  "{0} 次页面浏览 · {1}": "{0:page view|page views} · {1}",
   "基于真实访问的 Core Web Vitals 汇总整体评分与各路由性能表现。":
     "Review overall scores and route performance based on real-user Core Web Vitals.",
   "本地开发 · 生成性能测试数据": "Local development · Generate performance data",
@@ -83,13 +83,13 @@ export default {
   "性能评分 {0} / 100": "Performance score {0} / 100",
   "环段长度表示权重，填色比例表示单项得分，颜色按得分区间显示。":
     "Arc length represents weight, fill represents score and color represents rating.",
-  "{0} 分，贡献 {1} 分": "Score {0}, contributes {1} points",
+  "{0} 分，贡献 {1} 分": "Score {0}, contributes {1:point|points}",
   "{0}（权重 {1}%）：{2}": "{0} (weight {1}%): {2}",
   "数据不完整或样本不足，仅供参考；缺失项保留灰色环段，总分按可用项权重重新归一。":
     "Incomplete data or limited samples. Missing metrics stay gray and remaining weights are normalized. Score is provisional.",
   "{0} 分，贡献 +{1}": "Score {0}, contributes +{1}",
   "{0} · 权重 {1}% · {2}": "{0} · Weight {1}% · {2}",
-  "{0} 分": "{0} points",
+  "{0} 分": "{0:point|points}",
   " · 权重": " · Weight ",
   "{0} 概况与指标选择": "{0} summary and metric selection",
   "上一周期 ": "Previous period ",
@@ -107,7 +107,7 @@ export default {
   "{0} {1} 趋势，与上一周期对比": "{0} {1} trend vs. previous period",
   样本分布: "Sample distribution",
   保留期内的原始样本: "Retained raw samples",
-  " · {0} 个": " · {0} samples",
+  " · {0} 个": " · {0:sample|samples}",
   "；柱色按区间所在的良好 / 待优化 / 较差档，≥ 表示包含所有更大值。":
     ". Bars show good, needs improvement or poor. ≥ includes all higher values.",
   良好: "Good",

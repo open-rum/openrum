@@ -156,7 +156,7 @@ export default {
   地图指标: "Map metric",
   "位置精确到国家和地区 · 悬停可查看详细数据 · 光圈标示活跃用户最多的 6 个地区":
     "Country-level data · Hover for details · Rings highlight the six regions with the most active users",
-  " · 会话少于 {0} 的地区不着色": " · Regions with fewer than {0} sessions are unshaded",
+  " · 会话少于 {0} 的地区不着色": " · Regions with fewer than {0:session|sessions} are unshaded",
   地区排行: "Top regions",
   "过去 {0} 分钟": "Last {0} min",
   所选时间范围: "Selected range",
@@ -211,7 +211,7 @@ export default {
   "{0}万": "{0} × 10,000",
   "{0} {1} 个百分点": "{0} {1} pp",
   "{0} 个采集样本 · 各时间桶独立去重，不能相加作为总数":
-    "{0} collected samples · Distinct counts per interval cannot be summed",
+    "{0:collected sample|collected samples} · Distinct counts per interval cannot be summed",
   全部事件的类型构成: "Event type breakdown",
   待观察: "Pending",
   该自然周尚未开始: "This week has not started",
@@ -224,5 +224,5 @@ export default {
   " · 部分周": " · Partial week",
   "；仅统计当前范围覆盖的部分自然周": " · Only the selected part of this week is included",
   "；完整观察周": " · Full week",
-  "{0} 位用户{1}": "{0} users{1}",
+  "{0} 位用户{1}": "{0:user|users}{1}",
 };

@@ -49,7 +49,7 @@ export default {
   "少量 · 100 个会话": "Small · 100 sessions",
   "标准 · 300 个会话": "Standard · 300 sessions",
   "丰富 · 1,000 个会话": "Large · 1,000 sessions",
-  "自定义 · {0} 个会话": "Custom · {0} sessions",
+  "自定义 · {0} 个会话": "Custom · {0:session|sessions}",
   当前页面时间范围: "Current page range",
   请选择可生成的时间范围: "Select a supported range",
   "使用最近 1 小时": "Use last hour",
@@ -87,8 +87,9 @@ export default {
   "已接收，正在确认数据可查询": "Accepted. Checking query availability",
   暂未确认数据可查询: "Query availability unconfirmed",
   "已接收 {0} 条事件，并确认会话样本可查询。":
-    "Accepted {0} events and verified session samples are queryable.",
-  "已接收 {0} 条事件，写入后即可查看。": "Accepted {0} events. Data will appear after processing.",
+    "Accepted {0:event|events} and verified session samples are queryable.",
+  "已接收 {0} 条事件，写入后即可查看。":
+    "Accepted {0:event|events}. Data will appear after processing.",
   "本次没有接收到测试数据。": "No test data received.",
   数据未写入: "No data written",
   请检查本次生成结果: "Review generation results",

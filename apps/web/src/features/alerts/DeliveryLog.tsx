@@ -100,8 +100,7 @@ export function DeliveryLog({
             ))}
           </select>
           <span className="text-sm text-base-content/70" role="status">
-            {visible.length}
-            {tr(" 条记录")}
+            {tr("{0} 条记录", visible.length)}
           </span>
           <p className="w-full text-xs text-base-content/70">
             {tr("最近 ")}

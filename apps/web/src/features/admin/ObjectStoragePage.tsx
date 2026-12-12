@@ -1,3 +1,4 @@
+import { endpointLabel } from "./serverLabels";
 import { tr } from "@/i18n/admin";
 import { formatLocale } from "@/i18n";
 import { useState } from "react";
@@ -308,7 +309,7 @@ function StorageOverview({
           <Fact label={tr("服务商")} value={storage.providerLabel} />
           <Fact label="Bucket" value={storage.bucket || "—"} />
           <Fact label="Region" value={storage.region || "—"} />
-          <Fact label="Endpoint" value={storage.endpoint} />
+          <Fact label="Endpoint" value={endpointLabel(storage.endpoint)} />
           <Fact
             label={tr("凭证")}
             value={sourceLabels[storage.credentialSource]}

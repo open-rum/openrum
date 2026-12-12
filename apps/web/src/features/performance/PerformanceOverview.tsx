@@ -416,10 +416,7 @@ export function VitalTrendChart({
                 <span>
                   {formatPerformanceMetric(point.value, metric)} · {percentile.toUpperCase()}
                 </span>
-                <span>
-                  {point.samples.toLocaleString(formatLocale)}
-                  {tr(" 个样本")}
-                </span>
+                <span>{tr("{0} 个样本", point.samples.toLocaleString(formatLocale))}</span>
               </div>
             );
           }}

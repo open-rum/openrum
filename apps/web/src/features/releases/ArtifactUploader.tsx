@@ -188,8 +188,7 @@ export function ArtifactUploader({
                 >
                   <UploadCloudIcon />
                   {tr("上传 ")}
-                  {selection.files.length}
-                  {tr(" 个文件")}
+                  {tr("{0} 个文件", selection.files.length)}
                 </Button>
               ) : null}
               <Button

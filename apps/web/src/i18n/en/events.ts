@@ -52,7 +52,7 @@ export default {
   取消只看: "Remove filter",
   " 个事件带有这个属性。": " events have this property.",
   "这个事件没有可用于分组的自定义属性。": "No custom properties available for grouping.",
-  "展开全部 {0} 个属性": "Show all {0} properties",
+  "展开全部 {0} 个属性": "Show all {0:property|properties}",
   "自定义事件 measurements 的汇总。点击一行，按":
     "Custom event measurement totals. Select a row to split by ",
   正在查看: "Viewing",
@@ -68,7 +68,7 @@ export default {
     "Filter by page, country, device or attribute, e.g. route:/checkout AND attributes.plan:pro",
   "事件发生时的 Route 或页面 URL": "Route or page URL when the event occurred",
   "SDK 上报的 Release": "Release reported by the SDK",
-  "{0} 个事件上报了它，{1} 种取值": "{0} events, {1} distinct values",
+  "{0} 个事件上报了它，{1} 种取值": "{0:event|events}, {1:distinct value|distinct values}",
   其他属性: "Other attributes",
   " 个活跃事件，点击一行查看详情，点击表头排序":
     " active events. Select a row for details or a column header to sort.",

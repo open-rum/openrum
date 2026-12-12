@@ -195,8 +195,10 @@ export function OrganizationUsagePage() {
         <Alert>
           <AlertTitle>{hasData ? tr("部分项目用量不可用") : tr("所有项目用量暂不可用")}</AlertTitle>
           <AlertDescription>
-            {summary.unavailable}{" "}
-            {tr("个项目查询失败。汇总仅包含成功加载的项目，占比暂不展示；请刷新重试。")}
+            {tr(
+              "{0} 个项目查询失败。汇总仅包含成功加载的项目，占比暂不展示；请刷新重试。",
+              summary.unavailable,
+            )}
           </AlertDescription>
         </Alert>
       ) : null}

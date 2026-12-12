@@ -146,9 +146,12 @@ export function RulesTable({
           })}
         </div>
         <span className="text-sm text-base-content/70" role="status">
-          {visible.length} / {rules.length}
-          {tr(" 条规则 ·")} {enabledCount}
-          {tr(" 条已启用 · 每 30 秒更新")}
+          {tr(
+            "{0} / {1} 条规则 · {2} 条已启用 · 每 30 秒更新",
+            visible.length,
+            rules.length,
+            enabledCount,
+          )}
         </span>
         <select
           className="select select-sm ml-auto w-auto"
@@ -199,8 +202,7 @@ export function RulesTable({
                         <ChevronDownIcon aria-hidden className={cn(!expanded && "-rotate-90")} />
                         {group.label}
                         <span className="font-normal text-base-content/70">
-                          {group.rules.length}
-                          {tr(" 条")}
+                          {tr("{0} 条", group.rules.length)}
                         </span>
                       </button>
                     </TableHead>

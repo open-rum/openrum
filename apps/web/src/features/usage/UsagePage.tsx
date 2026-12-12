@@ -386,8 +386,7 @@ function ProjectUsage({ project }: { project: Project }) {
                 {breakdownRows.length > 0 ? (
                   <span className="text-xs text-base-content/70 tabular-nums">
                     {tr("共 ")}
-                    {numberFormat.format(breakdownRows.length)}
-                    {tr(" 条记录")}
+                    {tr("{0} 条记录", numberFormat.format(breakdownRows.length))}
                   </span>
                 ) : null}
               </div>

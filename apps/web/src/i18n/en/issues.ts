@@ -15,7 +15,7 @@ export default {
   "复制请求 URL": "Copy request URL",
   "复制请求 URL：{0}": "Copy request URL: {0}",
   "请求 URL": "Request URL",
-  "已更新 {0} 个问题": "Updated {0} issues",
+  "已更新 {0} 个问题": "Updated {0:issue|issues}",
   "批量更新失败，请稍后重试": "Bulk update failed. Try later.",
   批量操作: "Bulk actions",
   已选: "Selected",
@@ -59,7 +59,7 @@ export default {
   "历史统计仍可用，原始事件现场不可用": "Historical statistics available, raw event unavailable",
   当前筛选下没有可查看的原始事件: "No raw events match these filters",
   "当前范围的历史聚合记录了 {0} 次错误。":
-    "Historical aggregates include {0} errors in this range.",
+    "Historical aggregates include {0:error|errors} in this range.",
   "原始事件与聚合统计的保留时间可能不同；也可能没有符合当前筛选的现场。请调整时间或筛选条件，历史统计并不保证原始现场仍在保留期内。":
     "Raw events and aggregates may have different retention periods. Matching raw events may have expired or been filtered out. Adjust the range or filters.",
   问题信息: "Issue details",
@@ -147,7 +147,7 @@ export default {
   切换错误分布维度: "Change breakdown",
   "按{0}的错误占比": "Error share by {0}",
   "取消筛选 {0}": "Remove {0} filter",
-  "筛选 {0}：{1}（{2} 次）": "Filter {0}: {1} ({2} events)",
+  "筛选 {0}：{1}（{2} 次）": "Filter {0}: {1} ({2:event|events})",
   未知异常: "Unknown exception",
   "按{0}排序：{1}": "Sort by {0}: {1}",
   选择本页全部问题: "Select all issues on this page",
@@ -180,7 +180,7 @@ export default {
   本页没有匹配状态的问题: "No issues with this status on this page",
   "可以继续翻页，或调整筛选条件。": "Try another page or adjust filters.",
   清除搜索: "Clear search",
-  "本页 {0} 个问题": "{0} issues on this page",
+  "本页 {0} 个问题": "{0:issue|issues} on this page",
   返回首页: "First page",
   当前范围没有匹配的问题: "No matching issues in this range",
   "尝试扩大时间范围或清除状态、浏览器、设备与国家筛选。":
@@ -232,7 +232,7 @@ export default {
     "Source unavailable. Map lacks sourcesContent.",
   "源码 {0}": "Source {0}",
   暂无标签数据: "No tag data",
-  "全部 {0} 个标签": "All {0} tags",
+  "全部 {0} 个标签": "All {0:tag|tags}",
   查看全部标签: "View all tags",
   问题标签: "Issue tags",
   "当前时间与筛选范围内，这个问题所有事件的标签分布。":
@@ -246,7 +246,7 @@ export default {
   报错同时: "At error",
   报错前: "Before error",
   报错后: "After error",
-  "重复 {0} 次": "Repeated {0} times",
+  "重复 {0} 次": "Repeated {0:time|times}",
   待处理: "Unresolved",
   最近一次发生的时间: "Most recent occurrence",
   "第一次发生的时间，新问题在前": "First occurrence, newest issues first",

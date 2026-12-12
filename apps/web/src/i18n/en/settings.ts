@@ -120,7 +120,7 @@ export default {
   使用中: "In use",
   测试发送: "Send test",
   "{0}渠道 {1}": "{0} channel {1}",
-  "{0} 条规则": "{0} rules",
+  "{0} 条规则": "{0:rule|rules}",
   未被使用: "Unused",
   发送: "Send",
   还没有通知渠道: "No notification channels yet",
@@ -128,7 +128,7 @@ export default {
     "Choose a channel above to start, such as a Feishu group.",
   "删除渠道「": "Delete channel “",
   "有 {0} 条告警规则在使用它，删除后这些规则不再通知到这里，其他渠道不受影响。":
-    "Used by {0} rules. They will stop sending here. Other channels are unaffected.",
+    "Used by {0:rule|rules}. They will stop sending here. Other channels are unaffected.",
   "删除后无法恢复，它的送达记录也会一并删除。":
     "This permanently deletes the channel and its delivery history.",
   删除渠道: "Delete channel",
@@ -318,15 +318,15 @@ export default {
   "，只有 Owner 或 Admin 可以修改速率限制。": ". Only owners and admins can change rate limits.",
   当前速率限制摘要: "Rate limit summary",
   当前生效上限: "Effective limit",
-  "{0} 请求/秒": "{0} requests/s",
+  "{0} 请求/秒": "{0:request|requests}/s",
   继承实例默认值: "Inherit instance default",
   项目自定义值: "Project override",
   理论事件上限: "Theoretical event limit",
-  "{0} 事件/秒": "{0} events/s",
+  "{0} 事件/秒": "{0:event|events}/s",
   "按每个请求最多 {0} 个事件估算，不代表处理容量":
-    "Assumes up to {0} events per request. Actual capacity may differ.",
+    "Assumes up to {0:event|events} per request. Actual capacity may differ.",
   共享范围: "Shared across",
-  "{0} 个环境": "{0} environments",
+  "{0} 个环境": "{0:environment|environments}",
   同一项目下的环境共用这个上限: "All project environments share this limit",
   最近限流信号: "Latest rate limit signal",
   "只反映最近一次 Ingest 拒绝，不是累计次数":
@@ -575,7 +575,7 @@ export default {
   "仅 Owner / Admin 可修改": "Owners and admins only",
   已保存并开始分发: "Saved and distributing",
   保存前预览: "Preview before saving",
-  "预计每日接收 {0} 条": "Estimated daily intake: {0} events",
+  "预计每日接收 {0} 条": "Estimated daily intake: {0:event|events}",
   "较当前 ": "Change: ",
   "% · 约": "% · About ",
   "/天": "/day",
@@ -597,8 +597,8 @@ export default {
   "请缩短时间范围或重新加载。": "Shorten the range or reload.",
   部分项目用量不可用: "Some project usage unavailable",
   所有项目用量暂不可用: "All project usage unavailable",
-  "个项目查询失败。汇总仅包含成功加载的项目，占比暂不展示；请刷新重试。":
-    " project queries failed. Totals include successful projects only. Shares are hidden. Refresh to retry.",
+  "{0} 个项目查询失败。汇总仅包含成功加载的项目，占比暂不展示；请刷新重试。":
+    "Could not load usage for {0:project|projects}. Totals include successful projects only. Shares are hidden. Refresh to retry.",
   "创建并接入项目后，即可在此比较用量。": "Create and connect projects to compare usage.",
   暂无可访问的组织: "No accessible organizations",
   "加入组织并接入项目后，即可查看用量统计。":
@@ -647,7 +647,7 @@ export default {
     "Based on all environments and event types over 7 days. Keep errors at 100% and adjust high-volume behavior and API events first. Manage overload in Rate limits.",
   "{0}采样率": "{0} sampling rate",
   用量时间范围: "Usage range",
-  "最近 {0} 天": "Last {0} days",
+  "最近 {0} 天": "Last {0:day|days}",
   "请先创建并接入项目。": "Create and connect a project first.",
   "{0} · 统计各类型事件的接收、采样、拒收与传输流量情况。":
     "{0} · Intake, sampling, rejections and transfer by event type.",

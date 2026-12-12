@@ -474,9 +474,7 @@ export default function TemplateGallery({
                 {tr("选中推荐基线")}
               </Button>
               <span className="text-sm text-base-content/70" role="status">
-                {tr("已选 ")}
-                {selected.size}
-                {tr(" 条")}
+                {tr("已选 {0} 条", selected.size)}
               </span>
             </div>
             <Button disabled={!selected.size || batch.isPending} onClick={() => batch.mutate()}>

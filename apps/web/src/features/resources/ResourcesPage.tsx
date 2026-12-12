@@ -746,10 +746,7 @@ function FailureRate({ stats }: { stats: { failureRate: number | null; failures:
         {formatResourcePercent(percent)}
       </span>
       {stats.failures ? (
-        <small>
-          {stats.failures.toLocaleString(formatLocale)}
-          {tr(" 次失败")}
-        </small>
+        <small>{tr("{0} 次失败", stats.failures.toLocaleString(formatLocale))}</small>
       ) : null}
     </>
   );

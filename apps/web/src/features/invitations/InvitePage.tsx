@@ -133,17 +133,14 @@ function GuestInvitation({
 function Heading({ invitation, signIn }: { invitation: InvitationPreview; signIn?: boolean }) {
   return (
     <div className="auth-heading">
-      <h1>
-        {tr("加入「")}
-        {invitation.organizationName}
-        {tr("」")}
-      </h1>
+      <h1>{tr("加入「{0}」", invitation.organizationName)}</h1>
       <p>
-        {invitation.inviterName ? tr("{0} 邀请你", invitation.inviterName) : tr("你被邀请")}
-        {tr("以")} {roleLabels[invitation.role]}
-        {tr(" 身份加入。")}
-        {signIn ? tr("登录后可提交申请。") : null}
-        {tr("提交申请后，需要管理员通过才会生效。")}
+        {invitation.inviterName
+          ? tr("{0} 邀请你以 {1} 身份加入。", invitation.inviterName, roleLabels[invitation.role])
+          : tr("你被邀请以 {0} 身份加入。", roleLabels[invitation.role])}
+        {signIn
+          ? tr("登录后可提交申请。提交申请后，需要管理员通过才会生效。")
+          : tr("提交申请后，需要管理员通过才会生效。")}
       </p>
     </div>
   );

@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { EmergencyStorageRecovery } from "./EmergencyStorageRecovery";
 
 const server = setupServer();
@@ -27,77 +27,106 @@ describe("EmergencyStorageRecovery", () => {
     expect(view.queryByRole("button", { name: "生成推荐清理方案" })).toBeNull();
   });
 
-  it("previews complete months and submits phrase plus password", async () => {
-    useSession();
-    usePressure("blocked", 96);
-    let created = false;
-    let submitted: Record<string, unknown> | undefined;
-    server.use(
-      http.get("/api/v1/admin/emergency-cleanup/jobs/latest", () =>
-        HttpResponse.json({ job: created ? jobResponse() : null }),
-      ),
-      http.post("/api/v1/admin/emergency-cleanup/preview", () =>
-        HttpResponse.json({
-          previewToken: "orec_preview",
-          expiresAt: "2026-09-16T10:10:00Z",
-          usedBytes: 96,
-          capacityBytes: 100,
-          estimatedReleaseBytes: 12,
-          projectedUsedBytes: 84,
-          targetUsedPercent: 85,
-          protectedAfter: "2026-09-15T10:00:00Z",
-          canReachTarget: true,
-          groups: [
-            {
-              projectId: "11111111-1111-4111-8111-111111111111",
-              projectName: "商城 H5",
-              month: 202608,
-              affectedRows: 1200,
-              estimatedBytes: 12,
-              oldestAt: "2026-08-01T00:00:00Z",
-              newestAt: "2026-08-31T23:00:00Z",
-            },
-          ],
+  it.each(["zh", "en"])(
+    "previews complete months and submits the fixed wire phrase in %s",
+    async (lang) => {
+      window.history.replaceState({}, "", "/settings/instance/retention?lang=" + lang);
+      vi.resetModules();
+      const { EmergencyStorageRecovery: LocalizedRecovery } =
+        await import("./EmergencyStorageRecovery");
+      const en = lang === "en";
+      useSession();
+      usePressure("blocked", 96);
+      let created = false;
+      let submitted: Record<string, unknown> | undefined;
+      server.use(
+        http.get("/api/v1/admin/emergency-cleanup/jobs/latest", () =>
+          HttpResponse.json({ job: created ? jobResponse() : null }),
+        ),
+        http.post("/api/v1/admin/emergency-cleanup/preview", () =>
+          HttpResponse.json({
+            previewToken: "orec_preview",
+            expiresAt: "2026-09-16T10:10:00Z",
+            usedBytes: 96,
+            capacityBytes: 100,
+            estimatedReleaseBytes: 12,
+            projectedUsedBytes: 84,
+            targetUsedPercent: 85,
+            protectedAfter: "2026-09-15T10:00:00Z",
+            canReachTarget: true,
+            groups: [
+              {
+                projectId: "11111111-1111-4111-8111-111111111111",
+                projectName: "商城 H5",
+                month: 202608,
+                affectedRows: 1200,
+                estimatedBytes: 12,
+                oldestAt: "2026-08-01T00:00:00Z",
+                newestAt: "2026-08-31T23:00:00Z",
+              },
+            ],
+          }),
+        ),
+        http.post("/api/v1/admin/emergency-cleanup/jobs", async ({ request }) => {
+          submitted = (await request.json()) as Record<string, unknown>;
+          created = true;
+          return HttpResponse.json(jobResponse(), { status: 202 });
         }),
-      ),
-      http.post("/api/v1/admin/emergency-cleanup/jobs", async ({ request }) => {
-        submitted = (await request.json()) as Record<string, unknown>;
-        created = true;
-        return HttpResponse.json(jobResponse(), { status: 202 });
-      }),
-    );
-    const view = renderRecovery();
+      );
+      const view = renderRecovery(LocalizedRecovery);
 
-    const generate = await view.findByRole("button", { name: "生成推荐清理方案" });
-    fireEvent.click(generate);
-    await waitFor(() => expect(view.getByText("确认清理旧数据")).toBeTruthy());
-    expect(view.getByText("商城 H5")).toBeTruthy();
-    expect(view.getByText("清理后预计").parentElement?.textContent).toContain("84.0%");
+      const generate = await view.findByRole("button", {
+        name: en ? "Generate recommended plan" : "生成推荐清理方案",
+      });
+      fireEvent.click(generate);
+      await waitFor(() =>
+        expect(view.getByText(en ? "Confirm cleanup" : "确认清理旧数据")).toBeTruthy(),
+      );
+      expect(view.getByText("商城 H5")).toBeTruthy();
+      expect(
+        view.getByText(en ? "Estimated after cleanup" : "清理后预计").parentElement?.textContent,
+      ).toContain("84.0%");
 
-    fireEvent.change(view.getByLabelText("输入“清理旧数据”确认"), {
-      target: { value: "清理旧数据" },
-    });
-    fireEvent.change(view.getByLabelText("当前密码"), { target: { value: "local-password" } });
-    fireEvent.click(view.getByRole("button", { name: "确认并开始清理" }));
+      const input = view.getByLabelText(
+        en ? "Type “Clean up old data” to confirm" : "输入“清理旧数据”确认",
+      );
+      const submit = view.getByRole("button", {
+        name: en ? "Confirm and start cleanup" : "确认并开始清理",
+      });
+      fireEvent.change(view.getByLabelText(en ? "Current password" : "当前密码"), {
+        target: { value: "local-password" },
+      });
+      const phrase = en ? "Clean up old data" : "清理旧数据";
+      for (const value of [en ? "清理旧数据" : "Clean up old data", phrase + " "]) {
+        fireEvent.change(input, { target: { value } });
+        expect(submit.hasAttribute("disabled")).toBe(true);
+        fireEvent.click(submit);
+        expect(submitted).toBeUndefined();
+      }
+      fireEvent.change(input, { target: { value: phrase } });
+      fireEvent.click(submit);
 
-    await waitFor(() =>
-      expect(submitted).toEqual({
-        previewToken: "orec_preview",
-        confirmation: "清理旧数据",
-        currentPassword: "local-password",
-      }),
-    );
-    await waitFor(() => expect(view.getByText("正在清理旧数据")).toBeTruthy());
-  });
+      await waitFor(() =>
+        expect(submitted).toEqual({
+          previewToken: "orec_preview",
+          confirmation: "清理旧数据",
+          currentPassword: "local-password",
+        }),
+      );
+      await waitFor(() =>
+        expect(view.getByText(en ? "Cleaning up old data" : "正在清理旧数据")).toBeTruthy(),
+      );
+    },
+  );
 });
 
-function renderRecovery() {
+function renderRecovery(Recovery = EmergencyStorageRecovery) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   return render(
     <QueryClientProvider client={client}>
-      <EmergencyStorageRecovery />
+      <Recovery />
     </QueryClientProvider>,
   );
 }

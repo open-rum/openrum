@@ -358,10 +358,7 @@ function FunnelResults({
                   {tr("步骤")} {step.index}
                 </span>
                 <strong>{eventLabel(step.kind, step.name)}</strong>
-                <small>
-                  {step.sessions.toLocaleString(formatLocale)}
-                  {tr(" 个会话")}
-                </small>
+                <small>{tr("{0} 个会话", step.sessions.toLocaleString(formatLocale))}</small>
               </div>
               <div className="funnel-result-track">
                 <span style={{ width: `${first ? (step.sessions / first) * 100 : 0}%` }} />

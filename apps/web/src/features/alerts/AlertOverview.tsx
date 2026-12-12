@@ -1,3 +1,4 @@
+import { locale } from "@/i18n";
 import { tr } from "@/i18n/alerts";
 import type { AlertOverview as Overview, RuleAttention } from "./alertPresentation";
 
@@ -7,6 +8,10 @@ const reasonLabels: Record<RuleAttention, string> = {
   eval_failed: tr("评估失败"),
   no_channel: tr("没有可用渠道"),
 };
+
+function ruleUnit(count: number) {
+  return locale === "en" && count === 1 ? tr("规则") : tr("条规则");
+}
 
 function names(items: string[]) {
   if (items.length <= 2) return items.join(tr("、"));
@@ -45,7 +50,9 @@ export function AlertOverview({
         <span className="stat-title">{tr("正在超阈值")}</span>
         <span className={`stat-value text-2xl ${overview.breaching.length ? "text-error" : ""}`}>
           {overview.breaching.length}
-          <span className="ml-1 text-sm font-normal text-base-content/70">{tr("条规则")}</span>
+          <span className="ml-1 text-sm font-normal text-base-content/70">
+            {ruleUnit(overview.breaching.length)}
+          </span>
         </span>
         <span className="stat-desc whitespace-normal">
           {overview.breaching.length
@@ -62,7 +69,9 @@ export function AlertOverview({
         <span className="stat-value text-2xl">
           {overview.triggers}
           {overview.triggersTruncated ? "+" : ""}
-          <span className="ml-1 text-sm font-normal text-base-content/70">{tr("次")}</span>
+          {locale === "zh" && (
+            <span className="ml-1 text-sm font-normal text-base-content/70">{tr("次")}</span>
+          )}
         </span>
         <span className="stat-desc whitespace-normal">
           {delta === null || overview.triggersTruncated
@@ -80,7 +89,9 @@ export function AlertOverview({
         <span className="stat-title">{tr("送达失败")}</span>
         <span className={`stat-value text-2xl ${overview.deliveryFailures ? "text-warning" : ""}`}>
           {overview.deliveryFailures}
-          <span className="ml-1 text-sm font-normal text-base-content/70">{tr("次")}</span>
+          {locale === "zh" && (
+            <span className="ml-1 text-sm font-normal text-base-content/70">{tr("次")}</span>
+          )}
         </span>
         <span className="stat-desc whitespace-normal">
           {overview.deliveryFailures
@@ -98,7 +109,9 @@ export function AlertOverview({
         <span className="stat-title">{tr("需要处理的规则")}</span>
         <span className={`stat-value text-2xl ${overview.needAction.length ? "text-warning" : ""}`}>
           {overview.needAction.length}
-          <span className="ml-1 text-sm font-normal text-base-content/70">{tr("条规则")}</span>
+          <span className="ml-1 text-sm font-normal text-base-content/70">
+            {ruleUnit(overview.needAction.length)}
+          </span>
         </span>
         <span className="stat-desc whitespace-normal">
           {overview.needAction.length

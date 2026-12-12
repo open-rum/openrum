@@ -58,9 +58,17 @@ function createTranslator<T extends Messages>(english: Messages | undefined) {
   }
   function translate<K extends keyof T & string>(key: K, ...values: Args<K>): string {
     const text = known(key);
-    return values.length
-      ? text.replace(/\{(\d+)\}/g, (_, index: string) => String(values[Number(index)]))
-      : text;
+    if (!values.length) return text;
+    // English counts can supply both noun forms, e.g. {0:project|projects}.
+    // Resolve them in the same pass so inserted user text is never interpreted.
+    return text.replace(
+      /\{(\d+)(?::([^{}|]+)\|([^{}|]+))?\}/g,
+      (_, index: string, one?: string, many?: string) => {
+        const value = String(values[Number(index)]);
+        if (!one || !many) return value;
+        return value + " " + (value === "1" ? one : many);
+      },
+    );
   }
   return Object.assign(translate, { known });
 }

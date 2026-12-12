@@ -447,8 +447,7 @@ function RouteTrendChart({
                   <span>
                     {tr("本周期 ")}
                     {formatPerformanceMetric(point.rawValue, metric)} ·{" "}
-                    {point.samples.toLocaleString(formatLocale)}
-                    {tr(" 个样本")}
+                    {tr("{0} 个样本", point.samples.toLocaleString(formatLocale))}
                   </span>
                   <span>
                     {tr("上一周期")} {formatPerformanceMetric(point.previous, metric)}

@@ -1,4 +1,29 @@
 export default {
+  "当前 API 实例可响应": "This API instance is responding.",
+  元数据存储可连接: "Metadata storage is reachable.",
+  事件存储可连接: "Event storage is reachable.",
+  "{0} 不可连接，请检查服务状态与部署配置":
+    "Cannot reach {0}. Check service health and deployment settings.",
+  缓存与接入状态可连接: "Cache and ingestion status are available.",
+  "缓存服务不可用，请检查 Redis": "Cache unavailable. Check Redis.",
+  消费延迟采集将在维护任务阶段接入: "Consumer lag monitoring is not available yet.",
+  "对象存储已由部署配置；凭证不会回显":
+    "Object storage is configured at deployment. Credentials are hidden.",
+  "可选能力未启用；核心监控不受影响":
+    "Optional storage is disabled. Core monitoring is unaffected.",
+  "最近 {0} 秒内收到进程心跳；后台任务结果需单独检查":
+    "Worker heartbeat received within the last {0:second|seconds}. Check background job results separately.",
+  "{0} 秒内未收到心跳；请检查 Worker 服务及 REDIS_ADDR":
+    "No heartbeat for {0:second|seconds}. Check the worker service and REDIS_ADDR.",
+  "无法检查 Worker 心跳；请先检查 Redis": "Cannot check the worker heartbeat. Check Redis first.",
+  "容量来自 ClickHouse system.disks；Docker 部署时可能是虚拟磁盘，不代表宿主机剩余空间。占用及预留包含同盘其他数据，并非 OpenRUM 数据量":
+    "Capacity comes from ClickHouse system.disks. In Docker, this may reflect a virtual disk rather than free space on the host. Used and reserved space includes other data on the same disk.",
+  容量暂时无法读取: "Capacity is temporarily unavailable.",
+  "容量探测失败；展示最近一次成功结果":
+    "Capacity check failed. Showing the last successful reading.",
+  "Alibaba OSS 默认区域 Endpoint": "Default regional endpoint for Alibaba OSS",
+  "Amazon S3 默认区域 Endpoint": "Default regional endpoint for Amazon S3",
+  "自定义 Endpoint": "Custom endpoint",
   "Client ID（AppKey）": "Client ID (AppKey)",
   "Client Secret（AppSecret）": "Client Secret (AppSecret)",
   "TLS / SSL（SMTPS）": "TLS / SSL (SMTPS)",
@@ -57,7 +82,7 @@ export default {
   "Kafka 消费延迟": "Kafka consumer lag",
   尚未接入: "Not connected",
   失败维护任务: "Failed maintenance jobs",
-  "{0} 个": "{0} items",
+  "{0} 个": "{0:item|items}",
   "在宿主机的 OpenRUM 部署目录（包含 .env.production 的目录）中执行：":
     "Run this on the host in the OpenRUM deployment directory containing .env.production:",
   "当前版本尚无升级脚本。请在宿主机的 OpenRUM 部署目录（包含 .env.production 的目录）中执行：":
@@ -473,7 +498,7 @@ export default {
     "Configured through deployment variables or runtime roles. Keys stay hidden.",
   凭证: "Credentials",
   已存储: "Stored",
-  "{0} 个 Source Map": "{0} source maps",
+  "{0} 个 Source Map": "{0:source map|source maps}",
   当前凭证没有删除权限: "Current credentials cannot delete objects",
   "要在控制台更换配置，需在部署环境设置 32 字节 Base64 的 ":
     "To edit settings here, set a Base64-encoded 32-byte key in ",

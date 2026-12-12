@@ -186,10 +186,7 @@ function PathResults({
             {tr(" 步；点击节点查看经过该节点的会话，不限定完整路径。")}
           </p>
         </div>
-        <span>
-          {data.totalSessions.toLocaleString(formatLocale)}
-          {tr(" 个会话")}
-        </span>
+        <span>{tr("{0} 个会话", data.totalSessions.toLocaleString(formatLocale))}</span>
       </div>
       <div className="path-results">
         {data.paths.map((path, index) => (

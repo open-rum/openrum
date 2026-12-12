@@ -6,6 +6,7 @@ export default {
   "{0} 等 {1} 条": "{0} and others ({1} total)",
   告警总览: "Alerts overview",
   正在超阈值: "Currently breaching",
+  规则: " rule",
   条规则: " rules",
   没有规则超过阈值: "No threshold breaches",
   "近 24 小时触发": "Triggers in last 24h",
@@ -76,7 +77,7 @@ export default {
   没有符合条件的触发记录: "No matching triggers",
   等待首次评估: "Awaiting first evaluation",
   "最近 {0} 次评估：{1} 次命中阈值，{2} 次评估失败":
-    "Last {0} evaluations: {1} breaches, {2} failures",
+    "Last {0:evaluation|evaluations}: {1:breach|breaches}, {2:failure|failures}",
   "规则详情 · ": "Rule details · ",
   关闭规则详情: "Close rule details",
   "最近评估：{0}": "Last evaluated: {0}",
@@ -115,11 +116,11 @@ export default {
   "留空表示全部域名；需与资源页显示的域名完全一致。":
     "Leave blank for all domains. Use the exact domain shown on the Resources page.",
   "。窗口内加载样本少于 {0} 次，或项目资源采样率为 0 时无法计算，记为正常、不触发。":
-    ". Windows with fewer than {0} loads or a resource sampling rate of zero are treated as healthy and do not trigger alerts.",
+    ". Windows with fewer than {0:load|loads} or a resource sampling rate of zero are treated as healthy and do not trigger alerts.",
   "。窗口内成功加载样本少于 {0} 次时记为正常、不触发。":
-    ". Windows with fewer than {0} successful loads are treated as healthy and do not trigger alerts.",
+    ". Windows with fewer than {0:successful load|successful loads} are treated as healthy and do not trigger alerts.",
   "。窗口内可读取响应大小的成功加载少于 {0} 次时不触发。":
-    ". Requires at least {0} successful loads with readable response sizes in the window.",
+    ". Requires at least {0:successful load|successful loads} with readable response sizes in the window.",
   "2. 触发条件": "2. Trigger conditions",
   触发条件: "Trigger conditions",
   比较方式: "Comparison",
@@ -163,8 +164,9 @@ export default {
   搜索规则: "Search rules",
   搜索规则名称或环境: "Search by rule name or environment",
   按状态筛选: "Filter by status",
-  " 条规则 ·": " rules · ",
-  " 条已启用 · 每 30 秒更新": " enabled · Updates every 30s",
+  "{0} / {1} 条规则 · {2} 条已启用 · 每 30 秒更新":
+    "{0} of {1:rule|rules} · {2} enabled · Updates every 30s",
+  "{0} 条": "{0:rule|rules}",
   规则分组: "Group rules",
   按紧急度: "By urgency",
   按指标领域: "By metric",
@@ -208,8 +210,9 @@ export default {
     "Creation failed. Check rule permissions and channel settings.",
   "创建结果待确认，请在规则列表核对后重试。":
     "Creation unconfirmed. Check the rule list before retrying.",
-  "已创建 {0} 条告警规则。": "Created {0} alert rules.",
-  "已创建 {0} 条规则，{1} 条未能确认创建成功。": "Created {0} rules. Could not confirm {1} others.",
+  "已创建 {0} 条告警规则。": "Created {0:alert rule|alert rules}.",
+  "已创建 {0} 条规则，{1} 条未能确认创建成功。":
+    "Created {0:rule|rules}. Could not confirm {1:other|others}.",
   "选择一个模板编辑，或为多个模板统一配置环境和通知渠道。":
     "Edit one template or apply the same environment and channels to several templates.",
   "选择模板，将监控条件填入当前草稿。":
@@ -228,11 +231,11 @@ export default {
   " 条，": " rules, ",
   " 条需要处理": " need attention",
   "搜索结果（": "Search results (",
-  "{0} 条匹配": "{0} matches",
+  "{0} 条匹配": "{0:match|matches}",
   "没有符合搜索条件的模板。": "No matching templates.",
   选中推荐基线: "Select recommended defaults",
-  "已选 ": "Selected: ",
-  "创建 {0} 条规则": "Create {0} rules",
+  "已选 {0} 条": "{0:rule|rules} selected",
+  "创建 {0} 条规则": "Create {0:rule|rules}",
   已创建: "Created",
   已有同类规则: "Similar rule exists",
   仅控制台记录: "Console only",
@@ -279,7 +282,7 @@ export default {
   暂无可用通知渠道: "No notification channels available",
   "只在控制台记录，不发送通知": "record in the Console only",
   "通知成功后，{0}内不重复通知。": " Repeat notifications are suppressed for {0} after delivery.",
-  "窗口内加载样本少于 {0} 次时不触发。": " Requires at least {0} loads in the window.",
+  "窗口内加载样本少于 {0} 次时不触发。": " Requires at least {0:load|loads} in the window.",
   "延迟 2 分钟评估最近完成的窗口，避免上报延迟误报。":
     " Evaluation waits two minutes for late data to prevent false alerts.",
   "当{0}最近完成的 {1}固定窗口内，{2}时，{3}。{4}{5}{6}":

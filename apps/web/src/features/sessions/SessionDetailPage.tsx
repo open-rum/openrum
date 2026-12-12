@@ -60,6 +60,7 @@ import {
 } from "@/lib/api/sessions";
 import { formatTerm } from "@/lib/search/terms";
 import { resourceTypeLabel, resourceURLParts, formatResourceBytes } from "@/lib/api/resources";
+import { localizeTimelineEvent } from "./timelineTitle";
 import { resourceTitle } from "./resourceEvent";
 import { ResourceTypeIcon } from "@/features/resources/ResourceTypeIcon";
 import { cn } from "@/lib/utils";
@@ -149,7 +150,7 @@ export function SessionDetailPage() {
   });
   const summary = timeline.data?.pages[0]?.session;
   const events = useMemo(
-    () => timeline.data?.pages.flatMap((page) => page.events) ?? [],
+    () => timeline.data?.pages.flatMap((page) => page.events.map(localizeTimelineEvent)) ?? [],
     [timeline.data?.pages],
   );
   const loadedCounts = useMemo(() => countByVisibleKind(events), [events]);
@@ -815,14 +816,7 @@ function TimelineEventHeadline({ event }: { event: SessionTimelineEvent }) {
     );
   }
   if (event.kind === "click") {
-    const target = event.attributes.name || event.attributes.role || event.title;
-    return (
-      <strong className="truncate">
-        {tr("点击「")}
-        {target}
-        {tr("」")}
-      </strong>
-    );
+    return <strong className="truncate">{eventLabel(event)}</strong>;
   }
   if (event.kind === "page_view" || event.kind === "navigation") {
     const prefix = event.kind === "navigation" ? tr("导航至") : tr("访问");
@@ -868,9 +862,7 @@ function EventInspector({
       ? resourceTitle(event)
       : event.kind === "api"
         ? splitApiUrl(event.apiUrl || event.title).path
-        : event.kind === "click"
-          ? tr("点击「{0}」", event.attributes.name || event.attributes.role || event.title)
-          : eventLabel(event);
+        : eventLabel(event);
 
   const apiHref =
     event.kind === "api" && event.apiUrl
@@ -1528,6 +1520,10 @@ function eventKindLabel(kind: SessionEventKind) {
 }
 
 function eventLabel(event: SessionTimelineEvent) {
+  if (event.kind === "click") {
+    const target = event.attributes.name || event.attributes.role;
+    return target ? tr("点击「{0}」", target) : event.title;
+  }
   if (event.kind === "resource") return resourceTitle(event);
   if (event.kind === "api")
     return `${event.apiMethod || tr("请求")} ${event.apiUrl || event.title}`;
