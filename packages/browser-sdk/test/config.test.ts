@@ -1,3 +1,4 @@
+import { OpenRUMClient } from "../src/client.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { startRemoteConfig, type ConfigRuntime, type RemoteSDKConfig } from "../src/config.ts";
@@ -229,4 +230,48 @@ void test("applies a remote resource sample rate only when the server sends a va
   // An older server, or a bad value, keeps the init option or the SDK default.
   assert.equal(await applied({}), undefined);
   assert.equal(await applied({ resourceSampleRate: 2 }), undefined);
+});
+
+void test("remote enforced rules stop uploads until cleared or expired", async () => {
+  const sent: string[] = [];
+  const client = new OpenRUMClient(
+    { dsn: "https://test@rum.example.test/ingest", release: "Preview-123" },
+    {
+      sink: { add: ({ event }) => sent.push(event.type) },
+      pageReader: () => ({ url: "https://example.test/" }),
+    },
+  );
+  const filters = {
+    rules: [{ id: "one", kind: "release", mode: "enforced", pattern: "preview-*" }],
+  };
+  let config = remoteConfig({ filters });
+  let timestamp = Date.parse("2026-10-13T08:00:00Z");
+  let refresh: () => void = () => assert.fail("missing refresh");
+  const stop = startRemoteConfig(
+    client,
+    { endpoint: "https://rum.example.test/ingest", writeKey: "test" },
+    {
+      fetch: async () => new Response(JSON.stringify(config)),
+      now: () => timestamp,
+      setTimeout: ((callback: () => void) => {
+        refresh = callback;
+        return 1;
+      }) as unknown as typeof setTimeout,
+      clearTimeout: (() => undefined) as typeof clearTimeout,
+    },
+  );
+  await new Promise((resolve) => setImmediate(resolve));
+  client.captureEvent("first");
+  assert.equal(client.diagnostics().filteredEvents, 1);
+  config = remoteConfig({ version: 3, filters: {} });
+  refresh();
+  await new Promise((resolve) => setImmediate(resolve));
+  client.captureEvent("second");
+  config = remoteConfig({ version: 4, filters });
+  timestamp += 3600_000;
+  refresh();
+  await new Promise((resolve) => setImmediate(resolve));
+  client.captureEvent("third");
+  assert.deepEqual(sent, ["custom", "custom"]);
+  stop();
 });

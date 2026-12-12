@@ -111,10 +111,7 @@ func (settings Settings) ModeOf(reason Reason) Mode {
 // regardless, so an outdated or ignored client costs bandwidth, not accuracy.
 func (settings Settings) ClientEnforced() Settings {
 	projected := Settings{}
-	for _, reason := range builtinReasons {
-		if reason == ReasonBot {
-			continue
-		}
+	for _, reason := range []Reason{ReasonExtension, ReasonLocalhost} {
 		if settings.ModeOf(reason) == ModeEnforced {
 			if projected.Builtin == nil {
 				projected.Builtin = map[Reason]Mode{}
@@ -126,6 +123,8 @@ func (settings Settings) ClientEnforced() Settings {
 		if rule.Mode != ModeEnforced || !reproducibleInBrowser(rule.Kind) {
 			continue
 		}
+		// Operator notes are private. The SDK endpoint uses a public write key.
+		rule.Note = ""
 		projected.Rules = append(projected.Rules, rule)
 	}
 	return projected

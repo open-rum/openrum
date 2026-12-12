@@ -12,6 +12,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"openrum/internal/capture"
+	"openrum/internal/filter"
 	"openrum/internal/metadata"
 )
 
@@ -178,5 +179,34 @@ func TestSDKConfigServesCaptureRulesAndDefaultsToNone(t *testing.T) {
 	rules, _ := get(base)["apiCapture"].(map[string]any)["rules"].([]any)
 	if len(rules) != 1 || rules[0].(map[string]any)["pattern"] != "https://api.example.com/orders/*" {
 		t.Fatalf("rules = %#v", rules)
+	}
+}
+
+func TestSDKConfigFiltersOnlyExposeClientEnforcedRules(t *testing.T) {
+	settings := filter.Settings{
+		Builtin: map[filter.Reason]filter.Mode{
+			filter.ReasonExtension: filter.ModeEnforced, filter.ReasonLocalhost: filter.ModeDryRun, filter.ReasonBot: filter.ModeEnforced,
+		},
+		Rules: []filter.Rule{
+			{ID: "one", Kind: filter.KindRelease, Mode: filter.ModeEnforced, Pattern: "preview-*", Note: "internal"},
+			{ID: "two", Kind: filter.KindPageURL, Mode: filter.ModeEnforced, Pattern: "private"},
+			{ID: "three", Kind: filter.KindErrorMessage, Mode: filter.ModeDryRun, Pattern: "private"},
+		},
+	}
+	handler := NewSDKConfigHandler(fakeSDKConfigKeys{}, fakeSDKConfigReader{value: metadata.ProjectSDKConfig{Filters: settings.ClientEnforced()}}, zerolog.Nop())
+	response := httptest.NewRecorder()
+	handler.Get(response, httptest.NewRequest(http.MethodGet, "/api/v1/sdk/config", nil))
+	var payload struct {
+		Filters filter.Settings `json:"filters"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	got := payload.Filters
+	if len(got.Builtin) != 1 || got.ModeOf(filter.ReasonExtension) != filter.ModeEnforced || len(got.Rules) != 1 || got.Rules[0].Pattern != "preview-*" || got.Rules[0].Note != "" {
+		t.Fatalf("unexpected public filters: %+v", got)
+	}
+	if response.Header().Get("Vary") != "Origin, X-OpenRUM-Key" {
+		t.Fatal("config must vary by project key")
 	}
 }
