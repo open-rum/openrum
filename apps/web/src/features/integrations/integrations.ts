@@ -65,7 +65,7 @@ export function summarizeChannels(channels: NotificationChannel[]) {
 }
 
 export const authProviderKinds: Array<{ kind: AuthMethod["kind"]; label: string }> = [
-  { kind: "feishu", label: tr("飞书 / Lark") },
+  { kind: "feishu", label: tr("飞书") },
   { kind: "dingtalk", label: tr("钉钉") },
   { kind: "wecom", label: tr("企业微信") },
   { kind: "google", label: "Google" },

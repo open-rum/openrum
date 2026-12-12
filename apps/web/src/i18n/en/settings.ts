@@ -125,7 +125,7 @@ export default {
   发送: "Send",
   还没有通知渠道: "No notification channels yet",
   "在上方选择一种渠道开始配置，比如把告警推送到飞书群。":
-    "Choose a channel above to start, such as a Feishu group.",
+    "Choose a channel above to start, such as a Lark group.",
   "删除渠道「": "Delete channel “",
   "有 {0} 条告警规则在使用它，删除后这些规则不再通知到这里，其他渠道不受影响。":
     "Used by {0:rule|rules}. They will stop sending here. Other channels are unaffected.",
@@ -525,24 +525,23 @@ export default {
   "保存失败，请稍后重试。": "Save failed. Try again later.",
   "编辑{0}渠道": "Edit {0} channel",
   "告警会以卡片消息发到飞书群，卡片里带「进入诊断」按钮。":
-    "Alerts appear as cards in your Feishu group with an Investigate button.",
+    "Alerts appear as cards in your Lark group with an Investigate button.",
   "告警会以签名 JSON 发到你的 HTTPS 服务。": "Alerts arrive as signed JSON at your HTTPS service.",
   查看接入说明: "Setup instructions",
   "在告警规则里选择渠道时显示，比如「飞书·前端值班群」。":
-    "Shown in alert rules, e.g. Feishu · Frontend on-call.",
+    "Shown in alert rules, e.g. Lark · Frontend on-call.",
   "已设置，留空则不修改": "Already set. Leave blank to keep.",
   不再使用签名校验: "Disable signature verification",
   保存后发送一条测试消息: "Send a test message after saving",
   保存渠道: "Save channel",
-  飞: "F",
+  飞: "L",
   钉: "D",
   企: "W",
-  推送卡片消息到飞书群机器人: "Send cards to a Feishu group bot",
+  推送卡片消息到飞书群机器人: "Send cards to a Lark group bot",
   "Webhook 地址": "Webhook URL",
   "飞书群 → 设置 → 群机器人 → 添加机器人 → 自定义机器人，复制 Webhook 地址。":
-    "In Feishu, go to group settings → Bots → Add bot → Custom bot and copy the webhook URL.",
-  "请填写飞书或 Lark 自定义机器人的 Webhook 地址。":
-    "Enter a Feishu or Lark custom bot webhook URL.",
+    "In Lark, go to group settings → Bots → Add bot → Custom bot and copy the webhook URL.",
+  "请填写飞书或 Lark 自定义机器人的 Webhook 地址。": "Enter a Lark custom bot webhook URL.",
   签名校验密钥: "Signing secret",
   "可选，推荐开启": "Optional, recommended",
   "在机器人安全设置里开启「签名校验」后复制密钥。":

@@ -1,3 +1,4 @@
+import { providerLabel } from "@/lib/auth/providerLabel";
 import { tr } from "@/i18n/admin";
 import { useState, type Dispatch, type SetStateAction } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -31,6 +32,7 @@ type Draft = {
   settings: ProviderSettings;
   secret: string;
   existing: boolean;
+  labelEdited?: boolean;
 };
 
 const providerChoices: Array<{
@@ -42,7 +44,7 @@ const providerChoices: Array<{
   { kind: "github", label: "GitHub", description: tr("GitHub 账号，没有已验证邮箱时登录后补填") },
   { kind: "ldap", label: "LDAP", description: tr("企业目录，支持 LDAPS 和 StartTLS") },
   { kind: "oidc", label: tr("通用 OIDC"), description: tr("连接企业 SSO，可添加多个提供者") },
-  { kind: "feishu", label: tr("飞书 / Lark"), description: tr("支持飞书中国版与 Lark 国际版") },
+  { kind: "feishu", label: tr("飞书"), description: tr("支持飞书中国版与 Lark 国际版") },
   { kind: "dingtalk", label: tr("钉钉"), description: tr("通过钉钉企业内部应用授权登录") },
   { kind: "wecom", label: tr("企业微信"), description: tr("支持企业微信内授权和网页扫码登录") },
 ];
@@ -154,6 +156,7 @@ export function AuthenticationSection() {
     },
   });
 
+  const actionError = test.error?.message || save.error?.message || disable.error?.message;
   const isOwner = session.data?.instanceRole === "instance_owner";
   const currentProvider = query.data?.providers.find((provider) => provider.id === draft.id);
   const isLocked = Boolean(currentProvider?.locked || currentProvider?.source === "deployment");
@@ -268,7 +271,7 @@ export function AuthenticationSection() {
                     "border-[var(--ds-selection-border)] bg-[var(--ds-selection)]",
                 )}
               >
-                <span className="truncate">{provider.label}</span>
+                <span className="truncate">{providerLabel(provider.label, provider.kind)}</span>
                 <span className="flex shrink-0 items-center gap-1.5">
                   {provider.locked || provider.source === "deployment" ? (
                     <Badge variant="secondary">{tr("环境变量")}</Badge>
@@ -362,12 +365,20 @@ export function AuthenticationSection() {
             <label className="grid gap-2 text-sm font-medium">
               {tr("显示名称")}
               <Input
-                value={draft.label}
+                value={
+                  draft.existing && !draft.labelEdited
+                    ? providerLabel(draft.label, draft.kind)
+                    : draft.label
+                }
                 disabled={!canEdit}
                 required
                 maxLength={80}
                 onChange={(event) =>
-                  setDraft((current) => ({ ...current, label: event.target.value }))
+                  setDraft((current) => ({
+                    ...current,
+                    label: event.target.value,
+                    labelEdited: true,
+                  }))
                 }
               />
             </label>
@@ -422,13 +433,10 @@ export function AuthenticationSection() {
             ) : null}
             {save.error || disable.error || test.error ? (
               <p className="text-sm text-destructive" role="alert">
-                {test.error instanceof Error && test.error.message
-                  ? test.error.message
-                  : save.error instanceof Error && save.error.message
-                    ? save.error.message
-                    : disable.error instanceof Error && disable.error.message
-                      ? disable.error.message
-                      : tr("操作失败，请检查配置与当前密码后重试。")}
+                {actionError ===
+                "Check the provider ID, display name, Feishu or Lark region, and App ID."
+                  ? tr("请检查提供者 ID、显示名称、飞书应用区域和 App ID。")
+                  : actionError || tr("操作失败，请检查配置与当前密码后重试。")}
               </p>
             ) : null}
             {canEdit || canTest ? (

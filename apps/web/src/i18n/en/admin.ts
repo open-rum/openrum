@@ -1,4 +1,6 @@
 export default {
+  "请检查提供者 ID、显示名称、飞书应用区域和 App ID。":
+    "Check the provider ID, display name, Lark region, and App ID.",
   "当前 API 实例可响应": "This API instance is responding.",
   元数据存储可连接: "Metadata storage is reachable.",
   事件存储可连接: "Event storage is reachable.",
@@ -128,7 +130,7 @@ export default {
   "企业目录，支持 LDAPS 和 StartTLS": "Enterprise directory with LDAPS and StartTLS",
   "通用 OIDC": "Generic OIDC",
   "连接企业 SSO，可添加多个提供者": "Connect one or more enterprise SSO providers",
-  "支持飞书中国版与 Lark 国际版": "Supports Feishu in China and Lark internationally",
+  "支持飞书中国版与 Lark 国际版": "Supports Lark in China and internationally",
   通过钉钉企业内部应用授权登录: "Sign in through an internal DingTalk app",
   支持企业微信内授权和网页扫码登录: "Sign in within WeCom or scan a QR code online",
   搜索账号密码: "Search account password",
@@ -186,7 +188,7 @@ export default {
   确认认证配置操作: "Confirm authentication changes",
   "请重新验证 Instance Owner 身份。": "Verify your identity as instance owner again.",
   应用区域: "App region",
-  "飞书（中国版）": "Feishu (China)",
+  "飞书（中国版）": "Lark (China)",
   "Lark（国际版）": "Lark (international)",
   回调地址: "Callback URL",
   "已复制回调地址。": "Callback URL copied.",
@@ -302,7 +304,7 @@ export default {
   "检查实例管理员权限和 API 服务。": "Check instance admin permissions and API status.",
   尚未配置邮件服务: "Email service not configured",
   "现有的监控、问题和告警（飞书等渠道）都可正常使用。配置后，邮件相关功能才能发送邮件。":
-    "Monitoring, issues and other alert channels such as Feishu remain available. Configure SMTP to send email.",
+    "Monitoring, issues and other alert channels such as Lark remain available. Configure SMTP to send email.",
   "部署环境已经配置了 SMTP，优先级更高。去掉部署里的 SMTP_* 设置后，控制台保存的配置会重新生效。":
     "Deployment SMTP settings take precedence. Remove SMTP_* variables to restore Console settings.",
   邮件服务配置已更新: "Email settings updated",

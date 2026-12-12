@@ -243,3 +243,26 @@ it("selects English noun forms independently for each count", async () => {
   expect(tr("{0} 次 · {1} 位用户", "2", "1")).toBe("2 events · 1 user");
   expect(tr("{0} 次 · {1} 位用户", 1, 2)).toBe("1 event · 2 users");
 });
+
+it.each(["zh", "en"] as const)(
+  "localizes default SSO labels and keeps the %s webhook example valid",
+  async (lang) => {
+    window.history.replaceState(null, "", "/?lang=" + lang);
+    vi.resetModules();
+    const { providerLabel } = await import("../lib/auth/providerLabel");
+    const { channelKind } = await import("../features/settings/channels/channelKinds");
+    const brand = lang === "zh" ? "飞书" : "Lark";
+    for (const label of ["Feishu", "feishu", "飞书", "Feishu / Lark", "飞书 / Lark"]) {
+      expect(providerLabel(label, "feishu")).toBe(brand);
+    }
+    expect(providerLabel("Feishu Enterprise", "feishu")).toBe("Feishu Enterprise");
+    expect(providerLabel("Feishu", "oidc")).toBe("Feishu");
+    const channel = channelKind("feishu")!;
+    expect(channel.name).toBe(brand);
+    const hook = channel.fields.find((field) => field.key === "webhookUrl")!;
+    expect(new URL(hook.placeholder!).hostname).toBe(
+      lang === "zh" ? "open.feishu.cn" : "open.larksuite.com",
+    );
+    expect(hook.validate!(hook.placeholder!.replace("…", "example"))).toBeNull();
+  },
+);

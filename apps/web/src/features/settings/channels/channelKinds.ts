@@ -1,3 +1,4 @@
+import { locale } from "@/i18n";
 import { tr } from "@/i18n/settings";
 import type { StoredChannelKind } from "@/lib/api/alerts";
 
@@ -41,7 +42,10 @@ export const channelKinds: ChannelKindDefinition[] = [
       {
         key: "webhookUrl",
         label: tr("Webhook 地址"),
-        placeholder: "https://open.feishu.cn/open-apis/bot/v2/hook/…",
+        placeholder:
+          locale === "en"
+            ? "https://open.larksuite.com/open-apis/bot/v2/hook/…"
+            : "https://open.feishu.cn/open-apis/bot/v2/hook/…",
         description: tr(
           "飞书群 → 设置 → 群机器人 → 添加机器人 → 自定义机器人，复制 Webhook 地址。",
         ),

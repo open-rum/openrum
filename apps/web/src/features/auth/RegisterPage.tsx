@@ -1,3 +1,4 @@
+import { providerLabel } from "@/lib/auth/providerLabel";
 import { tr } from "@/i18n";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -118,7 +119,7 @@ function ProviderButtons({ providers }: { providers: AuthMethod[] }) {
           onClick={() => oauth.mutate(method.id)}
         >
           <ProviderIcon kind={method.kind} />
-          {tr("使用 {0} 注册", method.label)}
+          {tr("使用 {0} 注册", providerLabel(method.label, method.kind))}
         </Button>
       ))}
       {oauth.error ? (

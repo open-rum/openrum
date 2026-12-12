@@ -1,3 +1,4 @@
+import { providerLabel } from "@/lib/auth/providerLabel";
 import { tr } from "@/i18n";
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -277,7 +278,7 @@ export function LoginPage({ returnTo, expired, reset, externalError, invitation 
               onClick={() => oauth.mutate(method.id)}
             >
               <ProviderIcon kind={method.kind} />
-              {tr("使用 {0} 登录", method.label)}
+              {tr("使用 {0} 登录", providerLabel(method.label, method.kind))}
             </Button>
           ))}
           {oauth.error ? (

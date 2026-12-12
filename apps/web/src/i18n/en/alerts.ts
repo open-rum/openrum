@@ -197,7 +197,7 @@ export default {
   连接通知渠道: "Connect notification channels",
   "已连接 ": "Connected: ",
   "支持飞书和 Webhook。可以先跳过，触发时只会记录在控制台。":
-    "Supports Feishu and webhooks. Skip this step to record triggers only in the Console.",
+    "Supports Lark and webhooks. Skip this step to record triggers only in the Console.",
   去配置渠道: "Configure channels",
   创建第一条规则: "Create your first rule",
   "选择模板或配置监控条件，保存后开始评估。":
@@ -367,15 +367,15 @@ export default {
   等待投递: "Pending delivery",
   冷却期跳过: "Skipped during cooldown",
   "签名校验失败：检查签名密钥是否与飞书机器人一致":
-    "Invalid signature. Check that the signing secret matches the Feishu bot.",
+    "Invalid signature. Check that the signing secret matches the Lark bot.",
   "消息不含机器人设置的关键词：把自定义关键词设为 OpenRUM":
     "Missing keyword. Set the bot’s custom keyword to OpenRUM.",
   "机器人开启了 IP 白名单：加入 OpenRUM 服务器的出口 IP":
     "The bot uses an IP allowlist. Add the OpenRUM server’s outbound IP.",
   "触发飞书频率限制：每个机器人每分钟最多 100 条":
-    "Feishu rate limit reached (100 messages per bot per minute)",
-  飞书拒绝了这条消息: "Feishu rejected the message",
-  飞书返回了无法识别的响应: "Unrecognized Feishu response",
+    "Lark rate limit reached (100 messages per bot per minute)",
+  飞书拒绝了这条消息: "Lark rejected the message",
+  飞书返回了无法识别的响应: "Unrecognized Lark response",
   网络连接失败: "Connection failed",
   "地址指向内网或不安全的地址，已拦截": "Blocked a private or unsafe destination",
   "实例未配置主密钥，无法解密渠道配置":

@@ -1,3 +1,4 @@
+import { providerLabel } from "@/lib/auth/providerLabel";
 import { tr } from "@/i18n";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { CircleAlertIcon } from "lucide-react";
@@ -54,7 +55,7 @@ export function CompleteRegistrationPage() {
       <div className="auth-heading">
         <h1>{tr("补充你的邮箱")}</h1>
         <p>
-          {profile.data.providerLabel}
+          {providerLabel(profile.data.providerLabel)}
           {tr(" 没有提供邮箱。填一个常用的邮箱，用来在 OpenRUM 里识别你。")}
         </p>
       </div>

@@ -122,7 +122,7 @@ describe("ProjectIntegrations", () => {
 
   it("shows every sign-in kind to the Instance Owner", async () => {
     show({ instanceRole: "instance_owner" }, "owner");
-    expect(await screen.findByText("飞书 / Lark")).toBeTruthy();
+    expect(await screen.findByText("飞书")).toBeTruthy();
     expect(screen.getByRole("region", { name: "身份认证（SSO）" })).toBeTruthy();
     expect(listProjectKeys).toHaveBeenCalled();
   });

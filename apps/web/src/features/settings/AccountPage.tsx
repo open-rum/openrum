@@ -1,3 +1,4 @@
+import { providerLabel } from "@/lib/auth/providerLabel";
 import { tr } from "@/i18n/settings";
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
@@ -151,14 +152,18 @@ export function AccountPage() {
               key={identity.id}
               className="flex items-center justify-between gap-3 rounded-field border border-base-300 px-3 py-2 text-sm"
             >
-              <span>{identity.label}</span>
+              <span>{providerLabel(identity.label, identity.kind)}</span>
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
                 disabled={unlink.isPending}
                 onClick={() => {
-                  if (window.confirm(tr("解除 {0} 登录方式？", identity.label)))
+                  if (
+                    window.confirm(
+                      tr("解除 {0} 登录方式？", providerLabel(identity.label, identity.kind)),
+                    )
+                  )
                     unlink.mutate(identity.id);
                 }}
               >
@@ -195,7 +200,7 @@ export function AccountPage() {
                   }}
                 >
                   {tr("连接 ")}
-                  {method.label}
+                  {providerLabel(method.label, method.kind)}
                 </Button>
               ))}
           </div>
