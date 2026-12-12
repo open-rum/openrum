@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import type { Organization, OrganizationMember, Project } from "@/lib/api/projects";
 import type { SessionUser } from "@/lib/auth/session";
 import { parseOverviewFilters } from "@/lib/filters/schema";
@@ -20,7 +21,7 @@ export const project: Project = {
   id: uuid(2),
   organizationId: organization.id,
   name: "Acme Shop",
-  description: "Runner Pro · 全球运动装备商城",
+  description: tr("Runner Pro · 全球运动装备商城"),
   slug: "acme-shop",
   role: "owner",
   sdkPlatform: "react",

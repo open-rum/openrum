@@ -18,6 +18,7 @@ test("production rejects even one rendered byte of demo UI, mode or fixtures in 
     );
   check("app/App.tsx", 2048);
   for (const path of [
+    "i18n/en/demo.ts",
     "demo/mode.ts",
     "demo/DevMockToggle.tsx",
     "demo/DemoBanner.tsx",

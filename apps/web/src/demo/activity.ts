@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { decodeIdentity, identity, sessionSample } from "./samples";
 import type { LogEntry, LogPage } from "@/lib/api/logs";
 import type {
@@ -307,7 +308,7 @@ export function timeline(q: URLSearchParams, sessionId: string): SessionTimeline
     // Keep the lead-in short and end on the exact event that opened this session.
     steps.push(
       { kind: "page_view", title: "Runner Pro 2 · Acme Shop" },
-      { kind: "navigation", title: "浏览商品", route: step.route },
+      { kind: "navigation", title: tr("浏览商品"), route: step.route },
       step,
     );
     session.pageViews = step.kind === "page_view" ? 2 : 1;
@@ -370,9 +371,9 @@ function storefrontSteps(i: number, end: number, session: SessionSummary) {
       metricRating: session.lcp! > 4000 ? "poor" : "good",
     },
     { kind: "custom", title: "view_item" },
-    { kind: "click", title: "选择尺码 · 42" },
-    { kind: "navigation", title: "前往购物车" },
-    { kind: "page_view", title: "结算 · Acme Shop" },
+    { kind: "click", title: tr("选择尺码 · 42") },
+    { kind: "navigation", title: tr("前往购物车") },
+    { kind: "page_view", title: tr("结算 · Acme Shop") },
     {
       kind: "api",
       title: "POST /api/v2/orders/confirm",

@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import "./links";
 import { toast } from "sonner";
 import catalog from "../../../../internal/catalog/testdata/catalog.golden.json";
@@ -150,14 +151,14 @@ export function respond(input: string, init: RequestInit = {}): Response {
   const result = alerts(path, method, init);
   if (result !== undefined) return Response.json(result);
   if (method !== "GET") {
-    const message = "在线体验不会保存此操作。请在自托管实例中使用此功能。";
+    const message = tr("在线体验不会保存此操作。请在自托管实例中使用此功能。");
     toast.info(message, { id: "demo-read-only" });
     return Response.json({ error: { code: "DEMO_READ_ONLY", message } }, { status: 403 });
   }
   const data = read(path, searchParams);
   if (data === undefined)
     return Response.json(
-      { error: { code: "DEMO_NOT_FOUND", message: "演示数据中没有此记录。" } },
+      { error: { code: "DEMO_NOT_FOUND", message: tr("演示数据中没有此记录。") } },
       { status: 404 },
     );
   return Response.json(data);

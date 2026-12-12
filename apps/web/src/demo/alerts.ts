@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import type {
   AlertMetric,
   AlertRule,
@@ -7,7 +8,7 @@ import type {
 } from "@/lib/api/alerts";
 import { ago, project, organization, uuid } from "./storefront";
 
-const channels: NotificationChannel[] = ["商城值班群", "Checkout · On-call"].map((name, i) => ({
+const channels: NotificationChannel[] = [tr("商城值班群"), "Checkout · On-call"].map((name, i) => ({
   id: uuid(20 + i),
   organizationId: organization.id,
   name,
@@ -17,13 +18,13 @@ const channels: NotificationChannel[] = ["商城值班群", "Checkout · On-call
   createdAt: ago(32000),
 }));
 const seeds: [string, AlertMetric, number, number[]][] = [
-  ["支付接口失败率", "api_failure_rate", 2, [8, 9, 22, 23]],
-  ["结账页脚本异常", "error_count", 120, [7, 8, 9, 22]],
-  ["首屏加载耗时", "lcp_p75", 2500, [5, 6]],
-  ["交互响应延迟", "inp_p75", 200, []],
-  ["商品图片加载异常", "resource_failure_rate", 1, [12]],
-  ["页面访问量下降", "page_view_count", 150, []],
-  ["预发布接口耗时", "api_duration_p95", 1200, [15, 16]],
+  [tr("支付接口失败率"), "api_failure_rate", 2, [8, 9, 22, 23]],
+  [tr("结账页脚本异常"), "error_count", 120, [7, 8, 9, 22]],
+  [tr("首屏加载耗时"), "lcp_p75", 2500, [5, 6]],
+  [tr("交互响应延迟"), "inp_p75", 200, []],
+  [tr("商品图片加载异常"), "resource_failure_rate", 1, [12]],
+  [tr("页面访问量下降"), "page_view_count", 150, []],
+  [tr("预发布接口耗时"), "api_duration_p95", 1200, [15, 16]],
 ];
 const rules: AlertRule[] = seeds.map(([name, metric, threshold, spikes], i) => ({
   id: uuid(30 + i),

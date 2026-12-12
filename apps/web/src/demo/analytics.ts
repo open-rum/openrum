@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import type {
   BehaviorAnalyticsResponse,
   BehaviorSample,
@@ -219,7 +220,7 @@ export function retention(q: URLSearchParams): RetentionResult {
     weeks,
     identity: "anonymous_user_id",
     approximate: true,
-    definition: "首次访问后再次访问的用户占比",
+    definition: tr("首次访问后再次访问的用户占比"),
     cohorts: Array.from({ length: weeks }, (_, i) => {
       const users = 8402 + i * 325;
       return {

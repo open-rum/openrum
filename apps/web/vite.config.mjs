@@ -74,7 +74,10 @@ export default defineConfig({
         for (const chunk of Object.values(bundle)) {
           if (chunk.type !== "chunk") continue;
           for (const [id, module] of Object.entries(chunk.modules)) {
-            if (module.renderedLength && /\/src\/(demo\/|features\/[^/]+\/mock[A-Z])/.test(id)) {
+            if (
+              module.renderedLength &&
+              /\/src\/(demo\/|i18n\/en\/demo\.ts|features\/[^/]+\/mock[A-Z])/.test(id)
+            ) {
               this.error(`Production chunk ${chunk.fileName} includes ${id}`);
             }
           }

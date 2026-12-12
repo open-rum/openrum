@@ -80,7 +80,13 @@ function createTranslator<T extends Messages>(english: Messages | undefined) {
   return Object.assign(translate, { known });
 }
 
-export const tr = createTranslator<Common>(undefined);
+// Keep the import behind a compile-time guard so production emits no demo dictionary.
+type Demo = typeof import("./en/demo").default;
+const demo =
+  (import.meta.env.DEV || import.meta.env.VITE_DEMO_MODE === "true") && locale === "en"
+    ? (await import("./en/demo")).default
+    : undefined;
+export const tr = createTranslator<Common & Demo>(demo);
 
 // Route-specific dictionaries follow the existing lazy route boundaries.
 export async function translator<T extends Messages>(load: () => Promise<{ default: T }>) {
