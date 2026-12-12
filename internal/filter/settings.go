@@ -3,6 +3,7 @@ package filter
 import (
 	"errors"
 	"fmt"
+	"net/netip"
 	"strings"
 )
 
@@ -34,7 +35,9 @@ const (
 	// KindPageURL matches the normalized page address.
 	KindPageURL Kind = "page_url"
 	// KindRelease matches the release identifier.
-	KindRelease Kind = "release"
+	KindRelease   Kind = "release"
+	KindUserAgent Kind = "user_agent"
+	KindIP        Kind = "ip"
 )
 
 // ReasonRule is the metric label used for every custom rule. Rules are not
@@ -55,8 +58,8 @@ const (
 var (
 	ErrInvalidSettings = errors.New("invalid inbound filter settings")
 
-	builtinReasons = []Reason{ReasonBot, ReasonExtension, ReasonLocalhost}
-	ruleKinds      = []Kind{KindErrorMessage, KindErrorURL, KindPageURL, KindRelease}
+	builtinReasons = []Reason{ReasonBot, ReasonExtension, ReasonLocalhost, ReasonLegacyBrowsers}
+	ruleKinds      = []Kind{KindErrorMessage, KindErrorURL, KindPageURL, KindRelease, KindUserAgent, KindIP}
 	modes          = []Mode{ModeOff, ModeDryRun, ModeEnforced}
 )
 
@@ -182,10 +185,14 @@ func (rule Rule) validate() error {
 		return fmt.Errorf("%w: rule %q needs a pattern", ErrInvalidSettings, rule.ID)
 	case len(rule.Pattern) > MaxPatternLength:
 		return fmt.Errorf("%w: rule %q pattern exceeds %d characters", ErrInvalidSettings, rule.ID, MaxPatternLength)
-	case strings.Count(rule.Pattern, "*") > MaxWildcards:
-		return fmt.Errorf("%w: rule %q uses more than %d wildcards", ErrInvalidSettings, rule.ID, MaxWildcards)
 	case len(rule.Note) > MaxRuleNoteLength:
 		return fmt.Errorf("%w: rule %q note exceeds %d characters", ErrInvalidSettings, rule.ID, MaxRuleNoteLength)
+	case rule.Kind == KindIP:
+		if _, ok := ipPrefix(rule.Pattern); !ok {
+			return fmt.Errorf("%w: rule %q requires a single IPv4 or IPv6 address or CIDR network", ErrInvalidSettings, rule.ID)
+		}
+	case strings.Count(rule.Pattern, "*") > MaxWildcards:
+		return fmt.Errorf("%w: rule %q uses more than %d wildcards", ErrInvalidSettings, rule.ID, MaxWildcards)
 	}
 	return nil
 }
@@ -215,4 +222,21 @@ func knownMode(candidate Mode) bool {
 		}
 	}
 	return false
+}
+
+// A single address is a host prefix. Treat IPv4-mapped IPv6 the same
+// as the IPv4 address returned by the trusted proxy resolver.
+func ipPrefix(pattern string) (netip.Prefix, bool) {
+	if addr, err := netip.ParseAddr(pattern); err == nil && addr.Zone() == "" {
+		addr = addr.Unmap()
+		return netip.PrefixFrom(addr, addr.BitLen()), true
+	}
+	prefix, err := netip.ParsePrefix(pattern)
+	if err != nil {
+		return netip.Prefix{}, false
+	}
+	if prefix.Addr().Is4In6() && prefix.Bits() >= 96 {
+		prefix = netip.PrefixFrom(prefix.Addr().Unmap(), prefix.Bits()-96)
+	}
+	return prefix.Masked(), true
 }

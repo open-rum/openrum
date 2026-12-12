@@ -129,7 +129,18 @@ type queuedEnvelopeDocument struct {
 	} `json:"envelope"`
 }
 
+// EnvelopeSource is transient. Keep raw request metadata out of canonical
+// events, storage, dead letters and counters.
+type EnvelopeSource struct {
+	UserAgent string `json:"-"`
+	ClientIP  string `json:"-"`
+}
+
 func NormalizeQueuedEnvelope(payload []byte) ([]CanonicalEvent, []EventFailure, error) {
+	return NormalizeQueuedEnvelopeWithSource(payload, nil)
+}
+
+func NormalizeQueuedEnvelopeWithSource(payload []byte, source *EnvelopeSource) ([]CanonicalEvent, []EventFailure, error) {
 	var queued queuedEnvelopeDocument
 	if err := json.Unmarshal(payload, &queued); err != nil {
 		return nil, nil, fmt.Errorf("%w: decode: %w", ErrInvalidQueueEnvelope, err)
@@ -160,7 +171,15 @@ func NormalizeQueuedEnvelope(payload []byte) ([]CanonicalEvent, []EventFailure, 
 		pageURLNormalized = urlWithRoute(pageURL, route)
 	}
 	referrer, _, _ := NormalizeURL(context.Page.Referrer)
+	if source != nil {
+		*source = EnvelopeSource{UserAgent: queued.UserAgent, ClientIP: queued.ClientIP}
+	}
 	parsedUserAgent := useragent.Parse(queued.UserAgent)
+	parsedUserAgent.Bot = isBot(parsedUserAgent)
+	// IE 11 dropped the MSIE token.
+	if strings.Contains(queued.UserAgent, "Trident/") && strings.Contains(queued.UserAgent, "rv:11.") {
+		parsedUserAgent.Name, parsedUserAgent.Version = useragent.InternetExplorer, "11"
+	}
 
 	results := make([]CanonicalEvent, 0, len(queued.Envelope.Events))
 	failures := make([]EventFailure, 0)

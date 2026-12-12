@@ -290,7 +290,8 @@ func (consumer *Consumer) processGroup(ctx context.Context, group []*preparedMes
 // current, so a message that fails here can be prepared again later.
 func (consumer *Consumer) prepare(ctx context.Context, current *preparedMessage) error {
 	message := current.message
-	normalized, failures, normalizeErr := event.NormalizeQueuedEnvelope(message.Value)
+	var source event.EnvelopeSource
+	normalized, failures, normalizeErr := event.NormalizeQueuedEnvelopeWithSource(message.Value, &source)
 	deadLetters := make([]DeadLetter, 0, len(failures))
 	if normalizeErr != nil {
 		deadLetters = append(deadLetters, consumer.deadLetter(message, "INVALID_ENVELOPE", ""))
@@ -310,7 +311,7 @@ func (consumer *Consumer) prepare(ctx context.Context, current *preparedMessage)
 		case err != nil:
 			return fmt.Errorf("resolve inbound filters: %w", err)
 		default:
-			normalized, filteredOut = partitionInboundFilters(normalized, compiled, consumer.metrics)
+			normalized, filteredOut = partitionInboundFilters(normalized, compiled, consumer.metrics, source)
 		}
 	}
 	// Rewriting runs after filtering, so a discarded event pays for none of it,

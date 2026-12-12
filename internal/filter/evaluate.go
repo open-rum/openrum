@@ -1,6 +1,7 @@
 package filter
 
 import (
+	"net/netip"
 	"strings"
 
 	"openrum/internal/event"
@@ -20,8 +21,9 @@ type Match struct {
 // Compiled is the evaluation-ready form of a project's settings. Patterns are
 // compiled once per settings version rather than once per event.
 type Compiled struct {
-	builtin map[Reason]Mode
-	rules   []compiledRule
+	builtin     map[Reason]Mode
+	rules       []compiledRule
+	sourceRules []compiledRule
 }
 
 type compiledRule struct {
@@ -29,6 +31,7 @@ type compiledRule struct {
 	kind    Kind
 	mode    Mode
 	pattern glob
+	prefix  netip.Prefix
 }
 
 // Compile validates the settings and prepares them for evaluation.
@@ -46,9 +49,17 @@ func Compile(settings Settings) (*Compiled, error) {
 		if rule.Mode == ModeOff {
 			continue
 		}
-		compiled.rules = append(compiled.rules, compiledRule{
-			id: rule.ID, kind: rule.Kind, mode: rule.Mode, pattern: compileGlob(rule.Pattern),
-		})
+		entry := compiledRule{id: rule.ID, kind: rule.Kind, mode: rule.Mode}
+		if rule.Kind == KindIP {
+			entry.prefix, _ = ipPrefix(rule.Pattern) // already validated
+		} else {
+			entry.pattern = compileGlob(rule.Pattern)
+		}
+		if rule.Kind == KindIP || rule.Kind == KindUserAgent {
+			compiled.sourceRules = append(compiled.sourceRules, entry)
+		} else {
+			compiled.rules = append(compiled.rules, entry)
+		}
 	}
 	return compiled, nil
 }
@@ -57,10 +68,41 @@ func Compile(settings Settings) (*Compiled, error) {
 // evaluation entirely, which is the common case for a project that has never
 // opened the settings page.
 func (compiled *Compiled) Active() bool {
-	return compiled != nil && (len(compiled.builtin) > 0 || len(compiled.rules) > 0)
+	return compiled != nil && (len(compiled.builtin) > 0 || len(compiled.rules) > 0 || len(compiled.sourceRules) > 0)
 }
 
-// Evaluate returns every match for the event. All matches are returned rather
+// MatchSource evaluates request-scoped rules once for the whole envelope.
+func (compiled *Compiled) MatchSource(source event.EnvelopeSource) []Match {
+	var matches []Match
+	var addr netip.Addr
+	var ua string
+	for _, rule := range compiled.sourceRules {
+		switch rule.kind {
+		case KindIP:
+			if !addr.IsValid() {
+				addr, _ = netip.ParseAddr(source.ClientIP)
+				addr = addr.Unmap()
+			}
+			if !rule.prefix.Contains(addr) {
+				continue
+			}
+		case KindUserAgent:
+			if source.UserAgent == "" {
+				continue
+			}
+			if ua == "" {
+				ua = strings.ToLower(source.UserAgent)
+			}
+			if !rule.pattern.matchLower(ua) {
+				continue
+			}
+		}
+		matches = append(matches, Match{Reason: ReasonRule, Mode: rule.mode, RuleID: rule.id})
+	}
+	return matches
+}
+
+// Evaluate returns every event-level match for the event. All matches are returned rather
 // than the first, so the counters show which categories overlap instead of
 // attributing an event to whichever rule happened to be checked first.
 func (compiled *Compiled) Evaluate(candidate event.CanonicalEvent) []Match {
@@ -68,9 +110,11 @@ func (compiled *Compiled) Evaluate(candidate event.CanonicalEvent) []Match {
 		return nil
 	}
 	var matches []Match
-	for _, reason := range Classify(candidate) {
-		if mode, ok := compiled.builtin[reason]; ok {
-			matches = append(matches, Match{Reason: reason, Mode: mode})
+	if len(compiled.builtin) > 0 {
+		for _, reason := range Classify(candidate) {
+			if mode, ok := compiled.builtin[reason]; ok {
+				matches = append(matches, Match{Reason: reason, Mode: mode})
+			}
 		}
 	}
 	for _, rule := range compiled.rules {

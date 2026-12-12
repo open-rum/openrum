@@ -322,14 +322,20 @@ func TestControlPlaneCRUDAndRBAC(t *testing.T) {
 		`{"builtin":{"bot":"enforced"},"rules":[]}`, true)
 	assertStatus(t, response, http.StatusForbidden)
 	response = performControlPlaneRequest(t, router, "owner-a", http.MethodPut, filterPath,
+		`{"rules":[{"id":"bad","kind":"ip","pattern":"2001:db8::/129","mode":"dry_run"}]}`, true)
+	assertStatus(t, response, http.StatusBadRequest)
+	if !strings.Contains(response.Body.String(), "CIDR") {
+		t.Fatalf("missing network guidance: %s", response.Body.String())
+	}
+	response = performControlPlaneRequest(t, router, "owner-a", http.MethodPut, filterPath,
 		`{"builtin":{"bot":"nuke"},"rules":[]}`, true)
 	assertStatus(t, response, http.StatusBadRequest)
 	response = performControlPlaneRequest(t, router, "owner-a", http.MethodPut, filterPath,
-		`{"builtin":{"bot":"enforced","localhost":"dry_run"},"rules":[{"id":"r1","kind":"error_message","pattern":"ResizeObserver loop*","mode":"enforced","note":"known noise"}]}`, true)
+		`{"builtin":{"bot":"enforced","localhost":"dry_run","legacy_browsers":"dry_run"},"rules":[{"id":"net","kind":"ip","pattern":"192.0.2.0/24","mode":"dry_run"},{"id":"agent","kind":"user_agent","pattern":"*MyBot*","mode":"enforced"},{"id":"r1","kind":"error_message","pattern":"ResizeObserver loop*","mode":"enforced","note":"known noise"}]}`, true)
 	assertStatus(t, response, http.StatusOK)
 	decodeResponse(t, response, &filters)
 	if filters.Builtin["bot"] != "enforced" || filters.Builtin["localhost"] != "dry_run" ||
-		filters.Builtin["extension"] != "off" || len(filters.Rules) != 1 {
+		filters.Builtin["extension"] != "off" || filters.Builtin["legacy_browsers"] != "dry_run" || len(filters.Rules) != 3 {
 		t.Fatalf("stored filters=%+v", filters)
 	}
 	// Browsers poll for these, so a change has to move the version they compare

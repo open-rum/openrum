@@ -264,3 +264,62 @@ func tooManyRules() []filter.Rule {
 	}
 	return rules
 }
+
+func TestLegacyBrowsers(t *testing.T) {
+	for _, tc := range []struct {
+		name, version string
+		legacy        bool
+	}{
+		{"Internet Explorer", "", true}, {"IE", "11", true}, {"Edge", "18.1", true}, {"Edge", "79.0", false},
+		{"Safari", "11.1", true}, {"Safari", "12", false}, {"Chrome", "59", true}, {"Chrome", "60.0", false},
+		{"Firefox", "59.9", true}, {"Firefox", "60", false}, {"Chrome", "", false}, {"Safari", "unknown", false}, {"WebView", "4", false},
+	} {
+		for _, mode := range []filter.Mode{filter.ModeEnforced, filter.ModeDryRun, filter.ModeOff} {
+			settings := filter.Settings{Builtin: map[filter.Reason]filter.Mode{filter.ReasonLegacyBrowsers: mode}}
+			compiled, err := filter.Compile(settings)
+			if err != nil {
+				t.Fatal(err)
+			}
+			matches := compiled.Evaluate(event.CanonicalEvent{Browser: tc.name, BrowserVersion: tc.version})
+			if (len(matches) > 0) != (tc.legacy && mode != filter.ModeOff) || filter.Drops(matches) != (tc.legacy && mode == filter.ModeEnforced) || len(settings.ClientEnforced().Builtin) != 0 {
+				t.Errorf("%+v %s: %+v", tc, mode, matches)
+			}
+		}
+	}
+}
+
+func TestSourceRules(t *testing.T) {
+	for _, tc := range []struct{ pattern, hit, miss string }{
+		{"192.0.2.5", "::ffff:192.0.2.5", "192.0.2.6"},
+		{"192.0.2.0/24", "192.0.2.255", "192.0.3.0"},
+		{"2001:db8::1", "2001:db8:0::1", "2001:db8::2"},
+		{"2001:db8::/32", "2001:db8:ffff::1", "2001:db9::"},
+		{"::ffff:192.0.2.0/120", "192.0.2.9", "192.0.3.0"},
+	} {
+		settings := filter.Settings{Rules: []filter.Rule{
+			{ID: "net", Kind: filter.KindIP, Pattern: tc.pattern, Mode: filter.ModeEnforced},
+			{ID: "ua", Kind: filter.KindUserAgent, Pattern: "*MyProbe/*", Mode: filter.ModeEnforced},
+		}}
+		compiled, err := filter.Compile(settings)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(settings.ClientEnforced().Rules) != 0 {
+			t.Fatal("request rules must stay private")
+		}
+		if got := compiled.MatchSource(event.EnvelopeSource{ClientIP: tc.hit, UserAgent: "test myprobe/1"}); len(got) != 2 || !filter.Drops(got) {
+			t.Errorf("%+v: %v", tc, got)
+		}
+		for _, ip := range []string{tc.miss, "", "unknown"} {
+			if got := compiled.MatchSource(event.EnvelopeSource{ClientIP: ip, UserAgent: "myprobe"}); len(got) != 0 {
+				t.Errorf("unexpected: %+v", got)
+			}
+		}
+	}
+	for _, invalid := range []string{"example.com", "127.*", "10.0.0.1:80", "192.0.2.0/33", "2001:db8::/129", "fe80::1%eth0", "01.0.0.0", "10.1.2.3/xx"} {
+		err := (filter.Settings{Rules: []filter.Rule{{ID: "net", Kind: filter.KindIP, Pattern: invalid, Mode: filter.ModeOff}}}).Validate()
+		if !errors.Is(err, filter.ErrInvalidSettings) || !strings.Contains(err.Error(), "CIDR") {
+			t.Errorf("invalid %s: %v", invalid, err)
+		}
+	}
+}

@@ -27,10 +27,13 @@ func compileGlob(pattern string) glob {
 }
 
 func (pattern glob) match(value string) bool {
+	return pattern.matchLower(strings.ToLower(value))
+}
+
+func (pattern glob) matchLower(value string) bool {
 	if len(pattern.segments) == 0 {
 		return false
 	}
-	value = strings.ToLower(value)
 	if !pattern.wildcard {
 		return value == pattern.segments[0]
 	}

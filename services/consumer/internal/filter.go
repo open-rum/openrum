@@ -108,7 +108,7 @@ func applyInboundFilters(
 	compiled *filter.Compiled,
 	metrics *Metrics,
 ) []event.CanonicalEvent {
-	kept, _ := partitionInboundFilters(events, compiled, metrics)
+	kept, _ := partitionInboundFilters(events, compiled, metrics, event.EnvelopeSource{})
 	return kept
 }
 
@@ -116,13 +116,15 @@ func partitionInboundFilters(
 	events []event.CanonicalEvent,
 	compiled *filter.Compiled,
 	metrics *Metrics,
+	source event.EnvelopeSource,
 ) (kept []event.CanonicalEvent, dropped []event.CanonicalEvent) {
 	if !compiled.Active() {
 		return events, nil
 	}
+	shared := compiled.MatchSource(source)
 	kept = make([]event.CanonicalEvent, 0, len(events))
 	for _, candidate := range events {
-		matches := compiled.Evaluate(candidate)
+		matches := append(shared, compiled.Evaluate(candidate)...)
 		drop := filter.Drops(matches)
 		for _, match := range matches {
 			if metrics != nil {

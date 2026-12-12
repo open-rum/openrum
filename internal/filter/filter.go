@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 
 	"openrum/internal/event"
@@ -31,7 +32,8 @@ const (
 	ReasonExtension Reason = "extension"
 
 	// ReasonLocalhost marks a page served from a developer machine.
-	ReasonLocalhost Reason = "localhost"
+	ReasonLocalhost      Reason = "localhost"
+	ReasonLegacyBrowsers Reason = "legacy_browsers"
 )
 
 // BotFlag is the ingest flag normalization writes for crawler traffic. It is
@@ -62,6 +64,9 @@ func Classify(candidate event.CanonicalEvent) []Reason {
 	}
 	if isLocalPage(candidate.PageURLNormalized) {
 		reasons = append(reasons, ReasonLocalhost)
+	}
+	if legacyBrowser(candidate.Browser, candidate.BrowserVersion) {
+		reasons = append(reasons, ReasonLegacyBrowsers)
 	}
 	return reasons
 }
@@ -113,4 +118,24 @@ func isLocalPage(pageURL string) bool {
 	// Link-local covers the 169.254.0.0/16 and fe80::/10 addresses a machine
 	// assigns itself when no network hands it one.
 	return address.IsLoopback() || address.IsLinkLocalUnicast()
+}
+
+// Unknown browsers and missing or malformed versions fail open.
+func legacyBrowser(browser, version string) bool {
+	var floor int
+	switch browser {
+	case "Internet Explorer", "MSIE", "IE":
+		return true
+	case "Chrome", "Firefox":
+		floor = 60
+	case "Safari", "Mobile Safari":
+		floor = 12
+	case "Edge":
+		floor = 79
+	default:
+		return false
+	}
+	first, _, _ := strings.Cut(version, ".")
+	major, err := strconv.ParseUint(first, 10, 32)
+	return err == nil && major > 0 && major < uint64(floor)
 }
