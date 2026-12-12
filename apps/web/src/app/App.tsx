@@ -1,4 +1,3 @@
-import { LanguageSwitcher } from "@/i18n/LanguageSwitcher";
 import { locale, tr } from "@/i18n";
 import { DemoBanner } from "@/demo/DemoBanner";
 import { devMockMode } from "@/demo/mode";
@@ -537,7 +536,6 @@ export function App() {
                       <span>{tr("组织用量")}</span>
                     </Link>
                   </SidebarTooltip>
-                  <LanguageSwitcher sidebar />
                 </nav>
                 <div className="account-panel">
                   <AccountMenu

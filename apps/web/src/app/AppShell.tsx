@@ -1,6 +1,8 @@
 import { tr } from "@/i18n";
 import type { ReactNode } from "react";
 import { Outlet } from "@tanstack/react-router";
+import { RouteProgress } from "./RouteLoading";
+import { RouteLoadingInShellContext } from "./routeLoadingContext";
 
 export function AppShell({
   navigation,
@@ -36,8 +38,11 @@ export function AppShell({
         <div className="app-sticky-header">
           {statusBar}
           {banner ? <div className="app-global-banner">{banner}</div> : null}
+          <RouteProgress />
         </div>
-        {content ?? <Outlet key={contentKey} />}
+        <RouteLoadingInShellContext.Provider value={true}>
+          {content ?? <Outlet key={contentKey} />}
+        </RouteLoadingInShellContext.Provider>
       </main>
       {floatingTools}
     </div>

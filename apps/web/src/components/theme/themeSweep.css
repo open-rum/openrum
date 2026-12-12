@@ -1,0 +1,57 @@
+[data-console-theme-band] {
+  position: fixed;
+  left: 0;
+  width: 100%;
+  margin: 0;
+  pointer-events: none;
+  view-transition-name: console-theme-band;
+}
+
+html[data-console-theme-sweep] .console-theme-menu:not(:popover-open) {
+  display: none;
+  animation: none;
+  transition: none;
+}
+
+html[data-console-theme-sweep]::view-transition {
+  pointer-events: none;
+}
+
+html[data-console-theme-sweep="new"] {
+  view-transition-name: console-theme-page;
+}
+
+html[data-console-theme-sweep]::view-transition-group(*) {
+  animation: none;
+}
+
+html[data-console-theme-sweep]::view-transition-old(root),
+html[data-console-theme-sweep]::view-transition-new(console-theme-page),
+html[data-console-theme-sweep]::view-transition-new(console-theme-band) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+html[data-console-theme-sweep]::view-transition-group(root) {
+  height: var(--console-theme-mask-height);
+  mask-image: var(--console-theme-mask);
+  mask-size: 100% 100%;
+  z-index: 1;
+}
+
+html[data-console-theme-sweep]::view-transition-old(root) {
+  height: var(--console-theme-picture-height);
+  width: 100%;
+}
+
+html[data-console-theme-sweep]::view-transition-group(console-theme-band) {
+  z-index: 2;
+}
+
+html[data-console-theme-sweep]::view-transition-old(console-theme-band) {
+  display: none;
+}
+
+html[data-console-theme-sweep]::view-transition-new(console-theme-band) {
+  opacity: 0;
+}

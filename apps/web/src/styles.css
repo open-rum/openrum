@@ -1310,33 +1310,6 @@ select {
   font-weight: 400;
 }
 
-.route-loading {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 24px;
-  color: var(--ds-text-muted);
-  font-size: 14px;
-}
-.route-loading__indicator {
-  width: 18px;
-  height: 18px;
-  flex: none;
-  border: 2px solid var(--ds-border);
-  border-top-color: var(--ds-logo);
-  border-radius: 50%;
-  animation: route-loading-spin 0.8s linear infinite;
-}
-.route-loading__skeletons {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-@keyframes route-loading-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
 /* Stick both rows together so the banner follows the actual height of the status bar. */
 .app-sticky-header {
   position: sticky;

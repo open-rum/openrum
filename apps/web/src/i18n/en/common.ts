@@ -203,6 +203,7 @@ export default {
   "随机配色（未保存）": "Random theme (unsaved)",
   "切换主题，当前为 {0}": "Change theme, currently {0}",
   "主题：{0}": "Theme: {0}",
+  随机: "Shuffle",
   随机配色: "Random theme",
   "· 未保存": "· Unsaved",
   "预览一套随机配色，不会保存": "Preview a random theme without saving",

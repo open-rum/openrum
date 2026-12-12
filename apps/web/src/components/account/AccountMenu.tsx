@@ -1,4 +1,5 @@
 import { tr, locale } from "@/i18n";
+import { LanguageSwitcher } from "@/i18n/LanguageSwitcher";
 import { Link } from "@tanstack/react-router";
 import {
   BookOpen,
@@ -97,7 +98,7 @@ export function AccountMenu({
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent
-          className="account-menu__content"
+          className="account-menu__content z-50"
           side="top"
           align="start"
           sideOffset={8}
@@ -145,6 +146,7 @@ export function AccountMenu({
                 Feedback
               </DropdownMenuItem>
             ) : null}
+            <LanguageSwitcher menuItem />
           </DropdownMenuGroup>
           {displayVersion || instanceRole ? <DropdownMenuSeparator /> : null}
           {displayVersion ? (
