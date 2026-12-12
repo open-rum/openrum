@@ -265,7 +265,7 @@ func RegisterRoutes(
 		logger,
 	)
 	systemVersionHandler := handlers.NewSystemVersionHandler(instanceMemberRepository, versionChecker)
-	projectHandler := handlers.NewProjectHandler(organizationRepository, projectRepository, configuration.PublicIngestEnvelopeURL(), logger)
+	projectHandler := handlers.NewProjectHandler(organizationRepository, projectRepository, projectConfigRepository, configuration.SystemSettings, configuration.PublicIngestEnvelopeURL(), logger)
 	projectKeyHandler := handlers.NewProjectKeyHandler(projectKeyRepository, configuration.PublicIngestEnvelopeURL(), logger)
 	projectFilterHandler := handlers.NewProjectFilterHandler(projectRepository,
 		metadata.NewProjectFilterRepository(database), query.NewFilterStatsRepository(clickHouse), logger)

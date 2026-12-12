@@ -22,6 +22,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"openrum/internal/auth"
+	"openrum/internal/config"
 	"openrum/internal/httpx"
 	"openrum/internal/metadata"
 	"openrum/internal/migrate"
@@ -167,7 +168,7 @@ func TestControlPlaneCRUDAndRBAC(t *testing.T) {
 		"member":  {UserID: member, Email: "member@example.com", DisplayName: "Member"},
 		"viewer":  {UserID: viewer, Email: "viewer@example.com", DisplayName: "Viewer"},
 	}
-	router := controlPlaneTestRouter(organizations, projects, keys, inboundFilters, principals)
+	router := controlPlaneTestRouter(organizations, projects, keys, inboundFilters, metadata.NewProjectConfigRepository(database), principals)
 
 	response := performControlPlaneRequest(t, router, "owner-a", http.MethodPost, "/api/v1/organizations",
 		`{"name":"Organization A","slug":"organization-a"}`, true)
@@ -186,6 +187,9 @@ func TestControlPlaneCRUDAndRBAC(t *testing.T) {
 		`{"email":"viewer@example.com","role":"viewer"}`, true)
 	assertStatus(t, response, http.StatusCreated)
 
+	if _, err := metadata.NewInstanceSettingRepository(database).Set(ctx, ownerB, "retention", "rawDays", json.RawMessage("21"), 0); err != nil {
+		t.Fatal(err)
+	}
 	projectPath := "/api/v1/organizations/" + organizationA.ID + "/projects"
 	response = performControlPlaneRequest(t, router, "viewer", http.MethodPost, projectPath,
 		`{"name":"Denied","slug":"denied"}`, true)
@@ -194,10 +198,16 @@ func TestControlPlaneCRUDAndRBAC(t *testing.T) {
 		`{"name":"Invalid","slug":"invalid","allowedOrigins":["https://example.com/path"]}`, true)
 	assertStatus(t, response, http.StatusBadRequest)
 	response = performControlPlaneRequest(t, router, "owner-a", http.MethodPost, projectPath,
-		`{"name":"Web App","slug":"web-app","allowedOrigins":["https://EXAMPLE.com","http://localhost:3000"],"eventSampleRate":0.5}`, true)
+		`{"name":"Invalid sampling","allowedOrigins":["https://example.org"],"resourceSampleRate":1.01}`, true)
+	assertStatus(t, response, http.StatusBadRequest)
+	response = performControlPlaneRequest(t, router, "owner-a", http.MethodPost, projectPath,
+		`{"name":"Web App","slug":"web-app","allowedOrigins":["https://EXAMPLE.com","http://localhost:3000"],"eventSampleRate":0.5,"retentionDays":90,"resourceSampleRate":0}`, true)
 	assertStatus(t, response, http.StatusCreated)
 	var projectA projectResponse
 	decodeResponse(t, response, &projectA)
+	if projectA.RetentionDays != 21 || projectA.ResourceSampleRate != 0 {
+		t.Fatalf("project retention=%d resource rate=%f", projectA.RetentionDays, projectA.ResourceSampleRate)
+	}
 	if got := strings.Join(projectA.AllowedOrigins, ","); got != "https://example.com,http://localhost:3000" {
 		t.Fatalf("normalized origins=%q", got)
 	}
@@ -281,14 +291,15 @@ func TestControlPlaneCRUDAndRBAC(t *testing.T) {
 	response = performControlPlaneRequest(t, router, "owner-b", http.MethodGet, connectionPath, "", false)
 	assertStatus(t, response, http.StatusNotFound)
 
-	projectB, err := projects.Create(ctx, ownerB, metadata.CreateProjectInput{
-		OrganizationID: organizationB.Organization.ID, Name: "Private B", Slug: "private-b", Environment: "production",
-		RetentionDays: 14, EventSampleRate: 1, APISampleRate: 0.2, ErrorSampleRate: 1,
-	})
-	if err != nil {
-		t.Fatal(err)
+	response = performControlPlaneRequest(t, router, "owner-b", http.MethodPost, "/api/v1/organizations/"+organizationB.Organization.ID.String()+"/projects",
+		`{"name":"Private B","slug":"private-b","allowedOrigins":["https://example.org"]}`, true)
+	assertStatus(t, response, http.StatusCreated)
+	var projectB projectResponse
+	decodeResponse(t, response, &projectB)
+	if projectB.ResourceSampleRate != 0.1 || projectB.RetentionDays != 21 {
+		t.Fatal("unexpected creation defaults")
 	}
-	response = performControlPlaneRequest(t, router, "owner-a", http.MethodGet, "/api/v1/projects/"+projectB.ID.String(), "", false)
+	response = performControlPlaneRequest(t, router, "owner-a", http.MethodGet, "/api/v1/projects/"+projectB.ID, "", false)
 	assertStatus(t, response, http.StatusNotFound)
 	response = performControlPlaneRequest(t, router, "viewer", http.MethodGet, "/api/v1/projects/"+projectA.ID, "", false)
 	assertStatus(t, response, http.StatusOK)
@@ -299,6 +310,9 @@ func TestControlPlaneCRUDAndRBAC(t *testing.T) {
 	before, err := configs.Get(ctx, uuid.MustParse(projectA.ID), time.Now())
 	if err != nil {
 		t.Fatal(err)
+	}
+	if before.ResourceSampleRate != 0 {
+		t.Fatalf("persisted SDK resource rate=%v", before.ResourceSampleRate)
 	}
 	filterPath := "/api/v1/projects/" + projectA.ID + "/filters"
 	// A project that has never been configured must read as filtering nothing,
@@ -358,6 +372,16 @@ func TestControlPlaneCRUDAndRBAC(t *testing.T) {
 	}
 
 	response = performControlPlaneRequest(t, router, "owner-a", http.MethodPatch, "/api/v1/projects/"+projectA.ID,
+		`{"retentionDays":30,"status":"disabled"}`, true)
+	assertStatus(t, response, http.StatusForbidden)
+	response = performControlPlaneRequest(t, router, "owner-a", http.MethodGet, "/api/v1/projects/"+projectA.ID, "", false)
+	assertStatus(t, response, http.StatusOK)
+	decodeResponse(t, response, &projectA)
+	if projectA.RetentionDays != 21 || projectA.Status != metadata.ProjectStatusActive || projectA.ResourceSampleRate != 0 {
+		t.Fatal("forbidden mixed update changed the project")
+	}
+	principals["instance-admin"] = auth.Principal{UserID: ownerA, InstanceRole: string(metadata.InstanceRoleAdmin)}
+	response = performControlPlaneRequest(t, router, "instance-admin", http.MethodPatch, "/api/v1/projects/"+projectA.ID,
 		`{"retentionDays":30,"status":"disabled"}`, true)
 	assertStatus(t, response, http.StatusOK)
 	decodeResponse(t, response, &projectA)
@@ -426,13 +450,17 @@ func (authenticator fixtureAuthenticator) Authenticate(_ context.Context, token 
 	return principal, nil
 }
 
-func controlPlaneTestRouter(organizations *metadata.OrganizationRepository, projects *metadata.ProjectRepository, keys *metadata.ProjectKeyRepository, inboundFilters *metadata.ProjectFilterRepository, principals map[string]auth.Principal) http.Handler {
+func controlPlaneTestRouter(organizations *metadata.OrganizationRepository, projects *metadata.ProjectRepository, keys *metadata.ProjectKeyRepository, inboundFilters *metadata.ProjectFilterRepository, configs *metadata.ProjectConfigRepository, principals map[string]auth.Principal) http.Handler {
 	logger := zerolog.Nop()
 	router := httpx.NewRouter(logger)
 	organizationHandler := NewOrganizationHandler(organizations, logger)
 	memberHandler := NewMemberHandler(organizations, logger)
 	const ingestEndpoint = "https://rum.example.test/ingest/v1/envelope"
-	projectHandler := NewProjectHandler(organizations, projects, ingestEndpoint, logger)
+	definitions := []config.SystemSettingDefinition{
+		{ID: config.SettingID{Namespace: "retention", Key: "rawDays"}, DefaultValue: json.RawMessage("14")},
+		{ID: config.SettingID{Namespace: "retention", Key: "aggregateDays"}, DefaultValue: json.RawMessage("90")},
+	}
+	projectHandler := NewProjectHandler(organizations, projects, configs, definitions, ingestEndpoint, logger)
 	projectFilterHandler := NewProjectFilterHandler(projects, inboundFilters, nil, logger)
 	projectKeyHandler := NewProjectKeyHandler(keys, ingestEndpoint, logger)
 	connectionStatusHandler := NewConnectionStatusHandler(keys, fakeConnectionReader{}, logger)

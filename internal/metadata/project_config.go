@@ -103,6 +103,16 @@ func (repository *ProjectConfigRepository) GetRetentionPolicy(
 		return ProjectRetentionPolicy{}, fmt.Errorf("read project retention override: %w", err)
 	}
 
+	return repository.retentionPolicy(ctx, projectRawDays, definitions)
+}
+
+// DefaultRetentionPolicy resolves the instance and deployment defaults before
+// a new project has a stored raw retention period.
+func (repository *ProjectConfigRepository) DefaultRetentionPolicy(ctx context.Context, definitions []config.SystemSettingDefinition) (ProjectRetentionPolicy, error) {
+	return repository.retentionPolicy(ctx, 0, definitions)
+}
+
+func (repository *ProjectConfigRepository) retentionPolicy(ctx context.Context, projectRawDays int, definitions []config.SystemSettingDefinition) (ProjectRetentionPolicy, error) {
 	instanceSettings, err := NewInstanceSettingRepository(repository.database).List(ctx)
 	if err != nil {
 		return ProjectRetentionPolicy{}, fmt.Errorf("read instance retention settings: %w", err)
@@ -124,11 +134,15 @@ func resolveProjectRetentionPolicy(
 ) (ProjectRetentionPolicy, error) {
 	rawID := config.SettingID{Namespace: "retention", Key: "rawDays"}
 	aggregateID := config.SettingID{Namespace: "retention", Key: "aggregateDays"}
-	override, err := json.Marshal(projectRawDays)
-	if err != nil {
-		return ProjectRetentionPolicy{}, err
+	var overrides map[config.SettingID]json.RawMessage
+	if projectRawDays != 0 {
+		override, err := json.Marshal(projectRawDays)
+		if err != nil {
+			return ProjectRetentionPolicy{}, err
+		}
+		overrides = map[config.SettingID]json.RawMessage{rawID: override}
 	}
-	resolved := config.ResolveSystemSettings(definitions, stored, map[config.SettingID]json.RawMessage{rawID: override})
+	resolved := config.ResolveSystemSettings(definitions, stored, overrides)
 	policy := ProjectRetentionPolicy{}
 	for _, setting := range resolved {
 		switch setting.ID {

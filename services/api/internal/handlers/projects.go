@@ -13,6 +13,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"openrum/internal/auth"
+	"openrum/internal/config"
 	"openrum/internal/httpx"
 	"openrum/internal/ingest"
 	"openrum/internal/metadata"
@@ -35,22 +36,26 @@ var validSDKPlatforms = map[metadata.SDKPlatform]struct{}{
 type ProjectHandler struct {
 	organizations  *metadata.OrganizationRepository
 	projects       *metadata.ProjectRepository
+	configs        *metadata.ProjectConfigRepository
+	definitions    []config.SystemSettingDefinition
 	ingestEndpoint string
 	logger         zerolog.Logger
 }
 
 type createProjectRequest struct {
-	Name            string               `json:"name"`
-	Description     string               `json:"description"`
-	Slug            string               `json:"slug"`
-	SDKPlatform     metadata.SDKPlatform `json:"sdkPlatform"`
-	AllowedOrigins  []string             `json:"allowedOrigins"`
-	Environment     string               `json:"environment"`
-	Environments    []string             `json:"environments"`
-	RetentionDays   *int16               `json:"retentionDays"`
-	EventSampleRate *float64             `json:"eventSampleRate"`
-	APISampleRate   *float64             `json:"apiSampleRate"`
-	ErrorSampleRate *float64             `json:"errorSampleRate"`
+	Name           string               `json:"name"`
+	Description    string               `json:"description"`
+	Slug           string               `json:"slug"`
+	SDKPlatform    metadata.SDKPlatform `json:"sdkPlatform"`
+	AllowedOrigins []string             `json:"allowedOrigins"`
+	Environment    string               `json:"environment"`
+	Environments   []string             `json:"environments"`
+	// Accepted for older consoles, but creation always uses the instance policy.
+	RetentionDays      *int16   `json:"retentionDays"`
+	EventSampleRate    *float64 `json:"eventSampleRate"`
+	APISampleRate      *float64 `json:"apiSampleRate"`
+	ErrorSampleRate    *float64 `json:"errorSampleRate"`
+	ResourceSampleRate *float64 `json:"resourceSampleRate"`
 }
 
 type updateProjectRequest struct {
@@ -66,7 +71,7 @@ type updateProjectRequest struct {
 	APISampleRate   *float64              `json:"apiSampleRate"`
 	ErrorSampleRate *float64              `json:"errorSampleRate"`
 	// ResourceSampleRate is the share of successful static resource loads the
-	// Browser SDK reports. Failed loads are always reported.
+	// Browser SDK reports. Failed loads follow the error sampling rate.
 	ResourceSampleRate *float64 `json:"resourceSampleRate"`
 	// IngestRateLimit is decoded as a pointer to a pointer so that omitting the
 	// field and sending an explicit null stay distinguishable: omitted leaves
@@ -132,8 +137,15 @@ type projectResponse struct {
 	DSN             string                    `json:"dsn,omitempty"`
 }
 
-func NewProjectHandler(organizations *metadata.OrganizationRepository, projects *metadata.ProjectRepository, ingestEndpoint string, logger zerolog.Logger) *ProjectHandler {
-	return &ProjectHandler{organizations: organizations, projects: projects, ingestEndpoint: ingestEndpoint, logger: logger}
+func NewProjectHandler(
+	organizations *metadata.OrganizationRepository, projects *metadata.ProjectRepository,
+	configs *metadata.ProjectConfigRepository, definitions []config.SystemSettingDefinition,
+	ingestEndpoint string, logger zerolog.Logger,
+) *ProjectHandler {
+	return &ProjectHandler{
+		organizations: organizations, projects: projects, configs: configs, definitions: definitions,
+		ingestEndpoint: ingestEndpoint, logger: logger,
+	}
 }
 
 func (handler *ProjectHandler) List(writer http.ResponseWriter, request *http.Request) {
@@ -181,6 +193,12 @@ func (handler *ProjectHandler) Create(writer http.ResponseWriter, request *http.
 		writeControlPlaneError(writer, request, handler.logger, errors.Join(metadata.ErrForbidden, err))
 		return
 	}
+	policy, err := handler.configs.DefaultRetentionPolicy(request.Context(), handler.definitions)
+	if err != nil {
+		writeControlPlaneError(writer, request, handler.logger, err)
+		return
+	}
+	input.RetentionDays = int16(policy.RawDays)
 	project, credential, err := handler.projects.CreateWithKey(request.Context(), principal.UserID, input, "Default")
 	if err != nil {
 		writeControlPlaneError(writer, request, handler.logger, err)
@@ -235,6 +253,10 @@ func (handler *ProjectHandler) Update(writer http.ResponseWriter, request *http.
 	}
 	if err := auth.Authorize(access.Role, auth.ActionManageKeys); err != nil {
 		writeControlPlaneError(writer, request, handler.logger, errors.Join(metadata.ErrForbidden, err))
+		return
+	}
+	if input.RetentionDays != nil && !auth.CanInstance(metadata.InstanceRole(principal.InstanceRole), auth.InstanceActionManageSettings) {
+		httpx.WriteError(writer, request, http.StatusForbidden, "FORBIDDEN", "Only instance administrators can change raw data retention.")
 		return
 	}
 	project, err := handler.projects.Update(request.Context(), principal.UserID, projectID, input)
@@ -366,10 +388,7 @@ func validateCreateProject(payload createProjectRequest, organizationID uuid.UUI
 		!environmentsOK || len(environments) > maxProjectEnvironments || !ok || !validProjectDescription(payload.Description) {
 		return metadata.CreateProjectInput{}, false
 	}
-	retentionDays, eventSampleRate, apiSampleRate, errorSampleRate := int16(14), 1.0, 0.2, 1.0
-	if payload.RetentionDays != nil {
-		retentionDays = *payload.RetentionDays
-	}
+	eventSampleRate, apiSampleRate, errorSampleRate := 1.0, 0.2, 1.0
 	if payload.EventSampleRate != nil {
 		eventSampleRate = *payload.EventSampleRate
 	}
@@ -379,14 +398,14 @@ func validateCreateProject(payload createProjectRequest, organizationID uuid.UUI
 	if payload.ErrorSampleRate != nil {
 		errorSampleRate = *payload.ErrorSampleRate
 	}
-	if !validRetention(retentionDays) || !validSampleRate(eventSampleRate) || !validSampleRate(apiSampleRate) ||
-		!validSampleRate(errorSampleRate) {
+	if !validSampleRate(eventSampleRate) || !validSampleRate(apiSampleRate) ||
+		!validSampleRate(errorSampleRate) || (payload.ResourceSampleRate != nil && !validSampleRate(*payload.ResourceSampleRate)) {
 		return metadata.CreateProjectInput{}, false
 	}
 	return metadata.CreateProjectInput{
 		OrganizationID: organizationID, Name: payload.Name, Description: payload.Description, Slug: payload.Slug, SDKPlatform: payload.SDKPlatform, AllowedOrigins: origins,
-		Environment: payload.Environment, Environments: environments, RetentionDays: retentionDays, EventSampleRate: eventSampleRate,
-		APISampleRate: apiSampleRate, ErrorSampleRate: errorSampleRate,
+		Environment: payload.Environment, Environments: environments, EventSampleRate: eventSampleRate,
+		APISampleRate: apiSampleRate, ErrorSampleRate: errorSampleRate, ResourceSampleRate: payload.ResourceSampleRate,
 	}, true
 }
 

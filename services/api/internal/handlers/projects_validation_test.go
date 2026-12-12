@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"math"
 	"strings"
 	"testing"
 
@@ -140,6 +141,21 @@ func TestValidateUpdateProjectErrorLimits(t *testing.T) {
 	} {
 		if _, ok := validateUpdateProject(request); ok {
 			t.Fatalf("accepted %+v", request)
+		}
+	}
+}
+
+func TestCreateProjectSamplingAndRetention(t *testing.T) {
+	request := createProjectRequest{Name: "Storefront", AllowedOrigins: []string{"https://example.com"}, RetentionDays: new(int16(60))}
+	input, ok := validateCreateProject(request, uuid.New())
+	if !ok || input.RetentionDays != 0 || input.ResourceSampleRate != nil {
+		t.Fatal("creation must leave retention and omitted sampling to server defaults")
+	}
+	for _, rate := range []float64{0, 0.35, 1, -0.01, 1.01, math.NaN(), math.Inf(1)} {
+		request.ResourceSampleRate = &rate
+		input, ok = validateCreateProject(request, uuid.New())
+		if ok != (rate >= 0 && rate <= 1) || (ok && (input.ResourceSampleRate == nil || *input.ResourceSampleRate != rate)) {
+			t.Errorf("rate=%v, valid=%v, input=%+v", rate, ok, input)
 		}
 	}
 }
