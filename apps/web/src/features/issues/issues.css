@@ -1063,6 +1063,9 @@ li[data-library] .stack-frame__text {
   }
 }
 @media (max-width: 600px) {
+  .issue-title-culprit {
+    white-space: normal;
+  }
   .issue-event-section .event-facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

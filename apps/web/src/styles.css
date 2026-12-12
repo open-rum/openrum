@@ -3577,7 +3577,9 @@ body {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-.session-route-stage__list {
+.session-timeline-list {
+  --time-width: 52px;
+  --column-gap: 12px;
   position: relative;
   margin: 0;
   padding: var(--space-3) 0 0;
@@ -3586,22 +3588,25 @@ body {
   gap: 3px;
   list-style: none;
 }
-.session-route-stage__list::before {
+.session-timeline-list::before {
   content: "";
   position: absolute;
   top: 24px;
   bottom: 20px;
-  left: 88px;
+  left: calc(10px + var(--time-width) + var(--column-gap) + 14px);
   width: 1px;
   background: var(--ds-border);
   pointer-events: none;
 }
-.session-timeline-gap {
+.session-timeline-gap,
+.session-timeline-event {
   position: relative;
   display: grid;
-  grid-template-columns: 52px 28px minmax(0, 1fr);
+  grid-template-columns: var(--time-width) 28px minmax(0, 1fr);
   align-items: center;
-  gap: 12px;
+  gap: var(--column-gap);
+}
+.session-timeline-gap {
   padding: 4px 10px;
 }
 .session-timeline-gap__rail {
@@ -3627,22 +3632,19 @@ body {
 }
 .session-timeline-event {
   appearance: none;
-  position: relative;
   width: 100%;
   padding: 8px 10px;
-  display: grid;
-  grid-template-columns: 52px 28px minmax(0, 1fr);
-  align-items: center;
-  gap: 12px;
   border: 0;
   border-radius: var(--radius-field);
   background: transparent;
   color: var(--ds-text);
   text-align: left;
-  cursor: pointer;
   transition:
     background-color 120ms ease,
     box-shadow 120ms ease;
+}
+button.session-timeline-event {
+  cursor: pointer;
 }
 .session-timeline-event.is-compact {
   padding-top: 5px;
@@ -3654,7 +3656,7 @@ body {
 .session-timeline-event[data-tone="warning"] {
   background: color-mix(in oklab, var(--color-warning) 6%, transparent);
 }
-.session-timeline-event:hover {
+button.session-timeline-event:hover {
   background: color-mix(in oklab, var(--color-base-200) 75%, transparent);
 }
 .session-timeline-event.is-selected {
@@ -3662,6 +3664,7 @@ body {
   background: color-mix(in oklab, var(--color-primary) 8%, var(--ds-surface));
 }
 .session-timeline-event__time {
+  overflow-wrap: anywhere;
   text-align: right;
   font-family: var(--font-mono);
   font-size: var(--text-caption);
@@ -3692,27 +3695,27 @@ body {
 .session-timeline-event.is-compact .session-timeline-event__icon svg {
   width: 12px;
 }
-.session-timeline-event__icon[data-tone="error"] {
+.session-timeline-event[data-tone="error"] > .session-timeline-event__icon {
   border-color: color-mix(in oklab, var(--color-error) 38%, transparent);
   background: color-mix(in oklab, var(--color-error) 14%, var(--ds-surface));
   color: var(--ds-danger-ink);
 }
-.session-timeline-event__icon[data-tone="warning"] {
+.session-timeline-event[data-tone="warning"] > .session-timeline-event__icon {
   border-color: color-mix(in oklab, var(--color-warning) 42%, transparent);
   background: color-mix(in oklab, var(--color-warning) 16%, var(--ds-surface));
   color: var(--ds-warning-ink);
 }
-.session-timeline-event__icon[data-tone="info"] {
+.session-timeline-event[data-tone="info"] > .session-timeline-event__icon {
   border-color: color-mix(in oklab, var(--color-info) 38%, transparent);
   background: color-mix(in oklab, var(--color-info) 12%, var(--ds-surface));
   color: var(--color-info);
 }
-.session-timeline-event__icon[data-tone="primary"] {
+.session-timeline-event[data-tone="primary"] > .session-timeline-event__icon {
   border-color: color-mix(in oklab, var(--color-primary) 35%, transparent);
   background: color-mix(in oklab, var(--color-primary) 10%, var(--ds-surface));
   color: var(--ds-primary-ink);
 }
-.session-timeline-event__icon[data-tone="secondary"] {
+.session-timeline-event[data-tone="secondary"] > .session-timeline-event__icon {
   border-color: color-mix(in oklab, var(--color-secondary) 35%, transparent);
   background: color-mix(in oklab, var(--color-secondary) 12%, var(--ds-surface));
   color: var(--color-secondary);
@@ -3738,6 +3741,43 @@ body {
   white-space: nowrap;
   color: var(--ds-text-muted);
   font-size: var(--text-caption);
+}
+/* Embedded timelines have no inspector. Wrap their evidence instead of clipping it. */
+.behavior-timeline {
+  --time-width: 62px;
+  font-size: var(--text-table);
+}
+@media (max-width: 600px) {
+  .session-timeline-list {
+    --column-gap: 6px;
+  }
+}
+.behavior-timeline .session-timeline-event__content {
+  overflow-wrap: anywhere;
+}
+.behavior-timeline .session-timeline-event__title-row {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.behavior-timeline .session-timeline-event__content small,
+.behavior-timeline .truncate {
+  white-space: normal;
+}
+.session-timeline-event__title-row .badge {
+  max-width: 100%;
+  height: auto;
+  min-height: var(--size);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.behavior-timeline .session-timeline-event.is-selected[data-tone="error"] {
+  box-shadow:
+    inset 3px 0 0 var(--color-error),
+    inset 0 0 0 1px color-mix(in oklab, var(--color-error) 35%, transparent);
+  background: color-mix(in oklab, var(--color-error) 9%, var(--ds-surface));
+}
+.behavior-timeline .is-selected[data-tone="error"] .session-timeline-event__time {
+  color: var(--ds-danger-ink);
 }
 .session-timeline-end {
   margin: 0;
@@ -3982,18 +4022,6 @@ body {
   color: var(--ds-text-muted);
   background: var(--ds-surface-subtle);
   font-size: var(--text-caption);
-}
-.timeline-evidence-link {
-  display: inline-flex;
-  margin-top: 7px;
-  color: var(--ds-text);
-  font-size: var(--text-caption);
-  font-weight: 620;
-  text-decoration: none;
-}
-.timeline-evidence-link:hover,
-.timeline-evidence-link:focus-visible {
-  text-decoration: underline;
 }
 @media (max-width: 760px) {
   .insights-summary {
@@ -5272,22 +5300,6 @@ dd.event-session {
   gap: var(--space-2);
   border-bottom: 1px solid var(--ds-border);
 }
-.event-breadcrumbs li[data-anchor="true"] {
-  margin-inline: calc(var(--space-3) * -1);
-  padding-inline: var(--space-3);
-  background: var(--ds-surface-subtle);
-  box-shadow: inset 3px 0 0 var(--ds-ring);
-}
-.event-breadcrumbs__title {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-.event-breadcrumbs__title span {
-  color: var(--ds-text);
-  font-size: var(--text-caption);
-  font-weight: 620;
-}
 .event-breadcrumbs__icon {
   width: 26px;
   height: 26px;
@@ -5310,117 +5322,12 @@ dd.event-session {
   font-size: var(--text-table);
   overflow-wrap: anywhere;
 }
-.event-breadcrumbs__meta {
-  margin-top: var(--space-2);
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-}
-.event-breadcrumbs__meta > div {
-  display: flex;
-  gap: 4px;
-  color: var(--ds-text-muted);
-  font-size: var(--text-caption);
-}
-.event-breadcrumbs__meta dt::after {
-  content: ":";
-}
-.event-breadcrumbs__meta dd {
-  margin: 0;
-  color: var(--ds-text-secondary);
-  font-family: "JetBrains Mono", monospace;
-}
-.event-breadcrumbs__anchor {
-  background: color-mix(in srgb, var(--ds-danger) 4%, transparent);
-}
-.event-breadcrumbs__icon[data-category="error"] {
-  color: var(--ds-danger);
-  background: color-mix(in srgb, var(--ds-danger) 12%, transparent);
-}
 .event-breadcrumbs time {
   display: flex;
   align-items: center;
   gap: 4px;
   color: var(--ds-text-muted);
   font-size: var(--text-caption);
-}
-/* Relative time on top (against the error or the session start), the clock time under it. */
-.event-breadcrumbs time.event-breadcrumbs__time {
-  flex-direction: column;
-  align-items: flex-end;
-  justify-content: flex-start;
-  gap: 2px;
-  white-space: nowrap;
-}
-.event-breadcrumbs__time > span {
-  color: var(--ds-text-secondary);
-  font-weight: 560;
-}
-.event-breadcrumbs__time > small {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: inherit;
-  font-variant-numeric: tabular-nums;
-}
-.event-breadcrumbs p code,
-.event-breadcrumbs__selector {
-  font-family: "JetBrains Mono", monospace;
-  font-size: var(--text-caption);
-  overflow-wrap: anywhere;
-}
-.event-breadcrumbs__selector {
-  margin-top: 4px;
-  display: inline-block;
-  padding: 1px 6px;
-  border-radius: var(--radius-selector);
-  color: var(--ds-text-secondary);
-  background: var(--ds-surface-subtle);
-}
-.event-breadcrumbs p.event-breadcrumbs__route {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 6px;
-}
-.event-breadcrumbs__route > span {
-  color: var(--ds-text-muted);
-  font-size: var(--text-caption);
-}
-.event-breadcrumbs__route svg {
-  width: 12px;
-  color: var(--ds-text-muted);
-}
-/* Each kind of moment has its own colour, so a long timeline can be scanned by eye. */
-.event-breadcrumbs__icon[data-category="navigation"] {
-  color: color-mix(in oklab, var(--color-info) 65%, var(--color-base-content));
-  background: color-mix(in oklab, var(--color-info) 15%, transparent);
-}
-.event-breadcrumbs__icon[data-category="page_view"] {
-  color: var(--ds-success);
-  background: var(--ds-success-soft);
-}
-.event-breadcrumbs__icon[data-category="click"] {
-  color: color-mix(in oklab, var(--color-secondary) 65%, var(--color-base-content));
-  background: color-mix(in oklab, var(--color-secondary) 15%, transparent);
-}
-.event-breadcrumbs__icon[data-category="api"] {
-  color: color-mix(in oklab, var(--color-success) 65%, var(--color-base-content));
-  background: color-mix(in oklab, var(--color-success) 15%, transparent);
-}
-.event-breadcrumbs__icon[data-category="log"] {
-  color: var(--ds-text-secondary);
-}
-.event-breadcrumbs__icon[data-category="log"][data-level="warn"],
-.event-breadcrumbs__icon[data-category="log"][data-level="warning"] {
-  color: var(--ds-warning-ink);
-  background: var(--ds-warning-soft);
-}
-.event-breadcrumbs__icon[data-category="api"][data-failed],
-.event-breadcrumbs__icon[data-category="log"][data-level="error"],
-.event-breadcrumbs__icon[data-category="log"][data-level="fatal"] {
-  color: var(--ds-danger);
-  background: color-mix(in srgb, var(--ds-danger) 12%, transparent);
 }
 .related-apis {
   display: grid;
@@ -6606,6 +6513,7 @@ tr:hover .resource-url__copy,
   position: relative;
 }
 .timeline-preview[data-truncated]::after {
+  z-index: 2;
   content: "";
   position: absolute;
   inset: auto 0 0;
