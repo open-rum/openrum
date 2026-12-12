@@ -31,7 +31,7 @@ export const catalog = [
 // One session per sampled event. Its UUID identifies the fixture family, variant,
 // environment and row, so a native link works in a fresh tab without a cache.
 // The final 12 hex digits preserve the sample time across reloads.
-function identity(
+export function identity(
   family: number,
   variant: number,
   i: number,
@@ -152,13 +152,21 @@ export function vitalSample(
   };
 }
 
+export function decodeIdentity(id: string) {
+  if (!/^[1-6]\d{5}0[01]-b11[89]-4904-8021-[a-f0-9]{12}$/.test(id)) return;
+  return {
+    family: Number(id[0]),
+    variant: Number(id.slice(1, 4)),
+    i: Number(id.slice(4, 6)),
+    environment: id[7] === "1" ? "staging" : "production",
+    timestamp: ago(0, parseInt(id.slice(-12), 16)),
+  };
+}
+
 export function sessionSample(id: string) {
-  if (!/^[1-4]\d{5}0[01]-b118-4904-8021-[a-f0-9]{12}$/.test(id)) return;
-  const family = Number(id[0]),
-    variant = Number(id.slice(1, 4)),
-    i = Number(id.slice(4, 6));
-  const environment = id[7] === "1" ? "staging" : "production";
-  const timestamp = ago(0, parseInt(id.slice(-12), 16));
+  const decoded = decodeIdentity(id);
+  if (!decoded || decoded.family > 4) return;
+  const { family, variant, i, environment, timestamp } = decoded;
   type Step = Partial<SessionTimelineEvent> & Pick<SessionTimelineEvent, "kind" | "title">;
   function pair<T extends { eventId: string; timestamp: string; route?: string; pageUrl?: string }>(
     client: T,

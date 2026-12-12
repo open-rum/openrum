@@ -1,4 +1,4 @@
-import { sessionSample } from "./samples";
+import { decodeIdentity, identity, sessionSample } from "./samples";
 import type { LogEntry, LogPage } from "@/lib/api/logs";
 import type {
   SessionsResponse,
@@ -6,9 +6,11 @@ import type {
   SessionTimeline,
   SessionTimelineEvent,
 } from "@/lib/api/sessions";
-import { mockIssueEvents, mockIssues, mockSessionTimeline } from "@/features/issues/mockIssues";
-import { parseIssueFilters } from "@/lib/api/issues";
-import { project, uuid, ago, visitor, matches, range, routes } from "./storefront";
+import { mockIssueEvents, ISSUE_SEEDS, mockSessionTimeline } from "@/features/issues/mockIssues";
+import { defaultIssueFilters, type IssueFilters, type EventDetail } from "@/lib/api/issues";
+import { queryTerms } from "@/lib/search/query";
+import { parseTerm } from "@/lib/search/terms";
+import { project, ago, matches, range, routes } from "./storefront";
 
 const messages = [
   ["error", "checkout", "Promotion rejected · discountAmount missing"],
@@ -26,13 +28,11 @@ const messages = [
 
 function log(i: number, end: number, environment?: string): LogEntry {
   const [level, logger, message] = messages[i % messages.length];
-  const client = visitor(i, environment),
+  const client = identity(6, 0, i, environment, ago(0, end)),
     route = routes[i % routes.length];
   return {
     ...client,
     anonymousUserId: client.visitorId,
-    eventId: uuid(300 + i),
-    timestamp: ago(0, end),
     level,
     logger,
     message,
@@ -51,29 +51,122 @@ function log(i: number, end: number, environment?: string): LogEntry {
   };
 }
 
+// The issue endpoint has a time window, but the event endpoint only receives an ID.
+// Preserve the seed, sample index and original window end so both rebuild the same row.
+export function issueEvents(filters: IssueFilters, fingerprint: string) {
+  const variant = ISSUE_SEEDS.findIndex((seed) => seed.fingerprint === fingerprint);
+  if (variant < 0) return [];
+  return mockIssueEvents(filters, fingerprint).events.map((event, i) => {
+    const { sessionId, eventId } = identity(
+      5,
+      variant,
+      i,
+      filters.environment,
+      filters.to.toISOString(),
+    );
+    return { ...event, sessionId, eventId };
+  });
+}
+
+export function issueEvent(id: string) {
+  const key = decodeIdentity(id);
+  if (key?.family !== 5 || !ISSUE_SEEDS[key.variant]) return;
+  const filters = {
+    ...defaultIssueFilters(project.id, new Date(key.timestamp)),
+    to: new Date(key.timestamp),
+    environment: key.environment,
+  };
+  return issueEvents(filters, ISSUE_SEEDS[key.variant].fingerprint)[key.i];
+}
+
+// Supporting timeline entries belong to a particular session, including its window.
+function timelineEventId(sessionId: string, index: number) {
+  return sessionId.replace("-b118-", "-c" + String(index).padStart(3, "0") + "-");
+}
+
+function issueTimeline(event: EventDetail) {
+  const result = mockSessionTimeline(event);
+  const { events, session } = result;
+  result.from = session.startedAt = events[0].timestamp;
+  session.durationSeconds = (Date.parse(session.endedAt) - Date.parse(session.startedAt)) / 1000;
+  session.entryRoute = events[0].route;
+  session.customEvents = events.filter((e) => e.kind === "custom").length;
+  session.pageViews = events.filter((e) => e.kind === "page_view").length;
+  for (const [index, e] of events.entries()) {
+    e.environment = event.environment;
+    e.release = event.release;
+    if (e.kind !== "error") e.eventId = timelineEventId(event.sessionId, index);
+    if (e.kind === "log") e.eventId = event.sessionId.replace("-b118-", "-b122-");
+  }
+  return result;
+}
+
+function resolveLog(id: string): LogEntry | undefined {
+  const key = decodeIdentity(id);
+  if (key?.family === 6 && key.i < 88)
+    return log(key.i, Date.parse(key.timestamp), key.environment);
+  const issue = issueEvent(id.replace("-b122-", "-b118-"));
+  if (!issue) return;
+  const entry = issueTimeline(issue).events.find((e) => e.eventId === id && e.kind === "log");
+  if (!entry) return;
+  return {
+    ...log(0, Date.parse(entry.timestamp), issue.environment),
+    eventId: id,
+    sessionId: issue.sessionId,
+    anonymousUserId: issue.visitorId ?? "",
+    userId: "",
+    release: issue.release ?? "",
+    browser: issue.browser ?? "",
+    deviceType: issue.deviceType ?? "",
+    country: issue.country ?? "",
+    route: issue.route ?? "",
+    pageUrl: issue.pageUrl,
+    level: "warn",
+    message: entry.logMessage ?? entry.title,
+    logger: entry.logger ?? "",
+    attributes: entry.attributes,
+  };
+}
+
+function requestedId(q: URLSearchParams, field: string) {
+  return queryTerms(q.get("q") ?? "")
+    .map(parseTerm)
+    .find((t) => t?.field === field && !t.negated && t.operator === "eq")?.values[0];
+}
+
+function rowEnd(from: Date, to: Date, i: number) {
+  return Math.floor(to.getTime() - (to.getTime() - from.getTime()) * Math.pow((i + 1) / 89, 2));
+}
+
 export function logs(q: URLSearchParams): LogPage {
   const { filters, window, buckets, intervalSeconds } = range(q);
-  const span = filters.to.getTime() - filters.from.getTime();
-  const byId = q.get("q")?.includes("event_id:");
-  const rows = Array.from({ length: 88 }, (_, i) =>
-    log(
-      i,
-      filters.to.getTime() - (byId ? 60000 : span * Math.pow((i + 1) / 89, 2)),
-      filters.environment,
-    ),
-  );
-  const items = rows.filter((row) =>
-    matches(q, {
-      ...row,
-      attributes: undefined,
-      "user.id": row.userId,
-      anonymous_user_id: row.anonymousUserId,
-      device: row.deviceType,
-      event_id: row.eventId,
-      trace_id: row.traceId,
-      session_id: row.sessionId,
-      ...Object.fromEntries(Object.entries(row.attributes).map(([k, v]) => ["attributes." + k, v])),
-    }),
+  const id = requestedId(q, "event_id");
+  const selected = id ? resolveLog(id) : undefined;
+  const rows = id
+    ? selected
+      ? [selected]
+      : []
+    : Array.from({ length: 88 }, (_, i) =>
+        log(i, rowEnd(filters.from, filters.to, i), filters.environment),
+      );
+  const items = rows.filter(
+    (row) =>
+      (!filters.environment || row.environment === filters.environment) &&
+      Date.parse(row.timestamp) >= filters.from.getTime() &&
+      Date.parse(row.timestamp) < filters.to.getTime() &&
+      matches(q, {
+        ...row,
+        attributes: undefined,
+        "user.id": row.userId,
+        anonymous_user_id: row.anonymousUserId,
+        device: row.deviceType,
+        event_id: row.eventId,
+        trace_id: row.traceId,
+        session_id: row.sessionId,
+        ...Object.fromEntries(
+          Object.entries(row.attributes).map(([k, v]) => ["attributes." + k, v]),
+        ),
+      }),
   );
   const trend = buckets.map((bucket) => {
     const point = { bucket, trace: 0, debug: 0, info: 0, warn: 0, error: 0, fatal: 0 };
@@ -88,15 +181,31 @@ export function logs(q: URLSearchParams): LogPage {
 
 function summary(i: number, end: number, environment?: string): SessionSummary {
   const durationSeconds = 48 + ((i * 23) % 374);
+  const customEvents = customSteps(i).length;
+  const { sessionId, browser, country, deviceType, os, release, userId, visitorId } = identity(
+    6,
+    0,
+    i,
+    environment,
+    ago(0, end),
+  );
   return {
-    ...visitor(i, environment),
+    sessionId,
+    browser,
+    country,
+    deviceType,
+    os,
+    release,
+    userId,
+    visitorId,
+    environment: environment ?? "production",
     startedAt: ago(durationSeconds / 60, end),
     endedAt: ago(0, end),
     durationSeconds,
-    events: 10 + (i % 4) + (i % 5 === 0 ? 1 : 0),
+    events: 8 + customEvents,
     pageViews: 2,
-    customEvents: 2 + (i % 4),
-    errors: i % 5 === 0 ? 1 : 0,
+    customEvents,
+    errors: 0,
     apiFailures: i % 7 === 0 ? 1 : 0,
     slowestApiMs: i % 7 === 0 ? 15320 : 170 + i * 43,
     entryRoute: routes[(i + 2) % routes.length],
@@ -108,10 +217,19 @@ function summary(i: number, end: number, environment?: string): SessionSummary {
 }
 export function sessions(q: URLSearchParams): SessionsResponse {
   const { filters } = range(q);
-  const span = filters.to.getTime() - filters.from.getTime();
-  const all = Array.from({ length: 36 }, (_, i) =>
-    summary(i, filters.to.getTime() - span * Math.pow((i + 1) / 37, 2), filters.environment),
-  );
+  const { from, to, environment } = filters;
+  const all = Array.from({ length: 28 }, (_, i) => summary(i, rowEnd(from, to, i), environment));
+  for (const seed of ISSUE_SEEDS.slice(0, 8)) {
+    const event = issueEvents(
+      { ...defaultIssueFilters(project.id), from, to, environment },
+      seed.fingerprint,
+    )[0];
+    if (Date.parse(event.timestamp) >= from.getTime()) all.push(issueTimeline(event).session);
+  }
+  const id = requestedId(q, "session_id");
+  if (id && !all.some((s) => s.sessionId === id) && decodeIdentity(id))
+    all.push(timeline(q, id).session);
+  all.sort((a, b) => b.endedAt.localeCompare(a.endedAt));
   const sessions = all.filter((s) =>
     matches(q, {
       "user.id": s.userId,
@@ -128,8 +246,8 @@ export function sessions(q: URLSearchParams): SessionsResponse {
       api_failures: s.apiFailures,
       slowest_api: s.slowestApiMs / 1000,
       poor_vitals: (s.lcp ?? 0) > 4000 ? 1 : 0,
-      event: "view_item,add_to_cart",
-      error: s.errors ? "TypeError" : "",
+      event: s.errors ? "" : customSteps(decodeIdentity(s.sessionId)?.i ?? 0).join(","),
+      error: s.errors ? ISSUE_SEEDS[decodeIdentity(s.sessionId)!.variant].errorType : "",
     }),
   );
   const sort = q.get("sort");
@@ -160,36 +278,20 @@ export function sessions(q: URLSearchParams): SessionsResponse {
   };
 }
 
-export function issueSamples(q: URLSearchParams) {
-  const filters = parseIssueFilters(project.id, q);
-  return mockIssues({ ...filters, q: undefined }).issues.flatMap(
-    (issue) => mockIssueEvents(filters, issue.fingerprint).events,
-  );
-}
-
 export function timeline(q: URLSearchParams, sessionId: string): SessionTimeline {
   const { filters, window } = range(q);
-  const issueEvents = issueSamples(q);
-  const sample = issueEvents.find((e) => e.sessionId === sessionId);
+  const sample = issueEvent(sessionId);
   if (sample) {
-    const anchor = (filters.from.getTime() + filters.to.getTime()) / 2;
-    const result = mockSessionTimeline({
-      ...sample,
-      timestamp: ago(0, Math.min(Date.now(), anchor)),
-    });
-    if (q.has("type"))
-      result.events = result.events.filter((e) => q.get("type")!.split(",").includes(e.kind));
+    const result = issueTimeline(sample);
+    const kinds = q.get("type")?.split(",");
+    if (kinds) result.events = result.events.filter((e) => kinds.includes(e.kind));
     return result;
   }
   const linked = sessionSample(sessionId);
-  const serial = Number(sessionId.slice(-12));
-  const i = linked?.i ?? Math.max(0, serial % 100 || 0);
-  const end = linked
-    ? Date.parse(linked.step.timestamp)
-    : Math.min(Date.now(), filters.to.getTime() - 1);
-  const environment =
-    linked?.client.environment ??
-    (sessionId === visitor(i, "staging").sessionId ? "staging" : filters.environment);
+  const key = decodeIdentity(sessionId);
+  const i = key?.i ?? 0;
+  const end = key ? Date.parse(key.timestamp) : filters.to.getTime() - 1;
+  const environment = key?.environment ?? filters.environment;
   const session = { ...summary(i, end, environment), sessionId };
   const steps: Partial<SessionTimelineEvent>[] = [];
   if (linked) {
@@ -218,15 +320,13 @@ export function timeline(q: URLSearchParams, sessionId: string): SessionTimeline
     if (step.metricName === "INP") session.inp = step.metricValue;
     if (step.metricName === "CLS") session.cls = step.metricValue;
   } else {
-    steps.push(...storefrontSteps(i, end, session, issueEvents[0]?.eventId));
+    steps.push(...storefrontSteps(i, end, session));
   }
   session.events = steps.length;
   const types = q.get("type")?.split(",");
   const events = steps
     .map((step, j): SessionTimelineEvent => ({
-      eventId: linked
-        ? sessionId.replace("-b118-", j === 0 ? "-b120-" : "-b121-")
-        : uuid(10000 + i * 20 + j),
+      eventId: timelineEventId(sessionId, j),
       timestamp: ago((session.durationSeconds / 60) * (1 - j / (steps.length - 1)), end),
       title: "",
       kind: "custom",
@@ -248,7 +348,16 @@ export function timeline(q: URLSearchParams, sessionId: string): SessionTimeline
   };
 }
 
-function storefrontSteps(i: number, end: number, session: SessionSummary, errorEventId?: string) {
+function customSteps(i: number) {
+  const names = ["view_item"];
+  if (i % 4 !== 0) names.push("add_to_cart");
+  if (i % 4 >= 2) names.push("begin_checkout");
+  if (i % 4 === 3) names.push("apply_coupon");
+  if (i % 4 === 2 && i % 7 !== 0) names.push("purchase");
+  return names;
+}
+
+function storefrontSteps(i: number, end: number, session: SessionSummary) {
   const environment = session.environment;
   const entry = log(i, end, environment);
   const steps: Partial<SessionTimelineEvent>[] = [
@@ -260,14 +369,12 @@ function storefrontSteps(i: number, end: number, session: SessionSummary, errorE
       metricValue: session.lcp,
       metricRating: session.lcp! > 4000 ? "poor" : "good",
     },
-    { kind: "custom", title: "view_item", eventId: uuid(400 + i) },
+    { kind: "custom", title: "view_item" },
     { kind: "click", title: "选择尺码 · 42" },
-    { kind: "custom", title: "add_to_cart" },
     { kind: "navigation", title: "前往购物车" },
     { kind: "page_view", title: "结算 · Acme Shop" },
     {
       kind: "api",
-      eventId: uuid(20000 + i),
       title: "POST /api/v2/orders/confirm",
       apiMethod: "POST",
       apiUrl: "/api/v2/orders/confirm",
@@ -278,6 +385,11 @@ function storefrontSteps(i: number, end: number, session: SessionSummary, errorE
       kind: "log",
       title: entry.message,
       eventId: entry.eventId,
+      pageUrl: entry.pageUrl,
+      route: entry.route,
+      traceId: entry.traceId,
+      spanId: entry.spanId,
+      sampleRate: entry.sampleRate,
       logLevel: entry.level,
       logMessage: entry.message,
       logger: entry.logger,
@@ -286,7 +398,6 @@ function storefrontSteps(i: number, end: number, session: SessionSummary, errorE
   ];
   steps.splice(2, 0, {
     kind: "resource",
-    eventId: uuid(600 + i),
     title: "ProductGallery-8f2a9c.js",
     resourceType: "script",
     resourceUrl: "https://cdn.openrum.dev/assets/ProductGallery-8f2a9c.js",
@@ -294,18 +405,11 @@ function storefrontSteps(i: number, end: number, session: SessionSummary, errorE
     resourceSuccess: true,
     durationMs: 163,
   });
-  if (session.errors)
-    steps.push({
-      eventId: errorEventId,
-      kind: "error",
-      title: "Cannot read properties of undefined (reading 'discountAmount')",
-      errorType: "TypeError",
-      fingerprint: "a4f91e0c72b8d3014e9a6b2f5c108e7d",
-    });
-  for (let j = 0; j < i % 4; j++)
-    steps.splice(6 + j, 0, {
-      kind: "custom",
-      title: ["begin_checkout", "apply_coupon", "add_payment_info"][j],
-    });
+  for (const title of customSteps(i).slice(1)) {
+    // Purchase follows confirmation. Other steps precede the request.
+    const before = title === "purchase" ? "log" : title === "add_to_cart" ? "navigation" : "api";
+    const index = steps.findIndex((e) => e.kind === before);
+    steps.splice(index, 0, { kind: "custom", title });
+  }
   return steps;
 }

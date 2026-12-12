@@ -6,8 +6,9 @@ import type {
   PathResult,
   RetentionResult,
 } from "@/lib/api/analytics";
-import { ago, range, browsers, countries, visitor, routes, matches } from "./storefront";
+import { ago, range, browsers, countries, routes, matches } from "./storefront";
 
+import { sessions, timeline } from "./activity";
 import { behaviorSample, catalog } from "./samples";
 const dimensions: Record<string, string[]> = {
   country: countries,
@@ -128,7 +129,30 @@ export function funnel(
   input: Omit<FunnelDefinition, "from" | "to"> & { from: string; to: string },
 ): FunnelResult {
   const { from, to, dimension, windowSeconds, steps } = input;
-  const { scale } = range(new URLSearchParams({ from, to, environment: input.environment ?? "" }));
+  const query = new URLSearchParams({ from, to, environment: input.environment ?? "" });
+  const { scale } = range(query);
+  const samples: FunnelResult["samples"] = [];
+  for (const { sessionId } of sessions(query).sessions) {
+    let reachedStep = 0;
+    let started = 0;
+    let lastSeenAt = "";
+    for (const event of timeline(query, sessionId).events) {
+      const at = Date.parse(event.timestamp);
+      if (at < Date.parse(from) || at >= Date.parse(to)) continue;
+      const step = steps[reachedStep];
+      if (!step || (reachedStep && at - started > windowSeconds * 1000)) break;
+      if (
+        step.kind !== event.kind ||
+        step.name !== (event.kind === "custom" ? event.title : event.kind)
+      )
+        continue;
+      if (!reachedStep) started = at;
+      reachedStep++;
+      lastSeenAt = event.timestamp;
+    }
+    if (reachedStep) samples.push({ sessionId, reachedStep, lastSeenAt });
+    if (samples.length === 8) break;
+  }
   const counts = steps.map((_, i) => Math.max(1, Math.round(41782 * scale * 0.58 ** i)));
   return {
     from,
@@ -148,11 +172,7 @@ export function funnel(
       value,
       stepCounts: counts.map((n) => Math.round(n * share)),
     })),
-    samples: Array.from({ length: 8 }, (_, i) => ({
-      sessionId: visitor(i, input.environment).sessionId,
-      reachedStep: 1 + (i % steps.length),
-      lastSeenAt: ago(i + 1, Date.parse(to)),
-    })),
+    samples,
   };
 }
 

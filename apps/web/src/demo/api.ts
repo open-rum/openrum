@@ -2,12 +2,7 @@ import "./links";
 import { toast } from "sonner";
 import catalog from "../../../../internal/catalog/testdata/catalog.golden.json";
 import { buildCatalogMock, buildOverviewMock } from "@/features/dashboard/mockDashboard";
-import {
-  mockIssues,
-  mockIssueDetail,
-  mockIssueEvents,
-  mockIssueOverview,
-} from "@/features/issues/mockIssues";
+import { mockIssues, mockIssueDetail, mockIssueOverview } from "@/features/issues/mockIssues";
 import { mockAPIs } from "@/features/apis/mockApis";
 import { mockPerformance } from "@/features/performance/mockPerformance";
 import { defaultAPIFilters } from "@/lib/api/apis";
@@ -18,7 +13,7 @@ import { TIME_SERIES_MAX_POINTS } from "@/lib/charts/timeSeries";
 import { apiSamples, vitalSample, vitalRoutes } from "./samples";
 import { alerts } from "./alerts";
 import { events, funnel, paths, retention, samples } from "./analytics";
-import { issueSamples, logs, sessions, timeline } from "./activity";
+import { issueEvent, issueEvents, logs, sessions, timeline } from "./activity";
 import { resources } from "./resources";
 import { settings } from "./settings";
 import { project, members, range, browsers, countries, routes, matches } from "./storefront";
@@ -72,11 +67,11 @@ function read(path: string, q: URLSearchParams): unknown {
       const issue = parseIssueFilters(id, q);
       if (!detail) return mockIssues(issue, members);
       if (detail === "overview") return mockIssueOverview(issue, members);
-      if (action === "events") return mockIssueEvents(issue, detail);
+      if (action === "events") return { events: issueEvents(issue, detail) };
       return mockIssueDetail(issue, detail, members);
     }
     case "events":
-      return issueSamples(q).find((e) => e.eventId === detail);
+      return issueEvent(detail);
     case "performance": {
       const result = mockPerformance(defaultPerformanceFilters(id, q));
       const { detail: page } = result;

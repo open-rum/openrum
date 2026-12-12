@@ -184,7 +184,7 @@ const PAY_BRIDGE_SOURCE = `export function mountPayBridge(iframe: HTMLIFrameElem
   return bridgeWindow;
 }`;
 
-const ISSUE_SEEDS: MockIssueSeed[] = [
+export const ISSUE_SEEDS: MockIssueSeed[] = [
   {
     fingerprint: "a4f91e0c72b8d3014e9a6b2f5c108e7d",
     errorType: "TypeError",
