@@ -24,7 +24,7 @@ type MockRouteSpec = {
 };
 
 // Ten storefront routes aligned with mockApis.ts, spanning poor, needs-improvement and good.
-const ROUTES: MockRouteSpec[] = [
+export const ROUTES: MockRouteSpec[] = [
   {
     route: "/checkout",
     dailyPageViews: 1840,

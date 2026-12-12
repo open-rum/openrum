@@ -4,18 +4,9 @@ import type {
   ResourceRow,
   ResourceSamples,
 } from "@/lib/api/resources";
-import { ago, range, visitor, uuid, countries, routes } from "./storefront";
+import { ago, range, countries, routes } from "./storefront";
 
-const assets: [string, string, number, number, number, number][] = [
-  ["script", "checkout-d192af.js", 18374, 32, 395, 98725],
-  ["image", "runner-pro-2.webp", 16742, 129, 1120, 325184],
-  ["script", "ProductGallery-8f2a9c.js", 15402, 218, 625, 168302],
-  ["stylesheet", "storefront.css", 23918, 7, 148, 29105],
-  ["font", "Inter-latin.woff2", 22174, 2, 241, 38294],
-  ["image", "summit-shell.webp", 8009, 48, 891, 210027],
-  ["script", "vendor-528ebb.js", 22489, 12, 432, 185201],
-  ["other", "site.webmanifest", 10234, 0, 95, 1739],
-];
+import { assets, resourceSample } from "./samples";
 function stats(loads: number, failures: number, p95: number, avgTransferBytes: number) {
   const sizedLoads = loads - failures,
     cacheHits = Math.round(sizedLoads * 0.74),
@@ -145,22 +136,14 @@ export function resources(
             q.get("sample") !== "failed" &&
             (q.get("sample") === "slow" || i !== 3 || !row.failures);
           const cacheHit = success && i % 2 === 1 && q.get("sample") !== "slow";
-          return {
-            ...visitor(i, filters.environment),
-            eventId: uuid(600 + i),
-            timestamp: ago(i + 1, filters.to.getTime()),
-            type: row.type,
-            url: row.url,
-            host,
-            status: success ? 200 : 503,
+          return resourceSample(
+            assets.findIndex(([, file]) => row.url.endsWith("/" + file)),
             success,
             cacheHit,
-            durationMs: cacheHit ? 9 : Math.round(summary.p95 * (1.6 - i * 0.09)),
-            transferSize: cacheHit ? 0 : summary.avgTransferBytes,
-            encodedBodySize: summary.avgTransferBytes,
-            pageUrl: "https://shop.openrum.dev/checkout",
-            route: "/checkout",
-          };
+            i,
+            filters.environment,
+            ago(i + 1, filters.to.getTime()),
+          );
         })
       : [],
   };

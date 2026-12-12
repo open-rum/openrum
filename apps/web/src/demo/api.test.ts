@@ -11,11 +11,18 @@ import { metricsResultSchema } from "@/lib/api/metricsQuery";
 import { resourceListSchema, resourceSamplesSchema } from "@/lib/api/resources";
 import {
   behaviorAnalyticsSchema,
+  behaviorSamplesSchema,
   funnelResultSchema,
   pathResultSchema,
   retentionResultSchema,
 } from "@/lib/api/analytics";
-import { respond } from "./api";
+import { artifactSchema } from "@/lib/api/releases";
+import { apiSamplesSchema } from "@/lib/api/apis";
+import { performanceResponseSchema } from "@/lib/api/performance";
+import { probeMCPEndpoint } from "@/lib/api/mcp";
+import { claudeCodeMCPCommand, cursorMCPConfig } from "@/features/integrations/integrations";
+import { quickStartSnippet, cliQuickStartSnippet } from "@/features/releases/releaseLinks";
+import { demoIssueParams, respond } from "./api";
 import { project, organization, ago } from "./storefront";
 
 const base = "/api/v1/projects/" + project.id + "/";
@@ -148,5 +155,114 @@ describe("Playground API", () => {
     } finally {
       fetch.mockRestore();
     }
+  });
+});
+
+describe("Playground links and settings", () => {
+  it("resolves a short issue link to an existing issue and preserves known fingerprints", async () => {
+    const { issues } = issuesResponseSchema.parse(await read("issues"));
+    expect(issues.map((i) => i.fingerprint)).toContain(demoIssueParams("123").fingerprint);
+    expect(demoIssueParams(issues[1].fingerprint)).toEqual({
+      projectId: project.id,
+      fingerprint: issues[1].fingerprint,
+    });
+  });
+  it("serves authentication, cleanup, and parseable source map metadata", async () => {
+    expect(await respond("/api/v1/auth/methods").json()).toEqual({ local: true, providers: [] });
+    expect(await respond("/api/v1/admin/emergency-cleanup/jobs/latest").json()).toEqual({
+      job: null,
+    });
+    const { releases } = await read("releases");
+    const { artifacts } = await read("releases/" + releases[0].id + "/artifacts");
+    expect(artifactSchema.array().parse(artifacts).length).toBeGreaterThan(0);
+  });
+  it("returns nonnegative counts even for the last route suggestion", async () => {
+    const { values } = await read("search/values?dataset=sessions&field=route");
+    expect(values.length).toBeGreaterThan(9);
+    for (const row of values) expect(row.count).toBeGreaterThanOrEqual(0);
+  });
+  it("never probes or directs credentials to the public playground", async () => {
+    vi.stubEnv("VITE_DEMO_MODE", "true");
+    const fetch = vi.spyOn(globalThis, "fetch");
+    try {
+      expect(await probeMCPEndpoint()).toBe("disabled");
+      expect(fetch).not.toHaveBeenCalled();
+      const host = "https://openrum.dev";
+      for (const command of [
+        claudeCodeMCPCommand(host),
+        cursorMCPConfig(host),
+        quickStartSnippet(host, project.id),
+        cliQuickStartSnippet(host, project.id),
+      ]) {
+        expect(command).toContain("https://openrum.example.com");
+        expect(command).not.toContain(host);
+      }
+    } finally {
+      fetch.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
+async function linkedEvent(row: { sessionId?: string; eventId: string; timestamp: string }) {
+  const result = sessionTimelineSchema.parse(await read("behavior/sessions/" + row.sessionId));
+  expect(result.session.sessionId).toBe(row.sessionId);
+  const event = result.events.find((e) => e.eventId === row.eventId);
+  expect(event?.timestamp).toEqual(row.timestamp);
+  return event;
+}
+describe("Playground sample identity", () => {
+  it("keeps endpoint, status and duration across simultaneous API and resource investigations", async () => {
+    const api = apiSamplesSchema
+      .parse(await read("apis/samples?method=GET&url=/api/products&environment=staging"))
+      .samples.find((s) => s.status === 200)!;
+    const other = apiSamplesSchema.parse(await read("apis/samples?method=POST&url=/api/checkout"))
+      .samples[0];
+    const { resources } = resourceListSchema.parse(await read("resources?search=runner"));
+    const path = "resources/samples?url=" + encodeURIComponent(resources[0].url);
+    const image = resourceSamplesSchema.parse(await read(path + "&sample=failed")).samples[0];
+    const slow = resourceSamplesSchema.parse(await read(path + "&sample=slow")).samples[0];
+    expect(new Set([api, other, image, slow].map((s) => s.sessionId)).size).toBe(4);
+    expect(await linkedEvent(api)).toMatchObject({
+      kind: "api",
+      environment: "staging",
+      apiMethod: "GET",
+      apiUrl: api.url,
+      apiStatus: 200,
+      durationMs: api.durationMs,
+      pageUrl: api.pageUrl,
+    });
+    expect(await linkedEvent(other)).toMatchObject({ apiMethod: "POST", apiUrl: other.url });
+    expect(await linkedEvent(image)).toMatchObject({
+      kind: "resource",
+      resourceType: "image",
+      resourceUrl: image.url,
+      resourceSuccess: false,
+      resourceStatus: 503,
+      durationMs: image.durationMs,
+    });
+    expect(await linkedEvent(slow)).toMatchObject({
+      resourceSuccess: true,
+      resourceCacheHit: false,
+    });
+  });
+  it("reconstructs the selected behavior and vital rather than a default event", async () => {
+    const purchase = behaviorSamplesSchema.parse(
+      await read("behavior/events/samples?eventKind=custom&eventName=purchase"),
+    ).samples[3];
+    const inp = performanceResponseSchema.parse(
+      await read("performance?route=/checkout&metric=INP"),
+    ).detail!.samples[3];
+    expect(await linkedEvent(purchase)).toMatchObject({
+      kind: "custom",
+      title: "purchase",
+      attributes: purchase.attributes,
+    });
+    expect(await linkedEvent(inp)).toMatchObject({
+      kind: "web_vital",
+      metricName: "INP",
+      metricValue: inp.value,
+      pageUrl: inp.pageUrl,
+    });
   });
 });

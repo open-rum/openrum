@@ -10,6 +10,7 @@ export type IntegrationState =
 export const ACCESS_TOKEN_PLACEHOLDER = "<YOUR_ACCESS_TOKEN>";
 
 export function mcpEndpoint(origin: string) {
+  if (import.meta.env.VITE_DEMO_MODE === "true") return "https://openrum.example.com/mcp";
   return `${origin.replace(/\/+$/, "")}/mcp`;
 }
 

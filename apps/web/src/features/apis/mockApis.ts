@@ -25,7 +25,7 @@ type MockEndpoint = {
   routes: string[];
 };
 
-const ENDPOINTS: MockEndpoint[] = [
+export const ENDPOINTS: MockEndpoint[] = [
   {
     method: "GET",
     url: "/api/products",

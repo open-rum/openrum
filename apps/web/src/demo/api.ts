@@ -8,29 +8,26 @@ import {
   mockIssueEvents,
   mockIssueOverview,
 } from "@/features/issues/mockIssues";
-import { mockAPIs, mockAPISamples } from "@/features/apis/mockApis";
+import { mockAPIs } from "@/features/apis/mockApis";
 import { mockPerformance } from "@/features/performance/mockPerformance";
 import { defaultAPIFilters } from "@/lib/api/apis";
 import { defaultPerformanceFilters } from "@/lib/api/performance";
 import { parseIssueFilters } from "@/lib/api/issues";
 import type { MetricsShape } from "@/lib/api/metricsQuery";
 import { TIME_SERIES_MAX_POINTS } from "@/lib/charts/timeSeries";
+import { apiSamples, vitalSample, vitalRoutes } from "./samples";
 import { alerts } from "./alerts";
 import { events, funnel, paths, retention, samples } from "./analytics";
 import { issueSamples, logs, sessions, timeline } from "./activity";
 import { resources } from "./resources";
 import { settings } from "./settings";
-import {
-  project,
-  members,
-  range,
-  browsers,
-  countries,
-  routes,
-  uuid,
-  matches,
-  visitor,
-} from "./storefront";
+import { project, members, range, browsers, countries, routes, matches } from "./storefront";
+
+export function demoIssueParams(id: string) {
+  const { issues } = mockIssues(parseIssueFilters(project.id, new URLSearchParams()), members);
+  const issue = issues.find((row) => row.fingerprint === id) ?? issues[0];
+  return { projectId: project.id, fingerprint: issue.fingerprint };
+}
 
 function read(path: string, q: URLSearchParams): unknown {
   const id = project.id;
@@ -82,11 +79,13 @@ function read(path: string, q: URLSearchParams): unknown {
       return issueSamples(q).find((e) => e.eventId === detail);
     case "performance": {
       const result = mockPerformance(defaultPerformanceFilters(id, q));
-      result.detail?.samples.forEach((s, i) => {
-        s.sessionId = visitor(i, filters.environment).sessionId;
-        if (s.pageUrl) s.pageUrl = s.pageUrl.replace("shop.example.com", "shop.openrum.dev");
-        s.eventId = uuid(10001 + i * 20);
-      });
+      const { detail: page } = result;
+      if (page)
+        page.samples = vitalRoutes.some((r) => r.route === page.route)
+          ? page.samples.map((s, i) =>
+              vitalSample(page.route, page.metric, i, filters.environment, s.timestamp),
+            )
+          : [];
       return result;
     }
     case "apis": {
@@ -100,14 +99,7 @@ function read(path: string, q: URLSearchParams): unknown {
             release: "web@2.14.3,web@2.14.2,web@2.14.1",
           }),
         );
-      const result = mockAPISamples(api, q.get("user") ?? "");
-      result.samples.forEach((s, i) => {
-        s.sessionId = visitor(i, filters.environment).sessionId;
-        if (s.pageUrl) s.pageUrl = s.pageUrl.replace("shop.example.com", "shop.openrum.dev");
-        s.eventId = uuid(20000 + i);
-        s.url = s.url.replace("shop.example.com", "shop.openrum.dev");
-      });
-      return result;
+      return apiSamples(api, q.get("user") ?? "");
     }
     case "resources":
       return resources(q, detail);
@@ -142,7 +134,7 @@ function read(path: string, q: URLSearchParams): unknown {
       return {
         values: values
           .filter((v) => v.toLowerCase().includes(q.get("contains")?.toLowerCase() ?? ""))
-          .map((value, i) => ({ value, count: 752 - i * 91 })),
+          .map((value, i) => ({ value, count: Math.round(752 * 0.84 ** i) })),
       };
     }
     default:

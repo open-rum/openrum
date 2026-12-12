@@ -1,3 +1,4 @@
+import { sessionSample } from "./samples";
 import type { LogEntry, LogPage } from "@/lib/api/logs";
 import type {
   SessionsResponse,
@@ -180,12 +181,75 @@ export function timeline(q: URLSearchParams, sessionId: string): SessionTimeline
       result.events = result.events.filter((e) => q.get("type")!.split(",").includes(e.kind));
     return result;
   }
+  const linked = sessionSample(sessionId);
   const serial = Number(sessionId.slice(-12));
-  const i = Math.max(0, serial % 100 || 0);
-  const end = Math.min(Date.now(), filters.to.getTime() - 1);
+  const i = linked?.i ?? Math.max(0, serial % 100 || 0);
+  const end = linked
+    ? Date.parse(linked.step.timestamp)
+    : Math.min(Date.now(), filters.to.getTime() - 1);
   const environment =
-    sessionId === visitor(i, "staging").sessionId ? "staging" : filters.environment;
+    linked?.client.environment ??
+    (sessionId === visitor(i, "staging").sessionId ? "staging" : filters.environment);
   const session = { ...summary(i, end, environment), sessionId };
+  const steps: Partial<SessionTimelineEvent>[] = [];
+  if (linked) {
+    const { client, step } = linked;
+    Object.assign(session, {
+      userId: client.userId,
+      visitorId: client.visitorId,
+      exitRoute: step.route,
+      errors: 0,
+      apiFailures: 0,
+      slowestApiMs: 0,
+    });
+    // Keep the lead-in short and end on the exact event that opened this session.
+    steps.push(
+      { kind: "page_view", title: "Runner Pro 2 · Acme Shop" },
+      { kind: "navigation", title: "浏览商品", route: step.route },
+      step,
+    );
+    session.pageViews = step.kind === "page_view" ? 2 : 1;
+    session.customEvents = step.kind === "custom" ? 1 : 0;
+    if (step.kind === "api") {
+      session.apiFailures = step.apiFailure || (step.apiStatus ?? 0) >= 400 ? 1 : 0;
+      session.slowestApiMs = step.durationMs ?? 0;
+    }
+    if (step.metricName === "LCP") session.lcp = step.metricValue;
+    if (step.metricName === "INP") session.inp = step.metricValue;
+    if (step.metricName === "CLS") session.cls = step.metricValue;
+  } else {
+    steps.push(...storefrontSteps(i, end, session, issueEvents[0]?.eventId));
+  }
+  session.events = steps.length;
+  const types = q.get("type")?.split(",");
+  const events = steps
+    .map((step, j): SessionTimelineEvent => ({
+      eventId: linked
+        ? sessionId.replace("-b118-", j === 0 ? "-b120-" : "-b121-")
+        : uuid(10000 + i * 20 + j),
+      timestamp: ago((session.durationSeconds / 60) * (1 - j / (steps.length - 1)), end),
+      title: "",
+      kind: "custom",
+      attributes: { sku: "RUN-PRO-2" },
+      route: j < 5 ? session.entryRoute : session.exitRoute,
+      environment: session.environment,
+      release: session.release,
+      ...step,
+    }))
+    .filter((e) => !types || types.includes(e.kind));
+  return {
+    ...window,
+    projectId: project.id,
+    sessionId,
+    session,
+    events,
+    truncated: false,
+    availability: { sampled: false, expiredLogs: false, timelineExact: true, replay: false },
+  };
+}
+
+function storefrontSteps(i: number, end: number, session: SessionSummary, errorEventId?: string) {
+  const environment = session.environment;
   const entry = log(i, end, environment);
   const steps: Partial<SessionTimelineEvent>[] = [
     { kind: "page_view", title: "Runner Pro 2 · Acme Shop" },
@@ -232,7 +296,7 @@ export function timeline(q: URLSearchParams, sessionId: string): SessionTimeline
   });
   if (session.errors)
     steps.push({
-      eventId: issueEvents[0]?.eventId,
+      eventId: errorEventId,
       kind: "error",
       title: "Cannot read properties of undefined (reading 'discountAmount')",
       errorType: "TypeError",
@@ -243,28 +307,5 @@ export function timeline(q: URLSearchParams, sessionId: string): SessionTimeline
       kind: "custom",
       title: ["begin_checkout", "apply_coupon", "add_payment_info"][j],
     });
-  session.events = steps.length;
-  const types = q.get("type")?.split(",");
-  const events = steps
-    .map((step, j): SessionTimelineEvent => ({
-      eventId: uuid(10000 + i * 20 + j),
-      timestamp: ago((session.durationSeconds / 60) * (1 - j / (steps.length - 1)), end),
-      title: "",
-      kind: "custom",
-      attributes: { sku: "RUN-PRO-2" },
-      route: j < 5 ? session.entryRoute : session.exitRoute,
-      environment: session.environment,
-      release: session.release,
-      ...step,
-    }))
-    .filter((e) => !types || types.includes(e.kind));
-  return {
-    ...window,
-    projectId: project.id,
-    sessionId,
-    session,
-    events,
-    truncated: false,
-    availability: { sampled: false, expiredLogs: false, timelineExact: true, replay: false },
-  };
+  return steps;
 }

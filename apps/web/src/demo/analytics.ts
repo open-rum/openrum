@@ -6,8 +6,9 @@ import type {
   PathResult,
   RetentionResult,
 } from "@/lib/api/analytics";
-import { ago, range, browsers, countries, visitor, uuid, routes, matches } from "./storefront";
+import { ago, range, browsers, countries, visitor, routes, matches } from "./storefront";
 
+import { behaviorSample, catalog } from "./samples";
 const dimensions: Record<string, string[]> = {
   country: countries,
   browser: browsers,
@@ -15,17 +16,6 @@ const dimensions: Record<string, string[]> = {
   source: ["google", "direct", "instagram", "newsletter"],
   "property:category": ["running", "outdoor", "training"],
 };
-const catalog = [
-  "page_view",
-  "click",
-  "navigation",
-  "view_item",
-  "add_to_cart",
-  "begin_checkout",
-  "purchase",
-  "apply_coupon",
-  "search",
-];
 function split(dimension: string) {
   return dimensions[dimension] ?? dimensions.country;
 }
@@ -122,18 +112,14 @@ export function samples(q: URLSearchParams) {
     window,
     limit: 12,
     samples: Array.from({ length: 12 }, (_, i): BehaviorSample => {
-      const v = visitor(i, filters.environment);
-      return {
-        ...v,
-        device: v.deviceType,
-        eventId: uuid(400 + i),
-        timestamp: ago(i + 0.5, filters.to.getTime()),
-        kind: q.get("eventKind") || "custom",
-        name: q.get("eventName") || "purchase",
-        route: "/checkout",
-        attributes: { category: "running", sku: "RUN-PRO-2" },
-        breadcrumbs: ["/", "/cart", "/checkout"],
-      };
+      const name =
+        q.get("eventName") || (q.get("eventKind") !== "custom" && q.get("eventKind")) || "purchase";
+      return behaviorSample(
+        catalog.includes(name) ? name : "purchase",
+        i,
+        filters.environment,
+        ago(i + 0.5, filters.to.getTime()),
+      );
     }),
   };
 }

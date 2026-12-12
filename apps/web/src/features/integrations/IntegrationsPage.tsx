@@ -273,7 +273,7 @@ function MCPCard({ className }: { className?: string }) {
         </TabsContent>
       </Tabs>
       <p className="text-sm text-base-content/70">
-        {tr(
+        {import.meta.env.VITE_DEMO_MODE === "true" ? "示例地址不可用，请勿在演示中输入真实令牌。" : tr(
           "请将 <YOUR_ACCESS_TOKEN> 替换为个人访问令牌。令牌仅具备只读权限，且不会超过您在组织中的角色。",
         )}
       </p>

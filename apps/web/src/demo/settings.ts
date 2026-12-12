@@ -75,10 +75,15 @@ export function settings(path: string, q: URLSearchParams): unknown {
         artifactName: `/assets/${file}-8f2a9c.js.map`,
         sizeBytes: 854921 + i * 201267,
         status: "ready",
+        updatedAt: createdAt,
         createdAt,
       })),
     };
   switch (path) {
+    case "auth/methods":
+      return { local: true, providers: [] };
+    case "admin/emergency-cleanup/jobs/latest":
+      return { job: null };
     case "auth/me":
       return user;
     case "setup/status":

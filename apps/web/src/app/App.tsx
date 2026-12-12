@@ -317,7 +317,11 @@ export function App() {
   });
 
   const shell = (
-    <DevDataDialogContext.Provider value={import.meta.env.DEV ? openDevData : undefined}>
+    <DevDataDialogContext.Provider
+      value={
+        import.meta.env.DEV && import.meta.env.VITE_DEMO_MODE !== "true" ? openDevData : undefined
+      }
+    >
       <AnalysisContextProvider value={analysisContext}>
         <AppShell
           contentKey={routeProjectId}

@@ -13,7 +13,7 @@ COPY packages/ui packages/ui
 COPY docs docs
 COPY scripts/docs scripts/docs
 
-RUN corepack enable && pnpm --filter @openrum/site... --filter @openrum/web... install --frozen-lockfile --no-runtime
+RUN corepack enable && pnpm --filter @openrum/site... --filter @openrum/web... --filter @openrum/browser... install --frozen-lockfile --no-runtime
 
 ARG RAILWAY_GIT_COMMIT_SHA
 RUN PUBLIC_COMMIT_SHA="${RAILWAY_GIT_COMMIT_SHA:-local}" pnpm run site:build
