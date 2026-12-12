@@ -1,11 +1,14 @@
 export default {
+  商城可用性探针: "Store availability checks",
+  办公室出口网段: "Office network",
+  评估布局观察器告警的影响: "Measure the impact of ResizeObserver warnings",
   模拟数据: "Mock data",
   切换模拟数据并重新加载控制台: "Toggle mock data and reload the Console",
   "无法保存模拟数据设置，请允许浏览器使用本地存储":
     "Could not save the mock data setting. Allow local storage in your browser.",
   演示: "Demo",
-  "只读体验 · 告警修改仅在当前页面有效":
-    "Read-only demo · Alert changes last only until you reload this page.",
+  "新建项目、告警和入站过滤的修改仅在刷新前有效":
+    "New projects and changes to alerts and inbound filters last until you reload this page.",
   自托管指南: "Self-hosting guide",
   "隐藏说明（方便截图）": "Hide banner for screenshots",
   "示例地址不可用，请勿在演示中输入真实令牌。":

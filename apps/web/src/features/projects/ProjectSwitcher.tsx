@@ -3,6 +3,7 @@ import { CaretUpDown } from "@phosphor-icons/react";
 import { lazy, Suspense, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { Building2Icon, CheckIcon, PlusIcon, Rows3Icon, UserPlusIcon } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
@@ -20,6 +21,31 @@ const InviteDialog = lazy(() =>
     default: module.InviteDialog,
   })),
 );
+
+const organizationRoles: Record<Organization["role"], string> = {
+  owner: tr("所有者"),
+  admin: tr("管理员"),
+  member: tr("普通成员"),
+  viewer: tr("查看者"),
+};
+
+function OrganizationIdentity({
+  organization,
+  secondary = false,
+}: {
+  organization: Organization;
+  secondary?: boolean;
+}) {
+  const Name = secondary ? "small" : "strong";
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <Name className="min-w-0 truncate">{organization.name}</Name>
+      <Badge variant="secondary" className="h-4 shrink-0 px-1 text-[10px]">
+        {organizationRoles[organization.role]}
+      </Badge>
+    </span>
+  );
+}
 
 export function ProjectSwitcher({
   organization,
@@ -58,7 +84,6 @@ export function ProjectSwitcher({
   const canCreateProject =
     organization && !organization.system && canManageProjects(organization.role);
   const loading = organizationsLoading || projectsLoading;
-  const organizationName = organization?.name ?? (loading ? tr("正在加载组织…") : tr("选择组织"));
 
   return (
     <>
@@ -74,11 +99,16 @@ export function ProjectSwitcher({
                 ? tr("切换组织和项目，当前组织 {0}", organization.name)
                 : tr("切换组织和项目")
             }
+            aria-description={organization ? organizationRoles[organization.role] : undefined}
             title={organization?.name}
           >
             <span className="brand__identity">
-              <strong>{project?.name ?? organizationName}</strong>
-              {project && organization ? <small>{organization.name}</small> : null}
+              {project ? <strong>{project.name}</strong> : null}
+              {organization ? (
+                <OrganizationIdentity organization={organization} secondary={Boolean(project)} />
+              ) : !project ? (
+                <strong>{loading ? tr("正在加载组织…") : tr("选择组织")}</strong>
+              ) : null}
             </span>
             <CaretUpDown className="brand__switcher-icon" aria-hidden="true" />
           </button>
@@ -98,9 +128,11 @@ export function ProjectSwitcher({
           <div className="project-hover-card__heading">
             <span>
               <small>{tr("当前组织")}</small>
-              <strong>
-                {organization?.name ?? (loading ? tr("正在加载…") : tr("未选择组织"))}
-              </strong>
+              {organization ? (
+                <OrganizationIdentity organization={organization} />
+              ) : (
+                <strong>{loading ? tr("正在加载…") : tr("未选择组织")}</strong>
+              )}
             </span>
             {organization && !projectsError ? (
               <small role={projectsLoading ? "status" : undefined}>
@@ -141,7 +173,7 @@ export function ProjectSwitcher({
               >
                 <Building2Icon data-icon="inline-start" />
                 <span>
-                  <strong>{item.name}</strong>
+                  <OrganizationIdentity organization={item} />
                   {item.system ? <small>{tr("系统组织")}</small> : null}
                 </span>
                 {item.id === organization?.id ? <CheckIcon data-icon="inline-end" /> : null}

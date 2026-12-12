@@ -103,6 +103,7 @@ func Start(
 	inboundFilters := consumerservice.NewCachedFilterSettingsProvider(
 		metadata.NewProjectFilterRepository(metadataDatabase), 30*time.Second,
 	)
+	filterStats := consumerservice.NewFilterStats(ctx, writer, retentionPolicies, logger)
 	processingRules := consumerservice.NewCachedProcessingSettingsProvider(
 		metadata.NewProjectProcessingRepository(metadataDatabase), 30*time.Second,
 	)
@@ -119,6 +120,7 @@ func Start(
 			consumerservice.WithMetrics(metrics), consumerservice.WithUsageRecorder(writer),
 			consumerservice.WithRetentionPolicies(retentionPolicies),
 			consumerservice.WithInboundFilters(inboundFilters),
+			consumerservice.WithFilterStats(filterStats),
 			consumerservice.WithProcessingRules(processingRules),
 			consumerservice.WithAPICapture(apiCapture),
 			consumerservice.WithMessageBatching(configuration.ConsumerWorkerBatchRows, configuration.ConsumerWorkerLinger))
@@ -139,6 +141,7 @@ func Start(
 			closeErrors = append(closeErrors, consumer.Close())
 		}
 		workers.Wait()
+		filterStats.Close()
 		closeErrors = append(closeErrors, deadLetters.Close(), writer.Close(), closeOwned())
 		return errors.Join(closeErrors...)
 	}, nil

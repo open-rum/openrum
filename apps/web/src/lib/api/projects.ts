@@ -133,7 +133,7 @@ export function createProject(
     description?: string;
     sdkPlatform: SDKPlatform;
     allowedOrigins: string[];
-    retentionDays: number;
+    resourceSampleRate: number;
     eventSampleRate: number;
     apiSampleRate: number;
     errorSampleRate: number;
@@ -150,7 +150,7 @@ export function createProject(
   );
 }
 
-// Every field the PATCH endpoint accepts. Callers send only what changed, so
+// Fields the Console can edit from project settings. Callers send only what changed, so
 // the server keeps the rest untouched via COALESCE.
 export type ProjectUpdate = {
   name?: string;
@@ -159,7 +159,6 @@ export type ProjectUpdate = {
   allowedOrigins?: string[];
   environment?: string;
   environments?: string[];
-  retentionDays?: number;
   eventSampleRate?: number;
   apiSampleRate?: number;
   errorSampleRate?: number;

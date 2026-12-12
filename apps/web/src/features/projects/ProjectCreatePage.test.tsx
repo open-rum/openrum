@@ -8,7 +8,7 @@ import {
   Outlet,
   RouterProvider,
 } from "@tanstack/react-router";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createProject, listOrganizations } from "@/lib/api/projects";
@@ -92,7 +92,7 @@ describe("project creation", () => {
       name: "商城",
       sdkPlatform: "javascript",
       allowedOrigins: ["https://example.com"],
-      retentionDays: 14,
+      resourceSampleRate: 0.1,
       eventSampleRate: 1,
       apiSampleRate: 0.2,
       errorSampleRate: 1,
@@ -113,12 +113,37 @@ describe("project creation", () => {
       name: "本地示例",
       sdkPlatform: "javascript",
       allowedOrigins: ["http://localhost:4173"],
-      retentionDays: 14,
+      resourceSampleRate: 0.1,
       eventSampleRate: 1,
       apiSampleRate: 0.2,
       errorSampleRate: 1,
     });
     await screen.findByRole("heading", { name: "SDK 接入" });
+  });
+
+  it("warns above the effective resource threshold and submits the configured rate without retention", async () => {
+    vi.mocked(createProject).mockResolvedValue({ id: "created" } as Awaited<
+      ReturnType<typeof createProject>
+    >);
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText("测试组织");
+    await user.type(screen.getByRole("textbox", { name: "项目名称" }), "商城");
+    await user.click(screen.getByText("采样设置 · 可选"));
+    const resource = screen.getByRole("slider", { name: "静态资源采样率" });
+    fireEvent.change(resource, { target: { value: "20" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.change(resource, { target: { value: "25" } });
+    expect(screen.getByRole("alert").textContent).toContain("ClickHouse");
+    fireEvent.change(screen.getByRole("slider", { name: "事件采样率" }), {
+      target: { value: "10" },
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "创建并接入" }));
+    await screen.findByRole("heading", { name: "SDK 接入" });
+    const input = vi.mocked(createProject).mock.calls[0][1];
+    expect(input).toMatchObject({ resourceSampleRate: 0.25, eventSampleRate: 0.1 });
+    expect(input).not.toHaveProperty("retentionDays");
   });
 
   it("lets a member select another organization they can manage", async () => {

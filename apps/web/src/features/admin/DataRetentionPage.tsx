@@ -204,9 +204,7 @@ export function DataRetentionPage() {
               <CardHeader className="border-b">
                 <CardTitle>{tr("Project 策略与历史数据")}</CardTitle>
                 <CardDescription>
-                  {tr(
-                    "原始事件保留期来自 Project 设置；聚合与 Source Map 默认继承 Instance 策略。",
-                  )}
+                  {tr("新项目采用创建时的实例默认保留期。已有项目的原始事件保留期保持不变。")}
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-5 pt-5">

@@ -105,7 +105,8 @@ export function startRemoteConfig(
         ? { resourceSampleRate: config.resourceSampleRate }
         : {}),
     });
-    target.updateFilters(config.filters);
+    // A failed refresh must not leave an old drop rule active indefinitely.
+    target.updateFilters(Date.parse(config.expiresAt) > timestamp ? config.filters : undefined);
     target.updateCapture(config.apiCapture);
     target.updateErrorLimits(config, config.eventFields);
   };

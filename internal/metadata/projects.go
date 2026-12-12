@@ -16,18 +16,19 @@ type ProjectAccess struct {
 }
 
 type CreateProjectInput struct {
-	OrganizationID  uuid.UUID
-	Name            string
-	Description     string
-	Slug            string
-	SDKPlatform     SDKPlatform
-	AllowedOrigins  []string
-	Environment     string
-	Environments    []string
-	RetentionDays   int16
-	EventSampleRate float64
-	APISampleRate   float64
-	ErrorSampleRate float64
+	OrganizationID     uuid.UUID
+	Name               string
+	Description        string
+	Slug               string
+	SDKPlatform        SDKPlatform
+	AllowedOrigins     []string
+	Environment        string
+	Environments       []string
+	RetentionDays      int16
+	EventSampleRate    float64
+	APISampleRate      float64
+	ErrorSampleRate    float64
+	ResourceSampleRate *float64
 }
 
 type UpdateProjectInput struct {
@@ -230,13 +231,13 @@ func insertProject(ctx context.Context, transaction *sql.Tx, actorID uuid.UUID, 
 	err := transaction.QueryRowContext(ctx,
 		`INSERT INTO projects
 		 (id, organization_id, name, slug, sdk_platform, allowed_origins, environment, retention_days, event_sample_rate, api_sample_rate,
-		  error_sample_rate, description)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+		  error_sample_rate, description, resource_sample_rate)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,COALESCE($13,0.1))
 		 RETURNING name, slug, sdk_platform, to_json(allowed_origins), environment, retention_days, event_sample_rate, api_sample_rate,
 		           error_sample_rate, resource_sample_rate, ingest_rate_limit, error_dedupe_window_ms, max_errors_per_minute, over_limit_behavior,
 		           revenue_currency, status, created_at, updated_at, description`,
 		project.ID, input.OrganizationID, input.Name, input.Slug, input.SDKPlatform, allowedOrigins, input.Environment,
-		input.RetentionDays, input.EventSampleRate, input.APISampleRate, input.ErrorSampleRate, input.Description,
+		input.RetentionDays, input.EventSampleRate, input.APISampleRate, input.ErrorSampleRate, input.Description, input.ResourceSampleRate,
 	).Scan(&project.Name, &project.Slug, &project.SDKPlatform, &allowedOriginsJSON, &project.Environment, &project.RetentionDays,
 		&project.EventSampleRate, &project.APISampleRate, &project.ErrorSampleRate, &project.ResourceSampleRate,
 		&project.IngestRateLimit, &project.ErrorDedupeWindowMs, &project.MaxErrorsPerMinute, &project.OverLimitBehavior,

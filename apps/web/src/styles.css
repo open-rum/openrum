@@ -2454,7 +2454,7 @@ body {
   }
   .sidebar__brand-row > .sidebar__workspace-switcher {
     flex: none;
-    width: clamp(60px, 25vw, 130px);
+    width: clamp(128px, 31vw, 160px);
     height: 42px;
     gap: 4px;
     padding-inline: 6px;

@@ -161,10 +161,10 @@ function isLocalPage(pageURL: string | undefined): boolean {
   // Bracketed IPv6 keeps its brackets in URL.hostname.
   const address = hostname.replace(/^\[|\]$/g, "");
   if (address === "::1") return true;
-  if (/^127\./.test(address)) return true;
+  if (/^127\.\d+\.\d+\.\d+$/.test(address)) return true;
   // Link-local, which a machine assigns itself when no network hands it one.
-  if (/^169\.254\./.test(address)) return true;
-  return /^fe80:/i.test(address);
+  if (/^169\.254\.\d+\.\d+$/.test(address)) return true;
+  return /^fe[89ab][0-9a-f]:/i.test(address);
 }
 
 /**

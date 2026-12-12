@@ -17,6 +17,8 @@ import {
   useOrganizationSelector,
 } from "@/lib/projects/currentOrganization";
 import { recordProductEvent } from "@/lib/telemetry/productEvents";
+import { ResourceSamplingNotice } from "@/features/usage/ResourceSamplingNotice";
+import { DEFAULT_RESOURCE_SAMPLE_RATE } from "@/lib/api/resources";
 import { SliderField } from "@/components/ui/slider-field";
 import { ProjectPlatformSelector } from "./ProjectPlatformSelector";
 import { validateProjectOrigins } from "./projectOrigins";
@@ -29,6 +31,8 @@ export function ProjectCreatePage() {
   const currentOrganization = useCurrentOrganization();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const [eventRate, setEventRate] = useState(1);
+  const [resourceRate, setResourceRate] = useState(DEFAULT_RESOURCE_SAMPLE_RATE);
   const [originsValue, setOriginsValue] = useState(DEFAULT_ALLOWED_ORIGINS);
   const [showOriginIssues, setShowOriginIssues] = useState(false);
   const originsRef = useRef<HTMLTextAreaElement>(null);
@@ -186,8 +190,8 @@ export function ProjectCreatePage() {
                 description: String(form.get("description") ?? "").trim() || undefined,
                 sdkPlatform,
                 allowedOrigins: originValidation.origins,
-                retentionDays: Number(form.get("retentionDays") ?? 14),
-                eventSampleRate: Number(form.get("eventSampleRate") ?? 1),
+                eventSampleRate: eventRate,
+                resourceSampleRate: resourceRate,
                 apiSampleRate: Number(form.get("apiSampleRate") ?? 0.2),
                 errorSampleRate: Number(form.get("errorSampleRate") ?? 1),
               });
@@ -267,23 +271,15 @@ export function ProjectCreatePage() {
               </div>
               <details className="collapse collapse-arrow mt-5 border border-base-300">
                 <summary className="collapse-title text-sm font-medium">
-                  {tr("采样与保留设置 · 可选")}
+                  {tr("采样设置 · 可选")}
                 </summary>
                 <div className="collapse-content">
                   <p className="text-sm text-base-content/70">
                     {tr(
-                      "默认保留 14 天；事件与错误采样 100%，API 采样 20%。创建后可在数据管理中调整。",
+                      "默认事件与错误采样 100%，API 采样 20%，静态资源采样 10%（失败资源按错误采样率 100% 上报）。创建后可在数据管理中调整。",
                     )}
                   </p>
                   <div className="mt-5 grid gap-5 sm:grid-cols-2">
-                    <SliderField
-                      name="retentionDays"
-                      label={tr("原始数据保留天数")}
-                      min={1}
-                      max={90}
-                      defaultValue={14}
-                      format={(value) => tr("{0} 天", value)}
-                    />
                     <SliderField
                       name="eventSampleRate"
                       label={tr("事件采样率")}
@@ -292,6 +288,7 @@ export function ProjectCreatePage() {
                       scale={100}
                       step={10}
                       defaultValue={1}
+                      onValueChange={setEventRate}
                       format={(value) => `${Math.round(value * 100)}%`}
                     />
                     <SliderField
@@ -315,7 +312,19 @@ export function ProjectCreatePage() {
                       defaultValue={1}
                       format={(value) => `${Math.round(value * 100)}%`}
                     />
+                    <SliderField
+                      name="resourceSampleRate"
+                      label={tr("静态资源采样率")}
+                      min={0}
+                      max={1}
+                      scale={100}
+                      step={5}
+                      defaultValue={DEFAULT_RESOURCE_SAMPLE_RATE}
+                      onValueChange={setResourceRate}
+                      format={(value) => `${Math.round(value * 100)}%`}
+                    />
                   </div>
+                  <ResourceSamplingNotice resourceRate={resourceRate} eventRate={eventRate} />
                 </div>
               </details>
             </fieldset>

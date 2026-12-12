@@ -7,7 +7,6 @@ import { Prohibit, Trash } from "@phosphor-icons/react";
 import { AsyncError, AsyncLoading } from "@/components/ui/AsyncState";
 import { Button } from "@/components/ui/button";
 import { HoldButton } from "@/components/ui/hold-button";
-import { SliderField } from "@/components/ui/slider-field";
 import {
   canManageProjects,
   deleteProject,
@@ -31,7 +30,7 @@ export function ProjectSettingsRoute() {
     <SettingsShell
       titleId="project-settings-title"
       title={tr("项目设置")}
-      description={tr("这些设置决定哪些站点可以上报、事件归属哪个环境，以及原始数据保留多久。")}
+      description={tr("管理项目基本信息和允许上报的站点，查看原始数据保留期。")}
     >
       {query.isLoading ? (
         <AsyncLoading label={tr("正在加载项目设置…")} />
@@ -97,7 +96,6 @@ function GeneralForm({ project, canManage }: { project: Project; canManage: bool
           description: String(form.get("description") ?? "").trim(),
           sdkPlatform,
           allowedOrigins: parseOrigins(String(form.get("allowedOrigins") ?? "")),
-          retentionDays: Number(form.get("retentionDays") ?? project.retentionDays),
           revenueCurrency: String(form.get("revenueCurrency") ?? ""),
         });
       }}
@@ -149,6 +147,13 @@ function GeneralForm({ project, canManage }: { project: Project; canManage: bool
             ))}
           </select>
         </Field>
+        <dl className="text-sm">
+          <dt className="font-medium">{tr("原始数据保留天数")}</dt>
+          <dd className="mt-2 font-medium tabular-nums">{tr("{0} 天", project.retentionDays)}</dd>
+          <dd className="mt-1 text-xs text-base-content/70">
+            {tr("由实例管理员在「数据保留期」中统一配置。")}
+          </dd>
+        </dl>
       </div>
       <div className="mt-5">
         <Field
@@ -161,18 +166,6 @@ function GeneralForm({ project, canManage }: { project: Project; canManage: bool
             defaultValue={project.allowedOrigins.join("\n")}
           />
         </Field>
-      </div>
-      <div className="mt-5">
-        <SliderField
-          name="retentionDays"
-          label={tr("原始数据保留天数")}
-          hint={tr("受实例级保留策略约束，以更短的上限为准。")}
-          min={1}
-          max={90}
-          defaultValue={project.retentionDays}
-          format={(value) => tr("{0} 天", value)}
-          disabled={disabled}
-        />
       </div>
       <details className="collapse collapse-arrow mt-5 border border-base-300">
         <summary className="collapse-title text-sm font-medium">

@@ -108,7 +108,7 @@ func applyInboundFilters(
 	compiled *filter.Compiled,
 	metrics *Metrics,
 ) []event.CanonicalEvent {
-	kept, _ := partitionInboundFilters(events, compiled, metrics)
+	kept, _ := partitionInboundFilters(events, compiled, metrics, event.EnvelopeSource{}, nil)
 	return kept
 }
 
@@ -116,20 +116,29 @@ func partitionInboundFilters(
 	events []event.CanonicalEvent,
 	compiled *filter.Compiled,
 	metrics *Metrics,
+	source event.EnvelopeSource,
+	hits *filterHits,
 ) (kept []event.CanonicalEvent, dropped []event.CanonicalEvent) {
 	if !compiled.Active() {
 		return events, nil
 	}
+	shared := compiled.MatchSource(source)
+	dropSource := filter.Drops(shared)
 	kept = make([]event.CanonicalEvent, 0, len(events))
 	for _, candidate := range events {
-		matches := compiled.Evaluate(candidate)
-		drop := filter.Drops(matches)
-		for _, match := range matches {
-			if metrics != nil {
-				metrics.observeFiltered(match.Reason, string(match.Mode))
+		// Keep envelope matches immutable without allocating a merged slice per event.
+		local := compiled.Evaluate(candidate)
+		if hits != nil {
+			hits.observe(shared, local)
+		}
+		if metrics != nil {
+			for _, matches := range [2][]filter.Match{shared, local} {
+				for _, match := range matches {
+					metrics.observeFiltered(match.Reason, string(match.Mode))
+				}
 			}
 		}
-		if drop {
+		if dropSource || filter.Drops(local) {
 			dropped = append(dropped, candidate)
 		} else {
 			kept = append(kept, candidate)

@@ -1,9 +1,13 @@
+import { tr } from "@/i18n";
+import type { InboundFilters, FilterStats } from "@/lib/api/filters";
 import type { AccessToken } from "@/lib/api/accessTokens";
 import type { AdminOverview, EmailStatus, ObjectStorageStatus } from "@/lib/api/admin";
+import type { Project, createProject } from "@/lib/api/projects";
+import { DEFAULT_RESOURCE_SAMPLE_RATE } from "@/lib/api/resources";
 import type { UsageResponse } from "@/lib/api/usage";
 import type { Release } from "@/lib/api/releases";
 import { openrum } from "../../../../versions.json";
-import { ago, organization, project, members, user, uuid, range } from "./storefront";
+import { ago, organization, project as storefront, members, user, uuid, range } from "./storefront";
 
 export function usage(q: URLSearchParams): UsageResponse {
   const { window, intervalSeconds, buckets } = range(q);
@@ -39,7 +43,89 @@ export function usage(q: URLSearchParams): UsageResponse {
   };
 }
 
-export function settings(path: string, q: URLSearchParams): unknown {
+// Edits last for this Playground document. Historical counts stay attached
+// to the original IDs even when the current filter mode changes.
+let inboundFilters: InboundFilters = {
+  builtin: { bot: "enforced", extension: "dry_run", localhost: "off", legacy_browsers: "dry_run" },
+  rules: [
+    {
+      id: "probe",
+      kind: "user_agent",
+      pattern: "*AcmeMonitor/*",
+      mode: "enforced",
+      note: tr("商城可用性探针"),
+    },
+    {
+      id: "office",
+      kind: "ip",
+      pattern: "192.0.2.0/24",
+      mode: "dry_run",
+      note: tr("办公室出口网段"),
+    },
+    {
+      id: "resize",
+      kind: "error_message",
+      pattern: "*ResizeObserver loop*",
+      mode: "dry_run",
+      note: tr("评估布局观察器告警的影响"),
+    },
+  ],
+};
+
+export function saveDemoFilters(input: InboundFilters) {
+  inboundFilters = input;
+  return inboundFilters;
+}
+
+function filterStats(week: boolean): FilterStats {
+  const counts = (enforced: number, dry_run: number) => ({ enforced, dry_run });
+  return {
+    totals: week ? counts(14812, 2963) : counts(2186, 433),
+    builtin: {
+      bot: week ? counts(12972, 0) : counts(1907, 0),
+      extension: week ? counts(0, 1268) : counts(0, 198),
+      localhost: counts(0, 0),
+      legacy_browsers: week ? counts(0, 652) : counts(0, 86),
+    },
+    rules: {
+      probe: week ? counts(1840, 0) : counts(279, 0),
+      office: week ? counts(0, 741) : counts(0, 111),
+      resize: week ? counts(0, 302) : counts(0, 38),
+    },
+  };
+}
+
+const projects = [storefront];
+
+export function createDemoProject(input: Parameters<typeof createProject>[1]) {
+  const index = 1000 + projects.length;
+  const created: Project = {
+    ...storefront,
+    id: uuid(index),
+    slug: `demo-${index}`,
+    name: input.name,
+    description: input.description,
+    sdkPlatform: input.sdkPlatform,
+    allowedOrigins: input.allowedOrigins,
+    environments: ["development", "test", "staging", "production"],
+    revenueCurrency: "",
+    eventSampleRate: input.eventSampleRate ?? 1,
+    apiSampleRate: input.apiSampleRate ?? 0.2,
+    errorSampleRate: input.errorSampleRate ?? 1,
+    resourceSampleRate: input.resourceSampleRate ?? DEFAULT_RESOURCE_SAMPLE_RATE,
+    createdAt: ago(0),
+    updatedAt: ago(0),
+  };
+  projects.push(created);
+  return { ...created, dsn: demoDSN(created) };
+}
+
+function demoDSN(project: Project) {
+  return `https://demo@ingest.acme.example/${project === storefront ? "2" : project.id}`;
+}
+
+export function settings(path: string, q: URLSearchParams, projectId?: string): unknown {
+  const project = projects.find((item) => item.id === projectId) ?? storefront;
   const createdAt = ago(27000),
     lastUsedAt = ago(3);
   const pressure = {
@@ -100,7 +186,7 @@ export function settings(path: string, q: URLSearchParams): unknown {
     case "organizations":
       return { organizations: [organization] };
     case "projects":
-      return { projects: [project] };
+      return { projects };
     case "members":
       return { members };
     case "join-requests":
@@ -117,6 +203,7 @@ export function settings(path: string, q: URLSearchParams): unknown {
         })),
       };
     case "connection-status":
+      if (project !== storefront) return { keyConfigured: true, sdkConnected: false };
       return {
         keyConfigured: true,
         sdkConnected: true,
@@ -150,13 +237,13 @@ export function settings(path: string, q: URLSearchParams): unknown {
           {
             id: uuid(63),
             projectId: project.id,
-            name: "Storefront",
+            name: project === storefront ? "Storefront" : "Default",
             prefix: "demo",
             isDefault: true,
             createdAt,
             lastUsedAt,
             revokedAt: null,
-            dsn: "https://demo@ingest.acme.example/2",
+            dsn: demoDSN(project),
           },
         ],
       };
@@ -181,7 +268,9 @@ export function settings(path: string, q: URLSearchParams): unknown {
     case "usage":
       return usage(q);
     case "filters":
-      return { builtin: {}, rules: [] };
+      return inboundFilters;
+    case "filters/stats":
+      return filterStats(q.get("window") === "7d");
     case "scrub-rules":
       return { sensitiveKeys: ["password", "token", "authorization"], patterns: [] };
     case "url-rules":
@@ -228,8 +317,8 @@ export function settings(path: string, q: URLSearchParams): unknown {
             ...organization,
             isDefault: true,
             memberCount: members.length,
-            projectCount: 1,
-            projects: [project],
+            projectCount: projects.length,
+            projects,
           },
         ],
       };

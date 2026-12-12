@@ -265,10 +265,10 @@ func RegisterRoutes(
 		logger,
 	)
 	systemVersionHandler := handlers.NewSystemVersionHandler(instanceMemberRepository, versionChecker)
-	projectHandler := handlers.NewProjectHandler(organizationRepository, projectRepository, configuration.PublicIngestEnvelopeURL(), logger)
+	projectHandler := handlers.NewProjectHandler(organizationRepository, projectRepository, projectConfigRepository, configuration.SystemSettings, configuration.PublicIngestEnvelopeURL(), logger)
 	projectKeyHandler := handlers.NewProjectKeyHandler(projectKeyRepository, configuration.PublicIngestEnvelopeURL(), logger)
 	projectFilterHandler := handlers.NewProjectFilterHandler(projectRepository,
-		metadata.NewProjectFilterRepository(database), logger)
+		metadata.NewProjectFilterRepository(database), query.NewFilterStatsRepository(clickHouse), logger)
 	projectCaptureHandler := handlers.NewProjectCaptureHandler(projectRepository,
 		metadata.NewProjectCaptureRepository(database), logger)
 	projectProcessingHandler := handlers.NewProjectProcessingHandler(projectRepository,
@@ -476,6 +476,7 @@ func RegisterRoutes(
 	router.Handle("GET /api/v1/projects/{projectId}/data-purge", requireSession(http.HandlerFunc(projectHandler.GetDataPurge)))
 	router.Handle("POST /api/v1/projects/{projectId}/data-purge", requireSession(requireCSRF(http.HandlerFunc(projectHandler.CreateDataPurge))))
 	router.Handle("GET /api/v1/projects/{projectId}/filters", requireSession(http.HandlerFunc(projectFilterHandler.Get)))
+	router.Handle("GET /api/v1/projects/{projectId}/filters/stats", requireSession(http.HandlerFunc(projectFilterHandler.Stats)))
 	router.Handle("PUT /api/v1/projects/{projectId}/filters", requireSession(requireCSRF(http.HandlerFunc(projectFilterHandler.Put))))
 	router.Handle("GET /api/v1/projects/{projectId}/api-capture", requireSession(http.HandlerFunc(projectCaptureHandler.Get)))
 	router.Handle("PUT /api/v1/projects/{projectId}/api-capture", requireSession(requireCSRF(http.HandlerFunc(projectCaptureHandler.Put))))

@@ -276,6 +276,10 @@ export default {
   状态: "Status",
   所属组织: "Organizations",
   创建时间: "Created",
+  所有者: "Owner",
+  管理员: "Admin",
+  普通成员: "Member",
+  查看者: "Viewer",
   成员: "Members",
   项目: "Projects",
   "该组织暂无项目。": "No projects in this organization.",
@@ -934,9 +938,10 @@ export default {
     "One per line. Include scheme and port if applicable. Omit paths and trailing slashes.",
   "第 {0} 行：": "Line {0}: ",
   "改为 ": "Change to ",
-  "采样与保留设置 · 可选": "Sampling and retention · Optional",
-  "默认保留 14 天；事件与错误采样 100%，API 采样 20%。创建后可在数据管理中调整。":
-    "Defaults: 14 days, 100% event and error sampling, 20% API sampling. Adjust later in Data management.",
+  "采样设置 · 可选": "Sampling · Optional",
+  静态资源采样率: "Static resource sampling rate",
+  "默认事件与错误采样 100%，API 采样 20%，静态资源采样 10%（失败资源按错误采样率 100% 上报）。创建后可在数据管理中调整。":
+    "By default, events and errors are sampled at 100%, API requests at 20%, and static resources at 10%. Failed resources use the 100% error sampling rate. Adjust these rates later in Data management.",
   原始数据保留天数: "Raw data retention (days)",
   事件采样率: "Event sampling rate",
   "API 采样率": "API sampling rate",
@@ -1035,8 +1040,6 @@ export default {
   页面地址: "Page URL",
   版本号: "Release version",
   机器人流量: "Bot traffic",
-  "User-Agent 自称爬虫或无头浏览器。多数爬虫不执行 JavaScript 因而从不上报，实际会命中的主要是 Googlebot 和 Playwright、Puppeteer 这类自动化。":
-    "User-Agent identifies a crawler or headless browser. Most crawlers never execute JavaScript. Matches mainly include Googlebot and automation such as Playwright and Puppeteer.",
   浏览器扩展错误: "Browser extension errors",
   "堆栈指向扩展代码，说明抛错的不是你的页面。": "Stack points to extension code outside your page.",
   本机页面: "Local pages",

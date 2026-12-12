@@ -305,3 +305,45 @@ func TestNormalizeResourceEvents(t *testing.T) {
 		t.Fatalf("image = %+v", image)
 	}
 }
+
+func TestAutomationTokensAndOrdinaryWebViews(t *testing.T) {
+	check := func(ua string, want bool) {
+		t.Helper()
+		items, _, err := event.NormalizeQueuedEnvelope(queuedPayloadWithUserAgent(t, fixtureEnvelope(t), "1.0", ua))
+		if err != nil || len(items) == 0 || slices.Contains(items[0].IngestFlags, "bot") != want {
+			t.Errorf("bot want %v for %q: %v", want, ua, err)
+		}
+	}
+	for _, product := range strings.Fields("GPTBot OAI-SearchBot ChatGPT-User ClaudeBot Claude-Web anthropic-ai Bytespider PerplexityBot Google-Extended CCBot Meta-ExternalAgent Applebot-Extended Amazonbot HeadlessChrome Playwright Puppeteer PhantomJS Selenium WebDriver curl Wget python-requests Go-http-client UptimeRobot Pingdom") {
+		check("Mozilla/5.0 (compatible; "+product+"/1.0; +https://example.org) Chrome/128.0 Safari/537.36", true)
+	}
+	for _, ua := range []string{
+		"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15",
+		"Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:131.0) Gecko/20100101 Firefox/131.0",
+		"Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/126.0 Safari/537.36 Edg/126.0",
+		"Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 MicroMessenger/8.0.49",
+		"Mozilla/5.0 (Linux; Android 13; Pixel 6 Build/TQ3A; wv) AppleWebKit/537.36 Version/4.0 Chrome/122.0 Mobile Safari/537.36 MicroMessenger/8.0.49",
+		"Mozilla/5.0 (Linux; Android 14) Chrome/128.0 Mobile Safari/537.36 MyPlaywrightApp/1.0",
+		"Mozilla/5.0 Chrome/124.0 Safari/537.36 MyApp/1.0 (+https://example.com/curl/)",
+	} {
+		check(ua, false)
+	}
+}
+
+func TestLegacyBrowserIdentitySurvivesNormalization(t *testing.T) {
+	for _, tc := range []struct{ ua, browser, major string }{
+		{"Mozilla/5.0 (compatible; MSIE 9.0; Windows NT 6.1; Trident/5.0)", "Internet Explorer", "9"},
+		{"Mozilla/5.0 (Windows NT 6.3; Trident/7.0; rv:11.0) like Gecko", "Internet Explorer", "11"},
+		{"Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/64.0 Safari/537.36 Edge/18.19041", "Edge", "18"},
+		{"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_12) AppleWebKit/604.3.5 Version/11.0 Safari/604.3.5", "Safari", "11"},
+	} {
+		items, _, err := event.NormalizeQueuedEnvelope(queuedPayloadWithUserAgent(t, fixtureEnvelope(t), "1.0", tc.ua))
+		if err != nil || len(items) == 0 {
+			t.Fatalf("normalize %q: %v", tc.ua, err)
+		}
+		major, _, _ := strings.Cut(items[0].BrowserVersion, ".")
+		if items[0].Browser != tc.browser || major != tc.major {
+			t.Errorf("%q: %s %s", tc.ua, items[0].Browser, major)
+		}
+	}
+}

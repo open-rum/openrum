@@ -83,6 +83,7 @@ void test("localhost pages are recognised the way the server recognises them", (
     "http://localhost:5173/",
     "http://127.0.0.1:5173/",
     "http://[::1]:5173/",
+    "http://[febf::1]/",
     "http://macbook.local/",
   ]) {
     assert.equal(filters.shouldDrop(pageView, context({ page: { url } })), true, url);
@@ -92,6 +93,8 @@ void test("localhost pages are recognised the way the server recognises them", (
     "https://10.4.1.9/orders",
     "https://shop.example.com/",
     "https://localhost.example.com/",
+    "https://127.example.com/",
+    "https://169.254.example.com/",
   ]) {
     assert.equal(filters.shouldDrop(pageView, context({ page: { url } })), false, url);
   }

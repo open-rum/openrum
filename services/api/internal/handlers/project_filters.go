@@ -1,30 +1,40 @@
 package handlers
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
+	"github.com/google/uuid"
 	"github.com/rs/zerolog"
 
 	"openrum/internal/auth"
 	"openrum/internal/filter"
 	"openrum/internal/httpx"
 	"openrum/internal/metadata"
+	"openrum/internal/query"
 )
 
+type filterStatsQueries interface {
+	Get(context.Context, uuid.UUID, time.Time, time.Time) (query.FilterStats, error)
+}
+
 type ProjectFilterHandler struct {
-	projects *metadata.ProjectRepository
+	stats    filterStatsQueries
+	projects overviewProjects
 	filters  *metadata.ProjectFilterRepository
 	logger   zerolog.Logger
 }
 
 func NewProjectFilterHandler(
-	projects *metadata.ProjectRepository,
+	projects overviewProjects,
 	filters *metadata.ProjectFilterRepository,
+	stats filterStatsQueries,
 	logger zerolog.Logger,
 ) *ProjectFilterHandler {
-	return &ProjectFilterHandler{projects: projects, filters: filters, logger: logger}
+	return &ProjectFilterHandler{projects: projects, filters: filters, stats: stats, logger: logger}
 }
 
 type filterRuleDTO struct {
@@ -43,17 +53,8 @@ type inboundFiltersDTO struct {
 // Get returns the project's inbound filter settings. Any member may read them,
 // because knowing why an event is missing is part of reading the data.
 func (handler *ProjectFilterHandler) Get(writer http.ResponseWriter, request *http.Request) {
-	principal, ok := httpx.PrincipalFromContext(request.Context())
+	projectID, ok := handler.readProject(writer, request)
 	if !ok {
-		httpx.WriteError(writer, request, http.StatusUnauthorized, "UNAUTHENTICATED", "Authentication is required.")
-		return
-	}
-	projectID, ok := parsePathUUID(writer, request, "projectId")
-	if !ok {
-		return
-	}
-	if _, err := handler.projects.GetForUser(request.Context(), principal.UserID, projectID); err != nil {
-		writeControlPlaneError(writer, request, handler.logger, err)
 		return
 	}
 	settings, err := handler.filters.Get(request.Context(), projectID)
@@ -149,4 +150,49 @@ func filterSettingsFrom(payload inboundFiltersDTO) filter.Settings {
 		})
 	}
 	return settings
+}
+
+func (handler *ProjectFilterHandler) readProject(writer http.ResponseWriter, request *http.Request) (uuid.UUID, bool) {
+	principal, ok := httpx.PrincipalFromContext(request.Context())
+	if !ok {
+		httpx.WriteError(writer, request, http.StatusUnauthorized, "UNAUTHENTICATED", "Authentication is required.")
+		return uuid.Nil, false
+	}
+	projectID, ok := parsePathUUID(writer, request, "projectId")
+	if !ok {
+		return uuid.Nil, false
+	}
+	if _, err := handler.projects.GetForUser(request.Context(), principal.UserID, projectID); err != nil {
+		writeControlPlaneError(writer, request, handler.logger, err)
+		return uuid.Nil, false
+	}
+	return projectID, true
+}
+
+func (handler *ProjectFilterHandler) Stats(writer http.ResponseWriter, request *http.Request) {
+	projectID, ok := handler.readProject(writer, request)
+	if !ok {
+		return
+	}
+	var window time.Duration
+	switch request.URL.Query().Get("window") {
+	case "", "24h":
+		window = 24 * time.Hour
+	case "7d":
+		window = 7 * 24 * time.Hour
+	default:
+		httpx.WriteError(writer, request, http.StatusBadRequest, "VALIDATION_ERROR", "Filter statistics window must be 24h or 7d.")
+		return
+	}
+	// Include the current partial minute, anchored to server arrival time.
+	to := time.Now().UTC().Truncate(time.Minute).Add(time.Minute)
+	ctx, cancel := context.WithTimeout(request.Context(), 10*time.Second)
+	defer cancel()
+	result, err := handler.stats.Get(ctx, projectID, to.Add(-window), to)
+	if err != nil {
+		handler.logger.Error().Err(err).Str("project_id", projectID.String()).Msg("filter statistics query failed")
+		httpx.WriteError(writer, request, http.StatusServiceUnavailable, "QUERY_UNAVAILABLE", "Filter statistics are temporarily unavailable.")
+		return
+	}
+	writeJSON(writer, http.StatusOK, result)
 }

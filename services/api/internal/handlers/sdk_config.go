@@ -12,6 +12,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"openrum/internal/capture"
+	"openrum/internal/filter"
 	"openrum/internal/httpx"
 	"openrum/internal/metadata"
 )
@@ -48,11 +49,12 @@ type sdkConfigResponse struct {
 	ErrorSampleRate     float64 `json:"errorSampleRate"`
 	// ResourceSampleRate is the share of successful static resource loads to
 	// report. Older SDKs ignore it; newer SDKs keep their default when it is absent.
-	ResourceSampleRate  float64  `json:"resourceSampleRate"`
-	Emergency           bool     `json:"emergency"`
-	EmergencySampleRate *float64 `json:"emergencySampleRate,omitempty"`
-	EmergencyExpiresAt  *string  `json:"emergencyExpiresAt,omitempty"`
-	EmergencyReason     string   `json:"emergencyReason,omitempty"`
+	ResourceSampleRate  float64         `json:"resourceSampleRate"`
+	Emergency           bool            `json:"emergency"`
+	EmergencySampleRate *float64        `json:"emergencySampleRate,omitempty"`
+	EmergencyExpiresAt  *string         `json:"emergencyExpiresAt,omitempty"`
+	EmergencyReason     string          `json:"emergencyReason,omitempty"`
+	Filters             filter.Settings `json:"filters"`
 	// APICapture lists the endpoints whose headers a browser may read. Always
 	// present, and empty by default, so an SDK never has to guess whether the
 	// server predates the feature.
@@ -108,6 +110,7 @@ func (handler *SDKConfigHandler) Get(writer http.ResponseWriter, request *http.R
 		ErrorSampleRate:     config.ErrorSampleRate,
 		ResourceSampleRate:  config.ResourceSampleRate,
 		APICapture:          config.APICapture,
+		Filters:             config.Filters,
 		EventFields:         sdkEventFields,
 		ErrorDedupeWindowMs: config.ErrorDedupeWindowMs,
 		MaxErrorsPerMinute:  config.MaxErrorsPerMinute,
@@ -153,5 +156,5 @@ func setSDKConfigCORS(writer http.ResponseWriter) {
 	writer.Header().Set("Access-Control-Allow-Origin", "*")
 	writer.Header().Set("Access-Control-Allow-Methods", "GET, OPTIONS")
 	writer.Header().Set("Access-Control-Allow-Headers", "X-OpenRUM-Key")
-	writer.Header().Set("Vary", "Origin")
+	writer.Header().Set("Vary", "Origin, X-OpenRUM-Key")
 }

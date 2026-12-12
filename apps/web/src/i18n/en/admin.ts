@@ -217,8 +217,8 @@ export default {
   无法读取数据生命周期配置: "Could not load retention settings",
   "检查实例管理员权限和数据库连接。": "Check instance admin permissions and database connectivity.",
   "Project 策略与历史数据": "Project policies and historical data",
-  "原始事件保留期来自 Project 设置；聚合与 Source Map 默认继承 Instance 策略。":
-    "Raw event retention comes from project settings. Aggregates and source maps inherit instance defaults.",
+  "新项目采用创建时的实例默认保留期。已有项目的原始事件保留期保持不变。":
+    "New projects use the instance default at creation. Existing projects keep their raw event retention period.",
   "选择 Project": "Select project",
   "预览只读取统计信息，不修改事件。": "Preview reads statistics without changing events.",
   "先保存策略，再决定是否处理历史数据":

@@ -22,6 +22,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"openrum/internal/auth"
+	"openrum/internal/config"
 	"openrum/internal/httpx"
 	"openrum/internal/metadata"
 	"openrum/internal/migrate"
@@ -167,7 +168,7 @@ func TestControlPlaneCRUDAndRBAC(t *testing.T) {
 		"member":  {UserID: member, Email: "member@example.com", DisplayName: "Member"},
 		"viewer":  {UserID: viewer, Email: "viewer@example.com", DisplayName: "Viewer"},
 	}
-	router := controlPlaneTestRouter(organizations, projects, keys, inboundFilters, principals)
+	router := controlPlaneTestRouter(organizations, projects, keys, inboundFilters, metadata.NewProjectConfigRepository(database), principals)
 
 	response := performControlPlaneRequest(t, router, "owner-a", http.MethodPost, "/api/v1/organizations",
 		`{"name":"Organization A","slug":"organization-a"}`, true)
@@ -186,6 +187,9 @@ func TestControlPlaneCRUDAndRBAC(t *testing.T) {
 		`{"email":"viewer@example.com","role":"viewer"}`, true)
 	assertStatus(t, response, http.StatusCreated)
 
+	if _, err := metadata.NewInstanceSettingRepository(database).Set(ctx, ownerB, "retention", "rawDays", json.RawMessage("21"), 0); err != nil {
+		t.Fatal(err)
+	}
 	projectPath := "/api/v1/organizations/" + organizationA.ID + "/projects"
 	response = performControlPlaneRequest(t, router, "viewer", http.MethodPost, projectPath,
 		`{"name":"Denied","slug":"denied"}`, true)
@@ -194,10 +198,16 @@ func TestControlPlaneCRUDAndRBAC(t *testing.T) {
 		`{"name":"Invalid","slug":"invalid","allowedOrigins":["https://example.com/path"]}`, true)
 	assertStatus(t, response, http.StatusBadRequest)
 	response = performControlPlaneRequest(t, router, "owner-a", http.MethodPost, projectPath,
-		`{"name":"Web App","slug":"web-app","allowedOrigins":["https://EXAMPLE.com","http://localhost:3000"],"eventSampleRate":0.5}`, true)
+		`{"name":"Invalid sampling","allowedOrigins":["https://example.org"],"resourceSampleRate":1.01}`, true)
+	assertStatus(t, response, http.StatusBadRequest)
+	response = performControlPlaneRequest(t, router, "owner-a", http.MethodPost, projectPath,
+		`{"name":"Web App","slug":"web-app","allowedOrigins":["https://EXAMPLE.com","http://localhost:3000"],"eventSampleRate":0.5,"retentionDays":90,"resourceSampleRate":0}`, true)
 	assertStatus(t, response, http.StatusCreated)
 	var projectA projectResponse
 	decodeResponse(t, response, &projectA)
+	if projectA.RetentionDays != 21 || projectA.ResourceSampleRate != 0 {
+		t.Fatalf("project retention=%d resource rate=%f", projectA.RetentionDays, projectA.ResourceSampleRate)
+	}
 	if got := strings.Join(projectA.AllowedOrigins, ","); got != "https://example.com,http://localhost:3000" {
 		t.Fatalf("normalized origins=%q", got)
 	}
@@ -281,28 +291,29 @@ func TestControlPlaneCRUDAndRBAC(t *testing.T) {
 	response = performControlPlaneRequest(t, router, "owner-b", http.MethodGet, connectionPath, "", false)
 	assertStatus(t, response, http.StatusNotFound)
 
-	projectB, err := projects.Create(ctx, ownerB, metadata.CreateProjectInput{
-		OrganizationID: organizationB.Organization.ID, Name: "Private B", Slug: "private-b", Environment: "production",
-		RetentionDays: 14, EventSampleRate: 1, APISampleRate: 0.2, ErrorSampleRate: 1,
-	})
-	if err != nil {
-		t.Fatal(err)
+	response = performControlPlaneRequest(t, router, "owner-b", http.MethodPost, "/api/v1/organizations/"+organizationB.Organization.ID.String()+"/projects",
+		`{"name":"Private B","slug":"private-b","allowedOrigins":["https://example.org"]}`, true)
+	assertStatus(t, response, http.StatusCreated)
+	var projectB projectResponse
+	decodeResponse(t, response, &projectB)
+	if projectB.ResourceSampleRate != 0.1 || projectB.RetentionDays != 21 {
+		t.Fatal("unexpected creation defaults")
 	}
-	response = performControlPlaneRequest(t, router, "owner-a", http.MethodGet, "/api/v1/projects/"+projectB.ID.String(), "", false)
+	response = performControlPlaneRequest(t, router, "owner-a", http.MethodGet, "/api/v1/projects/"+projectB.ID, "", false)
 	assertStatus(t, response, http.StatusNotFound)
 	response = performControlPlaneRequest(t, router, "viewer", http.MethodGet, "/api/v1/projects/"+projectA.ID, "", false)
 	assertStatus(t, response, http.StatusOK)
 	response = performControlPlaneRequest(t, router, "viewer", http.MethodPatch, "/api/v1/projects/"+projectA.ID,
 		`{"retentionDays":30}`, true)
 	assertStatus(t, response, http.StatusForbidden)
-	response = performControlPlaneRequest(t, router, "owner-a", http.MethodPatch, "/api/v1/projects/"+projectA.ID,
-		`{"retentionDays":30,"status":"disabled"}`, true)
-	assertStatus(t, response, http.StatusOK)
-	decodeResponse(t, response, &projectA)
-	if projectA.RetentionDays != 30 || projectA.Status != metadata.ProjectStatusDisabled {
-		t.Fatalf("updated project=%+v", projectA)
+	configs := metadata.NewProjectConfigRepository(database)
+	before, err := configs.Get(ctx, uuid.MustParse(projectA.ID), time.Now())
+	if err != nil {
+		t.Fatal(err)
 	}
-
+	if before.ResourceSampleRate != 0 {
+		t.Fatalf("persisted SDK resource rate=%v", before.ResourceSampleRate)
+	}
 	filterPath := "/api/v1/projects/" + projectA.ID + "/filters"
 	// A project that has never been configured must read as filtering nothing,
 	// so an upgrade does not silently start discarding events.
@@ -322,20 +333,61 @@ func TestControlPlaneCRUDAndRBAC(t *testing.T) {
 		`{"builtin":{"bot":"enforced"},"rules":[]}`, true)
 	assertStatus(t, response, http.StatusForbidden)
 	response = performControlPlaneRequest(t, router, "owner-a", http.MethodPut, filterPath,
+		`{"rules":[{"id":"bad","kind":"ip","pattern":"2001:db8::/129","mode":"dry_run"}]}`, true)
+	assertStatus(t, response, http.StatusBadRequest)
+	if !strings.Contains(response.Body.String(), "CIDR") {
+		t.Fatalf("missing network guidance: %s", response.Body.String())
+	}
+	response = performControlPlaneRequest(t, router, "owner-a", http.MethodPut, filterPath,
 		`{"builtin":{"bot":"nuke"},"rules":[]}`, true)
 	assertStatus(t, response, http.StatusBadRequest)
 	response = performControlPlaneRequest(t, router, "owner-a", http.MethodPut, filterPath,
-		`{"builtin":{"bot":"enforced","localhost":"dry_run"},"rules":[{"id":"r1","kind":"error_message","pattern":"ResizeObserver loop*","mode":"enforced","note":"known noise"}]}`, true)
+		`{"builtin":{"bot":"enforced","localhost":"dry_run","legacy_browsers":"dry_run"},"rules":[
+			{"id":"net","kind":"ip","pattern":"192.0.2.0/24","mode":"enforced"},
+			{"id":"agent","kind":"user_agent","pattern":"*MyBot*","mode":"enforced"},
+			{"id":"r1","kind":"error_message","pattern":"ResizeObserver loop*","mode":"enforced","note":"known noise"}
+		]}`, true)
 	assertStatus(t, response, http.StatusOK)
 	decodeResponse(t, response, &filters)
 	if filters.Builtin["bot"] != "enforced" || filters.Builtin["localhost"] != "dry_run" ||
-		filters.Builtin["extension"] != "off" || len(filters.Rules) != 1 {
+		filters.Builtin["extension"] != "off" || filters.Builtin["legacy_browsers"] != "dry_run" || len(filters.Rules) != 3 {
 		t.Fatalf("stored filters=%+v", filters)
 	}
 	// Browsers poll for these, so a change has to move the version they compare
 	// against or a client would keep enforcing the previous set.
 	response = performControlPlaneRequest(t, router, "owner-a", http.MethodGet, filterPath, "", false)
 	assertStatus(t, response, http.StatusOK)
+
+	sdk := NewSDKConfigHandler(keys, configs, zerolog.Nop())
+	request := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v1/sdk/config", nil)
+	request.Header.Set("X-OpenRUM-Key", rotatedWriteKey)
+	response = httptest.NewRecorder()
+	sdk.Get(response, request)
+	assertStatus(t, response, http.StatusOK)
+	var public sdkConfigResponse
+	decodeResponse(t, response, &public)
+	if public.Version <= before.Version || len(public.Filters.Builtin) != 0 || len(public.Filters.Rules) != 1 ||
+		public.Filters.Rules[0].ID != "r1" || public.Filters.Rules[0].Note != "" {
+		t.Fatalf("unexpected SDK filters after saving version %d: %+v", public.Version, public.Filters)
+	}
+
+	response = performControlPlaneRequest(t, router, "owner-a", http.MethodPatch, "/api/v1/projects/"+projectA.ID,
+		`{"retentionDays":30,"status":"disabled"}`, true)
+	assertStatus(t, response, http.StatusForbidden)
+	response = performControlPlaneRequest(t, router, "owner-a", http.MethodGet, "/api/v1/projects/"+projectA.ID, "", false)
+	assertStatus(t, response, http.StatusOK)
+	decodeResponse(t, response, &projectA)
+	if projectA.RetentionDays != 21 || projectA.Status != metadata.ProjectStatusActive || projectA.ResourceSampleRate != 0 {
+		t.Fatal("forbidden mixed update changed the project")
+	}
+	principals["instance-admin"] = auth.Principal{UserID: ownerA, InstanceRole: string(metadata.InstanceRoleAdmin)}
+	response = performControlPlaneRequest(t, router, "instance-admin", http.MethodPatch, "/api/v1/projects/"+projectA.ID,
+		`{"retentionDays":30,"status":"disabled"}`, true)
+	assertStatus(t, response, http.StatusOK)
+	decodeResponse(t, response, &projectA)
+	if projectA.RetentionDays != 30 || projectA.Status != metadata.ProjectStatusDisabled {
+		t.Fatalf("updated project=%+v", projectA)
+	}
 
 	response = performControlPlaneRequest(t, router, "owner-a", http.MethodPost, memberPath,
 		`{"email":"admin@example.com","role":"admin"}`, true)
@@ -398,14 +450,18 @@ func (authenticator fixtureAuthenticator) Authenticate(_ context.Context, token 
 	return principal, nil
 }
 
-func controlPlaneTestRouter(organizations *metadata.OrganizationRepository, projects *metadata.ProjectRepository, keys *metadata.ProjectKeyRepository, inboundFilters *metadata.ProjectFilterRepository, principals map[string]auth.Principal) http.Handler {
+func controlPlaneTestRouter(organizations *metadata.OrganizationRepository, projects *metadata.ProjectRepository, keys *metadata.ProjectKeyRepository, inboundFilters *metadata.ProjectFilterRepository, configs *metadata.ProjectConfigRepository, principals map[string]auth.Principal) http.Handler {
 	logger := zerolog.Nop()
 	router := httpx.NewRouter(logger)
 	organizationHandler := NewOrganizationHandler(organizations, logger)
 	memberHandler := NewMemberHandler(organizations, logger)
 	const ingestEndpoint = "https://rum.example.test/ingest/v1/envelope"
-	projectHandler := NewProjectHandler(organizations, projects, ingestEndpoint, logger)
-	projectFilterHandler := NewProjectFilterHandler(projects, inboundFilters, logger)
+	definitions := []config.SystemSettingDefinition{
+		{ID: config.SettingID{Namespace: "retention", Key: "rawDays"}, DefaultValue: json.RawMessage("14")},
+		{ID: config.SettingID{Namespace: "retention", Key: "aggregateDays"}, DefaultValue: json.RawMessage("90")},
+	}
+	projectHandler := NewProjectHandler(organizations, projects, configs, definitions, ingestEndpoint, logger)
+	projectFilterHandler := NewProjectFilterHandler(projects, inboundFilters, nil, logger)
 	projectKeyHandler := NewProjectKeyHandler(keys, ingestEndpoint, logger)
 	connectionStatusHandler := NewConnectionStatusHandler(keys, fakeConnectionReader{}, logger)
 	requireSession := httpx.RequireSession(fixtureAuthenticator{principals: principals})
