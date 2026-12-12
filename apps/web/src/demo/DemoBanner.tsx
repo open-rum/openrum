@@ -16,7 +16,7 @@ export function DemoBanner() {
   if (hidden) return null;
   return (
     <div className="alert alert-soft flex justify-center gap-2 rounded-none py-2 text-xs">
-      <strong>{tr("演示")}</strong> {tr("只读体验 · 告警修改仅在当前页面有效")}
+      <strong>{tr("演示")}</strong> {tr("告警和入站过滤的修改仅在刷新前有效")}
       <a className="link" href={docsUrl()} target="_blank" rel="noreferrer">
         {tr("自托管指南")}
       </a>

@@ -262,18 +262,32 @@ export default {
   无法加载过滤设置: "Cannot load filters",
   "，只有 Owner 或 Admin 可以修改过滤设置。": ". Only owners and admins can change filters.",
   内置类别: "Built-in categories",
-  "三种状态：": "Three modes: ",
-  "完全不看；": " skips evaluation. ",
-  "照常入库但记录命中量，用来在动手之前先量清影响；":
-    " stores events and counts matches to measure impact. ",
-  "才真正不入库。建议先用仅统计跑一段时间再决定。": " prevents storage. Try Count only first.",
+  "关闭后不再匹配。试运行仅记录命中次数。设为丢弃后，命中的事件将不再入库。":
+    "Off skips matching. Dry run counts matches. Drop prevents matching events from being stored.",
+  试运行: "Dry run",
+  "User-Agent": "User-Agent",
+  "IP 地址或网段": "IP address or CIDR",
+  "识别 User-Agent 中的搜索引擎、AI 爬虫、无头浏览器、自动化工具及常见探针。":
+    "Matches user agents for search and AI crawlers, headless browsers, automation tools and common probes.",
+  旧版浏览器: "Legacy browsers",
+  "所有 IE，以及 Chrome 60、Firefox 60、Safari 12 和 Edge 79 之前的版本。":
+    "All Internet Explorer versions and versions earlier than Chrome 60, Firefox 60, Safari 12 or Edge 79.",
+  过滤统计: "Filter statistics",
+  过滤统计时间范围: "Filter statistics time range",
+  无法加载过滤统计: "Could not load filter statistics",
+  "过滤设置仍可使用。": "Filter settings remain available.",
+  实际丢弃: "Dropped",
+  试运行命中: "Dry-run matches",
+  "仅统计服务端收到的事件，不含 SDK 在本地丢弃的事件。同一事件在每种处理方式下只计一次，各规则分别计数。":
+    "Only events received by the server are counted. Events dropped locally by the SDK are excluded. Each total counts an event once per mode. Each rule counts its own matches.",
+  "请输入有效的 IPv4、IPv6 地址或 CIDR 网段，例如 192.0.2.0/24 或 2001:db8::/32。":
+    "Enter a valid IPv4 or IPv6 address or CIDR network, such as 192.0.2.0/24 or 2001:db8::/32.",
+  "可选。说明规则的用途。": "Optional. Describe the purpose of this rule.",
   "{0} 的处理方式": "Action for {0}",
   自定义规则: "Custom rules",
-  "匹配用通配符 ": "Match with the wildcard ",
-  "，不支持正则，且不区分大小写。规则同时用于服务端与浏览器，请先用“仅统计”确认影响，再启用丢弃。":
-    ". Matching is case-insensitive without regex support. Rules run on both browser and server. Measure impact with Count only before dropping.",
-  "还没有自定义规则。内置类别覆盖不到的噪声可以在这里补。":
-    "No custom rules. Add filters for noise outside built-in categories.",
+  "IP 规则支持单个地址或 CIDR 网段。其他规则支持通配符 *，不区分大小写。IP、User-Agent 和页面地址规则仅在服务端执行。":
+    "IP rules accept a single address or CIDR network. Other rules use case-insensitive patterns with * as a wildcard. IP, User-Agent and page URL rules run only on the server.",
+  "尚未添加自定义规则。": "No custom rules yet.",
   匹配字段: "Match field",
   "规则 {0} 的匹配字段": "Match field for rule {0}",
   模式: "Pattern",

@@ -1,3 +1,4 @@
+import { formatLocale } from "@/i18n";
 import { tr } from "@/i18n/settings";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -7,6 +8,11 @@ import { AsyncError, AsyncLoading } from "@/components/ui/AsyncState";
 import { Button } from "@/components/ui/button";
 import {
   builtinLabels,
+  filterDraft,
+  invalidNetwork,
+  getFilterStats,
+  type FilterCounts,
+  type FilterWindow,
   filterKindLabels,
   filterModeLabels,
   getInboundFilters,
@@ -46,6 +52,7 @@ export function ProjectFiltersRoute() {
         />
       ) : filters.data ? (
         <FiltersForm
+          key={projectId}
           projectId={projectId}
           initial={filters.data}
           canManage={project.data ? canManageProjects(project.data.role) : false}
@@ -56,7 +63,7 @@ export function ProjectFiltersRoute() {
   );
 }
 
-function FiltersForm({
+export function FiltersForm({
   projectId,
   initial,
   canManage,
@@ -71,14 +78,22 @@ function FiltersForm({
   // Seeded once and then owned by this form. A background refetch must not
   // overwrite what someone is in the middle of typing, so the server copy is
   // only adopted again after a save succeeds.
-  const [draft, setDraft] = useState<InboundFilters>(initial);
+  const [draft, setDraft] = useState(() => filterDraft(initial));
+  const [statsWindow, setStatsWindow] = useState<FilterWindow>("24h");
+  const stats = useQuery({
+    queryKey: ["project-filter-stats", projectId, statsWindow],
+    queryFn: ({ signal }) => getFilterStats(projectId, statsWindow, signal),
+    refetchInterval: 60_000,
+  });
+  const data = stats.isError ? undefined : stats.data;
+  const invalid = draft.rules.some(invalidNetwork);
   const [saved, setSaved] = useState(false);
 
   const mutation = useMutation({
     mutationFn: (input: InboundFilters) => updateInboundFilters(projectId, input),
     onSuccess: (updated) => {
       queryClient.setQueryData(["project-filters", projectId], updated);
-      setDraft(updated);
+      setDraft(filterDraft(updated));
       setSaved(true);
     },
   });
@@ -103,7 +118,7 @@ function FiltersForm({
       className="flex flex-col gap-6"
       onSubmit={(event) => {
         event.preventDefault();
-        mutation.mutate(draft);
+        if (!disabled && !invalid) mutation.mutate(draft);
       }}
     >
       {!canManage ? (
@@ -114,22 +129,64 @@ function FiltersForm({
         </p>
       ) : null}
 
-      <section className="border border-base-300 bg-card p-6">
+      <section className="card card-border bg-base-100">
+        <div className="card-body gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="card-title">{tr("过滤统计")}</h2>
+            <select
+              className="select select-sm w-auto"
+              aria-label={tr("过滤统计时间范围")}
+              value={statsWindow}
+              onChange={(e) => setStatsWindow(e.target.value as FilterWindow)}
+            >
+              <option value="24h">{tr("最近 24 小时")}</option>
+              <option value="7d">{tr("最近 7 天")}</option>
+            </select>
+          </div>
+          {stats.error ? (
+            <AsyncError
+              error={stats.error}
+              title={tr("无法加载过滤统计")}
+              remediation={tr("过滤设置仍可使用。")}
+              onRetry={() => void stats.refetch()}
+            />
+          ) : (
+            <div
+              className="stats stats-vertical sm:stats-horizontal bg-base-200/60"
+              aria-busy={stats.isLoading}
+            >
+              <div className="stat">
+                <div className="stat-title text-base-content/70">{tr("实际丢弃")}</div>
+                <div className="stat-value tabular-nums text-2xl">
+                  {data?.totals.enforced.toLocaleString(formatLocale) ?? "—"}
+                </div>
+              </div>
+              <div className="stat">
+                <div className="stat-title text-base-content/70">{tr("试运行命中")}</div>
+                <div className="stat-value tabular-nums text-2xl">
+                  {data?.totals.dry_run.toLocaleString(formatLocale) ?? "—"}
+                </div>
+              </div>
+            </div>
+          )}
+          <p className="text-xs leading-5 text-base-content/70">
+            {tr(
+              "仅统计服务端收到的事件，不含 SDK 在本地丢弃的事件。同一事件在每种处理方式下只计一次，各规则分别计数。",
+            )}
+          </p>
+        </div>
+      </section>
+
+      <section className="card card-border bg-base-100 p-6">
         <h2 className="card-title text-lg">{tr("内置类别")}</h2>
-        <p className="mt-2 text-sm leading-6 text-muted-foreground">
-          {tr("三种状态：")}
-          <strong>{tr("关闭")}</strong>
-          {tr("完全不看；")}
-          <strong>{tr("仅统计")}</strong>
-          {tr("照常入库但记录命中量，用来在动手之前先量清影响；")}
-          <strong>{tr("丢弃")}</strong>
-          {tr("才真正不入库。建议先用仅统计跑一段时间再决定。")}
+        <p className="mt-2 text-sm leading-6 text-base-content/70">
+          {tr("关闭后不再匹配。试运行仅记录命中次数。设为丢弃后，命中的事件将不再入库。")}
         </p>
-        <ul className="mt-5 flex flex-col gap-5">
+        <ul className="mt-2 divide-y divide-base-300">
           {Object.entries(draft.builtin).map(([reason, mode]) => (
             <li
               key={reason}
-              className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
+              className="flex flex-col gap-3 py-4 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="min-w-0 sm:pr-6">
                 <p className="text-sm font-medium text-foreground">
@@ -138,6 +195,7 @@ function FiltersForm({
                 <p className="mt-1 text-xs leading-5 text-muted-foreground">
                   {builtinLabels[reason]?.description ?? ""}
                 </p>
+                {data && <Hits counts={data.builtin[reason]} />}
               </div>
               <ModeSelect
                 value={mode}
@@ -150,7 +208,7 @@ function FiltersForm({
         </ul>
       </section>
 
-      <section className="border border-base-300 bg-card p-6">
+      <section className="card card-border bg-base-100 p-6">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
           <h2 className="card-title text-lg">{tr("自定义规则")}</h2>
           <span className="text-xs text-muted-foreground">
@@ -158,22 +216,20 @@ function FiltersForm({
           </span>
         </div>
         <p className="mt-2 text-sm leading-6 text-muted-foreground">
-          {tr("匹配用通配符 ")}
-          <code>*</code>
           {tr(
-            "，不支持正则，且不区分大小写。规则同时用于服务端与浏览器，请先用“仅统计”确认影响，再启用丢弃。",
+            "IP 规则支持单个地址或 CIDR 网段。其他规则支持通配符 *，不区分大小写。IP、User-Agent 和页面地址规则仅在服务端执行。",
           )}
         </p>
 
         {draft.rules.length === 0 ? (
           <p className="mt-5 border border-dashed border-base-300 px-4 py-6 text-center text-sm text-muted-foreground">
-            {tr("还没有自定义规则。内置类别覆盖不到的噪声可以在这里补。")}
+            {tr("尚未添加自定义规则。")}
           </p>
         ) : (
           <ul className="mt-5 flex flex-col gap-4">
             {draft.rules.map((rule, index) => (
               <li key={rule.id} className="card card-border bg-base-100 p-4">
-                <div className="grid gap-3 sm:grid-cols-[10rem_minmax(0,1fr)_8rem_auto] sm:items-end">
+                <div className="grid gap-3 lg:grid-cols-[11rem_minmax(0,1fr)_9rem_auto] lg:items-end">
                   <Field label={tr("匹配字段")}>
                     <select
                       value={rule.kind}
@@ -197,7 +253,8 @@ function FiltersForm({
                       required
                       maxLength={200}
                       aria-label={tr("规则 {0} 的匹配模式", index + 1)}
-                      placeholder="ResizeObserver loop*"
+                      aria-invalid={!!rule.pattern && invalidNetwork(rule)}
+                      placeholder={examples[rule.kind]}
                       onChange={(event) => setRule(index, { pattern: event.target.value })}
                     />
                   </Field>
@@ -211,7 +268,7 @@ function FiltersForm({
                   </Field>
                   <Button
                     type="button"
-                    variant="ghost"
+                    variant="destructive"
                     disabled={disabled}
                     aria-label={tr("删除规则 {0}", index + 1)}
                     onClick={() => {
@@ -225,8 +282,15 @@ function FiltersForm({
                     <Trash className="size-4" aria-hidden="true" />
                   </Button>
                 </div>
+                {rule.pattern && invalidNetwork(rule) ? (
+                  <p role="alert" className="mt-2 text-sm text-error">
+                    {tr(
+                      "请输入有效的 IPv4、IPv6 地址或 CIDR 网段，例如 192.0.2.0/24 或 2001:db8::/32。",
+                    )}
+                  </p>
+                ) : null}
                 <div className="mt-3">
-                  <Field label={tr("备注")} hint={tr("可选，帮后来者理解这条规则为什么存在")}>
+                  <Field label={tr("备注")} hint={tr("可选。说明规则的用途。")}>
                     <input
                       value={rule.note ?? ""}
                       disabled={disabled}
@@ -242,6 +306,7 @@ function FiltersForm({
                     <code>:id</code> {tr("之后的形式，浏览器无法复现，因此不会下发给 SDK。")}
                   </p>
                 ) : null}
+                {data && <Hits counts={data.rules[rule.id]} />}
               </li>
             ))}
           </ul>
@@ -283,7 +348,7 @@ function FiltersForm({
       ) : null}
 
       <div className="flex flex-row-reverse flex-wrap justify-start items-center gap-3">
-        <Button type="submit" disabled={disabled}>
+        <Button type="submit" disabled={disabled || invalid}>
           {mutation.isPending ? tr("保存中…") : tr("保存")}
         </Button>
         {saved ? (
@@ -293,6 +358,34 @@ function FiltersForm({
         ) : null}
       </div>
     </form>
+  );
+}
+
+const examples: Record<FilterKind, string> = {
+  ip: "192.0.2.0/24",
+  user_agent: "*AcmeMonitor/*",
+  release: "preview-*",
+  page_url: "https://staging.example.com/*",
+  error_message: "*ResizeObserver loop*",
+  error_url: "*/vendor/analytics.js*",
+};
+
+function Hits({ counts }: { counts?: FilterCounts }) {
+  return (
+    <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-base-content/70 tabular-nums">
+      <span>
+        {tr("实际丢弃")}{" "}
+        <strong className="text-base-content">
+          {(counts?.enforced ?? 0).toLocaleString(formatLocale)}
+        </strong>
+      </span>
+      <span>
+        {tr("试运行命中")}{" "}
+        <strong className="text-base-content">
+          {(counts?.dry_run ?? 0).toLocaleString(formatLocale)}
+        </strong>
+      </span>
+    </div>
   );
 }
 
@@ -312,7 +405,7 @@ function ModeSelect({
       value={value}
       disabled={disabled}
       aria-label={label}
-      className="min-w-28"
+      className="select w-full sm:w-36 shrink-0"
       onChange={(event) => onChange(event.target.value as FilterMode)}
     >
       {modes.map((mode) => (
@@ -334,7 +427,7 @@ function Field({
   children: React.ReactNode;
 }) {
   return (
-    <label className="flex flex-col gap-1.5 text-sm [&_input:not([type=checkbox],[type=radio])]:input [&_input:not([type=checkbox],[type=radio])]:w-full [&_select]:select [&_select]:w-full [&_textarea]:textarea [&_textarea]:w-full">
+    <label className="flex min-w-0 flex-col gap-1.5 text-sm [&_input:not([type=checkbox],[type=radio])]:input [&_input:not([type=checkbox],[type=radio])]:w-full [&_select]:select [&_select]:w-full [&_textarea]:textarea [&_textarea]:w-full">
       <span className="font-medium text-base-content">{label}</span>
       {children}
       {hint ? <span className="text-xs text-muted-foreground">{hint}</span> : null}

@@ -16,7 +16,7 @@ import { alerts } from "./alerts";
 import { events, funnel, paths, retention, samples } from "./analytics";
 import { issueEvent, issueEvents, logs, sessions, timeline } from "./activity";
 import { resources } from "./resources";
-import { settings } from "./settings";
+import { settings, saveDemoFilters } from "./settings";
 import { project, members, range, browsers, countries, routes, matches } from "./storefront";
 
 export function demoIssueParams(id: string) {
@@ -148,6 +148,9 @@ export function respond(input: string, init: RequestInit = {}): Response {
   if (path === "console-monitoring") return new Response(null, { status: 204 });
   if (method === "POST" && path === "behavior/funnels/query")
     return Response.json(funnel(JSON.parse(String(init.body))));
+  if (method === "PUT" && pathname === `/api/v1/projects/${project.id}/filters`) {
+    return Response.json(saveDemoFilters(JSON.parse(String(init.body))));
+  }
   const result = alerts(path, method, init);
   if (result !== undefined) return Response.json(result);
   if (method !== "GET") {

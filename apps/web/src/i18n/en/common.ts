@@ -1035,8 +1035,6 @@ export default {
   页面地址: "Page URL",
   版本号: "Release version",
   机器人流量: "Bot traffic",
-  "User-Agent 自称爬虫或无头浏览器。多数爬虫不执行 JavaScript 因而从不上报，实际会命中的主要是 Googlebot 和 Playwright、Puppeteer 这类自动化。":
-    "User-Agent identifies a crawler or headless browser. Most crawlers never execute JavaScript. Matches mainly include Googlebot and automation such as Playwright and Puppeteer.",
   浏览器扩展错误: "Browser extension errors",
   "堆栈指向扩展代码，说明抛错的不是你的页面。": "Stack points to extension code outside your page.",
   本机页面: "Local pages",
