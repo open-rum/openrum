@@ -123,19 +123,22 @@ func partitionInboundFilters(
 		return events, nil
 	}
 	shared := compiled.MatchSource(source)
+	dropSource := filter.Drops(shared)
 	kept = make([]event.CanonicalEvent, 0, len(events))
 	for _, candidate := range events {
-		matches := append(shared, compiled.Evaluate(candidate)...)
+		// Keep envelope matches immutable without allocating a merged slice per event.
+		local := compiled.Evaluate(candidate)
 		if hits != nil {
-			hits.observe(matches)
+			hits.observe(shared, local)
 		}
-		drop := filter.Drops(matches)
-		for _, match := range matches {
-			if metrics != nil {
-				metrics.observeFiltered(match.Reason, string(match.Mode))
+		if metrics != nil {
+			for _, matches := range [2][]filter.Match{shared, local} {
+				for _, match := range matches {
+					metrics.observeFiltered(match.Reason, string(match.Mode))
+				}
 			}
 		}
-		if drop {
+		if dropSource || filter.Drops(local) {
 			dropped = append(dropped, candidate)
 		} else {
 			kept = append(kept, candidate)

@@ -203,3 +203,27 @@ func modesSeen(t *testing.T, registry *prometheus.Registry) []string {
 	}
 	return modes
 }
+
+func TestPartitionCountsSharedAndEventMatchesOncePerMode(t *testing.T) {
+	compiled, err := filter.Compile(filter.Settings{
+		Builtin: map[filter.Reason]filter.Mode{
+			filter.ReasonExtension: filter.ModeEnforced,
+			filter.ReasonLocalhost: filter.ModeDryRun,
+		},
+		Rules: []filter.Rule{{ID: "monitor", Kind: filter.KindUserAgent, Pattern: "monitor/*", Mode: filter.ModeDryRun}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	events := sampleEvents()
+	var hits filterHits
+	kept, dropped := partitionInboundFilters([]event.CanonicalEvent{events[2], events[0]}, compiled, nil, event.EnvelopeSource{UserAgent: "Monitor/1"}, &hits)
+	if len(kept) != 1 || kept[0].EventID != events[0].EventID || len(dropped) != 1 || dropped[0].EventID != events[2].EventID {
+		t.Fatal("an event-specific match affected another event")
+	}
+	if hits.counts[filter.Match{Reason: "total", Mode: filter.ModeDryRun}] != 2 ||
+		hits.counts[filter.Match{Reason: "total", Mode: filter.ModeEnforced}] != 1 ||
+		hits.counts[filter.Match{Reason: filter.ReasonLocalhost, Mode: filter.ModeDryRun}] != 1 {
+		t.Fatalf("mixed match counts: %+v", hits.counts)
+	}
+}

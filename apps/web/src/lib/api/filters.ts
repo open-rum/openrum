@@ -23,7 +23,7 @@ export type InboundFilters = {
 };
 
 export const filterModeLabels: Record<FilterMode, string> = {
-  off: tr("关闭"),
+  off: tr("关闭过滤"),
   dry_run: tr("试运行"),
   enforced: tr("丢弃"),
 };

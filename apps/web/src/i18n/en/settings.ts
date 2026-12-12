@@ -262,6 +262,7 @@ export default {
   无法加载过滤设置: "Cannot load filters",
   "，只有 Owner 或 Admin 可以修改过滤设置。": ". Only owners and admins can change filters.",
   内置类别: "Built-in categories",
+  关闭过滤: "Off",
   "关闭后不再匹配。试运行仅记录命中次数。设为丢弃后，命中的事件将不再入库。":
     "Off skips matching. Dry run counts matches. Drop prevents matching events from being stored.",
   试运行: "Dry run",

@@ -24,21 +24,23 @@ type filterHits struct {
 	rejected []UsageRecord
 }
 
-func (hits *filterHits) observe(matches []filter.Match) {
-	if len(matches) == 0 {
+func (hits *filterHits) observe(shared, local []filter.Match) {
+	if len(shared) == 0 && len(local) == 0 {
 		return
 	}
 	if hits.counts == nil {
 		hits.counts = make(map[filter.Match]uint64)
 	}
 	var enforced, dryRun bool
-	for _, match := range matches {
-		hits.counts[match]++
-		switch match.Mode {
-		case filter.ModeEnforced:
-			enforced = true
-		case filter.ModeDryRun:
-			dryRun = true
+	for _, matches := range [2][]filter.Match{shared, local} {
+		for _, match := range matches {
+			hits.counts[match]++
+			switch match.Mode {
+			case filter.ModeEnforced:
+				enforced = true
+			case filter.ModeDryRun:
+				dryRun = true
+			}
 		}
 	}
 	// Totals count events once per mode, even when several rules overlap.
