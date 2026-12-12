@@ -1182,6 +1182,8 @@ export const router = createRouter({
   context: { queryClient },
   defaultPreload: "intent",
   defaultPendingComponent: RouteLoading,
+  defaultPendingMs: 350,
+  defaultPendingMinMs: 0,
   scrollRestoration: ({ location }) => {
     const routeChanged = location.pathname !== scrolledPathname;
     scrolledPathname = location.pathname;

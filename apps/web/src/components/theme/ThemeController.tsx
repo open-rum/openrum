@@ -1,11 +1,13 @@
-import { tr } from "@/i18n";
-import { CheckIcon, ChevronDownIcon, DicesIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { locale, tr } from "@/i18n";
+import { useRef } from "react";
+import { CheckIcon, ChevronDownIcon, PlusIcon, ShuffleIcon, Trash2Icon } from "lucide-react";
 import { DaisyDropdown } from "@/components/daisy/DaisyDropdown";
 import { DAISY_THEMES, themeLabel } from "@/components/daisy/daisyTheme";
 import { ThemeSwatch } from "@/components/daisy/ThemeSwatch";
 import { HoldButton } from "@/components/ui/hold-button";
 import { MAX_CUSTOM_THEMES } from "./customThemes";
 import { useTheme, type Theme } from "./ThemeProvider";
+import { sweepTheme } from "./themeSweep";
 
 /**
  * The theme switch at the top-right, as on daisyUI's site: the icon previews the theme in
@@ -15,6 +17,7 @@ import { useTheme, type Theme } from "./ThemeProvider";
  * listed first.
  */
 export function ThemeController() {
+  const swatch = useRef<HTMLSpanElement>(null);
   const {
     theme,
     daisyTheme,
@@ -29,15 +32,21 @@ export function ThemeController() {
     ? tr("随机配色（未保存）")
     : (customThemes.find((item) => item.id === theme)?.name ?? themeLabel(theme));
   const full = customThemes.length >= MAX_CUSTOM_THEMES;
+  const english = locale === "en";
+
+  const sweep = (change: () => void) => {
+    const anchor = swatch.current?.getBoundingClientRect();
+    sweepTheme(change, anchor ? anchor.left + anchor.width / 2 : window.innerWidth / 2);
+  };
 
   const choose = (value: Theme, name: string, close: () => void) => (
     <button
       type="button"
-      className={!previewing && theme === value ? "menu-active min-w-0 flex-1" : "min-w-0 flex-1"}
+      className={`min-w-0 flex-1 pointer-coarse:min-h-11${!previewing && theme === value ? " menu-active" : ""}`}
       aria-pressed={!previewing && theme === value}
       onClick={() => {
-        setTheme(value);
         close();
+        if (previewing || theme !== value) sweep(() => setTheme(value));
       }}
     >
       <ThemeSwatch theme={value} />
@@ -52,11 +61,13 @@ export function ThemeController() {
     <DaisyDropdown
       label={tr("切换主题，当前为 {0}", label)}
       title={tr("主题：{0}", label)}
-      triggerClassName="btn btn-ghost btn-sm gap-1.5 px-1.5"
-      menuClassName="max-h-[min(70vh,34rem)] w-60 flex-nowrap overflow-y-auto"
+      triggerClassName="btn btn-ghost btn-sm gap-1.5 px-1.5 pointer-coarse:min-h-11"
+      menuClassName="console-theme-menu max-h-[min(70vh,34rem)] w-[260px] max-w-[calc(100vw-1rem)] flex-nowrap overflow-y-auto"
       trigger={
         <>
-          <ThemeSwatch theme={daisyTheme} size="lg" />
+          <span ref={swatch}>
+            <ThemeSwatch theme={daisyTheme} size="lg" />
+          </span>
           <ChevronDownIcon className="size-4 opacity-60" aria-hidden="true" />
         </>
       }
@@ -77,24 +88,31 @@ export function ThemeController() {
                   <span className="text-base-content/70">{tr("· 未保存")}</span>
                 </p>
               ) : null}
-              <div className="grid w-full grid-cols-2 gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  className="btn btn-sm w-full"
+                  className="btn btn-sm whitespace-nowrap pointer-coarse:min-h-11"
                   title={tr("预览一套随机配色，不会保存")}
-                  onClick={previewRandomTheme}
+                  onClick={() => sweep(previewRandomTheme)}
                 >
-                  <DicesIcon className="size-4" aria-hidden="true" />
-                  {previewing ? tr("换一个") : tr("随机配色")}
+                  {english && <ShuffleIcon className="size-4" aria-hidden="true" />}
+                  {tr(previewing && !english ? "换一个" : "随机")}
                 </button>
                 <HoldButton
                   tone="primary"
                   size="sm"
-                  icon={previewing ? null : <PlusIcon className="size-4" aria-hidden="true" />}
+                  icon={
+                    english || previewing ? null : (
+                      <PlusIcon className="size-4" aria-hidden="true" />
+                    )
+                  }
                   doneLabel={tr("已保存")}
                   disabled={full}
-                  onHold={() => addCustomTheme()}
-                  className="w-full"
+                  onHold={() => {
+                    if (previewing) addCustomTheme();
+                    else sweep(addCustomTheme);
+                  }}
+                  className="whitespace-nowrap pointer-coarse:min-h-11"
                   {...(previewing
                     ? {
                         backgroundColor:
@@ -128,7 +146,10 @@ export function ThemeController() {
                     className="btn btn-square btn-ghost btn-xs"
                     aria-label={tr("删除主题 {0}", item.name)}
                     title={tr("删除主题")}
-                    onClick={() => removeCustomTheme(item.id)}
+                    onClick={() => {
+                      if (theme === item.id) sweep(() => removeCustomTheme(item.id));
+                      else removeCustomTheme(item.id);
+                    }}
                   >
                     <Trash2Icon className="size-3.5" aria-hidden="true" />
                   </button>

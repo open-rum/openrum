@@ -346,6 +346,12 @@ When implementing from a selected generated mock, treat that image as the source
   page's one `btn-primary`, and the top-right keeps the theme switch. A notice that
   explains why the person is on the page (an expired session) uses the warning Alert with
   an icon and a single line; the default Alert is nearly invisible on the plain background.
+- When a route waits before the Console frame mounts, center a theme-primary spinner and
+  a single 12px loading label. Use a static ring for reduced motion. During navigation, keep
+  the sidebar and status bar visible. Show a 2px theme-primary progress bar at the top of
+  the content after a short delay, and show the route skeleton after about 350ms. Clear
+  the loading UI when the route resolves. Keep loading announcements accessible and
+  keep page-level request skeletons in the pages that own those queries.
 - The accepted layout target is `../../output/imagegen/openrum-dashboard-stripe.png`.
 - The Console runs on daisyUI 5 (user decision, 2026-11-03); the public site and docs do
   not. Before changing any component, page style, theme, colour, radius or spacing, read
@@ -354,6 +360,13 @@ When implementing from a selected generated mock, treat that image as the source
   colours for text. The page is `base-200`, surfaces `base-100` with `base-300` borders;
   `btn-primary` marks a view's one main action, and red stays reserved for destructive and
   error states. The Rate Limits page is the settings-form reference.
+- The Console's manual theme switch uses the Docs Sweep as the reference for the
+  top-to-bottom glow and soft reveal. Keep the page geometry fixed. Apply the saved
+  theme directly on startup and switch immediately under reduced motion or without
+  browser support for the transition. The theme menu targets 260px within the viewport.
+  Its action buttons use their content widths and original font size. In Chinese use
+  “随机” / “换一个” and “按住添加” / “按住保存”, with a plus icon on “按住添加”.
+  In English use “Shuffle” with the shuffle icon and “Hold to add” / “Hold to save”.
 - The overview must treat country, device, browser, and custom dimensions/metrics as first-class analysis surfaces.
 - Use the typed Go query APIs for implemented product areas; keep deterministic frontend fixtures for unit tests and explicit demo states only.
 - Preserve the planned React + TypeScript + Vite stack and the `apps/web` project location.
@@ -507,12 +520,13 @@ When implementing from a selected generated mock, treat that image as the source
   project environments API). Project rows
   show the SDK platform; the project Slug is internal and no longer shown.
 - The right workspace always has one sticky app status bar. Global utilities
-  such as appearance, future language, and notifications live on its right
-  edge. Do not render explanatory copy on the left side of this bar. Data-analysis
-  routes place time on the left side of the status bar, immediately after the
-  sidebar toggle. The control pairs a relative range on the left with the current
-  absolute date range on the right. Environment selection lives in the project
-  switcher's hover panel and updates the same shared analysis context;
+  such as appearance and notifications live on its right edge. The Console language
+  switch lives in the bottom-left avatar menu. It detects the browser language by
+  default and remembers a manual selection. Do not render explanatory copy on the left
+  side of this bar. Data-analysis routes place time on the left side of the status bar,
+  immediately after the sidebar toggle. The control pairs a relative range on the
+  left with the current absolute date range on the right. Environment selection lives
+  in the project switcher's hover panel and updates the same shared analysis context;
   offer relative ranges from 5 minutes through 30 days plus an absolute range,
   preserve both values across navigation, and keep page-specific dimensions in
   the page. Keep analysis overview, funnels, paths, and retention as separate

@@ -2,7 +2,8 @@
 import { createElement } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
-import { fireEvent, render, within } from "@testing-library/react";
+import { render, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import golden from "../../../../internal/catalog/testdata/catalog.golden.json";
 import { afterEach, expect, it, vi } from "vitest";
 import { languageUrl, resolveLocale } from "./index";
@@ -107,8 +108,9 @@ it("keeps English dictionaries free of untranslated text and preserves interpola
   expect(problems).toEqual([]);
 });
 
-it("switches a signed-in Console and restores the choice on a fresh page without lang", async () => {
+it("switches a signed-in Console from the account menu and restores the choice without lang", async () => {
   const path = "/settings/instance";
+  const user = userEvent.setup();
   async function openConsole(url: string) {
     window.history.replaceState(null, "", url);
     vi.resetModules();
@@ -185,16 +187,19 @@ it("switches a signed-in Console and restores the choice on a fresh page without
     expect(
       await zh.view.findByText("最近 45 秒内收到进程心跳；后台任务结果需单独检查"),
     ).toBeTruthy();
-    const sidebar = within(zh.view.getByRole("complementary", { name: "主导航" }));
-    const expanded = sidebar.getByRole("button", { name: "English" });
-    expect(expanded.textContent).toBe("English");
-    expect(zh.view.getAllByRole("button", { name: "English" })).toHaveLength(1);
-    fireEvent.click(zh.view.getByRole("button", { name: "收起侧边栏" }));
-    const collapsed = sidebar.getByRole("button", { name: "English" });
-    expect(collapsed.closest('[data-sidebar-state="collapsed"]')).toBeTruthy();
-    expect(collapsed.title).toBe("English");
-    expect(collapsed.querySelector("svg")).toBeTruthy();
-    fireEvent.click(collapsed);
+    expect(zh.view.queryByRole("button", { name: "English" })).toBeNull();
+    const avatar = within(zh.view.getByRole("complementary", { name: "主导航" })).getByRole(
+      "button",
+      { name: "打开账户菜单" },
+    );
+    await user.click(avatar);
+    expect(
+      within(zh.view.getByRole("menu")).getByRole("menuitem", { name: "English" }),
+    ).toBeTruthy();
+    await user.keyboard("{Escape}");
+    await user.click(zh.view.getByRole("button", { name: "收起侧边栏" }));
+    await user.click(avatar);
+    await user.click(within(zh.view.getByRole("menu")).getByRole("menuitem", { name: "English" }));
     expect(localStorage.getItem("openrum-language")).toBe("en");
   } finally {
     zh.close();
@@ -210,7 +215,8 @@ it("switches a signed-in Console and restores the choice on a fresh page without
     expect(en.view.getByText(/Optional storage is disabled/)).toBeTruthy();
     expect(en.view.container.textContent?.replaceAll("中文", "")).not.toMatch(/\p{Script=Han}/u);
     expect(document.title).toBe("Instance overview · OpenRUM");
-    fireEvent.click(en.view.getByRole("button", { name: "中文" }));
+    await user.click(en.view.getByRole("button", { name: "Open account menu" }));
+    await user.click(within(en.view.getByRole("menu")).getByRole("menuitem", { name: "中文" }));
     expect(localStorage.getItem("openrum-language")).toBe("zh");
   } finally {
     en.close();
