@@ -2,6 +2,7 @@
 
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { relativeTime } from "@/features/sessions/timelinePresentation";
 import { BehaviorTimeline } from "./BehaviorTimeline";
 import { parseBehaviorTimelineItem, sessionTimelineRange } from "./timeline";
 
@@ -39,11 +40,21 @@ describe("behavior timeline", () => {
   });
 
   it("keeps malformed legacy breadcrumbs readable", () => {
+    expect(parseBehaviorTimelineItem(JSON.stringify("click:button#pay")).description).toBe(
+      "click:button#pay",
+    );
     expect(parseBehaviorTimelineItem("click:button#pay")).toMatchObject({
       category: "other",
       title: "用户行为",
       description: "click:button#pay",
     });
+  });
+
+  it("keeps the sign of offsets around an error and skips invalid timestamps", () => {
+    const error = "2026-09-03T00:00:00Z";
+    expect(relativeTime(error, "2026-09-02T23:58:58Z")).toBe("−1:02");
+    expect(relativeTime(error, "2026-09-03T00:00:04Z")).toBe("+0:04");
+    expect(relativeTime(error, "unknown")).toBe("");
   });
 
   it("marks the selected event in a complete session timeline", () => {

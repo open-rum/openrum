@@ -38,11 +38,9 @@ export function EventBreadcrumbs({ event }: { event: EventDetail }) {
   if (timeline.isLoading) return <p className="issue-empty-copy">{tr("正在加载会话时间线…")}</p>;
   // Web vitals (LCP, INP, CLS…) describe page performance, not what led to the error;
   // the Session page keeps the complete timeline.
-  const sessionTimeline = timeline.data && {
-    ...timeline.data,
-    events: timeline.data.events.filter((item) => item.kind !== "web_vital"),
-  };
-  const all = sessionTimeline?.events ?? [];
+  const all = timeline.data?.events.filter((item) => item.kind !== "web_vital") ?? [];
+  // A synthetic error alone must not displace the breadcrumbs attached to the event.
+  const sessionTimeline = !all.length && event.breadcrumbs.length ? undefined : timeline.data;
   const errorIndex = all.findIndex((item) => item.eventId === event.eventId);
   const before =
     errorIndex >= 0

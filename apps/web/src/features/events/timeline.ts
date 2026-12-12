@@ -18,7 +18,9 @@ export function sessionTimelineRange(timestamp: string) {
 
 export function parseBehaviorTimelineItem(raw: string): BehaviorTimelineItem {
   try {
-    const value = JSON.parse(raw) as Record<string, unknown>;
+    const value = JSON.parse(raw) as Record<string, unknown> | string;
+    if (typeof value === "string")
+      return { category: "other", title: tr("用户行为"), description: value, metadata: [] };
     const rawCategory = typeof value.category === "string" ? value.category : "other";
     const message = typeof value.message === "string" ? value.message : tr("用户行为");
     const metadata = parseMetadata(value.data);
@@ -76,7 +78,7 @@ function descriptionFor(
           : message === "reload"
             ? tr("重新加载页面")
             : tr("打开页面");
-    return data.route ? `${action}：${data.route}` : action;
+    return data.route ? tr("{0}：{1}", action, data.route) : action;
   }
   if (category === "click") {
     return data.name ? tr("点击 {0}", data.name) : tr("点击 {0}", data.element || tr("交互元素"));

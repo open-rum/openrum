@@ -4,23 +4,17 @@ import { keepPreviousData, useInfiniteQuery, useQueryClient } from "@tanstack/re
 import { useParams } from "@tanstack/react-router";
 import {
   AlertCircleIcon,
-  ArrowRightIcon,
-  BracesIcon,
   ChevronDownIcon,
   ChevronUpIcon,
   Clock3Icon,
   CopyIcon,
   EllipsisIcon,
   ExternalLinkIcon,
-  FileCode2Icon,
-  FileTextIcon,
   FilterIcon,
   GaugeIcon,
   LinkIcon,
-  MousePointerClickIcon,
   PanelsTopLeftIcon,
   ScrollTextIcon,
-  ServerIcon,
   UserRoundSearchIcon,
 } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
@@ -59,15 +53,26 @@ import {
   type SessionTimelineEvent,
 } from "@/lib/api/sessions";
 import { formatTerm } from "@/lib/search/terms";
-import { resourceTypeLabel, resourceURLParts, formatResourceBytes } from "@/lib/api/resources";
+import { resourceTypeLabel, formatResourceBytes } from "@/lib/api/resources";
 import { localizeTimelineEvent } from "./timelineTitle";
 import { resourceTitle } from "./resourceEvent";
-import { ResourceTypeIcon } from "@/features/resources/ResourceTypeIcon";
+import { TimelineEventContent, TimelineGap } from "./TimelineEvent";
+import {
+  eventDescription,
+  eventIcons,
+  eventKindLabel,
+  eventLabel,
+  eventStatusBadge,
+  eventTone,
+  formatDateTime,
+  formatMetric,
+  relativeTime,
+  splitApiUrl,
+} from "./timelinePresentation";
 import { cn } from "@/lib/utils";
 import {
   performanceRating,
   performanceThresholds,
-  ratingBadge,
   ratingLabel,
   type PerformanceRating,
 } from "@/features/performance/score";
@@ -679,34 +684,22 @@ function SessionTimeline({
                 <span className="tabular-nums">{tr("{0} 条", group.events.length)}</span>
               </div>
             </header>
-            <ol className="session-route-stage__list">
+            <ol className="session-timeline-list">
               {group.events.map((event, index) => {
-                const Icon = eventIcon(event.kind);
                 const active = event.eventId === selectedEventId;
-                const tone = eventTone(event);
                 const compact = event.kind === "web_vital";
-                const description = eventDescription(event, group.route);
-                const statusBadge = eventStatusBadge(event);
-                const previous = index > 0 ? group.events[index - 1] : undefined;
-                const gapMs = previous
-                  ? new Date(event.timestamp).getTime() - new Date(previous.timestamp).getTime()
-                  : 0;
                 return (
                   <Fragment key={event.eventId}>
-                    {gapMs >= 3000 ? (
-                      <li className="session-timeline-gap" aria-hidden="true">
-                        <span className="session-timeline-gap__rail" />
-                        <span className="session-timeline-gap__pill">
-                          {tr("停顿")} {formatGap(gapMs)}
-                        </span>
-                      </li>
-                    ) : null}
+                    <TimelineGap
+                      previous={group.events[index - 1]?.timestamp}
+                      at={event.timestamp}
+                    />
                     <li>
                       <button
                         ref={active ? selectedRef : undefined}
                         type="button"
                         data-session-event-id={event.eventId}
-                        data-tone={tone}
+                        data-tone={eventTone(event)}
                         data-compact={compact || undefined}
                         className={cn(
                           "session-timeline-event",
@@ -717,43 +710,19 @@ function SessionTimeline({
                         onClick={() => onSelect(event.eventId)}
                         onKeyDown={(keyboardEvent) => handleKeyDown(keyboardEvent, event.eventId)}
                       >
-                        <time
-                          className="session-timeline-event__time"
-                          dateTime={event.timestamp}
-                          title={formatDateTime(event.timestamp)}
-                        >
-                          {relativeTime(startedAt, event.timestamp)}
-                        </time>
-                        <span
-                          className="session-timeline-event__icon"
-                          data-kind={event.kind}
-                          data-tone={tone}
-                        >
-                          <Icon />
-                        </span>
-                        <span className="session-timeline-event__content">
-                          <span className="session-timeline-event__title-row">
-                            <TimelineEventHeadline event={event} />
-                            {statusBadge ? (
-                              <span
-                                className={cn(
-                                  "badge badge-soft badge-xs shrink-0",
-                                  statusBadge.className,
-                                )}
-                              >
-                                {statusBadge.label}
-                              </span>
-                            ) : null}
-                            {(event.kind === "api" ||
-                              (event.kind === "resource" && event.resourceSuccess !== false)) &&
-                            event.durationMs !== undefined ? (
-                              <span className="ml-auto shrink-0 font-mono text-xs tabular-nums text-base-content/60">
-                                {Math.round(event.durationMs)} ms
-                              </span>
-                            ) : null}
-                          </span>
-                          {description ? <small>{description}</small> : null}
-                        </span>
+                        <TimelineEventContent
+                          event={event}
+                          time={
+                            <time
+                              className="session-timeline-event__time"
+                              dateTime={event.timestamp}
+                              title={formatDateTime(event.timestamp)}
+                            >
+                              {relativeTime(startedAt, event.timestamp)}
+                            </time>
+                          }
+                          description={eventDescription(event, group.route)}
+                        />
                       </button>
                     </li>
                   </Fragment>
@@ -765,71 +734,6 @@ function SessionTimeline({
       })}
     </div>
   );
-}
-
-function TimelineEventHeadline({ event }: { event: SessionTimelineEvent }) {
-  if (event.kind === "resource") {
-    const parts = resourceURLParts(event.resourceUrl || event.title);
-    return (
-      <span className="flex min-w-0 items-center gap-1.5">
-        <span className="badge badge-outline badge-xs shrink-0 gap-1">
-          <ResourceTypeIcon type={event.resourceType ?? "other"} className="size-3" />
-          {resourceTypeLabel(event.resourceType ?? "other")}
-        </span>
-        <strong className="truncate font-mono text-[13px]" title={event.resourceUrl || event.title}>
-          {parts.name}
-        </strong>
-        {parts.host ? (
-          <span className="hidden truncate font-mono text-xs text-base-content/50 md:inline">
-            {parts.host}
-          </span>
-        ) : null}
-      </span>
-    );
-  }
-  if (event.kind === "api") {
-    const parsed = splitApiUrl(event.apiUrl || event.title);
-    return (
-      <span className="flex min-w-0 items-center gap-1.5">
-        <span className="badge badge-outline badge-xs shrink-0 font-mono">
-          {event.apiMethod || "REQ"}
-        </span>
-        <strong className="truncate font-mono text-[13px]" title={event.apiUrl || event.title}>
-          {parsed.path}
-        </strong>
-        {parsed.host ? (
-          <span className="hidden truncate font-mono text-xs text-base-content/50 md:inline">
-            {parsed.host}
-          </span>
-        ) : null}
-      </span>
-    );
-  }
-  if (event.kind === "web_vital") {
-    return (
-      <span className="flex min-w-0 items-baseline gap-1.5 text-[13px]">
-        <span className="font-mono font-medium text-base-content/75">
-          {event.metricName || event.title}
-        </span>
-        <span className="font-mono tabular-nums text-base-content">{formatMetric(event)}</span>
-      </span>
-    );
-  }
-  if (event.kind === "click") {
-    return <strong className="truncate">{eventLabel(event)}</strong>;
-  }
-  if (event.kind === "page_view" || event.kind === "navigation") {
-    const prefix = event.kind === "navigation" ? tr("导航至") : tr("访问");
-    return (
-      <span className="flex min-w-0 items-center gap-1.5">
-        <span className="shrink-0 text-xs text-base-content/60">{prefix}</span>
-        <strong className="truncate font-mono text-[13px]">
-          {event.route || event.title || event.pageUrl}
-        </strong>
-      </span>
-    );
-  }
-  return <strong className="truncate">{eventLabel(event)}</strong>;
 }
 
 function EventInspector({
@@ -1305,23 +1209,6 @@ function summarizeStage(events: SessionTimelineEvent[]) {
   return { errors, apiFailures, pageTitle, durationSeconds };
 }
 
-function splitApiUrl(raw: string): { path: string; host?: string } {
-  try {
-    const parsed = new URL(raw);
-    return { path: `${parsed.pathname}${parsed.search}`, host: parsed.host };
-  } catch {
-    return { path: raw };
-  }
-}
-
-function formatGap(milliseconds: number) {
-  const seconds = Math.round(milliseconds / 1000);
-  if (seconds < 60) return tr("{0} 秒", seconds);
-  const minutes = Math.floor(seconds / 60);
-  const rem = seconds % 60;
-  return rem ? tr("{0} 分 {1} 秒", minutes, rem) : tr("{0} 分钟", minutes);
-}
-
 function buildOtherSessionsHref(projectId: string, summary: SessionSummary) {
   const query = summary.userId
     ? formatTerm({ field: "user.id", negated: false, operator: "eq", values: [summary.userId] })
@@ -1359,80 +1246,6 @@ function countByVisibleKind(events: SessionTimelineEvent[]): Record<VisibleKind,
     else counts[event.kind] += 1;
   }
   return counts;
-}
-
-function eventTone(
-  event: SessionTimelineEvent,
-): "error" | "warning" | "info" | "primary" | "secondary" | "neutral" {
-  if (event.kind === "error") return "error";
-  if (event.kind === "resource") return event.resourceSuccess === false ? "error" : "neutral";
-  if (event.kind === "api") {
-    if (event.apiFailure || (event.apiStatus ?? 0) >= 500) return "error";
-    if ((event.apiStatus ?? 0) >= 400) return "warning";
-    return "neutral";
-  }
-  if (event.kind === "log") {
-    if (event.logLevel === "error" || event.logLevel === "fatal") return "error";
-    if (event.logLevel === "warn") return "warning";
-    return "neutral";
-  }
-  if (event.kind === "web_vital") {
-    if (event.metricRating === "poor") return "error";
-    if (event.metricRating === "needs-improvement") return "warning";
-    return "neutral";
-  }
-  if (event.kind === "page_view" || event.kind === "navigation") return "info";
-  if (event.kind === "click") return "primary";
-  if (event.kind === "custom") return "secondary";
-  return "neutral";
-}
-
-function eventStatusBadge(
-  event: SessionTimelineEvent,
-): { label: string; className: string } | undefined {
-  if (event.kind === "error") {
-    return {
-      label: event.handled === false ? tr("未捕获错误") : tr("错误"),
-      className: "badge-error",
-    };
-  }
-  if (event.kind === "resource") {
-    if (event.resourceSuccess === false) {
-      return {
-        label: event.resourceStatus ? String(event.resourceStatus) : tr("加载失败"),
-        className: "badge-error",
-      };
-    }
-    if (event.resourceCacheHit) return { label: tr("缓存"), className: "badge-ghost" };
-    return undefined;
-  }
-  if (event.kind === "api") {
-    if (event.apiFailure) return { label: event.apiFailure, className: "badge-error" };
-    if (event.apiStatus && event.apiStatus >= 500) {
-      return { label: String(event.apiStatus), className: "badge-error" };
-    }
-    if (event.apiStatus && event.apiStatus >= 400) {
-      return { label: String(event.apiStatus), className: "badge-warning" };
-    }
-    if (event.apiStatus && event.apiStatus >= 200) {
-      return { label: String(event.apiStatus), className: "badge-success" };
-    }
-  }
-  if (event.kind === "log") {
-    if (event.logLevel === "error" || event.logLevel === "fatal") {
-      return { label: event.logLevel.toUpperCase(), className: "badge-error" };
-    }
-    if (event.logLevel === "warn") {
-      return { label: "WARN", className: "badge-warning" };
-    }
-  }
-  if (event.kind === "web_vital" && event.metricRating) {
-    const rating = event.metricRating as PerformanceRating;
-    if (rating === "good" || rating === "needs-improvement" || rating === "poor") {
-      return { label: ratingLabel(rating), className: ratingBadge[rating] };
-    }
-  }
-  return undefined;
 }
 
 function parseDate(value: string | null) {
@@ -1484,90 +1297,11 @@ function groupEvents(events: SessionTimelineEvent[]) {
   return groups;
 }
 
-function eventIcon(kind: SessionEventKind) {
-  if (kind === "error") return AlertCircleIcon;
-  if (kind === "api") return ServerIcon;
-  if (kind === "resource") return FileCode2Icon;
-  if (kind === "click") return MousePointerClickIcon;
-  if (kind === "custom") return BracesIcon;
-  if (kind === "web_vital") return GaugeIcon;
-  if (kind === "log") return ScrollTextIcon;
-  if (kind === "navigation") return ArrowRightIcon;
-  return FileTextIcon;
-}
-
 function visibleKindIcon(kind: VisibleKind) {
   if (kind === "page") return PanelsTopLeftIcon;
   if (kind === "log") return ScrollTextIcon;
   if (kind === "performance") return GaugeIcon;
-  return eventIcon(kind);
-}
-
-function eventKindLabel(kind: SessionEventKind) {
-  return (
-    {
-      page_view: tr("页面访问"),
-      navigation: tr("页面导航"),
-      click: tr("点击"),
-      custom: tr("自定义事件"),
-      error: tr("错误"),
-      api: "API",
-      log: tr("日志"),
-      web_vital: tr("性能"),
-      resource: tr("静态资源"),
-    } as const
-  )[kind];
-}
-
-function eventLabel(event: SessionTimelineEvent) {
-  if (event.kind === "click") {
-    const target = event.attributes.name || event.attributes.role;
-    return target ? tr("点击「{0}」", target) : event.title;
-  }
-  if (event.kind === "resource") return resourceTitle(event);
-  if (event.kind === "api")
-    return `${event.apiMethod || tr("请求")} ${event.apiUrl || event.title}`;
-  if (event.kind === "log")
-    return `${event.logLevel?.toUpperCase() || "LOG"} · ${event.logMessage || event.title}`;
-  if (event.kind === "web_vital")
-    return `${event.metricName || event.title} ${formatMetric(event)}`;
-  return event.title || eventKindLabel(event.kind);
-}
-
-function eventDescription(event: SessionTimelineEvent, groupRoute: string) {
-  if (event.kind === "error") return event.errorMessage || tr("前端错误");
-  if (event.kind === "resource") {
-    const parts = resourceURLParts(event.resourceUrl || event.title);
-    const size = event.resourceCacheHit
-      ? tr("缓存命中")
-      : event.transferSize
-        ? formatResourceBytes(event.transferSize)
-        : "";
-    return [parts.host, size].filter(Boolean).join(" · ");
-  }
-  if (event.kind === "api") {
-    return event.apiFailure || "";
-  }
-  if (event.kind === "click") {
-    return event.attributes.selector || "";
-  }
-  if (event.kind === "page_view" || event.kind === "navigation") {
-    const parts = [event.pageTitle, event.navigationType].filter(Boolean);
-    return parts.join(" · ");
-  }
-  if (event.kind === "web_vital") {
-    return "";
-  }
-  if (event.kind === "custom") {
-    const summary = Object.entries(event.attributes)
-      .filter(([key]) => !key.startsWith("tag.devdata."))
-      .slice(0, 2)
-      .map(([key, value]) => `${key}=${value}`)
-      .join(" · ");
-    if (summary) return summary;
-  }
-  const route = event.route || event.pageUrl || "";
-  return route && route !== groupRoute ? route : "";
+  return eventIcons[kind];
 }
 
 type InspectorFieldItem = {
@@ -1720,31 +1454,9 @@ function formatBytes(bytes: number) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-function formatMetric(event: SessionTimelineEvent) {
-  const value = event.metricValue ?? 0;
-  return event.metricName === "CLS" ? value.toFixed(3) : `${Math.round(value)} ms`;
-}
-
 function formatLcpMs(milliseconds: number) {
   if (milliseconds < 1000) return `${Math.round(milliseconds)} ms`;
   return `${(milliseconds / 1000).toFixed(2)} s`;
-}
-
-function relativeTime(start: string, value: string) {
-  const milliseconds = Math.max(0, new Date(value).getTime() - new Date(start).getTime());
-  const minutes = Math.floor(milliseconds / 60_000);
-  const seconds = Math.floor((milliseconds % 60_000) / 1_000);
-  return `+${minutes}:${String(seconds).padStart(2, "0")}`;
-}
-
-function formatDateTime(value: string) {
-  return new Date(value).toLocaleString(formatLocale, {
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
 }
 
 function formatDuration(seconds: number) {

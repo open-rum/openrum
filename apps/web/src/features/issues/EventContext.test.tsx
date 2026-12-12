@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { cleanup, render, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getSessionTimeline, type EventDetail } from "@/lib/api/issues";
@@ -47,7 +47,7 @@ describe("EventBreadcrumbs", () => {
     const list = await waitFor(() => view.getByRole("list", { name: "会话行为时间线" }));
     // The error itself comes first, rebuilt from the event when the timeline does not reach it,
     // then what happened before it, latest first.
-    const rows = [...list.querySelectorAll("li")];
+    const rows = within(list).getAllByRole("listitem");
     expect(rows.map((row) => row.getAttribute("data-kind"))).toEqual([
       "error",
       "click",
@@ -73,8 +73,40 @@ describe("EventBreadcrumbs", () => {
       </QueryClientProvider>,
     );
     const list = await waitFor(() => view.getByRole("list", { name: "会话行为时间线" }));
-    expect(list.querySelectorAll("li")).toHaveLength(4);
+    expect(within(list).getAllByRole("listitem")).toHaveLength(4);
     expect(view.queryByRole("button", { name: /查看完整时间线/ })).toBeNull();
+  });
+
+  it("keeps attached breadcrumbs and the error anchor when no session activity survives filtering", async () => {
+    vi.mocked(getSessionTimeline).mockResolvedValue({
+      events: [item("vital", "web_vital", "LCP")],
+      truncated: false,
+    } as never);
+    const client = new QueryClient();
+    const view = render(
+      <QueryClientProvider client={client}>
+        <EventBreadcrumbs
+          event={{
+            ...event,
+            breadcrumbs: [
+              "click:button#pay",
+              JSON.stringify({ timestamp: "bad timestamp", message: "retry" }),
+              JSON.stringify({ timestamp: "2026-10-02T03:35:30Z", message: "submitted" }),
+            ],
+          }}
+        />
+      </QueryClientProvider>,
+    );
+    const list = await view.findByRole("list", { name: "会话行为时间线" });
+    expect(within(list).getByText("click:button#pay")).toBeTruthy();
+    expect(
+      within(list).getByRole("listitem", { current: true }).querySelector("time")?.dateTime,
+    ).toBe(event.timestamp);
+    expect(
+      within(list)
+        .getAllByText(/停顿/)
+        .map((el) => el.textContent),
+    ).toEqual(["停顿 8 秒"]);
   });
 
   it("folds sessions longer than 10 events and offers the full timeline drawer", async () => {
@@ -94,7 +126,7 @@ describe("EventBreadcrumbs", () => {
       </QueryClientProvider>,
     );
     const list = await waitFor(() => view.getByRole("list", { name: "会话行为时间线" }));
-    expect(list.querySelectorAll("li")).toHaveLength(10);
+    expect(within(list).getAllByRole("listitem")).toHaveLength(10);
     expect(view.getByRole("button", { name: "查看完整时间线（共 13 条）" })).toBeTruthy();
   });
 });
