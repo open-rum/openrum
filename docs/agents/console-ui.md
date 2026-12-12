@@ -169,13 +169,14 @@ charts follow it. Prefer daisyUI classes in new code rather than these aliases.
 | Tabs                 | `Tabs` primitive (`tabs-box`, `tabs-border`)                          |
 | List of rows         | `list` / `list-row`; tabular data uses `table`                        |
 | Disclosure           | `collapse collapse-arrow` on `<details>`; layout goes in an inner div |
-| Menu from a trigger  | `DaisyDropdown` (popover + anchor) or the Radix `DropdownMenu`        |
+| Menu from a trigger  | `DaisyDropdown` (Radix Popover) or the Radix `DropdownMenu`        |
 | Confirmation         | `DaisyModal` (native `<dialog class="modal">`)                        |
 | Notice               | `alert alert-soft alert-{info,success,warning,error}`                 |
 | Date range           | `RangeCalendar` (DayPicker with `react-day-picker` styles)            |
 
 Radix primitives stay where they own behaviour (dialogs, sheets, selects, dropdown menus,
-popovers, tooltips, hover cards); their class strings are daisyUI-styled.
+popovers, tooltips, hover cards); their class strings are daisyUI-styled. `DaisyDropdown`
+mounts its list only while open, with a non-modal Popover positioned against its trigger.
 The chosen item in a `DaisyDropdown` menu (`menu-active`) is a soft `base-content` tint, like
 a `Select` option, not daisyUI's solid `neutral` fill (user request,
 2026-12-09); the component sets `--menu-active-bg` and `--menu-active-fg`.

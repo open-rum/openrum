@@ -7,12 +7,6 @@
   view-transition-name: console-theme-band;
 }
 
-html[data-console-theme-sweep] .console-theme-menu:not(:popover-open) {
-  display: none;
-  animation: none;
-  transition: none;
-}
-
 html[data-console-theme-sweep]::view-transition {
   pointer-events: none;
 }
