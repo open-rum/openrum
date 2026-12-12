@@ -62,7 +62,7 @@ export function ThemeController() {
       label={tr("切换主题，当前为 {0}", label)}
       title={tr("主题：{0}", label)}
       triggerClassName="btn btn-ghost btn-sm gap-1.5 px-1.5 pointer-coarse:min-h-11"
-      menuClassName="console-theme-menu max-h-[min(70vh,34rem)] w-[260px] max-w-[calc(100vw-1rem)] flex-nowrap overflow-y-auto"
+      menuClassName="max-h-[min(70vh,34rem)] w-[260px] max-w-[calc(100vw-1rem)] flex-nowrap overflow-y-auto"
       trigger={
         <>
           <span ref={swatch}>
