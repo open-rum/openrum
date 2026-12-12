@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId } from "react";
 import { createOrganization, type Organization } from "@/lib/api/projects";
@@ -42,8 +43,8 @@ export function OrganizationCreateDialog({
         }}
       >
         <DialogHeader>
-          <DialogTitle>创建组织</DialogTitle>
-          <DialogDescription>组织用于管理项目和成员。</DialogDescription>
+          <DialogTitle>{tr("创建组织")}</DialogTitle>
+          <DialogDescription>{tr("组织用于管理项目和成员。")}</DialogDescription>
         </DialogHeader>
         <form
           className="grid gap-4"
@@ -65,10 +66,10 @@ export function OrganizationCreateDialog({
                 onClose();
               }}
             >
-              取消
+              {tr("取消")}
             </Button>
             <Button type="submit" disabled={create.isPending}>
-              {create.isPending ? "正在创建…" : "创建组织"}
+              {create.isPending ? tr("正在创建…") : tr("创建组织")}
             </Button>
           </DialogFooter>
         </form>
@@ -108,7 +109,7 @@ function OrganizationCreateFields({ disabled }: { disabled: boolean }) {
     <fieldset disabled={disabled} className="grid gap-4">
       <div className="fieldset">
         <label htmlFor={nameId} className="fieldset-legend">
-          组织名称
+          {tr("组织名称")}
         </label>
         <input
           id={nameId}
@@ -116,12 +117,12 @@ function OrganizationCreateFields({ disabled }: { disabled: boolean }) {
           name="organizationName"
           required
           maxLength={120}
-          placeholder="例如：增长团队"
+          placeholder={tr("例如：增长团队")}
         />
       </div>
       <div className="fieldset">
         <label htmlFor={slugId} className="fieldset-legend">
-          组织标识
+          {tr("组织标识")}
         </label>
         <input
           id={slugId}
@@ -134,7 +135,7 @@ function OrganizationCreateFields({ disabled }: { disabled: boolean }) {
           pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
         />
         <p id={`${slugId}-hint`} className="label whitespace-normal">
-          小写字母、数字或连字符。连字符仅用于分隔。
+          {tr("小写字母、数字或连字符。连字符仅用于分隔。")}
         </p>
       </div>
     </fieldset>
@@ -142,17 +143,17 @@ function OrganizationCreateFields({ disabled }: { disabled: boolean }) {
 }
 
 function OrganizationCreateError({ error }: { error: Error }) {
-  let message = "创建组织失败，请重试。";
+  let message = tr("创建组织失败，请重试。");
   if (error instanceof HTTPError) {
     switch (error.code) {
       case "CONFLICT":
-        message = "此组织标识已被使用，请更换标识。";
+        message = tr("此组织标识已被使用，请更换标识。");
         break;
       case "VALIDATION_ERROR":
-        message = "请检查组织名称和组织标识的格式。";
+        message = tr("请检查组织名称和组织标识的格式。");
         break;
       case "FORBIDDEN":
-        message = "你没有创建组织的权限。";
+        message = tr("你没有创建组织的权限。");
         break;
     }
   }

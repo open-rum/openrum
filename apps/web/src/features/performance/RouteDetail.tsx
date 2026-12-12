@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/performance";
+import { formatLocale } from "@/i18n";
 import { useState } from "react";
 import { timeAxis, valueAxis, VALUE_AXIS_MARGIN_TOP } from "@/lib/charts/axes";
 import {
@@ -118,7 +120,10 @@ export function RouteDetail({
   const markers = releaseMarkers(grid, detail.releases);
   return (
     <div className="performance-detail">
-      <section className="card card-border bg-base-100" aria-label={`${metric} 概况与指标选择`}>
+      <section
+        className="card card-border bg-base-100"
+        aria-label={tr("{0} 概况与指标选择", metric)}
+      >
         <div className="card-body gap-4">
           {/* Facts only: value, P75 rating, previous period, poor share. No inferred cause. */}
           <div className="flex flex-wrap items-stretch gap-2.5" data-route-summary="">
@@ -135,9 +140,14 @@ export function RouteDetail({
             </div>
             <div className="flex items-center rounded-field border border-base-300/80 bg-base-200/40 px-3 py-2 text-sm tabular-nums">
               <span>
-                上一周期 {compare.previousText}
+                {tr("上一周期 ")}
+                {compare.previousText}
                 {compare.change === null ? null : (
-                  <span className={cn("ml-1 font-medium", compare.tone)}>（{compare.text}）</span>
+                  <span className={cn("ml-1 font-medium", compare.tone)}>
+                    {tr("（")}
+                    {compare.text}
+                    {tr("）")}
+                  </span>
                 )}
               </span>
             </div>
@@ -145,10 +155,10 @@ export function RouteDetail({
               <div className="flex items-center rounded-field border border-base-300/80 bg-base-200/40 px-3 py-2 text-sm">
                 <span>
                   <strong className="font-semibold tabular-nums">
-                    {shares.approximate ? "约 " : ""}
+                    {shares.approximate ? tr("约 ") : ""}
                     {Math.round(shares.poor * 100)}%
                   </strong>{" "}
-                  的样本体验较差
+                  {tr("的样本体验较差")}
                 </span>
               </div>
             ) : null}
@@ -171,7 +181,7 @@ export function RouteDetail({
           <div
             className="grid grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] gap-2"
             role="group"
-            aria-label="选择指标"
+            aria-label={tr("选择指标")}
           >
             {performanceMetricNames.map((name) => (
               <MetricButton
@@ -192,10 +202,13 @@ export function RouteDetail({
         <Card className="flex flex-col">
           <CardHeader>
             <CardTitle>
-              {metric} {label} 趋势
+              {metric} {label}
+              {tr(" 趋势")}
             </CardTitle>
             <CardDescription>
-              实线为本周期，灰色虚线为上一周期同一时段，竖线为版本在本范围内首次出现；每个时间桶独立计算，空缺不补零。
+              {tr(
+                "实线为本周期，灰色虚线为上一周期同一时段，竖线为版本在本范围内首次出现；每个时间桶独立计算，空缺不补零。",
+              )}
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-1 flex-col gap-3">
@@ -205,14 +218,15 @@ export function RouteDetail({
                   className="inline-block h-0.5 w-4 rounded-full bg-primary"
                   aria-hidden="true"
                 />
-                本周期 {label}
+                {tr("本周期 ")}
+                {label}
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span
                   className="inline-block h-0 w-4 border-t-2 border-dashed border-base-content/40"
                   aria-hidden="true"
                 />
-                上一周期
+                {tr("上一周期")}
               </span>
               {markers.length ? (
                 <span className="inline-flex items-center gap-1.5">
@@ -220,7 +234,7 @@ export function RouteDetail({
                     className="inline-block h-3 w-0 border-l border-base-content/40"
                     aria-hidden="true"
                   />
-                  版本首次出现
+                  {tr("版本首次出现")}
                 </span>
               ) : null}
             </div>
@@ -284,7 +298,7 @@ function MetricButton({
       </span>
       <span className="text-lg font-bold tabular-nums">{formatPerformanceMetric(value, name)}</span>
       <span className={cn("text-xs tabular-nums text-base-content/70", compare.tone)}>
-        {compare.change === null ? "上一周期无对比" : `环比 ${compare.text}`}
+        {compare.change === null ? tr("上一周期无对比") : tr("环比 {0}", compare.text)}
       </span>
     </button>
   );
@@ -315,7 +329,7 @@ function RouteTrendChart({
     previous: point.previous?.metric?.[percentile] ?? null,
   }));
   if (!baseData.some((point) => point.value !== null))
-    return <div className="performance-metric-trend-empty">当前范围暂无趋势数据</div>;
+    return <div className="performance-metric-trend-empty">{tr("当前范围暂无趋势数据")}</div>;
   const partialKey = `value${PARTIAL_SUFFIX}` as const;
   const partialResult =
     range?.from && range?.to && range?.intervalSeconds
@@ -325,7 +339,7 @@ function RouteTrendChart({
           series: [
             {
               key: "value",
-              label: `本周期 ${percentile.toUpperCase()}`,
+              label: tr("本周期 {0}", percentile.toUpperCase()),
               unit: metric === "CLS" ? "score" : "ms",
               color: "var(--color-primary)",
               ink: "var(--color-primary)",
@@ -351,8 +365,8 @@ function RouteTrendChart({
   const hasPartial = Boolean(partialResult?.series.some((item) => item.role === "partial"));
   const edgeNote = partialResult?.edgeNote;
   const config = {
-    value: { label: `本周期 ${percentile.toUpperCase()}`, color: "var(--color-primary)" },
-    previous: { label: "上一周期", color: "var(--color-base-content)" },
+    value: { label: tr("本周期 {0}", percentile.toUpperCase()), color: "var(--color-primary)" },
+    previous: { label: tr("上一周期"), color: "var(--color-base-content)" },
   } satisfies ChartConfig;
   // A real point with no neighbour on either side would otherwise vanish between gaps.
   const isolated = (key: "value" | "previous" | typeof partialKey, color: string, opacity = 1) =>
@@ -374,7 +388,7 @@ function RouteTrendChart({
         config={config}
         initialDimension={{ width: 360, height: 220 }}
         role="img"
-        aria-label={`${metric} ${percentile.toUpperCase()} 趋势，与上一周期对比`}
+        aria-label={tr("{0} {1} 趋势，与上一周期对比", metric, percentile.toUpperCase())}
       >
         <LineChart
           accessibilityLayer
@@ -392,7 +406,9 @@ function RouteTrendChart({
             {...valueAxis({
               unit: metric === "CLS" ? undefined : "ms",
               format: (value) =>
-                metric === "CLS" ? value.toFixed(2) : Math.round(value).toLocaleString("zh-CN"),
+                metric === "CLS"
+                  ? value.toFixed(2)
+                  : Math.round(value).toLocaleString(formatLocale),
             })}
           />
           {percentile === "p75" ? (
@@ -429,10 +445,13 @@ function RouteTrendChart({
                 <div className="performance-chart-tooltip">
                   <strong>{formatTrendDate(point.bucket, true)}</strong>
                   <span>
-                    本周期 {formatPerformanceMetric(point.rawValue, metric)} ·{" "}
-                    {point.samples.toLocaleString()} 个样本
+                    {tr("本周期 ")}
+                    {formatPerformanceMetric(point.rawValue, metric)} ·{" "}
+                    {tr("{0} 个样本", point.samples.toLocaleString(formatLocale))}
                   </span>
-                  <span>上一周期 {formatPerformanceMetric(point.previous, metric)}</span>
+                  <span>
+                    {tr("上一周期")} {formatPerformanceMetric(point.previous, metric)}
+                  </span>
                 </div>
               );
             }}
@@ -499,14 +518,15 @@ function DistributionCard({ detail, metric: current }: { detail: Detail; metric?
       : `${formatPerformanceMetric(bucket.from, metric)} – ${formatPerformanceMetric(bucket.to, metric)}`,
   }));
   const percent = (value: number) =>
-    `${shares?.approximate ? "约 " : ""}${Math.round(value * 100)}%`;
+    `${shares?.approximate ? tr("约 ") : ""}${Math.round(value * 100)}%`;
   return (
     <Card className="flex flex-col">
       <CardHeader>
-        <CardTitle>样本分布</CardTitle>
+        <CardTitle>{tr("样本分布")}</CardTitle>
         <CardDescription>
-          保留期内的原始样本{shares ? ` · ${shares.total.toLocaleString()} 个` : ""}
-          ；柱色按区间所在的良好 / 待优化 / 较差档，≥ 表示包含所有更大值。
+          {tr("保留期内的原始样本")}
+          {shares ? tr(" · {0} 个", shares.total.toLocaleString(formatLocale)) : ""}
+          {tr("；柱色按区间所在的良好 / 待优化 / 较差档，≥ 表示包含所有更大值。")}
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-1 flex-col gap-3">
@@ -521,9 +541,15 @@ function DistributionCard({ detail, metric: current }: { detail: Detail; metric?
               className="flex flex-wrap gap-x-4 gap-y-1 text-xs font-semibold"
               data-rating-shares=""
             >
-              <span className="text-success">良好 {percent(shares.good)}</span>
-              <span className="text-warning">待优化 {percent(shares.needsImprovement)}</span>
-              <span className="text-error">较差 {percent(shares.poor)}</span>
+              <span className="text-success">
+                {tr("良好")} {percent(shares.good)}
+              </span>
+              <span className="text-warning">
+                {tr("待优化")} {percent(shares.needsImprovement)}
+              </span>
+              <span className="text-error">
+                {tr("较差")} {percent(shares.poor)}
+              </span>
             </div>
           </div>
         ) : null}
@@ -531,13 +557,19 @@ function DistributionCard({ detail, metric: current }: { detail: Detail; metric?
           <div className="mt-auto">
             <ChartContainer
               className="performance-metric-trend"
-              config={{ samples: { label: "样本数", color: "var(--color-base-content)" } }}
+              config={{ samples: { label: tr("样本数"), color: "var(--color-base-content)" } }}
               initialDimension={{ width: 360, height: 220 }}
               role="img"
               aria-label={
                 shares
-                  ? `${metric} 样本分布：良好 ${percent(shares.good)}，待优化 ${percent(shares.needsImprovement)}，较差 ${percent(shares.poor)}`
-                  : `${metric} 样本分布`
+                  ? tr(
+                      "{0} 样本分布：良好 {1}，待优化 {2}，较差 {3}",
+                      metric,
+                      percent(shares.good),
+                      percent(shares.needsImprovement),
+                      percent(shares.poor),
+                    )
+                  : tr("{0} 样本分布", metric)
               }
             >
               <BarChart
@@ -554,7 +586,7 @@ function DistributionCard({ detail, metric: current }: { detail: Detail; metric?
                       `${distribution.find((bucket) => bucket.from === value)?.overflow ? "≥ " : ""}${formatPerformanceMetric(Number(value), metric)}`,
                   )}
                 />
-                <YAxis allowDecimals={false} {...valueAxis({ unit: "个样本" })} />
+                <YAxis allowDecimals={false} {...valueAxis({ unit: tr("个样本") })} />
                 <ChartTooltip
                   cursor={{ fill: "var(--color-base-200)" }}
                   content={({ active, payload }) => {
@@ -564,7 +596,8 @@ function DistributionCard({ detail, metric: current }: { detail: Detail; metric?
                       <div className="performance-chart-tooltip">
                         <strong>{point.label}</strong>
                         <span>
-                          {point.samples} 个样本 · {ratingLabel(point.rating)}
+                          {point.samples}
+                          {tr(" 个样本 ·")} {ratingLabel(point.rating)}
                         </span>
                       </div>
                     ) : null;
@@ -596,7 +629,7 @@ function DistributionCard({ detail, metric: current }: { detail: Detail; metric?
             </ChartContainer>
           </div>
         ) : (
-          <p className="performance-scope-note">当前范围没有原始分布样本。</p>
+          <p className="performance-scope-note">{tr("当前范围没有原始分布样本。")}</p>
         )}
       </CardContent>
     </Card>
@@ -604,10 +637,10 @@ function DistributionCard({ detail, metric: current }: { detail: Detail; metric?
 }
 
 const breakdowns = [
-  { key: "deviceTypes", label: "设备", format: deviceLabel },
-  { key: "browsers", label: "浏览器", format: (value: string) => value },
-  { key: "countries", label: "地区", format: countryLabel },
-  { key: "releases", label: "版本", format: (value: string) => value },
+  { key: "deviceTypes", label: tr("设备"), format: deviceLabel },
+  { key: "browsers", label: tr("浏览器"), format: (value: string) => value },
+  { key: "countries", label: tr("地区"), format: countryLabel },
+  { key: "releases", label: tr("版本"), format: (value: string) => value },
 ] as const;
 
 function BreakdownCard({
@@ -631,17 +664,21 @@ function BreakdownCard({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="grid gap-0.5">
             <h3 id="route-breakdown-title" className="card-title text-base">
-              影响了谁
+              {tr("影响了谁")}
             </h3>
             <p className="text-xs text-base-content/70">
-              按 {metric} {label} 从慢到快 · 样本占比为该维度内的样本数占比 · 判定按 P75
+              {tr(
+                "按 {0} {1} 从慢到快 · 样本占比为该维度内的样本数占比 · 判定按 P75",
+                metric,
+                label,
+              )}
             </p>
           </div>
           <ToggleGroup
             type="single"
             variant="segmented"
             size="sm"
-            aria-label="拆分维度"
+            aria-label={tr("拆分维度")}
             value={dimension}
             onValueChange={(next) => {
               if (next) setDimension(next as (typeof breakdowns)[number]["key"]);
@@ -660,12 +697,12 @@ function BreakdownCard({
               <TableHeader>
                 <TableRow>
                   <TableHead>{current.label}</TableHead>
-                  <TableHead className="text-right">样本占比</TableHead>
+                  <TableHead className="text-right">{tr("样本占比")}</TableHead>
                   <TableHead className="text-right">
                     {metric} {label}
                   </TableHead>
-                  <TableHead className="text-right">样本</TableHead>
-                  <TableHead>判定</TableHead>
+                  <TableHead className="text-right">{tr("样本")}</TableHead>
+                  <TableHead>{tr("判定")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -677,7 +714,7 @@ function BreakdownCard({
                   return (
                     <TableRow key={row.value}>
                       <TableCell className="font-medium">
-                        {row.value ? current.format(row.value) : "未知"}
+                        {row.value ? current.format(row.value) : tr("未知")}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
                         {total ? `${Math.round((row.metric.samples / total) * 100)}%` : "—"}
@@ -686,7 +723,7 @@ function BreakdownCard({
                         {formatPerformanceMetric(row.metric[percentile] ?? null, metric)}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
-                        {row.metric.samples.toLocaleString()}
+                        {row.metric.samples.toLocaleString(formatLocale)}
                       </TableCell>
                       <TableCell>
                         <span
@@ -695,7 +732,7 @@ function BreakdownCard({
                             row.metric.sufficient ? ratingBadge[rating] : "badge-ghost",
                           )}
                         >
-                          {row.metric.sufficient ? ratingLabel(rating) : "样本不足"}
+                          {row.metric.sufficient ? ratingLabel(rating) : tr("样本不足")}
                         </span>
                       </TableCell>
                     </TableRow>
@@ -705,7 +742,7 @@ function BreakdownCard({
             </Table>
           </div>
         ) : (
-          <p className="performance-scope-note">当前范围没有可拆分的样本。</p>
+          <p className="performance-scope-note">{tr("当前范围没有可拆分的样本。")}</p>
         )}
       </div>
     </section>
@@ -718,10 +755,10 @@ function SamplesCard({ detail, projectId }: { detail: Detail; projectId: string 
       <div className="card-body gap-3 pb-2">
         <div className="grid gap-0.5">
           <h3 id="route-samples-title" className="card-title text-base">
-            最慢样本
+            {tr("最慢样本")}
           </h3>
           <p className="text-xs text-base-content/70">
-            保留期内最慢的 25 个原始事件，不代表全部用户的体验；切换分位数不改变排序。
+            {tr("保留期内最慢的 25 个原始事件，不代表全部用户的体验；切换分位数不改变排序。")}
           </p>
         </div>
         {detail.samples.length ? (
@@ -729,14 +766,14 @@ function SamplesCard({ detail, projectId }: { detail: Detail; projectId: string 
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>时间</TableHead>
+                  <TableHead>{tr("时间")}</TableHead>
                   <TableHead className="text-right">{detail.metric}</TableHead>
-                  <TableHead>页面</TableHead>
-                  <TableHead>设备 · 浏览器</TableHead>
-                  <TableHead>地区</TableHead>
-                  <TableHead>版本</TableHead>
+                  <TableHead>{tr("页面")}</TableHead>
+                  <TableHead>{tr("设备 · 浏览器")}</TableHead>
+                  <TableHead>{tr("地区")}</TableHead>
+                  <TableHead>{tr("版本")}</TableHead>
                   <TableHead>
-                    <span className="sr-only">会话</span>
+                    <span className="sr-only">{tr("会话")}</span>
                   </TableHead>
                 </TableRow>
               </TableHeader>
@@ -757,7 +794,7 @@ function SamplesCard({ detail, projectId }: { detail: Detail; projectId: string 
                     <TableCell>
                       {[sample.deviceType && deviceLabel(sample.deviceType), sample.browser]
                         .filter(Boolean)
-                        .join(" · ") || "未知"}
+                        .join(" · ") || tr("未知")}
                     </TableCell>
                     <TableCell>{sample.country ? countryLabel(sample.country) : "—"}</TableCell>
                     <TableCell className="font-mono text-xs">{sample.release || "—"}</TableCell>
@@ -772,7 +809,7 @@ function SamplesCard({ detail, projectId }: { detail: Detail; projectId: string 
                             sample.eventId,
                           )}
                         >
-                          查看会话
+                          {tr("查看会话")}
                         </a>
                       ) : null}
                     </TableCell>
@@ -783,7 +820,7 @@ function SamplesCard({ detail, projectId }: { detail: Detail; projectId: string 
           </div>
         ) : (
           <p className="performance-scope-note">
-            没有匹配的原始事件；聚合数据与原始事件保留期可能不同。
+            {tr("没有匹配的原始事件；聚合数据与原始事件保留期可能不同。")}
           </p>
         )}
       </div>

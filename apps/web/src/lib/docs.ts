@@ -1,3 +1,4 @@
+import { locale } from "@/i18n";
 // Public documentation lives on the marketing site. Deployments can override the base
 // URL at runtime with OPENRUM_DOCS_URL (returned by /api/v1/system/version) or at build
 // time with VITE_DOCS_URL.
@@ -17,7 +18,7 @@ export function getDocsBaseUrl(override?: string): string {
   return runtimeDocsBase ?? buildDocsBase;
 }
 
-export function docsUrl(slug = "", language: "zh" | "en" = "zh", overrideBase?: string) {
+export function docsUrl(slug = "", language: "zh" | "en" = locale, overrideBase?: string) {
   const base = getDocsBaseUrl(overrideBase).replace(/\/+$/, "");
   const localized = language === "zh" ? base.replace(/\/docs$/, "/zh/docs") : base;
   const cleanedSlug = slug.replace(/^\/+/, "");

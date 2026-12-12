@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { randomUUID } from "@/lib/uuid";
 import { TAILWIND_PALETTE, type TailwindShade } from "./tailwindPalette";
 
@@ -10,7 +11,7 @@ import { TAILWIND_PALETTE, type TailwindShade } from "./tailwindPalette";
 export const CUSTOM_THEMES_STORAGE_KEY = "openrum-custom-themes";
 export const CUSTOM_THEME_STYLE_ID = "openrum-custom-themes";
 const ID_PREFIX = "custom-";
-const NAME_PREFIX = "自定义";
+const NAME_PREFIX = tr("自定义");
 /** A menu with this many is long enough; adding beyond it is refused. */
 export const MAX_CUSTOM_THEMES = 20;
 
@@ -192,7 +193,15 @@ export function parseCustomThemes(raw: string | null): CustomTheme[] {
   if (!raw) return [];
   try {
     const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter(isCustomTheme).slice(0, MAX_CUSTOM_THEMES) : [];
+    return Array.isArray(parsed)
+      ? parsed
+          .filter(isCustomTheme)
+          .slice(0, MAX_CUSTOM_THEMES)
+          .map((theme) => ({
+            ...theme,
+            name: theme.name.replace(/^(?:自定义|Custom) (?=\d+$)/, NAME_PREFIX + " "),
+          }))
+      : [];
   } catch {
     return [];
   }

@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/dashboard";
 import { useId } from "react";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -124,7 +125,7 @@ export function ModuleFields({
   return (
     <FieldGroup>
       <Field data-invalid={!widget.title.trim()}>
-        <FieldLabel htmlFor={`${id}-title`}>标题</FieldLabel>
+        <FieldLabel htmlFor={`${id}-title`}>{tr("标题")}</FieldLabel>
         <Input
           id={`${id}-title`}
           value={widget.title}
@@ -136,24 +137,24 @@ export function ModuleFields({
       {!list ? (
         <>
           <Field>
-            <FieldLabel htmlFor={`${id}-source`}>数据来源</FieldLabel>
+            <FieldLabel htmlFor={`${id}-source`}>{tr("数据来源")}</FieldLabel>
             <Select value={widget.data.source} onValueChange={changeSource} disabled={catalogOnly}>
               <SelectTrigger id={`${id}-source`} className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 <SelectGroup>
-                  <SelectItem value="catalog">指标目录</SelectItem>
+                  <SelectItem value="catalog">{tr("指标目录")}</SelectItem>
                   {widget.data.source === "overview" ? (
-                    <SelectItem value="overview">项目概览（经典）</SelectItem>
+                    <SelectItem value="overview">{tr("项目概览（经典）")}</SelectItem>
                   ) : null}
-                  <SelectItem value="events">行为与自定义事件</SelectItem>
+                  <SelectItem value="events">{tr("行为与自定义事件")}</SelectItem>
                 </SelectGroup>
               </SelectContent>
             </Select>
             {widget.data.source === "overview" ? (
               <FieldDescription>
-                经典来源只为已有模块保留；切换到指标目录后不能再切回。
+                {tr("经典来源只为已有模块保留；切换到指标目录后不能再切回。")}
               </FieldDescription>
             ) : null}
           </Field>
@@ -171,13 +172,15 @@ export function ModuleFields({
               />
             ) : (
               <p role="status" className="text-sm text-muted-foreground">
-                {catalogQuery.isError ? "暂时无法加载指标目录，请稍后重试。" : "正在加载指标目录…"}
+                {catalogQuery.isError
+                  ? tr("暂时无法加载指标目录，请稍后重试。")
+                  : tr("正在加载指标目录…")}
               </p>
             )
           ) : null}
           {!catalogSource ? (
             <Field>
-              <FieldLabel htmlFor={`${id}-metric`}>统计指标</FieldLabel>
+              <FieldLabel htmlFor={`${id}-metric`}>{tr("统计指标")}</FieldLabel>
               <Select
                 value={widget.data.metrics.join(",")}
                 onValueChange={(value) =>
@@ -208,7 +211,7 @@ export function ModuleFields({
                       <>
                         <SelectItem value="pageViews,uniqueUsers">PV + UV</SelectItem>
                         <SelectItem value="errorRate,apiFailureRate">
-                          错误率 + API 失败率
+                          {tr("错误率 + API 失败率")}
                         </SelectItem>
                       </>
                     ) : null}
@@ -217,10 +220,10 @@ export function ModuleFields({
               </Select>
               <FieldDescription>
                 {widget.type === "stat"
-                  ? "取整个时间范围的聚合值。"
+                  ? tr("取整个时间范围的聚合值。")
                   : widget.type === "breakdown"
-                    ? "按所选维度统计当前时间范围；用户和会话可能跨分组重复。"
-                    : "时间桶由服务端决定，跟随全局时间范围。"}
+                    ? tr("按所选维度统计当前时间范围；用户和会话可能跨分组重复。")
+                    : tr("时间桶由服务端决定，跟随全局时间范围。")}
               </FieldDescription>
             </Field>
           ) : null}
@@ -229,11 +232,11 @@ export function ModuleFields({
       {widget.data.source === "overview" ? (
         <>
           <Field>
-            <FieldLabel htmlFor={`${id}-release`}>版本筛选</FieldLabel>
+            <FieldLabel htmlFor={`${id}-release`}>{tr("版本筛选")}</FieldLabel>
             <Input
               id={`${id}-release`}
               maxLength={128}
-              placeholder="全部版本"
+              placeholder={tr("全部版本")}
               value={widget.data.release ?? ""}
               onChange={(e) => {
                 if (widget.data.source === "overview")
@@ -245,11 +248,11 @@ export function ModuleFields({
             />
           </Field>
           <Field>
-            <FieldLabel htmlFor={`${id}-route`}>路由筛选</FieldLabel>
+            <FieldLabel htmlFor={`${id}-route`}>{tr("路由筛选")}</FieldLabel>
             <Input
               id={`${id}-route`}
               maxLength={512}
-              placeholder="全部路由"
+              placeholder={tr("全部路由")}
               value={widget.data.route ?? ""}
               onChange={(e) => {
                 if (widget.data.source === "overview")
@@ -260,46 +263,48 @@ export function ModuleFields({
               }}
             />
             {filters.release || filters.route ? (
-              <FieldDescription>当前链接包含临时筛选，将优先于这里的模块筛选。</FieldDescription>
+              <FieldDescription>
+                {tr("当前链接包含临时筛选，将优先于这里的模块筛选。")}
+              </FieldDescription>
             ) : null}
           </Field>
         </>
       ) : null}
       {!list ? (
         <Field>
-          <FieldLabel htmlFor={`${id}-type`}>模块类型</FieldLabel>
+          <FieldLabel htmlFor={`${id}-type`}>{tr("模块类型")}</FieldLabel>
           <Select value={widget.type} onValueChange={changeType}>
             <SelectTrigger id={`${id}-type`} className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               <SelectGroup>
-                <SelectItem value="stat">指标卡</SelectItem>
-                <SelectItem value="timeseries">时间趋势</SelectItem>
+                <SelectItem value="stat">{tr("指标卡")}</SelectItem>
+                <SelectItem value="timeseries">{tr("时间趋势")}</SelectItem>
                 <SelectItem value="breakdown" disabled={widget.data.source === "overview"}>
-                  维度分布
+                  {tr("维度分布")}
                 </SelectItem>
                 <SelectItem value="ranked-table" disabled={!catalogSource}>
-                  排行表
+                  {tr("排行表")}
                 </SelectItem>
                 <SelectItem value="metric-table" disabled={!catalogSource}>
-                  指标表
+                  {tr("指标表")}
                 </SelectItem>
               </SelectGroup>
             </SelectContent>
           </Select>
           <FieldDescription>
             {catalogSource
-              ? "同一组指标可展示为指标卡、趋势、分布或表格。"
+              ? tr("同一组指标可展示为指标卡、趋势、分布或表格。")
               : widget.data.source === "overview"
-                ? "概览指标支持指标卡和趋势；维度分布需要事件或指标目录数据。"
-                : "同一事件可展示为聚合指标、时间趋势或维度分布。"}
+                ? tr("概览指标支持指标卡和趋势；维度分布需要事件或指标目录数据。")
+                : tr("同一事件可展示为聚合指标、时间趋势或维度分布。")}
           </FieldDescription>
         </Field>
       ) : null}
       {widget.type === "stat" ? (
         <Field>
-          <FieldLabel>卡片外观</FieldLabel>
+          <FieldLabel>{tr("卡片外观")}</FieldLabel>
           <ToggleGroup
             type="single"
             variant="outline"
@@ -308,7 +313,7 @@ export function ModuleFields({
             onValueChange={(value) => {
               if (value) onChange({ ...widget, statAppearance: value as StatAppearance });
             }}
-            aria-label="卡片外观"
+            aria-label={tr("卡片外观")}
           >
             {Object.entries(statAppearanceLabels).map(([value, label]) => (
               <ToggleGroupItem key={value} value={value}>
@@ -317,13 +322,13 @@ export function ModuleFields({
             ))}
           </ToggleGroup>
           <FieldDescription>
-            趋势使用当前时间范围的真实数据；数值仍为整个周期的汇总。
+            {tr("趋势使用当前时间范围的真实数据；数值仍为整个周期的汇总。")}
           </FieldDescription>
         </Field>
       ) : null}
       {widget.type === "stat" && widget.data.source === "catalog" ? (
         <Field>
-          <FieldLabel>变化含义</FieldLabel>
+          <FieldLabel>{tr("变化含义")}</FieldLabel>
           <ToggleGroup
             type="single"
             variant="outline"
@@ -338,20 +343,22 @@ export function ModuleFields({
                 },
               });
             }}
-            aria-label="变化含义"
+            aria-label={tr("变化含义")}
           >
-            <ToggleGroupItem value="auto">跟随指标</ToggleGroupItem>
-            <ToggleGroupItem value="up">越高越好</ToggleGroupItem>
-            <ToggleGroupItem value="down">越低越好</ToggleGroupItem>
+            <ToggleGroupItem value="auto">{tr("跟随指标")}</ToggleGroupItem>
+            <ToggleGroupItem value="up">{tr("越高越好")}</ToggleGroupItem>
+            <ToggleGroupItem value="down">{tr("越低越好")}</ToggleGroupItem>
           </ToggleGroup>
           <FieldDescription>
-            决定环比徽标的颜色：上涨是好消息显示绿色，坏消息显示红色。收入、订单等通用数值默认不判断好坏。
+            {tr(
+              "决定环比徽标的颜色：上涨是好消息显示绿色，坏消息显示红色。收入、订单等通用数值默认不判断好坏。",
+            )}
           </FieldDescription>
         </Field>
       ) : null}
       {widget.type === "stat" ? null : (
         <Field>
-          <FieldLabel>展示方式</FieldLabel>
+          <FieldLabel>{tr("展示方式")}</FieldLabel>
           <ToggleGroup
             type="single"
             variant="outline"
@@ -359,7 +366,7 @@ export function ModuleFields({
             onValueChange={(value) => {
               if (value) onChange({ ...widget, view: value as WidgetView });
             }}
-            aria-label="展示方式"
+            aria-label={tr("展示方式")}
           >
             {views
               .filter(
@@ -385,13 +392,15 @@ export function ModuleFields({
           </ToggleGroup>
           {widget.view === "donut" ? (
             <FieldDescription>
-              左侧圆环、右侧排行；超过 6 类时保留前 5 类，其余合并为“其他”。占比基于已返回分组。
+              {tr(
+                "左侧圆环、右侧排行；超过 6 类时保留前 5 类，其余合并为“其他”。占比基于已返回分组。",
+              )}
             </FieldDescription>
           ) : null}
         </Field>
       )}
       <Field>
-        <FieldLabel>模块尺寸</FieldLabel>
+        <FieldLabel>{tr("模块尺寸")}</FieldLabel>
         <ToggleGroup
           type="single"
           variant="outline"
@@ -399,7 +408,7 @@ export function ModuleFields({
           onValueChange={(value) => {
             if (value) onChange({ ...widget, size: value as WidgetSize });
           }}
-          aria-label="模块尺寸"
+          aria-label={tr("模块尺寸")}
         >
           {sizes.map((size) => (
             <ToggleGroupItem key={size} value={size}>
@@ -407,7 +416,7 @@ export function ModuleFields({
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
-        <FieldDescription>时间、环境和配色跟随页面设置。</FieldDescription>
+        <FieldDescription>{tr("时间、环境和配色跟随页面设置。")}</FieldDescription>
       </Field>
     </FieldGroup>
   );
@@ -442,7 +451,7 @@ function EventFields({
   return (
     <>
       <Field>
-        <FieldLabel htmlFor={`${id}-kind`}>事件类型</FieldLabel>
+        <FieldLabel htmlFor={`${id}-kind`}>{tr("事件类型")}</FieldLabel>
         <Select
           value={data.eventKind ?? "all"}
           onValueChange={(value) =>
@@ -461,7 +470,7 @@ function EventFields({
           </SelectTrigger>
           <SelectContent>
             <SelectGroup>
-              <SelectItem value="all">全部类型</SelectItem>
+              <SelectItem value="all">{tr("全部类型")}</SelectItem>
               {Object.entries(eventKindLabels).map(([kind, label]) => (
                 <SelectItem key={kind} value={kind}>
                   {label}
@@ -472,12 +481,12 @@ function EventFields({
         </Select>
       </Field>
       <Field>
-        <FieldLabel htmlFor={`${id}-event`}>事件名称</FieldLabel>
+        <FieldLabel htmlFor={`${id}-event`}>{tr("事件名称")}</FieldLabel>
         <Input
           id={`${id}-event`}
           list={`${id}-events`}
           maxLength={80}
-          placeholder="全部事件，或输入精确名称"
+          placeholder={tr("全部事件，或输入精确名称")}
           value={data.eventName ?? ""}
           onChange={(e) =>
             onChange({ ...widget, data: { ...data, eventName: e.target.value || undefined } })
@@ -490,14 +499,14 @@ function EventFields({
         </datalist>
         <FieldDescription>
           {catalogQuery.isError
-            ? "暂时无法加载事件目录，仍可输入事件名称。"
-            : "可从已有事件选择，也可输入尚未出现的事件名称。"}
+            ? tr("暂时无法加载事件目录，仍可输入事件名称。")
+            : tr("可从已有事件选择，也可输入尚未出现的事件名称。")}
         </FieldDescription>
       </Field>
       {widget.type === "breakdown" ? (
         <>
           <Field>
-            <FieldLabel htmlFor={`${id}-dimension`}>分组维度</FieldLabel>
+            <FieldLabel htmlFor={`${id}-dimension`}>{tr("分组维度")}</FieldLabel>
             <Select
               value={property ? "property" : data.dimension}
               onValueChange={(value) =>
@@ -519,19 +528,19 @@ function EventFields({
                       {label}
                     </SelectItem>
                   ))}
-                  <SelectItem value="property">自定义属性</SelectItem>
+                  <SelectItem value="property">{tr("自定义属性")}</SelectItem>
                 </SelectGroup>
               </SelectContent>
             </Select>
           </Field>
           {property ? (
             <Field data-invalid={!/^property:[a-zA-Z][a-zA-Z0-9_.-]{0,63}$/.test(data.dimension)}>
-              <FieldLabel htmlFor={`${id}-property`}>属性名称</FieldLabel>
+              <FieldLabel htmlFor={`${id}-property`}>{tr("属性名称")}</FieldLabel>
               <Input
                 id={`${id}-property`}
                 list={`${id}-properties`}
                 maxLength={64}
-                placeholder="例如 plan、button_name"
+                placeholder={tr("例如 plan、button_name")}
                 value={data.dimension.slice(9)}
                 aria-invalid={!/^property:[a-zA-Z][a-zA-Z0-9_.-]{0,63}$/.test(data.dimension)}
                 onChange={(e) =>
@@ -546,7 +555,9 @@ function EventFields({
                   <option key={entry.name} value={entry.name} />
                 ))}
               </datalist>
-              <FieldDescription>按属性值分组统计事件，不对属性本身求和或平均。</FieldDescription>
+              <FieldDescription>
+                {tr("按属性值分组统计事件，不对属性本身求和或平均。")}
+              </FieldDescription>
             </Field>
           ) : null}
         </>

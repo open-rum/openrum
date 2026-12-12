@@ -1,3 +1,5 @@
+import { providerLabel } from "@/lib/auth/providerLabel";
+import { tr } from "@/i18n/settings";
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 
@@ -39,7 +41,7 @@ export function AccountPage() {
       linkLDAP(id, username, password),
     onSuccess: async () => {
       setLDAPMethod(null);
-      setLinkMessage("目录身份已连接。");
+      setLinkMessage(tr("目录身份已连接。"));
       await queryClient.invalidateQueries({ queryKey: ["auth", "identities"] });
     },
   });
@@ -57,7 +59,7 @@ export function AccountPage() {
     onSuccess: () => {
       formRef.current?.reset();
       setValidationError(null);
-      setMessage("密码已更新，其他登录会话已退出。");
+      setMessage(tr("密码已更新，其他登录会话已退出。"));
     },
   });
   const initialPassword = useMutation({
@@ -65,7 +67,7 @@ export function AccountPage() {
     onSuccess: async () => {
       formRef.current?.reset();
       setValidationError(null);
-      setMessage("OpenRUM 密码已设置。现在可用于本地登录及管理员敏感操作。");
+      setMessage(tr("OpenRUM 密码已设置。现在可用于本地登录及管理员敏感操作。"));
       await queryClient.invalidateQueries({ queryKey: ["auth", "session"] });
     },
   });
@@ -73,26 +75,29 @@ export function AccountPage() {
 
   return (
     <ConsolePage width="narrow">
-      <ConsolePageHeader title="个人资料与登录安全" description="查看个人信息并管理登录安全。" />
+      <ConsolePageHeader
+        title={tr("个人资料与登录安全")}
+        description={tr("查看个人信息并管理登录安全。")}
+      />
 
       <section className="card card-border bg-base-100 p-6" aria-labelledby="profile-title">
         <div className="flex items-center gap-2">
           <h2 id="profile-title" className="card-title text-base">
-            用户信息
+            {tr("用户信息")}
           </h2>
         </div>
         <dl className="mt-6 grid gap-5 border-t border-base-300 pt-6 sm:grid-cols-2">
           <div>
-            <dt className="text-sm font-medium text-muted-foreground">用户名</dt>
+            <dt className="text-sm font-medium text-muted-foreground">{tr("用户名")}</dt>
             <dd className="mt-1 text-sm text-foreground">{user.displayName}</dd>
           </div>
           <div>
-            <dt className="text-sm font-medium text-muted-foreground">邮箱</dt>
+            <dt className="text-sm font-medium text-muted-foreground">{tr("邮箱")}</dt>
             <dd className="mt-1 text-sm text-foreground">{user.email}</dd>
           </div>
         </dl>
         <details className="collapse collapse-arrow mt-4 border border-base-300">
-          <summary className="collapse-title text-sm font-medium">更换头像</summary>
+          <summary className="collapse-title text-sm font-medium">{tr("更换头像")}</summary>
           <div className="collapse-content">
             <div className="mt-5">
               <AvatarPicker user={user} />
@@ -104,30 +109,30 @@ export function AccountPage() {
       <section className="card card-border bg-base-100 p-6" aria-labelledby="linked-methods-title">
         <div className="flex items-center gap-2">
           <h2 id="linked-methods-title" className="card-title text-base">
-            已连接的登录方式
+            {tr("已连接的登录方式")}
           </h2>
         </div>
         <p className="mt-1 text-sm text-muted-foreground">
-          外部身份须在此主动绑定；相同邮箱不会自动合并账号。
+          {tr("外部身份须在此主动绑定；相同邮箱不会自动合并账号。")}
         </p>
         {new URLSearchParams(window.location.search).get("link") === "success" ? (
           <p className="mt-3 text-sm text-(--ds-success)" role="status">
-            身份已连接。
+            {tr("身份已连接。")}
           </p>
         ) : null}
         {new URLSearchParams(window.location.search).get("link") === "failed" ? (
           <p className="mt-3 text-sm text-destructive" role="alert">
-            连接失败。请确认该外部身份尚未绑定其他账号。
+            {tr("连接失败。请确认该外部身份尚未绑定其他账号。")}
           </p>
         ) : null}
         {new URLSearchParams(window.location.search).get("link") === "cancelled" ? (
           <p className="mt-3 text-sm text-muted-foreground" role="status">
-            已取消身份连接。
+            {tr("已取消身份连接。")}
           </p>
         ) : null}
         {new URLSearchParams(window.location.search).get("link") === "expired" ? (
           <p className="mt-3 text-sm text-destructive" role="alert">
-            身份连接已过期，请重新开始。
+            {tr("身份连接已过期，请重新开始。")}
           </p>
         ) : null}
         {linkMessage ? (
@@ -138,8 +143,8 @@ export function AccountPage() {
         <div className="mt-4 space-y-2">
           {hasPassword ? (
             <div className="flex items-center justify-between rounded-field border border-base-300 px-3 py-2 text-sm">
-              <span>邮箱与 OpenRUM 密码</span>
-              <span className="text-muted-foreground">已启用</span>
+              <span>{tr("邮箱与 OpenRUM 密码")}</span>
+              <span className="text-muted-foreground">{tr("已启用")}</span>
             </div>
           ) : null}
           {linked.data?.identities.map((identity) => (
@@ -147,25 +152,29 @@ export function AccountPage() {
               key={identity.id}
               className="flex items-center justify-between gap-3 rounded-field border border-base-300 px-3 py-2 text-sm"
             >
-              <span>{identity.label}</span>
+              <span>{providerLabel(identity.label, identity.kind)}</span>
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
                 disabled={unlink.isPending}
                 onClick={() => {
-                  if (window.confirm(`解除 ${identity.label} 登录方式？`))
+                  if (
+                    window.confirm(
+                      tr("解除 {0} 登录方式？", providerLabel(identity.label, identity.kind)),
+                    )
+                  )
                     unlink.mutate(identity.id);
                 }}
               >
-                解除连接
+                {tr("解除连接")}
               </Button>
             </div>
           ))}
         </div>
         {linked.error || methods.error || unlink.error ? (
           <p className="mt-3 text-sm text-destructive" role="alert">
-            无法读取或更新登录方式，请重试。
+            {tr("无法读取或更新登录方式，请重试。")}
           </p>
         ) : null}
         {methods.data?.providers.some(
@@ -190,20 +199,21 @@ export function AccountPage() {
                     else oauthLink.mutate(method.id);
                   }}
                 >
-                  连接 {method.label}
+                  {tr("连接 ")}
+                  {providerLabel(method.label, method.kind)}
                 </Button>
               ))}
           </div>
         ) : null}
         {oauthLink.error ? (
           <p className="mt-3 text-sm text-destructive" role="alert">
-            无法开始身份绑定，请重试。
+            {tr("无法开始身份绑定，请重试。")}
           </p>
         ) : null}
         {ldapMethod ? (
           <form
             className="card card-border mt-4 grid gap-3 bg-base-100 p-4"
-            aria-label={`连接 ${ldapMethod.label}`}
+            aria-label={tr("连接 {0}", ldapMethod.label)}
             onSubmit={(event) => {
               event.preventDefault();
               const data = new FormData(event.currentTarget);
@@ -215,20 +225,20 @@ export function AccountPage() {
             }}
           >
             <label className="grid gap-1 text-sm">
-              目录用户名
+              {tr("目录用户名")}
               <Input name="username" autoComplete="username" required />
             </label>
             <label className="grid gap-1 text-sm">
-              目录密码
+              {tr("目录密码")}
               <Input name="password" type="password" autoComplete="current-password" required />
             </label>
             {ldapLink.error ? (
               <p className="text-sm text-destructive" role="alert">
-                目录身份连接失败，请检查账号及邮箱。
+                {tr("目录身份连接失败，请检查账号及邮箱。")}
               </p>
             ) : null}
             <Button type="submit" disabled={ldapLink.isPending}>
-              {ldapLink.isPending ? "连接中…" : "确认连接"}
+              {ldapLink.isPending ? tr("连接中…") : tr("确认连接")}
             </Button>
           </form>
         ) : null}
@@ -246,7 +256,7 @@ export function AccountPage() {
           const newPassword = String(form.get("newPassword") ?? "");
           const confirmPassword = String(form.get("confirmPassword") ?? "");
           if (newPassword !== confirmPassword) {
-            setValidationError("两次输入的新密码不一致。");
+            setValidationError(tr("两次输入的新密码不一致。"));
             return;
           }
           const weak = passwordRuleMessage(newPassword);
@@ -261,18 +271,19 @@ export function AccountPage() {
       >
         <div className="flex items-center gap-2">
           <h2 id="password-title" className="card-title text-base">
-            {hasPassword ? "修改密码" : "设置 OpenRUM 密码"}
+            {hasPassword ? tr("修改密码") : tr("设置 OpenRUM 密码")}
           </h2>
         </div>
         <p className="mt-1 text-sm text-muted-foreground">
-          至少 8
-          个字符，须同时包含大写字母、小写字母和符号。外部账号须在登录后五分钟内设置，供本地登录及管理员敏感操作使用。
+          {tr(
+            "至少 8 个字符，须同时包含大写字母、小写字母和符号。外部账号须在登录后五分钟内设置，供本地登录及管理员敏感操作使用。",
+          )}
         </p>
 
         <div className="mt-5 grid gap-4">
           {hasPassword ? (
             <label className="grid gap-2 text-sm font-medium">
-              当前密码
+              {tr("当前密码")}
               <Input
                 name="currentPassword"
                 type="password"
@@ -282,7 +293,7 @@ export function AccountPage() {
             </label>
           ) : null}
           <label className="grid gap-2 text-sm font-medium">
-            新密码
+            {tr("新密码")}
             <Input
               name="newPassword"
               type="password"
@@ -293,7 +304,7 @@ export function AccountPage() {
             />
           </label>
           <label className="grid gap-2 text-sm font-medium">
-            确认新密码
+            {tr("确认新密码")}
             <Input name="confirmPassword" type="password" autoComplete="new-password" required />
           </label>
         </div>
@@ -314,10 +325,10 @@ export function AccountPage() {
           disabled={password.isPending || initialPassword.isPending}
         >
           {password.isPending || initialPassword.isPending
-            ? "正在更新…"
+            ? tr("正在更新…")
             : hasPassword
-              ? "更新密码"
-              : "设置密码"}
+              ? tr("更新密码")
+              : tr("设置密码")}
         </Button>
       </form>
     </ConsolePage>

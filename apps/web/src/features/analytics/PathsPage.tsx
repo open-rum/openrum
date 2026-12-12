@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/analytics";
+import { formatLocale } from "@/i18n";
 import { analysisSessionsHref, pathNodeQuery } from "./investigationLinks";
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
@@ -40,8 +42,8 @@ export function PathsPage() {
     return (
       <EmptyState
         icon={GitBranchIcon}
-        title="尚未接入项目"
-        description="接入行为事件后即可查看用户的常见访问路径。"
+        title={tr("尚未接入项目")}
+        description={tr("接入行为事件后即可查看用户的常见访问路径。")}
       />
     );
   }
@@ -83,29 +85,31 @@ function ProjectPaths({ project }: { project: Project }) {
   return (
     <ConsolePage width="fluid">
       <ConsolePageHeader
-        title="用户路径"
-        description="查看会话中最常见的事件序列，了解用户到达关键行为的路径。"
+        title={tr("用户路径")}
+        description={tr("查看会话中最常见的事件序列，了解用户到达关键行为的路径。")}
       />
       <ConsolePageTabs>
         <AnalysisTabs projectId={project.id} active="paths" />
       </ConsolePageTabs>
       <ConsoleFilterBar
         primary={
-          <div className="behavior-toolbar" aria-label="路径查询配置">
+          <div className="behavior-toolbar" aria-label={tr("路径查询配置")}>
             <Select
               value={String(controls.depth)}
               onValueChange={(value) =>
                 setControls((current) => ({ ...current, depth: Number(value) as 2 | 3 | 4 | 5 }))
               }
             >
-              <SelectTrigger aria-label="路径最大深度">
+              <SelectTrigger aria-label={tr("路径最大深度")}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 <SelectGroup>
                   {[2, 3, 4, 5].map((depth) => (
                     <SelectItem key={depth} value={String(depth)}>
-                      最多 {depth} 步
+                      {tr("最多 ")}
+                      {depth}
+                      {tr(" 步")}
                     </SelectItem>
                   ))}
                 </SelectGroup>
@@ -117,7 +121,7 @@ function ProjectPaths({ project }: { project: Project }) {
                 setControls((current) => ({ ...current, topN: Number(value) as 5 | 10 | 20 }))
               }
             >
-              <SelectTrigger aria-label="路径返回数量">
+              <SelectTrigger aria-label={tr("路径返回数量")}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -130,7 +134,9 @@ function ProjectPaths({ project }: { project: Project }) {
                 </SelectGroup>
               </SelectContent>
             </Select>
-            <span className="behavior-toolbar__note">固定深度 · session_id · 不进行跨设备合并</span>
+            <span className="behavior-toolbar__note">
+              {tr("固定深度 · session_id · 不进行跨设备合并")}
+            </span>
           </div>
         }
       />
@@ -138,8 +144,8 @@ function ProjectPaths({ project }: { project: Project }) {
       {query.error ? (
         <AsyncError
           error={query.error}
-          title="路径分析加载失败"
-          remediation="请缩短时间范围或降低路径深度。"
+          title={tr("路径分析加载失败")}
+          remediation={tr("请缩短时间范围或降低路径深度。")}
           onRetry={() => void query.refetch()}
         />
       ) : null}
@@ -164,8 +170,8 @@ function PathResults({
       <div className="behavior-panel">
         <EmptyState
           icon={GitBranchIcon}
-          title="当前范围没有可用路径"
-          description="确认页面访问或自定义事件已开始采集。"
+          title={tr("当前范围没有可用路径")}
+          description={tr("确认页面访问或自定义事件已开始采集。")}
         />
       </div>
     );
@@ -174,10 +180,13 @@ function PathResults({
     <section className="behavior-panel" aria-labelledby="path-results-title">
       <div className="behavior-panel__header">
         <div>
-          <h2 id="path-results-title">常见路径</h2>
-          <p>每个会话最多展示 {data.depth} 步；点击节点查看经过该节点的会话，不限定完整路径。</p>
+          <h2 id="path-results-title">{tr("常见路径")}</h2>
+          <p>
+            {tr("每个会话最多展示")} {data.depth}
+            {tr(" 步；点击节点查看经过该节点的会话，不限定完整路径。")}
+          </p>
         </div>
-        <span>{data.totalSessions.toLocaleString()} 个会话</span>
+        <span>{tr("{0} 个会话", data.totalSessions.toLocaleString(formatLocale))}</span>
       </div>
       <div className="path-results">
         {data.paths.map((path, index) => (
@@ -189,7 +198,7 @@ function PathResults({
                   {pathNodeQuery(event) ? (
                     <a
                       className="path-event link link-hover"
-                      title={`查看经过此节点的会话：${formatPathEvent(event)}`}
+                      title={tr("查看经过此节点的会话：{0}", formatPathEvent(event))}
                       href={analysisSessionsHref(
                         projectId,
                         { ...data, environment },
@@ -209,7 +218,7 @@ function PathResults({
               ))}
             </div>
             <div className="path-metric">
-              <strong>{path.sessions.toLocaleString()}</strong>
+              <strong>{path.sessions.toLocaleString(formatLocale)}</strong>
               <span>{(path.share * 100).toFixed(1)}%</span>
             </div>
           </article>
@@ -221,7 +230,7 @@ function PathResults({
 
 function PathsSkeleton({ compact = false }: { compact?: boolean }) {
   return (
-    <div className={compact ? "grid gap-4" : "behavior-page"} aria-label="正在加载用户路径">
+    <div className={compact ? "grid gap-4" : "behavior-page"} aria-label={tr("正在加载用户路径")}>
       <Skeleton className="h-24" />
       <Skeleton className="h-14" />
       <Skeleton className="h-96" />
@@ -229,8 +238,8 @@ function PathsSkeleton({ compact = false }: { compact?: boolean }) {
   );
 }
 function formatPathEvent(value: string) {
-  if (value === "click") return "元素点击";
-  if (value.startsWith("page:")) return `页面 ${value.slice(5) || "未知"}`;
-  if (value.startsWith("navigation:")) return `导航 ${value.slice(11) || "未知"}`;
+  if (value === "click") return tr("元素点击");
+  if (value.startsWith("page:")) return tr("页面 {0}", value.slice(5) || tr("未知"));
+  if (value.startsWith("navigation:")) return tr("导航 {0}", value.slice(11) || tr("未知"));
   return value.startsWith("event:") ? value.slice(6) : value;
 }

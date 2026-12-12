@@ -1,25 +1,27 @@
+import { tr } from "@/i18n/issues";
+import { formatLocale } from "@/i18n";
 import { countryLabel, deviceLabel } from "@/features/filters/dimensionLabels";
 import type { EventDetail } from "@/lib/api/issues";
 
 /** Every safe field captured on the event, formatted for human reading. */
 export function eventFacts(event: EventDetail): [string, string][] {
   return compact([
-    ["页面 URL", event.pageUrl],
-    ["路由", event.route],
-    ["环境", event.environment],
-    ["版本", event.release],
+    [tr("页面 URL"), event.pageUrl],
+    [tr("路由"), event.route],
+    [tr("环境"), event.environment],
+    [tr("版本"), event.release],
     ["Dist", event.dist],
-    ["浏览器", join(event.browser, event.browserVersion)],
-    ["系统", join(event.os, event.osVersion)],
-    ["设备", event.deviceType ? deviceLabel(event.deviceType) : undefined],
-    ["国家 / 地区", event.country ? countryLabel(event.country) : undefined],
-    ["捕获机制", event.errorMechanism],
-    ["重复次数", repeatLabel(event.repeatCount)],
-    ["会话", event.sessionId],
-    ["匿名访客", event.visitorId],
-    ["事件 ID", event.eventId],
-    ["发生时间", new Date(event.timestamp).toLocaleString("zh-CN")],
-    ["接收时间", new Date(event.receivedAt).toLocaleString("zh-CN")],
+    [tr("浏览器"), join(event.browser, event.browserVersion)],
+    [tr("系统"), join(event.os, event.osVersion)],
+    [tr("设备"), event.deviceType ? deviceLabel(event.deviceType) : undefined],
+    [tr("国家 / 地区"), event.country ? countryLabel(event.country) : undefined],
+    [tr("捕获机制"), event.errorMechanism],
+    [tr("重复次数"), repeatLabel(event.repeatCount)],
+    [tr("会话"), event.sessionId],
+    [tr("匿名访客"), event.visitorId],
+    [tr("事件 ID"), event.eventId],
+    [tr("发生时间"), new Date(event.timestamp).toLocaleString(formatLocale)],
+    [tr("接收时间"), new Date(event.receivedAt).toLocaleString(formatLocale)],
   ]);
 }
 
@@ -32,8 +34,8 @@ export function formatRelativeOffset(targetIso: string, errorIso: string): strin
   const error = Date.parse(errorIso);
   if (!Number.isFinite(target) || !Number.isFinite(error)) return "";
   const diffMs = target - error;
-  if (Math.abs(diffMs) < 500) return "报错同时";
-  const prefix = diffMs < 0 ? "报错前" : "报错后";
+  if (Math.abs(diffMs) < 500) return tr("报错同时");
+  const prefix = diffMs < 0 ? tr("报错前") : tr("报错后");
   return `${prefix} ${formatDelta(Math.abs(diffMs))}`;
 }
 
@@ -51,7 +53,7 @@ function formatDelta(ms: number): string {
  * folds repeats of one error into a summary event; a single occurrence shows nothing.
  */
 export function repeatLabel(count: number | undefined): string | undefined {
-  return count && count > 1 ? `重复 ${count.toLocaleString("zh-CN")} 次` : undefined;
+  return count && count > 1 ? tr("重复 {0} 次", count.toLocaleString(formatLocale)) : undefined;
 }
 
 function compact(entries: [string, string | undefined][]) {

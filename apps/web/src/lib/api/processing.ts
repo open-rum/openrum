@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { apiFetch, csrfHeaders } from "@/lib/auth/session";
 
 const protectedRequest = { redirectOnUnauthorized: true } as const;
@@ -27,9 +28,9 @@ export type ScrubRules = {
 };
 
 export const urlRuleTargetLabels: Record<URLRuleTarget, string> = {
-  page: "页面地址",
-  api: "API 地址",
-  both: "两者",
+  page: tr("页面地址"),
+  api: tr("API 地址"),
+  both: tr("两者"),
 };
 
 export const maxURLRules = 50;

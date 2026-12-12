@@ -1,3 +1,4 @@
+import { tr, formatLocale } from "@/i18n";
 import { BugIcon } from "lucide-react";
 import type { OverviewResponse } from "@/lib/api/client";
 import type { OverviewFilters } from "@/lib/filters/schema";
@@ -14,8 +15,10 @@ export function TopIssues({
   return (
     <div className="card card-border bg-base-100">
       <div className="card-body">
-        <h2 className="card-title">Top 问题</h2>
-        <p className="text-sm text-base-content/70">按受影响用户排序，保留当前时间与环境筛选。</p>
+        <h2 className="card-title">{tr("Top 问题")}</h2>
+        <p className="text-sm text-base-content/70">
+          {tr("按受影响用户排序，保留当前时间与环境筛选。")}
+        </p>
         <TopIssuesContent issues={issues} filters={filters} />
       </div>
     </div>
@@ -34,9 +37,9 @@ export function TopIssuesContent({
       {issues.length === 0 ? (
         <div className="flex min-h-48 flex-col items-center justify-center gap-1 text-center">
           <BugIcon className="mb-1 size-6 opacity-40" aria-hidden="true" />
-          <p className="font-medium">当前没有可排名的问题</p>
+          <p className="font-medium">{tr("当前没有可排名的问题")}</p>
           <p className="text-sm text-base-content/70">
-            错误指纹聚合将在问题模型启用后显示；原始错误仍会进入事件存储。
+            {tr("错误指纹聚合将在问题模型启用后显示；原始错误仍会进入事件存储。")}
           </p>
         </div>
       ) : (
@@ -44,10 +47,10 @@ export function TopIssuesContent({
           <thead>
             <tr>
               <th>#</th>
-              <th>问题</th>
-              <th>用户</th>
-              <th>事件</th>
-              <th>最近发生</th>
+              <th>{tr("问题")}</th>
+              <th>{tr("用户")}</th>
+              <th>{tr("事件")}</th>
+              <th>{tr("最近发生")}</th>
             </tr>
           </thead>
           <tbody>
@@ -65,10 +68,10 @@ export function TopIssuesContent({
                     {issue.fingerprint}
                   </code>
                 </td>
-                <td>{issue.users.toLocaleString()}</td>
-                <td>{issue.events.toLocaleString()}</td>
+                <td>{issue.users.toLocaleString(formatLocale)}</td>
+                <td>{issue.events.toLocaleString(formatLocale)}</td>
                 <td>
-                  {issue.lastSeenAt ? new Date(issue.lastSeenAt).toLocaleString("zh-CN") : "—"}
+                  {issue.lastSeenAt ? new Date(issue.lastSeenAt).toLocaleString(formatLocale) : "—"}
                 </td>
               </tr>
             ))}

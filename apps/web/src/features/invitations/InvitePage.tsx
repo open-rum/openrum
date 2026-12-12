@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams, useSearch } from "@tanstack/react-router";
@@ -38,7 +39,7 @@ export function InvitePage() {
     return (
       <AuthFrame>
         <p className="text-center text-sm text-muted-foreground" role="status">
-          正在读取邀请…
+          {tr("正在读取邀请…")}
         </p>
       </AuthFrame>
     );
@@ -48,8 +49,12 @@ export function InvitePage() {
     return (
       <Notice
         tone="warning"
-        title={missing ? "这个邀请链接无效" : "无法读取邀请"}
-        text={missing ? "链接可能被截断或复制错了。请让管理员重新发一个。" : "请稍后刷新页面重试。"}
+        title={missing ? tr("这个邀请链接无效") : tr("无法读取邀请")}
+        text={
+          missing
+            ? tr("链接可能被截断或复制错了。请让管理员重新发一个。")
+            : tr("请稍后刷新页面重试。")
+        }
       />
     );
   }
@@ -58,8 +63,8 @@ export function InvitePage() {
     return (
       <Notice
         tone="warning"
-        title={invitation.state === "expired" ? "这个邀请已过期" : "这个邀请已被撤销"}
-        text={`请联系「${invitation.organizationName}」的管理员，重新发一个邀请。`}
+        title={invitation.state === "expired" ? tr("这个邀请已过期") : tr("这个邀请已被撤销")}
+        text={tr("请联系「{0}」的管理员，重新发一个邀请。", invitation.organizationName)}
       />
     );
   }
@@ -74,14 +79,14 @@ export function InvitePage() {
     );
   }
   if (!session.data) {
-    return <Notice tone="warning" title="无法检查登录状态" text="请稍后重试。" />;
+    return <Notice tone="warning" title={tr("无法检查登录状态")} text={tr("请稍后重试。")} />;
   }
   return (
     <JoinPanel
       key={`${token}:${session.data.userId}`}
       token={token}
       invitation={invitation}
-      account={`${session.data.displayName}（${session.data.email}）`}
+      account={`${session.data.displayName}${tr("（")}${session.data.email}${tr("）")}`}
       pending={session.data.accessStatus === "pending"}
     />
   );
@@ -110,13 +115,13 @@ function GuestInvitation({
         heading: <Heading invitation={invitation} signIn />,
         registrationPrompt: (
           <p className="mt-6 text-center text-sm text-base-content/70">
-            只有邮箱？{" "}
+            {tr("只有邮箱？")}{" "}
             <button
               type="button"
               className="text-base-content underline underline-offset-2"
               onClick={() => setRegistering(true)}
             >
-              使用邮箱注册并申请
+              {tr("使用邮箱注册并申请")}
             </button>
           </p>
         ),
@@ -128,11 +133,14 @@ function GuestInvitation({
 function Heading({ invitation, signIn }: { invitation: InvitationPreview; signIn?: boolean }) {
   return (
     <div className="auth-heading">
-      <h1>加入「{invitation.organizationName}」</h1>
+      <h1>{tr("加入「{0}」", invitation.organizationName)}</h1>
       <p>
-        {invitation.inviterName ? `${invitation.inviterName} 邀请你` : "你被邀请"}以{" "}
-        {roleLabels[invitation.role]} 身份加入。{signIn ? "登录后可提交申请。" : null}
-        提交申请后，需要管理员通过才会生效。
+        {invitation.inviterName
+          ? tr("{0} 邀请你以 {1} 身份加入。", invitation.inviterName, roleLabels[invitation.role])
+          : tr("你被邀请以 {0} 身份加入。", roleLabels[invitation.role])}
+        {signIn
+          ? tr("登录后可提交申请。提交申请后，需要管理员通过才会生效。")
+          : tr("提交申请后，需要管理员通过才会生效。")}
       </p>
     </div>
   );
@@ -158,7 +166,7 @@ function RegisterForm({
     <AuthFrame>
       <Heading invitation={invitation} />
       <form
-        aria-label="注册并申请加入"
+        aria-label={tr("注册并申请加入")}
         aria-busy={register.isPending}
         onSubmit={(event) => {
           event.preventDefault();
@@ -173,8 +181,8 @@ function RegisterForm({
         <FieldGroup>
           <AuthField
             name="displayName"
-            label="姓名"
-            placeholder="同事看到的名字"
+            label={tr("姓名")}
+            placeholder={tr("同事看到的名字")}
             required
             maxLength={120}
             autoComplete="name"
@@ -182,7 +190,7 @@ function RegisterForm({
           />
           <AuthField
             name="email"
-            label="邮箱"
+            label={tr("邮箱")}
             type="email"
             placeholder="you@company.com"
             required
@@ -192,7 +200,7 @@ function RegisterForm({
           />
           <AuthField
             name="password"
-            label="密码"
+            label={tr("密码")}
             type="password"
             required
             pattern={passwordPattern}
@@ -214,7 +222,7 @@ function RegisterForm({
                       className="underline underline-offset-2"
                       onClick={onSignIn}
                     >
-                      返回登录
+                      {tr("返回登录")}
                     </button>
                   </>
                 ) : null}
@@ -227,19 +235,19 @@ function RegisterForm({
             className="mt-1 h-11 w-full"
             disabled={register.isPending}
           >
-            {register.isPending ? "正在提交…" : "注册并申请加入"}
+            {register.isPending ? tr("正在提交…") : tr("注册并申请加入")}
           </Button>
         </FieldGroup>
       </form>
       <p className="mt-6 text-center text-sm text-muted-foreground">
-        已有账号？{" "}
+        {tr("已有账号？")}{" "}
         <button
           type="button"
           className="text-base-content underline underline-offset-2"
           disabled={register.isPending}
           onClick={onSignIn}
         >
-          返回登录
+          {tr("返回登录")}
         </button>
       </p>
     </AuthFrame>
@@ -276,16 +284,16 @@ function JoinPanel({
     return (
       <Notice
         tone="success"
-        title={member ? "你已经是这个组织的成员" : "申请已提交，等待管理员通过"}
+        title={member ? tr("你已经是这个组织的成员") : tr("申请已提交，等待管理员通过")}
         text={
           member
-            ? `你已经在「${join.data.organizationName}」里了，不需要再申请。`
-            : `管理员通过后，「${join.data.organizationName}」会出现在你的控制台里。`
+            ? tr("你已经在「{0}」里了，不需要再申请。", join.data.organizationName)
+            : tr("管理员通过后，「{0}」会出现在你的控制台里。", join.data.organizationName)
         }
-        note={member ? undefined : "通过时不会另行通知，过一会儿再打开控制台看一下。"}
+        note={member ? undefined : tr("通过时不会另行通知，过一会儿再打开控制台看一下。")}
         action={
           <Button asChild variant="outline">
-            <Link to="/">进入控制台</Link>
+            <Link to="/">{tr("进入控制台")}</Link>
           </Button>
         }
       />
@@ -295,7 +303,9 @@ function JoinPanel({
     <AuthFrame>
       <Heading invitation={invitation} />
       <p className="mb-5 text-center text-sm text-muted-foreground">
-        将使用当前账号 {account} 提交申请。
+        {tr("将使用当前账号 ")}
+        {account}
+        {tr(" 提交申请。")}
       </p>
       {join.error ? (
         <Alert variant="destructive" className="mb-5" role="alert">
@@ -310,17 +320,17 @@ function JoinPanel({
         disabled={join.isPending}
         onClick={() => join.mutate()}
       >
-        {join.isPending ? "正在提交…" : "申请加入"}
+        {join.isPending ? tr("正在提交…") : tr("申请加入")}
       </Button>
       <p className="mt-6 text-center text-sm text-muted-foreground">
-        不是这个账号？{" "}
+        {tr("不是这个账号？")}{" "}
         <button
           type="button"
           className="text-foreground underline underline-offset-2"
           disabled={signOut.isPending}
           onClick={() => signOut.mutate()}
         >
-          退出登录
+          {tr("退出登录")}
         </button>
       </p>
     </AuthFrame>
@@ -359,7 +369,7 @@ function Notice({
           {tone === "warning" ? (
             <Button asChild variant="outline">
               <Link to="/login" search={{ returnTo: undefined, expired: undefined }}>
-                去登录
+                {tr("去登录")}
               </Link>
             </Button>
           ) : null}
@@ -371,16 +381,16 @@ function Notice({
 
 function registerErrorMessage(error: Error) {
   const code = error instanceof HTTPError ? error.code : undefined;
-  if (code === "EMAIL_TAKEN") return "这个邮箱已经注册过了，请登录后申请。";
-  if (code === "INVITATION_INVALID") return "这个邀请已经失效，请联系管理员重新发一个。";
-  if (code === "INVITATION_LIMIT") return "这个组织待处理的申请太多了，请联系管理员。";
-  if (code === "RATE_LIMITED") return "这个网络地址注册得太频繁了，请稍后再试。";
+  if (code === "EMAIL_TAKEN") return tr("这个邮箱已经注册过了，请登录后申请。");
+  if (code === "INVITATION_INVALID") return tr("这个邀请已经失效，请联系管理员重新发一个。");
+  if (code === "INVITATION_LIMIT") return tr("这个组织待处理的申请太多了，请联系管理员。");
+  if (code === "RATE_LIMITED") return tr("这个网络地址注册得太频繁了，请稍后再试。");
   return error.message;
 }
 
 function joinErrorMessage(error: Error) {
   const code = error instanceof HTTPError ? error.code : undefined;
-  if (code === "INVITATION_INVALID") return "这个邀请已经失效，请联系管理员重新发一个。";
-  if (code === "INVITATION_LIMIT") return "这个组织待处理的申请太多了，请联系管理员。";
+  if (code === "INVITATION_INVALID") return tr("这个邀请已经失效，请联系管理员重新发一个。");
+  if (code === "INVITATION_LIMIT") return tr("这个组织待处理的申请太多了，请联系管理员。");
   return error.message;
 }

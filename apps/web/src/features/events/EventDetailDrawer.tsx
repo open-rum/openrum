@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/events";
+import { formatLocale } from "@/i18n";
 import { useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChartLineIcon, ListIcon, XIcon } from "lucide-react";
@@ -109,24 +111,25 @@ export function EventDetailDrawer({
             <span>{kindLabel(kind)}</span>
             <DrawerTitle>{eventLabel(kind, name)}</DrawerTitle>
             <DrawerDescription>
-              {filters.from.toLocaleString("zh-CN")} – {filters.to.toLocaleString("zh-CN")}
+              {filters.from.toLocaleString(formatLocale)} –{" "}
+              {filters.to.toLocaleString(formatLocale)}
             </DrawerDescription>
           </div>
-          <Button variant="ghost" size="icon" aria-label="关闭事件详情" onClick={onClose}>
+          <Button variant="ghost" size="icon" aria-label={tr("关闭事件详情")} onClick={onClose}>
             <XIcon />
           </Button>
         </DrawerHeader>
         {chosen.length ? (
-          <div className="event-detail-drawer__chosen" aria-label="详情筛选">
-            <span>只看</span>
+          <div className="event-detail-drawer__chosen" aria-label={tr("详情筛选")}>
+            <span>{tr("只看")}</span>
             {chosen.map((item) => (
               <span key={chosenKey(item)} className="event-detail-drawer__chip">
                 <code>
-                  {item.property} = {item.value || "空值"}
+                  {item.property} = {item.value || tr("空值")}
                 </code>
                 <button
                   type="button"
-                  aria-label={`移除 ${item.property} = ${item.value || "空值"}`}
+                  aria-label={tr("移除 {0} = {1}", item.property, item.value || tr("空值"))}
                   onClick={() => toggleValue(item.property, item.value)}
                 >
                   <XIcon aria-hidden="true" />
@@ -143,14 +146,14 @@ export function EventDetailDrawer({
           }}
           className="api-detail-tabs"
         >
-          <TabsList variant="line" aria-label="事件详情分区" className="api-detail-tablist">
+          <TabsList variant="line" aria-label={tr("事件详情分区")} className="api-detail-tablist">
             <TabsTrigger value="overview">
               <ChartLineIcon aria-hidden="true" />
-              概览
+              {tr("概览")}
             </TabsTrigger>
             <TabsTrigger value="samples">
               <ListIcon aria-hidden="true" />
-              样本
+              {tr("样本")}
               {samples.data ? (
                 <span className="api-detail-tab-count">{samples.data.samples.length}</span>
               ) : null}
@@ -161,8 +164,8 @@ export function EventDetailDrawer({
             {query.error ? (
               <AsyncError
                 error={query.error}
-                title="事件详情加载失败"
-                remediation="可以缩短时间范围后重试。"
+                title={tr("事件详情加载失败")}
+                remediation={tr("可以缩短时间范围后重试。")}
                 onRetry={() => void query.refetch()}
               />
             ) : null}

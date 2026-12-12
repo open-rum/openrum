@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/settings";
 import { useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -81,24 +82,26 @@ export function SamplingForm({
           mutation.mutate();
         }}
       >
-        <h3 className="card-title text-base">事件保留比例</h3>
+        <h3 className="card-title text-base">{tr("事件保留比例")}</h3>
         <p className="mt-2 text-sm leading-6 text-muted-foreground">
-          100% 表示全部保留，0% 表示不上报该类事件。配置将在 5 分钟内分发到启用远程配置的在线 SDK。
+          {tr(
+            "100% 表示全部保留，0% 表示不上报该类事件。配置将在 5 分钟内分发到启用远程配置的在线 SDK。",
+          )}
         </p>
         <RateField
-          label="页面、性能与自定义事件"
+          label={tr("页面、性能与自定义事件")}
           value={eventRate}
           onChange={setEventRate}
           disabled={!canManage || mutation.isPending}
         />
         <RateField
-          label="API 请求事件"
+          label={tr("API 请求事件")}
           value={apiRate}
           onChange={setAPIRate}
           disabled={!canManage || mutation.isPending}
         />
         <RateField
-          label="错误事件"
+          label={tr("错误事件")}
           value={errorRate}
           onChange={setErrorRate}
           disabled={!canManage || mutation.isPending}
@@ -106,29 +109,33 @@ export function SamplingForm({
         {resourceSupported ? (
           <>
             <RateField
-              label="静态资源加载（成功）"
+              label={tr("静态资源加载（成功）")}
               value={resourceRate}
               step={5}
               onChange={setResourceRate}
               disabled={!canManage || mutation.isPending}
             />
             <p className="mt-2 text-xs leading-5 text-base-content/70">
-              JS、CSS、图片与字体的加载事件数量较大，一次页面访问即可产生数十条。默认 10%
-              足以反映加载耗时与趋势；加载失败的资源按错误事件采样率上报（默认
-              100%），不受此比例影响。
+              {tr(
+                "JS、CSS、图片与字体的加载事件数量较大，一次页面访问即可产生数十条。默认 10% 足以反映加载耗时与趋势；加载失败的资源按错误事件采样率上报（默认 100%），不受此比例影响。",
+              )}
             </p>
             {resourceRate > eventRate ? (
               <p className="mt-2 text-xs leading-5 text-base-content/70" data-resource-capped="">
-                页面、性能与自定义事件的保留比例为 {Math.round(eventRate * 100)}%，静态资源实际按{" "}
-                {Math.round(effectiveResourceRate * 100)}%
-                采样：被采样的会话才会上报成功加载的资源。
+                {tr("页面、性能与自定义事件的保留比例为 ")}
+                {Math.round(eventRate * 100)}
+                {tr("%，静态资源实际按")} {Math.round(effectiveResourceRate * 100)}
+                {tr("% 采样：被采样的会话才会上报成功加载的资源。")}
               </p>
             ) : null}
             {effectiveResourceRate > RESOURCE_SAMPLE_RATE_WARNING ? (
               <Alert variant="warning" className="mt-3">
                 <AlertDescription>
-                  静态资源实际采样率高于 {Math.round(RESOURCE_SAMPLE_RATE_WARNING * 100)}%
-                  时，接收的事件量与 ClickHouse 存储用量将显著增加。请确认用量与存储容量后再保存。
+                  {tr("静态资源实际采样率高于 ")}
+                  {Math.round(RESOURCE_SAMPLE_RATE_WARNING * 100)}
+                  {tr(
+                    "% 时，接收的事件量与 ClickHouse 存储用量将显著增加。请确认用量与存储容量后再保存。",
+                  )}
                 </AlertDescription>
               </Alert>
             ) : null}
@@ -136,20 +143,20 @@ export function SamplingForm({
         ) : null}
         <div className="mt-5 flex flex-row-reverse flex-wrap justify-start items-center gap-3 border-t border-base-300 pt-5">
           <Button type="submit" disabled={!canManage || mutation.isPending || !changed}>
-            {mutation.isPending ? "保存中…" : "保存采样配置"}
+            {mutation.isPending ? tr("保存中…") : tr("保存采样配置")}
           </Button>
           {!canManage ? (
-            <span className="text-sm text-muted-foreground">Member / Viewer 仅可查看</span>
+            <span className="text-sm text-muted-foreground">{tr("Member / Viewer 仅可查看")}</span>
           ) : null}
           {mutation.isSuccess && !changed ? (
             <span className="text-sm text-(--ds-success)" role="status">
-              已保存并开始分发
+              {tr("已保存并开始分发")}
             </span>
           ) : null}
         </div>
         {mutation.error ? (
           <p className="mt-3 text-sm text-destructive" role="alert">
-            保存失败，已回滚到服务端配置。
+            {tr("保存失败，已回滚到服务端配置。")}
           </p>
         ) : null}
       </form>
@@ -159,15 +166,16 @@ export function SamplingForm({
         ) : (
           <section
             className="card card-border bg-base-100 p-5 text-sm leading-6 text-base-content/70"
-            aria-label="用量预估"
+            aria-label={tr("用量预估")}
           >
-            <h3 className="card-title mb-2 text-base">用量预估</h3>
+            <h3 className="card-title mb-2 text-base">{tr("用量预估")}</h3>
             {previewFallback}
           </section>
         )}
         <p className="text-xs leading-5 text-base-content/70">
-          预估基于最近 7 天、全部环境和事件类型。建议保留 100% 错误事件，优先调整高频行为和 API
-          事件。服务器过载时的处理方式请在「速率限制」中设置。
+          {tr(
+            "预估基于最近 7 天、全部环境和事件类型。建议保留 100% 错误事件，优先调整高频行为和 API 事件。服务器过载时的处理方式请在「速率限制」中设置。",
+          )}
         </p>
       </div>
     </div>
@@ -203,7 +211,7 @@ function RateField({
         step={step}
         value={percentage}
         disabled={disabled}
-        aria-label={`${label}采样率`}
+        aria-label={tr("{0}采样率", label)}
         aria-valuetext={`${percentage}%`}
         onChange={(event) => onChange(Number(event.target.value) / 100)}
       />

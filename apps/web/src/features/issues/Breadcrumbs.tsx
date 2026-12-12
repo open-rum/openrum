@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/issues";
+import { formatLocale } from "@/i18n";
 import { Clock3Icon, MousePointerClickIcon } from "lucide-react";
 import type { EventDetail } from "@/lib/api/issues";
 
@@ -5,9 +7,9 @@ type Crumb = { category?: string; message: string; timestamp?: string };
 
 export function Breadcrumbs({ breadcrumbs }: { breadcrumbs: EventDetail["breadcrumbs"] }) {
   if (!breadcrumbs.length)
-    return <p className="issue-empty-copy">该事件没有采集到用户行为面包屑。</p>;
+    return <p className="issue-empty-copy">{tr("该事件没有采集到用户行为面包屑。")}</p>;
   return (
-    <ol className="event-breadcrumbs" aria-label="事件面包屑">
+    <ol className="event-breadcrumbs" aria-label={tr("事件面包屑")}>
       {breadcrumbs.map((raw, index) => {
         const crumb = parseCrumb(raw);
         return (
@@ -16,7 +18,7 @@ export function Breadcrumbs({ breadcrumbs }: { breadcrumbs: EventDetail["breadcr
               <MousePointerClickIcon />
             </span>
             <div>
-              <strong>{crumb.category || "用户行为"}</strong>
+              <strong>{crumb.category || tr("用户行为")}</strong>
               <p>{crumb.message}</p>
             </div>
             {crumb.timestamp ? (
@@ -48,5 +50,5 @@ function parseCrumb(raw: string): Crumb {
 
 function formatTimestamp(value: string) {
   const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleTimeString("zh-CN");
+  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleTimeString(formatLocale);
 }

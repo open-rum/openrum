@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/releases";
 import { HTTPError } from "@/lib/auth/session";
 import { MAX_ARTIFACT_BYTES, type Artifact, type CreatedArtifact } from "@/lib/api/releases";
 
@@ -112,7 +113,10 @@ export function selectedFilesFrom(files: ArrayLike<File>) {
 function tooLarge(maxBytes: number): UploadFailure {
   return {
     code: "ARTIFACT_TOO_LARGE",
-    message: `文件超过 ${Math.floor(maxBytes / 1024 / 1024)} MiB 上限，未上传。请拆分产物或关闭该文件的 Source Map。`,
+    message: tr(
+      "文件超过 {0} MiB 上限，未上传。请拆分产物或关闭该文件的 Source Map。",
+      Math.floor(maxBytes / 1024 / 1024),
+    ),
     canReplace: false,
   };
 }
@@ -141,7 +145,7 @@ export function planUploads(
         status: "failed",
         error: {
           code: "DUPLICATE_NAME",
-          message: "本次选择中有同名文件，只上传第一个。",
+          message: tr("本次选择中有同名文件，只上传第一个。"),
           canReplace: false,
         },
       };
@@ -157,44 +161,46 @@ export function describeUploadError(error: unknown): UploadFailure {
       case "NETWORK_ERROR":
         return {
           code: error.code,
-          message: "上传中断，无法连接 OpenRUM 服务端。请检查网络后重试。",
+          message: tr("上传中断，无法连接 OpenRUM 服务端。请检查网络后重试。"),
           canReplace: false,
         };
       case "UPLOAD_BUSY":
         return {
           code: error.code,
-          message: "服务端正忙于处理其他 Source Map 上传，请稍后重试。",
+          message: tr("服务端正忙于处理其他 Source Map 上传，请稍后重试。"),
           canReplace: false,
         };
       case "ARTIFACT_INCOMPLETE":
       case "PART_SIZE_MISMATCH":
         return {
           code: error.code,
-          message: "文件没有完整传到服务端，请重新上传。",
+          message: tr("文件没有完整传到服务端，请重新上传。"),
           canReplace: false,
         };
       case "OBJECT_STORAGE_NOT_CONFIGURED":
         return {
           code: error.code,
-          message: "实例尚未配置对象存储，无法保存 Source Map。请联系实例管理员配置。",
+          message: tr("实例尚未配置对象存储，无法保存 Source Map。请联系实例管理员配置。"),
           canReplace: false,
         };
       case "OBJECT_STORAGE_UNAVAILABLE":
         return {
           code: error.code,
-          message: "对象存储暂时不可用。请稍后重试，或请实例管理员检查存储连接。",
+          message: tr("对象存储暂时不可用。请稍后重试，或请实例管理员检查存储连接。"),
           canReplace: false,
         };
       case "ARTIFACT_MISMATCH":
         return {
           code: error.code,
-          message: "服务端复核失败：存储中的内容与本地计算的 SHA-256 或大小不一致。请重新上传。",
+          message: tr(
+            "服务端复核失败：存储中的内容与本地计算的 SHA-256 或大小不一致。请重新上传。",
+          ),
           canReplace: false,
         };
       case "ARTIFACT_EXISTS":
         return {
           code: error.code,
-          message: "该版本已有同名 Source Map，且内容不同。确认是新构建产物后可替换。",
+          message: tr("该版本已有同名 Source Map，且内容不同。确认是新构建产物后可替换。"),
           canReplace: true,
         };
       case "ARTIFACT_TOO_LARGE":
@@ -202,19 +208,19 @@ export function describeUploadError(error: unknown): UploadFailure {
       case "VALIDATION_ERROR":
         return {
           code: error.code,
-          message: `文件名或参数无效：${error.message}`,
+          message: tr("文件名或参数无效：{0}", error.message),
           canReplace: false,
         };
       case "FORBIDDEN":
         return {
           code: error.code,
-          message: "当前角色没有上传 Source Map 的权限。",
+          message: tr("当前角色没有上传 Source Map 的权限。"),
           canReplace: false,
         };
       case "NOT_FOUND":
         return {
           code: error.code,
-          message: "版本不存在或已被删除，请刷新页面后重试。",
+          message: tr("版本不存在或已被删除，请刷新页面后重试。"),
           canReplace: false,
         };
       default:
@@ -223,7 +229,7 @@ export function describeUploadError(error: unknown): UploadFailure {
   }
   return {
     code: "UNKNOWN",
-    message: error instanceof Error && error.message ? error.message : "上传失败，请重试。",
+    message: error instanceof Error && error.message ? error.message : tr("上传失败，请重试。"),
     canReplace: false,
   };
 }
@@ -297,7 +303,7 @@ export async function uploadOne(
         status: "failed",
         error: {
           code: "ARTIFACT_FAILED",
-          message: artifact.errorMessage || "服务端校验未通过，请重新上传。",
+          message: artifact.errorMessage || tr("服务端校验未通过，请重新上传。"),
           canReplace: false,
         },
       });

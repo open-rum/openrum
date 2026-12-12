@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import type { ReactNode } from "react";
 import { Outlet } from "@tanstack/react-router";
 
@@ -26,9 +27,9 @@ export function AppShell({
       data-floating-tools={floatingTools ? "" : undefined}
     >
       <a className="skip-link" href="#main-content">
-        跳到主要内容
+        {tr("跳到主要内容")}
       </a>
-      <aside className="sidebar" id="app-sidebar" aria-label="主导航">
+      <aside className="sidebar" id="app-sidebar" aria-label={tr("主导航")}>
         {navigation}
       </aside>
       <main className="app-main" id="main-content" tabIndex={-1}>

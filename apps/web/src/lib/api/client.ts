@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { z, type ZodType } from "zod";
 import {
   HTTPError,
@@ -155,7 +156,7 @@ export async function requestJSONWithStatus<T>(
       response.status,
       detail?.code ?? "REQUEST_FAILED",
       detail?.requestId ?? response.headers.get("X-Request-ID") ?? "",
-      detail?.message ?? "请求失败，请稍后重试。",
+      detail?.message ?? tr("请求失败，请稍后重试。"),
       payload,
     );
   }
@@ -165,7 +166,7 @@ export async function requestJSONWithStatus<T>(
       502,
       "INVALID_API_RESPONSE",
       response.headers.get("X-Request-ID") ?? "",
-      "服务端返回了无法识别的数据。请刷新重试。",
+      tr("服务端返回了无法识别的数据。请刷新重试。"),
     );
   }
   return { data: result.data, status: response.status };
@@ -175,7 +176,7 @@ export async function requestJSONWithStatus<T>(
 export async function requestNoContent(
   path: string,
   init: RequestInit,
-  fallbackMessage = "请求失败，请稍后重试。",
+  fallbackMessage = tr("请求失败，请稍后重试。"),
 ): Promise<void> {
   const response = await sendRequest(path, {
     ...init,

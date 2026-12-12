@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/releases";
+import { locale } from "@/i18n";
 import { useState } from "react";
 import { CheckCircle2Icon, CheckIcon, CopyIcon, KeyRoundIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -29,9 +31,11 @@ export function QuickStart({ projectId }: { projectId: string }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>CI 自动上传</CardTitle>
+        <CardTitle>{tr("CI 自动上传")}</CardTitle>
         <CardDescription>
-          构建结束后自动上传隐藏的 Source Map，并从公开目录删除 .map 与 sourceMappingURL 注释。
+          {tr(
+            "构建结束后自动上传隐藏的 Source Map，并从公开目录删除 .map 与 sourceMappingURL 注释。",
+          )}
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-3">
@@ -44,12 +48,12 @@ export function QuickStart({ projectId }: { projectId: string }) {
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <TabsList>
-              <TabsTrigger value="vite">Vite（React / Vue / Astro）</TabsTrigger>
-              <TabsTrigger value="cli">CLI（Next.js / Webpack / 其他）</TabsTrigger>
+              <TabsTrigger value="vite">{tr("Vite（React / Vue / Astro）")}</TabsTrigger>
+              <TabsTrigger value="cli">{tr("CLI（Next.js / Webpack / 其他）")}</TabsTrigger>
             </TabsList>
             <Button type="button" variant="outline" size="sm" onClick={() => void copySnippet()}>
               {copied ? <CheckIcon /> : <CopyIcon />}
-              {copied ? "已复制" : "复制代码"}
+              {copied ? tr("已复制") : tr("复制代码")}
             </Button>
           </div>
           <TabsContent value="vite" className="mt-3">
@@ -66,28 +70,28 @@ export function QuickStart({ projectId }: { projectId: string }) {
               aria-hidden="true"
             />
             <span>
-              在 CI 中把上传令牌设为{" "}
+              {tr("在 CI 中把上传令牌设为")}{" "}
               <code className="rounded-selector bg-base-200 px-1.5 py-0.5 font-mono text-xs text-base-content">
                 OPENRUM_UPLOAD_TOKEN
               </code>
-              ；仅在设置该环境变量时启用上传，不影响本地开发与构建。
+              {tr("；仅在设置该环境变量时启用上传，不影响本地开发与构建。")}
             </span>
           </p>
           <p className="flex items-start gap-2">
             <CheckCircle2Icon className="mt-0.5 size-4 shrink-0 text-success" aria-hidden="true" />
             <span>
-              release 与 dist 必须与 SDK 的{" "}
+              {tr("release 与 dist 必须与 SDK 的")}{" "}
               <code className="rounded-selector bg-base-200 px-1.5 py-0.5 font-mono text-xs text-base-content">
                 init()
               </code>{" "}
-              一致。{" "}
+              {tr("一致。")}{" "}
               <a
                 className="link"
-                href={docsUrl("sdk/source-maps/", "zh")}
+                href={docsUrl("sdk/source-maps/", locale)}
                 target="_blank"
                 rel="noreferrer"
               >
-                查看文档
+                {tr("查看文档")}
               </a>
             </span>
           </p>

@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/settings";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -92,7 +93,7 @@ export function ChannelsPage() {
     mutationFn: (channel: NotificationChannel) => deleteChannel(organizationId, channel.id),
     onSuccess: (_, channel) => {
       setRemoving(null);
-      setNotice(`已删除渠道「${channel.name}」。`);
+      setNotice(tr("已删除渠道「{0}」。", channel.name));
       void refresh();
     },
   });
@@ -112,13 +113,13 @@ export function ChannelsPage() {
   const failure = channels.error ?? toggle.error ?? remove.error;
   return (
     <SettingsShell
-      title="通知渠道"
-      description="告警通过这些渠道送达。渠道属于组织，组织内各项目的告警规则都可以选用。"
+      title={tr("通知渠道")}
+      description={tr("告警通过这些渠道送达。渠道属于组织，组织内各项目的告警规则都可以选用。")}
       width="wide"
       actions={
         organizations.length > 1 ? (
           <Select value={organizationId} onValueChange={setSelectedOrganization}>
-            <SelectTrigger className="w-56" aria-label="组织">
+            <SelectTrigger className="w-56" aria-label={tr("组织")}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -136,8 +137,8 @@ export function ChannelsPage() {
         {failure ? (
           <AsyncError
             error={failure}
-            title="渠道操作失败"
-            remediation="现有渠道未改变，请稍后重试。"
+            title={tr("渠道操作失败")}
+            remediation={tr("现有渠道未改变，请稍后重试。")}
             onRetry={() => void refresh()}
           />
         ) : null}
@@ -150,11 +151,11 @@ export function ChannelsPage() {
         <section aria-labelledby="channel-kinds-title" className="flex flex-col gap-3">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 id="channel-kinds-title" className="text-base font-semibold">
-              添加渠道
+              {tr("添加渠道")}
             </h2>
             {!canManage && channels.data ? (
               <p className="text-sm text-muted-foreground">
-                只有组织的 Owner 和 Admin 可以添加或修改渠道。
+                {tr("只有组织的 Owner 和 Admin 可以添加或修改渠道。")}
               </p>
             ) : null}
           </div>
@@ -167,7 +168,7 @@ export function ChannelsPage() {
                   <button
                     type="button"
                     disabled={disabled}
-                    title={soon ? `${kind.name}渠道即将支持` : undefined}
+                    title={soon ? tr("{0}渠道即将支持", kind.name) : undefined}
                     onClick={() => setDialog({ mode: "create", kind })}
                     className="channel-kind-card card card-border w-full flex-row items-center gap-3 bg-base-100 p-4 text-left"
                   >
@@ -175,7 +176,7 @@ export function ChannelsPage() {
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span className="flex items-center gap-2 text-sm font-medium">
                         {kind.name}
-                        {soon ? <Badge variant="secondary">即将支持</Badge> : null}
+                        {soon ? <Badge variant="secondary">{tr("即将支持")}</Badge> : null}
                       </span>
                       <span className="text-xs text-muted-foreground">{kind.description}</span>
                     </span>
@@ -188,7 +189,7 @@ export function ChannelsPage() {
 
         <section aria-labelledby="channels-title" className="flex flex-col gap-3">
           <h2 id="channels-title" className="text-base font-semibold">
-            已配置的渠道
+            {tr("已配置的渠道")}
           </h2>
           {channels.isPending && organizationId ? (
             <Skeleton className="h-32" />
@@ -197,12 +198,12 @@ export function ChannelsPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>渠道</TableHead>
-                    <TableHead>启用</TableHead>
-                    <TableHead>使用中</TableHead>
-                    <TableHead>测试发送</TableHead>
+                    <TableHead>{tr("渠道")}</TableHead>
+                    <TableHead>{tr("启用")}</TableHead>
+                    <TableHead>{tr("使用中")}</TableHead>
+                    <TableHead>{tr("测试发送")}</TableHead>
                     <TableHead className="w-12">
-                      <span className="sr-only">操作</span>
+                      <span className="sr-only">{tr("操作")}</span>
                     </TableHead>
                   </TableRow>
                 </TableHeader>
@@ -228,11 +229,15 @@ export function ChannelsPage() {
                             checked={channel.enabled}
                             disabled={!canManage || toggle.isPending}
                             onCheckedChange={() => toggle.mutate(channel)}
-                            aria-label={`${channel.enabled ? "停用" : "启用"}渠道 ${channel.name}`}
+                            aria-label={tr(
+                              "{0}渠道 {1}",
+                              channel.enabled ? tr("停用") : tr("启用"),
+                              channel.name,
+                            )}
                           />
                         </TableCell>
                         <TableCell className="text-muted-foreground">
-                          {channel.ruleCount ? `${channel.ruleCount} 条规则` : "未被使用"}
+                          {channel.ruleCount ? tr("{0} 条规则", channel.ruleCount) : tr("未被使用")}
                         </TableCell>
                         <TableCell>
                           <div className="flex flex-wrap items-center gap-2">
@@ -252,7 +257,7 @@ export function ChannelsPage() {
                               ) : (
                                 <SendIcon data-icon="inline-start" />
                               )}
-                              发送
+                              {tr("发送")}
                             </Button>
                             {test && test !== "pending" ? (
                               <span
@@ -264,7 +269,7 @@ export function ChannelsPage() {
                                 ) : (
                                   <XCircleIcon className="size-3.5 text-[var(--ds-danger)]" />
                                 )}
-                                {test.delivered ? "已送达" : deliveryErrorText(test.errorCode)}
+                                {test.delivered ? tr("已送达") : deliveryErrorText(test.errorCode)}
                               </span>
                             ) : null}
                           </div>
@@ -276,7 +281,7 @@ export function ChannelsPage() {
                                 <Button
                                   variant="ghost"
                                   size="icon-sm"
-                                  aria-label={`${channel.name} 的操作`}
+                                  aria-label={tr("{0} 的操作", channel.name)}
                                 >
                                   <EllipsisIcon />
                                 </Button>
@@ -289,14 +294,14 @@ export function ChannelsPage() {
                                   }
                                 >
                                   <PencilIcon />
-                                  编辑
+                                  {tr("编辑")}
                                 </DropdownMenuItem>
                                 <DropdownMenuItem
                                   variant="destructive"
                                   onSelect={() => setRemoving(channel)}
                                 >
                                   <Trash2Icon />
-                                  删除
+                                  {tr("删除")}
                                 </DropdownMenuItem>
                               </DropdownMenuContent>
                             </DropdownMenu>
@@ -311,9 +316,9 @@ export function ChannelsPage() {
           ) : (
             <Empty className="border border-dashed">
               <EmptyHeader>
-                <EmptyTitle>还没有通知渠道</EmptyTitle>
+                <EmptyTitle>{tr("还没有通知渠道")}</EmptyTitle>
                 <EmptyDescription>
-                  在上方选择一种渠道开始配置，比如把告警推送到飞书群。
+                  {tr("在上方选择一种渠道开始配置，比如把告警推送到飞书群。")}
                 </EmptyDescription>
               </EmptyHeader>
             </Empty>
@@ -338,15 +343,22 @@ export function ChannelsPage() {
       <AlertDialog open={removing !== null} onOpenChange={(open) => !open && setRemoving(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>删除渠道「{removing?.name}」？</AlertDialogTitle>
+            <AlertDialogTitle>
+              {tr("删除渠道「")}
+              {removing?.name}
+              {tr("」？")}
+            </AlertDialogTitle>
             <AlertDialogDescription>
               {removing?.ruleCount
-                ? `有 ${removing.ruleCount} 条告警规则在使用它，删除后这些规则不再通知到这里，其他渠道不受影响。`
-                : "删除后无法恢复，它的送达记录也会一并删除。"}
+                ? tr(
+                    "有 {0} 条告警规则在使用它，删除后这些规则不再通知到这里，其他渠道不受影响。",
+                    removing.ruleCount,
+                  )
+                : tr("删除后无法恢复，它的送达记录也会一并删除。")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={remove.isPending}>取消</AlertDialogCancel>
+            <AlertDialogCancel disabled={remove.isPending}>{tr("取消")}</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
               disabled={remove.isPending}
@@ -355,7 +367,7 @@ export function ChannelsPage() {
                 if (removing) remove.mutate(removing);
               }}
             >
-              删除渠道
+              {tr("删除渠道")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

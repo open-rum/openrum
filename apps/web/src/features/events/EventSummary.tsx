@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/events";
 import { useMemo } from "react";
 import { CategoryRanking } from "@/components/charts/CategoryRanking";
 import { DonutDistribution } from "@/components/charts/DonutDistribution";
@@ -50,34 +51,45 @@ export function EventSummary({
       <ChartCard
         className="event-summary__trend"
         id="event-trend-title"
-        title="事件趋势"
+        title={tr("事件趋势")}
         info={
           <>
-            <p>次数与用户都是近似去重，各时间桶独立计算，不能相加作为总数。</p>
-            {sampling ? <p>事件次数{sampling}。</p> : null}
-            {trend.edgeNote ? <p>{trend.edgeNote}。</p> : null}
+            <p>{tr("次数与用户都是近似去重，各时间桶独立计算，不能相加作为总数。")}</p>
+            {sampling ? (
+              <p>
+                {tr("事件次数")}
+                {sampling}
+                {tr("。")}
+              </p>
+            ) : null}
+            {trend.edgeNote ? (
+              <p>
+                {trend.edgeNote}
+                {tr("。")}
+              </p>
+            ) : null}
           </>
         }
         action={
-          <dl className="event-totals" aria-label="核心指标">
-            <Total color={categoryColor(0)} label="事件" value={events} />
-            <Total color={categoryColor(1)} label="用户" value={uniqueUsers} />
-            <Total label="会话" value={uniqueSessions} />
+          <dl className="event-totals" aria-label={tr("核心指标")}>
+            <Total color={categoryColor(0)} label={tr("事件")} value={events} />
+            <Total color={categoryColor(1)} label={tr("用户")} value={uniqueUsers} />
+            <Total label={tr("会话")} value={uniqueSessions} />
           </dl>
         }
       >
-        <PlotChart data={trend} view="area" title="事件趋势" compact legend={false} />
+        <PlotChart data={trend} view="area" title={tr("事件趋势")} compact legend={false} />
       </ChartCard>
 
       <ChartCard
         id="event-kinds-title"
-        title="事件类型"
-        info={<p>全部事件的类型构成，不受事件筛选影响。点击一个类型，只看它。</p>}
+        title={tr("事件类型")}
+        info={<p>{tr("全部事件的类型构成，不受事件筛选影响。点击一个类型，只看它。")}</p>}
       >
         <DonutDistribution
           compact
           data={kinds}
-          title="事件类型"
+          title={tr("事件类型")}
           onSelect={(index) => {
             const key = kinds.rows[index]?.key;
             if (typeof key === "string") onSelectKind(key as BehaviorKind);
@@ -87,11 +99,12 @@ export function EventSummary({
 
       <ChartCard
         id="event-distribution-title"
-        title={`${label}分布`}
+        title={tr("{0}分布", label)}
         info={
           <p>
-            按事件次数排序的前 {Math.min(rankedRows, data.breakdown.length) || rankedRows}{" "}
-            个。占比以当前筛选下全部事件为分母，包含未展示分组。
+            {tr("按事件次数排序的前 ")}
+            {Math.min(rankedRows, data.breakdown.length) || rankedRows}{" "}
+            {tr("个。占比以当前筛选下全部事件为分母，包含未展示分组。")}
           </p>
         }
         action={
@@ -102,9 +115,11 @@ export function EventSummary({
           />
         }
       >
-        <CategoryRanking compact data={distribution} title={`${label}分布`} />
+        <CategoryRanking compact data={distribution} title={tr("{0}分布", label)} />
         <p className="mt-2 text-xs text-base-content/70">
-          占全部匹配事件；所示前 {distribution.rows.length} 项覆盖约{" "}
+          {tr("占全部匹配事件；所示前 ")}
+          {distribution.rows.length}
+          {tr(" 项覆盖约")}{" "}
           {events
             ? Math.min(
                 100,

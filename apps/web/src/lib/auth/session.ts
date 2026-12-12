@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { queryOptions } from "@tanstack/react-query";
 
 export type SessionUser = {
@@ -85,7 +86,7 @@ export async function apiFetch<T>(
       response.status,
       payload?.error?.code ?? "REQUEST_FAILED",
       payload?.error?.requestId ?? response.headers.get("X-Request-ID") ?? "",
-      payload?.error?.message ?? "请求失败，请稍后重试。",
+      payload?.error?.message ?? tr("请求失败，请稍后重试。"),
     );
     if (options.redirectOnUnauthorized && isSessionExpired(response.status, payload?.error?.code))
       redirectToLogin(true);

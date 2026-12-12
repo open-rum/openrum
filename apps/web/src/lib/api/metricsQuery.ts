@@ -1,3 +1,4 @@
+import { catalogText } from "@/i18n/dashboard";
 import { z } from "zod";
 import { requestJSON } from "./client";
 
@@ -11,8 +12,8 @@ const shapeSchema = z.enum(["total", "series", "breakdown", "seriesByDimension",
 export const catalogMetricSchema = z.object({
   id: z.string(),
   family: z.string(),
-  label: z.string(),
-  description: z.string(),
+  label: z.string().transform(catalogText),
+  description: z.string().transform(catalogText),
   source: z.string(),
   unit: unitSchema,
   weighting: z.enum(["estimated", "sampled", "none"]),
@@ -37,9 +38,9 @@ export type CatalogMetric = z.infer<typeof catalogMetricSchema>;
 
 export const metricCatalogSchema = z.object({
   version: z.number().int(),
-  families: z.array(z.object({ id: z.string(), label: z.string() })),
+  families: z.array(z.object({ id: z.string(), label: z.string().transform(catalogText) })),
   metrics: z.array(catalogMetricSchema),
-  dimensions: z.array(z.object({ id: z.string(), label: z.string() })),
+  dimensions: z.array(z.object({ id: z.string(), label: z.string().transform(catalogText) })),
   filters: z.array(z.string()),
   limits: z.object({
     maxMetrics: z.record(z.string(), z.number()),
@@ -65,8 +66,8 @@ const pointsSchema = z.array(metricValueSchema.nullable());
 
 export const metricMetaSchema = z.object({
   id: z.string(),
-  label: z.string(),
-  description: z.string(),
+  label: z.string().transform(catalogText),
+  description: z.string().transform(catalogText),
   unit: unitSchema,
   weighting: z.string(),
   kind: z.string(),

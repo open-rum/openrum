@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/settings";
+import { formatLocale } from "@/i18n";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
@@ -31,16 +33,16 @@ const fields: Array<{
   {
     field: "errorDedupeWindowMs",
     id: "error-dedupe-window",
-    label: "重复错误合并窗口",
-    unit: "毫秒",
-    hint: "窗口内类型、消息和首个堆栈帧相同的错误只上报一次，并记录重复次数。0 表示不合并。",
+    label: tr("重复错误合并窗口"),
+    unit: tr("毫秒"),
+    hint: tr("窗口内类型、消息和首个堆栈帧相同的错误只上报一次，并记录重复次数。0 表示不合并。"),
   },
   {
     field: "maxErrorsPerMinute",
     id: "max-errors-per-minute",
-    label: "每分钟错误上限",
-    unit: "个/分钟",
-    hint: "每个页面每分钟最多上报的错误数，超出部分将被丢弃。重复次数汇总不计入上限。",
+    label: tr("每分钟错误上限"),
+    unit: tr("个/分钟"),
+    hint: tr("每个页面每分钟最多上报的错误数，超出部分将被丢弃。重复次数汇总不计入上限。"),
   },
 ];
 
@@ -91,13 +93,16 @@ export function ErrorLimitsForm({ project }: { project: Project }) {
     >
       <Card>
         <CardHeader>
-          <CardTitle>错误上报限额</CardTitle>
+          <CardTitle>{tr("错误上报限额")}</CardTitle>
           <CardDescription>
-            控制 Browser SDK 合并重复错误和限制错误数量的方式。留空表示使用 SDK
-            默认值或初始化配置；配置将在 5 分钟内分发到启用远程配置的在线 SDK。
+            {tr(
+              "控制 Browser SDK 合并重复错误和限制错误数量的方式。留空表示使用 SDK 默认值或初始化配置；配置将在 5 分钟内分发到启用远程配置的在线 SDK。",
+            )}
           </CardDescription>
           <CardAction>
-            <Badge variant="secondary">{overridden ? "项目自定义" : "使用 SDK 默认值"}</Badge>
+            <Badge variant="secondary">
+              {overridden ? tr("项目自定义") : tr("使用 SDK 默认值")}
+            </Badge>
           </CardAction>
         </CardHeader>
         <CardContent>
@@ -105,7 +110,10 @@ export function ErrorLimitsForm({ project }: { project: Project }) {
             {fields.map(({ field, id, label, unit, hint }) => (
               <Field key={field} data-invalid={Boolean(parsed[field].error)}>
                 <FieldLabel htmlFor={id}>
-                  {label}（{unit}）
+                  {label}
+                  {tr("（")}
+                  {unit}
+                  {tr("）")}
                 </FieldLabel>
                 <Input
                   id={id}
@@ -114,7 +122,10 @@ export function ErrorLimitsForm({ project }: { project: Project }) {
                   min={errorLimitBounds[field].min}
                   max={errorLimitBounds[field].max}
                   step={1}
-                  placeholder={`默认 ${sdkErrorLimitDefaults[field].toLocaleString("zh-CN")}`}
+                  placeholder={tr(
+                    "默认 {0}",
+                    sdkErrorLimitDefaults[field].toLocaleString(formatLocale),
+                  )}
                   value={values[field]}
                   disabled={disabled}
                   aria-invalid={Boolean(parsed[field].error)}
@@ -131,19 +142,19 @@ export function ErrorLimitsForm({ project }: { project: Project }) {
         </CardContent>
         <CardFooter className="flex-row-reverse flex-wrap justify-start gap-3">
           <Button type="submit" disabled={disabled || invalid || !changed}>
-            {mutation.isPending ? "保存中…" : "保存错误限额"}
+            {mutation.isPending ? tr("保存中…") : tr("保存错误限额")}
           </Button>
           {!canManage ? (
-            <span className="text-sm text-muted-foreground">仅 Owner / Admin 可修改</span>
+            <span className="text-sm text-muted-foreground">{tr("仅 Owner / Admin 可修改")}</span>
           ) : null}
           {mutation.isSuccess && !changed ? (
             <span className="text-sm text-(--ds-success)" role="status">
-              已保存并开始分发
+              {tr("已保存并开始分发")}
             </span>
           ) : null}
           {mutation.error ? (
             <span className="text-sm text-destructive" role="alert">
-              保存失败，请稍后重试。
+              {tr("保存失败，请稍后重试。")}
             </span>
           ) : null}
         </CardFooter>

@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/analytics";
 import { useNavigate } from "@tanstack/react-router";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
@@ -49,21 +50,21 @@ export function AnalysisTabs({ projectId, active }: { projectId: string; active:
 
   return (
     <Tabs value={active} onValueChange={changeTab}>
-      <TabsList variant="line" aria-label="分析功能">
+      <TabsList variant="line" aria-label={tr("分析功能")}>
         <TabsTrigger value="overview" {...noPanel}>
-          总览
+          {tr("总览")}
         </TabsTrigger>
         <TabsTrigger value="events" {...noPanel}>
-          事件
+          {tr("事件")}
         </TabsTrigger>
         <TabsTrigger value="funnels" {...noPanel}>
-          漏斗
+          {tr("漏斗")}
         </TabsTrigger>
         <TabsTrigger value="paths" {...noPanel}>
-          路径
+          {tr("路径")}
         </TabsTrigger>
         <TabsTrigger value="retention" {...noPanel}>
-          留存
+          {tr("留存")}
         </TabsTrigger>
       </TabsList>
     </Tabs>

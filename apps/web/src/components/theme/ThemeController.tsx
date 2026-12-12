@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { CheckIcon, ChevronDownIcon, DicesIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { DaisyDropdown } from "@/components/daisy/DaisyDropdown";
 import { DAISY_THEMES, themeLabel } from "@/components/daisy/daisyTheme";
@@ -25,7 +26,7 @@ export function ThemeController() {
     removeCustomTheme,
   } = useTheme();
   const label = previewing
-    ? "随机配色（未保存）"
+    ? tr("随机配色（未保存）")
     : (customThemes.find((item) => item.id === theme)?.name ?? themeLabel(theme));
   const full = customThemes.length >= MAX_CUSTOM_THEMES;
 
@@ -49,8 +50,8 @@ export function ThemeController() {
 
   return (
     <DaisyDropdown
-      label={`切换主题，当前为 ${label}`}
-      title={`主题：${label}`}
+      label={tr("切换主题，当前为 {0}", label)}
+      title={tr("主题：{0}", label)}
       triggerClassName="btn btn-ghost btn-sm gap-1.5 px-1.5"
       menuClassName="max-h-[min(70vh,34rem)] w-60 flex-nowrap overflow-y-auto"
       trigger={
@@ -72,25 +73,25 @@ export function ThemeController() {
                   role="status"
                 >
                   <ThemeSwatch theme={daisyTheme} />
-                  <span className="font-medium">随机配色</span>
-                  <span className="text-base-content/70">· 未保存</span>
+                  <span className="font-medium">{tr("随机配色")}</span>
+                  <span className="text-base-content/70">{tr("· 未保存")}</span>
                 </p>
               ) : null}
               <div className="grid w-full grid-cols-2 gap-2">
                 <button
                   type="button"
                   className="btn btn-sm w-full"
-                  title="预览一套随机配色，不会保存"
+                  title={tr("预览一套随机配色，不会保存")}
                   onClick={previewRandomTheme}
                 >
                   <DicesIcon className="size-4" aria-hidden="true" />
-                  {previewing ? "换一个" : "随机配色"}
+                  {previewing ? tr("换一个") : tr("随机配色")}
                 </button>
                 <HoldButton
                   tone="primary"
                   size="sm"
                   icon={previewing ? null : <PlusIcon className="size-4" aria-hidden="true" />}
-                  doneLabel="已保存"
+                  doneLabel={tr("已保存")}
                   disabled={full}
                   onHold={() => addCustomTheme()}
                   className="w-full"
@@ -104,27 +105,29 @@ export function ThemeController() {
                     : // Muted like the plain button beside it until there is something to save.
                       { backgroundColor: "var(--color-base-200)" })}
                 >
-                  {previewing ? "按住保存" : "按住添加"}
+                  {previewing ? tr("按住保存") : tr("按住添加")}
                 </HoldButton>
               </div>
               {full ? (
                 <p className="px-1 text-xs text-base-content/70">
-                  最多保存 {MAX_CUSTOM_THEMES} 个自定义主题。
+                  {tr("最多保存 ")}
+                  {MAX_CUSTOM_THEMES}
+                  {tr(" 个自定义主题。")}
                 </p>
               ) : null}
             </div>
           </li>
           {customThemes.length ? (
             <>
-              <li className="menu-title">我的主题</li>
+              <li className="menu-title">{tr("我的主题")}</li>
               {customThemes.map((item) => (
                 <li key={item.id} className="flex-row flex-nowrap items-center gap-1">
                   {choose(item.id, item.name, close)}
                   <button
                     type="button"
                     className="btn btn-square btn-ghost btn-xs"
-                    aria-label={`删除主题 ${item.name}`}
-                    title="删除主题"
+                    aria-label={tr("删除主题 {0}", item.name)}
+                    title={tr("删除主题")}
                     onClick={() => removeCustomTheme(item.id)}
                   >
                     <Trash2Icon className="size-3.5" aria-hidden="true" />
@@ -133,7 +136,7 @@ export function ThemeController() {
               ))}
             </>
           ) : null}
-          <li className="menu-title">daisyUI 主题</li>
+          <li className="menu-title">{tr("daisyUI 主题")}</li>
           {DAISY_THEMES.map((value) => (
             <li key={value}>{choose(value, themeLabel(value), close)}</li>
           ))}

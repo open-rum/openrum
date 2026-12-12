@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/network";
 import { useState } from "react";
 import { CopyIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -33,12 +34,12 @@ export function SampleExtras({ sample, projectId }: { sample: APISample; project
 
   return (
     <section className="api-sample-card" aria-labelledby="sample-extra">
-      <h3 id="sample-extra">附加信息</h3>
+      <h3 id="sample-extra">{tr("附加信息")}</h3>
       <Tabs value={value} onValueChange={(next) => setPicked(next as ExtraTab)}>
-        <TabsList variant="line" aria-label="附加信息分区" className="api-sample-tablist">
-          <TabsTrigger value="request">请求</TabsTrigger>
-          <TabsTrigger value="response">响应</TabsTrigger>
-          <TabsTrigger value="attributes">自定义属性</TabsTrigger>
+        <TabsList variant="line" aria-label={tr("附加信息分区")} className="api-sample-tablist">
+          <TabsTrigger value="request">{tr("请求")}</TabsTrigger>
+          <TabsTrigger value="response">{tr("响应")}</TabsTrigger>
+          <TabsTrigger value="attributes">{tr("自定义属性")}</TabsTrigger>
         </TabsList>
         <TabsContent value="request" className="api-sample-tabpanel">
           <Payload
@@ -46,8 +47,8 @@ export function SampleExtras({ sample, projectId }: { sample: APISample; project
             projectId={projectId}
             headers={sample.requestHeaders}
             body={sample.requestBody}
-            headersTitle="请求头"
-            bodyTitle="请求体"
+            headersTitle={tr("请求头")}
+            bodyTitle={tr("请求体")}
           />
         </TabsContent>
         <TabsContent value="response" className="api-sample-tabpanel">
@@ -56,15 +57,15 @@ export function SampleExtras({ sample, projectId }: { sample: APISample; project
             projectId={projectId}
             headers={sample.responseHeaders}
             body={sample.responseBody}
-            headersTitle="响应头"
-            bodyTitle="响应体"
+            headersTitle={tr("响应头")}
+            bodyTitle={tr("响应体")}
           />
         </TabsContent>
         <TabsContent value="attributes" className="api-sample-tabpanel">
           {attributes.length ? (
-            <NameValueTable title="自定义属性" nameLabel="属性" rows={attributes} />
+            <NameValueTable title={tr("自定义属性")} nameLabel={tr("属性")} rows={attributes} />
           ) : (
-            <p className="api-samples__note">这个请求没有自定义属性。</p>
+            <p className="api-samples__note">{tr("这个请求没有自定义属性。")}</p>
           )}
         </TabsContent>
       </Tabs>
@@ -96,20 +97,25 @@ function Payload({
   if (!rows.length && !body) {
     return (
       <p className="api-samples__note">
-        {headersTitle}和{bodyTitle}默认不采集，只在项目为这个 API 开启后记录新请求，并在{" "}
-        {HEADER_RETENTION_DAYS} 天后自动删除。{" "}
+        {headersTitle}
+        {tr("和")}
+        {bodyTitle}
+        {tr("默认不采集，只在项目为这个 API 开启后记录新请求，并在")} {HEADER_RETENTION_DAYS}
+        {tr(" 天后自动删除。")}{" "}
         <a
           className="api-sample-link"
           href={apiCaptureHref(projectId, { method: sample.method, url: sample.url })}
         >
-          管理头信息采集
+          {tr("管理头信息采集")}
         </a>
       </p>
     );
   }
   return (
     <>
-      {rows.length ? <NameValueTable title={headersTitle} nameLabel="名称" rows={rows} /> : null}
+      {rows.length ? (
+        <NameValueTable title={headersTitle} nameLabel={tr("名称")} rows={rows} />
+      ) : null}
       <BodyBlock title={bodyTitle} body={body} />
     </>
   );
@@ -131,7 +137,7 @@ function NameValueTable({
         <thead>
           <tr>
             <th scope="col">{nameLabel}</th>
-            <th scope="col">值</th>
+            <th scope="col">{tr("值")}</th>
           </tr>
         </thead>
         <tbody>
@@ -161,13 +167,13 @@ function BodyBlock({ title, body }: { title: string; body: string | undefined })
             type="button"
             variant="ghost"
             size="icon-xs"
-            aria-label={`复制${title}`}
+            aria-label={tr("复制{0}", title)}
             onClick={async () => {
               try {
                 await writeClipboardText(body);
-                toast.success("已复制");
+                toast.success(tr("已复制"));
               } catch {
-                toast.error("复制失败，请手动选择文本");
+                toast.error(tr("复制失败，请手动选择文本"));
               }
             }}
           >
@@ -176,7 +182,7 @@ function BodyBlock({ title, body }: { title: string; body: string | undefined })
         ) : null}
       </div>
       {view.text ? (
-        <pre className="api-sample-body" tabIndex={0} aria-label={`${title}内容`}>
+        <pre className="api-sample-body" tabIndex={0} aria-label={tr("{0}内容", title)}>
           {view.text}
         </pre>
       ) : null}

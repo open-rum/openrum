@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { useState } from "react";
 import { BugIcon, LightbulbIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -44,47 +45,47 @@ export function FeedbackDialog({ open, onOpenChange, currentVersion }: FeedbackD
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>反馈与建议</DialogTitle>
+          <DialogTitle>{tr("反馈与建议")}</DialogTitle>
           <DialogDescription>
-            选择反馈类型后可前往 GitHub 提交 Issue。不会上传实例地址、项目或业务数据。
+            {tr("选择反馈类型后可前往 GitHub 提交 Issue。不会上传实例地址、项目或业务数据。")}
           </DialogDescription>
         </DialogHeader>
 
         <div className="grid gap-4">
-          <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="反馈类型">
+          <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label={tr("反馈类型")}>
             <KindOption
               active={kind === "bug"}
               icon={BugIcon}
-              label="报告 Bug"
-              description="功能异常或不符合预期"
+              label={tr("报告 Bug")}
+              description={tr("功能异常或不符合预期")}
               onSelect={() => setKind("bug")}
             />
             <KindOption
               active={kind === "feature"}
               icon={LightbulbIcon}
-              label="功能建议"
-              description="希望增加或改进的能力"
+              label={tr("功能建议")}
+              description={tr("希望增加或改进的能力")}
               onSelect={() => setKind("feature")}
             />
           </div>
 
           <label className="grid gap-1.5 text-sm">
-            <span>标题（可选）</span>
+            <span>{tr("标题（可选）")}</span>
             <Input
               value={title}
               onChange={(event) => setTitle(event.target.value)}
-              placeholder={kind === "bug" ? "简要描述问题" : "简要描述建议"}
+              placeholder={kind === "bug" ? tr("简要描述问题") : tr("简要描述建议")}
               maxLength={200}
             />
           </label>
 
           <label className="grid gap-1.5 text-sm">
-            <span>说明（可选）</span>
+            <span>{tr("说明（可选）")}</span>
             <Textarea
               value={detail}
               onChange={(event) => setDetail(event.target.value)}
               placeholder={
-                kind === "bug" ? "复现步骤、实际结果与期望结果" : "使用场景与希望看到的变化"
+                kind === "bug" ? tr("复现步骤、实际结果与期望结果") : tr("使用场景与希望看到的变化")
               }
               rows={4}
             />
@@ -98,22 +99,22 @@ export function FeedbackDialog({ open, onOpenChange, currentVersion }: FeedbackD
                 className="mt-0.5"
                 aria-describedby="feedback-environment-preview"
               />
-              <span>附带 OpenRUM 版本与浏览器信息</span>
+              <span>{tr("附带 OpenRUM 版本与浏览器信息")}</span>
             </label>
             <p id="feedback-environment-preview" className="pl-7 text-xs text-base-content/70">
               {includeEnvironment
-                ? `将附带：${environment.summary}。不含实例地址、项目名或账号信息。`
-                : "已关闭环境信息附带。"}
+                ? tr("将附带：{0}。不含实例地址、项目名或账号信息。", environment.summary)
+                : tr("已关闭环境信息附带。")}
             </p>
           </div>
         </div>
 
         <DialogFooter>
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-            取消
+            {tr("取消")}
           </Button>
           <Button type="button" onClick={submit}>
-            前往 GitHub 提交
+            {tr("前往 GitHub 提交")}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/events";
+import { formatLocale } from "@/i18n";
 import { eventLabel } from "@/features/analytics/labels";
 import { kindLabel, type CatalogEntry } from "./catalog";
 
@@ -16,14 +18,14 @@ export type ListColumn = {
 };
 
 export const listColumns: ListColumn[] = [
-  { id: "name", label: "事件", fixed: true, text: true },
-  { id: "kind", label: "类型", text: true },
-  { id: "events", label: "次数" },
-  { id: "share", label: "占比", hint: "占全部事件次数的比例" },
-  { id: "users", label: "用户", hint: "匿名用户，近似去重" },
-  { id: "sessions", label: "会话", hint: "会话 ID，近似去重" },
-  { id: "perUser", label: "人均次数", hint: "次数 ÷ 用户" },
-  { id: "estimated", label: "估算次数", hint: "按事件采样率还原" },
+  { id: "name", label: tr("事件"), fixed: true, text: true },
+  { id: "kind", label: tr("类型"), text: true },
+  { id: "events", label: tr("次数") },
+  { id: "share", label: tr("占比"), hint: tr("占全部事件次数的比例") },
+  { id: "users", label: tr("用户"), hint: tr("匿名用户，近似去重") },
+  { id: "sessions", label: tr("会话"), hint: tr("会话 ID，近似去重") },
+  { id: "perUser", label: tr("人均次数"), hint: tr("次数 ÷ 用户") },
+  { id: "estimated", label: tr("估算次数"), hint: tr("按事件采样率还原") },
 ];
 
 export const defaultColumns: ColumnId[] = ["name", "events", "share", "users", "sessions"];
@@ -101,7 +103,7 @@ export function sortEntries(catalog: CatalogEntry[], sort: SortState) {
     const b = sortValue(right, sort.key);
     const order =
       typeof a === "string" && typeof b === "string"
-        ? a.localeCompare(b, "zh-CN")
+        ? a.localeCompare(b, formatLocale)
         : Number(a) - Number(b);
     // Ties fall back to volume so equal rows do not shuffle between renders.
     return order * sign || right.metric.events - left.metric.events;

@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/admin";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { ReauthenticationCredentials } from "@/lib/api/admin";
@@ -47,11 +48,13 @@ export function useReauthenticationCredentials(open: boolean) {
 export function reauthenticationErrorMessage(error: Error, ldap: boolean) {
   if (error instanceof HTTPError) {
     if (error.code === "REAUTHENTICATION_FAILED") {
-      return ldap ? "LDAP 验证失败，请输入当前账号绑定的目录凭证。" : "OpenRUM 密码不正确。";
+      return ldap
+        ? tr("LDAP 验证失败，请输入当前账号绑定的目录凭证。")
+        : tr("OpenRUM 密码不正确。");
     }
     if (error.code === "REAUTHENTICATION_PROVIDER_UNAVAILABLE")
-      return "目录服务暂不可用，请稍后重试。";
-    if (error.code === "REAUTHENTICATION_RATE_LIMITED") return "验证尝试次数过多，请稍后重试。";
+      return tr("目录服务暂不可用，请稍后重试。");
+    if (error.code === "REAUTHENTICATION_RATE_LIMITED") return tr("验证尝试次数过多，请稍后重试。");
   }
   return error.message;
 }

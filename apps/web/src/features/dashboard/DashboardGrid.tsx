@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/dashboard";
 import { useRef, useState, type ReactNode } from "react";
 import {
   DndContext,
@@ -72,7 +73,7 @@ type GridProps = {
 };
 
 const recordTitle = (record: StoredWidget) =>
-  typeof record.title === "string" ? record.title : "模块";
+  typeof record.title === "string" ? record.title : tr("模块");
 
 export function DashboardGrid({
   widgets,
@@ -106,16 +107,18 @@ export function DashboardGrid({
       onDragCancel={() => setActiveId(null)}
       accessibility={{
         screenReaderInstructions: {
-          draggable: "按空格键开始移动模块，使用方向键调整位置，再按空格键放下。按 Escape 取消。",
+          draggable: tr(
+            "按空格键开始移动模块，使用方向键调整位置，再按空格键放下。按 Escape 取消。",
+          ),
         },
         announcements: {
-          onDragStart: () => "已拾起模块。",
+          onDragStart: () => tr("已拾起模块。"),
           onDragOver: ({ over }) =>
             over
-              ? `移动到第 ${blocks.findIndex((b) => b.key === over.id) + 1} 个位置。`
-              : "移出可放置区域。",
-          onDragEnd: ({ over }) => (over ? "已放下模块。请保存仪表盘。" : "已取消移动。"),
-          onDragCancel: () => "已取消移动。",
+              ? tr("移动到第 {0} 个位置。", blocks.findIndex((b) => b.key === over.id) + 1)
+              : tr("移出可放置区域。"),
+          onDragEnd: ({ over }) => (over ? tr("已放下模块。请保存仪表盘。") : tr("已取消移动。")),
+          onDragCancel: () => tr("已取消移动。"),
         },
       }}
     >
@@ -134,7 +137,7 @@ export function DashboardGrid({
                 record={record}
                 label={
                   grouped
-                    ? `${recordTitle(record)} 等 ${block.records.length} 个模块`
+                    ? tr("{0} 等 {1} 个模块", recordTitle(record), block.records.length)
                     : recordTitle(record)
                 }
                 enabled={editing && !disabled}
@@ -150,7 +153,7 @@ export function DashboardGrid({
                       grouped ? (
                         <div
                           role="tablist"
-                          aria-label="切换卡片内容"
+                          aria-label={tr("切换卡片内容")}
                           className="dashboard-module-tabs tabs tabs-box tabs-xs"
                         >
                           {block.records.map((item) => (
@@ -176,15 +179,15 @@ export function DashboardGrid({
                         <button
                           type="button"
                           className="btn btn-ghost btn-xs btn-circle"
-                          aria-label={`放大 ${recordTitle(record)}`}
-                          title="放大查看"
+                          aria-label={tr("放大 {0}", recordTitle(record))}
+                          title={tr("放大查看")}
                           disabled={!widget}
                           onClick={openDetails}
                         >
                           <Maximize2Icon className="size-3.5" aria-hidden="true" />
                         </button>
                         <DaisyDropdown
-                          label={`${recordTitle(record)} 操作`}
+                          label={tr("{0} 操作", recordTitle(record))}
                           placement="top-end"
                           triggerClassName="dashboard-settings-trigger btn btn-ghost btn-xs btn-circle"
                           menuClassName="w-56"
@@ -205,7 +208,7 @@ export function DashboardGrid({
                                     onClick={run(() => widget && onConfigure(widget))}
                                   >
                                     <Settings2Icon className="size-4" aria-hidden="true" />
-                                    {grouped ? "配置当前标签页" : "配置模块"}
+                                    {grouped ? tr("配置当前标签页") : tr("配置模块")}
                                   </button>
                                 </li>
                                 <li
@@ -226,14 +229,14 @@ export function DashboardGrid({
                                         {
                                           ...copy,
                                           id: randomUUID(),
-                                          title: `${recordTitle(record)} 副本`.slice(0, 80),
+                                          title: tr("{0} 副本", recordTitle(record)).slice(0, 80),
                                         },
                                         ...widgets.slice(at),
                                       ]);
                                     })}
                                   >
                                     <CopyIcon className="size-4" aria-hidden="true" />
-                                    复制为新卡片
+                                    {tr("复制为新卡片")}
                                   </button>
                                 </li>
                                 <div className="divider my-0" />
@@ -242,7 +245,7 @@ export function DashboardGrid({
                                     <details>
                                       <summary>
                                         <CombineIcon className="size-4" aria-hidden="true" />
-                                        合并到…
+                                        {tr("合并到…")}
                                       </summary>
                                       <ul>
                                         {targets.map((target) => (
@@ -268,7 +271,7 @@ export function DashboardGrid({
                                   <li className="menu-disabled">
                                     <span>
                                       <CombineIcon className="size-4" aria-hidden="true" />
-                                      合并到…
+                                      {tr("合并到…")}
                                     </span>
                                   </li>
                                 )}
@@ -281,12 +284,12 @@ export function DashboardGrid({
                                       )}
                                     >
                                       <SplitIcon className="size-4" aria-hidden="true" />
-                                      移出为独立卡片
+                                      {tr("移出为独立卡片")}
                                     </button>
                                   </li>
                                 ) : null}
                                 <div className="divider my-0" />
-                                <li className="menu-title">尺寸</li>
+                                <li className="menu-title">{tr("尺寸")}</li>
                                 {widget
                                   ? moduleRegistry[widget.type].sizes.map((size) => (
                                       <li key={size}>
@@ -314,7 +317,7 @@ export function DashboardGrid({
                                     )}
                                   >
                                     <ArrowUpIcon className="size-4" aria-hidden="true" />
-                                    上移
+                                    {tr("上移")}
                                   </button>
                                 </li>
                                 <li className={cn(index === blocks.length - 1 && "menu-disabled")}>
@@ -328,7 +331,7 @@ export function DashboardGrid({
                                     )}
                                   >
                                     <ArrowDownIcon className="size-4" aria-hidden="true" />
-                                    下移
+                                    {tr("下移")}
                                   </button>
                                 </li>
                                 {grouped ? (
@@ -345,7 +348,7 @@ export function DashboardGrid({
                                       )}
                                     >
                                       <Trash2Icon className="size-4" aria-hidden="true" />
-                                      移除当前标签页
+                                      {tr("移除当前标签页")}
                                     </button>
                                   </li>
                                 ) : null}
@@ -360,7 +363,7 @@ export function DashboardGrid({
                                     )}
                                   >
                                     <Trash2Icon className="size-4" aria-hidden="true" />
-                                    {grouped ? "移除整张卡片" : "移除模块"}
+                                    {grouped ? tr("移除整张卡片") : tr("移除模块")}
                                   </button>
                                 </li>
                               </>
@@ -381,7 +384,7 @@ export function DashboardGrid({
           <div className="dashboard-drag-preview card card-border bg-base-100 shadow-xl">
             <div className="card-body">
               <h3 className="card-title">{dragged.records.map(recordTitle).join(" / ")}</h3>
-              <p className="text-base-content/70">拖到新位置后放下</p>
+              <p className="text-base-content/70">{tr("拖到新位置后放下")}</p>
             </div>
           </div>
         ) : null}
@@ -431,7 +434,7 @@ function SortableModule({
           disabled={!enabled}
           {...attributes}
           {...listeners}
-          aria-label={`移动 ${label}`}
+          aria-label={tr("移动 {0}", label)}
         >
           <GripVerticalIcon className="size-4" aria-hidden="true" />
         </button>,
@@ -464,7 +467,7 @@ export function ModuleCard({
   const freshness = query?.data?.result.freshness;
   const [detailsOpen, setDetailsOpen] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
-  const title = typeof record.title === "string" ? record.title : "暂不可用的模块";
+  const title = typeof record.title === "string" ? record.title : tr("暂不可用的模块");
   return (
     <Dialog open={detailsOpen} onOpenChange={setDetailsOpen}>
       <div
@@ -501,8 +504,8 @@ export function ModuleCard({
                   <span
                     className="status status-warning size-1.5 shrink-0"
                     role="img"
-                    aria-label="数据延迟，详情中查看接收时间"
-                    title="数据延迟"
+                    aria-label={tr("数据延迟，详情中查看接收时间")}
+                    title={tr("数据延迟")}
                   />
                 ) : null}
               </h3>
@@ -523,7 +526,7 @@ export function ModuleCard({
             <ModuleContent record={record} query={query} filters={filters} />
           </div>
         </div>
-        <div className="dashboard-module-actions" role="toolbar" aria-label={`${title} 操作`}>
+        <div className="dashboard-module-actions" role="toolbar" aria-label={tr("{0} 操作", title)}>
           {actions(() => setDetailsOpen(true))}
         </div>
       </div>
@@ -550,12 +553,12 @@ function ModuleFilterHint({ widget, filters }: { widget?: Widget; filters: Overv
     }
   } else if (widget.data.source === "overview") {
     const effective = effectiveOverviewFilters(widget, filters);
-    if (effective.release) conditions.push(`版本：${effective.release}`);
-    if (effective.route) conditions.push(`路由：${effective.route}`);
+    if (effective.release) conditions.push(tr("版本：{0}", effective.release));
+    if (effective.route) conditions.push(tr("路由：{0}", effective.route));
   }
-  if (filters.release || filters.route) conditions.push("另有链接中的筛选");
+  if (filters.release || filters.route) conditions.push(tr("另有链接中的筛选"));
   if (!conditions.length) return null;
-  const label = `筛选条件：${conditions.join("；")}`;
+  const label = tr("筛选条件：{0}", conditions.join("；"));
   return (
     <span className="tooltip tooltip-bottom" data-tip={conditions.join("；")}>
       <span className="dashboard-filter-hint" role="img" aria-label={label} tabIndex={0}>

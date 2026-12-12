@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import type { ReactNode } from "react";
 import { RefreshCwIcon, TriangleAlertIcon } from "lucide-react";
 import { HTTPError, RequestNotSentError } from "@/lib/auth/session";
@@ -34,7 +35,8 @@ export function AsyncError({
             {action}
             {onRetry ? (
               <Button type="button" size="sm" variant="outline" onClick={onRetry}>
-                <RefreshCwIcon /> 重新加载
+                <RefreshCwIcon />
+                {tr(" 重新加载")}
               </Button>
             ) : null}
           </span>
@@ -47,18 +49,27 @@ export function AsyncError({
 /** Explains a failure that never got a server response, and so has no Request ID. */
 function describeUnansweredError(error: unknown) {
   if (error instanceof RequestNotSentError)
-    return `请求未到达服务端，所以没有 Request ID（${error.method} ${error.path}：${error.message}）。如果开发者工具的网络面板显示 ERR_BLOCKED_BY_CLIENT，是广告拦截或隐私扩展拦截了它，请对本站停用后重试；否则请检查网络连接。`;
+    return tr(
+      "请求未到达服务端，所以没有 Request ID（{0} {1}：{2}）。如果开发者工具的网络面板显示 ERR_BLOCKED_BY_CLIENT，是广告拦截或隐私扩展拦截了它，请对本站停用后重试；否则请检查网络连接。",
+      error.method,
+      error.path,
+      error.message,
+    );
   // A built-in exception is a Console bug; a plain Error already carries a message for people.
   if (
     error instanceof Error &&
     [TypeError, RangeError, ReferenceError, SyntaxError].some((type) => error instanceof type)
   )
-    return `控制台在本地出错，没有服务端 Request ID（${error.name}: ${error.message}）。请刷新页面；仍出现时请把这条信息反馈给管理员。`;
+    return tr(
+      "控制台在本地出错，没有服务端 Request ID（{0}: {1}）。请刷新页面；仍出现时请把这条信息反馈给管理员。",
+      error.name,
+      error.message,
+    );
   return undefined;
 }
 
 export function AsyncLoading({
-  label = "正在加载数据",
+  label = tr("正在加载数据"),
   children,
 }: {
   label?: string;

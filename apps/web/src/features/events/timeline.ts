@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/events";
 export type BehaviorTimelineItem = {
   category: "navigation" | "click" | "custom" | "other";
   title: string;
@@ -19,7 +20,7 @@ export function parseBehaviorTimelineItem(raw: string): BehaviorTimelineItem {
   try {
     const value = JSON.parse(raw) as Record<string, unknown>;
     const rawCategory = typeof value.category === "string" ? value.category : "other";
-    const message = typeof value.message === "string" ? value.message : "用户行为";
+    const message = typeof value.message === "string" ? value.message : tr("用户行为");
     const metadata = parseMetadata(value.data);
     const category = normalizeCategory(rawCategory);
     return {
@@ -32,7 +33,7 @@ export function parseBehaviorTimelineItem(raw: string): BehaviorTimelineItem {
   } catch {
     return {
       category: "other",
-      title: "用户行为",
+      title: tr("用户行为"),
       description: raw,
       metadata: [],
     };
@@ -54,10 +55,10 @@ function normalizeCategory(value: string): BehaviorTimelineItem["category"] {
 }
 
 function titleFor(category: BehaviorTimelineItem["category"]) {
-  if (category === "navigation") return "页面导航";
-  if (category === "click") return "元素点击";
-  if (category === "custom") return "自定义事件";
-  return "用户行为";
+  if (category === "navigation") return tr("页面导航");
+  if (category === "click") return tr("元素点击");
+  if (category === "custom") return tr("自定义事件");
+  return tr("用户行为");
 }
 
 function descriptionFor(
@@ -69,16 +70,16 @@ function descriptionFor(
   if (category === "navigation") {
     const action =
       message === "route_change"
-        ? "切换前端路由"
+        ? tr("切换前端路由")
         : message === "back_forward"
-          ? "通过前进或后退打开页面"
+          ? tr("通过前进或后退打开页面")
           : message === "reload"
-            ? "重新加载页面"
-            : "打开页面";
+            ? tr("重新加载页面")
+            : tr("打开页面");
     return data.route ? `${action}：${data.route}` : action;
   }
   if (category === "click") {
-    return data.name ? `点击 ${data.name}` : `点击 ${data.element || "交互元素"}`;
+    return data.name ? tr("点击 {0}", data.name) : tr("点击 {0}", data.element || tr("交互元素"));
   }
   return message;
 }

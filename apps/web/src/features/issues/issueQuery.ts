@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/issues";
 import { equalsTerm } from "@/lib/search/legacy";
 import { joinTerms, queryTerms } from "@/lib/search/query";
 import { parseTerm } from "@/lib/search/terms";
@@ -5,11 +6,11 @@ import { parseTerm } from "@/lib/search/terms";
 export type IssueStatusTab = "unresolved" | "regressed" | "resolved" | "ignored" | "all";
 
 export const ISSUE_STATUS_TABS: ReadonlyArray<{ value: IssueStatusTab; label: string }> = [
-  { value: "unresolved", label: "待处理" },
-  { value: "regressed", label: "已回归" },
-  { value: "resolved", label: "已解决" },
-  { value: "ignored", label: "已忽略" },
-  { value: "all", label: "全部" },
+  { value: "unresolved", label: tr("待处理") },
+  { value: "regressed", label: tr("已回归") },
+  { value: "resolved", label: tr("已解决") },
+  { value: "ignored", label: tr("已忽略") },
+  { value: "all", label: tr("全部") },
 ];
 
 const STATUS_VALUES = new Set<Exclude<IssueStatusTab, "all">>([

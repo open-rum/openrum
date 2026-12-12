@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import {
   catalogDimensionLabels,
   countryLabel,
@@ -32,8 +33,8 @@ export function CategoryRanking({
       const raw = row[series.key];
       return {
         id: index,
-        name: String(row.label || "未知"),
-        key: typeof row.key === "string" ? row.key : String(row.label || "未知"),
+        name: String(row.label || tr("未知")),
+        key: typeof row.key === "string" ? row.key : String(row.label || tr("未知")),
         value: typeof raw === "number" && Number.isFinite(raw) && raw >= 0 ? raw : null,
       };
     })
@@ -45,16 +46,16 @@ export function CategoryRanking({
   const visible = detailed ? rows : rows.slice(0, 10);
   const dimensionName =
     dimension === "country"
-      ? "国家 / 地区"
+      ? tr("国家 / 地区")
       : dimension === "browser"
-        ? "浏览器"
+        ? tr("浏览器")
         : dimension === "device"
-          ? "设备"
+          ? tr("设备")
           : dimension === "source"
-            ? "来源"
+            ? tr("来源")
             : dimension?.startsWith("property:")
-              ? `属性 · ${dimension.slice("property:".length)}`
-              : (catalogDimensionLabels[dimension ?? ""] ?? "分类");
+              ? tr("属性 · {0}", dimension.slice("property:".length))
+              : (catalogDimensionLabels[dimension ?? ""] ?? tr("分类"));
 
   return (
     <div
@@ -66,11 +67,11 @@ export function CategoryRanking({
       <div className="dashboard-ranking-heading" aria-hidden="true" hidden={compact}>
         <span>{dimensionName}</span>
         <span>{series.label}</span>
-        <span>占比</span>
+        <span>{tr("占比")}</span>
       </div>
       <ol
         className="dashboard-ranking-list"
-        aria-label={`${title} 分类排行`}
+        aria-label={tr("{0} 分类排行", title)}
         tabIndex={visible.length > 4 ? 0 : undefined}
       >
         {visible.map((row, index) => {
@@ -117,11 +118,14 @@ export function CategoryRanking({
                   <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
                 </div>
                 <span className="dashboard-ranking-value">
-                  <span className="sr-only">{series.label}：</span>
+                  <span className="sr-only">
+                    {series.label}
+                    {tr("：")}
+                  </span>
                   {formatDetailedMetric(row.value, series.unit)}
                 </span>
                 <span className="dashboard-ranking-share">
-                  <span className="sr-only">占比：</span>
+                  <span className="sr-only">{tr("占比：")}</span>
                   {share}
                 </span>
               </div>
@@ -140,20 +144,20 @@ export function CategoryRanking({
       </ol>
       <p className="mt-3 text-xs leading-relaxed text-muted-foreground" hidden={compact}>
         {visible.length < rows.length
-          ? `前 ${visible.length} / ${rows.length} 项 · 在「详细」中查看全部。`
+          ? tr("前 {0} / {1} 项 · 在「详细」中查看全部。", visible.length, rows.length)
           : ""}
         {data.distribution?.total !== undefined
-          ? "占比按全部匹配事件计算，未展示分组仍计入分母。"
-          : "占比按已返回分组合计计算。"}
-        条形按最大值比较。
-        {data.distribution?.nonAdditive ? " 用户 / 会话可能跨分组重复。" : ""}
+          ? tr("占比按全部匹配事件计算，未展示分组仍计入分母。")
+          : tr("占比按已返回分组合计计算。")}
+        {tr("条形按最大值比较。")}
+        {data.distribution?.nonAdditive ? tr(" 用户 / 会话可能跨分组重复。") : ""}
         {data.distribution?.shareable === false
-          ? " 该指标不能按分组相加，不计算占比。"
+          ? tr(" 该指标不能按分组相加，不计算占比。")
           : !sharesAvailable && total > 0
-            ? " 部分数据缺失，暂不计算占比。"
+            ? tr(" 部分数据缺失，暂不计算占比。")
             : ""}
         {data.distribution?.limitReached
-          ? ` 已达 ${data.distribution.rowLimit} 组查询上限，分布可能不完整。`
+          ? tr(" 已达 {0} 组查询上限，分布可能不完整。", data.distribution.rowLimit)
           : ""}
       </p>
     </div>

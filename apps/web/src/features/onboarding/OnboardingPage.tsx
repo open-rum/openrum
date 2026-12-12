@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/onboarding";
 import { useEffect } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
@@ -61,18 +62,19 @@ function ProjectOnboarding({
   return (
     <ConsolePage width="narrow">
       <ConsolePageHeader
-        title={queryableAt ? "接入状态" : "连接第一个真实页面"}
+        title={queryableAt ? tr("接入状态") : tr("连接第一个真实页面")}
         titleId="onboarding-title"
-        description="配置 SDK，并查看最近的数据接收状态。"
+        description={tr("配置 SDK，并查看最近的数据接收状态。")}
       />
 
       {status ? <ConnectionHealth status={status} /> : null}
       {statusQuery.error ? (
         <Alert variant="destructive">
           <AlertTriangleIcon />
-          <AlertTitle>无法读取连接状态</AlertTitle>
+          <AlertTitle>{tr("无法读取连接状态")}</AlertTitle>
           <AlertDescription>
-            {statusQuery.error.message} 请确认 API 与 Redis 正常后重试。
+            {statusQuery.error.message}
+            {tr(" 请确认 API 与 Redis 正常后重试。")}
           </AlertDescription>
         </Alert>
       ) : null}
@@ -83,13 +85,14 @@ function ProjectOnboarding({
         <CardHeader>
           <CardTitle>Source Map</CardTitle>
           <CardDescription>
-            上传令牌、构建插件和已上传的版本都在 Source Map
-            页管理，用来把压缩后的错误堆栈还原到源码。
+            {tr(
+              "上传令牌、构建插件和已上传的版本都在 Source Map 页管理，用来把压缩后的错误堆栈还原到源码。",
+            )}
           </CardDescription>
         </CardHeader>
         <CardContent>
           <Button asChild variant="outline">
-            <a href={uploadTokensPath(project.id)}>管理 Source Map 与上传令牌</a>
+            <a href={uploadTokensPath(project.id)}>{tr("管理 Source Map 与上传令牌")}</a>
           </Button>
         </CardContent>
       </Card>
@@ -97,10 +100,11 @@ function ProjectOnboarding({
       <Separator />
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-base font-medium">验证数据链路</h2>
+          <h2 className="text-base font-medium">{tr("验证数据链路")}</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            真实页面尚未发布时，可发送 synthetic Page View 验证 Kafka 与 Consumer；它不会计入生产
-            KPI。
+            {tr(
+              "真实页面尚未发布时，可发送 synthetic Page View 验证 Kafka 与 Consumer；它不会计入生产 KPI。",
+            )}
           </p>
         </div>
         <div className="flex gap-2">
@@ -112,17 +116,17 @@ function ProjectOnboarding({
               disabled={testMutation.isPending}
             >
               <SendIcon data-icon="inline-start" />
-              {testMutation.isPending ? "发送中…" : "发送测试事件"}
+              {testMutation.isPending ? tr("发送中…") : tr("发送测试事件")}
             </Button>
           ) : null}
           {status?.lastEventQueryableAt ? (
             <Button asChild>
               <Link to="/projects/$projectId/overview" params={{ projectId: project.id }}>
-                进入仪表盘
+                {tr("进入仪表盘")}
               </Link>
             </Button>
           ) : (
-            <Button disabled>进入仪表盘</Button>
+            <Button disabled>{tr("进入仪表盘")}</Button>
           )}
         </div>
       </div>
@@ -139,7 +143,7 @@ function OnboardingLoading() {
   return (
     <ConsolePage width="narrow">
       <Skeleton className="h-24" />
-      <Skeleton className="h-96" aria-label="正在加载 SDK 配置" />
+      <Skeleton className="h-96" aria-label={tr("正在加载 SDK 配置")} />
     </ConsolePage>
   );
 }

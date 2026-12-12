@@ -1,3 +1,4 @@
+import { formatLocale } from "@/i18n";
 import type { LogEntry } from "@/lib/api/logs";
 import { resolveSearchRange, writeSearchRange } from "@/lib/filters/timeRange";
 
@@ -27,7 +28,7 @@ export function logBucketRange(bucket: string, intervalSeconds: number, from: st
 }
 
 export function logTime(timestamp: string, milliseconds = false) {
-  return new Date(timestamp).toLocaleString("zh-CN", {
+  return new Date(timestamp).toLocaleString(formatLocale, {
     month: "2-digit",
     day: "2-digit",
     hour: "2-digit",

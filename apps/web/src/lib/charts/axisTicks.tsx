@@ -1,3 +1,4 @@
+import { formatLocale } from "@/i18n";
 import type { ReactNode } from "react";
 
 // The tick labels behind `valueAxis` and `timeAxis` in `axes.tsx`.
@@ -13,7 +14,7 @@ export type TickProps = {
 const toNumber = (value: number | string | undefined) => Number(value ?? 0);
 
 function defaultFormat(value: unknown) {
-  return typeof value === "number" ? value.toLocaleString("zh-CN") : String(value ?? "");
+  return typeof value === "number" ? value.toLocaleString(formatLocale) : String(value ?? "");
 }
 
 /**

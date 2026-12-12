@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/settings";
+import { formatLocale } from "@/i18n";
 /** The Browser SDK's own values, used when a project sets no override. */
 export const sdkErrorLimitDefaults = { errorDedupeWindowMs: 10_000, maxErrorsPerMinute: 30 };
 
@@ -23,7 +25,11 @@ export function parseErrorLimit(
   if (!/^\d+$/.test(trimmed) || value < min || value > max) {
     return {
       value: null,
-      error: `请输入 ${min.toLocaleString("zh-CN")}–${max.toLocaleString("zh-CN")} 之间的整数，或留空使用默认值。`,
+      error: tr(
+        "请输入 {0}–{1} 之间的整数，或留空使用默认值。",
+        min.toLocaleString(formatLocale),
+        max.toLocaleString(formatLocale),
+      ),
     };
   }
   return { value };

@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/sessions";
 import { Badge } from "@/components/ui/badge";
 import type { SessionSummary } from "@/lib/api/sessions";
 
@@ -15,17 +16,27 @@ export function SessionSignals({
   const hasAnomaly = session.errors > 0 || session.apiFailures > 0 || hasSlowApi;
 
   if (!hasAnomaly) {
-    return <span className="text-sm text-base-content/50">无异常</span>;
+    return <span className="text-sm text-base-content/50">{tr("无异常")}</span>;
   }
 
   return (
     <div className="session-signals">
-      {session.errors > 0 ? <Badge variant="destructive">{session.errors} 错误</Badge> : null}
+      {session.errors > 0 ? (
+        <Badge variant="destructive">
+          {session.errors}
+          {tr(" 错误")}
+        </Badge>
+      ) : null}
       {session.apiFailures > 0 ? (
-        <Badge variant="warning">{session.apiFailures} API 失败</Badge>
+        <Badge variant="warning">
+          {session.apiFailures}
+          {tr(" API 失败")}
+        </Badge>
       ) : null}
       {hasSlowApi ? (
-        <Badge variant="warning">慢请求 {formatSlowApi(session.slowestApiMs!)}</Badge>
+        <Badge variant="warning">
+          {tr("慢请求")} {formatSlowApi(session.slowestApiMs!)}
+        </Badge>
       ) : null}
     </div>
   );

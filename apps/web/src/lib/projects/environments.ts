@@ -1,12 +1,13 @@
+import { tr } from "@/i18n";
 /**
  * The fixed environments a project can report under. Mirrors `projectEnvironments` in
  * services/api/internal/handlers/projects.go and the browser SDK's `Environment` type.
  */
 export const projectEnvironments = [
-  { id: "development", label: "开发" },
-  { id: "test", label: "测试" },
-  { id: "staging", label: "灰度" },
-  { id: "production", label: "生产" },
+  { id: "development", label: tr("开发") },
+  { id: "test", label: tr("测试") },
+  { id: "staging", label: tr("灰度") },
+  { id: "production", label: tr("生产") },
 ] as const;
 
 export type ProjectEnvironment = (typeof projectEnvironments)[number]["id"];

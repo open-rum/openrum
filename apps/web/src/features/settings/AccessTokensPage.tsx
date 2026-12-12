@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/settings";
+import { formatLocale } from "@/i18n";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckIcon, CopyIcon, PlusIcon, TriangleAlertIcon, XIcon } from "lucide-react";
@@ -49,21 +51,21 @@ import { writeClipboardText } from "@/lib/clipboard";
 const queryKey = ["access-tokens"];
 
 const scopeLabels: Record<AccessTokenScope, string> = {
-  read: "只读",
-  "issues:write": "Issue 处理",
-  "project:write": "项目管理",
-  "alerts:write": "告警管理",
+  read: tr("只读"),
+  "issues:write": tr("Issue 处理"),
+  "project:write": tr("项目管理"),
+  "alerts:write": tr("告警管理"),
 };
 
 const expiryOptions = [
-  { value: "30", label: "30 天" },
-  { value: "90", label: "90 天" },
-  { value: "365", label: "1 年" },
-  { value: "never", label: "永不过期" },
+  { value: "30", label: tr("30 天") },
+  { value: "90", label: tr("90 天") },
+  { value: "365", label: tr("1 年") },
+  { value: "never", label: tr("永不过期") },
 ];
 
 function formatDate(value: string) {
-  return new Intl.DateTimeFormat("zh-CN", {
+  return new Intl.DateTimeFormat(formatLocale, {
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -83,7 +85,7 @@ export function AccessTokensPage() {
   const revoke = useMutation({
     mutationFn: (token: AccessToken) => revokeAccessToken(token.id),
     onSuccess: (_, token) => {
-      toast.success(`已吊销访问令牌「${token.name}」`);
+      toast.success(tr("已吊销访问令牌「{0}」", token.name));
       void client.invalidateQueries({ queryKey });
     },
   });
@@ -92,41 +94,43 @@ export function AccessTokensPage() {
   return (
     <ConsolePage width="wide">
       <ConsolePageHeader
-        title="访问令牌"
-        description="个人访问令牌供 AI 编程工具等通过 MCP 以您的身份读取 OpenRUM 数据。令牌权限不会超过您在组织中的角色。"
+        title={tr("访问令牌")}
+        description={tr(
+          "个人访问令牌供 AI 编程工具等通过 MCP 以您的身份读取 OpenRUM 数据。令牌权限不会超过您在组织中的角色。",
+        )}
         actions={
           <Button type="button" onClick={() => setDialogOpen(true)}>
             <PlusIcon />
-            新建令牌
+            {tr("新建令牌")}
           </Button>
         }
       />
-      <section className="card card-border bg-base-100" aria-label="访问令牌列表">
+      <section className="card card-border bg-base-100" aria-label={tr("访问令牌列表")}>
         <div className="card-body">
           {tokens.isLoading ? (
-            <p className="text-sm text-base-content/70">正在加载访问令牌…</p>
+            <p className="text-sm text-base-content/70">{tr("正在加载访问令牌…")}</p>
           ) : tokens.error ? (
             <AsyncError
               error={tokens.error}
-              title="无法加载访问令牌"
-              remediation="请稍后重试。"
+              title={tr("无法加载访问令牌")}
+              remediation={tr("请稍后重试。")}
               onRetry={() => void tokens.refetch()}
             />
           ) : list.length === 0 ? (
-            <p className="text-sm text-base-content/70">尚无访问令牌。</p>
+            <p className="text-sm text-base-content/70">{tr("尚无访问令牌。")}</p>
           ) : (
             <div className="overflow-x-auto">
-              <Table aria-label="访问令牌">
+              <Table aria-label={tr("访问令牌")}>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>名称</TableHead>
-                    <TableHead>前缀</TableHead>
-                    <TableHead>组织与项目</TableHead>
-                    <TableHead>权限</TableHead>
-                    <TableHead>最近使用</TableHead>
-                    <TableHead>过期时间</TableHead>
-                    <TableHead>状态</TableHead>
-                    <TableHead className="text-right">操作</TableHead>
+                    <TableHead>{tr("名称")}</TableHead>
+                    <TableHead>{tr("前缀")}</TableHead>
+                    <TableHead>{tr("组织与项目")}</TableHead>
+                    <TableHead>{tr("权限")}</TableHead>
+                    <TableHead>{tr("最近使用")}</TableHead>
+                    <TableHead>{tr("过期时间")}</TableHead>
+                    <TableHead>{tr("状态")}</TableHead>
+                    <TableHead className="text-right">{tr("操作")}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -144,7 +148,8 @@ export function AccessTokensPage() {
           )}
           {revoke.error ? (
             <p className="text-sm text-error" role="alert">
-              吊销失败：{revoke.error.message}
+              {tr("吊销失败：")}
+              {revoke.error.message}
             </p>
           ) : null}
         </div>
@@ -177,7 +182,7 @@ function AccessTokenRow({
       <TableCell>
         <div>{token.organizationName}</div>
         <div className="text-xs text-base-content/70">
-          {token.projectIds ? `${token.projectIds.length} 个项目` : "全部项目"}
+          {token.projectIds ? tr("{0} 个项目", token.projectIds.length) : tr("全部项目")}
         </div>
       </TableCell>
       <TableCell>
@@ -190,30 +195,30 @@ function AccessTokenRow({
         </div>
       </TableCell>
       <TableCell className="text-base-content/70">
-        {token.lastUsedAt ? formatDate(token.lastUsedAt) : "尚未使用"}
+        {token.lastUsedAt ? formatDate(token.lastUsedAt) : tr("尚未使用")}
       </TableCell>
       <TableCell className="text-base-content/70">
-        {token.expiresAt ? formatDate(token.expiresAt) : "永不过期"}
+        {token.expiresAt ? formatDate(token.expiresAt) : tr("永不过期")}
       </TableCell>
       <TableCell>
         {state === "revoked" ? (
-          <Badge variant="secondary">已吊销</Badge>
+          <Badge variant="secondary">{tr("已吊销")}</Badge>
         ) : state === "expired" ? (
-          <Badge variant="warning">已过期</Badge>
+          <Badge variant="warning">{tr("已过期")}</Badge>
         ) : (
-          <Badge variant="success">有效</Badge>
+          <Badge variant="success">{tr("有效")}</Badge>
         )}
       </TableCell>
       <TableCell className="text-right">
         {state === "revoked" ? null : (
           <HoldButton
             size="sm"
-            doneLabel="已吊销"
+            doneLabel={tr("已吊销")}
             disabled={revoking}
-            aria-label={`长按吊销访问令牌 ${token.name}`}
+            aria-label={tr("长按吊销访问令牌 {0}", token.name)}
             onHold={onRevoke}
           >
-            长按吊销
+            {tr("长按吊销")}
           </HoldButton>
         )}
       </TableCell>
@@ -257,7 +262,7 @@ function CreateAccessTokenDialog({
   const create = useMutation({
     mutationFn: createAccessToken,
     onSuccess: (result) => {
-      toast.success(`已创建访问令牌「${result.token.name}」`);
+      toast.success(tr("已创建访问令牌「{0}」", result.token.name));
       onCreated();
     },
   });
@@ -288,29 +293,31 @@ function CreateAccessTokenDialog({
         {secret ? (
           <>
             <DialogHeader>
-              <DialogTitle>保存访问令牌</DialogTitle>
+              <DialogTitle>{tr("保存访问令牌")}</DialogTitle>
               <DialogDescription>
-                请将令牌保存在 MCP 客户端的配置或密钥管理工具中。
+                {tr("请将令牌保存在 MCP 客户端的配置或密钥管理工具中。")}
               </DialogDescription>
             </DialogHeader>
             <Alert variant="warning">
               <TriangleAlertIcon />
-              <AlertTitle>明文仅显示一次</AlertTitle>
-              <AlertDescription>关闭后无法再次查看；如遗失，请吊销后重新创建。</AlertDescription>
+              <AlertTitle>{tr("明文仅显示一次")}</AlertTitle>
+              <AlertDescription>
+                {tr("关闭后无法再次查看；如遗失，请吊销后重新创建。")}
+              </AlertDescription>
             </Alert>
             <code
               className="block overflow-x-auto rounded-box border border-base-300 bg-base-200 px-3 py-2 font-mono text-sm whitespace-nowrap"
-              aria-label="访问令牌明文"
+              aria-label={tr("访问令牌明文")}
             >
               {secret}
             </code>
             <div className="grid gap-2">
               <p className="text-sm text-base-content/70">
-                Claude Code 接入示例（其他 MCP 客户端使用相同的地址和请求头）：
+                {tr("Claude Code 接入示例（其他 MCP 客户端使用相同的地址和请求头）：")}
               </p>
               <pre
                 className="overflow-x-auto rounded-box border border-base-300 bg-base-200 px-3 py-2 font-mono text-xs"
-                aria-label="MCP 接入示例"
+                aria-label={tr("MCP 接入示例")}
               >
                 {claudeCodeMCPCommand(window.location.origin, secret)}
               </pre>
@@ -322,15 +329,15 @@ function CreateAccessTokenDialog({
                 onClick={() => {
                   void writeClipboardText(secret).then(
                     () => setCopied(true),
-                    () => toast.error("复制失败，请手动选择令牌"),
+                    () => toast.error(tr("复制失败，请手动选择令牌")),
                   );
                 }}
               >
                 {copied ? <CheckIcon /> : <CopyIcon />}
-                {copied ? "已复制" : "复制令牌"}
+                {copied ? tr("已复制") : tr("复制令牌")}
               </Button>
               <Button type="button" onClick={() => close(false)}>
-                我已保存
+                {tr("我已保存")}
               </Button>
             </DialogFooter>
           </>
@@ -350,24 +357,24 @@ function CreateAccessTokenDialog({
             }}
           >
             <DialogHeader>
-              <DialogTitle>新建访问令牌</DialogTitle>
+              <DialogTitle>{tr("新建访问令牌")}</DialogTitle>
               <DialogDescription>
-                令牌以您的身份访问所选组织，权限为只读，且不会超过您在该组织中的角色。
+                {tr("令牌以您的身份访问所选组织，权限为只读，且不会超过您在该组织中的角色。")}
               </DialogDescription>
             </DialogHeader>
             <fieldset className="fieldset">
-              <legend className="fieldset-legend">名称</legend>
+              <legend className="fieldset-legend">{tr("名称")}</legend>
               <Input
                 autoFocus
-                aria-label="名称"
+                aria-label={tr("名称")}
                 value={name}
                 maxLength={120}
-                placeholder="例如：Cursor · 工作电脑"
+                placeholder={tr("例如：Cursor · 工作电脑")}
                 onChange={(event) => setName(event.target.value)}
               />
             </fieldset>
             <fieldset className="fieldset">
-              <legend className="fieldset-legend">组织</legend>
+              <legend className="fieldset-legend">{tr("组织")}</legend>
               <Select
                 value={activeOrganizationId}
                 onValueChange={(value) => {
@@ -375,8 +382,8 @@ function CreateAccessTokenDialog({
                   setProjectIds([]);
                 }}
               >
-                <SelectTrigger className="w-full" aria-label="组织">
-                  <SelectValue placeholder="选择组织" />
+                <SelectTrigger className="w-full" aria-label={tr("组织")}>
+                  <SelectValue placeholder={tr("选择组织")} />
                 </SelectTrigger>
                 <SelectContent>
                   {organizations.map((organization) => (
@@ -388,7 +395,7 @@ function CreateAccessTokenDialog({
               </Select>
             </fieldset>
             <fieldset className="fieldset">
-              <legend className="fieldset-legend">项目范围</legend>
+              <legend className="fieldset-legend">{tr("项目范围")}</legend>
               <label className="label">
                 <input
                   type="radio"
@@ -397,7 +404,7 @@ function CreateAccessTokenDialog({
                   checked={allProjects}
                   onChange={() => setAllProjects(true)}
                 />
-                组织内全部项目（包括以后新建的项目）
+                {tr("组织内全部项目（包括以后新建的项目）")}
               </label>
               <label className="label">
                 <input
@@ -407,12 +414,12 @@ function CreateAccessTokenDialog({
                   checked={!allProjects}
                   onChange={() => setAllProjects(false)}
                 />
-                指定项目
+                {tr("指定项目")}
               </label>
               {allProjects ? null : projectsQuery.isLoading ? (
-                <p className="label">正在加载项目…</p>
+                <p className="label">{tr("正在加载项目…")}</p>
               ) : projects.length === 0 ? (
-                <p className="label">该组织暂无项目。</p>
+                <p className="label">{tr("该组织暂无项目。")}</p>
               ) : (
                 <div className="grid max-h-48 gap-2 overflow-y-auto rounded-box border border-base-300 p-3">
                   {projects.map((project) => (
@@ -434,9 +441,9 @@ function CreateAccessTokenDialog({
               )}
             </fieldset>
             <fieldset className="fieldset">
-              <legend className="fieldset-legend">有效期</legend>
+              <legend className="fieldset-legend">{tr("有效期")}</legend>
               <Select value={expiry} onValueChange={setExpiry}>
-                <SelectTrigger className="w-full" aria-label="有效期">
+                <SelectTrigger className="w-full" aria-label={tr("有效期")}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -450,16 +457,17 @@ function CreateAccessTokenDialog({
             </fieldset>
             {create.error ? (
               <p className="text-sm text-error" role="alert">
-                创建失败：{create.error.message}
+                {tr("创建失败：")}
+                {create.error.message}
               </p>
             ) : null}
             <DialogFooter>
               <Button type="button" variant="ghost" onClick={() => close(false)}>
                 <XIcon />
-                取消
+                {tr("取消")}
               </Button>
               <Button type="submit" disabled={!canSubmit}>
-                {create.isPending ? "创建中…" : "创建"}
+                {create.isPending ? tr("创建中…") : tr("创建")}
               </Button>
             </DialogFooter>
           </form>

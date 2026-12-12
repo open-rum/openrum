@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { z } from "zod";
 import { csrfHeaders } from "@/lib/auth/session";
 import { requestJSON, requestNoContent } from "./client";
@@ -42,6 +43,6 @@ export function revokeUploadToken(projectId: string, tokenId: string) {
   return requestNoContent(
     `${tokensPath(projectId)}/${encodeURIComponent(tokenId)}`,
     { method: "DELETE", headers: csrfHeaders() },
-    "吊销上传令牌失败，请稍后重试。",
+    tr("吊销上传令牌失败，请稍后重试。"),
   );
 }

@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/sessions";
 import { messageParts } from "./logPresentation";
 
 export function LogMessage({ message, query = "" }: { message: string; query?: string }) {
@@ -11,5 +12,5 @@ export function LogMessage({ message, query = "" }: { message: string; query?: s
           part.text
         ),
       )
-    : "（空正文）";
+    : tr("（空正文）");
 }

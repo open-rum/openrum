@@ -1,3 +1,4 @@
+import { tr, formatLocale } from "@/i18n";
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
@@ -40,13 +41,13 @@ const stateBadges: Record<
   IntegrationState,
   { label: string; variant: "success" | "warning" | "destructive" | "secondary" }
 > = {
-  connected: { label: "已接入", variant: "success" },
-  enabled: { label: "已启用", variant: "success" },
-  waiting: { label: "等待数据", variant: "warning" },
-  disabled: { label: "未启用", variant: "secondary" },
-  unconfigured: { label: "未配置", variant: "secondary" },
-  unknown: { label: "无法确认", variant: "secondary" },
-  unavailable: { label: "不可用", variant: "destructive" },
+  connected: { label: tr("已接入"), variant: "success" },
+  enabled: { label: tr("已启用"), variant: "success" },
+  waiting: { label: tr("等待数据"), variant: "warning" },
+  disabled: { label: tr("未启用"), variant: "secondary" },
+  unconfigured: { label: tr("未配置"), variant: "secondary" },
+  unknown: { label: tr("无法确认"), variant: "secondary" },
+  unavailable: { label: tr("不可用"), variant: "destructive" },
 };
 
 function StateBadge({ state }: { state: IntegrationState }) {
@@ -73,8 +74,8 @@ export function IntegrationsPage() {
       <ConsolePage width="wide">
         <AsyncError
           error={project.error}
-          title="无法加载项目"
-          remediation="请确认您仍是该项目所在组织的成员。"
+          title={tr("无法加载项目")}
+          remediation={tr("请确认您仍是该项目所在组织的成员。")}
           onRetry={() => void project.refetch()}
         />
       </ConsolePage>
@@ -88,8 +89,8 @@ export function ProjectIntegrations({ project }: { project: Project }) {
   return (
     <ConsolePage width="wide">
       <ConsolePageHeader
-        title="集成"
-        description="查看当前项目可用的集成方式及其接入状态，并前往对应页面完成配置。"
+        title={tr("集成")}
+        description={tr("查看当前项目可用的集成方式及其接入状态，并前往对应页面完成配置。")}
       />
       <div className="mt-6 grid gap-4 lg:grid-cols-2">
         <MCPCard className="lg:col-span-2" />
@@ -145,7 +146,7 @@ function useCopy() {
           setCopied(key);
           window.setTimeout(() => setCopied((current) => (current === key ? null : current)), 1800);
         },
-        () => toast.error("复制失败，请手动复制"),
+        () => toast.error(tr("复制失败，请手动复制")),
       );
     },
   };
@@ -173,14 +174,14 @@ function CodeBlock({
           variant="ghost"
           size="icon-sm"
           onClick={onCopy}
-          aria-label={copied ? "已复制" : copyLabel}
-          title={copied ? "已复制" : copyLabel}
+          aria-label={copied ? tr("已复制") : copyLabel}
+          title={copied ? tr("已复制") : copyLabel}
         >
           {copied ? <CheckIcon /> : <CopyIcon />}
         </Button>
       </div>
       <pre className="overflow-x-auto p-4 text-sm leading-6" tabIndex={0} aria-label={label}>
-        <SnippetCode value={value} command={label === "终端"} />
+        <SnippetCode value={value} command={label === tr("终端")} />
       </pre>
     </div>
   );
@@ -201,20 +202,22 @@ function MCPCard({ className }: { className?: string }) {
   return (
     <IntegrationCard
       className={className}
-      title="AI 工具（MCP）"
-      description="Cursor、Claude Code 等 AI 编程工具可通过 MCP 使用个人访问令牌读取 OpenRUM 中的错误、性能与会话数据。"
+      title={tr("AI 工具（MCP）")}
+      description={tr(
+        "Cursor、Claude Code 等 AI 编程工具可通过 MCP 使用个人访问令牌读取 OpenRUM 中的错误、性能与会话数据。",
+      )}
       state={state}
       actions={
         <>
           <Button asChild variant="outline" size="sm">
             <a href={docsUrl("product/mcp/")} target="_blank" rel="noreferrer">
-              查看文档
+              {tr("查看文档")}
             </a>
           </Button>
           <Button asChild size="sm">
             <Link to="/settings/account/access-tokens">
               <KeyRoundIcon data-icon="inline-start" />
-              管理访问令牌
+              {tr("管理访问令牌")}
             </Link>
           </Button>
         </>
@@ -223,14 +226,14 @@ function MCPCard({ className }: { className?: string }) {
       {availability.data === "disabled" ? (
         <Alert variant="warning">
           <TriangleAlertIcon />
-          <AlertTitle>当前实例未启用 MCP 服务</AlertTitle>
+          <AlertTitle>{tr("当前实例未启用 MCP 服务")}</AlertTitle>
           <AlertDescription>
-            启用后才能通过以下地址接入 AI 工具，请联系实例管理员开启 MCP 服务。
+            {tr("启用后才能通过以下地址接入 AI 工具，请联系实例管理员开启 MCP 服务。")}
           </AlertDescription>
         </Alert>
       ) : null}
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <span className="text-sm text-base-content/70">端点地址</span>
+        <span className="text-sm text-base-content/70">{tr("端点地址")}</span>
         <code className="min-w-0 rounded-field border border-base-300 bg-base-200 px-2 py-1 font-mono text-sm break-all">
           {endpoint}
         </code>
@@ -238,23 +241,23 @@ function MCPCard({ className }: { className?: string }) {
           type="button"
           variant="ghost"
           size="icon-sm"
-          aria-label={copied === "endpoint" ? "已复制" : "复制端点地址"}
-          title={copied === "endpoint" ? "已复制" : "复制端点地址"}
+          aria-label={copied === "endpoint" ? tr("已复制") : tr("复制端点地址")}
+          title={copied === "endpoint" ? tr("已复制") : tr("复制端点地址")}
           onClick={() => copy("endpoint", endpoint)}
         >
           {copied === "endpoint" ? <CheckIcon /> : <CopyIcon />}
         </Button>
       </div>
       <Tabs defaultValue="claude-code" className="gap-3">
-        <TabsList aria-label="AI 工具">
+        <TabsList aria-label={tr("AI 工具")}>
           <TabsTrigger value="claude-code">Claude Code</TabsTrigger>
           <TabsTrigger value="cursor">Cursor</TabsTrigger>
         </TabsList>
         <TabsContent value="claude-code">
           <CodeBlock
-            label="终端"
+            label={tr("终端")}
             value={claudeCodeMCPCommand(origin)}
-            copyLabel="复制命令"
+            copyLabel={tr("复制命令")}
             copied={copied === "claude-code"}
             onCopy={() => copy("claude-code", claudeCodeMCPCommand(origin))}
           />
@@ -263,15 +266,16 @@ function MCPCard({ className }: { className?: string }) {
           <CodeBlock
             label=".cursor/mcp.json"
             value={cursorMCPConfig(origin)}
-            copyLabel="复制配置"
+            copyLabel={tr("复制配置")}
             copied={copied === "cursor"}
             onCopy={() => copy("cursor", cursorMCPConfig(origin))}
           />
         </TabsContent>
       </Tabs>
       <p className="text-sm text-base-content/70">
-        请将 &lt;YOUR_ACCESS_TOKEN&gt;
-        替换为个人访问令牌。令牌仅具备只读权限，且不会超过您在组织中的角色。
+        {tr(
+          "请将 <YOUR_ACCESS_TOKEN> 替换为个人访问令牌。令牌仅具备只读权限，且不会超过您在组织中的角色。",
+        )}
       </p>
     </IntegrationCard>
   );
@@ -331,28 +335,28 @@ function SdkCard({ project, className }: { project: Project; className?: string 
   return (
     <IntegrationCard
       className={className}
-      title="前端接入（SDK 与 Source Map）"
-      description="查看 Browser SDK 的接入状态，获取初始化代码，并管理 Source Map 与版本。"
+      title={tr("前端接入（SDK 与 Source Map）")}
+      description={tr("查看 Browser SDK 的接入状态，获取初始化代码，并管理 Source Map 与版本。")}
       state={connection.isPending ? undefined : sdkConnectionState(connection.data)}
       actions={
         <Button asChild variant="outline" size="sm">
           <Link to="/projects/$projectId/onboarding" params={{ projectId: project.id }}>
-            接入指引
+            {tr("接入指引")}
           </Link>
         </Button>
       }
     >
       <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
         <div className="flex min-w-0 flex-col gap-4">
-          <StatusRow label="最近收到事件">
+          <StatusRow label={tr("最近收到事件")}>
             {connection.isPending
-              ? "正在加载…"
+              ? tr("正在加载…")
               : lastEventAt
-                ? new Intl.DateTimeFormat("zh-CN", {
+                ? new Intl.DateTimeFormat(formatLocale, {
                     dateStyle: "medium",
                     timeStyle: "short",
                   }).format(new Date(lastEventAt))
-                : "尚未收到事件"}
+                : tr("尚未收到事件")}
           </StatusRow>
           <StatusRow label="Project Key / DSN">
             {canManageKeys ? (
@@ -361,10 +365,10 @@ function SdkCard({ project, className }: { project: Project; className?: string 
                 to="/settings/project/$projectId/keys"
                 params={{ projectId: project.id }}
               >
-                管理项目密钥
+                {tr("管理项目密钥")}
               </Link>
             ) : (
-              "请联系 Owner 或 Admin 获取 DSN"
+              tr("请联系 Owner 或 Admin 获取 DSN")
             )}
           </StatusRow>
           <div className="flex flex-col gap-2 border-t border-base-300 pt-4">
@@ -381,23 +385,28 @@ function SdkCard({ project, className }: { project: Project; className?: string 
             </div>
             <p className="text-sm text-base-content/70">
               {latestRelease
-                ? `最近版本 ${latestRelease.version}，已就绪 ${latestRelease.readyCount}/${latestRelease.artifactCount} 个文件。`
+                ? tr(
+                    "最近版本 {0}，已就绪 {1}/{2} 个文件。",
+                    latestRelease.version,
+                    latestRelease.readyCount,
+                    latestRelease.artifactCount,
+                  )
                 : sourceMaps.data?.storage === "not_configured"
-                  ? "实例尚未配置对象存储，暂时无法上传 Source Map。"
-                  : "上传 Source Map 后，错误堆栈将还原为源代码位置。"}
+                  ? tr("实例尚未配置对象存储，暂时无法上传 Source Map。")
+                  : tr("上传 Source Map 后，错误堆栈将还原为源代码位置。")}
             </p>
             <Link
               className="link w-fit text-sm"
               to="/settings/project/$projectId/sourcemaps"
               params={{ projectId: project.id }}
             >
-              管理 Source Map 与版本
+              {tr("管理 Source Map 与版本")}
             </Link>
           </div>
         </div>
         <div className="flex min-w-0 flex-col gap-3">
           <Tabs value={platform} onValueChange={(value) => setPlatform(value as SnippetPlatform)}>
-            <TabsList aria-label="接入方式">
+            <TabsList aria-label={tr("接入方式")}>
               {snippetPlatforms.map((option) => (
                 <TabsTrigger key={option.value} value={option.value}>
                   {option.label}
@@ -408,13 +417,14 @@ function SdkCard({ project, className }: { project: Project; className?: string 
           <CodeBlock
             label={snippetPlatforms.find((option) => option.value === platform)!.file}
             value={snippet}
-            copyLabel="复制代码"
+            copyLabel={tr("复制代码")}
             copied={copied === "sdk"}
             onCopy={() => copy("sdk", snippet)}
           />
           <p className="text-sm text-base-content/70">
-            推荐通过 npm 安装 @openrum/browser；使用 &lt;script&gt; 方式时，建议将 SDK
-            脚本托管至自有 CDN。
+            {tr(
+              "推荐通过 npm 安装 @openrum/browser；使用 <script> 方式时，建议将 SDK 脚本托管至自有 CDN。",
+            )}
           </p>
         </div>
       </div>
@@ -441,20 +451,20 @@ function ChannelsCard({ project, className }: { project: Project; className?: st
   return (
     <IntegrationCard
       className={className}
-      title="通知与告警渠道"
-      description="告警规则触发后，将通过组织内已启用的渠道发送通知。"
+      title={tr("通知与告警渠道")}
+      description={tr("告警规则触发后，将通过组织内已启用的渠道发送通知。")}
       actions={
         <Button asChild variant="outline" size="sm">
-          <Link to="/settings/org/channels">管理通知渠道</Link>
+          <Link to="/settings/org/channels">{tr("管理通知渠道")}</Link>
         </Button>
       }
     >
       {channels.error ? (
-        <p className="text-sm text-base-content/70">暂时无法加载通知渠道。</p>
+        <p className="text-sm text-base-content/70">{tr("暂时无法加载通知渠道。")}</p>
       ) : (
         <ul className="grid gap-2 sm:grid-cols-2">
-          <ChannelTile kind="feishu" name="飞书机器人" summary={summary?.feishu} />
-          <ChannelTile kind="webhook" name="自定义 Webhook" summary={summary?.webhook} />
+          <ChannelTile kind="feishu" name={tr("飞书机器人")} summary={summary?.feishu} />
+          <ChannelTile kind="webhook" name={tr("自定义 Webhook")} summary={summary?.webhook} />
         </ul>
       )}
       <Link
@@ -462,7 +472,7 @@ function ChannelsCard({ project, className }: { project: Project; className?: st
         to="/projects/$projectId/alerts"
         params={{ projectId: project.id }}
       >
-        查看告警规则
+        {tr("查看告警规则")}
       </Link>
     </IntegrationCard>
   );
@@ -489,9 +499,9 @@ function ChannelTile({
           <span className="block text-xs text-base-content/70">
             {summary
               ? summary.total > 0
-                ? `${summary.enabled}/${summary.total} 个已启用`
-                : "尚未添加"
-              : "正在加载…"}
+                ? tr("{0}/{1} 个已启用", summary.enabled, summary.total)
+                : tr("尚未添加")
+              : tr("正在加载…")}
           </span>
         </span>
         {summary ? <StateBadge state={summary.state} /> : null}
@@ -512,18 +522,18 @@ function AuthenticationCard({ className }: { className?: string }) {
   return (
     <IntegrationCard
       className={className}
-      title="身份认证（SSO）"
-      description="控制台登录方式对整个实例生效，仅 Instance Owner 可查看和修改。"
+      title={tr("身份认证（SSO）")}
+      description={tr("控制台登录方式对整个实例生效，仅 Instance Owner 可查看和修改。")}
       actions={
         <Button asChild variant="outline" size="sm">
-          <Link to="/settings/instance/authentication">管理登录方式</Link>
+          <Link to="/settings/instance/authentication">{tr("管理登录方式")}</Link>
         </Button>
       }
     >
       {authentication.error ? (
-        <p className="text-sm text-base-content/70">暂时无法加载登录方式。</p>
+        <p className="text-sm text-base-content/70">{tr("暂时无法加载登录方式。")}</p>
       ) : !providers ? (
-        <p className="text-sm text-base-content/70">正在加载登录方式…</p>
+        <p className="text-sm text-base-content/70">{tr("正在加载登录方式…")}</p>
       ) : (
         <ul className="grid gap-2 sm:grid-cols-2">
           {providers.map((provider) => (

@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/sessions";
 import { useState } from "react";
 import { Bar, BarChart, BarStack, CartesianGrid, XAxis, YAxis } from "recharts";
 import { timeAxis, valueAxis, VALUE_AXIS_MARGIN_TOP } from "@/lib/charts/axes";
@@ -55,11 +56,12 @@ export function LogTrend({
     if (range) onRange(range);
   };
   return (
-    <section className="card card-border bg-base-100" aria-label="日志趋势">
+    <section className="card card-border bg-base-100" aria-label={tr("日志趋势")}>
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 pb-5 pt-3">
-        <h2 className="text-sm font-semibold">日志上报量</h2>
+        <h2 className="text-sm font-semibold">{tr("日志上报量")}</h2>
         <span className="text-xs text-base-content/70">
-          每 {intervalLabel(data.intervalSeconds)}
+          {tr("每 ")}
+          {intervalLabel(data.intervalSeconds)}
         </span>
       </div>
       <div ref={ref} className="px-4">
@@ -67,7 +69,7 @@ export function LogTrend({
           config={config}
           className="h-28 w-full aspect-auto overflow-visible [&_.recharts-cartesian-grid_line]:stroke-base-content/10 [&_.recharts-rectangle.recharts-tooltip-cursor]:fill-base-content/6"
           initialDimension={{ width: 800, height: 112 }}
-          aria-label="按级别统计的日志量；可点击柱形查看该时间段日志"
+          aria-label={tr("按级别统计的日志量；可点击柱形查看该时间段日志")}
         >
           <BarChart
             data={points}
@@ -85,7 +87,7 @@ export function LogTrend({
                 timeTickLabel(String(value), Date.parse(to) - Date.parse(from)),
               )}
             />
-            <YAxis allowDecimals={false} {...valueAxis({ unit: "条" })} />
+            <YAxis allowDecimals={false} {...valueAxis({ unit: tr("条") })} />
             <ChartTooltip
               wrapperStyle={{ zIndex: 50 }}
               content={
@@ -98,7 +100,7 @@ export function LogTrend({
                     if (!range) return "";
                     const partial =
                       Date.parse(range.to) - Date.parse(range.from) < data.intervalSeconds * 1000;
-                    return `${logTime(range.from)} – ${logTime(range.to)}${partial ? "（部分时段）" : ""}`;
+                    return `${logTime(range.from)} – ${logTime(range.to)}${partial ? tr("（部分时段）") : ""}`;
                   }}
                 />
               }
@@ -122,7 +124,7 @@ export function LogTrend({
       </div>
       <ul
         className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 px-4 pb-3 pt-1 text-[11px] text-base-content/70"
-        aria-label="日志级别图例"
+        aria-label={tr("日志级别图例")}
       >
         {logLevels.map((key) => (
           <li key={key}>

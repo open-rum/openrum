@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 export type TrendPoint = {
   time: string;
   pv: number;
@@ -33,39 +34,39 @@ type Kpi = {
 export const kpis: Kpi[] = [
   { label: "PV", value: "12.8M", delta: "4.2%", tone: "good" },
   { label: "UV", value: "3.42M", delta: "1.8%", tone: "good" },
-  { label: "错误率", value: "0.84%", delta: "0.19pp", tone: "bad" },
-  { label: "受影响用户", value: "28,406", delta: "12.6%", tone: "bad" },
+  { label: tr("错误率"), value: "0.84%", delta: "0.19pp", tone: "bad" },
+  { label: tr("受影响用户"), value: "28,406", delta: "12.6%", tone: "bad" },
   { label: "LCP", suffix: "p75", value: "2.1s", delta: "0%", tone: "neutral" },
   { label: "INP", suffix: "p75", value: "168ms", delta: "4.5%", tone: "bad" },
 ];
 
 export const attentionItems = [
   {
-    title: "错误率 TypeError 激增",
-    detail: "错误率 2.31%（较昨日 +1.87pp）",
-    meta: "影响用户 12,932　事件数 18,406",
-    severity: "严重",
+    title: tr("错误率 TypeError 激增"),
+    detail: tr("错误率 2.31%（较昨日 +1.87pp）"),
+    meta: tr("影响用户 12,932　事件数 18,406"),
+    severity: tr("严重"),
   },
   {
-    title: "/api/order 接口 p95 响应时间回归",
-    detail: "p95 1.82s（较昨日 +632ms）",
-    meta: "影响用户 9,104　请求量 237,542",
-    severity: "高",
+    title: tr("/api/order 接口 p95 响应时间回归"),
+    detail: tr("p95 1.82s（较昨日 +632ms）"),
+    meta: tr("影响用户 9,104　请求量 237,542"),
+    severity: tr("高"),
   },
   {
-    title: "Android Chrome 上 LCP 变差",
-    detail: "LCP 2.78s（较昨日 +0.62s）",
-    meta: "影响用户 21,867　页面占比 31.4%",
-    severity: "中",
+    title: tr("Android Chrome 上 LCP 变差"),
+    detail: tr("LCP 2.78s（较昨日 +0.62s）"),
+    meta: tr("影响用户 21,867　页面占比 31.4%"),
+    severity: tr("中"),
   },
 ];
 
 export const countries = [
-  { name: "中国", code: "CN", pv: "7.99M", share: "62.4%" },
-  { name: "美国", code: "US", pv: "1.90M", share: "14.8%" },
-  { name: "日本", code: "JP", pv: "0.97M", share: "7.6%" },
-  { name: "新加坡", code: "SG", pv: "0.67M", share: "5.2%" },
-  { name: "德国", code: "DE", pv: "0.40M", share: "3.1%" },
+  { name: tr("中国"), code: "CN", pv: "7.99M", share: "62.4%" },
+  { name: tr("美国"), code: "US", pv: "1.90M", share: "14.8%" },
+  { name: tr("日本"), code: "JP", pv: "0.97M", share: "7.6%" },
+  { name: tr("新加坡"), code: "SG", pv: "0.67M", share: "5.2%" },
+  { name: tr("德国"), code: "DE", pv: "0.40M", share: "3.1%" },
 ];
 
 export const devices = [
@@ -85,7 +86,7 @@ export const issues = [
   {
     title: "TypeError: Cannot read property 'price' of undefined",
     path: "/checkout/index.vue:128:19",
-    type: "错误",
+    type: tr("错误"),
     users: "12,932",
     share: "8.41%",
     events: "18,406",
@@ -95,7 +96,7 @@ export const issues = [
   {
     title: "ChunkLoadError: Loading chunk 23 failed",
     path: "/static/js/23.8f3c2e.js",
-    type: "资源",
+    type: tr("资源"),
     users: "6,131",
     share: "3.98%",
     events: "7,842",
@@ -105,7 +106,7 @@ export const issues = [
   {
     title: "TypeError: e.detail is undefined",
     path: "/components/coupon/useCoupon.ts:56:22",
-    type: "错误",
+    type: tr("错误"),
     users: "4,672",
     share: "3.04%",
     events: "5,381",
@@ -115,7 +116,7 @@ export const issues = [
   {
     title: "Failed to fetch",
     path: "/api/order/submit",
-    type: "网络",
+    type: tr("网络"),
     users: "3,201",
     share: "2.08%",
     events: "3,912",
@@ -125,7 +126,7 @@ export const issues = [
   {
     title: "ResizeObserver loop limit exceeded",
     path: "unknown",
-    type: "性能",
+    type: tr("性能"),
     users: "1,843",
     share: "1.20%",
     events: "2,184",

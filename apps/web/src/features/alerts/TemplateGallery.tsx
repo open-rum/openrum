@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/alerts";
 import { useState, type ReactNode } from "react";
 import { useMutation } from "@tanstack/react-query";
 import {
@@ -139,10 +140,10 @@ export default function TemplateGallery({
         } catch (error) {
           const message =
             error instanceof HTTPError && error.status === 409
-              ? "名称冲突，请重试。"
+              ? tr("名称冲突，请重试。")
               : error instanceof HTTPError && error.status < 500
-                ? "创建失败，请检查规则权限或渠道配置。"
-                : "创建结果待确认，请在规则列表核对后重试。";
+                ? tr("创建失败，请检查规则权限或渠道配置。")
+                : tr("创建结果待确认，请在规则列表核对后重试。");
           failed.push({
             id,
             name,
@@ -156,7 +157,7 @@ export default function TemplateGallery({
     onSuccess: ({ created, failed }) => {
       onBatchSettled?.(created.map((item) => item.rule));
       if (!failed.length) {
-        toast.success(`已创建 ${created.length} 条告警规则。`);
+        toast.success(tr("已创建 {0} 条告警规则。", created.length));
         close();
         return;
       }
@@ -164,7 +165,11 @@ export default function TemplateGallery({
       // Results without confirmation require explicit reselection after checking the rule list.
       setSelected(new Set(failed.filter((item) => item.retryable).map((item) => item.id)));
       setFailures(failed);
-      const message = `已创建 ${created.length} 条规则，${failed.length} 条未能确认创建成功。`;
+      const message = tr(
+        "已创建 {0} 条规则，{1} 条未能确认创建成功。",
+        created.length,
+        failed.length,
+      );
       if (created.length) toast.warning(message);
       else toast.error(message);
     },
@@ -262,18 +267,18 @@ export default function TemplateGallery({
       >
         <DrawerHeader className="shrink-0 gap-3 border-b border-base-300 px-4 pt-4 pb-3 sm:px-6">
           <div className="pr-10">
-            <DrawerTitle>告警模板</DrawerTitle>
+            <DrawerTitle>{tr("告警模板")}</DrawerTitle>
             <DrawerDescription>
               {onBatchSettled
-                ? "选择一个模板编辑，或为多个模板统一配置环境和通知渠道。"
-                : "选择模板，将监控条件填入当前草稿。"}
+                ? tr("选择一个模板编辑，或为多个模板统一配置环境和通知渠道。")
+                : tr("选择模板，将监控条件填入当前草稿。")}
             </DrawerDescription>
           </div>
           <Button
             className="absolute top-3 right-3"
             variant="ghost"
             size="icon-sm"
-            aria-label="关闭"
+            aria-label={tr("关闭")}
             disabled={batch.isPending}
             onClick={close}
           >
@@ -284,8 +289,8 @@ export default function TemplateGallery({
               <SearchIcon size={16} aria-hidden />
               <input
                 type="search"
-                aria-label="搜索告警模板"
-                placeholder="搜索模板、指标或场景"
+                aria-label={tr("搜索告警模板")}
+                placeholder={tr("搜索模板、指标或场景")}
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
               />
@@ -302,7 +307,9 @@ export default function TemplateGallery({
                     }}
                   >
                     <ListChecksIcon data-icon="inline-start" />
-                    推荐基线（{recommendedIds.length}）
+                    {tr("推荐基线（")}
+                    {recommendedIds.length}
+                    {tr("）")}
                   </Button>
                 )}
                 <Button
@@ -312,7 +319,7 @@ export default function TemplateGallery({
                   onClick={() => setBatchMode(!batchMode)}
                 >
                   <LayoutTemplateIcon data-icon="inline-start" />
-                  {batchMode ? "返回单条选择" : "批量套用"}
+                  {batchMode ? tr("返回单条选择") : tr("批量套用")}
                 </Button>
               </div>
             ) : null}
@@ -321,11 +328,11 @@ export default function TemplateGallery({
         {batchMode ? (
           <fieldset
             disabled={batch.isPending}
-            aria-label="批量配置"
+            aria-label={tr("批量配置")}
             className="flex shrink-0 flex-col gap-3 border-b border-base-300 bg-base-200/60 px-4 py-3 text-sm sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6 sm:px-6"
           >
             <label className="flex items-center gap-2">
-              <span className="shrink-0 text-base-content/70">环境</span>
+              <span className="shrink-0 text-base-content/70">{tr("环境")}</span>
               <select
                 className="select select-sm w-full sm:w-44"
                 value={environmentOverride ?? templateEnvironment}
@@ -335,11 +342,11 @@ export default function TemplateGallery({
                   )
                 }
               >
-                <option value={templateEnvironment}>保持模板默认环境</option>
-                <option value="">统一为全部环境</option>
+                <option value={templateEnvironment}>{tr("保持模板默认环境")}</option>
+                <option value="">{tr("统一为全部环境")}</option>
                 {projectEnvironments.map((item) => (
                   <option key={item.id} value={item.id}>
-                    统一为{item.label}环境
+                    {tr("统一为{0}环境", item.label)}
                   </option>
                 ))}
               </select>
@@ -347,9 +354,9 @@ export default function TemplateGallery({
             <div
               className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2"
               role="group"
-              aria-label="批量通知渠道"
+              aria-label={tr("批量通知渠道")}
             >
-              <span className="shrink-0 text-base-content/70">通知渠道</span>
+              <span className="shrink-0 text-base-content/70">{tr("通知渠道")}</span>
               {enabledChannels.map((channel) => {
                 const checked = activeChannelIds.includes(channel.id);
                 return (
@@ -372,7 +379,9 @@ export default function TemplateGallery({
                 );
               })}
               {activeChannelIds.length === maxRuleChannels ? (
-                <span className="text-xs text-base-content/70">每条规则最多选择 10 个渠道。</span>
+                <span className="text-xs text-base-content/70">
+                  {tr("每条规则最多选择 10 个渠道。")}
+                </span>
               ) : null}
               {!activeChannelIds.length ? (
                 <span className="text-xs text-base-content/70">{noChannelReminder}</span>
@@ -386,7 +395,11 @@ export default function TemplateGallery({
             <div className="alert alert-soft alert-warning mb-4 items-start" role="status">
               <div>
                 <p className="font-medium">
-                  已创建 {completed.size} 条，{failures.length} 条需要处理
+                  {tr("已创建 ")}
+                  {completed.size}
+                  {tr(" 条，")}
+                  {failures.length}
+                  {tr(" 条需要处理")}
                 </p>
                 <ul className="mt-1 space-y-1">
                   {failures.map(({ id, name, message }) => (
@@ -400,7 +413,9 @@ export default function TemplateGallery({
           ) : null}
           {needle ? (
             <p role="status" className="mb-3 text-sm font-medium">
-              搜索结果（{visible.length} 条）
+              {tr("搜索结果（")}
+              {visible.length}
+              {tr(" 条）")}
             </p>
           ) : null}
           <div className="flex flex-col gap-5">
@@ -411,7 +426,7 @@ export default function TemplateGallery({
                 <>
                   <span className="font-semibold">{group.label}</span>
                   <span className="badge badge-sm badge-ghost">
-                    {needle ? `${group.templates.length} 条匹配` : group.templates.length}
+                    {needle ? tr("{0} 条匹配", group.templates.length) : group.templates.length}
                   </span>
                   <span className="h-px flex-1 bg-base-300" aria-hidden />
                 </>
@@ -440,7 +455,9 @@ export default function TemplateGallery({
               );
             })}
             {!groups.length ? (
-              <p className="p-6 text-center text-base-content/70">没有符合搜索条件的模板。</p>
+              <p className="p-6 text-center text-base-content/70">
+                {tr("没有符合搜索条件的模板。")}
+              </p>
             ) : null}
           </div>
         </div>
@@ -454,15 +471,15 @@ export default function TemplateGallery({
                 disabled={batch.isPending}
                 onClick={selectRecommended}
               >
-                选中推荐基线
+                {tr("选中推荐基线")}
               </Button>
               <span className="text-sm text-base-content/70" role="status">
-                已选 {selected.size} 条
+                {tr("已选 {0} 条", selected.size)}
               </span>
             </div>
             <Button disabled={!selected.size || batch.isPending} onClick={() => batch.mutate()}>
               {batch.isPending ? <LoaderCircleIcon className="animate-spin" /> : null}
-              {batch.isPending ? "正在创建…" : `创建 ${selected.size} 条规则`}
+              {batch.isPending ? tr("正在创建…") : tr("创建 {0} 条规则", selected.size)}
             </Button>
           </DrawerFooter>
         ) : null}
@@ -519,21 +536,22 @@ function TemplateCard({
       <span className="flex flex-wrap items-center gap-1.5">
         <span className="font-semibold">{rule.name}</span>
         {template.recommended ? (
-          <span className="badge badge-sm badge-soft badge-primary">推荐</span>
+          <span className="badge badge-sm badge-soft badge-primary">{tr("推荐")}</span>
         ) : null}
       </span>
       <span className="flex flex-wrap items-center gap-1.5">
         <span className="badge badge-sm badge-ghost">{template.scene}</span>
         <span className="badge badge-sm badge-soft badge-neutral h-auto whitespace-normal">
           {comparatorLabels[rule.comparator]} {value}
-          {rule.metric === "page_view_count" || rule.metric === "error_count" ? " 次" : ""} ·{" "}
-          {formatDuration(rule.windowMinutes)}
+          {rule.metric === "page_view_count" || rule.metric === "error_count"
+            ? tr(" 次")
+            : ""} · {formatDuration(rule.windowMinutes)}
         </span>
       </span>
       <span className="text-xs leading-relaxed text-base-content/70">{template.description}</span>
       {applied || similar ? (
         <span className={`text-xs ${applied ? "text-success" : "text-base-content/70"}`}>
-          {applied ? "已创建" : "已有同类规则"}
+          {applied ? tr("已创建") : tr("已有同类规则")}
         </span>
       ) : null}
     </span>

@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { z } from "zod";
 import { requestJSON } from "./client";
 import { continuousRows, TIME_SERIES_MAX_POINTS } from "@/lib/charts/timeSeries";
@@ -129,7 +130,7 @@ export async function getLog(
 ) {
   const at = Date.parse(timestamp);
   if (!z.uuid().safeParse(eventId).success || !Number.isFinite(at))
-    throw new Error("日志链接无效。");
+    throw new Error(tr("日志链接无效。"));
   const data = await getLogs(
     {
       projectId,

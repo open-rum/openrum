@@ -1,3 +1,5 @@
+import { providerLabel } from "@/lib/auth/providerLabel";
+import { tr } from "@/i18n/admin";
 import { useState, type Dispatch, type SetStateAction } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckIcon, KeyRoundIcon } from "lucide-react";
@@ -30,6 +32,7 @@ type Draft = {
   settings: ProviderSettings;
   secret: string;
   existing: boolean;
+  labelEdited?: boolean;
 };
 
 const providerChoices: Array<{
@@ -37,22 +40,22 @@ const providerChoices: Array<{
   label: string;
   description: string;
 }> = [
-  { kind: "google", label: "Google", description: "Google 账号与 Workspace" },
-  { kind: "github", label: "GitHub", description: "GitHub 账号，没有已验证邮箱时登录后补填" },
-  { kind: "ldap", label: "LDAP", description: "企业目录，支持 LDAPS 和 StartTLS" },
-  { kind: "oidc", label: "通用 OIDC", description: "连接企业 SSO，可添加多个提供者" },
-  { kind: "feishu", label: "飞书 / Lark", description: "支持飞书中国版与 Lark 国际版" },
-  { kind: "dingtalk", label: "钉钉", description: "通过钉钉企业内部应用授权登录" },
-  { kind: "wecom", label: "企业微信", description: "支持企业微信内授权和网页扫码登录" },
+  { kind: "google", label: "Google", description: tr("Google 账号与 Workspace") },
+  { kind: "github", label: "GitHub", description: tr("GitHub 账号，没有已验证邮箱时登录后补填") },
+  { kind: "ldap", label: "LDAP", description: tr("企业目录，支持 LDAPS 和 StartTLS") },
+  { kind: "oidc", label: tr("通用 OIDC"), description: tr("连接企业 SSO，可添加多个提供者") },
+  { kind: "feishu", label: tr("飞书"), description: tr("支持飞书中国版与 Lark 国际版") },
+  { kind: "dingtalk", label: tr("钉钉"), description: tr("通过钉钉企业内部应用授权登录") },
+  { kind: "wecom", label: tr("企业微信"), description: tr("支持企业微信内授权和网页扫码登录") },
 ];
 
 const workplaceClientIDPattern = String.raw`[A-Za-z0-9_\-]{1,256}`;
 const providerIDPattern = String.raw`[a-z][a-z0-9\-]{0,39}`;
 const validProviderID = new RegExp(`^${providerIDPattern}$`);
 const secretLabels: Partial<Record<AuthMethod["kind"], string>> = {
-  ldap: "搜索账号密码",
+  ldap: tr("搜索账号密码"),
   feishu: "App Secret",
-  dingtalk: "Client Secret（AppSecret）",
+  dingtalk: tr("Client Secret（AppSecret）"),
   wecom: "CorpSecret",
 };
 
@@ -63,11 +66,11 @@ function newDraft(kind: AuthMethod["kind"] = "google"): Draft {
     label: {
       google: "Google",
       github: "GitHub",
-      oidc: "企业 OIDC",
-      ldap: "企业 LDAP",
-      feishu: "飞书",
-      dingtalk: "钉钉",
-      wecom: "企业微信",
+      oidc: tr("企业 OIDC"),
+      ldap: tr("企业 LDAP"),
+      feishu: tr("飞书"),
+      dingtalk: tr("钉钉"),
+      wecom: tr("企业微信"),
     }[kind],
     enabled: false,
     settings:
@@ -102,8 +105,10 @@ function fromProvider(provider: AdminAuthProvider): Draft {
 export function AuthenticationPage() {
   return (
     <AdminPageLayout
-      title="认证与访问"
-      description="管理控制台登录方式。只有 Instance Owner 可以修改；本地 Owner 登录始终保留。"
+      title={tr("认证与访问")}
+      description={tr(
+        "管理控制台登录方式。只有 Instance Owner 可以修改；本地 Owner 登录始终保留。",
+      )}
     >
       <AuthenticationSection />
     </AdminPageLayout>
@@ -131,7 +136,7 @@ export function AuthenticationSection() {
       }),
     onSuccess: async () => {
       setDraft((current) => ({ ...current, secret: "", existing: true }));
-      setMessage("登录方式已保存。");
+      setMessage(tr("登录方式已保存。"));
       await queryClient.invalidateQueries({ queryKey: ["admin", "authentication"] });
     },
   });
@@ -139,7 +144,7 @@ export function AuthenticationSection() {
     mutationFn: () => disableAdminProvider(draft.id),
     onSuccess: async () => {
       setDraft((current) => ({ ...current, enabled: false }));
-      setMessage("登录方式已停用。");
+      setMessage(tr("登录方式已停用。"));
       await queryClient.invalidateQueries({ queryKey: ["admin", "authentication"] });
     },
   });
@@ -147,10 +152,11 @@ export function AuthenticationSection() {
     mutationFn: () => testAdminProvider(draft.id),
     onSuccess: (result) => {
       if (result.authorizationUrl) window.location.assign(result.authorizationUrl);
-      else setMessage("目录连接测试成功。请再用真实用户验证搜索过滤器。");
+      else setMessage(tr("目录连接测试成功。请再用真实用户验证搜索过滤器。"));
     },
   });
 
+  const actionError = test.error?.message || save.error?.message || disable.error?.message;
   const isOwner = session.data?.instanceRole === "instance_owner";
   const currentProvider = query.data?.providers.find((provider) => provider.id === draft.id);
   const isLocked = Boolean(currentProvider?.locked || currentProvider?.source === "deployment");
@@ -174,11 +180,12 @@ export function AuthenticationSection() {
     <>
       {query.data && !query.data.managedSecretsAvailable ? (
         <Alert className="mb-5">
-          <AlertTitle>需要启用加密托管</AlertTitle>
+          <AlertTitle>{tr("需要启用加密托管")}</AlertTitle>
           <AlertDescription>
-            可以选择卡片查看配置项。部署时设置 32 字节 Base64 的 OPENRUM_MASTER_KEY，重启 API
-            后即可在控制台保存并启用外部登录；也可以直接通过 <code>OPENRUM_AUTH_*</code>{" "}
-            环境变量预配置，无需启用托管。
+            {tr(
+              "可以选择卡片查看配置项。部署时设置 32 字节 Base64 的 OPENRUM_MASTER_KEY，重启 API 后即可在控制台保存并启用外部登录；也可以直接通过 ",
+            )}
+            <code>OPENRUM_AUTH_*</code> {tr("环境变量预配置，无需启用托管。")}
           </AlertDescription>
         </Alert>
       ) : null}
@@ -188,10 +195,10 @@ export function AuthenticationSection() {
         aria-labelledby="provider-choices-title"
       >
         <h2 id="provider-choices-title" className="text-base font-semibold">
-          选择外部登录方式
+          {tr("选择外部登录方式")}
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          选择卡片查看配置；只有保存并启用后，登录页才会显示该方式。
+          {tr("选择卡片查看配置；只有保存并启用后，登录页才会显示该方式。")}
         </p>
         <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {providerChoices.map((choice) => {
@@ -200,15 +207,18 @@ export function AuthenticationSection() {
             );
             const enabledCount = configured?.filter((provider) => provider.enabled).length ?? 0;
             const status: ProviderStatus = enabledCount
-              ? { tone: "enabled", label: enabledCount > 1 ? `${enabledCount} 个已启用` : "已启用" }
+              ? {
+                  tone: "enabled",
+                  label: enabledCount > 1 ? tr("{0} 个已启用", enabledCount) : tr("已启用"),
+                }
               : configured?.length
-                ? { tone: "configured", label: "已配置 · 未启用" }
-                : { tone: "empty", label: "未配置" };
+                ? { tone: "configured", label: tr("已配置 · 未启用") }
+                : { tone: "empty", label: tr("未配置") };
             return (
               <button
                 key={choice.kind}
                 type="button"
-                aria-label={`选择 ${choice.label} 登录方式`}
+                aria-label={tr("选择 {0} 登录方式", choice.label)}
                 aria-pressed={draft.kind === choice.kind}
                 onClick={() => selectProviderKind(choice.kind)}
                 className={cn(
@@ -236,11 +246,14 @@ export function AuthenticationSection() {
         </div>
       </section>
       <div className="mt-5 grid gap-5 xl:grid-cols-[minmax(260px,0.8fr)_minmax(0,1.4fr)]">
-        <section className="card card-border self-start bg-base-100 p-6" aria-label="登录方式列表">
-          <h2 className="card-title text-base">已配置方式</h2>
+        <section
+          className="card card-border self-start bg-base-100 p-6"
+          aria-label={tr("登录方式列表")}
+        >
+          <h2 className="card-title text-base">{tr("已配置方式")}</h2>
           <div className="mt-4 space-y-2">
             <div className="rounded-field border border-base-300 px-3 py-3 text-sm">
-              邮箱与 OpenRUM 密码 · 始终启用
+              {tr("邮箱与 OpenRUM 密码 · 始终启用")}
             </div>
             {query.data?.providers.map((provider) => (
               <button
@@ -258,16 +271,16 @@ export function AuthenticationSection() {
                     "border-[var(--ds-selection-border)] bg-[var(--ds-selection)]",
                 )}
               >
-                <span className="truncate">{provider.label}</span>
+                <span className="truncate">{providerLabel(provider.label, provider.kind)}</span>
                 <span className="flex shrink-0 items-center gap-1.5">
                   {provider.locked || provider.source === "deployment" ? (
-                    <Badge variant="secondary">环境变量</Badge>
+                    <Badge variant="secondary">{tr("环境变量")}</Badge>
                   ) : null}
                   <StatusPill
                     status={
                       provider.enabled
-                        ? { tone: "enabled", label: "已启用" }
-                        : { tone: "configured", label: "已停用" }
+                        ? { tone: "enabled", label: tr("已启用") }
+                        : { tone: "configured", label: tr("已停用") }
                     }
                   />
                 </span>
@@ -280,49 +293,53 @@ export function AuthenticationSection() {
           <div className="flex flex-wrap items-center gap-2">
             <KeyRoundIcon className="size-5 text-primary" />
             <h2 id="provider-form-title" className="text-base font-semibold">
-              配置登录方式
+              {tr("配置登录方式")}
             </h2>
-            {isLocked ? <Badge variant="secondary">环境变量管理</Badge> : null}
+            {isLocked ? <Badge variant="secondary">{tr("环境变量管理")}</Badge> : null}
           </div>
           {isLocked ? (
             <Alert className="mt-4">
-              <AlertTitle>由部署环境配置（只读）</AlertTitle>
+              <AlertTitle>{tr("由部署环境配置（只读）")}</AlertTitle>
               <AlertDescription>
-                该登录方式通过部署环境变量预配置，控制台只读，无法在此修改或停用。如需变更，请更新部署配置并重启服务。
+                {tr(
+                  "该登录方式通过部署环境变量预配置，控制台只读，无法在此修改或停用。如需变更，请更新部署配置并重启服务。",
+                )}
               </AlertDescription>
             </Alert>
           ) : null}
           {currentProvider?.managedOverridden ? (
             <Alert variant="warning" className="mt-4">
-              <AlertTitle>控制台里保存的配置目前没有生效</AlertTitle>
+              <AlertTitle>{tr("控制台里保存的配置目前没有生效")}</AlertTitle>
               <AlertDescription>
-                部署环境变量优先级更高。移除对应的部署环境变量后，控制台保存的配置会重新生效。
+                {tr(
+                  "部署环境变量优先级更高。移除对应的部署环境变量后，控制台保存的配置会重新生效。",
+                )}
               </AlertDescription>
             </Alert>
           ) : null}
           {query.error ? (
             <p className="mt-4 text-sm text-destructive" role="alert">
-              无法读取认证配置，请检查 API。
+              {tr("无法读取认证配置，请检查 API。")}
             </p>
           ) : null}
           {new URLSearchParams(window.location.search).get("test") === "success" ? (
             <p className="mt-4 text-sm text-(--ds-success)" role="status">
-              外部授权测试成功，未创建新账号。
+              {tr("外部授权测试成功，未创建新账号。")}
             </p>
           ) : null}
           {new URLSearchParams(window.location.search).get("test") === "failed" ? (
             <p className="mt-4 text-sm text-destructive" role="alert">
-              外部授权测试失败，请检查配置。
+              {tr("外部授权测试失败，请检查配置。")}
             </p>
           ) : null}
           {new URLSearchParams(window.location.search).get("test") === "cancelled" ? (
             <p className="mt-4 text-sm text-muted-foreground" role="status">
-              已取消授权测试。
+              {tr("已取消授权测试。")}
             </p>
           ) : null}
           {new URLSearchParams(window.location.search).get("test") === "expired" ? (
             <p className="mt-4 text-sm text-destructive" role="alert">
-              授权测试已过期，请重新开始。
+              {tr("授权测试已过期，请重新开始。")}
             </p>
           ) : null}
           <form
@@ -333,27 +350,35 @@ export function AuthenticationSection() {
             }}
           >
             <label className="grid gap-2 text-sm font-medium">
-              提供者 ID
+              {tr("提供者 ID")}
               <Input
                 value={draft.id}
                 disabled={draft.existing || !canEdit}
                 required
                 pattern={providerIDPattern}
-                placeholder={draft.kind === "oidc" ? "例如 company-sso" : draft.kind}
+                placeholder={draft.kind === "oidc" ? tr("例如 company-sso") : draft.kind}
                 onChange={(event) =>
                   setDraft((current) => ({ ...current, id: event.target.value }))
                 }
               />
             </label>
             <label className="grid gap-2 text-sm font-medium">
-              显示名称
+              {tr("显示名称")}
               <Input
-                value={draft.label}
+                value={
+                  draft.existing && !draft.labelEdited
+                    ? providerLabel(draft.label, draft.kind)
+                    : draft.label
+                }
                 disabled={!canEdit}
                 required
                 maxLength={80}
                 onChange={(event) =>
-                  setDraft((current) => ({ ...current, label: event.target.value }))
+                  setDraft((current) => ({
+                    ...current,
+                    label: event.target.value,
+                    labelEdited: true,
+                  }))
                 }
               />
             </label>
@@ -379,10 +404,10 @@ export function AuthenticationSection() {
                 required={!currentProvider?.configured}
                 placeholder={
                   isLocked
-                    ? "已通过部署环境变量设置"
+                    ? tr("已通过部署环境变量设置")
                     : currentProvider?.configured
-                      ? "留空以保留现有密钥"
-                      : "输入密钥"
+                      ? tr("留空以保留现有密钥")
+                      : tr("输入密钥")
                 }
                 onChange={(event) =>
                   setDraft((current) => ({ ...current, secret: event.target.value }))
@@ -399,7 +424,7 @@ export function AuthenticationSection() {
                   setDraft((current) => ({ ...current, enabled: event.target.checked }))
                 }
               />
-              启用并在登录页展示
+              {tr("启用并在登录页展示")}
             </label>
             {message ? (
               <p className="text-sm text-(--ds-success)" role="status">
@@ -408,20 +433,17 @@ export function AuthenticationSection() {
             ) : null}
             {save.error || disable.error || test.error ? (
               <p className="text-sm text-destructive" role="alert">
-                {test.error instanceof Error && test.error.message
-                  ? test.error.message
-                  : save.error instanceof Error && save.error.message
-                    ? save.error.message
-                    : disable.error instanceof Error && disable.error.message
-                      ? disable.error.message
-                      : "操作失败，请检查配置与当前密码后重试。"}
+                {actionError ===
+                "Check the provider ID, display name, Feishu or Lark region, and App ID."
+                  ? tr("请检查提供者 ID、显示名称、飞书应用区域和 App ID。")
+                  : actionError || tr("操作失败，请检查配置与当前密码后重试。")}
               </p>
             ) : null}
             {canEdit || canTest ? (
               <div className="flex flex-wrap gap-2">
                 {canEdit ? (
                   <Button type="submit" disabled={save.isPending || !draft.id}>
-                    保存配置
+                    {tr("保存配置")}
                   </Button>
                 ) : null}
                 {canEdit && draft.existing ? (
@@ -431,7 +453,7 @@ export function AuthenticationSection() {
                     disabled={!draft.enabled}
                     onClick={() => setAction("disable")}
                   >
-                    停用
+                    {tr("停用")}
                   </Button>
                 ) : null}
                 {isOwner &&
@@ -446,7 +468,7 @@ export function AuthenticationSection() {
                       setMessage("");
                     }}
                   >
-                    新建此类型的配置
+                    {tr("新建此类型的配置")}
                   </Button>
                 ) : null}
                 {canTest ? (
@@ -456,7 +478,7 @@ export function AuthenticationSection() {
                     disabled={test.isPending}
                     onClick={() => setAction("test")}
                   >
-                    测试连接
+                    {tr("测试连接")}
                   </Button>
                 ) : null}
               </div>
@@ -464,12 +486,12 @@ export function AuthenticationSection() {
           </form>
           {draft.kind !== "ldap" ? (
             <p className="mt-3 text-xs text-muted-foreground">
-              测试连接会打开提供者授权页；成功后返回此处，不创建用户账号。
+              {tr("测试连接会打开提供者授权页；成功后返回此处，不创建用户账号。")}
             </p>
           ) : null}
           {isWorkplace ? (
             <p className="mt-2 text-xs text-base-content/70">
-              应用标识为必填项。首次登录时，如果提供者没有返回邮箱，用户可手动补填。
+              {tr("应用标识为必填项。首次登录时，如果提供者没有返回邮箱，用户可手动补填。")}
             </p>
           ) : null}
         </section>
@@ -479,8 +501,8 @@ export function AuthenticationSection() {
         onOpenChange={(open) => {
           if (!open) setAction(null);
         }}
-        title="确认认证配置操作"
-        description="请重新验证 Instance Owner 身份。"
+        title={tr("确认认证配置操作")}
+        description={tr("请重新验证 Instance Owner 身份。")}
         confirmVariant="default"
         onConfirmed={async () => {
           if (action === "save") await save.mutateAsync();
@@ -533,7 +555,7 @@ function OAuthFields({
     <>
       {isFeishu ? (
         <label className="grid gap-2 text-sm font-medium">
-          应用区域
+          {tr("应用区域")}
           <select
             className="select w-full"
             value={draft.settings.region}
@@ -544,17 +566,17 @@ function OAuthFields({
               setDraft((current) => ({
                 ...current,
                 label:
-                  current.label === "飞书" || current.label === "Lark"
+                  current.label === tr("飞书") || current.label === "Lark"
                     ? region === "lark"
                       ? "Lark"
-                      : "飞书"
+                      : tr("飞书")
                     : current.label,
                 settings: { ...current.settings, region },
               }));
             }}
           >
-            <option value="feishu">飞书（中国版）</option>
-            <option value="lark">Lark（国际版）</option>
+            <option value="feishu">{tr("飞书（中国版）")}</option>
+            <option value="lark">{tr("Lark（国际版）")}</option>
           </select>
         </label>
       ) : null}
@@ -584,7 +606,7 @@ function OAuthFields({
         </>
       ) : (
         <label className="grid gap-2 text-sm font-medium">
-          {isFeishu ? "App ID" : isDingTalk ? "Client ID（AppKey）" : "Client ID"}
+          {isFeishu ? "App ID" : isDingTalk ? tr("Client ID（AppKey）") : "Client ID"}
           <Input
             value={draft.settings.clientId ?? ""}
             disabled={isFeishu || isDingTalk ? directoryDisabled : disabled}
@@ -617,7 +639,7 @@ function CallbackField({ url, canCopy }: { url: string; canCopy: boolean }) {
     <div className="grid gap-2">
       <div className="flex items-end gap-2">
         <label className="grid min-w-0 flex-1 gap-2 text-sm font-medium">
-          回调地址
+          {tr("回调地址")}
           <Input className="w-full" value={url} readOnly />
         </label>
         <Button
@@ -627,16 +649,16 @@ function CallbackField({ url, canCopy }: { url: string; canCopy: boolean }) {
           onClick={async () => {
             try {
               await writeClipboardText(url);
-              setMessage("已复制回调地址。");
+              setMessage(tr("已复制回调地址。"));
             } catch {
-              setMessage("无法访问剪贴板，请手动复制回调地址。");
+              setMessage(tr("无法访问剪贴板，请手动复制回调地址。"));
             }
           }}
         >
-          复制
+          {tr("复制")}
         </Button>
       </div>
-      <p className="text-xs text-base-content/70">在提供者的应用设置中登记此地址。</p>
+      <p className="text-xs text-base-content/70">{tr("在提供者的应用设置中登记此地址。")}</p>
       {message ? (
         <p className="text-xs text-base-content/70" role="status">
           {message}
@@ -660,11 +682,11 @@ function LDAPFields({
   const fields: Array<[keyof ProviderSettings, string, string]> = [
     ["ldapUrl", "LDAP URL", "ldaps://ldap.example.com:636"],
     ["baseDn", "Base DN", "dc=example,dc=com"],
-    ["bindDn", "搜索账号 DN", "cn=reader,dc=example,dc=com"],
-    ["userFilter", "用户搜索过滤器", "(uid={username})"],
-    ["idAttribute", "稳定 ID 属性", "entryUUID 或 objectGUID"],
-    ["emailAttribute", "邮箱属性", "mail"],
-    ["nameAttribute", "显示名称属性", "displayName"],
+    ["bindDn", tr("搜索账号 DN"), "cn=reader,dc=example,dc=com"],
+    ["userFilter", tr("用户搜索过滤器"), "(uid={username})"],
+    ["idAttribute", tr("稳定 ID 属性"), tr("entryUUID 或 objectGUID")],
+    ["emailAttribute", tr("邮箱属性"), "mail"],
+    ["nameAttribute", tr("显示名称属性"), "displayName"],
   ];
   return (
     <>
@@ -681,7 +703,7 @@ function LDAPFields({
         </label>
       ))}
       <label className="grid gap-2 text-sm font-medium">
-        自定义 CA 证书（PEM，可选）
+        {tr("自定义 CA 证书（PEM，可选）")}
         <textarea
           className="textarea min-h-24 w-full font-mono text-xs"
           value={draft.settings.caCertificate ?? ""}
@@ -690,7 +712,7 @@ function LDAPFields({
         />
       </label>
       <p className="text-xs text-muted-foreground">
-        ldap:// 会先升级到 StartTLS；不会在明文连接上验证密码。
+        {tr("ldap:// 会先升级到 StartTLS；不会在明文连接上验证密码。")}
       </p>
     </>
   );

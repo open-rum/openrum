@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { z } from "zod";
 import { HTTPError, csrfHeaders } from "@/lib/auth/session";
 import { requestJSON, requestJSONWithStatus, requestNoContent } from "./client";
@@ -108,7 +109,7 @@ function deleteRequest(path: string, fallback: string) {
 }
 
 export function deleteRelease(projectId: string, releaseId: string) {
-  return deleteRequest(releasePath(projectId, releaseId), "删除版本失败，请稍后重试。");
+  return deleteRequest(releasePath(projectId, releaseId), tr("删除版本失败，请稍后重试。"));
 }
 
 export function getSourceMapStatus(projectId: string, signal?: AbortSignal) {
@@ -189,11 +190,12 @@ export function uploadArtifactPart(
           request.status,
           detail?.code ?? "REQUEST_FAILED",
           detail?.requestId ?? request.getResponseHeader("X-Request-ID") ?? "",
-          detail?.message ?? `上传失败（HTTP ${request.status}）`,
+          detail?.message ?? tr("上传失败（HTTP {0}）", request.status),
         ),
       );
     };
-    const failed = () => reject(new HTTPError(0, "NETWORK_ERROR", "", "无法连接 OpenRUM 服务端"));
+    const failed = () =>
+      reject(new HTTPError(0, "NETWORK_ERROR", "", tr("无法连接 OpenRUM 服务端")));
     request.onerror = failed;
     request.onabort = failed;
     request.send(bytes);
@@ -207,7 +209,7 @@ export async function sha256Hex(file: Blob) {
 export function deleteArtifact(projectId: string, releaseId: string, artifactId: string) {
   return deleteRequest(
     `${releasePath(projectId, releaseId)}/artifacts/${encodeURIComponent(artifactId)}`,
-    "删除 Source Map 失败，请稍后重试。",
+    tr("删除 Source Map 失败，请稍后重试。"),
   );
 }
 

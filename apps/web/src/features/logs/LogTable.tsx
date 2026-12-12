@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/sessions";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { ChevronDownIcon, ChevronRightIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -36,18 +37,18 @@ export function LogTable(props: TableProps) {
   return (
     <div ref={scrollRef} className="max-h-[min(65vh,720px)] overflow-auto">
       <table
-        aria-label="日志列表"
+        aria-label={tr("日志列表")}
         className="table table-sm table-pin-rows logs-table w-full table-fixed"
         style={{ minWidth: 520 + props.columns.length * 176 }}
       >
         <thead>
           <tr>
             <th className="w-10 bg-base-100">
-              <span className="sr-only">展开日志</span>
+              <span className="sr-only">{tr("展开日志")}</span>
             </th>
-            <th className="w-36 bg-base-100">时间</th>
-            <th className="w-20 bg-base-100">级别</th>
-            <th className="bg-base-100">消息</th>
+            <th className="w-36 bg-base-100">{tr("时间")}</th>
+            <th className="w-20 bg-base-100">{tr("级别")}</th>
+            <th className="bg-base-100">{tr("消息")}</th>
             {props.columns.map((key) => (
               <th key={key} className="group/column w-44 bg-base-100">
                 <div className="flex items-center gap-1">
@@ -57,8 +58,8 @@ export function LogTable(props: TableProps) {
                   <button
                     type="button"
                     className="btn btn-ghost btn-xs btn-square ml-auto shrink-0 opacity-0 transition-opacity group-hover/column:opacity-100 group-focus-within/column:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-100"
-                    title={`移除 ${logColumnLabel(key)} 列`}
-                    aria-label={`移除 ${logColumnLabel(key)} 列`}
+                    title={tr("移除 {0} 列", logColumnLabel(key))}
+                    aria-label={tr("移除 {0} 列", logColumnLabel(key))}
                     onClick={() => props.onRemoveColumn(key)}
                   >
                     <XIcon className="size-3" />
@@ -106,7 +107,11 @@ function LogRow({
           <button
             type="button"
             className="btn btn-ghost btn-xs btn-square"
-            aria-label={`${expanded ? "收起" : "展开"}日志 ${logTime(item.timestamp, true)}`}
+            aria-label={tr(
+              "{0}日志 {1}",
+              expanded ? tr("收起") : tr("展开"),
+              logTime(item.timestamp, true),
+            )}
             aria-expanded={expanded}
             aria-controls={`log-inline-${item.eventId}`}
             onClick={(event) => {
@@ -127,7 +132,7 @@ function LogRow({
           </time>
           {anchor ? (
             <span className="mt-1 block font-sans text-xs font-semibold text-base-content">
-              原日志
+              {tr("原日志")}
             </span>
           ) : null}
         </td>
@@ -154,7 +159,7 @@ function LogRow({
             {key === "source" ? (
               <>
                 <div className="truncate text-xs" title={item.logger}>
-                  {item.logger || "应用"}
+                  {item.logger || tr("应用")}
                 </div>
                 <div className="truncate text-[11px] text-base-content/70" title={item.route}>
                   {item.route || "—"}
@@ -185,7 +190,7 @@ function LogRow({
             <div
               id={`log-inline-${item.eventId}`}
               className="grid min-w-0 gap-3 p-2 sm:pl-10"
-              aria-label="日志行详情"
+              aria-label={tr("日志行详情")}
             >
               <dl className="grid min-w-0 gap-x-6 gap-y-1 md:grid-cols-2 xl:grid-cols-3">
                 {common.map((key) => (
@@ -210,11 +215,13 @@ function LogRow({
               </dl>
               <div className="flex flex-wrap items-center gap-3">
                 <Button variant="outline" size="sm" onClick={() => onOpen(item)}>
-                  查看完整详情
+                  {tr("查看完整详情")}
                 </Button>
                 {attributes.length > 6 ? (
                   <span className="text-xs text-base-content/70">
-                    另有 {attributes.length - 6} 项属性
+                    {tr("另有 ")}
+                    {attributes.length - 6}
+                    {tr(" 项属性")}
                   </span>
                 ) : null}
               </div>

@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import type { NotificationChannel } from "@/lib/api/alerts";
 import type { ConnectionStatus } from "@/lib/api/client";
 import type { SourceMapStatus } from "@/lib/api/releases";
@@ -64,9 +65,9 @@ export function summarizeChannels(channels: NotificationChannel[]) {
 }
 
 export const authProviderKinds: Array<{ kind: AuthMethod["kind"]; label: string }> = [
-  { kind: "feishu", label: "飞书 / Lark" },
-  { kind: "dingtalk", label: "钉钉" },
-  { kind: "wecom", label: "企业微信" },
+  { kind: "feishu", label: tr("飞书") },
+  { kind: "dingtalk", label: tr("钉钉") },
+  { kind: "wecom", label: tr("企业微信") },
   { kind: "google", label: "Google" },
   { kind: "github", label: "GitHub" },
   { kind: "oidc", label: "OIDC" },

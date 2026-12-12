@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/performance";
+import { formatLocale } from "@/i18n";
 import { useId, useState } from "react";
 import { timeAxis, valueAxis, VALUE_AXIS_MARGIN_TOP } from "@/lib/charts/axes";
 import { ChartAreaIcon, ChartColumnIcon, ChartLineIcon } from "lucide-react";
@@ -30,28 +32,28 @@ const config = Object.fromEntries(
 
 export type VitalTrendView = "line" | "area" | "bar";
 
-const viewNames = { line: "折线图", area: "面积图", bar: "柱状图" } as const;
+const viewNames = { line: tr("折线图"), area: tr("面积图"), bar: tr("柱状图") } as const;
 
 const views = [
   [
     "line",
     <>
       <ChartLineIcon className="size-3.5" aria-hidden="true" />
-      折线
+      {tr("折线")}
     </>,
   ],
   [
     "area",
     <>
       <ChartAreaIcon className="size-3.5" aria-hidden="true" />
-      面积
+      {tr("面积")}
     </>,
   ],
   [
     "bar",
     <>
       <ChartColumnIcon className="size-3.5" aria-hidden="true" />
-      柱状
+      {tr("柱状")}
     </>,
   ],
 ] as const satisfies readonly (readonly [VitalTrendView, unknown])[];
@@ -128,14 +130,16 @@ export function CombinedVitalTrend({
     >
       <CardHeader>
         <div>
-          <CardTitle>性能趋势</CardTitle>
+          <CardTitle>{tr("性能趋势")}</CardTitle>
           <CardDescription>
-            真实指标值 · 越低越好
-            {range?.intervalSeconds ? ` · 自动 · ${intervalLabel(range.intervalSeconds)}` : ""}
+            {tr("真实指标值 · 越低越好")}
+            {range?.intervalSeconds
+              ? tr(" · 自动 · {0}", intervalLabel(range.intervalSeconds))
+              : ""}
           </CardDescription>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <ChartSwitch label="图表类型" options={views} value={view} onChange={setView} />
+          <ChartSwitch label={tr("图表类型")} options={views} value={view} onChange={setView} />
         </div>
       </CardHeader>
       <CardContent>
@@ -146,7 +150,11 @@ export function CombinedVitalTrend({
             config={config}
             initialDimension={{ width: 640, height: 240 }}
             role="img"
-            aria-label={`Web Vitals ${percentile.toUpperCase()} 真实值趋势 · ${viewNames[view]}`}
+            aria-label={tr(
+              "Web Vitals {0} 真实值趋势 · {1}",
+              percentile.toUpperCase(),
+              viewNames[view],
+            )}
           >
             <ComposedChart
               accessibilityLayer
@@ -183,7 +191,7 @@ export function CombinedVitalTrend({
                 domain={[0, "auto"]}
                 {...valueAxis({
                   unit: "ms",
-                  format: (value) => Math.round(value).toLocaleString("zh-CN"),
+                  format: (value) => Math.round(value).toLocaleString(formatLocale),
                 })}
               />
               <YAxis
@@ -216,7 +224,10 @@ export function CombinedVitalTrend({
                           <i style={{ background: color }} />
                           <span>{name}</span>
                           <strong>{formatPerformanceMetric(original[key], name)}</strong>
-                          <small>{(original.raw[key]?.samples ?? 0).toLocaleString()} 样本</small>
+                          <small>
+                            {(original.raw[key]?.samples ?? 0).toLocaleString(formatLocale)}
+                            {tr(" 样本")}
+                          </small>
                         </div>
                       ))}
                     </div>
@@ -314,7 +325,7 @@ export function CombinedVitalTrend({
             </ComposedChart>
           </ChartContainer>
         ) : (
-          <div className="performance-metric-trend-empty">当前显示的指标暂无趋势数据</div>
+          <div className="performance-metric-trend-empty">{tr("当前显示的指标暂无趋势数据")}</div>
         )}
         {edgeNote ? (
           <p className="mt-1 text-center text-xs text-base-content/70">{edgeNote}</p>
@@ -326,7 +337,7 @@ export function CombinedVitalTrend({
             size="sm"
             spacing={1}
             value={visible}
-            aria-label="显示趋势指标"
+            aria-label={tr("显示趋势指标")}
             onValueChange={(next) => {
               if (next.length) setVisible(next);
             }}
@@ -338,7 +349,7 @@ export function CombinedVitalTrend({
                 <ToggleGroupItem
                   key={key}
                   value={key}
-                  aria-label={`${name} 趋势`}
+                  aria-label={tr("{0} 趋势", name)}
                   data-highlighted={isHighlighted ? "" : undefined}
                   className={cn(
                     isHighlighted && "font-semibold text-base-content",

@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { Link, useRouterState } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import {
@@ -40,7 +41,7 @@ export function SettingsNav({
 }) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const systemSettings = pathname.startsWith("/settings/instance");
-  const backLabel = systemSettings ? "返回控制台" : "返回设置";
+  const backLabel = systemSettings ? tr("返回控制台") : tr("返回设置");
   return (
     <div className="settings-sidebar-nav">
       <Link
@@ -55,40 +56,40 @@ export function SettingsNav({
 
       {!systemSettings ? (
         <>
-          <Scope label="账户">
+          <Scope label={tr("账户")}>
             <NavItem to="/settings/account" icon={<UserRoundIcon />} exact>
-              个人资料
+              {tr("个人资料")}
             </NavItem>
             <NavItem to="/settings/account/access-tokens" icon={<KeyRoundIcon />}>
-              访问令牌
+              {tr("访问令牌")}
             </NavItem>
           </Scope>
 
-          <Scope label="组织" badge={organizationName}>
+          <Scope label={tr("组织")} badge={organizationName}>
             <NavItem to="/settings/org/members" icon={<UsersRoundIcon />} exact>
-              成员与权限
+              {tr("成员与权限")}
             </NavItem>
             <NavItem to="/settings/org/channels" icon={<BellRingIcon />}>
-              通知渠道
+              {tr("通知渠道")}
             </NavItem>
           </Scope>
 
           {project ? (
-            <Scope label="项目" badge={project.name}>
+            <Scope label={tr("项目")} badge={project.name}>
               <NavItem
                 to="/settings/project/$projectId/general"
                 params={{ projectId: project.id }}
                 icon={<SlidersHorizontalIcon />}
                 exact
               >
-                常规
+                {tr("常规")}
               </NavItem>
               <NavItem
                 to="/projects/$projectId/onboarding"
                 params={{ projectId: project.id }}
                 icon={<PlugZapIcon />}
               >
-                接入指引
+                {tr("接入指引")}
               </NavItem>
               <NavItem
                 to="/settings/project/$projectId/sourcemaps"
@@ -107,14 +108,14 @@ export function SettingsNav({
                     pathname.replace(/\/$/, "") === item.path.replace("$projectId", project.id),
                 )}
               >
-                数据管理
+                {tr("数据管理")}
               </NavItem>
               <NavItem
                 to="/settings/project/$projectId/usage"
                 params={{ projectId: project.id }}
                 icon={<ChartColumnIcon />}
               >
-                项目用量
+                {tr("项目用量")}
               </NavItem>
             </Scope>
           ) : null}
@@ -124,32 +125,32 @@ export function SettingsNav({
       {/* Mirrors the condition the instance routes enforce: without an instance role the
           whole scope is absent rather than present and rejecting. */}
       {showInstance && systemSettings ? (
-        <Scope label="系统设置" badge={instanceOwner ? "Owner" : "Admin"}>
+        <Scope label={tr("系统设置")} badge={instanceOwner ? "Owner" : "Admin"}>
           <NavItem to="/settings/instance" icon={<ServerCogIcon />} exact>
-            实例概览
+            {tr("实例概览")}
           </NavItem>
           <NavItem to="/settings/instance/retention" icon={<DatabaseIcon />}>
-            数据生命周期
+            {tr("数据生命周期")}
           </NavItem>
           <NavItem to="/settings/instance/object-storage" icon={<HardDriveIcon />}>
-            对象存储
+            {tr("对象存储")}
           </NavItem>
           <NavItem to="/settings/instance/email" icon={<MailIcon />}>
-            邮件服务
+            {tr("邮件服务")}
           </NavItem>
           <NavItem to="/settings/instance/account-approvals" icon={<UsersRoundIcon />}>
-            账号审批
+            {tr("账号审批")}
           </NavItem>
           <NavItem to="/settings/instance/directory" icon={<Building2Icon />}>
-            用户与组织
+            {tr("用户与组织")}
           </NavItem>
           {instanceOwner ? (
             <NavItem to="/settings/instance/authentication" icon={<ServerCogIcon />}>
-              认证与访问
+              {tr("认证与访问")}
             </NavItem>
           ) : null}
           <NavItem to="/settings/instance/audit" icon={<ClipboardListIcon />}>
-            维护与审计
+            {tr("维护与审计")}
           </NavItem>
         </Scope>
       ) : null}
@@ -164,7 +165,7 @@ function Scope({ label, badge, children }: { label: string; badge?: string; chil
         <h2>{label}</h2>
         {badge ? <span title={badge}>{badge}</span> : null}
       </div>
-      <nav className="settings-sidebar-nav__items" aria-label={`设置 · ${label}`}>
+      <nav className="settings-sidebar-nav__items" aria-label={tr("设置 · {0}", label)}>
         {children}
       </nav>
     </section>

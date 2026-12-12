@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/releases";
 import { useState } from "react";
 import { PlusIcon } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -58,9 +59,9 @@ export function CreateReleaseCard({
         }}
       >
         <CardHeader>
-          <CardTitle>登记版本</CardTitle>
+          <CardTitle>{tr("登记版本")}</CardTitle>
           <CardDescription>
-            release 与 dist 必须和 SDK 上报的完全一致；重复登记会直接选中已有版本。
+            {tr("release 与 dist 必须和 SDK 上报的完全一致；重复登记会直接选中已有版本。")}
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4 pt-(--card-spacing)">
@@ -89,7 +90,7 @@ export function CreateReleaseCard({
                 id="release-dist"
                 name="dist"
                 maxLength={64}
-                placeholder="留空表示默认"
+                placeholder={tr("留空表示默认")}
                 value={dist}
                 onChange={(event) => setDist(event.target.value)}
               />
@@ -115,12 +116,12 @@ export function CreateReleaseCard({
         <CardFooter className="mt-(--card-spacing) justify-end gap-2">
           {onCancel ? (
             <Button type="button" variant="ghost" onClick={onCancel}>
-              取消
+              {tr("取消")}
             </Button>
           ) : null}
           <Button type="submit" disabled={pending || !version.trim()}>
             <PlusIcon />
-            {pending ? "登记中…" : "登记"}
+            {pending ? tr("登记中…") : tr("登记")}
           </Button>
         </CardFooter>
       </form>

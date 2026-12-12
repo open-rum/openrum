@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/devdata";
+import { formatLocale } from "@/i18n";
 import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { DatabaseIcon, FlaskConicalIcon, PlayIcon } from "lucide-react";
@@ -49,31 +51,31 @@ import {
 } from "./devDataExperience";
 
 const labels: Record<string, string> = {
-  storefront: "综合电商旅程",
-  "api-surface": "丰富 API 场景",
-  "failing-release": "版本故障",
-  "web-vitals": "性能指标",
-  "error-burst": "集中错误",
-  logs: "结构化日志",
-  page_view: "页面浏览",
+  storefront: tr("综合电商旅程"),
+  "api-surface": tr("丰富 API 场景"),
+  "failing-release": tr("版本故障"),
+  "web-vitals": tr("性能指标"),
+  "error-burst": tr("集中错误"),
+  logs: tr("结构化日志"),
+  page_view: tr("页面浏览"),
   api: "API",
-  web_vital: "性能",
-  error: "错误",
-  custom: "自定义事件",
-  log: "日志",
+  web_vital: tr("性能"),
+  error: tr("错误"),
+  custom: tr("自定义事件"),
+  log: tr("日志"),
 };
 
 const descriptions: Record<string, string> = {
-  storefront: "包含页面、日志、性能、API、错误和业务事件，适合体验完整产品。",
-  "api-surface": "覆盖多种接口、状态码和耗时，包含浏览器与版本差异，适合验证 API 分析。",
-  "failing-release": "模拟新版本支付故障，验证错误聚合、版本对比与告警。",
-  "web-vitals": "生成良好、待优化和较差的性能样本，验证性能图表与评分。",
-  "error-burst": "集中产生重复异常，验证错误趋势、指纹聚合和影响范围。",
-  logs: "包含不同级别的日志、结构化属性和关联会话。",
+  storefront: tr("包含页面、日志、性能、API、错误和业务事件，适合体验完整产品。"),
+  "api-surface": tr("覆盖多种接口、状态码和耗时，包含浏览器与版本差异，适合验证 API 分析。"),
+  "failing-release": tr("模拟新版本支付故障，验证错误聚合、版本对比与告警。"),
+  "web-vitals": tr("生成良好、待优化和较差的性能样本，验证性能图表与评分。"),
+  "error-burst": tr("集中产生重复异常，验证错误趋势、指纹聚合和影响范围。"),
+  logs: tr("包含不同级别的日志、结构化属性和关联会话。"),
 };
 
 function formatTime(value: Date) {
-  return value.toLocaleString("zh-CN", {
+  return value.toLocaleString(formatLocale, {
     month: "2-digit",
     day: "2-digit",
     hour: "2-digit",
@@ -172,8 +174,8 @@ export function DevDataQuickEntry({
             variant="outline"
             size="icon-lg"
             className="fixed right-[max(1.5rem,env(safe-area-inset-right))] bottom-[max(1.5rem,env(safe-area-inset-bottom))] z-40 rounded-full shadow-lg"
-            aria-label="测试数据生成器"
-            title={busy ? "测试数据生成中 · 点击查看" : "生成测试数据（仅开发环境）"}
+            aria-label={tr("测试数据生成器")}
+            title={busy ? tr("测试数据生成中 · 点击查看") : tr("生成测试数据（仅开发环境）")}
           >
             {busy ? (
               <span className="loading loading-spinner loading-sm" aria-hidden="true" />
@@ -186,16 +188,17 @@ export function DevDataQuickEntry({
       <DialogContent className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
         <DialogHeader className="shrink-0 border-b border-base-300 p-6 pr-12">
           <DialogTitle>
-            生成测试数据 <Badge variant="outline">仅开发环境</Badge>
+            {tr("生成测试数据 ")}
+            <Badge variant="outline">{tr("仅开发环境")}</Badge>
           </DialogTitle>
-          <DialogDescription>为当前项目生成示例数据，体验图表和列表。</DialogDescription>
+          <DialogDescription>{tr("为当前项目生成示例数据，体验图表和列表。")}</DialogDescription>
         </DialogHeader>
         {form ?? (
           <div className="p-6">
             <EmptyState
               icon={DatabaseIcon}
-              title="尚未创建项目"
-              description="先创建项目，再生成测试数据。"
+              title={tr("尚未创建项目")}
+              description={tr("先创建项目，再生成测试数据。")}
             />
           </div>
         )}
@@ -215,7 +218,7 @@ export function DevDataQuickEntry({
       projectPicker={
         availableProjects.length > 1 ? (
           <Field>
-            <FieldLabel htmlFor="dev-project">目标项目</FieldLabel>
+            <FieldLabel htmlFor="dev-project">{tr("目标项目")}</FieldLabel>
             <Choice
               id="dev-project"
               value={selected.id}
@@ -223,7 +226,7 @@ export function DevDataQuickEntry({
               disabled={busy}
               items={availableProjects.map((item) => ({
                 value: item.id,
-                label: `${item.name}${item.status !== "active" ? "（已停止）" : ""}`,
+                label: `${item.name}${item.status !== "active" ? tr("（已停止）") : ""}`,
               }))}
             />
           </Field>
@@ -241,14 +244,14 @@ export function DevDataPage() {
   return (
     <ConsolePage width="wide">
       <ConsolePageHeader
-        title="生成测试数据"
-        description="为当前项目生成示例数据，体验图表和列表。"
+        title={tr("生成测试数据")}
+        description={tr("为当前项目生成示例数据，体验图表和列表。")}
       />
       {error ? (
         <AsyncError
           error={error}
-          title="项目加载失败"
-          remediation="请检查项目权限后重试。"
+          title={tr("项目加载失败")}
+          remediation={tr("请检查项目权限后重试。")}
           onRetry={() => void retry()}
         />
       ) : project ? (
@@ -256,7 +259,11 @@ export function DevDataPage() {
       ) : isLoading ? (
         <Skeleton className="h-64 w-full" />
       ) : (
-        <EmptyState icon={DatabaseIcon} title="找不到项目" description="请选择有权限访问的项目。" />
+        <EmptyState
+          icon={DatabaseIcon}
+          title={tr("找不到项目")}
+          description={tr("请选择有权限访问的项目。")}
+        />
       )}
     </ConsolePage>
   );
@@ -302,9 +309,9 @@ export function DevDataForm({
     try {
       const value = JSON.parse(draft);
       if (!value || typeof value !== "object" || Array.isArray(value))
-        jsonError = "场景 JSON 必须是一个对象。";
+        jsonError = tr("场景 JSON 必须是一个对象。");
     } catch {
-      jsonError = "JSON 格式有误，请检查引号、逗号和括号。";
+      jsonError = tr("JSON 格式有误，请检查引号、逗号和括号。");
     }
   }
   const presets = useQuery({
@@ -417,18 +424,20 @@ export function DevDataForm({
     <div className={inDialog ? "flex min-h-0 flex-1 flex-col" : "flex flex-col gap-5"}>
       <div className={inDialog ? "min-h-0 overflow-y-auto p-6" : ""}>
         {hasOutcome ? (
-          <section className="flex flex-col gap-5" aria-label="生成结果" aria-live="polite">
+          <section className="flex flex-col gap-5" aria-label={tr("生成结果")} aria-live="polite">
             <ol className="steps w-full text-xs">
-              <li className="step step-primary">生成并写入</li>
-              <li className={`step ${result?.accepted ? "step-primary" : ""}`}>确认可查询</li>
-              <li className={`step ${ready ? "step-primary" : ""}`}>查看数据</li>
+              <li className="step step-primary">{tr("生成并写入")}</li>
+              <li className={`step ${result?.accepted ? "step-primary" : ""}`}>
+                {tr("确认可查询")}
+              </li>
+              <li className={`step ${ready ? "step-primary" : ""}`}>{tr("查看数据")}</li>
             </ol>
             {generate.isPending ? (
               <div className="flex flex-col items-center gap-3 py-6 text-center" role="status">
                 <span className="loading loading-spinner loading-md" aria-hidden="true" />
-                <h3 className="font-semibold">正在生成并写入测试数据</h3>
+                <h3 className="font-semibold">{tr("正在生成并写入测试数据")}</h3>
                 <p className="text-base-content/70">
-                  您可以暂时关闭弹窗，稍后从右下角继续查看。请保持此页面打开。
+                  {tr("您可以暂时关闭弹窗，稍后从右下角继续查看。请保持此页面打开。")}
                 </p>
               </div>
             ) : result ? (
@@ -447,11 +456,17 @@ export function DevDataForm({
             <FieldGroup>
               {projectPicker}
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-base-content/70">
-                <span>项目：{project.name}</span>
-                <span>写入环境：{environment}</span>
+                <span>
+                  {tr("项目：")}
+                  {project.name}
+                </span>
+                <span>
+                  {tr("写入环境：")}
+                  {environment}
+                </span>
               </div>
               <Field>
-                <FieldLabel htmlFor="dev-preset">测试场景</FieldLabel>
+                <FieldLabel htmlFor="dev-preset">{tr("测试场景")}</FieldLabel>
                 <Choice
                   id="dev-preset"
                   value={preset}
@@ -461,7 +476,7 @@ export function DevDataForm({
                   }}
                   items={(presets.data?.presets ?? []).map((item) => ({
                     value: item.id,
-                    label: `${labels[item.id] ?? item.name}${item.id === destination.preset ? "（推荐）" : ""}`,
+                    label: `${labels[item.id] ?? item.name}${item.id === destination.preset ? tr("（推荐）") : ""}`,
                   }))}
                 />
                 <FieldDescription>
@@ -471,30 +486,30 @@ export function DevDataForm({
               </Field>
               <div className="grid gap-5 sm:grid-cols-2">
                 <Field>
-                  <FieldLabel htmlFor="dev-sessions">数据量</FieldLabel>
+                  <FieldLabel htmlFor="dev-sessions">{tr("数据量")}</FieldLabel>
                   <Choice
                     id="dev-sessions"
                     value={String(sessions)}
                     onChange={(value) => setSessions(Number(value))}
                     disabled={advanced}
                     items={[
-                      { value: "100", label: "少量 · 100 个会话" },
-                      { value: "300", label: "标准 · 300 个会话" },
-                      { value: "1000", label: "丰富 · 1,000 个会话" },
+                      { value: "100", label: tr("少量 · 100 个会话") },
+                      { value: "300", label: tr("标准 · 300 个会话") },
+                      { value: "1000", label: tr("丰富 · 1,000 个会话") },
                       ...(![100, 300, 1000].includes(sessions)
-                        ? [{ value: String(sessions), label: `自定义 · ${sessions} 个会话` }]
+                        ? [{ value: String(sessions), label: tr("自定义 · {0} 个会话", sessions) }]
                         : []),
                     ]}
                   />
                 </Field>
                 <Field>
-                  <FieldLabel htmlFor="dev-window">时间范围</FieldLabel>
+                  <FieldLabel htmlFor="dev-window">{tr("时间范围")}</FieldLabel>
                   <Choice
                     id="dev-window"
                     value={windowValue}
                     onChange={setWindowValue}
                     items={[
-                      ...(current ? [{ value: "current", label: "当前页面时间范围" }] : []),
+                      ...(current ? [{ value: "current", label: tr("当前页面时间范围") }] : []),
                       ...devDataWindows.map((item) => ({
                         value: String(item.minutes),
                         label: item.label,
@@ -505,7 +520,7 @@ export function DevDataForm({
               </div>
               {rangeError ? (
                 <Alert variant="warning" className="flex flex-col items-start gap-2">
-                  <AlertTitle>请选择可生成的时间范围</AlertTitle>
+                  <AlertTitle>{tr("请选择可生成的时间范围")}</AlertTitle>
                   <AlertDescription>{rangeError}</AlertDescription>
                   <Button
                     type="button"
@@ -514,7 +529,7 @@ export function DevDataForm({
                     className="mt-2"
                     onClick={() => setWindowValue("60")}
                   >
-                    使用最近 1 小时
+                    {tr("使用最近 1 小时")}
                   </Button>
                 </Alert>
               ) : windowValue === "current" && current ? (
@@ -523,12 +538,14 @@ export function DevDataForm({
                 </p>
               ) : null}
               <details className="collapse collapse-arrow border border-base-300 rounded-box">
-                <summary className="collapse-title min-h-0 py-3 font-medium">高级设置</summary>
+                <summary className="collapse-title min-h-0 py-3 font-medium">
+                  {tr("高级设置")}
+                </summary>
                 <div className="collapse-content">
                   <div className="flex flex-col gap-5 pt-2">
                     <div className="grid gap-5 sm:grid-cols-2">
                       <Field>
-                        <FieldLabel htmlFor="dev-environment">写入环境</FieldLabel>
+                        <FieldLabel htmlFor="dev-environment">{tr("写入环境")}</FieldLabel>
                         <Choice
                           id="dev-environment"
                           value={environment}
@@ -537,7 +554,7 @@ export function DevDataForm({
                         />
                       </Field>
                       <Field>
-                        <FieldLabel htmlFor="dev-custom-sessions">自定义会话数</FieldLabel>
+                        <FieldLabel htmlFor="dev-custom-sessions">{tr("自定义会话数")}</FieldLabel>
                         <Input
                           id="dev-custom-sessions"
                           type="number"
@@ -550,38 +567,42 @@ export function DevDataForm({
                           }
                           onChange={(event) => setSessions(Number(event.target.value))}
                         />
-                        <FieldDescription>1–5,000 个会话，数量越大耗时越长。</FieldDescription>
+                        <FieldDescription>
+                          {tr("1–5,000 个会话，数量越大耗时越长。")}
+                        </FieldDescription>
                       </Field>
                       <Field>
-                        <FieldLabel htmlFor="dev-user-ids">业务用户 ID（可选）</FieldLabel>
+                        <FieldLabel htmlFor="dev-user-ids">{tr("业务用户 ID（可选）")}</FieldLabel>
                         <Textarea
                           id="dev-user-ids"
                           rows={2}
-                          placeholder="用逗号或换行分隔，留空自动生成"
+                          placeholder={tr("用逗号或换行分隔，留空自动生成")}
                           value={userIds}
                           disabled={advanced}
                           onChange={(event) => setUserIds(event.target.value)}
                         />
                       </Field>
                       <Field>
-                        <FieldLabel htmlFor="dev-signed-in">登录访客占比</FieldLabel>
+                        <FieldLabel htmlFor="dev-signed-in">{tr("登录访客占比")}</FieldLabel>
                         <Choice
                           id="dev-signed-in"
                           value={signedIn}
                           onChange={setSignedIn}
                           disabled={advanced}
                           items={[
-                            { value: "0", label: "全部匿名" },
+                            { value: "0", label: tr("全部匿名") },
                             { value: "0.2", label: "20%" },
-                            { value: "0.45", label: "45%（推荐）" },
+                            { value: "0.45", label: tr("45%（推荐）") },
                             { value: "0.7", label: "70%" },
-                            { value: "1", label: "全部登录" },
+                            { value: "1", label: tr("全部登录") },
                           ]}
                         />
                       </Field>
                     </div>
                     <p className="text-sm text-base-content/70">
-                      自动使用项目默认 DSN。测试数据会实际写入，仍受项目过滤规则与保留期限约束。
+                      {tr(
+                        "自动使用项目默认 DSN。测试数据会实际写入，仍受项目过滤规则与保留期限约束。",
+                      )}
                     </p>
                     <Button
                       variant="outline"
@@ -593,11 +614,11 @@ export function DevDataForm({
                         setAdvanced(!advanced);
                       }}
                     >
-                      {advanced ? "使用表单配置" : "编辑场景 JSON"}
+                      {advanced ? tr("使用表单配置") : tr("编辑场景 JSON")}
                     </Button>
                     {advanced ? (
                       <Field>
-                        <FieldLabel htmlFor="dev-scenario">场景 JSON</FieldLabel>
+                        <FieldLabel htmlFor="dev-scenario">{tr("场景 JSON")}</FieldLabel>
                         <Textarea
                           id="dev-scenario"
                           rows={12}
@@ -606,7 +627,7 @@ export function DevDataForm({
                           onChange={(event) => setDraft(event.target.value)}
                         />
                         <FieldDescription>
-                          时间和环境以上方选择为准，其余配置使用 JSON。
+                          {tr("时间和环境以上方选择为准，其余配置使用 JSON。")}
                         </FieldDescription>
                         {jsonError ? (
                           <p role="alert" className="text-sm text-error">
@@ -620,27 +641,27 @@ export function DevDataForm({
               </details>
               {blocked ? (
                 <Alert variant="destructive">
-                  <AlertTitle>当前不能生成测试数据</AlertTitle>
+                  <AlertTitle>{tr("当前不能生成测试数据")}</AlertTitle>
                   <AlertDescription>
                     {project.status !== "active"
-                      ? "项目已停止，请先在项目设置启用。"
-                      : "需要项目成员、管理员或所有者权限。"}
+                      ? tr("项目已停止，请先在项目设置启用。")
+                      : tr("需要项目成员、管理员或所有者权限。")}
                   </AlertDescription>
                 </Alert>
               ) : null}
               {presets.error ? (
                 <AsyncError
                   error={presets.error}
-                  title="场景加载失败"
-                  remediation="请确认本地 API 已启用开发模式。"
+                  title={tr("场景加载失败")}
+                  remediation={tr("请确认本地 API 已启用开发模式。")}
                   onRetry={() => void presets.refetch()}
                 />
               ) : null}
               {generate.error ? (
                 <AsyncError
                   error={generate.error}
-                  title="生成失败"
-                  remediation={`${generate.error.message} 未自动重试，避免重复写入。`}
+                  title={tr("生成失败")}
+                  remediation={tr("{0} 未自动重试，避免重复写入。", generate.error.message)}
                 />
               ) : null}
             </FieldGroup>
@@ -655,24 +676,24 @@ export function DevDataForm({
         }
       >
         {busy ? (
-          <span className="text-sm text-base-content/70">可暂时关闭，稍后继续查看</span>
+          <span className="text-sm text-base-content/70">{tr("可暂时关闭，稍后继续查看")}</span>
         ) : (
           <a
             className="link link-hover text-sm text-base-content/70"
             href={`/projects/${project.id}/onboarding`}
           >
-            查看 SDK 接入指引
+            {tr("查看 SDK 接入指引")}
           </a>
         )}
         {hasOutcome ? (
           <div className="flex flex-wrap gap-2">
             {!busy ? (
               <Button variant="outline" onClick={() => generate.reset()}>
-                返回配置
+                {tr("返回配置")}
               </Button>
             ) : (
               <span className="text-sm text-base-content/70" role="status">
-                {generate.isPending ? "正在写入…" : "正在确认…"}
+                {generate.isPending ? tr("正在写入…") : tr("正在确认…")}
               </span>
             )}
             {ready && result ? (
@@ -696,7 +717,7 @@ export function DevDataForm({
             onClick={() => generate.mutate()}
           >
             <PlayIcon data-icon="inline-start" />
-            生成测试数据
+            {tr("生成测试数据")}
           </Button>
         )}
       </div>
@@ -727,19 +748,25 @@ function DevDataOutcome({
         ) : null}
         <h3 className="text-lg font-semibold">
           {problem
-            ? "部分数据未能写入"
+            ? tr("部分数据未能写入")
             : queryable
-              ? "测试数据已可查看"
+              ? tr("测试数据已可查看")
               : pending
-                ? "已接收，正在确认数据可查询"
-                : "暂未确认数据可查询"}
+                ? tr("已接收，正在确认数据可查询")
+                : tr("暂未确认数据可查询")}
         </h3>
         <p className="mt-2 text-sm text-base-content/70">
           {queryable
-            ? `已接收 ${result.accepted.toLocaleString()} 条事件，并确认会话样本可查询。`
+            ? tr(
+                "已接收 {0} 条事件，并确认会话样本可查询。",
+                result.accepted.toLocaleString(formatLocale),
+              )
             : result.accepted > 0
-              ? `已接收 ${result.accepted.toLocaleString()} 条事件，写入后即可查看。`
-              : "本次没有接收到测试数据。"}
+              ? tr(
+                  "已接收 {0} 条事件，写入后即可查看。",
+                  result.accepted.toLocaleString(formatLocale),
+                )
+              : tr("本次没有接收到测试数据。")}
         </p>
         <p className="mt-1 text-sm text-base-content/70">
           {result.environment} · {formatTime(new Date(result.from))} —{" "}
@@ -748,13 +775,16 @@ function DevDataOutcome({
       </div>
       {problem || (!pending && !queryable) ? (
         <Alert variant="warning" className="flex flex-col items-start gap-2">
-          <AlertTitle>{result.accepted === 0 ? "数据未写入" : "请检查本次生成结果"}</AlertTitle>
+          <AlertTitle>
+            {result.accepted === 0 ? tr("数据未写入") : tr("请检查本次生成结果")}
+          </AlertTitle>
           <AlertDescription>
-            {result.lastError ?? "请检查数据处理服务、项目过滤规则和保留期限，避免反复追加数据。"}
+            {result.lastError ??
+              tr("请检查数据处理服务、项目过滤规则和保留期限，避免反复追加数据。")}
           </AlertDescription>
           {!pending && !queryable && canRetry ? (
             <Button variant="outline" size="sm" className="mt-2" onClick={onRetry}>
-              重新检查样本
+              {tr("重新检查样本")}
             </Button>
           ) : null}
         </Alert>
@@ -763,17 +793,17 @@ function DevDataOutcome({
         className="collapse collapse-arrow rounded-box border border-base-300"
         open={problem || undefined}
       >
-        <summary className="collapse-title min-h-0 py-3 font-medium">生成详情</summary>
+        <summary className="collapse-title min-h-0 py-3 font-medium">{tr("生成详情")}</summary>
         <div className="collapse-content">
           <div className="flex flex-col gap-3 pt-2">
             <dl className="grid grid-cols-3 gap-3 text-sm">
               {[
-                ["生成事件", result.summary.events],
-                ["已接收", result.accepted],
-                ["拒收事件", result.rejected],
-                ["失败批次", result.failed],
-                ["未发送批次", result.unsent],
-                ["耗时", `${(result.elapsedMs / 1000).toFixed(1)} 秒`],
+                [tr("生成事件"), result.summary.events],
+                [tr("已接收"), result.accepted],
+                [tr("拒收事件"), result.rejected],
+                [tr("失败批次"), result.failed],
+                [tr("未发送批次"), result.unsent],
+                [tr("耗时"), tr("{0} 秒", (result.elapsedMs / 1000).toFixed(1))],
               ].map(([label, value]) => (
                 <div key={label}>
                   <dt className="text-base-content/70">{label}</dt>
@@ -787,7 +817,7 @@ function DevDataOutcome({
                 .join(" · ")}
             </p>
             <p className="text-sm text-base-content/70">
-              样本可查询不代表所有事件均已入库或所有图表都有数据。
+              {tr("样本可查询不代表所有事件均已入库或所有图表都有数据。")}
             </p>
           </div>
         </div>

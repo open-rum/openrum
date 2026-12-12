@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/analytics";
 import {
   memo,
   useCallback,
@@ -316,12 +317,12 @@ export function WorldMap({
       ) : null}
       {world.isPending ? (
         <span className="absolute inset-0 flex items-center justify-center text-sm text-base-content/70">
-          正在载入地图…
+          {tr("正在载入地图…")}
         </span>
       ) : null}
       {world.isError ? (
         <span className="absolute inset-0 flex items-center justify-center text-sm text-base-content/70">
-          地图数据载入失败
+          {tr("地图数据载入失败")}
         </span>
       ) : null}
     </div>

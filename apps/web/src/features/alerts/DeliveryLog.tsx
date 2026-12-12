@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/alerts";
+import { formatLocale } from "@/i18n";
 import { useState } from "react";
 import { ArrowRightIcon, BellRingIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -51,16 +53,16 @@ export function DeliveryLog({
         <div className="card-body items-center py-12 text-center">
           <BellRingIcon className="mb-2 size-7 text-base-content/70" aria-hidden="true" />
           <h2 className="card-title">
-            {rules.length ? "尚未记录到规则触发" : "先创建一条告警规则"}
+            {rules.length ? tr("尚未记录到规则触发") : tr("先创建一条告警规则")}
           </h2>
           <p className="max-w-lg text-sm text-base-content/70">
             {rules.length
-              ? "启用规则后，达到阈值的窗口会记录在这里，包括冷却期跳过和仅在控制台记录的情况。"
-              : "规则达到阈值后，这里会显示观测值、通知去向和每个渠道的投递结果。"}
+              ? tr("启用规则后，达到阈值的窗口会记录在这里，包括冷却期跳过和仅在控制台记录的情况。")
+              : tr("规则达到阈值后，这里会显示观测值、通知去向和每个渠道的投递结果。")}
           </p>
           {onShowRules ? (
             <Button variant="outline" className="mt-3" onClick={onShowRules}>
-              查看规则
+              {tr("查看规则")}
               <ArrowRightIcon />
             </Button>
           ) : null}
@@ -73,11 +75,11 @@ export function DeliveryLog({
         <div className="flex flex-wrap items-center gap-3">
           <select
             className="select select-sm w-auto"
-            aria-label="送达状态"
+            aria-label={tr("送达状态")}
             value={filter}
             onChange={(event) => setFilter(event.target.value as typeof filter)}
           >
-            <option value="all">全部送达状态</option>
+            <option value="all">{tr("全部送达状态")}</option>
             {Object.entries(deliveryStateLabels).map(([value, state]) => (
               <option key={value} value={value}>
                 {state.label}
@@ -86,11 +88,11 @@ export function DeliveryLog({
           </select>
           <select
             className="select select-sm max-w-full sm:w-60"
-            aria-label="记录所属规则"
+            aria-label={tr("记录所属规则")}
             value={ruleFilter}
             onChange={(event) => setRuleFilter(event.target.value)}
           >
-            <option value="all">全部规则</option>
+            <option value="all">{tr("全部规则")}</option>
             {rules.map((rule) => (
               <option key={rule.id} value={rule.id}>
                 {rule.name}
@@ -98,11 +100,12 @@ export function DeliveryLog({
             ))}
           </select>
           <span className="text-sm text-base-content/70" role="status">
-            {visible.length} 条记录
+            {tr("{0} 条记录", visible.length)}
           </span>
           <p className="w-full text-xs text-base-content/70">
-            最近 {notifications.length} 条触发记录，最多加载 100
-            条；包含未发送通知的触发，不是全量历史。
+            {tr("最近 ")}
+            {notifications.length}
+            {tr(" 条触发记录，最多加载 100 条；包含未发送通知的触发，不是全量历史。")}
           </p>
         </div>
       ) : null}
@@ -110,11 +113,11 @@ export function DeliveryLog({
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>触发时间 / 规则</TableHead>
-              <TableHead>观测值</TableHead>
-              <TableHead>通知结果</TableHead>
+              <TableHead>{tr("触发时间 / 规则")}</TableHead>
+              <TableHead>{tr("观测值")}</TableHead>
+              <TableHead>{tr("通知结果")}</TableHead>
               <TableHead>
-                <span className="sr-only">诊断入口</span>
+                <span className="sr-only">{tr("诊断入口")}</span>
               </TableHead>
             </TableRow>
           </TableHeader>
@@ -126,10 +129,10 @@ export function DeliveryLog({
                   <TableCell className="min-w-48 max-w-80 whitespace-normal">
                     <p className="font-medium">{item.title}</p>
                     <p className="mt-1 text-xs text-base-content/70">
-                      {new Date(item.occurredAt).toLocaleString("zh-CN", { hour12: false })}
+                      {new Date(item.occurredAt).toLocaleString(formatLocale, { hour12: false })}
                     </p>
                     <p className="mt-1 text-xs text-base-content/70">
-                      {environmentLabel(item.environment) || "全部环境"}
+                      {environmentLabel(item.environment) || tr("全部环境")}
                     </p>
                   </TableCell>
                   <TableCell className="min-w-36 whitespace-normal">
@@ -144,9 +147,14 @@ export function DeliveryLog({
                     {item.deliveries.length ? (
                       <details className="mt-2">
                         <summary className="cursor-pointer text-sm underline underline-offset-4">
-                          查看 {item.deliveries.length} 个渠道结果
+                          {tr("查看 ")}
+                          {item.deliveries.length}
+                          {tr(" 个渠道结果")}
                         </summary>
-                        <ul className="mt-3 grid gap-3" aria-label={`${item.title} 的渠道结果`}>
+                        <ul
+                          className="mt-3 grid gap-3"
+                          aria-label={tr("{0} 的渠道结果", item.title)}
+                        >
                           {item.deliveries.map((delivery) => (
                             <li key={delivery.channelId} className="text-sm">
                               <div className="flex items-center gap-2">
@@ -158,11 +166,12 @@ export function DeliveryLog({
                               >
                                 {delivery.status === "failed"
                                   ? deliveryErrorText(delivery.errorCode)
-                                  : "渠道已接受通知"}
+                                  : tr("渠道已接受通知")}
                               </p>
                               <p className="mt-1 text-xs text-base-content/70">
-                                已尝试 {delivery.attempts} 次 ·{" "}
-                                {new Date(delivery.at).toLocaleString("zh-CN")}
+                                {tr("已尝试 ")}
+                                {delivery.attempts}
+                                {tr(" 次 ·")} {new Date(delivery.at).toLocaleString(formatLocale)}
                               </p>
                             </li>
                           ))}
@@ -171,17 +180,17 @@ export function DeliveryLog({
                     ) : (
                       <p className="mt-2 text-xs text-base-content/70">
                         {item.delivery === "cooldown"
-                          ? "冷却期内不重复发送"
+                          ? tr("冷却期内不重复发送")
                           : item.delivery === "no_channels"
-                            ? "本次没有向外部渠道发送"
-                            : "等待投递结果；失败时每个渠道最多尝试 3 次"}
+                            ? tr("本次没有向外部渠道发送")
+                            : tr("等待投递结果；失败时每个渠道最多尝试 3 次")}
                       </p>
                     )}
                   </TableCell>
                   <TableCell>
                     <Button asChild size="sm" variant="ghost">
                       <a href={item.deepLink}>
-                        诊断
+                        {tr("诊断")}
                         <ArrowRightIcon />
                       </a>
                     </Button>
@@ -193,7 +202,7 @@ export function DeliveryLog({
         </Table>
         {!visible.length ? (
           <div className="flex flex-col items-center gap-3 p-8">
-            <p>没有符合条件的触发记录</p>
+            <p>{tr("没有符合条件的触发记录")}</p>
             <Button
               variant="outline"
               onClick={() => {
@@ -201,7 +210,7 @@ export function DeliveryLog({
                 setRuleFilter("all");
               }}
             >
-              清除筛选
+              {tr("清除筛选")}
             </Button>
           </div>
         ) : null}

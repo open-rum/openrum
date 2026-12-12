@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/analytics";
+import { formatLocale } from "@/i18n";
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import { ChartNoAxesCombinedIcon, TriangleAlertIcon } from "lucide-react";
@@ -47,8 +49,8 @@ export function AnalysisPage() {
       <ConsolePage width="fluid">
         <AsyncError
           error={error}
-          title="无法加载项目"
-          remediation="请确认项目链接和访问权限，或稍后重试。"
+          title={tr("无法加载项目")}
+          remediation={tr("请确认项目链接和访问权限，或稍后重试。")}
           onRetry={() => void retry()}
         />
       </ConsolePage>
@@ -57,8 +59,8 @@ export function AnalysisPage() {
     return (
       <EmptyState
         icon={ChartNoAxesCombinedIcon}
-        title="尚未接入项目"
-        description="创建项目并接入 SDK 后，即可分析真实用户行为。"
+        title={tr("尚未接入项目")}
+        description={tr("创建项目并接入 SDK 后，即可分析真实用户行为。")}
       />
     );
   }
@@ -76,8 +78,8 @@ function ProjectAnalysis({ project }: { project: Project }) {
   return (
     <ConsolePage width="fluid">
       <ConsolePageHeader
-        title="用户行为分析"
-        description="查看访问、用户与会话趋势，并按维度对比差异。"
+        title={tr("用户行为分析")}
+        description={tr("查看访问、用户与会话趋势，并按维度对比差异。")}
       />
       <ConsolePageTabs>
         <AnalysisTabs projectId={project.id} active="events" />
@@ -89,8 +91,8 @@ function ProjectAnalysis({ project }: { project: Project }) {
       {query.error ? (
         <AsyncError
           error={query.error}
-          title="行为分析加载失败"
-          remediation="筛选已保留；请缩短时间范围、改用内置维度或增加事件筛选。"
+          title={tr("行为分析加载失败")}
+          remediation={tr("筛选已保留；请缩短时间范围、改用内置维度或增加事件筛选。")}
           onRetry={() => void query.refetch()}
         />
       ) : null}
@@ -99,35 +101,38 @@ function ProjectAnalysis({ project }: { project: Project }) {
           {data.freshness.stale ? (
             <Alert variant="warning" role="status">
               <TriangleAlertIcon aria-hidden="true" />
-              <AlertDescription>{freshnessLabel(data.freshness)}，可能不是最新。</AlertDescription>
+              <AlertDescription>
+                {freshnessLabel(data.freshness)}
+                {tr("，可能不是最新。")}
+              </AlertDescription>
             </Alert>
           ) : null}
           <div className="behavior-freshness">
             {freshnessLabel(data.freshness)}
-            <span>统计为近似去重，采样估算已单独标记</span>
+            <span>{tr("统计为近似去重，采样估算已单独标记")}</span>
           </div>
-          <section className="behavior-kpis" aria-label="行为核心指标">
+          <section className="behavior-kpis" aria-label={tr("行为核心指标")}>
             <BehaviorMetric
-              label="事件"
+              label={tr("事件")}
               value={formatCompact(data.totals.events)}
-              note={`${data.sampleCount.toLocaleString()} 个采集样本`}
+              note={tr("{0} 个采集样本", data.sampleCount.toLocaleString(formatLocale))}
             />
             {Math.abs(data.totals.estimated - data.totals.events) > 0.5 ? (
               <BehaviorMetric
-                label="估算事件"
+                label={tr("估算事件")}
                 value={formatCompact(data.totals.estimated)}
-                note="按事件采样率还原"
+                note={tr("按事件采样率还原")}
               />
             ) : null}
             <BehaviorMetric
-              label="用户"
+              label={tr("用户")}
               value={formatCompact(data.totals.uniqueUsers)}
-              note="匿名用户近似去重"
+              note={tr("匿名用户近似去重")}
             />
             <BehaviorMetric
-              label="会话"
+              label={tr("会话")}
               value={formatCompact(data.totals.uniqueSessions)}
-              note="会话 ID 近似去重"
+              note={tr("会话 ID 近似去重")}
             />
           </section>
           <section
@@ -136,12 +141,12 @@ function ProjectAnalysis({ project }: { project: Project }) {
           >
             <div className="behavior-panel__header">
               <div>
-                <h2 id="behavior-trend-title">事件趋势</h2>
-                <p>事件量与唯一用户随时间的变化。</p>
+                <h2 id="behavior-trend-title">{tr("事件趋势")}</h2>
+                <p>{tr("事件量与唯一用户随时间的变化。")}</p>
               </div>
               <span>{intervalLabel(data.interval)}</span>
             </div>
-            <PlotChart data={behaviorTrendPlot(data)} view="area" title="事件趋势" />
+            <PlotChart data={behaviorTrendPlot(data)} view="area" title={tr("事件趋势")} />
           </section>
           <div className="behavior-grid">
             <BreakdownTable data={data} />
@@ -163,8 +168,8 @@ function ProjectAnalysis({ project }: { project: Project }) {
         <div className="behavior-panel">
           <EmptyState
             icon={ChartNoAxesCombinedIcon}
-            title="当前范围没有行为数据"
-            description="确认已启用页面与点击采集，或清除事件筛选后重试。"
+            title={tr("当前范围没有行为数据")}
+            description={tr("确认已启用页面与点击采集，或清除事件筛选后重试。")}
           />
         </div>
       ) : null}
@@ -177,17 +182,23 @@ function BreakdownTable({ data }: { data: Awaited<ReturnType<typeof getBehaviorA
     <section className="behavior-panel" aria-labelledby="breakdown-title">
       <div className="behavior-panel__header">
         <div>
-          <h2 id="breakdown-title">{dimensionLabel(data.dimension)}分布</h2>
-          <p>按事件量排序的前 {data.rowLimit} 个值。</p>
+          <h2 id="breakdown-title">
+            {dimensionLabel(data.dimension)}
+            {tr("分布")}
+          </h2>
+          <p>
+            {tr("按事件量排序的前")} {data.rowLimit}
+            {tr(" 个值。")}
+          </p>
         </div>
       </div>
       <Table>
         <TableHeader>
           <TableRow>
             <TableHead>{dimensionLabel(data.dimension)}</TableHead>
-            <TableHead>事件</TableHead>
-            <TableHead>用户</TableHead>
-            <TableHead>占比</TableHead>
+            <TableHead>{tr("事件")}</TableHead>
+            <TableHead>{tr("用户")}</TableHead>
+            <TableHead>{tr("占比")}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -196,8 +207,8 @@ function BreakdownTable({ data }: { data: Awaited<ReturnType<typeof getBehaviorA
               <TableCell>
                 <strong>{displayDimension(item.value, data.dimension)}</strong>
               </TableCell>
-              <TableCell>{item.metric.events.toLocaleString()}</TableCell>
-              <TableCell>{item.metric.uniqueUsers.toLocaleString()}</TableCell>
+              <TableCell>{item.metric.events.toLocaleString(formatLocale)}</TableCell>
+              <TableCell>{item.metric.uniqueUsers.toLocaleString(formatLocale)}</TableCell>
               <TableCell>{formatPercent(item.metric.events, data.totals.events)}</TableCell>
             </TableRow>
           ))}
@@ -218,17 +229,17 @@ function EventTable({
     <section className="behavior-panel" aria-labelledby="top-events-title">
       <div className="behavior-panel__header">
         <div>
-          <h2 id="top-events-title">热门事件</h2>
-          <p>点击事件可继续查看对应趋势。</p>
+          <h2 id="top-events-title">{tr("热门事件")}</h2>
+          <p>{tr("点击事件可继续查看对应趋势。")}</p>
         </div>
       </div>
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>事件</TableHead>
-            <TableHead>类型</TableHead>
-            <TableHead>次数</TableHead>
-            <TableHead>用户</TableHead>
+            <TableHead>{tr("事件")}</TableHead>
+            <TableHead>{tr("类型")}</TableHead>
+            <TableHead>{tr("次数")}</TableHead>
+            <TableHead>{tr("用户")}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -247,8 +258,8 @@ function EventTable({
                 <strong>{eventLabel(event.kind, event.name)}</strong>
               </TableCell>
               <TableCell>{kindLabel(event.kind)}</TableCell>
-              <TableCell>{event.metric.events.toLocaleString()}</TableCell>
-              <TableCell>{event.metric.uniqueUsers.toLocaleString()}</TableCell>
+              <TableCell>{event.metric.events.toLocaleString(formatLocale)}</TableCell>
+              <TableCell>{event.metric.uniqueUsers.toLocaleString(formatLocale)}</TableCell>
             </TableRow>
           ))}
         </TableBody>
@@ -274,19 +285,23 @@ function MeasurementTable({
     <section className="behavior-panel" aria-labelledby="measurements-title">
       <div className="behavior-panel__header">
         <div>
-          <h2 id="measurements-title">数值指标</h2>
-          <p>自定义事件 measurements 的汇总。点击一行按{dimensionLabel(data.dimension)}拆分。</p>
+          <h2 id="measurements-title">{tr("数值指标")}</h2>
+          <p>
+            {tr("自定义事件 measurements 的汇总。点击一行按")}
+            {dimensionLabel(data.dimension)}
+            {tr("拆分。")}
+          </p>
         </div>
       </div>
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>指标</TableHead>
-            <TableHead>样本</TableHead>
-            <TableHead>总和</TableHead>
-            <TableHead>估算总和</TableHead>
-            <TableHead>平均</TableHead>
-            <TableHead>中位数</TableHead>
+            <TableHead>{tr("指标")}</TableHead>
+            <TableHead>{tr("样本")}</TableHead>
+            <TableHead>{tr("总和")}</TableHead>
+            <TableHead>{tr("估算总和")}</TableHead>
+            <TableHead>{tr("平均")}</TableHead>
+            <TableHead>{tr("中位数")}</TableHead>
             <TableHead>P90</TableHead>
           </TableRow>
         </TableHeader>
@@ -305,7 +320,7 @@ function MeasurementTable({
               <TableCell>
                 <strong>{item.name}</strong>
               </TableCell>
-              <TableCell>{item.samples.toLocaleString()}</TableCell>
+              <TableCell>{item.samples.toLocaleString(formatLocale)}</TableCell>
               <TableCell>{formatCompact(item.total)}</TableCell>
               <TableCell>{formatCompact(item.estimated)}</TableCell>
               <TableCell>{formatCompact(item.average)}</TableCell>
@@ -322,9 +337,9 @@ function MeasurementTable({
               <TableHead>
                 {selected} · {dimensionLabel(data.dimension)}
               </TableHead>
-              <TableHead>样本</TableHead>
-              <TableHead>总和</TableHead>
-              <TableHead>平均</TableHead>
+              <TableHead>{tr("样本")}</TableHead>
+              <TableHead>{tr("总和")}</TableHead>
+              <TableHead>{tr("平均")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -333,7 +348,7 @@ function MeasurementTable({
                 <TableCell>
                   <strong>{displayDimension(row.value, data.dimension)}</strong>
                 </TableCell>
-                <TableCell>{row.samples.toLocaleString()}</TableCell>
+                <TableCell>{row.samples.toLocaleString(formatLocale)}</TableCell>
                 <TableCell>{formatCompact(row.total)}</TableCell>
                 <TableCell>{formatCompact(row.average)}</TableCell>
               </TableRow>
@@ -349,7 +364,7 @@ function AnalysisSkeleton({ compact = false }: { compact?: boolean }) {
   return (
     <div
       className={compact ? "grid gap-4" : "px-4 py-6 sm:px-6 lg:px-8 lg:py-8"}
-      aria-label="正在加载行为分析"
+      aria-label={tr("正在加载行为分析")}
     >
       <Skeleton className="h-24" />
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -364,15 +379,17 @@ function AnalysisSkeleton({ compact = false }: { compact?: boolean }) {
 }
 
 function intervalLabel(value: string) {
-  return `聚合间隔 ${value.replace(" MINUTE", " 分钟").replace(" HOUR", " 小时")}`;
+  return tr("聚合间隔 {0}", value.replace(" MINUTE", tr(" 分钟")).replace(" HOUR", tr(" 小时")));
 }
 function kindLabel(value: string) {
   return (
     (
-      { page_view: "访问", navigation: "导航", click: "点击", custom: "自定义" } as Record<
-        string,
-        string
-      >
+      {
+        page_view: tr("访问"),
+        navigation: tr("导航"),
+        click: tr("点击"),
+        custom: tr("自定义"),
+      } as Record<string, string>
     )[value] ?? value
   );
 }
@@ -382,6 +399,6 @@ function freshnessLabel(freshness: {
   ageSeconds: number | null;
 }) {
   return freshness.latestReceivedAt
-    ? `数据更新于 ${formatRelative(freshness.ageSeconds)}`
-    : "暂无新鲜度信息";
+    ? tr("数据更新于 {0}", formatRelative(freshness.ageSeconds))
+    : tr("暂无新鲜度信息");
 }

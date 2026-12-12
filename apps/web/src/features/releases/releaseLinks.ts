@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/releases";
 // URL and naming helpers shared by the Source Map page, project settings and the Issue stack view.
 
 export const OBJECT_STORAGE_SETTINGS_PATH = "/settings/instance/object-storage";
@@ -82,40 +83,17 @@ export function expectedArtifactName(scriptUrl: string) {
 }
 
 export function quickStartSnippet(origin: string, projectId: string) {
-  return `// vite.config.ts
-import { defineConfig } from "vite";
-import { openRUMSourceMaps } from "@openrum/sourcemap/vite";
-
-const uploadSourceMaps = Boolean(process.env.OPENRUM_UPLOAD_TOKEN);
-
-export default defineConfig({
-  build: { sourcemap: uploadSourceMaps ? "hidden" : false },
-  plugins: [
-    ...(uploadSourceMaps
-      ? [
-          openRUMSourceMaps({
-            baseUrl: "${origin}",
-            projectId: "${projectId}",
-            release: process.env.OPENRUM_RELEASE!,
-            // token 默认读取 process.env.OPENRUM_UPLOAD_TOKEN
-            // 脚本 URL 的路径前缀，例如 "static/app/"
-            urlPrefix: "",
-          }),
-        ]
-      : []),
-  ],
-});`;
+  return tr(
+    '// vite.config.ts\nimport { defineConfig } from "vite";\nimport { openRUMSourceMaps } from "@openrum/sourcemap/vite";\n\nconst uploadSourceMaps = Boolean(process.env.OPENRUM_UPLOAD_TOKEN);\n\nexport default defineConfig({\n  build: { sourcemap: uploadSourceMaps ? "hidden" : false },\n  plugins: [\n    ...(uploadSourceMaps\n      ? [\n          openRUMSourceMaps({\n            baseUrl: "{0}",\n            projectId: "{1}",\n            release: process.env.OPENRUM_RELEASE!,\n            // token 默认读取 process.env.OPENRUM_UPLOAD_TOKEN\n            // 脚本 URL 的路径前缀，例如 "static/app/"\n            urlPrefix: "",\n          }),\n        ]\n      : []),\n  ],\n});',
+    origin,
+    projectId,
+  );
 }
 
 export function cliQuickStartSnippet(origin: string, projectId: string) {
-  return `# 在 CI 构建之后、打包镜像或部署之前运行（适用于 Next.js / Webpack 等）
-pnpm add -D @openrum/cli
-
-OPENRUM_BASE_URL="${origin}" \\
-OPENRUM_PROJECT_ID="${projectId}" \\
-OPENRUM_RELEASE="$GITHUB_SHA" \\
-OPENRUM_UPLOAD_TOKEN="$OPENRUM_UPLOAD_TOKEN" \\
-pnpm exec openrum sourcemaps upload \\
-  --out-dir dist \\
-  --url-prefix ""`;
+  return tr(
+    '# 在 CI 构建之后、打包镜像或部署之前运行（适用于 Next.js / Webpack 等）\npnpm add -D @openrum/cli\n\nOPENRUM_BASE_URL="{0}" \\\nOPENRUM_PROJECT_ID="{1}" \\\nOPENRUM_RELEASE="$GITHUB_SHA" \\\nOPENRUM_UPLOAD_TOKEN="$OPENRUM_UPLOAD_TOKEN" \\\npnpm exec openrum sourcemaps upload \\\n  --out-dir dist \\\n  --url-prefix ""',
+    origin,
+    projectId,
+  );
 }

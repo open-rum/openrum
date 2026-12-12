@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/events";
+import { formatLocale } from "@/i18n";
 import { useEffect, useRef } from "react";
 import {
   AlertCircleIcon,
@@ -47,15 +49,15 @@ export function BehaviorTimeline({
   if (sessionTimeline?.events.length) {
     // Times read against the error when there is one, otherwise against the session's start.
     const reference = errorTimestamp
-      ? { at: errorTimestamp, label: "错误" }
-      : { at: sessionTimeline.session.startedAt, label: "会话开始" };
+      ? { at: errorTimestamp, label: tr("错误") }
+      : { at: sessionTimeline.session.startedAt, label: tr("会话开始") };
     const previousRoutes = previousRouteOf(sessionTimeline.events);
     return (
       <>
         {sessionTimeline.truncated ? (
-          <p className="timeline-limit-note">仅展示最早 100 个事件，后续事件已截断。</p>
+          <p className="timeline-limit-note">{tr("仅展示最早 100 个事件，后续事件已截断。")}</p>
         ) : null}
-        <ol className="event-breadcrumbs" aria-label="会话行为时间线">
+        <ol className="event-breadcrumbs" aria-label={tr("会话行为时间线")}>
           {(newestFirst ? [...sessionTimeline.events].reverse() : sessionTimeline.events).map(
             (event) => {
               const Icon = iconForSession(event.kind);
@@ -97,7 +99,7 @@ export function BehaviorTimeline({
                       ) : (
                         <strong>{sessionTitle(event.kind, event.title)}</strong>
                       )}
-                      {isAnchor ? <span>当前事件</span> : null}
+                      {isAnchor ? <span>{tr("当前事件")}</span> : null}
                     </div>
                     <SessionEventDetail
                       event={event}
@@ -105,7 +107,7 @@ export function BehaviorTimeline({
                     />
                     {issueHref ? (
                       <a className="timeline-evidence-link" href={issueHref}>
-                        查看 Issue 与源码
+                        {tr("查看 Issue 与源码")}
                       </a>
                     ) : null}
                   </div>
@@ -119,7 +121,7 @@ export function BehaviorTimeline({
     );
   }
   if (!breadcrumbs.length) {
-    return <p className="issue-empty-copy">该错误发生前没有采集到用户行为。</p>;
+    return <p className="issue-empty-copy">{tr("该错误发生前没有采集到用户行为。")}</p>;
   }
   const items = breadcrumbs.map((raw, index) => ({
     ...parseBehaviorTimelineItem(raw),
@@ -131,14 +133,14 @@ export function BehaviorTimeline({
         <AlertCircleIcon />
       </span>
       <div>
-        <strong>错误发生</strong>
-        <p>时间线在此处进入当前错误事件。</p>
+        <strong>{tr("错误发生")}</strong>
+        <p>{tr("时间线在此处进入当前错误事件。")}</p>
       </div>
-      <TimelineTime at={errorTimestamp} reference={{ at: errorTimestamp, label: "错误" }} />
+      <TimelineTime at={errorTimestamp} reference={{ at: errorTimestamp, label: tr("错误") }} />
     </li>
   ) : null;
   return (
-    <ol className="event-breadcrumbs" aria-label="会话行为时间线">
+    <ol className="event-breadcrumbs" aria-label={tr("会话行为时间线")}>
       {newestFirst ? errorRow : null}
       {(newestFirst ? [...items].reverse() : items).map((item) => {
         const Icon = iconFor(item.category);
@@ -164,7 +166,7 @@ export function BehaviorTimeline({
             {item.timestamp ? (
               <TimelineTime
                 at={item.timestamp}
-                reference={errorTimestamp ? { at: errorTimestamp, label: "错误" } : undefined}
+                reference={errorTimestamp ? { at: errorTimestamp, label: tr("错误") } : undefined}
               />
             ) : null}
           </li>
@@ -186,13 +188,13 @@ function iconForSession(kind: SessionTimeline["events"][number]["kind"]) {
 }
 
 function sessionTitle(kind: string, title: string) {
-  if (kind === "page_view") return "页面访问";
-  if (kind === "navigation") return "页面导航";
-  if (kind === "click") return "元素点击";
-  if (kind === "api") return "API 请求";
-  if (kind === "error") return `错误 · ${title}`;
-  if (kind === "log") return `日志 · ${title}`;
-  return title || "自定义事件";
+  if (kind === "page_view") return tr("页面访问");
+  if (kind === "navigation") return tr("页面导航");
+  if (kind === "click") return tr("元素点击");
+  if (kind === "api") return tr("API 请求");
+  if (kind === "error") return tr("错误 · {0}", title);
+  if (kind === "log") return tr("日志 · {0}", title);
+  return title || tr("自定义事件");
 }
 
 type TimelineEvent = SessionTimeline["events"][number];
@@ -232,13 +234,13 @@ function SessionEventDetail({
           </p>
         ) : (
           <p>
-            <code>{to || "已采集页面事件。"}</code>
+            <code>{to || tr("已采集页面事件。")}</code>
           </p>
         )}
         <TimelineMeta
           entries={[
-            ["页面标题", event.pageTitle],
-            ["方式", event.navigationType],
+            [tr("页面标题"), event.pageTitle],
+            [tr("方式"), event.navigationType],
           ]}
         />
       </>
@@ -246,15 +248,15 @@ function SessionEventDetail({
   }
   if (event.kind === "click") {
     const target = event.attributes.name
-      ? `点击「${event.attributes.name}」`
-      : `点击 ${event.attributes.role || event.attributes.element || "元素"}`;
+      ? tr("点击「{0}」", event.attributes.name)
+      : tr("点击 {0}", event.attributes.role || event.attributes.element || tr("元素"));
     return (
       <>
         <p>{target}</p>
         {event.attributes.selector ? (
           <code className="event-breadcrumbs__selector">{event.attributes.selector}</code>
         ) : null}
-        <TimelineMeta entries={[["页面", event.route]]} />
+        <TimelineMeta entries={[[tr("页面"), event.route]]} />
       </>
     );
   }
@@ -263,17 +265,20 @@ function SessionEventDetail({
       <>
         <p>
           <code>
-            {event.apiMethod ?? "请求"} {event.apiUrl ?? "未知地址"}
+            {event.apiMethod ?? tr("请求")} {event.apiUrl ?? tr("未知地址")}
           </code>
         </p>
         <TimelineMeta
           entries={[
-            ["状态", event.apiFailure || (event.apiStatus ? String(event.apiStatus) : undefined)],
             [
-              "耗时",
+              tr("状态"),
+              event.apiFailure || (event.apiStatus ? String(event.apiStatus) : undefined),
+            ],
+            [
+              tr("耗时"),
               event.durationMs === undefined ? undefined : `${Math.round(event.durationMs)} ms`,
             ],
-            ["页面", event.route],
+            [tr("页面"), event.route],
           ]}
         />
       </>
@@ -282,13 +287,16 @@ function SessionEventDetail({
   if (event.kind === "error") {
     return (
       <>
-        <p>{event.errorMessage || "该会话发生了前端错误。"}</p>
+        <p>{event.errorMessage || tr("该会话发生了前端错误。")}</p>
         <TimelineMeta
           entries={[
-            ["类型", event.errorType],
-            ["处理", event.handled === undefined ? undefined : event.handled ? "已捕获" : "未捕获"],
-            ["重复", repeatLabel(event.repeatCount)],
-            ["页面", event.route],
+            [tr("类型"), event.errorType],
+            [
+              tr("处理"),
+              event.handled === undefined ? undefined : event.handled ? tr("已捕获") : tr("未捕获"),
+            ],
+            [tr("重复"), repeatLabel(event.repeatCount)],
+            [tr("页面"), event.route],
           ]}
         />
       </>
@@ -298,11 +306,11 @@ function SessionEventDetail({
     return (
       <>
         <p>{event.logMessage || event.title}</p>
-        <TimelineMeta entries={[["页面", event.route]]} />
+        <TimelineMeta entries={[[tr("页面"), event.route]]} />
       </>
     );
   }
-  return <p>{event.route || event.title || "已采集行为事件。"}</p>;
+  return <p>{event.route || event.title || tr("已采集行为事件。")}</p>;
 }
 
 function TimelineMeta({ entries }: { entries: Array<[string, string | undefined]> }) {
@@ -343,18 +351,22 @@ function TimelineTime({
 function relativeTo(at: string, reference: { at: string; label: string }) {
   const difference = new Date(at).getTime() - new Date(reference.at).getTime();
   if (Number.isNaN(difference)) return undefined;
-  if (Math.abs(difference) < 500) return reference.label === "错误" ? "错误时" : reference.label;
+  if (Math.abs(difference) < 500)
+    return reference.label === tr("错误") ? tr("错误时") : reference.label;
   const span = formatSpan(Math.abs(difference));
-  if (reference.label === "错误") return difference < 0 ? `错误前 ${span}` : `错误后 ${span}`;
-  return difference < 0 ? `${reference.label}前 ${span}` : `${reference.label}后 ${span}`;
+  if (reference.label === tr("错误"))
+    return difference < 0 ? tr("错误前 {0}", span) : tr("错误后 {0}", span);
+  return difference < 0
+    ? tr("{0}前 {1}", reference.label, span)
+    : tr("{0}后 {1}", reference.label, span);
 }
 
 function formatSpan(milliseconds: number) {
   const seconds = Math.round(milliseconds / 1000);
-  if (seconds < 60) return `${seconds} 秒`;
+  if (seconds < 60) return tr("{0} 秒", seconds);
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes} 分 ${seconds % 60} 秒`;
-  return `${Math.floor(minutes / 60)} 小时 ${minutes % 60} 分`;
+  if (minutes < 60) return tr("{0} 分 {1} 秒", minutes, seconds % 60);
+  return tr("{0} 小时 {1} 分", Math.floor(minutes / 60), minutes % 60);
 }
 
 function issueLink(projectId: string, fingerprint: string, from?: string, to?: string) {
@@ -374,21 +386,21 @@ function iconFor(category: BehaviorTimelineItem["category"]) {
 function labelForMetadata(key: string) {
   return (
     {
-      route: "路由",
-      element: "元素",
-      role: "角色",
-      name: "名称",
-      input_type: "输入类型",
+      route: tr("路由"),
+      element: tr("元素"),
+      role: tr("角色"),
+      name: tr("名称"),
+      input_type: tr("输入类型"),
     }[key] ?? key
   );
 }
 
 function formatTimestamp(value: string) {
   const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleTimeString("zh-CN");
+  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleTimeString(formatLocale);
 }
 
 function formatFullTimestamp(value: string) {
   const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("zh-CN");
+  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString(formatLocale);
 }

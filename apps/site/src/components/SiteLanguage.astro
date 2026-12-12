@@ -1,0 +1,31 @@
+<script is:inline>
+  (() => {
+    const key = "openrum-site-language";
+    document.addEventListener("click", (event) => {
+      const choice = event.target.closest("a[data-site-language]")?.dataset.siteLanguage;
+      if (choice !== "en" && choice !== "zh") return;
+      try {
+        localStorage.setItem(key, choice);
+      } catch {
+        // The link still works when storage is blocked.
+      }
+    });
+
+    const { pathname, search, hash } = location;
+    if (pathname !== "/" && pathname !== "/zh/") return;
+    if (/bot|crawl|spider|slurp|preview/i.test(navigator.userAgent)) return;
+    let saved;
+    try {
+      saved = localStorage.getItem(key);
+    } catch {
+      // Honor direct links if a manual switch could not be remembered.
+      return;
+    }
+    const preferred = navigator.languages?.[0] || navigator.language;
+    if (pathname === "/" && (saved === "zh" || (saved !== "en" && /^zh/i.test(preferred)))) {
+      location.replace("/zh/" + search + hash);
+    } else if (pathname === "/zh/" && saved === "en") {
+      location.replace("/" + search + hash);
+    }
+  })();
+</script>

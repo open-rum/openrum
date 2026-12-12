@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/sessions";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -33,9 +34,9 @@ import { writeClipboardText } from "@/lib/clipboard";
 async function copyText(value: string) {
   try {
     await writeClipboardText(value);
-    toast.success("已复制");
+    toast.success(tr("已复制"));
   } catch {
-    toast.error("复制失败，请检查剪贴板权限。");
+    toast.error(tr("复制失败，请检查剪贴板权限。"));
   }
 }
 
@@ -82,9 +83,9 @@ export function LogDetails({
         <SheetHeader className="shrink-0 border-b border-base-300 px-4 py-4 sm:px-6">
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <SheetTitle className="text-base font-semibold">日志详情</SheetTitle>
+              <SheetTitle className="text-base font-semibold">{tr("日志详情")}</SheetTitle>
               <SheetDescription className="mt-1 font-mono text-xs text-base-content/70">
-                {entry ? logTime(entry.timestamp, true) : "日志正文与关联上下文"}
+                {entry ? logTime(entry.timestamp, true) : tr("日志正文与关联上下文")}
               </SheetDescription>
             </div>
             <div className="flex items-center gap-1">
@@ -94,8 +95,8 @@ export function LogDetails({
               <Button
                 variant="ghost"
                 size="icon-sm"
-                aria-label="上一条日志"
-                title="上一条日志"
+                aria-label={tr("上一条日志")}
+                title={tr("上一条日志")}
                 disabled={!previous}
                 onClick={previous}
               >
@@ -104,15 +105,15 @@ export function LogDetails({
               <Button
                 variant="ghost"
                 size="icon-sm"
-                aria-label="下一条日志"
-                title="下一条日志"
+                aria-label={tr("下一条日志")}
+                title={tr("下一条日志")}
                 disabled={!next}
                 onClick={next}
               >
                 <ArrowDownIcon />
               </Button>
               <SheetClose asChild>
-                <Button variant="ghost" size="icon-sm" aria-label="关闭日志详情">
+                <Button variant="ghost" size="icon-sm" aria-label={tr("关闭日志详情")}>
                   <XIcon />
                 </Button>
               </SheetClose>
@@ -124,7 +125,7 @@ export function LogDetails({
           className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-6"
         >
           {loading && !entry ? (
-            <div className="grid gap-4" aria-label="正在加载日志详情">
+            <div className="grid gap-4" aria-label={tr("正在加载日志详情")}>
               <Skeleton className="h-24" />
               <Skeleton className="h-48" />
             </div>
@@ -132,39 +133,39 @@ export function LogDetails({
           {error ? (
             <AsyncError
               error={error}
-              title="日志详情加载失败"
-              remediation="可重试加载，或关闭详情后重新选择日志。"
+              title={tr("日志详情加载失败")}
+              remediation={tr("可重试加载，或关闭详情后重新选择日志。")}
               onRetry={onRetry}
             />
           ) : null}
           {!loading && !error && !entry ? (
             <div className="grid gap-3 py-8 text-sm">
-              <h3 className="font-semibold">未找到这条日志</h3>
+              <h3 className="font-semibold">{tr("未找到这条日志")}</h3>
               <p className="text-base-content/70">
-                日志可能已超过保留期，或链接中的时间与日志不符。
+                {tr("日志可能已超过保留期，或链接中的时间与日志不符。")}
               </p>
               <Button variant="outline" onClick={onClose}>
-                返回日志列表
+                {tr("返回日志列表")}
               </Button>
             </div>
           ) : null}
           {entry ? (
             <div className="grid min-w-0 gap-7">
-              <section className="grid gap-3" aria-label="日志正文">
+              <section className="grid gap-3" aria-label={tr("日志正文")}>
                 <div className="flex flex-wrap items-center gap-2">
                   <LogLevelBadge level={entry.level} />
                   <span
                     className="min-w-0 flex-1 truncate text-xs text-base-content/70"
-                    title={entry.logger || "应用日志"}
+                    title={entry.logger || tr("应用日志")}
                   >
-                    {entry.logger || "应用日志"}
+                    {entry.logger || tr("应用日志")}
                   </span>
                   <div className="ml-auto flex gap-1">
                     <Button
                       variant="ghost"
                       size="icon-sm"
-                      aria-label="复制正文"
-                      title="复制正文"
+                      aria-label={tr("复制正文")}
+                      title={tr("复制正文")}
                       className="text-base-content/70"
                       onClick={() => void copyText(entry.message)}
                     >
@@ -173,8 +174,8 @@ export function LogDetails({
                     <Button
                       variant="ghost"
                       size="icon-sm"
-                      aria-label="复制链接"
-                      title="复制链接"
+                      aria-label={tr("复制链接")}
+                      title={tr("复制链接")}
                       className="text-base-content/70"
                       onClick={() => void copyText(logDetailLink(window.location.href, entry))}
                     >
@@ -187,9 +188,9 @@ export function LogDetails({
                 </pre>
                 <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-xs sm:grid-cols-3">
                   {[
-                    ["环境", entry.environment || "未指定"],
-                    ["路由", entry.route || "未记录"],
-                    ["版本", entry.release || "未记录"],
+                    [tr("环境"), entry.environment || tr("未指定")],
+                    [tr("路由"), entry.route || tr("未记录")],
+                    [tr("版本"), entry.release || tr("未记录")],
                   ].map(([label, value]) => (
                     <div key={label} className="min-w-0 space-y-1">
                       <dt className="text-base-content/70">{label}</dt>
@@ -198,11 +199,11 @@ export function LogDetails({
                   ))}
                 </dl>
               </section>
-              <section aria-label="结构化属性">
+              <section aria-label={tr("结构化属性")}>
                 <div className="grid gap-3">
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="text-sm font-semibold">
-                      结构化属性{" "}
+                      {tr("结构化属性")}{" "}
                       <span className="ml-1 font-normal text-base-content/70">
                         {Object.keys(entry.attributes).length}
                       </span>
@@ -212,18 +213,18 @@ export function LogDetails({
                       variant="segmented"
                       color="neutral"
                       size="sm"
-                      aria-label="属性视图"
+                      aria-label={tr("属性视图")}
                       value={attributeView}
                       onValueChange={(value) => {
                         if (value) setAttributeView(value);
                       }}
                     >
-                      <ToggleGroupItem value="fields">列表</ToggleGroupItem>
+                      <ToggleGroupItem value="fields">{tr("列表")}</ToggleGroupItem>
                       <ToggleGroupItem value="json">JSON</ToggleGroupItem>
                     </ToggleGroup>
                   </div>
                   {attributeView === "fields" ? (
-                    <div role="region" aria-label="属性列表">
+                    <div role="region" aria-label={tr("属性列表")}>
                       {Object.keys(entry.attributes).length ? (
                         <div className="min-w-0">
                           <table className="table table-sm w-full table-fixed">
@@ -234,10 +235,10 @@ export function LogDetails({
                             </colgroup>
                             <thead className="sr-only">
                               <tr>
-                                <th>属性</th>
-                                <th>值</th>
+                                <th>{tr("属性")}</th>
+                                <th>{tr("值")}</th>
                                 <th>
-                                  <span className="sr-only">操作</span>
+                                  <span className="sr-only">{tr("操作")}</span>
                                 </th>
                               </tr>
                             </thead>
@@ -267,24 +268,24 @@ export function LogDetails({
                           </table>
                         </div>
                       ) : (
-                        <p className="text-xs text-base-content/70">此日志没有附加属性。</p>
+                        <p className="text-xs text-base-content/70">{tr("此日志没有附加属性。")}</p>
                       )}
                     </div>
                   ) : (
-                    <div role="region" aria-label="属性 JSON 视图">
+                    <div role="region" aria-label={tr("属性 JSON 视图")}>
                       <div className="relative min-w-0 rounded-box bg-base-200/70">
                         <Button
                           variant="ghost"
                           size="icon-sm"
                           className="absolute top-2 right-2 text-base-content/70"
-                          aria-label="复制属性 JSON"
-                          title="复制属性 JSON"
+                          aria-label={tr("复制属性 JSON")}
+                          title={tr("复制属性 JSON")}
                           onClick={() => void copyText(JSON.stringify(entry.attributes, null, 2))}
                         >
                           <CopyIcon />
                         </Button>
                         <pre
-                          aria-label="属性 JSON"
+                          aria-label={tr("属性 JSON")}
                           className="p-4 pr-12 font-mono text-xs leading-6 whitespace-pre-wrap [overflow-wrap:anywhere]"
                         >
                           <code>{JSON.stringify(entry.attributes, null, 2)}</code>
@@ -294,8 +295,8 @@ export function LogDetails({
                   )}
                 </div>
               </section>
-              <section className="grid gap-2" aria-label="关联日志">
-                <h3 className="text-sm font-semibold">关联日志</h3>
+              <section className="grid gap-2" aria-label={tr("关联日志")}>
+                <h3 className="text-sm font-semibold">{tr("关联日志")}</h3>
                 <div className="-ml-2 flex flex-wrap gap-x-3 gap-y-1">
                   <Button
                     size="sm"
@@ -303,7 +304,8 @@ export function LogDetails({
                     className="px-2 text-xs"
                     onClick={() => onRelated("session_id", entry.sessionId)}
                   >
-                    同会话全部日志 <ArrowUpRightIcon />
+                    {tr("同会话全部日志 ")}
+                    <ArrowUpRightIcon />
                   </Button>
                   {entry.traceId ? (
                     <Button
@@ -312,7 +314,8 @@ export function LogDetails({
                       className="px-2 text-xs"
                       onClick={() => onRelated("trace_id", entry.traceId)}
                     >
-                      同 Trace 全部日志 <ArrowUpRightIcon />
+                      {tr("同 Trace 全部日志 ")}
+                      <ArrowUpRightIcon />
                     </Button>
                   ) : null}
                   <Button asChild variant="ghost" size="sm" className="px-2 text-xs">
@@ -324,7 +327,8 @@ export function LogDetails({
                         entry.eventId,
                       )}
                     >
-                      查看关联会话 <ArrowUpRightIcon />
+                      {tr("查看关联会话 ")}
+                      <ArrowUpRightIcon />
                     </a>
                   </Button>
                 </div>
@@ -332,17 +336,17 @@ export function LogDetails({
               <div className="divide-y divide-base-300 border-y border-base-300">
                 <details className="collapse collapse-arrow rounded-none">
                   <summary className="collapse-title min-h-0 py-4 pl-0 text-sm font-medium after:end-1">
-                    用户与访客{" "}
+                    {tr("用户与访客")}{" "}
                     <span className="mt-1 block break-all text-xs font-normal text-base-content/70">
-                      {entry.userId || "未设置用户 ID"}
+                      {entry.userId || tr("未设置用户 ID")}
                     </span>
                   </summary>
                   <div className="collapse-content px-0">
                     <div className="grid gap-3 pt-1">
                       <LogFacts
                         values={{
-                          "用户 ID": entry.userId || "未设置",
-                          "匿名访客 ID": entry.anonymousUserId,
+                          [tr("用户 ID")]: entry.userId || tr("未设置"),
+                          [tr("匿名访客 ID")]: entry.anonymousUserId,
                         }}
                       />
                       <div className="flex flex-wrap gap-2">
@@ -353,7 +357,7 @@ export function LogDetails({
                             className="px-2 text-xs"
                             onClick={() => onRelated("user.id", entry.userId)}
                           >
-                            同用户全部日志
+                            {tr("同用户全部日志")}
                           </Button>
                         ) : null}
                         {entry.anonymousUserId ? (
@@ -363,7 +367,7 @@ export function LogDetails({
                             className="px-2 text-xs"
                             onClick={() => onRelated("anonymous_user_id", entry.anonymousUserId)}
                           >
-                            同访客全部日志
+                            {tr("同访客全部日志")}
                           </Button>
                         ) : null}
                       </div>
@@ -372,24 +376,24 @@ export function LogDetails({
                 </details>
                 <details className="collapse collapse-arrow rounded-none">
                   <summary className="collapse-title min-h-0 py-4 pl-0 text-sm font-medium after:end-1">
-                    环境与追踪上下文
+                    {tr("环境与追踪上下文")}
                   </summary>
                   <div className="collapse-content px-0">
                     <div className="pt-1">
                       <LogFacts
                         values={{
-                          "日志 ID": entry.eventId,
-                          环境: entry.environment,
-                          版本: entry.release,
-                          页面: entry.pageUrl,
-                          路由: entry.route,
-                          浏览器: entry.browser,
-                          设备: deviceLabel(entry.deviceType),
-                          "国家 / 地区": countryLabel(entry.country),
+                          [tr("日志 ID")]: entry.eventId,
+                          [tr("环境")]: entry.environment,
+                          [tr("版本")]: entry.release,
+                          [tr("页面")]: entry.pageUrl,
+                          [tr("路由")]: entry.route,
+                          [tr("浏览器")]: entry.browser,
+                          [tr("设备")]: deviceLabel(entry.deviceType),
+                          [tr("国家 / 地区")]: countryLabel(entry.country),
                           "Session ID": entry.sessionId,
                           "Trace ID": entry.traceId,
                           "Span ID": entry.spanId,
-                          采样率: `${Math.round(entry.sampleRate * 100)}%`,
+                          [tr("采样率")]: `${Math.round(entry.sampleRate * 100)}%`,
                         }}
                       />
                     </div>
@@ -404,7 +408,7 @@ export function LogDetails({
                   onClick={() => void copyText(JSON.stringify(entry, null, 2))}
                 >
                   <CopyIcon />
-                  复制完整 JSON
+                  {tr("复制完整 JSON")}
                 </Button>
               </div>
             </div>
@@ -426,8 +430,8 @@ function LogFacts({ values }: { values: Record<string, string> }) {
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label={`复制 ${key}`}
-              title={`复制 ${key}`}
+              aria-label={tr("复制 {0}", key)}
+              title={tr("复制 {0}", key)}
               onClick={() => void copyText(value)}
             >
               <CopyIcon />

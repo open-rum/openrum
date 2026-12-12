@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { apiFetch, csrfHeaders } from "@/lib/auth/session";
 
 const protectedRequest = { redirectOnUnauthorized: true } as const;
@@ -20,32 +21,34 @@ export type InboundFilters = {
 };
 
 export const filterModeLabels: Record<FilterMode, string> = {
-  off: "关闭",
-  dry_run: "仅统计",
-  enforced: "丢弃",
+  off: tr("关闭"),
+  dry_run: tr("仅统计"),
+  enforced: tr("丢弃"),
 };
 
 export const filterKindLabels: Record<FilterKind, string> = {
-  error_message: "错误标题",
-  error_url: "堆栈帧地址",
-  page_url: "页面地址",
-  release: "版本号",
+  error_message: tr("错误标题"),
+  error_url: tr("堆栈帧地址"),
+  page_url: tr("页面地址"),
+  release: tr("版本号"),
 };
 
 export const builtinLabels: Record<string, { title: string; description: string }> = {
   bot: {
-    title: "机器人流量",
-    description:
+    title: tr("机器人流量"),
+    description: tr(
       "User-Agent 自称爬虫或无头浏览器。多数爬虫不执行 JavaScript 因而从不上报，实际会命中的主要是 Googlebot 和 Playwright、Puppeteer 这类自动化。",
+    ),
   },
   extension: {
-    title: "浏览器扩展错误",
-    description: "堆栈指向扩展代码，说明抛错的不是你的页面。",
+    title: tr("浏览器扩展错误"),
+    description: tr("堆栈指向扩展代码，说明抛错的不是你的页面。"),
   },
   localhost: {
-    title: "本机页面",
-    description:
+    title: tr("本机页面"),
+    description: tr(
       "页面来自 localhost、回环地址或 .local 域名。内网地址（如 10.x）不算在内，它们通常是真实流量。",
+    ),
   },
 };
 

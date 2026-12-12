@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { useState } from "react";
 import { Cell, Pie, PieChart } from "recharts";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
@@ -35,8 +36,8 @@ export function DonutDistribution({
     return (
       <Empty className="min-h-64">
         <EmptyHeader>
-          <EmptyTitle>当前范围暂无分布数据</EmptyTitle>
-          <EmptyDescription>可以调整时间、环境或事件筛选。</EmptyDescription>
+          <EmptyTitle>{tr("当前范围暂无分布数据")}</EmptyTitle>
+          <EmptyDescription>{tr("可以调整时间、环境或事件筛选。")}</EmptyDescription>
         </EmptyHeader>
       </Empty>
     );
@@ -51,7 +52,7 @@ export function DonutDistribution({
             config={config}
             className="aspect-square size-full"
             initialDimension={{ width: 208, height: 208 }}
-            aria-label={`${title} 圆环分布`}
+            aria-label={tr("{0} 圆环分布", title)}
           >
             <PieChart accessibilityLayer>
               <ChartTooltip
@@ -102,11 +103,11 @@ export function DonutDistribution({
           </ChartContainer>
           <div className="dashboard-donut-center" aria-hidden="true">
             <strong>{active ? donutShare(active.share) : formatMetric(total, "count")}</strong>
-            <span title={active?.label}>{active?.label ?? "分组合计"}</span>
+            <span title={active?.label}>{active?.label ?? tr("分组合计")}</span>
           </div>
         </div>
         {compact ? (
-          <ul className="dashboard-donut-legend" aria-label={`${title} 分布列表`}>
+          <ul className="dashboard-donut-legend" aria-label={tr("{0} 分布列表", title)}>
             {items.map((item) => {
               const selectable = onSelect && item.id !== "remainder";
               const choose = () => onSelect?.(Number(item.id.slice("group-".length)));
@@ -134,12 +135,12 @@ export function DonutDistribution({
             })}
           </ul>
         ) : (
-          <Table className="dashboard-donut-list" aria-label={`${title} 分布列表`}>
+          <Table className="dashboard-donut-list" aria-label={tr("{0} 分布列表", title)}>
             <TableHeader>
               <TableRow>
-                <TableHead>分类</TableHead>
-                <TableHead>数量</TableHead>
-                <TableHead>占比</TableHead>
+                <TableHead>{tr("分类")}</TableHead>
+                <TableHead>{tr("数量")}</TableHead>
+                <TableHead>{tr("占比")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -182,12 +183,12 @@ export function DonutDistribution({
         )}
       </div>
       <p className="mt-3 text-xs text-muted-foreground" hidden={compact}>
-        占比按已返回分组合计计算
+        {tr("占比按已返回分组合计计算")}
         {data.distribution?.nonAdditive
-          ? "；用户 / 会话可能跨分组重复，不代表去重总数。"
-          : " · 事件次数按采样率估算。"}
+          ? tr("；用户 / 会话可能跨分组重复，不代表去重总数。")
+          : tr(" · 事件次数按采样率估算。")}
         {data.distribution?.limitReached
-          ? ` 已达到 ${data.distribution.rowLimit} 组查询上限，分布可能不完整。`
+          ? tr(" 已达到 {0} 组查询上限，分布可能不完整。", data.distribution.rowLimit)
           : ""}
       </p>
     </div>

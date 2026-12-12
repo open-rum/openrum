@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/issues";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckIcon, ChevronDownIcon, EyeOffIcon, RotateCcwIcon, UserRoundIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -31,11 +32,11 @@ export function IssueBulkBar({
   const mutation = useMutation({
     mutationFn: (patch: Patch) => batchUpdateIssues(project.id, selected, patch),
     onSuccess: ({ updated }) => {
-      toast.success(`已更新 ${updated} 个问题`);
+      toast.success(tr("已更新 {0} 个问题", updated));
       void queryClient.invalidateQueries({ queryKey: ["issues", project.id] });
       onClear();
     },
-    onError: () => toast.error("批量更新失败，请稍后重试"),
+    onError: () => toast.error(tr("批量更新失败，请稍后重试")),
   });
   const apply = (patch: Patch) => {
     if (onMockApply) {
@@ -46,8 +47,11 @@ export function IssueBulkBar({
   };
   const busy = mutation.isPending;
   return (
-    <div className="issue-bulk-bar" role="toolbar" aria-label="批量操作">
-      <strong aria-live="polite">已选 {selected.length} 个问题</strong>
+    <div className="issue-bulk-bar" role="toolbar" aria-label={tr("批量操作")}>
+      <strong aria-live="polite">
+        {tr("已选")} {selected.length}
+        {tr(" 个问题")}
+      </strong>
       <button
         type="button"
         className="btn btn-sm btn-primary"
@@ -55,7 +59,7 @@ export function IssueBulkBar({
         onClick={() => apply({ status: "resolved" })}
       >
         <CheckIcon className="size-4" aria-hidden="true" />
-        标记解决
+        {tr("标记解决")}
       </button>
       <button
         type="button"
@@ -64,7 +68,7 @@ export function IssueBulkBar({
         onClick={() => apply({ status: "ignored" })}
       >
         <EyeOffIcon className="size-4" aria-hidden="true" />
-        忽略
+        {tr("忽略")}
       </button>
       <button
         type="button"
@@ -73,11 +77,11 @@ export function IssueBulkBar({
         onClick={() => apply({ status: "unresolved" })}
       >
         <RotateCcwIcon className="size-4" aria-hidden="true" />
-        重新打开
+        {tr("重新打开")}
       </button>
       <DaisyDropdown
-        label="批量分配负责人"
-        title={members.error ? "成员列表加载失败，暂不可分配" : "分配给…"}
+        label={tr("批量分配负责人")}
+        title={members.error ? tr("成员列表加载失败，暂不可分配") : tr("分配给…")}
         triggerClassName="btn btn-sm"
         menuClassName="max-h-80 w-56 flex-nowrap overflow-y-auto"
         placement="start"
@@ -85,7 +89,7 @@ export function IssueBulkBar({
         trigger={
           <>
             <UserRoundIcon className="size-4" aria-hidden="true" />
-            分配给…
+            {tr("分配给…")}
             <ChevronDownIcon className="size-3 opacity-60" aria-hidden="true" />
           </>
         }
@@ -100,7 +104,7 @@ export function IssueBulkBar({
                   apply({ assigneeUserId: "" });
                 }}
               >
-                未分配
+                {tr("未分配")}
               </button>
             </li>
             {members.data?.members.map((member) => (
@@ -120,7 +124,7 @@ export function IssueBulkBar({
         )}
       </DaisyDropdown>
       <button type="button" className="btn btn-sm btn-ghost" disabled={busy} onClick={onClear}>
-        取消选择
+        {tr("取消选择")}
       </button>
     </div>
   );

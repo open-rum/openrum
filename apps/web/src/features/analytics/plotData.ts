@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/analytics";
+import { formatLocale } from "@/i18n";
 import { kindLabel } from "@/features/events/catalog";
 import type { BehaviorAnalyticsResponse } from "@/lib/api/analytics";
 import { categoryColor } from "@/lib/charts/palette";
@@ -45,7 +47,7 @@ export function behaviorTrendPlot(result: BehaviorAnalyticsResponse): PlotData {
   } = withPartialEdges({
     rows: padded,
     keys,
-    series: [series("events", "事件", 0), series("users", "用户", 1)],
+    series: [series("events", tr("事件"), 0), series("users", tr("用户"), 1)],
     from: result.from,
     to: result.to,
     seconds,
@@ -56,7 +58,10 @@ export function behaviorTrendPlot(result: BehaviorAnalyticsResponse): PlotData {
     rows,
     intervalSeconds: seconds,
     rangeMs: Date.parse(result.to) - Date.parse(result.from),
-    note: `${result.sampleCount.toLocaleString()} 个采集样本 · 各时间桶独立去重，不能相加作为总数`,
+    note: tr(
+      "{0} 个采集样本 · 各时间桶独立去重，不能相加作为总数",
+      result.sampleCount.toLocaleString(formatLocale),
+    ),
     edgeNote,
     empty: result.totals.events === 0,
   };
@@ -68,14 +73,14 @@ export function behaviorBreakdownPlot(
   limit = result.breakdown.length,
 ): PlotData {
   const rows = result.breakdown.slice(0, limit).map((item) => ({
-    label: item.value || "未知",
+    label: item.value || tr("未知"),
     events: item.metric.events,
   }));
   return {
     kind: "categories",
-    series: [series("events", "事件", 0)],
+    series: [series("events", tr("事件"), 0)],
     rows,
-    note: `已返回 ${result.breakdown.length} 个分组 · 查询上限 ${result.rowLimit} 组`,
+    note: tr("已返回 {0} 个分组 · 查询上限 {1} 组", result.breakdown.length, result.rowLimit),
     empty: rows.length === 0,
     distribution: {
       dimension: result.dimension,
@@ -96,9 +101,9 @@ export function behaviorKindPlot(result: BehaviorAnalyticsResponse): PlotData {
   const ordered = [...totals.entries()].sort((a, b) => b[1] - a[1]);
   return {
     kind: "categories",
-    series: [series("events", "事件", 0)],
+    series: [series("events", tr("事件"), 0)],
     rows: ordered.map(([kind, events]) => ({ label: kindLabel(kind), key: kind, events })),
-    note: "全部事件的类型构成",
+    note: tr("全部事件的类型构成"),
     empty: ordered.length === 0,
     distribution: {
       dimension: "kind",

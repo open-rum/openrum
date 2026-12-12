@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { useId, useState, type ComponentProps, type ReactNode } from "react";
 import { EyeIcon, EyeOffIcon } from "lucide-react";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
@@ -44,7 +45,7 @@ export function AuthPasswordField({
         <InputGroupAddon align="inline-end" className="pr-1.5">
           <InputGroupButton
             size="icon-sm"
-            aria-label={visible ? `隐藏${label}` : `显示${label}`}
+            aria-label={visible ? tr("隐藏{0}", label) : tr("显示{0}", label)}
             aria-pressed={visible}
             disabled={props.disabled}
             onClick={() => setVisible((current) => !current)}

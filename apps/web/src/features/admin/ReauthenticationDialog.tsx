@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/admin";
 import { useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import {
@@ -21,7 +22,7 @@ export function ReauthenticationDialog({
   onConfirmed,
   title,
   description,
-  confirmLabel = "确认并继续",
+  confirmLabel = tr("确认并继续"),
   confirmVariant = "destructive",
 }: {
   open: boolean;
@@ -65,7 +66,7 @@ export function ReauthenticationDialog({
           fields={verification.fields}
           invalid={Boolean(confirm.error)}
           disabled={confirm.isPending}
-          description="验证有效期最多五分钟。"
+          description={tr("验证有效期最多五分钟。")}
           autoFocus
         />
         {confirm.error ? (
@@ -83,7 +84,7 @@ export function ReauthenticationDialog({
               onOpenChange(false);
             }}
           >
-            取消
+            {tr("取消")}
           </Button>
           <Button
             variant={confirmVariant}
@@ -92,7 +93,7 @@ export function ReauthenticationDialog({
               if (verification.credentials) confirm.mutate(verification.credentials);
             }}
           >
-            {confirm.isPending ? "验证中…" : confirmLabel}
+            {confirm.isPending ? tr("验证中…") : confirmLabel}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/dashboard";
+import { formatLocale } from "@/i18n";
 import type { MetricMeta, MetricsResult, MetricValue } from "@/lib/api/metricsQuery";
 import { categoryColor, OTHER_COLOR, seriesColor } from "@/lib/charts/palette";
 import { countryGroupLabel } from "@/features/filters/dimensionLabels";
@@ -29,7 +31,7 @@ function pointValue(meta: MetricMeta, point: MetricValue | null | undefined) {
 }
 
 function groupLabel(dimension: string | undefined, value: string) {
-  if (value === "unknown") return "未知";
+  if (value === "unknown") return tr("未知");
   return dimension === "country" ? countryGroupLabel(value) : value;
 }
 
@@ -37,12 +39,12 @@ function samplesNote(result: MetricsResult) {
   const meta = result.metrics[0];
   const total = result.totals?.[meta.id];
   const parts: string[] = [];
-  if (total) parts.push(`${total.samples.toLocaleString()} 个样本`);
-  if (meta.weighting === "estimated") parts.push("按采样率还原");
-  if (meta.approximate) parts.push("近似统计");
+  if (total) parts.push(tr("{0} 个样本", total.samples.toLocaleString(formatLocale)));
+  if (meta.weighting === "estimated") parts.push(tr("按采样率还原"));
+  if (meta.approximate) parts.push(tr("近似统计"));
   if (!meta.additiveOverTime && result.shape !== "breakdown" && result.shape !== "table")
-    parts.push("各时间桶独立计算，不能相加作为总数");
-  if (result.newIssuesLookbackFrom) parts.push("新增 = 首次出现或沉寂 30 天后复发");
+    parts.push(tr("各时间桶独立计算，不能相加作为总数"));
+  if (result.newIssuesLookbackFrom) parts.push(tr("新增 = 首次出现或沉寂 30 天后复发"));
   return parts.join(" · ");
 }
 
@@ -86,7 +88,7 @@ export function adaptCatalogPlot(widget: Widget, result: MetricsResult): PlotDat
       const color = group.other ? OTHER_COLOR : categoryColor(index);
       return {
         key: group.other ? OTHER_KEY : groupKey(index),
-        label: group.other ? "其他" : groupLabel(result.dimension, group.value),
+        label: group.other ? tr("其他") : groupLabel(result.dimension, group.value),
         unit: catalogUnit(meta),
         color,
         ink: color,
@@ -108,7 +110,7 @@ export function adaptCatalogPlot(widget: Widget, result: MetricsResult): PlotDat
       rangeMs,
       stacked,
       empty: !groups.length || rows.every((row) => series.every((s) => row[s.key] === null)),
-      note: `${samplesNote(result)}${result.limitReached ? ` · 仅展示 Top ${result.topN ?? groups.length}${meta.additive ? "，其余合并为「其他」" : ""}` : ""}`,
+      note: `${samplesNote(result)}${result.limitReached ? tr(" · 仅展示 Top {0}{1}", result.topN ?? groups.length, meta.additive ? tr("，其余合并为「其他」") : "") : ""}`,
     };
   }
 
@@ -120,7 +122,7 @@ export function adaptCatalogPlot(widget: Widget, result: MetricsResult): PlotDat
     }));
     const other = result.other?.[meta.id];
     // "Other" makes the shares add up to the whole.
-    if (other) rows.push({ label: "其他", [metricKey(0)]: scaled(meta, other.value) });
+    if (other) rows.push({ label: tr("其他"), [metricKey(0)]: scaled(meta, other.value) });
     const color = seriesColor(0, meta.semantic);
     return {
       kind: "categories",
@@ -128,7 +130,12 @@ export function adaptCatalogPlot(widget: Widget, result: MetricsResult): PlotDat
       series: [
         { key: metricKey(0), label: meta.label, unit: catalogUnit(meta), color, ink: color },
       ],
-      note: `${samplesNote(result)} · 已返回 ${result.rows?.length ?? 0} 个分组${result.limitReached ? `（上限 ${result.topN}）` : ""}`,
+      note: tr(
+        "{0} · 已返回 {1} 个分组{2}",
+        samplesNote(result),
+        result.rows?.length ?? 0,
+        result.limitReached ? tr("（上限 {0}）", result.topN) : "",
+      ),
       empty: rows.length === 0,
       distribution: {
         dimension: result.dimension ?? "",
@@ -156,7 +163,7 @@ export function adaptCatalogPlot(widget: Widget, result: MetricsResult): PlotDat
   const comparison: SeriesDefinition[] = previous.length
     ? result.metrics.map((meta, index) => ({
         key: previousKey(metricKey(index)),
-        label: result.metrics.length > 1 ? `${meta.label}（上一周期）` : "上一周期",
+        label: result.metrics.length > 1 ? tr("{0}（上一周期）", meta.label) : tr("上一周期"),
         unit: catalogUnit(meta),
         color: "var(--ds-chart-comparison)",
         ink: "var(--ds-chart-comparison)",

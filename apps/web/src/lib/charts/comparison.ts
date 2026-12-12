@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 /** Direction a metric is better in. Neutral metrics are never toned good or bad. */
 export type MetricDirection = "up" | "down" | "neutral";
 
@@ -24,7 +25,7 @@ export function periodChange(
 }
 
 export function formatChange(change: number | null, ratio: boolean): string {
-  if (change === null || !Number.isFinite(change)) return "无对比";
+  if (change === null || !Number.isFinite(change)) return tr("无对比");
   const precision = ratio ? 2 : 1;
   const rounded = Number(change.toFixed(precision));
   return `${rounded > 0 ? "+" : ""}${rounded.toFixed(precision)}${ratio ? "pp" : "%"}`;

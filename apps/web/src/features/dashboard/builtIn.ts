@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/dashboard";
 import { libraryEntry } from "./library";
 import type { DashboardSummary } from "@/lib/api/dashboards";
 import { ecommerceWidgets } from "./ecommerce";
@@ -12,11 +13,11 @@ import {
 // layouts until they change one; saving a change creates a personal dashboard and leaves
 // the built-in copy untouched, for this person and everyone else.
 export const BUILT_IN_DASHBOARD_ID = "default";
-export const BUILT_IN_DASHBOARD_NAME = "默认仪表盘";
+export const BUILT_IN_DASHBOARD_NAME = tr("默认仪表盘");
 export const BUILT_IN_ECOMMERCE_DASHBOARD_ID = "ecommerce";
-export const BUILT_IN_ECOMMERCE_DASHBOARD_NAME = "电商经营概览";
+export const BUILT_IN_ECOMMERCE_DASHBOARD_NAME = tr("电商经营概览");
 /** The name a personal dashboard saved from the default starts with. */
-export const PERSONAL_DASHBOARD_NAME = "我的仪表盘";
+export const PERSONAL_DASHBOARD_NAME = tr("我的仪表盘");
 
 export type BuiltInDashboard = {
   id: string;
@@ -51,9 +52,9 @@ export function defaultDashboard(): { schemaVersion: 1; widgets: Widget[] } {
     schemaVersion: 1,
     widgets: [
       // Row 1 (4 × compact): RUM four pillars, unified area-right sparkline style
-      stat("sessions", "traffic.sessions", "会话数", "area-right"),
-      stat("error-rate", "traffic.errorRate", "错误率", "area-right"),
-      stat("api-failure-rate", "traffic.apiFailureRate", "API 失败率", "area-right"),
+      stat("sessions", "traffic.sessions", tr("会话数"), "area-right"),
+      stat("error-rate", "traffic.errorRate", tr("错误率"), "area-right"),
+      stat("api-failure-rate", "traffic.apiFailureRate", tr("API 失败率"), "area-right"),
       stat("lcp", "vitals.lcpP75", "LCP P75", "area-right"),
 
       // Row 2 (2 × half): traffic area+line paired with stacked device bars
@@ -62,7 +63,7 @@ export function defaultDashboard(): { schemaVersion: 1; widgets: Widget[] } {
         createCatalogWidget(
           "timeseries",
           { metrics: ["traffic.pageViews", "traffic.uniqueUsers"] },
-          { title: "访问量", view: "area" },
+          { title: tr("访问量"), view: "area" },
         ),
       ),
       entry("devices", "device-traffic"),
@@ -73,7 +74,7 @@ export function defaultDashboard(): { schemaVersion: 1; widgets: Widget[] } {
         createCatalogWidget(
           "breakdown",
           { metrics: ["traffic.pageViews"], dimension: "browser" },
-          { title: "浏览器分布", view: "donut", size: "third" },
+          { title: tr("浏览器分布"), view: "donut", size: "third" },
         ),
       ),
       fixed(
@@ -81,7 +82,7 @@ export function defaultDashboard(): { schemaVersion: 1; widgets: Widget[] } {
         createCatalogWidget(
           "breakdown",
           { metrics: ["traffic.pageViews"], dimension: "country" },
-          { title: "各国 PV", view: "bar", size: "third" },
+          { title: tr("各国 PV"), view: "bar", size: "third" },
         ),
       ),
       fixed(
@@ -89,7 +90,7 @@ export function defaultDashboard(): { schemaVersion: 1; widgets: Widget[] } {
         createCatalogWidget(
           "timeseries",
           { metrics: ["traffic.errors"] },
-          { title: "错误数", view: "bar", size: "third" },
+          { title: tr("错误数"), view: "bar", size: "third" },
         ),
       ),
 
@@ -105,7 +106,7 @@ export function defaultDashboard(): { schemaVersion: 1; widgets: Widget[] } {
         createCatalogWidget(
           "timeseries",
           { metrics: ["vitals.lcpP75"], compare: "previous" },
-          { title: "LCP 趋势", view: "line" },
+          { title: tr("LCP 趋势"), view: "line" },
         ),
       ),
       entry("api-outcomes", "api-outcomes"),
@@ -129,7 +130,7 @@ export function defaultDashboard(): { schemaVersion: 1; widgets: Widget[] } {
             ],
             dimension: "country",
           },
-          { title: "各国概况", size: "full" },
+          { title: tr("各国概况"), size: "full" },
         ),
       ),
 
@@ -140,7 +141,7 @@ export function defaultDashboard(): { schemaVersion: 1; widgets: Widget[] } {
         createCatalogWidget(
           "breakdown",
           { metrics: ["issues.events"], dimension: "release" },
-          { title: "各版本错误事件", view: "table" },
+          { title: tr("各版本错误事件"), view: "table" },
         ),
       ),
     ],
@@ -163,15 +164,15 @@ export const builtInDashboards: BuiltInDashboard[] = [
   {
     id: BUILT_IN_DASHBOARD_ID,
     name: BUILT_IN_DASHBOARD_NAME,
-    description: "内置默认仪表盘，修改后另存为你的专属仪表盘",
+    description: tr("内置默认仪表盘，修改后另存为你的专属仪表盘"),
     saveAsBaseName: PERSONAL_DASHBOARD_NAME,
     build: defaultDashboard,
   },
   {
     id: BUILT_IN_ECOMMERCE_DASHBOARD_ID,
     name: BUILT_IN_ECOMMERCE_DASHBOARD_NAME,
-    description: "内置电商经营概览，修改后另存为你的专属仪表盘",
-    saveAsBaseName: `我的${BUILT_IN_ECOMMERCE_DASHBOARD_NAME}`,
+    description: tr("内置电商经营概览，修改后另存为你的专属仪表盘"),
+    saveAsBaseName: tr("我的{0}", BUILT_IN_ECOMMERCE_DASHBOARD_NAME),
     build: builtInEcommerceDashboard,
   },
 ];

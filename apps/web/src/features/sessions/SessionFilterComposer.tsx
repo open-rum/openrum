@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/sessions";
 import {
   BracesIcon,
   CircleUserRoundIcon,
@@ -43,22 +44,22 @@ export function SessionFilterComposer({
   });
   return (
     <SearchQueryInput
-      ariaLabel="搜索会话"
-      placeholder="搜索会话、用户、页面，或输入条件，例如 route:/checkout AND errors:>0"
+      ariaLabel={tr("搜索会话")}
+      placeholder={tr("搜索会话、用户、页面，或输入条件，例如 route:/checkout AND errors:>0")}
       value={filters.q ?? ""}
       onSubmit={(q) => onChange({ q, page: 1 })}
       fields={sessionFields(facets, sessions)}
       attributes
       suggest={suggest}
       recentKey="sessions"
-      freeTextLabel="会话、用户、页面、错误"
+      freeTextLabel={tr("会话、用户、页面、错误")}
       error={error}
       shortcuts={[
-        { label: "有错误", term: "errors:>0" },
-        { label: "API 失败", term: "api_failures:>0" },
-        { label: "慢请求 ≥ 1s", term: "slowest_api:>=1s" },
-        { label: "体验较差", term: "poor_vitals:>0" },
-        { label: "移动端", term: "device:mobile" },
+        { label: tr("有错误"), term: "errors:>0" },
+        { label: tr("API 失败"), term: "api_failures:>0" },
+        { label: tr("慢请求 ≥ 1s"), term: "slowest_api:>=1s" },
+        { label: tr("体验较差"), term: "poor_vitals:>0" },
+        { label: tr("移动端"), term: "device:mobile" },
       ]}
     />
   );
@@ -78,14 +79,14 @@ function sessionFields(
         value: option.value,
         label: option.value,
         count: option.sessions,
-        countLabel: "个会话",
+        countLabel: tr("个会话"),
       }));
   return [
     {
       key: "route",
       type: "text",
-      label: "页面与旅程",
-      hint: "会话经过的 Route 或页面 URL",
+      label: tr("页面与旅程"),
+      hint: tr("会话经过的 Route 或页面 URL"),
       aliases: ["page"],
       icon: RouteIcon,
       options: [...routes].map((value) => ({ value: value!, label: value! })),
@@ -93,62 +94,62 @@ function sessionFields(
     {
       key: "user.id",
       type: "text",
-      label: "用户 ID",
-      hint: "SDK 设置的 user.id",
-      aliases: ["userId", "user", "用户"],
+      label: tr("用户 ID"),
+      hint: tr("SDK 设置的 user.id"),
+      aliases: ["userId", "user", tr("用户")],
       icon: CircleUserRoundIcon,
     },
     {
       key: "anonymous_user_id",
       type: "text",
-      label: "匿名访客 ID",
-      hint: "SDK 生成的匿名访客标识",
-      aliases: ["visitor", "访客"],
+      label: tr("匿名访客 ID"),
+      hint: tr("SDK 生成的匿名访客标识"),
+      aliases: ["visitor", tr("访客")],
       icon: CircleUserRoundIcon,
     },
     {
       key: "session_id",
       type: "uuid",
       label: "Session ID",
-      hint: "完整的会话 ID",
+      hint: tr("完整的会话 ID"),
       icon: HashIcon,
     },
     {
       key: "event",
       type: "text",
-      label: "自定义事件",
-      hint: "会话中上报过的自定义事件名称",
-      aliases: ["custom", "事件名"],
+      label: tr("自定义事件"),
+      hint: tr("会话中上报过的自定义事件名称"),
+      aliases: ["custom", tr("事件名")],
       icon: MousePointerClickIcon,
     },
     {
       key: "error",
       type: "text",
-      label: "错误消息",
-      hint: "会话中出现过的错误消息",
+      label: tr("错误消息"),
+      hint: tr("会话中出现过的错误消息"),
       icon: TriangleAlertIcon,
     },
     {
       key: "release",
       type: "text",
-      label: "版本",
-      hint: "按 Release 定位回归",
+      label: tr("版本"),
+      hint: tr("按 Release 定位回归"),
       icon: PackageIcon,
       options: facetOptions(facets?.releases),
     },
     {
       key: "browser",
       type: "enum",
-      label: "浏览器",
-      hint: "Chrome、Safari、Firefox 等",
+      label: tr("浏览器"),
+      hint: tr("Chrome、Safari、Firefox 等"),
       icon: MonitorSmartphoneIcon,
       options: facetOptions(facets?.browsers),
     },
     {
       key: "device",
       type: "enum",
-      label: "设备类型",
-      hint: "desktop、mobile、tablet",
+      label: tr("设备类型"),
+      hint: tr("desktop、mobile、tablet"),
       aliases: ["deviceType"],
       icon: MonitorSmartphoneIcon,
       options: facetOptions(facets?.deviceTypes),
@@ -156,60 +157,60 @@ function sessionFields(
     {
       key: "country",
       type: "enum",
-      label: "国家 / 地区",
-      hint: "两位国家代码，例如 CN、US",
+      label: tr("国家 / 地区"),
+      hint: tr("两位国家代码，例如 CN、US"),
       icon: Globe2Icon,
       options: facetOptions(facets?.countries),
     },
     {
       key: "duration",
       type: "duration",
-      label: "会话时长",
-      hint: "例如 >2m、<30s",
-      aliases: ["时长"],
+      label: tr("会话时长"),
+      hint: tr("例如 >2m、<30s"),
+      aliases: [tr("时长")],
       icon: Clock3Icon,
     },
     {
       key: "events",
       type: "number",
-      label: "事件数量",
-      hint: "会话内的事件总数",
+      label: tr("事件数量"),
+      hint: tr("会话内的事件总数"),
       icon: BracesIcon,
     },
     {
       key: "errors",
       type: "number",
-      label: "错误数",
-      hint: "会话内的错误事件数",
+      label: tr("错误数"),
+      hint: tr("会话内的错误事件数"),
       icon: TriangleAlertIcon,
     },
     {
       key: "api_failures",
       type: "number",
-      label: "API 失败数",
-      hint: "失败或状态码 ≥ 400 的请求数",
+      label: tr("API 失败数"),
+      hint: tr("失败或状态码 ≥ 400 的请求数"),
       icon: TriangleAlertIcon,
     },
     {
       key: "slowest_api",
       type: "duration",
-      label: "最慢请求",
-      hint: "会话内最慢一次 API 请求的耗时",
+      label: tr("最慢请求"),
+      hint: tr("会话内最慢一次 API 请求的耗时"),
       icon: Clock3Icon,
     },
     {
       key: "poor_vitals",
       type: "number",
-      label: "体验较差次数",
-      hint: "评级为 poor 的 Web Vitals 次数",
+      label: tr("体验较差次数"),
+      hint: tr("评级为 poor 的 Web Vitals 次数"),
       icon: TriangleAlertIcon,
     },
     {
       key: "attributes.",
       type: "text",
-      label: "自定义属性",
-      hint: "写成 attributes.名称:值",
-      aliases: ["property", "属性"],
+      label: tr("自定义属性"),
+      hint: tr("写成 attributes.名称:值"),
+      aliases: ["property", tr("属性")],
       icon: TagIcon,
     },
   ];

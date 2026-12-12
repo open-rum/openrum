@@ -1,3 +1,4 @@
+import { tr, formatLocale } from "@/i18n";
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import {
@@ -46,8 +47,8 @@ export function InsightsPage() {
       <ConsolePage width="wide">
         <EmptyState
           icon={LightbulbIcon}
-          title="尚未接入项目"
-          description="接入行为、错误、性能与 API 数据后即可生成可验证洞察。"
+          title={tr("尚未接入项目")}
+          description={tr("接入行为、错误、性能与 API 数据后即可生成可验证洞察。")}
         />
       </ConsolePage>
     );
@@ -91,32 +92,32 @@ function ProjectInsights({ project }: { project: Project }) {
   return (
     <ConsolePage width="wide">
       <ConsolePageHeader
-        title="洞察"
-        description="基于明确指标列出值得关注的变化，并可跳转到对应时间与分群的原始数据。"
+        title={tr("洞察")}
+        description={tr("基于明确指标列出值得关注的变化，并可跳转到对应时间与分群的原始数据。")}
       />
       <ConsolePageContent className="grid gap-6">
         <div className="insights-summary">
           <div>
-            <span>分析范围</span>
-            <strong>过去 24 小时</strong>
+            <span>{tr("分析范围")}</span>
+            <strong>{tr("过去 24 小时")}</strong>
           </div>
           <div>
-            <span>生成方式</span>
-            <strong>确定性规则</strong>
+            <span>{tr("生成方式")}</span>
+            <strong>{tr("确定性规则")}</strong>
           </div>
-          <p>这里没有黑盒评分；每条结论都展示样本、阈值或周期变化。</p>
+          <p>{tr("这里没有黑盒评分；每条结论都展示样本、阈值或周期变化。")}</p>
         </div>
         {loading ? <InsightsSkeleton compact /> : null}
         {!loading && all.every((item) => item.error) ? (
           <AsyncError
             error={overview.error}
-            title="洞察暂不可用"
-            remediation="基础数据仍可从分析、错误、性能与 API 页面分别查看。"
+            title={tr("洞察暂不可用")}
+            remediation={tr("基础数据仍可从分析、错误、性能与 API 页面分别查看。")}
             onRetry={() => all.forEach((item) => void item.refetch())}
           />
         ) : null}
         {insights.length ? (
-          <section className="insight-grid" aria-label="有证据的产品洞察">
+          <section className="insight-grid" aria-label={tr("有证据的产品洞察")}>
             {insights.map((insight) => {
               const Icon = insight.icon;
               return (
@@ -162,12 +163,20 @@ function buildInsights(input: {
     parameters.set("eventName", topEvent.name);
     result.push({
       id: "behavior",
-      eyebrow: "用户行为",
-      title: `${eventName(topEvent.kind, topEvent.name)} 是当前最常见事件`,
-      evidence: `${topEvent.metric.events.toLocaleString()} 次 · ${topEvent.metric.uniqueUsers.toLocaleString()} 位用户`,
-      explanation: `占全部 ${input.behavior.totals.events.toLocaleString()} 个行为事件的 ${percent(topEvent.metric.events, input.behavior.totals.events)}，基于受治理事件目录。`,
+      eyebrow: tr("用户行为"),
+      title: tr("{0} 是当前最常见事件", eventName(topEvent.kind, topEvent.name)),
+      evidence: tr(
+        "{0} 次 · {1} 位用户",
+        topEvent.metric.events.toLocaleString(formatLocale),
+        topEvent.metric.uniqueUsers.toLocaleString(formatLocale),
+      ),
+      explanation: tr(
+        "占全部 {0} 个行为事件的 {1}，基于受治理事件目录。",
+        input.behavior.totals.events.toLocaleString(formatLocale),
+        percent(topEvent.metric.events, input.behavior.totals.events),
+      ),
       href: `/projects/${input.projectId}/events?${parameters}`,
-      linkLabel: "查看事件样本",
+      linkLabel: tr("查看事件样本"),
       icon: ActivityIcon,
       tone: "neutral",
     });
@@ -177,12 +186,17 @@ function buildInsights(input: {
     const delta = input.overview.comparison.changes.errorRatePoints;
     result.push({
       id: "errors",
-      eyebrow: "错误",
+      eyebrow: tr("错误"),
       title: topIssue.title,
-      evidence: `${topIssue.events.toLocaleString()} 次 · ${topIssue.users.toLocaleString()} 位用户${delta === null ? "" : ` · 较上周期 ${signed(delta * 100)} 个百分点`}`,
-      explanation: "按错误事件数排序的首要 Issue；周期变化来自相同长度的上一时段。",
+      evidence: tr(
+        "{0} 次 · {1} 位用户{2}",
+        topIssue.events.toLocaleString(formatLocale),
+        topIssue.users.toLocaleString(formatLocale),
+        delta === null ? "" : tr(" · 较上周期 {0} 个百分点", signed(delta * 100)),
+      ),
+      explanation: tr("按错误事件数排序的首要 Issue；周期变化来自相同长度的上一时段。"),
       href: `/projects/${input.projectId}/issues/${encodeURIComponent(topIssue.fingerprint)}?${range}`,
-      linkLabel: "查看 Issue 与源码",
+      linkLabel: tr("查看 Issue 与源码"),
       icon: BugIcon,
       tone: delta !== null && delta > 0 ? "critical" : "neutral",
     });
@@ -196,16 +210,20 @@ function buildInsights(input: {
     parameters.set("route", worstRoute.route);
     result.push({
       id: "performance",
-      eyebrow: "性能",
+      eyebrow: tr("性能"),
       title: worstRoute.lcp.sufficient
-        ? `${worstRoute.route || "未知页面"} 的 LCP 最慢`
-        : `${worstRoute.route || "未知页面"} 的 LCP 样本不足`,
-      evidence: `P75 ${Math.round(worstRoute.lcp.p75 ?? 0)} ms · ${worstRoute.lcp.samples.toLocaleString()} 个样本`,
+        ? tr("{0} 的 LCP 最慢", worstRoute.route || tr("未知页面"))
+        : tr("{0} 的 LCP 样本不足", worstRoute.route || tr("未知页面")),
+      evidence: tr(
+        "P75 {0} ms · {1} 个样本",
+        Math.round(worstRoute.lcp.p75 ?? 0),
+        worstRoute.lcp.samples.toLocaleString(formatLocale),
+      ),
       explanation: worstRoute.lcp.sufficient
-        ? "基于真实用户 LCP 样本按页面比较；仅在达到样本阈值时下性能结论。"
-        : `当前仅 ${worstRoute.lcp.samples} 个样本，展示测量值但不据此下性能结论。`,
+        ? tr("基于真实用户 LCP 样本按页面比较；仅在达到样本阈值时下性能结论。")
+        : tr("当前仅 {0} 个样本，展示测量值但不据此下性能结论。", worstRoute.lcp.samples),
       href: `/projects/${input.projectId}/performance?${parameters}`,
-      linkLabel: "查看性能样本",
+      linkLabel: tr("查看性能样本"),
       icon: GaugeIcon,
       tone: worstRoute.lcp.sufficient && (worstRoute.lcp.p75 ?? 0) > 2500 ? "warning" : "neutral",
     });
@@ -223,15 +241,20 @@ function buildInsights(input: {
       eyebrow: "API",
       title:
         failingAPI.failures > 0
-          ? `${failingAPI.method} ${failingAPI.url} 失败最多`
-          : `${failingAPI.method} ${failingAPI.url} 请求量最高`,
-      evidence: `${failingAPI.failures.toLocaleString()} 次失败 / ${failingAPI.requests.toLocaleString()} 次请求 · P95 ${Math.round(failingAPI.p95 ?? 0)} ms`,
+          ? tr("{0} {1} 失败最多", failingAPI.method, failingAPI.url)
+          : tr("{0} {1} 请求量最高", failingAPI.method, failingAPI.url),
+      evidence: tr(
+        "{0} 次失败 / {1} 次请求 · P95 {2} ms",
+        failingAPI.failures.toLocaleString(formatLocale),
+        failingAPI.requests.toLocaleString(formatLocale),
+        Math.round(failingAPI.p95 ?? 0),
+      ),
       explanation:
         failingAPI.failures > 0
-          ? "按失败请求数排序，失败包含网络错误与 5xx；4xx 单独统计。"
-          : "当前范围没有失败样本，因此只展示请求量与延迟，不下异常结论。",
+          ? tr("按失败请求数排序，失败包含网络错误与 5xx；4xx 单独统计。")
+          : tr("当前范围没有失败样本，因此只展示请求量与延迟，不下异常结论。"),
       href: `/projects/${input.projectId}/apis?${parameters}`,
-      linkLabel: "查看请求样本",
+      linkLabel: tr("查看请求样本"),
       icon: ServerIcon,
       tone: failingAPI.failures > 0 ? "warning" : "neutral",
     });
@@ -241,7 +264,7 @@ function buildInsights(input: {
 
 function InsightsSkeleton({ compact = false }: { compact?: boolean }) {
   const content = (
-    <div className={compact ? "insight-grid" : "behavior-page"} aria-label="正在生成洞察">
+    <div className={compact ? "insight-grid" : "behavior-page"} aria-label={tr("正在生成洞察")}>
       <Skeleton className="h-52" />
       <Skeleton className="h-52" />
       <Skeleton className="h-52" />
@@ -257,5 +280,5 @@ function signed(value: number) {
   return `${value > 0 ? "+" : ""}${value.toFixed(2)}`;
 }
 function eventName(kind: string, name: string) {
-  return kind === "page_view" ? "页面访问" : kind === "click" ? "元素点击" : name;
+  return kind === "page_view" ? tr("页面访问") : kind === "click" ? tr("元素点击") : name;
 }

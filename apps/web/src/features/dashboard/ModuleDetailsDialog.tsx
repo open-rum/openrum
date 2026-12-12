@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/dashboard";
 import type { RefObject } from "react";
 import { ChartNoAxesCombinedIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -26,7 +27,7 @@ export function ModuleDetailsDialog({
   sourceRef: RefObject<HTMLDivElement | null>;
 }) {
   const widget = readWidget(record);
-  const title = typeof record.title === "string" ? record.title : "模块";
+  const title = typeof record.title === "string" ? record.title : tr("模块");
 
   return (
     <DialogContent
@@ -43,14 +44,17 @@ export function ModuleDetailsDialog({
             <ChartNoAxesCombinedIcon className="size-5" />
           </span>
           <div className="flex min-w-0 flex-col gap-2">
-            <DialogTitle className="text-xl leading-snug">{title} 详情</DialogTitle>
+            <DialogTitle className="text-xl leading-snug">
+              {title}
+              {tr(" 详情")}
+            </DialogTitle>
             <DialogDescription>
-              {widget ? widgetDescription(widget) : "当前筛选范围内的详细数据"}
+              {widget ? widgetDescription(widget) : tr("当前筛选范围内的详细数据")}
             </DialogDescription>
           </div>
         </div>
         <DialogClose asChild>
-          <Button variant="ghost" size="icon" className="shrink-0" aria-label="关闭详情">
+          <Button variant="ghost" size="icon" className="shrink-0" aria-label={tr("关闭详情")}>
             <XIcon />
           </Button>
         </DialogClose>

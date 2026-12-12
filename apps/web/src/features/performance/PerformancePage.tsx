@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/performance";
+import { formatLocale } from "@/i18n";
 import { lazy, Suspense, useMemo, useState, useSyncExternalStore } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
@@ -83,8 +85,8 @@ export function PerformancePage() {
       <ConsolePage width="fluid">
         <AsyncError
           error={error}
-          title="无法加载项目"
-          remediation="检查连接后重试。"
+          title={tr("无法加载项目")}
+          remediation={tr("检查连接后重试。")}
           onRetry={() => void retry()}
         />
       </ConsolePage>
@@ -93,8 +95,8 @@ export function PerformancePage() {
     return (
       <EmptyState
         icon={ActivityIcon}
-        title={projectId ? "项目不可用" : "尚未接入项目"}
-        description="请确认项目权限，或创建项目并接入 SDK。"
+        title={projectId ? tr("项目不可用") : tr("尚未接入项目")}
+        description={tr("请确认项目权限，或创建项目并接入 SDK。")}
       />
     );
   return <ProjectPerformance key={project.id} project={project} />;
@@ -182,15 +184,17 @@ function ProjectPerformance({ project }: { project: Project }) {
             filters.route ? (
               <span className="font-mono break-all">{filters.route}</span>
             ) : (
-              "真实用户性能"
+              tr("真实用户性能")
             )
           }
-          documentTitle={filters.route ? `${filters.route} · 真实用户性能` : "真实用户性能"}
+          documentTitle={
+            filters.route ? tr("{0} · 真实用户性能", filters.route) : tr("真实用户性能")
+          }
           breadcrumbs={
             filters.route
               ? [
                   {
-                    label: "真实用户性能",
+                    label: tr("真实用户性能"),
                     href: appendDevMockParams(
                       `${window.location.pathname}?${serializePerformanceFilters({ ...filters, route: undefined })}`,
                       mock,
@@ -204,10 +208,14 @@ function ProjectPerformance({ project }: { project: Project }) {
           }
           description={
             filters.route && query.data?.summary
-              ? `${query.data.summary.pageViews.toLocaleString()} 次页面浏览 · ${formatRange(filters.from, filters.to)}`
+              ? tr(
+                  "{0} 次页面浏览 · {1}",
+                  query.data.summary.pageViews.toLocaleString(formatLocale),
+                  formatRange(filters.from, filters.to),
+                )
               : filters.route
                 ? undefined
-                : "基于真实访问的 Core Web Vitals 汇总整体评分与各路由性能表现。"
+                : tr("基于真实访问的 Core Web Vitals 汇总整体评分与各路由性能表现。")
           }
           titleAside={
             DevDataQuickEntry && !mockHidden ? (
@@ -220,11 +228,11 @@ function ProjectPerformance({ project }: { project: Project }) {
                     <button
                       type="button"
                       className="btn btn-sm btn-soft btn-warning"
-                      title="本地开发 · 生成性能测试数据"
+                      title={tr("本地开发 · 生成性能测试数据")}
                     >
                       <FlaskConicalIcon className="size-4" aria-hidden="true" />
-                      造性能数据
-                      <span className="badge badge-xs badge-warning">开发</span>
+                      {tr("造性能数据")}
+                      <span className="badge badge-xs badge-warning">{tr("开发")}</span>
                     </button>
                   }
                 />
@@ -250,8 +258,8 @@ function ProjectPerformance({ project }: { project: Project }) {
           {query.error ? (
             <AsyncError
               error={query.error}
-              title="无法加载性能数据"
-              remediation="当前筛选已保留；缩短时间范围后重新加载。"
+              title={tr("无法加载性能数据")}
+              remediation={tr("当前筛选已保留；缩短时间范围后重新加载。")}
               onRetry={() => void query.refetch()}
             />
           ) : null}
@@ -289,20 +297,22 @@ function ProjectPerformance({ project }: { project: Project }) {
             <div className="card card-border bg-base-100">
               <EmptyState
                 icon={ActivityIcon}
-                title="当前范围没有性能样本"
-                description="当前时间与环境下没有可查询的性能样本。请调整范围或检查 Web Vitals 采集；历史原始样本也可能已超过保留期，不能据此判断性能良好。"
+                title={tr("当前范围没有性能样本")}
+                description={tr(
+                  "当前时间与环境下没有可查询的性能样本。请调整范围或检查 Web Vitals 采集；历史原始样本也可能已超过保留期，不能据此判断性能良好。",
+                )}
                 action={
                   <div className="flex flex-wrap justify-center gap-2">
                     {filters.route ? (
                       <button className="btn btn-sm" onClick={() => update({ route: undefined })}>
-                        查看全部路由
+                        {tr("查看全部路由")}
                       </button>
                     ) : null}
                     <a
                       className="btn btn-sm btn-outline"
                       href={`/projects/${encodeURIComponent(project.id)}/onboarding`}
                     >
-                      检查性能采集
+                      {tr("检查性能采集")}
                     </a>
                   </div>
                 }
@@ -412,25 +422,34 @@ function RoutesTable({
 
   const sortSummary =
     activeSort.key === "pv"
-      ? `按 PV ${activeSort.dir === "desc" ? "从高到低" : "从低到高"}`
-      : `按 ${activeSort.key} ${percentile.toUpperCase()} ${activeSort.dir === "desc" ? "从慢到快" : "从快到慢"}`;
+      ? tr("按 PV {0}", activeSort.dir === "desc" ? tr("从高到低") : tr("从低到高"))
+      : tr(
+          "按 {0} {1} {2}",
+          activeSort.key,
+          percentile.toUpperCase(),
+          activeSort.dir === "desc" ? tr("从慢到快") : tr("从快到慢"),
+        );
 
   const ratingOptions: { value: RouteRatingFilter; label: string; count: number }[] = [
-    { value: "all", label: "全部", count: counts.all },
-    { value: "poor", label: "较差", count: counts.poor },
-    { value: "needs-improvement", label: "待优化", count: counts["needs-improvement"] },
+    { value: "all", label: tr("全部"), count: counts.all },
+    { value: "poor", label: tr("较差"), count: counts.poor },
+    { value: "needs-improvement", label: tr("待优化"), count: counts["needs-improvement"] },
   ];
 
   const hasActiveFilter = Boolean(normalizedQuery) || ratingFilter !== "all";
 
   return (
-    <section className="performance-routes card card-border bg-base-100" aria-label="路由性能列表">
+    <section
+      className="performance-routes card card-border bg-base-100"
+      aria-label={tr("路由性能列表")}
+    >
       <div className="card-body gap-3 border-b border-base-300 pb-4">
         <div className="performance-routes-title flex-wrap">
           <div>
-            <h2 className="card-title">路由性能</h2>
+            <h2 className="card-title">{tr("路由性能")}</h2>
             <p className="mt-0.5 text-xs text-base-content/70">
-              {sortSummary} · 最多 100 条 · 点击路由行查看趋势与慢样本
+              {sortSummary}
+              {tr(" · 最多 100 条 · 点击路由行查看趋势与慢样本")}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -440,12 +459,12 @@ function RoutesTable({
                 type="search"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="筛选路由路径…"
-                aria-label="筛选路由"
+                placeholder={tr("筛选路由路径…")}
+                aria-label={tr("筛选路由")}
                 className="min-w-0 grow"
               />
             </label>
-            <div className="join" role="group" aria-label="按评级筛选路由">
+            <div className="join" role="group" aria-label={tr("按评级筛选路由")}>
               {ratingOptions.map((option) => (
                 <button
                   key={option.value}
@@ -468,7 +487,7 @@ function RoutesTable({
               value={filters.metric}
               onValueChange={(value) => handleMetricSelect(value as PerformanceMetricName)}
             >
-              <SelectTrigger aria-label="路由排序指标">
+              <SelectTrigger aria-label={tr("路由排序指标")}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -488,8 +507,11 @@ function RoutesTable({
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>路由</TableHead>
-              <TableHead>{filters.metric} P75 判定</TableHead>
+              <TableHead>{tr("路由")}</TableHead>
+              <TableHead>
+                {filters.metric}
+                {tr(" P75 判定")}
+              </TableHead>
               <SortableTableHead
                 label="PV"
                 active={activeSort.key === "pv"}
@@ -536,11 +558,11 @@ function RoutesTable({
                     <span
                       className={`badge badge-sm badge-soft ${selected?.sufficient ? ratingBadge[rating] : "badge-ghost"}`}
                     >
-                      {selected?.sufficient ? ratingLabel(rating) : "样本不足"}
+                      {selected?.sufficient ? ratingLabel(rating) : tr("样本不足")}
                     </span>
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {route.pageViews.toLocaleString()}
+                    {route.pageViews.toLocaleString(formatLocale)}
                   </TableCell>
                   {performanceMetricNames.map((name) => {
                     const cellMetric = route[name.toLowerCase() as PerformanceMetricKey];
@@ -575,7 +597,7 @@ function RoutesTable({
         </Table>
       ) : (
         <div className="flex flex-col items-center justify-center gap-2 px-6 py-10 text-center">
-          <p className="text-sm text-base-content/70">没有匹配当前筛选条件的路由</p>
+          <p className="text-sm text-base-content/70">{tr("没有匹配当前筛选条件的路由")}</p>
           {hasActiveFilter ? (
             <button
               type="button"
@@ -585,7 +607,7 @@ function RoutesTable({
                 setRatingFilter("all");
               }}
             >
-              重置筛选
+              {tr("重置筛选")}
             </button>
           ) : null}
         </div>
@@ -656,7 +678,7 @@ function MetricCell({
     >
       <strong
         className={cn("inline-flex items-center justify-end gap-1.5", tone)}
-        title={poorIndicator ? `${name} P75 较差` : undefined}
+        title={poorIndicator ? tr("{0} P75 较差", name) : undefined}
       >
         {poorIndicator ? (
           <span
@@ -667,7 +689,10 @@ function MetricCell({
         ) : null}
         {formatPerformanceMetric(metric?.[percentile] ?? null, name)}
       </strong>
-      <small className="block text-base-content/70">{metric?.samples ?? 0} 样本</small>
+      <small className="block text-base-content/70">
+        {metric?.samples ?? 0}
+        {tr(" 样本")}
+      </small>
     </TableCell>
   );
 }
@@ -676,7 +701,7 @@ function PerformanceSkeleton({ compact = false }: { compact?: boolean }) {
   const content = (
     <div
       className={compact ? "grid gap-6" : "performance-page grid gap-6"}
-      aria-label="正在加载性能数据"
+      aria-label={tr("正在加载性能数据")}
     >
       <div className="performance-summary">
         <div className="performance-overview-top">
@@ -772,7 +797,7 @@ function subscribeLocation(callback: () => void) {
 
 function formatRange(from: Date, to: Date) {
   const format = (value: Date) =>
-    value.toLocaleString("zh-CN", {
+    value.toLocaleString(formatLocale, {
       month: "2-digit",
       day: "2-digit",
       hour: "2-digit",

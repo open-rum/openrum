@@ -153,7 +153,7 @@ describe("Instance authentication settings", () => {
   it.each([
     {
       kind: "feishu",
-      choice: "飞书 / Lark",
+      choice: "飞书",
       secretLabel: "App Secret",
       fields: { "App ID": "cli_test" },
       settings: { region: "lark", clientId: "cli_test" },

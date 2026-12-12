@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/settings";
 import {
   Select,
   SelectTrigger,
@@ -23,7 +24,7 @@ export function UsageFilters({
         value={range.eventType ?? "all"}
         onValueChange={(eventType) => onChange({ eventType })}
       >
-        <SelectTrigger aria-label="事件类型" className="min-w-36">
+        <SelectTrigger aria-label={tr("事件类型")} className="min-w-36">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -37,7 +38,7 @@ export function UsageFilters({
       <ToggleGroup
         type="single"
         variant="selection"
-        aria-label="用量时间范围"
+        aria-label={tr("用量时间范围")}
         className="flex-wrap"
         value={String(duration)}
         onValueChange={(value) => {
@@ -48,7 +49,7 @@ export function UsageFilters({
       >
         {[1, 7, 30, 90].map((days) => (
           <ToggleGroupItem key={days} value={String(days)}>
-            {days === 1 ? "最近 24 小时" : `最近 ${days} 天`}
+            {days === 1 ? tr("最近 24 小时") : tr("最近 {0} 天", days)}
           </ToggleGroupItem>
         ))}
       </ToggleGroup>

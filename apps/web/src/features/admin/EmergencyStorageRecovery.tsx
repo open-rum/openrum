@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/admin";
+import { formatLocale } from "@/i18n";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import {
@@ -57,7 +59,9 @@ import {
   useReauthenticationCredentials,
 } from "./useReauthenticationCredentials";
 
-const confirmationText = "清理旧数据";
+// The API requires this exact wire value in every language.
+const cleanupConfirmation = "清理旧数据";
+const confirmationText = tr(cleanupConfirmation);
 
 export function EmergencyStorageRecovery() {
   const queryClient = useQueryClient();
@@ -112,17 +116,17 @@ export function EmergencyStorageRecovery() {
   return (
     <Card id="emergency-storage-recovery">
       <CardHeader>
-        <CardTitle>紧急存储恢复</CardTitle>
+        <CardTitle>{tr("紧急存储恢复")}</CardTitle>
         <CardDescription>
-          空间不足时，OpenRUM 会推荐可安全删除的完整旧月份；释放到安全线后自动恢复数据接入。
+          {tr("空间不足时，OpenRUM 会推荐可安全删除的完整旧月份；释放到安全线后自动恢复数据接入。")}
         </CardDescription>
         <CardAction>
           {pressureActive ? (
             <Badge variant={pressure.data?.mode === "blocked" ? "destructive" : "warning"}>
-              {pressure.data?.mode === "blocked" ? "接入已暂停" : "空间不足"}
+              {pressure.data?.mode === "blocked" ? tr("接入已暂停") : tr("空间不足")}
             </Badge>
           ) : (
-            <Badge variant="success">当前安全</Badge>
+            <Badge variant="success">{tr("当前安全")}</Badge>
           )}
         </CardAction>
       </CardHeader>
@@ -131,18 +135,22 @@ export function EmergencyStorageRecovery() {
           <div className="card flex-col gap-3 bg-base-200 p-4">
             <div className="flex items-center justify-between gap-4">
               <div>
-                <p className="font-medium">正在清理旧数据</p>
+                <p className="font-medium">{tr("正在清理旧数据")}</p>
                 <p className="text-sm text-muted-foreground">
-                  已完成 {job.completedSteps}/{job.totalSteps} 个数据分区，完成后会重新检测空间。
+                  {tr("已完成 ")}
+                  {job.completedSteps}/{job.totalSteps}
+                  {tr(" 个数据分区，完成后会重新检测空间。")}
                 </p>
               </div>
               <Badge variant={job.status === "retry" ? "warning" : "sky"}>
-                {job.status === "retry" ? "正在重试" : "处理中"}
+                {job.status === "retry" ? tr("正在重试") : tr("处理中")}
               </Badge>
             </div>
-            <Progress value={progress} aria-label={`紧急清理进度 ${progress}%`} />
+            <Progress value={progress} aria-label={tr("紧急清理进度 {0}%", progress)} />
             <div className="flex justify-between gap-4 text-xs text-muted-foreground">
-              <span>预计释放 {formatBytes(job.estimatedReleaseBytes)}</span>
+              <span>
+                {tr("预计释放")} {formatBytes(job.estimatedReleaseBytes)}
+              </span>
               <span>{progress}%</span>
             </div>
             {job.lastError ? <p className="text-sm text-destructive">{job.lastError}</p> : null}
@@ -152,13 +160,15 @@ export function EmergencyStorageRecovery() {
         {!jobActive && job?.status === "completed" ? (
           <Alert>
             <CheckCircle2Icon aria-hidden="true" />
-            <AlertTitle>最近一次旧数据清理已完成</AlertTitle>
+            <AlertTitle>{tr("最近一次旧数据清理已完成")}</AlertTitle>
             <AlertDescription>
-              已处理 {job.totalSteps} 个数据分区，预计释放 {formatBytes(job.estimatedReleaseBytes)}
-              。
+              {tr("已处理 ")}
+              {job.totalSteps}
+              {tr(" 个数据分区，预计释放")} {formatBytes(job.estimatedReleaseBytes)}
+              {tr("。")}
               {pressure.data?.mode === "blocked"
-                ? "系统正在重新检测空间；低于 90% 后会自动恢复接入。"
-                : "数据接入状态正常。"}
+                ? tr("系统正在重新检测空间；低于 90% 后会自动恢复接入。")
+                : tr("数据接入状态正常。")}
             </AlertDescription>
           </Alert>
         ) : null}
@@ -166,9 +176,9 @@ export function EmergencyStorageRecovery() {
         {!jobActive && job?.status === "failed" ? (
           <Alert variant="destructive">
             <TriangleAlertIcon aria-hidden="true" />
-            <AlertTitle>最近一次紧急清理未完成</AlertTitle>
+            <AlertTitle>{tr("最近一次紧急清理未完成")}</AlertTitle>
             <AlertDescription>
-              {job.lastError || "请重新生成方案；如果仍然失败，请先扩容 ClickHouse 磁盘。"}
+              {job.lastError || tr("请重新生成方案；如果仍然失败，请先扩容 ClickHouse 磁盘。")}
             </AlertDescription>
           </Alert>
         ) : null}
@@ -177,11 +187,16 @@ export function EmergencyStorageRecovery() {
           <Alert variant={pressure.data?.mode === "blocked" ? "destructive" : "warning"}>
             <HardDriveIcon aria-hidden="true" />
             <AlertTitle>
-              {pressure.data?.mode === "blocked" ? "需要释放存储空间" : "建议提前清理旧数据"}
+              {pressure.data?.mode === "blocked"
+                ? tr("需要释放存储空间")
+                : tr("建议提前清理旧数据")}
             </AlertTitle>
             <AlertDescription>
-              当前已用 {usedPercent?.toFixed(1) ?? "—"}%。系统只会选择已经结束超过 24
-              小时的完整自然月，不会删除 ClickHouse 文件、近期数据或仍在进行的本月数据。
+              {tr("当前已用 ")}
+              {usedPercent?.toFixed(1) ?? "—"}
+              {tr(
+                "%。系统只会选择已经结束超过 24 小时的完整自然月，不会删除 ClickHouse 文件、近期数据或仍在进行的本月数据。",
+              )}
             </AlertDescription>
           </Alert>
         ) : null}
@@ -190,11 +205,14 @@ export function EmergencyStorageRecovery() {
           <div className="card flex-row items-start gap-3 bg-base-200 p-4">
             <ShieldCheckIcon aria-hidden="true" />
             <div>
-              <p className="font-medium">当前不需要紧急清理</p>
+              <p className="font-medium">{tr("当前不需要紧急清理")}</p>
               <p className="text-sm text-muted-foreground">
                 {usedPercent == null
-                  ? "暂时无法读取容量；系统不会在容量未知时执行删除。"
-                  : `ClickHouse 已用 ${usedPercent.toFixed(1)}%，达到 85% 后这里会提供清理方案。`}
+                  ? tr("暂时无法读取容量；系统不会在容量未知时执行删除。")
+                  : tr(
+                      "ClickHouse 已用 {0}%，达到 85% 后这里会提供清理方案。",
+                      usedPercent.toFixed(1),
+                    )}
               </p>
             </div>
           </div>
@@ -203,14 +221,14 @@ export function EmergencyStorageRecovery() {
         {previewMutation.error ? (
           <Alert variant="destructive">
             <TriangleAlertIcon aria-hidden="true" />
-            <AlertTitle>暂时无法生成安全清理方案</AlertTitle>
+            <AlertTitle>{tr("暂时无法生成安全清理方案")}</AlertTitle>
             <AlertDescription>{previewMutation.error.message}</AlertDescription>
           </Alert>
         ) : null}
       </CardContent>
       <CardFooter className="justify-between gap-4">
         <p className="text-xs text-muted-foreground">
-          删除不可恢复；普通的保留期修改仍在下方单独管理。
+          {tr("删除不可恢复；普通的保留期修改仍在下方单独管理。")}
         </p>
         {pressureActive && !jobActive ? (
           <Button
@@ -223,7 +241,7 @@ export function EmergencyStorageRecovery() {
             ) : (
               <DatabaseZapIcon data-icon="inline-start" />
             )}
-            {previewMutation.isPending ? "正在计算…" : "生成推荐清理方案"}
+            {previewMutation.isPending ? tr("正在计算…") : tr("生成推荐清理方案")}
           </Button>
         ) : null}
       </CardFooter>
@@ -244,21 +262,21 @@ export function EmergencyStorageRecovery() {
             <AlertDialogMedia>
               <TriangleAlertIcon aria-hidden="true" />
             </AlertDialogMedia>
-            <AlertDialogTitle>确认清理旧数据</AlertDialogTitle>
+            <AlertDialogTitle>{tr("确认清理旧数据")}</AlertDialogTitle>
             <AlertDialogDescription>
-              这是不可恢复的操作。系统会逐个删除下列完整月份，并持续显示进度。
+              {tr("这是不可恢复的操作。系统会逐个删除下列完整月份，并持续显示进度。")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           {preview ? (
             <div className="flex flex-col gap-4">
               <div className="grid gap-3 sm:grid-cols-3">
                 <Metric
-                  label="当前使用率"
+                  label={tr("当前使用率")}
                   value={formatPercent(preview.usedBytes, preview.capacityBytes)}
                 />
-                <Metric label="预计释放" value={formatBytes(preview.estimatedReleaseBytes)} />
+                <Metric label={tr("预计释放")} value={formatBytes(preview.estimatedReleaseBytes)} />
                 <Metric
-                  label="清理后预计"
+                  label={tr("清理后预计")}
                   value={formatPercent(preview.projectedUsedBytes, preview.capacityBytes)}
                   emphasized
                 />
@@ -267,9 +285,9 @@ export function EmergencyStorageRecovery() {
               {!preview.canReachTarget ? (
                 <Alert variant="warning">
                   <TriangleAlertIcon aria-hidden="true" />
-                  <AlertTitle>这些旧数据不足以降到 85%</AlertTitle>
+                  <AlertTitle>{tr("这些旧数据不足以降到 85%")}</AlertTitle>
                   <AlertDescription>
-                    清理仍会释放空间，但完成后可能继续暂停接入；请同时准备扩容磁盘。
+                    {tr("清理仍会释放空间，但完成后可能继续暂停接入；请同时准备扩容磁盘。")}
                   </AlertDescription>
                 </Alert>
               ) : null}
@@ -279,9 +297,9 @@ export function EmergencyStorageRecovery() {
                   <TableHeader>
                     <TableRow>
                       <TableHead>Project</TableHead>
-                      <TableHead>月份</TableHead>
-                      <TableHead className="text-right">数据量</TableHead>
-                      <TableHead className="text-right">预计释放</TableHead>
+                      <TableHead>{tr("月份")}</TableHead>
+                      <TableHead className="text-right">{tr("数据量")}</TableHead>
+                      <TableHead className="text-right">{tr("预计释放")}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -290,7 +308,7 @@ export function EmergencyStorageRecovery() {
                         <TableCell className="font-medium">{group.projectName}</TableCell>
                         <TableCell>{formatMonth(group.month)}</TableCell>
                         <TableCell className="text-right tabular-nums">
-                          {group.affectedRows.toLocaleString("zh-CN")}
+                          {group.affectedRows.toLocaleString(formatLocale)}
                         </TableCell>
                         <TableCell className="text-right tabular-nums">
                           {formatBytes(group.estimatedBytes)}
@@ -305,7 +323,9 @@ export function EmergencyStorageRecovery() {
                 <FieldGroup>
                   <Field data-invalid={Boolean(createMutation.error)}>
                     <FieldLabel htmlFor="emergency-cleanup-confirmation">
-                      输入“{confirmationText}”确认
+                      {tr("输入“")}
+                      {confirmationText}
+                      {tr("”确认")}
                     </FieldLabel>
                     <Input
                       id="emergency-cleanup-confirmation"
@@ -319,15 +339,15 @@ export function EmergencyStorageRecovery() {
                     fields={verification.fields}
                     invalid={Boolean(createMutation.error)}
                     disabled={createMutation.isPending}
-                    description="请重新验证 Instance Owner 身份。"
+                    description={tr("请重新验证 Instance Owner 身份。")}
                   />
                 </FieldGroup>
               ) : (
                 <Alert>
                   <ShieldCheckIcon aria-hidden="true" />
-                  <AlertTitle>需要 Instance Owner 确认</AlertTitle>
+                  <AlertTitle>{tr("需要 Instance Owner 确认")}</AlertTitle>
                   <AlertDescription>
-                    你可以查看方案，但不能执行不可恢复的数据删除。
+                    {tr("你可以查看方案，但不能执行不可恢复的数据删除。")}
                   </AlertDescription>
                 </Alert>
               )}
@@ -340,7 +360,7 @@ export function EmergencyStorageRecovery() {
             </div>
           ) : null}
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={createMutation.isPending}>取消</AlertDialogCancel>
+            <AlertDialogCancel disabled={createMutation.isPending}>{tr("取消")}</AlertDialogCancel>
             {owner ? (
               <AlertDialogAction
                 variant="destructive"
@@ -351,10 +371,11 @@ export function EmergencyStorageRecovery() {
                 }
                 onClick={(event) => {
                   event.preventDefault();
-                  if (!preview || !verification.credentials) return;
+                  if (!preview || !verification.credentials || confirmation !== confirmationText)
+                    return;
                   createMutation.mutate({
                     previewToken: preview.previewToken,
-                    confirmation,
+                    confirmation: cleanupConfirmation,
                     ...verification.credentials,
                   });
                 }}
@@ -362,7 +383,7 @@ export function EmergencyStorageRecovery() {
                 {createMutation.isPending ? (
                   <LoaderCircleIcon data-icon="inline-start" className="animate-spin" />
                 ) : null}
-                {createMutation.isPending ? "正在创建任务…" : "确认并开始清理"}
+                {createMutation.isPending ? tr("正在创建任务…") : tr("确认并开始清理")}
               </AlertDialogAction>
             ) : null}
           </AlertDialogFooter>
@@ -413,5 +434,5 @@ function formatBytes(bytes: number) {
 
 function formatMonth(month: number) {
   const value = String(month);
-  return `${value.slice(0, 4)} 年 ${Number(value.slice(4))} 月`;
+  return tr("{0} 年 {1} 月", value.slice(0, 4), Number(value.slice(4)));
 }

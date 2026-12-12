@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/settings";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
@@ -35,12 +36,12 @@ export function ProjectFiltersRoute() {
   return (
     <ProjectDataSettingsShell projectId={projectId} section="filters">
       {filters.isLoading ? (
-        <AsyncLoading label="正在加载过滤设置…" />
+        <AsyncLoading label={tr("正在加载过滤设置…")} />
       ) : filters.error ? (
         <AsyncError
           error={filters.error}
-          title="无法加载过滤设置"
-          remediation="项目可能已被删除，或你已不在该组织中。"
+          title={tr("无法加载过滤设置")}
+          remediation={tr("项目可能已被删除，或你已不在该组织中。")}
           onRetry={() => void filters.refetch()}
         />
       ) : filters.data ? (
@@ -107,16 +108,22 @@ function FiltersForm({
     >
       {!canManage ? (
         <p className="border border-base-300 bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
-          当前角色为 {role ?? "未知"}，只有 Owner 或 Admin 可以修改过滤设置。
+          {tr("当前角色为 ")}
+          {role ?? tr("未知")}
+          {tr("，只有 Owner 或 Admin 可以修改过滤设置。")}
         </p>
       ) : null}
 
       <section className="border border-base-300 bg-card p-6">
-        <h2 className="card-title text-lg">内置类别</h2>
+        <h2 className="card-title text-lg">{tr("内置类别")}</h2>
         <p className="mt-2 text-sm leading-6 text-muted-foreground">
-          三种状态：<strong>关闭</strong>完全不看；<strong>仅统计</strong>
-          照常入库但记录命中量，用来在动手之前先量清影响；
-          <strong>丢弃</strong>才真正不入库。建议先用仅统计跑一段时间再决定。
+          {tr("三种状态：")}
+          <strong>{tr("关闭")}</strong>
+          {tr("完全不看；")}
+          <strong>{tr("仅统计")}</strong>
+          {tr("照常入库但记录命中量，用来在动手之前先量清影响；")}
+          <strong>{tr("丢弃")}</strong>
+          {tr("才真正不入库。建议先用仅统计跑一段时间再决定。")}
         </p>
         <ul className="mt-5 flex flex-col gap-5">
           {Object.entries(draft.builtin).map(([reason, mode]) => (
@@ -135,7 +142,7 @@ function FiltersForm({
               <ModeSelect
                 value={mode}
                 disabled={disabled}
-                label={`${builtinLabels[reason]?.title ?? reason} 的处理方式`}
+                label={tr("{0} 的处理方式", builtinLabels[reason]?.title ?? reason)}
                 onChange={(next) => setBuiltin(reason, next)}
               />
             </li>
@@ -145,30 +152,33 @@ function FiltersForm({
 
       <section className="border border-base-300 bg-card p-6">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
-          <h2 className="card-title text-lg">自定义规则</h2>
+          <h2 className="card-title text-lg">{tr("自定义规则")}</h2>
           <span className="text-xs text-muted-foreground">
             {draft.rules.length} / {maxRules}
           </span>
         </div>
         <p className="mt-2 text-sm leading-6 text-muted-foreground">
-          匹配用通配符 <code>*</code>
-          ，不支持正则，且不区分大小写。规则同时用于服务端与浏览器，请先用“仅统计”确认影响，再启用丢弃。
+          {tr("匹配用通配符 ")}
+          <code>*</code>
+          {tr(
+            "，不支持正则，且不区分大小写。规则同时用于服务端与浏览器，请先用“仅统计”确认影响，再启用丢弃。",
+          )}
         </p>
 
         {draft.rules.length === 0 ? (
           <p className="mt-5 border border-dashed border-base-300 px-4 py-6 text-center text-sm text-muted-foreground">
-            还没有自定义规则。内置类别覆盖不到的噪声可以在这里补。
+            {tr("还没有自定义规则。内置类别覆盖不到的噪声可以在这里补。")}
           </p>
         ) : (
           <ul className="mt-5 flex flex-col gap-4">
             {draft.rules.map((rule, index) => (
               <li key={rule.id} className="card card-border bg-base-100 p-4">
                 <div className="grid gap-3 sm:grid-cols-[10rem_minmax(0,1fr)_8rem_auto] sm:items-end">
-                  <Field label="匹配字段">
+                  <Field label={tr("匹配字段")}>
                     <select
                       value={rule.kind}
                       disabled={disabled}
-                      aria-label={`规则 ${index + 1} 的匹配字段`}
+                      aria-label={tr("规则 {0} 的匹配字段", index + 1)}
                       onChange={(event) =>
                         setRule(index, { kind: event.target.value as FilterKind })
                       }
@@ -180,22 +190,22 @@ function FiltersForm({
                       ))}
                     </select>
                   </Field>
-                  <Field label="模式">
+                  <Field label={tr("模式")}>
                     <input
                       value={rule.pattern}
                       disabled={disabled}
                       required
                       maxLength={200}
-                      aria-label={`规则 ${index + 1} 的匹配模式`}
+                      aria-label={tr("规则 {0} 的匹配模式", index + 1)}
                       placeholder="ResizeObserver loop*"
                       onChange={(event) => setRule(index, { pattern: event.target.value })}
                     />
                   </Field>
-                  <Field label="处理方式">
+                  <Field label={tr("处理方式")}>
                     <ModeSelect
                       value={rule.mode}
                       disabled={disabled}
-                      label={`规则 ${index + 1} 的处理方式`}
+                      label={tr("规则 {0} 的处理方式", index + 1)}
                       onChange={(next) => setRule(index, { mode: next })}
                     />
                   </Field>
@@ -203,7 +213,7 @@ function FiltersForm({
                     type="button"
                     variant="ghost"
                     disabled={disabled}
-                    aria-label={`删除规则 ${index + 1}`}
+                    aria-label={tr("删除规则 {0}", index + 1)}
                     onClick={() => {
                       setSaved(false);
                       setDraft((previous) => ({
@@ -216,20 +226,20 @@ function FiltersForm({
                   </Button>
                 </div>
                 <div className="mt-3">
-                  <Field label="备注" hint="可选，帮后来者理解这条规则为什么存在">
+                  <Field label={tr("备注")} hint={tr("可选，帮后来者理解这条规则为什么存在")}>
                     <input
                       value={rule.note ?? ""}
                       disabled={disabled}
                       maxLength={200}
-                      aria-label={`规则 ${index + 1} 的备注`}
+                      aria-label={tr("规则 {0} 的备注", index + 1)}
                       onChange={(event) => setRule(index, { note: event.target.value })}
                     />
                   </Field>
                 </div>
                 {rule.kind === "page_url" ? (
                   <p className="mt-3 text-xs leading-5 text-muted-foreground">
-                    页面地址规则只在服务端执行。匹配的是路径中的 ID 段被替换成 <code>:id</code>{" "}
-                    之后的形式，浏览器无法复现，因此不会下发给 SDK。
+                    {tr("页面地址规则只在服务端执行。匹配的是路径中的 ID 段被替换成 ")}
+                    <code>:id</code> {tr("之后的形式，浏览器无法复现，因此不会下发给 SDK。")}
                   </p>
                 ) : null}
               </li>
@@ -261,23 +271,24 @@ function FiltersForm({
           }}
         >
           <Plus className="size-4" aria-hidden="true" />
-          添加规则
+          {tr("添加规则")}
         </Button>
       </section>
 
       {mutation.error ? (
         <p role="alert" className="text-sm text-destructive">
-          保存失败：{mutation.error instanceof Error ? mutation.error.message : "未知错误"}
+          {tr("保存失败：")}
+          {mutation.error instanceof Error ? mutation.error.message : tr("未知错误")}
         </p>
       ) : null}
 
       <div className="flex flex-row-reverse flex-wrap justify-start items-center gap-3">
         <Button type="submit" disabled={disabled}>
-          {mutation.isPending ? "保存中…" : "保存"}
+          {mutation.isPending ? tr("保存中…") : tr("保存")}
         </Button>
         {saved ? (
           <span role="status" className="text-sm text-muted-foreground">
-            已保存。浏览器最多约 5 分钟后拿到新配置，Consumer 约 30 秒内生效。
+            {tr("已保存。浏览器最多约 5 分钟后拿到新配置，Consumer 约 30 秒内生效。")}
           </span>
         ) : null}
       </div>

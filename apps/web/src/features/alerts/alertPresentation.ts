@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/alerts";
+import { formatLocale } from "@/i18n";
 import type { AlertNotification, AlertRule, NotificationChannel } from "@/lib/api/alerts";
 
 import { environmentLabel } from "@/lib/projects/environments";
@@ -22,7 +24,7 @@ export function groupAlertRules(rules: AlertRule[], grouping: RuleGrouping) {
       ? alertDomains
       : Array.from(groups.keys(), (id) => ({
           id,
-          label: environmentLabel(id) || "全部环境",
+          label: environmentLabel(id) || tr("全部环境"),
         }));
   return labels.flatMap(({ id, label }) => {
     const members = groups.get(id);
@@ -61,13 +63,13 @@ export function notificationTargets(
   channels: NotificationChannel[],
   available = true,
 ) {
-  if (!rule.channelIds.length) return { label: "仅控制台记录", warning: false };
-  if (!available) return { label: "渠道信息暂不可用", warning: true };
+  if (!rule.channelIds.length) return { label: tr("仅控制台记录"), warning: false };
+  if (!available) return { label: tr("渠道信息暂不可用"), warning: true };
   const selected = channels.filter((channel) => rule.channelIds.includes(channel.id));
   const enabled = selected.filter((channel) => channel.enabled);
-  if (!enabled.length) return { label: "无可用通知渠道", warning: true };
+  if (!enabled.length) return { label: tr("无可用通知渠道"), warning: true };
   return {
-    label: enabled.map((channel) => channel.name).join("、"),
+    label: enabled.map((channel) => channel.name).join(tr("、")),
     warning: enabled.length !== rule.channelIds.length,
   };
 }
@@ -190,11 +192,11 @@ export function alertOverview(
 export function formatRelativeTime(iso: string, now = Date.now()) {
   const at = Date.parse(iso);
   const minutes = Math.floor((now - at) / 60_000);
-  if (minutes < 1) return "刚刚";
-  if (minutes < 60) return `${minutes} 分钟前`;
+  if (minutes < 1) return tr("刚刚");
+  if (minutes < 60) return tr("{0} 分钟前", minutes);
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} 小时前`;
+  if (hours < 24) return tr("{0} 小时前", hours);
   const days = Math.floor(hours / 24);
-  if (days < 7) return `${days} 天前`;
-  return new Date(at).toLocaleDateString("zh-CN", { month: "2-digit", day: "2-digit" });
+  if (days < 7) return tr("{0} 天前", days);
+  return new Date(at).toLocaleDateString(formatLocale, { month: "2-digit", day: "2-digit" });
 }

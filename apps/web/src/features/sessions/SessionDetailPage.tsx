@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/sessions";
+import { formatLocale } from "@/i18n";
 import { keepPreviousData, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import {
@@ -58,6 +60,7 @@ import {
 } from "@/lib/api/sessions";
 import { formatTerm } from "@/lib/search/terms";
 import { resourceTypeLabel, resourceURLParts, formatResourceBytes } from "@/lib/api/resources";
+import { localizeTimelineEvent } from "./timelineTitle";
 import { resourceTitle } from "./resourceEvent";
 import { ResourceTypeIcon } from "@/features/resources/ResourceTypeIcon";
 import { cn } from "@/lib/utils";
@@ -91,14 +94,14 @@ const visibleKinds = [
 type VisibleKind = (typeof visibleKinds)[number];
 
 const kindLabels: Record<VisibleKind, string> = {
-  page: "页面",
-  click: "点击",
-  custom: "自定义",
-  error: "错误",
+  page: tr("页面"),
+  click: tr("点击"),
+  custom: tr("自定义"),
+  error: tr("错误"),
   api: "API",
-  resource: "资源",
-  log: "日志",
-  performance: "性能",
+  resource: tr("资源"),
+  log: tr("日志"),
+  performance: tr("性能"),
 };
 
 export function SessionDetailPage() {
@@ -147,7 +150,7 @@ export function SessionDetailPage() {
   });
   const summary = timeline.data?.pages[0]?.session;
   const events = useMemo(
-    () => timeline.data?.pages.flatMap((page) => page.events) ?? [],
+    () => timeline.data?.pages.flatMap((page) => page.events.map(localizeTimelineEvent)) ?? [],
     [timeline.data?.pages],
   );
   const loadedCounts = useMemo(() => countByVisibleKind(events), [events]);
@@ -204,8 +207,10 @@ export function SessionDetailPage() {
     return (
       <ConsolePage width="fluid">
         <SessionState
-          title="会话时间范围无效"
-          description="该详情链接缺少准确的会话起止时间，或范围超过 24 小时。请从会话列表重新打开。"
+          title={tr("会话时间范围无效")}
+          description={tr(
+            "该详情链接缺少准确的会话起止时间，或范围超过 24 小时。请从会话列表重新打开。",
+          )}
         />
       </ConsolePage>
     );
@@ -217,11 +222,11 @@ export function SessionDetailPage() {
       return (
         <ConsolePage width="fluid">
           <SessionState
-            title={status === 403 ? "没有权限查看该会话" : "会话不存在或数据已过期"}
+            title={status === 403 ? tr("没有权限查看该会话") : tr("会话不存在或数据已过期")}
             description={
               status === 403
-                ? "当前账户无法访问这个项目。"
-                : "会话可能已被清理、链接范围不正确，或从未成功上报。"
+                ? tr("当前账户无法访问这个项目。")
+                : tr("会话可能已被清理、链接范围不正确，或从未成功上报。")
             }
           />
         </ConsolePage>
@@ -231,8 +236,8 @@ export function SessionDetailPage() {
 
   const routeSummary = summary
     ? summary.exitRoute && summary.exitRoute !== summary.entryRoute
-      ? `${summary.entryRoute || "未知入口"} → ${summary.exitRoute}`
-      : summary.entryRoute || "未知入口"
+      ? `${summary.entryRoute || tr("未知入口")} → ${summary.exitRoute}`
+      : summary.entryRoute || tr("未知入口")
     : undefined;
 
   const otherSessionsHref = summary ? buildOtherSessionsHref(projectId!, summary) : undefined;
@@ -241,7 +246,7 @@ export function SessionDetailPage() {
   return (
     <ConsolePage width="fluid" className="session-detail-page">
       <ConsolePageHeader
-        title="会话详情"
+        title={tr("会话详情")}
         description={
           summary ? (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
@@ -249,15 +254,17 @@ export function SessionDetailPage() {
                 <a
                   href={otherSessionsHref}
                   className="text-base-content underline decoration-base-content/30 underline-offset-4 transition-colors hover:text-primary hover:decoration-primary"
-                  title="查看该用户的其他会话"
+                  title={tr("查看该用户的其他会话")}
                 >
-                  {summary.userId ? `用户 ${summary.userId}` : `访客 ${summary.visitorId}`}
+                  {summary.userId
+                    ? tr("用户 {0}", summary.userId)
+                    : tr("访客 {0}", summary.visitorId)}
                 </a>
               ) : (
                 <span>
                   {summary.userId
-                    ? `用户 ${summary.userId}`
-                    : `访客 ${summary.visitorId || "未采集"}`}
+                    ? tr("用户 {0}", summary.userId)
+                    : tr("访客 {0}", summary.visitorId || tr("未采集"))}
                 </span>
               )}
               <span className="text-base-content/40" aria-hidden="true">
@@ -281,30 +288,30 @@ export function SessionDetailPage() {
               />
             </div>
           ) : (
-            "按页面阶段调查一次连续访问中的行为、错误、请求和性能信号。"
+            tr("按页面阶段调查一次连续访问中的行为、错误、请求和性能信号。")
           )
         }
-        breadcrumbs={[{ label: "会话", href: backHref }, { label: "会话详情" }]}
+        breadcrumbs={[{ label: tr("会话"), href: backHref }, { label: tr("会话详情") }]}
         actions={
           summary ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="icon" aria-label="更多操作">
+                <Button variant="outline" size="icon" aria-label={tr("更多操作")}>
                   <EllipsisIcon />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem
-                  onSelect={() => void copyText(summary.sessionId, "已复制会话 ID")}
+                  onSelect={() => void copyText(summary.sessionId, tr("已复制会话 ID"))}
                 >
                   <CopyIcon />
-                  复制会话 ID
+                  {tr("复制会话 ID")}
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                  onSelect={() => void copyText(window.location.href, "已复制分享链接")}
+                  onSelect={() => void copyText(window.location.href, tr("已复制分享链接"))}
                 >
                   <LinkIcon />
-                  复制分享链接
+                  {tr("复制分享链接")}
                 </DropdownMenuItem>
                 {otherSessionsHref ? (
                   <>
@@ -312,7 +319,7 @@ export function SessionDetailPage() {
                     <DropdownMenuItem asChild>
                       <a href={otherSessionsHref}>
                         <UserRoundSearchIcon />
-                        查看其他会话
+                        {tr("查看其他会话")}
                       </a>
                     </DropdownMenuItem>
                   </>
@@ -325,14 +332,14 @@ export function SessionDetailPage() {
 
       <ConsoleFilterBar
         primary={
-          <div className="session-kind-filters" role="group" aria-label="筛选时间线事件类型">
+          <div className="session-kind-filters" role="group" aria-label={tr("筛选时间线事件类型")}>
             <span className="inline-flex items-center gap-1.5 text-sm font-medium text-base-content/80">
               <FilterIcon className="size-4" aria-hidden="true" />
-              事件类型
+              {tr("事件类型")}
             </span>
             <label
               className={cn("session-kind-check", allChecked && "is-checked")}
-              title="切换全部事件类型"
+              title={tr("切换全部事件类型")}
             >
               <input
                 ref={selectAllRef}
@@ -341,7 +348,7 @@ export function SessionDetailPage() {
                 checked={allChecked}
                 onChange={() => setKinds([])}
               />
-              <span>全部</span>
+              <span>{tr("全部")}</span>
               {totalCount > 0 ? (
                 <span className="session-kind-check__count">{totalCount}</span>
               ) : null}
@@ -364,7 +371,7 @@ export function SessionDetailPage() {
                     type="checkbox"
                     className="checkbox checkbox-xs checkbox-primary"
                     checked={checked}
-                    aria-label={`显示${kindLabels[kind]}事件`}
+                    aria-label={tr("显示{0}事件", kindLabels[kind])}
                     onChange={() => toggleKind(kind)}
                   />
                   <Icon className="size-3.5 shrink-0 opacity-75" aria-hidden="true" />
@@ -375,13 +382,15 @@ export function SessionDetailPage() {
             })}
             {!allChecked ? (
               <Button variant="ghost" size="xs" onClick={() => setKinds([])}>
-                重置
+                {tr("重置")}
               </Button>
             ) : null}
           </div>
         }
         secondary={
-          <span className="text-xs text-base-content/65">会话时间已锁定，不受全局时间筛选影响</span>
+          <span className="text-xs text-base-content/65">
+            {tr("会话时间已锁定，不受全局时间筛选影响")}
+          </span>
         }
       />
 
@@ -390,8 +399,8 @@ export function SessionDetailPage() {
         {timeline.error ? (
           <AsyncError
             error={timeline.error}
-            title="会话查询失败"
-            remediation="时间范围和事件筛选已保留，请稍后重试。"
+            title={tr("会话查询失败")}
+            remediation={tr("时间范围和事件筛选已保留，请稍后重试。")}
             onRetry={() => void timeline.refetch()}
           />
         ) : null}
@@ -406,17 +415,20 @@ export function SessionDetailPage() {
           />
         ) : null}
         {availability?.sampled ? (
-          <AvailabilityNotice title="该会话经过采样">
-            时间线只包含已保留事件，事件间隔不代表用户没有操作。
+          <AvailabilityNotice title={tr("该会话经过采样")}>
+            {tr("时间线只包含已保留事件，事件间隔不代表用户没有操作。")}
           </AvailabilityNotice>
         ) : null}
         {availability?.expiredLogs ? (
-          <AvailabilityNotice title="部分日志已经过期">
-            其他行为仍可调查，但日志事件可能不完整。
+          <AvailabilityNotice title={tr("部分日志已经过期")}>
+            {tr("其他行为仍可调查，但日志事件可能不完整。")}
           </AvailabilityNotice>
         ) : null}
         {summary && !timeline.isLoading && events.length === 0 ? (
-          <SessionState title="没有匹配的事件" description="勾选更多事件类型或重置筛选后再试。" />
+          <SessionState
+            title={tr("没有匹配的事件")}
+            description={tr("勾选更多事件类型或重置筛选后再试。")}
+          />
         ) : null}
         {events.length ? (
           <div className="session-investigation-workspace">
@@ -429,9 +441,11 @@ export function SessionDetailPage() {
             >
               <div className="session-timeline-panel__heading">
                 <div>
-                  <h2 id="session-timeline-title">统一事件时间线</h2>
+                  <h2 id="session-timeline-title">{tr("统一事件时间线")}</h2>
                   <p>
-                    按页面阶段分组，当前显示 {events.length} 条事件。支持 ↑ / ↓ 方向键切换选中事件。
+                    {tr("按页面阶段分组，当前显示 ")}
+                    {events.length}
+                    {tr(" 条事件。支持 ↑ / ↓ 方向键切换选中事件。")}
                   </p>
                 </div>
               </div>
@@ -448,10 +462,10 @@ export function SessionDetailPage() {
                   disabled={timeline.isFetchingNextPage}
                   onClick={() => void timeline.fetchNextPage()}
                 >
-                  {timeline.isFetchingNextPage ? "加载中…" : "加载更多（每次 100 条）"}
+                  {timeline.isFetchingNextPage ? tr("加载中…") : tr("加载更多（每次 100 条）")}
                 </Button>
               ) : (
-                <p className="session-timeline-end">已加载当前筛选下的全部事件</p>
+                <p className="session-timeline-end">{tr("已加载当前筛选下的全部事件")}</p>
               )}
             </section>
             <EventInspector
@@ -500,18 +514,18 @@ function SessionMetrics({
   const apiFilterActive = selectedKinds.length === 1 && selectedKinds[0] === "api";
 
   return (
-    <section className="session-metrics" aria-label="会话指标">
+    <section className="session-metrics" aria-label={tr("会话指标")}>
       <div>
-        <span>时长</span>
+        <span>{tr("时长")}</span>
         <strong>{formatDuration(summary.durationSeconds)}</strong>
       </div>
       <div>
-        <span>页面</span>
-        <strong>{summary.pageViews.toLocaleString()}</strong>
+        <span>{tr("页面")}</span>
+        <strong>{summary.pageViews.toLocaleString(formatLocale)}</strong>
       </div>
       <div>
-        <span>事件</span>
-        <strong>{summary.events.toLocaleString()}</strong>
+        <span>{tr("事件")}</span>
+        <strong>{summary.events.toLocaleString(formatLocale)}</strong>
       </div>
       <button
         type="button"
@@ -520,11 +534,13 @@ function SessionMetrics({
         aria-pressed={errorFilterActive}
         onClick={() => onToggleKind("error")}
       >
-        <span>错误</span>
+        <span>{tr("错误")}</span>
         <strong className={summary.errors > 0 ? "text-error" : undefined}>
-          {summary.errors.toLocaleString()}
+          {summary.errors.toLocaleString(formatLocale)}
         </strong>
-        {summary.errors > 0 ? <small>{errorFilterActive ? "已筛选" : "点击筛选"}</small> : null}
+        {summary.errors > 0 ? (
+          <small>{errorFilterActive ? tr("已筛选") : tr("点击筛选")}</small>
+        ) : null}
       </button>
       <button
         type="button"
@@ -533,12 +549,12 @@ function SessionMetrics({
         aria-pressed={apiFilterActive}
         onClick={() => onToggleKind("api")}
       >
-        <span>API 失败</span>
+        <span>{tr("API 失败")}</span>
         <strong className={summary.apiFailures > 0 ? "text-warning" : undefined}>
-          {summary.apiFailures.toLocaleString()}
+          {summary.apiFailures.toLocaleString(formatLocale)}
         </strong>
         {summary.apiFailures > 0 ? (
-          <small>{apiFilterActive ? "已筛选" : "点击查看 API"}</small>
+          <small>{apiFilterActive ? tr("已筛选") : tr("点击查看 API")}</small>
         ) : null}
       </button>
       <VitalMetricCell
@@ -644,12 +660,14 @@ function SessionTimeline({
               <div className="flex shrink-0 items-center gap-2 text-xs text-base-content/65">
                 {stageSummary.errors > 0 ? (
                   <span className="badge badge-soft badge-xs badge-error">
-                    {stageSummary.errors} 错误
+                    {stageSummary.errors}
+                    {tr(" 错误")}
                   </span>
                 ) : null}
                 {stageSummary.apiFailures > 0 ? (
                   <span className="badge badge-soft badge-xs badge-warning">
-                    {stageSummary.apiFailures} API 失败
+                    {stageSummary.apiFailures}
+                    {tr(" API 失败")}
                   </span>
                 ) : null}
                 {stageSummary.durationSeconds > 0 ? (
@@ -658,7 +676,7 @@ function SessionTimeline({
                     {formatDuration(stageSummary.durationSeconds)}
                   </span>
                 ) : null}
-                <span className="tabular-nums">{group.events.length} 条</span>
+                <span className="tabular-nums">{tr("{0} 条", group.events.length)}</span>
               </div>
             </header>
             <ol className="session-route-stage__list">
@@ -678,7 +696,9 @@ function SessionTimeline({
                     {gapMs >= 3000 ? (
                       <li className="session-timeline-gap" aria-hidden="true">
                         <span className="session-timeline-gap__rail" />
-                        <span className="session-timeline-gap__pill">停顿 {formatGap(gapMs)}</span>
+                        <span className="session-timeline-gap__pill">
+                          {tr("停顿")} {formatGap(gapMs)}
+                        </span>
                       </li>
                     ) : null}
                     <li>
@@ -796,11 +816,10 @@ function TimelineEventHeadline({ event }: { event: SessionTimelineEvent }) {
     );
   }
   if (event.kind === "click") {
-    const target = event.attributes.name || event.attributes.role || event.title;
-    return <strong className="truncate">点击「{target}」</strong>;
+    return <strong className="truncate">{eventLabel(event)}</strong>;
   }
   if (event.kind === "page_view" || event.kind === "navigation") {
-    const prefix = event.kind === "navigation" ? "导航至" : "访问";
+    const prefix = event.kind === "navigation" ? tr("导航至") : tr("访问");
     return (
       <span className="flex min-w-0 items-center gap-1.5">
         <span className="shrink-0 text-xs text-base-content/60">{prefix}</span>
@@ -843,9 +862,7 @@ function EventInspector({
       ? resourceTitle(event)
       : event.kind === "api"
         ? splitApiUrl(event.apiUrl || event.title).path
-        : event.kind === "click"
-          ? `点击「${event.attributes.name || event.attributes.role || event.title}」`
-          : eventLabel(event);
+        : eventLabel(event);
 
   const apiHref =
     event.kind === "api" && event.apiUrl
@@ -859,7 +876,7 @@ function EventInspector({
       : undefined;
 
   return (
-    <aside className="session-event-inspector" aria-label="事件检查器">
+    <aside className="session-event-inspector" aria-label={tr("事件检查器")}>
       <Card className="session-inspector-card">
         <CardHeader className="shrink-0 border-b">
           <div className="flex items-center justify-between gap-2">
@@ -887,7 +904,7 @@ function EventInspector({
                 size="icon-xs"
                 disabled={eventIndex <= 0}
                 onClick={onSelectPrev}
-                aria-label="上一条事件"
+                aria-label={tr("上一条事件")}
               >
                 <ChevronUpIcon />
               </Button>
@@ -896,16 +913,16 @@ function EventInspector({
                 size="icon-xs"
                 disabled={eventIndex < 0 || eventIndex >= totalEvents - 1}
                 onClick={onSelectNext}
-                aria-label="下一条事件"
+                aria-label={tr("下一条事件")}
               >
                 <ChevronDownIcon />
               </Button>
               <Button
                 variant="ghost"
                 size="icon-xs"
-                onClick={() => void copyText(event.eventId, "已复制事件 ID")}
-                aria-label="复制事件 ID"
-                title="复制事件 ID"
+                onClick={() => void copyText(event.eventId, tr("已复制事件 ID"))}
+                aria-label={tr("复制事件 ID")}
+                title={tr("复制事件 ID")}
               >
                 <CopyIcon />
               </Button>
@@ -921,11 +938,11 @@ function EventInspector({
 
           <dl className="session-inspector-fields">
             <InspectorField
-              label="发生时间"
+              label={tr("发生时间")}
               value={`${relativeTime(startedAt, event.timestamp)} · ${formatDateTime(event.timestamp)}`}
             />
             {event.route || event.pageUrl ? (
-              <InspectorField label="路由" value={event.route || event.pageUrl || ""} />
+              <InspectorField label={tr("路由")} value={event.route || event.pageUrl || ""} />
             ) : null}
             {fields.map((field) => (
               <InspectorField
@@ -939,16 +956,16 @@ function EventInspector({
           </dl>
 
           {Object.keys(event.attributes).length ? (
-            <StructuredData title="属性" data={event.attributes} />
+            <StructuredData title={tr("属性")} data={event.attributes} />
           ) : null}
           {Object.keys(event.measurements ?? {}).length ? (
-            <StructuredData title="测量值" data={event.measurements ?? {}} />
+            <StructuredData title={tr("测量值")} data={event.measurements ?? {}} />
           ) : null}
 
           {metaFields.length ? (
             <details className="collapse collapse-arrow rounded-box border border-base-300 bg-base-200/40">
               <summary className="collapse-title min-h-0 px-3.5 py-2.5 text-xs font-medium text-base-content/70">
-                元信息
+                {tr("元信息")}
               </summary>
               <div className="collapse-content px-3.5 pb-3 pt-0">
                 <dl className="session-inspector-fields">
@@ -971,7 +988,7 @@ function EventInspector({
               <a
                 href={`/projects/${encodeURIComponent(projectId)}/issues/${encodeURIComponent(event.fingerprint)}?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}&event=${encodeURIComponent(event.eventId)}`}
               >
-                查看 Issue 与源码
+                {tr("查看 Issue 与源码")}
                 <ExternalLinkIcon data-icon="inline-end" />
               </a>
             </Button>
@@ -979,7 +996,7 @@ function EventInspector({
           {apiHref ? (
             <Button asChild variant="outline" className="w-full">
               <a href={apiHref}>
-                在 API 分析中查看
+                {tr("在 API 分析中查看")}
                 <ExternalLinkIcon data-icon="inline-end" />
               </a>
             </Button>
@@ -987,7 +1004,7 @@ function EventInspector({
           {logHref ? (
             <Button asChild variant="outline" className="w-full">
               <a href={logHref}>
-                在日志中查看
+                {tr("在日志中查看")}
                 <ExternalLinkIcon data-icon="inline-end" />
               </a>
             </Button>
@@ -995,7 +1012,7 @@ function EventInspector({
           {resourceHref ? (
             <Button asChild variant="outline" className="w-full">
               <a href={resourceHref}>
-                在静态资源中查看
+                {tr("在静态资源中查看")}
                 <ExternalLinkIcon data-icon="inline-end" />
               </a>
             </Button>
@@ -1013,13 +1030,13 @@ function EventHighlight({ event }: { event: SessionTimelineEvent }) {
       <div className="grid gap-2">
         <div className="session-inspector-kpis">
           <div>
-            <span>状态</span>
+            <span>{tr("状态")}</span>
             <strong className={failed ? "text-error" : undefined}>
-              {event.resourceStatus || (failed ? "失败" : "—")}
+              {event.resourceStatus || (failed ? tr("失败") : "—")}
             </strong>
           </div>
           <div>
-            <span>耗时</span>
+            <span>{tr("耗时")}</span>
             <strong>
               {failed || event.durationMs === undefined
                 ? "—"
@@ -1027,10 +1044,10 @@ function EventHighlight({ event }: { event: SessionTimelineEvent }) {
             </strong>
           </div>
           <div>
-            <span>传输大小</span>
+            <span>{tr("传输大小")}</span>
             <strong>
               {event.resourceCacheHit
-                ? "缓存"
+                ? tr("缓存")
                 : event.transferSize
                   ? formatResourceBytes(event.transferSize)
                   : "—"}
@@ -1040,7 +1057,8 @@ function EventHighlight({ event }: { event: SessionTimelineEvent }) {
         {failed ? (
           <div className="alert alert-soft alert-error py-2 text-xs">
             <span>
-              资源加载失败{event.resourceStatus ? `（HTTP ${event.resourceStatus}）` : ""}
+              {tr("资源加载失败")}
+              {event.resourceStatus ? `${tr("（")}HTTP ${event.resourceStatus}${tr("）")}` : ""}
             </span>
           </div>
         ) : null}
@@ -1060,17 +1078,17 @@ function EventHighlight({ event }: { event: SessionTimelineEvent }) {
       <div className="grid gap-2">
         <div className="session-inspector-kpis">
           <div>
-            <span>状态</span>
+            <span>{tr("状态")}</span>
             <strong className={statusTone}>{event.apiStatus || "—"}</strong>
           </div>
           <div>
-            <span>耗时</span>
+            <span>{tr("耗时")}</span>
             <strong>
               {event.durationMs !== undefined ? `${Math.round(event.durationMs)} ms` : "—"}
             </strong>
           </div>
           <div>
-            <span>传输大小</span>
+            <span>{tr("传输大小")}</span>
             <strong>
               {event.transferSize !== undefined ? formatBytes(event.transferSize) : "—"}
             </strong>
@@ -1078,7 +1096,10 @@ function EventHighlight({ event }: { event: SessionTimelineEvent }) {
         </div>
         {event.apiFailure ? (
           <div className="alert alert-soft alert-error py-2 text-xs">
-            <span>失败原因：{event.apiFailure}</span>
+            <span>
+              {tr("失败原因：")}
+              {event.apiFailure}
+            </span>
           </div>
         ) : null}
       </div>
@@ -1090,11 +1111,11 @@ function EventHighlight({ event }: { event: SessionTimelineEvent }) {
       <div className="rounded-box border border-error/25 bg-error/8 p-3 text-sm">
         <div className="font-mono text-xs font-semibold text-error">
           {event.errorType || "Error"}
-          {event.handled !== undefined ? ` · ${event.handled ? "已捕获" : "未捕获"}` : ""}
+          {event.handled !== undefined ? ` · ${event.handled ? tr("已捕获") : tr("未捕获")}` : ""}
           {repeatLabel(event.repeatCount) ? ` · ${repeatLabel(event.repeatCount)}` : ""}
         </div>
         <p className="mt-1 break-words font-mono text-xs leading-relaxed text-base-content">
-          {event.errorMessage || "无错误消息"}
+          {event.errorMessage || tr("无错误消息")}
         </p>
       </div>
     );
@@ -1125,8 +1146,10 @@ function EventHighlight({ event }: { event: SessionTimelineEvent }) {
         </div>
         {threshold ? (
           <p className="mt-1.5 text-xs text-base-content/60">
-            良好 ≤ {threshold.good}
-            {unit} · 较差 &gt; {threshold.poor}
+            {tr("良好 ≤ ")}
+            {threshold.good}
+            {unit}
+            {tr(" · 较差 >")} {threshold.poor}
             {unit}
           </p>
         ) : null}
@@ -1138,15 +1161,15 @@ function EventHighlight({ event }: { event: SessionTimelineEvent }) {
     return (
       <div className="rounded-box border border-base-300 bg-base-200/50 p-3">
         <div className="mb-1 flex items-center justify-between gap-2">
-          <span className="text-xs text-base-content/65">元素选择器</span>
+          <span className="text-xs text-base-content/65">{tr("元素选择器")}</span>
           <Button
             type="button"
             variant="ghost"
             size="xs"
-            onClick={() => void copyText(event.attributes.selector!, "已复制选择器")}
+            onClick={() => void copyText(event.attributes.selector!, tr("已复制选择器"))}
           >
             <CopyIcon data-icon="inline-start" />
-            复制
+            {tr("复制")}
           </Button>
         </div>
         <code className="block break-all font-mono text-xs leading-relaxed text-base-content">
@@ -1159,7 +1182,7 @@ function EventHighlight({ event }: { event: SessionTimelineEvent }) {
   if (event.kind === "log" && event.logMessage) {
     return (
       <div className="rounded-box border border-base-300 bg-base-200/50 p-3">
-        <div className="mb-1 text-xs text-base-content/65">日志正文</div>
+        <div className="mb-1 text-xs text-base-content/65">{tr("日志正文")}</div>
         <p className="whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-base-content">
           {event.logMessage}
         </p>
@@ -1214,9 +1237,9 @@ function InspectorField({
           <button
             type="button"
             className="mt-0.5 shrink-0 text-base-content/40 opacity-0 transition-opacity hover:text-base-content focus-visible:opacity-100 group-hover:opacity-100"
-            aria-label={`复制${copyLabel}`}
-            title={`复制${copyLabel}`}
-            onClick={() => void copyText(value, `已复制${copyLabel}`)}
+            aria-label={tr("复制{0}", copyLabel)}
+            title={tr("复制{0}", copyLabel)}
+            onClick={() => void copyText(value, tr("已复制{0}", copyLabel))}
           >
             <CopyIcon className="size-3.5" aria-hidden="true" />
           </button>
@@ -1236,10 +1259,10 @@ function StructuredData({ title, data }: { title: string; data: Record<string, s
           type="button"
           variant="ghost"
           size="xs"
-          onClick={() => void copyText(JSON.stringify(data, null, 2), `已复制${title} JSON`)}
+          onClick={() => void copyText(JSON.stringify(data, null, 2), tr("已复制{0} JSON", title))}
         >
           <CopyIcon data-icon="inline-start" />
-          复制 JSON
+          {tr("复制 JSON")}
         </Button>
       </div>
       <dl className="session-structured-kv">
@@ -1293,10 +1316,10 @@ function splitApiUrl(raw: string): { path: string; host?: string } {
 
 function formatGap(milliseconds: number) {
   const seconds = Math.round(milliseconds / 1000);
-  if (seconds < 60) return `${seconds} 秒`;
+  if (seconds < 60) return tr("{0} 秒", seconds);
   const minutes = Math.floor(seconds / 60);
   const rem = seconds % 60;
-  return rem ? `${minutes} 分 ${rem} 秒` : `${minutes} 分钟`;
+  return rem ? tr("{0} 分 {1} 秒", minutes, rem) : tr("{0} 分钟", minutes);
 }
 
 function buildOtherSessionsHref(projectId: string, summary: SessionSummary) {
@@ -1369,18 +1392,18 @@ function eventStatusBadge(
 ): { label: string; className: string } | undefined {
   if (event.kind === "error") {
     return {
-      label: event.handled === false ? "未捕获错误" : "错误",
+      label: event.handled === false ? tr("未捕获错误") : tr("错误"),
       className: "badge-error",
     };
   }
   if (event.kind === "resource") {
     if (event.resourceSuccess === false) {
       return {
-        label: event.resourceStatus ? String(event.resourceStatus) : "加载失败",
+        label: event.resourceStatus ? String(event.resourceStatus) : tr("加载失败"),
         className: "badge-error",
       };
     }
-    if (event.resourceCacheHit) return { label: "缓存", className: "badge-ghost" };
+    if (event.resourceCacheHit) return { label: tr("缓存"), className: "badge-ghost" };
     return undefined;
   }
   if (event.kind === "api") {
@@ -1452,7 +1475,7 @@ function toAPIKinds(kinds: VisibleKind[]): SessionEventKind[] | undefined {
 function groupEvents(events: SessionTimelineEvent[]) {
   const groups: { route: string; events: SessionTimelineEvent[] }[] = [];
   for (const event of events) {
-    const route = event.route || event.pageUrl || groups.at(-1)?.route || "未识别页面";
+    const route = event.route || event.pageUrl || groups.at(-1)?.route || tr("未识别页面");
     const last = groups.at(-1);
     if (!last || last.route !== route || event.kind === "navigation")
       groups.push({ route, events: [event] });
@@ -1483,22 +1506,27 @@ function visibleKindIcon(kind: VisibleKind) {
 function eventKindLabel(kind: SessionEventKind) {
   return (
     {
-      page_view: "页面访问",
-      navigation: "页面导航",
-      click: "点击",
-      custom: "自定义事件",
-      error: "错误",
+      page_view: tr("页面访问"),
+      navigation: tr("页面导航"),
+      click: tr("点击"),
+      custom: tr("自定义事件"),
+      error: tr("错误"),
       api: "API",
-      log: "日志",
-      web_vital: "性能",
-      resource: "静态资源",
+      log: tr("日志"),
+      web_vital: tr("性能"),
+      resource: tr("静态资源"),
     } as const
   )[kind];
 }
 
 function eventLabel(event: SessionTimelineEvent) {
+  if (event.kind === "click") {
+    const target = event.attributes.name || event.attributes.role;
+    return target ? tr("点击「{0}」", target) : event.title;
+  }
   if (event.kind === "resource") return resourceTitle(event);
-  if (event.kind === "api") return `${event.apiMethod || "请求"} ${event.apiUrl || event.title}`;
+  if (event.kind === "api")
+    return `${event.apiMethod || tr("请求")} ${event.apiUrl || event.title}`;
   if (event.kind === "log")
     return `${event.logLevel?.toUpperCase() || "LOG"} · ${event.logMessage || event.title}`;
   if (event.kind === "web_vital")
@@ -1507,11 +1535,11 @@ function eventLabel(event: SessionTimelineEvent) {
 }
 
 function eventDescription(event: SessionTimelineEvent, groupRoute: string) {
-  if (event.kind === "error") return event.errorMessage || "前端错误";
+  if (event.kind === "error") return event.errorMessage || tr("前端错误");
   if (event.kind === "resource") {
     const parts = resourceURLParts(event.resourceUrl || event.title);
     const size = event.resourceCacheHit
-      ? "缓存命中"
+      ? tr("缓存命中")
       : event.transferSize
         ? formatResourceBytes(event.transferSize)
         : "";
@@ -1554,36 +1582,36 @@ function inspectorFields(event: SessionTimelineEvent): InspectorFieldItem[] {
   if (event.kind === "error") {
     items.push(
       event.fingerprint
-        ? { label: "指纹", value: event.fingerprint, mono: true, copyLabel: "错误指纹" }
+        ? { label: tr("指纹"), value: event.fingerprint, mono: true, copyLabel: tr("错误指纹") }
         : undefined,
-      event.errorMechanism ? { label: "捕获机制", value: event.errorMechanism } : undefined,
+      event.errorMechanism ? { label: tr("捕获机制"), value: event.errorMechanism } : undefined,
       repeatLabel(event.repeatCount)
-        ? { label: "重复次数", value: repeatLabel(event.repeatCount)! }
+        ? { label: tr("重复次数"), value: repeatLabel(event.repeatCount)! }
         : undefined,
     );
   } else if (event.kind === "resource") {
     items.push(
       event.resourceUrl
-        ? { label: "完整地址", value: event.resourceUrl, mono: true, copyLabel: "资源地址" }
+        ? { label: tr("完整地址"), value: event.resourceUrl, mono: true, copyLabel: tr("资源地址") }
         : undefined,
-      { label: "资源类型", value: resourceTypeLabel(event.resourceType ?? "other") },
+      { label: tr("资源类型"), value: resourceTypeLabel(event.resourceType ?? "other") },
       {
-        label: "加载结果",
+        label: tr("加载结果"),
         value:
           event.resourceSuccess === false
-            ? `失败${event.resourceStatus ? ` · HTTP ${event.resourceStatus}` : ""}`
+            ? tr("失败{0}", event.resourceStatus ? ` · HTTP ${event.resourceStatus}` : "")
             : event.resourceCacheHit
-              ? "成功 · 缓存命中"
-              : `成功${event.resourceStatus ? ` · HTTP ${event.resourceStatus}` : ""}`,
+              ? tr("成功 · 缓存命中")
+              : tr("成功{0}", event.resourceStatus ? ` · HTTP ${event.resourceStatus}` : ""),
       },
     );
   } else if (event.kind === "api") {
     items.push(
       event.apiUrl
-        ? { label: "完整地址", value: event.apiUrl, mono: true, copyLabel: "请求地址" }
+        ? { label: tr("完整地址"), value: event.apiUrl, mono: true, copyLabel: tr("请求地址") }
         : undefined,
       event.traceId
-        ? { label: "链路 ID", value: event.traceId, mono: true, copyLabel: "链路 ID" }
+        ? { label: tr("链路 ID"), value: event.traceId, mono: true, copyLabel: tr("链路 ID") }
         : undefined,
       event.spanId
         ? { label: "Span ID", value: event.spanId, mono: true, copyLabel: "Span ID" }
@@ -1591,32 +1619,32 @@ function inspectorFields(event: SessionTimelineEvent): InspectorFieldItem[] {
     );
   } else if (event.kind === "log") {
     items.push(
-      event.logLevel ? { label: "级别", value: event.logLevel.toUpperCase() } : undefined,
-      event.logger ? { label: "日志来源", value: event.logger, mono: true } : undefined,
+      event.logLevel ? { label: tr("级别"), value: event.logLevel.toUpperCase() } : undefined,
+      event.logger ? { label: tr("日志来源"), value: event.logger, mono: true } : undefined,
       event.traceId
-        ? { label: "链路 ID", value: event.traceId, mono: true, copyLabel: "链路 ID" }
+        ? { label: tr("链路 ID"), value: event.traceId, mono: true, copyLabel: tr("链路 ID") }
         : undefined,
     );
   } else if (event.kind === "web_vital") {
     items.push(
       event.metricDelta !== undefined
-        ? { label: "变化量", value: String(event.metricDelta), mono: true }
+        ? { label: tr("变化量"), value: String(event.metricDelta), mono: true }
         : undefined,
     );
   } else if (event.kind === "custom" || event.kind === "click") {
     items.push(
-      event.title ? { label: "事件名", value: event.title, mono: true } : undefined,
-      event.pageTitle ? { label: "页面标题", value: event.pageTitle } : undefined,
+      event.title ? { label: tr("事件名"), value: event.title, mono: true } : undefined,
+      event.pageTitle ? { label: tr("页面标题"), value: event.pageTitle } : undefined,
       event.pageUrl
-        ? { label: "页面 URL", value: event.pageUrl, mono: true, copyLabel: "页面 URL" }
+        ? { label: tr("页面 URL"), value: event.pageUrl, mono: true, copyLabel: tr("页面 URL") }
         : undefined,
     );
   } else {
     items.push(
-      event.pageTitle ? { label: "页面标题", value: event.pageTitle } : undefined,
-      event.navigationType ? { label: "导航类型", value: event.navigationType } : undefined,
+      event.pageTitle ? { label: tr("页面标题"), value: event.pageTitle } : undefined,
+      event.navigationType ? { label: tr("导航类型"), value: event.navigationType } : undefined,
       event.pageUrl
-        ? { label: "页面 URL", value: event.pageUrl, mono: true, copyLabel: "页面 URL" }
+        ? { label: tr("页面 URL"), value: event.pageUrl, mono: true, copyLabel: tr("页面 URL") }
         : undefined,
     );
   }
@@ -1625,12 +1653,14 @@ function inspectorFields(event: SessionTimelineEvent): InspectorFieldItem[] {
 
 function inspectorMetaFields(event: SessionTimelineEvent): InspectorFieldItem[] {
   const items: Array<InspectorFieldItem | undefined> = [
-    { label: "事件 ID", value: event.eventId, mono: true, copyLabel: "事件 ID" },
-    event.receivedAt ? { label: "接收时间", value: formatDateTime(event.receivedAt) } : undefined,
-    event.environment ? { label: "环境", value: event.environment } : undefined,
-    event.release ? { label: "版本", value: event.release, mono: true } : undefined,
+    { label: tr("事件 ID"), value: event.eventId, mono: true, copyLabel: tr("事件 ID") },
+    event.receivedAt
+      ? { label: tr("接收时间"), value: formatDateTime(event.receivedAt) }
+      : undefined,
+    event.environment ? { label: tr("环境"), value: event.environment } : undefined,
+    event.release ? { label: tr("版本"), value: event.release, mono: true } : undefined,
     event.sampleRate !== undefined
-      ? { label: "采样率", value: `${Math.round(event.sampleRate * 100)}%` }
+      ? { label: tr("采样率"), value: `${Math.round(event.sampleRate * 100)}%` }
       : undefined,
   ];
   return items.filter((item): item is InspectorFieldItem => Boolean(item));
@@ -1708,7 +1738,7 @@ function relativeTime(start: string, value: string) {
 }
 
 function formatDateTime(value: string) {
-  return new Date(value).toLocaleString("zh-CN", {
+  return new Date(value).toLocaleString(formatLocale, {
     month: "2-digit",
     day: "2-digit",
     hour: "2-digit",
@@ -1728,6 +1758,6 @@ async function copyText(value: string, message: string) {
     await writeClipboardText(value);
     toast.success(message);
   } catch {
-    toast.error("复制失败，请手动复制");
+    toast.error(tr("复制失败，请手动复制"));
   }
 }

@@ -1,3 +1,4 @@
+import { tr, formatLocale } from "@/i18n";
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -42,7 +43,7 @@ import { ProjectPlatformIcon, getProjectPlatform } from "./projectPlatforms";
 import { ProjectEmptyState } from "./ProjectEmptyState";
 
 const DAY = 24 * 60 * 60 * 1000;
-const compactNumber = new Intl.NumberFormat("zh-CN", {
+const compactNumber = new Intl.NumberFormat(formatLocale, {
   notation: "compact",
   maximumFractionDigits: 1,
 });
@@ -75,13 +76,13 @@ export function ProjectListPage() {
   return (
     <ConsolePage width="wide">
       <ConsolePageHeader
-        title="项目"
-        description="查看各项目的上报状态、访问量与错误情况。"
+        title={tr("项目")}
+        description={tr("查看各项目的上报状态、访问量与错误情况。")}
         actions={
           <>
             {organizations.length > 1 ? (
               <Select value={organizationId} onValueChange={setOrganizationId}>
-                <SelectTrigger aria-label="组织" className="min-w-44">
+                <SelectTrigger aria-label={tr("组织")} className="min-w-44">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -89,7 +90,7 @@ export function ProjectListPage() {
                     {organizations.map((item) => (
                       <SelectItem key={item.id} value={item.id}>
                         {item.name}
-                        {item.system ? "（系统组织）" : ""}
+                        {item.system ? tr("（系统组织）") : ""}
                       </SelectItem>
                     ))}
                   </SelectGroup>
@@ -103,19 +104,19 @@ export function ProjectListPage() {
                   currentOrganization?.openCreateOrganization(event.currentTarget)
                 }
               >
-                新建组织
+                {tr("新建组织")}
               </Button>
             ) : null}
             {!organization || organization.system ? null : !canManageProjects(organization.role) ? (
               <Button disabled>
                 <PlusIcon data-icon="inline-start" />
-                创建项目
+                {tr("创建项目")}
               </Button>
             ) : isEmpty ? null : (
               <Button asChild>
                 <Link to="/projects/new">
                   <PlusIcon data-icon="inline-start" />
-                  创建项目
+                  {tr("创建项目")}
                 </Link>
               </Button>
             )}
@@ -129,8 +130,8 @@ export function ProjectListPage() {
       {organizationsQuery.error || projectsQuery.error ? (
         <AsyncError
           error={organizationsQuery.error ?? projectsQuery.error}
-          title="项目列表加载失败"
-          remediation="请检查 API 服务后重试，当前项目数据不会被修改。"
+          title={tr("项目列表加载失败")}
+          remediation={tr("请检查 API 服务后重试，当前项目数据不会被修改。")}
           onRetry={() => {
             void organizationsQuery.refetch();
             void projectsQuery.refetch();
@@ -148,32 +149,32 @@ export function ProjectListPage() {
             <Button
               onClick={(event) => currentOrganization?.openCreateOrganization(event.currentTarget)}
             >
-              新建组织
+              {tr("新建组织")}
             </Button>
           ) : !organization.system && canManageProjects(organization.role) ? (
             <Button asChild>
               <Link to="/projects/new">
                 <PlusIcon data-icon="inline-start" />
-                创建项目
+                {tr("创建项目")}
               </Link>
             </Button>
           ) : null}
         </ProjectEmptyState>
       ) : null}
       {projects.length ? (
-        <div className="overflow-x-auto rounded-box border bg-card" aria-label="项目列表">
+        <div className="overflow-x-auto rounded-box border bg-card" aria-label={tr("项目列表")}>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>项目</TableHead>
-                <TableHead>项目开关</TableHead>
+                <TableHead>{tr("项目")}</TableHead>
+                <TableHead>{tr("项目开关")}</TableHead>
                 <TableHead>24h PV</TableHead>
                 <TableHead>24h UV</TableHead>
-                <TableHead>错误事件</TableHead>
-                <TableHead>PV 趋势</TableHead>
-                <TableHead>最近上报</TableHead>
+                <TableHead>{tr("错误事件")}</TableHead>
+                <TableHead>{tr("PV 趋势")}</TableHead>
+                <TableHead>{tr("最近上报")}</TableHead>
                 <TableHead className="text-right">
-                  <span className="sr-only">操作</span>
+                  <span className="sr-only">{tr("操作")}</span>
                 </TableHead>
               </TableRow>
             </TableHeader>
@@ -259,9 +260,9 @@ function ProjectTableRow({ project }: { project: Project }) {
       ) : (
         <TableCell colSpan={5}>
           {query.isError ? (
-            <span className="text-muted-foreground">摘要暂不可用</span>
+            <span className="text-muted-foreground">{tr("摘要暂不可用")}</span>
           ) : (
-            <Skeleton className="h-6" aria-label="正在加载项目摘要" />
+            <Skeleton className="h-6" aria-label={tr("正在加载项目摘要")} />
           )}
         </TableCell>
       )}
@@ -288,7 +289,7 @@ function PageViewSparkline({ overview }: { overview: OverviewResponse }) {
   return hasActivity ? (
     <Sparkline values={values} color="var(--ds-chart-1)" className="h-8 w-28" />
   ) : (
-    <span className="text-xs text-muted-foreground">暂无访问</span>
+    <span className="text-xs text-muted-foreground">{tr("暂无访问")}</span>
   );
 }
 
@@ -314,7 +315,11 @@ function ProjectEntry({ project }: { project: Project }) {
         params={{ projectId: project.id }}
         onClick={() => rememberProject(project)}
       >
-        进入项目<span className="sr-only">：{project.name}</span>
+        {tr("进入项目")}
+        <span className="sr-only">
+          {tr("：")}
+          {project.name}
+        </span>
       </Link>
     </Button>
   );
@@ -327,8 +332,8 @@ function ProjectSettingsLink({ project }: { project: Project }) {
         to="/settings/project/$projectId/general"
         params={{ projectId: project.id }}
         onClick={() => rememberProject(project)}
-        aria-label={`项目设置：${project.name}`}
-        title="项目设置"
+        aria-label={tr("项目设置：{0}", project.name)}
+        title={tr("项目设置")}
       >
         <SettingsIcon />
       </Link>
@@ -348,18 +353,19 @@ function StatusBadge({ status }: { status: Project["status"] }) {
 
 function FreshnessLabel({ freshness }: { freshness: OverviewResponse["freshness"] }) {
   if (!freshness.latestReceivedAt || freshness.ageSeconds === null) {
-    return <Badge variant="secondary">等待上报</Badge>;
+    return <Badge variant="secondary">{tr("等待上报")}</Badge>;
   }
   return (
     <span className="flex items-center gap-1 text-xs text-muted-foreground">
       <Clock3Icon className="size-3.5 shrink-0" aria-hidden="true" />{" "}
-      {formatRelativeTime(freshness.ageSeconds)}上报
+      {formatRelativeTime(freshness.ageSeconds)}
+      {tr("上报")}
     </span>
   );
 }
 
 function ProjectListSkeleton() {
-  return <Skeleton className="h-64" aria-label="正在加载项目" />;
+  return <Skeleton className="h-64" aria-label={tr("正在加载项目")} />;
 }
 
 function formatMetric(value: number) {
@@ -367,12 +373,12 @@ function formatMetric(value: number) {
 }
 
 function formatRelativeTime(seconds: number) {
-  if (seconds < 60) return "刚刚";
-  if (seconds < 3600) return `${Math.round(seconds / 60)} 分钟前`;
-  if (seconds < 24 * 3600) return `${Math.round(seconds / 3600)} 小时前`;
-  return `${Math.round(seconds / (24 * 3600))} 天前`;
+  if (seconds < 60) return tr("刚刚");
+  if (seconds < 3600) return tr("{0} 分钟前", Math.round(seconds / 60));
+  if (seconds < 24 * 3600) return tr("{0} 小时前", Math.round(seconds / 3600));
+  return tr("{0} 天前", Math.round(seconds / (24 * 3600)));
 }
 
 function statusLabel(status: Project["status"]) {
-  return { active: "接收已启用", disabled: "接收已停用", deleting: "删除中" }[status];
+  return { active: tr("接收已启用"), disabled: tr("接收已停用"), deleting: tr("删除中") }[status];
 }

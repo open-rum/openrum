@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/issues";
 import type {
   EventDetail,
   IssueDetailResponse,
@@ -142,15 +143,9 @@ const PRICE_TAG_SOURCE = `export function hydrateCurrency(amount: number, locale
   return formatted;
 }`;
 
-const DELIVERY_SOURCE = `export function formatDeliveryWindow(etaIso: string, timeZone: string) {
-  const eta = new Date(etaIso.replace(" ", "T"));
-  const formatter = new Intl.DateTimeFormat("zh-CN", {
-    month: "numeric",
-    day: "numeric",
-    timeZone,
-  });
-  return \`预计 \${formatter.format(eta)} 送达\`;
-}`;
+const DELIVERY_SOURCE = tr(
+  'export function formatDeliveryWindow(etaIso: string, timeZone: string) {\n  const eta = new Date(etaIso.replace(" ", "T"));\n  const formatter = new Intl.DateTimeFormat(formatLocale, {\n    month: "numeric",\n    day: "numeric",\n    timeZone,\n  });\n  return `预计 ${formatter.format(eta)} 送达`;\n}',
+);
 
 const INVENTORY_SOURCE = `export async function reserveCartInventory(cartId: string, items: Array<{ sku: string; qty: number }>) {
   const res = await fetch("/api/v2/inventory/reserve", {
@@ -263,7 +258,7 @@ const ISSUE_SEEDS: MockIssueSeed[] = [
     },
     breadcrumbs: [
       "navigation:/cart -> /checkout",
-      "click:button#apply-coupon (使用优惠码 SPRING26)",
+      tr("click:button#apply-coupon (使用优惠码 SPRING26)"),
       "fetch:POST /api/v2/coupons/validate 200 (142ms)",
       "error:TypeError: Cannot read properties of undefined (reading 'discountAmount')",
     ],
@@ -322,7 +317,7 @@ const ISSUE_SEEDS: MockIssueSeed[] = [
     },
     breadcrumbs: [
       "navigation:/checkout?step=shipping -> /checkout?step=confirm",
-      "click:button[data-testid='pay-now'] (立即支付 ¥428.00)",
+      tr("click:button[data-testid='pay-now'] (立即支付 ¥428.00)"),
       "fetch:POST /api/v2/payments/intents/pi_3Qm82a/confirm 504 (15012ms)",
       "error:PaymentDeclinedError: Payment intent confirmation timed out after 15000ms",
     ],
@@ -1394,7 +1389,7 @@ export function mockSessionTimeline(event: EventDetail): SessionTimeline {
       eventId: deterministicUuid(`${seed.fingerprint.slice(0, 16)}t0`, 1),
       timestamp: ts(-310),
       kind: "page_view",
-      title: "进入商城首页",
+      title: tr("进入商城首页"),
       route: "/",
       pageUrl: "https://shop.openrum.dev/",
       pageTitle: "Stride Store",
@@ -1406,7 +1401,7 @@ export function mockSessionTimeline(event: EventDetail): SessionTimeline {
       eventId: deterministicUuid(`${seed.fingerprint.slice(0, 16)}t0`, 2),
       timestamp: ts(-265),
       kind: "click",
-      title: "点击「跑步系列」导航入口",
+      title: tr("点击「跑步系列」导航入口"),
       route: "/",
       pageUrl: "https://shop.openrum.dev/",
       attributes: { "element.tag": "a", "element.name": "nav-running" },
@@ -1415,10 +1410,10 @@ export function mockSessionTimeline(event: EventDetail): SessionTimeline {
       eventId: deterministicUuid(`${seed.fingerprint.slice(0, 16)}t1`, 1),
       timestamp: ts(-225),
       kind: "page_view",
-      title: "访问商品列表",
+      title: tr("访问商品列表"),
       route: "/category/running",
       pageUrl: "https://shop.openrum.dev/category/running",
-      pageTitle: "跑步系列 · Stride Store",
+      pageTitle: tr("跑步系列 · Stride Store"),
       environment: event.environment,
       release: event.release,
       attributes: {},
@@ -1427,7 +1422,7 @@ export function mockSessionTimeline(event: EventDetail): SessionTimeline {
       eventId: deterministicUuid(`${seed.fingerprint.slice(0, 16)}t1`, 2),
       timestamp: ts(-188),
       kind: "click",
-      title: "点击 Runner Pro 2 卡片",
+      title: tr("点击 Runner Pro 2 卡片"),
       route: "/category/running",
       pageUrl: "https://shop.openrum.dev/category/running",
       attributes: { "element.tag": "a", "element.name": "product-card" },
@@ -1436,7 +1431,7 @@ export function mockSessionTimeline(event: EventDetail): SessionTimeline {
       eventId: deterministicUuid(`${seed.fingerprint.slice(0, 16)}t1`, 3),
       timestamp: ts(-162),
       kind: "navigation",
-      title: "路由切换至 /products/runner-pro-2",
+      title: tr("路由切换至 /products/runner-pro-2"),
       route: "/products/:slug",
       pageUrl: "https://shop.openrum.dev/products/runner-pro-2",
       navigationType: "spa",
@@ -1458,7 +1453,7 @@ export function mockSessionTimeline(event: EventDetail): SessionTimeline {
       eventId: deterministicUuid(`${seed.fingerprint.slice(0, 16)}t1`, 5),
       timestamp: ts(-68),
       kind: "navigation",
-      title: `路由切换至 ${seed.route}`,
+      title: tr("路由切换至 {0}", seed.route),
       route: seed.route,
       pageUrl: seed.pageUrl,
       navigationType: "spa",
@@ -1480,7 +1475,7 @@ export function mockSessionTimeline(event: EventDetail): SessionTimeline {
       eventId: deterministicUuid(`${seed.fingerprint.slice(0, 16)}t1`, 7),
       timestamp: ts(-14),
       kind: "click",
-      title: "点击结算确认按钮",
+      title: tr("点击结算确认按钮"),
       route: seed.route,
       pageUrl: seed.pageUrl,
       attributes: { "element.tag": "button", "element.name": "checkout-confirm" },
@@ -1527,7 +1522,7 @@ export function mockSessionTimeline(event: EventDetail): SessionTimeline {
       eventId: deterministicUuid(`${seed.fingerprint.slice(0, 16)}t2`, 1),
       timestamp: ts(6),
       kind: "click",
-      title: "报错后点击「重新尝试」按钮",
+      title: tr("报错后点击「重新尝试」按钮"),
       route: seed.route,
       pageUrl: seed.pageUrl,
       attributes: { "element.tag": "button", "element.name": "retry-action" },

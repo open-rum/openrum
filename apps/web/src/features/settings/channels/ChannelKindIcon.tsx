@@ -1,10 +1,11 @@
+import { tr } from "@/i18n/settings";
 import { MailIcon, WebhookIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const tiles: Record<string, { glyph: string; className: string }> = {
-  feishu: { glyph: "飞", className: "bg-[var(--ds-channel-feishu)]" },
-  dingtalk: { glyph: "钉", className: "bg-[var(--ds-channel-dingtalk)]" },
-  wecom: { glyph: "企", className: "bg-[var(--ds-channel-wecom)]" },
+  feishu: { glyph: tr("飞"), className: "bg-[var(--ds-channel-feishu)]" },
+  dingtalk: { glyph: tr("钉"), className: "bg-[var(--ds-channel-dingtalk)]" },
+  wecom: { glyph: tr("企"), className: "bg-[var(--ds-channel-wecom)]" },
   slack: { glyph: "S", className: "bg-[var(--ds-channel-slack)]" },
 };
 

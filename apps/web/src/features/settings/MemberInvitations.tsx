@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/settings";
+import { formatLocale } from "@/i18n";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -48,14 +50,14 @@ export function JoinRequestsPanel({
     mutationFn: ({ request, role }: { request: JoinRequest; role: OrganizationRole }) =>
       approveJoinRequest(organizationId, request.id, role),
     onSuccess: (_, { request }) => {
-      toast.success(`已通过 ${request.displayName} 的申请`);
+      toast.success(tr("已通过 {0} 的申请", request.displayName));
       refresh();
     },
   });
   const reject = useMutation({
     mutationFn: (request: JoinRequest) => rejectJoinRequest(organizationId, request.id),
     onSuccess: (_, request) => {
-      toast.success(`已拒绝 ${request.displayName} 的申请`);
+      toast.success(tr("已拒绝 {0} 的申请", request.displayName));
       refresh();
     },
   });
@@ -65,7 +67,7 @@ export function JoinRequestsPanel({
   if (!requests.length) {
     return (
       <p className="border border-base-300 bg-card px-4 py-10 text-center text-sm text-muted-foreground">
-        没有待处理的加入申请。对方通过邀请链接注册或登录后提交申请，会出现在这里。
+        {tr("没有待处理的加入申请。对方通过邀请链接注册或登录后提交申请，会出现在这里。")}
       </p>
     );
   }
@@ -79,10 +81,10 @@ export function JoinRequestsPanel({
       <table className="w-full border-collapse text-left text-sm">
         <thead className="hidden bg-muted/60 text-xs font-semibold tracking-wide text-muted-foreground uppercase sm:table-header-group">
           <tr>
-            <th className="px-4 py-3">申请人</th>
-            <th className="px-4 py-3">通过后的角色</th>
-            <th className="px-4 py-3">申请时间</th>
-            <th className="px-4 py-3 text-right">操作</th>
+            <th className="px-4 py-3">{tr("申请人")}</th>
+            <th className="px-4 py-3">{tr("通过后的角色")}</th>
+            <th className="px-4 py-3">{tr("申请时间")}</th>
+            <th className="px-4 py-3 text-right">{tr("操作")}</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-border">
@@ -124,7 +126,7 @@ export function JoinRequestsPanel({
                     <SelectTrigger
                       size="sm"
                       className="min-w-28"
-                      aria-label={`${request.displayName} 通过后的角色`}
+                      aria-label={tr("{0} 通过后的角色", request.displayName)}
                     >
                       <SelectValue />
                     </SelectTrigger>
@@ -147,19 +149,19 @@ export function JoinRequestsPanel({
                       size="sm"
                       variant="outline"
                       disabled={busy}
-                      aria-label={`拒绝 ${request.displayName}`}
+                      aria-label={tr("拒绝 {0}", request.displayName)}
                       onClick={() => reject.mutate(request)}
                     >
-                      拒绝
+                      {tr("拒绝")}
                     </Button>
                     <Button
                       type="button"
                       size="sm"
                       disabled={busy}
-                      aria-label={`通过 ${request.displayName}`}
+                      aria-label={tr("通过 {0}", request.displayName)}
                       onClick={() => approve.mutate({ request, role })}
                     >
-                      通过
+                      {tr("通过")}
                     </Button>
                   </span>
                 </td>
@@ -186,7 +188,7 @@ export function InvitationsPanel({
   const revoke = useMutation({
     mutationFn: (invitation: Invitation) => revokeInvitation(organizationId, invitation.id),
     onSuccess: () => {
-      toast.success("已撤销，链接立即失效");
+      toast.success(tr("已撤销，链接立即失效"));
       void refresh();
     },
   });
@@ -200,12 +202,12 @@ export function InvitationsPanel({
       });
       if (!made.delivery?.success) {
         await revokeInvitation(organizationId, made.invitation.id);
-        throw new Error(`邮件没有发出去：${made.delivery?.message ?? "未知原因"}`);
+        throw new Error(tr("邮件没有发出去：{0}", made.delivery?.message ?? tr("未知原因")));
       }
       await revokeInvitation(organizationId, invitation.id);
       return made;
     },
-    onSuccess: (_, invitation) => toast.success(`已重新发送到 ${invitation.email}`),
+    onSuccess: (_, invitation) => toast.success(tr("已重新发送到 {0}", invitation.email)),
     onSettled: () => void refresh(),
   });
   const error = revoke.error ?? resend.error;
@@ -214,7 +216,7 @@ export function InvitationsPanel({
   if (!invitations.length) {
     return (
       <p className="border border-base-300 bg-card px-4 py-10 text-center text-sm text-muted-foreground">
-        没有有效的邀请链接。点击右上角的「邀请成员」生成。
+        {tr("没有有效的邀请链接。点击右上角的「邀请成员」生成。")}
       </p>
     );
   }
@@ -228,11 +230,11 @@ export function InvitationsPanel({
       <table className="w-full border-collapse text-left text-sm">
         <thead className="hidden bg-muted/60 text-xs font-semibold tracking-wide text-muted-foreground uppercase sm:table-header-group">
           <tr>
-            <th className="px-4 py-3">发给</th>
-            <th className="px-4 py-3">角色</th>
-            <th className="px-4 py-3">邀请人</th>
-            <th className="px-4 py-3">到期</th>
-            <th className="px-4 py-3 text-right">操作</th>
+            <th className="px-4 py-3">{tr("发给")}</th>
+            <th className="px-4 py-3">{tr("角色")}</th>
+            <th className="px-4 py-3">{tr("邀请人")}</th>
+            <th className="px-4 py-3">{tr("到期")}</th>
+            <th className="px-4 py-3 text-right">{tr("操作")}</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-border">
@@ -245,12 +247,12 @@ export function InvitationsPanel({
                 {invitation.email ? (
                   <span className="font-medium text-foreground">{invitation.email}</span>
                 ) : (
-                  <span className="text-muted-foreground">仅链接</span>
+                  <span className="text-muted-foreground">{tr("仅链接")}</span>
                 )}
               </td>
               <td className={cell}>{roleLabels[invitation.role]}</td>
               <td className={`${cell} text-muted-foreground max-sm:hidden`}>
-                {invitation.createdByName ?? "已删除的用户"}
+                {invitation.createdByName ?? tr("已删除的用户")}
               </td>
               <td className={`${cell} text-muted-foreground max-sm:hidden`}>
                 {formatDateTime(invitation.expiresAt)}
@@ -263,10 +265,10 @@ export function InvitationsPanel({
                       size="sm"
                       variant="outline"
                       disabled={busy}
-                      aria-label={`重新发送给 ${invitation.email}`}
+                      aria-label={tr("重新发送给 {0}", invitation.email)}
                       onClick={() => resend.mutate(invitation)}
                     >
-                      重发
+                      {tr("重发")}
                     </Button>
                   ) : null}
                   <Button
@@ -274,14 +276,14 @@ export function InvitationsPanel({
                     size="sm"
                     variant="outline"
                     disabled={busy}
-                    aria-label={`撤销发给 ${invitation.email ?? "任何人"} 的邀请`}
+                    aria-label={tr("撤销发给 {0} 的邀请", invitation.email ?? tr("任何人"))}
                     onClick={() => {
-                      if (window.confirm("撤销后这条链接立即失效，确认撤销？")) {
+                      if (window.confirm(tr("撤销后这条链接立即失效，确认撤销？"))) {
                         revoke.mutate(invitation);
                       }
                     }}
                   >
-                    撤销
+                    {tr("撤销")}
                   </Button>
                 </span>
               </td>
@@ -294,7 +296,7 @@ export function InvitationsPanel({
 }
 
 function formatDateTime(value: string) {
-  return new Intl.DateTimeFormat("zh-CN", {
+  return new Intl.DateTimeFormat(formatLocale, {
     month: "2-digit",
     day: "2-digit",
     hour: "2-digit",

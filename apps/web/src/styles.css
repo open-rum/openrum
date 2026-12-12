@@ -2468,7 +2468,7 @@ body {
     padding: 0;
   }
   .nav-item span,
-  .sidebar__footer .sidebar__utility-nav,
+  .sidebar__utility-nav > a,
   .sidebar__footer .sidebar__error,
   .sidebar__footer .account-menu__identity {
     display: none;
@@ -2490,7 +2490,14 @@ body {
   .app-shell[data-sidebar-state="collapsed"] .sidebar__brand-row > .sidebar__workspace-switcher {
     width: var(--brand-lockup-mark-size);
   }
+  .sidebar__utility-nav {
+    padding: 0;
+    border: 0;
+  }
   .sidebar .sidebar__footer {
+    display: flex;
+    align-items: center;
+    gap: 4px;
     margin-top: 0;
     padding: 0 0 0 4px;
   }

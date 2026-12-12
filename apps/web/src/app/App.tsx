@@ -1,3 +1,5 @@
+import { LanguageSwitcher } from "@/i18n/LanguageSwitcher";
+import { locale, tr } from "@/i18n";
 import {
   Bell,
   ChartPieSlice,
@@ -89,19 +91,19 @@ function isSecondaryNavigationPath(pathname: string) {
 const primaryNavigation = [
   [
     {
-      label: "仪表盘",
+      label: tr("仪表盘"),
       icon: SquaresFour,
       to: "/projects/$projectId/overview",
       preserveAnalysisContext: true,
     },
     {
-      label: "错误",
+      label: locale === "en" ? "Issues" : tr("错误"),
       icon: WarningCircle,
       to: "/projects/$projectId/issues",
       preserveAnalysisContext: true,
     },
     {
-      label: "性能",
+      label: tr("性能"),
       icon: Gauge,
       to: "/projects/$projectId/performance",
       preserveAnalysisContext: true,
@@ -113,19 +115,19 @@ const primaryNavigation = [
       preserveAnalysisContext: true,
     },
     {
-      label: "资源",
+      label: tr("资源"),
       icon: FileCode,
       to: "/projects/$projectId/resources",
       preserveAnalysisContext: true,
     },
     {
-      label: "日志",
+      label: tr("日志"),
       icon: LogsIcon,
       to: "/projects/$projectId/logs",
       preserveAnalysisContext: true,
     },
     {
-      label: "会话",
+      label: tr("会话"),
       icon: UsersThree,
       to: "/projects/$projectId/sessions",
       preserveAnalysisContext: true,
@@ -133,21 +135,21 @@ const primaryNavigation = [
   ],
   [
     {
-      label: "分析",
+      label: tr("分析"),
       icon: ChartPieSlice,
       to: "/projects/$projectId/analytics",
       preserveAnalysisContext: true,
     },
     {
-      label: "事件",
+      label: tr("事件"),
       icon: ListBullets,
       to: "/projects/$projectId/events",
       preserveAnalysisContext: true,
     },
   ],
   [
-    { label: "告警", icon: Bell, to: "/projects/$projectId/alerts" },
-    { label: "集成", icon: PlugZapIcon, to: "/projects/$projectId/integrations" },
+    { label: tr("告警"), icon: Bell, to: "/projects/$projectId/alerts" },
+    { label: tr("集成"), icon: PlugZapIcon, to: "/projects/$projectId/integrations" },
   ],
 ] as const;
 
@@ -161,11 +163,16 @@ export function App() {
       setDevDataRequest((current) => ({ project, sequence: (current?.sequence ?? 0) + 1 }));
     }
   }, []);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(
-    () =>
-      !isSecondaryNavigationPath(window.location.pathname) &&
-      window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === "true",
-  );
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try {
+      return (
+        !isSecondaryNavigationPath(window.location.pathname) &&
+        window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === "true"
+      );
+    } catch {
+      return false;
+    }
+  });
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [creatingOrganization, setCreatingOrganization] = useState(false);
   const organizationDialogTrigger = useRef<HTMLButtonElement | null>(null);
@@ -285,7 +292,11 @@ export function App() {
     if (explicitOrganizationId) rememberOrganization(user.userId, explicitOrganizationId);
   }, [explicitOrganizationId, user.userId]);
   useEffect(() => {
-    window.localStorage.setItem(SIDEBAR_STORAGE_KEY, String(sidebarCollapsed));
+    try {
+      window.localStorage.setItem(SIDEBAR_STORAGE_KEY, String(sidebarCollapsed));
+    } catch {
+      // Sidebar controls remain usable when browser storage is blocked.
+    }
   }, [sidebarCollapsed]);
   useEffect(() => {
     const toggleSidebar = (event: KeyboardEvent) => {
@@ -316,7 +327,7 @@ export function App() {
                 !connectionStatusQuery.data?.lastEventQueryableAt ? (
                   <ConsolePage width="wide">
                     <p className="text-base-content/70" role="status">
-                      正在等待首批控制台监控数据入库…
+                      {tr("正在等待首批控制台监控数据入库…")}
                     </p>
                   </ConsolePage>
                 ) : (
@@ -389,8 +400,8 @@ export function App() {
                   size="icon"
                   aria-controls="app-sidebar"
                   aria-expanded={!sidebarCollapsed}
-                  aria-label={sidebarCollapsed ? "展开侧边栏" : "收起侧边栏"}
-                  title={`${sidebarCollapsed ? "展开" : "收起"}侧边栏（⌘/Ctrl+B）`}
+                  aria-label={sidebarCollapsed ? tr("展开侧边栏") : tr("收起侧边栏")}
+                  title={tr("{0}侧边栏（⌘/Ctrl+B）", sidebarCollapsed ? tr("展开") : tr("收起"))}
                   onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}
                 >
                   <SidebarSimple weight="regular" />
@@ -401,7 +412,7 @@ export function App() {
           navigation={
             <TooltipProvider>
               <div className="sidebar__brand-row">
-                <Link to="/projects" className="shrink-0 pl-3" aria-label="OpenRUM 项目列表">
+                <Link to="/projects" className="shrink-0 pl-3" aria-label={tr("OpenRUM 项目列表")}>
                   <BrandMark size="lockup" />
                 </Link>
                 <ProjectSwitcher
@@ -433,7 +444,7 @@ export function App() {
                     aria-hidden={settingsActive}
                     inert={settingsActive ? true : undefined}
                   >
-                    <nav className="sidebar__nav" aria-label="主导航">
+                    <nav className="sidebar__nav" aria-label={tr("主导航")}>
                       {primaryNavigation.map((group, index) => (
                         <Fragment key={group[0].to}>
                           {index > 0 ? (
@@ -501,18 +512,19 @@ export function App() {
               </div>
 
               <div className="sidebar__footer">
-                <nav className="sidebar__utility-nav" aria-label="快捷入口">
-                  <SidebarTooltip label="组织用量" enabled={sidebarCollapsed}>
+                <nav className="sidebar__utility-nav" aria-label={tr("快捷入口")}>
+                  <SidebarTooltip label={tr("组织用量")} enabled={sidebarCollapsed}>
                     <Link
                       className="nav-item"
                       to="/usage"
                       activeProps={{ className: "is-active" }}
-                      aria-label="组织用量"
+                      aria-label={tr("组织用量")}
                     >
                       <ChartColumnIcon size={17} />
-                      <span>组织用量</span>
+                      <span>{tr("组织用量")}</span>
                     </Link>
                   </SidebarTooltip>
+                  <LanguageSwitcher sidebar />
                 </nav>
                 <div className="account-panel">
                   <AccountMenu
@@ -528,7 +540,9 @@ export function App() {
                     onOpenFeedback={() => setFeedbackOpen(true)}
                   />
                 </div>
-                {signOut.error ? <p className="sidebar__error">退出失败，请重试。</p> : null}
+                {signOut.error ? (
+                  <p className="sidebar__error">{tr("退出失败，请重试。")}</p>
+                ) : null}
               </div>
             </TooltipProvider>
           }

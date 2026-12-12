@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/network";
+import { formatLocale } from "@/i18n";
 import { useEffect, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { CopyIcon, SearchIcon } from "lucide-react";
@@ -91,8 +93,8 @@ export function ApiSamples({
             type="search"
             value={typed}
             onChange={(event) => setTyped(event.target.value)}
-            placeholder="搜索用户 ID（匿名或业务）"
-            aria-label="按用户 ID 搜索请求"
+            placeholder={tr("搜索用户 ID（匿名或业务）")}
+            aria-label={tr("按用户 ID 搜索请求")}
             maxLength={128}
           />
         </label>
@@ -100,25 +102,25 @@ export function ApiSamples({
         {query.error ? (
           <AsyncError
             error={query.error}
-            title="请求列表加载失败"
-            remediation="缩短时间范围后重试。"
+            title={tr("请求列表加载失败")}
+            remediation={tr("缩短时间范围后重试。")}
             onRetry={() => void query.refetch()}
           />
         ) : null}
         {query.data && !samples.length ? (
           <EmptyState
-            title={user ? "没有匹配的请求" : "当前范围没有请求"}
+            title={user ? tr("没有匹配的请求") : tr("当前范围没有请求")}
             description={
               user
-                ? "只匹配用户 ID 的开头。换一个更短的开头，或去掉搜索再试。"
-                : "放宽时间范围，或确认这个 endpoint 仍在上报。"
+                ? tr("只匹配用户 ID 的开头。换一个更短的开头，或去掉搜索再试。")
+                : tr("放宽时间范围，或确认这个 endpoint 仍在上报。")
             }
           />
         ) : null}
         {samples.length ? (
           <ul
             className="api-samples__items"
-            aria-label="请求列表"
+            aria-label={tr("请求列表")}
             data-fetching={query.isFetching || undefined}
           >
             {samples.map((sample) => (
@@ -134,7 +136,9 @@ export function ApiSamples({
         ) : null}
         {query.data?.truncated ? (
           <p className="api-samples__note">
-            只显示最新的 {samples.length} 条。用用户 ID 缩小范围。
+            {tr("只显示最新的 ")}
+            {samples.length}
+            {tr(" 条。用用户 ID 缩小范围。")}
           </p>
         ) : null}
       </div>
@@ -142,7 +146,7 @@ export function ApiSamples({
         {selected ? (
           <SampleDetail sample={selected} endpoint={endpoint} projectId={projectId} />
         ) : (
-          <p className="api-samples__note">选择左侧的一条请求，查看它的全部信息。</p>
+          <p className="api-samples__note">{tr("选择左侧的一条请求，查看它的全部信息。")}</p>
         )}
       </div>
     </div>
@@ -204,56 +208,60 @@ function SampleDetail({
           <Badge variant="outline">{sample.method}</Badge>
           <code>{sample.url}</code>
         </p>
-        <ul aria-label="请求概览">
+        <ul aria-label={tr("请求概览")}>
           <li>
             <Badge variant={badge}>{statusText(sample)}</Badge>
             <span>{state.label}</span>
           </li>
-          <li>{Math.round(sample.durationMs).toLocaleString()} ms</li>
-          <li>{sample.transferSize ? formatAPIBytes(sample.transferSize) : "无大小信息"}</li>
+          <li>{Math.round(sample.durationMs).toLocaleString(formatLocale)} ms</li>
+          <li>{sample.transferSize ? formatAPIBytes(sample.transferSize) : tr("无大小信息")}</li>
           <li>{formatStamp(sample.timestamp)}</li>
         </ul>
       </header>
 
       <section className="api-sample-card" aria-labelledby="sample-basics">
-        <h3 id="sample-basics">基础信息</h3>
-        <FactGroup title="请求">
-          <Fact label="页面名称" half>
+        <h3 id="sample-basics">{tr("基础信息")}</h3>
+        <FactGroup title={tr("请求")}>
+          <Fact label={tr("页面名称")} half>
             <code>{sample.route || sample.pageUrl || "—"}</code>
           </Fact>
           {errorText ? (
-            <Fact label="错误信息" half>
+            <Fact label={tr("错误信息")} half>
               {errorText}
             </Fact>
           ) : null}
         </FactGroup>
-        <FactGroup title="设备与环境">
-          <Fact label="设备类型">{sample.deviceType || "—"}</Fact>
-          <Fact label="操作系统">{versioned(sample.os, sample.osVersion) ?? "—"}</Fact>
-          <Fact label="浏览器">{versioned(sample.browser, sample.browserVersion) ?? "—"}</Fact>
-          <Fact label="国家 / 地区">{sample.country ? countryLabel(sample.country) : "—"}</Fact>
-          <Fact label="环境类型">{sample.environment || "—"}</Fact>
-          <Fact label="版本">{sample.release || "—"}</Fact>
+        <FactGroup title={tr("设备与环境")}>
+          <Fact label={tr("设备类型")}>{sample.deviceType || "—"}</Fact>
+          <Fact label={tr("操作系统")}>{versioned(sample.os, sample.osVersion) ?? "—"}</Fact>
+          <Fact label={tr("浏览器")}>
+            {versioned(sample.browser, sample.browserVersion) ?? "—"}
+          </Fact>
+          <Fact label={tr("国家 / 地区")}>
+            {sample.country ? countryLabel(sample.country) : "—"}
+          </Fact>
+          <Fact label={tr("环境类型")}>{sample.environment || "—"}</Fact>
+          <Fact label={tr("版本")}>{sample.release || "—"}</Fact>
         </FactGroup>
-        <FactGroup title="用户与会话">
-          <Fact label="访问用户标识（匿名）" half>
-            <Copyable value={sample.anonymousUserId} label="复制匿名用户 ID" />
+        <FactGroup title={tr("用户与会话")}>
+          <Fact label={tr("访问用户标识（匿名）")} half>
+            <Copyable value={sample.anonymousUserId} label={tr("复制匿名用户 ID")} />
           </Fact>
-          <Fact label="业务用户标识" half>
-            <Copyable value={sample.userId} label="复制业务用户 ID" />
+          <Fact label={tr("业务用户标识")} half>
+            <Copyable value={sample.userId} label={tr("复制业务用户 ID")} />
           </Fact>
-          <Fact label="会话 ID" half>
-            <Copyable value={sample.sessionId} label="复制会话 ID" />
+          <Fact label={tr("会话 ID")} half>
+            <Copyable value={sample.sessionId} label={tr("复制会话 ID")} />
             <a
               className="api-sample-link"
               href={sessionEventHref(projectId, sample.sessionId, sample.timestamp, sample.eventId)}
             >
-              查看会话
+              {tr("查看会话")}
             </a>
           </Fact>
           {sample.traceId ? (
             <Fact label="Trace ID" half>
-              <Copyable value={sample.traceId} label="复制 Trace ID" />
+              <Copyable value={sample.traceId} label={tr("复制 Trace ID")} />
             </Fact>
           ) : null}
         </FactGroup>
@@ -262,7 +270,7 @@ function SampleDetail({
       <SampleExtras sample={sample} projectId={projectId} />
 
       <section className="api-sample-card" aria-labelledby="sample-timing">
-        <h3 id="sample-timing">耗时</h3>
+        <h3 id="sample-timing">{tr("耗时")}</h3>
         <DurationScale durationMs={sample.durationMs} endpoint={endpoint} />
       </section>
     </div>
@@ -317,9 +325,9 @@ function Copyable({ value, label }: { value: string | undefined; label: string }
         onClick={async () => {
           try {
             await writeClipboardText(value);
-            toast.success("已复制");
+            toast.success(tr("已复制"));
           } catch {
-            toast.error("复制失败，请手动选择文本");
+            toast.error(tr("复制失败，请手动选择文本"));
           }
         }}
       >
@@ -345,14 +353,16 @@ function DurationScale({
   return (
     <div className="api-duration">
       <p className="api-duration__total">
-        <strong>{Math.round(durationMs).toLocaleString()} ms</strong>
-        {position?.slowerThanP95 ? <Badge variant="warning">慢于该 endpoint 的 P95</Badge> : null}
+        <strong>{Math.round(durationMs).toLocaleString(formatLocale)} ms</strong>
+        {position?.slowerThanP95 ? (
+          <Badge variant="warning">{tr("慢于该 endpoint 的 P95")}</Badge>
+        ) : null}
       </p>
       {position ? (
         <div
           className="api-duration__scale"
           role="img"
-          aria-label="本次请求耗时与 P50、P75、P95 的对比"
+          aria-label={tr("本次请求耗时与 P50、P75、P95 的对比")}
         >
           <i
             style={{ width: `${position.request}%` }}
@@ -375,7 +385,7 @@ function DurationScale({
         </div>
       ) : null}
       <p className="api-samples__note">
-        浏览器只上报一个总耗时，阶段耗时（DNS、TCP、SSL、请求响应、内容传输）暂时拆不出来。
+        {tr("浏览器只上报一个总耗时，阶段耗时（DNS、TCP、SSL、请求响应、内容传输）暂时拆不出来。")}
       </p>
     </div>
   );

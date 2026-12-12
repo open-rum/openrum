@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { queryOptions } from "@tanstack/react-query";
 import { z } from "zod";
 import { requestJSON, requestNoContent } from "./client";
@@ -243,7 +244,7 @@ export function deleteManagedEmail() {
   return requestNoContent(
     "/api/v1/admin/email/managed",
     { method: "DELETE", headers: csrfHeaders() },
-    "无法移除邮件服务配置。",
+    tr("无法移除邮件服务配置。"),
   );
 }
 

@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/alerts";
 import { useState } from "react";
 import {
   CheckIcon,
@@ -45,10 +46,10 @@ import { StatusBadge } from "./StatusBadge";
 import { EvaluationBars } from "./EvaluationBars";
 
 const filterOptions: { value: RuleFilter; label: string }[] = [
-  { value: "all", label: "全部" },
-  { value: "breached", label: "超阈值" },
-  { value: "attention", label: "需处理" },
-  { value: "disabled", label: "已停用" },
+  { value: "all", label: tr("全部") },
+  { value: "breached", label: tr("超阈值") },
+  { value: "attention", label: tr("需处理") },
+  { value: "disabled", label: tr("已停用") },
 ];
 
 const toneText = {
@@ -113,15 +114,19 @@ export function RulesTable({
   const enabledCount = rules.filter((rule) => rule.enabled).length;
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-3" role="search" aria-label="筛选告警规则">
+      <div
+        className="flex flex-wrap items-center gap-3"
+        role="search"
+        aria-label={tr("筛选告警规则")}
+      >
         <input
           className="input input-sm w-full sm:w-56 sm:min-w-44 sm:max-w-xs sm:flex-1"
-          aria-label="搜索规则"
-          placeholder="搜索规则名称或环境"
+          aria-label={tr("搜索规则")}
+          placeholder={tr("搜索规则名称或环境")}
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
-        <div className="join" role="group" aria-label="按状态筛选">
+        <div className="join" role="group" aria-label={tr("按状态筛选")}>
           {filterOptions.map((option) => {
             const count = filterRules(rules, "", option.value, attention).length;
             const active = filter === option.value;
@@ -141,30 +146,35 @@ export function RulesTable({
           })}
         </div>
         <span className="text-sm text-base-content/70" role="status">
-          {visible.length} / {rules.length} 条规则 · {enabledCount} 条已启用 · 每 30 秒更新
+          {tr(
+            "{0} / {1} 条规则 · {2} 条已启用 · 每 30 秒更新",
+            visible.length,
+            rules.length,
+            enabledCount,
+          )}
         </span>
         <select
           className="select select-sm ml-auto w-auto"
-          aria-label="规则分组"
+          aria-label={tr("规则分组")}
           value={grouping}
           onChange={(event) => setGrouping(event.target.value as RuleGrouping)}
         >
-          <option value="urgency">按紧急度</option>
-          <option value="domain">按指标领域</option>
-          <option value="environment">按环境</option>
+          <option value="urgency">{tr("按紧急度")}</option>
+          <option value="domain">{tr("按指标领域")}</option>
+          <option value="environment">{tr("按环境")}</option>
         </select>
       </div>
       <div className="card card-border overflow-hidden bg-base-100">
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>规则与条件</TableHead>
-              <TableHead>当前状态 · 最近 24 次评估</TableHead>
-              <TableHead>最近触发</TableHead>
-              <TableHead>通知去向</TableHead>
-              <TableHead>启用</TableHead>
+              <TableHead>{tr("规则与条件")}</TableHead>
+              <TableHead>{tr("当前状态 · 最近 24 次评估")}</TableHead>
+              <TableHead>{tr("最近触发")}</TableHead>
+              <TableHead>{tr("通知去向")}</TableHead>
+              <TableHead>{tr("启用")}</TableHead>
               <TableHead className="w-12">
-                <span className="sr-only">操作</span>
+                <span className="sr-only">{tr("操作")}</span>
               </TableHead>
             </TableRow>
           </TableHeader>
@@ -192,7 +202,7 @@ export function RulesTable({
                         <ChevronDownIcon aria-hidden className={cn(!expanded && "-rotate-90")} />
                         {group.label}
                         <span className="font-normal text-base-content/70">
-                          {group.rules.length} 条
+                          {tr("{0} 条", group.rules.length)}
                         </span>
                       </button>
                     </TableHead>
@@ -229,19 +239,19 @@ export function RulesTable({
                               {conditionText(rule)}
                             </p>
                             <p className="mt-1 text-xs text-base-content/70">
-                              {environmentLabel(rule.environment) || "全部环境"} · 通知间隔{" "}
-                              {formatDuration(rule.cooldownMinutes)}
+                              {environmentLabel(rule.environment) || tr("全部环境")}
+                              {tr(" · 通知间隔")} {formatDuration(rule.cooldownMinutes)}
                             </p>
                           </TableCell>
                           <TableCell className="min-w-56">
                             <StatusBadge
                               tone={rule.enabled ? status.tone : "muted"}
-                              label={rule.enabled ? status.label : "已停用"}
+                              label={rule.enabled ? status.label : tr("已停用")}
                             />
                             {rule.enabled ? (
                               <EvaluationBars statuses={rule.recentStatuses} />
                             ) : (
-                              <p className="mt-2 text-xs text-base-content/70">不再评估</p>
+                              <p className="mt-2 text-xs text-base-content/70">{tr("不再评估")}</p>
                             )}
                           </TableCell>
                           <TableCell className="min-w-40 whitespace-normal">
@@ -253,7 +263,7 @@ export function RulesTable({
                                 </p>
                               </>
                             ) : (
-                              <span className="text-sm text-base-content/70">尚未触发</span>
+                              <span className="text-sm text-base-content/70">{tr("尚未触发")}</span>
                             )}
                           </TableCell>
                           <TableCell className="max-w-64 whitespace-normal">
@@ -265,7 +275,7 @@ export function RulesTable({
                             {targets.warning ? (
                               <p className="mt-1 text-xs text-base-content/70">
                                 <Link to="/settings/org/channels" className="link">
-                                  检查组织渠道配置
+                                  {tr("检查组织渠道配置")}
                                 </Link>
                               </p>
                             ) : null}
@@ -275,7 +285,11 @@ export function RulesTable({
                               checked={rule.enabled}
                               disabled={!canManage || toggling}
                               onCheckedChange={() => onToggle(rule)}
-                              aria-label={`${rule.enabled ? "停用" : "启用"}规则 ${rule.name}`}
+                              aria-label={tr(
+                                "{0}规则 {1}",
+                                rule.enabled ? tr("停用") : tr("启用"),
+                                rule.name,
+                              )}
                             />
                           </TableCell>
                           <TableCell>
@@ -285,7 +299,7 @@ export function RulesTable({
                                   <Button
                                     variant="ghost"
                                     size="icon-sm"
-                                    aria-label={`${rule.name} 的操作`}
+                                    aria-label={tr("{0} 的操作", rule.name)}
                                   >
                                     <EllipsisIcon />
                                   </Button>
@@ -296,14 +310,14 @@ export function RulesTable({
                                     onSelect={() => onEdit(rule)}
                                   >
                                     <PencilIcon />
-                                    编辑
+                                    {tr("编辑")}
                                   </DropdownMenuItem>
                                   <DropdownMenuItem
                                     disabled={!channelsAvailable}
                                     onSelect={() => onDuplicate(rule)}
                                   >
                                     <CopyIcon />
-                                    复制
+                                    {tr("复制")}
                                   </DropdownMenuItem>
                                   <DropdownMenuSeparator />
                                   <DropdownMenuItem
@@ -311,7 +325,7 @@ export function RulesTable({
                                     onSelect={() => onDelete(rule)}
                                   >
                                     <Trash2Icon />
-                                    删除
+                                    {tr("删除")}
                                   </DropdownMenuItem>
                                 </DropdownMenuContent>
                               </DropdownMenu>
@@ -327,7 +341,7 @@ export function RulesTable({
         </Table>
         {!visible.length ? (
           <div className="flex flex-col items-center gap-3 p-8">
-            <p>没有符合条件的规则</p>
+            <p>{tr("没有符合条件的规则")}</p>
             <Button
               variant="outline"
               onClick={() => {
@@ -335,13 +349,13 @@ export function RulesTable({
                 onFilterChange("all");
               }}
             >
-              清除筛选
+              {tr("清除筛选")}
             </Button>
           </div>
         ) : null}
       </div>
       <p className="text-xs text-base-content/70">
-        状态来自最近一次固定窗口评估，不代表持续故障或恢复状态。规则每分钟检查一次。
+        {tr("状态来自最近一次固定窗口评估，不代表持续故障或恢复状态。规则每分钟检查一次。")}
       </p>
     </div>
   );
@@ -353,7 +367,7 @@ function lastTriggerState(item: AlertNotification) {
   const failing = item.delivery === "failed" || item.delivery === "partial";
   return {
     tone: state.tone,
-    label: failing && failedChannel ? `${failedChannel.channelName} 发送失败` : state.label,
+    label: failing && failedChannel ? tr("{0} 发送失败", failedChannel.channelName) : state.label,
   };
 }
 
@@ -379,12 +393,12 @@ function FirstRun({
       <section aria-labelledby="alert-templates-title" className="card card-border bg-base-100">
         <div className="card-body gap-4">
           <h2 id="alert-templates-title" className="card-title">
-            创建第一条告警规则
+            {tr("创建第一条告警规则")}
           </h2>
           <p className="text-sm text-base-content/70">
             {canManage
-              ? "可为错误、API、页面性能和静态资源套用推荐基线，也可按项目需要配置监控条件。"
-              : "这个项目还没有告警规则。由具有告警管理权限的组织成员创建。"}
+              ? tr("可为错误、API、页面性能和静态资源套用推荐基线，也可按项目需要配置监控条件。")
+              : tr("这个项目还没有告警规则。由具有告警管理权限的组织成员创建。")}
           </p>
           {canManage ? (
             <div className="flex flex-wrap items-center gap-2">
@@ -394,17 +408,17 @@ function FirstRun({
                 onClick={(event) => onOpenTemplates(event.currentTarget)}
               >
                 <LayoutTemplateIcon data-icon="inline-start" />
-                浏览告警模板
+                {tr("浏览告警模板")}
               </Button>
               <Button
                 variant="outline"
                 disabled={!canCreate}
                 onClick={(event) => onOpenTemplates(event.currentTarget, true)}
               >
-                套用推荐基线
+                {tr("套用推荐基线")}
               </Button>
               <Button variant="ghost" disabled={!canCreate} onClick={onCreate}>
-                从空白规则开始
+                {tr("从空白规则开始")}
               </Button>
             </div>
           ) : null}
@@ -414,48 +428,52 @@ function FirstRun({
         <div className="card-body gap-4">
           <div className="flex items-baseline justify-between gap-3">
             <h2 id="alert-steps-title" className="card-title text-base">
-              开始前的 3 步
+              {tr("开始前的 3 步")}
             </h2>
-            <span className="text-sm text-base-content/70">已完成 {done} / 3</span>
+            <span className="text-sm text-base-content/70">
+              {tr("已完成")} {done} / 3
+            </span>
           </div>
           <progress
             className="progress progress-primary"
             value={done}
             max={3}
-            aria-label="完成进度"
+            aria-label={tr("完成进度")}
           />
-          <ol className="flex flex-col gap-5" aria-label="配置步骤">
+          <ol className="flex flex-col gap-5" aria-label={tr("配置步骤")}>
             <Step
               state={done ? "done" : "todo"}
               index={1}
-              title="连接通知渠道"
+              title={tr("连接通知渠道")}
               badge={
                 !channelsAvailable ? null : done ? (
                   <span className="badge badge-sm badge-soft badge-success">
-                    已连接 {channelCount} 个
+                    {tr("已连接 ")}
+                    {channelCount}
+                    {tr(" 个")}
                   </span>
                 ) : (
-                  <span className="badge badge-sm badge-soft badge-warning">未配置</span>
+                  <span className="badge badge-sm badge-soft badge-warning">{tr("未配置")}</span>
                 )
               }
             >
               <p className="text-sm text-base-content/70">
-                支持飞书和 Webhook。可以先跳过，触发时只会记录在控制台。
+                {tr("支持飞书和 Webhook。可以先跳过，触发时只会记录在控制台。")}
               </p>
               {!done ? (
                 <Button asChild variant="outline" size="sm" className="self-start">
-                  <Link to="/settings/org/channels">去配置渠道</Link>
+                  <Link to="/settings/org/channels">{tr("去配置渠道")}</Link>
                 </Button>
               ) : null}
             </Step>
-            <Step state="current" index={2} title="创建第一条规则">
+            <Step state="current" index={2} title={tr("创建第一条规则")}>
               <p className="text-sm text-base-content/70">
-                选择模板或配置监控条件，保存后开始评估。
+                {tr("选择模板或配置监控条件，保存后开始评估。")}
               </p>
             </Step>
-            <Step state="todo" index={3} title="确认送达">
+            <Step state="todo" index={3} title={tr("确认送达")}>
               <p className="text-sm text-base-content/70">
-                规则触发后，在「触发记录」查看每个渠道的结果并进入诊断。
+                {tr("规则触发后，在「触发记录」查看每个渠道的结果并进入诊断。")}
               </p>
             </Step>
           </ol>

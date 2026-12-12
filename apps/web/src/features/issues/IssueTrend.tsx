@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/issues";
+import { formatLocale } from "@/i18n";
 import { useState, type ReactNode } from "react";
 import { timeAxis, valueAxis, VALUE_AXIS_MARGIN_TOP } from "@/lib/charts/axes";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
@@ -17,8 +19,8 @@ import { useBarRadiusTop } from "@/lib/charts/useBarRadius";
 type Metric = "events" | "users";
 
 const config = {
-  events: { label: "错误事件", color: "var(--ds-chart-1)" },
-  users: { label: "影响用户", color: "var(--ds-chart-1)" },
+  events: { label: tr("错误事件"), color: "var(--ds-chart-1)" },
+  users: { label: tr("影响用户"), color: "var(--ds-chart-1)" },
 };
 
 /**
@@ -42,12 +44,12 @@ export function IssueTrend({
   const data = bucketRows(trend, range);
   const { ref, width } = useChartWidth(data.length > 0);
   return (
-    <section className="issue-panel issue-trend-strip" aria-label="趋势与标签">
-      <div className="issue-trend-strip__stats" role="group" aria-label="趋势指标">
+    <section className="issue-panel issue-trend-strip" aria-label={tr("趋势与标签")}>
+      <div className="issue-trend-strip__stats" role="group" aria-label={tr("趋势指标")}>
         {(
           [
-            ["events", "事件", totals.events],
-            ["users", "用户", totals.users],
+            ["events", tr("事件"), totals.events],
+            ["users", tr("用户"), totals.users],
           ] as const
         ).map(([key, label, value]) => (
           <button
@@ -56,13 +58,14 @@ export function IssueTrend({
             aria-pressed={metric === key}
             onClick={() => setMetric(key)}
           >
-            <strong>{value.toLocaleString()}</strong>
+            <strong>{value.toLocaleString(formatLocale)}</strong>
             <span>{label}</span>
           </button>
         ))}
         {range.intervalSeconds ? (
           <small data-chart-interval={range.intervalSeconds}>
-            每 {intervalLabel(range.intervalSeconds)}
+            {tr("每 ")}
+            {intervalLabel(range.intervalSeconds)}
           </small>
         ) : null}
       </div>
@@ -72,7 +75,7 @@ export function IssueTrend({
             ref={ref}
             config={config}
             className="aspect-auto h-[132px] w-full"
-            aria-label={metric === "events" ? "错误事件趋势" : "影响用户趋势"}
+            aria-label={metric === "events" ? tr("错误事件趋势") : tr("影响用户趋势")}
           >
             <BarChart
               accessibilityLayer
@@ -101,7 +104,7 @@ export function IssueTrend({
             </BarChart>
           </ChartContainer>
         ) : (
-          <p className="issue-empty-copy">这个时间范围内没有趋势数据。</p>
+          <p className="issue-empty-copy">{tr("这个时间范围内没有趋势数据。")}</p>
         )}
       </div>
       {tags ? <div className="issue-trend-strip__tags">{tags}</div> : null}

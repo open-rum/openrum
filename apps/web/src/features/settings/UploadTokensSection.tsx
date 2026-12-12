@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/settings";
+import { formatLocale } from "@/i18n";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -49,7 +51,7 @@ import { writeClipboardText } from "@/lib/clipboard";
 const UPLOAD_TOKENS_ANCHOR = "upload-tokens";
 
 function formatDate(value: string) {
-  return new Intl.DateTimeFormat("zh-CN", {
+  return new Intl.DateTimeFormat(formatLocale, {
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -74,7 +76,7 @@ export function UploadTokensSection({ projectId }: { projectId: string }) {
   const revoke = useMutation({
     mutationFn: (token: UploadToken) => revokeUploadToken(projectId, token.id),
     onSuccess: (_, token) => {
-      toast.success(`已吊销上传令牌「${token.name}」`);
+      toast.success(tr("已吊销上传令牌「{0}」", token.name));
       void client.invalidateQueries({ queryKey });
     },
   });
@@ -92,16 +94,17 @@ export function UploadTokensSection({ projectId }: { projectId: string }) {
   return (
     <Card id={UPLOAD_TOKENS_ANCHOR} aria-labelledby="upload-tokens-title">
       <CardHeader>
-        <CardTitle id="upload-tokens-title">Source Map 上传令牌</CardTitle>
+        <CardTitle id="upload-tokens-title">{tr("Source Map 上传令牌")}</CardTitle>
         <CardDescription>
-          供 CI 或 Vite 插件上传 Source Map（环境变量 <code>OPENRUM_UPLOAD_TOKEN</code>
-          ）。令牌只对本项目有效，只能登记版本和上传文件，不能删除或读取其他数据。
+          {tr("供 CI 或 Vite 插件上传 Source Map（环境变量 ")}
+          <code>OPENRUM_UPLOAD_TOKEN</code>
+          {tr("）。令牌只对本项目有效，只能登记版本和上传文件，不能删除或读取其他数据。")}
         </CardDescription>
         <CardAction>
           {canManage ? (
             <Button type="button" onClick={() => setDialogOpen(true)}>
               <PlusIcon />
-              新建令牌
+              {tr("新建令牌")}
             </Button>
           ) : (
             <KeyRoundIcon aria-hidden="true" />
@@ -110,26 +113,27 @@ export function UploadTokensSection({ projectId }: { projectId: string }) {
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         {tokens.isLoading ? (
-          <p className="text-sm text-muted-foreground">正在加载上传令牌…</p>
+          <p className="text-sm text-muted-foreground">{tr("正在加载上传令牌…")}</p>
         ) : tokens.error ? (
           <p className="text-sm text-destructive" role="alert">
             {tokens.error.message}
           </p>
         ) : list.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            还没有上传令牌。{canManage ? "新建一个并保存到 CI 的密钥设置中。" : ""}
+            {tr("还没有上传令牌。")}
+            {canManage ? tr("新建一个并保存到 CI 的密钥设置中。") : ""}
           </p>
         ) : (
-          <Table aria-label="上传令牌">
+          <Table aria-label={tr("上传令牌")}>
             <TableHeader>
               <TableRow>
-                <TableHead>名称</TableHead>
-                <TableHead>前缀</TableHead>
-                <TableHead>创建人</TableHead>
-                <TableHead>最近使用</TableHead>
-                <TableHead>创建时间</TableHead>
-                <TableHead>状态</TableHead>
-                {canManage ? <TableHead className="text-right">操作</TableHead> : null}
+                <TableHead>{tr("名称")}</TableHead>
+                <TableHead>{tr("前缀")}</TableHead>
+                <TableHead>{tr("创建人")}</TableHead>
+                <TableHead>{tr("最近使用")}</TableHead>
+                <TableHead>{tr("创建时间")}</TableHead>
+                <TableHead>{tr("状态")}</TableHead>
+                {canManage ? <TableHead className="text-right">{tr("操作")}</TableHead> : null}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -143,7 +147,7 @@ export function UploadTokensSection({ projectId }: { projectId: string }) {
                     </TableCell>
                     <TableCell>{token.createdByName || "—"}</TableCell>
                     <TableCell className="text-muted-foreground">
-                      {token.lastUsedAt ? formatDate(token.lastUsedAt) : "尚未使用"}
+                      {token.lastUsedAt ? formatDate(token.lastUsedAt) : tr("尚未使用")}
                     </TableCell>
                     <TableCell className="text-muted-foreground">
                       {formatDate(token.createdAt)}
@@ -151,10 +155,10 @@ export function UploadTokensSection({ projectId }: { projectId: string }) {
                     <TableCell>
                       {revoked ? (
                         <Badge variant="secondary" title={formatDate(token.revokedAt!)}>
-                          已吊销
+                          {tr("已吊销")}
                         </Badge>
                       ) : (
-                        <Badge variant="success">有效</Badge>
+                        <Badge variant="success">{tr("有效")}</Badge>
                       )}
                     </TableCell>
                     {canManage ? (
@@ -162,12 +166,12 @@ export function UploadTokensSection({ projectId }: { projectId: string }) {
                         {revoked ? null : (
                           <HoldButton
                             size="sm"
-                            doneLabel="已吊销"
+                            doneLabel={tr("已吊销")}
                             disabled={revoke.isPending}
-                            aria-label={`长按吊销上传令牌 ${token.name}`}
+                            aria-label={tr("长按吊销上传令牌 {0}", token.name)}
                             onHold={() => revoke.mutate(token)}
                           >
-                            长按吊销
+                            {tr("长按吊销")}
                           </HoldButton>
                         )}
                       </TableCell>
@@ -180,12 +184,13 @@ export function UploadTokensSection({ projectId }: { projectId: string }) {
         )}
         {revoke.error ? (
           <p className="text-sm text-destructive" role="alert">
-            吊销失败：{revoke.error.message}
+            {tr("吊销失败：")}
+            {revoke.error.message}
           </p>
         ) : null}
         {tokens.data && !canManage ? (
           <p className="text-xs text-muted-foreground">
-            只有项目 Owner 或 Admin 可以新建和吊销上传令牌。
+            {tr("只有项目 Owner 或 Admin 可以新建和吊销上传令牌。")}
           </p>
         ) : null}
       </CardContent>
@@ -217,7 +222,7 @@ function CreateUploadTokenDialog({
   const create = useMutation({
     mutationFn: (tokenName: string) => createUploadToken(projectId, tokenName),
     onSuccess: (result) => {
-      toast.success(`已创建上传令牌「${result.token.name}」`);
+      toast.success(tr("已创建上传令牌「{0}」", result.token.name));
       onCreated();
     },
   });
@@ -239,19 +244,21 @@ function CreateUploadTokenDialog({
         {secret ? (
           <>
             <DialogHeader>
-              <DialogTitle>保存上传令牌</DialogTitle>
+              <DialogTitle>{tr("保存上传令牌")}</DialogTitle>
               <DialogDescription>
-                把它保存为 CI 密钥 <code>OPENRUM_UPLOAD_TOKEN</code>。
+                {tr("把它保存为 CI 密钥 ")}
+                <code>OPENRUM_UPLOAD_TOKEN</code>
+                {tr("。")}
               </DialogDescription>
             </DialogHeader>
             <Alert variant="warning">
               <TriangleAlertIcon />
-              <AlertTitle>明文只显示这一次</AlertTitle>
-              <AlertDescription>关闭后无法再次查看；丢失时请吊销并新建。</AlertDescription>
+              <AlertTitle>{tr("明文只显示这一次")}</AlertTitle>
+              <AlertDescription>{tr("关闭后无法再次查看；丢失时请吊销并新建。")}</AlertDescription>
             </Alert>
             <code
               className="block overflow-x-auto rounded-box border border-base-300 bg-muted/50 px-3 py-2 font-mono text-sm whitespace-nowrap"
-              aria-label="上传令牌明文"
+              aria-label={tr("上传令牌明文")}
             >
               {secret}
             </code>
@@ -262,15 +269,15 @@ function CreateUploadTokenDialog({
                 onClick={() => {
                   void writeClipboardText(secret).then(
                     () => setCopied(true),
-                    () => toast.error("复制失败，请手动选择令牌"),
+                    () => toast.error(tr("复制失败，请手动选择令牌")),
                   );
                 }}
               >
                 {copied ? <CheckIcon /> : <CopyIcon />}
-                {copied ? "已复制" : "复制令牌"}
+                {copied ? tr("已复制") : tr("复制令牌")}
               </Button>
               <Button type="button" onClick={() => close(false)}>
-                我已保存
+                {tr("我已保存")}
               </Button>
             </DialogFooter>
           </>
@@ -284,31 +291,34 @@ function CreateUploadTokenDialog({
             }}
           >
             <DialogHeader>
-              <DialogTitle>新建上传令牌</DialogTitle>
-              <DialogDescription>用名称说明令牌的用途，例如所在的 CI 流水线。</DialogDescription>
+              <DialogTitle>{tr("新建上传令牌")}</DialogTitle>
+              <DialogDescription>
+                {tr("用名称说明令牌的用途，例如所在的 CI 流水线。")}
+              </DialogDescription>
             </DialogHeader>
             <label className="grid gap-2 text-sm font-medium">
-              名称
+              {tr("名称")}
               <Input
                 autoFocus
                 value={name}
                 maxLength={120}
-                placeholder="例如：GitHub Actions · web"
+                placeholder={tr("例如：GitHub Actions · web")}
                 onChange={(event) => setName(event.target.value)}
               />
             </label>
             {create.error ? (
               <p className="text-sm text-destructive" role="alert">
-                创建失败：{create.error.message}
+                {tr("创建失败：")}
+                {create.error.message}
               </p>
             ) : null}
             <DialogFooter>
               <Button type="button" variant="ghost" onClick={() => close(false)}>
                 <XIcon />
-                取消
+                {tr("取消")}
               </Button>
               <Button type="submit" disabled={!name.trim() || create.isPending}>
-                {create.isPending ? "创建中…" : "创建"}
+                {create.isPending ? tr("创建中…") : tr("创建")}
               </Button>
             </DialogFooter>
           </form>

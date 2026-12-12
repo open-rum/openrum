@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/network";
+import { formatLocale } from "@/i18n";
 import { MinusIcon, TrendingDownIcon, TrendingUpIcon } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -28,28 +30,33 @@ export function ApiOverview({
   const failureRate = apiFailureRate(summary);
   const previousFailureRate = previous ? apiFailureRate(previous) : undefined;
   return (
-    <section className="api-overview" aria-label="API 健康概览">
+    <section className="api-overview" aria-label={tr("API 健康概览")}>
       <div className="api-summary-grid">
         <SummaryCard
-          label="请求量"
-          value={Math.round(summary.estimated).toLocaleString()}
-          note={summary.requests ? (sampledNote(summary) ?? "按全部请求计数") : "暂无请求样本"}
+          label={tr("请求量")}
+          value={Math.round(summary.estimated).toLocaleString(formatLocale)}
+          note={
+            summary.requests ? (sampledNote(summary) ?? tr("按全部请求计数")) : tr("暂无请求样本")
+          }
           change={relativeChange(summary.estimated, previous?.estimated)}
           direction="neutral"
         />
         <SummaryCard
-          label="失败率"
+          label={tr("失败率")}
           value={formatAPIFailureRate(summary)}
           note={
             failureRate === null
-              ? "暂无请求样本，无法计算失败率"
-              : `5xx 与网络错误 · 不含 ${summary.clientErrors.toLocaleString()} 次 4xx`
+              ? tr("暂无请求样本，无法计算失败率")
+              : tr(
+                  "5xx 与网络错误 · 不含 {0} 次 4xx",
+                  summary.clientErrors.toLocaleString(formatLocale),
+                )
           }
           change={pointChange(failureRate, previousFailureRate)}
           direction="inverse"
         />
         <SummaryCard
-          label="P95 延迟"
+          label={tr("P95 延迟")}
           value={formatAPIDuration(summary.p95)}
           note={`P50 ${formatAPIDuration(summary.p50)} · P75 ${formatAPIDuration(summary.p75)}`}
           change={
@@ -60,15 +67,19 @@ export function ApiOverview({
           direction="inverse"
         />
         <SummaryCard
-          label="失败请求"
-          value={summary.failures.toLocaleString()}
-          note={`${summary.serverErrors.toLocaleString()} 次 5xx · ${summary.networkErrors.toLocaleString()} 次网络错误`}
+          label={tr("失败请求")}
+          value={summary.failures.toLocaleString(formatLocale)}
+          note={tr(
+            "{0} 次 5xx · {1} 次网络错误",
+            summary.serverErrors.toLocaleString(formatLocale),
+            summary.networkErrors.toLocaleString(formatLocale),
+          )}
           change={relativeChange(summary.failures, previous?.failures)}
           direction="inverse"
         />
       </div>
       {summary.requests > 0 ? (
-        <ApiCharts trend={trend} range={range} scope="全部 endpoint" />
+        <ApiCharts trend={trend} range={range} scope={tr("全部 endpoint")} />
       ) : null}
     </section>
   );
@@ -112,7 +123,7 @@ function ChangeBadge({ change, direction }: { change: NonNullable<Change>; direc
         ? "regression"
         : "improvement";
   return (
-    <span className="api-summary-change" data-tone={tone} title="对比上一个等长周期">
+    <span className="api-summary-change" data-tone={tone} title={tr("对比上一个等长周期")}>
       <Icon />
       {change.text}
     </span>

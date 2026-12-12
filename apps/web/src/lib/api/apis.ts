@@ -1,3 +1,4 @@
+import { tr, formatLocale } from "@/i18n";
 import { z } from "zod";
 import { equalsTerm, foldIntoQuery, textTerm } from "@/lib/search/legacy";
 import { resolveSearchRange } from "@/lib/filters/timeRange";
@@ -150,11 +151,11 @@ export type APITrendPoint = z.infer<typeof trendPoint>;
 export const apiSorts = ["requests", "failures", "failureRate", "p95", "impact"] as const;
 export type APISort = (typeof apiSorts)[number];
 export const apiSortLabels: Record<APISort, string> = {
-  requests: "请求量",
-  failures: "失败数",
-  failureRate: "失败率",
-  p95: "P95 延迟",
-  impact: "总耗时（请求量 × P95）",
+  requests: tr("请求量"),
+  failures: tr("失败数"),
+  failureRate: tr("失败率"),
+  p95: tr("P95 延迟"),
+  impact: tr("总耗时（请求量 × P95）"),
 };
 export const apiMethods = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"] as const;
 
@@ -268,7 +269,7 @@ export function sampleCountLabel(requests: number): string | undefined {
 export function sampledNote(counts: { requests: number; estimated: number }) {
   return Math.round(counts.estimated) === counts.requests
     ? undefined
-    : `由 ${counts.requests.toLocaleString()} 个采样事件估算`;
+    : tr("由 {0} 个采样事件估算", counts.requests.toLocaleString(formatLocale));
 }
 
 export function formatAPIDuration(value: number | null) {

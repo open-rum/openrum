@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/performance";
 import { useId, useState } from "react";
 import type { PerformanceMetricName } from "@/lib/api/performance";
 import { useChartMotion } from "@/lib/charts/useChartMotion";
@@ -86,22 +87,26 @@ export function PerformanceScoreRing({
       // The ring spans 54–246; the margin holds the labels outside it.
       viewBox="-30 10 360 280"
       role="img"
-      aria-label={`性能评分 ${scoring.score ?? "暂无数据"} / 100`}
+      aria-label={tr("性能评分 {0} / 100", scoring.score ?? tr("暂无数据"))}
       aria-describedby={descriptionId}
       data-animate={animate}
       data-active={active ?? undefined}
     >
       <desc id={descriptionId}>
-        环段长度表示权重，填色比例表示单项得分，颜色按得分区间显示。
+        {tr("环段长度表示权重，填色比例表示单项得分，颜色按得分区间显示。")}
         {sectors
-          .map(
-            ({ name, score, weight, contribution }) =>
-              `${name}（权重 ${weight}%）：${score === null ? "暂无数据" : `${score} 分，贡献 ${contribution} 分`}`,
+          .map(({ name, score, weight, contribution }) =>
+            tr(
+              "{0}（权重 {1}%）：{2}",
+              name,
+              weight,
+              score === null ? tr("暂无数据") : tr("{0} 分，贡献 {1} 分", score, contribution),
+            ),
           )
           .join("；")}
-        。
+        {tr("。")}
         {!scoring.complete
-          ? "数据不完整或样本不足，仅供参考；缺失项保留灰色环段，总分按可用项权重重新归一。"
+          ? tr("数据不完整或样本不足，仅供参考；缺失项保留灰色环段，总分按可用项权重重新归一。")
           : ""}
       </desc>
       <circle
@@ -122,7 +127,12 @@ export function PerformanceScoreRing({
           role={onToggleMetric ? "button" : undefined}
           aria-pressed={onToggleMetric ? lockedMetric === name : undefined}
           tabIndex={0}
-          aria-label={`${name} · 权重 ${weight}% · ${score === null ? "暂无数据" : `${score} 分，贡献 +${contribution}`}`}
+          aria-label={tr(
+            "{0} · 权重 {1}% · {2}",
+            name,
+            weight,
+            score === null ? tr("暂无数据") : tr("{0} 分，贡献 +{1}", score, contribution),
+          )}
           onPointerEnter={() => setHover(name)}
           onPointerLeave={() => setHover(null)}
           onFocus={() => setHover(name)}
@@ -176,8 +186,8 @@ export function PerformanceScoreRing({
             {focused.contribution === null ? "—" : `+${focused.contribution}`}
           </text>
           <text className="performance-ring-caption" x={center} y={center + 26} textAnchor="middle">
-            {focused.name} · {focused.score === null ? "暂无数据" : `${focused.score} 分`} · 权重{" "}
-            {focused.weight}%
+            {focused.name} · {focused.score === null ? tr("暂无数据") : tr("{0} 分", focused.score)}
+            {tr(" · 权重")} {focused.weight}%
           </text>
         </>
       ) : (

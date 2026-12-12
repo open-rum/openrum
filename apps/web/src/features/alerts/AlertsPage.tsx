@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/alerts";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
@@ -60,8 +61,8 @@ export function AlertsPage() {
       <ConsolePage width="wide">
         <AsyncError
           error={project.error}
-          title="无法加载项目"
-          remediation="请确认你仍是该项目所在组织的成员。"
+          title={tr("无法加载项目")}
+          remediation={tr("请确认你仍是该项目所在组织的成员。")}
           onRetry={() => void project.refetch()}
         />
       </ConsolePage>
@@ -86,8 +87,8 @@ function LegacyAlertsRedirect() {
       <ConsolePage width="wide">
         <AsyncError
           error={error}
-          title="无法加载项目"
-          remediation="请检查项目权限后重试。"
+          title={tr("无法加载项目")}
+          remediation={tr("请检查项目权限后重试。")}
           onRetry={() => void retry()}
         />
       </ConsolePage>
@@ -95,7 +96,7 @@ function LegacyAlertsRedirect() {
   if (!isLoading && !target)
     return (
       <ConsolePage width="wide">
-        <ConsolePageHeader title="告警" description="请先创建并接入一个项目。" />
+        <ConsolePageHeader title={tr("告警")} description={tr("请先创建并接入一个项目。")} />
       </ConsolePage>
     );
   return <AlertsSkeleton />;
@@ -103,7 +104,7 @@ function LegacyAlertsRedirect() {
 
 function AlertsSkeleton() {
   return (
-    <ConsolePage width="wide" aria-label="正在加载告警">
+    <ConsolePage width="wide" aria-label={tr("正在加载告警")}>
       <Skeleton className="h-16" />
       <Skeleton className="h-64" />
     </ConsolePage>
@@ -167,7 +168,7 @@ export function ProjectAlerts({ project }: { project: Project }) {
   const toggle = useMutation({
     mutationFn: (rule: AlertRule) => updateAlert(project.id, rule.id, { enabled: !rule.enabled }),
     onSuccess: (_, rule) => {
-      setNotice(`已${rule.enabled ? "停用" : "启用"}规则「${rule.name}」。`);
+      setNotice(tr(rule.enabled ? "已停用规则「{0}」。" : "已启用规则「{0}」。", rule.name));
       return refresh();
     },
   });
@@ -176,7 +177,7 @@ export function ProjectAlerts({ project }: { project: Project }) {
     onSuccess: (_, rule) => {
       setRemoving(null);
       setInspectingId((current) => (current === rule.id ? null : current));
-      setNotice(`已删除规则「${rule.name}」。`);
+      setNotice(tr("已删除规则「{0}」。", rule.name));
       void refresh();
     },
   });
@@ -233,16 +234,16 @@ export function ProjectAlerts({ project }: { project: Project }) {
   return (
     <ConsolePage width="wide">
       <ConsolePageHeader
-        title="告警"
-        description="管理告警规则，查看触发记录与送达结果。"
+        title={tr("告警")}
+        description={tr("管理告警规则，查看触发记录与送达结果。")}
         actions={
           <>
             <Button asChild variant="ghost">
               <Link to="/settings/org/channels">
                 <BellRingIcon data-icon="inline-start" />
-                通知渠道
+                {tr("通知渠道")}
                 {noChannel ? (
-                  <span className="badge badge-sm badge-soft badge-warning">未配置</span>
+                  <span className="badge badge-sm badge-soft badge-warning">{tr("未配置")}</span>
                 ) : null}
               </Link>
             </Button>
@@ -256,11 +257,11 @@ export function ProjectAlerts({ project }: { project: Project }) {
                   onClick={(event) => openTemplates(event.currentTarget)}
                 >
                   <LayoutTemplateIcon data-icon="inline-start" />
-                  告警模板
+                  {tr("告警模板")}
                 </Button>
                 <Button disabled={!canEdit} onClick={() => openEditor({ mode: "create" })}>
                   <PlusIcon data-icon="inline-start" />
-                  新建规则
+                  {tr("新建规则")}
                 </Button>
               </>
             ) : null}
@@ -284,11 +285,11 @@ export function ProjectAlerts({ project }: { project: Project }) {
         <ConsolePageTabs>
           <TabsList variant="line">
             <TabsTrigger value="rules">
-              告警规则
+              {tr("告警规则")}
               {alerts.data && !firstRun ? <TabsCount>{rules.length}</TabsCount> : null}
             </TabsTrigger>
             <TabsTrigger value="history">
-              触发记录
+              {tr("触发记录")}
               {alerts.data && !firstRun ? <TabsCount>{notifications.length}</TabsCount> : null}
             </TabsTrigger>
           </TabsList>
@@ -297,8 +298,8 @@ export function ProjectAlerts({ project }: { project: Project }) {
           {mutationFailure ? (
             <AsyncError
               error={mutationFailure}
-              title="告警操作失败"
-              remediation="操作结果尚未确认，请先重试读取规则，再决定是否重新操作。"
+              title={tr("告警操作失败")}
+              remediation={tr("操作结果尚未确认，请先重试读取规则，再决定是否重新操作。")}
               onRetry={() => {
                 toggle.reset();
                 remove.reset();
@@ -314,16 +315,16 @@ export function ProjectAlerts({ project }: { project: Project }) {
           {channels.error ? (
             <AsyncError
               error={channels.error}
-              title="通知渠道读取失败"
-              remediation="仍可查看规则与触发记录；恢复渠道信息后可编辑规则。"
+              title={tr("通知渠道读取失败")}
+              remediation={tr("仍可查看规则与触发记录；恢复渠道信息后可编辑规则。")}
               onRetry={() => void channels.refetch()}
             />
           ) : null}
           {alerts.error ? (
             <AsyncError
               error={alerts.error}
-              title="告警数据加载失败"
-              remediation="无法确认当前规则和触发情况，请重试。"
+              title={tr("告警数据加载失败")}
+              remediation={tr("无法确认当前规则和触发情况，请重试。")}
               onRetry={() => void alerts.refetch()}
             />
           ) : null}
@@ -441,18 +442,24 @@ export function ProjectAlerts({ project }: { project: Project }) {
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>删除规则「{removing?.name}」？</AlertDialogTitle>
+            <AlertDialogTitle>
+              {tr("删除规则「")}
+              {removing?.name}
+              {tr("」？")}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              规则和它的评估、通知记录会一并删除，无法恢复。只想暂时不通知的话，可以关闭启用开关。
+              {tr(
+                "规则和它的评估、通知记录会一并删除，无法恢复。只想暂时不通知的话，可以关闭启用开关。",
+              )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           {remove.error ? (
             <p className="alert alert-soft alert-error" role="alert">
-              未能确认规则已删除，请返回规则列表核对后重试。
+              {tr("未能确认规则已删除，请返回规则列表核对后重试。")}
             </p>
           ) : null}
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={remove.isPending}>取消</AlertDialogCancel>
+            <AlertDialogCancel disabled={remove.isPending}>{tr("取消")}</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
               disabled={remove.isPending}
@@ -461,7 +468,7 @@ export function ProjectAlerts({ project }: { project: Project }) {
                 if (removing) remove.mutate(removing);
               }}
             >
-              删除规则
+              {tr("删除规则")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

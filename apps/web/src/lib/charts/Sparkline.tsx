@@ -1,3 +1,4 @@
+import { formatLocale } from "@/i18n";
 import { useRef, useState, type PointerEvent } from "react";
 import { Line, LineChart, YAxis } from "recharts";
 import { ChartContainer } from "@/components/ui/chart";
@@ -10,7 +11,7 @@ const SPARKLINE_PADDING = 3;
 function defaultFormatBucket(bucket: string) {
   const date = new Date(bucket);
   if (Number.isNaN(date.getTime())) return bucket;
-  return new Intl.DateTimeFormat("zh-CN", {
+  return new Intl.DateTimeFormat(formatLocale, {
     month: "2-digit",
     day: "2-digit",
     hour: "2-digit",
@@ -211,7 +212,7 @@ export function Sparkline({
               <span className="text-base-content/70 tabular-nums">{bucketLabel}</span>
             ) : null}
             <span className="font-semibold tabular-nums">
-              {formatValue ? formatValue(activeValue) : activeValue.toLocaleString("zh-CN")}
+              {formatValue ? formatValue(activeValue) : activeValue.toLocaleString(formatLocale)}
             </span>
           </div>
         </>

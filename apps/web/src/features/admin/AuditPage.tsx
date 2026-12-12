@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/admin";
+import { formatLocale } from "@/i18n";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { SearchIcon } from "lucide-react";
@@ -31,13 +33,13 @@ export function AuditPage() {
 
   return (
     <AdminPageLayout
-      title="Instance 审计日志"
-      description="追踪全局配置和危险操作。密码、Token 与 Secret 永不写入审计摘要。"
+      title={tr("Instance 审计日志")}
+      description={tr("追踪全局配置和危险操作。密码、Token 与 Secret 永不写入审计摘要。")}
     >
       <Card>
         <CardHeader className="border-b">
-          <CardTitle>最近 100 条操作</CardTitle>
-          <CardDescription>按操作人、资源路径或 Request ID 搜索。</CardDescription>
+          <CardTitle>{tr("最近 100 条操作")}</CardTitle>
+          <CardDescription>{tr("按操作人、资源路径或 Request ID 搜索。")}</CardDescription>
         </CardHeader>
         <CardContent className="pt-5">
           <div className="relative mb-4 max-w-md">
@@ -46,16 +48,16 @@ export function AuditPage() {
               className="pl-9"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="搜索审计日志"
-              aria-label="搜索审计日志"
+              placeholder={tr("搜索审计日志")}
+              aria-label={tr("搜索审计日志")}
             />
           </div>
           {audit.isLoading ? <AsyncLoading /> : null}
           {audit.error ? (
             <AsyncError
               error={audit.error}
-              title="无法读取审计日志"
-              remediation="确认实例管理员权限与 PostgreSQL 状态。"
+              title={tr("无法读取审计日志")}
+              remediation={tr("确认实例管理员权限与 PostgreSQL 状态。")}
               onRetry={() => void audit.refetch()}
             />
           ) : null}
@@ -64,11 +66,11 @@ export function AuditPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>时间</TableHead>
-                    <TableHead>操作人</TableHead>
-                    <TableHead>操作</TableHead>
-                    <TableHead>资源</TableHead>
-                    <TableHead>来源</TableHead>
+                    <TableHead>{tr("时间")}</TableHead>
+                    <TableHead>{tr("操作人")}</TableHead>
+                    <TableHead>{tr("操作")}</TableHead>
+                    <TableHead>{tr("资源")}</TableHead>
+                    <TableHead>{tr("来源")}</TableHead>
                     <TableHead>Request ID</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -76,9 +78,9 @@ export function AuditPage() {
                   {entries.map((entry) => (
                     <TableRow key={entry.id}>
                       <TableCell className="whitespace-nowrap text-xs">
-                        {new Date(entry.createdAt).toLocaleString("zh-CN")}
+                        {new Date(entry.createdAt).toLocaleString(formatLocale)}
                       </TableCell>
-                      <TableCell>{entry.actorEmail || "系统"}</TableCell>
+                      <TableCell>{entry.actorEmail || tr("系统")}</TableCell>
                       <TableCell className="font-mono text-xs">{entry.action}</TableCell>
                       <TableCell
                         className="max-w-72 truncate font-mono text-xs"
@@ -97,7 +99,7 @@ export function AuditPage() {
                   {entries.length === 0 ? (
                     <TableRow>
                       <TableCell colSpan={6} className="h-24 text-center text-muted-foreground">
-                        没有匹配的审计记录。
+                        {tr("没有匹配的审计记录。")}
                       </TableCell>
                     </TableRow>
                   ) : null}

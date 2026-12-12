@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { useEffect, type ReactNode } from "react";
 import type { ComponentProps } from "react";
 import { PanelLeftOpen, SlidersHorizontal } from "lucide-react";
@@ -24,7 +25,7 @@ const widthClasses: Record<ConsolePageWidth, string> = {
 export function ConsolePage({
   width = "wide",
   rail,
-  railLabel = "页面导航",
+  railLabel = tr("页面导航"),
   children,
   className,
   ...props
@@ -56,7 +57,7 @@ export function ConsolePage({
             <DrawerContent>
               <DrawerHeader>
                 <DrawerTitle>{railLabel}</DrawerTitle>
-                <DrawerDescription>选择当前页面的分区或视图。</DrawerDescription>
+                <DrawerDescription>{tr("选择当前页面的分区或视图。")}</DrawerDescription>
               </DrawerHeader>
               <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">{rail}</div>
             </DrawerContent>
@@ -177,7 +178,7 @@ export function ConsoleFilterBar({
   primary,
   secondary,
   sticky = false,
-  mobileSecondaryLabel = "更多筛选",
+  mobileSecondaryLabel = tr("更多筛选"),
   className,
 }: {
   primary?: ReactNode;
@@ -214,7 +215,7 @@ export function ConsoleFilterBar({
               <DrawerContent>
                 <DrawerHeader>
                   <DrawerTitle>{mobileSecondaryLabel}</DrawerTitle>
-                  <DrawerDescription>调整当前页面的辅助筛选条件。</DrawerDescription>
+                  <DrawerDescription>{tr("调整当前页面的辅助筛选条件。")}</DrawerDescription>
                 </DrawerHeader>
                 <div className="flex flex-col gap-3 px-4 pb-6">{secondary}</div>
               </DrawerContent>
@@ -260,7 +261,7 @@ export type ConsoleBreadcrumb = {
 
 function ConsoleBreadcrumbs({ items }: { items: ConsoleBreadcrumb[] }) {
   return (
-    <nav aria-label="面包屑" className="breadcrumbs -mt-1 py-0 text-sm text-base-content/70">
+    <nav aria-label={tr("面包屑")} className="breadcrumbs -mt-1 py-0 text-sm text-base-content/70">
       <ul>
         {items.map((item, index) => {
           const current = index === items.length - 1;

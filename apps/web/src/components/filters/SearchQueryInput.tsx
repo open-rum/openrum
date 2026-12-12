@@ -1,3 +1,4 @@
+import { tr, formatLocale } from "@/i18n";
 import {
   CheckIcon,
   CircleHelpIcon,
@@ -86,7 +87,7 @@ export type SearchQueryError = {
  */
 export function SearchQueryInput({
   ariaLabel,
-  placeholder = '输入查询，例如 user.id:"customer-1" AND !browser:Chrome',
+  placeholder = tr('输入查询，例如 user.id:"customer-1" AND !browser:Chrome'),
   value,
   onSubmit,
   fields,
@@ -509,7 +510,7 @@ export function SearchQueryInput({
               <button
                 type="button"
                 className="search-query__clear"
-                aria-label="清空查询"
+                aria-label={tr("清空查询")}
                 onClick={() => {
                   edit("", 0);
                   submit("");
@@ -522,14 +523,16 @@ export function SearchQueryInput({
                 search. An edit that has not run yet says so. */}
             {draft.trim() !== value.trim() ? (
               <span className="search-query__pending">
-                按 <kbd className="kbd kbd-sm">Enter</kbd> 搜索
+                {tr("按 ")}
+                <kbd className="kbd kbd-sm">Enter</kbd>
+                {tr(" 搜索")}
               </span>
             ) : null}
             <button
               type="button"
               className="search-query__help"
-              aria-label="查看搜索语法"
-              title="搜索语法"
+              aria-label={tr("查看搜索语法")}
+              title={tr("搜索语法")}
               onClick={() => {
                 setOpen(false);
                 setHelpOpen(true);
@@ -565,7 +568,7 @@ export function SearchQueryInput({
                     if (shape) chooseShape(shape);
                   }}
                 >
-                  <SelectTrigger size="sm" aria-label={`${activeField?.label}的条件`}>
+                  <SelectTrigger size="sm" aria-label={tr("{0}的条件", activeField?.label)}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent
@@ -615,8 +618,8 @@ export function SearchQueryInput({
               id={listId}
               aria-label={
                 context.kind === "value"
-                  ? `${activeField?.label ?? context.field}的建议值`
-                  : "可添加的条件"
+                  ? tr("{0}的建议值", activeField?.label ?? context.field)
+                  : tr("可添加的条件")
               }
               className="max-h-80 overflow-y-auto p-1.5"
               onMouseLeave={() => setHovered(null)}
@@ -624,9 +627,9 @@ export function SearchQueryInput({
               {rows.map((row, index) => {
                 const heading =
                   showGroupHeadings && index === 0
-                    ? "最近搜索"
+                    ? tr("最近搜索")
                     : showGroupHeadings && index === recentRows.length
-                      ? "可筛选字段"
+                      ? tr("可筛选字段")
                       : null;
                 return (
                   <div
@@ -666,7 +669,7 @@ export function SearchQueryInput({
                           <code className="search-query__code min-w-0 flex-1 truncate">
                             {row.query}
                           </code>
-                          <span className="search-query__option-meta">最近搜索</span>
+                          <span className="search-query__option-meta">{tr("最近搜索")}</span>
                         </>
                       ) : row.kind === "field" ? (
                         <>
@@ -696,7 +699,8 @@ export function SearchQueryInput({
                           <span className="min-w-0 flex-1 truncate">{row.option.label}</span>
                           {row.option.count !== undefined ? (
                             <span className="search-query__option-meta">
-                              {row.option.count.toLocaleString()} {row.option.countLabel ?? "条"}
+                              {row.option.count.toLocaleString(formatLocale)}{" "}
+                              {row.option.countLabel ?? tr("条")}
                             </span>
                           ) : null}
                         </>
@@ -710,18 +714,18 @@ export function SearchQueryInput({
                   {loadingSuggestions ? (
                     <>
                       <span className="loading loading-spinner loading-xs" aria-hidden="true" />
-                      正在加载建议值…
+                      {tr("正在加载建议值…")}
                     </>
                   ) : context.kind === "value" ? (
                     chosenShape?.shape === "has" ? (
-                      "按 Enter 搜索。"
+                      tr("按 Enter 搜索。")
                     ) : (
-                      "没有建议值，可直接输入后按 Enter 搜索。"
+                      tr("没有建议值，可直接输入后按 Enter 搜索。")
                     )
                   ) : freeTextLabel ? (
-                    `按 Enter 在「${freeTextLabel}」中搜索。`
+                    tr("按 Enter 在「{0}」中搜索。", freeTextLabel)
                   ) : (
-                    "没有匹配的字段。"
+                    tr("没有匹配的字段。")
                   )}
                 </p>
               ) : null}
@@ -736,16 +740,16 @@ export function SearchQueryInput({
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-base-300 bg-base-200/35 px-3 py-1.5 text-xs text-base-content/70">
             <span className="inline-flex items-center gap-1.5">
               <kbd className="kbd kbd-xs">/</kbd>
-              <span>聚焦搜索</span>
+              <span>{tr("聚焦搜索")}</span>
             </span>
             <span className="ml-auto text-right">
               {context.kind === "field"
-                ? "↑↓ 选择 · Tab 补全 · Enter 搜索"
+                ? tr("↑↓ 选择 · Tab 补全 · Enter 搜索")
                 : multiple
-                  ? "点击多选或取消 · Enter 执行搜索 · Esc 收起"
+                  ? tr("点击多选或取消 · Enter 执行搜索 · Esc 收起")
                   : chosenShape?.shape === "has"
-                    ? "Enter 执行搜索 · Esc 收起"
-                    : "↑↓ 选择 · Enter 应用并搜索 · Esc 收起"}
+                    ? tr("Enter 执行搜索 · Esc 收起")
+                    : tr("↑↓ 选择 · Enter 应用并搜索 · Esc 收起")}
             </span>
           </div>
         </PopoverContent>
@@ -769,11 +773,11 @@ export function SearchQueryInput({
 const shapeKey = (shape: OperatorShape) => `${shape.shape}:${shape.negated}`;
 
 const fieldTypeLabel: Record<SearchFieldType, string> = {
-  text: "文本",
-  enum: "枚举",
+  text: tr("文本"),
+  enum: tr("枚举"),
   uuid: "ID",
-  number: "数字",
-  duration: "时长",
+  number: tr("数字"),
+  duration: tr("时长"),
 };
 
 function SearchSyntaxDialog({
@@ -791,50 +795,50 @@ function SearchSyntaxDialog({
 }) {
   const rows: Array<{ syntax: string; example: string; description: string }> = [
     {
-      syntax: "字段:值",
+      syntax: tr("字段:值"),
       example: 'user.id:"customer 1"',
-      description: "精确匹配指定字段；值包含空格时请用双引号包裹。",
+      description: tr("精确匹配指定字段；值包含空格时请用双引号包裹。"),
     },
     {
-      syntax: "!字段:值",
+      syntax: tr("!字段:值"),
       example: "!browser:Chrome",
-      description: "排除匹配该值的记录。",
+      description: tr("排除匹配该值的记录。"),
     },
     {
-      syntax: "字段:[值1,值2]",
+      syntax: tr("字段:[值1,值2]"),
       example: "browser:[Chrome,Safari]",
-      description: "匹配任意一个候选值；前面加 ! 表示排除列表中的所有值。",
+      description: tr("匹配任意一个候选值；前面加 ! 表示排除列表中的所有值。"),
     },
     {
-      syntax: "字段:*值*",
+      syntax: tr("字段:*值*"),
       example: "route:/api/*",
-      description: "文本通配符匹配，支持包含（*值*）、前缀（值*）和后缀（*值）。",
+      description: tr("文本通配符匹配，支持包含（*值*）、前缀（值*）和后缀（*值）。"),
     },
     {
-      syntax: "has:字段 / !has:字段",
+      syntax: tr("has:字段 / !has:字段"),
       example: "has:trace_id",
-      description: "筛选指定字段存在或不存在值的记录。",
+      description: tr("筛选指定字段存在或不存在值的记录。"),
     },
   ];
   if (hasComparison) {
     rows.push({
-      syntax: "字段:>值",
+      syntax: tr("字段:>值"),
       example: "duration:>2s",
-      description: "数值与时长比较，支持 >、>=、<、<=。",
+      description: tr("数值与时长比较，支持 >、>=、<、<=。"),
     });
   }
   if (attributes) {
     rows.push({
-      syntax: "attributes.键:值",
+      syntax: tr("attributes.键:值"),
       example: "attributes.plan:pro",
-      description: "按自定义上报属性进行筛选。",
+      description: tr("按自定义上报属性进行筛选。"),
     });
   }
   if (freeTextLabel) {
     rows.push({
-      syntax: "关键词",
+      syntax: tr("关键词"),
       example: "timeout",
-      description: `不指定字段名时，将在「${freeTextLabel}」中进行文本匹配。`,
+      description: tr("不指定字段名时，将在「{0}」中进行文本匹配。", freeTextLabel),
     });
   }
 
@@ -842,10 +846,11 @@ function SearchSyntaxDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[85dvh] gap-4 overflow-y-auto sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>搜索语法</DialogTitle>
+          <DialogTitle>{tr("搜索语法")}</DialogTitle>
           <DialogDescription>
-            多个条件使用空格或 <code className="search-query__code">AND</code> 连接（单次最多 12
-            个条件），输入字段名后也可直接从下拉建议中选择。
+            {tr("多个条件使用空格或 ")}
+            <code className="search-query__code">AND</code>
+            {tr(" 连接（单次最多 12 个条件），输入字段名后也可直接从下拉建议中选择。")}
           </DialogDescription>
         </DialogHeader>
         <div className="overflow-hidden rounded-box border border-base-300">
@@ -860,7 +865,8 @@ function SearchSyntaxDialog({
                     {item.syntax}
                   </code>
                   <code className="search-query__code text-xs text-base-content/70">
-                    例如 {item.example}
+                    {tr("例如 ")}
+                    {item.example}
                   </code>
                 </div>
                 <p className="text-xs leading-5 text-base-content/85">{item.description}</p>
@@ -870,20 +876,25 @@ function SearchSyntaxDialog({
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-box border border-base-300 bg-base-200/40 px-3.5 py-2.5 text-xs text-base-content/70">
           <span className="inline-flex items-center gap-1">
-            <kbd className="kbd kbd-xs">/</kbd> 聚焦搜索
+            <kbd className="kbd kbd-xs">/</kbd>
+            {tr(" 聚焦搜索")}
           </span>
           <span className="inline-flex items-center gap-1">
             <kbd className="kbd kbd-xs">↑</kbd>
-            <kbd className="kbd kbd-xs">↓</kbd> 切换建议
+            <kbd className="kbd kbd-xs">↓</kbd>
+            {tr(" 切换建议")}
           </span>
           <span className="inline-flex items-center gap-1">
-            <kbd className="kbd kbd-xs">Tab</kbd> 补全字段
+            <kbd className="kbd kbd-xs">Tab</kbd>
+            {tr(" 补全字段")}
           </span>
           <span className="inline-flex items-center gap-1">
-            <kbd className="kbd kbd-xs">Enter</kbd> 执行搜索
+            <kbd className="kbd kbd-xs">Enter</kbd>
+            {tr(" 执行搜索")}
           </span>
           <span className="inline-flex items-center gap-1">
-            <kbd className="kbd kbd-xs">Esc</kbd> 收起面板
+            <kbd className="kbd kbd-xs">Esc</kbd>
+            {tr(" 收起面板")}
           </span>
         </div>
       </DialogContent>
@@ -903,9 +914,13 @@ function FieldDetails({ field, className }: { field: FilterSearchField; classNam
       </div>
       <p className="text-base-content/70">{field.hint}</p>
       {examples.length ? (
-        <p className="text-xs text-base-content/70">例如 {examples.join("、")}</p>
+        <p className="text-xs text-base-content/70">
+          {tr("例如")} {examples.join(tr("、"))}
+        </p>
       ) : null}
-      {field.equalsOnly ? <p className="text-xs text-base-content/70">只能写成 字段:值。</p> : null}
+      {field.equalsOnly ? (
+        <p className="text-xs text-base-content/70">{tr("只能写成 字段:值。")}</p>
+      ) : null}
     </div>
   );
 }
@@ -927,8 +942,8 @@ function findField(fields: FilterSearchField[], name: string, attributes: boolea
     return {
       key: name,
       term: name,
-      label: `属性 ${name.slice("attributes.".length)}`,
-      hint: "事件上报的自定义属性",
+      label: tr("属性 {0}", name.slice("attributes.".length)),
+      hint: tr("事件上报的自定义属性"),
       icon: SearchIcon,
       type: "text" as const,
     };

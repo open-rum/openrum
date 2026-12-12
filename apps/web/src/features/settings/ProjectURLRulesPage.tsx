@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/settings";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
@@ -32,12 +33,12 @@ export function ProjectURLRulesRoute() {
   return (
     <ProjectDataSettingsShell projectId={projectId} section="url-rules">
       {rules.isLoading ? (
-        <AsyncLoading label="正在加载归一化规则…" />
+        <AsyncLoading label={tr("正在加载归一化规则…")} />
       ) : rules.error ? (
         <AsyncError
           error={rules.error}
-          title="无法加载归一化规则"
-          remediation="项目可能已被删除，或你已不在该组织中。"
+          title={tr("无法加载归一化规则")}
+          remediation={tr("项目可能已被删除，或你已不在该组织中。")}
           onRetry={() => void rules.refetch()}
         />
       ) : rules.data ? (
@@ -109,42 +110,52 @@ function URLRulesForm({
     >
       {!canManage ? (
         <p className="border border-base-300 bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
-          当前角色为 {role ?? "未知"}，只有 Owner 或 Admin 可以修改归一化规则。
+          {tr("当前角色为 ")}
+          {role ?? tr("未知")}
+          {tr("，只有 Owner 或 Admin 可以修改归一化规则。")}
         </p>
       ) : null}
 
       <section className="border border-base-300 bg-card p-6">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
-          <h2 className="card-title text-lg">路径模板</h2>
+          <h2 className="card-title text-lg">{tr("路径模板")}</h2>
           <span className="text-xs text-muted-foreground">
             {draft.rules.length} / {maxURLRules}
           </span>
         </div>
         <p className="mt-2 text-sm leading-6 text-muted-foreground">
-          写法就是你希望在列表里看到的那一行：<code>/orders/:orderId</code> 会把{" "}
-          <code>/orders/8fc1</code> 和 <code>/orders/9ab2</code> 合成 <code>/orders/:orderId</code>
-          。<code>:名字</code> 匹配任意一段，末尾的 <code>*</code>{" "}
-          吃掉剩下所有段（但不包含父级本身）。 段数必须对得上，字面段不区分大小写。
+          {tr("写法就是你希望在列表里看到的那一行：")}
+          <code>/orders/:orderId</code>
+          {tr(" 会把")} <code>/orders/8fc1</code>
+          {tr(" 和")} <code>/orders/9ab2</code>
+          {tr(" 合成")} <code>/orders/:orderId</code>
+          {tr("。")}
+          <code>{tr(":名字")}</code>
+          {tr(" 匹配任意一段，末尾的")} <code>*</code>{" "}
+          {tr("吃掉剩下所有段（但不包含父级本身）。 段数必须对得上，字面段不区分大小写。")}
         </p>
         <p className="mt-2 text-sm leading-6 text-muted-foreground">
-          规则<strong>自上而下</strong>取第一条命中的，请把具体规则放在宽泛规则前面。保存后约 30
-          秒内生效，且<strong>只影响之后写入的数据</strong>，不会重写历史。
+          {tr("规则")}
+          <strong>{tr("自上而下")}</strong>
+          {tr("取第一条命中的，请把具体规则放在宽泛规则前面。保存后约 30 秒内生效，且")}
+          <strong>{tr("只影响之后写入的数据")}</strong>
+          {tr("，不会重写历史。")}
         </p>
 
         {draft.rules.length === 0 ? (
           <p className="mt-5 border border-dashed border-base-300 px-4 py-6 text-center text-sm text-muted-foreground">
-            还没有规则。先去页面或 API 列表看看哪些行明显是同一个路由被拆开了。
+            {tr("还没有规则。先去页面或 API 列表看看哪些行明显是同一个路由被拆开了。")}
           </p>
         ) : (
           <ul className="mt-5 flex flex-col gap-4">
             {draft.rules.map((rule, index) => (
               <li key={rule.id} className="card card-border bg-base-100 p-4">
                 <div className="grid gap-3 sm:grid-cols-[8rem_minmax(0,1fr)_auto] sm:items-end">
-                  <Field label="应用于">
+                  <Field label={tr("应用于")}>
                     <select
                       value={rule.target}
                       disabled={disabled}
-                      aria-label={`规则 ${index + 1} 应用于`}
+                      aria-label={tr("规则 {0} 应用于", index + 1)}
                       onChange={(event) =>
                         setRule(index, { target: event.target.value as URLRuleTarget })
                       }
@@ -156,13 +167,13 @@ function URLRulesForm({
                       ))}
                     </select>
                   </Field>
-                  <Field label="路径模板">
+                  <Field label={tr("路径模板")}>
                     <input
                       value={rule.pattern}
                       disabled={disabled}
                       required
                       maxLength={200}
-                      aria-label={`规则 ${index + 1} 的路径模板`}
+                      aria-label={tr("规则 {0} 的路径模板", index + 1)}
                       placeholder="/orders/:orderId"
                       onChange={(event) => setRule(index, { pattern: event.target.value })}
                     />
@@ -172,7 +183,7 @@ function URLRulesForm({
                       type="button"
                       variant="ghost"
                       disabled={disabled || index === 0}
-                      aria-label={`把规则 ${index + 1} 上移`}
+                      aria-label={tr("把规则 {0} 上移", index + 1)}
                       onClick={() => move(index, -1)}
                     >
                       ↑
@@ -181,7 +192,7 @@ function URLRulesForm({
                       type="button"
                       variant="ghost"
                       disabled={disabled || index === draft.rules.length - 1}
-                      aria-label={`把规则 ${index + 1} 下移`}
+                      aria-label={tr("把规则 {0} 下移", index + 1)}
                       onClick={() => move(index, 1)}
                     >
                       ↓
@@ -190,7 +201,7 @@ function URLRulesForm({
                       type="button"
                       variant="ghost"
                       disabled={disabled}
-                      aria-label={`删除规则 ${index + 1}`}
+                      aria-label={tr("删除规则 {0}", index + 1)}
                       onClick={() => {
                         setSaved(false);
                         setDraft((previous) => ({
@@ -203,12 +214,12 @@ function URLRulesForm({
                   </div>
                 </div>
                 <div className="mt-3">
-                  <Field label="备注" hint="可选，帮后来者理解这条规则为什么存在">
+                  <Field label={tr("备注")} hint={tr("可选，帮后来者理解这条规则为什么存在")}>
                     <input
                       value={rule.note ?? ""}
                       disabled={disabled}
                       maxLength={200}
-                      aria-label={`规则 ${index + 1} 的备注`}
+                      aria-label={tr("规则 {0} 的备注", index + 1)}
                       onChange={(event) => setRule(index, { note: event.target.value })}
                     />
                   </Field>
@@ -234,23 +245,24 @@ function URLRulesForm({
           }}
         >
           <Plus className="size-4" aria-hidden="true" />
-          添加规则
+          {tr("添加规则")}
         </Button>
       </section>
 
       {mutation.error ? (
         <p role="alert" className="text-sm text-destructive">
-          保存失败：{mutation.error instanceof Error ? mutation.error.message : "未知错误"}
+          {tr("保存失败：")}
+          {mutation.error instanceof Error ? mutation.error.message : tr("未知错误")}
         </p>
       ) : null}
 
       <div className="flex flex-row-reverse flex-wrap justify-start items-center gap-3">
         <Button type="submit" disabled={disabled}>
-          {mutation.isPending ? "保存中…" : "保存"}
+          {mutation.isPending ? tr("保存中…") : tr("保存")}
         </Button>
         {saved ? (
           <span role="status" className="text-sm text-muted-foreground">
-            已保存。Consumer 约 30 秒内生效。
+            {tr("已保存。Consumer 约 30 秒内生效。")}
           </span>
         ) : null}
       </div>

@@ -1,10 +1,11 @@
-const dateFormat = new Intl.DateTimeFormat("zh-CN", { month: "2-digit", day: "2-digit" });
-const timeFormat = new Intl.DateTimeFormat("zh-CN", {
+import { formatLocale } from "@/i18n";
+const dateFormat = new Intl.DateTimeFormat(formatLocale, { month: "2-digit", day: "2-digit" });
+const timeFormat = new Intl.DateTimeFormat(formatLocale, {
   hour: "2-digit",
   minute: "2-digit",
   hour12: false,
 });
-const dateTimeFormat = new Intl.DateTimeFormat("zh-CN", {
+const dateTimeFormat = new Intl.DateTimeFormat(formatLocale, {
   month: "2-digit",
   day: "2-digit",
   hour: "2-digit",

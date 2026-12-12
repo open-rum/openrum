@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/network";
+import { formatLocale } from "@/i18n";
 import { useMemo, useSyncExternalStore } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
@@ -53,8 +55,8 @@ export function ApisPage() {
     return (
       <EmptyState
         icon={NetworkIcon}
-        title="尚未接入项目"
-        description="创建项目并接入 SDK 后，即可分析 API。"
+        title={tr("尚未接入项目")}
+        description={tr("创建项目并接入 SDK 后，即可分析 API。")}
       />
     );
   return <ProjectAPIs project={project} />;
@@ -135,8 +137,8 @@ function ProjectAPIs({ project }: { project: Project }) {
     <MockDataContext.Provider value={mock}>
       <ConsolePage width="fluid">
         <ConsolePageHeader
-          title="API 监控"
-          description="按标准化 endpoint 比较请求量、失败分类与延迟分位。"
+          title={tr("API 监控")}
+          description={tr("按标准化 endpoint 比较请求量、失败分类与延迟分位。")}
         />
         <MockDataNotice
           enabled={mock}
@@ -171,21 +173,21 @@ function ProjectAPIs({ project }: { project: Project }) {
           {query.error ? (
             <AsyncError
               error={query.error}
-              title="API 监控加载失败"
-              remediation="当前筛选已保留；缩短范围或稍后重新加载。"
+              title={tr("API 监控加载失败")}
+              remediation={tr("当前筛选已保留；缩短范围或稍后重新加载。")}
               onRetry={() => void query.refetch()}
             />
           ) : null}
           {query.data?.endpoints.length ? (
-            <section className="apis-table" aria-label="API endpoint 列表">
+            <section className="apis-table" aria-label={tr("API endpoint 列表")}>
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>方法</TableHead>
+                    <TableHead>{tr("方法")}</TableHead>
                     <TableHead>Endpoint</TableHead>
-                    {sortableHead("requests", "请求量")}
-                    {sortableHead("failures", "失败")}
-                    {sortableHead("failureRate", "失败率", "5xx 与网络错误占比，不含 4xx")}
+                    {sortableHead("requests", tr("请求量"))}
+                    {sortableHead("failures", tr("失败"))}
+                    {sortableHead("failureRate", tr("失败率"), tr("5xx 与网络错误占比，不含 4xx"))}
                     <TableHead className="apis-number">P50</TableHead>
                     <TableHead className="apis-number">P75</TableHead>
                     {sortableHead("p95", "P95")}
@@ -198,7 +200,7 @@ function ProjectAPIs({ project }: { project: Project }) {
                       tabIndex={0}
                       className="cursor-pointer"
                       onClick={() => update({ method: endpoint.method, url: endpoint.url })}
-                      aria-label={`查看 ${endpoint.method} ${endpoint.url} 的详情`}
+                      aria-label={tr("查看 {0} {1} 的详情", endpoint.method, endpoint.url)}
                       onKeyDown={(event) => {
                         if (event.target !== event.currentTarget) return;
                         if (event.key !== "Enter" && event.key !== " ") return;
@@ -213,14 +215,15 @@ function ProjectAPIs({ project }: { project: Project }) {
                         <code>{endpoint.url}</code>
                       </TableCell>
                       <TableCell className="apis-number">
-                        {Math.round(endpoint.estimated).toLocaleString()}
+                        {Math.round(endpoint.estimated).toLocaleString(formatLocale)}
                         {sampledNote(endpoint) ? <small>{sampledNote(endpoint)}</small> : null}
                       </TableCell>
                       <TableCell className="apis-number">
-                        {endpoint.failures.toLocaleString()}
+                        {endpoint.failures.toLocaleString(formatLocale)}
                         {endpoint.failures ? (
                           <small>
-                            {endpoint.serverErrors} 5xx · {endpoint.networkErrors} 网络
+                            {endpoint.serverErrors} 5xx · {endpoint.networkErrors}
+                            {tr(" 网络")}
                           </small>
                         ) : null}
                       </TableCell>
@@ -229,7 +232,10 @@ function ProjectAPIs({ project }: { project: Project }) {
                           {formatAPIFailureRate(endpoint)}
                         </span>
                         {endpoint.clientErrors ? (
-                          <small>另有 {endpoint.clientErrors.toLocaleString()} 次 4xx</small>
+                          <small>
+                            {tr("另有")} {endpoint.clientErrors.toLocaleString(formatLocale)}
+                            {tr(" 次 4xx")}
+                          </small>
                         ) : null}
                       </TableCell>
                       <TableCell className="apis-number">
@@ -243,9 +249,9 @@ function ProjectAPIs({ project }: { project: Project }) {
                         {endpoint.sufficient ? null : (
                           <small
                             className="apis-insufficient"
-                            title={`分位数样本少于 ${minimumAPISamples} 次请求，结果波动较大`}
+                            title={tr("分位数样本少于 {0} 次请求，结果波动较大", minimumAPISamples)}
                           >
-                            样本不足
+                            {tr("样本不足")}
                           </small>
                         )}
                       </TableCell>
@@ -255,9 +261,11 @@ function ProjectAPIs({ project }: { project: Project }) {
               </Table>
               {query.data.truncated ? (
                 <p className="apis-truncated">
-                  仅显示排名前 {query.data.endpoints.length.toLocaleString()} 个 endpoint，共{" "}
-                  {query.data.summary.endpoints.toLocaleString()} 个。缩小时间范围或按
-                  Route、环境筛选 可以看到其余 endpoint。
+                  {tr("仅显示排名前 ")}
+                  {query.data.endpoints.length.toLocaleString(formatLocale)}
+                  {tr(" 个 endpoint，共")}{" "}
+                  {query.data.summary.endpoints.toLocaleString(formatLocale)}
+                  {tr(" 个。缩小时间范围或按 Route、环境筛选 可以看到其余 endpoint。")}
                 </p>
               ) : null}
             </section>
@@ -266,8 +274,10 @@ function ProjectAPIs({ project }: { project: Project }) {
             <div className="card card-border bg-base-100">
               <EmptyState
                 icon={NetworkIcon}
-                title="当前范围没有 API 请求"
-                description="当前筛选下没有请求样本，不能据此判断 API 健康。请调整时间与环境；尚未采集时检查 SDK 的 fetch/XHR 配置。"
+                title={tr("当前范围没有 API 请求")}
+                description={tr(
+                  "当前筛选下没有请求样本，不能据此判断 API 健康。请调整时间与环境；尚未采集时检查 SDK 的 fetch/XHR 配置。",
+                )}
               />
               <div className="card-actions justify-center px-6 pb-6">
                 {filters.q ? (
@@ -275,12 +285,12 @@ function ProjectAPIs({ project }: { project: Project }) {
                     variant="outline"
                     onClick={() => update({ q: undefined, method: undefined, url: undefined })}
                   >
-                    清除搜索条件
+                    {tr("清除搜索条件")}
                   </Button>
                 ) : null}
                 <Button asChild variant="outline">
                   <Link to="/projects/$projectId/onboarding" params={{ projectId: project.id }}>
-                    检查项目接入
+                    {tr("检查项目接入")}
                   </Link>
                 </Button>
               </div>
@@ -306,7 +316,7 @@ function ProjectAPIs({ project }: { project: Project }) {
 }
 function APISkeleton({ compact = false }: { compact?: boolean }) {
   const content = (
-    <div className={compact ? "grid gap-4" : "apis-page"} aria-label="正在加载 API 数据">
+    <div className={compact ? "grid gap-4" : "apis-page"} aria-label={tr("正在加载 API 数据")}>
       <Skeleton className="h-24" />
       <Skeleton className="h-72" />
     </div>

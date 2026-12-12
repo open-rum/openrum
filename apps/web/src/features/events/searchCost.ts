@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/events";
 import type { BehaviorDimension } from "@/lib/api/analytics";
 import { HTTPError } from "@/lib/auth/session";
 import { queryTerms } from "@/lib/search/query";
@@ -14,15 +15,15 @@ export function rollupSplit(
   const term = terms.length === 1 ? parseTerm(terms[0]!) : undefined;
   if (!term || term.negated || (term.operator !== "eq" && term.operator !== "in")) return undefined;
   const labels: Record<string, string> = {
-    country: "按国家",
-    device: "按设备",
-    browser: "按浏览器",
+    country: tr("按国家"),
+    device: tr("按设备"),
+    browser: tr("按浏览器"),
   };
   if (labels[term.field])
-    return { dimension: term.field as BehaviorDimension, label: `${labels[term.field]}拆分` };
+    return { dimension: term.field as BehaviorDimension, label: tr("{0}拆分", labels[term.field]) };
   const property = term.field.startsWith("attributes.") ? term.field.slice(11) : "";
   return property
-    ? { dimension: `property:${property}`, label: `按属性 ${property} 拆分` }
+    ? { dimension: `property:${property}`, label: tr("按属性 {0} 拆分", property) }
     : undefined;
 }
 

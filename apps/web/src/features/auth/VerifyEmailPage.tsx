@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { useEffect, useRef } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
@@ -34,16 +35,16 @@ export function VerifyEmailPage() {
     return (
       <AuthFrame>
         <div className="auth-heading">
-          <h1>{invalid ? "这个验证链接已失效" : "无法完成验证"}</h1>
+          <h1>{invalid ? tr("这个验证链接已失效") : tr("无法完成验证")}</h1>
           <p>
             {invalid
-              ? "链接可能已经用过、已过期，或者被新的链接取代。输入注册时的邮箱，重新发一封。"
-              : "请稍后刷新页面重试。"}
+              ? tr("链接可能已经用过、已过期，或者被新的链接取代。输入注册时的邮箱，重新发一封。")
+              : tr("请稍后刷新页面重试。")}
           </p>
         </div>
         {invalid ? (
           <form
-            aria-label="重新发送验证邮件"
+            aria-label={tr("重新发送验证邮件")}
             onSubmit={(event) => {
               event.preventDefault();
               resend.mutate(String(new FormData(event.currentTarget).get("email") ?? ""));
@@ -51,7 +52,7 @@ export function VerifyEmailPage() {
           >
             <AuthField
               name="email"
-              label="邮箱"
+              label={tr("邮箱")}
               type="email"
               required
               maxLength={320}
@@ -59,7 +60,7 @@ export function VerifyEmailPage() {
             />
             {resend.isSuccess ? (
               <p className="mt-3 text-sm" role="status">
-                如果这个邮箱还没有验证，新的链接已经发出。
+                {tr("如果这个邮箱还没有验证，新的链接已经发出。")}
               </p>
             ) : null}
             {resend.error ? (
@@ -73,13 +74,13 @@ export function VerifyEmailPage() {
               className="mt-4 h-11 w-full"
               disabled={resend.isPending}
             >
-              重新发送验证邮件
+              {tr("重新发送验证邮件")}
             </Button>
           </form>
         ) : null}
         <p className="mt-6 text-center text-sm text-muted-foreground">
           <a className="text-foreground underline underline-offset-2" href="/login">
-            去登录
+            {tr("去登录")}
           </a>
         </p>
       </AuthFrame>
@@ -88,7 +89,7 @@ export function VerifyEmailPage() {
   return (
     <AuthFrame>
       <p className="text-center text-sm text-muted-foreground" role="status">
-        正在验证邮箱…
+        {tr("正在验证邮箱…")}
       </p>
     </AuthFrame>
   );

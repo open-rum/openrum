@@ -1,21 +1,22 @@
+import { tr } from "@/i18n/sessions";
 import type { LogEntry } from "@/lib/api/logs";
 import { logSearchTerm } from "@/lib/api/logs";
 import { joinTerms, queryTerms } from "@/lib/search/query";
 import { parseTerm } from "@/lib/search/terms";
 
 export const logColumns = [
-  { key: "source", label: "来源 / 路由" },
-  { key: "logger", label: "来源" },
-  { key: "route", label: "路由" },
-  { key: "user.id", label: "用户 ID" },
+  { key: "source", label: tr("来源 / 路由") },
+  { key: "logger", label: tr("来源") },
+  { key: "route", label: tr("路由") },
+  { key: "user.id", label: tr("用户 ID") },
   { key: "session_id", label: "Session ID" },
   { key: "trace_id", label: "Trace ID" },
-  { key: "release", label: "版本" },
-  { key: "environment", label: "环境" },
-  { key: "browser", label: "浏览器" },
-  { key: "device", label: "设备" },
-  { key: "country", label: "国家 / 地区" },
-  { key: "anonymous_user_id", label: "匿名访客 ID" },
+  { key: "release", label: tr("版本") },
+  { key: "environment", label: tr("环境") },
+  { key: "browser", label: tr("浏览器") },
+  { key: "device", label: tr("设备") },
+  { key: "country", label: tr("国家 / 地区") },
+  { key: "anonymous_user_id", label: tr("匿名访客 ID") },
 ];
 const entryFields: Record<string, keyof LogEntry> = {
   logger: "logger",

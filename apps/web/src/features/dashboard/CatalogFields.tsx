@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/dashboard";
 import { useId, useState } from "react";
 import { XIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -30,23 +31,23 @@ import { moduleQueryOptions } from "./queries";
 type CatalogData = Extract<Widget["data"], { source: "catalog" }>;
 
 const unitLabels: Record<string, string> = {
-  count: "数量",
-  ratio: "比例",
-  ms: "毫秒",
-  score: "分数",
-  number: "数值",
+  count: tr("数量"),
+  ratio: tr("比例"),
+  ms: tr("毫秒"),
+  score: tr("分数"),
+  number: tr("数值"),
 };
 
 const filterPlaceholders: Record<CatalogFilterKey, string> = {
-  release: "全部版本",
-  route: "全部路由",
-  country: "如 CN、US，或 unknown",
-  browser: "全部浏览器",
-  device: "如 desktop、mobile",
-  apiMethod: "如 GET、POST",
-  apiUrl: "归一化后的地址",
-  eventKind: "全部类型",
-  eventName: "全部事件",
+  release: tr("全部版本"),
+  route: tr("全部路由"),
+  country: tr("如 CN、US，或 unknown"),
+  browser: tr("全部浏览器"),
+  device: tr("如 desktop、mobile"),
+  apiMethod: tr("如 GET、POST"),
+  apiUrl: tr("归一化后的地址"),
+  eventKind: tr("全部类型"),
+  eventName: tr("全部事件"),
 };
 
 /** How many metrics this module can hold, and whether a new pick replaces the old one. */
@@ -160,9 +161,9 @@ export function CatalogFields({
   return (
     <>
       <Field>
-        <FieldLabel id={`${id}-metrics-label`}>指标</FieldLabel>
+        <FieldLabel id={`${id}-metrics-label`}>{tr("指标")}</FieldLabel>
         {selected.length ? (
-          <div className="flex flex-wrap gap-2" aria-label="已选指标">
+          <div className="flex flex-wrap gap-2" aria-label={tr("已选指标")}>
             {selected.map((metric) => (
               <Badge key={metric.id} variant="outline" className="gap-1 pr-1">
                 {metric.label}
@@ -172,7 +173,7 @@ export function CatalogFields({
                     type="button"
                     variant="ghost"
                     size="icon-xs"
-                    aria-label={`移除${metric.label}`}
+                    aria-label={tr("移除{0}", metric.label)}
                     onClick={() => pick(metric)}
                   >
                     <XIcon />
@@ -189,7 +190,7 @@ export function CatalogFields({
             className="flex h-fit w-full flex-row flex-wrap items-stretch sm:flex-col"
             value={family}
             onValueChange={(value) => value && setFamily(value)}
-            aria-label="指标分组"
+            aria-label={tr("指标分组")}
           >
             {catalog.families.map((entry) => (
               <ToggleGroupItem key={entry.id} value={entry.id} className="justify-start">
@@ -232,20 +233,24 @@ export function CatalogFields({
         </div>
         <FieldDescription>
           {limit > 1
-            ? `最多 ${limit} 个指标；${table ? "表格每列可以使用不同单位。" : "同一图表的指标需要相同单位。"}`
-            : "选择一个指标。"}
-          {first && first.minIntervalSeconds >= 300 ? " 错误指标按 5 分钟聚合，不会更细。" : ""}
+            ? tr(
+                "最多 {0} 个指标；{1}",
+                limit,
+                table ? tr("表格每列可以使用不同单位。") : tr("同一图表的指标需要相同单位。"),
+              )
+            : tr("选择一个指标。")}
+          {first && first.minIntervalSeconds >= 300 ? tr(" 错误指标按 5 分钟聚合，不会更细。") : ""}
         </FieldDescription>
       </Field>
 
       {first?.requiresMeasurementKey ? (
         <Field data-invalid={!data.measurement}>
-          <FieldLabel htmlFor={`${id}-measurement`}>数值名称</FieldLabel>
+          <FieldLabel htmlFor={`${id}-measurement`}>{tr("数值名称")}</FieldLabel>
           <Input
             id={`${id}-measurement`}
             list={`${id}-measurements`}
             maxLength={64}
-            placeholder="如 amount、items"
+            placeholder={tr("如 amount、items")}
             value={data.measurement ?? ""}
             aria-invalid={!data.measurement}
             onChange={(event) => setData({ measurement: event.target.value || undefined })}
@@ -256,7 +261,7 @@ export function CatalogFields({
             ))}
           </datalist>
           <FieldDescription>
-            自定义事件 measurements 里的键。可输入尚未出现的名称。
+            {tr("自定义事件 measurements 里的键。可输入尚未出现的名称。")}
           </FieldDescription>
         </Field>
       ) : null}
@@ -264,7 +269,7 @@ export function CatalogFields({
       {needsDimension || canSplit ? (
         <Field>
           <FieldLabel htmlFor={`${id}-dimension`}>
-            {needsDimension ? "分组维度" : "按维度拆分"}
+            {needsDimension ? tr("分组维度") : tr("按维度拆分")}
           </FieldLabel>
           <Select
             value={property ? "property" : (data.dimension ?? "none")}
@@ -283,21 +288,21 @@ export function CatalogFields({
             </SelectTrigger>
             <SelectContent>
               <SelectGroup>
-                {canSplit ? <SelectItem value="none">不拆分</SelectItem> : null}
+                {canSplit ? <SelectItem value="none">{tr("不拆分")}</SelectItem> : null}
                 {dimensions.map((dimension) => (
                   <SelectItem key={dimension} value={dimension}>
                     {catalogDimensionLabels[dimension] ?? dimension}
                   </SelectItem>
                 ))}
                 {first?.propertyDimensions ? (
-                  <SelectItem value="property">自定义属性</SelectItem>
+                  <SelectItem value="property">{tr("自定义属性")}</SelectItem>
                 ) : null}
               </SelectGroup>
             </SelectContent>
           </Select>
           {canSplit && data.dimension ? (
             <FieldDescription>
-              拆分后每个分组一条线，只保留一个指标，也不叠加上一周期。
+              {tr("拆分后每个分组一条线，只保留一个指标，也不叠加上一周期。")}
             </FieldDescription>
           ) : null}
         </Field>
@@ -305,25 +310,25 @@ export function CatalogFields({
 
       {property ? (
         <Field data-invalid={!/^property:[a-zA-Z][a-zA-Z0-9_.-]{0,63}$/.test(data.dimension ?? "")}>
-          <FieldLabel htmlFor={`${id}-property`}>属性名称</FieldLabel>
+          <FieldLabel htmlFor={`${id}-property`}>{tr("属性名称")}</FieldLabel>
           <Input
             id={`${id}-property`}
             maxLength={64}
-            placeholder="如 payment、plan"
+            placeholder={tr("如 payment、plan")}
             value={(data.dimension ?? "").slice("property:".length)}
             onChange={(event) => setData({ dimension: `property:${event.target.value}` })}
           />
           <FieldDescription>
-            按属性值分组；没有设置该属性的事件不计入任何分组，因此不计算占比。
+            {tr("按属性值分组；没有设置该属性的事件不计入任何分组，因此不计算占比。")}
           </FieldDescription>
         </Field>
       ) : null}
 
       {data.dimension === "eventName" ? (
         <Field>
-          <FieldLabel htmlFor={`${id}-events`}>要对比的事件</FieldLabel>
+          <FieldLabel htmlFor={`${id}-events`}>{tr("要对比的事件")}</FieldLabel>
           {groups.length ? (
-            <ol className="flex flex-wrap gap-2" aria-label="已选事件">
+            <ol className="flex flex-wrap gap-2" aria-label={tr("已选事件")}>
               {groups.map((name) => (
                 <li key={name}>
                   <Badge variant="outline" className="gap-1 pr-1">
@@ -332,7 +337,7 @@ export function CatalogFields({
                       type="button"
                       variant="ghost"
                       size="icon-xs"
-                      aria-label={`移除${name}`}
+                      aria-label={tr("移除{0}", name)}
                       onClick={() => setGroups(groups.filter((entry) => entry !== name))}
                     >
                       <XIcon />
@@ -347,7 +352,7 @@ export function CatalogFields({
               id={`${id}-events`}
               list={`${id}-event-names`}
               maxLength={80}
-              placeholder="输入或选择事件名称"
+              placeholder={tr("输入或选择事件名称")}
               value={eventDraft}
               disabled={groups.length >= groupLimit}
               onChange={(event) => setEventDraft(event.target.value)}
@@ -363,7 +368,7 @@ export function CatalogFields({
               disabled={!eventDraft.trim() || groups.length >= groupLimit}
               onClick={() => addGroup(eventDraft)}
             >
-              添加
+              {tr("添加")}
             </Button>
           </div>
           <datalist id={`${id}-event-names`}>
@@ -372,7 +377,7 @@ export function CatalogFields({
             ))}
           </datalist>
           {suggestedEvents.length && groups.length < groupLimit ? (
-            <div className="flex flex-wrap gap-1.5" aria-label="最近出现的事件">
+            <div className="flex flex-wrap gap-1.5" aria-label={tr("最近出现的事件")}>
               {suggestedEvents.map((name) => (
                 <Button
                   key={name}
@@ -388,8 +393,13 @@ export function CatalogFields({
           ) : null}
           <FieldDescription>
             {groups.length
-              ? `按选择顺序展示，最多 ${groupLimit} 个；某个事件没有发生时显示为空，而不是 0。`
-              : `不指定时展示次数最多的事件。指定后只看这些事件，例如发起支付、支付成功、支付失败。`}
+              ? tr(
+                  "按选择顺序展示，最多 {0} 个；某个事件没有发生时显示为空，而不是 0。",
+                  groupLimit,
+                )
+              : tr(
+                  "不指定时展示次数最多的事件。指定后只看这些事件，例如发起支付、支付成功、支付失败。",
+                )}
           </FieldDescription>
         </Field>
       ) : null}
@@ -397,7 +407,7 @@ export function CatalogFields({
       {shape !== "plain" && !groups.length ? (
         <Field>
           <FieldLabel htmlFor={`${id}-topn`}>
-            {shape === "split" ? "展示分组数" : "最多分组数"}
+            {shape === "split" ? tr("展示分组数") : tr("最多分组数")}
           </FieldLabel>
           <Select
             value={String(data.topN ?? (shape === "split" ? 5 : 10))}
@@ -410,19 +420,22 @@ export function CatalogFields({
               <SelectGroup>
                 {[...new Set(topNOptions)].map((value) => (
                   <SelectItem key={value} value={String(value)}>
-                    {value} 组
+                    {value}
+                    {tr(" 组")}
                   </SelectItem>
                 ))}
               </SelectGroup>
             </SelectContent>
           </Select>
-          <FieldDescription>超出的分组，对于可相加的指标会合并为「其他」。</FieldDescription>
+          <FieldDescription>
+            {tr("超出的分组，对于可相加的指标会合并为「其他」。")}
+          </FieldDescription>
         </Field>
       ) : null}
 
       {table && selected.length > 1 ? (
         <Field>
-          <FieldLabel htmlFor={`${id}-sort`}>按哪一列取前 N 组</FieldLabel>
+          <FieldLabel htmlFor={`${id}-sort`}>{tr("按哪一列取前 N 组")}</FieldLabel>
           <Select
             value={data.sort ?? data.metrics[0]}
             onValueChange={(value) => setData({ sort: value })}
@@ -440,7 +453,9 @@ export function CatalogFields({
               </SelectGroup>
             </SelectContent>
           </Select>
-          <FieldDescription>表格内的排序可以在表头随时切换，不影响取哪些分组。</FieldDescription>
+          <FieldDescription>
+            {tr("表格内的排序可以在表头随时切换，不影响取哪些分组。")}
+          </FieldDescription>
         </Field>
       ) : null}
 
@@ -451,13 +466,13 @@ export function CatalogFields({
             checked={data.compare === "previous"}
             onCheckedChange={(checked) => setData({ compare: checked ? "previous" : undefined })}
           />
-          <FieldLabel htmlFor={`${id}-compare`}>叠加上一周期</FieldLabel>
+          <FieldLabel htmlFor={`${id}-compare`}>{tr("叠加上一周期")}</FieldLabel>
         </Field>
       ) : null}
 
       {filterKeys.length ? (
         <Field>
-          <FieldLabel>模块筛选</FieldLabel>
+          <FieldLabel>{tr("模块筛选")}</FieldLabel>
           <div className="grid gap-3 sm:grid-cols-2">
             {filterKeys.map((key) =>
               key === "eventKind" ? (
@@ -511,15 +526,19 @@ export function CatalogFields({
             )}
           </div>
           <FieldDescription>
-            只作用于这个模块；时间与环境跟随页面。
-            {filters.release || filters.route ? " 当前链接里的版本或路由筛选会优先于这里。" : ""}
+            {tr("只作用于这个模块；时间与环境跟随页面。")}
+            {filters.release || filters.route
+              ? tr(" 当前链接里的版本或路由筛选会优先于这里。")
+              : ""}
           </FieldDescription>
         </Field>
       ) : null}
 
       {removed.length ? (
         <p role="status" className="text-xs text-muted-foreground">
-          为保持配置有效，已移除：{removed.join("、")}。
+          {tr("为保持配置有效，已移除：")}
+          {removed.join(tr("、"))}
+          {tr("。")}
         </p>
       ) : null}
     </>

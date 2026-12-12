@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/admin";
+import { formatLocale } from "@/i18n";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ConsolePage, ConsolePageHeader } from "@/components/layout/ConsolePage";
 import { AsyncError } from "@/components/ui/AsyncState";
@@ -15,15 +17,18 @@ type PendingAccount = {
 
 const queryKey = ["instance", "account-approvals"] as const;
 const path = "/api/v1/admin/account-approvals";
-const dateFormat = new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium", timeStyle: "short" });
+const dateFormat = new Intl.DateTimeFormat(formatLocale, {
+  dateStyle: "medium",
+  timeStyle: "short",
+});
 const authenticationLabels: Record<string, string> = {
   ldap: "LDAP",
   oidc: "OIDC",
   google: "Google",
   github: "GitHub",
-  feishu: "飞书",
-  dingtalk: "钉钉",
-  wecom: "企业微信",
+  feishu: tr("飞书"),
+  dingtalk: tr("钉钉"),
+  wecom: tr("企业微信"),
 };
 
 export function AccountApprovalsPage() {
@@ -47,32 +52,34 @@ export function AccountApprovalsPage() {
   return (
     <ConsolePage width="wide">
       <ConsolePageHeader
-        title="账号审批"
-        description="批准外部登录账号后，用户将以 Viewer 身份加入默认组织。其他组织的加入申请由对应组织审批。"
+        title={tr("账号审批")}
+        description={tr(
+          "批准外部登录账号后，用户将以 Viewer 身份加入默认组织。其他组织的加入申请由对应组织审批。",
+        )}
       />
       {pending.error ? (
         <AsyncError
           error={pending.error}
-          title="无法加载待审批账号"
-          remediation="请检查实例管理员权限和服务状态后重试。"
+          title={tr("无法加载待审批账号")}
+          remediation={tr("请检查实例管理员权限和服务状态后重试。")}
           onRetry={() => void pending.refetch()}
         />
       ) : pending.isPending ? (
         <p role="status" className="text-base-content/70">
-          正在加载待审批账号…
+          {tr("正在加载待审批账号…")}
         </p>
       ) : accounts.length === 0 ? (
-        <p className="text-base-content/70">暂无待审批账号。</p>
+        <p className="text-base-content/70">{tr("暂无待审批账号。")}</p>
       ) : (
         <section className="card card-border bg-base-100">
           <div className="overflow-x-auto">
             <table className="table">
               <thead>
                 <tr>
-                  <th scope="col">账号</th>
-                  <th scope="col">登录来源</th>
-                  <th scope="col">首次登录</th>
-                  <th scope="col">操作</th>
+                  <th scope="col">{tr("账号")}</th>
+                  <th scope="col">{tr("登录来源")}</th>
+                  <th scope="col">{tr("首次登录")}</th>
+                  <th scope="col">{tr("操作")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -91,11 +98,11 @@ export function AccountApprovalsPage() {
                         size="sm"
                         disabled={approve.isPending}
                         onClick={() => approve.mutate(account.userId)}
-                        aria-label={`批准 ${account.email}`}
+                        aria-label={tr("批准 {0}", account.email)}
                       >
                         {approve.isPending && approve.variables === account.userId
-                          ? "正在批准…"
-                          : "批准"}
+                          ? tr("正在批准…")
+                          : tr("批准")}
                       </Button>
                     </td>
                   </tr>
@@ -109,8 +116,8 @@ export function AccountApprovalsPage() {
         <Alert variant="destructive" role="alert">
           <AlertDescription>
             {defaultUnavailable
-              ? "无法确认实例初始化时创建的组织，账号仍待审批。"
-              : "无法批准账号，请稍后重试。"}
+              ? tr("无法确认实例初始化时创建的组织，账号仍待审批。")
+              : tr("无法批准账号，请稍后重试。")}
           </AlertDescription>
         </Alert>
       ) : null}
