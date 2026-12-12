@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import type { Icon } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
 import { ConsolePage } from "@/components/layout/ConsolePage";
@@ -19,7 +20,7 @@ export function PlannedPage({ description, icon: Icon, title }: PlannedPageProps
         <h1>{title}</h1>
         <p>{description}</p>
         <Button variant="outline" asChild>
-          <Link to="/">返回仪表盘</Link>
+          <Link to="/">{tr("返回仪表盘")}</Link>
         </Button>
       </section>
     </ConsolePage>

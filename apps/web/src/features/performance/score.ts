@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/performance";
 import {
   performanceMetricNames,
   type PerformanceMetricKey,
@@ -142,13 +143,13 @@ export function scoreRating(score: number | null): PerformanceRating {
 export function ratingLabel(rating: PerformanceRating) {
   switch (rating) {
     case "good":
-      return "良好";
+      return tr("良好");
     case "needs-improvement":
-      return "待优化";
+      return tr("待优化");
     case "poor":
-      return "较差";
+      return tr("较差");
     default:
-      return "暂无数据";
+      return tr("暂无数据");
   }
 }
 

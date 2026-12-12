@@ -1,8 +1,10 @@
+import { tr } from "@/i18n/issues";
+import { formatLocale } from "@/i18n";
 import type { IssueFilters } from "@/lib/api/issues";
 import { keepTimePreset, MAX_ANALYSIS_RANGE, rollingRangeEnd } from "@/lib/filters/timeRange";
 
-const relative = new Intl.RelativeTimeFormat("zh-CN", { numeric: "auto" });
-const shortDate = new Intl.DateTimeFormat("zh-CN", {
+const relative = new Intl.RelativeTimeFormat(formatLocale, { numeric: "auto" });
+const shortDate = new Intl.DateTimeFormat(formatLocale, {
   month: "2-digit",
   day: "2-digit",
   hour: "2-digit",
@@ -16,7 +18,7 @@ const DAY = 24 * HOUR;
 /** "刚刚", "3 分钟前", "5 小时前", "2 天前"; older than a week falls back to a short date. */
 export function formatRelativeTime(value: string, now = Date.now()) {
   const elapsed = now - new Date(value).getTime();
-  if (elapsed < MINUTE) return "刚刚";
+  if (elapsed < MINUTE) return tr("刚刚");
   if (elapsed < HOUR) return relative.format(-Math.floor(elapsed / MINUTE), "minute");
   if (elapsed < DAY) return relative.format(-Math.floor(elapsed / HOUR), "hour");
   if (elapsed < 7 * DAY) return relative.format(-Math.floor(elapsed / DAY), "day");
@@ -24,7 +26,7 @@ export function formatRelativeTime(value: string, now = Date.now()) {
 }
 
 export function formatAbsoluteTime(value: string) {
-  return new Date(value).toLocaleString("zh-CN");
+  return new Date(value).toLocaleString(formatLocale);
 }
 
 /** An Issue first seen inside the analysed range is new to that range. */

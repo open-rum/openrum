@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/admin";
 import { useId } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -22,7 +23,7 @@ export function ReauthenticationFields({
     <FieldGroup>
       {fields.ldap ? (
         <Field data-invalid={invalid}>
-          <FieldLabel htmlFor={`${id}-username`}>LDAP 账号</FieldLabel>
+          <FieldLabel htmlFor={`${id}-username`}>{tr("LDAP 账号")}</FieldLabel>
           <Input
             id={`${id}-username`}
             autoComplete="username"
@@ -36,7 +37,9 @@ export function ReauthenticationFields({
         </Field>
       ) : null}
       <Field data-invalid={invalid}>
-        <FieldLabel htmlFor={`${id}-password`}>{fields.ldap ? "LDAP 密码" : "当前密码"}</FieldLabel>
+        <FieldLabel htmlFor={`${id}-password`}>
+          {fields.ldap ? tr("LDAP 密码") : tr("当前密码")}
+        </FieldLabel>
         <Input
           id={`${id}-password`}
           type="password"
@@ -58,7 +61,7 @@ export function ReauthenticationFields({
           disabled={disabled}
           onClick={fields.switchMethod}
         >
-          {fields.ldap ? "使用 OpenRUM 密码验证" : "使用 LDAP 验证"}
+          {fields.ldap ? tr("使用 OpenRUM 密码验证") : tr("使用 LDAP 验证")}
         </Button>
       ) : null}
     </FieldGroup>

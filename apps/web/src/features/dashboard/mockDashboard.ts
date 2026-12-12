@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/dashboard";
 import type { BehaviorAnalyticsResponse } from "@/lib/api/analytics";
 import type { OverviewResponse } from "@/lib/api/client";
 import type {
@@ -30,8 +31,8 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
   "measurement.estimated": {
     meta: {
       id: "measurement.estimated",
-      label: "总金额",
-      description: "按采样率还原的业务金额汇总",
+      label: tr("总金额"),
+      description: tr("按采样率还原的业务金额汇总"),
       unit: "number",
       weighting: "estimated",
       kind: "sum",
@@ -49,8 +50,8 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
   "measurement.avg": {
     meta: {
       id: "measurement.avg",
-      label: "客单价",
-      description: "单次成交平均金额",
+      label: tr("客单价"),
+      description: tr("单次成交平均金额"),
       unit: "number",
       weighting: "none",
       kind: "average",
@@ -68,8 +69,8 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
   "measurement.p50": {
     meta: {
       id: "measurement.p50",
-      label: "金额 P50",
-      description: "订单金额中位数",
+      label: tr("金额 P50"),
+      description: tr("订单金额中位数"),
       unit: "number",
       weighting: "none",
       kind: "quantile",
@@ -87,8 +88,8 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
   "measurement.p90": {
     meta: {
       id: "measurement.p90",
-      label: "金额 P90",
-      description: "订单金额 P90",
+      label: tr("金额 P90"),
+      description: tr("订单金额 P90"),
       unit: "number",
       weighting: "none",
       kind: "quantile",
@@ -106,8 +107,8 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
   "behavior.events": {
     meta: {
       id: "behavior.events",
-      label: "事件数",
-      description: "按采样率还原的行为事件次数",
+      label: tr("事件数"),
+      description: tr("按采样率还原的行为事件次数"),
       unit: "count",
       weighting: "estimated",
       kind: "count",
@@ -126,7 +127,7 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
     meta: {
       id: "traffic.pageViews",
       label: "PV",
-      description: "页面浏览次数（按采样率还原）",
+      description: tr("页面浏览次数（按采样率还原）"),
       unit: "count",
       weighting: "estimated",
       kind: "count",
@@ -145,7 +146,7 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
     meta: {
       id: "traffic.uniqueUsers",
       label: "UV",
-      description: "独立访问用户数",
+      description: tr("独立访问用户数"),
       unit: "count",
       weighting: "none",
       kind: "cardinality",
@@ -163,8 +164,8 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
   "traffic.sessions": {
     meta: {
       id: "traffic.sessions",
-      label: "会话数",
-      description: "发生过页面浏览的会话数",
+      label: tr("会话数"),
+      description: tr("发生过页面浏览的会话数"),
       unit: "count",
       weighting: "none",
       kind: "cardinality",
@@ -182,8 +183,8 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
   "traffic.errors": {
     meta: {
       id: "traffic.errors",
-      label: "错误数",
-      description: "捕获到的前端错误事件数",
+      label: tr("错误数"),
+      description: tr("捕获到的前端错误事件数"),
       unit: "count",
       weighting: "estimated",
       kind: "count",
@@ -202,8 +203,8 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
   "traffic.errorRate": {
     meta: {
       id: "traffic.errorRate",
-      label: "错误率",
-      description: "发生错误的会话占比",
+      label: tr("错误率"),
+      description: tr("发生错误的会话占比"),
       unit: "ratio",
       weighting: "none",
       kind: "ratio",
@@ -222,8 +223,8 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
   "traffic.apiFailureRate": {
     meta: {
       id: "traffic.apiFailureRate",
-      label: "API 失败率",
-      description: "4xx / 5xx 与网络异常请求占比",
+      label: tr("API 失败率"),
+      description: tr("4xx / 5xx 与网络异常请求占比"),
       unit: "ratio",
       weighting: "none",
       kind: "ratio",
@@ -243,7 +244,7 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
     meta: {
       id: "vitals.lcpP75",
       label: "LCP P75",
-      description: "最大内容绘制第 75 百分位",
+      description: tr("最大内容绘制第 75 百分位"),
       unit: "ms",
       weighting: "none",
       kind: "quantile",
@@ -263,7 +264,7 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
     meta: {
       id: "vitals.inpP75",
       label: "INP P75",
-      description: "交互到下次绘制第 75 百分位",
+      description: tr("交互到下次绘制第 75 百分位"),
       unit: "ms",
       weighting: "none",
       kind: "quantile",
@@ -283,7 +284,7 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
     meta: {
       id: "vitals.clsP75",
       label: "CLS P75",
-      description: "累积布局偏移第 75 百分位",
+      description: tr("累积布局偏移第 75 百分位"),
       unit: "score",
       weighting: "none",
       kind: "quantile",
@@ -302,8 +303,8 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
   "api.requests": {
     meta: {
       id: "api.requests",
-      label: "API 请求数",
-      description: "采集到的接口请求总量",
+      label: tr("API 请求数"),
+      description: tr("采集到的接口请求总量"),
       unit: "count",
       weighting: "estimated",
       kind: "count",
@@ -321,8 +322,8 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
   "api.failureRate": {
     meta: {
       id: "api.failureRate",
-      label: "API 失败率",
-      description: "失败请求占总请求的比例",
+      label: tr("API 失败率"),
+      description: tr("失败请求占总请求的比例"),
       unit: "ratio",
       weighting: "none",
       kind: "ratio",
@@ -341,8 +342,8 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
   "api.clientErrorRate": {
     meta: {
       id: "api.clientErrorRate",
-      label: "4xx 占比",
-      description: "客户端错误状态码占比",
+      label: tr("4xx 占比"),
+      description: tr("客户端错误状态码占比"),
       unit: "ratio",
       weighting: "none",
       kind: "ratio",
@@ -360,8 +361,8 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
   "api.serverErrorRate": {
     meta: {
       id: "api.serverErrorRate",
-      label: "5xx 占比",
-      description: "服务端错误状态码占比",
+      label: tr("5xx 占比"),
+      description: tr("服务端错误状态码占比"),
       unit: "ratio",
       weighting: "none",
       kind: "ratio",
@@ -380,8 +381,8 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
   "api.networkErrorRate": {
     meta: {
       id: "api.networkErrorRate",
-      label: "网络失败占比",
-      description: "超时或断网等无响应请求占比",
+      label: tr("网络失败占比"),
+      description: tr("超时或断网等无响应请求占比"),
       unit: "ratio",
       weighting: "none",
       kind: "ratio",
@@ -401,7 +402,7 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
     meta: {
       id: "api.durationP50",
       label: "API P50",
-      description: "接口响应耗时中位数",
+      description: tr("接口响应耗时中位数"),
       unit: "ms",
       weighting: "none",
       kind: "quantile",
@@ -420,7 +421,7 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
     meta: {
       id: "api.durationP75",
       label: "API P75",
-      description: "接口响应耗时第 75 百分位",
+      description: tr("接口响应耗时第 75 百分位"),
       unit: "ms",
       weighting: "none",
       kind: "quantile",
@@ -439,7 +440,7 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
     meta: {
       id: "api.durationP95",
       label: "API P95",
-      description: "接口响应耗时第 95 百分位",
+      description: tr("接口响应耗时第 95 百分位"),
       unit: "ms",
       weighting: "none",
       kind: "quantile",
@@ -457,8 +458,8 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
   "issues.events": {
     meta: {
       id: "issues.events",
-      label: "错误事件数",
-      description: "归类到问题的错误事件次数",
+      label: tr("错误事件数"),
+      description: tr("归类到问题的错误事件次数"),
       unit: "count",
       weighting: "estimated",
       kind: "count",
@@ -477,8 +478,8 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
   "issues.users": {
     meta: {
       id: "issues.users",
-      label: "受影响用户",
-      description: "遇到错误的独立用户数",
+      label: tr("受影响用户"),
+      description: tr("遇到错误的独立用户数"),
       unit: "count",
       weighting: "none",
       kind: "cardinality",
@@ -496,8 +497,8 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
   "issues.activeIssues": {
     meta: {
       id: "issues.activeIssues",
-      label: "活跃问题数",
-      description: "周期内出现过的未解决问题数",
+      label: tr("活跃问题数"),
+      description: tr("周期内出现过的未解决问题数"),
       unit: "count",
       weighting: "none",
       kind: "cardinality",
@@ -515,8 +516,8 @@ const METRIC_SPECS: Record<string, MetricSpec> = {
   "issues.newIssues": {
     meta: {
       id: "issues.newIssues",
-      label: "新增问题",
-      description: "首次出现或沉寂 30 天后复发的问题数",
+      label: tr("新增问题"),
+      description: tr("首次出现或沉寂 30 天后复发的问题数"),
       unit: "count",
       weighting: "none",
       kind: "count",
@@ -605,7 +606,7 @@ function specFor(metricId: string, params?: MetricsQueryParams): MetricSpec {
     if (metricId === "behavior.events" && params?.filters?.eventName === "purchase") {
       return {
         ...existing,
-        meta: { ...existing.meta, label: "订单数" },
+        meta: { ...existing.meta, label: tr("订单数") },
         base: 43,
         delta: 6.2,
         samplesPerBucket: 43,
@@ -617,7 +618,7 @@ function specFor(metricId: string, params?: MetricsQueryParams): MetricSpec {
     meta: {
       id: metricId,
       label: metricId,
-      description: "预览指标",
+      description: tr("预览指标"),
       unit: "count",
       weighting: "none",
       kind: "count",

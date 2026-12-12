@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/alerts";
 import { lazy, Suspense, useId, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { LayoutTemplateIcon, LoaderCircleIcon, XIcon } from "lucide-react";
@@ -179,7 +180,9 @@ export function RuleEditor({
       return createAlert(project.id, payload);
     },
     onSuccess: (rule) => {
-      onSaved(editing ? `已保存规则「${rule.name}」。` : `已创建规则「${rule.name}」。`);
+      onSaved(
+        editing ? tr("已保存规则「{0}」。", rule.name) : tr("已创建规则「{0}」。", rule.name),
+      );
       close();
     },
   });
@@ -190,9 +193,9 @@ export function RuleEditor({
   };
   const serverMessage =
     save.error instanceof HTTPError && save.error.status === 409
-      ? "这个项目里已有同名规则，请换一个名称。"
+      ? tr("这个项目里已有同名规则，请换一个名称。")
       : save.error
-        ? "保存失败，草稿已保留，请检查后重试。"
+        ? tr("保存失败，草稿已保留，请检查后重试。")
         : "";
   const environments = Array.from(
     new Set([
@@ -207,10 +210,10 @@ export function RuleEditor({
           <div className="flex flex-wrap items-center gap-3">
             <DrawerTitle>
               {editing
-                ? "编辑告警规则"
+                ? tr("编辑告警规则")
                 : state.mode === "duplicate"
-                  ? "复制告警规则"
-                  : "新建告警规则"}
+                  ? tr("复制告警规则")
+                  : tr("新建告警规则")}
             </DrawerTitle>
             {state.mode === "create" ? (
               <Button
@@ -224,11 +227,14 @@ export function RuleEditor({
                 }
               >
                 <LayoutTemplateIcon data-icon="inline-start" />
-                {fromTemplates ? "换个模板" : "套用模板"}
+                {fromTemplates ? tr("换个模板") : tr("套用模板")}
               </Button>
             ) : null}
           </div>
-          <DrawerDescription>{project.name} · 配置监控条件与通知去向</DrawerDescription>
+          <DrawerDescription>
+            {project.name}
+            {tr(" · 配置监控条件与通知去向")}
+          </DrawerDescription>
         </DrawerHeader>
         <Button
           type="button"
@@ -236,7 +242,7 @@ export function RuleEditor({
           size="icon-sm"
           className="absolute top-4 right-4"
           onClick={requestClose}
-          aria-label="关闭规则编辑器"
+          aria-label={tr("关闭规则编辑器")}
         >
           <XIcon />
         </Button>
@@ -259,14 +265,14 @@ export function RuleEditor({
         >
           <div className="flex min-w-0 flex-col gap-6">
             <fieldset className="fieldset gap-4">
-              <legend className="fieldset-legend text-base">1. 监控对象</legend>
+              <legend className="fieldset-legend text-base">{tr("1. 监控对象")}</legend>
               <Field>
-                <FieldLabel htmlFor={`${id}-name`}>规则名称</FieldLabel>
+                <FieldLabel htmlFor={`${id}-name`}>{tr("规则名称")}</FieldLabel>
                 <Input
                   id={`${id}-name`}
                   value={input.name}
                   maxLength={120}
-                  placeholder="例如：生产环境错误率超标"
+                  placeholder={tr("例如：生产环境错误率超标")}
                   aria-invalid={touched && Boolean(errors.name)}
                   onChange={(event) => update({ name: event.target.value })}
                 />
@@ -274,7 +280,7 @@ export function RuleEditor({
               </Field>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field>
-                  <FieldLabel htmlFor={`${id}-metric`}>指标</FieldLabel>
+                  <FieldLabel htmlFor={`${id}-metric`}>{tr("指标")}</FieldLabel>
                   <select
                     id={`${id}-metric`}
                     className="select w-full"
@@ -293,7 +299,7 @@ export function RuleEditor({
                   </select>
                 </Field>
                 <Field>
-                  <FieldLabel htmlFor={`${id}-environment`}>环境</FieldLabel>
+                  <FieldLabel htmlFor={`${id}-environment`}>{tr("环境")}</FieldLabel>
                   <select
                     id={`${id}-environment`}
                     className="select w-full"
@@ -305,7 +311,7 @@ export function RuleEditor({
                       })
                     }
                   >
-                    <option value={allEnvironments}>全部环境（合并评估）</option>
+                    <option value={allEnvironments}>{tr("全部环境（合并评估）")}</option>
                     {environments.map((environment) => (
                       <option key={environment} value={environment}>
                         {environmentLabel(environment)} · {environment}
@@ -317,14 +323,14 @@ export function RuleEditor({
               {resource ? (
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field>
-                    <FieldLabel htmlFor={`${id}-resource-type`}>资源类型</FieldLabel>
+                    <FieldLabel htmlFor={`${id}-resource-type`}>{tr("资源类型")}</FieldLabel>
                     <select
                       id={`${id}-resource-type`}
                       className="select w-full"
                       value={input.resourceType}
                       onChange={(event) => update({ resourceType: event.target.value })}
                     >
-                      <option value="">全部类型</option>
+                      <option value="">{tr("全部类型")}</option>
                       {resourceTypes.map((type) => (
                         <option key={type} value={type}>
                           {resourceTypeLabels[type]}
@@ -332,24 +338,24 @@ export function RuleEditor({
                       ))}
                     </select>
                     <FieldDescription>
-                      只选 JS 或 CSS 可排除第三方图片等非关键资源的偶发失败。
+                      {tr("只选 JS 或 CSS 可排除第三方图片等非关键资源的偶发失败。")}
                     </FieldDescription>
                     {touched && errors.resourceType ? (
                       <FieldError>{errors.resourceType}</FieldError>
                     ) : null}
                   </Field>
                   <Field>
-                    <FieldLabel htmlFor={`${id}-host`}>资源域名（可选）</FieldLabel>
+                    <FieldLabel htmlFor={`${id}-host`}>{tr("资源域名（可选）")}</FieldLabel>
                     <Input
                       id={`${id}-host`}
                       value={input.resourceHost}
                       maxLength={260}
-                      placeholder="例如：cdn.example.com"
+                      placeholder={tr("例如：cdn.example.com")}
                       aria-invalid={touched && Boolean(errors.resourceHost)}
                       onChange={(event) => update({ resourceHost: event.target.value })}
                     />
                     <FieldDescription>
-                      留空表示全部域名；需与资源页显示的域名完全一致。
+                      {tr("留空表示全部域名；需与资源页显示的域名完全一致。")}
                     </FieldDescription>
                     {touched && errors.resourceHost ? (
                       <FieldError>{errors.resourceHost}</FieldError>
@@ -360,31 +366,52 @@ export function RuleEditor({
               <p className="text-sm text-base-content/70">
                 {definition.description}
                 {input.metric === "resource_failure_rate"
-                  ? `。窗口内加载样本少于 ${MINIMUM_RESOURCE_ALERT_SAMPLES} 次，或项目资源采样率为 0 时无法计算，记为正常、不触发。`
+                  ? tr(
+                      "。窗口内加载样本少于 {0} 次，或项目资源采样率为 0 时无法计算，记为正常、不触发。",
+                      MINIMUM_RESOURCE_ALERT_SAMPLES,
+                    )
                   : input.metric === "resource_p95"
-                    ? `。窗口内成功加载样本少于 ${MINIMUM_RESOURCE_ALERT_SAMPLES} 次时记为正常、不触发。`
+                    ? tr(
+                        "。窗口内成功加载样本少于 {0} 次时记为正常、不触发。",
+                        MINIMUM_RESOURCE_ALERT_SAMPLES,
+                      )
                     : input.metric === "resource_cache_hit_rate"
-                      ? `。窗口内可读取响应大小的成功加载少于 ${MINIMUM_RESOURCE_ALERT_SAMPLES} 次时不触发。`
+                      ? tr(
+                          "。窗口内可读取响应大小的成功加载少于 {0} 次时不触发。",
+                          MINIMUM_RESOURCE_ALERT_SAMPLES,
+                        )
                       : null}
               </p>
             </fieldset>
             <fieldset className="fieldset gap-4 border-t border-base-300">
-              <legend className="fieldset-legend text-base">2. 触发条件</legend>
+              <legend className="fieldset-legend text-base">{tr("2. 触发条件")}</legend>
               <Field>
-                <FieldLabel htmlFor={`${id}-threshold`}>触发条件</FieldLabel>
+                <FieldLabel htmlFor={`${id}-threshold`}>{tr("触发条件")}</FieldLabel>
                 <div className="flex gap-2">
                   <select
                     className="select w-32"
-                    aria-label="比较方式"
+                    aria-label={tr("比较方式")}
                     value={input.comparator}
                     onChange={(event) =>
                       update({ comparator: event.target.value as AlertComparator })
                     }
                   >
-                    <option value="gte">{comparatorLabels.gte} 达到</option>
-                    <option value="gt">{comparatorLabels.gt} 超过</option>
-                    <option value="lt">{comparatorLabels.lt} 低于</option>
-                    <option value="lte">{comparatorLabels.lte} 不高于</option>
+                    <option value="gte">
+                      {comparatorLabels.gte}
+                      {tr(" 达到")}
+                    </option>
+                    <option value="gt">
+                      {comparatorLabels.gt}
+                      {tr(" 超过")}
+                    </option>
+                    <option value="lt">
+                      {comparatorLabels.lt}
+                      {tr(" 低于")}
+                    </option>
+                    <option value="lte">
+                      {comparatorLabels.lte}
+                      {tr(" 不高于")}
+                    </option>
                   </select>
                   <label className="input min-w-0 flex-1">
                     <input
@@ -412,7 +439,7 @@ export function RuleEditor({
                 {touched && errors.threshold ? <FieldError>{errors.threshold}</FieldError> : null}
               </Field>
               <Field>
-                <FieldLabel htmlFor={`${id}-window`}>统计窗口</FieldLabel>
+                <FieldLabel htmlFor={`${id}-window`}>{tr("统计窗口")}</FieldLabel>
                 <select
                   id={`${id}-window`}
                   className="select w-full"
@@ -426,14 +453,16 @@ export function RuleEditor({
                   ))}
                 </select>
                 <FieldDescription>
-                  每分钟检查最近已完成的固定窗口，不是滑动窗口。短窗口响应更快，也更容易受到偶发波动影响。
+                  {tr(
+                    "每分钟检查最近已完成的固定窗口，不是滑动窗口。短窗口响应更快，也更容易受到偶发波动影响。",
+                  )}
                 </FieldDescription>
               </Field>
             </fieldset>
             <fieldset className="fieldset gap-4 border-t border-base-300">
-              <legend className="fieldset-legend text-base">3. 通知设置</legend>
+              <legend className="fieldset-legend text-base">{tr("3. 通知设置")}</legend>
               <Field>
-                <FieldLabel id={`${id}-channels`}>通知渠道</FieldLabel>
+                <FieldLabel id={`${id}-channels`}>{tr("通知渠道")}</FieldLabel>
                 {channels.length ? (
                   <ul className="grid gap-2" aria-labelledby={`${id}-channels`}>
                     {channels.map((channel) => (
@@ -459,7 +488,7 @@ export function RuleEditor({
                           <span className="min-w-0 flex-1 break-words">
                             {channel.name}
                             {!channel.enabled ? (
-                              <span className="ml-2 text-base-content/70">（已停用）</span>
+                              <span className="ml-2 text-base-content/70">{tr("（已停用）")}</span>
                             ) : null}
                           </span>
                         </label>
@@ -468,7 +497,7 @@ export function RuleEditor({
                   </ul>
                 ) : (
                   <p className="text-sm text-base-content/70">
-                    还没有渠道。可以先创建仅在控制台记录的规则，之后再添加通知。
+                    {tr("还没有渠道。可以先创建仅在控制台记录的规则，之后再添加通知。")}
                   </p>
                 )}
                 {canManageChannels ? (
@@ -484,12 +513,14 @@ export function RuleEditor({
                           disabled={input.channelIds.length >= maxRuleChannels}
                           onClick={() => setChannelEditor({ mode: "create", kind })}
                         >
-                          添加{kind.name}渠道
+                          {tr("添加{0}渠道", kind.name)}
                         </Button>
                       ))}
                   </div>
                 ) : (
-                  <FieldDescription>通知渠道由组织的 Owner 或 Admin 配置。</FieldDescription>
+                  <FieldDescription>
+                    {tr("通知渠道由组织的 Owner 或 Admin 配置。")}
+                  </FieldDescription>
                 )}
                 {channelNotice ? (
                   <p role="status" className="text-sm text-base-content/70">
@@ -497,12 +528,15 @@ export function RuleEditor({
                   </p>
                 ) : null}
                 {input.channelIds.length === maxRuleChannels ? (
-                  <FieldDescription>每条规则最多选择 {maxRuleChannels} 个渠道。</FieldDescription>
+                  <FieldDescription>
+                    {tr("每条规则最多选择")} {maxRuleChannels}
+                    {tr(" 个渠道。")}
+                  </FieldDescription>
                 ) : null}
                 {errors.channelIds ? <FieldError>{errors.channelIds}</FieldError> : null}
               </Field>
               <Field>
-                <FieldLabel htmlFor={`${id}-cooldown`}>重复通知间隔</FieldLabel>
+                <FieldLabel htmlFor={`${id}-cooldown`}>{tr("重复通知间隔")}</FieldLabel>
                 <select
                   id={`${id}-cooldown`}
                   className="select w-full"
@@ -518,7 +552,7 @@ export function RuleEditor({
                     ))}
                 </select>
                 <FieldDescription>
-                  通知成功后，在此间隔内继续命中阈值只记录，不重复发送。
+                  {tr("通知成功后，在此间隔内继续命中阈值只记录，不重复发送。")}
                 </FieldDescription>
               </Field>
               <Field orientation="horizontal">
@@ -528,7 +562,7 @@ export function RuleEditor({
                   onCheckedChange={(enabled) => update({ enabled })}
                 />
                 <FieldLabel htmlFor={`${id}-enabled`} className="font-normal">
-                  {editing ? "启用这条规则" : "保存后立即启用"}
+                  {editing ? tr("启用这条规则") : tr("保存后立即启用")}
                 </FieldLabel>
               </Field>
             </fieldset>
@@ -541,7 +575,7 @@ export function RuleEditor({
           <aside className="self-start md:sticky md:top-0">
             <div className="card card-border bg-base-200">
               <div className="card-body gap-4">
-                <h2 className="font-semibold">规则预览</h2>
+                <h2 className="font-semibold">{tr("规则预览")}</h2>
                 <p className="text-sm" aria-live="polite">
                   {Number.isFinite(input.threshold)
                     ? ruleSummary(
@@ -551,29 +585,29 @@ export function RuleEditor({
                           .map((channel) => channel.name),
                         targets.warning,
                       )
-                    : "填写阈值后查看触发条件。"}
+                    : tr("填写阈值后查看触发条件。")}
                 </p>
                 <dl className="grid gap-4 border-t border-base-300 pt-4 text-sm">
                   <div>
-                    <dt className="text-base-content/70">保存后的状态</dt>
+                    <dt className="text-base-content/70">{tr("保存后的状态")}</dt>
                     <dd className="mt-1">
-                      {input.enabled ? "启用，等待窗口评估" : "停用，暂不评估"}
+                      {input.enabled ? tr("启用，等待窗口评估") : tr("停用，暂不评估")}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-base-content/70">通知去向</dt>
+                    <dt className="text-base-content/70">{tr("通知去向")}</dt>
                     <dd className="mt-1 break-words">{targets.label}</dd>
                   </div>
                   <div>
-                    <dt className="text-base-content/70">发生异常后</dt>
-                    <dd className="mt-1">查看触发记录 → 检查渠道结果 → 进入诊断</dd>
+                    <dt className="text-base-content/70">{tr("发生异常后")}</dt>
+                    <dd className="mt-1">{tr("查看触发记录 → 检查渠道结果 → 进入诊断")}</dd>
                   </div>
                 </dl>
               </div>
             </div>
             {targets.warning ? (
               <p role="status" className="alert alert-soft alert-warning mt-3 text-sm">
-                选中的部分渠道不可用，请检查后保存。
+                {tr("选中的部分渠道不可用，请检查后保存。")}
               </p>
             ) : null}
           </aside>
@@ -583,8 +617,8 @@ export function RuleEditor({
             {!input.channelIds.length
               ? noChannelReminder
               : input.enabled
-                ? "保存后生效"
-                : "保存为停用规则"}
+                ? tr("保存后生效")
+                : tr("保存为停用规则")}
           </p>
           <div className="flex gap-2">
             <Button
@@ -593,11 +627,11 @@ export function RuleEditor({
               onClick={requestClose}
               disabled={save.isPending}
             >
-              取消
+              {tr("取消")}
             </Button>
             <Button type="submit" form={`${id}-form`} disabled={save.isPending}>
               {save.isPending ? <LoaderCircleIcon className="animate-spin" /> : null}
-              {editing ? "保存修改" : "创建规则"}
+              {editing ? tr("保存修改") : tr("创建规则")}
             </Button>
           </div>
         </DrawerFooter>
@@ -658,15 +692,15 @@ export function RuleEditor({
       <AlertDialog open={discarding} onOpenChange={setDiscarding}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>放弃未保存的修改？</AlertDialogTitle>
+            <AlertDialogTitle>{tr("放弃未保存的修改？")}</AlertDialogTitle>
             <AlertDialogDescription>
-              这条规则尚未保存。可以继续编辑，或放弃本次修改。
+              {tr("这条规则尚未保存。可以继续编辑，或放弃本次修改。")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>继续编辑</AlertDialogCancel>
+            <AlertDialogCancel>{tr("继续编辑")}</AlertDialogCancel>
             <AlertDialogAction variant="destructive" onClick={close}>
-              放弃修改
+              {tr("放弃修改")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

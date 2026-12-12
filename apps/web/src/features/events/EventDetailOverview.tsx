@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/events";
+import { formatLocale } from "@/i18n";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -49,42 +51,42 @@ export function EventDetailOverview({
   const perUser = data.totals.uniqueUsers ? data.totals.events / data.totals.uniqueUsers : 0;
   return (
     <>
-      <section className="behavior-kpis" aria-label="该事件的核心指标">
+      <section className="behavior-kpis" aria-label={tr("该事件的核心指标")}>
         <BehaviorMetric
-          label="次数"
+          label={tr("次数")}
           value={formatCompact(data.totals.events)}
           note={
             sampling
-              ? `${data.sampleCount.toLocaleString()} 个样本 · ${sampling}`
-              : `${data.sampleCount.toLocaleString()} 个采集样本`
+              ? tr("{0} 个样本 · {1}", data.sampleCount.toLocaleString(formatLocale), sampling)
+              : tr("{0} 个采集样本", data.sampleCount.toLocaleString(formatLocale))
           }
         />
         <BehaviorMetric
-          label="用户"
+          label={tr("用户")}
           value={formatCompact(data.totals.uniqueUsers)}
-          note="匿名用户近似去重"
+          note={tr("匿名用户近似去重")}
         />
         <BehaviorMetric
-          label="会话"
+          label={tr("会话")}
           value={formatCompact(data.totals.uniqueSessions)}
-          note="会话 ID 近似去重"
+          note={tr("会话 ID 近似去重")}
         />
         <BehaviorMetric
-          label="人均次数"
+          label={tr("人均次数")}
           value={perUser ? perUser.toFixed(perUser < 10 ? 1 : 0) : "—"}
-          note="次数 ÷ 用户"
+          note={tr("次数 ÷ 用户")}
         />
       </section>
 
       <section className="behavior-panel" aria-labelledby="detail-trend-title">
         <div className="behavior-panel__header">
           <div>
-            <h2 id="detail-trend-title">趋势</h2>
-            <p>该事件的次数与唯一用户</p>
+            <h2 id="detail-trend-title">{tr("趋势")}</h2>
+            <p>{tr("该事件的次数与唯一用户")}</p>
           </div>
         </div>
         <div className="event-detail-chart">
-          <PlotChart data={behaviorTrendPlot(data)} view="area" title="趋势" showInterval />
+          <PlotChart data={behaviorTrendPlot(data)} view="area" title={tr("趋势")} showInterval />
         </div>
       </section>
 
@@ -99,10 +101,13 @@ export function EventDetailOverview({
       <section className="behavior-panel" aria-labelledby="detail-distribution-title">
         <div className="behavior-panel__header">
           <div>
-            <h2 id="detail-distribution-title">{dimensionLabel(data.dimension)}分布</h2>
+            <h2 id="detail-distribution-title">
+              {dimensionLabel(data.dimension)}
+              {tr("分布")}
+            </h2>
             <p>
-              该事件按次数排序的前 {Math.min(12, data.breakdown.length)}{" "}
-              个值，占比以该事件全部匹配次数为分母
+              {tr("该事件按次数排序的前 ")}
+              {Math.min(12, data.breakdown.length)} {tr("个值，占比以该事件全部匹配次数为分母")}
             </p>
           </div>
           <DimensionSelect
@@ -115,12 +120,12 @@ export function EventDetailOverview({
           <div className="event-detail-ranking">
             <CategoryRanking
               data={behaviorBreakdownPlot(data, 12)}
-              title={`${dimensionLabel(data.dimension)}分布`}
+              title={tr("{0}分布", dimensionLabel(data.dimension))}
               detailed
             />
           </div>
         ) : (
-          <p className="behavior-empty-copy">这个事件在当前范围没有可展示的分布。</p>
+          <p className="behavior-empty-copy">{tr("这个事件在当前范围没有可展示的分布。")}</p>
         )}
       </section>
 
@@ -155,8 +160,8 @@ function Properties({
     <section className="behavior-panel" aria-labelledby="detail-properties-title">
       <div className="behavior-panel__header">
         <div>
-          <h2 id="detail-properties-title">属性</h2>
-          <p>每个属性最常见的取值。点击一个取值，只看带这个值的事件。</p>
+          <h2 id="detail-properties-title">{tr("属性")}</h2>
+          <p>{tr("每个属性最常见的取值。点击一个取值，只看带这个值的事件。")}</p>
         </div>
       </div>
       {properties.length ? (
@@ -169,12 +174,15 @@ function Properties({
               <div
                 key={property.name}
                 role="group"
-                aria-label={`属性 ${property.name}`}
+                aria-label={tr("属性 {0}", property.name)}
                 className="event-detail-property"
               >
                 <div className="event-detail-property__header">
                   <strong title={property.name}>{property.name}</strong>
-                  <small>{property.cardinality.toLocaleString()} 个值</small>
+                  <small>
+                    {property.cardinality.toLocaleString(formatLocale)}
+                    {tr(" 个值")}
+                  </small>
                   <Button
                     variant="ghost"
                     size="xs"
@@ -183,7 +191,7 @@ function Properties({
                       onChangeDimension(split ? "country" : `property:${property.name}`)
                     }
                   >
-                    {split ? "取消拆分" : "按此拆分"}
+                    {split ? tr("取消拆分") : tr("按此拆分")}
                   </Button>
                 </div>
                 {values.length ? (
@@ -196,15 +204,15 @@ function Properties({
                           <button
                             type="button"
                             aria-pressed={pressed}
-                            aria-label={`${pressed ? "取消只看" : "只看"} ${property.name} = ${item.value || "空值"}`}
+                            aria-label={`${pressed ? tr("取消只看") : tr("只看")} ${property.name} = ${item.value || tr("空值")}`}
                             onClick={() => onToggleValue(property.name, item.value)}
                           >
                             <span className="event-detail-property__row">
                               <span className="event-detail-property__value">
-                                {item.value || <em>空值</em>}
+                                {item.value || <em>{tr("空值")}</em>}
                               </span>
                               <span className="event-detail-property__count">
-                                {item.events.toLocaleString()}
+                                {item.events.toLocaleString(formatLocale)}
                               </span>
                               <span className="event-detail-property__share">
                                 {(share * 100).toFixed(1)}%
@@ -226,7 +234,8 @@ function Properties({
                   </ul>
                 ) : (
                   <p className="behavior-empty-copy">
-                    {property.events.toLocaleString()} 个事件带有这个属性。
+                    {property.events.toLocaleString(formatLocale)}
+                    {tr(" 个事件带有这个属性。")}
                   </p>
                 )}
               </div>
@@ -234,12 +243,12 @@ function Properties({
           })}
         </div>
       ) : (
-        <p className="behavior-empty-copy">这个事件没有可用于分组的自定义属性。</p>
+        <p className="behavior-empty-copy">{tr("这个事件没有可用于分组的自定义属性。")}</p>
       )}
       {properties.length > visibleProperties ? (
         <div className="event-detail-properties__more">
           <Button variant="ghost" size="sm" onClick={() => setExpanded((value) => !value)}>
-            {expanded ? "收起" : `展开全部 ${properties.length} 个属性`}
+            {expanded ? tr("收起") : tr("展开全部 {0} 个属性", properties.length)}
           </Button>
         </div>
       ) : null}
@@ -263,17 +272,21 @@ function Measurements({
     <section className="behavior-panel" aria-labelledby="detail-measurements-title">
       <div className="behavior-panel__header">
         <div>
-          <h2 id="detail-measurements-title">测量值</h2>
-          <p>自定义事件 measurements 的汇总。点击一行，按{dimensionLabel(data.dimension)}拆分。</p>
+          <h2 id="detail-measurements-title">{tr("测量值")}</h2>
+          <p>
+            {tr("自定义事件 measurements 的汇总。点击一行，按")}
+            {dimensionLabel(data.dimension)}
+            {tr("拆分。")}
+          </p>
         </div>
       </div>
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>指标</TableHead>
-            <TableHead>样本</TableHead>
-            <TableHead>平均</TableHead>
-            <TableHead>中位数</TableHead>
+            <TableHead>{tr("指标")}</TableHead>
+            <TableHead>{tr("样本")}</TableHead>
+            <TableHead>{tr("平均")}</TableHead>
+            <TableHead>{tr("中位数")}</TableHead>
             <TableHead>P90</TableHead>
           </TableRow>
         </TableHeader>
@@ -298,7 +311,7 @@ function Measurements({
                 <TableCell>
                   <strong>{item.name}</strong>
                 </TableCell>
-                <TableCell>{item.samples.toLocaleString()}</TableCell>
+                <TableCell>{item.samples.toLocaleString(formatLocale)}</TableCell>
                 <TableCell>{formatCompact(item.average)}</TableCell>
                 <TableCell>{formatCompact(item.p50)}</TableCell>
                 <TableCell>{formatCompact(item.p90)}</TableCell>
@@ -314,9 +327,9 @@ function Measurements({
               <TableHead>
                 {selected} · {dimensionLabel(data.dimension)}
               </TableHead>
-              <TableHead>样本</TableHead>
-              <TableHead>总和</TableHead>
-              <TableHead>平均</TableHead>
+              <TableHead>{tr("样本")}</TableHead>
+              <TableHead>{tr("总和")}</TableHead>
+              <TableHead>{tr("平均")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -325,7 +338,7 @@ function Measurements({
                 <TableCell>
                   <strong>{displayDimension(row.value, data.dimension)}</strong>
                 </TableCell>
-                <TableCell>{row.samples.toLocaleString()}</TableCell>
+                <TableCell>{row.samples.toLocaleString(formatLocale)}</TableCell>
                 <TableCell>{formatCompact(row.total)}</TableCell>
                 <TableCell>{formatCompact(row.average)}</TableCell>
               </TableRow>

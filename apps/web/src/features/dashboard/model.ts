@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/dashboard";
 import { z } from "zod";
 import { randomUUID } from "@/lib/uuid";
 
@@ -5,15 +6,15 @@ export const MAX_WIDGETS = 24;
 /** A tabbed card holds two or three modules. */
 export const MAX_GROUP_TABS = 3;
 export const statAppearanceLabels = {
-  plain: "简洁数值",
-  "area-right": "右侧面积图",
+  plain: tr("简洁数值"),
+  "area-right": tr("右侧面积图"),
 } as const;
 export type StatAppearance = keyof typeof statAppearanceLabels;
 export const sizeLabels = {
-  compact: "紧凑",
-  third: "三分之一",
-  half: "半宽",
-  full: "整宽",
+  compact: tr("紧凑"),
+  third: tr("三分之一"),
+  half: tr("半宽"),
+  full: tr("整宽"),
 } as const;
 export const viewLabels = {
   number: "Stat",
@@ -21,9 +22,9 @@ export const viewLabels = {
   line: "Line",
   bar: "Bar",
   table: "Table",
-  donut: "圆环 + 列表",
-  "stacked-area": "堆叠面积",
-  "stacked-bar": "堆叠柱状图",
+  donut: tr("圆环 + 列表"),
+  "stacked-area": tr("堆叠面积"),
+  "stacked-bar": tr("堆叠柱状图"),
 } as const;
 export type WidgetSize = keyof typeof sizeLabels;
 export type WidgetView = keyof typeof viewLabels;
@@ -49,30 +50,30 @@ export const eventMetricNames = ["estimated", "uniqueUsers", "uniqueSessions"] a
 export const overviewMetricLabels: Record<string, string> = {
   pageViews: "PV",
   uniqueUsers: "UV",
-  errorRate: "错误率",
-  apiFailureRate: "API 失败率",
+  errorRate: tr("错误率"),
+  apiFailureRate: tr("API 失败率"),
   lcp: "LCP P75",
   inp: "INP P75",
   cls: "CLS P75",
 };
 export const eventMetricLabels: Record<string, string> = {
-  estimated: "事件次数（估算）",
-  uniqueUsers: "用户数",
-  uniqueSessions: "会话数",
+  estimated: tr("事件次数（估算）"),
+  uniqueUsers: tr("用户数"),
+  uniqueSessions: tr("会话数"),
 };
 export const dimensionLabels: Record<string, string> = {
-  country: "国家",
-  device: "设备",
-  browser: "浏览器",
-  source: "来源",
+  country: tr("国家"),
+  device: tr("设备"),
+  browser: tr("浏览器"),
+  source: tr("来源"),
 };
 export { catalogDimensionLabels } from "@/features/filters/dimensionLabels";
 import { catalogDimensionLabels } from "@/features/filters/dimensionLabels";
 export const eventKindLabels: Record<string, string> = {
-  page_view: "页面浏览",
-  navigation: "路由导航",
-  click: "点击",
-  custom: "自定义事件",
+  page_view: tr("页面浏览"),
+  navigation: tr("路由导航"),
+  click: tr("点击"),
+  custom: tr("自定义事件"),
 };
 
 // Catalog metric ids come from internal/catalog, e.g. "traffic.sessions" or "api.durationP95".
@@ -200,11 +201,11 @@ export const widgetSchema = z
   .superRefine((w, ctx) => {
     const fail = (message: string) => ctx.addIssue({ code: "custom", message });
     const catalog = w.data.source === "catalog";
-    if (catalog !== (w.version === 2)) fail("指标目录模块使用第 2 版配置。");
+    if (catalog !== (w.version === 2)) fail(tr("指标目录模块使用第 2 版配置。"));
     if ((w.type === "ranked-table" || w.type === "metric-table") && !catalog)
-      fail("排行表和指标表读取指标目录。");
-    if (w.type !== "stat" && w.statAppearance !== undefined) fail("卡片外观仅适用于指标卡。");
-    if (w.type === "stat" && w.groupId !== undefined) fail("指标卡不能合并为标签页卡片。");
+      fail(tr("排行表和指标表读取指标目录。"));
+    if (w.type !== "stat" && w.statAppearance !== undefined) fail(tr("卡片外观仅适用于指标卡。"));
+    if (w.type === "stat" && w.groupId !== undefined) fail(tr("指标卡不能合并为标签页卡片。"));
     if (w.type === "stat") {
       if (
         w.size === "full" ||
@@ -212,38 +213,39 @@ export const widgetSchema = z
         w.view !== "number" ||
         w.data.metrics.length !== 1
       )
-        fail("指标卡使用紧凑或半宽布局，选择一个指标。");
-    } else if (w.size === "compact") fail("图表和列表至少使用三分之一宽度。");
+        fail(tr("指标卡使用紧凑或半宽布局，选择一个指标。"));
+    } else if (w.size === "compact") fail(tr("图表和列表至少使用三分之一宽度。"));
     if (w.type === "timeseries") {
       const views = catalog
         ? ["area", "line", "bar", "stacked-area", "stacked-bar"]
         : ["area", "line", "bar"];
       if (!views.includes(w.view) || !w.data.metrics.length)
-        fail("趋势图需要指标和 Area、Line 或 Bar 展示。");
+        fail(tr("趋势图需要指标和 Area、Line 或 Bar 展示。"));
     } else if (w.view === "stacked-area" || w.view === "stacked-bar") {
-      fail("堆叠展示仅适用于趋势图。");
+      fail(tr("堆叠展示仅适用于趋势图。"));
     }
     if (
       w.type === "breakdown" &&
       (w.data.source === "overview" || !["bar", "table", "donut"].includes(w.view))
     )
-      fail("分布图支持事件或指标目录数据的 Bar、Table 或圆环列表展示。");
+      fail(tr("分布图支持事件或指标目录数据的 Bar、Table 或圆环列表展示。"));
     if (w.type === "ranked-table" || w.type === "metric-table") {
-      if (w.view !== "table") fail("排行表和指标表使用表格展示。");
-      if (w.data.source === "catalog" && !w.data.dimension) fail("表格需要选择一个分组维度。");
-      if (w.type === "ranked-table" && w.data.metrics.length !== 1) fail("排行表只展示一个指标。");
+      if (w.view !== "table") fail(tr("排行表和指标表使用表格展示。"));
+      if (w.data.source === "catalog" && !w.data.dimension) fail(tr("表格需要选择一个分组维度。"));
+      if (w.type === "ranked-table" && w.data.metrics.length !== 1)
+        fail(tr("排行表只展示一个指标。"));
     }
     if (
       w.type === "top-issues" &&
       (w.data.source !== "overview" || w.view !== "table" || w.data.metrics.length !== 0)
     )
-      fail("列表使用概览来源，无需选择指标。");
+      fail(tr("列表使用概览来源，无需选择指标。"));
     if (
       w.data.source === "overview" &&
       w.data.metrics.length === 2 &&
       !["pageViews,uniqueUsers", "errorRate,apiFailureRate"].includes(w.data.metrics.join(","))
     )
-      fail("仅访问量与稳定性指标可使用内置双序列组合。");
+      fail(tr("仅访问量与稳定性指标可使用内置双序列组合。"));
   });
 export type Widget = z.infer<typeof widgetSchema>;
 export type WidgetData = Widget["data"];
@@ -293,11 +295,11 @@ export function createWidget(
     });
   const titles: Record<WidgetType, string> = {
     stat: "PV",
-    timeseries: "访问量",
-    breakdown: "国家分布",
-    "top-issues": "Top 问题",
-    "ranked-table": "Top 页面",
-    "metric-table": "页面概况",
+    timeseries: tr("访问量"),
+    breakdown: tr("国家分布"),
+    "top-issues": tr("Top 问题"),
+    "ranked-table": tr("Top 页面"),
+    "metric-table": tr("页面概况"),
   };
   return widgetSchema.parse({
     id: randomUUID(),
@@ -341,7 +343,7 @@ export function createCatalogWidget(
     id: randomUUID(),
     type,
     version: 2,
-    title: table ? (type === "ranked-table" ? "Top 页面" : "页面概况") : "指标",
+    title: table ? (type === "ranked-table" ? tr("Top 页面") : tr("页面概况")) : tr("指标"),
     size: type === "stat" ? "compact" : type === "metric-table" ? "full" : "half",
     view: type === "stat" ? "number" : table ? "table" : type === "breakdown" ? "bar" : "line",
     ...overrides,
@@ -362,7 +364,7 @@ export function slowApiModule(): Widget {
       sort: "api.durationP95",
       topN: 10,
     },
-    { title: "慢 API", size: "half" },
+    { title: tr("慢 API"), size: "half" },
   );
 }
 
@@ -378,18 +380,18 @@ export function metricLabel(data: WidgetData, name: string) {
 }
 
 const overviewStatDescriptions: Record<(typeof overviewMetricNames)[number], string> = {
-  pageViews: "页面浏览次数",
-  uniqueUsers: "访问过站点的独立用户",
-  errorRate: "错误事件数占页面浏览量的比例",
-  apiFailureRate: "失败请求占全部 API 请求的比例",
-  lcp: "主要内容加载耗时 · P75",
-  inp: "交互响应耗时 · P75",
-  cls: "页面布局偏移 · P75",
+  pageViews: tr("页面浏览次数"),
+  uniqueUsers: tr("访问过站点的独立用户"),
+  errorRate: tr("错误事件数占页面浏览量的比例"),
+  apiFailureRate: tr("失败请求占全部 API 请求的比例"),
+  lcp: tr("主要内容加载耗时 · P75"),
+  inp: tr("交互响应耗时 · P75"),
+  cls: tr("页面布局偏移 · P75"),
 };
 const eventStatDescriptions: Record<(typeof eventMetricNames)[number], string> = {
-  estimated: "事件触发次数（估算）",
-  uniqueUsers: "触发这些事件的独立用户",
-  uniqueSessions: "触发这些事件的会话数量",
+  estimated: tr("事件触发次数（估算）"),
+  uniqueUsers: tr("触发这些事件的独立用户"),
+  uniqueSessions: tr("触发这些事件的会话数量"),
 };
 
 export function statDescription(widget: Widget): string {
@@ -407,21 +409,21 @@ export function widgetDescription(widget: Widget) {
       : undefined;
     return [metrics.map((name) => metricLabel(widget.data, name)).join(" / "), split]
       .filter(Boolean)
-      .join(" · 按");
+      .join(tr(" · 按"));
   }
   if (widget.data.source === "events") {
     const { eventKind, eventName, dimension } = widget.data;
     return [
-      eventKind ? eventKindLabels[eventKind] : "全部行为事件",
+      eventKind ? eventKindLabels[eventKind] : tr("全部行为事件"),
       eventName,
       widget.type === "breakdown" ? (dimensionLabels[dimension] ?? dimension.slice(9)) : undefined,
     ]
       .filter(Boolean)
       .join(" · ");
   }
-  if (widget.type === "top-issues") return "按受影响用户排序";
+  if (widget.type === "top-issues") return tr("按受影响用户排序");
   return (
     widget.data.metrics.map((name) => metricLabel(widget.data, name)).join(" / ") +
-    (widget.type === "stat" ? " · 当前时间范围" : " · 时间趋势")
+    (widget.type === "stat" ? tr(" · 当前时间范围") : tr(" · 时间趋势"))
   );
 }

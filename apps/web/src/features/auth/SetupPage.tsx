@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -51,7 +52,7 @@ export function SetupPage() {
   return (
     <AuthFrame>
       <div className="auth-heading">
-        <h1>初始化 OpenRUM</h1>
+        <h1>{tr("初始化 OpenRUM")}</h1>
       </div>
 
       <AuthCredentialMethods
@@ -69,7 +70,7 @@ export function SetupPage() {
 
       <form
         key={ldap ? "ldap" : "local"}
-        aria-label="初始化 OpenRUM"
+        aria-label={tr("初始化 OpenRUM")}
         aria-busy={setup.isPending}
         onSubmit={(event) => {
           event.preventDefault();
@@ -90,11 +91,11 @@ export function SetupPage() {
           const email = String(form.get("email") ?? "").trim();
 
           if (!displayName) {
-            setClientIssue({ field: "displayName", message: "请填写管理员姓名。" });
+            setClientIssue({ field: "displayName", message: tr("请填写管理员姓名。") });
             return;
           }
           if (!email) {
-            setClientIssue({ field: "email", message: "请填写工作邮箱。" });
+            setClientIssue({ field: "email", message: tr("请填写工作邮箱。") });
             return;
           }
           const weak = passwordRuleMessage(password);
@@ -103,7 +104,10 @@ export function SetupPage() {
             return;
           }
           if (password !== passwordConfirmation) {
-            setClientIssue({ field: "passwordConfirmation", message: "两次输入的密码不一致。" });
+            setClientIssue({
+              field: "passwordConfirmation",
+              message: tr("两次输入的密码不一致。"),
+            });
             return;
           }
           setup.mutate({ email, displayName, password });
@@ -114,14 +118,14 @@ export function SetupPage() {
             <>
               <AuthField
                 name="username"
-                label="LDAP 账号"
+                label={tr("LDAP 账号")}
                 maxLength={320}
                 autoComplete="username"
                 required
               />
               <AuthPasswordField
                 name="ldapPassword"
-                label="LDAP 密码"
+                label={tr("LDAP 密码")}
                 maxLength={1024}
                 autoComplete="current-password"
                 required
@@ -133,8 +137,8 @@ export function SetupPage() {
             <>
               <AuthField
                 name="displayName"
-                label="管理员姓名"
-                placeholder="例如：张明"
+                label={tr("管理员姓名")}
+                placeholder={tr("例如：张明")}
                 required
                 autoFocus={!status?.ldapLabel}
                 maxLength={120}
@@ -147,7 +151,7 @@ export function SetupPage() {
               />
               <AuthField
                 name="email"
-                label="工作邮箱"
+                label={tr("工作邮箱")}
                 type="email"
                 placeholder="you@company.com"
                 required
@@ -161,8 +165,8 @@ export function SetupPage() {
               />
               <AuthPasswordField
                 name="password"
-                label="密码"
-                placeholder="设置管理员密码"
+                label={tr("密码")}
+                placeholder={tr("设置管理员密码")}
                 required
                 maxLength={1024}
                 pattern={passwordPattern}
@@ -183,7 +187,7 @@ export function SetupPage() {
                 footer={
                   <ul
                     className="flex flex-wrap gap-x-3 gap-y-1 pt-0.5 text-xs"
-                    aria-label="密码要求"
+                    aria-label={tr("密码要求")}
                   >
                     {checks.map((item) => (
                       <li
@@ -207,8 +211,8 @@ export function SetupPage() {
               />
               <AuthPasswordField
                 name="passwordConfirmation"
-                label="确认密码"
-                placeholder="再次输入密码"
+                label={tr("确认密码")}
+                placeholder={tr("再次输入密码")}
                 required
                 maxLength={1024}
                 value={passwordConfirmation}
@@ -224,7 +228,7 @@ export function SetupPage() {
                 footer={
                   confirmationMismatch ? (
                     <p className="text-xs text-error" role="status">
-                      两次输入的密码不一致。
+                      {tr("两次输入的密码不一致。")}
                     </p>
                   ) : null
                 }
@@ -245,7 +249,7 @@ export function SetupPage() {
                       to="/login"
                       search={{ returnTo: undefined, expired: undefined }}
                     >
-                      前往登录
+                      {tr("前往登录")}
                     </Link>
                   </>
                 ) : null}
@@ -255,7 +259,7 @@ export function SetupPage() {
 
           <div className="space-y-2.5 pt-1">
             <Button type="submit" size="lg" className="h-11 w-full" disabled={setup.isPending}>
-              {setup.isPending ? "正在初始化…" : "创建实例并继续"}
+              {setup.isPending ? tr("正在初始化…") : tr("创建实例并继续")}
             </Button>
           </div>
         </FieldGroup>
@@ -270,35 +274,35 @@ function resolveServerError(error: Error): {
   alreadyInitialized?: boolean;
 } {
   if (!(error instanceof HTTPError)) {
-    return { message: "无法连接到服务，请检查网络与后端状态后重试。" };
+    return { message: tr("无法连接到服务，请检查网络与后端状态后重试。") };
   }
   if (error.status === 409 || error.code === "ALREADY_INITIALIZED") {
     return {
-      message: "实例已完成初始化，请使用现有账号登录。",
+      message: tr("实例已完成初始化，请使用现有账号登录。"),
       alreadyInitialized: true,
     };
   }
   if (error.code === "INVALID_CREDENTIALS") {
-    return { message: "LDAP 验证失败，请检查账号和密码后重试。", field: "ldapPassword" };
+    return { message: tr("LDAP 验证失败，请检查账号和密码后重试。"), field: "ldapPassword" };
   }
   if (error.code === "LOGIN_RATE_LIMITED") {
-    return { message: "尝试次数过多，请稍后重试。" };
+    return { message: tr("尝试次数过多，请稍后重试。") };
   }
   if (error.status === 400 || error.code === "VALIDATION_ERROR") {
     const lower = error.message.toLowerCase();
     if (lower.includes("email")) {
-      return { message: "工作邮箱格式不正确，请检查账号信息。", field: "email" };
+      return { message: tr("工作邮箱格式不正确，请检查账号信息。"), field: "email" };
     }
     if (lower.includes("display name")) {
-      return { message: "管理员姓名长度需在 1 至 120 个字符之间。", field: "displayName" };
+      return { message: tr("管理员姓名长度需在 1 至 120 个字符之间。"), field: "displayName" };
     }
     if (lower.includes("password")) {
       return { message: passwordRuleHint, field: "password" };
     }
-    return { message: "提交的信息格式有误，请检查表单内容后重试。" };
+    return { message: tr("提交的信息格式有误，请检查表单内容后重试。") };
   }
   if (error.status >= 500 || error.code === "INTERNAL_ERROR") {
-    return { message: "初始化未能完成，请检查服务端日志后稍后重试。" };
+    return { message: tr("初始化未能完成，请检查服务端日志后稍后重试。") };
   }
-  return { message: error.message || "请求失败，请稍后重试。" };
+  return { message: error.message || tr("请求失败，请稍后重试。") };
 }

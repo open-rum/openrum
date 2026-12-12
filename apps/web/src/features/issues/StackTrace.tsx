@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/issues";
 import { useState } from "react";
 import {
   AlertTriangleIcon,
@@ -54,10 +55,10 @@ export function StackTrace({ event }: { event: EventDetail }) {
     try {
       await writeClipboardText(payload);
       setCopied(true);
-      toast.success("堆栈已复制");
+      toast.success(tr("堆栈已复制"));
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
-      toast.error("复制失败，请手动复制");
+      toast.error(tr("复制失败，请手动复制"));
     }
   };
 
@@ -70,16 +71,16 @@ export function StackTrace({ event }: { event: EventDetail }) {
         </p>
         <div className="stack-badges">
           <Badge variant={event.handled ? "outline" : "destructive"}>
-            {event.handled ? "已捕获" : "未捕获"}
+            {event.handled ? tr("已捕获") : tr("未捕获")}
           </Badge>
           {event.errorMechanism ? <Badge variant="outline">{event.errorMechanism}</Badge> : null}
           {mapped?.status ? (
             <Badge variant={mapped.status === "mapped" ? "secondary" : "warning"}>
               {mapped.status === "mapped"
-                ? "已还原源码"
+                ? tr("已还原源码")
                 : mapped.status === "partial"
-                  ? "部分还原"
-                  : "未还原"}
+                  ? tr("部分还原")
+                  : tr("未还原")}
             </Badge>
           ) : null}
         </div>
@@ -94,12 +95,12 @@ export function StackTrace({ event }: { event: EventDetail }) {
             variant="outline"
             value={scope}
             onValueChange={(value) => value && setScope(value as "app" | "full")}
-            aria-label="调用帧范围"
+            aria-label={tr("调用帧范围")}
           >
             <ToggleGroupItem value="app" disabled={!appFrames}>
-              应用代码
+              {tr("应用代码")}
             </ToggleGroupItem>
-            <ToggleGroupItem value="full">完整堆栈</ToggleGroupItem>
+            <ToggleGroupItem value="full">{tr("完整堆栈")}</ToggleGroupItem>
           </ToggleGroup>
         ) : (
           <span />
@@ -110,11 +111,11 @@ export function StackTrace({ event }: { event: EventDetail }) {
               type="button"
               size="sm"
               variant="outline"
-              title="切换调用顺序"
+              title={tr("切换调用顺序")}
               onClick={() => setOrder((current) => (current === "recent" ? "oldest" : "recent"))}
             >
               <ArrowDownUpIcon data-icon="inline-start" />
-              {order === "recent" ? "最近调用在前" : "最早调用在前"}
+              {order === "recent" ? tr("最近调用在前") : tr("最早调用在前")}
             </Button>
           ) : null}
           <Button
@@ -125,7 +126,7 @@ export function StackTrace({ event }: { event: EventDetail }) {
             disabled={!frames.length}
             onClick={() => setRaw((current) => !current)}
           >
-            原始文本
+            {tr("原始文本")}
           </Button>
           <Button
             type="button"
@@ -139,18 +140,18 @@ export function StackTrace({ event }: { event: EventDetail }) {
             ) : (
               <CopyIcon data-icon="inline-start" aria-hidden="true" />
             )}
-            {copied ? "已复制" : "复制堆栈"}
+            {copied ? tr("已复制") : tr("复制堆栈")}
           </Button>
         </div>
       </div>
       {raw ? (
         <pre className="raw-stack">
-          <code>{rawText || "此事件没有堆栈。"}</code>
+          <code>{rawText || tr("此事件没有堆栈。")}</code>
         </pre>
       ) : (
         <ol
           className="stack-frames"
-          aria-label={mapped?.frames.length ? "映射后的调用帧" : "调用帧"}
+          aria-label={mapped?.frames.length ? tr("映射后的调用帧") : tr("调用帧")}
         >
           {visible.map((frame) => {
             const index = frames.indexOf(frame);
@@ -172,18 +173,18 @@ export function StackTrace({ event }: { event: EventDetail }) {
                     <span className="stack-frame__file" title={frame.location}>
                       {frame.file}
                     </span>
-                    <span className="stack-frame__joiner"> 中的 </span>
+                    <span className="stack-frame__joiner">{tr(" 中的")} </span>
                     <span className="stack-frame__function">{frame.function || "anonymous"}</span>
                     {position.length ? (
                       <>
-                        <span className="stack-frame__joiner"> 位于 </span>
+                        <span className="stack-frame__joiner">{tr(" 位于")} </span>
                         <span className="stack-frame__position">{position.join(":")}</span>
                       </>
                     ) : null}
                   </span>
-                  {frame.library ? <span className="stack-frame__tag">依赖</span> : null}
+                  {frame.library ? <span className="stack-frame__tag">{tr("依赖")}</span> : null}
                   {frame.failure ? (
-                    <AlertTriangleIcon className="stack-frame__warning" aria-label="未还原" />
+                    <AlertTriangleIcon className="stack-frame__warning" aria-label={tr("未还原")} />
                   ) : null}
                   <ChevronDownIcon className="stack-frame__chevron" aria-hidden="true" />
                 </button>
@@ -210,18 +211,20 @@ function SourceContext({ source, location }: { source?: OriginalPosition; locati
   if (!source) {
     return (
       <p className="source-note">
-        压缩后的位置 <code>{location}</code>。上传这个版本的 Source Map 后可查看源码。
+        {tr("压缩后的位置 ")}
+        <code>{location}</code>
+        {tr("。上传这个版本的 Source Map 后可查看源码。")}
       </p>
     );
   }
   const lines = source.sourceContent?.split("\n") ?? [];
   if (!lines.length) {
-    return <p className="source-note">Source Map 未包含 sourcesContent，无法显示源码。</p>;
+    return <p className="source-note">{tr("Source Map 未包含 sourcesContent，无法显示源码。")}</p>;
   }
   const from = Math.max(0, source.line - 4);
   const to = Math.min(lines.length, source.line + 3);
   return (
-    <div className="source-context" aria-label={`源码 ${source.source}`}>
+    <div className="source-context" aria-label={tr("源码 {0}", source.source)}>
       <pre>
         <code>
           {lines.slice(from, to).map((line, offset) => {

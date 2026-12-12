@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/dashboard";
 import { useId, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -61,14 +62,14 @@ type Dialogs = "create" | "rename" | "delete" | "manage" | null;
 
 function errorMessage(error: unknown) {
   if (error instanceof HTTPError) {
-    if (error.code === "DASHBOARD_NAME_TAKEN") return "已有同名仪表盘，请换一个名称。";
+    if (error.code === "DASHBOARD_NAME_TAKEN") return tr("已有同名仪表盘，请换一个名称。");
     if (error.code === "DASHBOARD_LIMIT_REACHED")
-      return `每个项目最多 ${MAX_DASHBOARDS} 个个人仪表盘。`;
+      return tr("每个项目最多 {0} 个个人仪表盘。", MAX_DASHBOARDS);
     if (error.code === "DASHBOARD_ORDER_STALE")
-      return "仪表盘列表已在其他地方变化，请重新打开后排序。";
+      return tr("仪表盘列表已在其他地方变化，请重新打开后排序。");
     return error.message;
   }
-  return "操作失败，请稍后重试。";
+  return tr("操作失败，请稍后重试。");
 }
 
 /**
@@ -110,7 +111,7 @@ export function DashboardSwitcher({
           <button
             type="button"
             className="dashboard-switcher inline-flex max-w-full items-center gap-1.5 rounded-full text-left"
-            aria-label={`切换仪表盘，当前为 ${activeName}`}
+            aria-label={tr("切换仪表盘，当前为 {0}", activeName)}
           >
             <span className="truncate">{activeName}</span>
             <ChevronDownIcon className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -121,39 +122,40 @@ export function DashboardSwitcher({
             {builtInDashboards.map((dashboard) => (
               <DropdownMenuRadioItem key={dashboard.id} value={dashboard.id}>
                 <span className="truncate">{dashboard.name}</span>
-                <span className="ml-auto pl-3 text-xs text-muted-foreground">内置</span>
+                <span className="ml-auto pl-3 text-xs text-muted-foreground">{tr("内置")}</span>
               </DropdownMenuRadioItem>
             ))}
-            <DropdownMenuLabel>我的仪表盘</DropdownMenuLabel>
+            <DropdownMenuLabel>{tr("我的仪表盘")}</DropdownMenuLabel>
             {dashboards.map((dashboard) => (
               <DropdownMenuRadioItem key={dashboard.id} value={dashboard.id}>
                 <span className="truncate">{dashboard.name}</span>
                 <span className="ml-auto pl-3 text-xs text-muted-foreground">
-                  {dashboard.widgetCount} 个模块
+                  {dashboard.widgetCount}
+                  {tr(" 个模块")}
                 </span>
               </DropdownMenuRadioItem>
             ))}
           </DropdownMenuRadioGroup>
           {!dashboards.length ? (
             <p className="px-2 py-1.5 text-xs text-muted-foreground">
-              编辑默认仪表盘并保存，或新建一个。
+              {tr("编辑默认仪表盘并保存，或新建一个。")}
             </p>
           ) : null}
           <DropdownMenuSeparator />
           <DropdownMenuItem disabled={dirty || full} onSelect={() => setDialog("create")}>
             <PlusIcon />
-            新建仪表盘…
+            {tr("新建仪表盘…")}
           </DropdownMenuItem>
           <DropdownMenuItem disabled={dirty || builtIn} onSelect={() => setDialog("rename")}>
             <PencilIcon />
-            重命名…
+            {tr("重命名…")}
           </DropdownMenuItem>
           <DropdownMenuItem
             disabled={dirty || dashboards.length < 2}
             onSelect={() => setDialog("manage")}
           >
             <ListOrderedIcon />
-            调整顺序…
+            {tr("调整顺序…")}
           </DropdownMenuItem>
           <DropdownMenuItem
             variant="destructive"
@@ -161,11 +163,11 @@ export function DashboardSwitcher({
             onSelect={() => setDialog("delete")}
           >
             <Trash2Icon />
-            删除当前仪表盘…
+            {tr("删除当前仪表盘…")}
           </DropdownMenuItem>
           {dirty ? (
             <p className="px-2 py-1.5 text-xs text-muted-foreground">
-              保存或取消当前修改后再管理仪表盘。
+              {tr("保存或取消当前修改后再管理仪表盘。")}
             </p>
           ) : null}
         </DropdownMenuContent>
@@ -253,7 +255,7 @@ function CreateDashboardDialog({
   const catalog = useMetricCatalog(projectId, userId).data;
   const templates = availableTemplates(catalog);
   const [start, setStart] = useState<string>("copy");
-  const [name, setName] = useState(() => uniqueDashboardName(`${activeName} 副本`, existing));
+  const [name, setName] = useState(() => uniqueDashboardName(tr("{0} 副本", activeName), existing));
   const create = useMutation({
     mutationFn: async () => {
       const trimmed = name.trim();
@@ -273,8 +275,10 @@ function CreateDashboardDialog({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>新建仪表盘</DialogTitle>
-          <DialogDescription>每个仪表盘都是你个人的，只有你能看到和修改。</DialogDescription>
+          <DialogTitle>{tr("新建仪表盘")}</DialogTitle>
+          <DialogDescription>
+            {tr("每个仪表盘都是你个人的，只有你能看到和修改。")}
+          </DialogDescription>
         </DialogHeader>
         <form
           className="flex flex-col gap-5"
@@ -284,7 +288,7 @@ function CreateDashboardDialog({
           }}
         >
           <Field data-invalid={!valid}>
-            <FieldLabel htmlFor={`${id}-name`}>名称</FieldLabel>
+            <FieldLabel htmlFor={`${id}-name`}>{tr("名称")}</FieldLabel>
             <Input
               id={`${id}-name`}
               value={name}
@@ -295,14 +299,18 @@ function CreateDashboardDialog({
             />
           </Field>
           <Field>
-            <FieldLabel id={`${id}-start`}>从哪里开始</FieldLabel>
+            <FieldLabel id={`${id}-start`}>{tr("从哪里开始")}</FieldLabel>
             <div
               role="radiogroup"
               aria-labelledby={`${id}-start`}
               className="grid gap-2 sm:grid-cols-2"
             >
               {[
-                { id: "copy", name: "复制当前仪表盘", description: `以「${activeName}」为起点` },
+                {
+                  id: "copy",
+                  name: tr("复制当前仪表盘"),
+                  description: tr("以「{0}」为起点", activeName),
+                },
                 ...templates,
               ].map((option) => (
                 <button
@@ -314,7 +322,7 @@ function CreateDashboardDialog({
                     setStart(option.id);
                     setName(
                       uniqueDashboardName(
-                        option.id === "copy" ? `${activeName} 副本` : option.name,
+                        option.id === "copy" ? tr("{0} 副本", activeName) : option.name,
                         existing,
                       ),
                     );
@@ -326,7 +334,9 @@ function CreateDashboardDialog({
                 </button>
               ))}
             </div>
-            {!catalog ? <FieldDescription>指标目录加载后会显示更多模板。</FieldDescription> : null}
+            {!catalog ? (
+              <FieldDescription>{tr("指标目录加载后会显示更多模板。")}</FieldDescription>
+            ) : null}
           </Field>
           {create.isError ? (
             <p role="alert" className="text-sm text-destructive">
@@ -335,11 +345,11 @@ function CreateDashboardDialog({
           ) : null}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
-              取消
+              {tr("取消")}
             </Button>
             <Button type="submit" disabled={!valid || create.isPending}>
               <CopyIcon data-icon="inline-start" />
-              创建
+              {tr("创建")}
             </Button>
           </DialogFooter>
         </form>
@@ -372,8 +382,8 @@ function RenameDashboardDialog({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>重命名仪表盘</DialogTitle>
-          <DialogDescription>名称只影响你自己的仪表盘列表。</DialogDescription>
+          <DialogTitle>{tr("重命名仪表盘")}</DialogTitle>
+          <DialogDescription>{tr("名称只影响你自己的仪表盘列表。")}</DialogDescription>
         </DialogHeader>
         <form
           className="flex flex-col gap-5"
@@ -383,7 +393,7 @@ function RenameDashboardDialog({
           }}
         >
           <Field data-invalid={!valid}>
-            <FieldLabel htmlFor={`${id}-name`}>名称</FieldLabel>
+            <FieldLabel htmlFor={`${id}-name`}>{tr("名称")}</FieldLabel>
             <Input
               id={`${id}-name`}
               value={name}
@@ -400,10 +410,10 @@ function RenameDashboardDialog({
           ) : null}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
-              取消
+              {tr("取消")}
             </Button>
             <Button type="submit" disabled={!valid || rename.isPending || name.trim() === initial}>
-              保存名称
+              {tr("保存名称")}
             </Button>
           </DialogFooter>
         </form>
@@ -439,19 +449,19 @@ function ManageDashboardsDialog({
     const next = [...order];
     [next[index], next[target]] = [next[target], next[index]];
     setOrder(next);
-    setAnnouncement(`「${next[target].name}」已移到第 ${target + 1} 位`);
+    setAnnouncement(tr("「{0}」已移到第 {1} 位", next[target].name, target + 1));
   };
   const changed = order.some((dashboard, index) => dashboard.id !== dashboards[index]?.id);
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>调整仪表盘顺序</DialogTitle>
+          <DialogTitle>{tr("调整仪表盘顺序")}</DialogTitle>
           <DialogDescription>
-            顺序决定切换菜单的排列；内置默认仪表盘始终排在最前。
+            {tr("顺序决定切换菜单的排列；内置默认仪表盘始终排在最前。")}
           </DialogDescription>
         </DialogHeader>
-        <ol className="flex flex-col gap-2" aria-label="仪表盘顺序">
+        <ol className="flex flex-col gap-2" aria-label={tr("仪表盘顺序")}>
           {order.map((dashboard, index) => (
             <li
               key={dashboard.id}
@@ -463,7 +473,7 @@ function ManageDashboardsDialog({
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                aria-label={`上移${dashboard.name}`}
+                aria-label={tr("上移{0}", dashboard.name)}
                 disabled={index === 0}
                 onClick={() => move(index, -1)}
               >
@@ -473,7 +483,7 @@ function ManageDashboardsDialog({
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                aria-label={`下移${dashboard.name}`}
+                aria-label={tr("下移{0}", dashboard.name)}
                 disabled={index === order.length - 1}
                 onClick={() => move(index, 1)}
               >
@@ -492,14 +502,14 @@ function ManageDashboardsDialog({
         ) : null}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>
-            取消
+            {tr("取消")}
           </Button>
           <Button
             type="button"
             disabled={!changed || reorder.isPending}
             onClick={() => reorder.mutate()}
           >
-            保存顺序
+            {tr("保存顺序")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -528,9 +538,15 @@ function DeleteDashboardDialog({
     <AlertDialog open onOpenChange={(open) => !open && onClose()}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>删除「{name}」？</AlertDialogTitle>
+          <AlertDialogTitle>
+            {tr("删除「")}
+            {name}
+            {tr("」？")}
+          </AlertDialogTitle>
           <AlertDialogDescription>
-            这个仪表盘的布局和模块配置会被永久删除，项目数据不受影响。其他仪表盘和内置默认仪表盘保持不变。
+            {tr(
+              "这个仪表盘的布局和模块配置会被永久删除，项目数据不受影响。其他仪表盘和内置默认仪表盘保持不变。",
+            )}
           </AlertDialogDescription>
         </AlertDialogHeader>
         {remove.isError ? (
@@ -539,7 +555,7 @@ function DeleteDashboardDialog({
           </p>
         ) : null}
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={remove.isPending}>保留</AlertDialogCancel>
+          <AlertDialogCancel disabled={remove.isPending}>{tr("保留")}</AlertDialogCancel>
           <AlertDialogAction
             variant="destructive"
             disabled={remove.isPending}
@@ -548,7 +564,7 @@ function DeleteDashboardDialog({
               remove.mutate();
             }}
           >
-            删除仪表盘
+            {tr("删除仪表盘")}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

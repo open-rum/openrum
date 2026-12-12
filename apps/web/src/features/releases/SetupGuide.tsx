@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/releases";
 import { useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { UploadTokensSection } from "@/features/settings/UploadTokensSection";
@@ -12,10 +13,10 @@ export function SetupGuide({ projectId }: { projectId: string }) {
     <section className="flex flex-col gap-6" aria-labelledby="setup-guide-title">
       <header className="flex flex-col gap-1">
         <h2 id="setup-guide-title" className="text-base font-semibold text-base-content">
-          第一次使用：三步让 Source Map 生效
+          {tr("第一次使用：三步让 Source Map 生效")}
         </h2>
         <p className="text-sm text-base-content/70">
-          构建时由插件自动登记版本并上传文件；这里不需要手动操作。
+          {tr("构建时由插件自动登记版本并上传文件；这里不需要手动操作。")}
         </p>
       </header>
       <ol className="flex flex-col gap-6">
@@ -28,14 +29,14 @@ export function SetupGuide({ projectId }: { projectId: string }) {
               >
                 1
               </span>
-              <h3 className="text-sm font-semibold text-base-content">创建上传令牌</h3>
+              <h3 className="text-sm font-semibold text-base-content">{tr("创建上传令牌")}</h3>
             </div>
             <p className="text-sm text-base-content/70">
-              令牌只用于上传，保存到 CI 的密钥设置里，环境变量名是{" "}
+              {tr("令牌只用于上传，保存到 CI 的密钥设置里，环境变量名是")}{" "}
               <code className="rounded-selector bg-base-200 px-1.5 py-0.5 font-mono text-xs text-base-content">
                 OPENRUM_UPLOAD_TOKEN
               </code>
-              。
+              {tr("。")}
             </p>
           </div>
           <UploadTokensSection projectId={projectId} />
@@ -49,10 +50,10 @@ export function SetupGuide({ projectId }: { projectId: string }) {
               >
                 2
               </span>
-              <h3 className="text-sm font-semibold text-base-content">配置构建插件</h3>
+              <h3 className="text-sm font-semibold text-base-content">{tr("配置构建插件")}</h3>
             </div>
             <p className="text-sm text-base-content/70">
-              把插件加进构建配置，并使用隐藏的 Source Map。
+              {tr("把插件加进构建配置，并使用隐藏的 Source Map。")}
             </p>
           </div>
           <QuickStart projectId={projectId} />
@@ -65,30 +66,30 @@ export function SetupGuide({ projectId }: { projectId: string }) {
             >
               3
             </span>
-            <h3 className="text-sm font-semibold text-base-content">构建并发布</h3>
+            <h3 className="text-sm font-semibold text-base-content">{tr("构建并发布")}</h3>
           </div>
           <Card>
             <CardHeader>
-              <CardTitle>等待首次构建上传</CardTitle>
+              <CardTitle>{tr("等待首次构建上传")}</CardTitle>
               <CardDescription>
-                构建结束后，对应的版本和 Source Map 文件将自动显示在本页。
+                {tr("构建结束后，对应的版本和 Source Map 文件将自动显示在本页。")}
               </CardDescription>
             </CardHeader>
             <CardContent>
               <p className="text-sm leading-6 text-base-content/70">
-                版本号（
+                {tr("版本号（")}
                 <code className="rounded-selector bg-base-200 px-1.5 py-0.5 font-mono text-xs text-base-content">
                   release
                 </code>
-                ）和{" "}
+                {tr("）和")}{" "}
                 <code className="rounded-selector bg-base-200 px-1.5 py-0.5 font-mono text-xs text-base-content">
                   dist
                 </code>{" "}
-                必须与 SDK 的{" "}
+                {tr("必须与 SDK 的")}{" "}
                 <code className="rounded-selector bg-base-200 px-1.5 py-0.5 font-mono text-xs text-base-content">
                   init()
                 </code>{" "}
-                一致，否则错误堆栈无法还原。
+                {tr("一致，否则错误堆栈无法还原。")}
               </p>
             </CardContent>
           </Card>
@@ -110,7 +111,7 @@ export function AccessDetails({ projectId }: { projectId: string }) {
       open={open}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary className="collapse-title font-medium">接入与上传令牌</summary>
+      <summary className="collapse-title font-medium">{tr("接入与上传令牌")}</summary>
       <div className="collapse-content">
         <div className="flex flex-col gap-4 pt-1">
           <UploadTokensSection projectId={projectId} />

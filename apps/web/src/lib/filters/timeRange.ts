@@ -1,23 +1,24 @@
+import { tr } from "@/i18n";
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 export const MAX_ANALYSIS_RANGE = 30 * DAY;
 
 export const analysisRangePresets = [
-  { value: "5m", label: "最近 5 分钟", duration: 5 * MINUTE },
-  { value: "15m", label: "最近 15 分钟", duration: 15 * MINUTE },
-  { value: "30m", label: "最近 30 分钟", duration: 30 * MINUTE },
-  { value: "1h", label: "最近 1 小时", duration: 60 * MINUTE },
-  { value: "6h", label: "最近 6 小时", duration: 6 * 60 * MINUTE },
-  { value: "12h", label: "最近 12 小时", duration: 12 * 60 * MINUTE },
-  { value: "24h", label: "最近 24 小时", duration: DAY },
-  { value: "7d", label: "最近 7 天", duration: 7 * DAY },
-  { value: "30d", label: "最近 30 天", duration: MAX_ANALYSIS_RANGE },
-  { value: "yesterday", label: "昨天", calendar: "yesterday" },
-  { value: "day-before-yesterday", label: "前天", calendar: "day-before-yesterday" },
-  { value: "same-day-last-week", label: "上周的今天", calendar: "same-day-last-week" },
-  { value: "last-week", label: "上周", calendar: "last-week" },
-  { value: "today", label: "今天", calendar: "today" },
-  { value: "month-to-date", label: "本月", calendar: "month-to-date" },
+  { value: "5m", label: tr("最近 5 分钟"), duration: 5 * MINUTE },
+  { value: "15m", label: tr("最近 15 分钟"), duration: 15 * MINUTE },
+  { value: "30m", label: tr("最近 30 分钟"), duration: 30 * MINUTE },
+  { value: "1h", label: tr("最近 1 小时"), duration: 60 * MINUTE },
+  { value: "6h", label: tr("最近 6 小时"), duration: 6 * 60 * MINUTE },
+  { value: "12h", label: tr("最近 12 小时"), duration: 12 * 60 * MINUTE },
+  { value: "24h", label: tr("最近 24 小时"), duration: DAY },
+  { value: "7d", label: tr("最近 7 天"), duration: 7 * DAY },
+  { value: "30d", label: tr("最近 30 天"), duration: MAX_ANALYSIS_RANGE },
+  { value: "yesterday", label: tr("昨天"), calendar: "yesterday" },
+  { value: "day-before-yesterday", label: tr("前天"), calendar: "day-before-yesterday" },
+  { value: "same-day-last-week", label: tr("上周的今天"), calendar: "same-day-last-week" },
+  { value: "last-week", label: tr("上周"), calendar: "last-week" },
+  { value: "today", label: tr("今天"), calendar: "today" },
+  { value: "month-to-date", label: tr("本月"), calendar: "month-to-date" },
 ] as const;
 
 export type AnalysisRangePreset = (typeof analysisRangePresets)[number];

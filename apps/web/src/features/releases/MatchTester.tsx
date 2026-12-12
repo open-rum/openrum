@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/releases";
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { FlaskConicalIcon } from "lucide-react";
@@ -51,26 +52,30 @@ export function MatchTester({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>匹配测试</CardTitle>
+        <CardTitle>{tr("匹配测试")}</CardTitle>
         <CardDescription>
           {release
-            ? `用 ${release.version}${release.dist ? `（dist ${release.dist}）` : ""} 的 Source Map 还原一个生产位置，支持直接粘贴堆栈帧自动拆分。`
-            : "先选择一个版本，再输入或粘贴生产报错堆栈位置。"}
+            ? tr(
+                "用 {0}{1} 的 Source Map 还原一个生产位置，支持直接粘贴堆栈帧自动拆分。",
+                release.version,
+                release.dist ? `${tr("（")}dist ${release.dist}${tr("）")}` : "",
+              )
+            : tr("先选择一个版本，再输入或粘贴生产报错堆栈位置。")}
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <Field>
-          <FieldLabel htmlFor="match-tester-url">脚本 URL 或堆栈帧</FieldLabel>
+          <FieldLabel htmlFor="match-tester-url">{tr("脚本 URL 或堆栈帧")}</FieldLabel>
           <Input
             id="match-tester-url"
             value={url}
-            placeholder="https://example.com/assets/app.js 或粘贴 at fn (url:行:列)"
+            placeholder={tr("https://example.com/assets/app.js 或粘贴 at fn (url:行:列)")}
             onChange={(event) => handleUrlChange(event.target.value)}
           />
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field>
-            <FieldLabel htmlFor="match-tester-line">行</FieldLabel>
+            <FieldLabel htmlFor="match-tester-line">{tr("行")}</FieldLabel>
             <Input
               id="match-tester-line"
               inputMode="numeric"
@@ -79,7 +84,7 @@ export function MatchTester({
             />
           </Field>
           <Field>
-            <FieldLabel htmlFor="match-tester-column">列</FieldLabel>
+            <FieldLabel htmlFor="match-tester-column">{tr("列")}</FieldLabel>
             <Input
               id="match-tester-column"
               inputMode="numeric"
@@ -96,7 +101,7 @@ export function MatchTester({
             onClick={() => match.mutate()}
           >
             <FlaskConicalIcon />
-            {match.isPending ? "测试中…" : "测试匹配"}
+            {match.isPending ? tr("测试中…") : tr("测试匹配")}
           </Button>
         </div>
         {match.data ? (
@@ -110,22 +115,23 @@ export function MatchTester({
             >
               {original
                 ? `${shortScriptPath(original.source)}:${original.line}:${original.column}`
-                : (failure ?? "没有匹配位置")}
+                : (failure ?? tr("没有匹配位置"))}
             </strong>
           </div>
         ) : null}
         {match.data && !original && firstFrame?.failure === "missing_artifact" ? (
           <p className="text-xs leading-5 text-base-content/70">
-            期望的匹配名是脚本 URL 路径加 .map，例如{" "}
+            {tr("期望的匹配名是脚本 URL 路径加 .map，例如")}{" "}
             <code className="rounded-selector bg-base-200 px-1.5 py-0.5 font-mono text-xs text-base-content">
               {expectedArtifactName(url) ?? "assets/app.js.map"}
             </code>
-            。
+            {tr("。")}
           </p>
         ) : null}
         {match.error ? (
           <p className="text-sm text-error" role="alert">
-            测试失败：{describeUploadError(match.error).message}
+            {tr("测试失败：")}
+            {describeUploadError(match.error).message}
           </p>
         ) : null}
       </CardContent>

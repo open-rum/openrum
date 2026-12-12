@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/sessions";
+import { formatLocale } from "@/i18n";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -152,7 +154,7 @@ function LogWorkspace({
   };
   const addColumn = (key: string) => {
     if (!columns.includes(key)) updateColumns([...columns, key]);
-    toast.success(`已添加 ${logColumnLabel(key)} 列`);
+    toast.success(tr("已添加 {0} 列", logColumnLabel(key)));
   };
   const [pages, setPages] = useState<{ scope: string; cursors: Array<string | undefined> }>({
     scope: "",
@@ -273,8 +275,8 @@ function LogWorkspace({
   const canExpandRange = Date.parse(filters.to) - Date.parse(filters.from) < 30 * 86400000;
   return (
     <ConsolePage width="fluid" className="[--page-gap:1rem]">
-      <ConsolePageHeader title="日志" actions={<LogSearchHelp />} />
-      <div className="min-w-0" aria-label="日志搜索">
+      <ConsolePageHeader title={tr("日志")} actions={<LogSearchHelp />} />
+      <div className="min-w-0" aria-label={tr("日志搜索")}>
         <LogFilterComposer
           filters={filters}
           items={data?.items}
@@ -293,12 +295,12 @@ function LogWorkspace({
               }}
             >
               <ArrowLeftIcon />
-              返回原搜索
+              {tr("返回原搜索")}
             </Button>
           </div>
         ) : null}
         {query.isLoading || !ready ? (
-          <div className="grid gap-3" aria-label="正在加载日志">
+          <div className="grid gap-3" aria-label={tr("正在加载日志")}>
             <Skeleton className="h-48" />
             <Skeleton className="h-80" />
           </div>
@@ -306,8 +308,8 @@ function LogWorkspace({
         {query.error ? (
           <AsyncError
             error={query.error}
-            title="日志加载失败"
-            remediation="筛选已保留；可检查搜索条件或缩短时间范围。"
+            title={tr("日志加载失败")}
+            remediation={tr("筛选已保留；可检查搜索条件或缩短时间范围。")}
             onRetry={() => void query.refetch()}
           />
         ) : null}
@@ -318,20 +320,20 @@ function LogWorkspace({
             ) : null}
             <section
               className="card card-border min-w-0 bg-base-100"
-              aria-label="日志结果"
+              aria-label={tr("日志结果")}
               aria-busy={query.isFetching}
             >
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-base-300 px-4 py-3">
                 <div className="flex items-center gap-3">
                   <h2 className="text-sm font-semibold">
-                    日志列表{" "}
+                    {tr("日志列表")}{" "}
                     <span className="ml-2 font-normal tabular-nums text-base-content/70">
-                      {data.total.toLocaleString()}
+                      {data.total.toLocaleString(formatLocale)}
                     </span>
                   </h2>
                   {query.isFetching || contextMode ? (
                     <span role="status" className="text-xs text-base-content/70">
-                      {query.isFetching ? "正在更新…" : "时间正序 · 关联前后文"}
+                      {query.isFetching ? tr("正在更新…") : tr("时间正序 · 关联前后文")}
                     </span>
                   ) : null}
                 </div>
@@ -345,10 +347,10 @@ function LogWorkspace({
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-base-300 px-4 py-2 text-xs">
                       <span className="text-base-content/70">
                         {data.items.some((entry) => entry.eventId === filters.anchor)
-                          ? "原日志已标记，可继续查看前后记录。"
+                          ? tr("原日志已标记，可继续查看前后记录。")
                           : filters.cursor
-                            ? "正在查看关联日志，可返回原日志附近。"
-                            : "原日志未出现在当前结果中，可能已超出筛选范围或保留期。"}
+                            ? tr("正在查看关联日志，可返回原日志附近。")
+                            : tr("原日志未出现在当前结果中，可能已超出筛选范围或保留期。")}
                       </span>
                       <Button
                         variant="ghost"
@@ -368,7 +370,7 @@ function LogWorkspace({
                           setLocateVersion((value) => value + 1);
                         }}
                       >
-                        定位原日志
+                        {tr("定位原日志")}
                       </Button>
                     </div>
                   ) : null}
@@ -388,12 +390,18 @@ function LogWorkspace({
                   />
                   <div
                     className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-base-300 px-4 py-2"
-                    aria-label="日志分页"
+                    aria-label={tr("日志分页")}
                   >
                     <span className="text-xs tabular-nums text-base-content/70">
                       {!contextMode && pageIndex >= 0
-                        ? `${(pageIndex * (filters.limit ?? 50) + 1).toLocaleString()}–${(pageIndex * (filters.limit ?? 50) + data.items.length).toLocaleString()} 条`
-                        : `本页 ${data.items.length} 条`}
+                        ? tr(
+                            "{0}–{1} 条",
+                            (pageIndex * (filters.limit ?? 50) + 1).toLocaleString(formatLocale),
+                            (pageIndex * (filters.limit ?? 50) + data.items.length).toLocaleString(
+                              formatLocale,
+                            ),
+                          )
+                        : tr("本页 {0} 条", data.items.length)}
                     </span>
                     <div className="flex items-center gap-2">
                       <Select
@@ -411,13 +419,14 @@ function LogWorkspace({
                           });
                         }}
                       >
-                        <SelectTrigger size="sm" aria-label="每页条数" className="text-xs">
+                        <SelectTrigger size="sm" aria-label={tr("每页条数")} className="text-xs">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
                           {pageSizes.map((size) => (
                             <SelectItem key={size} value={String(size)}>
-                              {size} 条 / 页
+                              {size}
+                              {tr(" 条 / 页")}
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -429,15 +438,15 @@ function LogWorkspace({
                           disabled={query.isFetching}
                           onClick={() => navigate({ cursor: undefined })}
                         >
-                          回到最新
+                          {tr("回到最新")}
                         </Button>
                       ) : null}
                       <div className="flex items-center gap-1">
                         <button
                           type="button"
                           className="btn btn-ghost btn-sm btn-square"
-                          aria-label={contextMode ? "更早日志" : "上一页"}
-                          title={contextMode ? "更早日志" : "上一页"}
+                          aria-label={contextMode ? tr("更早日志") : tr("上一页")}
+                          title={contextMode ? tr("更早日志") : tr("上一页")}
                           disabled={
                             (contextMode ? !data.previousCursor : pageIndex <= 0) ||
                             query.isFetching
@@ -456,8 +465,8 @@ function LogWorkspace({
                         <button
                           type="button"
                           className="btn btn-ghost btn-sm btn-square"
-                          aria-label={contextMode ? "更晚日志" : "下一页"}
-                          title={contextMode ? "更晚日志" : "下一页"}
+                          aria-label={contextMode ? tr("更晚日志") : tr("下一页")}
+                          title={contextMode ? tr("更晚日志") : tr("下一页")}
                           disabled={!data.nextCursor || query.isFetching}
                           onClick={nextPage}
                         >
@@ -471,17 +480,17 @@ function LogWorkspace({
                 <div className="p-4">
                   <EmptyState
                     icon={FileTextIcon}
-                    title={hasSearch ? "没有匹配当前条件的日志" : "当前时间范围没有日志"}
+                    title={hasSearch ? tr("没有匹配当前条件的日志") : tr("当前时间范围没有日志")}
                     description={
                       hasSearch
-                        ? "可清除搜索条件，或扩大时间范围后重试。"
-                        : "当前时间和环境内没有可查询的日志，请检查分析范围和数据保留期。"
+                        ? tr("可清除搜索条件，或扩大时间范围后重试。")
+                        : tr("当前时间和环境内没有可查询的日志，请检查分析范围和数据保留期。")
                     }
                     action={
                       <div className="flex flex-wrap justify-center gap-2">
                         {hasSearch ? (
                           <Button variant="outline" onClick={() => changeQuery({ q: undefined })}>
-                            清除搜索条件
+                            {tr("清除搜索条件")}
                           </Button>
                         ) : null}
                         {canExpandRange ? (
@@ -496,12 +505,12 @@ function LogWorkspace({
                               })
                             }
                           >
-                            扩大到 30 天
+                            {tr("扩大到 30 天")}
                           </Button>
                         ) : null}
                         {filters.cursor ? (
                           <Button variant="outline" onClick={() => navigate({ cursor: undefined })}>
-                            回到最新
+                            {tr("回到最新")}
                           </Button>
                         ) : null}
                       </div>
@@ -510,12 +519,12 @@ function LogWorkspace({
                   {!hasSearch ? (
                     <details className="collapse collapse-arrow rounded-box border border-base-300">
                       <summary className="collapse-title min-h-0 py-3 text-xs">
-                        日志接入说明
+                        {tr("日志接入说明")}
                       </summary>
                       <div className="collapse-content">
                         <div className="grid gap-3 text-xs">
                           <p className="text-base-content/70">
-                            如尚未上报日志，可显式调用 logger，或单独配置 captureConsole。
+                            {tr("如尚未上报日志，可显式调用 logger，或单独配置 captureConsole。")}
                           </p>
                           <pre className="overflow-x-auto rounded-box bg-base-200 p-3 font-mono">
                             {'rum.logger.info("checkout started", { "order.id": "123" });'}
@@ -524,7 +533,7 @@ function LogWorkspace({
                             className="link w-fit"
                             href={`/projects/${filters.projectId}/onboarding`}
                           >
-                            查看项目接入信息
+                            {tr("查看项目接入信息")}
                           </a>
                         </div>
                       </div>
@@ -571,30 +580,30 @@ function LogSearchHelp() {
       <PopoverTrigger asChild>
         <Button variant="ghost" size="sm">
           <CircleHelpIcon />
-          搜索语法
+          {tr("搜索语法")}
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-[min(380px,calc(100vw-2rem))] text-xs leading-6">
-        <h2 className="font-semibold">日志搜索</h2>
-        <p>关键词匹配正文，区分大小写；多个条件同时满足。</p>
+        <h2 className="font-semibold">{tr("日志搜索")}</h2>
+        <p>{tr("关键词匹配正文，区分大小写；多个条件同时满足。")}</p>
         <dl className="grid gap-1">
           <div>
             <code>level:[error,fatal]</code>
-            <span className="ml-3 text-base-content/70">错误与致命日志</span>
+            <span className="ml-3 text-base-content/70">{tr("错误与致命日志")}</span>
           </div>
           <div>
             <code>!level:debug</code>
-            <span className="ml-3 text-base-content/70">排除调试日志</span>
+            <span className="ml-3 text-base-content/70">{tr("排除调试日志")}</span>
           </div>
           <div>
             <code>has:trace_id</code>
-            <span className="ml-3 text-base-content/70">包含调用链标识</span>
+            <span className="ml-3 text-base-content/70">{tr("包含调用链标识")}</span>
           </div>
           <div>
             <code>attributes.error.code:*TIMEOUT*</code>
           </div>
         </dl>
-        <p className="text-base-content/70">含空格的值用双引号包裹。不支持 OR 和括号。</p>
+        <p className="text-base-content/70">{tr("含空格的值用双引号包裹。不支持 OR 和括号。")}</p>
       </PopoverContent>
     </Popover>
   );

@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { CaretUpDown } from "@phosphor-icons/react";
 import { lazy, Suspense, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
@@ -57,7 +58,7 @@ export function ProjectSwitcher({
   const canCreateProject =
     organization && !organization.system && canManageProjects(organization.role);
   const loading = organizationsLoading || projectsLoading;
-  const organizationName = organization?.name ?? (loading ? "正在加载组织…" : "选择组织");
+  const organizationName = organization?.name ?? (loading ? tr("正在加载组织…") : tr("选择组织"));
 
   return (
     <>
@@ -69,7 +70,9 @@ export function ProjectSwitcher({
             data-organization-switcher
             className="brand sidebar__workspace-switcher btn btn-ghost justify-start text-left"
             aria-label={
-              organization ? `切换组织和项目，当前组织 ${organization.name}` : "切换组织和项目"
+              organization
+                ? tr("切换组织和项目，当前组织 {0}", organization.name)
+                : tr("切换组织和项目")
             }
             title={organization?.name}
           >
@@ -85,7 +88,7 @@ export function ProjectSwitcher({
           side="bottom"
           align="start"
           sideOffset={8}
-          aria-label="切换组织和项目"
+          aria-label={tr("切换组织和项目")}
           onCloseAutoFocus={(event) => {
             if (!openingCreateDialog.current) return;
             openingCreateDialog.current = false;
@@ -94,30 +97,32 @@ export function ProjectSwitcher({
         >
           <div className="project-hover-card__heading">
             <span>
-              <small>当前组织</small>
-              <strong>{organization?.name ?? (loading ? "正在加载…" : "未选择组织")}</strong>
+              <small>{tr("当前组织")}</small>
+              <strong>
+                {organization?.name ?? (loading ? tr("正在加载…") : tr("未选择组织"))}
+              </strong>
             </span>
             {organization && !projectsError ? (
               <small role={projectsLoading ? "status" : undefined}>
-                {projectsLoading ? "正在加载项目…" : `${projects.length} 个项目`}
+                {projectsLoading ? tr("正在加载项目…") : tr("{0} 个项目", projects.length)}
               </small>
             ) : null}
           </div>
           <Separator />
-          <div className="project-hover-card__list" role="group" aria-label="切换组织">
-            <p className="px-2 text-xs text-base-content/70">切换组织</p>
+          <div className="project-hover-card__list" role="group" aria-label={tr("切换组织")}>
+            <p className="px-2 text-xs text-base-content/70">{tr("切换组织")}</p>
             {organizationsLoading ? (
               <p className="px-2" role="status">
-                正在加载组织…
+                {tr("正在加载组织…")}
               </p>
             ) : null}
             {organizationsError ? (
               <div className="flex items-center justify-between gap-2 px-2">
                 <p className="text-error" role="alert">
-                  组织加载失败。
+                  {tr("组织加载失败。")}
                 </p>
                 <Button size="sm" variant="ghost" onClick={retryOrganizations}>
-                  重试
+                  {tr("重试")}
                 </Button>
               </div>
             ) : null}
@@ -137,7 +142,7 @@ export function ProjectSwitcher({
                 <Building2Icon data-icon="inline-start" />
                 <span>
                   <strong>{item.name}</strong>
-                  {item.system ? <small>系统组织</small> : null}
+                  {item.system ? <small>{tr("系统组织")}</small> : null}
                 </span>
                 {item.id === organization?.id ? <CheckIcon data-icon="inline-end" /> : null}
               </Button>
@@ -153,25 +158,25 @@ export function ProjectSwitcher({
               }}
             >
               <PlusIcon data-icon="inline-start" />
-              创建组织
+              {tr("创建组织")}
             </Button>
           </div>
           <Separator />
           {organization ? (
             <>
-              <nav className="project-hover-card__list" aria-label="切换项目">
+              <nav className="project-hover-card__list" aria-label={tr("切换项目")}>
                 {projectsError ? (
                   <div className="flex items-center justify-between gap-2 px-2">
                     <p className="text-error" role="alert">
-                      项目加载失败。
+                      {tr("项目加载失败。")}
                     </p>
                     <Button size="sm" variant="ghost" onClick={retryProjects}>
-                      重试
+                      {tr("重试")}
                     </Button>
                   </div>
                 ) : null}
                 {!loading && !projectsError && projects.length === 0 ? (
-                  <p className="px-2 text-base-content/70">此组织暂无项目。</p>
+                  <p className="px-2 text-base-content/70">{tr("此组织暂无项目。")}</p>
                 ) : null}
                 {projects.map((item) => (
                   <Button
@@ -214,7 +219,7 @@ export function ProjectSwitcher({
               }}
             >
               <Rows3Icon data-icon="inline-start" />
-              所有项目
+              {tr("所有项目")}
             </Button>
             {canCreateProject ? (
               <Button
@@ -226,7 +231,7 @@ export function ProjectSwitcher({
                 }}
               >
                 <PlusIcon data-icon="inline-start" />
-                创建项目
+                {tr("创建项目")}
               </Button>
             ) : null}
             {canInvite ? (
@@ -239,7 +244,7 @@ export function ProjectSwitcher({
                 }}
               >
                 <UserPlusIcon data-icon="inline-start" />
-                邀请成员
+                {tr("邀请成员")}
               </Button>
             ) : null}
           </div>

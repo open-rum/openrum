@@ -1,3 +1,4 @@
+import { tr, locale } from "@/i18n";
 import { Link } from "@tanstack/react-router";
 import {
   BookOpen,
@@ -24,8 +25,8 @@ import { docsUrl } from "@/lib/docs";
 type InstanceRole = NonNullable<SessionUser["instanceRole"]>;
 
 const instanceRoleLabels: Record<InstanceRole, string> = {
-  instance_owner: "实例 Owner",
-  instance_admin: "实例管理员",
+  instance_owner: tr("实例 Owner"),
+  instance_admin: tr("实例管理员"),
 };
 
 type AccountMenuProps = {
@@ -59,7 +60,7 @@ export function AccountMenu({
   onOpenFeedback,
 }: AccountMenuProps) {
   const displayVersion = version ? formatDisplayVersion(version.currentVersion) : null;
-  const docsHref = docsUrl("", "zh", version?.docsUrl);
+  const docsHref = docsUrl("", locale, version?.docsUrl);
   const showUpgradeHint =
     Boolean(instanceRole) &&
     Boolean(version?.updateAvailable && version.latestVersion) &&
@@ -79,7 +80,7 @@ export function AccountMenu({
           <button
             type="button"
             className="account-menu__trigger"
-            aria-label="打开账户菜单"
+            aria-label={tr("打开账户菜单")}
             aria-description={email || undefined}
           >
             <UserAvatar
@@ -111,7 +112,7 @@ export function AccountMenu({
             <DropdownMenuItem asChild>
               <Link {...settingsLinkProps}>
                 <Settings />
-                设置
+                {tr("设置")}
               </Link>
             </DropdownMenuItem>
           </DropdownMenuGroup>
@@ -151,19 +152,19 @@ export function AccountMenu({
               {showUpgradeHint ? (
                 <DropdownMenuItem asChild>
                   <Link to="/settings/instance" className="account-menu__version-item">
-                    <span>版本</span>
+                    <span>{tr("版本")}</span>
                     <span className="account-menu__version-value">
                       <span className="tabular-nums">{displayVersion}</span>
-                      <span className="badge badge-soft badge-info badge-xs">可升级</span>
+                      <span className="badge badge-soft badge-info badge-xs">{tr("可升级")}</span>
                     </span>
                   </Link>
                 </DropdownMenuItem>
               ) : (
                 <div
                   className="account-menu__version-item"
-                  aria-label={`当前版本 ${displayVersion}`}
+                  aria-label={tr("当前版本 {0}", displayVersion)}
                 >
-                  <span>版本</span>
+                  <span>{tr("版本")}</span>
                   <span className="account-menu__version-value tabular-nums">{displayVersion}</span>
                 </div>
               )}
@@ -173,7 +174,7 @@ export function AccountMenu({
             <DropdownMenuItem asChild>
               <Link to="/settings/instance">
                 <Shield />
-                <span>系统设置</span>
+                <span>{tr("系统设置")}</span>
                 <span className="badge badge-soft badge-primary badge-xs ml-auto">
                   {instanceRoleLabels[instanceRole]}
                 </span>
@@ -184,7 +185,7 @@ export function AccountMenu({
           <DropdownMenuGroup>
             <DropdownMenuItem variant="destructive" disabled={signingOut} onSelect={onSignOut}>
               <LogOut />
-              {signingOut ? "正在退出…" : "退出登录"}
+              {signingOut ? tr("正在退出…") : tr("退出登录")}
             </DropdownMenuItem>
           </DropdownMenuGroup>
         </DropdownMenuContent>
@@ -192,8 +193,8 @@ export function AccountMenu({
       <Link
         {...settingsLinkProps}
         className="account-menu__settings-link"
-        aria-label="设置"
-        title="设置"
+        aria-label={tr("设置")}
+        title={tr("设置")}
       >
         <Settings className="size-4" aria-hidden="true" />
       </Link>

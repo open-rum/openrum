@@ -1,3 +1,4 @@
+import { formatLocale } from "@/i18n";
 export function formatBytes(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -5,7 +6,7 @@ export function formatBytes(bytes: number) {
 }
 
 export function formatDateTime(value: string) {
-  return new Intl.DateTimeFormat("zh-CN", {
+  return new Intl.DateTimeFormat(formatLocale, {
     year: "numeric",
     month: "2-digit",
     day: "2-digit",

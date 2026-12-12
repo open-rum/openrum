@@ -1,13 +1,15 @@
+import { tr } from "@/i18n/network";
+import { formatLocale } from "@/i18n";
 import type { APISample } from "@/lib/api/apis";
 
 /** How a request ended, in words: the status class, or why there was no response. */
 export type LoadState = { label: string; tone: "ok" | "warning" | "danger" };
 
 const failureLabels: Record<string, string> = {
-  network: "网络错误，没有收到响应",
-  timeout: "请求超时",
-  abort: "请求被取消",
-  http: "服务端返回错误",
+  network: tr("网络错误，没有收到响应"),
+  timeout: tr("请求超时"),
+  abort: tr("请求被取消"),
+  http: tr("服务端返回错误"),
 };
 
 export function failureLabel(failure: string | undefined) {
@@ -16,19 +18,19 @@ export function failureLabel(failure: string | undefined) {
 
 export function loadState(sample: Pick<APISample, "status" | "failure">): LoadState {
   if (sample.failure === "network" || sample.failure === "timeout") {
-    return { label: failureLabels[sample.failure].split("，")[0], tone: "danger" };
+    return { label: failureLabels[sample.failure].split(tr("，"))[0], tone: "danger" };
   }
-  if (sample.failure === "abort") return { label: "已取消", tone: "warning" };
-  if (sample.status >= 500) return { label: "服务端错误", tone: "danger" };
-  if (sample.status >= 400) return { label: "客户端错误", tone: "warning" };
-  if (!sample.status) return { label: "没有响应", tone: "danger" };
-  return { label: "成功", tone: "ok" };
+  if (sample.failure === "abort") return { label: tr("已取消"), tone: "warning" };
+  if (sample.status >= 500) return { label: tr("服务端错误"), tone: "danger" };
+  if (sample.status >= 400) return { label: tr("客户端错误"), tone: "warning" };
+  if (!sample.status) return { label: tr("没有响应"), tone: "danger" };
+  return { label: tr("成功"), tone: "ok" };
 }
 
 /** The status column of a list row: the code, or what happened instead of one. */
 export function statusText(sample: Pick<APISample, "status" | "failure">) {
   if (sample.status) return String(sample.status);
-  return sample.failure ?? "无响应";
+  return sample.failure ?? tr("无响应");
 }
 
 /** "iOS 18.7": the system and its version, whichever the SDK reported. */
@@ -47,7 +49,7 @@ export function personOf(sample: Pick<APISample, "userId" | "anonymousUserId">) 
   return sample.userId || sample.anonymousUserId || "";
 }
 
-const stamp = new Intl.DateTimeFormat("zh-CN", {
+const stamp = new Intl.DateTimeFormat(formatLocale, {
   year: "numeric",
   month: "2-digit",
   day: "2-digit",
@@ -93,11 +95,11 @@ export type BodyView = { text: string; notes: string[] };
  * left alone, so what is shown never differs from what was recorded.
  */
 export function bodyView(body: string): BodyView {
-  if (body === omittedBody) return { text: "", notes: ["内容超过 64 KB，没有采集。"] };
+  if (body === omittedBody) return { text: "", notes: [tr("内容超过 64 KB，没有采集。")] };
   const notes: string[] = [];
   let text = body;
   if (body.endsWith(truncatedMarker)) {
-    notes.push("内容已截断，只保留开头部分。");
+    notes.push(tr("内容已截断，只保留开头部分。"));
   } else {
     try {
       const parsed: unknown = JSON.parse(body);
@@ -108,6 +110,6 @@ export function bodyView(body: string): BodyView {
       // Not JSON: shown as it is.
     }
   }
-  if (body.includes("[REDACTED")) notes.push("敏感内容已被遮盖。");
+  if (body.includes("[REDACTED")) notes.push(tr("敏感内容已被遮盖。"));
   return { text, notes };
 }

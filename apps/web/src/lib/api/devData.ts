@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { z } from "zod";
 import { csrfHeaders } from "@/lib/auth/session";
 import { requestJSON } from "./client";
@@ -86,11 +87,11 @@ export function generateDevData(projectId: string, body: DevDataRequest): Promis
 }
 
 export const devDataWindows = [
-  { label: "最近 5 分钟", minutes: 5 },
-  { label: "最近 15 分钟", minutes: 15 },
-  { label: "最近 1 小时", minutes: 60 },
-  { label: "最近 6 小时", minutes: 360 },
-  { label: "最近 24 小时", minutes: 1_440 },
-  { label: "最近 7 天", minutes: 10_080 },
-  { label: "最近 14 天", minutes: 20_160 },
+  { label: tr("最近 5 分钟"), minutes: 5 },
+  { label: tr("最近 15 分钟"), minutes: 15 },
+  { label: tr("最近 1 小时"), minutes: 60 },
+  { label: tr("最近 6 小时"), minutes: 360 },
+  { label: tr("最近 24 小时"), minutes: 1_440 },
+  { label: tr("最近 7 天"), minutes: 10_080 },
+  { label: tr("最近 14 天"), minutes: 20_160 },
 ] as const;

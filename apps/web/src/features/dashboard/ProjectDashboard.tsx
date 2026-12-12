@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/dashboard";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
@@ -68,8 +69,8 @@ export default function ProjectDashboard({
     return (
       <AsyncError
         error={session.error}
-        title="无法读取登录状态"
-        remediation="请重新登录后再加载仪表盘。"
+        title={tr("无法读取登录状态")}
+        remediation={tr("请重新登录后再加载仪表盘。")}
         onRetry={() => void session.refetch()}
       />
     );
@@ -87,7 +88,7 @@ export default function ProjectDashboard({
 
 function DashboardSkeleton() {
   return (
-    <ConsolePage width="fluid" aria-label="正在加载仪表盘">
+    <ConsolePage width="fluid" aria-label={tr("正在加载仪表盘")}>
       <div className="skeleton h-20" />
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         {Array.from({ length: 4 }, (_, index) => (
@@ -128,8 +129,8 @@ function DashboardResolver({
       <ConsolePage width="fluid">
         <AsyncError
           error={list.error}
-          title="无法加载仪表盘列表"
-          remediation="请确认 API 已更新、数据库迁移已完成，然后重新加载。"
+          title={tr("无法加载仪表盘列表")}
+          remediation={tr("请确认 API 已更新、数据库迁移已完成，然后重新加载。")}
           onRetry={() => void list.refetch()}
         />
       </ConsolePage>
@@ -275,10 +276,12 @@ function PersonalDashboard({
       void client.invalidateQueries({ queryKey: ["dashboards", userId, project.id] });
       setDraft(null);
       if (builtInDashboard) {
-        setPendingNotice(`已保存为「${response.name}」，${builtInDashboard.name}保持不变。`);
+        setPendingNotice(
+          tr("已保存为「{0}」，{1}保持不变。", response.name, builtInDashboard.name),
+        );
         onNavigate(response.id, true);
       } else {
-        setNotice("仪表盘已保存");
+        setNotice(tr("仪表盘已保存"));
       }
     },
   });
@@ -331,7 +334,7 @@ function PersonalDashboard({
       setReloading(false);
       if (result.data && !result.isError) {
         cancelEditing();
-        setNotice("已加载最新仪表盘，可重新进入编辑模式。");
+        setNotice(tr("已加载最新仪表盘，可重新进入编辑模式。"));
       }
     }
   }
@@ -343,9 +346,9 @@ function PersonalDashboard({
         {gone ? (
           <div className="card card-dash min-h-80 bg-base-100">
             <div className="card-body items-center justify-center text-center">
-              <h2 className="card-title">这个仪表盘已不存在</h2>
+              <h2 className="card-title">{tr("这个仪表盘已不存在")}</h2>
               <p className="text-base-content/70">
-                它可能已在其他设备上删除。你的其他仪表盘不受影响。
+                {tr("它可能已在其他设备上删除。你的其他仪表盘不受影响。")}
               </p>
               <div className="card-actions mt-2">
                 <button
@@ -353,7 +356,7 @@ function PersonalDashboard({
                   className="btn btn-primary"
                   onClick={() => onNavigate(undefined, true)}
                 >
-                  打开其他仪表盘
+                  {tr("打开其他仪表盘")}
                 </button>
               </div>
             </div>
@@ -361,8 +364,8 @@ function PersonalDashboard({
         ) : (
           <AsyncError
             error={saved.error}
-            title="无法加载仪表盘配置"
-            remediation="请确认 API 已更新、数据库迁移已完成，然后重新加载。"
+            title={tr("无法加载仪表盘配置")}
+            remediation={tr("请确认 API 已更新、数据库迁移已完成，然后重新加载。")}
             onRetry={() => void saved.refetch()}
           />
         )}
@@ -373,7 +376,7 @@ function PersonalDashboard({
   return (
     <ConsolePage width="fluid" className="dashboard-page">
       <ConsolePageHeader
-        documentTitle="仪表盘"
+        documentTitle={tr("仪表盘")}
         title={
           <DashboardSwitcher
             projectId={project.id}
@@ -386,13 +389,13 @@ function PersonalDashboard({
             onNavigate={onNavigate}
           />
         }
-        description={builtInDashboard ? builtInDashboard.description : "定制你的专属仪表盘"}
+        description={builtInDashboard ? builtInDashboard.description : tr("定制你的专属仪表盘")}
         actions={
           <>
             {!editing ? (
               // Hovering the gear reveals both actions. They stay in the DOM and focusable,
               // so tabbing to them reveals them too; touch and narrow screens show them always.
-              <div className="dashboard-page-actions" role="group" aria-label="仪表盘操作">
+              <div className="dashboard-page-actions" role="group" aria-label={tr("仪表盘操作")}>
                 <div className="dashboard-page-actions-reveal join">
                   <button
                     type="button"
@@ -401,7 +404,7 @@ function PersonalDashboard({
                     onClick={startEditing}
                   >
                     <PencilIcon className="size-4" aria-hidden="true" />
-                    编辑
+                    {tr("编辑")}
                   </button>
                   <button
                     type="button"
@@ -410,7 +413,7 @@ function PersonalDashboard({
                     onClick={addModule}
                   >
                     <PlusIcon className="size-4" aria-hidden="true" />
-                    添加模块
+                    {tr("添加模块")}
                   </button>
                 </div>
                 <span className="dashboard-page-actions-trigger btn btn-square" aria-hidden="true">
@@ -427,7 +430,7 @@ function PersonalDashboard({
                     onClick={() => setConfirmation("reset")}
                   >
                     <RotateCcwIcon className="size-4" aria-hidden="true" />
-                    恢复默认
+                    {tr("恢复默认")}
                   </button>
                 ) : null}
                 <button
@@ -436,7 +439,7 @@ function PersonalDashboard({
                   disabled={busy}
                   onClick={() => (dirty ? setConfirmation("cancel") : cancelEditing())}
                 >
-                  取消
+                  {tr("取消")}
                 </button>
                 <button
                   type="button"
@@ -451,7 +454,7 @@ function PersonalDashboard({
                   ) : (
                     <CheckIcon className="size-4" aria-hidden="true" />
                   )}
-                  {builtIn ? "另存为我的仪表盘" : "保存"}
+                  {builtIn ? tr("另存为我的仪表盘") : tr("保存")}
                 </button>
               </>
             )}
@@ -475,10 +478,12 @@ function PersonalDashboard({
           <div role="alert" className="alert alert-info alert-soft sm:alert-horizontal">
             <InfoIcon className="size-5" aria-hidden="true" />
             <div>
-              <h3 className="font-bold">链接筛选正在生效</h3>
+              <h3 className="font-bold">{tr("链接筛选正在生效")}</h3>
               <p className="text-sm">
-                版本 {filters.release || "全部"} · 路由 {filters.route || "全部"}
-                。作用于经典概览与指标目录模块；事件模块和业务数值模块使用自己的配置。
+                {tr("版本 ")}
+                {filters.release || tr("全部")}
+                {tr(" · 路由")} {filters.route || tr("全部")}
+                {tr("。作用于经典概览与指标目录模块；事件模块和业务数值模块使用自己的配置。")}
               </p>
             </div>
             <button
@@ -486,7 +491,7 @@ function PersonalDashboard({
               className="btn btn-sm"
               onClick={() => updateFilters({ release: undefined, route: undefined }, "replace")}
             >
-              清除链接筛选
+              {tr("清除链接筛选")}
             </button>
           </div>
         ) : null}
@@ -494,8 +499,8 @@ function PersonalDashboard({
           <div role="alert" className="alert alert-warning alert-soft">
             <TriangleAlertIcon className="size-5" aria-hidden="true" />
             <div>
-              <h3 className="font-bold">此仪表盘使用了暂不支持的配置版本</h3>
-              <p className="text-sm">请更新控制台后再编辑，已保存的配置不会被覆盖。</p>
+              <h3 className="font-bold">{tr("此仪表盘使用了暂不支持的配置版本")}</h3>
+              <p className="text-sm">{tr("请更新控制台后再编辑，已保存的配置不会被覆盖。")}</p>
             </div>
           </div>
         ) : null}
@@ -505,13 +510,13 @@ function PersonalDashboard({
             <div>
               <h3 className="font-bold">
                 {save.error instanceof HTTPError && save.error.status === 409
-                  ? "仪表盘已在其他设备更新"
-                  : "仪表盘保存失败"}
+                  ? tr("仪表盘已在其他设备更新")
+                  : tr("仪表盘保存失败")}
               </h3>
               <p className="text-sm">
                 {save.error instanceof HTTPError && save.error.status === 409
-                  ? "当前草稿已保留。重新加载最新仪表盘后，再进行编辑。"
-                  : "当前草稿已保留，请检查连接后重新保存。"}
+                  ? tr("当前草稿已保留。重新加载最新仪表盘后，再进行编辑。")
+                  : tr("当前草稿已保留，请检查连接后重新保存。")}
               </p>
             </div>
             {save.error instanceof HTTPError && save.error.status === 409 ? (
@@ -521,7 +526,7 @@ function PersonalDashboard({
                 disabled={busy}
                 onClick={() => setConfirmation("reload")}
               >
-                重新加载最新仪表盘
+                {tr("重新加载最新仪表盘")}
               </button>
             ) : null}
           </div>
@@ -529,16 +534,19 @@ function PersonalDashboard({
         {editing ? (
           <div className="dashboard-edit-toolbar">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="badge badge-primary badge-soft">编辑模式</span>
+              <span className="badge badge-primary badge-soft">{tr("编辑模式")}</span>
               <span className="text-sm text-base-content/70">
-                {config.widgets.length} / {MAX_WIDGETS} 个模块 · 拖动手柄调整顺序
+                {config.widgets.length} / {MAX_WIDGETS}
+                {tr(" 个模块 · 拖动手柄调整顺序")}
               </span>
-              {dirty ? <span className="badge badge-warning badge-soft">未保存</span> : null}
+              {dirty ? (
+                <span className="badge badge-warning badge-soft">{tr("未保存")}</span>
+              ) : null}
               {builtInDashboard ? (
                 <span className="text-sm text-base-content/70">
                   {full
-                    ? `你已有 ${MAX_DASHBOARDS} 个仪表盘，删除一个后才能另存。`
-                    : `${builtInDashboard.name}不会被修改，保存后另存为你的专属仪表盘。`}
+                    ? tr("你已有 {0} 个仪表盘，删除一个后才能另存。", MAX_DASHBOARDS)
+                    : tr("{0}不会被修改，保存后另存为你的专属仪表盘。", builtInDashboard.name)}
                 </span>
               ) : null}
             </div>
@@ -549,7 +557,7 @@ function PersonalDashboard({
               onClick={() => setEditor({})}
             >
               <PlusIcon className="size-4" aria-hidden="true" />
-              添加模块
+              {tr("添加模块")}
             </button>
           </div>
         ) : null}
@@ -572,12 +580,14 @@ function PersonalDashboard({
           <div className="card card-dash min-h-80 bg-base-100">
             <div className="card-body items-center justify-center text-center">
               <LayoutGridIcon className="size-8 opacity-50" aria-hidden="true" />
-              <h2 className="card-title">从一个模块开始</h2>
-              <p className="text-base-content/70">添加指标卡、趋势或事件分布，组合你的仪表盘。</p>
+              <h2 className="card-title">{tr("从一个模块开始")}</h2>
+              <p className="text-base-content/70">
+                {tr("添加指标卡、趋势或事件分布，组合你的仪表盘。")}
+              </p>
               <div className="card-actions mt-2">
                 <button type="button" className="btn btn-primary" onClick={addModule}>
                   <PlusIcon className="size-4" aria-hidden="true" />
-                  添加模块
+                  {tr("添加模块")}
                 </button>
               </div>
             </div>
@@ -590,7 +600,7 @@ function PersonalDashboard({
               to="/projects/$projectId/onboarding"
               params={{ projectId: project.id }}
             >
-              没有数据？检查接入状态
+              {tr("没有数据？检查接入状态")}
             </Link>
           </div>
         ) : null}
@@ -599,7 +609,7 @@ function PersonalDashboard({
             fallback={
               <p role="status" className="flex items-center gap-2 text-sm text-base-content/70">
                 <span className="loading loading-spinner loading-xs" aria-hidden="true" />
-                正在打开模块配置…
+                {tr("正在打开模块配置…")}
               </p>
             }
           >
@@ -626,15 +636,15 @@ function PersonalDashboard({
           onClose={() => setConfirmation(null)}
           title={
             confirmation === "reset"
-              ? "恢复默认模块布局？"
+              ? tr("恢复默认模块布局？")
               : confirmation === "reload"
-                ? "放弃草稿并加载最新仪表盘？"
-                : "放弃本次修改？"
+                ? tr("放弃草稿并加载最新仪表盘？")
+                : tr("放弃本次修改？")
           }
           description={
             confirmation === "reset"
-              ? "草稿将替换为默认仪表盘的模块。点击保存后才会更新这个仪表盘。"
-              : "尚未保存的布局和模块配置将被丢弃。"
+              ? tr("草稿将替换为默认仪表盘的模块。点击保存后才会更新这个仪表盘。")
+              : tr("尚未保存的布局和模块配置将被丢弃。")
           }
           actions={
             <>
@@ -644,7 +654,7 @@ function PersonalDashboard({
                 disabled={reloading}
                 onClick={() => setConfirmation(null)}
               >
-                继续编辑
+                {tr("继续编辑")}
               </button>
               <button
                 type="button"
@@ -653,10 +663,10 @@ function PersonalDashboard({
                 onClick={() => void confirmAction()}
               >
                 {confirmation === "reset"
-                  ? "恢复默认"
+                  ? tr("恢复默认")
                   : confirmation === "reload"
-                    ? "加载最新仪表盘"
-                    : "放弃修改"}
+                    ? tr("加载最新仪表盘")
+                    : tr("放弃修改")}
               </button>
             </>
           }
@@ -664,27 +674,27 @@ function PersonalDashboard({
           {reloading ? (
             <p role="status" className="flex items-center gap-2">
               <span className="loading loading-spinner loading-sm" aria-hidden="true" />
-              正在加载…
+              {tr("正在加载…")}
             </p>
           ) : null}
           {saved.isError && confirmation === "reload" ? (
             <p role="alert" className="text-sm text-error">
-              加载失败，草稿仍保留，请重试。
+              {tr("加载失败，草稿仍保留，请重试。")}
             </p>
           ) : null}
         </DaisyModal>
         <DaisyModal
           open={blocker.status === "blocked"}
           onClose={() => blocker.reset?.()}
-          title="离开并放弃未保存的修改？"
-          description="当前仪表盘草稿尚未保存。"
+          title={tr("离开并放弃未保存的修改？")}
+          description={tr("当前仪表盘草稿尚未保存。")}
           actions={
             <>
               <button type="button" className="btn" onClick={() => blocker.reset?.()}>
-                继续编辑
+                {tr("继续编辑")}
               </button>
               <button type="button" className="btn btn-error" onClick={() => blocker.proceed?.()}>
-                离开页面
+                {tr("离开页面")}
               </button>
             </>
           }

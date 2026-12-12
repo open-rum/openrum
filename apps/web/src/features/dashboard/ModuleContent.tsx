@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/dashboard";
 import { Component, type ReactNode } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -24,26 +25,26 @@ export function ModuleContent({
   if (!widget)
     return (
       <Alert>
-        <AlertTitle>此模块暂不可用</AlertTitle>
+        <AlertTitle>{tr("此模块暂不可用")}</AlertTitle>
         <AlertDescription>
-          当前版本不支持该模块或其配置。配置已保留，可在编辑模式移除它。
+          {tr("当前版本不支持该模块或其配置。配置已保留，可在编辑模式移除它。")}
         </AlertDescription>
       </Alert>
     );
   if (query?.isError)
     return (
       <Alert variant="destructive">
-        <AlertTitle>模块数据暂不可用</AlertTitle>
+        <AlertTitle>{tr("模块数据暂不可用")}</AlertTitle>
         <AlertDescription>
           <span>
             {query.error instanceof HTTPError
               ? query.error.code === "QUERY_TOO_EXPENSIVE"
-                ? "查询超出预算，请缩短时间范围或增加筛选。"
+                ? tr("查询超出预算，请缩短时间范围或增加筛选。")
                 : query.error.message
-              : "无法完成查询，请稍后重试。"}
+              : tr("无法完成查询，请稍后重试。")}
           </span>
           <Button variant="outline" size="sm" onClick={() => void query.refetch()}>
-            重试
+            {tr("重试")}
           </Button>
         </AlertDescription>
       </Alert>
@@ -52,7 +53,7 @@ export function ModuleContent({
     return (
       <Skeleton
         className={widget.type === "stat" ? "h-24 w-full" : "h-64 w-full min-[1680px]:h-72"}
-        aria-label="正在加载模块"
+        aria-label={tr("正在加载模块")}
       />
     );
   return (
@@ -88,11 +89,11 @@ class ModuleBoundary extends Component<{ children: ReactNode }, { failed: boolea
   render() {
     return this.state.failed ? (
       <Alert variant="destructive">
-        <AlertTitle>模块暂时无法显示</AlertTitle>
+        <AlertTitle>{tr("模块暂时无法显示")}</AlertTitle>
         <AlertDescription>
-          <span>其余模块仍可使用，配置已保留。</span>
+          <span>{tr("其余模块仍可使用，配置已保留。")}</span>
           <Button size="sm" variant="outline" onClick={() => this.setState({ failed: false })}>
-            重新显示
+            {tr("重新显示")}
           </Button>
         </AlertDescription>
       </Alert>

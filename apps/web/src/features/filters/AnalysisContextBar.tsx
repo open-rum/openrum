@@ -1,3 +1,4 @@
+import { tr, formatLocale } from "@/i18n";
 import { environmentLabel, projectEnvironments } from "@/lib/projects/environments";
 /* eslint-disable react-refresh/only-export-components -- shared analysis context and toolbar are one product contract */
 import {
@@ -55,11 +56,11 @@ const calendarOrder = [
 // them in two labelled columns, the way the Console's other menus group options.
 const presetGroups = [
   {
-    label: "相对时间",
+    label: tr("相对时间"),
     items: analysisRangePresets.filter((item) => "duration" in item),
   },
   {
-    label: "日历",
+    label: tr("日历"),
     items: analysisRangePresets
       .filter((item) => "calendar" in item)
       .sort((a, b) => calendarOrder.indexOf(a.value) - calendarOrder.indexOf(b.value)),
@@ -154,11 +155,11 @@ export function AnalysisEnvironmentFilter() {
         context.update({ environment: value === "all" ? undefined : value })
       }
     >
-      <SelectTrigger size="sm" aria-label="分析环境" className="min-w-36 max-w-48 shrink-0">
+      <SelectTrigger size="sm" aria-label={tr("分析环境")} className="min-w-36 max-w-48 shrink-0">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value="all">全部环境</SelectItem>
+        <SelectItem value="all">{tr("全部环境")}</SelectItem>
         {projectEnvironments.map(({ id }) => (
           <SelectItem key={id} value={id}>
             {environmentLabel(id)} · {id}
@@ -220,19 +221,19 @@ export function AnalysisContextControls({ context }: { context: AnalysisContextV
 
   const summary = preview
     ? {
-        caption: "预览",
+        caption: tr("预览"),
         label: previewPreset!.label,
         range: formatCompactRange(preview.from, preview.to),
       }
     : touched
       ? {
-          caption: "自定义：在日历上点开始和结束日期",
-          label: draftFrom && draftTo ? "自定义范围" : "选择结束日期",
+          caption: tr("自定义：在日历上点开始和结束日期"),
+          label: draftFrom && draftTo ? tr("自定义范围") : tr("选择结束日期"),
           range: draftFrom && draftTo ? formatCompactRange(draftFrom, draftTo) : "—",
         }
       : {
-          caption: preset && wide ? "当前范围 · 点左侧选项立即生效" : "当前范围",
-          label: preset?.label ?? "自定义范围",
+          caption: preset && wide ? tr("当前范围 · 点左侧选项立即生效") : tr("当前范围"),
+          label: preset?.label ?? tr("自定义范围"),
           range: formatCompactRange(context.from, context.to),
         };
 
@@ -245,14 +246,14 @@ export function AnalysisContextControls({ context }: { context: AnalysisContextV
         className={className}
         aria-pressed={selected}
         disabled={!available}
-        title={available ? undefined : "当前月份已超过 30 天，请改用最近 30 天或自定义范围"}
+        title={available ? undefined : tr("当前月份已超过 30 天，请改用最近 30 天或自定义范围")}
         onMouseEnter={() => available && setPreviewPreset(item)}
         onFocus={() => available && setPreviewPreset(item)}
         onClick={() => applyPreset(item)}
         aria-label={compact ? item.label : undefined}
       >
         {/* Three to a row on a phone: 「最近」 is implied by the 相对时间 heading. */}
-        {compact ? item.label.replace(/^最近 /, "") : item.label}
+        {compact ? item.label.replace(/^(?:最近|Last) /, "") : item.label}
       </button>
     );
   };
@@ -281,7 +282,8 @@ export function AnalysisContextControls({ context }: { context: AnalysisContextV
       <div className="grid grid-cols-2 gap-3 border-t border-base-300 pt-3">
         <fieldset className="fieldset py-0">
           <label className="fieldset-legend pb-1" htmlFor="analysis-range-from-time">
-            开始 · {formatDraftDay(shownFrom)}
+            {tr("开始 · ")}
+            {formatDraftDay(shownFrom)}
           </label>
           <input
             id="analysis-range-from-time"
@@ -298,7 +300,8 @@ export function AnalysisContextControls({ context }: { context: AnalysisContextV
         </fieldset>
         <fieldset className="fieldset py-0">
           <label className="fieldset-legend pb-1" htmlFor="analysis-range-to-time">
-            结束 · {formatDraftDay(shownTo)}
+            {tr("结束 · ")}
+            {formatDraftDay(shownTo)}
           </label>
           <input
             id="analysis-range-to-time"
@@ -321,11 +324,12 @@ export function AnalysisContextControls({ context }: { context: AnalysisContextV
       ) : null}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-base-300 py-3">
         <p className="text-xs text-base-content/70">
-          {resolvedTimeZone()} · 最长 30 天 · 应用后写入当前 URL
+          {resolvedTimeZone()}
+          {tr(" · 最长 30 天 · 应用后写入当前 URL")}
         </p>
         <div className="flex gap-2">
           <button type="button" className="btn btn-sm" onClick={() => setPopoverOpen(false)}>
-            取消
+            {tr("取消")}
           </button>
           <button
             type="button"
@@ -337,7 +341,7 @@ export function AnalysisContextControls({ context }: { context: AnalysisContextV
               setPopoverOpen(false);
             }}
           >
-            应用时间
+            {tr("应用时间")}
           </button>
         </div>
       </div>
@@ -345,7 +349,7 @@ export function AnalysisContextControls({ context }: { context: AnalysisContextV
   );
 
   return (
-    <div className="analysis-context-bar__controls" role="group" aria-label="全局分析筛选">
+    <div className="analysis-context-bar__controls" role="group" aria-label={tr("全局分析筛选")}>
       <div className="analysis-time-filter">
         <Popover open={popoverOpen} onOpenChange={openPanel}>
           <PopoverTrigger asChild>
@@ -353,11 +357,14 @@ export function AnalysisContextControls({ context }: { context: AnalysisContextV
               type="button"
               // Same field as the environment select beside it: daisyUI's `select` draws the arrow.
               className="analysis-time-filter__trigger select select-sm items-center gap-2 data-[state=open]:border-primary"
-              aria-label={`选择时间范围，当前为 ${formatAbsoluteRange(context.from, context.to)}`}
+              aria-label={tr(
+                "选择时间范围，当前为 {0}",
+                formatAbsoluteRange(context.from, context.to),
+              )}
               title={formatAbsoluteRange(context.from, context.to)}
             >
               <CalendarRangeIcon className="size-4 shrink-0 opacity-70" aria-hidden="true" />
-              <span className="truncate">{preset?.label ?? "自定义"}</span>
+              <span className="truncate">{preset?.label ?? tr("自定义")}</span>
               {!preset ? (
                 <span className="hidden truncate font-mono text-xs text-base-content/60 sm:inline">
                   {formatCompactRange(context.from, context.to)}
@@ -371,7 +378,7 @@ export function AnalysisContextControls({ context }: { context: AnalysisContextV
                 <div
                   className="grid grid-cols-2 content-start border-r border-base-300 bg-base-200/60 p-2"
                   role="group"
-                  aria-label="快捷时间范围"
+                  aria-label={tr("快捷时间范围")}
                   onMouseLeave={() => setPreviewPreset(null)}
                   onBlur={() => setPreviewPreset(null)}
                 >
@@ -402,13 +409,13 @@ export function AnalysisContextControls({ context }: { context: AnalysisContextV
                   onClick={() => setCustomOpen(false)}
                 >
                   <ArrowLeftIcon className="size-4" aria-hidden="true" />
-                  快捷时间范围
+                  {tr("快捷时间范围")}
                 </button>
                 {calendar}
               </div>
             ) : (
               <div className="grid gap-3 p-3">
-                <div className="grid gap-3" role="group" aria-label="快捷时间范围">
+                <div className="grid gap-3" role="group" aria-label={tr("快捷时间范围")}>
                   {presetGroups.map((group) => (
                     <div key={group.label} className="grid gap-2">
                       <span className="text-xs text-base-content/70">{group.label}</span>
@@ -437,7 +444,7 @@ export function AnalysisContextControls({ context }: { context: AnalysisContextV
                       onClick={() => setCustomOpen(true)}
                     >
                       <CalendarRangeIcon className="size-4" aria-hidden="true" />
-                      <span className="grow">自定义日期和时间</span>
+                      <span className="grow">{tr("自定义日期和时间")}</span>
                       <ChevronRightIcon className="size-4 opacity-60" aria-hidden="true" />
                     </button>
                   </li>
@@ -527,7 +534,7 @@ function writeContextToURL(
 function formatCompactRange(from: Date, to: Date) {
   const sameDay = from.toDateString() === to.toDateString();
   const formatDateTime = (value: Date) =>
-    new Intl.DateTimeFormat("zh-CN", {
+    new Intl.DateTimeFormat(formatLocale, {
       month: "2-digit",
       day: "2-digit",
       hour: "2-digit",
@@ -535,7 +542,7 @@ function formatCompactRange(from: Date, to: Date) {
       hour12: false,
     }).format(value);
   if (sameDay) {
-    const endTime = new Intl.DateTimeFormat("zh-CN", {
+    const endTime = new Intl.DateTimeFormat(formatLocale, {
       hour: "2-digit",
       minute: "2-digit",
       hour12: false,
@@ -654,22 +661,22 @@ function combineDateAndTime(date: Date | undefined, time: string) {
 }
 
 function validateDraft(from: Date | undefined, to: Date | undefined) {
-  if (!from || !to) return "请在日历中选择完整的开始和结束日期。";
-  if (to <= from) return "结束时间必须晚于开始时间。";
-  if (to.getTime() - from.getTime() > MAX_RANGE) return "时间范围不能超过 30 天。";
-  if (to.getTime() > Date.now() + 60_000) return "结束时间不能晚于现在。";
+  if (!from || !to) return tr("请在日历中选择完整的开始和结束日期。");
+  if (to <= from) return tr("结束时间必须晚于开始时间。");
+  if (to.getTime() - from.getTime() > MAX_RANGE) return tr("时间范围不能超过 30 天。");
+  if (to.getTime() > Date.now() + 60_000) return tr("结束时间不能晚于现在。");
   return undefined;
 }
 
 /** The day a time field belongs to, so each time reads with its date beside it. */
 function formatDraftDay(day: Date | undefined) {
   return day
-    ? new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric" }).format(day)
-    : "未选日期";
+    ? new Intl.DateTimeFormat(formatLocale, { month: "long", day: "numeric" }).format(day)
+    : tr("未选日期");
 }
 
 function formatAbsoluteRange(from: Date, to: Date) {
-  const format = new Intl.DateTimeFormat("zh-CN", {
+  const format = new Intl.DateTimeFormat(formatLocale, {
     month: "2-digit",
     day: "2-digit",
     hour: "2-digit",
@@ -680,5 +687,5 @@ function formatAbsoluteRange(from: Date, to: Date) {
 }
 
 function resolvedTimeZone() {
-  return Intl.DateTimeFormat().resolvedOptions().timeZone || "本地时区";
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || tr("本地时区");
 }

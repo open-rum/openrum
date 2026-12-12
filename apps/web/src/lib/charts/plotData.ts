@@ -1,3 +1,4 @@
+import { formatLocale } from "@/i18n";
 // The shape every Console chart is drawn from, and the figures' formatting. The dashboard
 // and the other pages each turn their own API responses into PlotData, so a chart looks the
 // same wherever it appears. Components that draw it live in components/charts.
@@ -45,7 +46,10 @@ export type PlotData = {
     total?: number;
   };
 };
-const counts = new Intl.NumberFormat("zh-CN", { notation: "compact", maximumFractionDigits: 2 });
+const counts = new Intl.NumberFormat(formatLocale, {
+  notation: "compact",
+  maximumFractionDigits: 2,
+});
 export function formatMetric(value: number | null, unit: Unit): string {
   if (value === null) return "—";
   if (unit === "percent") return `${value.toFixed(2)}%`;
@@ -55,14 +59,14 @@ export function formatMetric(value: number | null, unit: Unit): string {
   return counts.format(value);
 }
 
-const numbers = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 });
+const numbers = new Intl.NumberFormat(formatLocale, { maximumFractionDigits: 2 });
 
 /** Detail tables retain full counts and milliseconds, without compact-unit rounding. */
 export function formatDetailedMetric(value: number | null, unit: Unit): string {
   if (value === null || !Number.isFinite(value)) return "—";
   if (unit === "number") return numbers.format(value);
   if (unit === "count" || unit === "ms") {
-    const number = value.toLocaleString("zh-CN", { maximumFractionDigits: 2 });
+    const number = value.toLocaleString(formatLocale, { maximumFractionDigits: 2 });
     return unit === "ms" ? `${number} ms` : number;
   }
   return formatMetric(value, unit);

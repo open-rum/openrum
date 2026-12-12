@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { countryLabel, deviceLabel } from "@/features/filters/dimensionLabels";
 import type { PlotData } from "@/lib/charts/plotData";
 
@@ -8,7 +9,7 @@ export function donutData(data: PlotData) {
     .flatMap((row, index) => {
       const value = key ? row[key] : null;
       if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return [];
-      const name = String(row.label || "未知");
+      const name = String(row.label || tr("未知"));
       return [
         {
           id: `group-${index}`,
@@ -30,7 +31,7 @@ export function donutData(data: PlotData) {
         ...rows.slice(0, 5),
         {
           id: "remainder",
-          label: `其他（${rows.length - 5} 项）`,
+          label: tr("其他（{0} 项）", rows.length - 5),
           value: rows.slice(5).reduce((sum, row) => sum + row.value, 0),
         },
       ]

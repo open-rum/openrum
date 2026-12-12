@@ -1,3 +1,4 @@
+import { tr, formatLocale } from "@/i18n";
 import {
   Area,
   CartesianGrid,
@@ -49,7 +50,7 @@ export function Sparkline({ values, tone = "bad" }: SparklineProps) {
 
 function formatTooltipValue(value: TooltipValueType | undefined) {
   if (Array.isArray(value)) return value.join("–");
-  if (typeof value === "number") return value.toLocaleString();
+  if (typeof value === "number") return value.toLocaleString(formatLocale);
   return value ?? "0";
 }
 
@@ -58,7 +59,7 @@ function TrendTooltip({ active, payload, label }: TooltipContentProps) {
   return (
     <div className="chart-tooltip">
       <div className="chart-tooltip__time">2026-09-02 {label}</div>
-      {label === "14:20" && <div className="chart-tooltip__release">● 发布 v2.18.0</div>}
+      {label === "14:20" && <div className="chart-tooltip__release">{tr("● 发布 v2.18.0")}</div>}
       {payload.map((entry) => (
         <div className="chart-tooltip__row" key={String(entry.dataKey)}>
           <span>
@@ -80,7 +81,7 @@ function TrendTooltip({ active, payload, label }: TooltipContentProps) {
 
 export function QualityTrend({ compare }: { compare: boolean }) {
   return (
-    <div className="quality-chart" aria-label="访问量与稳定性趋势图">
+    <div className="quality-chart" aria-label={tr("访问量与稳定性趋势图")}>
       <ResponsiveContainer
         width="100%"
         height="100%"
@@ -143,7 +144,7 @@ export function QualityTrend({ compare }: { compare: boolean }) {
               yAxisId="traffic"
               {...smoothCurve}
               dataKey="pv"
-              name="较昨日 PV"
+              name={tr("较昨日 PV")}
               stroke="transparent"
               fill="url(#pvWash)"
               isAnimationActive={false}
@@ -174,7 +175,7 @@ export function QualityTrend({ compare }: { compare: boolean }) {
             yAxisId="rate"
             {...smoothCurve}
             dataKey="errorRate"
-            name="错误率"
+            name={tr("错误率")}
             stroke="var(--ds-danger)"
             strokeWidth={1.6}
             dot={false}

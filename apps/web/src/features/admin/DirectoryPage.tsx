@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/admin";
+import { formatLocale } from "@/i18n";
 import { useEffect, useState, type ReactNode } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChevronLeftIcon, ChevronRightIcon, SearchIcon } from "lucide-react";
@@ -22,7 +24,10 @@ import {
   USERS_PAGE_SIZE,
 } from "./directoryPresentation";
 
-const dateFormat = new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium", timeStyle: "short" });
+const dateFormat = new Intl.DateTimeFormat(formatLocale, {
+  dateStyle: "medium",
+  timeStyle: "short",
+});
 
 type DirectoryTab = "users" | "organizations";
 
@@ -32,8 +37,10 @@ export function DirectoryPage() {
   const [organizationTotal, setOrganizationTotal] = useState<number>();
   return (
     <AdminPageLayout
-      title="用户与组织"
-      description="可查看实例内的全部用户、组织及其项目。本页仅供查看，成员与项目的变更请在对应组织中进行。"
+      title={tr("用户与组织")}
+      description={tr(
+        "可查看实例内的全部用户、组织及其项目。本页仅供查看，成员与项目的变更请在对应组织中进行。",
+      )}
     >
       <Tabs
         value={tab}
@@ -43,11 +50,11 @@ export function DirectoryPage() {
         <ConsolePageTabs>
           <TabsList variant="line">
             <TabsTrigger value="users">
-              所有用户
+              {tr("所有用户")}
               {userTotal !== undefined ? <TabsCount>{userTotal}</TabsCount> : null}
             </TabsTrigger>
             <TabsTrigger value="organizations">
-              组织与项目
+              {tr("组织与项目")}
               {organizationTotal !== undefined ? <TabsCount>{organizationTotal}</TabsCount> : null}
             </TabsTrigger>
           </TabsList>
@@ -102,36 +109,36 @@ function UsersPanel({ onTotal }: { onTotal: (total: number) => void }) {
       <SearchField
         value={input}
         onChange={setInput}
-        label="搜索用户"
-        placeholder="按姓名或邮箱搜索"
+        label={tr("搜索用户")}
+        placeholder={tr("按姓名或邮箱搜索")}
       />
       <section className="card card-border bg-base-100">
         <div className="card-body gap-4">
           {users.error ? (
             <AsyncError
               error={users.error}
-              title="无法加载用户"
-              remediation="请检查实例管理员权限和服务状态后重试。"
+              title={tr("无法加载用户")}
+              remediation={tr("请检查实例管理员权限和服务状态后重试。")}
               onRetry={() => void users.refetch()}
             />
           ) : users.isPending ? (
             <AsyncLoading />
           ) : items.length === 0 ? (
             <p className="py-6 text-center text-base-content/70">
-              {search ? "没有符合条件的用户。" : "暂无用户。"}
+              {search ? tr("没有符合条件的用户。") : tr("暂无用户。")}
             </p>
           ) : (
             <div className="overflow-x-auto">
               <table className="table">
                 <thead>
                   <tr>
-                    <th scope="col">用户</th>
-                    <th scope="col">实例角色</th>
-                    <th scope="col">状态</th>
+                    <th scope="col">{tr("用户")}</th>
+                    <th scope="col">{tr("实例角色")}</th>
+                    <th scope="col">{tr("状态")}</th>
                     <th scope="col" className="text-right">
-                      所属组织
+                      {tr("所属组织")}
                     </th>
-                    <th scope="col">创建时间</th>
+                    <th scope="col">{tr("创建时间")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -150,7 +157,7 @@ function UsersPanel({ onTotal }: { onTotal: (total: number) => void }) {
                           {role ? (
                             <Badge variant={role.variant}>{role.label}</Badge>
                           ) : (
-                            <span className="text-base-content/70">普通用户</span>
+                            <span className="text-base-content/70">{tr("普通用户")}</span>
                           )}
                         </td>
                         <td>
@@ -198,21 +205,21 @@ function OrganizationsPanel({ onTotal }: { onTotal: (total: number) => void }) {
       <SearchField
         value={input}
         onChange={setInput}
-        label="搜索组织或项目"
-        placeholder="按组织或项目的名称、Slug 搜索"
+        label={tr("搜索组织或项目")}
+        placeholder={tr("按组织或项目的名称、Slug 搜索")}
       />
       {organizations.error ? (
         <AsyncError
           error={organizations.error}
-          title="无法加载组织"
-          remediation="请检查实例管理员权限和服务状态后重试。"
+          title={tr("无法加载组织")}
+          remediation={tr("请检查实例管理员权限和服务状态后重试。")}
           onRetry={() => void organizations.refetch()}
         />
       ) : organizations.isPending ? (
         <AsyncLoading />
       ) : items.length === 0 ? (
         <p className="py-6 text-center text-base-content/70">
-          {search ? "没有符合条件的组织或项目。" : "暂无组织。"}
+          {search ? tr("没有符合条件的组织或项目。") : tr("暂无组织。")}
         </p>
       ) : (
         items.map((organization) => (
@@ -245,33 +252,35 @@ function OrganizationCard({ organization }: { organization: DirectoryOrganizatio
               <h2 id={`directory-organization-${organization.id}`} className="card-title text-base">
                 {organization.name}
               </h2>
-              {organization.isDefault ? <Badge variant="brand">默认组织</Badge> : null}
+              {organization.isDefault ? <Badge variant="brand">{tr("默认组织")}</Badge> : null}
             </div>
             <div className="font-mono text-xs text-base-content/70">{organization.slug}</div>
           </div>
           <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
-            <Fact label="成员">{organization.memberCount}</Fact>
-            <Fact label="项目">{organization.projectCount}</Fact>
-            <Fact label="创建时间">{dateFormat.format(new Date(organization.createdAt))}</Fact>
+            <Fact label={tr("成员")}>{organization.memberCount}</Fact>
+            <Fact label={tr("项目")}>{organization.projectCount}</Fact>
+            <Fact label={tr("创建时间")}>
+              {dateFormat.format(new Date(organization.createdAt))}
+            </Fact>
           </dl>
         </header>
         {organization.projects.length === 0 ? (
-          <p className="text-sm text-base-content/70">该组织暂无项目。</p>
+          <p className="text-sm text-base-content/70">{tr("该组织暂无项目。")}</p>
         ) : (
           <div className="overflow-x-auto rounded-box border border-base-300">
             <table className="table min-w-[36rem] table-fixed">
               <thead>
                 <tr>
                   <th scope="col" className="w-2/5">
-                    项目
+                    {tr("项目")}
                   </th>
                   <th scope="col" className="w-1/5">
                     Slug
                   </th>
                   <th scope="col" className="w-1/6">
-                    状态
+                    {tr("状态")}
                   </th>
-                  <th scope="col">创建时间</th>
+                  <th scope="col">{tr("创建时间")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -366,7 +375,7 @@ function Pagination({
           onClick={() => onOffset(Math.max(0, offset - pageSize))}
         >
           <ChevronLeftIcon data-icon="inline-start" />
-          上一页
+          {tr("上一页")}
         </Button>
         <Button
           variant="outline"
@@ -374,7 +383,7 @@ function Pagination({
           disabled={offset + rows >= total}
           onClick={() => onOffset(offset + pageSize)}
         >
-          下一页
+          {tr("下一页")}
           <ChevronRightIcon data-icon="inline-end" />
         </Button>
       </div>

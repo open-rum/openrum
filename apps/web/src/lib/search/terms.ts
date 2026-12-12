@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 /**
  * The Console side of the shared search language (`internal/search` on the server). The server
  * parses every search again and is the authority; this file only reads terms well enough to
@@ -32,15 +33,15 @@ type OperatorChoice = {
 };
 
 const textChoices: OperatorChoice[] = [
-  { operator: "eq", negated: false, label: "是", values: "one" },
-  { operator: "eq", negated: true, label: "不是", values: "one" },
-  { operator: "in", negated: false, label: "属于其中之一", values: "many" },
-  { operator: "in", negated: true, label: "不属于其中任何一个", values: "many" },
-  { operator: "contains", negated: false, label: "包含", values: "one" },
-  { operator: "contains", negated: true, label: "不包含", values: "one" },
-  { operator: "prefix", negated: false, label: "开头是", values: "one" },
-  { operator: "has", negated: false, label: "有值", values: "none" },
-  { operator: "has", negated: true, label: "没有值", values: "none" },
+  { operator: "eq", negated: false, label: tr("是"), values: "one" },
+  { operator: "eq", negated: true, label: tr("不是"), values: "one" },
+  { operator: "in", negated: false, label: tr("属于其中之一"), values: "many" },
+  { operator: "in", negated: true, label: tr("不属于其中任何一个"), values: "many" },
+  { operator: "contains", negated: false, label: tr("包含"), values: "one" },
+  { operator: "contains", negated: true, label: tr("不包含"), values: "one" },
+  { operator: "prefix", negated: false, label: tr("开头是"), values: "one" },
+  { operator: "has", negated: false, label: tr("有值"), values: "none" },
+  { operator: "has", negated: true, label: tr("没有值"), values: "none" },
 ];
 
 const enumChoices = textChoices.filter(
@@ -48,12 +49,12 @@ const enumChoices = textChoices.filter(
 );
 
 const numberChoices: OperatorChoice[] = [
-  { operator: "gt", negated: false, label: "大于", values: "one" },
-  { operator: "gte", negated: false, label: "大于等于", values: "one" },
-  { operator: "lt", negated: false, label: "小于", values: "one" },
-  { operator: "lte", negated: false, label: "小于等于", values: "one" },
-  { operator: "eq", negated: false, label: "等于", values: "one" },
-  { operator: "eq", negated: true, label: "不等于", values: "one" },
+  { operator: "gt", negated: false, label: tr("大于"), values: "one" },
+  { operator: "gte", negated: false, label: tr("大于等于"), values: "one" },
+  { operator: "lt", negated: false, label: tr("小于"), values: "one" },
+  { operator: "lte", negated: false, label: tr("小于等于"), values: "one" },
+  { operator: "eq", negated: false, label: tr("等于"), values: "one" },
+  { operator: "eq", negated: true, label: tr("不等于"), values: "one" },
 ];
 
 /** The operators a field of this type takes, in the order the picker lists them. */
@@ -214,60 +215,62 @@ export function formatTerm(term: SearchTerm): string {
 }
 
 const operatorWords: Record<SearchOperator, [string, string]> = {
-  eq: ["是", "不是"],
-  in: ["属于", "不属于"],
-  contains: ["包含", "不包含"],
-  prefix: ["开头是", "开头不是"],
-  suffix: ["结尾是", "结尾不是"],
-  has: ["有值", "没有值"],
-  gt: [">", "不大于"],
-  gte: ["≥", "小于"],
-  lt: ["<", "不小于"],
-  lte: ["≤", "大于"],
+  eq: [tr("是"), tr("不是")],
+  in: [tr("属于"), tr("不属于")],
+  contains: [tr("包含"), tr("不包含")],
+  prefix: [tr("开头是"), tr("开头不是")],
+  suffix: [tr("结尾是"), tr("结尾不是")],
+  has: [tr("有值"), tr("没有值")],
+  gt: [">", tr("不大于")],
+  gte: ["≥", tr("小于")],
+  lt: ["<", tr("不小于")],
+  lte: ["≤", tr("大于")],
 };
 
 /** A token label such as "浏览器 不是 Chrome" or "耗时 > 2s". */
 export function describeTerm(
   term: SearchTerm,
   fieldLabel: (field: string) => string,
-  freeTextLabel = "关键词",
+  freeTextLabel = tr("关键词"),
   valueLabel: (field: string, value: string) => string = (_field, value) => value,
 ): string {
   const label = term.field ? fieldLabel(term.field) : freeTextLabel;
   const word = operatorWords[term.operator][term.negated ? 1 : 0];
   if (term.operator === "has") return `${label} ${word}`;
-  const values = term.values.map((value) => valueLabel(term.field, value)).join("、");
+  const values = term.values.map((value) => valueLabel(term.field, value)).join(tr("、"));
   return `${label} ${word} ${values}`;
 }
 
 /** Turns the server's refusal (`error.search.code`) into words. */
 export function searchErrorMessage(code: string | undefined, term?: string) {
-  const at = term ? `「${term}」` : "";
+  const at = term ? `${tr("「")}${term}${tr("」")}` : "";
   switch (code) {
     case "too_long":
-      return "搜索太长了，最多 1024 个字符。";
+      return tr("搜索太长了，最多 1024 个字符。");
     case "too_many_terms":
-      return `最多 ${MAX_SEARCH_TERMS} 个条件。`;
+      return tr("最多 {0} 个条件。", MAX_SEARCH_TERMS);
     case "unterminated_quote":
-      return `${at}的引号没有闭合。`;
+      return tr("{0}的引号没有闭合。", at);
     case "boolean_keyword":
-      return "不支持 AND、OR、NOT。多个条件之间默认是“并且”；“或”请写成 字段:[值1,值2]，“不是”请在前面加 !。";
+      return tr(
+        "不支持 AND、OR、NOT。多个条件之间默认是“并且”；“或”请写成 字段:[值1,值2]，“不是”请在前面加 !。",
+      );
     case "empty_value":
-      return `${at}缺少值。`;
+      return tr("{0}缺少值。", at);
     case "wildcard_position":
-      return `${at}里的 * 只能放在值的开头或结尾。`;
+      return tr("{0}里的 * 只能放在值的开头或结尾。", at);
     case "too_many_values":
-      return `${at}最多列出 20 个值。`;
+      return tr("{0}最多列出 20 个值。", at);
     case "unknown_field":
-      return `这个页面不能按${at}里的字段搜索。`;
+      return tr("这个页面不能按{0}里的字段搜索。", at);
     case "unsupported_operator":
-      return `${at}这个字段不支持这种比较。`;
+      return tr("{0}这个字段不支持这种比较。", at);
     case "invalid_value":
-      return `${at}的值格式不对。`;
+      return tr("{0}的值格式不对。", at);
     case "free_text_unsupported":
-      return "这个页面不支持关键词搜索，请选择一个字段。";
+      return tr("这个页面不支持关键词搜索，请选择一个字段。");
     default:
-      return "搜索条件无效。";
+      return tr("搜索条件无效。");
   }
 }
 

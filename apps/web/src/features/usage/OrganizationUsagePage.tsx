@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/settings";
+import { formatLocale } from "@/i18n";
 import { UsageFilters } from "./UsageFilters";
 import { timeAxis, valueAxis, VALUE_AXIS_MARGIN_TOP } from "@/lib/charts/axes";
 import { useMemo, useState } from "react";
@@ -51,13 +53,13 @@ import {
 import { useBarRadiusTop } from "@/lib/charts/useBarRadius";
 
 const chartConfig = {
-  accepted: { label: "已接收", color: "var(--ds-chart-1)" },
-  sampled: { label: "采样丢弃", color: "var(--ds-chart-2)" },
-  rejected: { label: "已拒绝", color: "var(--ds-warning)" },
-  failed: { label: "处理失败", color: "var(--ds-danger)" },
+  accepted: { label: tr("已接收"), color: "var(--ds-chart-1)" },
+  sampled: { label: tr("采样丢弃"), color: "var(--ds-chart-2)" },
+  rejected: { label: tr("已拒绝"), color: "var(--ds-warning)" },
+  failed: { label: tr("处理失败"), color: "var(--ds-danger)" },
 };
-const number = new Intl.NumberFormat("zh-CN");
-const date = new Intl.DateTimeFormat("zh-CN", {
+const number = new Intl.NumberFormat(formatLocale);
+const date = new Intl.DateTimeFormat(formatLocale, {
   month: "2-digit",
   day: "2-digit",
   hour: "2-digit",
@@ -115,15 +117,15 @@ export function OrganizationUsagePage() {
   return (
     <ConsolePage width="fluid">
       <ConsolePageHeader
-        title="组织用量"
-        description="从组织视角查看各项目的数据接收与处理情况，覆盖全部环境。"
+        title={tr("组织用量")}
+        description={tr("从组织视角查看各项目的数据接收与处理情况，覆盖全部环境。")}
       />
       <ConsoleFilterBar
         primary={
           <>
             <Select value={orgId ?? ""} onValueChange={(organization) => update({ organization })}>
-              <SelectTrigger aria-label="组织" className="min-w-40">
-                <SelectValue placeholder="选择组织" />
+              <SelectTrigger aria-label={tr("组织")} className="min-w-40">
+                <SelectValue placeholder={tr("选择组织")} />
               </SelectTrigger>
               <SelectContent>
                 <SelectGroup>
@@ -141,16 +143,19 @@ export function OrganizationUsagePage() {
       />
       <div className="flex flex-wrap items-center gap-1.5 text-xs text-base-content/70">
         <span>
-          {date.format(range.from)} — {date.format(range.to)} · 本地时区 · 覆盖全部环境
+          {date.format(range.from)} — {date.format(range.to)}
+          {tr(" · 本地时区 · 覆盖全部环境")}
         </span>
         <span
           className="tooltip tooltip-right"
-          data-tip="按 UTC 小时或天聚合，包含测试事件；传输流量非磁盘占用，接收量非配额使用率。"
+          data-tip={tr(
+            "按 UTC 小时或天聚合，包含测试事件；传输流量非磁盘占用，接收量非配额使用率。",
+          )}
         >
           <button
             type="button"
             className="btn btn-ghost btn-xs btn-circle text-base-content/60"
-            aria-label="用量统计口径说明"
+            aria-label={tr("用量统计口径说明")}
           >
             <InfoIcon className="size-3.5" aria-hidden="true" />
           </button>
@@ -158,8 +163,8 @@ export function OrganizationUsagePage() {
       </div>
       {organizations.error || projects.error ? (
         <AsyncError
-          title="组织项目加载失败"
-          remediation="请刷新重试，或检查当前组织权限。"
+          title={tr("组织项目加载失败")}
+          remediation={tr("请刷新重试，或检查当前组织权限。")}
           error={organizations.error ?? projects.error}
           onRetry={() => {
             void organizations.refetch();
@@ -168,7 +173,7 @@ export function OrganizationUsagePage() {
         />
       ) : null}
       {organizations.isLoading || (orgId && projects.isLoading) || usage.isLoading ? (
-        <div className="flex flex-col gap-5" aria-label="正在加载组织用量">
+        <div className="flex flex-col gap-5" aria-label={tr("正在加载组织用量")}>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
             {Array.from({ length: 5 }, (_, index) => (
               <Skeleton className="h-24 rounded-box" key={index} />
@@ -180,62 +185,65 @@ export function OrganizationUsagePage() {
       ) : null}
       {usage.error ? (
         <AsyncError
-          title="用量加载失败"
-          remediation="请缩短时间范围或重新加载。"
+          title={tr("用量加载失败")}
+          remediation={tr("请缩短时间范围或重新加载。")}
           error={usage.error}
           onRetry={() => void usage.refetch()}
         />
       ) : null}
       {usage.data && summary.unavailable > 0 ? (
         <Alert>
-          <AlertTitle>{hasData ? "部分项目用量不可用" : "所有项目用量暂不可用"}</AlertTitle>
+          <AlertTitle>{hasData ? tr("部分项目用量不可用") : tr("所有项目用量暂不可用")}</AlertTitle>
           <AlertDescription>
             {summary.unavailable}{" "}
-            个项目查询失败。汇总仅包含成功加载的项目，占比暂不展示；请刷新重试。
+            {tr("个项目查询失败。汇总仅包含成功加载的项目，占比暂不展示；请刷新重试。")}
           </AlertDescription>
         </Alert>
       ) : null}
       {usage.data && items.length === 0 ? (
         <EmptyState
           icon={FolderIcon}
-          title="还没有项目"
-          description="创建并接入项目后，即可在此比较用量。"
+          title={tr("还没有项目")}
+          description={tr("创建并接入项目后，即可在此比较用量。")}
         />
       ) : null}
       {organizations.isSuccess && !orgs.length ? (
         <EmptyState
           icon={FolderIcon}
-          title="暂无可访问的组织"
-          description="加入组织并接入项目后，即可查看用量统计。"
+          title={tr("暂无可访问的组织")}
+          description={tr("加入组织并接入项目后，即可查看用量统计。")}
         />
       ) : null}
       {hasData ? (
         <>
-          <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5" aria-label="组织用量摘要">
+          <section
+            className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5"
+            aria-label={tr("组织用量摘要")}
+          >
             {(
               [
                 {
-                  label: "已接收",
+                  label: tr("已接收"),
                   value: number.format(summary.totals.accepted),
                   tone: "",
                 },
                 {
-                  label: "采样丢弃",
+                  label: tr("采样丢弃"),
                   value: number.format(summary.totals.sampled),
                   tone: "",
                 },
                 {
-                  label: "已拒绝",
+                  label: tr("已拒绝"),
                   value: number.format(summary.totals.rejected),
                   tone: summary.totals.rejected > 0 ? "text-warning" : "",
                 },
                 {
-                  label: "处理失败",
+                  label: tr("处理失败"),
                   value: number.format(summary.totals.failed),
                   tone: summary.totals.failed > 0 ? "text-error" : "",
                 },
                 {
-                  label: "传输流量",
+                  label: tr("传输流量"),
                   value: formatUsageBytes(summary.totals.bytes),
                   tone: "",
                 },
@@ -254,23 +262,28 @@ export function OrganizationUsagePage() {
           <Card>
             <CardHeader>
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <CardTitle>用量趋势</CardTitle>
+                <CardTitle>{tr("用量趋势")}</CardTitle>
                 {summary.intervalSeconds ? (
                   <span className="text-xs text-base-content/70">
-                    自动 · 每 {intervalLabel(summary.intervalSeconds)}
+                    {tr("自动 · 每 ")}
+                    {intervalLabel(summary.intervalSeconds)}
                   </span>
                 ) : null}
               </div>
               <CardDescription>
-                按处理结果分组展示事件量变化；采样丢弃仅统计已上报记录，接收与后续处理失败可能涉及同一事件。
+                {tr(
+                  "按处理结果分组展示事件量变化；采样丢弃仅统计已上报记录，接收与后续处理失败可能涉及同一事件。",
+                )}
               </CardDescription>
             </CardHeader>
             <CardContent>
               {summary.truncated ? (
                 <Alert>
-                  <AlertTitle>趋势明细不完整</AlertTitle>
+                  <AlertTitle>{tr("趋势明细不完整")}</AlertTitle>
                   <AlertDescription>
-                    查询已达到明细上限，请缩短时间范围或筛选事件类型。上方摘要与表格仍使用完整汇总，暂不绘制可能误导的趋势。
+                    {tr(
+                      "查询已达到明细上限，请缩短时间范围或筛选事件类型。上方摘要与表格仍使用完整汇总，暂不绘制可能误导的趋势。",
+                    )}
                   </AlertDescription>
                 </Alert>
               ) : summary.series.length ? (
@@ -278,7 +291,7 @@ export function OrganizationUsagePage() {
                   config={chartConfig}
                   className="h-64 w-full aspect-auto"
                   initialDimension={{ width: 960, height: 256 }}
-                  aria-label="事件处理结果趋势"
+                  aria-label={tr("事件处理结果趋势")}
                 >
                   <BarChart
                     data={summary.series}
@@ -291,7 +304,7 @@ export function OrganizationUsagePage() {
                       minTickGap={50}
                       {...timeAxis((value) => date.format(new Date(String(value))))}
                     />
-                    <YAxis {...valueAxis({ unit: "条事件" })} />
+                    <YAxis {...valueAxis({ unit: tr("条事件") })} />
                     <ChartTooltip
                       content={
                         <ChartTooltipContent
@@ -315,8 +328,8 @@ export function OrganizationUsagePage() {
               ) : (
                 <EmptyState
                   icon={ChartColumnIcon}
-                  title="当前范围暂无用量记录"
-                  description="可以扩大时间范围，或确认 SDK 已开始上报。"
+                  title={tr("当前范围暂无用量记录")}
+                  description={tr("可以扩大时间范围，或确认 SDK 已开始上报。")}
                 />
               )}
             </CardContent>
@@ -326,13 +339,15 @@ export function OrganizationUsagePage() {
       {usage.data && items.length > 0 ? (
         <Card>
           <CardHeader>
-            <CardTitle>项目用量</CardTitle>
+            <CardTitle>{tr("项目用量")}</CardTitle>
             <CardDescription>
-              按已接收量从高到低排列。占比为当前组织可访问项目的接收量占比；搜索只过滤下方表格。
+              {tr(
+                "按已接收量从高到低排列。占比为当前组织可访问项目的接收量占比；搜索只过滤下方表格。",
+              )}
             </CardDescription>
             <Input
-              aria-label="搜索项目"
-              placeholder="搜索项目名称或标识"
+              aria-label={tr("搜索项目")}
+              placeholder={tr("搜索项目名称或标识")}
               value={projectSearch}
               onChange={(event) => setProjectSearch(event.target.value)}
               className="mt-2 max-w-sm"
@@ -342,14 +357,14 @@ export function OrganizationUsagePage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>项目</TableHead>
-                  <TableHead className="text-right">已接收</TableHead>
-                  <TableHead>接收量占比</TableHead>
-                  <TableHead className="text-right">采样丢弃</TableHead>
-                  <TableHead className="text-right">已拒绝</TableHead>
-                  <TableHead className="text-right">处理失败</TableHead>
-                  <TableHead className="text-right">传输流量</TableHead>
-                  <TableHead className="text-right">操作</TableHead>
+                  <TableHead>{tr("项目")}</TableHead>
+                  <TableHead className="text-right">{tr("已接收")}</TableHead>
+                  <TableHead>{tr("接收量占比")}</TableHead>
+                  <TableHead className="text-right">{tr("采样丢弃")}</TableHead>
+                  <TableHead className="text-right">{tr("已拒绝")}</TableHead>
+                  <TableHead className="text-right">{tr("处理失败")}</TableHead>
+                  <TableHead className="text-right">{tr("传输流量")}</TableHead>
+                  <TableHead className="text-right">{tr("操作")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -414,12 +429,12 @@ export function OrganizationUsagePage() {
                         </>
                       ) : (
                         <TableCell colSpan={6} className="text-base-content/70">
-                          查询失败，未计入汇总
+                          {tr("查询失败，未计入汇总")}
                         </TableCell>
                       )}
                       <TableCell className="text-right">
                         <Button variant="ghost" size="sm" asChild>
-                          <a href={projectUsageLink(project.id, range)}>查看明细</a>
+                          <a href={projectUsageLink(project.id, range)}>{tr("查看明细")}</a>
                         </Button>
                       </TableCell>
                     </TableRow>
@@ -428,7 +443,7 @@ export function OrganizationUsagePage() {
                 {!rows.length ? (
                   <TableRow>
                     <TableCell colSpan={8} className="py-8 text-center text-base-content/70">
-                      没有匹配的项目
+                      {tr("没有匹配的项目")}
                     </TableCell>
                   </TableRow>
                 ) : null}

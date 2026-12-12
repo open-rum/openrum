@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/network";
 import type { ResourceTrendPoint } from "@/lib/api/resources";
 import { categoryColor } from "@/lib/charts/palette";
 import { withPartialEdges } from "@/lib/charts/partialEdges";
@@ -63,14 +64,14 @@ export function resourceLoadsPlot(
     trend,
     range,
     [
-      define("loads", "加载次数（估算）", "count", categoryColor(0)),
-      define("failureRate", "失败率", "percent", "var(--ds-danger)", { axis: "right" }),
+      define("loads", tr("加载次数（估算）"), "count", categoryColor(0)),
+      define("failureRate", tr("失败率"), "percent", "var(--ds-danger)", { axis: "right" }),
     ],
     (point) => ({
       loads: Math.round(point.estimated),
       failureRate: point.failureRate === null ? null : point.failureRate * 100,
     }),
-    "按采样率估算",
+    tr("按采样率估算"),
     trend.every((point) => point.loads === 0),
   );
 }
@@ -87,11 +88,11 @@ export function resourceDetailPlot(
     trend,
     range,
     [
-      define("failures", "失败次数", "count", "var(--ds-danger)"),
-      define("p95", "P95 耗时", "ms", categoryColor(2), { axis: "right" }),
+      define("failures", tr("失败次数"), "count", "var(--ds-danger)"),
+      define("p95", tr("P95 耗时"), "ms", categoryColor(2), { axis: "right" }),
     ],
     (point) => ({ failures: point.failures, p95: point.p95 }),
-    "失败按错误采样率上报，P95 来自采样的成功加载",
+    tr("失败按错误采样率上报，P95 来自采样的成功加载"),
     trend.every((point) => point.loads === 0),
   );
 }
@@ -106,7 +107,7 @@ export function resourceLatencyPlot(
     range,
     [define("p75", "P75", "ms", categoryColor(1)), define("p95", "P95", "ms", categoryColor(2))],
     (point) => ({ p75: point.p75, p95: point.p95 }),
-    "各时间桶独立计算分位数",
+    tr("各时间桶独立计算分位数"),
     trend.every((point) => point.p95 === null),
   );
 }

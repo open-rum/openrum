@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/onboarding";
 import { useMemo, useState } from "react";
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -15,15 +16,18 @@ type InstallSnippetProps = {
 };
 
 const platformPlacement: Record<SDKPlatform, { file: string; instruction: string }> = {
-  javascript: { file: "应用入口文件", instruction: "在应用启动前初始化。" },
-  react: { file: "src/main.tsx", instruction: "在 createRoot 之前初始化。" },
-  vue: { file: "src/main.ts", instruction: "在 createApp 之前初始化。" },
-  nextjs: { file: "app/openrum.tsx", instruction: "创建客户端组件，并在根布局中引入。" },
-  nuxt: { file: "plugins/openrum.client.ts", instruction: "创建客户端插件，由 Nuxt 自动加载。" },
-  angular: { file: "src/main.ts", instruction: "在 bootstrapApplication 之前初始化。" },
+  javascript: { file: tr("应用入口文件"), instruction: tr("在应用启动前初始化。") },
+  react: { file: "src/main.tsx", instruction: tr("在 createRoot 之前初始化。") },
+  vue: { file: "src/main.ts", instruction: tr("在 createApp 之前初始化。") },
+  nextjs: { file: "app/openrum.tsx", instruction: tr("创建客户端组件，并在根布局中引入。") },
+  nuxt: {
+    file: "plugins/openrum.client.ts",
+    instruction: tr("创建客户端插件，由 Nuxt 自动加载。"),
+  },
+  angular: { file: "src/main.ts", instruction: tr("在 bootstrapApplication 之前初始化。") },
   svelte: {
     file: "src/main.ts",
-    instruction: "在应用启动前初始化；SvelteKit 使用 src/hooks.client.ts。",
+    instruction: tr("在应用启动前初始化；SvelteKit 使用 src/hooks.client.ts。"),
   },
 };
 
@@ -49,72 +53,74 @@ export function InstallSnippet({ dsn, environment, platform }: InstallSnippetPro
       setCopied(method);
       window.setTimeout(() => setCopied(null), 1800);
     } catch {
-      toast.error("复制失败，请手动复制");
+      toast.error(tr("复制失败，请手动复制"));
     }
   }
 
   return (
     <Tabs defaultValue="package" className="gap-6">
-      <TabsList aria-label="SDK 安装方式">
-        <TabsTrigger value="package">包管理器</TabsTrigger>
-        <TabsTrigger value="cdn">CDN 脚本</TabsTrigger>
+      <TabsList aria-label={tr("SDK 安装方式")}>
+        <TabsTrigger value="package">{tr("包管理器")}</TabsTrigger>
+        <TabsTrigger value="cdn">{tr("CDN 脚本")}</TabsTrigger>
       </TabsList>
       <TabsContent value="package" className="flex flex-col gap-6">
-        <section className="space-y-3" aria-label="安装 SDK">
-          <h3 className="text-sm font-medium">1. 安装 SDK</h3>
+        <section className="space-y-3" aria-label={tr("安装 SDK")}>
+          <h3 className="text-sm font-medium">{tr("1. 安装 SDK")}</h3>
           <Snippet
             value={installCommand}
-            label="终端"
-            copyLabel="复制命令"
+            label={tr("终端")}
+            copyLabel={tr("复制命令")}
             copied={copied === "install"}
             onCopy={() => void copy("install", installCommand)}
           />
         </section>
-        <section className="space-y-3" aria-label="初始化 SDK">
+        <section className="space-y-3" aria-label={tr("初始化 SDK")}>
           <div>
-            <h3 className="text-sm font-medium">2. 初始化 SDK</h3>
+            <h3 className="text-sm font-medium">{tr("2. 初始化 SDK")}</h3>
             <p className="mt-1 text-sm text-base-content/70">{placement.instruction}</p>
           </div>
           <Snippet
             value={packageSnippet}
             label={placement.file}
-            copyLabel="复制配置"
+            copyLabel={tr("复制配置")}
             copied={copied === "package"}
             onCopy={() => void copy("package", packageSnippet)}
           />
         </section>
       </TabsContent>
       <TabsContent value="cdn" className="flex flex-col gap-4">
-        <p className="text-sm text-base-content/70">将以下代码添加到 HTML 中，无需安装依赖。</p>
+        <p className="text-sm text-base-content/70">
+          {tr("将以下代码添加到 HTML 中，无需安装依赖。")}
+        </p>
         <Tabs
           value={cdnLoadMode}
           onValueChange={(value) => setCDNLoadMode(value as CDNLoadMode)}
           className="gap-4"
         >
-          <TabsList aria-label="CDN 加载方式">
-            <TabsTrigger value="async">异步加载（推荐）</TabsTrigger>
-            <TabsTrigger value="sync">同步加载</TabsTrigger>
+          <TabsList aria-label={tr("CDN 加载方式")}>
+            <TabsTrigger value="async">{tr("异步加载（推荐）")}</TabsTrigger>
+            <TabsTrigger value="sync">{tr("同步加载")}</TabsTrigger>
           </TabsList>
           <TabsContent value="async" className="flex flex-col gap-3">
             <p className="text-sm text-base-content/70">
-              不阻塞页面加载；SDK 加载完成前的事件可能无法采集。
+              {tr("不阻塞页面加载；SDK 加载完成前的事件可能无法采集。")}
             </p>
             <Snippet
               value={browserSnippet}
               label="HTML"
-              copyLabel="复制配置"
+              copyLabel={tr("复制配置")}
               copied={copied === "cdn-async"}
               onCopy={() => void copy("cdn-async", browserSnippet)}
             />
           </TabsContent>
           <TabsContent value="sync" className="flex flex-col gap-3">
             <p className="text-sm text-base-content/70">
-              先加载 SDK，再执行后续脚本；页面会等待脚本下载完成。
+              {tr("先加载 SDK，再执行后续脚本；页面会等待脚本下载完成。")}
             </p>
             <Snippet
               value={browserSnippet}
               label="HTML"
-              copyLabel="复制配置"
+              copyLabel={tr("复制配置")}
               copied={copied === "cdn-sync"}
               onCopy={() => void copy("cdn-sync", browserSnippet)}
             />
@@ -147,17 +153,17 @@ function Snippet({
           variant="ghost"
           size="icon-sm"
           onClick={onCopy}
-          aria-label={copied ? "已复制" : copyLabel}
-          title={copied ? "已复制" : copyLabel}
+          aria-label={copied ? tr("已复制") : copyLabel}
+          title={copied ? tr("已复制") : copyLabel}
         >
           {copied ? <CheckIcon /> : <CopyIcon />}
         </Button>
         <span className="sr-only" role="status">
-          {copied ? `${copyLabel}成功` : ""}
+          {copied ? tr("{0}成功", copyLabel) : ""}
         </span>
       </div>
       <pre className="overflow-x-auto p-4 text-sm leading-6" tabIndex={0} aria-label={label}>
-        <SnippetCode value={value} command={label === "终端"} />
+        <SnippetCode value={value} command={label === tr("终端")} />
       </pre>
     </div>
   );

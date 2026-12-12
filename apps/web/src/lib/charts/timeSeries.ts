@@ -1,3 +1,4 @@
+import { tr, formatLocale } from "@/i18n";
 /** Console-wide policy. Read docs/agents/time-series.md before changing it. */
 export const TIME_SERIES_MAX_POINTS = 30;
 
@@ -7,9 +8,9 @@ export function intervalSeconds(interval: string) {
 }
 
 export function intervalLabel(seconds: number) {
-  if (seconds >= 86400) return `${seconds / 86400} 天`;
-  if (seconds >= 3600) return `${seconds / 3600} 小时`;
-  return `${seconds / 60} 分钟`;
+  if (seconds >= 86400) return tr("{0} 天", seconds / 86400);
+  if (seconds >= 3600) return tr("{0} 小时", seconds / 3600);
+  return tr("{0} 分钟", seconds / 60);
 }
 
 /**
@@ -113,12 +114,12 @@ export function chartTicks(rows: TimeSeriesRow[], width: number): string[] {
 export function timeTickLabel(value: string, rangeMs: number) {
   const date = new Date(value);
   if (rangeMs > 2 * DAY_MS)
-    return date.toLocaleDateString("zh-CN", { month: "2-digit", day: "2-digit" });
-  const time = date.toLocaleTimeString("zh-CN", {
+    return date.toLocaleDateString(formatLocale, { month: "2-digit", day: "2-digit" });
+  const time = date.toLocaleTimeString(formatLocale, {
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
   });
   if (rangeMs < DAY_MS) return time;
-  return `${date.toLocaleDateString("zh-CN", { month: "2-digit", day: "2-digit" })} ${time}`;
+  return `${date.toLocaleDateString(formatLocale, { month: "2-digit", day: "2-digit" })} ${time}`;
 }

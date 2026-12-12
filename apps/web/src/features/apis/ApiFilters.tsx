@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/network";
 import { CodeXmlIcon, LinkIcon, PackageIcon, RouteIcon } from "lucide-react";
 import {
   SearchQueryInput,
@@ -45,8 +46,8 @@ export function ApiFilterBar({
   return (
     <>
       <SearchQueryInput
-        ariaLabel="搜索 API"
-        placeholder="搜索 endpoint，或输入条件，例如 method:[POST,PUT] AND endpoint:*pay*"
+        ariaLabel={tr("搜索 API")}
+        placeholder={tr("搜索 endpoint，或输入条件，例如 method:[POST,PUT] AND endpoint:*pay*")}
         value={filters.q ?? ""}
         onSubmit={(q) => onChange({ q })}
         fields={apiFields(facets)}
@@ -57,14 +58,14 @@ export function ApiFilterBar({
         shortcuts={[
           { label: "GET", term: "method:GET" },
           { label: "POST", term: "method:POST" },
-          { label: "写操作", term: "method:[POST,PUT,PATCH,DELETE]" },
+          { label: tr("写操作"), term: "method:[POST,PUT,PATCH,DELETE]" },
         ]}
       />
       <Select
         value={filters.sort}
         onValueChange={(sort) => onChange({ sort: sort as APIFilters["sort"] })}
       >
-        <SelectTrigger aria-label="API 排序" className="api-sort-trigger">
+        <SelectTrigger aria-label={tr("API 排序")} className="api-sort-trigger">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -87,7 +88,7 @@ function apiFields(facets?: Facets): SearchQueryField[] {
         value: option.value,
         label: option.value,
         count: option.requests,
-        countLabel: "个请求",
+        countLabel: tr("个请求"),
       }));
   const observedMethods = new Set(facets?.methods.map((facet) => facet.value));
   return [
@@ -95,15 +96,15 @@ function apiFields(facets?: Facets): SearchQueryField[] {
       key: "endpoint",
       type: "text",
       label: "Endpoint",
-      hint: "标准化后的接口地址，*pay* 表示包含",
-      aliases: ["url", "接口"],
+      hint: tr("标准化后的接口地址，*pay* 表示包含"),
+      aliases: ["url", tr("接口")],
       icon: LinkIcon,
     },
     {
       key: "method",
       type: "enum",
-      label: "HTTP 方法",
-      hint: "GET、POST、PUT、PATCH、DELETE 等",
+      label: tr("HTTP 方法"),
+      hint: tr("GET、POST、PUT、PATCH、DELETE 等"),
       icon: CodeXmlIcon,
       options: apiMethods
         .filter((method) => !facets || observedMethods.has(method))
@@ -111,22 +112,22 @@ function apiFields(facets?: Facets): SearchQueryField[] {
           value: method,
           label: method,
           count: facets?.methods.find((facet) => facet.value === method)?.requests,
-          countLabel: "个请求",
+          countLabel: tr("个请求"),
         })),
     },
     {
       key: "release",
       type: "text",
-      label: "版本",
-      hint: "按 Release 定位接口回归",
+      label: tr("版本"),
+      hint: tr("按 Release 定位接口回归"),
       icon: PackageIcon,
       options: facetOptions(facets?.releases),
     },
     {
       key: "route",
       type: "text",
-      label: "页面 Route",
-      hint: "发起请求的页面",
+      label: tr("页面 Route"),
+      hint: tr("发起请求的页面"),
       icon: RouteIcon,
       options: facetOptions(facets?.routes),
     },

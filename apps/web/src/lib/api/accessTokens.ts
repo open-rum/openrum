@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { z } from "zod";
 import { csrfHeaders } from "@/lib/auth/session";
 import { requestJSON, requestNoContent } from "./client";
@@ -52,7 +53,7 @@ export function revokeAccessToken(tokenId: string) {
   return requestNoContent(
     `${tokensPath}/${encodeURIComponent(tokenId)}`,
     { method: "DELETE", headers: csrfHeaders() },
-    "吊销访问令牌失败，请稍后重试。",
+    tr("吊销访问令牌失败，请稍后重试。"),
   );
 }
 

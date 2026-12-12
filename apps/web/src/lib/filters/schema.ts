@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { z } from "zod";
 import { resolveSearchRange, rollingRange } from "./timeRange";
 
@@ -26,7 +27,7 @@ export const overviewFiltersSchema = z
     cursor: z.string().regex(cursorPattern).optional(),
   })
   .refine(({ from, to }) => to > from && to.getTime() - from.getTime() <= MAX_RANGE_MS, {
-    message: "时间范围必须在 30 天以内",
+    message: tr("时间范围必须在 30 天以内"),
     path: ["from"],
   });
 

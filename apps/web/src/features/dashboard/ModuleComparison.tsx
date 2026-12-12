@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/dashboard";
 import { TrendingDownIcon, TrendingUpIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatMetric, type ScalarData } from "./adapters";
@@ -22,13 +23,13 @@ export function ModuleComparison({
   if (!comparison) return null;
   const previous = formatMetric(scalar.comparison?.previous ?? null, scalar.unit);
   const description = scalar.insufficient
-    ? "样本不足，暂不判定周期变化"
-    : `相比上一周期 ${comparison.label}；上一周期 ${previous}`;
+    ? tr("样本不足，暂不判定周期变化")
+    : tr("相比上一周期 {0}；上一周期 {1}", comparison.label, previous);
   const badge = (
     <span
       className={cn(
         "dashboard-comparison",
-        comparison.label === "无对比"
+        comparison.label === tr("无对比")
           ? "text-xs leading-5 text-base-content/70"
           : ["badge badge-sm badge-soft", toneBadge[comparison.tone]],
       )}
@@ -51,8 +52,8 @@ export function ModuleComparison({
           className="tooltip tooltip-bottom tooltip-left"
           data-tip={
             scalar.insufficient
-              ? "样本不足，暂不判定周期变化"
-              : `较上一周期 ${comparison.label} · 上一周期 ${previous}`
+              ? tr("样本不足，暂不判定周期变化")
+              : tr("较上一周期 {0} · 上一周期 {1}", comparison.label, previous)
           }
         >
           {badge}
@@ -64,9 +65,9 @@ export function ModuleComparison({
   return (
     <div className="dashboard-comparison-row flex flex-wrap items-center gap-2">
       <span title={description}>{badge}</span>
-      {comparison.label !== "无对比" ? (
+      {comparison.label !== tr("无对比") ? (
         <span className="text-xs text-base-content/70">
-          {scalar.insufficient ? "仅供参考" : "较上一周期"}
+          {scalar.insufficient ? tr("仅供参考") : tr("较上一周期")}
         </span>
       ) : null}
     </div>

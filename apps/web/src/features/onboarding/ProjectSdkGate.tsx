@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/onboarding";
 import { lazy, Suspense, type ReactNode } from "react";
 import { ProjectConnectionIllustration } from "@/components/illustrations/ProjectConnectionIllustration";
 import { useQuery } from "@tanstack/react-query";
@@ -36,8 +37,8 @@ export default function ProjectSdkGate({
       <ConsolePage width="narrow">
         <AsyncError
           error={project.error}
-          title="无法加载 SDK 接入指引"
-          remediation="请重试以获取当前项目的开发平台和配置。"
+          title={tr("无法加载 SDK 接入指引")}
+          remediation={tr("请重试以获取当前项目的开发平台和配置。")}
           onRetry={() => void project.refetch()}
         />
       </ConsolePage>
@@ -45,7 +46,7 @@ export default function ProjectSdkGate({
   }
   if (connection.isPending || !project.data) {
     return (
-      <ConsolePage width="narrow" aria-label="正在检查 SDK 接入状态">
+      <ConsolePage width="narrow" aria-label={tr("正在检查 SDK 接入状态")}>
         <Skeleton className="h-20" />
         <Skeleton className="h-96" />
       </ConsolePage>
@@ -57,8 +58,11 @@ export default function ProjectSdkGate({
         <ProjectConnectionIllustration className="w-48" />
         <ConsolePageHeader
           className="items-center text-center [&_h1]:mx-auto"
-          title="您还没有接入 SDK"
-          description={`为您的 ${getProjectPlatform(project.data.sdkPlatform).label} 应用完成以下配置，收到上报后，就能在这里查看数据了。`}
+          title={tr("您还没有接入 SDK")}
+          description={tr(
+            "为您的 {0} 应用完成以下配置，收到上报后，就能在这里查看数据了。",
+            getProjectPlatform(project.data.sdkPlatform).label,
+          )}
         />
       </div>
       {DevDataNotice ? (

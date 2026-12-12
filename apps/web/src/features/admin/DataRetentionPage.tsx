@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/admin";
+import { formatLocale } from "@/i18n";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -53,22 +55,22 @@ import {
 
 const definitions = {
   rawDays: {
-    label: "原始事件",
-    description: "行为、错误、性能与 API 请求的逐条事件。",
+    label: tr("原始事件"),
+    description: tr("行为、错误、性能与 API 请求的逐条事件。"),
     min: 1,
     max: 90,
     icon: DatabaseZapIcon,
   },
   aggregateDays: {
-    label: "聚合指标",
-    description: "趋势、分布、Issue 和 API 的分钟级聚合。",
+    label: tr("聚合指标"),
+    description: tr("趋势、分布、Issue 和 API 的分钟级聚合。"),
     min: 1,
     max: 730,
     icon: ArchiveIcon,
   },
   sourceMapDays: {
     label: "Source Map",
-    description: "0 表示跟随 Release 生命周期，不自动删除。",
+    description: tr("0 表示跟随 Release 生命周期，不自动删除。"),
     min: 0,
     max: 3650,
     icon: HardDriveIcon,
@@ -147,7 +149,7 @@ export function DataRetentionPage() {
   const previewMutation = useMutation({
     mutationFn: () => {
       const project = projects.data?.find((item) => item.id === selectedProjectId);
-      if (!project) throw new Error("请先选择一个 Project。");
+      if (!project) throw new Error(tr("请先选择一个 Project。"));
       return previewRetention({
         projectId: project.id,
         rawDays: project.retentionDays,
@@ -168,16 +170,16 @@ export function DataRetentionPage() {
   const loadError = configuration.error ?? projects.error;
   return (
     <AdminPageLayout
-      title="数据生命周期"
-      description="统一管理 Instance 默认保留期，并在确认影响后逐月处理历史数据。"
+      title={tr("数据生命周期")}
+      description={tr("统一管理 Instance 默认保留期，并在确认影响后逐月处理历史数据。")}
     >
       <EmergencyStorageRecovery />
       {configuration.isLoading || projects.isLoading ? <AsyncLoading /> : null}
       {loadError ? (
         <AsyncError
           error={loadError}
-          title="无法读取数据生命周期配置"
-          remediation="检查实例管理员权限和数据库连接。"
+          title={tr("无法读取数据生命周期配置")}
+          remediation={tr("检查实例管理员权限和数据库连接。")}
           onRetry={() => void Promise.all([configuration.refetch(), projects.refetch()])}
         />
       ) : null}
@@ -200,17 +202,19 @@ export function DataRetentionPage() {
 
             <Card>
               <CardHeader className="border-b">
-                <CardTitle>Project 策略与历史数据</CardTitle>
+                <CardTitle>{tr("Project 策略与历史数据")}</CardTitle>
                 <CardDescription>
-                  原始事件保留期来自 Project 设置；聚合与 Source Map 默认继承 Instance 策略。
+                  {tr(
+                    "原始事件保留期来自 Project 设置；聚合与 Source Map 默认继承 Instance 策略。",
+                  )}
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-5 pt-5">
                 <Field>
-                  <FieldLabel htmlFor="retention-project">选择 Project</FieldLabel>
+                  <FieldLabel htmlFor="retention-project">{tr("选择 Project")}</FieldLabel>
                   <Select value={selectedProjectId} onValueChange={setProjectSelection}>
                     <SelectTrigger id="retention-project">
-                      <SelectValue placeholder="选择 Project" />
+                      <SelectValue placeholder={tr("选择 Project")} />
                     </SelectTrigger>
                     <SelectContent>
                       {projects.data?.map((project) => (
@@ -220,7 +224,7 @@ export function DataRetentionPage() {
                       ))}
                     </SelectContent>
                   </Select>
-                  <FieldDescription>预览只读取统计信息，不修改事件。</FieldDescription>
+                  <FieldDescription>{tr("预览只读取统计信息，不修改事件。")}</FieldDescription>
                 </Field>
                 <ProjectPolicy
                   project={projects.data?.find((item) => item.id === selectedProjectId)}
@@ -229,10 +233,11 @@ export function DataRetentionPage() {
                 />
                 <Alert>
                   <TriangleAlertIcon />
-                  <AlertTitle>先保存策略，再决定是否处理历史数据</AlertTitle>
+                  <AlertTitle>{tr("先保存策略，再决定是否处理历史数据")}</AlertTitle>
                   <AlertDescription>
-                    延长保留期无法恢复已删除的数据；缩短保留期会产生不可逆删除。历史清理按
-                    Project、月份串行执行，并限制全局并发。
+                    {tr(
+                      "延长保留期无法恢复已删除的数据；缩短保留期会产生不可逆删除。历史清理按 Project、月份串行执行，并限制全局并发。",
+                    )}
                   </AlertDescription>
                 </Alert>
                 <Button
@@ -240,7 +245,7 @@ export function DataRetentionPage() {
                   onClick={() => previewMutation.mutate()}
                   disabled={!selectedProjectId || previewMutation.isPending}
                 >
-                  {previewMutation.isPending ? "估算中…" : "生成历史影响预览"}
+                  {previewMutation.isPending ? tr("估算中…") : tr("生成历史影响预览")}
                 </Button>
                 {previewMutation.error ? (
                   <p className="text-sm text-destructive" role="alert">
@@ -279,9 +284,9 @@ export function DataRetentionPage() {
         open={saveDialogOpen}
         onOpenChange={setSaveDialogOpen}
         onConfirmed={() => save.mutateAsync()}
-        title="确认修改数据生命周期"
-        description="该修改影响整个 Instance 的新数据。请重新验证 Instance Owner 身份。"
-        confirmLabel="验证并保存"
+        title={tr("确认修改数据生命周期")}
+        description={tr("该修改影响整个 Instance 的新数据。请重新验证 Instance Owner 身份。")}
+        confirmLabel={tr("验证并保存")}
       />
     </AdminPageLayout>
   );
@@ -334,7 +339,7 @@ export function RetentionDefaultPolicySection() {
     },
     onSuccess: async () => {
       setDrafts({});
-      toast.success("默认数据保留策略已保存");
+      toast.success(tr("默认数据保留策略已保存"));
       await queryClient.invalidateQueries({ queryKey: ["admin", "configuration"] });
     },
   });
@@ -345,8 +350,8 @@ export function RetentionDefaultPolicySection() {
       {configuration.error ? (
         <AsyncError
           error={configuration.error}
-          title="无法读取数据生命周期配置"
-          remediation="检查实例管理员权限和数据库连接。"
+          title={tr("无法读取数据生命周期配置")}
+          remediation={tr("检查实例管理员权限和数据库连接。")}
           onRetry={() => void configuration.refetch()}
         />
       ) : null}
@@ -369,9 +374,9 @@ export function RetentionDefaultPolicySection() {
         open={saveDialogOpen}
         onOpenChange={setSaveDialogOpen}
         onConfirmed={() => save.mutateAsync()}
-        title="确认修改数据生命周期"
-        description="该修改影响整个 Instance 的新数据。请重新验证 Instance Owner 身份。"
-        confirmLabel="验证并保存"
+        title={tr("确认修改数据生命周期")}
+        description={tr("该修改影响整个 Instance 的新数据。请重新验证 Instance Owner 身份。")}
+        confirmLabel={tr("验证并保存")}
       />
     </>
   );
@@ -395,9 +400,9 @@ function RetentionDefaultPolicyCard({
   return (
     <Card>
       <CardHeader className="border-b">
-        <CardTitle>Instance 默认策略</CardTitle>
+        <CardTitle>{tr("Instance 默认策略")}</CardTitle>
         <CardDescription>
-          Deployment 锁定的字段需修改环境变量；其余字段保存后只影响新数据。
+          {tr("Deployment 锁定的字段需修改环境变量；其余字段保存后只影响新数据。")}
         </CardDescription>
       </CardHeader>
       <CardContent className="pt-5">
@@ -433,7 +438,7 @@ function RetentionDefaultPolicyCard({
                     aria-invalid={values[key] < definition.min || values[key] > definition.max}
                     onChange={(event) => onChange(key, Number(event.target.value))}
                   />
-                  <span className="text-sm text-muted-foreground">天</span>
+                  <span className="text-sm text-muted-foreground">{tr("天")}</span>
                   <SourceBadge setting={setting} />
                 </div>
               </Field>
@@ -442,10 +447,10 @@ function RetentionDefaultPolicyCard({
         </FieldGroup>
         <div className="mt-6 flex items-center justify-between gap-4 border-t pt-4">
           <p className="text-xs text-muted-foreground">
-            缩短保留期不会自动删除历史数据，后续可在系统设置中预览并清理。
+            {tr("缩短保留期不会自动删除历史数据，后续可在系统设置中预览并清理。")}
           </p>
           <Button onClick={onSave} disabled={disabled}>
-            {saving ? "保存中…" : "保存默认策略"}
+            {saving ? tr("保存中…") : tr("保存默认策略")}
           </Button>
         </div>
       </CardContent>
@@ -456,7 +461,7 @@ function RetentionDefaultPolicyCard({
 function SourceBadge({ setting }: { setting?: AdminSetting }) {
   if (!setting) return null;
   const labels = {
-    default: "内置默认",
+    default: tr("内置默认"),
     instance: "Instance",
     project: "Project",
     deployment: "Deployment",
@@ -478,16 +483,16 @@ function ProjectPolicy({
   aggregateDays: number;
   sourceMapDays: number;
 }) {
-  if (!project) return <p className="text-sm text-muted-foreground">暂无可用 Project。</p>;
+  if (!project) return <p className="text-sm text-muted-foreground">{tr("暂无可用 Project。")}</p>;
   return (
     <div className="grid gap-3 sm:grid-cols-3">
       {[
-        ["原始事件", `${project.retentionDays} 天`, "Project override"],
-        ["聚合指标", `${aggregateDays} 天`, "继承 Instance"],
+        [tr("原始事件"), tr("{0} 天", project.retentionDays), "Project override"],
+        [tr("聚合指标"), tr("{0} 天", aggregateDays), tr("继承 Instance")],
         [
           "Source Map",
-          sourceMapDays === 0 ? "跟随 Release" : `${sourceMapDays} 天`,
-          "继承 Instance",
+          sourceMapDays === 0 ? tr("跟随 Release") : tr("{0} 天", sourceMapDays),
+          tr("继承 Instance"),
         ],
       ].map(([label, value, source]) => (
         <div key={label} className="card bg-base-200 p-4">
@@ -512,20 +517,20 @@ function MaintenanceJobs({
   return (
     <Card className="h-fit">
       <CardHeader className="border-b">
-        <CardTitle>后台维护任务</CardTitle>
-        <CardDescription>正在运行的任务每 3 秒刷新。</CardDescription>
+        <CardTitle>{tr("后台维护任务")}</CardTitle>
+        <CardDescription>{tr("正在运行的任务每 3 秒刷新。")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4 pt-5">
         {loading ? <AsyncLoading /> : null}
         {error ? (
           <AsyncError
             error={error}
-            title="无法读取维护任务"
-            remediation="确认 API 与 PostgreSQL 可用后重试。"
+            title={tr("无法读取维护任务")}
+            remediation={tr("确认 API 与 PostgreSQL 可用后重试。")}
           />
         ) : null}
         {!loading && jobs.length === 0 ? (
-          <p className="text-sm text-muted-foreground">尚无历史数据维护任务。</p>
+          <p className="text-sm text-muted-foreground">{tr("尚无历史数据维护任务。")}</p>
         ) : null}
         {jobs.map((job) => {
           const progress = job.totalSteps
@@ -537,17 +542,21 @@ function MaintenanceJobs({
                 <div>
                   <p className="text-sm font-medium">Project {job.projectId.slice(0, 8)}</p>
                   <p className="text-xs text-muted-foreground">
-                    原始 {job.rawDays} 天 · 聚合 {job.aggregateDays} 天
+                    {tr("原始 ")}
+                    {job.rawDays}
+                    {tr(" 天 · 聚合")} {job.aggregateDays}
+                    {tr(" 天")}
                   </p>
                 </div>
                 <Badge variant={job.status === "failed" ? "destructive" : "outline"}>
                   {job.status}
                 </Badge>
               </div>
-              <Progress value={progress} aria-label={`任务进度 ${progress}%`} />
+              <Progress value={progress} aria-label={tr("任务进度 {0}%", progress)} />
               <div className="flex justify-between text-xs text-muted-foreground">
                 <span>
-                  {job.completedSteps}/{job.totalSteps} 批
+                  {job.completedSteps}/{job.totalSteps}
+                  {tr(" 批")}
                 </span>
                 <span>{progress}%</span>
               </div>
@@ -579,10 +588,11 @@ function RetentionDialog({
     <Dialog open={Boolean(preview)} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>确认处理历史数据</DialogTitle>
+          <DialogTitle>{tr("确认处理历史数据")}</DialogTitle>
           <DialogDescription>
-            预览令牌在 {preview ? new Date(preview.expiresAt).toLocaleTimeString("zh-CN") : "—"}{" "}
-            前有效，只能使用一次。
+            {tr("预览令牌在 ")}
+            {preview ? new Date(preview.expiresAt).toLocaleTimeString(formatLocale) : "—"}{" "}
+            {tr("前有效，只能使用一次。")}
           </DialogDescription>
         </DialogHeader>
         {preview ? (
@@ -590,19 +600,20 @@ function RetentionDialog({
             <Alert variant={preview.cannotRestoreDeletedData ? "destructive" : "default"}>
               <TriangleAlertIcon />
               <AlertTitle>
-                {preview.cannotRestoreDeletedData ? "包含不可逆删除" : "只更新数据到期时间"}
+                {preview.cannotRestoreDeletedData ? tr("包含不可逆删除") : tr("只更新数据到期时间")}
               </AlertTitle>
               <AlertDescription>
-                影响 {preview.affectedRows.toLocaleString("zh-CN")} 行，其中预计删除{" "}
-                {preview.deleteRows.toLocaleString("zh-CN")} 行，共 {preview.steps.length}{" "}
-                个按月步骤。
+                {tr("影响 ")}
+                {preview.affectedRows.toLocaleString(formatLocale)}
+                {tr(" 行，其中预计删除")} {preview.deleteRows.toLocaleString(formatLocale)}
+                {tr(" 行，共")} {preview.steps.length} {tr("个按月步骤。")}
               </AlertDescription>
             </Alert>
             <ReauthenticationFields
               fields={verification.fields}
               invalid={error ? !retentionErrorMessage(error) : false}
               disabled={running}
-              description="请重新验证 Instance Owner 身份。"
+              description={tr("请重新验证 Instance Owner 身份。")}
             />
             {error ? (
               <p className="text-sm text-destructive" role="alert">
@@ -614,14 +625,14 @@ function RetentionDialog({
         ) : null}
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            取消
+            {tr("取消")}
           </Button>
           <Button
             variant="destructive"
             disabled={!verification.credentials || running}
             onClick={onConfirm}
           >
-            {running ? "正在创建…" : "确认并创建任务"}
+            {running ? tr("正在创建…") : tr("确认并创建任务")}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/dashboard";
 import type { ComponentType } from "react";
 import {
   ChartColumnIcon,
@@ -33,7 +34,7 @@ export type ModuleDefinition = {
   type: WidgetType;
   version: 1 | 2;
   name: string;
-  group: "指标" | "趋势" | "分布" | "列表";
+  group: "metric" | "trend" | "distribution" | "list";
   description: string;
   icon: LucideIcon;
   sizes: readonly WidgetSize[];
@@ -54,9 +55,9 @@ export const moduleRegistry: Record<WidgetType, ModuleDefinition> = {
   stat: {
     type: "stat",
     version: 1,
-    name: "指标卡",
-    group: "指标",
-    description: "PV、UV、稳定性、性能或事件总量",
+    name: tr("指标卡"),
+    group: "metric",
+    description: tr("PV、UV、稳定性、性能或事件总量"),
     icon: HashIcon,
     sizes: ["compact", "half"],
     views: ["number"],
@@ -69,9 +70,9 @@ export const moduleRegistry: Record<WidgetType, ModuleDefinition> = {
   timeseries: {
     type: "timeseries",
     version: 1,
-    name: "时间趋势",
-    group: "趋势",
-    description: "用 Area、Line 或 Bar 观察指标变化",
+    name: tr("时间趋势"),
+    group: "trend",
+    description: tr("用 Area、Line 或 Bar 观察指标变化"),
     icon: ChartNoAxesCombinedIcon,
     sizes: ["third", "half", "full"],
     views: ["area", "line", "bar", "stacked-area", "stacked-bar"],
@@ -80,7 +81,7 @@ export const moduleRegistry: Record<WidgetType, ModuleDefinition> = {
       createCatalogWidget(
         "timeseries",
         { metrics: ["traffic.pageViews"] },
-        { title: "PV 趋势", view: "line" },
+        { title: tr("PV 趋势"), view: "line" },
       ),
     adapt: adaptPlot,
     Render: PlotRenderer,
@@ -89,9 +90,9 @@ export const moduleRegistry: Record<WidgetType, ModuleDefinition> = {
   breakdown: {
     type: "breakdown",
     version: 1,
-    name: "维度分布",
-    group: "分布",
-    description: "国家、设备、浏览器或自定义属性，支持排行条、表格与圆环列表",
+    name: tr("维度分布"),
+    group: "distribution",
+    description: tr("国家、设备、浏览器或自定义属性，支持排行条、表格与圆环列表"),
     icon: ChartColumnIcon,
     sizes: ["third", "half", "full"],
     views: ["bar", "donut", "table"],
@@ -100,7 +101,7 @@ export const moduleRegistry: Record<WidgetType, ModuleDefinition> = {
       createCatalogWidget(
         "breakdown",
         { metrics: ["traffic.pageViews"], dimension: "country" },
-        { title: "PV 分布", view: "bar" },
+        { title: tr("PV 分布"), view: "bar" },
       ),
     adapt: adaptPlot,
     Render: PlotRenderer,
@@ -109,9 +110,9 @@ export const moduleRegistry: Record<WidgetType, ModuleDefinition> = {
   "top-issues": {
     type: "top-issues",
     version: 1,
-    name: "Top 问题",
-    group: "列表",
-    description: "查看影响用户最多的问题并进入详情",
+    name: tr("Top 问题"),
+    group: "list",
+    description: tr("查看影响用户最多的问题并进入详情"),
     icon: BugIcon,
     sizes: ["third", "half", "full"],
     views: ["table"],
@@ -124,9 +125,9 @@ export const moduleRegistry: Record<WidgetType, ModuleDefinition> = {
   "ranked-table": {
     type: "ranked-table",
     version: 2,
-    name: "排行表",
-    group: "列表",
-    description: "一个指标按分组排行，带变化和迷你趋势",
+    name: tr("排行表"),
+    group: "list",
+    description: tr("一个指标按分组排行，带变化和迷你趋势"),
     icon: ListOrderedIcon,
     sizes: ["third", "half", "full"],
     views: ["table"],
@@ -140,9 +141,9 @@ export const moduleRegistry: Record<WidgetType, ModuleDefinition> = {
   "metric-table": {
     type: "metric-table",
     version: 2,
-    name: "指标表",
-    group: "列表",
-    description: "多个指标按分组并排，可按任一列排序",
+    name: tr("指标表"),
+    group: "list",
+    description: tr("多个指标按分组并排，可按任一列排序"),
     icon: TableIcon,
     sizes: ["third", "half", "full"],
     views: ["table"],

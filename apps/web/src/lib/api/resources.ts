@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { z } from "zod";
 import { resolveSearchRange } from "@/lib/filters/timeRange";
 import { requestJSON } from "./client";
@@ -11,9 +12,9 @@ export type ResourceType = (typeof resourceTypes)[number];
 export const resourceTypeLabels: Record<ResourceType, string> = {
   script: "JS",
   stylesheet: "CSS",
-  image: "图片",
-  font: "字体",
-  other: "其他",
+  image: tr("图片"),
+  font: tr("字体"),
+  other: tr("其他"),
 };
 
 const stats = {
@@ -134,12 +135,12 @@ export const resourceSorts = [
 ] as const;
 export type ResourceSort = (typeof resourceSorts)[number];
 export const resourceSortLabels: Record<ResourceSort, string> = {
-  loads: "加载次数",
-  failures: "失败次数",
-  failureRate: "失败率",
-  p75Duration: "P75 耗时",
-  p95Duration: "P95 耗时",
-  avgTransferSize: "平均传输大小",
+  loads: tr("加载次数"),
+  failures: tr("失败次数"),
+  failureRate: tr("失败率"),
+  p75Duration: tr("P75 耗时"),
+  p95Duration: tr("P95 耗时"),
+  avgTransferSize: tr("平均传输大小"),
 };
 export type ResourceSampleKind = "recent" | "failed" | "slow";
 
@@ -359,9 +360,18 @@ export function resourceSamplingNote(project: {
   const effective = effectiveResourceSampleRate(project);
   const success =
     effective < configured
-      ? `当前成功加载的静态资源实际按 ${percent(effective)} 采样（配置为 ${percent(configured)}，受页面事件采样率 ${percent(project.eventSampleRate)} 限制）`
-      : `当前成功加载的静态资源按 ${percent(configured)} 采样`;
-  return `${success}，加载失败的资源按错误采样率 ${percent(project.errorSampleRate)} 上报。`;
+      ? tr(
+          "当前成功加载的静态资源实际按 {0} 采样（配置为 {1}，受页面事件采样率 {2} 限制）",
+          percent(effective),
+          percent(configured),
+          percent(project.eventSampleRate),
+        )
+      : tr("当前成功加载的静态资源按 {0} 采样", percent(configured));
+  return tr(
+    "{0}，加载失败的资源按错误采样率 {1} 上报。",
+    success,
+    percent(project.errorSampleRate),
+  );
 }
 
 export function resourceTypeLabel(type: string) {

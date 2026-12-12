@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/releases";
 import { Badge } from "@/components/ui/badge";
 
 export function ArtifactStatus({ status }: { status: "pending" | "ready" | "failed" }) {
@@ -5,7 +6,7 @@ export function ArtifactStatus({ status }: { status: "pending" | "ready" | "fail
     <Badge
       variant={status === "ready" ? "success" : status === "failed" ? "destructive" : "outline"}
     >
-      {status === "ready" ? "可用" : status === "failed" ? "失败" : "校验中"}
+      {status === "ready" ? tr("可用") : status === "failed" ? tr("失败") : tr("校验中")}
     </Badge>
   );
 }

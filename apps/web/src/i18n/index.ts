@@ -1,0 +1,73 @@
+export type Locale = "zh" | "en";
+
+const storageKey = "openrum-language";
+function valid(value: string | null): value is Locale {
+  return value === "zh" || value === "en";
+}
+
+export function resolveLocale(search: string, browser: string, storage: () => Storage): Locale {
+  const lang = new URLSearchParams(search).get("lang");
+  if (valid(lang)) return lang;
+  try {
+    const stored = storage().getItem(storageKey);
+    if (valid(stored)) return stored;
+  } catch {
+    // Private browsing may block storage.
+  }
+  return /^zh(?:-|$)/i.test(browser) ? "zh" : "en";
+}
+
+export function languageUrl(url: URL, next: Locale, storage: () => Storage) {
+  const target = new URL(url);
+  try {
+    storage().setItem(storageKey, next);
+  } catch {
+    // The URL also carries the choice when storage is unavailable.
+  }
+  target.searchParams.set("lang", next);
+  return target.href;
+}
+
+export const locale =
+  typeof window === "undefined"
+    ? "zh"
+    : resolveLocale(
+        window.location.search,
+        import.meta.env.MODE === "test" ? "zh" : navigator.language,
+        () => window.localStorage,
+      );
+export const formatLocale = locale === "zh" ? "zh-CN" : "en-US";
+if (typeof document !== "undefined") document.documentElement.lang = formatLocale;
+
+// Navigation, presets and Intl formatters are created at module scope. Resolve
+// their language before loading consumers, and start a fresh document on switch.
+type Messages = Record<string, string>;
+type Common = typeof import("./en/common").default;
+type Args<
+  K extends string,
+  Acc extends unknown[] = [],
+> = K extends `${string}{${Acc["length"]}}${string}` ? Args<K, [...Acc, unknown]> : Acc;
+
+const common = locale === "en" ? (await import("./en/common")).default : undefined;
+
+function createTranslator<T extends Messages>(english: Messages | undefined) {
+  function known(text: string) {
+    if (english && Object.hasOwn(english, text)) return english[text];
+    if (common && Object.hasOwn(common, text)) return common[text as keyof Common];
+    return text;
+  }
+  function translate<K extends keyof T & string>(key: K, ...values: Args<K>): string {
+    const text = known(key);
+    return values.length
+      ? text.replace(/\{(\d+)\}/g, (_, index: string) => String(values[Number(index)]))
+      : text;
+  }
+  return Object.assign(translate, { known });
+}
+
+export const tr = createTranslator<Common>(undefined);
+
+// Route-specific dictionaries follow the existing lazy route boundaries.
+export async function translator<T extends Messages>(load: () => Promise<{ default: T }>) {
+  return createTranslator<Common & T>(locale === "en" ? (await load()).default : undefined);
+}

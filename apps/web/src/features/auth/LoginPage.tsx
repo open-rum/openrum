@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearch } from "@tanstack/react-router";
@@ -92,15 +93,15 @@ export function LoginPage({ returnTo, expired, reset, externalError, invitation 
     <AuthFrame>
       {invitation?.heading ?? (
         <div className="auth-heading">
-          <h1>欢迎使用 OpenRUM</h1>
-          <p>登录监控控制台</p>
+          <h1>{tr("欢迎使用 OpenRUM")}</h1>
+          <p>{tr("登录监控控制台")}</p>
         </div>
       )}
 
       {reset ? (
         <Alert variant="success" className="mb-5" role="status">
           <CheckCircle2Icon aria-hidden="true" />
-          <AlertDescription>密码已重置，请使用新密码登录。</AlertDescription>
+          <AlertDescription>{tr("密码已重置，请使用新密码登录。")}</AlertDescription>
         </Alert>
       ) : null}
       {expired ? (
@@ -108,7 +109,9 @@ export function LoginPage({ returnTo, expired, reset, externalError, invitation 
         // rather than the near-invisible default card.
         <Alert variant="warning" className="mb-5" role="status">
           <ClockAlertIcon aria-hidden="true" />
-          <AlertDescription>登录已过期，请重新登录。完成后会返回刚才的页面。</AlertDescription>
+          <AlertDescription>
+            {tr("登录已过期，请重新登录。完成后会返回刚才的页面。")}
+          </AlertDescription>
         </Alert>
       ) : null}
       {externalError ? (
@@ -120,10 +123,10 @@ export function LoginPage({ returnTo, expired, reset, externalError, invitation 
           {externalError === "cancelled" ? null : <CircleAlertIcon aria-hidden="true" />}
           <AlertDescription>
             {externalError === "cancelled"
-              ? "已取消外部授权，您可以选择其他登录方式。"
+              ? tr("已取消外部授权，您可以选择其他登录方式。")
               : externalError === "expired"
-                ? "外部登录已过期，请重新开始。"
-                : "外部登录未完成。请重试，或先用已绑定的方式登录后到 Account 连接身份。"}
+                ? tr("外部登录已过期，请重新开始。")
+                : tr("外部登录未完成。请重试，或先用已绑定的方式登录后到 Account 连接身份。")}
           </AlertDescription>
         </Alert>
       ) : null}
@@ -142,7 +145,7 @@ export function LoginPage({ returnTo, expired, reset, externalError, invitation 
       {selectedDirectory ? (
         <form
           key={`ldap:${selectedDirectory.id}`}
-          aria-label={`${selectedDirectory.label}表单`}
+          aria-label={tr("{0}表单", selectedDirectory.label)}
           aria-busy={directory.isPending}
           onSubmit={(event) => {
             event.preventDefault();
@@ -157,7 +160,7 @@ export function LoginPage({ returnTo, expired, reset, externalError, invitation 
           <FieldGroup>
             <AuthField
               name="username"
-              label="目录用户名"
+              label={tr("目录用户名")}
               autoComplete="username"
               required
               aria-invalid={invalidDirectoryCredentials || undefined}
@@ -165,7 +168,7 @@ export function LoginPage({ returnTo, expired, reset, externalError, invitation 
             />
             <AuthField
               name="password"
-              label="目录密码"
+              label={tr("目录密码")}
               type="password"
               autoComplete="current-password"
               required
@@ -178,14 +181,14 @@ export function LoginPage({ returnTo, expired, reset, externalError, invitation 
               </Alert>
             ) : null}
             <Button type="submit" size="lg" className="mt-1 h-11 w-full" disabled={signInPending}>
-              {directory.isPending ? "正在登录…" : "登录"}
+              {directory.isPending ? tr("正在登录…") : tr("登录")}
             </Button>
           </FieldGroup>
         </form>
       ) : (
         <form
           key="email"
-          aria-label="登录 OpenRUM"
+          aria-label={tr("登录 OpenRUM")}
           aria-busy={authenticate.isPending}
           onSubmit={(event) => {
             event.preventDefault();
@@ -199,7 +202,7 @@ export function LoginPage({ returnTo, expired, reset, externalError, invitation 
           <FieldGroup>
             <AuthField
               name="email"
-              label="邮箱"
+              label={tr("邮箱")}
               type="email"
               placeholder="you@company.com"
               required
@@ -212,9 +215,9 @@ export function LoginPage({ returnTo, expired, reset, externalError, invitation 
             <div className="relative">
               <AuthField
                 name="password"
-                label="密码"
+                label={tr("密码")}
                 type="password"
-                placeholder="输入密码"
+                placeholder={tr("输入密码")}
                 required
                 autoComplete="current-password"
                 aria-invalid={invalidCredentials || undefined}
@@ -224,7 +227,7 @@ export function LoginPage({ returnTo, expired, reset, externalError, invitation 
                 className="absolute end-0 top-0 text-xs text-base-content/70 underline underline-offset-2 hover:text-base-content"
                 href="/forgot-password"
               >
-                忘记密码？
+                {tr("忘记密码？")}
               </a>
             </div>
 
@@ -236,7 +239,7 @@ export function LoginPage({ returnTo, expired, reset, externalError, invitation 
                     <>
                       {" "}
                       {resend.isSuccess ? (
-                        <span role="status">验证邮件已重新发送，请查收。</span>
+                        <span role="status">{tr("验证邮件已重新发送，请查收。")}</span>
                       ) : (
                         <button
                           type="button"
@@ -244,7 +247,7 @@ export function LoginPage({ returnTo, expired, reset, externalError, invitation 
                           disabled={resend.isPending}
                           onClick={() => resend.mutate(authenticate.variables?.email ?? "")}
                         >
-                          重新发送验证邮件
+                          {tr("重新发送验证邮件")}
                         </button>
                       )}
                     </>
@@ -254,15 +257,15 @@ export function LoginPage({ returnTo, expired, reset, externalError, invitation 
             ) : null}
 
             <Button type="submit" size="lg" className="mt-1 h-11 w-full" disabled={signInPending}>
-              {authenticate.isPending ? "正在登录…" : "登录"}
+              {authenticate.isPending ? tr("正在登录…") : tr("登录")}
             </Button>
           </FieldGroup>
         </form>
       )}
       {oauthMethods.length ? (
-        <section className="mt-5 space-y-2" aria-label="其他登录方式">
+        <section className="mt-5 space-y-2" aria-label={tr("其他登录方式")}>
           <div className="divider my-2 text-xs text-base-content/70" aria-hidden="true">
-            其他登录方式
+            {tr("其他登录方式")}
           </div>
           {oauthMethods.map((method) => (
             <Button
@@ -274,12 +277,12 @@ export function LoginPage({ returnTo, expired, reset, externalError, invitation 
               onClick={() => oauth.mutate(method.id)}
             >
               <ProviderIcon kind={method.kind} />
-              使用 {method.label} 登录
+              {tr("使用 {0} 登录", method.label)}
             </Button>
           ))}
           {oauth.error ? (
             <p className="text-sm text-error" role="alert">
-              无法开始外部登录，请稍后重试。
+              {tr("无法开始外部登录，请稍后重试。")}
             </p>
           ) : null}
         </section>
@@ -287,9 +290,9 @@ export function LoginPage({ returnTo, expired, reset, externalError, invitation 
       {invitation?.registrationPrompt ??
         (registration.data?.open ? (
           <p className="mt-6 text-center text-sm text-muted-foreground">
-            还没有账号？{" "}
+            {tr("还没有账号？")}{" "}
             <a className="text-foreground underline underline-offset-2" href="/register">
-              注册
+              {tr("注册")}
             </a>
           </p>
         ) : null)}
@@ -299,9 +302,10 @@ export function LoginPage({ returnTo, expired, reset, externalError, invitation 
 
 function loginErrorMessage(error: Error, directory = false) {
   if (error instanceof HTTPError && error.status === 401)
-    return directory ? "目录用户名或密码不正确。" : "邮箱或密码不正确。";
-  if (error instanceof HTTPError && error.status === 429) return "尝试次数过多，请 15 分钟后再试。";
+    return directory ? tr("目录用户名或密码不正确。") : tr("邮箱或密码不正确。");
+  if (error instanceof HTTPError && error.status === 429)
+    return tr("尝试次数过多，请 15 分钟后再试。");
   if (error instanceof HTTPError && error.code === "EMAIL_NOT_VERIFIED")
-    return "邮箱还没有验证。请打开注册时收到的邮件里的链接。";
+    return tr("邮箱还没有验证。请打开注册时收到的邮件里的链接。");
   return error.message;
 }

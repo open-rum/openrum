@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { useCallback } from "react";
 import type { SearchQueryField, SearchQueryOption } from "@/components/filters/SearchQueryInput";
 import { getSearchValues, type SearchDataset } from "@/lib/api/search";
@@ -48,7 +49,7 @@ export function useSearchSuggest({
         value: item.value,
         label: label(field, item.value),
         count: item.count,
-        countLabel: "次",
+        countLabel: tr("次"),
       }));
     },
     // label is a formatting function; a new identity each render must not refetch.

@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/analytics";
+import { formatLocale } from "@/i18n";
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import { UsersRoundIcon } from "lucide-react";
@@ -28,8 +30,8 @@ export function RetentionPage() {
     return (
       <EmptyState
         icon={UsersRoundIcon}
-        title="尚未接入项目"
-        description="接入行为事件后即可查看周留存。"
+        title={tr("尚未接入项目")}
+        description={tr("接入行为事件后即可查看周留存。")}
       />
     );
   return <ProjectRetention project={project} />;
@@ -55,8 +57,8 @@ function ProjectRetention({ project }: { project: Project }) {
   return (
     <ConsolePage width="fluid">
       <ConsolePageHeader
-        title="周留存"
-        description="按用户首次出现在所选范围的自然周分组，观察后续每周是否再次活跃。"
+        title={tr("周留存")}
+        description={tr("按用户首次出现在所选范围的自然周分组，观察后续每周是否再次活跃。")}
       />
       <ConsolePageTabs>
         <AnalysisTabs projectId={project.id} active="retention" />
@@ -64,8 +66,9 @@ function ProjectRetention({ project }: { project: Project }) {
       <ConsoleFilterBar
         primary={
           <span className="behavior-toolbar__note">
-            展示 {input.weeks} 个自然周 · 首次出现基于全局范围 · 自然周按 UTC 周一划分 ·
-            不进行跨设备合并
+            {tr("展示 ")}
+            {input.weeks}
+            {tr(" 个自然周 · 首次出现基于全局范围 · 自然周按 UTC 周一划分 · 不进行跨设备合并")}
           </span>
         }
       />
@@ -75,7 +78,7 @@ function ProjectRetention({ project }: { project: Project }) {
           role="status"
         >
           <span>
-            当前范围不足 28 天，可能无法观察后续周留存。扩大范围不会改变所选环境与截止时间。
+            {tr("当前范围不足 28 天，可能无法观察后续周留存。扩大范围不会改变所选环境与截止时间。")}
           </span>
           <Button
             variant="outline"
@@ -87,7 +90,7 @@ function ProjectRetention({ project }: { project: Project }) {
               })
             }
           >
-            查看截至所选时间的 28 天
+            {tr("查看截至所选时间的 28 天")}
           </Button>
         </div>
       ) : null}
@@ -95,8 +98,8 @@ function ProjectRetention({ project }: { project: Project }) {
       {query.error ? (
         <AsyncError
           error={query.error}
-          title="周留存加载失败"
-          remediation="请缩短留存范围后重试。"
+          title={tr("周留存加载失败")}
+          remediation={tr("请缩短留存范围后重试。")}
           onRetry={() => void query.refetch()}
         />
       ) : null}
@@ -111,8 +114,10 @@ function RetentionMatrix({ data }: { data: Awaited<ReturnType<typeof getRetentio
       <div className="behavior-panel">
         <EmptyState
           icon={UsersRoundIcon}
-          title="当前范围没有留存数据"
-          description="当前时间与环境下没有可用于分组的匿名用户行为，请调整范围或检查接入。后续留存还需要覆盖对应观察周。"
+          title={tr("当前范围没有留存数据")}
+          description={tr(
+            "当前时间与环境下没有可用于分组的匿名用户行为，请调整范围或检查接入。后续留存还需要覆盖对应观察周。",
+          )}
         />
       </div>
     );
@@ -120,17 +125,19 @@ function RetentionMatrix({ data }: { data: Awaited<ReturnType<typeof getRetentio
     <section className="behavior-panel retention-panel" aria-labelledby="retention-title">
       <div className="behavior-panel__header">
         <div>
-          <h2 id="retention-title">留存矩阵</h2>
-          <p>用户列为分组人数，W0 为起始比例；后续单元格显示回访比例。部分周并非最终结果。</p>
+          <h2 id="retention-title">{tr("留存矩阵")}</h2>
+          <p>
+            {tr("用户列为分组人数，W0 为起始比例；后续单元格显示回访比例。部分周并非最终结果。")}
+          </p>
         </div>
-        <span>近似统计</span>
+        <span>{tr("近似统计")}</span>
       </div>
       <div className="retention-table-wrap">
         <table className="retention-table">
           <thead>
             <tr>
-              <th>首次活跃周</th>
-              <th>用户</th>
+              <th>{tr("首次活跃周")}</th>
+              <th>{tr("用户")}</th>
               {Array.from({ length: data.weeks }, (_, index) => (
                 <th key={index}>W{index}</th>
               ))}
@@ -141,7 +148,7 @@ function RetentionMatrix({ data }: { data: Awaited<ReturnType<typeof getRetentio
               return (
                 <tr key={cohort.cohortWeek}>
                   <th>{formatWeek(cohort.cohortWeek)}</th>
-                  <td>{cohort.users.toLocaleString()}</td>
+                  <td>{cohort.users.toLocaleString(formatLocale)}</td>
                   {Array.from({ length: data.weeks }, (_, weekIndex) => {
                     const cell = retentionCell(data, cohort, weekIndex);
                     return (
@@ -174,8 +181,9 @@ function RetentionMatrix({ data }: { data: Awaited<ReturnType<typeof getRetentio
         </table>
       </div>
       <p className="retention-footnote">
-        口径：所选范围内第一次行为所在周为 cohort；后续自然周再次出现即记为留存。完整观察周未回访为
-        0%；待观察表示自然周未开始，范围外表示当前查询未覆盖，部分周仅展示已覆盖时段。浏览器清理标识会被视为新用户。
+        {tr(
+          "口径：所选范围内第一次行为所在周为 cohort；后续自然周再次出现即记为留存。完整观察周未回访为 0%；待观察表示自然周未开始，范围外表示当前查询未覆盖，部分周仅展示已覆盖时段。浏览器清理标识会被视为新用户。",
+        )}
       </p>
     </section>
   );
@@ -183,7 +191,7 @@ function RetentionMatrix({ data }: { data: Awaited<ReturnType<typeof getRetentio
 
 function RetentionSkeleton({ compact = false }: { compact?: boolean }) {
   return (
-    <div className={compact ? "grid gap-4" : "behavior-page"} aria-label="正在加载周留存">
+    <div className={compact ? "grid gap-4" : "behavior-page"} aria-label={tr("正在加载周留存")}>
       <Skeleton className="h-24" />
       <Skeleton className="h-14" />
       <Skeleton className="h-96" />
@@ -191,5 +199,10 @@ function RetentionSkeleton({ compact = false }: { compact?: boolean }) {
   );
 }
 function formatWeek(value: string) {
-  return `${new Intl.DateTimeFormat("zh-CN", { month: "2-digit", day: "2-digit" }).format(new Date(value))} 起`;
+  return tr(
+    "{0} 起",
+    new Intl.DateTimeFormat(formatLocale, { month: "2-digit", day: "2-digit" }).format(
+      new Date(value),
+    ),
+  );
 }

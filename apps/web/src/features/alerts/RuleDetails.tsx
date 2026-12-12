@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/alerts";
+import { formatLocale } from "@/i18n";
 import type { ReactNode } from "react";
 import { CopyIcon, PauseIcon, PencilIcon, PlayIcon, Trash2Icon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -62,14 +64,15 @@ export function RuleDetails({
         <DrawerHeader className="pr-14">
           <DrawerTitle className="break-words">{rule.name}</DrawerTitle>
           <DrawerDescription>
-            规则详情 · {environmentLabel(rule.environment) || "全部环境"}
+            {tr("规则详情 · ")}
+            {environmentLabel(rule.environment) || tr("全部环境")}
           </DrawerDescription>
         </DrawerHeader>
         <Button
           variant="ghost"
           size="icon-sm"
           className="absolute top-4 right-4"
-          aria-label="关闭规则详情"
+          aria-label={tr("关闭规则详情")}
           onClick={close}
         >
           <XIcon />
@@ -80,51 +83,56 @@ export function RuleDetails({
               <div className="flex flex-wrap items-center gap-3">
                 <StatusBadge
                   tone={rule.enabled ? status.tone : "muted"}
-                  label={rule.enabled ? status.label : "已停用"}
+                  label={rule.enabled ? status.label : tr("已停用")}
                 />
                 <span className="text-sm text-base-content/70">
                   {rule.lastEvaluatedAt
-                    ? `最近评估：${new Date(rule.lastEvaluatedAt).toLocaleString("zh-CN")}`
-                    : "等待首次评估"}
+                    ? tr(
+                        "最近评估：{0}",
+                        new Date(rule.lastEvaluatedAt).toLocaleString(formatLocale),
+                      )
+                    : tr("等待首次评估")}
                 </span>
               </div>
               <h2 className="text-lg font-semibold">{conditionText(rule)}</h2>
               <div>
-                <h3 className="text-sm font-medium">最近 24 次评估</h3>
+                <h3 className="text-sm font-medium">{tr("最近 24 次评估")}</h3>
                 <EvaluationBars statuses={rule.recentStatuses} />
               </div>
               <dl className="grid gap-4 text-sm sm:grid-cols-2">
                 <div>
-                  <dt className="text-base-content/70">通知去向</dt>
+                  <dt className="text-base-content/70">{tr("通知去向")}</dt>
                   <dd className={`mt-1 ${targets.warning ? "text-warning" : ""}`}>
                     {targets.label}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-base-content/70">重复通知间隔</dt>
+                  <dt className="text-base-content/70">{tr("重复通知间隔")}</dt>
                   <dd className="mt-1">{formatDuration(rule.cooldownMinutes)}</dd>
                 </div>
               </dl>
               <p className="text-xs text-base-content/70">
-                每分钟检查最近完成的固定统计窗口；此处是最近一次评估结果，不代表故障恢复状态。
+                {tr(
+                  "每分钟检查最近完成的固定统计窗口；此处是最近一次评估结果，不代表故障恢复状态。",
+                )}
               </p>
             </div>
           </div>
           <section className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-semibold">最近触发</h2>
+              <h2 className="font-semibold">{tr("最近触发")}</h2>
               <Button variant="ghost" size="sm" onClick={onHistory}>
-                查看该规则的记录
+                {tr("查看该规则的记录")}
               </Button>
             </div>
             <DeliveryLog notifications={history.slice(0, 5)} rules={[rule]} compact />
             <p className="text-xs text-base-content/70">
-              从项目最近 100 条触发记录中选取，最多展示 5 条。
+              {tr("从项目最近 100 条触发记录中选取，最多展示 5 条。")}
             </p>
           </section>
           {toggleFailed ? (
             <div className="alert alert-soft alert-error" role="alert">
-              规则状态更新失败，请重试。
+              {tr("规则状态更新失败，请重试。")}
             </div>
           ) : null}
         </div>
@@ -134,7 +142,7 @@ export function RuleDetails({
             variant="outline"
             onClick={close}
           >
-            关闭
+            {tr("关闭")}
           </Button>
           {canManage ? (
             <>
@@ -149,7 +157,7 @@ export function RuleDetails({
                 ) : (
                   <PlayIcon data-icon="inline-start" />
                 )}
-                {rule.enabled ? "停用" : "启用"}
+                {rule.enabled ? tr("停用") : tr("启用")}
               </Button>
               <Button
                 className="col-span-2"
@@ -158,15 +166,15 @@ export function RuleDetails({
                 onClick={onDuplicate}
               >
                 <CopyIcon data-icon="inline-start" />
-                复制
+                {tr("复制")}
               </Button>
               <Button className="col-span-2" variant="destructive" onClick={onDelete}>
                 <Trash2Icon data-icon="inline-start" />
-                删除
+                {tr("删除")}
               </Button>
               <Button className="col-span-4" disabled={!canEdit} onClick={onEdit}>
                 <PencilIcon data-icon="inline-start" />
-                编辑规则
+                {tr("编辑规则")}
               </Button>
             </>
           ) : null}

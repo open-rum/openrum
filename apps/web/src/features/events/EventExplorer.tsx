@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/events";
 import { useState } from "react";
 import { ListTreeIcon, TriangleAlertIcon } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -95,8 +96,8 @@ function EventContextBar({
 }) {
   const selected = Boolean(filters.eventKind || filters.eventName);
   const age = freshness.latestReceivedAt
-    ? `数据更新于 ${formatRelative(freshness.ageSeconds)}`
-    : "暂无新鲜度信息";
+    ? tr("数据更新于 {0}", formatRelative(freshness.ageSeconds))
+    : tr("暂无新鲜度信息");
   const stale = freshness.stale && !isFetching;
   return (
     <>
@@ -104,7 +105,7 @@ function EventContextBar({
         <div className="event-context__selection">
           {selected ? (
             <>
-              <span>正在查看</span>
+              <span>{tr("正在查看")}</span>
               <strong>
                 {filters.eventName
                   ? eventLabel(filters.eventKind ?? "custom", filters.eventName)
@@ -117,22 +118,25 @@ function EventContextBar({
                 <Badge variant="outline">{kindLabel(filters.eventKind)}</Badge>
               ) : null}
               <Button variant="ghost" size="sm" onClick={onClear}>
-                清除选择
+                {tr("清除选择")}
               </Button>
             </>
           ) : (
-            <span>全部事件</span>
+            <span>{tr("全部事件")}</span>
           )}
         </div>
         <div className="event-freshness">
-          <span>{isFetching ? "正在更新…" : age}</span>
-          <small>统计为近似去重</small>
+          <span>{isFetching ? tr("正在更新…") : age}</span>
+          <small>{tr("统计为近似去重")}</small>
         </div>
       </div>
       {stale ? (
         <Alert variant="warning" role="status">
           <TriangleAlertIcon aria-hidden="true" />
-          <AlertDescription>{age}，可能不是最新。</AlertDescription>
+          <AlertDescription>
+            {age}
+            {tr("，可能不是最新。")}
+          </AlertDescription>
         </Alert>
       ) : null}
     </>
@@ -141,18 +145,22 @@ function EventContextBar({
 
 function NoEvents({ projectId }: { projectId: string }) {
   return (
-    <section className="behavior-panel" aria-label="没有事件">
+    <section className="behavior-panel" aria-label={tr("没有事件")}>
       <EmptyState
         icon={ListTreeIcon}
-        title="当前范围没有事件"
-        description="放宽时间范围或清除筛选后重试；如果项目还没有上报，先接入 SDK，或在本地生成一批测试数据。"
+        title={tr("当前范围没有事件")}
+        description={tr(
+          "放宽时间范围或清除筛选后重试；如果项目还没有上报，先接入 SDK，或在本地生成一批测试数据。",
+        )}
         action={
           <div className="event-empty-actions">
             <Button asChild variant="outline" size="sm">
-              <a href={`/projects/${encodeURIComponent(projectId)}/onboarding`}>接入 SDK</a>
+              <a href={`/projects/${encodeURIComponent(projectId)}/onboarding`}>{tr("接入 SDK")}</a>
             </Button>
             <Button asChild variant="ghost" size="sm">
-              <a href={`/projects/${encodeURIComponent(projectId)}/dev-data`}>生成测试数据</a>
+              <a href={`/projects/${encodeURIComponent(projectId)}/dev-data`}>
+                {tr("生成测试数据")}
+              </a>
             </Button>
           </div>
         }

@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/releases";
 import { useState, type DragEvent } from "react";
 import { FileUpIcon, FolderUpIcon, RefreshCwIcon, UploadCloudIcon, XIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -21,13 +22,13 @@ import { useArtifactUpload } from "./useArtifactUpload";
 const EXAMPLE_PATH = "assets/index-abc123.js.map";
 
 const statusLabels: Record<UploadStatus, string> = {
-  waiting: "等待中",
-  hashing: "计算校验和",
-  uploading: "上传中",
-  verifying: "服务端校验",
-  ready: "可用",
-  skipped: "已跳过（内容相同）",
-  failed: "失败",
+  waiting: tr("等待中"),
+  hashing: tr("计算校验和"),
+  uploading: tr("上传中"),
+  verifying: tr("服务端校验"),
+  ready: tr("可用"),
+  skipped: tr("已跳过（内容相同）"),
+  failed: tr("失败"),
 };
 
 export function ArtifactUploader({
@@ -79,30 +80,31 @@ export function ArtifactUploader({
   }
 
   return (
-    <section className="flex flex-col gap-4" aria-label="上传 Source Map">
+    <section className="flex flex-col gap-4" aria-label={tr("上传 Source Map")}>
       <Field>
-        <FieldLabel htmlFor="artifact-url-prefix">URL 路径前缀</FieldLabel>
+        <FieldLabel htmlFor="artifact-url-prefix">{tr("URL 路径前缀")}</FieldLabel>
         <Input
           id="artifact-url-prefix"
           value={prefix}
-          placeholder="例如 static/app/，站点根目录留空"
+          placeholder={tr("例如 static/app/，站点根目录留空")}
           disabled={upload.busy}
           onChange={(event) => setPrefix(event.target.value)}
         />
         <FieldDescription className="text-xs leading-5">
-          脚本 URL 中域名之后、构建目录之前的部分。匹配名 = 前缀 + 文件在构建目录中的相对路径，例如
-          脚本{" "}
+          {tr(
+            "脚本 URL 中域名之后、构建目录之前的部分。匹配名 = 前缀 + 文件在构建目录中的相对路径，例如 脚本",
+          )}{" "}
           <code className="rounded-selector bg-base-200 px-1.5 py-0.5 font-mono text-xs break-all text-base-content">
             https://cdn.example.com/{normalizedPrefix}assets/index-abc123.js
           </code>{" "}
-          对应{" "}
+          {tr("对应")}{" "}
           <code
             data-testid="artifact-name-example"
             className="rounded-selector bg-base-200 px-1.5 py-0.5 font-mono text-xs break-all text-base-content"
           >
             {artifactNameFor(EXAMPLE_PATH, prefix)}
           </code>
-          。
+          {tr("。")}
         </FieldDescription>
       </Field>
 
@@ -116,11 +118,13 @@ export function ArtifactUploader({
         <UploadCloudIcon className="size-6 shrink-0 text-base-content/70" aria-hidden="true" />
         <span className="grid min-w-0 flex-1 gap-1">
           <strong className="text-sm font-medium text-base-content">
-            拖放或选择构建目录 / .map 文件
+            {tr("拖放或选择构建目录 / .map 文件")}
           </strong>
           <small className="text-xs leading-5 text-base-content/70">
-            拖放 .map 文件或选择文件夹上传；选择文件夹时会保留子目录结构，只上传其中的 .map
-            文件，单个文件上限 {Math.floor((maxBytes ?? 64 * 1024 * 1024) / 1024 / 1024)} MiB。
+            {tr(
+              "拖放 .map 文件或选择文件夹上传；选择文件夹时会保留子目录结构，只上传其中的 .map 文件，单个文件上限 ",
+            )}
+            {Math.floor((maxBytes ?? 64 * 1024 * 1024) / 1024 / 1024)} MiB{tr("。")}
           </small>
           {disabledReason ? <small className="text-xs text-warning">{disabledReason}</small> : null}
         </span>
@@ -128,11 +132,11 @@ export function ArtifactUploader({
           <Button asChild variant="outline" size="sm" aria-disabled={disabled || undefined}>
             <label className={disabled ? "pointer-events-none opacity-50" : "cursor-pointer"}>
               <FolderUpIcon />
-              选择文件夹
+              {tr("选择文件夹")}
               <input
                 className="sr-only"
                 type="file"
-                aria-label="选择构建目录"
+                aria-label={tr("选择构建目录")}
                 disabled={disabled}
                 ref={(node) => node?.setAttribute("webkitdirectory", "")}
                 onChange={(event) => {
@@ -145,13 +149,13 @@ export function ArtifactUploader({
           <Button asChild variant="outline" size="sm" aria-disabled={disabled || undefined}>
             <label className={disabled ? "pointer-events-none opacity-50" : "cursor-pointer"}>
               <FileUpIcon />
-              选择文件
+              {tr("选择文件")}
               <input
                 className="sr-only"
                 type="file"
                 multiple
                 accept=".map,application/json"
-                aria-label="选择 Source Map 文件"
+                aria-label={tr("选择 Source Map 文件")}
                 disabled={disabled}
                 onChange={(event) => {
                   pick(event.currentTarget.files);
@@ -170,9 +174,9 @@ export function ArtifactUploader({
               {started ? (
                 <UploadSummary summary={upload.summary} />
               ) : (
-                `已选择 ${selection.files.length} 个 .map 文件`
+                tr("已选择 {0} 个 .map 文件", selection.files.length)
               )}
-              {selection.ignored ? `，忽略 ${selection.ignored} 个非 .map 文件` : ""}
+              {selection.ignored ? tr("，忽略 {0} 个非 .map 文件", selection.ignored) : ""}
             </p>
             <div className="flex items-center gap-2">
               {!started ? (
@@ -183,7 +187,9 @@ export function ArtifactUploader({
                   onClick={() => void upload.start(selection.files, prefix)}
                 >
                   <UploadCloudIcon />
-                  上传 {selection.files.length} 个文件
+                  {tr("上传 ")}
+                  {selection.files.length}
+                  {tr(" 个文件")}
                 </Button>
               ) : null}
               <Button
@@ -197,13 +203,13 @@ export function ArtifactUploader({
                 }}
               >
                 <XIcon />
-                {started ? "清空结果" : "取消"}
+                {started ? tr("清空结果") : tr("取消")}
               </Button>
             </div>
           </header>
           <ol
             className="max-h-90 divide-y divide-base-300 overflow-y-auto rounded-box border border-base-300 bg-base-100"
-            aria-label="上传队列"
+            aria-label={tr("上传队列")}
           >
             {started
               ? upload.items.map((item) => (
@@ -227,15 +233,18 @@ export function ArtifactUploader({
                         {formatBytes(file.file.size)}
                       </small>
                     </div>
-                    <Badge variant="secondary">待上传</Badge>
+                    <Badge variant="secondary">{tr("待上传")}</Badge>
                   </li>
                 ))}
           </ol>
           {started && !upload.busy && (upload.summary.ready || upload.summary.skipped) ? (
             <p className="text-xs leading-5 text-base-content/70">
-              {`已上传。近 ${remapWindowDays} 天内版本 ${release.version}${
-                release.dist ? `（dist ${release.dist}）` : " "
-              }未能还原的错误会自动重新还原。`}
+              {tr(
+                "已上传。近 {0} 天内版本 {1}{2}未能还原的错误会自动重新还原。",
+                remapWindowDays,
+                release.version,
+                release.dist ? `${tr("（")}dist ${release.dist}${tr("）")}` : " ",
+              )}
             </p>
           ) : null}
         </div>
@@ -247,8 +256,11 @@ export function ArtifactUploader({
 function UploadSummary({ summary }: { summary: ReturnType<typeof summarizeUploads> }) {
   return (
     <span role="status">
-      {summary.active ? `正在处理 ${summary.active} 个文件 · ` : "上传结束 · "}可用 {summary.ready}
-      ，跳过 {summary.skipped}，失败 {summary.failed}
+      {summary.active ? tr("正在处理 {0} 个文件 · ", summary.active) : tr("上传结束 · ")}
+      {tr("可用")} {summary.ready}
+      {tr("，跳过 ")}
+      {summary.skipped}
+      {tr("，失败")} {summary.failed}
     </span>
   );
 }
@@ -272,7 +284,7 @@ function UploadRow({
         <code className="font-mono text-xs break-all text-base-content">{item.artifactName}</code>
         <small className="text-xs text-base-content/70">{formatBytes(item.file.size)}</small>
         {item.status === "uploading" ? (
-          <Progress value={percent} aria-label={`${item.artifactName} 上传进度`} />
+          <Progress value={percent} aria-label={tr("{0} 上传进度", item.artifactName)} />
         ) : null}
         {item.error ? (
           <p className="text-xs leading-5 whitespace-normal text-error">{item.error.message}</p>
@@ -302,7 +314,7 @@ function UploadRow({
             onClick={onReplace}
           >
             <RefreshCwIcon />
-            替换
+            {tr("替换")}
           </Button>
         ) : null}
       </div>

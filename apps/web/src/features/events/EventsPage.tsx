@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/events";
 import { useMemo } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
@@ -32,8 +33,8 @@ export function EventsPage() {
       <ConsolePage width="fluid">
         <AsyncError
           error={error}
-          title="无法加载项目"
-          remediation="请确认项目链接和访问权限，或稍后重试。"
+          title={tr("无法加载项目")}
+          remediation={tr("请确认项目链接和访问权限，或稍后重试。")}
           onRetry={() => void retry()}
         />
       </ConsolePage>
@@ -42,8 +43,8 @@ export function EventsPage() {
     return (
       <EmptyState
         icon={ListTreeIcon}
-        title="尚未接入项目"
-        description="创建项目并上报行为事件后，即可浏览事件目录。"
+        title={tr("尚未接入项目")}
+        description={tr("创建项目并上报行为事件后，即可浏览事件目录。")}
       />
     );
   // Keyed so a project switch starts clean instead of dimming the previous project's figures.
@@ -72,8 +73,8 @@ function ProjectEvents({ project }: { project: Project }) {
   return (
     <ConsolePage width="fluid">
       <ConsolePageHeader
-        title="事件管理与探索"
-        description="检查事件目录、趋势、属性定义和脱敏原始样本，并沿会话时间线复现行为。"
+        title={tr("事件管理与探索")}
+        description={tr("检查事件目录、趋势、属性定义和脱敏原始样本，并沿会话时间线复现行为。")}
       />
       <ConsoleFilterBar
         primary={
@@ -100,7 +101,8 @@ function ProjectEvents({ project }: { project: Project }) {
                   size="sm"
                   onClick={() => update({ dimension: split.dimension })}
                 >
-                  改为{split.label}
+                  {tr("改为")}
+                  {split.label}
                 </Button>
               ) : undefined
             }
@@ -123,47 +125,49 @@ function ProjectEvents({ project }: { project: Project }) {
 function describeEventQueryError(error: Error, search?: string) {
   if (error instanceof RequestNotSentError) {
     return {
-      title: "事件请求未送达",
-      remediation: "浏览器没有把事件查询发送到 OpenRUM，筛选已保留。",
+      title: tr("事件请求未送达"),
+      remediation: tr("浏览器没有把事件查询发送到 OpenRUM，筛选已保留。"),
     };
   }
   if (error instanceof HTTPError) {
     switch (error.code) {
       case "QUERY_TOO_EXPENSIVE":
         return {
-          title: search ? "这个搜索的范围太大" : "事件查询超出处理限制",
+          title: search ? tr("这个搜索的范围太大") : tr("事件查询超出处理限制"),
           remediation: search
-            ? "请缩短时间范围或选择一个事件。只搜索国家、设备、浏览器或单个属性时，也可尝试按相同字段拆分。"
-            : "请缩短时间范围或改用内置维度拆分。",
+            ? tr(
+                "请缩短时间范围或选择一个事件。只搜索国家、设备、浏览器或单个属性时，也可尝试按相同字段拆分。",
+              )
+            : tr("请缩短时间范围或改用内置维度拆分。"),
         };
       case "INVALID_SEARCH":
         return {
-          title: "事件搜索条件无效",
-          remediation: "请修改搜索框中标出的条件后重新查询。",
+          title: tr("事件搜索条件无效"),
+          remediation: tr("请修改搜索框中标出的条件后重新查询。"),
         };
       case "VALIDATION_ERROR":
         return {
-          title: "事件筛选条件无效",
-          remediation: "请检查时间范围和其他筛选条件后重新查询。",
+          title: tr("事件筛选条件无效"),
+          remediation: tr("请检查时间范围和其他筛选条件后重新查询。"),
         };
       case "INVALID_API_RESPONSE":
-        return { title: "事件数据响应无法识别", remediation: "请重新加载事件数据。" };
+        return { title: tr("事件数据响应无法识别"), remediation: tr("请重新加载事件数据。") };
       case "QUERY_UNAVAILABLE":
-        return { title: "事件查询暂不可用", remediation: "请稍后重试。" };
+        return { title: tr("事件查询暂不可用"), remediation: tr("请稍后重试。") };
     }
     return {
-      title: "事件请求失败",
-      remediation: `服务端返回 HTTP ${error.status}。请重试。`,
+      title: tr("事件请求失败"),
+      remediation: tr("服务端返回 HTTP {0}。请重试。", error.status),
     };
   }
-  return { title: "事件页面出错", remediation: "事件查询没有发出，筛选已保留。" };
+  return { title: tr("事件页面出错"), remediation: tr("事件查询没有发出，筛选已保留。") };
 }
 
 function EventsSkeleton({ compact = false }: { compact?: boolean }) {
   return (
     <div
       className={compact ? "grid gap-4 lg:grid-cols-[20rem_1fr]" : "behavior-page"}
-      aria-label="正在加载事件探索"
+      aria-label={tr("正在加载事件探索")}
     >
       <Skeleton className="h-24" />
       <Skeleton className="h-96" />

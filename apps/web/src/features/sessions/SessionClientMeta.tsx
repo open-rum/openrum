@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/sessions";
 import SiAndroid from "@icons-pack/react-simple-icons/icons/SiAndroid";
 import SiApple from "@icons-pack/react-simple-icons/icons/SiApple";
 import SiArc from "@icons-pack/react-simple-icons/icons/SiArc";
@@ -36,7 +37,7 @@ export function SessionClientMeta({
   className?: string;
 }) {
   if (!country && !deviceType && !browser && !os) {
-    return <span className={cn("text-muted-foreground", className)}>未知设备</span>;
+    return <span className={cn("text-muted-foreground", className)}>{tr("未知设备")}</span>;
   }
 
   return (
@@ -44,27 +45,27 @@ export function SessionClientMeta({
       <span
         role="group"
         className={cn("inline-flex flex-wrap items-center gap-2.5", className)}
-        aria-label={[country, deviceType, browser, os].filter(Boolean).join("，")}
+        aria-label={[country, deviceType, browser, os].filter(Boolean).join(tr("，"))}
       >
         {country ? (
-          <MetaTooltip label={`国家或地区：${country.toUpperCase()}`}>
+          <MetaTooltip label={tr("国家或地区：{0}", country.toUpperCase())}>
             <span className="text-base leading-none" aria-hidden="true">
               {countryFlag(country)}
             </span>
           </MetaTooltip>
         ) : null}
         {deviceType ? (
-          <MetaTooltip label={`设备：${deviceLabel(deviceType)}`}>
+          <MetaTooltip label={tr("设备：{0}", deviceLabel(deviceType))}>
             <DeviceTypeIcon deviceType={deviceType} />
           </MetaTooltip>
         ) : null}
         {browser ? (
-          <MetaTooltip label={`浏览器：${browser}`}>
+          <MetaTooltip label={tr("浏览器：{0}", browser)}>
             <BrowserBrandIcon browser={browser} />
           </MetaTooltip>
         ) : null}
         {os ? (
-          <MetaTooltip label={`操作系统：${os}`}>
+          <MetaTooltip label={tr("操作系统：{0}", os)}>
             <OsBrandIcon os={os} />
           </MetaTooltip>
         ) : null}
@@ -145,9 +146,9 @@ function DeviconBrowserIcon({ name }: { name: "chrome" | "safari" }) {
 
 function deviceLabel(deviceType: string) {
   const normalized = deviceType.toLowerCase();
-  if (normalized === "desktop") return "桌面端";
-  if (normalized === "mobile" || normalized === "phone") return "移动端";
-  if (normalized === "tablet") return "平板";
+  if (normalized === "desktop") return tr("桌面端");
+  if (normalized === "mobile" || normalized === "phone") return tr("移动端");
+  if (normalized === "tablet") return tr("平板");
   return deviceType;
 }
 

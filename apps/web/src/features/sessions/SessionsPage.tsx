@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/sessions";
+import { formatLocale } from "@/i18n";
 import { analysisReturnHref } from "@/features/analytics/investigationLinks";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useParams } from "@tanstack/react-router";
@@ -86,8 +88,10 @@ export function SessionsPage() {
             <EmptyMedia variant="icon">
               <UsersIcon />
             </EmptyMedia>
-            <EmptyTitle>还没有可分析的会话</EmptyTitle>
-            <EmptyDescription>创建项目并接入浏览器 SDK 后，会话会自动汇聚在这里。</EmptyDescription>
+            <EmptyTitle>{tr("还没有可分析的会话")}</EmptyTitle>
+            <EmptyDescription>
+              {tr("创建项目并接入浏览器 SDK 后，会话会自动汇聚在这里。")}
+            </EmptyDescription>
           </EmptyHeader>
         </Empty>
       </ConsolePage>
@@ -156,16 +160,16 @@ function ProjectSessions({ project }: { project: Project }) {
   return (
     <ConsolePage width="fluid">
       <ConsolePageHeader
-        title="会话"
-        description="按会话还原用户的访问过程，包括行为、错误、API 请求与性能数据。"
+        title={tr("会话")}
+        description={tr("按会话还原用户的访问过程，包括行为、错误、API 请求与性能数据。")}
         breadcrumbs={
           analysisReturnHref(project.id, window.location.search)
             ? [
                 {
-                  label: "返回分析",
+                  label: tr("返回分析"),
                   href: analysisReturnHref(project.id, window.location.search)!,
                 },
-                { label: "会话" },
+                { label: tr("会话") },
               ]
             : undefined
         }
@@ -173,7 +177,7 @@ function ProjectSessions({ project }: { project: Project }) {
 
       <ConsoleFilterBar
         primary={
-          <div className="session-filter-bar" aria-label="会话筛选">
+          <div className="session-filter-bar" aria-label={tr("会话筛选")}>
             <SessionFilterComposer
               filters={effectiveFilters}
               facets={query.data?.facets}
@@ -185,15 +189,15 @@ function ProjectSessions({ project }: { project: Project }) {
               value={filters.sort}
               onValueChange={(value) => update({ sort: value as SessionFilters["sort"] })}
             >
-              <SelectTrigger aria-label="会话排序" className="session-sort-trigger">
+              <SelectTrigger aria-label={tr("会话排序")} className="session-sort-trigger">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 <SelectGroup>
-                  <SelectItem value="latest">最近活跃</SelectItem>
-                  <SelectItem value="duration">会话时长</SelectItem>
-                  <SelectItem value="events">事件数量</SelectItem>
-                  <SelectItem value="errors">错误数量</SelectItem>
+                  <SelectItem value="latest">{tr("最近活跃")}</SelectItem>
+                  <SelectItem value="duration">{tr("会话时长")}</SelectItem>
+                  <SelectItem value="events">{tr("事件数量")}</SelectItem>
+                  <SelectItem value="errors">{tr("错误数量")}</SelectItem>
                 </SelectGroup>
               </SelectContent>
             </Select>
@@ -216,7 +220,7 @@ function ProjectSessions({ project }: { project: Project }) {
                   })
                 }
               >
-                清除筛选
+                {tr("清除筛选")}
               </Button>
             ) : null}
           </div>
@@ -235,8 +239,8 @@ function ProjectSessions({ project }: { project: Project }) {
         {query.error ? (
           <AsyncError
             error={query.error}
-            title="无法加载会话"
-            remediation="筛选条件已保留；请缩短时间范围或检查 ClickHouse 查询服务。"
+            title={tr("无法加载会话")}
+            remediation={tr("筛选条件已保留；请缩短时间范围或检查 ClickHouse 查询服务。")}
             onRetry={() => void query.refetch()}
           />
         ) : null}
@@ -257,21 +261,23 @@ function ProjectSessions({ project }: { project: Project }) {
               <EmptyMedia variant="icon">
                 <ServerOffIcon />
               </EmptyMedia>
-              <EmptyTitle>没有匹配的会话</EmptyTitle>
-              <EmptyDescription>尝试扩大时间范围，或清除筛选条件后重新查看。</EmptyDescription>
+              <EmptyTitle>{tr("没有匹配的会话")}</EmptyTitle>
+              <EmptyDescription>
+                {tr("尝试扩大时间范围，或清除筛选条件后重新查看。")}
+              </EmptyDescription>
             </EmptyHeader>
             <EmptyContent>
               <div className="flex flex-wrap justify-center gap-2">
                 {hasSessionFilters(filters) ? (
                   <Button variant="outline" onClick={() => update({ q: undefined })}>
-                    清除筛选
+                    {tr("清除筛选")}
                   </Button>
                 ) : null}
                 <Button
                   variant="outline"
                   onClick={() => analysisContext?.update({ timePreset: "7d" })}
                 >
-                  查看过去 7 天
+                  {tr("查看过去 7 天")}
                 </Button>
               </div>
             </EmptyContent>
@@ -280,7 +286,10 @@ function ProjectSessions({ project }: { project: Project }) {
         {query.data?.sessions.length ? (
           <footer className="sessions-pagination">
             <span>
-              第 {filters.page} 页 · 本页 {query.data.sessions.length} 个会话
+              {tr("第 ")}
+              {filters.page}
+              {tr(" 页 · 本页")} {query.data.sessions.length}
+              {tr(" 个会话")}
             </span>
             <div className="flex gap-2">
               <Button
@@ -289,14 +298,14 @@ function ProjectSessions({ project }: { project: Project }) {
                 onClick={() => update({ page: filters.page - 1 })}
               >
                 <ChevronLeftIcon data-icon="inline-start" />
-                上一页
+                {tr("上一页")}
               </Button>
               <Button
                 variant="outline"
                 disabled={!query.data.hasMore}
                 onClick={() => update({ page: filters.page + 1 })}
               >
-                下一页
+                {tr("下一页")}
                 <ChevronRightIcon data-icon="inline-end" />
               </Button>
             </div>
@@ -331,15 +340,15 @@ function SessionOverview({
   return (
     <section
       className="stats stats-vertical sm:stats-horizontal w-full rounded-box border border-base-300 bg-base-100"
-      aria-label="本页会话摘要"
+      aria-label={tr("本页会话摘要")}
     >
       <div className="stat px-5 py-4">
         <div className="stat-title flex items-center gap-1.5 text-base-content/70">
           <UsersIcon className="size-4" aria-hidden="true" />
-          <span>本页会话</span>
+          <span>{tr("本页会话")}</span>
         </div>
         <div className="stat-value text-2xl tabular-nums">{data.sessions.length}</div>
-        <div className="stat-desc text-base-content/60">当前页统计</div>
+        <div className="stat-desc text-base-content/60">{tr("当前页统计")}</div>
       </div>
 
       <button
@@ -353,13 +362,13 @@ function SessionOverview({
       >
         <div className="stat-title flex items-center gap-1.5 text-base-content/70">
           <AlertTriangleIcon className="size-4" aria-hidden="true" />
-          <span>错误会话</span>
+          <span>{tr("错误会话")}</span>
         </div>
         <div className={cn("stat-value text-2xl tabular-nums", errorSessions > 0 && "text-error")}>
           {errorSessions}
         </div>
         <div className="stat-desc text-base-content/60">
-          {errorActive ? "已筛选 · 点击取消" : "点击筛选含错误会话"}
+          {errorActive ? tr("已筛选 · 点击取消") : tr("点击筛选含错误会话")}
         </div>
       </button>
 
@@ -374,7 +383,7 @@ function SessionOverview({
       >
         <div className="stat-title flex items-center gap-1.5 text-base-content/70">
           <ServerOffIcon className="size-4" aria-hidden="true" />
-          <span>API 失败会话</span>
+          <span>{tr("API 失败会话")}</span>
         </div>
         <div
           className={cn(
@@ -385,17 +394,17 @@ function SessionOverview({
           {apiFailureSessions}
         </div>
         <div className="stat-desc text-base-content/60">
-          {apiFailureActive ? "已筛选 · 点击取消" : "点击筛选 API 失败会话"}
+          {apiFailureActive ? tr("已筛选 · 点击取消") : tr("点击筛选 API 失败会话")}
         </div>
       </button>
 
       <div className="stat px-5 py-4">
         <div className="stat-title flex items-center gap-1.5 text-base-content/70">
           <Clock3Icon className="size-4" aria-hidden="true" />
-          <span>平均时长</span>
+          <span>{tr("平均时长")}</span>
         </div>
         <div className="stat-value text-2xl tabular-nums">{formatDuration(averageDuration)}</div>
-        <div className="stat-desc text-base-content/60">本页会话平均持续时间</div>
+        <div className="stat-desc text-base-content/60">{tr("本页会话平均持续时间")}</div>
       </div>
     </section>
   );
@@ -437,28 +446,28 @@ function SessionTable({
   return (
     <Card className="session-table-card">
       <CardHeader className="border-b">
-        <CardTitle>全部会话</CardTitle>
+        <CardTitle>{tr("全部会话")}</CardTitle>
         <CardDescription>
-          点击会话可查看完整时间线；按住 Cmd/Ctrl 点击在新标签页打开。
+          {tr("点击会话可查看完整时间线；按住 Cmd/Ctrl 点击在新标签页打开。")}
         </CardDescription>
       </CardHeader>
       <CardContent className="px-0">
         <Table className="session-table">
           <TableHeader>
             <TableRow>
-              <TableHead>访客 / 会话</TableHead>
-              {sortableHead("latest", "最近活跃")}
-              <TableHead>访问路径</TableHead>
+              <TableHead>{tr("访客 / 会话")}</TableHead>
+              {sortableHead("latest", tr("最近活跃"))}
+              <TableHead>{tr("访问路径")}</TableHead>
               <TableHead className="text-right">LCP</TableHead>
-              <TableHead>客户端</TableHead>
-              <TableHead>异常信号</TableHead>
-              {sortableHead("duration", "时长", "right")}
-              {sortableHead("events", "事件", "right")}
+              <TableHead>{tr("客户端")}</TableHead>
+              <TableHead>{tr("异常信号")}</TableHead>
+              {sortableHead("duration", tr("时长"), "right")}
+              {sortableHead("events", tr("事件"), "right")}
             </TableRow>
           </TableHeader>
           <TableBody>
             {sessions.map((session) => {
-              const identity = session.userId || session.visitorId || "未知";
+              const identity = session.userId || session.visitorId || tr("未知");
               const isUser = Boolean(session.userId);
               const lcpRating = performanceRating(session.lcp ?? null, "LCP");
               const singleRoute = !session.exitRoute || session.exitRoute === session.entryRoute;
@@ -478,25 +487,27 @@ function SessionTable({
                       <a
                         className="session-identity"
                         href={sessionDetailHrefFromList(projectId, session)}
-                        aria-label={`查看会话 ${shortID(session.sessionId)} 的详情`}
+                        aria-label={tr("查看会话 {0} 的详情", shortID(session.sessionId))}
                         onClick={(event) => event.stopPropagation()}
                         onAuxClick={(event) => event.stopPropagation()}
                       >
                         <strong title={identity}>
-                          {isUser ? "用户" : "访客"} {formatIdentity(identity)}
+                          {isUser ? tr("用户") : tr("访客")} {formatIdentity(identity)}
                         </strong>
-                        <span title={session.sessionId}>会话 {shortID(session.sessionId)}</span>
+                        <span title={session.sessionId}>
+                          {tr("会话")} {shortID(session.sessionId)}
+                        </span>
                       </a>
                       <button
                         type="button"
                         className="session-copy-id btn btn-ghost btn-xs btn-square"
-                        aria-label="复制会话 ID"
-                        title="复制会话 ID"
+                        aria-label={tr("复制会话 ID")}
+                        title={tr("复制会话 ID")}
                         onClick={(event) => {
                           event.stopPropagation();
                           void writeClipboardText(session.sessionId).then(
-                            () => toast.success("已复制会话 ID"),
-                            () => toast.error("复制失败，请手动复制"),
+                            () => toast.success(tr("已复制会话 ID")),
+                            () => toast.error(tr("复制失败，请手动复制")),
                           );
                         }}
                       >
@@ -515,14 +526,18 @@ function SessionTable({
                   </TableCell>
                   <TableCell>
                     <div className="session-route">
-                      <strong title={session.entryRoute || "未知入口"}>
-                        {session.entryRoute || "未知入口"}
+                      <strong title={session.entryRoute || tr("未知入口")}>
+                        {session.entryRoute || tr("未知入口")}
                       </strong>
                       {singleRoute ? (
-                        <span>{session.pageViews} 个页面</span>
+                        <span>
+                          {session.pageViews}
+                          {tr(" 个页面")}
+                        </span>
                       ) : (
                         <span title={session.exitRoute}>
-                          → {session.exitRoute} · {session.pageViews} 页
+                          → {session.exitRoute} · {session.pageViews}
+                          {tr(" 页")}
                         </span>
                       )}
                     </div>
@@ -589,7 +604,10 @@ function SessionLcpCell({
 
 function SessionsSkeleton({ compact = false }: { compact?: boolean }) {
   return (
-    <div className={compact ? "flex flex-col gap-2" : "sessions-page"} aria-label="正在加载会话">
+    <div
+      className={compact ? "flex flex-col gap-2" : "sessions-page"}
+      aria-label={tr("正在加载会话")}
+    >
       <Skeleton className="h-24" />
       <Skeleton className="h-12" />
       <Skeleton className="h-96" />
@@ -686,7 +704,7 @@ function shortID(value: string) {
 }
 
 function formatShortTime(value: string) {
-  return new Date(value).toLocaleString("zh-CN", {
+  return new Date(value).toLocaleString(formatLocale, {
     month: "2-digit",
     day: "2-digit",
     hour: "2-digit",

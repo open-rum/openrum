@@ -1,48 +1,49 @@
+import { tr } from "@/i18n/settings";
 import { getUsage, type UsageResponse } from "@/lib/api/usage";
 import type { Project } from "@/lib/api/projects";
 
 export const usageTypes = [
-  ["all", "全部事件"],
-  ["page_view", "页面访问"],
-  ["error", "错误"],
-  ["web_vital", "性能"],
+  ["all", tr("全部事件")],
+  ["page_view", tr("页面访问")],
+  ["error", tr("错误")],
+  ["web_vital", tr("性能")],
   ["api", "API"],
-  ["resource", "静态资源"],
-  ["custom", "自定义事件"],
-  ["log", "日志"],
+  ["resource", tr("静态资源")],
+  ["custom", tr("自定义事件")],
+  ["log", tr("日志")],
 ] as const;
 
 const eventTypeLabels: Record<string, string> = Object.fromEntries(usageTypes);
 
 export function usageEventTypeLabel(eventType: string): string {
-  if (!eventType) return "未知";
+  if (!eventType) return tr("未知");
   return eventTypeLabels[eventType] ?? eventType;
 }
 
 export const usageOutcomeMeta: Record<string, { label: string; badgeClass: string }> = {
-  accepted: { label: "已接收", badgeClass: "badge badge-soft badge-success badge-sm" },
-  sampled: { label: "采样丢弃", badgeClass: "badge badge-soft badge-info badge-sm" },
-  rejected: { label: "已拒绝", badgeClass: "badge badge-soft badge-warning badge-sm" },
-  failed: { label: "处理失败", badgeClass: "badge badge-soft badge-error badge-sm" },
+  accepted: { label: tr("已接收"), badgeClass: "badge badge-soft badge-success badge-sm" },
+  sampled: { label: tr("采样丢弃"), badgeClass: "badge badge-soft badge-info badge-sm" },
+  rejected: { label: tr("已拒绝"), badgeClass: "badge badge-soft badge-warning badge-sm" },
+  failed: { label: tr("处理失败"), badgeClass: "badge badge-soft badge-error badge-sm" },
 };
 
 export function usageOutcomeInfo(outcome: string) {
   return (
     usageOutcomeMeta[outcome] ?? {
-      label: outcome || "未知",
+      label: outcome || tr("未知"),
       badgeClass: "badge badge-soft badge-neutral badge-sm",
     }
   );
 }
 
 const reasonLabels: Record<string, string> = {
-  client_sample: "客户端采样",
-  invalid_event: "事件格式无效",
-  rate_limited: "触发限流",
-  queue_unavailable: "队列暂不可用",
-  normalize_failed: "规范化失败",
-  storage_failed: "写入存储失败",
-  other: "规则过滤 / 其他",
+  client_sample: tr("客户端采样"),
+  invalid_event: tr("事件格式无效"),
+  rate_limited: tr("触发限流"),
+  queue_unavailable: tr("队列暂不可用"),
+  normalize_failed: tr("规范化失败"),
+  storage_failed: tr("写入存储失败"),
+  other: tr("规则过滤 / 其他"),
 };
 
 export function usageReasonLabel(reason: string): string {

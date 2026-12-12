@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/events";
+import { formatLocale } from "@/i18n";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CopyIcon } from "lucide-react";
@@ -45,19 +47,19 @@ export function EventSamples({
     return (
       <AsyncError
         error={error}
-        title="样本加载失败"
-        remediation="请稍后重试，或缩短时间范围。"
+        title={tr("样本加载失败")}
+        remediation={tr("请稍后重试，或缩短时间范围。")}
         onRetry={onRetry}
       />
     );
   if (!samples.length)
     return (
       <EmptyState
-        title={page?.window ? "这段时间没有可查看的原始样本" : "所选范围内没有这个事件"}
+        title={page?.window ? tr("这段时间没有可查看的原始样本") : tr("所选范围内没有这个事件")}
         description={
           page?.window
-            ? "原始事件只保留一段时间，也可能被上方的属性筛选排除。"
-            : "换一个时间范围，或确认该事件仍在上报。"
+            ? tr("原始事件只保留一段时间，也可能被上方的属性筛选排除。")
+            : tr("换一个时间范围，或确认该事件仍在上报。")
         }
       />
     );
@@ -65,13 +67,13 @@ export function EventSamples({
     <section className="event-samples" aria-labelledby="event-samples-title">
       <div className="event-samples__list">
         <div className="event-samples__intro">
-          <h2 id="event-samples-title">原始样本</h2>
+          <h2 id="event-samples-title">{tr("原始样本")}</h2>
           <p>
-            {sampleWindowLabel(range, page?.window)}最近 {samples.length.toLocaleString()}{" "}
-            条，已脱敏。
+            {sampleWindowLabel(range, page?.window)}
+            {tr("最近")} {samples.length.toLocaleString(formatLocale)} {tr("条，已脱敏。")}
           </p>
         </div>
-        <ul className="event-samples__items" aria-label="样本列表">
+        <ul className="event-samples__items" aria-label={tr("样本列表")}>
           {samples.map((sample) => {
             const preview = attributePreview(sample.attributes, 2);
             return (
@@ -82,13 +84,13 @@ export function EventSamples({
                   onClick={() => setSelectedId(sample.eventId)}
                 >
                   <span className="event-samples__time">
-                    <strong title={new Date(sample.timestamp).toLocaleString("zh-CN")}>
+                    <strong title={new Date(sample.timestamp).toLocaleString(formatLocale)}>
                       {formatSampleAge(sample.timestamp)}
                     </strong>
-                    <small>{new Date(sample.timestamp).toLocaleString("zh-CN")}</small>
+                    <small>{new Date(sample.timestamp).toLocaleString(formatLocale)}</small>
                   </span>
                   <span className="event-samples__page">
-                    {sample.route || sample.pageUrl || "未知页面"}
+                    {sample.route || sample.pageUrl || tr("未知页面")}
                   </span>
                   {preview.shown.length ? (
                     <span className="event-chips">
@@ -126,9 +128,9 @@ function CopyButton({ value, label }: { value: string; label: string }) {
         click.stopPropagation();
         try {
           await writeClipboardText(value);
-          toast.success("已复制");
+          toast.success(tr("已复制"));
         } catch {
-          toast.error("复制失败，请手动选择文本");
+          toast.error(tr("复制失败，请手动选择文本"));
         }
       }}
       onKeyDown={(key) => key.stopPropagation()}
@@ -147,43 +149,43 @@ function SampleDetail({ projectId, sample }: { projectId: string; sample: Behavi
       getSessionTimeline(projectId, sample.sessionId, range.from, range.to, signal),
   });
   return (
-    <article className="event-samples__detail" aria-label="样本详情">
+    <article className="event-samples__detail" aria-label={tr("样本详情")}>
       <dl className="event-sample-facts">
         <div>
-          <dt>时间</dt>
-          <dd>{new Date(sample.timestamp).toLocaleString("zh-CN")}</dd>
+          <dt>{tr("时间")}</dt>
+          <dd>{new Date(sample.timestamp).toLocaleString(formatLocale)}</dd>
         </div>
         <div>
-          <dt>路由</dt>
+          <dt>{tr("路由")}</dt>
           <dd>{sample.route || "—"}</dd>
         </div>
         <div>
-          <dt>浏览器</dt>
+          <dt>{tr("浏览器")}</dt>
           <dd>{sample.browser || "—"}</dd>
         </div>
         <div>
-          <dt>设备</dt>
+          <dt>{tr("设备")}</dt>
           <dd>{sample.device || "—"}</dd>
         </div>
         <div>
-          <dt>国家</dt>
+          <dt>{tr("国家")}</dt>
           <dd>{sample.country || "—"}</dd>
         </div>
         <div>
-          <dt>访客</dt>
+          <dt>{tr("访客")}</dt>
           <dd>{sample.visitorId ? shortID(sample.visitorId) : "—"}</dd>
         </div>
         <div>
-          <dt>会话</dt>
+          <dt>{tr("会话")}</dt>
           <dd className="event-session">
             <code>{sample.sessionId}</code>
-            <CopyButton value={sample.sessionId} label="复制完整会话 ID" />
+            <CopyButton value={sample.sessionId} label={tr("复制完整会话 ID")} />
           </dd>
         </div>
       </dl>
       {Object.keys(sample.attributes).length ? (
         <section>
-          <h3>事件属性</h3>
+          <h3>{tr("事件属性")}</h3>
           <dl className="event-sample-attributes">
             {Object.entries(sample.attributes).map(([key, value]) => (
               <div key={key}>
@@ -197,22 +199,27 @@ function SampleDetail({ projectId, sample }: { projectId: string; sample: Behavi
       <section>
         <div className="event-sample-session-header">
           <div>
-            <h3>会话时间线预览</h3>
-            <p>当前查询窗口内已保留事件，按发生顺序排列；完整调查请打开会话详情。</p>
+            <h3>{tr("会话时间线预览")}</h3>
+            <p>{tr("当前查询窗口内已保留事件，按发生顺序排列；完整调查请打开会话详情。")}</p>
           </div>
-          {timeline.data ? <span>{timeline.data.events.length} 个事件</span> : null}
+          {timeline.data ? (
+            <span>
+              {timeline.data.events.length}
+              {tr(" 个事件")}
+            </span>
+          ) : null}
         </div>
         <Button asChild variant="outline" size="sm">
           <a href={sessionEventHref(projectId, sample.sessionId, sample.timestamp, sample.eventId)}>
-            打开完整会话详情
+            {tr("打开完整会话详情")}
           </a>
         </Button>
         {timeline.isLoading ? <Skeleton className="h-64" /> : null}
         {timeline.error ? (
           <AsyncError
             error={timeline.error}
-            title="完整会话暂不可用"
-            remediation="已保留事件随附的前序行为；可重新请求完整时间线。"
+            title={tr("完整会话暂不可用")}
+            remediation={tr("已保留事件随附的前序行为；可重新请求完整时间线。")}
             onRetry={() => void timeline.refetch()}
           />
         ) : null}

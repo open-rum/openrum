@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/events";
+import { formatLocale } from "@/i18n";
 import { useMemo, useState } from "react";
 import { ArrowDownIcon, ArrowUpIcon, Columns3Icon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -69,17 +71,21 @@ export function EventList({
     <section className="behavior-panel event-list" aria-labelledby="event-list-title">
       <div className="behavior-panel__header">
         <div>
-          <h2 id="event-list-title">事件列表</h2>
-          <p>{catalog.length} 个活跃事件，点击一行查看详情，点击表头排序</p>
+          <h2 id="event-list-title">{tr("事件列表")}</h2>
+          <p>
+            {catalog.length}
+            {tr(" 个活跃事件，点击一行查看详情，点击表头排序")}
+          </p>
         </div>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="sm">
-              <Columns3Icon data-icon="inline-start" />列
+              <Columns3Icon data-icon="inline-start" />
+              {tr("列")}
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
-            <DropdownMenuLabel>显示的列</DropdownMenuLabel>
+            <DropdownMenuLabel>{tr("显示的列")}</DropdownMenuLabel>
             {listColumns.map((column) => (
               <DropdownMenuCheckboxItem
                 key={column.id}
@@ -104,7 +110,7 @@ export function EventList({
               onSelect={(event) => event.preventDefault()}
               onCheckedChange={() => choose(defaultColumns)}
             >
-              恢复默认
+              {tr("恢复默认")}
             </DropdownMenuCheckboxItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -213,7 +219,7 @@ function Cell({
     case "events":
       return (
         <>
-          {entry.metric.events.toLocaleString()}
+          {entry.metric.events.toLocaleString(formatLocale)}
           <span className="event-bar" aria-hidden="true">
             <i style={{ width: `${Math.max(2, (entry.metric.events / peak) * 100)}%` }} />
           </span>
@@ -222,12 +228,12 @@ function Cell({
     case "share":
       return <>{formatPercent(entry.metric.events, total)}</>;
     case "users":
-      return <>{entry.metric.uniqueUsers.toLocaleString()}</>;
+      return <>{entry.metric.uniqueUsers.toLocaleString(formatLocale)}</>;
     case "sessions":
-      return <>{entry.metric.uniqueSessions.toLocaleString()}</>;
+      return <>{entry.metric.uniqueSessions.toLocaleString(formatLocale)}</>;
     case "perUser":
-      return <>{perUser(entry).toLocaleString("zh-CN", { maximumFractionDigits: 1 })}</>;
+      return <>{perUser(entry).toLocaleString(formatLocale, { maximumFractionDigits: 1 })}</>;
     case "estimated":
-      return <>{Math.round(entry.metric.estimated).toLocaleString()}</>;
+      return <>{Math.round(entry.metric.estimated).toLocaleString(formatLocale)}</>;
   }
 }

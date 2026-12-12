@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { InfoIcon } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -44,7 +45,7 @@ export function ChartInfo({ children }: { children: React.ReactNode }) {
     <TooltipProvider>
       <Tooltip>
         <TooltipTrigger asChild>
-          <button type="button" className="chart-info" aria-label="说明">
+          <button type="button" className="chart-info" aria-label={tr("说明")}>
             <InfoIcon aria-hidden="true" />
           </button>
         </TooltipTrigger>

@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/dashboard";
+import { formatLocale } from "@/i18n";
 import type { OverviewResponse } from "@/lib/api/client";
 import type { BehaviorAnalyticsResponse } from "@/lib/api/analytics";
 import type { OverviewFilters } from "@/lib/filters/schema";
@@ -100,7 +102,11 @@ export function adaptStat(widget: Widget, data: DashboardData): ScalarData {
       trend,
       value: eventValue(totals, metric),
       unit: "count",
-      detail: `${totals.events.toLocaleString()} 个采集样本${metric === "estimated" ? " · 采样估算" : totals.approximate ? " · 近似去重" : ""}`,
+      detail: tr(
+        "{0} 个采集样本{1}",
+        totals.events.toLocaleString(formatLocale),
+        metric === "estimated" ? tr(" · 采样估算") : totals.approximate ? tr(" · 近似去重") : "",
+      ),
     };
   }
   const { kpis, comparison } = data.result;
@@ -116,15 +122,27 @@ export function adaptStat(widget: Widget, data: DashboardData): ScalarData {
   let detail = "";
   let insufficient = false;
   if (metric === "pageViews")
-    detail = `${kpis.pageViews.samples.toLocaleString()} 个采集样本 · 采样估算`;
+    detail = tr("{0} 个采集样本 · 采样估算", kpis.pageViews.samples.toLocaleString(formatLocale));
   else if (metric === "uniqueUsers")
-    detail = `${kpis.uniqueUsers.samples.toLocaleString()} 个会话样本${kpis.uniqueUsers.approximate ? " · 近似去重" : ""}`;
+    detail = tr(
+      "{0} 个会话样本{1}",
+      kpis.uniqueUsers.samples.toLocaleString(formatLocale),
+      kpis.uniqueUsers.approximate ? tr(" · 近似去重") : "",
+    );
   else if (metric === "errorRate")
-    detail = `${formatMetric(kpis.errorRate.numerator, "count")} 错误 / ${formatMetric(kpis.errorRate.denominator, "count")} PV`;
+    detail = tr(
+      "{0} 错误 / {1} PV",
+      formatMetric(kpis.errorRate.numerator, "count"),
+      formatMetric(kpis.errorRate.denominator, "count"),
+    );
   else if (metric === "apiFailureRate")
-    detail = `${kpis.apiFailureRate.numeratorSamples.toLocaleString()} 失败 / ${kpis.apiFailureRate.denominatorSamples.toLocaleString()} 请求`;
+    detail = tr(
+      "{0} 失败 / {1} 请求",
+      kpis.apiFailureRate.numeratorSamples.toLocaleString(formatLocale),
+      kpis.apiFailureRate.denominatorSamples.toLocaleString(formatLocale),
+    );
   else if (metric === "lcp" || metric === "inp" || metric === "cls") {
-    detail = `${kpis[metric].samples.toLocaleString()} 个样本`;
+    detail = tr("{0} 个样本", kpis[metric].samples.toLocaleString(formatLocale));
     insufficient = !kpis[metric].sufficient;
   }
   return {
@@ -158,14 +176,21 @@ export function adaptPlot(widget: Widget, data: DashboardData): PlotData {
         .sort((a, b) => eventValue(b.metric, metric) - eventValue(a.metric, metric))
         .slice(0, widget.view === "table" ? 10 : undefined)
         .map((point) => ({
-          label: point.value || "未知",
+          label: point.value || tr("未知"),
           [metric]: eventValue(point.metric, metric),
         }));
       return {
         kind: "categories",
         rows,
         series,
-        note: `${widget.view === "donut" || widget.view === "bar" ? `已返回 ${rows.length} 个分组 · 查询上限 ${data.result.rowLimit} 组` : "Top 10"} · ${data.result.sampleCount.toLocaleString()} 个采集样本${data.result.totals.approximate ? " · 近似统计" : ""} · 用户与会话可能跨分组重复`,
+        note: tr(
+          "{0} · {1} 个采集样本{2} · 用户与会话可能跨分组重复",
+          widget.view === "donut" || widget.view === "bar"
+            ? tr("已返回 {0} 个分组 · 查询上限 {1} 组", rows.length, data.result.rowLimit)
+            : "Top 10",
+          data.result.sampleCount.toLocaleString(formatLocale),
+          data.result.totals.approximate ? tr(" · 近似统计") : "",
+        ),
         empty: rows.length === 0,
         distribution: {
           dimension: data.result.dimension,
@@ -190,7 +215,13 @@ export function adaptPlot(widget: Widget, data: DashboardData): PlotData {
         intervalSeconds(data.result.interval),
         [metric],
       ),
-      note: `${data.result.sampleCount.toLocaleString()} 个采集样本 · ${metric === "estimated" ? "事件次数按采样率估算" : "各时间桶独立去重，不能相加作为总数"}`,
+      note: tr(
+        "{0} 个采集样本 · {1}",
+        data.result.sampleCount.toLocaleString(formatLocale),
+        metric === "estimated"
+          ? tr("事件次数按采样率估算")
+          : tr("各时间桶独立去重，不能相加作为总数"),
+      ),
       empty: data.result.totals.events === 0,
     };
   }
@@ -234,10 +265,14 @@ export function adaptPlot(widget: Widget, data: DashboardData): PlotData {
       widget.data.metrics,
     ),
     note: vital
-      ? `${result.kpis[key].samples.toLocaleString()} 个样本 · ${result.kpis[key].sufficient ? "每个时间桶独立计算 P75" : "样本不足，谨慎解读 P75"}`
+      ? tr(
+          "{0} 个样本 · {1}",
+          result.kpis[key].samples.toLocaleString(formatLocale),
+          result.kpis[key].sufficient ? tr("每个时间桶独立计算 P75") : tr("样本不足，谨慎解读 P75"),
+        )
       : key === "errorRate" || key === "apiFailureRate"
-        ? "无流量的时间桶留空，不记为 0%"
-        : "PV 按采样率估算 · UV 近似去重，各时间桶不能相加作为总 UV",
+        ? tr("无流量的时间桶留空，不记为 0%")
+        : tr("PV 按采样率估算 · UV 近似去重，各时间桶不能相加作为总 UV"),
   };
 }
 
@@ -246,7 +281,7 @@ export function adaptTable(
   data: DashboardData,
   filters: OverviewFilters,
 ): AdaptedData {
-  if (data.source !== "catalog") throw new Error("表格需要指标目录数据");
+  if (data.source !== "catalog") throw new Error(tr("表格需要指标目录数据"));
   return widget.type === "metric-table"
     ? adaptMetricTable(data.result)
     : adaptRankedTable(data.result, filters);
@@ -257,7 +292,7 @@ export function adaptList(
   data: DashboardData,
   filters: OverviewFilters,
 ): AdaptedData {
-  if (data.source !== "overview") throw new Error("列表需要概览数据");
+  if (data.source !== "overview") throw new Error(tr("列表需要概览数据"));
   const effective = effectiveOverviewFilters(widget, filters);
   return { kind: "issues", issues: data.result.topIssues, filters: effective };
 }

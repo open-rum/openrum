@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { CircleAlertIcon, MailCheckIcon } from "lucide-react";
@@ -36,7 +37,7 @@ export function RegisterPage() {
     return (
       <AuthFrame>
         <p className="text-center text-sm text-muted-foreground" role="status">
-          正在读取注册设置…
+          {tr("正在读取注册设置…")}
         </p>
       </AuthFrame>
     );
@@ -45,12 +46,12 @@ export function RegisterPage() {
     return (
       <AuthFrame>
         <div className="auth-heading">
-          <h1>暂未开放注册</h1>
-          <p>这个实例只接受邀请。请向管理员要一个邀请链接，或直接登录。</p>
+          <h1>{tr("暂未开放注册")}</h1>
+          <p>{tr("这个实例只接受邀请。请向管理员要一个邀请链接，或直接登录。")}</p>
         </div>
         <p className="text-center text-sm">
           <a className="text-foreground underline underline-offset-2" href="/login">
-            去登录
+            {tr("去登录")}
           </a>
         </p>
       </AuthFrame>
@@ -63,8 +64,8 @@ export function RegisterPage() {
   return (
     <AuthFrame>
       <div className="auth-heading">
-        <h1>注册 OpenRUM</h1>
-        <p>创建账号后就可以建立自己的组织和项目。</p>
+        <h1>{tr("注册 OpenRUM")}</h1>
+        <p>{tr("创建账号后就可以建立自己的组织和项目。")}</p>
       </div>
       {providers.length ? <ProviderButtons providers={providers} /> : null}
       {providers.length && status.data.email ? (
@@ -73,7 +74,7 @@ export function RegisterPage() {
           aria-hidden="true"
         >
           <span className="h-px flex-1 bg-border" />
-          或使用邮箱
+          {tr("或使用邮箱")}
           <span className="h-px flex-1 bg-border" />
         </div>
       ) : null}
@@ -81,18 +82,19 @@ export function RegisterPage() {
         <EmailForm onSent={setSentTo} />
       ) : (
         <p className="text-center text-sm text-muted-foreground">
-          邮箱注册需要管理员先配置邮件服务。{providers.length ? "现在可以用上面的方式注册。" : ""}
+          {tr("邮箱注册需要管理员先配置邮件服务。")}
+          {providers.length ? tr("现在可以用上面的方式注册。") : ""}
         </p>
       )}
       {hasDirectory ? (
         <p className="mt-4 text-center text-sm text-muted-foreground">
-          使用公司目录账号的人，直接登录即可，不需要注册。
+          {tr("使用公司目录账号的人，直接登录即可，不需要注册。")}
         </p>
       ) : null}
       <p className="mt-6 text-center text-sm text-muted-foreground">
-        已有账号？{" "}
+        {tr("已有账号？")}{" "}
         <a className="text-foreground underline underline-offset-2" href="/login">
-          登录
+          {tr("登录")}
         </a>
       </p>
     </AuthFrame>
@@ -105,7 +107,7 @@ function ProviderButtons({ providers }: { providers: AuthMethod[] }) {
     onSuccess: ({ authorizationUrl }) => window.location.assign(authorizationUrl),
   });
   return (
-    <section className="mb-6 space-y-2" aria-label="使用其他账号注册">
+    <section className="mb-6 space-y-2" aria-label={tr("使用其他账号注册")}>
       {providers.map((method) => (
         <Button
           key={method.id}
@@ -116,12 +118,12 @@ function ProviderButtons({ providers }: { providers: AuthMethod[] }) {
           onClick={() => oauth.mutate(method.id)}
         >
           <ProviderIcon kind={method.kind} />
-          使用 {method.label} 注册
+          {tr("使用 {0} 注册", method.label)}
         </Button>
       ))}
       {oauth.error ? (
         <p className="text-sm text-destructive" role="alert">
-          无法开始外部注册，请稍后重试。
+          {tr("无法开始外部注册，请稍后重试。")}
         </p>
       ) : null}
     </section>
@@ -136,7 +138,7 @@ function EmailForm({ onSent }: { onSent: (email: string) => void }) {
   });
   return (
     <form
-      aria-label="使用邮箱注册"
+      aria-label={tr("使用邮箱注册")}
       aria-busy={register.isPending}
       onSubmit={(event) => {
         event.preventDefault();
@@ -144,7 +146,7 @@ function EmailForm({ onSent }: { onSent: (email: string) => void }) {
         const password = String(form.get("password") ?? "");
         const message =
           password !== String(form.get("confirmPassword") ?? "")
-            ? "两次输入的密码不一致。"
+            ? tr("两次输入的密码不一致。")
             : passwordRuleMessage(password);
         setProblem(message);
         if (message) return;
@@ -158,15 +160,15 @@ function EmailForm({ onSent }: { onSent: (email: string) => void }) {
       <FieldGroup>
         <AuthField
           name="displayName"
-          label="用户名"
-          placeholder="同事看到的名字"
+          label={tr("用户名")}
+          placeholder={tr("同事看到的名字")}
           required
           maxLength={120}
           autoComplete="name"
         />
         <AuthField
           name="email"
-          label="邮箱"
+          label={tr("邮箱")}
           type="email"
           placeholder="you@company.com"
           required
@@ -175,7 +177,7 @@ function EmailForm({ onSent }: { onSent: (email: string) => void }) {
         />
         <AuthField
           name="password"
-          label="密码"
+          label={tr("密码")}
           type="password"
           required
           maxLength={1024}
@@ -186,7 +188,7 @@ function EmailForm({ onSent }: { onSent: (email: string) => void }) {
         />
         <AuthField
           name="confirmPassword"
-          label="确认密码"
+          label={tr("确认密码")}
           type="password"
           required
           maxLength={1024}
@@ -199,7 +201,7 @@ function EmailForm({ onSent }: { onSent: (email: string) => void }) {
           </Alert>
         ) : null}
         <Button type="submit" size="lg" className="mt-1 h-11 w-full" disabled={register.isPending}>
-          {register.isPending ? "正在提交…" : "注册"}
+          {register.isPending ? tr("正在提交…") : tr("注册")}
         </Button>
       </FieldGroup>
     </form>
@@ -212,19 +214,22 @@ function CheckMail({ email }: { email: string }) {
     <AuthFrame>
       <div className="space-y-5 text-center">
         <div className="auth-heading">
-          <h1>请查收验证邮件</h1>
+          <h1>{tr("请查收验证邮件")}</h1>
           <p>
-            如果 {email} 可以注册，一封带验证链接的邮件已经发出。点开链接就能完成注册，链接 24
-            小时内有效。已经注册过的邮箱不会收到邮件，请直接登录。
+            {tr("如果 ")}
+            {email}
+            {tr(
+              " 可以注册，一封带验证链接的邮件已经发出。点开链接就能完成注册，链接 24 小时内有效。已经注册过的邮箱不会收到邮件，请直接登录。",
+            )}
           </p>
         </div>
         <p className="flex items-center justify-center gap-1.5 text-sm text-muted-foreground">
           <MailCheckIcon className="size-4" aria-hidden="true" />
-          没收到？先看看垃圾邮件，再重新发送。
+          {tr("没收到？先看看垃圾邮件，再重新发送。")}
         </p>
         {resend.isSuccess ? (
           <p className="text-sm" role="status">
-            已重新发送，请稍等片刻。
+            {tr("已重新发送，请稍等片刻。")}
           </p>
         ) : null}
         {resend.error ? (
@@ -239,10 +244,10 @@ function CheckMail({ email }: { email: string }) {
             disabled={resend.isPending}
             onClick={() => resend.mutate()}
           >
-            重新发送验证邮件
+            {tr("重新发送验证邮件")}
           </Button>
           <Button asChild variant="ghost">
-            <a href="/login">去登录</a>
+            <a href="/login">{tr("去登录")}</a>
           </Button>
         </div>
       </div>
@@ -252,9 +257,9 @@ function CheckMail({ email }: { email: string }) {
 
 function registerErrorMessage(error: Error) {
   const code = error instanceof HTTPError ? error.code : undefined;
-  if (code === "REGISTRATION_CLOSED") return "暂未开放注册。";
-  if (code === "EMAIL_UNAVAILABLE") return "邮箱注册暂不可用，请联系管理员。";
-  if (code === "EMAIL_DELIVERY_FAILED") return "验证邮件没能发出，请稍后重试或联系管理员。";
-  if (code === "RATE_LIMITED") return "这个网络地址尝试得太频繁了，请稍后再试。";
+  if (code === "REGISTRATION_CLOSED") return tr("暂未开放注册。");
+  if (code === "EMAIL_UNAVAILABLE") return tr("邮箱注册暂不可用，请联系管理员。");
+  if (code === "EMAIL_DELIVERY_FAILED") return tr("验证邮件没能发出，请稍后重试或联系管理员。");
+  if (code === "RATE_LIMITED") return tr("这个网络地址尝试得太频繁了，请稍后再试。");
   return error.message;
 }

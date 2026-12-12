@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/issues";
+import { formatLocale } from "@/i18n";
 import { useQuery } from "@tanstack/react-query";
 import { CopyIcon, XIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -45,7 +47,7 @@ function useEventTimeline(event: EventDetail) {
 export function EventBreadcrumbs({ event }: { event: EventDetail }) {
   const { from, to } = timelineWindow(event);
   const timeline = useEventTimeline(event);
-  if (timeline.isLoading) return <p className="issue-empty-copy">正在加载会话时间线…</p>;
+  if (timeline.isLoading) return <p className="issue-empty-copy">{tr("正在加载会话时间线…")}</p>;
   // Web vitals (LCP, INP, CLS…) describe page performance, not what led to the error;
   // the Session page keeps the complete timeline.
   const sessionTimeline = timeline.data && {
@@ -82,7 +84,7 @@ export function EventBreadcrumbs({ event }: { event: EventDetail }) {
   return (
     <>
       {timeline.error ? (
-        <p className="timeline-limit-note">完整会话暂不可用，以下为错误随附的前序行为。</p>
+        <p className="timeline-limit-note">{tr("完整会话暂不可用，以下为错误随附的前序行为。")}</p>
       ) : null}
       {truncatedPreview ? (
         <Drawer direction="right">
@@ -98,19 +100,21 @@ export function EventBreadcrumbs({ event }: { event: EventDetail }) {
           </div>
           <DrawerTrigger asChild>
             <Button variant="outline" size="sm" className="timeline-show-all">
-              查看完整时间线（共 {fullEvents.length} 条）
+              {tr("查看完整时间线（共 ")}
+              {fullEvents.length}
+              {tr(" 条）")}
             </Button>
           </DrawerTrigger>
           <DrawerContent className="timeline-drawer">
             <DrawerHeader className="timeline-drawer__header">
               <div>
-                <DrawerTitle>行为时间线</DrawerTitle>
+                <DrawerTitle>{tr("行为时间线")}</DrawerTitle>
                 <DrawerDescription>
-                  错误前 15 分钟到后 5 分钟，同一会话中的页面、操作、请求与错误。
+                  {tr("错误前 15 分钟到后 5 分钟，同一会话中的页面、操作、请求与错误。")}
                 </DrawerDescription>
               </div>
               <DrawerClose asChild>
-                <Button size="icon" variant="ghost" aria-label="关闭时间线">
+                <Button size="icon" variant="ghost" aria-label={tr("关闭时间线")}>
                   <XIcon />
                 </Button>
               </DrawerClose>
@@ -167,15 +171,15 @@ function apiStatusBadgeClass(status: number, failure?: string) {
 
 function copyText(text: string, label: string) {
   void writeClipboardText(text)
-    .then(() => toast.success(`${label}已复制`))
-    .catch(() => toast.error("复制失败，请手动复制"));
+    .then(() => toast.success(tr("{0}已复制", label)))
+    .catch(() => toast.error(tr("复制失败，请手动复制")));
 }
 
 export function EventRelatedApis({ event }: { event: EventDetail }) {
   if (!event.relatedApis.length)
-    return <p className="issue-empty-copy">错误前后 5 分钟内没有相关 API 请求。</p>;
+    return <p className="issue-empty-copy">{tr("错误前后 5 分钟内没有相关 API 请求。")}</p>;
   return (
-    <div className="related-apis" role="list" aria-label="相关 API 请求">
+    <div className="related-apis" role="list" aria-label={tr("相关 API 请求")}>
       {event.relatedApis.map((api) => {
         const offset = formatRelativeOffset(api.timestamp, event.timestamp);
         const failed = Boolean(api.failure || api.status === 0 || api.status >= 400);
@@ -185,15 +189,15 @@ export function EventRelatedApis({ event }: { event: EventDetail }) {
             <code title={api.url}>{api.url}</code>
             {offset ? <span className="related-apis__offset">{offset}</span> : <span />}
             <span className={apiStatusBadgeClass(api.status, api.failure)}>
-              {api.failure || api.status || "网络错误"}
+              {api.failure || api.status || tr("网络错误")}
             </span>
-            <strong>{Math.round(api.durationMs).toLocaleString()} ms</strong>
+            <strong>{Math.round(api.durationMs).toLocaleString(formatLocale)} ms</strong>
             <button
               type="button"
               className="btn btn-ghost btn-xs btn-square related-apis__copy"
-              title="复制请求 URL"
-              aria-label={`复制请求 URL：${api.url}`}
-              onClick={() => copyText(api.url, "请求 URL")}
+              title={tr("复制请求 URL")}
+              aria-label={tr("复制请求 URL：{0}", api.url)}
+              onClick={() => copyText(api.url, tr("请求 URL"))}
             >
               <CopyIcon className="size-3.5" aria-hidden="true" />
             </button>
@@ -214,8 +218,8 @@ export function FactGrid({ facts, label }: { facts: [string, string][]; label: s
             <button
               type="button"
               className="event-facts__copy"
-              title={`复制${name}`}
-              aria-label={`复制${name}`}
+              title={tr("复制{0}", name)}
+              aria-label={tr("复制{0}", name)}
               onClick={() => copyText(value, name)}
             >
               <CopyIcon aria-hidden="true" />

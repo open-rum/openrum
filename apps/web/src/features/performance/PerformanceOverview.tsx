@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/performance";
+import { formatLocale } from "@/i18n";
 import { useState } from "react";
 import { CartesianGrid, Line, LineChart, ReferenceLine, XAxis, YAxis } from "recharts";
 import { timeAxis, valueAxis, VALUE_AXIS_MARGIN_TOP } from "@/lib/charts/axes";
@@ -38,11 +40,11 @@ import { PerformanceScoreRing } from "./PerformanceScoreRing";
 import { vitalSeries } from "./combinedTrend";
 
 const metricDescriptions = {
-  LCP: "主要内容加载",
-  INP: "交互响应",
-  CLS: "视觉稳定性",
-  FCP: "首次内容绘制",
-  TTFB: "首字节响应",
+  LCP: tr("主要内容加载"),
+  INP: tr("交互响应"),
+  CLS: tr("视觉稳定性"),
+  FCP: tr("首次内容绘制"),
+  TTFB: tr("首字节响应"),
 };
 
 export function PerformanceOverview({
@@ -70,7 +72,7 @@ export function PerformanceOverview({
     });
   };
   return (
-    <section className="performance-summary" aria-label="性能指标概览">
+    <section className="performance-summary" aria-label={tr("性能指标概览")}>
       <div className="performance-overview-top">
         <PerformanceScoreCard
           scoring={scoring}
@@ -127,13 +129,13 @@ export function PerformanceOverview({
                     "badge badge-sm badge-soft",
                     metric?.sufficient ? ratingBadge[rating] : "badge-ghost",
                   )}
-                  title={metric?.sufficient ? "按 P75 判定，不随分位数切换" : undefined}
+                  title={metric?.sufficient ? tr("按 P75 判定，不随分位数切换") : undefined}
                 >
                   {metric?.sufficient
                     ? `${percentile === "p75" ? "" : "P75 "}${ratingLabel(rating)}`
                     : (metric?.samples ?? 0) > 0
-                      ? "样本不足"
-                      : "暂无数据"}
+                      ? tr("样本不足")
+                      : tr("暂无数据")}
                 </span>
               </div>
               <div className="stat-value text-2xl tabular-nums">
@@ -144,8 +146,9 @@ export function PerformanceOverview({
               </div>
               <VitalThresholdBar name={name} value={value} />
               <div className="stat-desc whitespace-normal">
-                {metricDescriptions[name]} · {(metric?.samples ?? 0).toLocaleString()} 样本
-                {score === null ? "" : ` · P75 ${score} 分`}
+                {metricDescriptions[name]} · {(metric?.samples ?? 0).toLocaleString(formatLocale)}
+                {tr(" 样本")}
+                {score === null ? "" : tr(" · P75 {0} 分", score)}
               </div>
             </button>
           );
@@ -164,29 +167,27 @@ export function PerformanceMethodologyNote({
   const scoring = overallPerformanceScore(summary);
   return (
     <details className="collapse collapse-arrow border border-base-300 bg-base-100">
-      <summary className="collapse-title text-sm font-medium">评分口径与分位数对比</summary>
+      <summary className="collapse-title text-sm font-medium">{tr("评分口径与分位数对比")}</summary>
       <div className="collapse-content text-xs leading-relaxed text-base-content/70">
         <div className="grid gap-4">
           <p>
-            P50 看典型体验，P75 用于体验判定，P95 看长尾。图表展示原始值：耗时共用左侧毫秒轴，CLS
-            使用右侧无单位轴； 两轴独立缩放，曲线高低不可跨轴比较。时间桶缺失不补零。
-            整体值按当前筛选下保留期内的原始样本计算，不是路由分位数的平均；更长时间范围可能缺少历史样本。
+            {tr(
+              "P50 看典型体验，P75 用于体验判定，P95 看长尾。图表展示原始值：耗时共用左侧毫秒轴，CLS 使用右侧无单位轴； 两轴独立缩放，曲线高低不可跨轴比较。时间桶缺失不补零。 整体值按当前筛选下保留期内的原始样本计算，不是路由分位数的平均；更长时间范围可能缺少历史样本。",
+            )}
           </p>
           <p>
-            性能评分沿用 OpenRUM 原有 0–100 分曲线：良好阈值为 90 分，较差阈值为 50
-            分，再分段线性变化。整体 P75 分别评分后按 Sentry 默认权重加权：
-            {scoring.metrics.map(({ name, weight }) => `${name} ${weight}%`).join("、")}。
-            评分环按默认权重分段，每段的填色比例表示单项得分，颜色按得分区间显示（90
-            分以上绿色、50–89 分黄色、50 分以下红色）；悬停或聚焦一段可看它为总分贡献了多少分。
-            切换分位数或隐藏曲线不会改变评分。
-            缺失项保留灰色环段，不填零或满分；总分按可用项权重重新归一。五项不全或任一项少于 75
-            个样本时仅显示参考评分。仅权重参考 Sentry，不采用其对数正态评分模型。 此分数不是 Sentry
-            或 Lighthouse 分数，也不等于 CWV 达标结论；建议分别筛选电脑与手机查看。
+            {tr(
+              "性能评分沿用 OpenRUM 原有 0–100 分曲线：良好阈值为 90 分，较差阈值为 50 分，再分段线性变化。整体 P75 分别评分后按 Sentry 默认权重加权：",
+            )}
+            {scoring.metrics.map(({ name, weight }) => `${name} ${weight}%`).join(tr("、"))}
+            {tr(
+              "。 评分环按默认权重分段，每段的填色比例表示单项得分，颜色按得分区间显示（90 分以上绿色、50–89 分黄色、50 分以下红色）；悬停或聚焦一段可看它为总分贡献了多少分。 切换分位数或隐藏曲线不会改变评分。 缺失项保留灰色环段，不填零或满分；总分按可用项权重重新归一。五项不全或任一项少于 75 个样本时仅显示参考评分。仅权重参考 Sentry，不采用其对数正态评分模型。 此分数不是 Sentry 或 Lighthouse 分数，也不等于 CWV 达标结论；建议分别筛选电脑与手机查看。",
+            )}
           </p>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>指标</TableHead>
+                <TableHead>{tr("指标")}</TableHead>
                 {performancePercentiles.map((p) => (
                   <TableHead key={p}>{p.toUpperCase()}</TableHead>
                 ))}
@@ -229,8 +230,8 @@ function PerformanceScoreCard({
     <Card className="performance-summary-score">
       <CardHeader>
         <div>
-          <CardTitle>性能评分</CardTitle>
-          <CardDescription>按权重合成 · 固定按 P75</CardDescription>
+          <CardTitle>{tr("性能评分")}</CardTitle>
+          <CardDescription>{tr("按权重合成 · 固定按 P75")}</CardDescription>
         </div>
         <Badge
           variant={
@@ -244,10 +245,10 @@ function PerformanceScoreCard({
           }
         >
           {scoring.score === null
-            ? "暂无数据"
+            ? tr("暂无数据")
             : scoring.complete
               ? ratingLabel(rating)
-              : "参考评分"}
+              : tr("参考评分")}
         </Badge>
       </CardHeader>
       <CardContent>
@@ -259,11 +260,12 @@ function PerformanceScoreCard({
           onToggleMetric={onToggleMetric}
         />
         <p className="performance-ring-legend text-base-content/70">
-          环段长度 = 权重 · 颜色按得分 · 悬停或点击联动趋势
+          {tr("环段长度 = 权重 · 颜色按得分 · 悬停或点击联动趋势")}
         </p>
         {!scoring.complete ? (
           <p className="text-xs text-base-content/70">
-            {scoring.available}/{scoring.metrics.length} 项有数据 · 仅供参考
+            {scoring.available}/{scoring.metrics.length}
+            {tr(" 项有数据 · 仅供参考")}
           </p>
         ) : null}
       </CardContent>
@@ -313,9 +315,10 @@ export function VitalThresholdBar({
             <span
               className="badge badge-xs badge-soft badge-error font-sans"
               data-threshold-overflow-badge=""
-              title={`当前值超出刻度上限（${thresholdText(max, name)}）`}
+              title={tr("当前值超出刻度上限（{0}）", thresholdText(max, name))}
             >
-              超出 {thresholdText(max, name)}
+              {tr("超出 ")}
+              {thresholdText(max, name)}
             </span>
           ) : null}
         </span>
@@ -352,7 +355,7 @@ export function VitalTrendChart({
     samples: point[key]?.samples ?? 0,
   }));
   if (!data.some((point) => point.value !== null))
-    return <div className="performance-metric-trend-empty">当前范围暂无趋势数据</div>;
+    return <div className="performance-metric-trend-empty">{tr("当前范围暂无趋势数据")}</div>;
   const config = {
     value: { label: `${metric} ${percentile.toUpperCase()}`, color: "var(--ds-chart-1)" },
   } satisfies ChartConfig;
@@ -363,7 +366,7 @@ export function VitalTrendChart({
       config={config}
       initialDimension={{ width: 360, height: 176 }}
       role="img"
-      aria-label={`${metric} ${percentile.toUpperCase()} 日期趋势`}
+      aria-label={tr("{0} {1} 日期趋势", metric, percentile.toUpperCase())}
     >
       <LineChart
         accessibilityLayer
@@ -383,7 +386,7 @@ export function VitalTrendChart({
           {...valueAxis({
             unit: metric === "CLS" ? undefined : "ms",
             format: (value) =>
-              metric === "CLS" ? value.toFixed(2) : Math.round(value).toLocaleString("zh-CN"),
+              metric === "CLS" ? value.toFixed(2) : Math.round(value).toLocaleString(formatLocale),
           })}
         />
         {percentile === "p75" ? (
@@ -413,7 +416,10 @@ export function VitalTrendChart({
                 <span>
                   {formatPerformanceMetric(point.value, metric)} · {percentile.toUpperCase()}
                 </span>
-                <span>{point.samples.toLocaleString()} 个样本</span>
+                <span>
+                  {point.samples.toLocaleString(formatLocale)}
+                  {tr(" 个样本")}
+                </span>
               </div>
             );
           }}

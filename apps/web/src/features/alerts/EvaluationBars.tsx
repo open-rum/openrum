@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/alerts";
 import { cn } from "@/lib/utils";
 
 const barTone: Record<string, string> = {
@@ -8,13 +9,19 @@ const barTone: Record<string, string> = {
 
 /** One bar per evaluation, oldest first: tall and coloured when it breached or failed. */
 export function EvaluationBars({ statuses }: { statuses: string[] }) {
-  if (!statuses.length) return <p className="mt-2 text-xs text-base-content/70">等待首次评估</p>;
+  if (!statuses.length)
+    return <p className="mt-2 text-xs text-base-content/70">{tr("等待首次评估")}</p>;
   const breached = statuses.filter((item) => item === "breached" || item === "suppressed").length;
   const failed = statuses.filter((item) => item === "failed").length;
   return (
     <div
       role="img"
-      aria-label={`最近 ${statuses.length} 次评估：${breached} 次命中阈值，${failed} 次评估失败`}
+      aria-label={tr(
+        "最近 {0} 次评估：{1} 次命中阈值，{2} 次评估失败",
+        statuses.length,
+        breached,
+        failed,
+      )}
       className="mt-2 flex h-4 items-end gap-0.5"
     >
       {statuses.map((status, index) => (

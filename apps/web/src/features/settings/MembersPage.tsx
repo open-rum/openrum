@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/settings";
+import { formatLocale } from "@/i18n";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -87,8 +89,8 @@ export function MembersPage() {
   return (
     <ConsolePage width="wide">
       <ConsolePageHeader
-        title="成员与权限"
-        description="管理组织成员与角色。组织至少需要保留一名 Owner。"
+        title={tr("成员与权限")}
+        description={tr("管理组织成员与角色。组织至少需要保留一名 Owner。")}
         actions={
           <>
             <Select
@@ -99,8 +101,8 @@ export function MembersPage() {
               }}
               disabled={!organizations.length}
             >
-              <SelectTrigger aria-label="组织" className="w-64">
-                <SelectValue placeholder="选择组织" />
+              <SelectTrigger aria-label={tr("组织")} className="w-64">
+                <SelectValue placeholder={tr("选择组织")} />
               </SelectTrigger>
               <SelectContent>
                 {organizations.map((item) => (
@@ -112,7 +114,8 @@ export function MembersPage() {
             </Select>
             {canManage && organization ? (
               <Button type="button" onClick={() => setInviting(true)}>
-                <UserPlus weight="bold" /> 邀请成员
+                <UserPlus weight="bold" />
+                {tr(" 邀请成员")}
               </Button>
             ) : null}
           </>
@@ -137,7 +140,7 @@ export function MembersPage() {
               }}
             >
               <label className="text-sm font-medium">
-                已有用户邮箱
+                {tr("已有用户邮箱")}
                 <input
                   name="email"
                   type="email"
@@ -147,7 +150,7 @@ export function MembersPage() {
                 />
               </label>
               <div className="text-sm font-medium">
-                <label htmlFor="members-invite-role">角色</label>
+                <label htmlFor="members-invite-role">{tr("角色")}</label>
                 <Select
                   value={inviteRole}
                   onValueChange={(value) => setInviteRole(value as OrganizationRole)}
@@ -165,12 +168,15 @@ export function MembersPage() {
                 </Select>
               </div>
               <Button type="submit" variant="outline" className="h-10" disabled={busy}>
-                <Plus weight="bold" /> 添加成员
+                <Plus weight="bold" />
+                {tr(" 添加成员")}
               </Button>
             </form>
           ) : (
             <p className="mb-5 border border-base-300 bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
-              当前角色为 {organization?.role ?? "—"}，可以查看成员，但不能修改权限。
+              {tr("当前角色为 ")}
+              {organization?.role ?? "—"}
+              {tr("，可以查看成员，但不能修改权限。")}
             </p>
           )}
 
@@ -188,21 +194,21 @@ export function MembersPage() {
 
           <Tabs defaultValue="members">
             {canManage ? (
-              <TabsList variant="line" aria-label="成员与邀请" className="mb-4">
+              <TabsList variant="line" aria-label={tr("成员与邀请")} className="mb-4">
                 <TabsTrigger value="members">
-                  成员
+                  {tr("成员")}
                   {membersQuery.data ? (
                     <TabsCount>{membersQuery.data.members.length}</TabsCount>
                   ) : null}
                 </TabsTrigger>
                 <TabsTrigger value="requests">
-                  加入申请
+                  {tr("加入申请")}
                   {pendingRequests.length ? (
                     <span className="badge badge-xs badge-primary">{pendingRequests.length}</span>
                   ) : null}
                 </TabsTrigger>
                 <TabsTrigger value="invitations">
-                  邀请链接
+                  {tr("邀请链接")}
                   {openInvitations.length ? <TabsCount>{openInvitations.length}</TabsCount> : null}
                 </TabsTrigger>
               </TabsList>
@@ -212,17 +218,17 @@ export function MembersPage() {
                 <table className="w-full border-collapse text-left text-sm">
                   <thead className="hidden bg-muted/60 text-xs font-semibold tracking-wide text-muted-foreground uppercase sm:table-header-group">
                     <tr>
-                      <th className="px-4 py-3">成员</th>
-                      <th className="px-4 py-3">角色</th>
-                      <th className="px-4 py-3">加入时间</th>
-                      <th className="px-4 py-3 text-right">操作</th>
+                      <th className="px-4 py-3">{tr("成员")}</th>
+                      <th className="px-4 py-3">{tr("角色")}</th>
+                      <th className="px-4 py-3">{tr("加入时间")}</th>
+                      <th className="px-4 py-3 text-right">{tr("操作")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
                     {membersQuery.isLoading ? (
                       <tr>
                         <td colSpan={4} className="px-4 py-10 text-center text-muted-foreground">
-                          正在加载成员…
+                          {tr("正在加载成员…")}
                         </td>
                       </tr>
                     ) : membersQuery.error ? (
@@ -251,7 +257,7 @@ export function MembersPage() {
                                 <div className="min-w-0">
                                   <strong className="block font-medium text-foreground">
                                     {member.displayName}
-                                    {member.userId === currentUser.userId ? "（你）" : ""}
+                                    {member.userId === currentUser.userId ? tr("（你）") : ""}
                                   </strong>
                                   <span className="mt-1 block text-xs text-muted-foreground">
                                     {member.email}
@@ -273,7 +279,7 @@ export function MembersPage() {
                                 <SelectTrigger
                                   size="sm"
                                   className="min-w-28"
-                                  aria-label={`修改 ${member.displayName} 的角色`}
+                                  aria-label={tr("修改 {0} 的角色", member.displayName)}
                                 >
                                   <SelectValue />
                                 </SelectTrigger>
@@ -297,10 +303,12 @@ export function MembersPage() {
                                 type="button"
                                 size="icon-sm"
                                 variant="destructive"
-                                aria-label={`移除 ${member.displayName}`}
+                                aria-label={tr("移除 {0}", member.displayName)}
                                 disabled={!editable || busy}
                                 onClick={() => {
-                                  if (window.confirm(`确认从组织中移除 ${member.displayName}？`)) {
+                                  if (
+                                    window.confirm(tr("确认从组织中移除 {0}？", member.displayName))
+                                  ) {
                                     removeMutation.mutate(member.userId);
                                   }
                                 }}
@@ -314,7 +322,8 @@ export function MembersPage() {
                     ) : (
                       <tr>
                         <td colSpan={4} className="px-4 py-10 text-center text-muted-foreground">
-                          <UsersThree className="mx-auto mb-2 size-6" /> 暂无成员
+                          <UsersThree className="mx-auto mb-2 size-6" />
+                          {tr(" 暂无成员")}
                         </td>
                       </tr>
                     )}
@@ -356,18 +365,18 @@ export function MembersPage() {
 
         <aside className="space-y-4">
           <div className="border border-base-300 bg-card p-5">
-            <h2 className="card-title text-base">角色说明</h2>
+            <h2 className="card-title text-base">{tr("角色说明")}</h2>
             <dl className="mt-4 space-y-3 text-sm">
-              <RoleDescription role="Owner" text="全部权限；可配置 OIDC 和管理其他 Owner。" />
-              <RoleDescription role="Admin" text="管理项目、Key、采样、成员和通知渠道。" />
-              <RoleDescription role="Member" text="诊断问题与管理告警，不能修改项目权限。" />
-              <RoleDescription role="Viewer" text="只读查看仪表盘、事件与分析结果。" />
+              <RoleDescription role="Owner" text={tr("全部权限；可配置 OIDC 和管理其他 Owner。")} />
+              <RoleDescription role="Admin" text={tr("管理项目、Key、采样、成员和通知渠道。")} />
+              <RoleDescription role="Member" text={tr("诊断问题与管理告警，不能修改项目权限。")} />
+              <RoleDescription role="Viewer" text={tr("只读查看仪表盘、事件与分析结果。")} />
             </dl>
           </div>
           <div className="border border-base-300 bg-card p-5">
-            <h2 className="card-title text-base">项目设置</h2>
+            <h2 className="card-title text-base">{tr("项目设置")}</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Origin、环境、保留与客户端 DSN 都按项目配置。
+              {tr("Origin、环境、保留与客户端 DSN 都按项目配置。")}
             </p>
             <div className="mt-3 space-y-2">
               {projectsQuery.data?.projects.map((project) => (
@@ -378,7 +387,7 @@ export function MembersPage() {
                 </Button>
               ))}
               {!projectsQuery.isLoading && !projectsQuery.data?.projects.length ? (
-                <p className="text-sm text-muted-foreground">该组织还没有项目。</p>
+                <p className="text-sm text-muted-foreground">{tr("该组织还没有项目。")}</p>
               ) : null}
               {projectsQuery.error ? (
                 <p className="text-sm text-destructive" role="alert">
@@ -409,7 +418,7 @@ function RoleDescription({ role, text }: { role: string; text: string }) {
 }
 
 function formatDate(value: string) {
-  return new Intl.DateTimeFormat("zh-CN", {
+  return new Intl.DateTimeFormat(formatLocale, {
     year: "numeric",
     month: "2-digit",
     day: "2-digit",

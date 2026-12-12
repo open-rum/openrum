@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -64,17 +65,17 @@ export function ProjectCreatePage() {
     return (
       <ConsolePage width="narrow">
         <ConsolePageHeader
-          title="创建项目"
+          title={tr("创建项目")}
           description={
             currentOrganization?.organization?.system
-              ? "系统组织只能保留内置的控制台监控项目。请切换到其他组织或创建组织。"
-              : "创建组织后即可添加项目。"
+              ? tr("系统组织只能保留内置的控制台监控项目。请切换到其他组织或创建组织。")
+              : tr("创建组织后即可添加项目。")
           }
           actions={
             <Button
               onClick={(event) => currentOrganization?.openCreateOrganization(event.currentTarget)}
             >
-              创建组织
+              {tr("创建组织")}
             </Button>
           }
         />
@@ -84,7 +85,10 @@ export function ProjectCreatePage() {
 
   return (
     <ConsolePage width="narrow" className="mx-auto max-w-[744px]">
-      <ConsolePageHeader title="创建项目" description="填写项目信息，下一步接入 SDK。" />
+      <ConsolePageHeader
+        title={tr("创建项目")}
+        description={tr("填写项目信息，下一步接入 SDK。")}
+      />
 
       {createdProject?.dsn ? (
         <OneTimeProjectKey
@@ -95,7 +99,7 @@ export function ProjectCreatePage() {
               await writeClipboardText(createdProject.dsn ?? "");
               setCopied(true);
             } catch {
-              toast.error("复制失败，请手动复制 DSN");
+              toast.error(tr("复制失败，请手动复制 DSN"));
             }
           }}
           onDismiss={() => setCreatedProject(null)}
@@ -110,7 +114,7 @@ export function ProjectCreatePage() {
           >
             <div className="flex items-center justify-between gap-3">
               <h2 id="project-organization-label" className="text-sm font-medium">
-                所属组织
+                {tr("所属组织")}
               </h2>
               {organization ? (
                 <Button
@@ -122,18 +126,18 @@ export function ProjectCreatePage() {
                     currentOrganization?.openCreateOrganization(event.currentTarget)
                   }
                 >
-                  新建组织
+                  {tr("新建组织")}
                 </Button>
               ) : null}
             </div>
             {organizationsQuery.isLoading ? (
               <p className="mt-2 text-sm text-base-content/70" role="status">
-                正在加载组织…
+                {tr("正在加载组织…")}
               </p>
             ) : organizationsQuery.error ? (
               <div className="mt-2 flex items-center justify-between gap-3">
                 <p className="text-sm text-error" role="alert">
-                  组织加载失败，请重试。
+                  {tr("组织加载失败，请重试。")}
                 </p>
                 <Button
                   type="button"
@@ -141,7 +145,7 @@ export function ProjectCreatePage() {
                   variant="outline"
                   onClick={() => void organizationsQuery.refetch()}
                 >
-                  重试
+                  {tr("重试")}
                 </Button>
               </div>
             ) : organizations.length > 1 ? (
@@ -162,7 +166,7 @@ export function ProjectCreatePage() {
               <p className="mt-2 text-sm text-base-content/85">{organization.name}</p>
             ) : (
               <p className="mt-2 text-sm text-base-content/70">
-                先创建一个组织，用于管理项目和成员。
+                {tr("先创建一个组织，用于管理项目和成员。")}
               </p>
             )}
           </section>
@@ -190,21 +194,21 @@ export function ProjectCreatePage() {
             }}
           >
             <fieldset disabled={!canCreate || projectMutation.isPending} className="space-y-5">
-              <FormField label="项目名称">
-                <input name="name" required maxLength={120} placeholder="例如：商城 H5" />
+              <FormField label={tr("项目名称")}>
+                <input name="name" required maxLength={120} placeholder={tr("例如：商城 H5")} />
               </FormField>
-              <FormField label="项目描述（可选）">
+              <FormField label={tr("项目描述（可选）")}>
                 <textarea name="description" className="textarea w-full" maxLength={500} rows={2} />
               </FormField>
               <ProjectPlatformSelector
                 value={sdkPlatform}
                 onValueChange={setSDKPlatform}
                 disabled={projectMutation.isPending}
-                description="创建后提供对应平台的接入指引。"
+                description={tr("创建后提供对应平台的接入指引。")}
               />
               <div>
                 <label htmlFor="project-origins" className="block text-sm font-medium">
-                  允许上报的站点
+                  {tr("允许上报的站点")}
                 </label>
                 <textarea
                   id="project-origins"
@@ -222,7 +226,7 @@ export function ProjectCreatePage() {
                   placeholder={"https://www.example.com\nhttp://localhost:4173"}
                 />
                 <p id="project-origins-hint" className="mt-2 text-xs text-base-content/70">
-                  每行一个，包含协议和端口（如有），不含路径或结尾斜杠。
+                  {tr("每行一个，包含协议和端口（如有），不含路径或结尾斜杠。")}
                 </p>
                 {originIssues.length ? (
                   <ul
@@ -233,7 +237,7 @@ export function ProjectCreatePage() {
                     {originIssues.map((issue) => (
                       <li key={issue.line}>
                         <p className="text-error">
-                          {issue.line ? `第 ${issue.line} 行：` : ""}
+                          {issue.line ? tr("第 {0} 行：", issue.line) : ""}
                           {issue.message}
                         </p>
                         {issue.suggestion ? (
@@ -252,7 +256,8 @@ export function ProjectCreatePage() {
                               originsRef.current?.focus();
                             }}
                           >
-                            改为 {issue.suggestion}
+                            {tr("改为 ")}
+                            {issue.suggestion}
                           </button>
                         ) : null}
                       </li>
@@ -262,24 +267,26 @@ export function ProjectCreatePage() {
               </div>
               <details className="collapse collapse-arrow mt-5 border border-base-300">
                 <summary className="collapse-title text-sm font-medium">
-                  采样与保留设置 · 可选
+                  {tr("采样与保留设置 · 可选")}
                 </summary>
                 <div className="collapse-content">
                   <p className="text-sm text-base-content/70">
-                    默认保留 14 天；事件与错误采样 100%，API 采样 20%。创建后可在数据管理中调整。
+                    {tr(
+                      "默认保留 14 天；事件与错误采样 100%，API 采样 20%。创建后可在数据管理中调整。",
+                    )}
                   </p>
                   <div className="mt-5 grid gap-5 sm:grid-cols-2">
                     <SliderField
                       name="retentionDays"
-                      label="原始数据保留天数"
+                      label={tr("原始数据保留天数")}
                       min={1}
                       max={90}
                       defaultValue={14}
-                      format={(value) => `${value} 天`}
+                      format={(value) => tr("{0} 天", value)}
                     />
                     <SliderField
                       name="eventSampleRate"
-                      label="事件采样率"
+                      label={tr("事件采样率")}
                       min={0}
                       max={1}
                       scale={100}
@@ -289,7 +296,7 @@ export function ProjectCreatePage() {
                     />
                     <SliderField
                       name="apiSampleRate"
-                      label="API 采样率"
+                      label={tr("API 采样率")}
                       min={0}
                       max={1}
                       scale={100}
@@ -299,8 +306,8 @@ export function ProjectCreatePage() {
                     />
                     <SliderField
                       name="errorSampleRate"
-                      label="错误采样率"
-                      hint="建议保持 100%"
+                      label={tr("错误采样率")}
+                      hint={tr("建议保持 100%")}
                       min={0}
                       max={1}
                       scale={100}
@@ -314,7 +321,7 @@ export function ProjectCreatePage() {
             </fieldset>
             {!canCreate && organization ? (
               <p role="status" className="alert alert-warning alert-soft mt-5 text-sm">
-                只有组织 Owner 或 Admin 可以创建项目。
+                {tr("只有组织 Owner 或 Admin 可以创建项目。")}
               </p>
             ) : null}
             {projectMutation.error ? (
@@ -325,15 +332,15 @@ export function ProjectCreatePage() {
             <div className="mt-6 flex items-center justify-end gap-3 border-t border-base-300 pt-5">
               {projectMutation.isPending ? (
                 <Button variant="ghost" disabled>
-                  取消
+                  {tr("取消")}
                 </Button>
               ) : (
                 <Button asChild variant="ghost">
-                  <Link to="/projects">取消</Link>
+                  <Link to="/projects">{tr("取消")}</Link>
                 </Button>
               )}
               <Button type="submit" disabled={!canCreate || projectMutation.isPending}>
-                {projectMutation.isPending ? "正在创建…" : "创建并接入"}
+                {projectMutation.isPending ? tr("正在创建…") : tr("创建并接入")}
               </Button>
             </div>
           </form>
@@ -385,10 +392,11 @@ function OneTimeProjectKey({
         <Warning className="mt-0.5 size-5 shrink-0" weight="fill" />
         <div className="min-w-0 flex-1">
           <h2 id="dsn-created" className="text-base font-semibold">
-            {project.name} 已创建
+            {project.name}
+            {tr(" 已创建")}
           </h2>
           <p className="mt-1 text-sm leading-6 opacity-80">
-            DSN 是浏览器公开的只写连接串，之后也可以在项目设置中查看和复制。
+            {tr("DSN 是浏览器公开的只写连接串，之后也可以在项目设置中查看和复制。")}
           </p>
           <code className="mt-4 block overflow-x-auto rounded-field border border-warning/30 bg-base-100 px-3 py-2.5 font-mono text-sm whitespace-nowrap text-base-content">
             {dsn}
@@ -399,10 +407,11 @@ function OneTimeProjectKey({
           <div className="mt-4 flex flex-wrap gap-2">
             <Button type="button" variant="outline" onClick={onCopy}>
               {copied ? <Check weight="bold" /> : <Copy />}
-              {copied ? "已复制" : "复制 DSN"}
+              {copied ? tr("已复制") : tr("复制 DSN")}
             </Button>
             <Button type="button" variant="ghost" onClick={onDismiss}>
-              <Key /> 关闭
+              <Key />
+              {tr(" 关闭")}
             </Button>
           </div>
         </div>

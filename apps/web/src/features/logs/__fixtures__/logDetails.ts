@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/sessions";
 import type { LogEntry } from "@/lib/api/logs";
 
 /** Synthetic data for component tests and local visual previews only. */
@@ -40,7 +41,7 @@ export const logWithTwentyAttributes: LogEntry = {
     "checkout.step": "confirm_payment",
     "checkout.retry_count": "2",
     "feature.payment_retry.enabled": "true",
-    "customer.membership": "标准会员",
+    "customer.membership": tr("标准会员"),
     "tag.devdata.journey": "purchase",
     "debug.note": "<script>preview only</script>\nNo real payment was made.",
   },

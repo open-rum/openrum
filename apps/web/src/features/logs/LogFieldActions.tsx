@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/sessions";
 import {
   Columns3Icon,
   CopyIcon,
@@ -41,8 +42,8 @@ export function LogFieldActions({
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label={`${label} 操作`}
-          title={`${label} 操作`}
+          aria-label={tr("{0} 操作", label)}
+          title={tr("{0} 操作", label)}
           onClick={(event) => event.stopPropagation()}
         >
           <MoreHorizontalIcon />
@@ -55,34 +56,34 @@ export function LogFieldActions({
       >
         <DropdownMenuItem disabled={!filterable || !value} onSelect={() => onFilter(field, value)}>
           <FilterIcon />
-          按此值筛选
+          {tr("按此值筛选")}
         </DropdownMenuItem>
         <DropdownMenuItem
           disabled={!filterable || !value}
           onSelect={() => onFilter(field, value, true)}
         >
           <ListFilterIcon />
-          排除此值
+          {tr("排除此值")}
         </DropdownMenuItem>
         <DropdownMenuItem
           disabled={!filterable || columns.includes(field)}
           onSelect={() => onColumn(field)}
         >
           <Columns3Icon />
-          {columns.includes(field) ? "已添加为列" : "添加为列"}
+          {columns.includes(field) ? tr("已添加为列") : tr("添加为列")}
         </DropdownMenuItem>
         <DropdownMenuItem
           onSelect={async () => {
             try {
               await writeClipboardText(value);
-              toast.success("已复制");
+              toast.success(tr("已复制"));
             } catch {
-              toast.error("复制失败，请检查剪贴板权限。");
+              toast.error(tr("复制失败，请检查剪贴板权限。"));
             }
           }}
         >
           <CopyIcon />
-          复制值
+          {tr("复制值")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import {
   useEffect,
   useId,
@@ -73,8 +74,8 @@ const tones = {
 } as const;
 
 export function HoldButton({
-  children = "长按删除",
-  doneLabel = "已删除",
+  children = tr("长按删除"),
+  doneLabel = tr("已删除"),
   icon = null,
   doneIcon = null,
   tone = "destructive",
@@ -340,7 +341,9 @@ export function HoldButton({
         </span>
       </span>
       <span id={hintId} className="hold-button__sr">
-        按住 {Math.round(holdTime / 100) / 10} 秒确认
+        {tr("按住 ")}
+        {Math.round(holdTime / 100) / 10}
+        {tr(" 秒确认")}
       </span>
     </button>
   );

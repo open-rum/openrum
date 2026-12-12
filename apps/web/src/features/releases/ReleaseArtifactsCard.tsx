@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/releases";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Trash2Icon, TriangleAlertIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -57,7 +58,7 @@ export function ReleaseArtifactsCard({
   const removeRelease = useMutation({
     mutationFn: () => deleteRelease(projectId, release.id),
     onSuccess: () => {
-      toast.success(`已删除版本 ${release.version} 及其 Source Map`);
+      toast.success(tr("已删除版本 {0} 及其 Source Map", release.version));
       client.removeQueries({ queryKey: artifactsKey });
       void client.invalidateQueries({ queryKey: ["releases", projectId] });
       onDeleted(release);
@@ -69,9 +70,9 @@ export function ReleaseArtifactsCard({
   const deleteLimited = storage === "ready" && status?.deleteAllowed === false;
   const disabledReason =
     storage === "not_configured"
-      ? "实例尚未配置对象存储，暂时无法上传。"
+      ? tr("实例尚未配置对象存储，暂时无法上传。")
       : storage === "unavailable"
-        ? "对象存储暂不可用，恢复后再上传。"
+        ? tr("对象存储暂不可用，恢复后再上传。")
         : undefined;
 
   return (
@@ -80,7 +81,9 @@ export function ReleaseArtifactsCard({
         <div className="flex flex-col gap-1.5">
           <CardTitle className="flex flex-wrap items-center gap-2">
             <span>{release.version}</span>
-            <Badge variant="outline">{release.dist ? `dist ${release.dist}` : "默认 dist"}</Badge>
+            <Badge variant="outline">
+              {release.dist ? `dist ${release.dist}` : tr("默认 dist")}
+            </Badge>
           </CardTitle>
           <CardDescription className="flex flex-wrap items-center gap-2">
             <ReleaseCountBadge release={release} />
@@ -91,7 +94,7 @@ export function ReleaseArtifactsCard({
               </code>
             ) : null}
             <time dateTime={release.deployedAt ?? release.createdAt}>
-              {release.deployedAt ? "部署于 " : "登记于 "}
+              {release.deployedAt ? tr("部署于 ") : tr("登记于 ")}
               {formatDateTime(release.deployedAt ?? release.createdAt)}
             </time>
           </CardDescription>
@@ -110,17 +113,18 @@ export function ReleaseArtifactsCard({
         {artifacts.isLoading ? <Skeleton className="h-40" /> : null}
         {artifacts.error ? (
           <p className="text-sm text-error" role="alert">
-            Source Map 列表加载失败：{artifacts.error.message}
+            {tr("Source Map 列表加载失败：")}
+            {artifacts.error.message}
           </p>
         ) : null}
         {artifacts.data?.artifacts.length ? (
-          <Table aria-label="已上传的 Source Map">
+          <Table aria-label={tr("已上传的 Source Map")}>
             <TableHeader>
               <TableRow>
-                <TableHead>匹配名</TableHead>
-                <TableHead>大小</TableHead>
-                <TableHead>状态</TableHead>
-                <TableHead className="text-right">操作</TableHead>
+                <TableHead>{tr("匹配名")}</TableHead>
+                <TableHead>{tr("大小")}</TableHead>
+                <TableHead>{tr("状态")}</TableHead>
+                <TableHead className="text-right">{tr("操作")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -149,12 +153,12 @@ export function ReleaseArtifactsCard({
                     <HoldButton
                       size="sm"
                       icon={<Trash2Icon />}
-                      doneLabel="已删除"
+                      doneLabel={tr("已删除")}
                       disabled={removeArtifact.isPending}
-                      aria-label={`长按删除 ${artifact.artifactName}`}
+                      aria-label={tr("长按删除 {0}", artifact.artifactName)}
                       onHold={() => removeArtifact.mutate(artifact.id)}
                     >
-                      长按删除
+                      {tr("长按删除")}
                     </HoldButton>
                   </TableCell>
                 </TableRow>
@@ -164,7 +168,7 @@ export function ReleaseArtifactsCard({
         ) : null}
         {artifacts.data && !artifacts.data.artifacts.length ? (
           <p className="rounded-box border border-dashed border-base-300 px-4 py-6 text-center text-sm text-base-content/70">
-            这个版本还没有 Source Map。
+            {tr("这个版本还没有 Source Map。")}
           </p>
         ) : null}
         {removeArtifact.error ? (
@@ -175,22 +179,22 @@ export function ReleaseArtifactsCard({
 
         <div className="flex flex-col gap-4 border-t border-base-300 pt-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-col gap-1">
-            <h3 className="text-sm font-medium text-base-content">删除版本</h3>
+            <h3 className="text-sm font-medium text-base-content">{tr("删除版本")}</h3>
             <p className="text-xs leading-5 text-base-content/70">
-              删除版本记录和全部 Source Map 文件；已上报的原始堆栈会保留。
+              {tr("删除版本记录和全部 Source Map 文件；已上报的原始堆栈会保留。")}
             </p>
             {deleteLimited ? (
               <p className="text-xs leading-5 text-base-content/70">
-                当前存储没有删除权限，存储桶中的文件会保留。
+                {tr("当前存储没有删除权限，存储桶中的文件会保留。")}
                 {instanceAdmin ? (
                   <>
                     {" "}
                     <a className="link" href={OBJECT_STORAGE_SETTINGS_PATH}>
-                      检查对象存储设置
+                      {tr("检查对象存储设置")}
                     </a>
                   </>
                 ) : (
-                  "如需开启删除，请联系实例管理员。"
+                  tr("如需开启删除，请联系实例管理员。")
                 )}
               </p>
             ) : null}
@@ -203,12 +207,12 @@ export function ReleaseArtifactsCard({
           <HoldButton
             icon={<Trash2Icon />}
             doneIcon={<Trash2Icon />}
-            doneLabel={removeRelease.isPending ? "正在删除…" : "已删除"}
+            doneLabel={removeRelease.isPending ? tr("正在删除…") : tr("已删除")}
             disabled={removeRelease.isPending}
-            aria-label={`长按删除版本 ${release.version}`}
+            aria-label={tr("长按删除版本 {0}", release.version)}
             onHold={() => removeRelease.mutate()}
           >
-            长按删除版本
+            {tr("长按删除版本")}
           </HoldButton>
         </div>
       </CardContent>
@@ -227,11 +231,13 @@ function DeleteLimitedBadge() {
         <TooltipTrigger asChild>
           <Badge variant="warning" className="gap-1" tabIndex={0}>
             <TriangleAlertIcon aria-hidden="true" />
-            删除受限
+            {tr("删除受限")}
           </Badge>
         </TooltipTrigger>
         <TooltipContent side="bottom" sideOffset={8}>
-          上传和堆栈还原不受影响。删除文件或版本只移除记录，存储桶里的文件会保留，需要自行清理，或配置生命周期规则。
+          {tr(
+            "上传和堆栈还原不受影响。删除文件或版本只移除记录，存储桶里的文件会保留，需要自行清理，或配置生命周期规则。",
+          )}
         </TooltipContent>
       </Tooltip>
     </TooltipProvider>

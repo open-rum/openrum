@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/issues";
+import { formatLocale } from "@/i18n";
 import { useMemo, useState } from "react";
 import { timeAxis, valueAxis, VALUE_AXIS_MARGIN_TOP } from "@/lib/charts/axes";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
@@ -27,19 +29,19 @@ const distributionField: Record<Distribution, OverviewDimensionField> = {
 };
 
 const seriesLabels: Record<Series, string> = {
-  events: "事件",
-  sessions: "会话",
-  anonymousUsers: "用户",
+  events: tr("事件"),
+  sessions: tr("会话"),
+  anonymousUsers: tr("用户"),
 };
 const config = {
-  events: { label: "错误事件", color: "var(--ds-chart-1)" },
-  sessions: { label: "影响会话", color: "var(--ds-chart-1)" },
-  anonymousUsers: { label: "影响用户", color: "var(--ds-chart-1)" },
+  events: { label: tr("错误事件"), color: "var(--ds-chart-1)" },
+  sessions: { label: tr("影响会话"), color: "var(--ds-chart-1)" },
+  anonymousUsers: { label: tr("影响用户"), color: "var(--ds-chart-1)" },
 } satisfies ChartConfig;
 const distributionLabels: Record<Distribution, string> = {
-  errorTypes: "错误类型",
-  pages: "页面",
-  countries: "国家",
+  errorTypes: tr("错误类型"),
+  pages: tr("页面"),
+  countries: tr("国家"),
 };
 
 /**
@@ -80,15 +82,17 @@ export function IssueOverview({
   }, [dimension, overview, totalEvents]);
 
   return (
-    <section className="issue-overview card card-border bg-base-100" aria-label="错误概览">
+    <section className="issue-overview card card-border bg-base-100" aria-label={tr("错误概览")}>
       <div className="issue-overview__trend">
         <div className="issue-overview__head">
           <div className="stat p-0">
-            <div className="stat-title">错误事件</div>
-            <div className="stat-value text-2xl tabular-nums">{totalEvents.toLocaleString()}</div>
+            <div className="stat-title">{tr("错误事件")}</div>
+            <div className="stat-value text-2xl tabular-nums">
+              {totalEvents.toLocaleString(formatLocale)}
+            </div>
           </div>
           <ChartSwitch
-            label="切换趋势指标"
+            label={tr("切换趋势指标")}
             options={Object.entries(seriesLabels) as [Series, string][]}
             value={series}
             onChange={setSeries}
@@ -100,10 +104,12 @@ export function IssueOverview({
             config={config}
             className="aspect-auto h-[108px] w-full"
             role="img"
-            aria-label={`${seriesLabels[series]}趋势`}
+            aria-label={tr("{0}趋势", seriesLabels[series])}
             data-chart-interval={overview.intervalSeconds}
             title={
-              overview.intervalSeconds ? `每 ${intervalLabel(overview.intervalSeconds)}` : undefined
+              overview.intervalSeconds
+                ? tr("每 {0}", intervalLabel(overview.intervalSeconds))
+                : undefined
             }
           >
             <BarChart
@@ -135,23 +141,25 @@ export function IssueOverview({
         ) : (
           <p className="issue-overview__empty">
             {hasHistoricalIssues
-              ? "历史聚合中有错误记录，当前范围没有可查看的错误趋势。请扩大时间范围或调整筛选条件。"
-              : "当前范围没有错误事件"}
+              ? tr(
+                  "历史聚合中有错误记录，当前范围没有可查看的错误趋势。请扩大时间范围或调整筛选条件。",
+                )
+              : tr("当前范围没有错误事件")}
           </p>
         )}
       </div>
       <div className="issue-overview__ranking">
         <div className="issue-overview__head">
-          <h2 className="card-title text-sm">错误分布</h2>
+          <h2 className="card-title text-sm">{tr("错误分布")}</h2>
           <ChartSwitch
-            label="切换错误分布维度"
+            label={tr("切换错误分布维度")}
             options={Object.entries(distributionLabels) as [Distribution, string][]}
             value={dimension}
             onChange={setDimension}
           />
         </div>
         {ranking.length ? (
-          <ol aria-label={`按${distributionLabels[dimension]}的错误占比`}>
+          <ol aria-label={tr("按{0}的错误占比", distributionLabels[dimension])}>
             {ranking.map((item) => {
               const clickable = Boolean(
                 onSelectDimension && item.rawValue && item.rawValue !== "unknown",
@@ -180,8 +188,13 @@ export function IssueOverview({
                       aria-pressed={selected}
                       title={
                         selected
-                          ? `取消筛选 ${item.label}`
-                          : `筛选 ${distributionLabels[dimension]}：${item.label}（${item.events.toLocaleString()} 次）`
+                          ? tr("取消筛选 {0}", item.label)
+                          : tr(
+                              "筛选 {0}：{1}（{2} 次）",
+                              distributionLabels[dimension],
+                              item.label,
+                              item.events.toLocaleString(formatLocale),
+                            )
                       }
                       onClick={() => onSelectDimension?.(currentField, item.rawValue)}
                     >
@@ -195,7 +208,7 @@ export function IssueOverview({
             })}
           </ol>
         ) : (
-          <p className="issue-overview__empty">暂无分布数据</p>
+          <p className="issue-overview__empty">{tr("暂无分布数据")}</p>
         )}
       </div>
     </section>
@@ -204,7 +217,11 @@ export function IssueOverview({
 
 function rankingLabel(dimension: Distribution, value: string) {
   if (value === "unknown")
-    return dimension === "countries" ? "未知国家" : dimension === "pages" ? "未知页面" : "未知异常";
+    return dimension === "countries"
+      ? tr("未知国家")
+      : dimension === "pages"
+        ? tr("未知页面")
+        : tr("未知异常");
   return dimension === "countries" ? countryLabel(value) : value;
 }
 

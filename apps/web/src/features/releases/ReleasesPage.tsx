@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/releases";
 import { useEffect, useState } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
@@ -38,8 +39,8 @@ export function SourceMapPage() {
           <EmptyMedia variant="icon">
             <FileArchiveIcon />
           </EmptyMedia>
-          <EmptyTitle>还没有项目</EmptyTitle>
-          <EmptyDescription>先创建项目再管理 Source Map。</EmptyDescription>
+          <EmptyTitle>{tr("还没有项目")}</EmptyTitle>
+          <EmptyDescription>{tr("先创建项目再管理 Source Map。")}</EmptyDescription>
         </EmptyHeader>
       </Empty>
     );
@@ -56,7 +57,9 @@ function useDebouncedValue<T>(value: T, delay: number) {
 }
 
 function releaseLabel(release: { version: string; dist: string }) {
-  return release.dist ? `${release.version}（dist ${release.dist}）` : release.version;
+  return release.dist
+    ? `${release.version}${tr("（")}dist ${release.dist}${tr("）")}`
+    : release.version;
 }
 
 function ProjectReleases({ project }: { project: Project }) {
@@ -122,8 +125,8 @@ function ProjectReleases({ project }: { project: Project }) {
       setRegisterOpen(false);
       toast.success(
         created
-          ? `已登记版本 ${releaseLabel(release)}，现在可以上传 Source Map。`
-          : `版本 ${releaseLabel(release)} 已存在，已为你选中。`,
+          ? tr("已登记版本 {0}，现在可以上传 Source Map。", releaseLabel(release))
+          : tr("版本 {0} 已存在，已为你选中。", releaseLabel(release)),
       );
       void client.invalidateQueries({ queryKey: ["releases", project.id] });
     },
@@ -136,7 +139,7 @@ function ProjectReleases({ project }: { project: Project }) {
   return (
     <SettingsShell
       title="Source Map"
-      description="上传 Source Map，将错误堆栈还原到源码。文件仅保存在私有存储中。"
+      description={tr("上传 Source Map，将错误堆栈还原到源码。文件仅保存在私有存储中。")}
       width="wide"
       actions={
         <Button
@@ -146,7 +149,7 @@ function ProjectReleases({ project }: { project: Project }) {
           onClick={() => setRegisterOpen(!registering)}
         >
           <PlusIcon />
-          登记版本
+          {tr("登记版本")}
         </Button>
       }
     >
@@ -158,8 +161,8 @@ function ProjectReleases({ project }: { project: Project }) {
         {releases.error ? (
           <AsyncError
             error={releases.error}
-            title="版本加载失败"
-            remediation="确认当前角色具有项目访问权限后重新加载。"
+            title={tr("版本加载失败")}
+            remediation={tr("确认当前角色具有项目访问权限后重新加载。")}
             onRetry={() => void releases.refetch()}
           />
         ) : null}
@@ -170,11 +173,15 @@ function ProjectReleases({ project }: { project: Project }) {
             initialDist={missingPreselect ? preselect?.dist : undefined}
             hint={
               missingPreselect && preselect
-                ? `版本 ${releaseLabel(preselect)}${preselect.dist ? "" : " "}尚未登记。确认信息后登记，再上传它的 Source Map。`
+                ? tr(
+                    "版本 {0}{1}尚未登记。确认信息后登记，再上传它的 Source Map。",
+                    releaseLabel(preselect),
+                    preselect.dist ? "" : " ",
+                  )
                 : undefined
             }
             pending={create.isPending}
-            error={create.error ? `登记失败：${create.error.message}` : undefined}
+            error={create.error ? tr("登记失败：{0}", create.error.message) : undefined}
             onCreate={(input) => create.mutateAsync(input)}
             onCancel={() => setRegisterOpen(false)}
           />
@@ -213,7 +220,7 @@ function ProjectReleases({ project }: { project: Project }) {
                   />
                 ) : (
                   <div className="card card-border bg-base-100 px-6 py-10 text-center text-sm text-base-content/70">
-                    选择左侧的一个版本，查看和管理它的 Source Map。
+                    {tr("选择左侧的一个版本，查看和管理它的 Source Map。")}
                   </div>
                 )}
                 <MatchTester
@@ -233,7 +240,7 @@ function ProjectReleases({ project }: { project: Project }) {
 
 function ReleasesSkeleton() {
   return (
-    <ConsolePage width="wide" aria-label="正在加载版本">
+    <ConsolePage width="wide" aria-label={tr("正在加载版本")}>
       <Skeleton className="h-28" />
       <div className="grid gap-4 lg:grid-cols-2">
         <Skeleton className="h-80" />

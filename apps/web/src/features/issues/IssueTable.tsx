@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/issues";
+import { formatLocale } from "@/i18n";
 import { ArrowDownIcon, UserRoundIcon } from "lucide-react";
 import { MemberLabel } from "@/components/account/MemberLabel";
 import { UserAvatar } from "@/components/account/UserAvatar";
@@ -77,7 +79,11 @@ export function IssueTable({
           className="issue-sort-button"
           data-active={filters.sort === sort || undefined}
           onClick={() => onSortChange(sort)}
-          title={`按${label}排序：${issueSorts.find((item) => item.value === sort)?.hint ?? ""}`}
+          title={tr(
+            "按{0}排序：{1}",
+            label,
+            issueSorts.find((item) => item.value === sort)?.hint ?? "",
+          )}
         >
           {label}
           <ArrowDownIcon aria-hidden="true" />
@@ -97,7 +103,7 @@ export function IssueTable({
                 <input
                   type="checkbox"
                   className="checkbox checkbox-sm"
-                  aria-label="选择本页全部问题"
+                  aria-label={tr("选择本页全部问题")}
                   checked={selectedCount > 0 && selectedCount === issues.length}
                   ref={(element) => {
                     if (element)
@@ -113,13 +119,13 @@ export function IssueTable({
                 />
               </th>
             ) : null}
-            <th>问题</th>
-            {sortableHead("trend", "趋势", "issue-col-trend")}
-            {sortableHead("events", "事件", "issue-col-number")}
-            {sortableHead("users", "用户", "issue-col-number")}
-            {sortableHead("last_seen", "最近发生", "issue-col-time")}
-            {sortableHead("first_seen", "首次发生", "issue-col-time")}
-            <th className="issue-col-assignee">负责人</th>
+            <th>{tr("问题")}</th>
+            {sortableHead("trend", tr("趋势"), "issue-col-trend")}
+            {sortableHead("events", tr("事件"), "issue-col-number")}
+            {sortableHead("users", tr("用户"), "issue-col-number")}
+            {sortableHead("last_seen", tr("最近发生"), "issue-col-time")}
+            {sortableHead("first_seen", tr("首次发生"), "issue-col-time")}
+            <th className="issue-col-assignee">{tr("负责人")}</th>
           </tr>
         </thead>
         <tbody>
@@ -154,7 +160,7 @@ export function IssueTable({
                     <input
                       type="checkbox"
                       className="checkbox checkbox-sm"
-                      aria-label={`选择问题：${issue.title}`}
+                      aria-label={tr("选择问题：{0}", issue.title)}
                       checked={selection.selected.has(issue.fingerprint)}
                       onChange={(event) => toggle(issue.fingerprint, event.target.checked)}
                     />
@@ -189,9 +195,12 @@ export function IssueTable({
                     {isNew ? (
                       <span
                         className="badge badge-warning badge-sm shrink-0"
-                        title={`首次发生在 ${formatAbsoluteTime(issue.firstSeenAt)}，在当前时间范围内`}
+                        title={tr(
+                          "首次发生在 {0}，在当前时间范围内",
+                          formatAbsoluteTime(issue.firstSeenAt),
+                        )}
                       >
-                        新
+                        {tr("新")}
                       </span>
                     ) : null}
                     {/* Unresolved is the normal state; only the others deserve a mark. */}
@@ -217,9 +226,11 @@ export function IssueTable({
                   />
                 </td>
                 <td className="issue-col-number font-medium tabular-nums">
-                  {issue.events.toLocaleString()}
+                  {issue.events.toLocaleString(formatLocale)}
                 </td>
-                <td className="issue-col-number tabular-nums">{issue.users.toLocaleString()}</td>
+                <td className="issue-col-number tabular-nums">
+                  {issue.users.toLocaleString(formatLocale)}
+                </td>
                 <td className="issue-col-time">
                   <time dateTime={issue.lastSeenAt} title={formatAbsoluteTime(issue.lastSeenAt)}>
                     {formatRelativeTime(issue.lastSeenAt)}
@@ -251,7 +262,11 @@ function AssigneeCell({ issue, assignment }: { issue: Issue; assignment?: IssueA
   const owner = issue.assigneeUserId
     ? assignment?.members?.find((member) => member.userId === issue.assigneeUserId)
     : undefined;
-  const ownerName = owner ? owner.displayName || owner.email : issue.assigneeUserId ? "成员" : "";
+  const ownerName = owner
+    ? owner.displayName || owner.email
+    : issue.assigneeUserId
+      ? tr("成员")
+      : "";
   const face = issue.assigneeUserId ? (
     <UserAvatar userId={issue.assigneeUserId} name={ownerName} avatar={owner?.avatar} size="sm" />
   ) : (
@@ -259,7 +274,7 @@ function AssigneeCell({ issue, assignment }: { issue: Issue; assignment?: IssueA
       <UserRoundIcon aria-hidden="true" />
     </span>
   );
-  const label = issue.assigneeUserId ? `负责人：${ownerName}` : "未分配";
+  const label = issue.assigneeUserId ? tr("负责人：{0}", ownerName) : tr("未分配");
   if (!assignment?.onAssign) {
     return (
       <span className="issue-assignee" title={label} aria-label={label}>
@@ -271,7 +286,7 @@ function AssigneeCell({ issue, assignment }: { issue: Issue; assignment?: IssueA
   const current = issue.assigneeUserId ?? "";
   return (
     <DaisyDropdown
-      label={`${label}，更换负责人`}
+      label={tr("{0}，更换负责人", label)}
       title={label}
       triggerClassName="issue-assignee-trigger btn btn-ghost btn-sm"
       menuClassName="max-h-80 w-56 flex-nowrap overflow-y-auto"
@@ -288,7 +303,7 @@ function AssigneeCell({ issue, assignment }: { issue: Issue; assignment?: IssueA
                 if (current) onAssign(issue, "");
               }}
             >
-              未分配
+              {tr("未分配")}
             </button>
           </li>
           {assignment.members?.map((member) => (

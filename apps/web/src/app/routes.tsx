@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { PlayCircle, WarningCircle } from "@phosphor-icons/react";
 import { type QueryClient } from "@tanstack/react-query";
 import {
@@ -223,8 +224,8 @@ const rootRoute = createRootRouteWithContext<RouterContext>()({
   component: Outlet,
   notFoundComponent: () => (
     <PlannedPage
-      title="页面不存在"
-      description="当前地址没有对应页面，请返回仪表盘继续浏览。"
+      title={tr("页面不存在")}
+      description={tr("当前地址没有对应页面，请返回仪表盘继续浏览。")}
       icon={WarningCircle}
     />
   ),
@@ -251,8 +252,8 @@ const setupRoute = createRoute({
   errorComponent: () => (
     <AuthFrame>
       <div className="auth-heading">
-        <h1>无法读取实例状态</h1>
-        <p>控制台暂时无法连接到后端服务。请确认 API 与数据库已就绪后重试。</p>
+        <h1>{tr("无法读取实例状态")}</h1>
+        <p>{tr("控制台暂时无法连接到后端服务。请确认 API 与数据库已就绪后重试。")}</p>
       </div>
       <Button
         type="button"
@@ -260,7 +261,7 @@ const setupRoute = createRoute({
         className="h-11 w-full"
         onClick={() => void router.invalidate()}
       >
-        重新检查
+        {tr("重新检查")}
       </Button>
     </AuthFrame>
   ),
@@ -1011,8 +1012,8 @@ const legacyProjectQuotaRoute = createRoute({
 const plannedRoutes = [
   {
     path: "/replays",
-    title: "回放列表",
-    description: "按用户、页面、异常和自定义属性筛选并重放真实会话。",
+    title: tr("回放列表"),
+    description: tr("按用户、页面、异常和自定义属性筛选并重放真实会话。"),
     icon: PlayCircle,
   },
 ] as const;

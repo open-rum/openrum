@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/settings";
 import type { ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChartColumnIcon } from "lucide-react";
@@ -26,20 +27,22 @@ export function ProjectDataSettingsShell({
       }}
     >
       <SettingsShell
-        title="数据管理"
-        description="统一配置采集比例、接收上限和数据处理规则。设置作用于当前项目的全部环境，各项独立保存。"
+        title={tr("数据管理")}
+        description={tr(
+          "统一配置采集比例、接收上限和数据处理规则。设置作用于当前项目的全部环境，各项独立保存。",
+        )}
         width="wide"
         actions={
           <Button asChild variant="outline">
             <Link to="/settings/project/$projectId/usage" params={{ projectId }}>
               <ChartColumnIcon data-icon="inline-start" />
-              查看用量
+              {tr("查看用量")}
             </Link>
           </Button>
         }
         tabs={
           <div className="overflow-x-auto">
-            <TabsList variant="line" aria-label="数据管理分区">
+            <TabsList variant="line" aria-label={tr("数据管理分区")}>
               {projectDataSettings.map((item) => (
                 <TabsTrigger key={item.key} value={item.key} className="min-h-10">
                   {item.label}

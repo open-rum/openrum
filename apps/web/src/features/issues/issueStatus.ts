@@ -1,8 +1,9 @@
+import { tr } from "@/i18n/issues";
 import type { IssueStatus } from "@/lib/api/issues";
 
 export const issueStatusLabel: Record<IssueStatus, string> = {
-  unresolved: "待处理",
-  regressed: "已回归",
-  resolved: "已解决",
-  ignored: "已忽略",
+  unresolved: tr("待处理"),
+  regressed: tr("已回归"),
+  resolved: tr("已解决"),
+  ignored: tr("已忽略"),
 };

@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/performance";
 import {
   Select,
   SelectContent,
@@ -22,7 +23,7 @@ export function PercentileSelect({
         if (next) onChange(next as PerformancePercentile);
       }}
     >
-      <SelectTrigger size="sm" className="w-20" aria-label="统计分位数">
+      <SelectTrigger size="sm" className="w-20" aria-label={tr("统计分位数")}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent position="popper" align="end">

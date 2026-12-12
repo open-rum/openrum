@@ -1,6 +1,8 @@
+import { tr } from "@/i18n";
 import { useId, type ComponentProps, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { BrandMark } from "@/components/brand/BrandMark";
+import { LanguageSwitcher } from "@/i18n/LanguageSwitcher";
 import { ThemeController } from "@/components/theme/ThemeController";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -11,18 +13,22 @@ export function AuthFrame({ children }: { children: ReactNode }) {
   const { data } = useQuery(currentVersionQueryOptions());
   return (
     <div className="auth-page">
+      <title>{tr("控制台") + " · OpenRUM"}</title>
       <header className="auth-toolbar">
         <div className="auth-brand">
           <BrandMark size="lockup" />
           <span>OpenRUM</span>
         </div>
-        <ThemeController />
+        <div className="flex items-center gap-1">
+          <LanguageSwitcher />
+          <ThemeController />
+        </div>
       </header>
       <main className="auth-body">
         <div className="auth-content">{children}</div>
       </main>
       <footer className="auth-footer break-all">
-        {data?.currentVersion ? `版本 ${data.currentVersion}` : null}
+        {data?.currentVersion ? tr("版本 {0}", data.currentVersion) : null}
       </footer>
     </div>
   );

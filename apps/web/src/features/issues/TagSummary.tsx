@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/issues";
+import { formatLocale } from "@/i18n";
 import { CheckIcon, TagsIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -33,11 +35,11 @@ const PREVIEW_TAGS = 3;
 
 function issueTags(facets: IssueDetailResponse["facets"]): Tag[] {
   const tags: Tag[] = [
-    ["浏览器", facets.browsers, "browser"],
-    ["版本", facets.releases, "release"],
-    ["设备", facets.deviceTypes, "deviceType"],
-    ["国家 / 地区", facets.countries, "country"],
-    ["环境", facets.environments, null],
+    [tr("浏览器"), facets.browsers, "browser"],
+    [tr("版本"), facets.releases, "release"],
+    [tr("设备"), facets.deviceTypes, "deviceType"],
+    [tr("国家 / 地区"), facets.countries, "country"],
+    [tr("环境"), facets.environments, null],
   ];
   return tags.filter(([, values]) => values.length);
 }
@@ -53,19 +55,21 @@ export function TagPreview(props: TagProps) {
       {tags.length ? (
         <TagList tags={tags.slice(0, PREVIEW_TAGS)} {...props} />
       ) : (
-        <p className="issue-tag-preview__empty">暂无标签数据</p>
+        <p className="issue-tag-preview__empty">{tr("暂无标签数据")}</p>
       )}
       <Sheet>
         <SheetTrigger asChild>
           <Button variant="ghost" size="sm" className="issue-tag-preview__all">
             <TagsIcon data-icon="inline-start" />
-            {tags.length > PREVIEW_TAGS ? `全部 ${tags.length} 个标签` : "查看全部标签"}
+            {tags.length > PREVIEW_TAGS ? tr("全部 {0} 个标签", tags.length) : tr("查看全部标签")}
           </Button>
         </SheetTrigger>
         <SheetContent className="issue-tags-sheet">
           <SheetHeader>
-            <SheetTitle>问题标签</SheetTitle>
-            <SheetDescription>当前时间与筛选范围内，这个问题所有事件的标签分布。</SheetDescription>
+            <SheetTitle>{tr("问题标签")}</SheetTitle>
+            <SheetDescription>
+              {tr("当前时间与筛选范围内，这个问题所有事件的标签分布。")}
+            </SheetDescription>
           </SheetHeader>
           <TagSummary {...props} />
         </SheetContent>
@@ -98,12 +102,12 @@ export function TagSummary(props: TagProps) {
   return (
     <section className="issue-tags" aria-labelledby="issue-tags-title">
       <h2 id="issue-tags-title" className="sr-only">
-        标签分布
+        {tr("标签分布")}
       </h2>
       {tags.length ? (
         <TagList tags={tags} {...props} />
       ) : (
-        <p className="issue-empty-copy">当前范围没有标签数据。</p>
+        <p className="issue-empty-copy">{tr("当前范围没有标签数据。")}</p>
       )}
     </section>
   );
@@ -165,9 +169,13 @@ function TagRow({
       <PopoverContent align="start" className="issue-tag-popover">
         <p className="issue-tag-popover__title">
           {title}
-          {filterKey ? <span>选择一项只看这部分事件</span> : <span>环境由顶部切换</span>}
+          {filterKey ? (
+            <span>{tr("选择一项只看这部分事件")}</span>
+          ) : (
+            <span>{tr("环境由顶部切换")}</span>
+          )}
         </p>
-        <ul aria-label={`${title}取值`}>
+        <ul aria-label={tr("{0}取值", title)}>
           {values.map((item, index) => {
             const selected = active === item.value;
             const content = (
@@ -181,7 +189,7 @@ function TagRow({
                   {label(item.value)}
                 </span>
                 <span className="issue-tag-popover__count">
-                  {item.events.toLocaleString()}
+                  {item.events.toLocaleString(formatLocale)}
                   <small>{share(item.events, sum)}</small>
                 </span>
               </>

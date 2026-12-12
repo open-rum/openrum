@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { useId } from "react";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import {
@@ -14,7 +15,7 @@ export function ProjectPlatformSelector({
   value,
   onValueChange,
   disabled,
-  description = "用于生成对应框架的接入步骤和项目图标。",
+  description = tr("用于生成对应框架的接入步骤和项目图标。"),
 }: {
   value: SDKPlatform;
   onValueChange: (value: SDKPlatform) => void;
@@ -24,7 +25,7 @@ export function ProjectPlatformSelector({
   const id = useId();
   return (
     <Field>
-      <FieldLabel htmlFor={id}>开发平台</FieldLabel>
+      <FieldLabel htmlFor={id}>{tr("开发平台")}</FieldLabel>
       <Select
         value={value}
         disabled={disabled}

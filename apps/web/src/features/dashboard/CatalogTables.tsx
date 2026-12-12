@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/dashboard";
 import { useState } from "react";
 import { ArrowDownIcon, ArrowUpIcon, TrendingDownIcon, TrendingUpIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -32,7 +33,7 @@ function ChangeBadge({
           ? "text-xs text-base-content/70"
           : ["badge badge-sm badge-soft", toneBadge[tone]],
       )}
-      aria-label={change === null ? "无对比" : `较上一周期 ${label}`}
+      aria-label={change === null ? tr("无对比") : tr("较上一周期 {0}", label)}
     >
       {change !== null && change > 0 ? (
         <TrendingUpIcon className="size-3" aria-hidden="true" />
@@ -48,8 +49,10 @@ function ChangeBadge({
 function EmptyTable() {
   return (
     <div className="flex min-h-48 flex-col items-center justify-center gap-1 text-center">
-      <p className="font-medium">当前范围暂无数据</p>
-      <p className="text-sm text-base-content/70">可以调整时间、环境或模块筛选；配置会保留。</p>
+      <p className="font-medium">{tr("当前范围暂无数据")}</p>
+      <p className="text-sm text-base-content/70">
+        {tr("可以调整时间、环境或模块筛选；配置会保留。")}
+      </p>
     </div>
   );
 }
@@ -77,17 +80,19 @@ export function RankedTable({
         className="max-h-80 overflow-auto"
         tabIndex={0}
         role="region"
-        aria-label={`${title} 排行滚动区域`}
+        aria-label={tr("{0} 排行滚动区域", title)}
       >
-        <table className="table table-sm" aria-label={`${title} 排行`}>
+        <table className="table table-sm" aria-label={tr("{0} 排行", title)}>
           <thead className="sticky top-0 z-10 bg-card">
             <tr>
               <th className="w-10">#</th>
               <th>{dimensionName}</th>
               <th className="text-right">{data.meta.label}</th>
-              <th className="text-right">变化</th>
-              <th className="dashboard-catalog-trend w-28">趋势</th>
-              {data.shareable ? <th className="dashboard-catalog-share text-right">占比</th> : null}
+              <th className="text-right">{tr("变化")}</th>
+              <th className="dashboard-catalog-trend w-28">{tr("趋势")}</th>
+              {data.shareable ? (
+                <th className="dashboard-catalog-share text-right">{tr("占比")}</th>
+              ) : null}
             </tr>
           </thead>
           <tbody>
@@ -122,7 +127,7 @@ export function RankedTable({
                     {row.sufficient ? null : (
                       <span
                         className="ml-1 text-xs text-base-content/70"
-                        title="样本不足，仅供参考"
+                        title={tr("样本不足，仅供参考")}
                       >
                         *
                       </span>
@@ -151,8 +156,8 @@ export function RankedTable({
       </div>
       <p className="text-xs text-base-content/70">
         {data.note}
-        {data.limitReached ? ` · 仅展示前 ${data.topN} 个分组` : ""}
-        {data.rows.some((row) => !row.sufficient) ? " · * 样本不足，仅供参考" : ""}
+        {data.limitReached ? tr(" · 仅展示前 {0} 个分组", data.topN) : ""}
+        {data.rows.some((row) => !row.sufficient) ? tr(" · * 样本不足，仅供参考") : ""}
       </p>
     </div>
   );
@@ -198,9 +203,9 @@ export function MetricTable({
         className="max-h-80 overflow-auto"
         tabIndex={0}
         role="region"
-        aria-label={`${title} 指标表滚动区域`}
+        aria-label={tr("{0} 指标表滚动区域", title)}
       >
-        <table className="table table-sm" aria-label={`${title} 指标表`}>
+        <table className="table table-sm" aria-label={tr("{0} 指标表", title)}>
           <thead className="sticky top-0 z-10 bg-card">
             <tr>
               <th className="sticky left-0 z-10 bg-card">{dimensionName}</th>
@@ -250,7 +255,7 @@ export function MetricTable({
                       {cell && !cell.sufficient ? (
                         <span
                           className="ml-1 text-xs text-base-content/70"
-                          title="样本不足，仅供参考"
+                          title={tr("样本不足，仅供参考")}
                         >
                           *
                         </span>
@@ -265,7 +270,7 @@ export function MetricTable({
       </div>
       <p className="text-xs text-base-content/70">
         {data.note}
-        {data.limitReached ? ` · 仅展示前 ${data.topN} 个分组` : ""}
+        {data.limitReached ? tr(" · 仅展示前 {0} 个分组", data.topN) : ""}
       </p>
     </div>
   );

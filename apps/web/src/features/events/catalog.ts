@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/events";
+import { formatLocale } from "@/i18n";
 import type { BehaviorAnalyticsResponse } from "@/lib/api/analytics";
 import { formatCompact } from "@/features/analytics/format";
 import { eventLabel } from "@/features/analytics/labels";
@@ -9,10 +11,10 @@ export function kindLabel(value: string) {
   return (
     (
       {
-        page_view: "页面访问",
-        navigation: "页面导航",
-        click: "元素点击",
-        custom: "自定义事件",
+        page_view: tr("页面访问"),
+        navigation: tr("页面导航"),
+        click: tr("元素点击"),
+        custom: tr("自定义事件"),
       } as Record<string, string>
     )[value] ?? value
   );
@@ -36,18 +38,18 @@ export function sampleWindowLabel(
   range: { from: Date; to: Date },
   window?: { from: string; to: string },
 ) {
-  if (!window) return "所选时间范围内";
+  if (!window) return tr("所选时间范围内");
   const from = new Date(window.from);
   const to = new Date(window.to);
   if (from.getTime() <= range.from.getTime() && to.getTime() >= range.to.getTime())
-    return "所选时间范围内";
-  const last = new Date(to.getTime() - 60 * 1000).toLocaleString("zh-CN", {
+    return tr("所选时间范围内");
+  const last = new Date(to.getTime() - 60 * 1000).toLocaleString(formatLocale, {
     month: "numeric",
     day: "numeric",
     hour: "2-digit",
     minute: "2-digit",
   });
-  return `最后一次出现（${last}）前 24 小时内`;
+  return tr("最后一次出现（{0}）前 24 小时内", last);
 }
 
 export function shortID(value: string) {
@@ -62,5 +64,5 @@ export function attributePreview(attributes: Record<string, string>, limit = 2) 
 /** How far sampling moves the estimate, said only when it is large enough to matter. */
 export function samplingNote(events: number, estimated: number) {
   if (events === 0 || Math.abs(estimated - events) / events < 0.01) return undefined;
-  return `按采样率还原约 ${formatCompact(estimated)}`;
+  return tr("按采样率还原约 {0}", formatCompact(estimated));
 }

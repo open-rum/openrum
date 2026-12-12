@@ -1,4 +1,6 @@
-const timeFormat = new Intl.DateTimeFormat("zh-CN", {
+import { tr } from "@/i18n/issues";
+import { formatLocale } from "@/i18n";
+const timeFormat = new Intl.DateTimeFormat(formatLocale, {
   month: "2-digit",
   day: "2-digit",
   hour: "2-digit",
@@ -7,9 +9,9 @@ const timeFormat = new Intl.DateTimeFormat("zh-CN", {
 
 export function formatIssueTrendTime(value: unknown): string {
   // Recharts can briefly have no active tick while data/selection changes.
-  if (typeof value !== "number" || !Number.isFinite(value)) return "时间不可用";
+  if (typeof value !== "number" || !Number.isFinite(value)) return tr("时间不可用");
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "时间不可用" : timeFormat.format(date);
+  return Number.isNaN(date.getTime()) ? tr("时间不可用") : timeFormat.format(date);
 }
 
 export function formatIssueTrendTooltip(

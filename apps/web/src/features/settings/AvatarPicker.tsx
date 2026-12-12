@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/settings";
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ImageUpIcon, RefreshCwIcon, UndoIcon } from "lucide-react";
@@ -31,12 +32,12 @@ export function AvatarPicker({ user }: { user: SessionUser }) {
   const choose = useMutation({
     mutationFn: (value: string | null) => setAvatar(value),
     onMutate: () => setSaved(undefined),
-    onSuccess: (_, value) => finish(value ? "头像已更新。" : "已恢复为首字母头像。"),
+    onSuccess: (_, value) => finish(value ? tr("头像已更新。") : tr("已恢复为首字母头像。")),
   });
   const upload = useMutation({
     mutationFn: async (file: File) => uploadAvatar(await squareAvatarPng(file)),
     onMutate: () => setSaved(undefined),
-    onSuccess: () => finish("头像已更新。"),
+    onSuccess: () => finish(tr("头像已更新。")),
   });
   const busy = choose.isPending || upload.isPending;
   const error = choose.error ?? upload.error;
@@ -54,9 +55,11 @@ export function AvatarPicker({ user }: { user: SessionUser }) {
       />
       <div className="min-w-0">
         <h3 id="avatar-title" className="text-sm font-medium text-foreground">
-          头像
+          {tr("头像")}
         </h3>
-        <p className="mt-1 text-sm text-muted-foreground">选择一个默认头像，或上传自己的图片。</p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {tr("选择一个默认头像，或上传自己的图片。")}
+        </p>
 
         <div
           role="group"
@@ -69,7 +72,7 @@ export function AvatarPicker({ user }: { user: SessionUser }) {
               <button
                 key={value}
                 type="button"
-                aria-label={`选择候选头像 ${index + 1}`}
+                aria-label={tr("选择候选头像 {0}", index + 1)}
                 aria-pressed={selected}
                 disabled={busy}
                 onClick={() => choose.mutate(value)}
@@ -102,7 +105,7 @@ export function AvatarPicker({ user }: { user: SessionUser }) {
             }}
           >
             <RefreshCwIcon data-icon="inline-start" />
-            换一批
+            {tr("换一批")}
           </Button>
           <Button
             type="button"
@@ -112,7 +115,7 @@ export function AvatarPicker({ user }: { user: SessionUser }) {
             onClick={() => fileInput.current?.click()}
           >
             <ImageUpIcon data-icon="inline-start" />
-            {upload.isPending ? "正在上传…" : "上传图片"}
+            {upload.isPending ? tr("正在上传…") : tr("上传图片")}
           </Button>
           {user.avatar ? (
             <Button
@@ -123,7 +126,7 @@ export function AvatarPicker({ user }: { user: SessionUser }) {
               onClick={() => choose.mutate(null)}
             >
               <UndoIcon data-icon="inline-start" />
-              恢复为首字母
+              {tr("恢复为首字母")}
             </Button>
           ) : null}
           <input
@@ -132,7 +135,7 @@ export function AvatarPicker({ user }: { user: SessionUser }) {
             accept="image/png,image/jpeg,image/webp,image/gif"
             className="sr-only"
             tabIndex={-1}
-            aria-label="选择头像图片"
+            aria-label={tr("选择头像图片")}
             onChange={(event) => {
               const file = event.target.files?.[0];
               // Clearing the value lets the same file be chosen again after an error.
@@ -144,7 +147,7 @@ export function AvatarPicker({ user }: { user: SessionUser }) {
 
         {status.isSuccess && !uploadAvailable ? (
           <p className="mt-2 text-xs text-muted-foreground">
-            上传头像需要先配置对象存储。
+            {tr("上传头像需要先配置对象存储。")}
             {user.instanceRole ? (
               <>
                 {" "}
@@ -152,24 +155,27 @@ export function AvatarPicker({ user }: { user: SessionUser }) {
                   className="underline underline-offset-2"
                   href="/settings/instance/object-storage"
                 >
-                  去配置对象存储
+                  {tr("去配置对象存储")}
                 </a>
               </>
             ) : (
-              "请联系实例管理员。"
+              tr("请联系实例管理员。")
             )}
           </p>
         ) : null}
         {serviceUnreachable ? (
           <p className="mt-2 text-xs text-destructive" role="status">
-            默认头像没有加载出来，当前网络可能无法访问
-            api.dicebear.com。可以稍后点“换一批”重试，或改用首字母
-            {uploadAvailable ? "、上传图片" : ""}。
+            {tr(
+              "默认头像没有加载出来，当前网络可能无法访问 api.dicebear.com。可以稍后点“换一批”重试，或改用首字母",
+            )}
+            {uploadAvailable ? tr("、上传图片") : ""}
+            {tr("。")}
           </p>
         ) : null}
         <p className="mt-2 text-xs text-muted-foreground">
-          默认头像由公共服务 DiceBear 生成，显示时浏览器会向 api.dicebear.com
-          请求图片。上传的图片只保存在你们自己的对象存储里。
+          {tr(
+            "默认头像由公共服务 DiceBear 生成，显示时浏览器会向 api.dicebear.com 请求图片。上传的图片只保存在你们自己的对象存储里。",
+          )}
         </p>
         {saved ? (
           <p className="mt-2 text-sm text-(--ds-success)" role="status">
@@ -193,9 +199,9 @@ function avatarErrorMessage(error: Error) {
       error.code === "OBJECT_STORAGE_NOT_CONFIGURED" ||
       error.code === "OBJECT_STORAGE_UNAVAILABLE"
     )
-      return "对象存储现在不可用，无法保存图片。";
-    if (error.code === "AVATAR_TOO_LARGE") return "图片太大了，请换一张更小的。";
-    if (error.code === "AVATAR_INVALID") return "这张图片不能用作头像，请换一张。";
+      return tr("对象存储现在不可用，无法保存图片。");
+    if (error.code === "AVATAR_TOO_LARGE") return tr("图片太大了，请换一张更小的。");
+    if (error.code === "AVATAR_INVALID") return tr("这张图片不能用作头像，请换一张。");
   }
-  return `保存头像失败：${error.message}`;
+  return tr("保存头像失败：{0}", error.message);
 }

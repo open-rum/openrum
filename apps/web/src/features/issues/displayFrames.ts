@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/issues";
 import type { EventDetail } from "@/lib/api/issues";
 import { sourceMapFailureLabel } from "./sourceMapFailures";
 import { isLibraryPath, parseRawStack, shortScriptPath } from "./stackFrames";
@@ -38,7 +39,7 @@ export function displayFrames(event: EventDetail): DisplayFrame[] {
         source: position,
         failure: position
           ? undefined
-          : (sourceMapFailureLabel(frame.failure ?? mapped.failure) ?? "未能还原该帧"),
+          : (sourceMapFailureLabel(frame.failure ?? mapped.failure) ?? tr("未能还原该帧")),
       };
     });
   }

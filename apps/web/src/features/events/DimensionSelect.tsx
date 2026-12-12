@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/events";
 import {
   Select,
   SelectContent,
@@ -11,10 +12,10 @@ import {
 import type { BehaviorDimension } from "@/lib/api/analytics";
 
 const builtin: Array<{ value: BehaviorDimension; label: string }> = [
-  { value: "country", label: "国家" },
-  { value: "device", label: "设备" },
-  { value: "browser", label: "浏览器" },
-  { value: "source", label: "来源" },
+  { value: "country", label: tr("国家") },
+  { value: "device", label: tr("设备") },
+  { value: "browser", label: tr("浏览器") },
+  { value: "source", label: tr("来源") },
 ];
 
 /**
@@ -25,7 +26,7 @@ export function DimensionSelect({
   value,
   properties,
   onChange,
-  label = "分布维度",
+  label = tr("分布维度"),
 }: {
   value: BehaviorDimension;
   properties: Array<{ name: string; events: number }>;
@@ -49,7 +50,7 @@ export function DimensionSelect({
           <>
             <SelectSeparator />
             <SelectGroup>
-              <SelectLabel>事件属性</SelectLabel>
+              <SelectLabel>{tr("事件属性")}</SelectLabel>
               {properties.map((property) => (
                 <SelectItem key={property.name} value={`property:${property.name}`}>
                   {property.name}

@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/onboarding";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyRoundIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -31,14 +32,14 @@ export function SdkSetupCard({ project }: { project: Project }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>安装与配置</CardTitle>
+        <CardTitle>{tr("安装与配置")}</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {!dsn ? (
           <div className="flex flex-col gap-3">
             {keysQuery.isLoading ? (
               <p className="text-sm text-muted-foreground" role="status">
-                正在加载 SDK 配置…
+                {tr("正在加载 SDK 配置…")}
               </p>
             ) : keysQuery.error ? (
               <div className="flex flex-wrap items-center gap-3">
@@ -46,15 +47,15 @@ export function SdkSetupCard({ project }: { project: Project }) {
                   {keysQuery.error.message}
                 </p>
                 <Button type="button" variant="outline" onClick={() => void keysQuery.refetch()}>
-                  重试
+                  {tr("重试")}
                 </Button>
               </div>
             ) : canManageKey ? (
               <div className="flex flex-wrap items-center gap-3">
                 <p className="text-sm text-muted-foreground">
                   {hasLegacyKey
-                    ? "升级默认 DSN 后可生成完整的 SDK 配置。"
-                    : "生成默认 DSN 后可获取完整的 SDK 配置。"}
+                    ? tr("升级默认 DSN 后可生成完整的 SDK 配置。")
+                    : tr("生成默认 DSN 后可获取完整的 SDK 配置。")}
                 </p>
                 <Button
                   type="button"
@@ -64,15 +65,15 @@ export function SdkSetupCard({ project }: { project: Project }) {
                 >
                   <KeyRoundIcon data-icon="inline-start" />
                   {keyMutation.isPending
-                    ? "正在创建…"
+                    ? tr("正在创建…")
                     : hasLegacyKey
-                      ? "升级默认 DSN"
-                      : "生成默认 DSN"}
+                      ? tr("升级默认 DSN")
+                      : tr("生成默认 DSN")}
                 </Button>
               </div>
             ) : (
               <p className="text-sm text-muted-foreground">
-                请联系 Owner 或 Admin 获取默认 DSN，并填入下方 SDK 配置。
+                {tr("请联系 Owner 或 Admin 获取默认 DSN，并填入下方 SDK 配置。")}
               </p>
             )}
             {keyMutation.error ? (

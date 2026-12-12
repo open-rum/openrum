@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/dashboard";
 import { libraryEntry } from "./library";
 import { createCatalogWidget, type DashboardConfig, type Widget } from "./model";
 
@@ -17,27 +18,27 @@ const rising = { direction: "up" as const };
 
 export function ecommerceWidgets(): Widget[] {
   return [
-    stat("收入", {
+    stat(tr("收入"), {
       metrics: ["measurement.estimated"],
       measurement: "amount",
       filters: purchase,
       ...rising,
     }),
-    stat("订单数", {
+    stat(tr("订单数"), {
       metrics: ["behavior.events"],
       filters: { eventKind: "custom", eventName: "purchase" },
       ...rising,
     }),
-    stat("客单价", {
+    stat(tr("客单价"), {
       metrics: ["measurement.avg"],
       measurement: "amount",
       filters: purchase,
       ...rising,
     }),
-    stat("访客数", { metrics: ["traffic.uniqueUsers"] }),
-    stat("会话数", { metrics: ["traffic.sessions"] }),
-    stat("错误率", { metrics: ["traffic.errorRate"] }),
-    stat("API 失败率", { metrics: ["traffic.apiFailureRate"] }),
+    stat(tr("访客数"), { metrics: ["traffic.uniqueUsers"] }),
+    stat(tr("会话数"), { metrics: ["traffic.sessions"] }),
+    stat(tr("错误率"), { metrics: ["traffic.errorRate"] }),
+    stat(tr("API 失败率"), { metrics: ["traffic.apiFailureRate"] }),
     stat("LCP P75", { metrics: ["vitals.lcpP75"] }, "plain"),
     createCatalogWidget(
       "timeseries",
@@ -47,7 +48,7 @@ export function ecommerceWidgets(): Widget[] {
         filters: purchase,
         compare: "previous",
       },
-      { title: "收入趋势", view: "area" },
+      { title: tr("收入趋势"), view: "area" },
     ),
     createCatalogWidget(
       "timeseries",
@@ -57,17 +58,17 @@ export function ecommerceWidgets(): Widget[] {
         filters: { eventKind: "custom" },
         groups: ["view_item", "add_to_cart", "begin_checkout", "purchase"],
       },
-      { title: "购买漏斗事件", view: "line" },
+      { title: tr("购买漏斗事件"), view: "line" },
     ),
     createCatalogWidget(
       "breakdown",
       { metrics: ["behavior.events"], dimension: "source", filters: { eventKind: "page_view" } },
-      { title: "访问来源", view: "donut" },
+      { title: tr("访问来源"), view: "donut" },
     ),
     createCatalogWidget(
       "timeseries",
       { metrics: ["traffic.pageViews", "traffic.uniqueUsers"] },
-      { title: "访问量", view: "area" },
+      { title: tr("访问量"), view: "area" },
     ),
     createCatalogWidget(
       "breakdown",
@@ -77,17 +78,17 @@ export function ecommerceWidgets(): Widget[] {
         dimension: "source",
         filters: purchase,
       },
-      { title: "各渠道收入", view: "bar", size: "third" },
+      { title: tr("各渠道收入"), view: "bar", size: "third" },
     ),
     createCatalogWidget(
       "breakdown",
       { metrics: ["traffic.pageViews"], dimension: "device" },
-      { title: "设备分布", view: "donut", size: "third" },
+      { title: tr("设备分布"), view: "donut", size: "third" },
     ),
     createCatalogWidget(
       "breakdown",
       { metrics: ["traffic.pageViews"], dimension: "browser" },
-      { title: "浏览器分布", view: "donut", size: "third" },
+      { title: tr("浏览器分布"), view: "donut", size: "third" },
     ),
     libraryEntry("top-pages").create(),
     libraryEntry("slow-apis").create(),

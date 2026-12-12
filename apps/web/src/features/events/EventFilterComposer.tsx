@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/events";
+import { formatLocale } from "@/i18n";
 import { Globe2Icon, MonitorSmartphoneIcon, PackageIcon, RouteIcon, TagIcon } from "lucide-react";
 import {
   SearchQueryInput,
@@ -67,18 +69,18 @@ export function EventFilterComposer({
           });
         }}
       >
-        <SelectTrigger aria-label="事件" className="event-filter-trigger">
+        <SelectTrigger aria-label={tr("事件")} className="event-filter-trigger">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value={allEvents}>全部事件</SelectItem>
-          <SelectItem value="page_view:*">全部页面访问</SelectItem>
-          <SelectItem value="navigation:*">全部页面导航</SelectItem>
-          <SelectItem value="click:*">全部点击</SelectItem>
-          <SelectItem value="custom:*">全部自定义事件</SelectItem>
+          <SelectItem value={allEvents}>{tr("全部事件")}</SelectItem>
+          <SelectItem value="page_view:*">{tr("全部页面访问")}</SelectItem>
+          <SelectItem value="navigation:*">{tr("全部页面导航")}</SelectItem>
+          <SelectItem value="click:*">{tr("全部点击")}</SelectItem>
+          <SelectItem value="custom:*">{tr("全部自定义事件")}</SelectItem>
           {data?.catalog.length ? (
             <SelectGroup>
-              <SelectLabel>事件</SelectLabel>
+              <SelectLabel>{tr("事件")}</SelectLabel>
               {data.catalog.map((event) => (
                 <SelectItem
                   key={`${event.kind}:${event.name}`}
@@ -92,8 +94,10 @@ export function EventFilterComposer({
         </SelectContent>
       </Select>
       <SearchQueryInput
-        ariaLabel="搜索事件"
-        placeholder="按页面、国家、设备或属性筛选，例如 route:/checkout AND attributes.plan:pro"
+        ariaLabel={tr("搜索事件")}
+        placeholder={tr(
+          "按页面、国家、设备或属性筛选，例如 route:/checkout AND attributes.plan:pro",
+        )}
         value={filters.q ?? ""}
         onSubmit={(q) => onChange({ q })}
         fields={eventFields(data)}
@@ -115,54 +119,58 @@ function eventFields(data?: BehaviorAnalyticsResponse): SearchQueryField[] {
     {
       key: "route",
       type: "text",
-      label: "页面",
-      hint: "事件发生时的 Route 或页面 URL",
-      aliases: ["page", "页面"],
+      label: tr("页面"),
+      hint: tr("事件发生时的 Route 或页面 URL"),
+      aliases: ["page", tr("页面")],
       icon: RouteIcon,
     },
     {
       key: "country",
       type: "enum",
-      label: "国家 / 地区",
-      hint: "两位国家代码，例如 CN、US",
+      label: tr("国家 / 地区"),
+      hint: tr("两位国家代码，例如 CN、US"),
       icon: Globe2Icon,
     },
     {
       key: "device",
       type: "enum",
-      label: "设备类型",
-      hint: "desktop、mobile、tablet",
+      label: tr("设备类型"),
+      hint: tr("desktop、mobile、tablet"),
       aliases: ["deviceType"],
       icon: MonitorSmartphoneIcon,
     },
     {
       key: "browser",
       type: "enum",
-      label: "浏览器",
-      hint: "Chrome、Safari、Firefox 等",
+      label: tr("浏览器"),
+      hint: tr("Chrome、Safari、Firefox 等"),
       icon: MonitorSmartphoneIcon,
     },
     {
       key: "release",
       type: "text",
-      label: "版本",
-      hint: "SDK 上报的 Release",
+      label: tr("版本"),
+      hint: tr("SDK 上报的 Release"),
       icon: PackageIcon,
     },
     ...(data?.properties.map((property) => ({
       key: `attributes.${property.name}`,
       type: "text" as const,
-      label: `属性 ${property.name}`,
-      hint: `${property.events.toLocaleString()} 个事件上报了它，${property.cardinality} 种取值`,
+      label: tr("属性 {0}", property.name),
+      hint: tr(
+        "{0} 个事件上报了它，{1} 种取值",
+        property.events.toLocaleString(formatLocale),
+        property.cardinality,
+      ),
       aliases: [property.name],
       icon: TagIcon,
     })) ?? []),
     {
       key: "attributes.",
       type: "text",
-      label: "其他属性",
-      hint: "写成 attributes.名称:值",
-      aliases: ["property", "属性"],
+      label: tr("其他属性"),
+      hint: tr("写成 attributes.名称:值"),
+      aliases: ["property", tr("属性")],
       icon: TagIcon,
     },
   ];

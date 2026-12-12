@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/issues";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -60,8 +61,8 @@ export function IssuesPage() {
       <ConsolePage width="fluid">
         <AsyncError
           error={error}
-          title="无法加载项目"
-          remediation="请确认项目链接和访问权限，或稍后重试。"
+          title={tr("无法加载项目")}
+          remediation={tr("请确认项目链接和访问权限，或稍后重试。")}
           onRetry={() => void retry()}
         />
       </ConsolePage>
@@ -159,10 +160,10 @@ function ProjectIssues({ project }: { project: Project }) {
       assigneeUserId: string;
     }) => updateIssue(filters, fingerprint, { assigneeUserId }),
     onSuccess: (_state, { assigneeUserId }) => {
-      toast.success(assigneeUserId ? "已分配负责人" : "已取消分配");
+      toast.success(assigneeUserId ? tr("已分配负责人") : tr("已取消分配"));
       void queryClient.invalidateQueries({ queryKey: ["issues", project.id] });
     },
-    onError: () => toast.error("分配失败，请稍后重试"),
+    onError: () => toast.error(tr("分配失败，请稍后重试")),
   });
   const handleAssign = (issue: IssuesResponse["issues"][number], assigneeUserId: string) => {
     if (mock) {
@@ -173,7 +174,7 @@ function ProjectIssues({ project }: { project: Project }) {
           assigneeUserId: assigneeUserId || null,
         },
       }));
-      toast.success(assigneeUserId ? "已分配负责人" : "已取消分配");
+      toast.success(assigneeUserId ? tr("已分配负责人") : tr("已取消分配"));
       return;
     }
     assign.mutate({ fingerprint: issue.fingerprint, assigneeUserId });
@@ -191,8 +192,8 @@ function ProjectIssues({ project }: { project: Project }) {
     <MockDataContext.Provider value={mock}>
       <ConsolePage width="fluid">
         <ConsolePageHeader
-          title="错误问题"
-          description="相同异常聚合为一个问题，可查看影响范围、堆栈与事件现场。"
+          title={tr("错误问题")}
+          description={tr("相同异常聚合为一个问题，可查看影响范围、堆栈与事件现场。")}
         />
         <MockDataNotice
           enabled={mock}
@@ -210,7 +211,7 @@ function ProjectIssues({ project }: { project: Project }) {
           }
         >
           <ConsolePageTabs>
-            <TabsList variant="line" aria-label="按状态筛选问题">
+            <TabsList variant="line" aria-label={tr("按状态筛选问题")}>
               {ISSUE_STATUS_TABS.map((tab) => (
                 <TabsTrigger key={tab.value} value={tab.value}>
                   {tab.label}
@@ -231,7 +232,7 @@ function ProjectIssues({ project }: { project: Project }) {
                 onChange={(patch) => update({ ...patch, cursor: undefined })}
               />
               <DaisyDropdown
-                label="问题排序"
+                label={tr("问题排序")}
                 triggerClassName="btn"
                 menuClassName="w-64"
                 trigger={
@@ -274,8 +275,8 @@ function ProjectIssues({ project }: { project: Project }) {
           {overviewQuery.error ? (
             <AsyncError
               error={overviewQuery.error}
-              title="无法加载错误概览"
-              remediation="问题列表仍可使用；请稍后重新加载概览图表。"
+              title={tr("无法加载错误概览")}
+              remediation={tr("问题列表仍可使用；请稍后重新加载概览图表。")}
               onRetry={() => void overviewQuery.refetch()}
             />
           ) : null}
@@ -296,15 +297,15 @@ function ProjectIssues({ project }: { project: Project }) {
           {query.error ? (
             <AsyncError
               error={query.error}
-              title="无法加载问题列表"
-              remediation="筛选条件已保留；检查 API 与 ClickHouse 后重新加载。"
+              title={tr("无法加载问题列表")}
+              remediation={tr("筛选条件已保留；检查 API 与 ClickHouse 后重新加载。")}
               onRetry={() => void query.refetch()}
             />
           ) : null}
           {query.data && (issues.length > 0 || filters.cursor || query.data.nextCursor) ? (
             <section
               className="issues-page__table card card-border bg-base-100"
-              aria-label="错误问题列表"
+              aria-label={tr("错误问题列表")}
             >
               <div
                 className="issue-list-heading"
@@ -331,7 +332,7 @@ function ProjectIssues({ project }: { project: Project }) {
                               }
                               return next;
                             });
-                            toast.success(`已更新 ${selectedIssues.length} 个问题`);
+                            toast.success(tr("已更新 {0} 个问题", selectedIssues.length));
                             setSelection({ key: selectionKey, ids: new Set() });
                           }
                         : undefined
@@ -339,15 +340,17 @@ function ProjectIssues({ project }: { project: Project }) {
                   />
                 ) : (
                   <div className="issue-list-heading__title">
-                    <h2>问题列表</h2>
+                    <h2>{tr("问题列表")}</h2>
                     <span
                       className="tooltip tooltip-right"
-                      data-tip="「新」表示首次发生在所选范围内（最多回溯 30 天）；用户在每个问题内去重"
+                      data-tip={tr(
+                        "「新」表示首次发生在所选范围内（最多回溯 30 天）；用户在每个问题内去重",
+                      )}
                     >
                       <button
                         type="button"
                         className="btn btn-ghost btn-xs btn-circle text-base-content/60"
-                        aria-label="统计口径说明"
+                        aria-label={tr("统计口径说明")}
                       >
                         <InfoIcon className="size-3.5" aria-hidden="true" />
                       </button>
@@ -379,22 +382,24 @@ function ProjectIssues({ project }: { project: Project }) {
               ) : (
                 <div className="flex min-h-48 flex-col items-center justify-center gap-1 p-6 text-center">
                   <p className="font-medium">
-                    {filters.q ? "没有匹配当前查询的问题" : "本页没有匹配状态的问题"}
+                    {filters.q ? tr("没有匹配当前查询的问题") : tr("本页没有匹配状态的问题")}
                   </p>
-                  <p className="text-sm text-base-content/70">可以继续翻页，或调整筛选条件。</p>
+                  <p className="text-sm text-base-content/70">
+                    {tr("可以继续翻页，或调整筛选条件。")}
+                  </p>
                   {filters.q ? (
                     <button
                       type="button"
                       className="btn btn-sm mt-3"
                       onClick={() => update({ q: "" }, "replace")}
                     >
-                      清除搜索
+                      {tr("清除搜索")}
                     </button>
                   ) : null}
                 </div>
               )}
               <footer className="issues-page__pagination">
-                <span aria-live="polite">{`本页 ${issues.length} 个问题`}</span>
+                <span aria-live="polite">{tr("本页 {0} 个问题", issues.length)}</span>
                 <div className="join">
                   <button
                     type="button"
@@ -405,7 +410,9 @@ function ProjectIssues({ project }: { project: Project }) {
                     }
                   >
                     <ChevronLeftIcon className="size-4" aria-hidden="true" />
-                    {filters.cursor && !(filters.cursor in previous) ? "返回首页" : "上一页"}
+                    {filters.cursor && !(filters.cursor in previous)
+                      ? tr("返回首页")
+                      : tr("上一页")}
                   </button>
                   <button
                     type="button"
@@ -418,7 +425,7 @@ function ProjectIssues({ project }: { project: Project }) {
                       update({ cursor: next });
                     }}
                   >
-                    下一页
+                    {tr("下一页")}
                     <ChevronRightIcon className="size-4" aria-hidden="true" />
                   </button>
                 </div>
@@ -428,8 +435,8 @@ function ProjectIssues({ project }: { project: Project }) {
           {query.data && !issues.length && !filters.cursor && !query.data.nextCursor ? (
             <EmptyCard
               icon={<BugIcon className="size-8 opacity-40" aria-hidden="true" />}
-              title="当前范围没有匹配的问题"
-              description="尝试扩大时间范围或清除状态、浏览器、设备与国家筛选。"
+              title={tr("当前范围没有匹配的问题")}
+              description={tr("尝试扩大时间范围或清除状态、浏览器、设备与国家筛选。")}
             />
           ) : null}
         </ConsolePageContent>
@@ -440,7 +447,7 @@ function ProjectIssues({ project }: { project: Project }) {
 
 function IssuesLoading() {
   return (
-    <ConsolePage width="fluid" aria-label="正在加载错误问题">
+    <ConsolePage width="fluid" aria-label={tr("正在加载错误问题")}>
       <div className="skeleton h-24" />
       <div className="skeleton h-10" />
       <div className="skeleton h-96" />
@@ -449,7 +456,7 @@ function IssuesLoading() {
 }
 function IssueTableSkeleton() {
   return (
-    <div className="flex flex-col gap-2" aria-label="正在加载问题">
+    <div className="flex flex-col gap-2" aria-label={tr("正在加载问题")}>
       <div className="skeleton h-10" />
       {Array.from({ length: 7 }, (_, index) => (
         <div className="skeleton h-14" key={index} />
@@ -458,14 +465,14 @@ function IssueTableSkeleton() {
   );
 }
 function IssueOverviewSkeleton() {
-  return <div className="skeleton h-40" aria-label="正在加载错误概览" />;
+  return <div className="skeleton h-40" aria-label={tr("正在加载错误概览")} />;
 }
 function NoProjectIssues() {
   return (
     <ConsolePage width="narrow">
       <EmptyCard
-        title="还没有监控项目"
-        description="创建项目并收到首个错误事件后，问题聚合会显示在这里。"
+        title={tr("还没有监控项目")}
+        description={tr("创建项目并收到首个错误事件后，问题聚合会显示在这里。")}
       />
     </ConsolePage>
   );

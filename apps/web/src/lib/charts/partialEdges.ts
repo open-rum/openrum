@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { PARTIAL_SUFFIX, type PlotData, type SeriesDefinition } from "./plotData";
 import { intervalLabel, partialBucketEdges } from "./timeSeries";
 
@@ -60,7 +61,7 @@ export function withPartialEdges({
           {
             ...base,
             key: `${key}${PARTIAL_SUFFIX}`,
-            label: `${base.label}（未满周期）`,
+            label: tr("{0}（未满周期）", base.label),
             role: "partial" as const,
           },
         ]
@@ -69,6 +70,6 @@ export function withPartialEdges({
   return {
     rows: plotted,
     series: [...series, ...extra],
-    edgeNote: `虚线是未满一个周期（${intervalLabel(seconds)}）的数据，偏低不代表流量下降`,
+    edgeNote: tr("虚线是未满一个周期（{0}）的数据，偏低不代表流量下降", intervalLabel(seconds)),
   };
 }

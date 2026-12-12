@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { useEffect } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useSearch } from "@tanstack/react-router";
@@ -30,26 +31,30 @@ export function AwaitingAccessPage() {
           <Clock3Icon aria-hidden="true" />
         </span>
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">等待审核</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{tr("等待审核")}</h1>
           {waiting.length ? (
             <p className="mt-2 text-sm leading-6 text-muted-foreground">
-              已申请加入{waiting.map((name) => `「${name}」`).join("、")}
-              ，等待管理员通过。通过后这个页面会自动进入控制台。
+              {tr("已申请加入")}
+              {waiting.map((name) => `${tr("「")}${name}${tr("」")}`).join(tr("、"))}
+              {tr("，等待管理员通过。通过后这个页面会自动进入控制台。")}
             </p>
           ) : (
             <p className="mt-2 text-sm leading-6 text-muted-foreground">
-              账号已创建，等待实例管理员批准。您也可以打开组织管理员提供的邀请链接，申请加入指定组织。
+              {tr(
+                "账号已创建，等待实例管理员批准。您也可以打开组织管理员提供的邀请链接，申请加入指定组织。",
+              )}
             </p>
           )}
         </div>
         {session.error ? (
           <p className="text-sm text-destructive" role="alert">
-            无法检查授权状态，请刷新页面。
+            {tr("无法检查授权状态，请刷新页面。")}
           </p>
         ) : null}
         {account ? (
           <p className="text-xs text-muted-foreground">
-            当前账号：<span className="font-medium text-foreground">{account}</span>
+            {tr("当前账号：")}
+            <span className="font-medium text-foreground">{account}</span>
           </p>
         ) : null}
         <div className="flex justify-center gap-3">
@@ -58,10 +63,10 @@ export function AwaitingAccessPage() {
             onClick={() => void session.refetch()}
             disabled={session.isFetching}
           >
-            检查状态
+            {tr("检查状态")}
           </Button>
           <Button variant="outline" onClick={() => signOut.mutate()} disabled={signOut.isPending}>
-            退出登录
+            {tr("退出登录")}
           </Button>
         </div>
       </div>

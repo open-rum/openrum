@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/dashboard";
 import type { MetricCatalog } from "@/lib/api/metricsQuery";
 import { defaultDashboard, defaultDashboardMetrics } from "./builtIn";
 import { ecommerceDashboard, ecommerceMetrics } from "./ecommerce";
@@ -36,27 +37,28 @@ function fromEntries(
 export const dashboardTemplates: DashboardTemplate[] = [
   {
     id: "blank",
-    name: "空白",
-    description: "从零开始添加模块",
+    name: tr("空白"),
+    description: tr("从零开始添加模块"),
     metrics: [],
     build: () => ({ schemaVersion: 1, widgets: [] }),
   },
   {
     id: "default",
-    name: "默认布局",
-    description: "与内置默认仪表盘相同：核心指标、趋势、Top 页面、问题与慢 API",
+    name: tr("默认布局"),
+    description: tr("与内置默认仪表盘相同：核心指标、趋势、Top 页面、问题与慢 API"),
     metrics: defaultDashboardMetrics(),
     build: defaultDashboard,
   },
   {
     id: "ecommerce",
-    name: "电商经营概览",
-    description:
+    name: tr("电商经营概览"),
+    description: tr(
       "收入、订单、客单价与购买漏斗，加来源、渠道收入和健康指标；需要 purchase 等事件和 amount 数值",
+    ),
     metrics: ecommerceMetrics(),
     build: ecommerceDashboard,
   },
-  fromEntries("traffic", "流量与会话", "会话、PV 与 UV，按页面、设备和国家拆分", [
+  fromEntries("traffic", tr("流量与会话"), tr("会话、PV 与 UV，按页面、设备和国家拆分"), [
     "sessions-stat",
     "page-views-stat",
     "users-stat",
@@ -65,20 +67,20 @@ export const dashboardTemplates: DashboardTemplate[] = [
     "top-pages",
     "country-traffic",
   ]),
-  fromEntries("performance", "性能", "LCP 走势、最慢的页面与各国性能", [
+  fromEntries("performance", tr("性能"), tr("LCP 走势、最慢的页面与各国性能"), [
     "lcp-stat",
     "vitals-trend",
     "slowest-pages",
     "country-vitals",
   ]),
-  fromEntries("api", "API 健康", "请求量、请求结果构成、延迟分位与慢 API", [
+  fromEntries("api", tr("API 健康"), tr("请求量、请求结果构成、延迟分位与慢 API"), [
     "api-volume",
     "api-outcomes",
     "api-latency",
     "slow-apis",
     "failing-apis",
   ]),
-  fromEntries("errors", "错误分析", "错误率、新增 Issue、错误类型与受影响浏览器", [
+  fromEntries("errors", tr("错误分析"), tr("错误率、新增 Issue、错误类型与受影响浏览器"), [
     "error-rate-stat",
     "new-issues",
     "error-types",
@@ -86,13 +88,12 @@ export const dashboardTemplates: DashboardTemplate[] = [
     "release-errors",
     "top-issues",
   ]),
-  fromEntries("business", "业务指标", "以自定义事件的 amount 数值为例：总和、客单价与分布", [
-    "revenue-stat",
-    "order-value-stat",
-    "revenue-trend",
-    "amount-spread",
-    "country-revenue",
-  ]),
+  fromEntries(
+    "business",
+    tr("业务指标"),
+    tr("以自定义事件的 amount 数值为例：总和、客单价与分布"),
+    ["revenue-stat", "order-value-stat", "revenue-trend", "amount-spread", "country-revenue"],
+  ),
 ];
 
 export function availableTemplates(catalog: MetricCatalog | undefined): DashboardTemplate[] {

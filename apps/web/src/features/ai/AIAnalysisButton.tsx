@@ -1,3 +1,4 @@
+import { tr, formatLocale } from "@/i18n";
 import { lazy, Suspense, useState, useSyncExternalStore } from "react";
 import { SparklesIcon } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -32,7 +33,9 @@ export function AIAnalysisButton({
   const preset = analysisRangePresets.find((item) => item.value === context?.timePreset);
   const range =
     preset?.label ??
-    (context ? `${formatDay(context.from)} 至 ${formatDay(context.to)}` : "最近 24 小时");
+    (context
+      ? tr("{0} 至 {1}", formatDay(context.from), formatDay(context.to))
+      : tr("最近 24 小时"));
   const resourceUrl = pathname.endsWith("/resources")
     ? (new URLSearchParams(search).get("url") ?? undefined)
     : undefined;
@@ -42,15 +45,17 @@ export function AIAnalysisButton({
         <button
           type="button"
           className="ai-trigger"
-          aria-label="AI 分析（MCP）"
-          title="AI 分析：接入 MCP，用 AI 助手查询监控数据"
+          aria-label={tr("AI 分析（MCP）")}
+          title={tr("AI 分析：接入 MCP，用 AI 助手查询监控数据")}
         >
           <SparklesIcon aria-hidden="true" />
         </button>
       </PopoverTrigger>
       <PopoverContent align="end" className="ai-popover w-[min(26rem,calc(100vw-2rem))] p-0">
         {open ? (
-          <Suspense fallback={<div className="p-4 text-sm text-base-content/70">正在加载…</div>}>
+          <Suspense
+            fallback={<div className="p-4 text-sm text-base-content/70">{tr("正在加载…")}</div>}
+          >
             <AIAnalysisPanel
               projectId={projectId}
               pathname={pathname}
@@ -67,7 +72,7 @@ export function AIAnalysisButton({
 }
 
 function formatDay(date: Date) {
-  return date.toLocaleString("zh-CN", {
+  return date.toLocaleString(formatLocale, {
     month: "2-digit",
     day: "2-digit",
     hour: "2-digit",

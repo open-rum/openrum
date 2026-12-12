@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/issues";
 import { useCallback } from "react";
 import {
   BugIcon,
@@ -57,8 +58,8 @@ export function IssueFilterComposer({
   );
   return (
     <SearchQueryInput
-      ariaLabel="搜索错误问题"
-      placeholder="搜索错误标题，或输入条件，例如 is:unresolved assigned:me browser:Safari"
+      ariaLabel={tr("搜索错误问题")}
+      placeholder={tr("搜索错误标题，或输入条件，例如 is:unresolved assigned:me browser:Safari")}
       value={filters.q ?? ""}
       // An emptied search is kept as q= so the default is:unresolved does not come back.
       onSubmit={(q) => onChange({ q: q ?? "" })}
@@ -66,7 +67,7 @@ export function IssueFilterComposer({
       attributes
       suggest={suggest}
       recentKey="issues"
-      freeTextLabel="错误标题"
+      freeTextLabel={tr("错误标题")}
       error={error}
     />
   );
@@ -86,107 +87,107 @@ function issueFields(
         value: option.value,
         label: label(option.value),
         count: option.events,
-        countLabel: "个错误事件",
+        countLabel: tr("个错误事件"),
       }));
   return [
     {
       key: "is",
       type: "enum",
-      label: "问题状态",
-      hint: "待处理（含已回归）、已解决、新问题、未分配等",
-      aliases: ["status", "状态"],
+      label: tr("问题状态"),
+      hint: tr("待处理（含已回归）、已解决、新问题、未分配等"),
+      aliases: ["status", tr("状态")],
       icon: CircleDotIcon,
       equalsOnly: true,
       options: [
-        { value: "unresolved", label: "待处理（含已回归）" },
-        { value: "regressed", label: "已回归" },
-        { value: "resolved", label: "已解决" },
-        { value: "ignored", label: "已忽略" },
-        { value: "new", label: "新问题（首次发生在所选时间内）" },
-        { value: "unassigned", label: "未分配" },
-        { value: "assigned", label: "已分配" },
+        { value: "unresolved", label: tr("待处理（含已回归）") },
+        { value: "regressed", label: tr("已回归") },
+        { value: "resolved", label: tr("已解决") },
+        { value: "ignored", label: tr("已忽略") },
+        { value: "new", label: tr("新问题（首次发生在所选时间内）") },
+        { value: "unassigned", label: tr("未分配") },
+        { value: "assigned", label: tr("已分配") },
       ],
     },
     {
       key: "assigned",
       type: "enum",
-      label: "负责人",
-      hint: "assigned:me 为分配给我",
-      aliases: ["assignee", "负责人", "分配"],
+      label: tr("负责人"),
+      hint: tr("assigned:me 为分配给我"),
+      aliases: ["assignee", tr("负责人"), tr("分配")],
       icon: CircleUserRoundIcon,
       equalsOnly: true,
       options: [
-        { value: "me", label: "分配给我" },
-        { value: "none", label: "未分配" },
+        { value: "me", label: tr("分配给我") },
+        { value: "none", label: tr("未分配") },
       ],
     },
     {
       key: "title",
       type: "text",
-      label: "错误标题",
-      hint: "归并后的错误消息",
-      aliases: ["message", "error.message", "错误消息"],
+      label: tr("错误标题"),
+      hint: tr("归并后的错误消息"),
+      aliases: ["message", "error.message", tr("错误消息")],
       icon: TextSearchIcon,
     },
     {
       key: "error.type",
       type: "text",
-      label: "错误类型",
-      hint: "TypeError、RangeError 等异常类型",
+      label: tr("错误类型"),
+      hint: tr("TypeError、RangeError 等异常类型"),
       aliases: ["errorType", "type", "exception"],
       icon: BugIcon,
       options: (errorTypes ?? []).map((option) => ({
         value: option.value,
         label: option.value,
         count: option.events,
-        countLabel: "个错误事件",
+        countLabel: tr("个错误事件"),
       })),
     },
     {
       key: "fingerprint",
       type: "text",
       label: "Fingerprint",
-      hint: "精确定位一个错误问题",
-      aliases: ["issue", "指纹"],
+      hint: tr("精确定位一个错误问题"),
+      aliases: ["issue", tr("指纹")],
       icon: FingerprintIcon,
     },
     {
       key: "user.id",
       type: "text",
-      label: "用户 ID",
-      hint: "SDK 设置的 user.id，需读取原始事件",
-      aliases: ["userId", "user", "用户"],
+      label: tr("用户 ID"),
+      hint: tr("SDK 设置的 user.id，需读取原始事件"),
+      aliases: ["userId", "user", tr("用户")],
       icon: CircleUserRoundIcon,
     },
     {
       key: "anonymous_user_id",
       type: "text",
-      label: "匿名访客 ID",
-      hint: "SDK 生成的匿名访客标识，需读取原始事件",
-      aliases: ["visitor", "访客"],
+      label: tr("匿名访客 ID"),
+      hint: tr("SDK 生成的匿名访客标识，需读取原始事件"),
+      aliases: ["visitor", tr("访客")],
       icon: CircleUserRoundIcon,
     },
     {
       key: "release",
       type: "text",
-      label: "版本",
-      hint: "按 Release 定位错误回归",
+      label: tr("版本"),
+      hint: tr("按 Release 定位错误回归"),
       icon: PackageIcon,
       options: facetOptions(facets?.releases),
     },
     {
       key: "browser",
       type: "enum",
-      label: "浏览器",
-      hint: "Chrome、Safari、Firefox 等",
+      label: tr("浏览器"),
+      hint: tr("Chrome、Safari、Firefox 等"),
       icon: MonitorSmartphoneIcon,
       options: facetOptions(facets?.browsers),
     },
     {
       key: "device",
       type: "enum",
-      label: "设备类型",
-      hint: "desktop、mobile、tablet",
+      label: tr("设备类型"),
+      hint: tr("desktop、mobile、tablet"),
       aliases: ["deviceType"],
       icon: MonitorSmartphoneIcon,
       options: facetOptions(facets?.deviceTypes, deviceLabel),
@@ -194,24 +195,24 @@ function issueFields(
     {
       key: "country",
       type: "enum",
-      label: "国家 / 地区",
-      hint: "两位国家代码，例如 CN、US",
+      label: tr("国家 / 地区"),
+      hint: tr("两位国家代码，例如 CN、US"),
       icon: Globe2Icon,
       options: facetOptions(facets?.countries, countryLabel),
     },
     {
       key: "route",
       type: "text",
-      label: "页面 Route",
-      hint: "SDK 上报的页面路由",
+      label: tr("页面 Route"),
+      hint: tr("SDK 上报的页面路由"),
       icon: RouteIcon,
     },
     {
       key: "attributes.",
       type: "text",
-      label: "自定义属性",
-      hint: "写成 attributes.名称:值，需读取原始事件",
-      aliases: ["property", "属性"],
+      label: tr("自定义属性"),
+      hint: tr("写成 attributes.名称:值，需读取原始事件"),
+      aliases: ["property", tr("属性")],
       icon: TagIcon,
     },
   ];

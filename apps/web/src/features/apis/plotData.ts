@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/network";
 import type { APITrendPoint } from "@/lib/api/apis";
 import { categoryColor, OTHER_COLOR } from "@/lib/charts/palette";
 import { withPartialEdges } from "@/lib/charts/partialEdges";
@@ -57,8 +58,8 @@ export function apiRequestsPlot(trend: readonly APITrendPoint[], range: ApiTrend
     rows,
     keys,
     series: [
-      define("requests", "请求次数", "count", categoryColor(0)),
-      define("failureRate", "失败率", "percent", "var(--ds-danger)", { axis: "right" }),
+      define("requests", tr("请求次数"), "count", categoryColor(0)),
+      define("failureRate", tr("失败率"), "percent", "var(--ds-danger)", { axis: "right" }),
     ],
     from: range.from,
     to: range.to,
@@ -70,7 +71,7 @@ export function apiRequestsPlot(trend: readonly APITrendPoint[], range: ApiTrend
     rows: plotted,
     intervalSeconds: seconds,
     rangeMs: rangeMs(range),
-    note: "按采样事件计数",
+    note: tr("按采样事件计数"),
     edgeNote,
     empty: trend.every((point) => point.requests === 0),
   };
@@ -106,7 +107,7 @@ export function apiLatencyPlot(trend: readonly APITrendPoint[], range: ApiTrendR
     rows: plotted,
     intervalSeconds: seconds,
     rangeMs: rangeMs(range),
-    note: "各时间桶独立计算分位数",
+    note: tr("各时间桶独立计算分位数"),
     edgeNote,
     empty: trend.every((point) => point.p95 === null),
   };
@@ -129,13 +130,13 @@ export function apiErrorsPlot(trend: readonly APITrendPoint[], range: ApiTrendRa
     series: [
       define("client", "4xx", "count", "var(--ds-warning)"),
       define("server", "5xx", "count", "var(--ds-danger)"),
-      define("network", "网络错误", "count", OTHER_COLOR),
+      define("network", tr("网络错误"), "count", OTHER_COLOR),
     ],
     rows,
     stacked: true,
     intervalSeconds: seconds,
     rangeMs: rangeMs(range),
-    note: "按采样事件计数",
+    note: tr("按采样事件计数"),
     empty: trend.every((point) => point.requests === 0),
   };
 }

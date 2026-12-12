@@ -1,3 +1,5 @@
+import { tr } from "@/i18n/settings";
+import { formatLocale } from "@/i18n";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
@@ -110,15 +112,15 @@ export function ProjectKeys({ projectId }: ProjectKeysProps) {
       await writeClipboardText(key.dsn);
       setCopiedKeyId(key.id);
     } catch {
-      toast.error("复制失败，请手动复制 DSN");
+      toast.error(tr("复制失败，请手动复制 DSN"));
     }
   }
 
   return (
     <SettingsShell
       titleId="project-keys-title"
-      title="客户端 DSN"
-      description="每个项目自动拥有一个默认 DSN，浏览器 SDK 正常接入只需要复制这一项。"
+      title={tr("客户端 DSN")}
+      description={tr("每个项目自动拥有一个默认 DSN，浏览器 SDK 正常接入只需要复制这一项。")}
     >
       <div className="flex flex-col gap-6">
         <section className="border border-base-300 bg-card p-6" aria-labelledby="default-dsn-title">
@@ -126,16 +128,16 @@ export function ProjectKeys({ projectId }: ProjectKeysProps) {
             <div>
               <div className="flex items-center gap-2">
                 <h2 id="default-dsn-title" className="text-base font-semibold text-foreground">
-                  默认 DSN
+                  {tr("默认 DSN")}
                 </h2>
               </div>
               <p className="mt-1 text-sm text-muted-foreground">
-                项目创建时自动生成；它只能写入遥测数据，不能读取项目内容。
+                {tr("项目创建时自动生成；它只能写入遥测数据，不能读取项目内容。")}
               </p>
             </div>
 
             {keysQuery.isLoading ? (
-              <p className="text-sm text-muted-foreground">正在加载默认 DSN…</p>
+              <p className="text-sm text-muted-foreground">{tr("正在加载默认 DSN…")}</p>
             ) : keysQuery.isError ? (
               <p className="text-sm text-destructive" role="alert">
                 {keysQuery.error.message}
@@ -148,7 +150,7 @@ export function ProjectKeys({ projectId }: ProjectKeysProps) {
                   </code>
                 ) : (
                   <p className="border border-(--ds-warning)/30 bg-(--ds-warning-soft) px-4 py-3 text-sm text-(--ds-warning)">
-                    这是升级前创建的旧键，轮换一次后即可在这里持续查看完整 DSN。
+                    {tr("这是升级前创建的旧键，轮换一次后即可在这里持续查看完整 DSN。")}
                   </p>
                 )}
                 <div className="flex flex-wrap gap-2">
@@ -158,19 +160,19 @@ export function ProjectKeys({ projectId }: ProjectKeysProps) {
                     onClick={() => void copyKey(defaultKey)}
                   >
                     {copiedKeyId === defaultKey.id ? <Check weight="bold" /> : <Copy />}
-                    {copiedKeyId === defaultKey.id ? "已复制" : "复制默认 DSN"}
+                    {copiedKeyId === defaultKey.id ? tr("已复制") : tr("复制默认 DSN")}
                   </Button>
                   <Button
                     type="button"
                     variant="outline"
                     disabled={busy}
                     onClick={() => {
-                      if (window.confirm("轮换后旧 DSN 会立即失效。确认继续？"))
+                      if (window.confirm(tr("轮换后旧 DSN 会立即失效。确认继续？")))
                         rotateKey.mutate(defaultKey.id);
                     }}
                   >
                     <ArrowClockwise />
-                    轮换
+                    {tr("轮换")}
                   </Button>
                 </div>
               </>
@@ -178,7 +180,7 @@ export function ProjectKeys({ projectId }: ProjectKeysProps) {
               <div>
                 <Button type="button" disabled={busy} onClick={() => createKey.mutate("Default")}>
                   <Plus weight="bold" />
-                  生成默认 DSN
+                  {tr("生成默认 DSN")}
                 </Button>
               </div>
             )}
@@ -193,15 +195,16 @@ export function ProjectKeys({ projectId }: ProjectKeysProps) {
 
         <details className="group border border-base-300 bg-card">
           <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-4 text-sm font-medium text-foreground">
-            高级 DSN 管理
+            {tr("高级 DSN 管理")}
             <span className="text-xs font-normal text-muted-foreground">
-              {advancedKeys.filter((key) => !key.revokedAt).length} 个额外 DSN
+              {advancedKeys.filter((key) => !key.revokedAt).length}
+              {tr(" 个额外 DSN")}
             </span>
           </summary>
 
           <div className="border-t border-base-300 p-5">
             <p className="mb-5 text-sm text-muted-foreground">
-              仅在需要隔离多个客户端或独立轮换策略时创建额外 DSN。
+              {tr("仅在需要隔离多个客户端或独立轮换策略时创建额外 DSN。")}
             </p>
             <form
               className="flex flex-col gap-3 sm:flex-row sm:items-end"
@@ -212,18 +215,18 @@ export function ProjectKeys({ projectId }: ProjectKeysProps) {
               }}
             >
               <label className="min-w-0 flex-1 text-sm font-medium text-foreground">
-                额外 DSN 名称
+                {tr("额外 DSN 名称")}
                 <input
                   className="input mt-2 w-full"
                   value={name}
                   maxLength={120}
-                  placeholder="例如：商城 H5 · Production"
+                  placeholder={tr("例如：商城 H5 · Production")}
                   onChange={(event) => setName(event.target.value)}
                 />
               </label>
               <Button type="submit" className="h-10 px-4" disabled={!name.trim() || busy}>
                 <Plus weight="bold" />
-                创建额外 DSN
+                {tr("创建额外 DSN")}
               </Button>
             </form>
           </div>
@@ -232,18 +235,18 @@ export function ProjectKeys({ projectId }: ProjectKeysProps) {
             <table className="w-full min-w-3xl border-collapse text-left text-sm">
               <thead className="bg-muted/60 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
                 <tr>
-                  <th className="px-4 py-3">名称</th>
-                  <th className="px-4 py-3">客户端 DSN</th>
-                  <th className="px-4 py-3">最近使用</th>
-                  <th className="px-4 py-3">状态</th>
-                  <th className="px-4 py-3 text-right">操作</th>
+                  <th className="px-4 py-3">{tr("名称")}</th>
+                  <th className="px-4 py-3">{tr("客户端 DSN")}</th>
+                  <th className="px-4 py-3">{tr("最近使用")}</th>
+                  <th className="px-4 py-3">{tr("状态")}</th>
+                  <th className="px-4 py-3 text-right">{tr("操作")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {keysQuery.isLoading ? (
                   <tr>
                     <td className="px-4 py-8 text-center text-muted-foreground" colSpan={5}>
-                      正在加载客户端 DSN…
+                      {tr("正在加载客户端 DSN…")}
                     </td>
                   </tr>
                 ) : keysQuery.isError ? (
@@ -256,7 +259,7 @@ export function ProjectKeys({ projectId }: ProjectKeysProps) {
                   <tr>
                     <td className="px-4 py-10 text-center text-muted-foreground" colSpan={5}>
                       <Key className="mx-auto mb-2 size-6" aria-hidden="true" />
-                      暂无额外 DSN。
+                      {tr("暂无额外 DSN。")}
                     </td>
                   </tr>
                 ) : (
@@ -272,18 +275,18 @@ export function ProjectKeys({ projectId }: ProjectKeysProps) {
                             </code>
                           ) : (
                             <span className="text-xs text-(--ds-warning)">
-                              旧版密钥无法恢复，轮换后即可持续查看
+                              {tr("旧版密钥无法恢复，轮换后即可持续查看")}
                             </span>
                           )}
                         </td>
                         <td className="px-4 py-3 text-muted-foreground">
-                          {key.lastUsedAt ? formatDate(key.lastUsedAt) : "尚未使用"}
+                          {key.lastUsedAt ? formatDate(key.lastUsedAt) : tr("尚未使用")}
                         </td>
                         <td className="px-4 py-3">
                           <span
                             className={revoked ? "text-muted-foreground" : "text-(--ds-success)"}
                           >
-                            {revoked ? "已吊销" : "有效"}
+                            {revoked ? tr("已吊销") : tr("有效")}
                           </span>
                         </td>
                         <td className="px-4 py-3">
@@ -296,7 +299,7 @@ export function ProjectKeys({ projectId }: ProjectKeysProps) {
                               onClick={() => void copyKey(key)}
                             >
                               {copiedKeyId === key.id ? <Check weight="bold" /> : <Copy />}
-                              {copiedKeyId === key.id ? "已复制" : "复制"}
+                              {copiedKeyId === key.id ? tr("已复制") : tr("复制")}
                             </Button>
                             <Button
                               type="button"
@@ -304,12 +307,12 @@ export function ProjectKeys({ projectId }: ProjectKeysProps) {
                               variant="outline"
                               disabled={revoked || busy}
                               onClick={() => {
-                                if (window.confirm("轮换后旧 Key 会立即失效。确认继续？"))
+                                if (window.confirm(tr("轮换后旧 Key 会立即失效。确认继续？")))
                                   rotateKey.mutate(key.id);
                               }}
                             >
                               <ArrowClockwise />
-                              轮换
+                              {tr("轮换")}
                             </Button>
                             <Button
                               type="button"
@@ -319,7 +322,7 @@ export function ProjectKeys({ projectId }: ProjectKeysProps) {
                               onClick={() => {
                                 if (
                                   window.confirm(
-                                    "吊销后使用该 Key 的 SDK 将无法继续上报。确认吊销？",
+                                    tr("吊销后使用该 Key 的 SDK 将无法继续上报。确认吊销？"),
                                   )
                                 ) {
                                   revokeKey.mutate(key.id);
@@ -327,7 +330,7 @@ export function ProjectKeys({ projectId }: ProjectKeysProps) {
                               }}
                             >
                               <Trash />
-                              吊销
+                              {tr("吊销")}
                             </Button>
                           </div>
                         </td>
@@ -345,7 +348,7 @@ export function ProjectKeys({ projectId }: ProjectKeysProps) {
 }
 
 function formatDate(value: string) {
-  return new Intl.DateTimeFormat("zh-CN", {
+  return new Intl.DateTimeFormat(formatLocale, {
     year: "numeric",
     month: "2-digit",
     day: "2-digit",

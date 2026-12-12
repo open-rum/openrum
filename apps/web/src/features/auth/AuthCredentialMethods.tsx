@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import { MailIcon } from "lucide-react";
 import { Toggle } from "@/components/ui/toggle";
 import type { AuthMethod } from "@/lib/auth/providers";
@@ -17,8 +18,8 @@ export function AuthCredentialMethods({
   if (!directories.length) return null;
 
   return (
-    <div role="group" aria-label="登录方式" className="mb-5 grid grid-cols-2 gap-2.5">
-      {[{ id: null, label: "邮箱密码" }, ...directories].map((method) => (
+    <div role="group" aria-label={tr("登录方式")} className="mb-5 grid grid-cols-2 gap-2.5">
+      {[{ id: null, label: tr("邮箱密码") }, ...directories].map((method) => (
         <Toggle
           key={method.id === null ? "email" : `ldap:${method.id}`}
           type="button"

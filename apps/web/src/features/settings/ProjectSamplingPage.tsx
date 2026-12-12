@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/settings";
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
@@ -33,12 +34,12 @@ export function ProjectSamplingRoute() {
   return (
     <ProjectDataSettingsShell projectId={projectId} section="sampling">
       {project.isLoading ? (
-        <AsyncLoading label="正在加载采样配置…" />
+        <AsyncLoading label={tr("正在加载采样配置…")} />
       ) : project.error ? (
         <AsyncError
           error={project.error}
-          title="无法加载采样配置"
-          remediation="请确认项目存在且你有访问权限。"
+          title={tr("无法加载采样配置")}
+          remediation={tr("请确认项目存在且你有访问权限。")}
           onRetry={() => void project.refetch()}
         />
       ) : project.data ? (
@@ -49,19 +50,23 @@ export function ProjectSamplingRoute() {
             usage={previewUsage}
             previewFallback={
               usage.isLoading ? (
-                <AsyncLoading label="正在计算最近 7 天的用量预估…" />
+                <AsyncLoading label={tr("正在计算最近 7 天的用量预估…")} />
               ) : usage.error ? (
                 <div className="space-y-3">
-                  <p>用量预估暂时不可用，不影响查看和保存采样配置。</p>
+                  <p>{tr("用量预估暂时不可用，不影响查看和保存采样配置。")}</p>
                   <Button variant="outline" onClick={() => void usage.refetch()}>
-                    重新加载预估
+                    {tr("重新加载预估")}
                   </Button>
                 </div>
               ) : (
                 <p>
                   {usage.data && usage.data.breakdown.length >= 5000
-                    ? "最近 7 天的用量明细已达查询上限，暂不展示不完整的预估。仍可正常保存配置。"
-                    : "最近 7 天尚无可用于预估的已接收事件。完成上报后会显示预估，当前仍可配置采样率。"}
+                    ? tr(
+                        "最近 7 天的用量明细已达查询上限，暂不展示不完整的预估。仍可正常保存配置。",
+                      )
+                    : tr(
+                        "最近 7 天尚无可用于预估的已接收事件。完成上报后会显示预估，当前仍可配置采样率。",
+                      )}
                 </p>
               )
             }

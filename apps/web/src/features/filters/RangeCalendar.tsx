@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { DayPicker, type DateRange } from "react-day-picker";
+import { locale } from "@/i18n";
 import { zhCN } from "react-day-picker/locale";
 
 /** The most a custom range may span, in calendar days (it matches the 30-day query limit). */
@@ -54,7 +55,7 @@ export default function RangeCalendar({
         max={MAX_RANGE_DAYS}
         defaultMonth={defaultMonth}
         today={today}
-        locale={zhCN}
+        locale={locale === "zh" ? zhCN : undefined}
         showOutsideDays={false}
         disabled={{ after: today }}
         endMonth={today}

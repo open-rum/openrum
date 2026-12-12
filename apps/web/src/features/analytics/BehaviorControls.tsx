@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/analytics";
 import {
   Select,
   SelectContent,
@@ -31,7 +32,7 @@ export function BehaviorControls({
       ? `${filters.eventKind}:*`
       : "all";
   return (
-    <div className="behavior-toolbar" aria-label="行为分析筛选">
+    <div className="behavior-toolbar" aria-label={tr("行为分析筛选")}>
       {showEvent ? (
         <Select
           value={eventValue}
@@ -43,16 +44,16 @@ export function BehaviorControls({
             onChange({ eventKind: kind, eventName: name === "*" ? undefined : name });
           }}
         >
-          <SelectTrigger aria-label="行为事件" className="min-w-40">
-            <SelectValue placeholder="全部行为事件" />
+          <SelectTrigger aria-label={tr("行为事件")} className="min-w-40">
+            <SelectValue placeholder={tr("全部行为事件")} />
           </SelectTrigger>
           <SelectContent>
             <SelectGroup>
-              <SelectItem value="all">全部行为事件</SelectItem>
-              <SelectItem value="page_view:*">全部页面访问</SelectItem>
-              <SelectItem value="navigation:*">全部页面导航</SelectItem>
-              <SelectItem value="click:*">全部点击</SelectItem>
-              <SelectItem value="custom:*">全部自定义事件</SelectItem>
+              <SelectItem value="all">{tr("全部行为事件")}</SelectItem>
+              <SelectItem value="page_view:*">{tr("全部页面访问")}</SelectItem>
+              <SelectItem value="navigation:*">{tr("全部页面导航")}</SelectItem>
+              <SelectItem value="click:*">{tr("全部点击")}</SelectItem>
+              <SelectItem value="custom:*">{tr("全部自定义事件")}</SelectItem>
               {data?.catalog.map((event) => (
                 <SelectItem
                   key={`${event.kind}:${event.name}`}
@@ -69,24 +70,25 @@ export function BehaviorControls({
         value={filters.dimension}
         onValueChange={(value) => onChange({ dimension: value as BehaviorDimension })}
       >
-        <SelectTrigger aria-label="分群维度" className="min-w-32">
+        <SelectTrigger aria-label={tr("分群维度")} className="min-w-32">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
           <SelectGroup>
-            <SelectItem value="country">国家</SelectItem>
-            <SelectItem value="device">设备</SelectItem>
-            <SelectItem value="browser">浏览器</SelectItem>
-            <SelectItem value="source">来源</SelectItem>
+            <SelectItem value="country">{tr("国家")}</SelectItem>
+            <SelectItem value="device">{tr("设备")}</SelectItem>
+            <SelectItem value="browser">{tr("浏览器")}</SelectItem>
+            <SelectItem value="source">{tr("来源")}</SelectItem>
             {data?.properties.map((property) => (
               <SelectItem key={property.name} value={`property:${property.name}`}>
-                属性 · {property.name}
+                {tr("属性 · ")}
+                {property.name}
               </SelectItem>
             ))}
           </SelectGroup>
         </SelectContent>
       </Select>
-      <span className="behavior-toolbar__note">近似去重 · 最多 100 个分群值</span>
+      <span className="behavior-toolbar__note">{tr("近似去重 · 最多 100 个分群值")}</span>
     </div>
   );
 }

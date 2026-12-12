@@ -1,3 +1,4 @@
+import { tr } from "@/i18n/dashboard";
 import { useEffect, useState } from "react";
 import { ArrowLeftIcon, PlusIcon } from "lucide-react";
 import {
@@ -63,7 +64,7 @@ export default function ModuleEditor({
     parsed?.success && parsed.data.data.source === "catalog"
       ? catalog
         ? validateCatalogWidget(parsed.data, catalog)
-        : "正在加载指标目录…"
+        : tr("正在加载指标目录…")
       : null;
   const ready = Boolean(parsed?.success) && catalogReason === null;
   const definition = widget ? moduleRegistry[widget.type] : undefined;
@@ -90,11 +91,13 @@ export default function ModuleEditor({
       >
         <SheetContent style={{ width: "min(100vw, 1040px)", maxWidth: "none" }}>
           <SheetHeader className="shrink-0 pr-12">
-            <SheetTitle>{widget ? (initial ? "配置模块" : "添加模块") : "模块库"}</SheetTitle>
+            <SheetTitle>
+              {widget ? (initial ? tr("配置模块") : tr("添加模块")) : tr("模块库")}
+            </SheetTitle>
             <SheetDescription>
               {widget
-                ? "配置数据与展示，预览后添加到仪表盘草稿。"
-                : "选择你关心的数据，组合自己的仪表盘。"}
+                ? tr("配置数据与展示，预览后添加到仪表盘草稿。")
+                : tr("选择你关心的数据，组合自己的仪表盘。")}
             </SheetDescription>
           </SheetHeader>
           <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-4 pb-4">
@@ -110,7 +113,7 @@ export default function ModuleEditor({
                     setDomain(value as LibraryDomain | "recommended");
                     setSearch("");
                   }}
-                  aria-label="模块分类"
+                  aria-label={tr("模块分类")}
                 >
                   {libraryDomains.map((entry) => (
                     <ToggleGroupItem
@@ -124,8 +127,8 @@ export default function ModuleEditor({
                 </ToggleGroup>
                 <div className="flex min-w-0 flex-col gap-4">
                   <Input
-                    aria-label="搜索模块"
-                    placeholder="搜索会话、慢 API、错误类型…"
+                    aria-label={tr("搜索模块")}
+                    placeholder={tr("搜索会话、慢 API、错误类型…")}
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                   />
@@ -133,23 +136,23 @@ export default function ModuleEditor({
                     <p role="status" className="text-sm text-muted-foreground">
                       {catalogQuery.isError ? (
                         <>
-                          暂时无法加载指标目录，部分模块稍后可用。
+                          {tr("暂时无法加载指标目录，部分模块稍后可用。")}
                           <Button
                             variant="link"
                             size="sm"
                             onClick={() => void catalogQuery.refetch()}
                           >
-                            重试
+                            {tr("重试")}
                           </Button>
                         </>
                       ) : (
-                        "正在加载指标目录…"
+                        tr("正在加载指标目录…")
                       )}
                     </p>
                   ) : null}
                   {domain === "custom" && !query ? (
                     <p className="text-sm text-muted-foreground">
-                      从空白模块开始，自己选择指标、维度和展示方式。
+                      {tr("从空白模块开始，自己选择指标、维度和展示方式。")}
                     </p>
                   ) : null}
                   <div className="grid gap-3 sm:grid-cols-2">
@@ -165,7 +168,7 @@ export default function ModuleEditor({
                   {!entries.length && (catalog || query) ? (
                     <Empty>
                       <EmptyHeader>
-                        <EmptyTitle>没有匹配的模块</EmptyTitle>
+                        <EmptyTitle>{tr("没有匹配的模块")}</EmptyTitle>
                       </EmptyHeader>
                     </Empty>
                   ) : null}
@@ -181,7 +184,7 @@ export default function ModuleEditor({
                     onClick={() => setWidget(null)}
                   >
                     <ArrowLeftIcon data-icon="inline-start" />
-                    返回模块库
+                    {tr("返回模块库")}
                   </Button>
                 ) : null}
                 {Editor && definition ? (
@@ -200,7 +203,7 @@ export default function ModuleEditor({
                   <p role="status" className="text-sm text-destructive">
                     {parsed && !parsed.success
                       ? parsed.error.issues[0]?.message
-                      : (catalogReason ?? "请完成模块配置。")}
+                      : (catalogReason ?? tr("请完成模块配置。"))}
                   </p>
                 )}
               </>
@@ -215,11 +218,11 @@ export default function ModuleEditor({
                 }}
               >
                 <PlusIcon data-icon="inline-start" />
-                {initial ? "应用修改" : "添加到仪表盘"}
+                {initial ? tr("应用修改") : tr("添加到仪表盘")}
               </Button>
             ) : null}
             <Button variant="outline" onClick={close}>
-              取消
+              {tr("取消")}
             </Button>
           </SheetFooter>
         </SheetContent>
@@ -227,12 +230,14 @@ export default function ModuleEditor({
       <AlertDialog open={discard} onOpenChange={setDiscard}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>放弃这个模块的修改？</AlertDialogTitle>
-            <AlertDialogDescription>尚未应用到仪表盘的模块配置将被丢弃。</AlertDialogDescription>
+            <AlertDialogTitle>{tr("放弃这个模块的修改？")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {tr("尚未应用到仪表盘的模块配置将被丢弃。")}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>继续配置</AlertDialogCancel>
-            <AlertDialogAction onClick={onClose}>放弃修改</AlertDialogAction>
+            <AlertDialogCancel>{tr("继续配置")}</AlertDialogCancel>
+            <AlertDialogAction onClick={onClose}>{tr("放弃修改")}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -257,8 +262,8 @@ function Preview({
   }, [serialized]);
   const query = useModulePreview(debounced, filters, userId);
   return (
-    <section className="flex flex-col gap-3" aria-label="模块实时预览">
-      <p className="text-xs text-muted-foreground">实时数据预览 · 跟随当前时间和环境</p>
+    <section className="flex flex-col gap-3" aria-label={tr("模块实时预览")}>
+      <p className="text-xs text-muted-foreground">{tr("实时数据预览 · 跟随当前时间和环境")}</p>
       <Card className={debounced.type === "stat" ? "relative isolate" : undefined}>
         <CardHeader className="relative z-10">
           <CardTitle>{debounced.title}</CardTitle>
@@ -286,7 +291,7 @@ function LibraryCard({
       type="button"
       onClick={onPick}
       className="dashboard-catalog-item text-left"
-      aria-label={`添加${entry.name}`}
+      aria-label={tr("添加{0}", entry.name)}
       data-library-entry={entry.id}
     >
       <Card className="h-full">

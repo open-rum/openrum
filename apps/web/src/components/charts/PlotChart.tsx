@@ -1,3 +1,4 @@
+import { tr, formatLocale } from "@/i18n";
 import { useEffect, useId, useRef, useState } from "react";
 import { timeAxis, valueAxis, VALUE_AXIS_MARGIN_TOP } from "@/lib/charts/axes";
 import {
@@ -98,8 +99,8 @@ export function PlotChart({
     return (
       <Empty className="min-h-64">
         <EmptyHeader>
-          <EmptyTitle>当前范围暂无数据</EmptyTitle>
-          <EmptyDescription>可以调整时间、环境或模块筛选；配置会保留。</EmptyDescription>
+          <EmptyTitle>{tr("当前范围暂无数据")}</EmptyTitle>
+          <EmptyDescription>{tr("可以调整时间、环境或模块筛选；配置会保留。")}</EmptyDescription>
         </EmptyHeader>
       </Empty>
     );
@@ -128,7 +129,8 @@ export function PlotChart({
           className="text-right text-xs text-muted-foreground"
           data-chart-interval={data.intervalSeconds}
         >
-          自动 · {intervalLabel(data.intervalSeconds)}
+          {tr("自动 · ")}
+          {intervalLabel(data.intervalSeconds)}
         </p>
       ) : null}
       {view === "donut" ? (
@@ -257,7 +259,7 @@ export function PlotChart({
                       return label
                         ? categories
                           ? label
-                          : new Date(label).toLocaleString("zh-CN")
+                          : new Date(label).toLocaleString(formatLocale)
                         : "";
                     }}
                     formatter={(value, name) => (
@@ -414,7 +416,11 @@ export function PlotChart({
         <p className="text-xs text-muted-foreground">
           {data.note}
           {data.thresholds
-            ? ` · 参考线 ${formatMetric(data.thresholds.good, unit)} / ${formatMetric(data.thresholds.poor, unit)}`
+            ? tr(
+                " · 参考线 {0} / {1}",
+                formatMetric(data.thresholds.good, unit),
+                formatMetric(data.thresholds.poor, unit),
+              )
             : ""}
         </p>
       ) : null}
@@ -437,18 +443,18 @@ export function PlotTable({
       className="dashboard-plot-table max-h-72 overflow-auto"
       tabIndex={0}
       role="region"
-      aria-label={`${title} 数据表滚动区域`}
+      aria-label={tr("{0} 数据表滚动区域", title)}
     >
-      <Table aria-label={`${title} 数据表`}>
+      <Table aria-label={tr("{0} 数据表", title)}>
         <TableHeader>
           <TableRow>
             <TableHead>
-              {data.kind === "series" ? "时间" : countryLabels ? "国家 / 地区" : "分组"}
+              {data.kind === "series" ? tr("时间") : countryLabels ? tr("国家 / 地区") : tr("分组")}
             </TableHead>
             {data.series.map((s) => (
               <TableHead key={s.key}>{s.label}</TableHead>
             ))}
-            {samples ? <TableHead>样本</TableHead> : null}
+            {samples ? <TableHead>{tr("样本")}</TableHead> : null}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -456,7 +462,7 @@ export function PlotTable({
             <TableRow key={`${row.label}-${index}`}>
               <TableCell>
                 {data.kind === "series"
-                  ? new Date(String(row.label)).toLocaleString("zh-CN")
+                  ? new Date(String(row.label)).toLocaleString(formatLocale)
                   : countryLabels
                     ? countryGroupLabel(String(row.label))
                     : row.label}
