@@ -30,6 +30,7 @@ var analyticsBaseTables = []string{
 	"performance_metrics_1m",
 	"resource_metrics_1m",
 	"resource_country_1m",
+	"filter_metrics_1m",
 	"session_metrics_1h",
 	"usage_metrics_1h",
 	"usage_records",

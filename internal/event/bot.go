@@ -1,14 +1,15 @@
 package event
 
 import (
-	"github.com/mileusna/useragent"
 	"strings"
+
+	"github.com/mileusna/useragent"
 )
 
 func isBot(ua useragent.UserAgent) bool {
 	// The parser also flags *any* contact URL. WebViews can include an app
 	// homepage, so require a bot product in browser-like agents with a URL.
-	if ua.Bot && (ua.URL == "" || !strings.HasPrefix(ua.String, "Mozilla/")) {
+	if ua.Bot && (ua.URL == "" || !strings.HasPrefix(ua.String, "Mozilla/") || strings.Contains(strings.ToLower(ua.Name), "bot")) {
 		return true
 	}
 	return automatedUserAgent(ua.String)
@@ -26,7 +27,8 @@ func automatedUserAgent(ua string) bool {
 	}) {
 		product, _, versioned := strings.Cut(token, "/")
 		switch strings.ToLower(product) {
-		case "googlebot", "googlebot-mobile", "googlebot-image", "googleprober", "googleproducer", "applebot", "bingbot", "yandexbot", "duckduckbot", "baiduspider", "facebookexternalhit", "twitterbot", "adsbot-google", "adsbot-google-mobile", "mediapartners-google",
+		case "googlebot", "googlebot-mobile", "googlebot-image", "googleprober", "googleproducer", "applebot", "bingbot",
+			"yandexbot", "duckduckbot", "baiduspider", "facebookexternalhit", "twitterbot", "adsbot-google", "adsbot-google-mobile", "mediapartners-google",
 			"gptbot", "oai-searchbot", "chatgpt-user", "claudebot", "claude-web", "claude-user", "claude-searchbot",
 			"anthropic-ai", "bytespider", "perplexitybot", "perplexity-user", "google-extended", "ccbot",
 			"meta-externalagent", "meta-externalfetcher", "applebot-extended", "amazonbot",

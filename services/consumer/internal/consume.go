@@ -54,6 +54,7 @@ type Consumer struct {
 	fingerprint errorFingerprinter
 	retention   RetentionPolicyProvider
 	filters     FilterSettingsProvider
+	filterStats *FilterStats
 	processing  ProcessingSettingsProvider
 	capture     APICaptureSettingsProvider
 	batchRows   int
@@ -72,6 +73,7 @@ type preparedMessage struct {
 	ready       bool
 	events      []event.CanonicalEvent
 	filteredOut []event.CanonicalEvent
+	hits        filterHits
 	deadLetters []DeadLetter
 }
 
@@ -94,6 +96,10 @@ func WithRetentionPolicies(provider RetentionPolicyProvider) ConsumerOption {
 // migrated yet.
 func WithInboundFilters(provider FilterSettingsProvider) ConsumerOption {
 	return func(consumer *Consumer) { consumer.filters = provider }
+}
+
+func WithFilterStats(stats *FilterStats) ConsumerOption {
+	return func(c *Consumer) { c.filterStats = stats }
 }
 
 // WithProcessingRules enables the project-defined URL and redaction rules.
@@ -258,7 +264,7 @@ func (consumer *Consumer) processGroup(ctx context.Context, group []*preparedMes
 	}
 	var deadLetters []DeadLetter
 	for _, current := range group {
-		if len(current.filteredOut) > 0 {
+		if consumer.filterStats == nil && len(current.filteredOut) > 0 {
 			consumer.recordUsage(ctx, current.message, current.filteredOut, "rejected", "other")
 		}
 		deadLetters = append(deadLetters, current.deadLetters...)
@@ -275,6 +281,20 @@ func (consumer *Consumer) processGroup(ctx context.Context, group []*preparedMes
 	// kafka-go commits the highest offset per partition among these.
 	if err := consumer.source.CommitMessages(ctx, messages...); err != nil {
 		return fmt.Errorf("commit Kafka message: %w", err)
+	}
+	// Publish counters only after commit. A storage or offset retry reuses
+	// prepared messages and must not count the same matches again.
+	if consumer.filterStats != nil {
+		for _, current := range group {
+			if len(current.hits.counts) > 0 {
+				// Queue the existing rejected-usage ledger alongside filter
+				// counts to avoid a synchronous insert for every dropped envelope.
+				if len(current.filteredOut) > 0 && consumer.usage != nil {
+					current.hits.rejected = consumer.usageRecords(current.message, current.filteredOut, "rejected", "other")
+				}
+				consumer.filterStats.record(current.hits)
+			}
+		}
 	}
 	if consumer.metrics != nil {
 		consumer.metrics.observeMessageGroup(len(group))
@@ -303,6 +323,7 @@ func (consumer *Consumer) prepare(ctx context.Context, current *preparedMessage)
 	// Filtering runs before retention and fingerprinting so that discarded
 	// events do not pay for work whose only consumer is storage.
 	var filteredOut []event.CanonicalEvent
+	var hits filterHits
 	if len(normalized) > 0 && consumer.filters != nil {
 		compiled, err := consumer.filters.Get(ctx, normalized[0].ProjectID)
 		switch {
@@ -311,7 +332,9 @@ func (consumer *Consumer) prepare(ctx context.Context, current *preparedMessage)
 		case err != nil:
 			return fmt.Errorf("resolve inbound filters: %w", err)
 		default:
-			normalized, filteredOut = partitionInboundFilters(normalized, compiled, consumer.metrics, source)
+			hits.project = normalized[0].ProjectID
+			hits.bucket = normalized[0].ReceivedAt.Truncate(time.Minute)
+			normalized, filteredOut = partitionInboundFilters(normalized, compiled, consumer.metrics, source, &hits)
 		}
 	}
 	// Rewriting runs after filtering, so a discarded event pays for none of it,
@@ -366,6 +389,7 @@ func (consumer *Consumer) prepare(ctx context.Context, current *preparedMessage)
 	}
 	current.events = normalized
 	current.filteredOut = filteredOut
+	current.hits = hits
 	current.deadLetters = deadLetters
 	current.ready = true
 	return nil
@@ -385,10 +409,14 @@ func (consumer *Consumer) recordUsage(ctx context.Context, message kafka.Message
 	if consumer.usage == nil || len(events) == 0 {
 		return
 	}
-	token := fmt.Sprintf("%s:%d:%d", message.Topic, message.Partition, message.Offset)
-	records := buildUsageRecords(token, events, outcome, reason, consumer.now().UTC())
+	records := consumer.usageRecords(message, events, outcome, reason)
 	// Best-effort: usage recording must never block Kafka offset progress.
 	_ = consumer.usage.RecordUsage(ctx, records)
+}
+
+func (consumer *Consumer) usageRecords(message kafka.Message, events []event.CanonicalEvent, outcome, reason string) []UsageRecord {
+	token := fmt.Sprintf("%s:%d:%d", message.Topic, message.Partition, message.Offset)
+	return buildUsageRecords(token, events, outcome, reason, consumer.now().UTC())
 }
 
 func waitForRetry(ctx context.Context, duration time.Duration) bool {

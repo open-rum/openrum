@@ -411,7 +411,7 @@ func controlPlaneTestRouter(organizations *metadata.OrganizationRepository, proj
 	memberHandler := NewMemberHandler(organizations, logger)
 	const ingestEndpoint = "https://rum.example.test/ingest/v1/envelope"
 	projectHandler := NewProjectHandler(organizations, projects, ingestEndpoint, logger)
-	projectFilterHandler := NewProjectFilterHandler(projects, inboundFilters, logger)
+	projectFilterHandler := NewProjectFilterHandler(projects, inboundFilters, nil, logger)
 	projectKeyHandler := NewProjectKeyHandler(keys, ingestEndpoint, logger)
 	connectionStatusHandler := NewConnectionStatusHandler(keys, fakeConnectionReader{}, logger)
 	requireSession := httpx.RequireSession(fixtureAuthenticator{principals: principals})
