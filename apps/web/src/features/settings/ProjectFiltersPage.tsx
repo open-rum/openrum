@@ -221,6 +221,11 @@ export function FiltersForm({
           )}
         </p>
 
+        <p className="mt-1 text-sm leading-6 text-base-content/70">
+          {tr(
+            "设为丢弃时，错误标题、堆栈帧地址和版本号的匹配模式会下发给浏览器。请勿在这些模式中填写敏感信息。",
+          )}
+        </p>
         {draft.rules.length === 0 ? (
           <p className="mt-5 border border-dashed border-base-300 px-4 py-6 text-center text-sm text-muted-foreground">
             {tr("尚未添加自定义规则。")}
@@ -363,7 +368,7 @@ export function FiltersForm({
 
 const examples: Record<FilterKind, string> = {
   ip: "192.0.2.0/24",
-  user_agent: "*AcmeMonitor/*",
+  user_agent: "*UptimeRobot/*",
   release: "preview-*",
   page_url: "https://staging.example.com/*",
   error_message: "*ResizeObserver loop*",

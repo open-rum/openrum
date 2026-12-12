@@ -287,6 +287,8 @@ export default {
   自定义规则: "Custom rules",
   "IP 规则支持单个地址或 CIDR 网段。其他规则支持通配符 *，不区分大小写。IP、User-Agent 和页面地址规则仅在服务端执行。":
     "IP rules accept a single address or CIDR network. Other rules use case-insensitive patterns with * as a wildcard. IP, User-Agent and page URL rules run only on the server.",
+  "设为丢弃时，错误标题、堆栈帧地址和版本号的匹配模式会下发给浏览器。请勿在这些模式中填写敏感信息。":
+    "Drop rules for error titles, stack frame URLs and releases send their patterns to browsers. Keep sensitive information out of these patterns.",
   "尚未添加自定义规则。": "No custom rules yet.",
   匹配字段: "Match field",
   "规则 {0} 的匹配字段": "Match field for rule {0}",
