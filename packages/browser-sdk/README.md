@@ -39,7 +39,7 @@ Synchronous loading initializes as early as possible, but blocks HTML parsing wh
 
 <!-- versions.json:browser start -->
 ```html
-<script src="https://rum.example.com/sdk/browser/0.2.2/openrum.min.js"></script>
+<script src="https://rum.example.com/sdk/browser/0.2.3/openrum.min.js"></script>
 <script>
   OpenRUM.init({
     dsn: "https://YOUR_PUBLIC_DSN@rum.example.com/ingest/v1/envelope",
@@ -54,7 +54,7 @@ Asynchronous loading is recommended for most pages because it does not block HTM
 <!-- versions.json:browser start -->
 ```html
 <script>/* contents of @openrum/browser/dist/loader.min.js */</script>
-<script async src="https://rum.example.com/sdk/browser/0.2.2/openrum.min.js"></script>
+<script async src="https://rum.example.com/sdk/browser/0.2.3/openrum.min.js"></script>
 <script>
   OpenRUM.init({
     dsn: "https://YOUR_PUBLIC_DSN@rum.example.com/ingest/v1/envelope",
