@@ -67,7 +67,7 @@ func TestPerformanceHandlerValidatesAndReturnsBoundedResult(t *testing.T) {
 func TestPerformanceRoutePageParams(t *testing.T) {
 	project := uuid.New()
 	parse := func(params string) (query.PerformanceFilters, error) {
-		req := httptest.NewRequest(http.MethodGet, "/?from=2026-09-03T00:00:00Z&to=2026-09-03T01:00:00Z&"+params, nil)
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/?from=2026-09-03T00:00:00Z&to=2026-09-03T01:00:00Z&"+params, nil)
 		return parsePerformanceFilters(req, project)
 	}
 	filters, err := parse("view=routes&routeOffset=20&routeSearch=%2Fcart&routeSort=pv&routeDirection=asc&routeRating=poor")

@@ -295,7 +295,7 @@ func (metrics *ClickHouseAlertMetrics) Read(ctx context.Context, rule metadata.A
 	}
 	if isIssueErrorMetric(rule.Metric) {
 		if metrics.issueStates == nil {
-			return 0, errors.New("Issue State source is required for error alerts")
+			return 0, errors.New("issue state source is required for error alerts")
 		}
 		ignored, err := metrics.issueStates.ListIgnoredFingerprints(ctx, rule.ProjectID)
 		if err != nil {

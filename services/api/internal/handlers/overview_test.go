@@ -94,7 +94,7 @@ func contains(value, substring string) bool {
 func TestOverviewTopIssuesProjection(t *testing.T) {
 	projectID := uuid.New()
 	url := "/api/v1/projects/" + projectID.String() + "/overview?from=2026-09-02T10:00:00Z&to=2026-09-02T11:00:00Z&view=topIssues&environment=production"
-	req := httptest.NewRequest(http.MethodGet, url, nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, url, nil)
 	filters, err := parseOverviewFilters(req, projectID)
 	if err != nil || !filters.TopIssuesOnly || filters.Environment != "production" {
 		t.Fatalf("filters: %+v, %v", filters, err)

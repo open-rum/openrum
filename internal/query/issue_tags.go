@@ -41,7 +41,7 @@ LIMIT 460`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("query issue tags: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	tags := []IssueTag{}
 	custom := 0
 	for rows.Next() {
