@@ -26,6 +26,10 @@ type fakeIssueQueries struct {
 	last     query.IssueFilters
 }
 
+func (queries *fakeIssueQueries) Tags(_ context.Context, filters query.IssueFilters) ([]query.IssueTag, error) {
+	queries.last = filters
+	return []query.IssueTag{}, nil
+}
 func (queries *fakeIssueQueries) List(_ context.Context, filters query.IssueFilters) (query.IssuePage, error) {
 	queries.calls++
 	queries.last = filters
@@ -78,6 +82,20 @@ func TestIssueHandlerListsPermissionSafeAggregates(t *testing.T) {
 	router.ServeHTTP(response, request)
 	if response.Code != http.StatusOK || queries.calls != 1 || !strings.Contains(response.Body.String(), "v1:abc") {
 		t.Fatalf("status=%d calls=%d body=%s", response.Code, queries.calls, response.Body.String())
+	}
+}
+
+func TestIssueTagsScopeDefaultsToAuthorizedProjectAndPath(t *testing.T) {
+	userID, projectID := uuid.New(), uuid.New()
+	queries := &fakeIssueQueries{}
+	handler := NewIssueHandler(fakeOverviewProjects{access: metadata.ProjectAccess{Role: metadata.RoleViewer}}, queries, fakeIssueEvents{}, fakeIssueStates{}, zerolog.Nop())
+	router := issueTestRouter(handler, userID)
+	request := httptest.NewRequestWithContext(context.Background(), http.MethodGet, issueURL(projectID, "/issues/v1:checkout/tags")+"&fingerprint=v1:other&browser=Chrome", nil)
+	request.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: "valid"})
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+	if response.Code != http.StatusOK || queries.last.ProjectID != projectID || queries.last.Fingerprint != "v1:checkout" || queries.last.Browser != "Chrome" {
+		t.Fatalf("status=%d filters=%+v", response.Code, queries.last)
 	}
 }
 
@@ -243,6 +261,7 @@ func issueTestRouter(handler *IssueHandler, userID uuid.UUID) http.Handler {
 	router.Handle("GET /api/v1/projects/{projectId}/issues", authenticated(http.HandlerFunc(handler.List)))
 	router.Handle("GET /api/v1/projects/{projectId}/issues/overview", authenticated(http.HandlerFunc(handler.Overview)))
 	router.Handle("POST /api/v1/projects/{projectId}/issues/batch", authenticated(http.HandlerFunc(handler.Batch)))
+	router.Handle("GET /api/v1/projects/{projectId}/issues/{fingerprint}/tags", authenticated(http.HandlerFunc(handler.Tags)))
 	router.Handle("PATCH /api/v1/projects/{projectId}/issues/{fingerprint}", authenticated(http.HandlerFunc(handler.Patch)))
 	return router
 }

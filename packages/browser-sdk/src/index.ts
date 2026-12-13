@@ -37,7 +37,7 @@ export type { EventPriority, SamplingOptions } from "./sampling.ts";
 export type { ErrorLimitOptions } from "./errorLimits.ts";
 
 import { OpenRUMClient, resolveClientOptions, type ClientOptions } from "./client.ts";
-import { resolveConfigEndpoint, startRemoteConfig } from "./config.ts";
+import { monitoringEndpoints, startRemoteConfig } from "./config.ts";
 import type { BreadcrumbInput, CustomEventInput } from "./custom.ts";
 import { behaviorIntegration } from "./integrations/behavior.ts";
 import { errorIntegration } from "./integrations/errors.ts";
@@ -57,12 +57,7 @@ export function init(options: ClientOptions): OpenRUMClient {
   if (activeClient?.state === "running") return activeClient;
   const resolved = resolveClientOptions(options);
   const sender = createBrowserSender(resolved);
-  const configEndpoint = resolveConfigEndpoint(
-    resolved.endpoint,
-    resolved.configEndpoint,
-    typeof location === "undefined" ? undefined : location.href,
-  );
-  const ownEndpoints = [resolved.endpoint, ...(configEndpoint ? [configEndpoint] : [])];
+  const ownEndpoints = monitoringEndpoints(resolved);
   const client = new OpenRUMClient(
     {
       ...resolved,

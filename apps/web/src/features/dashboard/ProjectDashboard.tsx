@@ -1,7 +1,8 @@
 import { tr } from "@/i18n/dashboard";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { toast } from "sonner";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
+import { useBlocker, useNavigate } from "@tanstack/react-router";
 import {
   CheckIcon,
   CircleXIcon,
@@ -10,7 +11,7 @@ import {
   PlusIcon,
   RotateCcwIcon,
   PencilIcon,
-  Settings2Icon,
+  SettingsIcon,
   TriangleAlertIcon,
 } from "lucide-react";
 import {
@@ -18,6 +19,12 @@ import {
   ConsolePageContent,
   ConsolePageHeader,
 } from "@/components/layout/ConsolePage";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from "@/components/ui/dropdown-menu";
 import { AsyncError } from "@/components/ui/AsyncState";
 import { DaisyModal } from "@/components/daisy/DaisyModal";
 import {
@@ -42,14 +49,12 @@ import {
   defaultDashboard,
   getBuiltInDashboard,
   isBuiltInDashboard,
-  setPendingNotice,
-  takePendingNotice,
   uniqueDashboardName,
 } from "./builtIn";
 import { DashboardSwitcher } from "./DashboardSwitcher";
-import { useDashboardQueries } from "./queries";
+import { BuiltInOverviewContext } from "./builtInOverview";
 import { DashboardGrid } from "./DashboardGrid";
-import { normalizeGroups, toBlocks } from "./groups";
+import { normalizeGroups } from "./groups";
 import { DashboardDensity } from "./DashboardDensity";
 
 const ModuleEditor = lazy(() => import("./ModuleEditor"));
@@ -141,12 +146,13 @@ function DashboardResolver({
     (lastUsed && known(lastUsed) ? lastUsed : undefined) ??
     dashboards[0]?.id ??
     BUILT_IN_DASHBOARD_ID;
-  const onNavigate = (id: string | undefined, replace = false) =>
+  const onNavigate = (id: string | undefined, replace = false, options?: { afterSave: true }) =>
     void navigate(
       id
         ? {
             to: "/projects/$projectId/overview/$dashboardId",
             params: { projectId: project.id, dashboardId: id },
+            ignoreBlocker: options?.afterSave,
             search: (previous) => previous,
             replace,
           }
@@ -180,13 +186,17 @@ function PersonalDashboard({
   userId: string;
   activeId: string;
   dashboards: DashboardSummary[];
-  onNavigate: (dashboardId: string | undefined, replace?: boolean) => void;
+  onNavigate: (
+    dashboardId: string | undefined,
+    replace?: boolean,
+    options?: { afterSave: true },
+  ) => void;
 }) {
   const client = useQueryClient();
   const builtInDashboard = getBuiltInDashboard(activeId);
   const builtIn = builtInDashboard !== undefined;
   const context = useAnalysisContext();
-  const { filters: pageFilters, updateFilters } = useFilters(project.id);
+  const { filters: pageFilters, updateFilters } = useFilters(project.id, 5);
   const filters =
     context?.projectId === project.id
       ? { ...pageFilters, from: context.from, to: context.to, environment: context.environment }
@@ -228,7 +238,6 @@ function PersonalDashboard({
   } | null>(null);
   const [editor, setEditor] = useState<{ initial?: Widget } | null>(null);
   const [confirmation, setConfirmation] = useState<"cancel" | "reset" | "reload" | null>(null);
-  const [notice, setNotice] = useState(takePendingNotice);
   const [reloading, setReloading] = useState(false);
   const config = draft?.config ?? saved.data?.config ?? defaults;
   const editing = draft !== null;
@@ -239,15 +248,6 @@ function PersonalDashboard({
     new Set(config.widgets.map((w) => w.id)).size === config.widgets.length;
   // Tabbed cards load only the tab on screen; another tab loads when it is opened.
   const [activeTabs, setActiveTabs] = useState<Record<string, string>>({});
-  const visibleWidgets = toBlocks(config.widgets).map(
-    (block) =>
-      block.records.find((record) => record.id === activeTabs[block.key]) ?? block.records[0],
-  );
-  const queries = useDashboardQueries(
-    saved.data && compatible ? visibleWidgets : [],
-    filters,
-    userId,
-  );
   const blocker = useBlocker({
     shouldBlockFn: ({ current, next }) => dirty && current.pathname !== next.pathname,
     enableBeforeUnload: dirty,
@@ -268,12 +268,11 @@ function PersonalDashboard({
       void client.invalidateQueries({ queryKey: ["dashboards", userId, project.id] });
       setDraft(null);
       if (builtInDashboard) {
-        setPendingNotice(
-          tr("已保存为「{0}」，{1}保持不变。", response.name, builtInDashboard.name),
-        );
-        onNavigate(response.id, true);
+        toast.success(tr("已保存为「{0}」，{1}保持不变。", response.name, builtInDashboard.name));
+        // The route blocker still sees the previous render’s dirty draft in this callback.
+        onNavigate(response.id, true, { afterSave: true });
       } else {
-        setNotice(tr("仪表盘已保存"));
+        toast.success(tr("仪表盘已保存"));
       }
     },
   });
@@ -286,7 +285,6 @@ function PersonalDashboard({
     if (busy || !saved.data || !compatible || widgets.length > MAX_WIDGETS) return;
     if (!draft) {
       save.reset();
-      setNotice("");
     }
     const baseline = saved.data.config ?? defaults;
     const revision = saved.data.revision;
@@ -296,17 +294,34 @@ function PersonalDashboard({
       config: { ...(current?.config ?? baseline), widgets: normalizeGroups(widgets) },
     }));
   }
-  // Adding from outside edit mode starts a draft first, exactly like the empty state does.
+  const lastAdded = useRef<string | null>(null);
+  useEffect(() => {
+    if (editor || !lastAdded.current) return;
+    const id = lastAdded.current;
+    const frame = requestAnimationFrame(() => {
+      lastAdded.current = null;
+      const card = document.querySelector<HTMLElement>(
+        `.dashboard-grid [data-widget-id="${CSS.escape(id)}"]`,
+      );
+      if (!card) return;
+      const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      card.scrollIntoView({ block: "center", behavior: reduce ? "instant" : "smooth" });
+      if (!reduce)
+        card.animate(
+          [{ outline: "2px solid var(--ds-ring)" }, { outline: "2px solid transparent" }],
+          { duration: 1800, easing: "ease-in" },
+        );
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [editor]);
   function addModule() {
-    if (!editing) startEditing();
     setEditor({});
   }
   function startEditing() {
     if (!saved.data || !compatible) return;
     save.reset();
-    setNotice("");
     const baseline = saved.data.config ?? defaults;
-    setDraft({ config: structuredClone(baseline), baseline, revision: saved.data.revision });
+    setDraft({ config: baseline, baseline, revision: saved.data.revision });
   }
   function cancelEditing() {
     setDraft(null);
@@ -326,7 +341,7 @@ function PersonalDashboard({
       setReloading(false);
       if (result.data && !result.isError) {
         cancelEditing();
-        setNotice(tr("已加载最新仪表盘，可重新进入编辑模式。"));
+        toast.success(tr("已加载最新仪表盘，可重新进入编辑模式。"));
       }
     }
   }
@@ -383,83 +398,101 @@ function PersonalDashboard({
         }
         description={builtInDashboard ? builtInDashboard.description : tr("定制你的专属仪表盘")}
         actions={
-          <>
-            {!editing ? (
-              // Hovering the gear reveals both actions. They stay in the DOM and focusable,
-              // so tabbing to them reveals them too; touch and narrow screens show them always.
-              <div className="dashboard-page-actions" role="group" aria-label={tr("仪表盘操作")}>
-                <div className="dashboard-page-actions-reveal join">
-                  <button
-                    type="button"
-                    className="btn join-item"
-                    disabled={!compatible}
-                    onClick={startEditing}
-                  >
-                    <PencilIcon className="size-4" aria-hidden="true" />
-                    {tr("编辑")}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn join-item"
-                    disabled={!compatible || config.widgets.length >= MAX_WIDGETS}
-                    onClick={addModule}
-                  >
-                    <PlusIcon className="size-4" aria-hidden="true" />
-                    {tr("添加模块")}
-                  </button>
-                </div>
-                <span className="dashboard-page-actions-trigger btn btn-square" aria-hidden="true">
-                  <Settings2Icon className="size-4" />
-                </span>
-              </div>
-            ) : (
-              <>
-                {!builtIn ? (
-                  <button
-                    type="button"
-                    className="btn btn-ghost"
-                    disabled={busy}
-                    onClick={() => setConfirmation("reset")}
-                  >
-                    <RotateCcwIcon className="size-4" aria-hidden="true" />
-                    {tr("恢复默认")}
-                  </button>
-                ) : null}
+          !editing ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
                 <button
                   type="button"
-                  className="btn"
+                  className="btn btn-ghost btn-square"
+                  aria-label={tr("仪表盘操作")}
+                  title={tr("仪表盘操作")}
+                  disabled={!compatible || busy}
+                >
+                  <SettingsIcon className="size-5" aria-hidden="true" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-44">
+                <DropdownMenuItem
+                  disabled={config.widgets.length >= MAX_WIDGETS}
+                  onSelect={addModule}
+                >
+                  <PlusIcon aria-hidden="true" />
+                  {tr("添加模块")}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={startEditing}>
+                  <PencilIcon aria-hidden="true" />
+                  {tr("编辑布局")}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="btn"
+                disabled={busy || config.widgets.length >= MAX_WIDGETS}
+                onClick={addModule}
+                aria-label={tr("添加模块")}
+                title={tr("添加模块")}
+              >
+                <PlusIcon className="size-4" aria-hidden="true" />
+                <span className="hidden xl:inline">{tr("添加模块")}</span>
+              </button>
+              {!builtIn ? (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-square"
+                  title={tr("恢复默认")}
+                  aria-label={tr("恢复默认")}
                   disabled={busy}
-                  onClick={() => (dirty ? setConfirmation("cancel") : cancelEditing())}
+                  onClick={() => setConfirmation("reset")}
                 >
-                  {tr("取消")}
+                  <RotateCcwIcon className="size-4" aria-hidden="true" />
                 </button>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  disabled={!dirty || busy || editor !== null || (builtIn && full)}
-                  onClick={() => {
-                    if (draft) save.mutate({ config: draft.config, revision: draft.revision });
-                  }}
-                >
-                  {save.isPending ? (
-                    <span className="loading loading-spinner loading-sm" aria-hidden="true" />
-                  ) : (
-                    <CheckIcon className="size-4" aria-hidden="true" />
-                  )}
-                  {builtIn ? tr("另存为我的仪表盘") : tr("保存")}
-                </button>
-              </>
-            )}
-          </>
+              ) : null}
+              <button
+                type="button"
+                className="btn"
+                disabled={busy}
+                onClick={() => (dirty ? setConfirmation("cancel") : cancelEditing())}
+              >
+                {tr("取消")}
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                aria-label={builtIn ? tr("另存为我的仪表盘") : tr("保存")}
+                disabled={!dirty || busy || editor !== null || (builtIn && full)}
+                onClick={() => {
+                  if (draft) save.mutate({ config: draft.config, revision: draft.revision });
+                }}
+              >
+                {save.isPending ? (
+                  <span className="loading loading-spinner loading-sm" aria-hidden="true" />
+                ) : dirty ? (
+                  <span
+                    role="img"
+                    aria-label={tr("未保存")}
+                    title={tr("未保存")}
+                    className="size-2 rounded-full bg-current"
+                  />
+                ) : (
+                  <CheckIcon className="size-4" aria-hidden="true" />
+                )}
+                {builtIn ? (
+                  <>
+                    <span className="hidden xl:inline">{tr("另存为我的仪表盘")}</span>
+                    <span className="xl:hidden">{tr("另存为")}</span>
+                  </>
+                ) : (
+                  tr("保存")
+                )}
+              </button>
+            </>
+          )
         }
       />
       <ConsolePageContent className="grid gap-6">
-        {notice ? (
-          <div role="status" className="alert alert-success alert-soft">
-            <CheckIcon className="size-4" aria-hidden="true" />
-            <span>{notice}</span>
-          </div>
-        ) : null}
         {filters.release || filters.route ? (
           <div role="alert" className="alert alert-info alert-soft sm:alert-horizontal">
             <InfoIcon className="size-5" aria-hidden="true" />
@@ -517,50 +550,28 @@ function PersonalDashboard({
             ) : null}
           </div>
         ) : null}
-        {editing ? (
-          <div className="dashboard-edit-toolbar">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="badge badge-primary badge-soft">{tr("编辑模式")}</span>
-              <span className="text-sm text-base-content/70">
-                {config.widgets.length} / {MAX_WIDGETS}
-                {tr(" 个模块 · 拖动手柄调整顺序")}
-              </span>
-              {dirty ? (
-                <span className="badge badge-warning badge-soft">{tr("未保存")}</span>
-              ) : null}
-              {builtInDashboard ? (
-                <span className="text-sm text-base-content/70">
-                  {full
-                    ? tr("你已有 {0} 个仪表盘，删除一个后才能另存。", MAX_DASHBOARDS)
-                    : tr("{0}不会被修改，保存后另存为你的专属仪表盘。", builtInDashboard.name)}
-                </span>
-              ) : null}
-            </div>
-            <button
-              type="button"
-              className="btn btn-sm"
-              disabled={busy || config.widgets.length >= MAX_WIDGETS}
-              onClick={() => setEditor({})}
-            >
-              <PlusIcon className="size-4" aria-hidden="true" />
-              {tr("添加模块")}
-            </button>
-          </div>
+        {editing && builtIn && full ? (
+          <p role="status" className="text-sm text-warning">
+            {tr("你已有 {0} 个仪表盘，删除一个后才能另存。", MAX_DASHBOARDS)}
+          </p>
         ) : null}
         {compatible ? (
-          <DashboardGrid
-            widgets={config.widgets}
-            queries={queries}
-            filters={filters}
-            editing={editing}
-            disabled={busy}
-            activeTabs={activeTabs}
-            onActiveTabChange={(blockKey, moduleId) =>
-              setActiveTabs((current) => ({ ...current, [blockKey]: moduleId }))
-            }
-            onChange={changeWidgets}
-            onConfigure={(initial) => setEditor({ initial })}
-          />
+          <BuiltInOverviewContext value={builtIn}>
+            <DashboardGrid
+              widgets={config.widgets}
+              userId={userId}
+              timePreset={context?.timePreset}
+              filters={filters}
+              editing={editing}
+              disabled={busy}
+              activeTabs={activeTabs}
+              onActiveTabChange={(blockKey, moduleId) =>
+                setActiveTabs((current) => ({ ...current, [blockKey]: moduleId }))
+              }
+              onChange={changeWidgets}
+              onConfigure={(initial) => setEditor({ initial })}
+            />
+          </BuiltInOverviewContext>
         ) : null}
         {compatible && !config.widgets.length ? (
           <div className="card card-dash min-h-80 bg-base-100">
@@ -579,17 +590,6 @@ function PersonalDashboard({
             </div>
           </div>
         ) : null}
-        {!editing ? (
-          <div className="flex justify-end">
-            <Link
-              className="link link-hover text-sm text-base-content/70"
-              to="/projects/$projectId/onboarding"
-              params={{ projectId: project.id }}
-            >
-              {tr("没有数据？检查接入状态")}
-            </Link>
-          </div>
-        ) : null}
         {editor ? (
           <Suspense
             fallback={
@@ -605,13 +605,15 @@ function PersonalDashboard({
               filters={filters}
               userId={userId}
               onClose={() => setEditor(null)}
-              onApply={(widget) => {
+              widgets={config.widgets}
+              onApply={(widget, keepOpen) => {
+                if (!editor.initial) lastAdded.current = widget.id;
                 changeWidgets(
                   editor.initial
                     ? config.widgets.map((current) => (current.id === widget.id ? widget : current))
                     : [...config.widgets, widget],
                 );
-                setEditor(null);
+                if (!keepOpen) setEditor(null);
               }}
             />
           </Suspense>

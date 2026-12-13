@@ -60,6 +60,13 @@ export const performanceResponseSchema = z.object({
   // Optional for rolling upgrades; older servers used their own legacy density.
   intervalSeconds: z.number().int().positive().optional(),
   routes: z.array(route),
+  routeCounts: z
+    .object({
+      all: z.number().int().nonnegative(),
+      poor: z.number().int().nonnegative(),
+      "needs-improvement": z.number().int().nonnegative(),
+    })
+    .optional(),
   trend: z.array(
     z.object({
       bucket: isoTime,
@@ -102,8 +109,28 @@ export type PerformanceFilters = {
   country?: string;
 };
 
-export function getPerformance(filters: PerformanceFilters, signal?: AbortSignal) {
+export function getPerformance(
+  filters: PerformanceFilters,
+  signal?: AbortSignal,
+  view?: "console" | "comparison" | "routes",
+  page?: {
+    offset: number;
+    search: string;
+    rating: "all" | "poor" | "needs-improvement";
+    sort: "pv" | PerformanceMetricName;
+    direction: "asc" | "desc";
+  },
+) {
   const parameters = serializePerformanceFilters(filters);
+  if (view) parameters.set("view", view);
+  if (view === "console" && !filters.route) parameters.set("routeOffset", "0");
+  if (view === "routes" && page) {
+    parameters.set("routeOffset", String(page.offset));
+    if (page.search) parameters.set("routeSearch", page.search);
+    if (page.rating !== "all") parameters.set("routeRating", page.rating);
+    if (page.sort === "pv") parameters.set("routeSort", "pv");
+    parameters.set("routeDirection", page.direction);
+  }
   return requestJSON(
     performanceResponseSchema,
     `/api/v1/projects/${encodeURIComponent(filters.projectId)}/performance?${parameters}`,

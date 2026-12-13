@@ -100,3 +100,21 @@ func TestAPISamplesDoesNotLeakABackendFailure(t *testing.T) {
 		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
 	}
 }
+
+func TestAPISampleModes(t *testing.T) {
+	for _, tc := range []struct {
+		kind, threshold string
+		status          int
+	}{{"slow", "88.5", 200}, {"failed", "", 200}, {"4xx", "", 200}, {"slow", "", 400}, {"slow", "NaN", 400}, {"slow", "-1", 400}, {"other", "", 400}, {"4xx", "10", 400}} {
+		q := &fakeAPIQueries{}
+		response := httptest.NewRecorder()
+		v := url.Values{"method": {"GET"}, "url": {"/products"}, "sample": {tc.kind}}
+		if tc.threshold != "" {
+			v.Set("slowAboveMs", tc.threshold)
+		}
+		apiSamplesRouter(q, uuid.New()).ServeHTTP(response, apiSamplesRequest(uuid.New(), v))
+		if response.Code != tc.status || (tc.status == 400 && q.calls != 0) || (tc.status == 200 && q.filters.SampleKind != tc.kind) {
+			t.Fatalf("%+v got %d calls=%d filters=%+v", tc, response.Code, q.calls, q.filters)
+		}
+	}
+}

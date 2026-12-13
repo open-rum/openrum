@@ -2,7 +2,7 @@ import { tr } from "@/i18n/issues";
 import { formatLocale } from "@/i18n";
 import { useMemo, useState } from "react";
 import { timeAxis, valueAxis, VALUE_AXIS_MARGIN_TOP } from "@/lib/charts/axes";
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, Cell, CartesianGrid, XAxis, YAxis } from "recharts";
 import {
   ChartContainer,
   ChartTooltip,
@@ -12,7 +12,7 @@ import {
 import { countryLabel } from "@/features/filters/dimensionLabels";
 import { useChartMotion } from "@/lib/charts/useChartMotion";
 import { ChartSwitch } from "@/components/daisy/ChartSwitch";
-import { bucketRows, chartTicks, intervalLabel } from "@/lib/charts/timeSeries";
+import { bucketRows, chartTicks, intervalLabel, type TimeSeriesRow } from "@/lib/charts/timeSeries";
 import { useChartWidth } from "@/lib/charts/useChartWidth";
 import type { IssueOverviewResponse } from "@/lib/api/issues";
 import { activeDimensionInQuery, type OverviewDimensionField } from "./issueQuery";
@@ -36,7 +36,7 @@ const seriesLabels: Record<Series, string> = {
 const config = {
   events: { label: tr("错误事件"), color: "var(--ds-chart-1)" },
   sessions: { label: tr("影响会话"), color: "var(--ds-chart-1)" },
-  anonymousUsers: { label: tr("影响用户"), color: "var(--ds-chart-1)" },
+  anonymousUsers: { label: tr("受影响的匿名用户"), color: "var(--ds-chart-1)" },
 } satisfies ChartConfig;
 const distributionLabels: Record<Distribution, string> = {
   errorTypes: tr("错误类型"),
@@ -67,16 +67,17 @@ export function IssueOverview({
   const data = useMemo(() => bucketRows(overview.trend, overview), [overview]);
   const { ref, width } = useChartWidth(data.length > 0);
   const totalEvents = overview.trend.reduce((total, point) => total + point.events, 0);
+  // Distinct sessions and anonymous users can repeat across buckets.
+  const peak = overview.trend.reduce((max, point) => Math.max(max, point[series]), 0);
+  const interval = overview.intervalSeconds ? intervalLabel(overview.intervalSeconds) : null;
   const currentField = distributionField[dimension];
   const activeValue = activeDimensionInQuery(activeQuery, currentField);
   const ranking = useMemo(() => {
     const items = overview[dimension].slice(0, 5);
-    const peak = Math.max(1, ...items.map((item) => item.events));
     return items.map((item) => ({
       rawValue: item.value,
       label: rankingLabel(dimension, item.value),
       events: item.events,
-      width: (item.events / peak) * 100,
       share: totalEvents ? item.events / totalEvents : 0,
     }));
   }, [dimension, overview, totalEvents]);
@@ -85,10 +86,18 @@ export function IssueOverview({
     <section className="issue-overview card card-border bg-base-100" aria-label={tr("错误概览")}>
       <div className="issue-overview__trend">
         <div className="issue-overview__head">
-          <div className="stat p-0">
-            <div className="stat-title">{tr("错误事件")}</div>
-            <div className="stat-value text-2xl tabular-nums">
-              {totalEvents.toLocaleString(formatLocale)}
+          <div className="issue-overview__metric">
+            <h2 className="text-sm font-medium">
+              {series === "events" ? config.events.label : tr("{0}峰值", config[series].label)}
+            </h2>
+            <div className="flex flex-wrap items-baseline gap-x-2 tabular-nums">
+              <strong className="text-2xl">
+                {(series === "events" ? totalEvents : peak).toLocaleString(formatLocale)}
+              </strong>
+              <span className="text-xs text-base-content/65">
+                {series === "events" && tr("峰值 {0}", peak.toLocaleString(formatLocale))}
+                {interval && (series === "events" ? " / " + interval : tr("每 {0}", interval))}
+              </span>
             </div>
           </div>
           <ChartSwitch
@@ -135,7 +144,12 @@ export function IssueOverview({
                 radius={barRadius}
                 maxBarSize={14}
                 isAnimationActive={animate}
-              />
+                activeBar={{ fillOpacity: 1 }}
+              >
+                {data.map((row: TimeSeriesRow) => (
+                  <Cell key={row.timestamp} fillOpacity={row[series] === peak ? 1 : 0.58} />
+                ))}
+              </Bar>
             </BarChart>
           </ChartContainer>
         ) : (
@@ -170,12 +184,14 @@ export function IssueOverview({
                   <span className="issue-overview__label" title={item.label}>
                     {item.label}
                   </span>
-                  <progress
-                    className="progress progress-primary"
-                    value={item.width}
-                    max={100}
+                  <span
+                    className="issue-overview__bar"
                     aria-hidden="true"
+                    style={{ width: `${item.share * 100}%` }}
                   />
+                  <span className="issue-overview__count">
+                    {item.events.toLocaleString(formatLocale)}
+                  </span>
                   <span className="issue-overview__share">{formatShare(item.share)}</span>
                 </>
               );

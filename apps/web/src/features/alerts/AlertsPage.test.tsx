@@ -364,6 +364,21 @@ describe("alerts workflow", () => {
     client.clear();
   });
 
+  it.each([
+    ["编辑", "编辑告警规则"],
+    ["复制", "复制告警规则"],
+    ["删除", "删除规则「Checkout LCP」？"],
+  ])("opens only the requested dialog for the rule menu action %s", async (action, title) => {
+    vi.mocked(getAlerts).mockResolvedValue({ rules: [rule], notifications: [], canManage: true });
+    const user = userEvent.setup();
+    show();
+    await user.click(await screen.findByRole("button", { name: "Checkout LCP 的操作" }));
+    await user.click(await screen.findByRole("menuitem", { name: action }));
+    expect(await screen.findByText(title)).toBeTruthy();
+    // A second drawer can hide the first from the accessibility tree.
+    expect(document.querySelectorAll('[role="dialog"], [role="alertdialog"]')).toHaveLength(1);
+  });
+
   it("stacks the editor on rule details and returns to the updated details", async () => {
     let stored = rule;
     vi.mocked(getAlerts).mockImplementation(async () => ({

@@ -87,3 +87,23 @@ func TestBuildSessionListQueryUsesRollupUnlessEventFilterPresent(t *testing.T) {
 		}
 	}
 }
+
+func TestSessionSignalSearchUsesExistingRollup(t *testing.T) {
+	for _, sort := range []string{"latest", "events"} {
+		filters := SessionFilters{Query: "errors:>0 AND api_failures:>0 AND slowest_api:>=1s AND poor_vitals:>0", Sort: sort, Page: 1, Limit: 50}
+		query, args := buildSessionListQuery(filters, sort)
+		for _, part := range []string{"FROM session_metrics_1h", "sum(errors)", "sum(api_failures)", "max(slowest_api)", "sum(poor_vitals)"} {
+			if !strings.Contains(query, part) {
+				t.Fatalf("missing %s in %s", part, query)
+			}
+		}
+		if strings.Count(query, "?") != len(args) {
+			t.Fatalf("placeholder count mismatch: %s %v", query, args)
+		}
+		filters.Query += " AND route:/cart"
+		raw, _ := buildSessionListQuery(filters, sort)
+		if !strings.Contains(raw, "FROM rum_events") || !strings.Contains(raw, "countIf(event_type='web_vital' AND metric_rating='poor')") {
+			t.Fatal(raw)
+		}
+	}
+}

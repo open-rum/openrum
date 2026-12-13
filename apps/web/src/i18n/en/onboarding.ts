@@ -1,4 +1,25 @@
 export default {
+  "最近 SDK 请求": "Last SDK request",
+  最近拒收: "Last rejection",
+  暂无拒收记录: "No rejections recorded",
+  接入文档: "SDK docs",
+  验证接入: "Verify installation",
+  "暂时无法确认接入状态。": "Unable to verify your installation right now.",
+  "请先检查上方的拒收原因，再刷新接入页面。":
+    "Check the rejection above, then reload the page with the SDK.",
+  "打开已安装 SDK 的页面并操作一次，这里会自动更新。":
+    "Open a page with the SDK and interact with it. This status updates automatically.",
+  "已检测到 SDK 请求，等待数据可查询。":
+    "SDK request detected. Waiting for data to become available.",
+  "已检测到 SDK 请求，可前往仪表盘查看数据。":
+    "SDK request detected. Open the dashboard to explore the data.",
+  刷新状态: "Refresh status",
+  进阶配置: "Advanced settings",
+  "管理上传令牌，还原压缩后的错误堆栈。": "Manage upload tokens and resolve minified stack traces.",
+  服务端诊断: "Server diagnostics",
+  "测试事件只检查服务端接收能力，不验证网页 SDK，也不计入仪表盘指标。":
+    "Test events check server ingestion only. They do not verify the browser SDK or count toward dashboard metrics.",
+  "服务端已接收测试事件。": "The server accepted the test event.",
   最近采集状态: "Recent collection status",
   最近成功接收: "Last accepted",
   最近数据可查询: "Last queryable data",
@@ -55,9 +76,9 @@ export default {
   "无法加载 SDK 接入指引": "Cannot load SDK setup",
   "请重试以获取当前项目的开发平台和配置。": "Retry to get the project platform and configuration.",
   "正在检查 SDK 接入状态": "Checking SDK status",
-  "您还没有接入 SDK": "SDK not yet connected",
-  "为您的 {0} 应用完成以下配置，收到上报后，就能在这里查看数据了。":
-    "Complete the setup for your {0} app. Data appears once events arrive.",
+  等待第一条监控数据: "Waiting for the first event",
+  "在 {0} 应用中接入 SDK，收到数据后将自动展示。":
+    "Set up the SDK in your {0} app. Data appears once events arrive.",
   安装与配置: "Installation and setup",
   "正在加载 SDK 配置…": "Loading SDK settings…",
   "升级默认 DSN 后可生成完整的 SDK 配置。": "Upgrade the default DSN for complete SDK settings.",

@@ -50,6 +50,17 @@ const failedStack: NonNullable<EventDetail["mappedStack"]> = {
 };
 
 describe("StackTrace frames", () => {
+  it.each([
+    ["window.onerror", "JavaScript 运行时异常"],
+    ["onunhandledrejection", "Promise 未处理异常"],
+    ["custom", "自定义上报"],
+    ["third.party", "third.party"],
+  ])("labels the current sample source %s", (errorMechanism, label) => {
+    const view = render(<StackTrace event={event({ errorMechanism, handled: true })} />);
+    expect(view.getByText("已捕获").getAttribute("data-tone")).toBe("info");
+    expect(view.getByText(label).getAttribute("data-tone")).toBe("neutral");
+  });
+
   it("lists frames from the raw stack when there is no mapping result", () => {
     const view = render(
       <StackTrace
@@ -124,6 +135,10 @@ describe("StackTrace source map guidance", () => {
   it("links to the Source Map page with the event's release and dist preselected", () => {
     const view = render(<StackTrace event={event({ mappedStack: failedStack })} />);
     const note = view.getByRole("note", { name: "Source Map 下一步" });
+    const disclosure = note.querySelector("details")!;
+    expect(disclosure.open).toBe(false);
+    fireEvent.click(disclosure.querySelector("summary")!);
+    expect(disclosure.open).toBe(true);
     expect(within(note).getByText("为版本 web@1.2.3（dist browser）上传 Source Map")).toBeTruthy();
     expect(note.textContent).toContain("近 7 天内该版本的错误会自动重新还原");
     expect(

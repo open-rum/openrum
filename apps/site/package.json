@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "astro dev",
+    "dev": "node ../../scripts/site/sync-screenshots.mjs && astro dev",
     "sync:docs": "node ../../scripts/docs/sync-content.mjs",
-    "build": "pnpm sync:docs && astro check --minimumFailingSeverity hint && astro build && pnpm --filter @openrum/web build:demo --base /playground/ --outDir ../site/dist/playground --emptyOutDir",
+    "build": "node ../../scripts/site/sync-screenshots.mjs && pnpm sync:docs && astro check --minimumFailingSeverity hint && astro build && pnpm --filter @openrum/web build:demo --base /playground/ --outDir ../site/dist/playground --emptyOutDir",
     "preview": "astro preview",
     "typecheck": "astro check --minimumFailingSeverity hint",
     "test": "node --test tests/*.test.mjs"

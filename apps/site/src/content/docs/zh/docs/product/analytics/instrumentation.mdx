@@ -10,6 +10,8 @@ import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
 ## 注册转化
 
+把下面两次调用分别放在注册开始和服务端确认注册成功的位置。两次都记录同一个 `method` 值，方便对比不同注册入口。示例假设已从 `@openrum/browser` 导入 `captureEvent` 并完成初始化。
+
 ```ts title="src/auth.ts"
 captureEvent("signup_started", { attributes: { method: "email" } });
 captureEvent("signup_completed", { attributes: { method: "email", plan: "free" } });
@@ -18,6 +20,12 @@ captureEvent("signup_completed", { attributes: { method: "email", plan: "free" }
 **怎么查：** 建立漏斗 `page_view` → `signup_started` → `signup_completed`，窗口选 1 小时，按 `property:method` 拆分，直接看出哪种注册方式流失最多。
 
 ## 下单与收入
+
+在测试环境走完一次购物车、结算和支付流程。在**事件**逐个核对下列名称，再按相同顺序配置漏斗。选一笔已知金额的订单核对数值单位，避免把分和元混在同一指标中。
+
+<a class="docs-console-shot" href="/screenshots/docs-instrumentation-checkout-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
+  <img src="/screenshots/docs-instrumentation-checkout-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="从加入购物车到结算、购买的三步漏斗，转化窗口为一小时" />
+</a>
 
 ```ts title="src/checkout.ts"
 captureEvent("cart_viewed", { attributes: { currency: "USD" } });

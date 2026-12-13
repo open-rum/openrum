@@ -3,7 +3,8 @@ import type { ResourceTrendPoint } from "@/lib/api/resources";
 import { categoryColor } from "@/lib/charts/palette";
 import { withPartialEdges } from "@/lib/charts/partialEdges";
 import type { PlotData, SeriesDefinition, Unit } from "@/lib/charts/plotData";
-import { continuousRows } from "@/lib/charts/timeSeries";
+import { formatFailurePercent } from "./resourceLevels";
+import { continuousRows, partialBucketEdges } from "@/lib/charts/timeSeries";
 
 // The Resources page's two trends: how many loads and how many failed, and how long the
 // successful ones took. Both read the same trend points, so they cover the same buckets.
@@ -38,7 +39,25 @@ function plot(
     seconds,
     keys,
   );
-  const edges = withPartialEdges({ rows, keys, series, from: range.from, to: range.to, seconds });
+  const lineKeys = series.filter((item) => item.renderAs !== "bar").map((item) => item.key);
+  if (lineKeys.length !== keys.length) {
+    const bounds = partialBucketEdges(
+      rows.map((row) => Date.parse(String(row.label))),
+      seconds,
+      Date.parse(range.from),
+      Date.parse(range.to),
+    );
+    if (bounds.first) rows[0].partialBucket = 1;
+    if (bounds.last) rows[rows.length - 1].partialBucket = 1;
+  }
+  const edges = withPartialEdges({
+    rows,
+    keys: lineKeys,
+    series,
+    from: range.from,
+    to: range.to,
+    seconds,
+  });
   return {
     kind: "series",
     series: edges.series,
@@ -64,8 +83,11 @@ export function resourceLoadsPlot(
     trend,
     range,
     [
-      define("loads", tr("加载次数（估算）"), "count", categoryColor(0)),
-      define("failureRate", tr("失败率"), "percent", "var(--ds-danger)", { axis: "right" }),
+      define("loads", tr("加载次数（估算）"), "count", categoryColor(0), { renderAs: "bar" }),
+      define("failureRate", tr("失败率"), "percent", "var(--ds-danger)", {
+        axis: "right",
+        formatValue: formatFailurePercent,
+      }),
     ],
     (point) => ({
       loads: Math.round(point.estimated),
@@ -88,7 +110,7 @@ export function resourceDetailPlot(
     trend,
     range,
     [
-      define("failures", tr("失败次数"), "count", "var(--ds-danger)"),
+      define("failures", tr("失败次数"), "count", "var(--ds-danger)", { renderAs: "bar" }),
       define("p95", tr("P95 耗时"), "ms", categoryColor(2), { axis: "right" }),
     ],
     (point) => ({ failures: point.failures, p95: point.p95 }),
@@ -105,7 +127,10 @@ export function resourceLatencyPlot(
   return plot(
     trend,
     range,
-    [define("p75", "P75", "ms", categoryColor(1)), define("p95", "P95", "ms", categoryColor(2))],
+    [
+      define("p95", "P95", "ms", categoryColor(2), { renderAs: "area" }),
+      define("p75", "P75", "ms", categoryColor(1)),
+    ],
     (point) => ({ p75: point.p75, p95: point.p95 }),
     tr("各时间桶独立计算分位数"),
     trend.every((point) => point.p95 === null),

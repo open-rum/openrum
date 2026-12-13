@@ -1,4 +1,31 @@
 export default {
+  编辑布局: "Edit layout",
+  "编辑 {0}": "Edit {0}",
+  高级设置: "Advanced settings",
+  "自定义 {0}": "Customize {0}",
+  "已添加 {0}": "Added {0}",
+  已添加: "Added",
+  添加: "Add",
+  完成: "Done",
+  自定义: "Customize",
+  堆叠条: "Stacked bar",
+  圆环图: "Donut",
+  排行榜: "Ranking",
+  表格: "Table",
+  浏览商品: "View item",
+  加入购物车: "Add to cart",
+  开始结账: "Begin checkout",
+  完成购买: "Purchase",
+  转化漏斗: "Conversion funnel",
+  事件趋势: "Event trends",
+  "流失 {0}": "{0} lost",
+  "漏斗暂不可用，可切换到事件趋势。": "Funnel unavailable. Switch to event trends.",
+  "当前范围没有进入漏斗的会话。": "No sessions entered the funnel in this range.",
+  "同一会话内按序完成，限 1 小时。会话数为估算值，转化率相对首步。":
+    "Ordered steps within one session and one hour. Estimated sessions, conversion from step one.",
+  "P95 耗时提示：500 ms 起为黄色，1,000 ms 起为红色。":
+    "P95 duration: amber from 500 ms, red from 1,000 ms.",
+
   比例: "Ratio",
   分数: "Score",
   数值: "Number",
@@ -254,8 +281,8 @@ export default {
   "决定环比徽标的颜色：上涨是好消息显示绿色，坏消息显示红色。收入、订单等通用数值默认不判断好坏。":
     "Changes for the better appear green and regressions red. Revenue, orders and other general metrics are neutral by default.",
   展示方式: "Display",
-  "左侧圆环、右侧排行；超过 6 类时保留前 5 类，其余合并为“其他”。占比基于已返回分组。":
-    "Donut on the left and ranking on the right. With more than six categories, only the top five remain separate. Shares use returned groups.",
+  "超过 6 类时保留前 5 类，其余合并为“其他”。占比基于已返回分组。":
+    "With more than six categories, only the top five remain separate. Shares use returned groups.",
   模块尺寸: "Widget size",
   "时间、环境和配色跟随页面设置。": "Time, environment and theme follow the page.",
   "全部事件，或输入精确名称": "All events or an exact name",
@@ -280,6 +307,7 @@ export default {
   无法加载仪表盘配置: "Could not load dashboard settings",
   定制你的专属仪表盘: "Customize your dashboard",
   仪表盘操作: "Dashboard actions",
+  另存为: "Save as",
   另存为我的仪表盘: "Save as personal dashboard",
   链接筛选正在生效: "URL filters active",
   "版本 ": "Release ",
@@ -399,15 +427,15 @@ export default {
   "此展示方式不需要分组数量。": "This view needs no group count.",
   "分组数量需在 1 到 {0} 之间。": "Group count must be between 1 and {0}.",
   "排序指标必须是已选择的指标。": "Sort by a selected metric.",
-  "圆环图需要能按分组相加的指标。":
-    "Donut charts require metrics that can be summed across groups.",
+  "占比图需要能按分组相加的指标。":
+    "Share charts require metrics that can be summed across groups.",
   来自不同数据来源: "Different data sources",
   "单位或采样口径不同，无法共用坐标轴": "Incompatible units or sampling methods for a shared axis",
   "分组维度「{0}」": "Grouping dimension “{0}”",
   "{0}筛选": "{0} filter",
   堆叠展示: "Stacking",
   上一周期对比: "Previous period comparison",
-  圆环展示: "Donut chart",
+  占比展示: "Share chart",
   订单数: "Order count",
   访客数: "Visitors",
   收入趋势: "Revenue trend",
@@ -425,7 +453,7 @@ export default {
   "各设备 PV": "PV by device",
   "PV 按设备类型堆叠": "Page views stacked by device type",
   "Top 页面": "Top pages",
-  "PV 最多的页面，带变化与迷你趋势": "Most viewed pages with changes and sparklines",
+  "PV 最多的页面，展示涨跌幅": "Most viewed pages with period changes",
   "PV 最多的国家/地区排行，带占比": "Top countries and regions by page views with shares",
   "各浏览器的 PV 与占比": "Page views and shares by browser",
   "主要内容加载耗时，可在配置中切换 INP、CLS":
@@ -445,7 +473,7 @@ export default {
   "按 P95 耗时排序，并列请求数与失败率":
     "Ranked by P95 latency with request volume and failure rate",
   "失败率最高的 API": "APIs with highest failure rates",
-  "失败率排行，带变化与迷你趋势": "Failure rates with changes and sparklines",
+  "失败率排行，展示涨跌幅": "Failure rates with period changes",
   "API 请求量趋势": "API request trend",
   "请求量走势，叠加上一周期虚线": "Request volume with a dashed line for the previous period",
   "API 请求量": "API request volume",
@@ -455,8 +483,7 @@ export default {
   错误类型构成: "Error types",
   错误事件按错误类型堆叠: "Error events stacked by type",
   各浏览器错误率: "Error rates by browser",
-  "错误率最高的浏览器，带变化与迷你趋势":
-    "Browsers with highest error rates, changes and sparklines",
+  "错误率最高的浏览器，展示涨跌幅": "Browsers with highest error rates, period changes",
   各版本错误: "Errors by release",
   "按版本并排查看错误事件、受影响用户与活跃 Issue":
     "Compare errors, affected users and active issues by release",
@@ -475,8 +502,7 @@ export default {
     "One line per event, such as payment started, succeeded or failed",
   事件对比: "Compare events",
   "Top 自定义事件": "Top custom events",
-  "触发次数最多的自定义事件，带变化与迷你趋势":
-    "Most frequent custom events with changes and sparklines",
+  "触发次数最多的自定义事件，展示涨跌幅": "Most frequent custom events with period changes",
   自定义事件总数: "Total custom events",
   "自定义事件的触发次数（估算），可按事件名称筛选":
     "Estimated custom event count, filterable by name",
@@ -486,9 +512,10 @@ export default {
   页面浏览来自哪些来源域名: "Referring domains for page views",
   一个指标在当前时间范围的数值: "One metric over the selected range",
   "一个或多个指标随时间的变化，可拆分或堆叠": "One or more metrics over time, split or stacked",
-  "一个指标按维度排行，可切换为表格、圆环或地图": "Rank by dimension as a table, donut or map",
+  "按维度展示指标，可选堆叠条、圆环图、排行榜或表格":
+    "Show groups as a stacked bar, donut, ranking or table",
   "PV 分布": "PV distribution",
-  "一个指标按分组排行，带变化与迷你趋势": "One metric ranked by group with changes and sparklines",
+  "一个指标按分组排行，展示涨跌幅": "One metric ranked by group with period changes",
   排行: "Ranking",
   "多个指标按分组并排，可按任一列排序": "Compare metrics by group and sort by any column",
   "API 请求数": "API requests",
@@ -517,8 +544,8 @@ export default {
   "趋势图需要指标和 Area、Line 或 Bar 展示。":
     "Select metrics and an area, line or bar chart for trends.",
   "堆叠展示仅适用于趋势图。": "Only trend charts support stacking.",
-  "分布图支持事件或指标目录数据的 Bar、Table 或圆环列表展示。":
-    "Distributions support bars, tables or donut lists with events or catalog data.",
+  "分布图支持事件或指标目录数据的堆叠条、圆环图、排行榜或表格展示。":
+    "Distributions support stacked bars, donuts, rankings and tables with events or catalog data.",
   "排行表和指标表使用表格展示。": "Rankings and metrics tables require table view.",
   "表格需要选择一个分组维度。": "Select a grouping dimension for tables.",
   "排行表只展示一个指标。": "Rankings show only one metric.",
@@ -541,10 +568,9 @@ export default {
   " · 时间趋势": " · Trend",
   "PV、UV、稳定性、性能或事件总量": "PV, UV, stability, performance or total events",
   "用 Area、Line 或 Bar 观察指标变化": "Track changes with area, line or bar charts",
-  "国家、设备、浏览器或自定义属性，支持排行条、表格与圆环列表":
-    "Rank countries, devices, browsers or custom properties in bars, tables or donut lists",
+  "按国家、设备、浏览器或自定义属性分组": "Group by country, device, browser or custom property",
   查看影响用户最多的问题并进入详情: "Explore issues affecting the most users",
-  "一个指标按分组排行，带变化和迷你趋势": "Rank groups by one metric with changes and sparklines",
+  "一个指标按分组排行，保留涨跌幅": "Rank groups by one metric with period changes",
   空白: "Blank",
   从零开始添加模块: "Add widgets from scratch",
   默认布局: "Default layout",

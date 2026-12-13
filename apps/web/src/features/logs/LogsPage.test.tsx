@@ -107,6 +107,31 @@ afterEach(() => {
 });
 
 describe("Logs investigation", () => {
+  it("counts the full trend and reuses the log request for filtering and refresh", async () => {
+    vi.mocked(getLogs).mockResolvedValue({
+      ...page(),
+      total: 80,
+      trend: [
+        {
+          bucket: state.from.toISOString(),
+          error: 58,
+          info: 22,
+          trace: 0,
+          debug: 0,
+          warn: 0,
+          fatal: 0,
+        },
+      ],
+    });
+    mount("&q=logger:checkout");
+    fireEvent.click(await screen.findByRole("button", { name: "ERROR 58" }));
+    await waitFor(() => expect(getLogs).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(getLogs).mock.calls[1][0].q).toBe("logger:checkout AND level:error");
+    await screen.findByRole("button", { name: "payment failed" });
+    fireEvent.click(screen.getByRole("button", { name: "刷新日志" }));
+    await waitFor(() => expect(getLogs).toHaveBeenCalledTimes(3));
+    expect(vi.mocked(getLogs).mock.calls[2][0]).toEqual(vi.mocked(getLogs).mock.calls[1][0]);
+  });
   it("keeps an open log and its scroll position when the relative time advances", async () => {
     const view = mount("&timePreset=24h");
     fireEvent.click(await screen.findByRole("button", { name: "payment failed" }));

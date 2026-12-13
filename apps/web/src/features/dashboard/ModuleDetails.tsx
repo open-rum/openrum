@@ -14,7 +14,7 @@ import {
 } from "./adapters";
 import { intervalLabel } from "./chartDensity";
 import { describeComparison } from "./comparison";
-import { eventKindLabels, metricLabel, widgetDescription, type Widget } from "./model";
+import { eventKindLabels, metricLabel, type Widget } from "./model";
 import { ModuleComparison } from "./ModuleComparison";
 import { PlotRenderer, ListRenderer, PlotTable, TableRenderer } from "./ModuleRenderers";
 import { effectiveOverviewFilters, type DashboardData } from "./queries";
@@ -46,7 +46,10 @@ export function ModuleDetailContent({
   const chartWidget: Widget = scalar ? { ...widget, view: "area" } : widget;
 
   return (
-    <div className="dashboard-detail-layout">
+    <div
+      className="dashboard-detail-layout"
+      data-tabular={list || table || plot?.kind === "categories" || undefined}
+    >
       <div
         className="dashboard-detail-main"
         role="region"
@@ -62,6 +65,18 @@ export function ModuleDetailContent({
           <section aria-label={tr("详细表格")} className="min-w-0">
             <TableRenderer widget={widget} data={adaptTable(widget, data, filters)} detailed />
           </section>
+        ) : plot?.kind === "categories" ? (
+          <section className="dashboard-detail-table">
+            {plot.empty ? (
+              <p>{tr("当前范围暂无数据。")}</p>
+            ) : (
+              <PlotTable
+                data={plot}
+                title={widget.title}
+                countryLabels={plot.distribution?.dimension === "country"}
+              />
+            )}
+          </section>
         ) : plot ? (
           <Tabs defaultValue={widget.view === "table" ? "table" : "chart"} className="gap-5">
             <div className="dashboard-detail-chart-toolbar">
@@ -69,7 +84,7 @@ export function ModuleDetailContent({
                 {widget.view !== "table" ? (
                   <TabsTrigger value="chart" className="px-3">
                     <ChartNoAxesCombinedIcon />
-                    {plot.kind === "categories" ? tr("分布") : tr("趋势")}
+                    {tr("趋势")}
                   </TabsTrigger>
                 ) : null}
                 <TabsTrigger value="table" className="px-3">
@@ -78,11 +93,9 @@ export function ModuleDetailContent({
                 </TabsTrigger>
               </TabsList>
               <span className="text-xs text-muted-foreground">
-                {plot.kind === "categories"
-                  ? tr("已返回 {0} 个分组", plot.rows.length)
-                  : plot.intervalSeconds
-                    ? tr("{0} / 时间桶", intervalLabel(plot.intervalSeconds))
-                    : tr("当前时间范围")}
+                {plot.intervalSeconds
+                  ? tr("{0} / 时间桶", intervalLabel(plot.intervalSeconds))
+                  : tr("当前时间范围")}
               </span>
             </div>
             <TabsContent value="chart" className="dashboard-detail-visual">
@@ -126,11 +139,11 @@ export function ModuleDetailContent({
               <Badge variant="secondary">{tr("状态未知")}</Badge>
             )}
           </div>
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            {freshness?.stale
-              ? tr("最近未接收到新数据，当前图表可能尚未覆盖所选范围末尾。")
-              : tr("与卡片使用同一份查询结果。")}
-          </p>
+          {freshness?.stale && (
+            <p className="text-xs text-muted-foreground">
+              {tr("最近未接收到新数据，当前图表可能尚未覆盖所选范围末尾。")}
+            </p>
+          )}
           <dl className="dashboard-detail-meta">
             <div>
               <dt>{tr("最近接收")}</dt>
@@ -188,7 +201,7 @@ export function ModuleDetailContent({
         </section>
         <section className="flex flex-col gap-3 text-xs leading-relaxed text-muted-foreground">
           <h3 className="text-sm font-medium text-foreground">{tr("统计口径")}</h3>
-          <p>{scalar?.detail || widgetDescription(widget)}</p>
+          {scalar?.detail && <p>{scalar.detail}</p>}
           {plot ? <p>{plot.note}</p> : null}
           {plot?.thresholds ? (
             <p>

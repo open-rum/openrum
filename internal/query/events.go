@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"openrum/internal/search"
 	"openrum/internal/sourcemap"
 )
 
@@ -115,6 +116,7 @@ type RelatedAPI struct {
 }
 
 type EventDetail struct {
+	Tags               map[string]string        `json:"tags,omitempty"`
 	ProjectID          uuid.UUID                `json:"projectId"`
 	EventID            uuid.UUID                `json:"eventId"`
 	Timestamp          time.Time                `json:"timestamp"`
@@ -373,9 +375,9 @@ error_repeat_count`
 const errorOccurrences = "sumIf(toUInt64(greatest(error_repeat_count, 1)), event_type='error')"
 
 func (repository *EventRepository) Get(ctx context.Context, eventID uuid.UUID) (EventDetail, error) {
-	row := repository.database.QueryRowContext(ctx, `SELECT `+eventColumns+`
+	row := repository.database.QueryRowContext(ctx, `SELECT `+eventColumns+`, mapFilter((k,v) -> startsWith(k,'tag.'), attributes)
 FROM rum_events FINAL WHERE event_id=? AND event_type='error' ORDER BY received_at DESC LIMIT 1`, eventID)
-	event, err := scanEvent(row)
+	event, err := scanEvent(row, true)
 	if errors.Is(err, sql.ErrNoRows) {
 		return EventDetail{}, ErrEventNotFound
 	}
@@ -430,6 +432,23 @@ WHERE project_id=? AND event_type='error' AND fingerprint=? AND ` + eventTimeRan
 			arguments = append(arguments, filter.value)
 		}
 	}
+	// Raw-only searches narrow the entire issue, including the sampled events.
+	terms, err := search.Parse(filters.Query)
+	if err != nil {
+		return EventPage{}, err
+	}
+	if !issueUsesRawEvents(filters) {
+		terms = slices.DeleteFunc(terms, func(term search.Term) bool {
+			return !strings.EqualFold(term.Field, "error.source") && !strings.EqualFold(term.Field, "route")
+		})
+	}
+	compiled, err := issueSchema.Compile(terms, search.Raw)
+	if err != nil {
+		return EventPage{}, err
+	}
+	where, args := compiled.WhereSQL()
+	query += where
+	arguments = append(arguments, args...)
 	cursor, err := decodeEventCursor(filters.Cursor)
 	if err != nil {
 		return EventPage{}, err
@@ -461,7 +480,7 @@ WHERE project_id=? AND event_type='error' AND fingerprint=? AND ` + eventTimeRan
 	defer func() { _ = rows.Close() }()
 	events := make([]EventDetail, 0, limit+1)
 	for rows.Next() {
-		event, err := scanEvent(rows)
+		event, err := scanEvent(rows, false)
 		if err != nil {
 			return EventPage{}, fmt.Errorf("scan issue event: %w", err)
 		}
@@ -519,13 +538,17 @@ ORDER BY abs(dateDiff('millisecond',timestamp,`+dateTime64Param+`)),timestamp LI
 
 type eventScanner interface{ Scan(...any) error }
 
-func scanEvent(scanner eventScanner) (EventDetail, error) {
+func scanEvent(scanner eventScanner, includeTags bool) (EventDetail, error) {
 	var event EventDetail
-	err := scanner.Scan(&event.ProjectID, &event.EventID, &event.Timestamp, &event.ReceivedAt, &event.Environment,
+	dest := []any{&event.ProjectID, &event.EventID, &event.Timestamp, &event.ReceivedAt, &event.Environment,
 		&event.Release, &event.Dist, &event.SessionID, &event.VisitorID, &event.PageID, &event.PageURL, &event.Route,
 		&event.Browser, &event.BrowserVersion, &event.OS, &event.OSVersion, &event.DeviceType, &event.Country,
 		&event.ErrorType, &event.ErrorMessage, &event.OriginalStack, &event.ErrorMechanism, &event.Fingerprint,
-		&event.FingerprintVersion, &event.Handled, &event.Breadcrumbs, &event.IngestFlags, &event.RepeatCount)
+		&event.FingerprintVersion, &event.Handled, &event.Breadcrumbs, &event.IngestFlags, &event.RepeatCount}
+	if includeTags {
+		dest = append(dest, &event.Tags)
+	}
+	err := scanner.Scan(dest...)
 	if err != nil {
 		return EventDetail{}, err
 	}

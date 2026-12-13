@@ -5,6 +5,7 @@ describe("apiFailureLevel", () => {
   it("distinguishes absent requests from observed requests without failures", () => {
     expect(apiFailureRate({ requests: 0, failures: 0 })).toBeNull();
     expect(apiFailureLevel(null)).toBe("unknown");
+    expect(formatAPIFailureRate({ requests: 100000, failures: 1 })).toBe("<0.01%");
     expect(formatAPIFailureRate({ requests: 0, failures: 0 })).toBe("—");
     expect(formatAPIFailureRate({ requests: 20, failures: 0 })).toBe("0.00%");
     expect(formatAPIFailureRate({ requests: 20, failures: 1 })).toBe("5.00%");

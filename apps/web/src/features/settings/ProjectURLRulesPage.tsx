@@ -1,3 +1,5 @@
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { tr } from "@/i18n/settings";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -152,7 +154,8 @@ function URLRulesForm({
               <li key={rule.id} className="card card-border bg-base-100 p-4">
                 <div className="grid gap-3 sm:grid-cols-[8rem_minmax(0,1fr)_auto] sm:items-end">
                   <Field label={tr("应用于")}>
-                    <select
+                    <NativeSelect
+                      className="w-full"
                       value={rule.target}
                       disabled={disabled}
                       aria-label={tr("规则 {0} 应用于", index + 1)}
@@ -165,10 +168,10 @@ function URLRulesForm({
                           {urlRuleTargetLabels[target]}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </Field>
                   <Field label={tr("路径模板")}>
-                    <input
+                    <Input
                       value={rule.pattern}
                       disabled={disabled}
                       required
@@ -215,7 +218,7 @@ function URLRulesForm({
                 </div>
                 <div className="mt-3">
                   <Field label={tr("备注")} hint={tr("可选，帮后来者理解这条规则为什么存在")}>
-                    <input
+                    <Input
                       value={rule.note ?? ""}
                       disabled={disabled}
                       maxLength={200}
@@ -280,7 +283,7 @@ function Field({
   children: React.ReactNode;
 }) {
   return (
-    <label className="flex flex-col gap-1.5 text-sm [&_input:not([type=checkbox],[type=radio])]:input [&_input:not([type=checkbox],[type=radio])]:w-full [&_select]:select [&_select]:w-full [&_textarea]:textarea [&_textarea]:w-full">
+    <label className="flex flex-col gap-1.5 text-sm">
       <span className="font-medium text-base-content">{label}</span>
       {children}
       {hint ? <span className="text-xs text-muted-foreground">{hint}</span> : null}

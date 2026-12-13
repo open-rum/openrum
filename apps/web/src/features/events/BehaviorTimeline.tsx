@@ -22,6 +22,7 @@ export function BehaviorTimeline({
   errorTimestamp,
   sessionTimeline,
   projectId,
+  currentIssueFingerprint,
   from,
   to,
   anchorEventId,
@@ -33,6 +34,7 @@ export function BehaviorTimeline({
   errorTimestamp?: string;
   sessionTimeline?: SessionTimeline;
   projectId?: string;
+  currentIssueFingerprint?: string;
   from?: string;
   to?: string;
   anchorEventId?: string;
@@ -63,7 +65,10 @@ export function BehaviorTimeline({
           {events.map((event, index) => {
             const isAnchor = event.eventId === anchorEventId;
             const issueHref =
-              event.kind === "error" && event.fingerprint && projectId
+              event.kind === "error" &&
+              event.fingerprint &&
+              event.fingerprint !== currentIssueFingerprint &&
+              projectId
                 ? issueLink(projectId, event.fingerprint, from, to)
                 : undefined;
             return (

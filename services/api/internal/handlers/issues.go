@@ -19,6 +19,7 @@ import (
 )
 
 type issueQueries interface {
+	Tags(context.Context, query.IssueFilters) ([]query.IssueTag, error)
 	List(context.Context, query.IssueFilters) (query.IssuePage, error)
 	Trend(context.Context, query.IssueFilters, string) ([]query.IssueTrendPoint, error)
 	Overview(context.Context, query.IssueFilters) (query.IssueOverview, error)
@@ -85,6 +86,30 @@ func (handler *IssueHandler) List(writer http.ResponseWriter, request *http.Requ
 		return
 	}
 	writeJSON(writer, http.StatusOK, result)
+}
+
+func (handler *IssueHandler) Tags(writer http.ResponseWriter, request *http.Request) {
+	principal, projectID, _, ok := handler.authorizeProject(writer, request, auth.ActionReadProject)
+	if !ok {
+		return
+	}
+	fingerprint, ok := parseFingerprint(writer, request)
+	if !ok {
+		return
+	}
+	filters, err := parseIssueFilters(request, projectID, principal.UserID)
+	if err != nil {
+		writeIssueValidationError(writer, request)
+		return
+	}
+	filters.Fingerprint, filters.Limit, filters.Cursor, filters.Status = fingerprint, 1, "", ""
+	filters.Assignee, filters.NewOnly = "", false
+	tags, err := handler.queries.Tags(request.Context(), filters)
+	if err != nil {
+		handler.writeQueryError(writer, request, err)
+		return
+	}
+	writeJSON(writer, http.StatusOK, tags)
 }
 
 func (handler *IssueHandler) Get(writer http.ResponseWriter, request *http.Request) {

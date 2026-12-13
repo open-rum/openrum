@@ -28,3 +28,6 @@ output/
 .idea/
 .vscode/
 apps/site/src/content/docs/docs/repository/
+
+# Public site screenshot cache (pinned on pr-assets)
+/apps/site/public/screenshots/

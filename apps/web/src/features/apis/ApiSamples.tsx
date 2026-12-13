@@ -1,7 +1,7 @@
 import { tr } from "@/i18n/network";
 import { formatLocale } from "@/i18n";
 import { useEffect, useState } from "react";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { CopyIcon, SearchIcon } from "lucide-react";
 import { toast } from "sonner";
 import { AsyncError } from "@/components/ui/AsyncState";
@@ -16,6 +16,8 @@ import {
   getAPISamples,
   type APIFilters,
   type APISample,
+  type APISampleKind,
+  formatAPIDuration,
   type APISummary,
 } from "@/lib/api/apis";
 import { sessionEventHref } from "@/lib/api/sessions";
@@ -56,6 +58,9 @@ export function ApiSamples({
   endpoint: Pick<APISummary, "p50" | "p75" | "p95">;
   projectId: string;
 }) {
+  const [mode, setMode] = useState<APISampleKind>("recent");
+  const kind = mode === "slow" && endpoint.p95 === null ? "recent" : mode;
+  const threshold = kind === "slow" ? endpoint.p95 : undefined;
   const [typed, setTyped] = useState("");
   const user = useSettled(typed.trim());
   const [selectedId, setSelectedId] = useState<string>();
@@ -70,11 +75,14 @@ export function ApiSamples({
       filters.route,
       filters.method,
       filters.url,
+      filters.q,
+      filters.methods,
+      filters.search,
       user,
+      kind,
+      threshold,
     ],
-    queryFn: ({ signal }) => getAPISamples(filters, user, signal),
-    // A new search keeps the previous list on screen until its answer arrives.
-    placeholderData: keepPreviousData,
+    queryFn: ({ signal }) => getAPISamples(filters, user, signal, kind, threshold),
   });
   const samples = query.data?.samples ?? [];
   // The first request is open until one is picked, and again when the picked one is gone.
@@ -83,6 +91,43 @@ export function ApiSamples({
   return (
     <div className="api-samples">
       <div className="api-samples__list">
+        <div
+          role="group"
+          aria-label={tr("筛选请求样本")}
+          className="tabs tabs-box tabs-xs w-full flex-nowrap"
+        >
+          {(
+            [
+              ["recent", tr("最新请求")],
+              ["failed", tr("失败请求")],
+              ["slow", tr("慢请求")],
+              ["4xx", "4xx"],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={kind === key}
+              className={
+                kind === key
+                  ? "tab tab-active flex-1 whitespace-nowrap"
+                  : "tab flex-1 whitespace-nowrap"
+              }
+              disabled={key === "slow" && endpoint.p95 === null}
+              onClick={() => {
+                setMode(key);
+                setSelectedId(undefined);
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {kind === "slow" ? (
+          <p className="api-samples__note">
+            P95 · {tr("超过 {0} 的请求", formatAPIDuration(endpoint.p95))}
+          </p>
+        ) : null}
         <label className="api-samples__search">
           <SearchIcon aria-hidden="true" />
           <Input
@@ -105,7 +150,13 @@ export function ApiSamples({
         ) : null}
         {query.data && !samples.length ? (
           <EmptyState
-            title={user ? tr("没有匹配的请求") : tr("当前范围没有请求")}
+            title={
+              user
+                ? tr("没有匹配的请求")
+                : kind === "recent"
+                  ? tr("当前范围没有请求")
+                  : tr("当前筛选下没有请求")
+            }
             description={
               user
                 ? tr("只匹配用户 ID 的开头。换一个更短的开头，或去掉搜索再试。")
@@ -116,6 +167,7 @@ export function ApiSamples({
         {samples.length ? (
           <ul
             className="api-samples__items"
+            key={JSON.stringify([kind, user])}
             aria-label={tr("请求列表")}
             data-fetching={query.isFetching || undefined}
           >
@@ -123,6 +175,7 @@ export function ApiSamples({
               <li key={sample.eventId}>
                 <SampleRow
                   sample={sample}
+                  slow={endpoint.p95 !== null && sample.durationMs > endpoint.p95}
                   selected={sample.eventId === selected?.eventId}
                   onSelect={() => setSelectedId(sample.eventId)}
                 />
@@ -139,7 +192,9 @@ export function ApiSamples({
         ) : null}
       </div>
       <div className="api-samples__detail">
-        {selected ? (
+        {query.isLoading ? (
+          <Skeleton className="h-64" />
+        ) : selected ? (
           <SampleDetail sample={selected} endpoint={endpoint} projectId={projectId} />
         ) : (
           <p className="api-samples__note">{tr("选择左侧的一条请求，查看它的全部信息。")}</p>
@@ -152,10 +207,12 @@ export function ApiSamples({
 function SampleRow({
   sample,
   selected,
+  slow,
   onSelect,
 }: {
   sample: APISample;
   selected: boolean;
+  slow: boolean;
   onSelect: () => void;
 }) {
   const state = loadState(sample);
@@ -167,18 +224,25 @@ function SampleRow({
       aria-current={selected || undefined}
       onClick={onSelect}
     >
-      <span className="api-sample-row__time">{formatStamp(sample.timestamp).slice(5)}</span>
+      <span className="api-sample-row__time">{formatStamp(sample.timestamp, true)}</span>
       <Badge
         variant={
           state.tone === "danger" ? "destructive" : state.tone === "warning" ? "warning" : "outline"
         }
       >
-        {statusText(sample)}
+        {sample.failure === "network" ? tr("网络错误") : statusText(sample)}
       </Badge>
       <span className="api-sample-row__user" title={person || undefined}>
         {person ? shortId(person, 14) : ""}
       </span>
-      <span className="api-sample-row__duration">{Math.round(sample.durationMs)} ms</span>
+      <span
+        className="api-sample-row__duration"
+        data-slow={slow || undefined}
+        title={slow ? tr("慢于 P95") : undefined}
+      >
+        {slow ? <span aria-label={tr("慢于 P95")}>↑ </span> : null}
+        {Math.round(sample.durationMs)} ms
+      </span>
     </button>
   );
 }
@@ -206,7 +270,9 @@ function SampleDetail({
         </p>
         <ul aria-label={tr("请求概览")}>
           <li>
-            <Badge variant={badge}>{statusText(sample)}</Badge>
+            <Badge variant={badge}>
+              {sample.failure === "network" ? tr("网络错误") : statusText(sample)}
+            </Badge>
             <span>{state.label}</span>
           </li>
           <li>{Math.round(sample.durationMs).toLocaleString(formatLocale)} ms</li>
@@ -215,6 +281,11 @@ function SampleDetail({
         </ul>
       </header>
 
+      <section className="api-sample-card" aria-labelledby="sample-timing">
+        <h3 id="sample-timing">{tr("耗时")}</h3>
+        <DurationScale durationMs={sample.durationMs} endpoint={endpoint} />
+      </section>
+      <SampleExtras sample={sample} projectId={projectId} />
       <section className="api-sample-card" aria-labelledby="sample-basics">
         <h3 id="sample-basics">{tr("基础信息")}</h3>
         <FactGroup title={tr("请求")}>
@@ -226,18 +297,6 @@ function SampleDetail({
               {errorText}
             </Fact>
           ) : null}
-        </FactGroup>
-        <FactGroup title={tr("设备与环境")}>
-          <Fact label={tr("设备类型")}>{sample.deviceType || "—"}</Fact>
-          <Fact label={tr("操作系统")}>{versioned(sample.os, sample.osVersion) ?? "—"}</Fact>
-          <Fact label={tr("浏览器")}>
-            {versioned(sample.browser, sample.browserVersion) ?? "—"}
-          </Fact>
-          <Fact label={tr("国家 / 地区")}>
-            {sample.country ? countryLabel(sample.country) : "—"}
-          </Fact>
-          <Fact label={tr("环境类型")}>{sample.environment || "—"}</Fact>
-          <Fact label={tr("版本")}>{sample.release || "—"}</Fact>
         </FactGroup>
         <FactGroup title={tr("用户与会话")}>
           <Fact label={tr("访问用户标识（匿名）")} half>
@@ -261,13 +320,18 @@ function SampleDetail({
             </Fact>
           ) : null}
         </FactGroup>
-      </section>
-
-      <SampleExtras sample={sample} projectId={projectId} />
-
-      <section className="api-sample-card" aria-labelledby="sample-timing">
-        <h3 id="sample-timing">{tr("耗时")}</h3>
-        <DurationScale durationMs={sample.durationMs} endpoint={endpoint} />
+        <FactGroup title={tr("设备与环境")}>
+          <Fact label={tr("设备类型")}>{sample.deviceType || "—"}</Fact>
+          <Fact label={tr("操作系统")}>{versioned(sample.os, sample.osVersion) ?? "—"}</Fact>
+          <Fact label={tr("浏览器")}>
+            {versioned(sample.browser, sample.browserVersion) ?? "—"}
+          </Fact>
+          <Fact label={tr("国家 / 地区")}>
+            {sample.country ? countryLabel(sample.country) : "—"}
+          </Fact>
+          <Fact label={tr("环境类型")}>{sample.environment || "—"}</Fact>
+          <Fact label={tr("版本")}>{sample.release || "—"}</Fact>
+        </FactGroup>
       </section>
     </div>
   );
@@ -355,29 +419,39 @@ function DurationScale({
         ) : null}
       </p>
       {position ? (
-        <div
-          className="api-duration__scale"
-          role="img"
-          aria-label={tr("本次请求耗时与 P50、P75、P95 的对比")}
-        >
-          <i
-            style={{ width: `${position.request}%` }}
-            data-slow={position.slowerThanP95 || undefined}
-          />
-          {(
-            [
-              ["P50", position.p50, endpoint.p50],
-              ["P75", position.p75, endpoint.p75],
-              ["P95", position.p95, endpoint.p95],
-            ] as const
-          ).map(([name, left, value]) =>
-            left === undefined || value === null ? null : (
-              <span key={name} style={{ left: `${left}%` }}>
-                <em>{name}</em>
-                {Math.round(value)} ms
+        <div>
+          <div
+            className="api-duration__scale"
+            role="img"
+            aria-label={tr("本次请求耗时与 P50、P75、P95 的对比")}
+          >
+            <i
+              style={{ width: `${position.request}%` }}
+              data-slow={position.slowerThanP95 || undefined}
+            />
+            {(
+              [
+                ["P50", position.p50, endpoint.p50],
+                ["P75", position.p75, endpoint.p75],
+                ["P95", position.p95, endpoint.p95],
+              ] as const
+            ).map(([name, left, value]) =>
+              left === undefined || value === null ? null : (
+                <span
+                  key={name}
+                  style={{ left: left + "%" }}
+                  title={name + " " + formatAPIDuration(value)}
+                />
+              ),
+            )}
+          </div>
+          <div className="mt-2 flex flex-wrap justify-between gap-1 text-xs tabular-nums text-base-content/70">
+            {(["p50", "p75", "p95"] as const).map((key) => (
+              <span key={key}>
+                {key.toUpperCase()} {formatAPIDuration(endpoint[key])}
               </span>
-            ),
-          )}
+            ))}
+          </div>
         </div>
       ) : null}
       <p className="api-samples__note">

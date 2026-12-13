@@ -3,8 +3,12 @@ package metadata
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
+	"slices"
+	"strings"
 
 	"github.com/google/uuid"
 )
@@ -54,8 +58,19 @@ func (repository *InstanceConsoleRepository) EnsureProject(ctx context.Context, 
 	if err := LockInstanceInitialization(ctx, transaction); err != nil {
 		return err
 	}
-	var exists bool
-	if err := transaction.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM instance_console)").Scan(&exists); err != nil || exists {
+	var projectID uuid.UUID
+	var managed string
+	err = transaction.QueryRowContext(ctx, "SELECT project_id, COALESCE(managed_origin,'') FROM instance_console").Scan(&projectID, &managed)
+	if err == nil {
+		if publicOrigin == "" {
+			return nil
+		}
+		if err := syncConsoleOrigin(ctx, transaction, projectID, managed, publicOrigin); err != nil {
+			return err
+		}
+		return transaction.Commit()
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
 	if err := lockInstanceMembership(ctx, transaction); err != nil {
@@ -94,6 +109,71 @@ func (repository *InstanceConsoleRepository) EnsureProject(ctx context.Context, 
 	return transaction.Commit()
 }
 
+// Only the deployment configuration can supply this value. Never trust the
+// Host or Origin headers of an incoming request to expand the allowlist.
+func consoleOrigin(raw string) (string, error) {
+	parsed, err := url.Parse(raw)
+	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") ||
+		parsed.Hostname() == "" || parsed.User != nil || strings.ContainsAny(raw, "*?#,") ||
+		len(raw) > 2048 || (parsed.Path != "" && parsed.Path != "/") {
+		return "", errors.New("invalid Console public origin")
+	}
+	host := strings.ToLower(parsed.Host)
+	if parsed.Scheme == "https" {
+		host = strings.TrimSuffix(host, ":443")
+	} else {
+		host = strings.TrimSuffix(host, ":80")
+	}
+	return parsed.Scheme + "://" + host, nil
+}
+
+// Under the initialization lock, serialize against project settings edits too.
+// Replace only the entry we added. An already allowed alias remains manual
+// even when it temporarily becomes the public deployment address.
+func syncConsoleOrigin(ctx context.Context, tx *sql.Tx, projectID uuid.UUID, managed, raw string) error {
+	origin, err := consoleOrigin(raw)
+	if err != nil {
+		return err
+	}
+	var encoded []byte
+	if err := tx.QueryRowContext(ctx, "SELECT to_json(allowed_origins) FROM projects WHERE id=$1 FOR UPDATE", projectID).Scan(&encoded); err != nil {
+		return err
+	}
+	var current []string
+	if err := json.Unmarshal(encoded, &current); err != nil {
+		return err
+	}
+	if managed == origin && slices.Contains(current, origin) {
+		return nil
+	}
+	next := make([]string, 0, len(current)+1)
+	alreadyAllowed := false
+	for _, entry := range current {
+		if managed != "" && entry == managed {
+			continue
+		}
+		value, err := consoleOrigin(entry)
+		if err == nil && value == origin {
+			alreadyAllowed = true
+		}
+		next = append(next, entry)
+	}
+	var newManaged *string
+	if !alreadyAllowed {
+		next = append(next, origin)
+		newManaged = &origin
+	}
+	if !slices.Equal(next, current) {
+		if _, err := tx.ExecContext(ctx, "UPDATE projects SET allowed_origins=$2, updated_at=now() WHERE id=$1", projectID, next); err != nil {
+			return err
+		}
+	}
+	if managed != "" || !alreadyAllowed {
+		_, err = tx.ExecContext(ctx, "UPDATE instance_console SET managed_origin=$2 WHERE project_id=$1", projectID, newManaged)
+	}
+	return err
+}
+
 func CreateDefaultOrganization(ctx context.Context, transaction *sql.Tx, ownerID uuid.UUID) (uuid.UUID, error) {
 	const baseSlug = "openrum"
 	slug := baseSlug
@@ -120,7 +200,12 @@ func CreateDefaultOrganization(ctx context.Context, transaction *sql.Tx, ownerID
 func InitializeInstanceConsole(ctx context.Context, transaction *sql.Tx, organizationID, ownerID uuid.UUID, publicOrigin string) error {
 	origins := []string{}
 	if publicOrigin != "" {
-		origins = []string{publicOrigin}
+		origin, err := consoleOrigin(publicOrigin)
+		if err != nil {
+			return err
+		}
+		publicOrigin = origin
+		origins = []string{origin}
 	}
 	project, _, err := insertProject(ctx, transaction, ownerID, CreateProjectInput{
 		OrganizationID: organizationID, Name: "OpenRUM Console", Slug: "openrum-console",
@@ -131,7 +216,7 @@ func InitializeInstanceConsole(ctx context.Context, transaction *sql.Tx, organiz
 	if err != nil {
 		return err
 	}
-	_, err = transaction.ExecContext(ctx, "INSERT INTO instance_console (organization_id,project_id) VALUES ($1,$2)", organizationID, project.ID)
+	_, err = transaction.ExecContext(ctx, "INSERT INTO instance_console (organization_id,project_id,managed_origin) VALUES ($1,$2,NULLIF($3,''))", organizationID, project.ID, publicOrigin)
 	return err
 }
 

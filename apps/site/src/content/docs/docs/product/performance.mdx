@@ -1,12 +1,12 @@
 ---
 title: Performance
-description: Measure real-user experience with a weighted Core Web Vitals score, route-level drill-down, release markers and session correlation.
+description: Use five weighted performance metrics to investigate slow loading, interaction delays and layout shifts by route, release and session.
 appliesTo: Alpha
 ---
 
 import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
 
-The **Performance** page explains *why* real user journeys feel slow or unstable across routes, releases, devices and countries—and links slow samples straight back to the Session where they happened.
+Open **Performance** and match the time range and environment to a user's report. Choose a metric that describes the symptom, then open a route to inspect slow samples. For broken images or scripts, start with [static resources](#static-resources).
 
 ## Weighted performance score
 
@@ -28,15 +28,29 @@ Overall score bands follow Lighthouse conventions: **90–100 Good**, **50–89 
 
 ## Route-level drill-down
 
+For a checkout page whose main content appears late, select LCP in the route table. Read the P75 alongside sample volume. A P75 of 3 seconds means roughly three quarters of samples reached LCP within 3 seconds. Switch to INP to investigate interaction delays in milliseconds. The table loads up to 20 routes at a time. Select **Load more** at the bottom to see the next batch.
+
+Turn on **Previous period** in the trend chart. The lighter area with a dashed outline shows the preceding interval of the same length. Hover to compare values and sample counts. A gap means the interval has no recorded value. Leave it out of numerical comparisons.
+
+<a class="docs-console-shot" href="/screenshots/docs-performance-routes-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
+  <img src="/screenshots/docs-performance-routes-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="LCP comparison and route table" />
+</a>
+
 Select any route in the performance table to open its detailed breakdown:
 
 - **Percentile & period comparison:** Switch percentiles and overlay the previous period's dashed trend line to separate real regressions from regular daily traffic patterns.
-- **Release markers:** Spot exactly which deployment introduced a latency jump on the trend chart.
+- **Release markers** show when a version first appeared in the selected range. Compare sample counts and latency across versions before attributing a change to a deployment.
 - **Distribution histogram:** Inspect how samples spread across Good, Needs improvement and Poor buckets rather than relying on a single average.
 - **Dimension breakdowns:** Compare performance across devices, browsers, countries and releases to isolate whether a regression affects everyone or one cohort (such as mobile Safari or one region).
 - **Direct Session links:** Open slow samples straight into the matching event inside the [Session timeline](/docs/product/investigation/#session-timeline-investigation) to see concurrent API delays or errors.
 
 ## Step-by-step slow-page investigation
+
+If LCP rises after a release, keep the route and environment fixed while working through the following checks.
+
+<a class="docs-console-shot" href="/screenshots/docs-performance-route-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
+  <img src="/screenshots/docs-performance-route-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Checkout route with LCP trend, release markers, experience distribution and impact analysis" />
+</a>
 
 <Steps>
 
@@ -63,6 +77,20 @@ Select any route in the performance table to open its detailed breakdown:
 </Aside>
 
 ## Static resources
+
+<Steps>
+
+1. Open **Resources**, select scripts and narrow the list by host. For missing files, enable **Failures only** and compare failure counts with load volume. For slow pages, sort by P95 to find long delays.
+
+2. Open a resource and select a country or region. This filters affected pages and load records. The summary retains its full scope. Select the region again to clear it.
+
+3. Compare failed loads, slowest samples and latest samples. Open a record's session to check whether other files on the same page also failed. Cache hit estimates depend on samples with known transfer size.
+
+</Steps>
+
+<a class="docs-console-shot" href="/screenshots/docs-resource-loads-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
+  <img src="/screenshots/docs-resource-loads-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Script detail with region selected, affected pages and load records" />
+</a>
 
 The **Resources** page (under **API** in the sidebar) ranks the scripts, stylesheets, images,
 fonts and other assets pages load, from the Browser SDK's [static resource

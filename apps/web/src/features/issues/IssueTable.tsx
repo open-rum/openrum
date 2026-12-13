@@ -1,6 +1,8 @@
+import { appBase } from "@/lib/appBase";
 import { tr } from "@/i18n/issues";
 import { formatLocale } from "@/i18n";
 import { ArrowDownIcon, UserRoundIcon } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { MemberLabel } from "@/components/account/MemberLabel";
 import { UserAvatar } from "@/components/account/UserAvatar";
 import { DaisyDropdown } from "@/components/daisy/DaisyDropdown";
@@ -8,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { Sparkline } from "@/lib/charts/Sparkline";
 import { serializeIssueFilters, type IssueFilters, type IssuesResponse } from "@/lib/api/issues";
 import type { OrganizationMember } from "@/lib/api/projects";
+import { IssueSourceBadge } from "./IssueSourceBadge";
 import { IssueStatusLabel } from "./IssueStatusLabel";
 import { issueSorts } from "./issueSort";
 import { withTimePreset } from "./issueTime";
@@ -152,9 +155,7 @@ export function IssueTable({
                     return;
                   if (event.metaKey || event.ctrlKey)
                     window.open(
-                      import.meta.env.VITE_DEMO_MODE === "true"
-                        ? import.meta.env.BASE_URL + href.slice(1)
-                        : href,
+                      appBase !== "/" ? appBase + href.slice(1) : href,
                       "_blank",
                       "noopener",
                     );
@@ -199,16 +200,18 @@ export function IssueTable({
                         <code className="issue-list-culprit">{` · ${location}`}</code>
                       ) : null}
                     </a>
+                    <IssueSourceBadge source={issue.errorSource} />
                     {isNew ? (
-                      <span
-                        className="badge badge-warning badge-sm shrink-0"
+                      <Badge
+                        variant="destructive"
+                        className="issue-new-badge"
                         title={tr(
                           "首次发生在 {0}，在当前时间范围内",
                           formatAbsoluteTime(issue.firstSeenAt),
                         )}
                       >
                         {tr("新")}
-                      </span>
+                      </Badge>
                     ) : null}
                     {/* Unresolved is the normal state; only the others deserve a mark. */}
                     {issue.status === "unresolved" ? null : (

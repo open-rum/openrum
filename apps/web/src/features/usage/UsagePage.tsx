@@ -5,9 +5,11 @@ import { Link, useNavigate, useParams, useRouterState } from "@tanstack/react-ro
 import { useQuery } from "@tanstack/react-query";
 import { ChartColumnIcon, DownloadIcon, InfoIcon, SlidersHorizontalIcon } from "lucide-react";
 import { Bar, BarChart, BarStack, CartesianGrid, XAxis, YAxis } from "recharts";
+import { CategoryRanking } from "@/components/charts/CategoryRanking";
 import { ConsoleFilterBar, ConsolePage, ConsolePageHeader } from "@/components/layout/ConsolePage";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { AsyncError } from "@/components/ui/AsyncState";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -169,20 +171,25 @@ function ProjectUsage({ project }: { project: Project }) {
           {tr(" · 覆盖全部环境 ·")}{" "}
           {usageTypes.find(([type]) => type === range.eventType)?.[1] ?? tr("全部事件")}
         </span>
-        <span
-          className="tooltip tooltip-right"
-          data-tip={tr(
-            "按 UTC 小时或天聚合，包含测试事件；传输流量非磁盘占用，接收量非配额使用率。",
-          )}
-        >
-          <button
-            type="button"
-            className="btn btn-ghost btn-xs btn-circle text-base-content/60"
-            aria-label={tr("用量统计口径说明")}
-          >
-            <InfoIcon className="size-3.5" aria-hidden="true" />
-          </button>
-        </span>
+        <TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                className="btn btn-ghost btn-xs btn-circle text-base-content/60"
+                aria-label={tr("用量统计口径说明")}
+              >
+                <InfoIcon className="size-3.5" aria-hidden="true" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent
+              collisionPadding={12}
+              className="max-w-[min(20rem,calc(100vw-24px))] rounded-lg px-3 py-2"
+            >
+              {tr("按 UTC 小时或天聚合，包含测试事件；传输流量非磁盘占用，接收量非配额使用率。")}
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
       </div>
 
       {usage.isLoading ? <UsageSkeleton compact /> : null}
@@ -250,7 +257,7 @@ function ProjectUsage({ project }: { project: Project }) {
             className="grid gap-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(260px,1fr)]"
             aria-label={tr("用量趋势与分布")}
           >
-            <Card>
+            <Card className="lg:row-span-2 lg:grid lg:grid-cols-1 lg:grid-rows-subgrid">
               <CardHeader>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <CardTitle>{tr("用量趋势")}</CardTitle>
@@ -278,7 +285,7 @@ function ProjectUsage({ project }: { project: Project }) {
                 ) : summary.series.length ? (
                   <ChartContainer
                     config={chartConfig}
-                    className="aspect-auto h-60 w-full"
+                    className="aspect-auto h-60 w-full lg:h-full lg:min-h-60"
                     initialDimension={{ width: 720, height: 240 }}
                     aria-label={tr("项目事件处理结果趋势")}
                   >
@@ -324,7 +331,7 @@ function ProjectUsage({ project }: { project: Project }) {
               </CardContent>
             </Card>
 
-            <Card>
+            <Card className="lg:row-span-2 lg:grid lg:grid-cols-1 lg:grid-rows-subgrid">
               <CardHeader>
                 <CardTitle>{tr("事件类型分布")}</CardTitle>
                 <CardDescription>
@@ -333,43 +340,35 @@ function ProjectUsage({ project }: { project: Project }) {
               </CardHeader>
               <CardContent>
                 {summary.byEventType.length ? (
-                  <ol className="flex flex-col gap-1.5" aria-label={tr("按事件类型的用量占比")}>
-                    {summary.byEventType.map((item) => {
-                      const active = range.eventType === item.eventType;
-                      const pct = `${Math.round(item.share * 100)}%`;
-                      return (
-                        <li key={item.eventType}>
-                          <button
-                            type="button"
-                            aria-pressed={active}
-                            className={`flex w-full flex-col gap-1.5 rounded-field px-2.5 py-2 text-left transition-colors ${
-                              active ? "bg-primary/10" : "hover:bg-base-200/70"
-                            }`}
-                            onClick={() =>
-                              updateRange({
-                                eventType: active ? "all" : item.eventType,
-                              })
-                            }
-                          >
-                            <div className="flex items-baseline justify-between gap-2 text-sm">
-                              <span className={active ? "font-semibold" : "font-medium"}>
-                                {item.label}
-                              </span>
-                              <span className="text-xs text-base-content/70 tabular-nums">
-                                {numberFormat.format(item.events)} · {pct}
-                              </span>
-                            </div>
-                            <progress
-                              className="progress progress-primary h-1.5 w-full"
-                              value={item.width}
-                              max={100}
-                              aria-hidden="true"
-                            />
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ol>
+                  <CategoryRanking
+                    compact
+                    shaded
+                    detailed
+                    title={tr("事件类型分布")}
+                    selectedKey={range.eventType}
+                    onSelect={(eventType) =>
+                      updateRange({ eventType: range.eventType === eventType ? "all" : eventType })
+                    }
+                    data={{
+                      kind: "categories",
+                      empty: false,
+                      note: "",
+                      rows: summary.byEventType.map(({ eventType, label, events }) => ({
+                        key: eventType,
+                        label,
+                        events,
+                      })),
+                      series: [
+                        {
+                          key: "events",
+                          label: tr("事件数"),
+                          unit: "count",
+                          color: "var(--ds-chart-1)",
+                          ink: "var(--ds-chart-1)",
+                        },
+                      ],
+                    }}
+                  />
                 ) : (
                   <p className="py-10 text-center text-sm text-base-content/70">
                     {tr("暂无分布数据")}

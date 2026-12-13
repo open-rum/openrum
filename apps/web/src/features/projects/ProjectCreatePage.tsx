@@ -1,3 +1,6 @@
+import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { tr } from "@/i18n";
 import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -164,8 +167,8 @@ export function ProjectCreatePage() {
                 {tr("正在加载组织…")}
               </p>
             ) : organizations.length > 1 ? (
-              <select
-                className="select mt-2 w-full"
+              <NativeSelect
+                className="mt-2 w-full"
                 aria-labelledby="project-organization-label"
                 value={activeOrganizationId}
                 disabled={projectMutation.isPending}
@@ -176,7 +179,7 @@ export function ProjectCreatePage() {
                     {item.name}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             ) : organization ? (
               <p className="mt-2 text-sm text-base-content/85">{organization.name}</p>
             ) : null}
@@ -210,10 +213,22 @@ export function ProjectCreatePage() {
           >
             <fieldset disabled={!canCreate || projectMutation.isPending} className="space-y-5">
               <FormField label={tr("项目名称")}>
-                <input name="name" required maxLength={120} placeholder={tr("例如：商城 H5")} />
+                <Input
+                  className="mt-2"
+                  name="name"
+                  required
+                  maxLength={120}
+                  placeholder={tr("例如：商城 H5")}
+                />
               </FormField>
               <FormField label={tr("项目描述（可选）")}>
-                <textarea name="description" className="textarea w-full" maxLength={500} rows={2} />
+                <Textarea
+                  autoGrow={false}
+                  name="description"
+                  className="mt-2 font-mono"
+                  maxLength={500}
+                  rows={2}
+                />
               </FormField>
               <ProjectPlatformSelector
                 value={sdkPlatform}
@@ -225,13 +240,14 @@ export function ProjectCreatePage() {
                 <label htmlFor="project-origins" className="block text-sm font-medium">
                   {tr("允许上报的站点")}
                 </label>
-                <textarea
+                <Textarea
+                  autoGrow={false}
                   id="project-origins"
                   ref={originsRef}
                   name="allowedOrigins"
                   required
                   rows={3}
-                  className="textarea mt-2 w-full rounded-box font-mono"
+                  className="mt-2 font-mono"
                   value={originsValue}
                   onChange={(event) => setOriginsValue(event.target.value)}
                   onBlur={() => setShowOriginIssues(true)}
@@ -380,7 +396,7 @@ function FormField({
   children: React.ReactNode;
 }) {
   return (
-    <label className="block text-sm font-medium text-base-content [&_input]:input [&_input]:mt-2 [&_input]:w-full [&_textarea]:textarea [&_textarea]:mt-2 [&_textarea]:w-full [&_textarea]:font-mono">
+    <label className="block text-sm font-medium text-base-content">
       <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         {label}
         {hint ? <small className="text-xs font-normal text-muted-foreground">{hint}</small> : null}

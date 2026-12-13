@@ -40,7 +40,7 @@ function renderPage(
   );
 }
 
-function projectHandlers() {
+function projectHandlers(extra = 0) {
   server.use(
     http.get("/api/v1/organizations", () =>
       HttpResponse.json({ organizations: [{ id: "org", name: "团队", role: "owner" }] }),
@@ -59,6 +59,13 @@ function projectHandlers() {
             retentionDays: 14,
             eventSampleRate: 1,
           },
+          ...Array.from({ length: extra }, (_, i) => ({
+            id: "extra-" + i,
+            sdkPlatform: "react",
+            name: "项目 " + i,
+            slug: "extra-" + i,
+            status: "active",
+          })),
         ],
       }),
     ),
@@ -120,19 +127,24 @@ describe("project list", () => {
   });
 
   it("shows every project in the 24-hour table", async () => {
-    projectHandlers();
+    projectHandlers(4);
     const requests: string[] = [];
     server.use(summaryHandler(requests));
     const view = renderPage();
     expect(await view.findByRole("table")).toBeTruthy();
     expect(view.getByRole("img", { name: "Vue" })).toBeTruthy();
     expect(await view.findByText("≈0")).toBeTruthy();
-    expect(view.queryByRole("radio")).toBeNull();
+    expect(view.getByRole("columnheader", { name: "24h 错误事件" })).toBeTruthy();
+    expect(view.queryByRole("rowheader")).toBeNull();
+    expect(view.queryByRole("searchbox")).toBeNull();
+    expect(view.queryByRole("combobox")).toBeNull();
+    expect(view.queryByRole("button", { name: /切换到组织/ })).toBeNull();
+    expect(view.queryByText(/^截至/)).toBeNull();
     expect(requests).toEqual(["org"]);
   });
 
   it("keeps organization scope and distinguishes search results from an empty organization", async () => {
-    projectHandlers();
+    projectHandlers(4);
     const requests: string[] = [];
     server.use(
       http.get("/api/v1/organizations", () =>
@@ -164,10 +176,13 @@ describe("project list", () => {
     expect(await within(table).findByRole("link", { name: "商城 · 另一组织" })).toBeTruthy();
     expect(within(table).getByRole("img", { name: "未知平台" })).toBeTruthy();
     expect(within(table).getByRole("link", { name: "商城 · 团队" })).toBeTruthy();
+    expect(within(table).getAllByRole("rowheader")).toHaveLength(2);
+    expect(table.querySelector("[aria-expanded]")).toBeNull();
     const search = view.getByRole("searchbox", { name: "搜索项目或组织" });
     fireEvent.change(search, { target: { value: "另一组织" } });
     expect(await view.findByRole("link", { name: "商城 · 另一组织" })).toBeTruthy();
     expect(view.queryByRole("link", { name: "商城 · 团队" })).toBeNull();
+    expect(within(table).queryByRole("rowheader")).toBeNull();
     fireEvent.change(search, { target: { value: "missing" } });
     await view.findByText("没有符合条件的项目");
     expect(view.queryByText("创建你的第一个项目")).toBeNull();
@@ -250,7 +265,7 @@ describe("project list", () => {
     await waitFor(() =>
       expect(view.queryByRole("link", { name: "另一个项目 · 另一组织" })).toBeNull(),
     );
-    expect(view.queryByRole("button", { name: "切换到组织 另一组织" })).toBeNull();
+    expect(view.queryByRole("button", { name: /另一组织/ })).toBeNull();
     expect(view.getByRole("link", { name: "商城 · 团队" })).toBeTruthy();
     expect(aborted).toBe(true);
     await act(async () => {

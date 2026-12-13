@@ -37,4 +37,26 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    files: ["src/**/*.tsx"],
+    ignores: ["src/components/ui/**", "**/*.test.tsx"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            'JSXOpeningElement[name.name="input"]:not(:has(> JSXAttribute[name.name="type"][value.value=/^(checkbox|radio|file|range|hidden|color|button|submit|reset|image)$/]))',
+          message: "Use the shared Input for text fields, including searches and numeric inputs.",
+        },
+        {
+          selector: 'JSXOpeningElement[name.name="textarea"]',
+          message: "Use the shared Textarea.",
+        },
+        {
+          selector: 'JSXOpeningElement[name.name="select"]',
+          message: "Use NativeSelect for a native picker or Select for a custom dropdown.",
+        },
+      ],
+    },
+  },
 );

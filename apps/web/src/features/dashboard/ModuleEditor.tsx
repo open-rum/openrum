@@ -1,6 +1,8 @@
+import { NativeSelect } from "@/components/ui/native-select";
 import { tr } from "@/i18n/dashboard";
-import { useEffect, useState } from "react";
-import { ArrowLeftIcon, PlusIcon } from "lucide-react";
+import { hashKey } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowLeftIcon, CheckIcon, PlusIcon } from "lucide-react";
 import {
   Sheet,
   SheetContent,
@@ -26,7 +28,7 @@ import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { OverviewFilters } from "@/lib/filters/schema";
 import { moduleRegistry } from "./registry";
-import { ModuleContent } from "./ModuleContent";
+import { ModuleCard } from "./DashboardGrid";
 import { useMetricCatalog, useModulePreview } from "./queries";
 import { validateCatalogWidget } from "./catalogRules";
 import {
@@ -36,22 +38,49 @@ import {
   type LibraryEntry,
   type LibraryPreview,
 } from "./library";
-import { widgetSchema, widgetDescription, type Widget } from "./model";
+import {
+  MAX_WIDGETS,
+  type StoredWidget,
+  readWidget,
+  widgetSchema,
+  sizeLabels,
+  type Widget,
+} from "./model";
+
+// A renamed or resized preset is still the same selection.
+function selectionKey({ type, data }: Widget) {
+  if (data.source !== "catalog") return hashKey([type, data]);
+  const { source, metrics, dimension, measurement, filters, groups } = data;
+  return hashKey([type, source, metrics, dimension, measurement, filters, groups]);
+}
 
 export default function ModuleEditor({
+  widgets,
   initial,
   filters,
   userId,
   onApply,
   onClose,
 }: {
+  widgets: StoredWidget[];
   initial?: Widget;
   filters: OverviewFilters;
   userId: string;
-  onApply: (widget: Widget) => void;
+  onApply: (widget: Widget, keepOpen?: boolean) => void;
   onClose: () => void;
 }) {
   const [widget, setWidget] = useState<Widget | null>(initial ?? null);
+  const full = widgets.length >= MAX_WIDGETS;
+  const selections = useMemo(
+    () =>
+      new Set(
+        widgets.flatMap((record) => {
+          const current = readWidget(record);
+          return current ? [selectionKey(current)] : [];
+        }),
+      ),
+    [widgets],
+  );
   const [discard, setDiscard] = useState(false);
   const [search, setSearch] = useState("");
   const [domain, setDomain] = useState<LibraryDomain | "recommended">("recommended");
@@ -89,24 +118,49 @@ export default function ModuleEditor({
           if (!open) close();
         }}
       >
-        <SheetContent style={{ width: "min(100vw, 1040px)", maxWidth: "none" }}>
+        <SheetContent
+          style={{ width: widget ? "min(100vw, 1200px)" : "min(100vw, 1040px)", maxWidth: "none" }}
+        >
           <SheetHeader className="shrink-0 pr-12">
             <SheetTitle>
               {widget ? (initial ? tr("配置模块") : tr("添加模块")) : tr("模块库")}
             </SheetTitle>
-            <SheetDescription>
+            <SheetDescription className="sr-only">
               {widget
                 ? tr("配置数据与展示，预览后添加到仪表盘草稿。")
                 : tr("选择你关心的数据，组合自己的仪表盘。")}
             </SheetDescription>
           </SheetHeader>
-          <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-4 pb-4">
+          <div
+            key={widget ? "form" : "library"}
+            className="min-h-0 flex-1 overflow-y-auto px-4 pb-4"
+          >
             {!widget ? (
-              <div className="dashboard-library grid min-h-0 gap-4 sm:grid-cols-[10rem_minmax(0,1fr)]">
+              <div className="dashboard-library grid min-h-0 grid-cols-1 gap-4 sm:grid-cols-[10rem_minmax(0,1fr)]">
+                <NativeSelect
+                  className="w-full sm:hidden"
+                  aria-label={tr("模块分类")}
+                  value={query ? "" : domain}
+                  onChange={(e) => {
+                    setDomain(e.target.value as LibraryDomain | "recommended");
+                    setSearch("");
+                  }}
+                >
+                  {query && (
+                    <option value="" disabled>
+                      {tr("搜索模块")}
+                    </option>
+                  )}
+                  {libraryDomains.map((entry) => (
+                    <option value={entry.id} key={entry.id}>
+                      {entry.label}
+                    </option>
+                  ))}
+                </NativeSelect>
                 <ToggleGroup
                   type="single"
                   orientation="vertical"
-                  className="dashboard-library-domains flex h-fit w-full flex-row items-stretch overflow-x-auto sm:flex-col sm:overflow-visible"
+                  className="dashboard-library-domains hidden h-fit w-full items-stretch sm:sticky sm:top-0 sm:flex"
                   value={query ? "" : domain}
                   onValueChange={(value) => {
                     if (!value) return;
@@ -161,6 +215,10 @@ export default function ModuleEditor({
                         key={entry.id}
                         entry={entry}
                         domainLabel={query ? domainLabel(entry.domain) : undefined}
+                        catalog={catalog}
+                        full={full}
+                        selections={selections}
+                        onAdd={(preset) => onApply(preset, true)}
                         onPick={() => setWidget(entry.create())}
                       />
                     ))}
@@ -175,55 +233,68 @@ export default function ModuleEditor({
                 </div>
               </div>
             ) : (
-              <>
-                {!initial ? (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="w-fit"
-                    onClick={() => setWidget(null)}
-                  >
-                    <ArrowLeftIcon data-icon="inline-start" />
-                    {tr("返回模块库")}
-                  </Button>
-                ) : null}
-                {Editor && definition ? (
-                  <Editor
-                    widget={widget}
-                    onChange={setWidget}
-                    filters={filters}
-                    userId={userId}
-                    sizes={definition.sizes}
-                    views={definition.views}
-                  />
-                ) : null}
-                {parsed?.success && catalogReason === null ? (
-                  <Preview widget={parsed.data} filters={filters} userId={userId} />
-                ) : (
-                  <p role="status" className="text-sm text-destructive">
-                    {parsed && !parsed.success
-                      ? parsed.error.issues[0]?.message
-                      : (catalogReason ?? tr("请完成模块配置。"))}
-                  </p>
-                )}
-              </>
+              <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,4fr)_minmax(0,5fr)]">
+                <div className="flex min-w-0 flex-col gap-4">
+                  {!initial ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="w-fit"
+                      onClick={() => setWidget(null)}
+                    >
+                      <ArrowLeftIcon data-icon="inline-start" />
+                      {tr("返回模块库")}
+                    </Button>
+                  ) : null}
+                  {Editor && definition ? (
+                    <Editor
+                      widget={widget}
+                      onChange={setWidget}
+                      filters={filters}
+                      userId={userId}
+                      sizes={definition.sizes}
+                      views={definition.views}
+                    />
+                  ) : null}
+                </div>
+                <div className="min-w-0 rounded-xl bg-muted/40 p-4 lg:sticky lg:top-0">
+                  {parsed?.success && catalogReason === null ? (
+                    <Preview widget={parsed.data} filters={filters} userId={userId} />
+                  ) : (
+                    <p role="status" className="text-sm text-destructive">
+                      {parsed && !parsed.success
+                        ? parsed.error.issues[0]?.message
+                        : (catalogReason ?? tr("请完成模块配置。"))}
+                    </p>
+                  )}
+                </div>
+              </div>
             )}
           </div>
-          <SheetFooter className="shrink-0 border-t">
+          <SheetFooter className="shrink-0 flex-row items-center justify-end border-t">
+            {!initial && (
+              <span role="status" className="mr-auto text-sm tabular-nums text-muted-foreground">
+                {widgets.length} / {MAX_WIDGETS}
+              </span>
+            )}
+            <Button variant={widget ? "outline" : "default"} onClick={close}>
+              {widget ? tr("取消") : tr("完成")}
+            </Button>
             {widget ? (
               <Button
-                disabled={!ready}
+                disabled={!ready || (!initial && full)}
                 onClick={() => {
                   if (parsed?.success && ready) onApply(parsed.data);
                 }}
               >
-                <PlusIcon data-icon="inline-start" />
+                {initial ? (
+                  <CheckIcon data-icon="inline-start" />
+                ) : (
+                  <PlusIcon data-icon="inline-start" />
+                )}
                 {initial ? tr("应用修改") : tr("添加到仪表盘")}
               </Button>
             ) : null}
-            <Button variant="outline" onClick={close}>
-              {tr("取消")}
-            </Button>
           </SheetFooter>
         </SheetContent>
       </Sheet>
@@ -260,19 +331,38 @@ function Preview({
     const timer = window.setTimeout(() => setDebounced(JSON.parse(serialized) as Widget), 300);
     return () => window.clearTimeout(timer);
   }, [serialized]);
+  const [width, setWidth] = useState<number>();
+  useEffect(() => {
+    const grid = document.querySelector<HTMLElement>(".dashboard-grid[data-editing]");
+    if (!grid) return;
+    const measure = () => {
+      const style = getComputedStyle(grid);
+      const columns = style.gridTemplateColumns.split(" ").length;
+      const gap = parseFloat(style.columnGap) || 0;
+      const span =
+        columns === 12
+          ? { compact: 3, third: 4, half: 6, full: 12 }[widget.size]
+          : widget.size === "full"
+            ? columns
+            : 1;
+      setWidth(((grid.getBoundingClientRect().width + gap) * span) / columns - gap);
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(grid);
+    measure();
+    return () => observer.disconnect();
+  }, [widget.size]);
   const query = useModulePreview(debounced, filters, userId);
   return (
-    <section className="flex flex-col gap-3" aria-label={tr("模块实时预览")}>
-      <p className="text-xs text-muted-foreground">{tr("实时数据预览 · 跟随当前时间和环境")}</p>
-      <Card className={debounced.type === "stat" ? "relative isolate" : undefined}>
-        <CardHeader className="relative z-10">
-          <CardTitle>{debounced.title}</CardTitle>
-          <CardDescription>{widgetDescription(debounced)}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <ModuleContent record={debounced} query={query} filters={filters} />
-        </CardContent>
-      </Card>
+    <section className="flex min-w-0 flex-col gap-3" aria-label={tr("模块实时预览")}>
+      <p className="text-xs text-muted-foreground">
+        {tr("实时数据预览 · 跟随当前时间和环境")} · {sizeLabels[widget.size]}
+      </p>
+      <div className="min-w-0 overflow-x-auto">
+        <div className="mx-auto" style={{ width }}>
+          <ModuleCard record={debounced} query={query} filters={filters} />
+        </div>
+      </div>
     </section>
   );
 }
@@ -280,35 +370,66 @@ function Preview({
 function LibraryCard({
   entry,
   domainLabel,
+  catalog,
+  full,
+  selections,
+  onAdd,
   onPick,
 }: {
   entry: LibraryEntry;
   domainLabel?: string;
+  catalog: ReturnType<typeof useMetricCatalog>["data"];
+  full: boolean;
+  selections: Set<string>;
+  onAdd: (widget: Widget) => void;
   onPick: () => void;
 }) {
+  const preset = useMemo(
+    () => (entry.domain === "custom" ? null : widgetSchema.safeParse(entry.create()).data),
+    [entry],
+  );
+  const valid =
+    preset &&
+    (preset.data.source !== "catalog" ||
+      (catalog && validateCatalogWidget(preset, catalog) === null));
+  const added = preset && selections.has(selectionKey(preset));
   return (
-    <button
-      type="button"
-      onClick={onPick}
-      className="dashboard-catalog-item text-left"
-      aria-label={tr("添加{0}", entry.name)}
-      data-library-entry={entry.id}
-    >
-      <Card className="h-full">
-        <CardHeader>
-          <CardTitle className="flex items-center justify-between gap-2">
-            <span>{entry.name}</span>
-            {domainLabel ? (
-              <span className="text-xs font-normal text-muted-foreground">{domainLabel}</span>
-            ) : null}
-          </CardTitle>
-          <CardDescription>{entry.description}</CardDescription>
-        </CardHeader>
-        <CardContent className="mt-auto">
-          <ModuleMiniature preview={entry.preview} />
-        </CardContent>
-      </Card>
-    </button>
+    <Card data-library-entry={entry.id} className="h-full">
+      <CardHeader>
+        <CardTitle className="flex items-center justify-between gap-2">
+          <span>{entry.name}</span>
+          {domainLabel ? (
+            <span className="text-xs font-normal text-muted-foreground">{domainLabel}</span>
+          ) : null}
+        </CardTitle>
+        <CardDescription>{entry.description}</CardDescription>
+      </CardHeader>
+      <CardContent className="mt-auto">
+        <ModuleMiniature preview={entry.preview} />
+      </CardContent>
+      <div className="flex items-center justify-end gap-2 px-4">
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={full}
+          onClick={onPick}
+          aria-label={tr("自定义 {0}", entry.name)}
+        >
+          {tr("自定义")}
+        </Button>
+        {valid && (
+          <Button
+            size="sm"
+            variant={added ? "outline" : "default"}
+            disabled={full || !!added}
+            onClick={() => onAdd(preset)}
+            aria-label={added ? tr("已添加 {0}", entry.name) : tr("添加{0}", entry.name)}
+          >
+            {added ? tr("已添加") : tr("添加")}
+          </Button>
+        )}
+      </div>
+    </Card>
   );
 }
 

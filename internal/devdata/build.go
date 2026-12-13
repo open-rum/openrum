@@ -59,8 +59,10 @@ func Build(scenario Scenario) ([]Batch, Summary, error) {
 	for index := 0; index < scenario.Sessions; index++ {
 		visitor := visitors.next(index, random)
 		session := sessionSeed{
-			client:  visitor.client,
-			journey: journeys.pick(random),
+			client:       visitor.client,
+			visitorIndex: visitor.index,
+			visitIndex:   index,
+			journey:      journeys.pick(random),
 			// Sessions are spread across the window instead of clustered at one
 			// instant, so per-minute rollups and trend charts have a shape; a daily
 			// rhythm makes that shape follow when people actually shop.
@@ -125,17 +127,19 @@ func fitSessionWindow(batches []Batch, from, to time.Time) {
 }
 
 type sessionSeed struct {
-	client    Client
-	journey   Journey
-	release   string
-	referrer  string
-	startedAt time.Time
-	sessionID string
-	anonymous string
-	userID    string
+	visitorIndex, visitIndex int
+	client                   Client
+	journey                  Journey
+	release                  string
+	referrer                 string
+	startedAt                time.Time
+	sessionID                string
+	anonymous                string
+	userID                   string
 }
 
 type visitor struct {
+	index     int
 	client    Client
 	anonymous string
 	userID    string
@@ -162,7 +166,7 @@ func newVisitorPool(scenario Scenario, clients picker[Client], random *rand.Rand
 	signedIn := 0
 	pool.visitors = make([]visitor, users.Visitors)
 	for index := range pool.visitors {
-		current := visitor{client: clients.pick(random), anonymous: uuid.NewString()}
+		current := visitor{index: index, client: clients.pick(random), anonymous: uuid.NewString()}
 		if occurs(users.SignedIn, random) {
 			if len(users.IDs) > 0 {
 				current.userID = strings.TrimSpace(users.IDs[signedIn%len(users.IDs)])
@@ -180,7 +184,7 @@ func newVisitorPool(scenario Scenario, clients picker[Client], random *rand.Rand
 // return often while most come once or twice, as in real storefront traffic.
 func (pool visitorPool) next(index int, random *rand.Rand) visitor {
 	if len(pool.visitors) == 0 {
-		return visitor{client: pool.clients.pick(random), anonymous: uuid.NewString()}
+		return visitor{index: index, client: pool.clients.pick(random), anonymous: uuid.NewString()}
 	}
 	if index < len(pool.visitors) {
 		return pool.visitors[index]
@@ -278,7 +282,7 @@ func buildSession(scenario Scenario, session sessionSeed, random *rand.Rand) []B
 			// A trace per page view is what a browser SDK propagating context
 			// would produce, and it gives the API samples something to link to.
 			Trace: &event.TraceContext{TraceID: traceID(random), SpanID: spanID(random)},
-			Tags:  map[string]string{"devdata.journey": session.journey.Name},
+			Tags:  storeTags(session, page.Route),
 		}
 		for _, chunk := range chunkEvents(events) {
 			batches = append(batches, Batch{

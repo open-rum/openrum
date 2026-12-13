@@ -1,6 +1,6 @@
 .logs-message-button {
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 1;
   -webkit-box-orient: vertical;
   overflow: hidden;
   width: 100%;
@@ -25,10 +25,44 @@
   max-width: 680px;
   overflow: hidden;
 }
-.logs-anchor > td:first-child {
-  box-shadow: inset 3px 0 var(--color-primary);
+.logs-table .logs-anchor {
+  background: var(--ds-selection);
+  outline: 1px solid var(--ds-selection-border);
+  outline-offset: -1px;
+}
+@media (min-width: 641px) {
+  .logs-data-row > td {
+    padding-block: 7px;
+  }
+}
+.logs-dot {
+  background: var(--color-primary);
+}
+.logs-dot[data-level="error"] {
+  background: var(--color-error);
+}
+.logs-dot[data-level="warn"] {
+  background: var(--color-warning);
+}
+.logs-dot[data-level="debug"] {
+  background: var(--color-secondary);
+}
+.logs-dot[data-level="fatal"] {
+  background: var(--color-neutral);
+}
+.logs-dot[data-level="trace"] {
+  background: var(--color-base-content);
 }
 @media (max-width: 640px) {
+  .logs-message-button:not(.logs-message-expanded) {
+    -webkit-line-clamp: 3;
+  }
+  .logs-table .logs-data-row > td {
+    border: 0;
+  }
+  .logs-table .logs-data-row {
+    border-bottom: 1px solid var(--color-base-300);
+  }
   .logs-table {
     min-width: 0 !important;
   }

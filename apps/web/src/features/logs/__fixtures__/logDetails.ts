@@ -42,7 +42,7 @@ export const logWithTwentyAttributes: LogEntry = {
     "checkout.retry_count": "2",
     "feature.payment_retry.enabled": "true",
     "customer.membership": tr("标准会员"),
-    "tag.devdata.journey": "purchase",
+    "tag.channel": "organic_search",
     "debug.note": "<script>preview only</script>\nNo real payment was made.",
   },
 };

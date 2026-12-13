@@ -1,4 +1,5 @@
 import { tr } from "@/i18n/onboarding";
+import { CircleCheckIcon, ClockIcon, TriangleAlertIcon } from "lucide-react";
 import { formatLocale } from "@/i18n";
 import type { ConnectionStatus } from "@/lib/api/client";
 import { rejectGuidance } from "./guidance";
@@ -12,13 +13,30 @@ export function ConnectionHealth({ status }: { status: ConnectionStatus }) {
   const guidance = status.lastRejectReason ? rejectGuidance[status.lastRejectReason] : undefined;
   return (
     <section className="card card-border bg-base-100" aria-labelledby="connection-health-title">
-      <div className="card-body gap-3">
-        <h2 className="card-title text-base" id="connection-health-title">
+      <div className="card-body gap-3 py-4">
+        <h2 className="sr-only" id="connection-health-title">
           {tr("最近采集状态")}
         </h2>
-        <dl className="grid gap-3 text-sm sm:grid-cols-2">
+        <dl className="grid grid-cols-2 gap-3 text-sm xl:grid-cols-4">
+          <Observation label={tr("最近 SDK 请求")} value={status.lastSdkSeenAt} />
           <Observation label={tr("最近成功接收")} value={status.lastEventReceivedAt} />
           <Observation label={tr("最近数据可查询")} value={status.lastEventQueryableAt} />
+          <div>
+            <dt className="text-base-content/70">{tr("最近拒收")}</dt>
+            <dd className="mt-1 flex items-center gap-2 font-medium">
+              {status.lastRejectReason ? (
+                <>
+                  <TriangleAlertIcon className="size-4 text-warning" />
+                  {status.lastRejectAt ? formatTime(status.lastRejectAt) : tr("时间未知")}
+                </>
+              ) : (
+                <>
+                  <CircleCheckIcon className="size-4 text-success" />
+                  {tr("暂无拒收记录")}
+                </>
+              )}
+            </dd>
+          </div>
         </dl>
         {status.lastRejectReason ? (
           <div
@@ -41,11 +59,7 @@ export function ConnectionHealth({ status }: { status: ConnectionStatus }) {
               <p className="mt-1">{tr("拒收记录不代表全部事件失败。")}</p>
             </div>
           </div>
-        ) : (
-          <p className="text-sm text-base-content/70">
-            {tr("暂无拒收记录。以上时间是最近一次成功记录，不代表持续在线。")}
-          </p>
-        )}
+        ) : null}
       </div>
     </section>
   );
@@ -55,12 +69,30 @@ function Observation({ label, value }: { label: string; value: string | null }) 
   return (
     <div>
       <dt className="text-base-content/70">{label}</dt>
-      <dd>{value ? <time dateTime={value}>{formatTime(value)}</time> : tr("尚未观测到")}</dd>
+      <dd className="mt-1 flex items-center gap-2 font-medium tabular-nums">
+        {value ? (
+          <CircleCheckIcon className="size-4 text-success" />
+        ) : (
+          <ClockIcon className="size-4 text-base-content/50" />
+        )}
+        {value ? (
+          <time dateTime={value} title={new Date(value).toLocaleString(formatLocale)}>
+            {formatTime(value)}
+          </time>
+        ) : (
+          tr("尚未观测到")
+        )}
+      </dd>
     </div>
   );
 }
 function formatTime(value: string) {
-  return new Intl.DateTimeFormat(formatLocale, { dateStyle: "medium", timeStyle: "medium" }).format(
-    new Date(value),
-  );
+  return new Intl.DateTimeFormat(formatLocale, {
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  }).format(new Date(value));
 }

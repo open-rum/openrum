@@ -36,7 +36,7 @@ it("switches the entire request layer on the next document without mixing live a
   expect(replace).toHaveBeenNthCalledWith(2, "/login");
   expect(localStorage.getItem("openrum.devMockMode")).toBeNull();
   expect(await (await sendRequest("/api/v1/projects", {})).json()).toMatchObject({
-    projects: [{ name: "Acme Shop" }],
+    projects: expect.arrayContaining([expect.objectContaining({ name: "Acme Shop" })]),
   });
   expect(fetch).not.toHaveBeenCalled();
   vi.resetModules();
@@ -103,6 +103,7 @@ it("keeps demo controls and help links in the chosen language across a reload", 
     </>,
   );
   expect(screen.getByRole("switch", { name: "Mock data", checked: true })).toBeTruthy();
+  expect(screen.getByRole("note").textContent).toContain("Your changes reset when you reload.");
   expect(screen.getByRole("link", { name: "Self-hosting guide" }).getAttribute("href")).toBe(
     "https://openrum.dev/docs/",
   );
@@ -117,7 +118,56 @@ it("keeps demo controls and help links in the chosen language across a reload", 
   hidden.unmount();
   sessionStorage.clear();
   render(<ChineseBanner />);
+  expect(screen.getByRole("note").textContent).toContain("刷新后会重置你的修改。");
   expect(screen.getByRole("link", { name: "自托管指南" }).getAttribute("href")).toBe(
     "https://openrum.dev/zh/docs/",
+  );
+});
+
+it("isolates the local Playground route without persisting mock mode in the Console", async () => {
+  vi.stubGlobal("window", {
+    location: { pathname: "/playground/projects", origin: "http://localhost" },
+  });
+  expect((await import("@/lib/appBase")).appBase).toBe("/playground/");
+  expect((await import("./mode")).devMockMode).toBe(true);
+  expect(localStorage.getItem("openrum.devMockMode")).toBeNull();
+  vi.resetModules();
+  vi.stubGlobal("window", { location: { pathname: "/projects", origin: "http://localhost" } });
+  expect((await import("@/lib/appBase")).appBase).toBe("/");
+  expect((await import("./mode")).devMockMode).toBe(false);
+});
+
+it("resumes the same module in each source's own project, including through login", async () => {
+  const replace = vi.fn();
+  const location = {
+    origin: "http://localhost",
+    replace,
+    pathname: "/projects/live/sessions/secret-session",
+    search: "?timePreset=7d&environment=staging&q=private&cursor=next",
+  };
+  vi.stubGlobal("window", { location });
+  const live = await import("./mode");
+  live.switchDevMockMode();
+  const entry = new URL(replace.mock.calls[0][0], location.origin);
+  expect(entry.href).not.toMatch(/secret-session|live|private|cursor/);
+  vi.resetModules();
+  const mock = await import("./mode");
+  expect(mock.switchedProjectDestination("demo", entry.search)).toEqual({
+    to: "/projects/demo/sessions",
+    search: { timePreset: "7d", environment: "staging" },
+  });
+  location.pathname = "/projects/demo/resources";
+  location.search = "?from=start&to=end&url=private";
+  mock.switchDevMockMode();
+  const login = new URL(replace.mock.calls[1][0], location.origin);
+  expect(login.pathname).toBe("/login");
+  const next = new URL(login.searchParams.get("returnTo")!, location.origin);
+  expect(live.switchedProjectDestination("live", next.search)).toEqual({
+    to: "/projects/live/resources",
+    search: { from: "start", to: "end" },
+  });
+  expect(next.href).not.toMatch(/demo|private/);
+  expect(live.switchedProjectDestination("live", "?mockPage=//external.example")?.to).toBe(
+    "/projects/live/overview",
   );
 });

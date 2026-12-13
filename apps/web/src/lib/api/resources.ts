@@ -40,6 +40,8 @@ const resourceRow = z.object({
   url: z.string(),
   ...stats,
 });
+const comparisonSchema = z.object({ summary: z.object(stats) });
+export type ResourceComparison = z.infer<typeof comparisonSchema>["summary"];
 const summary = z.object({ ...stats, resources: count });
 const countryStats = z.object({ country: z.string(), ...stats });
 const trendPoint = z.object({
@@ -144,13 +146,13 @@ export const resourceSortLabels: Record<ResourceSort, string> = {
 };
 export type ResourceSampleKind = "recent" | "failed" | "slow";
 
-/** Rows per page. Mirrors resourceListDefaultLimit in internal/query/resources.go. */
-export const RESOURCE_PAGE_SIZE = 50;
+/** Console batch size, sent explicitly to the list API. */
+export const RESOURCE_PAGE_SIZE = 20;
 /**
  * The last page the list can reach: the server reads at most 10,000 rows ahead
  * (resourceListMaxOffset in internal/query/resources.go).
  */
-export const RESOURCE_MAX_PAGE = 10_000 / 50 + 1;
+export const RESOURCE_MAX_PAGE = 10_000 / RESOURCE_PAGE_SIZE + 1;
 /** Successful loads below this rank last on quantile sorts. Mirrors minimumResourceSamples. */
 export const minimumResourceSamples = 20;
 /** The SDK's default share of successful loads reported; failures follow the error rate. */
@@ -285,6 +287,16 @@ export function getResourceOverview(filters: ResourceFilters, signal?: AbortSign
     `${base(filters.projectId)}/overview?${queryParameters(filters)}`,
     { signal },
   );
+}
+
+export function getResourceComparison(filters: ResourceFilters, signal?: AbortSignal) {
+  const to = filters.from;
+  const from = new Date(to.getTime() - (filters.to.getTime() - to.getTime()));
+  const parameters = queryParameters({ ...filters, from, to });
+  parameters.set("view", "comparison");
+  return requestJSON(comparisonSchema, `${base(filters.projectId)}/overview?${parameters}`, {
+    signal,
+  });
 }
 
 export function getResources(filters: ResourceFilters, signal?: AbortSignal) {

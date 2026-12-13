@@ -10,13 +10,13 @@ import type {
 import { ago, range, browsers, countries, routes, matches } from "./storefront";
 
 import { sessions, timeline } from "./activity";
-import { behaviorSample, catalog } from "./samples";
+import { behaviorSample, catalog, categories } from "./samples";
 const dimensions: Record<string, string[]> = {
   country: countries,
   browser: browsers,
   device: ["mobile", "desktop", "tablet"],
   source: ["google", "direct", "instagram", "newsletter"],
-  "property:category": ["running", "outdoor", "training"],
+  "property:category": categories,
 };
 function split(dimension: string) {
   return dimensions[dimension] ?? dimensions.country;
@@ -26,41 +26,55 @@ function weights(dimension: string) {
   const total = labels.reduce((n, _, i) => n + 0.68 ** i, 0);
   return labels.map((value, i) => ({ value, share: 0.68 ** i / total }));
 }
-export function events(q: URLSearchParams): BehaviorAnalyticsResponse {
-  const { window, buckets, scale, intervalSeconds } = range(q);
+export function events(q: URLSearchParams, id?: string): BehaviorAnalyticsResponse {
+  const { window, buckets, scale, intervalSeconds } = range(q, id);
   const dimension = q.get("dimension") || "country";
-  const metric = (n: number) => ({
+  const metric = (n: number, index = 0) => ({
     events: Math.round(n),
     estimated: Math.round(n),
-    uniqueUsers: Math.round(n * 0.44),
-    uniqueSessions: Math.round(n * 0.58),
+    uniqueUsers: Math.round(n * (0.44 + (index % 4) * 0.057)),
+    uniqueSessions: Math.round(n * (0.58 + (index % 4) * 0.06)),
     approximate: true,
   });
   const counts = catalog.map((name, i) => ({
     name,
     kind: i < 3 ? name : "custom",
-    metric: metric([186321, 120305, 99310, 77120, 34675, 19236, 9231, 5240, 4930][i] * scale),
+    metric: metric([186321, 120305, 99310, 77120, 34675, 19236, 9231, 5240, 4930][i] * scale, i),
   }));
   const name = q.get("eventName");
+  const fields = (c: (typeof counts)[number]) => ({
+    name: c.name,
+    event: c.name,
+    route: routes.join(","),
+    country: countries.join(","),
+    browser: browsers.join(","),
+    device: "desktop,mobile,tablet",
+    release: "web@2.14.3",
+    "attributes.category": categories.join(","),
+  });
   const selected = counts.filter(
     (c) =>
       (!name || name === c.name) &&
       (!q.get("eventKind") || q.get("eventKind") === c.kind) &&
-      matches(q, {
-        name: c.name,
-        event: c.name,
-        route: routes.join(","),
-        country: countries.join(","),
-        browser: browsers.join(","),
-        device: "desktop,mobile,tablet",
-        release: "web@2.14.3",
-        "attributes.category": "running,outdoor,training",
-      }),
+      categories.some((value) => matches(q, { ...fields(c), "attributes.category": value })),
   );
-  const total =
-    selected.reduce((n, c) => n + c.metric.events, 0) * (q.get("q")?.includes(":") ? 0.38 : 1);
-  const totals = metric(total);
-  const distribution = weights(dimension);
+  const propertyValues = weights("property:category").filter(({ value }) =>
+    selected.some((c) =>
+      matches(q, {
+        ...fields(c),
+        "attributes.category": value,
+      }),
+    ),
+  );
+  const fraction = propertyValues.reduce((sum, item) => sum + item.share, 0);
+  const factor =
+    fraction *
+    (q.get("q")?.includes(":") && !q.get("q")?.includes("attributes.category:") ? 0.38 : 1);
+  const total = selected.reduce((n, c) => n + c.metric.events, 0) * factor;
+  const index = name ? Math.max(0, catalog.indexOf(name)) : 0;
+  const totals = metric(total, index);
+  const normalized = propertyValues.map((item) => ({ ...item, share: item.share / fraction }));
+  const distribution = dimension === "property:category" ? normalized : weights(dimension);
   const wave = buckets.map((_, i) => 1 + 0.48 * Math.sin(i * 0.49) + 0.23 * Math.cos(i * 1.4));
   const sum = wave.reduce((a, b) => a + b, 0);
   return {
@@ -68,15 +82,18 @@ export function events(q: URLSearchParams): BehaviorAnalyticsResponse {
     dimension,
     interval: intervalSeconds / 60 + "m",
     totals,
-    trend: buckets.map((bucket, i) => ({ bucket, metric: metric((total * wave[i]) / sum) })),
-    breakdown: distribution.map(({ value, share }) => ({ value, metric: metric(total * share) })),
-    catalog: q.get("q") ? selected : counts,
+    trend: buckets.map((bucket, i) => ({ bucket, metric: metric((total * wave[i]) / sum, index) })),
+    breakdown: distribution.map(({ value, share }) => ({
+      value,
+      metric: metric(total * share, index),
+    })),
+    catalog: counts,
     properties: [
       {
         name: "category",
-        cardinality: 3,
+        cardinality: normalized.length,
         events: totals.events,
-        topValues: weights("property:category").map(({ value, share }) => ({
+        topValues: normalized.map(({ value, share }) => ({
           value,
           events: Math.round(total * share),
         })),
@@ -120,20 +137,36 @@ export function samples(q: URLSearchParams) {
         catalog.includes(name) ? name : "purchase",
         i,
         filters.environment,
-        ago(i + 0.5, filters.to.getTime()),
+        ago(
+          (i + 0.5) * Math.min(1, (filters.to.getTime() - filters.from.getTime()) / 720000),
+          filters.to.getTime(),
+        ),
       );
-    }),
+    }).filter((sample) =>
+      matches(q, {
+        name: sample.name,
+        event: sample.name,
+        route: sample.route ?? "",
+        browser: sample.browser ?? "",
+        country: sample.country ?? "",
+        device: sample.device ?? "",
+        release: "web@2.14.3",
+        "attributes.category": sample.attributes.category,
+        "attributes.sku": sample.attributes.sku,
+      }),
+    ),
   };
 }
 
 export function funnel(
   input: Omit<FunnelDefinition, "from" | "to"> & { from: string; to: string },
+  id?: string,
 ): FunnelResult {
   const { from, to, dimension, windowSeconds, steps } = input;
   const query = new URLSearchParams({ from, to, environment: input.environment ?? "" });
-  const { scale } = range(query);
+  const { scale } = range(query, id);
   const samples: FunnelResult["samples"] = [];
-  for (const { sessionId } of sessions(query).sessions) {
+  for (const { sessionId } of sessions(query, id).sessions) {
     let reachedStep = 0;
     let started = 0;
     let lastSeenAt = "";
@@ -177,8 +210,8 @@ export function funnel(
   };
 }
 
-export function paths(q: URLSearchParams): PathResult {
-  const { window, scale } = range(q);
+export function paths(q: URLSearchParams, id?: string): PathResult {
+  const { window, scale } = range(q, id);
   const depth = Number(q.get("depth") || 4);
   const totalSessions = Math.round(scale * 68142);
   const journeys = [

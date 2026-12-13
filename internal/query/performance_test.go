@@ -4,6 +4,7 @@ package query
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -101,6 +102,29 @@ func TestPerformanceRepositoryFiltersRoutesFacetsDistributionAndSamples(t *testi
 		t.Fatalf("sample without session=%+v", result.Detail.Samples[0])
 	}
 
+	for _, view := range []string{"comparison", "console", "routes"} {
+		f := PerformanceFilters{ProjectID: projectID, From: from, To: from.Add(2 * time.Hour), Environment: "production", Release: "2.18.0", Metric: "LCP", View: view}
+		got, err := NewPerformanceRepository(database).Get(ctx, f)
+		if err != nil || got.Facets != nil || (len(got.Routes) > 0) != (view != "comparison") || (len(got.Trend) > 0) != (view != "routes") {
+			t.Fatalf("overview view=%s err=%v routes=%d trend=%d", view, err, len(got.Routes), len(got.Trend))
+		}
+		if view == "routes" {
+			continue
+		}
+		f.Route = "/checkout"
+		got, err = NewPerformanceRepository(database).Get(ctx, f)
+		if err != nil || got.Detail == nil || len(got.Routes) != 0 || got.Facets != nil || got.Summary.LCP.Samples != 80 || len(got.Detail.Trend) != len(result.Detail.Trend) {
+			t.Fatalf("route view=%s err=%v", view, err)
+		}
+		d := got.Detail
+		if view == "comparison" && len(d.Distribution)+len(d.Browsers)+len(d.Countries)+len(d.DeviceTypes)+len(d.Releases)+len(d.Samples) != 0 {
+			t.Fatal("unexpected comparison breakdowns")
+		}
+		if view == "console" && len(d.Samples) != 25 {
+			t.Fatal("missing console samples")
+		}
+	}
+
 	overview, err := NewPerformanceRepository(database).Get(ctx, PerformanceFilters{
 		ProjectID: projectID, From: from, To: from.Add(2 * time.Hour), Environment: "production",
 		Release: "2.18.0", Metric: "LCP",
@@ -174,5 +198,60 @@ func TestPerformanceRepositoryFiltersRoutesFacetsDistributionAndSamples(t *testi
 	overflow, err := NewPerformanceRepository(database).Get(ctx, PerformanceFilters{ProjectID: projectID, From: from, To: from.Add(2 * time.Hour), Route: "/other", Metric: "LCP"})
 	if err != nil || overflow.Detail == nil || len(overflow.Detail.Distribution) != 1 || !overflow.Detail.Distribution[0].Overflow {
 		t.Fatalf("overflow=%+v err=%v", overflow, err)
+	}
+}
+
+func TestPerformanceRoutePages(t *testing.T) {
+	database := openClickHouseIntegrationDatabase(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := migrate.ClickHouseUp(ctx, database, migrations.Files); err != nil {
+		t.Fatal(err)
+	}
+	truncateOverviewTables(t, ctx, database)
+	fixture := readProtocolFixture(t)
+	from := time.Now().UTC().Truncate(time.Hour).Add(-24 * time.Hour)
+	source := fixtureRow(t, fixture, fixture.Events[2], from.Add(time.Minute))
+	var rows []map[string]any
+	for i := range 103 {
+		n := 1
+		if i < 2 {
+			n = 75
+		}
+		for range n {
+			value := 5000 + float64(i)
+			if i == 0 {
+				value = 3000
+			}
+			row := metricRow(t, source, "LCP", value, uuid.NewString())
+			row["route"] = fmt.Sprintf("/shop/%03d", i)
+			rows = append(rows, row)
+		}
+	}
+	insertOverviewRows(t, ctx, database, rows)
+	repo := NewPerformanceRepository(database)
+	for _, tc := range []struct {
+		page  PerformanceRoutePage
+		want  int
+		first string
+		total uint64
+	}{
+		{PerformanceRoutePage{}, 20, "/shop/102", 103},
+		{PerformanceRoutePage{Offset: 20}, 20, "/shop/082", 103},
+		{PerformanceRoutePage{Offset: 100}, 3, "/shop/002", 103},
+		{PerformanceRoutePage{Search: "/SHOP/000"}, 1, "/shop/000", 1},
+		{PerformanceRoutePage{Direction: "asc"}, 20, "/shop/000", 103},
+		{PerformanceRoutePage{Sort: "pv"}, 20, "/shop/000", 103},
+		{PerformanceRoutePage{Rating: "poor"}, 1, "/shop/001", 103},
+		{PerformanceRoutePage{Rating: "needs-improvement"}, 1, "/shop/000", 103},
+		{PerformanceRoutePage{Rating: "poor", Search: "000"}, 0, "", 1},
+	} {
+		got, err := repo.Get(ctx, PerformanceFilters{ProjectID: uuid.MustParse("018f4d9c-83a1-76c9-81c2-3020ab660000"), From: from, To: from.Add(time.Hour), View: "routes", RoutePage: &tc.page})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.RouteCounts == nil || got.RouteCounts.All != tc.total || len(got.Routes) != tc.want || (tc.want > 0 && got.Routes[0].Route != tc.first) || (tc.total == 103 && (got.RouteCounts.Poor != 1 || got.RouteCounts.NeedsImprovement != 1)) {
+			t.Fatalf("page %+v counts %+v got %d routes", tc.page, got.RouteCounts, len(got.Routes))
+		}
 	}
 }

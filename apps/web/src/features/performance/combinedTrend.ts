@@ -1,15 +1,11 @@
 import type { PerformancePercentile, PerformanceResponse } from "@/lib/api/performance";
 
-/**
- * Core Web Vitals show by default; FCP and TTFB are opt-in so the chart stays readable.
- * Only CLS is dashed: it is the one series on the right-hand, unitless axis.
- */
 export const vitalSeries = [
-  { key: "lcp", name: "LCP", color: "var(--ds-chart-1)", dash: undefined, core: true },
-  { key: "inp", name: "INP", color: "var(--ds-chart-2)", dash: undefined, core: true },
-  { key: "cls", name: "CLS", color: "var(--ds-chart-3)", dash: "4 4", core: true },
-  { key: "fcp", name: "FCP", color: "var(--ds-chart-4)", dash: undefined, core: false },
-  { key: "ttfb", name: "TTFB", color: "var(--ds-chart-5)", dash: undefined, core: false },
+  { key: "lcp", name: "LCP", color: "var(--ds-chart-1)" },
+  { key: "inp", name: "INP", color: "var(--ds-chart-2)" },
+  { key: "cls", name: "CLS", color: "var(--ds-chart-3)" },
+  { key: "fcp", name: "FCP", color: "var(--ds-chart-4)" },
+  { key: "ttfb", name: "TTFB", color: "var(--ds-chart-5)" },
 ] as const;
 
 type TrendPoint = PerformanceResponse["trend"][number];

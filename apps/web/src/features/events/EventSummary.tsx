@@ -1,7 +1,8 @@
 import { tr } from "@/i18n/events";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { CategoryRanking } from "@/components/charts/CategoryRanking";
-import { DonutDistribution } from "@/components/charts/DonutDistribution";
+import { donutShare } from "@/components/charts/donutData";
+import { formatDetailedMetric, type PlotData } from "@/lib/charts/plotData";
 import { PlotChart } from "@/components/charts/PlotChart";
 import { ChartCard } from "@/components/charts/ChartCard";
 import {
@@ -9,7 +10,7 @@ import {
   behaviorKindPlot,
   behaviorTrendPlot,
 } from "@/features/analytics/plotData";
-import { dimensionLabel, formatCompact } from "@/features/analytics/format";
+import { formatCompact } from "@/features/analytics/format";
 import type {
   BehaviorAnalyticsResponse,
   BehaviorDimension,
@@ -44,7 +45,6 @@ export function EventSummary({
   const distribution = useMemo(() => behaviorBreakdownPlot(data, rankedRows), [data]);
   const { events, estimated, uniqueUsers, uniqueSessions } = data.totals;
   const sampling = samplingNote(events, estimated);
-  const label = dimensionLabel(data.dimension);
 
   return (
     <div className="event-summary">
@@ -86,25 +86,19 @@ export function EventSummary({
         title={tr("事件类型")}
         info={<p>{tr("全部事件的类型构成，不受事件筛选影响。点击一个类型，只看它。")}</p>}
       >
-        <DonutDistribution
-          compact
-          data={kinds}
-          title={tr("事件类型")}
-          onSelect={(index) => {
-            const key = kinds.rows[index]?.key;
-            if (typeof key === "string") onSelectKind(key as BehaviorKind);
-          }}
-        />
+        <EventKinds data={kinds} onSelect={onSelectKind} />
       </ChartCard>
 
       <ChartCard
         id="event-distribution-title"
-        title={tr("{0}分布", label)}
+        className="event-distribution"
+        title={tr("事件分布")}
         info={
           <p>
-            {tr("按事件次数排序的前 ")}
-            {Math.min(rankedRows, data.breakdown.length) || rankedRows}{" "}
-            {tr("个。占比以当前筛选下全部事件为分母，包含未展示分组。")}
+            {tr(
+              "展示事件次数最多的前 {0} 项。条形长度相对第一名，占比按全部匹配事件计算。",
+              rankedRows,
+            )}
           </p>
         }
         action={
@@ -115,21 +109,11 @@ export function EventSummary({
           />
         }
       >
-        <CategoryRanking compact data={distribution} title={tr("{0}分布", label)} />
-        <p className="mt-2 text-xs text-base-content/70">
-          {tr("占全部匹配事件；所示前 ")}
-          {distribution.rows.length}
-          {tr(" 项覆盖约")}{" "}
-          {events
-            ? Math.min(
-                100,
-                (distribution.rows.reduce((sum, row) => sum + Number(row.events ?? 0), 0) /
-                  events) *
-                  100,
-              ).toFixed(1)
-            : "0"}
-          %
-        </p>
+        {distribution.empty ? (
+          <p className="text-center text-sm text-muted-foreground">{tr("当前范围暂无数据")}</p>
+        ) : (
+          <CategoryRanking compact shaded data={distribution} title={tr("事件分布")} />
+        )}
       </ChartCard>
     </div>
   );
@@ -143,6 +127,72 @@ function Total({ color, label, value }: { color?: string; label: string; value: 
         {label}
       </dt>
       <dd>{formatCompact(value)}</dd>
+    </div>
+  );
+}
+
+function EventKinds({
+  data,
+  onSelect,
+}: {
+  data: PlotData;
+  onSelect: (kind: BehaviorKind) => void;
+}) {
+  const [active, setActive] = useState<string>();
+  const rows = data.rows.flatMap((row, index) => {
+    if (typeof row.events !== "number" || row.events <= 0) return [];
+    return [
+      {
+        kind: row.key as BehaviorKind,
+        name: String(row.label),
+        count: row.events,
+        color: categoryColor(index),
+      },
+    ];
+  });
+  const total = rows.reduce((sum, row) => sum + row.count, 0);
+  if (!total)
+    return <p className="text-center text-sm text-muted-foreground">{tr("当前范围暂无数据")}</p>;
+  return (
+    <div
+      className="event-kinds"
+      onMouseLeave={() => setActive(undefined)}
+      onBlur={() => setActive(undefined)}
+    >
+      <div className="event-kinds__bar">
+        {rows.map(({ kind, name, count, color }) => (
+          <button
+            key={kind}
+            type="button"
+            tabIndex={-1}
+            aria-label={name}
+            style={{ flexGrow: count, background: color }}
+            data-muted={(active && active !== kind) || undefined}
+            onMouseEnter={() => setActive(kind)}
+            onClick={() => onSelect(kind)}
+          />
+        ))}
+      </div>
+      {rows.map(({ kind, name, count, color }) => (
+        <button
+          key={kind}
+          type="button"
+          className="event-kinds__row"
+          data-active={active === kind || undefined}
+          onMouseEnter={() => setActive(kind)}
+          onFocus={() => setActive(kind)}
+          onClick={() => onSelect(kind)}
+        >
+          <span className="flex min-w-0 items-center gap-2">
+            <i className="size-2 shrink-0 rounded-full" style={{ background: color }} />
+            <span className="truncate" title={name}>
+              {name}
+            </span>
+          </span>
+          <span className="font-medium">{formatDetailedMetric(count, "count")}</span>
+          <span className="text-xs text-muted-foreground">{donutShare(count / total)}</span>
+        </button>
+      ))}
     </div>
   );
 }

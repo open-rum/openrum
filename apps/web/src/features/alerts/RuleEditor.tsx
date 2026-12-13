@@ -1,3 +1,4 @@
+import { NativeSelect } from "@/components/ui/native-select";
 import { tr } from "@/i18n/alerts";
 import { lazy, Suspense, useId, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -281,9 +282,9 @@ export function RuleEditor({
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field>
                   <FieldLabel htmlFor={`${id}-metric`}>{tr("指标")}</FieldLabel>
-                  <select
+                  <NativeSelect
                     id={`${id}-metric`}
-                    className="select w-full"
+                    className="w-full"
                     value={input.metric}
                     onChange={(event) => {
                       const next = withMetric(input, event.target.value as AlertMetric);
@@ -296,13 +297,13 @@ export function RuleEditor({
                         {metricDefinitions[metric].label}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </Field>
                 <Field>
                   <FieldLabel htmlFor={`${id}-environment`}>{tr("环境")}</FieldLabel>
-                  <select
+                  <NativeSelect
                     id={`${id}-environment`}
-                    className="select w-full"
+                    className="w-full"
                     value={input.environment || allEnvironments}
                     onChange={(event) =>
                       update({
@@ -317,16 +318,16 @@ export function RuleEditor({
                         {environmentLabel(environment)} · {environment}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </Field>
               </div>
               {resource ? (
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field>
                     <FieldLabel htmlFor={`${id}-resource-type`}>{tr("资源类型")}</FieldLabel>
-                    <select
+                    <NativeSelect
                       id={`${id}-resource-type`}
-                      className="select w-full"
+                      className="w-full"
                       value={input.resourceType}
                       onChange={(event) => update({ resourceType: event.target.value })}
                     >
@@ -336,7 +337,7 @@ export function RuleEditor({
                           {resourceTypeLabels[type]}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                     <FieldDescription>
                       {tr("只选 JS 或 CSS 可排除第三方图片等非关键资源的偶发失败。")}
                     </FieldDescription>
@@ -388,8 +389,8 @@ export function RuleEditor({
               <Field>
                 <FieldLabel htmlFor={`${id}-threshold`}>{tr("触发条件")}</FieldLabel>
                 <div className="flex gap-2">
-                  <select
-                    className="select w-32"
+                  <NativeSelect
+                    className="w-32"
                     aria-label={tr("比较方式")}
                     value={input.comparator}
                     onChange={(event) =>
@@ -412,37 +413,35 @@ export function RuleEditor({
                       {comparatorLabels.lte}
                       {tr(" 不高于")}
                     </option>
-                  </select>
-                  <label className="input min-w-0 flex-1">
-                    <input
-                      id={`${id}-threshold`}
-                      type="number"
-                      min={0}
-                      step={definition.step}
-                      inputMode="decimal"
-                      className="min-w-0 w-full"
-                      value={thresholdText}
-                      aria-invalid={touched && Boolean(errors.threshold)}
-                      onChange={(event) => {
-                        setThresholdText(event.target.value);
-                        update({
-                          threshold:
-                            event.target.value.trim() === ""
-                              ? Number.NaN
-                              : Number(event.target.value),
-                        });
-                      }}
-                    />
-                    <span className="text-base-content/70">{definition.unitLabel}</span>
-                  </label>
+                  </NativeSelect>
+                  <Input
+                    className="min-w-0 flex-1"
+                    trailing={<span className="text-base-content/70">{definition.unitLabel}</span>}
+                    id={`${id}-threshold`}
+                    type="number"
+                    min={0}
+                    step={definition.step}
+                    inputMode="decimal"
+                    value={thresholdText}
+                    aria-invalid={touched && Boolean(errors.threshold)}
+                    onChange={(event) => {
+                      setThresholdText(event.target.value);
+                      update({
+                        threshold:
+                          event.target.value.trim() === ""
+                            ? Number.NaN
+                            : Number(event.target.value),
+                      });
+                    }}
+                  />
                 </div>
                 {touched && errors.threshold ? <FieldError>{errors.threshold}</FieldError> : null}
               </Field>
               <Field>
                 <FieldLabel htmlFor={`${id}-window`}>{tr("统计窗口")}</FieldLabel>
-                <select
+                <NativeSelect
                   id={`${id}-window`}
-                  className="select w-full"
+                  className="w-full"
                   value={input.windowMinutes}
                   onChange={(event) => update({ windowMinutes: Number(event.target.value) })}
                 >
@@ -451,7 +450,7 @@ export function RuleEditor({
                       {formatDuration(minutes)}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
                 <FieldDescription>
                   {tr(
                     "每分钟检查最近已完成的固定窗口，不是滑动窗口。短窗口响应更快，也更容易受到偶发波动影响。",
@@ -537,9 +536,9 @@ export function RuleEditor({
               </Field>
               <Field>
                 <FieldLabel htmlFor={`${id}-cooldown`}>{tr("重复通知间隔")}</FieldLabel>
-                <select
+                <NativeSelect
                   id={`${id}-cooldown`}
-                  className="select w-full"
+                  className="w-full"
                   value={input.cooldownMinutes}
                   onChange={(event) => update({ cooldownMinutes: Number(event.target.value) })}
                 >
@@ -550,7 +549,7 @@ export function RuleEditor({
                         {formatDuration(minutes)}
                       </option>
                     ))}
-                </select>
+                </NativeSelect>
                 <FieldDescription>
                   {tr("通知成功后，在此间隔内继续命中阈值只记录，不重复发送。")}
                 </FieldDescription>

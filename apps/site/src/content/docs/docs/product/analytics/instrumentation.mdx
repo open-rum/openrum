@@ -10,6 +10,8 @@ Each recipe below is the smallest event set needed to answer a common product qu
 
 ## Sign-up conversion
 
+Place the first call at the start of registration and the second after the server confirms success. Use the same `method` value for both. These examples assume an initialized Browser SDK and `captureEvent` imported from `@openrum/browser`.
+
 ```ts title="src/auth.ts"
 captureEvent("signup_started", { attributes: { method: "email" } });
 captureEvent("signup_completed", { attributes: { method: "email", plan: "free" } });
@@ -18,6 +20,12 @@ captureEvent("signup_completed", { attributes: { method: "email", plan: "free" }
 **Query:** Build a funnel `page_view` → `signup_started` → `signup_completed` with a 1-hour window split by `property:method` to see which registration path drops the most users.
 
 ## Checkout and revenue
+
+Complete a test purchase. Verify each name below in **Events** and use the same order in a funnel. Compare one known order with its reported amount to catch mixed units such as cents and dollars.
+
+<a class="docs-console-shot" href="/screenshots/docs-instrumentation-checkout-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
+  <img src="/screenshots/docs-instrumentation-checkout-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Three steps from add_to_cart through begin_checkout to purchase in a one-hour window" />
+</a>
 
 ```ts title="src/checkout.ts"
 captureEvent("cart_viewed", { attributes: { currency: "USD" } });

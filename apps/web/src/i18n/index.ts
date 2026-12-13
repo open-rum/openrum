@@ -1,8 +1,12 @@
-export type Locale = "zh" | "en";
+export const languages = [
+  { code: "zh", label: "中文", format: "zh-CN" },
+  { code: "en", label: "English", format: "en-US" },
+] as const;
+export type Locale = (typeof languages)[number]["code"];
 
 const storageKey = "openrum-language";
 function valid(value: string | null): value is Locale {
-  return value === "zh" || value === "en";
+  return languages.some(({ code }) => code === value);
 }
 
 function rememberLocale(locale: Locale, storage: () => Storage) {
@@ -43,7 +47,7 @@ export const locale =
         navigator.languages?.[0] || navigator.language,
         () => window.localStorage,
       );
-export const formatLocale = locale === "zh" ? "zh-CN" : "en-US";
+export const formatLocale = languages.find(({ code }) => code === locale)!.format;
 if (typeof document !== "undefined") document.documentElement.lang = formatLocale;
 
 // Navigation, presets and Intl formatters are created at module scope. Resolve

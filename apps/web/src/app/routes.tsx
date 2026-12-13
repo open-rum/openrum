@@ -1,3 +1,4 @@
+import { appBase } from "@/lib/appBase";
 import { tr } from "@/i18n";
 import { devMockMode } from "@/demo/mode";
 import { PlayCircle, WarningCircle } from "@phosphor-icons/react";
@@ -1169,7 +1170,7 @@ const routeTree = rootRoute.addChildren([
 let scrolledPathname = typeof window === "undefined" ? "" : window.location.pathname;
 
 export const router = createRouter({
-  ...(import.meta.env.VITE_DEMO_MODE === "true" && { basepath: import.meta.env.BASE_URL }),
+  ...(appBase !== "/" && { basepath: appBase }),
   routeTree,
   context: { queryClient },
   defaultPreload: "intent",

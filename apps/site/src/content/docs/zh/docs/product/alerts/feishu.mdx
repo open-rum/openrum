@@ -6,7 +6,7 @@ appliesTo: Alpha
 
 import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
 
-告警会以交互卡片形式发送到飞书或 Lark 群聊，卡片包含项目、环境、指标、当前值、阈值、统计窗口（静态资源规则还包含资源类型和域名）以及直达控制台的**进入诊断**按钮。
+选择一个负责该项目的飞书或 Lark 群。组织管理员创建机器人渠道，项目成员再把渠道绑定到告警规则。群里收到的卡片会显示项目、环境、指标、实际值、阈值和窗口，静态资源告警还会带上类型和域名。
 
 ## 配置步骤
 
@@ -35,6 +35,12 @@ import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components"
 </Aside>
 
 ## 故障排查
+
+测试卡片能送达但正式告警没有出现时，打开**告警 → 通知记录**，检查触发窗口是否选中了这个渠道，是否还在冷却中。收到告警后点**进入诊断**，使用有该项目访问权限的账号登录。
+
+<a class="docs-console-shot" href="/screenshots/docs-feishu-channel-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
+  <img src="/screenshots/docs-feishu-channel-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="飞书通知渠道设置及保存后发送测试消息选项" />
+</a>
 
 发送失败时，渠道列表与**通知记录**会显示简短的错误原因：
 

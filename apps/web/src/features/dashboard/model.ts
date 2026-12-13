@@ -23,6 +23,7 @@ export const viewLabels = {
   bar: "Bar",
   table: "Table",
   donut: tr("圆环 + 列表"),
+  composition: tr("堆叠条"),
   "stacked-area": tr("堆叠面积"),
   "stacked-bar": tr("堆叠柱状图"),
 } as const;
@@ -180,6 +181,7 @@ export const widgetSchema = z
         "table",
         "map",
         "donut",
+        "composition",
         "stacked-area",
         "stacked-bar",
       ])
@@ -226,9 +228,9 @@ export const widgetSchema = z
     }
     if (
       w.type === "breakdown" &&
-      (w.data.source === "overview" || !["bar", "table", "donut"].includes(w.view))
+      (w.data.source === "overview" || !["bar", "table", "donut", "composition"].includes(w.view))
     )
-      fail(tr("分布图支持事件或指标目录数据的 Bar、Table 或圆环列表展示。"));
+      fail(tr("分布图支持事件或指标目录数据的堆叠条、圆环图、排行榜或表格展示。"));
     if (w.type === "ranked-table" || w.type === "metric-table") {
       if (w.view !== "table") fail(tr("排行表和指标表使用表格展示。"));
       if (w.data.source === "catalog" && !w.data.dimension) fail(tr("表格需要选择一个分组维度。"));

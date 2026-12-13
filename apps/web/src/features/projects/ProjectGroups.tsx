@@ -1,7 +1,7 @@
 import { useDeferredValue, useLayoutEffect, useMemo, useState } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ChevronDownIcon, ChevronRightIcon, SearchIcon, SettingsIcon } from "lucide-react";
+import { ChevronRightIcon, SearchIcon, SettingsIcon } from "lucide-react";
 import { formatLocale, tr } from "@/i18n";
 import { AsyncError } from "@/components/ui/AsyncState";
 import { Button } from "@/components/ui/button";
@@ -41,12 +41,7 @@ const compactNumber = new Intl.NumberFormat(formatLocale, {
   notation: "compact",
   maximumFractionDigits: 1,
 });
-const cutoffFormat = new Intl.DateTimeFormat(formatLocale, {
-  month: "short",
-  day: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-});
+const filterThreshold = 6;
 const statuses = {
   active: tr("接收已启用"),
   disabled: tr("接收已停用"),
@@ -58,19 +53,16 @@ export function ProjectGroups({
   organizations,
   organization,
   projects,
-  onSwitchOrganization,
   onOrganizationDenied,
 }: {
   organizations: Organization[];
   organization: Organization;
   projects: Project[];
-  onSwitchOrganization: (id: string) => void;
   onOrganizationDenied: (id: string) => void;
 }) {
   const [search, setSearch] = useState("");
   const [organizationFilter, setOrganizationFilter] = useState(all);
   const [statusFilter, setStatusFilter] = useState(all);
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const term = useDeferredValue(search.trim().toLocaleLowerCase(formatLocale));
   const others = organizations.filter((item) => item.id !== organization.id);
   const queries = useQueries({
@@ -98,13 +90,24 @@ export function ProjectGroups({
     })),
   ];
   const projectCount = loaded.reduce((count, item) => count + item.projects.length, 0);
+  const showFilters = projectCount >= filterThreshold;
+  // A revoked organization can bring the list below the threshold during a search.
+  if (!showFilters && (search || organizationFilter !== all || statusFilter !== all)) {
+    setSearch("");
+    setOrganizationFilter(all);
+    setStatusFilter(all);
+  }
   const groups = loaded
     .filter(
-      (group) => selectedOrganization === all || group.organization.id === selectedOrganization,
+      (group) =>
+        !showFilters ||
+        selectedOrganization === all ||
+        group.organization.id === selectedOrganization,
     )
     .map(({ organization: group, projects: items }) => ({
       organization: group,
       projects: items.filter((project) => {
+        if (!showFilters) return true;
         const matches = [group.name, group.slug, project.name, project.slug].some((value) =>
           value?.toLocaleLowerCase(formatLocale).includes(term),
         );
@@ -118,67 +121,54 @@ export function ProjectGroups({
   );
   const visibleCount = groups.reduce((count, item) => count + item.projects.length, 0);
 
-  function refine(term: string) {
-    setSearch(term);
-    setCollapsed(new Set());
-  }
-
-  function toggle(id: string) {
-    setCollapsed((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }
-
   return (
     <section aria-label={tr("项目列表")} className="min-w-0 space-y-3 sm:space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
-        <div className="relative w-full sm:max-w-80">
-          <SearchIcon
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-s-3 top-1/2 z-10 size-4 -translate-y-1/2 text-base-content/70"
-          />
-          <Input
-            type="search"
-            value={search}
-            onChange={(event) => refine(event.currentTarget.value)}
-            aria-label={tr("搜索项目或组织")}
-            placeholder={tr("搜索项目或组织")}
-            className="input-sm w-full ps-9"
-          />
+      {showFilters ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+          <div className="relative w-full sm:max-w-80">
+            <SearchIcon
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-s-3 top-1/2 z-10 size-4 -translate-y-1/2 text-base-content/70"
+            />
+            <Input
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.currentTarget.value)}
+              aria-label={tr("搜索项目或组织")}
+              placeholder={tr("搜索项目或组织")}
+              className="input-sm w-full ps-9"
+            />
+          </div>
+          <div className="flex min-w-0 flex-wrap gap-2">
+            <Select value={selectedOrganization} onValueChange={setOrganizationFilter}>
+              <SelectTrigger size="sm" aria-label={tr("筛选组织")} className="max-w-52">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={all}>{tr("全部组织")}</SelectItem>
+                {organizations.map((item) => (
+                  <SelectItem key={item.id} value={item.id}>
+                    {item.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={statusFilter} onValueChange={setStatusFilter}>
+              <SelectTrigger size="sm" aria-label={tr("筛选项目状态")}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={all}>{tr("全部状态")}</SelectItem>
+                {(["active", "disabled"] as const).map((value) => (
+                  <SelectItem key={value} value={value}>
+                    {statuses[value]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
-        <div className="flex min-w-0 flex-wrap gap-2">
-          <Select value={selectedOrganization} onValueChange={setOrganizationFilter}>
-            <SelectTrigger size="sm" aria-label={tr("筛选组织")} className="max-w-52">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={all}>{tr("全部组织")}</SelectItem>
-              {organizations.map((item) => (
-                <SelectItem key={item.id} value={item.id}>
-                  {item.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger size="sm" aria-label={tr("筛选项目状态")}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={all}>{tr("全部状态")}</SelectItem>
-              {(["active", "disabled"] as const).map((value) => (
-                <SelectItem key={value} value={value}>
-                  {statuses[value]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
-
+      ) : null}
       {failed.length ? (
         <AsyncError
           error={failed[0].error}
@@ -203,9 +193,9 @@ export function ProjectGroups({
                   {tr("项目")}
                   <span className="hidden sm:inline"> / {tr("最近上报")}</span>
                 </TableHead>
-                <TableHead scope="col" aria-label={tr("错误事件")} className="text-end">
-                  <span className="sm:hidden">{tr("错误")}</span>
-                  <span className="hidden sm:inline">{tr("错误事件")}</span>
+                <TableHead scope="col" aria-label={tr("24h 错误事件")} className="text-end">
+                  <span className="sm:hidden">{tr("24h 错误")}</span>
+                  <span className="hidden sm:inline">{tr("24h 错误事件")}</span>
                 </TableHead>
                 <TableHead scope="col" className="invisible text-end max-md:px-0! md:visible">
                   <span className="hidden md:inline">24h PV</span>
@@ -223,12 +213,7 @@ export function ProjectGroups({
                 key={group.organization.id}
                 {...group}
                 onOrganizationDenied={onOrganizationDenied}
-                expanded={!collapsed.has(group.organization.id)}
-                onToggle={() => toggle(group.organization.id)}
-                onSwitch={() => {
-                  setOrganizationFilter(group.organization.id);
-                  onSwitchOrganization(group.organization.id);
-                }}
+                grouped={groups.length > 1}
               />
             ))}
           </Table>
@@ -245,7 +230,7 @@ export function ProjectGroups({
               type="button"
               variant="outline"
               onClick={() => {
-                refine("");
+                setSearch("");
                 setOrganizationFilter(all);
                 setStatusFilter(all);
               }}
@@ -255,11 +240,9 @@ export function ProjectGroups({
           }
         />
       ) : null}
-      {groups.length ? (
+      {visibleCount > 0 && visibleCount < projectCount ? (
         <p className="text-xs text-base-content/70" aria-live="polite">
-          {tr("{0} 个组织 · 显示 {1} / {2} 个项目", groups.length, visibleCount, projectCount)}
-          {" · "}
-          {tr("最近 24 个完整小时 · UV 与错误事件按 ID 近似去重")}
+          {tr("共 {0} 个项目", visibleCount)}
         </p>
       ) : null}
     </section>
@@ -269,24 +252,19 @@ export function ProjectGroups({
 function OrganizationGroup({
   organization,
   projects,
-  expanded,
-  onToggle,
-  onSwitch,
+  grouped,
   onOrganizationDenied,
 }: {
   organization: Organization;
   projects: Project[];
-  expanded: boolean;
-  onToggle: () => void;
-  onSwitch: () => void;
+  grouped: boolean;
   onOrganizationDenied: (id: string) => void;
 }) {
   const summary = useQuery({
     queryKey: ["project-list-summaries", organization.id],
     queryFn: ({ signal }) => getProjectListSummaries(organization.id, signal),
-    enabled: expanded,
     staleTime: 60_000,
-    refetchInterval: expanded ? 60_000 : false,
+    refetchInterval: 60_000,
     retry: retryProjectList,
   });
   const accessDenied = isOrganizationAccessDenied(summary.error);
@@ -299,77 +277,70 @@ function OrganizationGroup({
     [from, to, intervalSeconds],
   );
   if (accessDenied) return null;
+  const stale = summary.data && summary.isError;
   return (
-    <TableBody>
-      <TableRow className="bg-base-200/60">
-        <TableCell colSpan={5} className="py-1.5">
-          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 sm:flex sm:justify-between">
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              aria-expanded={expanded}
-              onClick={onToggle}
-              className="h-auto min-h-8 min-w-0 shrink justify-start py-1 text-start font-semibold"
-            >
-              <ChevronDownIcon
-                aria-hidden="true"
-                className={expanded ? "shrink-0" : "-rotate-90 shrink-0"}
-              />
+    <TableBody
+      aria-label={organization.name}
+      className={grouped ? "[&>tr:last-child]:border-b-0" : undefined}
+    >
+      {grouped ? (
+        <TableRow className="border-b-0! hover:bg-transparent">
+          <TableHead colSpan={5} scope="rowgroup" className="pt-5! pb-1!">
+            <div className="flex items-center gap-2 px-1 text-sm font-semibold text-base-content">
               <span
                 aria-hidden="true"
-                className="grid size-5 shrink-0 place-items-center rounded-field bg-primary/10 text-[11px]"
+                className={`grid size-6 shrink-0 place-items-center rounded-field text-[11px] ${organizationTint(organization.id)}`}
               >
                 {organization.name
                   .trim()
                   .split(/\s+/)
-                  .map((word) => word[0])
+                  .map((word) => Array.from(word)[0])
                   .slice(0, 2)
                   .join("")
                   .toLocaleUpperCase(formatLocale)}
               </span>
-              <span className="min-w-0 whitespace-normal break-words">{organization.name}</span>
-              <span className="badge badge-ghost badge-xs">{projects.length}</span>
-            </Button>
-            {summary.data ? (
-              <div className="col-span-2 col-start-1 row-start-2 flex flex-wrap gap-x-2 ps-3 text-xs text-base-content/70 sm:ms-auto sm:whitespace-normal sm:ps-0">
-                <time dateTime={summary.data.to}>
-                  {tr("截至 {0}", cutoffFormat.format(new Date(summary.data.to)))}
-                </time>
-                {summary.isError ? <span role="status">{tr("摘要暂不可用")}</span> : null}
-              </div>
-            ) : null}
-            <Button
-              type="button"
-              size="xs"
-              variant="ghost"
-              onClick={onSwitch}
-              aria-label={tr("切换到组织 {0}", organization.name)}
-            >
-              <span className="hidden sm:inline">{tr("切换组织")}</span>
-              <ChevronRightIcon aria-hidden="true" />
-            </Button>
-          </div>
-        </TableCell>
-      </TableRow>
-      {expanded
-        ? projects.map((project) => (
-            <ProjectRow
-              key={project.id}
-              project={project}
-              organization={organization}
-              aggregate={summary.data}
-              hours={hours}
-              loading={summary.isFetching || summary.isPending}
-              summaryUpdatedAt={summary.dataUpdatedAt}
-            />
-          ))
-        : null}
+              <span className="min-w-0 whitespace-normal wrap-anywhere">{organization.name}</span>
+              <span className="text-xs font-normal tabular-nums text-base-content/65">
+                {projects.length}
+              </span>
+              <span aria-hidden="true" className="ms-1 h-px flex-1 bg-base-300" />
+            </div>
+          </TableHead>
+        </TableRow>
+      ) : null}
+      {stale ? (
+        <TableRow>
+          <TableCell colSpan={5}>
+            <span role="status" className="text-xs text-base-content/70">
+              {tr("摘要暂不可用")}
+            </span>
+          </TableCell>
+        </TableRow>
+      ) : null}
+      {projects.map((project) => (
+        <ProjectRow
+          grouped={grouped}
+          key={project.id}
+          project={project}
+          organization={organization}
+          aggregate={summary.data}
+          hours={hours}
+          loading={summary.isFetching || summary.isPending}
+          summaryUpdatedAt={summary.dataUpdatedAt}
+        />
+      ))}
     </TableBody>
   );
 }
 
+const tints = ["bg-info/15", "bg-primary/20", "bg-success/15", "bg-warning/15"];
+function organizationTint(id: string) {
+  const hash = Array.from(id).reduce((value, char) => (value * 31 + char.charCodeAt(0)) >>> 0, 0);
+  return tints[hash % tints.length];
+}
+
 function ProjectRow({
+  grouped,
   project,
   organization,
   aggregate,
@@ -377,6 +348,7 @@ function ProjectRow({
   loading,
   summaryUpdatedAt,
 }: {
+  grouped: boolean;
   project: Project;
   organization: Organization;
   aggregate?: ProjectListSummaries;
@@ -394,7 +366,9 @@ function ProjectRow({
   return (
     <TableRow>
       <TableCell className="py-2 sm:py-2.5">
-        <div className="flex min-w-0 items-start gap-1.5 sm:gap-2">
+        <div
+          className={`flex min-w-0 items-start gap-1.5 sm:gap-2 ${grouped ? "ps-3 sm:ps-6" : ""}`}
+        >
           <span className="mt-0.5 shrink-0" title={platform}>
             <ProjectPlatformIcon platform={project.sdkPlatform} className="size-3.5 sm:size-4" />
           </span>

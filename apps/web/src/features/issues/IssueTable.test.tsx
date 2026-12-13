@@ -14,6 +14,21 @@ const projectId = "018f4d9c-83a1-76c9-81c2-3020ab660000";
 afterEach(cleanup);
 
 describe("issues list", () => {
+  it("only marks explicitly sourced issues, including mixed groups", () => {
+    const filters = defaultIssueFilters(projectId, new Date());
+    const issues = ([undefined, "custom", "mixed"] as const).map((errorSource, i) => ({
+      ...issueFixture("unresolved", i),
+      errorSource,
+    }));
+    const view = render(<IssueTable issues={issues} filters={filters} />);
+    expect(
+      Array.from(
+        view.container.querySelectorAll(".issue-source-badge"),
+        (badge) => badge.textContent,
+      ),
+    ).toEqual(["自定义", "含自定义"]);
+  });
+
   it("round-trips filters and safely drops an invalid cursor", () => {
     const filters = defaultIssueFilters(projectId, new Date("2026-09-03T12:00:00Z"));
     filters.browser = "Chrome";

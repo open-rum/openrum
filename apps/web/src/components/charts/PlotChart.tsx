@@ -5,6 +5,7 @@ import {
   Area,
   Bar,
   BarStack,
+  Cell,
   CartesianGrid,
   ComposedChart,
   Line,
@@ -43,6 +44,7 @@ import { smoothCurve } from "@/lib/charts/smoothCurve";
 import { chartTicks, intervalLabel, timeTickLabel } from "@/lib/charts/timeSeries";
 import { useChartMotion } from "@/lib/charts/useChartMotion";
 import { observeElementWidth } from "@/lib/charts/useChartWidth";
+import { donutShare } from "./donutData";
 import { CategoryRanking } from "./CategoryRanking";
 import { DonutDistribution } from "./DonutDistribution";
 import { useBarRadiusTop } from "@/lib/charts/useBarRadius";
@@ -61,6 +63,8 @@ export type PlotChartProps = {
   compact?: boolean;
   /** Set false to leave out the legend, for a chart whose header already names its series. */
   legend?: boolean;
+  /** Single-series columns: widen the bars and emphasise the highest positive buckets. */
+  highlightPeak?: boolean;
 };
 
 /**
@@ -79,6 +83,7 @@ export function PlotChart({
   showInterval = false,
   compact = false,
   legend = true,
+  highlightPeak = false,
 }: PlotChartProps) {
   const barRadius = useBarRadiusTop();
   const gradientId = `module-${useId().replace(/:/g, "")}`;
@@ -112,6 +117,10 @@ export function PlotChart({
   const currentSeries = data.series.filter(
     (series) => series.role !== "previous" && series.role !== "partial",
   );
+  const peakKey = data.series[0].key;
+  const peak = highlightPeak
+    ? Math.max(0, ...data.rows.map((row) => Number(row[peakKey] ?? 0)))
+    : 0;
   const unit = data.series[0].unit;
   const config: ChartConfig = Object.fromEntries(
     data.series.map((series) => [
@@ -170,7 +179,7 @@ export function PlotChart({
                   ? { top: 12, right: 12, left: 0, bottom: 0 }
                   : { top: VALUE_AXIS_MARGIN_TOP, right: 0, left: 0, bottom: 0 }
               }
-              barCategoryGap="25%"
+              barCategoryGap={highlightPeak ? "10%" : "25%"}
               barGap={2}
               accessibilityLayer
             >
@@ -262,19 +271,24 @@ export function PlotChart({
                           : new Date(label).toLocaleString(formatLocale)
                         : "";
                     }}
-                    formatter={(value, name) => (
-                      <div className="flex w-full items-center justify-between gap-4">
-                        <span className="text-muted-foreground">
-                          {config[String(name)]?.label ?? String(name)}
-                        </span>
-                        <strong className="font-mono tabular-nums">
-                          {formatMetric(
-                            typeof value === "number" ? value : null,
-                            data.series.find((series) => series.key === String(name))?.unit ?? unit,
-                          )}
-                        </strong>
-                      </div>
-                    )}
+                    formatter={(value, name) => {
+                      const series = data.series.find((item) => item.key === String(name));
+                      return (
+                        <div className="flex w-full items-center justify-between gap-4">
+                          <span className="text-muted-foreground">
+                            {config[String(name)]?.label ?? String(name)}
+                          </span>
+                          <strong className="font-mono tabular-nums">
+                            {typeof value === "number" && series?.formatValue
+                              ? series.formatValue(value)
+                              : formatMetric(
+                                  typeof value === "number" ? value : null,
+                                  series?.unit ?? unit,
+                                )}
+                          </strong>
+                        </div>
+                      );
+                    }}
                   />
                 }
               />
@@ -363,7 +377,7 @@ export function PlotChart({
                       connectNulls={false}
                       isAnimationActive={animate}
                     />
-                  ) : view === "bar" ? (
+                  ) : (series.renderAs ?? view) === "bar" ? (
                     <Bar
                       key={series.key}
                       dataKey={series.key}
@@ -372,8 +386,17 @@ export function PlotChart({
                       radius={barRadius}
                       maxBarSize={categories ? 16 : 32}
                       isAnimationActive={animate}
-                    />
-                  ) : view === "line" ? (
+                    >
+                      {series.renderAs === "bar"
+                        ? data.rows.map((row, index) => (
+                            <Cell key={index} fillOpacity={row.partialBucket ? 0.33 : 0.75} />
+                          ))
+                        : peak > 0 &&
+                          data.rows.map((row, index) => (
+                            <Cell key={index} fillOpacity={row[peakKey] === peak ? 1 : 0.54} />
+                          ))}
+                    </Bar>
+                  ) : (series.renderAs ?? view) === "line" ? (
                     <Line
                       key={series.key}
                       dataKey={series.key}
@@ -438,6 +461,16 @@ export function PlotTable({
   countryLabels?: boolean;
 }) {
   const samples = data.rows.some((row) => row.samples !== undefined);
+  const key = data.series[0]?.key;
+  const showShares =
+    data.kind === "categories" &&
+    data.series.length === 1 &&
+    data.distribution?.shareable !== false &&
+    !data.distribution?.nonAdditive &&
+    data.rows.every((row) => typeof row[key] === "number" && Number(row[key]) >= 0);
+  const total = showShares
+    ? (data.distribution?.total ?? data.rows.reduce((sum, row) => sum + Number(row[key]), 0))
+    : 0;
   return (
     <div
       className="dashboard-plot-table max-h-72 overflow-auto"
@@ -454,6 +487,7 @@ export function PlotTable({
             {data.series.map((s) => (
               <TableHead key={s.key}>{s.label}</TableHead>
             ))}
+            {total > 0 && <TableHead className="text-right">{tr("占比")}</TableHead>}
             {samples ? <TableHead>{tr("样本")}</TableHead> : null}
           </TableRow>
         </TableHeader>
@@ -475,6 +509,11 @@ export function PlotTable({
                   )}
                 </TableCell>
               ))}
+              {total > 0 && (
+                <TableCell className="text-right tabular-nums">
+                  {donutShare(Number(row[key]) / total)}
+                </TableCell>
+              )}
               {samples ? <TableCell>{row.samples}</TableCell> : null}
             </TableRow>
           ))}

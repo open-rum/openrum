@@ -1,12 +1,12 @@
 /** Only shared analysis context crosses projects; entity IDs and page searches do not. */
 export function projectSwitchDestination(projectId: string, pathname: string, search: string) {
   const analysis = pathname.match(
-    /^\/projects\/[^/]+\/(overview|analytics(?:\/(?:funnels|paths|retention))?|issues|logs|performance|events|apis|resources|sessions)(?:\/.*)?$/,
+    /^\/projects\/[^/]+\/(overview|analytics(?:\/(?:events|funnels|paths|retention))?|issues|logs|performance|events|apis|resources|sessions)(?:\/.*)?$/,
   );
   const settings = pathname.match(
-    /^\/settings\/project\/[^/]+\/(general|sampling|quota|filters|api-capture|url-rules|scrubbing|usage|sourcemaps)$/,
+    /^\/settings\/project\/[^/]+\/(general|keys|sampling|quota|filters|api-capture|url-rules|scrubbing|usage|sourcemaps)$/,
   );
-  const utility = pathname.match(/^\/projects\/[^/]+\/(alerts|onboarding)$/);
+  const utility = pathname.match(/^\/projects\/[^/]+\/(alerts|integrations|onboarding)$/);
   const parameters = new URLSearchParams(search);
   const shared = Object.fromEntries(
     ["from", "to", "timePreset", "environment"].flatMap((key) =>

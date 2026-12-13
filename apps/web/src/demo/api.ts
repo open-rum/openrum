@@ -1,3 +1,4 @@
+import { activeTags } from "@/features/issues/tagLabels";
 import { tr } from "@/i18n";
 import "./links";
 import { toast } from "sonner";
@@ -14,11 +15,13 @@ import { TIME_SERIES_MAX_POINTS } from "@/lib/charts/timeSeries";
 import { apiSamples, vitalSample, vitalRoutes } from "./samples";
 import { alerts } from "./alerts";
 import { events, funnel, paths, retention, samples } from "./analytics";
-import { issueEvent, issueEvents, logs, sessions, timeline } from "./activity";
+import { issueDimensions, issueEvent, issueEvents, logs, sessions, timeline } from "./activity";
 import { resources } from "./resources";
 import { settings, saveDemoFilters, createDemoProject, listDemoProjects } from "./settings";
 import {
-  organization,
+  organizations,
+  examples,
+  profile,
   project,
   members,
   range,
@@ -34,67 +37,81 @@ export function demoIssueParams(id: string) {
   return { projectId: project.id, fingerprint: issue.fingerprint };
 }
 
-function read(path: string, q: URLSearchParams, projectId?: string): unknown {
-  const id = project.id;
-  const [area, detail, action] = path.split("/");
-  const { filters, buckets, intervalSeconds, scale } = range(q);
-  const series = {
-    buckets,
-    intervalSeconds,
-    count: buckets.length,
-    volume: (scale * 24) / buckets.length,
+function seriesFor(q: URLSearchParams, id: string) {
+  const { filters, buckets, intervalSeconds, scale } = range(q, id);
+  const { phase, errors, latency } = profile(id);
+  return {
+    filters,
+    series: {
+      buckets,
+      intervalSeconds,
+      count: buckets.length,
+      volume: (scale * 24) / buckets.length,
+      phase,
+      errors,
+      latency,
+    },
   };
+}
+
+function projectSummaries(orgId?: string) {
+  const hour = 3_600_000;
+  const now = Date.now();
+  const cutoff = Math.floor(now / hour) * hour;
+  const from = new Date(cutoff - 24 * hour).toISOString();
+  const to = new Date(cutoff).toISOString();
+  const query = new URLSearchParams({ from, to });
+  const summaries = Object.fromEntries(
+    listDemoProjects(orgId).map(({ id }) => {
+      if (!examples.some((e) => e.item.id === id))
+        return [
+          id,
+          {
+            hasData: false,
+            pageViews: 0,
+            uniqueUsers: 0,
+            errorEvents: 0,
+            latestReceivedAt: null,
+            series: [],
+          },
+        ];
+      const { filters, series } = seriesFor(query, id);
+      const overview = buildOverviewMock(filters, TIME_SERIES_MAX_POINTS, series);
+      return [
+        id,
+        {
+          hasData: true,
+          pageViews: overview.kpis.pageViews.value,
+          uniqueUsers: overview.kpis.uniqueUsers.value,
+          errorEvents: overview.kpis.errorRate.numeratorSamples,
+          // Reporting freshness is independent of the last complete chart bucket.
+          latestReceivedAt: new Date(now - Math.round(24000 / profile(id).volume)).toISOString(),
+          series: overview.series.map((point) => ({
+            bucket: point.bucket,
+            errorEvents: point.errorRate.numeratorSamples,
+          })),
+        },
+      ];
+    }),
+  );
+  return { from, to, intervalSeconds: hour / 1000, receptionAvailable: true, summaries };
+}
+
+function read(path: string, q: URLSearchParams, id = project.id, orgId?: string): unknown {
+  const [area, detail, action] = path.split("/");
+  if (area === "projects")
+    return detail === "summary" ? projectSummaries(orgId) : settings(path, q, id, orgId);
+  const { filters, series } = seriesFor(q, id);
+  const config = profile(id);
+  const issueFilters = () => ({
+    ...parseIssueFilters(id, q),
+    eventScale: config.volume * config.errors,
+  });
   switch (area) {
     case "overview": {
       const overview = buildOverviewMock(filters, TIME_SERIES_MAX_POINTS, series);
-      overview.topIssues = mockIssues(parseIssueFilters(id, q), members).issues.slice(0, 4);
+      overview.topIssues = mockIssues(issueFilters(), members).issues.slice(0, 4);
       return overview;
-    }
-    case "projects": {
-      if (detail !== "summary") return settings(path, q, projectId);
-      const hour = 3_600_000;
-      const cutoff = Math.floor(Date.now() / hour) * hour;
-      const complete = range(
-        new URLSearchParams({
-          from: new Date(cutoff - 24 * hour).toISOString(),
-          to: new Date(cutoff).toISOString(),
-        }),
-      );
-      const overview = buildOverviewMock(complete.filters, TIME_SERIES_MAX_POINTS, {
-        buckets: complete.buckets,
-        intervalSeconds: complete.intervalSeconds,
-        count: complete.buckets.length,
-        volume: 1,
-      });
-      const errorHours = overview.series.map((point) => ({
-        bucket: point.bucket,
-        errorEvents: point.errorRate.numeratorSamples,
-      }));
-      const empty = {
-        hasData: false,
-        pageViews: 0,
-        uniqueUsers: 0,
-        errorEvents: 0,
-        latestReceivedAt: null,
-        series: [],
-      };
-      const storefront = {
-        hasData: true,
-        pageViews: overview.kpis.pageViews.value,
-        uniqueUsers: overview.kpis.uniqueUsers.value,
-        errorEvents: errorHours.reduce((sum, point) => sum + point.errorEvents, 0),
-        latestReceivedAt: overview.freshness.latestReceivedAt,
-        series: errorHours,
-      };
-      return {
-        from: overview.from,
-        to: overview.to,
-        intervalSeconds: overview.intervalSeconds,
-        receptionAvailable: true,
-        summaries: Object.fromEntries(
-          listDemoProjects().map((item) => [item.id, item.id === id ? storefront : empty]),
-        ),
-      };
     }
     case "metrics": {
       if (detail === "catalog") return catalog;
@@ -120,16 +137,52 @@ function read(path: string, q: URLSearchParams, projectId?: string): unknown {
       );
     }
     case "issues": {
-      const issue = parseIssueFilters(id, q);
+      const issue = issueFilters();
       if (!detail) return mockIssues(issue, members);
       if (detail === "overview") return mockIssueOverview(issue, members);
-      if (action === "events") return { events: issueEvents(issue, detail) };
-      return mockIssueDetail(issue, detail, members);
+      const selected = [...activeTags(issue)];
+      if (!action && !selected.length) return mockIssueDetail(issue, detail, members);
+      const all = issueEvents(issue, detail);
+      const events = all.filter((event) => {
+        const dimensions = issueDimensions(event);
+        return selected.every(
+          ([key, value]) => !dimensions.has(key) || dimensions.get(key) === value,
+        );
+      });
+      if (action === "events") return { events };
+      const result = mockIssueDetail(
+        { ...issue, eventScale: (issue.eventScale * events.length) / Math.max(all.length, 1) },
+        detail,
+        members,
+      );
+      if (action === "tags") {
+        const groups = new Map<string, Map<string, number>>();
+        events.forEach((event) => {
+          for (const [key, value] of issueDimensions(event)) {
+            if (!value) continue;
+            const counts = groups.get(key) ?? new Map<string, number>();
+            counts.set(value, (counts.get(value) ?? 0) + 1);
+            groups.set(key, counts);
+          }
+        });
+        return Array.from(groups, ([field, counts]) => ({
+          field,
+          values: Array.from(counts, ([value, n]) => ({
+            value,
+            events: Math.round((result.issue.events * n) / events.length),
+          })).sort((a, b) => b.events - a.events),
+        }));
+      }
+      return result;
     }
     case "events":
       return issueEvent(detail);
     case "performance": {
-      const result = mockPerformance(defaultPerformanceFilters(id, q));
+      const result = mockPerformance(
+        defaultPerformanceFilters(id, q),
+        config,
+        q.get("view") === "comparison" ? "previous" : "current",
+      );
       const { detail: page } = result;
       if (page)
         page.samples = vitalRoutes.some((r) => r.route === page.route)
@@ -142,28 +195,37 @@ function read(path: string, q: URLSearchParams, projectId?: string): unknown {
     case "apis": {
       const api = defaultAPIFilters(id, q);
       if (!detail)
-        return mockAPIs(api, (endpoint) =>
-          matches(q, {
-            endpoint: endpoint.url,
-            method: endpoint.method,
-            route: endpoint.routes.join(","),
-            release: "web@2.14.3,web@2.14.2,web@2.14.1",
-          }),
+        return mockAPIs(
+          api,
+          (endpoint) =>
+            matches(q, {
+              endpoint: endpoint.url,
+              method: endpoint.method,
+              route: endpoint.routes.join(","),
+              release: "web@2.14.3,web@2.14.2,web@2.14.1",
+            }),
+          config.volume,
         );
-      return apiSamples(api, q.get("user") ?? "");
+      return apiSamples(
+        api,
+        q.get("user") ?? "",
+        q.get("sample") ?? "recent",
+        Number(q.get("slowAboveMs")),
+        config.volume,
+      );
     }
     case "resources":
-      return resources(q, detail);
+      return resources(q, detail, id);
     case "logs":
       return logs(q);
     case "behavior":
       switch (detail) {
         case "events":
-          return action === "samples" ? samples(q) : events(q);
+          return action === "samples" ? samples(q) : events(q, id);
         case "sessions":
-          return action ? timeline(q, action) : sessions(q);
+          return action ? timeline(q, action, id) : sessions(q, id);
         case "paths":
-          return paths(q);
+          return paths(q, id);
         case "retention":
           return retention(q);
       }
@@ -189,39 +251,45 @@ function read(path: string, q: URLSearchParams, projectId?: string): unknown {
       };
     }
     default:
-      return settings(path, q, projectId);
+      return settings(path, q, id, orgId);
   }
 }
 
 // Fail closed. No demo request, including a future write, can reach a backend.
 export function respond(input: string, init: RequestInit = {}): Response {
   const { pathname, searchParams } = new URL(input, "https://demo.invalid");
+  const projectId = /^\/api\/v1\/projects\/([^/]+)/.exec(pathname)?.[1];
+  const current = listDemoProjects().find((item) => item.id === projectId);
+  const orgId = /^\/api\/v1\/organizations\/([^/]+)/.exec(pathname)?.[1] ?? current?.organizationId;
+  if ((projectId && !current) || (orgId && !organizations.some((org) => org.id === orgId))) {
+    return missing();
+  }
   const path = pathname
     .replace(/^\/api\/v1\//, "")
     .replace(/^(projects|organizations)\/[^/]+\/?/, "");
   const method = init.method ?? "GET";
   if (path === "console-monitoring") return new Response(null, { status: 204 });
   if (method === "POST" && path === "behavior/funnels/query")
-    return Response.json(funnel(JSON.parse(String(init.body))));
-  if (method === "POST" && pathname === `/api/v1/organizations/${organization.id}/projects`) {
-    return Response.json(createDemoProject(JSON.parse(String(init.body))), { status: 201 });
+    return Response.json(funnel(JSON.parse(String(init.body)), projectId));
+  if (method === "POST" && orgId && path === "projects") {
+    return Response.json(createDemoProject(orgId, JSON.parse(String(init.body))), { status: 201 });
   }
-  if (method === "PUT" && pathname === `/api/v1/projects/${project.id}/filters`) {
-    return Response.json(saveDemoFilters(JSON.parse(String(init.body))));
+  if (method === "PUT" && projectId && path === "filters") {
+    return Response.json(saveDemoFilters(projectId, JSON.parse(String(init.body))));
   }
-  const result = alerts(path, method, init);
+  const result = alerts(path, method, init, orgId, projectId);
   if (result !== undefined) return Response.json(result);
   if (method !== "GET") {
     const message = tr("在线体验不会保存此操作。请在自托管实例中使用此功能。");
     toast.info(message, { id: "demo-read-only" });
     return Response.json({ error: { code: "DEMO_READ_ONLY", message } }, { status: 403 });
   }
-  const projectId = /^\/api\/v1\/projects\/([^/]+)/.exec(pathname)?.[1];
-  const data = read(path, searchParams, projectId);
-  if (data === undefined)
-    return Response.json(
-      { error: { code: "DEMO_NOT_FOUND", message: tr("演示数据中没有此记录。") } },
-      { status: 404 },
-    );
-  return Response.json(data);
+  const data = read(path, searchParams, projectId, orgId);
+  return data === undefined ? missing() : Response.json(data);
+}
+function missing() {
+  return Response.json(
+    { error: { code: "DEMO_NOT_FOUND", message: tr("演示数据中没有此记录。") } },
+    { status: 404 },
+  );
 }

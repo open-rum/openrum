@@ -1,3 +1,4 @@
+import { Input } from "@/components/ui/input";
 import { tr, formatLocale } from "@/i18n";
 import { environmentLabel, projectEnvironments } from "@/lib/projects/environments";
 /* eslint-disable react-refresh/only-export-components -- shared analysis context and toolbar are one product contract */
@@ -93,8 +94,9 @@ export function isAnalysisRoute(pathname: string) {
 
 export function useAnalysisContextState(project: Project | undefined, active: boolean) {
   const href = useSyncExternalStore(subscribeToLocation, currentURL, currentURL);
-  // A relative preset lives in the URL by name and is re-resolved every minute.
-  const minute = useMinuteClock();
+  // Only dashboards use five-minute ticks. Manual URL changes still resolve immediately.
+  const dashboard = /^\/projects\/[^/]+\/overview(?:\/|$)/.test(new URL(href).pathname);
+  const minute = useMinuteClock(dashboard ? 5 : 1);
   const value = useMemo(
     () => resolveContext(project, new URL(href), new Date()),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `minute` re-resolves the preset
@@ -285,10 +287,10 @@ export function AnalysisContextControls({ context }: { context: AnalysisContextV
             {tr("开始 · ")}
             {formatDraftDay(shownFrom)}
           </label>
-          <input
+          <Input
             id="analysis-range-from-time"
             type="time"
-            className={cn("input input-sm w-full", customError && "input-error")}
+            className={cn("input-sm", customError && "input-error")}
             value={shownFromTime}
             aria-invalid={Boolean(customError)}
             onChange={(event) => {
@@ -303,10 +305,10 @@ export function AnalysisContextControls({ context }: { context: AnalysisContextV
             {tr("结束 · ")}
             {formatDraftDay(shownTo)}
           </label>
-          <input
+          <Input
             id="analysis-range-to-time"
             type="time"
-            className={cn("input input-sm w-full", customError && "input-error")}
+            className={cn("input-sm", customError && "input-error")}
             value={shownToTime}
             aria-invalid={Boolean(customError)}
             onChange={(event) => {

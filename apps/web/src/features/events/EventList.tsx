@@ -1,7 +1,17 @@
 import { tr } from "@/i18n/events";
 import { formatLocale } from "@/i18n";
-import { useMemo, useState } from "react";
-import { ArrowDownIcon, ArrowUpIcon, Columns3Icon } from "lucide-react";
+import { useState } from "react";
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  Columns3Icon,
+  FileTextIcon,
+  MousePointerClickIcon,
+  RouteIcon,
+  ZapIcon,
+  ChevronRightIcon,
+} from "lucide-react";
+import { EventCopyButton } from "./EventCopyButton";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -25,12 +35,10 @@ import type { BehaviorKind } from "@/lib/api/analytics";
 import { kindLabel, type CatalogEntry } from "./catalog";
 import {
   defaultColumns,
-  defaultSort,
   listColumns,
   nextSort,
   perUser,
   readColumns,
-  sortEntries,
   writeColumns,
   type ColumnId,
   type SortState,
@@ -43,12 +51,16 @@ import {
  */
 export function EventList({
   catalog,
+  sort,
+  setSort,
   total,
   selectedKind,
   selectedName,
   onOpen,
 }: {
   catalog: CatalogEntry[];
+  sort: SortState;
+  setSort: (next: SortState) => void;
   /** Events across the whole range, the denominator for the share column. */
   total: number;
   selectedKind?: BehaviorKind;
@@ -56,10 +68,7 @@ export function EventList({
   onOpen: (kind: BehaviorKind, name: string) => void;
 }) {
   const [columns, setColumns] = useState<ColumnId[]>(readColumns);
-  const [sort, setSort] = useState<SortState>(defaultSort);
-  const rows = useMemo(() => sortEntries(catalog, sort), [catalog, sort]);
   const visible = listColumns.filter((column) => columns.includes(column.id));
-  const peak = Math.max(1, ...catalog.map((entry) => entry.metric.events));
 
   function choose(next: ColumnId[]) {
     const ordered = listColumns.map((column) => column.id).filter((id) => next.includes(id));
@@ -70,12 +79,9 @@ export function EventList({
   return (
     <section className="behavior-panel event-list" aria-labelledby="event-list-title">
       <div className="behavior-panel__header">
-        <div>
+        <div className="flex items-center gap-2">
           <h2 id="event-list-title">{tr("事件列表")}</h2>
-          <p>
-            {catalog.length}
-            {tr(" 个活跃事件，点击一行查看详情，点击表头排序")}
-          </p>
+          <span className="badge badge-ghost badge-sm tabular-nums">{catalog.length}</span>
         </div>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -126,11 +132,13 @@ export function EventList({
                   aria-sort={
                     active ? (sort.direction === "asc" ? "ascending" : "descending") : "none"
                   }
+                  data-column={column.id}
                   className={column.id === "name" ? "event-list__name" : undefined}
                 >
                   <button
                     type="button"
                     className="event-sort"
+                    title={column.hint}
                     data-active={active || undefined}
                     onClick={() => setSort(nextSort(sort, column.id))}
                   >
@@ -149,7 +157,7 @@ export function EventList({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {rows.map((entry) => {
+          {catalog.map((entry) => {
             const selected = entry.kind === selectedKind && entry.name === selectedName;
             const open = () => onOpen(entry.kind as BehaviorKind, entry.name);
             return (
@@ -169,14 +177,8 @@ export function EventList({
                 }}
               >
                 {visible.map((column) => (
-                  <TableCell key={column.id}>
-                    <Cell
-                      id={column.id}
-                      entry={entry}
-                      total={total}
-                      peak={peak}
-                      showKind={!columns.includes("kind")}
-                    />
+                  <TableCell key={column.id} data-column={column.id}>
+                    <Cell id={column.id} entry={entry} total={total} />
                   </TableCell>
                 ))}
               </TableRow>
@@ -188,45 +190,41 @@ export function EventList({
   );
 }
 
-function Cell({
-  id,
-  entry,
-  total,
-  peak,
-  showKind,
-}: {
-  id: ColumnId;
-  entry: CatalogEntry;
-  total: number;
-  peak: number;
-  /** The type is written under the name only while it has no column of its own. */
-  showKind: boolean;
-}) {
+function Cell({ id, entry, total }: { id: ColumnId; entry: CatalogEntry; total: number }) {
   switch (id) {
     case "name": {
       const label = eventLabel(entry.kind, entry.name);
-      // Built-in kinds are named after their only event, so repeating it says nothing.
-      const kind = kindLabel(entry.kind);
+      const Icon =
+        {
+          page_view: FileTextIcon,
+          click: MousePointerClickIcon,
+          navigation: RouteIcon,
+          custom: ZapIcon,
+        }[entry.kind] ?? ZapIcon;
       return (
-        <>
-          <strong>{label}</strong>
-          {showKind && kind !== label ? <small>{kind}</small> : null}
-        </>
+        <div className="event-name">
+          <span title={kindLabel(entry.kind)}>
+            <Icon className="size-4" aria-hidden="true" />
+          </span>
+          <strong title={label}>{label}</strong>
+          <EventCopyButton value={entry.name} label={tr("复制事件名称")} />
+          <ChevronRightIcon className="size-4" aria-hidden="true" />
+        </div>
       );
     }
     case "kind":
       return <>{kindLabel(entry.kind)}</>;
     case "events":
-      return (
-        <>
-          {entry.metric.events.toLocaleString(formatLocale)}
-          <span className="event-bar" aria-hidden="true">
-            <i style={{ width: `${Math.max(2, (entry.metric.events / peak) * 100)}%` }} />
-          </span>
-        </>
-      );
+      return <>{entry.metric.events.toLocaleString(formatLocale)}</>;
     case "share":
-      return <>{formatPercent(entry.metric.events, total)}</>;
+      return (
+        <div className="event-share">
+          <span className="event-bar" aria-hidden="true">
+            <i style={{ width: `${total ? (entry.metric.events / total) * 100 : 0}%` }} />
+          </span>
+          {formatPercent(entry.metric.events, total)}
+        </div>
+      );
     case "users":
       return <>{entry.metric.uniqueUsers.toLocaleString(formatLocale)}</>;
     case "sessions":

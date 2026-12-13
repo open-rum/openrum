@@ -27,6 +27,8 @@ export function SampleExtras({ sample, projectId }: { sample: APISample; project
   // Opens on the first tab with something in it until the reader picks one; a pick then stays
   // while they move between requests, so comparing two responses does not keep resetting.
   const [picked, setPicked] = useState<ExtraTab>();
+  const [expanded, setExpanded] = useState(false);
+  const empty = !Object.values(content).some(Boolean);
   const value =
     picked ??
     (["request", "response", "attributes"] as const).find((tab) => content[tab]) ??
@@ -34,41 +36,56 @@ export function SampleExtras({ sample, projectId }: { sample: APISample; project
 
   return (
     <section className="api-sample-card" aria-labelledby="sample-extra">
-      <h3 id="sample-extra">{tr("附加信息")}</h3>
-      <Tabs value={value} onValueChange={(next) => setPicked(next as ExtraTab)}>
-        <TabsList variant="line" aria-label={tr("附加信息分区")} className="api-sample-tablist">
-          <TabsTrigger value="request">{tr("请求")}</TabsTrigger>
-          <TabsTrigger value="response">{tr("响应")}</TabsTrigger>
-          <TabsTrigger value="attributes">{tr("自定义属性")}</TabsTrigger>
-        </TabsList>
-        <TabsContent value="request" className="api-sample-tabpanel">
-          <Payload
-            sample={sample}
-            projectId={projectId}
-            headers={sample.requestHeaders}
-            body={sample.requestBody}
-            headersTitle={tr("请求头")}
-            bodyTitle={tr("请求体")}
-          />
-        </TabsContent>
-        <TabsContent value="response" className="api-sample-tabpanel">
-          <Payload
-            sample={sample}
-            projectId={projectId}
-            headers={sample.responseHeaders}
-            body={sample.responseBody}
-            headersTitle={tr("响应头")}
-            bodyTitle={tr("响应体")}
-          />
-        </TabsContent>
-        <TabsContent value="attributes" className="api-sample-tabpanel">
-          {attributes.length ? (
-            <NameValueTable title={tr("自定义属性")} nameLabel={tr("属性")} rows={attributes} />
-          ) : (
-            <p className="api-samples__note">{tr("这个请求没有自定义属性。")}</p>
-          )}
-        </TabsContent>
-      </Tabs>
+      <h3 id="sample-extra">
+        {empty ? (
+          <button
+            className="flex w-full cursor-pointer items-center justify-between"
+            aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}
+          >
+            {tr("附加信息")}
+            <span aria-hidden="true">{expanded ? "−" : "+"}</span>
+          </button>
+        ) : (
+          tr("附加信息")
+        )}
+      </h3>
+      {!empty || expanded ? (
+        <Tabs value={value} onValueChange={(next) => setPicked(next as ExtraTab)}>
+          <TabsList variant="line" aria-label={tr("附加信息分区")} className="api-sample-tablist">
+            <TabsTrigger value="request">{tr("请求")}</TabsTrigger>
+            <TabsTrigger value="response">{tr("响应")}</TabsTrigger>
+            <TabsTrigger value="attributes">{tr("自定义属性")}</TabsTrigger>
+          </TabsList>
+          <TabsContent value="request" className="api-sample-tabpanel">
+            <Payload
+              sample={sample}
+              projectId={projectId}
+              headers={sample.requestHeaders}
+              body={sample.requestBody}
+              headersTitle={tr("请求头")}
+              bodyTitle={tr("请求体")}
+            />
+          </TabsContent>
+          <TabsContent value="response" className="api-sample-tabpanel">
+            <Payload
+              sample={sample}
+              projectId={projectId}
+              headers={sample.responseHeaders}
+              body={sample.responseBody}
+              headersTitle={tr("响应头")}
+              bodyTitle={tr("响应体")}
+            />
+          </TabsContent>
+          <TabsContent value="attributes" className="api-sample-tabpanel">
+            {attributes.length ? (
+              <NameValueTable title={tr("自定义属性")} nameLabel={tr("属性")} rows={attributes} />
+            ) : (
+              <p className="api-samples__note">{tr("这个请求没有自定义属性。")}</p>
+            )}
+          </TabsContent>
+        </Tabs>
+      ) : null}
     </section>
   );
 }

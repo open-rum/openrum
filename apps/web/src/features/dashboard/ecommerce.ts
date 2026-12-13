@@ -83,12 +83,12 @@ export function ecommerceWidgets(): Widget[] {
     createCatalogWidget(
       "breakdown",
       { metrics: ["traffic.pageViews"], dimension: "device" },
-      { title: tr("设备分布"), view: "donut", size: "third" },
+      { title: tr("设备分布"), view: "composition", size: "third" },
     ),
     createCatalogWidget(
       "breakdown",
       { metrics: ["traffic.pageViews"], dimension: "browser" },
-      { title: tr("浏览器分布"), view: "donut", size: "third" },
+      { title: tr("浏览器分布"), view: "bar", size: "third" },
     ),
     libraryEntry("top-pages").create(),
     libraryEntry("slow-apis").create(),

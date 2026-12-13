@@ -1,3 +1,4 @@
+import { Input } from "@/components/ui/input";
 import { tr } from "@/i18n/settings";
 import { formatLocale } from "@/i18n";
 import { useMemo, useState } from "react";
@@ -141,11 +142,11 @@ export function MembersPage() {
             >
               <label className="text-sm font-medium">
                 {tr("已有用户邮箱")}
-                <input
+                <Input
                   name="email"
                   type="email"
                   required
-                  className="input mt-2 w-full"
+                  className="mt-2"
                   placeholder="developer@company.com"
                 />
               </label>

@@ -1,5 +1,5 @@
-import { useQueries, useQuery, type UseQueryResult } from "@tanstack/react-query";
-import { getOverview, type OverviewResponse } from "@/lib/api/client";
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { getOverview, getTopIssues, type OverviewResponse } from "@/lib/api/client";
 import {
   getBehaviorAnalytics,
   type BehaviorAnalyticsResponse,
@@ -14,10 +14,11 @@ import {
   type MetricsResult,
 } from "@/lib/api/metricsQuery";
 import type { OverviewFilters } from "@/lib/filters/schema";
-import { readWidget, rememberCatalogLabels, type StoredWidget, type Widget } from "./model";
+import { rememberCatalogLabels, type Widget } from "./model";
 import { DASHBOARD_MAX_POINTS, useDashboardPointBudget } from "./chartDensity";
 
 export type DashboardData =
+  | { source: "topIssues"; result: Awaited<ReturnType<typeof getTopIssues>> }
   | { source: "overview"; result: OverviewResponse }
   | { source: "events"; result: BehaviorAnalyticsResponse }
   | { source: "catalog"; result: MetricsResult };
@@ -75,9 +76,8 @@ export function effectiveOverviewFilters(
 const linkFilterSources = new Set(["traffic", "vitals", "api", "issues"]);
 
 /**
- * The query a catalog module sends. A stat always carries its comparison and a ranked
- * table always carries its change and sparkline, so switching a stat's appearance never
- * issues a new query and a stat shares its request with a matching trend.
+ * Stats always include comparison so changing their appearance reuses the same query.
+ * Rankings and their details share a single comparison query without per-row trends.
  */
 export function catalogQueryParams(
   widget: Widget,
@@ -90,7 +90,7 @@ export function catalogQueryParams(
   let shape: MetricsQueryParams["shape"] = "series";
   let stack: MetricsQueryParams["stack"];
   let compare = data.compare === "previous";
-  let sparkline = data.sparkline ?? false;
+
   if (widget.type === "stat") compare = true;
   else if (widget.type === "timeseries") {
     shape = data.dimension ? "seriesByDimension" : "series";
@@ -99,7 +99,6 @@ export function catalogQueryParams(
   else if (widget.type === "ranked-table") {
     shape = "table";
     compare = true;
-    sparkline = true;
   } else if (widget.type === "metric-table") shape = "table";
 
   const moduleFilters = { ...data.filters };
@@ -125,7 +124,7 @@ export function catalogQueryParams(
     topN: data.groups?.length ? undefined : data.topN,
     sort: data.sort,
     order: data.order,
-    sparkline: shape === "table" ? sparkline : false,
+    sparkline: false,
     stack,
     groups: shape === "series" ? undefined : data.groups,
   };
@@ -162,6 +161,17 @@ export function moduleQueryOptions(
   }
   if (widget.data.source === "overview") {
     const effective = effectiveOverviewFilters(widget, filters);
+    if (widget.type === "top-issues")
+      return {
+        queryKey: [...base, "topIssues", effective.release ?? "", effective.route ?? ""],
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<DashboardData> =>
+          limited(signal, async () => ({
+            source: "topIssues",
+            result: await getTopIssues(effective, signal),
+          })),
+        staleTime: 30_000,
+        enabled: maxPoints > 0,
+      };
     return {
       queryKey: [...base, "overview", effective.release ?? "", effective.route ?? ""],
       queryFn: ({ signal }: { signal: AbortSignal }): Promise<DashboardData> =>
@@ -196,28 +206,6 @@ export function moduleQueryOptions(
   };
 }
 
-export function useDashboardQueries(
-  widgets: StoredWidget[],
-  filters: OverviewFilters,
-  userId: string,
-) {
-  const maxPoints = useDashboardPointBudget();
-  const options = new Map<string, ReturnType<typeof moduleQueryOptions>>();
-  const identities = new Map<string, string>();
-  for (const record of widgets) {
-    const widget = readWidget(record);
-    if (!widget) continue;
-    const query = moduleQueryOptions(widget, filters, userId, maxPoints);
-    const key = JSON.stringify(query.queryKey);
-    options.set(key, query);
-    identities.set(widget.id, key);
-  }
-  const entries = [...options.entries()];
-  const results = useQueries({ queries: entries.map(([, query]) => query) });
-  const byKey = new Map(entries.map(([key], index) => [key, results[index]]));
-  return new Map([...identities].map(([id, key]) => [id, byKey.get(key)!]));
-}
-
 /**
  * The metric catalog. Only the editor and presets need it: rendering reads each
  * response's own metric metadata, so a slow catalog never delays the dashboard.
@@ -237,5 +225,8 @@ export function useMetricCatalog(projectId: string, userId: string, enabled = tr
 
 export function useModulePreview(widget: Widget, filters: OverviewFilters, userId: string) {
   const maxPoints = useDashboardPointBudget();
-  return useQuery(moduleQueryOptions(widget, filters, userId, maxPoints));
+  return useQuery({
+    ...moduleQueryOptions(widget, filters, userId, maxPoints),
+    refetchOnMount: false,
+  });
 }

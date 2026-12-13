@@ -71,6 +71,18 @@ export function resolveConfigEndpoint(
   }
 }
 
+/** Exclude both the sender and configuration refresh from network telemetry. */
+export function monitoringEndpoints(
+  resolved: Pick<ResolvedClientOptions, "endpoint" | "configEndpoint">,
+): string[] {
+  const configEndpoint = resolveConfigEndpoint(
+    resolved.endpoint,
+    resolved.configEndpoint,
+    typeof location === "undefined" ? undefined : location.href,
+  );
+  return [resolved.endpoint, ...(configEndpoint ? [configEndpoint] : [])];
+}
+
 export function startRemoteConfig(
   target: SamplingTarget,
   options: Pick<ResolvedClientOptions, "writeKey" | "endpoint" | "configEndpoint">,

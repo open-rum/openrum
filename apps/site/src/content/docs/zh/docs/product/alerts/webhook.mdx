@@ -6,7 +6,7 @@ appliesTo: Alpha
 
 import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
 
-Webhook 渠道会将每条告警以签名 JSON 格式 `POST` 到你的 HTTPS 服务，适合自动创建工单、触发值班呼叫工具，或转发到尚未原生支持的聊天平台。
+需要自动建工单或通知值班平台时，在组织中配置 **Webhook** 渠道。OpenRUM 通过 HTTPS 发送带签名的 JSON `POST`。接收端先验证签名，再按消息类型决定是否创建工单。
 
 ## 添加 Webhook 渠道
 
@@ -27,6 +27,12 @@ Webhook 渠道会将每条告警以签名 JSON 格式 `POST` 到你的 HTTPS 服
 </Steps>
 
 ## 请求格式
+
+先用测试请求验证接收端。看到 `kind` 为 `test` 时，验证签名并返回成功状态，跳过正式派单。若通知记录显示发送失败，先对照收到的原始请求体和时间戳检查签名计算，再检查接收端响应码。
+
+<a class="docs-console-shot" href="/screenshots/docs-webhook-channel-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
+  <img src="/screenshots/docs-webhook-channel-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="新增 Webhook 渠道时可选择保存后发送测试消息" />
+</a>
 
 OpenRUM 发送 `POST` 请求，`Content-Type` 为 `application/json`，并附带两个签名头：
 

@@ -165,6 +165,35 @@ func (*recordingHistory) MarkNotified(context.Context, uuid.UUID, AlertWindow, t
 	return nil
 }
 
+type unavailableAlertIssueStates struct{ err error }
+
+func (states unavailableAlertIssueStates) ListIgnoredFingerprints(context.Context, uuid.UUID) (map[string]struct{}, error) {
+	return nil, states.err
+}
+
+func TestIssueStateReadFailureIsRecordedAndReturned(t *testing.T) {
+	stateErr := errors.New("issue states unavailable")
+	rules := fixtureRules{rules: []metadata.AlertRule{
+		{ID: uuid.New(), ProjectID: uuid.New(), Metric: metadata.AlertErrorCount, Comparator: "gte", WindowMinutes: 5},
+		{ID: uuid.New(), ProjectID: uuid.New(), Metric: metadata.AlertErrorRate, Comparator: "gte", WindowMinutes: 5},
+	}}
+	history := &recordingHistory{}
+	dispatcher := &fixtureDispatcher{}
+	metrics := NewClickHouseAlertMetrics(nil, unavailableAlertIssueStates{stateErr})
+	evaluator := NewAlertEvaluator(rules, metrics, history, dispatcher)
+	if err := evaluator.Evaluate(t.Context()); !errors.Is(err, stateErr) {
+		t.Fatalf("Evaluate error = %v, want %v", err, stateErr)
+	}
+	if len(history.evaluations) != len(rules.rules) || dispatcher.count.Load() != 0 {
+		t.Fatalf("evaluations=%+v dispatched=%d", history.evaluations, dispatcher.count.Load())
+	}
+	for _, evaluation := range history.evaluations {
+		if evaluation.Status != "failed" || evaluation.ErrorCode != "metric_unavailable" || evaluation.Value != nil {
+			t.Errorf("expected a recorded metric failure, got %+v", evaluation)
+		}
+	}
+}
+
 type fixtureWindowMetrics map[time.Time]float64
 
 func (metrics fixtureWindowMetrics) Read(_ context.Context, _ metadata.AlertRule, window AlertWindow) (float64, error) {

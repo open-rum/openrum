@@ -1,3 +1,4 @@
+import { Input } from "@/components/ui/input";
 import { tr } from "@/i18n/sessions";
 import { useState } from "react";
 import { Columns3Icon, PlusIcon } from "lucide-react";
@@ -51,8 +52,8 @@ export function LogColumnPicker({
             {tr("恢复默认")}
           </button>
         </div>
-        <input
-          className="input input-sm w-full shrink-0"
+        <Input
+          className="input-sm shrink-0"
           aria-label={tr("查找或添加属性列")}
           placeholder={tr("查找字段，或输入属性名")}
           value={search}

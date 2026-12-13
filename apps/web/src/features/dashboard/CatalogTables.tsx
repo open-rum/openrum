@@ -1,12 +1,10 @@
 import { tr } from "@/i18n/dashboard";
-import { devMockMode } from "@/demo/mode";
-import { TrendCell } from "@/demo/TrendCell";
-import { useState } from "react";
+import { BuiltInOverviewContext } from "./builtInOverview";
+import { performanceRating, ratingLabel, ratingBadge } from "@/features/performance/score";
+import { useContext, useState } from "react";
 import { ArrowDownIcon, ArrowUpIcon, TrendingDownIcon, TrendingUpIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { changeTone, formatChange } from "@/lib/charts/comparison";
-import { categoryColor } from "@/lib/charts/palette";
-import { Sparkline } from "@/lib/charts/Sparkline";
 import type { OverviewFilters } from "@/lib/filters/schema";
 import { formatDetailedMetric, formatMetric, type Unit } from "./adapters";
 import type { MatrixData, RankedData } from "./adaptCatalog";
@@ -59,7 +57,7 @@ function EmptyTable() {
   );
 }
 
-/** One metric ranked by group: value, change against the previous period and a trend. */
+/** One metric ranked by group: value, change against the previous period. */
 export function RankedTable({
   data,
   title,
@@ -71,11 +69,16 @@ export function RankedTable({
   filters: OverviewFilters;
   detailed?: boolean;
 }) {
+  const overview = useContext(BuiltInOverviewContext) && !detailed;
   if (!data.rows.length) return <EmptyTable />;
   const dimensionName =
     catalogDimensionLabels[data.dimension] ?? data.dimension.replace(/^property:/, "");
   const rows = detailed ? data.rows : data.rows.slice(0, 10);
   const total = data.total ?? 0;
+  const maximum =
+    overview && data.meta.id === "traffic.pageViews"
+      ? Math.max(0, ...rows.map((row) => row.current ?? 0))
+      : 0;
   return (
     <div className="dashboard-catalog-table flex min-w-0 flex-col gap-2" data-ranked-table>
       <div
@@ -91,7 +94,6 @@ export function RankedTable({
               <th>{dimensionName}</th>
               <th className="text-right">{data.meta.label}</th>
               <th className="text-right">{tr("变化")}</th>
-              <th className="dashboard-catalog-trend w-28">{tr("趋势")}</th>
               {data.shareable ? (
                 <th className="dashboard-catalog-share text-right">{tr("占比")}</th>
               ) : null}
@@ -124,7 +126,14 @@ export function RankedTable({
                       </span>
                     )}
                   </td>
-                  <td className="text-right font-medium tabular-nums">
+                  <td className="relative isolate text-right font-medium tabular-nums">
+                    {maximum > 0 && row.current != null ? (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-y-1 left-0 -z-10 rounded-sm bg-[var(--ds-chart-1)] opacity-15"
+                        style={{ width: (100 * row.current) / maximum + "%" }}
+                      />
+                    ) : null}
                     {formatMetric(row.current, data.unit)}
                     {row.sufficient ? null : (
                       <span
@@ -142,16 +151,6 @@ export function RankedTable({
                       direction={data.meta.direction}
                     />
                   </td>
-                  {import.meta.env.VITE_DEMO_MODE === "true" ||
-                  (import.meta.env.DEV && devMockMode) ? (
-                    <TrendCell>
-                      <Sparkline values={row.sparkline} color={categoryColor(0)} />
-                    </TrendCell>
-                  ) : (
-                    <td className="dashboard-catalog-trend">
-                      <Sparkline values={row.sparkline} color={categoryColor(0)} />
-                    </td>
-                  )}
                   {data.shareable ? (
                     <td className="dashboard-catalog-share text-right text-base-content/70 tabular-nums">
                       {total > 0 && row.current !== null ? donutShare(row.current / total) : "—"}
@@ -188,6 +187,7 @@ export function MetricTable({
     key: data.columns[0]?.key ?? "",
     direction: "desc",
   });
+  const overview = useContext(BuiltInOverviewContext) && !detailed;
   if (!data.rows.length) return <EmptyTable />;
   const dimensionName =
     catalogDimensionLabels[data.dimension] ?? data.dimension.replace(/^property:/, "");
@@ -252,15 +252,23 @@ export function MetricTable({
             {rows.map((row) => (
               <tr key={row.value}>
                 <td className="sticky left-0 max-w-56 bg-card">
-                  <span className="block truncate" title={row.label}>
-                    {row.label}
-                  </span>
+                  {overview && data.dimension === "api" ? (
+                    <ApiPath label={row.label} />
+                  ) : (
+                    <span className="block truncate" title={row.label}>
+                      {row.label}
+                    </span>
+                  )}
                 </td>
                 {data.columns.map((column) => {
                   const cell = row.cells[column.key];
                   return (
                     <td key={column.key} className="text-right tabular-nums">
-                      {formatDetailedMetric(cell?.value ?? null, column.unit)}
+                      {overview && cell?.sufficient && cell.value !== null ? (
+                        <HealthValue id={column.meta.id} value={cell.value} unit={column.unit} />
+                      ) : (
+                        formatDetailedMetric(cell?.value ?? null, column.unit)
+                      )}
                       {cell && !cell.sufficient ? (
                         <span
                           className="ml-1 text-xs text-base-content/70"
@@ -287,4 +295,48 @@ export function MetricTable({
 
 function unitHint(unit: Unit) {
   return unit === "percent" ? "%" : unit === "ms" ? "ms" : "";
+}
+
+function ApiPath({ label }: { label: string }) {
+  const match = /^(GET|PUT|POST|PATCH|DELETE|OPTIONS|HEAD|CONNECT|TRACE)\s+(.+)$/i.exec(label);
+  return (
+    <span className="flex items-center gap-1.5" title={label}>
+      {match && <span className="badge badge-sm badge-ghost shrink-0 font-mono">{match[1]}</span>}
+      <span className="truncate">{match?.[2] ?? label}</span>
+    </span>
+  );
+}
+
+function HealthValue({ id, value, unit }: { id: string; value: number; unit: Unit }) {
+  const formatted = formatDetailedMetric(value, unit);
+  const vital =
+    id === "vitals.lcpP75"
+      ? "LCP"
+      : id === "vitals.clsP75"
+        ? "CLS"
+        : id === "vitals.inpP75"
+          ? "INP"
+          : null;
+  if (vital) {
+    const rating = performanceRating(value, vital);
+    return (
+      <span
+        className={cn("badge badge-soft badge-sm", ratingBadge[rating])}
+        title={ratingLabel(rating)}
+      >
+        {formatted}
+        <span className="sr-only">{ratingLabel(rating)}</span>
+      </span>
+    );
+  }
+  if (id === "api.durationP95" && value >= 500)
+    return (
+      <span
+        className={cn("badge badge-soft badge-sm", value >= 1000 ? "badge-error" : "badge-warning")}
+        title={tr("P95 耗时提示：500 ms 起为黄色，1,000 ms 起为红色。")}
+      >
+        {formatted}
+      </span>
+    );
+  return formatted;
 }

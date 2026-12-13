@@ -6,11 +6,17 @@ appliesTo: Alpha
 
 import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
 
-API Request 事件自动记录浏览器发起的 `fetch` 和 `XMLHttpRequest` 的耗时与失败信号。因为与页面浏览、错误共用同一份事件数据，你可以把接口异常直接追溯到受影响的会话与 Issue。
+用户反馈提交订单后一直等待时，打开 **API**，选择出问题的项目、时间范围和环境。这里的耗时来自浏览器的 `fetch` 和 `XMLHttpRequest` 请求，包含网络往返时间，单凭这个值无法确定服务端处理时间。
 
 脚本、样式表、图片和字体不属于 API Request，在[资源](/zh/docs/product/performance/#静态资源)页面分析。
 
 ## 端点列表与核心指标
+
+输入 `method:POST route:/checkout`，筛选从结算页发出的 POST 请求。先对照请求量、失败次数和失败率，再比较 P50 与 P95。如果只有 P95 明显上升，优先看慢请求样本。如果 4xx 集中增加，先核对请求参数和登录状态。
+
+<a class="docs-console-shot" href="/screenshots/docs-api-list-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
+  <img src="/screenshots/docs-api-list-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="结算页 POST 请求的接口列表和结果构成" />
+</a>
 
 **API** 页面按**归一化后的端点**聚合请求（借助项目的 URL 归一化规则，将动态 ID 归并为稳定的路由模板，例如 `/orders/:id`）：
 
@@ -25,11 +31,21 @@ API Request 事件自动记录浏览器发起的 `fetch` 和 `XMLHttpRequest` �
 
 ## 端点详情与关联排查
 
-点击列表中的任意端点打开详情抽屉，可进一步查看：
+<Steps>
 
-- **趋势与维度拆分：** 查看该端点的耗时、失败率趋势，以及按 Route 和 Release 的分布。
-- **单条请求样本：** 检视具体的慢请求或失败请求（方法、状态码、耗时、所在页面和版本）。
-- **跨页跳转：** 从失败样本一键跳转到对应的[会话时间线](/zh/docs/product/investigation/#会话时间线排查)，还原用户触发请求前的操作以及是否连带引发了未捕获 Issue。
+1. 点开一个接口。在**趋势**中找到异常时段，查看响应状态码分布。切换到**仅异常**时，按异常响应总量解读占比。
+
+2. 在**影响分析**和**关联页面**中核对异常集中在哪些客户端和路由。若范围太大，返回列表加上版本条件。
+
+3. 进入**请求样本**，按问题选择失败请求或慢请求。输入用户 ID 的开头可以缩小范围。打开一条记录，对照状态码、错误信息和耗时。
+
+4. 在**用户与会话**中打开[会话时间线](/zh/docs/product/investigation/#会话时间线排查)，确认请求前的用户动作和请求后的页面反馈。
+
+</Steps>
+
+<a class="docs-console-shot" href="/screenshots/docs-api-sample-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
+  <img src="/screenshots/docs-api-sample-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="失败请求样本的网络错误、耗时及附加属性" />
+</a>
 
 ## 默认隐私保护
 

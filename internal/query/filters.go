@@ -18,13 +18,14 @@ var (
 )
 
 type OverviewFilters struct {
-	ProjectID   uuid.UUID `json:"projectId"`
-	From        time.Time `json:"from"`
-	To          time.Time `json:"to"`
-	Environment string    `json:"environment,omitempty"`
-	Release     string    `json:"release,omitempty"`
-	Route       string    `json:"route,omitempty"`
-	MaxPoints   int       `json:"maxPoints,omitempty"`
+	TopIssuesOnly bool      `json:"-"`
+	ProjectID     uuid.UUID `json:"projectId"`
+	From          time.Time `json:"from"`
+	To            time.Time `json:"to"`
+	Environment   string    `json:"environment,omitempty"`
+	Release       string    `json:"release,omitempty"`
+	Route         string    `json:"route,omitempty"`
+	MaxPoints     int       `json:"maxPoints,omitempty"`
 }
 
 func NormalizeOverviewFilters(filters OverviewFilters) (OverviewFilters, error) {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -84,7 +85,16 @@ func APIFiltersFromValues(values url.Values, projectID uuid.UUID) (query.APIFilt
 	if err != nil {
 		return query.APIFilters{}, err
 	}
+	var slowAbove *float64
+	if values.Has("slowAboveMs") {
+		threshold, err := strconv.ParseFloat(values.Get("slowAboveMs"), 64)
+		if err != nil {
+			return query.APIFilters{}, query.ErrInvalidAPIFilters
+		}
+		slowAbove = &threshold
+	}
 	return query.NormalizeAPIFilters(query.APIFilters{
+		SampleKind: values.Get("sample"), SlowAboveMS: slowAbove,
 		ProjectID: projectID, From: from, To: to, Environment: values.Get("environment"),
 		Release: values.Get("release"), Route: values.Get("route"), Methods: values["methods"],
 		Method: values.Get("method"), URL: values.Get("url"), Search: values.Get("search"),

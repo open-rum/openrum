@@ -1,14 +1,12 @@
 import { tr } from "@/i18n/performance";
 import { formatLocale } from "@/i18n";
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { timeAxis, valueAxis, VALUE_AXIS_MARGIN_TOP } from "@/lib/charts/axes";
-import { ChartAreaIcon, ChartColumnIcon, ChartLineIcon } from "lucide-react";
-import { Area, Bar, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from "recharts";
+import { Area, CartesianGrid, ComposedChart, ReferenceLine, XAxis, YAxis } from "recharts";
 import { ChartSwitch } from "@/components/daisy/ChartSwitch";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { useBarRadiusTop } from "@/lib/charts/useBarRadius";
+import { Switch } from "@/components/ui/switch";
 import { useChartMotion } from "@/lib/charts/useChartMotion";
 import { smoothCurve } from "@/lib/charts/smoothCurve";
 import { isolatedDot } from "@/lib/charts/isolatedDot";
@@ -17,12 +15,12 @@ import { PARTIAL_SUFFIX } from "@/lib/charts/plotData";
 import { intervalLabel, type TimeSeriesRow } from "@/lib/charts/timeSeries";
 import {
   formatPerformanceMetric,
-  type PerformanceMetricKey,
   type PerformanceMetricName,
   type PerformancePercentile,
   type PerformanceResponse,
 } from "@/lib/api/performance";
-import { cn } from "@/lib/utils";
+import { performanceThresholds } from "./score";
+import { alignPrevious } from "./routeDetailModel";
 import { combinedTrend, vitalSeries } from "./combinedTrend";
 import { formatTrendDate, trendAxisFormat } from "./trendTime";
 
@@ -30,150 +28,128 @@ const config = Object.fromEntries(
   vitalSeries.map(({ key, name, color }) => [key, { label: name, color }]),
 ) satisfies ChartConfig;
 
-export type VitalTrendView = "line" | "area" | "bar";
-
-const viewNames = { line: tr("折线图"), area: tr("面积图"), bar: tr("柱状图") } as const;
-
-const views = [
-  [
-    "line",
-    <>
-      <ChartLineIcon className="size-3.5" aria-hidden="true" />
-      {tr("折线")}
-    </>,
-  ],
-  [
-    "area",
-    <>
-      <ChartAreaIcon className="size-3.5" aria-hidden="true" />
-      {tr("面积")}
-    </>,
-  ],
-  [
-    "bar",
-    <>
-      <ChartColumnIcon className="size-3.5" aria-hidden="true" />
-      {tr("柱状")}
-    </>,
-  ],
-] as const satisfies readonly (readonly [VitalTrendView, unknown])[];
+const metrics = vitalSeries.map(({ name }) => [name, name] as const);
+const previousColor = "color-mix(in oklab, var(--ds-text-muted) 68%, transparent)";
 
 export function CombinedVitalTrend({
   trend,
+  previousTrend,
   range,
   percentile,
   highlightedMetric = null,
+  onSelectMetric,
 }: {
   trend: PerformanceResponse["trend"];
+  previousTrend?: PerformanceResponse["trend"];
   range?: { from?: string; to?: string; intervalSeconds?: number };
   percentile: PerformancePercentile;
   highlightedMetric?: PerformanceMetricName | null;
+  onSelectMetric?: (name: PerformanceMetricName) => void;
 }) {
   const animate = useChartMotion();
-  const barRadius = useBarRadiusTop();
   const gradientId = useId().replace(/:/g, "");
-  const [view, setView] = useState<VitalTrendView>("line");
-  const [visible, setVisible] = useState<string[]>(() =>
-    vitalSeries.filter(({ core }) => core).map(({ key }) => key),
-  );
-  const highlightedKey = highlightedMetric
-    ? (highlightedMetric.toLowerCase() as PerformanceMetricKey)
-    : null;
-  const effectiveVisible =
-    highlightedKey && !visible.includes(highlightedKey) ? [...visible, highlightedKey] : visible;
-  const data = combinedTrend(trend, percentile, range);
-  const series = vitalSeries.filter(({ key }) => effectiveVisible.includes(key));
-  const hasData = data.some((point) => series.some(({ key }) => point[key] !== null));
-  const hasTiming = series.some(({ key }) => key !== "cls");
-  const hasCLS = effectiveVisible.includes("cls");
-  const rawByBucket = new Map(data.map((row) => [row.bucket, row]));
-  const partialResult =
-    view !== "bar" && range?.from && range?.to && range?.intervalSeconds
+  const [selected, setSelected] = useState<PerformanceMetricName>("LCP");
+  const [compare, setCompare] = useState(true);
+  const name = highlightedMetric ?? selected;
+  const { key, color } = vitalSeries.find((item) => item.name === name)!;
+  const { good, poor } = performanceThresholds[name];
+  const { from, to, intervalSeconds } = range ?? {};
+  const aligned = useMemo(() => {
+    const current = combinedTrend(trend, percentile, { from, to, intervalSeconds });
+    const duration = from && to ? Date.parse(to) - Date.parse(from) : 0;
+    const previous = duration > 0 && previousTrend ? combinedTrend(previousTrend, percentile) : [];
+    return alignPrevious(current, previous, duration);
+  }, [trend, previousTrend, percentile, from, to, intervalSeconds]);
+  const hasData = aligned.some(({ current }) => current[key] !== null);
+  const hasPrevious = hasData && aligned.some(({ previous }) => previous?.[key] != null);
+  const showPrevious = compare && hasPrevious;
+  const rows = aligned.map(({ current, previous }) => ({
+    label: current.bucket,
+    [key]: current[key],
+    previous: showPrevious ? (previous?.[key] ?? null) : null,
+  }));
+  const partial =
+    from && to && intervalSeconds
       ? withPartialEdges({
-          rows: data.map((row) => ({
-            label: row.bucket,
-            lcp: row.lcp,
-            inp: row.inp,
-            cls: row.cls,
-            fcp: row.fcp,
-            ttfb: row.ttfb,
-          })),
-          keys: series.map(({ key }) => key),
-          series: series.map(({ key, name, color }) => ({
-            key,
-            label: name,
-            unit: key === "cls" ? "score" : "ms",
-            color,
-            ink: color,
-          })),
-          from: range.from,
-          to: range.to,
-          seconds: range.intervalSeconds,
+          rows,
+          keys: [key],
+          series: [{ key, label: name, unit: key === "cls" ? "score" : "ms", color, ink: color }],
+          from,
+          to,
+          seconds: intervalSeconds,
         })
       : null;
-  const chartData = partialResult
-    ? partialResult.rows.map((row, index) => ({
-        ...row,
-        bucket: data[index]!.bucket,
-        raw: data[index]!.raw,
-      }))
-    : data;
-  const partialSeries = partialResult
-    ? partialResult.series.filter((item) => item.role === "partial")
-    : [];
-  const edgeNote = partialResult?.edgeNote;
-  const axisMode = trendAxisFormat(data.map((point) => point.bucket));
+  const chartData = partial?.rows ?? rows;
+  const partialKey = key + PARTIAL_SUFFIX;
+  const axisMode = trendAxisFormat(rows.map((row) => row.label));
+  const dot = (id: string, stroke: string = color) =>
+    isolatedDot({ rows: chartData as TimeSeriesRow[] }, id, stroke);
+  const unit = key === "cls" ? "" : "ms";
+  const currentProps = {
+    ...smoothCurve,
+    dataKey: key,
+    stroke: color,
+    strokeWidth: 2,
+    fill: `url(#${gradientId})`,
+    fillOpacity: 1,
+    dot: dot(key),
+    activeDot: { r: 4 },
+    connectNulls: false,
+    isAnimationActive: animate,
+  };
   return (
     <Card
       className="performance-combined-card"
       data-highlighted-metric={highlightedMetric ?? undefined}
     >
       <CardHeader>
-        <div>
+        <div className="flex flex-wrap items-baseline gap-x-2">
           <CardTitle>{tr("性能趋势")}</CardTitle>
-          <CardDescription>
-            {tr("真实指标值 · 越低越好")}
-            {range?.intervalSeconds
-              ? tr(" · 自动 · {0}", intervalLabel(range.intervalSeconds))
-              : ""}
+          <CardDescription className="text-xs tabular-nums">
+            {percentile.toUpperCase()}
+            {intervalSeconds ? tr(" · 每 {0}", intervalLabel(intervalSeconds)) : ""}
           </CardDescription>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <ChartSwitch label={tr("图表类型")} options={views} value={view} onChange={setView} />
-        </div>
+        <ChartSwitch
+          label={tr("显示趋势指标")}
+          options={metrics}
+          value={name}
+          onChange={onSelectMetric ?? setSelected}
+          className="max-w-full [&_button]:px-1.5 sm:[&_button]:px-2"
+        />
       </CardHeader>
       <CardContent>
-        {/* Units sit on the axes themselves ("3,400 ms", "0.1 CLS"), so no caption row. */}
         {hasData ? (
           <ChartContainer
             className="performance-combined-chart"
             config={config}
-            initialDimension={{ width: 640, height: 240 }}
+            initialDimension={{ width: 640, height: 212 }}
             role="img"
-            aria-label={tr(
-              "Web Vitals {0} 真实值趋势 · {1}",
-              percentile.toUpperCase(),
-              viewNames[view],
-            )}
+            aria-label={tr("{0} {1} 趋势 · {2}", name, percentile.toUpperCase(), tr("面积图"))}
           >
             <ComposedChart
               accessibilityLayer
               data={chartData}
               margin={{ top: VALUE_AXIS_MARGIN_TOP, right: 0, bottom: 4, left: 0 }}
-              barCategoryGap="25%"
-              barGap={1}
             >
               <defs>
-                {series.map(({ key, color }) => (
-                  <linearGradient key={key} id={`${gradientId}-${key}`} x1="0" y1="0" x2="0" y2="1">
-                    <stop
-                      offset="0%"
-                      stopColor={color}
-                      stopOpacity={series.length > 1 ? 0.3 : 0.55}
-                    />
-                    <stop offset="100%" stopColor={color} stopOpacity={0.04} />
+                <linearGradient
+                  id={gradientId}
+                  gradientUnits="userSpaceOnUse"
+                  x1="0"
+                  y1="0"
+                  x2="0"
+                  y2="85%"
+                >
+                  <stop offset="0%" stopColor={color} stopOpacity={0.3} />
+                  <stop offset="100%" stopColor={color} stopOpacity={0.015} />
+                </linearGradient>
+                {showPrevious && (
+                  <linearGradient id={gradientId + "-previous"} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="var(--ds-text-muted)" stopOpacity={0.12} />
+                    <stop offset="100%" stopColor="var(--ds-text-muted)" stopOpacity={0.01} />
                   </linearGradient>
-                ))}
+                )}
               </defs>
               <CartesianGrid
                 vertical={false}
@@ -181,197 +157,137 @@ export function CombinedVitalTrend({
                 strokeDasharray="2 3"
               />
               <XAxis
-                dataKey="bucket"
-                minTickGap={40}
+                dataKey="label"
+                minTickGap={20}
+                interval="preserveStartEnd"
                 {...timeAxis((value) => formatTrendDate(String(value), axisMode))}
               />
               <YAxis
-                yAxisId="time"
-                hide={!hasTiming}
                 domain={[0, "auto"]}
                 {...valueAxis({
-                  unit: "ms",
-                  format: (value) => Math.round(value).toLocaleString(formatLocale),
+                  unit: unit || "CLS",
+                  format: (value) =>
+                    key === "cls"
+                      ? String(Number(value.toFixed(3)))
+                      : Math.round(value).toLocaleString(formatLocale),
                 })}
               />
-              <YAxis
-                yAxisId="cls"
-                hide={!hasCLS}
-                domain={[0, "auto"]}
-                {...valueAxis({
-                  side: "right",
-                  unit: "CLS",
-                  format: (value) => Number(value.toFixed(3)).toString(),
-                })}
+              <ReferenceLine
+                y={good}
+                ifOverflow="extendDomain"
+                stroke="var(--color-success)"
+                strokeOpacity={0.65}
+                strokeDasharray="3 4"
+              />
+              <ReferenceLine
+                y={poor}
+                ifOverflow="extendDomain"
+                stroke="var(--color-error)"
+                strokeOpacity={0.65}
+                strokeDasharray="3 4"
               />
               <ChartTooltip
-                cursor={
-                  view === "bar"
-                    ? { fill: "var(--color-base-200)" }
-                    : { stroke: "var(--ds-border)" }
-                }
+                cursor={{ stroke: "var(--ds-border)" }}
                 content={({ active, payload }) => {
-                  const point = payload?.[0]?.payload as { bucket?: string } | undefined;
-                  const original = point?.bucket ? rawByBucket.get(point.bucket) : undefined;
-                  if (!active || !original) return null;
+                  const label = payload?.[0]?.payload?.label;
+                  const pair = aligned.find(({ current }) => current.bucket === label);
+                  if (!active || !pair) return null;
+                  const isPartial =
+                    partial?.rows.find((row) => row.label === label)?.[key] === null &&
+                    pair.current[key] != null;
                   return (
                     <div className="performance-chart-tooltip performance-combined-tooltip">
                       <strong>
-                        {formatTrendDate(original.bucket, true)} · {percentile.toUpperCase()}
+                        {name} · {percentile.toUpperCase()}
+                        {isPartial && " · " + tr("未满一个周期")}
                       </strong>
-                      {series.map(({ key, name, color }) => (
-                        <div key={key}>
-                          <i style={{ background: color }} />
-                          <span>{name}</span>
-                          <strong>{formatPerformanceMetric(original[key], name)}</strong>
-                          <small>
-                            {(original.raw[key]?.samples ?? 0).toLocaleString(formatLocale)}
-                            {tr(" 样本")}
-                          </small>
-                        </div>
-                      ))}
+                      {[pair.current, ...(showPrevious ? [pair.previous] : [])].map(
+                        (point, index) => (
+                          <div key={index}>
+                            <i style={{ background: index ? previousColor : color }} />
+                            <span>
+                              {index ? tr("上一周期") : tr("本周期")}{" "}
+                              {point && formatTrendDate(point.bucket, true)}
+                            </span>
+                            <strong>{formatPerformanceMetric(point?.[key] ?? null, name)}</strong>
+                            <small>
+                              {(point?.raw[key]?.samples ?? 0).toLocaleString(formatLocale)}
+                              {tr(" 样本")}
+                            </small>
+                          </div>
+                        ),
+                      )}
                     </div>
                   );
                 }}
               />
-              {series.map(({ key, dash }) => {
-                const axis = key === "cls" ? "cls" : "time";
-                const color = `var(--color-${key})`;
-                const isHighlighted = highlightedKey === key;
-                const isDimmed = highlightedKey !== null && highlightedKey !== key;
-                const dot = isolatedDot(
-                  { rows: chartData as unknown as TimeSeriesRow[] },
-                  key,
-                  color,
-                );
-                if (view === "bar")
-                  return (
-                    <Bar
-                      key={key}
-                      yAxisId={axis}
-                      dataKey={key}
-                      fill={color}
-                      fillOpacity={isDimmed ? 0.2 : 1}
-                      radius={barRadius}
-                      maxBarSize={12}
-                      isAnimationActive={animate}
-                    />
-                  );
-                if (view === "area")
-                  return (
-                    <Area
-                      key={key}
-                      yAxisId={axis}
-                      {...smoothCurve}
-                      dataKey={key}
-                      stroke={color}
-                      strokeDasharray={dash}
-                      strokeOpacity={isDimmed ? 0.2 : 1}
-                      fill={`url(#${gradientId}-${key})`}
-                      fillOpacity={isDimmed ? 0.15 : 1}
-                      strokeWidth={isHighlighted ? 2.5 : 1.5}
-                      dot={dot}
-                      activeDot={{ r: 4 }}
-                      connectNulls={false}
-                      isAnimationActive={animate}
-                    />
-                  );
-                return (
-                  <Line
-                    key={key}
-                    yAxisId={axis}
-                    {...smoothCurve}
-                    dataKey={key}
-                    stroke={color}
-                    strokeDasharray={dash}
-                    strokeOpacity={isDimmed ? 0.2 : 1}
-                    strokeWidth={isHighlighted ? 3 : 2}
-                    dot={dot}
-                    activeDot={{ r: 4 }}
-                    connectNulls={false}
-                    isAnimationActive={animate}
-                  />
-                );
-              })}
-              {partialSeries.map((item) => {
-                const baseKey = item.key.slice(0, -PARTIAL_SUFFIX.length);
-                const axis = baseKey === "cls" ? "cls" : "time";
-                const color = `var(--color-${baseKey})`;
-                const isHighlighted = highlightedKey === baseKey;
-                const isDimmed = highlightedKey !== null && highlightedKey !== baseKey;
-                const dot = isolatedDot(
-                  { rows: chartData as unknown as TimeSeriesRow[] },
-                  item.key,
-                  color,
-                );
-                return (
-                  <Line
-                    key={item.key}
-                    yAxisId={axis}
-                    {...smoothCurve}
-                    dataKey={item.key}
-                    stroke={color}
-                    strokeDasharray="4 4"
-                    strokeOpacity={isDimmed ? 0.2 : 1}
-                    strokeWidth={isHighlighted ? 3 : view === "area" ? 1.5 : 2}
-                    dot={dot}
-                    activeDot={{ r: 4 }}
-                    connectNulls={false}
-                    isAnimationActive={animate}
-                    legendType="none"
-                  />
-                );
-              })}
+              {showPrevious && (
+                <Area
+                  {...smoothCurve}
+                  dataKey="previous"
+                  fill={`url(#${gradientId}-previous)`}
+                  fillOpacity={1}
+                  stroke={previousColor}
+                  strokeDasharray="5 4"
+                  strokeWidth={1.5}
+                  dot={dot("previous", previousColor)}
+                  connectNulls={false}
+                  isAnimationActive={false}
+                />
+              )}
+              <Area {...currentProps} />
+              {partial?.edgeNote && (
+                <Area
+                  {...currentProps}
+                  dataKey={partialKey}
+                  dot={dot(partialKey)}
+                  strokeDasharray="4 4"
+                />
+              )}
             </ComposedChart>
           </ChartContainer>
         ) : (
           <div className="performance-metric-trend-empty">{tr("当前显示的指标暂无趋势数据")}</div>
         )}
-        {edgeNote ? (
-          <p className="mt-1 text-center text-xs text-base-content/70">{edgeNote}</p>
-        ) : null}
-        <div className="performance-trend-legend">
-          <ToggleGroup
-            type="multiple"
-            variant="legend"
-            size="sm"
-            spacing={1}
-            value={visible}
-            aria-label={tr("显示趋势指标")}
-            onValueChange={(next) => {
-              if (next.length) setVisible(next);
-            }}
-          >
-            {vitalSeries.map(({ key, name, color, dash }) => {
-              const isHighlighted = highlightedKey === key;
-              const isDimmed = highlightedKey !== null && highlightedKey !== key;
-              return (
-                <ToggleGroupItem
-                  key={key}
-                  value={key}
-                  aria-label={tr("{0} 趋势", name)}
-                  data-highlighted={isHighlighted ? "" : undefined}
-                  className={cn(
-                    isHighlighted && "font-semibold text-base-content",
-                    isDimmed && "opacity-50",
-                  )}
-                >
-                  <svg viewBox="0 0 24 8" width="24" height="8" aria-hidden="true">
-                    <line
-                      x1="0"
-                      x2="24"
-                      y1="4"
-                      y2="4"
-                      stroke={color}
-                      strokeWidth={isHighlighted ? "3" : "2"}
-                      strokeDasharray={dash}
-                    />
-                  </svg>
-                  {name}
-                </ToggleGroupItem>
-              );
-            })}
-          </ToggleGroup>
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+          <div className="performance-trend-thresholds flex flex-wrap gap-x-4 gap-y-1 text-xs text-base-content/70">
+            <span>
+              <span className="text-success">●</span> {tr("良好")}{" "}
+              <span>
+                ≤ {good}
+                {unit}
+              </span>
+            </span>
+            <span>
+              <span className="text-warning">●</span> {tr("待优化")}{" "}
+              <span>
+                {good}–{poor}
+                {unit}
+              </span>
+            </span>
+            <span>
+              <span className="text-error">●</span> {tr("较差")}{" "}
+              <span>
+                &gt; {poor}
+                {unit}
+              </span>
+            </span>
+          </div>
+          <label className="flex items-center gap-2 text-xs text-base-content/70">
+            <span
+              className="w-5 border-t-2 border-dashed"
+              style={{ borderColor: previousColor }}
+              aria-hidden="true"
+            />
+            {hasPrevious ? tr("上一周期") : tr("上一周期无对比")}
+            <Switch
+              size="sm"
+              checked={showPrevious}
+              disabled={!hasPrevious}
+              onCheckedChange={setCompare}
+              aria-label={tr("上一周期")}
+            />
+          </label>
         </div>
       </CardContent>
     </Card>

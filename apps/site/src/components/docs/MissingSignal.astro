@@ -1,0 +1,362 @@
+---
+import { ArrowLeft, Search, ArrowUpRight } from "lucide-astro";
+import BrandMark from "../BrandMark.astro";
+
+const zh = Astro.url.pathname.startsWith("/zh/");
+const repository = import.meta.env.PUBLIC_REPOSITORY_URL || "https://github.com/open-rum/openrum";
+const chinese = {
+  heading: "信号在这里断了",
+  description: "找不到这篇文档，它可能已移动或更名。",
+  home: "返回文档首页",
+  search: "搜索文档",
+  report: "反馈失效链接",
+};
+const four = [
+  "......###..",
+  ".....####..",
+  "....#####..",
+  "...######..",
+  "..###.###..",
+  ".###..###..",
+  "###...###..",
+  "###...###..",
+  "###########",
+  "###########",
+  "......###..",
+  "......###..",
+  "......###..",
+];
+const zero = [
+  "...#######...",
+  ".###########.",
+  ".###########.",
+  "###.......###",
+  "###.......###",
+  "###.......###",
+  "###.......###",
+  "###.......###",
+  "###.......###",
+  "###.......###",
+  ".###########.",
+  ".###########.",
+  "...#######...",
+];
+// A single path per glyph keeps the pixel grid sharp without hundreds of DOM nodes.
+function pixels(rows: string[]) {
+  return rows
+    .map((row, y) =>
+      Array.from(row, (cell, x) => (cell === "#" ? `M${x * 10} ${y * 10}h9v9h-9z` : "")).join(""),
+    )
+    .join("");
+}
+const trace = "M0 116H32L39 109L46 123L54 86L64 140L74 105L80 116H103L111 110L119 116H145";
+---
+
+<section class="missing-signal" aria-labelledby="_top">
+  <div class="display" aria-hidden="true">
+    <svg viewBox="0 0 740 232" fill="none" role="presentation">
+      <defs>
+        <path id="signal-four" d={pixels(four)}></path>
+        <path id="signal-wave" d={trace}></path>
+      </defs>
+      <g class="digits">
+        <use href="#signal-four" x="175" y="51"></use>
+        <path d={pixels(zero)} transform="translate(305 51)"></path>
+        <use href="#signal-four" x="455" y="51"></use>
+      </g>
+      <g fill="var(--ds-primary)">
+        <path d="M175 111h9v9h-9zM235 171h9v9h-9zM555 131h9v9h-9zM405 61h9v9h-9z"></path>
+        <path opacity=".6" d="M160 85h6v6h-6zM593 147h6v6h-6zM501 31h6v6h-6zM208 193h6v6h-6z"
+        ></path>
+        <path opacity=".28" d="M139 74h8v8h-8zM575 157h9v9h-9zM193 73h8v8h-8zM286 36h8v8h-8z"
+        ></path>
+      </g>
+      <g stroke="currentColor" stroke-width="1.3" opacity=".27">
+        <path d="M166 32h12m-6 -6v12 M562 32h12m-6 -6v12 M166 200h12m-6 -6v12 M562 200h12m-6 -6v12"
+        ></path>
+      </g>
+      {
+        [false, true].map((reverse) => (
+          <g transform={reverse ? "translate(740 0) scale(-1 1)" : undefined}>
+            <use
+              href="#signal-wave"
+              stroke="var(--ds-primary)"
+              stroke-width="2"
+              stroke-linejoin="round"
+            />
+            <circle cx="145" cy="116" r="4" fill="var(--ds-primary)" />
+            <use
+              class="wave"
+              href="#signal-wave"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linejoin="round"
+              stroke-dasharray="0 270"
+            />
+            <circle class="ping" cx="145" cy="116" r="8" stroke="var(--ds-primary)" />
+            <path d="M155 116h13" stroke="currentColor" stroke-dasharray="2 4" opacity=".35" />
+          </g>
+        ))
+      }
+    </svg>
+    <div class="scout"><BrandMark size="100%" /></div>
+  </div>
+
+  <h1 id="_top" data-page-title>
+    <span class="sr-only">404 · </span><span data-zh={chinese.heading}
+      >{zh ? chinese.heading : "Signal lost"}</span
+    >
+  </h1>
+  <p data-zh={chinese.description}>
+    {zh ? chinese.description : "We couldn’t find this page. It may have moved or been renamed."}
+  </p>
+  <div class="actions">
+    <a class="home" href={zh ? "/zh/docs/" : "/docs/"}>
+      <ArrowLeft size={17} aria-hidden="true" />
+      <span data-zh={chinese.home}>{zh ? chinese.home : "Back to docs"}</span>
+    </a>
+    <button type="button" hidden>
+      <Search size={17} aria-hidden="true" />
+      <span data-zh={chinese.search}>{zh ? chinese.search : "Search docs"}</span>
+    </button>
+  </div>
+  <a class="report" href={repository + "/issues/new"} target="_blank" rel="noopener noreferrer">
+    <span data-zh={chinese.report}>{zh ? chinese.report : "Report a broken link"}</span>
+    <ArrowUpRight size={14} aria-hidden="true" />
+  </a>
+</section>
+
+<script is:inline>
+  (() => {
+    const page = document.querySelector(".missing-signal");
+    // Static hosts can serve the English 404.html for a missing /zh/ URL.
+    // Preserve both the requested URL and its HTTP status.
+    if (location.pathname.startsWith("/zh/") && document.documentElement.lang !== "zh-CN") {
+      document.documentElement.lang = "zh-CN";
+      page.closest("main").lang = "zh-CN";
+      document.title = "页面未找到 | OpenRUM";
+      page.querySelectorAll("[data-zh]").forEach((el) => {
+        el.textContent = el.dataset.zh;
+      });
+      page.querySelector(".home").href = "/zh/docs/";
+      const labels = { "Get started": "快速开始", Features: "功能", Reference: "参考" };
+      document.querySelectorAll(".docs-tabs a, .docs-brand").forEach((link) => {
+        if (link.pathname.startsWith("/docs/")) link.pathname = "/zh" + link.pathname;
+        if (link.textContent.trim() in labels) link.textContent = labels[link.textContent.trim()];
+      });
+      document.querySelectorAll("[data-site-language]").forEach((link) => {
+        link.setAttribute("aria-checked", String(link.dataset.siteLanguage === "zh"));
+      });
+      const home = document.querySelector('.docs-header-actions a[href="/"]');
+      if (home) home.href = "/zh/";
+      const searchLabel = document.querySelector("site-search [data-open-modal] span");
+      if (searchLabel) searchLabel.textContent = "搜索";
+      document.querySelector("site-search [data-open-modal]")?.setAttribute("aria-label", "搜索");
+      document.addEventListener(
+        "DOMContentLoaded",
+        () => {
+          const license = document.querySelector('.docs-footer-link[href$="/LICENSE"]');
+          const conduct = document.querySelector('.docs-footer-link[href$="/CODE_OF_CONDUCT.md"]');
+          if (license) license.textContent = "MIT 许可";
+          if (conduct) {
+            conduct.textContent = "行为准则";
+            conduct.pathname = conduct.pathname.replace(
+              /CODE_OF_CONDUCT\.md$/,
+              "CODE_OF_CONDUCT.zh-CN.md",
+            );
+          }
+        },
+        { once: true },
+      );
+    }
+    const open = document.querySelector("site-search [data-open-modal]");
+    const search = page.querySelector("button");
+    if (open) {
+      search.hidden = false;
+      search.addEventListener("click", (event) => {
+        // Starlight listens on window for outside clicks once the dialog opens.
+        event.stopPropagation();
+        open.click();
+      });
+    }
+  })();
+</script>
+
+<style>
+  :global(main:has(.missing-signal)) {
+    padding: 0;
+  }
+  :global(.sl-container:has(> .missing-signal)) {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100svh - var(--sl-nav-height) - 3rem);
+    margin-inline: auto;
+  }
+  :global(.missing-signal ~ footer),
+  :global(.missing-signal + .sl-markdown-content:empty) {
+    display: none;
+  }
+  .missing-signal {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding-block: 2rem;
+    color: var(--ds-text);
+  }
+  .display {
+    position: relative;
+    width: min(100%, 48rem);
+    margin-bottom: 1.25rem;
+    isolation: isolate;
+  }
+  .display::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: -15% 0;
+    background: radial-gradient(circle, currentColor 1px, transparent 1.3px) center / 16px 16px;
+    mask-image: radial-gradient(ellipse, black 15%, transparent 72%);
+    opacity: 0.15;
+  }
+  .display > svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+  .digits {
+    fill: currentColor;
+  }
+  .scout {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 8%;
+    aspect-ratio: 1;
+    transform: translate(-50%, -50%);
+  }
+  .ping {
+    transform-box: fill-box;
+    transform-origin: center;
+    opacity: 0.48;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .ping {
+      animation: signal-ping 1.5s ease-out 3;
+    }
+    .display:hover .ping {
+      animation-iteration-count: infinite;
+    }
+    .wave {
+      stroke-dasharray: 24 245;
+      animation: signal-travel 1.5s linear 3;
+    }
+    .display:hover .wave {
+      animation-iteration-count: infinite;
+    }
+    @keyframes signal-travel {
+      from {
+        stroke-dashoffset: 24;
+      }
+      to {
+        stroke-dashoffset: -245;
+      }
+    }
+  }
+  @keyframes signal-ping {
+    from {
+      transform: scale(0.5);
+      opacity: 1;
+    }
+    to {
+      transform: scale(2);
+      opacity: 0;
+    }
+  }
+
+  h1 {
+    font-size: clamp(1.875rem, 4vw, 3rem);
+    line-height: 1.18;
+    letter-spacing: -0.045em;
+    font-weight: 700;
+    margin: 0;
+  }
+  h1:lang(zh) {
+    letter-spacing: -0.025em;
+  }
+  p {
+    margin: 1rem 0 0;
+    font-size: 1rem;
+    line-height: 1.65;
+    color: var(--ds-text-muted);
+    text-wrap: balance;
+  }
+  .actions {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: 2rem;
+  }
+  .actions :is(a, button):not([hidden]),
+  .report {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    font-size: 0.925rem;
+    line-height: 1.3;
+    font-weight: 550;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .actions :is(a, button) {
+    border-radius: 999px;
+    min-height: 2.875rem;
+    padding: 0 1.35rem;
+    border: 1px solid var(--ds-border);
+    background: var(--ds-surface);
+    color: var(--ds-text);
+  }
+  .actions .home {
+    background: var(--ds-primary);
+    color: var(--ds-primary-foreground);
+    border-color: transparent;
+  }
+  .actions button:hover {
+    background: var(--ds-surface-subtle);
+  }
+  .home:hover {
+    filter: brightness(0.95);
+  }
+  .report {
+    margin-top: 1.375rem;
+    color: var(--ds-text-muted);
+    font-size: 0.8125rem;
+    font-weight: 400;
+    gap: 0.25rem;
+  }
+  .report:hover {
+    color: var(--ds-text);
+    text-decoration: underline;
+  }
+  @media (max-width: 36rem) {
+    .display {
+      width: 100%;
+      margin-bottom: 1.75rem;
+    }
+    .actions {
+      gap: 0.5rem;
+    }
+    .actions :is(a, button):not([hidden]) {
+      padding: 0 0.875rem;
+      font-size: 0.875rem;
+    }
+    p {
+      font-size: 0.925rem;
+    }
+  }
+</style>

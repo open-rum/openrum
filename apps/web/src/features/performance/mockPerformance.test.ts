@@ -12,6 +12,7 @@ import {
   latestReleases,
   previousRange,
   quantileMarks,
+  ratingShares,
   releaseMarkers,
   trendGrid,
 } from "./routeDetailModel";
@@ -119,6 +120,27 @@ describe("mockPerformance", () => {
       expect(() => performanceResponseSchema.parse(response)).not.toThrow();
       const key = metric.toLowerCase() as PerformanceMetricKey;
       expect(response.routes[0]![key]!.p95!).toBeGreaterThanOrEqual(response.routes[1]![key]!.p95!);
+    }
+  });
+
+  it("keeps route histogram counts and quantiles consistent with the selected metric", () => {
+    for (const metric of performanceMetricNames) {
+      const response = mockPerformance(makeFilters({ route: "/checkout", metric }));
+      const data = response.detail!.distribution;
+      const stat = response.summary![metric.toLowerCase() as PerformanceMetricKey]!;
+      const shares = ratingShares(data, metric)!;
+      expect(shares.total).toBe(stat.samples);
+      if (metric === "LCP") expect(shares.poor).toBeGreaterThan(0.25);
+      for (const rank of [50, 75, 95] as const) {
+        const value = stat[`p${rank}`]!;
+        const below = data
+          .filter((b) => !b.overflow && b.to <= value)
+          .reduce((sum, b) => sum + b.samples, 0);
+        const through = data.filter((b) => b.from <= value).reduce((sum, b) => sum + b.samples, 0);
+        const target = Math.round((stat.samples * rank) / 100);
+        expect(below).toBeLessThanOrEqual(target);
+        expect(through).toBeGreaterThanOrEqual(target);
+      }
     }
   });
 

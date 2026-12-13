@@ -1,3 +1,5 @@
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { formatLocale } from "@/i18n";
 import { tr } from "@/i18n/settings";
 import { useState } from "react";
@@ -133,15 +135,15 @@ export function FiltersForm({
         <div className="card-body gap-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="card-title">{tr("过滤统计")}</h2>
-            <select
-              className="select select-sm w-auto"
+            <NativeSelect
+              className="select-sm w-auto"
               aria-label={tr("过滤统计时间范围")}
               value={statsWindow}
               onChange={(e) => setStatsWindow(e.target.value as FilterWindow)}
             >
               <option value="24h">{tr("最近 24 小时")}</option>
               <option value="7d">{tr("最近 7 天")}</option>
-            </select>
+            </NativeSelect>
           </div>
           {stats.error ? (
             <AsyncError
@@ -236,7 +238,8 @@ export function FiltersForm({
               <li key={rule.id} className="card card-border bg-base-100 p-4">
                 <div className="grid gap-3 lg:grid-cols-[11rem_minmax(0,1fr)_9rem_auto] lg:items-end">
                   <Field label={tr("匹配字段")}>
-                    <select
+                    <NativeSelect
+                      className="w-full"
                       value={rule.kind}
                       disabled={disabled}
                       aria-label={tr("规则 {0} 的匹配字段", index + 1)}
@@ -249,10 +252,10 @@ export function FiltersForm({
                           {filterKindLabels[kind]}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </Field>
                   <Field label={tr("模式")}>
-                    <input
+                    <Input
                       value={rule.pattern}
                       disabled={disabled}
                       required
@@ -296,7 +299,7 @@ export function FiltersForm({
                 ) : null}
                 <div className="mt-3">
                   <Field label={tr("备注")} hint={tr("可选。说明规则的用途。")}>
-                    <input
+                    <Input
                       value={rule.note ?? ""}
                       disabled={disabled}
                       maxLength={200}
@@ -406,11 +409,11 @@ function ModeSelect({
   onChange: (mode: FilterMode) => void;
 }) {
   return (
-    <select
+    <NativeSelect
       value={value}
       disabled={disabled}
       aria-label={label}
-      className="select w-full sm:w-36 shrink-0"
+      className="w-full sm:w-36 shrink-0"
       onChange={(event) => onChange(event.target.value as FilterMode)}
     >
       {modes.map((mode) => (
@@ -418,7 +421,7 @@ function ModeSelect({
           {filterModeLabels[mode]}
         </option>
       ))}
-    </select>
+    </NativeSelect>
   );
 }
 
@@ -432,7 +435,7 @@ function Field({
   children: React.ReactNode;
 }) {
   return (
-    <label className="flex min-w-0 flex-col gap-1.5 text-sm [&_input:not([type=checkbox],[type=radio])]:input [&_input:not([type=checkbox],[type=radio])]:w-full [&_select]:select [&_select]:w-full [&_textarea]:textarea [&_textarea]:w-full">
+    <label className="flex min-w-0 flex-col gap-1.5 text-sm">
       <span className="font-medium text-base-content">{label}</span>
       {children}
       {hint ? <span className="text-xs text-muted-foreground">{hint}</span> : null}

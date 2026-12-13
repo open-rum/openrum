@@ -6,7 +6,7 @@ appliesTo: Alpha
 
 import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
 
-OpenRUM 将用户行为、网络请求、性能指标、应用日志和运行时错误存在同一套数据中，排查线上问题时无需在多个平台之间来回复制会话 ID 或用户 ID。
+在**错误**中按影响范围决定先处理哪个问题。要还原某次访问中出错前后的操作，打开[会话](#会话时间线排查)。
 
 ## 推荐排查路径
 
@@ -36,6 +36,12 @@ OpenRUM 将用户行为、网络请求、性能指标、应用日志和运行时
 
 ## 在 Issue 列表中分诊
 
+例如，结算页上线后出现异常。先选生产环境和上线后的时间段，输入 `is:unresolved route:/checkout`，按影响用户排序。想单独查看业务代码主动上报的错误，追加 `error.source:custom`。一个用户连续触发多次错误时，事件数可能远高于影响用户数。
+
+<a class="docs-console-shot" href="/screenshots/docs-issues-list-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
+  <img src="/screenshots/docs-issues-list-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="按影响用户排序的错误列表和自定义错误标签" />
+</a>
+
 **错误**列表专为日常分诊设计。默认搜索条件为 `is:unresolved`，同时包含待处理问题和**已回归**问题（曾标记解决但再次复发）。删掉 `is:unresolved` 即可查看全部状态的 Issue。
 
 ### 状态与负责人筛选
@@ -56,11 +62,19 @@ OpenRUM 将用户行为、网络请求、性能指标、应用日志和运行时
 
 ### 单行与批量操作
 
+**解决**用于已经修复的问题，再次发生时会标记为回归。**忽略**后，SDK 仍会上报，监控统计仍包含这些错误。错误次数和错误率告警在评估时排除已忽略的问题，其他问题仍可能触发同一条规则。要复查，在搜索框将 `is:unresolved` 换成 `is:ignored`。
+
 - **行内改派负责人：** 直接在列表的**负责人**列更换负责人，无需逐条点进详情。
 - **批量分诊：** 勾选多行复选框，可一次性批量标记解决、忽略、重新打开或分配负责人。
 - **角色权限：** Owner、Admin 和 Member 可以修改状态与负责人；Viewer 为只读。参见[角色与权限](/zh/docs/product/roles-permissions/)。
 
 ### Issue 详情页包含什么
+
+先选出错版本的样本，查看堆栈中第一处业务代码，再对照另一条样本的标签和面包屑。如果同一操作后多次失败，可以优先复现这一步。已捕获或未捕获描述异常发生时的处理方式，与问题是否已解决无关。
+
+<a class="docs-console-shot" href="/screenshots/docs-issue-sample-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
+  <img src="/screenshots/docs-issue-sample-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="错误样本、还原的代码位置与右侧标签" />
+</a>
 
 同一个 Fingerprint 的错误会自动聚合到一个 Issue 下，详情页展示：
 
@@ -74,9 +88,23 @@ OpenRUM 将用户行为、网络请求、性能指标、应用日志和运行时
 
 ## 会话时间线排查
 
+<Steps>
+
+1. 在**会话**中组合**含错误**和 **API 失败**，找到同时出现这两种信号的访问。**慢请求**筛选至少有一次请求耗时达到 1 秒的会话，**体验较差**筛选有性能指标评级较差的会话。
+
+2. 对照入口、退出页面、客户端和时长。若只知道用户 ID，输入 `user.id:"customer-123"`，按最近活跃排序。多次回访会分别列出。
+
+3. 打开一条会话，在时间线选中错误，向前检查点击、资源和请求。会话里的 API 失败包含 4xx，API 监控页会单列 4xx。恢复全部事件类型即可查看被筛掉的上下文。
+
+</Steps>
+
+<a class="docs-console-shot" href="/screenshots/docs-sessions-list-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
+  <img src="/screenshots/docs-sessions-list-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="会话列表组合筛选错误和 API 失败" />
+</a>
+
 当单看堆栈还不足以解释“用户当时为什么会触发报错”时，可以从错误事件、API 样本、慢性能样本或漏斗流失样本直接跳入对应的**会话时间线**。
 
-会话详情以最长 24 小时为窗口，按时间顺序串起七类可独立开关的信号：
+会话详情以最长 24 小时为窗口，按时间顺序串起八类可独立开关的信号：
 
 | 信号类型 | 展示内容 |
 | --- | --- |
@@ -85,10 +113,15 @@ OpenRUM 将用户行为、网络请求、性能指标、应用日志和运行时
 | **自定义** | 通过 `captureEvent()` 上报的业务里程碑事件 |
 | **错误** | 未捕获异常和主动上报错误，可直接跳转到对应 Issue |
 | **API** | 浏览器 `fetch` / XHR 的耗时、状态码和失败标记 |
+| **资源** | 静态文件加载结果和耗时 |
 | **日志** | 通过 `logger.*` 或 `captureConsole` 上报的结构化应用日志 |
 | **性能** | 本次访问记录到的 Core Web Vitals 指标 |
 
 可通过时间线顶部的类型开关快速过滤噪声，也可以通过带 `?event=<id>` 参数的链接精准定位到某一条事件。
+
+<a class="docs-console-shot" href="/screenshots/docs-session-timeline-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
+  <img src="/screenshots/docs-session-timeline-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="按页面分组的时间线，选中一次失败请求" />
+</a>
 
 ### 常用会话搜索示例
 

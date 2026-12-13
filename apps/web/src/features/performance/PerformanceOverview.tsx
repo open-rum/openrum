@@ -4,10 +4,21 @@ import { useState } from "react";
 import { CartesianGrid, Line, LineChart, ReferenceLine, XAxis, YAxis } from "recharts";
 import { timeAxis, valueAxis, VALUE_AXIS_MARGIN_TOP } from "@/lib/charts/axes";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Drawer,
+  DrawerContent,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerClose,
+  DrawerTrigger,
+} from "@/components/ui/drawer";
+import { CircleHelpIcon, XIcon } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart";
 import { useChartMotion } from "@/lib/charts/useChartMotion";
 import { cn } from "@/lib/utils";
+import { changeTone, formatChange, periodChange } from "@/lib/charts/comparison";
 import { smoothCurve } from "@/lib/charts/smoothCurve";
 import {
   Table,
@@ -28,7 +39,6 @@ import {
 import {
   overallPerformanceScore,
   performanceRating,
-  performanceScore,
   performanceThresholds,
   ratingBadge,
   ratingLabel,
@@ -49,11 +59,15 @@ const metricDescriptions = {
 
 export function PerformanceOverview({
   summary,
+  previousSummary,
+  previousTrend,
   trend,
   range,
   percentile,
 }: {
   summary: PerformanceResponse["summary"];
+  previousTrend?: PerformanceResponse["trend"];
+  previousSummary?: PerformanceResponse["summary"];
   trend: PerformanceResponse["trend"];
   range?: { from?: string; to?: string; intervalSeconds?: number };
   percentile: PerformancePercentile;
@@ -73,9 +87,11 @@ export function PerformanceOverview({
   };
   return (
     <section className="performance-summary" aria-label={tr("性能指标概览")}>
-      <div className="performance-overview-top">
+      <div className="performance-overview-top mb-4">
         <PerformanceScoreCard
+          summary={summary}
           scoring={scoring}
+          previous={overallPerformanceScore(previousSummary)}
           activeMetric={activeMetric}
           lockedMetric={lockedMetric}
           onHoverMetric={setHoveredMetric}
@@ -85,140 +101,236 @@ export function PerformanceOverview({
           trend={trend}
           range={range}
           percentile={percentile}
+          previousTrend={previousTrend}
           highlightedMetric={activeMetric}
+          onSelectMetric={setLockedMetric}
         />
       </div>
-      {/* daisyUI stats: one bordered group, a stat per vital with its thresholds drawn as a bar. */}
-      <div className="stats stats-vertical mt-4 w-full border border-base-300 bg-base-100 lg:stats-horizontal">
-        {vitalSeries.map(({ key, name }) => {
-          const metric = summary?.[key];
-          const rating = performanceRating(metric?.sufficient ? metric.p75 : null, name);
-          const score = metric && metric.samples > 0 ? performanceScore(metric.p75, name) : null;
-          const value = metric?.[percentile] ?? null;
-          const isActive = activeMetric === name;
-          const isLocked = lockedMetric === name;
-          const isDimmed = activeMetric !== null && activeMetric !== name;
-          return (
-            <button
-              key={name}
-              type="button"
-              className={cn(
-                "stat performance-vital-stat min-w-0 cursor-pointer gap-1 text-left transition-colors hover:bg-base-200/50 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary",
-                isActive && "bg-base-200/60",
-                isLocked && "ring-1 ring-inset ring-primary/40",
-                isDimmed && "opacity-75",
-              )}
-              data-rating={rating}
-              data-vital-metric={name}
-              data-active={isActive ? "" : undefined}
-              data-locked={isLocked ? "" : undefined}
-              aria-pressed={isLocked}
-              onPointerEnter={() => setHoveredMetric(name)}
-              onPointerLeave={() => setHoveredMetric(null)}
-              onFocus={() => setHoveredMetric(name)}
-              onBlur={() => setHoveredMetric(null)}
-              onClick={() => toggleLocked(name)}
-            >
-              <div className="stat-title flex items-center justify-between gap-2">
-                <span>
-                  {name} · {percentile.toUpperCase()}
-                </span>
-                {/* The rating always comes from P75, so name that whenever another percentile is shown. */}
-                <span
-                  className={cn(
-                    "badge badge-sm badge-soft",
-                    metric?.sufficient ? ratingBadge[rating] : "badge-ghost",
-                  )}
-                  title={metric?.sufficient ? tr("按 P75 判定，不随分位数切换") : undefined}
-                >
-                  {metric?.sufficient
-                    ? `${percentile === "p75" ? "" : "P75 "}${ratingLabel(rating)}`
-                    : (metric?.samples ?? 0) > 0
-                      ? tr("样本不足")
-                      : tr("暂无数据")}
-                </span>
-              </div>
-              <div className="stat-value text-2xl tabular-nums">
-                {value === null ? "—" : name === "CLS" ? value.toFixed(3) : Math.round(value)}
-                {value !== null && name !== "CLS" ? (
-                  <span className="ml-1 text-sm font-normal text-base-content/70">ms</span>
-                ) : null}
-              </div>
-              <VitalThresholdBar name={name} value={value} />
-              <div className="stat-desc whitespace-normal">
-                {metricDescriptions[name]} · {(metric?.samples ?? 0).toLocaleString(formatLocale)}
-                {tr(" 样本")}
-                {score === null ? "" : tr(" · P75 {0} 分", score)}
-              </div>
-            </button>
-          );
-        })}
-      </div>
+      <PerformanceVitalCards
+        summary={summary}
+        previousSummary={previousSummary}
+        percentile={percentile}
+        activeMetric={activeMetric}
+        lockedMetric={lockedMetric}
+        setHoveredMetric={setHoveredMetric}
+        toggleLocked={toggleLocked}
+      />
     </section>
   );
 }
 
-/** Collapsible scoring methodology and P50/P75/P95 summary placed below the routes table. */
-export function PerformanceMethodologyNote({
+export function PerformanceVitalCards({
   summary,
+  previousSummary,
+  percentile,
+  activeMetric,
+  lockedMetric,
+  setHoveredMetric,
+  toggleLocked,
 }: {
   summary: PerformanceResponse["summary"];
+  previousSummary?: PerformanceResponse["summary"];
+  percentile: PerformancePercentile;
+  activeMetric: PerformanceMetricName | null;
+  lockedMetric: PerformanceMetricName | null;
+  setHoveredMetric?: (name: PerformanceMetricName | null) => void;
+  toggleLocked: (name: PerformanceMetricName) => void;
 }) {
+  return (
+    <div
+      role="group"
+      aria-label={tr("选择指标")}
+      className="performance-vitals overflow-hidden rounded-box border border-base-300 bg-base-300"
+    >
+      {vitalSeries.map(({ key, name }) => {
+        const metric = summary?.[key];
+        const rating = performanceRating(metric?.sufficient ? metric.p75 : null, name);
+        const previous = previousSummary?.[key];
+        const value = metric?.samples ? (metric[percentile] ?? null) : null;
+        const change =
+          metric?.sufficient && previous?.sufficient
+            ? periodChange(value, previous[percentile], false)
+            : null;
+        const tone = changeTone(change, false, "down");
+        const seconds = name !== "CLS" && value !== null && value >= 1000;
+        const display =
+          value === null
+            ? "—"
+            : name === "CLS"
+              ? value.toFixed(3)
+              : seconds
+                ? (value / 1000).toFixed(2)
+                : Math.round(value);
+        const isActive = activeMetric === name;
+        const isLocked = lockedMetric === name;
+        return (
+          <button
+            key={name}
+            type="button"
+            className={cn(
+              "stat performance-vital-stat flex min-w-0 cursor-pointer flex-col gap-2 bg-base-100 p-4 text-left transition-colors hover:bg-base-200 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary",
+              isActive && "bg-base-200",
+              isLocked && "ring-1 ring-inset ring-primary/40",
+            )}
+            data-rating={rating}
+            data-vital-metric={name}
+            data-active={isActive ? "" : undefined}
+            data-locked={isLocked ? "" : undefined}
+            aria-pressed={isLocked}
+            onPointerEnter={() => setHoveredMetric?.(name)}
+            onPointerLeave={() => setHoveredMetric?.(null)}
+            onFocus={() => setHoveredMetric?.(name)}
+            onBlur={() => setHoveredMetric?.(null)}
+            onClick={() => toggleLocked(name)}
+          >
+            <div className="stat-title flex flex-wrap items-center justify-between gap-1">
+              <span className="font-semibold text-base-content">
+                {name}
+                <span className="sr-only"> {percentile.toUpperCase()}</span>
+              </span>
+              {/* The rating always comes from P75, so name that whenever another percentile is shown. */}
+              <span
+                className={cn(
+                  "badge badge-sm badge-soft",
+                  metric?.sufficient ? ratingBadge[rating] : "badge-ghost",
+                )}
+                title={metric?.sufficient ? tr("按 P75 判定，不随分位数切换") : undefined}
+              >
+                {metric?.sufficient
+                  ? `${percentile === "p75" ? "" : "P75 "}${ratingLabel(rating)}`
+                  : (metric?.samples ?? 0) > 0
+                    ? tr("样本不足")
+                    : tr("暂无数据")}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-baseline gap-x-2 tabular-nums">
+              <span className="stat-value whitespace-nowrap text-2xl">
+                {display}
+                {value !== null && name !== "CLS" && (
+                  <span className="ml-1 text-sm font-normal text-base-content/70">
+                    {seconds ? "s" : "ms"}
+                  </span>
+                )}
+              </span>
+              {change !== null && (
+                <span
+                  className={cn(
+                    "whitespace-nowrap text-xs font-medium",
+                    tone === "positive" && "text-success",
+                    tone === "negative" && "text-error",
+                    tone === "neutral" && "text-base-content/60",
+                  )}
+                  title={tr(
+                    "上一周期 {0}",
+                    formatPerformanceMetric(previous?.[percentile] ?? null, name),
+                  )}
+                >
+                  <span className="sr-only">{tr("较上一周期")} </span>
+                  {tone === "neutral" ? (
+                    tr("持平")
+                  ) : (
+                    <>
+                      {change < 0 ? "↓ " : "↑ "}
+                      {formatChange(Math.abs(change), false).replace(/^\+/, "")}
+                    </>
+                  )}
+                </span>
+              )}
+            </div>
+            <VitalThresholdBar name={name} value={value} />
+            <div className="stat-desc flex flex-wrap items-baseline gap-x-1 text-xs text-base-content/65">
+              <span>{metricDescriptions[name]}</span>
+              <span className="whitespace-nowrap">
+                · {(metric?.samples ?? 0).toLocaleString(formatLocale)}
+                {tr(" 样本")}
+              </span>
+            </div>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function PerformanceMethodology({ summary }: { summary: PerformanceResponse["summary"] }) {
   const scoring = overallPerformanceScore(summary);
   return (
-    <details className="collapse collapse-arrow border border-base-300 bg-base-100">
-      <summary className="collapse-title text-sm font-medium">{tr("评分口径与分位数对比")}</summary>
-      <div className="collapse-content text-xs leading-relaxed text-base-content/70">
-        <div className="grid gap-4">
-          <p>
-            {tr(
-              "P50 看典型体验，P75 用于体验判定，P95 看长尾。图表展示原始值：耗时共用左侧毫秒轴，CLS 使用右侧无单位轴； 两轴独立缩放，曲线高低不可跨轴比较。时间桶缺失不补零。 整体值按当前筛选下保留期内的原始样本计算，不是路由分位数的平均；更长时间范围可能缺少历史样本。",
-            )}
-          </p>
-          <p>
-            {tr(
-              "性能评分沿用 OpenRUM 原有 0–100 分曲线：良好阈值为 90 分，较差阈值为 50 分，再分段线性变化。整体 P75 分别评分后按 Sentry 默认权重加权：",
-            )}
-            {scoring.metrics.map(({ name, weight }) => `${name} ${weight}%`).join(tr("、"))}
-            {tr(
-              "。 评分环按默认权重分段，每段的填色比例表示单项得分，颜色按得分区间显示（90 分以上绿色、50–89 分黄色、50 分以下红色）；悬停或聚焦一段可看它为总分贡献了多少分。 切换分位数或隐藏曲线不会改变评分。 缺失项保留灰色环段，不填零或满分；总分按可用项权重重新归一。五项不全或任一项少于 75 个样本时仅显示参考评分。仅权重参考 Sentry，不采用其对数正态评分模型。 此分数不是 Sentry 或 Lighthouse 分数，也不等于 CWV 达标结论；建议分别筛选电脑与手机查看。",
-            )}
-          </p>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{tr("指标")}</TableHead>
+    <DrawerContent
+      aria-describedby={undefined}
+      className="data-[vaul-drawer-direction=right]:w-full data-[vaul-drawer-direction=right]:sm:max-w-lg"
+    >
+      <DrawerHeader className="flex-row items-center justify-between border-b border-base-300">
+        <DrawerTitle>{tr("评分口径与分位数对比")}</DrawerTitle>
+        <DrawerClose asChild>
+          <button className="btn btn-sm btn-ghost btn-circle" type="button" aria-label={tr("关闭")}>
+            <XIcon className="size-4" />
+          </button>
+        </DrawerClose>
+      </DrawerHeader>
+      <div className="min-h-0 overflow-y-auto p-5 text-sm leading-relaxed">
+        <h3 className="font-semibold">{tr("性能评分")}</h3>
+        <p className="mt-2 text-base-content/75">
+          {tr(
+            "各指标按 P75 评分，良好阈值对应 90 分，较差阈值对应 50 分。总分按以下权重加权计算。",
+          )}
+        </p>
+        <div className="my-4 grid grid-cols-5 gap-1 rounded-box bg-base-200 p-3 text-center">
+          {scoring.metrics.map(({ name, weight }) => (
+            <div key={name}>
+              <div className="text-xs text-base-content/70">{name}</div>
+              <strong className="tabular-nums">{weight}%</strong>
+            </div>
+          ))}
+        </div>
+        <p className="text-base-content/75">
+          {tr(
+            "缺失指标不计入总分，其余权重按比例分配。指标不全或任一指标少于 75 个样本时，评分仅供参考。切换分位数不改变评分。",
+          )}
+        </p>
+        <h3 className="mt-6 font-semibold">{tr("分位数对比")}</h3>
+        <p className="my-2 text-base-content/75">
+          {tr(
+            "P50 看典型体验，P75 用于判定，P95 看长尾。以下数值来自当前筛选范围内保留的原始样本。",
+          )}
+        </p>
+        <Table className="table-sm tabular-nums [&_td:not(:first-child)]:text-right [&_th:not(:first-child)]:text-right">
+          <TableHeader>
+            <TableRow>
+              <TableHead>{tr("指标")}</TableHead>
+              {performancePercentiles.map((p) => (
+                <TableHead key={p}>{p.toUpperCase()}</TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {vitalSeries.map(({ key, name }) => (
+              <TableRow key={name}>
+                <TableCell>{name}</TableCell>
                 {performancePercentiles.map((p) => (
-                  <TableHead key={p}>{p.toUpperCase()}</TableHead>
+                  <TableCell key={p}>
+                    {formatPerformanceMetric(summary?.[key]?.[p] ?? null, name)}
+                  </TableCell>
                 ))}
               </TableRow>
-            </TableHeader>
-            <TableBody>
-              {vitalSeries.map(({ key, name }) => (
-                <TableRow key={name}>
-                  <TableCell>{name}</TableCell>
-                  {performancePercentiles.map((p) => (
-                    <TableCell key={p}>
-                      {formatPerformanceMetric(summary?.[key]?.[p] ?? null, name)}
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+            ))}
+          </TableBody>
+        </Table>
       </div>
-    </details>
+    </DrawerContent>
   );
 }
 
 function PerformanceScoreCard({
+  summary,
+  previous,
   scoring,
   activeMetric,
   lockedMetric,
   onHoverMetric,
   onToggleMetric,
 }: {
+  summary: PerformanceResponse["summary"];
+  previous: ReturnType<typeof overallPerformanceScore>;
   scoring: ReturnType<typeof overallPerformanceScore>;
   activeMetric: PerformanceMetricName | null;
   lockedMetric: PerformanceMetricName | null;
@@ -226,12 +338,46 @@ function PerformanceScoreCard({
   onToggleMetric: (metric: PerformanceMetricName) => void;
 }) {
   const rating = scoreRating(scoring.score);
+  const delta =
+    scoring.complete && previous.complete && scoring.score !== null && previous.score !== null
+      ? scoring.score - previous.score
+      : null;
+  const priorities = scoring.metrics
+    .map(({ name, weight, score, sufficient }) => ({
+      name,
+      loss: sufficient && score !== null && score < 90 ? (100 - score) * weight : 0,
+    }))
+    .filter(({ loss }) => loss > 0)
+    .sort((a, b) => b.loss - a.loss)
+    .slice(0, 2);
   return (
     <Card className="performance-summary-score">
       <CardHeader>
-        <div>
+        <div className="flex items-center gap-1">
           <CardTitle>{tr("性能评分")}</CardTitle>
-          <CardDescription>{tr("按权重合成 · 固定按 P75")}</CardDescription>
+          <Drawer direction="right">
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <DrawerTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label={tr("评分说明")}
+                      className="rounded-full p-1 text-base-content/60 hover:text-base-content"
+                    >
+                      <CircleHelpIcon className="size-4" aria-hidden="true" />
+                    </button>
+                  </DrawerTrigger>
+                </TooltipTrigger>
+                <TooltipContent className="block">
+                  {tr("按权重合成 · 固定按 P75")}
+                  <br />
+                  {tr("环段长度 = 权重 · 颜色按得分 · 悬停或点击联动趋势")}
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+            <PerformanceMethodology summary={summary} />
+          </Drawer>
         </div>
         <Badge
           variant={
@@ -259,9 +405,42 @@ function PerformanceScoreCard({
           onHoverMetric={onHoverMetric}
           onToggleMetric={onToggleMetric}
         />
-        <p className="performance-ring-legend text-base-content/70">
-          {tr("环段长度 = 权重 · 颜色按得分 · 悬停或点击联动趋势")}
-        </p>
+        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-base-content/70">
+          {scoring.complete && (
+            <span>
+              {delta === null ? (
+                previous.available > 0 ? (
+                  tr("上一周期样本不足")
+                ) : (
+                  tr("上一周期无对比")
+                )
+              ) : (
+                <>
+                  {tr("较上一周期")}{" "}
+                  <strong
+                    className={cn(
+                      "tabular-nums",
+                      delta > 0 && "text-success",
+                      delta < 0 && "text-error",
+                    )}
+                  >
+                    {delta === 0
+                      ? tr("持平")
+                      : tr("{0} 分", delta > 0 ? "+" + delta : String(delta))}
+                  </strong>
+                </>
+              )}
+            </span>
+          )}
+          {priorities.length > 0 && (
+            <span>
+              {tr("优先优化")}{" "}
+              <strong className="text-base-content">
+                {priorities.map(({ name }) => name).join(" / ")}
+              </strong>
+            </span>
+          )}
+        </div>
         {!scoring.complete ? (
           <p className="text-xs text-base-content/70">
             {scoring.available}/{scoring.metrics.length}
@@ -279,7 +458,7 @@ function thresholdText(value: number, name: PerformanceMetricName) {
 }
 
 /**
- * Good, needs-improvement and poor bands on one track, with the P75 as a marker. The track
+ * Good, needs-improvement and poor bands on one track, with the selected percentile as a marker. The track
  * runs to 1.5× the poor threshold; slower values pin to its end.
  */
 export function VitalThresholdBar({
@@ -292,8 +471,10 @@ export function VitalThresholdBar({
   const { good, poor } = performanceThresholds[name];
   const max = poor * 1.5;
   const overflow = value !== null && value > max;
+  const limits = `${tr("良好")} ≤ ${thresholdText(good, name)} · ${tr("较差")} > ${thresholdText(poor, name)}`;
+  const overflowNote = overflow ? tr("当前值超出刻度上限（{0}）", thresholdText(max, name)) : "";
   return (
-    <div className="mt-1" aria-hidden="true">
+    <div className="my-1 w-full" title={overflowNote ? limits + " · " + overflowNote : limits}>
       <div className="performance-threshold">
         <span className="bg-success" style={{ width: `${(good / max) * 100}%` }} />
         <span className="bg-warning" style={{ width: `${((poor - good) / max) * 100}%` }} />
@@ -307,22 +488,10 @@ export function VitalThresholdBar({
           />
         )}
       </div>
-      <div className="mt-1.5 flex items-center justify-between gap-2 font-mono text-[11px] text-base-content/70">
-        <span>≤ {thresholdText(good, name)}</span>
-        <span className="inline-flex items-center gap-1">
-          <span>&gt; {thresholdText(poor, name)}</span>
-          {overflow ? (
-            <span
-              className="badge badge-xs badge-soft badge-error font-sans"
-              data-threshold-overflow-badge=""
-              title={tr("当前值超出刻度上限（{0}）", thresholdText(max, name))}
-            >
-              {tr("超出 ")}
-              {thresholdText(max, name)}
-            </span>
-          ) : null}
-        </span>
-      </div>
+      <span className="sr-only">
+        {limits}
+        {overflow && <span data-threshold-overflow-badge=""> {overflowNote}</span>}
+      </span>
     </div>
   );
 }

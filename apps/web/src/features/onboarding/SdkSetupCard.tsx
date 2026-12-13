@@ -1,13 +1,21 @@
 import { tr } from "@/i18n/onboarding";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { KeyRoundIcon } from "lucide-react";
+import { useState } from "react";
+import { ChevronDownIcon, KeyRoundIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { createOnboardingKey, listProjectKeys, rotateProjectKey } from "@/lib/api/client";
 import type { Project } from "@/lib/api/projects";
 import { InstallSnippet } from "./InstallSnippet";
 
-export function SdkSetupCard({ project }: { project: Project }) {
+export function SdkSetupCard({
+  project,
+  initiallyCollapsed = false,
+}: {
+  project: Project;
+  initiallyCollapsed?: boolean;
+}) {
+  const [expanded, setExpanded] = useState(!initiallyCollapsed);
   const queryClient = useQueryClient();
   const canManageKey = project.role === "owner" || project.role === "admin";
   const keysQuery = useQuery({
@@ -32,9 +40,19 @@ export function SdkSetupCard({ project }: { project: Project }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{tr("安装与配置")}</CardTitle>
+        <h2>
+          <button
+            className="flex w-full items-center justify-between gap-2 text-base font-semibold"
+            type="button"
+            aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}
+          >
+            {tr("安装与配置")}
+            <ChevronDownIcon className={expanded ? "size-4 rotate-180" : "size-4"} />
+          </button>
+        </h2>
       </CardHeader>
-      <CardContent className="flex flex-col gap-4">
+      <CardContent className={expanded ? "flex min-w-0 flex-col gap-4" : "hidden"}>
         {!dsn ? (
           <div className="flex flex-col gap-3">
             {keysQuery.isLoading ? (

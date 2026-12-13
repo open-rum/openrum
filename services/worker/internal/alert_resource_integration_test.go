@@ -118,7 +118,7 @@ func TestStaticResourceAlertsEvaluateTheResourceRollup(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	metrics := NewClickHouseAlertMetrics(clickHouse)
+	metrics := NewClickHouseAlertMetrics(clickHouse, nil)
 	base := metadata.AlertRule{ID: uuid.New(), ProjectID: project, Metric: metadata.AlertResourceFailureRate,
 		Comparator: "gte", WindowMinutes: 10, Environment: "production", ResourceSampleRate: 0.1}
 	read := func(mutate func(*metadata.AlertRule)) (float64, error) {

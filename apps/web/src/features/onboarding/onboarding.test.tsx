@@ -102,6 +102,13 @@ describe("onboarding states", () => {
     );
     await user.click(view.getByRole("button", { name: "复制命令" }));
     expect(await navigator.clipboard.readText()).toBe("pnpm add @openrum/browser");
+    for (const name of ["npm", "yarn", "bun"]) {
+      await user.click(view.getByRole("button", { name }));
+      await user.click(view.getByRole("button", { name: "复制命令" }));
+      expect(await navigator.clipboard.readText()).toBe(
+        name + (name === "npm" ? " install" : " add") + " @openrum/browser",
+      );
+    }
     await user.click(view.getByRole("button", { name: "复制配置" }));
     const configuration = await navigator.clipboard.readText();
     expect(configuration).toContain(

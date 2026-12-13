@@ -1,33 +1,91 @@
-import { OpenRUMClient, resolveClientOptions, type Integration } from "./client.ts";
-import { startRemoteConfig } from "./config.ts";
+import {
+  OpenRUMClient,
+  resolveClientOptions,
+  type EventInput,
+  type Integration,
+} from "./client.ts";
+import { monitoringEndpoints, startRemoteConfig } from "./config.ts";
+import { fetchIntegration } from "./integrations/fetch.ts";
+import { xhrIntegration } from "./integrations/xhr.ts";
+import { resourceIntegration } from "./integrations/resources.ts";
 import { pageIntegration } from "./integrations/page.ts";
 import { webVitalsIntegration } from "./integrations/webVitals.ts";
 import { createBrowserSender } from "./transport/sender.ts";
 import type { StorageLike } from "./session.ts";
 
-// These events describe the Console runtime. Request, click and log integrations are
-// omitted, and page and error details use only a fixed route template and classification.
-export function startConsoleMonitoring(dsn: string, readRoute: () => string): OpenRUMClient {
-  const options = resolveClientOptions({
-    dsn,
-    flushIntervalMs: 3_000,
-    integrations: [pageIntegration(), consoleErrors(), webVitalsIntegration()],
-  });
-  const client = new OpenRUMClient(options, {
-    sink: createBrowserSender(options),
-    sessionStorage: consoleStorage("sessionStorage"),
-    localStorage: consoleStorage("localStorage"),
-    pageReader: () => {
-      const route = readRoute();
-      return { route, url: new URL(route, window.location.origin).href };
+// The built-in project shares the SDK's sampling and feature negotiation, but
+// its administrative requests must never opt into reading headers or bodies.
+class ConsoleClient extends OpenRUMClient {
+  override updateCapture(): void {
+    // Ignore remote capture rules, including cached ones.
+  }
+
+  override capture(event: EventInput, hint?: { originalException?: unknown }): void {
+    if (event.type === "api") {
+      const prefix = window.location.origin + "/api/v1/";
+      const url = event.request.url;
+      // Invitation tokens are path segments, not query parameters.
+      if (
+        !url.startsWith(prefix) ||
+        url.startsWith(prefix + "invitations/") ||
+        url === prefix + "console-monitoring" ||
+        url === prefix + "sdk/config"
+      )
+        return;
+    }
+    if (event.type === "resource") {
+      // Vite serves local source files under /@fs/<absolute path>.
+      const url = event.resource.url;
+      if (
+        url.startsWith(window.location.origin + "/@fs/") ||
+        url.startsWith(window.location.origin + "/api/") ||
+        url.startsWith(window.location.origin + "/ingest/")
+      )
+        return;
+    }
+    super.capture(event, hint);
+  }
+}
+
+export function startConsoleMonitoring(
+  dsn: string,
+  userId: string,
+  readRoute: () => string,
+): OpenRUMClient {
+  const options = resolveClientOptions({ dsn, flushIntervalMs: 3_000 });
+  const ownEndpoints = monitoringEndpoints(options);
+  const client = new ConsoleClient(
+    {
+      ...options,
+      integrations: [
+        // Install the authenticated identity before any integration can emit.
+        { name: "console-user", setup: (client) => client.setUser(userId) },
+        pageIntegration(),
+        consoleErrors(),
+        webVitalsIntegration(),
+        fetchIntegration(ownEndpoints),
+        xhrIntegration(ownEndpoints),
+        resourceIntegration(ownEndpoints),
+      ],
     },
-  });
+    {
+      sink: createBrowserSender(options),
+      // The same tab can sign in as a different user within the SDK timeout.
+      sessionStorage: consoleStorage("sessionStorage", userId),
+      localStorage: consoleStorage("localStorage"),
+      pageReader: () => {
+        const route = readRoute();
+        return { route, url: new URL(route, window.location.origin).href };
+      },
+    },
+  );
   client.registerTeardown(startRemoteConfig(client, options));
   return client;
 }
 
-function consoleStorage(name: "sessionStorage" | "localStorage"): StorageLike {
-  const scopedKey = (key: string) => `openrum.console.${key}`;
+function consoleStorage(name: "sessionStorage" | "localStorage", userId?: string): StorageLike {
+  const prefix = userId ? `openrum.console.${userId}.` : "openrum.console.";
+  const scopedKey = (key: string) => prefix + key;
   return {
     getItem: (key) => window[name].getItem(scopedKey(key)),
     setItem: (key, value) => window[name].setItem(scopedKey(key), value),
@@ -41,6 +99,7 @@ function consoleErrors(): Integration {
       const capture = (event: Event) => {
         const rejection = event.type === "unhandledrejection";
         const runtime = event instanceof ErrorEvent;
+        if (!rejection && !runtime) client.resourceError(event.target);
         client.capture({
           type: "error",
           error: {

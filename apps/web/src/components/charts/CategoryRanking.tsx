@@ -14,15 +14,20 @@ export function CategoryRanking({
   title,
   detailed = false,
   onSelect,
+  selectedKey,
   compact = false,
+  shaded = false,
 }: {
   data: PlotData;
   title: string;
   detailed?: boolean;
   /** Rows only: no column heading, rank numbers or footnote, so it fits a fixed-height card. */
   compact?: boolean;
+  /** Place the bar behind the values and animate changes by rank. */
+  shaded?: boolean;
   /** Makes each row a button. It receives the row's `key` when it has one, else its label. */
   onSelect?: (key: string) => void;
+  selectedKey?: string;
 }) {
   const animate = useChartMotion();
   const series = data.series[0];
@@ -33,6 +38,7 @@ export function CategoryRanking({
       const raw = row[series.key];
       return {
         id: index,
+        countryCode: typeof row.countryCode === "string" ? row.countryCode : undefined,
         name: String(row.label || tr("未知")),
         key: typeof row.key === "string" ? row.key : String(row.label || tr("未知")),
         value: typeof raw === "number" && Number.isFinite(raw) && raw >= 0 ? raw : null,
@@ -61,6 +67,7 @@ export function CategoryRanking({
     <div
       className="dashboard-ranking"
       data-compact={compact || undefined}
+      data-shaded={shaded || undefined}
       data-category-ranking
       data-animate={animate || undefined}
     >
@@ -84,8 +91,12 @@ export function CategoryRanking({
           const share = sharesAvailable && row.value !== null ? donutShare(row.value / total) : "—";
           return (
             <li
-              key={`${row.name}-${row.id}`}
+              key={shaded ? index : `${row.name}-${row.id}`}
               className="dashboard-ranking-row"
+              role={onSelect ? "button" : undefined}
+              aria-pressed={
+                onSelect && selectedKey !== undefined ? selectedKey === row.key : undefined
+              }
               data-selectable={onSelect ? true : undefined}
               tabIndex={onSelect ? 0 : undefined}
               onClick={onSelect ? () => onSelect(row.key) : undefined}
@@ -110,12 +121,19 @@ export function CategoryRanking({
                     <span className="shrink-0" aria-hidden="true">
                       <SessionClientMeta
                         browser={dimension === "browser" ? row.name : undefined}
-                        country={dimension === "country" ? row.name : undefined}
+                        country={
+                          dimension === "country" ? (row.countryCode ?? row.name) : undefined
+                        }
                         deviceType={dimension === "device" ? row.name : undefined}
                       />
                     </span>
                   ) : null}
-                  <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
+                  <span
+                    className={shaded ? "truncate" : "min-w-0 [overflow-wrap:anywhere]"}
+                    title={shaded ? label : undefined}
+                  >
+                    {label}
+                  </span>
                 </div>
                 <span className="dashboard-ranking-value">
                   <span className="sr-only">

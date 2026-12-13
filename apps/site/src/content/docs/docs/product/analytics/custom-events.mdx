@@ -6,7 +6,7 @@ appliesTo: Alpha
 
 import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-Page views and clicks are captured automatically. Custom events record every milestone specific to your product through `captureEvent()`.
+To count completed orders, call `captureEvent()` when the application confirms success. Choose a single trigger so one purchase does not generate separate events for the click, response and confirmation page.
 
 ## Sending a custom event
 
@@ -25,6 +25,12 @@ captureEvent("checkout_completed", {
 Put *categories* in `attributes` and *quantities* in `measurements`.
 
 ## Name, size and scrubbing rules
+
+To verify the example, complete one test order and select `checkout_completed` in **Events**. Inspect `plan`, `currency` and `coupon` on the sample, then use the `amount` business metric to check the value. The built-in e-commerce dashboard expects an event named `purchase`. Choose the name that matches your report.
+
+<a class="docs-console-shot" href="/screenshots/docs-custom-event-fields-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
+  <img src="/screenshots/docs-custom-event-fields-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Category and SKU properties of a purchase event" />
+</a>
 
 Both the Browser SDK and Ingest enforce these bounds. The SDK drops invalid calls locally; Ingest trims oversized payloads and tags modified events with `pii_scrubbed`.
 

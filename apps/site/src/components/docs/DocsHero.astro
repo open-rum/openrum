@@ -1,0 +1,8 @@
+---
+import Hero from "@astrojs/starlight/components/Hero.astro";
+import MissingSignal from "./MissingSignal.astro";
+
+const { id } = Astro.locals.starlightRoute.entry;
+---
+
+{id === "404" || id === "zh/404" ? <MissingSignal /> : <Hero />}

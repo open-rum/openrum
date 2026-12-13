@@ -3,7 +3,8 @@ import type { APITrendPoint } from "@/lib/api/apis";
 import { categoryColor, OTHER_COLOR } from "@/lib/charts/palette";
 import { withPartialEdges } from "@/lib/charts/partialEdges";
 import type { PlotData, SeriesDefinition, Unit } from "@/lib/charts/plotData";
-import { continuousRows, intervalSeconds } from "@/lib/charts/timeSeries";
+import { formatAPIPercent } from "@/lib/api/apis";
+import { continuousRows, intervalSeconds, partialBucketEdges } from "@/lib/charts/timeSeries";
 
 // The three charts of API monitoring, as PlotData: how many requests and how many failed,
 // how long they took, and what the responses were. Each reads the same trend points, so the
@@ -50,16 +51,27 @@ export function apiRequestsPlot(trend: readonly APITrendPoint[], range: ApiTrend
     requests: point.requests,
     failureRate: point.requests ? (point.failures / point.requests) * 100 : null,
   }));
+  const bounds = partialBucketEdges(
+    rows.map((row) => Date.parse(String(row.label))),
+    seconds,
+    Date.parse(range.from),
+    Date.parse(range.to),
+  );
+  if (bounds.first) rows[0].partialBucket = 1;
+  if (bounds.last) rows[rows.length - 1].partialBucket = 1;
   const {
     rows: plotted,
     series,
     edgeNote,
   } = withPartialEdges({
     rows,
-    keys,
+    keys: ["failureRate"],
     series: [
-      define("requests", tr("请求次数"), "count", categoryColor(0)),
-      define("failureRate", tr("失败率"), "percent", "var(--ds-danger)", { axis: "right" }),
+      define("requests", tr("请求次数"), "count", categoryColor(0), { renderAs: "bar" }),
+      define("failureRate", tr("失败率"), "percent", "var(--ds-danger)", {
+        axis: "right",
+        formatValue: formatAPIPercent,
+      }),
     ],
     from: range.from,
     to: range.to,
@@ -95,7 +107,7 @@ export function apiLatencyPlot(trend: readonly APITrendPoint[], range: ApiTrendR
     series: [
       define("p50", "P50", "ms", categoryColor(0)),
       define("p75", "P75", "ms", categoryColor(1)),
-      define("p95", "P95", "ms", categoryColor(2)),
+      define("p95", "P95", "ms", categoryColor(2), { renderAs: "area" }),
     ],
     from: range.from,
     to: range.to,

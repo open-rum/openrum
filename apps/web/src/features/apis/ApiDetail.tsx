@@ -1,7 +1,11 @@
 import { tr } from "@/i18n/network";
 import { formatLocale } from "@/i18n";
 import { useState } from "react";
-import { ChartLineIcon, InfoIcon, ListIcon, XIcon } from "lucide-react";
+import { CopyIcon, ChartLineIcon, InfoIcon, ListIcon, XIcon } from "lucide-react";
+import { writeClipboardText } from "@/lib/clipboard";
+import { countryLabel } from "@/features/filters/dimensionLabels";
+import { toast } from "sonner";
+import { failureLabel } from "./sampleFormat";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -26,6 +30,8 @@ import {
   apiFailureLevel,
   apiFailureRate,
   formatAPIFailureRate,
+  formatAPIPercent,
+  sampledNote,
   formatAPIBytes,
   formatAPIDuration,
   formatAPILatencyBucket,
@@ -54,7 +60,7 @@ export function ApiDetail({
   projectId: string;
   onClose: () => void;
 }) {
-  const failureRate = apiFailureRate(detail.endpoint);
+  const endpoint = detail.endpoint;
   const sampleCount = sampleCountLabel(detail.endpoint.requests);
   return (
     <Drawer open direction="right" onOpenChange={(open) => !open && onClose()}>
@@ -62,48 +68,42 @@ export function ApiDetail({
           at sm:max-w-sm through a data-attribute variant, which outranks any
           plain width utility passed in here. */}
       <DrawerContent className="api-detail-drawer">
-        <DrawerHeader className="api-detail-header">
-          <div>
-            <span>
-              <MethodBadge method={detail.endpoint.method} />
-              <Badge
-                variant={
-                  {
-                    danger: "destructive",
-                    warning: "warning",
-                    normal: "secondary",
-                    unknown: "outline",
-                  }[apiFailureLevel(failureRate)] as
-                    "destructive" | "warning" | "secondary" | "outline"
-                }
-              >
-                {failureRate === null
-                  ? tr("暂无请求样本")
-                  : tr("{0} 失败", formatAPIFailureRate(detail.endpoint, 1))}
-              </Badge>
-            </span>
-            <DrawerTitle>{detail.endpoint.url}</DrawerTitle>
-            <DrawerDescription>
+        <DrawerHeader className="api-detail-header api-endpoint-heading">
+          <div className="flex flex-1 items-center gap-2">
+            <MethodBadge method={endpoint.method} />
+            <DrawerTitle className="truncate" title={endpoint.url}>
+              {endpoint.url}
+            </DrawerTitle>
+            <DrawerDescription className="sr-only">
               {tr("只展示标准化 URL 和安全上下文")}
-              <TooltipProvider>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <button
-                      type="button"
-                      className="api-detail-info"
-                      aria-label={tr("查看隐私说明")}
-                    >
-                      <InfoIcon aria-hidden="true" />
-                    </button>
-                  </TooltipTrigger>
-                  <TooltipContent side="bottom" sideOffset={8}>
-                    {tr(
-                      "不含 query、body 和 Cookie；请求头与请求/响应体仅在项目为该 API 开启采集后才有，并在 3 天后删除。",
-                    )}
-                  </TooltipContent>
-                </Tooltip>
-              </TooltipProvider>
             </DrawerDescription>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={tr("复制接口地址")}
+              onClick={() =>
+                void writeClipboardText(endpoint.url).then(
+                  () => toast.success(tr("已复制接口地址")),
+                  () => toast.error(tr("复制失败")),
+                )
+              }
+            >
+              <CopyIcon className="size-4" />
+            </Button>
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button type="button" className="api-detail-info" aria-label={tr("查看隐私说明")}>
+                    <InfoIcon aria-hidden="true" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom" sideOffset={8}>
+                  {tr(
+                    "不含 query、body 和 Cookie；请求头与请求/响应体仅在项目为该 API 开启采集后才有，并在 3 天后删除。",
+                  )}
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
           </div>
           <DrawerClose asChild>
             <Button size="icon" variant="ghost" aria-label={tr("关闭详情")}>
@@ -128,10 +128,14 @@ export function ApiDetail({
               <Metric
                 label={tr("请求")}
                 value={Math.round(detail.endpoint.estimated).toLocaleString(formatLocale)}
-                note={tr("{0} 个采样事件", detail.endpoint.requests.toLocaleString(formatLocale))}
+                note={sampledNote(endpoint)}
               />
-              <Metric label="P50" value={formatAPIDuration(detail.endpoint.p50)} />
-              <Metric label="P75" value={formatAPIDuration(detail.endpoint.p75)} />
+              <Metric
+                label={tr("失败率")}
+                value={formatAPIFailureRate(endpoint)}
+                note={tr("{0} 次失败", endpoint.failures)}
+                level={apiFailureLevel(apiFailureRate(endpoint))}
+              />
               <Metric
                 label="P95"
                 value={formatAPIDuration(detail.endpoint.p95)}
@@ -139,6 +143,8 @@ export function ApiDetail({
                   detail.endpoint.sufficient ? undefined : tr("样本少于 {0}", minimumAPISamples)
                 }
               />
+              <Metric label="P50" value={formatAPIDuration(endpoint.p50)} />
+              <Metric label="P75" value={formatAPIDuration(endpoint.p75)} />
               <Metric
                 label={tr("响应大小 P50")}
                 value={formatAPIBytes(detail.payload.p50)}
@@ -149,14 +155,10 @@ export function ApiDetail({
                 }
               />
             </section>
-            <section className="api-detail-section">
-              <h3>{tr("请求、耗时与异常响应")}</h3>
-              <ApiCharts trend={detail.trend} range={range} scope={tr("该 endpoint")} />
-            </section>
+            <ApiCharts trend={detail.trend} range={range} scope={tr("该 endpoint")} />
             {/* Two bar lists of similar height, paired so the wide panel is not
               one long single column. */}
             <section className="api-detail-section api-detail-section--paired">
-              <h3>{tr("响应状态码")}</h3>
               <StatusBreakdown statuses={detail.statuses} />
               <p className="api-detail-note">
                 {tr("失败率只计入 5xx 与网络类错误；")}
@@ -169,23 +171,27 @@ export function ApiDetail({
               <LatencyHistogram buckets={detail.latency} />
             </section>
             <section className="api-detail-section">
-              <h3>{tr("维度下钻")}</h3>
+              <h3>{tr("影响分析")}</h3>
               <DimensionBreakdown dimensions={detail.dimensions} endpoint={detail.endpoint} />
             </section>
             <section className="api-detail-section">
-              <h3>{tr("关联 Route")}</h3>
+              <h3>{tr("关联页面")}</h3>
               <div className="api-route-facets">
+                {!detail.routes.length && <p className="api-detail-note">{tr("暂无页面记录")}</p>}
                 {detail.routes.map((route) => (
                   <p key={route.route}>
-                    <code>{route.route}</code>
+                    <code title={route.route}>{route.route}</code>
                     <span>
                       {route.requests.toLocaleString(formatLocale)}
                       {tr(" 请求")}
                     </span>
-                    <strong>
+                    <strong data-level={apiFailureLevel(apiFailureRate(route))}>
                       {route.failures.toLocaleString(formatLocale)}
                       {tr(" 失败")}
                     </strong>
+                    <span data-level={apiFailureLevel(apiFailureRate(route))}>
+                      {formatAPIFailureRate(route)}
+                    </span>
                   </p>
                 ))}
               </div>
@@ -205,19 +211,50 @@ export function ApiDetail({
  * burst of 429 and a burst of 404 need completely different responses.
  */
 function StatusBreakdown({ statuses }: { statuses: Detail["statuses"] }) {
-  if (!statuses.length) return <p className="api-detail-note">{tr("当前范围没有状态码样本。")}</p>;
-  const total = statuses.reduce((sum, item) => sum + item.requests, 0);
+  const [errorsOnly, setErrorsOnly] = useState(false);
+  const shown = errorsOnly ? statuses.filter((item) => statusTone(item) !== "ok") : statuses;
+  const total = shown.reduce((sum, item) => sum + item.requests, 0);
   return (
-    <ul className="api-status-breakdown" aria-label={tr("响应状态码分布")}>
-      {statuses.map((item) => (
-        <li key={`${item.status}:${item.failure ?? ""}`} data-tone={statusTone(item)}>
-          <span>{item.status || item.failure || tr("无响应")}</span>
-          <i style={{ width: `${(item.requests / total) * 100}%` }} />
-          <b>{item.requests.toLocaleString(formatLocale)}</b>
-          <em>{((item.requests / total) * 100).toFixed(1)}%</em>
-        </li>
-      ))}
-    </ul>
+    <>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-1">
+        <h3 className="text-sm font-semibold">{tr("响应状态码")}</h3>
+        <div className="tabs tabs-box tabs-xs" role="group" aria-label={tr("状态码范围")}>
+          {[false, true].map((flag) => (
+            <button
+              key={String(flag)}
+              className={errorsOnly === flag ? "tab tab-active" : "tab"}
+              aria-pressed={errorsOnly === flag}
+              onClick={() => setErrorsOnly(flag)}
+            >
+              {flag ? tr("仅异常") : tr("全部")}
+            </button>
+          ))}
+        </div>
+      </div>
+      {errorsOnly && total > 0 ? (
+        <p className="api-detail-note">{tr("占所有异常响应的比例")}</p>
+      ) : null}
+      {!total ? (
+        <p className="api-detail-note">
+          {errorsOnly ? tr("没有异常响应") : tr("当前范围没有状态码样本。")}
+        </p>
+      ) : (
+        <ul className="api-status-breakdown" aria-label={tr("响应状态码分布")}>
+          {shown.map((item) => (
+            <li key={`${item.status}:${item.failure ?? ""}`} data-tone={statusTone(item)}>
+              <span>
+                {item.status ||
+                  (item.failure === "network" ? tr("网络错误") : failureLabel(item.failure)) ||
+                  tr("无响应")}
+              </span>
+              <i style={{ width: `${(item.requests / total) * 100}%` }} />
+              <b>{item.requests.toLocaleString(formatLocale)}</b>
+              <em>{formatAPIPercent((item.requests / total) * 100, 1)}</em>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   );
 }
 
@@ -229,17 +266,23 @@ function statusTone(item: Detail["statuses"][number]) {
 }
 
 function LatencyHistogram({ buckets }: { buckets: Detail["latency"] }) {
-  if (!buckets.length) return <p className="api-detail-note">{tr("当前范围没有延迟样本。")}</p>;
+  if (!buckets.some((b) => b.requests > 0))
+    return <p className="api-detail-note">{tr("当前范围没有延迟样本。")}</p>;
   const maximum = Math.max(...buckets.map((bucket) => bucket.requests));
   const total = buckets.reduce((sum, bucket) => sum + bucket.requests, 0);
   return (
     <ul className="api-latency-histogram" aria-label={tr("延迟分布")}>
       {buckets.map((bucket) => (
-        <li key={bucket.fromMs}>
+        <li
+          key={bucket.fromMs}
+          data-level={
+            bucket.fromMs >= 2000 ? "danger" : bucket.fromMs >= 1000 ? "warning" : "normal"
+          }
+        >
           <span>{formatAPILatencyBucket(bucket)}</span>
-          <i style={{ width: `${(bucket.requests / maximum) * 100}%` }} />
+          <i hidden={!bucket.requests} style={{ width: `${(bucket.requests / maximum) * 100}%` }} />
           <b>{bucket.requests.toLocaleString(formatLocale)}</b>
-          <em>{((bucket.requests / total) * 100).toFixed(1)}%</em>
+          <em>{formatAPIPercent((bucket.requests / total) * 100, 1)}</em>
         </li>
       ))}
     </ul>
@@ -275,49 +318,56 @@ function DimensionBreakdown({
   const baseline = endpoint.p95;
   return (
     <div className="api-dimensions">
-      <div className="api-dimension-tabs" role="group" aria-label={tr("下钻维度")}>
+      <div
+        className="api-dimension-tabs tabs tabs-border tabs-sm"
+        role="group"
+        aria-label={tr("下钻维度")}
+      >
         {available.map((tab) => (
-          <Button
+          <button
             key={tab.key}
             type="button"
-            size="sm"
-            variant={tab.key === selected.key ? "default" : "outline"}
+            className={tab.key === selected.key ? "tab tab-active" : "tab"}
             aria-pressed={tab.key === selected.key}
             onClick={() => setActive(tab.key)}
           >
             {tab.label}
-          </Button>
+          </button>
         ))}
       </div>
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>{selected.label}</TableHead>
-            <TableHead>{tr("请求")}</TableHead>
-            <TableHead>{tr("失败率")}</TableHead>
-            <TableHead>P95</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {facets.map((facet) => {
-            const rate = apiFailureRate(facet);
-            const slower = baseline !== null && facet.p95 !== null && facet.p95 > baseline * 1.25;
-            return (
-              <TableRow key={facet.value}>
-                <TableCell>{facet.value}</TableCell>
-                <TableCell>{facet.requests.toLocaleString(formatLocale)}</TableCell>
-                <TableCell>
-                  <span data-level={apiFailureLevel(rate)}>{formatAPIFailureRate(facet)}</span>
-                </TableCell>
-                <TableCell>
-                  <span data-slower={slower}>{formatAPIDuration(facet.p95)}</span>
-                  {slower ? <small>{tr("高于整体 P95")}</small> : null}
-                </TableCell>
-              </TableRow>
-            );
-          })}
-        </TableBody>
-      </Table>
+      <div className="h-60 overflow-auto overscroll-contain" key={selected.key}>
+        <Table className="table-pin-rows">
+          <TableHeader>
+            <TableRow>
+              <TableHead>{selected.label}</TableHead>
+              <TableHead>{tr("请求")}</TableHead>
+              <TableHead>{tr("失败率")}</TableHead>
+              <TableHead>P95</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {facets.map((facet) => {
+              const rate = apiFailureRate(facet);
+              const slower = baseline !== null && facet.p95 !== null && facet.p95 > baseline * 1.25;
+              return (
+                <TableRow key={facet.value}>
+                  <TableCell>
+                    {selected.key === "countries" ? countryLabel(facet.value) : facet.value}
+                  </TableCell>
+                  <TableCell>{facet.requests.toLocaleString(formatLocale)}</TableCell>
+                  <TableCell>
+                    <span data-level={apiFailureLevel(rate)}>{formatAPIFailureRate(facet)}</span>
+                  </TableCell>
+                  <TableCell>
+                    <span data-slower={slower}>{formatAPIDuration(facet.p95)}</span>
+                    {slower ? <small>{tr("高于整体 P95")}</small> : null}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </div>
     </div>
   );
 }
@@ -329,11 +379,21 @@ export function MethodBadge({ method }: { method: string }) {
     </Badge>
   );
 }
-function Metric({ label, value, note }: { label: string; value: string; note?: string }) {
+function Metric({
+  label,
+  value,
+  note,
+  level,
+}: {
+  label: string;
+  value: string;
+  note?: string;
+  level?: string;
+}) {
   return (
     <div>
       <span>{label}</span>
-      <strong>{value}</strong>
+      <strong data-level={level}>{value}</strong>
       {note ? <em>{note}</em> : null}
     </div>
   );

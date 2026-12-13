@@ -4,13 +4,25 @@ description: 配置环境、DSN、Source Map 上传令牌、Origin 白名单、�
 appliesTo: Alpha
 ---
 
-import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+import { Steps, Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-项目设置控制被监控 Web 应用的上报方式、数据加工规则与存储保留期。Organization 的 Owner 与 Admin 可以修改项目设置；Member 与 Viewer 为只读（其中「删除项目」仅限 Organization Owner）。
+打开目标项目的**项目设置**，检查项目名称和所属组织。组织 Owner 和 Admin 可以修改采集设置，Member 和 Viewer 可以查看设置。删除普通项目仅限组织 Owner。
 
 ## 各项设置在哪里
 
-控制台通过清晰路由区分项目设置的作用范围：
+<Steps>
+
+1. 应用换域名时，在常规设置将新站点加入**允许的 Origin**。例如 `https://shop.example.com`，包含协议、主机和非默认端口，省略页面路径。
+
+2. 在新域名打开应用。核对 SDK 使用的项目 DSN 和环境。到**集成**查看最近收到事件的时间，再到**会话**核对测试访问。
+
+3. 准备调整采样时，在**数据管理 → 采样**查看历史用量预览。先改一类数据，保存后用相同时间跨度比较接收量与可查样本。
+
+</Steps>
+
+<a class="docs-console-shot" href="/screenshots/docs-project-sampling-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
+  <img src="/screenshots/docs-project-sampling-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="项目采样比例和每日用量估算" />
+</a>
 
 | 分区 | 路由 | 配置内容 |
 | --- | --- | --- |

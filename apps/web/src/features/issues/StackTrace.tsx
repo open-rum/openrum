@@ -1,5 +1,5 @@
 import { tr } from "@/i18n/issues";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   AlertTriangleIcon,
   ArrowDownUpIcon,
@@ -10,6 +10,7 @@ import {
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { EventDetail } from "@/lib/api/issues";
 import { displayFrames, type OriginalPosition } from "./displayFrames";
@@ -17,10 +18,17 @@ import { tokenizeCodeLine } from "./highlightCode";
 import { SourceMapGuidance } from "./SourceMapGuidance";
 import { writeClipboardText } from "@/lib/clipboard";
 
-export function StackTrace({ event }: { event: EventDetail }) {
+export function StackTrace({
+  event,
+  renderSection,
+}: {
+  event: EventDetail;
+  renderSection?: (actions: ReactNode, body: ReactNode) => ReactNode;
+}) {
   const mapped = event.mappedStack;
   const rawText = event.originalStack || mapped?.raw || "";
   const frames = displayFrames(event);
+  const culprit = frames.find((frame) => !frame.library) ?? frames[0];
   const appFrames = frames.filter((frame) => !frame.library).length;
   const [scope, setScope] = useState<"app" | "full">(appFrames ? "app" : "full");
   const [raw, setRaw] = useState(frames.length === 0);
@@ -62,51 +70,67 @@ export function StackTrace({ event }: { event: EventDetail }) {
     }
   };
 
-  return (
+  const actions = (
+    <>
+      <Button
+        type="button"
+        size="sm"
+        variant={raw ? "secondary" : "ghost"}
+        aria-pressed={raw}
+        disabled={!frames.length || !rawText}
+        onClick={() => setRaw((current) => !current)}
+      >
+        {tr("原始文本")}
+      </Button>
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        aria-label={copied ? tr("已复制") : tr("复制堆栈")}
+        title={tr("复制堆栈")}
+        disabled={!rawText && !frames.length}
+        onClick={() => void copyStack()}
+      >
+        {copied ? (
+          <CheckIcon data-icon="inline-start" aria-hidden="true" />
+        ) : (
+          <CopyIcon data-icon="inline-start" aria-hidden="true" />
+        )}
+        <span className="stack-copy-label">{copied ? tr("已复制") : tr("复制堆栈")}</span>
+      </Button>
+    </>
+  );
+  const body = (
     <div className="issue-stack">
       <div className="stack-exception">
-        <p className="stack-error">
+        <span className="stack-error">
           <strong>{event.errorType}</strong>
           {event.errorMessage ? `: ${event.errorMessage}` : null}
-        </p>
-        <div className="stack-badges">
-          <Badge variant={event.handled ? "outline" : "destructive"}>
-            {event.handled ? tr("已捕获") : tr("未捕获")}
-          </Badge>
-          {event.errorMechanism ? <Badge variant="outline">{event.errorMechanism}</Badge> : null}
-          {mapped?.status ? (
-            <Badge variant={mapped.status === "mapped" ? "secondary" : "warning"}>
-              {mapped.status === "mapped"
-                ? tr("已还原源码")
-                : mapped.status === "partial"
-                  ? tr("部分还原")
-                  : tr("未还原")}
-            </Badge>
-          ) : null}
-        </div>
+        </span>{" "}
+        <StackBadges event={event} />
       </div>
       <SourceMapGuidance event={event} />
-      <div className="stack-toolbar">
-        {/* Only offer the switch when hiding dependency frames actually changes the list. */}
-        {appFrames > 0 && appFrames < frames.length && !raw ? (
-          <ToggleGroup
-            type="single"
-            size="sm"
-            variant="outline"
-            value={scope}
-            onValueChange={(value) => value && setScope(value as "app" | "full")}
-            aria-label={tr("调用帧范围")}
-          >
-            <ToggleGroupItem value="app" disabled={!appFrames}>
-              {tr("应用代码")}
-            </ToggleGroupItem>
-            <ToggleGroupItem value="full">{tr("完整堆栈")}</ToggleGroupItem>
-          </ToggleGroup>
-        ) : (
-          <span />
-        )}
-        <div className="stack-toolbar__end">
-          {frames.length > 1 && !raw ? (
+      {frames.length > 1 && !raw ? (
+        <div className="stack-toolbar">
+          {/* Only offer the switch when hiding dependency frames actually changes the list. */}
+          {appFrames > 0 && appFrames < frames.length ? (
+            <ToggleGroup
+              type="single"
+              size="sm"
+              variant="outline"
+              value={scope}
+              onValueChange={(value) => value && setScope(value as "app" | "full")}
+              aria-label={tr("调用帧范围")}
+            >
+              <ToggleGroupItem value="app" disabled={!appFrames}>
+                {tr("应用代码")}
+              </ToggleGroupItem>
+              <ToggleGroupItem value="full">{tr("完整堆栈")}</ToggleGroupItem>
+            </ToggleGroup>
+          ) : (
+            <span />
+          )}
+          <div className="stack-toolbar__end">
             <Button
               type="button"
               size="sm"
@@ -117,33 +141,9 @@ export function StackTrace({ event }: { event: EventDetail }) {
               <ArrowDownUpIcon data-icon="inline-start" />
               {order === "recent" ? tr("最近调用在前") : tr("最早调用在前")}
             </Button>
-          ) : null}
-          <Button
-            type="button"
-            size="sm"
-            variant={raw ? "secondary" : "outline"}
-            aria-pressed={raw}
-            disabled={!frames.length}
-            onClick={() => setRaw((current) => !current)}
-          >
-            {tr("原始文本")}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={!rawText && !frames.length}
-            onClick={() => void copyStack()}
-          >
-            {copied ? (
-              <CheckIcon data-icon="inline-start" aria-hidden="true" />
-            ) : (
-              <CopyIcon data-icon="inline-start" aria-hidden="true" />
-            )}
-            {copied ? tr("已复制") : tr("复制堆栈")}
-          </Button>
+          </div>
         </div>
-      </div>
+      ) : null}
       {raw ? (
         <pre className="raw-stack">
           <code>{rawText || tr("此事件没有堆栈。")}</code>
@@ -161,6 +161,7 @@ export function StackTrace({ event }: { event: EventDetail }) {
               <li
                 key={`${frame.location}:${frame.line}:${frame.column}:${index}`}
                 data-library={frame.library || undefined}
+                data-culprit={frame === culprit || undefined}
                 title={frame.failure}
               >
                 <button
@@ -177,8 +178,10 @@ export function StackTrace({ event }: { event: EventDetail }) {
                     <span className="stack-frame__function">{frame.function || "anonymous"}</span>
                     {position.length ? (
                       <>
-                        <span className="stack-frame__joiner">{tr(" 位于")} </span>
-                        <span className="stack-frame__position">{position.join(":")}</span>
+                        <span className="whitespace-nowrap">
+                          <span className="stack-frame__joiner">{tr(" 位于")} </span>
+                          <span className="stack-frame__position">{position.join(":")}</span>
+                        </span>
                       </>
                     ) : null}
                   </span>
@@ -204,6 +207,91 @@ export function StackTrace({ event }: { event: EventDetail }) {
         </ol>
       )}
     </div>
+  );
+  return renderSection ? (
+    renderSection(actions, body)
+  ) : (
+    <>
+      {actions}
+      {body}
+    </>
+  );
+}
+
+const mechanismLabels = new Map([
+  ["onerror", tr("JavaScript 运行时异常")],
+  ["window.onerror", tr("JavaScript 运行时异常")],
+  ["onunhandledrejection", tr("Promise 未处理异常")],
+  ["unhandledrejection", tr("Promise 未处理异常")],
+  ["resource", tr("资源加载异常")],
+  ["custom", tr("自定义上报")],
+  ["react.error_boundary", tr("React 错误边界")],
+  ["react.caught_error", tr("React 捕获异常")],
+  ["react.root_error", tr("React 根组件异常")],
+  ["vue.error_handler", tr("Vue 异常处理器")],
+  ["console.error", tr("控制台错误")],
+  ["handled", tr("应用处理异常")],
+]);
+
+function StackBadges({ event }: { event: EventDetail }) {
+  const source = event.errorMechanism;
+  return (
+    <TooltipProvider delayDuration={150} disableHoverableContent>
+      <span className="stack-badges">
+        <StackBadge
+          tone={event.handled ? "info" : "error"}
+          label={event.handled ? tr("已捕获") : tr("未捕获")}
+          hint={
+            event.handled
+              ? tr("应用或框架已捕获该异常。")
+              : tr("SDK 将该异常标记为未捕获，可能影响正常运行。")
+          }
+          field={`handled = ${event.handled}`}
+        />
+        {source && (
+          <StackBadge
+            tone="neutral"
+            label={mechanismLabels.get(source) ?? source}
+            hint={tr("上报来源")}
+            field={`errorMechanism = ${source}`}
+          />
+        )}
+        {event.mappedStack?.status === "mapped" && (
+          <StackBadge
+            tone="success"
+            label={tr("已还原源码")}
+            hint={tr("已通过 Source Map 定位到原始代码。")}
+            field="mappedStack.status = mapped"
+          />
+        )}
+      </span>
+    </TooltipProvider>
+  );
+}
+
+function StackBadge({
+  tone,
+  label,
+  hint,
+  field,
+}: {
+  tone: "info" | "error" | "neutral" | "success";
+  label: string;
+  hint: string;
+  field: string;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Badge variant="outline" data-tone={tone} tabIndex={0}>
+          {label}
+        </Badge>
+      </TooltipTrigger>
+      <TooltipContent sideOffset={5} className="flex-col items-start gap-1 rounded-lg px-3 py-2">
+        {hint}
+        <code className="max-w-full [overflow-wrap:anywhere]">{field}</code>
+      </TooltipContent>
+    </Tooltip>
   );
 }
 

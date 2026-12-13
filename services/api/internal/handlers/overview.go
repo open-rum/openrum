@@ -75,7 +75,7 @@ func (handler *OverviewHandler) Get(writer http.ResponseWriter, request *http.Re
 	if handler.cache != nil {
 		if cached, hit, cacheErr := handler.cache.Get(request.Context(), filters, version); cacheErr == nil && hit {
 			writeOverviewHeaders(writer, cached, started, "HIT")
-			writeJSON(writer, http.StatusOK, cached)
+			writeOverviewResult(writer, filters, cached)
 			return
 		} else if cacheErr != nil {
 			handler.logger.Warn().Err(cacheErr).Str("project_id", projectID.String()).Msg("overview cache read failed")
@@ -100,6 +100,19 @@ func (handler *OverviewHandler) Get(writer http.ResponseWriter, request *http.Re
 		}
 	}
 	writeOverviewHeaders(writer, result, started, "MISS")
+	writeOverviewResult(writer, filters, result)
+}
+
+func writeOverviewResult(writer http.ResponseWriter, filters query.OverviewFilters, result query.Overview) {
+	if filters.TopIssuesOnly {
+		writeJSON(writer, http.StatusOK, struct {
+			From      time.Time               `json:"from"`
+			To        time.Time               `json:"to"`
+			TopIssues []query.OverviewIssue   `json:"topIssues"`
+			Freshness query.OverviewFreshness `json:"freshness"`
+		}{result.From, result.To, result.TopIssues, result.Freshness})
+		return
+	}
 	writeJSON(writer, http.StatusOK, result)
 }
 
@@ -120,6 +133,10 @@ func (handler *OverviewHandler) queryableVersion(ctx context.Context, projectID 
 
 func parseOverviewFilters(request *http.Request, projectID uuid.UUID) (query.OverviewFilters, error) {
 	values := request.URL.Query()
+	view := values.Get("view")
+	if view != "" && view != "topIssues" {
+		return query.OverviewFilters{}, query.ErrInvalidOverviewFilters
+	}
 	maxPoints, err := parseSeriesPointBudget(values.Get("maxPoints"))
 	if err != nil {
 		return query.OverviewFilters{}, err
@@ -133,7 +150,7 @@ func parseOverviewFilters(request *http.Request, projectID uuid.UUID) (query.Ove
 		return query.OverviewFilters{}, err
 	}
 	return query.NormalizeOverviewFilters(query.OverviewFilters{
-		ProjectID: projectID, From: from, To: to, MaxPoints: maxPoints,
+		TopIssuesOnly: view == "topIssues", ProjectID: projectID, From: from, To: to, MaxPoints: maxPoints,
 		Environment: values.Get("environment"), Release: values.Get("release"), Route: values.Get("route"),
 	})
 }

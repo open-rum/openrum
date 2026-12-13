@@ -1,3 +1,4 @@
+import { Input } from "@/components/ui/input";
 import { tr } from "@/i18n/admin";
 import { formatLocale } from "@/i18n";
 import { useEffect, useState, type ReactNode } from "react";
@@ -336,17 +337,15 @@ function SearchField({
   placeholder: string;
 }) {
   return (
-    <label className="input w-full max-w-md">
-      <SearchIcon className="size-4 opacity-70" aria-hidden="true" />
-      <input
-        type="search"
-        className="grow"
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        placeholder={placeholder}
-        aria-label={label}
-      />
-    </label>
+    <Input
+      className="max-w-md"
+      leading={<SearchIcon className="size-4 opacity-70" aria-hidden="true" />}
+      type="search"
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      placeholder={placeholder}
+      aria-label={label}
+    />
   );
 }
 

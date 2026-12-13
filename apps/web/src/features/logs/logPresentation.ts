@@ -1,6 +1,6 @@
 import { tr } from "@/i18n/sessions";
 import type { LogEntry } from "@/lib/api/logs";
-import { logSearchTerm } from "@/lib/api/logs";
+import { logSearchTerm, logLevels, type LogLevel } from "@/lib/api/logs";
 import { joinTerms, queryTerms } from "@/lib/search/query";
 import { parseTerm } from "@/lib/search/terms";
 
@@ -108,4 +108,41 @@ export function messageParts(message: string, query: string) {
   }
   if (end < message.length) parts.push({ text: message.slice(end), match: false });
   return parts;
+}
+
+export function levelSelection(query: string) {
+  const selected = new Set<LogLevel>();
+  const rest = queryTerms(query).filter((text) => {
+    const term = parseTerm(text);
+    if (
+      !term ||
+      !["level", "severity"].includes(term.field) ||
+      term.negated ||
+      !["eq", "in"].includes(term.operator)
+    )
+      return true;
+    const values = term.values.map((value) => value.toLowerCase() as LogLevel);
+    if (!values.every((value) => logLevels.includes(value))) return true;
+    for (const value of values) selected.add(value);
+    return false;
+  });
+  return {
+    selected,
+    base: joinTerms(rest),
+    toggle(level?: LogLevel) {
+      if (!level) return joinTerms(rest);
+      const next = new Set(selected);
+      if (next.has(level)) next.delete(level);
+      else next.add(level);
+      const values = [...next];
+      return joinTerms([
+        ...rest,
+        values.length > 1
+          ? "level:[" + values.join(",") + "]"
+          : values.length
+            ? "level:" + values[0]
+            : undefined,
+      ]);
+    },
+  };
 }

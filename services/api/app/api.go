@@ -530,6 +530,7 @@ func RegisterRoutes(
 	router.Handle("POST /api/v1/projects/{projectId}/issues/batch", requireSession(requireCSRF(http.HandlerFunc(issueHandler.Batch))))
 	router.Handle("PATCH /api/v1/projects/{projectId}/issues/{fingerprint}", requireSession(requireCSRF(http.HandlerFunc(issueHandler.Patch))))
 	router.Handle("GET /api/v1/projects/{projectId}/issues/{fingerprint}/events", requireSession(http.HandlerFunc(issueHandler.Events)))
+	router.Handle("GET /api/v1/projects/{projectId}/issues/{fingerprint}/tags", requireSession(http.HandlerFunc(issueHandler.Tags)))
 	router.Handle("GET /api/v1/events/{eventId}", requireSession(http.HandlerFunc(eventHandler.Get)))
 	// Release and artifact routes also accept a project upload token so build
 	// pipelines need no Console session; the handlers scope tokens to their

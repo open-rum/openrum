@@ -122,7 +122,7 @@ export function LogDetails({
         </SheetHeader>
         <div
           key={entry?.eventId ?? "pending"}
-          className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-6"
+          className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6"
         >
           {loading && !entry ? (
             <div className="grid gap-4" aria-label={tr("正在加载日志详情")}>
@@ -150,12 +150,12 @@ export function LogDetails({
             </div>
           ) : null}
           {entry ? (
-            <div className="grid min-w-0 gap-7">
+            <div className="grid min-w-0 gap-5">
               <section className="grid gap-3" aria-label={tr("日志正文")}>
                 <div className="flex flex-wrap items-center gap-2">
                   <LogLevelBadge level={entry.level} />
                   <span
-                    className="min-w-0 flex-1 truncate text-xs text-base-content/70"
+                    className="min-w-0 flex-1 truncate font-mono text-xs font-medium"
                     title={entry.logger || tr("应用日志")}
                   >
                     {entry.logger || tr("应用日志")}
@@ -183,21 +183,59 @@ export function LogDetails({
                     </Button>
                   </div>
                 </div>
-                <pre className="min-w-0 rounded-box bg-base-200/70 p-4 font-mono text-[13px] leading-6 whitespace-pre-wrap [overflow-wrap:anywhere]">
+                <pre className="min-w-0 max-h-48 overflow-auto rounded-field bg-base-200/70 p-3 font-mono text-[13px] leading-6 whitespace-pre-wrap [overflow-wrap:anywhere]">
                   <LogMessage message={entry.message} query={query} />
                 </pre>
-                <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-xs sm:grid-cols-3">
+                <dl className="flex flex-wrap gap-x-6 gap-y-2 text-xs">
                   {[
                     [tr("环境"), entry.environment || tr("未指定")],
                     [tr("路由"), entry.route || tr("未记录")],
                     [tr("版本"), entry.release || tr("未记录")],
                   ].map(([label, value]) => (
-                    <div key={label} className="min-w-0 space-y-1">
+                    <div key={label} className="flex min-w-0 items-baseline gap-2">
                       <dt className="text-base-content/70">{label}</dt>
                       <dd className="break-all leading-5">{value}</dd>
                     </div>
                   ))}
                 </dl>
+              </section>
+              <section className="grid gap-2" aria-label={tr("关联日志")}>
+                <h3 className="text-sm font-semibold">{tr("关联日志")}</h3>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="px-2 text-xs"
+                    onClick={() => onRelated("session_id", entry.sessionId)}
+                  >
+                    {tr("同会话全部日志 ")}
+                    <ArrowUpRightIcon />
+                  </Button>
+                  {entry.traceId ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="px-2 text-xs"
+                      onClick={() => onRelated("trace_id", entry.traceId)}
+                    >
+                      {tr("同 Trace 全部日志 ")}
+                      <ArrowUpRightIcon />
+                    </Button>
+                  ) : null}
+                  <Button asChild variant="outline" size="sm" className="px-2 text-xs">
+                    <a
+                      href={sessionEventHref(
+                        projectId,
+                        entry.sessionId,
+                        entry.timestamp,
+                        entry.eventId,
+                      )}
+                    >
+                      {tr("查看关联会话 ")}
+                      <ArrowUpRightIcon />
+                    </a>
+                  </Button>
+                </div>
               </section>
               <section aria-label={tr("结构化属性")}>
                 <div className="grid gap-3">
@@ -224,7 +262,12 @@ export function LogDetails({
                     </ToggleGroup>
                   </div>
                   {attributeView === "fields" ? (
-                    <div role="region" aria-label={tr("属性列表")}>
+                    <div
+                      key={entry.eventId}
+                      className="min-w-0 max-h-64 overflow-auto"
+                      role="region"
+                      aria-label={tr("属性列表")}
+                    >
                       {Object.keys(entry.attributes).length ? (
                         <div className="min-w-0">
                           <table className="table table-sm w-full table-fixed">
@@ -245,10 +288,10 @@ export function LogDetails({
                             <tbody>
                               {Object.entries(entry.attributes).map(([key, value]) => (
                                 <tr key={key} className="hover:bg-base-200/50">
-                                  <td className="py-3 pl-0 font-mono text-xs leading-5 whitespace-normal break-all text-base-content/70">
+                                  <td className="py-2 pl-0 font-mono text-xs leading-5 whitespace-normal break-all text-base-content/70">
                                     {key}
                                   </td>
-                                  <td className="py-3 font-mono text-xs leading-5 whitespace-pre-wrap break-all">
+                                  <td className="py-2 font-mono text-xs leading-5 whitespace-pre-wrap break-all">
                                     {value || "—"}
                                   </td>
                                   <td className="pr-0 text-right">
@@ -286,51 +329,14 @@ export function LogDetails({
                         </Button>
                         <pre
                           aria-label={tr("属性 JSON")}
-                          className="p-4 pr-12 font-mono text-xs leading-6 whitespace-pre-wrap [overflow-wrap:anywhere]"
+                          key={entry.eventId}
+                          className="max-h-64 overflow-auto p-4 pr-12 font-mono text-xs leading-6 whitespace-pre-wrap [overflow-wrap:anywhere]"
                         >
                           <code>{JSON.stringify(entry.attributes, null, 2)}</code>
                         </pre>
                       </div>
                     </div>
                   )}
-                </div>
-              </section>
-              <section className="grid gap-2" aria-label={tr("关联日志")}>
-                <h3 className="text-sm font-semibold">{tr("关联日志")}</h3>
-                <div className="-ml-2 flex flex-wrap gap-x-3 gap-y-1">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="px-2 text-xs"
-                    onClick={() => onRelated("session_id", entry.sessionId)}
-                  >
-                    {tr("同会话全部日志 ")}
-                    <ArrowUpRightIcon />
-                  </Button>
-                  {entry.traceId ? (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="px-2 text-xs"
-                      onClick={() => onRelated("trace_id", entry.traceId)}
-                    >
-                      {tr("同 Trace 全部日志 ")}
-                      <ArrowUpRightIcon />
-                    </Button>
-                  ) : null}
-                  <Button asChild variant="ghost" size="sm" className="px-2 text-xs">
-                    <a
-                      href={sessionEventHref(
-                        projectId,
-                        entry.sessionId,
-                        entry.timestamp,
-                        entry.eventId,
-                      )}
-                    >
-                      {tr("查看关联会话 ")}
-                      <ArrowUpRightIcon />
-                    </a>
-                  </Button>
                 </div>
               </section>
               <div className="divide-y divide-base-300 border-y border-base-300">
@@ -453,7 +459,7 @@ export function LogLevelBadge({ level }: { level: LogEntry["level"] }) {
             ? "warning"
             : "secondary"
       }
-      className="font-mono text-[10px]"
+      className={`font-mono text-[11px] ${level === "debug" || level === "info" || level === "trace" ? "text-base-content/80" : ""}`}
     >
       {level.toUpperCase()}
     </Badge>

@@ -157,7 +157,6 @@ export type UsageEventTypeShare = {
   events: number;
   bytes: number;
   share: number;
-  width: number;
 };
 
 /** Summarizes a single project's usage response into stacked time series and event-type shares. */
@@ -173,14 +172,12 @@ export function summarizeProjectUsage(usage: UsageResponse, range: UsageRange) {
     totalTypeEvents += row.events;
   }
   const sorted = [...byTypeMap.entries()].sort((a, b) => b[1].events - a[1].events);
-  const peak = Math.max(1, ...sorted.map(([, item]) => item.events));
   const byEventType: UsageEventTypeShare[] = sorted.map(([eventType, item]) => ({
     eventType,
     label: usageEventTypeLabel(eventType),
     events: item.events,
     bytes: item.bytes,
     share: totalTypeEvents ? item.events / totalTypeEvents : 0,
-    width: (item.events / peak) * 100,
   }));
   return {
     ...base,

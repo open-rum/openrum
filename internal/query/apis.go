@@ -37,7 +37,9 @@ type APIFilters struct {
 	Search  string
 	// User narrows one endpoint's sample list to requests whose anonymous or business user
 	// ID starts with it. It never affects the aggregates.
-	User string
+	User        string
+	SampleKind  string
+	SlowAboveMS *float64 // Endpoint P95 for slow samples, independent of the user prefix.
 	// Query is the shared search (internal/search). The ranked list accepts what the rollup
 	// keeps; one endpoint's samples also take status, duration and the client fields.
 	Query   string
@@ -268,6 +270,18 @@ func NormalizeAPIFilters(filters APIFilters) (APIFilters, error) {
 	if filters.ProjectID == uuid.Nil || filters.From.IsZero() || !filters.From.Before(filters.To) || filters.To.Sub(filters.From) > 30*24*time.Hour ||
 		len(filters.Environment) > 64 || len(filters.Release) > 128 || len(filters.Route) > 1024 || len(filters.Method) > 16 || len(filters.URL) > 2048 || len(filters.Search) > 256 || len(filters.User) > 128 ||
 		!pairedEndpoint || !knownSort || containsControl(filters.Environment+filters.Release+filters.Route+filters.Method+filters.URL+filters.Search+filters.User) {
+		return APIFilters{}, ErrInvalidAPIFilters
+	}
+	switch filters.SampleKind {
+	case "", "recent", "failed", "4xx":
+		if filters.SlowAboveMS != nil {
+			return APIFilters{}, ErrInvalidAPIFilters
+		}
+	case "slow":
+		if v := filters.SlowAboveMS; v == nil || *v < 0 || math.IsNaN(*v) || math.IsInf(*v, 0) {
+			return APIFilters{}, ErrInvalidAPIFilters
+		}
+	default:
 		return APIFilters{}, ErrInvalidAPIFilters
 	}
 	if len(filters.Query) > search.MaxLength {
@@ -704,6 +718,26 @@ func (repository *APIRepository) routes(ctx context.Context, filters APIFilters)
 	return result, rows.Err()
 }
 
+func apiSampleWhere(filters APIFilters) (string, []any) {
+	where, arguments := apiRawWhere(filters)
+	switch filters.SampleKind {
+	case "failed":
+		where += " AND (api_failure!='' OR api_status>=500)"
+	case "4xx":
+		where += " AND api_status>=400 AND api_status<500"
+	case "slow":
+		where += " AND duration_ms>?"
+		arguments = append(arguments, *filters.SlowAboveMS)
+	}
+	if filters.User != "" {
+		where += " AND (startsWith(anonymous_user_id,?) OR startsWith(user_id,?))"
+		arguments = append(arguments, filters.User, filters.User)
+	}
+	compiled, _, _ := apiSampleSchema.ParseAndCompile(filters.Query, search.Raw)
+	extra, extraArguments := compiled.WhereSQL()
+	return where + extra, append(arguments, extraArguments...)
+}
+
 // Samples lists one endpoint's requests, newest first, optionally only a user's. It needs an
 // endpoint: the aggregates answer questions about all of them.
 func (repository *APIRepository) Samples(ctx context.Context, requested APIFilters) (APISamples, error) {
@@ -715,15 +749,7 @@ func (repository *APIRepository) Samples(ctx context.Context, requested APIFilte
 	if filters.Method == "" || filters.URL == "" {
 		return APISamples{}, ErrInvalidAPIFilters
 	}
-	where, arguments := apiRawWhere(filters)
-	if filters.User != "" {
-		where += " AND (startsWith(anonymous_user_id,?) OR startsWith(user_id,?))"
-		arguments = append(arguments, filters.User, filters.User)
-	}
-	compiled, _, _ := apiSampleSchema.ParseAndCompile(filters.Query, search.Raw)
-	extra, extraArguments := compiled.WhereSQL()
-	where += extra
-	arguments = append(arguments, extraArguments...)
+	where, arguments := apiSampleWhere(filters)
 	rows, err := repository.database.QueryContext(ctx, `SELECT event_id,timestamp,api_method,api_url_normalized,api_status,api_failure,duration_ms,transfer_size,
 		route,page_url_normalized,environment,release,browser,browser_version,os,os_version,device_type,toString(country),session_id,
 		anonymous_user_id,user_id,trace_id,attributes,`+headerColumn("api_request_headers")+`,`+headerColumn("api_response_headers")+`,`+bodyColumn("api_request_body")+`,`+bodyColumn("api_response_body")+`

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getSessionTimeline, type EventDetail } from "@/lib/api/issues";
@@ -9,7 +9,10 @@ vi.mock("@/lib/api/issues", async (original) => ({
   ...(await original<typeof import("@/lib/api/issues")>()),
   getSessionTimeline: vi.fn(),
 }));
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const event = {
   projectId: "11111111-1111-4111-8111-111111111111",
@@ -29,6 +32,40 @@ const item = (eventId: string, kind: string, title: string) => ({
 });
 
 describe("EventBreadcrumbs", () => {
+  it("loads near the viewport and links only to other issues", async () => {
+    let intersect!: (entries: { isIntersecting: boolean }[]) => void;
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(callback: typeof intersect) {
+          intersect = callback;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    vi.mocked(getSessionTimeline)
+      .mockClear()
+      .mockResolvedValue({
+        events: [
+          { ...item(event.eventId, "error", "TypeError"), fingerprint: "same" },
+          { ...item("other", "error", "RangeError"), fingerprint: "other" },
+        ],
+        truncated: false,
+      } as never);
+    const view = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <EventBreadcrumbs event={{ ...event, fingerprint: "same" }} />
+      </QueryClientProvider>,
+    );
+    act(() => intersect([{ isIntersecting: false }]));
+    expect(getSessionTimeline).not.toHaveBeenCalled();
+    act(() => intersect([{ isIntersecting: true }]));
+    const link = await view.findByRole("link", { name: /查看 Issue 与源码/ });
+    expect(link.getAttribute("href")).toContain("/issues/other");
+    expect(getSessionTimeline).toHaveBeenCalledTimes(1);
+  });
+
   it("opens on the error and leaves web vitals out of what led to it", async () => {
     vi.mocked(getSessionTimeline).mockResolvedValue({
       events: [

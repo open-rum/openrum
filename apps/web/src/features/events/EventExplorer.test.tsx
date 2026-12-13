@@ -116,7 +116,7 @@ describe("event explorer", () => {
     const headings = Array.from(document.querySelectorAll("h2")).map(
       (heading) => heading.textContent,
     );
-    expect(headings).toEqual(["事件趋势", "事件类型", "国家分布", "事件列表"]);
+    expect(headings).toEqual(["事件趋势", "事件类型", "事件分布", "事件列表"]);
     expect(document.querySelector(".event-catalog")).toBeNull();
   });
 
@@ -142,14 +142,15 @@ describe("event explorer", () => {
     const card = screen.getByRole("heading", { name: "事件类型" }).closest("section")!;
     expect(within(card).getByText("页面访问")).toBeTruthy();
     expect(within(card).getByText("94.2%")).toBeTruthy();
-    // The donut's legend rows are the dashboard's own; each one filters to its type.
-    fireEvent.click(within(card).getByText("自定义事件").closest("li")!);
+    fireEvent.click(within(card).getByText("自定义事件"));
     expect(props.onSelectEvent).toHaveBeenCalledWith("custom");
+    fireEvent.click(within(card).getByRole("button", { name: "页面访问" }));
+    expect(props.onSelectEvent).toHaveBeenLastCalledWith("page_view");
   });
 
   it("names countries and lets the distribution switch dimension", async () => {
     const props = mount(response());
-    const card = screen.getByRole("heading", { name: "国家分布" }).closest("section")!;
+    const card = screen.getByRole("heading", { name: "事件分布" }).closest("section")!;
     expect(within(card).getByText("中国 (CN)")).toBeTruthy();
     expect(within(card).getByText("73.3%")).toBeTruthy();
     fireEvent.click(within(card).getByRole("combobox", { name: "分布维度" }));
@@ -159,7 +160,7 @@ describe("event explorer", () => {
 
   it("offers event properties as distribution dimensions", async () => {
     const props = mount(response());
-    const card = screen.getByRole("heading", { name: "国家分布" }).closest("section")!;
+    const card = screen.getByRole("heading", { name: "事件分布" }).closest("section")!;
     fireEvent.click(within(card).getByRole("combobox", { name: "分布维度" }));
     fireEvent.click(await screen.findByRole("option", { name: "tier" }));
     expect(props.onChangeDimension).toHaveBeenCalledWith("property:tier");
@@ -174,6 +175,20 @@ describe("event explorer", () => {
     // The drawer only looks; the page's event selector is what filters the page.
     expect(within(dialog).queryByRole("button", { name: "只看这个事件" })).toBeNull();
     expect(props.onSelectEvent).not.toHaveBeenCalled();
+  });
+
+  it("follows the visible sort order and keeps the drawer open across events", async () => {
+    mount(response());
+    fireEvent.click(list().getByRole("button", { name: "次数" }));
+    fireEvent.click(list().getByText("order_completed").closest("tr")!);
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      (within(dialog).getByRole("button", { name: "上一个事件" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    fireEvent.keyDown(dialog, { key: "ArrowDown" });
+    expect(within(dialog).getByRole("heading", { name: "页面访问" })).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "上一个事件" }));
+    expect(within(dialog).getByRole("heading", { name: "order_completed" })).toBeTruthy();
   });
 
   it("splits the drawer into an overview and samples, like the API detail", async () => {
@@ -305,7 +320,7 @@ describe("event explorer", () => {
 
   it("names what is being viewed beside the figures, and clears it", () => {
     const props = mount(response());
-    expect(screen.getByText("全部事件")).toBeTruthy();
+    expect(screen.queryByText("全部事件")).toBeNull();
     expect(screen.queryByRole("button", { name: "清除选择" })).toBeNull();
     cleanup();
     const selected = mount(response(), {
@@ -406,7 +421,7 @@ describe("event list", () => {
     const clickRow = list().getByText("元素点击").closest("tr")!;
     expect(within(clickRow).getAllByText("元素点击")).toHaveLength(1);
     const customRow = list().getByText("order_completed").closest("tr")!;
-    expect(within(customRow).getByText("自定义事件")).toBeTruthy();
+    expect(within(customRow).getByTitle("自定义事件")).toBeTruthy();
   });
 
   it("shows the type in its own column once that column is on", async () => {

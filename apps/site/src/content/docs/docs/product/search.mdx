@@ -12,6 +12,12 @@ Autocomplete follows your cursor: type a field name for field suggestions, then 
 
 ## Operators and syntax rules
 
+In **Issues**, enter `is:unresolved error.source:custom` to find open errors reported by application code. In **Sessions**, use `errors:>0 AND slowest_api:>=1s` for visits with both an error and a slow request. If no results appear, remove conditions one at a time and verify the time range and environment.
+
+<a class="docs-console-shot" href="/screenshots/docs-search-composer-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
+  <img src="/screenshots/docs-search-composer-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Session search showing a selected condition and field suggestions" />
+</a>
+
 | Syntax | Meaning | Supported on |
 | --- | --- | --- |
 | `route:/checkout` | Equals | All fields |
@@ -53,7 +59,7 @@ level:error logger:payment order.id:order-123
 
 | Field | Bare-text search |
 | --- | --- |
-| `title`, `error.type`, `fingerprint`, `release`, `route`, `browser`, `device`, `country`, `user.id`, `anonymous_user_id`, `attributes.<name>` | Substring match on Issue title |
+| `title`, `error.source`, `error.type`, `fingerprint`, `release`, `route`, `browser`, `device`, `country`, `user.id`, `anonymous_user_id`, `attributes.<name>` | Substring match on Issue title |
 
 Issue triage terms are written as `field:value` (cannot be negated with `!`):
 
@@ -80,7 +86,7 @@ Event-level fields match a session if **any** event inside that session matches;
 
 | Field | Bare-text search |
 | --- | --- |
-| Event fields: `route` (also matches URL), `release`, `browser`, `os`, `device`, `country`, `user.id`, `anonymous_user_id`, `session_id`, `event` (custom event name), `error` (error message), `attributes.<name>`<br />Session metrics: `events`, `errors`, `page_views`, `api_failures`, `duration` | Searches session ID, user ID, route, URL, custom event name and error message |
+| Event fields: `route` (also matches URL), `release`, `browser`, `os`, `device`, `country`, `user.id`, `anonymous_user_id`, `session_id`, `event` (custom event name), `error` (error message), `attributes.<name>`<br />Session metrics: `events`, `errors`, `page_views`, `api_failures`, `slowest_api`, `poor_vitals`, `duration` | Searches session ID, user ID, route, URL, custom event name and error message |
 
 ```text
 duration:>2m errors:>0
@@ -120,7 +126,7 @@ The endpoint table supports `endpoint`, `method`, `route` and `release`, with ba
   />
   <LinkCard
     title="Logs"
-    description="See log-specific fields, identity lookups and JSONL export."
+    description="Find logs by user, session or trace and copy an individual record."
     href="/docs/product/logs/"
   />
 </CardGrid>

@@ -59,12 +59,15 @@ export function TopIssuesContent({
                 <td>{index + 1}</td>
                 <td>
                   <a
-                    className="link link-hover font-medium"
+                    className="link link-hover font-semibold"
                     href={issueURL(issue.fingerprint, filters)}
                   >
                     {issue.title}
                   </a>
-                  <code className="mt-1 block max-w-72 truncate text-xs text-base-content/70">
+                  <code
+                    title={issue.fingerprint}
+                    className="mt-1 block max-w-40 truncate text-xs text-muted-foreground"
+                  >
                     {issue.fingerprint}
                   </code>
                 </td>

@@ -1,8 +1,9 @@
+import { appBase } from "@/lib/appBase";
 import { usage } from "./settings";
 
 // TanStack Router prefixes its own links. Native investigation links (including
 // links rendered in portal drawers) are root-relative in the standalone Console.
-const base = import.meta.env.BASE_URL;
+const base = appBase;
 const selector =
   'a[href^="/projects/"],a[href^="/settings/"],a[href="/projects"],a[href^="/usage"]';
 function prefix(anchor: Element) {

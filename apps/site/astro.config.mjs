@@ -1,3 +1,4 @@
+import { readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "astro/config";
 import react from "@astrojs/react";
@@ -58,6 +59,21 @@ export default defineConfig({
   markdown: { remarkPlugins: [remarkVersions] },
   integrations: [
     {
+      name: "openrum:legacy-netlify-domain",
+      hooks: {
+        async "astro:build:done"({ dir }) {
+          if (process.env.NETLIFY !== "true") return;
+          // Netlify processes _redirects before netlify.toml, including the Playground rewrite.
+          const file = new URL("_redirects", dir);
+          const rules = await readFile(file, "utf8");
+          await writeFile(
+            file,
+            "https://openrum.netlify.app/*  https://openrum.dev/:splat  301!\n" + rules,
+          );
+        },
+      },
+    },
+    {
       name: "openrum:isolate-vite-cache",
       hooks: {
         "astro:config:setup"({ command, config, updateConfig }) {
@@ -93,6 +109,7 @@ export default defineConfig({
         Head: "./src/components/DocsHead.astro",
         Footer: "./src/components/DocsFooter.astro",
         Header: "./src/components/docs/DocsHeader.astro",
+        Hero: "./src/components/docs/DocsHero.astro",
         Sidebar: "./src/components/docs/DocsSidebar.astro",
         PageTitle: "./src/components/docs/DocsPageTitle.astro",
         ThemeProvider: "./src/components/docs/DocsThemeProvider.astro",

@@ -10,9 +10,15 @@ When implementing from a selected generated mock, treat that image as the source
 
 ## Active product direction
 
+- Use one local Vite service on 4173 for Console and the isolated `/playground/` route.
+  Do not start another preview server for routine UI checks. Keep production builds separate.
+
 - The Console and Playground navigation mark rests on entry and reload. Use the shared
   400 ms page and project transition and idle/wake behaviors in `docs/design.md`. Keep the 30px artwork
   and the organization/project switcher's existing layout and hover behavior.
+
+- Selected samples and timeline rows use a soft tint and a uniform 1px outline,
+  with corner radii capped at 12px. Avoid heavy left accents on rounded selections.
 
 - All Console Line/Area trends use `lib/charts/smoothCurve.ts`: smooth monotone-X
   interpolation with round caps/joins in page charts, mini charts, previews and
@@ -115,6 +121,14 @@ When implementing from a selected generated mock, treat that image as the source
   chosen on its distribution card and measurements in the event drawer; neither sits beside the
   search because neither filters. The Issue detail page keeps its
   one-field 只看 tags; only the list folds them into `q`.
+- Dashboard rankings omit row sparklines and their query parameter in cards and editor previews.
+  Details reuse the same rows, with no sparklines. Keep changes and stat card trends.
+- Distribution cards use their saved composition, donut, ranking or table view in both
+  the grid and editor preview. Expanded distributions show all returned rows as a table.
+- The default dashboard overview uses a compact browser share bar, shaded country PV ranking
+  and peak-highlighted error columns. Keep personal chart choices and expanded views intact.
+- The Events overview pairs a clickable stacked type bar and count/share rows with a
+  single shaded ranking for all distribution dimensions, including custom properties.
 - The Events detail drawer (user request, 2026-10-25) mirrors the API detail: a wide right
   drawer with line Tabs 概览 / 样本. 概览 holds 次数/用户/会话/人均次数, the trend, then 属性 (each
   property's top values from the rollup, `properties[].topValues`, sent only when one event is
@@ -126,6 +140,10 @@ When implementing from a selected generated mock, treat that image as the source
   facts, properties and session timeline, read only once the tab opens. The server reads one
   day of raw events at most: a longer range reads the day before the event last occurred
   (`window` in the response), so a quiet last day never empties the list.
+  Event navigation follows the sorted rows without remounting the drawer. Keep the
+  event list compact with type icons, right-aligned figures and a share bar. Show
+  properties and distribution side by side when space allows. Share links restore
+  the time window, event, active tab and drawer-specific property filters.
 - The Issues page opens with one compact overview strip (a short column chart with an
   事件/会话/用户 switch beside a ranked 错误分布 with a 类型/页面/国家 switch) so the list
   starts on the first screen; do not bring back tall stacked charts. Each row leads with
@@ -280,11 +298,8 @@ When implementing from a selected generated mock, treat that image as the source
   to the card menu. Reuse loaded buckets without requests, saves or denser reaggregation.
   Mature the card components here before migrating other Console pages; do not
   roll out this layout site-wide without a separate request.
-- Overview stat cards show the title, primary value, then a left-aligned
-  period-change badge with "较上一周期" beneath the number, without a metric
-  description on the card. Keep explanations in configuration/details only.
-  Reserve the top-right for the settings menu icon; do not put
-  comparisons beside it. Use positive/negative semantic colors based on the metric:
+- Overview stat cards show title and value with comparison at the top-right.
+  Keep explanations in configuration/details. Use semantic colors based on the metric:
   rising PV/UV is positive, while rising errors, failures and vital timings is
   negative. Missing comparisons, rounded zero and insufficient samples stay neutral.
   Stat configuration includes optional `statAppearance`: plain (legacy default) or
@@ -301,11 +316,12 @@ When implementing from a selected generated mock, treat that image as the source
   Appearance changes must
   not create extra data queries. Respect reduced motion and both themes. Update
   the frontend schema and Go dashboard allowlist together for saved options.
-  Put enlarge/details inside that menu, not in a separate card button. Outside
-  edit mode the page header shows a gear that reveals **编辑** and **添加模块** on hover
-  or keyboard focus (always visible on touch and narrow screens); adding from there
-  starts a draft directly. There is no adjacent refresh action. Card changes create
-  an unsaved draft with Save/Cancel; opening menus/details alone must not create one.
+  Group 添加模块 and 编辑布局 in one header gear menu. While editing,
+  show Add/Cancel/Save in place. Keep the grid stable, with edit and expand beside
+  the settings menu and a drag handle in that same floating group while editing.
+  Opening the library or a module editor alone must not create a draft.
+  Quick additions stay in the library until Done. Keep a sticky preview beside
+  the form on desktop and stack on mobile. Collapse advanced settings by default.
   Put sampling/approximation notes, receive timestamps, previous values and chart
   tables in an accessible Dialog using the same loaded data, never an inline
   "查看数据表" disclosure. Keep delayed-data dots visible and preserve explicitly
@@ -386,6 +402,11 @@ When implementing from a selected generated mock, treat that image as the source
   sits top-right (daisyUI's swatch icon and theme menu); the account menu keeps the
   light/dark quick buttons. Palettes and compact density were removed; do not bring
   back `data-palette`, `data-density` or a density setting.
+- Use shared `Input`, `Textarea` and `NativeSelect` for native text fields and pickers.
+  Keep `Select` for Radix dropdowns. Use Input's leading/trailing props for icons and
+  units. Only use `InputControl` inside a composite with its own themed focus border.
+  Use `autoGrow={false}` when a textarea must respect its rows. The active field
+  highlights its existing border, with no extra outline except in forced colours.
 - Radius follows the theme: `rounded-box` for cards, menus and dialogs, `rounded-field` for
   buttons, inputs and options, `rounded-selector` for badges and chips. Wrapping filter
   composers cap their corner radius at half one control row. Preserve line-style
@@ -404,8 +425,9 @@ When implementing from a selected generated mock, treat that image as the source
   Preserve a usable scrollable list for long option sets and let collision
   handling reposition a menu at the viewport edge.
 - Relative analysis time presets remain semantic in URL and local storage. Roll
-  their absolute query bounds forward on minute boundaries with history replace,
-  including after reload or returning to the tab; custom date ranges stay fixed.
+  their absolute query bounds forward on five-minute boundaries for dashboards
+  and minute boundaries elsewhere. Refresh on return to a visible tab when due.
+  Apply manual changes immediately and keep custom date ranges fixed.
   Carry the selected preset across analysis routes and never label an old fixed
   interval as a live relative range.
 - Settings navigation keeps a two-level heading hierarchy: scope headings are
@@ -525,7 +547,8 @@ When implementing from a selected generated mock, treat that image as the source
   show the SDK platform; the project Slug is internal and no longer shown.
 - The right workspace always has one sticky app status bar. Global utilities
   such as appearance and notifications live on its right edge. The Console language
-  switch lives in the bottom-left avatar menu. It detects the browser language by
+  switch pairs a left-aligned label with a right-aligned language dropdown in the
+  bottom-left avatar menu. It detects the browser language by
   default and remembers a manual selection. Do not render explanatory copy on the left
   side of this bar. Data-analysis routes place time on the left side of the status bar,
   immediately after the sidebar toggle. The control pairs a relative range on the
@@ -618,9 +641,13 @@ When implementing from a selected generated mock, treat that image as the source
   the shared time/environment and the route drill-down from the route table.
 - The Project list is one table (user request, 2026-10-28: the heatmap card view and its
   view switch were removed, along with the count/scope line above the table). Each row is
-  an operational health summary: the last 24 hours of PV, UV, error events, a real PV
+  an operational health summary: the last 24 hours of PV, UV, error events, an hourly error
   trend, and reporting freshness; keep sampling, retention, role, and other configuration
   details secondary. Do not bring back a second layout.
+  Show search and filters only for six or more projects across organizations before
+  filtering. Show static organization headings with muted initials, name, count and a divider
+  only when multiple groups are visible. Indent grouped projects and omit collapse controls.
+  Label the error count with 24h, matching PV and UV.
 - Source Map management (versions, files, match tester and upload tokens) is a
   project setting at `/settings/project/:projectId/sourcemaps`, not a main-navigation
   page (user request, 2026-10-14: it is setup, not something you observe, and the

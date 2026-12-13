@@ -1,8 +1,10 @@
+import { MonitoringEmpty } from "@/components/ui/MonitoringEmpty";
+import { Input } from "@/components/ui/input";
 import { tr } from "@/i18n/performance";
 import { formatLocale } from "@/i18n";
 import { devMockMode } from "@/demo/mode";
-import { lazy, Suspense, useMemo, useState, useSyncExternalStore } from "react";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { lazy, Suspense, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import {
   ActivityIcon,
@@ -19,14 +21,6 @@ import {
   ConsolePageContent,
   ConsolePageHeader,
 } from "@/components/layout/ConsolePage";
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -46,17 +40,24 @@ import {
   type PerformanceMetricKey,
   type PerformancePercentile,
   type PerformanceFilters,
+  type PerformanceResponse,
   type PerformanceMetricName,
 } from "@/lib/api/performance";
 import type { Project } from "@/lib/api/projects";
 import { useRouteProject } from "@/lib/projects/useRouteProject";
-import { keepTimePreset } from "@/lib/filters/timeRange";
+import { resolveSearchRange, writeSearchRange } from "@/lib/filters/timeRange";
 import { useMinuteClock } from "@/lib/filters/useMinuteClock";
 import { PercentileSelect } from "./PerformanceControls";
 import { RouteDetail } from "./RouteDetail";
 import { previousRange } from "./routeDetailModel";
-import { PerformanceMethodologyNote, PerformanceOverview } from "./PerformanceOverview";
-import { performanceRating, ratingBadge, ratingLabel, type PerformanceRating } from "./score";
+import { PerformanceOverview } from "./PerformanceOverview";
+import {
+  overallPerformanceScore,
+  performanceRating,
+  ratingBadge,
+  ratingLabel,
+  type PerformanceRating,
+} from "./score";
 import "./performance.css";
 
 // Development-only shortcut to the dev-data dialog with the web-vitals preset. The lazy import
@@ -102,70 +103,90 @@ function ProjectPerformance({ project }: { project: Project }) {
     () => window.location.search,
     () => "",
   );
-  const minute = useMinuteClock();
+  const minute = useMinuteClock(5);
+  // Keep a rolling window stable across URL-only changes within the refresh interval.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- refresh the timestamp on each five-minute tick
+  const now = useMemo(() => new Date(), [minute]);
   const filters = useMemo(
-    () => defaultPerformanceFilters(project.id, new URLSearchParams(search)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `minute` rolls a relative range
-    [project.id, search, minute],
+    () => defaultPerformanceFilters(project.id, new URLSearchParams(search), now),
+    [project.id, search, now],
   );
+  const percentile = filters.percentile ?? "p75";
+  const ranking = filters.metric + ":" + percentile;
+  // The overview carries every metric and percentile. Only a capped route ranking
+  // depends on the sort choice. A route detail also depends on its selected metric.
+  const scope = serializePerformanceFilters(filters);
+  scope.delete("percentile");
+  if (!filters.route) scope.delete("metric");
+  const scopeKey = scope.toString();
   const query = useQuery({
-    queryKey: ["performance", project.id, serializePerformanceFilters(filters).toString()],
-    queryFn: ({ signal }) => getPerformance(filters, signal),
-    placeholderData: keepPreviousData,
+    queryKey: ["performance", project.id, "console", scopeKey],
+    queryFn: async ({ signal }) => ({
+      ...(await getPerformance(filters, signal, "console")),
+      ranking,
+    }),
+    placeholderData: (old) =>
+      old?.detail?.route === filters.route && (!old?.detail || old.detail.metric === filters.metric)
+        ? old
+        : undefined,
   });
-  // The route detail compares against the window of the same length just before this one.
-  const previousFilters = useMemo(
-    () => (filters.route ? { ...filters, ...previousRange(filters.from, filters.to) } : null),
-    [filters],
-  );
   const previous = useQuery({
-    queryKey: [
-      "performance",
-      project.id,
-      "previous",
-      previousFilters ? serializePerformanceFilters(previousFilters).toString() : "",
-    ],
-    queryFn: ({ signal }) => getPerformance(previousFilters!, signal),
-    enabled: Boolean(previousFilters),
+    queryKey: ["performance", project.id, "comparison", scopeKey],
+    queryFn: ({ signal }) =>
+      getPerformance(
+        { ...filters, ...previousRange(filters.from, filters.to) },
+        signal,
+        "comparison",
+      ),
+    enabled:
+      Boolean(filters.route) ||
+      (!query.isPlaceholderData &&
+        (overallPerformanceScore(query.data?.summary).complete ||
+          Boolean(query.data?.trend.length))),
   });
   const update = (patch: Partial<PerformanceFilters>) => {
     const parameters = serializePerformanceFilters({ ...filters, ...patch });
     if (patch.from === undefined && patch.to === undefined) {
-      keepTimePreset(parameters, new URLSearchParams(window.location.search));
+      writeSearchRange(
+        parameters,
+        resolveSearchRange(new URLSearchParams(search), now, { requireOffset: true }),
+      );
     }
     window.history.pushState({}, "", `${window.location.pathname}?${parameters}`);
     window.dispatchEvent(new Event("openrum:urlchange"));
   };
-  const percentile = filters.percentile ?? "p75";
-  const hasSamples = query.data?.summary
-    ? performanceMetricNames.some(
-        (name) =>
-          (query.data?.summary?.[name.toLowerCase() as PerformanceMetricKey]?.samples ?? 0) > 0,
-      )
-    : Boolean(
-        query.data?.routes.some((route) =>
-          performanceMetricNames.some(
-            (name) => (route[name.toLowerCase() as PerformanceMetricKey]?.samples ?? 0) > 0,
+  const detail = query.data?.detail;
+  const hasSamples =
+    Boolean(
+      detail?.samples.length ||
+      detail?.trend.some((point) => point.metric.samples > 0) ||
+      detail?.distribution.some((bucket) => bucket.samples > 0),
+    ) ||
+    (query.data?.summary
+      ? performanceMetricNames.some(
+          (name) =>
+            (query.data?.summary?.[name.toLowerCase() as PerformanceMetricKey]?.samples ?? 0) > 0,
+        )
+      : Boolean(
+          query.data?.routes.some((route) =>
+            performanceMetricNames.some(
+              (name) => (route[name.toLowerCase() as PerformanceMetricKey]?.samples ?? 0) > 0,
+            ),
           ),
-        ),
-      );
+        ));
   return (
     <ConsolePage width="fluid">
       <ConsolePageHeader
         // A route detail takes the route as its title; the breadcrumb returns to the list.
         title={
-          filters.route ? (
-            <span className="font-mono break-all">{filters.route}</span>
-          ) : (
-            tr("真实用户性能")
-          )
+          filters.route ? <span className="font-mono break-all">{filters.route}</span> : tr("性能")
         }
-        documentTitle={filters.route ? tr("{0} · 真实用户性能", filters.route) : tr("真实用户性能")}
+        documentTitle={filters.route ? tr("{0} · 性能", filters.route) : tr("性能")}
         breadcrumbs={
           filters.route
             ? [
                 {
-                  label: tr("真实用户性能"),
+                  label: tr("性能"),
                   href: `${window.location.pathname}?${serializePerformanceFilters({ ...filters, route: undefined })}`,
                   onNavigate: () => update({ route: undefined }),
                 },
@@ -180,9 +201,7 @@ function ProjectPerformance({ project }: { project: Project }) {
                 query.data.summary.pageViews.toLocaleString(formatLocale),
                 formatRange(filters.from, filters.to),
               )
-            : filters.route
-              ? undefined
-              : tr("基于真实访问的 Core Web Vitals 汇总整体评分与各路由性能表现。")
+            : undefined
         }
         titleAside={
           DevDataQuickEntry ? (
@@ -221,7 +240,7 @@ function ProjectPerformance({ project }: { project: Project }) {
             onRetry={() => void query.refetch()}
           />
         ) : null}
-        {query.data?.detail ? (
+        {query.data?.detail && hasSamples ? (
           <RouteDetail
             projectId={project.id}
             detail={query.data.detail}
@@ -237,6 +256,8 @@ function ProjectPerformance({ project }: { project: Project }) {
         {query.data && !query.data.detail && hasSamples ? (
           <>
             <PerformanceOverview
+              previousTrend={query.isPlaceholderData ? undefined : previous.data?.trend}
+              previousSummary={query.isPlaceholderData ? undefined : previous.data?.summary}
               summary={query.data.summary}
               trend={query.data.trend}
               range={query.data}
@@ -244,38 +265,35 @@ function ProjectPerformance({ project }: { project: Project }) {
             />
             <RoutesTable
               filters={filters}
-              routes={query.data.routes}
+              initial={query.data}
+              scopeKey={scopeKey}
+              pending={query.isPlaceholderData}
               onSelect={(route) => update({ route })}
               onMetricChange={(metric) => update({ metric })}
             />
-            <PerformanceMethodologyNote summary={query.data.summary} />
           </>
         ) : null}
-        {query.data && !hasSamples ? (
-          <div className="card card-border bg-base-100">
-            <EmptyState
-              icon={ActivityIcon}
-              title={tr("当前范围没有性能样本")}
-              description={tr(
-                "当前时间与环境下没有可查询的性能样本。请调整范围或检查 Web Vitals 采集；历史原始样本也可能已超过保留期，不能据此判断性能良好。",
-              )}
-              action={
-                <div className="flex flex-wrap justify-center gap-2">
-                  {filters.route ? (
-                    <button className="btn btn-sm" onClick={() => update({ route: undefined })}>
-                      {tr("查看全部路由")}
-                    </button>
-                  ) : null}
-                  <a
-                    className="btn btn-sm btn-outline"
-                    href={`/projects/${encodeURIComponent(project.id)}/onboarding`}
-                  >
-                    {tr("检查性能采集")}
-                  </a>
-                </div>
-              }
-            />
-          </div>
+        {query.data && !hasSamples && !query.error ? (
+          <MonitoringEmpty
+            icon={ActivityIcon}
+            {...(filters.release || filters.country || filters.browser || filters.deviceType
+              ? {
+                  onClear: () =>
+                    update({
+                      release: undefined,
+                      country: undefined,
+                      browser: undefined,
+                      deviceType: undefined,
+                    }),
+                }
+              : filters.route
+                ? { clearLabel: tr("查看全部路由"), onClear: () => update({ route: undefined }) }
+                : {
+                    title: tr("当前范围没有性能样本"),
+                    projectId: project.id,
+                    setupLabel: tr("检查性能采集"),
+                  })}
+          />
         ) : null}
       </ConsolePageContent>
     </ConsolePage>
@@ -294,12 +312,16 @@ function isInteractiveDescendant(target: EventTarget | null, row: HTMLElement) {
 
 function RoutesTable({
   filters,
-  routes,
+  initial,
+  scopeKey,
+  pending,
   onSelect,
   onMetricChange,
 }: {
   filters: PerformanceFilters;
-  routes: Awaited<ReturnType<typeof getPerformance>>["routes"];
+  initial: PerformanceResponse & { ranking: string };
+  scopeKey: string;
+  pending: boolean;
   onSelect: (route: string) => void;
   onMetricChange: (metric: PerformanceMetricName) => void;
 }) {
@@ -323,7 +345,69 @@ function RoutesTable({
   const metricKey = filters.metric.toLowerCase() as PerformanceMetricKey;
   const normalizedQuery = search.trim().toLowerCase();
 
+  const routes = initial.routes;
+  const paged = !!initial.routeCounts && initial.routeCounts.all > routes.length;
+  const [term, setTerm] = useState("");
+  useEffect(() => {
+    if (!paged) return;
+    const timer = setTimeout(() => setTerm(normalizedQuery), normalizedQuery ? 300 : 0);
+    return () => clearTimeout(timer);
+  }, [normalizedQuery, paged]);
+  const searching = paged && term !== normalizedQuery;
+  const reuse =
+    !pending &&
+    paged &&
+    !term &&
+    ratingFilter === "all" &&
+    activeSort.key === filters.metric &&
+    activeSort.dir === "desc" &&
+    initial.ranking === filters.metric + ":" + percentile;
+  const pages = useInfiniteQuery({
+    queryKey: [
+      "performance",
+      filters.projectId,
+      "routes",
+      scopeKey,
+      filters.metric,
+      percentile,
+      activeSort.key,
+      activeSort.dir,
+      term,
+      ratingFilter,
+    ],
+    initialPageParam: 0,
+    initialData: reuse ? { pages: [initial], pageParams: [0] } : undefined,
+    queryFn: async ({ pageParam, signal }) =>
+      pageParam === 0 && reuse
+        ? initial
+        : getPerformance(filters, signal, "routes", {
+            offset: pageParam,
+            search: term,
+            rating: ratingFilter,
+            sort: activeSort.key,
+            direction: activeSort.dir,
+          }),
+    getNextPageParam: (last, _pages, offset) => {
+      const next = offset + last.routes.length;
+      return last.routes.length && next < (last.routeCounts?.[ratingFilter] ?? 0)
+        ? next
+        : undefined;
+    },
+    enabled: paged && !pending && !searching,
+    staleTime: 5 * 60_000,
+  });
+  const loading = paged && (searching || pages.isPending);
+  const error = paged && !searching ? pages.error : null;
+  const retry = () => void (pages.isFetchNextPageError ? pages.fetchNextPage() : pages.refetch());
   const { filteredRoutes, counts } = useMemo(() => {
+    if (paged) {
+      const batches = pages.data?.pages;
+      const rows = loading ? [] : (batches?.flatMap((batch) => batch.routes) ?? []);
+      return {
+        filteredRoutes: [...new Map(rows.map((row) => [row.route, row])).values()],
+        counts: batches?.[0]?.routeCounts ?? initial.routeCounts!,
+      };
+    }
     const matchedSearch = normalizedQuery
       ? routes.filter((item) => item.route.toLowerCase().includes(normalizedQuery))
       : routes;
@@ -353,12 +437,19 @@ function RoutesTable({
     });
 
     return { filteredRoutes: sorted, counts: nextCounts };
-  }, [routes, normalizedQuery, metricKey, filters.metric, ratingFilter, activeSort, percentile]);
-
-  const handleMetricSelect = (next: PerformanceMetricName) => {
-    setSortState({ baseMetric: next, key: next, dir: "desc" });
-    onMetricChange(next);
-  };
+  }, [
+    routes,
+    normalizedQuery,
+    metricKey,
+    filters.metric,
+    ratingFilter,
+    activeSort,
+    percentile,
+    paged,
+    loading,
+    pages.data,
+    initial.routeCounts,
+  ]);
 
   const handleHeaderSort = (key: RouteSortKey) => {
     if (activeSort.key === key) {
@@ -377,16 +468,6 @@ function RoutesTable({
     onMetricChange(key);
   };
 
-  const sortSummary =
-    activeSort.key === "pv"
-      ? tr("按 PV {0}", activeSort.dir === "desc" ? tr("从高到低") : tr("从低到高"))
-      : tr(
-          "按 {0} {1} {2}",
-          activeSort.key,
-          percentile.toUpperCase(),
-          activeSort.dir === "desc" ? tr("从慢到快") : tr("从快到慢"),
-        );
-
   const ratingOptions: { value: RouteRatingFilter; label: string; count: number }[] = [
     { value: "all", label: tr("全部"), count: counts.all },
     { value: "poor", label: tr("较差"), count: counts.poor },
@@ -400,27 +481,26 @@ function RoutesTable({
       className="performance-routes card card-border bg-base-100"
       aria-label={tr("路由性能列表")}
     >
-      <div className="card-body gap-3 border-b border-base-300 pb-4">
+      <div className="card-body gap-3 border-b border-base-300 px-4 py-3">
         <div className="performance-routes-title flex-wrap">
-          <div>
-            <h2 className="card-title">{tr("路由性能")}</h2>
-            <p className="mt-0.5 text-xs text-base-content/70">
-              {sortSummary}
-              {tr(" · 最多 100 条 · 点击路由行查看趋势与慢样本")}
-            </p>
-          </div>
+          <h2 className="card-title">
+            {tr("路由性能")}
+            {!initial.routeCounts && routes.length >= 100 && (
+              <span className="text-xs font-normal text-base-content/60">{tr("最多 100 条")}</span>
+            )}
+          </h2>
           <div className="flex flex-wrap items-center gap-2">
-            <label className="input input-sm flex w-full items-center gap-2 sm:w-52">
-              <SearchIcon className="size-3.5 shrink-0 text-base-content/60" aria-hidden="true" />
-              <input
-                type="search"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder={tr("筛选路由路径…")}
-                aria-label={tr("筛选路由")}
-                className="min-w-0 grow"
-              />
-            </label>
+            <Input
+              className="input-sm flex items-center gap-2 sm:w-52"
+              leading={
+                <SearchIcon className="size-3.5 shrink-0 text-base-content/60" aria-hidden="true" />
+              }
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder={tr("筛选路由路径…")}
+              aria-label={tr("筛选路由")}
+            />
             <div className="join" role="group" aria-label={tr("按评级筛选路由")}>
               {ratingOptions.map((option) => (
                 <button
@@ -440,119 +520,109 @@ function RoutesTable({
                 </button>
               ))}
             </div>
-            <Select
-              value={filters.metric}
-              onValueChange={(value) => handleMetricSelect(value as PerformanceMetricName)}
-            >
-              <SelectTrigger aria-label={tr("路由排序指标")}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {performanceMetricNames.map((name) => (
-                    <SelectItem key={name} value={name}>
-                      {name}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
           </div>
         </div>
       </div>
-      {filteredRoutes.length ? (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{tr("路由")}</TableHead>
-              <TableHead>
-                {filters.metric}
-                {tr(" P75 判定")}
-              </TableHead>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{tr("路由")}</TableHead>
+            <TableHead>
+              {filters.metric}
+              {tr(" P75 判定")}
+            </TableHead>
+            <SortableTableHead
+              label="PV"
+              active={activeSort.key === "pv"}
+              direction={activeSort.dir}
+              onSort={() => handleHeaderSort("pv")}
+            />
+            {performanceMetricNames.map((name) => (
               <SortableTableHead
-                label="PV"
-                active={activeSort.key === "pv"}
+                key={name}
+                label={`${name} ${percentile.toUpperCase()}`}
+                active={activeSort.key === name}
                 direction={activeSort.dir}
-                onSort={() => handleHeaderSort("pv")}
+                onSort={() => handleHeaderSort(name)}
               />
-              {performanceMetricNames.map((name) => (
-                <SortableTableHead
-                  key={name}
-                  label={`${name} ${percentile.toUpperCase()}`}
-                  active={activeSort.key === name}
-                  direction={activeSort.dir}
-                  onSort={() => handleHeaderSort(name)}
-                />
-              ))}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {filteredRoutes.map((route) => {
-              const selected = route[metricKey];
-              const rating = performanceRating(
-                selected?.sufficient ? selected.p75 : null,
-                filters.metric,
-              );
-              return (
-                <TableRow
-                  key={route.route}
-                  className="cursor-pointer"
-                  onClick={(event) => {
-                    if (isInteractiveDescendant(event.target, event.currentTarget)) return;
-                    onSelect(route.route);
-                  }}
+            ))}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {filteredRoutes.map((route) => {
+            const selected = route[metricKey];
+            const rating = performanceRating(
+              selected?.sufficient ? selected.p75 : null,
+              filters.metric,
+            );
+            return (
+              <TableRow
+                key={route.route}
+                className="cursor-pointer"
+                onClick={(event) => {
+                  if (isInteractiveDescendant(event.target, event.currentTarget)) return;
+                  onSelect(route.route);
+                }}
+              >
+                <TableCell>
+                  <button
+                    type="button"
+                    className="link link-hover min-w-24 max-w-72 text-left font-mono text-[13px] break-all whitespace-normal"
+                    onClick={() => onSelect(route.route)}
+                  >
+                    {route.route}
+                  </button>
+                </TableCell>
+                <TableCell>
+                  <span
+                    className={`badge badge-sm badge-soft ${selected?.sufficient ? ratingBadge[rating] : "badge-ghost"}`}
+                  >
+                    {selected?.sufficient ? ratingLabel(rating) : tr("样本不足")}
+                  </span>
+                </TableCell>
+                <TableCell
+                  className="text-right tabular-nums"
+                  data-active-sort={activeSort.key === "pv" || undefined}
                 >
-                  <TableCell>
-                    <button
-                      type="button"
-                      className="link link-hover max-w-72 text-left font-mono text-[13px] break-all whitespace-normal"
-                      onClick={() => onSelect(route.route)}
-                    >
-                      {route.route}
-                    </button>
-                  </TableCell>
-                  <TableCell>
-                    <span
-                      className={`badge badge-sm badge-soft ${selected?.sufficient ? ratingBadge[rating] : "badge-ghost"}`}
-                    >
-                      {selected?.sufficient ? ratingLabel(rating) : tr("样本不足")}
-                    </span>
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {route.pageViews.toLocaleString(formatLocale)}
-                  </TableCell>
-                  {performanceMetricNames.map((name) => {
-                    const cellMetric = route[name.toLowerCase() as PerformanceMetricKey];
-                    const cellRating = performanceRating(
-                      cellMetric?.sufficient ? cellMetric.p75 : null,
-                      name,
-                    );
-                    const isPrimaryMetric = name === filters.metric;
-                    const isPoorOffColumn =
-                      !isPrimaryMetric && Boolean(cellMetric?.sufficient && cellRating === "poor");
-                    return (
-                      <MetricCell
-                        key={name}
-                        metric={cellMetric}
-                        name={name}
-                        percentile={percentile}
-                        tone={
-                          isPrimaryMetric && cellMetric?.sufficient
-                            ? ratingText[cellRating]
-                            : isPoorOffColumn
-                              ? "text-error"
-                              : undefined
-                        }
-                        poorIndicator={isPoorOffColumn}
-                      />
-                    );
-                  })}
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      ) : (
+                  {route.pageViews.toLocaleString(formatLocale)}
+                </TableCell>
+                {performanceMetricNames.map((name) => (
+                  <MetricCell
+                    key={name}
+                    active={activeSort.key === name}
+                    metric={route[name.toLowerCase() as PerformanceMetricKey]}
+                    name={name}
+                    percentile={percentile}
+                  />
+                ))}
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
+      {!error && !loading && paged && pages.hasNextPage && (
+        <div className="flex justify-center border-t border-base-300 py-2">
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            disabled={pending || pages.isFetching}
+            onClick={() => void pages.fetchNextPage({ cancelRefetch: false })}
+          >
+            {pages.isFetchingNextPage && <span className="loading loading-spinner loading-xs" />}
+            {tr("加载更多")}
+          </button>
+        </div>
+      )}
+      {error ? (
+        <AsyncError
+          error={error}
+          title={tr("无法加载性能数据")}
+          remediation={tr("当前筛选已保留；缩短时间范围后重新加载。")}
+          onRetry={retry}
+        />
+      ) : loading ? (
+        <Skeleton className="m-4 h-12" />
+      ) : !filteredRoutes.length ? (
         <div className="flex flex-col items-center justify-center gap-2 px-6 py-10 text-center">
           <p className="text-sm text-base-content/70">{tr("没有匹配当前筛选条件的路由")}</p>
           {hasActiveFilter ? (
@@ -568,7 +638,7 @@ function RoutesTable({
             </button>
           ) : null}
         </div>
-      )}
+      ) : null}
     </section>
   );
 }
@@ -588,6 +658,7 @@ function SortableTableHead({
   return (
     <TableHead
       className="text-right"
+      data-active-sort={active || undefined}
       aria-sort={active ? (direction === "desc" ? "descending" : "ascending") : "none"}
     >
       <button
@@ -608,48 +679,41 @@ function SortableTableHead({
   );
 }
 
-const ratingText: Record<PerformanceRating, string | undefined> = {
-  good: undefined,
-  "needs-improvement": "text-warning",
-  poor: "text-error",
-  unknown: undefined,
+const ratingDot: Record<PerformanceRating, string> = {
+  good: "status-success",
+  "needs-improvement": "status-warning",
+  poor: "status-error",
+  unknown: "bg-base-content/25",
 };
 
 function MetricCell({
+  active,
   metric,
   name,
   percentile,
-  tone,
-  poorIndicator = false,
 }: {
+  active: boolean;
   metric: Awaited<ReturnType<typeof getPerformance>>["routes"][number]["lcp"] | undefined;
-  name: string;
+  name: PerformanceMetricName;
   percentile: PerformancePercentile;
-  tone?: string;
-  poorIndicator?: boolean;
 }) {
+  const samples = metric?.samples ?? 0;
+  const rating = performanceRating(metric?.sufficient ? metric.p75 : null, name);
+  const label = rating === "unknown" && samples ? tr("样本不足") : ratingLabel(rating);
+  const hint = `P75 ${label} · ${samples.toLocaleString(formatLocale)}${tr(" 样本")}`;
   return (
     <TableCell
-      className="text-right tabular-nums"
-      data-metric-rating={poorIndicator ? "poor" : undefined}
+      className="text-right tabular-nums whitespace-nowrap"
+      data-active-sort={active || undefined}
+      data-metric-rating={rating}
     >
-      <strong
-        className={cn("inline-flex items-center justify-end gap-1.5", tone)}
-        title={poorIndicator ? tr("{0} P75 较差", name) : undefined}
-      >
-        {poorIndicator ? (
-          <span
-            className="status status-error shrink-0"
-            aria-hidden="true"
-            data-poor-indicator=""
-          />
-        ) : null}
-        {formatPerformanceMetric(metric?.[percentile] ?? null, name)}
-      </strong>
-      <small className="block text-base-content/70">
-        {metric?.samples ?? 0}
-        {tr(" 样本")}
-      </small>
+      <span className={cn("tooltip", name === "TTFB" && "tooltip-left")} data-tip={hint}>
+        <span className="inline-flex items-center gap-1.5 font-medium">
+          <span className={cn("status size-1.5 shrink-0", ratingDot[rating])} aria-hidden="true" />
+          {formatPerformanceMetric(samples ? (metric?.[percentile] ?? null) : null, name)}
+          <span className="sr-only"> {hint}</span>
+        </span>
+      </span>
     </TableCell>
   );
 }
@@ -712,7 +776,7 @@ function PerformanceSkeleton({ compact = false }: { compact?: boolean }) {
         </div>
       </div>
       <div className="performance-routes card card-border bg-base-100">
-        <div className="card-body gap-3 border-b border-base-300 pb-4">
+        <div className="card-body gap-3 border-b border-base-300 px-4 py-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="grid gap-1.5">
               <Skeleton className="h-5 w-24" />

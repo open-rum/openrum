@@ -31,6 +31,12 @@ Project overrides accept `1` to `1,000,000` requests/second; clearing the overri
 
 ## Choose an over-limit strategy
 
+For repeated `429` responses, identify whether the limit applies to the client IP or the project. Check proxy configuration and client addresses for an IP limit. For a project limit, compare combined request peaks across environments. A project override only changes the project limit.
+
+<a class="docs-console-shot" href="/screenshots/docs-project-rate-limit-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
+  <img src="/screenshots/docs-project-rate-limit-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Project rate limit showing inherited value, override and strategy" />
+</a>
+
 ### Exact reject
 
 Requests pass within each one-second fixed window until the cap is hit; subsequent requests receive `429`. This enforces an exact boundary, but a burst can cut active Sessions in half.
@@ -65,6 +71,8 @@ When Redis is healthy, all Ingest replicas share fixed one-second counters. If R
 Treat Redis unavailability as degraded enforcement and follow the [Redis operating notes](/docs/self-hosting/dependencies/#redis) to restore shared counting.
 
 ## Size a Project limit
+
+Measure requests per second and average batch size at normal peaks. A smaller batch after deployment increases requests even if event volume stays flat. After adjusting the limit, compare a similar peak and check both 429 responses and downstream backlog.
 
 Use production-like traffic measurements rather than demo traffic:
 

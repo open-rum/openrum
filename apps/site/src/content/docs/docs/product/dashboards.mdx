@@ -4,11 +4,25 @@ description: Built-in default overview plus personal project dashboards built fr
 appliesTo: Alpha
 ---
 
-import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+import { Steps, Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-Every project opens on a built-in **default dashboard** so new teams see traffic, reliability and Web Vitals immediately. On top of that, each member can build and save personal dashboards for the same project—such as *Traffic*, *API health* or *Release watch*—without affecting anyone else.
+Open **Dashboard** to gauge the size of a change and choose where to investigate.
+
+<a class="docs-console-shot" href="/screenshots/docs-dashboard-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
+  <img src="/screenshots/docs-dashboard-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Default dashboard with time range, headline values and trends" />
+</a>
 
 ## Default dashboard
+
+<Steps>
+
+1. Set the time range and environment. Compare traffic and error rate against the previous period. If errors rise but the rate holds steady, check for a matching increase in traffic.
+
+2. Narrow the time range around the first change on the chart. Look at top pages and errors by release to identify a route or build to investigate.
+
+3. Open **Issues** to check affected users or **API** to inspect slow requests. To track these metrics regularly, save a personal copy of the layout.
+
+</Steps>
 
 The default dashboard is maintained by OpenRUM and always stays first in the dashboard switcher:
 
@@ -20,16 +34,22 @@ You can edit the default dashboard directly to try changes. When you save, OpenR
 
 ## Personal dashboards
 
+The switcher includes two built-in dashboards. Use **Default dashboard** for routine monitoring and **E-commerce overview** for the purchase funnel and revenue. Saving edits to either creates a personal copy.
+
 Click the dashboard name in the page header to switch dashboards, create a new one, rename, reorder or delete your current personal dashboard.
 
 - **Starting points:** Start from a blank canvas, the default layout, a copy of the current dashboard, or one of six built-in templates (**E-commerce overview**, **Traffic & sessions**, **Performance**, **API health**, **Error analysis**, **Business metrics**).
 - **E-commerce template contract:** Shows revenue, orders, average order value and a purchase funnel using `view_item`, `add_to_cart`, `begin_checkout` and `purchase` custom events, with a numeric `amount` measurement on `purchase`. Revenue is scaled by sample rate and displayed as reported without currency conversion.
 - **Safe concurrent editing:** Each dashboard keeps its own draft and checks version on save. If the same dashboard was modified on another device, save is rejected instead of overwriting—reload to continue safely.
-- **Shareable URLs & limits:** The default route opens your last-used dashboard on that device, while each dashboard also has its own URL carrying the active time range and environment. Each member can keep up to **20 personal dashboards per project**, with up to **24 modules per dashboard** (the default dashboard does not count toward the limit).
+- **Shareable URLs & limits:** The default route opens your last-used dashboard on that device, while each dashboard also has its own URL carrying the active time range and environment. Each member can keep up to **20 personal dashboards per project**, with up to **24 modules per dashboard** (built-in dashboards are excluded).
 
 ## Module types
 
-Hover over the gear control at the top of the page to enter edit mode or add modules from the domain library (*Traffic & sessions*, *Performance*, *API*, *Errors*, *Business metrics*, *User behavior*, plus blank widgets under *Custom*):
+Open the gear menu and choose **Add module**. Pick a preset for traffic and sessions, performance, API, errors, business metrics or user behavior, or start with a custom module. Check units and groups in the preview. Use **Edit layout** to arrange modules and save your changes.
+
+<a class="docs-console-shot" href="/screenshots/docs-dashboard-module-editor-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
+  <img src="/screenshots/docs-dashboard-module-editor-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Dimension breakdown editor with chart preview" />
+</a>
 
 | Module | What it displays |
 | --- | --- |
@@ -37,7 +57,7 @@ Hover over the gear control at the top of the page to enter edit mode or add mod
 | **Time trend** | One or more metrics over time as area, line or bar, with optional dashed previous-period overlay |
 | **Stacked trend** | Mutually exclusive parts of a whole over time (non-overlapping metrics, or one metric split by a dimension) |
 | **Dimension distribution** | One metric broken down by a dimension as ranked bars, table or donut |
-| **Ranked table** | One metric ranked by group with period delta and sparkline |
+| **Ranked table** | Groups ranked by the value of one metric |
 | **Metric table** | Multiple metrics side by side per group with sorting on any column |
 
 Every module inherits the page's time range and environment, and can optionally define its own filters (such as release, route, country, browser, device, event kind or event name depending on the metric).

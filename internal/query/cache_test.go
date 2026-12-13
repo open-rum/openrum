@@ -43,3 +43,17 @@ func TestOverviewCacheKeysFiltersAndInvalidatesOnQueryableVersion(t *testing.T) 
 		t.Fatalf("changed filter hit=%v err=%v", hit, err)
 	}
 }
+
+func TestTopIssuesCacheIsolation(t *testing.T) {
+	to := time.Now().UTC()
+	f := OverviewFilters{ProjectID: uuid.New(), From: to.Add(-time.Hour), To: to}
+	full, err := overviewCacheKey(f, to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.TopIssuesOnly = true
+	compact, err := overviewCacheKey(f, to)
+	if err != nil || compact == full {
+		t.Fatalf("top issues must use a separate cache key: %v", err)
+	}
+}

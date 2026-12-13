@@ -1,4 +1,3 @@
-import { tr } from "@/i18n/dashboard";
 import { useId } from "react";
 import { Area, AreaChart, XAxis, YAxis } from "recharts";
 import { ChartContainer } from "@/components/ui/chart";
@@ -30,11 +29,9 @@ export function StatTrend({
   if (!data || data.empty || !series || !points.length) {
     return (
       <div
-        className="relative flex h-20 min-w-0 items-center justify-center text-xs text-muted-foreground"
-        role="status"
-      >
-        {tr("暂无趋势数据")}
-      </div>
+        aria-hidden="true"
+        className="my-auto w-full border-t border-dashed border-base-content/20"
+      />
     );
   }
   return (

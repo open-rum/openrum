@@ -6,7 +6,7 @@ appliesTo: Alpha
 
 import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
 
-An alert rule watches one metric for one project. Every minute, OpenRUM's alert scheduler evaluates each enabled rule against the latest finished fixed window in ClickHouse; when the metric breaches your threshold, OpenRUM records the event, dispatches notifications to your selected channels and includes a direct link back to the diagnostic view.
+Open **Alerts** in the project to set a metric, threshold and evaluation window. For example, notify the on-call team when production API failures exceed a threshold. The scheduler checks completed fixed windows every minute. The rule list shows the latest evaluation and notification history records delivery outcomes.
 
 ## Create an alert rule
 
@@ -14,7 +14,7 @@ An alert rule watches one metric for one project. Every minute, OpenRUM's alert 
 
 1. **Open Alerts and start a rule**
 
-   In project navigation, open **Alerts** (`/projects/<id>/alerts`) and click **New rule**, or pick a built-in template. Templates only prefill the editor—nothing is saved until you click **Create rule**.
+   Open **Alerts** (`/projects/<id>/alerts`) and choose **New rule**. You can also select a template to prefill a draft. To set the same environment and channels for several templates, use the batch option and review the selection before creating the rules.
 
 2. **Configure metric, threshold and window**
 
@@ -34,7 +34,13 @@ An alert rule watches one metric for one project. Every minute, OpenRUM's alert 
 
 </Steps>
 
+<a class="docs-console-shot" href="/screenshots/docs-alert-rule-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
+  <img src="/screenshots/docs-alert-rule-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="New rule with threshold, window, channels and summary" />
+</a>
+
 ### Metric definitions and permissions
+
+**Ignoring an issue** excludes its occurrences from error count and error rate evaluations. Collection and monitoring totals still include the events, and the page view denominator stays the same. The value in an alert can therefore be lower than the dashboard value for the same window.
 
 - **Error rate** is `errors ÷ page views` and can exceed 100% when a page throws multiple errors per visit.
 - **API failures** count network failures and `5xx` responses; `4xx` responses are not counted as failures.
@@ -46,13 +52,19 @@ An alert rule watches one metric for one project. Every minute, OpenRUM's alert 
 
 ## Notification history
 
+If a message is missing, open the rule and check the last completed window, environment and observed value. A window below the threshold generates no notification. For a breach, inspect cooldown, channel selection and delivery outcome.
+
+<a class="docs-console-shot" href="/screenshots/docs-alert-history-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
+  <img src="/screenshots/docs-alert-history-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Rule detail and delivery results for a completed window" />
+</a>
+
 The **Notification history** tab logs every breach with its observed value, threshold, per-channel outcome and a **Go to diagnostics** link that opens the matching Errors, API, Performance or Resources page pre-filtered to that exact time window and environment (static resource alerts also carry the rule's resource type and host):
 
 | Status | Meaning |
 | --- | --- |
 | **Delivered** | Every linked channel accepted the notification |
 | **Partial failure** | At least one channel failed; hover over the channel badge to read the failure code |
-| **Failed** | No channel accepted the notification; OpenRUM retries up to **3 attempts** per channel |
+| **Failed** | No channel accepted the notification. OpenRUM makes up to **3 delivery attempts** for that window, including the first. |
 | **No channels** | The rule breached without any notification channel attached |
 | **Cooldown** | The rule breached inside the cooldown window of the last successful send, so delivery was suppressed |
 

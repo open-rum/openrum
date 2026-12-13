@@ -1,10 +1,13 @@
+import { PurchaseFunnel } from "./PurchaseFunnel";
 import { tr } from "@/i18n/dashboard";
-import { Component, type ReactNode } from "react";
+import { memo, useContext, Component, type ReactNode } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { HTTPError } from "@/lib/auth/session";
 import type { OverviewFilters } from "@/lib/filters/schema";
+import { BuiltInOverviewContext } from "./builtInOverview";
+import { PlotChart } from "@/components/charts/PlotChart";
 import { moduleRegistry } from "./registry";
 import { readWidget, type StoredWidget, type Widget } from "./model";
 import type { ModuleQuery } from "./queries";
@@ -52,12 +55,14 @@ export function ModuleContent({
   if (!query?.data)
     return (
       <Skeleton
-        className={widget.type === "stat" ? "h-24 w-full" : "h-64 w-full min-[1680px]:h-72"}
+        className={
+          widget.type === "stat" ? "min-h-20 w-full" : "min-h-64 w-full min-[1680px]:min-h-72"
+        }
         aria-label={tr("正在加载模块")}
       />
     );
   return (
-    <ModuleBoundary key={`${widget.id}-${JSON.stringify(widget)}-${query.dataUpdatedAt}`}>
+    <ModuleBoundary key={widget.id} updatedAt={query.dataUpdatedAt}>
       {detailed ? (
         <ModuleDetailContent widget={widget} data={query.data} filters={filters} />
       ) : (
@@ -67,21 +72,69 @@ export function ModuleContent({
   );
 }
 
-function ResolvedModule({
-  widget,
-  data,
-  filters,
-}: {
-  widget: Widget;
-  data: NonNullable<ModuleQuery["data"]>;
-  filters: OverviewFilters;
-}) {
-  const definition = moduleRegistry[widget.type];
-  const Render = definition.Render;
-  return <Render widget={widget} data={definition.adapt(widget, data, filters)} />;
-}
+const ResolvedModule = memo(
+  function ResolvedModule({
+    widget,
+    data,
+    filters,
+  }: {
+    widget: Widget;
+    data: NonNullable<ModuleQuery["data"]>;
+    filters: OverviewFilters;
+  }) {
+    const definition = moduleRegistry[widget.type];
+    const Render = definition.Render;
+    const adapted = definition.adapt(widget, data, filters);
+    const overview = useContext(BuiltInOverviewContext);
+    if (
+      overview &&
+      widget.view === "line" &&
+      widget.type === "timeseries" &&
+      widget.data.metrics[0] === "behavior.events" &&
+      widget.data.source === "catalog" &&
+      widget.data.dimension === "eventName" &&
+      widget.data.groups?.length &&
+      !filters.release &&
+      !filters.route
+    ) {
+      return (
+        <PurchaseFunnel filters={filters} steps={widget.data.groups}>
+          <Render widget={widget} data={adapted} />
+        </PurchaseFunnel>
+      );
+    }
+    if (
+      overview &&
+      (adapted.kind === "series" || adapted.kind === "categories") &&
+      !adapted.empty
+    ) {
+      if (
+        widget.id === "default-errors" &&
+        widget.view === "bar" &&
+        widget.data.metrics[0] === "traffic.errors"
+      )
+        return (
+          <div className="dashboard-error-bars">
+            <PlotChart compact highlightPeak view="bar" data={adapted} title={widget.title} />
+          </div>
+        );
+    }
+    return <Render widget={widget} data={adapted} />;
+  },
+  (a, b) =>
+    a.data === b.data &&
+    JSON.stringify(a.widget) === JSON.stringify(b.widget) &&
+    JSON.stringify(a.filters) === JSON.stringify(b.filters),
+);
 
-class ModuleBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+class ModuleBoundary extends Component<
+  { children: ReactNode; updatedAt: number },
+  { failed: boolean }
+> {
+  componentDidUpdate(previous: Readonly<{ updatedAt: number }>) {
+    if (this.state.failed && previous.updatedAt !== this.props.updatedAt)
+      this.setState({ failed: false });
+  }
   state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };

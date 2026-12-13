@@ -4,10 +4,10 @@ description: 理解 Instance、Organization、Project 与 Environment 四层结�
 appliesTo: Alpha
 ---
 
-import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+import { Steps, Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 import organizationModel from "@/assets/diagrams/organization-model.zh.svg?raw";
 
-OpenRUM 将权限划分为两个彼此独立的作用域：日常研发与协作发生在 **Organization** 内，整套部署的运维与全局安全策略属于 **Instance** 级别。了解某项设置归属哪个层级，就能立刻判断谁可以查看和修改它。
+用组织划分团队访问权限，用项目区分应用，用环境区分同一应用的测试和生产流量。比如，商城前台和商家后台可以是两个项目，各自在 `staging` 和 `production` 上报。
 
 <figure class="docs-diagram">
   <Fragment set:html={organizationModel} />
@@ -17,6 +17,20 @@ OpenRUM 将权限划分为两个彼此独立的作用域：日常研发与协作
 </figure>
 
 ## 四个层级
+
+<Steps>
+
+1. 打开**项目**，按组织分组找到团队。只有系统组织时，先新建业务组织。系统组织只保留内置的 **OpenRUM Console** 监控项目。
+
+2. 以业务组织 Owner 或 Admin 身份点击**创建项目**，确认所属组织，填写名称、平台和应用的 Origin。选择**创建并接入**，使用新项目的 DSN 初始化 SDK。
+
+3. 在应用中产生一次访问，回到对应项目，选择相同的环境和时间范围。用**集成**中的最近事件时间确认接入，再到**会话**查看这次访问。
+
+</Steps>
+
+<a class="docs-console-shot" href="/screenshots/docs-project-list-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
+  <img src="/screenshots/docs-project-list-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="按组织分组的项目列表和创建项目入口" />
+</a>
 
 | 层级 | 定义 | 控制者 |
 | --- | --- | --- |

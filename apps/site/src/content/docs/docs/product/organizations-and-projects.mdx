@@ -4,10 +4,10 @@ description: How Instance, Organization, Project and Environment fit together, a
 appliesTo: Alpha
 ---
 
-import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+import { Steps, Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 import organizationModel from "@/assets/diagrams/organization-model.svg?raw";
 
-OpenRUM separates permissions into two independent scopes. Everyday work happens inside an **Organization**; installation-wide operations live at the **Instance** level. Knowing which scope a setting belongs to tells you immediately who can see and change it.
+Use organizations to separate team access, projects to separate applications and environments to separate deployment stages. A storefront and merchant portal can be two projects, each reporting from `staging` and `production`.
 
 <figure class="docs-diagram">
   <Fragment set:html={organizationModel} />
@@ -17,6 +17,20 @@ OpenRUM separates permissions into two independent scopes. Everyday work happens
 </figure>
 
 ## The four levels
+
+<Steps>
+
+1. Open **Projects** and locate your team by organization. If you only see the system organization, create a separate organization for your application. The system organization holds the built-in **OpenRUM Console** monitoring project.
+
+2. As an organization Owner or Admin, select **Create project**. Confirm the organization and provide the application name, platform and origin. Continue to setup and initialize the SDK with the new project's DSN.
+
+3. Visit the application once. Open the same project and select the matching environment and time range. Check the latest event time in **Integrations**, then find the visit in **Sessions**.
+
+</Steps>
+
+<a class="docs-console-shot" href="/screenshots/docs-project-list-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
+  <img src="/screenshots/docs-project-list-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Projects grouped by organization with the create action" />
+</a>
 
 | Level | What it is | Who controls it |
 | --- | --- | --- |

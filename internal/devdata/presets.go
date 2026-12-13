@@ -56,6 +56,7 @@ func PresetScenario(id string, from, to time.Time) Scenario {
 	case "web-vitals":
 		scenario.Journeys = []Journey{{Name: "vitals", Weight: 1, Pages: vitalsPages()}}
 	case "error-burst":
+		scenario.Referrers = storeReferrers()
 		scenario.Sessions = 150
 		scenario.Journeys = []Journey{{Name: "error-burst", Weight: 1, Pages: errorBurstPages()}}
 	default:
@@ -172,7 +173,7 @@ func checkoutPages() []Page {
 			Errors: []Error{{
 				Name: "PaymentDeclinedError", Message: "The payment provider declined the intent",
 				Stack:     "PaymentDeclinedError: The payment provider declined the intent\n    at confirmIntent (checkout/payment.js:212:17)\n    at submitOrder (checkout/index.js:88:9)",
-				Mechanism: "handled", Handled: true, Odds: 0.06,
+				Mechanism: "custom", Handled: true, Odds: 0.06,
 			}},
 			Custom: []Event{{Name: "payment_submitted", Odds: 0.8}, {Name: "order_completed", Odds: 0.55, Measurements: map[string]float64{"revenue": 258.4}}},
 		},

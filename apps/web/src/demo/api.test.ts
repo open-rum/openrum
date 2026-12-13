@@ -17,7 +17,7 @@ import {
   retentionResultSchema,
 } from "@/lib/api/analytics";
 import { artifactSchema } from "@/lib/api/releases";
-import { apiSamplesSchema } from "@/lib/api/apis";
+import { apisResponseSchema, apiSamplesSchema } from "@/lib/api/apis";
 import { performanceResponseSchema } from "@/lib/api/performance";
 import { probeMCPEndpoint } from "@/lib/api/mcp";
 import { claudeCodeMCPCommand, cursorMCPConfig } from "@/features/integrations/integrations";
@@ -28,6 +28,28 @@ import { project, organization, ago } from "./storefront";
 const base = "/api/v1/projects/" + project.id + "/";
 const read = async (path: string) => respond(base + path).json();
 describe("Playground API", () => {
+  it("shows distinct and repeatable performance comparisons for the dashboard and route detail", async () => {
+    const current = "performance?from=2026-11-10T00:00:00Z&to=2026-11-11T00:00:00Z&view=console";
+    const previous =
+      "performance?from=2026-11-09T00:00:00Z&to=2026-11-10T00:00:00Z&view=comparison";
+    const get = async (url: string) => performanceResponseSchema.parse(await read(url));
+    const a = await get(current),
+      b = await get(previous);
+    expect(b).toEqual(await get(previous));
+    expect(b.to).toBe(a.from);
+    expect(b.trend.length).toEqual(a.trend.length);
+    expect(b.routes).toEqual([]);
+    for (const key of ["lcp", "inp", "cls", "fcp", "ttfb"] as const) {
+      expect(a.summary?.[key]?.p75).not.toEqual(b.summary?.[key]?.p75);
+      expect(a.trend.map((row) => row[key]?.p75)).not.toEqual(b.trend.map((row) => row[key]?.p75));
+    }
+    const route = "&route=/checkout&metric=INP";
+    const x = await get(current + route),
+      y = await get(previous + route);
+    expect(y.detail?.samples).toEqual([]);
+    expect(y.detail?.trend.length).toEqual(x.detail?.trend.length);
+    expect(y.summary?.inp.p75).not.toEqual(x.summary?.inp.p75);
+  });
   it("exercises the real contracts across issue, event and session drill-downs", async () => {
     const { issues } = issuesResponseSchema.parse(await read("issues?sort=events"));
     const { events } = issueEventsResponseSchema.parse(
@@ -41,6 +63,25 @@ describe("Playground API", () => {
       await read("behavior/sessions/" + sample.sessionId),
     );
     expect(timeline.events.some((e) => e.eventId === sample.eventId)).toBe(true);
+  });
+  it("keeps checkout tag filters consistent with individual samples", async () => {
+    const { issues } = issuesResponseSchema.parse(await read("issues?sort=events"));
+    const path = "issues/" + issues[0].fingerprint;
+    const groups = await read(path + "/tags");
+    expect(groups).toContainEqual(
+      expect.objectContaining({ field: "attributes.tag.checkout_variant" }),
+    );
+    const { events } = issueEventsResponseSchema.parse(
+      await read(path + "/events?q=attributes.tag.checkout_variant:one_page"),
+    );
+    expect(events).toHaveLength(2);
+    for (const event of events) {
+      const sample = eventDetailSchema.parse(
+        await respond("/api/v1/events/" + event.eventId).json(),
+      );
+      expect(sample.tags?.["tag.checkout_variant"]).toBe("one_page");
+      expect(sample.tags?.["tag.payment_method"]).toBeTruthy();
+    }
   });
   it("filters structured fields, negation and durations, then preserves the session time window", async () => {
     const logs = logPageSchema.parse(
@@ -86,6 +127,34 @@ describe("Playground API", () => {
       live.totals!["traffic.sessions"].value!,
     );
   });
+  it("returns just the prior resource summary with the same type and search scope", async () => {
+    const base = "resources/overview?resourceType=image&search=runner";
+    const current = await read(base);
+    const prior = await read(base + "&view=comparison");
+    expect(Object.keys(prior)).toEqual(["summary"]);
+    expect(current.summary.resources).toBe(1);
+    expect(prior.summary.loads).toBe(Math.round(current.summary.loads * 0.91));
+    expect(prior.summary.estimated).toBeLessThan(current.summary.estimated);
+    expect(prior.summary.cacheHitRate).not.toEqual(current.summary.cacheHitRate);
+    const empty = await read("resources/overview?search=missing-resource");
+    expect(empty.summary).toMatchObject({
+      loads: 0,
+      cacheHitRate: null,
+      p95: null,
+      failureRate: null,
+      avgTransferBytes: null,
+    });
+  });
+  it("returns successive resource batches without changing the total", async () => {
+    const first = resourceListSchema.parse(await read("resources?limit=5&offset=0"));
+    const next = resourceListSchema.parse(await read("resources?limit=5&offset=5"));
+    expect(first.resources).toHaveLength(5);
+    expect(next.resources).toHaveLength(first.total - 5);
+    expect(next.total).toBe(first.total);
+    expect(new Set([...first.resources, ...next.resources].map((row) => row.url)).size).toBe(
+      first.total,
+    );
+  });
   it("supports resource search and failed samples", async () => {
     const { resources } = resourceListSchema.parse(await read("resources?search=runner"));
     expect(resources).toHaveLength(1);
@@ -95,6 +164,96 @@ describe("Playground API", () => {
     expect(detail.samples.length).toBeGreaterThan(0);
     expect(detail.samples.every((s) => !s.success && s.url === resources[0].url)).toBe(true);
   });
+  it("matches API samples to status totals across filters and session links", async () => {
+    const query =
+      "?method=POST&url=/api/payments/intent&from=2026-11-10T00:00:00Z&to=2026-11-11T00:00:00Z";
+    const detail = apisResponseSchema.parse(await read("apis" + query)).detail!;
+    const get = async (extra: string) =>
+      apiSamplesSchema.parse(await read("apis/samples" + query + extra));
+    for (const rows of [
+      detail.statuses,
+      detail.latency,
+      detail.routes,
+      ...Object.values(detail.dimensions),
+    ])
+      expect(rows.reduce((n, r) => n + r.requests, 0)).toBe(detail.endpoint.requests);
+    const recent = await get("");
+    expect(recent.samples).toHaveLength(100);
+    expect(recent.truncated).toBe(true);
+    const failed = await get("&sample=failed");
+    expect(failed.samples.length).toBe(Math.min(100, detail.endpoint.failures));
+    expect(failed.samples.every((s) => s.status >= 500 || s.failure)).toBe(true);
+    const client = await get("&sample=4xx");
+    expect(client.samples).toHaveLength(detail.endpoint.clientErrors);
+    expect(client.samples.every((s) => s.status >= 400 && s.status < 500)).toBe(true);
+    const threshold = detail.endpoint.p95!;
+    const slow = await get("&sample=slow&slowAboveMs=" + threshold);
+    expect(slow.samples.length).toBeGreaterThan(0);
+    expect(slow.samples.every((s) => s.durationMs > threshold)).toBe(true);
+    const selected = failed.samples.at(-1)!;
+    const filtered = await get("&sample=failed&user=" + selected.anonymousUserId);
+    expect(filtered.samples).toContainEqual(selected);
+    expect(await linkedEvent(selected)).toMatchObject({
+      apiStatus: selected.status,
+      durationMs: selected.durationMs,
+      pageUrl: selected.pageUrl,
+    });
+  });
+  it("keeps rare failures in global buckets and filters only pages and samples by region", async () => {
+    const range = "&from=2026-11-10T00:00:00Z&to=2026-11-11T00:00:00Z";
+    const get = async (file: string, query: string) =>
+      resourceSamplesSchema.parse(
+        await read("resources/samples?url=https://cdn.openrum.dev/assets/" + file + range + query),
+      );
+    const all = await get("storefront.css", "&sample=failed");
+    expect(all.summary?.failures).toBe(7);
+    for (const group of [all.countries, all.trend, all.routes]) {
+      expect(group.reduce((n, r) => n + r.failures, 0)).toBe(7);
+      expect(group.reduce((n, r) => n + r.loads, 0)).toBe(all.summary?.loads);
+    }
+    expect(all.routes).toHaveLength(5);
+    expect(all.samples).toHaveLength(7);
+    const cn = await get("storefront.css", "&sample=failed&country=CN");
+    expect(cn.summary).toEqual(all.summary);
+    expect(cn.trend).toEqual(all.trend);
+    expect(cn.countries).toEqual(all.countries);
+    expect(cn.samples).toHaveLength(cn.countries.find((r) => r.country === "CN")!.failures);
+    expect(cn.samples.every((s) => s.country === "CN")).toBe(true);
+    for (const page of cn.routes)
+      expect(cn.samples.filter((s) => s.route === page.route)).toHaveLength(page.failures);
+    const last = cn.samples.at(-1)!;
+    expect(await linkedEvent(last)).toMatchObject({
+      pageUrl: last.pageUrl,
+      durationMs: last.durationMs,
+    });
+    expect((await get("site.webmanifest", "&sample=failed")).samples).toEqual([]);
+    const slow = await get("storefront.css", "&sample=slow&country=JP");
+    expect(slow.truncated).toBe(true);
+    expect(slow.samples).toHaveLength(50);
+    expect(
+      slow.samples.every(
+        (s, i) =>
+          s.success && s.country === "JP" && (!i || slow.samples[i - 1].durationMs >= s.durationMs),
+      ),
+    ).toBe(true);
+  });
+  it("applies category filters to totals, raw samples and session drill-downs", async () => {
+    const query = "?eventKind=custom&eventName=purchase&q=attributes.category:outdoor";
+    const data = behaviorAnalyticsSchema.parse(await read("behavior/events" + query));
+    expect(data.properties[0].topValues).toEqual([
+      { value: "outdoor", events: data.totals.events },
+    ]);
+    const { samples } = behaviorSamplesSchema.parse(await read("behavior/events/samples" + query));
+    expect(samples.length).toBeGreaterThan(0);
+    expect(samples.every((s) => s.attributes.category === "outdoor")).toBe(true);
+    const timeline = sessionTimelineSchema.parse(
+      await read("behavior/sessions/" + samples[0].sessionId),
+    );
+    expect(timeline.events.find((e) => e.eventId === samples[0].eventId)?.attributes).toEqual(
+      samples[0].attributes,
+    );
+  });
+
   it("accepts the read-only funnel POST and provides real drill-down targets", async () => {
     const { catalog, from, to } = behaviorAnalyticsSchema.parse(await read("behavior/events"));
     const steps = catalog.slice(0, 2);

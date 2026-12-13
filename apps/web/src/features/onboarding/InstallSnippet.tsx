@@ -32,9 +32,11 @@ const platformPlacement: Record<SDKPlatform, { file: string; instruction: string
 };
 
 type InstallMethod = "install" | "package" | "cdn-sync" | "cdn-async";
-const installCommand = "pnpm add @openrum/browser";
+const managers = ["pnpm", "npm", "yarn", "bun"] as const;
 
 export function InstallSnippet({ dsn, environment, platform }: InstallSnippetProps) {
+  const [manager, setManager] = useState<(typeof managers)[number]>("pnpm");
+  const installCommand = manager + (manager === "npm" ? " install" : " add") + " @openrum/browser";
   const [copied, setCopied] = useState<InstallMethod | null>(null);
   const [cdnLoadMode, setCDNLoadMode] = useState<CDNLoadMode>("async");
   const placement = platformPlacement[platform];
@@ -58,15 +60,33 @@ export function InstallSnippet({ dsn, environment, platform }: InstallSnippetPro
   }
 
   return (
-    <Tabs defaultValue="package" className="gap-6">
+    <Tabs defaultValue="package" className="min-w-0 gap-4">
       <TabsList aria-label={tr("SDK 安装方式")}>
         <TabsTrigger value="package">{tr("包管理器")}</TabsTrigger>
         <TabsTrigger value="cdn">{tr("CDN 脚本")}</TabsTrigger>
       </TabsList>
-      <TabsContent value="package" className="flex flex-col gap-6">
-        <section className="space-y-3" aria-label={tr("安装 SDK")}>
+      <TabsContent value="package" className="flex min-w-0 flex-col gap-5">
+        <section className="space-y-2" aria-label={tr("安装 SDK")}>
           <h3 className="text-sm font-medium">{tr("1. 安装 SDK")}</h3>
           <Snippet
+            tools={
+              <div className="flex gap-1" role="group" aria-label={tr("包管理器")}>
+                {managers.map((name) => (
+                  <button
+                    key={name}
+                    type="button"
+                    aria-pressed={manager === name}
+                    className="rounded-md px-2 py-1 font-mono text-xs text-base-content/65 hover:text-base-content aria-pressed:bg-base-100 aria-pressed:text-base-content aria-pressed:shadow-sm"
+                    onClick={() => {
+                      setManager(name);
+                      setCopied(null);
+                    }}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
+            }
             value={installCommand}
             label={tr("终端")}
             copyLabel={tr("复制命令")}
@@ -74,7 +94,7 @@ export function InstallSnippet({ dsn, environment, platform }: InstallSnippetPro
             onCopy={() => void copy("install", installCommand)}
           />
         </section>
-        <section className="space-y-3" aria-label={tr("初始化 SDK")}>
+        <section className="space-y-2" aria-label={tr("初始化 SDK")}>
           <div>
             <h3 className="text-sm font-medium">{tr("2. 初始化 SDK")}</h3>
             <p className="mt-1 text-sm text-base-content/70">{placement.instruction}</p>
@@ -132,12 +152,14 @@ export function InstallSnippet({ dsn, environment, platform }: InstallSnippetPro
 }
 
 function Snippet({
+  tools,
   value,
   label,
   copyLabel,
   copied,
   onCopy,
 }: {
+  tools?: React.ReactNode;
   value: string;
   label: string;
   copyLabel: string;
@@ -146,8 +168,12 @@ function Snippet({
 }) {
   return (
     <div className="overflow-hidden rounded-box border border-base-300 bg-base-200">
-      <div className="flex items-center justify-between gap-3 border-b border-base-300 px-4 py-2">
-        <span className="min-w-0 break-all font-mono text-xs text-base-content/70">{label}</span>
+      <div className="flex items-center justify-between gap-1 border-b border-base-300 px-2 py-1">
+        {tools ?? (
+          <span className="min-w-0 break-all px-2 font-mono text-xs font-medium text-base-content/75">
+            {label}
+          </span>
+        )}
         <Button
           type="button"
           variant="ghost"
@@ -162,8 +188,12 @@ function Snippet({
           {copied ? tr("{0}成功", copyLabel) : ""}
         </span>
       </div>
-      <pre className="overflow-x-auto p-4 text-sm leading-6" tabIndex={0} aria-label={label}>
-        <SnippetCode value={value} command={label === tr("终端")} />
+      <pre
+        className="overflow-x-auto px-4 py-3 text-[13px] leading-[1.65]"
+        tabIndex={0}
+        aria-label={label}
+      >
+        <SnippetCode value={value} command={Boolean(tools)} />
       </pre>
     </div>
   );

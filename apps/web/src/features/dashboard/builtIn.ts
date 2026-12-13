@@ -44,7 +44,7 @@ const entry = (id: string, library: string) => fixed(id, libraryEntry(library).c
  * Health at a glance, then heterogeneous trends above the fold, then deeper Web Vitals,
  * diagnostics and ranked breakdowns. The default still demonstrates every module kind once
  * while keeping the first screen compact and balanced: 4 north-star stats (traffic, errors,
- * API, LCP), a two-column primary trend pair, and a three-column mix (donut, ranked bars,
+ * API, LCP), a two-column primary trend pair, and a three-column mix (share bar, ranked bars,
  * error bars), followed by full Web Vitals, Top Issues, Slow APIs and country overview.
  */
 export function defaultDashboard(): { schemaVersion: 1; widgets: Widget[] } {
@@ -74,7 +74,7 @@ export function defaultDashboard(): { schemaVersion: 1; widgets: Widget[] } {
         createCatalogWidget(
           "breakdown",
           { metrics: ["traffic.pageViews"], dimension: "browser" },
-          { title: tr("浏览器分布"), view: "donut", size: "third" },
+          { title: tr("浏览器分布"), view: "composition", size: "third" },
         ),
       ),
       fixed(
@@ -109,7 +109,7 @@ export function defaultDashboard(): { schemaVersion: 1; widgets: Widget[] } {
           { title: tr("LCP 趋势"), view: "line" },
         ),
       ),
-      entry("api-outcomes", "api-outcomes"),
+      { ...entry("api-outcomes", "api-outcomes"), view: "line" },
 
       // Row 6 (2 × half): immediate diagnostics
       entry("issues", "top-issues"),
@@ -141,7 +141,7 @@ export function defaultDashboard(): { schemaVersion: 1; widgets: Widget[] } {
         createCatalogWidget(
           "breakdown",
           { metrics: ["issues.events"], dimension: "release" },
-          { title: tr("各版本错误事件"), view: "table" },
+          { title: tr("各版本错误事件"), view: "bar" },
         ),
       ),
     ],
@@ -195,17 +195,6 @@ export function defaultDashboardMetrics(): string[] {
     widget.data.source === "catalog" ? widget.data.metrics : [],
   );
   return [...new Set(metrics)];
-}
-
-// A notice that must survive the navigation to the dashboard it describes.
-let pendingNotice = "";
-export function setPendingNotice(message: string) {
-  pendingNotice = message;
-}
-export function takePendingNotice() {
-  const message = pendingNotice;
-  pendingNotice = "";
-  return message;
 }
 
 /** A name no personal dashboard uses, and never any built-in dashboard's own name. */

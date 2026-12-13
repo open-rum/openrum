@@ -1,3 +1,4 @@
+import { Input } from "@/components/ui/input";
 import { tr } from "@/i18n/releases";
 import { SearchIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -51,16 +52,16 @@ export function ReleaseList({
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
-        <label className="input w-full">
-          <SearchIcon className="size-4 shrink-0 text-base-content/60" aria-hidden="true" />
-          <input
-            type="search"
-            aria-label={tr("搜索版本")}
-            placeholder={tr("按版本号搜索")}
-            value={search}
-            onChange={(event) => onSearchChange(event.target.value)}
-          />
-        </label>
+        <Input
+          leading={
+            <SearchIcon className="size-4 shrink-0 text-base-content/60" aria-hidden="true" />
+          }
+          type="search"
+          aria-label={tr("搜索版本")}
+          placeholder={tr("按版本号搜索")}
+          value={search}
+          onChange={(event) => onSearchChange(event.target.value)}
+        />
         {loading ? <Skeleton className="h-48" /> : null}
         {!loading && !releases.length ? (
           <p className="rounded-box border border-dashed border-base-300 px-4 py-6 text-center text-sm text-base-content/70">

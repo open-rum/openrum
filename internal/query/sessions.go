@@ -31,12 +31,12 @@ var sessionSchema = search.Schema{
 		{Key: "event", Exprs: []string{"custom_name"}, Type: search.Text, Scope: search.AnyEvent},
 		{Key: "error", Exprs: []string{"error_message"}, Type: search.Text, Scope: search.AnyEvent},
 		{Key: "events", Exprs: []string{"event_count"}, Type: search.Number, Scope: search.Having},
-		{Key: "errors", Exprs: []string{"error_count"}, Type: search.Number, Scope: search.Having},
+		{Key: "errors", Aggregate: "sum(errors)", AggregateHaving: true, Exprs: []string{"error_count"}, Type: search.Number, Scope: search.Having},
 		{Key: "page_views", Aliases: []string{"pageViews"}, Exprs: []string{"page_view_count"}, Type: search.Number, Scope: search.Having},
-		{Key: "api_failures", Aliases: []string{"apiFailures"}, Exprs: []string{"api_failure_count"}, Type: search.Number, Scope: search.Having},
+		{Key: "api_failures", Aggregate: "sum(api_failures)", AggregateHaving: true, Aliases: []string{"apiFailures"}, Exprs: []string{"api_failure_count"}, Type: search.Number, Scope: search.Having},
 		{Key: "duration", Exprs: []string{"duration_seconds"}, Type: search.Duration, DurationUnit: time.Second, Scope: search.Having},
-		{Key: "slowest_api", Aliases: []string{"slowestApi"}, Exprs: []string{"maxIf(duration_ms,event_type='api')"}, Type: search.Duration, DurationUnit: time.Millisecond, Scope: search.Having},
-		{Key: "poor_vitals", Aliases: []string{"poorVitals"}, Exprs: []string{"countIf(event_type='web_vital' AND metric_rating='poor')"}, Type: search.Number, Scope: search.Having},
+		{Key: "slowest_api", Aggregate: "max(slowest_api)", AggregateHaving: true, Aliases: []string{"slowestApi"}, Exprs: []string{"maxIf(duration_ms,event_type='api')"}, Type: search.Duration, DurationUnit: time.Millisecond, Scope: search.Having},
+		{Key: "poor_vitals", Aggregate: "sum(poor_vitals)", AggregateHaving: true, Aliases: []string{"poorVitals"}, Exprs: []string{"countIf(event_type='web_vital' AND metric_rating='poor')"}, Type: search.Number, Scope: search.Having},
 		{Key: "text", Exprs: []string{"toString(session_id)", "anonymous_user_id", "user_id", "route", "page_url_normalized", "custom_name", "error_message"},
 			Type: search.Text, Scope: search.AnyEvent},
 	},
@@ -89,6 +89,7 @@ type SessionSummary struct {
 	EntryRoute      string    `json:"entryRoute,omitempty"`
 	ExitRoute       string    `json:"exitRoute,omitempty"`
 	SlowestAPI      float64   `json:"slowestApiMs"`
+	PoorVitals      uint64    `json:"poorVitals"`
 	LCP             float64   `json:"lcp,omitempty"`
 	INP             float64   `json:"inp,omitempty"`
 	CLS             float64   `json:"cls,omitempty"`
@@ -198,10 +199,14 @@ func (repository *SessionRepository) List(ctx context.Context, requested Session
 
 // sessionCanUseRollup returns true when the request only filters by session-level
 // dimensions or signals already carried by session_metrics_1h. Event-level route,
-// free-text search, and structured query filters fall back to raw rum_events so
+// free-text search, and non-aggregate search terms fall back to raw rum_events so
 // intermediate routes, custom event names, error messages, and attributes match.
 func sessionCanUseRollup(filters SessionFilters) bool {
-	return filters.Route == "" && filters.Search == "" && filters.Query == ""
+	if filters.Route != "" || filters.Search != "" {
+		return false
+	}
+	compiled, _, err := sessionSchema.ParseAndCompile(filters.Query, search.Aggregate)
+	return err == nil && !compiled.RawOnly
 }
 
 // sessionCanUseTwoPhaseRollup returns true when the Top-K session_ids can be chosen
@@ -242,7 +247,7 @@ func buildSessionListQuery(filters SessionFilters, sort string) (string, []any) 
 			toString(argMaxMerge(device_type)) AS session_device_type,
 			trimBoth(argMaxMerge(country),concat(char(0),' ')) AS session_country,
 			argMinIfMerge(entry_route),argMaxIfMerge(exit_route),
-			max(slowest_api) AS slowest_api,max(lcp),max(inp),max(cls)
+			max(slowest_api) AS session_slowest_api,sum(poor_vitals),max(lcp),max(inp),max(cls)
 		FROM session_metrics_1h WHERE ` + where + ` AND session_id IN (
 			SELECT session_id FROM session_metrics_1h WHERE ` + where + ` GROUP BY session_id` + innerHaving + ` ORDER BY ` + innerOrder + ` LIMIT ? OFFSET ?
 		) GROUP BY session_id ORDER BY ` + outerOrder
@@ -277,7 +282,7 @@ func buildSessionListQuery(filters SessionFilters, sort string) (string, []any) 
 			toString(argMaxMerge(device_type)) AS session_device_type,
 			trimBoth(argMaxMerge(country),concat(char(0),' ')) AS session_country,
 			argMinIfMerge(entry_route),argMaxIfMerge(exit_route),
-			max(slowest_api) AS slowest_api,max(lcp),max(inp),max(cls)
+			max(slowest_api) AS session_slowest_api,sum(poor_vitals),max(lcp),max(inp),max(cls)
 		FROM session_metrics_1h WHERE ` + where + ` GROUP BY session_id` + having + ` ORDER BY ` + order + ` LIMIT ? OFFSET ?`
 		arguments = append(arguments, havingArguments...)
 		arguments = append(arguments, filters.Limit+1, (filters.Page-1)*filters.Limit)
@@ -303,7 +308,7 @@ func buildSessionListQuery(filters SessionFilters, sort string) (string, []any) 
 		argMax(device_type,timestamp),argMax(toString(country),timestamp),
 		argMinIf(if(route!='',route,page_url_normalized),timestamp,route!='' OR page_url_normalized!=''),
 		argMaxIf(if(route!='',route,page_url_normalized),timestamp,route!='' OR page_url_normalized!=''),
-		maxIf(duration_ms,event_type='api'),maxIf(metric_value,metric_name='LCP'),
+		maxIf(duration_ms,event_type='api'),countIf(event_type='web_vital' AND metric_rating='poor'),maxIf(metric_value,metric_name='LCP'),
 		maxIf(metric_value,metric_name='INP'),maxIf(metric_value,metric_name='CLS')
 	FROM rum_events WHERE ` + where + ` GROUP BY session_id` + having + ` ORDER BY ` + order + ` LIMIT ? OFFSET ?`
 	arguments = append(arguments, havingArguments...)
@@ -338,6 +343,11 @@ func sessionRollupLightHaving(filters SessionFilters) (string, []any) {
 		clauses = append(clauses, "toUInt64(greatest(0,dateDiff('second',min(started_at),max(ended_at))))>=?")
 		arguments = append(arguments, filters.MinimumDuration)
 	}
+	compiled, _, _ := sessionSchema.ParseAndCompile(filters.Query, search.Aggregate)
+	for _, clause := range compiled.Having {
+		clauses = append(clauses, clause.SQL)
+		arguments = append(arguments, clause.Args...)
+	}
 	return " HAVING " + strings.Join(clauses, " AND "), arguments
 }
 
@@ -359,7 +369,7 @@ func sessionRollupHaving(filters SessionFilters) (string, []any) {
 	case "api_failure":
 		clauses = append(clauses, "api_failure_count>0")
 	case "slow_api":
-		clauses = append(clauses, "slowest_api>=1000")
+		clauses = append(clauses, "session_slowest_api>=1000")
 	case "poor_vital":
 		clauses = append(clauses, "sum(poor_vitals)>0")
 	}
@@ -370,6 +380,11 @@ func sessionRollupHaving(filters SessionFilters) (string, []any) {
 	if filters.MinimumDuration > 0 {
 		clauses = append(clauses, "duration_seconds>=?")
 		arguments = append(arguments, filters.MinimumDuration)
+	}
+	compiled, _, _ := sessionSchema.ParseAndCompile(filters.Query, search.Aggregate)
+	for _, clause := range compiled.Having {
+		clauses = append(clauses, clause.SQL)
+		arguments = append(arguments, clause.Args...)
 	}
 	return " HAVING " + strings.Join(clauses, " AND "), arguments
 }
@@ -442,7 +457,7 @@ func scanSessions(rows *sql.Rows) ([]SessionSummary, error) {
 		if err := rows.Scan(&session.SessionID, &session.VisitorID, &session.UserID, &session.StartedAt, &session.EndedAt,
 			&session.DurationSeconds, &session.Events, &session.PageViews, &session.Errors, &session.APIFailures,
 			&session.CustomEvents, &session.Environment, &session.Release, &session.Browser, &session.OS,
-			&session.DeviceType, &session.Country, &session.EntryRoute, &session.ExitRoute, &session.SlowestAPI,
+			&session.DeviceType, &session.Country, &session.EntryRoute, &session.ExitRoute, &session.SlowestAPI, &session.PoorVitals,
 			&session.LCP, &session.INP, &session.CLS); err != nil {
 			return nil, fmt.Errorf("scan session: %w", err)
 		}

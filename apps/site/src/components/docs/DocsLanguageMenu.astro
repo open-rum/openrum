@@ -3,7 +3,9 @@ import SiteLanguage from "../SiteLanguage.astro";
 import { Languages } from "lucide-astro";
 
 const zh = Astro.url.pathname.startsWith("/zh/");
-const currentPath = Astro.url.pathname;
+const { id } = Astro.locals.starlightRoute.entry;
+const missing = id === "404" || id === "zh/404";
+const currentPath = missing ? (zh ? "/zh/404/" : "/404/") : Astro.url.pathname;
 const englishPath = zh ? currentPath.replace(/^\/zh(?=\/)/, "") : currentPath;
 const chinesePath = zh ? currentPath : `/zh${currentPath}`;
 // Astro emits the root not-found page as 404.html, unlike localized pages.

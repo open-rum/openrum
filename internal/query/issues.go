@@ -29,10 +29,13 @@ var ErrInvalidIssueFilters = errors.New("invalid issue filters")
 var issueSchema = search.Schema{
 	Fields: []search.Field{
 		{Key: "title", Aliases: []string{"message"}, Exprs: []string{"error_message"}, Aggregate: "issue_title", AggregateHaving: true, Type: search.Text},
+		{Key: "error.source", Exprs: []string{"if(error_mechanism = 'custom', 'custom', '')"}, Aggregate: "error_source", Type: search.Enum},
 		{Key: "error.type", Aliases: []string{"errorType", "type"}, Exprs: []string{"error_type"}, Aggregate: "error_type_value", AggregateHaving: true, Type: search.Text},
 		{Key: "fingerprint", Exprs: []string{"fingerprint"}, Aggregate: "fingerprint", Type: search.Text},
 		{Key: "release", Exprs: []string{"release"}, Aggregate: "release", Type: search.Text},
 		{Key: "route", Exprs: []string{"route"}, Aggregate: "route", Type: search.Text},
+		{Key: "os", Exprs: []string{"os"}, Type: search.Enum},
+		{Key: "browser.version", Exprs: []string{"browser_version"}, Type: search.Enum},
 		{Key: "browser", Exprs: []string{"browser"}, Aggregate: "browser", Type: search.Enum},
 		{Key: "device", Aliases: []string{"deviceType"}, Exprs: []string{"device_type"}, Aggregate: "device_type", Type: search.Enum},
 		{Key: "country", Exprs: []string{"country"}, Aggregate: "country", Type: search.Enum, Normalize: upperCountry},
@@ -40,8 +43,11 @@ var issueSchema = search.Schema{
 		{Key: "anonymous_user_id", Aliases: []string{"anonymousUserId"}, Exprs: []string{"anonymous_user_id"}, Type: search.Text},
 	},
 	AttributeExpr: "attributes",
-	AttributeKey:  behaviorPropertyPattern.MatchString,
-	FreeText:      "title",
+	AttributeKey: func(key string) bool {
+		// The SDK allows 64 characters before the storage prefix.
+		return behaviorPropertyPattern.MatchString(key) || (strings.HasPrefix(key, "tag.") && behaviorPropertyPattern.MatchString(strings.TrimPrefix(key, "tag.")))
+	},
+	FreeText: "title",
 }
 
 // issueSearch compiles the shared search for one table. Normalize has already refused
@@ -97,6 +103,7 @@ type IssueFilters struct {
 }
 
 type IssueSummary struct {
+	ErrorSource        string               `json:"errorSource,omitempty"`
 	Fingerprint        string               `json:"fingerprint"`
 	FingerprintVersion uint16               `json:"fingerprintVersion"`
 	Title              string               `json:"title"`
@@ -210,7 +217,8 @@ func (repository *IssuesRepository) List(ctx context.Context, requested IssueFil
   minMerge(first_seen) AS first_seen_at, maxMerge(last_seen) AS last_seen_at,
   toInt64(uniqCombined64MergeIf(events, bucket >= ?) + sumIf(repeats, bucket >= ?)) -
   toInt64(uniqCombined64MergeIf(events, bucket < ?) + sumIf(repeats, bucket < ?)) AS trend_delta,
-  ` + stackSelect + `
+  ` + stackSelect + `,
+  if(min(error_source) = max(error_source), max(error_source), 'mixed') AS source_value
 FROM issue_metrics_5m WHERE ` + where + `
 GROUP BY fingerprint`
 	if usesRawEvents {
@@ -220,7 +228,8 @@ GROUP BY fingerprint`
   uniqCombined64(session_id) AS session_count, min(timestamp) AS first_seen_at, max(timestamp) AS last_seen_at,
   toInt64(uniqCombined64If(event_id, timestamp >= ?) + sumIf(toUInt64(greatest(error_repeat_count, 1) - 1), timestamp >= ?)) -
   toInt64(uniqCombined64If(event_id, timestamp < ?) + sumIf(toUInt64(greatest(error_repeat_count, 1) - 1), timestamp < ?)) AS trend_delta,
-  ` + stackSelect + `
+  ` + stackSelect + `,
+  multiIf(min(error_mechanism = 'custom'), 'custom', max(error_mechanism = 'custom'), 'mixed', '') AS source_value
 FROM rum_events WHERE ` + where + `
 GROUP BY fingerprint`
 	}
@@ -464,14 +473,18 @@ func (repository *IssuesRepository) Trend(ctx context.Context, requested IssueFi
 		return nil, ErrInvalidIssueFilters
 	}
 	where, arguments := issueWhere(filters)
-	arguments = append(arguments, fingerprint)
 	interval := ConsoleSeriesInterval(filters.To.Sub(filters.From), 5*time.Minute)
 	minutes := int(interval / time.Minute)
-	rows, err := repository.database.QueryContext(ctx, fmt.Sprintf(`SELECT
-  toStartOfInterval(bucket, INTERVAL %d MINUTE), `+issueOccurrences+`,
+	statement := `SELECT toStartOfInterval(bucket, INTERVAL %d MINUTE), ` + issueOccurrences + `,
   uniqCombined64Merge(users), uniqCombined64Merge(sessions)
-FROM issue_metrics_5m WHERE %s AND fingerprint = ?
-GROUP BY 1 ORDER BY 1`, minutes, where), arguments...)
+FROM issue_metrics_5m`
+	if issueUsesRawEvents(filters) {
+		where, arguments = issueEventWhere(filters)
+		statement = `SELECT toStartOfInterval(timestamp, INTERVAL %d MINUTE), ` + issueRawOccurrences + `,
+  uniqCombined64If(anonymous_user_id, anonymous_user_id != ''), uniqCombined64(session_id)
+FROM rum_events`
+	}
+	rows, err := repository.database.QueryContext(ctx, fmt.Sprintf(statement, minutes)+" WHERE "+where+" AND fingerprint = ? GROUP BY 1 ORDER BY 1", append(arguments, fingerprint)...)
 	if err != nil {
 		return nil, fmt.Errorf("query issue trend: %w", err)
 	}
@@ -573,9 +586,12 @@ LIMIT 7 BY dimension`
 
 func (repository *IssuesRepository) readFacets(ctx context.Context, filters IssueFilters) (IssueFacets, error) {
 	where, arguments := issueWhere(filters)
-	query := `SELECT tupleElement(pair, 1) AS dimension, tupleElement(pair, 2) AS value,
-  ` + issueOccurrences + ` AS event_count, uniqCombined64Merge(users) AS user_count
-FROM issue_metrics_5m
+	counts := issueOccurrences + " AS event_count, uniqCombined64Merge(users) AS user_count FROM issue_metrics_5m"
+	if issueUsesRawEvents(filters) {
+		where, arguments = issueEventWhere(filters)
+		counts = issueRawOccurrences + " AS event_count, uniqCombined64If(anonymous_user_id, anonymous_user_id != '') AS user_count FROM rum_events"
+	}
+	query := `SELECT tupleElement(pair, 1) AS dimension, tupleElement(pair, 2) AS value, ` + counts + `
 ARRAY JOIN [
   ('environment', toString(environment)),
   ('release', release),
@@ -693,7 +709,7 @@ func issueAgeQuery(filters IssueFilters, inner string, arguments []any, cursor *
 	}
 	query := `SELECT c.fingerprint, c.fingerprint_version_value, c.error_type_value, c.issue_title, c.event_count,
   c.user_count, c.session_count, if(a.age_fingerprint = '', c.first_seen_at, least(c.first_seen_at, a.earliest)) AS first_seen_value,
-  c.last_seen_at, c.trend_delta, c.error_stack_value
+  c.last_seen_at, c.trend_delta, c.error_stack_value, c.source_value
 FROM (` + inner + `) AS c
 LEFT JOIN (SELECT fingerprint AS age_fingerprint, minMerge(first_seen) AS earliest FROM issue_metrics_5m
   WHERE project_id = ? AND bucket >= ? AND bucket < ?` + environment + ` GROUP BY fingerprint) AS a
@@ -784,7 +800,7 @@ func scanIssueCandidates(rows *sql.Rows, includeCulprit bool) ([]IssueSummary, e
 		var issue IssueSummary
 		var errorStack string
 		if err := rows.Scan(&issue.Fingerprint, &issue.FingerprintVersion, &issue.ErrorType, &issue.Title,
-			&issue.Events, &issue.Users, &issue.Sessions, &issue.FirstSeenAt, &issue.LastSeenAt, &issue.trendDelta, &errorStack); err != nil {
+			&issue.Events, &issue.Users, &issue.Sessions, &issue.FirstSeenAt, &issue.LastSeenAt, &issue.trendDelta, &errorStack, &issue.ErrorSource); err != nil {
 			return nil, fmt.Errorf("scan issue: %w", err)
 		}
 		issue.FirstSeenAt, issue.LastSeenAt = issue.FirstSeenAt.UTC(), issue.LastSeenAt.UTC()

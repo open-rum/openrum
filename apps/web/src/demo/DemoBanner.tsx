@@ -1,7 +1,7 @@
 import { tr } from "@/i18n";
 import { docsUrl } from "@/lib/docs";
 import { useState } from "react";
-import { XIcon } from "lucide-react";
+import { InfoIcon, XIcon } from "lucide-react";
 
 const hiddenKey = "openrum.demoBannerHidden";
 
@@ -15,16 +15,28 @@ export function DemoBanner() {
   });
   if (hidden) return null;
   return (
-    <div className="alert alert-soft flex justify-center gap-2 rounded-none py-2 text-xs">
-      <strong>{tr("演示")}</strong> {tr("新建项目、告警和入站过滤的修改仅在刷新前有效")}
-      <a className="link" href={docsUrl()} target="_blank" rel="noreferrer">
-        {tr("自托管指南")}
-      </a>
+    <div
+      role="note"
+      className="alert alert-info alert-soft flex items-center justify-center gap-2 rounded-none px-3 py-2 text-xs"
+    >
+      <InfoIcon aria-hidden="true" className="size-4 shrink-0" />
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-start leading-5">
+        <strong className="font-semibold">{tr("演示环境")}</strong>
+        <span>{tr("刷新后会重置你的修改。")}</span>
+        <a
+          className="link whitespace-nowrap underline-offset-2"
+          href={docsUrl()}
+          target="_blank"
+          rel="noreferrer"
+        >
+          {tr("自托管指南")}
+        </a>
+      </div>
       <button
         type="button"
-        className="btn btn-ghost btn-xs btn-square"
-        aria-label={tr("隐藏说明（方便截图）")}
-        title={tr("隐藏说明（方便截图）")}
+        className="btn btn-ghost btn-xs btn-square shrink-0"
+        aria-label={tr("隐藏说明")}
+        title={tr("隐藏说明")}
         onClick={() => {
           setHidden(true);
           try {

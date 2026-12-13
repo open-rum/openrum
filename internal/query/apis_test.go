@@ -84,6 +84,18 @@ func TestAPIRepositoryGroupsNormalizedEndpointsAndReturnsSafeSamples(t *testing.
 	if len(samples.Samples) != 4 || samples.Truncated {
 		t.Fatalf("samples=%d truncated=%v, want the endpoint's four requests", len(samples.Samples), samples.Truncated)
 	}
+	for kind, want := range map[string]int{"failed": 2, "4xx": 1, "slow": 1} {
+		f := endpointFilters
+		f.SampleKind = kind
+		if kind == "slow" {
+			p95 := 400.0
+			f.SlowAboveMS = &p95
+		}
+		got, err := NewAPIRepository(database).Samples(ctx, f)
+		if err != nil || len(got.Samples) != want {
+			t.Fatalf("%s: got %d, want %d, err=%v", kind, len(got.Samples), want, err)
+		}
+	}
 	for index, sample := range samples.Samples {
 		if strings.ContainsAny(sample.PageURL, "?#") || strings.Contains(sample.PageURL, "secret") || strings.ContainsAny(sample.URL, "?#") {
 			t.Fatalf("unsafe sample=%+v", sample)
@@ -115,6 +127,23 @@ func TestAPIRepositoryGroupsNormalizedEndpointsAndReturnsSafeSamples(t *testing.
 	}
 	if _, err := NewAPIRepository(database).Samples(ctx, APIFilters{ProjectID: projectID, From: from, To: from.Add(time.Hour)}); err == nil {
 		t.Fatal("samples without an endpoint must be refused")
+	}
+	// Newer successes fill the default list. Older failures must still be found.
+	newer := make([]map[string]any, apiSampleLimit+1)
+	for i := range newer {
+		row := fixtureRow(t, fixture, fixture.Events[3], from.Add(20*time.Minute+time.Duration(i)*time.Second))
+		row["event_id"], row["api_status"], row["api_failure"] = uuid.NewString(), 200, ""
+		newer[i] = row
+	}
+	insertOverviewRows(t, ctx, database, newer)
+	recent, err := NewAPIRepository(database).Samples(ctx, endpointFilters)
+	if err != nil || !recent.Truncated || len(recent.Samples) != apiSampleLimit {
+		t.Fatalf("recent list: %d samples, truncated=%v, err=%v", len(recent.Samples), recent.Truncated, err)
+	}
+	endpointFilters.SampleKind = "failed"
+	failed, err := NewAPIRepository(database).Samples(ctx, endpointFilters)
+	if err != nil || failed.Truncated || len(failed.Samples) != 2 {
+		t.Fatalf("older failures: %d samples, truncated=%v, err=%v", len(failed.Samples), failed.Truncated, err)
 	}
 }
 

@@ -4,9 +4,9 @@ description: 漏斗、路径与留存三种探索查询各自的身份口径、�
 appliesTo: Alpha
 ---
 
-import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+import { Steps, Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-三种探索工具回答不同的产品问题，统计的身份口径也各不相同。看清每张表数的是谁，是读懂数字且不互相打架的前提：
+打开**分析**，先选时间范围和环境。想知道用户在哪一步放弃购买，选**漏斗**。想看用户进入站点后常去哪里，选**路径**。要跟踪之后几周的回访，选**留存**。
 
 | 探索工具 | 身份口径 | 回答的问题 | 最大时间范围 |
 | --- | --- | --- | --- |
@@ -15,6 +15,20 @@ import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 | **留存** | 匿名访客 ID | 每周新增活跃访客在随后几周的回访比例？ | 默认 8 周 |
 
 ## 漏斗
+
+<Steps>
+
+1. 在**漏斗**依次添加三个已上报的事件，例如 `view_item`、`add_to_cart` 和 `purchase`。选择 1 小时转化窗口，按设备分群。
+
+2. 点击**运行漏斗**。如果某一步提示未观测到事件，先到**事件**核对名称和环境。修改步骤后需要重新运行。
+
+3. 对比每一步的会话数和相对上一步的变化。若移动端用户主要在加购后流失，打开只到达第二步的样本，查看是否有请求失败。
+
+</Steps>
+
+<a class="docs-console-shot" href="/screenshots/docs-analytics-funnel-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
+  <img src="/screenshots/docs-analytics-funnel-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="按设备分群的购买漏斗和会话样本" />
+</a>
 
 漏斗统计有多少**会话**按严格时间先后走到了每一步（`POST /api/v1/projects/{projectId}/behavior/funnels/query`）：
 
@@ -44,6 +58,12 @@ import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
 ## 路径
 
+先选最近 7 天，将最大深度设为 3 步，查看最常出现的入口和后续动作。点击某个节点可查看经过该节点的会话，结果可能包含从其他路径到达的访问。
+
+<a class="docs-console-shot" href="/screenshots/docs-analytics-paths-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
+  <img src="/screenshots/docs-analytics-paths-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="三步访问路径和各路径的会话数" />
+</a>
+
 路径统计的是**每个会话最前面 N 条事件**中最常见的序列组合，而非任意两个页面间的跳转：
 
 - `depth` 取 `2–5` 步，`topN` 取 `5` / `10` / `20`，时间范围 ≤ **7 天**。
@@ -53,6 +73,12 @@ import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 因为路径锚定在会话开头，它回答的是「访客进来先去哪」；想回答「哪些步骤促成了转化」，请使用**漏斗**。
 
 ## 留存
+
+选择至少覆盖几个完整自然周的范围。每行代表一组访客，横向对照 W0、W1 和 W2，纵向比较不同组在同一周龄的回访率。自然周从 UTC 周一开始。尚未结束的周仍会变化。
+
+<a class="docs-console-shot" href="/screenshots/docs-analytics-retention-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
+  <img src="/screenshots/docs-analytics-retention-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="留存矩阵中的 W0、W1 和部分周" />
+</a>
 
 留存按**匿名访客 ID** 计算周度同期群：
 

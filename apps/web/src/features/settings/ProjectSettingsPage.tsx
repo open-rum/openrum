@@ -1,3 +1,6 @@
+import { NativeSelect } from "@/components/ui/native-select";
+import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
 import { tr } from "@/i18n/settings";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -103,7 +106,8 @@ function GeneralForm({ project, canManage }: { project: Project; canManage: bool
       <h2 className="card-title text-lg">{tr("常规")}</h2>
       <div className="mt-5 grid items-start gap-5 sm:grid-cols-2">
         <Field label={tr("项目名称")}>
-          <input
+          <Input
+            className="mt-2"
             name="name"
             required
             maxLength={120}
@@ -119,7 +123,9 @@ function GeneralForm({ project, canManage }: { project: Project; canManage: bool
       </div>
       <div className="mt-5">
         <Field label={tr("项目描述（可选）")}>
-          <textarea
+          <Textarea
+            autoGrow={false}
+            className="mt-2 font-mono"
             name="description"
             rows={2}
             maxLength={500}
@@ -130,9 +136,9 @@ function GeneralForm({ project, canManage }: { project: Project; canManage: bool
       </div>
       <div className="mt-5 grid items-start gap-5 sm:grid-cols-2">
         <Field label={tr("收入币种")} hint={tr("仅用于标注金额，不进行汇率换算")}>
-          <select
+          <NativeSelect
             name="revenueCurrency"
-            className="select mt-2 w-full font-normal"
+            className="mt-2 w-full font-normal"
             defaultValue={project.revenueCurrency ?? ""}
             disabled={disabled}
           >
@@ -145,7 +151,7 @@ function GeneralForm({ project, canManage }: { project: Project; canManage: bool
                 {tr("）")}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </Field>
         <dl className="text-sm">
           <dt className="font-medium">{tr("原始数据保留天数")}</dt>
@@ -160,7 +166,9 @@ function GeneralForm({ project, canManage }: { project: Project; canManage: bool
           label={tr("允许的 Origin")}
           hint={tr("每行一个，不含路径；移除后该站点的上报立即被拒绝")}
         >
-          <textarea
+          <Textarea
+            autoGrow={false}
+            className="mt-2 font-mono"
             name="allowedOrigins"
             rows={4}
             defaultValue={project.allowedOrigins.join("\n")}
@@ -339,7 +347,7 @@ function Field({
   children: React.ReactNode;
 }) {
   return (
-    <label className="block text-sm font-medium text-base-content [&_input]:input [&_input]:mt-2 [&_input]:w-full [&_textarea]:textarea [&_textarea]:mt-2 [&_textarea]:w-full [&_textarea]:font-mono">
+    <label className="block text-sm font-medium text-base-content">
       <span className="flex items-baseline justify-between gap-3">
         {label}
         {hint ? <small className="text-xs font-normal text-muted-foreground">{hint}</small> : null}

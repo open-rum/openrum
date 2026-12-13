@@ -71,8 +71,12 @@ func TestFailedAlertDeliveriesAreRetriedAFewTimes(t *testing.T) {
 	value := 3.0
 	breach := AlertEvaluation{RuleID: rule.ID, Window: window, Value: &value, Status: "breached"}
 
+	failed := AlertEvaluation{RuleID: rule.ID, Window: window, Status: "failed", ErrorCode: "metric_unavailable"}
+	if notify, err := store.Record(ctx, rule, failed); err != nil || notify {
+		t.Fatalf("an unavailable metric is recorded without notification: %v %v", notify, err)
+	}
 	if notify, err := store.Record(ctx, rule, breach); err != nil || !notify {
-		t.Fatalf("a new breach is offered for delivery: %v %v", notify, err)
+		t.Fatalf("a breach is offered for delivery after the metric recovers: %v %v", notify, err)
 	}
 	evaluation, err := store.EvaluationID(ctx, rule.ID, window)
 	if err != nil {
@@ -81,6 +85,11 @@ func TestFailedAlertDeliveriesAreRetriedAFewTimes(t *testing.T) {
 	for attempt := 1; attempt <= maxDeliveryAttempts; attempt++ {
 		if err := store.RecordDelivery(ctx, evaluation, rule.ID, channel, errors.New("down"), "network"); err != nil {
 			t.Fatal(err)
+		}
+		zero := 0.0
+		cleared := AlertEvaluation{RuleID: rule.ID, Window: window, Value: &zero, Status: "ok"}
+		if notify, err := store.Record(ctx, rule, cleared); err != nil || notify {
+			t.Fatalf("a pending error alert is withheld after the metric clears: %v %v", notify, err)
 		}
 		notify, err := store.Record(ctx, rule, breach)
 		if err != nil {

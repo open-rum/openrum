@@ -162,7 +162,7 @@ describe("analysis time filter", () => {
     expect(screen.getByTestId("range-to").textContent).toBe(today.toISOString());
   });
 
-  it("keeps a selected rolling window live by name and ends it after the current minute", () => {
+  it("refreshes a rolling dashboard on five-minute boundaries", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-09-30T10:00:10.000Z"));
     window.history.replaceState(
@@ -179,8 +179,19 @@ describe("analysis time filter", () => {
 
     act(() => vi.advanceTimersByTime(50_100));
     expect(screen.getByTestId("range-label").textContent).toMatch(/^最近 6 小时/);
-    expect(screen.getByTestId("range-to").textContent).toBe("2026-09-30T10:02:00.000Z");
+    expect(screen.getByTestId("range-to").textContent).toBe("2026-09-30T10:01:00.000Z");
+    act(() => vi.advanceTimersByTime(4 * 60_000));
+    expect(screen.getByTestId("range-to").textContent).toBe("2026-09-30T10:06:00.000Z");
     expect(window.location.search).toBe("?timePreset=6h");
+  });
+
+  it("keeps one-minute updates on other analysis pages", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-09-30T10:00:10.000Z"));
+    window.history.replaceState({}, "", `/projects/${projectId}/logs?timePreset=24h`);
+    render(<ContextProbe />);
+    act(() => vi.advanceTimersByTime(50_100));
+    expect(screen.getByTestId("range-to").textContent).toBe("2026-09-30T10:02:00.000Z");
   });
 
   it("keeps an explicit custom window fixed as time passes", () => {
@@ -196,7 +207,7 @@ describe("analysis time filter", () => {
     expect(screen.getByTestId("range-label").textContent).toBe("最近 6 小时");
     fireEvent.click(screen.getByRole("button", { name: "Apply custom range" }));
     expect(screen.getByTestId("range-label").textContent).toMatch(/^自定义.+–.+/);
-    act(() => vi.advanceTimersByTime(3 * 60_000));
+    act(() => vi.advanceTimersByTime(6 * 60_000));
     expect(screen.getByTestId("range-to").textContent).toBe("2026-09-30T10:00:00.000Z");
     expect(new URL(window.location.href).searchParams.has("timePreset")).toBe(false);
   });

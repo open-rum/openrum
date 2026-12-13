@@ -34,6 +34,21 @@
 
 > **Alpha 阶段：** 项目正在持续迭代，`1.0.0` 稳定版发布前，数据结构与 API 仍可能调整。
 
+## 控制台预览
+
+点击截图查看大图，或在 [Playground](https://openrum.dev/playground/?lang=zh) 中用演示数据试用控制台。
+
+| 仪表盘 | 错误详情 | 性能 |
+| :---: | :---: | :---: |
+| [![访问量趋势与设备分布][dashboard-preview]][dashboard-full] | [![错误次数趋势与出错源码][issue-detail-preview]][issue-detail-full] | [![核心性能指标与路由表现][performance-preview]][performance-full] |
+
+[dashboard-preview]: https://raw.githubusercontent.com/open-rum/openrum/d5c45d5017fd7a6d237a6ceca9375bca4467c80f/site/screenshots/dashboard-dark-960.webp
+[dashboard-full]: https://raw.githubusercontent.com/open-rum/openrum/d5c45d5017fd7a6d237a6ceca9375bca4467c80f/site/screenshots/dashboard-dark-2880.webp
+[issue-detail-preview]: https://raw.githubusercontent.com/open-rum/openrum/d5c45d5017fd7a6d237a6ceca9375bca4467c80f/site/screenshots/issue-detail-dark-960.webp
+[issue-detail-full]: https://raw.githubusercontent.com/open-rum/openrum/d5c45d5017fd7a6d237a6ceca9375bca4467c80f/site/screenshots/issue-detail-dark-2880.webp
+[performance-preview]: https://raw.githubusercontent.com/open-rum/openrum/d5c45d5017fd7a6d237a6ceca9375bca4467c80f/site/screenshots/performance-dark-960.webp
+[performance-full]: https://raw.githubusercontent.com/open-rum/openrum/d5c45d5017fd7a6d237a6ceca9375bca4467c80f/site/screenshots/performance-dark-2880.webp
+
 ## 能做什么
 
 | 领域             | 能力                                                                                       |

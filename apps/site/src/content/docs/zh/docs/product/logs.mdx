@@ -4,9 +4,9 @@ description: 从浏览器上报结构化应用日志，按字段与 Trace 上下
 appliesTo: Alpha
 ---
 
-import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+import { Steps, Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-**日志**页面用于浏览和搜索前端应用发出的结构化诊断消息，与业务事件和错误 Issue 彼此独立。通过顶部的时间范围、环境选择器，配合级别筛选与统一搜索框即可快速定位问题。
+在**日志**中还原一次业务操作。例如，支付超时后，用户是否重试、订单是否最终成功？先找失败记录，再沿同一会话或 Trace 查看后续日志。若项目还没有日志，先完成[日志接入](#从-browser-sdk-上报日志)。
 
 ## 从 Browser SDK 上报日志
 
@@ -36,6 +36,22 @@ logger.error("payment failed", { "error.code": "UPSTREAM_TIMEOUT" });
 
 ## 搜索与排查
 
+<Steps>
+
+1. 选择时间范围和环境，在搜索框输入 `route:/checkout`。同时选中 **ERROR** 和 **WARN**，查询中会出现 `level:[error,warn]`。点击**全部**清除快捷级别，保留路由条件。
+
+2. 点击趋势柱查看对应时段。图例只控制图表里的显示，筛选列表请使用搜索框下的级别按钮。点击**返回原搜索**恢复之前的范围。
+
+3. 打开一条失败日志，核对来源、时间和结构化属性。选择**同会话全部日志**按时间正序查看前后记录。记录带 Trace ID 时，还可以追查同一 Trace 的日志。
+
+4. 使用**定位原日志**回到触发排查的记录，或切回原搜索。列表默认每页 50 条，可切换到 100 条。用刷新按钮重新读取当前范围。
+
+</Steps>
+
+<a class="docs-console-shot" href="/screenshots/docs-logs-levels-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
+  <img src="/screenshots/docs-logs-levels-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="按 ERROR 和 WARN 筛选结算日志及趋势" />
+</a>
+
 日志页使用全站统一的[搜索语法](/zh/docs/product/search/)（单次最多 12 个条件、1,024 字符；条件间默认为 `AND`；`!` 取反；`[a,b]` 匹配列表；首尾 `*` 模糊匹配；`has:<字段>` 判空）。
 
 | 查询示例 | 匹配含义 |
@@ -50,13 +66,19 @@ logger.error("payment failed", { "error.code": "UPSTREAM_TIMEOUT" });
 | `anonymous_user_id:"visitor-id"` | 按匿名访客 ID 查找未登录或未调用 `setUser` 的日志 |
 | `attributes.level:custom` / `attributes.user.id:custom` | 显式查询与内置字段同名的自定义属性 |
 
-### 详情侧栏与导出
+<span id="详情侧栏与导出" />
+
+### 查看详情与复制日志
 
 点击任意日志行打开详情侧栏，可以查看完整属性、按属性值一键筛选、快速切换**同会话日志** / **同用户日志** / **同访客日志**，或直接跳转到关联的[会话时间线](/zh/docs/product/investigation/#会话时间线排查)。
 
-- **导出本页：** 仅导出当前页的查询结果为 JSONL 文件。
+- **复制日志**可以分别复制正文、属性 JSON 或完整 JSON。与同事分享链接前先核对访问权限。
 - **数量趋势图：** 展示实际采集条数，不做采样还原估算。
 - **查询范围：** 最长支持 30 天；如触发扫描预算限制，缩短时间范围或添加环境/级别条件即可。
+
+<a class="docs-console-shot" href="/screenshots/docs-log-details-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
+  <img src="/screenshots/docs-log-details-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="日志详情中的结构化属性和关联日志入口" />
+</a>
 
 ## 当前边界与升级说明
 

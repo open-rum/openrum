@@ -62,14 +62,14 @@ describe("SDK setup gate", () => {
       </QueryClientProvider>
     );
     const view = render(page(status));
-    expect(screen.getByRole("heading", { name: "您还没有接入 SDK" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "等待第一条监控数据" })).toBeTruthy();
     expect(screen.getByText(/src\/main.tsx/)).toBeTruthy();
-    expect(screen.getByText(/为您的 React 应用/)).toBeTruthy();
+    expect(screen.getByText(/在 React 应用中接入 SDK/)).toBeTruthy();
     expect(mount).not.toHaveBeenCalled();
     view.rerender(page(status, "vue-project"));
-    expect(screen.getByRole("heading", { name: "您还没有接入 SDK" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "等待第一条监控数据" })).toBeTruthy();
     expect(view.container.textContent).not.toContain("orr_pk_react-project");
-    expect(screen.getByText(/为您的 Vue 应用/)).toBeTruthy();
+    expect(screen.getByText(/在 Vue 应用中接入 SDK/)).toBeTruthy();
     view.rerender(page({ ...status, sdkConnected: true }, "vue-project"));
     expect(screen.getByText("日志数据")).toBeTruthy();
     expect(screen.queryByText("安装与配置")).toBeNull();
