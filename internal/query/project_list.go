@@ -53,15 +53,18 @@ func (repository *OverviewRepository) ProjectList(ctx context.Context, projectID
 	}
 	ctx, cancel := context.WithTimeout(boundedQueryContext(ctx), OverviewQueryTimeout())
 	defer cancel()
+	// ClickHouse 25.8 can fail to evaluate GROUPING(point) on Distributed tables.
+	// Only the project subtotal omits the time bucket, so mark it with NULL.
 	statement := fmt.Sprintf(`
-SELECT project_id, toStartOfInterval(bucket, INTERVAL %d MINUTE) AS point, GROUPING(point),
+SELECT project_id, toStartOfInterval(bucket, INTERVAL %d MINUTE) AS point,
        coalesce(sumMerge(page_view_estimated), 0), coalesce(uniqCombined64Merge(unique_users), 0),
        coalesce(uniqCombined64Merge(error_events), 0),
        maxMerge(latest_received_at)
 FROM project_metrics_1m
 WHERE project_id IN ? AND bucket >= ? AND bucket < ?
 GROUP BY GROUPING SETS ((project_id), (project_id, point))
-ORDER BY project_id, point`, int(interval/time.Minute))
+ORDER BY project_id, point
+SETTINGS group_by_use_nulls = 1`, int(interval/time.Minute))
 	rows, err := repository.database.QueryContext(ctx, statement, ids, from, to)
 	if err != nil {
 		return ProjectListSummaries{}, fmt.Errorf("query project list metrics: %w", err)
@@ -69,22 +72,21 @@ ORDER BY project_id, point`, int(interval/time.Minute))
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var id uuid.UUID
-		var point ProjectListPoint
-		var subtotal, users uint64
+		var bucket, receivedAt sql.NullTime
+		var users, errorEvents uint64
 		var pageViews float64
-		var receivedAt sql.NullTime
-		if err := rows.Scan(&id, &point.Bucket, &subtotal, &pageViews, &users, &point.ErrorEvents, &receivedAt); err != nil {
+		if err := rows.Scan(&id, &bucket, &pageViews, &users, &errorEvents, &receivedAt); err != nil {
 			return ProjectListSummaries{}, fmt.Errorf("scan project list metrics: %w", err)
 		}
 		summary := result.Summaries[id]
-		if subtotal == 1 {
-			summary.PageViews, summary.UniqueUsers, summary.ErrorEvents = pageViews, users, point.ErrorEvents
+		if !bucket.Valid {
+			summary.PageViews, summary.UniqueUsers, summary.ErrorEvents = pageViews, users, errorEvents
 			summary.HasData = true
 			if receivedAt.Valid {
 				summary.LatestReceivedAt = &receivedAt.Time
 			}
 		} else {
-			summary.Series = append(summary.Series, point)
+			summary.Series = append(summary.Series, ProjectListPoint{Bucket: bucket.Time, ErrorEvents: errorEvents})
 		}
 		result.Summaries[id] = summary
 	}
