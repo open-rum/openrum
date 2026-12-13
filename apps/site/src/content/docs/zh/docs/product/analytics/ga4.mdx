@@ -6,7 +6,7 @@ appliesTo: Alpha
 
 import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-下表聚焦产品团队日常真正用到的能力。「部分」表示能力存在但适用范围更聚焦，具体差异见备注。
+迁移前选一个可复现的业务流程，例如注册。先对照下表确认自动采集范围，再用同样的时间、环境和测试动作，分别核对两个平台的事件明细。表中的“部分”表示支持范围有差异。
 
 | GA4 能力 | OpenRUM | 备注 |
 | --- | --- | --- |
@@ -34,6 +34,12 @@ import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
 ## 迁移前需要了解的三处差异
 
+在**事件**对照一次完整流程。页面访问、路由切换和自定义成功事件应分别核对。若事件顺序一致但人数不同，再检查身份和时间窗口。
+
+<a class="docs-console-shot" href="/screenshots/docs-ga4-events-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
+  <img src="/screenshots/docs-ga4-events-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="页面访问、路由导航和自定义电商事件列表" />
+</a>
+
 ### 1. measurement 聚合的覆盖边界
 
 每个 measurement key 都会计算总和、采样还原估算总和、平均值、最小值、最大值以及 P50 / P90，并可按当前选中的任意维度（包括 `property:<key>`）拆分，例如「按支付方式看收入」。
@@ -42,7 +48,7 @@ import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
 ### 2. 已识别用户不会合并跨端行为人数
 
-调用 `setUser()` 后，`user_id` 会随每条事件入库，方便你在日志、会话和 Issue 中按账号搜索。但 `uniqueUsers`、留存同期群和漏斗统计全部基于**匿名访客 ID**——同一人在手机和电脑上访问，在行为报告里会记为两位访客。
+调用 `setUser()` 后，后续事件带有 `user_id`，方便按账号查找日志、会话和错误。`uniqueUsers` 和周留存按匿名访客 ID 计算，同一个人使用两台设备可能记为两位访客。漏斗按会话计算，同一访客的两次访问也可能分开计数。
 
 ### 3. 有意不做广告归因
 

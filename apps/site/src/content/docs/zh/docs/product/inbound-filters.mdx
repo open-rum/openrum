@@ -4,13 +4,27 @@ description: 先用「仅计数」评估命中影响，再安全丢弃机器人�
 appliesTo: Alpha
 ---
 
-import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+import { Steps, Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
 入站过滤用于决定哪些遥测数据不应进入项目存储。按项目在**项目设置 → 数据管理 → 入站过滤**（`/settings/project/<id>/filters`）中配置。
 
 所有规则默认均为**关闭**：从未配置过该页面的项目会保留全部事件，OpenRUM 版本升级也绝不会静默开启任何过滤规则。
 
 ## 三种状态：关闭、仅计数、丢弃
+
+<Steps>
+
+1. 在**项目设置 → 数据管理 → 入站过滤**选择**机器人流量**，先设为**仅计数**并保存。记录启用时间，方便区分变更前后的流量。
+
+2. 在过滤统计中查看最近 24 小时或 7 天的命中量。对照定时巡检和自动化测试的运行时间，确认是否包含希望保留的访问。
+
+3. 确认影响后改成**丢弃**。如果还需要保留这些记录，维持**仅计数**或关闭规则。关闭只能影响后续事件，已丢弃的记录无法恢复。
+
+</Steps>
+
+<a class="docs-console-shot" href="/screenshots/docs-inbound-bots-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
+  <img src="/screenshots/docs-inbound-bots-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="机器人流量处于仅计数模式，展示命中统计" />
+</a>
 
 每条内置类别与自定义规则都具备三种状态：
 

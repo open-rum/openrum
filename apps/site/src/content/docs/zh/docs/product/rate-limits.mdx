@@ -31,6 +31,12 @@ OpenRUM 在 Ingest 入口实施速率限制，防止单个项目的突发流量�
 
 ## 选择超限策略
 
+例如，值班期间发现持续的 `429`，先确认限制来自入口 IP 还是项目。前者需要核对代理和客户端地址，后者需要合并评估各环境的请求峰值。只有项目限制生效时，调整项目覆盖值才会影响结果。
+
+<a class="docs-console-shot" href="/screenshots/docs-project-rate-limit-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
+  <img src="/screenshots/docs-project-rate-limit-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="项目速率设置中的继承值、覆盖值和超限策略" />
+</a>
+
 ### 严格拒绝（Exact reject）
 
 在每个 1 秒固定窗口内，达到上限前的请求全部放行，之后的请求一律返回 `429`。边界严格，但突发高峰可能把正在进行的 Session 拦腰截断。
@@ -65,6 +71,8 @@ Redis 正常时，所有 Ingest 副本共享 1 秒固定窗口计数器。若 Re
 应将 Redis 不可用视为降级状态，并按 [Redis 运维要点](/zh/docs/self-hosting/dependencies/#redis) 尽快恢复共享计数。
 
 ## 估算项目上限
+
+先记录正常高峰期每秒发送的请求数和每批平均事件数。部署后若每批事件变少，即使总事件数不变，请求量也会上升。调整后再对照相似的流量高峰，检查 429 和下游积压是否同时缓解。
 
 请基于贴近生产的实测流量，而非演示流量计算上限：
 

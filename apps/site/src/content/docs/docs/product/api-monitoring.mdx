@@ -6,12 +6,18 @@ appliesTo: Alpha
 
 import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
 
-API Request events automatically capture browser `fetch` and `XMLHttpRequest` timing and failure signals. Because they share the same event store as page views and errors, you can trace a spiking endpoint straight into the user Sessions and Issues it impacted.
+When an order submission stalls, open **API** in the affected project and select the incident window and environment. The browser measures elapsed time for `fetch` and `XMLHttpRequest`. This includes network time. A slow request alone cannot tell you how much time the server spent processing it.
 
 Scripts, stylesheets, images and fonts are not API Requests; they are analyzed on the
 [Resources](/docs/product/performance/#static-resources) page.
 
 ## Endpoint overview and metrics
+
+Search for `method:POST route:/checkout` to isolate POST requests from checkout. Compare volume, failure count and failure rate, then compare P50 with P95. If only P95 rises, inspect slow requests. A spike in 4xx responses is a reason to check request parameters and authentication.
+
+<a class="docs-console-shot" href="/screenshots/docs-api-list-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
+  <img src="/screenshots/docs-api-list-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="POST endpoints for checkout and request outcomes" />
+</a>
 
 The **API** page aggregates requests by **normalized endpoint** (replacing high-cardinality IDs with stable templates such as `/orders/:id` via your project's URL normalization rules):
 
@@ -26,11 +32,21 @@ The **API** page aggregates requests by **normalized endpoint** (replacing high-
 
 ## Endpoint details and correlation
 
-Select any endpoint row to open its detail drawer:
+<Steps>
 
-- **Endpoint trends & dimensions:** Inspect latency and failure trends alongside route and release breakdowns.
-- **Individual request samples:** Review concrete slow or failed calls with method, status, duration, route and release.
-- **Cross-links:** Jump straight from a failed sample into its [Session timeline](/docs/product/investigation/#session-timeline-investigation) to see what the user clicked right before the call failed and whether it cascaded into an uncaught Issue.
+1. Open an endpoint. In **Trends**, locate the incident window and inspect response codes. In the abnormal responses view, percentages use all abnormal responses as the denominator.
+
+2. Use the impact breakdown and associated pages to identify affected clients and routes. Return to the list and add a release filter if needed.
+
+3. Open **Request samples** and choose failed or slow requests. Enter the beginning of a user ID to narrow the list. Select one record and compare status, error message and duration.
+
+4. Under user and session details, open the [session timeline](/docs/product/investigation/#session-timeline-investigation) to see what triggered the request and how the page responded.
+
+</Steps>
+
+<a class="docs-console-shot" href="/screenshots/docs-api-sample-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
+  <img src="/screenshots/docs-api-sample-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Failed request sample with network error, timing and custom attributes" />
+</a>
 
 ## Privacy defaults
 

@@ -34,6 +34,21 @@
 
 > **Alpha:** OpenRUM is under active development. Expect schema and API changes before `1.0.0`.
 
+## Console preview
+
+Open a screenshot at full size or explore the [Playground](https://openrum.dev/playground/?lang=en) with demo data.
+
+| Dashboard | Issue details | Performance |
+| :---: | :---: | :---: |
+| [![Traffic and device breakdown][dashboard-preview]][dashboard-full] | [![Error frequency and source code][issue-detail-preview]][issue-detail-full] | [![Core Web Vitals and route performance][performance-preview]][performance-full] |
+
+[dashboard-preview]: https://raw.githubusercontent.com/open-rum/openrum/d5c45d5017fd7a6d237a6ceca9375bca4467c80f/site/screenshots/dashboard-dark-en-960.webp
+[dashboard-full]: https://raw.githubusercontent.com/open-rum/openrum/d5c45d5017fd7a6d237a6ceca9375bca4467c80f/site/screenshots/dashboard-dark-en-2880.webp
+[issue-detail-preview]: https://raw.githubusercontent.com/open-rum/openrum/d5c45d5017fd7a6d237a6ceca9375bca4467c80f/site/screenshots/issue-detail-dark-en-960.webp
+[issue-detail-full]: https://raw.githubusercontent.com/open-rum/openrum/d5c45d5017fd7a6d237a6ceca9375bca4467c80f/site/screenshots/issue-detail-dark-en-2880.webp
+[performance-preview]: https://raw.githubusercontent.com/open-rum/openrum/d5c45d5017fd7a6d237a6ceca9375bca4467c80f/site/screenshots/performance-dark-en-960.webp
+[performance-full]: https://raw.githubusercontent.com/open-rum/openrum/d5c45d5017fd7a6d237a6ceca9375bca4467c80f/site/screenshots/performance-dark-en-2880.webp
+
 ## What you can do
 
 | Area                         | Capabilities                                                                                                             |

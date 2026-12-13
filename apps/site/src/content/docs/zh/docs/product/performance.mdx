@@ -1,12 +1,12 @@
 ---
 title: 性能监控
-description: 通过五项加权 Core Web Vitals 综合评分、Route 级下钻、版本标记与会话关联，定位真实用户的页面性能回归。
+description: 从五项性能指标的加权评分出发，按路由、版本和会话定位加载变慢、交互延迟与布局偏移。
 appliesTo: Alpha
 ---
 
 import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
 
-**性能**页面用于回答“为什么真实用户的页面访问变慢或出现视觉抖动”，支持按路由、版本、设备、浏览器和国家/地区下钻，并把慢样本直接关联回完整的用户会话。
+打开**性能**，选择用户反馈的时间范围和环境。先选一个与现象相符的指标，再打开具体路由查看慢样本。若用户反馈图片或脚本加载失败，可直接查看[静态资源](#静态资源)。
 
 ## 五项加权性能评分
 
@@ -28,15 +28,29 @@ OpenRUM 根据当前筛选条件下五项真实用户指标的 P75 计算 0–10
 
 ## Route 级下钻分析
 
+如果用户说支付页主体出现得慢，在**路由性能**中选择 LCP。将 P75 与样本量一起看。P75 为 3 秒表示约四分之三的样本在 3 秒内完成这项指标。切换到 INP 时，关注点击后的响应，单位变为毫秒。路由列表每次最多显示 20 条。还有更多结果时，点击底部的**加载更多**查看下一批。
+
+在趋势图中打开**上一周期**，浅色面积和虚线表示前一个等长时段。悬停可对照两个时段的数值和样本量。曲线断开处没有可展示的数值，不能按 0 计算。
+
+<a class="docs-console-shot" href="/screenshots/docs-performance-routes-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
+  <img src="/screenshots/docs-performance-routes-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="LCP 对比趋势和路由性能列表" />
+</a>
+
 在性能列表中点击任意 Route 即可进入该路由的详细视图：
 
-- **分位数切换与同比对比：** 切换分位数并叠加上一周期虚线趋势，快速区分真实性能回归与正常时段波动。
-- **Release 版本标记：** 趋势图上标注近期发布节点，直接判断退化是否由某次发布引入。
+- **分位数与上一周期对比：** 切换分位数并叠加上一周期虚线趋势，快速区分真实性能回归与正常时段波动。
+- **版本标记**表示该版本在查询范围内首次出现的时间。对比新旧版本的样本量和耗时，再判断是否与发布有关。
 - **耗时分布直方图：** 查看样本在“良好 / 待改进 / 较差”区间的真实分布，不被单一均值掩盖长尾。
 - **多维拆分：** 按设备、浏览器、国家/地区和版本对比，确认是全局退化还是特定人群（例如移动端 Safari 或某个地区）受影响。
 - **慢样本直达会话：** 点击慢样本可直接跳到对应[会话时间线](/zh/docs/product/investigation/#会话时间线排查)中的精确事件，查看同一时刻是否伴随慢 API 或脚本异常。
 
 ## 慢页面排查步骤
+
+例如，发布后 LCP 上升，先固定路由和环境，再逐步缩小范围。
+
+<a class="docs-console-shot" href="/screenshots/docs-performance-route-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
+  <img src="/screenshots/docs-performance-route-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="结算页的 LCP 趋势、版本标记、体验分布和影响分析" />
+</a>
 
 <Steps>
 
@@ -63,6 +77,20 @@ OpenRUM 根据当前筛选条件下五项真实用户指标的 P75 计算 0–10
 </Aside>
 
 ## 静态资源
+
+<Steps>
+
+1. 在**资源**中选脚本，按域名缩小范围。若问题是加载失败，打开**仅看失败**，对照失败次数和加载量。若页面只是变慢，按 P95 查看长尾。
+
+2. 打开资源详情。点选地区可筛选受影响页面和加载记录，顶部资源汇总仍保留完整范围。再次点击该地区即可取消。
+
+3. 选择**加载失败**、**最慢样本**或**最新样本**。从一条记录进入会话，核对同一页面是否还有其他文件加载异常。只有传输大小已知的样本才能帮助判断缓存命中情况。
+
+</Steps>
+
+<a class="docs-console-shot" href="/screenshots/docs-resource-loads-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
+  <img src="/screenshots/docs-resource-loads-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="脚本详情选定地区，展示受影响页面和加载记录" />
+</a>
 
 **资源**页面（侧边栏中位于 **API** 下方）根据 Browser SDK 的[静态资源 Event](/zh/docs/sdk/browser/#静态资源)，
 对页面加载的脚本、样式表、图片、字体和其他资源排序。`fetch` 与 XHR 请求仍在 [API 监控](/zh/docs/product/api-monitoring/)

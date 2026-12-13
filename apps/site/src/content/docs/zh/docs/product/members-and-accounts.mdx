@@ -6,9 +6,15 @@ appliesTo: Alpha
 
 import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starlight/components";
 
-访问 OpenRUM 分为两步：用户需要先拥有一个**账号**，且该账号需要被赋予某个 **Organization 角色**。尚未拥有任何角色的账号虽能登录，但看不到任何项目数据。
+在**设置 → 成员与权限**管理当前组织的访问。账号决定成员用什么方式登录，组织角色决定登录后可以查看哪些项目、执行哪些操作。若同事已经能登录却看不到项目，先检查当前组织的成员列表和加入申请。
 
 ## 新成员如何获得访问权限
+
+邀请同事加入现有团队时，可以直接使用下方的邀请链接流程，无需为此开放全站注册。发送前确认左上角选中的是业务项目所属的组织，避免把邀请发到系统组织。
+
+<a class="docs-console-shot" href="/screenshots/docs-member-invite-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
+  <img src="/screenshots/docs-member-invite-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="邀请成员时选择角色和邀请方式" />
+</a>
 
 OpenRUM 默认采用仅邀请制。新成员可以通过三种方式进入 Organization：通过**邀请链接**申请加入、使用已启用的外部登录方式登录后由管理员添加，或者在 Instance Owner 开启[开放注册](#开放注册)后自行注册并创建 Organization。实例中的第一个账号在[首次初始化](/zh/docs/getting-started/production-deployment/first-run/)阶段创建。
 
@@ -73,6 +79,8 @@ Instance Owner 可以在**系统设置 → 认证与访问 → 开放注册**中
 默认系统组织内只有内置的 **OpenRUM Console** 项目。业务项目按所属组织的成员权限访问。系统组织的创建条件见[首次初始化和升级](/zh/docs/getting-started/production-deployment/first-run/)。
 
 ## 管理现有成员
+
+先核对成员账号和所在组织，再调整角色。请成员重新打开项目列表，检查工作需要的项目和操作是否可用。成员换组时，分别检查原组织和新组织的权限。
 
 打开**设置 → 成员与权限**并在顶部选择对应 Organization。组织内所有成员都可查看成员名单；Owner 与 Admin 可执行邀请、添加、变更角色与移除操作。
 

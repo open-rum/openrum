@@ -4,13 +4,27 @@ description: Measure impact in count-only mode before dropping bots, browser ext
 appliesTo: Alpha
 ---
 
-import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+import { Steps, Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
 Inbound filters decide which telemetry should be kept out of your project's data. Configure them per project under **Project settings → Data management → Inbound filters** (`/settings/project/<id>/filters`).
 
 Everything starts **off**: projects that never touch this page retain all events, and OpenRUM upgrades never turn filters on silently.
 
 ## Three states: Off, Count only, Drop
+
+<Steps>
+
+1. In **Project settings → Data management → Inbound filters**, set **Bot traffic** to **Count only** and save. Note the activation time so you can compare traffic before and after the change.
+
+2. Inspect matches for the last 24 hours or seven days. Compare them with the schedule of synthetic checks and browser tests to identify visits you want to keep.
+
+3. Switch to **Drop** once you understand the impact. To keep these records, leave the rule in **Count only** or turn it off. Disabling a rule affects future events. It cannot recover discarded records.
+
+</Steps>
+
+<a class="docs-console-shot" href="/screenshots/docs-inbound-bots-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
+  <img src="/screenshots/docs-inbound-bots-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Bot traffic in Count only mode with match counts" />
+</a>
 
 Every built-in category and custom rule has three states:
 

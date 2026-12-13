@@ -6,7 +6,7 @@ appliesTo: Alpha
 
 import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
 
-OpenRUM keeps user behavior, network requests, performance timings, application logs and runtime errors in one store so you never have to copy session or user IDs between separate monitoring tools.
+Use **Issues** to prioritize failures by impact. Open [Sessions](#session-timeline-investigation) to reconstruct what happened before and after a specific failure.
 
 ## Recommended investigation path
 
@@ -14,7 +14,7 @@ OpenRUM keeps user behavior, network requests, performance timings, application 
 
 1. **Detect a change**
 
-   Start from an [Alert](/docs/product/alerts/), a drop on [Dashboards](/docs/product/dashboards/), a conversion dip in [Analytics](/docs/product/analytics/) or a spike on the **Errors** list.
+   Start from an [Alert](/docs/product/alerts/), a drop on [Dashboards](/docs/product/dashboards/), a conversion dip in [Analytics](/docs/product/analytics/) or a spike on the **Issues** list.
 
 2. **Open affected Sessions**
 
@@ -22,7 +22,7 @@ OpenRUM keeps user behavior, network requests, performance timings, application 
 
 3. **Inspect the grouped Issue**
 
-   Click any error event in the timeline—or pick a row on the **Errors** page—to open its **Issue**. Check its fingerprint, affected users and sessions, occurrence trend, release history and tag breakdown.
+   Click any error event in the timeline—or pick a row on the **Issues** page—to open its **Issue**. Check its fingerprint, affected users and sessions, occurrence trend, release history and tag breakdown.
 
 4. **Confirm root cause with code and network context**
 
@@ -36,7 +36,13 @@ OpenRUM keeps user behavior, network requests, performance timings, application 
 
 ## Triaging Issues
 
-The **Errors** list is built for daily triage. By default the search bar starts with `is:unresolved`, which includes both brand-new/active Issues and **Regressed** ones (previously resolved Issues that came back). Remove `is:unresolved` to view every Issue regardless of state.
+After a checkout release, select production and the time since deployment. Search for `is:unresolved route:/checkout` and sort by affected users. Add `error.source:custom` to isolate errors explicitly reported by application code. Repeated failures from one person can produce many events while affecting just one user.
+
+<a class="docs-console-shot" href="/screenshots/docs-issues-list-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
+  <img src="/screenshots/docs-issues-list-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Issues sorted by affected users, including a custom error badge" />
+</a>
+
+The **Issues** list is built for daily triage. By default the search bar starts with `is:unresolved`, which includes both brand-new/active Issues and **Regressed** ones (previously resolved Issues that came back). Remove `is:unresolved` to view every Issue regardless of state.
 
 ### Status and assignee filters
 
@@ -56,11 +62,19 @@ Combine triage terms with any Issue field—such as `is:unresolved is:new releas
 
 ### Row actions and bulk updates
 
+Resolve an issue after a fix. A new occurrence can mark it as regressed. Ignoring an issue keeps collection and monitoring totals intact. Error count and error rate rules exclude ignored issues during evaluation. Other issues can still trigger the same rule. Replace `is:unresolved` with `is:ignored` to review ignored issues.
+
 - **Single-row assignment:** Change an Issue's owner directly from the **Assignee** column without leaving the list.
 - **Bulk actions:** Select multiple rows with the checkboxes to resolve, ignore, reopen or reassign them in one operation.
 - **Permissions:** Owners, Admins and Members can triage and update Issues; Viewers have read-only access. See [Roles and permissions](/docs/product/roles-permissions/).
 
 ### Inside an Issue detail page
+
+Choose a sample from the affected release and find the first application frame in the stack. Compare tags and breadcrumbs with another sample. If the same action precedes both failures, try reproducing it first. Handled and unhandled describe the exception at capture time, independently of issue resolution.
+
+<a class="docs-console-shot" href="/screenshots/docs-issue-sample-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
+  <img src="/screenshots/docs-issue-sample-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Error sample with the source location and tags" />
+</a>
 
 Each Issue groups occurrences sharing the same fingerprint and shows:
 
@@ -74,9 +88,23 @@ Each Issue groups occurrences sharing the same fingerprint and shows:
 
 ## Session timeline investigation
 
+<Steps>
+
+1. In **Sessions**, combine **With errors** and **API failures** to find visits with both signals. **Slow request** finds sessions with a request lasting at least one second. **Poor experience** finds sessions with a poorly rated performance metric.
+
+2. Compare entry and exit routes, client and duration. If you know the user ID, enter `user.id:"customer-123"` and sort by last activity. Repeat visits appear separately.
+
+3. Open a session, select an error and look back at clicks, resource loads and requests. Session API failures include 4xx responses, which the API page lists separately. Restore all event types to see the surrounding activity.
+
+</Steps>
+
+<a class="docs-console-shot" href="/screenshots/docs-sessions-list-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
+  <img src="/screenshots/docs-sessions-list-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Sessions filtered by errors and API failures" />
+</a>
+
 When a stack trace alone does not explain *why* a user hit a failure, open the Session linked from an error event, API sample, slow performance sample or funnel drop-off.
 
-A Session detail view displays up to a 24-hour window in chronological order across seven selectable signal types:
+A Session detail view displays up to a 24-hour window in chronological order across eight selectable signal types:
 
 | Signal type | What it shows |
 | --- | --- |
@@ -85,10 +113,15 @@ A Session detail view displays up to a 24-hour window in chronological order acr
 | **Custom** | Product milestones sent with `captureEvent()` |
 | **Error** | Unhandled exceptions and captured errors, linked directly to their Issue |
 | **API** | Browser `fetch` / XHR timing, status and failure markers |
+| **Resource** | Static file load outcomes and duration |
 | **Log** | Structured application logs emitted via `logger.*` or `captureConsole` |
 | **Performance** | Core Web Vitals recorded during the visit |
 
 Use the type toggles at the top of the timeline to hide noisy signals, or jump directly to a specific event via its deep link (`?event=<id>`).
+
+<a class="docs-console-shot" href="/screenshots/docs-session-timeline-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
+  <img src="/screenshots/docs-session-timeline-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Timeline grouped by page with a failed request selected" />
+</a>
 
 ### Useful session searches
 

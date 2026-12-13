@@ -4,13 +4,25 @@ description: Configure environments, DSNs, Source Map upload tokens, allowed Ori
 appliesTo: Alpha
 ---
 
-import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+import { Steps, Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-Project settings control how a monitored web application reports, shapes and retains telemetry. Owners and Admins can modify project settings; Members and Viewers have read-only access (except deleting a project, which is restricted to Organization Owners).
+Open **Project settings** and confirm the project and its organization. Organization Owners and Admins can change collection settings. Members and Viewers can inspect settings. Only organization Owners can delete a regular project.
 
 ## Where each setting lives
 
-Console routes make the scope explicit:
+<Steps>
+
+1. When moving an application to a new domain, add the new site to **Allowed origins** in general settings. Include scheme, host and any non-default port, for example `https://shop.example.com`. Omit page paths.
+
+2. Load the application on its new domain. Check the project DSN and environment used by the SDK. In **Integrations**, check the last event time, then find the test visit in **Sessions**.
+
+3. Before changing sample rates, review the historical usage preview in **Data management → Sampling**. Change one event category and compare accepted volume and available samples over equal time spans.
+
+</Steps>
+
+<a class="docs-console-shot" href="/screenshots/docs-project-sampling-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
+  <img src="/screenshots/docs-project-sampling-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Project sample rates and estimated daily usage" />
+</a>
 
 | Area | Route | What you configure |
 | --- | --- | --- |

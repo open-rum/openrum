@@ -12,6 +12,12 @@ import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
 ## 操作符与语法规则
 
+例如，在**错误**输入 `is:unresolved error.source:custom` 查找未解决的主动上报错误。在**会话**输入 `errors:>0 AND slowest_api:>=1s`，定位既有错误又有慢请求的访问。若结果为空，逐个移除条件，确认时间范围和环境后再缩小范围。
+
+<a class="docs-console-shot" href="/screenshots/docs-search-composer-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
+  <img src="/screenshots/docs-search-composer-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="会话搜索框的字段候选和已选条件" />
+</a>
+
 | 写法 | 含义 | 适用类型 |
 | --- | --- | --- |
 | `route:/checkout` | 等于 | 所有字段 |
@@ -53,7 +59,7 @@ level:error logger:payment order.id:order-123
 
 | 字段 | 不带字段的词 |
 | --- | --- |
-| `title`、`error.type`、`fingerprint`、`release`、`route`、`browser`、`device`、`country`、`user.id`、`anonymous_user_id`、`attributes.<名称>` | 在 Issue 标题中查找 |
+| `title`、`error.source`、`error.type`、`fingerprint`、`release`、`route`、`browser`、`device`、`country`、`user.id`、`anonymous_user_id`、`attributes.<名称>` | 在 Issue 标题中查找 |
 
 状态和负责人筛选写作 `字段:值`（不支持前置 `!` 取反）：
 
@@ -80,7 +86,7 @@ is:unresolved assigned:none route:/checkout
 
 | 字段 | 不带字段的词 |
 | --- | --- |
-| 会话中事件：`route`（同时匹配 URL）、`release`、`browser`、`os`、`device`、`country`、`user.id`、`anonymous_user_id`、`session_id`、`event`（自定义事件名）、`error`（错误消息）、`attributes.<名称>`<br />会话自身指标：`events`、`errors`、`page_views`、`api_failures`、`duration` | 在会话 ID、用户 ID、Route、URL、自定义事件名和错误消息中查找 |
+| 会话中事件：`route`（同时匹配 URL）、`release`、`browser`、`os`、`device`、`country`、`user.id`、`anonymous_user_id`、`session_id`、`event`（自定义事件名）、`error`（错误消息）、`attributes.<名称>`<br />会话自身指标：`events`、`errors`、`page_views`、`api_failures`、`slowest_api`、`poor_vitals`、`duration` | 在会话 ID、用户 ID、Route、URL、自定义事件名和错误消息中查找 |
 
 ```text
 duration:>2m errors:>0
@@ -120,7 +126,7 @@ api_failures:>0 !browser:Chrome
   />
   <LinkCard
     title="日志"
-    description="查看日志专属字段、身份定位与 JSONL 导出说明。"
+    description="按用户、会话或 Trace 找到日志，并复制原始记录。"
     href="/zh/docs/product/logs/"
   />
 </CardGrid>

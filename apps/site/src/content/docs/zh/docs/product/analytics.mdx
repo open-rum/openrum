@@ -4,11 +4,29 @@ description: 行为事件模型、每次分析查询依赖的维度与指标，�
 appliesTo: Alpha
 ---
 
-import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+import { Steps, Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-行为分析回答的是「用户在这个项目和环境里做了什么」。因为与错误监控共用同一份事件数据，完成转化的那个会话和报错的那个会话就是同一批记录——你可以随时在两者间互相跳转。
+在**分析 → 总览**看访问和互动的变化，在**事件**里核对具体操作的次数、用户和样本。若要判断一组操作能否按顺序完成，打开[漏斗](/zh/docs/product/analytics/explorations/#漏斗)。
 
 ## 行为分析包含哪些事件类型
+
+<Steps>
+
+1. 在**事件**选择时间范围和环境，从事件选择器挑选全部自定义事件或具体名称。以 `purchase` 为例，比较触发次数和触发用户数，判断订单减少是否伴随购买人数减少。
+
+2. 按设备、浏览器或国家/地区查看分布。若移动端变化明显，加上 `device:mobile` 查看相同人群的趋势。
+
+3. 点开事件，在**概览**核对属性分布。在**样本**中选择一条记录，检查事件时间、页面和属性值。原始样本过期后，历史汇总仍可能有数据。
+
+</Steps>
+
+<a class="docs-console-shot" href="/screenshots/docs-events-list-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
+  <img src="/screenshots/docs-events-list-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="按设备分群查看 purchase 事件趋势" />
+</a>
+
+<a class="docs-console-shot" href="/screenshots/docs-event-sample-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
+  <img src="/screenshots/docs-event-sample-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="begin_checkout 样本的事件属性与会话时间线" />
+</a>
 
 行为分析读取四种**事件类型**，由服务端存储时自动归类，无需 SDK 额外声明：
 
@@ -20,7 +38,7 @@ import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 | `custom` | 通过 `captureEvent()` 上报的其他所有自定义事件 | 你定义的事件名 |
 
 <Aside type="caution" title="错误、Web Vitals 和 API 请求不属于行为事件">
-  行为聚合只由 `page_view` 和 `custom` 事件构建。错误、Web Vitals 和 API 请求虽然存在同一张事件表里以便跨页关联，但不计入行为指标、漏斗、路径和留存。这三类请分别在[性能监控](/zh/docs/product/performance/)、[API 监控](/zh/docs/product/api-monitoring/)和[错误、会话与问题排查](/zh/docs/product/investigation/)中分析。
+  行为聚合只由 `page_view` 和 `custom` 事件构建。错误、Web Vitals 和 API 请求虽然存在同一张事件表里以便跨页关联，但不计入行为指标、漏斗、路径和留存。这三类请分别在[错误、会话与问题排查](/zh/docs/product/investigation/)、[性能监控](/zh/docs/product/performance/)和[API 监控](/zh/docs/product/api-monitoring/)中分析。
 </Aside>
 
 带 `synthetic` 标记的事件（例如测试事件或开发构造数据）会在所有行为查询中被自动排除，不会污染真实用户统计。

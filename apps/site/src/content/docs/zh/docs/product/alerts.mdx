@@ -6,7 +6,7 @@ appliesTo: Alpha
 
 import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
 
-一条告警规则监控单个项目的一项指标。OpenRUM 的告警调度器每分钟从 ClickHouse 检查刚结束的固定时间窗口；指标超过阈值时，系统会记录本次触发、向绑定的通知渠道派发消息，并附上直达控制台的诊断链接。
+在项目的**告警**页，把一项指标、阈值和统计窗口组合成一条规则。例如，生产环境的 API 失败率超过阈值时通知值班群。调度器每分钟检查已结束的固定窗口。规则列表显示最近一次评估，通知记录显示触发后各渠道的处理结果。
 
 ## 创建告警规则
 
@@ -14,7 +14,7 @@ import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components"
 
 1. **进入告警页并新建规则**
 
-   在项目导航里打开**告警**（`/projects/<id>/alerts`），点击**新建规则**，或从内置模板起步。模板只负责预填编辑器，点击**创建规则**之前不会保存任何内容。
+   在 **告警**（`/projects/<id>/alerts`）选择**新建规则**，也可以从**告警模板**选择一个模板预填草稿。要为多条规则统一选择环境和通知渠道，在模板库使用**批量套用**，确认所选规则后再创建。
 
 2. **配置监控指标、阈值与窗口**
 
@@ -34,7 +34,13 @@ import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components"
 
 </Steps>
 
+<a class="docs-console-shot" href="/screenshots/docs-alert-rule-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
+  <img src="/screenshots/docs-alert-rule-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="新建规则的阈值、窗口、通知渠道和摘要" />
+</a>
+
 ### 指标口径与权限
+
+**忽略错误的影响**取决于规则。错误数和错误率规则评估时会排除已忽略问题的错误次数。采集和常规监控仍然保留这些事件，错误率的页面浏览量分母也保持不变。因此同一时段的告警值可能低于仪表盘显示的值。
 
 - **错误率**按 `错误数 ÷ 页面浏览量` 计算，当单次访问抛出多个错误时可能超过 100%。
 - **API 失败**统计网络层失败和 `5xx` 响应，`4xx` 不计为失败。
@@ -46,13 +52,19 @@ import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components"
 
 ## 通知记录
 
+如果没有收到通知，先打开规则详情，核对最近完成的窗口、环境和实际值，再查看该规则的记录。没有达到阈值时不会产生通知。已经触发时，检查冷却状态、渠道选择和送达结果。
+
+<a class="docs-console-shot" href="/screenshots/docs-alert-history-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
+  <img src="/screenshots/docs-alert-history-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="规则详情及对应窗口的通知状态" />
+</a>
+
 **通知记录**页签展示每次触发时的实际值、阈值、各渠道送达结果，以及一个**进入诊断**按钮（直接打开对应时间窗口和环境的错误、API、性能或资源页面；静态资源告警会带上规则的资源类型和域名筛选）：
 
 | 状态 | 含义 |
 | --- | --- |
 | **已送达** | 所有绑定渠道均成功接收通知 |
 | **部分失败** | 至少一个渠道发送失败，悬停在渠道标签上可查看具体错误码 |
-| **发送失败** | 没有任何渠道接收成功，OpenRUM 对每个渠道最多重试 **3 次** |
+| **发送失败** | 所有渠道均未接收成功。同一触发窗口最多尝试发送 **3 次**（含首次） |
 | **未配置渠道** | 规则触发时未选择任何通知渠道 |
 | **冷却中** | 触发落入上次成功发送的冷却窗口内，已抑制重复通知 |
 

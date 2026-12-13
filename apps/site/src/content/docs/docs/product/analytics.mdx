@@ -4,11 +4,29 @@ description: The behavior event model, dimensions, metrics and query budgets pow
 appliesTo: Alpha
 ---
 
-import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+import { Steps, Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-Behavior analytics answers *"what did users do in this project and environment?"* Because it shares the exact same event store as error monitoring, the session that converted and the session that threw an error are the same rows—you can pivot directly between them.
+Open **Analytics → Overview** to check how visits and interactions change. Use **Events** for counts, users and individual examples. To see how often a sequence completes, open [Funnels](/docs/product/analytics/explorations/#funnels).
 
 ## Event kinds included in analytics
+
+<Steps>
+
+1. Open **Events**, choose the time range and environment, then select all custom events or one name. For `purchase`, compare event count and users to see whether fewer orders also means fewer buyers.
+
+2. Break down the distribution by device, browser or country. If the change is concentrated on mobile, add `device:mobile` and inspect the trend for that group.
+
+3. Open the event and inspect property values in **Overview**. In **Samples**, select a record and check its timestamp, page and attributes. Summaries can remain available after individual samples expire.
+
+</Steps>
+
+<a class="docs-console-shot" href="/screenshots/docs-events-list-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
+  <img src="/screenshots/docs-events-list-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Purchase event trends with Device selected as the segment" />
+</a>
+
+<a class="docs-console-shot" href="/screenshots/docs-event-sample-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
+  <img src="/screenshots/docs-event-sample-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Event properties and session timeline for a begin_checkout sample" />
+</a>
 
 Analytics classifies stored events into four behavior **event kinds** derived at storage time rather than declared separately by the SDK:
 
@@ -20,7 +38,7 @@ Analytics classifies stored events into four behavior **event kinds** derived at
 | `custom` | All other custom events sent via `captureEvent()` | Your custom event name |
 
 <Aside type="caution" title="Errors, Web Vitals and API requests are not behavior events">
-  Behavior aggregates are built strictly from `page_view` and `custom` events. Errors, Web Vitals and API requests live in the same table for cross-linking, but are excluded from behavior metrics, funnels, paths and retention. Inspect them under [Performance](/docs/product/performance/), [API monitoring](/docs/product/api-monitoring/) and [Errors & investigation](/docs/product/investigation/).
+  Behavior aggregates are built strictly from `page_view` and `custom` events. Errors, Web Vitals and API requests live in the same table for cross-linking, but are excluded from behavior metrics, funnels, paths and retention. Inspect them under [Errors & investigation](/docs/product/investigation/), [Performance](/docs/product/performance/) and [API monitoring](/docs/product/api-monitoring/).
 </Aside>
 
 Events carrying the `synthetic` flag (such as test or synthetic dev data) are excluded automatically from every behavior query so they never skew real user traffic.

@@ -6,9 +6,15 @@ appliesTo: Alpha
 
 import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-OpenRUM enforces authorization on the server for every API request—hiding a button in the Console is never the only safeguard. Roles attach to an **Organization** and apply to every Project inside it; **Instance** roles are completely separate. See [Organizations, Projects and roles](/docs/product/organizations-and-projects/) for how the two scopes relate.
+First determine whether the task affects an organization or the whole instance. Assign organization roles for project access and instance roles for installation-wide operations. See [Organizations and projects](/docs/product/organizations-and-projects/) for how the two scopes relate.
 
 ## Organization roles
+
+In **Settings → Members and permissions**, choose Viewer for someone who reads dashboards and investigates data. Choose Member for issue triage, release management or alert rules. Choose Admin for creating projects or managing notification channels. Reserve Owner for people responsible for the organization. Each role applies to every project in that organization.
+
+<a class="docs-console-shot" href="/screenshots/docs-organization-roles-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
+  <img src="/screenshots/docs-organization-roles-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Organization role selector and permissions in the member list" />
+</a>
 
 | Role | Summary |
 | --- | --- |

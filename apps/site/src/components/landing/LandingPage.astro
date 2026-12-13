@@ -31,10 +31,13 @@ const releaseLabel = currentReleaseLabel(release);
 const releasesUrl = `${repository}/releases`;
 // Console screenshots ship as width variants so phones download a fraction of the desktop image.
 const screenshotWidths = [640, 960, 1280, 1920, 2880];
-const screenshot = (name: string) => ({
-  src: `/screenshots/${name}-dark-1920.webp`,
-  srcset: screenshotWidths.map((w) => `/screenshots/${name}-dark-${w}.webp ${w}w`).join(", "),
-});
+const screenshot = (name: string) => {
+  const stem = `/screenshots/${name}-dark${zh ? "" : "-en"}`;
+  return {
+    src: `${stem}-1920.webp`,
+    srcset: screenshotWidths.map((width) => `${stem}-${width}.webp ${width}w`).join(", "),
+  };
+};
 const commit = import.meta.env.PUBLIC_COMMIT_SHA || "local";
 const docs = docsBase(zh ? "zh" : "en");
 const home = zh ? "/zh/" : "/";
@@ -51,9 +54,9 @@ const starLabel = stars !== undefined && stars >= MIN_STARS_SHOWN ? formatStars(
 
 const copy = zh
   ? {
-      title: "OpenRUM · 高性能、开源、可自托管的前端监控平台",
+      title: "OpenRUM · AI 驱动的开源前端监控平台 | 支持 MCP 与自托管",
       description:
-        "开源、可自托管的前端监控（RUM）平台——高吞吐、轻量，内置 MCP、面向 AI 工作流。在统一控制台跟踪错误、Web Vitals、API 请求、日志与用户会话。",
+        "OpenRUM 是开源、可自托管的前端真实用户监控（RUM）平台，内置 MCP Server，支持 AI 辅助排查错误与性能问题。提供 JavaScript 错误监控、Web Vitals、API 监控、日志分析与用户会话追踪。",
       nav: {
         docs: "文档",
         playground: "在线体验",
@@ -63,12 +66,13 @@ const copy = zh
       },
       announce: "现已可用",
       heroTitle: ["看清每一次", "真实访问"],
-      heroLead: "高性能、开源、可自托管的前端监控平台。",
+      heroLead: ["开源、可自托管的前端监控。", "通过 MCP，让 AI 帮你排查错误与性能瓶颈。"],
       heroCarousel: {
         ariaLabel: "OpenRUM 控制台产品截图展示",
         slides: [
           {
             id: "dashboard",
+            label: "仪表盘",
             ...screenshot("dashboard"),
             width: 1920,
             height: 1080,
@@ -76,6 +80,7 @@ const copy = zh
           },
           {
             id: "issue-detail",
+            label: "错误详情",
             ...screenshot("issue-detail"),
             width: 1920,
             height: 1080,
@@ -83,10 +88,19 @@ const copy = zh
           },
           {
             id: "performance",
+            label: "性能",
             ...screenshot("performance"),
             width: 1920,
             height: 1080,
-            alt: "OpenRUM 控制台的真实用户性能页：按权重合成的性能评分、LCP/INP/CLS 趋势、五项 Core Web Vitals P75 指标卡与按路由排序的性能表。",
+            alt: "性能评分、LCP 与上一周期的趋势对比、五项性能指标和路由性能排名。",
+          },
+          {
+            id: "session-detail",
+            label: "会话详情",
+            ...screenshot("session-detail"),
+            width: 1920,
+            height: 1080,
+            alt: "会话详情中按页面分组的操作时间线，以及支付请求超时的状态码和耗时。",
           },
         ],
       },
@@ -138,9 +152,9 @@ const copy = zh
       },
     }
   : {
-      title: "OpenRUM · High-performance, open-source, self-hosted frontend monitoring",
+      title: "OpenRUM – AI-Powered Open-Source Frontend Monitoring with MCP",
       description:
-        "Open-source, self-hosted frontend monitoring (RUM) platform — high-throughput, lightweight, and AI-ready with built-in MCP. Track errors, Web Vitals, API requests, logs, and user sessions from one Console.",
+        "Open-source, self-hosted real user monitoring (RUM) with a built-in MCP server. Use AI to investigate JavaScript errors, Web Vitals, API requests, logs, and sessions.",
       nav: {
         docs: "Docs",
         playground: "Playground",
@@ -150,12 +164,16 @@ const copy = zh
       },
       announce: "is now available",
       heroTitle: ["See every ", "real visit."],
-      heroLead: "High-performance, open-source, self-hosted frontend monitoring.",
+      heroLead: [
+        "Open-source, self-hosted frontend monitoring.",
+        "Use AI via MCP to investigate errors and slowdowns.",
+      ],
       heroCarousel: {
         ariaLabel: "OpenRUM Console product screenshots",
         slides: [
           {
             id: "dashboard",
+            label: "Dashboard",
             ...screenshot("dashboard"),
             width: 1920,
             height: 1080,
@@ -163,6 +181,7 @@ const copy = zh
           },
           {
             id: "issue-detail",
+            label: "Issues",
             ...screenshot("issue-detail"),
             width: 1920,
             height: 1080,
@@ -170,10 +189,19 @@ const copy = zh
           },
           {
             id: "performance",
+            label: "Performance",
             ...screenshot("performance"),
             width: 1920,
             height: 1080,
-            alt: "OpenRUM Console real-user performance view: weighted performance score, LCP, INP and CLS trends, P75 cards for five Core Web Vitals, and a per-route performance table.",
+            alt: "Performance score, LCP compared with the previous period, five P75 metrics and route rankings.",
+          },
+          {
+            id: "session-detail",
+            label: "Sessions",
+            ...screenshot("session-detail"),
+            width: 1920,
+            height: 1080,
+            alt: "Session timeline grouped by page with a timed-out payment request and its duration and status code.",
           },
         ],
       },
@@ -362,7 +390,9 @@ const footerLegal: [string, string][] = [
           <h1 id="lp-hero-title" class="lp-rise lp-rise-1">
             {copy.heroTitle[0]}<span class="lp-hero-em">{copy.heroTitle[1]}</span>
           </h1>
-          <p class="lp-lead lp-rise lp-rise-2">{copy.heroLead}</p>
+          <p class="lp-lead lp-rise lp-rise-2">
+            {copy.heroLead[0]}<br />{copy.heroLead[1]}
+          </p>
           <div class="lp-actions lp-rise lp-rise-3">
             <HeroGlassCta
               href={quickstart}
@@ -450,12 +480,19 @@ const footerLegal: [string, string][] = [
               </div>
             </div>
             <div class="lp-hero-bottom-fade" aria-hidden="true"></div>
-            <div class="lp-hero-ring" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="22" height="22">
-                <circle class="lp-hero-ring-track" cx="12" cy="12" r="9"></circle>
-                <circle class="lp-hero-ring-fill" data-hero-ring cx="12" cy="12" r="9"></circle>
-              </svg>
-            </div>
+          </div>
+          <div class="lp-shot-controls" data-hero-controls hidden>
+            {
+              copy.heroCarousel.slides.map((slide, index) => (
+                <button
+                  type="button"
+                  class="lp-shot-select"
+                  data-hero-select
+                  aria-label={slide.label}
+                  aria-pressed={index === 0 ? "true" : "false"}
+                />
+              ))
+            }
           </div>
         </div>
       </section>
@@ -564,14 +601,6 @@ const footerLegal: [string, string][] = [
           </p>
           <nav class="lp-footer-legal" aria-label={copy.footer.legalAria}>
             {footerLegal.map(([label, href]) => <a href={href}>{label}</a>)}
-            <a class="lp-footer-badge" href="https://www.netlify.com">
-              <img
-                src="/badges/netlify-dark.svg"
-                alt="Built with Netlify"
-                width="118"
-                height="28"
-              />
-            </a>
           </nav>
         </div>
       </div>
@@ -596,62 +625,77 @@ const footerLegal: [string, string][] = [
       const root = document.querySelector("[data-hero-carousel]");
       if (!root) return;
       const slides = Array.from(root.querySelectorAll("[data-hero-slide]"));
-      const ring = root.querySelector("[data-hero-ring]");
-      if (slides.length < 2) return;
+      const buttons = Array.from(root.querySelectorAll("[data-hero-select]"));
+      const controls = root.querySelector("[data-hero-controls]");
+      if (!controls || slides.length < 2) return;
       const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-      const images = slides.map((slide) => Array.from(slide.querySelectorAll("img")));
-
       let current = 0;
+      let paused = false;
+      let visible = false;
       let timer;
+      let request = 0;
 
-      const restartRing = () => {
-        if (!ring) return;
-        ring.classList.remove("is-running");
-        void ring.getBoundingClientRect();
-        ring.classList.add("is-running");
-      };
+      function schedule() {
+        clearTimeout(timer);
+        if (paused || !visible || document.hidden || reducedMotion.matches) return;
+        timer = setTimeout(() => show((current + 1) % slides.length, true), 5000);
+      }
 
-      const show = (nextIndex) => {
-        current = nextIndex;
-        for (let i = 0; i < slides.length; i++) {
-          const active = i === current;
-          slides[i].classList.toggle("is-active", active);
-          slides[i].setAttribute("aria-hidden", active ? "false" : "true");
+      async function show(index, automatic = false) {
+        const id = ++request;
+        clearTimeout(timer);
+        const next = slides[index];
+        try {
+          await Promise.all(Array.from(next.querySelectorAll("img"), (img) => img.decode()));
+        } catch {
+          if (id === request) schedule();
+          return;
         }
-      };
-
-      const stop = () => {
-        if (timer !== undefined) {
-          window.clearTimeout(timer);
-          timer = undefined;
+        if (id !== request) return;
+        if (automatic && (paused || !visible || document.hidden || reducedMotion.matches)) return;
+        if (index !== current) {
+          const previous = slides[current];
+          for (const slide of slides) {
+            slide.getAnimations().forEach((animation) => animation.cancel());
+          }
+          previous.classList.remove("is-active");
+          previous.setAttribute("aria-hidden", "true");
+          buttons[current].setAttribute("aria-pressed", "false");
+          current = index;
+          next.classList.add("is-active");
+          next.setAttribute("aria-hidden", "false");
+          buttons[index].setAttribute("aria-pressed", "true");
+          if (!reducedMotion.matches) {
+            const timing = { duration: 360, easing: "ease-in-out" };
+            // Keep the previous screenshot underneath until the incoming one is opaque.
+            previous.animate([{ opacity: 1 }, { opacity: 1 }], timing);
+            next.animate([{ opacity: 0 }, { opacity: 1 }], timing);
+          }
         }
-        if (ring) ring.classList.remove("is-running");
-      };
+        schedule();
+      }
 
-      const start = () => {
-        stop();
-        if (document.hidden || reducedMotion.matches) return;
-        restartRing();
-        timer = window.setTimeout(async () => {
-          const run = timer;
-          const next = (current + 1) % slides.length;
-          const ready = await Promise.all(images[next].map((image) => image.decode())).then(
-            () => true,
-            () => false,
+      buttons.forEach((button, index) =>
+        button.addEventListener("click", () => {
+          paused = true;
+          schedule();
+          show(index);
+        }),
+      );
+      document.addEventListener("visibilitychange", schedule);
+      reducedMotion.addEventListener("change", () => {
+        if (reducedMotion.matches) {
+          slides.forEach((slide) =>
+            slide.getAnimations().forEach((animation) => animation.cancel()),
           );
-          if (timer !== run) return;
-          if (ready) show(next);
-          start();
-        }, 5000);
-      };
-
-      document.addEventListener("visibilitychange", () => {
-        if (document.hidden) stop();
-        else start();
+        }
+        schedule();
       });
-
-      reducedMotion.addEventListener("change", start);
-      start();
+      new IntersectionObserver(([entry]) => {
+        visible = entry.isIntersecting;
+        schedule();
+      }).observe(root);
+      controls.hidden = false;
     })();
   </script>
 </PublicLayout>

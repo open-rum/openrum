@@ -6,9 +6,15 @@ appliesTo: Alpha
 
 import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starlight/components";
 
-Access to OpenRUM takes two steps: a person needs an **account**, and that account needs an **Organization role**. An account with no role can sign in but sees no data.
+Open **Settings → Members and permissions** for the organization that owns the project. An account lets a teammate sign in. Organization membership and role determine which projects and actions they can access. If a signed-in colleague cannot find a project, check the member list and pending requests first.
 
 ## How a new person gets access
+
+To add a teammate to an existing team, use the invitation process below. You can keep public registration disabled. Before creating the link, verify that the organization selected at the top left owns the business project.
+
+<a class="docs-console-shot" href="/screenshots/docs-member-invite-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
+  <img src="/screenshots/docs-member-invite-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Role and delivery options for a member invitation" />
+</a>
 
 By default, OpenRUM is invite-only. New users enter an Organization in one of three ways: through an **invitation link**, by signing in with an enabled external provider and being added by an administrator, or—if an Instance Owner enables [open registration](#open-registration)—by signing up and creating their own Organization. The very first account is created during [first-run setup](/docs/getting-started/production-deployment/first-run/).
 
@@ -73,6 +79,8 @@ Organization administrators decide their own **Join requests** and assign the Or
 The default system Organization holds only the built-in **OpenRUM Console** Project. Access to business Projects follows their Organizations' membership. See [first-run setup and upgrade behavior](/docs/getting-started/production-deployment/first-run/) for when the system Organization is created.
 
 ## Managing members
+
+Confirm the account and organization before changing a role. Ask the member to reopen the project list and check the projects and actions needed for their work. For a team transfer, review membership in both organizations.
 
 Open **Settings → Members and permissions** and select the Organization at the top. Everyone in the Organization can view the roster; Owners and Admins can invite, add, change roles and remove members.
 
