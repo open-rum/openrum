@@ -97,6 +97,10 @@ function filterStats(week: boolean): FilterStats {
 
 const projects = [storefront];
 
+export function listDemoProjects() {
+  return projects;
+}
+
 export function createDemoProject(input: Parameters<typeof createProject>[1]) {
   const index = 1000 + projects.length;
   const created: Project = {
@@ -186,7 +190,7 @@ export function settings(path: string, q: URLSearchParams, projectId?: string): 
     case "organizations":
       return { organizations: [organization] };
     case "projects":
-      return { projects };
+      return { projects: listDemoProjects() };
     case "members":
       return { members };
     case "join-requests":

@@ -2,6 +2,7 @@ import { tr } from "@/i18n/events";
 import { formatLocale } from "@/i18n";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
   TableBody,
@@ -31,6 +32,7 @@ const visibleProperties = 6;
  */
 export function EventDetailOverview({
   data,
+  chartReady,
   dimension,
   measurement,
   chosen,
@@ -39,6 +41,7 @@ export function EventDetailOverview({
   onToggleValue,
 }: {
   data: BehaviorAnalyticsResponse;
+  chartReady: boolean;
   dimension: BehaviorDimension;
   measurement?: string;
   /** Property values the drawer is narrowed to, as "name\u0000value". */
@@ -85,8 +88,12 @@ export function EventDetailOverview({
             <p>{tr("该事件的次数与唯一用户")}</p>
           </div>
         </div>
-        <div className="event-detail-chart">
-          <PlotChart data={behaviorTrendPlot(data)} view="area" title={tr("趋势")} showInterval />
+        <div className="event-detail-chart" aria-busy={!chartReady}>
+          {chartReady ? (
+            <PlotChart data={behaviorTrendPlot(data)} view="area" title={tr("趋势")} showInterval />
+          ) : (
+            <Skeleton className="h-full w-full" />
+          )}
         </div>
       </section>
 

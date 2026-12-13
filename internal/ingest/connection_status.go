@@ -64,6 +64,7 @@ type ConnectionStatusReader interface {
 type connectionStatusRedis interface {
 	redis.Scripter
 	HGetAll(context.Context, string) *redis.MapStringStringCmd
+	Pipelined(context.Context, func(redis.Pipeliner) error) ([]redis.Cmder, error)
 }
 
 type RedisConnectionStatus struct {
@@ -138,6 +139,33 @@ func (status *RedisConnectionStatus) GetConnectionStatus(ctx context.Context, pr
 	if reason := RejectReason(fields["last_reject_reason"]); reason != "" {
 		if _, ok := validRejectReasons[reason]; ok {
 			result.LastRejectReason = &reason
+		}
+	}
+	return result, nil
+}
+
+// LastReceivedForProjects reads only accepted-envelope timestamps in one
+// Redis round trip. Expired or missing status is simply absent.
+func (status *RedisConnectionStatus) LastReceivedForProjects(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]*time.Time, error) {
+	result := make(map[uuid.UUID]*time.Time)
+	if len(ids) == 0 {
+		return result, nil
+	}
+	operationCtx, cancel := boundedStatusContext(ctx)
+	defer cancel()
+	commands := make([]*redis.SliceCmd, 0, len(ids))
+	if _, err := status.client.Pipelined(operationCtx, func(pipe redis.Pipeliner) error {
+		for _, id := range ids {
+			commands = append(commands, pipe.HMGet(operationCtx, connectionStatusKey(id), "last_event_received_at"))
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	for i, command := range commands {
+		raw, _ := command.Val()[0].(string)
+		if received := parseStatusTime(raw); received != nil {
+			result[ids[i]] = received
 		}
 	}
 	return result, nil

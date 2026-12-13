@@ -101,6 +101,7 @@ for (const page of pages) {
     failures.push(`${display(page)}: orphan page has no inbound link`);
 }
 
+checkHomeLinks();
 await checkDiscoveryFiles();
 
 if (failures.length) {
@@ -108,8 +109,29 @@ if (failures.length) {
   process.exit(1);
 }
 console.log(
-  `Checked ${pages.length} HTML pages and ${indexablePages.size} indexable URLs. Links, canonicals, build markers, and discovery files pass.`,
+  `Checked ${pages.length} HTML pages and ${indexablePages.size} indexable URLs. Links, homepage entry points, canonicals, build markers, and discovery files pass.`,
 );
+
+function checkHomeLinks() {
+  for (const lang of ["en", "zh"]) {
+    const prefix = lang === "zh" ? "/zh" : "";
+    const page = join(dist, prefix, "index.html");
+    const controls = htmlByPage
+      .get(page)
+      ?.match(/<div class="lp-actions lp-rise lp-rise-3">([\s\S]*?)<\/div>/)?.[1];
+    const links = [...(controls ?? "").matchAll(/<a\b[^>]*\bhref="([^"]+)"[^>]*>/g)];
+    const expected = [`${prefix}/docs/self-hosting/overview/`, `/playground/?lang=${lang}`];
+    const sameTabLinks = links.filter(([tag]) => !/\starget\s*=/.test(tag));
+    if (
+      links.length !== expected.length ||
+      !expected.every((href) => sameTabLinks.some((link) => link[1] === href))
+    ) {
+      failures.push(
+        `${display(page)}: expected only the same-tab hero links ${expected.join(", ")}`,
+      );
+    }
+  }
+}
 
 async function checkDiscoveryFiles() {
   const [robots, sitemap, llms] = await Promise.all(

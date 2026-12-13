@@ -1,6 +1,7 @@
 ---
 import { ArrowRight, ArrowUpRight, Languages, Plus } from "lucide-astro";
 import BrandMark from "../BrandMark.astro";
+import NavigationBrandMark from "../NavigationBrandMark.astro";
 import BrandWordmark from "../BrandWordmark.astro";
 import GitHubMark from "../GitHubMark.astro";
 import PublicLayout from "../../layouts/PublicLayout.astro";
@@ -63,7 +64,6 @@ const copy = zh
       announce: "现已可用",
       heroTitle: ["看清每一次", "真实访问"],
       heroLead: "高性能、开源、可自托管的前端监控平台。",
-      starAria: "在 GitHub 上为 OpenRUM 点 Star",
       heroCarousel: {
         ariaLabel: "OpenRUM 控制台产品截图展示",
         slides: [
@@ -151,7 +151,6 @@ const copy = zh
       announce: "is now available",
       heroTitle: ["See every ", "real visit."],
       heroLead: "High-performance, open-source, self-hosted frontend monitoring.",
-      starAria: "Star OpenRUM on GitHub",
       heroCarousel: {
         ariaLabel: "OpenRUM Console product screenshots",
         slides: [
@@ -298,10 +297,11 @@ const footerLegal: [string, string][] = [
   <div class="lp">
     <header class="lp-header">
       <nav class="lp-wrap lp-nav" aria-label={zh ? "主导航" : "Main navigation"}>
-        <a class="lp-brand" href={home} aria-label="OpenRUM"><BrandMark /><BrandWordmark /></a>
+        <a class="lp-brand" href={home} aria-label="OpenRUM"
+          ><NavigationBrandMark /><BrandWordmark /></a
+        >
         <div class="lp-nav-links">
           <a href={`${docs}/`}>{copy.nav.docs}</a>
-          <a href="/playground/">{copy.nav.playground}</a>
           <a
             class="lp-nav-github"
             href={repository}
@@ -373,13 +373,11 @@ const footerLegal: [string, string][] = [
               client:media="(min-width: 641px) and (prefers-reduced-motion: no-preference)"
             />
             <HeroGlassCta
-              href={repository}
-              label="Star"
-              ariaLabel={copy.starAria}
+              href={`/playground/?lang=${lang}`}
+              label={copy.nav.playground}
               variant="clear"
-              icon="star"
+              icon="gamepad"
               buttonClass="lp-button lp-button-ghost"
-              external
               client:media="(min-width: 641px) and (prefers-reduced-motion: no-preference)"
             />
           </div>

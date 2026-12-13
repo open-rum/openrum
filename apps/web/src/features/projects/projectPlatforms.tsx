@@ -6,6 +6,8 @@ import SiNuxt from "@icons-pack/react-simple-icons/icons/SiNuxt";
 import SiReact from "@icons-pack/react-simple-icons/icons/SiReact";
 import SiSvelte from "@icons-pack/react-simple-icons/icons/SiSvelte";
 import SiVuedotjs from "@icons-pack/react-simple-icons/icons/SiVuedotjs";
+import { PanelsTopLeftIcon } from "lucide-react";
+import { tr } from "@/i18n";
 import type { SDKPlatform } from "@/lib/api/projects";
 import { cn } from "@/lib/utils";
 
@@ -32,16 +34,30 @@ export const projectPlatforms = [
 }>;
 
 // eslint-disable-next-line react-refresh/only-export-components
+export function findProjectPlatform(platform?: string) {
+  return projectPlatforms.find((item) => item.value === platform);
+}
+
+// eslint-disable-next-line react-refresh/only-export-components
 export function getProjectPlatform(platform: SDKPlatform) {
-  return projectPlatforms.find((item) => item.value === platform) ?? projectPlatforms[0];
+  return findProjectPlatform(platform) ?? projectPlatforms[0];
 }
 
 export function ProjectPlatformIcon({
   platform,
   className,
   ...props
-}: { platform: SDKPlatform } & Omit<ComponentProps<typeof SiJavascript>, "title">) {
-  const definition = getProjectPlatform(platform);
+}: { platform?: SDKPlatform } & Omit<ComponentProps<typeof SiJavascript>, "title">) {
+  const definition = findProjectPlatform(platform);
+  if (!definition) {
+    return (
+      <PanelsTopLeftIcon
+        aria-label={tr("未知平台")}
+        role="img"
+        className={cn("size-5 shrink-0", className)}
+      />
+    );
+  }
   const Icon = definition.icon;
   return (
     <Icon

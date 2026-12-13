@@ -19,6 +19,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactElement,
@@ -27,7 +28,7 @@ import { LogsIcon, ChartColumnIcon, PlugZapIcon } from "lucide-react";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate, useParams, useRouterState } from "@tanstack/react-router";
 import { AccountMenu } from "@/components/account/AccountMenu";
-import { BrandMark } from "@/components/brand/BrandMark";
+import { NavigationBrandMark } from "@/components/brand/NavigationBrandMark";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { ProjectSwitcher } from "@/features/projects/ProjectSwitcher";
@@ -39,7 +40,14 @@ import {
   isAnalysisRoute,
   useAnalysisContextState,
 } from "@/features/filters/AnalysisContextBar";
-import { getProject, listOrganizations, listProjects, type Project } from "@/lib/api/projects";
+import {
+  getProject,
+  isOrganizationAccessDenied,
+  listOrganizations,
+  listProjects,
+  retryProjectList,
+  type Project,
+} from "@/lib/api/projects";
 import { consoleMonitoringQueryOptions } from "@/lib/api/consoleMonitoring";
 import { useConsoleMonitoring } from "./useConsoleMonitoring";
 import { AIAnalysisButton } from "@/features/ai/AIAnalysisButton";
@@ -54,6 +62,7 @@ import {
   CurrentOrganizationContext,
   readOrganizationPreference,
   rememberOrganization,
+  removeOrganizationAccess,
 } from "@/lib/projects/currentOrganization";
 import { AppShell } from "./AppShell";
 import { AppStatusBar } from "./AppStatusBar";
@@ -205,16 +214,13 @@ export function App() {
   const [selectedOrganizationId, setSelectedOrganizationId] = useState(() =>
     readOrganizationPreference(user.userId),
   );
-  const selectOrganization = useCallback(
-    (id: string) => {
-      rememberOrganization(user.userId, id);
-      setSelectedOrganizationId(id);
-      setDevDataRequest((request) =>
-        request?.project.organizationId === id ? request : undefined,
-      );
-    },
-    [user.userId],
-  );
+  const selectOrganization = useCallback((id: string) => {
+    setSelectedOrganizationId(id);
+    setDevDataRequest((request) => (request?.project.organizationId === id ? request : undefined));
+  }, []);
+  useEffect(() => {
+    rememberOrganization(user.userId, selectedOrganizationId);
+  }, [selectedOrganizationId, user.userId]);
   const monitoring = useQuery(consoleMonitoringQueryOptions()).data;
   useConsoleMonitoring(monitoring?.dsn);
   const isConsoleProject = Boolean(routeProjectId && routeProjectId === monitoring?.projectId);
@@ -225,22 +231,42 @@ export function App() {
     enabled: Boolean(routeProjectId),
   });
   const organizations = organizationsQuery.data?.organizations ?? [];
+  const selectedOrganization = organizations.find(({ id }) => id === selectedOrganizationId);
+  const selectionRemoved =
+    organizationsQuery.data && selectedOrganizationId && !selectedOrganization;
+  const replacementOrganization = selectionRemoved
+    ? (organizations.find((item) => !item.system) ?? organizations[0])
+    : undefined;
+  if (selectionRemoved) {
+    // Resolve membership changes from the shared cache before rendering descendants.
+    selectOrganization(replacementOrganization?.id ?? "");
+  }
   const projectOrganizationId = !activeProject.isError
     ? activeProject.data?.organizationId
     : undefined;
   const organization = routeProjectId
     ? organizations.find(({ id }) => id === projectOrganizationId)
     : (organizations.find(({ id }) => id === usageOrganizationId) ??
-      organizations.find(({ id }) => id === selectedOrganizationId) ??
+      selectedOrganization ??
+      replacementOrganization ??
       organizations.find(({ id }) => readRecentProjectId(id)) ??
       organizations.find(({ id, system }) => system || id === monitoring?.organizationId) ??
       organizations[0]);
   const projectsQuery = useQuery({
     queryKey: ["projects", organization?.id],
-    queryFn: () => listProjects(organization!.id),
+    queryFn: ({ signal }) => listProjects(organization!.id, signal),
     enabled: Boolean(organization),
+    retry: retryProjectList,
   });
-  const projects = projectsQuery.data?.projects ?? [];
+  const denyOrganization = useCallback(
+    (id: string) => removeOrganizationAccess(queryClient, id),
+    [queryClient],
+  );
+  const organizationDenied = isOrganizationAccessDenied(projectsQuery.error);
+  useLayoutEffect(() => {
+    if (organization?.id && organizationDenied) denyOrganization(organization.id);
+  }, [denyOrganization, organization?.id, organizationDenied]);
+  const projects = organizationDenied ? [] : (projectsQuery.data?.projects ?? []);
   const project = routeProjectId
     ? !activeProject.isError
       ? activeProject.data
@@ -328,6 +354,7 @@ export function App() {
       <AnalysisContextProvider value={analysisContext}>
         <AppShell
           contentKey={routeProjectId}
+          projectList={pathname === "/projects"}
           content={
             routeProjectId && isSdkDataRoute(pathname) ? (
               isConsoleProject ? (
@@ -425,7 +452,7 @@ export function App() {
             <TooltipProvider>
               <div className="sidebar__brand-row">
                 <Link to="/projects" className="shrink-0 pl-3" aria-label={tr("OpenRUM 项目列表")}>
-                  <BrandMark size="lockup" />
+                  <NavigationBrandMark />
                 </Link>
                 <ProjectSwitcher
                   organization={organization}
@@ -597,7 +624,7 @@ export function App() {
   );
   return (
     <CurrentOrganizationContext.Provider
-      value={{ organization, selectOrganization, openCreateOrganization }}
+      value={{ organization, selectOrganization, openCreateOrganization, denyOrganization }}
     >
       {shell}
     </CurrentOrganizationContext.Provider>

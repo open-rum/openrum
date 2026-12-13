@@ -2,7 +2,7 @@
 import Search from "@astrojs/starlight/components/Search.astro";
 import SocialIcons from "@astrojs/starlight/components/SocialIcons.astro";
 import { House } from "lucide-astro";
-import BrandMark from "../BrandMark.astro";
+import NavigationBrandMark from "../NavigationBrandMark.astro";
 import { topics } from "../../lib/docsTopics";
 import DocsLanguageMenu from "./DocsLanguageMenu.astro";
 import DocsThemeToggle from "./DocsThemeToggle.astro";
@@ -18,7 +18,7 @@ const tabs = topics(route.sidebar);
 <div class="docs-header">
   <div class="docs-header-start">
     <a class="site-brand docs-brand" href={`${prefix}/docs/`} aria-label="Docs">
-      <span class="brand-mark" aria-hidden="true"><BrandMark /></span>
+      <span class="brand-mark" aria-hidden="true"><NavigationBrandMark /></span>
       <span class="docs-wordmark">Docs</span>
     </a>
 

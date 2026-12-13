@@ -10,7 +10,12 @@ import {
   updateInboundFilters,
   builtinLabels,
 } from "@/lib/api/filters";
-import { createProject, getProject, listProjects } from "@/lib/api/projects";
+import {
+  createProject,
+  getProject,
+  getProjectListSummaries,
+  listProjects,
+} from "@/lib/api/projects";
 import { project } from "./storefront";
 
 const projectId = project.id;
@@ -25,6 +30,28 @@ describe("Playground client round trips", () => {
     vi.stubEnv("VITE_DEMO_MODE", "true");
   });
   afterEach(() => vi.unstubAllEnvs());
+
+  it("returns 24 complete UTC hours and totals exactly those displayed error buckets", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-12T12:34:20Z"));
+    try {
+      const summary = await getProjectListSummaries(
+        project.organizationId,
+        new AbortController().signal,
+      );
+      const { series, errorEvents } = summary.summaries[project.id];
+      const start = Date.parse("2026-12-11T12:00:00Z");
+      expect(Date.parse(summary.from)).toBe(start);
+      expect(Date.parse(summary.to)).toBe(start + 24 * 3_600_000);
+      expect(summary.intervalSeconds).toBe(3600);
+      expect(series.map((point) => Date.parse(point.bucket))).toEqual(
+        Array.from({ length: 24 }, (_, hour) => start + hour * 3_600_000),
+      );
+      expect(errorEvents).toBe(series.reduce((sum, point) => sum + point.errorEvents, 0));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it("keeps a newly created project's sampling separate from the storefront", async () => {
     const created = await createProject(project.organizationId, {

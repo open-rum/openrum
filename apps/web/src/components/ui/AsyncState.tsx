@@ -49,22 +49,13 @@ export function AsyncError({
 /** Explains a failure that never got a server response, and so has no Request ID. */
 function describeUnansweredError(error: unknown) {
   if (error instanceof RequestNotSentError)
-    return tr(
-      "请求未到达服务端，所以没有 Request ID（{0} {1}：{2}）。如果开发者工具的网络面板显示 ERR_BLOCKED_BY_CLIENT，是广告拦截或隐私扩展拦截了它，请对本站停用后重试；否则请检查网络连接。",
-      error.method,
-      error.path,
-      error.message,
-    );
+    return tr("未收到服务端响应。请检查网络连接或浏览器扩展后重试。");
   // A built-in exception is a Console bug; a plain Error already carries a message for people.
   if (
     error instanceof Error &&
     [TypeError, RangeError, ReferenceError, SyntaxError].some((type) => error instanceof type)
   )
-    return tr(
-      "控制台在本地出错，没有服务端 Request ID（{0}: {1}）。请刷新页面；仍出现时请把这条信息反馈给管理员。",
-      error.name,
-      error.message,
-    );
+    return tr("控制台暂时无法完成此操作。如果问题仍然存在，请提交反馈。");
   return undefined;
 }
 

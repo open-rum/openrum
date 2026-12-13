@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { HTTPError } from "@/lib/auth/session";
+import { HTTPError, RequestNotSentError } from "@/lib/auth/session";
 import { AsyncError, AsyncLoading } from "./AsyncState";
 import { EmptyState } from "./EmptyState";
 
@@ -27,5 +27,26 @@ describe("shared async states", () => {
     expect(screen.getByLabelText("正在加载问题").getAttribute("aria-busy")).toBe("true");
     rerender(<EmptyState title="当前范围没有事件" description="扩大时间范围后重试。" />);
     expect(screen.getByText("扩大时间范围后重试。")).toBeTruthy();
+  });
+
+  it("can explain client failures without exposing the path or exception message", () => {
+    const view = render(
+      <AsyncError
+        error={new RequestNotSentError("GET", "/private/route", new Error("private token"))}
+        title="加载失败"
+        remediation="请重试。"
+      />,
+    );
+    expect(within(view.container).getByRole("alert").textContent).not.toMatch(/private|Request ID/);
+    view.rerender(
+      <AsyncError
+        error={new TypeError("private exception")}
+        title="加载失败"
+        remediation="请重试。"
+      />,
+    );
+    expect(within(view.container).getByRole("alert").textContent).not.toMatch(
+      /private|TypeError|Request ID/,
+    );
   });
 });
