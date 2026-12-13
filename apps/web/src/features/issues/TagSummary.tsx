@@ -1,6 +1,17 @@
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { getIssueTags } from "@/lib/api/issues";
 import { tr } from "@/i18n/issues";
 import { formatLocale } from "@/i18n";
-import { CheckIcon, TagsIcon } from "lucide-react";
+import {
+  CheckIcon,
+  GlobeIcon,
+  PanelsTopLeftIcon,
+  MonitorSmartphoneIcon,
+  ServerIcon,
+  TagIcon,
+  TagsIcon,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
@@ -12,8 +23,8 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import type { IssueDetailResponse, IssueFilters } from "@/lib/api/issues";
-import { tagValueLabel, type TagFilterKey } from "./tagLabels";
-type Facet = IssueDetailResponse["facets"]["releases"][number];
+import { activeTags, isSearchTag, tagTitle, tagValueLabel, type TagFilterKey } from "./tagLabels";
+type Facet = Pick<IssueDetailResponse["facets"]["releases"][number], "value" | "events">;
 
 const segmentColors = [
   "var(--ds-chart-1)",
@@ -23,6 +34,7 @@ const segmentColors = [
 ];
 
 type TagProps = {
+  fingerprint: string;
   facets: IssueDetailResponse["facets"];
   total: number;
   filters: IssueFilters;
@@ -32,6 +44,14 @@ type TagProps = {
 type Tag = [title: string, values: Facet[], filterKey: TagFilterKey | null];
 
 const PREVIEW_TAGS = 3;
+const tagIcons = {
+  route: PanelsTopLeftIcon,
+  browser: PanelsTopLeftIcon,
+  release: TagIcon,
+  deviceType: MonitorSmartphoneIcon,
+  country: GlobeIcon,
+  environment: ServerIcon,
+};
 
 function issueTags(facets: IssueDetailResponse["facets"]): Tag[] {
   const tags: Tag[] = [
@@ -49,6 +69,8 @@ function issueTags(facets: IssueDetailResponse["facets"]): Tag[] {
  * top values that opens every value on click, and a button opening all tags in a Sheet.
  */
 export function TagPreview(props: TagProps) {
+  const [open, setOpen] = useState(false);
+  const extra = useExtraTags(props, open);
   const tags = issueTags(props.facets);
   return (
     <div className="issue-tag-preview">
@@ -57,11 +79,11 @@ export function TagPreview(props: TagProps) {
       ) : (
         <p className="issue-tag-preview__empty">{tr("暂无标签数据")}</p>
       )}
-      <Sheet>
+      <Sheet open={open} onOpenChange={setOpen}>
         <SheetTrigger asChild>
           <Button variant="ghost" size="sm" className="issue-tag-preview__all">
             <TagsIcon data-icon="inline-start" />
-            {tags.length > PREVIEW_TAGS ? tr("全部 {0} 个标签", tags.length) : tr("查看全部标签")}
+            {tr("查看全部标签")}
           </Button>
         </SheetTrigger>
         <SheetContent className="issue-tags-sheet">
@@ -71,7 +93,7 @@ export function TagPreview(props: TagProps) {
               {tr("当前时间与筛选范围内，这个问题所有事件的标签分布。")}
             </SheetDescription>
           </SheetHeader>
-          <TagSummary {...props} />
+          <TagSummary {...props} extra={extra} />
         </SheetContent>
       </Sheet>
     </div>
@@ -79,16 +101,17 @@ export function TagPreview(props: TagProps) {
 }
 
 function TagList({ tags, total, filters, onFilter }: TagProps & { tags: Tag[] }) {
+  const selected = activeTags(filters);
   return (
     <ul>
       {tags.map(([title, values, key]) => (
-        <li key={title}>
+        <li key={key ?? title}>
           <TagRow
             title={title}
             values={values}
             filterKey={key}
             total={total}
-            active={key ? filters[key] : undefined}
+            active={key ? selected.get(key) : undefined}
             onFilter={onFilter}
           />
         </li>
@@ -97,19 +120,44 @@ function TagList({ tags, total, filters, onFilter }: TagProps & { tags: Tag[] })
   );
 }
 
-export function TagSummary(props: TagProps) {
+function useExtraTags(props: TagProps, open: boolean) {
+  const { filters, fingerprint } = props;
+  return useQuery({
+    queryKey: ["issue-tags", fingerprint, filters],
+    queryFn: ({ signal }) => getIssueTags(filters, fingerprint, signal),
+    enabled: open,
+    staleTime: 60_000,
+    retry: false,
+  });
+}
+
+function TagSummary({ extra, ...props }: TagProps & { extra: ReturnType<typeof useExtraTags> }) {
   const tags = issueTags(props.facets);
+  const custom: Tag[] = [];
+  for (const { field, values } of extra.data ?? []) {
+    if (import.meta.env.DEV && field === "attributes.tag.devdata.journey") continue;
+    if (!values.length || (field !== "route" && !isSearchTag(field))) continue;
+    const group = field.startsWith("attributes.tag.") ? custom : tags;
+    group.push([tagTitle(field), values, field]);
+  }
   return (
-    <section className="issue-tags" aria-labelledby="issue-tags-title">
-      <h2 id="issue-tags-title" className="sr-only">
-        {tr("标签分布")}
-      </h2>
-      {tags.length ? (
-        <TagList tags={tags} {...props} />
+    <div className="issue-tags">
+      <h3>{tr("内置标签")}</h3>
+      <TagList tags={tags} {...props} />
+      <h3>{tr("自定义标签")}</h3>
+      {extra.isLoading ? (
+        <p role="status">{tr("正在加载标签…")}</p>
+      ) : extra.isError ? (
+        <Button variant="outline" size="sm" onClick={() => void extra.refetch()}>
+          {tr("重新加载标签")}
+        </Button>
+      ) : custom.length ? (
+        <TagList tags={custom} {...props} />
       ) : (
-        <p className="issue-empty-copy">{tr("当前范围没有标签数据。")}</p>
+        <p>{tr("当前范围内没有自定义标签")}</p>
       )}
-    </section>
+      {custom.length ? <p>{tr("基于原始事件，最多显示 20 个标签，每项前 20 个值。")}</p> : null}
+    </div>
   );
 }
 
@@ -133,6 +181,7 @@ function TagRow({
     values.reduce((acc, item) => acc + item.events, 0),
     1,
   );
+  const Icon = filterKey && isSearchTag(filterKey) ? TagIcon : tagIcons[filterKey ?? "environment"];
   const top = values[0];
   const segments = values.slice(0, segmentColors.length);
   const label = (value: string) => tagValueLabel(filterKey, value);
@@ -146,7 +195,10 @@ function TagRow({
           aria-label={`${title}：${label(top.value)} ${share(top.events, sum)}`}
         >
           <span className="issue-tag__head">
-            <span className="issue-tag__key">{title}</span>
+            <span className="issue-tag__key">
+              <Icon aria-hidden="true" className="size-3.5" />
+              {title}
+            </span>
             <span className="issue-tag__top">
               {active ? <CheckIcon aria-hidden="true" /> : null}
               {label(top.value)}

@@ -37,6 +37,22 @@ const value = (number: number | null, samples = 10) => ({
 const filters = { projectId: "p1", from: new Date(base.from), to: new Date(base.to) };
 
 describe("catalog adapters", () => {
+  it("does not mistake an empty aggregate for zero failures among measured requests", () => {
+    const widget = createCatalogWidget("stat", { metrics: ["api.failures"] });
+    for (const samples of [0, 20]) {
+      const point = value(0, samples);
+      const result: MetricsResult = {
+        ...base,
+        shape: "series",
+        metrics: [meta({ id: "api.failures" })],
+        buckets: [base.from],
+        totals: { "api.failures": point },
+        series: [{ metric: "api.failures", points: [point] }],
+      };
+      expect(adaptCatalogStat(widget, result).value).toBe(samples ? 0 : null);
+      expect(adaptCatalogPlot(widget, result).empty).toBe(!samples);
+    }
+  });
   it("keys series synthetically, keeps null gaps and lays the previous period on the same grid", () => {
     const result: MetricsResult = {
       ...base,

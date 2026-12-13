@@ -40,6 +40,49 @@ export const project: Project = {
   status: "active",
   ...dates,
 };
+export const organizations = [
+  organization,
+  { ...organization, id: uuid(3), name: "Nova Studio", slug: "nova" },
+  { ...organization, id: uuid(4), name: "Orbit Labs", slug: "orbit" },
+];
+
+function example(
+  id: number,
+  org: number,
+  name: string,
+  sdkPlatform: Project["sdkPlatform"],
+  volume: number,
+  errors: number,
+  latency: number,
+) {
+  const slug = name.toLowerCase().replaceAll(" ", "-");
+  const item: Project = {
+    ...project,
+    id: uuid(id),
+    organizationId: organizations[org].id,
+    name,
+    slug,
+    sdkPlatform,
+    description: "",
+    allowedOrigins: ["https://" + slug + ".openrum.dev"],
+  };
+  return { item, slot: id - 4, volume, errors, latency, phase: (id * 0.618) % 1 };
+}
+
+// Stable IDs and profiles survive reordering and fresh-tab event links.
+export const examples = [
+  { item: project, slot: 0, volume: 1, errors: 1, latency: 1, phase: 0 },
+  example(5, 0, "Admin Console", "vue", 0.15, 2.8, 0.78),
+  example(6, 0, "Mobile Web", "react", 1.6, 1.7, 1.42),
+  example(7, 1, "Marketing", "nextjs", 0.8, 0.45, 0.85),
+  example(8, 1, "Developer Docs", "vue", 0.3, 0.65, 0.62),
+  example(9, 2, "Analytics", "react", 0.6, 1.35, 1.24),
+  example(10, 2, "Internal Tools", "angular", 0.05, 3.2, 1.12),
+];
+export function profile(id: string) {
+  return examples.find(({ item }) => item.id === id) ?? examples[0];
+}
+
 export const members: OrganizationMember[] = ["Alex Chen", "Mia Lin", "Evan Park", "Riley Tan"].map(
   (displayName, i) => ({
     displayName,
@@ -56,13 +99,15 @@ export const user: SessionUser = {
   hasPassword: true,
 };
 
-export function range(q: URLSearchParams) {
-  const filters = parseOverviewFilters(project.id, q);
+export function range(q: URLSearchParams, id = project.id) {
+  const filters = parseOverviewFilters(id, q);
   const { from, to } = filters;
   const intervalSeconds = chooseIntervalSeconds(from, to);
   const buckets = buildBuckets(from, to, intervalSeconds);
   const scale =
-    ((to.getTime() - from.getTime()) / 86400000) * (filters.environment === "staging" ? 0.08 : 1);
+    profile(id).volume *
+    ((to.getTime() - from.getTime()) / 86400000) *
+    (filters.environment === "staging" ? 0.08 : 1);
   return {
     filters,
     scale,

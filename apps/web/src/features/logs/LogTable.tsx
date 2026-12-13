@@ -39,7 +39,9 @@ export function LogTable(props: TableProps) {
       <table
         aria-label={tr("日志列表")}
         className="table table-sm table-pin-rows logs-table w-full table-fixed"
-        style={{ minWidth: 520 + props.columns.length * 176 }}
+        style={{
+          minWidth: 520 + props.columns.length * 176 + (props.columns.includes("source") ? 48 : 0),
+        }}
       >
         <thead>
           <tr>
@@ -50,7 +52,14 @@ export function LogTable(props: TableProps) {
             <th className="w-20 bg-base-100">{tr("级别")}</th>
             <th className="bg-base-100">{tr("消息")}</th>
             {props.columns.map((key) => (
-              <th key={key} className="group/column w-44 bg-base-100">
+              <th
+                key={key}
+                className={
+                  key === "source"
+                    ? "group/column w-56 bg-base-100"
+                    : "group/column w-44 bg-base-100"
+                }
+              >
                 <div className="flex items-center gap-1">
                   <span className="truncate" title={key === "source" ? logColumnLabel(key) : key}>
                     {logColumnLabel(key)}
@@ -100,7 +109,8 @@ function LogRow({
     <Fragment>
       <tr
         data-anchor={anchor}
-        className={`logs-data-row cursor-pointer hover:bg-base-200 ${anchor ? "logs-anchor bg-primary/10" : item.eventId === selectedId || expanded ? "bg-base-200" : ""}`}
+        data-level={item.level}
+        className={`logs-data-row cursor-pointer hover:bg-base-200 ${anchor ? "logs-anchor bg-primary/10" : item.eventId === selectedId || expanded ? "bg-base-200" : item.level === "error" || item.level === "fatal" ? "bg-error/5" : ""}`}
         onClick={() => onOpen(item)}
       >
         <td className="logs-expand-cell">
@@ -126,7 +136,7 @@ function LogRow({
             )}
           </button>
         </td>
-        <td className="logs-time-cell font-mono text-[11px] whitespace-nowrap text-base-content/70">
+        <td className="logs-time-cell font-mono tabular-nums text-xs whitespace-nowrap text-base-content/70">
           <time dateTime={item.timestamp} title={logTime(item.timestamp, true)}>
             {logTime(item.timestamp)}
           </time>
@@ -157,14 +167,14 @@ function LogRow({
             className={`logs-optional-cell ${key === "source" ? "logs-source-cell" : ""}`}
           >
             {key === "source" ? (
-              <>
-                <div className="truncate text-xs" title={item.logger}>
+              <div className="flex items-baseline gap-2">
+                <div className="max-w-1/2 shrink-0 truncate text-xs" title={item.logger}>
                   {item.logger || tr("应用")}
                 </div>
                 <div className="truncate text-[11px] text-base-content/70" title={item.route}>
                   {item.route || "—"}
                 </div>
-              </>
+              </div>
             ) : (
               <div className="flex min-w-0 items-center gap-1">
                 <span

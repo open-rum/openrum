@@ -16,7 +16,23 @@ var ErrInvalidPerformanceFilters = errors.New("invalid performance filters")
 
 const minimumPerformanceSamples = 75
 
+const performanceRoutePageSize = 20
+
+type PerformanceRoutePage struct {
+	Offset                          uint32
+	Search, Rating, Sort, Direction string
+}
+
+type PerformanceRouteCounts struct {
+	All              uint64 `json:"all"`
+	Poor             uint64 `json:"poor"`
+	NeedsImprovement uint64 `json:"needs-improvement"`
+}
+
 type PerformanceFilters struct {
+	RoutePage *PerformanceRoutePage
+	// Empty preserves the full response for existing clients.
+	View        string
 	ProjectID   uuid.UUID
 	From        time.Time
 	To          time.Time
@@ -103,15 +119,16 @@ type PerformanceDetail struct {
 }
 
 type PerformanceResult struct {
-	From time.Time `json:"from"`
-	To   time.Time `json:"to"`
+	RouteCounts *PerformanceRouteCounts `json:"routeCounts,omitempty"`
+	From        time.Time               `json:"from"`
+	To          time.Time               `json:"to"`
 	// IntervalSeconds is the bucket width shared by the overview and route trends.
 	IntervalSeconds int                                  `json:"intervalSeconds"`
 	Routes          []RoutePerformance                   `json:"routes"`
 	Trend           []PerformanceTrendPoint              `json:"trend"`
 	Detail          *PerformanceDetail                   `json:"detail,omitempty"`
 	Summary         RoutePerformance                     `json:"summary"`
-	Facets          map[string][]PerformanceFilterOption `json:"facets"`
+	Facets          map[string][]PerformanceFilterOption `json:"facets,omitempty"`
 }
 
 type PerformanceFilterOption struct {
@@ -133,6 +150,23 @@ func NormalizePerformanceFilters(filters PerformanceFilters) (PerformanceFilters
 	filters.Percentile = strings.ToLower(strings.TrimSpace(filters.Percentile))
 	if filters.Percentile == "" {
 		filters.Percentile = "p75"
+	}
+	if page := filters.RoutePage; page != nil {
+		if (filters.View != "console" && filters.View != "routes") || filters.Route != "" ||
+			len(page.Search) > 1024 || containsControl(page.Search) ||
+			(page.Rating != "" && page.Rating != "poor" && page.Rating != "needs-improvement") ||
+			(page.Sort != "" && page.Sort != "pv") || (page.Direction != "" && page.Direction != "asc" && page.Direction != "desc") {
+			return PerformanceFilters{}, ErrInvalidPerformanceFilters
+		}
+	}
+	switch filters.View {
+	case "", "console", "comparison":
+	case "routes":
+		if filters.Route != "" {
+			return PerformanceFilters{}, ErrInvalidPerformanceFilters
+		}
+	default:
+		return PerformanceFilters{}, ErrInvalidPerformanceFilters
 	}
 	if _, ok := performanceQuantiles[filters.Percentile]; !ok {
 		return PerformanceFilters{}, ErrInvalidPerformanceFilters
@@ -156,21 +190,31 @@ func (repository *PerformanceRepository) Get(ctx context.Context, requested Perf
 	if err != nil {
 		return PerformanceResult{}, err
 	}
-	routes, err := repository.routes(ctx, filters)
-	if err != nil {
-		return PerformanceResult{}, err
-	}
 	result := PerformanceResult{
-		From: filters.From, To: filters.To, Routes: routes, Trend: []PerformanceTrendPoint{},
+		From: filters.From, To: filters.To, Routes: []RoutePerformance{}, Trend: []PerformanceTrendPoint{},
 		IntervalSeconds: int(performanceInterval(filters.To.Sub(filters.From)) / time.Second),
+	}
+	if filters.View == "" || filters.View == "routes" || (filters.View == "console" && filters.Route == "") {
+		if filters.RoutePage != nil {
+			result.RouteCounts = &PerformanceRouteCounts{}
+		}
+		result.Routes, err = repository.routes(ctx, filters, result.RouteCounts)
+		if err != nil {
+			return PerformanceResult{}, err
+		}
+		if filters.View == "routes" {
+			return result, nil
+		}
 	}
 	result.Summary, err = repository.summary(ctx, filters)
 	if err != nil {
 		return PerformanceResult{}, err
 	}
-	result.Facets, err = repository.filterOptions(ctx, filters)
-	if err != nil {
-		return PerformanceResult{}, err
+	if filters.View == "" {
+		result.Facets, err = repository.filterOptions(ctx, filters)
+		if err != nil {
+			return PerformanceResult{}, err
+		}
 	}
 	if filters.Route == "" {
 		result.Trend, err = repository.overviewTrend(ctx, filters)
@@ -212,14 +256,48 @@ func (repository *PerformanceRepository) overviewTrend(ctx context.Context, filt
 	return result, rows.Err()
 }
 
-func (repository *PerformanceRepository) routes(ctx context.Context, filters PerformanceFilters) ([]RoutePerformance, error) {
+// Route ratings always use P75, even when sorting by another percentile.
+func routeRatingSQL(metric string) string {
+	thresholds := map[string][2]float64{"LCP": {2500, 4000}, "INP": {200, 500}, "CLS": {0.1, 0.25}, "FCP": {1800, 3000}, "TTFB": {800, 1800}}[metric]
+	p75 := performanceQuantileColumn(metric, "p75")
+	return fmt.Sprintf("multiIf(%s < %d, 0, %s > %g, 2, %s > %g, 1, 0)", performanceSampleColumn(metric), minimumPerformanceSamples, p75, thresholds[1], p75, thresholds[0])
+}
+
+func (repository *PerformanceRepository) routes(ctx context.Context, filters PerformanceFilters, counts *PerformanceRouteCounts) ([]RoutePerformance, error) {
 	where, arguments := performanceAggregateWhere(filters, false)
+	page := filters.RoutePage
+	metric := performanceQuantileColumn(filters.Metric, filters.Percentile)
+	order := "isNaN(" + metric + "), " + metric
+	extra, priority, dir, limit := "", "", " DESC", " LIMIT 100"
+	if page != nil {
+		if page.Search != "" {
+			where += " AND positionCaseInsensitiveUTF8(route, ?) > 0"
+			arguments = append(arguments, page.Search)
+		}
+		if page.Sort == "pv" {
+			order = "route_pv"
+		}
+		if page.Direction == "asc" {
+			dir = " ASC"
+		}
+		// Count before selecting the rating so every tab retains its search count.
+		// Matching rows sort first; trim the last page using the matching count.
+		rating := routeRatingSQL(filters.Metric)
+		extra = ", count() OVER (), countIf(" + rating + " = 2) OVER (), countIf(" + rating + " = 1) OVER ()"
+		switch page.Rating {
+		case "poor":
+			priority = "(" + rating + " = 2) DESC, "
+		case "needs-improvement":
+			priority = "(" + rating + " = 1) DESC, "
+		}
+		limit = fmt.Sprintf(" LIMIT %d OFFSET %d", performanceRoutePageSize, page.Offset)
+	}
 	rows, err := repository.database.QueryContext(ctx, `SELECT route,
-		uniqCombined64IfMerge(page_views),
-		`+performanceMetricSelect("LCP")+`,`+performanceMetricSelect("INP")+`,`+performanceMetricSelect("CLS")+`,`+performanceMetricSelect("FCP")+`,`+performanceMetricSelect("TTFB")+`
+		uniqCombined64IfMerge(page_views) AS route_pv,
+		`+performanceMetricSelect("LCP")+`,`+performanceMetricSelect("INP")+`,`+performanceMetricSelect("CLS")+`,`+performanceMetricSelect("FCP")+`,`+performanceMetricSelect("TTFB")+extra+`
 		FROM performance_metrics_1m WHERE `+where+` AND route!='' GROUP BY route
 		HAVING `+performanceSampleColumn("LCP")+`+`+performanceSampleColumn("INP")+`+`+performanceSampleColumn("CLS")+`+`+performanceSampleColumn("FCP")+`+`+performanceSampleColumn("TTFB")+`>0
-		ORDER BY if(isNaN(`+performanceQuantileColumn(filters.Metric, filters.Percentile)+`),-1,`+performanceQuantileColumn(filters.Metric, filters.Percentile)+`) DESC, route LIMIT 100`, arguments...)
+		ORDER BY `+priority+order+dir+", route"+limit, arguments...)
 	if err != nil {
 		return nil, fmt.Errorf("query performance routes: %w", err)
 	}
@@ -228,8 +306,24 @@ func (repository *PerformanceRepository) routes(ctx context.Context, filters Per
 	for rows.Next() {
 		var current RoutePerformance
 		var lcp, inp, cls, fcp, ttfb performanceMetricScan
-		if err := rows.Scan(append([]any{&current.Route, &current.PageViews}, performanceScanTargets(&lcp, &inp, &cls, &fcp, &ttfb)...)...); err != nil {
+		targets := append([]any{&current.Route, &current.PageViews}, performanceScanTargets(&lcp, &inp, &cls, &fcp, &ttfb)...)
+		if counts != nil {
+			targets = append(targets, &counts.All, &counts.Poor, &counts.NeedsImprovement)
+		}
+		if err := rows.Scan(targets...); err != nil {
 			return nil, err
+		}
+		if page != nil {
+			total := counts.All
+			switch page.Rating {
+			case "poor":
+				total = counts.Poor
+			case "needs-improvement":
+				total = counts.NeedsImprovement
+			}
+			if uint64(page.Offset)+uint64(len(results)) >= total {
+				break
+			}
 		}
 		current.LCP, current.INP, current.CLS, current.FCP, current.TTFB = lcp.metric(), inp.metric(), cls.metric(), fcp.metric(), ttfb.metric()
 		results = append(results, current)
@@ -242,6 +336,10 @@ func (repository *PerformanceRepository) detail(ctx context.Context, filters Per
 	var err error
 	if detail.Trend, err = repository.trend(ctx, filters); err != nil {
 		return detail, err
+	}
+	// Comparison needs no histograms, facet breakdowns or raw slow samples.
+	if filters.View == "comparison" {
+		return detail, nil
 	}
 	if detail.Distribution, err = repository.distribution(ctx, filters); err != nil {
 		return detail, err

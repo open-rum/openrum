@@ -49,19 +49,20 @@ export function personOf(sample: Pick<APISample, "userId" | "anonymousUserId">) 
   return sample.userId || sample.anonymousUserId || "";
 }
 
-const stamp = new Intl.DateTimeFormat(formatLocale, {
-  year: "numeric",
+const stampOptions: Intl.DateTimeFormatOptions = {
   month: "2-digit",
   day: "2-digit",
   hour: "2-digit",
   minute: "2-digit",
   second: "2-digit",
   hour12: false,
-});
+};
+const stamp = new Intl.DateTimeFormat(formatLocale, { ...stampOptions, year: "numeric" });
+const shortStamp = new Intl.DateTimeFormat(formatLocale, stampOptions);
 
 /** 2026-10-12 19:07:34, in the viewer's time zone. */
-export function formatStamp(value: string) {
-  return stamp.format(new Date(value)).replace(/\//g, "-");
+export function formatStamp(value: string, compact = false) {
+  return (compact ? shortStamp : stamp).format(new Date(value)).replace(/\//g, "-");
 }
 
 /** Where a request's time sits among the endpoint's percentiles. */

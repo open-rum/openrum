@@ -1,14 +1,32 @@
+import { tr as common } from "@/i18n";
+import { MonitoringEmpty } from "@/components/ui/MonitoringEmpty";
 import { tr } from "@/i18n/network";
 import { formatLocale } from "@/i18n";
-import { useMemo, useState, useSyncExternalStore } from "react";
-import { useQuery, type Query } from "@tanstack/react-query";
+import { useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore } from "react";
+import { useInfiniteQuery, useQuery, type Query } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
-import { ArrowDownIcon, CopyIcon, FileCode2Icon, SearchIcon, XIcon } from "lucide-react";
+import {
+  ArrowDownIcon,
+  CircleHelpIcon,
+  CopyIcon,
+  FileCode2Icon,
+  SearchIcon,
+  XIcon,
+} from "lucide-react";
 import { toast } from "sonner";
 import { AsyncError } from "@/components/ui/AsyncState";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ChartCard } from "@/components/charts/ChartCard";
+import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
+import {
+  periodChange,
+  changeTone,
+  formatChange,
+  type MetricDirection,
+} from "@/lib/charts/comparison";
+import { cn } from "@/lib/utils";
+import { DonutDistribution } from "@/components/charts/DonutDistribution";
+import { categoryColor } from "@/lib/charts/palette";
+import { ChartCard, ChartInfo } from "@/components/charts/ChartCard";
 import { PlotChart } from "@/components/charts/PlotChart";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Input } from "@/components/ui/input";
@@ -18,13 +36,6 @@ import {
   ConsolePageContent,
   ConsolePageHeader,
 } from "@/components/layout/ConsolePage";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -52,8 +63,10 @@ import {
   resourceURLParts,
   effectiveResourceSampleRate,
   resourceSortLabels,
-  resourceSorts,
+  getResourceComparison,
+  type ResourceComparison,
   resourceTypeLabels,
+  resourceTypeLabel,
   resourceTypes,
   serializeResourceFilters,
   type ResourceFilters,
@@ -68,7 +81,13 @@ import { useMinuteClock } from "@/lib/filters/useMinuteClock";
 import { useRouteProject } from "@/lib/projects/useRouteProject";
 import { resourceLatencyPlot, resourceLoadsPlot, type ResourceTrendRange } from "./plotData";
 import { ResourceTypeBadge, ResourceTypeIcon } from "./ResourceTypeIcon";
-import { cacheLevel, durationLevel, failureLevel } from "./resourceLevels";
+import {
+  transferLevel,
+  formatFailurePercent,
+  cacheLevel,
+  durationLevel,
+  failureLevel,
+} from "./resourceLevels";
 import { ResourceDetail } from "./ResourceDetail";
 import { writeClipboardText } from "@/lib/clipboard";
 
@@ -84,7 +103,7 @@ export function ResourcesPage() {
         description={tr("创建项目并接入 SDK 后，即可分析静态资源。")}
       />
     );
-  return <ProjectResources project={project} />;
+  return <ProjectResources key={project.id} project={project} />;
 }
 
 function ProjectResources({ project }: { project: Project }) {
@@ -93,11 +112,13 @@ function ProjectResources({ project }: { project: Project }) {
     () => window.location.search,
     () => "",
   );
-  const minute = useMinuteClock();
+  const minute = useMinuteClock(5);
+  // Keep the comparison and overview cache keys stable while navigating the list.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- advance only on five-minute ticks
+  const now = useMemo(() => new Date(), [minute]);
   const filters = useMemo(
-    () => defaultResourceFilters(project.id, new URLSearchParams(search)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `minute` rolls a relative range
-    [project.id, search, minute],
+    () => defaultResourceFilters(project.id, new URLSearchParams(search), now),
+    [project.id, search, now],
   );
   const scope = [
     project.id,
@@ -112,11 +133,30 @@ function ProjectResources({ project }: { project: Project }) {
     queryFn: ({ signal }) => getResourceOverview(filters, signal),
     placeholderData: sameProject(project.id),
   });
-  const list = useQuery({
-    queryKey: ["resources", ...scope, filters.sort, filters.onlyFailed, filters.page],
-    queryFn: ({ signal }) => getResources(filters, signal),
-    placeholderData: sameProject(project.id),
+  const comparison = useQuery({
+    queryKey: ["resources-comparison", ...scope, filters.country],
+    queryFn: ({ signal }) => getResourceComparison(filters, signal),
+    enabled: !overview.isPlaceholderData && !!overview.data?.summary.loads,
+    retry: false,
   });
+  const list = useInfiniteQuery({
+    queryKey: ["resources", ...scope, filters.sort, filters.onlyFailed, filters.page],
+    initialPageParam: filters.page,
+    queryFn: ({ signal, pageParam }) => getResources({ ...filters, page: pageParam }, signal),
+    getNextPageParam: (last, _pages, page) =>
+      page < RESOURCE_MAX_PAGE &&
+      last.resources.length === RESOURCE_PAGE_SIZE &&
+      last.offset + last.resources.length < last.total
+        ? page + 1
+        : undefined,
+    placeholderData: sameProject(project.id),
+    staleTime: 5 * 60_000,
+  });
+  const resources = useMemo(() => {
+    const rows = list.data?.pages.flatMap((page) => page.resources) ?? [];
+    return [...new Map(rows.map((row) => [row.type + ":" + row.url, row])).values()];
+  }, [list.data]);
+  const lastPage = list.data?.pages.at(-1);
   const update = (patch: Partial<ResourceFilters>) => {
     const parameters = serializeResourceFilters({ ...filters, ...patch });
     if (patch.from === undefined && patch.to === undefined) {
@@ -141,64 +181,80 @@ function ProjectResources({ project }: { project: Project }) {
     : undefined;
   const selected =
     filters.url && filters.selectedType
-      ? list.data?.resources.find(
-          (row) => row.url === filters.url && row.type === filters.selectedType,
-        )
+      ? resources.find((row) => row.url === filters.url && row.type === filters.selectedType)
       : undefined;
+  const sortButton = (sort: ResourceSort, label: string) => (
+    <button
+      type="button"
+      className="apis-sort-button"
+      title={resourceSortLabels[sort]}
+      data-active={filters.sort === sort || undefined}
+      onClick={() => refine({ sort })}
+    >
+      {label}
+      <ArrowDownIcon aria-hidden="true" />
+    </button>
+  );
   const sortableHead = (sort: ResourceSort, label: string) => (
     <TableHead className="apis-number" aria-sort={filters.sort === sort ? "descending" : undefined}>
-      <button
-        type="button"
-        className="apis-sort-button"
-        data-active={filters.sort === sort || undefined}
-        onClick={() => refine({ sort })}
-      >
-        {label}
-        <ArrowDownIcon aria-hidden="true" />
-      </button>
+      {sortButton(sort, label)}
     </TableHead>
   );
   return (
     <ConsolePage width="fluid">
       <ConsolePageHeader
         title={tr("静态资源")}
-        description={tr("按资源地址比较 JS、CSS、图片与字体的加载次数、失败率、耗时与传输大小。")}
+        titleAside={
+          <Popover>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                className="btn btn-ghost btn-circle btn-xs text-base-content/65"
+                aria-label={tr("采样说明")}
+              >
+                <CircleHelpIcon className="size-4" />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent align="start" aria-label={tr("采样说明")} data-sampling-note="">
+              <p className="leading-relaxed">
+                {resourceSamplingNote(project)}
+                {tr("失败率为估算值；fetch 与 XHR 请求在「API」中分析。")}
+              </p>
+              <Link
+                to="/settings/project/$projectId/sampling"
+                params={{ projectId: project.id }}
+                className="link link-hover whitespace-nowrap"
+              >
+                {tr("调整采样率 →")}
+              </Link>
+            </PopoverContent>
+          </Popover>
+        }
       />
-      <p className="resource-meta" data-sampling-note="">
-        <span>
-          {resourceSamplingNote(project)}
-          {tr("失败率为估算值；fetch 与 XHR 请求在「API」中分析。")}
-        </span>
-        <Link
-          to="/settings/project/$projectId/sampling"
-          params={{ projectId: project.id }}
-          className="link link-hover whitespace-nowrap"
-        >
-          {tr("调整采样率 →")}
-        </Link>
-      </p>
       <ConsoleFilterBar
         primary={
           <>
-            <ToggleGroup
-              type="single"
-              variant="segmented"
-              size="sm"
-              aria-label={tr("资源类型")}
-              value={filters.type ?? "all"}
-              onValueChange={(value) => {
-                if (!value) return;
-                refine({ type: value === "all" ? undefined : (value as ResourceType) });
-              }}
-            >
-              <ToggleGroupItem value="all">{tr("全部")}</ToggleGroupItem>
-              {resourceTypes.map((type) => (
-                <ToggleGroupItem key={type} value={type}>
-                  <ResourceTypeIcon type={type} />
-                  {resourceTypeLabels[type]}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
+            <div className="max-w-full overflow-x-auto max-sm:[&_svg]:hidden max-sm:[&_button]:px-1.5">
+              <ToggleGroup
+                type="single"
+                variant="segmented"
+                size="sm"
+                aria-label={tr("资源类型")}
+                value={filters.type ?? "all"}
+                onValueChange={(value) => {
+                  if (!value) return;
+                  refine({ type: value === "all" ? undefined : (value as ResourceType) });
+                }}
+              >
+                <ToggleGroupItem value="all">{tr("全部")}</ToggleGroupItem>
+                {resourceTypes.map((type) => (
+                  <ToggleGroupItem key={type} value={type}>
+                    <ResourceTypeIcon type={type} />
+                    {resourceTypeLabels[type]}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+            </div>
             <SearchField
               value={filters.search ?? ""}
               onSubmit={(value) => refine({ search: value || undefined })}
@@ -217,10 +273,6 @@ function ProjectResources({ project }: { project: Project }) {
                 </button>
               </span>
             ) : null}
-          </>
-        }
-        secondary={
-          <>
             <label className="label cursor-pointer gap-2 text-sm">
               <input
                 type="checkbox"
@@ -230,21 +282,6 @@ function ProjectResources({ project }: { project: Project }) {
               />
               {tr("仅看失败")}
             </label>
-            <Select
-              value={filters.sort}
-              onValueChange={(sort) => refine({ sort: sort as ResourceSort })}
-            >
-              <SelectTrigger aria-label={tr("资源排序")} className="api-sort-trigger">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {resourceSorts.map((sort) => (
-                  <SelectItem key={sort} value={sort}>
-                    {resourceSortLabels[sort]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
           </>
         }
       />
@@ -258,16 +295,25 @@ function ProjectResources({ project }: { project: Project }) {
             onRetry={() => void overview.refetch()}
           />
         ) : null}
-        {overview.data && range ? (
+        {overview.data &&
+        range &&
+        (overview.data.summary.loads || overview.data.summary.failures) ? (
           <ResourceOverviewSection
             overview={overview.data}
+            previous={
+              !overview.isPlaceholderData &&
+              overview.data.summary.loads &&
+              comparison.data?.summary.loads
+                ? comparison.data.summary
+                : undefined
+            }
             range={range}
             effectiveRate={effectiveRate}
             country={filters.country}
             onSelect={open}
           />
         ) : null}
-        {list.error ? (
+        {list.error && !list.isFetchNextPageError ? (
           <AsyncError
             error={list.error}
             title={tr("资源列表加载失败")}
@@ -275,7 +321,7 @@ function ProjectResources({ project }: { project: Project }) {
             onRetry={() => void list.refetch()}
           />
         ) : null}
-        {list.data?.resources.length && filters.country ? (
+        {resources.length > 0 && filters.country ? (
           <p className="text-sm text-base-content/70" data-country-note="">
             {tr(
               "资源列表与最慢、失败最多的资源按资源地址汇总，不随地区筛选；打开资源后，加载记录只显示",
@@ -284,7 +330,7 @@ function ProjectResources({ project }: { project: Project }) {
             {tr("。")}
           </p>
         ) : null}
-        {list.data?.resources.length ? (
+        {resources.length ? (
           <section className="apis-table resources-table" aria-label={tr("静态资源列表")}>
             <Table>
               <TableHeader>
@@ -292,7 +338,18 @@ function ProjectResources({ project }: { project: Project }) {
                   <TableHead>{tr("类型")}</TableHead>
                   <TableHead>{tr("资源地址")}</TableHead>
                   {sortableHead("loads", tr("加载次数"))}
-                  {sortableHead("failureRate", tr("失败率"))}
+                  <TableHead
+                    className="apis-number"
+                    aria-sort={
+                      filters.sort === "failureRate" || filters.sort === "failures"
+                        ? "descending"
+                        : undefined
+                    }
+                  >
+                    {sortButton("failureRate", tr("失败率"))}
+                    <span className="mr-1 text-base-content/40">/</span>
+                    {sortButton("failures", tr("失败次数"))}
+                  </TableHead>
                   {sortableHead("p75Duration", "P75")}
                   {sortableHead("p95Duration", "P95")}
                   {sortableHead("avgTransferSize", tr("平均传输"))}
@@ -300,7 +357,7 @@ function ProjectResources({ project }: { project: Project }) {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {list.data.resources.map((row) => (
+                {resources.map((row) => (
                   <TableRow
                     key={`${row.type}:${row.url}`}
                     tabIndex={0}
@@ -325,23 +382,20 @@ function ProjectResources({ project }: { project: Project }) {
                       />
                     </TableCell>
                     <TableCell className="apis-number">
-                      {Math.round(row.estimated).toLocaleString(formatLocale)}
-                      {Math.round(row.estimated) !== row.loads ? (
-                        <small
-                          title={tr(
-                            "由 {0} 个采样事件估算",
-                            row.loads.toLocaleString(formatLocale),
-                          )}
-                        >
-                          {tr("采样 ")}
-                          {row.loads.toLocaleString(formatLocale)}
-                        </small>
-                      ) : null}
+                      <span
+                        title={tr("由 {0} 个采样事件估算", row.loads.toLocaleString(formatLocale))}
+                      >
+                        {Math.round(row.estimated).toLocaleString(formatLocale)}
+                      </span>
                     </TableCell>
                     <TableCell className="apis-number">
                       <FailureRate stats={row} />
                     </TableCell>
-                    <TableCell className="apis-number">{formatResourceDuration(row.p75)}</TableCell>
+                    <TableCell className="apis-number">
+                      <span data-level={durationLevel(row.p75)}>
+                        {formatResourceDuration(row.p75)}
+                      </span>
+                    </TableCell>
                     <TableCell className="apis-number font-semibold">
                       <span data-level={durationLevel(row.p95)}>
                         {formatResourceDuration(row.p95)}
@@ -359,10 +413,21 @@ function ProjectResources({ project }: { project: Project }) {
                       )}
                     </TableCell>
                     <TableCell className="apis-number">
-                      {formatResourceBytes(row.avgTransferBytes)}
+                      <span data-level={transferLevel(row.avgTransferBytes)}>
+                        {formatResourceBytes(row.avgTransferBytes)}
+                      </span>
                     </TableCell>
                     <TableCell className="apis-number">
-                      <span data-cache={cacheLevel(row.cacheHitRate)}>
+                      <span
+                        data-cache={cacheLevel(row.cacheHitRate)}
+                        data-level={
+                          row.cacheHitRate !== null &&
+                          row.cacheHitRate < 0.2 &&
+                          row.sizedLoads >= minimumResourceSamples
+                            ? "warning"
+                            : undefined
+                        }
+                      >
                         {formatResourcePercent(
                           row.cacheHitRate === null ? null : row.cacheHitRate * 100,
                           1,
@@ -373,24 +438,44 @@ function ProjectResources({ project }: { project: Project }) {
                 ))}
               </TableBody>
             </Table>
-            <Pagination
-              page={filters.page}
-              total={list.data.total}
-              onChange={(page) =>
-                update({ page, url: undefined, selectedType: undefined, sample: undefined })
-              }
-            />
+            {list.isFetchNextPageError ? (
+              <AsyncError
+                error={list.error}
+                title={tr("资源列表加载失败")}
+                remediation={tr("当前筛选已保留；缩短范围或稍后重新加载。")}
+                onRetry={() => void list.fetchNextPage()}
+              />
+            ) : list.hasNextPage ? (
+              <div className="flex justify-center border-t border-base-300 py-2">
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  disabled={list.isFetching || list.isPlaceholderData}
+                  onClick={() => void list.fetchNextPage({ cancelRefetch: false })}
+                >
+                  {list.isFetchingNextPage && (
+                    <span className="loading loading-spinner loading-xs" />
+                  )}
+                  {tr("加载更多")}
+                </button>
+              </div>
+            ) : lastPage &&
+              lastPage.offset + lastPage.resources.length < lastPage.total &&
+              lastPage.offset >= (RESOURCE_MAX_PAGE - 1) * RESOURCE_PAGE_SIZE ? (
+              <p className="apis-truncated">{tr("已达到查询上限，请缩小时间范围或搜索资源。")}</p>
+            ) : null}
           </section>
         ) : null}
-        {list.data && !list.data.resources.length && filters.page > 1 ? (
+        {list.data && !resources.length && filters.page > 1 ? (
           // A page past the end, after the data or the range moved on.
           <div className="card card-border bg-base-100">
             <EmptyState
+              illustration="search"
               icon={FileCode2Icon}
               title={tr("第 {0} 页没有资源", filters.page)}
               description={tr(
                 "当前筛选共 {0} 个资源，可返回第一页查看。",
-                list.data.total.toLocaleString(formatLocale),
+                list.data.pages[0].total.toLocaleString(formatLocale),
               )}
             />
             <div className="card-actions justify-center px-6 pb-6">
@@ -400,31 +485,30 @@ function ProjectResources({ project }: { project: Project }) {
             </div>
           </div>
         ) : null}
-        {list.data && !list.data.resources.length && filters.page === 1 ? (
-          <div className="card card-border bg-base-100">
-            <EmptyState
-              icon={FileCode2Icon}
-              title={tr("当前范围没有静态资源记录")}
-              description={tr(
-                "当前筛选下没有资源加载样本。请调整时间、环境与资源类型；尚未采集时请确认 SDK 已升级到支持静态资源监控的版本。",
-              )}
-            />
-            <div className="card-actions justify-center px-6 pb-6">
-              {filters.search || filters.type || filters.onlyFailed ? (
-                <Button
-                  variant="outline"
-                  onClick={() => refine({ search: undefined, type: undefined, onlyFailed: false })}
-                >
-                  {tr("清除筛选条件")}
-                </Button>
-              ) : null}
-              <Button asChild variant="outline">
-                <Link to="/projects/$projectId/onboarding" params={{ projectId: project.id }}>
-                  {tr("检查项目接入")}
-                </Link>
-              </Button>
-            </div>
-          </div>
+        {list.data && !resources.length && filters.page === 1 && !list.error ? (
+          <MonitoringEmpty
+            icon={FileCode2Icon}
+            {...(filters.search || filters.type || filters.onlyFailed
+              ? {
+                  onClear: () => refine({ search: undefined, type: undefined, onlyFailed: false }),
+                  ...(filters.onlyFailed &&
+                  !filters.country &&
+                  !overview.isPlaceholderData &&
+                  overview.data?.summary.loads &&
+                  !overview.data.summary.failures
+                    ? {
+                        illustration: "clear",
+                        title: common("未发现加载失败"),
+                        description: common("当前范围内有加载记录，未发现失败。"),
+                      }
+                    : {}),
+                }
+              : {
+                  title: tr("当前范围没有静态资源记录"),
+                  projectId: project.id,
+                  setupLabel: tr("检查项目接入"),
+                })}
+          />
         ) : null}
         {filters.url && filters.selectedType ? (
           <ResourceDetail
@@ -442,12 +526,14 @@ function ProjectResources({ project }: { project: Project }) {
 
 function ResourceOverviewSection({
   overview,
+  previous,
   range,
   effectiveRate,
   country,
   onSelect,
 }: {
   overview: ResourceOverview;
+  previous?: ResourceComparison;
   range: ResourceTrendRange;
   /** The share of successful loads the SDK keeps, for the charts' explanations. */
   effectiveRate: number;
@@ -459,54 +545,86 @@ function ResourceOverviewSection({
   const loads = useMemo(() => resourceLoadsPlot(trend, range), [trend, range]);
   const latency = useMemo(() => resourceLatencyPlot(trend, range), [trend, range]);
   return (
-    <section className="api-overview" aria-label={tr("静态资源概览")}>
-      <div className="api-summary-grid">
+    <section className="api-overview @container" aria-label={tr("静态资源概览")}>
+      <div
+        className="flex flex-wrap gap-px overflow-hidden rounded-box border border-base-300 bg-base-300"
+        data-resource-summary=""
+      >
         <SummaryCard
-          label={tr("加载次数")}
-          value={Math.round(summary.estimated).toLocaleString(formatLocale)}
+          label={tr("加载次数（估算）")}
+          value={summary.estimated}
+          previous={previous?.estimated}
+          direction="neutral"
+          format={(value) => Math.round(value).toLocaleString(formatLocale)}
           note={
             summary.loads
               ? tr(
-                  "由 {0} 个采样事件估算 · {1} 个资源",
-                  summary.loads.toLocaleString(formatLocale),
+                  "{0} 个资源 · {1} 个样本",
                   summary.resources.toLocaleString(formatLocale),
+                  summary.loads.toLocaleString(formatLocale),
                 )
               : tr("暂无加载样本")
           }
         />
         <SummaryCard
           label={tr("失败率（估算）")}
+          value={summary.failureRate}
+          previous={previous?.failureRate}
+          direction="down"
+          ratio
+          format={(value) => formatFailurePercent(value * 100)}
           level={failureLevel(resourceFailurePercent(summary))}
-          value={formatResourcePercent(resourceFailurePercent(summary))}
           note={
             summary.failureRate === null && summary.failures
               ? tr(
                   "{0} 次加载失败 · 暂无成功加载样本，无法估算",
                   summary.failures.toLocaleString(formatLocale),
                 )
-              : tr(
-                  "{0} 次加载失败，按错误采样率上报",
-                  summary.failures.toLocaleString(formatLocale),
-                )
+              : tr("{0} 次失败", summary.failures.toLocaleString(formatLocale))
           }
         />
         <SummaryCard
           label={tr("P95 耗时")}
+          value={summary.p95}
+          previous={previous?.p95}
+          direction="down"
+          format={formatResourceDuration}
           level={durationLevel(summary.p95)}
-          value={formatResourceDuration(summary.p95)}
           note={tr("P75 {0} · 仅成功加载", formatResourceDuration(summary.p75))}
         />
         <SummaryCard
           label={tr("平均传输大小")}
-          value={formatResourceBytes(summary.avgTransferBytes)}
-          note={tr(
-            "缓存命中 {0} · 采样合计 {1}",
-            formatResourcePercent(
-              summary.cacheHitRate === null ? null : summary.cacheHitRate * 100,
-              1,
-            ),
-            formatResourceBytes(summary.transferBytes),
-          )}
+          value={summary.avgTransferBytes}
+          previous={previous?.avgTransferBytes}
+          direction="down"
+          format={formatResourceBytes}
+          note={
+            summary.avgTransferBytes === null
+              ? tr("暂无可判定样本")
+              : tr(
+                  "采样合计 {0}",
+                  summary.transferBytes >= 1024 ** 3
+                    ? `${(summary.transferBytes / 1024 ** 3).toFixed(1)} GB`
+                    : formatResourceBytes(summary.transferBytes),
+                )
+          }
+        />
+        <SummaryCard
+          label={tr("缓存命中率")}
+          value={summary.cacheHitRate}
+          previous={previous?.cacheHitRate}
+          direction="up"
+          ratio
+          format={(value) => formatResourcePercent(value * 100, 1)}
+          note={
+            !summary.sizedLoads
+              ? tr("暂无可判定样本")
+              : tr(
+                  "命中 {0} / {1}",
+                  summary.cacheHits.toLocaleString(formatLocale),
+                  summary.sizedLoads.toLocaleString(formatLocale),
+                )
+          }
         />
       </div>
       {summary.loads > 0 ? (
@@ -524,7 +642,7 @@ function ResourceOverviewSection({
                   <p>
                     {tr("加载失败的资源按错误采样率上报，与静态资源采样率无关。")}
                     {country ? tr("当前仅含 {0}。", countryLabel(country)) : ""}
-                    {loads.edgeNote ? `${loads.edgeNote}${tr("。")}` : ""}
+                    {loads.edgeNote ? tr("浅色柱和虚线表示未满周期的数据。") : ""}
                   </p>
                 </>
               }
@@ -556,6 +674,7 @@ function ResourceOverviewSection({
                 minimumResourceSamples,
               )}
               rows={overview.topSlow}
+              measure={(row) => row.p95 ?? 0}
               value={(row) => formatResourceDuration(row.p95)}
               level={(row) => durationLevel(row.p95)}
               empty={tr("暂无样本充足的资源。")}
@@ -565,6 +684,7 @@ function ResourceOverviewSection({
               title={tr("失败最多的资源")}
               description={tr("按失败次数排序。")}
               rows={overview.topFailing}
+              measure={(row) => row.failures}
               value={(row) => tr("{0} 次", row.failures.toLocaleString(formatLocale))}
               level={(row) => (row.failures ? "danger" : "zero")}
               empty={tr("这段时间没有资源加载失败。")}
@@ -578,7 +698,6 @@ function ResourceOverviewSection({
 }
 
 function TypeBreakdown({ overview }: { overview: ResourceOverview }) {
-  const total = overview.types.reduce((sum, type) => sum + type.estimated, 0);
   return (
     <ChartCard
       id="resource-types-title"
@@ -586,23 +705,36 @@ function TypeBreakdown({ overview }: { overview: ResourceOverview }) {
       className="resource-types"
       info={<p>{tr("各类型的估算加载次数占比与失败率。")}</p>}
     >
-      <ul className="grid gap-3 text-sm">
-        {overview.types.map((type) => {
-          const share = total > 0 ? (type.estimated / total) * 100 : 0;
+      <DonutDistribution
+        compact
+        title={tr("资源类型")}
+        data={{
+          kind: "categories",
+          empty: !overview.types.length,
+          note: "",
+          series: [
+            {
+              key: "loads",
+              label: tr("加载次数"),
+              unit: "count",
+              color: categoryColor(0),
+              ink: categoryColor(0),
+            },
+          ],
+          rows: overview.types.map((item) => ({
+            label: resourceTypeLabel(item.type),
+            loads: Math.round(item.estimated),
+          })),
+        }}
+        legendDetail={(index) => {
+          const rate = resourceFailurePercent(overview.types[index]);
           return (
-            <li key={type.type} className="grid gap-1">
-              <span className="flex items-center justify-between gap-3">
-                <ResourceTypeBadge type={type.type} />
-                <span className="text-base-content/70 tabular-nums">
-                  {share.toFixed(1)}
-                  {tr("% · 失败")} {formatResourcePercent(resourceFailurePercent(type), 1)}
-                </span>
-              </span>
-              <progress className="progress progress-primary h-1.5" value={share} max={100} />
-            </li>
+            <small className="tabular-nums text-base-content/65" title={tr("失败率（估算）")}>
+              {tr("失败率")} {formatFailurePercent(rate)}
+            </small>
           );
-        })}
-      </ul>
+        }}
+      />
     </ChartCard>
   );
 }
@@ -611,6 +743,7 @@ function TopList({
   title,
   description,
   rows,
+  measure,
   value,
   level,
   empty,
@@ -619,27 +752,44 @@ function TopList({
   title: string;
   description: string;
   rows: ResourceRow[];
+  measure: (row: ResourceRow) => number;
   value: (row: ResourceRow) => string;
   level: (row: ResourceRow) => string;
   empty: string;
   onSelect: (row: ResourceRow) => void;
 }) {
+  const max = Math.max(0, ...rows.map(measure));
   return (
     <section className="card card-border card-sm bg-base-100" aria-label={title}>
       <div className="card-body gap-1">
-        <h2 className="card-title text-sm">{title}</h2>
-        <p className="text-xs text-base-content/70">{description}</p>
+        <div className="flex items-center gap-1">
+          <h2 className="card-title text-sm">{title}</h2>
+          <ChartInfo>{description}</ChartInfo>
+        </div>
         {rows.length ? (
           <ul className="resource-top-list">
-            {rows.map((row) => {
+            {rows.map((row, index) => {
               const parts = resourceURLParts(row.url);
               return (
                 <li key={`${row.type}:${row.url}`}>
                   <button type="button" title={row.url} onClick={() => onSelect(row)}>
+                    <span className="text-xs tabular-nums text-base-content/55">{index + 1}</span>
                     <ResourceTypeIcon type={row.type} />
                     <span className="resource-top-list__name">
                       <span>{parts.name}</span>
                       <small>{row.host || parts.host}</small>
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className="h-1.5 overflow-hidden rounded-full bg-base-200"
+                    >
+                      <span
+                        className={cn(
+                          "block h-full rounded-full",
+                          level(row) === "danger" ? "bg-error" : "bg-primary",
+                        )}
+                        style={{ width: (max ? (measure(row) / max) * 100 : 0) + "%" }}
+                      />
                     </span>
                     <span className="resource-top-list__value" data-level={level(row)}>
                       {value(row)}
@@ -712,25 +862,65 @@ function ResourceURL({
 function SummaryCard({
   label,
   value,
+  previous,
+  format,
+  direction,
+  ratio = false,
   note,
   level,
 }: {
   label: string;
-  value: string;
+  value: number | null;
+  previous?: number | null;
+  format: (value: number) => string;
+  direction: MetricDirection;
+  ratio?: boolean;
   note: string;
-  /** Tints the value for a failure rate or a duration that needs attention. */
   level?: string;
 }) {
+  const change = periodChange(value, previous, ratio);
+  const tone = changeTone(change, ratio, direction);
+  const unchanged = change !== null && Number(change.toFixed(ratio ? 2 : 1)) === 0;
   return (
-    <Card className="api-summary-card resource-summary-card" size="sm">
-      <CardHeader>
-        <CardTitle>{label}</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <strong data-level={level}>{value}</strong>
-        <span>{note}</span>
-      </CardContent>
-    </Card>
+    <div className="stat resource-summary-card flex min-w-0 flex-[1_1_45%] @min-[36rem]:basis-[30%] @min-[60rem]:basis-[19%] flex-col gap-2 border-0 bg-base-100 p-3 @min-[36rem]:p-4">
+      <span className="stat-title text-sm font-semibold whitespace-normal text-base-content">
+        {label}
+      </span>
+      <div className="flex flex-wrap items-baseline gap-x-2 tabular-nums">
+        <strong
+          className="stat-value text-xl @min-[36rem]:text-2xl whitespace-nowrap"
+          data-level={level}
+        >
+          {value === null ? "—" : format(value)}
+        </strong>
+        {change !== null && previous != null && (
+          <span
+            className={cn(
+              "whitespace-nowrap text-xs font-medium",
+              tone === "positive"
+                ? "text-success"
+                : tone === "negative"
+                  ? "text-error"
+                  : "text-base-content/60",
+            )}
+            title={tr("上一周期 {0}", format(previous))}
+          >
+            <span className="sr-only">{tr("较上一周期")} </span>
+            {unchanged ? (
+              tr("持平")
+            ) : (
+              <>
+                {change < 0 ? "↓ " : "↑ "}
+                {formatChange(Math.abs(change), ratio).replace(/^\+/, "")}
+              </>
+            )}
+          </span>
+        )}
+      </div>
+      <span className="stat-desc mt-auto text-xs whitespace-normal text-base-content/65">
+        {note}
+      </span>
+    </div>
   );
 }
 
@@ -743,7 +933,7 @@ function FailureRate({ stats }: { stats: { failureRate: number | null; failures:
         data-level={level}
         title={percent === null ? tr("暂无成功加载样本，无法估算失败率") : tr("按采样率估算")}
       >
-        {formatResourcePercent(percent)}
+        {formatFailurePercent(percent)}
       </span>
       {stats.failures ? (
         <small>{tr("{0} 次失败", stats.failures.toLocaleString(formatLocale))}</small>
@@ -755,6 +945,14 @@ function FailureRate({ stats }: { stats: { failureRate: number | null; failures:
 function SearchField({ value, onSubmit }: { value: string; onSubmit: (value: string) => void }) {
   const [draft, setDraft] = useState(value);
   const [synced, setSynced] = useState(value);
+  const [composing, setComposing] = useState(false);
+  const submit = useEffectEvent((next: string) => onSubmit(next));
+  useEffect(() => {
+    const next = draft.trim();
+    if (composing || next === value) return;
+    const timer = setTimeout(() => submit(next), 300);
+    return () => clearTimeout(timer);
+  }, [draft, value, composing]);
   if (synced !== value) {
     setSynced(value);
     setDraft(value);
@@ -762,68 +960,25 @@ function SearchField({ value, onSubmit }: { value: string; onSubmit: (value: str
   return (
     <form
       role="search"
-      className="relative min-w-56 flex-1"
+      className="min-w-0 flex-[1_1_10rem]"
       onSubmit={(event) => {
         event.preventDefault();
-        onSubmit(draft.trim());
+        if (!composing && draft.trim() !== value) onSubmit(draft.trim());
       }}
     >
-      <SearchIcon
-        aria-hidden="true"
-        className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-base-content/60"
-      />
       <Input
+        leading={<SearchIcon aria-hidden="true" className="size-4 shrink-0 text-base-content/60" />}
         aria-label={tr("搜索资源地址或域名")}
-        placeholder={tr("搜索资源地址或域名，按回车确认")}
-        className="pl-9"
+        placeholder={tr("搜索资源地址或域名")}
+        type="search"
+        onCompositionStart={() => setComposing(true)}
+        onCompositionEnd={() => setComposing(false)}
+
         value={draft}
         maxLength={256}
         onChange={(event) => setDraft(event.target.value)}
       />
     </form>
-  );
-}
-
-function Pagination({
-  page,
-  total,
-  onChange,
-}: {
-  page: number;
-  total: number;
-  onChange: (page: number) => void;
-}) {
-  const pages = Math.min(Math.max(1, Math.ceil(total / RESOURCE_PAGE_SIZE)), RESOURCE_MAX_PAGE);
-  if (pages <= 1) return null;
-  return (
-    <nav
-      className="flex items-center justify-end gap-3 px-4 py-3 text-sm"
-      aria-label={tr("资源列表分页")}
-    >
-      <span className="text-base-content/70">
-        {tr("第 ")}
-        {page.toLocaleString(formatLocale)} / {pages.toLocaleString(formatLocale)}
-        {tr(" 页 · 共")} {total.toLocaleString(formatLocale)} {tr("个资源")}
-      </span>
-      <div className="join">
-        <button
-          type="button"
-          className="btn btn-sm join-item"
-          disabled={page <= 1}
-          onClick={() => onChange(page - 1)}
-        >
-          {tr("上一页")}
-        </button>
-        <button
-          type="button"
-          className="btn btn-sm join-item"
-          disabled={page >= pages}
-          onClick={() => onChange(page + 1)}
-        >
-          {tr("下一页")}
-        </button>
-      </div>
-    </nav>
   );
 }
 

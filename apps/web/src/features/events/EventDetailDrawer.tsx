@@ -2,7 +2,7 @@ import { tr } from "@/i18n/events";
 import { formatLocale } from "@/i18n";
 import { useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { ChartLineIcon, ListIcon, XIcon } from "lucide-react";
+import { ArrowUpIcon, ArrowDownIcon, ChartLineIcon, ListIcon, XIcon } from "lucide-react";
 import { AsyncError, AsyncLoading } from "@/components/ui/AsyncState";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,6 +18,7 @@ import { RenderErrorBoundary } from "@/components/ui/RenderErrorBoundary";
 import { useStableDrawerLayout } from "@/components/ui/useStableDrawerLayout";
 import { eventLabel } from "@/features/analytics/labels";
 import {
+  serializeBehaviorFilters,
   getBehaviorAnalytics,
   getBehaviorSamples,
   type BehaviorDimension,
@@ -29,6 +30,7 @@ import { appendTerms } from "@/lib/search/query";
 import { formatTerm } from "@/lib/search/terms";
 import { kindLabel } from "./catalog";
 import { EventDetailOverview } from "./EventDetailOverview";
+import { EventCopyButton } from "./EventCopyButton";
 import { EventSamples } from "./EventSamples";
 
 type ChosenValue = { property: string; value: string };
@@ -49,24 +51,88 @@ const valueTerm = (item: ChosenValue) =>
  * its own queries, so opening an event never changes the page, and property values chosen
  * here narrow only the drawer. The page's own event selector filters the page.
  */
-export function EventDetailDrawer({
-  filters,
-  kind,
-  name,
-  onClose,
-}: {
+type DetailProps = {
   filters: BehaviorFilters;
   kind: BehaviorKind;
   name: string;
   onClose: () => void;
-}) {
-  const [dimension, setDimension] = useState<BehaviorDimension>(filters.dimension);
-  const [measurement, setMeasurement] = useState<string>();
-  const [chosen, setChosen] = useState<ChosenValue[]>([]);
-  const [tab, setTab] = useState("overview");
-  const [samplesOpened, setSamplesOpened] = useState(false);
+  previous?: () => void;
+  next?: () => void;
+  initialSamples?: boolean;
+};
+
+// Keep Vaul mounted when moving between rows. Reset only event-specific queries and filters.
+export function EventDetailDrawer(props: DetailProps) {
   const [drawer, setDrawer] = useState<HTMLDivElement | null>(null);
   const chartReady = useStableDrawerLayout(drawer);
+  return (
+    <Drawer open direction="right" onOpenChange={(open) => !open && props.onClose()}>
+      <DrawerContent
+        ref={setDrawer}
+        className="event-detail-drawer"
+        onKeyDown={(event) => {
+          if (
+            event.defaultPrevented ||
+            event.altKey ||
+            event.metaKey ||
+            event.ctrlKey ||
+            event.shiftKey ||
+            (event.target as HTMLElement).closest(
+              'input,select,textarea,[role="tab"],[role="combobox"],[role="listbox"],[role="slider"],[contenteditable=true]',
+            )
+          )
+            return;
+          const move =
+            event.key === "ArrowUp"
+              ? props.previous
+              : event.key === "ArrowDown"
+                ? props.next
+                : undefined;
+          if (move) {
+            event.preventDefault();
+            move();
+            drawer?.focus({ preventScroll: true });
+          }
+        }}
+      >
+        <EventDetail
+          key={JSON.stringify([props.kind, props.name])}
+          {...props}
+          chartReady={chartReady}
+        />
+      </DrawerContent>
+    </Drawer>
+  );
+}
+
+function EventDetail({
+  filters,
+  kind,
+  name,
+  onClose,
+  previous,
+  next,
+  initialSamples = false,
+  chartReady,
+}: DetailProps & { chartReady: boolean }) {
+  const [dimension, setDimension] = useState<BehaviorDimension>(filters.dimension);
+  const [measurement, setMeasurement] = useState<string | undefined>(() =>
+    filters.eventName === name ? filters.measurement : undefined,
+  );
+  const [chosen, setChosen] = useState<ChosenValue[]>(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (
+      params.get("eventKind") !== kind ||
+      params.get("eventName") !== name ||
+      !params.has("detail")
+    )
+      return [];
+    return [...params].flatMap(([key, value]) =>
+      key.startsWith("detailAttr.") && key.length > 11 ? [{ property: key.slice(11), value }] : [],
+    );
+  });
+  const [tab, setTab] = useState(initialSamples ? "samples" : "overview");
+  const [samplesOpened, setSamplesOpened] = useState(initialSamples);
   const openSamples = () => {
     setTab("samples");
     setSamplesOpened(true);
@@ -111,128 +177,157 @@ export function EventDetailDrawer({
     );
   };
 
+  const share = new URL(window.location.href);
+  share.search = serializeBehaviorFilters({ ...scoped, q: filters.q }).toString();
+  for (const { property, value } of chosen) share.searchParams.set("detailAttr." + property, value);
+  share.searchParams.set("detail", tab);
   return (
-    <Drawer open direction="right" onOpenChange={(open) => !open && onClose()}>
-      <DrawerContent ref={setDrawer} className="event-detail-drawer">
-        <DrawerHeader className="event-detail-drawer__header">
-          <div>
-            <span>{kindLabel(kind)}</span>
+    <>
+      <DrawerHeader className="event-detail-drawer__header">
+        <div>
+          <span>
+            {kindLabel(kind)} · {filters.environment || tr("全部环境")}
+          </span>
+          <div className="flex min-w-0 items-center gap-1">
             <DrawerTitle>{eventLabel(kind, name)}</DrawerTitle>
-            <DrawerDescription>
-              {filters.from.toLocaleString(formatLocale)} –{" "}
-              {filters.to.toLocaleString(formatLocale)}
-            </DrawerDescription>
+            <EventCopyButton value={name} label={tr("复制事件名称")} />
           </div>
-          <Button variant="ghost" size="icon" aria-label={tr("关闭事件详情")} onClick={onClose}>
+          <DrawerDescription>
+            {filters.from.toLocaleString(formatLocale)} – {filters.to.toLocaleString(formatLocale)}
+          </DrawerDescription>
+        </div>
+        <div className="event-detail-actions">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            disabled={!previous}
+            onClick={previous}
+            title={tr("上一个事件")}
+            aria-label={tr("上一个事件")}
+          >
+            <ArrowUpIcon />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            disabled={!next}
+            onClick={next}
+            title={tr("下一个事件")}
+            aria-label={tr("下一个事件")}
+          >
+            <ArrowDownIcon />
+          </Button>
+          <EventCopyButton link value={share.href} label={tr("复制事件详情链接")} />
+          <Button variant="ghost" size="icon-sm" aria-label={tr("关闭事件详情")} onClick={onClose}>
             <XIcon />
           </Button>
-        </DrawerHeader>
-        {chosen.length ? (
-          <div className="event-detail-drawer__chosen" aria-label={tr("详情筛选")}>
-            <span>{tr("只看")}</span>
-            {chosen.map((item) => (
-              <span key={chosenKey(item)} className="event-detail-drawer__chip">
-                <code>
-                  {item.property} = {item.value || tr("空值")}
-                </code>
-                <button
-                  type="button"
-                  aria-label={tr("移除 {0} = {1}", item.property, item.value || tr("空值"))}
-                  onClick={() => toggleValue(item.property, item.value)}
-                >
-                  <XIcon aria-hidden="true" />
-                </button>
-              </span>
-            ))}
-          </div>
-        ) : null}
-        <Tabs
-          value={tab}
-          onValueChange={(next) => {
-            if (next === "samples") openSamples();
-            else setTab(next);
-          }}
-          className="api-detail-tabs"
-        >
-          <TabsList variant="line" aria-label={tr("事件详情分区")} className="api-detail-tablist">
-            <TabsTrigger value="overview">
-              <ChartLineIcon aria-hidden="true" />
-              {tr("概览")}
-            </TabsTrigger>
-            <TabsTrigger value="samples">
-              <ListIcon aria-hidden="true" />
-              {tr("样本")}
-              {samples.data ? (
-                <span className="api-detail-tab-count">{samples.data.samples.length}</span>
-              ) : null}
-            </TabsTrigger>
-          </TabsList>
-          <TabsContent value="overview" className="event-detail-drawer__body">
-            {query.isLoading ? (
-              <AsyncLoading label={tr("正在加载事件详情")}>
-                <Skeleton className="h-64" />
-              </AsyncLoading>
-            ) : null}
-            {query.error ? (
-              <AsyncError
-                error={query.error}
-                title={tr("事件详情加载失败")}
-                remediation={tr("可以缩短时间范围后重试。")}
-                onRetry={() => void query.refetch()}
-              />
-            ) : null}
-            {data ? (
-              <RenderErrorBoundary
-                fallback={(retry) => (
-                  <AsyncError
-                    error={null}
-                    title={tr("事件概览暂时无法显示")}
-                    remediation={tr("请重试，或查看该事件的样本。")}
-                    onRetry={retry}
-                    action={
-                      <Button type="button" size="sm" variant="outline" onClick={openSamples}>
-                        {tr("查看样本")}
-                      </Button>
-                    }
-                  />
-                )}
+        </div>
+      </DrawerHeader>
+      {chosen.length ? (
+        <div className="event-detail-drawer__chosen" aria-label={tr("详情筛选")}>
+          <span>{tr("只看")}</span>
+          {chosen.map((item) => (
+            <span key={chosenKey(item)} className="event-detail-drawer__chip">
+              <code>
+                {item.property} = {item.value || tr("空值")}
+              </code>
+              <button
+                type="button"
+                aria-label={tr("移除 {0} = {1}", item.property, item.value || tr("空值"))}
+                onClick={() => toggleValue(item.property, item.value)}
               >
-                <EventDetailOverview
-                  data={data}
-                  chartReady={chartReady}
-                  dimension={dimension}
-                  measurement={measurement}
-                  chosen={chosenKeys}
-                  onChangeDimension={setDimension}
-                  onSelectMeasurement={setMeasurement}
-                  onToggleValue={toggleValue}
-                />
-              </RenderErrorBoundary>
+                <XIcon aria-hidden="true" />
+              </button>
+            </span>
+          ))}
+        </div>
+      ) : null}
+      <Tabs
+        value={tab}
+        onValueChange={(next) => {
+          if (next === "samples") openSamples();
+          else setTab(next);
+        }}
+        className="api-detail-tabs"
+      >
+        <TabsList variant="line" aria-label={tr("事件详情分区")} className="api-detail-tablist">
+          <TabsTrigger value="overview">
+            <ChartLineIcon aria-hidden="true" />
+            {tr("概览")}
+          </TabsTrigger>
+          <TabsTrigger value="samples">
+            <ListIcon aria-hidden="true" />
+            {tr("样本")}
+            {samples.data ? (
+              <span className="api-detail-tab-count">{samples.data.samples.length}</span>
             ) : null}
-          </TabsContent>
-          <TabsContent value="samples" className="event-detail-drawer__body">
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="overview" className="event-detail-drawer__body">
+          {query.isLoading ? (
+            <AsyncLoading label={tr("正在加载事件详情")}>
+              <Skeleton className="h-64" />
+            </AsyncLoading>
+          ) : null}
+          {query.error ? (
+            <AsyncError
+              error={query.error}
+              title={tr("事件详情加载失败")}
+              remediation={tr("可以缩短时间范围后重试。")}
+              onRetry={() => void query.refetch()}
+            />
+          ) : null}
+          {data ? (
             <RenderErrorBoundary
               fallback={(retry) => (
                 <AsyncError
                   error={null}
-                  title={tr("事件样本暂时无法显示")}
-                  remediation={tr("请重试，或返回事件概览。")}
+                  title={tr("事件概览暂时无法显示")}
+                  remediation={tr("请重试，或查看该事件的样本。")}
                   onRetry={retry}
+                  action={
+                    <Button type="button" size="sm" variant="outline" onClick={openSamples}>
+                      {tr("查看样本")}
+                    </Button>
+                  }
                 />
               )}
             >
-              <EventSamples
-                projectId={filters.projectId}
-                range={{ from: filters.from, to: filters.to }}
-                page={samples.data}
-                isLoading={samples.isLoading}
-                error={samples.error}
-                onRetry={() => void samples.refetch()}
+              <EventDetailOverview
+                data={data}
+                chartReady={chartReady}
+                dimension={dimension}
+                measurement={measurement}
+                chosen={chosenKeys}
+                onChangeDimension={setDimension}
+                onSelectMeasurement={setMeasurement}
+                onToggleValue={toggleValue}
               />
             </RenderErrorBoundary>
-          </TabsContent>
-        </Tabs>
-      </DrawerContent>
-    </Drawer>
+          ) : null}
+        </TabsContent>
+        <TabsContent value="samples" className="event-detail-drawer__body">
+          <RenderErrorBoundary
+            fallback={(retry) => (
+              <AsyncError
+                error={null}
+                title={tr("事件样本暂时无法显示")}
+                remediation={tr("请重试，或返回事件概览。")}
+                onRetry={retry}
+              />
+            )}
+          >
+            <EventSamples
+              projectId={filters.projectId}
+              range={{ from: filters.from, to: filters.to }}
+              page={samples.data}
+              isLoading={samples.isLoading}
+              error={samples.error}
+              onRetry={() => void samples.refetch()}
+            />
+          </RenderErrorBoundary>
+        </TabsContent>
+      </Tabs>
+    </>
   );
 }

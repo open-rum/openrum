@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -107,5 +108,24 @@ func TestSanitizeAPIURLNeverReturnsCredentialsQueryOrFragment(t *testing.T) {
 	value := sanitizeAPIURL("https://alice:password@example.com/orders?card=4111#secret")
 	if value != "https://example.com/orders" {
 		t.Fatalf("sanitized=%q", value)
+	}
+}
+
+func TestAPIRequestSamplesFilterBeforeLimit(t *testing.T) {
+	now := time.Now()
+	p95 := 142.25
+	for kind, clause := range map[string]string{"failed": "(api_failure!='' OR api_status>=500)", "slow": "duration_ms>?", "4xx": "api_status>=400 AND api_status<500", "recent": "api_method=?"} {
+		f := APIFilters{ProjectID: uuid.New(), From: now.Add(-time.Hour), To: now, Method: "POST", URL: "/checkout", User: "u_", SampleKind: kind}
+		if kind == "slow" {
+			f.SlowAboveMS = &p95
+		}
+		normalized, err := NormalizeAPIFilters(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		where, args := apiSampleWhere(normalized)
+		if !strings.Contains(where, clause) || !strings.Contains(where, "startsWith(user_id,?)") || args[len(args)-1] != "u_" || (kind == "slow" && args[5] != p95) {
+			t.Fatalf("%s: %s %v", kind, where, args)
+		}
 	}
 }

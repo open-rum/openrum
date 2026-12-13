@@ -1,3 +1,4 @@
+import { switchedProjectDestination } from "@/demo/mode";
 import { tr } from "@/i18n";
 import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -42,6 +43,13 @@ export function ProjectEntryPage() {
       return;
     }
     rememberProject(project);
+    if (import.meta.env.DEV && import.meta.env.VITE_DEMO_MODE !== "true") {
+      const destination = switchedProjectDestination(project.id, window.location.search);
+      if (destination) {
+        void navigate({ ...destination, replace: true });
+        return;
+      }
+    }
     void navigate({
       to: "/projects/$projectId/overview",
       params: { projectId: project.id },

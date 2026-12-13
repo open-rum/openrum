@@ -47,7 +47,7 @@ function whole(value: unknown, minimum: number, maximum: number): number | undef
  */
 export function errorKey(event: Pick<ErrorEvent, "error" | "fingerprint">): string {
   const { name, message, stack } = event.error;
-  return `${name}\n${message.slice(0, 512)}\n${topFrame(stack)}\n${event.fingerprint?.join("\n") ?? ""}`;
+  return `${event.error.mechanism === "custom"}\n${name}\n${message.slice(0, 512)}\n${topFrame(stack)}\n${event.fingerprint?.join("\n") ?? ""}`;
 }
 
 function topFrame(stack: string | undefined): string {

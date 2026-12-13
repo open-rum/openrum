@@ -8,8 +8,8 @@ import {
   type OverviewFilterPatch,
 } from "./schema";
 
-export function useFilters(projectId: string) {
-  const minute = useMinuteClock();
+export function useFilters(projectId: string, interval: 1 | 5 = 1) {
+  const minute = useMinuteClock(interval);
   const href = useSyncExternalStore(subscribeToURL, currentURL, currentURL);
   const filters = useMemo(
     () => parseOverviewFilters(projectId, new URL(href).searchParams),

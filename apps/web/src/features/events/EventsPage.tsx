@@ -20,7 +20,7 @@ import { TIME_SERIES_MAX_POINTS } from "@/lib/charts/timeSeries";
 import { searchErrorFrom } from "@/lib/api/search";
 import { HTTPError, RequestNotSentError } from "@/lib/auth/session";
 import { useRouteProject } from "@/lib/projects/useRouteProject";
-import { EventExplorer } from "./EventExplorer";
+import { EventExplorer, EventFreshness } from "./EventExplorer";
 import { EventFilterComposer } from "./EventFilterComposer";
 import { rollupSplit, tooExpensive } from "./searchCost";
 
@@ -73,8 +73,18 @@ function ProjectEvents({ project }: { project: Project }) {
   return (
     <ConsolePage width="fluid">
       <ConsolePageHeader
-        title={tr("事件管理与探索")}
-        description={tr("检查事件目录、趋势、属性定义和脱敏原始样本，并沿会话时间线复现行为。")}
+        title={tr("事件")}
+        titleAside={
+          query.data && (query.isFetching || !query.data.freshness.stale) ? (
+            <span className="text-xs font-normal text-muted-foreground">
+              {query.isFetching ? (
+                tr("正在更新…")
+              ) : (
+                <EventFreshness freshness={query.data.freshness} />
+              )}
+            </span>
+          ) : null
+        }
       />
       <ConsoleFilterBar
         primary={
@@ -110,6 +120,14 @@ function ProjectEvents({ project }: { project: Project }) {
         ) : null}
         {query.data ? (
           <EventExplorer
+            onClearFilters={() =>
+              update({
+                q: undefined,
+                eventKind: undefined,
+                eventName: undefined,
+                measurement: undefined,
+              })
+            }
             data={query.data}
             filters={filters}
             isFetching={query.isFetching}

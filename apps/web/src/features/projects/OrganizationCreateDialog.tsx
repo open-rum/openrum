@@ -1,3 +1,4 @@
+import { Input } from "@/components/ui/input";
 import { tr } from "@/i18n";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId } from "react";
@@ -111,9 +112,8 @@ function OrganizationCreateFields({ disabled }: { disabled: boolean }) {
         <label htmlFor={nameId} className="fieldset-legend">
           {tr("组织名称")}
         </label>
-        <input
+        <Input
           id={nameId}
-          className="input w-full"
           name="organizationName"
           required
           maxLength={120}
@@ -124,10 +124,10 @@ function OrganizationCreateFields({ disabled }: { disabled: boolean }) {
         <label htmlFor={slugId} className="fieldset-legend">
           {tr("组织标识")}
         </label>
-        <input
+        <Input
           id={slugId}
           aria-describedby={`${slugId}-hint`}
-          className="input w-full font-mono"
+          className="font-mono"
           name="organizationSlug"
           required
           maxLength={63}

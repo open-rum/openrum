@@ -1,3 +1,4 @@
+import { Input } from "@/components/ui/input";
 import { tr } from "@/i18n/settings";
 import { formatLocale } from "@/i18n";
 import { useMemo, useState } from "react";
@@ -216,8 +217,8 @@ export function ProjectKeys({ projectId }: ProjectKeysProps) {
             >
               <label className="min-w-0 flex-1 text-sm font-medium text-foreground">
                 {tr("额外 DSN 名称")}
-                <input
-                  className="input mt-2 w-full"
+                <Input
+                  className="mt-2"
                   value={name}
                   maxLength={120}
                   placeholder={tr("例如：商城 H5 · Production")}

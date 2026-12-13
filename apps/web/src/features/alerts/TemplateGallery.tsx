@@ -1,3 +1,5 @@
+import { NativeSelect } from "@/components/ui/native-select";
+import { Input } from "@/components/ui/input";
 import { tr } from "@/i18n/alerts";
 import { useState, type ReactNode } from "react";
 import { useMutation } from "@tanstack/react-query";
@@ -285,16 +287,15 @@ export default function TemplateGallery({
             <XIcon />
           </Button>
           <div className="flex flex-wrap items-center gap-2">
-            <label className="input input-sm w-full sm:w-auto sm:max-w-xs sm:flex-1">
-              <SearchIcon size={16} aria-hidden />
-              <input
-                type="search"
-                aria-label={tr("搜索告警模板")}
-                placeholder={tr("搜索模板、指标或场景")}
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-              />
-            </label>
+            <Input
+              className="input-sm sm:w-auto sm:max-w-xs sm:flex-1"
+              leading={<SearchIcon size={16} aria-hidden />}
+              type="search"
+              aria-label={tr("搜索告警模板")}
+              placeholder={tr("搜索模板、指标或场景")}
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
             {onBatchSettled ? (
               <div className="ml-auto flex items-center gap-2">
                 {batchMode ? null : (
@@ -333,8 +334,8 @@ export default function TemplateGallery({
           >
             <label className="flex items-center gap-2">
               <span className="shrink-0 text-base-content/70">{tr("环境")}</span>
-              <select
-                className="select select-sm w-full sm:w-44"
+              <NativeSelect
+                className="select-sm w-full sm:w-44"
                 value={environmentOverride ?? templateEnvironment}
                 onChange={(event) =>
                   setEnvironmentOverride(
@@ -349,7 +350,7 @@ export default function TemplateGallery({
                     {tr("统一为{0}环境", item.label)}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
             <div
               className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2"

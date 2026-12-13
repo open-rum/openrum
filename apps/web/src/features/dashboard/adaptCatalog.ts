@@ -61,7 +61,9 @@ export function adaptCatalogStat(widget: Widget, result: MetricsResult): ScalarD
   return {
     kind: "scalar",
     trend,
-    value: scaled(meta, total?.value),
+    // Count and distinct aggregates return zero even for an empty scan.
+    // A zero with observations (e.g. no failures among API requests) is meaningful.
+    value: total?.samples === 0 && total.value === 0 ? null : scaled(meta, total?.value),
     unit,
     direction: meta.direction,
     detail: samplesNote(result),
@@ -118,6 +120,7 @@ export function adaptCatalogPlot(widget: Widget, result: MetricsResult): PlotDat
     const meta = result.metrics[0];
     const rows: Array<Record<string, string | number | null>> = (result.rows ?? []).map((row) => ({
       label: groupLabel(result.dimension, row.value),
+      ...(result.dimension === "country" ? { countryCode: row.value } : {}),
       [metricKey(0)]: scaled(meta, row.values[meta.id]?.value),
     }));
     const other = result.other?.[meta.id];
@@ -197,7 +200,11 @@ export function adaptCatalogPlot(widget: Widget, result: MetricsResult): PlotDat
     comparison: result.comparison
       ? { from: result.comparison.from, to: result.comparison.to }
       : undefined,
-    empty: rows.every((row) => series.every((s) => row[s.key] === null)),
+    empty: !result.series?.some((entry) =>
+      entry.points.some(
+        (point) => point?.value != null && (point.samples > 0 || point.value !== 0),
+      ),
+    ),
     note: samplesNote(result),
   };
 }

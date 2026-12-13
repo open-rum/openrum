@@ -58,9 +58,9 @@ export default function ProjectSdkGate({
         <ProjectConnectionIllustration className="w-48" />
         <ConsolePageHeader
           className="items-center text-center [&_h1]:mx-auto"
-          title={tr("您还没有接入 SDK")}
+          title={tr("等待第一条监控数据")}
           description={tr(
-            "为您的 {0} 应用完成以下配置，收到上报后，就能在这里查看数据了。",
+            "在 {0} 应用中接入 SDK，收到数据后将自动展示。",
             getProjectPlatform(project.data.sdkPlatform).label,
           )}
         />

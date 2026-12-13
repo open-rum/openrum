@@ -4,18 +4,31 @@ const MINUTE = 60_000;
 
 /**
  * The current minute (epoch minutes). Relative ranges are resolved from the URL whenever it
- * changes, so pages re-read "最近 24 小时" each minute without rewriting the URL. Hidden tabs
+ * changes. Dashboard subscribers advance on five-minute boundaries. Hidden tabs
  * wait and catch up on focus.
  */
-export function useMinuteClock() {
-  return useSyncExternalStore(subscribe, currentMinute, currentMinute);
+export function useMinuteClock(interval: 1 | 5 = 1) {
+  const snapshot = interval === 5 ? currentFiveMinutes : currentMinute;
+  return useSyncExternalStore(
+    interval === 5 ? subscribeFiveMinutes : subscribe,
+    snapshot,
+    snapshot,
+  );
+}
+
+function currentFiveMinutes() {
+  return Math.floor(currentMinute() / 5) * 5;
+}
+
+function subscribeFiveMinutes(listener: () => void) {
+  return subscribe(listener, 5 * MINUTE);
 }
 
 function currentMinute() {
   return Math.floor(Date.now() / MINUTE);
 }
 
-function subscribe(listener: () => void) {
+function subscribe(listener: () => void, interval = MINUTE) {
   let timer: number;
   let stopped = false;
   const notify = () => {
@@ -28,7 +41,7 @@ function subscribe(listener: () => void) {
         notify();
         schedule();
       },
-      MINUTE - (Date.now() % MINUTE) + 50,
+      interval - (Date.now() % interval) + 50,
     );
   };
   schedule();

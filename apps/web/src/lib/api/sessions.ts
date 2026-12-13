@@ -25,6 +25,7 @@ export const sessionSummarySchema = z.object({
   entryRoute: z.string().optional(),
   exitRoute: z.string().optional(),
   slowestApiMs: z.number().nonnegative(),
+  poorVitals: z.number().int().nonnegative().optional(),
   lcp: z.number().nonnegative().optional(),
   inp: z.number().nonnegative().optional(),
   cls: z.number().nonnegative().optional(),

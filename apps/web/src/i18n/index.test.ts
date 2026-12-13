@@ -109,6 +109,8 @@ it("keeps English dictionaries free of untranslated text and preserves interpola
 });
 
 it("switches a signed-in Console from the account menu and restores the choice without lang", async () => {
+  Element.prototype.hasPointerCapture = () => false;
+  Element.prototype.scrollIntoView = () => {};
   const path = "/settings/instance";
   const user = userEvent.setup();
   async function openConsole(url: string) {
@@ -194,12 +196,13 @@ it("switches a signed-in Console from the account menu and restores the choice w
     );
     await user.click(avatar);
     expect(
-      within(zh.view.getByRole("menu")).getByRole("menuitem", { name: "English" }),
-    ).toBeTruthy();
+      within(zh.view.getByRole("menu")).getByRole("combobox", { name: "语言" }).textContent,
+    ).toBe("中文");
     await user.keyboard("{Escape}");
     await user.click(zh.view.getByRole("button", { name: "收起侧边栏" }));
     await user.click(avatar);
-    await user.click(within(zh.view.getByRole("menu")).getByRole("menuitem", { name: "English" }));
+    await user.click(within(zh.view.getByRole("menu")).getByRole("combobox", { name: "语言" }));
+    await user.click(await zh.view.findByRole("option", { name: "English" }));
     expect(localStorage.getItem("openrum-language")).toBe("en");
   } finally {
     zh.close();
@@ -216,7 +219,8 @@ it("switches a signed-in Console from the account menu and restores the choice w
     expect(en.view.container.textContent?.replaceAll("中文", "")).not.toMatch(/\p{Script=Han}/u);
     expect(document.title).toBe("Instance overview · OpenRUM");
     await user.click(en.view.getByRole("button", { name: "Open account menu" }));
-    await user.click(within(en.view.getByRole("menu")).getByRole("menuitem", { name: "中文" }));
+    await user.click(within(en.view.getByRole("menu")).getByRole("combobox", { name: "Language" }));
+    await user.click(await en.view.findByRole("option", { name: "中文" }));
     expect(localStorage.getItem("openrum-language")).toBe("zh");
   } finally {
     en.close();

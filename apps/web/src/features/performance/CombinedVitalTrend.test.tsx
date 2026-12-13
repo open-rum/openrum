@@ -35,30 +35,54 @@ const trend = ["2026-11-01T00:00:00Z", "2026-11-01T01:00:00Z", "2026-11-01T02:00
 );
 
 describe("CombinedVitalTrend", () => {
-  it("switches the same buckets between line, area and bar views", async () => {
+  it("shows only a gradient area for the current period", async () => {
     const { container } = render(<CombinedVitalTrend trend={trend} percentile="p75" />);
-    const switcher = screen.getByRole("radiogroup", { name: "图表类型" });
-    expect(switcher.querySelector('[data-slot="toggle-group-thumb"]')).not.toBeNull();
-    expect(screen.getByRole("radio", { name: "折线" }).getAttribute("aria-checked")).toBe("true");
-    await waitFor(() => expect(container.querySelectorAll(".recharts-line")).toHaveLength(3));
-
-    await userEvent.click(screen.getByRole("radio", { name: "面积" }));
-    expect(screen.getByRole("img", { name: /面积图/ })).toBeTruthy();
-    await waitFor(() => expect(container.querySelectorAll(".recharts-area")).toHaveLength(3));
-    const fills = [...container.querySelectorAll(".recharts-area-area")].map((area) =>
-      area.getAttribute("fill"),
+    expect(screen.queryByRole("radiogroup", { name: "图表类型" })).toBeNull();
+    expect(screen.getByRole("img", { name: /LCP P75.*面积图/ })).toBeTruthy();
+    await waitFor(() => expect(container.querySelectorAll(".recharts-area")).toHaveLength(1));
+    expect(container.querySelector(".recharts-area-area")?.getAttribute("fill")).toMatch(
+      /^url\(#.+\)$/,
     );
-    // Every area has its own gradient, not only the first series.
-    expect(new Set(fills).size).toBe(3);
-    for (const fill of fills) expect(fill).toMatch(/^url\(#.+-(lcp|inp|cls)\)$/);
-
-    await userEvent.click(screen.getByRole("radio", { name: "柱状" }));
-    expect(screen.getByRole("img", { name: /柱状图/ })).toBeTruthy();
-    await waitFor(() => expect(container.querySelectorAll(".recharts-bar")).toHaveLength(3));
-    expect(container.querySelectorAll(".recharts-line")).toHaveLength(0);
+    expect(container.querySelector(".recharts-bar, .recharts-line")).toBeNull();
   });
 
-  it("draws dashed partial edge segments and note for unaligned boundary buckets", async () => {
+  it("selects one metric and toggles the aligned comparison independently", async () => {
+    const range = {
+      from: "2026-11-01T00:00:00Z",
+      to: "2026-11-01T03:00:00Z",
+      intervalSeconds: 3600,
+    };
+    const previousTrend = trend.map((point) => ({
+      ...point,
+      bucket: new Date(Date.parse(point.bucket) - 10800000).toISOString(),
+    }));
+    const { container } = render(
+      <CombinedVitalTrend
+        trend={trend}
+        range={range}
+        previousTrend={previousTrend}
+        percentile="p75"
+      />,
+    );
+    expect(screen.getByRole("img", { name: /LCP P75/ })).toBeTruthy();
+    await waitFor(() => expect(container.querySelectorAll(".recharts-area-area")).toHaveLength(2));
+    const fills = [...container.querySelectorAll(".recharts-area-area")].map((path) =>
+      path.getAttribute("fill"),
+    );
+    expect(fills[0]).toMatch(/-previous\)$/);
+    expect(fills[1]).not.toEqual(fills[0]);
+    expect(container.querySelector('.recharts-area-curve[stroke-dasharray="5 4"]')).not.toBeNull();
+    expect(container.querySelectorAll(".recharts-reference-line")).toHaveLength(2);
+    await userEvent.click(screen.getByRole("radio", { name: "CLS" }));
+    expect(screen.getByRole("img", { name: /CLS P75/ })).toBeTruthy();
+    expect(container.textContent).toContain("≤ 0.1");
+    await userEvent.click(screen.getByRole("switch", { name: "上一周期" }));
+    await waitFor(() => expect(container.querySelectorAll(".recharts-area-area")).toHaveLength(1));
+    expect(container.querySelector('.recharts-area-curve[stroke-dasharray="5 4"]')).toBeNull();
+    expect(screen.getByRole("img", { name: /CLS P75.*面积图/ })).toBeTruthy();
+  });
+
+  it("draws dashed partial edge segments for unaligned boundary buckets", async () => {
     const { container } = render(
       <CombinedVitalTrend
         trend={trend}
@@ -70,9 +94,11 @@ describe("CombinedVitalTrend", () => {
         percentile="p75"
       />,
     );
-    // 3 core solid lines + 3 dashed partial-edge continuations
-    await waitFor(() => expect(container.querySelectorAll(".recharts-line")).toHaveLength(6));
-    expect(container.textContent).toContain("未满一个周期");
+    // The partial edge keeps the same fill and a distinct dashed stroke.
+    await waitFor(() => expect(container.querySelectorAll(".recharts-area")).toHaveLength(2));
+    expect(container.querySelector('.recharts-area-curve[stroke-dasharray="4 4"]')).not.toBeNull();
+    expect(container.textContent).not.toContain("流量下降");
+    expect(container.textContent).toContain("P75 · 每 1 小时");
   });
 });
 
@@ -96,7 +122,7 @@ describe("VitalThresholdBar", () => {
     expect(parseFloat(marker.style.left)).toBe(99);
     expect(marker.hasAttribute("data-threshold-overflow")).toBe(true);
     expect(slow.container.querySelector("[data-threshold-overflow-badge]")?.textContent).toContain(
-      "超出 750ms",
+      "750ms",
     );
     expect(slow.container.textContent).toContain("≤ 200ms");
     cleanup();
@@ -133,18 +159,72 @@ describe("PerformanceOverview vitals", () => {
       stat.textContent?.startsWith("LCP"),
     )!;
 
-  it("moves the threshold marker with the page percentile but keeps the P75 rating", () => {
+  it("moves the threshold marker with the page percentile but keeps the P75 rating", async () => {
     const { container } = render(
       <PerformanceOverview summary={summary} trend={trend} percentile="p95" />,
     );
     const stat = lcpStat(container);
-    expect(stat.querySelector(".stat-value")?.textContent).toBe("6000ms");
+    expect(stat.querySelector(".stat-value")?.textContent).toBe("6.00s");
     // 6000ms on a 0–6000ms track pins to the end, not at P75's 2000ms.
     const marker = stat.querySelector<HTMLElement>("[data-threshold-marker]")!;
     expect(parseFloat(marker.style.left)).toBe(99);
     expect(stat.querySelector(".badge")?.textContent).toBe("P75 良好");
-    expect(stat.querySelector(".stat-desc")?.textContent).toContain("P75");
-    expect(screen.getByText("按权重合成 · 固定按 P75")).toBeTruthy();
+    expect(stat.querySelector(".stat-desc")?.textContent).not.toContain("P75");
+    expect(screen.queryByText("按权重合成 · 固定按 P75")).toBeNull();
+    await userEvent.hover(screen.getByRole("button", { name: "评分说明" }));
+    expect((await screen.findByRole("tooltip")).textContent).toContain("按权重合成 · 固定按 P75");
+  });
+
+  it("compares the selected percentile only when both samples are sufficient", () => {
+    const previous = { ...summary, lcp: { ...summary.lcp, p75: 4000, p95: 3000 } };
+    const card = (p: typeof previous, percentile: "p75" | "p95") => (
+      <PerformanceOverview
+        summary={summary}
+        previousSummary={p}
+        trend={trend}
+        percentile={percentile}
+      />
+    );
+    const { container, rerender } = render(card(previous, "p75"));
+    expect(lcpStat(container).textContent).toContain("↓ 50.0%");
+    expect(container.querySelector('[data-vital-metric="INP"] .stat-value')?.textContent).toBe(
+      "150ms",
+    );
+    expect(container.querySelector('[data-vital-metric="CLS"] .stat-value')?.textContent).toBe(
+      "0.050",
+    );
+    rerender(card(previous, "p95"));
+    expect(lcpStat(container).textContent).toContain("↑ 100.0%");
+    for (const lcp of [
+      { ...previous.lcp, sufficient: false },
+      { ...previous.lcp, p95: 0 },
+    ]) {
+      rerender(card({ ...previous, lcp }, "p95"));
+      expect(lcpStat(container).textContent).not.toContain("较上一周期");
+    }
+  });
+
+  it("compares complete scores and ranks poor metrics by weighted loss", () => {
+    const current = { ...summary, lcp: metric(4000), cls: metric(0.4), inp: metric(500) };
+    const { rerender } = render(
+      <PerformanceOverview
+        summary={current}
+        previousSummary={summary}
+        trend={trend}
+        percentile="p75"
+      />,
+    );
+    expect(screen.getByText("LCP / INP")).toBeTruthy();
+    expect(screen.getByText(/^-\d+ 分$/)).toBeTruthy();
+    rerender(
+      <PerformanceOverview
+        summary={current}
+        previousSummary={{ ...summary, inp: { ...summary.inp, sufficient: false } }}
+        trend={trend}
+        percentile="p75"
+      />,
+    );
+    expect(screen.getByText("上一周期样本不足")).toBeTruthy();
   });
 
   it("drops the P75 prefix on the badge when P75 is the page percentile", () => {
@@ -184,9 +264,10 @@ describe("PerformanceOverview vitals", () => {
     expect(inpCard.getAttribute("aria-pressed")).toBe("false");
     expect(trendCard.getAttribute("data-highlighted-metric")).toBeNull();
 
-    // Clicking an opt-in metric on the score ring temporarily reveals and highlights it in the trend.
+    // Selecting a ring sector switches the single visible metric.
     fireEvent.click(fcpSector);
     expect(trendCard.getAttribute("data-highlighted-metric")).toBe("FCP");
-    await waitFor(() => expect(container.querySelectorAll(".recharts-line")).toHaveLength(4));
+    expect(screen.getByRole("img", { name: /FCP P75/ })).toBeTruthy();
+    await waitFor(() => expect(container.querySelectorAll(".recharts-area")).toHaveLength(1));
   });
 });

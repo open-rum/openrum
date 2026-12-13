@@ -42,6 +42,20 @@ function harness(options: Partial<ClientOptions> = {}) {
   return { client, window, errors };
 }
 
+void test("manual errors keep their source even alongside identical framework errors", () => {
+  const { client, errors } = harness({ errorDedupeWindowMs: 1000 });
+  client.captureError("declined");
+  client.captureError("declined", { mechanism: "react.error_boundary", handled: true });
+  assert.deepEqual(
+    errors().map((e) => [e.error.mechanism, e.error.handled]),
+    [
+      ["custom", true],
+      ["react.error_boundary", true],
+    ],
+  );
+  void client.close();
+});
+
 void test("a throw seen by a framework hook and the window is reported once, by whichever is first", () => {
   const { client, window, errors } = harness();
   const caught = new TypeError("caught by the framework first");

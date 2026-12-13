@@ -80,6 +80,12 @@ func TestResourceRepositoryAggregatesFiltersSortsAndSamples(t *testing.T) {
 		t.Fatal(err)
 	}
 	summary := overview.Summary
+	previousFilters := production
+	previousFilters.SummaryOnly = true
+	previous, err := repository.Overview(ctx, previousFilters)
+	if err != nil || previous.Summary.Loads != summary.Loads || previous.Summary.P95 == nil || summary.P95 == nil || *previous.Summary.P95 != *summary.P95 || previous.Trend != nil || previous.Types != nil || previous.TopSlow != nil || previous.TopFailing != nil || previous.Countries != nil {
+		t.Fatalf("summary-only overview=%+v err=%v", previous, err)
+	}
 	// 29 sampled successes at 0.1 stand for 290 loads; the 2 failures count once each.
 	if summary.Loads != 31 || summary.Failures != 2 || summary.Resources != 2 || !near(summary.Estimated, 292) ||
 		summary.FailureRate == nil || !near(*summary.FailureRate, 2.0/292) || summary.P75 == nil || summary.SizedLoads != 28 || summary.AvgTransferBytes == nil || *summary.AvgTransferBytes != 1000 ||

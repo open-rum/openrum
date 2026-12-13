@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -47,6 +48,7 @@ func resourceRequest(t *testing.T, queries *fakeResourceQueries, path string, ex
 	handler := NewResourceHandler(fakeOverviewProjects{}, queries, zerolog.Nop())
 	router := httpx.NewRouter(zerolog.Nop())
 	authenticated := httpx.RequireSession(connectionFixtureAuthenticator{principal: auth.Principal{UserID: uuid.New()}})
+	router.Handle("GET /api/v1/projects/{projectId}/resources/overview", authenticated(http.HandlerFunc(handler.Overview)))
 	router.Handle("GET /api/v1/projects/{projectId}/resources", authenticated(http.HandlerFunc(handler.List)))
 	router.Handle("GET /api/v1/projects/{projectId}/resources/samples", authenticated(http.HandlerFunc(handler.Samples)))
 	to := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
@@ -92,5 +94,14 @@ func TestResourceSamplesNeedAResource(t *testing.T) {
 	response := resourceRequest(t, queries, "/resources/samples", url.Values{"url": {"https://cdn.example.com/app.:hash.js"}, "sample": {"failed"}})
 	if response.Code != http.StatusOK || queries.filters.Sample != "failed" {
 		t.Fatalf("status=%d filters=%+v", response.Code, queries.filters)
+	}
+}
+
+func TestResourceComparisonOnlyReturnsSummary(t *testing.T) {
+	q := &fakeResourceQueries{}
+	response := resourceRequest(t, q, "/resources/overview", url.Values{"view": {"comparison"}, "resourceType": {"script"}, "environment": {"production"}, "search": {"bundle"}})
+	var body map[string]json.RawMessage
+	if response.Code != 200 || json.Unmarshal(response.Body.Bytes(), &body) != nil || len(body) != 1 || body["summary"] == nil || !q.filters.SummaryOnly || q.filters.Type != "script" || q.filters.Environment != "production" || q.filters.Search != "bundle" {
+		t.Fatalf("filters=%+v status=%d body=%s", q.filters, response.Code, response.Body)
 	}
 }

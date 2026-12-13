@@ -13,6 +13,7 @@ export function donutData(data: PlotData) {
       return [
         {
           id: `group-${index}`,
+          raw: typeof row.countryCode === "string" ? row.countryCode : name,
           label:
             dimension === "country"
               ? countryLabel(name)
@@ -31,6 +32,7 @@ export function donutData(data: PlotData) {
         ...rows.slice(0, 5),
         {
           id: "remainder",
+          raw: "",
           label: tr("其他（{0} 项）", rows.length - 5),
           value: rows.slice(5).reduce((sum, row) => sum + row.value, 0),
         },

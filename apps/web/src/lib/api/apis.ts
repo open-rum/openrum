@@ -186,10 +186,19 @@ export function getAPIs(filters: APIFilters, signal?: AbortSignal) {
     { signal },
   );
 }
+export type APISampleKind = "recent" | "failed" | "slow" | "4xx";
 /** One endpoint's requests, newest first, optionally only those of a user (anonymous or signed-in ID prefix). */
-export function getAPISamples(filters: APIFilters, user: string, signal?: AbortSignal) {
+export function getAPISamples(
+  filters: APIFilters,
+  user: string,
+  signal?: AbortSignal,
+  kind: APISampleKind = "recent",
+  p95?: number | null,
+) {
   const parameters = serializeAPIFilters(filters);
   if (user) parameters.set("user", user);
+  if (kind !== "recent") parameters.set("sample", kind);
+  if (kind === "slow" && p95 != null) parameters.set("slowAboveMs", String(p95));
   return requestJSON(
     apiSamplesSchema,
     `/api/v1/projects/${encodeURIComponent(filters.projectId)}/apis/samples?${parameters}`,
@@ -281,8 +290,14 @@ export function apiFailureRate(endpoint: { requests: number; failures: number })
 }
 
 export function formatAPIFailureRate(endpoint: { requests: number; failures: number }, digits = 2) {
-  const rate = apiFailureRate(endpoint);
-  return rate === null ? "—" : `${rate.toFixed(digits)}%`;
+  return formatAPIPercent(apiFailureRate(endpoint), digits);
+}
+export function formatAPIPercent(rate: number | null, digits = 2) {
+  if (rate === null) return "—";
+  const minimum = 10 ** -digits;
+  return rate > 0 && rate < minimum
+    ? "<" + minimum.toFixed(digits) + "%"
+    : rate.toFixed(digits) + "%";
 }
 
 /**

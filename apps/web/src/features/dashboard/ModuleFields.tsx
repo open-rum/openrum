@@ -1,4 +1,5 @@
 import { tr } from "@/i18n/dashboard";
+import { ChartPie, ChartBar, Table2, Columns3 } from "lucide-react";
 import { useId } from "react";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -32,6 +33,13 @@ import {
 import { useMetricCatalog, useModulePreview } from "./queries";
 import { CatalogFields } from "./CatalogFields";
 import { coerceCatalogWidget, validateCatalogWidget } from "./catalogRules";
+
+const distributionViews = {
+  composition: [Columns3, tr("堆叠条")],
+  donut: [ChartPie, tr("圆环图")],
+  bar: [ChartBar, tr("排行榜")],
+  table: [Table2, tr("表格")],
+} as const;
 
 export type ModuleFieldsProps = {
   widget: Widget;
@@ -362,6 +370,7 @@ export function ModuleFields({
           <ToggleGroup
             type="single"
             variant="outline"
+            className={widget.type === "breakdown" ? "flex-wrap" : undefined}
             value={widget.view}
             onValueChange={(value) => {
               if (value) onChange({ ...widget, view: value as WidgetView });
@@ -378,6 +387,11 @@ export function ModuleFields({
                   catalogSource && catalog
                     ? validateCatalogWidget({ ...widget, view }, catalog)
                     : null;
+                const option =
+                  widget.type === "breakdown"
+                    ? distributionViews[view as keyof typeof distributionViews]
+                    : undefined;
+                const Icon = option?.[0];
                 return (
                   <ToggleGroupItem
                     key={view}
@@ -385,16 +399,15 @@ export function ModuleFields({
                     disabled={Boolean(reason) && widget.view !== view}
                     title={reason ?? undefined}
                   >
-                    {viewLabels[view]}
+                    {Icon && <Icon className="size-4" aria-hidden />}{" "}
+                    {option?.[1] ?? viewLabels[view]}
                   </ToggleGroupItem>
                 );
               })}
           </ToggleGroup>
-          {widget.view === "donut" ? (
+          {widget.view === "donut" || widget.view === "composition" ? (
             <FieldDescription>
-              {tr(
-                "左侧圆环、右侧排行；超过 6 类时保留前 5 类，其余合并为“其他”。占比基于已返回分组。",
-              )}
+              {tr("超过 6 类时保留前 5 类，其余合并为“其他”。占比基于已返回分组。")}
             </FieldDescription>
           ) : null}
         </Field>

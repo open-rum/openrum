@@ -404,136 +404,154 @@ export function CatalogFields({
         </Field>
       ) : null}
 
-      {shape !== "plain" && !groups.length ? (
-        <Field>
-          <FieldLabel htmlFor={`${id}-topn`}>
-            {shape === "split" ? tr("展示分组数") : tr("最多分组数")}
-          </FieldLabel>
-          <Select
-            value={String(data.topN ?? (shape === "split" ? 5 : 10))}
-            onValueChange={(value) => setData({ topN: Number(value) })}
-          >
-            <SelectTrigger id={`${id}-topn`} className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                {[...new Set(topNOptions)].map((value) => (
-                  <SelectItem key={value} value={String(value)}>
-                    {value}
-                    {tr(" 组")}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-          <FieldDescription>
-            {tr("超出的分组，对于可相加的指标会合并为「其他」。")}
-          </FieldDescription>
-        </Field>
-      ) : null}
-
-      {table && selected.length > 1 ? (
-        <Field>
-          <FieldLabel htmlFor={`${id}-sort`}>{tr("按哪一列取前 N 组")}</FieldLabel>
-          <Select
-            value={data.sort ?? data.metrics[0]}
-            onValueChange={(value) => setData({ sort: value })}
-          >
-            <SelectTrigger id={`${id}-sort`} className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                {selected.map((metric) => (
-                  <SelectItem key={metric.id} value={metric.id}>
-                    {metric.label}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-          <FieldDescription>
-            {tr("表格内的排序可以在表头随时切换，不影响取哪些分组。")}
-          </FieldDescription>
-        </Field>
-      ) : null}
-
-      {compareAvailable ? (
-        <Field orientation="horizontal">
-          <Switch
-            id={`${id}-compare`}
-            checked={data.compare === "previous"}
-            onCheckedChange={(checked) => setData({ compare: checked ? "previous" : undefined })}
-          />
-          <FieldLabel htmlFor={`${id}-compare`}>{tr("叠加上一周期")}</FieldLabel>
-        </Field>
-      ) : null}
-
-      {filterKeys.length ? (
-        <Field>
-          <FieldLabel>{tr("模块筛选")}</FieldLabel>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {filterKeys.map((key) =>
-              key === "eventKind" ? (
-                <label key={key} className="flex flex-col gap-1.5 text-sm">
-                  <span className="text-muted-foreground">{catalogFilterLabels[key]}</span>
-                  <Select
-                    value={data.filters.eventKind ?? "all"}
-                    onValueChange={(value) =>
-                      setData({
-                        filters: {
-                          ...data.filters,
-                          eventKind:
-                            value === "all"
-                              ? undefined
-                              : (value as NonNullable<CatalogData["filters"]["eventKind"]>),
-                        },
-                      })
-                    }
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectGroup>
-                        <SelectItem value="all">{filterPlaceholders.eventKind}</SelectItem>
-                        {Object.entries(eventKindLabels).map(([kind, label]) => (
-                          <SelectItem key={kind} value={kind}>
-                            {label}
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
-                </label>
-              ) : (
-                <label key={key} className="flex flex-col gap-1.5 text-sm">
-                  <span className="text-muted-foreground">{catalogFilterLabels[key]}</span>
-                  <Input
-                    value={data.filters[key] ?? ""}
-                    placeholder={filterPlaceholders[key]}
-                    maxLength={key === "apiUrl" ? 2048 : key === "route" ? 512 : 128}
-                    list={key === "eventName" ? `${id}-event-names` : undefined}
-                    onChange={(event) =>
-                      setData({
-                        filters: { ...data.filters, [key]: event.target.value || undefined },
-                      })
-                    }
-                  />
-                </label>
-              ),
+      {((shape !== "plain" && !groups.length) ||
+        (table && selected.length > 1) ||
+        compareAvailable ||
+        filterKeys.length > 0) && (
+        <details className="border-t pt-4">
+          <summary className="cursor-pointer text-sm font-medium">
+            {tr("高级设置")}
+            {Object.values(data.filters).some(Boolean) && (
+              <span className="ml-2 text-xs text-muted-foreground">
+                {tr("模块筛选")} · {Object.values(data.filters).filter(Boolean).length}
+              </span>
             )}
-          </div>
-          <FieldDescription>
-            {tr("只作用于这个模块；时间与环境跟随页面。")}
-            {filters.release || filters.route
-              ? tr(" 当前链接里的版本或路由筛选会优先于这里。")
-              : ""}
-          </FieldDescription>
-        </Field>
-      ) : null}
+          </summary>
+          <div className="mt-5 flex flex-col gap-5">
+            {shape !== "plain" && !groups.length ? (
+              <Field>
+                <FieldLabel htmlFor={`${id}-topn`}>
+                  {shape === "split" ? tr("展示分组数") : tr("最多分组数")}
+                </FieldLabel>
+                <Select
+                  value={String(data.topN ?? (shape === "split" ? 5 : 10))}
+                  onValueChange={(value) => setData({ topN: Number(value) })}
+                >
+                  <SelectTrigger id={`${id}-topn`} className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      {[...new Set(topNOptions)].map((value) => (
+                        <SelectItem key={value} value={String(value)}>
+                          {value}
+                          {tr(" 组")}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+                <FieldDescription>
+                  {tr("超出的分组，对于可相加的指标会合并为「其他」。")}
+                </FieldDescription>
+              </Field>
+            ) : null}
 
+            {table && selected.length > 1 ? (
+              <Field>
+                <FieldLabel htmlFor={`${id}-sort`}>{tr("按哪一列取前 N 组")}</FieldLabel>
+                <Select
+                  value={data.sort ?? data.metrics[0]}
+                  onValueChange={(value) => setData({ sort: value })}
+                >
+                  <SelectTrigger id={`${id}-sort`} className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      {selected.map((metric) => (
+                        <SelectItem key={metric.id} value={metric.id}>
+                          {metric.label}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+                <FieldDescription>
+                  {tr("表格内的排序可以在表头随时切换，不影响取哪些分组。")}
+                </FieldDescription>
+              </Field>
+            ) : null}
+
+            {compareAvailable ? (
+              <Field orientation="horizontal">
+                <Switch
+                  id={`${id}-compare`}
+                  checked={data.compare === "previous"}
+                  onCheckedChange={(checked) =>
+                    setData({ compare: checked ? "previous" : undefined })
+                  }
+                />
+                <FieldLabel htmlFor={`${id}-compare`}>{tr("叠加上一周期")}</FieldLabel>
+              </Field>
+            ) : null}
+
+            {filterKeys.length ? (
+              <Field>
+                <FieldLabel>{tr("模块筛选")}</FieldLabel>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {filterKeys.map((key) =>
+                    key === "eventKind" ? (
+                      <label key={key} className="flex flex-col gap-1.5 text-sm">
+                        <span className="text-muted-foreground">{catalogFilterLabels[key]}</span>
+                        <Select
+                          value={data.filters.eventKind ?? "all"}
+                          onValueChange={(value) =>
+                            setData({
+                              filters: {
+                                ...data.filters,
+                                eventKind:
+                                  value === "all"
+                                    ? undefined
+                                    : (value as NonNullable<CatalogData["filters"]["eventKind"]>),
+                              },
+                            })
+                          }
+                        >
+                          <SelectTrigger className="w-full">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectGroup>
+                              <SelectItem value="all">{filterPlaceholders.eventKind}</SelectItem>
+                              {Object.entries(eventKindLabels).map(([kind, label]) => (
+                                <SelectItem key={kind} value={kind}>
+                                  {label}
+                                </SelectItem>
+                              ))}
+                            </SelectGroup>
+                          </SelectContent>
+                        </Select>
+                      </label>
+                    ) : (
+                      <label key={key} className="flex flex-col gap-1.5 text-sm">
+                        <span className="text-muted-foreground">{catalogFilterLabels[key]}</span>
+                        <Input
+                          value={data.filters[key] ?? ""}
+                          placeholder={filterPlaceholders[key]}
+                          maxLength={key === "apiUrl" ? 2048 : key === "route" ? 512 : 128}
+                          list={key === "eventName" ? `${id}-event-names` : undefined}
+                          onChange={(event) =>
+                            setData({
+                              filters: { ...data.filters, [key]: event.target.value || undefined },
+                            })
+                          }
+                        />
+                      </label>
+                    ),
+                  )}
+                </div>
+                <FieldDescription>
+                  {tr("只作用于这个模块；时间与环境跟随页面。")}
+                  {filters.release || filters.route
+                    ? tr(" 当前链接里的版本或路由筛选会优先于这里。")
+                    : ""}
+                </FieldDescription>
+              </Field>
+            ) : null}
+          </div>
+        </details>
+      )}
       {removed.length ? (
         <p role="status" className="text-xs text-muted-foreground">
           {tr("为保持配置有效，已移除：")}

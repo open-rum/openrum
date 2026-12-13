@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import { tr } from "@/i18n/issues";
 import { formatLocale } from "@/i18n";
 import { useQuery } from "@tanstack/react-query";
@@ -24,17 +25,30 @@ function timelineWindow(event: EventDetail) {
   return { from: new Date(anchor - 15 * 60 * 1000), to: new Date(anchor + 5 * 60 * 1000) };
 }
 
-function useEventTimeline(event: EventDetail) {
+export function EventBreadcrumbs({ event }: { event: EventDetail }) {
+  const placeholder = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState(() => typeof IntersectionObserver === "undefined");
+  useEffect(() => {
+    if (ready || !placeholder.current) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          observer.disconnect();
+          setReady(true);
+        }
+      },
+      { rootMargin: "96px 0px" },
+    );
+    observer.observe(placeholder.current);
+    return () => observer.disconnect();
+  }, [ready]);
   const { from, to } = timelineWindow(event);
-  return useQuery({
+  const timeline = useQuery({
     queryKey: ["session-timeline", event.projectId, event.sessionId, from, to],
     queryFn: ({ signal }) => getSessionTimeline(event.projectId, event.sessionId, from, to, signal),
+    enabled: ready,
   });
-}
-
-export function EventBreadcrumbs({ event }: { event: EventDetail }) {
-  const { from, to } = timelineWindow(event);
-  const timeline = useEventTimeline(event);
+  if (!ready) return <div className="h-12" ref={placeholder} aria-hidden="true" />;
   if (timeline.isLoading) return <p className="issue-empty-copy">{tr("正在加载会话时间线…")}</p>;
   // Web vitals (LCP, INP, CLS…) describe page performance, not what led to the error;
   // the Session page keeps the complete timeline.
@@ -61,6 +75,7 @@ export function EventBreadcrumbs({ event }: { event: EventDetail }) {
     events: truncatedPreview ? [...before.slice(-(TIMELINE_PREVIEW - 1)), errorItem] : fullEvents,
   };
   const timelineProps = {
+    currentIssueFingerprint: event.fingerprint,
     breadcrumbs: event.breadcrumbs,
     errorTimestamp: event.timestamp,
     projectId: event.projectId,

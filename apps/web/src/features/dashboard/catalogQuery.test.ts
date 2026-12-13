@@ -51,8 +51,20 @@ describe("catalog module queries", () => {
     expect(catalogQueryParams(ranked, filters, 30)).toMatchObject({
       shape: "table",
       compare: true,
+      sparkline: false,
+    });
+    const saved = createCatalogWidget("ranked-table", {
+      metrics: ["traffic.pageViews"],
+      dimension: "route",
       sparkline: true,
     });
+    for (const widget of [ranked, saved]) {
+      const summary = new URLSearchParams(
+        metricsQueryString(catalogQueryParams(widget, filters, 30)),
+      );
+      expect(summary.has("sparkline")).toBe(false);
+      expect(summary.get("compare")).toBe("previous");
+    }
     // The retired world map view reads as ranked bars and asks for no special limit.
     const legacy = widgetSchema.parse({
       ...createCatalogWidget("breakdown", {

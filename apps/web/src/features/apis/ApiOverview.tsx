@@ -30,7 +30,7 @@ export function ApiOverview({
   const failureRate = apiFailureRate(summary);
   const previousFailureRate = previous ? apiFailureRate(previous) : undefined;
   return (
-    <section className="api-overview" aria-label={tr("API 健康概览")}>
+    <section className="api-overview api-health" aria-label={tr("API 健康概览")}>
       <div className="api-summary-grid">
         <SummaryCard
           label={tr("请求量")}
@@ -108,7 +108,7 @@ function SummaryCard({
       </CardHeader>
       <CardContent>
         <strong>{value}</strong>
-        <span>{note}</span>
+        <span className="text-pretty">{note}</span>
       </CardContent>
     </Card>
   );
@@ -134,17 +134,20 @@ function relativeChange(current: number | null, previous: number | null | undefi
   if (current === null || previous === null || previous === undefined || previous === 0) {
     return undefined;
   }
-  const ratio = ((current - previous) / previous) * 100;
+  const ratio = Number((((current - previous) / previous) * 100).toFixed(1));
   return { text: `${ratio > 0 ? "+" : ""}${ratio.toFixed(1)}%`, sign: sign(ratio) };
 }
 
 function pointChange(current: number | null, previous: number | null | undefined): Change {
   if (current === null || previous === null || previous === undefined) return undefined;
-  const difference = current - previous;
-  return { text: `${difference > 0 ? "+" : ""}${difference.toFixed(2)}pp`, sign: sign(difference) };
+  const difference = Number((current - previous).toFixed(2));
+  return {
+    text: `${difference > 0 ? "+" : ""}${difference.toFixed(2)}pp`,
+    sign: sign(difference),
+  };
 }
 
 function sign(value: number): -1 | 0 | 1 {
-  if (Math.abs(value) < 0.05) return 0;
+  if (value === 0) return 0;
   return value > 0 ? 1 : -1;
 }

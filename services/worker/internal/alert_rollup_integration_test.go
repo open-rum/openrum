@@ -67,7 +67,7 @@ func TestAlertMetricsReadExistingRollups(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	metrics := NewClickHouseAlertMetrics(database)
+	metrics := NewClickHouseAlertMetrics(database, nil)
 	for _, test := range []struct {
 		metric metadata.AlertMetric
 		want   float64

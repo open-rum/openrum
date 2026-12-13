@@ -1,8 +1,8 @@
 import { tr } from "@/i18n/issues";
 import { formatLocale } from "@/i18n";
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { timeAxis, valueAxis, VALUE_AXIS_MARGIN_TOP } from "@/lib/charts/axes";
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, Cell, CartesianGrid, XAxis, YAxis } from "recharts";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
 import { useChartMotion } from "@/lib/charts/useChartMotion";
 import {
@@ -10,21 +10,23 @@ import {
   chartTicks,
   intervalLabel,
   type TimeSeriesRange,
+  type TimeSeriesRow,
 } from "@/lib/charts/timeSeries";
 import { useChartWidth } from "@/lib/charts/useChartWidth";
 import type { IssueDetailResponse } from "@/lib/api/issues";
 import { formatIssueTrendTime, formatIssueTrendTooltip } from "./trendTime";
 import { useBarRadiusTop } from "@/lib/charts/useBarRadius";
 
-type Metric = "events" | "users";
+type Metric = "events" | "users" | "sessions";
 
 const config = {
   events: { label: tr("错误事件"), color: "var(--ds-chart-1)" },
+  sessions: { label: tr("影响会话"), color: "var(--ds-chart-1)" },
   users: { label: tr("影响用户"), color: "var(--ds-chart-1)" },
 };
 
 /**
- * Sentry-style trends strip: the event and user totals double as the series switch, a short
+ * Sentry-style trends strip: the range totals double as the series switch, a short
  * column chart sits in the middle, and the tag preview fills the right edge.
  */
 export function IssueTrend({
@@ -35,13 +37,14 @@ export function IssueTrend({
 }: {
   trend: IssueDetailResponse["trend"];
   range: TimeSeriesRange;
-  totals: { events: number; users: number };
+  totals: Pick<IssueDetailResponse["issue"], Metric>;
   tags?: ReactNode;
 }) {
   const barRadius = useBarRadiusTop();
   const animate = useChartMotion();
   const [metric, setMetric] = useState<Metric>("events");
-  const data = bucketRows(trend, range);
+  const data = useMemo(() => bucketRows(trend, range), [trend, range]);
+  const peak = trend.reduce((max, point) => Math.max(max, point[metric]), 0);
   const { ref, width } = useChartWidth(data.length > 0);
   return (
     <section className="issue-panel issue-trend-strip" aria-label={tr("趋势与标签")}>
@@ -50,11 +53,13 @@ export function IssueTrend({
           [
             ["events", tr("事件"), totals.events],
             ["users", tr("用户"), totals.users],
+            ["sessions", tr("会话"), totals.sessions],
           ] as const
         ).map(([key, label, value]) => (
           <button
             key={key}
             type="button"
+            title={config[key].label}
             aria-pressed={metric === key}
             onClick={() => setMetric(key)}
           >
@@ -74,8 +79,8 @@ export function IssueTrend({
           <ChartContainer
             ref={ref}
             config={config}
-            className="aspect-auto h-[132px] w-full"
-            aria-label={metric === "events" ? tr("错误事件趋势") : tr("影响用户趋势")}
+            className="aspect-auto h-[128px] w-full"
+            aria-label={tr("{0}趋势", config[metric].label)}
           >
             <BarChart
               accessibilityLayer
@@ -92,15 +97,21 @@ export function IssueTrend({
               />
               <YAxis allowDecimals={false} tickCount={3} {...valueAxis()} />
               <ChartTooltip
+                cursor={false}
                 content={<ChartTooltipContent labelFormatter={formatIssueTrendTooltip} />}
               />
               <Bar
                 dataKey={metric}
                 fill={`var(--color-${metric})`}
                 radius={barRadius}
-                maxBarSize={16}
+                maxBarSize={14}
                 isAnimationActive={animate}
-              />
+                activeBar={{ fillOpacity: 1 }}
+              >
+                {data.map((row: TimeSeriesRow) => (
+                  <Cell key={row.timestamp} fillOpacity={row[metric] === peak ? 1 : 0.58} />
+                ))}
+              </Bar>
             </BarChart>
           </ChartContainer>
         ) : (

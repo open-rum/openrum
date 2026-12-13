@@ -15,6 +15,7 @@ func TestDashboardDistributionViewValidation(t *testing.T) {
 		{"retired country map", "breakdown", "events", "country", "map", false},
 		{"country bars", "breakdown", "events", "country", "bar", true},
 		{"country table", "breakdown", "events", "country", "table", true},
+		{"browser share bar", "breakdown", "events", "browser", "composition", true},
 		{"country donut", "breakdown", "events", "country", "donut", true},
 		{"device donut", "breakdown", "events", "device", "donut", true},
 		{"browser donut", "breakdown", "events", "browser", "donut", true},
@@ -69,7 +70,7 @@ func TestDashboardStatAppearanceValidation(t *testing.T) {
 }
 
 func TestCatalogBreakdownRejectsTheRetiredMapView(t *testing.T) {
-	for view, valid := range map[string]bool{"bar": true, "table": true, "donut": true, "map": false} {
+	for view, valid := range map[string]bool{"bar": true, "table": true, "donut": true, "composition": true, "map": false} {
 		raw := json.RawMessage(fmt.Sprintf(`{"schemaVersion":1,"widgets":[{"id":"countries","type":"breakdown","version":2,"title":"各国 PV","size":"half","view":%q,"data":{"source":"catalog","metrics":["traffic.pageViews"],"dimension":"country","filters":{}}}]}`, view))
 		if err := ValidateDashboardConfig(raw, nil); (err == nil) != valid {
 			t.Fatalf("%s: valid=%v error=%v", view, valid, err)

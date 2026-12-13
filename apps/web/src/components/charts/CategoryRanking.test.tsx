@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PlotData } from "@/lib/charts/plotData";
 import { CategoryRanking } from "./CategoryRanking";
@@ -27,6 +27,29 @@ function fixture(values: Array<number | null>): PlotData {
 }
 
 describe("category ranking", () => {
+  it("keeps the selected filter and keyboard activation tied to the event key after sorting", () => {
+    const data = fixture([10, 30]);
+    data.rows[0].key = "error";
+    data.rows[1].key = "api";
+    const onSelect = vi.fn();
+    const view = render(
+      <CategoryRanking
+        compact
+        shaded
+        title="类型"
+        data={data}
+        selectedKey="error"
+        onSelect={onSelect}
+      />,
+    );
+    const [first, second] = view.getAllByRole("button");
+    expect(first.getAttribute("aria-pressed")).toBe("false");
+    expect(second.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(first);
+    fireEvent.keyDown(second, { key: "Enter" });
+    fireEvent.keyDown(first, { key: " " });
+    expect(onSelect.mock.calls).toEqual([["api"], ["error"], ["api"]]);
+  });
   it("uses all matching events as the denominator when top groups omit other events", () => {
     const data = fixture([200]);
     data.distribution = { ...data.distribution!, total: 300 };

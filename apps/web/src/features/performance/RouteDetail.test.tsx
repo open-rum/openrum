@@ -99,45 +99,50 @@ describe("RouteDetail", () => {
   it("states the facts and compares with the previous period without a verdict on cause", () => {
     const { container } = mount();
     const line = container.querySelector("[data-route-summary]")!.textContent!;
-    expect(line).toContain("LCP P75 4210 ms");
+    expect(container.querySelectorAll("[data-vital-metric]")).toHaveLength(5);
+    expect(line).toContain("4.21s");
     expect(line).toContain("较差");
-    expect(line).toContain("上一周期 3050 ms");
-    expect(line).toContain("+38.0%");
+    expect(screen.getByTitle("上一周期 3050 ms")).toBeTruthy();
+    expect(line).toContain("↑ 38.0%");
     // 50 + 10 of 100 samples are above 4000ms.
-    expect(line).toContain("60%");
+    expect(container.querySelector("[data-rating-shares]")!.textContent).toContain("较差 60%");
     expect(line).not.toMatch(/变差|导致|原因/);
     // The two newest releases side by side, newest first, with no verdict.
     expect(container.querySelector("[data-release-compare]")!.textContent).toBe(
-      "v2.3.14720 msvsv2.3.03120 ms",
+      "v2.3.14.72 svsv2.3.03.12 s",
     );
     expect(container.querySelector("[data-rating-shares]")!.textContent).toContain("良好 20%");
   });
 
   it("shows no change when the previous window has not loaded", () => {
     const { container } = mount({ previousSummary: undefined, previousTrend: undefined });
-    expect(container.querySelector("[data-route-summary]")!.textContent).toContain("上一周期 —");
-    expect(screen.getAllByText("上一周期无对比")).toHaveLength(5);
+    expect(container.querySelector("[data-route-summary]")!.textContent).not.toContain(
+      "较上一周期",
+    );
+    expect(screen.queryByRole("switch", { name: "上一周期" })).toBeNull();
   });
 
   it("switches the metric from the picker", async () => {
     const { onMetricChange } = mount();
     const picker = screen.getByRole("group", { name: "选择指标" });
     expect(screen.getByRole("button", { name: /^LCP/ }).getAttribute("aria-pressed")).toBe("true");
-    expect(picker.textContent).toContain("环比 +38.0%");
+    expect(picker.textContent).toContain("↑ 38.0%");
     await userEvent.click(screen.getByRole("button", { name: /^INP/ }));
     expect(onMetricChange).toHaveBeenCalledWith("INP");
   });
 
   it("draws the previous period beside the current trend and the histogram", async () => {
     const { container } = mount();
-    await waitFor(() => expect(container.querySelectorAll(".recharts-line")).toHaveLength(2));
+    await waitFor(() => expect(container.querySelectorAll(".recharts-area")).toHaveLength(2));
+    await userEvent.click(screen.getByRole("switch", { name: "上一周期" }));
+    await waitFor(() => expect(container.querySelectorAll(".recharts-area")).toHaveLength(1));
     // Per-bucket colours come from bucketRating, covered in routeDetailModel.test.ts.
     await waitFor(() => expect(container.querySelectorAll(".recharts-bar")).toHaveLength(1));
   });
 
   it("breaks down by device, browser, region and release using segmented ToggleGroup, slowest first", async () => {
     mount();
-    const table = screen.getByRole("region", { name: "影响了谁" });
+    const table = screen.getByRole("region", { name: "影响分析" });
     const tabs = screen.getByRole("radiogroup", { name: "拆分维度" });
     expect(tabs.querySelector('[data-slot="toggle-group-thumb"]')).not.toBeNull();
     expect([...tabs.querySelectorAll('[role="radio"]')].map((tab) => tab.textContent)).toEqual([
@@ -152,9 +157,15 @@ describe("RouteDetail", () => {
     expect(rows[0]).toContain("Chrome Android");
     expect(rows[0]).toContain("40%");
     await userEvent.click(screen.getByRole("radio", { name: "地区" }));
-    expect(table.querySelector("tbody tr")!.textContent).toContain("6400 ms");
+    expect(table.querySelector("tbody tr")!.textContent).toContain("6.40 s");
     await userEvent.click(screen.getByRole("radio", { name: "版本" }));
     expect(table.querySelector("tbody tr")!.textContent).toContain("v2.3.1");
+  });
+
+  it("identifies the P75 rating when the displayed percentile differs", () => {
+    mount({ percentile: "p95" });
+    expect(screen.getByLabelText("选择指标").textContent).toContain("P75 较差");
+    expect(screen.getByRole("columnheader", { name: "P75 判定" })).toBeTruthy();
   });
 
   it("renders dashed partial edge series and note when the window clips an edge bucket", async () => {
@@ -166,14 +177,39 @@ describe("RouteDetail", () => {
       },
     });
     // previous + solid current + partial current dashed line
-    await waitFor(() => expect(container.querySelectorAll(".recharts-line")).toHaveLength(3));
+    await waitFor(() => expect(container.querySelectorAll(".recharts-area")).toHaveLength(3));
     expect(container.textContent).toContain("未满一个周期");
+    expect(container.textContent).not.toContain("流量下降");
+  });
+
+  it("reveals slow samples ten at a time and keeps the full URL on hover", async () => {
+    const pageUrl = "https://shop.example/checkout?step=payment#pay";
+    mount({
+      detail: {
+        ...detail,
+        samples: Array.from({ length: 25 }, (_, index) => ({
+          ...detail.samples[0],
+          pageUrl,
+          eventId: String(index),
+        })),
+      },
+    });
+    const rows = () =>
+      screen.getByRole("region", { name: "最慢样本" }).querySelectorAll("tbody tr");
+    expect(rows()).toHaveLength(10);
+    expect(rows()[0].querySelector("code")?.textContent).toBe("/checkout");
+    expect(rows()[0].querySelector("code")?.title).toBe(pageUrl);
+    await userEvent.click(screen.getByRole("button", { name: "加载更多" }));
+    expect(rows()).toHaveLength(20);
+    await userEvent.click(screen.getByRole("button", { name: "加载更多" }));
+    expect(rows()).toHaveLength(25);
+    expect(screen.queryByRole("button", { name: "加载更多" })).toBeNull();
   });
 
   it("lists slow samples with region and release", () => {
     mount();
     const samples = screen.getByRole("region", { name: "最慢样本" });
-    expect(samples.textContent).toContain("11840 ms");
+    expect(samples.textContent).toContain("11.84 s");
     expect(samples.textContent).toContain("IN");
     expect(samples.textContent).toContain("v2.3.1");
     const link = screen.getByRole("link", { name: "查看会话" });

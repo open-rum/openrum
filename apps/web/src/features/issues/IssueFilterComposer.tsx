@@ -21,7 +21,7 @@ import { countryLabel, deviceLabel } from "@/features/filters/dimensionLabels";
 import type { IssueFilters, IssueOverviewResponse, IssuesResponse } from "@/lib/api/issues";
 import { useSearchSuggest } from "@/lib/search/useSearchSuggest";
 
-const STATE_FIELDS = new Set(["is", "assigned"]);
+const LOCAL_FIELDS = new Set(["is", "assigned", "error.source"]);
 
 /**
  * The Issues search: every condition, from title to user and the Issue's own status and
@@ -53,7 +53,7 @@ export function IssueFilterComposer({
   // is: and assigned: read Issue state, which the server's value index does not hold.
   const suggest = useCallback<typeof serverSuggest>(
     async (field, contains, signal) =>
-      STATE_FIELDS.has(field.key) ? [] : serverSuggest(field, contains, signal),
+      LOCAL_FIELDS.has(field.key) ? [] : serverSuggest(field, contains, signal),
     [serverSuggest],
   );
   return (
@@ -128,6 +128,16 @@ function issueFields(
       hint: tr("归并后的错误消息"),
       aliases: ["message", "error.message", tr("错误消息")],
       icon: TextSearchIcon,
+    },
+    {
+      key: "error.source",
+      type: "enum",
+      label: tr("上报来源"),
+      hint: tr("由业务代码主动上报"),
+      aliases: [tr("自定义错误")],
+      icon: TagIcon,
+      equalsOnly: true,
+      options: [{ value: "custom", label: tr("自定义错误") }],
     },
     {
       key: "error.type",

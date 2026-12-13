@@ -46,6 +46,26 @@ describe("mockIssues", () => {
     expect(timeline.events.some((item) => item.eventId === event.eventId)).toBe(true);
   });
 
+  it("shows a custom payment error in the default list and keeps its source through filtering and drill-down", () => {
+    const base = { ...defaultIssueFilters(projectId, fixedNow), q: "is:unresolved" };
+    const list = mockIssues(base).issues;
+    const payment = list.find((issue) => issue.errorType === "PaymentDeclinedError")!;
+    expect(payment.errorSource).toBe("custom");
+    expect(list.some((issue) => !issue.errorSource)).toBe(true);
+    const filtered = { ...base, q: "is:unresolved AND error.source:custom" };
+    expect(mockIssues(filtered).issues.map((issue) => issue.fingerprint)).toEqual([
+      payment.fingerprint,
+    ]);
+    expect(mockIssueOverview(filtered).errorTypes.map((item) => item.value)).toContain(
+      payment.errorType,
+    );
+    expect(mockIssueDetail(filtered, payment.fingerprint).issue.errorSource).toBe("custom");
+    expect(mockIssueEvents(filtered, payment.fingerprint).events[0]).toMatchObject({
+      errorMechanism: "custom",
+      handled: true,
+    });
+  });
+
   it("applies status, sort and search filters deterministically", () => {
     const base = defaultIssueFilters(projectId, fixedNow);
     const first = mockIssues(base).issues[0];

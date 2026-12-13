@@ -372,3 +372,42 @@ func pearson(samples []sample) float64 {
 	}
 	return covariance / math.Sqrt(varianceX*varianceY)
 }
+
+func TestCheckoutTagsFollowShopperAndTrafficSource(t *testing.T) {
+	from, to := testWindow()
+	scenario := PresetScenario("error-burst", from, to)
+	scenario.BaseURL = "https://shop.example.com"
+	scenario.Environment = "production"
+	scenario.Users = &UserPool{Visitors: 60, SignedIn: 0.6}
+	batches, _, err := Build(scenario)
+	if err != nil {
+		t.Fatal(err)
+	}
+	choices := map[string]map[string]bool{}
+	visitors := map[string]string{}
+	for _, batch := range batches {
+		c := batch.Envelope.Context
+		if len(c.Tags) != 6 || c.Tags["channel"] != storeChannel(c.Page.Referrer) || (c.UserID == "") != (c.Tags["customer_tier"] == "guest") {
+			t.Fatalf("unexpected tags: %v", c.Tags)
+		}
+		variant := c.Tags["checkout_variant"]
+		if previous, ok := visitors[c.AnonymousUserID]; ok && variant != previous {
+			t.Fatal("experiment changed across visits")
+		}
+		visitors[c.AnonymousUserID] = variant
+		for key, value := range c.Tags {
+			if choices[key] == nil {
+				choices[key] = map[string]bool{}
+			}
+			choices[key][value] = true
+		}
+	}
+	for _, key := range []string{"customer_tier", "channel", "checkout_variant", "payment_method", "shipping_method", "cart_size"} {
+		if len(choices[key]) < 2 {
+			t.Errorf("no variation for %s", key)
+		}
+	}
+	if tags := storeTags(sessionSeed{}, "/search"); len(tags) != 2 {
+		t.Fatalf("checkout fields on search: %v", tags)
+	}
+}

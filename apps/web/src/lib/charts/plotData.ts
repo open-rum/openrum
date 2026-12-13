@@ -13,6 +13,9 @@ export type SeriesDefinition = {
   unit: Unit;
   color: string;
   ink: string;
+  /** Override the default series view for a mixed chart. */
+  renderAs?: "bar" | "area" | "line";
+  formatValue?: (value: number) => string;
   /**
    * "previous" is the comparison period, drawn dashed behind the current one. "partial" is
    * the stretch of a series covering a bucket that has not run its whole interval, drawn

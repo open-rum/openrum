@@ -57,7 +57,7 @@ export function catalogSpecForWidget(widget: Widget): CatalogSpec | undefined {
       widget.type === "stat" || widget.type === "ranked-table" || data.compare === "previous",
     topN: data.topN,
     sort: data.sort,
-    sparkline: widget.type === "ranked-table" || Boolean(data.sparkline),
+    sparkline: shape !== "table" && Boolean(data.sparkline),
     stack,
     groups: data.groups,
   };
@@ -188,10 +188,10 @@ export function validateCatalogWidget(widget: Widget, catalog: MetricCatalog): s
   if (!spec) return null;
   const reason = validateCatalogSpec(spec, catalog);
   if (reason) return reason;
-  if (widget.view === "donut") {
+  if (widget.view === "donut" || widget.view === "composition") {
     const metric = catalog.metrics.find((entry) => entry.id === spec.metrics[0]);
     if (!metric?.additiveDimensions.includes(spec.dimension ?? ""))
-      return tr("圆环图需要能按分组相加的指标。");
+      return tr("占比图需要能按分组相加的指标。");
   }
   return null;
 }
@@ -280,9 +280,13 @@ export function coerceCatalogWidget(
     widget.type === "metric-table"
   ) {
     if (!data.dimension && first) data.dimension = first.dimensions[0];
-    if (view === "donut" && first && !first.additiveDimensions.includes(data.dimension ?? "")) {
+    if (
+      (view === "donut" || view === "composition") &&
+      first &&
+      !first.additiveDimensions.includes(data.dimension ?? "")
+    ) {
       view = "bar";
-      removed.push(tr("圆环展示"));
+      removed.push(tr("占比展示"));
     }
   }
   return { widget: { ...widget, view, data }, removed };

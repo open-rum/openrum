@@ -112,22 +112,29 @@ func (repository *OverviewRepository) Get(ctx context.Context, requested Overvie
 	if err != nil {
 		return Overview{}, err
 	}
-	current, err := repository.readKPIs(ctx, filters)
-	if err != nil {
-		return Overview{}, err
-	}
-	previousFilters := filters.previousPeriod()
-	previous, err := repository.readKPIs(ctx, previousFilters)
-	if err != nil {
-		return Overview{}, err
-	}
-	interval := overviewInterval(filters.To.Sub(filters.From))
-	if filters.MaxPoints > 0 {
-		interval = adaptiveSeriesInterval(filters.To.Sub(filters.From), filters.MaxPoints)
-	}
-	series, err := repository.readSeries(ctx, filters, interval)
-	if err != nil {
-		return Overview{}, err
+	result := Overview{From: filters.From, To: filters.To}
+	if !filters.TopIssuesOnly {
+		current, err := repository.readKPIs(ctx, filters)
+		if err != nil {
+			return Overview{}, err
+		}
+		previousFilters := filters.previousPeriod()
+		previous, err := repository.readKPIs(ctx, previousFilters)
+		if err != nil {
+			return Overview{}, err
+		}
+		interval := overviewInterval(filters.To.Sub(filters.From))
+		if filters.MaxPoints > 0 {
+			interval = adaptiveSeriesInterval(filters.To.Sub(filters.From), filters.MaxPoints)
+		}
+		series, err := repository.readSeries(ctx, filters, interval)
+		if err != nil {
+			return Overview{}, err
+		}
+		result.IntervalSeconds = int64(interval / time.Second)
+		result.KPIs = current
+		result.Comparison = OverviewComparison{From: previousFilters.From, To: previousFilters.To, Previous: previous, Changes: compareKPIs(current, previous)}
+		result.Series = series
 	}
 	topIssues, err := repository.readTopIssues(ctx, filters)
 	if err != nil {
@@ -137,17 +144,9 @@ func (repository *OverviewRepository) Get(ctx context.Context, requested Overvie
 	if err != nil {
 		return Overview{}, err
 	}
-	return Overview{
-		From: filters.From, To: filters.To, IntervalSeconds: int64(interval / time.Second),
-		KPIs: current,
-		Comparison: OverviewComparison{
-			From: previousFilters.From, To: previousFilters.To, Previous: previous,
-			Changes: compareKPIs(current, previous),
-		},
-		Series:    series,
-		TopIssues: topIssues,
-		Freshness: freshness,
-	}, nil
+	result.TopIssues = topIssues
+	result.Freshness = freshness
+	return result, nil
 }
 
 func (repository *OverviewRepository) readTopIssues(ctx context.Context, filters OverviewFilters) ([]OverviewIssue, error) {

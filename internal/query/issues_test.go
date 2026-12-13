@@ -75,6 +75,8 @@ func TestIssuesRepositoryJoinsStateFiltersFacetsTrendAndCursor(t *testing.T) {
 	checkoutPage, paymentPage := uuid.New(), uuid.New()
 	checkoutOne := makeError("v1:checkout", "production", "Chrome", "user-a", from.Add(5*time.Minute))
 	checkoutOne["user_id"], checkoutOne["page_id"], checkoutOne["route"], checkoutOne["country"] = "customer-1", checkoutPage.String(), "/checkout", "US"
+	checkoutOne["error_mechanism"] = "custom"
+	checkoutOne["attributes"] = map[string]string{"tag.plan": "pro", "not_a_tag": "private"}
 	checkoutTwo := makeError("v1:checkout", "production", "Chrome", "user-b", from.Add(10*time.Minute))
 	checkoutTwo["user_id"], checkoutTwo["page_id"], checkoutTwo["route"], checkoutTwo["country"] = "customer-1", checkoutPage.String(), "/checkout", "US"
 	payment := makeError("v1:payment", "production", "Safari", "user-c", from.Add(15*time.Minute))
@@ -96,6 +98,7 @@ func TestIssuesRepositoryJoinsStateFiltersFacetsTrendAndCursor(t *testing.T) {
 	detailError := makeError("v1:event-detail", "staging", "Chrome", "visitor-pseudonym", from.Add(25*time.Minute))
 	detailError["event_id"], detailError["session_id"] = eventID.String(), sessionID.String()
 	detailError["release"], detailError["error_stack"] = "checkout@2.0.0", "at submit (https://shop.example/assets/app.js:4:8)"
+	detailError["attributes"] = map[string]string{"tag.plan": "free", "other": "not returned"}
 	detailError["breadcrumbs"] = []string{"click:button#pay"}
 	detailAPI := fixtureRow(t, fixture, fixture.Events[3], from.Add(24*time.Minute))
 	detailAPI["project_id"], detailAPI["event_id"], detailAPI["session_id"] = projectID.String(), uuid.NewString(), sessionID.String()
@@ -109,6 +112,38 @@ func TestIssuesRepositoryJoinsStateFiltersFacetsTrendAndCursor(t *testing.T) {
 	}
 	repository := NewIssuesRepository(clickhouse, stateRepository)
 	filters := IssueFilters{ProjectID: projectID, From: from, To: from.Add(time.Hour), Environment: "production", Limit: 1}
+	tagFilter := filters
+	tagFilter.Fingerprint = "v1:checkout"
+	groups, err := repository.Tags(ctx, tagFilter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, group := range groups {
+		if group.Field == "attributes.tag.plan" {
+			found = len(group.Values) == 1 && group.Values[0].Value == "pro" && group.Values[0].Events == 1
+		}
+		if group.Field == "attributes.not_a_tag" {
+			t.Fatal("non-tag attribute in issue tags")
+		}
+	}
+	if !found {
+		t.Fatalf("missing plan in %+v", groups)
+	}
+	tagFilter.Query = `attributes.tag.plan:"pro"`
+	scoped, err := repository.List(ctx, tagFilter)
+	if err != nil || len(scoped.Issues) != 1 || scoped.Issues[0].Events != 1 || len(scoped.Facets.Browsers) != 1 || scoped.Facets.Browsers[0].Events != 1 {
+		t.Fatalf("filtered detail=%+v err=%v", scoped, err)
+	}
+	scopedTrend, err := repository.Trend(ctx, tagFilter, tagFilter.Fingerprint)
+	if err != nil || len(scopedTrend) != 1 || scopedTrend[0].Events != 1 {
+		t.Fatalf("filtered trend=%+v err=%v", scopedTrend, err)
+	}
+	tagFilter.Limit = 10
+	scopedSamples, err := NewEventRepository(clickhouse).ListIssueEvents(ctx, tagFilter, tagFilter.Fingerprint)
+	if err != nil || len(scopedSamples.Events) != 1 || scopedSamples.Events[0].VisitorID != "user-a" {
+		t.Fatalf("filtered samples=%+v err=%v", scopedSamples, err)
+	}
 	first, err := repository.List(ctx, filters)
 	if err != nil {
 		t.Fatal(err)
@@ -116,6 +151,23 @@ func TestIssuesRepositoryJoinsStateFiltersFacetsTrendAndCursor(t *testing.T) {
 	if len(first.Issues) != 1 || first.Issues[0].Fingerprint != "v1:checkout" || first.Issues[0].Events != 2 ||
 		first.Issues[0].Users != 2 || first.Issues[0].Status != metadata.IssueStatusResolved || first.NextCursor == "" {
 		t.Fatalf("first page=%+v", first)
+	}
+	if first.Issues[0].ErrorSource != "mixed" {
+		t.Fatalf("source=%q", first.Issues[0].ErrorSource)
+	}
+	custom := filters
+	custom.Query = "error.source:custom"
+	custom.RowDetails = true
+	for _, user := range []string{"", "customer-1"} {
+		custom.UserID = user
+		page, err := repository.List(ctx, custom)
+		if err != nil || len(page.Issues) != 1 || page.Issues[0].ErrorSource != "custom" || page.Issues[0].Events != 1 || page.Issues[0].Fingerprint != "v1:checkout" {
+			t.Fatalf("custom=%+v err=%v", page, err)
+		}
+	}
+	samplesCustom, err := NewEventRepository(clickhouse).ListIssueEvents(ctx, custom, "v1:checkout")
+	if err != nil || len(samplesCustom.Events) != 1 || samplesCustom.Events[0].ErrorMechanism != "custom" || samplesCustom.NextCursor != "" {
+		t.Fatalf("wrong custom samples: %v", err)
 	}
 	details := filters
 	details.RowDetails = true
@@ -233,7 +285,7 @@ func TestIssuesRepositoryJoinsStateFiltersFacetsTrendAndCursor(t *testing.T) {
 		t.Fatal(err)
 	}
 	detail, err := events.Get(ctx, eventID)
-	if err != nil || !detail.Availability.Stack || !detail.Availability.Breadcrumbs || !detail.Availability.Release ||
+	if err != nil || len(detail.Tags) != 1 || detail.Tags["tag.plan"] != "free" || !detail.Availability.Stack || !detail.Availability.Breadcrumbs || !detail.Availability.Release ||
 		len(detail.RelatedAPIs) != 1 || detail.RelatedAPIs[0].Status != 503 || detail.RelatedAPIs[0].URL != "https://api.example/orders" ||
 		detail.MappedStack == nil || detail.MappedStack.Status != "mapped" {
 		t.Fatalf("detail=%+v err=%v", detail, err)

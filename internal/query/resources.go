@@ -50,6 +50,7 @@ var resourceSorts = map[string]string{
 // resource_metrics_1m, which keeps environment, type, host and url only, so
 // there is no release or route filter.
 type ResourceFilters struct {
+	SummaryOnly bool // Previous-period comparisons need just the five aggregate metrics.
 	ProjectID   uuid.UUID
 	From        time.Time
 	To          time.Time
@@ -265,6 +266,9 @@ func (repository *ResourceRepository) Overview(ctx context.Context, requested Re
 		FROM `+table+` WHERE `+where, arguments...)
 	if result.Summary.ResourceStats, err = scanResourceStats(row, nil); err != nil {
 		return ResourceOverview{}, fmt.Errorf("query resource summary: %w", err)
+	}
+	if filters.SummaryOnly {
+		return result, nil
 	}
 	// The number of distinct resources needs url, which only the main rollup keeps.
 	mainWhere, mainArguments := resourceAggregateWhere(filters)

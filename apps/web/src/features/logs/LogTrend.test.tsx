@@ -43,7 +43,11 @@ describe("LogTrend legend", () => {
     render(<LogTrend data={data} from={from} to={to} onRange={vi.fn()} />);
     expect(screen.getByRole("heading", { name: "日志上报量" })).toBeTruthy();
     expect(screen.getByText("每 2 分钟")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /趋势/ })).toBeNull();
+    const toggle = screen.getByRole("button", { name: "日志上报量" });
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("list", { name: "日志级别图例" })).toBeNull();
+    fireEvent.click(toggle);
     expect(screen.queryByRole("combobox")).toBeNull();
     const legend = screen.getByRole("list", { name: "日志级别图例" });
     expect(
@@ -54,6 +58,17 @@ describe("LogTrend legend", () => {
     const styles = document.querySelector("style")?.textContent ?? "";
     expect(styles).toContain("var(--color-error)");
     expect(styles).not.toMatch(/--color-(error|info)\s*:/);
+  });
+
+  it("opens the clicked bucket without a prior hover", async () => {
+    const onRange = vi.fn();
+    const { container } = render(<LogTrend data={data} from={from} to={to} onRange={onRange} />);
+    await waitFor(() => expect(container.querySelector(".recharts-bar path")).toBeTruthy());
+    fireEvent.click(container.querySelector(".recharts-bar path")!);
+    expect(onRange).toHaveBeenCalledExactlyOnceWith({
+      from: new Date(from).toISOString(),
+      to: new Date(to).toISOString(),
+    });
   });
 
   it("toggles series with pointer and keyboard without changing the analysis range", async () => {

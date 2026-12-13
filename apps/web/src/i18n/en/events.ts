@@ -1,4 +1,12 @@
 export default {
+  复制事件名称: "Copy event name",
+  复制事件详情链接: "Copy event link",
+  上一个事件: "Previous event",
+  下一个事件: "Next event",
+  查看访客会话: "View visitor sessions",
+  "复制访客 ID": "Copy visitor ID",
+  "复制属性 JSON": "Copy properties as JSON",
+  查看关联日志: "View related logs",
   "{0}：{1}": "{0}: {1}",
   "来自 {0}": "From {0}",
   会话开始: "Session start",
@@ -92,11 +100,9 @@ export default {
   核心指标: "Key metrics",
   "全部事件的类型构成，不受事件筛选影响。点击一个类型，只看它。":
     "Breakdown of all event types regardless of event filters. Select a type to isolate it.",
-  "按事件次数排序的前 ": "Top ",
-  "个。占比以当前筛选下全部事件为分母，包含未展示分组。":
-    " by event count. Shares include all matching events, including hidden groups.",
-  "占全部匹配事件；所示前 ": "Share of matching events. Top ",
-  " 项覆盖约": " cover approximately ",
+  "展示事件次数最多的前 {0} 项。条形长度相对第一名，占比按全部匹配事件计算。":
+    "Top {0} by event count. Bars are relative to the largest group. Percentages include all matching events.",
+  事件分布: "Distribution",
   "创建项目并上报行为事件后，即可浏览事件目录。":
     "Create a project and send behavior events to explore the event catalog.",
   事件管理与探索: "Event explorer",

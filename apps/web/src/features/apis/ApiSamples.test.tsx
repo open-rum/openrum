@@ -77,6 +77,23 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("ApiSamples", () => {
+  it("fetches each quick filter with the endpoint P95 only for slow requests", async () => {
+    mount();
+    await screen.findByRole("list", { name: "请求列表" });
+    for (const [name, kind] of [
+      ["失败请求", "failed"],
+      ["慢请求", "slow"],
+      ["4xx", "4xx"],
+    ]) {
+      await userEvent.click(screen.getByRole("button", { name }));
+      await waitFor(() =>
+        expect(fetchSamples.mock.calls.at(-1)?.slice(3)).toEqual([
+          kind,
+          kind === "slow" ? endpoint.p95 : undefined,
+        ]),
+      );
+    }
+  });
   it("lists the requests and opens the first one", async () => {
     mount();
     const list = within(await screen.findByRole("list", { name: "请求列表" }));
@@ -129,6 +146,7 @@ describe("ApiSamples", () => {
   it("says so when a request has no custom attributes", async () => {
     mount();
     await screen.findByRole("list", { name: "请求列表" });
+    await userEvent.click(screen.getByRole("button", { name: "附加信息" }));
     await userEvent.click(screen.getByRole("tab", { name: "自定义属性" }));
     expect(screen.getByText(/没有自定义属性/)).toBeTruthy();
   });
@@ -278,6 +296,8 @@ describe("ApiSamples", () => {
     mount();
     await screen.findByRole("list", { name: "请求列表" });
     const extra = within(screen.getByRole("heading", { name: "附加信息" }).closest("section")!);
+    expect(extra.queryByText(/默认不采集/)).toBeNull();
+    await userEvent.click(extra.getByRole("button", { name: "附加信息" }));
     expect(extra.getByText(/默认不采集/)).toBeTruthy();
     expect(extra.getByText(/3 天后自动删除/)).toBeTruthy();
     const link = extra.getByRole("link", { name: "管理头信息采集" }) as HTMLAnchorElement;

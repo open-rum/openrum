@@ -1,3 +1,4 @@
+import { performanceRating } from "@/features/performance/score";
 import { tr } from "@/i18n";
 import { decodeIdentity, identity, sessionSample } from "./samples";
 import type { LogEntry, LogPage } from "@/lib/api/logs";
@@ -11,7 +12,7 @@ import { mockIssueEvents, ISSUE_SEEDS, mockSessionTimeline } from "@/features/is
 import { defaultIssueFilters, type IssueFilters, type EventDetail } from "@/lib/api/issues";
 import { queryTerms } from "@/lib/search/query";
 import { parseTerm } from "@/lib/search/terms";
-import { project, ago, matches, range, routes } from "./storefront";
+import { examples, profile, project, ago, matches, range, routes, visitor } from "./storefront";
 
 const messages = [
   ["error", "checkout", "Promotion rejected · discountAmount missing"],
@@ -64,16 +65,32 @@ export function issueEvents(filters: IssueFilters, fingerprint: string) {
       i,
       filters.environment,
       filters.to.toISOString(),
+      profile(filters.projectId).slot,
     );
     return { ...event, sessionId, eventId };
   });
+}
+
+export function issueDimensions(event: EventDetail) {
+  const dimensions = new Map([
+    ["route", event.route],
+    ["os", event.os],
+    ["browser.version", event.browserVersion],
+  ]);
+  for (const [key, value] of Object.entries(event.tags ?? {})) {
+    dimensions.set(`attributes.${key}`, value);
+  }
+  return dimensions;
 }
 
 export function issueEvent(id: string) {
   const key = decodeIdentity(id);
   if (key?.family !== 5 || !ISSUE_SEEDS[key.variant]) return;
   const filters = {
-    ...defaultIssueFilters(project.id, new Date(key.timestamp)),
+    ...defaultIssueFilters(
+      examples.find((e) => e.slot === key.slot)?.item.id ?? project.id,
+      new Date(key.timestamp),
+    ),
     to: new Date(key.timestamp),
     environment: key.environment,
   };
@@ -88,6 +105,23 @@ function timelineEventId(sessionId: string, index: number) {
 function issueTimeline(event: EventDetail) {
   const result = mockSessionTimeline(event);
   const { events, session } = result;
+  // Vary browsing time while keeping the issue, linked log and retry timestamps intact.
+  const anchor = Date.parse(event.timestamp);
+  const factor = 0.45 + (((decodeIdentity(event.sessionId)?.variant ?? 0) * 31) % 113) / 100;
+  for (const step of events) {
+    const delta = anchor - Date.parse(step.timestamp);
+    if (delta > 14000)
+      step.timestamp = new Date(
+        anchor - 14000 - Math.round(((delta - 14000) * factor) / 1000) * 1000,
+      ).toISOString();
+  }
+  session.slowestApiMs = Math.max(
+    0,
+    ...events.filter((e) => e.kind === "api").map((e) => e.durationMs ?? 0),
+  );
+  session.apiFailures = events.filter(
+    (e) => e.kind === "api" && (e.apiFailure || e.apiStatus === 0 || (e.apiStatus ?? 0) >= 400),
+  ).length;
   result.from = session.startedAt = events[0].timestamp;
   session.durationSeconds = (Date.parse(session.endedAt) - Date.parse(session.startedAt)) / 1000;
   session.entryRoute = events[0].route;
@@ -102,8 +136,127 @@ function issueTimeline(event: EventDetail) {
   return result;
 }
 
+// Store the checkout end in the shared session ID and the step in the
+// event slot, so a copied log link can reconstruct the same transaction.
+function checkoutLogs(i: number, end: number, environment?: string): LogEntry[] {
+  const at = ago(0, end);
+  const client = identity(6, 1, i, environment, at);
+  const order = "ord_" + end.toString(36);
+  const cart = "cart_" + (end - 48321).toString(36);
+  const sku = ["RUN-PRO-2", "SHELL-04", "TRAIL-08"][i % 3];
+  const total = ["129.00", "84.50", "79.90"][i % 3];
+  const payment = i % 2 ? "apple_pay" : "card";
+  const trace = client.sessionId.replaceAll("-", "");
+  const rows: LogEntry[] = [];
+  function add(
+    ms: number,
+    level: LogEntry["level"],
+    logger: string,
+    route: string,
+    message: string,
+    attributes: Record<string, string>,
+  ) {
+    const slot = rows.length;
+    rows.push({
+      ...client,
+      anonymousUserId: client.visitorId,
+      eventId: identity(6, 1, i, environment, at, slot).eventId,
+      timestamp: ago(ms / 60000, end),
+      level,
+      logger,
+      route,
+      message,
+      attributes,
+      pageUrl: "https://shop.openrum.dev" + route.replace(":slug", sku.toLowerCase()),
+      traceId: slot < 2 ? "a" + trace.slice(1) : trace,
+      spanId: (end + slot).toString(16).padStart(16, "0"),
+      sampleRate: 1,
+    });
+  }
+  add(40652, "debug", "catalog", "/products/:slug", "Product details loaded from cache", {
+    sku,
+    cache_age_s: String(12 + i),
+    source: "collection",
+  });
+  add(21530, "info", "cart", "/cart", "Cart updated · " + sku + " × 1", {
+    cart_id: cart,
+    sku,
+    quantity: "1",
+  });
+  add(7231, "info", "checkout", "/checkout", "Checkout submitted · USD " + total, {
+    order_id: order,
+    cart_id: cart,
+    currency: "USD",
+    amount: total,
+    payment_method: payment,
+  });
+  if (i % 7 === 0) {
+    add(6012, "warn", "inventory", "/checkout", "Stock reservation delayed · retrying in 500 ms", {
+      sku,
+      warehouse: "us-west-2",
+      retry_after_ms: "500",
+    });
+    add(0, "error", "inventory", "/checkout", "Reservation failed · size 42 sold out", {
+      sku,
+      size: "42",
+      order_id: order,
+      code: "OUT_OF_STOCK",
+    });
+  } else {
+    if (i % 5 === 1) {
+      add(2190, "error", "payments", "/checkout", "Payment confirmation timed out after 5 s", {
+        order_id: order,
+        provider: "stripe",
+        status: "504",
+        duration_ms: "5000",
+        attempt: "1",
+      });
+      add(1653, "warn", "payments", "/checkout", "Checking payment status before retry", {
+        order_id: order,
+        retry_after_ms: "500",
+        payment_method: payment,
+      });
+    }
+    add(436, "info", "payments", "/checkout", "Payment confirmed · " + payment, {
+      order_id: order,
+      amount: total,
+      currency: "USD",
+      duration_ms: String(197 + i),
+    });
+    add(0, "info", "orders", "/thanks", "Order confirmed · receipt queued", {
+      order_id: order,
+      delivery: "standard",
+      items: "1",
+    });
+  }
+  return rows;
+}
+
+// Fixed time slots keep bucket drill-down, pagination and refresh consistent.
+function checkoutHistory(from: Date, to: Date, environment?: string) {
+  const rows: LogEntry[] = [];
+  const step = 15 * 60000;
+  for (
+    let slot = Math.floor(to.getTime() / step);
+    slot >= Math.floor(from.getTime() / step);
+    slot--
+  ) {
+    // Morning and evening traffic peaks, with a quieter overnight period.
+    const hour = (Math.floor(slot / 4) + 8) % 24;
+    const traffic = [2, 1, 1, 1, 1, 1, 1, 2, 2, 3, 4, 3, 4, 3, 2, 3, 2, 2, 3, 4, 4, 3, 3, 2][hour];
+    const i = (slot * 37) % 83;
+    if (slot % 4 >= traffic || (slot % 4 && i % 6 === 0)) continue;
+    const end = slot * step + 60000 + ((i * 193013) % 800000);
+    if (end - 40652 >= to.getTime() || end < from.getTime()) continue;
+    rows.push(...checkoutLogs(i, end, environment).reverse());
+  }
+  return rows;
+}
+
 function resolveLog(id: string): LogEntry | undefined {
   const key = decodeIdentity(id);
+  if (key?.family === 6 && key.variant === 1)
+    return checkoutLogs(key.i, Date.parse(key.timestamp), key.environment)[key.slot];
   if (key?.family === 6 && key.i < 88)
     return log(key.i, Date.parse(key.timestamp), key.environment);
   const issue = issueEvent(id.replace("-b122-", "-b118-"));
@@ -147,37 +300,69 @@ export function logs(q: URLSearchParams): LogPage {
     ? selected
       ? [selected]
       : []
-    : Array.from({ length: 88 }, (_, i) =>
-        log(i, rowEnd(filters.from, filters.to, i), filters.environment),
-      );
+    : checkoutHistory(filters.from, filters.to, filters.environment);
+  const anchor = q.get("anchor");
+  if (!id && anchor && !rows.some((row) => row.eventId === anchor)) {
+    const linked = resolveLog(anchor);
+    if (linked) rows.push(linked);
+  }
+  const search = new URLSearchParams(q);
+  search.set(
+    "q",
+    queryTerms(q.get("q") ?? "")
+      .map((raw) => raw.replace(/^(!?)severity:/, "$1level:"))
+      .join(" "),
+  );
   const items = rows.filter(
     (row) =>
       (!filters.environment || row.environment === filters.environment) &&
       Date.parse(row.timestamp) >= filters.from.getTime() &&
       Date.parse(row.timestamp) < filters.to.getTime() &&
-      matches(q, {
-        ...row,
-        attributes: undefined,
-        "user.id": row.userId,
-        anonymous_user_id: row.anonymousUserId,
-        device: row.deviceType,
-        event_id: row.eventId,
-        trace_id: row.traceId,
-        session_id: row.sessionId,
-        ...Object.fromEntries(
-          Object.entries(row.attributes).map(([k, v]) => ["attributes." + k, v]),
-        ),
-      }),
+      (!search.get("q") ||
+        matches(search, {
+          ...row,
+          attributes: undefined,
+          "user.id": row.userId,
+          anonymous_user_id: row.anonymousUserId,
+          device: row.deviceType,
+          event_id: row.eventId,
+          trace_id: row.traceId,
+          session_id: row.sessionId,
+          ...Object.fromEntries(
+            Object.entries(row.attributes).map(([k, v]) => ["attributes." + k, v]),
+          ),
+        })),
   );
-  const trend = buckets.map((bucket) => {
-    const point = { bucket, trace: 0, debug: 0, info: 0, warn: 0, error: 0, fatal: 0 };
-    for (const row of items) {
-      const delta = Date.parse(row.timestamp) - Date.parse(bucket);
-      if (delta >= 0 && delta < intervalSeconds * 1000) point[row.level]++;
-    }
-    return point;
-  });
-  return { ...window, items, trend, total: items.length, nextCursor: "", intervalSeconds };
+  const trend = buckets.map((bucket) => ({
+    bucket,
+    trace: 0,
+    debug: 0,
+    info: 0,
+    warn: 0,
+    error: 0,
+    fatal: 0,
+  }));
+  const start = Date.parse(buckets[0]);
+  for (const row of items) {
+    const point = trend[Math.floor((Date.parse(row.timestamp) - start) / (intervalSeconds * 1000))];
+    if (point) point[row.level]++;
+  }
+  const limit = q.get("limit") === "100" ? 100 : 50;
+  if (anchor) items.sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+  const cursor = Number(q.get("cursor"));
+  const first = anchor
+    ? Math.max(0, items.findIndex((row) => row.eventId === anchor) - limit / 2)
+    : 0;
+  const offset = q.has("cursor") && Number.isSafeInteger(cursor) && cursor >= 0 ? cursor : first;
+  return {
+    ...window,
+    items: items.slice(offset, offset + limit),
+    trend,
+    total: items.length,
+    nextCursor: offset + limit < items.length ? String(offset + limit) : "",
+    previousCursor: anchor && offset > 0 ? String(Math.max(0, offset - limit)) : undefined,
+    intervalSeconds,
+  };
 }
 
 function summary(i: number, end: number, environment?: string): SessionSummary {
@@ -216,41 +401,67 @@ function summary(i: number, end: number, environment?: string): SessionSummary {
     cls: 0.035 + i * 0.001,
   };
 }
-export function sessions(q: URLSearchParams): SessionsResponse {
-  const { filters } = range(q);
-  const { from, to, environment } = filters;
-  const all = Array.from({ length: 28 }, (_, i) => summary(i, rowEnd(from, to, i), environment));
+export function sessions(q: URLSearchParams, projectId = project.id): SessionsResponse {
+  const context = range(q);
+  const { from, to, environment } = context.filters;
+  const build = (id: string) => sessionActivity(q, id, projectId, context);
+  const all = Array.from({ length: 64 }, (_, i) => {
+    const id = identity(6, 2, i, environment, ago(0, rowEnd(from, to, i))).sessionId;
+    return build(id);
+  });
+  // Include the most recent checkouts that can also be opened from Logs.
+  const recent = new Set<string>();
+  for (const row of checkoutHistory(
+    new Date(Math.max(+from, +to - 8 * 3600000)),
+    to,
+    environment,
+  )) {
+    if (recent.has(row.sessionId) || Date.parse(row.timestamp) >= +to) continue;
+    recent.add(row.sessionId);
+    all.push(build(row.sessionId));
+    if (recent.size === 8) break;
+  }
   for (const seed of ISSUE_SEEDS.slice(0, 8)) {
     const event = issueEvents(
-      { ...defaultIssueFilters(project.id), from, to, environment },
+      { ...defaultIssueFilters(projectId), from, to, environment },
       seed.fingerprint,
     )[0];
-    if (Date.parse(event.timestamp) >= from.getTime()) all.push(issueTimeline(event).session);
+    if (Date.parse(event.timestamp) >= from.getTime()) all.push(issueTimeline(event));
   }
   const id = requestedId(q, "session_id");
-  if (id && !all.some((s) => s.sessionId === id) && decodeIdentity(id))
-    all.push(timeline(q, id).session);
-  all.sort((a, b) => b.endedAt.localeCompare(a.endedAt));
-  const sessions = all.filter((s) =>
-    matches(q, {
-      "user.id": s.userId,
-      session_id: s.sessionId,
-      anonymous_user_id: s.visitorId,
-      route: [s.entryRoute, s.exitRoute].join(","),
-      browser: s.browser,
-      country: s.country,
-      device: s.deviceType,
-      release: s.release,
-      duration: s.durationSeconds,
-      events: s.events,
-      errors: s.errors,
-      api_failures: s.apiFailures,
-      slowest_api: s.slowestApiMs / 1000,
-      poor_vitals: (s.lcp ?? 0) > 4000 ? 1 : 0,
-      event: s.errors ? "" : customSteps(decodeIdentity(s.sessionId)?.i ?? 0).join(","),
-      error: s.errors ? ISSUE_SEEDS[decodeIdentity(s.sessionId)!.variant].errorType : "",
-    }),
-  );
+  if (id && !all.some((s) => s.sessionId === id) && decodeIdentity(id)) all.push(build(id));
+  const summaries = all.map((row) => row.session);
+  all.sort((a, b) => b.session.endedAt.localeCompare(a.session.endedAt));
+  const sessions = all
+    .filter(({ session: s, events }) =>
+      matches(q, {
+        "user.id": s.userId,
+        session_id: s.sessionId,
+        anonymous_user_id: s.visitorId,
+        route: events.map((e) => e.route).join(","),
+        browser: s.browser,
+        country: s.country,
+        device: s.deviceType,
+        release: s.release,
+        duration: s.durationSeconds,
+        events: s.events,
+        errors: s.errors,
+        api_failures: s.apiFailures,
+        slowest_api: s.slowestApiMs / 1000,
+        poor_vitals: s.poorVitals ?? 0,
+        page_views: s.pageViews,
+        os: s.os,
+        event: events
+          .filter((e) => e.kind === "custom")
+          .map((e) => e.title)
+          .join(","),
+        error: events
+          .filter((e) => e.kind === "error")
+          .flatMap((e) => [e.errorType, e.errorMessage])
+          .join(","),
+      }),
+    )
+    .map((row) => row.session);
   const sort = q.get("sort");
   const key =
     sort === "duration"
@@ -260,15 +471,17 @@ export function sessions(q: URLSearchParams): SessionsResponse {
         : undefined;
   if (key) sessions.sort((a, b) => b[key] - a[key]);
   const facet = (key: keyof SessionSummary) =>
-    Array.from(new Set(all.map((s) => String(s[key]))), (value) => ({
+    Array.from(new Set(summaries.map((s) => String(s[key]))), (value) => ({
       value,
-      sessions: all.filter((s) => s[key] === value).length,
+      sessions: summaries.filter((s) => s[key] === value).length,
     }));
+  const page = Math.max(1, Math.floor(Number(q.get("page"))) || 1);
+  const limit = 50;
   return {
-    sessions,
-    page: 1,
-    limit: 50,
-    hasMore: false,
+    sessions: sessions.slice((page - 1) * limit, page * limit),
+    page,
+    limit,
+    hasMore: page * limit < sessions.length,
     facets: {
       environments: facet("environment"),
       releases: facet("release"),
@@ -279,8 +492,20 @@ export function sessions(q: URLSearchParams): SessionsResponse {
   };
 }
 
-export function timeline(q: URLSearchParams, sessionId: string): SessionTimeline {
-  const { filters, window } = range(q);
+export function timeline(
+  q: URLSearchParams,
+  sessionId: string,
+  projectId = project.id,
+): SessionTimeline {
+  return sessionActivity(q, sessionId, projectId, range(q));
+}
+
+function sessionActivity(
+  q: URLSearchParams,
+  sessionId: string,
+  projectId: string,
+  { filters, window }: ReturnType<typeof range>,
+): SessionTimeline {
   const sample = issueEvent(sessionId);
   if (sample) {
     const result = issueTimeline(sample);
@@ -288,14 +513,142 @@ export function timeline(q: URLSearchParams, sessionId: string): SessionTimeline
     if (kinds) result.events = result.events.filter((e) => kinds.includes(e.kind));
     return result;
   }
-  const linked = sessionSample(sessionId);
+  const linked = sessionSample(sessionId, projectId);
   const key = decodeIdentity(sessionId);
   const i = key?.i ?? 0;
   const end = key ? Date.parse(key.timestamp) : filters.to.getTime() - 1;
   const environment = key?.environment ?? filters.environment;
   const session = { ...summary(i, end, environment), sessionId };
   const steps: Partial<SessionTimelineEvent>[] = [];
-  if (linked) {
+  if (key?.family === 6 && key.variant === 2) {
+    const client = visitor(i % 32, environment);
+    const short = i % 9 === 3;
+    const failed = !short && i % 11 === 0;
+    const duration = short ? 6 + (i % 12) : 62 + ((i * 137) % 621);
+    const entry = short
+      ? "/help"
+      : i % 3 === 0
+        ? "/collections/running"
+        : i % 3 === 1
+          ? "/search"
+          : "/products/:slug";
+    const exit = short
+      ? entry
+      : i % 4 === 0
+        ? "/products/:slug"
+        : i % 4 === 1
+          ? "/cart"
+          : "/checkout";
+    const lcp = i % 8 === 2 ? 4180 + i * 27 : 985 + ((i * 419) % 2070);
+    const inp = i % 13 === 4 ? 580 + i : 66 + ((i * 31) % 175);
+    const cls = Number((0.014 + (i % 12) * 0.009).toFixed(3));
+    Object.assign(session, {
+      ...client,
+      sessionId,
+      entryRoute: entry,
+      exitRoute: exit,
+      durationSeconds: duration,
+      startedAt: ago(duration / 60, end),
+      lcp,
+      inp,
+      cls,
+    });
+    steps.push({ kind: "page_view", title: entry, route: entry });
+    for (const [metricName, metricValue] of [
+      ["LCP", lcp],
+      ["INP", inp],
+      ["CLS", cls],
+    ] as const) {
+      steps.push({
+        kind: "web_vital",
+        title: metricName,
+        metricName,
+        metricValue,
+        metricRating: performanceRating(metricValue, metricName),
+        route: entry,
+      });
+    }
+    if (!short) {
+      if (entry !== "/products/:slug")
+        steps.push({ kind: "navigation", title: "Runner Pro 2", route: "/products/:slug" });
+      for (const title of customSteps(i)) {
+        if (title === "purchase") continue;
+        steps.push({
+          kind: "custom",
+          title,
+          route:
+            title === "view_item"
+              ? "/products/:slug"
+              : title === "add_to_cart"
+                ? "/cart"
+                : "/checkout",
+        });
+      }
+      steps.push({ kind: "page_view", title: exit, route: exit });
+      const url =
+        exit === "/checkout"
+          ? "/api/v2/orders/confirm"
+          : exit === "/cart"
+            ? "/api/v2/cart"
+            : "/api/v2/products/runner-pro-2";
+      const method = exit === "/checkout" ? "POST" : "GET";
+      steps.push({
+        kind: "api",
+        apiMethod: method,
+        apiUrl: url,
+        title: method + " " + url,
+        route: exit,
+        apiStatus: failed ? 504 : 200,
+        durationMs: failed ? 10000 + i : i % 6 === 1 ? 1240 + i * 27 : 85 + ((i * 61) % 540),
+      });
+      if (customSteps(i).includes("purchase") && !failed)
+        steps.push({ kind: "custom", title: "purchase", route: exit });
+    }
+  } else if (key?.family === 6 && key.variant === 1) {
+    const chain = checkoutLogs(i, end, environment);
+    Object.assign(session, {
+      startedAt: ago((50 + (i % 42)) / 60, end),
+      durationSeconds: 50 + (i % 42),
+      lcp: undefined,
+      inp: undefined,
+      cls: undefined,
+      entryRoute: chain[0].route,
+      exitRoute: chain.at(-1)!.route,
+      customEvents: 0,
+      pageViews: 1,
+      apiFailures: 0,
+      slowestApiMs: 0,
+    });
+    steps.push({ kind: "page_view", title: "Acme Shop", route: chain[0].route });
+    for (const row of chain) {
+      if (row.attributes.status === "504")
+        steps.push({
+          kind: "api",
+          title: "POST /api/v2/payments/confirm",
+          apiMethod: "POST",
+          apiUrl: "/api/v2/payments/confirm",
+          apiStatus: 504,
+          durationMs: 5000,
+          timestamp: ago(0, Date.parse(row.timestamp) - 10),
+          route: row.route,
+        });
+      steps.push({
+        kind: "log",
+        title: row.message,
+        eventId: row.eventId,
+        timestamp: row.timestamp,
+        pageUrl: row.pageUrl,
+        route: row.route,
+        traceId: row.traceId,
+        spanId: row.spanId,
+        sampleRate: row.sampleRate,
+        logLevel: row.level,
+        logMessage: row.message,
+        logger: row.logger,
+        attributes: row.attributes,
+      });
+    }
+  } else if (linked) {
     const { client, step } = linked;
     Object.assign(session, {
       userId: client.userId,
@@ -323,6 +676,16 @@ export function timeline(q: URLSearchParams, sessionId: string): SessionTimeline
   } else {
     steps.push(...storefrontSteps(i, end, session));
   }
+  if (key?.family === 6 && (key.variant === 1 || key.variant === 2)) {
+    session.pageViews = steps.filter((e) => e.kind === "page_view").length;
+    session.customEvents = steps.filter((e) => e.kind === "custom").length;
+    session.apiFailures = steps.filter((e) => e.kind === "api" && (e.apiStatus ?? 0) >= 400).length;
+    session.slowestApiMs = Math.max(
+      0,
+      ...steps.filter((e) => e.kind === "api").map((e) => e.durationMs ?? 0),
+    );
+    session.poorVitals = steps.filter((e) => e.metricRating === "poor").length;
+  }
   session.events = steps.length;
   const types = q.get("type")?.split(",");
   const events = steps
@@ -340,7 +703,7 @@ export function timeline(q: URLSearchParams, sessionId: string): SessionTimeline
     .filter((e) => !types || types.includes(e.kind));
   return {
     ...window,
-    projectId: project.id,
+    projectId,
     sessionId,
     session,
     events,
@@ -350,11 +713,12 @@ export function timeline(q: URLSearchParams, sessionId: string): SessionTimeline
 }
 
 function customSteps(i: number) {
+  if (i % 9 === 3) return [];
   const names = ["view_item"];
   if (i % 4 !== 0) names.push("add_to_cart");
   if (i % 4 >= 2) names.push("begin_checkout");
   if (i % 4 === 3) names.push("apply_coupon");
-  if (i % 4 === 2 && i % 7 !== 0) names.push("purchase");
+  if (i % 4 === 2 && i % 11 !== 0) names.push("purchase");
   return names;
 }
 

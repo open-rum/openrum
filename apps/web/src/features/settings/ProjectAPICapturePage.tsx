@@ -1,3 +1,5 @@
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { tr } from "@/i18n/settings";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -162,7 +164,8 @@ export function APICaptureForm({
               <li key={rule.id} className="card card-border bg-base-100 p-4">
                 <div className="grid gap-3 sm:grid-cols-[7rem_minmax(0,1fr)_auto] sm:items-end">
                   <Field label={tr("方法")}>
-                    <select
+                    <NativeSelect
+                      className="w-full"
                       value={rule.method}
                       disabled={disabled}
                       aria-label={tr("规则 {0} 的方法", index + 1)}
@@ -173,10 +176,10 @@ export function APICaptureForm({
                           {method === "*" ? tr("任意") : method}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </Field>
                   <Field label={tr("API 地址")}>
-                    <input
+                    <Input
                       value={rule.pattern}
                       disabled={disabled}
                       required
@@ -201,7 +204,7 @@ export function APICaptureForm({
                 </div>
                 <div className="mt-3 grid gap-3 sm:grid-cols-2">
                   <Field label={tr("请求头")} hint={tr("例如 x-request-id, accept")}>
-                    <input
+                    <Input
                       value={rule.requestText}
                       disabled={disabled}
                       aria-label={tr("规则 {0} 的请求头", index + 1)}
@@ -210,7 +213,7 @@ export function APICaptureForm({
                     />
                   </Field>
                   <Field label={tr("响应头")} hint={tr("例如 content-type, cache-control, etag")}>
-                    <input
+                    <Input
                       value={rule.responseText}
                       disabled={disabled}
                       aria-label={tr("规则 {0} 的响应头", index + 1)}
@@ -253,7 +256,7 @@ export function APICaptureForm({
                 </fieldset>
                 <div className="mt-3">
                   <Field label={tr("备注")} hint={tr("可选，说明为什么要采集")}>
-                    <input
+                    <Input
                       value={rule.note}
                       disabled={disabled}
                       maxLength={200}
@@ -363,7 +366,7 @@ function Field({
   children: React.ReactNode;
 }) {
   return (
-    <label className="flex flex-col gap-1.5 text-sm [&_input:not([type=checkbox],[type=radio])]:input [&_input:not([type=checkbox],[type=radio])]:w-full [&_select]:select [&_select]:w-full [&_textarea]:textarea [&_textarea]:w-full">
+    <label className="flex flex-col gap-1.5 text-sm">
       <span className="font-medium text-base-content">{label}</span>
       {children}
       {hint ? <span className="text-xs text-muted-foreground">{hint}</span> : null}

@@ -11,7 +11,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { BehaviorMetric } from "@/features/analytics/BehaviorMetric";
+import { InfoIcon } from "lucide-react";
+import { TooltipProvider, Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { CategoryRanking } from "@/components/charts/CategoryRanking";
 import { PlotChart } from "@/components/charts/PlotChart";
 import { behaviorBreakdownPlot, behaviorTrendPlot } from "@/features/analytics/plotData";
@@ -30,6 +31,25 @@ const visibleProperties = 6;
  * One event at a glance: how often and by how many, its trend, what its properties carry,
  * where it happens and its measurements. Choosing a property value narrows the whole drawer.
  */
+function BehaviorMetric({ label, value, note }: { label: string; value: string; note: string }) {
+  return (
+    <article>
+      <div className="flex items-center gap-1">
+        <span>{label}</span>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button type="button" aria-label={note} className="text-base-content/60">
+              <InfoIcon className="size-3.5" />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>{note}</TooltipContent>
+        </Tooltip>
+      </div>
+      <strong>{value}</strong>
+    </article>
+  );
+}
+
 export function EventDetailOverview({
   data,
   chartReady,
@@ -54,38 +74,39 @@ export function EventDetailOverview({
   const perUser = data.totals.uniqueUsers ? data.totals.events / data.totals.uniqueUsers : 0;
   return (
     <>
-      <section className="behavior-kpis" aria-label={tr("该事件的核心指标")}>
-        <BehaviorMetric
-          label={tr("次数")}
-          value={formatCompact(data.totals.events)}
-          note={
-            sampling
-              ? tr("{0} 个样本 · {1}", data.sampleCount.toLocaleString(formatLocale), sampling)
-              : tr("{0} 个采集样本", data.sampleCount.toLocaleString(formatLocale))
-          }
-        />
-        <BehaviorMetric
-          label={tr("用户")}
-          value={formatCompact(data.totals.uniqueUsers)}
-          note={tr("匿名用户近似去重")}
-        />
-        <BehaviorMetric
-          label={tr("会话")}
-          value={formatCompact(data.totals.uniqueSessions)}
-          note={tr("会话 ID 近似去重")}
-        />
-        <BehaviorMetric
-          label={tr("人均次数")}
-          value={perUser ? perUser.toFixed(perUser < 10 ? 1 : 0) : "—"}
-          note={tr("次数 ÷ 用户")}
-        />
-      </section>
+      <TooltipProvider>
+        <section className="behavior-kpis" aria-label={tr("该事件的核心指标")}>
+          <BehaviorMetric
+            label={tr("次数")}
+            value={data.totals.events.toLocaleString(formatLocale)}
+            note={
+              sampling
+                ? tr("{0} 个样本 · {1}", data.sampleCount.toLocaleString(formatLocale), sampling)
+                : tr("{0} 个采集样本", data.sampleCount.toLocaleString(formatLocale))
+            }
+          />
+          <BehaviorMetric
+            label={tr("用户")}
+            value={data.totals.uniqueUsers.toLocaleString(formatLocale)}
+            note={tr("匿名用户近似去重")}
+          />
+          <BehaviorMetric
+            label={tr("会话")}
+            value={data.totals.uniqueSessions.toLocaleString(formatLocale)}
+            note={tr("会话 ID 近似去重")}
+          />
+          <BehaviorMetric
+            label={tr("人均次数")}
+            value={perUser ? perUser.toFixed(perUser < 10 ? 1 : 0) : "—"}
+            note={tr("次数 ÷ 用户")}
+          />
+        </section>
+      </TooltipProvider>
 
       <section className="behavior-panel" aria-labelledby="detail-trend-title">
         <div className="behavior-panel__header">
           <div>
             <h2 id="detail-trend-title">{tr("趋势")}</h2>
-            <p>{tr("该事件的次数与唯一用户")}</p>
           </div>
         </div>
         <div className="event-detail-chart" aria-busy={!chartReady}>
@@ -97,45 +118,44 @@ export function EventDetailOverview({
         </div>
       </section>
 
-      <Properties
-        properties={data.properties}
-        dimension={dimension}
-        chosen={chosen}
-        onChangeDimension={onChangeDimension}
-        onToggleValue={onToggleValue}
-      />
-
-      <section className="behavior-panel" aria-labelledby="detail-distribution-title">
-        <div className="behavior-panel__header">
-          <div>
-            <h2 id="detail-distribution-title">
-              {dimensionLabel(data.dimension)}
-              {tr("分布")}
-            </h2>
-            <p>
-              {tr("该事件按次数排序的前 ")}
-              {Math.min(12, data.breakdown.length)} {tr("个值，占比以该事件全部匹配次数为分母")}
-            </p>
-          </div>
-          <DimensionSelect
-            value={dimension}
+      <div className="event-detail-grid">
+        {data.properties.length ? (
+          <Properties
             properties={data.properties}
-            onChange={onChangeDimension}
+            dimension={dimension}
+            chosen={chosen}
+            onChangeDimension={onChangeDimension}
+            onToggleValue={onToggleValue}
           />
-        </div>
-        {data.breakdown.length ? (
-          <div className="event-detail-ranking">
-            <CategoryRanking
-              data={behaviorBreakdownPlot(data, 12)}
-              title={tr("{0}分布", dimensionLabel(data.dimension))}
-              detailed
+        ) : null}
+
+        <section className="behavior-panel" aria-labelledby="detail-distribution-title">
+          <div className="behavior-panel__header">
+            <div>
+              <h2 id="detail-distribution-title">
+                {dimensionLabel(data.dimension)}
+                {tr("分布")}
+              </h2>
+            </div>
+            <DimensionSelect
+              value={dimension}
+              properties={data.properties}
+              onChange={onChangeDimension}
             />
           </div>
-        ) : (
-          <p className="behavior-empty-copy">{tr("这个事件在当前范围没有可展示的分布。")}</p>
-        )}
-      </section>
-
+          {data.breakdown.length ? (
+            <div className="event-detail-ranking">
+              <CategoryRanking
+                data={behaviorBreakdownPlot(data, 12)}
+                title={tr("{0}分布", dimensionLabel(data.dimension))}
+                detailed
+              />
+            </div>
+          ) : (
+            <p className="behavior-empty-copy">{tr("这个事件在当前范围没有可展示的分布。")}</p>
+          )}
+        </section>
+      </div>
       {data.measurements.length ? (
         <Measurements data={data} selected={measurement} onSelect={onSelectMeasurement} />
       ) : null}
@@ -168,7 +188,6 @@ function Properties({
       <div className="behavior-panel__header">
         <div>
           <h2 id="detail-properties-title">{tr("属性")}</h2>
-          <p>{tr("每个属性最常见的取值。点击一个取值，只看带这个值的事件。")}</p>
         </div>
       </div>
       {properties.length ? (

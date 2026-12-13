@@ -5,7 +5,7 @@ const statusTone: Record<IssueStatus, string> = {
   unresolved: "status-error",
   regressed: "status-warning",
   resolved: "status-success",
-  ignored: "status-neutral",
+  ignored: "bg-base-content/45",
 };
 
 /** daisyUI's status dot plus text, so a page of unresolved Issues does not turn into a wall of red. */

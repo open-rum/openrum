@@ -93,6 +93,23 @@ export function resourceIntegration(
         failed += 1;
         send(resource, timestamp);
       };
+      // WebKit can deliver an opaque timing just before the element's error.
+      // Give only entries without a status or sizes a short pairing window.
+      const opaqueLoads: Array<[Resource, string]> = [];
+      let flushTimer: ReturnType<typeof setTimeout> | undefined;
+      const recordLoad = (resource: Resource, at: string) => {
+        if (!resource.status && (unmatched.get(resource.url) ?? 0) > 0) {
+          pair(resource.url, -1);
+        } else if (loaded < maxLoadedResources) {
+          loaded += 1;
+          send(resource, at);
+        }
+      };
+      const flushOpaque = () => {
+        flushTimer = undefined;
+        for (const [resource, at] of opaqueLoads) recordLoad(resource, at);
+        opaqueLoads.length = 0;
+      };
       const observe = (entries: ResourceTiming[]) => {
         for (const entry of entries) {
           try {
@@ -108,13 +125,17 @@ export function resourceIntegration(
                 ? new Date(origin + (entry.startTime as number) + entry.duration).toISOString()
                 : new Date().toISOString();
             if (!resource.success) fail(resource, -1, at);
-            // A load that failed without a status: its error event reported it.
-            else if (!resource.status && (unmatched.get(resource.url) ?? 0) > 0) {
-              pair(resource.url, -1);
-            } else if (loaded < maxLoadedResources) {
-              loaded += 1;
-              send(resource, at);
-            }
+            else if (
+              !resource.status &&
+              resource.transfer_size === undefined &&
+              resource.encoded_body_size === undefined &&
+              !resource.cache_hit
+            ) {
+              if (loaded + opaqueLoads.length < maxLoadedResources) {
+                opaqueLoads.push([resource, at]);
+                flushTimer ??= setTimeout(flushOpaque, 100);
+              }
+            } else recordLoad(resource, at);
           } catch {
             // One unreadable entry must not stop the others.
           }
@@ -145,6 +166,10 @@ export function resourceIntegration(
         client.onEventFields(undefined);
         client.onResourceError(undefined);
         observer?.disconnect();
+        if (flushTimer !== undefined) {
+          clearTimeout(flushTimer);
+          flushOpaque();
+        }
         pending = undefined;
       };
     },

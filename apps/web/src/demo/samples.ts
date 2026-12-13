@@ -1,10 +1,10 @@
-import { ENDPOINTS, mockAPISamples } from "@/features/apis/mockApis";
+import { apiFixture, ENDPOINTS, mockAPISamples } from "@/features/apis/mockApis";
 import { ROUTES } from "@/features/performance/mockPerformance";
-import { defaultAPIFilters, type APIFilters } from "@/lib/api/apis";
+import { type APIFilters } from "@/lib/api/apis";
 import { performanceMetricNames, type PerformanceMetricName } from "@/lib/api/performance";
 import type { BehaviorKind } from "@/lib/api/analytics";
 import type { SessionTimelineEvent } from "@/lib/api/sessions";
-import { ago, project, routes, visitor } from "./storefront";
+import { ago, countries, project, routes, visitor } from "./storefront";
 
 export const assets: [string, string, number, number, number, number][] = [
   ["script", "checkout-d192af.js", 18374, 32, 395, 98725],
@@ -37,11 +37,12 @@ export function identity(
   i: number,
   environment: string | undefined,
   timestamp: string,
+  slot = 0,
 ) {
   const serial = family * 100000 + variant * 100 + i;
   const seed = String(serial).padStart(6, "0");
   const suffix = Date.parse(timestamp).toString(16).padStart(12, "0");
-  const key = `${seed}0${environment === "staging" ? 1 : 0}-b118-4904-8021-${suffix}`;
+  const key = `${seed}${slot}${environment === "staging" ? 1 : 0}-b118-4904-8021-${suffix}`;
   return {
     ...visitor(i, environment),
     sessionId: key,
@@ -50,22 +51,29 @@ export function identity(
   };
 }
 
-export function apiSamples(filters: APIFilters, user: string) {
+export function apiSamples(
+  filters: APIFilters,
+  user: string,
+  kind: string,
+  threshold: number,
+  volume: number,
+) {
   const variant = ENDPOINTS.findIndex((e) => e.method === filters.method && e.url === filters.url);
-  const { samples } = mockAPISamples(filters, "");
-  const rows = samples.map((s, i) => ({
-    ...s,
-    ...identity(1, variant, i, filters.environment, s.timestamp),
-    userId: s.userId,
-    visitorId: s.anonymousUserId,
-    url: s.url.replace("shop.example.com", "shop.openrum.dev"),
-    pageUrl: s.pageUrl.replace("shop.example.com", "shop.openrum.dev"),
-  }));
+  const { samples, truncated } = mockAPISamples(filters, user, kind, threshold, volume);
   return {
-    samples: user
-      ? rows.filter((s) => s.anonymousUserId?.startsWith(user) || s.userId?.startsWith(user))
-      : rows,
-    truncated: false,
+    truncated,
+    samples: samples.map((s) => {
+      const [slot, i] = s.eventId.split("-").map(Number);
+      const { sessionId, eventId } = identity(
+        1,
+        variant,
+        i,
+        filters.environment,
+        s.timestamp,
+        slot,
+      );
+      return { ...s, sessionId, eventId, visitorId: s.anonymousUserId };
+    }),
   };
 }
 
@@ -76,25 +84,39 @@ export function resourceSample(
   i: number,
   environment: string | undefined,
   timestamp: string,
+  region: number,
+  page: number,
 ) {
   const [type, file, , , p95, size] = assets[asset];
   const host = "cdn.openrum.dev";
   return {
-    ...identity(2, asset * 3 + (!success ? 2 : cacheHit ? 1 : 0), i, environment, timestamp),
+    // Store the region in the hundreds digit and the page in the slot for session links.
+    ...identity(
+      2,
+      region * 100 + asset * 3 + (!success ? 2 : cacheHit ? 1 : 0),
+      i,
+      environment,
+      timestamp,
+      page,
+    ),
+    country: countries[region],
     type,
     url: "https://" + host + "/assets/" + file,
     host,
     status: success ? 200 : 503,
     success,
     cacheHit,
-    durationMs: cacheHit ? 9 : Math.round(p95 * (1.6 - i * 0.09)),
+    durationMs: cacheHit ? 9 : Math.round(p95 * (1.6 - i * 0.021)),
     transferSize: cacheHit ? 0 : size,
     encodedBodySize: size,
-    pageUrl: "https://shop.openrum.dev/checkout",
-    route: "/checkout",
+    pageUrl: "https://shop.openrum.dev" + routes[page].replace(":slug", "runner-pro-2"),
+    route: routes[page],
   };
 }
 
+// Derive the category from the sample index so session links reconstruct the same attributes.
+export const categories = ["running", "outdoor", "training"];
+const skus = ["RUN-PRO-2", "TRAIL-18", "CORE-4"];
 export function behaviorSample(
   name: string,
   i: number,
@@ -111,7 +133,7 @@ export function behaviorSample(
     kind,
     name,
     route: "/checkout",
-    attributes: { category: "running", sku: "RUN-PRO-2" },
+    attributes: { category: categories[i % categories.length], sku: skus[i % categories.length] },
     breadcrumbs: ["/", "/cart", "/checkout"],
   };
 }
@@ -153,9 +175,10 @@ export function vitalSample(
 }
 
 export function decodeIdentity(id: string) {
-  if (!/^[1-6]\d{5}0[01]-b11[89]-4904-8021-[a-f0-9]{12}$/.test(id)) return;
+  if (!/^[1-6]\d{5}[0-6][01]-b11[89]-4904-8021-[a-f0-9]{12}$/.test(id)) return;
   return {
     family: Number(id[0]),
+    slot: Number(id[6]),
     variant: Number(id.slice(1, 4)),
     i: Number(id.slice(4, 6)),
     environment: id[7] === "1" ? "staging" : "production",
@@ -163,7 +186,7 @@ export function decodeIdentity(id: string) {
   };
 }
 
-export function sessionSample(id: string) {
+export function sessionSample(id: string, projectId = project.id) {
   const decoded = decodeIdentity(id);
   if (!decoded || decoded.family > 4) return;
   const { family, variant, i, environment, timestamp } = decoded;
@@ -175,16 +198,12 @@ export function sessionSample(id: string) {
     const { eventId, timestamp, route, pageUrl } = client;
     return { client, i, step: { eventId, timestamp, route, pageUrl, ...step } };
   }
-  if (family === 1 && ENDPOINTS[variant] && i < 40) {
-    const { method, url } = ENDPOINTS[variant];
-    const filters = defaultAPIFilters(
-      project.id,
-      new URLSearchParams({ method, url, environment }),
-    );
-    const s = apiSamples(filters, "").samples[i];
+  if (family === 1 && ENDPOINTS[variant] && decoded.slot < 6) {
+    const s = apiFixture(ENDPOINTS[variant], decoded.slot, i, environment, timestamp, projectId);
     return pair(
       {
         ...s,
+        visitorId: s.anonymousUserId,
         timestamp,
         sessionId: id,
         eventId: id.replace("-b118-", "-b119-"),
@@ -202,14 +221,20 @@ export function sessionSample(id: string) {
       },
     );
   }
-  if (family === 2 && assets[Math.floor(variant / 3)] && i < 12) {
+  if (family === 2) {
+    const region = Math.floor(variant / 100);
+    const asset = Math.floor((variant % 100) / 3);
+    const state = (variant % 100) % 3;
+    if (!countries[region] || !assets[asset] || i >= 50 || decoded.slot >= 5) return;
     const s = resourceSample(
-      Math.floor(variant / 3),
-      variant % 3 !== 2,
-      variant % 3 === 1,
+      asset,
+      state !== 2,
+      state === 1,
       i,
       environment,
       timestamp,
+      region,
+      decoded.slot,
     );
     return pair(s, {
       kind: "resource",

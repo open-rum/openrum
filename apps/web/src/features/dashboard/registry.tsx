@@ -92,10 +92,10 @@ export const moduleRegistry: Record<WidgetType, ModuleDefinition> = {
     version: 1,
     name: tr("维度分布"),
     group: "distribution",
-    description: tr("国家、设备、浏览器或自定义属性，支持排行条、表格与圆环列表"),
+    description: tr("按国家、设备、浏览器或自定义属性分组"),
     icon: ChartColumnIcon,
     sizes: ["third", "half", "full"],
-    views: ["bar", "donut", "table"],
+    views: ["composition", "donut", "bar", "table"],
     schema: widgetSchema,
     create: () =>
       createCatalogWidget(
@@ -127,7 +127,7 @@ export const moduleRegistry: Record<WidgetType, ModuleDefinition> = {
     version: 2,
     name: tr("排行表"),
     group: "list",
-    description: tr("一个指标按分组排行，带变化和迷你趋势"),
+    description: tr("一个指标按分组排行，保留涨跌幅"),
     icon: ListOrderedIcon,
     sizes: ["third", "half", "full"],
     views: ["table"],

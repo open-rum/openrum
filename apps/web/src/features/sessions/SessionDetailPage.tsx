@@ -10,18 +10,19 @@ import {
   CopyIcon,
   EllipsisIcon,
   ExternalLinkIcon,
-  FilterIcon,
+  LockKeyholeIcon,
+  PanelRightCloseIcon,
+  PanelRightOpenIcon,
   GaugeIcon,
   LinkIcon,
   PanelsTopLeftIcon,
   ScrollTextIcon,
   UserRoundSearchIcon,
 } from "lucide-react";
-import { Fragment, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { Fragment, useState, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { AsyncError } from "@/components/ui/AsyncState";
 import {
-  ConsoleFilterBar,
   ConsolePage,
   ConsolePageContent,
   ConsolePageHeader,
@@ -54,6 +55,7 @@ import {
 } from "@/lib/api/sessions";
 import { formatTerm } from "@/lib/search/terms";
 import { resourceTypeLabel, formatResourceBytes } from "@/lib/api/resources";
+import { isTimelineAnomaly } from "./timelineAnomaly";
 import { localizeTimelineEvent } from "./timelineTitle";
 import { resourceTitle } from "./resourceEvent";
 import { TimelineEventContent, TimelineGap } from "./TimelineEvent";
@@ -99,7 +101,7 @@ const visibleKinds = [
 type VisibleKind = (typeof visibleKinds)[number];
 
 const kindLabels: Record<VisibleKind, string> = {
-  page: tr("页面"),
+  page: tr("页面与导航"),
   click: tr("点击"),
   custom: tr("自定义"),
   error: tr("错误"),
@@ -173,8 +175,22 @@ export function SessionDetailPage() {
     return cachedEvents?.length ? countByVisibleKind(cachedEvents) : loadedCounts;
   }, [loadedCounts, selectedKinds.length, unfilteredPages]);
 
-  const checkedKinds: VisibleKind[] =
-    selectedKinds.length === 0 ? [...visibleKinds] : selectedKinds;
+  const baseline = selectedKinds.length
+    ? unfilteredPages
+    : timeline.isPlaceholderData
+      ? undefined
+      : timeline.data;
+  const lastPage = baseline?.pages.at(-1);
+  const complete = lastPage && !lastPage.nextCursor && !lastPage.truncated;
+  const availableKinds = visibleKinds.filter((kind) => !complete || kindCounts[kind] > 0);
+  const checkedKinds: VisibleKind[] = selectedKinds.length
+    ? selectedKinds.filter((kind) => availableKinds.includes(kind))
+    : availableKinds;
+  const [inspectorOpen, setInspectorOpen] = useState(true);
+  const anomalies = useMemo(
+    () => events.flatMap((event, index) => (isTimelineAnomaly(event) ? [index] : [])),
+    [events],
+  );
   const allChecked = selectedKinds.length === 0;
   const selectAllRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -187,7 +203,7 @@ export function SessionDetailPage() {
     const next = checkedKinds.includes(kind)
       ? checkedKinds.filter((item) => item !== kind)
       : [...checkedKinds, kind];
-    if (next.length === 0 || next.length === visibleKinds.length) {
+    if (next.length === 0 || next.length === availableKinds.length) {
       setKinds([]);
     } else {
       setKinds(visibleKinds.filter((item) => next.includes(item)));
@@ -195,6 +211,9 @@ export function SessionDetailPage() {
   };
 
   const selected = events.find((event) => event.eventId === selectedEventId) ?? events[0];
+  const selectedIndex = selected ? events.indexOf(selected) : -1;
+  const previousAnomaly = anomalies.filter((index) => index < selectedIndex).at(-1);
+  const nextAnomaly = anomalies.find((index) => index > selectedIndex);
   const availability = timeline.data?.pages[0]?.availability;
 
   useEffect(() => {
@@ -249,8 +268,9 @@ export function SessionDetailPage() {
   const totalCount = Object.values(kindCounts).reduce((sum, count) => sum + count, 0);
 
   return (
-    <ConsolePage width="fluid" className="session-detail-page">
+    <ConsolePage width="fluid" className="session-detail-page [--page-gap:1rem]">
       <ConsolePageHeader
+        className="[&>div]:flex-row [&>div]:justify-between"
         title={tr("会话详情")}
         description={
           summary ? (
@@ -275,11 +295,15 @@ export function SessionDetailPage() {
               <span className="text-base-content/40" aria-hidden="true">
                 ·
               </span>
-              <span className="font-mono text-base-content">{routeSummary}</span>
+              <span className="break-all font-mono text-base-content">{routeSummary}</span>
               <span className="text-base-content/40" aria-hidden="true">
                 ·
               </span>
-              <span>
+              <span
+                className="inline-flex items-center gap-1.5"
+                title={tr("会话时间已锁定，不受全局时间筛选影响")}
+              >
+                <LockKeyholeIcon className="size-3.5 shrink-0" aria-hidden="true" />
                 {formatDateTime(summary.startedAt)} – {formatDateTime(summary.endedAt)}
               </span>
               <span className="text-base-content/40" aria-hidden="true">
@@ -335,71 +359,7 @@ export function SessionDetailPage() {
         }
       />
 
-      <ConsoleFilterBar
-        primary={
-          <div className="session-kind-filters" role="group" aria-label={tr("筛选时间线事件类型")}>
-            <span className="inline-flex items-center gap-1.5 text-sm font-medium text-base-content/80">
-              <FilterIcon className="size-4" aria-hidden="true" />
-              {tr("事件类型")}
-            </span>
-            <label
-              className={cn("session-kind-check", allChecked && "is-checked")}
-              title={tr("切换全部事件类型")}
-            >
-              <input
-                ref={selectAllRef}
-                type="checkbox"
-                className="checkbox checkbox-xs checkbox-primary"
-                checked={allChecked}
-                onChange={() => setKinds([])}
-              />
-              <span>{tr("全部")}</span>
-              {totalCount > 0 ? (
-                <span className="session-kind-check__count">{totalCount}</span>
-              ) : null}
-            </label>
-            <span className="session-kind-divider" aria-hidden="true" />
-            {visibleKinds.map((kind) => {
-              const Icon = visibleKindIcon(kind);
-              const checked = checkedKinds.includes(kind);
-              const count = kindCounts[kind];
-              return (
-                <label
-                  key={kind}
-                  className={cn(
-                    "session-kind-check",
-                    checked && "is-checked",
-                    !checked && "is-unchecked",
-                  )}
-                >
-                  <input
-                    type="checkbox"
-                    className="checkbox checkbox-xs checkbox-primary"
-                    checked={checked}
-                    aria-label={tr("显示{0}事件", kindLabels[kind])}
-                    onChange={() => toggleKind(kind)}
-                  />
-                  <Icon className="size-3.5 shrink-0 opacity-75" aria-hidden="true" />
-                  <span>{kindLabels[kind]}</span>
-                  {count > 0 ? <span className="session-kind-check__count">{count}</span> : null}
-                </label>
-              );
-            })}
-            {!allChecked ? (
-              <Button variant="ghost" size="xs" onClick={() => setKinds([])}>
-                {tr("重置")}
-              </Button>
-            ) : null}
-          </div>
-        }
-        secondary={
-          <span className="text-xs text-base-content/65">
-            {tr("会话时间已锁定，不受全局时间筛选影响")}
-          </span>
-        }
-      />
-
-      <ConsolePageContent className="grid gap-6">
+      <ConsolePageContent className="grid min-w-0 grid-cols-1 gap-4">
         {timeline.isLoading ? <DetailSkeleton /> : null}
         {timeline.error ? (
           <AsyncError
@@ -410,14 +370,78 @@ export function SessionDetailPage() {
           />
         ) : null}
         {summary ? (
-          <SessionMetrics
-            summary={summary}
-            selectedKinds={selectedKinds}
-            onToggleKind={(kind) => {
-              const onlyThis = selectedKinds.length === 1 && selectedKinds[0] === kind;
-              setKinds(onlyThis ? [] : [kind]);
-            }}
-          />
+          <div className="min-w-0 rounded-box border border-base-300 bg-base-100">
+            <SessionMetrics
+              summary={summary}
+              selectedKinds={selectedKinds}
+              onToggleKind={(kind) => {
+                const onlyThis = selectedKinds.length === 1 && selectedKinds[0] === kind;
+                setKinds(onlyThis ? [] : [kind]);
+              }}
+            />
+            <div
+              className="session-kind-filters"
+              role="group"
+              aria-label={tr("筛选时间线事件类型")}
+            >
+              <label
+                className={cn("session-kind-check", allChecked && "is-checked")}
+                title={tr("切换全部事件类型")}
+              >
+                <input
+                  ref={selectAllRef}
+                  type="checkbox"
+                  className="checkbox checkbox-xs checkbox-primary rounded-sm"
+                  checked={allChecked}
+                  onChange={() => setKinds([])}
+                />
+                <span>{tr("全部")}</span>
+                {totalCount > 0 && baseline ? (
+                  <span className="session-kind-check__count">
+                    {totalCount}
+                    {!complete ? "+" : ""}
+                  </span>
+                ) : null}
+              </label>
+              <span className="session-kind-divider" aria-hidden="true" />
+              {availableKinds.map((kind) => {
+                const Icon = visibleKindIcon(kind);
+                const checked = checkedKinds.includes(kind);
+                const count = Math.max(kindCounts[kind], loadedCounts[kind]);
+                return (
+                  <label
+                    key={kind}
+                    className={cn(
+                      "session-kind-check",
+                      checked && "is-checked",
+                      !checked && "is-unchecked",
+                    )}
+                  >
+                    <input
+                      type="checkbox"
+                      className="checkbox checkbox-xs checkbox-primary rounded-sm"
+                      checked={checked}
+                      aria-label={tr("显示{0}事件", kindLabels[kind])}
+                      onChange={() => toggleKind(kind)}
+                    />
+                    <Icon className="size-3.5 shrink-0 opacity-75" aria-hidden="true" />
+                    <span>{kindLabels[kind]}</span>
+                    {count > 0 ? (
+                      <span className="session-kind-check__count">
+                        {count}
+                        {!complete ? "+" : ""}
+                      </span>
+                    ) : null}
+                  </label>
+                );
+              })}
+              {!allChecked ? (
+                <Button variant="ghost" size="xs" onClick={() => setKinds([])}>
+                  {tr("重置")}
+                </Button>
+              ) : null}
+            </div>
+          </div>
         ) : null}
         {availability?.sampled ? (
           <AvailabilityNotice title={tr("该会话经过采样")}>
@@ -436,7 +460,11 @@ export function SessionDetailPage() {
           />
         ) : null}
         {events.length ? (
-          <div className="session-investigation-workspace">
+          <div
+            ref={observeSessionHeader}
+            className="session-investigation-workspace"
+            data-inspector={inspectorOpen}
+          >
             <section
               className={cn(
                 "session-timeline-panel",
@@ -445,13 +473,63 @@ export function SessionDetailPage() {
               aria-labelledby="session-timeline-title"
             >
               <div className="session-timeline-panel__heading">
-                <div>
-                  <h2 id="session-timeline-title">{tr("统一事件时间线")}</h2>
-                  <p>
-                    {tr("按页面阶段分组，当前显示 ")}
+                <h2 id="session-timeline-title">
+                  {tr("事件时间线")}{" "}
+                  <span className="ml-1 text-xs font-normal text-base-content/60">
                     {events.length}
-                    {tr(" 条事件。支持 ↑ / ↓ 方向键切换选中事件。")}
-                  </p>
+                    {timeline.hasNextPage ? "+" : ""}
+                  </span>
+                </h2>
+                <div className="ml-auto flex items-center gap-1">
+                  {anomalies.length > 0 && (
+                    <>
+                      <span
+                        className="text-xs font-medium text-error"
+                        title={tr("当前已加载事件中的异常")}
+                      >
+                        {tr(
+                          timeline.hasNextPage ? "已加载 {0} 处异常" : "{0} 处异常",
+                          anomalies.length,
+                        )}
+                      </span>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={tr("上一个异常")}
+                        title={tr("上一个异常")}
+                        disabled={previousAnomaly === undefined || timeline.isPlaceholderData}
+                        onClick={() => {
+                          if (previousAnomaly !== undefined)
+                            selectEvent(events[previousAnomaly].eventId);
+                        }}
+                      >
+                        <ChevronUpIcon />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={tr("下一个异常")}
+                        title={tr("下一个异常")}
+                        disabled={nextAnomaly === undefined || timeline.isPlaceholderData}
+                        onClick={() => {
+                          if (nextAnomaly !== undefined) selectEvent(events[nextAnomaly].eventId);
+                        }}
+                      >
+                        <ChevronDownIcon />
+                      </Button>
+                      <span aria-hidden className="mx-1 h-4 border-l border-base-300" />
+                    </>
+                  )}
+                  <Button
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-expanded={inspectorOpen}
+                    aria-label={inspectorOpen ? tr("收起事件详情") : tr("展开事件详情")}
+                    title={inspectorOpen ? tr("收起事件详情") : tr("展开事件详情")}
+                    onClick={() => setInspectorOpen((open) => !open)}
+                  >
+                    {inspectorOpen ? <PanelRightCloseIcon /> : <PanelRightOpenIcon />}
+                  </Button>
                 </div>
               </div>
               <SessionTimeline
@@ -473,29 +551,24 @@ export function SessionDetailPage() {
                 <p className="session-timeline-end">{tr("已加载当前筛选下的全部事件")}</p>
               )}
             </section>
-            <EventInspector
-              event={selected}
-              startedAt={summary?.startedAt ?? events[0]!.timestamp}
-              eventIndex={
-                selected ? events.findIndex((item) => item.eventId === selected.eventId) : -1
-              }
-              totalEvents={events.length}
-              onSelectPrev={() => {
-                const idx = selected
-                  ? events.findIndex((item) => item.eventId === selected.eventId)
-                  : -1;
-                if (idx > 0) selectEvent(events[idx - 1]!.eventId);
-              }}
-              onSelectNext={() => {
-                const idx = selected
-                  ? events.findIndex((item) => item.eventId === selected.eventId)
-                  : -1;
-                if (idx >= 0 && idx < events.length - 1) selectEvent(events[idx + 1]!.eventId);
-              }}
-              projectId={projectId!}
-              from={from!}
-              to={to!}
-            />
+            {inspectorOpen && (
+              <EventInspector
+                event={selected}
+                startedAt={summary?.startedAt ?? events[0]!.timestamp}
+                eventIndex={selectedIndex}
+                totalEvents={events.length}
+                onSelectPrev={() => {
+                  if (selectedIndex > 0) selectEvent(events[selectedIndex - 1].eventId);
+                }}
+                onSelectNext={() => {
+                  if (selectedIndex >= 0 && selectedIndex < events.length - 1)
+                    selectEvent(events[selectedIndex + 1].eventId);
+                }}
+                projectId={projectId!}
+                from={from!}
+                to={to!}
+              />
+            )}
           </div>
         ) : null}
       </ConsolePageContent>
@@ -536,6 +609,7 @@ function SessionMetrics({
         type="button"
         className={cn("session-metrics__action", errorFilterActive && "is-active")}
         disabled={summary.errors === 0 && !errorFilterActive}
+        title={errorFilterActive ? tr("重置") : tr("点击筛选")}
         aria-pressed={errorFilterActive}
         onClick={() => onToggleKind("error")}
       >
@@ -543,14 +617,12 @@ function SessionMetrics({
         <strong className={summary.errors > 0 ? "text-error" : undefined}>
           {summary.errors.toLocaleString(formatLocale)}
         </strong>
-        {summary.errors > 0 ? (
-          <small>{errorFilterActive ? tr("已筛选") : tr("点击筛选")}</small>
-        ) : null}
       </button>
       <button
         type="button"
         className={cn("session-metrics__action", apiFilterActive && "is-active")}
         disabled={summary.apiFailures === 0 && !apiFilterActive}
+        title={apiFilterActive ? tr("重置") : tr("点击查看 API")}
         aria-pressed={apiFilterActive}
         onClick={() => onToggleKind("api")}
       >
@@ -558,9 +630,6 @@ function SessionMetrics({
         <strong className={summary.apiFailures > 0 ? "text-warning" : undefined}>
           {summary.apiFailures.toLocaleString(formatLocale)}
         </strong>
-        {summary.apiFailures > 0 ? (
-          <small>{apiFilterActive ? tr("已筛选") : tr("点击查看 API")}</small>
-        ) : null}
       </button>
       <VitalMetricCell
         label="LCP"
@@ -590,15 +659,15 @@ function VitalMetricCell({
   value: string;
   rating: PerformanceRating;
 }) {
+  if (rating === "unknown") return null;
   const tone =
     rating === "poor" ? "text-error" : rating === "needs-improvement" ? "text-warning" : undefined;
   return (
     <div>
       <span>{label}</span>
-      <strong className={tone}>{value}</strong>
-      {rating !== "unknown" ? (
-        <small className={tone ?? "text-base-content/55"}>{ratingLabel(rating)}</small>
-      ) : null}
+      <strong title={ratingLabel(rating)} className={tone}>
+        {value}
+      </strong>
     </div>
   );
 }
@@ -616,7 +685,12 @@ function SessionTimeline({
 }) {
   const selectedRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    selectedRef.current?.scrollIntoView({ block: "nearest" });
+    const target = selectedRef.current;
+    if (!target) return;
+    const stage = target.closest("details");
+    if (stage) stage.open = true;
+    if (new URLSearchParams(window.location.search).has("event"))
+      target.scrollIntoView({ block: "nearest" });
   }, [selectedEventId]);
 
   const groups = groupEvents(events);
@@ -645,8 +719,12 @@ function SessionTimeline({
       {groups.map((group, groupIndex) => {
         const stageSummary = summarizeStage(group.events);
         return (
-          <section key={`${group.route}:${groupIndex}`} className="session-route-stage">
-            <header className="session-route-stage__header">
+          <details open key={group.events[0].eventId} className="session-route-stage group/stage">
+            <summary className="session-route-stage__header">
+              <ChevronDownIcon
+                aria-hidden
+                className="size-4 shrink-0 -rotate-90 group-open/stage:rotate-0"
+              />
               <span className="session-route-stage__index" aria-hidden="true">
                 {groupIndex + 1}
               </span>
@@ -663,27 +741,20 @@ function SessionTimeline({
                 </div>
               </div>
               <div className="flex shrink-0 items-center gap-2 text-xs text-base-content/65">
-                {stageSummary.errors > 0 ? (
+                {stageSummary.anomalies > 0 && (
                   <span className="badge badge-soft badge-xs badge-error">
-                    {stageSummary.errors}
-                    {tr(" 错误")}
+                    {tr("{0} 处异常", stageSummary.anomalies)}
                   </span>
-                ) : null}
-                {stageSummary.apiFailures > 0 ? (
-                  <span className="badge badge-soft badge-xs badge-warning">
-                    {stageSummary.apiFailures}
-                    {tr(" API 失败")}
-                  </span>
-                ) : null}
+                )}
                 {stageSummary.durationSeconds > 0 ? (
-                  <span className="inline-flex items-center gap-1 tabular-nums">
+                  <span className="hidden items-center gap-1 tabular-nums sm:inline-flex">
                     <Clock3Icon className="size-3 opacity-70" aria-hidden="true" />
                     {formatDuration(stageSummary.durationSeconds)}
                   </span>
                 ) : null}
                 <span className="tabular-nums">{tr("{0} 条", group.events.length)}</span>
               </div>
-            </header>
+            </summary>
             <ol className="session-timeline-list">
               {group.events.map((event, index) => {
                 const active = event.eventId === selectedEventId;
@@ -729,7 +800,7 @@ function SessionTimeline({
                 );
               })}
             </ol>
-          </section>
+          </details>
         );
       })}
     </div>
@@ -782,7 +853,7 @@ function EventInspector({
   return (
     <aside className="session-event-inspector" aria-label={tr("事件检查器")}>
       <Card className="session-inspector-card">
-        <CardHeader className="shrink-0 border-b">
+        <CardHeader className="min-w-0 grid-cols-[minmax(0,1fr)] shrink-0 border-b">
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 flex-wrap items-center gap-1.5">
               <Badge variant="outline">{eventKindLabel(event.kind)}</Badge>
@@ -832,12 +903,12 @@ function EventInspector({
               </Button>
             </div>
           </div>
-          <CardTitle className="mt-2.5 break-words font-mono text-[15px] leading-snug">
+          <CardTitle className="mt-2.5 min-w-0 [overflow-wrap:anywhere] font-mono text-[15px] leading-snug">
             {titleText}
           </CardTitle>
         </CardHeader>
 
-        <CardContent className="session-inspector-body grid gap-5 pt-4">
+        <CardContent className="session-inspector-body grid gap-5">
           <EventHighlight event={event} />
 
           <dl className="session-inspector-fields">
@@ -1191,14 +1262,10 @@ function DetailSkeleton() {
 }
 
 function summarizeStage(events: SessionTimelineEvent[]) {
-  let errors = 0;
-  let apiFailures = 0;
+  let anomalies = 0;
   let pageTitle: string | undefined;
   for (const event of events) {
-    if (event.kind === "error") errors += 1;
-    if (event.kind === "api" && (Boolean(event.apiFailure) || (event.apiStatus ?? 0) >= 400)) {
-      apiFailures += 1;
-    }
+    if (isTimelineAnomaly(event)) anomalies++;
     if (!pageTitle && (event.kind === "page_view" || event.kind === "navigation")) {
       pageTitle = event.pageTitle;
     }
@@ -1206,7 +1273,7 @@ function summarizeStage(events: SessionTimelineEvent[]) {
   const first = events[0] ? new Date(events[0].timestamp).getTime() : 0;
   const last = events.at(-1) ? new Date(events.at(-1)!.timestamp).getTime() : 0;
   const durationSeconds = first && last ? Math.max(0, Math.round((last - first) / 1000)) : 0;
-  return { errors, apiFailures, pageTitle, durationSeconds };
+  return { anomalies, pageTitle, durationSeconds };
 }
 
 function buildOtherSessionsHref(projectId: string, summary: SessionSummary) {
@@ -1241,7 +1308,6 @@ function countByVisibleKind(events: SessionTimelineEvent[]): Record<VisibleKind,
   };
   for (const event of events) {
     if (event.kind === "page_view" || event.kind === "navigation") counts.page += 1;
-    // Resource loads count with performance until they get a filter of their own.
     else if (event.kind === "web_vital") counts.performance += 1;
     else counts[event.kind] += 1;
   }
@@ -1472,4 +1538,21 @@ async function copyText(value: string, message: string) {
   } catch {
     toast.error(tr("复制失败，请手动复制"));
   }
+}
+
+function observeSessionHeader(workspace: HTMLDivElement | null) {
+  const header = workspace?.closest("main")?.querySelector<HTMLElement>(".app-sticky-header");
+  if (!workspace || !header) return;
+  const update = () => {
+    const top = parseFloat(getComputedStyle(header).top) || 0;
+    workspace.style.setProperty("--session-top", top + header.offsetHeight + "px");
+  };
+  const observer = new ResizeObserver(update);
+  observer.observe(header);
+  update();
+  window.addEventListener("resize", update);
+  return () => {
+    observer.disconnect();
+    window.removeEventListener("resize", update);
+  };
 }

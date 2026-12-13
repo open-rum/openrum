@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -75,8 +76,17 @@ func parsePerformanceFilters(request *http.Request, projectID uuid.UUID) (query.
 	if err != nil {
 		return query.PerformanceFilters{}, err
 	}
+	var page *query.PerformanceRoutePage
+	if values.Has("routeOffset") {
+		offset, err := strconv.ParseUint(values.Get("routeOffset"), 10, 32)
+		if err != nil {
+			return query.PerformanceFilters{}, err
+		}
+		page = &query.PerformanceRoutePage{Offset: uint32(offset), Search: values.Get("routeSearch"), Rating: values.Get("routeRating"), Sort: values.Get("routeSort"), Direction: values.Get("routeDirection")}
+	}
 	return query.NormalizePerformanceFilters(query.PerformanceFilters{
-		ProjectID: projectID, From: from, To: to, Environment: values.Get("environment"),
+		RoutePage: page,
+		View:      values.Get("view"), ProjectID: projectID, From: from, To: to, Environment: values.Get("environment"),
 		Release: values.Get("release"), Route: values.Get("route"), Metric: values.Get("metric"),
 		Percentile: values.Get("percentile"), Browser: values.Get("browser"), DeviceType: values.Get("deviceType"), Country: values.Get("country"),
 	})

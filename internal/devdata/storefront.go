@@ -13,16 +13,7 @@ func storefrontScenario(scenario Scenario) Scenario {
 		{Value: "web@2026.09.1", Weight: 15}, {Value: "web@2026.09.2", Weight: 45}, {Value: "web@2026.09.3", Weight: 40},
 	}
 	scenario.Users = &UserPool{Visitors: 700, SignedIn: 0.45, Prefix: "cust_"}
-	scenario.Referrers = []Weight{
-		{Value: "", Weight: 30},
-		{Value: "https://www.google.com/", Weight: 20},
-		{Value: "https://www.baidu.com/", Weight: 14},
-		{Value: "https://weixin.qq.com/", Weight: 11},
-		{Value: "https://www.xiaohongshu.com/", Weight: 7},
-		{Value: "https://www.bing.com/", Weight: 5},
-		{Value: "https://ads.example-network.com/", Weight: 7},
-		{Value: "https://mail.example.com/", Weight: 6},
-	}
+	scenario.Referrers = storeReferrers()
 	scenario.DailyRhythm = &DailyRhythm{TimeZone: "Asia/Shanghai", Hourly: []float64{
 		// Night trough, a morning climb, a lunch bump and the evening shopping peak.
 		0.45, 0.28, 0.18, 0.12, 0.1, 0.12, 0.22, 0.42, 0.66, 0.82, 0.9, 0.92,
@@ -203,7 +194,7 @@ func storeCheckout(exit float64) Page {
 		},
 		Clicks: []Click{{Name: "address-select", Element: "select", Odds: 0.6}, {Name: "payment-method", Element: "input", Odds: 0.85}, {Name: "place-order", Element: "button", Odds: 0.8}},
 		Errors: []Error{
-			{Name: "PaymentDeclinedError", Message: "The payment provider declined the intent", Mechanism: "handled", Handled: true, Odds: 0.05,
+			{Name: "PaymentDeclinedError", Message: "The payment provider declined the intent", Mechanism: "custom", Handled: true, Odds: 0.05,
 				Stack: "PaymentDeclinedError: The payment provider declined the intent\n    at confirmIntent (assets/checkout/payment.js:212:17)\n    at submitOrder (assets/checkout/index.js:88:9)"},
 			{Name: "NetworkError", Message: "Failed to fetch", Mechanism: "onunhandledrejection", Odds: 0.02,
 				Stack: "NetworkError: Failed to fetch\n    at postIntent (assets/checkout/payment.js:120:9)"},
@@ -300,5 +291,18 @@ func storeVitals(weight float64) []Vital {
 		{Name: "TTFB", Odds: 1, Value: Range{Min: 70 * weight, Max: 2_400 * weight, Skew: 4.2}},
 		{Name: "INP", Odds: 0.75, Value: Range{Min: 30 * weight, Max: 700 * weight, Skew: 4.5}},
 		{Name: "CLS", Odds: 0.8, Value: Range{Min: 0, Max: 0.3 * weight, Skew: 3.4}},
+	}
+}
+
+func storeReferrers() []Weight {
+	return []Weight{
+		{Value: "", Weight: 30},
+		{Value: "https://www.google.com/", Weight: 20},
+		{Value: "https://www.baidu.com/", Weight: 14},
+		{Value: "https://weixin.qq.com/", Weight: 11},
+		{Value: "https://www.xiaohongshu.com/", Weight: 7},
+		{Value: "https://www.bing.com/", Weight: 5},
+		{Value: "https://ads.example-network.com/", Weight: 7},
+		{Value: "https://mail.example.com/", Weight: 6},
 	}
 }

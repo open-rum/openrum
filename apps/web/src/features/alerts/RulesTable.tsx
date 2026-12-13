@@ -1,3 +1,5 @@
+import { NativeSelect } from "@/components/ui/native-select";
+import { Input } from "@/components/ui/input";
 import { tr } from "@/i18n/alerts";
 import { useState } from "react";
 import {
@@ -119,8 +121,8 @@ export function RulesTable({
         role="search"
         aria-label={tr("筛选告警规则")}
       >
-        <input
-          className="input input-sm w-full sm:w-56 sm:min-w-44 sm:max-w-xs sm:flex-1"
+        <Input
+          className="input-sm sm:w-56 sm:min-w-44 sm:max-w-xs sm:flex-1"
           aria-label={tr("搜索规则")}
           placeholder={tr("搜索规则名称或环境")}
           value={search}
@@ -153,8 +155,8 @@ export function RulesTable({
             enabledCount,
           )}
         </span>
-        <select
-          className="select select-sm ml-auto w-auto"
+        <NativeSelect
+          className="select-sm ml-auto w-auto"
           aria-label={tr("规则分组")}
           value={grouping}
           onChange={(event) => setGrouping(event.target.value as RuleGrouping)}
@@ -162,7 +164,7 @@ export function RulesTable({
           <option value="urgency">{tr("按紧急度")}</option>
           <option value="domain">{tr("按指标领域")}</option>
           <option value="environment">{tr("按环境")}</option>
-        </select>
+        </NativeSelect>
       </div>
       <div className="card card-border overflow-hidden bg-base-100">
         <Table>
@@ -219,7 +221,8 @@ export function RulesTable({
                           key={rule.id}
                           className="cursor-pointer hover:bg-base-200/50"
                           onClick={(event) => {
-                            // Controls inside the row keep their own behaviour.
+                            // Portaled menu clicks still bubble through the React row.
+                            if (!event.currentTarget.contains(event.target as Node)) return;
                             if (
                               (event.target as HTMLElement).closest("button,a,input,[role=switch]")
                             )

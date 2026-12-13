@@ -2,11 +2,18 @@ import { tr } from "@/i18n/onboarding";
 import { useEffect } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
-import { SendIcon, TriangleAlertIcon as AlertTriangleIcon } from "lucide-react";
+import {
+  ArrowUpRightIcon,
+  ChevronRightIcon,
+  ChevronDownIcon,
+  SendIcon,
+  TriangleAlertIcon as AlertTriangleIcon,
+} from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
+import { Card, CardContent } from "@/components/ui/card";
+import { docsUrl } from "@/lib/docs";
+import { devMockMode } from "@/demo/mode";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ConsolePage, ConsolePageHeader } from "@/components/layout/ConsolePage";
 import { getConnectionStatus, sendTestEvent } from "@/lib/api/client";
@@ -29,7 +36,7 @@ export function OnboardingPage() {
   if (organizations.isLoading || project.isLoading) return <OnboardingLoading />;
   if (!organizations.data?.organizations.length || !routeProjectId) return <ProjectCreatePage />;
   if (!project.data) return <ProjectCreatePage />;
-  return <ProjectOnboarding project={project.data} />;
+  return <ProjectOnboarding key={project.data.id} project={project.data} />;
 }
 
 function ProjectOnboarding({
@@ -42,7 +49,7 @@ function ProjectOnboarding({
     queryFn: ({ signal }) => getConnectionStatus(project.id, signal),
     refetchInterval: (query) => {
       const current = query.state.data;
-      if (current?.lastEventQueryableAt) return 30_000;
+      if (current?.lastEventQueryableAt && current.sdkConnected !== false) return 30_000;
       if (current?.lastEventReceivedAt) return 5_000;
       if (current?.lastSdkSeenAt) return 3_000;
       return Math.min(10_000, 2_000 * 2 ** Math.min(query.state.fetchFailureCount, 2));
@@ -54,17 +61,39 @@ function ProjectOnboarding({
   });
   const status = statusQuery.data;
   const queryableAt = status?.lastEventQueryableAt;
+  const seen = status?.sdkConnected ?? Boolean(status?.lastSdkSeenAt);
+  const hasData = seen && Boolean(queryableAt);
+  const recentRejection =
+    status?.lastRejectReason &&
+    (!status.lastRejectAt ||
+      !status.lastEventReceivedAt ||
+      Date.parse(status.lastRejectAt) >= Date.parse(status.lastEventReceivedAt));
   useEffect(() => {
-    if (queryableAt) recordProductEvent("first_event_queryable", project.id);
-  }, [project.id, queryableAt]);
-  const canSendTest = project.role !== "viewer";
+    if (hasData) recordProductEvent("first_event_queryable", project.id);
+  }, [project.id, hasData]);
+  const canSendTest =
+    project.role !== "viewer" &&
+    import.meta.env.VITE_DEMO_MODE !== "true" &&
+    !(import.meta.env.DEV && devMockMode);
+  const platform = project.sdkPlatform;
+  const guide = ["react", "vue", "nextjs"].includes(platform)
+    ? "sdk/browser/" + platform + "/"
+    : "sdk/browser/";
 
   return (
     <ConsolePage width="narrow">
       <ConsolePageHeader
-        title={queryableAt ? tr("接入状态") : tr("连接第一个真实页面")}
+        className="[&>div]:flex-row [&>div]:justify-between"
+        title={tr("接入指引")}
         titleId="onboarding-title"
-        description={tr("配置 SDK，并查看最近的数据接收状态。")}
+        actions={
+          <Button variant="outline" size="sm" asChild>
+            <a href={docsUrl(guide)} target="_blank" rel="noreferrer">
+              {tr("接入文档")}
+              <ArrowUpRightIcon />
+            </a>
+          </Button>
+        }
       />
 
       {status ? <ConnectionHealth status={status} /> : null}
@@ -79,62 +108,105 @@ function ProjectOnboarding({
         </Alert>
       ) : null}
 
-      <SdkSetupCard project={project} />
+      {statusQuery.isLoading ? (
+        <Skeleton className="h-24" aria-label={tr("正在检查 SDK 接入状态")} />
+      ) : (
+        <SdkSetupCard
+          project={project}
+          initiallyCollapsed={hasData && !!status?.keyConfigured && !recentRejection}
+        />
+      )}
 
       <Card>
-        <CardHeader>
-          <CardTitle>Source Map</CardTitle>
-          <CardDescription>
-            {tr(
-              "上传令牌、构建插件和已上传的版本都在 Source Map 页管理，用来把压缩后的错误堆栈还原到源码。",
-            )}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Button asChild variant="outline">
-            <a href={uploadTokensPath(project.id)}>{tr("管理 Source Map 与上传令牌")}</a>
-          </Button>
-        </CardContent>
-      </Card>
-
-      <Separator />
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-base font-medium">{tr("验证数据链路")}</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {tr(
-              "真实页面尚未发布时，可发送 synthetic Page View 验证 Kafka 与 Consumer；它不会计入生产 KPI。",
-            )}
-          </p>
-        </div>
-        <div className="flex gap-2">
-          {canSendTest ? (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => testMutation.mutate()}
-              disabled={testMutation.isPending}
-            >
-              <SendIcon data-icon="inline-start" />
-              {testMutation.isPending ? tr("发送中…") : tr("发送测试事件")}
-            </Button>
-          ) : null}
-          {status?.lastEventQueryableAt ? (
+        <CardContent className="flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0 flex-1 basis-64">
+            <h2 className="text-base font-semibold">{tr("验证接入")}</h2>
+            <p role="status" className="mt-1 text-sm text-base-content/70">
+              {statusQuery.error
+                ? tr("暂时无法确认接入状态。")
+                : !status
+                  ? tr("正在检查 SDK 接入状态")
+                  : recentRejection
+                    ? tr("请先检查上方的拒收原因，再刷新接入页面。")
+                    : !seen
+                      ? tr("打开已安装 SDK 的页面并操作一次，这里会自动更新。")
+                      : !queryableAt
+                        ? tr("已检测到 SDK 请求，等待数据可查询。")
+                        : tr("已检测到 SDK 请求，可前往仪表盘查看数据。")}
+            </p>
+          </div>
+          {hasData ? (
             <Button asChild>
               <Link to="/projects/$projectId/overview" params={{ projectId: project.id }}>
                 {tr("进入仪表盘")}
+                <ChevronRightIcon />
               </Link>
             </Button>
           ) : (
-            <Button disabled>{tr("进入仪表盘")}</Button>
+            <Button
+              variant="outline"
+              disabled={statusQuery.isFetching}
+              onClick={() => void statusQuery.refetch()}
+            >
+              {tr("刷新状态")}
+            </Button>
+          )}
+        </CardContent>
+      </Card>
+
+      <section className="space-y-2" aria-labelledby="onboarding-advanced">
+        <h2 id="onboarding-advanced" className="text-sm font-medium text-base-content/70">
+          {tr("进阶配置")}
+        </h2>
+        <div className="divide-y divide-base-300 rounded-box border border-base-300 bg-base-100">
+          <a
+            href={uploadTokensPath(project.id)}
+            className="flex items-center gap-3 px-5 py-4 text-sm hover:bg-base-200/50"
+          >
+            <span className="flex flex-1 flex-wrap items-baseline gap-x-3 gap-y-1">
+              <strong className="font-medium">Source Map</strong>
+              <span className="text-base-content/65">
+                {tr("管理上传令牌，还原压缩后的错误堆栈。")}
+              </span>
+            </span>
+            <ChevronRightIcon className="size-4" />
+          </a>
+          {canSendTest && (
+            <details className="group">
+              <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-4 text-sm font-medium hover:bg-base-200/50 [&::-webkit-details-marker]:hidden">
+                {tr("服务端诊断")}
+                <ChevronDownIcon className="size-4 group-open:rotate-180" />
+              </summary>
+              <div className="space-y-3 px-5 pb-4 text-sm">
+                <p className="text-base-content/70">
+                  {tr("测试事件只检查服务端接收能力，不验证网页 SDK，也不计入仪表盘指标。")}
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => testMutation.mutate()}
+                  disabled={testMutation.isPending}
+                >
+                  <SendIcon />
+                  {testMutation.isPending ? tr("发送中…") : tr("发送测试事件")}
+                </Button>
+                {testMutation.data && (
+                  <p role="status">
+                    {tr("服务端已接收测试事件。")}{" "}
+                    <code className="break-all">{testMutation.data.eventId}</code>
+                  </p>
+                )}
+                {testMutation.error && (
+                  <p className="text-destructive" role="alert">
+                    {testMutation.error.message}
+                  </p>
+                )}
+              </div>
+            </details>
           )}
         </div>
-      </div>
-      {testMutation.error ? (
-        <p className="text-sm text-destructive" role="alert">
-          {testMutation.error.message}
-        </p>
-      ) : null}
+      </section>
     </ConsolePage>
   );
 }

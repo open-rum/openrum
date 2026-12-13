@@ -90,3 +90,21 @@ func contains(value, substring string) bool {
 	}
 	return false
 }
+
+func TestOverviewTopIssuesProjection(t *testing.T) {
+	projectID := uuid.New()
+	url := "/api/v1/projects/" + projectID.String() + "/overview?from=2026-09-02T10:00:00Z&to=2026-09-02T11:00:00Z&view=topIssues&environment=production"
+	req := httptest.NewRequest(http.MethodGet, url, nil)
+	filters, err := parseOverviewFilters(req, projectID)
+	if err != nil || !filters.TopIssuesOnly || filters.Environment != "production" {
+		t.Fatalf("filters: %+v, %v", filters, err)
+	}
+	req.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: "valid"})
+	repo := &fakeOverviewRepository{result: query.Overview{From: filters.From, To: filters.To, TopIssues: []query.OverviewIssue{{Fingerprint: "abc"}}}}
+	w := httptest.NewRecorder()
+	overviewTestRouter(NewOverviewHandler(fakeOverviewProjects{}, repo, nil, nil, zerolog.Nop()), uuid.New()).ServeHTTP(w, req)
+	var got map[string]json.RawMessage
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &got) != nil || len(got) != 4 || got["topIssues"] == nil || got["freshness"] == nil || got["from"] == nil || got["to"] == nil {
+		t.Fatalf("unexpected response %s", w.Body.String())
+	}
+}

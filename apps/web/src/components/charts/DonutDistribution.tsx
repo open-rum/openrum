@@ -20,11 +20,13 @@ export function DonutDistribution({
   title,
   onSelect,
   compact = false,
+  legendDetail,
 }: {
   data: PlotData;
   title: string;
   /** The ring and a short legend side by side, with no table or footnote, for a fixed-height card. */
   compact?: boolean;
+  legendDetail?: (rowIndex: number) => React.ReactNode;
   /** Makes each group's row a button; it receives the group's index in `data.rows`. */
   onSelect?: (rowIndex: number) => void;
 }) {
@@ -130,6 +132,9 @@ export function DonutDistribution({
                   <i style={{ background: item.fill }} aria-hidden="true" />
                   <span title={item.label}>{item.label}</span>
                   <b>{donutShare(item.share)}</b>
+                  {legendDetail &&
+                    item.id !== "remainder" &&
+                    legendDetail(Number(item.id.slice("group-".length)))}
                 </li>
               );
             })}

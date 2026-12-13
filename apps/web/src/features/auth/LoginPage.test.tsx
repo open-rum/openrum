@@ -83,6 +83,25 @@ describe("login methods", () => {
     );
   });
 
+  it("reveals and masks the same password without submitting the form", async () => {
+    server.use(
+      http.get("/api/v1/auth/methods", () => HttpResponse.json({ local: true, providers: [] })),
+    );
+    const user = userEvent.setup();
+    const view = renderLogin();
+    const input = (await view.findByLabelText("密码")) as HTMLInputElement;
+    expect(input.type).toBe("password");
+    await user.type(input, "example");
+    const toggle = view.getByRole("button", { name: "显示密码" });
+    expect(toggle.getAttribute("type")).toBe("button");
+    await user.click(toggle);
+    expect(input.type).toBe("text");
+    expect(input.value).toBe("example");
+    await user.click(view.getByRole("button", { name: "隐藏密码" }));
+    expect(input.type).toBe("password");
+    expect(input.value).toBe("example");
+  });
+
   it("shows confirmation banner after a password reset completes", async () => {
     server.use(
       http.get("/api/v1/auth/methods", () => HttpResponse.json({ local: true, providers: [] })),
@@ -141,6 +160,8 @@ describe("login methods", () => {
     expect(view.queryByRole("form", { name: "登录 OpenRUM" })).toBeNull();
     await user.type(view.getByRole("textbox", { name: "目录用户名" }), "alice");
     await user.type(view.getByLabelText("目录密码"), "wrong-password");
+    await user.click(view.getByRole("button", { name: "显示目录密码" }));
+    expect((view.getByLabelText("目录密码") as HTMLInputElement).type).toBe("text");
     await user.click(
       view.getByRole("form", { name: "公司目录表单" }).querySelector('button[type="submit"]')!,
     );

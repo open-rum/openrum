@@ -1,4 +1,4 @@
-import type { ResourceCountry } from "@/lib/api/resources";
+import { formatResourcePercent, type ResourceCountry } from "@/lib/api/resources";
 
 export type Level = "unknown" | "zero" | "normal" | "warning" | "danger";
 
@@ -32,4 +32,17 @@ export function countryBars(countries: ResourceCountry[]) {
     ...country,
     share: top > 0 ? country.estimated / top : 0,
   }));
+}
+
+export function formatFailurePercent(percent: number | null) {
+  return percent !== null && percent > 0 && percent < 0.01
+    ? "<0.01%"
+    : formatResourcePercent(percent);
+}
+
+// Presentation cues only, independent of alert rules.
+export function transferLevel(bytes: number | null): Level {
+  if (bytes === null) return "unknown";
+  if (bytes >= 1024 * 1024) return "danger";
+  return bytes >= 500 * 1024 ? "warning" : "normal";
 }

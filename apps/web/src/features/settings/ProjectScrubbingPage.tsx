@@ -1,3 +1,4 @@
+import { Input } from "@/components/ui/input";
 import { tr } from "@/i18n/settings";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -160,7 +161,7 @@ function ScrubbingForm({
               <li key={pattern.id} className="card card-border bg-base-100 p-4">
                 <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
                   <Field label={tr("正则")}>
-                    <input
+                    <Input
                       value={pattern.expression}
                       disabled={disabled}
                       required
@@ -188,7 +189,7 @@ function ScrubbingForm({
                 </div>
                 <div className="mt-3">
                   <Field label={tr("备注")} hint={tr("可选，帮后来者理解这条规则在挡什么")}>
-                    <input
+                    <Input
                       value={pattern.note ?? ""}
                       disabled={disabled}
                       maxLength={200}
@@ -247,7 +248,7 @@ function ScrubbingForm({
             <li key={index} className="flex items-end gap-2">
               <div className="min-w-0 flex-1">
                 <Field label={tr("敏感 key {0}", index + 1)}>
-                  <input
+                  <Input
                     value={key}
                     disabled={disabled}
                     required
@@ -337,7 +338,7 @@ function Field({
   children: React.ReactNode;
 }) {
   return (
-    <label className="flex flex-col gap-1.5 text-sm [&_input:not([type=checkbox],[type=radio])]:input [&_input:not([type=checkbox],[type=radio])]:w-full [&_select]:select [&_select]:w-full [&_textarea]:textarea [&_textarea]:w-full">
+    <label className="flex flex-col gap-1.5 text-sm">
       <span className="font-medium text-base-content">{label}</span>
       {children}
       {hint ? <span className="text-xs text-muted-foreground">{hint}</span> : null}

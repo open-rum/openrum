@@ -1,6 +1,6 @@
 import { tr } from "@/i18n/issues";
 import { locale } from "@/i18n";
-import { ArrowRightIcon, FileWarningIcon } from "lucide-react";
+import { ChevronDownIcon, FileWarningIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { releaseUploadPath } from "@/features/releases/releaseLinks";
 import type { EventDetail } from "@/lib/api/issues";
@@ -25,9 +25,12 @@ export function SourceMapGuidance({ event }: { event: EventDetail }) {
   if (!release || mapped?.failure === "missing_release") {
     return (
       <div className="stack-guidance" role="note" aria-label={tr("Source Map 下一步")}>
-        <FileWarningIcon aria-hidden="true" />
-        <div>
-          <strong>{tr("事件没有 release，无法匹配 Source Map")}</strong>
+        <details>
+          <summary>
+            <FileWarningIcon aria-hidden="true" />
+            <strong>{tr("事件没有 release，无法匹配 Source Map")}</strong>
+            <ChevronDownIcon aria-hidden="true" />
+          </summary>
           <p>
             {tr("在 SDK 的 ")}
             <code>init()</code>
@@ -35,8 +38,8 @@ export function SourceMapGuidance({ event }: { event: EventDetail }) {
             {tr("（如需区分构建再设置")} <code>dist</code>
             {tr("），并在构建时用相同的值上传 Source Map。")}
           </p>
-        </div>
-        <Button asChild variant="outline" size="sm">
+        </details>
+        <Button asChild variant="ghost" size="sm">
           <a href={docsUrl("sdk/source-maps/", locale)} target="_blank" rel="noreferrer">
             {tr("查看配置说明")}
           </a>
@@ -59,8 +62,15 @@ export function SourceMapGuidance({ event }: { event: EventDetail }) {
     : tr("为版本 {0} 上传 Source Map", release);
   return (
     <div className="stack-guidance" role="note" aria-label={tr("Source Map 下一步")}>
-      <FileWarningIcon aria-hidden="true" />
-      <div>
+      <details>
+        <summary title={title}>
+          <FileWarningIcon aria-hidden="true" />
+          <strong>
+            {mapped?.status === "partial" ? tr("部分还原") : tr("未还原")} · {release}
+            {dist ? ` (${dist})` : ""}
+          </strong>
+          <ChevronDownIcon aria-hidden="true" />
+        </summary>
         <strong>{title}</strong>
         <p>
           {mapped
@@ -72,11 +82,10 @@ export function SourceMapGuidance({ event }: { event: EventDetail }) {
           {REMAP_WINDOW_DAYS}
           {tr(" 天内该版本的错误会自动重新还原，刷新本页即可查看。")}
         </p>
-      </div>
-      <Button asChild size="sm">
+      </details>
+      <Button asChild variant="ghost" size="sm">
         <a href={releaseUploadPath(event.projectId, release, dist, sampleFrame)}>
           {tr("上传 Source Map")}
-          <ArrowRightIcon data-icon="inline-end" />
         </a>
       </Button>
     </div>

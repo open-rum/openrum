@@ -2,8 +2,7 @@ import { tr } from "@/i18n/events";
 import { formatLocale } from "@/i18n";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { CopyIcon } from "lucide-react";
-import { toast } from "sonner";
+import { EventCopyButton as CopyButton } from "./EventCopyButton";
 import { AsyncError } from "@/components/ui/AsyncState";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -13,9 +12,9 @@ import type { BehaviorSample } from "@/lib/api/analytics";
 import { getSessionTimeline } from "@/lib/api/issues";
 import { sessionEventHref } from "@/lib/api/sessions";
 import { BehaviorTimeline } from "./BehaviorTimeline";
-import { attributePreview, sampleWindowLabel, shortID } from "./catalog";
+import { attributePreview, sampleWindowLabel } from "./catalog";
 import { sessionTimelineRange } from "./timeline";
-import { writeClipboardText } from "@/lib/clipboard";
+import { formatTerm } from "@/lib/search/terms";
 
 /**
  * The event's recent raw samples: a list to scan on the left and everything known about the
@@ -84,13 +83,15 @@ export function EventSamples({
                   onClick={() => setSelectedId(sample.eventId)}
                 >
                   <span className="event-samples__time">
-                    <strong title={new Date(sample.timestamp).toLocaleString(formatLocale)}>
-                      {formatSampleAge(sample.timestamp)}
+                    <strong className="event-samples__page">
+                      {sample.route || sample.pageUrl || tr("未知页面")}
                     </strong>
-                    <small>{new Date(sample.timestamp).toLocaleString(formatLocale)}</small>
+                    <small title={new Date(sample.timestamp).toLocaleString(formatLocale)}>
+                      {formatSampleAge(sample.timestamp)}
+                    </small>
                   </span>
-                  <span className="event-samples__page">
-                    {sample.route || sample.pageUrl || tr("未知页面")}
+                  <span className="event-samples__meta">
+                    {[sample.browser, sample.device, sample.country].filter(Boolean).join(" · ")}
                   </span>
                   {preview.shown.length ? (
                     <span className="event-chips">
@@ -117,32 +118,18 @@ export function EventSamples({
   );
 }
 
-function CopyButton({ value, label }: { value: string; label: string }) {
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-xs"
-      aria-label={label}
-      onClick={async (click) => {
-        click.stopPropagation();
-        try {
-          await writeClipboardText(value);
-          toast.success(tr("已复制"));
-        } catch {
-          toast.error(tr("复制失败，请手动选择文本"));
-        }
-      }}
-      onKeyDown={(key) => key.stopPropagation()}
-    >
-      <CopyIcon />
-    </Button>
-  );
-}
-
 /** One sample's facts, every property it carried and its full session timeline. */
 function SampleDetail({ projectId, sample }: { projectId: string; sample: BehaviorSample }) {
   const range = sessionTimelineRange(sample.timestamp);
+  function related(page: "sessions" | "logs", field: string, value: string) {
+    const q = formatTerm({ field, negated: false, operator: "eq", values: [value] });
+    const params = new URLSearchParams({
+      from: range.from.toISOString(),
+      to: range.to.toISOString(),
+      q,
+    });
+    return `/projects/${encodeURIComponent(projectId)}/${page}?${params}`;
+  }
   const timeline = useQuery({
     queryKey: ["session-timeline", projectId, sample.sessionId, range.from, range.to],
     queryFn: ({ signal }) =>
@@ -173,7 +160,24 @@ function SampleDetail({ projectId, sample }: { projectId: string; sample: Behavi
         </div>
         <div>
           <dt>{tr("访客")}</dt>
-          <dd>{sample.visitorId ? shortID(sample.visitorId) : "—"}</dd>
+          <dd className="event-session">
+            {sample.visitorId ? (
+              <>
+                <a
+                  className="link link-hover"
+                  href={related("sessions", "anonymous_user_id", sample.visitorId)}
+                  title={tr("查看访客会话")}
+                >
+                  {sample.visitorId.length > 18
+                    ? sample.visitorId.slice(0, 8) + "…" + sample.visitorId.slice(-5)
+                    : sample.visitorId}
+                </a>
+                <CopyButton value={sample.visitorId} label={tr("复制访客 ID")} />
+              </>
+            ) : (
+              "—"
+            )}
+          </dd>
         </div>
         <div>
           <dt>{tr("会话")}</dt>
@@ -185,7 +189,13 @@ function SampleDetail({ projectId, sample }: { projectId: string; sample: Behavi
       </dl>
       {Object.keys(sample.attributes).length ? (
         <section>
-          <h3>{tr("事件属性")}</h3>
+          <div className="flex items-center justify-between">
+            <h3>{tr("事件属性")}</h3>
+            <CopyButton
+              value={JSON.stringify(sample.attributes, null, 2)}
+              label={tr("复制属性 JSON")}
+            />
+          </div>
           <dl className="event-sample-attributes">
             {Object.entries(sample.attributes).map(([key, value]) => (
               <div key={key}>
@@ -200,7 +210,12 @@ function SampleDetail({ projectId, sample }: { projectId: string; sample: Behavi
         <div className="event-sample-session-header">
           <div>
             <h3>{tr("会话时间线预览")}</h3>
-            <p>{tr("当前查询窗口内已保留事件，按发生顺序排列；完整调查请打开会话详情。")}</p>
+            <a
+              className="link link-hover text-xs"
+              href={related("logs", "session_id", sample.sessionId)}
+            >
+              {tr("查看关联日志")}
+            </a>
           </div>
           {timeline.data ? (
             <span>

@@ -1,19 +1,23 @@
 import { tr } from "@/i18n/performance";
 import { formatLocale } from "@/i18n";
-import { useState } from "react";
+import { useState, useId } from "react";
+import { CircleHelpIcon } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Switch } from "@/components/ui/switch";
+import { PerformanceVitalCards } from "./PerformanceOverview";
 import { timeAxis, valueAxis, VALUE_AXIS_MARGIN_TOP } from "@/lib/charts/axes";
 import {
   Bar,
   BarChart,
   CartesianGrid,
   Cell,
-  Line,
-  LineChart,
+  Area,
+  AreaChart,
   ReferenceLine,
   XAxis,
   YAxis,
 } from "recharts";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart";
 import {
   Table,
@@ -24,7 +28,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { changeTone, formatChange, periodChange } from "@/lib/charts/comparison";
+
 import { withPartialEdges } from "@/lib/charts/partialEdges";
 import { PARTIAL_SUFFIX } from "@/lib/charts/plotData";
 import { smoothCurve } from "@/lib/charts/smoothCurve";
@@ -35,7 +39,6 @@ import { countryLabel, deviceLabel } from "@/features/filters/dimensionLabels";
 import { sessionEventHref } from "@/lib/api/sessions";
 import {
   formatPerformanceMetric,
-  performanceMetricNames,
   type PerformanceMetricKey,
   type PerformanceMetricName,
   type PerformancePercentile,
@@ -65,26 +68,14 @@ const ratingFill = {
   poor: "var(--color-error)",
   unknown: "var(--color-base-300)",
 } as const;
-const toneText = { positive: "text-success", negative: "text-error", neutral: "" } as const;
 
 const keyOf = (name: PerformanceMetricName) => name.toLowerCase() as PerformanceMetricKey;
 
-/** Previous-period comparison as numbers only: the value and the change, never a verdict. */
-function comparison(
-  current: number | null | undefined,
-  previous: number | null | undefined,
-  metric: PerformanceMetricName,
-) {
-  const change = periodChange(current, previous, false);
-  return {
-    change,
-    text: formatChange(change, false),
-    previousText: formatPerformanceMetric(previous ?? null, metric),
-    // Lower is better for every vital.
-    tone: toneText[changeTone(change, false, "down")],
-  };
+function compactMetric(value: number | null, metric: PerformanceMetricName) {
+  return value !== null && metric !== "CLS" && value >= 1000
+    ? `${(value / 1000).toFixed(2)} s`
+    : formatPerformanceMetric(value, metric);
 }
-
 export function RouteDetail({
   projectId,
   detail,
@@ -111,137 +102,99 @@ export function RouteDetail({
   const metric = detail.metric;
   const label = percentile.toUpperCase();
   const current = summary?.[keyOf(metric)];
-  const value = current?.[percentile] ?? null;
-  const rating = performanceRating(current?.sufficient ? current.p75 : null, metric);
-  const compare = comparison(value, previousSummary?.[keyOf(metric)]?.[percentile], metric);
-  const shares = ratingShares(detail.distribution, metric);
+  const [compare, setCompare] = useState(true);
+  const hasPrevious = previousTrend?.some((point) => point.metric[percentile] != null);
   const grid = trendGrid(detail.trend, range);
   const releases = latestReleases(grid, detail.releases, percentile);
   const markers = releaseMarkers(grid, detail.releases);
   return (
     <div className="performance-detail">
       <section
-        className="card card-border bg-base-100"
+        className="performance-summary"
+        data-route-summary=""
         aria-label={tr("{0} 概况与指标选择", metric)}
       >
-        <div className="card-body gap-4">
-          {/* Facts only: value, P75 rating, previous period, poor share. No inferred cause. */}
-          <div className="flex flex-wrap items-stretch gap-2.5" data-route-summary="">
-            <div className="flex flex-wrap items-center gap-2 rounded-field border border-base-300/80 bg-base-200/40 px-3 py-2 text-sm">
-              <strong className="text-base font-semibold tabular-nums">
-                {metric} {label} {formatPerformanceMetric(value, metric)}
-              </strong>
-              {current?.sufficient ? (
-                <span className={cn("badge badge-sm badge-soft", ratingBadge[rating])}>
-                  {percentile === "p75" ? "" : "P75 "}
-                  {ratingLabel(rating)}
-                </span>
-              ) : null}
-            </div>
-            <div className="flex items-center rounded-field border border-base-300/80 bg-base-200/40 px-3 py-2 text-sm tabular-nums">
-              <span>
-                {tr("上一周期 ")}
-                {compare.previousText}
-                {compare.change === null ? null : (
-                  <span className={cn("ml-1 font-medium", compare.tone)}>
-                    {tr("（")}
-                    {compare.text}
-                    {tr("）")}
-                  </span>
-                )}
-              </span>
-            </div>
-            {shares ? (
-              <div className="flex items-center rounded-field border border-base-300/80 bg-base-200/40 px-3 py-2 text-sm">
-                <span>
-                  <strong className="font-semibold tabular-nums">
-                    {shares.approximate ? tr("约 ") : ""}
-                    {Math.round(shares.poor * 100)}%
-                  </strong>{" "}
-                  {tr("的样本体验较差")}
-                </span>
-              </div>
-            ) : null}
-            {releases ? (
-              /* The two newest releases side by side; the reader draws the conclusion. */
-              <div
-                className="flex flex-wrap items-center gap-1.5 rounded-field border border-base-300/80 bg-base-200/40 px-3 py-2 text-sm tabular-nums"
-                data-release-compare=""
-              >
-                {releases.map((release, index) => (
-                  <span key={release.value} className="inline-flex items-center gap-1.5">
-                    {index ? <span className="text-base-content/50">vs</span> : null}
-                    <span className="badge badge-sm badge-outline font-mono">{release.value}</span>
-                    {formatPerformanceMetric(release.metric[percentile] ?? null, metric)}
-                  </span>
-                ))}
-              </div>
-            ) : null}
-          </div>
-          <div
-            className="grid grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] gap-2"
-            role="group"
-            aria-label={tr("选择指标")}
-          >
-            {performanceMetricNames.map((name) => (
-              <MetricButton
-                key={name}
-                name={name}
-                metric={summary?.[keyOf(name)]}
-                previous={previousSummary?.[keyOf(name)]}
-                percentile={percentile}
-                active={name === metric}
-                onSelect={() => onMetricChange(name)}
-              />
-            ))}
-          </div>
-        </div>
+        <PerformanceVitalCards
+          summary={summary}
+          previousSummary={previousSummary}
+          percentile={percentile}
+          activeMetric={metric}
+          lockedMetric={metric}
+          toggleLocked={(name) => {
+            if (name !== metric) onMetricChange(name);
+          }}
+        />
       </section>
 
       <div className="performance-analysis-grid">
         <Card className="flex flex-col">
           <CardHeader>
-            <CardTitle>
-              {metric} {label}
-              {tr(" 趋势")}
-            </CardTitle>
-            <CardDescription>
-              {tr(
-                "实线为本周期，灰色虚线为上一周期同一时段，竖线为版本在本范围内首次出现；每个时间桶独立计算，空缺不补零。",
-              )}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-1 flex-col gap-3">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-base-content/70">
-              <span className="inline-flex items-center gap-1.5">
-                <span
-                  className="inline-block h-0.5 w-4 rounded-full bg-primary"
-                  aria-hidden="true"
-                />
-                {tr("本周期 ")}
-                {label}
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span
-                  className="inline-block h-0 w-4 border-t-2 border-dashed border-base-content/40"
-                  aria-hidden="true"
-                />
-                {tr("上一周期")}
-              </span>
-              {markers.length ? (
-                <span className="inline-flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <CardTitle className="flex items-center gap-1">
+                {metric} {label}
+                {tr(" 趋势")}
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label={tr("趋势说明")}
+                        className="btn btn-circle btn-ghost btn-xs text-base-content/60"
+                      >
+                        <CircleHelpIcon className="size-4" />
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent className="max-w-72">
+                      {tr(
+                        "实线为本周期，灰色虚线为上一周期同一时段，竖线为版本在本范围内首次出现；每个时间桶独立计算，空缺不补零。",
+                      )}
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+              </CardTitle>
+              {hasPrevious && (
+                <label className="flex items-center gap-2 text-xs text-base-content/70">
                   <span
-                    className="inline-block h-3 w-0 border-l border-base-content/40"
+                    className="w-5 border-t-2 border-dashed border-base-content/40"
                     aria-hidden="true"
                   />
-                  {tr("版本首次出现")}
-                </span>
-              ) : null}
+                  {tr("上一周期")}
+                  <Switch
+                    size="sm"
+                    checked={compare}
+                    onCheckedChange={setCompare}
+                    aria-label={tr("上一周期")}
+                  />
+                </label>
+              )}
             </div>
+          </CardHeader>
+          <CardContent className="flex flex-1 flex-col gap-3">
+            {releases ? (
+              /* The two newest releases side by side; the reader draws the conclusion. */
+              <div
+                className="flex flex-wrap items-center gap-2 text-sm tabular-nums"
+                data-release-compare=""
+              >
+                {releases.map((release, index) => (
+                  <span key={release.value} className="inline-flex min-w-0 items-center gap-1.5">
+                    {index ? <span className="text-base-content/50">vs</span> : null}
+                    <span
+                      title={release.value}
+                      className="max-w-32 truncate font-mono text-xs text-base-content/70"
+                    >
+                      {release.value}
+                    </span>
+                    {compactMetric(release.metric[percentile] ?? null, metric)}
+                  </span>
+                ))}
+              </div>
+            ) : null}
+
             <div className="mt-auto">
               <RouteTrendChart
                 trend={grid}
-                previous={previousTrend}
+                previous={compare && hasPrevious ? previousTrend : undefined}
                 durationMs={durationMs}
                 range={range}
                 metric={metric}
@@ -255,52 +208,12 @@ export function RouteDetail({
       </div>
 
       <BreakdownCard detail={detail} percentile={percentile} />
-      <SamplesCard detail={detail} projectId={projectId} />
+      <SamplesCard
+        key={JSON.stringify([projectId, detail.route, metric])}
+        detail={detail}
+        projectId={projectId}
+      />
     </div>
-  );
-}
-
-function MetricButton({
-  name,
-  metric,
-  previous,
-  percentile,
-  active,
-  onSelect,
-}: {
-  name: PerformanceMetricName;
-  metric: Metric | undefined;
-  previous: Metric | undefined;
-  percentile: PerformancePercentile;
-  active: boolean;
-  onSelect: () => void;
-}) {
-  const value = metric?.[percentile] ?? null;
-  const rating = performanceRating(metric?.sufficient ? metric.p75 : null, name);
-  const compare = comparison(value, previous?.[percentile], name);
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onSelect}
-      className={cn(
-        "flex min-h-11 flex-col items-start gap-1 rounded-box border bg-base-100 px-3.5 py-3 text-left transition-colors",
-        active ? "border-primary" : "border-base-300 hover:bg-base-200",
-      )}
-    >
-      <span className="flex w-full items-center justify-between gap-2 text-xs font-semibold">
-        {name}
-        {metric?.sufficient ? (
-          <span className={cn("badge badge-xs badge-soft", ratingBadge[rating])}>
-            {ratingLabel(rating)}
-          </span>
-        ) : null}
-      </span>
-      <span className="text-lg font-bold tabular-nums">{formatPerformanceMetric(value, name)}</span>
-      <span className={cn("text-xs tabular-nums text-base-content/70", compare.tone)}>
-        {compare.change === null ? tr("上一周期无对比") : tr("环比 {0}", compare.text)}
-      </span>
-    </button>
   );
 }
 
@@ -322,6 +235,7 @@ function RouteTrendChart({
   releases?: { bucket: string; release: string }[];
 }) {
   const animate = useChartMotion();
+  const gradient = useId();
   const baseData = alignPrevious(trend, previous, durationMs).map((point) => ({
     bucket: point.current.bucket,
     value: point.current.metric?.[percentile] ?? null,
@@ -363,7 +277,7 @@ function RouteTrendChart({
         rawValue: row.value,
       }));
   const hasPartial = Boolean(partialResult?.series.some((item) => item.role === "partial"));
-  const edgeNote = partialResult?.edgeNote;
+
   const config = {
     value: { label: tr("本周期 {0}", percentile.toUpperCase()), color: "var(--color-primary)" },
     previous: { label: tr("上一周期"), color: "var(--color-base-content)" },
@@ -387,14 +301,38 @@ function RouteTrendChart({
         className="performance-metric-trend"
         config={config}
         initialDimension={{ width: 360, height: 220 }}
+        aria-label={
+          previous
+            ? tr("{0} {1} 趋势，与上一周期对比", metric, percentile.toUpperCase())
+            : tr("{0} 趋势", metric + " " + percentile.toUpperCase())
+        }
         role="img"
-        aria-label={tr("{0} {1} 趋势，与上一周期对比", metric, percentile.toUpperCase())}
       >
-        <LineChart
+        <AreaChart
           accessibilityLayer
           data={data}
           margin={{ top: VALUE_AXIS_MARGIN_TOP, right: 0, bottom: 0, left: 0 }}
         >
+          <defs>
+            {(["value", "previous"] as const).map((key) => (
+              <linearGradient
+                key={key}
+                id={gradient + key}
+                gradientUnits="userSpaceOnUse"
+                x1="0"
+                x2="0"
+                y1="0"
+                y2="85%"
+              >
+                <stop
+                  offset="0%"
+                  stopColor={config[key].color}
+                  stopOpacity={key === "value" ? 0.3 : 0.12}
+                />
+                <stop offset="100%" stopColor={config[key].color} stopOpacity={0.01} />
+              </linearGradient>
+            ))}
+          </defs>
           <CartesianGrid vertical={false} stroke="var(--ds-border-soft)" strokeDasharray="2 3" />
           <XAxis
             dataKey="bucket"
@@ -449,28 +387,36 @@ function RouteTrendChart({
                     {formatPerformanceMetric(point.rawValue, metric)} ·{" "}
                     {tr("{0} 个样本", point.samples.toLocaleString(formatLocale))}
                   </span>
-                  <span>
-                    {tr("上一周期")} {formatPerformanceMetric(point.previous, metric)}
-                  </span>
+                  {previous && (
+                    <span>
+                      {tr("上一周期")} {formatPerformanceMetric(point.previous, metric)}
+                    </span>
+                  )}
                 </div>
               );
             }}
           />
-          <Line
-            {...smoothCurve}
-            dataKey="previous"
-            stroke="var(--color-previous)"
-            strokeOpacity={0.4}
-            strokeWidth={1.5}
-            strokeDasharray="4 4"
-            dot={isolated("previous", "var(--color-previous)", 0.5)}
-            activeDot={false}
-            connectNulls={false}
-            isAnimationActive={animate}
-          />
-          <Line
+          {previous && (
+            <Area
+              fill={`url(#${gradient}previous)`}
+              fillOpacity={1}
+              {...smoothCurve}
+              dataKey="previous"
+              stroke="var(--color-previous)"
+              strokeOpacity={0.4}
+              strokeWidth={1.5}
+              strokeDasharray="4 4"
+              dot={isolated("previous", "var(--color-previous)", 0.5)}
+              activeDot={false}
+              connectNulls={false}
+              isAnimationActive={animate}
+            />
+          )}
+          <Area
             {...smoothCurve}
             dataKey="value"
+            fill={`url(#${gradient}value)`}
+            fillOpacity={1}
             stroke="var(--color-value)"
             strokeWidth={2}
             dot={isolated("value", "var(--color-value)")}
@@ -479,9 +425,11 @@ function RouteTrendChart({
             isAnimationActive={animate}
           />
           {hasPartial ? (
-            <Line
+            <Area
               {...smoothCurve}
               dataKey={partialKey}
+              fill={`url(#${gradient}value)`}
+              fillOpacity={1}
               stroke="var(--color-value)"
               strokeWidth={2}
               strokeDasharray="4 4"
@@ -492,9 +440,13 @@ function RouteTrendChart({
               legendType="none"
             />
           ) : null}
-        </LineChart>
+        </AreaChart>
       </ChartContainer>
-      {edgeNote ? <p className="mt-2 text-xs text-base-content/70">{edgeNote}</p> : null}
+      {hasPartial && (
+        <p className="mt-2 text-xs text-base-content/70">
+          {tr("彩色虚线表示未满一个周期的数据。")}
+        </p>
+      )}
     </>
   );
 }
@@ -510,6 +462,19 @@ function DistributionCard({ detail, metric: current }: { detail: Detail; metric?
     { label: "P75", value: current?.p75 },
     { label: "P95", value: current?.p95 },
   ]);
+  // Stagger neighbouring labels, including percentiles grouped into one bucket.
+  const positions = marks.map(
+    (mark) => dense.findIndex((bucket) => bucket.from === mark.from) / dense.length,
+  );
+  const levels: number[] = [];
+  positions.forEach((position, index) => {
+    const prior = positions.slice(0, index);
+    levels.push(
+      [0, 1, 2].find(
+        (level) => !prior.some((x, i) => levels[i] === level && Math.abs(x - position) < 0.3),
+      ) ?? 0,
+    );
+  });
   const distribution = dense.map((bucket) => ({
     ...bucket,
     rating: bucketRating(bucket, metric),
@@ -522,34 +487,44 @@ function DistributionCard({ detail, metric: current }: { detail: Detail; metric?
   return (
     <Card className="flex flex-col">
       <CardHeader>
-        <CardTitle>{tr("样本分布")}</CardTitle>
-        <CardDescription>
-          {tr("保留期内的原始样本")}
-          {shares ? tr(" · {0} 个", shares.total.toLocaleString(formatLocale)) : ""}
-          {tr("；柱色按区间所在的良好 / 待优化 / 较差档，≥ 表示包含所有更大值。")}
-        </CardDescription>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle>{tr("样本分布")}</CardTitle>
+          {shares && (
+            <span className="text-xs text-base-content/70" title={tr("保留期内的原始样本")}>
+              {tr("{0} 个样本", shares.total.toLocaleString(formatLocale))}
+            </span>
+          )}
+        </div>
       </CardHeader>
       <CardContent className="flex flex-1 flex-col gap-3">
         {shares ? (
-          <div className="grid gap-1.5">
-            <div className="flex h-2 gap-0.5 overflow-hidden rounded-full" aria-hidden="true">
-              <span className="bg-success" style={{ width: `${shares.good * 100}%` }} />
-              <span className="bg-warning" style={{ width: `${shares.needsImprovement * 100}%` }} />
-              <span className="flex-1 bg-error" />
-            </div>
+          <div className="grid gap-2">
             <div
-              className="flex flex-wrap gap-x-4 gap-y-1 text-xs font-semibold"
+              className="flex flex-wrap gap-x-4 gap-y-1 text-xs tabular-nums"
               data-rating-shares=""
             >
-              <span className="text-success">
-                {tr("良好")} {percent(shares.good)}
-              </span>
-              <span className="text-warning">
-                {tr("待优化")} {percent(shares.needsImprovement)}
-              </span>
-              <span className="text-error">
-                {tr("较差")} {percent(shares.poor)}
-              </span>
+              {(
+                [
+                  ["good", shares.good],
+                  ["needs-improvement", shares.needsImprovement],
+                  ["poor", shares.poor],
+                ] as const
+              ).map(([rating, share]) => (
+                <span key={rating} className="whitespace-nowrap">
+                  <span
+                    className="mr-1 inline-block size-2 rounded-full"
+                    aria-hidden="true"
+                    style={{ backgroundColor: ratingFill[rating] }}
+                  />
+                  {ratingLabel(rating)}{" "}
+                  <strong className="text-base font-semibold">{percent(share)}</strong>
+                </span>
+              ))}
+            </div>
+            <div className="flex h-1.5 overflow-hidden rounded-full" aria-hidden="true">
+              <span className="bg-success" style={{ width: shares.good * 100 + "%" }} />
+              <span className="bg-warning" style={{ width: shares.needsImprovement * 100 + "%" }} />
+              <span className="bg-error" style={{ width: shares.poor * 100 + "%" }} />
             </div>
           </div>
         ) : null}
@@ -575,7 +550,11 @@ function DistributionCard({ detail, metric: current }: { detail: Detail; metric?
               <BarChart
                 accessibilityLayer
                 data={distribution}
-                margin={{ top: VALUE_AXIS_MARGIN_TOP, right: 0, left: 0 }}
+                margin={{
+                  top: 24 + Math.max(0, ...levels) * 14,
+                  right: 0,
+                  left: 0,
+                }}
               >
                 <CartesianGrid vertical={false} stroke="var(--ds-border-soft)" />
                 <XAxis
@@ -583,7 +562,7 @@ function DistributionCard({ detail, metric: current }: { detail: Detail; metric?
                   minTickGap={30}
                   {...timeAxis(
                     (value) =>
-                      `${distribution.find((bucket) => bucket.from === value)?.overflow ? "≥ " : ""}${formatPerformanceMetric(Number(value), metric)}`,
+                      `${distribution.find((bucket) => bucket.from === value)?.overflow ? "≥ " : ""}${compactMetric(Number(value), metric)}`,
                   )}
                 />
                 <YAxis allowDecimals={false} {...valueAxis({ unit: tr("个样本") })} />
@@ -603,7 +582,7 @@ function DistributionCard({ detail, metric: current }: { detail: Detail; metric?
                     ) : null;
                   }}
                 />
-                {marks.map((mark) => (
+                {marks.map((mark, index) => (
                   <ReferenceLine
                     key={mark.from}
                     x={mark.from}
@@ -612,8 +591,8 @@ function DistributionCard({ detail, metric: current }: { detail: Detail; metric?
                     strokeDasharray="3 3"
                     label={{
                       value: mark.label,
-                      // The last bucket sits on the right edge; keep its label inside the plot.
-                      position: mark.from === distribution.at(-1)?.from ? "insideTopRight" : "top",
+                      position: positions[index] > 0.6 ? "insideTopRight" : "insideTopLeft",
+                      dy: -20 - levels[index] * 14,
                       fontSize: 11,
                       fontWeight: 600,
                       fill: "var(--color-base-content)",
@@ -643,6 +622,25 @@ const breakdowns = [
   { key: "releases", label: tr("版本"), format: (value: string) => value },
 ] as const;
 
+// Keep scroll feedback local to the viewport so scrolling never rerenders the charts.
+function observeBreakdown(viewport: HTMLDivElement | null) {
+  if (!viewport) return;
+  const update = () =>
+    viewport.toggleAttribute(
+      "data-more",
+      viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop > 1,
+    );
+  const observer = new ResizeObserver(update);
+  observer.observe(viewport);
+  if (viewport.firstElementChild) observer.observe(viewport.firstElementChild);
+  viewport.addEventListener("scroll", update, { passive: true });
+  update();
+  return () => {
+    observer.disconnect();
+    viewport.removeEventListener("scroll", update);
+  };
+}
+
 function BreakdownCard({
   detail,
   percentile,
@@ -657,23 +655,20 @@ function BreakdownCard({
     (a, b) => (b.metric[percentile] ?? -1) - (a.metric[percentile] ?? -1),
   );
   const total = rows.reduce((sum, row) => sum + row.metric.samples, 0);
+  const visibleRows = Math.min(5, Math.max(...breakdowns.map(({ key }) => detail[key].length)));
   const current = breakdowns.find((item) => item.key === dimension)!;
   return (
     <section className="card card-border bg-base-100" aria-labelledby="route-breakdown-title">
       <div className="card-body gap-3 pb-2">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="grid gap-0.5">
-            <h3 id="route-breakdown-title" className="card-title text-base">
-              {tr("影响了谁")}
-            </h3>
-            <p className="text-xs text-base-content/70">
-              {tr(
-                "按 {0} {1} 从慢到快 · 样本占比为该维度内的样本数占比 · 判定按 P75",
-                metric,
-                label,
-              )}
-            </p>
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h3 id="route-breakdown-title" className="card-title text-base">
+            {tr("影响分析")}
+            {rows.length >= 20 && (
+              <span className="text-xs font-normal text-base-content/60">
+                {tr("按样本数 Top 20")}
+              </span>
+            )}
+          </h3>
           <ToggleGroup
             type="single"
             variant="segmented"
@@ -691,10 +686,17 @@ function BreakdownCard({
             ))}
           </ToggleGroup>
         </div>
-        {rows.length ? (
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
+        <div
+          key={dimension}
+          ref={observeBreakdown}
+          role="region"
+          aria-label={current.label}
+          className="overflow-auto [scrollbar-width:thin] [scrollbar-gutter:stable] data-[more]:mask-b-from-[calc(100%-2.25rem)] [&>[data-slot=table-container]]:overflow-visible"
+          style={{ height: `${2.5 + visibleRows * 3}rem` }}
+        >
+          {rows.length ? (
+            <Table className="table-pin-rows [&_thead_tr]:h-10 [&_tbody_tr]:h-12 [&_td]:py-2 [&_th]:py-2">
+              <TableHeader className="bg-base-100">
                 <TableRow>
                   <TableHead>{current.label}</TableHead>
                   <TableHead className="text-right">{tr("样本占比")}</TableHead>
@@ -702,7 +704,10 @@ function BreakdownCard({
                     {metric} {label}
                   </TableHead>
                   <TableHead className="text-right">{tr("样本")}</TableHead>
-                  <TableHead>{tr("判定")}</TableHead>
+                  <TableHead>
+                    {percentile === "p75" ? "" : "P75 "}
+                    {tr("判定")}
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -714,13 +719,29 @@ function BreakdownCard({
                   return (
                     <TableRow key={row.value}>
                       <TableCell className="font-medium">
-                        {row.value ? current.format(row.value) : tr("未知")}
+                        <span className="block max-w-64 truncate" title={row.value}>
+                          {row.value ? current.format(row.value) : tr("未知")}
+                        </span>
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
-                        {total ? `${Math.round((row.metric.samples / total) * 100)}%` : "—"}
+                        {total ? (
+                          <div className="flex items-center justify-end gap-2">
+                            <progress
+                              aria-hidden="true"
+                              className="progress progress-primary h-1.5 w-24"
+                              max={total}
+                              value={row.metric.samples}
+                            />
+                            <span className="w-10">
+                              {Math.round((row.metric.samples / total) * 100)}%
+                            </span>
+                          </div>
+                        ) : (
+                          "—"
+                        )}
                       </TableCell>
                       <TableCell className="text-right font-semibold tabular-nums">
-                        {formatPerformanceMetric(row.metric[percentile] ?? null, metric)}
+                        {compactMetric(row.metric[percentile] ?? null, metric)}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
                         {row.metric.samples.toLocaleString(formatLocale)}
@@ -740,26 +761,38 @@ function BreakdownCard({
                 })}
               </TableBody>
             </Table>
-          </div>
-        ) : (
-          <p className="performance-scope-note">{tr("当前范围没有可拆分的样本。")}</p>
-        )}
+          ) : (
+            <p className="grid h-full place-items-center text-xs text-base-content/65">
+              {tr("当前范围没有可拆分的样本。")}
+            </p>
+          )}
+        </div>
       </div>
     </section>
   );
 }
 
+function samplePath(url: string) {
+  if (!url) return "—";
+  try {
+    return new URL(url, "https://example.org").pathname;
+  } catch {
+    return url;
+  }
+}
+
 function SamplesCard({ detail, projectId }: { detail: Detail; projectId: string }) {
+  const [limit, setLimit] = useState(10);
   return (
     <section className="card card-border bg-base-100" aria-labelledby="route-samples-title">
       <div className="card-body gap-3 pb-2">
-        <div className="grid gap-0.5">
+        <div className="flex items-center justify-between gap-2">
           <h3 id="route-samples-title" className="card-title text-base">
             {tr("最慢样本")}
           </h3>
-          <p className="text-xs text-base-content/70">
-            {tr("保留期内最慢的 25 个原始事件，不代表全部用户的体验；切换分位数不改变排序。")}
-          </p>
+          <span className="text-xs text-base-content/70">
+            {tr("{0} 个样本", detail.samples.length)}
+          </span>
         </div>
         {detail.samples.length ? (
           <div className="overflow-x-auto">
@@ -778,17 +811,26 @@ function SamplesCard({ detail, projectId }: { detail: Detail; projectId: string 
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {detail.samples.map((sample) => (
+                {detail.samples.slice(0, limit).map((sample) => (
                   <TableRow key={sample.eventId}>
                     <TableCell className="whitespace-nowrap tabular-nums">
                       {formatTrendDate(sample.timestamp, true)}
                     </TableCell>
-                    <TableCell className="text-right font-semibold tabular-nums">
-                      {formatPerformanceMetric(sample.value, detail.metric)}
+                    <TableCell
+                      title={formatPerformanceMetric(sample.value, detail.metric)}
+                      className={cn(
+                        "text-right font-semibold tabular-nums whitespace-nowrap",
+                        sample.value > performanceThresholds[detail.metric].poor
+                          ? "text-error"
+                          : sample.value > performanceThresholds[detail.metric].good &&
+                              "text-warning",
+                      )}
+                    >
+                      {compactMetric(sample.value, detail.metric)}
                     </TableCell>
                     <TableCell>
                       <code className="block max-w-80 truncate text-xs" title={sample.pageUrl}>
-                        {sample.pageUrl}
+                        {samplePath(sample.pageUrl)}
                       </code>
                     </TableCell>
                     <TableCell>
@@ -817,6 +859,17 @@ function SamplesCard({ detail, projectId }: { detail: Detail; projectId: string 
                 ))}
               </TableBody>
             </Table>
+            {limit < detail.samples.length && (
+              <div className="flex justify-center py-2">
+                <button
+                  className="btn btn-sm btn-ghost"
+                  type="button"
+                  onClick={() => setLimit((n) => n + 10)}
+                >
+                  {tr("加载更多")}
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <p className="performance-scope-note">

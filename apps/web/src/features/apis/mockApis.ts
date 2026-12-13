@@ -6,7 +6,7 @@ import type {
   APISummary,
   APITrendPoint,
 } from "@/lib/api/apis";
-import { minimumAPISamples } from "@/lib/api/apis";
+import { minimumAPISamples, API_SAMPLE_LIMIT } from "@/lib/api/apis";
 import { TIME_SERIES_MAX_POINTS } from "@/lib/charts/timeSeries";
 
 // Playground API data is
@@ -185,7 +185,10 @@ function endpointTrend(endpoint: MockEndpoint, from: Date, to: Date, seed: strin
     const failureRate = Math.min(0.6, endpoint.failure * incident);
     const serverErrors = Math.round(requests * failureRate * 0.7);
     const networkErrors = Math.round(requests * failureRate * 0.3);
-    const clientErrors = Math.round(requests * 0.01 * next());
+    const clientErrors = Math.min(
+      requests - serverErrors - networkErrors,
+      Math.round(requests * 0.01 * next()),
+    );
     const slow = incident > 1 ? 1.8 : 1;
     const durations = [0.5, 0.75, 0.95].map((quantile) =>
       percentile(endpoint.latency * slow, quantile, next),
@@ -272,12 +275,25 @@ function matchesQuery(endpoint: MockEndpoint, filters: APIFilters) {
   return words.every((word) => endpoint.url.toLowerCase().includes(word));
 }
 
+function distribute(total: number, weights: number[]) {
+  const weightTotal = sum(weights, (w) => w) || 1;
+  let cumulative = 0,
+    previous = 0;
+  return weights.map((w) => {
+    cumulative += w;
+    const next = Math.round((total * cumulative) / weightTotal);
+    const count = next - previous;
+    previous = next;
+    return count;
+  });
+}
+
 function share(total: number, values: string[], next: () => number) {
   const weights = values.map((_, index) => (values.length - index) * (0.6 + next() * 0.8));
-  const weightTotal = sum(weights, (weight) => weight);
+  const counts = distribute(total, weights);
   return values.map((value, index) => ({
     value,
-    requests: Math.round((total * weights[index]!) / weightTotal),
+    requests: counts[index],
   }));
 }
 
@@ -285,6 +301,7 @@ function share(total: number, values: string[], next: () => number) {
 export function mockAPIs(
   filters: APIFilters,
   match?: (endpoint: MockEndpoint) => boolean,
+  volume = 1,
 ): APIsResponse {
   const seed = `${filters.projectId}:${filters.environment ?? ""}:${filters.release ?? ""}`;
   const [, intervalName] = interval(filters.from, filters.to);
@@ -292,7 +309,7 @@ export function mockAPIs(
   const previousFrom = new Date(filters.from.getTime() - span);
   const visible = ENDPOINTS.filter((endpoint) =>
     match ? match(endpoint) : matchesQuery(endpoint, filters),
-  );
+  ).map((endpoint) => ({ ...endpoint, volume: endpoint.volume * volume }));
   const trends = visible.map((endpoint) => endpointTrend(endpoint, filters.from, filters.to, seed));
   const previous = visible.map((endpoint) =>
     endpointTrend(endpoint, previousFrom, filters.from, `${seed}:previous`),
@@ -375,43 +392,37 @@ function mockDetail(
     (item) => item.method === endpoint.method && item.url === endpoint.url,
   )!;
   const next = random(`${seed}:${endpoint.method}:${endpoint.url}:detail`);
+  const breakdown = (values: string[]) => {
+    const groups = share(row.requests, values, next);
+    const failures = distribute(
+      row.failures,
+      groups.map((g) => g.requests * (0.65 + next() * 0.7)),
+    );
+    return groups.map((g, i) => ({ ...g, failures: failures[i] })).filter((g) => g.requests);
+  };
   const dimension = (values: string[]) =>
-    share(row.requests, values, next).map((item) => ({
+    breakdown(values).map((item) => ({
       ...item,
-      failures: Math.round(
-        item.requests * (row.failures / Math.max(1, row.requests)) * (0.5 + next()),
-      ),
-      p95: row.p95 === null ? null : Math.round(row.p95 * (0.8 + next() * 0.4)),
+      p95: row.p95 === null ? null : Math.round(row.p95 * (0.72 + next() * 0.65)),
     }));
-  const success = row.requests - row.failures - row.clientErrors;
   const latency = LATENCY_EDGES.map((fromMs, index) => {
     const toMs = LATENCY_EDGES[index + 1] ?? null;
     const middle = toMs === null ? fromMs * 1.5 : (fromMs + toMs) / 2;
     const distance = Math.abs(Math.log(middle / Math.max(1, endpoint.latency)));
     return { fromMs, toMs, weight: Math.exp(-distance * 1.4) };
   });
-  const latencyTotal = sum(latency, (bucket) => bucket.weight);
+  const histogram = distribute(
+    row.requests,
+    latency.map((b) => b.weight),
+  );
   return {
     endpoint: row,
     trend: stripDurations(trend),
-    routes: share(row.requests, endpoint.routes, next).map((item) => ({
-      route: item.value,
-      requests: item.requests,
-      failures: Math.round(item.requests * (row.failures / Math.max(1, row.requests))),
-    })),
-    statuses: [
-      { status: endpoint.method === "POST" ? 201 : 200, requests: Math.max(0, success) },
-      { status: 404, requests: Math.round(row.clientErrors * 0.6) },
-      { status: 401, requests: Math.round(row.clientErrors * 0.4) },
-      { status: 500, requests: Math.round(row.serverErrors * 0.7) },
-      { status: 503, requests: Math.round(row.serverErrors * 0.3) },
-      { status: 0, failure: "network", requests: row.networkErrors },
-    ].filter((status) => status.requests > 0),
-    latency: latency.map(({ fromMs, toMs, weight }) => ({
-      fromMs,
-      toMs,
-      requests: Math.round((row.requests * weight) / latencyTotal),
-    })),
+    routes: breakdown(endpoint.routes).map(({ value, ...counts }) => ({ route: value, ...counts })),
+    statuses: statusGroups(endpoint, trend)
+      .filter((g) => g.requests > 0)
+      .map(({ status, failure, requests }) => ({ status, failure, requests })),
+    latency: latency.map(({ fromMs, toMs }, i) => ({ fromMs, toMs, requests: histogram[i] })),
     payload: {
       samples: row.requests,
       p50: endpoint.method === "GET" ? 3200 : 640,
@@ -427,55 +438,157 @@ function mockDetail(
   };
 }
 
-/** The newest requests of the selected endpoint, optionally only one user's. */
-export function mockAPISamples(filters: APIFilters, user: string): APISamples {
-  const endpoint = ENDPOINTS.find(
-    (item) => item.method === filters.method && item.url === filters.url,
+// Slot order is persisted in demo session links. Both the chart and the records
+// use the same split, including the remainder for odd 4xx and 5xx counts.
+function statusCodes(endpoint: MockEndpoint) {
+  return [endpoint.method === "POST" ? 201 : 200, 404, 401, 500, 503, 0];
+}
+
+function statusGroups(endpoint: MockEndpoint, trend: Bucket[]) {
+  const counts = trend.map((t) => {
+    const missing = Math.round(t.clientErrors * 0.6);
+    const server = Math.round(t.serverErrors * 0.7);
+    return [
+      t.requests - t.failures - t.clientErrors,
+      missing,
+      t.clientErrors - missing,
+      server,
+      t.serverErrors - server,
+      t.networkErrors,
+    ];
+  });
+  return statusCodes(endpoint).map((status, slot) => ({
+    status,
+    slot,
+    failure: status === 0 ? "network" : undefined,
+    requests: sum(counts, (c) => c[slot]),
+    buckets: counts.map((c) => c[slot]),
+  }));
+}
+
+export function apiFixture(
+  endpoint: MockEndpoint,
+  slot: number,
+  index: number,
+  environment: string | undefined,
+  timestamp: string,
+  projectId: string,
+): APISample {
+  const status = statusCodes(endpoint)[slot];
+  const failure = status === 0 ? "network" : undefined;
+  const next = random(projectId + ":" + endpoint.method + endpoint.url + ":" + slot + ":" + index);
+  const userNumber = 1 + ((index * 7 + slot * 3) % 12);
+  const client = (index + slot) % 5;
+  const os = ["Windows", "macOS", "Windows", "Android", "iOS"][client];
+  const deviceType = client < 3 ? "desktop" : client === 3 ? "mobile" : "tablet";
+  const route = endpoint.routes[index % endpoint.routes.length];
+  const path = endpoint.url.replace(/:id/g, String(1352 + index * 73));
+  const durationMs = Math.round(
+    endpoint.latency *
+      ((index + slot * 3) % 20 === 0 ? 3.6 + next() * 1.4 : 0.38 + next() * 1.55) *
+      (status >= 500 || !status ? 1.45 : 1),
   );
+  return {
+    eventId: slot + "-" + index,
+    timestamp,
+    method: endpoint.method,
+    url: "https://shop.openrum.dev" + path,
+    status,
+    failure,
+    durationMs,
+    transferSize: !status ? 0 : Math.round(400 + next() * 5300),
+    route,
+    pageUrl: "https://shop.openrum.dev" + route.replace(/:\w+/g, "runner-pro-2"),
+    environment: environment ?? "production",
+    release: RELEASES[index % RELEASES.length],
+    browser: ["Chrome", "Safari", "Edge", "Firefox", "Safari"][client],
+    browserVersion: ["136.0", "18.4", "136.0", "138.0", "18.3"][client],
+    os,
+    deviceType,
+    country: COUNTRIES[index % COUNTRIES.length],
+    sessionId: "sample-" + index,
+    anonymousUserId: "anon-" + String(userNumber).padStart(4, "0"),
+    userId: userNumber % 3 === 0 ? "user-" + userNumber : undefined,
+    traceId: Array.from({ length: 4 }, () =>
+      Math.floor(next() * 2 ** 32)
+        .toString(16)
+        .padStart(8, "0"),
+    ).join(""),
+    attributes: { channel: index % 2 ? "direct" : "organic", currency: "USD", storefront: "us" },
+  };
+}
+
+export function mockAPISamples(
+  filters: APIFilters,
+  user: string,
+  kind = "recent",
+  threshold = 0,
+  volume = 1,
+): APISamples {
+  const endpoint = ENDPOINTS.find((e) => e.method === filters.method && e.url === filters.url);
   if (!endpoint) return { samples: [], truncated: false };
-  const next = random(`${filters.projectId}:${endpoint.method}:${endpoint.url}:samples`);
+  const seed =
+    filters.projectId + ":" + (filters.environment ?? "") + ":" + (filters.release ?? "");
+  const trend = endpointTrend(
+    { ...endpoint, volume: endpoint.volume * volume },
+    filters.from,
+    filters.to,
+    seed,
+  );
   const samples: APISample[] = [];
-  const span = filters.to.getTime() - filters.from.getTime();
-  for (let index = 0; index < 40; index += 1) {
-    const roll = next();
-    // A failed request is a 5xx, or a network failure or timeout with no status.
-    const failed = roll < endpoint.failure * 3;
-    const failure = failed && next() < 0.3 ? (next() < 0.7 ? "network" : "timeout") : undefined;
-    const status = failure ? 0 : failed ? 500 : roll > 0.97 ? 404 : 200;
-    const userNumber = 1 + Math.floor(next() * 12);
-    const route = endpoint.routes[Math.floor(next() * endpoint.routes.length)]!;
-    const path = endpoint.url.replace(/:id/g, String(1000 + Math.floor(next() * 9000)));
-    const sample: APISample = {
-      eventId: `mock-${endpoint.method}-${index}`,
-      timestamp: new Date(
-        filters.to.getTime() - (span * index) / 40 - next() * 60000,
-      ).toISOString(),
-      method: endpoint.method,
-      url: `https://shop.example.com${path}`,
-      status,
-      failure,
-      durationMs: Math.round(endpoint.latency * (0.4 + next() * 2.4) * (failed ? 3 : 1)),
-      transferSize: Math.round(400 + next() * 12000),
-      route,
-      pageUrl: `https://shop.example.com${route.replace(/:\w+/g, "demo")}`,
-      environment: filters.environment ?? "production",
-      release: RELEASES[Math.floor(next() * RELEASES.length)],
-      browser: BROWSERS[Math.floor(next() * BROWSERS.length)],
-      browserVersion: "130.0",
-      os: SYSTEMS[Math.floor(next() * SYSTEMS.length)],
-      deviceType: DEVICES[Math.floor(next() * DEVICES.length)],
-      country: COUNTRIES[Math.floor(next() * COUNTRIES.length)],
-      sessionId: `mock-session-${userNumber}`,
-      anonymousUserId: `anon-${String(userNumber).padStart(4, "0")}`,
-      userId: userNumber % 3 === 0 ? `user-${userNumber}` : undefined,
-      traceId: `mock${index.toString(16).padStart(28, "0")}`,
-    };
-    samples.push(sample);
+  const step = interval(filters.from, filters.to)[0] * 1000;
+  for (const group of statusGroups(endpoint, trend)) {
+    if (
+      !group.requests ||
+      (kind === "failed" && group.status > 0 && group.status < 500) ||
+      (kind === "4xx" && (group.status < 400 || group.status >= 500))
+    )
+      continue;
+    // Reuse up to 100 deterministic visitors. Skip whole cycles for empty
+    // searches, without allocating an object for every request in a month.
+    const matches = Array.from({ length: Math.min(100, group.requests) }, (_, i) =>
+      apiFixture(
+        endpoint,
+        group.slot,
+        i,
+        filters.environment,
+        filters.to.toISOString(),
+        filters.projectId,
+      ),
+    ).filter(
+      (s) =>
+        (kind !== "slow" || s.durationMs > threshold) &&
+        (!user || s.anonymousUserId?.startsWith(user) || s.userId?.startsWith(user)),
+    );
+    if (!matches.length) continue;
+    let bucket = trend.length - 1,
+      offset = 0;
+    for (let n = 0; n <= API_SAMPLE_LIMIT; n++) {
+      const template = matches[n % matches.length];
+      const i = Number(template.eventId.split("-")[1]);
+      const ordinal = Math.floor(n / matches.length) * 100 + i;
+      if (ordinal >= group.requests) break;
+      while (bucket > 0 && ordinal >= offset + group.buckets[bucket]) {
+        offset += group.buckets[bucket--];
+      }
+      const base = Date.parse(trend[bucket].bucket);
+      const end = Math.min(base + step, filters.to.getTime());
+      const start = Math.max(base, filters.from.getTime());
+      const timestamp = new Date(
+        end -
+          1 -
+          Math.floor(
+            ((end - start - 1) *
+              (ordinal - offset + 0.17 + ((i * 53 + group.slot * 19) % 67) / 100)) /
+              group.buckets[bucket],
+          ),
+      ).toISOString();
+      samples.push({ ...template, timestamp, eventId: template.eventId + "-" + timestamp });
+    }
   }
-  const filtered = user
-    ? samples.filter(
-        (sample) => sample.anonymousUserId?.startsWith(user) || sample.userId?.startsWith(user),
-      )
-    : samples;
-  return { samples: filtered, truncated: false };
+  samples.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+  return {
+    samples: samples.slice(0, API_SAMPLE_LIMIT),
+    truncated: samples.length > API_SAMPLE_LIMIT,
+  };
 }

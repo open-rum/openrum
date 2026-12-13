@@ -16,6 +16,24 @@ const data: ScalarData = {
 };
 
 describe("stat card hierarchy", () => {
+  it("distinguishes missing samples from measured zero without mounting a chart", () => {
+    const widget = createWidget("stat", {
+      data: { source: "overview", metrics: ["lcp"] },
+      statAppearance: "area-right",
+    });
+    const { container, rerender } = render(
+      <StatRenderer
+        widget={widget}
+        data={{ ...data, value: null, unit: "ms", insufficient: true }}
+      />,
+    );
+    expect(screen.getByText("暂无性能样本")).toBeTruthy();
+    expect(container.querySelector(".dashboard-comparison, [data-slot=chart], .badge")).toBeNull();
+    expect(container.textContent).toBe("—暂无性能样本");
+    rerender(<StatRenderer widget={widget} data={{ ...data, value: 0, unit: "ms" }} />);
+    expect(container.querySelector("[data-module-empty]")).toBeNull();
+    expect(container.querySelector("strong")?.textContent).toBe("0ms");
+  });
   it("shows the current poor rating even when the metric improved over the previous period", () => {
     const widget = createWidget("stat", { data: { source: "overview", metrics: ["lcp"] } });
     const { container } = render(
@@ -37,11 +55,11 @@ describe("stat card hierarchy", () => {
   it.each(["area-right"] as const)(
     "does not fabricate %s when there is no trend data",
     (appearance) => {
-      const { container, getByRole } = render(
+      const { container } = render(
         <StatRenderer widget={createWidget("stat", { statAppearance: appearance })} data={data} />,
       );
       expect(container.querySelector(`[data-stat-appearance="${appearance}"]`)).not.toBeNull();
-      expect(getByRole("status").textContent).toBe("暂无趋势数据");
+      expect(container.textContent).not.toContain("暂无趋势数据");
       expect(container.querySelector('[data-slot="chart"]')).toBeNull();
     },
   );

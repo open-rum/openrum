@@ -347,10 +347,13 @@ export class OpenRUMClient {
   }
 
   /**
-   * Reports an error a framework caught before it could reach the window,
+   * Reports a handled custom error by default, or a framework error with its explicit mechanism,
    * under the same repeat folding, budget and sampling as any other error.
    */
-  captureError(error: unknown, input: ErrorCaptureInput): void {
+  captureError(
+    error: unknown,
+    input: ErrorCaptureInput = { mechanism: "custom", handled: true },
+  ): void {
     runSafely(this.#diagnostics, undefined, () => {
       if (!this.claimError(error)) return;
       const breadcrumb =

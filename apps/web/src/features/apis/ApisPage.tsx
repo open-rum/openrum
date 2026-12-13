@@ -1,8 +1,9 @@
+import { MonitoringEmpty } from "@/components/ui/MonitoringEmpty";
 import { tr } from "@/i18n/network";
 import { formatLocale } from "@/i18n";
 import { useMemo, useSyncExternalStore } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Link, useParams } from "@tanstack/react-router";
+import { useParams } from "@tanstack/react-router";
 import { ArrowDownIcon, NetworkIcon } from "lucide-react";
 import { AsyncError } from "@/components/ui/AsyncState";
 import {
@@ -11,7 +12,7 @@ import {
   ConsolePageContent,
   ConsolePageHeader,
 } from "@/components/layout/ConsolePage";
-import { Button } from "@/components/ui/button";
+
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -41,7 +42,7 @@ import { keepTimePreset } from "@/lib/filters/timeRange";
 import { useMinuteClock } from "@/lib/filters/useMinuteClock";
 import { ApiDetail, MethodBadge } from "./ApiDetail";
 import { searchErrorFrom } from "@/lib/api/search";
-import { ApiFilterBar } from "./ApiFilters";
+import { ApiFilterBar, ApiSortSelect } from "./ApiFilters";
 import { ApiOverview } from "./ApiOverview";
 
 export function ApisPage() {
@@ -104,7 +105,7 @@ function ProjectAPIs({ project }: { project: Project }) {
     window.history.pushState({}, "", `${window.location.pathname}?${parameters}`);
     window.dispatchEvent(new Event("openrum:urlchange"));
   };
-  // Every column sorts largest first, as the sort menu beside the search does; the two stay in
+  // Every column sorts largest first, as the list sort menu does; the two stay in
   // step because both write `sort`.
   const sortableHead = (sort: APISort, label: string, title?: string) => (
     <TableHead
@@ -125,10 +126,7 @@ function ProjectAPIs({ project }: { project: Project }) {
   );
   return (
     <ConsolePage width="fluid">
-      <ConsolePageHeader
-        title={tr("API 监控")}
-        description={tr("按标准化 endpoint 比较请求量、失败分类与延迟分位。")}
-      />
+      <ConsolePageHeader title={tr("API 监控")} />
       <ConsoleFilterBar
         primary={
           <ApiFilterBar
@@ -139,9 +137,9 @@ function ProjectAPIs({ project }: { project: Project }) {
           />
         }
       />
-      <ConsolePageContent className="grid gap-6">
+      <ConsolePageContent className="grid min-w-0 grid-cols-1 gap-4">
         {query.isLoading ? <APISkeleton compact /> : null}
-        {query.data ? (
+        {query.data && (query.data.summary.requests || query.data.endpoints.length) ? (
           <ApiOverview
             summary={query.data.summary}
             previous={query.data.previous}
@@ -162,15 +160,29 @@ function ProjectAPIs({ project }: { project: Project }) {
           />
         ) : null}
         {query.data?.endpoints.length ? (
-          <section className="apis-table" aria-label={tr("API endpoint 列表")}>
+          <section className="apis-table api-endpoints" aria-label={tr("API endpoint 列表")}>
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+              <h2 className="text-sm font-semibold">
+                {tr("接口列表")}{" "}
+                <span className="ml-1 text-xs font-normal tabular-nums text-base-content/60">
+                  {query.data.summary.endpoints.toLocaleString(formatLocale)}
+                </span>
+              </h2>
+              <ApiSortSelect
+                value={filters.sort}
+                onChange={(sort) => update({ sort, method: undefined, url: undefined })}
+              />
+            </div>
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>{tr("方法")}</TableHead>
-                  <TableHead>Endpoint</TableHead>
+                  <TableHead>{tr("接口")}</TableHead>
                   {sortableHead("requests", tr("请求量"))}
                   {sortableHead("failures", tr("失败"))}
                   {sortableHead("failureRate", tr("失败率"), tr("5xx 与网络错误占比，不含 4xx"))}
+                  <TableHead className="apis-number" title={tr("不计入失败率")}>
+                    4xx
+                  </TableHead>
                   <TableHead className="apis-number">P50</TableHead>
                   <TableHead className="apis-number">P75</TableHead>
                   {sortableHead("p95", "P95")}
@@ -192,39 +204,59 @@ function ProjectAPIs({ project }: { project: Project }) {
                     }}
                   >
                     <TableCell>
-                      <MethodBadge method={endpoint.method} />
+                      <div className="flex min-w-0 items-center gap-2">
+                        <MethodBadge method={endpoint.method} />
+                        <code className="truncate" title={endpoint.url}>
+                          {endpoint.url}
+                        </code>
+                      </div>
                     </TableCell>
-                    <TableCell>
-                      <code>{endpoint.url}</code>
-                    </TableCell>
-                    <TableCell className="apis-number">
+                    <TableCell
+                      className="apis-number"
+                      data-label={tr("请求量")}
+                      title={sampledNote(endpoint)}
+                    >
                       {Math.round(endpoint.estimated).toLocaleString(formatLocale)}
-                      {sampledNote(endpoint) ? <small>{sampledNote(endpoint)}</small> : null}
                     </TableCell>
-                    <TableCell className="apis-number">
+                    <TableCell
+                      className="apis-number"
+                      data-label={tr("失败")}
+                      title={tr(
+                        "{0} 次 5xx · {1} 次网络错误",
+                        endpoint.serverErrors.toLocaleString(formatLocale),
+                        endpoint.networkErrors.toLocaleString(formatLocale),
+                      )}
+                    >
                       {endpoint.failures.toLocaleString(formatLocale)}
-                      {endpoint.failures ? (
-                        <small>
-                          {endpoint.serverErrors} 5xx · {endpoint.networkErrors}
-                          {tr(" 网络")}
-                        </small>
-                      ) : null}
                     </TableCell>
-                    <TableCell className="apis-number">
+                    <TableCell className="apis-number" data-label={tr("失败率")}>
                       <span data-level={apiFailureLevel(apiFailureRate(endpoint))}>
                         {formatAPIFailureRate(endpoint)}
                       </span>
-                      {endpoint.clientErrors ? (
-                        <small>
-                          {tr("另有")} {endpoint.clientErrors.toLocaleString(formatLocale)}
-                          {tr(" 次 4xx")}
-                        </small>
-                      ) : null}
                     </TableCell>
-                    <TableCell className="apis-number">{formatAPIDuration(endpoint.p50)}</TableCell>
-                    <TableCell className="apis-number">{formatAPIDuration(endpoint.p75)}</TableCell>
-                    <TableCell className="apis-number font-semibold">
-                      {formatAPIDuration(endpoint.p95)}
+                    <TableCell className="apis-number" data-label="4xx">
+                      {endpoint.clientErrors.toLocaleString(formatLocale)}
+                    </TableCell>
+                    <TableCell className="apis-number" data-label="P50">
+                      {formatAPIDuration(endpoint.p50)}
+                    </TableCell>
+                    <TableCell className="apis-number" data-label="P75">
+                      {formatAPIDuration(endpoint.p75)}
+                    </TableCell>
+                    <TableCell className="apis-number font-semibold" data-label="P95">
+                      <span
+                        data-level={
+                          endpoint.sufficient && endpoint.p95 !== null
+                            ? endpoint.p95 >= 3000
+                              ? "danger"
+                              : endpoint.p95 >= 1000
+                                ? "warning"
+                                : undefined
+                            : undefined
+                        }
+                      >
+                        {formatAPIDuration(endpoint.p95)}
+                      </span>
                       {endpoint.sufficient ? null : (
                         <small
                           className="apis-insufficient"
@@ -248,33 +280,36 @@ function ProjectAPIs({ project }: { project: Project }) {
             ) : null}
           </section>
         ) : null}
-        {query.data && !query.data.endpoints.length ? (
-          <div className="card card-border bg-base-100">
-            <EmptyState
-              icon={NetworkIcon}
-              title={tr("当前范围没有 API 请求")}
-              description={tr(
-                "当前筛选下没有请求样本，不能据此判断 API 健康。请调整时间与环境；尚未采集时检查 SDK 的 fetch/XHR 配置。",
-              )}
-            />
-            <div className="card-actions justify-center px-6 pb-6">
-              {filters.q ? (
-                <Button
-                  variant="outline"
-                  onClick={() => update({ q: undefined, method: undefined, url: undefined })}
-                >
-                  {tr("清除搜索条件")}
-                </Button>
-              ) : null}
-              <Button asChild variant="outline">
-                <Link to="/projects/$projectId/onboarding" params={{ projectId: project.id }}>
-                  {tr("检查项目接入")}
-                </Link>
-              </Button>
-            </div>
-          </div>
+        {query.data && !query.data.endpoints.length && !query.error ? (
+          <MonitoringEmpty
+            icon={NetworkIcon}
+            {...(filters.q ||
+            filters.methods.length ||
+            filters.search ||
+            filters.route ||
+            filters.release
+              ? {
+                  onClear: () =>
+                    update({
+                      q: undefined,
+                      methods: [],
+                      method: undefined,
+                      url: undefined,
+                      search: undefined,
+                      route: undefined,
+                      release: undefined,
+                    }),
+                }
+              : {
+                  title: tr("当前范围没有 API 请求"),
+                  projectId: project.id,
+                  setupLabel: tr("检查项目接入"),
+                })}
+          />
         ) : null}
-        {query.data?.detail ? (
+        {query.data?.detail &&
+        query.data.detail.endpoint.method === filters.method &&
+        query.data.detail.endpoint.url === filters.url ? (
           <ApiDetail
             detail={query.data.detail}
             filters={filters}

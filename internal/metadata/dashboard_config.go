@@ -174,7 +174,7 @@ type catalogWidget struct {
 var catalogViews = map[string][]string{
 	"stat":         {"number"},
 	"timeseries":   {"area", "line", "bar", "stacked-area", "stacked-bar"},
-	"breakdown":    {"bar", "table", "donut"},
+	"breakdown":    {"bar", "table", "donut", "composition"},
 	"ranked-table": {"table"},
 	"metric-table": {"table"},
 }
@@ -234,22 +234,25 @@ func validateCatalogWidget(w catalogWidget) error {
 		Sparkline: d.Sparkline, Stack: stack,
 	}
 	// Validate the query the Console will actually send: a stat always carries its
-	// comparison, and a ranked table always carries its change and sparkline.
+	// comparison, and table cards and details skip row trends.
 	switch w.Type {
 	case "stat":
 		spec.Compare = true
 	case "ranked-table":
-		spec.Compare, spec.Sparkline = true, true
+		spec.Compare = true
+	}
+	if spec.Shape == catalog.ShapeTable {
+		spec.Sparkline = false
 	}
 	validated, err := catalog.Validate(spec)
 	if err != nil {
 		return catalogReason(err)
 	}
 	// A donut draws parts of a whole; rates, percentiles and distinct counts are not.
-	if w.View == "donut" {
+	if w.View == "donut" || w.View == "composition" {
 		metric, _ := catalog.Lookup(validated.Metrics[0])
 		if !metric.AdditiveOver(validated.Dimension) {
-			return fmt.Errorf("a donut needs a metric that adds up across the dimension")
+			return fmt.Errorf("a share chart needs a metric that adds up across the dimension")
 		}
 	}
 	return nil
@@ -287,8 +290,8 @@ func validateDashboardWidget(w dashboardWidget) error {
 		}
 	case "breakdown":
 		// The world map view was retired; the Console reads a saved one as ranked bars.
-		if w.Data.Source != "events" || !slices.Contains([]string{"bar", "table", "donut"}, w.View) {
-			return fmt.Errorf("distributions require event data and a bar, table or donut view")
+		if w.Data.Source != "events" || !slices.Contains([]string{"bar", "table", "donut", "composition"}, w.View) {
+			return fmt.Errorf("distributions require event data and a supported distribution view")
 		}
 	case "top-issues":
 		if w.Data.Source != "overview" || w.View != "table" || len(w.Data.Metrics) != 0 {

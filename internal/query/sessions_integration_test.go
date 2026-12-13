@@ -91,7 +91,7 @@ func TestSessionRepositoryRollupCrossHourFacetsAndRawFallback(t *testing.T) {
 	if got.SessionID != crossHourSession || got.UserID != "user-42" ||
 		got.Events != 5 || got.PageViews != 1 || got.CustomEvents != 1 || got.APIFailures != 1 || got.Errors != 1 ||
 		got.DurationSeconds != 1200 || got.EntryRoute != "/landing" || got.ExitRoute != "/confirm" ||
-		got.SlowestAPI != 1450 || got.LCP != 4200 || got.Country != "CN" {
+		got.SlowestAPI != 1450 || got.PoorVitals != 1 || got.LCP != 4200 || got.Country != "CN" {
 		t.Fatalf("unexpected merged cross-hour session: %+v", got)
 	}
 	if len(page.Facets.Browsers) != 1 || page.Facets.Browsers[0].Value != "Chrome" || page.Facets.Browsers[0].Sessions != 1 ||
@@ -111,6 +111,12 @@ func TestSessionRepositoryRollupCrossHourFacetsAndRawFallback(t *testing.T) {
 		}
 	}
 
+	for _, sort := range []string{"latest", "events"} {
+		filtered, err := repo.List(ctx, SessionFilters{ProjectID: projectID, From: from, To: to, Sort: sort, Query: "errors:>0 AND api_failures:>0 AND slowest_api:>=1s AND poor_vitals:>0"})
+		if err != nil || len(filtered.Sessions) != 1 || filtered.Sessions[0].SessionID != crossHourSession || filtered.Sessions[0].PoorVitals != 1 {
+			t.Fatalf("combined signals sort=%s result=%+v err=%v", sort, filtered, err)
+		}
+	}
 	// Event-level filters (intermediate route, error message search, structured query) fall back to raw rum_events.
 	for _, rawFilter := range []SessionFilters{
 		{ProjectID: projectID, From: from, To: to, Route: "/pricing"},

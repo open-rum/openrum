@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { messageParts, withLogFilter, logColumnValue } from "./logPresentation";
+import { levelSelection, messageParts, withLogFilter, logColumnValue } from "./logPresentation";
 import type { LogEntry } from "@/lib/api/logs";
 
 describe("log message matches", () => {
@@ -66,4 +66,13 @@ it("reads selected fields without confusing captured identity with similarly nam
   expect(logColumnValue(entry, "attributes.user.id")).toBe("custom");
   expect(logColumnValue(entry, "attributes.code")).toBe("0");
   expect(logColumnValue(entry, "attributes.absent")).toBe("");
+});
+
+it("toggles positive severity terms without losing exclusions or quoted text", () => {
+  const query = levelSelection('severity:"error" AND !level:debug AND "payment failed"');
+  expect(query.toggle("warn")).toBe('!level:debug AND "payment failed" AND level:[error,warn]');
+  expect(levelSelection(query.toggle("warn")).toggle("error")).toBe(
+    '!level:debug AND "payment failed" AND level:warn',
+  );
+  expect(query.toggle()).toBe('!level:debug AND "payment failed"');
 });

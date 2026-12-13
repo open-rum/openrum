@@ -100,7 +100,7 @@ export function adaptStat(widget: Widget, data: DashboardData): ScalarData {
     return {
       kind: "scalar",
       trend,
-      value: eventValue(totals, metric),
+      value: totals.events === 0 ? null : eventValue(totals, metric),
       unit: "count",
       detail: tr(
         "{0} 个采集样本{1}",
@@ -109,6 +109,7 @@ export function adaptStat(widget: Widget, data: DashboardData): ScalarData {
       ),
     };
   }
+  if (data.source !== "overview") throw new Error("Expected overview metrics");
   const { kpis, comparison } = data.result;
   const changes: Record<string, number | null> = {
     pageViews: comparison.changes.pageViewsPercent,
@@ -148,7 +149,10 @@ export function adaptStat(widget: Widget, data: DashboardData): ScalarData {
   return {
     kind: "scalar",
     trend,
-    value: overviewValue(kpis, metric),
+    value:
+      (metric === "pageViews" || metric === "uniqueUsers") && kpis[metric].samples === 0
+        ? null
+        : overviewValue(kpis, metric),
     unit: unitFor(metric),
     detail,
     insufficient,
@@ -174,7 +178,6 @@ export function adaptPlot(widget: Widget, data: DashboardData): PlotData {
     if (widget.type === "breakdown") {
       const rows = [...data.result.breakdown]
         .sort((a, b) => eventValue(b.metric, metric) - eventValue(a.metric, metric))
-        .slice(0, widget.view === "table" ? 10 : undefined)
         .map((point) => ({
           label: point.value || tr("未知"),
           [metric]: eventValue(point.metric, metric),
@@ -185,9 +188,7 @@ export function adaptPlot(widget: Widget, data: DashboardData): PlotData {
         series,
         note: tr(
           "{0} · {1} 个采集样本{2} · 用户与会话可能跨分组重复",
-          widget.view === "donut" || widget.view === "bar"
-            ? tr("已返回 {0} 个分组 · 查询上限 {1} 组", rows.length, data.result.rowLimit)
-            : "Top 10",
+          tr("已返回 {0} 个分组 · 查询上限 {1} 组", rows.length, data.result.rowLimit),
           data.result.sampleCount.toLocaleString(formatLocale),
           data.result.totals.approximate ? tr(" · 近似统计") : "",
         ),
@@ -225,6 +226,7 @@ export function adaptPlot(widget: Widget, data: DashboardData): PlotData {
       empty: data.result.totals.events === 0,
     };
   }
+  if (data.source !== "overview") throw new Error("Expected overview series");
   const { result } = data;
   const key = widget.data.metrics[0];
   const vital = key === "lcp" || key === "inp" || key === "cls";
@@ -292,7 +294,8 @@ export function adaptList(
   data: DashboardData,
   filters: OverviewFilters,
 ): AdaptedData {
-  if (data.source !== "overview") throw new Error(tr("列表需要概览数据"));
+  if (data.source !== "overview" && data.source !== "topIssues")
+    throw new Error(tr("列表需要概览数据"));
   const effective = effectiveOverviewFilters(widget, filters);
   return { kind: "issues", issues: data.result.topIssues, filters: effective };
 }

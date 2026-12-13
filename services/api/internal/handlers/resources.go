@@ -34,6 +34,17 @@ func NewResourceHandler(projects overviewProjects, queries resourceQueries, logg
 }
 
 func (handler *ResourceHandler) Overview(writer http.ResponseWriter, request *http.Request) {
+	if request.URL.Query().Get("view") == "comparison" {
+		type comparison struct {
+			Summary query.ResourceStats `json:"summary"`
+		}
+		serveResourceQuery(handler, writer, request, func(ctx context.Context, filters query.ResourceFilters) (comparison, error) {
+			filters.SummaryOnly = true
+			result, err := handler.queries.Overview(ctx, filters)
+			return comparison{Summary: result.Summary.ResourceStats}, err
+		})
+		return
+	}
 	serveResourceQuery(handler, writer, request, handler.queries.Overview)
 }
 

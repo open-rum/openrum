@@ -102,7 +102,9 @@ const PAYMENT_SOURCE = `export async function confirmPaymentIntent(intentId: str
       signal: controller.signal,
     });
     if (!response.ok) {
-      throw new PaymentDeclinedError(\`Payment intent confirmation timed out after 15000ms\`);
+      const error = new PaymentDeclinedError("Payment intent confirmation timed out after 15000ms");
+      client.captureError(error);
+      return { ok: false, error };
     }
     return response.json();
   } finally {
@@ -258,8 +260,8 @@ export const ISSUE_SEEDS: MockIssueSeed[] = [
     fingerprint: "c82b4d90e1a37f5289c40d6e12a7b3f1",
     errorType: "PaymentDeclinedError",
     title: "Payment intent confirmation timed out after 15000ms",
-    mechanism: "onunhandledrejection",
-    handled: false,
+    mechanism: "custom",
+    handled: true,
     status: "unresolved",
     culprit: { function: "confirmPaymentIntent", file: "src/features/checkout/paymentClient.ts" },
     route: "/checkout",
@@ -286,7 +288,7 @@ export const ISSUE_SEEDS: MockIssueSeed[] = [
         bundleCol: 58920,
         source: "src/features/checkout/paymentClient.ts",
         line: 11,
-        column: 13,
+        column: 21,
         sourceContent: PAYMENT_SOURCE,
       },
       {
@@ -534,7 +536,7 @@ export const ISSUE_SEEDS: MockIssueSeed[] = [
     fingerprint: "9c4d1b72e8a53f6024d9e1b7a6c38520",
     errorType: "QuotaExceededError",
     title: "Failed to execute 'setItem' on 'Storage': draft cart exceeded quota",
-    mechanism: "handled",
+    mechanism: "custom",
     handled: true,
     status: "ignored",
     culprit: { function: "persistCartDraft", file: "src/store/cartPersistence.ts" },
@@ -774,11 +776,13 @@ function resolveAssignee(
 
 function buildIssueItem(
   seed: MockIssueSeed,
-  filters: IssueFilters,
+  filters: IssueFilters & { eventScale?: number },
   members: OrganizationMember[] | undefined,
 ): IssuesResponse["issues"][number] {
   const scale =
-    scaleFactor(filters.from, filters.to) * (filters.environment === "staging" ? 0.08 : 1);
+    (filters.eventScale ?? 1) *
+    scaleFactor(filters.from, filters.to) *
+    (filters.environment === "staging" ? 0.08 : 1);
   const rangeMs = Math.max(60_000, filters.to.getTime() - filters.from.getTime());
   const events = Math.max(1, Math.round(seed.events * scale));
   const users = Math.max(1, Math.round(seed.users * scale));
@@ -793,6 +797,7 @@ function buildIssueItem(
     fingerprintVersion: 2,
     title: seed.title,
     errorType: seed.errorType,
+    errorSource: seed.mechanism === "custom" ? "custom" : undefined,
     events,
     users,
     sessions,
@@ -886,6 +891,8 @@ function matchesFilters(
         } else {
           hit = item.status === value;
         }
+      } else if (field === "error.source") {
+        hit = seed.mechanism === "custom" && values.includes("custom");
       } else if (field === "error.type" || field === "errortype" || field === "type") {
         hit = values.includes(seed.errorType.toLowerCase());
       } else if (field === "route" || field === "page") {
@@ -1047,7 +1054,7 @@ function findSeed(fingerprint: string): MockIssueSeed {
 }
 
 export function mockIssueDetail(
-  filters: IssueFilters,
+  filters: IssueFilters & { eventScale?: number },
   fingerprint: string,
   members?: OrganizationMember[],
 ): IssueDetailResponse {
@@ -1227,6 +1234,32 @@ function deterministicUuid(prefixHex: string, index: number): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
+function sampleTags(route: string, country: string, index: number) {
+  const tags: Record<string, string> = {
+    "tag.channel": ["organic_search", "direct", "social", "organic_search", "email", "direct"][
+      index
+    ],
+    "tag.customer_tier": ["plus", "guest", "standard", "standard", "gold", "guest"][index],
+  };
+  if (route === "/cart" || route === "/checkout")
+    tags["tag.cart_size"] = ["2", "1", "3-4", "2", "5+", "1"][index];
+  if (route === "/checkout") {
+    tags["tag.checkout_variant"] = index === 0 || index === 3 ? "one_page" : "multi_step";
+    tags["tag.shipping_method"] = index === 2 || index === 4 ? "express" : "standard";
+    tags["tag.payment_method"] =
+      country === "CN"
+        ? index === 1
+          ? "wechat_pay"
+          : "alipay"
+        : country === "JP"
+          ? "paypay"
+          : country === "DE"
+            ? "paypal"
+            : "card";
+  }
+  return tags;
+}
+
 function buildSampleEvent(
   projectId: string,
   seed: MockIssueSeed,
@@ -1273,6 +1306,7 @@ function buildSampleEvent(
     pageUrl: seed.pageUrl,
     route: seed.route,
     browser: profile.browser,
+    tags: sampleTags(seed.route, profile.country, index),
     browserVersion: profile.browserVersion,
     os: profile.os,
     osVersion: profile.osVersion,

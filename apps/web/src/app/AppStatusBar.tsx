@@ -1,3 +1,4 @@
+import { localPlayground } from "@/lib/appBase";
 import { tr } from "@/i18n";
 import { DevMockToggle } from "@/demo/DevMockToggle";
 import type { ReactNode } from "react";
@@ -46,7 +47,7 @@ export function AppStatusBar({
             <span className="hidden sm:inline">{tr("反馈")}</span>
           </Button>
         ) : null}
-        {import.meta.env.DEV && import.meta.env.VITE_DEMO_MODE !== "true" ? (
+        {import.meta.env.DEV && import.meta.env.VITE_DEMO_MODE !== "true" && !localPlayground ? (
           <DevMockToggle />
         ) : null}
         <ThemeController />

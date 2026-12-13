@@ -4,7 +4,7 @@ const colors: Record<NonNullable<SnippetToken["kind"]>, string> = {
   keyword: "primary",
   string: "success",
   function: "info",
-  property: "base-content",
+  property: "secondary",
   tag: "primary",
   comment: "base-content",
 };
@@ -22,7 +22,7 @@ export function SnippetCode({ value, command = false }: { value: string; command
               color:
                 token.kind === "comment"
                   ? "var(--ds-muted-foreground)"
-                  : `color-mix(in oklab, var(--color-${colors[token.kind]}) 55%, var(--color-base-content))`,
+                  : `color-mix(in oklab, var(--color-${colors[token.kind]}) 65%, var(--color-base-content))`,
             }}
           >
             {token.text}

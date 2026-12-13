@@ -5,11 +5,11 @@ import { toast } from "sonner";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import {
+  RefreshCwIcon,
   ArrowLeftIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   FileTextIcon,
-  CircleHelpIcon,
 } from "lucide-react";
 import {
   ConsolePage,
@@ -27,9 +27,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useAnalysisContext } from "@/features/filters/AnalysisContextBar";
-import { getLog, getLogs, logSearchTerm, type LogEntry, type LogFilters } from "@/lib/api/logs";
+import {
+  logLevels,
+  type LogPage,
+  getLog,
+  getLogs,
+  logSearchTerm,
+  type LogEntry,
+  type LogFilters,
+} from "@/lib/api/logs";
 import { searchErrorFrom } from "@/lib/api/search";
 import { equalsTerm, foldIntoQuery } from "@/lib/search/legacy";
 import { TIME_SERIES_MAX_POINTS } from "@/lib/charts/timeSeries";
@@ -39,7 +46,7 @@ import { LogTrend } from "./LogTrend";
 import { logDetailKey } from "./logNavigation";
 import { LogColumnPicker } from "./LogColumnPicker";
 import { LogTable } from "./LogTable";
-import { logColumnLabel, readLogColumns, withLogFilter } from "./logPresentation";
+import { levelSelection, logColumnLabel, readLogColumns, withLogFilter } from "./logPresentation";
 import "./logs.css";
 import { rollingRangeEnd } from "@/lib/filters/timeRange";
 
@@ -200,6 +207,18 @@ function LogWorkspace({
     placeholderData: (previous) => (!selectedId ? previous : undefined),
   });
   const data = query.data;
+  const [collapsed, setCollapsed] = useState(false);
+  const levels = levelSelection(filters.q ?? "");
+  // Only reuse totals for the same range and remaining predicates. A filtered
+  // response cannot tell us how many rows match the other levels.
+  const baseline = levels.selected.size
+    ? client.getQueryData<LogPage>([
+        "logs",
+        { ...filters, q: levels.base || undefined, cursor: undefined, direction: undefined },
+        TIME_SERIES_MAX_POINTS,
+      ])
+    : data;
+  const options = [undefined, ...[...logLevels].reverse()];
   const selected = detail.data ?? null;
   const index = data?.items.findIndex((entry) => entry.eventId === selectedId) ?? -1;
   const changeQuery = (patch: Partial<LogFilters>) =>
@@ -275,7 +294,7 @@ function LogWorkspace({
   const canExpandRange = Date.parse(filters.to) - Date.parse(filters.from) < 30 * 86400000;
   return (
     <ConsolePage width="fluid" className="[--page-gap:1rem]">
-      <ConsolePageHeader title={tr("日志")} actions={<LogSearchHelp />} />
+      <ConsolePageHeader title={tr("日志")} />
       <div className="min-w-0" aria-label={tr("日志搜索")}>
         <LogFilterComposer
           filters={filters}
@@ -283,6 +302,41 @@ function LogWorkspace({
           error={searchErrorFrom(query.error)}
           onChange={changeQuery}
         />
+        <div
+          role="group"
+          aria-label={tr("日志级别")}
+          className="mt-2 flex flex-wrap items-center gap-1"
+        >
+          {options.map((level) => {
+            const active = level ? levels.selected.has(level) : !levels.selected.size;
+            const source = active ? data : baseline;
+            const count = level
+              ? source?.trend.reduce((sum, bucket) => sum + bucket[level], 0)
+              : baseline?.total;
+            if (level && !active && count === 0 && (level === "fatal" || level === "trace"))
+              return null;
+            const label = level?.toUpperCase() ?? tr("全部");
+            const formatted = count?.toLocaleString(formatLocale);
+            return (
+              <button
+                aria-label={formatted ? label + " " + formatted : label}
+                key={level ?? "all"}
+                type="button"
+                aria-pressed={active}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-field px-2.5 py-1 text-xs font-medium hover:bg-base-200 ${active ? "bg-primary/15 text-base-content" : "text-base-content/75"}`}
+                onClick={() => changeQuery({ q: levels.toggle(level) || undefined })}
+              >
+                {level && (
+                  <span aria-hidden className="logs-dot size-1.5 rounded-full" data-level={level} />
+                )}
+                {label}
+                {count !== undefined && (
+                  <span className="font-normal tabular-nums opacity-80">{formatted}</span>
+                )}
+              </button>
+            );
+          })}
+        </div>
       </div>
       <ConsolePageContent className="grid gap-3">
         {returnSearch !== null ? (
@@ -316,14 +370,21 @@ function LogWorkspace({
         {data && !query.error ? (
           <>
             {data.total > 0 ? (
-              <LogTrend data={data} from={filters.from} to={filters.to} onRange={selectRange} />
+              <LogTrend
+                collapsed={collapsed}
+                onCollapse={setCollapsed}
+                data={data}
+                from={filters.from}
+                to={filters.to}
+                onRange={selectRange}
+              />
             ) : null}
             <section
               className="card card-border min-w-0 bg-base-100"
               aria-label={tr("日志结果")}
               aria-busy={query.isFetching}
             >
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-base-300 px-4 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-base-300 px-4 py-2">
                 <div className="flex items-center gap-3">
                   <h2 className="text-sm font-semibold">
                     {tr("日志列表")}{" "}
@@ -337,9 +398,25 @@ function LogWorkspace({
                     </span>
                   ) : null}
                 </div>
-                {data.items.length ? (
-                  <LogColumnPicker columns={columns} items={data.items} onChange={updateColumns} />
-                ) : null}
+                <div className="flex items-center gap-1">
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    disabled={query.isFetching}
+                    aria-label={tr("刷新日志")}
+                    title={tr("刷新日志")}
+                    onClick={() => void query.refetch()}
+                  >
+                    <RefreshCwIcon className={query.isFetching ? "motion-safe:animate-spin" : ""} />
+                  </Button>
+                  {data.items.length ? (
+                    <LogColumnPicker
+                      columns={columns}
+                      items={data.items}
+                      onChange={updateColumns}
+                    />
+                  ) : null}
+                </div>
               </div>
               {data.items.length ? (
                 <>
@@ -479,22 +556,26 @@ function LogWorkspace({
               ) : (
                 <div className="p-4">
                   <EmptyState
+                    illustration={hasSearch ? "search" : "time"}
                     icon={FileTextIcon}
                     title={hasSearch ? tr("没有匹配当前条件的日志") : tr("当前时间范围没有日志")}
                     description={
-                      hasSearch
-                        ? tr("可清除搜索条件，或扩大时间范围后重试。")
-                        : tr("当前时间和环境内没有可查询的日志，请检查分析范围和数据保留期。")
+                      hasSearch ? tr("试试其他关键词或筛选条件。") : tr("试试其他时间范围或环境。")
                     }
                     action={
                       <div className="flex flex-wrap justify-center gap-2">
                         {hasSearch ? (
-                          <Button variant="outline" onClick={() => changeQuery({ q: undefined })}>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => changeQuery({ q: undefined })}
+                          >
                             {tr("清除搜索条件")}
                           </Button>
                         ) : null}
-                        {canExpandRange ? (
+                        {canExpandRange && !hasSearch && !filters.cursor ? (
                           <Button
+                            size="sm"
                             variant="outline"
                             onClick={() =>
                               selectRange({
@@ -571,41 +652,6 @@ function LogWorkspace({
         onRetry={() => void detail.refetch()}
       />
     </ConsolePage>
-  );
-}
-
-function LogSearchHelp() {
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button variant="ghost" size="sm">
-          <CircleHelpIcon />
-          {tr("搜索语法")}
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="end" className="w-[min(380px,calc(100vw-2rem))] text-xs leading-6">
-        <h2 className="font-semibold">{tr("日志搜索")}</h2>
-        <p>{tr("关键词匹配正文，区分大小写；多个条件同时满足。")}</p>
-        <dl className="grid gap-1">
-          <div>
-            <code>level:[error,fatal]</code>
-            <span className="ml-3 text-base-content/70">{tr("错误与致命日志")}</span>
-          </div>
-          <div>
-            <code>!level:debug</code>
-            <span className="ml-3 text-base-content/70">{tr("排除调试日志")}</span>
-          </div>
-          <div>
-            <code>has:trace_id</code>
-            <span className="ml-3 text-base-content/70">{tr("包含调用链标识")}</span>
-          </div>
-          <div>
-            <code>attributes.error.code:*TIMEOUT*</code>
-          </div>
-        </dl>
-        <p className="text-base-content/70">{tr("含空格的值用双引号包裹。不支持 OR 和括号。")}</p>
-      </PopoverContent>
-    </Popover>
   );
 }
 

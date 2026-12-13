@@ -1,3 +1,4 @@
+import { MonitoringEmpty } from "@/components/ui/MonitoringEmpty";
 import { tr } from "@/i18n/issues";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -155,10 +156,7 @@ function ProjectIssues({ project }: { project: Project }) {
   const activeStatus = readStatusFromQuery(filters.q);
   return (
     <ConsolePage width="fluid">
-      <ConsolePageHeader
-        title={tr("错误问题")}
-        description={tr("相同异常聚合为一个问题，可查看影响范围、堆栈与事件现场。")}
-      />
+      <ConsolePageHeader title={tr("错误问题")} />
       <Tabs
         value={activeStatus ?? ""}
         onValueChange={(value) =>
@@ -238,7 +236,8 @@ function ProjectIssues({ project }: { project: Project }) {
             onRetry={() => void overviewQuery.refetch()}
           />
         ) : null}
-        {overviewQuery.data ? (
+        {overviewQuery.data &&
+        (issues.length || overviewQuery.data.trend.some((point) => point.events > 0)) ? (
           <IssueOverview
             overview={overviewQuery.data}
             hasHistoricalIssues={issues.some((issue) => issue.events > 0)}
@@ -365,11 +364,15 @@ function ProjectIssues({ project }: { project: Project }) {
             </footer>
           </section>
         ) : null}
-        {query.data && !issues.length && !filters.cursor && !query.data.nextCursor ? (
-          <EmptyCard
-            icon={<BugIcon className="size-8 opacity-40" aria-hidden="true" />}
+        {query.data &&
+        !issues.length &&
+        !filters.cursor &&
+        !query.data.nextCursor &&
+        !query.error ? (
+          <MonitoringEmpty
+            icon={BugIcon}
             title={tr("当前范围没有匹配的问题")}
-            description={tr("尝试扩大时间范围或清除状态、浏览器、设备与国家筛选。")}
+            onClear={filters.q ? () => update({ q: "", cursor: undefined }) : undefined}
           />
         ) : null}
       </ConsolePageContent>

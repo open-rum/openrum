@@ -222,7 +222,7 @@ export function App() {
     rememberOrganization(user.userId, selectedOrganizationId);
   }, [selectedOrganizationId, user.userId]);
   const monitoring = useQuery(consoleMonitoringQueryOptions()).data;
-  useConsoleMonitoring(monitoring?.dsn);
+  useConsoleMonitoring(monitoring?.dsn, user.userId);
   const isConsoleProject = Boolean(routeProjectId && routeProjectId === monitoring?.projectId);
   const organizationsQuery = useQuery({ queryKey: ["organizations"], queryFn: listOrganizations });
   const activeProject = useQuery({

@@ -196,7 +196,7 @@ export async function requestNoContent(
   );
 }
 
-export function getOverview(filters: OverviewFilters, signal?: AbortSignal, maxPoints?: number) {
+function overviewURL(filters: OverviewFilters, maxPoints?: number) {
   const parameters = new URLSearchParams({
     from: filters.from.toISOString(),
     to: filters.to.toISOString(),
@@ -205,11 +205,21 @@ export function getOverview(filters: OverviewFilters, signal?: AbortSignal, maxP
   if (filters.release) parameters.set("release", filters.release);
   if (filters.route) parameters.set("route", filters.route);
   if (maxPoints) parameters.set("maxPoints", String(maxPoints));
-  return requestJSON(
-    overviewResponseSchema,
-    `/api/v1/projects/${encodeURIComponent(filters.projectId)}/overview?${parameters.toString()}`,
-    { signal },
-  );
+  return `/api/v1/projects/${encodeURIComponent(filters.projectId)}/overview?${parameters.toString()}`;
+}
+
+export function getOverview(filters: OverviewFilters, signal?: AbortSignal, maxPoints?: number) {
+  return requestJSON(overviewResponseSchema, overviewURL(filters, maxPoints), { signal });
+}
+
+const topIssuesSchema = overviewResponseSchema.pick({
+  from: true,
+  to: true,
+  topIssues: true,
+  freshness: true,
+});
+export function getTopIssues(filters: OverviewFilters, signal?: AbortSignal) {
+  return requestJSON(topIssuesSchema, overviewURL(filters) + "&view=topIssues", { signal });
 }
 
 export function getConnectionStatus(projectId: string, signal?: AbortSignal) {

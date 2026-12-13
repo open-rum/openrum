@@ -95,7 +95,11 @@ it("shows the server's summary and countries, and links each load to its session
   // The header names the file, its host, and copies the full address.
   expect(screen.getByRole("heading", { name: /app\.:hash\.js/ })).toBeTruthy();
   expect(screen.getByTitle("域名").textContent).toBe("cdn.example");
-  expect(screen.getByRole("button", { name: "复制完整资源地址" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "复制规范化资源地址" })).toBeTruthy();
+  const summary = screen.getByLabelText("加载记录").querySelector("summary")!;
+  expect(summary.parentElement?.hasAttribute("open")).toBe(false);
+  fireEvent.click(summary);
+  expect(summary.parentElement?.hasAttribute("open")).toBe(true);
   const link = screen.getByRole("link", { name: "查看会话" });
   expect(link.getAttribute("href")).toContain("event=00000000-0000-4000-8000-000000000001");
   // The time itself is no longer a hidden link, and an opaque size reads "—", not 0 B.

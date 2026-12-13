@@ -16,6 +16,7 @@ import {
 } from "@/lib/auth/registration";
 import { AuthField, AuthFrame } from "./AuthFrame";
 import { AuthCredentialMethods } from "./AuthCredentialMethods";
+import { AuthPasswordField } from "./AuthPasswordField";
 import { ProviderIcon } from "./ProviderIcon";
 
 type LoginPageProps = {
@@ -167,10 +168,9 @@ export function LoginPage({ returnTo, expired, reset, externalError, invitation 
               aria-invalid={invalidDirectoryCredentials || undefined}
               aria-describedby={directory.error ? "login-error" : undefined}
             />
-            <AuthField
+            <AuthPasswordField
               name="password"
               label={tr("目录密码")}
-              type="password"
               autoComplete="current-password"
               required
               aria-invalid={invalidDirectoryCredentials || undefined}
@@ -214,10 +214,9 @@ export function LoginPage({ returnTo, expired, reset, externalError, invitation 
               aria-describedby={authenticate.error ? "login-error" : undefined}
             />
             <div className="relative">
-              <AuthField
+              <AuthPasswordField
                 name="password"
                 label={tr("密码")}
-                type="password"
                 placeholder={tr("输入密码")}
                 required
                 autoComplete="current-password"

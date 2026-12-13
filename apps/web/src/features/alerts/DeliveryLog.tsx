@@ -1,3 +1,4 @@
+import { NativeSelect } from "@/components/ui/native-select";
 import { tr } from "@/i18n/alerts";
 import { formatLocale } from "@/i18n";
 import { useState } from "react";
@@ -73,8 +74,8 @@ export function DeliveryLog({
     <div className="flex flex-col gap-4">
       {!compact ? (
         <div className="flex flex-wrap items-center gap-3">
-          <select
-            className="select select-sm w-auto"
+          <NativeSelect
+            className="select-sm w-auto"
             aria-label={tr("送达状态")}
             value={filter}
             onChange={(event) => setFilter(event.target.value as typeof filter)}
@@ -85,9 +86,9 @@ export function DeliveryLog({
                 {state.label}
               </option>
             ))}
-          </select>
-          <select
-            className="select select-sm max-w-full sm:w-60"
+          </NativeSelect>
+          <NativeSelect
+            className="select-sm max-w-full sm:w-60"
             aria-label={tr("记录所属规则")}
             value={ruleFilter}
             onChange={(event) => setRuleFilter(event.target.value)}
@@ -98,7 +99,7 @@ export function DeliveryLog({
                 {rule.name}
               </option>
             ))}
-          </select>
+          </NativeSelect>
           <span className="text-sm text-base-content/70" role="status">
             {tr("{0} 条记录", visible.length)}
           </span>

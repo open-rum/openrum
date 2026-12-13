@@ -7,7 +7,17 @@ import { DEFAULT_RESOURCE_SAMPLE_RATE } from "@/lib/api/resources";
 import type { UsageResponse } from "@/lib/api/usage";
 import type { Release } from "@/lib/api/releases";
 import { openrum } from "../../../../versions.json";
-import { ago, organization, project as storefront, members, user, uuid, range } from "./storefront";
+import {
+  examples,
+  organizations,
+  ago,
+  organization,
+  project as storefront,
+  members,
+  user,
+  uuid,
+  range,
+} from "./storefront";
 
 export function usage(q: URLSearchParams): UsageResponse {
   const { window, intervalSeconds, buckets } = range(q);
@@ -45,7 +55,7 @@ export function usage(q: URLSearchParams): UsageResponse {
 
 // Edits last for this Playground document. Historical counts stay attached
 // to the original IDs even when the current filter mode changes.
-let inboundFilters: InboundFilters = {
+const inboundFilters: InboundFilters = {
   builtin: { bot: "enforced", extension: "dry_run", localhost: "off", legacy_browsers: "dry_run" },
   rules: [
     {
@@ -72,9 +82,10 @@ let inboundFilters: InboundFilters = {
   ],
 };
 
-export function saveDemoFilters(input: InboundFilters) {
-  inboundFilters = input;
-  return inboundFilters;
+const savedFilters = new Map<string, InboundFilters>();
+export function saveDemoFilters(id: string, input: InboundFilters) {
+  savedFilters.set(id, input);
+  return input;
 }
 
 function filterStats(week: boolean): FilterStats {
@@ -95,16 +106,20 @@ function filterStats(week: boolean): FilterStats {
   };
 }
 
-const projects = [storefront];
+const projects = examples.map(({ item }) => item);
 
-export function listDemoProjects() {
-  return projects;
+export function listDemoProjects(orgId?: string) {
+  return orgId ? projects.filter((p) => p.organizationId === orgId) : projects;
 }
 
-export function createDemoProject(input: Parameters<typeof createProject>[1]) {
+export function createDemoProject(
+  organizationId: string,
+  input: Parameters<typeof createProject>[1],
+) {
   const index = 1000 + projects.length;
   const created: Project = {
     ...storefront,
+    organizationId,
     id: uuid(index),
     slug: `demo-${index}`,
     name: input.name,
@@ -128,7 +143,12 @@ function demoDSN(project: Project) {
   return `https://demo@ingest.acme.example/${project === storefront ? "2" : project.id}`;
 }
 
-export function settings(path: string, q: URLSearchParams, projectId?: string): unknown {
+export function settings(
+  path: string,
+  q: URLSearchParams,
+  projectId?: string,
+  orgId?: string,
+): unknown {
   const project = projects.find((item) => item.id === projectId) ?? storefront;
   const createdAt = ago(27000),
     lastUsedAt = ago(3);
@@ -188,9 +208,9 @@ export function settings(path: string, q: URLSearchParams, projectId?: string): 
     case "system/version":
       return version;
     case "organizations":
-      return { organizations: [organization] };
+      return { organizations };
     case "projects":
-      return { projects: listDemoProjects() };
+      return { projects: listDemoProjects(orgId) };
     case "members":
       return { members };
     case "join-requests":
@@ -207,7 +227,8 @@ export function settings(path: string, q: URLSearchParams, projectId?: string): 
         })),
       };
     case "connection-status":
-      if (project !== storefront) return { keyConfigured: true, sdkConnected: false };
+      if (!examples.some((e) => e.item.id === project.id))
+        return { keyConfigured: true, sdkConnected: false };
       return {
         keyConfigured: true,
         sdkConnected: true,
@@ -272,7 +293,7 @@ export function settings(path: string, q: URLSearchParams, projectId?: string): 
     case "usage":
       return usage(q);
     case "filters":
-      return inboundFilters;
+      return savedFilters.get(project.id) ?? inboundFilters;
     case "filters/stats":
       return filterStats(q.get("window") === "7d");
     case "scrub-rules":
@@ -315,16 +336,17 @@ export function settings(path: string, q: URLSearchParams, projectId?: string): 
       } satisfies AdminOverview;
     case "admin/organizations":
       return {
-        total: 1,
-        items: [
-          {
-            ...organization,
-            isDefault: true,
+        total: organizations.length,
+        items: organizations.map((org) => {
+          const items = listDemoProjects(org.id);
+          return {
+            ...org,
+            isDefault: org.id === organization.id,
             memberCount: members.length,
-            projectCount: projects.length,
-            projects,
-          },
-        ],
+            projectCount: items.length,
+            projects: items,
+          };
+        }),
       };
     case "admin/users":
       return {
@@ -336,7 +358,7 @@ export function settings(path: string, q: URLSearchParams, projectId?: string): 
           status: "active",
           accessStatus: "approved",
           instanceRole: m === members[0] ? "instance_owner" : "",
-          organizationCount: 1,
+          organizationCount: organizations.length,
         })),
       };
     case "admin/account-approvals":

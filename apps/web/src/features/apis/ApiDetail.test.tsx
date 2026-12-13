@@ -128,7 +128,7 @@ describe("ApiDetail", () => {
     );
 
     const drawer = within(screen.getByRole("dialog"));
-    expect(drawer.getByRole("heading", { name: "请求数" })).toBeTruthy();
+    expect(drawer.getByRole("heading", { name: "请求量与失败率" })).toBeTruthy();
     expect(drawer.getByRole("heading", { name: "请求耗时" })).toBeTruthy();
     expect(drawer.getByRole("heading", { name: "异常响应" })).toBeTruthy();
     expect(drawer.queryByText("当前范围暂无数据")).toBeNull();
@@ -148,7 +148,7 @@ describe("ApiDetail", () => {
     expect(screen.getAllByText("当前范围暂无数据")).toHaveLength(3);
   });
 
-  it("breaks failures down by exact status code", () => {
+  it("breaks failures down by exact status code", async () => {
     render(
       <ApiDetail
         detail={{
@@ -173,9 +173,14 @@ describe("ApiDetail", () => {
 
     const statuses = within(screen.getByRole("list", { name: "响应状态码分布" }));
     expect(statuses.getByText("429")).toBeTruthy();
-    expect(statuses.getByText("network")).toBeTruthy();
+    expect(statuses.getByText("网络错误")).toBeTruthy();
     expect(within(screen.getByRole("list", { name: "延迟分布" })).getByText("≥ 3s")).toBeTruthy();
     expect(screen.getByText("2.0 KB")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "仅异常" }));
+    expect(statuses.queryByText("200")).toBeNull();
+    expect(statuses.getByText("80.0%")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "全部" }));
+    expect(statuses.getByText("200")).toBeTruthy();
   });
 
   it("opens on the trend and moves to the individual requests under 请求样本", async () => {
@@ -194,7 +199,7 @@ describe("ApiDetail", () => {
     );
     const tabs = within(screen.getByRole("tablist"));
     expect(tabs.getByRole("tab", { name: "趋势" }).getAttribute("aria-selected")).toBe("true");
-    expect(screen.getByRole("heading", { name: "请求数" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "请求量与失败率" })).toBeTruthy();
     expect(screen.queryByLabelText("按用户 ID 搜索请求")).toBeNull();
 
     await userEvent.setup().click(tabs.getByRole("tab", { name: /请求样本/ }));

@@ -29,6 +29,21 @@ describe("apiRequestsPlot", () => {
     expect(plot.rows[0].failureRate).toBeCloseTo(6, 5);
   });
 
+  it("keeps a partial count in the bar and separates the dashed rate", () => {
+    const plot = apiRequestsPlot([...trend, point("2026-10-11T11:00:00Z")], {
+      ...range,
+      from: "2026-10-11T10:05:00Z",
+      to: "2026-10-11T12:00:00Z",
+    });
+    expect(plot.series[0].renderAs).toBe("bar");
+    expect(plot.rows[0]).toMatchObject({
+      partialBucket: 1,
+      requests: 100,
+      failureRate: null,
+      failureRate__partial: 6,
+    });
+    expect(plot.series[1].formatValue?.(0.002)).toBe("<0.01%");
+  });
   it("leaves failure rate empty for a bucket with no requests, not 0%", () => {
     const plot = apiRequestsPlot(
       [point("2026-10-11T10:00:00Z", { requests: 0, failures: 0 })],
@@ -51,6 +66,7 @@ describe("apiLatencyPlot", () => {
       ["P75", "ms"],
       ["P95", "ms"],
     ]);
+    expect(plot.series[2].renderAs).toBe("area");
     expect(plot.rows[0]).toMatchObject({ p50: 80, p75: 200, p95: 600 });
   });
 

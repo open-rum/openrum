@@ -1,3 +1,4 @@
+import { InputControl } from "@/components/ui/input";
 import { tr, formatLocale } from "@/i18n";
 import {
   CheckIcon,
@@ -423,7 +424,7 @@ export function SearchQueryInput({
                   );
                 })}
               </div>
-              <input
+              <InputControl
                 ref={inputRef}
                 className="search-query__input"
                 // Phone keyboards show a 搜索 key, which runs the search like Enter.

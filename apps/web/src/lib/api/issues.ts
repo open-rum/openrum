@@ -27,6 +27,7 @@ export const issuesResponseSchema = z.object({
       fingerprintVersion: z.number().int().positive(),
       title: z.string(),
       errorType: z.string(),
+      errorSource: z.enum(["custom", "mixed"]).optional(),
       events: z.number().int().nonnegative(),
       users: z.number().int().nonnegative(),
       sessions: z.number().int().nonnegative(),
@@ -151,6 +152,7 @@ export const eventDetailSchema = z.object({
   handled: z.boolean(),
   /** Occurrences the event stands for; absent from servers that predate the field. */
   repeatCount: z.number().int().positive().optional(),
+  tags: z.record(z.string(), z.string()).optional(),
   breadcrumbs: z.array(z.string()),
   ingestFlags: z.array(z.string()),
   availability: z.object({
@@ -233,6 +235,22 @@ export function getIssueOverview(filters: IssueFilters, signal?: AbortSignal) {
   return requestJSON(
     issueOverviewResponseSchema,
     `/api/v1/projects/${encodeURIComponent(filters.projectId)}/issues/overview?${parameters.toString()}`,
+    { signal },
+  );
+}
+
+const issueTagsSchema = z.array(
+  z.object({
+    field: z.string(),
+    values: z.array(facet.pick({ value: true, events: true })),
+  }),
+);
+
+export function getIssueTags(filters: IssueFilters, fingerprint: string, signal?: AbortSignal) {
+  const parameters = serializeIssueFilters({ ...filters, cursor: undefined });
+  return requestJSON(
+    issueTagsSchema,
+    `/api/v1/projects/${encodeURIComponent(filters.projectId)}/issues/${encodeURIComponent(fingerprint)}/tags?${parameters.toString()}`,
     { signal },
   );
 }

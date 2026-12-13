@@ -336,3 +336,28 @@ void test("sends no sizes for an opaque entry and prefers an image's currentSrc"
   assert.equal(resources()[0]?.resource.url, "https://img.example.test/large.png");
   await client.close();
 });
+
+void test("pairs an opaque WebKit timing before its error and flushes genuine opaque loads on close", async () => {
+  const { client, window, resources } = setup({ resourceSampleRate: 1 });
+  client.updateErrorLimits({}, ["resource"]);
+  const opaque = (name: string) =>
+    entry(name, {
+      initiatorType: "img",
+      responseStatus: 0,
+      transferSize: 0,
+      encodedBodySize: 0,
+      decodedBodySize: 0,
+    });
+  const missing = "https://img.example.test/missing.png";
+  const loaded = "https://img.example.test/ok.png";
+  FakeObserver.instances[0]?.deliver([opaque(missing), opaque(loaded)]);
+  window.failLoad({ tagName: "IMG", src: missing });
+  await client.close();
+  assert.deepEqual(
+    resources().map(({ resource }) => [resource.url, resource.success]),
+    [
+      [missing, false],
+      [loaded, true],
+    ],
+  );
+});

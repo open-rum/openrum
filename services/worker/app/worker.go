@@ -166,7 +166,7 @@ func Start(ctx context.Context, configuration config.Config, logger zerolog.Logg
 		worker.NewPostgresAlertLeader(database),
 		worker.NewAlertEvaluator(
 			alertStore,
-			worker.NewClickHouseAlertMetrics(clickHouse),
+			worker.NewClickHouseAlertMetrics(clickHouse, alertStore),
 			alertStore,
 			worker.NewChannelDispatcher(alertStore, channelOpener, configuration.PublicBaseURL, func(message string) {
 				logger.Warn().Msg(message)

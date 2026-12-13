@@ -17,6 +17,7 @@ import {
   apiSortLabels,
   apiSorts,
   type APIFilters,
+  type APISort,
   type APIsResponse,
 } from "@/lib/api/apis";
 import { useSearchSuggest } from "@/lib/search/useSearchSuggest";
@@ -44,39 +45,45 @@ export function ApiFilterBar({
     environment: filters.environment,
   });
   return (
-    <>
-      <SearchQueryInput
-        ariaLabel={tr("搜索 API")}
-        placeholder={tr("搜索 endpoint，或输入条件，例如 method:[POST,PUT] AND endpoint:*pay*")}
-        value={filters.q ?? ""}
-        onSubmit={(q) => onChange({ q })}
-        fields={apiFields(facets)}
-        suggest={suggest}
-        recentKey="apis"
-        freeTextLabel="Endpoint"
-        error={error}
-        shortcuts={[
-          { label: "GET", term: "method:GET" },
-          { label: "POST", term: "method:POST" },
-          { label: tr("写操作"), term: "method:[POST,PUT,PATCH,DELETE]" },
-        ]}
-      />
-      <Select
-        value={filters.sort}
-        onValueChange={(sort) => onChange({ sort: sort as APIFilters["sort"] })}
-      >
-        <SelectTrigger aria-label={tr("API 排序")} className="api-sort-trigger">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {apiSorts.map((sort) => (
-            <SelectItem key={sort} value={sort}>
-              {apiSortLabels[sort]}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </>
+    <SearchQueryInput
+      ariaLabel={tr("搜索 API")}
+      placeholder={tr("搜索接口地址、方法、版本或页面路由")}
+      value={filters.q ?? ""}
+      onSubmit={(q) => onChange({ q })}
+      fields={apiFields(facets)}
+      suggest={suggest}
+      recentKey="apis"
+      freeTextLabel="Endpoint"
+      error={error}
+      shortcuts={[
+        { label: "GET", term: "method:GET" },
+        { label: "POST", term: "method:POST" },
+        { label: tr("写操作"), term: "method:[POST,PUT,PATCH,DELETE]" },
+      ]}
+    />
+  );
+}
+
+export function ApiSortSelect({
+  value,
+  onChange,
+}: {
+  value: APISort;
+  onChange: (sort: APISort) => void;
+}) {
+  return (
+    <Select value={value} onValueChange={(sort) => onChange(sort as APISort)}>
+      <SelectTrigger aria-label={tr("API 排序")} className="api-sort-trigger max-w-full">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {apiSorts.map((sort) => (
+          <SelectItem key={sort} value={sort}>
+            {apiSortLabels[sort]}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
 

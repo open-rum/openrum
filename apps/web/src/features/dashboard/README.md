@@ -29,8 +29,7 @@ widgets with `data.source: "catalog"`, so an older deployment keeps them verbati
   `stacked-area` and `stacked-bar`.
 - `queries.ts` (`catalogQueryParams`) maps a module to one request to
   `GET /api/v1/projects/:id/metrics/query`. A stat always asks for its comparison
-  and a ranked table for its change and sparklines, so appearance changes never
-  issue new queries. Page-level release/route links override module filters only
+  and a ranked table for its change. The detail reuses those rows and never requests sparklines. Page-level release/route links override module filters only
   where the metric's source supports them.
 - `catalogRules.ts` mirrors `catalog.Validate`. The editor uses it to disable
   invalid views and metric picks with a reason, and to strip settings a change
@@ -85,10 +84,9 @@ remote module URLs, raw SQL, or arbitrary property aggregation.
 - `timeseries`: one metric, or the built-in PV/UV or stability pair. Views are
   Area, Line, and Bar; the second series in Area remains a line, without stacking.
 - `breakdown`: one event metric grouped by country, device, browser, source or
-  custom property; Top 10 ranked bars, a table, or a `donut` ring/list view.
+  custom property; shaded ranking, table, `composition` share bar, or `donut` ring/list.
   `CategoryRanking.tsx` replaces numeric axes with always-visible category names,
-  existing client metadata icons, exact counts and shares above thin horizontal
-  bars. Bars compare against the maximum; shares use all returned groups, even
+  existing client metadata icons, exact counts and shares over shaded bars. Bars compare against the maximum; shares use all returned groups, even
   when the compact card shows only ten. Long lists scroll with keyboard access;
   enlarged details show every returned group. Zero and missing values remain
   distinct, and query limits/overlapping user counts are disclosed. This does not
@@ -143,8 +141,15 @@ only a valid sample with no valid neighbor, avoiding dots along continuous curve
 
 Query keys include user, project, source and effective query filters. Titles,
 view types, selected response fields and dimensions of cards do not affect a
-query key. Identical queries share one observer result, with six simultaneous
-requests across the dashboard and configuration preview. All adapters take UV,
+query key. Cards subscribe independently and identical requests share
+the cache and in-flight response. At most six run at once across cards and preview.
+The active tab starts loading within 96px of the viewport. Offscreen cards wait
+for the next visit, except while their detail dialog is open. Relative dashboard
+windows advance on five-minute boundaries, with the previous result and its
+original time range visible until the replacement arrives. A different project,
+filter, preset or data definition resets that continuity. Manual changes apply
+immediately. Top Issues uses `overview?view=topIssues`, which only reads the
+ranking and freshness, with a distinct cache key. All adapters take UV,
 rates and P75 directly from backend aggregates. Missing rates and percentiles
 remain null; sample and approximation notes remain available in the details dialog. Event Stat modules
 do not fabricate previous-period comparisons.
@@ -155,16 +160,17 @@ reads "较上一周期 +x%" and the previous period's value (insufficient sample
 Explanations stay in configuration/details. Rising traffic is positive; rising
 errors/failures or Web Vitals is negative. Unavailable comparisons, rounded-zero changes
 and insufficient samples stay neutral. Card actions float at the bottom-right in a frosted
-capsule — an expand button that opens **详细** and the settings menu — shown on hover or
-keyboard focus without entering edit mode, and always visible on touch screens. The menu
-includes configure, duplicate, preset widths, move and remove. While editing, the drag
-handle sits in the header and the corner badge is hidden.
+capsule with pencil, expand and settings controls. Hover or keyboard focus reveals
+them on desktop. Touch screens keep them visible. Editing adds a drag handle to
+this capsule without moving the card or hiding its comparison.
 `ModuleDetailsDialog.tsx` owns the scoped 1160px, viewport-bounded detail shell;
 `ModuleDetails.tsx` composes the summary, chart/data-table Tabs and statistics rail.
 On narrow screens the rail stacks below the chart. The Dialog reuses loaded data
 for current/previous values, time range, freshness, statistical notes, trends and
-exact-value tables. Its chart tab keeps all returned ranking groups, and its
-table tab keeps exact values and missing buckets. Do not restore inline
+exact-value tables. Distribution and ranking details show all returned rows directly in
+a table. Trends keep both the chart and the table with exact values and missing
+buckets. The editor measures the live grid and previews the selected width
+using the same module card, with horizontal scrolling for oversized cards. Do not restore inline
 "查看数据表" disclosures. All card details use the existing shadcn Dialog's
 default motion, without source-card flip/expand or return animations. Radix owns
 focus, dismissal and exit presence; no shared Dialog CSS or global behavior changes.
@@ -173,8 +179,10 @@ other Console pages yet.
 Configured table modules remain tables. Delayed-data dots stay visible in the
 title, while full receive timestamps live in details. Opening a menu or details
 never starts a draft, changes or saves the configuration. Applying a card change
-starts an unsaved draft with Save/Cancel and drag handles. The page edit button
-is icon-only (for adding/reordering modules); there is no page refresh button.
+starts an unsaved draft with Save/Cancel and drag handles. The header gear menu offers Add
+and Edit layout. Editing replaces it with Add/Cancel/Save. Browsing the library leaves
+the dashboard untouched. Quick add keeps the library open and Done locates the
+last addition. Customize opens the form with a sticky preview on desktop.
 
 At most 24 modules are allowed. Array order is visual and keyboard order. CSS
 Grid uses 12 desktop columns: Stat 3/6, charts and lists 6/12. Tablet uses two
@@ -214,7 +222,7 @@ in `model.ts` and the Go allowlist must change together. Deploy/restart the API
 alongside this UI change before saving appearances; no additional migration is
 required. Existing records remain valid and are not rewritten automatically.
 
-The `donut` breakdown view also requires the matching Go allowlist deployed or
+The `composition` breakdown view also requires the matching Go allowlist deployed or
 the local API restarted before saving. No data migration is needed, and existing
 dashboards are not modified automatically when new presets are registered.
 

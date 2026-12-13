@@ -4,6 +4,7 @@ package metadata
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -119,5 +120,56 @@ func TestEnsureConsoleProjectWithoutBootstrapAudit(t *testing.T) {
 	}
 	if _, err := NewInstanceMemberRepository(database).RoleForUser(ctx, businessOwnerID); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("business Owner received an Instance role: %v", err)
+	}
+
+	const manual = "https://internal.example"
+	const moved = "https://console.example:8443"
+	checkOrigins := func(want ...string) {
+		t.Helper()
+		access, err := projects.GetForUser(ctx, instanceOwnerID, provisioned.ProjectID)
+		if err != nil || !slices.Equal(access.Project.AllowedOrigins, want) {
+			t.Fatalf("Console origins = %v, want %v: %v", access.Project.AllowedOrigins, want, err)
+		}
+	}
+	checkOrigins(origin)
+	if _, err := database.ExecContext(ctx, "UPDATE projects SET allowed_origins=array_append(allowed_origins,$1) WHERE id=$2", manual, provisioned.ProjectID); err != nil {
+		t.Fatal(err)
+	}
+	var moves errgroup.Group
+	for range 8 {
+		moves.Go(func() error { return console.EnsureProject(ctx, moved) })
+	}
+	if err := moves.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	checkOrigins(manual, moved)
+	// An operator's alias stays in the allowlist after being used for deployment.
+	for _, deployment := range []string{"https://INTERNAL.example:443", origin, "", origin} {
+		if err := console.EnsureProject(ctx, deployment); err != nil {
+			t.Fatal(err)
+		}
+	}
+	checkOrigins(manual, origin)
+	if err := console.EnsureProject(ctx, "https://*.example"); err == nil {
+		t.Fatal("accepted wildcard")
+	}
+	checkOrigins(manual, origin)
+	// A pre-upgrade row has no record of which entries were added by the operator.
+	if _, err := database.ExecContext(ctx, "UPDATE instance_console SET managed_origin=NULL"); err != nil {
+		t.Fatal(err)
+	}
+	if err := console.EnsureProject(ctx, moved); err != nil {
+		t.Fatal(err)
+	}
+	checkOrigins(manual, origin, moved)
+	if _, err := database.ExecContext(ctx, "UPDATE projects SET allowed_origins=array_remove(allowed_origins,$1) WHERE id=$2", moved, provisioned.ProjectID); err != nil {
+		t.Fatal(err)
+	}
+	if err := console.EnsureProject(ctx, moved); err != nil {
+		t.Fatal(err)
+	}
+	checkOrigins(manual, origin, moved)
+	if access, err := projects.GetForUser(ctx, businessOwnerID, legacy.ID); err != nil || len(access.Project.AllowedOrigins) != 0 {
+		t.Fatalf("ordinary project origins changed: %v %v", access.Project.AllowedOrigins, err)
 	}
 }

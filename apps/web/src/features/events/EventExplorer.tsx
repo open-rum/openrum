@@ -1,10 +1,10 @@
 import { tr } from "@/i18n/events";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ListTreeIcon, TriangleAlertIcon } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/EmptyState";
+import { MonitoringEmpty } from "@/components/ui/MonitoringEmpty";
 import { formatRelative } from "@/features/analytics/format";
 import { eventLabel } from "@/features/analytics/labels";
 import type {
@@ -15,6 +15,7 @@ import type {
 } from "@/lib/api/analytics";
 import { kindLabel } from "./catalog";
 import { EventDetailDrawer } from "./EventDetailDrawer";
+import { defaultSort, sortEntries } from "./listColumns";
 import { EventList } from "./EventList";
 import { EventSummary } from "./EventSummary";
 
@@ -26,20 +27,61 @@ export function EventExplorer({
   data,
   filters,
   isFetching = false,
+  onClearFilters,
   onSelectEvent,
   onChangeDimension,
 }: {
   data: BehaviorAnalyticsResponse;
   filters: BehaviorFilters;
+  onClearFilters?: () => void;
   /** True while a refetch is in flight; the previous figures stay on screen, dimmed. */
   isFetching?: boolean;
   /** Pass nothing to clear the event filter, or only a kind to filter by type. */
   onSelectEvent: (kind?: BehaviorKind, name?: string) => void;
   onChangeDimension: (dimension: BehaviorDimension) => void;
 }) {
-  const [open, setOpen] = useState<{ kind: BehaviorKind; name: string }>();
-  if (!data.catalog.length && data.totals.events === 0) {
-    return <NoEvents projectId={filters.projectId} />;
+  const [sort, setSort] = useState(defaultSort);
+  const rows = useMemo(() => sortEntries(data.catalog, sort), [data.catalog, sort]);
+  const [open, setOpen] = useState<
+    { kind: BehaviorKind; name: string; samples?: boolean } | undefined
+  >(() => {
+    const tab = new URLSearchParams(window.location.search).get("detail");
+    if ((tab === "overview" || tab === "samples") && filters.eventKind && filters.eventName)
+      return { kind: filters.eventKind, name: filters.eventName, samples: tab === "samples" };
+  });
+  const index = rows.findIndex((row) => row.kind === open?.kind && row.name === open?.name);
+  function move(i: number) {
+    const row = rows[i];
+    if (row) setOpen({ kind: row.kind as BehaviorKind, name: row.name });
+  }
+  function close() {
+    setOpen(undefined);
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("detail")) {
+      url.searchParams.delete("detail");
+      for (const key of [...url.searchParams.keys()])
+        if (key.startsWith("detailAttr.")) url.searchParams.delete(key);
+      window.history.replaceState(window.history.state, "", url);
+    }
+  }
+  if (
+    (!data.catalog.length || filters.q || filters.eventKind || filters.eventName) &&
+    data.totals.events === 0 &&
+    !open
+  ) {
+    const scoped = filters.q || filters.eventKind || filters.eventName || filters.measurement;
+    return (
+      <MonitoringEmpty
+        icon={ListTreeIcon}
+        {...(scoped && onClearFilters
+          ? { onClear: onClearFilters }
+          : {
+              title: tr("当前范围没有事件"),
+              projectId: filters.projectId,
+              setupLabel: tr("接入 SDK"),
+            })}
+      />
+    );
   }
   return (
     <div className="event-explorer" data-fetching={isFetching || undefined}>
@@ -56,7 +98,9 @@ export function EventExplorer({
         onSelectKind={(kind) => onSelectEvent(kind)}
       />
       <EventList
-        catalog={data.catalog}
+        catalog={rows}
+        sort={sort}
+        setSort={setSort}
         // The catalog ignores the selected event and the search, so its shares are of its own
         // sum; the page's totals may describe a narrowed slice.
         total={data.catalog.reduce((sum, entry) => sum + entry.metric.events, 0)}
@@ -65,24 +109,30 @@ export function EventExplorer({
         onOpen={(kind, name) => setOpen({ kind, name })}
       />
       {open ? (
-        // Keyed so a different event starts with its own distribution and samples.
         <EventDetailDrawer
-          key={`${open.kind}:${open.name}`}
+          previous={index > 0 ? () => move(index - 1) : undefined}
+          next={index >= 0 && index < rows.length - 1 ? () => move(index + 1) : undefined}
+          initialSamples={open.samples}
           filters={filters}
           kind={open.kind}
           name={open.name}
-          onClose={() => setOpen(undefined)}
+          onClose={close}
         />
       ) : null}
     </div>
   );
 }
 
-/**
- * What the summary is showing and how old it is. A selected event or type is named here,
- * beside the figures it drives; a stale feed gets a visible notice because the numbers
- * below are then not the latest.
- */
+export function EventFreshness({
+  freshness,
+}: {
+  freshness: BehaviorAnalyticsResponse["freshness"];
+}) {
+  return freshness.latestReceivedAt
+    ? tr("数据更新于 {0}", formatRelative(freshness.ageSeconds))
+    : tr("暂无新鲜度信息");
+}
+
 function EventContextBar({
   filters,
   freshness,
@@ -95,76 +145,37 @@ function EventContextBar({
   onClear: () => void;
 }) {
   const selected = Boolean(filters.eventKind || filters.eventName);
-  const age = freshness.latestReceivedAt
-    ? tr("数据更新于 {0}", formatRelative(freshness.ageSeconds))
-    : tr("暂无新鲜度信息");
   const stale = freshness.stale && !isFetching;
   return (
     <>
-      <div className="event-context">
+      {selected ? (
         <div className="event-context__selection">
-          {selected ? (
-            <>
-              <span>{tr("正在查看")}</span>
-              <strong>
-                {filters.eventName
-                  ? eventLabel(filters.eventKind ?? "custom", filters.eventName)
-                  : kindLabel(filters.eventKind ?? "custom")}
-              </strong>
-              {/* Built-in kinds are named after their only event; saying it twice adds nothing. */}
-              {filters.eventKind &&
-              filters.eventName &&
-              kindLabel(filters.eventKind) !== eventLabel(filters.eventKind, filters.eventName) ? (
-                <Badge variant="outline">{kindLabel(filters.eventKind)}</Badge>
-              ) : null}
-              <Button variant="ghost" size="sm" onClick={onClear}>
-                {tr("清除选择")}
-              </Button>
-            </>
-          ) : (
-            <span>{tr("全部事件")}</span>
-          )}
+          <span>{tr("正在查看")}</span>
+          <strong>
+            {filters.eventName
+              ? eventLabel(filters.eventKind ?? "custom", filters.eventName)
+              : kindLabel(filters.eventKind ?? "custom")}
+          </strong>
+          {/* Built-in kinds are named after their only event; saying it twice adds nothing. */}
+          {filters.eventKind &&
+          filters.eventName &&
+          kindLabel(filters.eventKind) !== eventLabel(filters.eventKind, filters.eventName) ? (
+            <Badge variant="outline">{kindLabel(filters.eventKind)}</Badge>
+          ) : null}
+          <Button variant="ghost" size="sm" onClick={onClear}>
+            {tr("清除选择")}
+          </Button>
         </div>
-        <div className="event-freshness">
-          <span>{isFetching ? tr("正在更新…") : age}</span>
-          <small>{tr("统计为近似去重")}</small>
-        </div>
-      </div>
+      ) : null}
       {stale ? (
         <Alert variant="warning" role="status">
           <TriangleAlertIcon aria-hidden="true" />
           <AlertDescription>
-            {age}
+            <EventFreshness freshness={freshness} />
             {tr("，可能不是最新。")}
           </AlertDescription>
         </Alert>
       ) : null}
     </>
-  );
-}
-
-function NoEvents({ projectId }: { projectId: string }) {
-  return (
-    <section className="behavior-panel" aria-label={tr("没有事件")}>
-      <EmptyState
-        icon={ListTreeIcon}
-        title={tr("当前范围没有事件")}
-        description={tr(
-          "放宽时间范围或清除筛选后重试；如果项目还没有上报，先接入 SDK，或在本地生成一批测试数据。",
-        )}
-        action={
-          <div className="event-empty-actions">
-            <Button asChild variant="outline" size="sm">
-              <a href={`/projects/${encodeURIComponent(projectId)}/onboarding`}>{tr("接入 SDK")}</a>
-            </Button>
-            <Button asChild variant="ghost" size="sm">
-              <a href={`/projects/${encodeURIComponent(projectId)}/dev-data`}>
-                {tr("生成测试数据")}
-              </a>
-            </Button>
-          </div>
-        }
-      />
-    </section>
   );
 }

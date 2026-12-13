@@ -27,6 +27,9 @@ captureEvent("checkout_started", {
   measurements: { cart_value: 249.9 },
 });
 
+// Report a handled business error. Search Issues for error.source:custom.
+client.captureError(new Error("Payment declined"));
+
 await client.close();
 ```
 

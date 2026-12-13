@@ -27,6 +27,7 @@
   --ds-border: color-mix(in oklab, var(--color-base-300) 75%, transparent);
   --ds-border-soft: color-mix(in oklab, var(--color-base-300) 50%, transparent);
   --ds-input: var(--color-base-300);
+  --ds-field-focus: var(--color-primary);
   --ds-ring: var(--color-primary);
   --ds-primary: var(--color-primary);
   --ds-primary-foreground: var(--color-primary-content);
@@ -225,6 +226,45 @@
    on the sidebar). */
 :root[data-theme="amber-light"] {
   --ds-primary-ink: #9a5b00;
+  --ds-field-focus: #b87300;
+}
+
+/* One border for standalone fields, grouped controls and the query composer.
+   Radix transfers focus to its popup while a select is open. */
+:is(.input, .textarea, .select, .search-query__box) {
+  transition: border-color 150ms ease;
+
+  &:hover:where(:not(:disabled, [aria-disabled="true"], :has(:disabled))) {
+    border-color: color-mix(in oklab, var(--color-base-content) 32%, transparent);
+  }
+
+  &:is(:focus-within, :open, [data-state="open"]) {
+    border-color: var(--ds-field-focus);
+    outline: none;
+    box-shadow: none;
+  }
+
+  &:is(
+    .input-error,
+    .textarea-error,
+    .select-error,
+    [aria-invalid="true"],
+    [data-invalid],
+    :has([aria-invalid="true"])
+  ) {
+    border-color: var(--color-error);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+
+  @media (forced-colors: active) {
+    &:is(:focus-within, :open, [data-state="open"]) {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+  }
 }
 
 /* Primary text goes through the ink token, unlayered so it wins over the generated utility. */

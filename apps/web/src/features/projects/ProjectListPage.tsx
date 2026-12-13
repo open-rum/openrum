@@ -148,7 +148,6 @@ export function ProjectListPage() {
           organizations={organizations}
           organization={organization}
           projects={projects}
-          onSwitchOrganization={setOrganizationId}
           onOrganizationDenied={denyOrganization}
         />
       ) : null}

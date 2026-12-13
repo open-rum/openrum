@@ -1,5 +1,15 @@
+import { tr as common } from "@/i18n";
+import { ExpandRange } from "@/components/ui/MonitoringEmpty";
 import { tr } from "@/i18n/dashboard";
-import { useRef, useState, type ReactNode } from "react";
+import { keepPreviousData, useQuery, skipToken } from "@tanstack/react-query";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type ComponentProps,
+  type RefObject,
+} from "react";
 import {
   DndContext,
   DragOverlay,
@@ -25,7 +35,9 @@ import {
   FilterIcon,
   GripVerticalIcon,
   Maximize2Icon,
+  PencilIcon,
   Settings2Icon,
+  InfoIcon,
   SplitIcon,
   Trash2Icon,
 } from "lucide-react";
@@ -38,7 +50,6 @@ import {
   MAX_WIDGETS,
   readWidget,
   sizeLabels,
-  widgetDescription,
   type CatalogFilterKey,
   type StoredWidget,
   type Widget,
@@ -55,13 +66,20 @@ import {
   withoutGroup,
 } from "./groups";
 import { ModuleContent } from "./ModuleContent";
-import { effectiveOverviewFilters, type ModuleQuery } from "./queries";
+import { useDashboardPointBudget } from "./chartDensity";
+import {
+  effectiveOverviewFilters,
+  moduleQueryOptions,
+  type DashboardData,
+  type ModuleQuery,
+} from "./queries";
 import { Dialog } from "@/components/ui/dialog";
 import { ModuleDetailsDialog } from "./ModuleDetailsDialog";
 
 type GridProps = {
   widgets: StoredWidget[];
-  queries: Map<string, ModuleQuery>;
+  userId: string;
+  timePreset?: string;
   filters: OverviewFilters;
   editing: boolean;
   disabled: boolean;
@@ -77,7 +95,8 @@ const recordTitle = (record: StoredWidget) =>
 
 export function DashboardGrid({
   widgets,
-  queries,
+  userId,
+  timePreset,
   filters,
   editing,
   disabled,
@@ -124,6 +143,18 @@ export function DashboardGrid({
     >
       <SortableContext items={blocks.map((block) => block.key)} strategy={rectSortingStrategy}>
         <div className="dashboard-grid" data-editing={editing}>
+          {!editing && (
+            <div
+              role="status"
+              className="dashboard-empty-notice alert alert-info alert-soft col-span-full flex-wrap gap-2 py-2 text-sm"
+            >
+              <InfoIcon className="size-4" aria-hidden="true" />
+              {common("已加载的模块暂无数据")}
+              <div className="ml-auto">
+                <ExpandRange />
+              </div>
+            </div>
+          )}
           {blocks.map((block, index) => {
             const grouped = block.records.length > 1;
             const record =
@@ -143,12 +174,22 @@ export function DashboardGrid({
                 enabled={editing && !disabled}
               >
                 {(handle) => (
-                  <ModuleCard
+                  <GridCard
+                    key={JSON.stringify([
+                      userId,
+                      filters.projectId,
+                      filters.environment,
+                      filters.release,
+                      filters.route,
+                      timePreset ?? [filters.from, filters.to],
+                      record.id,
+                      widget?.type,
+                      widget?.data,
+                    ])}
                     record={record}
-                    query={queries.get(record.id)}
+                    widget={widget}
+                    userId={userId}
                     filters={filters}
-                    showDescription={editing}
-                    headerAction={editing ? handle : undefined}
                     tabs={
                       grouped ? (
                         <div
@@ -176,6 +217,17 @@ export function DashboardGrid({
                     }
                     actions={(openDetails) => (
                       <>
+                        {editing ? handle : null}
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-xs btn-circle"
+                          aria-label={tr("编辑 {0}", recordTitle(record))}
+                          title={grouped ? tr("配置当前标签页") : tr("配置模块")}
+                          disabled={disabled || !widget}
+                          onClick={() => widget && onConfigure(widget)}
+                        >
+                          <PencilIcon className="size-3.5" aria-hidden="true" />
+                        </button>
                         <button
                           type="button"
                           className="btn btn-ghost btn-xs btn-circle"
@@ -201,16 +253,6 @@ export function DashboardGrid({
                             };
                             return (
                               <>
-                                <li className={cn(!widget && "menu-disabled")}>
-                                  <button
-                                    type="button"
-                                    disabled={!widget}
-                                    onClick={run(() => widget && onConfigure(widget))}
-                                  >
-                                    <Settings2Icon className="size-4" aria-hidden="true" />
-                                    {grouped ? tr("配置当前标签页") : tr("配置模块")}
-                                  </button>
-                                </li>
                                 <li
                                   className={cn(
                                     (widgets.length >= MAX_WIDGETS || !widget) && "menu-disabled",
@@ -443,33 +485,104 @@ function SortableModule({
   );
 }
 
+// Each card subscribes to its own result. Identical keys still share the query cache
+// and in-flight request, but a response no longer rerenders the whole grid.
+function GridCard({
+  userId,
+  widget,
+  ...props
+}: Omit<ComponentProps<typeof ModuleCard>, "query" | "elementRef"> & {
+  userId: string;
+  widget?: Widget;
+}) {
+  const elementRef = useRef<HTMLDivElement>(null);
+  // A shared query (e.g. LCP stat and trend) may already have data before this
+  // card has entered the prefetch area. Defer its first render as well.
+  const [visibility, setVisibility] = useState<"waiting" | "near" | "away">(() =>
+    typeof IntersectionObserver === "undefined" ? "near" : "waiting",
+  );
+  const [expanded, setExpanded] = useState(false);
+  useEffect(() => {
+    const element = elementRef.current;
+    if (!element || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const near = entries[entries.length - 1].isIntersecting;
+        setVisibility((current) => (near ? "near" : current === "waiting" ? "waiting" : "away"));
+      },
+      { rootMargin: "96px 0px" },
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  const points = useDashboardPointBudget();
+  const options =
+    widget && (expanded || visibility !== "waiting")
+      ? moduleQueryOptions(widget, props.filters, userId, points)
+      : undefined;
+  const query = useQuery<DashboardData>({
+    queryKey: options?.queryKey ?? [
+      "inactive-widget",
+      userId,
+      props.filters.projectId,
+      props.record.id,
+    ],
+    queryFn: options?.queryFn ?? skipToken,
+    enabled: Boolean(options?.enabled && (visibility === "near" || expanded)),
+    // Only rolling ticks keep this observer. Filter, project and module changes reset it.
+    placeholderData: keepPreviousData,
+    staleTime: 5 * 60_000,
+  });
+  // Keep the previous measurements paired with their actual time range until replaced.
+  const previous = query.isPlaceholderData ? query.data?.result : undefined;
+  const filters = previous
+    ? { ...props.filters, from: new Date(previous.from), to: new Date(previous.to) }
+    : props.filters;
+  return (
+    <ModuleCard
+      {...props}
+      filters={filters}
+      deferred={visibility === "waiting" && !expanded}
+      elementRef={elementRef}
+      query={query}
+      onExpandChange={setExpanded}
+    />
+  );
+}
+
 export function ModuleCard({
   record,
+  elementRef,
+  deferred,
+  onExpandChange,
   query,
   filters,
   actions,
-  headerAction,
   tabs,
-  showDescription = false,
 }: {
   record: StoredWidget;
+  deferred?: boolean;
+  elementRef?: RefObject<HTMLDivElement | null>;
+  onExpandChange?: (open: boolean) => void;
   query?: ModuleQuery;
   filters: OverviewFilters;
   /** Floating hover toolbar at the card's bottom-right (expand, settings). */
-  actions: (openDetails: () => void) => ReactNode;
-  /** Always-visible control in the header, such as the drag handle while editing. */
-  headerAction?: ReactNode;
+  actions?: (openDetails: () => void) => ReactNode;
   /** The tab switch of a tabbed card, shown at the header's top-right. */
   tabs?: ReactNode;
-  showDescription?: boolean;
 }) {
   const widget = readWidget(record);
   const freshness = query?.data?.result.freshness;
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const cardRef = useRef<HTMLDivElement>(null);
+  const previewRef = useRef<HTMLDivElement>(null);
+  const cardRef = elementRef ?? previewRef;
+  function changeDetails(open: boolean) {
+    setDetailsOpen(open);
+    onExpandChange?.(open);
+  }
   const title = typeof record.title === "string" ? record.title : tr("暂不可用的模块");
   return (
-    <Dialog open={detailsOpen} onOpenChange={setDetailsOpen}>
+    <Dialog open={detailsOpen} onOpenChange={changeDetails}>
       <div
         ref={cardRef}
         className={cn(
@@ -477,6 +590,9 @@ export function ModuleCard({
           widget?.type === "stat" ? "card-sm relative isolate" : "card-md",
         )}
         data-module-title={title}
+        data-deferred={deferred || undefined}
+        data-widget-id={record.id}
+        aria-busy={query?.isFetching}
       >
         <div className="card-body min-w-0 gap-4">
           <div className="dashboard-module-header relative z-10">
@@ -509,28 +625,31 @@ export function ModuleCard({
                   />
                 ) : null}
               </h3>
-              {showDescription || !widget ? (
+              {!widget ? (
                 <p className="text-xs text-base-content/70">
-                  {widget ? widgetDescription(widget) : `${record.type} · v${record.version}`}
+                  {`${record.type} · v${record.version}`}
                 </p>
               ) : null}
             </div>
-            {headerAction || tabs ? (
-              <div className="flex min-w-0 shrink-0 items-center gap-2">
-                {tabs}
-                {headerAction}
-              </div>
-            ) : null}
+            {tabs ? <div className="flex min-w-0 shrink-0 items-center gap-2">{tabs}</div> : null}
           </div>
           <div className="dashboard-module-content flex min-w-0 flex-1 flex-col">
             <ModuleContent record={record} query={query} filters={filters} />
           </div>
         </div>
-        <div className="dashboard-module-actions" role="toolbar" aria-label={tr("{0} 操作", title)}>
-          {actions(() => setDetailsOpen(true))}
-        </div>
+        {actions && (
+          <div
+            className="dashboard-module-actions"
+            role="toolbar"
+            aria-label={tr("{0} 操作", title)}
+          >
+            {actions(() => changeDetails(true))}
+          </div>
+        )}
       </div>
-      <ModuleDetailsDialog record={record} query={query} filters={filters} sourceRef={cardRef} />
+      {actions && (
+        <ModuleDetailsDialog record={record} query={query} filters={filters} sourceRef={cardRef} />
+      )}
     </Dialog>
   );
 }

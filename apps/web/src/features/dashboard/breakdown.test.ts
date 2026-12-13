@@ -56,12 +56,12 @@ describe("dashboard breakdown contract", () => {
     }
   });
 
-  it("keeps every returned country in rankings while the table shows the Top 10", () => {
+  it("keeps every returned country in rankings and table details", () => {
     const widget = createWidget("breakdown", { view: "bar" });
     const plot = adaptPlot(widget, data);
     expect(plot.rows).toHaveLength(12);
     expect(plot.rows.at(-1)).toEqual({ label: "ZZ", estimated: 18 });
-    expect(adaptPlot({ ...widget, view: "table" }, data).rows).toHaveLength(10);
+    expect(adaptPlot({ ...widget, view: "table" }, data).rows).toHaveLength(12);
   });
 
   it("uses the selected event metric and preserves empty responses", () => {

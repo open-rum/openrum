@@ -102,11 +102,13 @@ const BROWSERS = [
 ] as const;
 
 const COUNTRIES = [
-  { value: "CN", weight: 0.46, factor: 0.96 },
+  { value: "CN", weight: 0.36, factor: 0.96 },
   { value: "US", weight: 0.22, factor: 0.86 },
   { value: "JP", weight: 0.13, factor: 0.91 },
   { value: "SG", weight: 0.1, factor: 1.04 },
   { value: "DE", weight: 0.09, factor: 1.19 },
+  { value: "GB", weight: 0.06, factor: 1.02 },
+  { value: "CA", weight: 0.04, factor: 0.92 },
 ] as const;
 
 const RELEASES = [
@@ -236,7 +238,17 @@ export function buildBuckets(from: Date, to: Date, intervalSeconds: number): num
   return buckets.length ? buckets : [start];
 }
 
-function releaseSpike(progress: number): number {
+type Period = "current" | "previous";
+
+// Before the storefront changes, loading and interactions were slower, but
+// layouts were steadier. Keep the comparison stable across refreshes.
+const previousBaseline = { lcp: 1.145, inp: 1.08, cls: 0.875, fcp: 1.093, ttfb: 0.949 };
+
+function periodSpike(progress: number, period: Period): number {
+  if (period === "previous") {
+    // Earlier traffic peak, distinct from the current release.
+    return 1 + 0.17 * Math.exp(-(((progress - 0.32) / 0.095) ** 2));
+  }
   // Noticeable bump right after web@2.4.0 rolls out around 66% into the window.
   const distance = progress - 0.68;
   if (distance < -0.04) return 1;
@@ -244,6 +256,7 @@ function releaseSpike(progress: number): number {
 }
 
 function buildRouteRow(
+  period: Period,
   spec: MockRouteSpec,
   spanDays: number,
   scale: { latency: number; volume: number },
@@ -258,14 +271,16 @@ function buildRouteRow(
   );
   const sampleCount = (ratio: number) =>
     Math.max(MINIMUM_SUFFICIENT_SAMPLES + 15, Math.round(pageViews * ratio));
+  const target = (key: PerformanceMetricKey) =>
+    spec.p75[key] * scale.latency * (period === "previous" ? previousBaseline[key] : 1);
   return {
     route: spec.route,
     pageViews,
-    lcp: buildMetric(spec.p75.lcp * scale.latency, sampleCount(0.76), "lcp", next),
-    inp: buildMetric(spec.p75.inp * scale.latency, sampleCount(0.62), "inp", next),
-    cls: buildMetric(spec.p75.cls * scale.latency, sampleCount(0.79), "cls", next),
-    fcp: buildMetric(spec.p75.fcp * scale.latency, sampleCount(0.82), "fcp", next),
-    ttfb: buildMetric(spec.p75.ttfb * scale.latency, sampleCount(0.84), "ttfb", next),
+    lcp: buildMetric(target("lcp"), sampleCount(0.76), "lcp", next),
+    inp: buildMetric(target("inp"), sampleCount(0.62), "inp", next),
+    cls: buildMetric(target("cls"), sampleCount(0.79), "cls", next),
+    fcp: buildMetric(target("fcp"), sampleCount(0.82), "fcp", next),
+    ttfb: buildMetric(target("ttfb"), sampleCount(0.84), "ttfb", next),
   };
 }
 
@@ -303,6 +318,7 @@ function aggregateSummary(routes: RouteRow[]): RouteRow {
 }
 
 function buildOverviewTrend(
+  period: Period,
   summary: RouteRow,
   buckets: number[],
   seed: string,
@@ -313,7 +329,7 @@ function buildOverviewTrend(
     const progress = totalBuckets > 1 ? index / (totalBuckets - 1) : 0.5;
     const traffic = dayTraffic(bucketMs);
     const rhythm = 0.9 + 0.16 * traffic;
-    const spike = releaseSpike(progress);
+    const spike = periodSpike(progress, period);
     const pointMetric = (key: PerformanceMetricKey): MetricValue => {
       const base = summary[key];
       const targetP75 = base?.p75 ?? 0;
@@ -341,47 +357,33 @@ function buildDistribution(
   metricValue: MetricValue,
 ): Detail["distribution"] {
   const spec = HISTOGRAM_SPEC[metricName];
-  const total = Math.max(120, metricValue.samples);
-  const p50 = metricValue.p50 ?? metricValue.p75 ?? spec.width * 2;
-  const p75 = metricValue.p75 ?? p50 * 1.4;
-  // Log-normal density shaped around P50 and P75 so the histogram is clearly right-skewed
-  // and P50 / P75 / P95 sit on distinct bars.
-  const mu = Math.log(Math.max(1e-4, p50));
-  const sigma = Math.max(
-    0.32,
-    Math.min(0.85, Math.log(Math.max(1.15, p75 / Math.max(1e-4, p50))) / 0.6745),
-  );
-  const weights: number[] = [];
-  for (let index = 0; index < spec.buckets; index += 1) {
-    const mid = (index + 0.5) * spec.width;
-    const z = (Math.log(mid) - mu) / sigma;
-    weights.push(Math.exp(-0.5 * z * z) / (mid * sigma));
-  }
-  const overflowMid = spec.overflowAt + spec.width * 1.6;
-  const overflowZ = (Math.log(overflowMid) - mu) / sigma;
-  const overflowWeight = Math.max(
-    0.04 * Math.max(...weights),
-    (Math.exp(-0.5 * overflowZ * overflowZ) / (overflowMid * sigma)) * 1.8,
-  );
-  const allWeights = [...weights, overflowWeight];
-  const weightSum = allWeights.reduce((sum, item) => sum + item, 0);
+  const { samples, p50, p75, p95 } = metricValue;
+  if (!samples || p50 == null || p75 == null || p95 == null) return [];
 
+  // Anchor the cumulative distribution at the same quantiles shown in the cards.
+  // Round cumulative counts so all buckets, including the tail, sum to samples.
+  const cumulative = (edge: number) => {
+    if (edge <= p50) return 0.5 * (edge / p50) ** 2;
+    if (edge <= p75) return 0.5 + (0.25 * (edge - p50)) / (p75 - p50);
+    if (edge <= p95) return 0.75 + (0.2 * (edge - p75)) / (p95 - p75);
+    return 1 - 0.05 * Math.exp(-(edge - p95) / (p95 - p75));
+  };
   const buckets: Detail["distribution"] = [];
   let assigned = 0;
   for (let index = 0; index < spec.buckets; index += 1) {
     const from = roundEdge(index * spec.width, metricName);
     const to = roundEdge((index + 1) * spec.width, metricName);
-    const samples = Math.round((total * allWeights[index]!) / weightSum);
-    assigned += samples;
-    if (samples > 0) buckets.push({ from, to, samples });
+    const count = Math.round(samples * cumulative(to));
+    if (count > assigned) buckets.push({ from, to, samples: count - assigned });
+    assigned = count;
   }
-  const overflowSamples = Math.max(4, total - assigned);
-  buckets.push({
-    from: roundEdge(spec.overflowAt, metricName),
-    to: roundEdge(spec.overflowAt + spec.width, metricName),
-    samples: overflowSamples,
-    overflow: true,
-  });
+  if (assigned < samples)
+    buckets.push({
+      from: spec.overflowAt,
+      to: roundEdge(spec.overflowAt + spec.width, metricName),
+      samples: samples - assigned,
+      overflow: true,
+    });
   return buckets;
 }
 
@@ -390,6 +392,7 @@ function roundEdge(value: number, metric: PerformanceMetricName): number {
 }
 
 function buildDetail(
+  period: Period,
   routeSpec: MockRouteSpec,
   routeRow: RouteRow,
   filters: PerformanceFilters,
@@ -407,7 +410,7 @@ function buildDetail(
     const progress = totalBuckets > 1 ? index / (totalBuckets - 1) : 0.5;
     const traffic = dayTraffic(bucketMs);
     const rhythm = 0.89 + 0.18 * traffic;
-    const spike = releaseSpike(progress);
+    const spike = periodSpike(progress, period);
     const jitter = 0.93 + next() * 0.14;
     const bucketSamples = Math.max(
       14,
@@ -418,6 +421,20 @@ function buildDetail(
       metric: buildMetric(targetP75 * rhythm * spike * jitter, bucketSamples, key, next),
     };
   });
+
+  if (period === "previous") {
+    return {
+      route: routeSpec.route,
+      metric: metricName,
+      trend,
+      distribution: [],
+      browsers: [],
+      deviceTypes: [],
+      countries: [],
+      releases: [],
+      samples: [],
+    };
+  }
 
   const makeBreakdown = <T extends { value: string; weight: number; factor: number }>(
     items: readonly T[],
@@ -494,11 +511,17 @@ function buildDetail(
   };
 }
 
-export function mockPerformance(filters: PerformanceFilters): PerformanceResponse {
+export function mockPerformance(
+  filters: PerformanceFilters,
+  profile = { volume: 1, latency: 1 },
+  period: Period = "current",
+): PerformanceResponse {
   const intervalSeconds = chooseIntervalSeconds(filters.from, filters.to);
   const buckets = buildBuckets(filters.from, filters.to, intervalSeconds);
   const spanDays = Math.max(0.05, (filters.to.getTime() - filters.from.getTime()) / 86_400_000);
   const scale = filterMultiplier(filters);
+  scale.volume *= profile.volume * (period === "previous" ? 0.91 : 1);
+  scale.latency *= profile.latency;
   const seed = [
     filters.projectId,
     filters.environment ?? "",
@@ -506,13 +529,13 @@ export function mockPerformance(filters: PerformanceFilters): PerformanceRespons
     filters.browser ?? "",
     filters.deviceType ?? "",
     filters.country ?? "",
-    "current",
+    period,
   ].join(":");
 
   const metricKey = filters.metric.toLowerCase() as PerformanceMetricKey;
   const percentile = filters.percentile ?? "p75";
 
-  const routes = ROUTES.map((spec) => buildRouteRow(spec, spanDays, scale, seed)).sort(
+  const routes = ROUTES.map((spec) => buildRouteRow(period, spec, spanDays, scale, seed)).sort(
     (left, right) => (right[metricKey]?.[percentile] ?? -1) - (left[metricKey]?.[percentile] ?? -1),
   );
 
@@ -525,15 +548,27 @@ export function mockPerformance(filters: PerformanceFilters): PerformanceRespons
     : null;
   const selectedRow = selectedSpec
     ? (routes.find((row) => row.route === selectedSpec.route) ??
-      buildRouteRow(selectedSpec, spanDays, scale, seed))
+      buildRouteRow(period, selectedSpec, spanDays, scale, seed))
     : null;
 
   const summary = selectedRow ?? aggregateSummary(routes);
-  const trend = buildOverviewTrend(summary, buckets, `${seed}:${summary.route}`);
+  const trend = buildOverviewTrend(period, summary, buckets, `${seed}:${summary.route}`);
   const detail =
     selectedSpec && selectedRow
-      ? buildDetail(selectedSpec, selectedRow, filters, buckets, seed)
+      ? buildDetail(period, selectedSpec, selectedRow, filters, buckets, seed)
       : undefined;
+
+  if (period === "previous") {
+    return {
+      from: filters.from.toISOString(),
+      to: filters.to.toISOString(),
+      intervalSeconds,
+      summary,
+      trend: detail ? [] : trend,
+      detail,
+      routes: [],
+    };
+  }
 
   const totalSamples = summary.lcp.samples;
   const toFacet = <T extends { value: string; weight: number }>(items: readonly T[]) =>

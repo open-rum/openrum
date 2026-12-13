@@ -108,7 +108,7 @@ export const library: LibraryEntry[] = [
   {
     id: "top-pages",
     name: tr("Top 页面"),
-    description: tr("PV 最多的页面，带变化与迷你趋势"),
+    description: tr("PV 最多的页面，展示涨跌幅"),
     domain: "traffic",
     recommended: true,
     preview: "ranked",
@@ -246,7 +246,7 @@ export const library: LibraryEntry[] = [
   {
     id: "failing-apis",
     name: tr("失败率最高的 API"),
-    description: tr("失败率排行，带变化与迷你趋势"),
+    description: tr("失败率排行，展示涨跌幅"),
     domain: "api",
     preview: "ranked",
     requires: ["api.failureRate"],
@@ -315,7 +315,7 @@ export const library: LibraryEntry[] = [
   {
     id: "browser-errors",
     name: tr("各浏览器错误率"),
-    description: tr("错误率最高的浏览器，带变化与迷你趋势"),
+    description: tr("错误率最高的浏览器，展示涨跌幅"),
     domain: "errors",
     preview: "ranked",
     requires: ["traffic.errorRate"],
@@ -437,7 +437,7 @@ export const library: LibraryEntry[] = [
   {
     id: "top-custom-events",
     name: tr("Top 自定义事件"),
-    description: tr("触发次数最多的自定义事件，带变化与迷你趋势"),
+    description: tr("触发次数最多的自定义事件，展示涨跌幅"),
     domain: "behavior",
     preview: "ranked",
     requires: ["behavior.events"],
@@ -518,7 +518,7 @@ export const library: LibraryEntry[] = [
   {
     id: "blank-breakdown",
     name: tr("维度分布"),
-    description: tr("一个指标按维度排行，可切换为表格、圆环或地图"),
+    description: tr("按维度展示指标，可选堆叠条、圆环图、排行榜或表格"),
     domain: "custom",
     preview: "bars",
     requires: ["traffic.pageViews"],
@@ -532,7 +532,7 @@ export const library: LibraryEntry[] = [
   {
     id: "blank-ranked",
     name: tr("排行表"),
-    description: tr("一个指标按分组排行，带变化与迷你趋势"),
+    description: tr("一个指标按分组排行，展示涨跌幅"),
     domain: "custom",
     preview: "ranked",
     requires: ["traffic.pageViews"],

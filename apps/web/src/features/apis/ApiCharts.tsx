@@ -33,7 +33,7 @@ export function ApiCharts({
     <div className="api-charts">
       <ChartCard
         id="api-requests-title"
-        title={tr("请求数")}
+        title={tr("请求量与失败率")}
         info={
           <>
             <p>
@@ -42,12 +42,12 @@ export function ApiCharts({
             </p>
             <p>
               {tr("次数按采样事件计数。")}
-              {requests.edgeNote ? `${requests.edgeNote}${tr("。")}` : ""}
+              {requests.edgeNote ? tr("浅色柱和虚线表示未满周期的数据。") : ""}
             </p>
           </>
         }
       >
-        <PlotChart data={requests} view="line" title={tr("请求数")} compact />
+        <PlotChart data={requests} view="line" title={tr("请求量与失败率")} compact />
       </ChartCard>
       <ChartCard
         id="api-latency-title"

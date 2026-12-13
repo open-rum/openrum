@@ -43,7 +43,18 @@ describe("built-in default dashboard", () => {
     expect(stats.length % 4).toBe(0);
   });
 
-  it("shows every kind of module the dashboard can draw", () => {
+  it("round-trips every browser distribution view without changing the data query", () => {
+    const browsers = defaultDashboard().widgets.find((w) => w.id === "default-browsers")!;
+    expect(browsers.view).toBe("composition");
+    for (const view of ["composition", "donut", "bar", "table"]) {
+      const saved = widgetSchema.parse(JSON.parse(JSON.stringify({ ...browsers, view })));
+      expect(saved.view).toBe(view);
+      expect(saved.data).toEqual(browsers.data);
+      expect(validateCatalogWidget(saved, catalog)).toBeNull();
+    }
+  });
+
+  it("covers the default overview module types", () => {
     const widgets = defaultDashboard().widgets;
     const kinds = new Set(widgets.map((widget) => `${widget.type}:${widget.view}`));
     for (const kind of [
@@ -51,11 +62,9 @@ describe("built-in default dashboard", () => {
       "timeseries:line",
       "timeseries:area",
       "timeseries:bar",
-      "timeseries:stacked-area",
       "timeseries:stacked-bar",
       "breakdown:bar",
-      "breakdown:table",
-      "breakdown:donut",
+      "breakdown:composition",
       "ranked-table:table",
       "metric-table:table",
       "top-issues:table",

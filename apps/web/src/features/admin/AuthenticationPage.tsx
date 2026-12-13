@@ -1,3 +1,5 @@
+import { Textarea } from "@/components/ui/textarea";
+import { NativeSelect } from "@/components/ui/native-select";
 import { providerLabel } from "@/lib/auth/providerLabel";
 import { tr } from "@/i18n/admin";
 import { useState, type Dispatch, type SetStateAction } from "react";
@@ -556,8 +558,8 @@ function OAuthFields({
       {isFeishu ? (
         <label className="grid gap-2 text-sm font-medium">
           {tr("应用区域")}
-          <select
-            className="select w-full"
+          <NativeSelect
+            className="w-full"
             value={draft.settings.region}
             disabled={directoryDisabled}
             required
@@ -577,7 +579,7 @@ function OAuthFields({
           >
             <option value="feishu">{tr("飞书（中国版）")}</option>
             <option value="lark">{tr("Lark（国际版）")}</option>
-          </select>
+          </NativeSelect>
         </label>
       ) : null}
       {draft.kind === "wecom" ? (
@@ -704,8 +706,9 @@ function LDAPFields({
       ))}
       <label className="grid gap-2 text-sm font-medium">
         {tr("自定义 CA 证书（PEM，可选）")}
-        <textarea
-          className="textarea min-h-24 w-full font-mono text-xs"
+        <Textarea
+          autoGrow={false}
+          className="min-h-24 font-mono text-xs"
           value={draft.settings.caCertificate ?? ""}
           disabled={disabled}
           onChange={(event) => update("caCertificate", event.target.value)}

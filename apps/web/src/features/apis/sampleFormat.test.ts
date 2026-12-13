@@ -67,6 +67,7 @@ describe("labels", () => {
   });
 
   it("formats a time with seconds and dashes", () => {
+    expect(formatStamp("2026-10-12T11:07:34.000Z", true)).toMatch(/^10-12 \d{2}:07:34$/);
     expect(formatStamp("2026-10-12T11:07:34.000Z")).toMatch(/^2026-10-12 \d{2}:07:34$/);
   });
 });

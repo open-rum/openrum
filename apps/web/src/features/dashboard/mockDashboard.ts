@@ -747,18 +747,32 @@ function groupsFor(params: MetricsQueryParams): DimensionGroup[] {
   return list.slice(0, limit);
 }
 
+type MockTimeline = ReturnType<typeof buildBuckets> & {
+  volume: number;
+  phase?: number;
+  errors?: number;
+  latency?: number;
+};
+
 export function buildCatalogMock(
   params: MetricsQueryParams,
   directionOverride?: "up" | "down" | "neutral",
-  timeline?: ReturnType<typeof buildBuckets> & { volume: number },
+  timeline?: MockTimeline,
 ): MetricsResult {
   const { buckets, intervalSeconds, count } =
     timeline ?? buildBuckets(params.from, params.to, params.maxPoints ?? DASHBOARD_MAX_POINTS);
   const specs = params.metrics.map((id) => {
     const spec = specFor(id, params);
-    if (!timeline || !(spec.meta.unit === "count" || spec.meta.additiveOverTime)) return spec;
-    const { volume } = timeline;
-    return { ...spec, base: spec.base * volume, samplesPerBucket: spec.samplesPerBucket * volume };
+    if (!timeline) return spec;
+    const { volume, phase = 0, latency = 1, errors = 1 } = timeline;
+    const traffic = spec.meta.unit === "count" || spec.meta.additiveOverTime ? volume : 1;
+    const factor = spec.meta.unit === "ms" ? latency : /error|failure/i.test(id) ? errors : 1;
+    return {
+      ...spec,
+      phase: spec.phase + phase,
+      base: spec.base * traffic * factor,
+      samplesPerBucket: spec.samplesPerBucket * traffic,
+    };
   });
   const metas = specs.map((spec, index) =>
     index === 0 && directionOverride ? { ...spec.meta, direction: directionOverride } : spec.meta,
@@ -943,17 +957,18 @@ export function buildCatalogMock(
 export function buildOverviewMock(
   filters: OverviewFilters,
   maxPoints: number,
-  timeline?: ReturnType<typeof buildBuckets> & { volume: number },
+  timeline?: MockTimeline,
 ): OverviewResponse {
   const { buckets, intervalSeconds, count } =
     timeline ?? buildBuckets(filters.from, filters.to, maxPoints);
+  const { phase = 0, errors = 1, latency = 1 } = timeline ?? {};
   const rangeMs = filters.to.getTime() - filters.from.getTime();
   const series = buckets.map((bucket, index) => {
-    const wave = curveAt(index, count, 0.1, 0.1);
+    const wave = curveAt(index, count, 0.1 + phase * 5, 0.1 + phase * 0.35);
     const volume = timeline?.volume ?? 1;
     const pv = Math.round(7_850 * wave * volume);
     const uv = Math.round(3_420 * wave * volume);
-    const errRate = Number((0.0086 * (0.82 + wave * 0.26)).toFixed(5));
+    const errRate = Number((0.0086 * errors * (0.82 + wave * 0.26)).toFixed(5));
     const apiRate = Number((0.0054 * (0.85 + wave * 0.22)).toFixed(5));
     return {
       bucket,
@@ -963,7 +978,7 @@ export function buildOverviewMock(
         value: errRate,
         numerator: Math.round(pv * errRate),
         denominator: pv,
-        numeratorSamples: Math.max(1, Math.round(pv * errRate * 0.1)),
+        numeratorSamples: Math.round(pv * errRate * 0.1),
         denominatorSamples: Math.round(pv * 0.1),
       },
       apiFailureRate: {
@@ -973,8 +988,16 @@ export function buildOverviewMock(
         numeratorSamples: Math.max(1, Math.round(pv * 0.16 * apiRate)),
         denominatorSamples: Math.round(pv * 0.16),
       },
-      lcp: { p75: Math.round(1_840 * (0.9 + wave * 0.16)), samples: 420, sufficient: true },
-      inp: { p75: Math.round(128 * (0.88 + wave * 0.18)), samples: 310, sufficient: true },
+      lcp: {
+        p75: Math.round(1_840 * latency * (0.9 + wave * 0.16)),
+        samples: 420,
+        sufficient: true,
+      },
+      inp: {
+        p75: Math.round(128 * latency * (0.88 + wave * 0.18)),
+        samples: 310,
+        sufficient: true,
+      },
       cls: {
         p75: Number((0.042 * (0.88 + wave * 0.2)).toFixed(3)),
         samples: 390,
@@ -985,14 +1008,15 @@ export function buildOverviewMock(
 
   const totalPv = series.reduce((sum, item) => sum + item.pageViews.value, 0);
   const totalUv = Math.round(totalPv * 0.34);
+  const errorCount = series.reduce((sum, p) => sum + p.errorRate.numerator, 0);
   const kpis = {
     pageViews: { value: totalPv, samples: Math.round(totalPv * 0.1) },
     uniqueUsers: { value: totalUv, samples: Math.round(totalUv * 0.18), approximate: true },
     errorRate: {
-      value: 0.0086,
-      numerator: Math.round(totalPv * 0.0086),
+      value: totalPv ? errorCount / totalPv : 0,
+      numerator: errorCount,
       denominator: totalPv,
-      numeratorSamples: Math.round(totalPv * 0.00086),
+      numeratorSamples: series.reduce((sum, p) => sum + p.errorRate.numeratorSamples, 0),
       denominatorSamples: Math.round(totalPv * 0.1),
     },
     apiFailureRate: {
@@ -1002,8 +1026,8 @@ export function buildOverviewMock(
       numeratorSamples: Math.round(totalPv * 0.00086),
       denominatorSamples: Math.round(totalPv * 0.16),
     },
-    lcp: { p75: 1_840, samples: 10_080, sufficient: true },
-    inp: { p75: 128, samples: 7_440, sufficient: true },
+    lcp: { p75: Math.round(1840 * latency), samples: 10_080, sufficient: true },
+    inp: { p75: Math.round(128 * latency), samples: 7_440, sufficient: true },
     cls: { p75: 0.042, samples: 9_360, sufficient: true },
   };
   const previous = {

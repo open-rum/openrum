@@ -10,7 +10,15 @@ import {
 } from "@/lib/api/resources";
 import { resourceTitle } from "@/features/sessions/resourceEvent";
 import { usageEventTypeLabel } from "@/features/usage/organizationUsage";
-import { cacheLevel, countryBars, durationLevel, failureLevel } from "./resourceLevels";
+import { resourceDetailPlot, resourceLoadsPlot, resourceLatencyPlot } from "./plotData";
+import {
+  formatFailurePercent,
+  transferLevel,
+  cacheLevel,
+  countryBars,
+  durationLevel,
+  failureLevel,
+} from "./resourceLevels";
 import { sampleFigures } from "./sampleFigures";
 
 const stats = {
@@ -152,5 +160,52 @@ describe("resource presentation", () => {
       }),
     ).toBe("JS · app.:hash.js");
     expect(usageEventTypeLabel("resource")).toBe("静态资源");
+  });
+});
+
+describe("resource overview charts", () => {
+  it("keeps partial load bars, dashed rates and empty intervals distinct", () => {
+    const range = {
+      from: "2026-12-10T00:05:00Z",
+      to: "2026-12-10T00:55:00Z",
+      intervalSeconds: 900,
+    };
+    const trend = ["00", "15", "45"].map((min) => ({
+      ...stats,
+      bucket: `2026-12-10T00:${min}:00Z`,
+    }));
+    const loads = resourceLoadsPlot(trend, range);
+    expect(loads.series[0].renderAs).toBe("bar");
+    expect(loads.rows[0]).toMatchObject({
+      loads: 100,
+      partialBucket: 1,
+      failureRate: null,
+      failureRate__partial: 2,
+    });
+    expect(loads.rows[1].loads).toBe(100);
+    expect(loads.rows[2]).toMatchObject({ loads: null, failureRate: null });
+    expect(loads.rows[3]).toMatchObject({ loads: 100, partialBucket: 1 });
+    const detail = resourceDetailPlot(trend, range);
+    expect(detail.series[0]).toMatchObject({ key: "failures", renderAs: "bar" });
+    expect(detail.series[1]).toMatchObject({ key: "p95", axis: "right" });
+    expect(detail.rows[0]).toMatchObject({ failures: stats.failures, p95__partial: 120 });
+    const latency = resourceLatencyPlot(trend, range);
+    expect(latency.series[0]).toMatchObject({ key: "p95", renderAs: "area" });
+    expect(latency.rows[0]).toMatchObject({ p95__partial: 120, p75__partial: 60 });
+  });
+  it("distinguishes rare failures from zero and missing data", () => {
+    expect([null, 0, 0.002, 0.01, 1.5].map(formatFailurePercent)).toEqual([
+      "—",
+      "0.00%",
+      "<0.01%",
+      "0.01%",
+      "1.50%",
+    ]);
+    expect([null, 0, 500 * 1024, 1024 * 1024].map(transferLevel)).toEqual([
+      "unknown",
+      "normal",
+      "warning",
+      "danger",
+    ]);
   });
 });

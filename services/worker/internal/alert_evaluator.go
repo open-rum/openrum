@@ -164,6 +164,24 @@ func (store *PostgresAlertStore) ListEnabled(ctx context.Context) ([]metadata.Al
 	return rules, rows.Err()
 }
 
+func (store *PostgresAlertStore) ListIgnoredFingerprints(ctx context.Context, projectID uuid.UUID) (map[string]struct{}, error) {
+	rows, err := store.database.QueryContext(ctx, `SELECT fingerprint FROM issue_states WHERE project_id=$1 AND status=$2`,
+		projectID, metadata.IssueStatusIgnored)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	ignored := make(map[string]struct{})
+	for rows.Next() {
+		var fingerprint string
+		if err := rows.Scan(&fingerprint); err != nil {
+			return nil, err
+		}
+		ignored[fingerprint] = struct{}{}
+	}
+	return ignored, rows.Err()
+}
+
 func (store *PostgresAlertStore) Record(ctx context.Context, rule metadata.AlertRule, evaluation AlertEvaluation) (bool, error) {
 	transaction, err := store.database.BeginTx(ctx, nil)
 	if err != nil {
@@ -173,16 +191,23 @@ func (store *PostgresAlertStore) Record(ctx context.Context, rule metadata.Alert
 	if _, err := transaction.ExecContext(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1::text,0))", rule.ID); err != nil {
 		return false, err
 	}
-	// A window is recorded once. It is offered for delivery again only while it is a
-	// breach that no channel has accepted yet, up to maxDeliveryAttempts per channel.
+	// Each window has one record. A failed Issue metric can use a successful
+	// reading on a later tick of the same window.
 	var existingID uuid.UUID
 	var existingStatus string
 	var notified sql.NullTime
 	err = transaction.QueryRowContext(ctx, `SELECT id, status, notified_at FROM alert_evaluations
 		WHERE rule_id=$1 AND window_started_at=$2 AND window_ended_at=$3`, rule.ID, evaluation.Window.StartedAt,
 		evaluation.Window.EndedAt).Scan(&existingID, &existingStatus, &notified)
-	if err == nil {
+	issueMetric := isIssueErrorMetric(rule.Metric)
+	recovered := issueMetric && existingStatus == "failed" && evaluation.Status != "failed"
+	if err == nil && !recovered {
 		if existingStatus != "breached" || notified.Valid {
+			return false, nil
+		}
+		// An Issue can be ignored between attempts. Retry only if the current
+		// Issue State still leaves a breach.
+		if issueMetric && evaluation.Status != "breached" {
 			return false, nil
 		}
 		var attempts int
@@ -193,7 +218,7 @@ func (store *PostgresAlertStore) Record(ctx context.Context, rule metadata.Alert
 		}
 		return attempts < maxDeliveryAttempts, nil
 	}
-	if !errors.Is(err, sql.ErrNoRows) {
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return false, err
 	}
 	status := evaluation.Status
@@ -207,7 +232,9 @@ func (store *PostgresAlertStore) Record(ctx context.Context, rule metadata.Alert
 		}
 	}
 	if _, err := transaction.ExecContext(ctx, `INSERT INTO alert_evaluations
-		(rule_id,window_started_at,window_ended_at,value,status,error_code) VALUES ($1,$2,$3,$4,$5,$6)`,
+		(rule_id,window_started_at,window_ended_at,value,status,error_code) VALUES ($1,$2,$3,$4,$5,$6)
+		ON CONFLICT (rule_id,window_started_at,window_ended_at) DO UPDATE
+		SET value=EXCLUDED.value,status=EXCLUDED.status,error_code=EXCLUDED.error_code`,
 		rule.ID, evaluation.Window.StartedAt, evaluation.Window.EndedAt, evaluation.Value, status, evaluation.ErrorCode); err != nil {
 		return false, err
 	}
@@ -234,10 +261,21 @@ func (store *PostgresAlertStore) MarkNotified(ctx context.Context, ruleID uuid.U
 	return nil
 }
 
-type ClickHouseAlertMetrics struct{ database *sql.DB }
+type ignoredAlertIssues interface {
+	ListIgnoredFingerprints(context.Context, uuid.UUID) (map[string]struct{}, error)
+}
 
-func NewClickHouseAlertMetrics(database *sql.DB) *ClickHouseAlertMetrics {
-	return &ClickHouseAlertMetrics{database: database}
+type ClickHouseAlertMetrics struct {
+	database    *sql.DB
+	issueStates ignoredAlertIssues
+}
+
+func NewClickHouseAlertMetrics(database *sql.DB, issueStates ignoredAlertIssues) *ClickHouseAlertMetrics {
+	return &ClickHouseAlertMetrics{database: database, issueStates: issueStates}
+}
+
+func isIssueErrorMetric(metric metadata.AlertMetric) bool {
+	return metric == metadata.AlertErrorCount || metric == metadata.AlertErrorRate
 }
 
 func (metrics *ClickHouseAlertMetrics) Read(ctx context.Context, rule metadata.AlertRule, window AlertWindow) (float64, error) {
@@ -255,6 +293,18 @@ func (metrics *ClickHouseAlertMetrics) Read(ctx context.Context, rule metadata.A
 			arguments = append(arguments, filter.value)
 		}
 	}
+	if isIssueErrorMetric(rule.Metric) {
+		if metrics.issueStates == nil {
+			return 0, errors.New("Issue State source is required for error alerts")
+		}
+		ignored, err := metrics.issueStates.ListIgnoredFingerprints(ctx, rule.ProjectID)
+		if err != nil {
+			return 0, fmt.Errorf("read ignored Issues for Project %s: %w", rule.ProjectID, err)
+		}
+		if len(ignored) != 0 {
+			return metrics.readFilteredErrors(ctx, rule.Metric, where, arguments, ignored)
+		}
+	}
 	var value sql.NullFloat64
 	var samples sql.NullFloat64
 	err = metrics.database.QueryRowContext(ctx, "SELECT "+query.value+","+query.samples+" FROM "+query.table+" WHERE "+where, arguments...).
@@ -264,6 +314,38 @@ func (metrics *ClickHouseAlertMetrics) Read(ctx context.Context, rule metadata.A
 	}
 	// Merge of a Nullable input state can return NULL when it saw no events.
 	return query.result(value, samples.Float64)
+}
+
+func (metrics *ClickHouseAlertMetrics) readFilteredErrors(ctx context.Context, metric metadata.AlertMetric, where string, arguments []any, ignored map[string]struct{}) (float64, error) {
+	var total, pageViews float64
+	var byFingerprint map[string]float64
+	err := metrics.database.QueryRowContext(ctx, `SELECT sumMerge(error_estimated),sumMerge(page_view_estimated),sumMap(errors_by_fingerprint)
+		FROM project_metrics_1m WHERE `+where, arguments...).Scan(&total, &pageViews, &byFingerprint)
+	if err != nil {
+		return 0, err
+	}
+	var covered, eligible float64
+	for fingerprint, weight := range byFingerprint {
+		covered += weight
+		if _, excluded := ignored[fingerprint]; !excluded {
+			eligible += weight
+		}
+	}
+	// Older rollup parts contain an overall estimate but no per-fingerprint
+	// weights. Ignore rounding differences between the two aggregation orders.
+	if math.Abs(covered-total) > 1e-12*math.Max(total, 1) {
+		return 0, errors.New("error fingerprints do not cover the alert window yet")
+	}
+	if metric == metadata.AlertErrorRate {
+		if pageViews < 1 {
+			return 0, ErrInsufficientAlertSamples
+		}
+		return eligible / pageViews * 100, nil
+	}
+	if pageViews+eligible < 1 {
+		return 0, ErrInsufficientAlertSamples
+	}
+	return eligible, nil
 }
 
 type alertRollupQuery struct {

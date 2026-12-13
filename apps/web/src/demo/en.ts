@@ -6,11 +6,10 @@ export default {
   切换模拟数据并重新加载控制台: "Toggle mock data and reload the Console",
   "无法保存模拟数据设置，请允许浏览器使用本地存储":
     "Could not save the mock data setting. Allow local storage in your browser.",
-  演示: "Demo",
-  "新建项目、告警和入站过滤的修改仅在刷新前有效":
-    "New projects and changes to alerts and inbound filters last until you reload this page.",
+  演示环境: "Demo mode",
+  "刷新后会重置你的修改。": "Your changes reset when you reload.",
   自托管指南: "Self-hosting guide",
-  "隐藏说明（方便截图）": "Hide banner for screenshots",
+  隐藏说明: "Hide banner",
   "示例地址不可用，请勿在演示中输入真实令牌。":
     "This example endpoint is inactive. Do not enter a real token in the demo.",
   "在线体验不会保存此操作。请在自托管实例中使用此功能。":

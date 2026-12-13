@@ -53,7 +53,7 @@ function assertWidgetValid(widget: Widget) {
     } else if (widget.type === "ranked-table") {
       const ranked = adaptRankedTable(data.result, filters);
       expect(ranked.rows.length).toBeGreaterThan(0);
-      expect(ranked.rows[0].sparkline.length).toBeGreaterThan(0);
+      expect(ranked.rows[0].sparkline).toEqual([]);
     } else if (widget.type === "metric-table") {
       const matrix = adaptMetricTable(data.result);
       expect(matrix.rows.length).toBeGreaterThan(0);

@@ -3,9 +3,20 @@ import { formatLocale } from "@/i18n";
 import { countryLabel, deviceLabel } from "@/features/filters/dimensionLabels";
 import type { EventDetail } from "@/lib/api/issues";
 
+export function sampleTags(event: EventDetail) {
+  return Object.entries(event.tags ?? {}).filter(
+    ([key, value]) =>
+      key.startsWith("tag.") &&
+      key.length > 4 &&
+      value.trim() &&
+      !(import.meta.env.DEV && key === "tag.devdata.journey"),
+  );
+}
+
 /** Every safe field captured on the event, formatted for human reading. */
 export function eventFacts(event: EventDetail): [string, string][] {
   return compact([
+    ...sampleTags(event),
     [tr("页面 URL"), event.pageUrl],
     [tr("路由"), event.route],
     [tr("环境"), event.environment],
