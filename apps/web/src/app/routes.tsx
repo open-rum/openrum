@@ -1,4 +1,4 @@
-import { appBase } from "@/lib/appBase";
+import { appBase, localPlayground } from "@/lib/appBase";
 import { tr } from "@/i18n";
 import { devMockMode } from "@/demo/mode";
 import { PlayCircle, WarningCircle } from "@phosphor-icons/react";
@@ -444,6 +444,17 @@ const protectedRoute = createRoute({
 const indexRoute = createRoute({
   getParentRoute: () => protectedRoute,
   path: "/",
+  // Resolve the standalone demo before mounting the entry skeleton. A second
+  // navigation from its effect can race the initial lazy route transition.
+  beforeLoad: async () => {
+    if (import.meta.env.VITE_DEMO_MODE !== "true" && !localPlayground) return;
+    const { playgroundProjectId } = await import("@/demo/api");
+    throw redirect({
+      to: "/projects/$projectId/overview",
+      params: { projectId: playgroundProjectId() },
+      replace: true,
+    });
+  },
   component: ProjectEntryPage,
 });
 
