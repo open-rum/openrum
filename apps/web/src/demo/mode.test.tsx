@@ -171,3 +171,16 @@ it("resumes the same module in each source's own project, including through logi
     "/projects/live/overview",
   );
 });
+
+it("resolves a valid Playground dashboard before entry, honoring recent projects", async () => {
+  const { playgroundProjectId } = await import("./api");
+  const { project, user, uuid } = await import("./storefront");
+  const { rememberProject } = await import("@/lib/projects/currentProject");
+  const { rememberOrganization } = await import("@/lib/projects/currentOrganization");
+  expect(playgroundProjectId()).toBe(project.id);
+  rememberProject({ id: uuid(8), organizationId: uuid(3) });
+  expect(playgroundProjectId()).toBe(uuid(8));
+  rememberOrganization(user.userId, project.organizationId);
+  rememberProject({ id: "stale-project", organizationId: project.organizationId });
+  expect(playgroundProjectId()).toBe(project.id);
+});

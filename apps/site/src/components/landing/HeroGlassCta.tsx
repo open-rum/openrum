@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ComponentType } from "react";
+import { flushSync } from "react-dom";
 import type { GlassButtonProps } from "../liquid-glass/glass-button";
 
 type HeroGlassCtaProps = {
@@ -82,23 +83,45 @@ export default function HeroGlassCta({
   const [Glass, setGlass] = useState<ComponentType<GlassButtonProps> | null>(null);
 
   useEffect(() => {
-    let cancelled = false;
+    const link = ref.current;
+    if (!link) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let frame = 0;
     let loading = false;
     const load = () => {
       if (loading) return;
       loading = true;
       import("../liquid-glass/glass-button").then(({ GlassButton }) => {
-        if (!cancelled) setGlass(() => GlassButton);
+        // GlassButton replaces the anchor. WebKit drops the native click if
+        // the press and release land on different nodes. Keep keyboard focus too.
+        const retry = () => {
+          cancelAnimationFrame(frame);
+          frame = requestAnimationFrame(upgrade);
+        };
+        const upgrade = () => {
+          if (signal.aborted) return;
+          if (link.matches(":focus")) {
+            link.addEventListener("blur", retry, { once: true, signal });
+            return;
+          }
+          if (link.matches(":active")) {
+            window.addEventListener("pointerup", retry, { once: true, capture: true, signal });
+            window.addEventListener("pointercancel", retry, { once: true, capture: true, signal });
+            return;
+          }
+          // Commit in the same task as the interaction check.
+          controller.abort();
+          flushSync(() => setGlass(() => GlassButton));
+        };
+        upgrade();
       });
     };
-    const link = ref.current;
-    if (!link) return;
-    link.addEventListener("pointerenter", load, { once: true });
-    link.addEventListener("focus", load, { once: true });
+    link.addEventListener("pointerenter", load, { once: true, signal });
+    link.addEventListener("focus", load, { once: true, signal });
     const stop = () => {
-      cancelled = true;
-      link.removeEventListener("pointerenter", load);
-      link.removeEventListener("focus", load);
+      controller.abort();
+      cancelAnimationFrame(frame);
     };
     if (when === "visible") {
       const near = new IntersectionObserver(

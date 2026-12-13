@@ -1,3 +1,5 @@
+import { readOrganizationPreference } from "@/lib/projects/currentOrganization";
+import { readRecentProjectId, selectProject } from "@/lib/projects/currentProject";
 import { activeTags } from "@/features/issues/tagLabels";
 import { tr } from "@/i18n";
 import "./links";
@@ -20,6 +22,7 @@ import { resources } from "./resources";
 import { settings, saveDemoFilters, createDemoProject, listDemoProjects } from "./settings";
 import {
   organizations,
+  user,
   examples,
   profile,
   project,
@@ -30,6 +33,15 @@ import {
   routes,
   matches,
 } from "./storefront";
+
+export function playgroundProjectId() {
+  const preferred = readOrganizationPreference(user.userId);
+  const org =
+    organizations.find(({ id }) => id === preferred) ??
+    organizations.find(({ id }) => readRecentProjectId(id)) ??
+    organizations[0];
+  return selectProject(listDemoProjects(org.id), org.id)?.id ?? project.id;
+}
 
 export function demoIssueParams(id: string) {
   const { issues } = mockIssues(parseIssueFilters(project.id, new URLSearchParams()), members);
