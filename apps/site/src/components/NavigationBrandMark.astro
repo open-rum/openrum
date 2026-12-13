@@ -1,0 +1,66 @@
+---
+import BrandMark from "./BrandMark.astro";
+import "@openrum/design-tokens/brand-motion.css";
+---
+
+<BrandMark navigation />
+
+<script>
+  import { mountBrandMotion, sameBrandPage } from "@openrum/design-tokens/brand-motion";
+
+  const mark = document.querySelector<SVGSVGElement>("[data-nav-mark]");
+  if (mark) {
+    const motion = mountBrandMotion(mark);
+    const departedKey = "openrum:previous-brand-page";
+    const shownKey = "openrum:shown-brand-page";
+
+    // Hand off only on an actual document departure. Query/fragment changes and
+    // opening a link in a new tab leave the active document alone.
+    window.addEventListener("pagehide", () => {
+      try {
+        sessionStorage.setItem(departedKey, location.pathname);
+      } catch {
+        // The Logo can still idle and wake when storage is unavailable.
+      }
+    });
+
+    function enterPage(kind: PerformanceNavigationTiming["type"]) {
+      const activation = window.navigation?.activation;
+      const traversedFrom =
+        kind === "back_forward" && activation?.navigationType === "traverse"
+          ? activation.from?.url
+          : undefined;
+      let previous: string | null = null;
+
+      try {
+        // The departing page may be frozen before its pagehide write is visible
+        // to the restored page. Older browsers can use the last displayed page.
+        previous = sessionStorage.getItem(kind === "back_forward" ? shownKey : departedKey);
+        sessionStorage.setItem(shownKey, location.pathname);
+        sessionStorage.removeItem(departedKey);
+      } catch {
+        // Native history traversals still work when session storage is blocked.
+      }
+      if (traversedFrom) {
+        const from = new URL(traversedFrom);
+        previous = from.origin === location.origin ? from.pathname : null;
+      }
+
+      if (!previous || kind === "reload" || sameBrandPage(previous, location.pathname)) return;
+      if (kind === "navigate") {
+        if (!document.referrer) return;
+        const referrer = new URL(document.referrer);
+        if (referrer.origin !== location.origin || !sameBrandPage(previous, referrer.pathname))
+          return;
+      }
+      motion.navigate();
+    }
+
+    const entry = performance.getEntriesByType("navigation")[0] as
+      PerformanceNavigationTiming | undefined;
+    if (entry) enterPage(entry.type);
+    window.addEventListener("pageshow", (event) => {
+      if (event.persisted) enterPage("back_forward");
+    });
+  }
+</script>

@@ -130,7 +130,8 @@ it("retries a request the browser did not send using the same five-minute filter
 
   expect(await screen.findByText("事件请求未送达")).toBeTruthy();
   expect(screen.queryByText(/Request ID:/)).toBeNull();
-  expect(screen.getByText(/ERR_BLOCKED_BY_CLIENT/)).toBeTruthy();
+  expect(screen.getByText(/请检查网络连接或浏览器扩展/)).toBeTruthy();
+  expect(screen.queryByText(/Failed to fetch|\/api\/v1/)).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
 
   expect(await screen.findByText("当前范围没有事件")).toBeTruthy();
@@ -149,7 +150,8 @@ it("says the Console failed locally when the query throws before any request", a
   renderEvents(firstProject.id);
 
   expect(await screen.findByText("事件页面出错")).toBeTruthy();
-  expect(screen.getByText(/RangeError: Invalid time value/)).toBeTruthy();
+  expect(screen.getByText(/控制台暂时无法完成此操作/)).toBeTruthy();
+  expect(screen.queryByText(/RangeError|Invalid time value/)).toBeNull();
   expect(screen.queryByText(/Request ID:/)).toBeNull();
 });
 

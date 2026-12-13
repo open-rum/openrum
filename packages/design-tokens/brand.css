@@ -5,22 +5,22 @@
 }
 
 /* A short greeting on arrival; no continuous movement while reading or working. */
-.signal-scout__arm {
+:where(.signal-scout:not([data-nav-mark])) .signal-scout__arm {
   animation: signal-scout-wave 1.4s steps(1, end);
 }
-.signal-scout__eyes {
+:where(.signal-scout:not([data-nav-mark])) .signal-scout__eyes {
   animation: signal-scout-blink 1.4s steps(1, end);
 }
-.signal-scout__signal {
+:where(.signal-scout:not([data-nav-mark])) .signal-scout__signal {
   animation: signal-scout-receive 1.4s steps(1, end);
 }
-.signal-scout__signal--far {
+:where(.signal-scout:not([data-nav-mark])) .signal-scout__signal--far {
   animation-delay: 120ms;
 }
 
 /* Existing links supply keyboard focus; the decorative SVG adds no tab stop. */
-:is(a, button):is(:hover, :focus-visible) .signal-scout,
-.signal-scout:hover {
+:is(a, button):is(:hover, :focus-visible) .signal-scout:not([data-nav-mark]),
+.signal-scout:not([data-nav-mark]):hover {
   .signal-scout__body {
     animation: signal-scout-hop 1.2s steps(1, end);
   }
@@ -125,8 +125,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .signal-scout,
-  .signal-scout * {
+  .signal-scout:not([data-nav-mark]),
+  .signal-scout:not([data-nav-mark]) * {
     animation: none !important;
     transition: none !important;
     transform: none !important;

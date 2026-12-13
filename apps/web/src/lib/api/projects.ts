@@ -1,4 +1,6 @@
-import { apiFetch, csrfHeaders } from "@/lib/auth/session";
+import { apiFetch, csrfHeaders, HTTPError } from "@/lib/auth/session";
+import { z } from "zod";
+import { requestJSON } from "./client";
 
 export type OrganizationRole = "owner" | "admin" | "member" | "viewer";
 
@@ -83,8 +85,12 @@ export type OrganizationMember = {
 
 const protectedRequest = { redirectOnUnauthorized: true } as const;
 
-export function listOrganizations() {
-  return apiFetch<{ organizations: Organization[] }>("/api/v1/organizations", {}, protectedRequest);
+export function listOrganizations({ signal }: { signal?: AbortSignal } = {}) {
+  return apiFetch<{ organizations: Organization[] }>(
+    "/api/v1/organizations",
+    { signal },
+    protectedRequest,
+  );
 }
 
 export function createOrganization(input: { name: string; slug: string }) {
@@ -99,11 +105,51 @@ export function createOrganization(input: { name: string; slug: string }) {
   );
 }
 
-export function listProjects(organizationId: string) {
+export function listProjects(organizationId: string, signal?: AbortSignal) {
   return apiFetch<{ projects: Project[] }>(
     `/api/v1/organizations/${encodeURIComponent(organizationId)}/projects`,
-    {},
+    { signal },
     protectedRequest,
+  );
+}
+
+export function isOrganizationAccessDenied(error: unknown) {
+  return (
+    error instanceof HTTPError &&
+    (error.status === 403 || error.status === 404 || error.code === "FORBIDDEN")
+  );
+}
+
+export function retryProjectList(failureCount: number, error: unknown) {
+  return failureCount < 1 && !isOrganizationAccessDenied(error);
+}
+
+const isoTimeSchema = z.iso.datetime({ offset: true });
+const projectListSummarySchema = z.object({
+  hasData: z.boolean(),
+  pageViews: z.number().nonnegative(),
+  uniqueUsers: z.number().int().nonnegative(),
+  errorEvents: z.number().int().nonnegative(),
+  latestReceivedAt: isoTimeSchema.nullable(),
+  series: z.array(z.object({ bucket: isoTimeSchema, errorEvents: z.number().int().nonnegative() })),
+});
+
+const projectListSummariesSchema = z.object({
+  from: isoTimeSchema,
+  to: isoTimeSchema,
+  intervalSeconds: z.number().int().positive(),
+  receptionAvailable: z.boolean(),
+  summaries: z.record(z.string(), projectListSummarySchema),
+});
+
+export type ProjectListSummary = z.infer<typeof projectListSummarySchema>;
+export type ProjectListSummaries = z.infer<typeof projectListSummariesSchema>;
+
+export function getProjectListSummaries(organizationId: string, signal: AbortSignal) {
+  return requestJSON(
+    projectListSummariesSchema,
+    `/api/v1/organizations/${encodeURIComponent(organizationId)}/projects/summary`,
+    { signal },
   );
 }
 

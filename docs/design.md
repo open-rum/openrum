@@ -46,6 +46,7 @@ Shared foundations remain in `packages/design-tokens`:
   Every palette switcher reads its options from here.
 - `brand.ts`: shared pixel signal-scout geometry for the Console, site and docs.
 - `brand.css`: finite greeting and hover/focus gestures, with reduced-motion support.
+- `brand-motion.ts` and `brand-motion.css`: transitions and idle behavior for navigation marks.
 
 The site, documentation, design workbench and Console set `html[data-palette]`
 (`amber` by default, `lime` or `magenta`) before first paint from the
@@ -62,16 +63,17 @@ blink briefly closes them. Both favicons are static amber copies, and
 `/design/` downloads the SVG in the current palette and theme. Wordmarks use neutral text.
 
 Primary brand lockups use a 36px mark (`--brand-lockup-mark-size`), an 18px wordmark and a
-9px gap, in the Console sidebar, the homepage and the docs header. The 20-unit viewBox trims
-the original canvas padding; at 36px each design pixel is 1.8px, and `crispEdges` keeps the
-edges sharp. Keep this size in the collapsed Console sidebar and on narrow screens; compact
-product mockups may scale down.
+9px gap on the homepage and in the docs header. The Console and Playground sidebar draws
+the mark at 30px inside its existing link. The 20-unit viewBox trims the original canvas
+padding, and `crispEdges` keeps the edges sharp.
 
-The mascot briefly waves, blinks and flashes its signal on arrival. Hovering or
-keyboard-focusing its existing brand link replays the greeting with a small hop.
-Animations stop after the gesture (under two seconds), use stepped whole-pixel
-movement and turn off completely with `prefers-reduced-motion`. Do not add tab
-stops to the decorative SVG or animate browser favicons and downloaded assets.
+Navigation marks rest on entry and reload. Changing pages or projects disperses
+and reassembles the same pixels in about 400 ms. After three minutes of foreground
+inactivity the mark closes its eyes, settles into a still sleeping pose and shows Zzz.
+The next interaction wakes it with one short hop. Near a resting mark, the eyes follow
+a mouse pointer by one pixel on the design grid and blink occasionally.
+Honor `prefers-reduced-motion`, pause in background tabs, and keep the SVG decorative.
+Other brand placements keep their existing gestures. Favicons and downloads are static.
 
 ## Visual language
 

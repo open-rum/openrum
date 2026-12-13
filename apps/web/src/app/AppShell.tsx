@@ -12,6 +12,7 @@ export function AppShell({
   sidebarCollapsed = false,
   contentKey,
   content,
+  projectList = false,
 }: {
   navigation: ReactNode;
   statusBar: ReactNode;
@@ -21,12 +22,14 @@ export function AppShell({
   /** A project switch resets local page drafts and selections to the new project's data. */
   contentKey?: string;
   content?: ReactNode;
+  projectList?: boolean;
 }) {
   return (
     <div
       className="app-shell"
       data-sidebar-state={sidebarCollapsed ? "collapsed" : "expanded"}
       data-floating-tools={floatingTools ? "" : undefined}
+      data-project-list={projectList ? "" : undefined}
     >
       <a className="skip-link" href="#main-content">
         {tr("跳到主要内容")}

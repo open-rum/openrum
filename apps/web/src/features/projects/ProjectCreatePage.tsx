@@ -54,18 +54,42 @@ export function ProjectCreatePage() {
   const organization = organizations.find((item) => item.id === activeOrganizationId);
   const canCreate = organization ? canManageProjects(organization.role) : false;
   const projectMutation = useMutation({
-    mutationFn: (input: Parameters<typeof createProject>[1]) =>
-      createProject(activeOrganizationId, input),
-    onSuccess: async (project) => {
+    mutationFn: ({
+      organizationId,
+      input,
+    }: {
+      organizationId: string;
+      input: Parameters<typeof createProject>[1];
+    }) => createProject(organizationId, input),
+    onSuccess: async (project, { organizationId }) => {
       recordProductEvent("project_created", project.id);
       setCopied(false);
       setCreatedProject(project);
-      await queryClient.invalidateQueries({ queryKey: ["projects", activeOrganizationId] });
+      await queryClient.invalidateQueries({ queryKey: ["projects", organizationId] });
+      void queryClient.invalidateQueries({
+        queryKey: ["project-list-summaries", organizationId],
+        refetchType: "none",
+      });
       await navigate({ to: "/projects/$projectId/onboarding", params: { projectId: project.id } });
     },
   });
+  const organizationError = organizationsQuery.error ? (
+    <div className="mt-2 flex items-center justify-between gap-3">
+      <p className="text-sm text-error" role="alert">
+        {tr("组织加载失败，请重试。")}
+      </p>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        onClick={() => void organizationsQuery.refetch()}
+      >
+        {tr("重试")}
+      </Button>
+    </div>
+  ) : null;
 
-  if (organizationsQuery.isSuccess && !organization) {
+  if (organizationsQuery.data && !organization) {
     return (
       <ConsolePage width="narrow">
         <ConsolePageHeader
@@ -83,6 +107,7 @@ export function ProjectCreatePage() {
             </Button>
           }
         />
+        {organizationError}
       </ConsolePage>
     );
   }
@@ -138,20 +163,6 @@ export function ProjectCreatePage() {
               <p className="mt-2 text-sm text-base-content/70" role="status">
                 {tr("正在加载组织…")}
               </p>
-            ) : organizationsQuery.error ? (
-              <div className="mt-2 flex items-center justify-between gap-3">
-                <p className="text-sm text-error" role="alert">
-                  {tr("组织加载失败，请重试。")}
-                </p>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => void organizationsQuery.refetch()}
-                >
-                  {tr("重试")}
-                </Button>
-              </div>
             ) : organizations.length > 1 ? (
               <select
                 className="select mt-2 w-full"
@@ -168,17 +179,14 @@ export function ProjectCreatePage() {
               </select>
             ) : organization ? (
               <p className="mt-2 text-sm text-base-content/85">{organization.name}</p>
-            ) : (
-              <p className="mt-2 text-sm text-base-content/70">
-                {tr("先创建一个组织，用于管理项目和成员。")}
-              </p>
-            )}
+            ) : null}
+            {organizationError}
           </section>
 
           <form
             onSubmit={(event) => {
               event.preventDefault();
-              if (!canCreate || projectMutation.isPending) return;
+              if (!organization || !canCreate || projectMutation.isPending) return;
               setShowOriginIssues(true);
               if (originValidation.issues.length) {
                 originsRef.current?.focus();
@@ -186,14 +194,17 @@ export function ProjectCreatePage() {
               }
               const form = new FormData(event.currentTarget);
               projectMutation.mutate({
-                name: String(form.get("name") ?? "").trim(),
-                description: String(form.get("description") ?? "").trim() || undefined,
-                sdkPlatform,
-                allowedOrigins: originValidation.origins,
-                eventSampleRate: eventRate,
-                resourceSampleRate: resourceRate,
-                apiSampleRate: Number(form.get("apiSampleRate") ?? 0.2),
-                errorSampleRate: Number(form.get("errorSampleRate") ?? 1),
+                organizationId: organization.id,
+                input: {
+                  name: String(form.get("name") ?? "").trim(),
+                  description: String(form.get("description") ?? "").trim() || undefined,
+                  sdkPlatform,
+                  allowedOrigins: originValidation.origins,
+                  eventSampleRate: eventRate,
+                  resourceSampleRate: resourceRate,
+                  apiSampleRate: Number(form.get("apiSampleRate") ?? 0.2),
+                  errorSampleRate: Number(form.get("errorSampleRate") ?? 1),
+                },
               });
             }}
           >

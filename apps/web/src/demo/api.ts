@@ -16,7 +16,7 @@ import { alerts } from "./alerts";
 import { events, funnel, paths, retention, samples } from "./analytics";
 import { issueEvent, issueEvents, logs, sessions, timeline } from "./activity";
 import { resources } from "./resources";
-import { settings, saveDemoFilters, createDemoProject } from "./settings";
+import { settings, saveDemoFilters, createDemoProject, listDemoProjects } from "./settings";
 import {
   organization,
   project,
@@ -49,6 +49,52 @@ function read(path: string, q: URLSearchParams, projectId?: string): unknown {
       const overview = buildOverviewMock(filters, TIME_SERIES_MAX_POINTS, series);
       overview.topIssues = mockIssues(parseIssueFilters(id, q), members).issues.slice(0, 4);
       return overview;
+    }
+    case "projects": {
+      if (detail !== "summary") return settings(path, q, projectId);
+      const hour = 3_600_000;
+      const cutoff = Math.floor(Date.now() / hour) * hour;
+      const complete = range(
+        new URLSearchParams({
+          from: new Date(cutoff - 24 * hour).toISOString(),
+          to: new Date(cutoff).toISOString(),
+        }),
+      );
+      const overview = buildOverviewMock(complete.filters, TIME_SERIES_MAX_POINTS, {
+        buckets: complete.buckets,
+        intervalSeconds: complete.intervalSeconds,
+        count: complete.buckets.length,
+        volume: 1,
+      });
+      const errorHours = overview.series.map((point) => ({
+        bucket: point.bucket,
+        errorEvents: point.errorRate.numeratorSamples,
+      }));
+      const empty = {
+        hasData: false,
+        pageViews: 0,
+        uniqueUsers: 0,
+        errorEvents: 0,
+        latestReceivedAt: null,
+        series: [],
+      };
+      const storefront = {
+        hasData: true,
+        pageViews: overview.kpis.pageViews.value,
+        uniqueUsers: overview.kpis.uniqueUsers.value,
+        errorEvents: errorHours.reduce((sum, point) => sum + point.errorEvents, 0),
+        latestReceivedAt: overview.freshness.latestReceivedAt,
+        series: errorHours,
+      };
+      return {
+        from: overview.from,
+        to: overview.to,
+        intervalSeconds: overview.intervalSeconds,
+        receptionAvailable: true,
+        summaries: Object.fromEntries(
+          listDemoProjects().map((item) => [item.id, item.id === id ? storefront : empty]),
+        ),
+      };
     }
     case "metrics": {
       if (detail === "catalog") return catalog;

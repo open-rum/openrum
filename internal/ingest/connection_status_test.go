@@ -37,6 +37,16 @@ func TestRedisConnectionStatusStagesAdvanceIndependently(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertConnectionStatus(t, tracker, ctx, projectID, ConnectionStatus{LastSDKSeenAt: &base, LastEventReceivedAt: &received})
+	configurationOnly := uuid.New()
+	defer func() { _ = client.Del(context.WithoutCancel(ctx), connectionStatusKey(configurationOnly)).Err() }()
+	if err := tracker.MarkSDKSeen(ctx, configurationOnly, base); err != nil {
+		t.Fatal(err)
+	}
+	batch, err := tracker.LastReceivedForProjects(ctx, []uuid.UUID{projectID, configurationOnly, uuid.New()})
+	if err != nil || len(batch) != 1 {
+		t.Fatalf("accepted status batch returned %d timestamps, err=%v", len(batch), err)
+	}
+	assertOptionalTime(t, "accepted timestamp", batch[projectID], &received)
 
 	queryable := base.Add(2 * time.Second)
 	if err := tracker.MarkEventQueryable(ctx, projectID, queryable); err != nil {

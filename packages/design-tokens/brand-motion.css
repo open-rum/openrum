@@ -1,0 +1,180 @@
+/* Keep transforms inside the existing viewBox coordinate system. */
+[data-nav-mark] {
+  .nav-mark__details,
+  .nav-mark__slices {
+    pointer-events: none;
+  }
+
+  .nav-mark__sleepy-eyes,
+  .nav-mark__zzz,
+  .nav-mark__spark {
+    opacity: 0;
+  }
+
+  &[data-mark-gaze]:not([data-mark-motion]) {
+    .signal-scout__eyes {
+      translate: var(--eye-x) var(--eye-y);
+      animation: nav-mark-blink 5.8s steps(1, end) infinite;
+    }
+  }
+
+  &[data-mark-motion="teleport"] {
+    > .signal-scout__body {
+      opacity: 0;
+    }
+    .nav-mark__band {
+      animation: nav-mark-disperse 320ms ease-in-out calc((5 - var(--band)) * 15ms) both;
+    }
+    .nav-mark__pixels {
+      --spread: -5px;
+      animation: nav-mark-pixels 390ms ease-out both;
+    }
+    .nav-mark__pixels--right {
+      --spread: 5px;
+    }
+  }
+
+  &[data-mark-motion="wake"] {
+    .signal-scout__body {
+      transform-origin: 12px 18px;
+    }
+  }
+
+  &[data-mark-motion="sleep"] {
+    /* Animate the whole mark so the SVG paths and mask can share one raster. */
+    transform-origin: 50% 85%;
+    animation: nav-mark-settle 900ms ease-out both;
+
+    &[data-mark-paused] {
+      animation-play-state: paused;
+    }
+    .signal-scout__eyes {
+      opacity: 0;
+    }
+    .nav-mark__sleepy-eyes {
+      opacity: 1;
+    }
+    .nav-mark__zzz {
+      opacity: 0.8;
+    }
+  }
+
+  &[data-mark-motion="wake"] {
+    .signal-scout__body {
+      animation: nav-mark-jump 540ms ease-out both;
+    }
+    .nav-mark__spark {
+      transform-origin: 5px 6px;
+      animation: nav-mark-spark 540ms ease-out both;
+    }
+  }
+}
+
+@keyframes nav-mark-blink {
+  0%,
+  83%,
+  100% {
+    opacity: 1;
+  }
+  81% {
+    opacity: 0;
+  }
+}
+
+@keyframes nav-mark-disperse {
+  0%,
+  100% {
+    translate: 0;
+    opacity: 1;
+  }
+  36% {
+    translate: var(--offset) -2px;
+    opacity: 0;
+  }
+  50% {
+    translate: calc(var(--offset) * -1) 2px;
+    opacity: 0;
+  }
+  88% {
+    translate: 0.5px 0;
+    opacity: 1;
+  }
+}
+
+@keyframes nav-mark-pixels {
+  0%,
+  18%,
+  91%,
+  100% {
+    opacity: 0;
+  }
+  42% {
+    opacity: 1;
+    translate: var(--spread) -1px;
+  }
+  61% {
+    opacity: 0.95;
+    translate: calc(var(--spread) * 0.7) -3px;
+  }
+}
+
+@keyframes nav-mark-settle {
+  from {
+    transform: none;
+  }
+  60% {
+    transform: translateY(1.5px) scale(1.03, 0.86);
+  }
+  to {
+    transform: translateY(1px) scale(1.02, 0.92);
+  }
+}
+
+@keyframes nav-mark-jump {
+  0% {
+    transform: translateY(1.5px) scale(1.03, 0.8);
+  }
+  34% {
+    transform: translateY(-3px) scale(0.95, 1.08);
+  }
+  62% {
+    transform: scale(1.09, 0.9);
+  }
+  82% {
+    transform: translateY(-0.5px);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes nav-mark-spark {
+  0%,
+  100% {
+    opacity: 0;
+    scale: 0.3;
+  }
+  22%,
+  75% {
+    opacity: 1;
+    scale: 1.1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-nav-mark] {
+    animation: none !important;
+
+    .nav-mark__details,
+    .nav-mark__slices,
+    .nav-mark__sleepy-eyes {
+      display: none;
+    }
+    .signal-scout__eyes,
+    > .signal-scout__body {
+      animation: none !important;
+      translate: none !important;
+      opacity: 1 !important;
+    }
+  }
+}

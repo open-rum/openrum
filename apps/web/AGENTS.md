@@ -10,6 +10,10 @@ When implementing from a selected generated mock, treat that image as the source
 
 ## Active product direction
 
+- The Console and Playground navigation mark rests on entry and reload. Use the shared
+  400 ms page and project transition and idle/wake behaviors in `docs/design.md`. Keep the 30px artwork
+  and the organization/project switcher's existing layout and hover behavior.
+
 - All Console Line/Area trends use `lib/charts/smoothCurve.ts`: smooth monotone-X
   interpolation with round caps/joins in page charts, mini charts, previews and
   enlarged details. Preserve measured values and null gaps; never average away

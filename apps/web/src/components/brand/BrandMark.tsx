@@ -7,7 +7,7 @@ import {
   signalScoutFarSignalPath,
 } from "@openrum/design-tokens/brand";
 import "@openrum/design-tokens/brand.css";
-import { useId } from "react";
+import { useId, type Ref } from "react";
 import { cn } from "@/lib/utils";
 
 const sizes = {
@@ -19,9 +19,13 @@ const sizes = {
 export function BrandMark({
   size = "sm",
   className,
+  navigation,
+  ref,
 }: {
   size?: keyof typeof sizes;
   className?: string;
+  navigation?: boolean;
+  ref?: Ref<SVGSVGElement>;
 }) {
   // Eyes are cut out of the body so the background shows through. The eye shapes live
   // in the mask, so the blink (which fades them) closes the holes for a moment.
@@ -33,6 +37,8 @@ export function BrandMark({
       className={cn("grid shrink-0 place-items-center text-(--ds-logo)", sizes[size], className)}
     >
       <svg
+        ref={ref}
+        data-nav-mark={navigation ? "" : undefined}
         className="signal-scout"
         viewBox={brandMarkViewBox}
         fill="currentColor"

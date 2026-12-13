@@ -374,6 +374,7 @@ html[data-landing-palette] body {
 /* Hero buttons lift on hover and the arrow leans forward. The ghost button is filled so the
    backdrop glyphs never run through its label. */
 .lp-hero .lp-button-ghost {
+  height: 54px;
   background: var(--lp-bg);
 }
 .lp-hero .lp-button svg {
@@ -409,7 +410,7 @@ html[data-landing-palette] body {
   transform: translateY(0) scale(0.98);
 }
 /* Landing calls to action in Liquid Glass (HeroGlassCta, GlassButton size "lg"): the hero's
-   "Get started" (white tinted glass) and "Star" (clear glass), and the closing band's links,
+   "Get started" (white tinted glass) and "Playground" (clear glass), and the closing band's links,
    which keep their colour roles (accent tinted glass, then clear glass). Phones and reduced
    motion keep the OpenRUM buttons above; only where the glass hydrates do the links take its
    box and look, in CSS until the glass draws, so nothing flashes or shifts when it does. Once
@@ -485,7 +486,7 @@ html[data-landing-palette] body {
     -webkit-backdrop-filter: blur(12px);
     backdrop-filter: blur(12px);
   }
-  /* The hero's Star has no CSS border at all, before or after the glass draws (the same box
+  /* The hero's Playground link has no CSS border before or after the glass draws (the same box
      both ways); the rim it shows once drawn is the glass's own shading. */
   .lp .lp-hero .lp-actions .lp-glass-cta-clear,
   .lp .lp-hero .lp-actions .lp-glass-cta-clear:hover {
@@ -4601,6 +4602,13 @@ html[data-landing-palette] body {
   .lp-mock-event small {
     grid-column: 3;
     margin-top: -12px;
+  }
+}
+
+@media (max-width: 360px) {
+  .lp-hero .lp-actions .lp-button {
+    min-width: 0;
+    padding-inline: 16px;
   }
 }
 /* The footer still links to GitHub; the header keeps docs, palette and the call to action. */

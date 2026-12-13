@@ -27,6 +27,7 @@ import { Button } from "@/components/ui/button";
 
 const optionalStepIds = new Set<string>(["email", "storage", "auth", "retention"]);
 import { App } from "./App";
+import { RouteErrorPage } from "./ConsoleErrorPage";
 import { PlannedPage } from "./PlannedPage";
 import { RouteLoading } from "./RouteLoading";
 import { queryClient } from "./queryClient";
@@ -223,15 +224,6 @@ type RouterContext = {
 
 const rootRoute = createRootRouteWithContext<RouterContext>()({
   component: Outlet,
-  ...(import.meta.env.DEV &&
-    import.meta.env.VITE_DEMO_MODE !== "true" &&
-    !devMockMode && {
-      errorComponent: ({ error }: { error: Error }) => (
-        <AuthFrame>
-          <p>{error.message}</p>
-        </AuthFrame>
-      ),
-    }),
   notFoundComponent: () => (
     <PlannedPage
       title={tr("页面不存在")}
@@ -1181,6 +1173,9 @@ export const router = createRouter({
   routeTree,
   context: { queryClient },
   defaultPreload: "intent",
+  defaultErrorComponent: RouteErrorPage,
+  // The app's outer boundary owns failures outside a route match.
+  disableGlobalCatchBoundary: true,
   defaultPendingComponent: RouteLoading,
   defaultPendingMs: 350,
   defaultPendingMinMs: 0,

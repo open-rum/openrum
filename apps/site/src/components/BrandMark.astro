@@ -8,13 +8,14 @@ import {
   signalScoutFarSignalPath,
 } from "@openrum/design-tokens/brand";
 import "@openrum/design-tokens/brand.css";
-const { size = 40 } = Astro.props;
+const { size = 40, navigation = false } = Astro.props;
 // Eyes are cut out of the body; the blink fades the mask shapes and closes the holes.
 const maskId = `signal-scout-eyes-${crypto.randomUUID().slice(0, 8)}`;
 ---
 
 <svg
   class="signal-scout"
+  data-nav-mark={navigation ? "" : undefined}
   style="color:var(--ds-logo)"
   width={size}
   height={size}

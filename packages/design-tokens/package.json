@@ -6,6 +6,8 @@
   "exports": {
     "./tokens.css": "./tokens.css",
     "./brand.css": "./brand.css",
+    "./brand-motion.css": "./brand-motion.css",
+    "./brand-motion": "./brand-motion.ts",
     "./catalog": "./catalog.ts",
     "./brand": "./brand.ts"
   }
