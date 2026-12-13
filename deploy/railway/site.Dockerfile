@@ -12,6 +12,7 @@ COPY packages/design-tokens packages/design-tokens
 COPY packages/ui packages/ui
 COPY docs docs
 COPY scripts/docs scripts/docs
+COPY scripts/site/sync-screenshots.mjs scripts/site/screenshots.json scripts/site/
 
 RUN corepack enable && pnpm --filter @openrum/site... --filter @openrum/web... --filter @openrum/browser... install --frozen-lockfile --no-runtime
 
