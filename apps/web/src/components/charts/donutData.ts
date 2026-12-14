@@ -2,7 +2,7 @@ import { tr } from "@/i18n";
 import { countryLabel, deviceLabel } from "@/features/filters/dimensionLabels";
 import type { PlotData } from "@/lib/charts/plotData";
 
-export function donutData(data: PlotData) {
+export function donutData(data: PlotData, overallTotal?: number) {
   const key = data.series[0]?.key;
   const dimension = data.distribution?.dimension;
   const rows = data.rows
@@ -24,17 +24,22 @@ export function donutData(data: PlotData) {
         },
       ];
     })
-    .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label));
-  const total = rows.reduce((sum, row) => sum + row.value, 0);
-  const grouped = rows.length > 6;
+    .sort(
+      (a, b) => b.value - a.value || (overallTotal == null ? a.label.localeCompare(b.label) : 0),
+    );
+  // Event details use all matching events as the denominator, including missing
+  // properties and groups beyond the query limit. Keep the tail out of the top five.
+  const returned = rows.reduce((sum, row) => sum + row.value, 0);
+  const total = Math.max(returned, overallTotal ?? 0);
+  const grouped = rows.length > 6 || total > returned;
   const visible = grouped
     ? [
         ...rows.slice(0, 5),
         {
           id: "remainder",
           raw: "",
-          label: tr("其他（{0} 项）", rows.length - 5),
-          value: rows.slice(5).reduce((sum, row) => sum + row.value, 0),
+          label: total > returned ? tr("其他") : tr("其他（{0} 项）", rows.length - 5),
+          value: rows.slice(5).reduce((sum, row) => sum + row.value, total - returned),
         },
       ]
     : rows;

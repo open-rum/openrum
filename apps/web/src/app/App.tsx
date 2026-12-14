@@ -146,15 +146,15 @@ const primaryNavigation = [
   ],
   [
     {
-      label: tr("分析"),
-      icon: ChartPieSlice,
-      to: "/projects/$projectId/analytics",
-      preserveAnalysisContext: true,
-    },
-    {
       label: tr("事件"),
       icon: ListBullets,
       to: "/projects/$projectId/events",
+      preserveAnalysisContext: true,
+    },
+    {
+      label: tr("分析"),
+      icon: ChartPieSlice,
+      to: "/projects/$projectId/analytics",
       preserveAnalysisContext: true,
     },
   ],

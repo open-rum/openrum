@@ -1,198 +1,168 @@
+import { ChartInfo } from "@/components/charts/ChartCard";
+import { eventLabel } from "@/features/analytics/labels";
+import { formatLocale, locale } from "@/i18n";
 import { tr } from "@/i18n/events";
-import { useMemo, useState } from "react";
-import { CategoryRanking } from "@/components/charts/CategoryRanking";
-import { donutShare } from "@/components/charts/donutData";
-import { formatDetailedMetric, type PlotData } from "@/lib/charts/plotData";
-import { PlotChart } from "@/components/charts/PlotChart";
-import { ChartCard } from "@/components/charts/ChartCard";
-import {
-  behaviorBreakdownPlot,
-  behaviorKindPlot,
-  behaviorTrendPlot,
-} from "@/features/analytics/plotData";
-import { formatCompact } from "@/features/analytics/format";
-import type {
-  BehaviorAnalyticsResponse,
-  BehaviorDimension,
-  BehaviorKind,
-} from "@/lib/api/analytics";
-import { categoryColor } from "@/lib/charts/palette";
-import { samplingNote } from "./catalog";
-import { DimensionSelect } from "./DimensionSelect";
+import type { BehaviorAnalyticsResponse } from "@/lib/api/analytics";
+import { samplingNote, type CatalogEntry } from "./catalog";
+import type { EventMetadata } from "./eventMetadata";
 
-const rankedRows = 5;
+type Changes = NonNullable<BehaviorAnalyticsResponse["customChanges"]>;
 
-/**
- * Three cards of one height above the list: how traffic moves, what kinds of event make it
- * up, and where it comes from. Every explanation lives behind an info icon in the card's
- * header, so the cards hold only the picture. The trend and the distribution follow the
- * page's filters; the event-type card reads the catalog, which covers every event in the
- * range. Which events lead is the list's job: it sorts by volume.
- */
+// Full local catalogs can derive the comparison directly. A server response
+// takes precedence because its winners can be outside the visible top 200.
+function catalogChanges(entries: CatalogEntry[]) {
+  const changes: Changes = {};
+  for (const {
+    kind,
+    name,
+    metric: { events },
+    previousEvents,
+  } of entries) {
+    if (kind !== "custom" || previousEvents == null || events === previousEvents) continue;
+    const direction = events > previousEvents ? "increase" : "decrease";
+    const best = changes[direction];
+    const delta = Math.abs(events - previousEvents);
+    const peak = best ? Math.abs(best.events - best.previousEvents) : 0;
+    if (!best || delta > peak || (delta === peak && name < best.name))
+      changes[direction] = { name, events, previousEvents };
+  }
+  return changes;
+}
+
 export function EventSummary({
-  data,
-  dimension,
-  onChangeDimension,
-  onSelectKind,
+  customChanges,
+  totals,
+  catalog,
+  metadata,
+  onOpen,
 }: {
-  data: BehaviorAnalyticsResponse;
-  dimension: BehaviorDimension;
-  onChangeDimension: (dimension: BehaviorDimension) => void;
-  onSelectKind: (kind: BehaviorKind) => void;
+  customChanges?: Changes;
+  totals: BehaviorAnalyticsResponse["totals"];
+  catalog?: CatalogEntry[];
+  metadata?: EventMetadata;
+  onOpen: (name: string) => void;
 }) {
-  const trend = useMemo(() => behaviorTrendPlot(data), [data]);
-  const kinds = useMemo(() => behaviorKindPlot(data), [data]);
-  const distribution = useMemo(() => behaviorBreakdownPlot(data, rankedRows), [data]);
-  const { events, estimated, uniqueUsers, uniqueSessions } = data.totals;
-  const sampling = samplingNote(events, estimated);
-
-  return (
-    <div className="event-summary">
-      <ChartCard
-        className="event-summary__trend"
-        id="event-trend-title"
-        title={tr("事件趋势")}
-        info={
-          <>
-            <p>{tr("次数与用户都是近似去重，各时间桶独立计算，不能相加作为总数。")}</p>
-            {sampling ? (
-              <p>
-                {tr("事件次数")}
-                {sampling}
-                {tr("。")}
-              </p>
-            ) : null}
-            {trend.edgeNote ? (
-              <p>
-                {trend.edgeNote}
-                {tr("。")}
-              </p>
-            ) : null}
-          </>
-        }
-        action={
-          <dl className="event-totals" aria-label={tr("核心指标")}>
-            <Total color={categoryColor(0)} label={tr("事件")} value={events} />
-            <Total color={categoryColor(1)} label={tr("用户")} value={uniqueUsers} />
-            <Total label={tr("会话")} value={uniqueSessions} />
-          </dl>
-        }
-      >
-        <PlotChart data={trend} view="area" title={tr("事件趋势")} compact legend={false} />
-      </ChartCard>
-
-      <ChartCard
-        id="event-kinds-title"
-        title={tr("事件类型")}
-        info={<p>{tr("全部事件的类型构成，不受事件筛选影响。点击一个类型，只看它。")}</p>}
-      >
-        <EventKinds data={kinds} onSelect={onSelectKind} />
-      </ChartCard>
-
-      <ChartCard
-        id="event-distribution-title"
-        className="event-distribution"
-        title={tr("事件分布")}
-        info={
-          <p>
-            {tr(
-              "展示事件次数最多的前 {0} 项。条形长度相对第一名，占比按全部匹配事件计算。",
-              rankedRows,
-            )}
-          </p>
-        }
-        action={
-          <DimensionSelect
-            value={dimension}
-            properties={data.properties}
-            onChange={onChangeDimension}
-          />
-        }
-      >
-        {distribution.empty ? (
-          <p className="text-center text-sm text-muted-foreground">{tr("当前范围暂无数据")}</p>
-        ) : (
-          <CategoryRanking compact shaded data={distribution} title={tr("事件分布")} />
-        )}
-      </ChartCard>
-    </div>
+  const zh = locale === "zh";
+  const { events, estimated, uniqueUsers, uniqueSessions } = totals;
+  const note = samplingNote(events, estimated);
+  const top = catalog?.reduce<CatalogEntry | undefined>(
+    (best, item) =>
+      item.kind === "custom" && item.metric.events > (best?.metric.events ?? 0) ? item : best,
+    undefined,
   );
-}
-
-function Total({ color, label, value }: { color?: string; label: string; value: number }) {
+  const changes = catalog ? (customChanges ?? catalogChanges(catalog)) : undefined;
+  const compare = !!catalog && (!!customChanges || catalog.some((e) => e.previousEvents != null));
+  const showCustom = !!top || !!changes?.increase || !!changes?.decrease;
+  const cards = [
+    {
+      label: zh ? "触发最多的自定义事件" : "Top custom event",
+      item: top
+        ? { name: top.name, events: top.metric.events, previousEvents: undefined }
+        : undefined,
+    },
+    { label: zh ? "上涨最多的自定义事件" : "Largest increase · custom", item: changes?.increase },
+    { label: zh ? "减少最多的自定义事件" : "Largest decrease · custom", item: changes?.decrease },
+  ];
+  const stats = [
+    [tr("事件次数"), events],
+    [zh ? "触发用户" : "Users", uniqueUsers],
+    [zh ? "会话数" : "Sessions", uniqueSessions],
+  ] as const;
   return (
-    <div>
-      <dt>
-        {color ? <i style={{ background: color }} aria-hidden="true" /> : null}
-        {label}
-      </dt>
-      <dd>{formatCompact(value)}</dd>
-    </div>
-  );
-}
-
-function EventKinds({
-  data,
-  onSelect,
-}: {
-  data: PlotData;
-  onSelect: (kind: BehaviorKind) => void;
-}) {
-  const [active, setActive] = useState<string>();
-  const rows = data.rows.flatMap((row, index) => {
-    if (typeof row.events !== "number" || row.events <= 0) return [];
-    return [
-      {
-        kind: row.key as BehaviorKind,
-        name: String(row.label),
-        count: row.events,
-        color: categoryColor(index),
-      },
-    ];
-  });
-  const total = rows.reduce((sum, row) => sum + row.count, 0);
-  if (!total)
-    return <p className="text-center text-sm text-muted-foreground">{tr("当前范围暂无数据")}</p>;
-  return (
-    <div
-      className="event-kinds"
-      onMouseLeave={() => setActive(undefined)}
-      onBlur={() => setActive(undefined)}
+    <dl
+      className={
+        "event-summary grid min-w-0 rounded-box border border-base-300 bg-base-100 py-3 gap-y-3 grid-cols-3 " +
+        (showCustom ? "min-[1400px]:grid-cols-[1fr_1fr_1fr_2fr_2fr_2fr]" : "")
+      }
+      aria-label={tr("核心指标")}
     >
-      <div className="event-kinds__bar">
-        {rows.map(({ kind, name, count, color }) => (
-          <button
-            key={kind}
-            type="button"
-            tabIndex={-1}
-            aria-label={name}
-            style={{ flexGrow: count, background: color }}
-            data-muted={(active && active !== kind) || undefined}
-            onMouseEnter={() => setActive(kind)}
-            onClick={() => onSelect(kind)}
-          />
-        ))}
-      </div>
-      {rows.map(({ kind, name, count, color }) => (
-        <button
-          key={kind}
-          type="button"
-          className="event-kinds__row"
-          data-active={active === kind || undefined}
-          onMouseEnter={() => setActive(kind)}
-          onFocus={() => setActive(kind)}
-          onClick={() => onSelect(kind)}
+      {stats.map(([label, value], index) => (
+        <div
+          key={label}
+          className={"min-w-0 px-3 sm:px-4 " + (index ? "border-l border-base-300" : "")}
         >
-          <span className="flex min-w-0 items-center gap-2">
-            <i className="size-2 shrink-0 rounded-full" style={{ background: color }} />
-            <span className="truncate" title={name}>
-              {name}
-            </span>
-          </span>
-          <span className="font-medium">{formatDetailedMetric(count, "count")}</span>
-          <span className="text-xs text-muted-foreground">{donutShare(count / total)}</span>
-        </button>
+          <dt className="flex h-5 items-center gap-1 text-xs text-base-content/65">
+            {label}
+            {index === 0 && (
+              <ChartInfo>
+                {zh
+                  ? "按所选范围近似去重。"
+                  : "Approximate distinct counts for the selected range."}
+                {note}
+              </ChartInfo>
+            )}
+          </dt>
+          <dd
+            className="mt-1 text-lg font-semibold tabular-nums truncate"
+            title={value.toLocaleString(formatLocale)}
+          >
+            {value.toLocaleString(formatLocale)}
+          </dd>
+        </div>
       ))}
-    </div>
+      {showCustom &&
+        cards.map(({ label, item }, i) => {
+          const name =
+            item &&
+            (metadata?.get("custom", item.name).displayName ?? eventLabel("custom", item.name));
+          const before = item?.previousEvents;
+          const value = item ? item.events - (before ?? 0) : 0;
+          const hint =
+            before != null && item
+              ? (zh ? "上周期 " : "Previous ") +
+                before.toLocaleString(formatLocale) +
+                " → " +
+                (zh ? "本周期 " : "Current ") +
+                item.events.toLocaleString(formatLocale)
+              : undefined;
+          const empty =
+            i === 0
+              ? "—"
+              : !compare
+                ? zh
+                  ? "暂无对比"
+                  : "No comparison"
+                : i === 1
+                  ? zh
+                    ? "暂无上涨"
+                    : "No increase"
+                  : zh
+                    ? "暂无减少"
+                    : "No decrease";
+          return (
+            <div
+              key={label}
+              className={
+                "min-w-0 px-3 sm:px-4 border-base-300 col-span-3 sm:col-span-1 flex sm:block items-center justify-between gap-3 " +
+                (i ? "sm:border-l" : "min-[1400px]:border-l")
+              }
+            >
+              <dt className="shrink-0 text-xs text-base-content/65 leading-5">{label}</dt>
+              <dd className="min-w-0 sm:mt-1">
+                {item ? (
+                  <button
+                    type="button"
+                    title={[name, hint].filter(Boolean).join(" · ")}
+                    className="flex h-7 max-w-full items-center gap-2 cursor-pointer hover:text-primary"
+                    onClick={() => onOpen(item.name)}
+                  >
+                    <span className="truncate text-sm font-semibold">{name}</span>
+                    <span
+                      className="text-sm whitespace-nowrap tabular-nums text-base-content/75"
+                      aria-label={hint}
+                    >
+                      {before == null ? "" : value > 0 ? "↑ " : "↓ "}
+                      {Math.abs(value).toLocaleString(formatLocale)}
+                      {zh ? " 次" : ""}
+                    </span>
+                  </button>
+                ) : (
+                  <span className="block text-sm text-base-content/55 leading-7">{empty}</span>
+                )}
+              </dd>
+            </div>
+          );
+        })}
+    </dl>
   );
 }

@@ -1,3 +1,4 @@
+import { kindOf, eventNames, sampleAt, type EventKey, type Sample } from "./eventReport";
 import { apiFixture, ENDPOINTS, mockAPISamples } from "@/features/apis/mockApis";
 import { ROUTES } from "@/features/performance/mockPerformance";
 import { type APIFilters } from "@/lib/api/apis";
@@ -26,6 +27,10 @@ export const catalog = [
   "purchase",
   "apply_coupon",
   "search",
+  "signup_completed",
+  "subscription_started",
+  "ad_clicked",
+  "payment_failed",
 ];
 
 // One session per sampled event. Its UUID identifies the fixture family, variant,
@@ -117,6 +122,34 @@ export function resourceSample(
 // Derive the category from the sample index so session links reconstruct the same attributes.
 export const categories = ["running", "outdoor", "training"];
 const skus = ["RUN-PRO-2", "TRAIL-18", "CORE-4"];
+export function reportSample(name: EventKey, e: Sample) {
+  const environment = e.user % 10 === 0 ? "staging" : "production";
+  const i = e.user % 100;
+  const { userId, visitorId } = visitor(e.user, environment);
+  const timestamp = new Date(e.timestamp).toISOString();
+  const key = identity(3, 100 + Object.keys(eventNames).indexOf(name), i, environment, timestamp);
+  return {
+    ...key,
+    breadcrumbs: ["/", "/cart", "/checkout"],
+    userId,
+    visitorId,
+    deviceType: e.attributes.device.toLowerCase(),
+    os: e.attributes.os,
+    release: e.attributes.release,
+    kind: kindOf(name),
+    name,
+    device: e.attributes.device,
+    browser: e.attributes.browser,
+    country: e.attributes.country,
+    route:
+      e.attributes.route ??
+      (name === "signup_completed" ? "/signup" : name === "ad_clicked" ? "/" : "/checkout"),
+    attributes: {
+      ...e.attributes,
+      ...Object.fromEntries(Object.entries(e.measurements).map(([k, v]) => [k, String(v)])),
+    },
+  };
+}
 export function behaviorSample(
   name: string,
   i: number,
@@ -247,6 +280,14 @@ export function sessionSample(id: string, projectId = project.id) {
       durationMs: s.durationMs,
       transferSize: s.transferSize,
     });
+  }
+  if (family === 3 && variant >= 100 && variant < 100 + Object.keys(eventNames).length) {
+    const name = Object.keys(eventNames)[variant - 100] as EventKey;
+    const sample = sampleAt(name, Date.parse(timestamp));
+    if (sample) {
+      const s = reportSample(name, sample);
+      return pair(s, { kind: s.kind, title: s.name, attributes: s.attributes });
+    }
   }
   if (family === 3 && catalog[variant] && i < 12) {
     const s = behaviorSample(catalog[variant], i, environment, timestamp);

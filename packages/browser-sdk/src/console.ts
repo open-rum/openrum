@@ -5,6 +5,7 @@ import {
   type Integration,
 } from "./client.ts";
 import { monitoringEndpoints, startRemoteConfig } from "./config.ts";
+import { behaviorIntegration } from "./integrations/behavior.ts";
 import { fetchIntegration } from "./integrations/fetch.ts";
 import { xhrIntegration } from "./integrations/xhr.ts";
 import { resourceIntegration } from "./integrations/resources.ts";
@@ -61,6 +62,7 @@ export function startConsoleMonitoring(
         // Install the authenticated identity before any integration can emit.
         { name: "console-user", setup: (client) => client.setUser(userId) },
         pageIntegration(),
+        behaviorIntegration(),
         consoleErrors(),
         webVitalsIntegration(),
         fetchIntegration(ownEndpoints),

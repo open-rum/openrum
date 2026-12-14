@@ -21,6 +21,8 @@ export function useBehaviorFilters(projectId: string) {
   );
   const update = (patch: Partial<BehaviorFilters>, mode: "push" | "replace" = "push") => {
     const parameters = serializeBehaviorFilters({ ...filters, ...patch });
+    const view = new URLSearchParams(search).get("view");
+    if (view === "configured" || view === "reports") parameters.set("view", view);
     if (patch.from === undefined && patch.to === undefined) {
       keepTimePreset(parameters, new URLSearchParams(window.location.search));
     }

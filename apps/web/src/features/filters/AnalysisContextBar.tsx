@@ -1,3 +1,5 @@
+import { RenderErrorBoundary } from "@/components/ui/RenderErrorBoundary";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { tr, formatLocale } from "@/i18n";
 import { environmentLabel, projectEnvironments } from "@/lib/projects/environments";
@@ -83,7 +85,7 @@ const AnalysisContext = createContext<AnalysisContextValue | null>(null);
 
 export function isAnalysisRoute(pathname: string) {
   return (
-    /^\/projects\/[^/]+\/(?:analytics(?:\/(?:events|funnels|paths|retention))?|overview(?:\/[^/]+)?|issues(?:\/[^/]+)?|performance|events|logs|apis|resources|sessions)\/?$/.test(
+    /^\/projects\/[^/]+\/(?:analytics(?:\/(?:events|funnels|paths|retention))?|overview(?:\/[^/]+)?|issues(?:\/[^/]+)?|performance|events(?:\/analysis)?|logs|apis|resources|sessions)\/?$/.test(
       pathname,
     ) ||
     /^\/(?:funnels|paths|retention|sessions|events|issues|performance|apis|resources)\/?$/.test(
@@ -260,7 +262,7 @@ export function AnalysisContextControls({ context }: { context: AnalysisContextV
     );
   };
 
-  const calendar = (
+  const customRange = (
     <div className="grid min-w-0 gap-3">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div className="grid min-w-0 gap-0.5">
@@ -348,6 +350,28 @@ export function AnalysisContextControls({ context }: { context: AnalysisContextV
         </div>
       </div>
     </div>
+  );
+
+  // Keep presets usable if the lazy calendar chunk fails. React.lazy caches
+  // rejected imports, so resetting the boundary alone cannot reload that module.
+  const calendar = (
+    <RenderErrorBoundary
+      fallback={() => (
+        <div role="alert" className="alert alert-soft alert-warning my-3 flex flex-wrap gap-2">
+          <span className="flex-auto">{tr("日历加载失败，仍可使用快捷时间范围。")}</span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => window.location.reload()}
+          >
+            {tr("刷新页面")}
+          </Button>
+        </div>
+      )}
+    >
+      {customRange}
+    </RenderErrorBoundary>
   );
 
   return (

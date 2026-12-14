@@ -10,6 +10,9 @@ import {
   type BehaviorFilters,
 } from "@/lib/api/analytics";
 import { EventExplorer } from "./EventExplorer";
+import { useState } from "react";
+import { useEventMetadata } from "./eventMetadata";
+import { newReport } from "@/features/analytics/reports/eventReport";
 
 const detailResponse = vi.hoisted(() => ({ current: undefined as unknown }));
 vi.mock("@/lib/api/analytics", async (original) => ({
@@ -96,7 +99,6 @@ function mount(
   const props = {
     filters,
     onSelectEvent: vi.fn(),
-    onChangeDimension: vi.fn(),
     ...handlers,
   };
   render(
@@ -111,22 +113,129 @@ function mount(
 const list = () => within(screen.getByRole("region", { name: "事件列表" }));
 
 describe("event explorer", () => {
-  it("shows the four summary views and then the list, with no left-hand catalog", () => {
+  it("opens the leading custom event and leaves trend charts in the drawer", async () => {
     mount(response());
-    const headings = Array.from(document.querySelectorAll("h2")).map(
-      (heading) => heading.textContent,
-    );
-    expect(headings).toEqual(["事件趋势", "事件类型", "事件分布", "事件列表"]);
-    expect(document.querySelector(".event-catalog")).toBeNull();
+    expect(screen.queryByText("趋势与分布")).toBeNull();
+    const summary = within(screen.getByLabelText("核心指标"));
+    fireEvent.click(summary.getByRole("button", { name: /order_completed/ }));
+    expect(
+      await within(await screen.findByRole("dialog")).findByRole("heading", {
+        name: "order_completed",
+      }),
+    ).toBeTruthy();
   });
 
-  it("puts the totals in the trend card and explains sampling only when it matters", async () => {
+  it("ranks custom events by absolute change and opens their detail", async () => {
+    mount(
+      response({
+        catalog: [
+          { kind: "click", name: "click", metric: metric(700), previousEvents: 1 },
+          { kind: "page_view", name: "page_view", metric: metric(3), previousEvents: 900 },
+          { kind: "custom", name: "steady", metric: metric(100), previousEvents: 100 },
+          { kind: "custom", name: "tiny", metric: metric(9), previousEvents: 1 },
+          { kind: "custom", name: "rising", metric: metric(80), previousEvents: 60 },
+          { kind: "custom", name: "falling", metric: metric(12), previousEvents: 63 },
+          { kind: "custom", name: "unknown", metric: metric(88) },
+        ],
+      }),
+    );
+    const summary = within(screen.getByLabelText("核心指标"));
+    expect(summary.getByRole("button", { name: /rising/ }).textContent).toContain("↑ 20 次");
+    const down = summary.getByRole("button", { name: /falling/ });
+    expect(down.textContent).toContain("↓ 51 次");
+    fireEvent.click(down);
+    expect(
+      await within(await screen.findByRole("dialog")).findByRole("heading", { name: "falling" }),
+    ).toBeTruthy();
+  });
+
+  it("uses server winners outside the current catalog and never reports a flat event as rising", () => {
+    mount(
+      response({
+        customChanges: { decrease: { name: "stopped", events: 0, previousEvents: 310 } },
+      }),
+    );
+    const summary = within(screen.getByLabelText("核心指标"));
+    expect(summary.getByText("暂无上涨")).toBeTruthy();
+    expect(summary.getByRole("button", { name: /stopped/ }).textContent).toContain("↓ 310 次");
+  });
+
+  it("distinguishes missing history from a confirmed zero", () => {
+    mount(response());
+    expect(screen.getAllByText("暂无对比")).toHaveLength(2);
+    cleanup();
+    mount(
+      response({
+        catalog: [
+          { kind: "custom", name: "new_event", metric: metric(5), previousEvents: 0 },
+          { kind: "custom", name: "flat", metric: metric(13), previousEvents: 13 },
+        ],
+      }),
+    );
+    const summary = within(screen.getByLabelText("核心指标"));
+    expect(summary.getByRole("button", { name: /new_event/ }).textContent).toContain("↑ 5 次");
+    expect(summary.getByText("暂无减少")).toBeTruthy();
+  });
+
+  it("hides unfiltered rankings for filtered totals", () => {
+    mount(response(), { filters: { ...filters, q: "country:US" } });
+    expect(screen.queryByText("触发最多的自定义事件")).toBeNull();
+    expect(screen.getByLabelText("核心指标")).toBeTruthy();
+  });
+
+  it("combines reports-only and text filters without changing the summary or fetching events", () => {
+    function FilteredExplorer() {
+      const [only, setReportsOnly] = useState(false);
+      const metadata = useEventMetadata("scope");
+      return (
+        <EventExplorer
+          data={response()}
+          filters={filters}
+          onSelectEvent={vi.fn()}
+          directory={{
+            project: "p1",
+            days: 7,
+            view: only ? "configured" : "all",
+            setReportsOnly,
+            metadata,
+            items: [
+              { id: "one", favorite: false, report: newReport("custom", "order_completed") },
+              { id: "two", favorite: true, report: newReport("custom", "order_completed") },
+              { id: "other", favorite: false, report: newReport("custom", "page_view") },
+            ],
+          }}
+        />
+      );
+    }
+    render(<FilteredExplorer />);
+    const summary = screen.getByLabelText("核心指标").textContent;
+    const checkbox = list().getByRole("checkbox", { name: "仅看已有报表的事件" });
+    const search = list().getByRole("searchbox");
+    const rows = () => list().getAllByRole("row").length - 1;
+    expect(rows()).toBe(2);
+    expect(list().getAllByRole("link", { name: "分析" })).toHaveLength(1);
+    expect(list().getByRole("link", { name: "分析" }).getAttribute("href")).toContain(
+      "order_completed",
+    );
+    fireEvent.click(checkbox);
+    expect(rows()).toBe(1);
+    expect(list().getByText("order_completed")).toBeTruthy();
+    fireEvent.change(search, { target: { value: "page_view" } });
+    expect(rows()).toBe(0);
+    expect(list().getByText("没有匹配的事件")).toBeTruthy();
+    fireEvent.click(checkbox);
+    expect(rows()).toBe(1);
+    expect(screen.getByLabelText("核心指标").textContent).toBe(summary);
+    expect(getBehaviorAnalytics).not.toHaveBeenCalled();
+  });
+
+  it("puts the totals above the list and explains sampling only when it matters", async () => {
     const user = userEvent.setup();
     mount(response());
     const totals = screen.getByLabelText("核心指标");
-    expect(within(totals).getByText("事件")).toBeTruthy();
-    expect(within(totals).getByText("用户")).toBeTruthy();
-    expect(within(totals).getByText("会话")).toBeTruthy();
+    expect(within(totals).getByText("事件次数")).toBeTruthy();
+    expect(within(totals).getByText("触发用户")).toBeTruthy();
+    expect(within(totals).getByText("会话数")).toBeTruthy();
     const info = () => screen.getAllByRole("button", { name: "说明" })[0];
     await user.hover(info());
     expect(await screen.findAllByText(/近似去重/)).not.toHaveLength(0);
@@ -135,35 +244,6 @@ describe("event explorer", () => {
     mount(response({ totals: { ...metric(1000, 230), estimated: 1500 } }));
     await user.hover(info());
     expect((await screen.findAllByText(/按采样率还原约/)).length).toBeGreaterThan(0);
-  });
-
-  it("splits events by type and filters to a type on click", () => {
-    const props = mount(response());
-    const card = screen.getByRole("heading", { name: "事件类型" }).closest("section")!;
-    expect(within(card).getByText("页面访问")).toBeTruthy();
-    expect(within(card).getByText("94.2%")).toBeTruthy();
-    fireEvent.click(within(card).getByText("自定义事件"));
-    expect(props.onSelectEvent).toHaveBeenCalledWith("custom");
-    fireEvent.click(within(card).getByRole("button", { name: "页面访问" }));
-    expect(props.onSelectEvent).toHaveBeenLastCalledWith("page_view");
-  });
-
-  it("names countries and lets the distribution switch dimension", async () => {
-    const props = mount(response());
-    const card = screen.getByRole("heading", { name: "事件分布" }).closest("section")!;
-    expect(within(card).getByText("中国 (CN)")).toBeTruthy();
-    expect(within(card).getByText("73.3%")).toBeTruthy();
-    fireEvent.click(within(card).getByRole("combobox", { name: "分布维度" }));
-    fireEvent.click(await screen.findByRole("option", { name: "设备" }));
-    expect(props.onChangeDimension).toHaveBeenCalledWith("device");
-  });
-
-  it("offers event properties as distribution dimensions", async () => {
-    const props = mount(response());
-    const card = screen.getByRole("heading", { name: "事件分布" }).closest("section")!;
-    fireEvent.click(within(card).getByRole("combobox", { name: "分布维度" }));
-    fireEvent.click(await screen.findByRole("option", { name: "tier" }));
-    expect(props.onChangeDimension).toHaveBeenCalledWith("property:tier");
   });
 
   it("opens a row with Enter without changing the page's filters", async () => {
@@ -187,7 +267,9 @@ describe("event explorer", () => {
     ).toBe(true);
     fireEvent.keyDown(dialog, { key: "ArrowDown" });
     expect(within(dialog).getByRole("heading", { name: "页面访问" })).toBeTruthy();
+    expect(within(dialog).queryByRole("link", { name: "分析" })).toBeNull();
     fireEvent.click(within(dialog).getByRole("button", { name: "上一个事件" }));
+    expect(within(dialog).getByRole("link", { name: "分析" })).toBeTruthy();
     expect(within(dialog).getByRole("heading", { name: "order_completed" })).toBeTruthy();
   });
 
@@ -205,6 +287,25 @@ describe("event explorer", () => {
     expect(within(dialog).getByRole("tab", { name: /概览/ }).getAttribute("aria-selected")).toBe(
       "true",
     );
+  });
+
+  it("switches the distribution locally and includes missing groups in the share", async () => {
+    mount(response());
+    fireEvent.click(list().getByText("order_completed").closest("tr")!);
+    const dialog = within(await screen.findByRole("dialog"));
+    const ranking = await dialog.findByLabelText("国家分布 分类排行");
+    expect(ranking.textContent).toContain("72.7%");
+    const queries = vi.mocked(getBehaviorAnalytics).mock.calls.length;
+    fireEvent.click(dialog.getByRole("radio", { name: "圆环图" }));
+    const legend = dialog.getByLabelText("国家分布 分布列表");
+    expect(legend.textContent).toContain("72.7%");
+    const remainder = within(legend).getByText("其他").closest("li")!;
+    expect(within(remainder).getByText("15")).toBeTruthy();
+    expect(within(remainder).getByText("27.3%")).toBeTruthy();
+    fireEvent.click(dialog.getByRole("radio", { name: "排行图" }));
+    expect(dialog.getByLabelText("国家分布 分类排行").textContent).toContain("72.7%");
+    expect(getBehaviorAnalytics).toHaveBeenCalledTimes(queries);
+    expect(getBehaviorSamples).not.toHaveBeenCalled();
   });
 
   it("lists each property's common values and narrows the whole drawer to one", async () => {
@@ -227,8 +328,11 @@ describe("event explorer", () => {
     fireEvent.click(list().getByText("order_completed").closest("tr")!);
     const dialog = await screen.findByRole("dialog");
     const gold = await within(dialog).findByRole("button", { name: "只看 tier = gold" });
+    const analyze = within(dialog).getByRole("link", { name: "分析" }) as HTMLAnchorElement;
+    expect(new URL(analyze.href).searchParams.get("eventName")).toBe("order_completed");
     expect(gold.textContent).toContain("54.5%");
     await user.click(gold);
+    expect(new URL(analyze.href).searchParams.get("detailAttr.tier")).toBe("gold");
     expect(within(dialog).getByLabelText("详情筛选").textContent).toContain("tier = gold");
     await waitFor(() =>
       expect(vi.mocked(getBehaviorAnalytics).mock.lastCall?.[0].q).toBe(

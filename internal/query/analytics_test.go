@@ -95,3 +95,27 @@ func TestBehaviorCountryBudgetFitsWorldMap(t *testing.T) {
 		}
 	}
 }
+
+func TestPreviousWindowUsesBoundedRollupsOnly(t *testing.T) {
+	end := time.Now().UTC().Truncate(time.Minute)
+	f := BehaviorFilters{From: end.Add(-7 * 24 * time.Hour), To: end, Dimension: "country"}
+	prev, ok := previousWindow(f)
+	if !ok || !prev.To.Equal(f.From) || !prev.From.Equal(end.Add(-14*24*time.Hour)) {
+		t.Fatal(prev)
+	}
+	f.From = f.From.Add(-time.Minute)
+	if _, ok := previousWindow(f); ok {
+		t.Fatal("long range must skip comparison")
+	}
+	f.From = end.Add(-time.Hour)
+	f.Query = "country:US"
+	if _, ok := previousWindow(f); !ok {
+		t.Fatal("matching rollup should work")
+	}
+	for _, filter := range []string{"route:/checkout", "attributes.plan:pro", "country:US AND browser:Chrome"} {
+		f.Query = filter
+		if _, ok := previousWindow(f); ok {
+			t.Fatalf("raw search %q must skip comparison", filter)
+		}
+	}
+}

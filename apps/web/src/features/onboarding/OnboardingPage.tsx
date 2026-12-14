@@ -1,5 +1,7 @@
+import { locale } from "@/i18n";
+import { commerceNames } from "@/features/events/eventMetadata";
 import { tr } from "@/i18n/onboarding";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import {
@@ -159,6 +161,7 @@ function ProjectOnboarding({
           {tr("进阶配置")}
         </h2>
         <div className="divide-y divide-base-300 rounded-box border border-base-300 bg-base-100">
+          <EventNamingGuide />
           <a
             href={uploadTokensPath(project.id)}
             className="flex items-center gap-3 px-5 py-4 text-sm hover:bg-base-200/50"
@@ -217,5 +220,61 @@ function OnboardingLoading() {
       <Skeleton className="h-24" />
       <Skeleton className="h-96" aria-label={tr("正在加载 SDK 配置")} />
     </ConsolePage>
+  );
+}
+
+function EventNamingGuide() {
+  const [expanded, setExpanded] = useState(false);
+  const zh = locale === "zh";
+  return (
+    <details className="group" onToggle={(e) => setExpanded(e.currentTarget.open)}>
+      <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-4 text-sm font-medium hover:bg-base-200/50 [&::-webkit-details-marker]:hidden">
+        {zh ? "自定义事件命名指南" : "Custom event naming guide"}
+        <ChevronDownIcon className="size-4 group-open:rotate-180" />
+      </summary>
+      {expanded && (
+        <div className="space-y-3 px-5 pb-5 text-sm">
+          <p>
+            {zh
+              ? "用固定的小写英文名称，单词用下划线分隔。订单号、支付渠道等变化的值放在 attributes，金额等数值放在 measurements。"
+              : "Use stable snake_case names. Put changing values in attributes and numeric values in measurements."}
+          </p>
+          <p className="text-base-content/70">
+            {zh
+              ? "内置电商仪表盘按以下名称统计，收入读取 purchase 的 amount 数值。"
+              : "The built-in commerce dashboard uses these names and reads revenue from the amount measurement on purchase."}
+          </p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {Object.entries(commerceNames).map(([name, titles]) => (
+              <div
+                key={name}
+                className="flex justify-between gap-3 rounded-field bg-base-200/60 px-3 py-2"
+              >
+                <code>{name}</code>
+                <span>{titles[zh ? 0 : 1]}</span>
+              </div>
+            ))}
+          </div>
+          <p>
+            {zh
+              ? "其他业务可自行命名，例如支付失败用 payment_failed。无需预先创建，首次上报后即可在事件页分析。"
+              : "Choose your own names for other actions, such as payment_failed. Events appear after the first report."}
+          </p>
+          <pre className="overflow-auto rounded-box bg-base-200 p-4 text-xs">
+            <code>{`import { captureEvent } from "@openrum/browser";
+
+captureEvent("payment_failed", {
+  attributes: { platform: "H5", psp: "Airwallex", payment_method: "Apple Pay", reason: "Timeout" },
+  measurements: { amount: 29.99, duration_ms: 30000 }
+});`}</code>
+          </pre>
+          <p className="text-base-content/70">
+            {zh
+              ? "事件名长度为 1–80 个字符。请避开 openrum. 前缀和自动点击事件 ui.click。"
+              : "Use 1–80 characters. Avoid the openrum. prefix and the reserved ui.click event."}
+          </p>
+        </div>
+      )}
+    </details>
   );
 }

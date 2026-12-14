@@ -1,3 +1,4 @@
+import type { Directory } from "./ReportDirectory";
 import { tr } from "@/i18n/events";
 import { useMemo, useState } from "react";
 import { ListTreeIcon, TriangleAlertIcon } from "lucide-react";
@@ -7,30 +8,22 @@ import { Button } from "@/components/ui/button";
 import { MonitoringEmpty } from "@/components/ui/MonitoringEmpty";
 import { formatRelative } from "@/features/analytics/format";
 import { eventLabel } from "@/features/analytics/labels";
-import type {
-  BehaviorAnalyticsResponse,
-  BehaviorDimension,
-  BehaviorFilters,
-  BehaviorKind,
-} from "@/lib/api/analytics";
+import type { BehaviorAnalyticsResponse, BehaviorFilters, BehaviorKind } from "@/lib/api/analytics";
 import { kindLabel } from "./catalog";
 import { EventDetailDrawer } from "./EventDetailDrawer";
 import { defaultSort, sortEntries } from "./listColumns";
 import { EventList } from "./EventList";
 import { EventSummary } from "./EventSummary";
 
-/**
- * The Events page body: four summary views in one row, then the list of events. An event
- * opens in a drawer; the filters in the page's search bar decide what the summary shows.
- */
 export function EventExplorer({
+  directory,
   data,
   filters,
   isFetching = false,
   onClearFilters,
   onSelectEvent,
-  onChangeDimension,
 }: {
+  directory?: Directory;
   data: BehaviorAnalyticsResponse;
   filters: BehaviorFilters;
   onClearFilters?: () => void;
@@ -38,10 +31,23 @@ export function EventExplorer({
   isFetching?: boolean;
   /** Pass nothing to clear the event filter, or only a kind to filter by type. */
   onSelectEvent: (kind?: BehaviorKind, name?: string) => void;
-  onChangeDimension: (dimension: BehaviorDimension) => void;
 }) {
   const [sort, setSort] = useState(defaultSort);
-  const rows = useMemo(() => sortEntries(data.catalog, sort), [data.catalog, sort]);
+  const [search, setSearch] = useState("");
+  const sorted = useMemo(() => sortEntries(data.catalog, sort), [data.catalog, sort]);
+  const query = search.trim().toLowerCase();
+  const withReports =
+    directory?.view === "configured"
+      ? new Set(directory.items.map(({ report }) => report.kind + ":" + report.event))
+      : undefined;
+  const rows = sorted.filter(({ kind, name }) => {
+    if (withReports && !withReports.has(kind + ":" + name)) return false;
+    if (!query) return true;
+    const text =
+      directory?.metadata.get(kind, name).search ??
+      (name + " " + eventLabel(kind, name)).toLowerCase();
+    return text.includes(query);
+  });
   const [open, setOpen] = useState<
     { kind: BehaviorKind; name: string; samples?: boolean } | undefined
   >(() => {
@@ -59,6 +65,7 @@ export function EventExplorer({
     const url = new URL(window.location.href);
     if (url.searchParams.has("detail")) {
       url.searchParams.delete("detail");
+      url.searchParams.delete("reportSample");
       for (const key of [...url.searchParams.keys()])
         if (key.startsWith("detailAttr.")) url.searchParams.delete(key);
       window.history.replaceState(window.history.state, "", url);
@@ -92,13 +99,17 @@ export function EventExplorer({
         onClear={() => onSelectEvent()}
       />
       <EventSummary
-        data={data}
-        dimension={filters.dimension}
-        onChangeDimension={onChangeDimension}
-        onSelectKind={(kind) => onSelectEvent(kind)}
+        totals={data.totals}
+        customChanges={data.customChanges}
+        catalog={filters.q || filters.eventKind || filters.eventName ? undefined : data.catalog}
+        metadata={directory?.metadata}
+        onOpen={(name) => setOpen({ kind: "custom", name })}
       />
       <EventList
+        directory={directory}
         catalog={rows}
+        search={search}
+        setSearch={setSearch}
         sort={sort}
         setSort={setSort}
         // The catalog ignores the selected event and the search, so its shares are of its own
@@ -110,6 +121,7 @@ export function EventExplorer({
       />
       {open ? (
         <EventDetailDrawer
+          metadata={directory?.metadata}
           previous={index > 0 ? () => move(index - 1) : undefined}
           next={index >= 0 && index < rows.length - 1 ? () => move(index + 1) : undefined}
           initialSamples={open.samples}

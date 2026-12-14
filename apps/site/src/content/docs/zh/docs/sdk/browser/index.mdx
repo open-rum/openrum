@@ -289,9 +289,7 @@ captureEvent("checkout_started", {
 });
 ```
 
-一个自定义事件由一个名称和两个可选的数据袋组成。只有这两个，它们的区别在于结果在 Analysis 里能
-怎么用：**attributes 是用来分组和过滤的维度，measurements 是用来聚合的数值。** `plan` 属于
-attributes，因为你想看按套餐拆分；`cart_value` 属于 measurements，因为你想看它的求和与分位数。
+把用于分组和筛选的字符串放在 `attributes` 里，例如套餐 `plan`。把要计算总和、平均值或分位数的数值放在 `measurements` 里，例如购物车金额 `cart_value`。两者都可以省略。
 
 | 参数           | 类型                     | 约束                                                                                |
 | -------------- | ------------------------ | ----------------------------------------------------------------------------------- |
@@ -301,6 +299,54 @@ attributes，因为你想看按套餐拆分；`cart_value` 属于 measurements�
 
 两个数据袋各有独立的 20 项额度，并且 ingest 侧的 Envelope schema 会再校验一遍同样的边界，所以
 这些限制不是建议值。
+
+### 支付成功与失败
+
+要看 Web 和 H5 各有多少笔支付成功、分别使用哪家支付服务商（PSP）和哪种支付方式，用 `captureEvent()` 记录支付结果。日志适合补充排查细节。平台、服务商和支付方式来自应用的支付流程，需要显式传给 SDK。
+
+初始化 SDK 后，每次支付尝试只在服务端确认最终结果时调用一次 `trackPayment`。等待确认、前端请求超时或用户刷新结果页时，先核实支付状态，避免误报或重复上报。
+
+```ts title="src/payment.ts"
+import { captureEvent } from "@openrum/browser";
+
+type PaymentResult =
+  | { status: "paid"; amount: number; currency: string }
+  | { status: "failed"; reason: "Declined" | "Timeout" | "Other" };
+
+export function trackPayment(
+  platform: "Web" | "H5",
+  psp: string,
+  paymentMethod: string,
+  result: PaymentResult,
+) {
+  const attributes = { platform, psp, payment_method: paymentMethod };
+
+  if (result.status === "paid") {
+    captureEvent("purchase", {
+      attributes: { ...attributes, currency: result.currency },
+      measurements: { amount: result.amount },
+    });
+  } else {
+    captureEvent("payment_failed", {
+      attributes: { ...attributes, reason: result.reason },
+    });
+  }
+}
+```
+
+例如，H5 用户通过 Stripe 刷卡支付 29.99 美元，确认成功后调用：
+
+```ts
+trackPayment("H5", "Stripe", "Card", {
+  status: "paid",
+  amount: 29.99,
+  currency: "USD",
+});
+```
+
+失败时传入 `{ status: "failed", reason: "Declined" }`。提前约定少量失败原因，避免上报支付网关原文、卡号、用户信息或订单号。
+
+在**事件 → 全部事件**中搜索 `purchase`，打开**样本**核对字段。接着[按平台、PSP 和支付方式统计成功次数](/zh/docs/product/analytics/#事件分析)，或用 `payment_failed` 排查失败原因。
 
 ### 类型是严格的，类型不对就会被丢掉
 

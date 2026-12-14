@@ -97,3 +97,90 @@ func TestBehaviorEventDetail(t *testing.T) {
 		t.Fatalf("31-day range err=%v", err)
 	}
 }
+
+func TestBehaviorComparison(t *testing.T) {
+	db := openClickHouseIntegrationDatabase(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := migrate.ClickHouseUp(ctx, db, migrations.Files); err != nil {
+		t.Fatal(err)
+	}
+	id := uuid.New()
+	end := time.Now().UTC().Truncate(time.Minute)
+	for i, offset := range []int{1, 2, 3, 62, 74, 80, 96} {
+		name := "purchase"
+		env := "production"
+		if i == 2 {
+			name = "signup"
+		}
+		if i == 6 {
+			env = "staging"
+		}
+		at := end.Add(-time.Duration(offset) * time.Minute)
+		if _, err := db.ExecContext(ctx, `INSERT INTO rum_events
+  (project_id,event_id,event_type,timestamp,received_at,environment,session_id,anonymous_user_id,page_id,sample_rate,custom_name,ingest_flags)
+  VALUES (?,?,'custom',?,?,?,?,'user',?,1,?,[])`, id, uuid.New(), at, at, env, uuid.New(), uuid.New(), name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := NewBehaviorRepository(db)
+	f := BehaviorFilters{ProjectID: id, From: end.Add(-61 * time.Minute), To: end, Environment: "production", Projection: "directory", MaxPoints: ConsoleSeriesMaxPoints}
+	result, err := r.Get(ctx, f)
+	if err != nil || len(result.Catalog) != 2 || len(result.Trend) != 0 || result.Totals.Events != 3 {
+		t.Fatalf("directory %+v err=%v", result, err)
+	}
+	for i, count := range []uint64{3, 0} {
+		got := result.Catalog[i].PreviousEvents
+		if got == nil || *got != count {
+			t.Fatalf("counts %+v", result.Catalog)
+		}
+	}
+	if result.CustomChanges == nil || result.CustomChanges.Increase == nil || result.CustomChanges.Decrease == nil || result.CustomChanges.Increase.Name != "signup" || result.CustomChanges.Decrease.Name != "purchase" {
+		t.Fatalf("unexpected changes: %+v", result.CustomChanges)
+	}
+	f.Projection, f.EventKind, f.EventName = "detail", "custom", "purchase"
+	result, err = r.Get(ctx, f)
+	if err != nil || len(result.Catalog) != 0 || result.Totals.Events != 2 || result.Previous == nil || result.Previous.Totals.Events != 3 || result.Previous.Totals.UniqueUsers != 1 || result.Previous.Totals.UniqueSessions != 3 {
+		t.Fatalf("detail %+v previous %+v err=%v", result, result.Previous, err)
+	}
+	var count uint64
+	for _, p := range result.Previous.Trend {
+		if p.Bucket.Before(f.From.Add(-5*time.Minute)) || !p.Bucket.Before(end) {
+			t.Fatal(p)
+		}
+		count += p.Metric.Events
+	}
+	if count != 3 {
+		t.Fatal(count)
+	}
+	// Exercise the 200-row cap with a different ranking in the preceding period.
+	if _, err := db.ExecContext(ctx, `INSERT INTO rum_events
+ (project_id,event_id,event_type,timestamp,received_at,environment,session_id,anonymous_user_id,page_id,sample_rate,custom_name,ingest_flags)
+ SELECT ?,generateUUIDv4(),'custom',addMinutes(toDateTime(?),-if(number<240,2,80)),now(),'production',generateUUIDv4(),'user',generateUUIDv4(),1,concat('action_',toString(number%240)),[] FROM numbers(480)`, id, end.Unix()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO rum_events
+ (project_id,event_id,event_type,timestamp,received_at,environment,session_id,anonymous_user_id,page_id,sample_rate,custom_name,ingest_flags)
+ SELECT ?,generateUUIDv4(),'custom',addMinutes(toDateTime(?),-80),now(),'production',generateUUIDv4(),'user',generateUUIDv4(),1,'stopped',[] FROM numbers(7)`, id, end.Unix()); err != nil {
+		t.Fatal(err)
+	}
+	f.Projection, f.EventKind, f.EventName = "directory", "", ""
+	many, err := r.Get(ctx, f)
+	if err != nil || len(many.Catalog) != 200 {
+		t.Fatalf("catalog size %d: %v", len(many.Catalog), err)
+	}
+	if many.CustomChanges == nil || many.CustomChanges.Decrease == nil || *many.CustomChanges.Decrease != (CustomEventChange{Name: "stopped", PreviousEvents: 7}) || many.CustomChanges.Increase == nil || many.CustomChanges.Increase.Name != "signup" {
+		t.Fatalf("missed changes outside top 200: %+v", many.CustomChanges)
+	}
+	for _, row := range many.Catalog {
+		if row.PreviousEvents == nil || (row.Name != "purchase" && *row.PreviousEvents != 1) {
+			t.Fatalf("missing previous count %+v", row)
+		}
+	}
+	f.From = end.Add(-8 * 24 * time.Hour)
+	long, err := r.Get(ctx, f)
+	if err != nil || len(long.Catalog) != 200 || long.Catalog[0].PreviousEvents != nil {
+		t.Fatalf("long range: %v", err)
+	}
+
+}

@@ -715,6 +715,8 @@ export default {
   全局分析筛选: "Global filters",
   "选择时间范围，当前为 {0}": "Choose time range, currently {0}",
   快捷时间范围: "Quick ranges",
+  "日历加载失败，仍可使用快捷时间范围。": "Calendar unavailable. Quick ranges are still available.",
+  刷新页面: "Reload page",
   自定义日期和时间: "Custom date and time",
   "请在日历中选择完整的开始和结束日期。": "Select both start and end dates.",
   "结束时间必须晚于开始时间。": "End must be after start.",

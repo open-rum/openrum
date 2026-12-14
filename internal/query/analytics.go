@@ -30,6 +30,7 @@ var (
 )
 
 type BehaviorFilters struct {
+	Projection  string
 	ProjectID   uuid.UUID
 	From        time.Time
 	To          time.Time
@@ -47,14 +48,16 @@ type BehaviorFilters struct {
 	Query string
 }
 
-// behaviorSchema is what the Events search accepts: the event's own properties.
+const behaviorSource = "if(domain(referrer)='','direct',domain(referrer))"
+
 // behaviorSchema is what the Events search narrows by: the dimensions every page shares and
-// the events' own properties. Country, device and browser are also rollup dimensions.
+// the events' own properties. Country, device, browser and source are also rollup dimensions.
 var behaviorSchema = search.Schema{
 	Fields: []search.Field{
 		{Key: "country", Exprs: []string{"country"}, Type: search.Enum, Normalize: upperCountry},
 		{Key: "device", Aliases: []string{"deviceType"}, Exprs: []string{"device_type"}, Type: search.Enum},
 		{Key: "browser", Exprs: []string{"browser"}, Type: search.Enum},
+		{Key: "source", Exprs: []string{behaviorSource}, Type: search.Enum},
 		{Key: "route", Aliases: []string{"page"}, Exprs: []string{"route", "page_url_normalized"}, Type: search.Text},
 		{Key: "release", Exprs: []string{"release"}, Type: search.Text},
 	},
@@ -63,10 +66,10 @@ var behaviorSchema = search.Schema{
 }
 
 // behaviorRollupDimensions are the search fields behavior_metrics_1m also keeps as rows.
-var behaviorRollupDimensions = map[string]bool{"country": true, "device": true, "browser": true}
+var behaviorRollupDimensions = map[string]bool{"country": true, "device": true, "browser": true, "source": true}
 
 // behaviorRollupSearch is the one shape the rollup answers directly: a single condition that
-// a dimension (a property, country, device or browser) equals one of some values.
+// a dimension (a property, country, device, source or browser) equals one of some values.
 // behavior_metrics_1m counts every value of every such dimension, so the totals and trend for
 // plan=pro read the "property:plan" rows whose value is pro. Anything else, such as two
 // conditions together, "contains" or a route, reads raw events.
@@ -129,9 +132,10 @@ type BehaviorBreakdown struct {
 }
 
 type BehaviorEventSummary struct {
-	Kind   string         `json:"kind"`
-	Name   string         `json:"name"`
-	Metric BehaviorMetric `json:"metric"`
+	PreviousEvents *uint64        `json:"previousEvents,omitempty"`
+	Kind           string         `json:"kind"`
+	Name           string         `json:"name"`
+	Metric         BehaviorMetric `json:"metric"`
 }
 
 type BehaviorPropertySummary struct {
@@ -158,15 +162,17 @@ type BehaviorFreshness struct {
 }
 
 type BehaviorAnalytics struct {
-	From       time.Time                 `json:"from"`
-	To         time.Time                 `json:"to"`
-	Dimension  string                    `json:"dimension"`
-	Interval   string                    `json:"interval"`
-	Totals     BehaviorMetric            `json:"totals"`
-	Trend      []BehaviorTrendPoint      `json:"trend"`
-	Breakdown  []BehaviorBreakdown       `json:"breakdown"`
-	Catalog    []BehaviorEventSummary    `json:"catalog"`
-	Properties []BehaviorPropertySummary `json:"properties"`
+	CustomChanges *CustomEventChanges       `json:"customChanges,omitempty"`
+	Previous      *BehaviorPrevious         `json:"previous,omitempty"`
+	From          time.Time                 `json:"from"`
+	To            time.Time                 `json:"to"`
+	Dimension     string                    `json:"dimension"`
+	Interval      string                    `json:"interval"`
+	Totals        BehaviorMetric            `json:"totals"`
+	Trend         []BehaviorTrendPoint      `json:"trend"`
+	Breakdown     []BehaviorBreakdown       `json:"breakdown"`
+	Catalog       []BehaviorEventSummary    `json:"catalog"`
+	Properties    []BehaviorPropertySummary `json:"properties"`
 	// Numeric Custom Event measurements. Summary is every key; Breakdown is the one
 	// named by the Measurement filter, split by Dimension, and is null without it.
 	Measurements         []BehaviorMeasurementSummary `json:"measurements"`
@@ -226,6 +232,9 @@ func NormalizeBehaviorFilters(filters BehaviorFilters) (BehaviorFilters, error) 
 	filters.Dimension = strings.TrimSpace(filters.Dimension)
 	if filters.Dimension == "" {
 		filters.Dimension = "country"
+	}
+	if filters.Projection != "" && filters.Projection != "directory" && (filters.Projection != "detail" || filters.EventName == "" || filters.EventKind == "") {
+		return BehaviorFilters{}, ErrInvalidBehaviorFilters
 	}
 	if filters.ProjectID == uuid.Nil || filters.From.IsZero() || !filters.From.Before(filters.To) ||
 		filters.To.Sub(filters.From) > behaviorMaxRange || !validSeriesPointBudget(filters.MaxPoints) ||
@@ -306,6 +315,9 @@ func (repository *BehaviorRepository) Get(ctx context.Context, requested Behavio
 	if err != nil {
 		return BehaviorAnalytics{}, err
 	}
+	if filters.Projection == "directory" {
+		return repository.directory(ctx, filters, interval, totals, latest)
+	}
 	trend, err := repository.trend(ctx, filters, interval)
 	if err != nil {
 		return BehaviorAnalytics{}, err
@@ -314,7 +326,7 @@ func (repository *BehaviorRepository) Get(ctx context.Context, requested Behavio
 	if err != nil {
 		return BehaviorAnalytics{}, err
 	}
-	catalog, err := repository.catalog(ctx, filters)
+	catalog, err := repository.optionalCatalog(ctx, filters)
 	if err != nil {
 		return BehaviorAnalytics{}, err
 	}
@@ -334,7 +346,8 @@ func (repository *BehaviorRepository) Get(ctx context.Context, requested Behavio
 		}
 	}
 	return BehaviorAnalytics{
-		From: filters.From, To: filters.To, Dimension: filters.Dimension, Interval: interval,
+		Previous: repository.previousDetail(ctx, filters, interval),
+		From:     filters.From, To: filters.To, Dimension: filters.Dimension, Interval: interval,
 		Totals: totals, Trend: trend, Breakdown: breakdown, Catalog: catalog, Properties: properties,
 		Measurements: measurements, MeasurementBreakdown: measurementBreakdown,
 		Freshness:   behaviorFreshness(latest, repository.now()),
@@ -408,13 +421,15 @@ func (repository *BehaviorRepository) ListSamples(ctx context.Context, requested
 	return result, rows.Err()
 }
 
+const behaviorCatalogLimit = 200
+
 func (repository *BehaviorRepository) catalog(ctx context.Context, filters BehaviorFilters) ([]BehaviorEventSummary, error) {
 	filters.EventKind, filters.EventName = "", ""
 	where, arguments := behaviorWhere(filters, "all")
 	rows, err := repository.database.QueryContext(ctx, `SELECT event_kind,event_name,
 		uniqCombined64Merge(events) AS event_count,sumMerge(estimated),coalesce(uniqCombined64Merge(unique_users),0),coalesce(uniqCombined64Merge(unique_sessions),0)
 		FROM behavior_metrics_1m WHERE `+where+`
-		GROUP BY event_kind,event_name ORDER BY event_count DESC,event_kind,event_name LIMIT 200`, arguments...)
+		GROUP BY event_kind,event_name ORDER BY event_count DESC,event_kind,event_name LIMIT ?`, append(arguments, behaviorCatalogLimit)...)
 	if err != nil {
 		return nil, fmt.Errorf("query behavior event catalog: %w", err)
 	}
@@ -698,7 +713,7 @@ func behaviorRawDimension(dimension string) (string, []any) {
 	case "browser":
 		return "if(browser='','unknown',toString(browser))", nil
 	case "source":
-		return "if(domain(referrer)='','direct',domain(referrer))", nil
+		return behaviorSource, nil
 	}
 	return "attributes[?]", []any{strings.TrimPrefix(dimension, "property:")}
 }
@@ -731,6 +746,9 @@ func (repository *BehaviorRepository) getRaw(ctx context.Context, filters Behavi
 		latestAt = &value
 	}
 
+	if filters.Projection == "directory" {
+		return repository.directory(ctx, filters, interval, totals, latestAt)
+	}
 	trend := make([]BehaviorTrendPoint, 0)
 	rows, err := repository.database.QueryContext(ctx, `SELECT toStartOfInterval(timestamp, INTERVAL `+interval+`) AS point,`+behaviorRawMetrics+`
 		FROM rum_events WHERE `+where+` GROUP BY point ORDER BY point`, arguments...)
@@ -785,7 +803,7 @@ func (repository *BehaviorRepository) getRaw(ctx context.Context, filters Behavi
 		return BehaviorAnalytics{}, err
 	}
 
-	catalog, err := repository.catalog(ctx, filters)
+	catalog, err := repository.optionalCatalog(ctx, filters)
 	if err != nil {
 		return BehaviorAnalytics{}, err
 	}

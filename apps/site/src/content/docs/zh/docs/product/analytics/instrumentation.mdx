@@ -42,6 +42,10 @@ captureEvent("checkout_completed", {
   OpenRUM 不做汇率换算，`currency` 属性仅用于筛选和拆分。同一项目的 `amount` 请统一使用同一种货币上报，并在**项目设置 → 常规 → 收入币种**中选择该货币，控制台会在金额前自动显示对应货币符号。
 </Aside>
 
+## 支付渠道与失败原因
+
+要比较 Web 和 H5 各家服务商的支付次数，参照[支付结果上报示例](/zh/docs/sdk/browser/#支付成功与失败)，再[配置渠道报表和失败原因报表](/zh/docs/product/analytics/#事件分析)。如果已经用 `checkout_completed` 记录支付成功，可以沿用这个事件名并补充渠道属性，避免为同一次成功再报一条 `purchase`。
+
 ## 功能采用率
 
 ```ts title="src/toolbar.ts"

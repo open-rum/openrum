@@ -1,3 +1,11 @@
+import {
+  samples as reportSamples,
+  summary,
+  eventNames,
+  kindOf,
+  type Sample,
+  type EventKey,
+} from "./eventReport";
 import { tr } from "@/i18n";
 import type {
   BehaviorAnalyticsResponse,
@@ -10,7 +18,7 @@ import type {
 import { ago, range, browsers, countries, routes, matches } from "./storefront";
 
 import { sessions, timeline } from "./activity";
-import { behaviorSample, catalog, categories } from "./samples";
+import { behaviorSample, catalog, categories, reportSample } from "./samples";
 const dimensions: Record<string, string[]> = {
   country: countries,
   browser: browsers,
@@ -26,8 +34,112 @@ function weights(dimension: string) {
   const total = labels.reduce((n, _, i) => n + 0.68 ** i, 0);
   return labels.map((value, i) => ({ value, share: 0.68 ** i / total }));
 }
+function matchingSamples(
+  event: EventKey,
+  q: URLSearchParams,
+  filters: ReturnType<typeof range>["filters"],
+  anchor = +filters.to,
+) {
+  const query = q.get("q");
+  return reportSamples(event, anchor, filters.environment).filter(
+    (e) =>
+      e.timestamp >= +filters.from &&
+      e.timestamp < +filters.to &&
+      (!query ||
+        matches(q, {
+          name: event,
+          event,
+          route: "/checkout",
+          ...e.attributes,
+          ...Object.fromEntries(
+            Object.entries(e.attributes).map(([key, v]) => ["attributes." + key, v]),
+          ),
+        })),
+  );
+}
+
+const sampleMetric = (rows: Sample[]) => ({
+  events: rows.length,
+  estimated: rows.length,
+  uniqueUsers: new Set(rows.map((r) => r.user)).size,
+  uniqueSessions: new Set(rows.map((r) => r.session)).size,
+  approximate: false,
+});
+
+function sampleDetail(
+  items: Sample[],
+  dimension: string,
+  measurement: string,
+  buckets: string[],
+  step: number,
+) {
+  const metric = sampleMetric;
+  const groups = (field: string) => {
+    const map = new Map<string, Sample[]>();
+    for (const row of items) {
+      const value = row.attributes[field];
+      if (value === undefined) continue;
+      const rows = map.get(value) ?? [];
+      rows.push(row);
+      map.set(value, rows);
+    }
+    return [...map].sort((a, b) => b[1].length - a[1].length);
+  };
+  const distribution = groups(dimension.replace(/^property:/, ""));
+  const keys = Object.keys(items[0]?.measurements ?? {});
+  const measure = keys.includes(measurement) ? measurement : keys[0];
+  const series = buckets.map(() => [] as Sample[]);
+  const start = Date.parse(buckets[0]);
+  for (const row of items) series[Math.floor((row.timestamp - start) / step)]?.push(row);
+  const amounts = (rows: Sample[], key: string) => {
+    const total = rows.reduce((sum, r) => sum + r.measurements[key], 0);
+    return { samples: rows.length, total, estimated: total, average: total / rows.length };
+  };
+  return {
+    totals: metric(items),
+    sampleCount: items.length,
+    trend: buckets.map((bucket, i) => ({ bucket, metric: metric(series[i]) })),
+    breakdown: distribution.map(([value, rows]) => ({ value, metric: metric(rows) })),
+    properties: Object.keys(items[0]?.attributes ?? {})
+      .filter((key) => !["country", "device", "browser", "os", "release", "route"].includes(key))
+      .sort()
+      .flatMap((name) => {
+        const values = groups(name);
+        return values.length
+          ? [
+              {
+                name,
+                cardinality: values.length,
+                events: items.length,
+                topValues: values.map(([value, rows]) => ({ value, events: rows.length })),
+              },
+            ]
+          : [];
+      }),
+    measurements: items.length
+      ? keys.map((name) => {
+          const values = items.map((r) => r.measurements[name]).sort((a, b) => a - b);
+          return {
+            name,
+            ...amounts(items, name),
+            minimum: values[0],
+            maximum: values[values.length - 1],
+            p50: values[Math.ceil(values.length * 0.5) - 1],
+            p90: values[Math.ceil(values.length * 0.9) - 1],
+          };
+        })
+      : [],
+    measurementBreakdown: measure
+      ? distribution.map(([value, rows]) => ({
+          value,
+          ...amounts(rows, measure),
+        }))
+      : [],
+  };
+}
+
 export function events(q: URLSearchParams, id?: string): BehaviorAnalyticsResponse {
-  const { window, buckets, scale, intervalSeconds } = range(q, id);
+  const { window, buckets, filters, intervalSeconds } = range(q, id);
   const dimension = q.get("dimension") || "country";
   const metric = (n: number, index = 0) => ({
     events: Math.round(n),
@@ -36,12 +148,100 @@ export function events(q: URLSearchParams, id?: string): BehaviorAnalyticsRespon
     uniqueSessions: Math.round(n * (0.58 + (index % 4) * 0.06)),
     approximate: true,
   });
-  const counts = catalog.map((name, i) => ({
-    name,
-    kind: i < 3 ? name : "custom",
-    metric: metric([186321, 120305, 99310, 77120, 34675, 19236, 9231, 5240, 4930][i] * scale, i),
-  }));
+  const span = +filters.to - +filters.from;
+  const compare = span > 0 && span <= 7 * 86400000 && span % 60000 === 0 && !q.get("q");
+  const directory = q.get("projection") === "directory";
   const name = q.get("eventName");
+  const kind = q.get("eventKind");
+  const keys = (catalog as EventKey[]).filter(
+    (key) => !directory || ((!name || key === name) && (!kind || kindOf(key) === kind)),
+  );
+  const before =
+    compare && directory
+      ? summary(+filters.from - span, +filters.from, filters.environment, +filters.to, keys)
+      : undefined;
+  const stats = summary(+filters.from, +filters.to, filters.environment, +filters.to, keys);
+  const counts = keys.map((key) => ({
+    name: key,
+    kind: kindOf(key),
+    metric: stats.metrics.get(key)!,
+    previousEvents: before?.metrics.get(key)?.events,
+  }));
+  if (directory) {
+    let totals = stats.totals;
+    if (q.get("q")) {
+      const users = new Set<number>(),
+        sessions = new Set<number>();
+      let events = 0;
+      for (const row of counts) {
+        const matches = matchingSamples(row.name, q, filters);
+        for (const e of matches) {
+          users.add(e.user);
+          sessions.add(e.session);
+        }
+        events += matches.length;
+        row.metric = sampleMetric(matches);
+      }
+      totals = {
+        events,
+        estimated: events,
+        uniqueUsers: users.size,
+        uniqueSessions: sessions.size,
+        approximate: false,
+      };
+    }
+    return {
+      ...window,
+      dimension,
+      interval: intervalSeconds / 60 + " MINUTE",
+      catalog: q.get("q") ? counts.filter((row) => row.metric.events) : counts,
+      totals,
+      sampleCount: totals.events,
+      rowLimit: 20,
+      trend: [],
+      breakdown: [],
+      properties: [],
+      measurements: [],
+      freshness: { latestReceivedAt: ago(0.4, +filters.to), ageSeconds: 24, stale: false },
+    };
+  }
+  if (name && Object.hasOwn(eventNames, name)) {
+    const prev =
+      compare && q.get("projection") === "detail"
+        ? sampleDetail(
+            matchingSamples(
+              name as EventKey,
+              q,
+              {
+                ...filters,
+                from: new Date(+filters.from - span),
+                to: filters.from,
+              },
+              +filters.to,
+            ).map((row) => ({ ...row, timestamp: row.timestamp + span })),
+            dimension,
+            "",
+            buckets,
+            intervalSeconds * 1000,
+          )
+        : undefined;
+    return {
+      ...window,
+      dimension,
+      interval: intervalSeconds / 60 + " MINUTE",
+      catalog: counts,
+      rowLimit: 20,
+      freshness: { latestReceivedAt: ago(0.4, +filters.to), ageSeconds: 24, stale: false },
+      previous: prev?.totals.events ? { totals: prev.totals, trend: prev.trend } : undefined,
+      ...sampleDetail(
+        matchingSamples(name as EventKey, q, filters),
+        dimension,
+        q.get("measurement") ?? "amount",
+        buckets,
+        intervalSeconds * 1000,
+      ),
+    };
+  }
   const fields = (c: (typeof counts)[number]) => ({
     name: c.name,
     event: c.name,
@@ -80,7 +280,7 @@ export function events(q: URLSearchParams, id?: string): BehaviorAnalyticsRespon
   return {
     ...window,
     dimension,
-    interval: intervalSeconds / 60 + "m",
+    interval: intervalSeconds / 60 + " MINUTE",
     totals,
     trend: buckets.map((bucket, i) => ({ bucket, metric: metric((total * wave[i]) / sum, index) })),
     breakdown: distribution.map(({ value, share }) => ({
@@ -127,6 +327,17 @@ export function events(q: URLSearchParams, id?: string): BehaviorAnalyticsRespon
 
 export function samples(q: URLSearchParams) {
   const { window, filters } = range(q);
+  const event = q.get("eventName") ?? "";
+  if (Object.hasOwn(eventNames, event)) {
+    const selected = matchingSamples(event as EventKey, q, filters)
+      .slice(-12)
+      .reverse();
+    return {
+      window,
+      limit: 12,
+      samples: selected.map((e) => reportSample(event as EventKey, e)),
+    };
+  }
   return {
     window,
     limit: 12,

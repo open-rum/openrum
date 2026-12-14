@@ -309,11 +309,7 @@ captureEvent("checkout_started", {
 });
 ```
 
-A Custom Event takes a name and two optional bags of data. There are only two, and the
-difference between them is what you can do with the result in Analysis: **attributes are
-the dimensions you group and filter by, measurements are the numbers you aggregate.**
-`plan` is an attribute because you want a breakdown per plan; `cart_value` is a measurement
-because you want its sum and percentiles.
+Use `attributes` for strings you want to group or filter by, such as `plan`. Use `measurements` for numbers you want to sum, average or compare by percentile, such as `cart_value`. Both are optional.
 
 | Parameter      | Type                     | Rules                                                                                                   |
 | -------------- | ------------------------ | ------------------------------------------------------------------------------------------------------- |
@@ -323,6 +319,54 @@ because you want its sum and percentiles.
 
 The two bags have separate 20-entry budgets, and the same limits are enforced again by the
 Envelope schema at ingest, so nothing here is advisory.
+
+### Payment successes and failures
+
+To count successful payments on Web and H5 (mobile web) by payment service provider (PSP) and payment method, record each outcome with `captureEvent()`. Use logs for diagnostic details. Pass the platform, provider and method explicitly from your checkout flow.
+
+After SDK initialization, call `trackPayment` once per attempt when your server confirms the final outcome. If a request times out, a payment is pending or the customer reloads the result page, check the payment status before reporting it.
+
+```ts title="src/payment.ts"
+import { captureEvent } from "@openrum/browser";
+
+type PaymentResult =
+  | { status: "paid"; amount: number; currency: string }
+  | { status: "failed"; reason: "Declined" | "Timeout" | "Other" };
+
+export function trackPayment(
+  platform: "Web" | "H5",
+  psp: string,
+  paymentMethod: string,
+  result: PaymentResult,
+) {
+  const attributes = { platform, psp, payment_method: paymentMethod };
+
+  if (result.status === "paid") {
+    captureEvent("purchase", {
+      attributes: { ...attributes, currency: result.currency },
+      measurements: { amount: result.amount },
+    });
+  } else {
+    captureEvent("payment_failed", {
+      attributes: { ...attributes, reason: result.reason },
+    });
+  }
+}
+```
+
+For example, after confirming a successful USD 29.99 card payment on H5 through Stripe, call the helper with the following values.
+
+```ts
+trackPayment("H5", "Stripe", "Card", {
+  status: "paid",
+  amount: 29.99,
+  currency: "USD",
+});
+```
+
+For a failed attempt, pass `{ status: "failed", reason: "Declined" }`. Use a small set of failure categories. Keep raw gateway messages, card numbers, personal details and order IDs out of the event.
+
+Search for `purchase` in **Events → All events** and open **Samples** to verify the fields. Then [count successes by platform, PSP and method](/docs/product/analytics/#event-analysis) or investigate failures with `payment_failed`.
 
 ### Values are typed strictly, and the wrong type is dropped
 

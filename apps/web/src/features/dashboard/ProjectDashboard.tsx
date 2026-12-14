@@ -57,6 +57,7 @@ import { DashboardGrid } from "./DashboardGrid";
 import { normalizeGroups } from "./groups";
 import { DashboardDensity } from "./DashboardDensity";
 
+const PinnedReports = lazy(() => import("../analytics/reports/PinnedReports"));
 const ModuleEditor = lazy(() => import("./ModuleEditor"));
 
 export default function ProjectDashboard({
@@ -555,6 +556,11 @@ function PersonalDashboard({
             {tr("你已有 {0} 个仪表盘，删除一个后才能另存。", MAX_DASHBOARDS)}
           </p>
         ) : null}
+        {activeId === BUILT_IN_DASHBOARD_ID && !editing && (
+          <Suspense fallback={null}>
+            <PinnedReports project={project.id} user={userId} />
+          </Suspense>
+        )}
         {compatible ? (
           <BuiltInOverviewContext value={builtIn}>
             <DashboardGrid

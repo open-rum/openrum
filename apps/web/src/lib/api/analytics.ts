@@ -12,7 +12,15 @@ const metricSchema = z.object({
   approximate: z.boolean(),
 });
 
+const customEventChange = z.object({
+  name: z.string(),
+  events: z.number().int().nonnegative(),
+  previousEvents: z.number().int().nonnegative(),
+});
 export const behaviorAnalyticsSchema = z.object({
+  customChanges: z
+    .object({ increase: customEventChange.optional(), decrease: customEventChange.optional() })
+    .optional(),
   from: isoTimeSchema,
   to: isoTimeSchema,
   dimension: z.string(),
@@ -20,7 +28,20 @@ export const behaviorAnalyticsSchema = z.object({
   totals: metricSchema,
   trend: z.array(z.object({ bucket: isoTimeSchema, metric: metricSchema })),
   breakdown: z.array(z.object({ value: z.string(), metric: metricSchema })),
-  catalog: z.array(z.object({ kind: z.string(), name: z.string(), metric: metricSchema })),
+  previous: z
+    .object({
+      totals: metricSchema,
+      trend: z.array(z.object({ bucket: isoTimeSchema, metric: metricSchema })),
+    })
+    .optional(),
+  catalog: z.array(
+    z.object({
+      kind: z.string(),
+      name: z.string(),
+      metric: metricSchema,
+      previousEvents: z.number().int().nonnegative().optional(),
+    }),
+  ),
   properties: z.array(
     z.object({
       name: z.string(),
@@ -176,6 +197,7 @@ export type PathResult = z.infer<typeof pathResultSchema>;
 export type RetentionResult = z.infer<typeof retentionResultSchema>;
 
 export type BehaviorFilters = {
+  projection?: "directory" | "detail";
   projectId: string;
   from: Date;
   to: Date;
@@ -222,6 +244,7 @@ export function serializeBehaviorFilters(filters: BehaviorFilters) {
     dimension: filters.dimension,
   });
   if (filters.environment) parameters.set("environment", filters.environment);
+  if (filters.projection) parameters.set("projection", filters.projection);
   if (filters.maxPoints) parameters.set("maxPoints", String(filters.maxPoints));
   if (filters.eventKind) parameters.set("eventKind", filters.eventKind);
   if (filters.eventName) parameters.set("eventName", filters.eventName);
