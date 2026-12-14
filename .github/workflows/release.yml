@@ -12,25 +12,20 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  verify:
-    uses: ./.github/workflows/ci.yml
-    with:
-      run_e2e: false
-    permissions:
-      contents: read
-
-  prepare:
-    needs: verify
+  plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 5
     outputs:
       version: ${{ steps.version.outputs.version }}
+      image: ${{ steps.prior.outputs.image }}
+      release: ${{ steps.prior.outputs.release }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -45,6 +40,45 @@ jobs:
         env:
           RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
         run: node scripts/release/check-version.mjs
+      - name: Find a verified pair of artifacts from a main rehearsal
+        id: prior
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: node scripts/release/reuse.mjs artifacts
+
+  # Wait for an ongoing push CI without blocking packaging or image builds.
+  evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      verified: ${{ steps.ci.outputs.verified }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: ci
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release/reuse.mjs ci
+
+  verify:
+    needs: evidence
+    if: needs.evidence.outputs.verified == ''
+    uses: ./.github/workflows/ci.yml
+    with:
+      run_e2e: false
+    permissions:
+      contents: read
+
+  prepare:
+    needs: plan
+    if: needs.plan.outputs.release == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}:${{ steps.upload.outputs.artifact-digest }}
+    steps:
+      - uses: actions/checkout@v7
       - uses: pnpm/setup@v2
         with:
           runtime: node@24
@@ -65,18 +99,18 @@ jobs:
           for script in deploy/compose/*-production.sh deploy/compose/upgrade.sh; do bash -n "$script"; done
           shellcheck deploy/compose/backup-production.sh deploy/compose/restore-production.sh deploy/compose/upgrade.sh
           node scripts/release/package-compose.mjs \
-            --version "${{ steps.version.outputs.version }}" \
+            --version "${{ needs.plan.outputs.version }}" \
             --output-dir release-artifacts
       - name: Build docs from the tagged source
         env:
           PUBLIC_REPOSITORY_URL: https://github.com/open-rum/openrum
-          PUBLIC_OPENRUM_RELEASE: v${{ steps.version.outputs.version }}
+          PUBLIC_OPENRUM_RELEASE: v${{ needs.plan.outputs.version }}
           PUBLIC_COMMIT_SHA: ${{ github.sha }}
         run: |
           pnpm run site:build
           node scripts/site/check-built-links.mjs
           node scripts/site/check-performance-budget.mjs
-          tar -C apps/site/dist -czf "release-artifacts/openrum-docs-${{ steps.version.outputs.version }}.tar.gz" .
+          tar -C apps/site/dist -czf "release-artifacts/openrum-docs-${{ needs.plan.outputs.version }}.tar.gz" .
       - name: Write release checksums
         # upgrade.sh verifies the Compose bundle against this file before applying it.
         run: |
@@ -84,34 +118,98 @@ jobs:
           sha256sum openrum-*.tgz openrum-*.tar.gz > SHA256SUMS
           cat SHA256SUMS
       - uses: actions/upload-artifact@v6
+        id: upload
         with:
-          name: openrum-release-${{ steps.version.outputs.version }}
+          name: openrum-release-${{ needs.plan.outputs.version }}-${{ github.run_attempt }}
           path: release-artifacts/
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 2
 
-  publish:
-    if: github.event_name == 'push' && github.repository == 'open-rum/openrum'
-    needs: prepare
+  image:
+    needs: plan
+    if: needs.plan.outputs.image == ''
     runs-on: ubuntu-latest
-    timeout-minutes: 90
-    environment: public-release
-    permissions:
-      contents: write
-      packages: write
+    timeout-minutes: 60
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}:${{ steps.upload.outputs.artifact-digest }}
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
+      - name: Build both architectures without pushing to a registry
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: Dockerfile
+          platforms: linux/amd64,linux/arm64
+          outputs: type=oci,dest=${{ runner.temp }}/image.tar
+          cache-from: |
+            type=gha,scope=openrum-product
+            type=registry,ref=ghcr.io/open-rum/openrum:buildcache
+          cache-to: type=gha,scope=openrum-product,mode=max,ignore-error=true
+          build-args: |
+            VERSION=${{ needs.plan.outputs.version }}
+            COMMIT=${{ github.sha }}
+          provenance: true
+          sbom: true
+      - name: Check OCI platforms and run each image locally
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y skopeo
+          bash scripts/release/verify-image.sh "$RUNNER_TEMP/image.tar"
+      - uses: actions/upload-artifact@v6
+        id: upload
+        with:
+          name: openrum-image-${{ needs.plan.outputs.version }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/image.tar
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+
+  publish:
+    needs: [plan, evidence, verify, prepare, image]
+    if: >-
+      always() && !cancelled() && github.event_name == 'push' &&
+      github.repository == 'open-rum/openrum' &&
+      needs.plan.result == 'success' && needs.evidence.result == 'success' &&
+      (needs.verify.result == 'success' ||
+        (needs.verify.result == 'skipped' && needs.evidence.outputs.verified != '')) &&
+      ((needs.prepare.result == 'success' && needs.image.result == 'success') ||
+        (needs.prepare.result == 'skipped' && needs.image.result == 'skipped' &&
+         needs.plan.outputs.release != '' && needs.plan.outputs.image != ''))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: public-release
+    env:
+      GH_REPO: ${{ github.repository }}
+    permissions:
+      contents: write
+      packages: write
+      actions: read
+    steps:
+      - name: Download immutable artifacts and verify SHA-256 before extraction
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: ${{ needs.plan.outputs.image || needs.image.outputs.artifact }}
+          RELEASE: ${{ needs.plan.outputs.release || needs.prepare.outputs.artifact }}
+        run: |
+          set -euo pipefail
+          for artifact in "$IMAGE" "$RELEASE"; do
+            [[ "$artifact" =~ ^([0-9]+):(sha256:)?([0-9a-f]{64})$ ]] || exit 1
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/${BASH_REMATCH[1]}/zip" > "$RUNNER_TEMP/bundle.zip"
+            echo "${BASH_REMATCH[3]}  $RUNNER_TEMP/bundle.zip" | sha256sum -c -
+            unzip -q "$RUNNER_TEMP/bundle.zip" -d release-artifacts
+          done
+          cd release-artifacts
+          test -s image.tar
+          sha256sum -c SHA256SUMS
+          sudo apt-get update -qq
+          sudo apt-get install -y skopeo
       - uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: actions/download-artifact@v6
-        with:
-          name: openrum-release-${{ needs.prepare.outputs.version }}
-          path: release-artifacts
       - name: Reject an existing GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -122,7 +220,7 @@ jobs:
           fi
       - name: Reject a previously published application image tag
         run: |
-          image="ghcr.io/open-rum/openrum:${{ needs.prepare.outputs.version }}"
+          image="ghcr.io/open-rum/openrum:${{ needs.plan.outputs.version }}"
           if docker manifest inspect "$image" >/dev/null 2>&1; then
             echo "$image already exists; publish a new version instead of overwriting it." >&2
             exit 1
@@ -135,41 +233,32 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           printf '%s' "$GHCR_TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          if helm show chart oci://ghcr.io/open-rum/charts/openrum --version "${{ needs.prepare.outputs.version }}" >/dev/null 2>&1; then
-            echo "OCI Chart ${{ needs.prepare.outputs.version }} already exists; publish a new version instead of overwriting it." >&2
+          if helm show chart oci://ghcr.io/open-rum/charts/openrum --version "${{ needs.plan.outputs.version }}" >/dev/null 2>&1; then
+            echo "OCI Chart ${{ needs.plan.outputs.version }} already exists; publish a new version instead of overwriting it." >&2
             exit 1
           fi
-      - name: Publish application image
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          file: Dockerfile
-          push: true
-          platforms: linux/amd64,linux/arm64
-          tags: ghcr.io/open-rum/openrum:${{ needs.prepare.outputs.version }}
-          cache-from: type=registry,ref=ghcr.io/open-rum/openrum:buildcache
-          cache-to: type=registry,ref=ghcr.io/open-rum/openrum:buildcache,mode=max,ignore-error=true
-          build-args: |
-            VERSION=${{ needs.prepare.outputs.version }}
-            COMMIT=${{ github.sha }}
-          provenance: true
-          sbom: true
+      - name: Publish the verified OCI archive without rebuilding
+        run: |
+          image="ghcr.io/open-rum/openrum:${{ needs.plan.outputs.version }}"
+          skopeo copy --all --preserve-digests oci-archive:release-artifacts/image.tar "docker://$image"
+          skopeo inspect --raw oci-archive:release-artifacts/image.tar > "$RUNNER_TEMP/index.json"
+          skopeo inspect --raw "docker://$image" | cmp - "$RUNNER_TEMP/index.json"
       - name: Verify the published application image
         run: |
-          docker pull "ghcr.io/open-rum/openrum:${{ needs.prepare.outputs.version }}"
-          docker run --rm --entrypoint /bin/sh "ghcr.io/open-rum/openrum:${{ needs.prepare.outputs.version }}" -ec \
+          docker pull "ghcr.io/open-rum/openrum:${{ needs.plan.outputs.version }}"
+          docker run --rm --entrypoint /bin/sh "ghcr.io/open-rum/openrum:${{ needs.plan.outputs.version }}" -ec \
             'test -x /app/openrum-server && test -x /app/api && test -x /app/ingest && test -x /app/consumer && test -x /app/worker && test -x /app/migrate && test -x /app/web'
       - name: Publish and verify OCI Helm chart
         run: |
-          helm push "release-artifacts/openrum-${{ needs.prepare.outputs.version }}.tgz" oci://ghcr.io/open-rum/charts
-          helm show chart oci://ghcr.io/open-rum/charts/openrum --version "${{ needs.prepare.outputs.version }}"
+          helm push "release-artifacts/openrum-${{ needs.plan.outputs.version }}.tgz" oci://ghcr.io/open-rum/charts
+          helm show chart oci://ghcr.io/open-rum/charts/openrum --version "${{ needs.plan.outputs.version }}"
       - name: Announce the verified release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release create "$GITHUB_REF_NAME" \
-            "release-artifacts/openrum-${{ needs.prepare.outputs.version }}.tgz" \
-            "release-artifacts/openrum-compose-${{ needs.prepare.outputs.version }}.tar.gz" \
-            "release-artifacts/openrum-docs-${{ needs.prepare.outputs.version }}.tar.gz" \
+            "release-artifacts/openrum-${{ needs.plan.outputs.version }}.tgz" \
+            "release-artifacts/openrum-compose-${{ needs.plan.outputs.version }}.tar.gz" \
+            "release-artifacts/openrum-docs-${{ needs.plan.outputs.version }}.tar.gz" \
             release-artifacts/SHA256SUMS \
             --verify-tag --title "$GITHUB_REF_NAME" --generate-notes --prerelease

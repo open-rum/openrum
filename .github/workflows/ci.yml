@@ -21,7 +21,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -61,7 +61,13 @@ jobs:
             exit 0
           fi
 
-          changed=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA" || true)
+          # Product-only bumps still run repo checks (Helm/Compose and metadata)
+          # and the versioned site. Main always runs the full suite.
+          if node scripts/release/product-only.mjs "$BASE_SHA" "$HEAD_SHA"; then
+            printf 'go=false\ngo_deps=false\nweb=false\npackages=false\nsite=true\n' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed=$(git diff --no-renames --name-only "$BASE_SHA" "$HEAD_SHA" || true)
           if [ -z "$changed" ]; then
             {
               echo "go=true"
@@ -124,9 +130,10 @@ jobs:
           shellcheck deploy/compose/backup-production.sh deploy/compose/restore-production.sh \
             deploy/compose/upgrade.sh scripts/release/compose-backup.test.sh scripts/release/compose-upgrade.test.sh
           shellcheck -s sh deploy/compose/init.sh
+          shellcheck scripts/release/verify-image.sh
 
       - name: Test release metadata validation
-        run: node --test scripts/release/check-version.test.mjs scripts/release/check-package-version.test.mjs scripts/release/release-tools.test.mjs
+        run: node --test scripts/release/check-version.test.mjs scripts/release/check-package-version.test.mjs scripts/release/release-tools.test.mjs scripts/release/pipeline.test.mjs
 
       - name: Set up Helm
         uses: azure/setup-helm@v4
@@ -297,7 +304,7 @@ jobs:
   # Stable aggregate gate job so branch rulesets can require a single `quality` check
   # even when path filtering skips unaffected jobs.
   quality:
-    needs: [changes, repo-checks, go, web-build, web-test, packages, docs-site]
+    needs: [changes, repo-checks, go, web-build, web-test, packages, docs-site, integration]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

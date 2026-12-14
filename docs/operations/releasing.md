@@ -101,9 +101,9 @@ Leave out a group that has no entries, and leave out internal changes (tests, CI
 
 ### 5. Merge and tag
 
-1. Wait until the pull request's CI is green. When the change is risky, use the publish workflow's **Run workflow** on the pull request's branch with the planned tag for a dry run (see [Publish](#publish)); a dry run never publishes.
+1. Wait until the pull request's CI is green. For a risky change, an additional dry run on the PR branch can catch build failures early. Only a rehearsal on the merged commit on `main` can supply Product artifacts for publication.
 2. Merge only after the owner approves the versions and the notes. Squash and merge.
-3. Update your clone: `git checkout main && git pull`. Check that the merged commit is the one you tag and that its CI on `main` is green (`gh run list --repo open-rum/openrum --branch main --limit 3`).
+3. Update your clone with `git checkout main && git pull --ff-only`. For a Product release, immediately start **Publish release** on the merged commit with `gh workflow run release.yml --ref main -f version=v0.4.0` (substitute the planned tag). It can run alongside push CI and the npm checks. Confirm the rehearsal and push CI both succeeded on the commit you will tag with `gh run list --branch main --commit "$(git rev-parse HEAD)"`.
 4. Push one annotated tag per unit from that commit, npm packages before the Product, because the documentation tells readers to `npm install @openrum/browser` and the package should exist before the Product release announces it:
 
    ```sh
@@ -161,9 +161,13 @@ git tag -a v0.1.1 -m "OpenRUM v0.1.1"
 git push origin v0.1.1
 ```
 
-`Publish release` then reuses the main CI checks, validates that the tag points to a commit on `main`, checks all Chart/image versions, and runs Helm lint/template plus documentation build/link checks. Only after those checks pass does the `public-release` job:
+A Product-only version PR runs repository checks including version consistency, Helm and Compose tests, and the versioned site build. This shortcut requires exactly the four Product metadata files with only the expected replacements. Combined releases and other changes use normal path filtering. The full suite, including the vulnerability scan and database integration tests, always runs on pushes to `main`.
 
-1. Build and publish `ghcr.io/open-rum/openrum:0.1.1` for amd64 and arm64, then inspect the published image.
+The Product rehearsal packages Helm, Compose and docs in parallel with a real amd64 and arm64 Docker build. It starts a shell in each image to check the executables and static assets. A concurrent job checks for a successful `ci.yml` push on that exact `main` commit, waiting for an active run. Without recent confirmation it runs the full CI workflow. A manual run never publishes to GHCR or GitHub Releases.
+
+The tag workflow verifies ancestry and versions again. It accepts completed successful runs less than 24 hours old from this repository on `main` at the exact tag commit. It checks CI separately from the rehearsal. Both archives must belong to the same rehearsal attempt and version. A missing, expired or mismatched candidate triggers a fresh build of both archives. Only the tag workflow can publish, through the protected `public-release` environment. A failed download or checksum stops publication. Check existing artifacts before retrying. If the selected temporary files have expired, rerun the full tag workflow to repeat candidate selection. Temporary archives have two-day retention.
+
+1. Verify the GitHub artifact SHA-256 digests before extraction and the package checksums after extraction. Copy the verified OCI archive to `ghcr.io/open-rum/openrum:0.1.1` with both architectures and attestations intact. Compare the registry index to the original index and inspect the published image.
 2. Push `openrum-0.1.1.tgz` to `oci://ghcr.io/open-rum/charts`, then pull its metadata back.
 3. Attach the static docs archive built from the same commit to the GitHub Release. The Netlify site is deployed manually from `main`, not from this archive.
 4. Create the GitHub pre-release with the artifacts attached and generated notes, only after the artifacts have been published. The releasing agent then replaces the notes with the reviewed ones (step 6 of the [Release procedure](#release-procedure)).
