@@ -4,7 +4,7 @@ import { gunzipSync } from "node:zlib";
 import type { EventV1 } from "@openrum/protocol";
 import { startConsoleMonitoring } from "../src/console.ts";
 
-void test("Console observes its own API and assets but never remote body rules or SDK traffic", async (t) => {
+void test("Console observes clicks, its own API and assets but never remote body rules or SDK traffic", async (t) => {
   const origin = "https://console.example.test";
   const events: EventV1[] = [];
   const contexts: { user_id: string; session_id: string }[] = [];
@@ -63,7 +63,10 @@ void test("Console observes its own API and assets but never remote body rules o
     history: { pushState: () => {}, replaceState: () => {} },
   });
   Object.defineProperty(globalThis, "window", { value: runtime, configurable: true });
+  const doc = new EventTarget();
+  Object.defineProperty(globalThis, "document", { value: doc, configurable: true });
   t.after(() => {
+    Reflect.deleteProperty(globalThis, "document");
     Reflect.deleteProperty(globalThis, "window");
   });
   const start = (userId: string) =>
@@ -78,6 +81,16 @@ void test("Console observes its own API and assets but never remote body rules o
     assert.equal(client.acceptsResources(), true);
     assert.equal(client.sampling().resourceSampleRate, 1);
     assert.equal(client.captureSelection("POST", origin + "/api/v1/projects"), undefined);
+    const click = new Event("click");
+    Object.defineProperty(click, "target", {
+      value: {
+        tagName: "BUTTON",
+        textContent: "private-marker",
+        value: "private-marker",
+        getAttribute: () => null,
+      },
+    });
+    doc.dispatchEvent(click);
     await runtime.fetch("/api/v1/projects?q=private-marker", {
       method: "POST",
       headers: { "x-test": "private-marker", "content-type": "application/json" },
@@ -99,6 +112,9 @@ void test("Console observes its own API and assets but never remote body rules o
   } finally {
     await client.close();
   }
+  const clicks = events.filter((e) => e.type === "custom" && e.name === "ui.click");
+  assert.equal(clicks.length, 1);
+  assert.ok(clicks[0].type === "custom" && clicks[0].attributes?.element === "button");
   assert.equal(runtime.fetch, fetch);
   assert.ok(events.some((event) => event.type === "page_view"));
   assert.ok(contexts.length && contexts.every((context) => context.user_id === "user-a"));
