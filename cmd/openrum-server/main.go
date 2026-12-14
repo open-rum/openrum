@@ -6,21 +6,27 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/redis/go-redis/v9"
 	"github.com/rs/zerolog"
 
+	"openrum/internal/apicmd"
 	"openrum/internal/chtopology"
 	"openrum/internal/config"
+	"openrum/internal/consumercmd"
 	"openrum/internal/httpx"
 	"openrum/internal/ingest"
+	"openrum/internal/ingestcmd"
 	"openrum/internal/metadata"
 	"openrum/internal/migrate"
+	"openrum/internal/migratecmd"
 	"openrum/internal/observability"
 	"openrum/internal/service"
 	"openrum/internal/storagepressure"
 	"openrum/internal/webstatic"
+	"openrum/internal/workercmd"
 	"openrum/migrations"
 	apiapp "openrum/services/api/app"
 	consumerapp "openrum/services/consumer/app"
@@ -33,9 +39,46 @@ var (
 	startedAt = time.Now().UTC()
 )
 
+// The image exposes legacy paths as symlinks. Only the explicit openrum
+// entry point consumes a subcommand; existing commands keep all their args.
+func command(name string, args []string) (string, []string) {
+	switch filepath.Base(name) {
+	case "openrum":
+		if len(args) == 0 {
+			return "", nil
+		}
+		return args[0], args[1:]
+	case "api", "ingest", "consumer", "worker", "migrate":
+		return filepath.Base(name), args
+	default:
+		// Preserve go run and standalone server builds with custom output names.
+		return "server", args
+	}
+}
+
 func main() {
-	if len(os.Args) > 1 && os.Args[1] == "reset-password" {
-		if err := apiapp.RunResetPasswordCommand(context.Background(), os.Args[2:]); err != nil {
+	mode, args := command(os.Args[0], os.Args[1:])
+	switch mode {
+	case "api":
+		apicmd.Main(version, args)
+	case "ingest":
+		ingestcmd.Main()
+	case "consumer":
+		consumercmd.Main()
+	case "worker":
+		workercmd.Main()
+	case "migrate":
+		migratecmd.Main(args)
+	case "server":
+		runServer(args)
+	default:
+		log.Fatal("usage: openrum <server|api|ingest|consumer|worker|migrate> [args...]")
+	}
+}
+
+func runServer(args []string) {
+	if len(args) > 0 && args[0] == "reset-password" {
+		if err := apiapp.RunResetPasswordCommand(context.Background(), args[1:]); err != nil {
 			fmt.Fprintf(os.Stderr, "openrum-server reset-password: %v\n", err)
 			os.Exit(1)
 		}
