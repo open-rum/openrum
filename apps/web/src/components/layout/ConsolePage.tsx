@@ -127,7 +127,7 @@ export function ConsolePageHeader({
   return (
     <header className={cn("flex min-w-0 flex-col gap-2", className)} data-console-page-header="">
       {breadcrumbs?.length ? <ConsoleBreadcrumbs items={breadcrumbs} /> : null}
-      <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 sm:flex-nowrap sm:items-start sm:gap-4">
         <div className="min-w-0">
           <div className="flex min-w-0 flex-wrap items-center gap-3">
             <h1
@@ -145,7 +145,10 @@ export function ConsolePageHeader({
           ) : null}
         </div>
         {actions ? (
-          <div className="flex shrink-0 flex-wrap items-center gap-2" data-console-page-actions="">
+          <div
+            className="flex shrink-0 flex-wrap items-center gap-2 max-sm:max-w-full"
+            data-console-page-actions=""
+          >
             {actions}
           </div>
         ) : null}
