@@ -142,24 +142,38 @@ export default defineConfig({
                   translations: { zh: "概览", "zh-CN": "概览" },
                 },
                 {
-                  label: "Docker (single host)",
-                  translations: { zh: "Docker（单机）", "zh-CN": "Docker（单机）" },
+                  label: "Single-node deployment",
+                  translations: { zh: "单机部署", "zh-CN": "单机部署" },
                   collapsed: true,
                   items: [
-                    { slug: "docs/self-hosting/docker-production" },
+                    {
+                      slug: "docs/self-hosting/docker-production",
+                      label: "Install with Docker Compose",
+                      translations: {
+                        zh: "使用 Docker Compose 安装",
+                        "zh-CN": "使用 Docker Compose 安装",
+                      },
+                    },
                     { slug: "docs/self-hosting/docker-configuration" },
                     { slug: "docs/self-hosting/docker-operations" },
                   ],
                 },
                 {
-                  label: "Kubernetes / Helm (high availability)",
+                  label: "Distributed deployment",
                   translations: {
-                    zh: "Kubernetes / Helm（高可用）",
-                    "zh-CN": "Kubernetes / Helm（高可用）",
+                    zh: "分布式部署",
+                    "zh-CN": "分布式部署",
                   },
                   collapsed: true,
                   items: [
-                    { slug: "docs/getting-started/production-deployment" },
+                    {
+                      slug: "docs/getting-started/production-deployment",
+                      label: "Prepare for Kubernetes + Helm",
+                      translations: {
+                        zh: "Kubernetes + Helm 部署准备",
+                        "zh-CN": "Kubernetes + Helm 部署准备",
+                      },
+                    },
                     { slug: "docs/getting-started/production-deployment/install" },
                     { slug: "docs/self-hosting/helm-configuration" },
                     { slug: "docs/getting-started/production-deployment/first-run" },
@@ -305,6 +319,7 @@ export default defineConfig({
               collapsed: true,
               items: [
                 { slug: "docs/product/analytics" },
+                { slug: "docs/product/analytics/event-analysis" },
                 { slug: "docs/product/analytics/custom-events" },
                 { slug: "docs/product/analytics/instrumentation" },
                 { slug: "docs/product/analytics/explorations" },

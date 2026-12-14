@@ -79,7 +79,7 @@ Every tier completed with **0% ingest/query error rate, 0 dropped k6 iterations,
 
 - **Zero-backlog safe watermark (`10,000 events/s`, ~864M events/day)**: Zero backlog at first reconciliation poll (`0.07 s` catch-up), Ingest P95 `56.09 ms`, Query P95 `127.33 ms` (`< 150 ms`), ClickHouse peak RAM `2.33 GiB` inside the `0.55` guardrail (avg CPU `107.6%`), and `openrum` peak RAM `150.2 MiB`. Recommended planning baseline for an 8C16G single host.
 - **Near-steady ceiling (`12,000 events/s`, ~1.04B events/day)**: Minimal in-flight backlog (`4,350` events, ~0.36 s of traffic) draining in `2.24 s`, with final-minute insert throughput at `11,929 rows/s`, Ingest P95 `88.87 ms`, and Query P95 `155.49 ms`.
-- **Kafka-buffered peak burst (`15,000 events/s`, ~1.30B events/day)**: Final-minute insert throughput reaches `14,955 rows/s`, queuing `81,700` events in Kafka that drain completely in `13.14 s` with **zero lost or duplicated events, zero OOMs, zero restarts, Ingest P95 `85.44 ms`, Query P95 `181.07 ms`, and ClickHouse peak RAM `2.58 GiB`**. For sustained traffic above the single-host safe watermark, deploy on [Kubernetes / Helm](/docs/self-hosting/kubernetes/) to scale `ingest` and `consumer` horizontally alongside dedicated ClickHouse nodes.
+- **Kafka-buffered peak burst (`15,000 events/s`, ~1.30B events/day)**: Final-minute insert throughput reaches `14,955 rows/s`, queuing `81,700` events in Kafka that drain completely in `13.14 s` with **zero lost or duplicated events, zero OOMs, zero restarts, Ingest P95 `85.44 ms`, Query P95 `181.07 ms`, and ClickHouse peak RAM `2.58 GiB`**. For sustained traffic above the single-host safe watermark, deploy on [Distributed deployment (Kubernetes + Helm)](/docs/self-hosting/kubernetes/) to scale `ingest` and `consumer` horizontally alongside dedicated ClickHouse nodes.
 
 ## Reproduce locally
 
@@ -87,7 +87,7 @@ Run these steps only against your local Compose stack—never against a producti
 
 <Steps>
 
-1. **Start the single-host unified app container (`openrum`) + ClickHouse standalone stack**
+1. **Start the unified container for single-node deployment (`openrum`) + ClickHouse standalone stack**
 
    `deploy/compose/.env.example` already includes the default `CLICKHOUSE_MAX_THREADS=4` and Consumer worker batching settings.
 
@@ -148,7 +148,7 @@ Run these steps only against your local Compose stack—never against a producti
     href="/docs/self-hosting/capacity/"
   />
   <LinkCard
-    title="Kubernetes / Helm"
+    title="Distributed deployment (Kubernetes + Helm)"
     description="Horizontal scaling policies for Ingest, API, Web, Consumer and Worker."
     href="/docs/self-hosting/kubernetes/"
   />

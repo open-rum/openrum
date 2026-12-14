@@ -77,7 +77,7 @@ prometheusRules:
   enabled: true
 ```
 
-On single-host Docker, the guard is on by default with the same thresholds. To change them,
+In a single-node deployment, the guard is on by default with the same thresholds. To change them,
 set the matching variables in `.env.production` and recreate the container with
 `compose up -d openrum` (see the `compose` function in
 [Production Docker operations](/docs/self-hosting/docker-operations/)):

@@ -5,8 +5,11 @@ appliesTo: Alpha
 ---
 
 import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
+import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
 
 打开**性能**，选择用户反馈的时间范围和环境。先选一个与现象相符的指标，再打开具体路由查看慢样本。若用户反馈图片或脚本加载失败，可直接查看[静态资源](#静态资源)。
+
+<PlaygroundLink path="projects/:project/performance">性能</PlaygroundLink>
 
 ## 五项加权性能评分
 
@@ -32,10 +35,6 @@ OpenRUM 根据当前筛选条件下五项真实用户指标的 P75 计算 0–10
 
 在趋势图中打开**上一周期**，浅色面积和虚线表示前一个等长时段。悬停可对照两个时段的数值和样本量。曲线断开处没有可展示的数值，不能按 0 计算。
 
-<a class="docs-console-shot" href="/screenshots/docs-performance-routes-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
-  <img src="/screenshots/docs-performance-routes-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="LCP 对比趋势和路由性能列表" />
-</a>
-
 在性能列表中点击任意 Route 即可进入该路由的详细视图：
 
 - **分位数与上一周期对比：** 切换分位数并叠加上一周期虚线趋势，快速区分真实性能回归与正常时段波动。
@@ -47,10 +46,6 @@ OpenRUM 根据当前筛选条件下五项真实用户指标的 P75 计算 0–10
 ## 慢页面排查步骤
 
 例如，发布后 LCP 上升，先固定路由和环境，再逐步缩小范围。
-
-<a class="docs-console-shot" href="/screenshots/docs-performance-route-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
-  <img src="/screenshots/docs-performance-route-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="结算页的 LCP 趋势、版本标记、体验分布和影响分析" />
-</a>
 
 <Steps>
 
@@ -78,6 +73,8 @@ OpenRUM 根据当前筛选条件下五项真实用户指标的 P75 计算 0–10
 
 ## 静态资源
 
+<PlaygroundLink path="projects/:project/resources">静态资源</PlaygroundLink>
+
 <Steps>
 
 1. 在**资源**中选脚本，按域名缩小范围。若问题是加载失败，打开**仅看失败**，对照失败次数和加载量。若页面只是变慢，按 P95 查看长尾。
@@ -87,10 +84,6 @@ OpenRUM 根据当前筛选条件下五项真实用户指标的 P75 计算 0–10
 3. 选择**加载失败**、**最慢样本**或**最新样本**。从一条记录进入会话，核对同一页面是否还有其他文件加载异常。只有传输大小已知的样本才能帮助判断缓存命中情况。
 
 </Steps>
-
-<a class="docs-console-shot" href="/screenshots/docs-resource-loads-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
-  <img src="/screenshots/docs-resource-loads-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="脚本详情选定地区，展示受影响页面和加载记录" />
-</a>
 
 **资源**页面（侧边栏中位于 **API** 下方）根据 Browser SDK 的[静态资源 Event](/zh/docs/sdk/browser/#静态资源)，
 对页面加载的脚本、样式表、图片、字体和其他资源排序。`fetch` 与 XHR 请求仍在 [API 监控](/zh/docs/product/api-monitoring/)

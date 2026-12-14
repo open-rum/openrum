@@ -6,7 +6,7 @@ export const GET: APIRoute = ({ site }) => {
 
 > OpenRUM is an open-source, self-hosted frontend monitoring (RUM) platform with a built-in Model Context Protocol (MCP) server for AI-powered debugging. Its Browser SDK captures JavaScript errors, Core Web Vitals, API failures and latency, structured logs, and user sessions for investigation in the OpenRUM Console or via MCP.
 
-OpenRUM is in Alpha. You can deploy it with Docker or Kubernetes. The official documentation covers installation, SDK integration, operations, and the data collected by the SDK.
+OpenRUM is in Alpha. It supports single-node deployment (Docker Compose) and distributed deployment (Kubernetes + Helm). The official documentation covers installation, SDK integration, operations, and the data collected by the SDK.
 
 ## English documentation
 
@@ -19,7 +19,7 @@ OpenRUM is in Alpha. You can deploy it with Docker or Kubernetes. The official d
 ## 简体中文文档
 
 - [介绍](${url("/zh/docs/")})：了解 OpenRUM 的核心能力与运行架构。
-- [自部署概览](${url("/zh/docs/self-hosting/overview/")})：选择 Docker 或 Kubernetes 部署方式。
+- [自部署概览](${url("/zh/docs/self-hosting/overview/")})：比较单机部署（Docker Compose）和分布式部署（Kubernetes + Helm）。
 - [浏览器 SDK](${url("/zh/docs/sdk/browser/")})：接入前端应用并验证事件上报。
 - [Source Map 接入](${url("/zh/docs/sdk/source-maps/")})：上传 Source Map 并还原可读的错误堆栈。
 - [隐私](${url("/zh/docs/self-hosting/security/privacy/")})：查看数据采集和脱敏边界。

@@ -5,8 +5,11 @@ appliesTo: Alpha
 ---
 
 import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
+import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
 
 Choose the Feishu or Lark group responsible for the project. An organization administrator creates the channel, then a project member attaches it to an alert rule. The card shows the project, environment, metric, observed value, threshold and window. Resource alerts also include type and host.
+
+<PlaygroundLink path="settings/org/channels">Channels</PlaygroundLink>
 
 ## Setup steps
 
@@ -37,10 +40,6 @@ Choose the Feishu or Lark group responsible for the project. An organization adm
 ## Troubleshooting
 
 If a test card arrives but an alert does not, open **Alerts → Notification history**. Check whether the channel was selected and whether the rule was cooling down. From an alert card, select **Go to diagnostics** and sign in with an account that can access the project.
-
-<a class="docs-console-shot" href="/screenshots/docs-feishu-channel-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
-  <img src="/screenshots/docs-feishu-channel-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Feishu notification settings and the option to send a test message after saving" />
-</a>
 
 The channel list and **Notification history** show short delivery error codes when a send fails:
 

@@ -5,8 +5,11 @@ appliesTo: Alpha
 ---
 
 import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
+import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
 
 For automatic ticket creation or paging, configure a **Webhook** channel in your organization. OpenRUM sends a signed JSON `POST` over HTTPS. Verify the signature before deciding whether the message should create a ticket.
+
+<PlaygroundLink path="settings/org/channels">Channels</PlaygroundLink>
 
 ## Add a Webhook channel
 
@@ -29,10 +32,6 @@ For automatic ticket creation or paging, configure a **Webhook** channel in your
 ## Request format
 
 Use a test request first. For `kind` equal to `test`, verify the signature and return a success status without creating a ticket. If delivery fails, check that verification used the original body and timestamp, then check the response status.
-
-<a class="docs-console-shot" href="/screenshots/docs-webhook-channel-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
-  <img src="/screenshots/docs-webhook-channel-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="New webhook channel with the option to send a test message after saving" />
-</a>
 
 OpenRUM sends an HTTP `POST` with `Content-Type: application/json` and two signature headers:
 

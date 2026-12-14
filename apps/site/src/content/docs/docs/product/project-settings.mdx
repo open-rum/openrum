@@ -5,8 +5,11 @@ appliesTo: Alpha
 ---
 
 import { Steps, Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
 
 Open **Project settings** and confirm the project and its organization. Organization Owners and Admins can change collection settings. Members and Viewers can inspect settings. Only organization Owners can delete a regular project.
+
+<PlaygroundLink path="settings/project/:project/general">Project settings</PlaygroundLink>
 
 ## Where each setting lives
 
@@ -19,10 +22,6 @@ Open **Project settings** and confirm the project and its organization. Organiza
 3. Before changing sample rates, review the historical usage preview in **Data management → Sampling**. Change one event category and compare accepted volume and available samples over equal time spans.
 
 </Steps>
-
-<a class="docs-console-shot" href="/screenshots/docs-project-sampling-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
-  <img src="/screenshots/docs-project-sampling-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Project sample rates and estimated daily usage" />
-</a>
 
 | Area | Route | What you configure |
 | --- | --- | --- |

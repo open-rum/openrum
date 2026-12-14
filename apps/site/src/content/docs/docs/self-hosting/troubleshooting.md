@@ -4,8 +4,7 @@ description: Diagnose production startup, sign-in, missing Events, Source Map an
 appliesTo: Alpha
 ---
 
-This page starts with production problems. Each check shows the single-host Docker command and
-the Kubernetes command. On a single host, run the commands from the deployment directory with
+This page starts with production problems. Each check shows commands for single-node and distributed deployments. On a single host, run the commands from the deployment directory with
 the `compose` function from [Production Docker operations](/docs/self-hosting/docker-operations/);
 `openrum` is one container that serves the API, Ingest, Consumer and Worker. On Kubernetes, the
 examples assume the `openrum` namespace; each service is its own Deployment, labelled
@@ -14,7 +13,7 @@ problems are [at the end](#local-development).
 
 ## Services do not become ready
 
-**Single-host Docker**
+**Single-node deployment (Docker Compose)**
 
 ```sh
 compose ps -a
@@ -27,7 +26,7 @@ curl -sS https://<your-domain>/health/ready
 unreachable PostgreSQL, ClickHouse, Kafka or Redis appears near the top of its log, and the
 container keeps restarting until it is fixed.
 
-**Kubernetes**
+**Distributed deployment (Kubernetes + Helm)**
 
 ```sh
 kubectl -n openrum get pods

@@ -12,7 +12,9 @@ description: 保护控制面状态、事件和可选 Source Map Artifact。
 
 Kafka 与 Redis 属于缓冲与缓存，不通过备份恢复。先确认 OpenRUM 是怎么部署的，再看对应的一节。
 
-## 单机 Docker
+<span id="单机-docker" aria-hidden="true"></span>
+
+## 单机部署
 
 以下命令均在包含 `production.compose.yml` 的目录执行。先在当前 shell 中按实际 TLS 入口定义 `compose` 函数。
 
@@ -140,7 +142,9 @@ compose exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB"
 compose up -d --wait
 ```
 
-## Kubernetes 与集群
+<span id="kubernetes-与集群" aria-hidden="true"></span>
+
+## 分布式部署
 
 在 Kubernetes 上，PostgreSQL、ClickHouse、Kafka 和 Redis 运行在 Chart 之外，通常是云厂商托管服务。Chart 不负责备份它们；请使用服务商的备份能力或下方工具。
 

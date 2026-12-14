@@ -5,16 +5,15 @@ appliesTo: Alpha
 ---
 
 import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starlight/components";
+import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
 
 在**设置 → 成员与权限**管理当前组织的访问。账号决定成员用什么方式登录，组织角色决定登录后可以查看哪些项目、执行哪些操作。若同事已经能登录却看不到项目，先检查当前组织的成员列表和加入申请。
+
+<PlaygroundLink path="settings/org/members">成员与权限</PlaygroundLink>
 
 ## 新成员如何获得访问权限
 
 邀请同事加入现有团队时，可以直接使用下方的邀请链接流程，无需为此开放全站注册。发送前确认左上角选中的是业务项目所属的组织，避免把邀请发到系统组织。
-
-<a class="docs-console-shot" href="/screenshots/docs-member-invite-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
-  <img src="/screenshots/docs-member-invite-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="邀请成员时选择角色和邀请方式" />
-</a>
 
 OpenRUM 默认采用仅邀请制。新成员可以通过三种方式进入 Organization：通过**邀请链接**申请加入、使用已启用的外部登录方式登录后由管理员添加，或者在 Instance Owner 开启[开放注册](#开放注册)后自行注册并创建 Organization。实例中的第一个账号在[首次初始化](/zh/docs/getting-started/production-deployment/first-run/)阶段创建。
 
@@ -120,7 +119,7 @@ Instance Owner 可以在**系统设置 → 认证与访问 → 开放注册**中
 - **运维应急重置命令：** 若尚未配置邮件服务或管理员账号被锁，可直接在运行环境执行重置命令（忘记管理员邮箱可先加 `--list-admins` 查询；支持无回显交互输入或 `--password-stdin`，执行后会立即吊销所有活跃会话）：
 
 <Tabs>
-  <TabItem label="Docker Compose（生产）">
+  <TabItem label="单机部署">
 
 ```sh
 # 可选：列出全部 Instance Owner 与 Instance Admin
@@ -135,7 +134,7 @@ docker compose --env-file deploy/compose/.env.production \
 本地评估 Compose 环境请改用 `--env-file deploy/compose/.env.example -f deploy/compose/docker-compose.yml exec openrum /app/openrum-server reset-password ...`。
 
   </TabItem>
-  <TabItem label="Kubernetes">
+  <TabItem label="分布式部署">
 
 ```sh
 # 可选：列出全部 Instance Owner 与 Instance Admin

@@ -15,7 +15,7 @@ OpenRUM 将控制面状态与高吞吐遥测数据分开存储。生产部署应
 | **Redis** | `7.2` | 限流计数、查询缓存、登录节流、接入状态与可选的 Worker 心跳 | 是 | API 和 Ingest 报告未就绪；限流降级为保守的本地兜底 |
 | **对象存储** | 阿里云 OSS 或任意 S3 兼容服务 | Source Map Artifact 与用户上传的头像 | 否 | 新 Release 无法还原堆栈，其他功能不受影响 |
 
-Kubernetes 部署需要 Kubernetes `>= 1.28`。升级依赖本身时，请与 OpenRUM 升级分开在不同的维护窗口进行，见[升级](/zh/docs/self-hosting/upgrades/)。PostgreSQL、ClickHouse 和对象存储应作为同一恢复集备份，见[备份与恢复](/zh/docs/self-hosting/backup-restore/)。各存储的容量请按[容量规划](/zh/docs/self-hosting/capacity/)估算。
+分布式部署需要 Kubernetes `>= 1.28`。升级依赖本身时，请与 OpenRUM 升级分开在不同的维护窗口进行，见[升级](/zh/docs/self-hosting/upgrades/)。PostgreSQL、ClickHouse 和对象存储应作为同一恢复集备份，见[备份与恢复](/zh/docs/self-hosting/backup-restore/)。各存储的容量请按[容量规划](/zh/docs/self-hosting/capacity/)估算。
 
 ## 所有事故通用的规则
 

@@ -5,8 +5,11 @@ appliesTo: Alpha
 ---
 
 import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
+import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
 
 When an order submission stalls, open **API** in the affected project and select the incident window and environment. The browser measures elapsed time for `fetch` and `XMLHttpRequest`. This includes network time. A slow request alone cannot tell you how much time the server spent processing it.
+
+<PlaygroundLink path="projects/:project/apis">APIs</PlaygroundLink>
 
 Scripts, stylesheets, images and fonts are not API Requests; they are analyzed on the
 [Resources](/docs/product/performance/#static-resources) page.
@@ -14,10 +17,6 @@ Scripts, stylesheets, images and fonts are not API Requests; they are analyzed o
 ## Endpoint overview and metrics
 
 Search for `method:POST route:/checkout` to isolate POST requests from checkout. Compare volume, failure count and failure rate, then compare P50 with P95. If only P95 rises, inspect slow requests. A spike in 4xx responses is a reason to check request parameters and authentication.
-
-<a class="docs-console-shot" href="/screenshots/docs-api-list-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
-  <img src="/screenshots/docs-api-list-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="POST endpoints for checkout and request outcomes" />
-</a>
 
 The **API** page aggregates requests by **normalized endpoint** (replacing high-cardinality IDs with stable templates such as `/orders/:id` via your project's URL normalization rules):
 
@@ -43,10 +42,6 @@ The **API** page aggregates requests by **normalized endpoint** (replacing high-
 4. Under user and session details, open the [session timeline](/docs/product/investigation/#session-timeline-investigation) to see what triggered the request and how the page responded.
 
 </Steps>
-
-<a class="docs-console-shot" href="/screenshots/docs-api-sample-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
-  <img src="/screenshots/docs-api-sample-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Failed request sample with network error, timing and custom attributes" />
-</a>
 
 ## Privacy defaults
 

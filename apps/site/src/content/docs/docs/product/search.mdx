@@ -5,18 +5,17 @@ appliesTo: Alpha
 ---
 
 import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
 
 **Logs**, **Issues**, **Sessions**, **Events** and **API monitoring** all share one search box and one query syntax. Every query is plain text—such as `user.id:"customer-123" AND !browser:Chrome`—so you can edit it inline, share it via the `?q=` URL parameter, or paste it across pages.
+
+<PlaygroundLink path="projects/:project/logs">Log search</PlaygroundLink>
 
 Autocomplete follows your cursor: type a field name for field suggestions, then after `:` use the operator picker (**is not**, **is one of**, **contains**, etc.) and live value suggestions. Picking a suggestion runs the search immediately; manual edits run on **Enter**.
 
 ## Operators and syntax rules
 
 In **Issues**, enter `is:unresolved error.source:custom` to find open errors reported by application code. In **Sessions**, use `errors:>0 AND slowest_api:>=1s` for visits with both an error and a slow request. If no results appear, remove conditions one at a time and verify the time range and environment.
-
-<a class="docs-console-shot" href="/screenshots/docs-search-composer-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
-  <img src="/screenshots/docs-search-composer-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Session search showing a selected condition and field suggestions" />
-</a>
 
 | Syntax | Meaning | Supported on |
 | --- | --- | --- |

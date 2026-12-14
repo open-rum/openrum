@@ -37,8 +37,8 @@ These baselines separate lightweight evaluation from a production host running a
 | Tier | CPU & RAM | Storage | Notes |
 | --- | --- | --- | --- |
 | **Minimum verification / evaluation** | 4 vCPU, 8 GiB RAM | 40 GiB SSD | Enough to run `docker-compose.yml` or validate a staging deployment; do not use for sustained production traffic |
-| **Single-host production starting point** | 4–8 vCPU, 16 GiB RAM | 100+ GiB SSD (NVMe preferred) | Runs `production.compose.yml` with bundled PostgreSQL, ClickHouse, Kafka and Redis. Keep ClickHouse memory guardrails enabled (`deploy/compose/clickhouse/config.d/openrum-standalone.xml` or `openrum-cluster.xml`: `mark_cache_size` and `primary_index_cache_size` capped at `256 MiB`, `uncompressed_cache_size` `0`, `max_server_memory_usage_to_ram_ratio` `0.55`, `CLICKHOUSE_MAX_THREADS=4`, Consumer worker batching defaults) and enable the storage-pressure guard |
-| **Kubernetes production starting point** | Managed / HA PostgreSQL, ClickHouse, Kafka and Redis + app nodes | Sized per retention and Kafka outage buffer | Chart defaults start at `api` 2–8, `ingest` 3–20, `web` 2–6 (HPA), `consumer` scaled to Kafka partitions, `worker` 1+ |
+| **Single-node deployment starting point** | 4–8 vCPU, 16 GiB RAM | 100+ GiB SSD (NVMe preferred) | Runs `production.compose.yml` with bundled PostgreSQL, ClickHouse, Kafka and Redis. Keep ClickHouse memory guardrails enabled (`deploy/compose/clickhouse/config.d/openrum-standalone.xml` or `openrum-cluster.xml`: `mark_cache_size` and `primary_index_cache_size` capped at `256 MiB`, `uncompressed_cache_size` `0`, `max_server_memory_usage_to_ram_ratio` `0.55`, `CLICKHOUSE_MAX_THREADS=4`, Consumer worker batching defaults) and enable the storage-pressure guard |
+| **Distributed deployment starting point** | Managed / HA PostgreSQL, ClickHouse, Kafka and Redis + app nodes | Sized per retention and Kafka outage buffer | Chart defaults start at `api` 2–8, `ingest` 3–20, `web` 2–6 (HPA), `consumer` scaled to Kafka partitions, `worker` 1+ |
 
 ## Port matrix and minimal firewall allowlist
 

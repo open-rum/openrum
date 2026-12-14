@@ -146,7 +146,7 @@ OpenRUM 支持两种协议：`oss`（阿里云 OSS 原生 API）和 `s3`（AWS S
 
    **方式 A：在控制台配置（托管凭据）**
 
-   先确认 **API** 和 **Worker** 都配置了相同的 32 字节 Base64 `OPENRUM_MASTER_KEY`（单机 Docker 的 `./init.sh` 会自动生成，也可用 `openssl rand -base64 32` 生成，详见[配置参考](/zh/docs/reference/configuration/#对象存储)）。生产环境使用自定义 Endpoint 时，还需把主机名加入 `OPENRUM_OBJECT_STORAGE_ENDPOINT_ALLOWLIST`。
+   先确认 **API** 和 **Worker** 都配置了相同的 32 字节 Base64 `OPENRUM_MASTER_KEY`（单机部署的 `./init.sh` 会自动生成，也可用 `openssl rand -base64 32` 生成，详见[配置参考](/zh/docs/reference/configuration/#对象存储)）。生产环境使用自定义 Endpoint 时，还需把主机名加入 `OPENRUM_OBJECT_STORAGE_ENDPOINT_ALLOWLIST`。
 
    1. 以实例 Owner 登录，打开 **系统设置 → 对象存储**。
    2. 选择对应的服务商预设（**Alibaba OSS**、**Amazon S3**、**Cloudflare R2**、**MinIO** 或**其他 S3-compatible**），填写 Bucket、Region、Endpoint（按需）和访问密钥。
@@ -156,7 +156,7 @@ OpenRUM 支持两种协议：`oss`（阿里云 OSS 原生 API）和 `s3`（AWS S
    **方式 B：在部署配置中设置**
 
    <Tabs>
-     <TabItem label="Helm（Kubernetes）">
+     <TabItem label="分布式部署">
        将非敏感字段写入 values 文件，密钥放入 `existingSecret`（使用 IAM / RAM 工作负载身份时可省略静态密钥）：
 
        ```yaml title="values.production.yaml"
@@ -173,7 +173,7 @@ OpenRUM 支持两种协议：`oss`（阿里云 OSS 原生 API）和 `s3`（AWS S
 
        将静态密钥加入运行时 Secret（`s3` 使用 `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`，`oss` 使用 `OSS_ACCESS_KEY_ID` / `OSS_ACCESS_KEY_SECRET`），然后执行升级并重启 API 与 Worker Deployment 使变更生效。
      </TabItem>
-     <TabItem label="Docker Compose">
+     <TabItem label="单机部署">
        在私有 `.env.production`（或本地开发 `.env`）中配置变量：
 
        ```sh title="deploy/compose/.env.production"

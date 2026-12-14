@@ -52,7 +52,7 @@ OpenRUM 通过 `CLICKHOUSE_TOPOLOGY`（默认 `auto`）支持三种 ClickHouse �
 
 | 模式 | 表形态 | 是否需要 Keeper / ZooKeeper | 适用场景 |
 | --- | --- | --- | --- |
-| `standalone` | 单层 `MergeTree` / `AggregatingMergeTree` 表 | 否 | 全新单机 Docker Compose（配合 `OPENRUM_CLICKHOUSE_CONFIG=openrum-standalone.xml`）或外部单节点 ClickHouse |
+| `standalone` | 单层 `MergeTree` / `AggregatingMergeTree` 表 | 否 | 全新单机部署（配合 `OPENRUM_CLICKHOUSE_CONFIG=openrum-standalone.xml`）或外部单节点 ClickHouse |
 | `shared` | 单层 `SharedMergeTree` / `SharedAggregatingMergeTree` 表 | 由云厂商托管 | ClickHouse Cloud |
 | `replicated` | `*_local`（`Replicated*MergeTree`）+ `Distributed` 视图，带 `ON CLUSTER <CLICKHOUSE_CLUSTER>` | 是 | 自建多节点 ClickHouse 集群，以及沿用 `openrum-cluster.xml` 的存量单机升级 |
 
@@ -67,7 +67,7 @@ Event 按 Project 保留策略过期，聚合表按各自策略过期，因此�
 
 ## Kafka
 
-Ingest 将已接收的 Envelope 写入事件主题（默认 `rum-events-v1`），Consumer 以消费组方式消费。无法处理的条目进入同名加 `.dlq` 的死信主题。单机 Compose 默认为两者各创建 12 个分区。
+Ingest 将已接收的 Envelope 写入事件主题（默认 `rum-events-v1`），Consumer 以消费组方式消费。无法处理的条目进入同名加 `.dlq` 的死信主题。单机部署默认为两者各创建 12 个分区。
 
 Kafka 是唯一一个丢失即意味着丢失已接收 Event 的存储，因为 Ingest 已经返回过 `202`。它也是让 Consumer 可以安全滞后的缓冲，保留期必须长于预期的最长 ClickHouse 故障窗口。详见[容量规划](/zh/docs/self-hosting/capacity/)与 [Kafka 运维要点](/zh/docs/self-hosting/dependencies/#kafka)。
 

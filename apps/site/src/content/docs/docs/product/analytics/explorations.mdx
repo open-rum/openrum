@@ -5,6 +5,7 @@ appliesTo: Alpha
 ---
 
 import { Steps, Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
 
 Open **Analytics** and select a time range and environment. Choose **Funnels** to find where customers abandon checkout, **Paths** for common routes after arrival or **Retention** for return visits in later weeks.
 
@@ -16,6 +17,8 @@ Open **Analytics** and select a time range and environment. Choose **Funnels** t
 
 ## Funnels
 
+<PlaygroundLink path="projects/:project/analytics/funnels">Funnels</PlaygroundLink>
+
 <Steps>
 
 1. In **Funnels**, add three recorded events in order, for example `view_item`, `add_to_cart` and `purchase`. Choose a one-hour conversion window and group by device.
@@ -25,10 +28,6 @@ Open **Analytics** and select a time range and environment. Choose **Funnels** t
 3. Compare session counts and the drop from each previous step. If mobile sessions drop after adding an item, open a sample that reached step two and check for failed requests.
 
 </Steps>
-
-<a class="docs-console-shot" href="/screenshots/docs-analytics-funnel-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
-  <img src="/screenshots/docs-analytics-funnel-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Purchase funnel grouped by device and session samples" />
-</a>
 
 Funnels count how many **sessions** reach each step in strict chronological order (`POST /api/v1/projects/{projectId}/behavior/funnels/query`):
 
@@ -58,11 +57,9 @@ Click any sample session that dropped off at an intermediate step to open its [S
 
 ## Paths
 
-Select the last seven days and set the maximum depth to three steps. Inspect common entry points and subsequent actions. Selecting a node opens sessions that passed through it, including visits that reached it via a different path.
+<PlaygroundLink path="projects/:project/analytics/paths">Paths</PlaygroundLink>
 
-<a class="docs-console-shot" href="/screenshots/docs-analytics-paths-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
-  <img src="/screenshots/docs-analytics-paths-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Three-step paths with session counts" />
-</a>
+Select the last seven days and set the maximum depth to three steps. Inspect common entry points and subsequent actions. Selecting a node opens sessions that passed through it, including visits that reached it via a different path.
 
 Paths summarize the most common sequences among the **first N events of each session**, rather than arbitrary transitions anywhere in a visit:
 
@@ -74,11 +71,9 @@ Because paths anchor at session start, use them to learn where visitors go first
 
 ## Retention
 
-Choose a range covering several complete weeks. Read across W0, W1 and W2 for one cohort, then compare cohorts down the same column. Weeks start on Monday in UTC. Values for a week in progress can still change.
+<PlaygroundLink path="projects/:project/analytics/retention">Retention</PlaygroundLink>
 
-<a class="docs-console-shot" href="/screenshots/docs-analytics-retention-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
-  <img src="/screenshots/docs-analytics-retention-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Retention matrix with W0, W1 and a partial week" />
-</a>
+Choose a range covering several complete weeks. Read across W0, W1 and W2 for one cohort, then compare cohorts down the same column. Weeks start on Monday in UTC. Values for a week in progress can still change.
 
 Retention builds weekly cohorts keyed by **anonymous visitor ID**:
 

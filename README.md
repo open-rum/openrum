@@ -106,7 +106,7 @@ pnpm openrum stop
 
 `pnpm openrum up` runs the same stack fully in containers from a locally built image instead; it does not include the test-data generator. See the [`pnpm openrum` commands](#repository-local-stack-pnpm-openrum) and [local development](https://openrum.dev/docs/getting-started/local-development/) for both modes, port overrides and [troubleshooting](https://openrum.dev/docs/getting-started/local-development/#troubleshooting).
 
-This local stack uses example credentials and single-node dependencies; never expose it to real traffic. For production, deploy with [single-host Docker](https://openrum.dev/docs/self-hosting/docker-production/) or [Kubernetes / Helm](https://openrum.dev/docs/getting-started/production-deployment/).
+This local stack uses example credentials and single-node dependencies; never expose it to real traffic. For production, deploy with [Single-node deployment (Docker Compose)](https://openrum.dev/docs/self-hosting/docker-production/) or [Distributed deployment (Kubernetes + Helm)](https://openrum.dev/docs/getting-started/production-deployment/).
 
 ## Connect your first project
 
@@ -130,12 +130,12 @@ Replace the DSN with the value from your Project. For a deployed website, use yo
 
 Each Product release on [GitHub Releases](https://github.com/open-rum/openrum/releases) publishes the image `ghcr.io/open-rum/openrum` (`linux/amd64` and `linux/arm64`), the Helm chart `oci://ghcr.io/open-rum/charts/openrum` and a standalone single-host bundle `openrum-compose-<version>.tar.gz`. Neither path needs the source repository.
 
-| | Docker (single host) | Kubernetes / Helm (high availability) |
+| | Single-node deployment (Docker Compose) | Distributed deployment (Kubernetes + Helm) |
 | --- | --- | --- |
 | Best for | Fast setup and minimal operations on one Linux server | Multi-replica failover and independent per-service scaling |
 | Application services | One unified app container (`openrum`) with automatic HTTPS | `api`, `ingest`, `consumer`, `worker` and `web` as separate Deployments, plus a migration job |
 | Data services | PostgreSQL, ClickHouse, Kafka and Redis on the same host | PostgreSQL, ClickHouse and Kafka that you provide; Redis bundled or your own |
-| Start with | [Single-host Docker production](https://openrum.dev/docs/self-hosting/docker-production/) | [Deployment preparation](https://openrum.dev/docs/getting-started/production-deployment/) · [Helm configuration](https://openrum.dev/docs/self-hosting/helm-configuration/) |
+| Start with | [Installation guide](https://openrum.dev/docs/self-hosting/docker-production/) | [Deployment preparation](https://openrum.dev/docs/getting-started/production-deployment/) · [Helm configuration](https://openrum.dev/docs/self-hosting/helm-configuration/) |
 
 Before accepting real traffic, work through the [production go-live checklist](https://openrum.dev/docs/self-hosting/go-live-checklist/).
 
@@ -176,7 +176,7 @@ Cursor and other clients that support Streamable HTTP need the same URL and `Aut
 
 ## Architecture
 
-The TypeScript Browser SDK sends Events through Go Ingest, Kafka and the Consumer into ClickHouse. The React Console and MCP clients query those Events through the Go API, which serves overview, trend and ranking queries from pre-aggregated materialized views. On a single host the Go services run together in one unified app container (`openrum`); on Kubernetes each runs as its own Deployment and scales independently.
+The TypeScript Browser SDK sends Events through Go Ingest, Kafka and the Consumer into ClickHouse. The React Console and MCP clients query those Events through the Go API, which serves overview, trend and ranking queries from pre-aggregated materialized views. In a single-node deployment, the Go services run together in one unified app container (`openrum`); in a distributed deployment, each runs as its own Deployment and scales independently.
 
 | Component                             | Role                                                         |
 | ------------------------------------- | ------------------------------------------------------------ |
@@ -203,7 +203,7 @@ OpenRUM publishes four independently versioned release targets:
 
 | Artifact | Latest version | Tag format | Links | Purpose |
 | --- | --- | --- | --- | --- |
-| **OpenRUM Product** | [![Release](https://img.shields.io/github/v/release/open-rum/openrum?filter=v*&label=release)](https://github.com/open-rum/openrum/releases) | `v*` | [Releases](https://github.com/open-rum/openrum/releases) · [Container image](https://github.com/open-rum/openrum/pkgs/container/openrum) · [Helm chart](https://github.com/open-rum/openrum/pkgs/container/charts%2Fopenrum) · [Deploy guide](https://openrum.dev/docs/getting-started/production-deployment/) | Container image with the unified `openrum-server` and the separate Go services (`api`, `ingest`, `consumer`, `worker`, `migrate`), React Console and bundled Browser SDK; Helm chart; single-host Compose bundle |
+| **OpenRUM Product** | [![Release](https://img.shields.io/github/v/release/open-rum/openrum?filter=v*&label=release)](https://github.com/open-rum/openrum/releases) | `v*` | [Releases](https://github.com/open-rum/openrum/releases) · [Container image](https://github.com/open-rum/openrum/pkgs/container/openrum) · [Helm chart](https://github.com/open-rum/openrum/pkgs/container/charts%2Fopenrum) · [Deploy guide](https://openrum.dev/docs/self-hosting/overview/) | Container image with the unified `openrum-server` and the separate Go services (`api`, `ingest`, `consumer`, `worker`, `migrate`), React Console and bundled Browser SDK; Helm chart; single-host Compose bundle |
 | **`@openrum/browser`** | [![npm](https://img.shields.io/npm/v/@openrum/browser?label=npm)](https://www.npmjs.com/package/@openrum/browser) | `browser-v*` | [npm](https://www.npmjs.com/package/@openrum/browser) · [Source](packages/browser-sdk) · [README](packages/browser-sdk/README.md) · [Docs](https://openrum.dev/docs/sdk/browser/) | Lightweight Browser RUM SDK for errors, Web Vitals, APIs, logs and user analytics |
 | **`@openrum/sourcemap`** | [![npm](https://img.shields.io/npm/v/@openrum/sourcemap?label=npm)](https://www.npmjs.com/package/@openrum/sourcemap) | `sourcemap-v*` | [npm](https://www.npmjs.com/package/@openrum/sourcemap) · [Source](packages/sourcemap) · [README](packages/sourcemap/README.md) · [Docs](https://openrum.dev/docs/sdk/source-maps/) | Source Map upload library and Vite plugin (`@openrum/sourcemap/vite`) |
 | **`@openrum/cli`** | [![npm](https://img.shields.io/npm/v/@openrum/cli?label=npm)](https://www.npmjs.com/package/@openrum/cli) | `cli-v*` | [npm](https://www.npmjs.com/package/@openrum/cli) · [Source](packages/cli) · [README](packages/cli/README.md) · [Docs](https://openrum.dev/docs/reference/cli/) | `openrum` CLI for uploading Source Maps in CI and driving the local dev stack |
@@ -256,7 +256,7 @@ Inside a clone of this repository, `pnpm openrum <command>` runs the Go stack ma
 | `pnpm openrum reset-password --list-admins` | List instance owner/admin email addresses directly from PostgreSQL |
 | `pnpm openrum reset-password --email <email>` | Reset an account password directly in PostgreSQL and revoke all active sessions |
 
-In a single-host Docker deployment, run the same recovery command inside the `openrum` container as `/app/openrum-server reset-password …`; on Kubernetes, run `/app/api reset-password …` in the `openrum-api` Deployment. See [members and accounts](https://openrum.dev/docs/product/members-and-accounts/) for the full commands.
+In a single-node deployment, run the same recovery command inside the `openrum` container as `/app/openrum-server reset-password …`; in a distributed deployment, run `/app/api reset-password …` in the `openrum-api` Deployment. See [members and accounts](https://openrum.dev/docs/product/members-and-accounts/) for the full commands.
 
 ## License
 

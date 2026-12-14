@@ -5,8 +5,11 @@ appliesTo: Alpha
 ---
 
 import { Steps, Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
 
 Use **Logs** to reconstruct an operation. After a payment timeout, did the customer retry and did the order succeed? Locate the failure, then follow its session or trace. If no logs have arrived, start with [SDK setup](#sending-logs-from-the-browser-sdk).
+
+<PlaygroundLink path="projects/:project/logs">Logs</PlaygroundLink>
 
 ## Sending logs from the Browser SDK
 
@@ -48,10 +51,6 @@ logger.error("payment failed", { "error.code": "UPSTREAM_TIMEOUT" });
 
 </Steps>
 
-<a class="docs-console-shot" href="/screenshots/docs-logs-levels-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
-  <img src="/screenshots/docs-logs-levels-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Checkout logs filtered to ERROR and WARN with volume trend" />
-</a>
-
 Logs share the Console's [Search syntax](/docs/product/search/) (up to 12 conditions and 1,024 characters; all conditions AND together; `!` negates; `[a,b]` matches a list; leading/trailing `*` matches substrings; `has:<field>` checks presence).
 
 | Query example | What it matches |
@@ -75,10 +74,6 @@ Click any row to open the detail drawer, inspect all attributes, pivot directly 
 - **Copy a log** as message text, attributes JSON or complete JSON. Check project access before sharing a link with a teammate.
 - **Volume trend:** Shows actual collected counts (not sample-estimated).
 - **Query window:** Queries span up to **30 days**. If a query exceeds the scan budget, shorten the time range or add an environment/level filter.
-
-<a class="docs-console-shot" href="/screenshots/docs-log-details-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
-  <img src="/screenshots/docs-log-details-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Log details with structured fields and related logs" />
-</a>
 
 ## Scope and upgrade notes
 

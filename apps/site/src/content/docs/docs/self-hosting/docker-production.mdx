@@ -1,5 +1,5 @@
 ---
-title: Single-host Docker deployment
+title: Single-node deployment (Docker Compose)
 description: Run OpenRUM on one Linux server with the standalone production Compose bundle and automatic HTTPS.
 appliesTo: Alpha
 ---
@@ -8,7 +8,7 @@ import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starli
 
 {/* cspell:ignore CAROOT */}
 
-This path runs OpenRUM and all four data services on **one Linux server**. It is separate from the local development Compose file: no demo data is seeded, `APP_ENV=production` is set, strong random credentials are generated locally, database ports stay private, and Caddy manages HTTPS by default. If you need multi-replica high availability or independent per-service scaling, use the [Kubernetes with Helm](/docs/getting-started/production-deployment/) path instead.
+This path runs OpenRUM and all four data services on **one Linux server**. It is separate from the local development Compose file: no demo data is seeded, `APP_ENV=production` is set, strong random credentials are generated locally, database ports stay private, and Caddy manages HTTPS by default. If you need multi-replica high availability or independent per-service scaling, use the [Distributed deployment (Kubernetes + Helm)](/docs/getting-started/production-deployment/) path instead.
 
 <Aside type="caution" title="Single point of failure, not high availability">
   Docker can restart a failed container, but it cannot recover a failed host or disk. You own backups, off-host copies, capacity alerts, upgrades, and restore drills. Do not route live traffic until you have completed the [operations checklist](/docs/self-hosting/docker-operations/). This Alpha path carries no availability or capacity guarantees.
@@ -185,6 +185,6 @@ Expect HTTP `200`. To complete setup in a browser, run `mkcert -install` on the 
   <LinkCard
     title="Production Docker operations"
     href="/docs/self-hosting/docker-operations/"
-    description="Back up, restore, monitor, and upgrade this single-host Compose stack."
+    description="Back up, restore, monitor, and upgrade this single-node deployment."
   />
 </CardGrid>

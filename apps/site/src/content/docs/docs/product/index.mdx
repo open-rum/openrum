@@ -5,12 +5,11 @@ appliesTo: Alpha
 ---
 
 import { CardGrid, LinkCard } from "@astrojs/starlight/components";
+import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
 
-Choose a project at the top left, then set the time range and environment in the top bar. Open the [Playground](https://openrum.dev/playground/projects/ac0e2026-b118-4904-8021-000000000002/overview?lang=en) to follow along with demo data.
+Choose a project at the top left, then set the time range and environment in the top bar.
 
-<a class="docs-console-shot" href="/screenshots/docs-dashboard-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
-  <img src="/screenshots/docs-dashboard-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Acme Shop dashboard with the module menu, key metrics, traffic and device breakdown for the last 24 hours" />
-</a>
+<PlaygroundLink path="projects/:project/overview">Dashboard</PlaygroundLink>
 
 ## Discover and investigate
 
@@ -61,9 +60,9 @@ Choose a project at the top left, then set the time range and environment in the
     href="/docs/product/analytics/explorations/"
   />
   <LinkCard
-    title="Events"
+    title="Event analysis"
     description="Inspect samples, group payments by platform, provider and method, and save reports."
-    href="/docs/product/analytics/#event-analysis"
+    href="/docs/product/analytics/event-analysis/"
   />
   <LinkCard
     title="Custom events"

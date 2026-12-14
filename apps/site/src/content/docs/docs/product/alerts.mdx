@@ -5,8 +5,11 @@ appliesTo: Alpha
 ---
 
 import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
+import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
 
 Open **Alerts** in the project to set a metric, threshold and evaluation window. For example, notify the on-call team when production API failures exceed a threshold. The scheduler checks completed fixed windows every minute. The rule list shows the latest evaluation and notification history records delivery outcomes.
+
+<PlaygroundLink path="projects/:project/alerts">Alerts</PlaygroundLink>
 
 ## Create an alert rule
 
@@ -34,10 +37,6 @@ Open **Alerts** in the project to set a metric, threshold and evaluation window.
 
 </Steps>
 
-<a class="docs-console-shot" href="/screenshots/docs-alert-rule-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
-  <img src="/screenshots/docs-alert-rule-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="New rule with threshold, window, channels and summary" />
-</a>
-
 ### Metric definitions and permissions
 
 **Ignoring an issue** excludes its occurrences from error count and error rate evaluations. Collection and monitoring totals still include the events, and the page view denominator stays the same. The value in an alert can therefore be lower than the dashboard value for the same window.
@@ -53,10 +52,6 @@ Open **Alerts** in the project to set a metric, threshold and evaluation window.
 ## Notification history
 
 If a message is missing, open the rule and check the last completed window, environment and observed value. A window below the threshold generates no notification. For a breach, inspect cooldown, channel selection and delivery outcome.
-
-<a class="docs-console-shot" href="/screenshots/docs-alert-history-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
-  <img src="/screenshots/docs-alert-history-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Rule detail and delivery results for a completed window" />
-</a>
 
 The **Notification history** tab logs every breach with its observed value, threshold, per-channel outcome and a **Go to diagnostics** link that opens the matching Errors, API, Performance or Resources page pre-filtered to that exact time window and environment (static resource alerts also carry the rule's resource type and host):
 

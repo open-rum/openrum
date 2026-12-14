@@ -5,8 +5,11 @@ appliesTo: Alpha
 ---
 
 import { Steps, Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
 
 入站过滤用于决定哪些遥测数据不应进入项目存储。按项目在**项目设置 → 数据管理 → 入站过滤**（`/settings/project/<id>/filters`）中配置。
+
+<PlaygroundLink path="settings/project/:project/filters">入站过滤</PlaygroundLink>
 
 所有规则默认均为**关闭**：从未配置过该页面的项目会保留全部事件，OpenRUM 版本升级也绝不会静默开启任何过滤规则。
 
@@ -21,10 +24,6 @@ import { Steps, Aside, CardGrid, LinkCard } from "@astrojs/starlight/components"
 3. 确认影响后改成**丢弃**。如果还需要保留这些记录，维持**仅计数**或关闭规则。关闭只能影响后续事件，已丢弃的记录无法恢复。
 
 </Steps>
-
-<a class="docs-console-shot" href="/screenshots/docs-inbound-bots-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
-  <img src="/screenshots/docs-inbound-bots-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="机器人流量处于仅计数模式，展示命中统计" />
-</a>
 
 每条内置类别与自定义规则都具备三种状态：
 

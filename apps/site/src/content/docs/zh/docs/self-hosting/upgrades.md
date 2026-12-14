@@ -3,9 +3,11 @@ title: 升级
 description: 安全升级 OpenRUM 服务、Schema 与依赖。
 ---
 
-先确认 OpenRUM 是怎么部署的，再看对应的一节。单机 Docker Compose 在宿主机上执行一条命令即可完成升级；Kubernetes 在确认数据库已有备份后执行一次 `helm upgrade`。
+先确认 OpenRUM 是怎么部署的，再看对应的一节。单机部署可在宿主机上执行一条命令升级。分布式部署需先确认数据库已有备份，再执行 `helm upgrade`。
 
-## 单机 Docker Compose
+<span id="单机-docker-compose" aria-hidden="true"></span>
+
+## 单机部署（Docker Compose）
 
 1. **查看是否有新版本。** 有新版本时，控制台的 **系统设置 → 实例概览** 会显示提示，并附带发布说明和需要执行的命令。
 2. **在宿主机上执行升级**，工作目录是部署目录（即 `.env.production` 所在的目录）：
@@ -28,7 +30,9 @@ description: 安全升级 OpenRUM 服务、Schema 与依赖。
 
 加 `--check` 只运行检查，不拉取镜像，也不做任何改动。默认的备份是在 OpenRUM 继续运行时导出的 PostgreSQL 数据，包含用户、项目、Key、各项设置和告警规则，不包含事件数据。加 `--backup-mode full` 会先停止服务并完整备份所有数据卷。全部参数、手动升级步骤和源码构建见[生产 Docker 运维](/zh/docs/self-hosting/docker-operations/#升级)。
 
-## Kubernetes / Helm
+<span id="kubernetes--helm" aria-hidden="true"></span>
+
+## 分布式部署（Kubernetes + Helm）
 
 在 Kubernetes 上，OpenRUM 的数据保存在 Chart 之外的 PostgreSQL、ClickHouse、Kafka 和 Redis 中，通常是云厂商的托管服务。Chart 不负责备份这些数据。
 
@@ -51,20 +55,20 @@ description: 安全升级 OpenRUM 服务、Schema 与依赖。
 ## 跨版本升级
 
 - 阅读当前版本与目标版本之间**每一个**版本的发布说明。说明中会列出改名的配置、升级前后需要做的操作，以及不能跳过的版本。跨多个版本时，也可以让你的 AI Agent（如 Claude Code、Cursor、Codex）阅读 [GitHub Releases](https://github.com/open-rum/openrum/releases) 中两个版本之间的发布说明，帮你汇总需要改名的配置、升级前后的手工步骤以及不能跳过的版本。
-- 新版本可以声明能直接升级的最低版本。单机 Compose 上，当前版本过旧时 `upgrade.sh` 会停止，并指出需要先升级到哪个版本；Kubernetes 上，发布说明要求时请逐个版本升级。
+- 新版本可以声明能直接升级的最低版本。单机部署中，当前版本过旧时 `upgrade.sh` 会停止，并指出需要先升级到哪个版本；Kubernetes 上，发布说明要求时请逐个版本升级。
 - PostgreSQL、ClickHouse、Kafka、Redis 自身的大版本升级，请与 OpenRUM 升级分开、放在不同的维护窗口进行，便于判断问题来源。支持的版本：Kubernetes `>= 1.28`、PostgreSQL `16`、ClickHouse `25.8`（见 [ClickHouse 拓扑](/zh/docs/self-hosting/dependencies/#拓扑模式与云托管-clickhouse)）、Kafka `4.x`（KRaft）和 Redis `7.2`。
 
 ## 升级失败与回滚
 
 数据库迁移只会向前执行。没有命令会自动撤销迁移，换回旧镜像也不会把数据库结构改回去。
 
-**单机 Docker Compose**
+**单机部署（Docker Compose）**
 
 - 检查未通过时，部署没有任何改动。按提示处理后，重新执行同一条命令即可。
 - 新版本无法启动或未通过验收时，先查看 `docker compose logs openrum`。排除原因后重新执行同一条命令，脚本会继续上次未完成的升级，不会再备份一次。
 - 需要回到旧版本时，执行 `./upgrade.sh --rollback`。它会先校验升级前的备份，备份缺失或损坏时直接拒绝，不改动任何文件；校验通过后还原升级前的部署文件和 `.env.production`，并打印恢复备份的命令。请自行执行这些命令；它们会替换当前数据库。
 
-**Kubernetes / Helm**
+**分布式部署（Kubernetes + Helm）**
 
 - 升级失败时，`--atomic` 会把 Chart 退回上一个版本，但已经执行的迁移会保留。
 - 只有发布说明写明旧版本兼容新的数据库结构时，才执行 `helm rollback openrum <revision> --namespace openrum --wait`。
@@ -78,8 +82,8 @@ description: 安全升级 OpenRUM 服务、Schema 与依赖。
 
 ### 迁移如何执行
 
-- **单机 Docker Compose：** `openrum` 容器设置了 `OPENRUM_AUTO_MIGRATE=true`，在 `/health/ready` 就绪之前完成 PostgreSQL 与 ClickHouse 迁移，因此一次 `docker compose up -d --wait` 即可完成升级。日志中会出现 `startup migrations applied`。
-- **Kubernetes / Helm：** `pre-install,pre-upgrade` Job 在应用 Pod 滚动之前执行迁移，各工作负载保持 `OPENRUM_AUTO_MIGRATE=false`。Job 的 `hook-succeeded` 删除策略会在它成功后立即删除它；失败的 Job 会保留到下一次安装或升级，可用 `kubectl -n openrum logs -l app.kubernetes.io/component=migration --tail=-1` 读取日志，成功的运行请用下面的查询核对。
+- **单机部署：** `openrum` 容器设置了 `OPENRUM_AUTO_MIGRATE=true`，在 `/health/ready` 就绪之前完成 PostgreSQL 与 ClickHouse 迁移，因此一次 `docker compose up -d --wait` 即可完成升级。日志中会出现 `startup migrations applied`。
+- **分布式部署：** `pre-install,pre-upgrade` Job 在应用 Pod 滚动之前执行迁移，各工作负载保持 `OPENRUM_AUTO_MIGRATE=false`。Job 的 `hook-succeeded` 删除策略会在它成功后立即删除它；失败的 Job 会保留到下一次安装或升级，可用 `kubectl -n openrum logs -l app.kubernetes.io/component=migration --tail=-1` 读取日志，成功的运行请用下面的查询核对。
 - 两种方式都可以重复执行，并共用一把 PostgreSQL 咨询锁（Advisory Lock），不会有两个进程同时迁移。迁移失败时升级会停止，新版本不会对外提供服务。
 - 查看已执行的迁移：分别在 PostgreSQL 和 ClickHouse 的 `openrum` 数据库中执行 `SELECT version, name FROM openrum_schema_migrations ORDER BY version DESC LIMIT 1`，与目标版本中对应数据库的最新迁移比较。
 - 常规版本只新增表和列，旧版本和新版本都能读取迁移后的结构。删除旧结构至少再推迟一个版本。

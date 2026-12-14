@@ -3,7 +3,7 @@ title: External dependencies and database operations
 description: Supported versions of PostgreSQL, ClickHouse, Kafka, Redis and object storage, and how to operate and recover each one.
 ---
 
-OpenRUM separates control-plane state from high-volume telemetry. Production deployments should use managed or HA versions of these dependencies; Compose is for local evaluation and single-host deployments only.
+OpenRUM separates control-plane state from high-volume telemetry. Production deployments should use managed or HA versions of these dependencies; Compose is for local evaluation and single-node deployments only.
 
 ## Version baseline
 

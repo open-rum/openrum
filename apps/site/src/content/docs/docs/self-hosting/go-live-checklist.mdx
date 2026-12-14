@@ -6,13 +6,13 @@ appliesTo: Alpha
 
 import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-Run through this checklist once after finishing [Kubernetes / Helm deployment](/docs/getting-started/production-deployment/) or [Single-host Docker production](/docs/self-hosting/docker-production/), before pointing real users at your Instance.
+Run through this checklist once after finishing [Distributed deployment (Kubernetes + Helm)](/docs/getting-started/production-deployment/) or [Single-node deployment (Docker Compose)](/docs/self-hosting/docker-production/), before pointing real users at your Instance.
 
 ## 1. Edge, HTTPS and routing
 
 - [ ] **`PUBLIC_BASE_URL` uses `https://`** and matches the exact domain operators open in the browser, with `APP_ENV=production` enabled.
 - [ ] **TLS certificate and auto-renewal are verified** at Caddy, Kubernetes Ingress, or your external proxy (Cloudflare set to **Full (strict)**, never **Flexible**).
-- [ ] **The public hostname routes Console, API and ingest traffic.** Check `/`, `/api/*`, and `/ingest/*`. Single-host Docker serves these through `openrum:8080`. Kubernetes routes them to `web`, `api` and `ingest` respectively. If your CDN uses OpenRUM as its SDK origin, also verify `/sdk/*` reaches `openrum` on Compose or `api` on Kubernetes.
+- [ ] **The public hostname routes Console, API and ingest traffic.** Check `/`, `/api/*`, and `/ingest/*`. In a single-node deployment, requests go to `openrum:8080`. In a distributed deployment, requests go to `web`, `api` and `ingest` respectively. If your CDN uses OpenRUM as its SDK origin, also verify `/sdk/*` reaches `openrum` on Compose or `api` on Kubernetes.
 - [ ] **Business pages can load the SDK during OpenRUM restarts or upgrades.** Prefer bundling `@openrum/browser` with npm. For `<script>` installs, publish the matching download to your CDN or object storage, or verify that your CDN has cached the version under `/sdk/*`. Always bypass caching on `/api/*` and `/ingest/*`.
 - [ ] **Proxy upload limit is at least `16m`** (for example Nginx `client_max_body_size 16m`, Caddy `max_size 16MB`) with `>= 120s` timeout on `/api/*`, so 8 MiB Source Map multipart uploads succeed. See [Existing reverse proxy](/docs/self-hosting/reverse-proxy/).
 
@@ -32,7 +32,7 @@ Run through this checklist once after finishing [Kubernetes / Helm deployment](/
 
 ## 4. Storage guardrails and alerting
 
-- [ ] **ClickHouse memory guardrails are active** (`openrum-cluster.xml` on single-host Docker, or equivalent limits on managed/cluster ClickHouse).
+- [ ] **ClickHouse memory guardrails are active** (`openrum-cluster.xml` in a single-node deployment, or equivalent limits on managed/cluster ClickHouse).
 - [ ] **ClickHouse storage-pressure guard is enabled** (`OPENRUM_STORAGE_PRESSURE_GUARD_ENABLED=true`) with warning / critical / hard-stop thresholds reviewed. See [Data retention and disk management](/docs/self-hosting/storage-pressure/).
 - [ ] **Prometheus alerts and disk/inode/Kafka lag alerts are wired up** (`deploy/helm/openrum/files/openrum-rules.yaml` or equivalent), and a test alert notification reaches your on-call channel.
 - [ ] **Retention windows** (raw Events, aggregates, Source Map bucket lifecycle) are set intentionally under **System Settings → Data lifecycle** and **Project settings → Data management**.
@@ -45,8 +45,8 @@ Run through this checklist once after finishing [Kubernetes / Helm deployment](/
 ## 6. Backups and final verification
 
 - [ ] **Automated backups cover the full recovery set:** PostgreSQL, ClickHouse, `OPENRUM_MASTER_KEY`, and any optional object-storage bucket.
-- [ ] **At least one clean-host restore drill succeeded** before go-live (using `deploy/compose/backup-production.sh` / `restore-production.sh` on single-host Docker or the runbook in [Backup and restore](/docs/self-hosting/backup-restore/)).
-- [ ] **End-to-end smoke test passes:** sign in to Console over HTTPS, send a real Browser SDK event (or **Send test Event**), verify it appears in **Events** and **Overview**, and confirm readiness on `/health/ready` (`openrum:8080/health/ready` on single-host Docker or `api:8080/health/ready` on Kubernetes).
+- [ ] **At least one clean-host restore drill succeeded** before go-live (using `deploy/compose/backup-production.sh` / `restore-production.sh` in a single-node deployment or the runbook in [Backup and restore](/docs/self-hosting/backup-restore/)).
+- [ ] **End-to-end smoke test passes:** sign in to Console over HTTPS, send a real Browser SDK event (or **Send test Event**), verify it appears in **Events** and **Overview**, and confirm readiness on `/health/ready` (`openrum:8080/health/ready` in a single-node deployment or `api:8080/health/ready` on Kubernetes).
 
 <Aside type="tip" title="Keep a recovery path for Instance Owner access">
   Store the local Instance Owner credentials in your team's password vault when enabling external

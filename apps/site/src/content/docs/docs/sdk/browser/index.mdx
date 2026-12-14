@@ -366,7 +366,7 @@ trackPayment("H5", "Stripe", "Card", {
 
 For a failed attempt, pass `{ status: "failed", reason: "Declined" }`. Use a small set of failure categories. Keep raw gateway messages, card numbers, personal details and order IDs out of the event.
 
-Search for `purchase` in **Events → All events** and open **Samples** to verify the fields. Then [count successes by platform, PSP and method](/docs/product/analytics/#event-analysis) or investigate failures with `payment_failed`.
+Search for `purchase` in **Events → All events** and open **Samples** to verify the fields. Then [count successes by platform, PSP and method](/docs/product/analytics/event-analysis/) or investigate failures with `payment_failed`.
 
 ### Values are typed strictly, and the wrong type is dropped
 

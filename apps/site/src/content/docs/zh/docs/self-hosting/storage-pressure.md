@@ -63,7 +63,7 @@ prometheusRules:
   enabled: true
 ```
 
-单机 Docker 默认已开启该保护，阈值相同。需要调整时，在 `.env.production` 中设置对应变量，
+单机部署默认已开启该保护，阈值相同。需要调整时，在 `.env.production` 中设置对应变量，
 然后执行 `compose up -d openrum` 重建容器（`compose` 函数见
 [生产 Docker 运维](/zh/docs/self-hosting/docker-operations/)）：
 

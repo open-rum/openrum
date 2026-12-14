@@ -138,8 +138,8 @@ test("docs header uses compact public labels", async () => {
   assert.match(config, /translations: \{ zh: "快速开始", "zh-CN": "快速开始" \}/);
   // Self-hosting holds its overview and one sub-group per deployment path.
   assert.match(config, /label: "Self-hosting"/);
-  assert.match(config, /label: "Docker \(single host\)"/);
-  assert.match(config, /label: "Kubernetes \/ Helm \(high availability\)"/);
+  assert.match(config, /label: "Single-node deployment"/);
+  assert.match(config, /label: "Distributed deployment"/);
 });
 
 test("landing page release label reads versions.json without needing Chart.yaml", async () => {
@@ -157,4 +157,18 @@ test("landing page release label reads versions.json without needing Chart.yaml"
 test("Open Graph source asset is static and privacy-safe", async () => {
   const og = await readFile(new URL("../public/og.svg", import.meta.url), "utf8");
   assert.doesNotMatch(og, /<script|(?:href|src)="https?:\/\//i);
+});
+
+test("Product guides offer Playground links and a dedicated event analysis tutorial", async () => {
+  for (const prefix of ["", "zh/"]) {
+    const root = new URL(`../src/content/docs/${prefix}docs/product/`, import.meta.url);
+    for (const file of await contentFiles(root)) {
+      const source = await readFile(new URL(file, root), "utf8");
+      assert.doesNotMatch(source, /docs-console-shot|\/screenshots\//, file);
+      assert.match(source, /<PlaygroundLink /, file);
+    }
+    const guide = await readFile(new URL("analytics/event-analysis.mdx", root), "utf8");
+    assert.match(guide, /events\/analysis\?eventKind=custom&eventName=purchase/);
+    assert.match(guide, /payment_failed/);
+  }
 });

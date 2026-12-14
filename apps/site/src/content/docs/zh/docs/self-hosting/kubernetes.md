@@ -1,10 +1,10 @@
 ---
 title: Kubernetes 与 Helm 参考
-description: 生产 Kubernetes 部署的 Chart 资源、路由、扩缩容、安全与升级参考。
+description: 分布式部署的 Chart 资源、路由、扩缩容、安全与升级参考。
 appliesTo: Alpha
 ---
 
-Chart 以 `oci://ghcr.io/open-rum/charts/openrum` 发布，源码在 `deploy/helm/openrum`，它会部署 OpenRUM 的五个工作负载——`api`、`ingest`、`consumer`、`worker` 和 `web`——并带上滚动更新、健康探针、自动扩缩容和一个数据库迁移 Hook。新建 Kubernetes 实例时，请先看三步[生产部署](/zh/docs/getting-started/production-deployment/)指南，安装步骤只在那里写；本页只作为配置、安全和日常运营细节的 Chart 参考。
+Chart 以 `oci://ghcr.io/open-rum/charts/openrum` 发布，源码在 `deploy/helm/openrum`，它会部署 OpenRUM 的五个工作负载——`api`、`ingest`、`consumer`、`worker` 和 `web`——并带上滚动更新、健康探针、自动扩缩容和一个数据库迁移 Hook。新建 Kubernetes 实例时，请先看三步[分布式部署](/zh/docs/getting-started/production-deployment/)指南，安装步骤只在那里写；本页只作为配置、安全和日常运营细节的 Chart 参考。
 
 默认情况下它还会为这个 Release 运行一个单实例 Redis（见 [Redis：自带或外部](#redis自带或外部)）。它**不会**帮你创建 PostgreSQL、ClickHouse 或 Kafka，不会签发 TLS 证书，也不会创建它要读取的 Secret。这些都是前置条件。漏掉 Secret 或两个数据库会让安装直接失败；Kafka 主题（`rum-events-v1` 和 `rum-events-v1.dlq`）需要预先创建，或通过可选的 `kafkaInit.enabled: true` `pre-install` Hook 自动幂等创建，因为漏掉主题会导致安装成功但运行时丢事件。
 
@@ -12,7 +12,7 @@ Chart 以 `oci://ghcr.io/open-rum/charts/openrum` 发布，源码在 `deploy/hel
 
 完整的前置要求表在[部署准备](/zh/docs/getting-started/production-deployment/)页。下面这几点能解释这个 Chart 的行为：
 
-- **PostgreSQL、ClickHouse 和 Kafka 需要你自己提供。** Compose 拓扑只用于本地开发。生产环境请使用托管版或高可用的服务，并决定 Redis 用 Chart 自带的还是你自己的。在承接生产流量前用[容量规划](/zh/docs/self-hosting/capacity/)确定规格。各依赖分别存什么，见[外部依赖](/zh/docs/self-hosting/dependencies/)。
+- **PostgreSQL、ClickHouse 和 Kafka 需要你自己提供。** 单机部署包内置了这些服务。生产环境请使用托管版或高可用的服务，并决定 Redis 用 Chart 自带的还是你自己的。在承接生产流量前用[容量规划](/zh/docs/self-hosting/capacity/)确定规格。各依赖分别存什么，见[外部依赖](/zh/docs/self-hosting/dependencies/)。
 - **确保 Kafka 主题存在。** 生产者和消费者都设置了 `AllowAutoTopicCreation: false`，所以主题不存在是一个运行时故障，不会自动恢复。你可以提前手工创建 `rum-events-v1` 和 `rum-events-v1.dlq`，或在集群内 Kafka 无需额外客户端认证配置时启用 `kafkaInit.enabled: true` `pre-install` Hook 自动幂等创建。Ingest 只在 `acks=all` 之后才报告持久化接收成功。
 - **先定好域名和 TLS 证书。** `config.appEnv: production` 会让所有服务在启动时拒绝非 HTTPS 的 `PUBLIC_BASE_URL`，而 `ingress.tls` 默认是空的，见[路由与 TLS](#路由与-tls)。
 - **使用 Kubernetes 1.28 或更高版本。** Chart 声明了 `kubeVersion: ">=1.28.0-0"`，并使用 `autoscaling/v2` 和 `policy/v1`，因此不支持更旧的集群。

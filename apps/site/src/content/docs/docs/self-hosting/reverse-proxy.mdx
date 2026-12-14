@@ -8,9 +8,11 @@ import { Aside, CardGrid, LinkCard, TabItem, Tabs } from "@astrojs/starlight/com
 
 Many production environments already terminate TLS at a company Nginx, Caddy, cloud load balancer (ALB / SLB / NLB) or Cloudflare edge. OpenRUM works behind an existing proxy as long as all four prefixes reach the right upstream, upload size and timeout limits allow Source Map parts, trusted proxy CIDRs match the real hop chain, and `PUBLIC_BASE_URL` matches the HTTPS origin browsers see.
 
-## Single-port mode for single-host Docker (recommended)
+<span id="single-port-mode-for-single-host-docker-recommended" aria-hidden="true"></span>
 
-For single-host Docker Compose deployments, use `production.external-proxy.yml` so your external reverse proxy connects directly to **one upstream** (`http://127.0.0.1:8080`) with no extra proxy container hop. The override disables the bundled Caddy container (`edge`) and binds the unified app container (`openrum`, which natively serves `/api/`, `/sdk/`, `/ingest/`, and `/`) directly to `127.0.0.1:${OPENRUM_HTTP_PORT:-8080}`.
+## Single-port mode for single-node deployment (recommended)
+
+For single-node deployments, use `production.external-proxy.yml` so your external reverse proxy connects directly to **one upstream** (`http://127.0.0.1:8080`) with no extra proxy container hop. The override disables the bundled Caddy container (`edge`) and binds the unified app container (`openrum`, which natively serves `/api/`, `/sdk/`, `/ingest/`, and `/`) directly to `127.0.0.1:${OPENRUM_HTTP_PORT:-8080}`.
 
 1. Generate `.env.production` for external proxy mode (pass `--trusted-proxies` with your external proxy / Docker bridge gateway IP, plus any outer Cloudflare or cloud LB CIDRs):
 
@@ -318,7 +320,7 @@ When `APP_ENV=production`:
   <LinkCard
     title="Docker configuration"
     href="/docs/self-hosting/docker-configuration/"
-    description="Networking variables, INGEST_TRUSTED_PROXIES and managed secrets for single-host Docker."
+    description="Networking variables, INGEST_TRUSTED_PROXIES and managed secrets for single-node deployment."
   />
   <LinkCard
     title="Kubernetes and Helm"

@@ -52,7 +52,7 @@ OpenRUM supports three ClickHouse schema topologies controlled by `CLICKHOUSE_TO
 
 | Mode | Table layout | Requires Keeper / ZooKeeper | Best fit |
 | --- | --- | --- | --- |
-| `standalone` | Single-layer `MergeTree` / `AggregatingMergeTree` tables | No | Fresh single-host Docker Compose installs using `OPENRUM_CLICKHOUSE_CONFIG=openrum-standalone.xml`, or single-node external ClickHouse |
+| `standalone` | Single-layer `MergeTree` / `AggregatingMergeTree` tables | No | New single-node deployments using `OPENRUM_CLICKHOUSE_CONFIG=openrum-standalone.xml`, or single-node external ClickHouse |
 | `shared` | Single-layer `SharedMergeTree` / `SharedAggregatingMergeTree` tables | Managed by provider | ClickHouse Cloud |
 | `replicated` | `*_local` (`Replicated*MergeTree`) + `Distributed` views with `ON CLUSTER <CLICKHOUSE_CLUSTER>` | Yes | Self-hosted multi-node ClickHouse clusters, and existing single-host upgrades that started with `openrum-cluster.xml` |
 

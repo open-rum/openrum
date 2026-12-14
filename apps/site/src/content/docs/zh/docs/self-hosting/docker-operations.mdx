@@ -6,7 +6,7 @@ appliesTo: Alpha
 
 import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starlight/components";
 
-本页适用于[生产单机 Docker 部署](/zh/docs/self-hosting/docker-production/)。先进入包含 `production.compose.yml` 的目录，后续命令均以此为工作目录。
+本页适用于[单机部署（Docker Compose）](/zh/docs/self-hosting/docker-production/)。先进入包含 `production.compose.yml` 的目录，后续命令均以此为工作目录。
 
 - **Release 发布包**：进入已解压的 `openrum-compose-{versions.openrum}/`（或当前正在运行的版本目录）。文件就在该目录下，命令没有 `deploy/compose/` 前缀。
 - **源码仓库**：文件位于仓库根目录下的 `deploy/compose/`。先在根目录执行 `cd deploy/compose`，再使用下方命令。
@@ -48,7 +48,7 @@ compose logs --tail=100 openrum
 
 ## 备份与恢复
 
-本部署的完整操作见[备份与恢复](/zh/docs/self-hosting/backup-restore/#单机-docker)：
+本部署的完整操作见[备份与恢复](/zh/docs/self-hosting/backup-restore/#单机部署)：
 
 - **[每日备份 PostgreSQL](/zh/docs/self-hosting/backup-restore/#每日备份-postgresql)：** 定时脚本每天 03:30 在线导出控制面，保留 7 天。请把导出文件与 `.env.production` 一同复制到其他机器。
 - **[全量离线备份与校验](/zh/docs/self-hosting/backup-restore/#全量离线备份与校验)：** `backup-production.sh` 停止服务并归档全部数据卷（外置反代加 `--proxy external`）。使用前先校验 `SHA256SUMS` 和 Kafka 归档。
@@ -162,11 +162,11 @@ compose -f production.build.yml up -d --wait
   如果新版本新增了 ClickHouse 物化视图（例如 `performance_metrics_1m`、`session_metrics_1h`），迁移之后写入的事件才会自动进入新汇总表；如需保留升级前历史窗口，请按[通用升级约定](/zh/docs/self-hosting/upgrades/#物化视图迁移与历史数据回填)分批回填。如果目标版本更新了 ClickHouse 服务端配置（`openrum-cluster.xml` 或 `openrum-standalone.xml`），请在维护窗口重启 `clickhouse` 容器使新的内存护栏生效（`upgrade.sh` 会自动完成）；升级已有 `*_local` 表的存量卷时，请保持 `OPENRUM_CLICKHOUSE_CONFIG=openrum-cluster.xml`。
 </Aside>
 
-迁移在实践中只能向前。回退镜像**不会**回退 PostgreSQL 或 ClickHouse Schema；若新版本不兼容，应在另一台服务器上用升级前的备份恢复。详见[通用升级约定](/zh/docs/self-hosting/upgrades/)。单机 Compose 升级需要计划停机，不提供滚动发布。
+迁移在实践中只能向前。回退镜像**不会**回退 PostgreSQL 或 ClickHouse Schema；若新版本不兼容，应在另一台服务器上用升级前的备份恢复。详见[通用升级约定](/zh/docs/self-hosting/upgrades/)。单机部署升级需要计划停机，不提供滚动发布。
 
 <CardGrid>
   <LinkCard
-    title="单机 Docker 生产部署"
+    title="单机部署（Docker Compose）"
     href="/zh/docs/self-hosting/docker-production/"
     description="查看初始部署流程、前置要求与镜像获取方式。"
   />

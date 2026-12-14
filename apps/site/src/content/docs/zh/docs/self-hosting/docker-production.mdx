@@ -1,12 +1,12 @@
 ---
-title: 单机 Docker 生产部署
+title: 单机部署（Docker Compose）
 description: 使用独立的单机生产 Compose 部署包与自动 HTTPS，在一台 Linux 服务器上运行 OpenRUM。
 appliesTo: Alpha
 ---
 
 import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starlight/components";
 
-这条路径在**一台 Linux 服务器**上运行 OpenRUM 和四个数据服务。它与本地开发使用的 Compose 配置分离：不生成演示数据，使用 `APP_ENV=production`，在目标机本地自动生成高强度随机密钥，不开放数据库端口，并默认由 Caddy 自动配置 HTTPS。需要多节点高可用或按服务独立扩缩容时，请选择 [Kubernetes / Helm](/zh/docs/getting-started/production-deployment/) 路径。
+这条路径在**一台 Linux 服务器**上运行 OpenRUM 和四个数据服务。它与本地开发使用的 Compose 配置分离：不生成演示数据，使用 `APP_ENV=production`，在目标机本地自动生成高强度随机密钥，不开放数据库端口，并默认由 Caddy 自动配置 HTTPS。需要多节点高可用或按服务独立扩缩容时，请选择 [分布式部署（Kubernetes + Helm）](/zh/docs/getting-started/production-deployment/) 路径。
 
 <Aside type="caution" title="单一故障点，不是高可用">
   Docker
@@ -185,6 +185,6 @@ curl --fail --resolve rum.localhost:443:127.0.0.1 \
   <LinkCard
     title="生产 Docker 运维"
     href="/zh/docs/self-hosting/docker-operations/"
-    description="备份、恢复、监控和升级这套单机 Compose 部署。"
+    description="备份、恢复、监控和升级这套单机部署。"
   />
 </CardGrid>

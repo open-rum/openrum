@@ -78,7 +78,7 @@ OpenRUM 只发布附带完整测试方法、硬件配置、验收门槛与局限
 
 - **零积压安全水位（`10,000 events/s`，约 8.64 亿事件/天）**：停压首次核对积压为 `0`（追平 `0.07 s`），写入 P95 `56.09 ms`，查询 P95 `127.33 ms`（`< 150 ms`），ClickHouse 内存峰值 `2.33 GiB` 稳居 `0.55` 护栏内（CPU 均值 `107.6%`），`openrum` 内存峰值 `150.2 MiB`，适合作为 8C16G 单机的规划安全水位。
 - **近稳态上限（`12,000 events/s`，约 10.4 亿事件/天）**：停压首次核对仅产生极轻微在途积压（`4,350` 条，约 0.36 秒流量），`2.24 s` 即可追平，末分钟入库速率 `11,929 rows/s`，写入 P95 `88.87 ms`、查询 P95 `155.49 ms`。
-- **Kafka 缓冲洪峰区（`15,000 events/s`，约 13.0 亿事件/天）**：末分钟入库速率达到 `14,955 rows/s`，Kafka 吸收 `81,700` 条突增缓冲并在停压后 `13.14 s` 完整追平，全程保持 **0 丢数、0 重复、0 OOM、0 重启，写入 P95 `85.44 ms`、查询 P95 `181.07 ms`，ClickHouse 内存峰值 `2.58 GiB`**。若持续业务流量高于单机安全水位，建议切换至 [Kubernetes / Helm](/zh/docs/self-hosting/kubernetes/) 水平扩展 `ingest`、`consumer` 与独立 ClickHouse 节点。
+- **Kafka 缓冲洪峰区（`15,000 events/s`，约 13.0 亿事件/天）**：末分钟入库速率达到 `14,955 rows/s`，Kafka 吸收 `81,700` 条突增缓冲并在停压后 `13.14 s` 完整追平，全程保持 **0 丢数、0 重复、0 OOM、0 重启，写入 P95 `85.44 ms`、查询 P95 `181.07 ms`，ClickHouse 内存峰值 `2.58 GiB`**。若持续业务流量高于单机安全水位，建议切换至 [分布式部署（Kubernetes + Helm）](/zh/docs/self-hosting/kubernetes/) 水平扩展 `ingest`、`consumer` 与独立 ClickHouse 节点。
 
 ## 在本地复测
 
@@ -86,7 +86,7 @@ OpenRUM 只发布附带完整测试方法、硬件配置、验收门槛与局限
 
 <Steps>
 
-1. **启动单机模式（统一应用容器 `openrum`）+ ClickHouse standalone 栈**
+1. **启动单机部署（Docker Compose）+ ClickHouse standalone 栈**
 
    仓库默认配置 `deploy/compose/.env.example` 已内置 `CLICKHOUSE_MAX_THREADS=4` 与 Consumer worker 聚批默认参数。
 
@@ -147,7 +147,7 @@ OpenRUM 只发布附带完整测试方法、硬件配置、验收门槛与局限
     href="/zh/docs/self-hosting/capacity/"
   />
   <LinkCard
-    title="Kubernetes / Helm"
+    title="分布式部署（Kubernetes + Helm）"
     description="查看 Ingest、API、Web、Consumer 与 Worker 的水平扩缩容策略。"
     href="/zh/docs/self-hosting/kubernetes/"
   />

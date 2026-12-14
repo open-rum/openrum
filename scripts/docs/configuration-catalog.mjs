@@ -180,8 +180,8 @@ export const variables = [
     name: "OPENRUM_AUTO_MIGRATE",
     group: "core",
     default: "`false`",
-    en: "When `true`, `openrum-server` (single-host unified app container) or `api` applies idempotent PostgreSQL and ClickHouse schema migrations under the shared PostgreSQL advisory lock before serving HTTP traffic (exiting non-zero on failure). Enabled by default in single-host production Docker Compose so upgrades finish in one command; keep `false` on Kubernetes where the Helm pre-install/pre-upgrade Job handles migrations.",
-    zh: "为 `true` 时，`openrum-server`（单机模式统一应用容器）或 `api` 会在提供 HTTP 服务前在共享 PostgreSQL 咨询锁内自动执行幂等的 PostgreSQL 与 ClickHouse 迁移（失败则非零退出）。单机生产 Docker Compose 默认开启，实现单命令升级；Kubernetes 部署应保持 `false`，继续由 Helm pre-install/pre-upgrade Job 执行迁移。",
+    en: "When `true`, `openrum-server` (unified container for single-node deployment) or `api` applies idempotent PostgreSQL and ClickHouse schema migrations under the shared PostgreSQL advisory lock before serving HTTP traffic (exiting non-zero on failure). Single-node deployment enables this by default for one-command upgrades. In a distributed deployment, keep it `false` because the Helm pre-install/pre-upgrade Job handles migrations.",
+    zh: "为 `true` 时，`openrum-server`（单机部署的统一应用容器）或 `api` 会在提供 HTTP 服务前在共享 PostgreSQL 咨询锁内自动执行幂等的 PostgreSQL 与 ClickHouse 迁移（失败则非零退出）。单机部署默认开启，支持单命令升级。分布式部署应保持 `false`，继续由 Helm pre-install/pre-upgrade Job 执行迁移。",
   },
   {
     name: "OPENRUM_PUBLIC_DIR",

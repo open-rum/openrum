@@ -1,0 +1,16 @@
+---
+import { LinkButton } from "@astrojs/starlight/components";
+
+interface Props {
+  path: string;
+}
+
+const zh = Astro.url.pathname.startsWith("/zh/");
+const project = "ac0e2026-b118-4904-8021-000000000002";
+const url = new URL(Astro.props.path.replace(":project", project), "https://openrum.dev/playground/");
+url.searchParams.set("lang", zh ? "zh" : "en");
+---
+
+<LinkButton href={url.href} variant="secondary" target="_blank" rel="noopener">
+  {zh ? "在线体验 · " : "Playground · "}<slot /> ↗
+</LinkButton>

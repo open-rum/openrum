@@ -1,8 +1,10 @@
 # OpenRUM upgrades and rollback
 
-Find how you deployed OpenRUM below and follow that section. The single-host Docker Compose deployment upgrades with one command on the host. Kubernetes upgrades with one `helm upgrade` after you confirm your databases are backed up.
+Find how you deployed OpenRUM below and follow that section. For single-node deployment, run the upgrade command on the host. For distributed deployment, verify your database backups and run `helm upgrade`.
 
-## Single-host Docker Compose
+<span id="single-host-docker-compose" aria-hidden="true"></span>
+
+## Single-node deployment (Docker Compose)
 
 1. **Check for a new version.** When a new release is out, **System Settings → Instance overview** in the Console shows it, with the release notes and the command to run.
 2. **Run the upgrade on the host**, in the deployment directory (the one that holds `.env.production`):
@@ -25,7 +27,9 @@ Find how you deployed OpenRUM below and follow that section. The single-host Doc
 
 Add `--check` to run only the checks; it pulls no images and changes nothing. The default backup is a PostgreSQL dump taken while OpenRUM keeps running. It holds users, projects, keys, settings and alert rules, not events. Add `--backup-mode full` to stop the stack and archive every data volume first. [Production Docker operations](/docs/self-hosting/docker-operations/#upgrades) lists every option, the manual steps and source builds.
 
-## Kubernetes / Helm
+<span id="kubernetes--helm" aria-hidden="true"></span>
+
+## Distributed deployment (Kubernetes + Helm)
 
 On Kubernetes, OpenRUM keeps its data in PostgreSQL, ClickHouse, Kafka and Redis that you run outside the chart, usually as managed cloud services. The chart does not back them up.
 
@@ -48,20 +52,20 @@ On Kubernetes, OpenRUM keeps its data in PostgreSQL, ClickHouse, Kafka and Redis
 ## Skipping releases
 
 - Read the release notes of **every** version between yours and the target. They list renamed settings, steps before or after the upgrade, and releases you must not skip. When you are several versions behind, you can ask your AI agent (such as Claude Code, Cursor or Codex) to read the notes between the two versions on [GitHub Releases](https://github.com/open-rum/openrum/releases) and summarize what needs your attention.
-- A release can name the oldest version it upgrades from directly. On single-host Compose, `upgrade.sh` stops with the release to upgrade to first when yours is older. On Kubernetes, upgrade one release at a time whenever the notes ask for it.
+- A release can name the oldest version it upgrades from directly. In a single-node deployment, `upgrade.sh` stops with the release to upgrade to first when yours is older. On Kubernetes, upgrade one release at a time whenever the notes ask for it.
 - Upgrade PostgreSQL, ClickHouse, Kafka or Redis themselves in a separate maintenance window from OpenRUM, so you know which change caused a problem. Supported versions: Kubernetes `>= 1.28`, PostgreSQL `16`, ClickHouse `25.8` (see [ClickHouse topologies](/docs/self-hosting/dependencies/#topologies-and-managed-clickhouse)), Kafka `4.x` (KRaft) and Redis `7.2`.
 
 ## When an upgrade fails
 
 Database migrations only move forward. No command undoes them automatically, and going back to an older image does not change the database schema back.
 
-**Single-host Docker Compose**
+**Single-node deployment (Docker Compose)**
 
 - If a check fails, nothing has changed. Fix what the message names and run the same command again.
 - If the new version does not start or does not pass its checks, read `docker compose logs openrum`. After you fix the cause, run the same command again: it continues the interrupted upgrade without taking another backup.
 - To go back to the old version, run `./upgrade.sh --rollback`. It first verifies the pre-upgrade backup and refuses, changing nothing, when the backup is missing or damaged. It then restores the previous deployment files and `.env.production` and prints the commands that restore the backup. Run those commands yourself; they replace the current database.
 
-**Kubernetes / Helm**
+**Distributed deployment (Kubernetes + Helm)**
 
 - `--atomic` returns the chart to the previous release when the upgrade fails. The migrations that already ran stay.
 - Run `helm rollback openrum <revision> --namespace openrum --wait` only when the release notes say the older version works with the newer schema.
@@ -75,8 +79,8 @@ Every signed-in Console user sees the running version in the account menu. Insta
 
 ### How migrations run
 
-- **Single-host Docker Compose:** the `openrum` container sets `OPENRUM_AUTO_MIGRATE=true`. It applies the PostgreSQL and ClickHouse migrations before `/health/ready` reports ready, so one `docker compose up -d --wait` finishes the upgrade. Its log contains `startup migrations applied`.
-- **Kubernetes / Helm:** a `pre-install,pre-upgrade` Job applies the migrations before the application Pods roll. The workloads keep `OPENRUM_AUTO_MIGRATE=false`. The Job's `hook-succeeded` delete policy removes it the moment it succeeds; a failed Job stays until the next install or upgrade, so read its logs with `kubectl -n openrum logs -l app.kubernetes.io/component=migration --tail=-1` and use the query below to check a successful run.
+- **Single-node deployment:** the `openrum` container sets `OPENRUM_AUTO_MIGRATE=true`. It applies the PostgreSQL and ClickHouse migrations before `/health/ready` reports ready, so one `docker compose up -d --wait` finishes the upgrade. Its log contains `startup migrations applied`.
+- **Distributed deployment:** a `pre-install,pre-upgrade` Job applies the migrations before the application Pods roll. The workloads keep `OPENRUM_AUTO_MIGRATE=false`. The Job's `hook-succeeded` delete policy removes it the moment it succeeds; a failed Job stays until the next install or upgrade, so read its logs with `kubectl -n openrum logs -l app.kubernetes.io/component=migration --tail=-1` and use the query below to check a successful run.
 - Both paths are idempotent and take a shared PostgreSQL advisory lock, so two processes never migrate at once. A failed migration stops the upgrade before the new version serves traffic.
 - To see the applied migrations, run `SELECT version, name FROM openrum_schema_migrations ORDER BY version DESC LIMIT 1` in the `openrum` database of PostgreSQL and of ClickHouse, and compare each with the newest migration of the target release.
 - Normal releases only add tables and columns, and both the previous and the new version can read the result. Removing old structures waits at least one more release.
