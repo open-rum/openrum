@@ -5,8 +5,11 @@ appliesTo: Alpha
 ---
 
 import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
+import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
 
 OpenRUM enforces rate limits at the Ingest edge so one traffic spike cannot saturate an entire self-hosted Instance. The main product control is the **Project Rate Limit**: a single requests-per-second boundary shared across all DSNs and Environments in a Project.
+
+<PlaygroundLink path="settings/project/:project/quota">Rate limits</PlaygroundLink>
 
 Configure it under **Project settings → Data management → Rate limits** (`/settings/project/<id>/quota`). Owners and Admins can edit overrides and strategy; other roles have read-only access.
 
@@ -32,10 +35,6 @@ Project overrides accept `1` to `1,000,000` requests/second; clearing the overri
 ## Choose an over-limit strategy
 
 For repeated `429` responses, identify whether the limit applies to the client IP or the project. Check proxy configuration and client addresses for an IP limit. For a project limit, compare combined request peaks across environments. A project override only changes the project limit.
-
-<a class="docs-console-shot" href="/screenshots/docs-project-rate-limit-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
-  <img src="/screenshots/docs-project-rate-limit-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Project rate limit showing inherited value, override and strategy" />
-</a>
 
 ### Exact reject
 

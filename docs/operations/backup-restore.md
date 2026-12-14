@@ -9,7 +9,9 @@ Back up these as one recovery set:
 
 Kafka and Redis are buffers and caches and are not restored from backups. Find how you deployed OpenRUM below and follow that section.
 
-## Single-host Docker
+<span id="single-host-docker" aria-hidden="true"></span>
+
+## Single-node deployment
 
 Run the commands below from the directory that holds `production.compose.yml`. Define the `compose` function for your TLS entry point in the current shell.
 
@@ -137,7 +139,9 @@ compose exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB"
 compose up -d --wait
 ```
 
-## Kubernetes and clusters
+<span id="kubernetes-and-clusters" aria-hidden="true"></span>
+
+## Distributed deployment
 
 On Kubernetes, PostgreSQL, ClickHouse, Kafka and Redis run outside the chart, usually as managed services. The chart does not back them up; use the provider's backups or the tools below.
 

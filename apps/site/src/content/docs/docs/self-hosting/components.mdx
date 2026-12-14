@@ -6,13 +6,13 @@ appliesTo: Alpha
 
 import { Aside } from "@astrojs/starlight/components";
 
-OpenRUM separates its backend into five logical responsibilities alongside the Browser SDK running in your users' pages. On Kubernetes, each responsibility runs in its own Deployment so traffic spikes, queries, and background jobs scale and fail independently. On a single host, the unified `/app/openrum-server` process compiles the exact same modules into **one Go process** inside the unified app container (`openrum`) on port `8080`, eliminating extra containers, proxy hops, and duplicate connection pools.
+OpenRUM separates its backend into five logical responsibilities alongside the Browser SDK running in your users' pages. On Kubernetes, each responsibility runs in its own Deployment so traffic spikes, queries, and background jobs scale and fail independently. On a single host, `/app/openrum-server` runs the same modules in **one Go process** inside the unified app container (`openrum`) on port `8080`, eliminating extra containers, proxy hops, and duplicate connection pools.
 
 [Architecture](/docs/self-hosting/architecture/) covers the data flows and topologies; this page is the per-component reference.
 
 ## At a glance
 
-| Component | Split binary (Kubernetes / dev) | Unified app container (`/app/openrum-server`) | Reads or writes |
+| Component | Separate process (distributed deployment / local development) | Unified app container (`/app/openrum-server`) | Reads or writes |
 | --- | --- | --- | --- |
 | Browser SDK | Runs in user browsers | Runs in user browsers | Ingest over HTTPS |
 | Console UI | `/app/web` (nginx on `:8080`, `deploy/images/nginx.conf`) | Go static file server on `:8080` serving `/app/public` | Static files (SPA fallback to `index.html`) |
@@ -23,7 +23,7 @@ OpenRUM separates its backend into five logical responsibilities alongside the B
 
 ## Unified `/app/openrum-server` process (`openrum-server`)
 
-Single-host production Compose (`deploy/compose/production.compose.yml`) runs `/app/openrum-server` in a single `openrum` container:
+Single-node deployment (`deploy/compose/production.compose.yml`) runs `/app/openrum-server` in a single `openrum` container:
 
 - **Unified port `:8080`**: serves `/api/*` and `/sdk/*` (API, with 120s read/write timeouts for 16 MiB Source Map multipart uploads), `/ingest/*` (Ingest with full `INGEST_TRUSTED_PROXIES`, `GEO_TRUSTED_PROXIES`, rate limiting, and storage-pressure checks), `/health/live`, `/health/ready`, `/metrics`, and `/` (Console static assets with `Cache-Control: public, max-age=31536000, immutable` on `/assets/*`, `no-cache` and SPA fallback elsewhere, and `404` on unmatched `/api/*`, `/sdk/*`, `/ingest/*` paths).
 - **Startup migrations**: when `OPENRUM_AUTO_MIGRATE=true`, applies idempotent PostgreSQL and ClickHouse migrations under the shared PostgreSQL advisory lock before listening, exiting non-zero on failure.
@@ -44,9 +44,9 @@ It owns:
 - Serves versioned Browser SDK downloads at `/sdk/*`. Prefer bundling `@openrum/browser` with npm. For `<script>` installs, publish the matching version to your CDN or object storage, or cache `/sdk/*` at a CDN so pages can load the script during a single-host upgrade or restart. See [Browser SDK](/docs/sdk/browser/).
 - Source Map multipart upload relay (8 MiB parts) from CI / Vite plugin to private object storage
 - Every analytical query against ClickHouse
-- The **Send test Event** action (relayed to Ingest over `INGEST_BASE_URL` in split mode, or in-process in single-host mode) so API stays decoupled from Kafka availability
+- The **Send test Event** action (relayed to Ingest over `INGEST_BASE_URL` in a distributed deployment, or in-process in a single-node deployment) so API stays decoupled from Kafka availability
 
-In split deployments, if API is down nobody can use the Console, but telemetry keeps arriving because Ingest and Consumer do not depend on it.
+In distributed deployments, if API is down nobody can use the Console, but telemetry keeps arriving because Ingest and Consumer do not depend on it.
 
 ## Ingest
 
@@ -88,8 +88,8 @@ When `REDIS_ADDR` is configured, the Worker writes a periodic liveness heartbeat
 
 The Console is a static React application built into `/app/public` inside the container image:
 
-- **Single-host unified app container (`openrum`)**: served directly by `/app/openrum-server` on `:8080` with immutable caching on `/assets/*`, `no-cache` and SPA fallback elsewhere, and the same security headers (`X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`). No separate nginx container is needed.
-- **Kubernetes / Helm**: served by the dedicated `/app/web` nginx container (`deploy/images/nginx.conf`), while Kubernetes Ingress routes `/api/*`, `/sdk/*`, and `/ingest/*` directly to `api` and `ingest`.
+- **Single-node deployment (Docker Compose)**: served directly by `/app/openrum-server` on `:8080` with immutable caching on `/assets/*`, `no-cache` and SPA fallback elsewhere, and the same security headers (`X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`). No separate nginx container is needed.
+- **Distributed deployment (Kubernetes + Helm)**: served by the dedicated `/app/web` nginx container (`deploy/images/nginx.conf`), while Kubernetes Ingress routes `/api/*`, `/sdk/*`, and `/ingest/*` directly to `api` and `ingest`.
 - **Local development**: `deploy/compose/docker-compose.yml` mounts `deploy/compose/nginx.conf` so the local `web` container proxies `/api/`, `/sdk/`, and `/ingest/` on one port.
 
 ## Client-side pieces
@@ -98,12 +98,12 @@ The [Browser SDK](/docs/sdk/browser/) captures Page Views, interactions, Errors,
 
 ## Scaling and failure at a glance
 
-In split Kubernetes deployments, Ingest scales with traffic, Consumer scales with Kafka partitions and ClickHouse insert capacity, and API scales with Console and query load. Shared state lives in Redis and PostgreSQL rather than in process memory; see [Kubernetes and Helm](/docs/self-hosting/kubernetes/) and [Capacity planning](/docs/self-hosting/capacity/).
+In distributed deployments, Ingest scales with traffic, Consumer scales with Kafka partitions and ClickHouse insert capacity, and API scales with Console and query load. Shared state lives in Redis and PostgreSQL rather than in process memory; see [Kubernetes and Helm](/docs/self-hosting/kubernetes/) and [Capacity planning](/docs/self-hosting/capacity/).
 
 | If this stops | Telemetry intake | Console |
 | --- | --- | --- |
 | `openrum` (unified app container) | Stops; SDK queues and retries (Events already in Kafka remain durable) | Unavailable until container restarts |
-| API (split) | Unaffected | Unavailable |
-| Ingest (split) | Stops; the SDK queues and retries | Existing data still queryable |
-| Consumer (split) | Accepted, but Events wait in Kafka | Newest data lags |
-| Worker (split) | Unaffected | No mapped frames, alerts, or cleanup |
+| API (distributed deployment) | Unaffected | Unavailable |
+| Ingest (distributed deployment) | Stops; the SDK queues and retries | Existing data still queryable |
+| Consumer (distributed deployment) | Accepted, but Events wait in Kafka | Newest data lags |
+| Worker (distributed deployment) | Unaffected | No mapped frames, alerts, or cleanup |

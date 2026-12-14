@@ -5,8 +5,11 @@ appliesTo: Alpha
 ---
 
 import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
+import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
 
 Open **Performance** and match the time range and environment to a user's report. Choose a metric that describes the symptom, then open a route to inspect slow samples. For broken images or scripts, start with [static resources](#static-resources).
+
+<PlaygroundLink path="projects/:project/performance">Performance</PlaygroundLink>
 
 ## Weighted performance score
 
@@ -32,10 +35,6 @@ For a checkout page whose main content appears late, select LCP in the route tab
 
 Turn on **Previous period** in the trend chart. The lighter area with a dashed outline shows the preceding interval of the same length. Hover to compare values and sample counts. A gap means the interval has no recorded value. Leave it out of numerical comparisons.
 
-<a class="docs-console-shot" href="/screenshots/docs-performance-routes-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
-  <img src="/screenshots/docs-performance-routes-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="LCP comparison and route table" />
-</a>
-
 Select any route in the performance table to open its detailed breakdown:
 
 - **Percentile & period comparison:** Switch percentiles and overlay the previous period's dashed trend line to separate real regressions from regular daily traffic patterns.
@@ -47,10 +46,6 @@ Select any route in the performance table to open its detailed breakdown:
 ## Step-by-step slow-page investigation
 
 If LCP rises after a release, keep the route and environment fixed while working through the following checks.
-
-<a class="docs-console-shot" href="/screenshots/docs-performance-route-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
-  <img src="/screenshots/docs-performance-route-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Checkout route with LCP trend, release markers, experience distribution and impact analysis" />
-</a>
 
 <Steps>
 
@@ -78,6 +73,8 @@ If LCP rises after a release, keep the route and environment fixed while working
 
 ## Static resources
 
+<PlaygroundLink path="projects/:project/resources">Static resources</PlaygroundLink>
+
 <Steps>
 
 1. Open **Resources**, select scripts and narrow the list by host. For missing files, enable **Failures only** and compare failure counts with load volume. For slow pages, sort by P95 to find long delays.
@@ -87,10 +84,6 @@ If LCP rises after a release, keep the route and environment fixed while working
 3. Compare failed loads, slowest samples and latest samples. Open a record's session to check whether other files on the same page also failed. Cache hit estimates depend on samples with known transfer size.
 
 </Steps>
-
-<a class="docs-console-shot" href="/screenshots/docs-resource-loads-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
-  <img src="/screenshots/docs-resource-loads-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Script detail with region selected, affected pages and load records" />
-</a>
 
 The **Resources** page (under **API** in the sidebar) ranks the scripts, stylesheets, images,
 fonts and other assets pages load, from the Browser SDK's [static resource

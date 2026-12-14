@@ -5,8 +5,11 @@ appliesTo: Alpha
 ---
 
 import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
 
 要统计下单成功次数，在应用确认订单成功时调用 `captureEvent()`。把一次成功定义清楚，避免同一笔交易在点击按钮、收到响应和打开成功页时各报一次。
+
+<PlaygroundLink path="projects/:project/events">事件</PlaygroundLink>
 
 ## 上报自定义事件
 
@@ -24,15 +27,11 @@ captureEvent("checkout_completed", {
 
 把「类别」放进 `attributes`，把「数量」放进 `measurements`。
 
-要比较不同渠道的支付结果，参考[支付成功与失败的 SDK 示例](/zh/docs/sdk/browser/#支付成功与失败)。`purchase` 是推荐的电商自定义事件名，`payment_failed` 是示例中的自定义名称。两者都由应用主动上报，在[事件分析](/zh/docs/product/analytics/#事件分析)中自行选择分组和指标。
+要比较不同渠道的支付结果，参考[支付成功与失败的 SDK 示例](/zh/docs/sdk/browser/#支付成功与失败)。`purchase` 是推荐的电商自定义事件名，`payment_failed` 是示例中的自定义名称。两者都由应用主动上报，在[事件分析](/zh/docs/product/analytics/event-analysis/)中自行选择分组和指标。
 
 ## 名称、尺寸与脱敏规则
 
 验证上面的示例时，先在测试环境完成一次下单，再到**事件**选择 `checkout_completed`。在样本中检查 `plan`、`currency` 和 `coupon`，在业务指标中选择 `amount` 查看金额。使用内置电商仪表盘时，购买事件应命名为 `purchase`。请按所用报表选择名称。
-
-<a class="docs-console-shot" href="/screenshots/docs-custom-event-fields-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
-  <img src="/screenshots/docs-custom-event-fields-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="purchase 事件样本中的商品分类和 SKU 属性" />
-</a>
 
 Browser SDK 与 Ingest 两侧共同执行以下约束。SDK 侧直接丢弃不合规调用；Ingest 侧裁剪超限内容并为修改过的事件打上 `pii_scrubbed` 标记。
 

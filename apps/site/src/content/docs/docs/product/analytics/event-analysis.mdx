@@ -1,0 +1,67 @@
+---
+title: Event analysis
+description: Inspect samples, count events by platform, payment provider and method, investigate failed payments and save reports.
+appliesTo: Alpha
+---
+
+import { Steps, Aside } from "@astrojs/starlight/components";
+import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
+
+How many payments succeeded on Web and H5 over the last seven days? Which payment service providers (PSPs) and methods did customers use? Start with the [Browser SDK payment example](/docs/sdk/browser/#payment-successes-and-failures) or use the names and properties of your own events.
+
+<PlaygroundLink path="projects/:project/events/analysis?eventKind=custom&eventName=purchase&timePreset=7d">Analyze purchase</PlaygroundLink>
+
+The playground opens `purchase` for the last seven days. On your first visit, select `psp`, `platform` and `payment_method`, keep **Events** and click **Start analysis**. For your own project, follow the steps below from the event list.
+
+You can create reports for custom events only. Page views, navigation, and clicks still support trends, breakdowns, samples, and funnel steps. You can still view and edit existing reports for these system events.
+
+## Choose groups and metrics
+
+**Groups** determine what each row represents. **Metrics** determine what to calculate for each row. Start with one group and add fields as needed.
+
+| Question | Groups | Metrics |
+| --- | --- | --- |
+| Which platform has the most successful payments? | `platform` | Events |
+| How many users paid on each platform? | `platform` | Users |
+| How much did each provider collect? | `psp`, `currency` | `amount · Sum` |
+
+The first two questions only require the platform attribute. For totals, send the currency in `attributes.currency` and the numeric amount in `measurements.amount`. Use consistent units and keep currencies separate. If a field is missing, check event samples in the selected environment and time range.
+
+## Count successful payments by channel
+
+<Steps>
+
+1. Open **Events → All events**, choose the last seven days and an environment, and search for `purchase`. Open the event and check **Samples** for `platform`, `psp` and `payment_method`.
+
+2. In **Overview**, select `psp` in the property picker and click **Split by this**. The donut shows each provider’s count and share. Click **Analyze** to carry over the group, filters, time range and environment.
+
+3. Open **Edit fields**. Click **Add** next to **Groups**, keep `psp` and add `platform` and `payment_method`. Keep **Events** under **Metrics** and select `psp` under **Chart breakdown**. Click **Apply changes**.
+
+4. Check **Breakdown** for the count of each combination. For example, `Stripe / H5 / Card / 22` means OpenRUM observed 22 matching success events in the selected range. Click **Samples** on that row to inspect individual events. Close the drawer to return to the same report.
+
+</Steps>
+
+The chart displays one dimension at a time. The table can group by several fields together. Use the chart’s dimension picker to compare distributions without changing the table.
+
+## Investigate payment failures
+
+Click the event name at the top of the analysis page and switch to `payment_failed`. If a saved report opens, select **New analysis** in the report picker.
+
+| Question | Groups | Filters |
+| --- | --- | --- |
+| Which failure reason is most common? | `reason` | All |
+| Which provider has the most timeouts? | `psp` | `reason = Timeout` |
+| Which H5 payment methods were declined? | `psp`, `payment_method` | `platform = H5`, `reason = Declined` |
+
+Select **Events** for each question. A reason’s share is its proportion of the filtered failures. To calculate a payment failure rate, you also need the total number of payment attempts in the same period and segment.
+
+## Save and reopen reports
+
+Click **Save report** and enter a name such as “Successful payments by channel” or “Payment failure reasons”. A **Personal report** is visible only to you. If you have sharing permission, choose **Project report** to share it with project members. Reports save the configuration and query the current time range and environment when opened.
+
+- Under **All events**, select **Only events with reports** to narrow your search, or search by report name under **Events → Reports**. Star a favorite or use **More actions** to add a report to the default dashboard.
+- Switching events in the same browser tab restores unsaved drafts first, followed by favorites and recent reports. Save your work before switching devices. The demo stores reports only in the current browser.
+
+<Aside type="note" title="Interpreting the counts">
+  Reports with multiple groups or filters support up to seven days. Counts use approximate distinct event IDs without correcting for sampling. Reporting an order twice can inflate counts, while sampling and missed events can reduce them. Use payment records for financial reconciliation.
+</Aside>

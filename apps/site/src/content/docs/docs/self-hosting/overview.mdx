@@ -1,11 +1,10 @@
 ---
 title: Self-hosting
-description: Choose single-host Docker or high-availability Kubernetes/Helm for production based on your availability and operational needs.
+description: Compare single-node deployment (Docker Compose) and distributed deployment (Kubernetes + Helm) for setup, scaling and operations.
 appliesTo: Alpha
 ---
 
 import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
-import BadgeLinkCard from "@/components/docs/BadgeLinkCard.astro";
 
 OpenRUM runs on infrastructure you control. Both production paths are available in Alpha, without an uptime guarantee. Choose one first; the setup and the operating responsibilities differ.
 
@@ -13,32 +12,32 @@ OpenRUM runs on infrastructure you control. Both production paths are available 
 
 <CardGrid>
   <LinkCard
-    title="Docker · Single host"
+    title="Single-node deployment (Docker Compose)"
     href="/docs/self-hosting/docker-production/"
-    description="Run the complete stack on one Linux server with automatic HTTPS — five application services combined into one unified app container (openrum) alongside local databases and Kafka, ready out of the box for hundreds of millions of real monitoring events per day."
+    description="Run OpenRUM and its data services on one Linux server with automatic HTTPS. Choose this for quick setup and minimal maintenance."
   />
-  <BadgeLinkCard
-    title="Kubernetes / Helm"
-    badge="High availability"
-    badgeVariant="note"
+  <LinkCard
+    title="Distributed deployment (Kubernetes + Helm)"
     href="/docs/getting-started/production-deployment/"
-    description="Run multi-replica application services with independent scaling on a cluster you operate, backed by PostgreSQL, ClickHouse, and Kafka that you provide."
+    description="Scale services independently and roll out updates on Kubernetes. You provide the cluster, PostgreSQL, ClickHouse and Kafka."
   />
 </CardGrid>
 
-|                  | Docker (single host)                                                                                                                                      | Kubernetes / Helm (high availability)                                                                                                               |
+Distributed deployment supports multiple replicas. High availability also requires spreading replicas across nodes and configuring failover for the data services.
+
+|                  | Single-node deployment (Docker Compose)                                                                                                                                      | Distributed deployment (Kubernetes + Helm)                                                                                                               |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Best for         | Teams that want fast setup and minimal operations: one Linux server stably handles hundreds of millions of production events per day (tens of millions of daily page views) | Teams that already run a Kubernetes cluster and managed/HA data services and need multi-replica failover, no single point of failure, or independent per-service scaling |
+| Best for | Fast setup and minimal maintenance on one server | Independent scaling, rolling upgrades or deployment across nodes |
 | You provide      | A Linux host with Docker, and a domain that points at it                                                                                                  | Cluster, Ingress and HTTPS, PostgreSQL, ClickHouse (clustered), Kafka, optionally Redis                                                             |
 | Data services    | Bundled on the same host alongside the unified app container (`openrum`)                                                                                  | Yours, outside the chart                                                                                                                            |
 | Failure boundary | The one host and its disk: a lost host needs a restore                                                                                                    | Your cluster and your data services                                                                                                                 |
 | Benchmarks       | 8 vCPU / 16 GiB measured at 10,000 events/s (~864M events/day), zero data loss, Query P95 127 ms ([Benchmarks](/docs/reference/benchmarks/))              | —                                                                                                                                                   |
 | Image and chart  | Published image: pull `ghcr.io/open-rum/openrum` (or build from a release tag)                                                                            | Published: pull the chart and the image, build nothing                                                                                              |
-| Start with       | [Single-host Docker production](/docs/self-hosting/docker-production/)                                                                                    | [Deployment preparation](/docs/getting-started/production-deployment/)                                                                              |
+| Start with       | [Single-node deployment (Docker Compose)](/docs/self-hosting/docker-production/)                                                                                    | [Deployment preparation](/docs/getting-started/production-deployment/)                                                                              |
 
 ## What is released
 
-The current release is `{versions.openrum}`. The application image `ghcr.io/open-rum/openrum:{versions.openrum}` (for `linux/amd64` and `linux/arm64`), the Helm chart `oci://ghcr.io/open-rum/charts/openrum` at version `{versions.openrum}`, and the standalone single-host bundle `openrum-compose-{versions.openrum}.tar.gz` are all published on [GitHub Releases](https://github.com/open-rum/openrum/releases). Both Kubernetes/Helm and single-host Docker pull the published image directly; building locally from a release tag checkout is only needed for custom builds.
+The current release is `{versions.openrum}`. The application image `ghcr.io/open-rum/openrum:{versions.openrum}` (for `linux/amd64` and `linux/arm64`), the Helm chart `oci://ghcr.io/open-rum/charts/openrum` at version `{versions.openrum}`, and the standalone single-host bundle `openrum-compose-{versions.openrum}.tar.gz` are all published on [GitHub Releases](https://github.com/open-rum/openrum/releases). Both deployment options pull the published image directly; building locally from a release tag checkout is only needed for custom builds.
 
 <Aside type="caution" title="Not for real traffic">
   The Compose stack used for local development uses example credentials. Never

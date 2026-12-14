@@ -5,8 +5,11 @@ appliesTo: Alpha
 ---
 
 import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
 
 Each recipe below is the smallest event set needed to answer a common product question, following the [Custom events](/docs/product/analytics/custom-events/) contract.
+
+<PlaygroundLink path="projects/:project/analytics/funnels">Funnels</PlaygroundLink>
 
 ## Sign-up conversion
 
@@ -22,10 +25,6 @@ captureEvent("signup_completed", { attributes: { method: "email", plan: "free" }
 ## Checkout and revenue
 
 Complete a test purchase. Verify each name below in **Events** and use the same order in a funnel. Compare one known order with its reported amount to catch mixed units such as cents and dollars.
-
-<a class="docs-console-shot" href="/screenshots/docs-instrumentation-checkout-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
-  <img src="/screenshots/docs-instrumentation-checkout-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Three steps from add_to_cart through begin_checkout to purchase in a one-hour window" />
-</a>
 
 ```ts title="src/checkout.ts"
 captureEvent("cart_viewed", { attributes: { currency: "USD" } });
@@ -44,7 +43,7 @@ captureEvent("checkout_completed", {
 
 ## Payment channels and failure reasons
 
-To compare providers across Web and H5, [record payment outcomes](/docs/sdk/browser/#payment-successes-and-failures) and [build channel and failure reports](/docs/product/analytics/#event-analysis). If `checkout_completed` already represents a confirmed payment, add channel properties to that event. Avoid sending a second `purchase` for the same outcome.
+To compare providers across Web and H5, [record payment outcomes](/docs/sdk/browser/#payment-successes-and-failures) and [build channel and failure reports](/docs/product/analytics/event-analysis/). If `checkout_completed` already represents a confirmed payment, add channel properties to that event. Avoid sending a second `purchase` for the same outcome.
 
 ## Feature adoption
 

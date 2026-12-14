@@ -1,12 +1,12 @@
 ---
 title: Helm configuration
-description: Scenario-based values.yaml and runtime Secret configuration for Kubernetes / Helm deployments.
+description: Scenario-based values.yaml and runtime Secret configuration for distributed deployments.
 appliesTo: Alpha
 ---
 
 import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-The Kubernetes / Helm deployment reads non-secret settings from your own `values.production.yaml` file and sensitive credentials from an existing Kubernetes Secret (`config.existingSecret`, default `openrum-runtime`). Keep your environment settings in a separate values file rather than editing the published chart. For the complete verbatim list of chart keys and defaults, see the [Helm values reference](/docs/reference/helm-values/).
+The distributed deployment reads non-secret settings from your own `values.production.yaml` file and sensitive credentials from an existing Kubernetes Secret (`config.existingSecret`, default `openrum-runtime`). Keep your environment settings in a separate values file rather than editing the published chart. For the complete verbatim list of chart keys and defaults, see the [Helm values reference](/docs/reference/helm-values/).
 
 After editing `values.production.yaml`, render and validate it locally before touching the cluster:
 
@@ -260,7 +260,7 @@ helm rollback openrum <REVISION> --namespace openrum --wait
   <LinkCard
     title="Install services"
     href="/docs/getting-started/production-deployment/install/"
-    description="Return to the step-by-step Kubernetes / Helm installation guide."
+    description="Return to the distributed deployment guide."
   />
   <LinkCard
     title="Kubernetes and Helm reference"

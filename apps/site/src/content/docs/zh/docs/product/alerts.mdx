@@ -5,8 +5,11 @@ appliesTo: Alpha
 ---
 
 import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
+import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
 
 在项目的**告警**页，把一项指标、阈值和统计窗口组合成一条规则。例如，生产环境的 API 失败率超过阈值时通知值班群。调度器每分钟检查已结束的固定窗口。规则列表显示最近一次评估，通知记录显示触发后各渠道的处理结果。
+
+<PlaygroundLink path="projects/:project/alerts">告警</PlaygroundLink>
 
 ## 创建告警规则
 
@@ -34,10 +37,6 @@ import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components"
 
 </Steps>
 
-<a class="docs-console-shot" href="/screenshots/docs-alert-rule-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
-  <img src="/screenshots/docs-alert-rule-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="新建规则的阈值、窗口、通知渠道和摘要" />
-</a>
-
 ### 指标口径与权限
 
 **忽略错误的影响**取决于规则。错误数和错误率规则评估时会排除已忽略问题的错误次数。采集和常规监控仍然保留这些事件，错误率的页面浏览量分母也保持不变。因此同一时段的告警值可能低于仪表盘显示的值。
@@ -53,10 +52,6 @@ import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components"
 ## 通知记录
 
 如果没有收到通知，先打开规则详情，核对最近完成的窗口、环境和实际值，再查看该规则的记录。没有达到阈值时不会产生通知。已经触发时，检查冷却状态、渠道选择和送达结果。
-
-<a class="docs-console-shot" href="/screenshots/docs-alert-history-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
-  <img src="/screenshots/docs-alert-history-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="规则详情及对应窗口的通知状态" />
-</a>
 
 **通知记录**页签展示每次触发时的实际值、阈值、各渠道送达结果，以及一个**进入诊断**按钮（直接打开对应时间窗口和环境的错误、API、性能或资源页面；静态资源告警会带上规则的资源类型和域名筛选）：
 

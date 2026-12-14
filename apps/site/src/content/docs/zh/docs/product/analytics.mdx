@@ -1,65 +1,23 @@
 ---
 title: 行为分析
-description: 从事件列表查看样本，按平台、支付服务商和支付方式统计交易次数，排查失败原因并保存报表。
+description: 了解行为分析包含的事件类型、分组维度、指标和查询限制。
 appliesTo: Alpha
 ---
 
-import { Steps, Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
 
 在**分析 → 总览**看访问和互动的变化，在**事件**里核对具体操作的次数、用户和样本。若要判断一组操作能否按顺序完成，打开[漏斗](/zh/docs/product/analytics/explorations/#漏斗)。
 
+<PlaygroundLink path="projects/:project/analytics">行为分析</PlaygroundLink>
+
 ## 事件分析
 
-仅自定义事件支持新建分析报表。页面访问、页面导航和元素点击仍可查看趋势、分布和样本，也可以作为漏斗步骤。已保存的系统事件报表可继续查看和编辑。
+选择自定义事件，按属性分组并保存报表。以支付为例，查看[事件分析教程](/zh/docs/product/analytics/event-analysis/)。
 
-想知道过去 7 天 Web 和 H5 各有多少次支付成功，哪些支付服务商（PSP）和支付方式最常用？先按[浏览器 SDK 支付示例](/zh/docs/sdk/browser/#支付成功与失败)上报数据。已有自定义事件时，直接使用自己的事件名和属性名。
-
-### 按渠道统计支付成功次数
-
-<Steps>
-
-1. 打开**事件 → 全部事件**，选「最近 7 天」和目标环境，搜索 `purchase`。点击事件名，在**样本**中确认有 `platform`、`psp` 和 `payment_method`。
-
-2. 在**概览**的属性下拉框中选择 `psp`，点**按此拆分**。右侧圆环展示各家服务商的次数和占比。点右上角**分析**，即可沿用分组、筛选条件、时间和环境。
-
-3. 点**编辑字段**，在**分组**旁点**添加**，保留 `psp`，勾选 `platform` 和 `payment_method`。在**指标**里保留**事件次数**，将**图表分组**设为 `psp`，点**应用更改**。也可以从列表直接点**分析**，勾选字段并预览表格结构，再点**开始分析**。
-
-4. 在**分组明细**中查看每种组合的次数。例如 `Stripe / H5 / Card / 22` 表示所选范围内采集到 22 次符合条件的成功事件。点该行的**查看样本**核对明细，关闭抽屉后可继续看原报表。
-
-</Steps>
-
-图表一次展示一个维度，表格可以同时按多个字段分组。切换图表旁的分组下拉框即可比较不同维度，无需重新配置表格。
-
-### 排查支付失败原因
-
-在分析页点击事件名，切换到 `payment_failed`。如果已经打开一张保存的报表，可从报表下拉框选择**新建分析**。
-
-| 想了解的问题 | 分组 | 筛选 |
-| --- | --- | --- |
-| 哪种失败原因最多？ | `reason` | 全部 |
-| 哪家服务商的超时次数最多？ | `psp` | `reason = Timeout` |
-| H5 上哪些支付方式被拒绝？ | `psp`、`payment_method` | `platform = H5`、`reason = Declined` |
-
-以上都选**事件次数**。失败原因的占比表示它在已筛选失败事件中的比例。计算支付失败率还需要相同范围内的全部支付尝试次数。
-
-### 保存和找回报表
-
-点**保存报表**，起名为「支付成功渠道」或「支付失败原因」。**个人报表**仅自己可见，有共享权限时可选**项目报表**供项目成员查看。保存的是分析配置，重新打开时按当前时间和环境查询。
-
-- 在**全部事件**中勾选**仅看已有报表的事件**，可配合搜索缩小范围。也可以在**报表**中按报表名搜索。星标收藏常用报表，通过**更多操作**可将报表添加到默认仪表盘。
-- 在同一浏览器标签页切换事件时，优先恢复未保存的草稿。没有草稿时，优先打开收藏的报表，再看最近使用的报表。跨设备使用前请先保存。演示环境的报表只保存在当前浏览器。
-
-<Aside type="note" title="核对统计口径">
-  多个分组或带筛选的报表最多查询 7 天。事件次数按采集到的事件 ID 近似去重，未按采样率还原。重复上报同一笔订单可能多计，采样或漏报可能少计。财务对账请以支付系统的记录为准。
-</Aside>
-
-<a class="docs-console-shot" href="/screenshots/docs-events-list-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
-  <img src="/screenshots/docs-events-list-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="按设备分群查看 purchase 事件趋势" />
-</a>
-
-<a class="docs-console-shot" href="/screenshots/docs-event-sample-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
-  <img src="/screenshots/docs-event-sample-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="begin_checkout 样本的事件属性与会话时间线" />
-</a>
+- <span id="按渠道统计支付成功次数" aria-hidden="true"></span>[按渠道统计支付成功次数](/zh/docs/product/analytics/event-analysis/#按渠道统计支付成功次数)
+- <span id="排查支付失败原因" aria-hidden="true"></span>[排查支付失败原因](/zh/docs/product/analytics/event-analysis/#排查支付失败原因)
+- <span id="保存和找回报表" aria-hidden="true"></span>[保存和找回报表](/zh/docs/product/analytics/event-analysis/#保存和找回报表)
 
 ## 行为分析包含哪些事件类型
 
@@ -137,7 +95,7 @@ import { Steps, Aside, CardGrid, LinkCard } from "@astrojs/starlight/components"
     href="/zh/docs/product/analytics/explorations/"
   />
   <LinkCard
-    title="和 GA4 的对比"
+    title="GA4 迁移"
     description="逐项能力对照，以及迁移前值得提前知道的三处设计取舍。"
     href="/zh/docs/product/analytics/ga4/"
   />

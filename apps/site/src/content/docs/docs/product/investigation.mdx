@@ -5,8 +5,11 @@ appliesTo: Alpha
 ---
 
 import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
+import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
 
 Use **Issues** to prioritize failures by impact. Open [Sessions](#session-timeline-investigation) to reconstruct what happened before and after a specific failure.
+
+<PlaygroundLink path="projects/:project/issues">Issues</PlaygroundLink>
 
 ## Recommended investigation path
 
@@ -38,10 +41,6 @@ Use **Issues** to prioritize failures by impact. Open [Sessions](#session-timeli
 
 After a checkout release, select production and the time since deployment. Search for `is:unresolved route:/checkout` and sort by affected users. Add `error.source:custom` to isolate errors explicitly reported by application code. Repeated failures from one person can produce many events while affecting just one user.
 
-<a class="docs-console-shot" href="/screenshots/docs-issues-list-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
-  <img src="/screenshots/docs-issues-list-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Issues sorted by affected users, including a custom error badge" />
-</a>
-
 The **Issues** list is built for daily triage. By default the search bar starts with `is:unresolved`, which includes both brand-new/active Issues and **Regressed** ones (previously resolved Issues that came back). Remove `is:unresolved` to view every Issue regardless of state.
 
 ### Status and assignee filters
@@ -72,10 +71,6 @@ Resolve an issue after a fix. A new occurrence can mark it as regressed. Ignorin
 
 Choose a sample from the affected release and find the first application frame in the stack. Compare tags and breadcrumbs with another sample. If the same action precedes both failures, try reproducing it first. Handled and unhandled describe the exception at capture time, independently of issue resolution.
 
-<a class="docs-console-shot" href="/screenshots/docs-issue-sample-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
-  <img src="/screenshots/docs-issue-sample-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Error sample with the source location and tags" />
-</a>
-
 Each Issue groups occurrences sharing the same fingerprint and shows:
 
 - **Stack trace & Source Maps:** Original file names, line numbers and code context when artifacts exist for that `release`, or inline guidance when Source Maps are missing.
@@ -88,6 +83,8 @@ Each Issue groups occurrences sharing the same fingerprint and shows:
 
 ## Session timeline investigation
 
+<PlaygroundLink path="projects/:project/sessions">Sessions</PlaygroundLink>
+
 <Steps>
 
 1. In **Sessions**, combine **With errors** and **API failures** to find visits with both signals. **Slow request** finds sessions with a request lasting at least one second. **Poor experience** finds sessions with a poorly rated performance metric.
@@ -97,10 +94,6 @@ Each Issue groups occurrences sharing the same fingerprint and shows:
 3. Open a session, select an error and look back at clicks, resource loads and requests. Session API failures include 4xx responses, which the API page lists separately. Restore all event types to see the surrounding activity.
 
 </Steps>
-
-<a class="docs-console-shot" href="/screenshots/docs-sessions-list-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
-  <img src="/screenshots/docs-sessions-list-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Sessions filtered by errors and API failures" />
-</a>
 
 When a stack trace alone does not explain *why* a user hit a failure, open the Session linked from an error event, API sample, slow performance sample or funnel drop-off.
 
@@ -118,10 +111,6 @@ A Session detail view displays up to a 24-hour window in chronological order acr
 | **Performance** | Core Web Vitals recorded during the visit |
 
 Use the type toggles at the top of the timeline to hide noisy signals, or jump directly to a specific event via its deep link (`?event=<id>`).
-
-<a class="docs-console-shot" href="/screenshots/docs-session-timeline-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
-  <img src="/screenshots/docs-session-timeline-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Timeline grouped by page with a failed request selected" />
-</a>
 
 ### Useful session searches
 

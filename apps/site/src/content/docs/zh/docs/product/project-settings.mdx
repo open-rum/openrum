@@ -5,8 +5,11 @@ appliesTo: Alpha
 ---
 
 import { Steps, Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
 
 打开目标项目的**项目设置**，检查项目名称和所属组织。组织 Owner 和 Admin 可以修改采集设置，Member 和 Viewer 可以查看设置。删除普通项目仅限组织 Owner。
+
+<PlaygroundLink path="settings/project/:project/general">项目设置</PlaygroundLink>
 
 ## 各项设置在哪里
 
@@ -19,10 +22,6 @@ import { Steps, Aside, CardGrid, LinkCard } from "@astrojs/starlight/components"
 3. 准备调整采样时，在**数据管理 → 采样**查看历史用量预览。先改一类数据，保存后用相同时间跨度比较接收量与可查样本。
 
 </Steps>
-
-<a class="docs-console-shot" href="/screenshots/docs-project-sampling-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
-  <img src="/screenshots/docs-project-sampling-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="项目采样比例和每日用量估算" />
-</a>
 
 | 分区 | 路由 | 配置内容 |
 | --- | --- | --- |

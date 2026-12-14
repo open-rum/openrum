@@ -6,8 +6,11 @@ appliesTo: Alpha
 
 import { Steps, Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 import organizationModel from "@/assets/diagrams/organization-model.zh.svg?raw";
+import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
 
 用组织划分团队访问权限，用项目区分应用，用环境区分同一应用的测试和生产流量。比如，商城前台和商家后台可以是两个项目，各自在 `staging` 和 `production` 上报。
+
+<PlaygroundLink path="projects">项目列表</PlaygroundLink>
 
 <figure class="docs-diagram">
   <Fragment set:html={organizationModel} />
@@ -27,10 +30,6 @@ import organizationModel from "@/assets/diagrams/organization-model.zh.svg?raw";
 3. 在应用中产生一次访问，回到对应项目，选择相同的环境和时间范围。用**集成**中的最近事件时间确认接入，再到**会话**查看这次访问。
 
 </Steps>
-
-<a class="docs-console-shot" href="/screenshots/docs-project-list-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
-  <img src="/screenshots/docs-project-list-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="按组织分组的项目列表和创建项目入口" />
-</a>
 
 | 层级 | 定义 | 控制者 |
 | --- | --- | --- |

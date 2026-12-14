@@ -5,12 +5,11 @@ appliesTo: Alpha
 ---
 
 import { Steps, Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
 
 打开**仪表盘**，先判断异常影响了多少流量，再决定从哪个模块继续排查。
 
-<a class="docs-console-shot" href="/screenshots/docs-dashboard-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
-  <img src="/screenshots/docs-dashboard-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="默认仪表盘，显示时间范围、核心指标与趋势" />
-</a>
+<PlaygroundLink path="projects/:project/overview">仪表盘</PlaygroundLink>
 
 ## 默认仪表盘
 
@@ -46,10 +45,6 @@ import { Steps, Aside, CardGrid, LinkCard } from "@astrojs/starlight/components"
 ## 模块类型
 
 点击右上角齿轮，选择**添加模块**。在模块库按流量与会话、性能、API、错误、业务指标或用户行为挑选预设，也可以从**自定义**开始。检查预览中的单位和分组，添加后用**编辑布局**调整位置，最后保存。
-
-<a class="docs-console-shot" href="/screenshots/docs-dashboard-module-editor-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
-  <img src="/screenshots/docs-dashboard-module-editor-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="编辑维度分布模块，保留图表预览" />
-</a>
 
 | 模块 | 展示内容 |
 | --- | --- |

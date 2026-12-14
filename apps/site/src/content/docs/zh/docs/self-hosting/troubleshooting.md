@@ -4,7 +4,7 @@ description: 先排查生产环境的启动、登录、事件缺失、Source Map
 appliesTo: Alpha
 ---
 
-本页先讲生产环境问题，每项检查分别给出单机 Docker 与 Kubernetes 的命令。单机部署在部署目录中使用
+本页先讲生产环境问题，每项检查分别给出单机部署与分布式部署的命令。使用单机部署时，请在部署目录中使用
 [生产 Docker 运维](/zh/docs/self-hosting/docker-operations/)里定义的 `compose` 函数执行命令；`openrum`
 是同时承担 API、Ingest、Consumer 与 Worker 的单个容器。Kubernetes 示例假定命名空间为 `openrum`，每个服务
 是独立的 Deployment，标签 `app.kubernetes.io/component` 分别为 `api`、`ingest`、`consumer`、`worker`
@@ -12,7 +12,7 @@ appliesTo: Alpha
 
 ## 服务无法就绪
 
-**单机 Docker**
+**单机部署（Docker Compose）**
 
 ```sh
 compose ps -a
@@ -24,7 +24,7 @@ curl -sS https://<你的域名>/health/ready
 `Exited (0)`。`openrum` 启动时会执行数据库迁移；迁移失败，或 PostgreSQL、ClickHouse、Kafka、Redis 不可达，
 都会出现在日志开头，容器会持续重启直到问题解决。
 
-**Kubernetes**
+**分布式部署（Kubernetes + Helm）**
 
 ```sh
 kubectl -n openrum get pods

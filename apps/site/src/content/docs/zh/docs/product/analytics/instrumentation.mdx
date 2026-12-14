@@ -5,8 +5,11 @@ appliesTo: Alpha
 ---
 
 import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
 
 下面每个场景给出「回答一个核心业务问题所需的最小事件集」和对应查法，均遵循[自定义事件](/zh/docs/product/analytics/custom-events/)契约。
+
+<PlaygroundLink path="projects/:project/analytics/funnels">漏斗</PlaygroundLink>
 
 ## 注册转化
 
@@ -22,10 +25,6 @@ captureEvent("signup_completed", { attributes: { method: "email", plan: "free" }
 ## 下单与收入
 
 在测试环境走完一次购物车、结算和支付流程。在**事件**逐个核对下列名称，再按相同顺序配置漏斗。选一笔已知金额的订单核对数值单位，避免把分和元混在同一指标中。
-
-<a class="docs-console-shot" href="/screenshots/docs-instrumentation-checkout-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
-  <img src="/screenshots/docs-instrumentation-checkout-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="从加入购物车到结算、购买的三步漏斗，转化窗口为一小时" />
-</a>
 
 ```ts title="src/checkout.ts"
 captureEvent("cart_viewed", { attributes: { currency: "USD" } });
@@ -44,7 +43,7 @@ captureEvent("checkout_completed", {
 
 ## 支付渠道与失败原因
 
-要比较 Web 和 H5 各家服务商的支付次数，参照[支付结果上报示例](/zh/docs/sdk/browser/#支付成功与失败)，再[配置渠道报表和失败原因报表](/zh/docs/product/analytics/#事件分析)。如果已经用 `checkout_completed` 记录支付成功，可以沿用这个事件名并补充渠道属性，避免为同一次成功再报一条 `purchase`。
+要比较 Web 和 H5 各家服务商的支付次数，参照[支付结果上报示例](/zh/docs/sdk/browser/#支付成功与失败)，再[配置渠道报表和失败原因报表](/zh/docs/product/analytics/event-analysis/)。如果已经用 `checkout_completed` 记录支付成功，可以沿用这个事件名并补充渠道属性，避免为同一次成功再报一条 `purchase`。
 
 ## 功能采用率
 

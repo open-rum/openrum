@@ -5,12 +5,11 @@ appliesTo: Alpha
 ---
 
 import { Steps, Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
 
 Open **Dashboard** to gauge the size of a change and choose where to investigate.
 
-<a class="docs-console-shot" href="/screenshots/docs-dashboard-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
-  <img src="/screenshots/docs-dashboard-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Default dashboard with time range, headline values and trends" />
-</a>
+<PlaygroundLink path="projects/:project/overview">Dashboard</PlaygroundLink>
 
 ## Default dashboard
 
@@ -46,10 +45,6 @@ Click the dashboard name in the page header to switch dashboards, create a new o
 ## Module types
 
 Open the gear menu and choose **Add module**. Pick a preset for traffic and sessions, performance, API, errors, business metrics or user behavior, or start with a custom module. Check units and groups in the preview. Use **Edit layout** to arrange modules and save your changes.
-
-<a class="docs-console-shot" href="/screenshots/docs-dashboard-module-editor-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
-  <img src="/screenshots/docs-dashboard-module-editor-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Dimension breakdown editor with chart preview" />
-</a>
 
 | Module | What it displays |
 | --- | --- |

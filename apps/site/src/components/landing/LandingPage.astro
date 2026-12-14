@@ -113,14 +113,13 @@ const copy = zh
         ["尖峰保护", "Redis 项目级限流，突增流量挡在入口"],
         ["存储保护", "磁盘逼近阈值自动降采样，避免写满"],
       ],
-      footnote:
-        "单机模式用统一应用容器 openrum 合并 5 个应用服务起步，Kubernetes 下按角色拆分、水平扩展。",
+      footnote: "单机部署将五个服务合为一个容器。分布式部署支持各服务独立扩缩容。",
       archDocs: "架构文档",
       faqTitle: "常见问题",
       faq: [
         [
           "需要什么样的服务器？",
-          "一台装了 Docker 的机器就能起步。生产环境可以用 Docker 或 Kubernetes 部署。",
+          "只有一台 Linux 服务器时，选择单机部署（Docker Compose）。需要独立扩缩容或滚动升级时，选择分布式部署（Kubernetes + Helm）。",
         ],
         ["支持哪些平台？", "目前支持 Web 浏览器，并提供 Vite 插件上传 Source Map。"],
         ["数据会发给第三方吗？", "不会。所有数据都写入你自己部署的数据库。"],
@@ -216,13 +215,13 @@ const copy = zh
         ["Storage protection", "Automatic downsampling keeps disk usage in check"],
       ],
       footnote:
-        "Start as a single-host unified app container (openrum) running all 5 services, then split by role to scale out on Kubernetes.",
+        "Single-node deployment runs all five services in one container. Distributed deployment lets you scale each service independently.",
       archDocs: "Architecture docs",
       faqTitle: "FAQ",
       faq: [
         [
           "What servers do I need?",
-          "Any machine with Docker is enough to start. For production, deploy with Docker or Kubernetes.",
+          "Choose single-node deployment (Docker Compose) for one Linux server or distributed deployment (Kubernetes + Helm) for independent scaling and rolling upgrades.",
         ],
         [
           "Which platforms are supported?",

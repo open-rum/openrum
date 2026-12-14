@@ -1,6 +1,6 @@
 ---
 title: 总体架构
-description: OpenRUM 的整体架构：数据如何从浏览器流入存储、五个服务角色各管什么，以及单机与 Kubernetes 两种部署形态怎么选。
+description: OpenRUM 的整体架构：数据如何从浏览器流入存储、五个服务角色各管什么，以及单机部署和分布式部署怎么选。
 appliesTo: Alpha
 ---
 
@@ -11,8 +11,8 @@ OpenRUM 把浏览器端采集到的数据转化为可检索的错误、性能指
 
 所有程序都打包在**同一个容器镜像**里，部署方式有两种：
 
-- **单机模式**：启动镜像里的合并程序 `openrum-server`，五个角色在一个容器、一个端口里运行，适合大多数团队。
-- **Kubernetes 拆分模式**：每个角色从同一镜像启动各自的程序，单独部署，可以各自扩容，故障互不影响。
+- **单机部署（Docker Compose）**：启动镜像里的合并程序 `openrum-server`，五个角色在一个容器、一个端口里运行，适合大多数团队。
+- **分布式部署（Kubernetes + Helm）**：五个角色使用同一镜像，分别运行在独立的 Deployment 中，可按需扩缩容。
 
 两种模式的数据结构完全一致，可以从单机平滑迁移到集群。阅读建议：
 
@@ -26,8 +26,8 @@ OpenRUM 把浏览器端采集到的数据转化为可检索的错误、性能指
   <Fragment set:html={architectureOverview} />
   <figcaption>
     自上而下分为三层：客户端与入口、OpenRUM 应用层、缓冲与存储层。实线为写路径（SDK → Ingest → Kafka →
-    Consumer → ClickHouse），虚线为读查询与控制面路径，点线为 Worker 的异步后台任务。虚线框内的五个角色在单机模式下合为统一应用容器
-    `openrum`（监听 `:8080` 的单应用进程），在 Kubernetes 下拆为使用同一镜像的五组 Deployment。
+    Consumer → ClickHouse），虚线为读查询与控制面路径，点线为 Worker 的异步后台任务。虚线框内的五个角色在单机部署下合为统一应用容器
+    `openrum`（监听 `:8080` 的单应用进程），在分布式部署下拆为使用同一镜像的五组 Deployment。
   </figcaption>
 </figure>
 
@@ -49,7 +49,7 @@ OpenRUM 把浏览器端采集到的数据转化为可检索的错误、性能指
 
 - **Console 与 API（`/`、`/api/*`、`/sdk/*`）**：浏览器从 `/` 加载 React Console 静态页面，携带会话 Cookie（写操作附带 CSRF Token）访问 `/api/v1/*`。API 从 ClickHouse 执行分析查询（辅以 Redis 短期缓存），并读写 PostgreSQL 控制面数据。业务应用首选通过 npm 打包 `@openrum/browser`。API 也在 `/sdk/*` 分发版本化脚本。采用 `<script>` 的应用可下载对应版本至自己的 CDN 或对象存储，使脚本在单机升级或重启时仍可加载。以 OpenRUM 为脚本源站时，也可在 `/sdk/*` 前使用 CDN 缓存。见 [Browser SDK](/zh/docs/sdk/browser/)。
 - **Source Map 上传（`CI / Vite 插件 → API → 对象存储`）**：构建流水线携带 Project Upload Token 将 Source Map 上传至 `/api/*`（大文件按 8 MiB 分片）。API 校验体积与 SHA-256 后中转写入私有 OSS/S3 存储桶，CI 环境无需直接持有对象存储密钥。
-- **API 与 Kafka 解耦**：API 不再强依赖 Kafka 连接，也不挂载 Kafka 就绪探针。Console 内的**发送测试 Event** 动作由 API 转发给 Ingest 写入 Kafka——在拆分部署下通过内网 `INGEST_BASE_URL` 调用 `POST /internal/v1/test-event`，在单机模式下则同进程直发给 `ingest` 生产者。
+- **API 与 Kafka 解耦**：API 不再强依赖 Kafka 连接，也不挂载 Kafka 就绪探针。Console 内的**发送测试 Event** 动作由 API 转发给 Ingest 写入 Kafka——在分布式部署下通过内网 `INGEST_BASE_URL` 调用 `POST /internal/v1/test-event`，在单机部署下则同进程直发给 `ingest` 生产者。
 
 ## 2. 组件职责边界：为什么拆，以及单机为何合为统一应用容器
 
@@ -76,7 +76,7 @@ OpenRUM 在逻辑上划分为五个角色，因为它们的负载特征、扩缩
 
 两种生产形态使用**同一个容器镜像**（`ghcr.io/open-rum/openrum`），且底层 PostgreSQL、ClickHouse、Kafka 与 Redis 的**数据结构完全一致**。
 
-| 对比维度 | 单机模式（Docker Compose · 统一应用容器 `openrum`） | 生产 Kubernetes / Helm（拆分高可用） |
+| 对比维度 | 单机部署（Docker Compose） | 分布式部署（Kubernetes + Helm） |
 | --- | --- | --- |
 | 部署清单 | `deploy/compose/production.compose.yml` | `deploy/helm/openrum` |
 | 应用容器形态 | **1 个**（`openrum` 运行 `/app/openrum-server`） | **5 组独立 Deployment**（`/app/web`、`/app/api`、`/app/ingest`、`/app/consumer`、`/app/worker`） |
@@ -85,9 +85,9 @@ OpenRUM 在逻辑上划分为五个角色，因为它们的负载特征、扩缩
 | 扩容与高可用 | 单机垂直扩容，运维心智最简单 | 按角色独立扩副本、HPA、PDB 与跨节点故障隔离 |
 | 适用规模 | 单台 8C16G 云主机即可稳定承载每日数亿条事件（千万级日 PV），运维最简单 | 超出单机水位的持续写入、严格 SLA 隔离、多节点集群 |
 
-<Aside type="tip" title="从单机平滑演进到 Kubernetes">
+<Aside type="tip" title="从单机部署迁移到分布式部署">
   由于两种模式共享完全一致的 PostgreSQL 与 ClickHouse Schema（且 `CLICKHOUSE_TOPOLOGY=auto`
-  可自动识别单机、ClickHouse Cloud 或副本集群拓扑），从单机 Compose 迁往 Kubernetes 无需做数据格式转换：将
+  可自动识别单机、ClickHouse Cloud 或副本集群拓扑），从单机部署迁往分布式部署无需做数据格式转换：将
   Helm Chart 指向托管或集群版的 PostgreSQL、ClickHouse、Kafka 与 Redis，迁移/恢复数据库后切换 DNS
   至 Kubernetes Ingress 即可。
 </Aside>
@@ -106,7 +106,7 @@ OpenRUM 在逻辑上划分为五个角色，因为它们的负载特征、扩缩
 - **Standalone 去重窗口**：Migration `0014` 为 standalone 拓扑的原始表与 rollup 表设置 `non_replicated_deduplication_window=1000`，并在写入会话开启 `deduplicate_blocks_in_dependent_materialized_views=1`。同一批次重试时 ClickHouse 按块去重，物化视图不会重复计数。
 - **ClickHouse 内存护栏**：`deploy/compose/clickhouse/config.d/openrum-standalone.xml` 将 `mark_cache_size` 与 `primary_index_cache_size` 收敛到 `256 MiB`、关闭 `uncompressed_cache_size`、把 `max_server_memory_usage_to_ram_ratio` 设为 `0.55`，停用 7 个高开销系统日志表并只保留 3 天 TTL 的 `query_log`；配合 `CLICKHOUSE_MAX_THREADS=4`，高吞吐写入与并发查询同时进行时也不会触发 `code 241` 全局内存异常。
 
-上述参数均可通过[配置参考](/zh/docs/reference/configuration/#consumer)调整。在 8C16G 单机模式（统一应用容器 `openrum`）上，这套写入链路实测稳定承载 `10,000 events/s`（约 8.64 亿事件/天）零积压、零丢数、零重复，阶梯结果、资源占用与复测方法见[基准测试与方法](/zh/docs/reference/benchmarks/)。
+上述参数均可通过[配置参考](/zh/docs/reference/configuration/#consumer)调整。在 8C16G 单机部署（Docker Compose）上，这套写入链路实测稳定承载 `10,000 events/s`（约 8.64 亿事件/天）零积压、零丢数、零重复，阶梯结果、资源占用与复测方法见[基准测试与方法](/zh/docs/reference/benchmarks/)。
 
 ## 5. 存储分工与选型
 
@@ -137,4 +137,4 @@ OpenRUM 刻意将强一致控制面数据与高吞吐遥测数据分离存储：
 - [数据存储](/zh/docs/self-hosting/data-stores/)——各存储表结构、ClickHouse 三种拓扑选型与备份范围。
 - [事件链路](/zh/docs/self-hosting/event-pipeline/)——一个 Event 依次经过的校验与处理阶段。
 - [基准测试与方法](/zh/docs/reference/benchmarks/)——8C16G 单机 `10,000 events/s` 实测数据、8k–15k 阶梯结果与本地复测步骤。
-- [Docker 生产部署](/zh/docs/self-hosting/docker-production/)或 [Kubernetes 与 Helm](/zh/docs/self-hosting/kubernetes/)——按你的拓扑开始部署。
+- [单机部署（Docker Compose）](/zh/docs/self-hosting/docker-production/)或[分布式部署（Kubernetes + Helm）](/zh/docs/getting-started/production-deployment/)——按你的拓扑开始部署。

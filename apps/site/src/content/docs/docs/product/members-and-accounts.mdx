@@ -5,16 +5,15 @@ appliesTo: Alpha
 ---
 
 import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starlight/components";
+import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
 
 Open **Settings → Members and permissions** for the organization that owns the project. An account lets a teammate sign in. Organization membership and role determine which projects and actions they can access. If a signed-in colleague cannot find a project, check the member list and pending requests first.
+
+<PlaygroundLink path="settings/org/members">Members</PlaygroundLink>
 
 ## How a new person gets access
 
 To add a teammate to an existing team, use the invitation process below. You can keep public registration disabled. Before creating the link, verify that the organization selected at the top left owns the business project.
-
-<a class="docs-console-shot" href="/screenshots/docs-member-invite-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
-  <img src="/screenshots/docs-member-invite-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Role and delivery options for a member invitation" />
-</a>
 
 By default, OpenRUM is invite-only. New users enter an Organization in one of three ways: through an **invitation link**, by signing in with an enabled external provider and being added by an administrator, or—if an Instance Owner enables [open registration](#open-registration)—by signing up and creating their own Organization. The very first account is created during [first-run setup](/docs/getting-started/production-deployment/first-run/).
 
@@ -120,7 +119,7 @@ Anyone granted **Instance Owner** or **Instance Admin** must configure a local O
 - **Operator recovery command:** If no mail server is configured or an administrator is locked out, reset any password from the runtime environment (add `--list-admins` first if you forgot the admin email; prompts without echo or accepts `--password-stdin`, and revokes all active sessions):
 
 <Tabs>
-  <TabItem label="Docker Compose (production)">
+  <TabItem label="Single-node deployment">
 
 ```sh
 # Optional: list instance owners and admins
@@ -135,7 +134,7 @@ docker compose --env-file deploy/compose/.env.production \
 For the local evaluation stack, pass `--env-file deploy/compose/.env.example -f deploy/compose/docker-compose.yml exec openrum /app/openrum-server reset-password ...` instead.
 
   </TabItem>
-  <TabItem label="Kubernetes">
+  <TabItem label="Distributed deployment">
 
 ```sh
 # Optional: list instance owners and admins

@@ -1,12 +1,12 @@
 ---
 title: Helm 配置
-description: Kubernetes / Helm 部署的按场景 values.yaml 与运行时 Secret 配置示例。
+description: 分布式部署中常用的 values.yaml 与运行时 Secret 配置示例。
 appliesTo: Alpha
 ---
 
 import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-Kubernetes / Helm 部署从独立的 `values.production.yaml` 读取非机密配置，并从已创建的 Kubernetes Secret（`config.existingSecret`，默认 `openrum-runtime`）读取敏感凭据。请始终把环境配置放在自己的 values 文件中，不要直接修改 Chart 源码。完整的权威键位与默认值清单见 [Helm values 参考](/zh/docs/reference/helm-values/)。
+分布式部署从独立的 `values.production.yaml` 读取非机密配置，并从已创建的 Kubernetes Secret（`config.existingSecret`，默认 `openrum-runtime`）读取敏感凭据。请始终把环境配置放在自己的 values 文件中，不要直接修改 Chart 源码。完整的权威键位与默认值清单见 [Helm values 参考](/zh/docs/reference/helm-values/)。
 
 修改 `values.production.yaml` 后，先在本地渲染校验再应用到集群：
 
@@ -260,7 +260,7 @@ helm rollback openrum <REVISION> --namespace openrum --wait
   <LinkCard
     title="安装服务"
     href="/zh/docs/getting-started/production-deployment/install/"
-    description="回到 Kubernetes / Helm 分步安装指南。"
+    description="返回分布式部署指南。"
   />
   <LinkCard
     title="Kubernetes 与 Helm 参考"

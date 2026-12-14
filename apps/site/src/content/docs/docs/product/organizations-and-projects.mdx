@@ -6,8 +6,11 @@ appliesTo: Alpha
 
 import { Steps, Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 import organizationModel from "@/assets/diagrams/organization-model.svg?raw";
+import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
 
 Use organizations to separate team access, projects to separate applications and environments to separate deployment stages. A storefront and merchant portal can be two projects, each reporting from `staging` and `production`.
+
+<PlaygroundLink path="projects">Projects</PlaygroundLink>
 
 <figure class="docs-diagram">
   <Fragment set:html={organizationModel} />
@@ -27,10 +30,6 @@ Use organizations to separate team access, projects to separate applications and
 3. Visit the application once. Open the same project and select the matching environment and time range. Check the latest event time in **Integrations**, then find the visit in **Sessions**.
 
 </Steps>
-
-<a class="docs-console-shot" href="/screenshots/docs-project-list-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
-  <img src="/screenshots/docs-project-list-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Projects grouped by organization with the create action" />
-</a>
 
 | Level | What it is | Who controls it |
 | --- | --- | --- |

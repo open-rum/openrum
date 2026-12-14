@@ -181,7 +181,7 @@ Signature V4, covering Amazon S3, Cloudflare R2, MinIO, Ceph and other S3-compat
    **Option A: In the Console (managed credentials)**
 
    Make sure both **API** and **Worker** run with the same 32-byte Base64 `OPENRUM_MASTER_KEY`
-   (generated automatically by `./init.sh` on single-host Docker, or via `openssl rand -base64 32`;
+   (generated automatically by `./init.sh` in a single-node deployment, or via `openssl rand -base64 32`;
    see [Configuration reference](/docs/reference/configuration/#object-storage)). For custom endpoints
    in production, also add the endpoint host to `OPENRUM_OBJECT_STORAGE_ENDPOINT_ALLOWLIST`.
 
@@ -195,7 +195,7 @@ Signature V4, covering Amazon S3, Cloudflare R2, MinIO, Ceph and other S3-compat
    **Option B: In deployment configuration**
 
    <Tabs>
-     <TabItem label="Helm (Kubernetes)">
+     <TabItem label="Distributed deployment">
        Put non-sensitive settings in your values file and credentials in `existingSecret` (or omit
        static keys when using IAM / RAM workload identity):
 
@@ -215,7 +215,7 @@ Signature V4, covering Amazon S3, Cloudflare R2, MinIO, Ceph and other S3-compat
        `s3`, or `OSS_ACCESS_KEY_ID` / `OSS_ACCESS_KEY_SECRET` for `oss`), then upgrade and restart
        deployments so API and Worker pick up the Secret.
      </TabItem>
-     <TabItem label="Docker Compose">
+     <TabItem label="Single-node deployment">
        Add the variables to your private `.env.production` (or `.env` in local development):
 
        ```sh title="deploy/compose/.env.production"

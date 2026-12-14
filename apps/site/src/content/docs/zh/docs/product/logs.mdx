@@ -5,8 +5,11 @@ appliesTo: Alpha
 ---
 
 import { Steps, Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
 
 在**日志**中还原一次业务操作。例如，支付超时后，用户是否重试、订单是否最终成功？先找失败记录，再沿同一会话或 Trace 查看后续日志。若项目还没有日志，先完成[日志接入](#从-browser-sdk-上报日志)。
+
+<PlaygroundLink path="projects/:project/logs">日志</PlaygroundLink>
 
 ## 从 Browser SDK 上报日志
 
@@ -48,10 +51,6 @@ logger.error("payment failed", { "error.code": "UPSTREAM_TIMEOUT" });
 
 </Steps>
 
-<a class="docs-console-shot" href="/screenshots/docs-logs-levels-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
-  <img src="/screenshots/docs-logs-levels-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="按 ERROR 和 WARN 筛选结算日志及趋势" />
-</a>
-
 日志页使用全站统一的[搜索语法](/zh/docs/product/search/)（单次最多 12 个条件、1,024 字符；条件间默认为 `AND`；`!` 取反；`[a,b]` 匹配列表；首尾 `*` 模糊匹配；`has:<字段>` 判空）。
 
 | 查询示例 | 匹配含义 |
@@ -75,10 +74,6 @@ logger.error("payment failed", { "error.code": "UPSTREAM_TIMEOUT" });
 - **复制日志**可以分别复制正文、属性 JSON 或完整 JSON。与同事分享链接前先核对访问权限。
 - **数量趋势图：** 展示实际采集条数，不做采样还原估算。
 - **查询范围：** 最长支持 30 天；如触发扫描预算限制，缩短时间范围或添加环境/级别条件即可。
-
-<a class="docs-console-shot" href="/screenshots/docs-log-details-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
-  <img src="/screenshots/docs-log-details-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="日志详情中的结构化属性和关联日志入口" />
-</a>
 
 ## 当前边界与升级说明
 

@@ -39,8 +39,8 @@ Compose 演示数据只用于产品体验，不能用于生产容量估算。规
 | 档位 | CPU 与内存 | 磁盘 | 说明 |
 | --- | --- | --- | --- |
 | **最小验证 / 评估规格** | 4 vCPU，8 GiB RAM | 40 GiB SSD | 足以运行 `docker-compose.yml` 或预发验证；不应用于持续生产流量 |
-| **单机生产推荐起点** | 4–8 vCPU，16 GiB RAM | 100+ GiB SSD（推荐 NVMe） | 运行 `production.compose.yml` 及内置 PostgreSQL、ClickHouse、Kafka、Redis。保持 ClickHouse 内存护栏启用（`deploy/compose/clickhouse/config.d/openrum-standalone.xml` 或 `openrum-cluster.xml`：`mark_cache_size` 与 `primary_index_cache_size` 上限 `256 MiB`、`uncompressed_cache_size` 为 `0`、`max_server_memory_usage_to_ram_ratio` 为 `0.55`、`CLICKHOUSE_MAX_THREADS=4`、Consumer 默认 worker 聚批参数）并开启存储压力保护 |
-| **Kubernetes 生产起点** | 托管或高可用 PostgreSQL、ClickHouse、Kafka、Redis + 应用节点 | 按保留期与 Kafka 故障缓冲估算 | Chart 默认起点为 `api` 2–8、`ingest` 3–20、`web` 2–6（HPA），`consumer` 按 Kafka 分区数调整，`worker` 1+ |
+| **单机部署推荐起点** | 4–8 vCPU，16 GiB RAM | 100+ GiB SSD（推荐 NVMe） | 运行 `production.compose.yml` 及内置 PostgreSQL、ClickHouse、Kafka、Redis。保持 ClickHouse 内存护栏启用（`deploy/compose/clickhouse/config.d/openrum-standalone.xml` 或 `openrum-cluster.xml`：`mark_cache_size` 与 `primary_index_cache_size` 上限 `256 MiB`、`uncompressed_cache_size` 为 `0`、`max_server_memory_usage_to_ram_ratio` 为 `0.55`、`CLICKHOUSE_MAX_THREADS=4`、Consumer 默认 worker 聚批参数）并开启存储压力保护 |
+| **分布式部署推荐起点** | 托管或高可用 PostgreSQL、ClickHouse、Kafka、Redis + 应用节点 | 按保留期与 Kafka 故障缓冲估算 | Chart 默认起点为 `api` 2–8、`ingest` 3–20、`web` 2–6（HPA），`consumer` 按 Kafka 分区数调整，`worker` 1+ |
 
 ## 端口矩阵与最小防火墙开放清单
 

@@ -106,7 +106,7 @@ pnpm openrum stop
 
 `pnpm openrum up` 则会用本地构建的镜像把整套服务全部放在容器中运行，不包含测试数据生成器。两种模式的区别、端口覆盖与[故障排查](https://openrum.dev/zh/docs/getting-started/local-development/#故障排查)见 [`pnpm openrum` 命令](#仓库本地开发栈pnpm-openrum)和[本地开发](https://openrum.dev/zh/docs/getting-started/local-development/)。
 
-这套本地服务使用示例凭据和单节点依赖，不要用于承接真实流量。生产部署请使用[单机 Docker](https://openrum.dev/zh/docs/self-hosting/docker-production/) 或 [Kubernetes / Helm](https://openrum.dev/zh/docs/getting-started/production-deployment/)。
+这套本地服务使用示例凭据和单节点依赖，不要用于承接真实流量。生产部署请使用[单机部署（Docker Compose）](https://openrum.dev/zh/docs/self-hosting/docker-production/) 或 [分布式部署（Kubernetes + Helm）](https://openrum.dev/zh/docs/getting-started/production-deployment/)。
 
 ## 接入第一个项目
 
@@ -130,12 +130,12 @@ pnpm openrum stop
 
 [GitHub Releases](https://github.com/open-rum/openrum/releases) 上的每个产品版本都会发布镜像 `ghcr.io/open-rum/openrum`（`linux/amd64` 与 `linux/arm64`）、Helm Chart `oci://ghcr.io/open-rum/charts/openrum`，以及单机部署包 `openrum-compose-<version>.tar.gz`。两种部署方式都不需要源码仓库。
 
-| | Docker（单机） | Kubernetes / Helm（高可用） |
+| | 单机部署（Docker Compose） | 分布式部署（Kubernetes + Helm） |
 | --- | --- | --- |
 | 适合 | 一台 Linux 服务器上快速部署、运维量最小 | 需要多副本故障切换、各服务独立扩缩容 |
 | 应用服务 | 一个统一应用容器（`openrum`），自动 HTTPS | `api`、`ingest`、`consumer`、`worker`、`web` 各自独立部署，另有迁移 Job |
 | 数据服务 | PostgreSQL、ClickHouse、Kafka、Redis 与应用同机运行 | 自备 PostgreSQL、ClickHouse、Kafka；Redis 可用内置或自备 |
-| 从这里开始 | [单机 Docker 生产部署](https://openrum.dev/zh/docs/self-hosting/docker-production/) | [部署准备](https://openrum.dev/zh/docs/getting-started/production-deployment/) · [Helm 配置](https://openrum.dev/zh/docs/self-hosting/helm-configuration/) |
+| 从这里开始 | [安装指南](https://openrum.dev/zh/docs/self-hosting/docker-production/) | [部署准备](https://openrum.dev/zh/docs/getting-started/production-deployment/) · [Helm 配置](https://openrum.dev/zh/docs/self-hosting/helm-configuration/) |
 
 接入真实流量前，请逐项完成[生产上线前检查清单](https://openrum.dev/zh/docs/self-hosting/go-live-checklist/)。
 
@@ -176,7 +176,7 @@ Cursor 以及其他支持 Streamable HTTP 的客户端使用同样的 URL 和 `A
 
 ## 架构
 
-TypeScript 浏览器 SDK 将事件发送至 Go Ingest，经 Kafka 缓冲、Consumer 处理后写入 ClickHouse。React 控制台和 MCP 客户端通过 Go API 查询这些事件，概览、趋势与排行查询由预聚合物化视图提供。单机部署时，各 Go 服务合并在一个统一应用容器（`openrum`）中运行；在 Kubernetes 上则各自独立部署、独立扩缩容。
+TypeScript 浏览器 SDK 将事件发送至 Go Ingest，经 Kafka 缓冲、Consumer 处理后写入 ClickHouse。React 控制台和 MCP 客户端通过 Go API 查询这些事件，概览、趋势与排行查询由预聚合物化视图提供。单机部署时，各 Go 服务合并在一个统一应用容器（`openrum`）中运行；分布式部署时，各服务独立运行、独立扩缩容。
 
 | 组件                               | 职责                           |
 | ---------------------------------- | ------------------------------ |
@@ -203,7 +203,7 @@ OpenRUM 包含 4 个独立维护和发布的产物目标：
 
 | 产物 | 最新版本 | Tag 前缀 | 链接 | 说明 |
 | --- | --- | --- | --- | --- |
-| **OpenRUM 产品本体** | [![Release](https://img.shields.io/github/v/release/open-rum/openrum?filter=v*&label=release)](https://github.com/open-rum/openrum/releases) | `v*` | [Releases](https://github.com/open-rum/openrum/releases) · [容器镜像](https://github.com/open-rum/openrum/pkgs/container/openrum) · [Helm Chart](https://github.com/open-rum/openrum/pkgs/container/charts%2Fopenrum) · [部署文档](https://openrum.dev/zh/docs/getting-started/production-deployment/) | 容器镜像（包含统一的 `openrum-server` 与独立 Go 服务 `api`、`ingest`、`consumer`、`worker`、`migrate`）、React 控制台与内置浏览器 SDK；Helm Chart；单机 Compose 部署包 |
+| **OpenRUM 产品本体** | [![Release](https://img.shields.io/github/v/release/open-rum/openrum?filter=v*&label=release)](https://github.com/open-rum/openrum/releases) | `v*` | [Releases](https://github.com/open-rum/openrum/releases) · [容器镜像](https://github.com/open-rum/openrum/pkgs/container/openrum) · [Helm Chart](https://github.com/open-rum/openrum/pkgs/container/charts%2Fopenrum) · [部署文档](https://openrum.dev/zh/docs/self-hosting/overview/) | 容器镜像（包含统一的 `openrum-server` 与独立 Go 服务 `api`、`ingest`、`consumer`、`worker`、`migrate`）、React 控制台与内置浏览器 SDK；Helm Chart；单机部署包 |
 | **`@openrum/browser`** | [![npm](https://img.shields.io/npm/v/@openrum/browser?label=npm)](https://www.npmjs.com/package/@openrum/browser) | `browser-v*` | [npm](https://www.npmjs.com/package/@openrum/browser) · [源码](packages/browser-sdk) · [README](packages/browser-sdk/README.md) · [接入文档](https://openrum.dev/zh/docs/sdk/browser/) | 轻量浏览器 RUM SDK，覆盖错误、Web Vitals、API 监控、日志与行为分析 |
 | **`@openrum/sourcemap`** | [![npm](https://img.shields.io/npm/v/@openrum/sourcemap?label=npm)](https://www.npmjs.com/package/@openrum/sourcemap) | `sourcemap-v*` | [npm](https://www.npmjs.com/package/@openrum/sourcemap) · [源码](packages/sourcemap) · [README](packages/sourcemap/README.md) · [接入文档](https://openrum.dev/zh/docs/sdk/source-maps/) | Source Map 上传核心库与 Vite 插件（`@openrum/sourcemap/vite`） |
 | **`@openrum/cli`** | [![npm](https://img.shields.io/npm/v/@openrum/cli?label=npm)](https://www.npmjs.com/package/@openrum/cli) | `cli-v*` | [npm](https://www.npmjs.com/package/@openrum/cli) · [源码](packages/cli) · [README](packages/cli/README.md) · [CLI 文档](https://openrum.dev/zh/docs/reference/cli/) | `openrum` 命令行工具，用于在 CI 中上传 Source Map 及驱动本地开发栈 |
@@ -256,7 +256,7 @@ pnpm exec openrum sourcemaps upload --out-dir dist --url-prefix static/app/
 | `pnpm openrum reset-password --list-admins` | 直接从 PostgreSQL 列出当前实例管理员的邮箱列表 |
 | `pnpm openrum reset-password --email <email>` | 直接重置指定账号的密码并吊销其所有现有登录会话 |
 
-单机 Docker 部署时，在 `openrum` 容器内以 `/app/openrum-server reset-password …` 执行同样的恢复命令；Kubernetes 部署时，在 `openrum-api` Deployment 中执行 `/app/api reset-password …`。完整命令见[成员与账号](https://openrum.dev/zh/docs/product/members-and-accounts/)。
+单机部署时，在 `openrum` 容器内以 `/app/openrum-server reset-password …` 执行同样的恢复命令；分布式部署时，在 `openrum-api` Deployment 中执行 `/app/api reset-password …`。完整命令见[成员与账号](https://openrum.dev/zh/docs/product/members-and-accounts/)。
 
 ## 许可证
 

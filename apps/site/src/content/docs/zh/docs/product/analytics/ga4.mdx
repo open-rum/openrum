@@ -1,12 +1,15 @@
 ---
-title: 和 GA4 的对比
+title: GA4 迁移
 description: 逐项对比 OpenRUM 与 Google Analytics 4，以及迁移前值得提前了解的三处架构取舍。
 appliesTo: Alpha
 ---
 
 import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
 
 迁移前选一个可复现的业务流程，例如注册。先对照下表确认自动采集范围，再用同样的时间、环境和测试动作，分别核对两个平台的事件明细。表中的“部分”表示支持范围有差异。
+
+<PlaygroundLink path="projects/:project/events">事件</PlaygroundLink>
 
 | GA4 能力 | OpenRUM | 备注 |
 | --- | --- | --- |
@@ -36,10 +39,6 @@ import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
 在**事件**对照一次完整流程。页面访问、路由切换和自定义成功事件应分别核对。若事件顺序一致但人数不同，再检查身份和时间窗口。
 
-<a class="docs-console-shot" href="/screenshots/docs-ga4-events-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
-  <img src="/screenshots/docs-ga4-events-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="页面访问、路由导航和自定义电商事件列表" />
-</a>
-
 ### 1. measurement 聚合的覆盖边界
 
 每个 measurement key 都会计算总和、采样还原估算总和、平均值、最小值、最大值以及 P50 / P90，并可按当前选中的任意维度（包括 `property:<key>`）拆分，例如「按支付方式看收入」。
@@ -55,6 +54,12 @@ import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 <Aside type="note" title="有意划定的隐私边界">
   URL 查询串在事件归一化入库前即被移除，`utm_source` 等参数不会进入数据库，`source` 仅保留 Referrer 域名。这是刻意的隐私设计而非遗漏；如果团队强依赖付费广告投放归因，建议搭配专门的投放归因工具使用。
 </Aside>
+
+## 验证迁移后的事件
+
+以支付成功为例，先在测试环境完成一笔交易。在两个平台分别找到这次 `purchase`，核对触发时机、金额单位和币种。确认一次成功只触发一次上报，再按相同的时间范围、时区和采样设置比较汇总结果。
+
+在 OpenRUM 中，把需要分组的参数放进 `attributes`，数值放进 `measurements`。参照[支付上报示例](/zh/docs/sdk/browser/#支付成功与失败)接入，再用[事件分析](/zh/docs/product/analytics/event-analysis/)按平台和支付方式核对次数。
 
 ## 接下来
 

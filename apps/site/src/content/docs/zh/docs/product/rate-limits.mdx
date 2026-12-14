@@ -5,8 +5,11 @@ appliesTo: Alpha
 ---
 
 import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
+import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
 
 OpenRUM 在 Ingest 入口实施速率限制，防止单个项目的突发流量压垮整套自托管实例。面向团队的核心控制项是**项目速率限制**：项目内所有 DSN 与环境共享同一条每秒请求数边界。
+
+<PlaygroundLink path="settings/project/:project/quota">速率限制</PlaygroundLink>
 
 在**项目设置 → 数据管理 → 速率限制**（`/settings/project/<id>/quota`）中配置。Owner 与 Admin 可修改覆盖值与超限策略，其他角色为只读。
 
@@ -32,10 +35,6 @@ OpenRUM 在 Ingest 入口实施速率限制，防止单个项目的突发流量�
 ## 选择超限策略
 
 例如，值班期间发现持续的 `429`，先确认限制来自入口 IP 还是项目。前者需要核对代理和客户端地址，后者需要合并评估各环境的请求峰值。只有项目限制生效时，调整项目覆盖值才会影响结果。
-
-<a class="docs-console-shot" href="/screenshots/docs-project-rate-limit-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
-  <img src="/screenshots/docs-project-rate-limit-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="项目速率设置中的继承值、覆盖值和超限策略" />
-</a>
 
 ### 严格拒绝（Exact reject）
 

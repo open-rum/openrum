@@ -5,8 +5,11 @@ appliesTo: Alpha
 ---
 
 import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
+import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
 
 在**错误**中按影响范围决定先处理哪个问题。要还原某次访问中出错前后的操作，打开[会话](#会话时间线排查)。
+
+<PlaygroundLink path="projects/:project/issues">错误</PlaygroundLink>
 
 ## 推荐排查路径
 
@@ -38,10 +41,6 @@ import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components"
 
 例如，结算页上线后出现异常。先选生产环境和上线后的时间段，输入 `is:unresolved route:/checkout`，按影响用户排序。想单独查看业务代码主动上报的错误，追加 `error.source:custom`。一个用户连续触发多次错误时，事件数可能远高于影响用户数。
 
-<a class="docs-console-shot" href="/screenshots/docs-issues-list-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
-  <img src="/screenshots/docs-issues-list-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="按影响用户排序的错误列表和自定义错误标签" />
-</a>
-
 **错误**列表专为日常分诊设计。默认搜索条件为 `is:unresolved`，同时包含待处理问题和**已回归**问题（曾标记解决但再次复发）。删掉 `is:unresolved` 即可查看全部状态的 Issue。
 
 ### 状态与负责人筛选
@@ -72,10 +71,6 @@ import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components"
 
 先选出错版本的样本，查看堆栈中第一处业务代码，再对照另一条样本的标签和面包屑。如果同一操作后多次失败，可以优先复现这一步。已捕获或未捕获描述异常发生时的处理方式，与问题是否已解决无关。
 
-<a class="docs-console-shot" href="/screenshots/docs-issue-sample-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
-  <img src="/screenshots/docs-issue-sample-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="错误样本、还原的代码位置与右侧标签" />
-</a>
-
 同一个 Fingerprint 的错误会自动聚合到一个 Issue 下，详情页展示：
 
 - **堆栈与 Source Map 还原：** 当对应 `release` 已上传产物时自动显示原始源码帧；未上传时提供行内配置指引。
@@ -88,6 +83,8 @@ import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components"
 
 ## 会话时间线排查
 
+<PlaygroundLink path="projects/:project/sessions">会话</PlaygroundLink>
+
 <Steps>
 
 1. 在**会话**中组合**含错误**和 **API 失败**，找到同时出现这两种信号的访问。**慢请求**筛选至少有一次请求耗时达到 1 秒的会话，**体验较差**筛选有性能指标评级较差的会话。
@@ -97,10 +94,6 @@ import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components"
 3. 打开一条会话，在时间线选中错误，向前检查点击、资源和请求。会话里的 API 失败包含 4xx，API 监控页会单列 4xx。恢复全部事件类型即可查看被筛掉的上下文。
 
 </Steps>
-
-<a class="docs-console-shot" href="/screenshots/docs-sessions-list-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
-  <img src="/screenshots/docs-sessions-list-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="会话列表组合筛选错误和 API 失败" />
-</a>
 
 当单看堆栈还不足以解释“用户当时为什么会触发报错”时，可以从错误事件、API 样本、慢性能样本或漏斗流失样本直接跳入对应的**会话时间线**。
 
@@ -118,10 +111,6 @@ import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components"
 | **性能** | 本次访问记录到的 Core Web Vitals 指标 |
 
 可通过时间线顶部的类型开关快速过滤噪声，也可以通过带 `?event=<id>` 参数的链接精准定位到某一条事件。
-
-<a class="docs-console-shot" href="/screenshots/docs-session-timeline-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
-  <img src="/screenshots/docs-session-timeline-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="按页面分组的时间线，选中一次失败请求" />
-</a>
 
 ### 常用会话搜索示例
 

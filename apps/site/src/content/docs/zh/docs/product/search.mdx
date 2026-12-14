@@ -5,18 +5,17 @@ appliesTo: Alpha
 ---
 
 import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
 
 **日志**、**错误（Issues）**、**会话**、**事件**和 **API 监控**共用同一个搜索框与同一套搜索语法。搜索条件是一段纯文本（例如 `user.id:"customer-123" AND !browser:Chrome`），可以直接原地编辑、跨页面粘贴，或通过地址栏的 `?q=` 参数分享。
+
+<PlaygroundLink path="projects/:project/logs">日志搜索</PlaygroundLink>
 
 自动补全跟随光标位置：输入字段名时提示可用字段，输入冒号后提供操作符下拉（**is not**、**is one of**、**contains** 等）和实时高频取值建议。点击建议会立即执行搜索；手动编辑后按 **Enter** 执行。
 
 ## 操作符与语法规则
 
 例如，在**错误**输入 `is:unresolved error.source:custom` 查找未解决的主动上报错误。在**会话**输入 `errors:>0 AND slowest_api:>=1s`，定位既有错误又有慢请求的访问。若结果为空，逐个移除条件，确认时间范围和环境后再缩小范围。
-
-<a class="docs-console-shot" href="/screenshots/docs-search-composer-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
-  <img src="/screenshots/docs-search-composer-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="会话搜索框的字段候选和已选条件" />
-</a>
 
 | 写法 | 含义 | 适用类型 |
 | --- | --- | --- |

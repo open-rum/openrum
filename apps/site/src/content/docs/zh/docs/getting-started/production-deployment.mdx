@@ -1,12 +1,12 @@
 ---
-title: 部署准备
+title: 分布式部署（Kubernetes + Helm）
 description: 先核对前置要求，再准备集群、数据库和 Kafka，然后安装服务。
 appliesTo: Alpha
 ---
 
 import { Steps, Aside, LinkCard } from "@astrojs/starlight/components";
 
-本指南使用高可用的 Kubernetes 与 Helm 路径部署一套多副本、可按角色独立扩缩容的 OpenRUM。你需要能管理集群、域名和数据服务，但不需要 OpenRUM 源码：Helm Chart 和应用镜像都已经发布。如果希望在一台 Linux 服务器上快速部署且运维极简，请使用独立的[单机 Docker 生产部署指南](/zh/docs/self-hosting/docker-production/)；如果只是先体验功能，请使用[本地开发](/zh/docs/getting-started/local-development/)。
+本指南介绍如何使用 Helm 在 Kubernetes 集群中部署 OpenRUM。各服务可以独立扩缩容和滚动升级。请先准备集群、域名和数据服务。官方已发布 Helm Chart 和应用镜像，无需下载源码。如果只有一台 Linux 服务器，请参考[单机部署（Docker Compose）](/zh/docs/self-hosting/docker-production/)。如需在本地体验，请参考[本地开发](/zh/docs/getting-started/local-development/)。
 
 <Aside type="caution" title="接入生产流量前">
   当前产品处于

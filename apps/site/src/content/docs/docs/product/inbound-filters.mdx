@@ -5,8 +5,11 @@ appliesTo: Alpha
 ---
 
 import { Steps, Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
 
 Inbound filters decide which telemetry should be kept out of your project's data. Configure them per project under **Project settings → Data management → Inbound filters** (`/settings/project/<id>/filters`).
+
+<PlaygroundLink path="settings/project/:project/filters">Inbound filters</PlaygroundLink>
 
 Everything starts **off**: projects that never touch this page retain all events, and OpenRUM upgrades never turn filters on silently.
 
@@ -21,10 +24,6 @@ Everything starts **off**: projects that never touch this page retain all events
 3. Switch to **Drop** once you understand the impact. To keep these records, leave the rule in **Count only** or turn it off. Disabling a rule affects future events. It cannot recover discarded records.
 
 </Steps>
-
-<a class="docs-console-shot" href="/screenshots/docs-inbound-bots-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
-  <img src="/screenshots/docs-inbound-bots-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Bot traffic in Count only mode with match counts" />
-</a>
 
 Every built-in category and custom rule has three states:
 

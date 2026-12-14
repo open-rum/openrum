@@ -5,12 +5,11 @@ appliesTo: Alpha
 ---
 
 import { CardGrid, LinkCard } from "@astrojs/starlight/components";
+import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
 
-在左上角选择项目，在顶部切换时间范围和环境。你可以打开 [Playground](https://openrum.dev/playground/projects/ac0e2026-b118-4904-8021-000000000002/overview?lang=zh)，用演示数据跟着操作。
+在左上角选择项目，在顶部切换时间范围和环境。
 
-<a class="docs-console-shot" href="/screenshots/docs-dashboard-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
-  <img src="/screenshots/docs-dashboard-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Acme Shop 默认仪表盘，左侧为模块菜单，右侧展示最近 24 小时的关键指标、访问量和设备分布" />
-</a>
+<PlaygroundLink path="projects/:project/overview">仪表盘</PlaygroundLink>
 
 ## 发现与排查
 
@@ -61,9 +60,9 @@ import { CardGrid, LinkCard } from "@astrojs/starlight/components";
     href="/zh/docs/product/analytics/explorations/"
   />
   <LinkCard
-    title="事件"
+    title="事件分析"
     description="查看事件样本，按平台、支付服务商和支付方式分组分析并保存报表。"
-    href="/zh/docs/product/analytics/#事件分析"
+    href="/zh/docs/product/analytics/event-analysis/"
   />
   <LinkCard
     title="自定义事件"

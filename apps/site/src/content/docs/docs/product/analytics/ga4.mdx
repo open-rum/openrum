@@ -1,12 +1,15 @@
 ---
-title: Compared with GA4
+title: Migrating from GA4
 description: Feature-by-feature comparison between OpenRUM and Google Analytics 4, plus three intentional architectural differences to know before migrating.
 appliesTo: Alpha
 ---
 
 import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
 
 Start with a repeatable flow such as sign-up. Check what each platform captures automatically, then compare event records for the same time range, environment and test actions. **Partial** indicates a difference in scope.
+
+<PlaygroundLink path="projects/:project/events">Events</PlaygroundLink>
 
 | GA4 capability | OpenRUM | Notes |
 | --- | --- | --- |
@@ -36,10 +39,6 @@ Start with a repeatable flow such as sign-up. Check what each platform captures 
 
 Inspect a complete visit in **Events**. Check page views, route changes and custom completion events separately. If the sequence matches but user totals differ, check identity rules and time windows.
 
-<a class="docs-console-shot" href="/screenshots/docs-ga4-events-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
-  <img src="/screenshots/docs-ga4-events-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Page views, navigation and custom ecommerce events" />
-</a>
-
 ### 1. What measurement aggregations cover
 
 Every measurement key computes sum, sample-estimated sum, average, min, max, P50 and P90, and can be split by any active dimension including `property:<key>` (such as revenue by payment method).
@@ -55,6 +54,12 @@ Calling `setUser()` attaches `user_id` to subsequent events so you can find logs
 <Aside type="note" title="Intentional privacy boundary">
   Query strings are stripped during normalization before storage, so parameters like `utm_source` never reach the database and `source` reflects the referrer domain only. This is a deliberate privacy boundary—if your team depends on paid-ad attribution, pair OpenRUM with dedicated marketing attribution rather than expecting UTM funnels here.
 </Aside>
+
+## Verify migrated events
+
+Complete a test payment. Find the corresponding `purchase` on both platforms and check the trigger, amount units and currency. Verify that each platform records the payment once, then compare totals using the same time range, time zone and sampling settings.
+
+In OpenRUM, send grouping parameters in `attributes` and numeric values in `measurements`. Follow the [payment example](/docs/sdk/browser/#payment-successes-and-failures), then use [event analysis](/docs/product/analytics/event-analysis/) to compare counts by platform and payment method.
 
 ## Next steps
 

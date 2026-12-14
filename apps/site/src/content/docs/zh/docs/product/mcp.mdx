@@ -5,8 +5,11 @@ appliesTo: Alpha
 ---
 
 import { Aside, Steps, TabItem, Tabs } from "@astrojs/starlight/components";
+import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
 
 打开项目的**集成**页，先查看接入状态，再从卡片前往对应的配置页。
+
+<PlaygroundLink path="projects/:project/integrations">集成</PlaygroundLink>
 
 | 卡片 | 如何使用 |
 | --- | --- |
@@ -14,10 +17,6 @@ import { Aside, Steps, TabItem, Tabs } from "@astrojs/starlight/components";
 | **前端接入（SDK 与 Source Map）** | 查看最近收到事件的时间，按框架复制初始化代码。缺少 DSN 时联系组织 Owner 或 Admin。通过**管理 Source Map 与版本**核对发布产物。 |
 | **通知与告警渠道** | 在组织的**通知渠道**中配置飞书或 Webhook，再到项目的[告警](/zh/docs/product/alerts/)中为规则选择渠道。 |
 | **身份认证（SSO）** | 仅实例 Owner 能看到这张卡片。点击**管理登录方式**进入实例认证设置，变更会影响整个实例。 |
-
-<a class="docs-console-shot" href="/screenshots/docs-integrations-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
-  <img src="/screenshots/docs-integrations-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="集成页的 MCP 连接状态、配置示例和前端接入入口" />
-</a>
 
 OpenRUM 在 `https://<你的 OpenRUM 地址>/mcp` 提供远程 [Model Context Protocol](https://modelcontextprotocol.io/)
 端点。支持 Streamable HTTP 传输的 MCP 客户端（例如 Cursor、Claude Code）使用该地址和个人访问令牌连接后，

@@ -346,7 +346,7 @@ trackPayment("H5", "Stripe", "Card", {
 
 失败时传入 `{ status: "failed", reason: "Declined" }`。提前约定少量失败原因，避免上报支付网关原文、卡号、用户信息或订单号。
 
-在**事件 → 全部事件**中搜索 `purchase`，打开**样本**核对字段。接着[按平台、PSP 和支付方式统计成功次数](/zh/docs/product/analytics/#事件分析)，或用 `payment_failed` 排查失败原因。
+在**事件 → 全部事件**中搜索 `purchase`，打开**样本**核对字段。接着[按平台、PSP 和支付方式统计成功次数](/zh/docs/product/analytics/event-analysis/)，或用 `payment_failed` 排查失败原因。
 
 ### 类型是严格的，类型不对就会被丢掉
 

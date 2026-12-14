@@ -20,7 +20,7 @@ The public site defaults to `https://openrum.dev`. To change its canonical origi
 
 Netlify builds the public site from `main`. Pull requests and main-branch changes also build and retain a static-site artifact. A tagged product release attaches a versioned archive for use with any static-site host. DNS and the first external adoption walkthrough remain launch-owner checks.
 
-## Console screenshots
+## Homepage screenshots
 
 `pnpm site:dev` and `pnpm site:build` download missing or stale WebP files to the
 ignored `apps/site/public/screenshots/` cache. The first run needs GitHub access.

@@ -8,9 +8,11 @@ import { Aside, CardGrid, LinkCard, TabItem, Tabs } from "@astrojs/starlight/com
 
 许多生产环境已经在公司统一的 Nginx、Caddy、云负载均衡（SLB / ALB / NLB）或 Cloudflare 边缘层终止了 TLS。只要满足四个条件，OpenRUM 就能稳定运行在已有反向代理之后：全部四条前缀准确送达上游、上传体积与超时满足 Source Map 分片要求、可信代理 CIDR 与真实转发链一致，以及 `PUBLIC_BASE_URL` 与浏览器访问的 HTTPS 来源完全一致。
 
-## 单机 Docker 单端口反代模式（推荐）
+<span id="单机-docker-单端口反代模式推荐" aria-hidden="true"></span>
 
-单机 Docker Compose 部署推荐使用 `production.external-proxy.yml`，外置反向代理直接连接**一条上游**（`http://127.0.0.1:8080`），中间不再经过额外 Nginx 容器跳数。该覆盖文件会自动禁用内置 Caddy（`edge`），并将原生承接 `/api/`、`/sdk/`、`/ingest/`、`/` 四条路由的统一应用容器 `openrum` 直接绑定到 `127.0.0.1:${OPENRUM_HTTP_PORT:-8080}`。
+## 单机部署的单端口反代模式（推荐）
+
+单机部署推荐使用 `production.external-proxy.yml`，外置反向代理直接连接**一条上游**（`http://127.0.0.1:8080`），中间不再经过额外 Nginx 容器跳数。该覆盖文件会自动禁用内置 Caddy（`edge`），并将原生承接 `/api/`、`/sdk/`、`/ingest/`、`/` 四条路由的统一应用容器 `openrum` 直接绑定到 `127.0.0.1:${OPENRUM_HTTP_PORT:-8080}`。
 
 1. 使用外置反代模式生成 `.env.production`（将宿主机反代经 Docker 端口映射连接容器时的网桥网关 IP，以及外层 Cloudflare / 云负载均衡网段填入 `--trusted-proxies`）：
 
@@ -211,7 +213,7 @@ OpenRUM 绝不会盲信客户端提交的转发头——否则任何调用方都
 
 Ingest 在计算单 IP 限流时，会**从右向左**遍历 `X-Forwarded-For`，跳过所有命中 `INGEST_TRUSTED_PROXIES` 的代理跳点：
 
-- **单机 Docker 单端口模式（`production.external-proxy.yml`）：** 外置代理直连 `127.0.0.1:8080` 上的 `openrum` 容器，无额外中间容器跳数。在 `.env.production` 中将 `openrum` 看到的代理对端 IP（如宿主机代理访问容器时的 Docker 网桥网关 IP）与外层云 SLB / CDN 网段填入 `INGEST_TRUSTED_PROXIES`（例如 `172.30.77.1,10.0.0.0/8,173.245.48.0/20`）。
+- **单机部署的单端口模式（`production.external-proxy.yml`）：** 外置代理直连 `127.0.0.1:8080` 上的 `openrum` 容器，无额外中间容器跳数。在 `.env.production` 中将 `openrum` 看到的代理对端 IP（如宿主机代理访问容器时的 Docker 网桥网关 IP）与外层云 SLB / CDN 网段填入 `INGEST_TRUSTED_PROXIES`（例如 `172.30.77.1,10.0.0.0/8,173.245.48.0/20`）。
 - **多上游直连或 Kubernetes：** 用逗号分隔填入链路中的**每一层可信代理**，例如：
 
 ```sh
@@ -302,7 +304,7 @@ Project 的允许来源（Allowed Origins）不用改：同源 `POST` 请求仍�
   <LinkCard
     title="Docker 配置说明"
     href="/zh/docs/self-hosting/docker-configuration/"
-    description="单机 Docker 的网络变量、INGEST_TRUSTED_PROXIES 与托管密钥配置。"
+    description="单机部署的网络变量、INGEST_TRUSTED_PROXIES 与托管密钥配置。"
   />
   <LinkCard
     title="Kubernetes 与 Helm"

@@ -1,11 +1,10 @@
 ---
 title: 自部署
-description: 按可用性与运维偏好选择单机 Docker 或高可用的 Kubernetes/Helm 生产部署。
+description: 比较单机部署（Docker Compose）和分布式部署（Kubernetes + Helm）的资源要求、扩缩容方式和运维责任。
 appliesTo: Alpha
 ---
 
 import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
-import BadgeLinkCard from "@/components/docs/BadgeLinkCard.astro";
 
 OpenRUM 运行在你自己管理的基础设施中。两种生产部署均处于 Alpha 阶段，不提供可用性保证。先选一条路径；两条路径的准备工作与运维责任不同。
 
@@ -13,32 +12,32 @@ OpenRUM 运行在你自己管理的基础设施中。两种生产部署均处于
 
 <CardGrid>
   <LinkCard
-    title="Docker · 单机"
+    title="单机部署（Docker Compose）"
     href="/zh/docs/self-hosting/docker-production/"
-    description="在一台 Linux 服务器上运行完整服务：5 个应用服务合为 1 个统一应用容器 openrum，搭配同机运行的数据库与 Kafka 及自动 HTTPS，开箱即可支撑每日数亿条真实监控流量。"
+    description="在一台 Linux 服务器上运行 OpenRUM 和配套数据服务。默认自动配置 HTTPS，适合希望快速上线、简化运维的团队。"
   />
-  <BadgeLinkCard
-    title="Kubernetes / Helm"
-    badge="高可用"
-    badgeVariant="note"
+  <LinkCard
+    title="分布式部署（Kubernetes + Helm）"
     href="/zh/docs/getting-started/production-deployment/"
-    description="在你管理的集群上多副本运行应用服务并支持独立扩缩容，PostgreSQL、ClickHouse 和 Kafka 由你自己提供。"
+    description="按服务独立扩缩容和滚动升级。适合已有 Kubernetes 集群、能自行提供 PostgreSQL、ClickHouse 和 Kafka 的团队。"
   />
 </CardGrid>
 
-|            | Docker（单机）                                                                                   | Kubernetes / Helm（高可用）                                                                       |
+分布式部署支持多副本。要实现高可用，还需将副本分散到不同节点，并为数据服务配置故障切换。
+
+|            | 单机部署（Docker Compose）                                                                                   | 分布式部署（Kubernetes + Helm）                                                                       |
 | ---------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
-| 适合       | 希望快速上线、运维极简的团队：一台 Linux 服务器即可稳定承载每日数亿条事件（千万级日 PV）的真实生产流量 | 已有 K8s 集群与托管/高可用数据服务，需要多副本容灾、无单点故障或按角色独立扩缩容的团队            |
+| 适合 | 在一台服务器上快速部署，减少运维工作 | 需要按服务扩缩容、滚动升级或跨节点部署 |
 | 你需要提供 | 一台装有 Docker 的 Linux 主机，以及指向它的域名                                                  | 集群、Ingress 与 HTTPS、PostgreSQL、ClickHouse（集群）、Kafka，可选 Redis                         |
 | 数据服务   | 随统一应用容器 `openrum` 一起部署在同一台主机上                                                  | 由你提供，在 Chart 之外                                                                           |
 | 故障边界   | 这一台主机和它的磁盘：主机丢失需要从备份恢复                                                     | 你的集群和你的数据服务                                                                            |
 | 基准测试   | 8 vCPU / 16 GiB 实测 10,000 events/s（约 8.64 亿条/天）、0 丢数、Query P95 127 ms（[基准测试](/zh/docs/reference/benchmarks/)） | —                                                                                                 |
 | 镜像与 Chart | 已发布镜像：直接拉取 `ghcr.io/open-rum/openrum`（也可按需从发行标签自构建）                    | 已发布：拉取 Chart 和镜像，不需要构建                                                             |
-| 从这里开始 | [单机 Docker 生产部署](/zh/docs/self-hosting/docker-production/)                                 | [部署准备](/zh/docs/getting-started/production-deployment/)                                       |
+| 从这里开始 | [单机部署（Docker Compose）](/zh/docs/self-hosting/docker-production/)                                 | [部署准备](/zh/docs/getting-started/production-deployment/)                                       |
 
 ## 已发布的内容
 
-当前版本是 `{versions.openrum}`。应用镜像 `ghcr.io/open-rum/openrum:{versions.openrum}`（提供 `linux/amd64` 和 `linux/arm64`）、版本为 `{versions.openrum}` 的 Helm Chart `oci://ghcr.io/open-rum/charts/openrum`，以及单机独立部署包 `openrum-compose-{versions.openrum}.tar.gz` 均发布在 [GitHub Releases](https://github.com/open-rum/openrum/releases)。Kubernetes/Helm 和单机 Docker 均直接拉取官方预构建镜像；只有在定制构建时才需要从发行标签源码本机构建。
+当前版本是 `{versions.openrum}`。应用镜像 `ghcr.io/open-rum/openrum:{versions.openrum}`（提供 `linux/amd64` 和 `linux/arm64`）、版本为 `{versions.openrum}` 的 Helm Chart `oci://ghcr.io/open-rum/charts/openrum`，以及单机独立部署包 `openrum-compose-{versions.openrum}.tar.gz` 均发布在 [GitHub Releases](https://github.com/open-rum/openrum/releases)。两种部署方式均直接拉取官方预构建镜像；只有在定制构建时才需要从发行标签源码本机构建。
 
 <Aside type="caution" title="不可用于真实流量">
   本地开发使用的 Compose 配置包含示例凭据，不要让它接入真实流量；请使用上面两条生产路径之一。

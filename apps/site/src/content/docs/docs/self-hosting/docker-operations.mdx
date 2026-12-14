@@ -1,12 +1,12 @@
 ---
 title: Production Docker operations
-description: Back up, restore, monitor, and upgrade the single-host OpenRUM Docker deployment.
+description: Back up, restore, monitor, and upgrade the single-node deployment of OpenRUM.
 appliesTo: Alpha
 ---
 
 import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starlight/components";
 
-This guide covers the [single-host production Docker deployment](/docs/self-hosting/docker-production/). Run the commands from the directory containing `production.compose.yml`.
+This guide covers the [single-node deployment (Docker Compose)](/docs/self-hosting/docker-production/). Run the commands from the directory containing `production.compose.yml`.
 
 - **Release bundle** — enter the extracted `openrum-compose-{versions.openrum}/` directory (or the directory for the version you currently run). The files are at its root, with no `deploy/compose/` prefix.
 - **Source checkout** — the files have a `deploy/compose/` prefix from the repository root. Run `cd deploy/compose` there before using the commands below.
@@ -48,7 +48,7 @@ Monitor ClickHouse free disk space and [storage-pressure state](/docs/self-hosti
 
 ## Backup and restore
 
-[Backup and restore](/docs/self-hosting/backup-restore/#single-host-docker) has the full procedures for this deployment:
+[Backup and restore](/docs/self-hosting/backup-restore/#single-node-deployment) has the full procedures for this deployment:
 
 - **[Daily PostgreSQL backup](/docs/self-hosting/backup-restore/#daily-postgresql-backup):** a cron script dumps the control plane online at 03:30 each night and keeps seven days. Copy the dumps off-host together with `.env.production`.
 - **[Full offline backup and verification](/docs/self-hosting/backup-restore/#full-offline-backup-and-verification):** `backup-production.sh` stops the stack and archives every volume (add `--proxy external` behind an external proxy). Verify `SHA256SUMS` and the Kafka archive before relying on it.
@@ -165,7 +165,7 @@ Migrations are forward-only in practice. Rolling back an image tag does **not** 
 
 <CardGrid>
   <LinkCard
-    title="Single-host Docker deployment"
+    title="Single-node deployment (Docker Compose)"
     href="/docs/self-hosting/docker-production/"
     description="Review initial setup steps, prerequisites, and image options."
   />

@@ -5,16 +5,15 @@ appliesTo: Alpha
 ---
 
 import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
 
 先确认操作影响一个组织还是整个实例。团队项目权限按组织分配，运维权限按实例分配。两者可以独立设置，详见[组织与项目](/zh/docs/product/organizations-and-projects/)。
+
+<PlaygroundLink path="settings/org/members">成员与权限</PlaygroundLink>
 
 ## Organization 角色
 
 在**设置 → 成员与权限**选择满足工作需要的角色。只查看仪表盘和排查数据，选 Viewer。需要处理错误、维护版本或配置告警规则，选 Member。需要管理通知渠道或创建项目，选 Admin。只有承担组织所有权的人才需要 Owner。授权前请留意该角色适用于本组织的所有项目。
-
-<a class="docs-console-shot" href="/screenshots/docs-organization-roles-zh.webp" target="_blank" rel="noopener" title="在新标签页查看大图">
-  <img src="/screenshots/docs-organization-roles-zh.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="成员列表中的组织角色选择器和权限说明" />
-</a>
 
 | 角色 | 职责概述 |
 | --- | --- |

@@ -5,8 +5,11 @@ appliesTo: Alpha
 ---
 
 import { Aside, Steps, TabItem, Tabs } from "@astrojs/starlight/components";
+import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
 
 Open **Integrations** in a project to check connection status. Each card links to the settings that control it.
+
+<PlaygroundLink path="projects/:project/integrations">Integrations</PlaygroundLink>
 
 | Card | What to do |
 | --- | --- |
@@ -14,10 +17,6 @@ Open **Integrations** in a project to check connection status. Each card links t
 | **Frontend SDK and Source Maps** | Check when the project last received an event and copy the initialization code for your framework. Ask an organization Owner or Admin for the DSN if needed. Open Source Maps and releases to verify uploaded artifacts. |
 | **Notifications and alerts** | Configure Feishu or Webhook in organization notification channels, then select the channel in a project [alert rule](/docs/product/alerts/). |
 | **Authentication (SSO)** | Only the Instance Owner can see this card. Open the sign-in settings to manage authentication for the entire instance. |
-
-<a class="docs-console-shot" href="/screenshots/docs-integrations-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
-  <img src="/screenshots/docs-integrations-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Integrations page with MCP connection status, example configuration and browser SDK setup" />
-</a>
 
 OpenRUM serves a remote [Model Context Protocol](https://modelcontextprotocol.io/) endpoint at
 `https://<your-openrum-host>/mcp`. An AI tool that speaks MCP over Streamable HTTP, such as
