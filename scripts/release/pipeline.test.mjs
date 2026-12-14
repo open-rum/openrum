@@ -80,7 +80,11 @@ test("a verified pair must be unexpired, versioned and from one successful attem
 
 test("a version-only PR cannot include unrelated config, SDK changes or mode changes", () => {
   const head = "2".repeat(40);
+  const badge =
+    "https://ghcr-badge.egpl.dev/open-rum/openrum/size?tag=0.3.6&amp;label=Docker <!-- versions.json:openrum -->";
   const files = {
+    "README.md": badge,
+    "README.zh-CN.md": badge,
     "versions.json": '  "openrum": "0.3.6",\n  "browser": "0.2.3"',
     "deploy/compose/.env.production.example": "OPENRUM_IMAGE=ghcr.io/open-rum/openrum:0.3.6",
     "deploy/helm/openrum/Chart.yaml":
@@ -100,6 +104,7 @@ test("a version-only PR cannot include unrelated config, SDK changes or mode cha
     });
   }
   assert.equal(check(), true);
+  assert.equal(check({ "README.md": badge.replace("0.3.6", "0.4.0") + " extra" }), false);
   assert.equal(check({ Dockerfile: "FROM alpine" }), false);
   assert.equal(
     check({

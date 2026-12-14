@@ -28,6 +28,13 @@
   <img src="https://img.shields.io/badge/status-Alpha-ffb020" alt="Alpha" />
 </p>
 
+<p align="center">
+  <a href="https://openrum.dev/playground/"><img src="https://img.shields.io/badge/Live_Demo-Try_now-16a34a" alt="Live demo" /></a>
+  <a href="https://openrum.dev/docs/product/mcp/"><img src="https://img.shields.io/badge/MCP-AI_Ready-8b5cf6" alt="MCP · AI Ready" /></a>
+  <a href="https://bundlejs.com/?q=@openrum/browser"><img src="https://img.shields.io/bundlejs/size/@openrum/browser?logo=npm&amp;label=SDK%20gzip&amp;color=CB3837" alt="@openrum/browser gzipped bundle size" /></a>
+  <a href="https://github.com/open-rum/openrum/pkgs/container/openrum"><img src="https://ghcr-badge.egpl.dev/open-rum/openrum/size?tag=0.4.0&amp;label=Docker%20amd64&amp;color=%232496ED" alt="Compressed Linux amd64 image size" /></a> <!-- versions.json:openrum -->
+</p>
+
 <p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
 
 **OpenRUM** is an open-source, self-hosted frontend monitoring (RUM) platform — high-throughput, lightweight, and AI-ready with built-in MCP. Track JavaScript errors, Core Web Vitals, API requests, structured logs, and user sessions from one Console, and let AI tools inspect the same production data over MCP.

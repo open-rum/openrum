@@ -1,45 +1,13 @@
 package main
 
 import (
-	"context"
-	"fmt"
-	"log"
 	"os"
-	"time"
 
-	"github.com/rs/zerolog"
-
-	"openrum/internal/config"
-	"openrum/internal/httpx"
-	"openrum/internal/observability"
-	"openrum/internal/service"
-	apiapp "openrum/services/api/app"
+	"openrum/internal/apicmd"
 )
 
-var (
-	version   = "development"
-	startedAt = time.Now().UTC()
-	// Match the all-in-one server: Source Map parts and slow queries reach the
-	// split API through an ingress that streams request bodies.
-	serverOptions = service.LargeRequestServerOptions()
-)
+var version = "development"
 
 func main() {
-	if len(os.Args) > 1 && os.Args[1] == "reset-password" {
-		if err := apiapp.RunResetPasswordCommand(context.Background(), os.Args[2:]); err != nil {
-			fmt.Fprintf(os.Stderr, "openrum api reset-password: %v\n", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if err := service.MainWithOptions(config.ServiceAPI, registerRoutes, serverOptions); err != nil {
-		log.Fatal(err)
-	}
-}
-
-func registerRoutes(ctx context.Context, router *httpx.Router, configuration config.Config, logger zerolog.Logger, metrics *observability.MetricsRegistry) (func() error, error) {
-	return apiapp.RegisterRoutes(ctx, router, configuration, logger, metrics, apiapp.Options{
-		Version:   version,
-		StartedAt: startedAt,
-	})
+	apicmd.Main(version, os.Args[1:])
 }

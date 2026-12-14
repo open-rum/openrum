@@ -28,6 +28,13 @@
   <img src="https://img.shields.io/badge/status-Alpha-ffb020" alt="Alpha" />
 </p>
 
+<p align="center">
+  <a href="https://openrum.dev/playground/?lang=zh"><img src="https://img.shields.io/badge/Live_Demo-Try_now-16a34a" alt="在线体验" /></a>
+  <a href="https://openrum.dev/zh/docs/product/mcp/"><img src="https://img.shields.io/badge/MCP-AI_Ready-8b5cf6" alt="MCP · AI Ready" /></a>
+  <a href="https://bundlejs.com/?q=@openrum/browser"><img src="https://img.shields.io/bundlejs/size/@openrum/browser?logo=npm&amp;label=SDK%20gzip&amp;color=CB3837" alt="@openrum/browser 打包后 gzip 体积" /></a>
+  <a href="https://github.com/open-rum/openrum/pkgs/container/openrum"><img src="https://ghcr-badge.egpl.dev/open-rum/openrum/size?tag=0.4.0&amp;label=Docker%20amd64&amp;color=%232496ED" alt="Linux amd64 镜像压缩体积" /></a> <!-- versions.json:openrum -->
+</p>
+
 <p align="center"><a href="README.md">English</a> · <strong>简体中文</strong></p>
 
 **OpenRUM** 是一款开源、可自托管的前端监控（RUM）平台——高吞吐、轻量，内置 MCP、面向 AI 工作流。在统一控制台中跟踪 JavaScript 错误、Core Web Vitals、API 请求、结构化日志与用户会话，并让 AI 工具通过 MCP 直接读取同一份线上数据。

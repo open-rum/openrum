@@ -32,12 +32,8 @@ ARG VERSION=dev
 ARG COMMIT=unknown
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     export CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" && \
-    go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/api ./services/api/cmd/api && \
-    go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/openrum-server ./cmd/openrum-server && \
-    go build -trimpath -ldflags="-s -w" -o /out/ingest ./services/ingest/cmd/ingest && \
-    go build -trimpath -ldflags="-s -w" -o /out/consumer ./services/consumer/cmd/consumer && \
-    go build -trimpath -ldflags="-s -w" -o /out/worker ./services/worker/cmd/worker && \
-    go build -trimpath -ldflags="-s -w" -o /out/migrate ./services/api/cmd/migrate
+    go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/openrum ./cmd/openrum-server
+RUN for name in openrum-server api ingest consumer worker migrate; do ln -s openrum "/out/$name" || exit 1; done
 
 FROM alpine:3.24
 LABEL org.opencontainers.image.title="OpenRUM" \
@@ -45,7 +41,7 @@ LABEL org.opencontainers.image.title="OpenRUM" \
 RUN apk upgrade --no-cache && apk add --no-cache ca-certificates nginx tzdata && \
     mkdir -p /app/public /app/sdk /tmp/nginx && \
     chown -R 65532:65532 /app /tmp/nginx
-COPY --from=go-build --chown=65532:65532 /out/* /app/
+COPY --from=go-build --chown=65532:65532 /out/ /app/
 COPY --from=console-build --chown=65532:65532 /src/apps/web/dist/client/ /app/public/
 COPY --from=console-build --chown=65532:65532 /src/packages/browser-sdk/dist/index.iife.js /app/sdk/index.iife.js
 COPY --chown=65532:65532 LICENSE NOTICE /app/
