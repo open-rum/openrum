@@ -1,404 +1,983 @@
-import { tr } from "@/i18n/analytics";
-import { formatLocale } from "@/i18n";
-import { useQuery } from "@tanstack/react-query";
+import { ReportQueryError } from "./reports/ReportQueryError";
+import { useLibrary, type ReportLibrary } from "./reports/useLibrary";
+import { EventPicker } from "./reports/EventPicker";
+import { EventInfoEditor, EventType } from "@/features/events/EventInfoEditor";
+import { useEffect, useMemo, useState } from "react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu";
+import { analysisSession } from "./reports/analysisSession";
+import { ReportSamples } from "./reports/ReportSamples";
 import { useParams } from "@tanstack/react-router";
-import { ChartNoAxesCombinedIcon, TriangleAlertIcon } from "lucide-react";
 import {
-  ConsoleFilterBar,
-  ConsolePage,
-  ConsolePageHeader,
-  ConsolePageTabs,
-} from "@/components/layout/ConsolePage";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { AsyncError } from "@/components/ui/AsyncState";
-import { EmptyState } from "@/components/ui/EmptyState";
-import { Skeleton } from "@/components/ui/skeleton";
+  ArrowDown,
+  ArrowUp,
+  Columns3,
+  Copy,
+  Download,
+  Ellipsis,
+  Plus,
+  Save,
+  Star,
+  Trash2,
+  X,
+} from "lucide-react";
+import { toast } from "sonner";
+import { ConsolePage, ConsolePageHeader } from "@/components/layout/ConsolePage";
+import { NativeSelect } from "@/components/ui/native-select";
+import { Input } from "@/components/ui/input";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { getBehaviorAnalytics } from "@/lib/api/analytics";
-import type { Project } from "@/lib/api/projects";
-import { BehaviorControls } from "./BehaviorControls";
-import { BehaviorMetric } from "./BehaviorMetric";
-import { PlotChart } from "@/components/charts/PlotChart";
-import { TIME_SERIES_MAX_POINTS } from "@/lib/charts/timeSeries";
-import { useRouteProject } from "@/lib/projects/useRouteProject";
-import { behaviorTrendPlot } from "./plotData";
-import { AnalysisTabs } from "./AnalysisTabs";
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { ReportChart } from "./reports/ReportChart";
+import { directoryLink, forEvent } from "./reports/links";
+import { isMetric, additive, type Report, type Row } from "./reports/eventReport";
+import { label, display, format, zh, demo } from "./reports/reportLabels";
+import { ReportFields } from "./reports/ReportFields";
 import {
-  dimensionLabel,
-  displayDimension,
-  formatCompact,
-  formatPercent,
-  formatRelative,
-} from "./format";
-import { eventLabel } from "./labels";
-import { useBehaviorFilters } from "./useBehaviorFilters";
+  reportChoice,
+  choices,
+  exceedsReportWindow,
+  sampleRequest,
+  useOptions,
+  useReport,
+  type Choice,
+} from "./reports/data";
 
+import { useQuery } from "@tanstack/react-query";
+import { sessionQueryOptions } from "@/lib/auth/session";
+import { useAnalysisContext } from "@/features/filters/AnalysisContextBar";
+import { useMinuteClock } from "@/lib/filters/useMinuteClock";
+import { LayoutDashboard } from "lucide-react";
+import { appBase } from "@/lib/appBase";
+function csvCell(text: string) {
+  const safe = /^\s*[=+@-]/.test(text) ? "'" + text : text;
+  return '"' + safe.replaceAll('"', '""') + '"';
+}
 export function AnalysisPage() {
-  const { projectId } = useParams({ strict: false }) as { projectId?: string };
-  const { project, isLoading, error, retry } = useRouteProject(projectId);
-  if (isLoading) return <AnalysisSkeleton />;
-  if (error)
+  const { projectId } = useParams({ strict: false });
+  const session = useQuery(sessionQueryOptions());
+  const library = useLibrary(projectId ?? "", session.data?.userId);
+  const [switchKey, setSwitchKey] = useState(0);
+  const end = useMinuteClock(5) * 60000;
+  const params = new URLSearchParams(location.search);
+  const kind = params.get("eventKind"),
+    event = params.get("eventName");
+  const saved = library.items.find((s) => s.id === params.get("report"))?.report;
+  const legacy =
+    saved &&
+    saved.kind !== "custom" &&
+    params.get("new") !== "1" &&
+    (!kind || kind === saved.kind) &&
+    (!event || event === saved.event)
+      ? saved
+      : undefined;
+  const catalog = useQuery({
+    queryKey: ["report-catalog", projectId, kind, event, end],
+    queryFn: ({ signal }) => choices(projectId!, end, signal, kind, event),
+    enabled: !!projectId && !legacy,
+    staleTime: 300000,
+    retry: false,
+    placeholderData: (prev, query) =>
+      query?.queryKey[1] === projectId &&
+      query?.queryKey[2] === kind &&
+      query?.queryKey[3] === event
+        ? prev
+        : undefined,
+  });
+  if (!projectId) return null;
+  const options = legacy ? [reportChoice(legacy.kind, legacy.event)] : catalog.data;
+  if (!session.data || !options?.length || !library.ready)
     return (
       <ConsolePage width="fluid">
-        <AsyncError
-          error={error}
-          title={tr("无法加载项目")}
-          remediation={tr("请确认项目链接和访问权限，或稍后重试。")}
-          onRetry={() => void retry()}
+        <ConsolePageHeader
+          title={zh ? "事件分析" : "Event analysis"}
+          breadcrumbs={[
+            { label: zh ? "事件" : "Events", href: directoryLink(projectId) },
+            { label: zh ? "分析" : "Analysis" },
+          ]}
         />
+        {catalog.error ? (
+          <ReportQueryError
+            error={catalog.error}
+            scope="catalog"
+            retry={() => void catalog.refetch()}
+          />
+        ) : session.error || library.error ? (
+          <button
+            className="btn"
+            onClick={() => {
+              void session.refetch();
+              void catalog.refetch();
+              if (library.error) void library.retry();
+            }}
+          >
+            {zh ? "加载失败，重试" : "Retry"}
+          </button>
+        ) : catalog.isPending || session.isPending || !library.ready ? (
+          <div className="skeleton h-56" />
+        ) : kind && kind !== "custom" ? (
+          <div className="card card-border items-center gap-3 py-16">
+            {zh ? "仅自定义事件支持新建分析" : "New analyses require a custom event"}
+            <a className="btn btn-sm" href={directoryLink(projectId)}>
+              {zh ? "返回事件列表" : "Back to events"}
+            </a>
+          </div>
+        ) : (
+          <div className="card card-border items-center py-16">
+            {zh ? "近 30 天没有自定义事件" : "No custom events in the last 30 days"}
+          </div>
+        )}
       </ConsolePage>
     );
-  if (!project) {
-    return (
-      <EmptyState
-        icon={ChartNoAxesCombinedIcon}
-        title={tr("尚未接入项目")}
-        description={tr("创建项目并接入 SDK 后，即可分析真实用户行为。")}
-      />
-    );
-  }
-  return <ProjectAnalysis project={project} />;
+
+  return (
+    <Analysis
+      key={library.key + ":" + switchKey}
+      library={library}
+      switched={() => setSwitchKey((v) => v + 1)}
+      projectId={projectId}
+      options={options}
+      end={end}
+    />
+  );
 }
 
-function ProjectAnalysis({ project }: { project: Project }) {
-  const { filters, update } = useBehaviorFilters(project.id);
-  const query = useQuery({
-    queryKey: ["behavior-analysis", filters, TIME_SERIES_MAX_POINTS],
-    queryFn: ({ signal }) =>
-      getBehaviorAnalytics({ ...filters, maxPoints: TIME_SERIES_MAX_POINTS }, signal),
-  });
-  const data = query.data;
+function Analysis({
+  projectId,
+  switched,
+  library,
+  options,
+  end,
+}: {
+  projectId: string;
+  switched: () => void;
+  library: ReportLibrary;
+  options: Choice[];
+  end: number;
+}) {
+  const context = useAnalysisContext();
+  const reportEnd = context ? +context.to : end;
+  const { items: saved, metadata } = library;
+  const params = new URLSearchParams(location.search);
+  const initial = saved.find((s) => s.id === params.get("report"));
+  const requested = params.get("eventName") ?? initial?.report.event;
+  const kind = params.get("eventKind") ?? initial?.report.kind;
+  const choice =
+    options.find((o) => o.name === requested && (!kind || o.kind === kind)) ?? options[0];
+
+  const info = metadata.get(choice.kind, choice.name);
+  const related = forEvent(saved, choice.kind, choice.name);
+  const session = useMemo(
+    () => analysisSession(library.key, choice.kind, choice.name),
+    [library.key, choice.kind, choice.name],
+  );
+  const [start] = useState(() => session.start(params, related));
+  const [current, setCurrent] = useState(start.base?.id ?? "");
+  const selected = related.find((s) => s.id === current);
+  const [report, setReport] = useState<Report>(start.report);
+  const [base, setBase] = useState(start.base);
+  const [draftChanged, setDraftChanged] = useState(start.dirty);
+  const [sample, setSample] = useState<ReturnType<typeof sampleRequest>>();
+  const [shared, setShared] = useState(false);
+  const [editor, setEditor] = useState(false);
+  const [setup, setSetup] = useState(start.setup);
+  const dirty = setup ? draftChanged : !base || base.report !== report;
+  useEffect(() => {
+    session.remember(current);
+  }, [session, current]);
+  useEffect(() => {
+    if (!dirty || !session.store(base, report, setup)) return;
+    // Consume one-shot instructions so reload restores this tab's edits.
+    const url = new URL(window.location.href);
+    if (
+      url.searchParams.has("new") ||
+      url.searchParams.has("detailGroup") ||
+      [...url.searchParams.keys()].some((k) => k.startsWith("detailAttr."))
+    ) {
+      for (const k of [...url.searchParams.keys()])
+        if (k === "new" || k === "detailGroup" || k.startsWith("detailAttr."))
+          url.searchParams.delete(k);
+      window.history.replaceState(window.history.state, "", url);
+    }
+  }, [session, base, dirty, report, setup]);
+  const [dialog, setDialog] = useState<"save" | "copy" | "delete" | null>(null);
+  const [name, setName] = useState("");
+  const [limit, setLimit] = useState(20);
+  const { fields, event, filters, rank, metric, sort, asc } = report;
+  const days = context ? (reportEnd - Number(context.from)) / 86400000 : report.days;
+  const scoped = { ...report, days, environment: context?.environment };
+
+  const config = useOptions(projectId, reportEnd, scoped);
+  const values = config.data?.values ?? new Map<string, Set<string>>();
+  const numbers = config.data?.numbers ?? [];
+  const attributes = [...new Set(["country", "browser", "device", ...values.keys(), rank])].filter(
+    Boolean,
+  );
+  const tooLong = exceedsReportWindow(scoped);
+  const result = useReport(projectId, reportEnd, scoped, !setup);
+  const { total, rows, to } = (result.error || tooLong ? undefined : result.data) ?? {
+    total: {} as Row,
+    rows: [],
+    to: new Date(end),
+  };
+  const title = (id: string) => fields.find((f) => f.id === id)?.alias?.trim() || label(id);
+  const sorted = [...rows].sort((a, b) =>
+    a[sort] == null || b[sort] == null
+      ? Number(a[sort] == null) - Number(b[sort] == null)
+      : (asc ? 1 : -1) *
+        (typeof a[sort] === "number"
+          ? Number(a[sort]) - Number(b[sort])
+          : String(a[sort]).localeCompare(String(b[sort]))),
+  );
+  const metrics = fields.filter((f) => isMetric(f.id) && f.id !== "share");
+  const chartMetrics = metrics.length ? metrics : [{ id: "count" }];
+  const change = (patch: Partial<Report>) => {
+    const next = { ...report, ...patch };
+    if (Object.values(next.filters).filter(Boolean).length > 12) {
+      toast.error(zh ? "最多 12 个筛选条件" : "Up to 12 filters");
+      return;
+    }
+    if (patch.fields) {
+      const groups = patch.fields.filter((f) => !isMetric(f.id));
+      if (!groups.length) {
+        setEditor(true);
+        return;
+      }
+      if (setup || !groups.some((f) => f.id === next.rank)) next.rank = groups[0].id;
+    }
+    const available = next.fields.filter((f) => isMetric(f.id));
+    if (
+      !available.some((f) => f.id === next.metric) ||
+      (next.metric === "share" && available.length > 1)
+    )
+      next.metric = available.find((f) => f.id !== "share")?.id ?? "count";
+    if (!next.fields.some((f) => f.id === next.sort)) next.sort = next.metric;
+    if (next.chart === "donut" && !additive(next.metric)) next.chart = "area";
+    if (next.chart === "stacked-bar" && !additive(next.metric)) next.chart = "line";
+    setDraftChanged(true);
+    setReport(next);
+    setLimit(20);
+  };
+  const shorten = (timePreset: "24h" | "1h") =>
+    context ? context.update({ timePreset }) : change({ days: timePreset === "24h" ? 1 : 1 / 24 });
+  const filter = (key: string, value: string) => change({ filters: { ...filters, [key]: value } });
+  function activate(id: string) {
+    setCurrent(id);
+    const url = new URL(window.location.href);
+    for (const key of [...url.searchParams.keys()])
+      if (key.startsWith("detailAttr.") || key === "new" || key === "detailGroup")
+        url.searchParams.delete(key);
+    url.searchParams.set("eventKind", choice.kind);
+    url.searchParams.set("eventName", choice.name);
+    if (id) url.searchParams.set("report", id);
+    else {
+      url.searchParams.delete("report");
+      url.searchParams.set("new", "1");
+    }
+    window.history.replaceState(window.history.state, "", url);
+  }
+  const openReport = (id: string) => {
+    activate(id);
+    const next = related.find((s) => s.id === id);
+    setSetup(!next);
+    setBase(next);
+    setDraftChanged(false);
+    setReport(next?.report ?? choice.create());
+    setLimit(20);
+  };
+  async function confirm() {
+    if (dialog === "delete") {
+      if (
+        !base ||
+        !(await library.write({ action: "delete", id: base.id, revision: base.revision }))
+      )
+        return;
+      session.clear(base.id);
+      if (choice.kind !== "custom") window.location.assign(directoryLink(projectId, "reports"));
+      else openReport("");
+    } else {
+      const next = { ...report, name: name.trim() };
+      const result = await library.write(
+        dialog === "save" && base
+          ? { action: "update", id: base.id, revision: base.revision, report: next }
+          : { action: "create", shared: !demo && shared, report: next },
+      );
+      const item = result?.items.find((s) => s.id === result.savedId);
+      if (!item) return;
+      if (dialog === "save") session.clear(current);
+      activate(item.id);
+      setBase(item);
+      setReport(item.report);
+      toast.success(
+        demo
+          ? zh
+            ? "已保存到当前浏览器"
+            : "Saved in this browser"
+          : item.shared
+            ? zh
+              ? "已保存到项目报表"
+              : "Project report saved"
+            : zh
+              ? "已保存到个人报表"
+              : "Personal report saved",
+      );
+    }
+    setDialog(null);
+  }
+  function download() {
+    const content = [
+      fields.map((f) => title(f.id)),
+      ...sorted.map((r) =>
+        fields.map(({ id }) =>
+          typeof r[id] === "string"
+            ? display(String(r[id]))
+            : r[id] == null
+              ? ""
+              : String(Number(Number(r[id]).toFixed(6))),
+        ),
+      ),
+    ]
+      .map((r) => r.map(csvCell).join(","))
+      .join("\r\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob(["\ufeff", content], { type: "text/csv;charset=utf-8" }));
+    a.download = event + "-" + to.toISOString().slice(0, 10) + ".csv";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  function switchEvent(next: Pick<Choice, "kind" | "name">) {
+    if (library.busy) return;
+    if (
+      dirty &&
+      !session.store(base, report, setup) &&
+      !window.confirm(
+        zh ? "切换事件将丢弃未保存的更改，继续吗？" : "Discard unsaved changes and switch events?",
+      )
+    )
+      return;
+    const url = new URL(window.location.href);
+    for (const key of [...url.searchParams.keys()])
+      if (
+        key.startsWith("detailAttr.") ||
+        key === "detailGroup" ||
+        key === "new" ||
+        key === "report"
+      )
+        url.searchParams.delete(key);
+    url.searchParams.set("eventName", next.name);
+    url.searchParams.set("eventKind", next.kind);
+    window.history.replaceState(window.history.state, "", url);
+    switched();
+  }
+  const nameText = report.name || info.displayName + (zh ? "分析" : " analysis");
+  const selectClass = "select-sm w-auto max-w-full";
   return (
-    <ConsolePage width="fluid">
+    <ConsolePage width="fluid" className={setup ? "report-setup-page" : undefined}>
       <ConsolePageHeader
-        title={tr("用户行为分析")}
-        description={tr("查看访问、用户与会话趋势，并按维度对比差异。")}
-      />
-      <ConsolePageTabs>
-        <AnalysisTabs projectId={project.id} active="events" />
-      </ConsolePageTabs>
-      <ConsoleFilterBar
-        primary={<BehaviorControls filters={filters} data={data} onChange={update} />}
-      />
-      {query.isLoading ? <AnalysisSkeleton compact /> : null}
-      {query.error ? (
-        <AsyncError
-          error={query.error}
-          title={tr("行为分析加载失败")}
-          remediation={tr("筛选已保留；请缩短时间范围、改用内置维度或增加事件筛选。")}
-          onRetry={() => void query.refetch()}
-        />
-      ) : null}
-      {data && data.totals.events > 0 ? (
-        <>
-          {data.freshness.stale ? (
-            <Alert variant="warning" role="status">
-              <TriangleAlertIcon aria-hidden="true" />
-              <AlertDescription>
-                {freshnessLabel(data.freshness)}
-                {tr("，可能不是最新。")}
-              </AlertDescription>
-            </Alert>
-          ) : null}
-          <div className="behavior-freshness">
-            {freshnessLabel(data.freshness)}
-            <span>{tr("统计为近似去重，采样估算已单独标记")}</span>
-          </div>
-          <section className="behavior-kpis" aria-label={tr("行为核心指标")}>
-            <BehaviorMetric
-              label={tr("事件")}
-              value={formatCompact(data.totals.events)}
-              note={tr("{0} 个采集样本", data.sampleCount.toLocaleString(formatLocale))}
-            />
-            {Math.abs(data.totals.estimated - data.totals.events) > 0.5 ? (
-              <BehaviorMetric
-                label={tr("估算事件")}
-                value={formatCompact(data.totals.estimated)}
-                note={tr("按事件采样率还原")}
-              />
-            ) : null}
-            <BehaviorMetric
-              label={tr("用户")}
-              value={formatCompact(data.totals.uniqueUsers)}
-              note={tr("匿名用户近似去重")}
-            />
-            <BehaviorMetric
-              label={tr("会话")}
-              value={formatCompact(data.totals.uniqueSessions)}
-              note={tr("会话 ID 近似去重")}
-            />
-          </section>
-          <section
-            className="behavior-panel behavior-panel--chart"
-            aria-labelledby="behavior-trend-title"
-          >
-            <div className="behavior-panel__header">
-              <div>
-                <h2 id="behavior-trend-title">{tr("事件趋势")}</h2>
-                <p>{tr("事件量与唯一用户随时间的变化。")}</p>
-              </div>
-              <span>{intervalLabel(data.interval)}</span>
-            </div>
-            <PlotChart data={behaviorTrendPlot(data)} view="area" title={tr("事件趋势")} />
-          </section>
-          <div className="behavior-grid">
-            <BreakdownTable data={data} />
-            <EventTable
-              data={data}
-              onSelect={(kind, name) => update({ eventKind: kind, eventName: name })}
-            />
-          </div>
-          {data.measurements.length > 0 ? (
-            <MeasurementTable
-              data={data}
-              selected={filters.measurement}
-              onSelect={(name) => update({ measurement: name })}
-            />
-          ) : null}
-        </>
-      ) : null}
-      {data && data.totals.events === 0 ? (
-        <div className="behavior-panel">
-          <EmptyState
-            icon={ChartNoAxesCombinedIcon}
-            title={tr("当前范围没有行为数据")}
-            description={tr("确认已启用页面与点击采集，或清除事件筛选后重试。")}
+        documentTitle={info.displayName}
+        title={
+          <EventPicker
+            project={projectId}
+            end={end}
+            current={choice}
+            library={library}
+            onChange={switchEvent}
           />
+        }
+        titleAside={
+          <div className="flex items-center gap-2">
+            <EventType name={event} kind={report.kind} />
+            <EventInfoEditor name={event} kind={report.kind} metadata={metadata} />
+          </div>
+        }
+        description={info.description || undefined}
+        breadcrumbs={[
+          { label: zh ? "事件" : "Events", href: directoryLink(projectId) },
+          { label: info.displayName === event ? (zh ? "事件分析" : "Event analysis") : event },
+        ]}
+      />
+      {(!setup || related.length > 0) && (
+        <div className="flex items-center flex-wrap gap-2">
+          {related.length ? (
+            <NativeSelect
+              aria-label={zh ? "当前事件的报表" : "Reports for event"}
+              className="w-auto max-w-full font-semibold"
+              value={selected?.id ?? ""}
+              onChange={(e) => {
+                if (
+                  dirty &&
+                  !window.confirm(
+                    zh
+                      ? "切换报表会丢弃未保存的更改，继续吗？"
+                      : "Discard unsaved changes and switch reports?",
+                  )
+                )
+                  return;
+                if (dirty) session.clear(current);
+                openReport(e.target.value);
+              }}
+            >
+              {choice.kind === "custom" && (
+                <option value="">{zh ? "新建分析" : "New analysis"}</option>
+              )}
+              {related.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.favorite ? "★ " : ""}
+                  {s.report.name}
+                  {s.shared ? (zh ? " · 项目" : " · Project") : ""}
+                </option>
+              ))}
+            </NativeSelect>
+          ) : (
+            <span className="font-medium text-sm">{zh ? "新建分析" : "New analysis"}</span>
+          )}
+          {dirty && (
+            <button
+              type="button"
+              className="btn btn-xs btn-ghost text-base-content/70"
+              title={zh ? "放弃未保存的更改" : "Discard changes"}
+              onClick={() => {
+                if (!window.confirm(zh ? "放弃当前未保存的更改？" : "Discard unsaved changes?"))
+                  return;
+                session.clear(current);
+                openReport(current);
+              }}
+            >
+              {zh ? "未保存" : "Unsaved"} <X size={12} />
+            </button>
+          )}
+          {selected && (
+            <>
+              <button
+                className="btn btn-sm btn-ghost btn-circle"
+                title={zh ? "收藏" : "Favorite"}
+                aria-pressed={selected.favorite}
+                disabled={library.busy}
+                onClick={() =>
+                  void library.write({
+                    action: "preferences",
+                    id: current,
+                    favorite: !selected.favorite,
+                  })
+                }
+              >
+                <Star size={16} fill={selected.favorite ? "currentColor" : "none"} />
+              </button>
+            </>
+          )}
+          {!setup && (
+            <div className="ml-auto flex gap-2 flex-wrap">
+              <button className="btn btn-sm" onClick={() => setEditor(true)}>
+                <Columns3 size={15} />
+                {zh ? "编辑字段" : "Edit fields"}
+              </button>
+              {(!selected || selected.editable !== false) && (
+                <button
+                  className="btn btn-primary btn-sm"
+                  onClick={() => {
+                    setName(nameText.slice(0, 48));
+                    setShared(!!selected?.shared);
+                    setDialog("save");
+                  }}
+                >
+                  <Save size={15} />
+                  {zh ? "保存报表" : "Save report"}
+                </button>
+              )}
+              {selected && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      className="btn btn-sm btn-ghost btn-square"
+                      aria-label={zh ? "更多操作" : "More actions"}
+                      disabled={library.busy}
+                    >
+                      <Ellipsis size={17} />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-max min-w-44 whitespace-nowrap">
+                    {choice.kind === "custom" && (
+                      <DropdownMenuItem
+                        onSelect={() => {
+                          setName((nameText + (zh ? " 副本" : " copy")).slice(0, 48));
+                          setShared(false);
+                          setDialog("copy");
+                        }}
+                      >
+                        <Copy size={15} />
+                        {zh ? "复制" : "Copy"}
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuItem
+                      onSelect={async () => {
+                        const pinned = !selected.pinned;
+                        if (pinned && saved.filter((s) => s.pinned).length >= 6) {
+                          toast.error(zh ? "最多固定 6 张报表" : "Pin up to 6 reports");
+                          return;
+                        }
+                        if (await library.write({ action: "preferences", id: current, pinned }))
+                          toast.success(
+                            pinned
+                              ? zh
+                                ? "已将保存的报表添加到默认仪表盘"
+                                : "Saved report added to default dashboard"
+                              : zh
+                                ? "已移除"
+                                : "Removed",
+                          );
+                      }}
+                    >
+                      <LayoutDashboard size={15} />
+                      {selected?.pinned
+                        ? zh
+                          ? "从仪表盘移除"
+                          : "Unpin"
+                        : zh
+                          ? "添加到仪表盘"
+                          : "Add to dashboard"}
+                    </DropdownMenuItem>
+                    {selected.pinned && (
+                      <DropdownMenuItem asChild>
+                        <a href={appBase + "projects/" + projectId + "/overview/default"}>
+                          <LayoutDashboard size={15} />
+                          {zh ? "查看仪表盘" : "View dashboard"}
+                        </a>
+                      </DropdownMenuItem>
+                    )}
+                    {selected.editable !== false && (
+                      <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          variant="destructive"
+                          onSelect={() => setDialog("delete")}
+                        >
+                          <Trash2 size={15} />
+                          {zh ? "删除报表" : "Delete report"}
+                        </DropdownMenuItem>
+                      </>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+            </div>
+          )}
         </div>
-      ) : null}
+      )}
+      {setup ? (
+        <>
+          {Object.values(filters).some(Boolean) && (
+            <div className="flex flex-wrap gap-2 items-center">
+              {Object.entries(filters).map(([k, v]) => (
+                <button
+                  key={k}
+                  className="btn btn-sm"
+                  onClick={() =>
+                    change({
+                      filters: Object.fromEntries(
+                        Object.entries(filters).filter(([id]) => id !== k),
+                      ),
+                    })
+                  }
+                >
+                  {label(k)} = {v}
+                  <X size={14} />
+                </button>
+              ))}
+            </div>
+          )}
+          {config.isPending ? (
+            <div className="skeleton h-64" />
+          ) : config.error ? (
+            <ReportQueryError
+              error={config.error}
+              scope="fields"
+              retry={() => void config.refetch()}
+              days={days}
+              shorten={shorten}
+            />
+          ) : (
+            <ReportFields
+              inline
+              onDraft={(draft) => {
+                setDraftChanged(true);
+                setReport({ ...report, fields: draft });
+              }}
+              fields={fields}
+              attributes={attributes}
+              numbers={numbers}
+              close={() => setSetup(false)}
+              apply={(fields) => {
+                change({ fields });
+                setSetup(false);
+              }}
+            />
+          )}
+        </>
+      ) : (
+        <>
+          <section className="card card-border bg-base-100 min-w-0 overflow-hidden">
+            <div className="flex flex-wrap gap-2 items-center border-b border-base-200 p-4">
+              {Object.entries(filters).map(([key, value]) => (
+                <div className="flex gap-1 items-center max-w-full" key={key}>
+                  <NativeSelect
+                    aria-label={title(key)}
+                    className={selectClass}
+                    value={value}
+                    onChange={(e) => filter(key, e.target.value)}
+                  >
+                    <option value="">
+                      {title(key)} · {zh ? "全部" : "All"}
+                    </option>
+                    {[...new Set([...(values.get(key) ?? []), value])]
+                      .filter(Boolean)
+                      .sort()
+                      .map((v) => (
+                        <option key={v} value={v}>
+                          {title(key)} · {display(v)}
+                        </option>
+                      ))}
+                  </NativeSelect>
+                  <button
+                    className="btn btn-xs btn-circle btn-ghost"
+                    title={(zh ? "移除 " : "Remove ") + title(key)}
+                    onClick={() =>
+                      change({
+                        filters: Object.fromEntries(
+                          Object.entries(filters).filter(([k]) => k !== key),
+                        ),
+                      })
+                    }
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              ))}
+              <NativeSelect
+                aria-label={zh ? "添加筛选" : "Add filter"}
+                value=""
+                className={selectClass + " select-ghost"}
+                onChange={(e) => filter(e.target.value, "")}
+              >
+                <option value="" disabled>
+                  ＋ {zh ? "添加筛选" : "Add filter"}
+                </option>
+                {attributes.map((k) => (
+                  <option value={k} disabled={Object.hasOwn(filters, k)} key={k}>
+                    {label(k)}
+                  </option>
+                ))}
+              </NativeSelect>
+              {Object.keys(filters).length > 0 && (
+                <button className="btn btn-xs btn-ghost" onClick={() => change({ filters: {} })}>
+                  {zh ? "清空筛选" : "Clear"}
+                </button>
+              )}
+            </div>
+            {config.error && !tooLong && !result.error && (
+              <div className="m-4">
+                <ReportQueryError
+                  error={config.error}
+                  scope="fields"
+                  retry={() => void config.refetch()}
+                  days={days}
+                  shorten={shorten}
+                />
+              </div>
+            )}
+            {tooLong ? (
+              <div role="status" className="alert alert-info m-4">
+                <span>
+                  {zh
+                    ? "此报表最多支持 7 天。要查看更长时间，请只保留一个分组并清空筛选。"
+                    : "This report supports up to 7 days. For longer ranges, keep one group and clear filters."}
+                </span>
+                <button
+                  className="btn btn-sm"
+                  onClick={() =>
+                    context ? context.update({ timePreset: "7d" }) : change({ days: 7 })
+                  }
+                >
+                  {zh ? "切换到最近 7 天" : "Switch to last 7 days"}
+                </button>
+              </div>
+            ) : result.error ? (
+              <div className="m-4">
+                <ReportQueryError
+                  error={result.error}
+                  retry={() => void result.refetch()}
+                  days={days}
+                  shorten={shorten}
+                />
+              </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-2 sm:flex sm:overflow-x-auto">
+                  {chartMetrics.map(({ id }) => (
+                    <button
+                      key={id}
+                      className="flex-1 min-w-0 sm:min-w-40 text-left border-b-2 border-transparent aria-pressed:border-primary aria-pressed:bg-primary/5 hover:bg-base-200/50 py-3 px-3 sm:px-5"
+                      aria-pressed={id === metric}
+                      onClick={() => change({ metric: id, sort: id, asc: false })}
+                    >
+                      <div className="text-sm text-base-content/70 truncate">{title(id)}</div>
+                      <div className="mt-1 font-semibold tracking-tight tabular-nums text-base xl:text-xl truncate">
+                        {format(id, total[id])}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+                <ReportChart
+                  shorten={shorten}
+                  project={projectId}
+                  end={reportEnd}
+                  report={scoped}
+                  data={result.data}
+                  pending={result.isPending}
+                  attributes={attributes}
+                  title={title}
+                  change={change}
+                />
+              </>
+            )}
+          </section>
+          <section className="card card-border bg-base-100 min-w-0">
+            <div className="flex items-center flex-wrap gap-2 p-4">
+              <h2 className="font-semibold mr-2">
+                {zh ? "分组明细" : "Breakdown"}{" "}
+                {!tooLong && !result.error && result.data && (
+                  <span className="text-sm text-base-content/70 font-normal">{rows.length}</span>
+                )}
+              </h2>
+              {fields
+                .filter((f) => !isMetric(f.id))
+                .map(({ id }) => (
+                  <button
+                    key={id}
+                    className="btn btn-xs"
+                    title={zh ? "移除分组" : "Remove group"}
+                    onClick={() => change({ fields: fields.filter((f) => f.id !== id) })}
+                  >
+                    {title(id)}
+                    <X size={12} />
+                  </button>
+                ))}
+              <button className="btn btn-sm btn-ghost" onClick={() => setEditor(true)}>
+                <Plus size={14} />
+                {zh ? "分组" : "Group"}
+              </button>
+              <button
+                className="ml-auto btn btn-ghost btn-sm"
+                disabled={!rows.length}
+                onClick={download}
+              >
+                <Download size={15} />
+                CSV
+              </button>
+            </div>
+            {!tooLong && !result.error && (
+              <>
+                <div className="overflow-x-auto">
+                  <table className="table tabular-nums whitespace-nowrap">
+                    <thead className="bg-base-200/60 text-base-content/70">
+                      <tr>
+                        {fields.map(({ id }) => (
+                          <th
+                            key={id}
+                            className={isMetric(id) ? "text-right" : ""}
+                            aria-sort={sort === id ? (asc ? "ascending" : "descending") : "none"}
+                          >
+                            <button
+                              className="inline-flex items-center gap-1 cursor-pointer hover:text-base-content"
+                              onClick={() =>
+                                change({ sort: id, asc: sort === id ? !asc : !isMetric(id) })
+                              }
+                            >
+                              {title(id)}
+                              {sort === id &&
+                                (asc ? <ArrowUp size={14} /> : <ArrowDown size={14} />)}
+                            </button>
+                          </th>
+                        ))}
+                        <th>{zh ? "样本" : "Samples"}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {sorted.slice(0, limit).map((r, i) => {
+                        const request = sampleRequest(projectId, reportEnd, scoped, r);
+                        return (
+                          <tr key={i} className="hover:bg-base-200/50">
+                            {fields.map(({ id }) => (
+                              <td key={id} className={isMetric(id) ? "text-right" : ""}>
+                                {isMetric(id) ? (
+                                  <span className={sort === id ? "font-semibold" : ""}>
+                                    {format(id, r[id])}
+                                  </span>
+                                ) : (
+                                  <button
+                                    className="cursor-pointer hover:underline underline-offset-4"
+                                    onClick={() =>
+                                      filter(id, filters[id] === r[id] ? "" : String(r[id]))
+                                    }
+                                  >
+                                    {format(id, r[id])}
+                                  </button>
+                                )}
+                              </td>
+                            ))}
+                            <td>
+                              <button
+                                className="link link-hover text-primary disabled:text-base-content/40 disabled:cursor-not-allowed"
+                                disabled={!request}
+                                onClick={() => setSample(request)}
+                              >
+                                {zh ? "查看样本" : "Samples"}
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                {result.data && !rows.length && (
+                  <div className="text-center p-6">
+                    {zh ? "没有符合条件的数据" : "No matching events"}{" "}
+                    <button className="btn btn-sm" onClick={() => change({ filters: {} })}>
+                      {zh ? "清空筛选" : "Clear filters"}
+                    </button>
+                  </div>
+                )}
+                {rows.length > limit && (
+                  <button
+                    className="btn btn-ghost btn-sm mx-auto"
+                    onClick={() => setLimit(limit + 20)}
+                  >
+                    {zh ? "加载更多" : "Load more"}
+                  </button>
+                )}
+                <div className="px-5 py-3 text-xs text-base-content/70">
+                  {demo
+                    ? zh
+                      ? "演示数据"
+                      : "Demo data"
+                    : zh
+                      ? "采集样本 · 按事件 ID 近似去重，未按采样率估算"
+                      : "Observed events · Approximate distinct IDs, unweighted"}
+                  {result.data?.raw &&
+                    (zh ? " · 仅包含保留期内的原始事件" : " · Retained raw events only")}
+                  {zh
+                    ? " · 人数和会话数按组独立去重"
+                    : " · Users and sessions are distinct within each group"}
+                </div>
+              </>
+            )}
+          </section>
+        </>
+      )}
+      {sample && (
+        <ReportSamples
+          filters={sample.filters}
+          title={info.displayName}
+          conditions={Object.entries(sample.predicates).map(
+            ([id, value]) => title(id) + " = " + display(value),
+          )}
+          close={() => setSample(undefined)}
+        />
+      )}
+      {editor && (
+        <ReportFields
+          fields={fields}
+          attributes={attributes}
+          numbers={numbers}
+          rank={rank}
+          close={() => setEditor(false)}
+          apply={(fields, rank) => {
+            change({ fields, rank });
+            setEditor(false);
+          }}
+        />
+      )}
+      <Dialog
+        open={!!dialog}
+        onOpenChange={(open) => {
+          if (!open) setDialog(null);
+        }}
+      >
+        <DialogContent>
+          <DialogTitle>
+            {dialog === "delete"
+              ? zh
+                ? "删除报表"
+                : "Delete report"
+              : dialog === "copy"
+                ? zh
+                  ? "复制报表"
+                  : "Copy report"
+                : zh
+                  ? "保存报表"
+                  : "Save report"}
+          </DialogTitle>
+          <DialogDescription>
+            {dialog === "delete"
+              ? nameText +
+                (selected?.shared
+                  ? zh
+                    ? " · 所有项目成员将无法访问"
+                    : " · Removes it for all members"
+                  : "")
+              : demo
+                ? zh
+                  ? "报表配置保存在当前浏览器中。"
+                  : "Reports are saved in this browser."
+                : shared
+                  ? zh
+                    ? "所有项目成员可查看报表及筛选条件。"
+                    : "All project members can view the report and filters."
+                  : zh
+                    ? "仅自己可见，可跨设备访问。"
+                    : "Only you can view this report across devices."}
+          </DialogDescription>
+          {dialog !== "delete" && library.canShare && (dialog === "copy" || !base) && (
+            <NativeSelect
+              aria-label={zh ? "保存位置" : "Visibility"}
+              value={shared ? "project" : "private"}
+              onChange={(e) => setShared(e.target.value === "project")}
+            >
+              <option value="private">{zh ? "个人报表" : "Personal report"}</option>
+              <option value="project">{zh ? "项目报表" : "Project report"}</option>
+            </NativeSelect>
+          )}
+          {dialog !== "delete" && (
+            <Input
+              aria-label={zh ? "报表名称" : "Report name"}
+              value={name}
+              maxLength={48}
+              onChange={(e) => setName(e.target.value)}
+            />
+          )}
+          <DialogFooter>
+            <button className="btn" onClick={() => setDialog(null)}>
+              {zh ? "取消" : "Cancel"}
+            </button>
+            <button
+              className={dialog === "delete" ? "btn btn-error" : "btn btn-primary"}
+              disabled={library.busy || (dialog !== "delete" && !name.trim())}
+              onClick={confirm}
+            >
+              {dialog === "delete" ? (zh ? "删除" : "Delete") : zh ? "保存" : "Save"}
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </ConsolePage>
   );
-}
-
-function BreakdownTable({ data }: { data: Awaited<ReturnType<typeof getBehaviorAnalytics>> }) {
-  return (
-    <section className="behavior-panel" aria-labelledby="breakdown-title">
-      <div className="behavior-panel__header">
-        <div>
-          <h2 id="breakdown-title">
-            {dimensionLabel(data.dimension)}
-            {tr("分布")}
-          </h2>
-          <p>
-            {tr("按事件量排序的前")} {data.rowLimit}
-            {tr(" 个值。")}
-          </p>
-        </div>
-      </div>
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>{dimensionLabel(data.dimension)}</TableHead>
-            <TableHead>{tr("事件")}</TableHead>
-            <TableHead>{tr("用户")}</TableHead>
-            <TableHead>{tr("占比")}</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {data.breakdown.slice(0, 12).map((item) => (
-            <TableRow key={item.value}>
-              <TableCell>
-                <strong>{displayDimension(item.value, data.dimension)}</strong>
-              </TableCell>
-              <TableCell>{item.metric.events.toLocaleString(formatLocale)}</TableCell>
-              <TableCell>{item.metric.uniqueUsers.toLocaleString(formatLocale)}</TableCell>
-              <TableCell>{formatPercent(item.metric.events, data.totals.events)}</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </section>
-  );
-}
-
-function EventTable({
-  data,
-  onSelect,
-}: {
-  data: Awaited<ReturnType<typeof getBehaviorAnalytics>>;
-  onSelect: (kind: "page_view" | "navigation" | "click" | "custom", name: string) => void;
-}) {
-  return (
-    <section className="behavior-panel" aria-labelledby="top-events-title">
-      <div className="behavior-panel__header">
-        <div>
-          <h2 id="top-events-title">{tr("热门事件")}</h2>
-          <p>{tr("点击事件可继续查看对应趋势。")}</p>
-        </div>
-      </div>
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>{tr("事件")}</TableHead>
-            <TableHead>{tr("类型")}</TableHead>
-            <TableHead>{tr("次数")}</TableHead>
-            <TableHead>{tr("用户")}</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {data.catalog.slice(0, 12).map((event) => (
-            <TableRow
-              key={`${event.kind}:${event.name}`}
-              tabIndex={0}
-              className="cursor-pointer"
-              onClick={() => onSelect(event.kind as Parameters<typeof onSelect>[0], event.name)}
-              onKeyDown={(key) => {
-                if (key.key === "Enter")
-                  onSelect(event.kind as Parameters<typeof onSelect>[0], event.name);
-              }}
-            >
-              <TableCell>
-                <strong>{eventLabel(event.kind, event.name)}</strong>
-              </TableCell>
-              <TableCell>{kindLabel(event.kind)}</TableCell>
-              <TableCell>{event.metric.events.toLocaleString(formatLocale)}</TableCell>
-              <TableCell>{event.metric.uniqueUsers.toLocaleString(formatLocale)}</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </section>
-  );
-}
-
-// Numeric Custom Event measurements. Hidden entirely when a Project sends none, which is
-// most of them: an empty table here would read as a broken panel rather than an unused
-// capability.
-function MeasurementTable({
-  data,
-  selected,
-  onSelect,
-}: {
-  data: Awaited<ReturnType<typeof getBehaviorAnalytics>>;
-  selected?: string;
-  onSelect: (name: string | undefined) => void;
-}) {
-  const breakdown = data.measurementBreakdown ?? [];
-  return (
-    <section className="behavior-panel" aria-labelledby="measurements-title">
-      <div className="behavior-panel__header">
-        <div>
-          <h2 id="measurements-title">{tr("数值指标")}</h2>
-          <p>
-            {tr("自定义事件 measurements 的汇总。点击一行按")}
-            {dimensionLabel(data.dimension)}
-            {tr("拆分。")}
-          </p>
-        </div>
-      </div>
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>{tr("指标")}</TableHead>
-            <TableHead>{tr("样本")}</TableHead>
-            <TableHead>{tr("总和")}</TableHead>
-            <TableHead>{tr("估算总和")}</TableHead>
-            <TableHead>{tr("平均")}</TableHead>
-            <TableHead>{tr("中位数")}</TableHead>
-            <TableHead>P90</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {data.measurements.map((item) => (
-            <TableRow
-              key={item.name}
-              tabIndex={0}
-              className="cursor-pointer"
-              aria-selected={item.name === selected}
-              onClick={() => onSelect(item.name === selected ? undefined : item.name)}
-              onKeyDown={(key) => {
-                if (key.key === "Enter") onSelect(item.name === selected ? undefined : item.name);
-              }}
-            >
-              <TableCell>
-                <strong>{item.name}</strong>
-              </TableCell>
-              <TableCell>{item.samples.toLocaleString(formatLocale)}</TableCell>
-              <TableCell>{formatCompact(item.total)}</TableCell>
-              <TableCell>{formatCompact(item.estimated)}</TableCell>
-              <TableCell>{formatCompact(item.average)}</TableCell>
-              <TableCell>{formatCompact(item.p50)}</TableCell>
-              <TableCell>{formatCompact(item.p90)}</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-      {selected && breakdown.length > 0 ? (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>
-                {selected} · {dimensionLabel(data.dimension)}
-              </TableHead>
-              <TableHead>{tr("样本")}</TableHead>
-              <TableHead>{tr("总和")}</TableHead>
-              <TableHead>{tr("平均")}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {breakdown.slice(0, 12).map((row) => (
-              <TableRow key={row.value}>
-                <TableCell>
-                  <strong>{displayDimension(row.value, data.dimension)}</strong>
-                </TableCell>
-                <TableCell>{row.samples.toLocaleString(formatLocale)}</TableCell>
-                <TableCell>{formatCompact(row.total)}</TableCell>
-                <TableCell>{formatCompact(row.average)}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      ) : null}
-    </section>
-  );
-}
-
-function AnalysisSkeleton({ compact = false }: { compact?: boolean }) {
-  return (
-    <div
-      className={compact ? "grid gap-4" : "px-4 py-6 sm:px-6 lg:px-8 lg:py-8"}
-      aria-label={tr("正在加载行为分析")}
-    >
-      <Skeleton className="h-24" />
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Skeleton className="h-28" />
-        <Skeleton className="h-28" />
-        <Skeleton className="h-28" />
-        <Skeleton className="h-28" />
-      </div>
-      <Skeleton className="h-80" />
-    </div>
-  );
-}
-
-function intervalLabel(value: string) {
-  return tr("聚合间隔 {0}", value.replace(" MINUTE", tr(" 分钟")).replace(" HOUR", tr(" 小时")));
-}
-function kindLabel(value: string) {
-  return (
-    (
-      {
-        page_view: tr("访问"),
-        navigation: tr("导航"),
-        click: tr("点击"),
-        custom: tr("自定义"),
-      } as Record<string, string>
-    )[value] ?? value
-  );
-}
-
-function freshnessLabel(freshness: {
-  latestReceivedAt?: string | null;
-  ageSeconds: number | null;
-}) {
-  return freshness.latestReceivedAt
-    ? tr("数据更新于 {0}", formatRelative(freshness.ageSeconds))
-    : tr("暂无新鲜度信息");
 }

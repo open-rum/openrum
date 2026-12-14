@@ -113,3 +113,20 @@ describe("the category plots", () => {
     ]);
   });
 });
+
+it("compares one metric on the current axis without filling gaps or counting users as events", () => {
+  const data = response({
+    previous: {
+      totals: metric(45, 18),
+      trend: [
+        { bucket: "2026-10-11T10:00:00Z", metric: metric(25, 11) },
+        { bucket: "2026-10-11T10:10:00Z", metric: metric(20, 10) },
+      ],
+    },
+  });
+  const users = behaviorTrendPlot(data, "uniqueUsers");
+  expect(users.series.map((s) => s.key)).toEqual(["users", "previous"]);
+  expect(users.rows.map((r) => r.previous)).toEqual([11, null, 10]);
+  expect(behaviorTrendPlot(data, "events").rows.map((r) => r.previous)).toEqual([25, null, 20]);
+  expect(behaviorTrendPlot(response(), "events").series.map((s) => s.key)).toEqual(["events"]);
+});

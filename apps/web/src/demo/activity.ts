@@ -653,6 +653,11 @@ function sessionActivity(
     Object.assign(session, {
       userId: client.userId,
       visitorId: client.visitorId,
+      browser: client.browser,
+      deviceType: client.deviceType,
+      country: client.country,
+      os: client.os,
+      release: client.release,
       exitRoute: step.route,
       errors: 0,
       apiFailures: 0,

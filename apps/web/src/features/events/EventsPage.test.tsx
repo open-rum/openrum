@@ -164,3 +164,46 @@ it("shows the empty state on a legacy event link when the selected organization 
   expect(listProjects).not.toHaveBeenCalledWith(firstProject.organizationId);
   expect(getBehaviorAnalytics).not.toHaveBeenCalled();
 });
+
+it("shows an inherited metric filter without a second search input and lets the user clear it", async () => {
+  window.history.replaceState({}, "", "/events?q=country%3AUS");
+  vi.mocked(getProject).mockResolvedValue(firstProject);
+  mockEmptyEventResponse();
+  renderEvents(firstProject.id);
+  expect(await screen.findByText("country:US")).toBeTruthy();
+  expect(screen.queryByLabelText("搜索事件")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "清除" }));
+  expect(new URLSearchParams(window.location.search).has("q")).toBe(false);
+  expect(screen.queryByText("country:US")).toBeNull();
+});
+
+it("opens legacy configured links on All events and clears the filter without another query", async () => {
+  window.history.replaceState({}, "", "/events?timePreset=7d&view=configured");
+  vi.mocked(getProject).mockResolvedValue(firstProject);
+  mockEmptyEventResponse();
+  const empty = vi.mocked(getBehaviorAnalytics).getMockImplementation()!;
+  vi.mocked(getBehaviorAnalytics).mockImplementation(async (filters) => {
+    const metric = {
+      events: 12,
+      estimated: 12,
+      uniqueUsers: 7,
+      uniqueSessions: 9,
+      approximate: false,
+    };
+    return {
+      ...(await empty(filters)),
+      totals: metric,
+      catalog: [{ kind: "custom", name: "purchase", metric }],
+    };
+  });
+  renderEvents(firstProject.id);
+  const only = await screen.findByRole("checkbox", { name: "仅看已有报表的事件" });
+  expect(screen.getAllByRole("tab")).toHaveLength(2);
+  expect(screen.getByRole("tab", { name: /全部事件/ }).getAttribute("aria-selected")).toBe("true");
+  expect(only.getAttribute("aria-checked")).toBe("true");
+  expect(screen.getByText("当前范围内的事件均未保存报表")).toBeTruthy();
+  fireEvent.click(only);
+  expect(screen.getByRole("row", { name: /purchase/ })).toBeTruthy();
+  expect(window.location.search).toBe("?timePreset=7d");
+  expect(getBehaviorAnalytics).toHaveBeenCalledTimes(1);
+});

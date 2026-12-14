@@ -246,6 +246,7 @@ func buildSession(scenario Scenario, session sessionSeed, random *rand.Rand) []B
 	at := session.startedAt
 	referrer := ""
 	referrer = session.referrer
+	var payment *event.EventV1
 	for pageIndex, page := range session.journey.Pages {
 		path := page.Path
 		if len(page.Paths) > 0 {
@@ -264,8 +265,19 @@ func buildSession(scenario Scenario, session sessionSeed, random *rand.Rand) []B
 		})
 		events = append(events, pageVitals(page, at, navigation, random)...)
 		events = append(events, pageAPIs(page, session, at, scenario.BaseURL, failureBoost, random)...)
+		if session.journey.StorefrontPayments && page.Route == "/checkout" {
+			events, payment = checkoutResult(session, &page, events, at, random)
+			if payment == nil || payment.Name == "payment_failed" {
+				page.Exit = 1
+			}
+		}
 		events = append(events, pageErrors(page, path, at, errorBoost, random)...)
 		events = append(events, pageCustom(page, at, random)...)
+		if payment != nil && page.Route == "/orders/:id/complete" {
+			payment.Timestamp = timestamp(at.Add(400 * time.Millisecond))
+			events = append(events, *payment)
+			payment = nil
+		}
 		events = append(events, pageClicks(page, at, random)...)
 		for _, log := range page.Logs {
 			if !occurs(log.Odds, random) {
@@ -301,6 +313,12 @@ func buildSession(scenario Scenario, session sessionSeed, random *rand.Rand) []B
 		// Advance far enough that consecutive pages land in different seconds
 		// without the session outgrowing a plausible visit.
 		at = at.Add(time.Duration(4_000+random.Intn(26_000)) * time.Millisecond)
+		if payment != nil {
+			paidAt, _ := time.Parse(time.RFC3339Nano, payment.Timestamp)
+			if at.Before(paidAt) {
+				at = paidAt
+			}
+		}
 	}
 	return batches
 }

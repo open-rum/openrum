@@ -24,7 +24,7 @@ func storefrontScenario(scenario Scenario) Scenario {
 	scenario.Incidents = []Incident{{Start: 0.71, End: 0.75, ErrorMultiplier: 5, FailureMultiplier: 7}}
 	scenario.Journeys = []Journey{
 		{Name: "browse", Weight: 34, Pages: []Page{storeHome(0.32), storeCategory(0.38), storeProduct(0.55)}},
-		{Name: "purchase", Weight: 28, Pages: []Page{storeHome(0.06), storeProduct(0.12), storeCart(0.18), storeCheckout(0.12), storeOrderComplete()}},
+		{Name: "purchase", StorefrontPayments: true, Weight: 28, Pages: []Page{storeHome(0.06), storeProduct(0.12), storeCart(0.18), storeCheckout(), storeOrderComplete()}},
 		{Name: "search", Weight: 18, Pages: []Page{storeSearch(0.22), storeProduct(0.4), storeCart(0.5)}},
 		{Name: "account", Weight: 12, Pages: []Page{storeLogin(0.08), storeOrders(0.3), storeOrderDetail()}},
 		{Name: "support", Weight: 8, Pages: []Page{storeHelp(0.45), storeContact()}},
@@ -174,8 +174,8 @@ func storeCart(exit float64) Page {
 	}
 }
 
-func storeCheckout(exit float64) Page {
-	return Page{Route: "/checkout", Path: "/checkout", Title: "结算 · Stride Store", Exit: exit, Vitals: storeVitals(1.15),
+func storeCheckout() Page {
+	return Page{Route: "/checkout", Path: "/checkout", Title: "结算 · Stride Store", Vitals: storeVitals(1.15),
 		APIs: []API{
 			{Method: "GET", Path: "/api/checkout/session", Odds: 1, LatencyMS: Range{Min: 60, Max: 300, Skew: 1.8}, TransferSize: Range{Min: 1_500, Max: 9_000},
 				Outcomes: ok(976, Weight{Value: "401", Weight: 14}, Weight{Value: "500", Weight: 10})},
@@ -183,13 +183,13 @@ func storeCheckout(exit float64) Page {
 				Outcomes: ok(952, Weight{Value: "422", Weight: 33}, Weight{Value: "500", Weight: 10}, Weight{Value: "0:timeout", Weight: 5})},
 			// The newest release fails payment intents far more often: the release
 			// regression the comparison views and alerts should catch.
-			{Method: "POST", Path: "/api/payments/intent", Odds: 0.85,
+			{Method: "POST", Path: "/api/payments/intent", Odds: 0.88,
 				LatencyMS: Range{Min: 180, Max: 900, Skew: 1.8}, TransferSize: Range{Min: 700, Max: 2_600},
 				Outcomes: []Weight{{Value: "201", Weight: 962}, {Value: "402", Weight: 23}, {Value: "500", Weight: 10}, {Value: "0:network", Weight: 5}},
 				FailingReleases: map[string][]Weight{
 					"web@2026.09.3": {{Value: "201", Weight: 860}, {Value: "402", Weight: 30}, {Value: "500", Weight: 75}, {Value: "502", Weight: 20}, {Value: "0:timeout", Weight: 15}},
 				}},
-			{Method: "POST", Path: "/api/orders", Odds: 0.7, LatencyMS: Range{Min: 220, Max: 1_400, Skew: 1.8}, TransferSize: Range{Min: 900, Max: 4_000},
+			{Method: "POST", Path: "/api/orders", Odds: 1, LatencyMS: Range{Min: 220, Max: 1_400, Skew: 1.8}, TransferSize: Range{Min: 900, Max: 4_000},
 				Outcomes: []Weight{{Value: "201", Weight: 958}, {Value: "409", Weight: 22}, {Value: "500", Weight: 15}, {Value: "504", Weight: 5}}},
 		},
 		Clicks: []Click{{Name: "address-select", Element: "select", Odds: 0.6}, {Name: "payment-method", Element: "input", Odds: 0.85}, {Name: "place-order", Element: "button", Odds: 0.8}},
@@ -204,9 +204,8 @@ func storeCheckout(exit float64) Page {
 			{Name: "add_payment_info", Odds: 0.82},
 		},
 		Logs: []Log{
-			{Level: "info", Message: "checkout started", Logger: "checkout", Odds: 1, Attributes: map[string]string{"payment.provider": "stripe-cn", "currency": "CNY"}},
+			{Level: "info", Message: "checkout started", Logger: "checkout", Odds: 1, Attributes: map[string]string{"currency": "CNY"}},
 			{Level: "warn", Message: "payment retry scheduled", Logger: "payment", Odds: 0.12, Attributes: map[string]string{"retry.attempt": "2"}},
-			{Level: "error", Message: "payment failed: upstream timeout", Logger: "payment", Odds: 0.04, Attributes: map[string]string{"error.code": "UPSTREAM_TIMEOUT"}},
 		},
 	}
 }
@@ -218,10 +217,7 @@ func storeOrderComplete() Page {
 		APIs: []API{{Method: "GET", Path: "/api/orders/latest", Odds: 1, LatencyMS: Range{Min: 40, Max: 180, Skew: 1.8}, TransferSize: Range{Min: 1_000, Max: 4_000},
 			Outcomes: ok(995, Weight{Value: "500", Weight: 5})}},
 		Clicks: []Click{{Name: "continue-shopping", Element: "a", Odds: 0.3}},
-		Custom: []Event{{Name: "purchase", Odds: 1, Attributes: map[string]string{"currency": "CNY"},
-			// "amount" is the order total the dashboard's revenue modules read.
-			MeasurementRanges: map[string]Range{"amount": {Min: 79, Max: 2_400, Skew: 1.7}, "items": {Min: 1, Max: 4, Skew: 1.6}}}},
-		Logs: []Log{{Level: "info", Message: "order placed", Logger: "orders", Odds: 1, Attributes: map[string]string{"currency": "CNY"}}},
+		Logs:   []Log{{Level: "info", Message: "order placed", Logger: "orders", Odds: 1, Attributes: map[string]string{"currency": "CNY"}}},
 	}
 }
 

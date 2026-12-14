@@ -85,7 +85,7 @@ const AnalysisContext = createContext<AnalysisContextValue | null>(null);
 
 export function isAnalysisRoute(pathname: string) {
   return (
-    /^\/projects\/[^/]+\/(?:analytics(?:\/(?:events|funnels|paths|retention))?|overview(?:\/[^/]+)?|issues(?:\/[^/]+)?|performance|events|logs|apis|resources|sessions)\/?$/.test(
+    /^\/projects\/[^/]+\/(?:analytics(?:\/(?:events|funnels|paths|retention))?|overview(?:\/[^/]+)?|issues(?:\/[^/]+)?|performance|events(?:\/analysis)?|logs|apis|resources|sessions)\/?$/.test(
       pathname,
     ) ||
     /^\/(?:funnels|paths|retention|sessions|events|issues|performance|apis|resources)\/?$/.test(

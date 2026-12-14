@@ -2,7 +2,7 @@ import { tr } from "@/i18n/analytics";
 import { useNavigate } from "@tanstack/react-router";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
-export type AnalysisTab = "overview" | "events" | "funnels" | "paths" | "retention";
+export type AnalysisTab = "overview" | "funnels" | "paths" | "retention";
 
 // These tabs switch routes, not panels: there is no TabsContent, so Radix's aria-controls would
 // point at an element that does not exist.
@@ -15,13 +15,6 @@ export function AnalysisTabs({ projectId, active }: { projectId: string; active:
     if (tab === "overview") {
       void navigate({
         to: "/projects/$projectId/analytics",
-        params: { projectId },
-      });
-      return;
-    }
-    if (tab === "events") {
-      void navigate({
-        to: "/projects/$projectId/analytics/events",
         params: { projectId },
       });
       return;
@@ -49,13 +42,10 @@ export function AnalysisTabs({ projectId, active }: { projectId: string; active:
   };
 
   return (
-    <Tabs value={active} onValueChange={changeTab}>
+    <Tabs className="overflow-x-auto" value={active} onValueChange={changeTab}>
       <TabsList variant="line" aria-label={tr("分析功能")}>
         <TabsTrigger value="overview" {...noPanel}>
           {tr("总览")}
-        </TabsTrigger>
-        <TabsTrigger value="events" {...noPanel}>
-          {tr("事件")}
         </TabsTrigger>
         <TabsTrigger value="funnels" {...noPanel}>
           {tr("漏斗")}

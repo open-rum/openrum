@@ -237,10 +237,56 @@ describe("Playground API", () => {
       ),
     ).toBe(true);
   });
+  it("counts distinct checkout users and sessions across event types in the directory", async () => {
+    const query =
+      "behavior/events?from=2026-12-07T00:20:00Z&to=2026-12-14T00:20:00Z&projection=directory";
+    for (const env of ["", "&environment=staging"]) {
+      const data = behaviorAnalyticsSchema.parse(await read(query + env));
+      const checkouts = data.catalog.find((c) => c.name === "begin_checkout")!.metric;
+      expect(data.totals).toMatchObject({
+        events: data.catalog.reduce((n, row) => n + row.metric.events, 0),
+        uniqueUsers: checkouts.uniqueUsers,
+        uniqueSessions: checkouts.uniqueSessions,
+        approximate: false,
+      });
+      expect(checkouts.uniqueUsers).toBeLessThan(checkouts.uniqueSessions);
+    }
+  });
+
+  it("reconciles payment failure reasons, filtered details and raw samples", async () => {
+    const query =
+      "?eventKind=custom&eventName=payment_failed&from=2026-11-10T00:00:00Z&to=2026-11-11T00:00:00Z&dimension=property:reason";
+    const data = behaviorAnalyticsSchema.parse(await read("behavior/events" + query));
+    const reasons = data.properties.find((p) => p.name === "reason")!.topValues!;
+    expect(reasons.length).toBe(6);
+    expect(reasons.reduce((sum, row) => sum + row.events, 0)).toBe(data.totals.events);
+    expect(data.trend.reduce((sum, row) => sum + row.metric.events, 0)).toBe(data.totals.events);
+    const filtered = query + "&q=attributes.reason:Timeout";
+    const detail = behaviorAnalyticsSchema.parse(await read("behavior/events" + filtered));
+    expect(detail.totals.events).toBe(reasons.find((r) => r.value === "Timeout")!.events);
+    const { samples } = behaviorSamplesSchema.parse(
+      await read("behavior/events/samples" + filtered),
+    );
+    expect(samples.length).toBeGreaterThan(0);
+    for (const sample of samples) {
+      expect(sample.attributes.reason).toBe("Timeout");
+      expect(sample.attributes.psp).toBeTruthy();
+      expect(sample.attributes.payment_method).toBeTruthy();
+      expect(["Web", "H5"]).toContain(sample.attributes.platform);
+    }
+    const success = behaviorAnalyticsSchema.parse(
+      await read(
+        "behavior/events" +
+          query.replace("payment_failed", "purchase").replace("property:reason", "country"),
+      ),
+    );
+    expect(success.properties.some((p) => p.name === "reason")).toBe(false);
+  });
+
   it("applies category filters to totals, raw samples and session drill-downs", async () => {
     const query = "?eventKind=custom&eventName=purchase&q=attributes.category:outdoor";
     const data = behaviorAnalyticsSchema.parse(await read("behavior/events" + query));
-    expect(data.properties[0].topValues).toEqual([
+    expect(data.properties.find((p) => p.name === "category")?.topValues).toEqual([
       { value: "outdoor", events: data.totals.events },
     ]);
     const { samples } = behaviorSamplesSchema.parse(await read("behavior/events/samples" + query));
@@ -371,6 +417,28 @@ async function linkedEvent(row: { sessionId?: string; eventId: string; timestamp
   return event;
 }
 describe("Playground sample identity", () => {
+  it("keeps the same payment identity after filtering, and replays it in a fresh session timeline", async () => {
+    const path =
+      "behavior/events/samples?from=2026-12-07T00:20:00Z&to=2026-12-14T00:20:00Z&eventName=payment_failed";
+    const all = behaviorSamplesSchema.parse(await read(path)).samples;
+    const original = all.find((s) => s.timestamp === "2026-12-13T23:56:40.000Z")!;
+    const filtered = behaviorSamplesSchema.parse(
+      await read(path + "&q=attributes.psp:PayPal&environment=staging"),
+    ).samples;
+    expect(all.indexOf(original)).toBeGreaterThan(0);
+    expect(filtered[0]).toEqual(original);
+    const session = sessionTimelineSchema.parse(
+      await read("behavior/sessions/" + original.sessionId),
+    );
+    expect(session.session.visitorId).toEqual(original.visitorId);
+    expect(session.events.find((e) => e.eventId === original.eventId)).toMatchObject({
+      title: "payment_failed",
+      timestamp: original.timestamp,
+      attributes: original.attributes,
+      environment: "staging",
+    });
+  });
+
   it("keeps endpoint, status and duration across simultaneous API and resource investigations", async () => {
     const api = apiSamplesSchema
       .parse(await read("apis/samples?method=GET&url=/api/products&environment=staging"))

@@ -100,9 +100,11 @@ type Client struct {
 // Journey is one plausible path through the product, visited by a share of
 // sessions proportional to its weight.
 type Journey struct {
-	Name   string `json:"name"`
-	Weight int    `json:"weight"`
-	Pages  []Page `json:"pages"`
+	// StorefrontPayments ties the preset's checkout outcome to its payment and order requests.
+	StorefrontPayments bool   `json:"storefrontPayments,omitempty"`
+	Name               string `json:"name"`
+	Weight             int    `json:"weight"`
+	Pages              []Page `json:"pages"`
 }
 
 // Page is a single page view plus everything recorded while it was open.

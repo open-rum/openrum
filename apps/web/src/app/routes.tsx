@@ -487,6 +487,11 @@ const projectAnalysisRoute = createRoute({
   component: BehaviorOverviewPage,
 });
 
+const eventAnalysisRoute = createRoute({
+  getParentRoute: () => protectedRoute,
+  path: "/projects/$projectId/events/analysis",
+  component: AnalysisPage,
+});
 const projectAnalysisEventsRoute = createRoute({
   getParentRoute: () => protectedRoute,
   path: "/projects/$projectId/analytics/events",
@@ -1040,6 +1045,11 @@ const previewRoutes =
     ? [
         createRoute({
           getParentRoute: () => protectedRoute,
+          path: "/projects/$projectId/analytics/breakdown",
+          component: AnalysisPage,
+        }),
+        createRoute({
+          getParentRoute: () => protectedRoute,
           path: "/issues/$id",
           beforeLoad: async ({ params }) => {
             const { demoIssueParams } = await import("@/demo/api");
@@ -1096,6 +1106,7 @@ const routeTree = rootRoute.addChildren([
     projectsRoute,
     projectCreateRoute,
     projectAnalysisRoute,
+    eventAnalysisRoute,
     projectAnalysisEventsRoute,
     funnelsRoute,
     projectFunnelsRoute,

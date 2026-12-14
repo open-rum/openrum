@@ -1,8 +1,18 @@
+import { EventInfoEditor, EventType } from "./EventInfoEditor";
+import type { EventMetadata } from "./eventMetadata";
 import { tr } from "@/i18n/events";
-import { formatLocale } from "@/i18n";
+import { analysisLink } from "@/features/analytics/reports/links";
+import { formatLocale, locale } from "@/i18n";
 import { useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { ArrowUpIcon, ArrowDownIcon, ChartLineIcon, ListIcon, XIcon } from "lucide-react";
+import {
+  ChartColumn,
+  ArrowUpIcon,
+  ArrowDownIcon,
+  ChartLineIcon,
+  ListIcon,
+  XIcon,
+} from "lucide-react";
 import { AsyncError, AsyncLoading } from "@/components/ui/AsyncState";
 import { Button } from "@/components/ui/button";
 import {
@@ -49,9 +59,10 @@ const valueTerm = (item: ChosenValue) =>
  * Everything about one event in the page's time range, in two tabs like the API detail: an
  * overview of its figures, properties and distribution, and its recent raw samples. It runs
  * its own queries, so opening an event never changes the page, and property values chosen
- * here narrow only the drawer. The page's own event selector filters the page.
+ * here narrow only the drawer. The page retains its own query.
  */
 type DetailProps = {
+  metadata?: EventMetadata;
   filters: BehaviorFilters;
   kind: BehaviorKind;
   name: string;
@@ -106,6 +117,7 @@ export function EventDetailDrawer(props: DetailProps) {
 }
 
 function EventDetail({
+  metadata,
   filters,
   kind,
   name,
@@ -115,7 +127,12 @@ function EventDetail({
   initialSamples = false,
   chartReady,
 }: DetailProps & { chartReady: boolean }) {
-  const [dimension, setDimension] = useState<BehaviorDimension>(filters.dimension);
+  const info = metadata?.get(kind, name);
+  const [property, setProperty] = useState(() => metadata?.property(kind, name) ?? "");
+  const [group, setGroup] = useState<BehaviorDimension | undefined>(
+    filters.dimension === "country" ? undefined : filters.dimension,
+  );
+  const dimension = group ?? "country";
   const [measurement, setMeasurement] = useState<string | undefined>(() =>
     filters.eventName === name ? filters.measurement : undefined,
   );
@@ -146,7 +163,7 @@ function EventDetail({
     measurement,
     q,
   };
-  const request = { ...scoped, maxPoints: TIME_SERIES_MAX_POINTS };
+  const request = { ...scoped, projection: "detail" as const, maxPoints: TIME_SERIES_MAX_POINTS };
   const query = useQuery({
     queryKey: ["event-detail", request],
     queryFn: ({ signal }) => getBehaviorAnalytics(request, signal),
@@ -181,22 +198,36 @@ function EventDetail({
   share.search = serializeBehaviorFilters({ ...scoped, q: filters.q }).toString();
   for (const { property, value } of chosen) share.searchParams.set("detailAttr." + property, value);
   share.searchParams.set("detail", tab);
+  const analysis = new URL(analysisLink(filters.projectId, kind, name), window.location.href);
+  if (group) analysis.searchParams.set("detailGroup", group);
+  for (const { property, value } of chosen)
+    if (value) analysis.searchParams.set("detailAttr." + property, value);
+  const rawName = kind === "click" ? "ui.click" : name;
+  const title = info?.displayName ?? eventLabel(kind, name);
+  const dateOptions = {
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  } as const;
   return (
     <>
       <DrawerHeader className="event-detail-drawer__header">
-        <div>
-          <span>
-            {kindLabel(kind)} · {filters.environment || tr("全部环境")}
-          </span>
-          <div className="flex min-w-0 items-center gap-1">
-            <DrawerTitle>{eventLabel(kind, name)}</DrawerTitle>
-            <EventCopyButton value={name} label={tr("复制事件名称")} />
-          </div>
-          <DrawerDescription>
-            {filters.from.toLocaleString(formatLocale)} – {filters.to.toLocaleString(formatLocale)}
-          </DrawerDescription>
+        <div className="flex items-center gap-1">
+          <DrawerTitle title={title} className="truncate">
+            {title}
+          </DrawerTitle>
+          {metadata && <EventInfoEditor kind={kind} name={name} metadata={metadata} />}
+          <EventCopyButton value={rawName} label={tr("复制事件名称")} />
         </div>
         <div className="event-detail-actions">
+          {kind === "custom" && (
+            <a className="btn btn-primary btn-sm mr-1" href={analysis.href}>
+              <ChartColumn size={15} className="max-sm:hidden" />
+              {locale === "zh" ? "分析" : "Analyze"}
+            </a>
+          )}
           <Button
             variant="ghost"
             size="icon-sm"
@@ -222,6 +253,24 @@ function EventDetail({
             <XIcon />
           </Button>
         </div>
+        <div className="col-span-full flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-base-content/65">
+          {metadata ? <EventType kind={kind} name={name} /> : kindLabel(kind)}
+          {title !== rawName && (
+            <code className="truncate max-w-full" title={rawName}>
+              {rawName}
+            </code>
+          )}
+          <DrawerDescription>
+            {filters.environment || tr("全部环境")} ·{" "}
+            {filters.from.toLocaleString(formatLocale, dateOptions)} –{" "}
+            {filters.to.toLocaleString(formatLocale, dateOptions)}
+          </DrawerDescription>
+        </div>
+        {info?.description && (
+          <p className="col-span-full text-sm whitespace-pre-wrap break-words max-h-16 overflow-auto text-base-content/75">
+            {info.description}
+          </p>
+        )}
       </DrawerHeader>
       {chosen.length ? (
         <div className="event-detail-drawer__chosen" aria-label={tr("详情筛选")}>
@@ -299,7 +348,12 @@ function EventDetail({
                 dimension={dimension}
                 measurement={measurement}
                 chosen={chosenKeys}
-                onChangeDimension={setDimension}
+                field={property}
+                onFieldChange={(value) => {
+                  setProperty(value);
+                  metadata?.setProperty(kind, name, value);
+                }}
+                onChangeDimension={setGroup}
                 onSelectMeasurement={setMeasurement}
                 onToggleValue={toggleValue}
               />

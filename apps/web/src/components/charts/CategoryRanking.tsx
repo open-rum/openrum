@@ -7,6 +7,7 @@ import {
 import { SessionClientMeta } from "@/features/sessions/SessionClientMeta";
 import { useChartMotion } from "@/lib/charts/useChartMotion";
 import { formatDetailedMetric, type PlotData } from "@/lib/charts/plotData";
+import { categoryColor } from "@/lib/charts/palette";
 import { donutShare } from "./donutData";
 
 export function CategoryRanking({
@@ -17,6 +18,7 @@ export function CategoryRanking({
   selectedKey,
   compact = false,
   shaded = false,
+  colorByRank = false,
 }: {
   data: PlotData;
   title: string;
@@ -25,6 +27,7 @@ export function CategoryRanking({
   compact?: boolean;
   /** Place the bar behind the values and animate changes by rank. */
   shaded?: boolean;
+  colorByRank?: boolean;
   /** Makes each row a button. It receives the row's `key` when it has one, else its label. */
   onSelect?: (key: string) => void;
   selectedKey?: string;
@@ -88,6 +91,7 @@ export function CategoryRanking({
               : dimension === "device"
                 ? deviceLabel(row.name)
                 : row.name;
+          const ratio = maximum > 0 && row.value !== null ? row.value / maximum : 0;
           const share = sharesAvailable && row.value !== null ? donutShare(row.value / total) : "—";
           return (
             <li
@@ -127,6 +131,12 @@ export function CategoryRanking({
                         deviceType={dimension === "device" ? row.name : undefined}
                       />
                     </span>
+                  ) : colorByRank ? (
+                    <span
+                      aria-hidden="true"
+                      className="size-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: categoryColor(index) }}
+                    />
                   ) : null}
                   <span
                     className={shaded ? "truncate" : "min-w-0 [overflow-wrap:anywhere]"}
@@ -151,8 +161,10 @@ export function CategoryRanking({
                 <span
                   className="dashboard-ranking-fill"
                   style={{
-                    background: series.color,
-                    transform: `scaleX(${maximum > 0 && row.value !== null ? row.value / maximum : 0})`,
+                    background: colorByRank ? categoryColor(index) : series.color,
+                    ...(colorByRank
+                      ? { width: ratio * 100 + "%" }
+                      : { transform: `scaleX(${ratio})` }),
                   }}
                 />
               </div>

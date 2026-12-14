@@ -312,21 +312,37 @@ export function PlotChart({
                   colour, so it reads as context rather than a second series. */}
               {data.series
                 .filter((series) => series.role === "previous")
-                .map((series) => (
-                  <Line
-                    key={series.key}
-                    dataKey={series.key}
-                    yAxisId={axisId(series)}
-                    {...smoothCurve}
-                    stroke={COMPARISON_STROKE}
-                    strokeDasharray={COMPARISON_DASH}
-                    strokeWidth={1.5}
-                    dot={isolatedDot(data, series.key, COMPARISON_STROKE)}
-                    activeDot={false}
-                    connectNulls={false}
-                    isAnimationActive={animate}
-                  />
-                ))}
+                .map((series) =>
+                  series.renderAs === "area" ? (
+                    <Area
+                      key={series.key}
+                      dataKey={series.key}
+                      yAxisId={axisId(series)}
+                      {...smoothCurve}
+                      stroke={COMPARISON_STROKE}
+                      strokeWidth={1.5}
+                      fill={COMPARISON_STROKE}
+                      fillOpacity={0.13}
+                      dot={isolatedDot(data, series.key, COMPARISON_STROKE)}
+                      connectNulls={false}
+                      isAnimationActive={animate}
+                    />
+                  ) : (
+                    <Line
+                      key={series.key}
+                      dataKey={series.key}
+                      yAxisId={axisId(series)}
+                      {...smoothCurve}
+                      stroke={COMPARISON_STROKE}
+                      strokeDasharray={COMPARISON_DASH}
+                      strokeWidth={1.5}
+                      dot={isolatedDot(data, series.key, COMPARISON_STROKE)}
+                      activeDot={false}
+                      connectNulls={false}
+                      isAnimationActive={animate}
+                    />
+                  ),
+                )}
               {/* The stretch of a series that covers a bucket still running: dashed, in the
                   series' own colour, and kept out of the legend and the tooltip's totals. */}
               {data.series
@@ -357,7 +373,12 @@ export function PlotChart({
                       fill={series.color}
                       maxBarSize={32}
                       isAnimationActive={animate}
-                    />
+                    >
+                      {data.rows.some((row) => row.partialBucket) &&
+                        data.rows.map((row, index) => (
+                          <Cell key={index} fillOpacity={row.partialBucket ? 0.42 : 1} />
+                        ))}
+                    </Bar>
                   ))}
                 </BarStack>
               ) : (

@@ -1,5 +1,13 @@
+import { useLibrary } from "@/features/analytics/reports/useLibrary";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+
+import { sessionQueryOptions } from "@/lib/auth/session";
+
+import { directoryView, type DirectoryView } from "@/features/analytics/reports/links";
+import { MyReports } from "./ReportDirectory";
+import { locale } from "@/i18n";
 import { tr } from "@/i18n/events";
-import { useMemo } from "react";
+import { useMemo, useState, useEffect } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import { ListTreeIcon } from "lucide-react";
@@ -8,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
-  ConsoleFilterBar,
+  ConsolePageTabs,
   ConsolePage,
   ConsolePageContent,
   ConsolePageHeader,
@@ -17,11 +25,9 @@ import { useBehaviorFilters } from "@/features/analytics/useBehaviorFilters";
 import { getBehaviorAnalytics } from "@/lib/api/analytics";
 import type { Project } from "@/lib/api/projects";
 import { TIME_SERIES_MAX_POINTS } from "@/lib/charts/timeSeries";
-import { searchErrorFrom } from "@/lib/api/search";
 import { HTTPError, RequestNotSentError } from "@/lib/auth/session";
 import { useRouteProject } from "@/lib/projects/useRouteProject";
 import { EventExplorer, EventFreshness } from "./EventExplorer";
-import { EventFilterComposer } from "./EventFilterComposer";
 import { rollupSplit, tooExpensive } from "./searchCost";
 
 export function EventsPage() {
@@ -53,21 +59,63 @@ export function EventsPage() {
 
 function ProjectEvents({ project }: { project: Project }) {
   const { filters, update } = useBehaviorFilters(project.id);
+  const session = useQuery(sessionQueryOptions());
+  const library = useLibrary(project.id, session.data?.userId);
+  const { metadata, items: saved } = library;
+  // Keep view=configured links working as a list filter on All events.
+  const [view, setView] = useState<DirectoryView>(directoryView);
+  const tab = view === "reports" ? "reports" : "all";
+  useEffect(() => {
+    const readView = () => setView(directoryView());
+    window.addEventListener("popstate", readView);
+    return () => window.removeEventListener("popstate", readView);
+  }, []);
+  const switchView = (next: DirectoryView) => {
+    const url = new URL(window.location.href);
+    if (next === "all") url.searchParams.delete("view");
+    else url.searchParams.set("view", next);
+    window.history.replaceState(window.history.state, "", url);
+    setView(next);
+  };
+
+  const directory = {
+    project: project.id,
+    items: saved,
+    view,
+    setReportsOnly: (checked: boolean) => switchView(checked ? "configured" : "all"),
+    metadata,
+    days: (+filters.to - +filters.from) / 86400000,
+  };
+  const zh = locale === "zh";
+  const tabs = [
+    ["all", zh ? "全部事件" : "All events"],
+    ["reports", zh ? "报表" : "Reports"],
+  ] as const;
   // The shared point budget is part of the request, and so of the cache key, but not of the
   // page's URL: it is the Console's policy, not something a person chose. Measurements are
   // read in the event drawer; the page shows no breakdown of them, so an old link's
   // measurement= is not sent.
   const request = useMemo(
-    () => ({ ...filters, measurement: undefined, maxPoints: TIME_SERIES_MAX_POINTS }),
+    () => ({
+      ...filters,
+      projection: "directory" as const,
+      measurement: undefined,
+      maxPoints: TIME_SERIES_MAX_POINTS,
+    }),
     [filters],
   );
   const query = useQuery({
     queryKey: ["event-explorer", request],
+    enabled: tab !== "reports",
     queryFn: ({ signal }) => getBehaviorAnalytics(request, signal),
     // Changing a filter keeps the previous figures on screen, dimmed, instead of blanking
     // the whole page to a skeleton on every click.
     placeholderData: keepPreviousData,
   });
+  const counts = {
+    all: query.data?.catalog.length,
+    reports: saved.length,
+  };
   const failure = query.error && describeEventQueryError(query.error, filters.q);
   const split = tooExpensive(query.error) ? rollupSplit(filters.q) : undefined;
   return (
@@ -75,7 +123,7 @@ function ProjectEvents({ project }: { project: Project }) {
       <ConsolePageHeader
         title={tr("事件")}
         titleAside={
-          query.data && (query.isFetching || !query.data.freshness.stale) ? (
+          tab !== "reports" && query.data && (query.isFetching || !query.data.freshness.stale) ? (
             <span className="text-xs font-normal text-muted-foreground">
               {query.isFetching ? (
                 tr("正在更新…")
@@ -86,56 +134,86 @@ function ProjectEvents({ project }: { project: Project }) {
           ) : null
         }
       />
-      <ConsoleFilterBar
-        primary={
-          <EventFilterComposer
-            filters={filters}
-            data={query.data}
-            error={searchErrorFrom(query.error)}
-            onChange={update}
-          />
-        }
-      />
-      <ConsolePageContent className="grid gap-6">
-        {query.isLoading ? <EventsSkeleton compact /> : null}
-        {failure ? (
-          <AsyncError
-            error={query.error}
-            title={failure.title}
-            remediation={failure.remediation}
-            onRetry={() => void query.refetch()}
-            action={
-              split && split.dimension !== filters.dimension ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={() => update({ dimension: split.dimension })}
-                >
-                  {tr("改为")}
-                  {split.label}
-                </Button>
-              ) : undefined
-            }
-          />
-        ) : null}
-        {query.data ? (
-          <EventExplorer
-            onClearFilters={() =>
-              update({
-                q: undefined,
-                eventKind: undefined,
-                eventName: undefined,
-                measurement: undefined,
-              })
-            }
-            data={query.data}
-            filters={filters}
-            isFetching={query.isFetching}
-            onSelectEvent={(eventKind, eventName) => update({ eventKind, eventName })}
-            onChangeDimension={(dimension) => update({ dimension })}
-          />
-        ) : null}
-      </ConsolePageContent>
+      <ConsolePageTabs>
+        <Tabs
+          value={tab}
+          className="overflow-x-auto"
+          onValueChange={(v) => switchView(v as DirectoryView)}
+        >
+          <TabsList variant="line" aria-label={zh ? "事件视图" : "Event views"}>
+            {tabs.map(([id, name]) => (
+              <TabsTrigger key={id} value={id} aria-controls={undefined}>
+                {name}
+                {counts[id] != null && (
+                  <span className="text-xs text-base-content/60 tabular-nums">{counts[id]}</span>
+                )}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+      </ConsolePageTabs>
+      {library.error && (
+        <button className="btn btn-sm" onClick={() => void library.retry()}>
+          {zh ? "报表加载失败，重试" : "Retry loading reports"}
+        </button>
+      )}
+      {tab === "reports" ? (
+        <MyReports directory={directory} onBrowse={() => switchView("all")} library={library} />
+      ) : (
+        <ConsolePageContent className="grid gap-6">
+          {filters.q && (
+            <div className="flex items-center gap-2 text-sm min-w-0">
+              <span className="shrink-0 text-base-content/65">
+                {zh ? "统计筛选" : "Metric filter"}
+              </span>
+              <code className="truncate" title={filters.q}>
+                {filters.q}
+              </code>
+              <Button variant="outline" size="sm" onClick={() => update({ q: undefined })}>
+                {zh ? "清除" : "Clear"}
+              </Button>
+            </div>
+          )}
+          {query.isLoading ? <EventsSkeleton compact /> : null}
+          {failure ? (
+            <AsyncError
+              error={query.error}
+              title={failure.title}
+              remediation={failure.remediation}
+              onRetry={() => void query.refetch()}
+              action={
+                split && split.dimension !== filters.dimension ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => update({ dimension: split.dimension })}
+                  >
+                    {tr("改为")}
+                    {split.label}
+                  </Button>
+                ) : undefined
+              }
+            />
+          ) : null}
+          {query.data ? (
+            <EventExplorer
+              directory={directory}
+              onClearFilters={() =>
+                update({
+                  q: undefined,
+                  eventKind: undefined,
+                  eventName: undefined,
+                  measurement: undefined,
+                })
+              }
+              data={query.data}
+              filters={filters}
+              isFetching={query.isFetching}
+              onSelectEvent={(eventKind, eventName) => update({ eventKind, eventName })}
+            />
+          ) : null}
+        </ConsolePageContent>
+      )}
     </ConsolePage>
   );
 }

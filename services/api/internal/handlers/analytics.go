@@ -59,6 +59,7 @@ func (handler *AnalyticsHandler) Samples(writer http.ResponseWriter, request *ht
 }
 
 type AnalyticsHandler struct {
+	reports  reportGate
 	projects overviewProjects
 	queries  behaviorQueries
 	logger   zerolog.Logger
@@ -138,6 +139,6 @@ func parseBehaviorFilters(request *http.Request, projectID uuid.UUID) (query.Beh
 	return query.NormalizeBehaviorFilters(query.BehaviorFilters{
 		ProjectID: projectID, From: from, To: to, Environment: values.Get("environment"),
 		EventKind: values.Get("eventKind"), EventName: values.Get("eventName"), Dimension: values.Get("dimension"),
-		Measurement: values.Get("measurement"), MaxPoints: maxPoints, Query: values.Get("q"),
+		Projection: values.Get("projection"), Measurement: values.Get("measurement"), MaxPoints: maxPoints, Query: values.Get("q"),
 	})
 }

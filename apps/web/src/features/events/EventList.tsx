@@ -1,3 +1,9 @@
+import { EventDelta } from "./EventDelta";
+import { EventInfoEditor, EventType } from "./EventInfoEditor";
+import { ReportMenu, type Directory } from "./ReportDirectory";
+import { locale } from "@/i18n";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import { tr } from "@/i18n/events";
 import { formatLocale } from "@/i18n";
 import { useState } from "react";
@@ -47,10 +53,13 @@ import {
 /**
  * One row per event the Project reports. Which columns show is the reader's choice and is
  * remembered in this browser; a row opens that event's drawer rather than changing the
- * page's filters, so looking at an event never rewrites the charts above.
+ * page's filters.
  */
 export function EventList({
-  catalog,
+  directory,
+  catalog: entries,
+  search,
+  setSearch,
   sort,
   setSort,
   total,
@@ -58,7 +67,10 @@ export function EventList({
   selectedName,
   onOpen,
 }: {
+  directory?: Directory;
   catalog: CatalogEntry[];
+  search: string;
+  setSearch: (value: string) => void;
   sort: SortState;
   setSort: (next: SortState) => void;
   /** Events across the whole range, the denominator for the share column. */
@@ -78,48 +90,70 @@ export function EventList({
 
   return (
     <section className="behavior-panel event-list" aria-labelledby="event-list-title">
-      <div className="behavior-panel__header">
-        <div className="flex items-center gap-2">
+      <div className="behavior-panel__header flex-wrap">
+        <div className="flex items-center gap-2 whitespace-nowrap">
           <h2 id="event-list-title">{tr("事件列表")}</h2>
-          <span className="badge badge-ghost badge-sm tabular-nums">{catalog.length}</span>
+          <span className="badge badge-ghost badge-sm tabular-nums">{entries.length}</span>
         </div>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="sm">
-              <Columns3Icon data-icon="inline-start" />
-              {tr("列")}
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-56">
-            <DropdownMenuLabel>{tr("显示的列")}</DropdownMenuLabel>
-            {listColumns.map((column) => (
+        <div className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:flex sm:w-auto sm:gap-3">
+          <Input
+            className="input-sm min-w-0 w-full sm:w-60 sm:max-w-[30vw]"
+            aria-label={tr("搜索事件")}
+            type="search"
+            placeholder={tr("搜索事件")}
+            title={
+              locale === "zh" ? "搜索事件名、显示名称或描述" : "Find by name, key or description"
+            }
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          {directory && (
+            <label className="flex cursor-pointer items-center gap-2 whitespace-nowrap text-sm max-sm:col-span-2 max-sm:row-start-2">
+              <Checkbox
+                checked={directory.view === "configured"}
+                onCheckedChange={(checked) => directory.setReportsOnly(checked === true)}
+              />
+              {locale === "zh" ? "仅看已有报表的事件" : "Only events with reports"}
+            </label>
+          )}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm">
+                <Columns3Icon data-icon="inline-start" />
+                {tr("列")}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuLabel>{tr("显示的列")}</DropdownMenuLabel>
+              {listColumns.map((column) => (
+                <DropdownMenuCheckboxItem
+                  key={column.id}
+                  checked={columns.includes(column.id)}
+                  disabled={column.fixed}
+                  onSelect={(event) => event.preventDefault()}
+                  onCheckedChange={(checked) =>
+                    choose(
+                      checked ? [...columns, column.id] : columns.filter((id) => id !== column.id),
+                    )
+                  }
+                >
+                  <span className="event-list__column-option">
+                    {column.label}
+                    {column.hint ? <small>{column.hint}</small> : null}
+                  </span>
+                </DropdownMenuCheckboxItem>
+              ))}
+              <DropdownMenuSeparator />
               <DropdownMenuCheckboxItem
-                key={column.id}
-                checked={columns.includes(column.id)}
-                disabled={column.fixed}
+                checked={false}
                 onSelect={(event) => event.preventDefault()}
-                onCheckedChange={(checked) =>
-                  choose(
-                    checked ? [...columns, column.id] : columns.filter((id) => id !== column.id),
-                  )
-                }
+                onCheckedChange={() => choose(defaultColumns)}
               >
-                <span className="event-list__column-option">
-                  {column.label}
-                  {column.hint ? <small>{column.hint}</small> : null}
-                </span>
+                {tr("恢复默认")}
               </DropdownMenuCheckboxItem>
-            ))}
-            <DropdownMenuSeparator />
-            <DropdownMenuCheckboxItem
-              checked={false}
-              onSelect={(event) => event.preventDefault()}
-              onCheckedChange={() => choose(defaultColumns)}
-            >
-              {tr("恢复默认")}
-            </DropdownMenuCheckboxItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </div>
       <Table>
         <TableHeader>
@@ -143,6 +177,11 @@ export function EventList({
                     onClick={() => setSort(nextSort(sort, column.id))}
                   >
                     {column.label}
+                    {column.id === "events" && entries.some((e) => e.previousEvents != null) && (
+                      <span className="hidden sm:inline text-xs font-normal text-base-content/60">
+                        {locale === "zh" ? " / 环比" : " / Change"}
+                      </span>
+                    )}
                     {active ? (
                       sort.direction === "asc" ? (
                         <ArrowUpIcon aria-hidden="true" />
@@ -154,10 +193,15 @@ export function EventList({
                 </TableHead>
               );
             })}
+            {directory && (
+              <TableHead className="text-right max-sm:sticky max-sm:right-0 max-sm:bg-base-100 max-sm:px-1">
+                {locale === "zh" ? "报表与分析" : "Reports & analysis"}
+              </TableHead>
+            )}
           </TableRow>
         </TableHeader>
         <TableBody>
-          {catalog.map((entry) => {
+          {entries.map((entry) => {
             const selected = entry.kind === selectedKind && entry.name === selectedName;
             const open = () => onOpen(entry.kind as BehaviorKind, entry.name);
             return (
@@ -178,22 +222,57 @@ export function EventList({
               >
                 {visible.map((column) => (
                   <TableCell key={column.id} data-column={column.id}>
-                    <Cell id={column.id} entry={entry} total={total} />
+                    <Cell
+                      directory={directory}
+                      showType={!columns.includes("kind")}
+                      id={column.id}
+                      entry={entry}
+                      total={total}
+                    />
                   </TableCell>
                 ))}
+                {directory && (
+                  <TableCell className="max-sm:sticky max-sm:right-0 max-sm:bg-base-100 max-sm:px-1">
+                    <ReportMenu directory={directory} kind={entry.kind} name={entry.name} />
+                  </TableCell>
+                )}
               </TableRow>
             );
           })}
         </TableBody>
       </Table>
+      {!entries.length && (
+        <div className="p-8 text-center text-sm text-base-content/60">
+          {directory?.view === "configured" && !search.trim()
+            ? locale === "zh"
+              ? "当前范围内的事件均未保存报表"
+              : "No events with reports in this range"
+            : locale === "zh"
+              ? "没有匹配的事件"
+              : "No matching events"}
+        </div>
+      )}
     </section>
   );
 }
 
-function Cell({ id, entry, total }: { id: ColumnId; entry: CatalogEntry; total: number }) {
+function Cell({
+  id,
+  entry,
+  total,
+  directory,
+  showType,
+}: {
+  directory?: Directory;
+  showType: boolean;
+  id: ColumnId;
+  entry: CatalogEntry;
+  total: number;
+}) {
   switch (id) {
     case "name": {
-      const label = eventLabel(entry.kind, entry.name);
+      const info = directory?.metadata.get(entry.kind, entry.name);
+      const label = info?.displayName ?? eventLabel(entry.kind, entry.name);
       const Icon =
         {
           page_view: FileTextIcon,
@@ -206,16 +285,44 @@ function Cell({ id, entry, total }: { id: ColumnId; entry: CatalogEntry; total: 
           <span title={kindLabel(entry.kind)}>
             <Icon className="size-4" aria-hidden="true" />
           </span>
-          <strong title={label}>{label}</strong>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <strong title={info?.description || label}>{label}</strong>
+              {directory && showType && (
+                <div className="hidden sm:block">
+                  <EventType kind={entry.kind} name={entry.name} />
+                </div>
+              )}
+            </div>
+            {info && label !== entry.name && (
+              <div className="text-xs text-base-content/60 mt-0.5 break-all whitespace-normal">
+                {entry.kind === "click" ? "ui.click" : entry.name}
+              </div>
+            )}
+          </div>
+          {directory && (
+            <div className="hidden sm:block">
+              <EventInfoEditor kind={entry.kind} name={entry.name} metadata={directory.metadata} />
+            </div>
+          )}
           <EventCopyButton value={entry.name} label={tr("复制事件名称")} />
           <ChevronRightIcon className="size-4" aria-hidden="true" />
         </div>
       );
     }
     case "kind":
-      return <>{kindLabel(entry.kind)}</>;
+      return directory ? (
+        <EventType kind={entry.kind} name={entry.name} />
+      ) : (
+        <>{kindLabel(entry.kind)}</>
+      );
     case "events":
-      return <>{entry.metric.events.toLocaleString(formatLocale)}</>;
+      return (
+        <>
+          {entry.metric.events.toLocaleString(formatLocale)}
+          <EventDelta value={entry.metric.events} previous={entry.previousEvents} />
+        </>
+      );
     case "share":
       return (
         <div className="event-share">

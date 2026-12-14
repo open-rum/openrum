@@ -204,3 +204,57 @@ func TestStorefrontVitalsLandInRealisticBands(t *testing.T) {
 		t.Fatal("LCP has no poor tail")
 	}
 }
+
+func TestStorefrontPaymentResults(t *testing.T) {
+	from, to := testWindow()
+	for _, size := range []int{300, 1200} {
+		s := PresetScenario("storefront", from, to)
+		s.Environment, s.BaseURL, s.Sessions = "production", "https://shop.example.com", size
+		batches, _, err := Build(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		intents := map[string]string{}
+		outcomes := map[string]string{}
+		failed := map[string]bool{}
+		platforms, providers, methods, reasons := map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
+		success := 0
+		for _, b := range batches {
+			ctx := b.Envelope.Context
+			id := ctx.SessionID
+			for _, e := range b.Envelope.Events {
+				if req := e.Request; req != nil && ctx.Page.Route == "/checkout" {
+					if strings.HasSuffix(req.URL, "/api/payments/intent") {
+						intents[id] = ctx.Tags["payment_method"]
+					} else if !strings.HasSuffix(req.URL, "/api/orders") {
+						continue
+					}
+					if req.Status == nil || *req.Status >= 400 {
+						failed[id] = true
+					}
+				}
+				if e.Name != "purchase" && e.Name != "payment_failed" {
+					continue
+				}
+				a := e.Attributes
+				ok := e.Name == "purchase"
+				if outcomes[id] != "" || ok == failed[id] || (a["reason"] == "") != ok || (ctx.Page.Route == "/orders/:id/complete") != ok {
+					t.Fatalf("conflicting payment result %s %v", e.Name, a)
+				}
+				if a["platform"] == "" || a["psp"] == "" || a["payment_method"] == "" || a["payment_method"] != intents[id] || a["currency"] != "CNY" || e.Measurements["amount"] < 79 || e.Measurements["duration_ms"] <= 0 {
+					t.Fatalf("invalid payment %v %v", a, e.Measurements)
+				}
+				outcomes[id] = e.Name
+				platforms[a["platform"]], providers[a["psp"]], methods[a["payment_method"]] = true, true, true
+				if ok {
+					success++
+				} else {
+					reasons[a["reason"]] = true
+				}
+			}
+		}
+		if len(intents) != len(outcomes) || success == 0 || len(reasons) < 2 || !platforms["Web"] || !platforms["H5"] || len(providers) < 3 || len(methods) < 3 {
+			t.Fatalf("%d sessions: %d intents %d outcomes %d successes %v %v %v %v", size, len(intents), len(outcomes), success, platforms, providers, methods, reasons)
+		}
+	}
+}

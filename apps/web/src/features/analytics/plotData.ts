@@ -2,7 +2,8 @@ import { tr } from "@/i18n/analytics";
 import { formatLocale } from "@/i18n";
 import { kindLabel } from "@/features/events/catalog";
 import type { BehaviorAnalyticsResponse } from "@/lib/api/analytics";
-import { categoryColor } from "@/lib/charts/palette";
+import { locale } from "@/i18n";
+import { COMPARISON_STROKE, categoryColor } from "@/lib/charts/palette";
 import type { PlotData, SeriesDefinition } from "@/lib/charts/plotData";
 import { withPartialEdges } from "@/lib/charts/partialEdges";
 import { continuousRows, intervalSeconds } from "@/lib/charts/timeSeries";
@@ -26,9 +27,16 @@ function series(key: string, label: string, rank: number, role?: SeriesDefinitio
  * still open at the right edge, or one clipped by the range start) is drawn dashed: its lower
  * count is not a drop in traffic.
  */
-export function behaviorTrendPlot(result: BehaviorAnalyticsResponse): PlotData {
+export function behaviorTrendPlot(
+  result: BehaviorAnalyticsResponse,
+  selected?: "events" | "uniqueUsers",
+): PlotData {
   const seconds = intervalSeconds(result.interval);
-  const keys = ["events", "users"];
+  const keys = selected ? [selected === "events" ? "events" : "users"] : ["events", "users"];
+  const previous = selected ? result.previous : undefined;
+  const old = new Map(
+    previous?.trend.map((p) => [Date.parse(p.bucket), p.metric[selected ?? "events"]]),
+  );
   const padded = continuousRows(
     result.trend.map((point) => ({
       label: point.bucket,
@@ -47,15 +55,41 @@ export function behaviorTrendPlot(result: BehaviorAnalyticsResponse): PlotData {
   } = withPartialEdges({
     rows: padded,
     keys,
-    series: [series("events", tr("事件"), 0), series("users", tr("用户"), 1)],
+    series: selected
+      ? [
+          series(
+            keys[0],
+            previous
+              ? locale === "zh"
+                ? "本周期"
+                : "Current period"
+              : selected === "events"
+                ? tr("事件")
+                : tr("用户"),
+            0,
+          ),
+        ]
+      : [series("events", tr("事件"), 0), series("users", tr("用户"), 1)],
     from: result.from,
     to: result.to,
     seconds,
   });
   return {
     kind: "series",
-    series: plotted,
-    rows,
+    series: previous
+      ? [
+          ...plotted,
+          {
+            ...series("previous", locale === "zh" ? "上周期" : "Previous period", 1, "previous"),
+            renderAs: "area",
+            color: COMPARISON_STROKE,
+            ink: COMPARISON_STROKE,
+          },
+        ]
+      : plotted,
+    rows: previous
+      ? rows.map((row) => ({ ...row, previous: old.get(Date.parse(String(row.label))) ?? null }))
+      : rows,
     intervalSeconds: seconds,
     rangeMs: Date.parse(result.to) - Date.parse(result.from),
     note: tr(

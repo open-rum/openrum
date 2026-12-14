@@ -489,6 +489,9 @@ func RegisterRoutes(
 	router.Handle("GET /api/v1/projects/{projectId}/keys", requireSession(http.HandlerFunc(projectKeyHandler.List)))
 	router.Handle("GET /api/v1/projects/{projectId}/connection-status", requireSession(http.HandlerFunc(connectionStatusHandler.Get)))
 	router.Handle("GET /api/v1/projects/{projectId}/overview", requireSession(http.HandlerFunc(overviewHandler.Get)))
+	libraryHandler := handlers.EventLibrary(metadata.NewEventReportRepository(database), logger)
+	router.Handle("GET /api/v1/projects/{projectId}/event-reports", requireSession(libraryHandler))
+	router.Handle("POST /api/v1/projects/{projectId}/event-reports", requireSession(requireCSRF(libraryHandler)))
 	router.Handle("GET /api/v1/projects/{projectId}/overview/config", requireSession(http.HandlerFunc(dashboardHandler.Get)))
 	router.Handle("PUT /api/v1/projects/{projectId}/overview/config", requireSession(requireCSRF(http.HandlerFunc(dashboardHandler.Put))))
 	router.Handle("GET /api/v1/projects/{projectId}/dashboards", requireSession(http.HandlerFunc(dashboardHandler.List)))
@@ -506,6 +509,8 @@ func RegisterRoutes(
 	// block any request whose path contains /analytics/event, so the Console must not call
 	// one. The /analytics/ paths stay registered for existing API clients.
 	for _, prefix := range []string{"/behavior", "/analytics"} {
+		router.Handle("GET /api/v1/projects/{projectId}"+prefix+"/report-fields", requireSession(http.HandlerFunc(analyticsHandler.Report)))
+		router.Handle("POST /api/v1/projects/{projectId}"+prefix+"/report", requireSession(requireCSRF(http.HandlerFunc(analyticsHandler.Report))))
 		router.Handle("GET /api/v1/projects/{projectId}"+prefix+"/events", requireSession(http.HandlerFunc(analyticsHandler.Get)))
 		router.Handle("GET /api/v1/projects/{projectId}"+prefix+"/events/samples", requireSession(http.HandlerFunc(analyticsHandler.Samples)))
 		router.Handle("POST /api/v1/projects/{projectId}"+prefix+"/funnels/query", requireSession(requireCSRF(http.HandlerFunc(funnelHandler.Query))))
