@@ -43,7 +43,9 @@ export default defineConfig({
     assetsInlineLimit: 0,
   },
   optimizeDeps: {
-    include: ["react", "react-dom/client"],
+    // Optimize the lazy calendar and its locale together so their shared
+    // chunks are known on the first dev-server pass. They still load on demand.
+    include: ["react", "react-dom/client", "react-day-picker", "react-day-picker/locale"],
   },
   server: {
     host: "0.0.0.0",
