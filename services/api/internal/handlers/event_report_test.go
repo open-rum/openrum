@@ -109,8 +109,13 @@ func TestReportAdmissionAndCancellation(t *testing.T) {
 		defer cancel()
 		block := func(ctx context.Context) (any, error) { <-ctx.Done(); return nil, ctx.Err() }
 		instant := func(context.Context) (any, error) { return nil, nil }
+		waitForCancel := func(key string, project uuid.UUID) {
+			if _, err := g.do(ctx, key, project, true, block); !errors.Is(err, context.Canceled) {
+				t.Errorf("expected cancellation for %s, got %v", key, err)
+			}
+		}
 		for i, id := range []uuid.UUID{p, p, q, q} {
-			go g.do(ctx, fmt.Sprint(i), id, true, block)
+			go waitForCancel(fmt.Sprint(i), id)
 			synctest.Wait()
 			if i == 1 {
 				if _, err := g.do(t.Context(), "same", p, true, instant); !errors.Is(err, errReportBusy) {
@@ -125,7 +130,7 @@ func TestReportAdmissionAndCancellation(t *testing.T) {
 			t.Fatalf("global cap: %v", err)
 		}
 		for i := range rawReportQueueLimit {
-			go g.do(ctx, fmt.Sprint("waiting", i), q, true, block)
+			go waitForCancel(fmt.Sprint("waiting", i), q)
 		}
 		synctest.Wait()
 		start := time.Now()
@@ -137,11 +142,17 @@ func TestReportAdmissionAndCancellation(t *testing.T) {
 		if g.running != 0 || g.waiting != 0 || len(g.calls) != 0 || len(g.projects) != 0 {
 			t.Fatal("canceled readers leaked slots")
 		}
+		failure := errors.New("failed")
 		for i := range 6 {
-			go g.do(t.Context(), fmt.Sprint(i), p, true, func(context.Context) (any, error) {
-				time.Sleep(100 * time.Millisecond)
-				return nil, errors.New("failed")
-			})
+			go func() {
+				_, err := g.do(t.Context(), fmt.Sprint(i), p, true, func(context.Context) (any, error) {
+					time.Sleep(100 * time.Millisecond)
+					return nil, failure
+				})
+				if !errors.Is(err, failure) {
+					t.Errorf("expected query failure, got %v", err)
+				}
+			}()
 		}
 		time.Sleep(350 * time.Millisecond)
 		synctest.Wait()

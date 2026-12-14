@@ -88,7 +88,7 @@ func (r *BehaviorRepository) previousCounts(ctx context.Context, f BehaviorFilte
 	if err != nil {
 		return nil
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	previous := map[[2]string]uint64{}
 	current := map[[2]string]uint64{}
 	for rows.Next() {
@@ -144,7 +144,7 @@ func (r *BehaviorRepository) previousDetail(ctx context.Context, f BehaviorFilte
 	if err != nil {
 		return nil
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var result BehaviorPrevious
 	for rows.Next() {
 		var point BehaviorTrendPoint

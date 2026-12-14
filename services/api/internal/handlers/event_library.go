@@ -2,8 +2,10 @@ package handlers
 
 import (
 	"errors"
-	"github.com/rs/zerolog"
 	"net/http"
+
+	"github.com/rs/zerolog"
+
 	"openrum/internal/httpx"
 	"openrum/internal/metadata"
 )

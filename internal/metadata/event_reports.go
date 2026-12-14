@@ -169,7 +169,7 @@ func (r *EventReportRepository) Library(ctx context.Context, user, project uuid.
 	if err != nil {
 		return out, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var item EventReportItem
 		var own bool
@@ -190,7 +190,7 @@ func (r *EventReportRepository) Library(ctx context.Context, user, project uuid.
 	if err != nil {
 		return out, err
 	}
-	defer labels.Close()
+	defer func() { _ = labels.Close() }()
 	for labels.Next() {
 		var l EventLabel
 		if err := labels.Scan(&l.Kind, &l.Event, &l.DisplayName, &l.Description, &l.Revision); err != nil {
@@ -280,7 +280,7 @@ func (out *EventLibrary) apply(ctx context.Context, tx *sql.Tx, user, project uu
   ON CONFLICT(project_id,user_id,report_id) DO UPDATE SET favorite=coalesce($4,event_report_preferences.favorite),pinned=coalesce($5,event_report_preferences.pinned)`, project, user, a.ID, a.Favorite, a.Pinned)
 		return err
 	}
-	if shared && !(out.CanLabel || own && out.CanShare) {
+	if shared && !out.CanLabel && (!own || !out.CanShare) {
 		return ErrForbidden
 	}
 	if revision != a.Revision {
