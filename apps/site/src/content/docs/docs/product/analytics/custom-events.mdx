@@ -24,6 +24,8 @@ captureEvent("checkout_completed", {
 
 Put *categories* in `attributes` and *quantities* in `measurements`.
 
+See the [SDK payment example](/docs/sdk/browser/#payment-successes-and-failures) to compare payment outcomes across channels. The example uses the recommended e-commerce name `purchase` and an application-defined name, `payment_failed`. Your app sends both as custom events. Choose your own groups and metrics in [event analysis](/docs/product/analytics/#event-analysis).
+
 ## Name, size and scrubbing rules
 
 To verify the example, complete one test order and select `checkout_completed` in **Events**. Inspect `plan`, `currency` and `coupon` on the sample, then use the `amount` business metric to check the value. The built-in e-commerce dashboard expects an event named `purchase`. Choose the name that matches your report.

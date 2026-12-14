@@ -1,6 +1,6 @@
 ---
 title: Behavior analytics
-description: The behavior event model, dimensions, metrics and query budgets powering OpenRUM analytics and explorations.
+description: Inspect samples, count events by platform, payment provider and method, investigate failed payments and save reports.
 appliesTo: Alpha
 ---
 
@@ -8,17 +8,50 @@ import { Steps, Aside, CardGrid, LinkCard } from "@astrojs/starlight/components"
 
 Open **Analytics → Overview** to check how visits and interactions change. Use **Events** for counts, users and individual examples. To see how often a sequence completes, open [Funnels](/docs/product/analytics/explorations/#funnels).
 
-## Event kinds included in analytics
+## Event analysis
+
+You can create reports for custom events only. Page views, navigation, and clicks still support trends, breakdowns, samples, and funnel steps. You can still view and edit existing reports for these system events.
+
+How many payments succeeded on Web and H5 over the last seven days? Which payment service providers (PSPs) and methods did customers use? Start with the [Browser SDK payment example](/docs/sdk/browser/#payment-successes-and-failures) or use the names and properties of your own events.
+
+### Count successful payments by channel
 
 <Steps>
 
-1. Open **Events**, choose the time range and environment, then select all custom events or one name. For `purchase`, compare event count and users to see whether fewer orders also means fewer buyers.
+1. Open **Events → All events**, choose the last seven days and an environment, and search for `purchase`. Open the event and check **Samples** for `platform`, `psp` and `payment_method`.
 
-2. Break down the distribution by device, browser or country. If the change is concentrated on mobile, add `device:mobile` and inspect the trend for that group.
+2. In **Overview**, select `psp` in the property picker and click **Split by this**. The donut shows each provider’s count and share. Click **Analyze** to carry over the group, filters, time range and environment.
 
-3. Open the event and inspect property values in **Overview**. In **Samples**, select a record and check its timestamp, page and attributes. Summaries can remain available after individual samples expire.
+3. Open **Edit fields**. Click **Add** next to **Groups**, keep `psp` and add `platform` and `payment_method`. Keep **Events** under **Metrics** and select `psp` under **Chart breakdown**. Click **Apply changes**. You can also click **Analyze** in the event list, select fields, preview the table layout and click **Start analysis**.
+
+4. Check **Breakdown** for the count of each combination. For example, `Stripe / H5 / Card / 22` means OpenRUM observed 22 matching success events in the selected range. Click **Samples** on that row to inspect individual events. Close the drawer to return to the same report.
 
 </Steps>
+
+The chart displays one dimension at a time. The table can group by several fields together. Use the chart’s dimension picker to compare distributions without changing the table.
+
+### Investigate payment failures
+
+Click the event name at the top of the analysis page and switch to `payment_failed`. If a saved report opens, select **New analysis** in the report picker.
+
+| Question | Groups | Filters |
+| --- | --- | --- |
+| Which failure reason is most common? | `reason` | All |
+| Which provider has the most timeouts? | `psp` | `reason = Timeout` |
+| Which H5 payment methods were declined? | `psp`, `payment_method` | `platform = H5`, `reason = Declined` |
+
+Select **Events** for each question. A reason’s share is its proportion of the filtered failures. To calculate a payment failure rate, you also need the total number of payment attempts in the same period and segment.
+
+### Save and reopen reports
+
+Click **Save report** and enter a name such as “Successful payments by channel” or “Payment failure reasons”. A **Personal report** is visible only to you. If you have sharing permission, choose **Project report** to share it with project members. Reports save the configuration and query the current time range and environment when opened.
+
+- Under **All events**, select **Only events with reports** to narrow your search, or search by report name under **Events → Reports**. Star a favorite or use **More actions** to add a report to the default dashboard.
+- Switching events in the same browser tab restores unsaved drafts first, followed by favorites and recent reports. Save your work before switching devices. The demo stores reports only in the current browser.
+
+<Aside type="note" title="Interpreting the counts">
+  Reports with multiple groups or filters support up to seven days. Counts use approximate distinct event IDs without correcting for sampling. Reporting an order twice can inflate counts, while sampling and missed events can reduce them. Use payment records for financial reconciliation.
+</Aside>
 
 <a class="docs-console-shot" href="/screenshots/docs-events-list-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
   <img src="/screenshots/docs-events-list-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Purchase event trends with Device selected as the segment" />
@@ -27,6 +60,8 @@ Open **Analytics → Overview** to check how visits and interactions change. Use
 <a class="docs-console-shot" href="/screenshots/docs-event-sample-en.webp" target="_blank" rel="noopener" title="Open full-size screenshot in a new tab">
   <img src="/screenshots/docs-event-sample-en.webp" width="2160" height="1350" loading="lazy" decoding="async" alt="Event properties and session timeline for a begin_checkout sample" />
 </a>
+
+## Event kinds included in analytics
 
 Analytics classifies stored events into four behavior **event kinds** derived at storage time rather than declared separately by the SDK:
 
@@ -45,7 +80,7 @@ Events carrying the `synthetic` flag (such as test or synthetic dev data) are ex
 
 ## Dimensions
 
-Every behavior metric can be split by one dimension at a time:
+Choose one of these dimensions for an event distribution, or combine several in a report table.
 
 | Dimension | Values | Derived from |
 | --- | --- | --- |
