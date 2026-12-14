@@ -8,12 +8,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
 export function AppStatusBar({
+  mobile,
   context,
   aiAction,
   navigationToggle,
   dataDelayed = false,
   onOpenFeedback,
 }: {
+  mobile?: boolean;
   context?: ReactNode;
   /** The 「AI 分析」entry, shown on analysis pages. */
   aiAction?: ReactNode;
@@ -21,37 +23,42 @@ export function AppStatusBar({
   dataDelayed?: boolean;
   onOpenFeedback?: () => void;
 }) {
+  if (mobile && !context && !dataDelayed) return null;
+  const delayBadge = dataDelayed ? (
+    <Badge variant="warning" title={tr("最新接收事件尚未完成查询入库")} role="status">
+      <Clock3Icon aria-hidden="true" />
+      {tr(" 数据延迟")}
+    </Badge>
+  ) : null;
   return (
     <header className="app-status-bar" aria-label={tr("应用状态栏")}>
-      {navigationToggle}
+      {!mobile && navigationToggle}
       {context}
-      <div className="app-status-bar__actions" role="group" aria-label={tr("全局操作")}>
-        {aiAction}
-        {dataDelayed ? (
-          <Badge variant="warning" title={tr("最新接收事件尚未完成查询入库")} role="status">
-            <Clock3Icon aria-hidden="true" />
-            {tr(" 数据延迟")}
-          </Badge>
-        ) : null}
-        {onOpenFeedback ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="gap-1.5 px-2 text-base-content/75 hover:text-base-content"
-            aria-label={tr("提交反馈")}
-            title={tr("反馈与建议")}
-            onClick={onOpenFeedback}
-          >
-            <MessageSquareWarningIcon className="size-4" aria-hidden="true" />
-            <span className="hidden sm:inline">{tr("反馈")}</span>
-          </Button>
-        ) : null}
-        {import.meta.env.DEV && import.meta.env.VITE_DEMO_MODE !== "true" && !localPlayground ? (
-          <DevMockToggle />
-        ) : null}
-        <ThemeController />
-      </div>
+      {!mobile && (
+        <div className="app-status-bar__actions" role="group" aria-label={tr("全局操作")}>
+          {aiAction}
+          {delayBadge}
+          {onOpenFeedback ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="gap-1.5 px-2 text-base-content/75 hover:text-base-content"
+              aria-label={tr("提交反馈")}
+              title={tr("反馈与建议")}
+              onClick={onOpenFeedback}
+            >
+              <MessageSquareWarningIcon className="size-4" aria-hidden="true" />
+              <span className="hidden sm:inline">{tr("反馈")}</span>
+            </Button>
+          ) : null}
+          {import.meta.env.DEV && import.meta.env.VITE_DEMO_MODE !== "true" && !localPlayground ? (
+            <DevMockToggle />
+          ) : null}
+          <ThemeController />
+        </div>
+      )}
+      {mobile && delayBadge}
     </header>
   );
 }

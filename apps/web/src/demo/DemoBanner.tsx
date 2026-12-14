@@ -1,3 +1,4 @@
+import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { tr } from "@/i18n";
 import { docsUrl } from "@/lib/docs";
 import { useState } from "react";
@@ -5,7 +6,7 @@ import { InfoIcon, XIcon } from "lucide-react";
 
 const hiddenKey = "openrum.demoBannerHidden";
 
-export function DemoBanner() {
+export function DemoBanner({ compact = false }: { compact?: boolean }) {
   const [hidden, setHidden] = useState(() => {
     try {
       return sessionStorage.getItem(hiddenKey) === "true";
@@ -13,6 +14,21 @@ export function DemoBanner() {
       return false;
     }
   });
+  if (compact)
+    return (
+      <Popover>
+        <PopoverTrigger className="mobile-demo" aria-label={tr("演示环境")}>
+          Demo
+        </PopoverTrigger>
+        <PopoverContent align="end" className="w-60 text-sm">
+          <strong>{tr("演示环境")}</strong>
+          <p className="my-2">{tr("刷新后会重置你的修改。")}</p>
+          <a className="link" href={docsUrl()} target="_blank" rel="noreferrer">
+            {tr("自托管指南")}
+          </a>
+        </PopoverContent>
+      </Popover>
+    );
   if (hidden) return null;
   return (
     <div

@@ -1,4 +1,7 @@
 import { tr, locale } from "@/i18n";
+import { ThemeController } from "@/components/theme/ThemeController";
+import { localPlayground } from "@/lib/appBase";
+import { DevMockToggle } from "@/demo/DevMockToggle";
 import { LanguageSwitcher } from "@/i18n/LanguageSwitcher";
 import { Link } from "@tanstack/react-router";
 import {
@@ -31,6 +34,7 @@ const instanceRoleLabels: Record<InstanceRole, string> = {
 };
 
 type AccountMenuProps = {
+  mobile?: boolean;
   userId: string;
   displayName: string;
   /** Profile picture reference, see lib/avatar.ts. */
@@ -49,6 +53,7 @@ type AccountMenuProps = {
 };
 
 export function AccountMenu({
+  mobile,
   userId,
   displayName,
   avatar,
@@ -99,8 +104,8 @@ export function AccountMenu({
         </DropdownMenuTrigger>
         <DropdownMenuContent
           className="account-menu__content z-50"
-          side="top"
-          align="start"
+          side={mobile ? "bottom" : "top"}
+          align={mobile ? "end" : "start"}
           sideOffset={8}
         >
           {email ? (
@@ -122,13 +127,13 @@ export function AccountMenu({
             <DropdownMenuItem asChild>
               <Link to="/account">
                 <UserRound />
-                Account
+                {mobile ? tr("账户") : "Account"}
               </Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
               <a href={docsHref} target="_blank" rel="noreferrer">
                 <BookOpen />
-                <span>Docs</span>
+                <span>{mobile ? tr("查看文档") : "Docs"}</span>
                 <ExternalLink
                   className="ml-auto size-3.5 text-base-content/50"
                   aria-hidden="true"
@@ -143,10 +148,20 @@ export function AccountMenu({
                 }}
               >
                 <MessageSquareWarning />
-                Feedback
+                {mobile ? tr("反馈") : "Feedback"}
               </DropdownMenuItem>
             ) : null}
             <LanguageSwitcher menuItem />
+            {mobile && (
+              <div className="flex items-center justify-between px-2 text-sm">
+                <span>{tr("主题")}</span>
+                <ThemeController />
+              </div>
+            )}
+            {mobile &&
+              import.meta.env.DEV &&
+              import.meta.env.VITE_DEMO_MODE !== "true" &&
+              !localPlayground && <DevMockToggle />}
           </DropdownMenuGroup>
           {displayVersion || instanceRole ? <DropdownMenuSeparator /> : null}
           {displayVersion ? (

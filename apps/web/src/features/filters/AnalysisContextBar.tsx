@@ -166,7 +166,8 @@ export function AnalysisEnvironmentFilter() {
         <SelectItem value="all">{tr("全部环境")}</SelectItem>
         {projectEnvironments.map(({ id }) => (
           <SelectItem key={id} value={id}>
-            {environmentLabel(id)} · {id}
+            {environmentLabel(id)}
+            <span className="analysis-environment-id"> · {id}</span>
           </SelectItem>
         ))}
       </SelectContent>

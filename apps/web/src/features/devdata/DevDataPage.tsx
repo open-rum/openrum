@@ -173,7 +173,7 @@ export function DevDataQuickEntry({
           <Button
             variant="outline"
             size="icon-lg"
-            className="fixed right-[max(1.5rem,env(safe-area-inset-right))] bottom-[max(1.5rem,env(safe-area-inset-bottom))] z-40 rounded-full shadow-lg"
+            className="fixed right-[max(1.5rem,env(safe-area-inset-right))] bottom-[max(1.5rem,env(safe-area-inset-bottom))] max-md:bottom-[calc(5rem+env(safe-area-inset-bottom))] z-40 rounded-full shadow-lg"
             aria-label={tr("测试数据生成器")}
             title={busy ? tr("测试数据生成中 · 点击查看") : tr("生成测试数据（仅开发环境）")}
           >

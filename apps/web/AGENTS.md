@@ -481,6 +481,10 @@ When implementing from a selected generated mock, treat that image as the source
   scoped settings navigation using a short horizontal slide. Keep the brand and
   account areas stable, provide an explicit back row at the top, and never repeat
   the same settings rail inside the page content.
+- Below 768px, use four fixed bottom destinations (Dashboard, Issues, Performance, API)
+  plus More. Tap More or swipe up on the bar to open a Vaul drawer. Keep project, AI and
+  account actions above the filters. Tablets below 1024px start collapsed independently
+  of the desktop sidebar preference.
 - The primary sidebar navigation has three unlabelled groups split by a hairline
   (`.sidebar__nav-divider`, user request, 2026-12-09): 仪表盘、错误、性能、API、资源、日志、会话;
   分析、事件; 告警、集成. Do not add group titles. 集成

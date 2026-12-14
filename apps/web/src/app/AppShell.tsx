@@ -8,6 +8,7 @@ export function AppShell({
   navigation,
   statusBar,
   banner,
+  bottomNavigation,
   floatingTools,
   sidebarCollapsed = false,
   contentKey,
@@ -17,6 +18,7 @@ export function AppShell({
   navigation: ReactNode;
   statusBar: ReactNode;
   banner?: ReactNode;
+  bottomNavigation?: ReactNode;
   floatingTools?: ReactNode;
   sidebarCollapsed?: boolean;
   /** A project switch resets local page drafts and selections to the new project's data. */
@@ -47,6 +49,7 @@ export function AppShell({
           {content ?? <Outlet key={contentKey} />}
         </RouteLoadingInShellContext.Provider>
       </main>
+      {bottomNavigation}
       {floatingTools}
     </div>
   );

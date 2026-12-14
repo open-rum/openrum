@@ -1,18 +1,7 @@
-import { locale, tr } from "@/i18n";
+import { tr } from "@/i18n";
 import { DemoBanner } from "@/demo/DemoBanner";
 import { devMockMode } from "@/demo/mode";
-import {
-  Bell,
-  ChartPieSlice,
-  FileCode,
-  Gauge,
-  ListBullets,
-  Pulse,
-  SidebarSimple,
-  SquaresFour,
-  WarningCircle,
-  UsersThree,
-} from "@phosphor-icons/react";
+import { SidebarSimple } from "@phosphor-icons/react";
 import {
   Fragment,
   lazy,
@@ -22,9 +11,10 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactElement,
 } from "react";
-import { LogsIcon, ChartColumnIcon, PlugZapIcon } from "lucide-react";
+import { ChartColumnIcon } from "lucide-react";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate, useParams, useRouterState } from "@tanstack/react-router";
 import { AccountMenu } from "@/components/account/AccountMenu";
@@ -64,6 +54,7 @@ import {
   rememberOrganization,
   removeOrganizationAccess,
 } from "@/lib/projects/currentOrganization";
+import { primaryNavigation } from "./consoleNavigation";
 import { AppShell } from "./AppShell";
 import { AppStatusBar } from "./AppStatusBar";
 import { StoragePressureBanner } from "./StoragePressureBanner";
@@ -71,6 +62,7 @@ import { isPipelineDelayed } from "./pipelineStatus";
 import { isSdkDataRoute } from "@/features/onboarding/sdkDataRoute";
 import { DevDataDialogContext, type DevDataDialogRequest } from "@/features/devdata/devDataDialog";
 
+const MobileNavigation = lazy(() => import("./MobileNavigation"));
 const ProjectSdkGate = lazy(() => import("@/features/onboarding/ProjectSdkGate"));
 const FeedbackDialog = lazy(() => import("@/components/feedback/FeedbackDialog"));
 const OrganizationCreateDialog = lazy(() =>
@@ -97,74 +89,19 @@ function isSecondaryNavigationPath(pathname: string) {
   );
 }
 
-// Three unlabelled groups, divided by a hairline: monitoring and investigation,
-// behaviour analysis, then configuration and integrations.
-const primaryNavigation = [
-  [
-    {
-      label: tr("仪表盘"),
-      icon: SquaresFour,
-      to: "/projects/$projectId/overview",
-      preserveAnalysisContext: true,
-    },
-    {
-      label: locale === "en" ? "Issues" : tr("错误"),
-      icon: WarningCircle,
-      to: "/projects/$projectId/issues",
-      preserveAnalysisContext: true,
-    },
-    {
-      label: tr("性能"),
-      icon: Gauge,
-      to: "/projects/$projectId/performance",
-      preserveAnalysisContext: true,
-    },
-    {
-      label: "API",
-      icon: Pulse,
-      to: "/projects/$projectId/apis",
-      preserveAnalysisContext: true,
-    },
-    {
-      label: tr("资源"),
-      icon: FileCode,
-      to: "/projects/$projectId/resources",
-      preserveAnalysisContext: true,
-    },
-    {
-      label: tr("日志"),
-      icon: LogsIcon,
-      to: "/projects/$projectId/logs",
-      preserveAnalysisContext: true,
-    },
-    {
-      label: tr("会话"),
-      icon: UsersThree,
-      to: "/projects/$projectId/sessions",
-      preserveAnalysisContext: true,
-    },
-  ],
-  [
-    {
-      label: tr("事件"),
-      icon: ListBullets,
-      to: "/projects/$projectId/events",
-      preserveAnalysisContext: true,
-    },
-    {
-      label: tr("分析"),
-      icon: ChartPieSlice,
-      to: "/projects/$projectId/analytics",
-      preserveAnalysisContext: true,
-    },
-  ],
-  [
-    { label: tr("告警"), icon: Bell, to: "/projects/$projectId/alerts" },
-    { label: tr("集成"), icon: PlugZapIcon, to: "/projects/$projectId/integrations" },
-  ],
-] as const;
+function screenSize() {
+  return window.innerWidth < 768 ? "phone" : window.innerWidth < 1024 ? "tablet" : "desktop";
+}
+
+function subscribeSize(notify: () => void) {
+  window.addEventListener("resize", notify);
+  return () => window.removeEventListener("resize", notify);
+}
 
 export function App() {
+  const size = useSyncExternalStore(subscribeSize, screenSize);
+  const mobile = size === "phone";
+  const [tabletCollapsed, setTabletCollapsed] = useState(true);
   const [devDataRequest, setDevDataRequest] = useState<DevDataDialogRequest>();
   const [cleanScreenshotMode] = useState(
     () => import.meta.env.DEV && new URLSearchParams(window.location.search).get("clean") === "1",
@@ -174,16 +111,18 @@ export function App() {
       setDevDataRequest((current) => ({ project, sequence: (current?.sequence ?? 0) + 1 }));
     }
   }, []);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+  const [desktopCollapsed, setDesktopCollapsed] = useState(() => {
     try {
       return (
-        !isSecondaryNavigationPath(window.location.pathname) &&
+        (screenSize() !== "desktop" || !isSecondaryNavigationPath(window.location.pathname)) &&
         window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === "true"
       );
     } catch {
       return false;
     }
   });
+  const sidebarCollapsed = size === "tablet" ? tabletCollapsed : !mobile && desktopCollapsed;
+  const setSidebarCollapsed = size === "tablet" ? setTabletCollapsed : setDesktopCollapsed;
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [creatingOrganization, setCreatingOrganization] = useState(false);
   const organizationDialogTrigger = useRef<HTMLButtonElement | null>(null);
@@ -321,12 +260,13 @@ export function App() {
   }, [explicitOrganizationId, user.userId]);
   useEffect(() => {
     try {
-      window.localStorage.setItem(SIDEBAR_STORAGE_KEY, String(sidebarCollapsed));
+      window.localStorage.setItem(SIDEBAR_STORAGE_KEY, String(desktopCollapsed));
     } catch {
       // Sidebar controls remain usable when browser storage is blocked.
     }
-  }, [sidebarCollapsed]);
+  }, [desktopCollapsed]);
   useEffect(() => {
+    if (mobile) return;
     const toggleSidebar = (event: KeyboardEvent) => {
       if (event.key?.toLowerCase() !== "b" || (!event.metaKey && !event.ctrlKey)) return;
       event.preventDefault();
@@ -334,7 +274,7 @@ export function App() {
     };
     window.addEventListener("keydown", toggleSidebar);
     return () => window.removeEventListener("keydown", toggleSidebar);
-  }, []);
+  }, [mobile, setSidebarCollapsed]);
   const signOut = useMutation({
     mutationFn: logout,
     onSuccess: () => {
@@ -343,6 +283,32 @@ export function App() {
     },
   });
 
+  const demo = import.meta.env.VITE_DEMO_MODE === "true" || (import.meta.env.DEV && devMockMode);
+  const aiAction =
+    analysisContext && isAnalysisRoute(pathname) && project ? (
+      <AIAnalysisButton projectId={project.id} projectName={project.name} pathname={pathname} />
+    ) : undefined;
+  const settingsNav = (
+    <SettingsNav
+      organizationName={organization?.name}
+      project={project}
+      showInstance={Boolean(user.instanceRole)}
+      instanceOwner={user.instanceRole === "instance_owner"}
+    />
+  );
+  const analysisSearch = analysisContext
+    ? {
+        // A relative range travels by name and resolves on arrival.
+        ...(analysisContext.timePreset
+          ? {}
+          : {
+              from: analysisContext.from.toISOString(),
+              to: analysisContext.to.toISOString(),
+            }),
+        timePreset: analysisContext.timePreset,
+        environment: analysisContext.environment,
+      }
+    : undefined;
   const shell = (
     <DevDataDialogContext.Provider
       value={
@@ -382,9 +348,24 @@ export function App() {
             ) : undefined
           }
           sidebarCollapsed={sidebarCollapsed}
+          bottomNavigation={
+            mobile ? (
+              <Suspense fallback={null}>
+                <MobileNavigation
+                  pathname={pathname}
+                  projectId={project?.id}
+                  search={analysisSearch}
+                  settingsActive={settingsActive}
+                  settingsNav={settingsNav}
+                />
+              </Suspense>
+            ) : null
+          }
           banner={
-            import.meta.env.VITE_DEMO_MODE === "true" || (import.meta.env.DEV && devMockMode) ? (
-              <DemoBanner />
+            demo ? (
+              mobile ? null : (
+                <DemoBanner />
+              )
             ) : (
               <StoragePressureBanner
                 pressure={storagePressureQuery.data}
@@ -410,17 +391,10 @@ export function App() {
           }
           statusBar={
             <AppStatusBar
+              mobile={mobile}
               dataDelayed={isPipelineDelayed(connectionStatusQuery.data)}
               onOpenFeedback={() => setFeedbackOpen(true)}
-              aiAction={
-                analysisContext && isAnalysisRoute(pathname) && project ? (
-                  <AIAnalysisButton
-                    projectId={project.id}
-                    projectName={project.name}
-                    pathname={pathname}
-                  />
-                ) : undefined
-              }
+              aiAction={mobile ? undefined : aiAction}
               context={
                 analysisContext &&
                 isAnalysisRoute(pathname) &&
@@ -473,99 +447,90 @@ export function App() {
                 />
               </div>
 
-              <div
-                className="sidebar-nav-switcher"
-                data-level={settingsActive ? "settings" : "primary"}
-              >
-                <div className="sidebar-nav-switcher__track">
-                  <div
-                    className="sidebar-nav-switcher__panel"
-                    aria-hidden={settingsActive}
-                    inert={settingsActive ? true : undefined}
-                  >
-                    <nav className="sidebar__nav" aria-label={tr("主导航")}>
-                      {primaryNavigation.map((group, index) => (
-                        <Fragment key={group[0].to}>
-                          {index > 0 ? (
-                            <div className="sidebar__nav-divider" role="separator" />
-                          ) : null}
-                          {group.map((item) => {
-                            const { label, icon: Icon, to } = item;
-                            const sharedAnalysisSearch =
-                              "preserveAnalysisContext" in item &&
-                              item.preserveAnalysisContext &&
-                              analysisContext
-                                ? {
-                                    // A relative range travels by name and resolves on arrival.
-                                    ...(analysisContext.timePreset
-                                      ? {}
-                                      : {
-                                          from: analysisContext.from.toISOString(),
-                                          to: analysisContext.to.toISOString(),
-                                        }),
-                                    timePreset: analysisContext.timePreset,
-                                    environment: analysisContext.environment,
-                                  }
-                                : undefined;
-                            return (
-                              <SidebarTooltip key={to} label={label} enabled={sidebarCollapsed}>
-                                {project ? (
-                                  <Link
-                                    className="nav-item"
-                                    to={to}
-                                    params={{ projectId: project.id }}
-                                    search={sharedAnalysisSearch}
-                                    activeProps={{ className: "is-active" }}
-                                    aria-label={label}
-                                  >
-                                    <Icon size={17} />
-                                    <span>{label}</span>
-                                  </Link>
-                                ) : (
-                                  <Link className="nav-item" to="/projects" aria-label={label}>
-                                    <Icon size={17} />
-                                    <span>{label}</span>
-                                  </Link>
-                                )}
-                              </SidebarTooltip>
-                            );
-                          })}
-                        </Fragment>
-                      ))}
-                    </nav>
-                  </div>
+              {mobile ? (
+                <>
+                  {demo ? <DemoBanner compact /> : null}
+                  {aiAction}
+                </>
+              ) : (
+                <div
+                  className="sidebar-nav-switcher"
+                  data-level={settingsActive ? "settings" : "primary"}
+                >
+                  <div className="sidebar-nav-switcher__track">
+                    <div
+                      className="sidebar-nav-switcher__panel"
+                      aria-hidden={settingsActive}
+                      inert={settingsActive ? true : undefined}
+                    >
+                      <nav className="sidebar__nav" aria-label={tr("主导航")}>
+                        {primaryNavigation.map((group, index) => (
+                          <Fragment key={group[0].to}>
+                            {index > 0 ? (
+                              <div className="sidebar__nav-divider" role="separator" />
+                            ) : null}
+                            {group.map((item) => {
+                              const { label, icon: Icon, to } = item;
+                              const sharedAnalysisSearch =
+                                "preserveAnalysisContext" in item ? analysisSearch : undefined;
+                              return (
+                                <SidebarTooltip key={to} label={label} enabled={sidebarCollapsed}>
+                                  {project ? (
+                                    <Link
+                                      className="nav-item"
+                                      to={to}
+                                      params={{ projectId: project.id }}
+                                      search={sharedAnalysisSearch}
+                                      activeProps={{ className: "is-active" }}
+                                      aria-label={label}
+                                    >
+                                      <Icon size={17} />
+                                      <span>{label}</span>
+                                    </Link>
+                                  ) : (
+                                    <Link className="nav-item" to="/projects" aria-label={label}>
+                                      <Icon size={17} />
+                                      <span>{label}</span>
+                                    </Link>
+                                  )}
+                                </SidebarTooltip>
+                              );
+                            })}
+                          </Fragment>
+                        ))}
+                      </nav>
+                    </div>
 
-                  <div
-                    className="sidebar-nav-switcher__panel sidebar-nav-switcher__panel--settings"
-                    aria-hidden={!settingsActive}
-                    inert={!settingsActive ? true : undefined}
-                  >
-                    <SettingsNav
-                      organizationName={organization?.name}
-                      project={project}
-                      showInstance={Boolean(user.instanceRole)}
-                      instanceOwner={user.instanceRole === "instance_owner"}
-                    />
+                    <div
+                      className="sidebar-nav-switcher__panel sidebar-nav-switcher__panel--settings"
+                      aria-hidden={!settingsActive}
+                      inert={!settingsActive ? true : undefined}
+                    >
+                      {settingsNav}
+                    </div>
                   </div>
                 </div>
-              </div>
+              )}
 
               <div className="sidebar__footer">
-                <nav className="sidebar__utility-nav" aria-label={tr("快捷入口")}>
-                  <SidebarTooltip label={tr("组织用量")} enabled={sidebarCollapsed}>
-                    <Link
-                      className="nav-item"
-                      to="/usage"
-                      activeProps={{ className: "is-active" }}
-                      aria-label={tr("组织用量")}
-                    >
-                      <ChartColumnIcon size={17} />
-                      <span>{tr("组织用量")}</span>
-                    </Link>
-                  </SidebarTooltip>
-                </nav>
+                {!mobile && (
+                  <nav className="sidebar__utility-nav" aria-label={tr("快捷入口")}>
+                    <SidebarTooltip label={tr("组织用量")} enabled={sidebarCollapsed}>
+                      <Link
+                        className="nav-item"
+                        to="/usage"
+                        activeProps={{ className: "is-active" }}
+                        aria-label={tr("组织用量")}
+                      >
+                        <ChartColumnIcon size={17} />
+                        <span>{tr("组织用量")}</span>
+                      </Link>
+                    </SidebarTooltip>
+                  </nav>
+                )}
                 <div className="account-panel">
                   <AccountMenu
+                    mobile={mobile}
                     userId={user.userId}
                     displayName={user.displayName}
                     avatar={user.avatar}

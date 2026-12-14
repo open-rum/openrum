@@ -891,6 +891,9 @@ export default {
   "这个网络地址注册得太频繁了，请稍后再试。":
     "Too many registrations from this address. Try later.",
   项目不可用: "Project unavailable",
+  更多: "More",
+  全部功能: "All features",
+  主题: "Theme",
   更多操作: "More actions",
   最近发生: "Last seen",
   "复制事件 ID": "Copy event ID",
