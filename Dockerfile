@@ -14,6 +14,8 @@ COPY packages/sourcemap/package.json packages/sourcemap/package.json
 COPY packages/cli/package.json packages/cli/package.json
 COPY examples/react-vite/package.json examples/react-vite/package.json
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile --no-runtime
+COPY versions.json ./
+COPY internal/catalog/testdata/catalog.golden.json internal/catalog/testdata/catalog.golden.json
 COPY apps/web apps/web
 COPY packages packages
 RUN pnpm --filter @openrum/browser build && pnpm --filter @openrum/web build
