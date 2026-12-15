@@ -107,7 +107,7 @@ kubectl -n openrum logs -l app.kubernetes.io/component=migration --tail=-1
 
 ## 第一个管理员
 
-安装完成后立即打开 `https://<你的域名>/setup`，按[首次使用与维护](/zh/docs/getting-started/production-deployment/first-run/)创建首位管理员。
+安装完成后立即打开 `https://<你的域名>/setup`，按[初始化与验证](/zh/docs/getting-started/production-deployment/first-run/)创建首位管理员。
 
 `POST /api/v1/setup/bootstrap` 仅在数据库 `users` 表为空时开放，并通过 PostgreSQL 事务级咨询锁（advisory lock）串行化并发请求。一旦首个管理员创建完成，初始化入口便永久关闭，后续请求一律返回 `409 ALREADY_INITIALIZED`。
 

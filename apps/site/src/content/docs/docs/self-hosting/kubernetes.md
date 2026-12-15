@@ -107,7 +107,7 @@ Each Go service (`api`, `ingest`, `consumer`, `worker`) exposes `/health/ready`,
 
 ## The first administrator
 
-Open `https://<your-domain>/setup` immediately after installation and follow [First use and maintenance](/docs/getting-started/production-deployment/first-run/).
+Open `https://<your-domain>/setup` immediately after installation and follow [Initialize and verify](/docs/getting-started/production-deployment/first-run/).
 
 `POST /api/v1/setup/bootstrap` is only open while the `users` table is empty and serialises concurrent requests with a PostgreSQL advisory lock. As soon as the first administrator is created, the setup window closes permanently and any further bootstrap attempt returns `409 ALREADY_INITIALIZED`.
 
