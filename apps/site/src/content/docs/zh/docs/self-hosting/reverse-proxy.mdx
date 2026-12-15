@@ -14,10 +14,12 @@ import { Aside, CardGrid, LinkCard, TabItem, Tabs } from "@astrojs/starlight/com
 
 单机部署推荐使用 `production.external-proxy.yml`，外置反向代理直接连接**一条上游**（`http://127.0.0.1:8080`），中间不再经过额外 Nginx 容器跳数。该覆盖文件会自动禁用内置 Caddy（`edge`），并将原生承接 `/api/`、`/sdk/`、`/ingest/`、`/` 四条路由的统一应用容器 `openrum` 直接绑定到 `127.0.0.1:${OPENRUM_HTTP_PORT:-8080}`。
 
+只有**同机代理**能使用此回环地址。独立云负载均衡可通过私网访问宿主机代理，仅允许负载均衡连接该监听端口，再由代理转发到回环地址。不要将 8080 暴露到公网。下方地址仅为示例，请替换为实际可信代理地址。
+
 1. 使用外置反代模式生成 `.env.production`（将宿主机反代经 Docker 端口映射连接容器时的网桥网关 IP，以及外层 Cloudflare / 云负载均衡网段填入 `--trusted-proxies`）：
 
    ```sh
-   ./init.sh --domain rum.example.com --proxy external --trusted-proxies 127.0.0.1,172.30.77.1
+   ./init.sh --domain rum.example.com --proxy external --trusted-proxies 172.30.77.1
    ```
 
 2. 使用外置反代覆盖文件启动 OpenRUM：
@@ -213,11 +215,11 @@ OpenRUM 绝不会盲信客户端提交的转发头——否则任何调用方都
 
 Ingest 在计算单 IP 限流时，会**从右向左**遍历 `X-Forwarded-For`，跳过所有命中 `INGEST_TRUSTED_PROXIES` 的代理跳点：
 
-- **单机部署的单端口模式（`production.external-proxy.yml`）：** 外置代理直连 `127.0.0.1:8080` 上的 `openrum` 容器，无额外中间容器跳数。在 `.env.production` 中将 `openrum` 看到的代理对端 IP（如宿主机代理访问容器时的 Docker 网桥网关 IP）与外层云 SLB / CDN 网段填入 `INGEST_TRUSTED_PROXIES`（例如 `172.30.77.1,10.0.0.0/8,173.245.48.0/20`）。
+- **单机部署的单端口模式（`production.external-proxy.yml`）：** 外置代理直连 `127.0.0.1:8080` 上的 `openrum` 容器，无额外中间容器跳数。在 `.env.production` 中将 `openrum` 看到的代理对端 IP（如宿主机代理访问容器时的 Docker 网桥网关 IP）与外层云 SLB / CDN 网段填入 `INGEST_TRUSTED_PROXIES`（例如 `172.30.77.1,192.0.2.10/32,198.51.100.8/32`）。
 - **多上游直连或 Kubernetes：** 用逗号分隔填入链路中的**每一层可信代理**，例如：
 
 ```sh
-INGEST_TRUSTED_PROXIES=172.30.77.10,10.0.0.0/8,173.245.48.0/20
+INGEST_TRUSTED_PROXIES=172.30.77.10,192.0.2.10/32,198.51.100.8/32
 ```
 
 若遗漏任一中间代理，Ingest 会在该代理 IP 处停止解析，导致所有访客共享同一个 `1000 req/s` 限流桶。
@@ -297,7 +299,7 @@ Project 的允许来源（Allowed Origins）不用改：同源 `POST` 请求仍�
 
 <CardGrid>
   <LinkCard
-    title="生产上线前检查清单"
+    title="首次验收与上线检查"
     href="/zh/docs/self-hosting/go-live-checklist/"
     description="在承接生产流量前逐项核对安全、路由、告警与备份。"
   />

@@ -1,19 +1,24 @@
 ---
-title: 分布式部署（Kubernetes + Helm）
+title: Kubernetes + Helm 部署准备
 description: 先核对前置要求，再准备集群、数据库和 Kafka，然后安装服务。
 appliesTo: Alpha
 ---
 
 import { Steps, Aside, LinkCard } from "@astrojs/starlight/components";
 
-本指南介绍如何使用 Helm 在 Kubernetes 集群中部署 OpenRUM。各服务可以独立扩缩容和滚动升级。请先准备集群、域名和数据服务。官方已发布 Helm Chart 和应用镜像，无需下载源码。如果只有一台 Linux 服务器，请参考[单机部署（Docker Compose）](/zh/docs/self-hosting/docker-production/)。如需在本地体验，请参考[本地开发](/zh/docs/getting-started/local-development/)。
+**① 部署准备** → [② 安装服务](/zh/docs/getting-started/production-deployment/install/) → [③ 初始化与验证](/zh/docs/getting-started/production-deployment/first-run/)
+
+使用已发布的 Helm Chart 和镜像在 Kubernetes 部署 OpenRUM，各服务可独立扩缩容和滚动升级。如果只有一台 Linux 服务器，请参考[单机部署（Docker Compose）](/zh/docs/self-hosting/docker-production/)。如需在本地体验，请参考[本地开发](/zh/docs/getting-started/local-development/)。
 
 <Aside type="caution" title="接入生产流量前">
   当前产品处于
   Alpha。先在预发布环境走通本指南，再接入真实流量。文中的域名、密码和镜像仓库都是示例，执行前必须替换。
 </Aside>
 
-## 整体结构
+<span id="整体结构" aria-hidden="true"></span>
+
+<details>
+<summary>事件如何进入控制台</summary>
 
 ```text
 被监控的浏览器应用 → HTTPS /ingest → Ingest → Kafka → Consumer → ClickHouse
@@ -22,11 +27,15 @@ import { Steps, Aside, LinkCard } from "@astrojs/starlight/components";
 Worker            → 后台任务、告警、可选的 Source Map 对象存储
 ```
 
-Helm Chart 部署五个 OpenRUM 应用服务、数据库迁移任务，默认还会运行一个单实例 Redis。数据库、Kafka、TLS 证书和运行时 Secret 需要提前准备，Chart 不会替你创建它们。现在就要明确：集群和各数据服务由谁维护，实例使用哪个公开域名。
+</details>
+
+Chart 默认部署五个应用服务、数据库迁移任务和单实例 Redis。先确定域名、集群和数据服务的维护人，自行准备数据库、Kafka 和 TLS 证书。运行时 Secret 在安装阶段创建。
 
 ## 前置要求
 
-动手之前逐项核对。ClickHouse 这一行最容易被漏掉。
+<Aside type="caution" title="启动前先限制访问">
+  在首个管理员创建完成前，只允许部署人员访问应用，包括 `/setup` 和 `/api/v1/setup/*`。能抢先提交 `POST /api/v1/setup/bootstrap` 的人就能取得实例管理权。
+</Aside>
 
 | 项目 | 需要什么 | 说明 |
 | --- | --- | --- |
@@ -34,9 +43,9 @@ Helm Chart 部署五个 OpenRUM 应用服务、数据库迁移任务，默认还
 | Helm、kubectl | 本地已安装，且能够访问目标集群 | 用于安装和检查 |
 | Ingress 与 HTTPS | 一个 Ingress Controller、指向它的域名（如 `rum.example.com`），以及覆盖该域名的证书 | 生产环境要求 HTTPS |
 | PostgreSQL | 一个数据库，以及能执行 Schema 迁移的账号 | 控制平面数据 |
-| **ClickHouse** | 一个 ClickHouse 数据库（支持单节点 `standalone`、ClickHouse Cloud `shared` 或带 Keeper/ZooKeeper 的 `replicated` 集群） | 默认 `CLICKHOUSE_TOPOLOGY=auto` 自动探测；自定义复制集群名通过 `config.clickhouse.cluster` 指定（见第 2 步） |
+| **ClickHouse** | 单节点（`standalone`）、共享存储（`shared`）或复制集群（`replicated`）任选其一 | `config.clickhouse.topology` 默认 `auto`，无需专门搭建集群 |
 | Kafka | 下面示例的主题至少需要三个 Broker，且不要依赖自动建主题 | 第 3 步自己创建主题 |
-| Redis | 可选 | Chart 默认运行一个单实例 Redis；需要高可用时使用你自己的 |
+| Redis | Chart 默认部署单实例 | 需要高可用时改用外置 Redis 私网地址 |
 | 镜像访问 | 节点能从 `ghcr.io` 拉取 | 镜像是公开的。只有要把镜像同步到自己的仓库，或运行修改过的源码时，才需要你自己的仓库 |
 | 容量 | 持久化存储、备份和容量告警，并按预期流量预留空间 | 见[容量规划](/zh/docs/self-hosting/capacity/) |
 
@@ -46,7 +55,7 @@ Helm Chart 部署五个 OpenRUM 应用服务、数据库迁移任务，默认还
 
 1. ## 确认能访问集群
 
-   ```sh
+   ```sh wrap
    kubectl version
    helm version
    kubectl get nodes
@@ -61,17 +70,20 @@ Helm Chart 部署五个 OpenRUM 应用服务、数据库迁移任务，默认还
 
    请数据库负责人为 OpenRUM 创建独立数据库和账号。PostgreSQL、ClickHouse 账号需要能执行首次迁移中的建表及后续迁移。
 
-   <Aside type="note" title="按实际环境选择 ClickHouse 拓扑">
+   <details>
+   <summary>ClickHouse Cloud 和复制集群的配置</summary>
+
      OpenRUM 通过 `config.clickhouse.topology`（默认 `auto`）支持三种 ClickHouse 布局：`standalone`（单节点，无需 Keeper）、`shared`（ClickHouse Cloud 等托管共享存储）与 `replicated`（带 Keeper/ZooKeeper 与 shard/replica 宏的多节点 `ON CLUSTER <config.clickhouse.cluster>`）。接入 ClickHouse Cloud 时可设为 `shared`（或保留 `auto`），若限制访问 `system.disks` 请关闭 `config.storagePressure.guardEnabled`。详见[ClickHouse 拓扑模式](/zh/docs/self-hosting/dependencies/#拓扑模式与云托管-clickhouse)。
-   </Aside>
+
+   </details>
 
    **完成标志：** 两个数据库都能从集群连接，且与所选 ClickHouse 拓扑匹配。
 
 1. ## 创建 Kafka 主题
 
-   Kafka 自动建主题已关闭。提前创建 `rum-events-v1` 和 `rum-events-v1.dlq`。下面示例适用于至少三个 Broker 的集群，分区数需按实际负载规划：
+   Chart 默认不开启 `kafkaInit`。提前创建 `rum-events-v1` 和 `rum-events-v1.dlq`。下面示例适用于至少三个 Broker 的集群，分区数需按实际负载规划：
 
-   ```sh
+   ```sh wrap
    kafka-topics.sh --bootstrap-server kafka-0:9092 --create --if-not-exists \
      --topic rum-events-v1 --partitions 12 --replication-factor 3 \
      --config min.insync.replicas=2 --config retention.ms=604800000
@@ -79,11 +91,14 @@ Helm Chart 部署五个 OpenRUM 应用服务、数据库迁移任务，默认还
      --topic rum-events-v1.dlq --partitions 12 --replication-factor 3 \
      --config min.insync.replicas=2 --config retention.ms=604800000
    kafka-topics.sh --bootstrap-server kafka-0:9092 --topic rum-events-v1 --describe
+   kafka-topics.sh --bootstrap-server kafka-0:9092 --topic rum-events-v1.dlq --describe
    ```
 
-   命令在能访问 Broker、安装有 Kafka 管理工具的环境运行；替换 Broker 地址，并按集群要求提供管理工具认证配置。这里保留期为 7 天，稍后的 `kafkaRetentionDuration` 必须与实际配置一致。已有主题要核对其配置，`--if-not-exists` 不会更新它。
+   命令在能访问 Broker、安装有 Kafka 管理工具的环境运行；替换 Broker 地址，并按集群要求提供管理工具认证配置。这里保留期为 7 天，稍后的 `config.kafkaRetentionDuration` 必须与实际配置一致。已有主题要核对其配置，`--if-not-exists` 不会更新它。
 
    **完成标志：** 两个 Kafka 主题存在且副本健康，所有数据服务都能从集群访问。
+
+   检查失败时，先核对 Kubernetes 上下文和权限，再从集群内检查 DNS、网络策略、数据库授权和 Kafka Broker 地址。
 
 </Steps>
 

@@ -166,17 +166,10 @@ export default defineConfig({
                   },
                   collapsed: true,
                   items: [
-                    {
-                      slug: "docs/getting-started/production-deployment",
-                      label: "Prepare for Kubernetes + Helm",
-                      translations: {
-                        zh: "Kubernetes + Helm 部署准备",
-                        "zh-CN": "Kubernetes + Helm 部署准备",
-                      },
-                    },
+                    { slug: "docs/getting-started/production-deployment" },
                     { slug: "docs/getting-started/production-deployment/install" },
-                    { slug: "docs/self-hosting/helm-configuration" },
                     { slug: "docs/getting-started/production-deployment/first-run" },
+                    { slug: "docs/self-hosting/helm-configuration" },
                     { slug: "docs/self-hosting/kubernetes" },
                   ],
                 },

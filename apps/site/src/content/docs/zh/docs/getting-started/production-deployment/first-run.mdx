@@ -1,58 +1,82 @@
 ---
-title: 首次使用与维护
+title: 初始化与验证
 description: 初始化管理员，验证真实事件，并配置可选功能和日常维护。
 appliesTo: Alpha
 ---
 
-import { Steps, CardGrid, LinkCard } from "@astrojs/starlight/components";
+import { Steps, Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-先完成[安装服务](/zh/docs/getting-started/production-deployment/install/)并确认服务就绪。
+[① 部署准备](/zh/docs/getting-started/production-deployment/) → [② 安装服务](/zh/docs/getting-started/production-deployment/install/) → **③ 初始化与验证**
+
+Helm 检查通过后，由部署人员创建首个管理员。生产安装不提供演示账号。
+
+<Aside type="caution" title="初始化期间保持访问受限">
+  在首个管理员创建完成前，只允许部署人员访问应用，包括 `/setup` 和 `/api/v1/setup/*`。能抢先提交 `POST /api/v1/setup/bootstrap` 的人就能取得实例管理权。
+</Aside>
 
 <Steps>
 
 1. ## 创建第一个管理员
 
-   从仅允许部署人员访问的网络打开 `https://rum.example.com/setup`，选择一种方式初始化。
+   由部署人员在受限网络打开 `https://rum.example.com/setup`，填写姓名、工作邮箱和密码。密码至少 8 个字符，包含大小写字母和符号。
 
-   - **本地账号**。填写管理员姓名、工作邮箱和密码。密码至少 8 个字符，须同时包含大写字母、小写字母和符号。
-   - **LDAP 账号**。如果[部署时已配置 LDAP](/zh/docs/self-hosting/authentication/#通过环境变量或-helm-预配置可选)，在表单上方选择部署时配置的 LDAP 登录方式并输入目录凭证。实例 Owner 使用同一个目录账号登录和验证敏感操作。需要在目录服务不可用时恢复访问，可在 **Account** 主动设置独立的 OpenRUM 密码。
+   <details>
+   <summary>使用预配置的 LDAP 账号</summary>
 
-   点击**创建实例并继续**，进入**可选系统配置向导**（`/setup/optional`），按需配置邮件服务、对象存储、认证与访问、数据生命周期，也可以直接跳过进入控制台。如果环境变量或 Helm 已配置 SMTP，向导会跳过邮件步骤。部署时配置的登录方式和开放注册策略在初始化后于登录页生效，并在**系统设置 → 认证与访问**中以只读方式展示。
+   如果[部署时已配置 LDAP](/zh/docs/self-hosting/authentication/#通过环境变量或-helm-预配置可选)，在表单上方选择部署时配置的 LDAP 登录方式并输入目录凭证。实例 Owner 使用同一个目录账号登录和验证敏感操作。需要在目录服务不可用时恢复访问，可在 **Account** 主动设置独立的 OpenRUM 密码。
 
-   | 可选配置项 | 默认值 | 在哪里配置 | 何时需要配与详细指南 |
-   | --- | --- | --- | --- |
-   | **开放注册 / 邀请策略** | 关闭（仅受邀加入并由管理员审批） | 初始化向导第 3 步或 **系统设置 → 认证与访问**（仅 Instance Owner 可改）；或 Helm `config.auth.allowSignup` / `OPENRUM_AUTH_ALLOW_SIGNUP`（优先且锁定为只读） | 需要允许成员在 `/register` 自助注册时开启；邮箱自主注册需先配置 SMTP，见[成员与账号](/zh/docs/product/members-and-accounts/)。 |
-   | **登录方式**（本地密码、Google、GitHub、飞书 / Lark、钉钉、企业微信、多 OIDC、LDAP） | 仅本地邮箱 + 密码（始终保留） | 初始化向导第 3 步或 **系统设置 → 认证与访问**（需在 `openrum-runtime` 中配置 `OPENRUM_MASTER_KEY`）；或 Helm `config.auth.*` + 运行时 Secret / `OPENRUM_AUTH_*`（优先且锁定为只读） | 需接入 Google、GitHub、飞书 / Lark、钉钉、企业微信、企业多 OIDC 或 LDAP/LDAPS 目录登录时配置，见[控制台认证](/zh/docs/self-hosting/authentication/)。 |
-   | **数据保存天数**（原始事件、聚合指标、Source Map） | 原始事件 `14` 天（`1`–`90`）；聚合指标 `90` 天（`1`–`730`）；Source Map `0`（跟随 Release） | 初始化向导第 4 步或 **系统设置 → 数据生命周期**（各项目可在 **项目设置 → 数据管理** 覆盖原始事件保留天数；Chart 未暴露 `OPENRUM_DEFAULT_*` 锁定变量） | 按 ClickHouse 容量预算或合规周期调整保留期时配置，见[数据保留](/zh/docs/self-hosting/storage-pressure/)。 |
-   | **出站邮件（SMTP）** | 未配置 | 初始化向导第 1 步或 **系统设置 → 邮件服务**（需 `OPENRUM_MASTER_KEY`）；或 Helm `config.smtp` + `SMTP_PASSWORD` Secret（优先且锁定，向导自动跳过） | 需要找回密码、邮件邀请成员、邮箱开放注册验证时配置，见[邮件服务](/zh/docs/self-hosting/email/)。 |
-   | **对象存储**（OSS / S3 / MinIO / R2） | 未配置 | 初始化向导第 2 步或 **系统设置 → 对象存储**（需 `OPENRUM_MASTER_KEY`）；或 Helm `config.objectStorage` + 运行时 Secret / IAM/RAM 角色（优先且锁定） | 需要上传 Source Map 还原压缩堆栈或上传自定义头像时配置，见[配置对象存储](/zh/docs/self-hosting/object-storage-setup/)。 |
-   | **启动前运行环境项**（可信代理、地理归属、离线集群、磁盘保护） | `updateCheckEnabled: true`、`storagePressure.guardEnabled: true` | `values.production.yaml` + `helm upgrade` | 调整 `config.ingestTrustedProxies`、`config.geoCountryHeader`、`config.updateCheckEnabled` 或 `config.storagePressure` 时，见 [Helm 配置](/zh/docs/self-hosting/helm-configuration/)与 [Helm values](/zh/docs/reference/helm-values/)。 |
+   </details>
 
-   生产 Helm 部署不导入本地演示账号。首个管理员创建完成后，该入口永久关闭（后续请求返回 `409 ALREADY_INITIALIZED`）；以后使用创建的账号登录。如果提示已初始化，使用现有管理员账号，不要重复初始化。
+   点击**创建实例并继续**，成为首位实例管理员（Instance Owner）和 **OpenRUM** 系统组织的 Owner。在 `/setup/optional` 可配置邮件、对象存储、认证与访问、数据生命周期，或点**全部跳过，进入控制台**。以后可在**系统设置**调整。部署时已锁定的配置在控制台中只读。
 
-   首个账号同时为实例 Owner 和默认 **OpenRUM** 组织的 Owner。进入控制台后会打开 **OpenRUM Console** 项目概览，首批浏览器事件入库后自动显示数据。
+   控制台托管凭据需要 `OPENRUM_MASTER_KEY`，请在运行时 Secret 中提供。
 
-   内置 Browser SDK 通过本实例的上报管道采集控制台页面访问、浏览器错误类别和性能指标。页面使用路由模板记录，采集范围不含表单输入、请求与响应数据及原始错误文本。
+   <details>
+   <summary>哪些设置可以在向导中配置，或留到以后？</summary>
 
-   升级后 API 启动时，只要实例仍有活跃且已获批准的 Instance Owner，就会创建独立的系统组织及控制台项目。原始初始化审计记录缺失时也一样。系统组织由其中一位符合条件的 Instance Owner 担任 Owner，其他活跃且已获批准的用户获得该组织的 Viewer 权限。原有组织、项目和角色保持原样。后续启动会复用已创建的系统组织和项目。
+   - [邮件服务](/zh/docs/self-hosting/email/)和[对象存储](/zh/docs/self-hosting/object-storage-setup/)默认未配置。找回密码、邮件邀请和邮箱验证需要 SMTP，已配置时向导会跳过邮件步骤。上传 Source Map 和头像需要 OSS 或 S3 兼容存储（含 MinIO、R2）。
+   - [登录方式](/zh/docs/self-hosting/authentication/)默认为本地邮箱和密码，可添加 Google、GitHub、飞书 / Lark、钉钉、企业微信、OIDC 或 LDAP。[自助注册](/zh/docs/product/members-and-accounts/)默认关闭，实例 Owner 可在**认证与访问**中开放 `/register`，邮箱注册需要 SMTP。
+   - [数据生命周期](/zh/docs/self-hosting/storage-pressure/)默认保留原始事件 14 天（1–90）、聚合指标 90 天（1–730），Source Map 默认为 0（跟随 Release）。可在**项目设置 → 数据管理**覆盖原始事件保留期。Chart 没有锁定这些默认保留期的 values。
+
+   </details>
+
+   若提示已初始化，请用已有账号登录。`GET /setup` 仍可返回控制台页面（HTTP 200），再次提交 `POST /api/v1/setup/bootstrap` 会返回 `409 ALREADY_INITIALIZED`。
+
+1. **检查控制台自监控。** 默认打开的 **OpenRUM Console** 项目概览只展示控制台自身的数据。浏览几个页面，再查看最近访问。若没有数据，检查浏览器对 `/ingest/` 的请求和服务日志。系统组织不能创建业务项目，看到自监控数据后还需单独验证业务应用。
 
 1. ## 接入第一个应用项目
 
-   在控制台创建项目、选择开发平台、配置应用 Origin 与 `production` 环境，从“接入指引”页复制 DSN，并按 [Browser SDK 指南](/zh/docs/sdk/browser/)初始化 SDK。
+   打开[项目](/zh/docs/product/organizations-and-projects/)，选择业务组织。如果只有系统组织，先点**创建组织**，为业务应用新建一个组织。以该组织 Owner 或 Admin 身份点击**创建项目**，确认组织，填写名称、选择平台，放行应用的准确 Origin，例如 `https://shop.example.com`（非默认端口要写，不带路径）。点击**创建并接入**。
 
-   发布应用后访问一个页面、触发一个测试事件。在控制台选择同一项目、`production` 和“最近 15 分钟”，确认事件与会话可见。
+1. 从**接入指引**复制该项目的 DSN。按 [Browser SDK 指南](/zh/docs/sdk/browser/)打包 `@openrum/browser`，用该 DSN 和环境名（如 `staging`）初始化一次。在能访问实例的浏览器中打开已接入的应用，产生一次真实页面访问。
 
-   **完成标志：** 浏览器上报经过 Ingest、Kafka、Consumer 后，能在控制台查到。若有问题，先查 Origin、DSN、环境和时间范围，再查管道服务日志。
+1. **验收业务数据。** 回到同一业务项目，选择与 SDK 一致的环境和覆盖这次访问的时间范围（如最近 15 分钟）。在**集成**核对最近事件时间，再到**事件**和**会话**找到这次访问。查不到时先核对 Origin、DSN 和筛选条件，再沿 Ingest → Kafka → Consumer → ClickHouse 排查。
 
 </Steps>
 
+接下来完成[首次部署验收](/zh/docs/self-hosting/go-live-checklist/)。如未收到事件，可查 Ingest 和 Consumer 日志。
+
+```sh wrap
+kubectl -n openrum logs -l app.kubernetes.io/component=ingest --tail=100
+kubectl -n openrum logs -l app.kubernetes.io/component=consumer --tail=100
+```
+
+<details>
+<summary>自监控采集范围和升级行为</summary>
+
+内置 Browser SDK 通过本实例的上报管道采集控制台页面访问、浏览器错误类别和性能指标。页面使用路由模板记录，采集范围不含表单输入、请求与响应数据及原始错误文本。
+
+升级后 API 启动时，只要实例仍有活跃且已获批准的 Instance Owner，就会创建独立的系统组织及控制台项目。原始初始化审计记录缺失时也一样。系统组织由其中一位符合条件的 Instance Owner 担任 Owner，其他活跃且已获批准的用户获得该组织的 Viewer 权限。原有组织、项目和角色保持原样。后续启动会复用已创建的系统组织和项目。
+
+</details>
+
 ## 下一步
 
-按你的实例需要来选。这些都不会阻塞第一批事件。
+开放访问前检查备份和容量，其他功能按需启用。资源、扩缩容和网络细节见 [Kubernetes 与 Helm 参考](/zh/docs/self-hosting/kubernetes/)。
 
 <CardGrid>
   <LinkCard
-    title="生产上线前检查清单"
+    title="首次验收与上线检查"
     href="/zh/docs/self-hosting/go-live-checklist/"
     description="接入真实流量前逐项核对 HTTPS、密钥、可信代理、上传限制、告警与备份。"
   />
@@ -82,5 +106,3 @@ import { Steps, CardGrid, LinkCard } from "@astrojs/starlight/components";
     description="保留配置、镜像版本与备份，再按支持的顺序操作。"
   />
 </CardGrid>
-
-想在控制台保存通知渠道、对象存储、SMTP 邮件或外部认证提供商（OAuth、OIDC、LDAP）凭据而不是放进运行时 Secret，只需在 Secret 里加入 `OPENRUM_MASTER_KEY`（只要存在合法主密钥即自动启用托管凭据，无需额外开关）。主密钥用 `openssl rand -base64 32` 生成，并妥善备份在 PostgreSQL 之外。集群资源、扩缩容与网络细节见 [Kubernetes 与 Helm 参考](/zh/docs/self-hosting/kubernetes/)。

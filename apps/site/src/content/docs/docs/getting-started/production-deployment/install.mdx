@@ -4,9 +4,15 @@ description: Install the published Helm chart with your credentials and HTTPS, t
 appliesTo: Alpha
 ---
 
-import { Steps, Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+import { Steps, Aside, LinkCard } from "@astrojs/starlight/components";
 
-Complete [Deployment preparation](/docs/getting-started/production-deployment/) first. You do not need the source code: the chart and the application image are published, and these steps use them directly. Replace every example domain, address and credential before running a command.
+[① Prepare](/docs/getting-started/production-deployment/) → **② Install** → [③ Initialize and verify](/docs/getting-started/production-deployment/first-run/)
+
+Use the namespace, databases and Kafka topics from preparation. Replace every sample address, domain and credential before installing.
+
+<Aside type="caution" title="Restrict access before startup">
+  Until the first administrator is created, allow only deployment operators to reach the application, including `/setup` and `/api/v1/setup/*`. Anyone who can submit the first `POST /api/v1/setup/bootstrap` can claim the instance.
+</Aside>
 
 <Steps>
 
@@ -14,61 +20,70 @@ Complete [Deployment preparation](/docs/getting-started/production-deployment/) 
 
    Pick the release to install and check that its chart is reachable from your machine:
 
-   ```sh
+   ```sh wrap
    helm show chart oci://ghcr.io/open-rum/charts/openrum --version {versions.openrum}
    ```
 
    The chart's default image is the matching `ghcr.io/open-rum/openrum:{versions.openrum}`, built for AMD64 and ARM64 nodes. One image contains all five services, the migration tool, the Console and the Browser SDK, so there is nothing to build or push. Always pin `--version`, and use the same version in every later command.
 
-   <Aside type="note" title="Using your own image">
-     Build your own image only for an internal mirror, an air-gapped cluster or modified source. From
-     the repository root, use a unique tag for every deployment and record its Git commit:
+   Confirm both `version` and `appVersion` are `{versions.openrum}`. If the chart cannot be fetched, check the version and access to GHCR.
 
-     ```sh
-     docker login registry.example.com
-     docker build --platform linux/amd64 \
-       -t registry.example.com/openrum:alpha-deploy-001 .
-     docker push registry.example.com/openrum:alpha-deploy-001
-     ```
+   <details>
+   <summary>Use a custom image</summary>
 
-     Use `linux/arm64` for ARM64 nodes. Then add the `image` block shown in the next steps to your
-     values file, configure `imagePullSecrets` for a private registry, and install from
-     `deploy/helm/openrum` in that checkout if you also changed the chart.
-   </Aside>
+   Build your own image only for an internal mirror, an air-gapped cluster or modified source. From
+   the repository root, use a unique tag for every deployment and record its Git commit:
 
-   **Success:** `helm show chart` prints `version: {versions.openrum}` and `appVersion: "{versions.openrum}"`.
+   ```sh wrap
+   docker login registry.example.com
+   docker build --platform linux/amd64 \
+     -t registry.example.com/openrum:alpha-deploy-001 .
+   docker push registry.example.com/openrum:alpha-deploy-001
+   ```
+
+   Use `linux/arm64` for ARM64 nodes. Then add the `image` block below to your
+   values file, configure `imagePullSecrets` for a private registry, and install from
+   `deploy/helm/openrum` in that checkout if you also changed the chart.
+
+   ```yaml wrap title="values.production.yaml"
+   image:
+     repository: registry.example.com/openrum
+     tag: alpha-deploy-001
+   ```
+
+   </details>
 
 1. ## Create the runtime Secret and the HTTPS certificate
 
-   Optionally generate a 32-byte Base64 master key if you want to configure SMTP email, Source Map object storage, alert notification channels, or OAuth/OIDC/LDAP providers directly inside the Console (back this key up securely outside PostgreSQL):
+   **Decide whether to enable Console-managed credentials.** Helm does not generate `OPENRUM_MASTER_KEY`. To store SMTP, object storage, notification or external login credentials in the Console, generate a key in a private terminal. Back it up encrypted, off-host and separate from PostgreSQL.
 
-   ```sh
+   ```sh wrap
    openssl rand -base64 32
    ```
 
-   Put the database DSNs (and optional `OPENRUM_MASTER_KEY`) in a private file and replace every placeholder:
+   Create a private `runtime.env` outside Git. Replace both DSNs. **Replace the key placeholder with the Base64 output (32 random bytes), or delete the entire `OPENRUM_MASTER_KEY` line** if you do not need managed credentials. An invalid key prevents startup.
 
-   ```ini title="runtime.env"
+   ```ini wrap title="runtime.env"
    POSTGRES_DSN=postgres://openrum:REPLACE_PASSWORD@postgres.example:5432/openrum?sslmode=require
    CLICKHOUSE_DSN=clickhouse://openrum:REPLACE_PASSWORD@clickhouse.example:9000/openrum
-   # Optional: setting OPENRUM_MASTER_KEY automatically enables Console-managed encrypted credentials.
    OPENRUM_MASTER_KEY=REPLACE_WITH_32_BYTE_BASE64_KEY
    ```
 
    URL-encode special characters in connection credentials. Match the ClickHouse port and TLS parameters to the database configuration. Create the Secret from the file, then delete the file, because it contains real credentials and must never be committed:
 
-   ```sh
-   chmod 600 runtime.env
-   kubectl -n openrum create secret generic openrum-runtime --from-env-file=runtime.env
-   kubectl -n openrum get secret openrum-runtime
-   rm runtime.env
+   ```sh wrap
+   chmod 600 runtime.env &&
+     kubectl -n openrum create secret generic openrum-runtime --from-env-file=runtime.env &&
+     kubectl -n openrum get secret openrum-runtime &&
+     rm runtime.env
    ```
 
    The chart only references the Secret by name, so a secret manager such as External Secrets or Sealed Secrets can create `openrum-runtime` instead. Then import the domain certificate into the same Namespace, or use the Secret produced by your certificate controller:
 
-   ```sh
+   ```sh wrap
    kubectl -n openrum create secret tls openrum-tls \
      --cert=/path/to/certificate-chain.pem --key=/path/to/private-key.pem
+   kubectl -n openrum get secret openrum-runtime openrum-tls
    ```
 
    **Success:** Both `openrum-runtime` and `openrum-tls` exist.
@@ -77,31 +92,13 @@ Complete [Deployment preparation](/docs/getting-started/production-deployment/) 
 
    Create `values.production.yaml` (see `deploy/helm/openrum/values.minimal.yaml` in the repository for the minimal template):
 
-   ```yaml title="values.production.yaml"
+   ```yaml wrap title="values.production.yaml"
    config:
      existingSecret: openrum-runtime
+     kafkaRetentionDuration: 168h
      kafkaBrokers: kafka-0:9092,kafka-1:9092,kafka-2:9092
      # Replace with the actual Ingress proxy range you operate.
-     ingestTrustedProxies: "10.42.0.0/16"
-     # Optional: defaults to topology: auto and cluster: openrum_cluster.
-     # Use topology: shared for ClickHouse Cloud, or set cluster for an existing Replicated cluster.
-     # clickhouse:
-     #   topology: shared
-     #   cluster: openrum_cluster
-
-   # Optional: idempotently create rum-events-v1 and rum-events-v1.dlq on first install
-   # when your Kafka cluster accepts in-cluster topic creation without custom client auth.
-   # kafkaInit:
-   #   enabled: true
-   #   partitions: 12
-   #   replicationFactor: 3
-   #   minInsyncReplicas: 2
-
-   # The chart runs its own Redis by default. To use yours instead:
-   # redis:
-   #   mode: external
-   #   external:
-   #     address: redis.example:6379
+     ingestTrustedProxies: "192.0.2.10/32"
 
    ingress:
      enabled: true
@@ -110,34 +107,28 @@ Complete [Deployment preparation](/docs/getting-started/production-deployment/) 
      tls:
        - hosts: [rum.example.com]
          secretName: openrum-tls
-
-   # Only if you use your own image or a mirror:
-   # image:
-   #   repository: registry.example.com/openrum
-   #   tag: alpha-deploy-001
    ```
 
-   - `ingress.host`: the domain browsers actually visit. When `config.publicBaseURL` is left empty and `ingress.enabled` is `true`, the chart automatically derives `PUBLIC_BASE_URL` as `https://<ingress.host>`.
-   - Kafka address, and Redis address if you use your own: endpoints reachable from Pods, not your development machine's `localhost`. The bundled Redis is a single instance; see [Redis: bundled or external](/docs/self-hosting/kubernetes/#redis-bundled-or-external).
-   - `ingestTrustedProxies`: only proxy ranges you operate, allowing rate limits to identify the real caller IP.
-   - `className`: your installed Ingress controller.
-   - `image`: leave it out to use the published image that matches the chart version.
+   Match `className` to your controller. Set both host entries to the browser hostname. With Ingress enabled and `config.publicBaseURL` empty, the chart derives `PUBLIC_BASE_URL=https://<ingress.host>`. Use Kafka addresses reachable from Pods and match the topic retention. Replace the sample `ingestTrustedProxies` with only the trusted addresses or CIDRs in your actual proxy chain.
 
-   Leave object-storage and SMTP fields empty initially if you plan to configure them in the setup wizard (which requires `OPENRUM_MASTER_KEY` in `openrum-runtime`).
+   **Before installing**, confirm DNS points at the Ingress, the Secret names match and no example addresses remain. Proxy trust, geography, update checks and disk protection are deployment settings. Change these through values and `helm upgrade`.
 
-   Common optional settings to decide before or right after install:
+   <details>
+   <summary>Adjust deployment defaults only if needed</summary>
 
-   - **Login methods and open registration (pre-configure or manage in Console):** keep local email + password by default and add Google, GitHub, Feishu / Lark, DingTalk, WeCom, multiple OIDC, or LDAP providers in the setup wizard (`/setup/optional`, requires `OPENRUM_MASTER_KEY`), **or** pre-configure and lock them in `values.production.yaml` (`config.auth.*`) + `openrum-runtime` (`OPENRUM_AUTH_*`). See [Helm configuration](/docs/self-hosting/helm-configuration/) and [Console authentication](/docs/self-hosting/authentication/).
-   - **Other pre-start values in `values.production.yaml` / `openrum-runtime`:** `OPENRUM_MASTER_KEY` (recommended so Console-managed secrets work), deployment-locked `config.smtp` + `SMTP_PASSWORD` or `config.objectStorage`, `config.updateCheckEnabled: false` (air-gapped clusters), `config.geoCountryHeader` + `config.geoTrustedProxies` (country attribution), and `config.storagePressure.guardEnabled: false` (managed ClickHouse where `system.disks` is restricted). See [Helm configuration](/docs/self-hosting/helm-configuration/) and [Helm values](/docs/reference/helm-values/).
-   - **Other setup wizard options (`/setup/optional`) after install:** outbound SMTP, object storage, and instance default data retention days (raw `14`d / aggregate `90`d / Source Map `0`; configured in the Console only, not exposed as Helm values). See [First use and maintenance](/docs/getting-started/production-deployment/first-run/).
+   - `config.clickhouse.topology` defaults to `auto`. Set `shared` for ClickHouse Cloud if needed or specify `config.clickhouse.cluster` for a replicated cluster (default `openrum_cluster`). If `system.disks` is inaccessible, set `config.storagePressure.guardEnabled: false` and monitor storage separately.
+   - For [external Redis](/docs/self-hosting/kubernetes/#redis-bundled-or-external), set `redis.mode: external` and `redis.external.address` to a private endpoint such as `redis.example:6379`. OpenRUM connects without a password or TLS.
+   - To create topics during first install when Kafka accepts the chart's client without extra authentication, use `kafkaInit.enabled: true`. For the three-broker example use `partitions: 12`, `replicationFactor: 3` and `minInsyncReplicas: 2` under `kafkaInit`.
+   - Set `config.updateCheckEnabled: false` for offline clusters. Set `config.geoCountryHeader` and `config.geoTrustedProxies` together for country headers.
+   - To lock settings at deployment, use `config.smtp` with `SMTP_PASSWORD`, `config.objectStorage` with Secret credentials or an IAM/RAM role, or `config.auth` (including `allowSignup`) with `OPENRUM_AUTH_*` secrets. Otherwise use the wizard for [sign-in](/docs/self-hosting/authentication/), email, storage, registration and retention.
 
-   **Success:** Every placeholder is replaced, DNS points to the Ingress, and the Secret names match the previous step.
+   </details>
 
 1. ## Install and verify
 
-   Render the chart first. A mistake in the values file fails here, before anything reaches the cluster:
+   Render the chart locally to catch template errors before installation.
 
-   ```sh
+   ```sh wrap
    helm template openrum oci://ghcr.io/open-rum/charts/openrum \
      --version {versions.openrum} --namespace openrum \
      --values values.production.yaml > /dev/null
@@ -145,7 +136,7 @@ Complete [Deployment preparation](/docs/getting-started/production-deployment/) 
 
    Then install, run the chart's tests and look at what came up:
 
-   ```sh
+   ```sh wrap
    helm upgrade --install openrum oci://ghcr.io/open-rum/charts/openrum \
      --version {versions.openrum} --namespace openrum \
      --values values.production.yaml \
@@ -156,26 +147,21 @@ Complete [Deployment preparation](/docs/getting-started/production-deployment/) 
 
    Installation runs database migrations before starting applications. For deployment or health-test failures:
 
-   ```sh
+   ```sh wrap
    kubectl -n openrum get jobs
    kubectl -n openrum logs -l app.kubernetes.io/component=migration --tail=100
-   kubectl -n openrum logs deploy/openrum-api --tail=100
+   kubectl -n openrum logs -l app.kubernetes.io/instance=openrum,app.kubernetes.io/component=api --tail=100
    kubectl -n openrum describe pods
    ```
 
-   **Success:** Installation and Helm tests pass, all five Deployments are available, and `https://rum.example.com` opens without certificate errors. Service health still needs an end-to-end event check.
+   **Success:** Installation and Helm tests pass, all five Deployments are available, and `https://rum.example.com` opens without certificate errors. `helm test` probes API, Ingest and Web liveness. Verify real events next.
 
 </Steps>
 
-<CardGrid>
-  <LinkCard
-    title="Helm configuration"
-    href="/docs/self-hosting/helm-configuration/"
-    description="Scenario-based values.yaml and runtime Secret examples for authentication, SMTP, object storage, TLS, and HA."
-  />
-  <LinkCard
-    title="Next: First use and maintenance"
-    href="/docs/getting-started/production-deployment/first-run/"
-    description="Create an administrator, connect a real Project and arrange ongoing maintenance."
-  />
-</CardGrid>
+<LinkCard
+  title="Next up · Initialize and verify"
+  href="/docs/getting-started/production-deployment/first-run/"
+  description="Create the administrator, check Console monitoring and verify an event from your application."
+/>
+
+For custom settings, see [Helm configuration](/docs/self-hosting/helm-configuration/), [Kubernetes and Helm](/docs/self-hosting/kubernetes/) and the [values reference](/docs/reference/helm-values/).

@@ -4,9 +4,15 @@ description: 用你的凭据和 HTTPS 安装已发布的 Helm Chart，并完成�
 appliesTo: Alpha
 ---
 
-import { Steps, Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+import { Steps, Aside, LinkCard } from "@astrojs/starlight/components";
 
-先完成[部署准备](/zh/docs/getting-started/production-deployment/)。你不需要源码：Chart 和应用镜像都已经发布，下面的步骤直接使用它们。执行命令前，请替换所有示例域名、地址和凭据。
+[① 部署准备](/zh/docs/getting-started/production-deployment/) → **② 安装服务** → [③ 初始化与验证](/zh/docs/getting-started/production-deployment/first-run/)
+
+沿用部署准备阶段的命名空间、数据库和 Kafka 主题。安装前替换所有示例地址、域名和凭据。
+
+<Aside type="caution" title="启动前先限制访问">
+  在首个管理员创建完成前，只允许部署人员访问应用，包括 `/setup` 和 `/api/v1/setup/*`。能抢先提交 `POST /api/v1/setup/bootstrap` 的人就能取得实例管理权。
+</Aside>
 
 <Steps>
 
@@ -14,59 +20,68 @@ import { Steps, Aside, CardGrid, LinkCard } from "@astrojs/starlight/components"
 
    选定要安装的版本，并确认你的机器能访问它的 Chart：
 
-   ```sh
+   ```sh wrap
    helm show chart oci://ghcr.io/open-rum/charts/openrum --version {versions.openrum}
    ```
 
    Chart 默认使用与之配套的 `ghcr.io/open-rum/openrum:{versions.openrum}`，同时提供 AMD64 和 ARM64 节点的镜像。同一镜像内包含五个服务、迁移工具、控制台和 Browser SDK，所以不需要自己构建或推送。请始终固定 `--version`，并在之后每条命令里使用同一个版本。
 
-   <Aside type="note" title="使用自己的镜像">
-     只有内网镜像仓库、隔离网络的集群或修改过的源码才需要自己构建镜像。在仓库根目录执行，请为每次发布使用唯一标签，并记录对应 Git commit：
+   确认 `version` 和 `appVersion` 均为 `{versions.openrum}`。拉取失败时核对版本和 GHCR 访问权限。
 
-     ```sh
-     docker login registry.example.com
-     docker build --platform linux/amd64 \
-       -t registry.example.com/openrum:alpha-deploy-001 .
-     docker push registry.example.com/openrum:alpha-deploy-001
-     ```
+   <details>
+   <summary>使用自建镜像</summary>
 
-     ARM64 节点请改为 `linux/arm64`。然后在 values 文件里加入后面步骤中给出的 `image` 配置，私有仓库需配置
-     `imagePullSecrets`；如果你还修改了 Chart，就在该源码目录下使用 `deploy/helm/openrum` 安装。
-   </Aside>
+   只有内网镜像仓库、隔离网络的集群或修改过的源码才需要自己构建镜像。在仓库根目录执行，请为每次发布使用唯一标签，并记录对应 Git commit：
 
-   **完成标志：** `helm show chart` 输出 `version: {versions.openrum}` 和 `appVersion: "{versions.openrum}"`。
+   ```sh wrap
+   docker login registry.example.com
+   docker build --platform linux/amd64 \
+     -t registry.example.com/openrum:alpha-deploy-001 .
+   docker push registry.example.com/openrum:alpha-deploy-001
+   ```
+
+   ARM64 节点请改为 `linux/arm64`。然后在 values 文件里加入下方的 `image` 配置，私有仓库需配置
+   `imagePullSecrets`。如果你还修改了 Chart，就在该源码目录下使用 `deploy/helm/openrum` 安装。
+
+   ```yaml wrap title="values.production.yaml"
+   image:
+     repository: registry.example.com/openrum
+     tag: alpha-deploy-001
+   ```
+
+   </details>
 
 1. ## 创建运行时 Secret 和 HTTPS 证书
 
-   如果希望直接在控制台配置 SMTP 邮件、Source Map 对象存储、告警通知渠道或 OAuth/OIDC/LDAP 外部登录，可先生成一个 32 字节 Base64 主密钥（并在 PostgreSQL 之外妥善备份）：
+   **决定是否由控制台托管凭据。** Helm 不会自动生成 `OPENRUM_MASTER_KEY`。如需在控制台保存 SMTP、对象存储、通知渠道或外部登录凭据，请在私密终端生成主密钥，加密后异机备份，与 PostgreSQL 分开保存。
 
-   ```sh
+   ```sh wrap
    openssl rand -base64 32
    ```
 
-   把数据库连接（及可选的 `OPENRUM_MASTER_KEY`）放进一个私有文件，并替换所有占位值：
+   在 Git 仓库外创建私有文件 `runtime.env`，替换两个数据库连接串。**将主密钥占位符换成上面生成的 Base64 值（32 字节随机数），不使用托管凭据时删除整行 `OPENRUM_MASTER_KEY`。** 无效密钥会导致启动失败。
 
-   ```ini title="runtime.env"
+   ```ini wrap title="runtime.env"
    POSTGRES_DSN=postgres://openrum:REPLACE_PASSWORD@postgres.example:5432/openrum?sslmode=require
    CLICKHOUSE_DSN=clickhouse://openrum:REPLACE_PASSWORD@clickhouse.example:9000/openrum
-   # 可选：放入 OPENRUM_MASTER_KEY 后，控制台加密托管凭据会自动启用。
    OPENRUM_MASTER_KEY=REPLACE_WITH_32_BYTE_BASE64_KEY
    ```
 
    数据库连接中的特殊字符需要 URL 编码；ClickHouse 的端口和 TLS 参数必须与数据库实际配置一致。用这个文件创建 Secret，然后删除文件，因为里面是真实凭据，绝不能提交到 Git：
 
-   ```sh
-   chmod 600 runtime.env
-   kubectl -n openrum create secret generic openrum-runtime --from-env-file=runtime.env
-   kubectl -n openrum get secret openrum-runtime
-   rm runtime.env
+   ```sh wrap
+   chmod 600 runtime.env &&
+     kubectl -n openrum create secret generic openrum-runtime --from-env-file=runtime.env &&
+     kubectl -n openrum get secret openrum-runtime &&
+     rm runtime.env
    ```
 
    Chart 只按名字引用这个 Secret，所以也可以用 External Secrets 或 Sealed Secrets 这类密钥管理工具来创建 `openrum-runtime`。然后把域名证书导入同一个 Namespace；若由证书控制器管理，可使用它生成的 Secret：
 
-   ```sh
+   ```sh wrap
    kubectl -n openrum create secret tls openrum-tls \
      --cert=/path/to/certificate-chain.pem --key=/path/to/private-key.pem
+   kubectl -n openrum get secret openrum-runtime openrum-tls
    ```
 
    **完成标志：** `openrum-runtime` 与 `openrum-tls` 都已创建。
@@ -75,30 +90,13 @@ import { Steps, Aside, CardGrid, LinkCard } from "@astrojs/starlight/components"
 
    创建 `values.production.yaml`（仓库中的 `deploy/helm/openrum/values.minimal.yaml` 提供了精简模板）：
 
-   ```yaml title="values.production.yaml"
+   ```yaml wrap title="values.production.yaml"
    config:
      existingSecret: openrum-runtime
+     kafkaRetentionDuration: 168h
      kafkaBrokers: kafka-0:9092,kafka-1:9092,kafka-2:9092
      # 替换为你实际管理的 Ingress 代理地址段。
-     ingestTrustedProxies: "10.42.0.0/16"
-     # 可选：默认 topology: auto、cluster: openrum_cluster。
-     # 接入 ClickHouse Cloud 可设为 shared；接入已有复制集群可修改 cluster 名称。
-     # clickhouse:
-     #   topology: shared
-     #   cluster: openrum_cluster
-
-   # 可选：若集群内 Kafka 无需额外客户端认证配置，可开启首次安装自动幂等创建 Topic。
-   # kafkaInit:
-   #   enabled: true
-   #   partitions: 12
-   #   replicationFactor: 3
-   #   minInsyncReplicas: 2
-
-   # Chart 默认自带 Redis。要使用你自己的 Redis：
-   # redis:
-   #   mode: external
-   #   external:
-   #     address: redis.example:6379
+     ingestTrustedProxies: "192.0.2.10/32"
 
    ingress:
      enabled: true
@@ -107,34 +105,28 @@ import { Steps, Aside, CardGrid, LinkCard } from "@astrojs/starlight/components"
      tls:
        - hosts: [rum.example.com]
          secretName: openrum-tls
-
-   # 只有使用自己的镜像或镜像仓库时才需要：
-   # image:
-   #   repository: registry.example.com/openrum
-   #   tag: alpha-deploy-001
    ```
 
-   - `ingress.host`：浏览器真正访问的域名。当 `config.publicBaseURL` 留空且开启 `ingress.enabled` 时，Chart 会自动推导出 `PUBLIC_BASE_URL=https://<ingress.host>`。
-   - Kafka 地址，以及使用自己的 Redis 时的 Redis 地址：Pod 实际可访问的端点，不是开发机的 `localhost`。自带 Redis 是单实例，见 [Redis：自带或外部](/zh/docs/self-hosting/kubernetes/#redis自带或外部)。
-   - `ingestTrustedProxies`：只填自己管理的代理地址段，让限流能识别真实客户端 IP。
-   - `className`：与你安装的 Ingress Controller 一致。
-   - `image`：不写就使用与 Chart 版本配套的已发布镜像。
+   将 `className` 换成实际控制器的类名，两处域名均使用浏览器访问的域名。开启 Ingress 且 `config.publicBaseURL` 留空时，Chart 会推导出 `PUBLIC_BASE_URL=https://<ingress.host>`。Kafka 地址须能从 Pod 访问，保留期与主题一致。把 `ingestTrustedProxies` 示例换成实际转发链上可信代理的 IP 或 CIDR。
 
-   如果打算在安装后的初始化向导中配置对象存储和 SMTP，本步可先留空（需在 `openrum-runtime` 中提供 `OPENRUM_MASTER_KEY`）。
+   **安装前确认** DNS 指向 Ingress，Secret 名称一致，示例地址已全部替换。可信代理、地理归属、更新检查和磁盘保护属于部署配置，后续通过 values 和 `helm upgrade` 修改。
 
-   安装前后常见可选配置的入口分工：
+   <details>
+   <summary>按需调整部署默认值</summary>
 
-   - **登录方式与开放注册（可预配置或在控制台管理）：** 默认保留本地邮箱 + 密码登录，可在安装后的初始化向导（`/setup/optional`，需 `OPENRUM_MASTER_KEY`）中添加 Google、GitHub、飞书 / Lark、钉钉、企业微信、多 OIDC 或 LDAP，**或**在 `values.production.yaml`（`config.auth.*`）与 `openrum-runtime`（`OPENRUM_AUTH_*`）中声明式预配置并锁定。详见 [Helm 配置](/zh/docs/self-hosting/helm-configuration/)与[控制台认证](/zh/docs/self-hosting/authentication/)。
-   - **其他可在安装前写入 `values.production.yaml` / `openrum-runtime` 的配置：** `OPENRUM_MASTER_KEY`（建议配置，用于启用控制台托管加密凭据）、部署级锁定的 `config.smtp` + `SMTP_PASSWORD` 或 `config.objectStorage`、`config.updateCheckEnabled: false`（离线集群）、`config.geoCountryHeader` + `config.geoTrustedProxies`（国家归属），以及 `config.storagePressure.guardEnabled: false`（托管 ClickHouse 无法读取 `system.disks` 时）。场景示例与完整键位见 [Helm 配置](/zh/docs/self-hosting/helm-configuration/)与 [Helm values](/zh/docs/reference/helm-values/)。
-   - **其他安装后在初始化向导（`/setup/optional`）中配置的项：** 出站邮件 SMTP、对象存储，以及实例默认数据保存天数（原始事件 `14` 天 / 聚合指标 `90` 天 / Source Map `0`；仅在控制台配置，无对应 Helm values）。详见[首次使用与维护](/zh/docs/getting-started/production-deployment/first-run/)。
+   - `config.clickhouse.topology` 默认 `auto`。ClickHouse Cloud 可指定 `shared`，复制集群可设置 `config.clickhouse.cluster`（默认 `openrum_cluster`）。无法读取 `system.disks` 时，设 `config.storagePressure.guardEnabled: false` 并另行监控存储容量。
+   - 使用[外置 Redis](/zh/docs/self-hosting/kubernetes/#redis自带或外部)时，设 `redis.mode: external`，`redis.external.address` 填私网地址，如 `redis.example:6379`。OpenRUM 连接 Redis 时不使用密码或 TLS。
+   - 若 Kafka 允许 Chart 客户端无额外认证建主题，可用 `kafkaInit.enabled: true` 在首次安装时建主题。三 Broker 示例在 `kafkaInit` 下设置 `partitions: 12`、`replicationFactor: 3` 和 `minInsyncReplicas: 2`。
+   - 离线集群设 `config.updateCheckEnabled: false`。使用国家请求头时同时设置 `config.geoCountryHeader` 和 `config.geoTrustedProxies`。
+   - 如需在部署时锁定配置，可用 `config.smtp` 配合 `SMTP_PASSWORD`、`config.objectStorage` 配合 Secret 凭据或 IAM/RAM 角色、`config.auth`（含 `allowSignup`）配合 `OPENRUM_AUTH_*` 密钥。否则可在向导中配置[登录方式](/zh/docs/self-hosting/authentication/)、邮件、存储、注册和数据保留。
 
-   **完成标志：** 示例地址均已替换，域名已解析到 Ingress，Secret 名称与上一步一致。
+   </details>
 
 1. ## 安装并验证
 
-   先渲染一次 Chart。values 文件里的错误会在这里失败，不会碰到集群：
+   先在本地渲染 Chart，排查模板错误。
 
-   ```sh
+   ```sh wrap
    helm template openrum oci://ghcr.io/open-rum/charts/openrum \
      --version {versions.openrum} --namespace openrum \
      --values values.production.yaml > /dev/null
@@ -142,7 +134,7 @@ import { Steps, Aside, CardGrid, LinkCard } from "@astrojs/starlight/components"
 
    然后安装，运行 Chart 自带的测试，并查看启动了什么：
 
-   ```sh
+   ```sh wrap
    helm upgrade --install openrum oci://ghcr.io/open-rum/charts/openrum \
      --version {versions.openrum} --namespace openrum \
      --values values.production.yaml \
@@ -153,26 +145,21 @@ import { Steps, Aside, CardGrid, LinkCard } from "@astrojs/starlight/components"
 
    安装先运行数据库迁移，再启动应用。部署或健康测试失败时查看：
 
-   ```sh
+   ```sh wrap
    kubectl -n openrum get jobs
    kubectl -n openrum logs -l app.kubernetes.io/component=migration --tail=100
-   kubectl -n openrum logs deploy/openrum-api --tail=100
+   kubectl -n openrum logs -l app.kubernetes.io/instance=openrum,app.kubernetes.io/component=api --tail=100
    kubectl -n openrum describe pods
    ```
 
-   **完成标志：** Helm 安装及测试成功，五个 Deployment 可用，打开 `https://rum.example.com` 没有证书错误。服务健康还不能代替真实事件上报验证。
+   **完成标志：** Helm 安装及测试成功，五个 Deployment 可用，打开 `https://rum.example.com` 没有证书错误。`helm test` 检查 API、Ingest 和 Web 存活状态，下一步还要验证真实事件。
 
 </Steps>
 
-<CardGrid>
-  <LinkCard
-    title="Helm 配置"
-    href="/zh/docs/self-hosting/helm-configuration/"
-    description="按场景查看登录认证、SMTP、对象存储、Ingress/TLS 与高可用的 values.yaml 与 Secret 示例。"
-  />
-  <LinkCard
-    title="下一步：首次使用与维护"
-    href="/zh/docs/getting-started/production-deployment/first-run/"
-    description="创建管理员、接入真实项目，并安排上线后的维护。"
-  />
-</CardGrid>
+<LinkCard
+  title="下一步 · 初始化与验证"
+  href="/zh/docs/getting-started/production-deployment/first-run/"
+  description="创建管理员，检查控制台自监控，再验证业务应用的真实事件。"
+/>
+
+需要自定义部署时，按需查阅 [Helm 配置](/zh/docs/self-hosting/helm-configuration/)、[Kubernetes 与 Helm 参考](/zh/docs/self-hosting/kubernetes/)和 [Chart 参数](/zh/docs/reference/helm-values/)。

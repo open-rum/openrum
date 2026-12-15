@@ -14,10 +14,12 @@ Many production environments already terminate TLS at a company Nginx, Caddy, cl
 
 For single-node deployments, use `production.external-proxy.yml` so your external reverse proxy connects directly to **one upstream** (`http://127.0.0.1:8080`) with no extra proxy container hop. The override disables the bundled Caddy container (`edge`) and binds the unified app container (`openrum`, which natively serves `/api/`, `/sdk/`, `/ingest/`, and `/`) directly to `127.0.0.1:${OPENRUM_HTTP_PORT:-8080}`.
 
+Only a proxy on the **same host** can use this loopback address. A separate cloud load balancer must target a reachable listener, for example a host proxy on a private interface restricted to the load balancer. Have that proxy forward to loopback. Keep port 8080 off the public network. The addresses below are examples. Replace them with the actual trusted hops.
+
 1. Generate `.env.production` for external proxy mode (pass `--trusted-proxies` with your external proxy / Docker bridge gateway IP, plus any outer Cloudflare or cloud LB CIDRs):
 
    ```sh
-   ./init.sh --domain rum.example.com --proxy external --trusted-proxies 127.0.0.1,172.30.77.1
+   ./init.sh --domain rum.example.com --proxy external --trusted-proxies 172.30.77.1
    ```
 
 2. Start OpenRUM with the external-proxy override:
@@ -213,11 +215,11 @@ OpenRUM never trusts client-supplied forwarding headers blindly—doing so would
 
 Ingest evaluates per-IP rate limits by walking `X-Forwarded-For` from **right to left** and skipping every hop whose IP matches `INGEST_TRUSTED_PROXIES`.
 
-- **Single-port Docker (`production.external-proxy.yml`):** your external proxy connects directly to `openrum` on `127.0.0.1:8080` with no intermediate container hop. Set `INGEST_TRUSTED_PROXIES` in `.env.production` to the proxy peer IP(s) seen by `openrum` (such as the Docker bridge gateway CIDR for a host proxy) plus any outer cloud LB / CDN CIDRs (for example `172.30.77.1,10.0.0.0/8,173.245.48.0/20`).
+- **Single-port Docker (`production.external-proxy.yml`):** your external proxy connects directly to `openrum` on `127.0.0.1:8080` with no intermediate container hop. Set `INGEST_TRUSTED_PROXIES` in `.env.production` to the proxy peer IP(s) seen by `openrum` (such as the Docker bridge gateway CIDR for a host proxy) plus any outer cloud LB / CDN CIDRs (for example `172.30.77.1,192.0.2.10/32,198.51.100.8/32`).
 - **Direct multi-upstream or Kubernetes:** list **every trusted hop** as a comma-separated list, for example:
 
 ```sh
-INGEST_TRUSTED_PROXIES=172.30.77.10,10.0.0.0/8,173.245.48.0/20
+INGEST_TRUSTED_PROXIES=172.30.77.10,192.0.2.10/32,198.51.100.8/32
 ```
 
 If any intermediate proxy is missing from `INGEST_TRUSTED_PROXIES`, Ingest stops at that proxy's IP and collapses all callers into one shared `1000 req/s` rate-limit bucket.
@@ -313,7 +315,7 @@ When `APP_ENV=production`:
 
 <CardGrid>
   <LinkCard
-    title="Production go-live checklist"
+    title="First deployment and go-live checks"
     href="/docs/self-hosting/go-live-checklist/"
     description="One-page verification checklist before opening an Instance to production traffic."
   />

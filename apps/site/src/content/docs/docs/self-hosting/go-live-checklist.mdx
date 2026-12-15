@@ -1,14 +1,28 @@
 ---
-title: Production go-live checklist
+title: First deployment and go-live checks
 description: One-page pre-launch verification checklist for HTTPS, secrets, proxies, upload limits, storage alerts, backups and firewall rules.
 appliesTo: Alpha
 ---
 
 import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-Run through this checklist once after finishing [Distributed deployment (Kubernetes + Helm)](/docs/getting-started/production-deployment/) or [Single-node deployment (Docker Compose)](/docs/self-hosting/docker-production/), before pointing real users at your Instance.
+## First deployment checks
 
-## 1. Edge, HTTPS and routing
+Follow these checks after [single-node setup](/docs/self-hosting/docker-production/) or [first use on Kubernetes](/docs/getting-started/production-deployment/first-run/). Keep access restricted during verification. For cluster prerequisites, see [deployment preparation](/docs/getting-started/production-deployment/).
+
+- [ ] The browser trusts the HTTPS certificate for the instance hostname.
+- [ ] Compose reports healthy services and `/health/ready` returns 200, or all five Kubernetes Deployments are available and `helm test` passes.
+- [ ] The first administrator can sign out and sign back in.
+- [ ] **OpenRUM Console** shows recent visits to the Console.
+- [ ] The application project shows a real event and session for the same environment and time range.
+- [ ] Encrypted off-host backups cover PostgreSQL, ClickHouse and any object storage. Keep the Compose `.env.production` or Helm runtime secrets secure and back up `OPENRUM_MASTER_KEY` separately from the database whenever configured.
+- [ ] After a planned restart in staging with persistent data intact, the same account can sign in and the project is still there.
+
+## Before opening production traffic
+
+Complete the six operational checks below before admitting real users. A successful test visit alone does not verify recovery, security or capacity.
+
+### 1. Edge, HTTPS and routing
 
 - [ ] **`PUBLIC_BASE_URL` uses `https://`** and matches the exact domain operators open in the browser, with `APP_ENV=production` enabled.
 - [ ] **TLS certificate and auto-renewal are verified** at Caddy, Kubernetes Ingress, or your external proxy (Cloudflare set to **Full (strict)**, never **Flexible**).
@@ -16,35 +30,35 @@ Run through this checklist once after finishing [Distributed deployment (Kuberne
 - [ ] **Business pages can load the SDK during OpenRUM restarts or upgrades.** Prefer bundling `@openrum/browser` with npm. For `<script>` installs, publish the matching download to your CDN or object storage, or verify that your CDN has cached the version under `/sdk/*`. Always bypass caching on `/api/*` and `/ingest/*`.
 - [ ] **Proxy upload limit is at least `16m`** (for example Nginx `client_max_body_size 16m`, Caddy `max_size 16MB`) with `>= 120s` timeout on `/api/*`, so 8 MiB Source Map multipart uploads succeed. See [Existing reverse proxy](/docs/self-hosting/reverse-proxy/).
 
-## 2. Secrets and access control
+### 2. Secrets and access control
 
 - [ ] **First-run initialization is completed on `/setup`** right after deployment, and a repeat `POST /api/v1/setup/bootstrap` returns `409 ALREADY_INITIALIZED`. `GET /setup` still serves the Console page with `200`.
-- [ ] **`OPENRUM_MASTER_KEY` (32 random bytes, base64) is backed up off-host** in an encrypted secret store separate from PostgreSQL (it automatically enables Console-managed encrypted credentials whenever present).
+- [ ] **If configured, `OPENRUM_MASTER_KEY` (32 random bytes, base64) is backed up off-host** in an encrypted secret store separate from PostgreSQL (it automatically enables Console-managed encrypted credentials whenever present).
 - [ ] **Database and storage credentials use strong unique passwords** (no defaults from `.env.example` or sample values), and object storage uses a private bucket with minimum permissions (never public ACL).
 - [ ] **Open registration stays off** unless you deliberately allow self-signup on a trusted network; if you use email invites or password reset, outbound SMTP is configured and tested under **System Settings → Email service**.
 - [ ] **Air-gapped / restricted networks** set `OPENRUM_UPDATE_CHECK_ENABLED=false` (and optionally `OPENRUM_DOCS_URL`).
 
-## 3. Ingestion, rate limits and trusted proxies
+### 3. Ingestion, rate limits and trusted proxies
 
 - [ ] **`INGEST_TRUSTED_PROXIES` lists every proxy hop** between the browser and `openrum` / `ingest` (for example bundled Caddy's `OPENRUM_EDGE_IP`, the external proxy / Docker bridge gateway IP in `production.external-proxy.yml`, Ingress controller CIDR, cloud SLB / Cloudflare CIDRs) so per-IP rate limiting does not collapse all users into one shared bucket.
 - [ ] **If `GEO_COUNTRY_HEADER` is set**, `GEO_TRUSTED_PROXIES` matches only the direct TCP peer to `ingest`, and the outermost edge strips client-supplied `GEO_COUNTRY_HEADER` values.
 - [ ] **Project Origin allowlists** are set to exact origins (no wildcards or unused dev origins), and per-Project rate limits are sized from measured traffic. See [Rate limits](/docs/product/rate-limits/).
 
-## 4. Storage guardrails and alerting
+### 4. Storage guardrails and alerting
 
-- [ ] **ClickHouse memory guardrails are active** (`openrum-cluster.xml` in a single-node deployment, or equivalent limits on managed/cluster ClickHouse).
+- [ ] **ClickHouse memory guardrails are active** (`openrum-cluster.xml` by default on a single host, or equivalent limits on managed/cluster ClickHouse).
 - [ ] **ClickHouse storage-pressure guard is enabled** (`OPENRUM_STORAGE_PRESSURE_GUARD_ENABLED=true`) with warning / critical / hard-stop thresholds reviewed. See [Data retention and disk management](/docs/self-hosting/storage-pressure/).
 - [ ] **Prometheus alerts and disk/inode/Kafka lag alerts are wired up** (`deploy/helm/openrum/files/openrum-rules.yaml` or equivalent), and a test alert notification reaches your on-call channel.
 - [ ] **Retention windows** (raw Events, aggregates, Source Map bucket lifecycle) are set intentionally under **System Settings → Data lifecycle** and **Project settings → Data management**.
 
-## 5. Network isolation and firewall
+### 5. Network isolation and firewall
 
 - [ ] **Public firewall allows only TCP `80` and `443`** (plus optional UDP `443` if Caddy terminates HTTP/3).
 - [ ] **All internal ports are closed to the public internet:** PostgreSQL (`5432`), ClickHouse (`9000`, `8123`, `9181`), Kafka (`9092`, `19092`, `9093`), Redis (`6379` — no built-in auth/TLS in OpenRUM client), and Go service ports (`8080`–`8083`). See the [port matrix](/docs/self-hosting/capacity/#port-matrix-and-minimal-firewall-allowlist).
 
-## 6. Backups and final verification
+### 6. Backups and final verification
 
-- [ ] **Automated backups cover the full recovery set:** PostgreSQL, ClickHouse, `OPENRUM_MASTER_KEY`, and any optional object-storage bucket.
+- [ ] **Automated backups cover the full recovery set:** PostgreSQL, ClickHouse, `OPENRUM_MASTER_KEY` if configured, and any optional object-storage bucket.
 - [ ] **At least one clean-host restore drill succeeded** before go-live (using `deploy/compose/backup-production.sh` / `restore-production.sh` in a single-node deployment or the runbook in [Backup and restore](/docs/self-hosting/backup-restore/)).
 - [ ] **End-to-end smoke test passes:** sign in to Console over HTTPS, send a real Browser SDK event (or **Send test Event**), verify it appears in **Events** and **Overview**, and confirm readiness on `/health/ready` (`openrum:8080/health/ready` in a single-node deployment or `api:8080/health/ready` on Kubernetes).
 
