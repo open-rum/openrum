@@ -7,10 +7,11 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { router as appRouter } from "@/app/routes";
 import { ThemeProvider } from "@/components/theme/ThemeProvider";
 
 const server = setupServer();
-beforeAll(() => {
+beforeAll(async () => {
   window.scrollTo = vi.fn();
   window.matchMedia = (media) => ({
     matches: false,
@@ -25,9 +26,12 @@ beforeAll(() => {
     },
   });
   server.listen({ onUnhandledRequest: "error" });
+  // Load the lazy page once, outside the first interaction's time budget.
+  await import("./SetupOptionalPage");
 });
 afterEach(() => {
   cleanup();
+  window.history.replaceState(null, "", "/");
   server.resetHandlers();
   vi.restoreAllMocks();
 });
@@ -120,15 +124,8 @@ function installAdminHandlers(emailConfigured: boolean) {
   );
 }
 
-vi.mock("@openrum/console-monitoring", () => ({
-  startConsoleMonitoring: vi.fn(() => ({ close: vi.fn(async () => {}) })),
-}));
-
-async function renderSetupOptional(url = "/setup/optional", enabled = true) {
-  const { startConsoleMonitoring } = await import("@openrum/console-monitoring");
-  vi.mocked(startConsoleMonitoring).mockClear();
+async function renderSetupOptional(url = "/setup/optional", pending = false) {
   window.history.replaceState(null, "", url);
-  const { router: appRouter } = await import("@/app/routes");
   const queryClient = new QueryClient({
     defaultOptions: { queries: { staleTime: 30_000, retry: false } },
   });
@@ -158,16 +155,14 @@ async function renderSetupOptional(url = "/setup/optional", enabled = true) {
   queryClient.setQueryData(["project-list-summaries", "org"], { summaries: {} });
   const paths: string[] = [];
   const stop = router.subscribe("onResolved", ({ toLocation }) => paths.push(toLocation.pathname));
-  const config = vi.fn(() =>
-    enabled
-      ? HttpResponse.json({
-          projectId: "builtin",
-          organizationId: "org",
-          dsn: "test",
-          apiSampleRate: 1,
-        })
-      : new HttpResponse(null, { status: 204 }),
-  );
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const config = vi.fn(async () => {
+    if (pending) await gate;
+    return new HttpResponse(null, { status: 204 });
+  });
   server.use(http.get("/api/v1/console-monitoring", config));
   await router.load();
   const view = render(
@@ -182,13 +177,12 @@ async function renderSetupOptional(url = "/setup/optional", enabled = true) {
     router,
     paths,
     config,
-    startConsoleMonitoring,
     dispose: () => {
       stop();
-      cleanup();
+      view.unmount();
+      release();
       router.history.destroy();
       queryClient.clear();
-      window.history.replaceState(null, "", "/");
     },
   };
 }
@@ -276,19 +270,19 @@ describe("optional setup", () => {
   });
 
   it.each([true, false])(
-    "enters Projects through preparation, monitoring enabled=%s",
-    async (enabled) => {
+    "enters Projects directly without waiting for monitoring, DSN request pending=%s",
+    async (pending) => {
       installAdminHandlers(false);
-      if (enabled)
+      if (pending)
         server.use(http.get("/api/v1/admin/email", () => new HttpResponse(null, { status: 503 })));
       const view = await renderSetupOptional(
-        enabled ? "/setup/optional" : "/setup/optional?step=retention",
-        enabled,
+        pending ? "/setup/optional" : "/setup/optional?step=retention",
+        pending,
       );
-      const { config, paths, router, startConsoleMonitoring } = view;
+      const { config, paths, router } = view;
       const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
       try {
-        if (enabled) {
+        if (pending) {
           await view.findByRole("button", { name: /邮件服务.*读取失败/ });
           expect(config).not.toHaveBeenCalled();
           await userEvent.click(await view.findByRole("button", { name: "进入项目列表" }));
@@ -314,15 +308,10 @@ describe("optional setup", () => {
           await waitFor(() => expect(save).toHaveBeenCalledOnce());
         }
         await view.findByRole("link", { name: "OpenRUM Console · OpenRUM" });
-        expect(paths).toContain("/setup/prepare");
+        await waitFor(() => expect(config).toHaveBeenCalledOnce());
+        expect(paths).not.toContain("/setup/prepare");
         expect(paths.some((path) => path === "/" || path.endsWith("/overview"))).toBe(false);
         expect(router.state.location.pathname).toBe("/projects");
-        expect(startConsoleMonitoring).toHaveBeenCalledTimes(enabled ? 1 : 0);
-        if (enabled)
-          expect(startConsoleMonitoring).toHaveBeenCalledWith("test", "u-1", expect.any(Function), {
-            flushFirstView: true,
-            apiSampleRate: 1,
-          });
         expect(confirm).not.toHaveBeenCalled();
       } finally {
         view.dispose();

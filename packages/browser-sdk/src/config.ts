@@ -85,9 +85,7 @@ export function monitoringEndpoints(
 
 export function startRemoteConfig(
   target: SamplingTarget,
-  options: Pick<ResolvedClientOptions, "writeKey" | "endpoint" | "configEndpoint"> & {
-    bootstrapApiSampleRate?: number;
-  },
+  options: Pick<ResolvedClientOptions, "writeKey" | "endpoint" | "configEndpoint">,
   runtime: ConfigRuntime | undefined = browserRuntime(),
 ): () => void {
   const endpoint = resolveConfigEndpoint(
@@ -103,12 +101,6 @@ export function startRemoteConfig(
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let current: RemoteSDKConfig | undefined = readCache(runtime.localStorage, storageKey, now());
-
-  // The signed-in Console reads its current rate before starting. Neither
-  // localStorage nor the five-minute HTTP cache may undo a newer opt-out.
-  const rate = options.bootstrapApiSampleRate;
-  const revalidate = validRate(rate) && rate !== current?.apiSampleRate;
-  if (current && revalidate) current = { ...current, apiSampleRate: rate };
 
   const apply = (config: RemoteSDKConfig, timestamp: number) => {
     const emergencyExpiry = config.emergencyExpiresAt ? Date.parse(config.emergencyExpiresAt) : 0;
@@ -148,7 +140,6 @@ export function startRemoteConfig(
       const response = await runtime.fetch(endpoint, {
         method: "GET",
         credentials: "omit",
-        ...(revalidate ? { cache: "reload" } : {}),
         headers: { "X-OpenRUM-Key": options.writeKey },
       });
       if (!response.ok) return;

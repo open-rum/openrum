@@ -25,6 +25,17 @@ import { HTTPError, logout, sessionQueryOptions } from "@/lib/auth/session";
  * administrator still has to approve.
  */
 export function InvitePage() {
+  // Leave this document by replacement so the next page has a fresh history
+  // entry and receives only the origin, even on same-site navigation.
+  return (
+    <>
+      <meta name="referrer" content="strict-origin" />
+      <Invitation />
+    </>
+  );
+}
+
+function Invitation() {
   const { token } = useParams({ from: "/invite/$token" });
   const { error: externalError } = useSearch({ from: "/invite/$token" });
   const preview = useQuery({
@@ -293,7 +304,9 @@ function JoinPanel({
         note={member ? undefined : tr("通过时不会另行通知，过一会儿再打开控制台看一下。")}
         action={
           <Button asChild variant="outline">
-            <Link to="/">{tr("进入控制台")}</Link>
+            <Link to="/" reloadDocument replace>
+              {tr("进入控制台")}
+            </Link>
           </Button>
         }
       />
@@ -368,7 +381,12 @@ function Notice({
           {action}
           {tone === "warning" ? (
             <Button asChild variant="outline">
-              <Link to="/login" search={{ returnTo: undefined, expired: undefined }}>
+              <Link
+                to="/login"
+                search={{ returnTo: undefined, expired: undefined }}
+                reloadDocument
+                replace
+              >
                 {tr("去登录")}
               </Link>
             </Button>

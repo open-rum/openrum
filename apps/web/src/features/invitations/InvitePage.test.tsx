@@ -1,5 +1,12 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,13 +20,6 @@ import { HTTPError, type SessionUser } from "@/lib/auth/session";
 import { getAuthMethods } from "@/lib/auth/providers";
 import { InvitePage } from "./InvitePage";
 
-vi.mock("@tanstack/react-router", () => ({
-  useParams: () => ({ token: "ori_secret" }),
-  useSearch: () => ({}),
-  Link: ({ to, children }: { to: string; children: React.ReactNode }) => (
-    <a href={to}>{children}</a>
-  ),
-}));
 vi.mock("@/lib/auth/providers", async (original) => ({
   ...(await original<typeof import("@/lib/auth/providers")>()),
   getAuthMethods: vi.fn(),
@@ -62,10 +62,33 @@ function renderPage() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  return render(
+  const root = createRootRoute();
+  const invite = createRoute({
+    getParentRoute: () => root,
+    path: "/invite/$token",
+    component: InvitePage,
+  });
+  const router = createRouter({
+    routeTree: root.addChildren([invite]),
+    history: createMemoryHistory({ initialEntries: ["/invite/ori_secret"] }),
+  });
+  render(
     <QueryClientProvider client={client}>
-      <InvitePage />
+      <RouterProvider router={router} />
     </QueryClientProvider>,
+  );
+  return router;
+}
+
+async function checkExit(router: ReturnType<typeof renderPage>, destination: string) {
+  expect(document.head.querySelector<HTMLMetaElement>('meta[name="referrer"]')?.content).toBe(
+    "strict-origin",
+  );
+  // jsdom cannot load the new document. Check the navigation at the router boundary.
+  const navigate = vi.spyOn(router, "navigate").mockResolvedValue(undefined);
+  await userEvent.click(screen.getByRole("link"));
+  expect(navigate).toHaveBeenCalledWith(
+    expect.objectContaining({ to: destination, replace: true, reloadDocument: true }),
   );
 }
 
@@ -88,9 +111,10 @@ describe("invitation page", () => {
     vi.mocked(getInvitationPreview).mockRejectedValue(
       new HTTPError(404, "NOT_FOUND", "", "Resource not found."),
     );
-    renderPage();
+    const router = renderPage();
     expect(await screen.findByText("这个邀请链接无效")).toBeTruthy();
     expect(screen.queryByRole("form")).toBeNull();
+    await checkExit(router, "/login");
   });
 
   it.each([
@@ -162,13 +186,14 @@ describe("invitation page", () => {
       outcome: "requested",
       organizationName: "Acme",
     });
-    renderPage();
+    const router = renderPage();
     expect(await screen.findByText(/Ada（ada@example.test）/)).toBeTruthy();
     await userEvent.setup().click(screen.getByRole("button", { name: "申请加入" }));
 
     expect(joinWithInvitation).toHaveBeenCalledWith("ori_secret");
     expect(await screen.findByText("申请已提交，等待管理员通过")).toBeTruthy();
     expect(screen.getByText(/通过时不会另行通知/)).toBeTruthy();
+    await checkExit(router, "/");
   });
 
   it("does not promise a notification to someone who is already a member", async () => {

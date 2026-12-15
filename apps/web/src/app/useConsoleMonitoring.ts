@@ -1,43 +1,24 @@
-import { useRouter } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import type { ConsoleMonitoring } from "@/lib/api/consoleMonitoring";
-import type { startConsoleMonitoring } from "@openrum/console-monitoring";
+import type { OpenRUMClient } from "@openrum/browser";
+import { useEffect } from "react";
 
-// The SDK restores global fetch, XHR and history hooks asynchronously. Wait
-// for the previous account to release them before wrapping them again.
+// Let close restore the browser hooks before a new client installs its own.
 let closing: Promise<void> | undefined;
 
-export function useConsoleMonitoring(
-  monitoring: ConsoleMonitoring | null | undefined,
-  userId: string,
-) {
-  const { dsn, apiSampleRate } = monitoring ?? {};
-  const router = useRouter();
-  const [startup, setStartup] = useState<"pending" | "started" | "failed">("pending");
+export function useConsoleMonitoring(dsn: string | undefined) {
   useEffect(() => {
-    if (!dsn || !userId) return;
+    if (!dsn) return;
     let active = true;
-    let client: ReturnType<typeof startConsoleMonitoring> | undefined;
-    void Promise.all([import("@openrum/console-monitoring"), closing])
-      .then(([{ startConsoleMonitoring }]) => {
-        if (!active) return;
-        const readRoute = () => {
-          const matches = router.matchRoutes(window.location.pathname);
-          return matches.some((match) => match.routeId === "/protected")
-            ? (matches.at(-1)?.fullPath ?? "/")
-            : "/";
-        };
-        const flushFirstView = readRoute() === "/setup/prepare";
-        client = startConsoleMonitoring(dsn, userId, readRoute, { flushFirstView, apiSampleRate });
-        setStartup("started");
+    let client: OpenRUMClient | undefined;
+    void Promise.all([import("@openrum/browser"), closing])
+      .then(([{ init }]) => {
+        if (active) client = init({ dsn });
       })
       .catch(() => {
-        if (active) setStartup("failed");
+        // Monitoring must never block the Console.
       });
     return () => {
       active = false;
       if (client) closing = client.close();
     };
-  }, [dsn, apiSampleRate, router, userId]);
-  return startup;
+  }, [dsn]);
 }
