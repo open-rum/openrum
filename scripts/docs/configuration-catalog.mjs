@@ -213,8 +213,8 @@ export const variables = [
     name: "CLICKHOUSE_TOPOLOGY",
     group: "datastores",
     default: "`auto`",
-    en: "ClickHouse table topology: `auto`, `standalone`, `replicated`, or `shared` (ClickHouse Cloud). `auto` preserves existing `*_local` tables as `replicated`, otherwise picks `replicated` when `CLICKHOUSE_CLUSTER` exists in `system.clusters`, `shared` when `SharedMergeTree` is available, or `standalone`.",
-    zh: "ClickHouse 表拓扑：`auto`、`standalone`、`replicated` 或 `shared`（ClickHouse Cloud）。`auto` 检测到存量 `*_local` 表时会保持 `replicated` 兼容升级；否则在 `system.clusters` 存在 `CLICKHOUSE_CLUSTER` 时选 `replicated`，支持 `SharedMergeTree` 时选 `shared`，否则回退 `standalone`。",
+    en: "ClickHouse topology. Explicit standalone, replicated or shared takes priority. `auto` checks `rum_events_local` (replicated), then the existing non-Distributed `rum_events` engine (shared or standalone), then a matching cluster (replicated), then SharedMergeTree support (shared), otherwise standalone.",
+    zh: "ClickHouse 拓扑。显式指定 standalone、replicated 或 shared 优先。`auto` 依次检查 `rum_events_local`（replicated）、已有非 Distributed 的 `rum_events` 引擎（shared 或 standalone）、匹配的集群（replicated）、SharedMergeTree 支持（shared），最后回退 standalone。",
   },
   {
     name: "CLICKHOUSE_CLUSTER",

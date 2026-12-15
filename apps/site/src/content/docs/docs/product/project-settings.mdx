@@ -9,6 +9,8 @@ import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
 
 Open **Project settings** and confirm the project and its organization. Organization Owners and Admins can change collection settings. Members and Viewers can inspect settings. Only organization Owners can delete a regular project.
 
+When **Projects** shows the **Built-in · Read-only** badge on **OpenRUM Console**, basic details such as the name and description are read-only. You cannot disable or delete this project. Organization Owners and Admins can still adjust sampling, error reporting limits and rate limits.
+
 <PlaygroundLink path="settings/project/:project/general">Project settings</PlaygroundLink>
 
 ## Where each setting lives
@@ -34,6 +36,8 @@ Open **Project settings** and confirm the project and its organization. Organiza
 Legacy URLs (`/projects/<id>/releases`, `/projects/<id>/settings/…`, `/projects/<id>/usage`) automatically redirect to their new settings routes while preserving active filters. **Alerts** (`/projects/<id>/alerts`) stays in primary project navigation.
 
 ### Data management tabs
+
+In versions with this badge, new **OpenRUM Console** projects default to **100%** API request sampling. Regular projects still default to **20%**. Upgrades preserve existing rates, including the initial 0% for built-in projects created by v0.4.1. Check **Data management → Sampling** for the actual rate.
 
 | Tab | Route | Purpose |
 | --- | --- | --- |
@@ -68,7 +72,7 @@ See [Rate limits](/docs/product/rate-limits/) for full headers, Redis fallback a
 ## Deleting a project
 
 <Aside type="danger" title="Permanent deletion cannot be undone">
-  Under **General**, **Delete project** is available to **Organization Owners** for ordinary Projects and requires **holding the button for 2 seconds** to confirm. Releasing early cancels the action. Use **Disable project** to pause ingestion. The built-in **OpenRUM Console** Project stays in the system Organization with a fixed name; its description and operational settings are editable.
+  Under **General**, **Delete project** is available to **Organization Owners** for ordinary Projects and requires **holding the button for 2 seconds** to confirm. Releasing early cancels the action. Use **Disable project** to pause ingestion for a regular project.
 </Aside>
 
 Confirming deletion triggers:

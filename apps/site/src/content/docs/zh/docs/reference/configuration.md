@@ -34,7 +34,7 @@ appliesTo: Alpha
 | --- | --- | --- | --- |
 | `POSTGRES_DSN` | 所有服务 | — | 控制面（账号、项目、规则）使用的 PostgreSQL 连接串。密码中的特殊字符需要 URL 编码。 |
 | `CLICKHOUSE_DSN` | `all`、`api`、`consumer`、`worker`，以及启用 `OPENRUM_STORAGE_PRESSURE_GUARD_ENABLED=true` 时的 `ingest` | — | 事件、聚合结果以及（启用存储压力保护时供 `ingest` 读取）磁盘容量探测使用的 ClickHouse 连接串，例如 `clickhouse://user:password@host:9000/openrum`。 |
-| `CLICKHOUSE_TOPOLOGY` | 否 | `auto` | ClickHouse 表拓扑：`auto`、`standalone`、`replicated` 或 `shared`（ClickHouse Cloud）。`auto` 检测到存量 `*_local` 表时会保持 `replicated` 兼容升级；否则在 `system.clusters` 存在 `CLICKHOUSE_CLUSTER` 时选 `replicated`，支持 `SharedMergeTree` 时选 `shared`，否则回退 `standalone`。 |
+| `CLICKHOUSE_TOPOLOGY` | 否 | `auto` | ClickHouse 拓扑。显式指定 standalone、replicated 或 shared 优先。`auto` 依次检查 `rum_events_local`（replicated）、已有非 Distributed 的 `rum_events` 引擎（shared 或 standalone）、匹配的集群（replicated）、SharedMergeTree 支持（shared），最后回退 standalone。 |
 | `CLICKHOUSE_CLUSTER` | 否 | `openrum_cluster` | 当 `CLICKHOUSE_TOPOLOGY` 解析为 `replicated` 时，用于 `ON CLUSTER` DDL 与清理语句的集群名，仅允许字母、数字与下划线。 |
 | `KAFKA_BROKERS` | `ingest`、`consumer`、`all` | — | 以逗号分隔的 Kafka broker 地址，供 `ingest` 与 `consumer` 连接。`api` 不再强依赖该变量，而是默认经由 `INGEST_BASE_URL` 向 `ingest` 转发测试事件。 |
 | `KAFKA_EVENT_TOPIC` | 否 | `rum-events-v1` | 承载事件、从 Ingest 流向 Consumer 的 topic。 |

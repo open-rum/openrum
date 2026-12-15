@@ -6,16 +6,21 @@ appliesTo: Alpha
 
 import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-## 首次部署验收
+<span id="首次部署验收" aria-hidden="true"></span>
 
-完成[单机部署](/zh/docs/self-hosting/docker-production/)或[分布式初始化](/zh/docs/getting-started/production-deployment/first-run/)后，保持访问受限，逐项验收。集群要求见[部署准备](/zh/docs/getting-started/production-deployment/)。
+## 确认安装成功
 
-- [ ] 浏览器信任实例域名的 HTTPS 证书。
+完成[单机安装](/zh/docs/self-hosting/docker-production/#安装-openrum)或[分布式安装](/zh/docs/getting-started/production-deployment/install/)后，通过受信任的 HTTPS 打开 OpenRUM，看到登录页或初始化页即表示安装成功。创建首位管理员前只允许部署人员访问。
+
 - [ ] 单机服务健康且 `/health/ready` 返回 200，或分布式的五个 Deployment 均可用且 `helm test` 通过。
+
+## 首次使用验收
+
+按照[单机首次使用](/zh/docs/self-hosting/docker-production/#首次使用)或[分布式首次使用](/zh/docs/getting-started/production-deployment/first-run/#首次使用)初始化管理员并接入业务应用，再核对以下结果。
+
 - [ ] 首个管理员退出后能正常登录。
 - [ ] **OpenRUM Console** 能看到近期的控制台访问。
 - [ ] 业务项目在对应环境和时间范围内能查到真实事件与会话。
-- [ ] PostgreSQL、ClickHouse 和使用中的对象存储均已加密异机备份。妥善保管 Compose 的 `.env.production` 或 Helm 运行时密钥，已配置的 `OPENRUM_MASTER_KEY` 与数据库分开备份。
 - [ ] 在预发布环境保留持久化数据做一次计划内重启，确认原账号仍能登录、项目仍在。
 
 ## 正式上线前的运维检查
@@ -26,13 +31,13 @@ import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
 - [ ] **`PUBLIC_BASE_URL` 使用 `https://`**，与运维人员浏览器访问的域名完全一致，且已启用 `APP_ENV=production`。
 - [ ] **TLS 证书与自动续期已验证**（Caddy、Kubernetes Ingress 或外层代理均可；使用 Cloudflare 时设为 **Full (strict)**，切勿使用 **Flexible**）。
-- [ ] **公网入口路由正确。** 检查 `/`（控制台）、`/api/*` 和 `/ingest/*`。单机部署由 `openrum:8080` 处理这三条路由，分布式部署分别转发至 `web`、`api` 和 `ingest`。如果 CDN 从 OpenRUM 拉取 SDK，也要检查 `/sdk/*` 是否转发到单机的 `openrum` 或 Kubernetes 的 `api`。
+- [ ] **公网入口路由正确。** 检查 `/`（控制台）、`/api/*` 和 `/ingest/*`。单机部署由 `openrum:8080` 处理这三条路由，分布式部署分别转发至 `web`、`api` 和 `ingest`。如果 CDN 从 OpenRUM 拉取 SDK，也要检查 `/sdk/*` 是否转发到单机的 `openrum` 或 Kubernetes 的 `api`。 启用 MCP 时检查 `POST /mcp` 到 API 的路由和 PAT 认证。
 - [ ] **业务页面能在 OpenRUM 重启或升级时加载 SDK。** 首选通过 npm 打包 `@openrum/browser`。采用 `<script>` 时，将对应版本上传至自己的 CDN 或对象存储，或在 `/sdk/*` 前使用 CDN 并验证该版本已缓存。`/api/*` 与 `/ingest/*` 始终绕过缓存。
 - [ ] **`/api/*` 代理请求体上限不低于 `16m`**（如 Nginx `client_max_body_size 16m`、Caddy `max_size 16MB`），读写超时不少于 `120s`，确保 8 MiB Source Map 分片上传正常。详见[前置已有反向代理](/zh/docs/self-hosting/reverse-proxy/)。
 
 ### 2. 密钥与访问控制
 
-- [ ] **部署完成后立即在 `/setup` 创建了首个 Instance Owner**，重复提交 `POST /api/v1/setup/bootstrap` 返回 `409 ALREADY_INITIALIZED`。`GET /setup` 仍会返回 `200` 并加载控制台页面。
+- [ ] **管理员已接管实例。** `GET /setup` 返回 200 只说明页面能加载。首次初始化后，重复提交 `POST /api/v1/setup/bootstrap` 会返回 `409 ALREADY_INITIALIZED`。
 - [ ] **如已配置，`OPENRUM_MASTER_KEY`（32 字节随机值的 base64）已异机加密备份**，与 PostgreSQL 备份分离保存（只要配置了该主密钥，控制台托管加密凭据即自动启用）。
 - [ ] **数据库与对象存储均使用高强度独立密码**（不含 `.env.example` 或示例值），对象存储为私有 Bucket 且仅授予最小权限（禁止公网 ACL）。
 - [ ] **开放注册保持关闭**，除非明确在可信内网需要自助注册；如需邮件邀请或自助重置密码，已在 **系统设置 → 邮件服务** 中配置并测试 SMTP。
@@ -46,7 +51,7 @@ import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
 ### 4. 存储护栏与告警
 
-- [ ] **ClickHouse 内存护栏已生效**（单机部署默认挂载 `openrum-cluster.xml`，集群/托管 ClickHouse 配置对应内存与系统日志限制）。
+- [ ] **核对 ClickHouse 实际挂载和内存限制。** 新装与升级的 XML 可能不同，按[单机配置](/zh/docs/self-hosting/docker-configuration/)核对。集群另查副本与协调服务。
 - [ ] **ClickHouse 存储压力保护已开启**（`OPENRUM_STORAGE_PRESSURE_GUARD_ENABLED=true`），并确认预警/临界/硬熔断阈值符合磁盘规划。见[数据保留与磁盘管理](/zh/docs/self-hosting/storage-pressure/)。
 - [ ] **Prometheus 告警及磁盘 / inode / Kafka Lag 告警已接通**（`deploy/helm/openrum/files/openrum-rules.yaml` 或等效规则），并已向值班渠道发送过测试告警。
 - [ ] **数据保留周期**（原始事件、汇总表、对象存储桶生命周期）已在 **系统设置 → 数据生命周期** 与 **项目设置 → 数据管理** 中明确设定。
@@ -58,9 +63,9 @@ import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
 ### 6. 备份演练与上线冒烟测试
 
-- [ ] **自动备份覆盖完整恢复集合**：PostgreSQL、ClickHouse、已配置的 `OPENRUM_MASTER_KEY` 以及可选的对象存储桶。
+- [ ] **自动备份覆盖完整恢复集合。** 加密异机备份 PostgreSQL、ClickHouse、已启用的对象存储和 Compose 的 `.env.production` 或 Helm 运行时密钥。主密钥与数据库分开保管。
 - [ ] **上线前至少完成一次干净环境恢复演练**（单机部署使用 `deploy/compose/backup-production.sh` / `restore-production.sh`，集群参考[备份与恢复](/zh/docs/self-hosting/backup-restore/)）。
-- [ ] **端到端冒烟验证通过**：通过 HTTPS 登录 Console，触发一次真实 Browser SDK 上报（或**发送测试 Event**），确认数据出现在**事件**与**概览**页面，并确认就绪检查通过（单机部署为 `openrum:8080/health/ready`，分布式部署为 `api:8080/health/ready`）。
+- [ ] **上线环境已通过端到端验证。** 通过 HTTPS 登录控制台，确认真实 Browser SDK 上报出现在业务项目的**事件**和**概览**中。**发送测试 Event** 可辅助检查服务端链路，无法验证业务页面的 SDK 配置和 Origin。
 
 <Aside type="tip" title="保留本地 Instance Owner 的应急登录方式">
   即使启用了外部登录，仍请把本地 Instance Owner 凭据妥善保存在团队密码库中，并熟悉所属部署方式的[离线管理员密码重置命令](/zh/docs/product/members-and-accounts/#找回忘记的密码)。

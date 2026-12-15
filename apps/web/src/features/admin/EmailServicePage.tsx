@@ -1,3 +1,4 @@
+import { useSetupDraft } from "@/features/auth/useSetupDraft";
 import { tr } from "@/i18n/admin";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -316,6 +317,14 @@ function EmailConfigForm({
   const [from, setFrom] = useState(current?.from ?? "");
   const [reauthenticationOpen, setReauthenticationOpen] = useState(false);
   const option = securityOptions[security];
+  const canDiscard = useSetupDraft(
+    host !== (current?.host ?? "") ||
+      port !== (current ? String(current.port) : "") ||
+      security !== (current?.security ?? "starttls") ||
+      username !== (current?.username ?? "") ||
+      password !== "" ||
+      from !== (current?.from ?? ""),
+  );
 
   // A blank password keeps the stored one, but only for the same user on the same host.
   const canKeepPassword =
@@ -475,7 +484,13 @@ function EmailConfigForm({
         </p>
         <div className="flex gap-2">
           {onCancel ? (
-            <Button variant="outline" onClick={onCancel} disabled={save.isPending}>
+            <Button
+              variant="outline"
+              onClick={() => {
+                if (canDiscard()) onCancel();
+              }}
+              disabled={save.isPending}
+            >
               {tr("取消")}
             </Button>
           ) : null}

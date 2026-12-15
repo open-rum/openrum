@@ -6,7 +6,7 @@ appliesTo: Alpha
 
 import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-OpenRUM runs on infrastructure you control. Both production paths are available in Alpha, without an uptime guarantee. Choose one first; the setup and the operating responsibilities differ.
+OpenRUM runs on infrastructure you manage. Both deployment options are in Alpha and carry no uptime guarantee.
 
 ## Choose a deployment path
 
@@ -28,16 +28,20 @@ Distributed deployment supports multiple replicas. High availability also requir
 |                  | Single-node deployment (Docker Compose)                                                                                                                                      | Distributed deployment (Kubernetes + Helm)                                                                                                               |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Best for | Fast setup and minimal maintenance on one server | Independent scaling, rolling upgrades or deployment across nodes |
-| You provide | Linux, Docker Engine, Compose v2 and a domain for public HTTPS. Use local HTTPS for a trial without public DNS. | Kubernetes, Ingress and HTTPS, PostgreSQL, ClickHouse and Kafka |
-| Data services | Bundled on the same host with `openrum` | ClickHouse can be `standalone`, `shared` or `replicated`. The chart runs one Redis by default or connects to an external Redis. |
+| You provide | Linux, Docker Engine, Compose v2 or later, and a domain for public HTTPS. Use local HTTPS for a trial without public DNS. | Kubernetes, Ingress and HTTPS, PostgreSQL, ClickHouse and Kafka |
+| Data services | Same host. For new installs, prefer ClickHouse `standalone` without Keeper | Bring PostgreSQL, Kafka and ClickHouse. Self-managed HA requires replicas and coordination. Single Redis bundled by default, external optional |
 | Failure boundary | The one host and its disk: a lost host needs a restore                                                                                                    | Your cluster and your data services                                                                                                                 |
-| Benchmarks       | 8 vCPU / 16 GiB measured at 10,000 events/s (~864M events/day), zero data loss, Query P95 127 ms ([Benchmarks](/docs/reference/benchmarks/))              | —                                                                                                                                                   |
+| Historical benchmark | [Synthetic, shared VM, standalone, 180 s per tier](/docs/reference/benchmarks/) | Retest on your own cluster |
 | Image and chart  | Published image: pull `ghcr.io/open-rum/openrum` (or build from a release tag)                                                                            | Published: pull the chart and the image, build nothing                                                                                              |
-| Start with       | [Single-node deployment (Docker Compose)](/docs/self-hosting/docker-production/)                                                                                    | [Deployment preparation](/docs/getting-started/production-deployment/)                                                                              |
+| Installation | [Install with Docker Compose](/docs/self-hosting/docker-production/) | [Prepare](/docs/getting-started/production-deployment/) → [Install services](/docs/getting-started/production-deployment/install/) |
+| First use | [Create the administrator and connect an app](/docs/self-hosting/docker-production/#first-use) | [Create the administrator and connect an app](/docs/getting-started/production-deployment/first-run/#first-use) |
+| Configuration and operations | [Docker configuration](/docs/self-hosting/docker-configuration/) · [Single-node operations](/docs/self-hosting/docker-operations/) | [Configuration and operations](/docs/self-hosting/helm-configuration/) |
+
+**Installation is complete** when you see the OpenRUM sign-in or setup page over trusted HTTPS. Restrict access to deployment operators until you create the first administrator. Complete the [go-live checks](/docs/self-hosting/go-live-checklist/) before accepting real traffic.
 
 ## What is released
 
-The current release is `{versions.openrum}`. The application image `ghcr.io/open-rum/openrum:{versions.openrum}` (for `linux/amd64` and `linux/arm64`), the Helm chart `oci://ghcr.io/open-rum/charts/openrum` at version `{versions.openrum}`, and the standalone single-host bundle `openrum-compose-{versions.openrum}.tar.gz` are all published on [GitHub Releases](https://github.com/open-rum/openrum/releases). Both deployment options pull the published image directly; building locally from a release tag checkout is only needed for custom builds.
+For Alpha version `{versions.openrum}`, download `openrum-compose-{versions.openrum}.tar.gz` from [GitHub Releases](https://github.com/open-rum/openrum/releases) or pull the matching Helm chart from `oci://ghcr.io/open-rum/charts/openrum`. Both use the prebuilt image `ghcr.io/open-rum/openrum:{versions.openrum}` for `linux/amd64` and `linux/arm64`.
 
 <Aside type="caution" title="Not for real traffic">
   The Compose stack used for local development uses example credentials. Never
@@ -53,7 +57,6 @@ Self-hosting means your team owns the domain and HTTPS, credentials, capacity, s
 **Before accepting real traffic:**
 
 - Configure [Console authentication](/docs/self-hosting/authentication/) if you want Google, GitHub, Feishu / Lark, DingTalk, WeCom, OIDC or LDAP sign-in.
-- Complete the [First deployment and go-live checks](/docs/self-hosting/go-live-checklist/).
 - If OpenRUM sits behind Nginx, Caddy, a cloud load balancer or Cloudflare, follow the [Existing reverse proxy guide](/docs/self-hosting/reverse-proxy/).
 - Size the Instance with [capacity and retention](/docs/self-hosting/capacity/).
 - Set up [backups and complete a tested restore](/docs/self-hosting/backup-restore/) before the first upgrade.

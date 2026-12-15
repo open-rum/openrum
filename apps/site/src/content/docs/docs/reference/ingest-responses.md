@@ -31,10 +31,10 @@ The browser first sends an `OPTIONS` preflight. A preflight with a valid `Origin
 
 | Status | Meaning |
 | --- | --- |
-| `202 Accepted` | Every Event was durably written to Kafka. The body is `{"accepted": N, "rejected": []}` |
+| `202 Accepted` | Normally all Events are accepted. A storage hard stop reports `accepted: 0` and discards the batch |
 | `207 Multi-Status` | The Envelope was valid but some Events were not. `rejected` lists each one as `{"eventId", "code"}`, where `code` is `INVALID_EVENT`. The valid Events were accepted. If none were valid, `accepted` is `0` and nothing was queued |
 
-A success means **Kafka has the Events**, not that they are queryable. See [Event pipeline](/docs/self-hosting/event-pipeline/).
+Only a positive `accepted` count confirms Kafka acknowledgement with `acks=all` for those Events. Visibility depends on the [event pipeline](/docs/self-hosting/event-pipeline/).
 
 **Storage pressure.** A `202` with `accepted: 0` and the header `X-OpenRUM-Storage-Pressure: hard-stop` means the Instance is refusing to store data because ClickHouse reached its hard-stop threshold. It is deliberately a success so browsers drain their queues instead of retrying. See [Data retention and disk management](/docs/self-hosting/storage-pressure/).
 
@@ -59,14 +59,14 @@ Quote `requestId` when you report a problem. It is also sent as `X-Request-ID`.
 | `400` | `INVALID_BODY` | The request body could not be read | No |
 | `400` | `INVALID_COMPRESSION` | The `gzip` body is corrupt | No |
 | `400` | `INVALID_ENVELOPE` | The Envelope does not match the schema, or has 0 or more than 100 Events | No |
-| `400` | `ENVIRONMENT_MISMATCH` | The Envelope's Environment is not registered for the Project | No, fix the Project settings or the SDK `environment` |
+| `400` | `ENVIRONMENT_MISMATCH` | Environment must be one of `development`, `test`, `staging`, `production` | No, correct the SDK `environment` |
 | `401` | `INVALID_KEY` | The key is missing, repeated, unknown or revoked | No |
 | `403` | `ORIGIN_REJECTED` | The request `Origin` is not allowed for the Project | No, add the Origin in Project settings |
 | `413` | `PAYLOAD_TOO_LARGE` | The body exceeds a size limit or the decompression ratio | No |
 | `415` | `UNSUPPORTED_ENCODING` | `Content-Encoding` is something other than `gzip` | No |
 | `415` | `UNSUPPORTED_MEDIA_TYPE` | `Content-Type` is not `application/json` | No |
 | `429` | `RATE_LIMITED` | A per-IP or Project limit was exceeded | Yes, after `Retry-After` |
-| `503` | `INGEST_UNAVAILABLE` | Kafka did not durably accept the write | Yes, after `Retry-After` |
+| `503` | `INGEST_UNAVAILABLE` | No Kafka acknowledgement received | Yes, after `Retry-After` |
 
 ### 429 headers
 
@@ -97,8 +97,8 @@ If a single Event is too large to fit in a request on its own, the SDK drops it 
 | --- | --- |
 | `401` right after setup | The write key in the SDK matches a key that is still active under the Project's settings |
 | `403` only from some pages | The Origin list. Scheme, host and port must all match, and paths are not allowed |
-| `400` `ENVIRONMENT_MISMATCH` | The `environment` option against the Environments registered for the Project |
+| `400` `ENVIRONMENT_MISMATCH` | SDK `environment` must match one of the four supported values |
 | `413` | Very large attributes, breadcrumbs or stack traces; reduce what you send |
 | Repeated `429` | `X-OpenRUM-RateLimit-Scope` first, then [Rate limits](/docs/product/rate-limits/) |
 | `503` | Kafka health; see [Kafka operations](/docs/self-hosting/dependencies/#kafka) |
-| `202` but nothing in the Console | [Event pipeline](/docs/self-hosting/event-pipeline/), starting with Consumer lag and filters |
+| `202` or `207` but nothing visible | Inspect `accepted`, `rejected` and `X-OpenRUM-Storage-Pressure` before [consumer lag and filters](/docs/self-hosting/event-pipeline/) |

@@ -135,7 +135,7 @@ Each Product release on [GitHub Releases](https://github.com/open-rum/openrum/re
 | Best for | Fast setup and minimal operations on one Linux server | Multi-replica failover and independent per-service scaling |
 | Application services | One unified app container (`openrum`) with automatic HTTPS | `api`, `ingest`, `consumer`, `worker` and `web` as separate Deployments, plus a migration job |
 | Data services | PostgreSQL, ClickHouse, Kafka and Redis on the same host | PostgreSQL, ClickHouse and Kafka that you provide; Redis bundled or your own |
-| Start with | [Installation guide](https://openrum.dev/docs/self-hosting/docker-production/) | [Deployment preparation](https://openrum.dev/docs/getting-started/production-deployment/) · [Helm configuration](https://openrum.dev/docs/self-hosting/helm-configuration/) |
+| Start with | [Installation guide](https://openrum.dev/docs/self-hosting/docker-production/) | [Deployment preparation](https://openrum.dev/docs/getting-started/production-deployment/) · [Configuration and operations](https://openrum.dev/docs/self-hosting/helm-configuration/) |
 
 Before accepting real traffic, work through the [production go-live checklist](https://openrum.dev/docs/self-hosting/go-live-checklist/).
 

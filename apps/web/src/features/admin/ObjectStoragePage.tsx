@@ -1,3 +1,4 @@
+import { useSetupDraft } from "@/features/auth/useSetupDraft";
 import { endpointLabel } from "./serverLabels";
 import { tr } from "@/i18n/admin";
 import { formatLocale } from "@/i18n";
@@ -398,6 +399,15 @@ function StorageConfigForm({
   const [orphanConfirmed, setOrphanConfirmed] = useState(false);
   const [reauthenticationOpen, setReauthenticationOpen] = useState(false);
   const option = providerOptions[preset];
+  const canDiscard = useSetupDraft(
+    preset !== initialPreset ||
+      endpoint !== (storage.endpoint.startsWith("http") ? storage.endpoint : "") ||
+      bucket !== storage.bucket ||
+      region !== storage.region ||
+      accessKeyId !== "" ||
+      secretAccessKey !== "" ||
+      forcePathStyle !== providerOptions[initialPreset].forcePathStyle,
+  );
   const replacing = storage.configured;
   // Blank credentials keep the stored ones, but only for the same service.
   const canReuseCredentials =
@@ -446,6 +456,11 @@ function StorageConfigForm({
 
   function changePreset(value: string) {
     const nextPreset = value as StorageProviderPreset;
+    if (
+      (endpoint || accessKeyId || secretAccessKey || forcePathStyle !== option.forcePathStyle) &&
+      !canDiscard()
+    )
+      return;
     setPreset(nextPreset);
     setEndpoint("");
     setAccessKeyId("");
@@ -647,7 +662,13 @@ function StorageConfigForm({
         </p>
         <div className="flex gap-2">
           {onCancel ? (
-            <Button variant="outline" onClick={onCancel} disabled={save.isPending}>
+            <Button
+              variant="outline"
+              onClick={() => {
+                if (canDiscard()) onCancel();
+              }}
+              disabled={save.isPending}
+            >
               {tr("取消")}
             </Button>
           ) : null}

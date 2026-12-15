@@ -1,0 +1,26 @@
+---
+// A static meta refresh alone loses the section in existing bookmarks.
+export function getStaticPaths() {
+  return ["docs", "zh/docs"].map((prefix) => ({ params: { prefix } }));
+}
+
+const { prefix } = Astro.params;
+const zh = prefix === "zh/docs";
+const target = `/${prefix}/self-hosting/helm-configuration/`;
+const title = zh ? "配置与运维" : "Configuration and operations";
+---
+
+<!doctype html>
+<html lang={zh ? "zh-CN" : "en"}>
+  <head>
+    <meta charset="utf-8" />
+    <title>{title}</title>
+    <meta name="robots" content="noindex" />
+    <link rel="canonical" href={new URL(target, Astro.site)} />
+    <script is:inline define:vars={{ target }}>
+      location.replace(target + location.search + location.hash);
+    </script>
+    <noscript><meta http-equiv="refresh" content={`0;url=${target}`} /></noscript>
+  </head>
+  <body><a href={target}>{title}</a></body>
+</html>

@@ -290,8 +290,7 @@ func (repository *ProjectRepository) Update(ctx context.Context, actorID, projec
 	defer func() { _ = transaction.Rollback() }()
 	var organizationID uuid.UUID
 	var system bool
-	var name, slug string
-	err = transaction.QueryRowContext(ctx, "SELECT organization_id, name, slug, "+systemProjectSQL+" FROM projects WHERE id=$1", projectID).Scan(&organizationID, &name, &slug, &system)
+	err = transaction.QueryRowContext(ctx, "SELECT organization_id, "+systemProjectSQL+" FROM projects WHERE id=$1", projectID).Scan(&organizationID, &system)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Project{}, ErrNotFound
 	}
@@ -308,8 +307,11 @@ func (repository *ProjectRepository) Update(ctx context.Context, actorID, projec
 	if !canManageProjectSettings(actorRole) {
 		return Project{}, ErrForbidden
 	}
-	if system && ((input.Name != nil && *input.Name != name) || (input.Slug != nil && *input.Slug != slug) ||
-		(input.Status != nil && *input.Status == ProjectStatusDeleting)) {
+	// The instance manages the built-in project's identity and lifecycle.
+	// Sampling, error budgets and ingest limits remain configurable.
+	if system && (input.Name != nil || input.Slug != nil || input.Description != nil ||
+		input.SDKPlatform != nil || input.AllowedOrigins != nil || input.Environment != nil ||
+		input.Environments != nil || input.RetentionDays != nil || input.RevenueCurrency != nil || input.Status != nil) {
 		return Project{}, ErrSystemProject
 	}
 	if input.Status != nil && *input.Status == ProjectStatusActive {

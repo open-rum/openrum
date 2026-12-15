@@ -4,7 +4,7 @@
 set -euo pipefail
 
 docker_fixture() {
-  local files="" mode=caddy name mount owner="" arg
+  local files="" env_file="" mode=caddy name mount owner="" arg
   case "$1" in
     ps)
       printf '%s\n' "$LABELS"
@@ -13,7 +13,8 @@ docker_fixture() {
       shift
       while (($#)); do
         case "$1" in
-          -p | --env-file | --profile) shift 2 ;;
+          --env-file) env_file=$2; shift 2 ;;
+          -p | --profile) shift 2 ;;
           -f)
             files+="${2}"$'\n'
             [[ $2 != */production.external-proxy.yml ]] || mode=external
@@ -24,6 +25,7 @@ docker_fixture() {
       done
       if [[ $* == 'config --environment' ]]; then
         printf 'COMPOSE_PROJECT_NAME=fixture\nOPENRUM_IMAGE=fixture/image:1\n'
+        sed -n -e '/^OPENRUM_INSTALL_ID=/p' -e '/^OPENRUM_CLICKHOUSE_CONFIG=/p' -e '/^CLICKHOUSE_TOPOLOGY=/p' "$env_file"
         return
       fi
       [[ $files == "$EXPECTED_FILES" ]] || {
@@ -73,8 +75,17 @@ docker_fixture() {
       esac
       ;;
     inspect) printf '%s\n' "$KAFKA_VOLUME" ;;
-    pull) ;;
+    image)
+      [[ $* == "image inspect --format {{.Id}} alpine:3.24" && -e $work/cached ]] || return 1
+      printf 'sha256:%064d\n' 42
+      ;;
+    pull)
+      printf '%s\n' "$*" >>"$trace"
+      [[ $* == 'pull alpine:3.24' && -e $work/online ]] || return 1
+      touch "$work/cached"
+      ;;
     run)
+      [[ $* == *--pull=never* && $* == *"$(printf 'sha256:%064d' 42) tar "* ]] || return 1
       shift
       while [[ $1 != --mount ]]; do shift; done
       mount=${2#*src=engine_}
@@ -108,7 +119,8 @@ ln -s "$test_dir/compose-backup.test.sh" "$sandbox/bin/docker"
 export PATH="$sandbox/bin:$PATH"
 export LABELS EXPECTED_FILES KAFKA_DIR KAFKA_VOLUME OFFSETS EXISTING_CONTAINER FAIL_ARCHIVE work trace
 export RACE_VOLUME
-unset COMPOSE_PROJECT_NAME
+unset COMPOSE_PROJECT_NAME OPENRUM_CLICKHOUSE_CONFIG CLICKHOUSE_TOPOLOGY OPENRUM_INSTALL_ID
+unset OPENRUM_MASTER_KEY POSTGRES_PASSWORD CLICKHOUSE_PASSWORD
 required=(postgres-data clickhouse-data clickhouse-logs kafka-data redis-data)
 
 setup_case() {
@@ -133,6 +145,7 @@ setup_case() {
   RACE_VOLUME=""
   trace="$work/commands"
   : >"$trace"
+  touch "$work/cached"
   archive="$work/snapshot"
   for name in "${required[@]}" caddy-data caddy-config; do
     mkdir -p "$work/source/$name"
@@ -170,6 +183,30 @@ before_stop() {
   [[ ! -e $archive ]] || fail "Incomplete backup directory survived"
 }
 checksums() { (cd "$archive" && sha256sum -c SHA256SUMS >/dev/null); }
+
+offline_helper() {
+  backup
+  fresh_target
+  restore
+  if grep -q '^pull ' "$trace"; then fail "A cached helper triggered a registry request"; fi
+  [[ -f $work/restored/postgres-data/sentinel ]]
+}
+
+missing_helper() {
+  rm "$work/cached"
+  expect_failure 'Cannot pull alpine:3.24' backup
+  before_stop
+  touch "$work/online"
+  backup
+  checksums
+  fresh_target
+  rm "$work/cached" "$work/online"
+  expect_failure 'Cannot pull alpine:3.24' restore
+  if grep -q '^volume create' "$trace"; then fail "Created a volume before acquiring the helper"; fi
+  touch "$work/online"
+  restore
+  [[ $(grep -Fxc 'pull alpine:3.24' "$trace") == 4 ]]
+}
 
 labels_and_manifest() {
   sed -i.bak 's/=caddy/=external/' "$bundle/.env.production"
@@ -366,7 +403,33 @@ protect_restore_target() {
   [[ -z $(ls -A "$work/engine") ]]
 }
 
-for scenario in labels_and_manifest confirm_mode_change proxy_with_live_overrides refuse_ambiguous_inputs backup_preflight \
+restore_identity() {
+  local env_file="$bundle/.env.production"
+  printf 'OPENRUM_INSTALL_ID=%048d\nOPENRUM_CLICKHOUSE_CONFIG=openrum-standalone.xml\nCLICKHOUSE_TOPOLOGY=auto\n' 1 >>"$env_file"
+  backup
+  checksums
+  grep -Fxq 'CLICKHOUSE_LAYOUT=openrum-standalone.xml:auto' "$archive/MANIFEST"
+  fresh_target
+  OPENRUM_CLICKHOUSE_CONFIG=openrum-cluster.xml expect_failure 'Conflicting OPENRUM_CLICKHOUSE_CONFIG' restore
+  OPENRUM_MASTER_KEY=unexpected expect_failure 'Conflicting OPENRUM_MASTER_KEY' restore
+  cp "$env_file" "$work/original"
+  sed 's/0001$/0002/' "$work/original" >"$env_file"
+  expect_failure 'Installation mismatch' restore
+  sed '/^OPENRUM_CLICKHOUSE_CONFIG=/d' "$work/original" >"$env_file"
+  expect_failure 'layout mismatch' restore
+  sed 's/TOPOLOGY=auto/TOPOLOGY=replicated/' "$work/original" >"$env_file"
+  expect_failure 'layout mismatch' restore
+  [[ -z $(ls -A "$work/engine") ]]
+  cp "$work/original" "$env_file"
+  restore
+  fresh_target
+  sed -i.bak '/^OPENRUM_INSTALL_ID=/d; /^CLICKHOUSE_LAYOUT=/d' "$archive/MANIFEST"
+  (cd "$archive" && sha256sum MANIFEST ./*.tgz >SHA256SUMS)
+  expect_failure 'Installation mismatch' restore
+  [[ -z $(ls -A "$work/engine") ]]
+}
+
+for scenario in offline_helper missing_helper restore_identity labels_and_manifest confirm_mode_change proxy_with_live_overrides refuse_ambiguous_inputs backup_preflight \
   reject_incomplete_archives legacy_restore protect_restore_target; do
   setup_case
   "$scenario"

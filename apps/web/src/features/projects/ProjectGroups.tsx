@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { ChevronRightIcon, SearchIcon, SettingsIcon } from "lucide-react";
 import { formatLocale, tr } from "@/i18n";
 import { AsyncError } from "@/components/ui/AsyncState";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Input } from "@/components/ui/input";
@@ -373,16 +374,26 @@ function ProjectRow({
             <ProjectPlatformIcon platform={project.sdkPlatform} className="size-3.5 sm:size-4" />
           </span>
           <div className="min-w-0 whitespace-normal wrap-anywhere">
-            <Link
-              className="block w-fit max-w-full font-semibold leading-tight hover:underline"
-              title={`${project.name} · ${organization.name}`}
-              aria-label={`${project.name} · ${organization.name}`}
-              to="/projects/$projectId/overview"
-              params={{ projectId: project.id }}
-              onClick={() => rememberProject(project)}
-            >
-              {project.name}
-            </Link>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <Link
+                className="block w-fit max-w-full font-semibold leading-tight hover:underline"
+                title={`${project.name} · ${organization.name}`}
+                aria-label={`${project.name} · ${organization.name}`}
+                to="/projects/$projectId/overview"
+                params={{ projectId: project.id }}
+                onClick={() => rememberProject(project)}
+              >
+                {project.name}
+              </Link>
+              {project.system ? (
+                <Badge
+                  variant="secondary"
+                  className="badge-xs h-auto min-h-5 max-w-full text-center whitespace-normal"
+                >
+                  {tr("系统内置 · 不可修改")}
+                </Badge>
+              ) : null}
+            </div>
             <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] leading-4 text-base-content/70">
               {project.status !== "active" ? <span>{statuses[project.status]}</span> : null}
               {latest ? (

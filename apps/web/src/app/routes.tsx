@@ -441,6 +441,17 @@ const protectedRoute = createRoute({
   component: App,
 });
 
+// Keep App (and its single monitoring client) mounted on the way into the
+// Console. The preparation screen replaces the shell for this route only.
+const setupPrepareRoute = createRoute({
+  getParentRoute: () => protectedRoute,
+  path: "/setup/prepare",
+  beforeLoad: async ({ context }) => {
+    const user = await context.queryClient.ensureQueryData(sessionQueryOptions());
+    if (user.instanceRole !== "instance_owner") throw redirect({ to: "/" });
+  },
+});
+
 const indexRoute = createRoute({
   getParentRoute: () => protectedRoute,
   path: "/",
@@ -1102,6 +1113,7 @@ const routeTree = rootRoute.addChildren([
   inviteRoute,
   awaitingAccessRoute,
   protectedRoute.addChildren([
+    setupPrepareRoute,
     indexRoute,
     projectsRoute,
     projectCreateRoute,

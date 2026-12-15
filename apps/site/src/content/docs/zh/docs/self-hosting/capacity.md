@@ -15,9 +15,9 @@ Compose 演示数据只用于产品体验，不能用于生产容量估算。规
 - 原始数据与聚合数据保留天数
 - Source Map Artifact 大小与上传频率
 
-先用采样率折算预期流量。静态资源 Event 是数据量最大的一类：一次页面访问可能加载数十个资源，默认
-`resourceSampleRate` 为 `0.1`，调高后负载大致按比例增加。项目速率限制按 Ingest 请求而不是事件计数；应使用实测的
-每请求平均事件数换算峰值，并保留运维余量。公式和失败语义见[速率限制](/zh/docs/product/rate-limits/)。
+按各项目的实际采样率估算流量。普通项目的 API 请求采样率默认 20%，内置 **OpenRUM Console** 可能不同，升级时保留原值，详见[项目设置](/zh/docs/product/project-settings/)。一次页面访问可能加载数十个静态资源，`resourceSampleRate` 默认 `0.1`，调高后负载大致按比例增加。
+
+项目速率限制按 Ingest 请求计数。应使用实测的每请求平均事件数换算峰值，并保留运维余量。公式和失败语义见[速率限制](/zh/docs/product/rate-limits/)。
 
 ## 依赖压力
 
@@ -53,7 +53,7 @@ Compose 演示数据只用于产品体验，不能用于生产容量估算。规
 | `ingest` | TCP `8081` | 仅内网 | 位于入口后的事件接收服务 |
 | `consumer` / `worker` | TCP `8082` / `8083` | 仅内网 | 健康探针与 Prometheus `/metrics` |
 | PostgreSQL | TCP `5432` | 仅私网 | 控制面数据库 |
-| ClickHouse | TCP `9000`（原生）、`8123`（HTTP）、`9181`（Keeper） | 仅私网 | 遥测存储与查询 |
+| ClickHouse | TCP `9000`（原生）、`8123`（HTTP）、`9181`（仅需要 Keeper 时） | 仅私网 | 遥测存储与查询 |
 | Kafka | TCP `9092` / `19092`（客户端）、`9093`（控制器） | 仅私网 | 耐久写入缓冲 |
 | Redis | TCP `6379` | 仅私网 | 限流、缓存与心跳（OpenRUM 当前客户端不带密码/TLS，必须严格限制私网访问） |
 
@@ -63,9 +63,7 @@ OpenRUM 在[基准测试与方法](/zh/docs/reference/benchmarks/)公布了单�
 
 | 测量项 | 已发布单机合成基线 | 证据 |
 | --- | --- | --- |
-| 零积压安全水位（`10,000/s`，180 s） | **10,000 events/s**（约 8.64 亿/天，`BATCH_SIZE=50` 下 200 envelopes/s）+ **10 QPS**：1,800,050 条事件，Ingest P95 `56.09 ms`，Query P95 `127.33 ms`，0% 失败，`0.07 s` 追平，ClickHouse 内存均 `1.92` / 峰 `2.33 GiB` | [实测结果](/zh/docs/reference/benchmarks/#实测结果) |
-| 近稳态上限（`12,000/s`，180 s） | **12,000 events/s**（约 10.4 亿/天）+ **10 QPS**：2,160,000 条事件，Ingest P95 `88.87 ms`，Query P95 `155.49 ms`，0% 失败，`2.24 s` 追平，末分钟入库 `11,929 rows/s` | [实测结果](/zh/docs/reference/benchmarks/#实测结果) |
-| Kafka 缓冲洪峰验证（`15,000/s`，180 s） | **15,000 events/s**（约 13.0 亿/天）+ **10 QPS**：2,700,050 条事件，末分钟入库 `14,955 rows/s`，`13.14 s` 追平，**0 丢数、0 OOM、0 重启，Query P95 `181.07 ms`** | [实测结果](/zh/docs/reference/benchmarks/#实测结果) |
+| 2026-12-06 历史短测 | 每档 180 秒、10 QPS，首次对账无差额的最高测试档为 10,000 EPS。不能据此外推日 PV 或生产容量 | [方法与限制](/zh/docs/reference/benchmarks/) |
 | ClickHouse 每事件存储字节 | 取决于实际负载（随 URL、堆栈、属性长度及压缩比变化） | 请以实际保留样本实测 |
 | 每小时流量所需 Kafka 保留量 | 取决于实际负载（按实测 Envelope 字节速率 × 停机缓冲时长估算） | 请以实际流量实测 |
 

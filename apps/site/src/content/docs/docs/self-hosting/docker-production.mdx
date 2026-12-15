@@ -1,167 +1,117 @@
 ---
 title: Single-node deployment (Docker Compose)
-description: Run OpenRUM on one Linux server with the standalone production Compose bundle and automatic HTTPS.
+description: Install OpenRUM on Linux, open the HTTPS site to confirm installation, then create an administrator and connect an application.
 appliesTo: Alpha
 ---
 
 import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starlight/components";
 
-{/* cspell:ignore CAROOT initsh */}
+{/* cspell:ignore initsh */}
 
-Use the release bundle on **one Linux host**. It starts OpenRUM, PostgreSQL, ClickHouse, Kafka and Redis with `APP_ENV=production`, private databases and no demo accounts. For independent scaling or multiple replicas, use [Kubernetes + Helm](/docs/getting-started/production-deployment/).
+Use the release bundle on **one Linux host**. It starts OpenRUM, PostgreSQL, ClickHouse, Kafka and Redis with `APP_ENV=production`, private databases and no demo accounts. For high availability across hosts or independent scaling, see [Kubernetes + Helm](/docs/getting-started/production-deployment/).
+
+[Install OpenRUM](#install-openrum) → [First use](#first-use) → [Go-live checks](/docs/self-hosting/go-live-checklist/)
 
 ## Prepare the server and domain
 
-- Install Docker Engine, Compose v2, curl and tar. Start with 4 vCPUs, 8 GB RAM and a dedicated SSD. [Size the host](/docs/self-hosting/capacity/) for traffic and retention.
+- Install Docker Engine, Compose v2 or later, curl and tar. Start with 4 vCPUs, 8 GB RAM and a dedicated SSD. [Size the host](/docs/self-hosting/capacity/) for traffic and retention.
 - Choose an HTTPS endpoint. For public access, replace `rum.example.com` throughout with your hostname. Restrict SSH and prepare encrypted off-host backups. Docker can restart containers, but a host or disk failure takes down the entire instance. This Alpha deployment has no uptime or capacity guarantee.
 
-Check that Docker responds and Compose reports v2 before continuing.
+Check that Docker responds and Compose reports v2 or later before continuing.
 
 ```sh wrap
 docker info
 docker compose version
 ```
 
+<span id="download-the-deployment-bundle-and-run-initsh" aria-hidden="true"></span>
+
+<span id="choose-one-https-path" aria-hidden="true"></span>
+
+## Install OpenRUM
+
 <Aside type="caution" title="Restrict access before startup">
   Until the first administrator is created, allow only deployment operators to reach the application, including `/setup` and `/api/v1/setup/*`. Anyone who can submit the first `POST /api/v1/setup/bootstrap` can claim the instance.
 </Aside>
 
-<span id="download-the-deployment-bundle-and-run-initsh" aria-hidden="true"></span>
-
-<span id="start-and-verify" aria-hidden="true"></span>
-
-## Choose one HTTPS path
-
-Start in an empty directory. Follow just one tab from download through verification. `./init.sh` generates database passwords and `OPENRUM_MASTER_KEY` in `.env.production` (mode `600`). **Back up this file offline, encrypted and separate from PostgreSQL.** Losing the key makes Console-managed credentials unreadable. Never commit the file or overwrite it with `--force` on an existing installation.
-
-<details>
-<summary>Deployment settings to review before starting</summary>
-
-Edit `.env.production` after initialization and before starting. Proxy trust, country headers (`GEO_COUNTRY_HEADER` and `GEO_TRUSTED_PROXIES`), disk protection and update checks are deployment settings. Update checks and disk protection default to on. Set `OPENRUM_UPDATE_CHECK_ENABLED=false` for offline networks. To lock email, storage or login settings, provide `SMTP_*`, `OBJECT_STORAGE_*` or `OPENRUM_AUTH_*` (including `OPENRUM_AUTH_ALLOW_SIGNUP`). Apply later changes with the selected tab's start command. See [Docker configuration](/docs/self-hosting/docker-configuration/) and the [configuration reference](/docs/reference/configuration/).
-
-</details>
-
-<p id="local-https">For a trial without public DNS, select <strong>Local HTTPS</strong> below. It uses mkcert and <code>rum.localhost</code>.</p>
-
-<Tabs>
-
-<TabItem label="Caddy">
-
-**Recommended for a public domain.** Bundled Caddy handles HTTPS automatically and is the only trusted proxy by default. Point DNS at this host. Reserve TCP 80 and 443 and UDP 443 for Caddy. Allow public HTTP validation on TCP 80, limit HTTPS to the deployment team during setup and keep UDP 443 closed until you need HTTP/3. Check [Caddy's HTTPS requirements](https://caddyserver.com/docs/quick-starts/https) for issuance and renewal.
-
 <Steps>
 
-1. **Download and initialize.**
+1. **Download and unpack the bundle in an empty directory.**
 
    ```sh wrap
    curl -fsSLO https://github.com/open-rum/openrum/releases/download/v{versions.openrum}/openrum-compose-{versions.openrum}.tar.gz
    tar -xzf openrum-compose-{versions.openrum}.tar.gz
    cd openrum-compose-{versions.openrum}
+   ```
+
+1. **Choose one HTTPS endpoint, generate the configuration and start OpenRUM.**
+
+   Run `./init.sh` only on an empty project. It writes database passwords and `OPENRUM_MASTER_KEY` to `.env.production` (mode `600`). Save an encrypted offline backup immediately. Never commit or overwrite this file. Losing the key makes Console-managed credentials unreadable.
+
+   <details>
+   <summary>Optional settings and defaults before startup</summary>
+
+   Use the settings generated by `./init.sh`. For a new single host, we recommend ClickHouse `standalone`, which needs no Keeper. [Defaults vary by bundle](/docs/self-hosting/docker-configuration/#clickhouse-topology-and-startup-migrations).
+
+   Proxy trust, country headers (`GEO_COUNTRY_HEADER` and `GEO_TRUSTED_PROXIES`), disk protection and update checks are deployment settings. Update checks and disk protection default to on. Set `OPENRUM_UPDATE_CHECK_ENABLED=false` for offline networks. To lock email, storage or login settings, provide `SMTP_*`, `OBJECT_STORAGE_*` or `OPENRUM_AUTH_*` (including `OPENRUM_AUTH_ALLOW_SIGNUP`). Apply later changes with the selected tab's start command. See [Docker configuration](/docs/self-hosting/docker-configuration/) and the [configuration reference](/docs/reference/configuration/).
+
+   </details>
+
+   <p id="local-https">For a trial without public DNS, select <strong>Local HTTPS</strong> below. It uses mkcert and <code>rum.localhost</code>.</p>
+
+   <Tabs>
+
+   <TabItem label="Caddy">
+
+   **Recommended for a public domain.** Bundled Caddy handles HTTPS automatically and is the only trusted proxy by default. Point DNS at this host. Reserve TCP 80 and 443 and UDP 443 for Caddy. Allow public HTTP validation on TCP 80, limit HTTPS to the deployment team during setup and keep UDP 443 closed until you need HTTP/3. Check [Caddy's HTTPS requirements](https://caddyserver.com/docs/quick-starts/https) for issuance and renewal.
+
+   ```sh wrap
    ./init.sh --domain rum.example.com
    ```
 
-   Encrypt and back up `.env.production` off-host before starting.
-
-1. **Start and check services.**
+   Before starting, keep an encrypted offline copy of `.env.production` off the host and separate from PostgreSQL.
 
    ```sh wrap
    docker compose --env-file .env.production -f production.compose.yml up -d --wait
-   docker compose --env-file .env.production -f production.compose.yml ps -a
    ```
 
-   Expect `postgres`, `clickhouse`, `kafka`, `redis` and `openrum` to be healthy and `kafka-init` to exit with code 0. Expect `edge` to be up. For startup or HTTPS failures, inspect these logs.
+   </TabItem>
+
+   <TabItem label="Existing proxy">
+
+   **Use a proxy running on this host.** Point your domain at the HTTPS proxy. Forward all paths to `http://127.0.0.1:8080`. Preserve `Host` and set `X-Forwarded-Proto` and `X-Forwarded-For` correctly. Follow the [reverse proxy guide](/docs/self-hosting/reverse-proxy/) for headers, timeouts and upload limits.
+
+   A separate cloud load balancer cannot reach this loopback address. Route it over a private network to a proxy on the host, allow only the load balancer to reach that listener, then proxy to loopback. Keep port 8080 private.
 
    ```sh wrap
-   docker compose --env-file .env.production -f production.compose.yml logs --tail=100 openrum edge
-   ```
-
-1. **Check HTTPS from an allowed client.**
-
-   ```sh wrap
-   curl --fail --show-error --write-out "\nHTTP %{http_code}\n" https://rum.example.com/health/ready
-   ```
-
-   Expect HTTP 200 with a trusted certificate. Continue to `https://rum.example.com/setup`.
-
-</Steps>
-
-</TabItem>
-
-<TabItem label="Existing proxy">
-
-**Use a proxy running on this host.** Point your domain at the HTTPS proxy. Forward all paths to `http://127.0.0.1:8080`. Preserve `Host` and set `X-Forwarded-Proto` and `X-Forwarded-For` correctly. Follow the [reverse proxy guide](/docs/self-hosting/reverse-proxy/) for headers, timeouts and upload limits.
-
-A separate cloud load balancer cannot reach this loopback address. Route it over a private network to a proxy on the host, allow only the load balancer to reach that listener, then proxy to loopback. Keep port 8080 private.
-
-<Steps>
-
-1. **Download and initialize.**
-
-   ```sh wrap
-   curl -fsSLO https://github.com/open-rum/openrum/releases/download/v{versions.openrum}/openrum-compose-{versions.openrum}.tar.gz
-   tar -xzf openrum-compose-{versions.openrum}.tar.gz
-   cd openrum-compose-{versions.openrum}
    ./init.sh --domain rum.example.com --proxy external
    ```
 
-   External mode disables `edge` and leaves `INGEST_TRUSTED_PROXIES` empty. In `.env.production`, list only the actual proxy peer seen by `openrum` (often the Docker bridge gateway) and any trusted upstream proxy IPs or CIDRs, separated by commas. Encrypt and back up `.env.production` off-host before starting.
+   External mode disables `edge` and leaves `INGEST_TRUSTED_PROXIES` empty. In `.env.production`, list only the actual proxy peer seen by `openrum` (often the Docker bridge gateway) and any trusted upstream proxy IPs or CIDRs, separated by commas.
 
-1. **Start and check services.**
+   Before starting, keep an encrypted offline copy of `.env.production` off the host and separate from PostgreSQL.
 
    ```sh wrap
    docker compose --env-file .env.production -f production.compose.yml -f production.external-proxy.yml up -d --wait
-   docker compose --env-file .env.production -f production.compose.yml -f production.external-proxy.yml ps -a
    ```
 
-   Expect `postgres`, `clickhouse`, `kafka`, `redis` and `openrum` to be healthy and `kafka-init` to exit with code 0. The bundled `edge` should be absent. For startup or HTTPS failures, inspect these logs and the external proxy output.
+   </TabItem>
+
+   <TabItem label="Local HTTPS">
+
+   **No public domain needed.** Install Caddy and mkcert on the Linux test host. Free ports 443 and 8080 and make sure `rum.localhost` resolves to `127.0.0.1`. Use the browser on this machine. Compose requires HTTPS even for a local trial.
 
    ```sh wrap
-   docker compose --env-file .env.production -f production.compose.yml -f production.external-proxy.yml logs --tail=100 openrum
-   ```
-
-1. **Check HTTPS from an allowed client.**
-
-   ```sh wrap
-   curl --fail --show-error --write-out "\nHTTP %{http_code}\n" https://rum.example.com/health/ready
-   ```
-
-   Expect HTTP 200 with a trusted certificate. Continue to `https://rum.example.com/setup`.
-
-</Steps>
-
-</TabItem>
-
-<TabItem label="Local HTTPS">
-
-**No public domain needed.** Install Caddy and mkcert on the Linux test host. Free ports 443 and 8080 and make sure `rum.localhost` resolves to `127.0.0.1`. Use the browser on this machine. Compose requires HTTPS even for a local trial.
-
-<Steps>
-
-1. **Download and initialize.**
-
-   ```sh wrap
-   curl -fsSLO https://github.com/open-rum/openrum/releases/download/v{versions.openrum}/openrum-compose-{versions.openrum}.tar.gz
-   tar -xzf openrum-compose-{versions.openrum}.tar.gz
-   cd openrum-compose-{versions.openrum}
    ./init.sh --domain rum.localhost --proxy external
    ```
 
-   Encrypt and back up `.env.production` off-host before starting.
-
-1. **Start and check services.**
+   Before starting, keep an encrypted offline copy of `.env.production` off the host and separate from PostgreSQL.
 
    ```sh wrap
    docker compose --env-file .env.production -f production.compose.yml -f production.external-proxy.yml up -d --wait
-   docker compose --env-file .env.production -f production.compose.yml -f production.external-proxy.yml ps -a
    ```
 
-   Expect `postgres`, `clickhouse`, `kafka`, `redis` and `openrum` to be healthy and `kafka-init` to exit with code 0. The bundled `edge` should be absent. For startup or HTTPS failures, inspect these logs and the external proxy output.
-
-   ```sh wrap
-   docker compose --env-file .env.production -f production.compose.yml -f production.external-proxy.yml logs --tail=100 openrum
-   ```
-
-1. **Set up local TLS.** The first command adds a test CA to this machine’s trust store. Only use it on a test machine and protect the CA private key.
+   **Set up local TLS.** The first command adds a test CA to this machine’s trust store. Only use it on a test machine and protect the CA private key.
 
    ```sh wrap
    mkcert -install
@@ -187,49 +137,51 @@ A separate cloud load balancer cannot reach this loopback address. Route it over
    sudo caddy run --config ./Caddyfile.local --adapter caddyfile
    ```
 
-1. **Check HTTPS in a second terminal.**
+   </TabItem>
 
-   ```sh wrap
-   curl --fail --show-error --write-out "\nHTTP %{http_code}\n" --resolve rum.localhost:443:127.0.0.1 \
-     --cacert "$(mkcert -CAROOT)/rootCA.pem" https://rum.localhost/health/ready
-   ```
+   </Tabs>
 
-   Expect HTTP 200 with a trusted certificate. Continue to `https://rum.localhost/setup`.
+1. <span id="start-and-verify" aria-hidden="true"></span>**Open the site in your browser.**
+
+   From an allowed browser, open `https://rum.example.com/` (or `https://rum.localhost/` for the local trial). **Installation is complete when the browser trusts the certificate and shows the OpenRUM sign-in or setup page.** Keep access restricted until the first administrator exists.
 
 </Steps>
 
-</TabItem>
+<details>
+<summary>Trouble starting or opening the site?</summary>
 
-</Tabs>
+These commands assume bundled Caddy. For an existing proxy or local HTTPS, add `-f production.external-proxy.yml` before `ps` and `logs` and omit `edge` from the log command.
 
-`/health/ready` checks PostgreSQL, ClickHouse, Kafka and Redis. If TLS fails, check DNS, ports and proxy logs. Never bypass certificate warnings.
+```sh wrap
+docker compose --env-file .env.production -f production.compose.yml ps -a
+docker compose --env-file .env.production -f production.compose.yml logs --tail=100 openrum edge
+```
 
-## Create the admin and verify a real event
+Expect healthy `postgres`, `clickhouse`, `kafka`, `redis` and `openrum` services and `Exited (0)` for `kafka-init`. Only bundled Caddy runs `edge`, which should be up.
+
+Expect HTTP 200 from `/health/ready`. It checks connectivity to PostgreSQL, ClickHouse, Kafka, Redis and any configured object storage endpoint. If TLS fails, check DNS, ports and proxy logs. Never bypass certificate warnings.
+
+</details>
+
+<span id="create-the-admin-and-verify-a-real-event" aria-hidden="true"></span>
+
+## First use
 
 <Steps>
 
-1. As the deployment operator, open `https://rum.example.com/setup` on the restricted network. Enter a name, work email and a password with at least eight characters including upper and lower case letters and a symbol. For the local trial, use `https://rum.localhost/setup`.
+1. **Create the first administrator.**
 
-   Select **Create instance and continue** to become the first Instance Owner and the owner of the **OpenRUM** system organization. In `/setup/optional`, configure email, object storage, authentication and access, and retention, or choose **Skip all and open Console**. Revisit these options in **System settings**. Deployment settings take precedence and the corresponding fields are read-only.
+   At `/setup`, enter your name, work email and password (at least eight characters with uppercase and lowercase letters and a symbol). Select **Create instance and continue** to become the first Instance Owner and the owner of the **OpenRUM** system organization. If [LDAP](/docs/self-hosting/authentication/) is preconfigured, you can use a directory account instead.
 
-   Console-managed credentials require `OPENRUM_MASTER_KEY`, generated by `./init.sh`.
+   For an initialized instance, sign in with an existing account. If a fresh install unexpectedly shows sign-in, verify setup status and administrator ownership before proceeding.
 
-   <details>
-   <summary>What can I configure in the wizard or later?</summary>
+   At `/setup/optional`, configure email, object storage, authentication and retention as needed. You can select **Go to projects** immediately and configure them later in **System settings**. Deployment-managed fields are read-only. Local email and password are enabled and registration is closed by default. Password resets require SMTP. Source Map and avatar uploads require object storage. Both services start unconfigured. See [retention defaults and configuration options](/docs/self-hosting/docker-configuration/#settings-configured-in-the-setup-wizard-and-console).
 
-   - [Email](/docs/self-hosting/email/) and [object storage](/docs/self-hosting/object-storage-setup/) start unconfigured. Set up SMTP for password resets, email invitations and email verification. The wizard skips email if already configured. Use OSS or S3-compatible storage (including MinIO or R2) for Source Maps and avatars.
-   - [Authentication](/docs/self-hosting/authentication/) defaults to local email and password. Add Google, GitHub, Feishu / Lark, DingTalk, WeCom, OIDC or LDAP as needed. [Self-registration](/docs/product/members-and-accounts/) is closed by default. The Instance Owner can open `/register` under **Authentication and access**. Email registration requires SMTP.
-   - [Data lifecycle](/docs/self-hosting/storage-pressure/) defaults to 14 days for raw events (1–90), 90 for aggregates (1–730) and 0 for Source Maps (kept with the Release). Override raw retention per project under **Project settings → Data management**. Locking defaults requires a Compose override that passes `OPENRUM_DEFAULT_*` to the container.
+1. **Check Console monitoring.** In **Projects**, find the **OpenRUM** system organization and open **OpenRUM Console** with the **Built-in · Read-only** badge. If there is no badge, use the organization and project names. Visit a few Console pages and check the overview for recent visits. If empty, inspect browser requests to `/ingest/` and service logs. Verify your application separately in its own project.
 
-   </details>
+1. **Create an application project.** In [Projects](/docs/product/organizations-and-projects/), choose your team's organization or select **Create organization** if only the system organization appears. As its Owner or Admin, select **Create project**. Confirm the organization, enter the name and platform and allow the exact application Origin, such as `https://shop.example.com` (include a nonstandard port, omit the path). Select **Create and connect**.
 
-   If already initialized, sign in with the existing account. `GET /setup` can still serve the Console with HTTP 200. A second `POST /api/v1/setup/bootstrap` returns `409 ALREADY_INITIALIZED`.
-
-1. **Check Console monitoring.** The default **OpenRUM Console** overview shows the Console's own browser activity. Browse a few pages and check for recent visits. If empty, check browser requests to `/ingest/` and the service logs. This verifies self-monitoring only. The system organization cannot host application projects.
-
-1. In [Projects](/docs/product/organizations-and-projects/), choose your team's organization or select **Create organization** if only the system organization appears. As its Owner or Admin, select **Create project**. Confirm the organization, enter the name and platform and allow the exact application Origin, such as `https://shop.example.com` (include a nonstandard port, omit the path). Select **Create and connect**.
-
-1. Copy this project's DSN from **Setup guide**. Follow the [Browser SDK guide](/docs/sdk/browser/) to bundle `@openrum/browser` and initialize it once with that DSN and an environment such as `staging`. Open the instrumented app in a browser that can reach the instance to generate a real page view.
+1. **Connect the Browser SDK.** Copy this project's DSN from **Setup guide**. Follow the [Browser SDK guide](/docs/sdk/browser/) to bundle `@openrum/browser` and initialize it once with that DSN and an environment such as `staging`. Open the instrumented app in a browser that can reach the instance to generate a real page view.
 
 1. **Verify the application.** Return to the same project, select the SDK environment and a time range covering the visit (for example, the last 15 minutes). Check the latest event in **Integrations** and find the visit in **Events** and **Sessions**. If missing, check Origin, DSN and filters first, then trace Ingest → Kafka → Consumer → ClickHouse.
 
@@ -242,7 +194,7 @@ Complete the [first deployment checks and production checklist](/docs/self-hosti
 <details>
 <summary>What the bundle does</summary>
 
-Run `./init.sh` without arguments for interactive domain and proxy selection. It uses a local CSPRNG for independent hexadecimal database passwords and a Base64-encoded 32-byte master key. It checks the configuration when Compose is installed. The default `pull_policy: missing` fetches `ghcr.io/open-rum/openrum:{versions.openrum}` if needed. One Go process (`/app/openrum-server`) runs five roles and migrates PostgreSQL and ClickHouse before readiness. Keep the embedded Keeper configuration for upgrades. Only new installations may opt into `OPENRUM_CLICKHOUSE_CONFIG=openrum-standalone.xml`.
+Run `./init.sh` without arguments for interactive domain and proxy selection. It uses a local CSPRNG for independent hexadecimal database passwords and a Base64-encoded 32-byte master key. It checks the configuration when Compose is installed. The default `pull_policy: missing` fetches `ghcr.io/open-rum/openrum:{versions.openrum}` if needed. One Go process (`/app/openrum-server`) runs five roles and migrates PostgreSQL and ClickHouse before readiness.
 
 </details>
 

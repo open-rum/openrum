@@ -20,7 +20,10 @@ vi.mock("@/lib/api/projects", async (original) => ({
   updateProject: vi.fn(),
 }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
 
 it("saves ordinary project edits without resubmitting instance-managed retention", async () => {
   const project = {
@@ -45,4 +48,30 @@ it("saves ordinary project edits without resubmitting instance-managed retention
   const input = vi.mocked(updateProject).mock.calls[0][1];
   expect(input.name).toBe("Shop");
   expect(input).not.toHaveProperty("retentionDays");
+});
+
+it("blocks even a direct form submit for the system project owner", async () => {
+  vi.mocked(getProject).mockResolvedValue({
+    id: "shop",
+    role: "owner",
+    name: "OpenRUM Console",
+    system: true,
+    sdkPlatform: "react",
+    allowedOrigins: ["https://console.example.org"],
+    retentionDays: 14,
+  } as Project);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ProjectSettingsRoute />
+    </QueryClientProvider>,
+  );
+  const name = await screen.findByRole("textbox", { name: "项目名称" });
+  const form = name.closest("form")!;
+  for (const field of form.querySelectorAll("input, textarea, select")) {
+    expect(field.matches(":disabled")).toBe(true);
+  }
+  fireEvent.submit(form);
+  await Promise.resolve();
+  expect(updateProject).not.toHaveBeenCalled();
+  expect(screen.queryByRole("button", { name: /停用项目|长按删除项目/ })).toBeNull();
 });

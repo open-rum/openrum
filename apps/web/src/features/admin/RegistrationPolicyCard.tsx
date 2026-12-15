@@ -16,7 +16,13 @@ import { ReauthenticationDialog } from "./ReauthenticationDialog";
  * choice for an instance reachable from outside; open fits a company network where signing up
  * should be enough to start. Changing it asks for the Owner's password again.
  */
-export function RegistrationPolicyCard({ canEdit }: { canEdit: boolean }) {
+export function RegistrationPolicyCard({
+  canEdit,
+  emailHref = "/settings/instance/email",
+}: {
+  canEdit: boolean;
+  emailHref?: string;
+}) {
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: adminRegistrationQueryKey,
@@ -81,10 +87,7 @@ export function RegistrationPolicyCard({ canEdit }: { canEdit: boolean }) {
             <>
               {" "}
               {tr("尚未配置邮件服务，邮箱注册不可用，请先到")}{" "}
-              <a
-                className="text-foreground underline underline-offset-2"
-                href="/settings/instance/email"
-              >
+              <a className="text-foreground underline underline-offset-2" href={emailHref}>
                 {tr("邮件服务")}
               </a>{" "}
               {tr("设置。")}

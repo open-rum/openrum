@@ -16,7 +16,7 @@ import { Aside, Steps } from "@astrojs/starlight/components";
 
 - **首次初始化**。在 `/setup` 可使用本地账号或部署时配置的 LDAP 账号。完成 LDAP 初始化后，同一账号成为实例 Owner 和默认组织 Owner。敏感操作由同一个 LDAP 身份二次验证。可在 **Account** 设置独立的 OpenRUM 密码作为备用。初始化完成后，普通 LDAP 登录遵循账号审批策略。[初始化与验证](/zh/docs/getting-started/production-deployment/first-run/)
 - **控制台只读锁定：** 由部署环境变量控制的登录提供者或开放注册开关优先级高于控制台保存的配置，并在**系统设置 → 认证与访问**中显示为只读（Instance Owner 仍可执行测试连接）。
-- **密钥安全：** Client Secret、`OPENRUM_AUTH_LDAP_BIND_PASSWORD` 以及包含密钥的 `OPENRUM_AUTH_OIDC_PROVIDERS` 必须存放在 `.env.production`（`chmod 600`）或 Kubernetes 运行时 Secret 中，不要提交到版本控制。可直接复用的示例与完整变量清单见 [Docker 配置](/zh/docs/self-hosting/docker-configuration/#部署级认证与开放注册可选)、[Helm 配置](/zh/docs/self-hosting/helm-configuration/#登录方式与开放注册可选)与 [Helm values 参考](/zh/docs/reference/helm-values/)。
+- **密钥安全：** Client Secret、`OPENRUM_AUTH_LDAP_BIND_PASSWORD` 以及包含密钥的 `OPENRUM_AUTH_OIDC_PROVIDERS` 必须存放在 `.env.production`（`chmod 600`）或 Kubernetes 运行时 Secret 中，不要提交到版本控制。可直接复用的示例与完整变量清单见 [Docker 配置](/zh/docs/self-hosting/docker-configuration/#部署级认证与开放注册可选)、[Helm 登录配置](/zh/docs/self-hosting/helm-configuration/#登录方式与开放注册可选)与 [Helm values 参考](/zh/docs/reference/helm-values/)。
 
 ## 在控制台中配置
 

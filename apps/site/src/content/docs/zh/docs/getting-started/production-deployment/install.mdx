@@ -1,12 +1,12 @@
 ---
 title: 安装服务
-description: 用你的凭据和 HTTPS 安装已发布的 Helm Chart，并完成验证。
+description: 用 Helm 安装 OpenRUM，打开登录页或初始化页确认安装成功。
 appliesTo: Alpha
 ---
 
 import { Steps, Aside, LinkCard } from "@astrojs/starlight/components";
 
-[① 部署准备](/zh/docs/getting-started/production-deployment/) → **② 安装服务** → [③ 初始化与验证](/zh/docs/getting-started/production-deployment/first-run/)
+[部署准备](/zh/docs/getting-started/production-deployment/) → **安装服务** → [首次使用](/zh/docs/getting-started/production-deployment/first-run/) → [配置与运维](/zh/docs/self-hosting/helm-configuration/)
 
 沿用部署准备阶段的命名空间、数据库和 Kafka 主题。安装前替换所有示例地址、域名和凭据。
 
@@ -114,8 +114,8 @@ import { Steps, Aside, LinkCard } from "@astrojs/starlight/components";
    <details>
    <summary>按需调整部署默认值</summary>
 
-   - `config.clickhouse.topology` 默认 `auto`。ClickHouse Cloud 可指定 `shared`，复制集群可设置 `config.clickhouse.cluster`（默认 `openrum_cluster`）。无法读取 `system.disks` 时，设 `config.storagePressure.guardEnabled: false` 并另行监控存储容量。
-   - 使用[外置 Redis](/zh/docs/self-hosting/kubernetes/#redis自带或外部)时，设 `redis.mode: external`，`redis.external.address` 填私网地址，如 `redis.example:6379`。OpenRUM 连接 Redis 时不使用密码或 TLS。
+   - 自建分布式部署建议使用支持副本的外部 ClickHouse 集群。由集群提供 Keeper 或 ZooKeeper、分片与副本宏，并将 `config.clickhouse.cluster` 对齐实际集群名。Helm 不安装协调服务。 拓扑默认 `auto`。使用 ClickHouse Cloud 可按需选择 `shared`。无法读取 `system.disks` 时设 `config.storagePressure.guardEnabled: false` 并另行监控磁盘。
+   - 使用[外置 Redis](/zh/docs/self-hosting/helm-configuration/#redis自带或外部)时，设 `redis.mode: external`，`redis.external.address` 填私网地址，如 `redis.example:6379`。OpenRUM 连接 Redis 时不使用密码或 TLS。
    - 若 Kafka 允许 Chart 客户端无额外认证建主题，可用 `kafkaInit.enabled: true` 在首次安装时建主题。三 Broker 示例在 `kafkaInit` 下设置 `partitions: 12`、`replicationFactor: 3` 和 `minInsyncReplicas: 2`。
    - 离线集群设 `config.updateCheckEnabled: false`。使用国家请求头时同时设置 `config.geoCountryHeader` 和 `config.geoTrustedProxies`。
    - 如需在部署时锁定配置，可用 `config.smtp` 配合 `SMTP_PASSWORD`、`config.objectStorage` 配合 Secret 凭据或 IAM/RAM 角色、`config.auth`（含 `allowSignup`）配合 `OPENRUM_AUTH_*` 密钥。否则可在向导中配置[登录方式](/zh/docs/self-hosting/authentication/)、邮件、存储、注册和数据保留。
@@ -143,7 +143,10 @@ import { Steps, Aside, LinkCard } from "@astrojs/starlight/components";
    kubectl -n openrum get pods,deploy,ingress
    ```
 
-   安装先运行数据库迁移，再启动应用。部署或健康测试失败时查看：
+   确认五个 Deployment 可用。`helm test` 检查 API、Ingest 和 Web 的存活状态。
+
+   <details>
+   <summary>安装或健康测试失败时查看日志</summary>
 
    ```sh wrap
    kubectl -n openrum get jobs
@@ -152,14 +155,18 @@ import { Steps, Aside, LinkCard } from "@astrojs/starlight/components";
    kubectl -n openrum describe pods
    ```
 
-   **完成标志：** Helm 安装及测试成功，五个 Deployment 可用，打开 `https://rum.example.com` 没有证书错误。`helm test` 检查 API、Ingest 和 Web 存活状态，下一步还要验证真实事件。
+   </details>
+
+1. ## 打开 OpenRUM
+
+   在获准访问的浏览器中打开 `https://rum.example.com/`。**证书受信任，看到 OpenRUM 登录页或初始化页，即表示安装成功。** 创建首位管理员前请继续限制访问。
 
 </Steps>
 
 <LinkCard
-  title="下一步 · 初始化与验证"
+  title="下一步 · 首次使用"
   href="/zh/docs/getting-started/production-deployment/first-run/"
   description="创建管理员，检查控制台自监控，再验证业务应用的真实事件。"
 />
 
-需要自定义部署时，按需查阅 [Helm 配置](/zh/docs/self-hosting/helm-configuration/)、[Kubernetes 与 Helm 参考](/zh/docs/self-hosting/kubernetes/)和 [Chart 参数](/zh/docs/reference/helm-values/)。
+按需查阅[配置与运维](/zh/docs/self-hosting/helm-configuration/)和 [Helm values 参考](/zh/docs/reference/helm-values/)。

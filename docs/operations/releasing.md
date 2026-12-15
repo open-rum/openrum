@@ -261,4 +261,4 @@ helm upgrade --install openrum oci://ghcr.io/open-rum/charts/openrum \
   --wait --timeout 15m
 ```
 
-Before production use, follow the [upgrade](upgrades.md), [backup and restore](backup-restore.md), and public [Kubernetes installation](/docs/self-hosting/kubernetes/) guides. The migration Job runs before application Pods roll, so publishing a package and deploying it are deliberately separate decisions. The live documentation follows the latest Netlify deployment of `main`, which only happens when someone deploys it by hand.
+Before production use, follow the [upgrade](upgrades.md), [backup and restore](backup-restore.md), and public [Kubernetes installation](/docs/getting-started/production-deployment/install/) guides. The migration Job runs before application Pods roll, so publishing a package and deploying it are deliberately separate decisions. The live documentation follows the latest Netlify deployment of `main`, which only happens when someone deploys it by hand.

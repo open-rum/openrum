@@ -29,7 +29,7 @@ Every DSN and Environment in a Project shares the same limit, keeping the Projec
 Project overrides accept `1` to `1,000,000` requests/second; clearing the override restores inheritance from the Instance default shown in the Console.
 
 <Aside type="caution" title="Configure trusted proxy CIDRs behind Ingress or reverse proxies">
-  The edge IP limit runs before a request is tied to a Project. If you deploy behind Kubernetes Ingress or another reverse proxy without declaring trusted proxy CIDRs, every browser collapses onto the gateway's single IP. See [Kubernetes and Helm](/docs/self-hosting/kubernetes/#declare-your-edge-or-the-per-ip-limit-becomes-one-shared-limit).
+  The edge IP limit runs before a request is tied to a Project. If you deploy behind Kubernetes Ingress or another reverse proxy without declaring trusted proxy CIDRs, every browser collapses onto the gateway's single IP. See [Preserve client IPs](/docs/self-hosting/helm-configuration/#preserve-client-ips).
 </Aside>
 
 ## Choose an over-limit strategy

@@ -1,138 +1,203 @@
-import { tr } from "@/i18n";
-import { DevMockToggle } from "@/demo/DevMockToggle";
-import { useQuery } from "@tanstack/react-query";
-import { useNavigate, useSearch } from "@tanstack/react-router";
-import { ArrowLeftIcon, ArrowRightIcon, InfoIcon } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useIsMutating, useQuery } from "@tanstack/react-query";
+import { useBlocker, useNavigate, useSearch } from "@tanstack/react-router";
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  ChevronRightIcon,
+  CircleCheckIcon,
+  CloudIcon,
+  HistoryIcon,
+  LockKeyholeIcon,
+  MailIcon,
+  ShieldCheckIcon,
+} from "lucide-react";
 import { BrandMark } from "@/components/brand/BrandMark";
-import { ConsolePageTabs } from "@/components/layout/ConsolePage";
-import { LanguageSwitcher } from "@/i18n/LanguageSwitcher";
 import { ThemeController } from "@/components/theme/ThemeController";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { DevMockToggle } from "@/demo/DevMockToggle";
 import { AuthenticationSection } from "@/features/admin/AuthenticationPage";
 import { RetentionDefaultPolicySection } from "@/features/admin/DataRetentionPage";
+import { RegistrationPolicyCard } from "@/features/admin/RegistrationPolicyCard";
 import { EmailServiceSection } from "@/features/admin/EmailServicePage";
 import { ObjectStorageSection } from "@/features/admin/ObjectStoragePage";
+import { tr } from "@/i18n";
+import { LanguageSwitcher } from "@/i18n/LanguageSwitcher";
 import {
   adminConfigurationQueryOptions,
   emailStatusQueryOptions,
   objectStorageStatusQueryOptions,
 } from "@/lib/api/admin";
+import { sessionQueryOptions } from "@/lib/auth/session";
 import { getAdminAuthentication } from "@/lib/auth/providers";
-import { getRegistrationStatus, registrationStatusQueryKey } from "@/lib/auth/registration";
+import { adminRegistrationQueryKey, getAdminRegistration } from "@/lib/auth/registration";
+import { confirmDiscard, SetupDraftContext } from "./useSetupDraft";
 
-const optionalSetupSteps = [
+const options = [
   {
     id: "email",
+    icon: MailIcon,
     label: tr("邮件服务"),
-    description: tr(
-      "配置 SMTP 服务器后，可使用找回密码、邀请成员、注册验证和邮件通知等功能。若部署环境变量已配置，本步会自动跳过。",
-    ),
+    description: tr("发送重置密码、邀请和通知邮件。"),
   },
   {
     id: "storage",
+    icon: CloudIcon,
     label: tr("对象存储"),
-    description: tr("用于存放 Source Map 构建产物以还原压缩后的堆栈，所有项目共用。"),
+    description: tr("存储 Source Map，还原错误堆栈。"),
   },
   {
     id: "auth",
+    icon: ShieldCheckIcon,
     label: tr("认证与访问"),
-    description: tr("配置 Google、GitHub、OIDC 或 LDAP 等外部登录方式，并设置是否开放自助注册。"),
+    description: tr("配置外部登录方式和自助注册。"),
   },
   {
     id: "retention",
+    icon: HistoryIcon,
     label: tr("数据生命周期"),
-    description: tr("按存储预算调整实例默认的原始事件、聚合指标和 Source Map 保留天数。"),
+    description: tr("设置监控数据和 Source Map 保留期。"),
   },
 ] as const;
 
-export type OptionalSetupStep = (typeof optionalSetupSteps)[number]["id"];
+export type OptionalSetupStep = (typeof options)[number]["id"];
 
-function isOptionalSetupStep(value: unknown): value is OptionalSetupStep {
-  return optionalSetupSteps.some((step) => step.id === value);
+type Status = {
+  label: string;
+  locked?: boolean;
+  preview?: boolean;
+  variant?: "success" | "warning";
+};
+
+function useOptionStatuses() {
+  const email = useQuery(emailStatusQueryOptions());
+  const storage = useQuery(objectStorageStatusQueryOptions());
+  const auth = useQuery({
+    queryKey: ["admin", "authentication"],
+    queryFn: ({ signal }) => getAdminAuthentication(signal),
+  });
+  const registration = useQuery({
+    queryKey: adminRegistrationQueryKey,
+    queryFn: ({ signal }) => getAdminRegistration(signal),
+    retry: false,
+  });
+  const configuration = useQuery(adminConfigurationQueryOptions());
+  const retention = configuration.data?.settings.filter((item) => item.namespace === "retention");
+  const failed: Status = { label: tr("读取失败"), variant: "warning" };
+  const loading: Status = { label: tr("读取中…") };
+  const enabled: Status = { label: tr("已启用"), variant: "success" };
+  const unconfigured = (available: boolean): Status =>
+    available ? { label: tr("未配置") } : { label: tr("需部署配置"), locked: true, preview: true };
+
+  function emailStatus(): Status {
+    if (email.isError) return failed;
+    if (!email.data) return loading;
+    if (!email.data.configured) return unconfigured(email.data.managedSecretsAvailable);
+    return { ...enabled, locked: email.data.locked };
+  }
+  function storageStatus(): Status {
+    if (storage.isError) return failed;
+    if (!storage.data) return loading;
+    if (!storage.data.configured) return unconfigured(storage.data.managedSecretsAvailable);
+    const locked = !storage.data.managedSecretsAvailable;
+    return storage.data.deleteAllowed
+      ? { ...enabled, locked }
+      : { label: tr("删除受限"), variant: "warning", locked };
+  }
+  function authStatus(): Status {
+    if (auth.isError || registration.isError) return failed;
+    if (!auth.data || !registration.data) return loading;
+    if (registration.data.open) return { label: tr("开放注册"), variant: "success" };
+    if (auth.data.providers.some((provider) => provider.enabled)) {
+      return { label: tr("外部登录已启用"), variant: "success" };
+    }
+    return { label: tr("仅密码登录") };
+  }
+  function retentionStatus(): Status {
+    if (configuration.isError) return failed;
+    if (!retention) return loading;
+    if (!retention.length) return failed;
+    if (retention.every((item) => item.locked)) return { label: tr("部署管理"), locked: true };
+    if (retention.some((item) => item.locked)) return { label: tr("部分锁定"), locked: true };
+    return retention.some((item) => item.source !== "default")
+      ? { label: tr("已调整"), variant: "success" }
+      : { label: tr("默认策略") };
+  }
+
+  const errors = [email, storage, auth, registration, configuration].filter(
+    (query) => query.isError || (query === configuration && retention?.length === 0),
+  );
+  return {
+    statuses: {
+      email: emailStatus(),
+      storage: storageStatus(),
+      auth: authStatus(),
+      retention: retentionStatus(),
+    },
+    authError: auth.isError || registration.isError,
+    previewProviders:
+      auth.data && !auth.data.managedSecretsAvailable && auth.data.providers.length === 0,
+    retry: errors.length ? () => errors.forEach((query) => void query.refetch()) : undefined,
+  };
+}
+
+function ManagedSettings({ preview, children }: { preview?: boolean; children: ReactNode }) {
+  if (!preview) return children;
+  return (
+    <>
+      <Alert>
+        <LockKeyholeIcon aria-hidden="true" />
+        <AlertTitle>{tr("需部署配置")}</AlertTitle>
+        <AlertDescription>
+          {tr("如需在控制台保存配置，请先在部署环境设置 32 字节 Base64 的 OPENRUM_MASTER_KEY。")}
+        </AlertDescription>
+      </Alert>
+      <details className="space-y-4">
+        <summary className="cursor-pointer text-sm font-medium">{tr("查看配置项")}</summary>
+        {children}
+      </details>
+    </>
+  );
 }
 
 export function SetupOptionalPage() {
   const navigate = useNavigate();
-  const search = useSearch({ from: "/setup/optional" });
+  const { step } = useSearch({ from: "/setup/optional" });
+  const session = useQuery(sessionQueryOptions());
+  const active = options.find((option) => option.id === step);
+  const [dirty, setDirty] = useState(false);
+  const saving = useIsMutating() > 0;
+  const { statuses, previewProviders, authError, retry } = useOptionStatuses();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const previousStep = useRef(step);
 
-  const goToStep = (step: OptionalSetupStep) => {
-    void navigate({
-      to: "/setup/optional",
-      search: { step },
-      replace: true,
-    });
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  };
-
-  const enterConsole = () => {
-    void navigate({ to: "/", replace: true });
-  };
-
-  return (
-    <SetupOptionalView
-      explicitStep={search.step}
-      onSelectStep={goToStep}
-      onEnterConsole={enterConsole}
-    />
-  );
-}
-
-export function SetupOptionalView({
-  explicitStep,
-  onSelectStep,
-  onEnterConsole,
-}: {
-  explicitStep?: OptionalSetupStep;
-  onSelectStep: (step: OptionalSetupStep) => void;
-  onEnterConsole: () => void;
-}) {
-  // Read live status for every optional step so tab badges reflect both deployment
-  // environment variables and changes saved during the wizard.
-  const storageQuery = useQuery(objectStorageStatusQueryOptions());
-  const emailQuery = useQuery(emailStatusQueryOptions());
-  const authQuery = useQuery({
-    queryKey: ["admin", "authentication"],
-    queryFn: ({ signal }) => getAdminAuthentication(signal),
+  useBlocker({
+    disabled: !dirty,
+    enableBeforeUnload: dirty,
+    shouldBlockFn: () => !confirmDiscard(),
   });
-  const registrationQuery = useQuery({
-    queryKey: registrationStatusQueryKey,
-    queryFn: ({ signal }) => getRegistrationStatus(signal),
-    retry: false,
-  });
-  const configurationQuery = useQuery(adminConfigurationQueryOptions());
 
-  // Prioritize email setup first so password recovery works right away; when SMTP is
-  // already configured via deployment environment variables, advance to the next step
-  // automatically unless the administrator explicitly selected a step.
-  const emailPreconfigured = emailQuery.data?.configured === true;
-  const activeStep: OptionalSetupStep = explicitStep ?? (emailPreconfigured ? "storage" : "email");
-  const skippedEmailAutomatically = !explicitStep && emailPreconfigured;
-  const currentIndex = optionalSetupSteps.findIndex((step) => step.id === activeStep);
-  const currentStep = optionalSetupSteps[currentIndex] ?? optionalSetupSteps[0];
-  const isFirst = currentIndex <= 0;
-  const isLast = currentIndex >= optionalSetupSteps.length - 1;
+  useEffect(() => {
+    if (step) {
+      heading.current?.focus();
+    } else if (previousStep.current) {
+      document.getElementById(`setup-${previousStep.current}`)?.focus();
+    }
+    previousStep.current = step;
+  }, [step]);
 
-  const stepStatus: Record<OptionalSetupStep, { done: boolean; badge?: string }> = {
-    email: emailQuery.data?.configured ? { done: true, badge: tr("已启用") } : { done: false },
-    storage: storageQuery.data?.configured ? { done: true, badge: tr("已启用") } : { done: false },
-    auth:
-      (authQuery.data?.providers.some((provider) => provider.enabled) ?? false) ||
-      Boolean(registrationQuery.data?.open)
-        ? { done: true, badge: tr("已配置") }
-        : { done: false },
-    retention: configurationQuery.data?.settings.some(
-      (item) => item.namespace === "retention" && item.source === "instance",
-    )
-      ? { done: true, badge: tr("已调整") }
-      : { done: false },
-  };
+  function select(step?: OptionalSetupStep) {
+    void navigate({ to: "/setup/optional", search: { step }, replace: true });
+  }
+  function enterProjects(saved = false) {
+    void navigate({ to: "/setup/prepare", replace: true, ignoreBlocker: saved });
+  }
 
   return (
     <div className="auth-page">
-      <title>{tr("控制台") + " · OpenRUM"}</title>
+      <title>{(active?.label ?? tr("实例已初始化")) + " · OpenRUM"}</title>
       <header className="auth-toolbar mx-auto w-full max-w-5xl">
         <div className="auth-brand">
           <BrandMark size="lockup" />
@@ -146,127 +211,125 @@ export function SetupOptionalView({
           <ThemeController />
         </div>
       </header>
-
-      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 pt-4 pb-12">
-        <header className="flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-2">
-            <Badge variant="success">{tr("实例已初始化")}</Badge>
-            <h1 className="text-2xl font-semibold tracking-tight text-base-content">
-              {tr("可选系统配置")}
-            </h1>
-            <p className="text-sm leading-6 text-base-content/70">
-              {tr(
-                "以下配置均为可选项，不配置也可直接开始监控。建议优先完成邮件服务以便后续通过邮箱找回密码，也可随时跳过进入控制台。",
-              )}
-            </p>
-          </div>
-          <Button type="button" variant="outline" onClick={onEnterConsole}>
-            {tr("全部跳过，进入控制台")}
+      {active ? (
+        <main className="mx-auto w-full max-w-5xl space-y-5 pt-4 pb-12 wrap-anywhere max-sm:[&_[data-slot=card-header]]:grid-cols-1! max-sm:[&_[data-slot=card-action]]:col-auto max-sm:[&_[data-slot=card-action]]:row-auto max-sm:[&_[data-slot=card-action]]:justify-self-start max-sm:[&_.alert:not(:has(>svg))]:grid-cols-1">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="-ml-3"
+            disabled={saving}
+            onClick={() => select()}
+          >
+            <ArrowLeftIcon aria-hidden="true" />
+            {tr("返回可选配置")}
           </Button>
-        </header>
-
-        <Tabs
-          value={activeStep}
-          onValueChange={(value) => {
-            if (isOptionalSetupStep(value)) onSelectStep(value);
-          }}
-          className="gap-6"
-        >
-          <ConsolePageTabs>
-            <TabsList
-              variant="line"
-              className="w-full justify-start overflow-x-auto"
-              aria-label={tr("可选配置步骤")}
-            >
-              {optionalSetupSteps.map((step, index) => {
-                const status = stepStatus[step.id];
-                return (
-                  <TabsTrigger key={step.id} value={step.id} className="gap-2">
-                    <span className="tabular-nums text-base-content/70">{index + 1}.</span>
-                    <span>{step.label}</span>
-                    {status.badge ? (
-                      <Badge variant="success" className="badge-xs">
-                        {status.badge}
-                      </Badge>
-                    ) : null}
-                  </TabsTrigger>
-                );
-              })}
-            </TabsList>
-          </ConsolePageTabs>
-
-          {skippedEmailAutomatically ? (
-            <Alert variant="info" role="status">
-              <InfoIcon aria-hidden="true" />
-              <AlertDescription>
-                {tr(
-                  "邮件服务已通过环境变量启用，已自动跳过并进入下一项配置。您可随时点击上方「1. 邮件服务」查看当前状态或发送测试邮件。",
-                )}
-              </AlertDescription>
-            </Alert>
-          ) : null}
-
-          <p className="text-sm text-base-content/70">{currentStep.description}</p>
-
-          <TabsContent value="email">
-            <EmailServiceSection />
-          </TabsContent>
-          <TabsContent value="storage">
-            <ObjectStorageSection />
-          </TabsContent>
-          <TabsContent value="auth">
-            <AuthenticationSection />
-          </TabsContent>
-          <TabsContent value="retention">
-            <RetentionDefaultPolicySection />
-          </TabsContent>
-        </Tabs>
-
-        <footer className="card card-border mt-auto bg-base-100">
-          <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4">
-            <div className="flex items-center gap-3">
-              {!isFirst ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => onSelectStep(optionalSetupSteps[currentIndex - 1].id)}
-                >
-                  <ArrowLeftIcon data-icon="inline-start" aria-hidden="true" />
-                  {tr("上一步")}
+          <h1
+            ref={heading}
+            tabIndex={-1}
+            className="text-2xl font-semibold tracking-tight outline-none"
+          >
+            {active.label}
+          </h1>
+          <SetupDraftContext.Provider value={setDirty}>
+            {step === "email" && (
+              <ManagedSettings preview={statuses.email.preview}>
+                <EmailServiceSection />
+              </ManagedSettings>
+            )}
+            {step === "storage" && (
+              <ManagedSettings preview={statuses.storage.preview}>
+                <ObjectStorageSection />
+              </ManagedSettings>
+            )}
+            {step === "auth" && retry && authError && (
+              <div role="alert" className="flex items-center gap-3 text-sm">
+                {tr("无法读取完整的认证与访问配置。")}
+                <Button size="sm" variant="outline" onClick={retry}>
+                  {tr("重试")}
                 </Button>
-              ) : null}
-              <span className="text-sm text-base-content/70 tabular-nums">
-                {tr("第 ")}
-                {currentIndex + 1} / {optionalSetupSteps.length}
-                {tr(" 步")}
-              </span>
+              </div>
+            )}
+            {step === "auth" && (
+              <>
+                <RegistrationPolicyCard
+                  canEdit={session.data?.instanceRole === "instance_owner"}
+                  emailHref="/setup/optional?step=email"
+                />
+                <ManagedSettings preview={previewProviders}>
+                  <AuthenticationSection providersOnly />
+                </ManagedSettings>
+              </>
+            )}
+            {step === "retention" && (
+              <RetentionDefaultPolicySection onSaved={() => enterProjects(true)} />
+            )}
+          </SetupDraftContext.Provider>
+        </main>
+      ) : (
+        <main className="mx-auto w-full max-w-3xl pt-6 pb-12 sm:pt-16">
+          <header className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h1 className="flex items-center gap-2.5 text-2xl font-semibold tracking-tight">
+                <CircleCheckIcon className="size-6 shrink-0 text-success" aria-hidden="true" />
+                {tr("实例已初始化")}
+              </h1>
+              <p className="mt-2 text-sm leading-6 text-base-content/70">
+                {tr("现在可以开始使用 OpenRUM。以下四项均可稍后在系统设置中配置。")}
+              </p>
             </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {!isLast ? (
-                <>
-                  <Button type="button" variant="ghost" onClick={onEnterConsole}>
-                    {tr("全部跳过")}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => onSelectStep(optionalSetupSteps[currentIndex + 1].id)}
-                  >
-                    {stepStatus[activeStep].done ? tr("下一步") : tr("跳过此步")}
-                    <ArrowRightIcon data-icon="inline-end" aria-hidden="true" />
-                  </Button>
-                </>
-              ) : (
-                <Button type="button" onClick={onEnterConsole}>
-                  {tr("完成并进入控制台")}
-                  <ArrowRightIcon data-icon="inline-end" aria-hidden="true" />
-                </Button>
-              )}
-            </div>
+            <Button type="button" disabled={saving} onClick={() => enterProjects()}>
+              {tr("进入项目列表")}
+              <ArrowRightIcon data-icon="inline-end" aria-hidden="true" />
+            </Button>
+          </header>
+          <div className="mt-8 mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-medium text-base-content/70">{tr("可选系统配置")}</h2>
+            {retry && (
+              <Button size="sm" variant="outline" onClick={retry}>
+                {tr("重试")}
+              </Button>
+            )}
           </div>
-        </footer>
-      </main>
+          <ul className="card card-border divide-y divide-base-200 overflow-hidden bg-base-100">
+            {options.map(({ id, icon: Icon, label, description }) => {
+              const status = statuses[id];
+              return (
+                <li key={id}>
+                  <button
+                    id={`setup-${id}`}
+                    type="button"
+                    onClick={() => select(id)}
+                    className="flex w-full cursor-pointer items-center gap-3 px-4 py-4 text-left hover:bg-base-200/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary sm:gap-4 sm:px-6 sm:py-5"
+                  >
+                    <Icon
+                      aria-hidden="true"
+                      className="size-5 shrink-0 self-start text-base-content/70 sm:self-center"
+                    />
+                    <span className="grid min-w-0 flex-1 gap-x-3 gap-y-1 sm:grid-cols-[1fr_auto]">
+                      <span className="font-medium">{label}</span>
+                      <span className="text-sm leading-5 text-base-content/70 sm:col-start-1">
+                        {description}
+                      </span>
+                      <Badge
+                        variant={status.variant ?? "secondary"}
+                        className="mt-1 h-auto min-h-5 max-w-full whitespace-normal data-[variant=secondary]:text-base-content/85 sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:mt-0 sm:self-center"
+                      >
+                        {status.locked && <LockKeyholeIcon aria-label={tr("配置受限")} />}
+                        {status.label}
+                      </Badge>
+                    </span>
+                    <ChevronRightIcon
+                      className="size-4 shrink-0 text-base-content/70"
+                      aria-hidden="true"
+                    />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </main>
+      )}
     </div>
   );
 }

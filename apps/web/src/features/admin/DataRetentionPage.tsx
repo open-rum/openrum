@@ -1,3 +1,4 @@
+import { useSetupDraft } from "@/features/auth/useSetupDraft";
 import { tr } from "@/i18n/admin";
 import { formatLocale } from "@/i18n";
 import { useMemo, useState } from "react";
@@ -290,7 +291,7 @@ export function DataRetentionPage() {
   );
 }
 
-export function RetentionDefaultPolicySection() {
+export function RetentionDefaultPolicySection({ onSaved }: { onSaved: () => void }) {
   const queryClient = useQueryClient();
   const configuration = useQuery(adminConfigurationQueryOptions());
   const settings = useMemo(
@@ -339,8 +340,10 @@ export function RetentionDefaultPolicySection() {
       setDrafts({});
       toast.success(tr("默认数据保留策略已保存"));
       await queryClient.invalidateQueries({ queryKey: ["admin", "configuration"] });
+      onSaved();
     },
   });
+  useSetupDraft(hasChanges);
 
   return (
     <>
@@ -358,6 +361,7 @@ export function RetentionDefaultPolicySection() {
           settings={settings}
           values={values}
           saving={save.isPending}
+          setup
           disabled={save.isPending || hasInvalidValue || !hasChanges}
           onChange={(key, value) =>
             setDrafts((current) => ({
@@ -387,7 +391,9 @@ function RetentionDefaultPolicyCard({
   disabled,
   onChange,
   onSave,
+  setup = false,
 }: {
+  setup?: boolean;
   settings: Map<string, AdminSetting>;
   values: Record<RetentionKey, number>;
   saving: boolean;
@@ -424,7 +430,13 @@ function RetentionDefaultPolicyCard({
                     <FieldDescription>{definition.description}</FieldDescription>
                   </div>
                 </div>
-                <div className="ml-auto flex items-center gap-2">
+                <div
+                  className={
+                    setup
+                      ? "ml-auto flex flex-wrap items-center gap-2"
+                      : "ml-auto flex items-center gap-2"
+                  }
+                >
                   <Input
                     id={key}
                     className="w-28"
@@ -443,12 +455,18 @@ function RetentionDefaultPolicyCard({
             );
           })}
         </FieldGroup>
-        <div className="mt-6 flex items-center justify-between gap-4 border-t pt-4">
+        <div
+          className={
+            setup
+              ? "mt-6 flex flex-col gap-4 border-t pt-4 sm:flex-row sm:items-center sm:justify-between"
+              : "mt-6 flex items-center justify-between gap-4 border-t pt-4"
+          }
+        >
           <p className="text-xs text-muted-foreground">
             {tr("缩短保留期不会自动删除历史数据，后续可在系统设置中预览并清理。")}
           </p>
           <Button onClick={onSave} disabled={disabled}>
-            {saving ? tr("保存中…") : tr("保存默认策略")}
+            {saving ? tr("保存中…") : setup ? tr("保存并进入项目列表") : tr("保存默认策略")}
           </Button>
         </div>
       </CardContent>

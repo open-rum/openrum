@@ -2,13 +2,17 @@
 title: Initialize and verify
 description: Initialize the administrator, verify real events and arrange optional features and maintenance.
 appliesTo: Alpha
+sidebar:
+  label: First use
 ---
 
 import { Steps, Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-[① Prepare](/docs/getting-started/production-deployment/) → [② Install](/docs/getting-started/production-deployment/install/) → **③ Initialize and verify**
+[Deployment preparation](/docs/getting-started/production-deployment/) → [Install services](/docs/getting-started/production-deployment/install/) → **First use** → [Configuration and operations](/docs/self-hosting/helm-configuration/)
 
-Confirm the Helm checks passed before creating the administrator. Production installations have no demo accounts.
+## First use
+
+Production installations have no demo accounts. For an initialized instance, sign in with an existing account. If a fresh install unexpectedly shows sign-in, verify setup status and administrator ownership before proceeding.
 
 <Aside type="caution" title="Keep setup private">
   Until the first administrator is created, allow only deployment operators to reach the application, including `/setup` and `/api/v1/setup/*`. Anyone who can submit the first `POST /api/v1/setup/bootstrap` can claim the instance.
@@ -16,7 +20,7 @@ Confirm the Helm checks passed before creating the administrator. Production ins
 
 <Steps>
 
-1. ## Create the first administrator
+1. ### Create the first administrator
 
    As the deployment operator, open `https://rum.example.com/setup` on the restricted network. Enter a name, work email and a password with at least eight characters including upper and lower case letters and a symbol.
 
@@ -27,24 +31,22 @@ Confirm the Helm checks passed before creating the administrator. Production ins
 
    </details>
 
-   Select **Create instance and continue** to become the first Instance Owner and the owner of the **OpenRUM** system organization. In `/setup/optional`, configure email, object storage, authentication and access, and retention, or choose **Skip all and open Console**. Revisit these options in **System settings**. Deployment settings take precedence and the corresponding fields are read-only.
+   Select **Create instance and continue** to become the first Instance Owner and the owner of the **OpenRUM** system organization. At `/setup/optional`, configure email, object storage, authentication and retention as needed. You can select **Go to projects** immediately and configure them later in **System settings**. Deployment settings take precedence and the corresponding fields are read-only.
 
    Console-managed credentials require `OPENRUM_MASTER_KEY` in the runtime Secret.
 
    <details>
    <summary>What can I configure in the wizard or later?</summary>
 
-   - [Email](/docs/self-hosting/email/) and [object storage](/docs/self-hosting/object-storage-setup/) start unconfigured. Set up SMTP for password resets, email invitations and email verification. The wizard skips email if already configured. Use OSS or S3-compatible storage (including MinIO or R2) for Source Maps and avatars.
+   - [Email](/docs/self-hosting/email/) and [object storage](/docs/self-hosting/object-storage-setup/) start unconfigured. Set up SMTP for password resets, email invitations and email verification. Use OSS or S3-compatible storage (including MinIO or R2) for Source Maps and avatars.
    - [Authentication](/docs/self-hosting/authentication/) defaults to local email and password. Add Google, GitHub, Feishu / Lark, DingTalk, WeCom, OIDC or LDAP as needed. [Self-registration](/docs/product/members-and-accounts/) is closed by default. The Instance Owner can open `/register` under **Authentication and access**. Email registration requires SMTP.
    - [Data lifecycle](/docs/self-hosting/storage-pressure/) defaults to 14 days for raw events (1–90), 90 for aggregates (1–730) and 0 for Source Maps (kept with the Release). Override raw retention per project under **Project settings → Data management**. The chart has no values for locking these defaults.
 
    </details>
 
-   If already initialized, sign in with the existing account. `GET /setup` can still serve the Console with HTTP 200. A second `POST /api/v1/setup/bootstrap` returns `409 ALREADY_INITIALIZED`.
+1. **Check Console monitoring.** In **Projects**, find the **OpenRUM** system organization and open **OpenRUM Console** with the **Built-in · Read-only** badge. If there is no badge, use the organization and project names. Visit a few Console pages and check the overview for recent visits. If empty, inspect browser requests to `/ingest/` and service logs. Verify your application separately in its own project.
 
-1. **Check Console monitoring.** The default **OpenRUM Console** overview shows the Console's own browser activity. Browse a few pages and check for recent visits. If empty, check browser requests to `/ingest/` and the service logs. This verifies self-monitoring only. The system organization cannot host application projects.
-
-1. ## Connect the first application Project
+1. ### Connect the first application Project
 
    In [Projects](/docs/product/organizations-and-projects/), choose your team's organization or select **Create organization** if only the system organization appears. As its Owner or Admin, select **Create project**. Confirm the organization, enter the name and platform and allow the exact application Origin, such as `https://shop.example.com` (include a nonstandard port, omit the path). Select **Create and connect**.
 
@@ -54,7 +56,7 @@ Confirm the Helm checks passed before creating the administrator. Production ins
 
 </Steps>
 
-Finish the [first deployment checks](/docs/self-hosting/go-live-checklist/) before moving on to production planning. To investigate a missing event, inspect the Ingest and Consumer logs.
+To investigate a missing event, inspect the Ingest and Consumer logs.
 
 ```sh wrap
 kubectl -n openrum logs -l app.kubernetes.io/component=ingest --tail=100
@@ -64,7 +66,7 @@ kubectl -n openrum logs -l app.kubernetes.io/component=consumer --tail=100
 <details>
 <summary>What the Console collects and how upgrades work</summary>
 
-The built-in Browser SDK sends Console page visits, browser error categories and performance metrics through this Instance's regular Ingest pipeline. Page names use route templates. Console monitoring omits form input, request and response data, and error text.
+The built-in Browser SDK sends Console visits, browser error categories, performance, static resources and eligible same-origin API request metrics through this instance’s Ingest pipeline. It uses route templates and omits form input, request and response headers and bodies, and raw error text. See [Project settings](/docs/product/project-settings/) for API sampling.
 
 When the API starts after an upgrade, it creates the system Organization and its Console Project if the Instance has an active, approved Instance Owner. This also works when the original setup audit record is missing. One eligible Instance Owner becomes the system Organization's Owner, and other active, approved users receive Viewer access there. Existing Organizations, Projects and roles stay in place. Subsequent starts reuse the system Organization and its Project.
 
@@ -72,7 +74,7 @@ When the API starts after an upgrade, it creates the system Organization and its
 
 ## Next steps
 
-Before opening access, check backups and capacity. Add optional features as needed. See [Kubernetes and Helm](/docs/self-hosting/kubernetes/) for resources, scaling and networking.
+Before opening access, check backups and capacity. Add optional features as needed. See [Configuration and operations](/docs/self-hosting/helm-configuration/) for resources, scaling and networking.
 
 <CardGrid>
   <LinkCard

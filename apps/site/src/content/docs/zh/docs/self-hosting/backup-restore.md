@@ -10,7 +10,7 @@ description: 保护控制面状态、事件和可选 Source Map Artifact。
 - **ClickHouse**：事件与汇总表。
 - **对象存储**（可选）：Source Map Artifact 与用户头像。OpenRUM 的备份不会复制存储桶内容，请使用服务商的版本控制或复制功能保护存储桶。
 
-Kafka 与 Redis 属于缓冲与缓存，不通过备份恢复。先确认 OpenRUM 是怎么部署的，再看对应的一节。
+单机完整备份还包含 Kafka 和 Redis 卷。恢复点能否覆盖待消费事件，取决于 Kafka 日志是否写入备份卷。
 
 <span id="单机-docker" aria-hidden="true"></span>
 
@@ -64,9 +64,11 @@ echo '30 3 * * * root /usr/local/bin/openrum-pg-backup' > /etc/cron.d/openrum-pg
 
 ### 全量离线备份与校验
 
-`backup-production.sh` 会停掉整套服务、归档全部数据卷并生成 `SHA256SUMS`，然后重启服务。请安排停机窗口，在挂载的备份磁盘上指定一个尚不存在的绝对路径；离线环境需预先加载辅助镜像 `alpine:3.24`。
+`backup-production.sh` 会停掉整套服务，归档 PostgreSQL、ClickHouse 数据与日志、Kafka 和 Redis 卷，使用内置 Caddy 时还包括其数据和配置卷。重启服务后再校验 Kafka 归档并生成 `SHA256SUMS`。自定义卷和绑定挂载另行备份。
 
-1. **确认 Kafka 的写入位置。** 事件分区应位于命名卷 `openrum-production_kafka-data` 内。比较该卷的挂载点与 Broker 输出的 `logDir`：
+安排停机窗口，在备份磁盘上指定尚不存在的绝对路径。备份和恢复都需要可信的 `alpine:3.24`。支持本地复用的脚本仅在缺少镜像时拉取，离线环境请提前导入同一 Docker 上下文。v0.4.1 的脚本即使已有镜像也会拉取，需要能访问仓库或镜像代理。
+
+1. **确认 Kafka 的写入位置。** 事件分区应位于当前项目的 Kafka 卷内，默认卷名是 `openrum-production_kafka-data`。比较该卷的挂载点与 Broker 输出的 `logDir`：
 
    ```sh
    docker inspect --format '{{range .Mounts}}{{println .Name .Destination}}{{end}}' "$(compose ps -q kafka)"
@@ -81,7 +83,7 @@ echo '30 3 * * * root /usr/local/bin/openrum-pg-backup' > /etc/cron.d/openrum-pg
      --bootstrap-server kafka:19092 --group openrum-consumer-v1 --describe
    ```
 
-2. **执行备份。** 内置 Caddy：
+2. **执行备份。** Kafka 日志在卷外时，须先按上一步停写并清空积压。仅在脚本支持时追加 `--allow-ephemeral-kafka`，归档不含卷外日志。以下为内置 Caddy 示例。
 
    ```sh
    backup_dir="/mnt/openrum-backups/openrum-$(date -u +%Y%m%dT%H%M%SZ)"
@@ -94,7 +96,7 @@ echo '30 3 * * * root /usr/local/bin/openrum-pg-backup' > /etc/cron.d/openrum-pg
    bash ./backup-production.sh --proxy external "$backup_dir"
    ```
 
-3. **校验归档。** 先校验校验和，再确认 Kafka 归档包含 `meta.properties`、KRaft 元数据和事件分区：
+3. **校验归档。** 先核对校验和，再确认 Kafka 归档包含 `meta.properties`、KRaft 元数据和事件分区：
 
    ```sh
    (cd "$backup_dir" && sha256sum -c SHA256SUMS)
@@ -114,7 +116,9 @@ echo '30 3 * * * root /usr/local/bin/openrum-pg-backup' > /etc/cron.d/openrum-pg
 
 ### 在替换服务器上恢复
 
-1. **准备空服务器。** 安装 Docker 与 Compose，解压与原服务器**相同版本**的部署包（或检出相应源码标签并进入 `deploy/compose/`）。按原代理模式定义 `compose` 函数，恢复 `.env.production` 并设为 `600` 权限，再拉取或构建与 `OPENRUM_IMAGE` 完全一致的镜像；离线环境同时准备好 `alpine:3.24`。此时不要运行 `docker compose up`：已存在 `openrum-production` 容器或卷时，恢复脚本会拒绝执行。
+1. **准备空服务器。** 安装 Docker 与 Compose，解压生成备份时使用的**同版本部署包**（或检出相应源码标签并进入 `deploy/compose/`）。恢复原 `.env.production`，权限设为 `600`。保留原项目名、主密钥和 ClickHouse 配置，**不要运行 `init.sh` 或提前启动容器**。目标项目已有容器或卷时，恢复脚本会停止。
+
+   按原代理模式定义 `compose` 函数，拉取或构建 `OPENRUM_IMAGE` 指定的镜像。按[备份要求](#全量离线备份与校验)准备 `alpine:3.24`。
 
 2. **恢复归档。** 将解密后的备份目录复制到该主机，并指定原部署的代理模式：
 
@@ -122,7 +126,7 @@ echo '30 3 * * * root /usr/local/bin/openrum-pg-backup' > /etc/cron.d/openrum-pg
    bash ./restore-production.sh --proxy caddy /mnt/openrum-backups/openrum-YYYYMMDDTHHMMSSZ
    ```
 
-   外置反代归档使用 `--proxy external`；也可以在恢复的 `.env.production` 中设置 `OPENRUM_PROXY`，然后只传入备份目录。脚本会先校验 `.env.production` 与 `SHA256SUMS`，不会覆盖已有数据。如果上次恢复中途失败，请先调查，再在干净主机上重试；脚本不会替你删除残留数据。
+   外置反代归档可使用 `--proxy external`，也可以在恢复的 `.env.production` 中设置 `OPENRUM_PROXY`，然后只传入备份目录。脚本检查配置和 `SHA256SUMS`。恢复时还会核对 `MANIFEST` 中记录的 `OPENRUM_INSTALL_ID` 和 `CLICKHOUSE_LAYOUT`。旧备份缺少这些字段时，请自行核实原配置。如果上次恢复中途失败，请先调查，再在干净主机上重试。脚本不会替你删除残留数据。
 
 3. **启动、验证，再切换流量。**
 
@@ -146,7 +150,7 @@ compose up -d --wait
 
 ## 分布式部署
 
-在 Kubernetes 上，PostgreSQL、ClickHouse、Kafka 和 Redis 运行在 Chart 之外，通常是云厂商托管服务。Chart 不负责备份它们；请使用服务商的备份能力或下方工具。
+在 Kubernetes 上，PostgreSQL、ClickHouse 和 Kafka 由外部提供。Redis 默认随 Chart 部署，也可外置。Chart 不负责备份这些服务，请使用服务商的备份能力或下方工具。
 
 ### 恢复目标
 
@@ -177,7 +181,7 @@ psql <new-drill-dsn> -c 'SELECT version, applied_at FROM openrum_schema_migratio
 ### ClickHouse 备份与恢复
 
 1. **创建一致备份：** 托管 ClickHouse 开启定时磁盘/集群快照；自建集群使用原生 `BACKUP DATABASE openrum TO S3(...)`（或 `clickhouse-backup`）写入私有加密桶，覆盖 `rum_events_local`、所有 `*_local` 汇总表以及 `openrum_schema_migrations`。
-2. **先恢复到隔离集群或库：** 在执行 `RESTORE DATABASE openrum FROM ...` 或挂载快照前，先确认 `openrum_cluster` 定义、分片/副本宏与 Keeper/ZooKeeper 健康。
+2. **先恢复到隔离集群或库：** 在执行 `RESTORE DATABASE openrum FROM ...` 或挂载快照前，仅复制拓扑需先确认 `openrum_cluster` 定义、分片/副本宏与 Keeper/ZooKeeper 健康。
 3. **切流前校验 Schema 与查询健康：** 运行 `/app/migrate status clickhouse`，核对 `rum_events` 及汇总表（`project_metrics_1m`、`performance_metrics_1m`、`session_metrics_1h`、`issue_metrics_5m`、`api_metrics_1m`）行数，并在控制台验证近期查询。
 4. **与 PostgreSQL 和 Kafka 对齐：** 将 ClickHouse 恢复点与 PostgreSQL 对齐，确认两侧存储均已可写后再恢复 Ingest/Consumer 流量并观察消费延迟。
 

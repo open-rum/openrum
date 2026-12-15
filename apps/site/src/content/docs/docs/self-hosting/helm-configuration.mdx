@@ -1,53 +1,86 @@
 ---
-title: Helm configuration
-description: Scenario-based values.yaml and runtime Secret configuration for distributed deployments.
+title: Configuration and operations
+description: Look up OpenRUM Helm chart resources and limits, configure credentials, networking and availability, and troubleshoot migrations and upgrades.
 appliesTo: Alpha
 ---
 
-import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+import { Aside } from "@astrojs/starlight/components";
 
-The distributed deployment reads non-secret settings from your own `values.production.yaml` file and sensitive credentials from an existing Kubernetes Secret (`config.existingSecret`, default `openrum-runtime`). Keep your environment settings in a separate values file rather than editing the published chart. For the complete verbatim list of chart keys and defaults, see the [Helm values reference](/docs/reference/helm-values/).
+<span id="requirements" aria-hidden="true"></span>
 
-After editing `values.production.yaml`, render and validate it locally before touching the cluster:
+[Deployment preparation](/docs/getting-started/production-deployment/) → [Install services](/docs/getting-started/production-deployment/install/) → [First use](/docs/getting-started/production-deployment/first-run/) → **Configuration and operations**
 
-```sh
-helm template openrum oci://ghcr.io/open-rum/charts/openrum \
-  --version {versions.openrum} --namespace openrum \
-  --values values.production.yaml > /dev/null
-```
+For a new deployment, follow the links above to install OpenRUM and create the first administrator. See the [Helm values reference](/docs/reference/helm-values/) for all defaults.
+
+## What the chart creates
+
+<span id="chart-and-image" aria-hidden="true"></span>
+
+The chart at `oci://ghcr.io/open-rum/charts/openrum` requires Kubernetes 1.28 or later. Pin `--version {versions.openrum}` to match the default image `ghcr.io/open-rum/openrum:{versions.openrum}` (amd64 and arm64). Chart source lives in `deploy/helm/openrum`.
+
+| Resource | Notes |
+| --- | --- |
+| 5 Deployments (`api`, `ingest`, `consumer`, `worker`, `web`) | `maxUnavailable: 0`, `maxSurge: 1`, `minReadySeconds: 5` |
+| 5 Services | Port `80` forwarding to each container's port |
+| Redis StatefulSet, Service and NetworkPolicy | Only with `redis.mode: bundled` |
+| 1 ConfigMap | Non-secret environment with a checksum on the Pod template |
+| 1 Ingress | Single host, five path rules |
+| 3 HorizontalPodAutoscaler resources | `api`, `ingest`, `web` only |
+| PodDisruptionBudgets | Only for services that always run more than one replica (the HPA's `minReplicas` when autoscaled) |
+| Migration Job | Per release revision, as an install/upgrade hook |
+| Kafka topic-init Job | Optional (`kafkaInit.enabled: true`), as a `pre-install` hook at weight `-10` |
+| ServiceMonitor, PrometheusRule | Both disabled by default |
+
+For a private registry or a custom image, set `image.repository` and `image.tag`. Create pull credentials in the same namespace and set `imagePullSecrets: [{ name: your-registry-secret }]`. For offline clusters, mirror the bundled Redis image, the optional Kafka initializer and `smokeTest.image` (default `busybox:1.37`) as needed.
+
+### Limits of this chart
+
+Provide PostgreSQL, ClickHouse and Kafka separately. The bundled Redis has one replica. Install the corresponding Prometheus Operator CRDs before enabling `serviceMonitor` or `prometheusRules`.
+
+Keep `services.web.port` at `8080` to match nginx. The chart has no arbitrary environment overrides. Values cannot set `SHUTDOWN_TIMEOUT`, `OPENRUM_CONSUMER_WORKERS`, `OPENRUM_CONSUMER_FLUSH_INTERVAL`, `OPENRUM_AUTO_MIGRATE`, `OPENRUM_DEFAULT_*_RETENTION_DAYS` or legacy OSS aliases.
+
+<span id="values" aria-hidden="true"></span>
+
+<span id="runtime-secret" aria-hidden="true"></span>
+
+## Core settings and runtime Secret
+
+Use a separate `values.production.yaml` per environment. The chart references `config.existingSecret` (default `openrum-runtime`) and never creates it. The migration Job needs both DSNs before application Pods start. Create the Secret as described in [Install services](/docs/getting-started/production-deployment/install/). Map custom key names under `config.secretKeys`.
 
 <Aside type="caution" title="Keep secrets out of values files">
   Never put database passwords, `OPENRUM_MASTER_KEY`, SMTP passwords, object-storage keys, or OAuth/OIDC/LDAP client secrets in `values.production.yaml`. Store them in the `openrum-runtime` Kubernetes Secret (or create that Secret through External Secrets / Sealed Secrets) and back up `OPENRUM_MASTER_KEY` offline in encrypted form.
 </Aside>
 
-## Core settings and runtime Secret
+Generate the master key with `openssl rand -base64 32`. It must decode to exactly 32 bytes and match across replicas. Supplying it enables managed credentials unless `config.managedSecrets.enabled: false`. If unavailable or disabled, saving credentials can return `503 MANAGED_SECRETS_REQUIRED` or `409 MANAGED_SECRETS_DISABLED`.
 
-Only `POSTGRES_DSN` and `CLICKHOUSE_DSN` are mandatory in `openrum-runtime`; all other keys are mounted as `optional: true`. Including a 32-byte Base64 `OPENRUM_MASTER_KEY` (`openssl rand -base64 32`) automatically enables Console-managed encrypted credentials (SMTP, object storage, alert channels, and external login providers).
+| Secret key | Required | Purpose |
+| --- | --- | --- |
+| `POSTGRES_DSN` | Yes | Control-plane database |
+| `CLICKHOUSE_DSN` | Yes | Event storage |
+| `OPENRUM_MASTER_KEY` | Required for managed credentials | Encrypts Console-managed credentials for external authentication providers (OAuth, OIDC, LDAP), SMTP email, object storage, and notification channels |
+| `OPENRUM_AUTH_*` | As needed for external sign-in | Client secrets, multi-provider OIDC JSON or LDAP bind password |
+| `SMTP_PASSWORD` | Only with deployment SMTP (`config.smtp.host` + `username`) | Password or app-specific password for outbound SMTP mail |
+| `OSS_ACCESS_KEY_ID`, `OSS_ACCESS_KEY_SECRET` | Only for Alibaba OSS | Source Map Artifact and avatar storage |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` | As required by your S3 credentials | Source Map Artifact and avatar storage |
 
-| Setting | Location | Default | Purpose |
-| --- | --- | --- | --- |
-| `POSTGRES_DSN`, `CLICKHOUSE_DSN` | `openrum-runtime` Secret | none (required) | Control-plane PostgreSQL and event-store ClickHouse DSNs. |
-| `OPENRUM_MASTER_KEY` | `openrum-runtime` Secret | empty | 32-byte Base64 key enabling Console-managed encrypted credentials (kept outside PostgreSQL). |
-| `config.existingSecret` | `values.production.yaml` | `openrum-runtime` | Name of the pre-created Kubernetes Secret mounted by all workloads and the migration Job. |
-| `config.kafkaBrokers` | `values.production.yaml` | `kafka.example.svc:9092` | Comma-separated Kafka broker addresses reachable from Pods. |
-| `ingress.host` / `config.publicBaseURL` | `values.production.yaml` | `rum.example.com` / auto | When `ingress.enabled: true`, `config.publicBaseURL` defaults to `https://<ingress.host>`. Set `config.publicBaseURL` explicitly if you disable Ingress or use a different external origin. |
-| `config.ingestTrustedProxies` | `values.production.yaml` | empty | Comma-separated proxy/Ingress CIDRs trusted for `X-Forwarded-For` per-IP rate limiting. |
+Replace the `config.kafkaBrokers` example `kafka.example.svc:9092` with reachable brokers. Create `rum-events-v1` and `rum-events-v1.dlq` and verify permissions, or enable `kafkaInit.enabled` if unauthenticated topic creation is allowed. A successful rollout does not prove both topics are writable.
 
-## Settings configured in the setup wizard and Console
+<span id="the-first-administrator" aria-hidden="true"></span>
 
-After creating the first administrator at `/setup`, the browser opens the **optional setup wizard** (`/setup/optional`). You can configure these items in the Console (requiring `OPENRUM_MASTER_KEY`) or lock supported items declaratively in Helm:
+<span id="settings-configured-in-the-setup-wizard-and-console" aria-hidden="true"></span>
 
-| Setting | Default | Where to configure | Guide |
-| --- | --- | --- | --- |
-| **External login methods** (Google, GitHub, Feishu / Lark, DingTalk, WeCom, multiple OIDC, LDAP) | Local email + password only (always kept) | Setup wizard step 3 or **System Settings → Authentication and access** (requires `OPENRUM_MASTER_KEY`), **or** pre-configure and lock via `config.auth.*` + `openrum-runtime` below | [Console authentication](/docs/self-hosting/authentication/) |
-| **Open registration** | Closed (invite-only with approval) | Setup wizard step 3 or **System Settings → Authentication and access** (Instance Owner only; email sign-up also requires SMTP), **or** lock via `config.auth.allowSignup` below | [Members and accounts](/docs/product/members-and-accounts/) |
-| **Data retention days** | Raw events `14`d (`1`–`90`), aggregates `90`d (`1`–`730`), Source Maps `0` (kept with Release) | Setup wizard step 4 or **System Settings → Data lifecycle** (per-Project raw retention override in **Project settings → Data management**; not exposed as Helm values) | [Data retention](/docs/self-hosting/storage-pressure/) |
-| **SMTP email** | Not configured | Setup wizard step 1 or **System Settings → Email service** (requires `OPENRUM_MASTER_KEY`), **or** lock via `config.smtp` + `SMTP_PASSWORD` below | [Email service](/docs/self-hosting/email/) |
-| **Object storage** (OSS / S3 / MinIO / R2) | Not configured | Setup wizard step 2 or **System Settings → Object storage** (requires `OPENRUM_MASTER_KEY`), **or** lock via `config.objectStorage` + Secret / IAM role below | [Configure object storage](/docs/self-hosting/object-storage-setup/) |
+## Optional settings
 
-## Authentication and open registration (optional)
+Restrict access until you [create the first administrator](/docs/getting-started/production-deployment/first-run/). Subsequent submissions to `/api/v1/setup/bootstrap` return `409 ALREADY_INITIALIZED`. You can configure the optional settings later in **System settings**. Deployment-managed fields are read-only. Email and password sign-in is available by default, registration is closed, and SMTP and object storage start unconfigured. The chart does not lock [retention](/docs/self-hosting/storage-pressure/). Raw events default to 14 days and aggregates to 90 days. Source Maps follow their release.
 
-Leave `config.auth` empty to keep local email-and-password sign-in by default and manage providers in the Console (**System Settings → Authentication and access**). Any provider or open-registration switch configured in `values.production.yaml` + `openrum-runtime` takes effect immediately after `/setup` completes and appears read-only in the Console. See [Console authentication](/docs/self-hosting/authentication/) and the [sign-in guide](/docs/getting-started/sign-in/) for callback URLs and provider setup.
+Choose only the features you need. Merge fields into the existing `config` mapping. Load the matching `runtime.env` entries into the runtime Secret.
+
+### Authentication and open registration (optional)
+
+Use `config.auth` to manage registration and sign-in. Keep only configured providers. Email registration needs SMTP. See [authentication](/docs/self-hosting/authentication/) and the [sign-in guides](/docs/getting-started/sign-in/) for callback URLs and credentials.
+
+<details>
+<summary>Show values and Secret examples</summary>
 
 ```yaml title="values.production.yaml"
 config:
@@ -88,9 +121,9 @@ config:
       nameAttribute: "cn"
 ```
 
-Put the matching secrets in `openrum-runtime` (only include keys for providers you enable):
+Include keys only for enabled providers.
 
-```ini title="runtime.env"
+```ini wrap title="runtime.env"
 OPENRUM_AUTH_GOOGLE_CLIENT_SECRET=REPLACE_GOOGLE_SECRET
 OPENRUM_AUTH_GITHUB_CLIENT_SECRET=REPLACE_GITHUB_SECRET
 OPENRUM_AUTH_FEISHU_APP_SECRET=REPLACE_FEISHU_SECRET
@@ -102,9 +135,14 @@ OPENRUM_AUTH_LDAP_BIND_PASSWORD=REPLACE_LDAP_BIND_PASSWORD
 # OPENRUM_AUTH_OIDC_PROVIDERS=[{"id":"okta","label":"Okta","issuerUrl":"https://...","clientId":"...","clientSecret":"..."}]
 ```
 
-## Outbound SMTP email (optional)
+</details>
 
-Configure SMTP in the Console (**System Settings → Email service**) when `OPENRUM_MASTER_KEY` is set, or lock it declaratively in Helm (`SMTP_PASSWORD` goes in `openrum-runtime`). See [Email](/docs/self-hosting/email/).
+### Outbound SMTP email (optional)
+
+Configure [email](/docs/self-hosting/email/) through `config.smtp` and store the password in the Secret.
+
+<details>
+<summary>Show values and Secret examples</summary>
 
 ```yaml title="values.production.yaml"
 config:
@@ -116,13 +154,18 @@ config:
     from: "OpenRUM <noreply@example.com>"
 ```
 
-```ini title="runtime.env"
+```ini wrap title="runtime.env"
 SMTP_PASSWORD=REPLACE_SMTP_PASSWORD
 ```
 
-## Object storage for Source Maps and avatars (optional)
+</details>
 
-Configure object storage in the Console (**System Settings → Object storage**) when `OPENRUM_MASTER_KEY` is set, or lock it declaratively in Helm. Object storage is all-or-nothing: set `provider` (`oss` or `s3`), or leave the entire block empty. See [Configure object storage](/docs/self-hosting/object-storage-setup/).
+### Object storage for Source Maps and avatars (optional)
+
+Use [object storage](/docs/self-hosting/object-storage-setup/) for Source Maps and avatars. Setting an endpoint, bucket or region without a `provider` (`oss` or `s3`) prevents startup.
+
+<details>
+<summary>Show values and Secret examples</summary>
 
 ```yaml title="values.production.yaml"
 config:
@@ -135,7 +178,7 @@ config:
     endpointAllowlist: "s3.example.com" # Required for custom HTTPS endpoints in production.
 ```
 
-```ini title="runtime.env"
+```ini wrap title="runtime.env"
 # For Alibaba Cloud OSS:
 # OSS_ACCESS_KEY_ID=REPLACE_KEY_ID
 # OSS_ACCESS_KEY_SECRET=REPLACE_KEY_SECRET
@@ -145,16 +188,38 @@ AWS_ACCESS_KEY_ID=REPLACE_ACCESS_KEY
 AWS_SECRET_ACCESS_KEY=REPLACE_SECRET_KEY
 ```
 
+</details>
+
+<span id="routing-and-tls" aria-hidden="true"></span>
+
 ## Ingress, TLS, and trusted proxies
 
-`ingress.tls` is empty by default. Populate it with your certificate Secret (or add cert-manager annotations), keep `proxy-body-size: 16m` so 8 MiB Source Map upload parts succeed, and set `config.ingestTrustedProxies` to your Ingress controller / proxy pod CIDR so per-IP rate limiting does not collapse onto one shared gateway bucket. List only the proxies that actually forward traffic, never a cluster-wide range such as `10.0.0.0/8`. If a cloud load balancer sits in front of the controller, keep the client address with `externalTrafficPolicy: Local` or the PROXY protocol; see [Declare your edge](/docs/self-hosting/kubernetes/#declare-your-edge-or-the-per-ip-limit-becomes-one-shared-limit) and [Existing reverse proxy](/docs/self-hosting/reverse-proxy/).
+| Path | Match | Service |
+| --- | --- | --- |
+| `/api` | Prefix | `api` |
+| `/mcp` | Exact | `api` (remote MCP endpoint, served when `config.mcpEnabled` is `true`) |
+| `/sdk` | Prefix | `api` (versioned Browser SDK script, `<script>`-tag installs only) |
+| `/ingest` | Prefix | `ingest` |
+| `/` | Prefix | `web` (Console) |
+
+Use exactly `/mcp`. A trailing slash routes to Web. Bundle `@openrum/browser` with npm or cache `/sdk/browser/<version>/openrum.min.js` separately. The API forwards Console test events through the in-cluster Ingest Service using `INGEST_BASE_URL`.
+
+When Ingress is enabled, `config.publicBaseURL` defaults to `https://<ingress.host>`. Set the public HTTPS URL explicitly for another hostname or when Ingress is off. Terminate TLS at the edge. The chart leaves `ingress.tls` empty. Supply a certificate Secret or configure cert-manager to issue one. Allow 16 MiB uploads for 8 MiB Source Map chunks.
+
+<span id="declare-your-edge-or-the-per-ip-limit-becomes-one-shared-limit" aria-hidden="true"></span>
+
+### Preserve client IPs
+
+Ingest applies [per-IP limits](/docs/product/rate-limits/#two-protection-layers) to the immediate peer. A gateway can put every user in one bucket. Set `config.ingestTrustedProxies` only to dedicated proxy ranges. Replace the example CIDR and never trust the whole cluster. Ingest reads `X-Forwarded-For` only from trusted peers.
+
+If a layer 4 load balancer rewrites addresses, set `externalTrafficPolicy: Local` on the controller Service to use only nodes with local Pods, or enable PROXY protocol on both ends. For layer 7, check every hop and its trusted CIDR. See [existing reverse proxies](/docs/self-hosting/reverse-proxy/).
 
 ```yaml title="values.production.yaml"
 config:
-  ingestTrustedProxies: "10.42.0.0/16"
+  ingestTrustedProxies: "192.0.2.0/28"
   # Optional country attribution (both fields are required together):
   # geoCountryHeader: "CF-IPCountry"
-  # geoTrustedProxies: "10.42.0.0/16"
+  # geoTrustedProxies: "192.0.2.0/28"
 
 ingress:
   enabled: true
@@ -168,13 +233,56 @@ ingress:
       secretName: openrum-tls
 ```
 
+### Security defaults
+
+Pods run as non-root users, disable privilege escalation, drop all capabilities and use `RuntimeDefault` seccomp.
+
+| Workload | User | Root filesystem | Writable paths |
+| --- | --- | --- | --- |
+| `api`, `ingest`, `consumer`, `worker`, `web` | `65532`, `fsGroup: 65532` | Read only | A 128 MiB `emptyDir` at `/tmp`, also used by the Console's nginx |
+| Migration Job | `65532` | Read only | None |
+| `helm test` Pod | `65532` | Read only | None |
+| Bundled Redis | `999` (the image's `redis` user), `fsGroup: 999` | Read only | `/data` |
+| Kafka topic-init Job | `1000` (the `apache/kafka` image's `appuser`) | Writable, because the Kafka CLI writes logs under `/opt/kafka` | Image paths |
+
+Custom application images should write only to `/tmp` and include `/bin/sh` for the default `preStop`. Check `kafkaInit.podSecurityContext` when replacing the Kafka image. Review the [threat model](/docs/self-hosting/security/threat-model/) and [privacy](/docs/self-hosting/security/privacy/) before opening public access.
+
 ## High availability, data services, and scaling
 
-For production clusters, switch Redis to an external HA service, match `config.clickhouse.topology` to your ClickHouse deployment (`replicated` for self-managed clusters, `shared` for ClickHouse Cloud), and size replicas, HPA, and PodDisruptionBudgets against [Capacity planning](/docs/self-hosting/capacity/). [High availability](/docs/self-hosting/kubernetes/#high-availability) explains how the chart spreads Pods and how the HPA and disruption budgets work together.
+Plan failover separately for PostgreSQL, Kafka and ClickHouse. Self-managed replicated clusters need Keeper or ZooKeeper and shard and replica macros. Helm installs no coordination service. `config.clickhouse.topology` defaults to `auto` and also accepts `standalone`, `replicated` and `shared`. Match `config.clickhouse.cluster` (default `openrum_cluster`) to your cluster. Both settings reach the application and migration Job. Changing them does not move data.
 
-- The HPAs need [Metrics Server](https://github.com/kubernetes-sigs/metrics-server) (or another `metrics.k8s.io` provider) in the cluster; without it they never scale.
-- For a service listed under `autoscaling.targets`, `services.<name>.replicas` is ignored while `autoscaling.enabled` is `true`; the HPA's `minReplicas` and `maxReplicas` set the range.
-- When `kafkaInit` creates the topics, keep `kafkaInit.retentionMs` equal to `config.kafkaRetentionDuration` (`604800000` ms is `168h`).
+Use `auto` or `shared` for ClickHouse Cloud. If `system.disks` is restricted, set `config.storagePressure.guardEnabled: false` and monitor disk space separately. Match `config.kafkaRetentionDuration` to actual topic retention. The default `168h` matches `604800000` milliseconds in `kafkaInit.retentionMs`. See [dependencies](/docs/self-hosting/dependencies/).
+
+### Redis: bundled or external
+
+| Mode | What the chart does | Use it when |
+| --- | --- | --- |
+| `bundled` (default) | Runs one Redis (`redis:7.2.16-alpine`) as a StatefulSet with a Service named `<release>-openrum-redis`, and points `REDIS_ADDR` at it | Evaluation, small Instances, or a first install |
+| `external` | Creates no Redis and uses `redis.external.address` (`host:port`) | High availability with automatic failover behind a single address |
+
+Redis stores counters and caches. Outages can make API and Ingest unready. External Redis requires a single private endpoint without authentication, TLS, Sentinel or Cluster. The obsolete `config.redisAddress` key fails rendering.
+
+Bundled Redis defaults to a 256 MiB container limit, `maxmemory 192mb`, LRU eviction and empty state after restart. NetworkPolicy restricts access to release Pods when enforced by the network plugin. Override `redis.bundled.image.repository` for a mirror. Set `redis.bundled.persistence.enabled: true` for a PVC and AOF. Plan to recreate the StatefulSet in a maintenance window when changing immutable volume templates.
+
+### Scaling
+
+HPAs require [Metrics Server](https://github.com/kubernetes-sigs/metrics-server) or another `metrics.k8s.io` provider. Check `kubectl top pods -n openrum` if targets are `<unknown>`. Stabilization windows are 30 seconds for scale-up and 300 seconds for scale-down.
+
+| Service | Default replicas | Scaling signal |
+| --- | --- | --- |
+| `api`, `web` | 2–8, 2–6 | HPA at 70% CPU |
+| `ingest` | 3–20 | HPA at 65% CPU |
+| `consumer` | 2 | Manual, based on Kafka lag, partitions and ClickHouse write pressure |
+| `worker` | 1 | Manual, based on background queues. A PostgreSQL lock elects one alert evaluator |
+
+With autoscaling enabled, services in `autoscaling.targets` ignore `services.<name>.replicas`. Helm preserves the live count when available on upgrade. New installs and offline renders omit the field and let the HPA enforce its minimum.
+
+### High availability
+
+A disruption budget requires a replica floor above one, using `minReplicas` for autoscaled services. `pdb.minAvailable` overrides the default `maxUnavailable: 1`. Budgets only constrain voluntary evictions. Default hostname and zone spread uses `maxSkew: 1` and `ScheduleAnyway`, so Pods can still share a node. Verify placement and [capacity](/docs/self-hosting/capacity/).
+
+<details>
+<summary>Replicated cluster, external Redis and scaling example</summary>
 
 ```yaml title="values.production.yaml"
 config:
@@ -228,48 +336,52 @@ topologySpread:
   whenUnsatisfiable: ScheduleAnyway
 ```
 
-## Applying changes, upgrades, and rollback
+</details>
 
-Changing any value under `config` updates the ConfigMap checksum annotation and automatically rolls pods during `helm upgrade`:
+<details>
+<summary>Override scheduling for one service</summary>
 
-```sh
-helm upgrade --install openrum oci://ghcr.io/open-rum/charts/openrum \
-  --version {versions.openrum} --namespace openrum \
-  --values values.production.yaml \
-  --wait --timeout 15m
+```yaml title="values.production.yaml"
+services:
+  ingest:
+    # Replaces the default spread for ingest only.
+    topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: topology.kubernetes.io/zone
+        whenUnsatisfiable: DoNotSchedule
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/instance: openrum
+            app.kubernetes.io/component: ingest
+    # Replaces the global affinity for ingest only; {} drops it.
+    affinity: {}
 ```
 
-Changing keys inside `openrum-runtime` does **not** automatically restart pods. After rotating or adding Secret keys, restart the Deployments explicitly:
+</details>
+
+<span id="upgrades-and-rollback" aria-hidden="true"></span>
+
+## Applying changes, upgrades, and rollback
+
+Use the [upgrade guide](/docs/self-hosting/upgrades/#distributed-deployment-kubernetes--helm) for version checks, backups, rendering and acceptance commands. ConfigMap changes during `helm upgrade` update the Pod template checksum and trigger a rollout. Rotating values inside the external Secret alone requires an explicit restart.
 
 ```sh
 kubectl -n openrum rollout restart deployment -l app.kubernetes.io/instance=openrum
 ```
 
-To revert workloads and configuration to the previous Helm revision:
+### Install and migrations
+
+The default `pre-install,pre-upgrade` hook (weight `-5`) runs `/app/migrate up all` before application rollout. A PostgreSQL advisory lock serializes PostgreSQL and then ClickHouse migrations. The optional Kafka initializer runs first at install time only (weight `-10`).
+
+`migration.backoffLimit` defaults to 2. The Job deadline is 600 seconds, but each migration process has a two-minute timeout. Set `migration.resources` as needed. Migration and test Pods inherit global `nodeSelector`, `tolerations` and `affinity`. Helm deletes successful Jobs. Save failure logs before retrying.
 
 ```sh
-helm history openrum --namespace openrum
-helm rollback openrum <REVISION> --namespace openrum --wait
+kubectl -n openrum get jobs -l app.kubernetes.io/component=migration
+kubectl -n openrum logs -l app.kubernetes.io/component=migration --tail=-1
 ```
 
-<Aside type="caution" title="Schema migrations are forward-only">
-  `helm rollback` reverts Deployments and ConfigMaps, but does **not** roll back PostgreSQL or ClickHouse schema migrations applied by the `pre-upgrade` hook. Review [Upgrades](/docs/self-hosting/upgrades/) and verify [Backup and restore](/docs/self-hosting/backup-restore/) before upgrading production.
-</Aside>
+### Verify the rollout
 
-<CardGrid>
-  <LinkCard
-    title="Install services"
-    href="/docs/getting-started/production-deployment/install/"
-    description="Return to the distributed deployment guide."
-  />
-  <LinkCard
-    title="Kubernetes and Helm reference"
-    href="/docs/self-hosting/kubernetes/"
-    description="Review chart resources, health probes, security defaults, scaling behavior, and limits."
-  />
-  <LinkCard
-    title="Helm values reference"
-    href="/docs/reference/helm-values/"
-    description="Inspect the complete auto-generated values.yaml from the chart."
-  />
-</CardGrid>
+`helm test` probes `api`, `ingest` and `web` through their Services. Check external TLS and data ingestion separately. The four Go services expose `/health/ready`, `/health/live` and `/metrics`. Web probes default to `/`. Readiness runs every 2 seconds and liveness every 20. Startup permits 30 failures at 2-second intervals.
+
+**Rollback limits.** `helm rollback` cannot reverse schema changes or restore external Secrets. Verify compatibility with the old application and follow [failure recovery](/docs/self-hosting/upgrades/#when-an-upgrade-fails).

@@ -38,7 +38,7 @@ kubectl -n openrum describe pod <pod-name>
 The migration Job runs as a Helm pre-install and pre-upgrade hook, before the Deployments roll out. When it fails, fix the cause it logs and run
 the `helm upgrade` again. Pods that start but never become ready fail their `/health/ready` probe,
 which checks the databases the service needs; `describe pod` shows the probe failures. See
-[Kubernetes](/docs/self-hosting/kubernetes/).
+[migration diagnostics](/docs/self-hosting/helm-configuration/#install-and-migrations).
 
 In both cases, `/health/ready` returns `200` only when the service can reach its dependencies.
 Check credentials and network access to the managed services before restarting anything.
@@ -63,8 +63,7 @@ Check credentials and network access to the managed services before restarting a
 
 Follow the Event's path from the browser to ClickHouse and stop at the first broken step:
 
-1. **SDK:** the `dsn` in `init()` belongs to the Project, and the browser's network panel shows
-   `POST /ingest/v1/envelope` succeeding.
+1. **SDK**. Confirm the `dsn` belongs to this Project. Inspect [`accepted`, `rejected` and the storage pressure header](/docs/reference/ingest-responses/) on `POST /ingest/v1/envelope`. Hard stops and all-invalid batches can return 2xx.
 2. **Origin:** the page's origin is in the Project's allowed origins. A `401` or `403` from Ingest
    stops the SDK for the rest of the page without logging; see
    [A rejected DSN disables the page](/docs/sdk/browser/#a-rejected-dsn-disables-the-page).

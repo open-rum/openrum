@@ -84,7 +84,7 @@ func TestEnsureConsoleProjectWithoutBootstrapAudit(t *testing.T) {
 		t.Fatal(err)
 	}
 	provisioned, err := console.ForUser(ctx, instanceOwnerID)
-	if err != nil || !provisioned.CanView || provisioned.PublicKey == "" ||
+	if err != nil || !provisioned.CanView || provisioned.PublicKey == "" || provisioned.APISampleRate != 1 ||
 		provisioned.OrganizationID == business.Organization.ID || provisioned.ProjectID == legacy.ID {
 		t.Fatalf("Console provisioning = %+v, %v", provisioned, err)
 	}
@@ -120,6 +120,18 @@ func TestEnsureConsoleProjectWithoutBootstrapAudit(t *testing.T) {
 	}
 	if _, err := NewInstanceMemberRepository(database).RoleForUser(ctx, businessOwnerID); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("business Owner received an Instance role: %v", err)
+	}
+
+	// A stored zero (including pre-upgrade defaults) must survive provisioning.
+	zero := 0.0
+	if _, err := projects.Update(ctx, instanceOwnerID, provisioned.ProjectID, UpdateProjectInput{APISampleRate: &zero}); err != nil {
+		t.Fatal(err)
+	}
+	if err := console.EnsureProject(ctx, origin); err != nil {
+		t.Fatal(err)
+	}
+	if result, err := console.ForUser(ctx, instanceOwnerID); err != nil || result.APISampleRate != 0 {
+		t.Fatalf("existing Console API sampling rate = %v, %v", result.APISampleRate, err)
 	}
 
 	const manual = "https://internal.example"

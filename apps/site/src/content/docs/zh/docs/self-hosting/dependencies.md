@@ -10,10 +10,10 @@ OpenRUM 将控制面状态与高吞吐遥测数据分开存储。生产部署应
 | 依赖 | 支持版本 | 存放内容 | 必需 | 不可用时 |
 | --- | --- | --- | --- | --- |
 | **PostgreSQL** | `16` | 用户、组织、项目、密钥、Release、Issue 工作流与审计状态 | 是 | 控制面中断：登录、配置和写入失败；SDK 流量可借助缓存的项目密钥授权短暂继续 |
-| **ClickHouse** | `25.8` | 不可变事件与查询聚合；开启存储压力保护时 Ingest 也会探测 `system.disks` | 是 | 大盘数据变旧；Consumer 重试，事件缓冲在 Kafka |
-| **Kafka** | `4.x`（KRaft） | 接收与入库之间的耐久缓冲 | 是 | Ingest 返回非成功响应，SDK 会重试 |
+| **ClickHouse** | `25.8` | 原始事件、聚合和磁盘保护探测 | 是 | API、Consumer、Worker 未就绪，积压受 Kafka 保留期限制 |
+| **Kafka** | `4.x`（KRaft） | 接收到入库之间的缓冲 | 是 | Ingest 和 Consumer 未就绪，等待确认失败返回 `503` |
 | **Redis** | `7.2` | 限流计数、查询缓存、登录节流、接入状态与可选的 Worker 心跳 | 是 | API 和 Ingest 报告未就绪；限流降级为保守的本地兜底 |
-| **对象存储** | 阿里云 OSS 或任意 S3 兼容服务 | Source Map Artifact 与用户上传的头像 | 否 | 新 Release 无法还原堆栈，其他功能不受影响 |
+| **对象存储** | OSS 或兼容 S3 的服务 | Source Map 和头像 | 可选 | 文件受影响，配置端点后 Worker 就绪检查也可能失败 |
 
 分布式部署需要 Kubernetes `>= 1.28`。升级依赖本身时，请与 OpenRUM 升级分开在不同的维护窗口进行，见[升级](/zh/docs/self-hosting/upgrades/)。PostgreSQL、ClickHouse 和对象存储应作为同一恢复集备份，见[备份与恢复](/zh/docs/self-hosting/backup-restore/)。各存储的容量请按[容量规划](/zh/docs/self-hosting/capacity/)估算。
 
@@ -42,7 +42,7 @@ OpenRUM 通过 `CLICKHOUSE_TOPOLOGY`（默认 `auto`）和 `CLICKHOUSE_CLUSTER`�
 `auto` 的判断顺序：已有 `rum_events_local` 时保持 `replicated`；`rum_events` 已存在且不是 `Distributed` 表时保持 `shared` 或 `standalone`；空库时若 `system.clusters` 中存在 `CLICKHOUSE_CLUSTER` 则选 `replicated`，支持 `SharedMergeTree` 则选 `shared`，否则选 `standalone`。
 
 - **ClickHouse Cloud：** 保留 `auto` 或设为 `shared`，使用原生 TLS 连接串（`clickhouse://user:password@host:9440/openrum?secure=true`）；如果套餐限制访问 `system.disks`，设置 `OPENRUM_STORAGE_PRESSURE_GUARD_ENABLED=false`（Helm 中为 `config.storagePressure.guardEnabled: false`）。
-- **已有集群：** 设置 `CLICKHOUSE_CLUSTER=<集群名>`（仅限字母、数字和下划线）。
+- **分布式自建集群**：使用支持副本的 ClickHouse，核对 `CLICKHOUSE_CLUSTER`、分片与副本宏、Keeper 或 ZooKeeper。单机的内嵌 Keeper 只有一个副本，Helm 不创建这些服务。
 - **不要原地切换拓扑。** 把存量 `replicated` 库迁到 `standalone` 或 `shared`，需要新建数据库或通过备份恢复迁移。
 
 ### 事故处置
@@ -121,7 +121,7 @@ SELECT application_name, state, sync_state, write_lag, flush_lag, replay_lag FRO
 
 ## Kafka
 
-只有 Kafka 以 `acks=all` 确认后，Ingest 才会返回 `202`；Kafka 写入失败时返回非成功响应，绝不伪造成功。Consumer 故障只会延迟查询可见性，不会删除已提交的数据。保留期应覆盖你预期最长的 ClickHouse 故障时间，并通过 `config.kafkaRetentionDuration` 把真实值告诉 OpenRUM，让剩余缓冲告警准确。
+`accepted` 大于零才说明 Kafka 已按 `acks=all` 确认。未获确认返回 `503`，硬停止和全无效批次见[上报响应](/zh/docs/reference/ingest-responses/)。保留期要覆盖故障与追赶时间，`config.kafkaRetentionDuration` 用于估算剩余时间，需与 broker 实际配置一致。
 
 `OpenRUMIngestUnavailable` 或 `OpenRUMKafkaLagHigh` 时告警。
 
@@ -129,7 +129,7 @@ SELECT application_name, state, sync_state, write_lag, flush_lag, replay_lag FRO
 2. 只有 Consumer 不健康且保留余量充足时，保持 Ingest 开放，并在验证过的范围内扩容 Consumer。Consumer 吞吐受分区数和 ClickHouse 写入压力限制，请按实测积压扩容，而不是按 CPU。
 3. Producer 无法获得耐久确认时，通过 SDK 远程配置降低采样，必要时才暂停 Ingest。
 4. 绝不删除或重建 Topic、重置 Offset，或为消除告警降低副本数或 min-ISR。重置 Offset 需要评审过的回放窗口、当前 Offset 的备份和事故负责人批准。
-5. 确认每个分区都有 Leader 且 ISR 已收敛，生产并消费一个 Canary 信封，然后对比事故窗口内的已接收、已写入和死信计数（`已接收 = 已写入 + 死信 + 强制丢弃`）。
+5. 确认各分区 leader 和 ISR 恢复，发送并消费探测事件。按相同项目、时间窗和事件标识核对接收、存储、积压、过滤、停用丢弃、重试和死信。死信条数不一定等于事件数。
 
 ```sh title="只读证据"
 kafka-consumer-groups.sh --bootstrap-server <broker> --group <consumer-group> --describe
@@ -138,9 +138,9 @@ kafka-topics.sh --bootstrap-server <broker> --topic rum-events-v1 --describe
 
 ## Redis
 
-Redis 从来不是事实来源。丢失它只会丢掉计数和缓存，因此不需要备份，也不需要回放。Helm Chart 可以替你运行一个单实例 Redis，也可以使用你自己的，见 [Redis：自带或外部](/zh/docs/self-hosting/kubernetes/#redis自带或外部)。
+Redis 从来不是事实来源。丢失它只会丢掉计数和缓存，因此不需要备份，也不需要回放。Helm Chart 可以替你运行一个单实例 Redis，也可以使用你自己的，见 [Redis：自带或外部](/zh/docs/self-hosting/helm-configuration/#redis自带或外部)。
 
-- Redis 不可用期间，API 和 Ingest 报告未就绪，每个 Ingest 进程在本地按配置值的一半执行[限流](/zh/docs/product/rate-limits/)，登录节流使用保守的兜底策略。
+- Redis 故障时 API、Ingest 未就绪，Pod 可能摘流。仍到达 Ingest 的请求按进程执行一半额度的[本地限流](/zh/docs/product/rate-limits/)。
 - 缓存未命中会提高 ClickHouse 负载；如果成为瓶颈，降低查询并发。
 - 通过云服务商故障切换，先滚动一个 API 和 Ingest 副本验证，再滚动其余副本。事故期间不要 Flush 数据库、关闭认证或 TLS，或修改驱逐策略。
 - 用带 TTL 的一次性 Key 验证读写，再检查登录节流、项目与 IP 限流和缓存填充。安全兜底失效放行时立即升级处理。

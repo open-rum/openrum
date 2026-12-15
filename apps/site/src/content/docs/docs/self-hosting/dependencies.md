@@ -10,10 +10,10 @@ OpenRUM separates control-plane state from high-volume telemetry. Production dep
 | Dependency | Supported version | Holds | Required | When it is unavailable |
 | --- | --- | --- | --- | --- |
 | **PostgreSQL** | `16` | Users, Organizations, Projects, keys, Releases, Issue workflow and audit state | Yes | Control-plane outage: sign-in, configuration and writes fail; SDK traffic may continue briefly through cached Project-key authorization |
-| **ClickHouse** | `25.8` | Immutable Events and query aggregates; Ingest also probes `system.disks` when the storage-pressure guard is enabled | Yes | Dashboards go stale; Consumers retry and Kafka buffers Events |
-| **Kafka** | `4.x` (KRaft) | Durable ingestion buffer between accept and store | Yes | Ingest returns a non-success response; the SDK retries |
+| **ClickHouse** | `25.8` | Raw Events, rollups and disk pressure probes | Yes | API, Consumer and Worker unready. Kafka retention limits buffering |
+| **Kafka** | `4.x` (KRaft) | Buffer before storage | Yes | Ingest and Consumer unready. Failed acknowledgements return `503` |
 | **Redis** | `7.2` | Rate-limit counters, query caches, sign-in throttling, onboarding state and the optional Worker heartbeat | Yes | API and Ingest report not ready; rate limiting degrades to a conservative local fallback |
-| **Object storage** | Alibaba Cloud OSS or any S3-compatible service | Source Map Artifacts and uploaded profile pictures | Optional | New Releases cannot be symbolicated; everything else works |
+| **Object storage** | OSS or S3-compatible | Source Maps and avatars | Optional | Files affected. A configured endpoint can affect Worker readiness |
 
 Kubernetes deployments need Kubernetes `>= 1.28`. Upgrade a dependency in a separate maintenance window from OpenRUM itself; see [Upgrades](/docs/self-hosting/upgrades/). Back up PostgreSQL, ClickHouse and object storage as one recovery set; see [Backup and restore](/docs/self-hosting/backup-restore/). Size each store with [Capacity planning](/docs/self-hosting/capacity/).
 
@@ -42,7 +42,7 @@ OpenRUM selects its table layout with `CLICKHOUSE_TOPOLOGY` (default `auto`) and
 `auto` keeps `replicated` when `rum_events_local` exists, keeps `shared` or `standalone` when `rum_events` already exists as a non-`Distributed` table, and on an empty database picks `replicated` if `system.clusters` lists `CLICKHOUSE_CLUSTER`, `shared` if `SharedMergeTree` is available, and `standalone` otherwise.
 
 - **ClickHouse Cloud:** keep `auto` or set `shared`, use the native TLS DSN (`clickhouse://user:password@host:9440/openrum?secure=true`), and set `OPENRUM_STORAGE_PRESSURE_GUARD_ENABLED=false` (`config.storagePressure.guardEnabled: false`) if your plan restricts `system.disks`.
-- **Existing cluster:** set `CLICKHOUSE_CLUSTER=<your_cluster_name>` (letters, digits and underscores).
+- **Self-managed distributed installations** need a replica-capable ClickHouse cluster. Verify `CLICKHOUSE_CLUSTER`, shard and replica macros, and Keeper or ZooKeeper. Embedded Keeper on one host serves just one replica. Helm provisions none of these services.
 - **Never switch topology in place.** Moving an existing `replicated` database to `standalone` or `shared` needs a fresh database or a backup/restore migration.
 
 ### Incident response
@@ -121,7 +121,7 @@ SELECT application_name, state, sync_state, write_lag, flush_lag, replay_lag FRO
 
 ## Kafka
 
-Ingest answers `202` only after Kafka acknowledges with `acks=all`, so a Kafka write failure returns a non-success response and never a synthetic success. Consumer failure delays query visibility but does not remove committed data. Set retention to outlast your longest expected ClickHouse outage, and tell OpenRUM the real value through `config.kafkaRetentionDuration` so the retention-headroom alert is accurate.
+A positive `accepted` count confirms `acks=all`. Failed acknowledgements return `503`. See [Ingest responses](/docs/reference/ingest-responses/) for hard stops and invalid batches. Allow retention for outage and recovery. Match `config.kafkaRetentionDuration` to the broker for headroom estimates.
 
 Page on `OpenRUMIngestUnavailable` or `OpenRUMKafkaLagHigh`.
 
@@ -129,7 +129,7 @@ Page on `OpenRUMIngestUnavailable` or `OpenRUMKafkaLagHigh`.
 2. If only Consumers are unhealthy and retention headroom is sufficient, keep Ingest open and scale Consumers within the tested limit. Consumer throughput is bounded by partitions and ClickHouse insert pressure, so scale against measured lag, not CPU.
 3. If producers cannot get durable acknowledgement, lower sampling through SDK remote configuration and pause Ingest only if required.
 4. Never delete or recreate the topic, reset offsets, or lower replication or min-ISR to silence an alert. An offset reset needs a reviewed replay window, a backup of current offsets and incident-commander approval.
-5. Confirm every partition has a leader and ISR has converged, produce and consume a canary envelope, then compare accepted, written and dead-lettered counts over the incident window (`accepted = written + dead-lettered + enforced drops`).
+5. Check partition leaders and ISR, then produce and consume a canary. Reconcile by Project, time and Event ID across acceptance, storage, backlog, filters, inactive Projects, retries and dead letters. A dead letter can cover multiple Events.
 
 ```sh title="Read-only evidence"
 kafka-consumer-groups.sh --bootstrap-server <broker> --group <consumer-group> --describe
@@ -138,9 +138,9 @@ kafka-topics.sh --bootstrap-server <broker> --topic rum-events-v1 --describe
 
 ## Redis
 
-Redis is never the source of truth. Losing it loses only counters and caches, so it needs no backup and no replay. The Helm Chart can run a single Redis for you or use your own; see [Redis: bundled or external](/docs/self-hosting/kubernetes/#redis-bundled-or-external).
+Redis is never the source of truth. Losing it loses only counters and caches, so it needs no backup and no replay. The Helm Chart can run a single Redis for you or use your own; see [Redis: bundled or external](/docs/self-hosting/helm-configuration/#redis-bundled-or-external).
 
-- While Redis is down, API and Ingest report not ready, each Ingest process enforces half the configured [rate limit](/docs/product/rate-limits/) locally, and sign-in throttling uses a conservative fallback.
+- Redis failure makes API and Ingest unready. Pods can lose traffic. Requests still reaching Ingest use half the configured [rate limit](/docs/product/rate-limits/) per process.
 - Cache misses raise ClickHouse load; reduce query concurrency if that becomes the bottleneck.
 - Fail over through your provider, roll one API and Ingest replica first, then the rest. Do not flush databases, disable authentication or TLS, or change the eviction policy during an incident.
 - Verify with a disposable key that has a TTL, then check sign-in throttling, Project and IP rate limiting and cache fills. Escalate if a security fallback fails open.

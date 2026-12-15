@@ -29,7 +29,7 @@ OpenRUM 在 Ingest 入口实施速率限制，防止单个项目的突发流量�
 项目覆盖值允许范围为 `1` 到 `1,000,000` 次请求/秒；清空覆盖值即可恢复继承控制台显示的实例默认值。
 
 <Aside type="caution" title="部署在 Ingress 或反向代理后务必配置受信任代理 CIDR">
-  入口 IP 限流在请求关联到具体项目之前就会执行。如果部署在 Kubernetes Ingress 或反向代理之后却未声明受信任代理 CIDR，所有浏览器流量都会被算作网关的单个 IP。详见 [Kubernetes 与 Helm](/zh/docs/self-hosting/kubernetes/#声明你的边缘否则单-ip-限流会退化成一个总闸)。
+  入口 IP 限流在请求关联到具体项目之前就会执行。如果部署在 Kubernetes Ingress 或反向代理之后却未声明受信任代理 CIDR，所有浏览器流量都会被算作网关的单个 IP。详见 [保留客户端 IP](/zh/docs/self-hosting/helm-configuration/#保留客户端-ip)。
 </Aside>
 
 ## 选择超限策略
