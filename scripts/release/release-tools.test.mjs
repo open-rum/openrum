@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -252,9 +261,55 @@ test("deploy/compose/init.sh validates POSIX syntax and generates chmod 600 prod
   const workDir = mkdtempSync(join(tmpdir(), "openrum-init-test-"));
   try {
     const outFile = join(workDir, ".env.production");
-    const first = spawnSync(initScript, ["--domain", "rum.example.com", "--output", outFile], {
-      encoding: "utf8",
-    });
+    const localInit = join(workDir, "init.sh");
+    copyFileSync(initScript, localInit);
+    copyFileSync(
+      join(dirname(initScript), ".env.production.example"),
+      join(workDir, ".env.production.example"),
+    );
+    for (const xml of ["openrum-cluster.xml", "openrum-standalone.xml"]) {
+      writeFixtureFile(workDir, "clickhouse/config.d/" + xml, "");
+    }
+    writeFileSync(
+      join(workDir, "docker"),
+      `#!/bin/sh
+set -eu
+project=\${COMPOSE_PROJECT_NAME:-openrum-production}
+case "$1" in
+  compose)
+    [ "$FAIL" != config ] || exit 1
+    echo "name: $project"
+    echo volumes:
+    [ "$FAIL" != incomplete ] || exit 0
+    for key in postgres-data clickhouse-data clickhouse-logs redis-data kafka-data caddy-data caddy-config; do
+      echo "  $key:"
+      echo "    name: \${project}_$key"
+    done ;;
+  ps)
+    [ "$*" = "ps -aq --filter label=com.docker.compose.project=$project" ] || exit 2
+    [ "$FAIL" != ps ] || exit 1
+    [ "$FAIL" != stopped ] || echo container ;;
+  volume)
+    [ "$FAIL" != volumes ] || exit 1
+    if [ "$*" = "volume ls -q --filter label=com.docker.compose.project=$project" ]; then
+      [ "$FAIL" != labelled ] || echo other-name
+    elif [ "$*" = "volume ls -q" ]; then
+      [ "$FAIL" != list ] || exit 1
+      echo unrelated_clickhouse-data
+      echo "$VOLUME"
+    else exit 2
+    fi ;;
+  *) exit 2 ;;
+esac
+`,
+      { mode: 0o755 },
+    );
+    const run = (args = [], overrides = {}) =>
+      spawnSync(localInit, ["--domain", "rum.example.com", ...args], {
+        encoding: "utf8",
+        env: { PATH: workDir + ":" + process.env.PATH, FAIL: "", VOLUME: "", ...overrides },
+      });
+    const first = run();
     assert.equal(first.status, 0, first.stderr);
     assert.equal(statSync(outFile).mode & 0o777, 0o600);
 
@@ -276,45 +331,87 @@ test("deploy/compose/init.sh validates POSIX syntax and generates chmod 600 prod
     assert.equal(Buffer.from(entries.OPENRUM_MASTER_KEY, "base64").length, 32);
     assert.equal("BOOTSTRAP_TOKEN" in entries, false);
 
-    // Refuses to overwrite existing file without --force.
-    const refused = spawnSync(initScript, ["--domain", "rum.example.com", "--output", outFile], {
-      encoding: "utf8",
+    assert.equal(entries.OPENRUM_CLICKHOUSE_CONFIG, "openrum-standalone.xml");
+    assert.equal(entries.CLICKHOUSE_TOPOLOGY, "auto");
+    assert.match(entries.OPENRUM_INSTALL_ID, /^[0-9a-f]{48}$/);
+    assert(!first.stdout.includes(entries.OPENRUM_MASTER_KEY));
+    const other = join(workDir, "alternate.env");
+    for (const args of [[], ["--force"], ["--output", other]]) {
+      assert.notEqual(run(args).status, 0);
+      assert.equal(readFileSync(outFile, "utf8"), content);
+      assert(!existsSync(other));
+    }
+    rmSync(outFile);
+    for (const FAIL of ["config", "incomplete", "ps", "stopped", "volumes", "labelled", "list"]) {
+      assert.notEqual(run([], { FAIL }).status, 0, FAIL);
+      assert(!existsSync(outFile));
+    }
+    for (const overrides of [
+      { VOLUME: "openrum-production_clickhouse-data" },
+      { COMPOSE_PROJECT_NAME: "custom", VOLUME: "custom_postgres-data" },
+      { OPENRUM_MASTER_KEY: "original" },
+      { OPENRUM_CLICKHOUSE_CONFIG: "invalid" },
+      { OPENRUM_CLICKHOUSE_CONFIG: "openrum-cluster.xml", CLICKHOUSE_TOPOLOGY: "standalone" },
+    ]) {
+      assert.notEqual(run([], overrides).status, 0);
+      assert(!existsSync(outFile));
+    }
+    assert.notEqual(run(["--force"]).status, 0);
+    assert(!existsSync(outFile));
+    const legacy =
+      "OPENRUM_MASTER_KEY=old-master\nPOSTGRES_PASSWORD=old\nCLICKHOUSE_PASSWORD=old\n";
+    writeFileSync(outFile, legacy);
+    for (const args of [[], ["--force"], ["--output", other, "--force"]]) {
+      assert.notEqual(run(args).status, 0);
+      assert.equal(readFileSync(outFile, "utf8"), legacy);
+      assert(!existsSync(other));
+    }
+    rmSync(outFile);
+    for (const [topology, xml] of [
+      ["standalone", "openrum-standalone.xml"],
+      ["replicated", "openrum-cluster.xml"],
+    ]) {
+      const custom = run([], { CLICKHOUSE_TOPOLOGY: topology });
+      assert.equal(custom.status, 0, custom.stderr);
+      const saved = readFileSync(outFile, "utf8");
+      assert(saved.includes(`CLICKHOUSE_TOPOLOGY=${topology}\n`));
+      assert(saved.includes(`OPENRUM_CLICKHOUSE_CONFIG=${xml}\n`));
+      rmSync(outFile);
+    }
+    const explicit = run(["--output", other], {
+      OPENRUM_CLICKHOUSE_CONFIG: "openrum-cluster.xml",
+      COMPOSE_PROJECT_NAME: "custom",
     });
-    assert.notEqual(refused.status, 0);
-    assert.match(refused.stderr, /already exists/);
-
-    // External proxy mode with --force overwrites and records optional proxy settings.
-    const external = spawnSync(
-      initScript,
-      [
-        "--domain",
-        "rum.example.com",
-        "--proxy",
-        "external",
-        "--http-port",
-        "8090",
-        "--trusted-proxies",
-        "127.0.0.1,10.0.0.0/8",
-        "--output",
-        outFile,
-        "--force",
-      ],
-      { encoding: "utf8" },
-    );
+    assert.equal(explicit.status, 0, explicit.stderr);
+    assert.match(readFileSync(other, "utf8"), /^OPENRUM_CLICKHOUSE_CONFIG=openrum-cluster\.xml$/m);
+    assert.match(readFileSync(other, "utf8"), /^COMPOSE_PROJECT_NAME=custom$/m);
+    assert.notEqual(run(["--output", other, "--force"]).status, 0);
+    assert.match(readFileSync(other, "utf8"), /^COMPOSE_PROJECT_NAME=custom$/m);
+    const external = run([
+      "--proxy",
+      "external",
+      "--http-port",
+      "8090",
+      "--trusted-proxies",
+      "127.0.0.1,10.0.0.0/8",
+    ]);
     assert.equal(external.status, 0, external.stderr);
     assert.match(external.stdout, /production\.external-proxy\.yml/);
     const updated = readFileSync(outFile, "utf8");
+    assert.match(updated, /^OPENRUM_CLICKHOUSE_CONFIG=openrum-standalone\.xml$/m);
     assert.match(updated, /^OPENRUM_PROXY=external$/m);
     assert.match(updated, /^OPENRUM_HTTP_PORT=8090$/m);
     assert.match(updated, /^INGEST_TRUSTED_PROXIES=127\.0\.0\.1,10\.0\.0\.0\/8$/m);
 
     // Rejects invalid domains containing scheme or path.
-    const badDomain = spawnSync(
-      initScript,
-      ["--domain", "https://rum.example.com", "--output", join(workDir, ".env.bad")],
-      { encoding: "utf8" },
-    );
+    const badDomain = run([
+      "--domain",
+      "https://rum.example.com",
+      "--output",
+      join(workDir, ".env.bad"),
+    ]);
     assert.notEqual(badDomain.status, 0);
+    assert.match(badDomain.stderr, /invalid domain/);
   } finally {
     rmSync(workDir, { recursive: true, force: true });
   }

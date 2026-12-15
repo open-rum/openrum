@@ -9,6 +9,7 @@
 #
 # An installed copy only downloads and verifies the target bundle, then hands
 # over to the target release's own upgrade.sh, which owns every check and step.
+set +x # Never trace environment values, including under bash -x.
 set -euo pipefail
 
 self_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -52,10 +53,10 @@ Usage:
   ./upgrade.sh --rollback                      Restore the files from before the last upgrade
 
 Options:
-  --check                 Run every pre-flight check, then stop without changes
+  --check                 Preflight only (writes .upgrade/, no image pull or restart)
   --yes                   Do not ask for confirmation
-  --backup-mode MODE      control-plane (default): online pg_dump of PostgreSQL, no downtime
-                          full: stop the stack and archive every data volume
+  --backup-mode MODE      control-plane (default): online pg_dump of PostgreSQL only
+                          full: stop the stack and archive the designated Compose volumes
   --backup-dir DIR        Absolute path for the pre-upgrade backup (must not exist)
   --wait-timeout SECONDS  Time allowed for containers to become healthy (default 900)
   --max-kafka-lag N       Consumer lag that needs a confirmation (default 100000)
@@ -323,6 +324,14 @@ prepare_install_dir() {
   env_file="$install_dir/.env.production"
   [[ -f $env_file && -r $env_file ]] ||
     die "No readable .env.production in $install_dir. Run upgrade.sh from the deployment directory or pass --install-dir."
+  # Shell exports override --env-file, even on a legacy installation where an
+  # absent XML setting must keep the bundled cluster configuration.
+  local key
+  for key in OPENRUM_CLICKHOUSE_CONFIG CLICKHOUSE_TOPOLOGY OPENRUM_INSTALL_ID OPENRUM_MASTER_KEY POSTGRES_PASSWORD CLICKHOUSE_PASSWORD; do
+    if [[ -n ${!key+x} && "$(grep "^$key=" "$env_file" || true)" != "$key=${!key}" ]]; then
+      die "Conflicting $key in the shell. Unset it and use the original .env.production."
+    fi
+  done
   upgrade_root="$install_dir/.upgrade"
   if [[ ${2:-} == existing ]]; then
     [[ -d $upgrade_root ]] || die "No upgrade to roll back in $install_dir."
@@ -447,8 +456,10 @@ compose_project() {
 }
 
 openrum_container() {
-  docker ps --filter "label=com.docker.compose.project=$1" \
-    --filter label=com.docker.compose.service=openrum --format '{{.ID}}' | head -n 1
+  local name=$1
+  shift
+  docker ps "$@" --filter "label=com.docker.compose.project=$name" \
+    --filter label=com.docker.compose.service=openrum --format '{{.ID}}'
 }
 
 running_version() {
@@ -658,8 +669,9 @@ run_rollback() {
   cat >&2 <<EOF
 This restores the deployment files and .env.production of OpenRUM $from_version
 from $workdir/prev.
-Database migrations only move forward: the data must also be restored from the
-pre-upgrade $mode backup $backup.
+This cannot undo database migrations. Pause writes, preserve current data and
+check which migrations ran before choosing a recovery plan.
+Pre-upgrade $mode backup: $backup.
 EOF
   if [[ $check_only == true ]]; then
     echo "Check only: no files were changed. After the rollback, these commands restore the backup:" >&2
@@ -781,24 +793,28 @@ print_restore_commands() {
   if [[ $mode == control-plane ]]; then
     if grep -Fxq edge <<<"$("${stack[@]}" config --services 2>/dev/null || true)"; then app+=(edge); fi
     cat <<EOF
-To finish the rollback, run these commands yourself. The second one DELETES the
-current PostgreSQL database, so first check the archive with
+This backup restores PostgreSQL only. It does not roll back ClickHouse, Kafka
+or Redis. Verify that OpenRUM $from_version and the restored PostgreSQL data are
+compatible with their current state. If uncertain, do not run these commands.
+Fix forward or restore a consistent pre-upgrade backup on a separate host.
+
+The second command DELETES the current PostgreSQL database. All PostgreSQL
+changes since the dump will be lost. First verify the archive with
 (cd $(printf '%q' "$backup") && sha256sum -c SHA256SUMS):
 
   $(shell_quote "${stack[@]}") stop ${app[*]}
   $(shell_quote "${stack[@]}") exec -T postgres sh -c 'dropdb -U "\$POSTGRES_USER" --force "\$POSTGRES_DB" && createdb -U "\$POSTGRES_USER" "\$POSTGRES_DB"'
   $(shell_quote "${stack[@]}") exec -T postgres sh -c 'pg_restore -U "\$POSTGRES_USER" -d "\$POSTGRES_DB" --exit-on-error' < $(printf '%q' "$backup/postgres.dump")
   $(shell_quote "${stack[@]}") up -d --wait
-
-ClickHouse keeps the schema of the newer release, which OpenRUM $from_version can still
-read. Events received after the upgrade stay in ClickHouse; PostgreSQL changes made
-after the upgrade are lost.
 EOF
   else
     cat <<EOF
-To finish the rollback, run these commands yourself. The first one DELETES ALL
-volumes of the Compose project $project, so check that the backup is complete
-before running it:
+Prefer restoring on a separate, empty host. Before any in-place restore, verify
+the backup, preserve all current data and make sure the restore helper is available:
+  docker image inspect alpine:3.24 >/dev/null || docker pull alpine:3.24
+
+STOP if any check fails. The next command DELETES ALL volumes of project $project.
+Only continue if you accept losing all changes since the backup:
 
   $(shell_quote "${stack[@]}") down -v
   $(shell_quote "${restore[@]}")
@@ -828,7 +844,7 @@ on_exit() {
       backup)
         echo "The backup failed, so the upgrade stopped before changing any file." >&2
         if [[ $backup_mode == full ]]; then
-          echo "The backup script starts the stack again; check it with: $(shell_quote "${compose[@]}") ps" >&2
+          echo "Check that the stack is running: $(shell_quote "${compose[@]}") ps" >&2
         else
           if [[ ${created_backup:-false} == true ]]; then rm -rf -- "$backup_dir"; fi
           echo "OpenRUM $from kept running; no partial backup was kept." >&2
@@ -851,9 +867,9 @@ database migrations may already have run.
   Logs:     $(shell_quote "${compose[@]}") logs --tail=200 openrum
   Status:   $(shell_quote "${compose[@]}") ps -a
   Resume:   after fixing the cause, run the same upgrade command again.
-  Rollback: $(shell_quote bash "$install_dir/upgrade.sh") --rollback
-            (restores the files, then prints the commands that restore the backup
-            $backup_dir)
+  Rollback: $(shell_quote bash "$install_dir/upgrade.sh") --rollback --check
+            (preview only; verify migration compatibility and recovery from
+            $backup_dir before restoring anything)
 EOF
         ;;
     esac
@@ -1021,8 +1037,36 @@ required_settings() {
   done | sed 's/^\${//; s/:?$//' | sort -u
 }
 
+# Docker emits the original environment as one JSON line. Compare it with the
+# rendered service (including overrides), never putting secrets in argv or logs.
+check_master_key() {
+  command -v python3 >/dev/null || die "Install Python 3 to verify OPENRUM_MASTER_KEY before upgrading."
+  {
+    docker inspect --format '{{json .Config.Env}}' "$openrum_id" 2>/dev/null &&
+      "${compose_new[@]}" config --format json openrum 2>/dev/null
+  } | python3 -I -c '
+import json, sys
+name = "OPENRUM_MASTER_KEY"
+env = json.loads(sys.stdin.readline())
+target = json.load(sys.stdin)["services"]["openrum"]["environment"]
+if not isinstance(env, list) or not isinstance(target, dict):
+    sys.exit(1)
+keys = [v.split("=", 1)[1] for v in env if v.startswith(name + "=")]
+if len(keys) > 1:
+    sys.exit(1)
+if keys and keys[0] and keys[0] != target.get(name):
+    sys.exit(3)
+' 2>/dev/null || {
+    if [[ $? == 3 ]]; then
+      die "The target OPENRUM_MASTER_KEY is missing or differs from the existing container.
+Restore the original key and check Compose overrides. Complete any key rotation separately before upgrading."
+    fi
+    die "Cannot verify OPENRUM_MASTER_KEY. Check the original container and target Compose configuration."
+  }
+}
+
 check_env() {
-  local var missing=() renamed=() removed=() pair old new ack has_key=false running_env=""
+  local var missing=() renamed=() removed=() pair old new ack
   while IFS= read -r var; do
     env_has_value "$var" || missing+=("$var")
   done < <(required_settings "${new_files[@]}")
@@ -1044,17 +1088,7 @@ Do not re-run init.sh: it would replace the existing passwords and master key."
     if [[ -n $var ]] && env_has_value "$var"; then removed+=("$var"); fi
   done < <(manifest_value "$manifest" REMOVED_ENV)
   if ((${#removed[@]} > 0)); then warn "OpenRUM $target no longer reads: ${removed[*]}"; fi
-  # Only whether the running container has a key matters; the value never leaves this variable.
-  if [[ -n ${openrum_id:-} ]]; then
-    running_env=$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$openrum_id")
-    if grep -Eq '^OPENRUM_MASTER_KEY=.+' <<<"$running_env"; then has_key=true; fi
-    running_env=""
-  fi
-  if [[ $has_key == true ]] && ! env_has_value OPENRUM_MASTER_KEY; then
-    die "The running OpenRUM uses OPENRUM_MASTER_KEY, but .env.production has no value for it.
-Restore the key from your encrypted .env.production backup. Without it, saved SMTP,
-storage, alert and sign-in secrets cannot be read."
-  fi
+  check_master_key
   # Settings this release adds to .env.production.example, for information only.
   new_settings=""
   if [[ -f $previous_dir/.env.production.example && -f $bundle_dir/.env.production.example ]]; then
@@ -1177,6 +1211,12 @@ run_apply() {
   project=$(compose_project)
   [[ -n $project ]] || die "Cannot determine the production Compose project."
   openrum_id=$(openrum_container "$project")
+  if [[ -z $openrum_id && $resume == true ]]; then
+    # An interrupted recreate may leave only a stopped container.
+    openrum_id=$(openrum_container "$project" --all)
+    [[ -n $openrum_id ]] || die "Cannot verify OPENRUM_MASTER_KEY without the original container. Check the interrupted deployment before retrying."
+  fi
+  [[ $openrum_id != *$'\n'* ]] || die "Multiple openrum containers found. Identify the original deployment before upgrading."
   if [[ $resume != true ]]; then
     [[ -n $openrum_id ]] || die "OpenRUM is not running. Start the current version and make it healthy before upgrading."
     [[ $(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$openrum_id") == healthy ]] ||
@@ -1218,7 +1258,7 @@ run_apply() {
   fi
   print_plan
   if [[ $check_only == true ]]; then
-    echo "Pre-flight checks passed. No changes were made and no images were pulled." >&2
+    echo "Pre-flight checks passed. Work files written under .upgrade/. No deployment files changed or images pulled." >&2
     exit 0
   fi
   confirm "Upgrade OpenRUM from $from to $target?" || die "Upgrade cancelled."

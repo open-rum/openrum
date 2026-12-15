@@ -38,7 +38,8 @@ import {
   retryProjectList,
   type Project,
 } from "@/lib/api/projects";
-import { consoleMonitoringQueryOptions } from "@/lib/api/consoleMonitoring";
+import { ConsolePreparation } from "@/features/auth/ConsolePreparation";
+import { consoleMonitoringQueryOptions, type ConsoleMonitoring } from "@/lib/api/consoleMonitoring";
 import { useConsoleMonitoring } from "./useConsoleMonitoring";
 import { AIAnalysisButton } from "@/features/ai/AIAnalysisButton";
 import { ConsolePage } from "@/components/layout/ConsolePage";
@@ -46,7 +47,7 @@ import { storagePressureQueryOptions } from "@/lib/api/storagePressure";
 import { getConnectionStatus } from "@/lib/api/client";
 import { systemVersionQueryOptions } from "@/lib/api/version";
 import { setRuntimeDocsUrl } from "@/lib/docs";
-import { logout, sessionQueryOptions } from "@/lib/auth/session";
+import { logout, sessionQueryOptions, type SessionUser } from "@/lib/auth/session";
 import { readRecentProjectId, rememberProject, selectProject } from "@/lib/projects/currentProject";
 import {
   CurrentOrganizationContext,
@@ -99,6 +100,30 @@ function subscribeSize(notify: () => void) {
 }
 
 export function App() {
+  const preparing = useRouterState({
+    select: (state) => state.matches.some((match) => match.routeId === "/protected/setup/prepare"),
+  });
+  const { data: user } = useSuspenseQuery(sessionQueryOptions());
+  const monitoring = useQuery(consoleMonitoringQueryOptions());
+  const startup = useConsoleMonitoring(monitoring.data, user.userId);
+  if (preparing) {
+    return (
+      <ConsolePreparation
+        ready={monitoring.data === null || startup === "started"}
+        failed={monitoring.isError || startup === "failed"}
+      />
+    );
+  }
+  return <ConsoleShell user={user} monitoring={monitoring.data} />;
+}
+
+function ConsoleShell({
+  user,
+  monitoring,
+}: {
+  user: SessionUser;
+  monitoring?: ConsoleMonitoring | null;
+}) {
   const size = useSyncExternalStore(subscribeSize, screenSize);
   const mobile = size === "phone";
   const [tabletCollapsed, setTabletCollapsed] = useState(true);
@@ -149,7 +174,6 @@ export function App() {
   const [organizationDialogLoaded, setOrganizationDialogLoaded] = useState(false);
   if (organizationDialogOpen && !organizationDialogLoaded) setOrganizationDialogLoaded(true);
   const queryClient = useQueryClient();
-  const { data: user } = useSuspenseQuery(sessionQueryOptions());
   const [selectedOrganizationId, setSelectedOrganizationId] = useState(() =>
     readOrganizationPreference(user.userId),
   );
@@ -160,8 +184,6 @@ export function App() {
   useEffect(() => {
     rememberOrganization(user.userId, selectedOrganizationId);
   }, [selectedOrganizationId, user.userId]);
-  const monitoring = useQuery(consoleMonitoringQueryOptions()).data;
-  useConsoleMonitoring(monitoring?.dsn, user.userId);
   const isConsoleProject = Boolean(routeProjectId && routeProjectId === monitoring?.projectId);
   const organizationsQuery = useQuery({ queryKey: ["organizations"], queryFn: listOrganizations });
   const activeProject = useQuery({

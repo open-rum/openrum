@@ -14,10 +14,10 @@ Every program ships in **one container image**, which you can deploy in two ways
 - **Single-node deployment (Docker Compose)**: run the combined `openrum-server` program from the image, and all five roles share one container and one port. This suits most teams.
 - **Distributed deployment (Kubernetes + Helm)**: each role uses the same image in a separate Deployment and scales independently.
 
-Both modes use exactly the same data layout, so you can move smoothly from a single host to a cluster. Where to start:
+Both modes share a logical data model. Storage layout and failure boundaries depend on the deployment.
 
 - To follow one event from upload to query, read [Core data flows](#1-core-data-flows-write-path-vs-read-path).
-- To choose a deployment, read [Two deployment topologies](#3-two-deployment-topologies-and-the-upgrade-path).
+- To choose a deployment, see [Deployment and migration](#3-deployment-and-migration).
 - To investigate missing or delayed data, read [Event pipeline](/docs/self-hosting/event-pipeline/).
 
 ## 1. Core data flows (write path vs read path)
@@ -36,12 +36,12 @@ Both modes use exactly the same data layout, so you can move smoothly from a sin
 
 ### Write path (telemetry ingestion)
 
-1. The **Browser SDK** captures Page Views, interactions, Errors, Web Vitals, Logs, and API Requests, scrubs sensitive fields in the browser, queues batches locally, and sends an Envelope (up to 100 Events) to `POST /ingest/v1/envelope` (with `fetch` keepalive when the page is hidden or unloads; see [Delivery](/docs/sdk/browser/#delivery)).
-2. **Ingest** enforces per-IP and per-Project rate limits (Redis), validates Project key and Origin (PostgreSQL cache), checks the Event schema and optional ClickHouse disk-pressure guard, and produces the Envelope to Kafka. A `202` is returned only after Kafka acknowledges the write.
-3. **Consumer** reads Kafka as a consumer group, normalizes and scrubs Events, applies Project inbound filters and processing rules, computes error Fingerprints, and writes batched rows to ClickHouse. Materialized views update per-minute and hourly rollups as rows land. Offsets are committed only after ClickHouse confirms the insert; malformed items go to the `.dlq` topic.
+1. The **Browser SDK** captures page views, interactions, errors, Web Vitals, logs, API requests and [static resources](/docs/product/performance/#static-resources). It scrubs and sends up to 100 Events per `POST /ingest/v1/envelope`. Its queue is bounded and keepalive sends can fail on exit.
+2. **Ingest** checks rate limits, key, Origin and schema, applies storage protection and publishes eligible Events to Kafka. Failure to obtain an acknowledgement returns `503` with `Retry-After`.
+3. **Consumer** normalizes, scrubs, filters and rewrites Events, applies API capture rules, then sets retention and computes error fingerprints. It commits offsets only after required ClickHouse inserts and dead-letter writes succeed.
 4. **Worker** runs asynchronous jobs after storage: mapping minified stack frames against uploaded Source Maps, remapping late-uploaded Source Maps, evaluating alert rules, and running retention, emergency cleanup, and Project deletion/purge jobs.
 
-A `202` means *accepted into Kafka*, not *immediately queryable*. An Instance can absorb traffic spikes or a ClickHouse restart without dropping Events. See [Event pipeline](/docs/self-hosting/event-pipeline/) for the exact ordered stages.
+Check `accepted` first. **Only a positive count confirms that Kafka acknowledged those Events.** Visibility depends on consumption and storage. A `202` with `X-OpenRUM-Storage-Pressure: hard-stop` drops all Events with zero accepted. A `207` can also have zero accepted when all Events are invalid. See [Ingest responses](/docs/reference/ingest-responses/).
 
 <Aside title="Mapped stack frames arrive asynchronously">
   Stack-frame mapping runs in the Worker after an Error is written to ClickHouse, so a brand-new
@@ -53,7 +53,8 @@ A `202` means *accepted into Kafka*, not *immediately queryable*. An Instance ca
 
 - **Console & API (`/`, `/api/*`, `/sdk/*`)**: browsers load the React Console from `/` and call `/api/v1/*` with a session cookie plus CSRF token on writes. API serves analytical queries from ClickHouse (with short Redis caches) and control-plane operations from PostgreSQL. Prefer bundling `@openrum/browser` via npm. The API also serves versioned scripts under `/sdk/*`. For `<script>` installs, publish the matching download to your CDN or object storage so pages can load it during single-host restarts or upgrades. A CDN can also cache `/sdk/*` with OpenRUM as the origin. See [Browser SDK](/docs/sdk/browser/).
 - **Source Map uploads (`CI / Vite plugin → API → object storage`)**: build pipelines authenticate with a Project Upload Token and stream Source Map Artifacts through `/api/*` (in 8 MiB multipart chunks when large). API verifies size and SHA-256 and writes the objects to the private OSS/S3 bucket so CI never needs bucket credentials.
-- **API decoupled from Kafka**: API never requires direct Kafka connectivity or a Kafka readiness probe. The Console's **Send test Event** action relays a synthetic Event to Ingest — over internal HTTP (`POST /internal/v1/test-event` via `INGEST_BASE_URL`) in distributed deployments, or directly in-process inside `openrum-server` in a single-node deployment.
+- **MCP clients** call `POST /mcp` on the API using a personal access token (PAT). The endpoint is enabled by default.
+- **Send test Event** uses the in-process producer when available, then Ingest via `INGEST_BASE_URL`. With no internal URL and an explicit Kafka configuration, API can publish directly. This bypasses browser capture and Origin checks.
 
 ## 2. Component boundaries: why split, and why a unified app container works on one host
 
@@ -69,49 +70,45 @@ OpenRUM separates its logic into five roles because each has a different failure
 
 On a **single host**, splitting those five roles into five separate containers adds duplicate connection pools, extra proxy hops, and five sets of logs/health checks without giving you multi-node fault isolation. Running them inside **one `/app/openrum-server` process** keeps the exact same internal module boundaries while delivering:
 
-- **One HTTP port (`:8080`)** serving `/api/*`, `/sdk/*`, `/ingest/*`, `/health/live`, `/health/ready`, `/metrics`, and `/` (Go static file server with SPA fallback and security/cache headers).
+- **One HTTP port (`:8080`)** serving `/api/*`, `/sdk/*`, `/mcp`, `/ingest/*`, `/health/live`, `/health/ready`, `/metrics`, and `/` (Go static file server with SPA fallback and security/cache headers).
 - **Shared connection pools** to PostgreSQL, ClickHouse, Kafka, and Redis, plus a single aggregated Prometheus registry and readiness probe.
-- **Startup auto-migration (`OPENRUM_AUTO_MIGRATE=true`)** under a PostgreSQL advisory lock before opening traffic, so single-host upgrades finish in one `docker compose up -d --wait`.
+- **Startup migrations** run before serving traffic with `OPENRUM_AUTO_MIGRATE=true`. A failure stops startup. Restarting keeps the pinned image. Follow [Docker operations](/docs/self-hosting/docker-operations/) to upgrade with `upgrade.sh`.
 - **Ordered graceful shutdown** on `SIGTERM`/`SIGINT`: stop HTTP intake first, flush Consumer ClickHouse batches, stop Worker loops, then close shared connections within `SHUTDOWN_TIMEOUT`.
 
 See [Components and responsibilities](/docs/self-hosting/components/) for per-component details and failure impacts.
 
-## 3. Two deployment topologies and the upgrade path
+<span id="3-two-deployment-topologies-and-the-upgrade-path" />
 
-Both topologies run the **same container image** (`ghcr.io/open-rum/openrum`) and share the **same PostgreSQL, ClickHouse, Kafka, and Redis schemas**.
+## 3. Deployment and migration
+
+Both deployments use `ghcr.io/open-rum/openrum`. We recommend ClickHouse `standalone` without Keeper for new single-host installations. For high availability across hosts, plan application replicas and database clusters separately with the [distributed deployment guide](/docs/getting-started/production-deployment/).
 
 | Dimension | Single-node deployment (Docker Compose) | Distributed deployment (Kubernetes + Helm) |
 | --- | --- | --- |
 | Manifest | `deploy/compose/production.compose.yml` | `deploy/helm/openrum` |
 | Application containers | **1** (`openrum` running `/app/openrum-server`) | **5 Deployments** (`/app/web`, `/app/api`, `/app/ingest`, `/app/consumer`, `/app/worker`) |
-| Edge / TLS | Bundled Caddy (`edge`) proxying directly to `openrum:8080`, or external proxy directly to `127.0.0.1:8080` via `production.external-proxy.yml` | Kubernetes Ingress routing `/api/*` & `/sdk/*` → `api`, `/ingest/*` → `ingest`, `/` → `web` |
+| Edge / TLS | Bundled Caddy (`edge`) proxying directly to `openrum:8080`, or external proxy directly to `127.0.0.1:8080` via `production.external-proxy.yml` | Kubernetes Ingress routing `/api/*` & `/sdk/*`, `/mcp` → `api`, `/ingest/*` → `ingest`, `/` → `web` |
 | Schema migrations | Built-in `OPENRUM_AUTO_MIGRATE=true` on `openrum` startup | Dedicated Helm `pre-install,pre-upgrade` Job (`/app/migrate up all`) |
 | Scaling & HA | Vertical on one host; simplest operations | Independent replicas, HPA, PDB, and per-service isolation across nodes |
-| Typical fit | One 8C16G VM sustains hundreds of millions of events per day (tens of millions of daily page views) with the simplest operations | Sustained write volume above the single-host watermark, strict SLA isolation, multi-node clusters |
+| Best fit | Simple operations with planned downtime | Independent scaling or isolation across hosts |
 
-<Aside type="tip" title="Moving from single-node to distributed deployment">
-  Because both modes use identical PostgreSQL and ClickHouse schemas (and `CLICKHOUSE_TOPOLOGY=auto`
-  detects standalone, shared, or replicated ClickHouse automatically), moving from single-node
-  to distributed deployment requires no data format conversion: point the Helm chart at your
-  managed or clustered PostgreSQL, ClickHouse, Kafka, and Redis, migrate or restore the databases,
-  and switch DNS to the Kubernetes Ingress.
-</Aside>
+### Migration checks
 
-Local development (`deploy/compose/docker-compose.yml` managed by `go run ./cmd/openrum`) keeps the split layout so contributors can run the API and Vite dev server on the host while keeping data stores in containers.
+When reusing storage, verify versions, connections, consumer groups and permissions before handing over traffic. A change from single-layer `standalone` tables to `replicated` uses a different physical layout with `*_local` and `Distributed` tables. `auto` detects layouts and does not move data.
+
+1. Rehearse restore, target schema creation and data transfer in isolation. Define rollback criteria.
+2. Quiesce writes, drain the backlog and back up PostgreSQL, ClickHouse, object storage and the master key.
+3. Check tables, Event counts, rollups, reads and writes before switching traffic. Retain the source and a rollback plan.
+
+Development `docker-compose.yml` runs a unified backend and a separate `web` container. See also [local development](/docs/getting-started/local-development/).
 
 ## 4. High-throughput write pipeline and stability design
 
-The write path is built to absorb heavy concurrent ingestion within one host's resources while keeping at-least-once delivery lossless, retries free of double counting, and ClickHouse inside its memory budget. These mechanisms work together between the Consumer and ClickHouse:
+- **Batching and retries.** Consumer workers batch by size or time. A shared writer combines batches for concurrent inserts. Failed inserts or dead-letter writes delay commits. Monitor backlog against retention.
+- **At-least-once processing.** Retries can repeat work. The deduplication token depends on ordered identifiers within the batch, and standalone block deduplication has a finite window. Changing batch boundaries or retrying late can count Events twice.
+- **Rollups and memory.** Materialized views update performance and resource aggregates on insert. Parallelism, batch sizes and query threads affect peak memory. Validate them with your workload.
 
-- **Per-worker message batching (at-least-once)**: each Consumer worker groups Kafka messages up to `OPENRUM_CONSUMER_WORKER_BATCH_ROWS` (default `500` rows) or `OPENRUM_CONSUMER_WORKER_LINGER` (default `100ms`). Only after the whole group is written to ClickHouse does it publish dead letters and commit the group's offsets synchronously. A failed write retries the same prepared events as one group, so offsets never move past data that is not yet stored and the deduplication token stays identical.
-- **Immediate flush on `ExpectedProducers`**: the shared batch writer knows how many workers are active and flushes as soon as every one of them has handed over its batch, instead of waiting for a timer. `OPENRUM_CONSUMER_FLUSH_INTERVAL` (default `200ms`) is only a latency fallback when some workers are idle.
-- **Double-buffered concurrent flusher**: up to two ClickHouse insert batches run at once (each capped by `OPENRUM_CONSUMER_MAX_BATCH_ROWS`, default `10000` rows, `32 MiB`, with a `5 s` per-attempt timeout). The next batch assembles while the previous one is written, and retries run inside the flusher so backoff never blocks global batch assembly.
-- **Off-critical-path side effects**: accepted-event usage accounting and Redis `markQueryable` updates run after producers are released, on a bounded background queue (falling back to inline execution when it is full), so they never slow the write path.
-- **Parallel materialized views**: `OPENRUM_CONSUMER_PARALLEL_VIEWS=true` (the default) sets `parallel_view_processing=1` on insert sessions, so the seven synchronous materialized views fed by `rum_events` run in parallel inside ClickHouse and every query page reads pre-aggregated rollups.
-- **Standalone deduplication window**: Migration `0014` sets `non_replicated_deduplication_window=1000` on standalone raw and rollup tables, paired with `deduplicate_blocks_in_dependent_materialized_views=1` on insert sessions. A retried batch is deduplicated block by block, so rollups are never double-counted.
-- **ClickHouse memory guardrails**: `deploy/compose/clickhouse/config.d/openrum-standalone.xml` caps `mark_cache_size` and `primary_index_cache_size` at `256 MiB`, disables `uncompressed_cache_size`, sets `max_server_memory_usage_to_ram_ratio` to `0.55`, disables seven high-overhead system log tables, and keeps a 3-day TTL on `query_log`. Together with `CLICKHOUSE_MAX_THREADS=4`, heavy ingestion and concurrent queries run side by side without `code 241` global memory errors.
-
-Every parameter above is tunable; see [Configuration](/docs/reference/configuration/#consumer). On a single 8C16G host running the unified app container (`openrum`), this pipeline sustains `10,000 events/s` (about 864 million events per day) with zero backlog, zero loss, and zero duplicates. See [Benchmarks and methodology](/docs/reference/benchmarks/) for the stepped results, resource usage, and how to reproduce them.
+See [Consumer settings](/docs/reference/configuration/#consumer) and the [historical single-host benchmark](/docs/reference/benchmarks/).
 
 ## 5. Data stores and selection
 
@@ -121,8 +118,8 @@ OpenRUM separates relational control-plane state from high-volume telemetry:
 | --- | --- | --- | --- |
 | **PostgreSQL** | Accounts, Organizations, Projects, keys, Releases, alert rules, settings | Yes (control plane) | Standard PostgreSQL 16+; back up with ClickHouse |
 | **ClickHouse** | Raw `rum_events`, materialized rollups, usage, stack mappings | Yes (telemetry) | Supports three schema topologies via `CLICKHOUSE_TOPOLOGY=auto`: `standalone` (single-node, no Keeper), `shared` (ClickHouse Cloud `SharedMergeTree`), and `replicated` (`*_local` + `Distributed` with `ON CLUSTER`) |
-| **Kafka** | Durable write buffer (`rum-events-v1`) + dead-letter topic (`.dlq`) | Buffer (lossy on outage) | Only store whose outage drops accepted Events; size retention for your longest ClickHouse outage |
-| **Redis** | Rate-limit counters, query caches, onboarding status, Worker heartbeat | No (rebuildable) | Degrades gracefully on outage; nothing needs restoring |
+| **Kafka** | Pending Events and dead letters | Bounded buffer | One replica on a single host, 168 h default retention. Expiration or volume loss can remove pending Events |
+| **Redis** | Limits, caches, connection status and heartbeat | No | Rebuildable. An outage affects API and Ingest readiness |
 | **Object storage** | Source Map Artifacts and uploaded user avatars (optional) | Yes (artifact files) | Alibaba Cloud OSS or any S3-compatible service (AWS S3, MinIO, R2) |
 
 See [Data stores](/docs/self-hosting/data-stores/) for table details and ClickHouse topology guidance, and [External dependencies](/docs/self-hosting/dependencies/) for supported versions.
@@ -131,7 +128,7 @@ See [Data stores](/docs/self-hosting/data-stores/) for table details and ClickHo
 
 | Layer / Directory | Details |
 | --- | --- |
-| Backend (Go 1.26) | `services/{api,ingest,consumer,worker}` (split entry points + reusable `app` packages), `cmd/openrum-server` (unified `/app/openrum-server` binary), `services/api/cmd/migrate`, `internal/` shared packages, `migrations/` SQL files |
+| Backend (Go 1.26) | `services/{api,ingest,consumer,worker}` (split entry points + reusable `app` packages), `cmd/openrum-server` (unified `/app/openrum-server` binary), migration entry points under `internal/`, `internal/` shared packages, `migrations/` SQL files |
 | Frontend & SDKs (TypeScript) | `apps/web` (React 19 Console), `packages/browser-sdk`, `packages/sourcemap`, `packages/cli`, `packages/protocol`, `packages/ui`, `packages/design-tokens` |
 | Deployment & ops | `deploy/compose/` (single-host production & local dev), `deploy/helm/openrum` (Helm chart), `deploy/dashboards/`, `deploy/prometheus/` |
 | Docs & site | `apps/site` (Astro + Starlight) |
@@ -141,5 +138,5 @@ See [Data stores](/docs/self-hosting/data-stores/) for table details and ClickHo
 - [Components and responsibilities](/docs/self-hosting/components/) — detailed per-component responsibilities and failure modes.
 - [Data stores](/docs/self-hosting/data-stores/) — tables, ClickHouse topology modes, and backup scope.
 - [Event pipeline](/docs/self-hosting/event-pipeline/) — every check and transformation an Event passes in order.
-- [Benchmarks and methodology](/docs/reference/benchmarks/) — measured `10,000 events/s` on one 8C16G host, the 8k–15k stepped results, and local reproduction steps.
+- [Historical single-host benchmarks and methodology](/docs/reference/benchmarks/)
 - [Single-node deployment (Docker Compose)](/docs/self-hosting/docker-production/) or [Distributed deployment (Kubernetes + Helm)](/docs/getting-started/production-deployment/) — deploy your chosen topology.

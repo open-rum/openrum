@@ -5,12 +5,15 @@ set -euo pipefail
 
 docker_fixture() {
   local env_file="" files="" external=false image tag
+  printf '%s\n' "$*" >>"$FIXTURE_DIR/argv"
   case "$1" in
     ps)
       if [[ $* == *'project"}}\t{{'*config_files* ]]; then
         if [[ -n $LABELS ]]; then printf '%s\t%s\n' "$PS_PROJECT" "$LABELS"; fi
       elif [[ $* == *config_files* ]]; then
         printf '%s\n' "$LABELS"
+      elif [[ $* == *--all* && -z $OPENRUM_ID ]]; then
+        printf '%s' "$STOPPED_ID"
       else
         printf '%s' "$OPENRUM_ID"
       fi
@@ -18,6 +21,13 @@ docker_fixture() {
     inspect)
       if [[ $* == *Health* ]]; then
         echo "$HEALTH"
+      elif [[ $* == *'json .Config.Env'* ]]; then
+        [[ -z $INSPECT_FAIL ]] || return 1
+        if [[ $RUNNING_KEY == absent ]]; then
+          echo '["PATH=/usr/bin"]'
+        else
+          printf '["PATH=/usr/bin","OPENRUM_MASTER_KEY=%s"]\n' "$RUNNING_KEY"
+        fi
       else
         printf 'PATH=/usr/bin\nOPENRUM_MASTER_KEY=%s\n' "$RUNNING_KEY"
       fi
@@ -44,6 +54,12 @@ docker_fixture() {
         'config --services')
           printf 'postgres\nclickhouse\nkafka\nredis\nopenrum\n'
           if [[ $external == false ]]; then echo edge; fi
+          ;;
+        'config --format json openrum')
+          [[ -z $RENDER_FAIL ]] || return 1
+          local key
+          key=$(sed -n 's/^OPENRUM_MASTER_KEY=//p' "$env_file" | tr -d "\r\"'")
+          printf '{"services":{"openrum":{"environment":{"OPENRUM_MASTER_KEY":"%s"}}}}\n' "${OVERRIDE_KEY-$key}"
           ;;
         'config --quiet')
           if [[ -n $CONFIG_FAIL_TAG && ${env_file##*/} == .env.production && $tag == "$CONFIG_FAIL_TAG" ]]; then return 1; fi
@@ -157,8 +173,11 @@ ln -s "$test_script" "$sandbox/bin/curl"
 export PATH="$sandbox/bin:$PATH"
 export OPENRUM_UPGRADE_POLL_SECONDS=0
 export LABELS PS_PROJECT UNKNOWN_OFFSETS OPENRUM_ID HEALTH RUNNING_KEY LAG UNCOMMITTED CONFIG_FAIL_TAG PULL_FAIL READY_FAIL PG_DUMP_FAIL
+export STOPPED_ID INSPECT_FAIL RENDER_FAIL
+unset OVERRIDE_KEY
 export UP_FAIL REPORTED_VERSION FULL_BACKUP_FAIL FIXTURE_DIR trace
-unset COMPOSE_PROJECT_NAME
+unset COMPOSE_PROJECT_NAME OPENRUM_CLICKHOUSE_CONFIG CLICKHOUSE_TOPOLOGY OPENRUM_INSTALL_ID
+unset OPENRUM_MASTER_KEY POSTGRES_PASSWORD CLICKHOUSE_PASSWORD
 
 bundle_files=(production.compose.yml production.external-proxy.yml production.Caddyfile
   clickhouse/config.d/openrum-cluster.xml clickhouse/config.d/openrum-standalone.xml
@@ -218,6 +237,9 @@ EOF
   LABELS="$install/production.compose.yml,$override"
   OPENRUM_ID=openrum-container
   HEALTH=healthy
+  STOPPED_ID=""
+  INSPECT_FAIL=""
+  RENDER_FAIL=""
   RUNNING_KEY=master-secret
   LAG=0
   UNCOMMITTED=0
@@ -312,8 +334,11 @@ full_backup_upgrade() {
   echo 'OPENRUM_HTTP_PORT=8090' >>"$install/.env.production"
   sed -i.bak 's/^OPENRUM_PROXY=caddy$/OPENRUM_PROXY=external/' "$install/.env.production"
   rm "$install/.env.production.bak"
+  printf 'OPENRUM_CLICKHOUSE_CONFIG=openrum-standalone.xml\nCLICKHOUSE_TOPOLOGY=auto\nOPENRUM_INSTALL_ID=%048d\n' 1 >>"$install/.env.production"
+  cp "$install/.env.production" "$work/standalone.env"
   LABELS="$install/production.compose.yml,$install/production.external-proxy.yml"
   succeed apply --yes --backup-mode full --backup-dir "$work/full-backup"
+  diff <(sed '/^OPENRUM_IMAGE=/d' "$work/standalone.env") <(sed '/^OPENRUM_IMAGE=/d' "$install/.env.production")
   grep -Fq 'Backup mode:    full' "$work/output"
   traced "backup --compose-file $install/production.compose.yml --compose-file $install/production.external-proxy.yml $work/full-backup"
   not_traced 'pg_dump'
@@ -398,7 +423,39 @@ version_gates() {
   grep -Fq 'already running. Nothing to do' "$work/output"
 }
 
+master_key_gates() {
+  local option message='OPENRUM_MASTER_KEY is missing or differs'
+  for option in --check --yes; do
+    RUNNING_KEY=wrong-secret expect_failure "$message" apply "$option"
+    OVERRIDE_KEY=wrong-override expect_failure "$message" apply "$option"
+    OVERRIDE_KEY="" expect_failure "$message" apply "$option"
+    INSPECT_FAIL=1 expect_failure 'Cannot verify OPENRUM_MASTER_KEY' apply "$option"
+    RENDER_FAIL=1 expect_failure 'Cannot verify OPENRUM_MASTER_KEY' apply "$option"
+    OPENRUM_ID=$'one\ntwo' expect_failure 'Multiple openrum containers' apply "$option"
+    if grep -Eq 'wrong-secret|master-secret|wrong-override' "$trace" "$work/argv" "$install/.upgrade/0.3.2/upgrade.log"; then
+      fail "A master key reached a command or log"
+    fi
+  done
+  RUNNING_KEY=wrong-secret expect_failure "$message" bash -x "$bundle/upgrade.sh" --install-dir "$install" --yes
+  if grep -Eq 'master-secret|wrong-secret' "$work/output"; then fail "A master key was printed"; fi
+  unchanged
+  not_traced ':: pull'
+  not_traced 'pg_dump'
+  # A matching override can supply a key. Legacy containers can have no key.
+  sed -i.bak '/^OPENRUM_MASTER_KEY=/d' "$install/.env.production"
+  expect_failure "$message" apply --check
+  OVERRIDE_KEY=master-secret succeed apply --check
+  RUNNING_KEY=absent succeed apply --check
+  RUNNING_KEY="" succeed apply --check
+  # A separately completed rotation already has the same key on both sides.
+  printf 'OPENRUM_MASTER_KEY="rotated-secret"\n' >>"$install/.env.production"
+  RUNNING_KEY=rotated-secret succeed apply --yes
+}
+
 environment_gates() {
+  OPENRUM_CLICKHOUSE_CONFIG=openrum-standalone.xml expect_failure 'Conflicting OPENRUM_CLICKHOUSE_CONFIG' apply --yes
+  OPENRUM_MASTER_KEY=unexpected expect_failure 'Conflicting OPENRUM_MASTER_KEY' apply --yes
+  if grep -Fq unexpected "$work/output"; then fail "Shell override leaked"; fi
   sed -i.bak '/^CLICKHOUSE_PASSWORD=/d; s/^OPENRUM_DOMAIN=.*/OPENRUM_DOMAIN=/' "$install/.env.production"
   expect_failure 'needs these settings in .env.production: CLICKHOUSE_PASSWORD OPENRUM_DOMAIN' apply --yes
   grep -Fq 'Do not re-run init.sh' "$work/output"
@@ -408,7 +465,7 @@ environment_gates() {
   expect_failure 'CUSTOM_REQUIRED' apply --yes
   echo 'services: {}' >"$override"
   sed -i.bak 's/^OPENRUM_MASTER_KEY=.*/OPENRUM_MASTER_KEY=/' "$install/.env.production"
-  expect_failure 'has no value for it' apply --yes
+  expect_failure 'OPENRUM_MASTER_KEY is missing or differs' apply --yes
   RUNNING_KEY=""
   cp "$install/.env.production.bak" "$install/.env.production"
   rm "$install/.env.production.bak"
@@ -420,7 +477,7 @@ environment_gates() {
   : >"$trace"
   succeed apply --yes --check
   grep -Fq 'no longer reads: OLD_SMTP_HOST' "$work/output"
-  grep -Fq 'Pre-flight checks passed. No changes were made and no images were pulled.' "$work/output"
+  grep -Fq 'Pre-flight checks passed.' "$work/output"
   unchanged
   # A dry run must not refresh any image on the host.
   not_traced ':: pull'
@@ -541,6 +598,11 @@ resume_after_failed_start() {
   UP_FAIL=""
   rm "$work/running"
   LABELS=""
+  OPENRUM_ID=""
+  expect_failure 'Cannot verify OPENRUM_MASTER_KEY' apply --yes
+  STOPPED_ID=previous
+  RUNNING_KEY=wrong-secret expect_failure 'OPENRUM_MASTER_KEY is missing or differs' apply --check
+  INSPECT_FAIL=1 expect_failure 'Cannot verify OPENRUM_MASTER_KEY' apply --yes
   succeed apply --yes
   grep -Fq 'Resuming the interrupted upgrade from 0.3.1' "$work/output"
   [[ $(grep -c 'pg_dump' "$trace") -eq 1 ]] || fail "The resumed upgrade took a second backup"
@@ -568,6 +630,8 @@ rollback_control_plane() {
     fail "Rollback failed"
   }
   diff -u "$work/before" <(fingerprint)
+  grep -Fq 'does not roll back ClickHouse' "$work/output"
+  grep -Fq 'If uncertain, do not run these commands' "$work/output"
   grep -Fq 'dropdb' "$work/output"
   grep -Fq 'pg_restore' "$work/output"
   grep -Fq 'stop openrum edge' "$work/output"
@@ -605,6 +669,7 @@ rollback_full() {
   grep -Fq "docker compose --env-file $install/.env.production -p openrum-production -f $install/production.compose.yml -f $override down -v" "$work/output"
   grep -Fq "env COMPOSE_PROJECT_NAME=openrum-production bash $install/.upgrade/0.3.2/tools/restore-production.sh --compose-file $install/production.compose.yml --compose-file $override $work/full-backup" "$work/output"
   grep -Fq "$install/production.compose.yml -f $override up -d --wait" "$work/output"
+  grep -Fq 'docker image inspect alpine:3.24' "$work/output"
   grep -Fq 'only restores the volumes; it does not start anything' "$work/output"
   if grep -Fq 'brings the stack up' "$work/output"; then fail "The rollback claims the restore starts the stack"; fi
   [[ -L $install/.upgrade/0.3.2/tools/.env.production ]]
@@ -749,7 +814,7 @@ refuse_bad_bundles() {
   unchanged
 }
 
-for scenario in control_plane_upgrade full_backup_upgrade fetch_release version_gates environment_gates \
+for scenario in control_plane_upgrade full_backup_upgrade fetch_release version_gates master_key_gates environment_gates \
   drift_and_recreate legacy_install kafka_gates unknown_offsets empty_partitions uncommitted_backlog lag_warning \
   backup_failures restore_after_rejected_files resume_after_failed_start verification_failures rollback_control_plane \
   rollback_full rollback_check_and_missing_backup rollback_verifies_control_plane_backup rollback_strict_checksums \

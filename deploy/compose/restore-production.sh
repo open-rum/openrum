@@ -150,12 +150,36 @@ else
   done
 fi
 
+# Shell exports override --env-file, even on a legacy installation where an
+# absent XML setting must keep the bundled cluster configuration.
+for key in OPENRUM_CLICKHOUSE_CONFIG CLICKHOUSE_TOPOLOGY OPENRUM_INSTALL_ID OPENRUM_MASTER_KEY POSTGRES_PASSWORD CLICKHOUSE_PASSWORD; do
+  if [[ -n ${!key+x} && "$(grep "^$key=" "$script_dir/.env.production" || true)" != "$key=${!key}" ]]; then
+    die "Conflicting $key in the shell. Unset it and use the original .env.production."
+  fi
+done
 resolve_compose "${fallback[@]}"
 [[ -z $source_mode || $source_mode == "$proxy_mode" || $proxy_arg == "$proxy_mode" ]] ||
   die "Backup uses $source_mode, target uses $proxy_mode. Pass --proxy $proxy_mode to confirm the change."
 containers=$("${compose[@]}" ps -aq)
 [[ -z $containers ]] || die "Refusing to restore: target Compose containers already exist."
-project=$("${compose[@]}" config --environment | sed -n 's/^COMPOSE_PROJECT_NAME=//p')
+settings=$("${compose[@]}" config --environment | grep -E '^(OPENRUM_IMAGE|COMPOSE_PROJECT_NAME|OPENRUM_CLICKHOUSE_CONFIG|CLICKHOUSE_TOPOLOGY|OPENRUM_INSTALL_ID)=')
+install_id=$(sed -n 's/^OPENRUM_INSTALL_ID=//p' <<<"$settings")
+xml=$(sed -n 's/^OPENRUM_CLICKHOUSE_CONFIG=//p' <<<"$settings")
+topology=$(sed -n 's/^CLICKHOUSE_TOPOLOGY=//p' <<<"$settings")
+[[ -z $install_id || $install_id =~ ^[a-f0-9]{48}$ ]] || die "Invalid OPENRUM_INSTALL_ID."
+layout="${xml:-openrum-cluster.xml}:${topology:-auto}"
+[[ $layout =~ ^[a-zA-Z0-9_.-]+:[a-zA-Z0-9_-]+$ ]] || die "Invalid ClickHouse configuration."
+# Older archives and their original env files have no installation ID.
+# A freshly initialized target must never be paired with such a backup.
+source_id=""
+source_layout=""
+if [[ -f $manifest ]]; then
+  source_id=$(sed -n 's/^OPENRUM_INSTALL_ID=//p' "$manifest")
+  source_layout=$(sed -n 's/^CLICKHOUSE_LAYOUT=//p' "$manifest")
+fi
+[[ $source_id == "$install_id" ]] || die "Installation mismatch. Restore the original .env.production instead of running init.sh."
+[[ -z $source_layout || $source_layout == "$layout" ]] || die "ClickHouse layout mismatch. Restore the original XML and topology."
+project=$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' <<<"$settings")
 [[ -n $project ]] || die "Cannot determine the target Compose project."
 # Include profiled volumes when an operator confirms a switch away from Caddy.
 volume_names=$(read_volume_names --profile '*' config)
@@ -183,7 +207,15 @@ elif [[ $has_meta != 1 ]]; then
   [[ ! -f $manifest ]] || die "Invalid kafka-data.tgz: MANIFEST backup is missing ./meta.properties."
   echo "WARNING: legacy kafka-data.tgz has no meta.properties. This backup contains no Kafka backlog." >&2
 fi
-docker pull alpine:3.24 >/dev/null
+# Resolve the exact helper before stopping the stack or creating any volumes.
+# Use its immutable local ID throughout, even if the tag changes during the run.
+helper=alpine:3.24
+if ! helper_id=$(docker image inspect --format '{{.Id}}' "$helper" 2>/dev/null); then
+  docker pull "$helper" >/dev/null ||
+    die "Cannot pull $helper. Load a trusted copy of $helper into this Docker context and retry."
+  helper_id=$(docker image inspect --format '{{.Id}}' "$helper") || die "Cannot inspect $helper after pulling it."
+fi
+[[ $helper_id =~ ^sha256:[0-9a-f]{64}$ ]] || die "Cannot identify the local $helper image."
 
 # Docker volume create can return an existing volume. Mark ownership so two
 # restores racing on a fresh host cannot write or roll back each other's data.
@@ -217,8 +249,8 @@ for i in "${!volumes[@]}"; do
     --label "com.docker.compose.volume=$name" "$engine_name" >/dev/null
   owner=$(restore_owner "$engine_name")
   [[ $owner == "$restore_id" ]] || die "Volume $engine_name was created by another process."
-  docker run --rm -i --mount "type=volume,src=$engine_name,dst=/data" \
-    alpine:3.24 tar -xzf - -C /data <"$backup_dir/$name.tgz"
+  docker run --rm --pull=never -i --mount "type=volume,src=$engine_name,dst=/data" \
+    "$helper_id" tar -xzf - -C /data <"$backup_dir/$name.tgz"
 done
 trap - EXIT INT TERM
 echo "Volumes restored. Verify .env.production and the application image before starting:"

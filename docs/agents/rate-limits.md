@@ -27,7 +27,7 @@ Read this file before changing Ingest throttling, the Project Rate Limit setting
 | Console API model                                 | `apps/web/src/lib/api/projects.ts`                                                                                       |
 | Console Project setting                           | `apps/web/src/features/settings/ProjectQuotaPage.tsx`, `apps/web/src/features/settings/ProjectDataSettingsShell.tsx`, `apps/web/src/features/settings/projectDataSettings.ts` |
 | Public product documentation                      | `apps/site/src/content/docs/docs/product/rate-limits.md`, `apps/site/src/content/docs/zh/docs/product/rate-limits.md`    |
-| Deployment implications                           | `apps/site/src/content/docs/docs/self-hosting/capacity.md`, `apps/site/src/content/docs/docs/self-hosting/kubernetes.md` |
+| Deployment implications                           | `apps/site/src/content/docs/docs/self-hosting/capacity.md`, `apps/site/src/content/docs/docs/self-hosting/helm-configuration.mdx` |
 
 ## Request path
 

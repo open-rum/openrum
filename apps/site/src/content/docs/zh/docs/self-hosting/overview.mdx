@@ -6,7 +6,7 @@ appliesTo: Alpha
 
 import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-OpenRUM 运行在你自己管理的基础设施中。两种生产部署均处于 Alpha 阶段，不提供可用性保证。先选一条路径；两条路径的准备工作与运维责任不同。
+OpenRUM 运行在你管理的基础设施上。两种部署方式均处于 Alpha 阶段，不提供可用性保证。
 
 ## 选择部署方式
 
@@ -28,16 +28,20 @@ OpenRUM 运行在你自己管理的基础设施中。两种生产部署均处于
 |            | 单机部署（Docker Compose）                                                                                   | 分布式部署（Kubernetes + Helm）                                                                       |
 | ---------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
 | 适合 | 在一台服务器上快速部署，减少运维工作 | 需要按服务扩缩容、滚动升级或跨节点部署 |
-| 你需要提供 | Linux、Docker Engine、Compose v2 和公网 HTTPS 域名。无公网域名时可在本机试跑 HTTPS | Kubernetes、Ingress 与 HTTPS、PostgreSQL、ClickHouse 和 Kafka |
-| 数据服务 | 随 `openrum` 部署在同一台主机 | ClickHouse 支持单节点 `standalone`、共享存储 `shared` 或复制集群 `replicated`。Chart 默认自带单实例 Redis，也可外置。 |
+| 你需要提供 | Linux、Docker Engine、Compose v2 或更高版本 和公网 HTTPS 域名。无公网域名时可在本机试跑 HTTPS | Kubernetes、Ingress 与 HTTPS、PostgreSQL、ClickHouse 和 Kafka |
+| 数据服务 | 同机运行。全新单机推荐 ClickHouse `standalone`，无需 Keeper | 自备 PostgreSQL、Kafka、ClickHouse。自建高可用集群需副本与协调服务。Redis 默认单实例，可外置 |
 | 故障边界   | 这一台主机和它的磁盘：主机丢失需要从备份恢复                                                     | 你的集群和你的数据服务                                                                            |
-| 基准测试   | 8 vCPU / 16 GiB 实测 10,000 events/s（约 8.64 亿条/天）、0 丢数、Query P95 127 ms（[基准测试](/zh/docs/reference/benchmarks/)） | —                                                                                                 |
+| 历史压测 | [共享 VM、standalone、每档 180 秒的合成测试](/zh/docs/reference/benchmarks/) | 需按实际集群复测 |
 | 镜像与 Chart | 已发布镜像：直接拉取 `ghcr.io/open-rum/openrum`（也可按需从发行标签自构建）                    | 已发布：拉取 Chart 和镜像，不需要构建                                                             |
-| 从这里开始 | [单机部署（Docker Compose）](/zh/docs/self-hosting/docker-production/)                                 | [部署准备](/zh/docs/getting-started/production-deployment/)                                       |
+| 安装 | [使用 Docker Compose 安装](/zh/docs/self-hosting/docker-production/) | [部署准备](/zh/docs/getting-started/production-deployment/) → [安装服务](/zh/docs/getting-started/production-deployment/install/) |
+| 首次使用 | [初始化管理员并接入应用](/zh/docs/self-hosting/docker-production/#首次使用) | [初始化管理员并接入应用](/zh/docs/getting-started/production-deployment/first-run/#首次使用) |
+| 配置与运维 | [Docker 配置](/zh/docs/self-hosting/docker-configuration/) · [单机运维](/zh/docs/self-hosting/docker-operations/) | [配置与运维](/zh/docs/self-hosting/helm-configuration/) |
+
+通过受信任的 HTTPS 打开 OpenRUM，看到登录页或初始化页即表示**安装成功**。创建首位管理员前只允许部署人员访问。接入真实流量前，再完成[首次验收与上线检查](/zh/docs/self-hosting/go-live-checklist/)。
 
 ## 已发布的内容
 
-当前版本是 `{versions.openrum}`。应用镜像 `ghcr.io/open-rum/openrum:{versions.openrum}`（提供 `linux/amd64` 和 `linux/arm64`）、版本为 `{versions.openrum}` 的 Helm Chart `oci://ghcr.io/open-rum/charts/openrum`，以及单机独立部署包 `openrum-compose-{versions.openrum}.tar.gz` 均发布在 [GitHub Releases](https://github.com/open-rum/openrum/releases)。两种部署方式均直接拉取官方预构建镜像；只有在定制构建时才需要从发行标签源码本机构建。
+当前 Alpha 版本为 `{versions.openrum}`。从 [GitHub Releases](https://github.com/open-rum/openrum/releases) 下载单机部署包 `openrum-compose-{versions.openrum}.tar.gz`，或从 `oci://ghcr.io/open-rum/charts/openrum` 拉取同版本 Helm Chart。两者默认使用 `ghcr.io/open-rum/openrum:{versions.openrum}`（`linux/amd64` 和 `linux/arm64`），无需自行构建。
 
 <Aside type="caution" title="不可用于真实流量">
   本地开发使用的 Compose 配置包含示例凭据，不要让它接入真实流量；请使用上面两条生产路径之一。
@@ -52,7 +56,6 @@ OpenRUM 运行在你自己管理的基础设施中。两种生产部署均处于
 **接入真实流量之前：**
 
 - 想启用 Google、GitHub、飞书 / Lark、钉钉、企业微信、OIDC 或 LDAP 登录，配置[控制台认证](/zh/docs/self-hosting/authentication/)。
-- 逐项核对[首次验收与上线检查](/zh/docs/self-hosting/go-live-checklist/)。
 - 如果前置已有 Nginx、Caddy、云 SLB 或 Cloudflare，阅读[前置已有反向代理](/zh/docs/self-hosting/reverse-proxy/)。
 - 用[容量与保留规划](/zh/docs/self-hosting/capacity/)确定规格。
 - 首次升级之前，配置[备份并完成一次恢复演练](/zh/docs/self-hosting/backup-restore/)。

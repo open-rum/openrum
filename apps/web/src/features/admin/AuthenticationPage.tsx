@@ -1,3 +1,4 @@
+import { useSetupDraft } from "@/features/auth/useSetupDraft";
 import { Textarea } from "@/components/ui/textarea";
 import { NativeSelect } from "@/components/ui/native-select";
 import { providerLabel } from "@/lib/auth/providerLabel";
@@ -117,7 +118,7 @@ export function AuthenticationPage() {
   );
 }
 
-export function AuthenticationSection() {
+export function AuthenticationSection({ providersOnly = false }: { providersOnly?: boolean }) {
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: ["admin", "authentication"],
@@ -125,6 +126,12 @@ export function AuthenticationSection() {
   });
   const session = useQuery(sessionQueryOptions());
   const [draft, setDraft] = useState<Draft>(() => newDraft());
+  const [baseline, setBaseline] = useState(draft);
+  const canDiscard = useSetupDraft(draft !== baseline);
+  function replaceDraft(next: Draft) {
+    setBaseline(next);
+    setDraft(next);
+  }
   const [action, setAction] = useState<"save" | "disable" | "test" | null>(null);
   const [message, setMessage] = useState("");
   const save = useMutation({
@@ -137,7 +144,7 @@ export function AuthenticationSection() {
         secret: draft.secret || undefined,
       }),
     onSuccess: async () => {
-      setDraft((current) => ({ ...current, secret: "", existing: true }));
+      replaceDraft({ ...draft, secret: "", existing: true });
       setMessage(tr("登录方式已保存。"));
       await queryClient.invalidateQueries({ queryKey: ["admin", "authentication"] });
     },
@@ -145,7 +152,8 @@ export function AuthenticationSection() {
   const disable = useMutation({
     mutationFn: () => disableAdminProvider(draft.id),
     onSuccess: async () => {
-      setDraft((current) => ({ ...current, enabled: false }));
+      if (draft === baseline) replaceDraft({ ...draft, enabled: false });
+      else setDraft((current) => ({ ...current, enabled: false }));
       setMessage(tr("登录方式已停用。"));
       await queryClient.invalidateQueries({ queryKey: ["admin", "authentication"] });
     },
@@ -174,7 +182,8 @@ export function AuthenticationSection() {
       kind === "oidc"
         ? undefined
         : query.data?.providers.find((provider) => provider.kind === kind);
-    setDraft(configured ? fromProvider(configured) : newDraft(kind));
+    if (!canDiscard()) return;
+    replaceDraft(configured ? fromProvider(configured) : newDraft(kind));
     setMessage("");
   };
 
@@ -191,7 +200,7 @@ export function AuthenticationSection() {
           </AlertDescription>
         </Alert>
       ) : null}
-      <RegistrationPolicyCard canEdit={isOwner} />
+      {!providersOnly && <RegistrationPolicyCard canEdit={isOwner} />}
       <section
         className="card card-border bg-base-100 p-6"
         aria-labelledby="provider-choices-title"
@@ -263,7 +272,8 @@ export function AuthenticationSection() {
                 type="button"
                 aria-pressed={draft.existing && draft.id === provider.id}
                 onClick={() => {
-                  setDraft(fromProvider(provider));
+                  if (!canDiscard()) return;
+                  replaceDraft(fromProvider(provider));
                   setMessage("");
                 }}
                 className={cn(
@@ -466,7 +476,8 @@ export function AuthenticationSection() {
                     type="button"
                     variant="outline"
                     onClick={() => {
-                      setDraft({ ...newDraft(draft.kind), id: "" });
+                      if (!canDiscard()) return;
+                      replaceDraft({ ...newDraft(draft.kind), id: "" });
                       setMessage("");
                     }}
                   >

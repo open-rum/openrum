@@ -6,9 +6,9 @@ appliesTo: Alpha
 
 import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-单机部署从 `.env.production` 读取配置，该文件由[部署第 2 步](/zh/docs/self-hosting/docker-production/)中的 `./init.sh` 自动生成（或从 `.env.production.example` 复制）。只有文件顶部的核心变量需要填写，其余高级配置均为可选并带有合理默认值。
+[单机安装](/zh/docs/self-hosting/docker-production/#安装-openrum)时，`./init.sh` 会生成 `.env.production` 并填好核心配置。额外选项按需添加。也可复制 `.env.production.example` 手动配置。
 
-修改 `.env.production` 后，在 Compose 目录下先校验配置语法和必填项：
+修改 `.env.production` 后，在 Compose 目录下先校验配置语法和必填项。外置反代和本机 HTTPS 需在 `config` 前加 `-f production.external-proxy.yml`。
 
 ```sh
 docker compose --env-file .env.production -f production.compose.yml config --quiet
@@ -29,6 +29,7 @@ docker compose --env-file .env.production -f production.compose.yml config --qui
 | `OPENRUM_IMAGE`       | `ghcr.io/open-rum/openrum:{versions.openrum}` | 统一应用容器 `openrum` 使用的镜像标签。默认指向官方发行镜像；若配合 `production.build.yml` 从源码构建，可改为本地标签（例如 `openrum-production:{versions.openrum}`）。             |
 | `POSTGRES_PASSWORD`   | 无（必填）                       | OpenRUM 使用的 PostgreSQL 账号密码，由 `./init.sh` 自动生成。                                                                                                          |
 | `CLICKHOUSE_PASSWORD` | 无（必填）                       | OpenRUM 使用的 ClickHouse 账号密码，由 `./init.sh` 自动生成。                                                                                                          |
+| `OPENRUM_INSTALL_ID` | 脚本生成时保留 | 用于恢复时核对实例。旧配置没有此项时无需补填。 |
 | `OPENRUM_MASTER_KEY`  | 空（`./init.sh` 自动生成）       | 恰好 32 字节随机数据的 Base64（`openssl rand -base64 32`）。填写后即自动启用控制台加密托管凭据（SMTP、对象存储、告警渠道、OAuth/OIDC/LDAP），主密钥不存入 PostgreSQL。 |
 
 两个数据库密码要在第一次启动前确定，之后视为固定。以后更换它们是数据库层面的操作，不是直接修改这个文件。
@@ -77,12 +78,18 @@ docker compose --env-file .env.production -f production.compose.yml config --qui
 
 ## ClickHouse 拓扑与自动迁移
 
+- **全新单机**。推荐 `standalone`，无需 Keeper。支持空项目检测的 `init.sh` 默认写入 `OPENRUM_CLICKHOUSE_CONFIG=openrum-standalone.xml`，保留 `CLICKHOUSE_TOPOLOGY=auto`。多节点高可用请参阅[分布式部署](/zh/docs/getting-started/production-deployment/)。
+- **兼容旧配置**。v0.4.1 部署包的 `init.sh` 不写入 XML 选项。该项为空时，Compose 仍挂载 `openrum-cluster.xml`，使用内嵌 Keeper、单分片和单副本，无法提供跨节点容错。
+- **升级或恢复**。保留原 `.env.production`、项目名、主密钥和 ClickHouse 配置。不要重跑 `init.sh` 或使用 `--force`。更换 XML 不会迁移已有表。
+
+初始化和启动应使用同一 Docker 上下文和项目，不要用 `-p` 临时改名。若脚本无法检查容器或卷，或检测到已有数据，先核对目标并找回原配置。备份、恢复和升级前清除与配置文件冲突的环境变量。
+
 | 变量                        | 默认值                | 作用                                                                                                                                                                        |
 | --------------------------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CLICKHOUSE_TOPOLOGY`       | `auto`                | ClickHouse 表拓扑：`auto`、`standalone`、`replicated` 或 `shared`。`auto` 在升级检测到存量 `*_local` 表时保持 `replicated`，全新部署则按 ClickHouse 配置自动匹配。          |
+| `CLICKHOUSE_TOPOLOGY` | `auto` | 优先识别已有表，再检查集群配置和 SharedMergeTree 支持，见[识别顺序](/zh/docs/self-hosting/data-stores/) |
 | `CLICKHOUSE_CLUSTER`        | `openrum_cluster`     | `CLICKHOUSE_TOPOLOGY` 解析为 `replicated` 时用于 `ON CLUSTER` 的集群名。                                                                                                    |
-| `OPENRUM_CLICKHOUSE_CONFIG` | `openrum-cluster.xml` | 从 `./clickhouse/config.d/` 挂载的 ClickHouse 服务端配置。升级存量单机卷时保持默认值 `openrum-cluster.xml`；全新单机部署可设为 `openrum-standalone.xml` 以关闭内置 Keeper。 |
-| `OPENRUM_AUTO_MIGRATE`      | `true`                | 在 `openrum` 对外提供 HTTP 服务前，在共享 PostgreSQL 咨询锁内自动执行幂等的 PostgreSQL 与 ClickHouse 迁移，使单机升级只需一条命令。                                         |
+| `OPENRUM_CLICKHOUSE_CONFIG` | 未设置时 `openrum-cluster.xml` | 选择 `./clickhouse/config.d/` 下挂载的服务端 XML |
+| `OPENRUM_AUTO_MIGRATE` | `true` | 启动前执行数据库迁移，升级版本参见[运维指南](/zh/docs/self-hosting/docker-operations/) |
 
 ## 吞吐
 
@@ -90,7 +97,7 @@ docker compose --env-file .env.production -f production.compose.yml config --qui
 
 | 变量                               | 默认值 | 作用                                                                                                                                 |
 | ---------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `OPENRUM_KAFKA_RETENTION_DURATION` | `168h` | Kafka 保留已接收 Event 的时长（7 天）。OpenRUM 用它判断 Consumer 在数据过期之前还有多少时间消化积压。要和 Topic 的真实保留时间一致。 |
+| `OPENRUM_KAFKA_RETENTION_DURATION` | `168h` | 用于估算 Consumer 追平积压的剩余时间。修改此项不会改变 Kafka 的实际保留期，请与 Broker 或主题配置保持一致。 |
 | `OPENRUM_CONSUMER_WORKERS`         | `4`    | 把 Kafka 消息写入 ClickHouse 的并行 Consumer 工作线程数。只有在 Consumer 延迟持续偏高时才调大。                                      |
 | `OPENRUM_CONSUMER_FLUSH_INTERVAL`  | `10ms` | Consumer 攒批后等待多久写入 ClickHouse。一个批次累计到 1,000 行或 4 MiB 时也会立即写入。                                             |
 
@@ -175,8 +182,7 @@ docker compose --env-file .env.production -f production.compose.yml up -d --wait
 （若使用了 `production.external-proxy.yml` 或 `production.build.yml`，请一并带上对应的 `-f` 参数。）Compose 只会重建配置发生变化的服务，其余服务继续运行。其他设置（包括在 Console 里配置的项）见[配置参考](/zh/docs/reference/configuration/)。
 
 <Aside type="note" title="改用 Kubernetes？">
-  Helm Chart 将相同的配置项暴露为 Chart values 与运行时 Secret 键。按场景查看 `values.yaml` 示例请见
-  [Helm 配置](/zh/docs/self-hosting/helm-configuration/)，完整键值请见 [Helm values
+  按场景查看 Helm values 与运行时 Secret 示例请见[配置与运维](/zh/docs/self-hosting/helm-configuration/)，完整键值请见 [Helm values
   参考](/zh/docs/reference/helm-values/)。
 </Aside>
 

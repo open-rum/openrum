@@ -1,12 +1,12 @@
 ---
 title: Install services
-description: Install the published Helm chart with your credentials and HTTPS, then verify it.
+description: Install OpenRUM with Helm and confirm that the sign-in or setup page opens.
 appliesTo: Alpha
 ---
 
 import { Steps, Aside, LinkCard } from "@astrojs/starlight/components";
 
-[① Prepare](/docs/getting-started/production-deployment/) → **② Install** → [③ Initialize and verify](/docs/getting-started/production-deployment/first-run/)
+[Deployment preparation](/docs/getting-started/production-deployment/) → **Install services** → [First use](/docs/getting-started/production-deployment/first-run/) → [Configuration and operations](/docs/self-hosting/helm-configuration/)
 
 Use the namespace, databases and Kafka topics from preparation. Replace every sample address, domain and credential before installing.
 
@@ -116,8 +116,8 @@ Use the namespace, databases and Kafka topics from preparation. Replace every sa
    <details>
    <summary>Adjust deployment defaults only if needed</summary>
 
-   - `config.clickhouse.topology` defaults to `auto`. Set `shared` for ClickHouse Cloud if needed or specify `config.clickhouse.cluster` for a replicated cluster (default `openrum_cluster`). If `system.disks` is inaccessible, set `config.storagePressure.guardEnabled: false` and monitor storage separately.
-   - For [external Redis](/docs/self-hosting/kubernetes/#redis-bundled-or-external), set `redis.mode: external` and `redis.external.address` to a private endpoint such as `redis.example:6379`. OpenRUM connects without a password or TLS.
+   - For distributed deployments, use a replica-capable external ClickHouse cluster. The cluster supplies Keeper or ZooKeeper and shard and replica macros. Match `config.clickhouse.cluster` to the cluster name. Helm installs no coordination service. Topology defaults to `auto`. For ClickHouse Cloud, choose `shared` if needed. If `system.disks` is restricted, set `config.storagePressure.guardEnabled: false` and monitor disk space separately.
+   - For [external Redis](/docs/self-hosting/helm-configuration/#redis-bundled-or-external), set `redis.mode: external` and `redis.external.address` to a private endpoint such as `redis.example:6379`. OpenRUM connects without a password or TLS.
    - To create topics during first install when Kafka accepts the chart's client without extra authentication, use `kafkaInit.enabled: true`. For the three-broker example use `partitions: 12`, `replicationFactor: 3` and `minInsyncReplicas: 2` under `kafkaInit`.
    - Set `config.updateCheckEnabled: false` for offline clusters. Set `config.geoCountryHeader` and `config.geoTrustedProxies` together for country headers.
    - To lock settings at deployment, use `config.smtp` with `SMTP_PASSWORD`, `config.objectStorage` with Secret credentials or an IAM/RAM role, or `config.auth` (including `allowSignup`) with `OPENRUM_AUTH_*` secrets. Otherwise use the wizard for [sign-in](/docs/self-hosting/authentication/), email, storage, registration and retention.
@@ -145,7 +145,10 @@ Use the namespace, databases and Kafka topics from preparation. Replace every sa
    kubectl -n openrum get pods,deploy,ingress
    ```
 
-   Installation runs database migrations before starting applications. For deployment or health-test failures:
+   Check that all five Deployments are available. `helm test` probes API, Ingest and Web liveness.
+
+   <details>
+   <summary>Inspect logs if installation or health checks fail</summary>
 
    ```sh wrap
    kubectl -n openrum get jobs
@@ -154,14 +157,18 @@ Use the namespace, databases and Kafka topics from preparation. Replace every sa
    kubectl -n openrum describe pods
    ```
 
-   **Success:** Installation and Helm tests pass, all five Deployments are available, and `https://rum.example.com` opens without certificate errors. `helm test` probes API, Ingest and Web liveness. Verify real events next.
+   </details>
+
+1. ## Open the site in your browser
+
+   From an allowed browser, open `https://rum.example.com/`. **Installation is complete when the browser trusts the certificate and shows the OpenRUM sign-in or setup page.** Keep access restricted until the first administrator exists.
 
 </Steps>
 
 <LinkCard
-  title="Next up · Initialize and verify"
+  title="Next up · First use"
   href="/docs/getting-started/production-deployment/first-run/"
   description="Create the administrator, check Console monitoring and verify an event from your application."
 />
 
-For custom settings, see [Helm configuration](/docs/self-hosting/helm-configuration/), [Kubernetes and Helm](/docs/self-hosting/kubernetes/) and the [values reference](/docs/reference/helm-values/).
+For custom settings, see [Configuration and operations](/docs/self-hosting/helm-configuration/) and the [Helm values reference](/docs/reference/helm-values/).

@@ -13,7 +13,7 @@ Back up these as one recovery set:
 - **ClickHouse**: Events and rollups.
 - **Object storage** (optional): Source Map Artifacts and uploaded avatars. OpenRUM backups never copy bucket contents; protect the bucket with the provider's versioning or replication.
 
-Kafka and Redis are buffers and caches and are not restored from backups. Find how you deployed OpenRUM below and follow that section.
+A full single-host backup also includes the Kafka and Redis volumes. Recovery of pending Events depends on Kafka writing its logs to the archived volume.
 
 <span id="single-host-docker" aria-hidden="true"></span>
 
@@ -67,9 +67,11 @@ Each dump is mode `600` and files older than seven days are deleted. Copy the du
 
 ### Full offline backup and verification
 
-`backup-production.sh` stops the stack, archives every data volume with a `SHA256SUMS` file, then restarts the stack. Schedule downtime, choose a new absolute path on a mounted backup disk, and preload the helper image `alpine:3.24` in offline environments.
+`backup-production.sh` stops the stack and archives the PostgreSQL, ClickHouse data and logs, Kafka and Redis volumes, plus Caddy data and configuration when bundled. It restarts the stack before checking the Kafka archive and writing `SHA256SUMS`. Back up custom volumes and bind mounts separately.
 
-1. **Check where Kafka writes.** The event partitions should be inside the named volume `openrum-production_kafka-data`. Compare its mount point with the broker's `logDir`:
+Schedule downtime and choose a new absolute path on a mounted backup disk. Both backup and restore need a trusted `alpine:3.24` image. Scripts with local image support pull only when it is missing. For offline use, preload it in the same Docker context. The v0.4.1 scripts always pull and require registry or mirror access.
+
+1. **Check where Kafka writes.** The event partitions should be inside this project’s Kafka volume (default `openrum-production_kafka-data`). Compare its mount point with the broker's `logDir`:
 
    ```sh
    docker inspect --format '{{range .Mounts}}{{println .Name .Destination}}{{end}}' "$(compose ps -q kafka)"
@@ -84,7 +86,7 @@ Each dump is mode `600` and files older than seven days are deleted. Copy the du
      --bootstrap-server kafka:19092 --group openrum-consumer-v1 --describe
    ```
 
-2. **Run the backup.** With bundled Caddy:
+2. **Run the backup.** For Kafka logs outside the volume, pause writes and drain the backlog first. Append `--allow-ephemeral-kafka` only if the script supports it. The archive excludes those logs. This example uses bundled Caddy.
 
    ```sh
    backup_dir="/mnt/openrum-backups/openrum-$(date -u +%Y%m%dT%H%M%SZ)"
@@ -117,7 +119,9 @@ If your bundle's scripts accept only the backup directory, they always use `prod
 
 ### Restore on a replacement host
 
-1. **Prepare a clean host.** Install Docker and Compose and unpack the **same release bundle** that produced the backup (or check out its source tag and enter `deploy/compose/`). Define the `compose` function for the original proxy mode, restore `.env.production` with mode `600`, and pull or build the exact image in `OPENRUM_IMAGE`. Preload `alpine:3.24` for an offline restore. Do not run `docker compose up` yet: the restore script refuses to run when `openrum-production` containers or volumes already exist.
+1. **Prepare a clean host.** Install Docker and Compose and unpack the **same release bundle** that produced the backup (or check out its source tag and enter `deploy/compose/`). Restore the original `.env.production` with mode `600`. Keep the original project name, master key and ClickHouse settings. **Do not run `init.sh` or start containers yet.** The restore script stops if the target project already has containers or volumes.
+
+   Define the `compose` function for the original proxy mode and pull or build the exact image in `OPENRUM_IMAGE`. Prepare `alpine:3.24` as described in [backup requirements](#full-offline-backup-and-verification).
 
 2. **Restore the archive.** Copy the decrypted backup directory to the host and pass the original proxy mode:
 
@@ -125,7 +129,7 @@ If your bundle's scripts accept only the backup directory, they always use `prod
    bash ./restore-production.sh --proxy caddy /mnt/openrum-backups/openrum-YYYYMMDDTHHMMSSZ
    ```
 
-   Use `--proxy external` for an external proxy archive, or set `OPENRUM_PROXY` in the restored `.env.production` and pass only the directory. The script verifies `.env.production` and `SHA256SUMS` first and never overwrites existing data. If an earlier restore failed mid-way, investigate and retry on a clean host; the script will not delete leftovers for you.
+   Use `--proxy external` for an external proxy archive, or set `OPENRUM_PROXY` in the restored `.env.production` and pass only the directory. The script checks the configuration and `SHA256SUMS`. It also checks `OPENRUM_INSTALL_ID` and `CLICKHOUSE_LAYOUT` when recorded in `MANIFEST`. For older backups without those fields, verify the original configuration yourself. If an earlier restore failed mid-way, investigate and retry on a clean host. The script will not delete leftovers for you.
 
 3. **Start, verify, then cut over traffic.**
 
@@ -149,7 +153,7 @@ compose up -d --wait
 
 ## Distributed deployment
 
-On Kubernetes, PostgreSQL, ClickHouse, Kafka and Redis run outside the chart, usually as managed services. The chart does not back them up; use the provider's backups or the tools below.
+On Kubernetes, PostgreSQL, ClickHouse and Kafka run outside the chart. Redis is bundled by default or can be external. The chart does not back up these services. Use provider backups or the tools below.
 
 ### Recovery objectives
 
@@ -180,7 +184,7 @@ psql <new-drill-dsn> -c 'SELECT version, applied_at FROM openrum_schema_migratio
 ### ClickHouse backup and restore
 
 1. **Take consistent backups:** on managed ClickHouse, enable scheduled volume/cluster snapshots; on self-managed clusters, use ClickHouse native `BACKUP DATABASE openrum TO S3(...)` (or `clickhouse-backup`) targeting a private encrypted bucket, covering both `rum_events_local` and all `*_local` rollup tables plus `openrum_schema_migrations`.
-2. **Restore into an isolated cluster or database first:** ensure the `openrum_cluster` definition, shard/replica macros and Keeper/ZooKeeper are healthy before running `RESTORE DATABASE openrum FROM ...` or attaching restored disk snapshots.
+2. **Restore into an isolated cluster or database first:** for replicated layouts ensure the `openrum_cluster` definition, shard/replica macros and Keeper/ZooKeeper are healthy before running `RESTORE DATABASE openrum FROM ...` or attaching restored disk snapshots.
 3. **Verify schema and query health before cutting over:** run `/app/migrate status clickhouse`, confirm row counts in `rum_events` and rollup tables (`project_metrics_1m`, `performance_metrics_1m`, `session_metrics_1h`, `issue_metrics_5m`, `api_metrics_1m`), and verify recent queries in the Console.
 4. **Reconcile with PostgreSQL and Kafka:** align the ClickHouse recovery point with PostgreSQL, then verify Consumer lag and restart Ingest/Consumer traffic only after both stores are writable.
 

@@ -35,7 +35,7 @@ kubectl -n openrum describe pod <pod 名称>
 
 迁移 Job 作为 Helm 的 pre-install 与 pre-upgrade hook，在各 Deployment 滚动之前运行。失败时按日志修复原因，
 再重新执行 `helm upgrade`。Pod 启动后迟迟不就绪，说明 `/health/ready` 探针失败，该探针会检查服务依赖的数据库；
-`describe pod` 会显示探针失败记录。参见 [Kubernetes](/zh/docs/self-hosting/kubernetes/)。
+`describe pod` 会显示探针失败记录。参见 [迁移排查](/zh/docs/self-hosting/helm-configuration/#安装与迁移)。
 
 两种部署中，只有服务能连通其依赖时 `/health/ready` 才返回 `200`。重启任何服务之前，先检查托管服务的凭据与网络访问。
 
@@ -56,7 +56,7 @@ kubectl -n openrum describe pod <pod 名称>
 
 沿事件从浏览器到 ClickHouse 的路径逐段检查，停在第一个出问题的环节：
 
-1. **SDK：** `init()` 中的 `dsn` 属于该项目，浏览器网络面板中 `POST /ingest/v1/envelope` 请求成功。
+1. **SDK**。确认 `dsn` 属于目标项目。检查 `POST /ingest/v1/envelope` 的 [`accepted`、`rejected` 与存储压力响应头](/zh/docs/reference/ingest-responses/)。硬停止或全无效批次也能返回 2xx。
 2. **Origin：** 页面来源在项目允许的 Origin 列表中。Ingest 返回 `401` 或 `403` 时，SDK 会在当前页面内停止上报且不输出日志，
    参见 [DSN 被拒绝会让整个页面停止上报](/zh/docs/sdk/browser/#dsn-被拒绝会让整个页面停止上报)。
 3. **Ingest：** 在 `compose logs openrum` 或 `kubectl -n openrum logs -l app.kubernetes.io/component=ingest`

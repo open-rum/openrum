@@ -4,7 +4,7 @@ description: What PostgreSQL, ClickHouse (standalone, shared, and replicated top
 appliesTo: Alpha
 ---
 
-OpenRUM keeps control data and telemetry in different stores on purpose. Control data is small, relational, and must never be lost. Telemetry is large, append-only, and queried in aggregate. Each store below has one job, and only two of them are a primary source of truth.
+PostgreSQL and ClickHouse hold the authoritative monitoring data. Protect uploaded files separately when object storage is enabled.
 
 | Store | Holds | Source of truth |
 | --- | --- | --- |
@@ -31,7 +31,7 @@ Losing PostgreSQL means nobody can sign in or change configuration, and Ingest l
 
 ## ClickHouse
 
-ClickHouse holds every stored Event in one raw table (`rum_events`) and a set of pre-aggregated rollup tables kept up to date by materialized views as Events are inserted. Overview, ranking, list, trend, and facet queries read the rollups; single-entity drill-downs and samples read `rum_events`.
+ClickHouse stores raw Events and updates rollups through materialized views. Overviews and trends use rollups. Drill-downs and samples read raw Events.
 
 | Table | Used for |
 | --- | --- |
@@ -43,6 +43,8 @@ ClickHouse holds every stored Event in one raw table (`rum_events`) and a set of
 | `measurement_metrics_1m` | Numeric Custom Event measurement aggregates |
 | `api_metrics_1m` | API request volume, latency, and failures |
 | `issue_metrics_5m` | Issue occurrence counts |
+| `resource_metrics_1m`, `resource_country_1m` | [Static resource](/docs/product/performance/#static-resources) performance and country breakdown |
+| `filter_metrics_1m` | Filter counts |
 | `usage_records`, `usage_metrics_1h` | Per-Project volume shown under Usage |
 | `event_stack_mappings` | Mapped stack frames for errors |
 
@@ -56,12 +58,14 @@ OpenRUM supports three ClickHouse schema topologies controlled by `CLICKHOUSE_TO
 | `shared` | Single-layer `SharedMergeTree` / `SharedAggregatingMergeTree` tables | Managed by provider | ClickHouse Cloud |
 | `replicated` | `*_local` (`Replicated*MergeTree`) + `Distributed` views with `ON CLUSTER <CLICKHOUSE_CLUSTER>` | Yes | Self-hosted multi-node ClickHouse clusters, and existing single-host upgrades that started with `openrum-cluster.xml` |
 
-With `CLICKHOUSE_TOPOLOGY=auto`:
+Explicit settings take priority. `auto` stops at the first match.
 
-1. Existing installations that already have `rum_events_local` stay on `replicated` so upgrades never break existing tables.
-2. Otherwise, if `CLICKHOUSE_CLUSTER` is present in `system.clusters`, OpenRUM selects `replicated`.
-3. Otherwise, if the server advertises `SharedMergeTree`, OpenRUM selects `shared`.
-4. Otherwise, OpenRUM selects `standalone`.
+1. If `rum_events_local` exists, retain `replicated`.
+2. For an existing non-`Distributed` `rum_events`, an engine starting with `Shared` selects `shared`. Other engines select `standalone`.
+3. Otherwise a matching `CLICKHOUSE_CLUSTER` in `system.clusters` selects `replicated`.
+4. Finally, choose `shared` if `SharedMergeTree` is available, otherwise `standalone`.
+
+Detection never converts existing data. Single-host embedded Keeper serves one shard with one replica and provides no cross-node redundancy. See [installation and upgrade settings](/docs/self-hosting/docker-configuration/).
 
 Events expire by the Project's retention policy, and aggregates by their own, so raw data can be shorter-lived than the charts built from it. See [Data retention](/docs/self-hosting/storage-pressure/) and [ClickHouse operations](/docs/self-hosting/dependencies/#clickhouse).
 
@@ -69,15 +73,15 @@ Events expire by the Project's retention policy, and aggregates by their own, so
 
 Ingest writes accepted Envelopes to the event topic (`rum-events-v1` by default), and the Consumer reads them as a consumer group. Failed items go to a second topic with the same name plus `.dlq`. Single-host Compose creates both with 12 partitions.
 
-Kafka is the one store where loss means losing accepted Events, because Ingest has already answered `202`. It is also the buffer that lets the Consumer fall behind safely, so its retention must outlast your longest expected ClickHouse outage. See [Capacity planning](/docs/self-hosting/capacity/) and [Kafka operations](/docs/self-hosting/dependencies/#kafka).
+Single-host production defaults to one broker, 12 partitions, replication factor and minimum ISR of one, and 168 h retention. Outages can block writes. Expiry or volume loss can remove queued data. Back up ClickHouse for stored Events.
 
 ## Redis
 
-Redis holds short-lived state that is safe to lose: fixed-window counters behind [rate limits](/docs/product/rate-limits/), query caches, sign-in throttling, each Project's last-seen SDK status, and the optional Worker heartbeat. When Redis is unavailable, each Ingest process enforces half the configured limit locally so rate limiting degrades rather than failing open. Nothing in Redis needs a backup. See [Redis operations](/docs/self-hosting/dependencies/#redis).
+Redis stores limits, caches, onboarding state and heartbeats. The data is rebuildable, but an outage affects API and Ingest readiness. Local limits only help requests that still reach Ingest.
 
 ## Object storage
 
-Object storage is optional. It holds the Source Map files uploaded for each Release and uploaded user profile avatars; PostgreSQL keeps their metadata. Without it, every other feature works, but new Source Maps and user avatars cannot be uploaded and minified stack frames stay unmapped. Use an Alibaba Cloud OSS or S3-compatible bucket (AWS S3, MinIO, Cloudflare R2) with its own lifecycle rules, because artifacts do not follow Event retention. See [Configure object storage](/docs/self-hosting/object-storage-setup/).
+Optional object storage holds Source Maps and avatars. PostgreSQL holds metadata. Manage bucket backups and lifecycle separately. An outage at a configured endpoint can affect Worker readiness. See [object storage](/docs/self-hosting/object-storage-setup/).
 
 ## Which stores a backup must cover
 

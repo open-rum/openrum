@@ -96,7 +96,12 @@ export default defineConfig({
         defaultLocale: "root",
         locales: Object.fromEntries(Object.entries(locales).map(([key, { lang }]) => [key, lang])),
       },
-      filter: (url) => !/^\/design(?:\/|$)/.test(new URL(url).pathname),
+      filter: (url) => {
+        const { pathname } = new URL(url);
+        return (
+          !/^\/design(?:\/|$)/.test(pathname) && !pathname.endsWith("/self-hosting/kubernetes/")
+        );
+      },
     }),
     starlight({
       title: "OpenRUM",
@@ -170,7 +175,6 @@ export default defineConfig({
                     { slug: "docs/getting-started/production-deployment/install" },
                     { slug: "docs/getting-started/production-deployment/first-run" },
                     { slug: "docs/self-hosting/helm-configuration" },
-                    { slug: "docs/self-hosting/kubernetes" },
                   ],
                 },
                 { slug: "docs/self-hosting/reverse-proxy" },

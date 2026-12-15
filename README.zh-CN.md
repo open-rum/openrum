@@ -135,7 +135,7 @@ pnpm openrum stop
 | 适合 | 一台 Linux 服务器上快速部署、运维量最小 | 需要多副本故障切换、各服务独立扩缩容 |
 | 应用服务 | 一个统一应用容器（`openrum`），自动 HTTPS | `api`、`ingest`、`consumer`、`worker`、`web` 各自独立部署，另有迁移 Job |
 | 数据服务 | PostgreSQL、ClickHouse、Kafka、Redis 与应用同机运行 | 自备 PostgreSQL、ClickHouse、Kafka；Redis 可用内置或自备 |
-| 从这里开始 | [安装指南](https://openrum.dev/zh/docs/self-hosting/docker-production/) | [部署准备](https://openrum.dev/zh/docs/getting-started/production-deployment/) · [Helm 配置](https://openrum.dev/zh/docs/self-hosting/helm-configuration/) |
+| 从这里开始 | [安装指南](https://openrum.dev/zh/docs/self-hosting/docker-production/) | [部署准备](https://openrum.dev/zh/docs/getting-started/production-deployment/) · [配置与运维](https://openrum.dev/zh/docs/self-hosting/helm-configuration/) |
 
 接入真实流量前，请逐项完成[生产上线前检查清单](https://openrum.dev/zh/docs/self-hosting/go-live-checklist/)。
 

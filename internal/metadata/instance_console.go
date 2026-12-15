@@ -17,6 +17,7 @@ type InstanceConsole struct {
 	OrganizationID uuid.UUID
 	ProjectID      uuid.UUID
 	PublicKey      string
+	APISampleRate  float64
 	CanView        bool
 }
 
@@ -211,7 +212,7 @@ func InitializeInstanceConsole(ctx context.Context, transaction *sql.Tx, organiz
 		OrganizationID: organizationID, Name: "OpenRUM Console", Slug: "openrum-console",
 		Description: "我监控我自己",
 		SDKPlatform: SDKPlatformReact, AllowedOrigins: origins, Environment: "production",
-		RetentionDays: 14, EventSampleRate: 1, ErrorSampleRate: 1,
+		RetentionDays: 14, EventSampleRate: 1, APISampleRate: 1, ErrorSampleRate: 1,
 	}, "OpenRUM Console")
 	if err != nil {
 		return err
@@ -224,14 +225,14 @@ func InitializeInstanceConsole(ctx context.Context, transaction *sql.Tx, organiz
 func (repository *InstanceConsoleRepository) ForUser(ctx context.Context, userID uuid.UUID) (InstanceConsole, error) {
 	var console InstanceConsole
 	err := repository.database.QueryRowContext(ctx, `
-		SELECT c.organization_id, p.id, k.public_key, EXISTS (
+		SELECT c.organization_id, p.id, k.public_key, p.api_sample_rate, EXISTS (
 			SELECT 1 FROM organization_members m WHERE m.organization_id=c.organization_id AND m.user_id=$1
 		)
 		FROM instance_console c
 		JOIN projects p ON p.id=c.project_id AND p.organization_id=c.organization_id
 		JOIN project_keys k ON k.project_id=p.id
 		WHERE p.status='active' AND k.is_default AND k.revoked_at IS NULL AND k.public_key IS NOT NULL`,
-		userID).Scan(&console.OrganizationID, &console.ProjectID, &console.PublicKey, &console.CanView)
+		userID).Scan(&console.OrganizationID, &console.ProjectID, &console.PublicKey, &console.APISampleRate, &console.CanView)
 	if errors.Is(err, sql.ErrNoRows) {
 		return InstanceConsole{}, ErrNotFound
 	}

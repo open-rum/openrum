@@ -115,6 +115,13 @@ while (($#)); do
   esac
 done
 [[ -n $backup_dir && ! -e $backup_dir && ! -L $backup_dir ]] || usage
+# Shell exports override --env-file, even on a legacy installation where an
+# absent XML setting must keep the bundled cluster configuration.
+for key in OPENRUM_CLICKHOUSE_CONFIG CLICKHOUSE_TOPOLOGY OPENRUM_INSTALL_ID OPENRUM_MASTER_KEY POSTGRES_PASSWORD CLICKHOUSE_PASSWORD; do
+  if [[ -n ${!key+x} && "$(grep "^$key=" "$script_dir/.env.production" || true)" != "$key=${!key}" ]]; then
+    die "Conflicting $key in the shell. Unset it and use the original .env.production."
+  fi
+done
 resolve_compose ""
 
 volumes=(postgres-data clickhouse-data clickhouse-logs kafka-data redis-data)
@@ -148,9 +155,24 @@ while IFS= read -r offset; do
 done <<<"$offsets"
 grep -Eq '^rum-events-v1:[0-9]+:[0-9]+$' <<<"$offsets" || die "No partition end offsets for rum-events-v1."
 
-image=$("${compose[@]}" config --environment | sed -n 's/^OPENRUM_IMAGE=//p')
+settings=$("${compose[@]}" config --environment | grep -E '^(OPENRUM_IMAGE|COMPOSE_PROJECT_NAME|OPENRUM_CLICKHOUSE_CONFIG|CLICKHOUSE_TOPOLOGY|OPENRUM_INSTALL_ID)=')
+install_id=$(sed -n 's/^OPENRUM_INSTALL_ID=//p' <<<"$settings")
+xml=$(sed -n 's/^OPENRUM_CLICKHOUSE_CONFIG=//p' <<<"$settings")
+topology=$(sed -n 's/^CLICKHOUSE_TOPOLOGY=//p' <<<"$settings")
+[[ -z $install_id || $install_id =~ ^[a-f0-9]{48}$ ]] || die "Invalid OPENRUM_INSTALL_ID."
+layout="${xml:-openrum-cluster.xml}:${topology:-auto}"
+[[ $layout =~ ^[a-zA-Z0-9_.-]+:[a-zA-Z0-9_-]+$ ]] || die "Invalid ClickHouse configuration."
+image=$(sed -n 's/^OPENRUM_IMAGE=//p' <<<"$settings")
 [[ -n $image ]] || die "Cannot determine OPENRUM_IMAGE."
-docker pull alpine:3.24 >/dev/null
+# Resolve the exact helper before stopping the stack or creating any volumes.
+# Use its immutable local ID throughout, even if the tag changes during the run.
+helper=alpine:3.24
+if ! helper_id=$(docker image inspect --format '{{.Id}}' "$helper" 2>/dev/null); then
+  docker pull "$helper" >/dev/null ||
+    die "Cannot pull $helper. Load a trusted copy of $helper into this Docker context and retry."
+  helper_id=$(docker image inspect --format '{{.Id}}' "$helper") || die "Cannot inspect $helper after pulling it."
+fi
+[[ $helper_id =~ ^sha256:[0-9a-f]{64}$ ]] || die "Cannot identify the local $helper image."
 umask 077
 mkdir -m 700 "$backup_dir"
 
@@ -171,6 +193,7 @@ trap 'exit 143' TERM
 {
   printf 'BACKUP_TIME=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   printf 'OPENRUM_PROXY=%s\nOPENRUM_IMAGE=%s\n' "$proxy_mode" "$image"
+  printf 'OPENRUM_INSTALL_ID=%s\nCLICKHOUSE_LAYOUT=%s\n' "$install_id" "$layout"
   for file in "${files[@]}"; do printf 'COMPOSE_FILE=%s\n' "${file##*/}"; done
   printf 'VOLUMES=%s\nKAFKA_LOG_DIRS=%s\n' "${volumes[*]}" "$log_dirs"
   while IFS= read -r offset; do printf 'KAFKA_END_OFFSET=%s\n' "$offset"; done <<<"$offsets"
@@ -181,8 +204,8 @@ resume_needed=true
 "${compose[@]}" stop
 for name in "${volumes[@]}"; do
   engine_name=$(volume_name "$name")
-  docker run --rm --mount "type=volume,src=$engine_name,dst=/data,readonly" \
-    alpine:3.24 tar -czf - -C /data . >"$backup_dir/$name.tgz"
+  docker run --rm --pull=never --mount "type=volume,src=$engine_name,dst=/data,readonly" \
+    "$helper_id" tar -czf - -C /data . >"$backup_dir/$name.tgz"
 done
 "${compose[@]}" up -d --wait
 resume_needed=false

@@ -126,6 +126,10 @@ function bundleReadme(version) {
 
 This archive contains everything needed to run OpenRUM on a single Linux host with Docker Compose — no source repository required.
 
+Use \`init.sh\` only on an empty Docker Compose project with a reachable daemon. It selects \`openrum-standalone.xml\` and \`CLICKHOUSE_TOPOLOGY=auto\`. Set \`OPENRUM_CLICKHOUSE_CONFIG=openrum-cluster.xml\` before initialization to opt into single-node embedded Keeper. Existing env files without an XML setting still use that legacy layout.
+
+For upgrades and restores, retain the original \`.env.production\`, master key, project name and ClickHouse settings. Never rerun \`init.sh\` or change Docker context between initialization and startup. Backups record the installation ID and layout for restore checks.
+
 ## Quick start (bundled Caddy automatic HTTPS)
 
 1. Point your DNS record (for example \`rum.example.com\`) to this host and open TCP 80/443 (and UDP 443).
@@ -142,7 +146,7 @@ This archive contains everything needed to run OpenRUM on a single Linux host wi
    docker compose --env-file .env.production -f production.compose.yml up -d
    \`\`\`
 
-4. Open \`https://rum.example.com/setup\` to create the first administrator account and configure optional SMTP email or object storage in the Console.
+4. Open \`https://rum.example.com\`. The setup or login page confirms installation. Restrict access until the first administrator has been created.
 
 ## Behind an existing reverse proxy (Nginx / Caddy / Traefik / Cloud LB)
 
@@ -162,13 +166,13 @@ This archive contains everything needed to run OpenRUM on a single Linux host wi
 
 ## Upgrade
 
-Run the next release's upgrade from this directory. It checks compatibility and your settings, backs up PostgreSQL online, replaces these files and verifies the new version:
+Run the upgrade from this directory. The target bundle checks your settings, backs up PostgreSQL online, replaces managed files and verifies the new version. Keep the original master key. Scripts that compare it with the existing container require Python 3.
 
 \`\`\`sh
 ./upgrade.sh --to <new-version>
 \`\`\`
 
-Add \`--check\` to run only the checks, or \`--backup-mode full\` to archive every data volume first (this stops the stack during the backup).
+Add \`--check\` to preview the plan (writes under \`.upgrade/\` without pulling images or restarting services). Use \`--backup-mode full\` to stop the stack and archive the designated Compose volumes. Startup and migrations can interrupt service in either mode.
 
 ## Backup and restore
 

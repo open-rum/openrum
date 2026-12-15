@@ -1,53 +1,86 @@
 ---
-title: Helm 配置
-description: 分布式部署中常用的 values.yaml 与运行时 Secret 配置示例。
+title: 配置与运维
+description: 查阅 OpenRUM Helm Chart 资源和限制，配置凭据、网络和高可用，排查迁移与升级问题。
 appliesTo: Alpha
 ---
 
-import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+import { Aside } from "@astrojs/starlight/components";
 
-分布式部署从独立的 `values.production.yaml` 读取非机密配置，并从已创建的 Kubernetes Secret（`config.existingSecret`，默认 `openrum-runtime`）读取敏感凭据。请始终把环境配置放在自己的 values 文件中，不要直接修改 Chart 源码。完整的权威键位与默认值清单见 [Helm values 参考](/zh/docs/reference/helm-values/)。
+<span id="前置要求" aria-hidden="true"></span>
 
-修改 `values.production.yaml` 后，先在本地渲染校验再应用到集群：
+[部署准备](/zh/docs/getting-started/production-deployment/) → [安装服务](/zh/docs/getting-started/production-deployment/install/) → [首次使用](/zh/docs/getting-started/production-deployment/first-run/) → **配置与运维**
 
-```sh
-helm template openrum oci://ghcr.io/open-rum/charts/openrum \
-  --version {versions.openrum} --namespace openrum \
-  --values values.production.yaml > /dev/null
-```
+首次部署请按上方顺序安装服务、初始化管理员。所有默认值见 [Helm values 参考](/zh/docs/reference/helm-values/)。
+
+## Chart 会创建哪些资源
+
+<span id="chart-与镜像" aria-hidden="true"></span>
+
+Chart `oci://ghcr.io/open-rum/charts/openrum` 需要 Kubernetes 1.28 或更高版本。固定 `--version {versions.openrum}`，与默认镜像 `ghcr.io/open-rum/openrum:{versions.openrum}`（amd64、arm64）匹配。源码在 `deploy/helm/openrum`。
+
+| 资源 | 说明 |
+| --- | --- |
+| 5 个 Deployment（`api`、`ingest`、`consumer`、`worker`、`web`） | `maxUnavailable: 0`、`maxSurge: 1`、`minReadySeconds: 5` |
+| 5 个 Service | 端口 `80`，转发到各容器端口 |
+| Redis 的 StatefulSet、Service 和 NetworkPolicy | 仅在 `redis.mode: bundled` 时创建 |
+| 1 个 ConfigMap | 非机密环境变量，其 checksum 会写进 Pod 注解 |
+| 1 个 Ingress | 单域名，五条路径规则 |
+| 3 个 HorizontalPodAutoscaler | 仅 `api`、`ingest`、`web` |
+| PodDisruptionBudget | 仅为始终运行多于一个副本的服务创建（自动扩缩的服务按 HPA 的 `minReplicas` 判断） |
+| 迁移 Job | 每个 Release 版本一个，作为安装/升级 Hook |
+| Kafka Topic 初始化 Job | 可选（`kafkaInit.enabled: true`），作为权重 `-10` 的 `pre-install` Hook |
+| ServiceMonitor、PrometheusRule | 默认都关闭 |
+
+私有仓库或自建镜像请设置 `image.repository` 和 `image.tag`。在同一命名空间创建拉取凭据，设置 `imagePullSecrets: [{ name: your-registry-secret }]`。离线环境还需同步 Redis 镜像、Kafka 初始化镜像和 `smokeTest.image`（默认 `busybox:1.37`）。
+
+### 这个 Chart 的局限
+
+自行提供 PostgreSQL、ClickHouse 和 Kafka。自带 Redis 只有一个副本。启用 `serviceMonitor` 或 `prometheusRules` 前，集群须有相应的 Prometheus Operator CRD。
+
+`services.web.port` 保持 `8080`，与 nginx 监听端口一致。Chart 没有通用的环境变量透传。`SHUTDOWN_TIMEOUT`、`OPENRUM_CONSUMER_WORKERS`、`OPENRUM_CONSUMER_FLUSH_INTERVAL`、`OPENRUM_AUTO_MIGRATE`、`OPENRUM_DEFAULT_*_RETENTION_DAYS` 和旧版 OSS 别名无法通过 values 自定义。
+
+<span id="values" aria-hidden="true"></span>
+
+<span id="运行时-secret" aria-hidden="true"></span>
+
+## 核心配置与运行时 Secret
+
+各环境使用独立的 `values.production.yaml`。Chart 只引用 `config.existingSecret`（默认 `openrum-runtime`），不会创建它。迁移 Job 在应用启动前读取两个必填 DSN，请按[安装服务](/zh/docs/getting-started/production-deployment/install/)预先创建 Secret。键名可在 `config.secretKeys` 下映射。
 
 <Aside type="caution" title="不要把密钥写入 values 文件">
   数据库密码、`OPENRUM_MASTER_KEY`、SMTP 密码、对象存储密钥以及 OAuth/OIDC/LDAP 的 Client Secret 绝不要放进 `values.production.yaml`。请统一保存在 `openrum-runtime` Kubernetes Secret 中（或由 External Secrets / Sealed Secrets 生成），并离线加密备份 `OPENRUM_MASTER_KEY`。
 </Aside>
 
-## 核心配置与运行时 Secret
+使用 `openssl rand -base64 32` 生成主密钥，解码后必须恰好为 32 字节。所有副本使用同一密钥。提供后默认启用托管凭据，除非设置 `config.managedSecrets.enabled: false`。缺失或禁用时，保存托管凭据可能返回 `503 MANAGED_SECRETS_REQUIRED` 或 `409 MANAGED_SECRETS_DISABLED`。
 
-`openrum-runtime` 中只有 `POSTGRES_DSN` 和 `CLICKHOUSE_DSN` 是必填项，其余键均以 `optional: true` 挂载。放入 32 字节 Base64 的 `OPENRUM_MASTER_KEY`（`openssl rand -base64 32`）后，控制台加密托管凭据（SMTP、对象存储、告警渠道、外部登录方式）会自动启用。
+| Secret 键 | 是否必需 | 用途 |
+| --- | --- | --- |
+| `POSTGRES_DSN` | 是 | 控制平面数据库 |
+| `CLICKHOUSE_DSN` | 是 | 事件存储 |
+| `OPENRUM_MASTER_KEY` | 托管凭据需要 | 加密控制台保存的外部认证提供商（OAuth、OIDC、LDAP）、SMTP 邮件、对象存储与通知渠道凭据 |
+| `OPENRUM_AUTH_*` | 外部登录按需提供 | 客户端密钥、多 OIDC JSON 或 LDAP 绑定密码 |
+| `SMTP_PASSWORD` | 仅部署级 SMTP 需要（`config.smtp.host` + `username`） | 邮件外发 SMTP 密码或应用专用密码 |
+| `OSS_ACCESS_KEY_ID`、`OSS_ACCESS_KEY_SECRET` | 仅阿里云 OSS 需要 | Source Map Artifact 与用户头像存储 |
+| `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`、`AWS_SESSION_TOKEN` | 按 S3 凭据类型提供 | Source Map Artifact 与用户头像存储 |
 
-| 配置项 | 所在位置 | 默认值 | 作用 |
-| --- | --- | --- | --- |
-| `POSTGRES_DSN`、`CLICKHOUSE_DSN` | `openrum-runtime` Secret | 无（必填） | 控制平面 PostgreSQL 与事件存储 ClickHouse 的连接串。 |
-| `OPENRUM_MASTER_KEY` | `openrum-runtime` Secret | 空 | 32 字节 Base64 主密钥，用于启用控制台加密托管凭据（不存入 PostgreSQL）。 |
-| `config.existingSecret` | `values.production.yaml` | `openrum-runtime` | 提前创建的 Kubernetes Secret 名称，供所有工作负载与迁移 Job 挂载。 |
-| `config.kafkaBrokers` | `values.production.yaml` | `kafka.example.svc:9092` | Pod 可直接访问的 Kafka Broker 地址列表（逗号分隔）。 |
-| `ingress.host` / `config.publicBaseURL` | `values.production.yaml` | `rum.example.com` / 自动推导 | 开启 `ingress.enabled: true` 时，`config.publicBaseURL` 默认自动推导为 `https://<ingress.host>`；关闭 Ingress 或对外域名不同时需显式填写。 |
-| `config.ingestTrustedProxies` | `values.production.yaml` | 空 | 逗号分隔的 Ingress / 代理 CIDR，Ingest 仅信任这些来源的 `X-Forwarded-For` 做单 IP 限流。 |
+在 values 中将 `config.kafkaBrokers` 指向实际 Broker，替换示例 `kafka.example.svc:9092`。提前创建 `rum-events-v1` 和 `rum-events-v1.dlq` 并验证权限，或在允许免认证建主题时启用 `kafkaInit.enabled`。应用启动成功不能证明两个主题可写。
 
-## 在初始化向导与控制台中配置的常见项
+<span id="第一个管理员" aria-hidden="true"></span>
 
-在 `/setup` 创建首位管理员后，浏览器会自动进入**可选系统配置向导**（`/setup/optional`）。你可以直接在控制台中配置以下项目（需要 `OPENRUM_MASTER_KEY`），或对支持声明式锁定的项在下方 Helm 配置中预置：
+<span id="在初始化向导与控制台中配置的常见项" aria-hidden="true"></span>
 
-| 配置项 | 默认值 | 配置入口 | 详细指南 |
-| --- | --- | --- | --- |
-| **外部登录方式**（Google、GitHub、飞书 / Lark、钉钉、企业微信、多 OIDC、LDAP） | 仅本地邮箱 + 密码（始终保留） | 初始化向导第 3 步或 **系统设置 → 认证与访问**（依赖 `OPENRUM_MASTER_KEY`），**或**在下方通过 `config.auth.*` + `openrum-runtime` 声明式预配置并锁定 | [控制台认证](/zh/docs/self-hosting/authentication/) |
-| **开放注册** | 关闭（仅受邀加入并由管理员审批） | 初始化向导第 3 步或 **系统设置 → 认证与访问**（仅 Instance Owner 可改；邮箱注册需先配置 SMTP），**或**在下方通过 `config.auth.allowSignup` 锁定 | [成员与账号](/zh/docs/product/members-and-accounts/) |
-| **数据保存天数** | 原始事件 `14` 天（`1`–`90`）、聚合指标 `90` 天（`1`–`730`）、Source Map `0`（跟随 Release） | 初始化向导第 4 步或 **系统设置 → 数据生命周期**（各项目可在 **项目设置 → 数据管理** 覆盖原始事件保留天数；无对应 Helm values） | [数据保留](/zh/docs/self-hosting/storage-pressure/) |
-| **SMTP 邮件** | 未配置 | 初始化向导第 1 步或 **系统设置 → 邮件服务**（依赖 `OPENRUM_MASTER_KEY`），**或**在下方通过 `config.smtp` + `SMTP_PASSWORD` 锁定 | [邮件服务](/zh/docs/self-hosting/email/) |
-| **对象存储**（OSS / S3 / MinIO / R2） | 未配置 | 初始化向导第 2 步或 **系统设置 → 对象存储**（依赖 `OPENRUM_MASTER_KEY`），**或**在下方通过 `config.objectStorage` + Secret / IAM 角色锁定 | [配置对象存储](/zh/docs/self-hosting/object-storage-setup/) |
+## 可选配置
 
-## 登录方式与开放注册（可选）
+按[首次使用](/zh/docs/getting-started/production-deployment/first-run/)初始化管理员，完成前限制访问。初始化完成后重复提交 `/api/v1/setup/bootstrap` 会返回 `409 ALREADY_INITIALIZED`。可选项按需配置，也可稍后在**系统设置**调整。部署预设的项在控制台只读。默认使用邮箱密码登录，自助注册关闭，邮件和对象存储未配置。Chart 不锁定保留期，默认原始事件 14 天、聚合指标 90 天，Source Map 跟随 Release。调整方式见[数据保留](/zh/docs/self-hosting/storage-pressure/)。
 
-将 `config.auth` 留空时，默认仅保留本地邮箱密码登录，并可在控制台（**系统设置 → 认证与访问**）中按需管理外部登录提供者。在 `values.production.yaml` + `openrum-runtime` 中预配置的任何外部登录方式或开放注册开关，会在 `/setup` 完成后立即生效并在控制台以只读方式展示。回调地址与各平台配置步骤见[控制台认证](/zh/docs/self-hosting/authentication/)与[登录指南](/zh/docs/getting-started/sign-in/)。
+下面的片段按功能选用。把同一 `config` 下的字段合并到现有文件中。`runtime.env` 中的相应键写入运行时 Secret，不要在 values 中重复。
+
+### 登录方式与开放注册（可选）
+
+`config.auth` 可锁定注册开关和登录方式。只保留已配置的提供商。邮箱注册需要 SMTP。回调地址和密钥见[控制台认证](/zh/docs/self-hosting/authentication/)与[登录指南](/zh/docs/getting-started/sign-in/)。
+
+<details>
+<summary>查看 values 与 Secret 示例</summary>
 
 ```yaml title="values.production.yaml"
 config:
@@ -88,9 +121,9 @@ config:
       nameAttribute: "cn"
 ```
 
-将对应的敏感凭据写入 `openrum-runtime`（只需填写你实际启用的提供者）：
+仅填写已启用提供者的密钥。
 
-```ini title="runtime.env"
+```ini wrap title="runtime.env"
 OPENRUM_AUTH_GOOGLE_CLIENT_SECRET=REPLACE_GOOGLE_SECRET
 OPENRUM_AUTH_GITHUB_CLIENT_SECRET=REPLACE_GITHUB_SECRET
 OPENRUM_AUTH_FEISHU_APP_SECRET=REPLACE_FEISHU_SECRET
@@ -102,9 +135,14 @@ OPENRUM_AUTH_LDAP_BIND_PASSWORD=REPLACE_LDAP_BIND_PASSWORD
 # OPENRUM_AUTH_OIDC_PROVIDERS=[{"id":"okta","label":"Okta","issuerUrl":"https://...","clientId":"...","clientSecret":"..."}]
 ```
 
-## 出站邮件 SMTP（可选）
+</details>
 
-配置了 `OPENRUM_MASTER_KEY` 后，推荐直接在控制台 **系统设置 → 邮件服务** 中管理 SMTP；若希望通过 Helm 声明式锁定，按下方配置并将 `SMTP_PASSWORD` 放入 `openrum-runtime`。详见[邮件服务](/zh/docs/self-hosting/email/)。
+### 出站邮件 SMTP（可选）
+
+通过 `config.smtp` 预设[邮件服务](/zh/docs/self-hosting/email/)，密码存入 Secret。
+
+<details>
+<summary>查看 values 与 Secret 示例</summary>
 
 ```yaml title="values.production.yaml"
 config:
@@ -116,13 +154,18 @@ config:
     from: "OpenRUM <noreply@example.com>"
 ```
 
-```ini title="runtime.env"
+```ini wrap title="runtime.env"
 SMTP_PASSWORD=REPLACE_SMTP_PASSWORD
 ```
 
-## 对象存储 OSS / S3（可选）
+</details>
 
-配置了 `OPENRUM_MASTER_KEY` 后，可在控制台 **系统设置 → 对象存储** 中管理 Source Map 与头像存储；若希望通过 Helm 声明式锁定，按下方配置。对象存储是全有或全无：要么填写 `provider`（`oss` 或 `s3`），要么整块留空。详见[配置对象存储](/zh/docs/self-hosting/object-storage-setup/)。
+### 对象存储 OSS / S3（可选）
+
+使用[对象存储](/zh/docs/self-hosting/object-storage-setup/)保存 Source Map 和头像。配置了端点、存储桶或区域时必须指定 `provider`（`oss` 或 `s3`），否则服务无法启动。
+
+<details>
+<summary>查看 values 与 Secret 示例</summary>
 
 ```yaml title="values.production.yaml"
 config:
@@ -135,7 +178,7 @@ config:
     endpointAllowlist: "s3.example.com" # 生产环境使用自定义 HTTPS 端点时必填。
 ```
 
-```ini title="runtime.env"
+```ini wrap title="runtime.env"
 # 阿里云 OSS：
 # OSS_ACCESS_KEY_ID=REPLACE_KEY_ID
 # OSS_ACCESS_KEY_SECRET=REPLACE_KEY_SECRET
@@ -145,16 +188,38 @@ AWS_ACCESS_KEY_ID=REPLACE_ACCESS_KEY
 AWS_SECRET_ACCESS_KEY=REPLACE_SECRET_KEY
 ```
 
+</details>
+
+<span id="路由与-tls" aria-hidden="true"></span>
+
 ## Ingress、TLS 与可信代理
 
-`ingress.tls` 默认为空。请填入你的证书 Secret（或添加 cert-manager 注解），保留 `proxy-body-size: 16m` 以支持 8 MiB Source Map 分片上传，并将 `config.ingestTrustedProxies` 设为 Ingress Controller / 代理 Pod 网段，避免所有客户端共享同一个单 IP 限流桶。只填写真正转发流量的代理，不要使用 `10.0.0.0/8` 这类覆盖整个集群的网段。如果 Controller 前还有云负载均衡，请用 `externalTrafficPolicy: Local` 或 PROXY protocol 保留客户端地址，见[声明你的边缘](/zh/docs/self-hosting/kubernetes/#声明你的边缘否则单-ip-限流会退化成一个总闸)。前置额外 CDN 或反向代理时见[前置已有反向代理](/zh/docs/self-hosting/reverse-proxy/)。
+| 路径 | 匹配方式 | 服务 |
+| --- | --- | --- |
+| `/api` | Prefix | `api` |
+| `/mcp` | Exact | `api`（远程 MCP 端点，`config.mcpEnabled` 为 `true` 时提供） |
+| `/sdk` | Prefix | `api`（带版本号的 Browser SDK 脚本，仅 `<script>` 标签直引需要） |
+| `/ingest` | Prefix | `ingest` |
+| `/` | Prefix | `web`（Console） |
+
+`/mcp/` 会落到 Web，请使用精确地址 `/mcp`。优先通过 npm 打包 `@openrum/browser`，或自行缓存 `/sdk/browser/<版本>/openrum.min.js`。控制台测试事件由 API 通过内部 `INGEST_BASE_URL` 转发到 Ingest Service。
+
+启用 Ingress 后，`config.publicBaseURL` 默认推导为 `https://<ingress.host>`。关闭 Ingress 或外部域名不同时请显式设置生产 HTTPS 地址。`ingress.tls` 默认空，须在入口终止 TLS。使用证书 Secret 或配合 cert-manager 签发证书。为 8 MiB Source Map 分片保留 16 MiB 上传限制。
+
+<span id="声明你的边缘否则单-ip-限流会退化成一个总闸" aria-hidden="true"></span>
+
+### 保留客户端 IP
+
+Ingest 按连接对端执行[单 IP 限流](/zh/docs/product/rate-limits/#两层保护)。若对端是网关，所有用户会共享一个限额。`config.ingestTrustedProxies` 仅填写真实代理的专用网段，替换下方示例 CIDR，切勿信任整个集群。Ingest 只在对端可信时读取 `X-Forwarded-For`。
+
+若四层负载均衡改写源地址，可在 Controller Service 设置 `externalTrafficPolicy: Local`（只向有本地 Pod 的节点发送流量），或在两端同时开启 PROXY protocol。七层代理需核对转发链与各跳可信网段，见[前置已有反向代理](/zh/docs/self-hosting/reverse-proxy/)。
 
 ```yaml title="values.production.yaml"
 config:
-  ingestTrustedProxies: "10.42.0.0/16"
+  ingestTrustedProxies: "192.0.2.0/28"
   # 可选国家归属（两个字段须成对配置）：
   # geoCountryHeader: "CF-IPCountry"
-  # geoTrustedProxies: "10.42.0.0/16"
+  # geoTrustedProxies: "192.0.2.0/28"
 
 ingress:
   enabled: true
@@ -168,13 +233,56 @@ ingress:
       secretName: openrum-tls
 ```
 
+### 默认的安全加固
+
+默认以非 root 用户运行，禁用权限提升，移除全部 capabilities，使用 `RuntimeDefault` seccomp。
+
+| 工作负载 | 用户 | 根文件系统 | 可写路径 |
+| --- | --- | --- | --- |
+| `api`、`ingest`、`consumer`、`worker`、`web` | `65532`，`fsGroup: 65532` | 只读 | 挂在 `/tmp` 的 128 MiB `emptyDir`，Console 的 nginx 也用它 |
+| 迁移 Job | `65532` | 只读 | 无 |
+| `helm test` Pod | `65532` | 只读 | 无 |
+| 自带 Redis | `999`（镜像内的 `redis` 用户），`fsGroup: 999` | 只读 | `/data` |
+| Kafka Topic 初始化 Job | `1000`（`apache/kafka` 镜像的 `appuser`） | 可写，因为 Kafka CLI 会在 `/opt/kafka` 下写日志 | 镜像内路径 |
+
+自建应用镜像仅向 `/tmp` 写入，并保留 `/bin/sh` 供默认 `preStop` 使用。更换 Kafka 镜像时核对 `kafkaInit.podSecurityContext`。开放公网前检查[威胁模型](/zh/docs/self-hosting/security/threat-model/)与[隐私](/zh/docs/self-hosting/security/privacy/)。
+
 ## 高可用、数据服务与扩缩容
 
-生产高可用集群建议将 Redis 切为外部托管实例，根据 ClickHouse 形态设置 `config.clickhouse.topology`（自建复制集群用 `replicated`，ClickHouse Cloud 用 `shared`），并结合[容量规划](/zh/docs/self-hosting/capacity/)调整副本数、HPA 与 PodDisruptionBudget。Chart 如何打散 Pod、HPA 与中断预算如何配合，见[高可用](/zh/docs/self-hosting/kubernetes/#高可用)。
+PostgreSQL、Kafka 和 ClickHouse 的故障切换需单独规划。自建复制集群需提供 Keeper 或 ZooKeeper 和分片、副本宏，Helm 不安装协调服务。`config.clickhouse.topology` 默认 `auto`，也支持 `standalone`、`replicated` 与 `shared`。`config.clickhouse.cluster` 默认 `openrum_cluster`，应匹配实际集群。两项同时传给应用与迁移 Job，切换配置不会搬迁数据。
 
-- HPA 需要集群中安装 [Metrics Server](https://github.com/kubernetes-sigs/metrics-server)（或其他 `metrics.k8s.io` 提供者），否则永远不会扩缩。
-- `autoscaling.enabled` 为 `true` 时，列在 `autoscaling.targets` 下的服务会忽略 `services.<name>.replicas`，副本范围由 HPA 的 `minReplicas` 和 `maxReplicas` 决定。
-- 由 `kafkaInit` 创建 Topic 时，请让 `kafkaInit.retentionMs` 与 `config.kafkaRetentionDuration` 保持一致（`604800000` 毫秒即 `168h`）。
+ClickHouse Cloud 可用 `auto` 或 `shared`。若无权读取 `system.disks`，可设置 `config.storagePressure.guardEnabled: false`，另行监控磁盘。`config.kafkaRetentionDuration` 应与主题实际保留期一致。默认 `168h` 对应 `kafkaInit.retentionMs` 的 `604800000` 毫秒。详见[外部依赖](/zh/docs/self-hosting/dependencies/)。
+
+### Redis：自带或外部
+
+| 模式 | Chart 做什么 | 适用场景 |
+| --- | --- | --- |
+| `bundled`（默认） | 以 StatefulSet 运行一个 Redis（`redis:7.2.16-alpine`），Service 名为 `<release>-openrum-redis`，并把 `REDIS_ADDR` 指向它 | 评估、小规模实例或首次安装 |
+| `external` | 不创建 Redis，使用 `redis.external.address`（`host:port`） | 需要高可用的生产环境：使用单一地址、后台自动切换的托管 Redis |
+
+Redis 保存计数与缓存。中断时 API 和 Ingest 可能失去就绪状态。外部 Redis 仅支持单一私网地址，不支持认证、TLS、Sentinel 或 Cluster。旧键 `config.redisAddress` 会导致渲染失败。
+
+自带 Redis 默认内存上限 256 MiB，`maxmemory` 为 192 MB，按 LRU 淘汰，重启清空。NetworkPolicy 仅在网络插件支持时限制为本 Release 的 Pod。私有镜像设置 `redis.bundled.image.repository`。`redis.bundled.persistence.enabled: true` 启用 PVC 和 AOF。现有 StatefulSet 的卷模板不可改，切换需在维护窗口规划重建。
+
+### 扩缩容
+
+HPA 需要 [Metrics Server](https://github.com/kubernetes-sigs/metrics-server) 或其他 `metrics.k8s.io` 提供者。若目标为 `<unknown>`，用 `kubectl top pods -n openrum` 检查。默认扩容稳定窗口 30 秒，缩容 300 秒。
+
+| 服务 | 默认副本 | 扩缩依据 |
+| --- | --- | --- |
+| `api`、`web` | 2–8、2–6 | HPA，CPU 70% |
+| `ingest` | 3–20 | HPA，CPU 65% |
+| `consumer` | 2 | 手动，结合 Kafka 积压、分区和 ClickHouse 写入压力 |
+| `worker` | 1 | 手动，按后台队列调整。告警评估通过 PostgreSQL 锁选主 |
+
+启用 HPA 后，`autoscaling.targets` 中的服务忽略 `services.<name>.replicas`。升级时保留可读取的当前副本数。首次安装或离线渲染时省略该字段，由 HPA 调整到下限。
+
+### 高可用
+
+最低副本数大于 1 时才创建中断预算，自动扩缩按 `minReplicas` 判断。默认 `maxUnavailable: 1`，显式 `pdb.minAvailable` 优先。中断预算只约束自愿驱逐。默认按主机和可用区分散副本，`maxSkew: 1`、`ScheduleAnyway` 允许集中调度。请检查实际分布和[容量](/zh/docs/self-hosting/capacity/)。
+
+<details>
+<summary>复制集群、外部 Redis 与扩缩容示例</summary>
 
 ```yaml title="values.production.yaml"
 config:
@@ -228,48 +336,52 @@ topologySpread:
   whenUnsatisfiable: ScheduleAnyway
 ```
 
-## 应用修改、升级与回滚
+</details>
 
-修改 `config` 下任意字段后，Chart 会更新 ConfigMap 的 checksum 注解，执行 `helm upgrade` 时自动滚动重建 Pod：
+<details>
+<summary>为单项服务覆盖调度策略</summary>
 
-```sh
-helm upgrade --install openrum oci://ghcr.io/open-rum/charts/openrum \
-  --version {versions.openrum} --namespace openrum \
-  --values values.production.yaml \
-  --wait --timeout 15m
+```yaml title="values.production.yaml"
+services:
+  ingest:
+    # 只替换 ingest 的默认打散规则。
+    topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: topology.kubernetes.io/zone
+        whenUnsatisfiable: DoNotSchedule
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/instance: openrum
+            app.kubernetes.io/component: ingest
+    # 只替换 ingest 的全局 affinity；{} 表示不使用。
+    affinity: {}
 ```
 
-修改 `openrum-runtime` Secret 中的键**不会**自动重启 Pod。轮换或新增 Secret 凭据后，请显式触发滚动更新：
+</details>
+
+<span id="升级与回滚" aria-hidden="true"></span>
+
+## 应用修改、升级与回滚
+
+按[升级指南](/zh/docs/self-hosting/upgrades/#分布式部署kubernetes--helm)核对版本、备份、渲染和验收命令。`helm upgrade` 变更 ConfigMap 时，Pod 模板的 checksum 会触发滚动更新。仅轮换外部 Secret 中的值不会触发重启，需要显式重启对应 Deployment。
 
 ```sh
 kubectl -n openrum rollout restart deployment -l app.kubernetes.io/instance=openrum
 ```
 
-如需将工作负载和配置回滚到上一个 Helm 版本：
+### 安装与迁移
+
+默认 `pre-install,pre-upgrade` Hook（权重 `-5`）在应用滚动前执行 `/app/migrate up all`。PostgreSQL 咨询锁串行保护 PostgreSQL 和 ClickHouse 迁移。可选的 Kafka 初始化 Job 仅在安装时先执行（权重 `-10`）。
+
+`migration.backoffLimit` 默认 2，Job 截止时间 600 秒，迁移命令自身超时 2 分钟。用 `migration.resources` 设置资源。迁移和测试 Pod 继承全局 `nodeSelector`、`tolerations`、`affinity`。成功后自动清理 Job，失败时在重试前先保存日志。
 
 ```sh
-helm history openrum --namespace openrum
-helm rollback openrum <REVISION> --namespace openrum --wait
+kubectl -n openrum get jobs -l app.kubernetes.io/component=migration
+kubectl -n openrum logs -l app.kubernetes.io/component=migration --tail=-1
 ```
 
-<Aside type="caution" title="数据库迁移为单向">
-  `helm rollback` 会回退 Deployment 与 ConfigMap，但**不会**回退 `pre-upgrade` Hook 已执行的 PostgreSQL 或 ClickHouse Schema 迁移。生产升级前请先阅读[升级](/zh/docs/self-hosting/upgrades/)并验证[备份与恢复](/zh/docs/self-hosting/backup-restore/)。
-</Aside>
+### 验证发布结果
 
-<CardGrid>
-  <LinkCard
-    title="安装服务"
-    href="/zh/docs/getting-started/production-deployment/install/"
-    description="返回分布式部署指南。"
-  />
-  <LinkCard
-    title="Kubernetes 与 Helm 参考"
-    href="/zh/docs/self-hosting/kubernetes/"
-    description="查看 Chart 创建的资源、健康探针、安全默认值、扩缩容行为与局限。"
-  />
-  <LinkCard
-    title="Helm values 参考"
-    href="/zh/docs/reference/helm-values/"
-    description="查看由 Chart values.yaml 自动生成的完整键值参考。"
-  />
-</CardGrid>
+`helm test` 经 Service 请求 `api`、`ingest`、`web` 的存活路径。它不验证公网 TLS 或数据入库。四个 Go 服务暴露 `/health/ready`、`/health/live` 和 `/metrics`，Web 默认探测 `/`。就绪探针每 2 秒一次，存活探针每 20 秒一次，启动探针允许连续失败 30 次、间隔 2 秒。
+
+**回滚边界**。`helm rollback` 无法撤销数据库迁移或还原外部 Secret。先确认旧应用兼容现有 Schema 与凭据，按[升级失败与回滚](/zh/docs/self-hosting/upgrades/#升级失败与回滚)选择修复或恢复。

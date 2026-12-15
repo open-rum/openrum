@@ -32,7 +32,11 @@ func (handler *InstanceConsoleHandler) Get(writer http.ResponseWriter, request *
 		httpx.WriteError(writer, request, http.StatusInternalServerError, "INTERNAL_ERROR", "An internal error occurred.")
 		return
 	}
-	response := map[string]string{"dsn": clientDSN(handler.endpoint, console.PublicKey)}
+	// Use the stored rate even for the first requests, before /sdk/config arrives.
+	response := map[string]any{
+		"dsn":           clientDSN(handler.endpoint, console.PublicKey),
+		"apiSampleRate": console.APISampleRate,
+	}
 	if console.CanView {
 		response["projectId"] = console.ProjectID.String()
 		response["organizationId"] = console.OrganizationID.String()

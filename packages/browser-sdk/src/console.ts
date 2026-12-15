@@ -52,9 +52,14 @@ export function startConsoleMonitoring(
   dsn: string,
   userId: string,
   readRoute: () => string,
+  {
+    flushFirstView = false,
+    apiSampleRate,
+  }: { flushFirstView?: boolean; apiSampleRate?: number } = {},
 ): OpenRUMClient {
-  const options = resolveClientOptions({ dsn, flushIntervalMs: 3_000 });
+  const options = resolveClientOptions({ dsn, apiSampleRate, flushIntervalMs: 3_000 });
   const ownEndpoints = monitoringEndpoints(options);
+  const sender = createBrowserSender(options);
   const client = new ConsoleClient(
     {
       ...options,
@@ -71,7 +76,7 @@ export function startConsoleMonitoring(
       ],
     },
     {
-      sink: createBrowserSender(options),
+      sink: sender,
       // The same tab can sign in as a different user within the SDK timeout.
       sessionStorage: consoleStorage("sessionStorage", userId),
       localStorage: consoleStorage("localStorage"),
@@ -81,7 +86,15 @@ export function startConsoleMonitoring(
       },
     },
   );
-  client.registerTeardown(startRemoteConfig(client, options));
+  client.registerTeardown(
+    startRemoteConfig(client, { ...options, bootstrapApiSampleRate: apiSampleRate }),
+  );
+  if (flushFirstView) {
+    // setRoute releases the page integration's pending view. Use the real
+    // route and normal sampling, without waiting for the batching interval.
+    client.setRoute(readRoute());
+    void sender?.flush();
+  }
   return client;
 }
 

@@ -6,16 +6,21 @@ appliesTo: Alpha
 
 import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-## First deployment checks
+<span id="first-deployment-checks" aria-hidden="true"></span>
 
-Follow these checks after [single-node setup](/docs/self-hosting/docker-production/) or [first use on Kubernetes](/docs/getting-started/production-deployment/first-run/). Keep access restricted during verification. For cluster prerequisites, see [deployment preparation](/docs/getting-started/production-deployment/).
+## Confirm installation
 
-- [ ] The browser trusts the HTTPS certificate for the instance hostname.
+After [installing with Compose](/docs/self-hosting/docker-production/#install-openrum) or [installing with Helm](/docs/getting-started/production-deployment/install/), open OpenRUM over trusted HTTPS. The sign-in or setup page confirms installation. Keep access restricted to deployment operators until the first administrator exists.
+
 - [ ] Compose reports healthy services and `/health/ready` returns 200, or all five Kubernetes Deployments are available and `helm test` passes.
+
+## First-use checks
+
+Follow the first-use steps for [Compose](/docs/self-hosting/docker-production/#first-use) or [Helm](/docs/getting-started/production-deployment/first-run/#first-use) to create the administrator and connect an application. Then check the results below.
+
 - [ ] The first administrator can sign out and sign back in.
 - [ ] **OpenRUM Console** shows recent visits to the Console.
 - [ ] The application project shows a real event and session for the same environment and time range.
-- [ ] Encrypted off-host backups cover PostgreSQL, ClickHouse and any object storage. Keep the Compose `.env.production` or Helm runtime secrets secure and back up `OPENRUM_MASTER_KEY` separately from the database whenever configured.
 - [ ] After a planned restart in staging with persistent data intact, the same account can sign in and the project is still there.
 
 ## Before opening production traffic
@@ -26,13 +31,13 @@ Complete the six operational checks below before admitting real users. A success
 
 - [ ] **`PUBLIC_BASE_URL` uses `https://`** and matches the exact domain operators open in the browser, with `APP_ENV=production` enabled.
 - [ ] **TLS certificate and auto-renewal are verified** at Caddy, Kubernetes Ingress, or your external proxy (Cloudflare set to **Full (strict)**, never **Flexible**).
-- [ ] **The public hostname routes Console, API and ingest traffic.** Check `/`, `/api/*`, and `/ingest/*`. In a single-node deployment, requests go to `openrum:8080`. In a distributed deployment, requests go to `web`, `api` and `ingest` respectively. If your CDN uses OpenRUM as its SDK origin, also verify `/sdk/*` reaches `openrum` on Compose or `api` on Kubernetes.
+- [ ] **The public hostname routes Console, API and ingest traffic.** Check `/`, `/api/*`, and `/ingest/*`. In a single-node deployment, requests go to `openrum:8080`. In a distributed deployment, requests go to `web`, `api` and `ingest` respectively. If your CDN uses OpenRUM as its SDK origin, also verify `/sdk/*` reaches `openrum` on Compose or `api` on Kubernetes. For MCP, verify `POST /mcp` reaches API and requires a PAT.
 - [ ] **Business pages can load the SDK during OpenRUM restarts or upgrades.** Prefer bundling `@openrum/browser` with npm. For `<script>` installs, publish the matching download to your CDN or object storage, or verify that your CDN has cached the version under `/sdk/*`. Always bypass caching on `/api/*` and `/ingest/*`.
 - [ ] **Proxy upload limit is at least `16m`** (for example Nginx `client_max_body_size 16m`, Caddy `max_size 16MB`) with `>= 120s` timeout on `/api/*`, so 8 MiB Source Map multipart uploads succeed. See [Existing reverse proxy](/docs/self-hosting/reverse-proxy/).
 
 ### 2. Secrets and access control
 
-- [ ] **First-run initialization is completed on `/setup`** right after deployment, and a repeat `POST /api/v1/setup/bootstrap` returns `409 ALREADY_INITIALIZED`. `GET /setup` still serves the Console page with `200`.
+- [ ] **An administrator controls the instance.** HTTP 200 from `GET /setup` only confirms that the page loads. After setup, repeat submissions to `POST /api/v1/setup/bootstrap` return `409 ALREADY_INITIALIZED`.
 - [ ] **If configured, `OPENRUM_MASTER_KEY` (32 random bytes, base64) is backed up off-host** in an encrypted secret store separate from PostgreSQL (it automatically enables Console-managed encrypted credentials whenever present).
 - [ ] **Database and storage credentials use strong unique passwords** (no defaults from `.env.example` or sample values), and object storage uses a private bucket with minimum permissions (never public ACL).
 - [ ] **Open registration stays off** unless you deliberately allow self-signup on a trusted network; if you use email invites or password reset, outbound SMTP is configured and tested under **System Settings → Email service**.
@@ -46,7 +51,7 @@ Complete the six operational checks below before admitting real users. A success
 
 ### 4. Storage guardrails and alerting
 
-- [ ] **ClickHouse memory guardrails are active** (`openrum-cluster.xml` by default on a single host, or equivalent limits on managed/cluster ClickHouse).
+- [ ] **Verify the active ClickHouse mount and memory limits.** New and upgraded hosts can use different XML files. Check [Docker configuration](/docs/self-hosting/docker-configuration/). Verify replicas and coordination on clusters.
 - [ ] **ClickHouse storage-pressure guard is enabled** (`OPENRUM_STORAGE_PRESSURE_GUARD_ENABLED=true`) with warning / critical / hard-stop thresholds reviewed. See [Data retention and disk management](/docs/self-hosting/storage-pressure/).
 - [ ] **Prometheus alerts and disk/inode/Kafka lag alerts are wired up** (`deploy/helm/openrum/files/openrum-rules.yaml` or equivalent), and a test alert notification reaches your on-call channel.
 - [ ] **Retention windows** (raw Events, aggregates, Source Map bucket lifecycle) are set intentionally under **System Settings → Data lifecycle** and **Project settings → Data management**.
@@ -58,9 +63,9 @@ Complete the six operational checks below before admitting real users. A success
 
 ### 6. Backups and final verification
 
-- [ ] **Automated backups cover the full recovery set:** PostgreSQL, ClickHouse, `OPENRUM_MASTER_KEY` if configured, and any optional object-storage bucket.
+- [ ] **Automated backups cover the full recovery set.** Encrypt and store PostgreSQL, ClickHouse, any object storage and the Compose `.env.production` or Helm runtime secrets off-host. Keep the master key separate from the database.
 - [ ] **At least one clean-host restore drill succeeded** before go-live (using `deploy/compose/backup-production.sh` / `restore-production.sh` in a single-node deployment or the runbook in [Backup and restore](/docs/self-hosting/backup-restore/)).
-- [ ] **End-to-end smoke test passes:** sign in to Console over HTTPS, send a real Browser SDK event (or **Send test Event**), verify it appears in **Events** and **Overview**, and confirm readiness on `/health/ready` (`openrum:8080/health/ready` in a single-node deployment or `api:8080/health/ready` on Kubernetes).
+- [ ] **The production environment passes an end-to-end check.** Sign in over HTTPS and find a real Browser SDK event in the application project’s **Events** and **Overview**. **Send test Event** can help diagnose the server pipeline but cannot verify the application’s SDK configuration or Origin.
 
 <Aside type="tip" title="Keep a recovery path for Instance Owner access">
   Store the local Instance Owner credentials in your team's password vault when enabling external

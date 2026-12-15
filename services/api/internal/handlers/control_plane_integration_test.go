@@ -96,6 +96,9 @@ func TestBootstrapCreatesAuthenticatedSession(t *testing.T) {
 		t.Fatalf("default Console Project: %+v, %v", entries, err)
 	}
 	builtIn := entries[0]
+	if builtIn.APISampleRate != 1 || builtIn.EventSampleRate != 1 || builtIn.ErrorSampleRate != 1 || builtIn.ResourceSampleRate != 0.1 {
+		t.Fatalf("Console Project sampling rates: %+v", builtIn)
+	}
 	input := metadata.CreateProjectInput{
 		OrganizationID: initialized.OrganizationID, Name: builtIn.Name, Slug: builtIn.Slug,
 		Environment: "production", RetentionDays: 14,
@@ -107,8 +110,21 @@ func TestBootstrapCreatesAuthenticatedSession(t *testing.T) {
 		t.Fatalf("delete Console Project: %v", err)
 	}
 	name := "Renamed Console"
-	if _, err := projects.Update(ctx, initialized.UserID, builtIn.ID, metadata.UpdateProjectInput{Name: &name}); !errors.Is(err, metadata.ErrSystemProject) {
-		t.Fatalf("rename Console Project: %v", err)
+	disabled := metadata.ProjectStatusDisabled
+	platform := metadata.SDKPlatform("vue")
+	zero := 0.0
+	for _, patch := range []metadata.UpdateProjectInput{
+		{Name: &name}, {Slug: &name}, {Description: &name}, {Status: &disabled},
+		{SDKPlatform: &platform}, {AllowedOrigins: &[]string{}}, {Environment: &name},
+		{Environments: &[]string{"test"}}, {RevenueCurrency: &name}, {RetentionDays: &input.RetentionDays},
+		{Description: &name, APISampleRate: &zero},
+	} {
+		if _, err := projects.Update(ctx, initialized.UserID, builtIn.ID, patch); !errors.Is(err, metadata.ErrSystemProject) {
+			t.Fatalf("update Console Project with %+v: %v", patch, err)
+		}
+	}
+	if access, err := projects.GetForUser(ctx, initialized.UserID, builtIn.ID); err != nil || access.Project.APISampleRate != 1 {
+		t.Fatalf("mixed patch changed Console Project: %+v, %v", access, err)
 	}
 	ordinary, err := organizations.Create(ctx, initialized.UserID, "OpenRUM", "ordinary-openrum")
 	if err != nil {

@@ -2,13 +2,17 @@
 title: 初始化与验证
 description: 初始化管理员，验证真实事件，并配置可选功能和日常维护。
 appliesTo: Alpha
+sidebar:
+  label: 首次使用
 ---
 
 import { Steps, Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-[① 部署准备](/zh/docs/getting-started/production-deployment/) → [② 安装服务](/zh/docs/getting-started/production-deployment/install/) → **③ 初始化与验证**
+[部署准备](/zh/docs/getting-started/production-deployment/) → [安装服务](/zh/docs/getting-started/production-deployment/install/) → **首次使用** → [配置与运维](/zh/docs/self-hosting/helm-configuration/)
 
-Helm 检查通过后，由部署人员创建首个管理员。生产安装不提供演示账号。
+## 首次使用
+
+生产安装不提供演示账号。已初始化的实例请用已有账号登录。若全新实例意外显示登录页，请先核实初始化状态和管理员归属。
 
 <Aside type="caution" title="初始化期间保持访问受限">
   在首个管理员创建完成前，只允许部署人员访问应用，包括 `/setup` 和 `/api/v1/setup/*`。能抢先提交 `POST /api/v1/setup/bootstrap` 的人就能取得实例管理权。
@@ -16,7 +20,7 @@ Helm 检查通过后，由部署人员创建首个管理员。生产安装不提
 
 <Steps>
 
-1. ## 创建第一个管理员
+1. ### 创建第一个管理员
 
    由部署人员在受限网络打开 `https://rum.example.com/setup`，填写姓名、工作邮箱和密码。密码至少 8 个字符，包含大小写字母和符号。
 
@@ -27,24 +31,22 @@ Helm 检查通过后，由部署人员创建首个管理员。生产安装不提
 
    </details>
 
-   点击**创建实例并继续**，成为首位实例管理员（Instance Owner）和 **OpenRUM** 系统组织的 Owner。在 `/setup/optional` 可配置邮件、对象存储、认证与访问、数据生命周期，或点**全部跳过，进入控制台**。以后可在**系统设置**调整。部署时已锁定的配置在控制台中只读。
+   点击**创建实例并继续**，成为首位实例管理员（Instance Owner）和 **OpenRUM** 系统组织的 Owner。在 `/setup/optional` 按需配置邮件、对象存储、认证与访问、数据生命周期。也可以直接点**进入项目列表**，以后再到**系统设置**调整。部署时已锁定的配置在控制台中只读。
 
    控制台托管凭据需要 `OPENRUM_MASTER_KEY`，请在运行时 Secret 中提供。
 
    <details>
    <summary>哪些设置可以在向导中配置，或留到以后？</summary>
 
-   - [邮件服务](/zh/docs/self-hosting/email/)和[对象存储](/zh/docs/self-hosting/object-storage-setup/)默认未配置。找回密码、邮件邀请和邮箱验证需要 SMTP，已配置时向导会跳过邮件步骤。上传 Source Map 和头像需要 OSS 或 S3 兼容存储（含 MinIO、R2）。
+   - [邮件服务](/zh/docs/self-hosting/email/)和[对象存储](/zh/docs/self-hosting/object-storage-setup/)默认未配置。找回密码、邮件邀请和邮箱验证需要 SMTP。上传 Source Map 和头像需要 OSS 或 S3 兼容存储（含 MinIO、R2）。
    - [登录方式](/zh/docs/self-hosting/authentication/)默认为本地邮箱和密码，可添加 Google、GitHub、飞书 / Lark、钉钉、企业微信、OIDC 或 LDAP。[自助注册](/zh/docs/product/members-and-accounts/)默认关闭，实例 Owner 可在**认证与访问**中开放 `/register`，邮箱注册需要 SMTP。
    - [数据生命周期](/zh/docs/self-hosting/storage-pressure/)默认保留原始事件 14 天（1–90）、聚合指标 90 天（1–730），Source Map 默认为 0（跟随 Release）。可在**项目设置 → 数据管理**覆盖原始事件保留期。Chart 没有锁定这些默认保留期的 values。
 
    </details>
 
-   若提示已初始化，请用已有账号登录。`GET /setup` 仍可返回控制台页面（HTTP 200），再次提交 `POST /api/v1/setup/bootstrap` 会返回 `409 ALREADY_INITIALIZED`。
+1. **检查控制台自监控。** 在**项目**列表中找到 **OpenRUM** 系统组织，点击带有**系统内置 · 不可修改**标识的 **OpenRUM Console** 查看概览。若未显示标识，按组织名和项目名查找。浏览几个控制台页面，再查看最近访问。若没有数据，检查浏览器对 `/ingest/` 的请求和服务日志。业务应用需另建项目验证。
 
-1. **检查控制台自监控。** 默认打开的 **OpenRUM Console** 项目概览只展示控制台自身的数据。浏览几个页面，再查看最近访问。若没有数据，检查浏览器对 `/ingest/` 的请求和服务日志。系统组织不能创建业务项目，看到自监控数据后还需单独验证业务应用。
-
-1. ## 接入第一个应用项目
+1. ### 接入第一个应用项目
 
    打开[项目](/zh/docs/product/organizations-and-projects/)，选择业务组织。如果只有系统组织，先点**创建组织**，为业务应用新建一个组织。以该组织 Owner 或 Admin 身份点击**创建项目**，确认组织，填写名称、选择平台，放行应用的准确 Origin，例如 `https://shop.example.com`（非默认端口要写，不带路径）。点击**创建并接入**。
 
@@ -54,7 +56,7 @@ Helm 检查通过后，由部署人员创建首个管理员。生产安装不提
 
 </Steps>
 
-接下来完成[首次部署验收](/zh/docs/self-hosting/go-live-checklist/)。如未收到事件，可查 Ingest 和 Consumer 日志。
+如未收到事件，可查 Ingest 和 Consumer 日志。
 
 ```sh wrap
 kubectl -n openrum logs -l app.kubernetes.io/component=ingest --tail=100
@@ -64,7 +66,7 @@ kubectl -n openrum logs -l app.kubernetes.io/component=consumer --tail=100
 <details>
 <summary>自监控采集范围和升级行为</summary>
 
-内置 Browser SDK 通过本实例的上报管道采集控制台页面访问、浏览器错误类别和性能指标。页面使用路由模板记录，采集范围不含表单输入、请求与响应数据及原始错误文本。
+内置 Browser SDK 通过本实例的上报管道采集控制台页面访问、浏览器错误类别、性能、静态资源和符合条件的同源 API 请求指标。页面使用路由模板记录，不采集表单输入、API 请求与响应的头和正文，也不采集原始错误文本。API 采样率见[项目设置](/zh/docs/product/project-settings/)。
 
 升级后 API 启动时，只要实例仍有活跃且已获批准的 Instance Owner，就会创建独立的系统组织及控制台项目。原始初始化审计记录缺失时也一样。系统组织由其中一位符合条件的 Instance Owner 担任 Owner，其他活跃且已获批准的用户获得该组织的 Viewer 权限。原有组织、项目和角色保持原样。后续启动会复用已创建的系统组织和项目。
 
@@ -72,7 +74,7 @@ kubectl -n openrum logs -l app.kubernetes.io/component=consumer --tail=100
 
 ## 下一步
 
-开放访问前检查备份和容量，其他功能按需启用。资源、扩缩容和网络细节见 [Kubernetes 与 Helm 参考](/zh/docs/self-hosting/kubernetes/)。
+开放访问前检查备份和容量，其他功能按需启用。资源、扩缩容和网络细节见 [配置与运维](/zh/docs/self-hosting/helm-configuration/)。
 
 <CardGrid>
   <LinkCard

@@ -14,7 +14,7 @@ Compose Demo volume exists for product evaluation and says nothing about product
 - Raw and aggregate retention days
 - Source Map Artifact size and upload frequency
 
-Multiply expected traffic by the sample rates before sizing anything. At the default rates an Instance stores every Page View and error but only one in five API Requests, so a naive Event-per-second figure overstates ClickHouse load and understates it as soon as `apiSampleRate` is raised. Static resource Events are the largest stream: a page view can load dozens of assets, so the default `resourceSampleRate` of `0.1` keeps them near a few Events per page view, and every point above it adds load roughly in proportion.
+Size for the actual sample rates of each project. Regular projects default to 20% API request sampling. The built-in **OpenRUM Console** rate can differ and is retained on upgrade. See [Project settings](/docs/product/project-settings/). A page view can load dozens of assets. Raising `resourceSampleRate` above the default `0.1` increases load roughly in proportion.
 
 The Project Rate Limit is measured in Ingest requests rather than Events. Convert peak Events per second using the measured average Events per request, keep operational headroom, and treat the result as a load-test input. See [Rate limits](/docs/product/rate-limits/#size-a-project-limit) for the formula and failure semantics.
 
@@ -51,7 +51,7 @@ Only the public edge (Caddy, Kubernetes Ingress, or your own reverse proxy / loa
 | `ingest` | TCP `8081` | Internal only | Event intake behind edge |
 | `consumer` / `worker` | TCP `8082` / `8083` | Internal only | Health probes and Prometheus `/metrics` |
 | PostgreSQL | TCP `5432` | Private network only | Control plane |
-| ClickHouse | TCP `9000` (native), `8123` (HTTP), `9181` (Keeper) | Private network only | Telemetry storage and queries |
+| ClickHouse | TCP `9000` (native), `8123` (HTTP), `9181` (only when using Keeper) | Private network only | Telemetry storage and queries |
 | Kafka | TCP `9092` / `19092` (client), `9093` (controller) | Private network only | Durable ingest buffer |
 | Redis | TCP `6379` | Private network only | Rate limits, caches and heartbeats (no auth/TLS built into OpenRUM client — keep strictly private) |
 
@@ -61,9 +61,7 @@ OpenRUM publishes single-host synthetic benchmark runs in [Benchmarks and method
 
 | Measurement | Published single-host synthetic baseline | Evidence |
 | --- | --- | --- |
-| Zero-backlog safe tier (`10,000/s`, 180 s) | **10,000 events/s** (~864M/day, 200 envelopes/s at `BATCH_SIZE=50`) + **10 QPS**: 1,800,050 events, Ingest P95 `56.09 ms`, Query P95 `127.33 ms`, 0% failures, `0.07 s` catch-up, ClickHouse RAM avg `1.92` / peak `2.33 GiB` | [Benchmarks](/docs/reference/benchmarks/#benchmark-results) |
-| Near-steady ceiling (`12,000/s`, 180 s) | **12,000 events/s** (~1.04B/day) + **10 QPS**: 2,160,000 events, Ingest P95 `88.87 ms`, Query P95 `155.49 ms`, 0% failures, `2.24 s` catch-up, final-minute insert rate `11,929 rows/s` | [Benchmarks](/docs/reference/benchmarks/#benchmark-results) |
-| Kafka-buffered burst (`15,000/s`, 180 s) | **15,000 events/s** (~1.30B/day) + **10 QPS**: 2,700,050 events, final-minute insert rate `14,955 rows/s`, `13.14 s` catch-up, **0 lost events, 0 OOMs, 0 restarts, Query P95 `181.07 ms`** | [Benchmarks](/docs/reference/benchmarks/#benchmark-results) |
+| Historical run on 2026-12-06 | 180 s per tier with 10 QPS. 10,000 EPS was the highest tested tier with no first-check gap. Daily page views and production capacity remain untested | [Method and limits](/docs/reference/benchmarks/) |
 | ClickHouse bytes per stored Event | Workload-dependent (varies with URL/stack/attribute payload and compression) | Measure on your own retention sample |
 | Kafka retention needed per hour of traffic | Workload-dependent (size from measured envelope byte rate × outage buffer) | Measure on your own traffic |
 

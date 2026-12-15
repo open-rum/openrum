@@ -12,11 +12,11 @@ OpenRUM 将后端逻辑划分为五个职责角色，配合运行在用户页面
 
 ## 一览
 
-| 组件 | 独立进程（分布式部署 / 本地开发） | 统一应用容器（`/app/openrum-server`） | 读写依赖 |
+| 组件 | 独立进程（分布式部署） | 统一应用容器（`/app/openrum-server`） | 读写依赖 |
 | --- | --- | --- | --- |
 | Browser SDK | 运行在用户浏览器 | 运行在用户浏览器 | 通过 HTTPS 访问 Ingest |
 | Console 静态 UI | `/app/web`（nginx 监听 `:8080`，`deploy/images/nginx.conf`） | `:8080` 上的 Go 静态文件服务，托管 `/app/public` | 静态文件（SPA fallback 到 `index.html`） |
-| API | `/app/api`（`:8080`） | 挂载在 `:8080` 的 `/api/*` 与 `/sdk/*` | PostgreSQL、ClickHouse、Redis、Ingest（测试 Event 转发）、可选对象存储 |
+| API | `/app/api`（`:8080`） | 挂载在 `:8080` 的 `/api/*`、`/sdk/*` 与 `/mcp` | PostgreSQL、ClickHouse、Redis、Ingest（测试 Event 转发）、可选对象存储 |
 | Ingest | `/app/ingest`（`:8081`） | 挂载在 `:8080` 的 `/ingest/*` | PostgreSQL（Project Key 与设置）、Redis、Kafka、可选 ClickHouse（`system.disks`） |
 | Consumer | `/app/consumer`（`:8082`） | 同进程消费协程组 | Kafka、ClickHouse、PostgreSQL（Project 规则）、Redis |
 | Worker | `/app/worker`（`:8083`） | 同进程后台任务循环 | PostgreSQL、ClickHouse、可选对象存储、可选 Redis（心跳） |
@@ -25,7 +25,7 @@ OpenRUM 将后端逻辑划分为五个职责角色，配合运行在用户页面
 
 单机部署（`deploy/compose/production.compose.yml`）在唯一的 `openrum` 容器中运行 `/app/openrum-server`：
 
-- **统一端口 `:8080`**：同时承接 `/api/*` 与 `/sdk/*`（API，读写超时 120s 以支持 16 MiB Source Map 分片上传）、`/ingest/*`（完整保留 `INGEST_TRUSTED_PROXIES`、`GEO_TRUSTED_PROXIES`、限流与存储压力保护）、`/health/live`、`/health/ready`、`/metrics`，以及 `/`（Go 托管 `/app/public`，`/assets/*` 返回 `public, max-age=31536000, immutable`，其余路径 `no-cache` 并 SPA fallback，未匹配的 `/api/*`、`/sdk/*`、`/ingest/*` 明确返回 `404`）。
+- **统一端口 `:8080`**：同时承接 `/api/*`、`/sdk/*` 与 `/mcp`（API，读写超时 120s 以支持 16 MiB Source Map 分片上传）、`/ingest/*`（完整保留 `INGEST_TRUSTED_PROXIES`、`GEO_TRUSTED_PROXIES`、限流与存储压力保护）、`/health/live`、`/health/ready`、`/metrics`，以及 `/`（Go 托管 `/app/public`，`/assets/*` 返回 `public, max-age=31536000, immutable`，其余路径 `no-cache` 并 SPA fallback，未匹配的 `/api/*`、`/sdk/*`、`/ingest/*` 明确返回 `404`）。
 - **启动自动迁移**：开启 `OPENRUM_AUTO_MIGRATE=true` 时，在对外监听前于共享 PostgreSQL 咨询锁内执行幂等的 PostgreSQL + ClickHouse 迁移，失败则非零退出。
 - **同进程测试 Event 转发**：Console 的**发送测试 Event** 直接复用同进程 Ingest 的 Kafka 生产者，不在公网 `:8080` 端口暴露 `/internal/v1/test-event`。
 - **聚合观测**：单一 `/health/ready` 汇总 PostgreSQL、ClickHouse、Kafka、Redis 与可选对象存储的连通性；单一 `/metrics` Registry 聚合 HTTP、Ingest、Consumer 与存储压力指标，杜绝重复注册。
@@ -34,7 +34,7 @@ OpenRUM 将后端逻辑划分为五个职责角色，配合运行在用户页面
 
 ## API
 
-API 是 Console 唯一访问的服务。每个请求携带会话 Cookie，写操作还需携带 CSRF 令牌；API 在服务端解析调用者的[组织角色和实例角色](/zh/docs/product/roles-permissions/)，因此 URL 中的 Project ID 本身从不构成授权。
+Console 登录后通过会话 Cookie 访问 API，修改操作还需 CSRF Token。服务端校验[角色与权限](/zh/docs/product/roles-permissions/)。
 
 它负责：
 
@@ -44,7 +44,8 @@ API 是 Console 唯一访问的服务。每个请求携带会话 Cookie，写操
 - 通过 `/sdk/*` 提供版本化 Browser SDK 下载。业务应用首选通过 npm 打包 `@openrum/browser`。使用 `<script>` 时，将对应版本上传到自己的 CDN 或对象存储，或在 `/sdk/*` 前配置 CDN 缓存，以便单机升级或重启时仍能加载脚本。见 [Browser SDK](/zh/docs/sdk/browser/)。
 - Source Map 分片上传中转（每片 8 MiB），由 CI / Vite 插件上传到 API 后写入私有对象存储
 - 面向 ClickHouse 的全部分析查询
-- **发送测试 Event**（分布式部署经 `INGEST_BASE_URL` 转发至 Ingest，单机部署同进程直发），使 API 与 Kafka 可用性保持解耦
+- **MCP 客户端**通过 `POST /mcp` 访问 API，默认开启，使用个人访问令牌（PAT）认证。
+- **发送测试 Event** 优先使用同进程生产者，分布式通常经 `INGEST_BASE_URL` 调用 Ingest。未设内部地址且显式配置 Kafka 时，API 也可直接生产消息。测试不会验证业务浏览器的采集与 Origin。
 
 在分布式部署中，API 停掉后无人能使用 Console，但遥测数据仍会继续进入系统，因为 Ingest 和 Consumer 不依赖 API。
 
@@ -52,15 +53,13 @@ API 是 Console 唯一访问的服务。每个请求携带会话 Cookie，写操
 
 Ingest 是 Browser SDK 发送数据的公开写入端点（`POST /ingest/v1/envelope`）。它检查请求是否被允许、格式是否正确，然后写入 Kafka 并返回应答，不直接写 ClickHouse，也不改写事件内容。
 
-它负责[事件链路](/zh/docs/self-hosting/event-pipeline/)中同步的一半：按 IP 和 Project 的限流、Key 与 Origin 认证、请求体与 Schema 校验、可选 ClickHouse 磁盘压力保护检查，以及可靠写入 Kafka。返回 `202` 表示 Kafka 已确认该批次。全部状态码见 [Ingest 响应码](/zh/docs/reference/ingest-responses/)。
+请先看响应的 `accepted`。**只有正数才表示相应事件已获 Kafka 确认**，可查时间还取决于消费和写入。磁盘保护硬停止时，`202` 携带 `X-OpenRUM-Storage-Pressure: hard-stop`，接收数为 0，事件被丢弃。全部事件无效时 `207` 也可能为 0。详见[上报响应](/zh/docs/reference/ingest-responses/)。
 
-Ingest 停掉后，SDK 会将批次留在本地队列重试。只有队列被丢弃或浏览器在发送前关闭，事件才会丢失。
+SDK 队列和重试次数有限。页面离开时的 keepalive 请求可能在获得应答前就已出队。
 
 ## Consumer
 
-Consumer 以消费组方式读取 Kafka 主题，负责依赖已保存设置与事件内容的处理：规范化与隐私脱敏、Project 入站过滤、处理规则、保留策略、错误指纹计算，以及批量写入 ClickHouse。无法处理的事件会进入死信主题（`.dlq`），不会阻塞分区。
-
-只有 ClickHouse 写入成功后，Consumer 才提交 Kafka offset。ClickHouse 失败时会退避重试且不提交 offset，因此 Consumer 只会滞后而不会丢数据。这段时间的缓冲来自 Kafka 保留期，见[容量规划](/zh/docs/self-hosting/capacity/)。
+Consumer 依次执行规范化、脱敏、入站过滤、处理规则、API 采集规则、保留期和指纹计算。过滤命中或项目停用可丢弃事件。无法解析的消息进入死信主题。所需的 ClickHouse 写入和死信发布都成功后才提交位点，失败会造成积压。详见[事件链路](/zh/docs/self-hosting/event-pipeline/)。
 
 ## Worker
 
@@ -89,21 +88,28 @@ Worker 运行八类不应阻塞在线请求的后台任务循环：
 Console 是构建在容器镜像 `/app/public` 中的静态 React 应用：
 
 - **单机部署（Docker Compose）**：由 `/app/openrum-server` 在 `:8080` 直接托管，`/assets/*` 带长期不可变缓存，其余路径 `no-cache` 并 SPA fallback，同时输出 `X-Content-Type-Options`、`Referrer-Policy`、`X-Frame-Options` 安全头，不再需要独立 nginx 容器。
-- **分布式部署（Kubernetes + Helm）**：由独立的 `/app/web` nginx 容器（`deploy/images/nginx.conf`）托管静态资源，`/api/*`、`/sdk/*` 与 `/ingest/*` 由 Kubernetes Ingress 直接路由到 `api` 与 `ingest`。
-- **本地开发**：`deploy/compose/docker-compose.yml` 挂载 `deploy/compose/nginx.conf`，让本地 `web` 容器在同一端口统一反代 `/api/`、`/sdk/` 与 `/ingest/`。
+- **分布式部署（Kubernetes + Helm）**：由独立的 `/app/web` nginx 容器（`deploy/images/nginx.conf`）托管静态资源，`/api/*`、`/mcp`、`/sdk/*` 与 `/ingest/*` 由 Kubernetes Ingress 直接路由到 `api` 与 `ingest`。
+- **本地开发**：`deploy/compose/docker-compose.yml` 挂载 `deploy/compose/nginx.conf`，让本地 `web` 容器在同一端口统一反代 `/api/`、`/mcp`、`/sdk/` 与 `/ingest/`。
 
 ## 客户端部分
 
-[Browser SDK](/zh/docs/sdk/browser/) 采集 Page View、交互、错误、Web Vitals、日志与 API Request，在离开页面前清除敏感信息并负责排队与重试。[Vite 插件](/zh/docs/sdk/source-maps/)与 `@openrum/cli` 在构建阶段使用 Project Upload Token 上传 Source Map，无需 Console 会话。
+[Browser SDK](/zh/docs/sdk/browser/) 采集 Page View、交互、错误、Web Vitals、日志与 API Request、[静态资源](/zh/docs/product/performance/#静态资源)，在离开页面前清除敏感信息并负责排队与重试。[Vite 插件](/zh/docs/sdk/source-maps/)与 `@openrum/cli` 在构建阶段使用 Project Upload Token 上传 Source Map，无需 Console 会话。
 
 ## 扩展与故障速查
 
-在分布式部署中，Ingest 随写入流量扩展，Consumer 随 Kafka 分区数与 ClickHouse 写入能力扩展，API 随 Console 与查询负载扩展。共享状态存放在 Redis 与 PostgreSQL 而非进程内存；详见 [Kubernetes 与 Helm](/zh/docs/self-hosting/kubernetes/)与[容量规划](/zh/docs/self-hosting/capacity/)。
+下表假设其他依赖正常。分布式部署按角色检查 `/health/ready`，Kubernetes 可将未就绪的 Pod 移出流量。单机汇总所有角色的检查，未就绪不等于进程已退出。就绪探针只检查依赖连通性，仍要验证真实事件。
 
-| 如果它停了 | 遥测接收 | Console |
+| 故障点 | 新事件 | 查询与后台影响 |
 | --- | --- | --- |
-| `openrum`（统一应用容器） | 暂停；SDK 本地排队重试（已写入 Kafka 的 Event 持久保留） | 不可用，直至容器重启恢复 |
-| API（分布式部署） | 不受影响 | 不可用 |
-| Ingest（分布式部署） | 停止；SDK 排队并重试 | 已有数据仍可查询 |
-| Consumer（分布式部署） | 仍可接收，但 Event 在 Kafka 中等待 | 最新数据滞后 |
-| Worker（分布式部署） | 不受影响 | 暂停堆栈映射、告警与清理 |
+| 单机 `openrum` 停机 | 停止接收和消费 | 整个应用暂停 |
+| API | 已加载的 SDK 仍可上报 | 控制台数据与 MCP 不可用，SDK 脚本分发受阻 |
+| Ingest | 停止接收 | 历史仍可查 |
+| Consumer | Kafka 积压 | 新事件延迟可见 |
+| Worker | 仍可入库 | 映射、告警、清理延迟 |
+| PostgreSQL | Key 和配置读取受阻，Ingest 未就绪 | API、Worker 未就绪，登录和管理受阻 |
+| Kafka | Ingest、Consumer 未就绪，新写入可能失败 | 历史仍可查，保留期内可追赶待消费数据 |
+| ClickHouse | Consumer 未就绪，Kafka 暂存受保留期和磁盘保护限制 | API、Worker 未就绪，分析查询受阻 |
+| Redis | 若请求仍能到达，限流可退回进程本地 | API、Ingest 未就绪，缓存失效 |
+| 已配置端点的对象存储 | 普通上报可继续 | Worker 探测可能失败，Source Map 与头像文件受影响 |
+
+按写入量扩 Ingest，结合分区数与入库速度扩 Consumer，按查询负载扩 API。参见[容量规划](/zh/docs/self-hosting/capacity/)。

@@ -2,11 +2,13 @@
 title: Prepare for Kubernetes + Helm
 description: Check the requirements, then prepare the cluster, databases and Kafka before installing.
 appliesTo: Alpha
+sidebar:
+  label: Deployment preparation
 ---
 
 import { Steps, Aside, LinkCard } from "@astrojs/starlight/components";
 
-**① Prepare** → [② Install](/docs/getting-started/production-deployment/install/) → [③ Initialize and verify](/docs/getting-started/production-deployment/first-run/)
+**Deployment preparation** → [Install services](/docs/getting-started/production-deployment/install/) → [First use](/docs/getting-started/production-deployment/first-run/) → [Configuration and operations](/docs/self-hosting/helm-configuration/)
 
 Deploy the published chart and image on Kubernetes for independent scaling and rolling upgrades. For one Linux server, see [single-node deployment (Docker Compose)](/docs/self-hosting/docker-production/). To try OpenRUM locally, see [Local development](/docs/getting-started/local-development/).
 
@@ -43,7 +45,7 @@ The chart deploys five application services, a migration job and one Redis by de
 | Helm and kubectl | Installed locally and connected to the cluster | Used for the install and the checks |
 | Ingress and HTTPS | An Ingress controller, a domain such as `rum.example.com` pointing at it, and a certificate that covers it | Production requires HTTPS |
 | PostgreSQL | A database and an account that can run schema migrations | Control-plane data |
-| **ClickHouse** | A single node (`standalone`), shared storage (`shared`) or a replicated cluster (`replicated`) | `config.clickhouse.topology` defaults to `auto`. A cluster is optional. |
+| **ClickHouse** | Prefer a replica-capable external production cluster with Keeper or ZooKeeper. Managed shared storage delegates coordination to the provider | Chart default is `auto`. Supply ClickHouse and coordination separately. Choose a single node only if you can tolerate its loss |
 | Kafka | At least three Brokers for the example topics below, with topic auto-creation not relied on | You create the topics yourself in step 3 |
 | Redis | One instance bundled by default | For high availability provide one private external endpoint |
 | Image access | Nodes that can pull from `ghcr.io` | The image is public. You only need your own registry to mirror it or run modified source |

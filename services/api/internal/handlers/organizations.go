@@ -117,7 +117,7 @@ func writeControlPlaneError(writer http.ResponseWriter, request *http.Request, l
 	case errors.Is(err, metadata.ErrSystemOrganization):
 		httpx.WriteError(writer, request, http.StatusForbidden, "SYSTEM_ORGANIZATION", "Only the built-in Console Project belongs to the default Organization.")
 	case errors.Is(err, metadata.ErrSystemProject):
-		httpx.WriteError(writer, request, http.StatusForbidden, "SYSTEM_PROJECT", "The built-in Console Project cannot be renamed, moved or deleted.")
+		httpx.WriteError(writer, request, http.StatusForbidden, "SYSTEM_PROJECT", "The built-in Console Project cannot be edited, disabled or deleted.")
 	case errors.Is(err, metadata.ErrNotFound):
 		httpx.WriteError(writer, request, http.StatusNotFound, "NOT_FOUND", "Resource not found.")
 	case errors.Is(err, metadata.ErrForbidden):

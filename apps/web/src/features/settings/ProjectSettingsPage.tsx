@@ -33,7 +33,11 @@ export function ProjectSettingsRoute() {
     <SettingsShell
       titleId="project-settings-title"
       title={tr("项目设置")}
-      description={tr("管理项目基本信息和允许上报的站点，查看原始数据保留期。")}
+      description={
+        query.data?.system
+          ? tr("这是系统内置项目，基本信息由系统管理，无法修改或删除。")
+          : tr("管理项目基本信息和允许上报的站点，查看原始数据保留期。")
+      }
     >
       {query.isLoading ? (
         <AsyncLoading label={tr("正在加载项目设置…")} />
@@ -55,15 +59,15 @@ function ProjectSettingsForms({ project }: { project: Project }) {
   const canManage = canManageProjects(project.role);
   return (
     <div className="grid gap-6">
-      {!canManage ? (
+      {!project.system && !canManage ? (
         <p className="rounded-box border border-base-300 bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
           {tr("当前角色为 ")}
           {project.role}
           {tr("，只有 Owner 或 Admin 可以修改项目设置。")}
         </p>
       ) : null}
-      <GeneralForm project={project} canManage={canManage} />
-      <DangerZone project={project} canManage={canManage} />
+      <GeneralForm project={project} canManage={canManage && !project.system} />
+      {!project.system ? <DangerZone project={project} canManage={canManage} /> : null}
     </div>
   );
 }
@@ -95,7 +99,7 @@ function GeneralForm({ project, canManage }: { project: Project; canManage: bool
         setSaved(false);
         const form = new FormData(event.currentTarget);
         mutation.mutate({
-          name: project.system ? undefined : String(form.get("name") ?? "").trim(),
+          name: String(form.get("name") ?? "").trim(),
           description: String(form.get("description") ?? "").trim(),
           sdkPlatform,
           allowedOrigins: parseOrigins(String(form.get("allowedOrigins") ?? "")),
@@ -112,7 +116,7 @@ function GeneralForm({ project, canManage }: { project: Project; canManage: bool
             required
             maxLength={120}
             defaultValue={project.name}
-            disabled={disabled || project.system}
+            disabled={disabled}
           />
         </Field>
         <ProjectPlatformSelector
@@ -170,6 +174,7 @@ function GeneralForm({ project, canManage }: { project: Project; canManage: bool
             autoGrow={false}
             className="mt-2 font-mono"
             name="allowedOrigins"
+            disabled={disabled}
             rows={4}
             defaultValue={project.allowedOrigins.join("\n")}
           />
@@ -207,16 +212,18 @@ function GeneralForm({ project, canManage }: { project: Project; canManage: bool
           </div>
         </div>
       </details>
-      <div className="mt-5 flex flex-row-reverse flex-wrap justify-start items-center gap-3 border-t border-base-300 pt-5">
-        <Button type="submit" disabled={disabled}>
-          {mutation.isPending ? tr("保存中…") : tr("保存设置")}
-        </Button>
-        {saved && !mutation.isPending ? (
-          <span className="text-sm text-(--ds-success)" role="status">
-            {tr("已保存")}
-          </span>
-        ) : null}
-      </div>
+      {!project.system ? (
+        <div className="mt-5 flex flex-row-reverse flex-wrap justify-start items-center gap-3 border-t border-base-300 pt-5">
+          <Button type="submit" disabled={disabled}>
+            {mutation.isPending ? tr("保存中…") : tr("保存设置")}
+          </Button>
+          {saved && !mutation.isPending ? (
+            <span className="text-sm text-(--ds-success)" role="status">
+              {tr("已保存")}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
       {mutation.error ? (
         <p className="mt-3 text-sm text-destructive" role="alert">
           {tr("保存失败，项目设置未改变：")}
@@ -284,46 +291,42 @@ function DangerZone({ project, canManage }: { project: Project; canManage: boole
           {mutation.error.message}
         </p>
       ) : null}
-      {!project.system ? (
-        <div className="mt-6 border-t border-destructive/20 pt-5">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-            <div className="max-w-2xl">
-              <h3 className="text-sm font-medium text-foreground">{tr("删除项目")}</h3>
-              <p className="mt-1 text-sm leading-6 text-muted-foreground">
-                {tr(
-                  "立即吊销全部 DSN，并在后台永久删除 Event、会话、错误、日志、API、性能、用量、告警、Release 和 Source Map。项目从列表中移除，只保留审计记录，无法恢复。",
-                )}
-              </p>
-              {canDelete ? (
-                <p className="mt-2 text-sm text-muted-foreground">
-                  {tr("按住按钮 2 秒确认删除。")}
-                </p>
-              ) : (
-                <p className="mt-2 text-sm text-muted-foreground">
-                  {tr("只有 Organization Owner 可以删除项目。")}
-                </p>
+      <div className="mt-6 border-t border-destructive/20 pt-5">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="max-w-2xl">
+            <h3 className="text-sm font-medium text-foreground">{tr("删除项目")}</h3>
+            <p className="mt-1 text-sm leading-6 text-muted-foreground">
+              {tr(
+                "立即吊销全部 DSN，并在后台永久删除 Event、会话、错误、日志、API、性能、用量、告警、Release 和 Source Map。项目从列表中移除，只保留审计记录，无法恢复。",
               )}
-              {deletion.error ? (
-                <p className="mt-2 text-sm text-destructive" role="alert">
-                  {tr("删除失败，项目未改变：")}
-                  {deletion.error.message}
-                </p>
-              ) : null}
-            </div>
-            <HoldButton
-              icon={<Trash />}
-              doneIcon={<Trash />}
-              doneLabel={deletion.isPending ? tr("正在删除…") : tr("已提交删除")}
-              resetAfter={0}
-              disabled={!canDelete || deletion.isPending || deletion.isSuccess}
-              aria-label={tr("长按删除项目 {0}", project.name)}
-              onHold={() => deletion.mutate()}
-            >
-              {tr("长按删除项目")}
-            </HoldButton>
+            </p>
+            {canDelete ? (
+              <p className="mt-2 text-sm text-muted-foreground">{tr("按住按钮 2 秒确认删除。")}</p>
+            ) : (
+              <p className="mt-2 text-sm text-muted-foreground">
+                {tr("只有 Organization Owner 可以删除项目。")}
+              </p>
+            )}
+            {deletion.error ? (
+              <p className="mt-2 text-sm text-destructive" role="alert">
+                {tr("删除失败，项目未改变：")}
+                {deletion.error.message}
+              </p>
+            ) : null}
           </div>
+          <HoldButton
+            icon={<Trash />}
+            doneIcon={<Trash />}
+            doneLabel={deletion.isPending ? tr("正在删除…") : tr("已提交删除")}
+            resetAfter={0}
+            disabled={!canDelete || deletion.isPending || deletion.isSuccess}
+            aria-label={tr("长按删除项目 {0}", project.name)}
+            onHold={() => deletion.mutate()}
+          >
+            {tr("长按删除项目")}
+          </HoldButton>
         </div>
-      ) : null}
+      </div>
     </section>
   );
 }
