@@ -11,9 +11,9 @@ import (
 
 // versions.json:browser start
 const (
-	BrowserSDKVersion          = "0.2.3"
-	BrowserSDKPublicPath       = "/sdk/browser/0.2.3/openrum.min.js"
-	BrowserSDKLegacyPublicPath = "/api/v1/sdk/browser/0.2.3/openrum.min.js"
+	BrowserSDKVersion          = "0.2.4"
+	BrowserSDKPublicPath       = "/sdk/browser/0.2.4/openrum.min.js"
+	BrowserSDKLegacyPublicPath = "/api/v1/sdk/browser/0.2.4/openrum.min.js"
 )
 
 // versions.json:end
