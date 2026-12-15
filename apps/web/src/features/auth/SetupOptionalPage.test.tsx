@@ -7,10 +7,11 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { router as appRouter } from "@/app/routes";
 import { ThemeProvider } from "@/components/theme/ThemeProvider";
 
 const server = setupServer();
-beforeAll(() => {
+beforeAll(async () => {
   window.scrollTo = vi.fn();
   window.matchMedia = (media) => ({
     matches: false,
@@ -25,9 +26,12 @@ beforeAll(() => {
     },
   });
   server.listen({ onUnhandledRequest: "error" });
+  // Load the lazy page once, outside the first interaction's time budget.
+  await import("./SetupOptionalPage");
 });
 afterEach(() => {
   cleanup();
+  window.history.replaceState(null, "", "/");
   server.resetHandlers();
   vi.restoreAllMocks();
 });
@@ -122,7 +126,6 @@ function installAdminHandlers(emailConfigured: boolean) {
 
 async function renderSetupOptional(url = "/setup/optional", pending = false) {
   window.history.replaceState(null, "", url);
-  const { router: appRouter } = await import("@/app/routes");
   const queryClient = new QueryClient({
     defaultOptions: { queries: { staleTime: 30_000, retry: false } },
   });
@@ -176,11 +179,10 @@ async function renderSetupOptional(url = "/setup/optional", pending = false) {
     config,
     dispose: () => {
       stop();
-      cleanup();
+      view.unmount();
       release();
       router.history.destroy();
       queryClient.clear();
-      window.history.replaceState(null, "", "/");
     },
   };
 }
