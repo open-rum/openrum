@@ -114,7 +114,7 @@ pnpm openrum stop
 
 <!-- versions.json:browser start -->
 ```html
-<script src="http://localhost:4173/sdk/browser/0.2.4/openrum.min.js"></script>
+<script src="http://localhost:4173/sdk/browser/0.2.3/openrum.min.js"></script>
 <script>
   OpenRUM.init({
     dsn: "PASTE_YOUR_PROJECT_DSN",
