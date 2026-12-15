@@ -27,6 +27,15 @@ After changing the public site (`apps/site`, or the `docs/` sources it syncs), r
 `astro check` fails on hints, and the build fails on any `[WARN]` line that
 `scripts/site/build-without-warnings.mjs` does not explicitly allow.
 
+### Console self-monitoring
+
+The Console is an ordinary consumer of the published `@openrum/browser` package.
+Initialize it with `init({ dsn })` and use the same public API and defaults as
+any application. Keep product logic in `apps/web` and sampling settings on the
+project. Do not import SDK internals, copy the SDK, add Console-specific SDK
+behavior or override its configuration, caching, collection or delivery in the
+Console. Report shared SDK limitations separately.
+
 ### Console UI
 
 The Console (`apps/web`) uses daisyUI 5. Before changing any Console component, page style,

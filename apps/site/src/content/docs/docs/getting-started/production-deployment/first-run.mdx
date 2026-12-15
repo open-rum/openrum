@@ -66,7 +66,9 @@ kubectl -n openrum logs -l app.kubernetes.io/component=consumer --tail=100
 <details>
 <summary>What the Console collects and how upgrades work</summary>
 
-The built-in Browser SDK sends Console visits, browser error categories, performance, static resources and eligible same-origin API request metrics through this instance’s Ingest pipeline. It uses route templates and omits form input, request and response headers and bodies, and raw error text. See [Project settings](/docs/product/project-settings/) for API sampling.
+The Console uses the standard [Browser SDK](/docs/sdk/browser/) to report visits, clicks, errors, performance, static resources and API requests to this instance. Events may include URL paths, page titles, error messages and stack traces. Keep secrets out of paths and error messages. Request and response headers and bodies are off by default. Review [API capture rules](/docs/product/api-monitoring/) before enabling them for administrative requests.
+
+The SDK sends events in batches. Until it receives the latest [project settings](/docs/product/project-settings/), it can use cached or default sampling rates. Opening Projects does not wait for an upload.
 
 When the API starts after an upgrade, it creates the system Organization and its Console Project if the Instance has an active, approved Instance Owner. This also works when the original setup audit record is missing. One eligible Instance Owner becomes the system Organization's Owner, and other active, approved users receive Viewer access there. Existing Organizations, Projects and roles stay in place. Subsequent starts reuse the system Organization and its Project.
 

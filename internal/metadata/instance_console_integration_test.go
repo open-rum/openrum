@@ -84,7 +84,7 @@ func TestEnsureConsoleProjectWithoutBootstrapAudit(t *testing.T) {
 		t.Fatal(err)
 	}
 	provisioned, err := console.ForUser(ctx, instanceOwnerID)
-	if err != nil || !provisioned.CanView || provisioned.PublicKey == "" || provisioned.APISampleRate != 1 ||
+	if err != nil || !provisioned.CanView || provisioned.PublicKey == "" ||
 		provisioned.OrganizationID == business.Organization.ID || provisioned.ProjectID == legacy.ID {
 		t.Fatalf("Console provisioning = %+v, %v", provisioned, err)
 	}
@@ -102,7 +102,7 @@ func TestEnsureConsoleProjectWithoutBootstrapAudit(t *testing.T) {
 	}
 	for userID, role := range map[uuid.UUID]OrganizationRole{instanceOwnerID: RoleOwner, businessOwnerID: RoleViewer} {
 		access, err := projects.GetForUser(ctx, userID, provisioned.ProjectID)
-		if err != nil || access.Role != role || !access.Project.System {
+		if err != nil || access.Role != role || !access.Project.System || access.Project.APISampleRate != 1 {
 			t.Fatalf("Console Project access for %s = %+v, %v", userID, access, err)
 		}
 	}
@@ -130,8 +130,8 @@ func TestEnsureConsoleProjectWithoutBootstrapAudit(t *testing.T) {
 	if err := console.EnsureProject(ctx, origin); err != nil {
 		t.Fatal(err)
 	}
-	if result, err := console.ForUser(ctx, instanceOwnerID); err != nil || result.APISampleRate != 0 {
-		t.Fatalf("existing Console API sampling rate = %v, %v", result.APISampleRate, err)
+	if access, err := projects.GetForUser(ctx, instanceOwnerID, provisioned.ProjectID); err != nil || access.Project.APISampleRate != 0 {
+		t.Fatalf("existing Console API sampling rate = %v, %v", access.Project.APISampleRate, err)
 	}
 
 	const manual = "https://internal.example"

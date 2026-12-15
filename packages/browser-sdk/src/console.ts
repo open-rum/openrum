@@ -5,7 +5,6 @@ import {
   type Integration,
 } from "./client.ts";
 import { monitoringEndpoints, startRemoteConfig } from "./config.ts";
-import { behaviorIntegration } from "./integrations/behavior.ts";
 import { fetchIntegration } from "./integrations/fetch.ts";
 import { xhrIntegration } from "./integrations/xhr.ts";
 import { resourceIntegration } from "./integrations/resources.ts";
@@ -52,14 +51,9 @@ export function startConsoleMonitoring(
   dsn: string,
   userId: string,
   readRoute: () => string,
-  {
-    flushFirstView = false,
-    apiSampleRate,
-  }: { flushFirstView?: boolean; apiSampleRate?: number } = {},
 ): OpenRUMClient {
-  const options = resolveClientOptions({ dsn, apiSampleRate, flushIntervalMs: 3_000 });
+  const options = resolveClientOptions({ dsn, flushIntervalMs: 3_000 });
   const ownEndpoints = monitoringEndpoints(options);
-  const sender = createBrowserSender(options);
   const client = new ConsoleClient(
     {
       ...options,
@@ -67,7 +61,6 @@ export function startConsoleMonitoring(
         // Install the authenticated identity before any integration can emit.
         { name: "console-user", setup: (client) => client.setUser(userId) },
         pageIntegration(),
-        behaviorIntegration(),
         consoleErrors(),
         webVitalsIntegration(),
         fetchIntegration(ownEndpoints),
@@ -76,7 +69,7 @@ export function startConsoleMonitoring(
       ],
     },
     {
-      sink: sender,
+      sink: createBrowserSender(options),
       // The same tab can sign in as a different user within the SDK timeout.
       sessionStorage: consoleStorage("sessionStorage", userId),
       localStorage: consoleStorage("localStorage"),
@@ -86,15 +79,7 @@ export function startConsoleMonitoring(
       },
     },
   );
-  client.registerTeardown(
-    startRemoteConfig(client, { ...options, bootstrapApiSampleRate: apiSampleRate }),
-  );
-  if (flushFirstView) {
-    // setRoute releases the page integration's pending view. Use the real
-    // route and normal sampling, without waiting for the batching interval.
-    client.setRoute(readRoute());
-    void sender?.flush();
-  }
+  client.registerTeardown(startRemoteConfig(client, options));
   return client;
 }
 

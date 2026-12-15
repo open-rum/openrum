@@ -192,7 +192,7 @@ export function SetupOptionalPage() {
     void navigate({ to: "/setup/optional", search: { step }, replace: true });
   }
   function enterProjects(saved = false) {
-    void navigate({ to: "/setup/prepare", replace: true, ignoreBlocker: saved });
+    void navigate({ to: "/projects", replace: true, ignoreBlocker: saved });
   }
 
   return (

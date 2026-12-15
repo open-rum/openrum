@@ -618,15 +618,6 @@ export default {
   已调整: "Updated",
   实例已初始化: "Instance initialized",
   可选系统配置: "Optional system settings",
-  正在启动控制台自监控: "Starting Console monitoring",
-  "启动后将自动打开项目列表。": "The project list will open automatically.",
-  自监控启动时间较长: "Monitoring is taking longer to start",
-  "您可以先查看项目列表，自监控将在后台继续启动。":
-    "You can view projects while monitoring starts in the background.",
-  无法启动控制台自监控: "Could not start Console monitoring",
-  "请检查网络连接后重试，或先查看项目列表。":
-    "Check your connection and retry, or go to the project list.",
-  查看项目列表: "View projects",
   "系统内置 · 不可修改": "Built-in · Read-only",
   "这是系统内置项目，基本信息由系统管理，无法修改或删除。":
     "The system manages this built-in project. Its details are read-only and the project cannot be deleted.",

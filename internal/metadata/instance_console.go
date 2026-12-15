@@ -17,7 +17,6 @@ type InstanceConsole struct {
 	OrganizationID uuid.UUID
 	ProjectID      uuid.UUID
 	PublicKey      string
-	APISampleRate  float64
 	CanView        bool
 }
 
@@ -225,14 +224,14 @@ func InitializeInstanceConsole(ctx context.Context, transaction *sql.Tx, organiz
 func (repository *InstanceConsoleRepository) ForUser(ctx context.Context, userID uuid.UUID) (InstanceConsole, error) {
 	var console InstanceConsole
 	err := repository.database.QueryRowContext(ctx, `
-		SELECT c.organization_id, p.id, k.public_key, p.api_sample_rate, EXISTS (
+		SELECT c.organization_id, p.id, k.public_key, EXISTS (
 			SELECT 1 FROM organization_members m WHERE m.organization_id=c.organization_id AND m.user_id=$1
 		)
 		FROM instance_console c
 		JOIN projects p ON p.id=c.project_id AND p.organization_id=c.organization_id
 		JOIN project_keys k ON k.project_id=p.id
 		WHERE p.status='active' AND k.is_default AND k.revoked_at IS NULL AND k.public_key IS NOT NULL`,
-		userID).Scan(&console.OrganizationID, &console.ProjectID, &console.PublicKey, &console.APISampleRate, &console.CanView)
+		userID).Scan(&console.OrganizationID, &console.ProjectID, &console.PublicKey, &console.CanView)
 	if errors.Is(err, sql.ErrNoRows) {
 		return InstanceConsole{}, ErrNotFound
 	}

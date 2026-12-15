@@ -66,7 +66,9 @@ kubectl -n openrum logs -l app.kubernetes.io/component=consumer --tail=100
 <details>
 <summary>自监控采集范围和升级行为</summary>
 
-内置 Browser SDK 通过本实例的上报管道采集控制台页面访问、浏览器错误类别、性能、静态资源和符合条件的同源 API 请求指标。页面使用路由模板记录，不采集表单输入、API 请求与响应的头和正文，也不采集原始错误文本。API 采样率见[项目设置](/zh/docs/product/project-settings/)。
+控制台使用标准 [Browser SDK](/zh/docs/sdk/browser/)，向本实例上报访问、点击、错误、性能、静态资源和 API 请求。事件可能包含 URL 路径、页面标题、错误消息和堆栈。请避免在路径和错误消息中放入密钥等敏感信息。请求和响应的头及正文默认不采集。为管理接口开启采集前，请先检查 [API 采集规则](/zh/docs/product/api-monitoring/)。
+
+SDK 批量发送事件。收到最新[项目设置](/zh/docs/product/project-settings/)前，可能使用缓存或默认采样率。进入项目列表无需等待上报完成。
 
 升级后 API 启动时，只要实例仍有活跃且已获批准的 Instance Owner，就会创建独立的系统组织及控制台项目。原始初始化审计记录缺失时也一样。系统组织由其中一位符合条件的 Instance Owner 担任 Owner，其他活跃且已获批准的用户获得该组织的 Viewer 权限。原有组织、项目和角色保持原样。后续启动会复用已创建的系统组织和项目。
 
