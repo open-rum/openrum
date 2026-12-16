@@ -15,8 +15,8 @@ fail() {
 # This is a tested artifact pin, independent of the site's release label.
 # versions.json advances BEFORE publication. Update this pair only AFTER testing
 # a published Compose bundle, including GitHub pre-releases.
-verified_version=0.4.2
-verified_sha=1d24b927886e1d8a83be7890f567ce676d26be52a348659f9a5f393db9f2122b
+verified_version=0.4.3
+verified_sha=fa695b38907fe15d958acdc7c2c8cd9dc643176322317611100afeabdc4937b9
 version=$verified_version
 domain=
 mode=
