@@ -124,7 +124,7 @@ Leave out a group that has no entries, and leave out internal changes (tests, CI
    - Product: `docker manifest inspect ghcr.io/open-rum/openrum:0.4.0` (or `docker pull`), `helm show chart oci://ghcr.io/open-rum/charts/openrum --version 0.4.0`, and `gh release view v0.4.0` listing `openrum-compose-0.4.0.tar.gz` with `SHA256SUMS` (`upgrade.sh --to` refuses a bundle without its checksum).
    - npm packages: `npm view @openrum/browser@0.3.0 version` (likewise `@openrum/sourcemap`, `@openrum/cli`), and `npm view @openrum/browser dist-tags` to check `latest` or `next`.
 4. Put the notes from the merged pull request on the GitHub Release, without the heading line, and confirm they appear:
-   - Product: `release.yml` creates the pre-release with generated notes after the artifacts exist. Replace them: `gh release edit v0.4.0 --notes-file notes-v0.4.0.md`.
+   - Product: `release.yml` marks plain product versions as Latest and tags with a prerelease suffix as Pre-release. It generates notes after the artifacts exist. Replace them: `gh release edit v0.4.0 --notes-file notes-v0.4.0.md`.
    - npm packages: the publish workflows do not create a GitHub Release. After the package is on npm, create it: `gh release create browser-v0.3.0 --verify-tag --title "@openrum/browser 0.3.0" --prerelease --notes-file notes-browser-v0.3.0.md`.
    - Check the result with `gh release view <tag>`.
 5. A release does not update `https://openrum.dev`. If the owner wants the public site to show the new versions, they (or you, on their request) run the **Deploy public site** workflow manually (`gh workflow run deploy-site.yml --repo open-rum/openrum`) or trigger a deploy in Netlify, then check that the site prints the new versions.
@@ -170,7 +170,7 @@ The tag workflow verifies ancestry and versions again. It accepts completed succ
 1. Verify the GitHub artifact SHA-256 digests before extraction and the package checksums after extraction. Copy the verified OCI archive to `ghcr.io/open-rum/openrum:0.1.1` with both architectures and attestations intact. Compare the registry index to the original index and inspect the published image.
 2. Push `openrum-0.1.1.tgz` to `oci://ghcr.io/open-rum/charts`, then pull its metadata back.
 3. Attach the static docs archive built from the same commit to the GitHub Release. The Netlify site is deployed manually from `main`, not from this archive.
-4. Create the GitHub pre-release with the artifacts attached and generated notes, only after the artifacts have been published. The releasing agent then replaces the notes with the reviewed ones (step 6 of the [Release procedure](#release-procedure)).
+4. Create the GitHub Release with the artifacts attached and generated notes, only after the artifacts have been published. The releasing agent then replaces the notes with the reviewed ones (step 6 of the [Release procedure](#release-procedure)).
 
 The workflow does not deploy the public site; see [Public site deploys](#public-site-deploys).
 
