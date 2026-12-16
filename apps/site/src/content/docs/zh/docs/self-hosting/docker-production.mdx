@@ -6,21 +6,24 @@ appliesTo: Alpha
 
 import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starlight/components";
 
-在**一台 Linux 主机**上使用发布包，按生产配置（`APP_ENV=production`）运行 OpenRUM、PostgreSQL、ClickHouse、Kafka 和 Redis。数据库端口不对外开放，不导入演示账号。需要多节点高可用或独立扩缩容时，请参阅[分布式部署](/zh/docs/getting-started/production-deployment/)。
-
-[安装 OpenRUM](#安装-openrum) → [首次使用](#首次使用) → [上线检查](/zh/docs/self-hosting/go-live-checklist/)
+用 Docker Compose 在一台 Linux 服务器上运行 OpenRUM 和全部依赖。需要多节点高可用时，见[分布式部署](/zh/docs/getting-started/production-deployment/)。
 
 ## 准备服务器和域名
 
-- 安装 Docker Engine、Compose v2 或更高版本、curl 和 tar。建议从 4 vCPU、8 GB 内存和独立 SSD 起步，按流量与保留期做[容量规划](/zh/docs/self-hosting/capacity/)。
-- 选定 HTTPS 入口。公网部署请将下文的 `rum.example.com` 全部换成实际域名。限制 SSH，准备加密异机备份。Docker 可重启容器，但主机或磁盘故障会导致整套服务不可用，Alpha 阶段不提供可用性或容量保证。
+| 服务器配置 | 最低要求（试用） | 推荐配置（生产起点） |
+| --- | --- | --- |
+| CPU | 4 核 | 8 核 |
+| 内存 | 8 GB | 16 GB |
+| 磁盘 | 40 GB SSD | 100 GB 起，推荐 NVMe SSD |
 
-继续前，确认 Docker 可响应且 Compose 为 v2 或更高版本。
+按[日 PV 估算磁盘容量](/zh/docs/self-hosting/capacity/)。所有服务共享一台主机，请另备异机备份。
 
-```sh wrap
-docker info
-docker compose version
-```
+| 环境 | 要求 |
+| --- | --- |
+| 系统 | Linux，AMD64 或 ARM64 |
+| 容器 | Docker Engine 和支持 `up --wait --wait-timeout` 的 Compose v2 或更高版本 |
+| 工具 | curl、tar、sha256sum 或 shasum，建议安装 OpenSSL。一键安装无需 Git，仅从源码构建时需要 Git |
+| 网络 | 能下载 GitHub 发布包并拉取容器镜像。创建首位管理员前仅允许部署人员访问控制台 |
 
 <span id="下载部署包并运行-initsh" aria-hidden="true"></span>
 
@@ -28,86 +31,32 @@ docker compose version
 
 ## 安装 OpenRUM
 
-<Aside type="caution" title="启动前先限制访问">
-  在首个管理员创建完成前，只允许部署人员访问应用，包括 `/setup` 和 `/api/v1/setup/*`。能抢先提交 `POST /api/v1/setup/bootstrap` 的人就能取得实例管理权。
-</Aside>
-
 <Steps>
 
-1. **在空目录下载并解压发布包。**
-
-   ```sh wrap
-   curl -fsSLO https://github.com/open-rum/openrum/releases/download/v{versions.openrum}/openrum-compose-{versions.openrum}.tar.gz
-   tar -xzf openrum-compose-{versions.openrum}.tar.gz
-   cd openrum-compose-{versions.openrum}
-   ```
-
-1. **选择一种 HTTPS 入口，生成配置并启动。**
-
-   仅在空项目中运行 `./init.sh`。它把数据库密码和 `OPENRUM_MASTER_KEY` 写入权限为 `600` 的 `.env.production`。请立即加密离线备份，切勿提交或覆盖。丢失主密钥将无法解密控制台托管的凭据。
-
-   <details>
-   <summary>启动前可选配置与默认值</summary>
-
-   直接使用 `./init.sh` 生成的配置即可。全新单机推荐无需 Keeper 的 ClickHouse `standalone` 模式，[默认值因部署包而异](/zh/docs/self-hosting/docker-configuration/#clickhouse-拓扑与自动迁移)。
-
-   可信代理、国家请求头（`GEO_COUNTRY_HEADER`、`GEO_TRUSTED_PROXIES`）、磁盘保护和更新检查只能在部署侧调整。磁盘保护和更新检查默认开启，离线环境设置 `OPENRUM_UPDATE_CHECK_ENABLED=false`。需锁定邮件、存储或登录配置时，填写 `SMTP_*`、`OBJECT_STORAGE_*` 或 `OPENRUM_AUTH_*`（含 `OPENRUM_AUTH_ALLOW_SIGNUP`）。后续修改后重新执行所选路径的启动命令。详见 [Docker 配置](/zh/docs/self-hosting/docker-configuration/)与[配置参考](/zh/docs/reference/configuration/)。
-
-   </details>
-
-   <p id="local-https">无公网域名时选下方的<strong>本机 HTTPS</strong>，使用 mkcert 和 <code>rum.localhost</code> 试跑。</p>
+1. **选择 HTTPS 入口。** 记下对应的选项编号。
 
    <Tabs>
 
    <TabItem label="内置 Caddy">
 
-   **有公网域名时推荐。** 内置 Caddy 自动配置 HTTPS，默认仅信任这一跳代理。将域名解析到本机，为 Caddy 留出 TCP 80、443 和 UDP 443。允许公网通过 TCP 80 完成证书验证，初始化期间仅向部署人员开放 HTTPS，使用 HTTP/3 时再放行 UDP 443。签发和续期条件见 [Caddy HTTPS 指南](https://caddyserver.com/docs/quick-starts/https)。
-
-   ```sh wrap
-   ./init.sh --domain rum.example.com
-   ```
-
-   启动前，请加密并异机离线备份 `.env.production`，与 PostgreSQL 分开保存。
-
-   ```sh wrap
-   docker compose --env-file .env.production -f production.compose.yml up -d --wait
-   ```
+   **选 1，有公网域名时推荐。** 内置 Caddy 自动配置 HTTPS。将域名解析到本机，为 Caddy 预留 TCP 80、443 和 UDP 443。开放 TCP 80 用于证书验证，仅使用 HTTP/3 时开放 UDP 443。[Caddy 自动签发和续期证书](https://caddyserver.com/docs/quick-starts/https)。
 
    </TabItem>
 
    <TabItem label="已有反代">
 
-   **适用于同机反向代理。** 将域名指向 HTTPS 代理，把全部路径转发到 `http://127.0.0.1:8080`，保留 `Host`，正确设置 `X-Forwarded-Proto` 和 `X-Forwarded-For`。请求头、超时与上传限制见[反向代理指南](/zh/docs/self-hosting/reverse-proxy/)。
+   **选 2，已有同机 HTTPS 代理。** 将所有路径转发到 `http://127.0.0.1:8080`，保留 `Host`，设置 `X-Forwarded-Proto` 和 `X-Forwarded-For`。不要向公网开放 8080。
 
-   独立云负载均衡无法直连这个回环地址。可通过私网转发到宿主机上的代理，仅允许负载均衡访问该监听端口，再由同机代理转到回环地址。不要把 8080 暴露到公网。
-
-   ```sh wrap
-   ./init.sh --domain rum.example.com --proxy external
-   ```
-
-   外置模式禁用 `edge`，`INGEST_TRUSTED_PROXIES` 默认为空。请在 `.env.production` 中用逗号分隔填写 `openrum` 看到的实际代理对端（常为 Docker 网桥网关）及转发链上可信代理的 IP 或 CIDR。
-
-   启动前，请加密并异机离线备份 `.env.production`，与 PostgreSQL 分开保存。
-
-   ```sh wrap
-   docker compose --env-file .env.production -f production.compose.yml -f production.external-proxy.yml up -d --wait
-   ```
+   按提示输入 OpenRUM 实际看到的代理对端和可信上游的 IP 或 CIDR，多个值用逗号分隔。留空则不信任转发头。详见[反向代理指南](/zh/docs/self-hosting/reverse-proxy/)。
 
    </TabItem>
 
-   <TabItem label="本机 HTTPS">
+   </Tabs>
 
-   **无需公网域名。** 在 Linux 测试机安装 Caddy 和 mkcert，留出 443、8080 端口，确保 `rum.localhost` 解析到 `127.0.0.1`。在同一台机器上打开浏览器，本机试跑也需要 HTTPS。
+   <details id="local-https">
+   <summary>可选：无公网域名时在本机试用</summary>
 
-   ```sh wrap
-   ./init.sh --domain rum.localhost --proxy external
-   ```
-
-   启动前，请加密并异机离线备份 `.env.production`，与 PostgreSQL 分开保存。
-
-   ```sh wrap
-   docker compose --env-file .env.production -f production.compose.yml -f production.external-proxy.yml up -d --wait
-   ```
+   **选 3，无公网域名。** 在 Linux 测试机安装 Caddy 和 mkcert，预留 443、8080 端口，确保 `rum.localhost` 解析到 `127.0.0.1`。在另一个终端完成下面的配置，再回到当前终端安装。
 
    **配置本机 TLS。** 第一条命令会将测试 CA 加入本机信任库。仅在测试机执行，妥善保管 CA 私钥。
 
@@ -135,15 +84,51 @@ docker compose version
    sudo caddy run --config ./Caddyfile.local --adapter caddyfile
    ```
 
-   </TabItem>
+   </details>
 
-   </Tabs>
+1. **运行安装命令。** 仅用于全新安装，已有实例请按[升级指南](/zh/docs/self-hosting/docker-operations/)操作。在可写目录中用有 Docker 权限的账号执行，按提示选择 1、2 或 3。前两种需输入域名，例如 `rum.example.com`。
+
+   ```sh
+   curl -fsSL https://openrum.dev/install.sh | sh
+   ```
+
+   **安装脚本会做什么？**
+
+   - 检查 Docker 和 Compose，确认安装目录尚不存在。
+   - 从 GitHub 下载官方部署包，校验 SHA-256 后解压。
+   - 运行 `init.sh`，检查已有容器和数据卷，按所选入口生成 `.env.production`，写入数据库密码和主密钥。
+   - 在 `openrum-compose-<版本号>/` 目录中通过 Docker Compose 拉取缺少的镜像、启动服务并等待健康检查通过。
+
+   <details>
+   <summary>可选：先生成配置，稍后启动</summary>
+
+   ```sh
+   curl -fsSL https://openrum.dev/install.sh | sh -s -- --no-start
+   ```
+
+   这条命令只准备部署文件，不拉取镜像或启动容器。进入脚本打印的目录，按需修改 `.env.production`，再运行脚本给出的 Compose 命令。
+
+   </details>
+
+   <Aside type="caution" title="提示">
+     建议妥善保存安装目录中的 `.env.production` 文件。
+   </Aside>
 
 1. <span id="启动并验证" aria-hidden="true"></span>**打开 OpenRUM。**
 
-   在获准访问的浏览器中打开 `https://rum.example.com/`（本机试跑用 `https://rum.localhost/`）。**证书受信任，看到 OpenRUM 登录页或初始化页，即表示安装成功。** 创建首位管理员前请继续限制访问。
+   打开 `https://rum.example.com/`（本机试跑用 `https://rum.localhost/`）。**证书受信任，看到 OpenRUM 登录页或初始化页，即表示安装成功。**
 
 </Steps>
+
+**`.env.production` 里有哪些凭据？**
+
+| 自动生成的凭据 | 用途 | 丢失后的影响 |
+| --- | --- | --- |
+| `POSTGRES_PASSWORD` | 连接 PostgreSQL，读写账号、组织和项目配置 | 需要重置数据库密码并同步更新 OpenRUM 配置 |
+| `CLICKHOUSE_PASSWORD` | 连接 ClickHouse，写入和查询监控数据 | 需要恢复或重置连接密码，才能继续写入和查询监控数据 |
+| `OPENRUM_MASTER_KEY` | 解密通过控制台保存的 SMTP 密码、对象存储密钥等 | 即使恢复了 PostgreSQL，也无法用新主密钥解密原有凭据，需要重新配置相关服务 |
+
+[Docker 配置](/zh/docs/self-hosting/docker-configuration/) · [备份与恢复](/zh/docs/self-hosting/backup-restore/)
 
 <details>
 <summary>启动失败或打不开页面？</summary>
@@ -173,9 +158,16 @@ docker compose --env-file .env.production -f production.compose.yml logs --tail=
 
    已初始化的实例请用已有账号登录。若全新实例意外显示登录页，请先核实初始化状态和管理员归属。
 
-   在 `/setup/optional` 按需配置邮件、对象存储、认证与访问、数据生命周期。也可以直接点**进入项目列表**，以后再到**系统设置**调整。部署锁定的项只读。默认使用邮箱和密码登录，自助注册关闭。找回密码需要 SMTP，上传 Source Map 和头像需要对象存储，两者默认均未配置。查看[保留期默认值及可选配置](/zh/docs/self-hosting/docker-configuration/#在初始化向导与控制台中配置的常见项)。
+   在 `/setup/optional` 可以直接点**进入项目列表**，以后在**系统设置**中调整。部署锁定的项只读。
 
-1. **检查控制台自监控。** 在**项目**列表中找到 **OpenRUM** 系统组织，点击带有**系统内置 · 不可修改**标识的 **OpenRUM Console** 查看概览。若未显示标识，按组织名和项目名查找。浏览几个控制台页面，再查看最近访问。若没有数据，检查浏览器对 `/ingest/` 的请求和服务日志。业务应用需另建项目验证。
+   | 可选配置 | 默认值 | 何时调整 |
+   | --- | --- | --- |
+   | 登录与注册 | 邮箱密码登录，关闭自助注册 | 需要开放注册或接入外部登录 |
+   | 邮件（SMTP） | 未配置 | 需要找回密码 |
+   | 对象存储 | 未配置 | 需要上传 Source Map 或头像 |
+   | [数据保留](/zh/docs/self-hosting/docker-configuration/#在初始化向导与控制台中配置的常见项) | 原始事件 14 天，聚合数据 90 天 | 按排查周期和磁盘容量调整 |
+
+1. **检查控制台自监控。** 该项目记录的是控制台的真实访问。在**项目**列表中找到 **OpenRUM** 系统组织，点击带有**系统内置 · 不可修改**标识的 **OpenRUM Console** 查看概览。若未显示标识，按组织名和项目名查找。浏览几个控制台页面，再查看最近访问。若没有数据，检查浏览器对 `/ingest/` 的请求和服务日志。业务应用需另建项目验证。
 
 1. **创建业务项目。** 打开[项目](/zh/docs/product/organizations-and-projects/)，选择业务组织。如果只有系统组织，先点**创建组织**，为业务应用新建一个组织。以该组织 Owner 或 Admin 身份点击**创建项目**，确认组织，填写名称、选择平台，放行应用的准确 Origin，例如 `https://shop.example.com`（非默认端口要写，不带路径）。点击**创建并接入**。
 
@@ -192,7 +184,7 @@ docker compose --env-file .env.production -f production.compose.yml logs --tail=
 <details>
 <summary>部署包和初始化脚本做了什么</summary>
 
-不带参数运行 `./init.sh` 可交互选择域名和代理模式。脚本使用本机 CSPRNG 生成独立的十六进制数据库密码及经 Base64 编码的 32 字节主密钥，检测到 Compose 后自动校验配置。默认 `pull_policy: missing` 在缺少镜像时拉取 `ghcr.io/open-rum/openrum:{versions.openrum}`。单个 Go 进程 `/app/openrum-server` 承担五个角色，就绪前自动迁移 PostgreSQL 和 ClickHouse。
+不带参数运行 `./init.sh` 可交互选择域名和代理模式。脚本使用本机 CSPRNG 生成独立的十六进制数据库密码及经 Base64 编码的 32 字节主密钥，需要 Docker 守护进程可用，写入凭据前会检查 Compose 配置、容器和数据卷。默认 `pull_policy: missing` 在缺少镜像时拉取 `ghcr.io/open-rum/openrum:{versions.openrum}`。单个 Go 进程 `/app/openrum-server` 承担五个角色，就绪前自动迁移 PostgreSQL 和 ClickHouse。
 
 </details>
 

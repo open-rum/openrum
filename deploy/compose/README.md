@@ -14,7 +14,7 @@ docker compose --env-file deploy/compose/.env.example -f deploy/compose/docker-c
 docker compose --env-file deploy/compose/.env.example -f deploy/compose/docker-compose.yml ps
 ```
 
-Open `http://127.0.0.1:4173` and complete first-time owner registration on `/setup`.
+Open `http://127.0.0.1:4173` and complete first-time owner registration on `/setup`. The example PostgreSQL and ClickHouse credentials cannot sign you in. Startup creates no test accounts or sample events. The built-in **OpenRUM Console** project records actual Console visits after setup.
 
 Default host ports: Console `4173` (`CONSOLE_PORT`), All-in-One backend `8080` (`OPENRUM_PORT`), PostgreSQL `5433`, ClickHouse HTTP/native `8123`/`9000`, Kafka `9092`, and Redis `6379`. Copy `.env.example` to an untracked `.env` to override ports or configure optional object storage.
 

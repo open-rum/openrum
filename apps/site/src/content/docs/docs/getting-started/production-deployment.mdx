@@ -35,10 +35,6 @@ The chart deploys five application services, a migration job and one Redis by de
 
 ## Requirements
 
-<Aside type="caution" title="Restrict access before startup">
-  Until the first administrator is created, allow only deployment operators to reach the application, including `/setup` and `/api/v1/setup/*`. Anyone who can submit the first `POST /api/v1/setup/bootstrap` can claim the instance.
-</Aside>
-
 | What | What you need | Notes |
 | --- | --- | --- |
 | Kubernetes | 1.28 or later | Permission to create Namespaces, Deployments, Services and Jobs |

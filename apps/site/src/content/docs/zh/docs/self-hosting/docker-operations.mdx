@@ -50,7 +50,7 @@ compose logs --tail=100 openrum
 
 本部署的完整操作见[备份与恢复](/zh/docs/self-hosting/backup-restore/#单机部署)：
 
-- **[每日备份 PostgreSQL](/zh/docs/self-hosting/backup-restore/#每日备份-postgresql)：** 定时脚本每天 03:30 在线导出控制面，保留 7 天。请把导出文件与 `.env.production` 一同复制到其他机器。
+- **[每日备份 PostgreSQL](/zh/docs/self-hosting/backup-restore/#每日备份-postgresql)：** 定时脚本每天 03:30 在线导出控制面，保留 7 天。将导出文件备份到其他机器，并单独保管加密后的 `.env.production` 副本。
 - **[全量离线备份与校验](/zh/docs/self-hosting/backup-restore/#全量离线备份与校验)：** `backup-production.sh` 停止服务并归档全部数据卷（外置反代加 `--proxy external`）。使用前先校验 `SHA256SUMS` 和 Kafka 归档。
 - **[在替换服务器上恢复](/zh/docs/self-hosting/backup-restore/#在替换服务器上恢复)：** `restore-production.sh` 将归档恢复到运行相同版本的干净主机。
 

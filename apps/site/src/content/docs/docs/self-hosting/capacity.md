@@ -1,18 +1,62 @@
 ---
 title: Capacity planning
-description: Estimate dependency and service capacity from measured traffic, not Demo volume.
+description: Estimate dependency and service capacity from application traffic and retention.
 appliesTo: Alpha
 ---
 
-Compose Demo volume exists for product evaluation and says nothing about production sizing. Capacity planning starts from measured Page Views, Custom Events, error rates, API Request volume and retention windows.
+## Estimate disk space from daily page views
+
+At **100,000 page views (PV) a day**, assume **10 reported events per PV** on average. That gives one million events and adds **1.6 GB per day** with about **23 GB** retained once each retention window fills. Start with a **100 GB SSD** on a single host.
+
+| Daily PV | Added per day | Retained data | Suggested host SSD |
+| ---: | ---: | ---: | ---: |
+| 10,000 | 160 MB | 2.3 GB | 100 GB |
+| 100,000 | 1.6 GB | 23 GB | 100 GB |
+| 500,000 | 8 GB | 115 GB | 250 GB |
+| 1,000,000 | 16 GB | 230 GB | 500 GB |
+| 5,000,000 | 80 GB | 1.15 TB | 2 TB |
+
+**These are illustrative assumptions.** Storage per PV has no measured fixed value. The table uses decimal units and counts copies in both Kafka and ClickHouse. Test peak writes and concurrent queries separately before choosing a single host.
+
+### How many events does a page view generate?
+
+This example uses the default sampling rates for a regular project.
+
+| Event type | Assumed count per PV | Sample rate | Average reported per PV |
+| --- | ---: | ---: | ---: |
+| Page view | 1 | 100% | 1 |
+| Web Vitals | 4 | 100% | 4 |
+| API requests | 10 | 20% | 2 |
+| Successful static resource loads | 30 | 10% | 3 |
+| **Total** | **45** | — | **10** |
+
+The SDK samples by session. These averages apply across many sessions. The number of Web Vitals varies with browser support, navigation and user interaction. Add errors, failed resource loads and custom events separately. One upload request can carry multiple events.
+
+### Calculation
+
+Assume each reported event takes 0.5 KB on average in the raw ClickHouse table and 1 KB in Kafka. Aggregate storage depends on grouping dimensions and the number of distinct values. This example reserves another 1 KB per PV for aggregates. Replace these assumptions with observed disk usage.
+
+| Data | Assumed disk space per PV | Default retention | Space at 100,000 daily PV |
+| --- | ---: | ---: | ---: |
+| ClickHouse raw events | 5 KB | 14 days | 7 GB |
+| ClickHouse aggregates | 1 KB | 90 days | 9 GB |
+| Kafka messages | 10 KB | 7 days | 7 GB |
+
+Daily additions equal daily PV × 16 KB. With steady traffic, retained data totals **daily PV × 230 KB** across the three windows. At 100,000 daily PV, extending raw retention from 14 to 30 days adds about 8 GB.
+
+Choose a disk above **(retained data + 40 GB) ÷ 0.7**, starting at 100 GB for production. This example reserves 40 GB for the OS, images, logs, PostgreSQL and other services. Keep at least 30% free for merges, delayed cleanup and traffic spikes. Budget separately for local backups, extra replicas and object storage. See [retention and disk management](/docs/self-hosting/storage-pressure/).
+
+## Starting hardware specifications
+
+| Use | CPU and memory | Disk | Notes |
+| --- | --- | --- | --- |
+| Minimum | 4 vCPUs, 8 GB | 40 GB SSD | Evaluation only |
+| Recommended single host | 8 vCPUs, 16 GB | At least 100 GB, preferably NVMe SSD | Size from the table above and keep ClickHouse memory limits and storage protection enabled |
+| **Distributed deployment starting point** | Managed / HA PostgreSQL, ClickHouse, Kafka and Redis + app nodes | Sized per retention and Kafka outage buffer | Chart defaults start at `api` 2–8, `ingest` 3–20, `web` 2–6 (HPA), `consumer` scaled to Kafka partitions, `worker` 1+ |
 
 ## Inputs to collect
 
-- Peak Events per second and daily Event volume
-- Session length and Events per Session
-- Error, API Request and static resource sample rates
-- Raw and aggregate retention days
-- Source Map Artifact size and upload frequency
+During a trial, measure disk growth for each store over several representative days before any data expires. Divide each increase by page views over the same period and replace the assumptions above. If data already expires, use new writes for the period. Count Console monitoring, load tests and custom events unrelated to page views separately.
 
 Size for the actual sample rates of each project. Regular projects default to 20% API request sampling. The built-in **OpenRUM Console** rate can differ and is retained on upgrade. See [Project settings](/docs/product/project-settings/). A page view can load dozens of assets. Raising `resourceSampleRate` above the default `0.1` increases load roughly in proportion.
 
@@ -29,16 +73,6 @@ Read this alongside [Architecture](/docs/self-hosting/architecture/): Kafka is t
 | PostgreSQL     | Connections, control-plane write latency                      |
 | Redis          | Memory and eviction behavior under quotas                     |
 | Object storage | Artifact size, upload failures                                |
-
-## Starting hardware specifications
-
-These baselines separate lightweight evaluation from a production host running all services. Always size above these floors if your measured traffic, retention window or concurrent query load exceeds them.
-
-| Tier | CPU & RAM | Storage | Notes |
-| --- | --- | --- | --- |
-| **Minimum verification / evaluation** | 4 vCPU, 8 GiB RAM | 40 GiB SSD | Enough to run `docker-compose.yml` or validate a staging deployment; do not use for sustained production traffic |
-| **Single-node deployment starting point** | 4–8 vCPU, 16 GiB RAM | 100+ GiB SSD (NVMe preferred) | Runs `production.compose.yml` with bundled PostgreSQL, ClickHouse, Kafka and Redis. Keep ClickHouse memory guardrails enabled (`deploy/compose/clickhouse/config.d/openrum-standalone.xml` or `openrum-cluster.xml`: `mark_cache_size` and `primary_index_cache_size` capped at `256 MiB`, `uncompressed_cache_size` `0`, `max_server_memory_usage_to_ram_ratio` `0.55`, `CLICKHOUSE_MAX_THREADS=4`, Consumer worker batching defaults) and enable the storage-pressure guard |
-| **Distributed deployment starting point** | Managed / HA PostgreSQL, ClickHouse, Kafka and Redis + app nodes | Sized per retention and Kafka outage buffer | Chart defaults start at `api` 2–8, `ingest` 3–20, `web` 2–6 (HPA), `consumer` scaled to Kafka partitions, `worker` 1+ |
 
 ## Port matrix and minimal firewall allowlist
 

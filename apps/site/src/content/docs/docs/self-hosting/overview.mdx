@@ -44,8 +44,7 @@ Distributed deployment supports multiple replicas. High availability also requir
 For Alpha version `{versions.openrum}`, download `openrum-compose-{versions.openrum}.tar.gz` from [GitHub Releases](https://github.com/open-rum/openrum/releases) or pull the matching Helm chart from `oci://ghcr.io/open-rum/charts/openrum`. Both use the prebuilt image `ghcr.io/open-rum/openrum:{versions.openrum}` for `linux/amd64` and `linux/arm64`.
 
 <Aside type="caution" title="Not for real traffic">
-  The Compose stack used for local development uses example credentials. Never
-  expose it to real traffic; use one of the two production paths above.
+  Local Compose uses example passwords for PostgreSQL and ClickHouse. Create the first Console administrator at `/setup`. Neither local nor production startup creates test accounts or sample events. Keep the development stack private.
 </Aside>
 
 If you want to change OpenRUM's source code or try it from a checkout, follow [Local development](/docs/getting-started/local-development/) instead.
