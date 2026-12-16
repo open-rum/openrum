@@ -106,7 +106,7 @@ pnpm openrum stop
 
 `pnpm openrum up` runs the same stack fully in containers from a locally built image instead; it does not include the test-data generator. See the [`pnpm openrum` commands](#repository-local-stack-pnpm-openrum) and [local development](https://openrum.dev/docs/getting-started/local-development/) for both modes, port overrides and [troubleshooting](https://openrum.dev/docs/getting-started/local-development/#troubleshooting).
 
-This local stack uses example credentials and single-node dependencies; never expose it to real traffic. For production, deploy with [Single-node deployment (Docker Compose)](https://openrum.dev/docs/self-hosting/docker-production/) or [Distributed deployment (Kubernetes + Helm)](https://openrum.dev/docs/getting-started/production-deployment/).
+Local Compose uses example passwords for PostgreSQL and ClickHouse. Startup creates no test accounts or sample events. The built-in **OpenRUM Console** project records real Console visits after setup. Keep the local stack private. For production, deploy with [Single-node deployment (Docker Compose)](https://openrum.dev/docs/self-hosting/docker-production/) or [Distributed deployment (Kubernetes + Helm)](https://openrum.dev/docs/getting-started/production-deployment/).
 
 ## Connect your first project
 

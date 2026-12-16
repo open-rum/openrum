@@ -6,17 +6,13 @@ sidebar:
   label: First use
 ---
 
-import { Steps, Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+import { Steps, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
 [Deployment preparation](/docs/getting-started/production-deployment/) → [Install services](/docs/getting-started/production-deployment/install/) → **First use** → [Configuration and operations](/docs/self-hosting/helm-configuration/)
 
 ## First use
 
-Production installations have no demo accounts. For an initialized instance, sign in with an existing account. If a fresh install unexpectedly shows sign-in, verify setup status and administrator ownership before proceeding.
-
-<Aside type="caution" title="Keep setup private">
-  Until the first administrator is created, allow only deployment operators to reach the application, including `/setup` and `/api/v1/setup/*`. Anyone who can submit the first `POST /api/v1/setup/bootstrap` can claim the instance.
-</Aside>
+Startup creates no test accounts or sample events. For an initialized instance, sign in with an existing account. If a fresh install unexpectedly shows sign-in, verify setup status and administrator ownership before proceeding.
 
 <Steps>
 
@@ -44,7 +40,7 @@ Production installations have no demo accounts. For an initialized instance, sig
 
    </details>
 
-1. **Check Console monitoring.** In **Projects**, find the **OpenRUM** system organization and open **OpenRUM Console** with the **Built-in · Read-only** badge. If there is no badge, use the organization and project names. Visit a few Console pages and check the overview for recent visits. If empty, inspect browser requests to `/ingest/` and service logs. Verify your application separately in its own project.
+1. **Check Console monitoring.** This project records actual Console use. In **Projects**, find the **OpenRUM** system organization and open **OpenRUM Console** with the **Built-in · Read-only** badge. If there is no badge, use the organization and project names. Visit a few Console pages and check the overview for recent visits. If empty, inspect browser requests to `/ingest/` and service logs. Verify your application separately in its own project.
 
 1. ### Connect the first application Project
 

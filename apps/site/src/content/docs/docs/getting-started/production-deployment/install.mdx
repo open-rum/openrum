@@ -4,15 +4,11 @@ description: Install OpenRUM with Helm and confirm that the sign-in or setup pag
 appliesTo: Alpha
 ---
 
-import { Steps, Aside, LinkCard } from "@astrojs/starlight/components";
+import { Steps, LinkCard } from "@astrojs/starlight/components";
 
 [Deployment preparation](/docs/getting-started/production-deployment/) → **Install services** → [First use](/docs/getting-started/production-deployment/first-run/) → [Configuration and operations](/docs/self-hosting/helm-configuration/)
 
 Use the namespace, databases and Kafka topics from preparation. Replace every sample address, domain and credential before installing.
-
-<Aside type="caution" title="Restrict access before startup">
-  Until the first administrator is created, allow only deployment operators to reach the application, including `/setup` and `/api/v1/setup/*`. Anyone who can submit the first `POST /api/v1/setup/bootstrap` can claim the instance.
-</Aside>
 
 <Steps>
 

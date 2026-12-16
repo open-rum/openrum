@@ -83,9 +83,11 @@ When something is not ready, a final line lists what is blocking, for example `n
 
 ## First-time setup and sign-in
 
-Once the stack is up, open `http://127.0.0.1:4173`. A fresh Instance starts empty, so the first visit opens the setup page where you register the initial owner account and sign in.
+Once the stack is up, open `http://127.0.0.1:4173`. Neither `dev` nor `up` creates test accounts or sample events. On a fresh instance, create the first administrator at `/setup`. The example database passwords are for PostgreSQL and ClickHouse only.
 
-Keep the browser origin consistent with `PUBLIC_BASE_URL`, because switching between `localhost`, `127.0.0.1` or ports can fail same-origin checks. After signing in and creating a Project, you can either connect an app or use the floating flask button (**Generate test data**) in the bottom-right corner of the local Console to generate synthetic test traffic on demand.
+After setup, the built-in **OpenRUM Console** project records real Console visits. Create a separate organization and project for your app. To explore with simulated data without a local install, open the [Playground](/playground/?lang=en).
+
+Keep the browser origin consistent with `PUBLIC_BASE_URL`, because switching between `localhost`, `127.0.0.1` or ports can fail same-origin checks. Connect an app or, in `dev`, [generate test data on demand](#generate-test-data).
 
 ## Connect the example app
 
@@ -161,6 +163,8 @@ The npm package `@openrum/cli` installs a command with the same name, `openrum`,
 ## Generate test data
 
 To generate traffic on demand while you work on a query or a page, use the floating flask button at the bottom-right of the local Console (**Generate test data**). It follows the selected Project, Environment and range, uses the default DSN automatically, and checks that a sample is queryable after delivery. It posts through the real ingest endpoint, so the rows have been through the same normalization and aggregation as production traffic. Start with a small batch and inspect the verification result before raising the volume. The button exists only in `dev` mode: `up` serves a production Console bundle, which leaves the generator out. The [generator's design notes](https://github.com/open-rum/openrum/blob/main/docs/dev-data.md) describe the scenarios.
+
+The separate `tests/load/local-fixture` tool creates a temporary identity for local load tests only when explicitly run. Neither startup mode runs it.
 
 ## Optional: object storage
 

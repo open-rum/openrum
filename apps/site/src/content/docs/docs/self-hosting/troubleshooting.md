@@ -80,7 +80,7 @@ Follow the Event's path from the browser to ClickHouse and stop at the first bro
 
 | Symptom                         | Likely cause                                                    | Next step                                                                                      |
 | ------------------------------- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Behavior charts empty           | No Events ingested yet, or ClickHouse unhealthy                 | Send traffic from the example app or the test-data generator, then check Consumer/ClickHouse |
+| Behavior charts empty           | No Events ingested yet, or ClickHouse unhealthy                 | Visit the instrumented application, then check Consumer and ClickHouse |
 | Session without errors          | Selected Session has no error Events                            | Filter Sessions that contain errors                                                            |
 | Issue missing Source Map frames | Object storage not configured, or no Artifact matches the frame | See [Source Map upload fails](#source-map-upload-fails)                                        |
 | API panel empty                 | No fetch/XHR captured or sampling disabled                      | Trigger traffic from the React example                                                         |
@@ -141,7 +141,7 @@ These checks apply to the development stack started with `pnpm openrum` from the
 4. Check backend readiness at `http://127.0.0.1:8080/health/ready`. In `up` mode, `http://127.0.0.1:4173/health/ready` only checks the Web Nginx container, not `openrum` or its databases:
    - Both modes (`pnpm openrum dev` and `pnpm openrum up`): `curl --fail http://127.0.0.1:8080/health/ready`
    - Inside the Compose container (`pnpm openrum up`): `docker compose -f deploy/compose/docker-compose.yml exec openrum wget -qO- http://127.0.0.1:8080/health/ready`
-5. Complete first-time owner registration on `/setup`; the local stack has no default credentials.
+5. Create the first owner at `/setup`. Local database passwords cannot sign you in. For synthetic events, use the [optional generator in dev mode](/docs/getting-started/local-development/#generate-test-data).
 6. Delete the local databases only when you intend to wipe local data:
 
    ```sh

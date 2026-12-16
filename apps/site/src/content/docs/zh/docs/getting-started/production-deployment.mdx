@@ -35,10 +35,6 @@ Chart 默认部署五个应用服务、数据库迁移任务和单实例 Redis�
 
 ## 前置要求
 
-<Aside type="caution" title="启动前先限制访问">
-  在首个管理员创建完成前，只允许部署人员访问应用，包括 `/setup` 和 `/api/v1/setup/*`。能抢先提交 `POST /api/v1/setup/bootstrap` 的人就能取得实例管理权。
-</Aside>
-
 | 项目 | 需要什么 | 说明 |
 | --- | --- | --- |
 | Kubernetes | 1.28 或以上 | 能创建 Namespace、Deployment、Service 和 Job |

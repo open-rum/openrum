@@ -50,7 +50,7 @@ Monitor ClickHouse free disk space and [storage-pressure state](/docs/self-hosti
 
 [Backup and restore](/docs/self-hosting/backup-restore/#single-node-deployment) has the full procedures for this deployment:
 
-- **[Daily PostgreSQL backup](/docs/self-hosting/backup-restore/#daily-postgresql-backup):** a cron script dumps the control plane online at 03:30 each night and keeps seven days. Copy the dumps off-host together with `.env.production`.
+- **[Daily PostgreSQL backup](/docs/self-hosting/backup-restore/#daily-postgresql-backup):** a cron script dumps the control plane online at 03:30 each night and keeps seven days. Copy the dumps off-host and store an encrypted copy of `.env.production` separately off-host.
 - **[Full offline backup and verification](/docs/self-hosting/backup-restore/#full-offline-backup-and-verification):** `backup-production.sh` stops the stack and archives every volume (add `--proxy external` behind an external proxy). Verify `SHA256SUMS` and the Kafka archive before relying on it.
 - **[Restore on a replacement host](/docs/self-hosting/backup-restore/#restore-on-a-replacement-host):** `restore-production.sh` restores an archive onto a clean host running the same release.
 

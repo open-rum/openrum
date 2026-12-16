@@ -44,7 +44,7 @@ OpenRUM 运行在你管理的基础设施上。两种部署方式均处于 Alpha
 当前 Alpha 版本为 `{versions.openrum}`。从 [GitHub Releases](https://github.com/open-rum/openrum/releases) 下载单机部署包 `openrum-compose-{versions.openrum}.tar.gz`，或从 `oci://ghcr.io/open-rum/charts/openrum` 拉取同版本 Helm Chart。两者默认使用 `ghcr.io/open-rum/openrum:{versions.openrum}`（`linux/amd64` 和 `linux/arm64`），无需自行构建。
 
 <Aside type="caution" title="不可用于真实流量">
-  本地开发使用的 Compose 配置包含示例凭据，不要让它接入真实流量；请使用上面两条生产路径之一。
+  本地 Compose 的示例密码仅供 PostgreSQL 和 ClickHouse 使用。请在 `/setup` 创建首位控制台管理员。本地和生产环境启动时都不会自动创建测试账号或填充演示数据。请勿将本地开发栈用于真实流量。
 </Aside>
 
 如果你要修改 OpenRUM 源码，或想在检出的源码里先试用，请阅读[本地开发](/zh/docs/getting-started/local-development/)。

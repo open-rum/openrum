@@ -60,7 +60,7 @@ chmod 700 /usr/local/bin/openrum-pg-backup
 echo '30 3 * * * root /usr/local/bin/openrum-pg-backup' > /etc/cron.d/openrum-pg-backup
 ```
 
-每个导出文件的权限为 `600`，超过 7 天的文件会被自动删除。请定期把导出文件复制到其他机器或对象存储，并与加密后的 `.env.production` 一同保存：仅有导出文件无法解密控制台中保存的凭据。导出文件不包含事件数据；ClickHouse 和 Kafka 数据请使用[全量离线备份](#全量离线备份与校验)。
+每个导出文件的权限为 `600`，超过 7 天的文件会被自动删除。请定期把导出文件复制到其他机器或对象存储。仅有导出文件无法解密控制台中保存的凭据，还需要原来的主密钥。建议将 `.env.production` 加密后单独保存在另一台机器上。导出文件不包含事件数据；ClickHouse 和 Kafka 数据请使用[全量离线备份](#全量离线备份与校验)。
 
 ### 全量离线备份与校验
 

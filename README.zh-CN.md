@@ -106,7 +106,7 @@ pnpm openrum stop
 
 `pnpm openrum up` 则会用本地构建的镜像把整套服务全部放在容器中运行，不包含测试数据生成器。两种模式的区别、端口覆盖与[故障排查](https://openrum.dev/zh/docs/getting-started/local-development/#故障排查)见 [`pnpm openrum` 命令](#仓库本地开发栈pnpm-openrum)和[本地开发](https://openrum.dev/zh/docs/getting-started/local-development/)。
 
-这套本地服务使用示例凭据和单节点依赖，不要用于承接真实流量。生产部署请使用[单机部署（Docker Compose）](https://openrum.dev/zh/docs/self-hosting/docker-production/) 或 [分布式部署（Kubernetes + Helm）](https://openrum.dev/zh/docs/getting-started/production-deployment/)。
+本地 Compose 的示例密码仅供 PostgreSQL 和 ClickHouse 使用。启动时不会自动创建测试账号或填充演示数据。初始化后，内置的 **OpenRUM Console** 项目记录控制台的真实访问。请勿将本地服务用于真实流量。生产部署请使用[单机部署（Docker Compose）](https://openrum.dev/zh/docs/self-hosting/docker-production/) 或 [分布式部署（Kubernetes + Helm）](https://openrum.dev/zh/docs/getting-started/production-deployment/)。
 
 ## 接入第一个项目
 

@@ -57,7 +57,7 @@ chmod 700 /usr/local/bin/openrum-pg-backup
 echo '30 3 * * * root /usr/local/bin/openrum-pg-backup' > /etc/cron.d/openrum-pg-backup
 ```
 
-Each dump is mode `600` and files older than seven days are deleted. Copy the dumps off this host regularly, for example to object storage, and keep an encrypted copy of `.env.production` with them: a dump alone cannot decrypt Console credentials. The dump does not contain Events; take a [full offline backup](#full-offline-backup-and-verification) for ClickHouse and Kafka.
+Each dump is mode `600` and files older than seven days are deleted. Copy the dumps off this host regularly, for example to object storage. A dump alone cannot decrypt Console credentials. You also need the original master key. Keep an encrypted copy of `.env.production` separately off-host. The dump does not contain Events; take a [full offline backup](#full-offline-backup-and-verification) for ClickHouse and Kafka.
 
 ### Full offline backup and verification
 

@@ -72,7 +72,7 @@ kubectl -n openrum describe pod <pod 名称>
 
 | 现象 | 可能原因 | 下一步 |
 | --- | --- | --- |
-| 行为图表为空 | 尚未收到事件，或 ClickHouse 异常 | 通过示例应用或“测试数据生成器”发送测试事件，并检查 Consumer/ClickHouse |
+| 行为图表为空 | 尚未收到事件，或 ClickHouse 异常 | 访问已接入 SDK 的业务应用，再检查 Consumer 和 ClickHouse |
 | 会话没有错误 | 该会话确实无错误事件 | 在会话列表中筛选包含错误的会话 |
 | Issue 无源码栈 | 未配置对象存储，或没有与栈帧匹配的 Artifact | 参见 [Source Map 上传失败](#source-map-上传失败) |
 | API 面板为空 | 未捕获 fetch/XHR 或采样关闭 | 从示例应用触发请求 |
@@ -133,7 +133,7 @@ kubectl -n openrum describe pod <pod 名称>
 4. 直接检查 `http://127.0.0.1:8080/health/ready` 确认后端就绪。`up` 模式下 `http://127.0.0.1:4173/health/ready` 只表示 Web Nginx 存活，不会探测 `openrum` 或后端数据库：
    - 两种模式（`pnpm openrum dev` 与 `pnpm openrum up`）：`curl --fail http://127.0.0.1:8080/health/ready`
    - 容器内检查（`pnpm openrum up`）：`docker compose -f deploy/compose/docker-compose.yml exec openrum wget -qO- http://127.0.0.1:8080/health/ready`
-5. 在 `/setup` 完成首次 Owner 注册；本地环境不会预置默认账号。
+5. 在 `/setup` 创建首位管理员。不能用本地数据库密码登录控制台。如需模拟事件，可在 [dev 模式手动生成测试数据](/zh/docs/getting-started/local-development/#生成测试数据)。
 6. 只有明确要清空本地数据时才执行：
 
    ```sh
