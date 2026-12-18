@@ -5,6 +5,7 @@ import {
   ChartPieSlice,
   FileCode,
   Gauge,
+  GlobeHemisphereEast,
   ListBullets,
   Pulse,
   SquaresFour,
@@ -19,6 +20,12 @@ export const primaryNavigation = [
       label: tr("仪表盘"),
       icon: SquaresFour,
       to: "/projects/$projectId/overview",
+      preserveAnalysisContext: true,
+    },
+    {
+      label: tr("实时"),
+      icon: GlobeHemisphereEast,
+      to: "/projects/$projectId/realtime",
       preserveAnalysisContext: true,
     },
     {

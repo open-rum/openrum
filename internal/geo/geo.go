@@ -38,10 +38,11 @@ const Unknown = "ZZ"
 // looks the client address up in an IP database when one is attached. An
 // untrusted caller therefore cannot choose its own country.
 type Resolver struct {
-	header  string
-	proxies []netip.Prefix
-	anyPeer bool
-	lookup  Lookup
+	header     string
+	proxies    []netip.Prefix
+	anyPeer    bool
+	lookup     Lookup
+	cityLookup CityLookup
 }
 
 // New builds a resolver. An empty header disables header resolution, which is
@@ -92,37 +93,65 @@ func (resolver *Resolver) WithLookup(lookup Lookup) *Resolver {
 	return resolver
 }
 
-// Enabled reports whether the resolver can ever return a country.
+// WithCityLookup attaches an optional city-level IP database (.mmdb) used to
+// resolve city and coordinates alongside the country code.
+func (resolver *Resolver) WithCityLookup(lookup CityLookup) *Resolver {
+	resolver.cityLookup = lookup
+	return resolver
+}
+
+// Enabled reports whether the resolver can ever return a country or location.
 func (resolver *Resolver) Enabled() bool {
-	return resolver != nil && (resolver.header != "" || resolver.lookup != nil)
+	return resolver != nil && (resolver.header != "" || resolver.lookup != nil || resolver.cityLookup != nil)
 }
 
 // Country resolves the country for a request whose direct peer is remoteAddr.
 // clientIP is the caller's address as Ingest resolved it for rate limiting:
 // the socket peer, or the X-Forwarded-For hop a declared proxy observed.
 func (resolver *Resolver) Country(remoteAddr, clientIP string, header http.Header) string {
+	return resolver.Location(remoteAddr, clientIP, header).Country
+}
+
+// Location resolves country and optional city/coordinates for a request.
+// Trusted edge headers take precedence for country; when an optional city
+// database is attached, public IPs also resolve city and coordinates.
+func (resolver *Resolver) Location(remoteAddr, clientIP string, header http.Header) Location {
 	if !resolver.Enabled() {
-		return Unknown
+		return Location{Country: Unknown}
 	}
+	headerCountry := Unknown
 	if resolver.header != "" && resolver.trusts(remoteAddr) {
 		// A trusted edge that could not place the caller (Cloudflare's XX)
 		// falls through to the database rather than settling for Unknown.
-		if country := Normalize(header.Get(resolver.header)); country != Unknown {
-			return country
+		headerCountry = Normalize(header.Get(resolver.header))
+	}
+
+	var address netip.Addr
+	hasPublicIP := false
+	if parsed, err := netip.ParseAddr(clientIP); err == nil {
+		parsed = parsed.Unmap()
+		if isPublic(parsed) {
+			address = parsed
+			hasPublicIP = true
 		}
 	}
-	if resolver.lookup == nil {
-		return Unknown
+
+	result := Location{Country: headerCountry}
+	if hasPublicIP && resolver.cityLookup != nil {
+		cityLoc := resolver.cityLookup.Location(address)
+		if result.Country == Unknown {
+			result.Country = Normalize(cityLoc.Country)
+		}
+		if cityLoc.HasCoordinates() {
+			result.City = NormalizeCity(cityLoc.City)
+			result.Latitude = cityLoc.Latitude
+			result.Longitude = cityLoc.Longitude
+		}
 	}
-	address, err := netip.ParseAddr(clientIP)
-	if err != nil {
-		return Unknown
+	if result.Country == Unknown && hasPublicIP && resolver.lookup != nil {
+		result.Country = Normalize(resolver.lookup.Country(address))
 	}
-	address = address.Unmap()
-	if !isPublic(address) {
-		return Unknown
-	}
-	return Normalize(resolver.lookup.Country(address))
+	return result
 }
 
 // isPublic rejects addresses no registry allocates to a country, so a request

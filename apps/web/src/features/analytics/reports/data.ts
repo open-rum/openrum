@@ -193,6 +193,46 @@ export function sampleRequest(project: string, end: number, r: Report, row: Row)
   return { filters: defaultBehaviorFilters(project, query), predicates: filters };
 }
 
+export type ReportTrendPoint = { time: number; values: Row };
+
+/**
+ * Aligns previous-period trend buckets onto the current period's bucket grid by
+ * shifting each timestamp forward by the range duration and snapping to the
+ * nearest interval boundary. Exact multiples of `seconds` map 1-to-1.
+ */
+export function alignComparisonTrend(
+  current: ReadonlyArray<ReportTrendPoint>,
+  previous: ReadonlyArray<ReportTrendPoint> | undefined,
+  rangeMs: number,
+  seconds: number,
+): Map<number, Row> {
+  const aligned = new Map<number, Row>();
+  if (!previous?.length || !current.length || !(seconds > 0) || !(rangeMs > 0)) return aligned;
+  const step = seconds * 1000;
+  const currentTimes = new Set(current.map((p) => p.time));
+  for (const point of previous) {
+    const shifted = Math.round((point.time + rangeMs) / step) * step;
+    if (currentTimes.has(shifted)) {
+      aligned.set(shifted, point.values);
+    }
+  }
+  return aligned;
+}
+
+export function useReportComparison(project: string, end: number, r: Report, enabled: boolean) {
+  const rangeMs = r.days * 86400000;
+  const prevEnd = end - rangeMs;
+  // Previous-period comparison only needs totals, overall trend, and the chart
+  // ranking dimension — omit multi-group breakdown so unfiltered reports stay on
+  // the fast rollup table even when the main table groups by multiple columns.
+  const comparisonReport: Report = {
+    ...r,
+    fields: r.fields.filter((f) => isMetric(f.id)),
+    rank: r.rank || "country",
+  };
+  return useReport(project, prevEnd, comparisonReport, enabled && rangeMs > 0);
+}
+
 export function useGroupedTrend(
   project: string,
   end: number,

@@ -167,18 +167,23 @@ function mount() {
 }
 
 describe("behaviour overview", () => {
-  it("leads with active users on the map, switches metrics, and links hover both ways", async () => {
+  it("leads with regional sessions on the map, switches metrics, links to realtime, and links hover both ways", async () => {
     respond(10_900);
     mount();
-    expect(await screen.findByRole("heading", { name: "过去 30 分钟活跃用户" })).toBeTruthy();
-    expect(await screen.findByText("52")).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "地区分布" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: /实时观测/ })).toBeTruthy();
     const ranking = screen.getByRole("complementary", { name: "地区排行" });
+    await waitFor(() =>
+      expect(within(ranking).getAllByRole("button")[0].textContent).toContain("美国"),
+    );
+
+    fireEvent.click(screen.getByRole("radio", { name: "收入" }));
+    expect(screen.getByRole("radio", { name: "收入" }).getAttribute("aria-checked")).toBe("true");
     await waitFor(() =>
       expect(within(ranking).getAllByRole("button")[0].textContent).toContain("中国"),
     );
 
     fireEvent.click(screen.getByRole("radio", { name: "会话" }));
-    expect(screen.getByRole("radio", { name: "会话" }).getAttribute("aria-checked")).toBe("true");
     await waitFor(() =>
       expect(within(ranking).getAllByRole("button")[0].textContent).toContain("美国"),
     );
@@ -222,18 +227,6 @@ describe("behaviour overview", () => {
 
     fireEvent.pointerLeave(document.querySelector(".overview-map-svg")!);
     expect(document.querySelector(".overview-map-callout")?.textContent).toContain("日本");
-  });
-
-  it("shows a tooltip with time and active users when hovering a minute bar", async () => {
-    respond(10_900);
-    mount();
-    await screen.findByText("52");
-    const bar = document.querySelector('[data-minute-bar="1"]')!;
-    fireEvent.pointerEnter(bar);
-    const tooltip = document.querySelector('[data-minute-tooltip="true"]');
-    expect(tooltip?.textContent).toContain("2 人");
-    fireEvent.pointerLeave(bar.closest("div")!);
-    expect(document.querySelector('[data-minute-tooltip="true"]')).toBeNull();
   });
 
   it("shows revenue with previous-period badges, interactive sparklines, funnel and sources", async () => {

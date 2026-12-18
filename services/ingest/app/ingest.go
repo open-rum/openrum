@@ -144,6 +144,20 @@ func RegisterRoutes(
 		}
 	}
 
+	if configuration.GeoIPCityDatabasePath != "" {
+		cityStarted := time.Now()
+		cityDB, cityErr := geo.OpenCityMMDB(configuration.GeoIPCityDatabasePath)
+		if cityErr != nil {
+			logger.Error().Err(cityErr).Str("path", configuration.GeoIPCityDatabasePath).
+				Msg("optional city GeoIP database unavailable; falling back to country-level resolution")
+		} else {
+			ownClosers = append(ownClosers, cityDB.Close)
+			countries.WithCityLookup(cityDB)
+			logger.Info().Str("path", configuration.GeoIPCityDatabasePath).Str("database_type", cityDB.DatabaseType()).
+				Dur("load", time.Since(cityStarted)).Msg("loaded optional city GeoIP database")
+		}
+	}
+
 	if configuration.GeoIPDatabaseEnabled {
 		// The table is compiled into the binary and decoded once, so a
 		// deployment resolves countries with no download and no network.

@@ -146,13 +146,18 @@ export function summary(
     },
   };
 }
-// The field picker, report and sample timeline can reuse one simulated month.
-let cache: { event: EventKey; end: number; environment?: string; items: Sample[] } | undefined;
+// The field picker, report, period comparison and sample timeline can reuse simulated windows.
+const sampleCache = new Map<string, Sample[]>();
 export function samples(event: EventKey, end: number, environment?: string) {
-  if (cache?.event === event && cache.end === end && cache.environment === environment)
-    return cache.items;
+  const key = `${event}|${end}|${environment ?? ""}`;
+  const hit = sampleCache.get(key);
+  if (hit) return hit;
   const result = buildSamples(event, attempts(end), environment);
-  cache = { event, end, environment, items: result };
+  if (sampleCache.size >= 6) {
+    const oldest = sampleCache.keys().next().value;
+    if (oldest !== undefined) sampleCache.delete(oldest);
+  }
+  sampleCache.set(key, result);
   return result;
 }
 // A session link carries the exact attempt time. Replay just that hour, even

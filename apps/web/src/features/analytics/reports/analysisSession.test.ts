@@ -28,13 +28,13 @@ it("inherits only user-chosen dimensions and filters without writing to a saved 
     dirty: true,
     report: {
       rank: group,
-      fields: [{ id: group }, { id: "count" }],
+      fields: [{ id: group }, { id: "count" }, { id: "users" }, { id: "sessions" }],
       filters: { [reason]: "Timeout" },
     },
   });
   expect(session.start(params("detailAttr.reason=Timeout"), saved)).toMatchObject({
-    setup: true,
-    report: { rank: "", filters: { [reason]: "Timeout" } },
+    setup: false,
+    report: { rank: "country", filters: { [reason]: "Timeout" } },
   });
   expect(session.start(params("detailGroup=source"), saved).report.rank).toBe("source");
   expect(session.start(params(), []).report).toEqual(blank);
@@ -46,7 +46,11 @@ it("prefers explicit links, then favorites, recent and available reports", () =>
   const saved = [{ ...first, favorite: true }, second];
   expect(session.start(params(), saved).base?.id).toBe("a");
   expect(session.start(params("report=b"), saved).base?.id).toBe("b");
-  expect(session.start(params("new=1"), saved).setup).toBe(true);
+  expect(session.start(params("new=1"), saved)).toMatchObject({
+    base: undefined,
+    setup: false,
+    report: blank,
+  });
   expect(session.start(params(), [first]).base?.id).toBe("a");
 });
 it("recovers an unfinished field picker only in this user, project and event", () => {

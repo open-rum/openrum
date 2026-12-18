@@ -47,6 +47,7 @@ type Config struct {
 	GeoCountryHeader            string
 	GeoTrustedProxies           []string
 	GeoIPDatabaseEnabled        bool
+	GeoIPCityDatabasePath       string
 	IngestTrustedProxies        []string
 	IngestBaseURL               string
 	ObjectStorageProvider       ObjectStorageProvider
@@ -355,6 +356,7 @@ func load(service Service, lookup lookupEnv) (Config, error) {
 		GeoCountryHeader:            strings.TrimSpace(values("GEO_COUNTRY_HEADER")),
 		GeoTrustedProxies:           splitCommaSeparated(values("GEO_TRUSTED_PROXIES")),
 		GeoIPDatabaseEnabled:        geoIPDatabaseEnabled,
+		GeoIPCityDatabasePath:       strings.TrimSpace(values("GEO_IP_CITY_DATABASE_PATH")),
 		IngestTrustedProxies:        splitCommaSeparated(values("INGEST_TRUSTED_PROXIES")),
 		IngestBaseURL:               strings.TrimRight(strings.TrimSpace(values("INGEST_BASE_URL")), "/"),
 		ObjectStorageProvider:       storage.provider,

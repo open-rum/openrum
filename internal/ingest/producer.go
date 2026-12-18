@@ -25,7 +25,10 @@ type QueuedEnvelope struct {
 	// ClientCountry is resolved at the edge, where the trust decision about the
 	// proxy can still be made. Messages written before this field existed omit
 	// it, which reads as an unknown country rather than a wrong one.
-	ClientCountry string           `json:"client_country,omitempty"`
+	ClientCountry   string           `json:"client_country,omitempty"`
+	ClientCity      string           `json:"client_city,omitempty"`
+	ClientLatitude  float32          `json:"client_latitude,omitempty"`
+	ClientLongitude float32          `json:"client_longitude,omitempty"`
 	UserAgent     string           `json:"user_agent"`
 	Synthetic     bool             `json:"synthetic,omitempty"`
 	Envelope      event.EnvelopeV1 `json:"envelope"`

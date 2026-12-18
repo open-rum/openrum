@@ -61,7 +61,7 @@ export function analysisSession(scope: string, kind: string, name: string) {
   }
   function start(params: URLSearchParams, related: Saved[]) {
     const blank = newReport(kind, name);
-    const fresh = { base: undefined, report: blank, setup: true, dirty: false };
+    const fresh = { base: undefined, report: blank, setup: false, dirty: false };
     if (params.get("new") === "1") return fresh;
     const explicit = params.get("report");
     if (!explicit && params.get("eventKind") === kind && params.get("eventName") === name) {
@@ -81,11 +81,11 @@ export function analysisSession(scope: string, kind: string, name: string) {
       );
       if (group || Object.keys(filters).length) {
         if (group) {
-          blank.fields.unshift({ id: group });
+          blank.fields = [{ id: group }, ...blank.fields.filter((f) => isMetric(f.id))];
           blank.rank = group;
         }
         blank.filters = filters;
-        return { ...fresh, setup: !group, dirty: true };
+        return { ...fresh, setup: false, dirty: true };
       }
     }
     let recent: string | null = null;

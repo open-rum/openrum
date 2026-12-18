@@ -35,6 +35,9 @@ func (acceptor *KafkaAcceptor) Accept(ctx context.Context, accepted AcceptedEnve
 		Origin:             accepted.Origin,
 		ClientIP:           accepted.ClientIP,
 		ClientCountry:      accepted.ClientCountry,
+		ClientCity:         accepted.ClientCity,
+		ClientLatitude:     accepted.ClientLatitude,
+		ClientLongitude:    accepted.ClientLongitude,
 		UserAgent:          accepted.UserAgent,
 		Envelope:           accepted.Envelope,
 	}

@@ -6,11 +6,12 @@ import { donutShare } from "@/components/charts/donutData";
 import { PlotChart } from "@/components/charts/PlotChart";
 import { ChartSwitch } from "@/components/daisy/ChartSwitch";
 import { NativeSelect } from "@/components/ui/native-select";
-import { categoryColor } from "@/lib/charts/palette";
+import { categoryColor, COMPARISON_STROKE } from "@/lib/charts/palette";
+import { periodChange } from "@/lib/charts/comparison";
 import { withPartialEdges } from "@/lib/charts/partialEdges";
 import { intervalLabel, partialBucketEdges } from "@/lib/charts/timeSeries";
 import type { PlotData, SeriesDefinition } from "@/lib/charts/plotData";
-import { useGroupedTrend, type useReport } from "./data";
+import { alignComparisonTrend, useGroupedTrend, type useReport } from "./data";
 import { additive, type Report } from "./eventReport";
 import { display, format, zh } from "./reportLabels";
 
@@ -21,6 +22,7 @@ type Props = {
   end: number;
   report: Report;
   data: Result | undefined;
+  comparison?: Result;
   pending: boolean;
   attributes: string[];
   title: (id: string) => string;
@@ -41,6 +43,7 @@ export function ReportChart({
   end,
   report,
   data,
+  comparison,
   pending,
   attributes,
   title,
@@ -106,9 +109,17 @@ export function ReportChart({
       else root.style.removeProperty(property);
     }
   }
+  const previousByKey = comparison
+    ? new Map(
+        comparison.ranking
+          .filter((r) => r[metric] != null)
+          .map((r) => [String(r[rank] ?? ""), Number(r[metric])]),
+      )
+    : undefined;
   const ranking = (
     <Ranking
       leaders={leaders}
+      previousByKey={previousByKey}
       metric={metric}
       total={canShare ? total : undefined}
       selected={filters[rank]}
@@ -154,6 +165,16 @@ export function ReportChart({
           {data && view !== "ranking" && view !== "donut" && (
             <span className="hidden lg:flex shrink-0 items-center gap-2 text-xs text-base-content/60">
               {intervalLabel(data.seconds)}
+              {view === "area" && comparison && (
+                <span className="inline-flex items-center gap-1.5 text-base-content/70">
+                  <span
+                    className="inline-block w-3.5 border-t-2 border-dashed"
+                    style={{ borderColor: COMPARISON_STROKE }}
+                    aria-hidden="true"
+                  />
+                  {zh ? "上一周期" : "Previous period"}
+                </span>
+              )}
               {data.trend.length > 1 &&
                 (+data.from % (data.seconds * 1000) !== 0 ||
                   +data.to % (data.seconds * 1000) !== 0) && (
@@ -229,6 +250,7 @@ export function ReportChart({
               <Trends
                 view={view}
                 data={data}
+                comparison={comparison}
                 metric={metric}
                 title={metricTitle}
                 groups={top}
@@ -248,6 +270,7 @@ export function ReportChart({
 function Trends({
   view,
   data,
+  comparison,
   metric,
   title,
   groups,
@@ -255,6 +278,7 @@ function Trends({
 }: {
   view: "area" | "line" | "stacked-bar";
   data: Result;
+  comparison?: Result;
   metric: string;
   title: string;
   groups: string[];
@@ -276,7 +300,28 @@ function Trends({
     ink: ink(index),
     formatValue: (n) => format(metric, n),
   }));
-  const series = all.filter((s) => !grouped || !hidden.includes(s.key));
+  const currentSeries = all.filter((s) => !grouped || !hidden.includes(s.key));
+  const alignedPrev =
+    !grouped && comparison
+      ? alignComparisonTrend(trend, comparison.trend, +to - +from, seconds)
+      : undefined;
+  const hasPrevSeries =
+    !!alignedPrev &&
+    Array.from(alignedPrev.values()).some((values) => values[metric] != null);
+  const series: SeriesDefinition[] = hasPrevSeries
+    ? [
+        ...currentSeries,
+        {
+          key: "prev0",
+          label: zh ? "上一周期" : "Previous period",
+          unit: "count",
+          color: COMPARISON_STROKE,
+          ink: COMPARISON_STROKE,
+          role: "previous",
+          formatValue: (n) => format(metric, n),
+        },
+      ]
+    : currentSeries;
   const buckets = new Map(
     groups.map((name, i) => [name, { id: "g" + i, values: new Map<number, number>() }]),
   );
@@ -287,11 +332,18 @@ function Trends({
     }
   const rows: PlotData["rows"] = trend.map(({ time, values }) => {
     const row: PlotData["rows"][number] = { label: new Date(time).toISOString() };
-    if (grouped) for (const b of buckets.values()) row[b.id] = b.values.get(time) ?? null;
-    else row.g0 = values[metric] != null ? Number(values[metric]) : null;
+    if (grouped) {
+      for (const b of buckets.values()) row[b.id] = b.values.get(time) ?? null;
+    } else {
+      row.g0 = values[metric] != null ? Number(values[metric]) : null;
+      if (hasPrevSeries) {
+        const prevValues = alignedPrev?.get(time);
+        row.prev0 = prevValues?.[metric] != null ? Number(prevValues[metric]) : null;
+      }
+    }
     return row;
   });
-  const empty = !series.some((s) => rows.some((row) => row[s.key] != null));
+  const empty = !currentSeries.some((s) => rows.some((row) => row[s.key] != null));
   if (stacked) {
     const edges = partialBucketEdges(
       trend.map((t) => t.time),
@@ -307,7 +359,7 @@ function Trends({
     : withPartialEdges({
         rows,
         series,
-        keys: series.map((s) => s.key),
+        keys: currentSeries.map((s) => s.key),
         from: from.toISOString(),
         to: to.toISOString(),
         seconds,
@@ -376,6 +428,7 @@ type RankProps = {
 };
 function Ranking({
   leaders,
+  previousByKey,
   metric,
   total,
   selected,
@@ -383,6 +436,7 @@ function Ranking({
   wide,
   highlight,
 }: RankProps & {
+  previousByKey?: Map<string, number>;
   selected?: string;
   wide: boolean;
   highlight?: (key: string | undefined) => void;
@@ -396,7 +450,10 @@ function Ranking({
         "overflow-y-auto overscroll-contain px-3 " + (wide ? "h-[calc(30rem+9px)] lg:h-60" : "h-60")
       }
     >
-      {leaders.map(({ key, value }, i) => (
+      {leaders.map(({ key, value }, i) => {
+        const prev = previousByKey ? (previousByKey.get(key) ?? 0) : undefined;
+        const delta = previousByKey ? periodChange(value, prev, false) : null;
+        return (
         <button
           key={key}
           disabled={!key}
@@ -446,14 +503,19 @@ function Ranking({
           </span>
           <span className="text-right font-medium min-w-12">
             {format(metric, value)}
-            {total != null && (
+            {previousByKey ? (
+              <span className="inline-block w-16 font-normal text-xs text-base-content/65">
+                {delta == null ? "—" : `${delta > 0 ? "+" : ""}${delta.toFixed(1)}%`}
+              </span>
+            ) : total != null ? (
               <span className="inline-block w-16 font-normal text-xs text-base-content/65">
                 {donutShare(value / total)}
               </span>
-            )}
+            ) : null}
           </span>
         </button>
-      ))}
+        );
+      })}
     </div>
   );
 }
