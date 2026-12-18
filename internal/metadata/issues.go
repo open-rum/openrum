@@ -11,6 +11,7 @@ import (
 
 type IssueStatus string
 type SourceMapArtifactStatus string
+type DebugArtifactType string
 
 const (
 	IssueStatusUnresolved IssueStatus = "unresolved"
@@ -23,6 +24,9 @@ const (
 	ArtifactStatusPending SourceMapArtifactStatus = "pending"
 	ArtifactStatusReady   SourceMapArtifactStatus = "ready"
 	ArtifactStatusFailed  SourceMapArtifactStatus = "failed"
+
+	ArtifactTypeSourceMap DebugArtifactType = "sourcemap"
+	ArtifactTypeProGuard  DebugArtifactType = "proguard"
 )
 
 type Release struct {
@@ -44,6 +48,7 @@ type SourceMapArtifact struct {
 	ID           uuid.UUID               `json:"id"`
 	ReleaseID    uuid.UUID               `json:"releaseId"`
 	ArtifactName string                  `json:"artifactName"`
+	ArtifactType DebugArtifactType       `json:"artifactType"`
 	OSSKey       string                  `json:"-"`
 	SHA256       []byte                  `json:"-"`
 	SizeBytes    int64                   `json:"sizeBytes"`
@@ -142,12 +147,15 @@ func (repository *IssueRepository) CreateArtifact(ctx context.Context, artifact 
 	if artifact.Status == "" {
 		artifact.Status = ArtifactStatusPending
 	}
+	if artifact.ArtifactType == "" {
+		artifact.ArtifactType = ArtifactTypeSourceMap
+	}
 	err := repository.database.QueryRowContext(ctx,
 		`INSERT INTO sourcemap_artifacts
-		 (id, release_id, artifact_name, oss_key, sha256, size_bytes, status, error_message)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+		 (id, release_id, artifact_name, artifact_type, oss_key, sha256, size_bytes, status, error_message)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
 		 RETURNING created_at, updated_at`,
-		artifact.ID, artifact.ReleaseID, artifact.ArtifactName, artifact.OSSKey, artifact.SHA256,
+		artifact.ID, artifact.ReleaseID, artifact.ArtifactName, artifact.ArtifactType, artifact.OSSKey, artifact.SHA256,
 		artifact.SizeBytes, artifact.Status, artifact.ErrorMessage,
 	).Scan(&artifact.CreatedAt, &artifact.UpdatedAt)
 	if err != nil {
@@ -163,11 +171,11 @@ func (repository *IssueRepository) GetRelease(ctx context.Context, projectID, re
 func (repository *IssueRepository) GetArtifact(ctx context.Context, projectID, releaseID, artifactID uuid.UUID) (SourceMapArtifact, error) {
 	var artifact SourceMapArtifact
 	err := repository.database.QueryRowContext(ctx,
-		`SELECT a.id, a.release_id, a.artifact_name, a.oss_key, a.sha256, a.size_bytes,
+		`SELECT a.id, a.release_id, a.artifact_name, a.artifact_type, a.oss_key, a.sha256, a.size_bytes,
 		        a.status, a.error_message, a.created_at, a.updated_at
 		 FROM sourcemap_artifacts a JOIN releases r ON r.id=a.release_id
 		 WHERE a.id=$1 AND a.release_id=$2 AND r.project_id=$3`, artifactID, releaseID, projectID,
-	).Scan(&artifact.ID, &artifact.ReleaseID, &artifact.ArtifactName, &artifact.OSSKey, &artifact.SHA256,
+	).Scan(&artifact.ID, &artifact.ReleaseID, &artifact.ArtifactName, &artifact.ArtifactType, &artifact.OSSKey, &artifact.SHA256,
 		&artifact.SizeBytes, &artifact.Status, &artifact.ErrorMessage, &artifact.CreatedAt, &artifact.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return SourceMapArtifact{}, ErrNotFound
@@ -177,7 +185,7 @@ func (repository *IssueRepository) GetArtifact(ctx context.Context, projectID, r
 
 func (repository *IssueRepository) ListArtifacts(ctx context.Context, projectID, releaseID uuid.UUID) ([]SourceMapArtifact, error) {
 	rows, err := repository.database.QueryContext(ctx,
-		`SELECT a.id, a.release_id, a.artifact_name, a.oss_key, a.sha256, a.size_bytes,
+		`SELECT a.id, a.release_id, a.artifact_name, a.artifact_type, a.oss_key, a.sha256, a.size_bytes,
 		        a.status, a.error_message, a.created_at, a.updated_at
 		 FROM sourcemap_artifacts a JOIN releases r ON r.id=a.release_id
 		 WHERE a.release_id=$1 AND r.project_id=$2 ORDER BY a.created_at DESC`, releaseID, projectID)
@@ -188,7 +196,7 @@ func (repository *IssueRepository) ListArtifacts(ctx context.Context, projectID,
 	artifacts := make([]SourceMapArtifact, 0)
 	for rows.Next() {
 		var artifact SourceMapArtifact
-		if err := rows.Scan(&artifact.ID, &artifact.ReleaseID, &artifact.ArtifactName, &artifact.OSSKey, &artifact.SHA256,
+		if err := rows.Scan(&artifact.ID, &artifact.ReleaseID, &artifact.ArtifactName, &artifact.ArtifactType, &artifact.OSSKey, &artifact.SHA256,
 			&artifact.SizeBytes, &artifact.Status, &artifact.ErrorMessage, &artifact.CreatedAt, &artifact.UpdatedAt); err != nil {
 			return nil, err
 		}
@@ -202,10 +210,10 @@ func (repository *IssueRepository) SetArtifactStatus(ctx context.Context, projec
 	err := repository.database.QueryRowContext(ctx,
 		`UPDATE sourcemap_artifacts a SET status=$1, error_message=$2, updated_at=now()
 		 FROM releases r WHERE a.release_id=r.id AND a.id=$3 AND a.release_id=$4 AND r.project_id=$5
-		 RETURNING a.id, a.release_id, a.artifact_name, a.oss_key, a.sha256, a.size_bytes,
+		 RETURNING a.id, a.release_id, a.artifact_name, a.artifact_type, a.oss_key, a.sha256, a.size_bytes,
 		           a.status, a.error_message, a.created_at, a.updated_at`,
 		status, message, artifactID, releaseID, projectID,
-	).Scan(&artifact.ID, &artifact.ReleaseID, &artifact.ArtifactName, &artifact.OSSKey, &artifact.SHA256,
+	).Scan(&artifact.ID, &artifact.ReleaseID, &artifact.ArtifactName, &artifact.ArtifactType, &artifact.OSSKey, &artifact.SHA256,
 		&artifact.SizeBytes, &artifact.Status, &artifact.ErrorMessage, &artifact.CreatedAt, &artifact.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return SourceMapArtifact{}, ErrNotFound

@@ -185,6 +185,7 @@ func truncateOverviewTables(t *testing.T, ctx context.Context, database interfac
 		"api_metrics_1m_local",
 		"issue_metrics_5m_local",
 		"performance_metrics_1m_local",
+		"mobile_performance_metrics_1m_local",
 		"resource_metrics_1m_local",
 		"resource_country_1m_local",
 		"filter_metrics_1m_local",

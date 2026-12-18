@@ -13,6 +13,8 @@ var (
 	quotedPattern     = regexp.MustCompile(`(?:"[^"\r\n]{1,256}"|'[^'\r\n]{1,256}')`)
 	spacePattern      = regexp.MustCompile(`\s+`)
 	frameLocation     = regexp.MustCompile(`((?:(?:https?|file|webpack)://|/)[^\s)]+):(\d+):(\d+)`)
+	jvmFrameLocation  = regexp.MustCompile(`^\s*at\s+([A-Za-z0-9_$.<>/-]+)\(([^():]+)(?::(\d+))?\)\s*$`)
+	jvmLambdaPattern  = regexp.MustCompile(`\$\$ExternalSyntheticLambda\d+|\$\$Lambda\$\d+`)
 	bundleHashPattern = regexp.MustCompile(`(?i)([._-])[0-9a-f]{8,}([._-])`)
 )
 
@@ -53,7 +55,68 @@ func ParseInAppFrames(stack string, maximum int) []string {
 			break
 		}
 	}
+	if len(frames) == 0 {
+		return parseJVMInAppFrames(lines, maximum)
+	}
 	return frames
+}
+
+var jvmFrameworkPrefixes = []string{
+	"java.",
+	"javax.",
+	"sun.",
+	"jdk.",
+	"dalvik.",
+	"android.",
+	"androidx.",
+	"com.android.",
+	"com.google.android.",
+	"kotlin.",
+	"kotlinx.",
+	"okhttp3.",
+	"okio.",
+	"dev.openrum.",
+}
+
+func isJVMFrameworkSymbol(symbol string) bool {
+	lower := strings.ToLower(symbol)
+	for _, prefix := range jvmFrameworkPrefixes {
+		if strings.HasPrefix(lower, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func parseJVMInAppFrames(lines []string, maximum int) []string {
+	inApp := make([]string, 0, min(maximum, len(lines)))
+	fallback := make([]string, 0, min(2, maximum))
+	for _, line := range lines {
+		match := jvmFrameLocation.FindStringSubmatch(strings.TrimSpace(line))
+		if len(match) == 0 {
+			continue
+		}
+		symbol := jvmLambdaPattern.ReplaceAllLiteralString(match[1], "$$Lambda")
+		source := strings.TrimSpace(match[2])
+		if source == "" {
+			source = "<unknown>"
+		}
+		frame := normalizeToken(symbol) + "@" + normalizeToken(source)
+		if len(fallback) < min(2, maximum) {
+			fallback = append(fallback, frame)
+		}
+		if isJVMFrameworkSymbol(symbol) {
+			continue
+		}
+		inApp = append(inApp, frame)
+		if len(inApp) == maximum {
+			break
+		}
+	}
+	if len(inApp) > 0 {
+		return inApp
+	}
+	return fallback
 }
 
 func normalizeFramePath(value string) string {

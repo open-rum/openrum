@@ -15,7 +15,12 @@ export type Organization = {
 };
 
 export type ProjectStatus = "active" | "disabled" | "deleting";
-export type SDKPlatform = "javascript" | "react" | "vue" | "nextjs" | "nuxt" | "angular" | "svelte";
+export type SDKPlatform =
+  "javascript" | "react" | "vue" | "nextjs" | "nuxt" | "angular" | "svelte" | "android";
+
+export function isNativeSDKPlatform(platform?: SDKPlatform): boolean {
+  return platform === "android";
+}
 
 export type OverLimitBehavior = "reject" | "sample";
 

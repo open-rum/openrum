@@ -216,10 +216,18 @@ func (handler *ReleaseHandler) SourceMapStatus(writer http.ResponseWriter, reque
 }
 
 type createArtifactRequest struct {
-	ArtifactName string `json:"artifactName"`
-	SHA256       string `json:"sha256"`
-	SizeBytes    int64  `json:"sizeBytes"`
-	Replace      bool   `json:"replace"`
+	ArtifactName string                     `json:"artifactName"`
+	ArtifactType metadata.DebugArtifactType `json:"artifactType"`
+	SHA256       string                     `json:"sha256"`
+	SizeBytes    int64                      `json:"sizeBytes"`
+	Replace      bool                       `json:"replace"`
+}
+
+func artifactContentType(kind metadata.DebugArtifactType) string {
+	if kind == metadata.ArtifactTypeProGuard {
+		return "text/plain; charset=utf-8"
+	}
+	return "application/json"
 }
 
 // Presign answered the upload protocol in which clients wrote to the bucket directly.
@@ -252,6 +260,13 @@ func (handler *ReleaseHandler) CreateArtifact(writer http.ResponseWriter, reques
 		return
 	}
 	payload.ArtifactName = strings.TrimSpace(payload.ArtifactName)
+	if payload.ArtifactType == "" {
+		payload.ArtifactType = metadata.ArtifactTypeSourceMap
+	}
+	if payload.ArtifactType != metadata.ArtifactTypeSourceMap && payload.ArtifactType != metadata.ArtifactTypeProGuard {
+		writeReleaseValidationError(writer, request)
+		return
+	}
 	digest, err := hex.DecodeString(strings.TrimSpace(payload.SHA256))
 	if err != nil || len(digest) != sha256.Size || payload.SizeBytes < 1 ||
 		len(payload.ArtifactName) < 1 || len(payload.ArtifactName) > 1024 || hasControl(payload.ArtifactName) {
@@ -296,7 +311,7 @@ func (handler *ReleaseHandler) CreateArtifact(writer http.ResponseWriter, reques
 	artifactID := uuid.New()
 	objectKey := fmt.Sprintf("projects/%s/releases/%s/artifacts/%s/%s", projectID, releaseID, artifactID, safeObjectName(payload.ArtifactName))
 	artifact, err := handler.repo.CreateArtifact(request.Context(), metadata.SourceMapArtifact{
-		ID: artifactID, ReleaseID: releaseID, ArtifactName: payload.ArtifactName, OSSKey: objectKey,
+		ID: artifactID, ReleaseID: releaseID, ArtifactName: payload.ArtifactName, ArtifactType: payload.ArtifactType, OSSKey: objectKey,
 		SHA256: digest, SizeBytes: payload.SizeBytes, Status: metadata.ArtifactStatusPending,
 	})
 	if err != nil {
@@ -316,7 +331,7 @@ func (handler *ReleaseHandler) CreateArtifact(writer http.ResponseWriter, reques
 // it. On failure the artifact is removed again, so the client can simply retry.
 func (handler *ReleaseHandler) startMultipartUpload(writer http.ResponseWriter, request *http.Request, projectID uuid.UUID, artifact metadata.SourceMapArtifact) bool {
 	ctx := request.Context()
-	uploadID, err := handler.storage.CreateMultipartUpload(ctx, artifact.OSSKey, "application/json")
+	uploadID, err := handler.storage.CreateMultipartUpload(ctx, artifact.OSSKey, artifactContentType(artifact.ArtifactType))
 	if err == nil {
 		if err = handler.repo.StartArtifactUpload(ctx, artifact.ID, artifact.OSSKey, uploadID); err == nil {
 			return true
@@ -400,7 +415,7 @@ func (handler *ReleaseHandler) UploadPart(writer http.ResponseWriter, request *h
 			handler.failArtifact(writer, request, artifact, projectID, mismatchMessage)
 			return
 		}
-		if err := handler.storage.Put(request.Context(), artifact.OSSKey, "application/json", body); err != nil {
+		if err := handler.storage.Put(request.Context(), artifact.OSSKey, artifactContentType(artifact.ArtifactType), body); err != nil {
 			handler.writeStorageError(writer, request, err)
 			return
 		}

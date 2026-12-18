@@ -66,16 +66,17 @@ type retentionMutationDefinition struct {
 }
 
 var retentionMutationBaseTables = map[string]retentionMutationDefinition{
-	"rum_events":             {timeColumn: "timestamp", expiryColumn: "raw_expires_at", maximumDays: 90},
-	"project_metrics_1m":     {timeColumn: "bucket", expiryColumn: "aggregate_expires_at", maximumDays: 730, bucketSeconds: 60},
-	"api_metrics_1m":         {timeColumn: "bucket", expiryColumn: "aggregate_expires_at", maximumDays: 730, bucketSeconds: 60},
-	"issue_metrics_5m":       {timeColumn: "bucket", expiryColumn: "aggregate_expires_at", maximumDays: 730, bucketSeconds: 300},
-	"behavior_metrics_1m":    {timeColumn: "bucket", expiryColumn: "aggregate_expires_at", maximumDays: 730, bucketSeconds: 60},
-	"performance_metrics_1m": {timeColumn: "bucket", expiryColumn: "aggregate_expires_at", maximumDays: 730, bucketSeconds: 60},
-	"resource_metrics_1m":    {timeColumn: "bucket", expiryColumn: "aggregate_expires_at", maximumDays: 730, bucketSeconds: 60},
-	"resource_country_1m":    {timeColumn: "bucket", expiryColumn: "aggregate_expires_at", maximumDays: 730, bucketSeconds: 60},
-	"filter_metrics_1m":      {timeColumn: "bucket", expiryColumn: "aggregate_expires_at", maximumDays: 730, bucketSeconds: 60},
-	"session_metrics_1h":     {timeColumn: "bucket", expiryColumn: "aggregate_expires_at", maximumDays: 730, bucketSeconds: 3600},
+	"rum_events":                    {timeColumn: "timestamp", expiryColumn: "raw_expires_at", maximumDays: 90},
+	"project_metrics_1m":            {timeColumn: "bucket", expiryColumn: "aggregate_expires_at", maximumDays: 730, bucketSeconds: 60},
+	"api_metrics_1m":                {timeColumn: "bucket", expiryColumn: "aggregate_expires_at", maximumDays: 730, bucketSeconds: 60},
+	"issue_metrics_5m":              {timeColumn: "bucket", expiryColumn: "aggregate_expires_at", maximumDays: 730, bucketSeconds: 300},
+	"behavior_metrics_1m":           {timeColumn: "bucket", expiryColumn: "aggregate_expires_at", maximumDays: 730, bucketSeconds: 60},
+	"performance_metrics_1m":        {timeColumn: "bucket", expiryColumn: "aggregate_expires_at", maximumDays: 730, bucketSeconds: 60},
+	"mobile_performance_metrics_1m": {timeColumn: "bucket", expiryColumn: "aggregate_expires_at", maximumDays: 730, bucketSeconds: 60},
+	"resource_metrics_1m":           {timeColumn: "bucket", expiryColumn: "aggregate_expires_at", maximumDays: 730, bucketSeconds: 60},
+	"resource_country_1m":           {timeColumn: "bucket", expiryColumn: "aggregate_expires_at", maximumDays: 730, bucketSeconds: 60},
+	"filter_metrics_1m":             {timeColumn: "bucket", expiryColumn: "aggregate_expires_at", maximumDays: 730, bucketSeconds: 60},
+	"session_metrics_1h":            {timeColumn: "bucket", expiryColumn: "aggregate_expires_at", maximumDays: 730, bucketSeconds: 3600},
 }
 
 func (cleaner *ClickHouseRetentionCleaner) resolveDefinition(table string) (retentionMutationDefinition, bool) {

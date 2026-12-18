@@ -45,6 +45,8 @@ Schema 版本 `1.0`。Browser SDK 每次请求发送一个 **Envelope**。Envelo
 | `anonymous_user_id` | string | 是 | 1–128 个字符 |
 | `user_id` | string | 否 | 最多 128 个字符 |
 | `page` | object | 是 | 字段见下方 |
+| `device` | object | 否 | 字段见下方 |
+| `app` | object | 否 | 字段见下方 |
 | `trace` | object | 否 | 字段见下方 |
 | `tags` | `map<string, string>` | 否 | 最多 20 项；键 1–64 个字符；值 最多 512 个字符 |
 
@@ -57,6 +59,32 @@ Schema 版本 `1.0`。Browser SDK 每次请求发送一个 **Envelope**。Envelo
 | `title` | string | 否 | 最多 512 个字符 |
 | `referrer` | uri | 否 | 最多 2048 个字符 |
 
+### `context.device`
+
+| 字段 | 类型 | 必填 | 限制 |
+| --- | --- | --- | --- |
+| `manufacturer` | string | 否 | 最多 64 个字符 |
+| `model` | string | 否 | 最多 64 个字符 |
+| `os_name` | string | 否 | 最多 32 个字符 |
+| `os_version` | string | 否 | 最多 32 个字符 |
+| `api_level` | integer | 否 | 1–100 |
+| `device_type` | string | 否 | 取值：`mobile`、`tablet`、`desktop`、`tv`、`wearable`、`other` |
+| `screen_width` | integer | 否 | 0–16384 |
+| `screen_height` | integer | 否 | 0–16384 |
+| `locale` | string | 否 | 最多 32 个字符 |
+| `network_type` | string | 否 | 取值：`wifi`、`cellular`、`ethernet`、`none`、`unknown` |
+
+### `context.app`
+
+| 字段 | 类型 | 必填 | 限制 |
+| --- | --- | --- | --- |
+| `package_name` | string | 否 | 最多 128 个字符 |
+| `version_name` | string | 否 | 最多 64 个字符 |
+| `version_code` | string | 否 | 最多 32 个字符 |
+| `build_type` | string | 否 | 最多 32 个字符 |
+| `mapping_uuid` | string | 否 | 最多 64 个字符 |
+| `in_foreground` | boolean | 否 | — |
+
 ### `context.trace`
 
 | 字段 | 类型 | 必填 | 限制 |
@@ -66,7 +94,7 @@ Schema 版本 `1.0`。Browser SDK 每次请求发送一个 **Envelope**。Envelo
 
 ## Event
 
-`events` 里有 7 种 Event，用 `type` 区分。每个 Event 都带有下面的公共字段，每种再各自增加字段。
+`events` 里有 8 种 Event，用 `type` 区分。每个 Event 都带有下面的公共字段，每种再各自增加字段。
 
 | `type` | 记录什么 | 增加的字段（必填的加粗） |
 | --- | --- | --- |
@@ -77,13 +105,14 @@ Schema 版本 `1.0`。Browser SDK 每次请求发送一个 **Envelope**。Envelo
 | `custom` | 项目自定义的业务 Event，带属性和度量 | **`name`**, `attributes`, `measurements` |
 | `log` | 一条结构化的诊断日志 | **`level`**, **`message`**, `logger`, `attributes` |
 | `resource` | 一次静态资源加载（脚本、样式表、图片、字体或其他） | **`resource`** |
+| `mobile_vital` | undefined | **`metric`** |
 
 ### 公共字段
 
 | 字段 | 类型 | 必填 | 限制 |
 | --- | --- | --- | --- |
 | `event_id` | uuid | 是 | — |
-| `type` | string | 是 | 取值：`page_view`、`error`、`web_vital`、`api`、`custom`、`log`、`resource` |
+| `type` | string | 是 | 取值：`page_view`、`error`、`web_vital`、`api`、`custom`、`log`、`resource`、`mobile_vital` |
 | `timestamp` | date-time | 是 | — |
 | `sample_rate` | number | 否 | > 0, ≤ 1 |
 
@@ -93,7 +122,7 @@ Schema 版本 `1.0`。Browser SDK 每次请求发送一个 **Envelope**。Envelo
 
 | 字段 | 类型 | 必填 | 限制 |
 | --- | --- | --- | --- |
-| `navigation_type` | string | 是 | 取值：`navigate`、`reload`、`back_forward`、`prerender`、`route_change` |
+| `navigation_type` | string | 是 | 取值：`navigate`、`reload`、`back_forward`、`prerender`、`route_change`、`screen_change` |
 
 ### `error`
 
@@ -210,5 +239,22 @@ Schema 版本 `1.0`。Browser SDK 每次请求发送一个 **Envelope**。Envelo
 | `cache_hit` | boolean | 是 | — |
 | `status` | integer | 否 | 0–599 |
 | `success` | boolean | 是 | — |
+
+### `mobile_vital`
+
+undefined。
+
+| 字段 | 类型 | 必填 | 限制 |
+| --- | --- | --- | --- |
+| `metric` | object | 是 | 字段见下方 |
+
+#### `metric` 的字段
+
+| 字段 | 类型 | 必填 | 限制 |
+| --- | --- | --- | --- |
+| `name` | string | 是 | 取值：`APP_START_COLD`、`APP_START_WARM`、`TTID`、`TTFD`、`SLOW_FRAME_RATE`、`FROZEN_FRAME_RATE` |
+| `value` | number | 是 | ≥ 0 |
+| `delta` | number | 否 | — |
+| `rating` | string | 是 | 取值：`good`、`needs-improvement`、`poor` |
 
 边界和格式以权威 JSON Schema 为准；`pnpm run protocol:check` 会验证生成的 Go 校验代码。

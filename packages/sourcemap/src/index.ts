@@ -4,10 +4,12 @@ export {
   OpenRUMApiError,
   OpenRUMUploadError,
   removeSourceMappingComments,
+  uploadProGuardMapping,
   uploadSourceMaps,
 } from "./core.ts";
 export type {
   OpenRUMLogger,
+  OpenRUMProGuardOptions,
   OpenRUMSourceMapOptions,
   SourceMapFileResult,
   SourceMapUploadResult,

@@ -5,7 +5,12 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { SDKPlatform } from "@/lib/api/projects";
 import { SnippetCode } from "./SnippetCode";
-import { cdnSnippet, integrationSnippet, type CDNLoadMode } from "./sdkSnippets";
+import {
+  androidGradleSnippet,
+  cdnSnippet,
+  integrationSnippet,
+  type CDNLoadMode,
+} from "./sdkSnippets";
 import { toast } from "sonner";
 import { writeClipboardText } from "@/lib/clipboard";
 
@@ -28,6 +33,10 @@ const platformPlacement: Record<SDKPlatform, { file: string; instruction: string
   svelte: {
     file: "src/main.ts",
     instruction: tr("在应用启动前初始化；SvelteKit 使用 src/hooks.client.ts。"),
+  },
+  android: {
+    file: "MyApplication.kt",
+    instruction: tr("在 Application.onCreate() 中初始化一次。"),
   },
 };
 
@@ -57,6 +66,37 @@ export function InstallSnippet({ dsn, environment, platform }: InstallSnippetPro
     } catch {
       toast.error(tr("复制失败，请手动复制"));
     }
+  }
+
+  if (platform === "android") {
+    const gradle = androidGradleSnippet();
+    return (
+      <div className="flex min-w-0 flex-col gap-5">
+        <section className="space-y-2" aria-label={tr("添加 Gradle 依赖")}>
+          <h3 className="text-sm font-medium">{tr("1. 添加 Gradle 依赖")}</h3>
+          <Snippet
+            value={gradle}
+            label="app/build.gradle.kts"
+            copyLabel={tr("复制配置")}
+            copied={copied === "install"}
+            onCopy={() => void copy("install", gradle)}
+          />
+        </section>
+        <section className="space-y-2" aria-label={tr("初始化 SDK")}>
+          <div>
+            <h3 className="text-sm font-medium">{tr("2. 初始化 SDK")}</h3>
+            <p className="mt-1 text-sm text-base-content/70">{placement.instruction}</p>
+          </div>
+          <Snippet
+            value={packageSnippet}
+            label={placement.file}
+            copyLabel={tr("复制配置")}
+            copied={copied === "package"}
+            onCopy={() => void copy("package", packageSnippet)}
+          />
+        </section>
+      </div>
+    );
   }
 
   return (

@@ -1143,6 +1143,8 @@ export default {
   泰铢: "Thai baht",
   越南盾: "Vietnamese dong",
   "时间范围必须在 30 天以内": "Range must be within 30 days",
+  "原生 Android 应用请求不携带 Origin 头，创建时无需配置允许上报的站点。":
+    "Native Android requests omit the Origin header, so no allowed origins are required when creating the project.",
   "最近 30 分钟": "Last 30 minutes",
   "最近 12 小时": "Last 12 hours",
   "最近 30 天": "Last 30 days",

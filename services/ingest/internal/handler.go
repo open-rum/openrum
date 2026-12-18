@@ -145,13 +145,22 @@ func (handler *Handler) ServeHTTP(response http.ResponseWriter, request *http.Re
 		return
 	}
 	handler.markSDKSeen(request.Context(), access.Project.ID, handler.now().UTC())
-	origin, ok := allowedOrigin(request.Header.Get("Origin"), access.Project.AllowedOrigins)
-	if !ok {
-		handler.markRejected(request.Context(), access.Project.ID, ingest.RejectOriginRejected)
-		handler.writeError(response, request, http.StatusForbidden, "ORIGIN_REJECTED", "The request origin is not allowed for this project.")
-		return
+	rawOrigin := request.Header.Get("Origin")
+	var origin string
+	if rawOrigin == "" && access.Project.IsNativePlatform() {
+		// Native mobile SDK requests omit Origin; requests that do send an
+		// Origin header (such as a browser attempting to reuse a native key)
+		// still go through the allowlist below.
+	} else {
+		var ok bool
+		origin, ok = allowedOrigin(rawOrigin, access.Project.AllowedOrigins)
+		if !ok {
+			handler.markRejected(request.Context(), access.Project.ID, ingest.RejectOriginRejected)
+			handler.writeError(response, request, http.StatusForbidden, "ORIGIN_REJECTED", "The request origin is not allowed for this project.")
+			return
+		}
+		setCORSHeaders(response.Header(), origin)
 	}
-	setCORSHeaders(response.Header(), origin)
 	quota := ingest.ProjectQuota{Behavior: access.Project.OverLimitBehavior}
 	if access.Project.IngestRateLimit != nil {
 		quota.RequestsPerSecond = *access.Project.IngestRateLimit

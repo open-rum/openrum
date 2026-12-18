@@ -137,11 +137,11 @@ func (repository *IssueRepository) DeleteRelease(ctx context.Context, actorID, p
 func (repository *IssueRepository) GetArtifactByName(ctx context.Context, projectID, releaseID uuid.UUID, name string) (SourceMapArtifact, error) {
 	var artifact SourceMapArtifact
 	err := repository.database.QueryRowContext(ctx,
-		`SELECT a.id, a.release_id, a.artifact_name, a.oss_key, a.sha256, a.size_bytes,
+		`SELECT a.id, a.release_id, a.artifact_name, a.artifact_type, a.oss_key, a.sha256, a.size_bytes,
 		        a.status, a.error_message, a.created_at, a.updated_at
 		 FROM sourcemap_artifacts a JOIN releases r ON r.id=a.release_id
 		 WHERE a.release_id=$1 AND r.project_id=$2 AND a.artifact_name=$3`, releaseID, projectID, name,
-	).Scan(&artifact.ID, &artifact.ReleaseID, &artifact.ArtifactName, &artifact.OSSKey, &artifact.SHA256,
+	).Scan(&artifact.ID, &artifact.ReleaseID, &artifact.ArtifactName, &artifact.ArtifactType, &artifact.OSSKey, &artifact.SHA256,
 		&artifact.SizeBytes, &artifact.Status, &artifact.ErrorMessage, &artifact.CreatedAt, &artifact.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return SourceMapArtifact{}, ErrNotFound

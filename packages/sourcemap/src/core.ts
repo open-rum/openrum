@@ -108,8 +108,16 @@ type CreatedArtifact = {
 };
 type LocalMap = {
   artifactName: string;
+  artifactType?: "sourcemap" | "proguard";
   contents?: NonSharedBuffer;
   sizeBytes: number;
+};
+
+export type OpenRUMProGuardOptions = Omit<OpenRUMSourceMapOptions, "outDir" | "urlPrefix"> & {
+  /** Path to the ProGuard / R8 mapping.txt file. */
+  file: string;
+  /** Optional artifact name stored on the Release. Defaults to `mapping.txt`. */
+  artifactName?: string;
 };
 
 export async function uploadSourceMaps(
@@ -209,6 +217,75 @@ export async function uploadSourceMaps(
   return result;
 }
 
+/** Uploads one ProGuard / R8 mapping.txt artifact to an OpenRUM Release. */
+export async function uploadProGuardMapping(
+  options: OpenRUMProGuardOptions,
+): Promise<SourceMapUploadResult> {
+  const auth = validateOptions(options);
+  const logger = options.logger ?? console;
+  const filePath = resolve(options.file?.trim() || "");
+  if (!options.file?.trim()) {
+    throw new Error("OpenRUM: ProGuard mapping upload requires `file` (path to mapping.txt).");
+  }
+  const artifactName = options.artifactName?.trim() || "mapping.txt";
+  const { size } = await stat(filePath);
+  const map: LocalMap =
+    size > MAX_ARTIFACT_BYTES
+      ? { artifactName, artifactType: "proguard", sizeBytes: size }
+      : {
+          artifactName,
+          artifactType: "proguard",
+          sizeBytes: size,
+          contents: await readFile(filePath),
+        };
+
+  const client = new ApiClient(options, auth);
+  const release = await client
+    .json<Release>(`/api/v1/projects/${encodeURIComponent(options.projectId)}/releases`, {
+      method: "POST",
+      body: JSON.stringify({
+        version: options.release,
+        dist: options.dist ?? "",
+        commitSha: options.commitSha ?? "",
+        deployedAt: new Date().toISOString(),
+      }),
+    })
+    .catch((error: unknown) => {
+      throw new Error(
+        `OpenRUM could not create release ${options.release} for project ${options.projectId} at ${options.baseUrl}: ${describeFailure(error, options)}`,
+        { cause: error },
+      );
+    });
+
+  let fileResult: SourceMapFileResult;
+  try {
+    const skipped = await uploadOne(client, options, release.id, map);
+    fileResult = { artifactName, status: skipped ? "skipped" : "uploaded" };
+  } catch (error) {
+    fileResult = { artifactName, status: "failed", error: describeFailure(error, options) };
+  }
+
+  const result: SourceMapUploadResult = {
+    releaseId: release.id,
+    uploaded: fileResult.status === "uploaded" ? 1 : 0,
+    skipped: fileResult.status === "skipped" ? 1 : 0,
+    failed: fileResult.status === "failed" ? 1 : 0,
+    files: [fileResult],
+  };
+  const label = options.dist ? `${options.release} (dist ${options.dist})` : options.release;
+  const summary = `OpenRUM ProGuard mapping for release ${label}: ${result.uploaded} uploaded, ${result.skipped} skipped (unchanged), ${result.failed} failed.`;
+  if (result.failed) {
+    logger.warn(summary);
+    logger.warn(`  ✗ ${fileResult.artifactName}: ${fileResult.error}`);
+    throw new OpenRUMUploadError(
+      `OpenRUM ProGuard mapping upload failed: ${fileResult.error}`,
+      result,
+    );
+  }
+  logger.info(summary);
+  return result;
+}
+
 async function uploadOne(
   client: ApiClient,
   options: OpenRUMSourceMapOptions,
@@ -226,6 +303,7 @@ async function uploadOne(
       method: "POST",
       body: JSON.stringify({
         artifactName: map.artifactName,
+        ...(map.artifactType ? { artifactType: map.artifactType } : {}),
         sha256: createHash("sha256").update(body).digest("hex"),
         sizeBytes: body.byteLength,
         ...(options.replace ? { replace: true } : {}),

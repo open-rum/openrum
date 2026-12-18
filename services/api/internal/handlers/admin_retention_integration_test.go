@@ -41,6 +41,7 @@ func TestSQLRetentionPreviewSourceBuildsBoundedMonthlyPlan(t *testing.T) {
 		for _, table := range []string{
 			"behavior_metrics_1m_local",
 			"performance_metrics_1m_local",
+			"mobile_performance_metrics_1m_local",
 			"project_metrics_1m_local",
 			"resource_metrics_1m_local",
 			"resource_country_1m_local",

@@ -106,6 +106,33 @@
 #starlight__sidebar a[aria-current="page"] {
   font-weight: 600;
 }
+#starlight__sidebar a.docs-sidebar-has-icon,
+#starlight__sidebar .group-label.docs-sidebar-has-icon {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+#starlight__sidebar a.docs-sidebar-has-icon > *:not(:last-child),
+#starlight__sidebar .group-label.docs-sidebar-has-icon > *:not(:last-child) {
+  margin-inline-end: 0;
+}
+#starlight__sidebar .docs-sidebar-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  color: var(--ds-text-muted);
+  transition: color 0.15s ease;
+}
+#starlight__sidebar a:hover .docs-sidebar-icon,
+#starlight__sidebar summary:hover .docs-sidebar-icon {
+  color: var(--ds-text);
+}
+#starlight__sidebar a[aria-current="page"] .docs-sidebar-icon {
+  color: var(--ds-brand);
+}
 
 /* Diagrams are inlined rather than linked so their strokes and labels can read design
    tokens and follow the reader's theme. Mermaid sizes its own SVG, which is left to it. */

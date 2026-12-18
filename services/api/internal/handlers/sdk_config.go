@@ -70,9 +70,10 @@ type sdkConfigResponse struct {
 }
 
 // sdkEventFields are the optional envelope additions made after the first
-// release: folded error repeat counts, the session sampling mark, and the
-// "resource" event type for static resource loads.
-var sdkEventFields = []string{"repeat_count", "session_sampled", "resource"}
+// release: folded error repeat counts, the session sampling mark, the
+// "resource" event type for static resource loads, structured native device/app
+// context, screen_change navigation, and mobile_vital performance metrics.
+var sdkEventFields = []string{"repeat_count", "session_sampled", "resource", "device_context", "screen_change", "mobile_vital"}
 
 func NewSDKConfigHandler(keys sdkConfigKeys, config sdkConfigReader, logger zerolog.Logger, emergency ...emergencySamplingProvider) *SDKConfigHandler {
 	handler := &SDKConfigHandler{keys: keys, config: config, logger: logger, now: time.Now}

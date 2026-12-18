@@ -19,14 +19,29 @@ var (
 // NormalizeURL strips credentials, query strings and fragments. It returns a
 // safe concrete URL and an aggregation URL with likely identifiers replaced.
 func NormalizeURL(raw string) (string, string, bool) {
+	return normalizeURLWithSchemes(raw, false)
+}
+
+// NormalizePageURL normalizes a browser or native-screen page URL. In addition
+// to http and https, it accepts the app:// scheme used by native SDKs such as
+// app://com.example.shop/orders/12345.
+func NormalizePageURL(raw string) (string, string, bool) {
+	return normalizeURLWithSchemes(raw, true)
+}
+
+func normalizeURLWithSchemes(raw string, allowAppScheme bool) (string, string, bool) {
 	parsed, err := url.Parse(raw)
-	if err != nil || parsed.User != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Hostname() == "" {
+	if err != nil || parsed.User != nil || parsed.Hostname() == "" {
 		return "", "", false
 	}
-	parsed.Scheme = strings.ToLower(parsed.Scheme)
+	scheme := strings.ToLower(parsed.Scheme)
+	if scheme != "http" && scheme != "https" && (!allowAppScheme || scheme != "app") {
+		return "", "", false
+	}
+	parsed.Scheme = scheme
 	hostname := strings.ToLower(parsed.Hostname())
 	port := parsed.Port()
-	if (parsed.Scheme == "http" && port == "80") || (parsed.Scheme == "https" && port == "443") {
+	if (parsed.Scheme == "http" && port == "80") || (parsed.Scheme == "https" && port == "443") || parsed.Scheme == "app" {
 		port = ""
 	}
 	if port == "" {
