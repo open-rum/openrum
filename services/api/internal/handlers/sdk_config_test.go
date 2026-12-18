@@ -148,7 +148,9 @@ func TestSDKConfigServesCaptureRulesAndDefaultsToNone(t *testing.T) {
 	base := metadata.ProjectSDKConfig{ProjectID: projectID, Version: 3, EffectiveAt: now, EventSampleRate: 1, APISampleRate: 1, ErrorSampleRate: 1}
 
 	// Always listed: a newer SDK sends these optional fields only to an ingest that names them.
-	if fields, _ := get(base)["eventFields"].([]any); len(fields) != 3 || fields[0] != "repeat_count" || fields[1] != "session_sampled" || fields[2] != "resource" {
+	if fields, _ := get(base)["eventFields"].([]any); len(fields) != 6 ||
+		fields[0] != "repeat_count" || fields[1] != "session_sampled" || fields[2] != "resource" ||
+		fields[3] != "device_context" || fields[4] != "screen_change" || fields[5] != "mobile_vital" {
 		t.Fatalf("eventFields = %#v", get(base)["eventFields"])
 	}
 	withResources := base

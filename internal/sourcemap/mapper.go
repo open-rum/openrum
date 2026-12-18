@@ -44,16 +44,22 @@ func retryable(err error) error {
 }
 
 type Mapper struct {
-	artifacts ArtifactLister
-	storage   Storage
-	cache     *Cache
+	artifacts     ArtifactLister
+	storage       Storage
+	cache         *Cache
+	proguardCache *ProGuardCache
 }
 
 func NewMapper(artifacts ArtifactLister, storage Storage, cache *Cache) *Mapper {
 	if cache == nil {
 		cache = NewCache(128 << 20)
 	}
-	return &Mapper{artifacts: artifacts, storage: storage, cache: cache}
+	return &Mapper{
+		artifacts:     artifacts,
+		storage:       storage,
+		cache:         cache,
+		proguardCache: NewProGuardCache(128 << 20),
+	}
 }
 
 // MapStack resolves every recognised frame. Content problems become per-frame
@@ -71,6 +77,10 @@ func (mapper *Mapper) MapStack(ctx context.Context, projectID uuid.UUID, release
 	}
 	matches := stackFramePattern.FindAllStringSubmatch(raw, MaxStackFrames+1)
 	if len(matches) == 0 {
+		jvmMatches := jvmStackFramePattern.FindAllStringSubmatch(raw, MaxStackFrames+1)
+		if len(jvmMatches) > 0 {
+			return mapper.mapJVMStack(ctx, projectID, release, dist, raw, jvmMatches)
+		}
 		result.Failure = FailureNoMapping
 		return result, nil
 	}
@@ -177,4 +187,101 @@ func failureOr(err error, fallback FailureCode) FailureCode {
 		return failure
 	}
 	return fallback
+}
+
+func (mapper *Mapper) mapJVMStack(ctx context.Context, projectID uuid.UUID, release, dist, raw string, matches [][]string) (MappedStack, error) {
+	result := MappedStack{Raw: raw, Status: "failed", Frames: []StackFrame{}}
+	if len(matches) > MaxStackFrames {
+		matches = matches[:MaxStackFrames]
+		result.Failure = FailureResourceLimit
+	}
+	ready, err := mapper.artifacts.ReadyArtifacts(ctx, projectID, release, dist)
+	if err != nil {
+		return MappedStack{Raw: raw, Status: "failed", Frames: []StackFrame{}}, retryable(err)
+	}
+	var proguardArtifacts []Artifact
+	for _, artifact := range ready {
+		if isProGuardArtifact(artifact) {
+			proguardArtifacts = append(proguardArtifacts, artifact)
+		}
+	}
+	if len(proguardArtifacts) == 0 {
+		result.Failure = FailureMissingArtifact
+		for _, match := range matches {
+			line, _ := strconv.Atoi(match[4])
+			result.Frames = append(result.Frames, StackFrame{
+				Function: match[1] + "." + match[2],
+				URL:      match[3],
+				Line:     line,
+				Failure:  FailureMissingArtifact,
+			})
+		}
+		return result, nil
+	}
+	mapping, loadErr := mapper.loadProGuard(ctx, proguardArtifacts[0])
+	if errors.Is(loadErr, ErrRetryable) {
+		return MappedStack{Raw: raw, Status: "failed", Frames: []StackFrame{}}, loadErr
+	}
+	mappedCount := 0
+	for _, match := range matches {
+		obfClass, obfMethod, sourceFile := match[1], match[2], match[3]
+		line, _ := strconv.Atoi(match[4])
+		frame := StackFrame{
+			Function: obfClass + "." + obfMethod,
+			URL:      sourceFile,
+			Line:     line,
+		}
+		if loadErr != nil {
+			frame.Failure = failureOr(loadErr, FailureInvalidMap)
+			if result.Failure == "" {
+				result.Failure = frame.Failure
+			}
+		} else if position, ok := mapping.ResolveFrame(obfClass, obfMethod, sourceFile, line); ok {
+			frame.Original = &position
+			mappedCount++
+		} else {
+			frame.Failure = FailureNoMapping
+		}
+		result.Frames = append(result.Frames, frame)
+	}
+	switch {
+	case mappedCount == len(result.Frames):
+		result.Status, result.Failure = "mapped", ""
+	case mappedCount > 0:
+		result.Status = "partial"
+	default:
+		result.Status = "failed"
+		if result.Failure == "" {
+			result.Failure = FailureNoMapping
+		}
+	}
+	return result, nil
+}
+
+func (mapper *Mapper) loadProGuard(ctx context.Context, artifact Artifact) (*ProGuardMap, error) {
+	if mapper.proguardCache == nil {
+		mapper.proguardCache = NewProGuardCache(128 << 20)
+	}
+	key := ArtifactCacheKey(artifact)
+	if parsed, ok := mapper.proguardCache.Get(key); ok {
+		return parsed, nil
+	}
+	if mapper.storage == nil {
+		return nil, retryable(ErrInvalidStorage)
+	}
+	contents, err := mapper.storage.Read(ctx, artifact.OSSKey, MaxMapBytes)
+	if err != nil {
+		switch {
+		case FailureOf(err) != "":
+			return nil, err
+		case IsObjectNotFound(err):
+			return nil, &ResolveError{Code: FailureMissingArtifact, Err: err}
+		default:
+			return nil, retryable(err)
+		}
+	}
+	if err := ValidateArtifactBytes(artifact, contents); err != nil {
+		return nil, err
+	}
+	return mapper.proguardCache.GetOrParse(key, contents)
 }

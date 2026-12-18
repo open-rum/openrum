@@ -4,6 +4,8 @@ export default {
   项目管理: "Project management",
   告警管理: "Alert management",
   "30 天": "30 days",
+  "原生应用无需填写；仅在允许浏览器站点同时向该项目上报时配置":
+    "Leave empty for native apps; add origins only if browser sites also report to this project.",
   "90 天": "90 days",
   "1 年": "1 year",
   永不过期: "Never expires",

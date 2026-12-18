@@ -1,4 +1,8 @@
-import type { OpenRUMSourceMapOptions, SourceMapUploadResult } from "@openrum/sourcemap";
+import type {
+  OpenRUMProGuardOptions,
+  OpenRUMSourceMapOptions,
+  SourceMapUploadResult,
+} from "@openrum/sourcemap";
 
 /** Everything the commands touch outside their own logic, so tests can replace it. */
 export type Context = {
@@ -7,6 +11,7 @@ export type Context = {
   stdout: (text: string) => void;
   stderr: (text: string) => void;
   upload: (options: OpenRUMSourceMapOptions) => Promise<SourceMapUploadResult>;
+  uploadProGuard?: (options: OpenRUMProGuardOptions) => Promise<SourceMapUploadResult>;
   /** Runs the Go development-stack tool from the repository root; resolves to its exit code. */
   forward: (root: string, args: string[]) => Promise<number>;
 };

@@ -1,7 +1,7 @@
 ---
 import MobileMenuFooter from "@astrojs/starlight/components/MobileMenuFooter.astro";
 import SidebarPersister from "@astrojs/starlight/components/SidebarPersister.astro";
-import SidebarSublist from "@astrojs/starlight/components/SidebarSublist.astro";
+import DocsSidebarSublist from "./DocsSidebarSublist.astro";
 import { activeTopic, topics } from "../../lib/docsTopics";
 
 const route = Astro.locals.starlightRoute;
@@ -26,7 +26,7 @@ const entries = active ? active.entries : sidebar;
 </nav>
 
 <SidebarPersister>
-  <SidebarSublist sublist={entries} />
+  <DocsSidebarSublist sublist={entries} />
 </SidebarPersister>
 
 <div class="md:sl-hidden">

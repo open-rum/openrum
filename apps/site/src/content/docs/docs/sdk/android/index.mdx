@@ -1,0 +1,273 @@
+---
+title: Android SDK Architecture & Guide
+description: Architecture, protocol extensions, reliability engineering, ProGuard/R8 symbolication, and Mobile Vitals for native Android monitoring in OpenRUM.
+appliesTo: "OpenRUM {versions.openrum} · Android SDK"
+---
+
+import { Aside, CardGrid, FileTree, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starlight/components";
+
+OpenRUM monitors native Android applications through the same self-hosted pipeline, Envelope V1 protocol, ClickHouse rollups, and Console workflows that serve `@openrum/browser`. This page explains the SDK's layered architecture, the backend extensions that support native mobile clients safely, and how to integrate and verify an Android application.
+
+<Aside type="note" title="Platform-first naming">
+  OpenRUM names client SDKs by **runtime platform** rather than programming language: `@openrum/browser` for browsers and `dev.openrum:openrum-android` for Android. Both Kotlin and Java Android applications use the same `openrum-android` artifact, while pure JVM logic lives in `dev.openrum:openrum-core` so future JVM or multiplatform targets can reuse it without pulling in Android APIs.
+</Aside>
+
+## Architectural principles
+
+The Android SDK combines a unified cross-platform event model with production mobile reliability guarantees:
+
+1. **One event pipeline across Web and Android** — Android projects belong to the same `Organization → Project → Environment → Session → Event` hierarchy. Sessions, Issues, API Monitoring, Logs, Custom Events, Funnels, and Journeys work identically across platforms without maintaining a second analytics backend.
+2. **Zero heavy transitive dependencies** — `openrum-core` and `openrum-android` require no OkHttp, Gson, Retrofit, Room, or Coroutines runtime. Transport uses standard `HttpURLConnection` with `GZIPOutputStream`, and JSON serialization is reflection-free. This avoids dependency conflicts with the host app and keeps R8-shrunk AAR overhead under 80 KB.
+3. **Zero main-thread blocking** — All serialization, compression, remote config polling, and network I/O run on a single low-priority background executor (`openrum-worker`). The only synchronous disk operation happens inside the uncaught-exception handler to guarantee crash delivery on the next launch.
+4. **Server-authoritative privacy and limits** — Sensitive header/body redaction, API capture rules, inbound filters, error rate limits, and emergency sampling are synced from `/api/v1/sdk/config` and enforced again by the Consumer.
+
+## Layered module structure
+
+<FileTree>
+- openrum-android/
+  - openrum-core/ Pure Kotlin/JVM protocol, DSN parser, sampling, deduplication, PII scrubbing, breadcrumb ring buffer, transport & queue contracts
+  - openrum-android/ Android AAR (minSdk 21+) — lifecycle tracking, crash-safe file queue, ANR watchdog & ApplicationExitInfo, device/app context, connectivity listener, Mobile Vitals
+  - openrum-okhttp/ Optional OkHttp interceptor for API timing, failure classification, W3C traceparent propagation, and opt-in header/body capture
+  - openrum-compose/ Optional Jetpack Compose navigation route tracking
+</FileTree>
+
+| Artifact | Target | Responsibilities |
+| --- | --- | --- |
+| `dev.openrum:openrum-core` | JVM 8+ | Envelope V1 encoding, DSN parsing, deterministic session sampling, 10-second error folding (`repeat_count`), privacy scrubbing, remote config negotiation |
+| `dev.openrum:openrum-android` | Android API 21+ | `OpenRUM.init()`, Activity/Fragment screen tracking, chained `UncaughtExceptionHandler`, ANR detection, atomic file queue, network recovery, cold/warm start & frame metrics |
+| `dev.openrum:openrum-okhttp` | OkHttp 4+ | `OpenRUMOkHttpInterceptor` for `api` events, status/timeout/network failure tracking, `traceparent` header injection, server-governed header/body capture |
+
+## Quick integration
+
+<Steps>
+
+1. ### Create an Android Project in Console
+
+   Open **Projects → Create Project**, choose **Android** as the SDK Platform, and copy the generated public DSN (`https://<write_key>@<host>/ingest/v1/envelope`). Native Android projects do not require **Allowed Origins**.
+
+2. ### Add Gradle dependencies
+
+   <Tabs syncKey="gradle">
+     <TabItem label="Kotlin DSL">
+
+   ```kotlin title="app/build.gradle.kts"
+   dependencies {
+       implementation("dev.openrum:openrum-android:0.1.0")
+       // Optional: automatic OkHttp API monitoring and trace propagation
+       implementation("dev.openrum:openrum-okhttp:0.1.0")
+   }
+   ```
+
+     </TabItem>
+     <TabItem label="Groovy DSL">
+
+   ```groovy title="app/build.gradle"
+   dependencies {
+       implementation 'dev.openrum:openrum-android:0.1.0'
+       // Optional: automatic OkHttp API monitoring and trace propagation
+       implementation 'dev.openrum:openrum-okhttp:0.1.0'
+   }
+   ```
+
+     </TabItem>
+   </Tabs>
+
+3. ### Initialize once in `Application.onCreate()`
+
+   ```kotlin title="MyApplication.kt"
+   import android.app.Application
+   import dev.openrum.android.OpenRUM
+
+   class MyApplication : Application() {
+       override fun onCreate() {
+           super.onCreate()
+           OpenRUM.init(this) {
+               dsn = "https://YOUR_PUBLIC_KEY@rum.example.com/ingest/v1/envelope"
+               environment = "production"
+               release = BuildConfig.VERSION_NAME
+               dist = BuildConfig.VERSION_CODE.toString()
+           }
+       }
+   }
+   ```
+
+4. ### Attach the optional OkHttp interceptor
+
+   ```kotlin title="NetworkModule.kt"
+   import dev.openrum.okhttp.OpenRUMOkHttpInterceptor
+   import okhttp3.OkHttpClient
+
+   val httpClient = OkHttpClient.Builder()
+       .addInterceptor(
+           OpenRUMOkHttpInterceptor(
+               tracePropagationTargets = listOf("api.example.com"),
+           ),
+       )
+       .build()
+   ```
+
+5. ### Record custom events, screens, and logs
+
+   ```kotlin title="CheckoutViewModel.kt"
+   import dev.openrum.android.OpenRUM
+
+   OpenRUM.setUser("user-42")
+   OpenRUM.setTag("tier", "pro")
+   OpenRUM.setScreen("/orders/:id", title = "Order Detail")
+
+   OpenRUM.captureEvent(
+       name = "checkout_completed",
+       attributes = mapOf("currency" to "USD"),
+       measurements = mapOf("amount" to 49.9),
+   )
+   OpenRUM.addBreadcrumb(category = "ui.click", message = "Submit order")
+   OpenRUM.logger.info("Order submitted", mapOf("order_id" to "ord-1024"))
+   ```
+
+</Steps>
+
+## Cross-platform protocol design
+
+OpenRUM extends Envelope V1 additively so existing browser SDKs and older servers stay compatible:
+
+- **Native origin policy** — Browser projects enforce the HTTP `Origin` allowlist on every ingest request. For Android projects (`sdk_platform = "android"`), Ingest accepts requests that omit `Origin` and omits CORS response headers. If a request **does** include an `Origin` header (for example, a webpage trying to reuse a mobile write key), Ingest still rejects it unless that origin is explicitly listed in **Allowed Origins**.
+- **Unified screen URIs (`app://`)** — Android reports screen views via `page_view` (`navigation_type = "screen_change"`) with a normalized URI of the form `app://<packageName>/<route>`, such as `app://com.example.shop/orders/:id`. The normalizer collapses numeric, UUID, and hex path segments to `:id` just like web URLs, while API and resource URLs remain strictly `http://` or `https://`.
+- **Structured `device` and `app` context** — Native HTTP clients do not carry browser `User-Agent` strings. Envelope V1 accepts optional `context.device` (manufacturer, model, OS name/version, API level, device type, screen dimensions, locale, network type) and `context.app` (package name, version name/code, build type, mapping UUID, foreground flag). When present, the Consumer populates `os`, `os_version`, and `device_type` directly and keeps `browser` empty so native traffic never pollutes browser breakdowns.
+- **Capability negotiation via `/api/v1/sdk/config`** — The config endpoint advertises supported optional additions in `eventFields` (`device_context`, `screen_change`, `mobile_vital`, `repeat_count`, `session_sampled`, `resource`). The Android SDK only emits fields the target server declares.
+
+## Mobile reliability engineering
+
+### Crash-safe offline persistence
+
+When an uncaught Java or Kotlin exception reaches the chained `UncaughtExceptionHandler`:
+
+1. The SDK builds a single `error` envelope (`handled = false`, `mechanism = "android.uncaught_exception"`) with the last 50 breadcrumbs and current screen/device/app context.
+2. It writes the JSON file atomically (`write temp → rename`) into `context.cacheDir/openrum/crash_<timestamp>_<uuid>.json` and immediately delegates to the previous exception handler.
+3. No network I/O runs inside the dying process. On the next launch, `OpenRUM.init()` scans and delivers pending crash files first while preserving the original crash timestamp.
+
+Normal batches use a bounded file queue (default 10 MB / 100 files) that flushes every 5 seconds or on app backgrounding, pauses offline via `ConnectivityManager.NetworkCallback`, resumes on reconnect, and evicts lower-priority telemetry before dropping crashes or errors. Backpressure honors `Retry-After`, exponential backoff up to 60 seconds, and `X-OpenRUM-Storage-Pressure: hard-stop`.
+
+### Dual ANR detection
+
+- **Android 11+ (API 30+)** — Reads historical `ApplicationExitInfo` records with `REASON_ANR` at startup, capturing the OS-recorded ANR trace stream and deduplicating by exit timestamp.
+- **All supported versions (API 21+)** — Runs a lightweight watchdog thread that posts heartbeats to the main `Looper` every 5 seconds (configurable). When the app is in the foreground, no debugger is attached, and the main thread misses the threshold, the SDK captures the main thread stack trace and reports an `android.anr` error event.
+
+### Session lifecycle
+
+- `anonymous_user_id` is generated once and persisted in `SharedPreferences` across launches.
+- `session_id` remains active while the app stays in the foreground, rotates when returning from more than **30 minutes** in the background, and rotates after **24 hours** of continuous activity—matching OpenRUM's browser session rules.
+
+## JVM fingerprinting & ProGuard/R8 symbolication
+
+### JVM & Kotlin error fingerprinting
+
+OpenRUM's fingerprinter parses JVM stack frames (`at pkg.Class.method(File.kt:42)`) alongside JS frames:
+
+- Filters system and framework prefixes (`java.*`, `javax.*`, `dalvik.*`, `android.*`, `androidx.*`, `com.android.*`, `kotlin.*`, `kotlinx.*`, `okhttp3.*`, `dev.openrum.*`) so grouping focuses on application code.
+- Normalizes synthetic compiler suffixes such as `$$ExternalSyntheticLambda3` to `$$Lambda` so recompilation does not split one Issue into many.
+- Falls back to the top framework frames if a crash contains no in-app frames.
+
+### ProGuard / R8 mapping upload & resolution
+
+OpenRUM reuses its Release artifact storage and Upload Token workflow for Android `mapping.txt` files (`artifactType = "proguard"`). Match `release` to `versionName` and `dist` to `versionCode` (or your build's mapping UUID):
+
+```sh
+openrum proguard upload \
+  --base-url https://rum.example.com \
+  --project-id "$OPENRUM_PROJECT_ID" \
+  --release 2.4.0 \
+  --dist 20400 \
+  --file app/build/outputs/mapping/release/mapping.txt \
+  --token "$OPENRUM_UPLOAD_TOKEN"
+```
+
+When an obfuscated Android stack trace is inspected, the server loads the matching `mapping.txt` (cached in memory by SHA-256), resolves obfuscated class and method names, adjusts line-number ranges, and honors R8 `sourceFile` comments (such as `OrderRepository.kt`) to present readable stack frames.
+
+## Mobile Vitals & ClickHouse rollups
+
+Native mobile performance is recorded via `mobile_vital` events and pre-aggregated into `mobile_performance_metrics_1m` using non-Nullable ClickHouse TDigest quantiles (`p50`, `p75`, `p90`, `p95`, `p99`), keeping overview and screen-ranking queries off raw `rum_events`.
+
+| Metric | Meaning | Unit | Good | Needs improvement | Poor |
+| --- | --- | --- | --- | --- | --- |
+| `APP_START_COLD` | Process start to first frame drawn | `ms` | `< 1500` | `1500–3000` | `>= 3000` |
+| `APP_START_WARM` | Activity recreate to first frame drawn | `ms` | `< 800` | `800–1500` | `>= 1500` |
+| `TTID` | Time to initial display per screen | `ms` | `< 500` | `500–1000` | `>= 1000` |
+| `TTFD` | Time to full display (`reportFullyDrawn`) | `ms` | `< 1000` | `1000–2000` | `>= 2000` |
+| `SLOW_FRAME_RATE` | Frames exceeding refresh budget (> 16.67 ms at 60 Hz) | `%` | `< 5` | `5–15` | `>= 15` |
+| `FROZEN_FRAME_RATE` | Frames exceeding 700 ms | `%` | `< 0.1` | `0.1–1` | `>= 1` |
+
+## Verification & testing
+
+<Aside type="caution" title="Current maturity & testing transparency">
+  OpenRUM is an independent open-source project and the Android SDK has not yet been battle-tested on large-scale commercial production traffic. Rather than claiming production certification, every protocol boundary, security invariant, symbolication path, and storage migration is backed by automated tests that you can reproduce locally before adopting the SDK.
+</Aside>
+
+### Automated test coverage
+
+| Layer | Test suite | Verified guarantees |
+| --- | --- | --- |
+| **Protocol & Schema** | `@openrum/protocol` (`17` fixture & DSN tests) + `internal/event` | JSON Schema Draft-07 validation for `valid-android-mobile.json` and rejection of invalid `mobile_vital` payloads; `app://` page URI normalization; strict `http`/`https` enforcement for API URLs; structured `device`/`app` context overriding `User-Agent` while keeping `browser` empty |
+| **Ingest security & config** | `services/ingest/internal` + `services/api/internal/handlers` | Android requests without an `Origin` header succeed with `202 Accepted` and no CORS headers; requests carrying an unauthorized `Origin` header are still rejected with `403 ORIGIN_REJECTED`; `/api/v1/sdk/config` advertises `device_context`, `screen_change`, and `mobile_vital` in `eventFields` |
+| **JVM fingerprinting** | `internal/fingerprint` | Filters JDK/Android/Kotlin/OkHttp/OpenRUM framework frames; normalizes synthetic compiler suffixes (`$$ExternalSyntheticLambdaN` → `$$Lambda`) so rebuilds keep the same Issue fingerprint; falls back to top framework frames when no in-app frame exists |
+| **ProGuard / R8 symbolication** | `internal/sourcemap` | Parses ProGuard/R8 `mapping.txt` classes, method line-range offsets, and R8 `sourceFile` annotations (`OrderRepository.kt`); validates SHA-256 checksums and memory-bounded LRU caching |
+| **ClickHouse rollups** | `internal/migrate` + `internal/chtopology` + `services/worker` | Renders `mobile_performance_metrics_1m` across `replicated`, `shared`, and `standalone` topologies; enforces `non_replicated_deduplication_window` for standalone retries; registers the rollup in retention, project deletion, and emergency cleanup |
+| **Console & CLI** | `apps/web` (`18` project/onboarding tests) + `@openrum/cli` (`9` tests) | Native Android project creation without required Allowed Origins, Gradle/Kotlin onboarding snippets, and CLI flag parsing |
+| **Android SDK core** | `sdks/android/openrum-core` (JUnit 5) | DSN parsing and unsafe-input rejection, header/body PII redaction parity (`Authorization`, `X-Api-Key`, JSON credential keys), 30-minute idle session rotation, 10-second error folding & per-minute capping, and `eventFields` fallback encoding for older servers |
+
+### Reproduce tests locally
+
+<Tabs syncKey="verify-suite">
+  <TabItem label="Server, protocol & Console">
+
+```sh title="Run backend, protocol, and Console checks"
+pnpm --filter @openrum/protocol test
+go vet ./...
+go test ./internal/event/... ./internal/fingerprint/... ./internal/sourcemap/... ./internal/metadata/... ./internal/chtopology/... ./internal/migrate/... ./services/ingest/... ./services/consumer/... ./services/worker/...
+pnpm --filter @openrum/web test
+```
+
+  </TabItem>
+  <TabItem label="Android SDK (Gradle)">
+
+```sh title="Run JVM core, Android, and OkHttp suites (JDK 17 + Android SDK)"
+cd sdks/android
+./gradlew :openrum-core:test
+./gradlew :openrum-android:testDebugUnitTest :openrum-okhttp:testDebugUnitTest assembleRelease
+```
+
+  </TabItem>
+</Tabs>
+
+### Pre-production checklist on a real device
+
+Before shipping to end users, run a short smoke pass against your self-hosted OpenRUM Instance on a physical Android device or emulator:
+
+1. **Crash recovery** — Trigger an uncaught exception in a release build, reopen the app, and confirm the persisted crash file arrives in **Issues** with its original timestamp.
+2. **ProGuard / R8 resolution** — Upload the build's `mapping.txt` with `openrum proguard upload` and verify obfuscated frames resolve to original `.kt`/`.java` class names and line numbers.
+3. **Offline queue & reconnect** — Toggle Airplane Mode, navigate across screens, re-enable connectivity, and confirm buffered events flush without blocking the UI thread.
+4. **API capture redaction** — Enable one opt-in API capture rule in Project Settings, send a request containing `Authorization` and a JSON `password` field, and verify credentials never appear in stored samples.
+
+## Related documentation
+
+<CardGrid>
+  <LinkCard
+    title="Browser SDK"
+    description="See how @openrum/browser shares the same DSN, sampling, and remote configuration model."
+    href="/docs/sdk/browser/"
+  />
+  <LinkCard
+    title="Event schema reference"
+    description="Inspect the Envelope V1 schema shared across browser and native clients."
+    href="/docs/reference/event-schema/"
+  />
+  <LinkCard
+    title="API monitoring"
+    description="Configure opt-in header and body capture rules enforced on both web and Android."
+    href="/docs/product/api-monitoring/"
+  />
+  <LinkCard
+    title="System architecture"
+    description="Understand OpenRUM's Ingest, Consumer, ClickHouse rollups, and retention pipeline."
+    href="/docs/self-hosting/architecture/"
+  />
+</CardGrid>

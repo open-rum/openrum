@@ -1,4 +1,4 @@
-import { uploadSourceMaps } from "@openrum/sourcemap";
+import { uploadProGuardMapping, uploadSourceMaps } from "@openrum/sourcemap";
 import type { Context } from "./context.ts";
 import { forwardToGo } from "./devstack.ts";
 
@@ -10,6 +10,7 @@ export function processContext(): Context {
     stdout: (text) => void process.stdout.write(text),
     stderr: (text) => void process.stderr.write(text),
     upload: uploadSourceMaps,
+    uploadProGuard: uploadProGuardMapping,
     forward: forwardToGo,
   };
 }

@@ -59,6 +59,18 @@ func TestValidateCreateProjectDefaultsSDKPlatform(t *testing.T) {
 	}
 }
 
+func TestValidateCreateProjectAcceptsAndroidWithEmptyOrigins(t *testing.T) {
+	input, ok := validateCreateProject(createProjectRequest{
+		Name:           "Shop Android",
+		Slug:           "shop-android",
+		SDKPlatform:    metadata.SDKPlatformAndroid,
+		AllowedOrigins: []string{},
+	}, uuid.New())
+	if !ok || input.SDKPlatform != metadata.SDKPlatformAndroid || len(input.AllowedOrigins) != 0 {
+		t.Fatalf("android project validation failed: valid=%v input=%+v", ok, input)
+	}
+}
+
 func TestValidateUpdateProjectRejectsInvalidEnvironmentSets(t *testing.T) {
 	empty := []string{}
 	if _, ok := validateUpdateProject(updateProjectRequest{Environments: &empty}); ok {

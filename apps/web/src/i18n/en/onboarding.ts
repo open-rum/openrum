@@ -42,6 +42,9 @@ export default {
   "在 bootstrapApplication 之前初始化。": "Initialize before bootstrapApplication.",
   "在应用启动前初始化；SvelteKit 使用 src/hooks.client.ts。":
     "Initialize before startup. For SvelteKit use src/hooks.client.ts.",
+  "在 Application.onCreate() 中初始化一次。": "Initialize once inside Application.onCreate().",
+  "添加 Gradle 依赖": "Add Gradle dependencies",
+  "1. 添加 Gradle 依赖": "1. Add Gradle dependencies",
   "SDK 安装方式": "SDK installation",
   包管理器: "Package manager",
   "CDN 脚本": "CDN script",

@@ -7,13 +7,14 @@ import "encoding/json"
 type EventType string
 
 const (
-	EventTypePageView EventType = "page_view"
-	EventTypeError    EventType = "error"
-	EventTypeWebVital EventType = "web_vital"
-	EventTypeAPI      EventType = "api"
-	EventTypeCustom   EventType = "custom"
-	EventTypeLog      EventType = "log"
-	EventTypeResource EventType = "resource"
+	EventTypePageView    EventType = "page_view"
+	EventTypeError       EventType = "error"
+	EventTypeWebVital    EventType = "web_vital"
+	EventTypeMobileVital EventType = "mobile_vital"
+	EventTypeAPI         EventType = "api"
+	EventTypeCustom      EventType = "custom"
+	EventTypeLog         EventType = "log"
+	EventTypeResource    EventType = "resource"
 )
 
 type EnvelopeV1 struct {
@@ -38,8 +39,32 @@ type EventContext struct {
 	AnonymousUserID string            `json:"anonymous_user_id"`
 	UserID          string            `json:"user_id,omitempty"`
 	Page            PageContext       `json:"page"`
+	Device          *DeviceContext    `json:"device,omitempty"`
+	App             *AppContext       `json:"app,omitempty"`
 	Trace           *TraceContext     `json:"trace,omitempty"`
 	Tags            map[string]string `json:"tags,omitempty"`
+}
+
+type DeviceContext struct {
+	Manufacturer string `json:"manufacturer,omitempty"`
+	Model        string `json:"model,omitempty"`
+	OSName       string `json:"os_name,omitempty"`
+	OSVersion    string `json:"os_version,omitempty"`
+	APILevel     *int   `json:"api_level,omitempty"`
+	DeviceType   string `json:"device_type,omitempty"`
+	ScreenWidth  *int   `json:"screen_width,omitempty"`
+	ScreenHeight *int   `json:"screen_height,omitempty"`
+	Locale       string `json:"locale,omitempty"`
+	NetworkType  string `json:"network_type,omitempty"`
+}
+
+type AppContext struct {
+	PackageName  string `json:"package_name,omitempty"`
+	VersionName  string `json:"version_name,omitempty"`
+	VersionCode  string `json:"version_code,omitempty"`
+	BuildType    string `json:"build_type,omitempty"`
+	MappingUUID  string `json:"mapping_uuid,omitempty"`
+	InForeground *bool  `json:"in_foreground,omitempty"`
 }
 
 type PageContext struct {

@@ -1,10 +1,14 @@
 // Code generated from schema/envelope-v1.json; DO NOT EDIT BY HAND.
 
 export type SchemaVersion = "1.0";
-export type EventType = "page_view" | "error" | "web_vital" | "api" | "custom" | "log" | "resource";
+export type EventType =
+  "page_view" | "error" | "web_vital" | "mobile_vital" | "api" | "custom" | "log" | "resource";
+export type MobileVitalName =
+  "APP_START_COLD" | "APP_START_WARM" | "TTID" | "TTFD" | "SLOW_FRAME_RATE" | "FROZEN_FRAME_RATE";
 export type ResourceType = "script" | "stylesheet" | "image" | "font" | "other";
 export type LogLevel = "trace" | "debug" | "info" | "warn" | "error" | "fatal";
-export type NavigationType = "navigate" | "reload" | "back_forward" | "prerender" | "route_change";
+export type NavigationType =
+  "navigate" | "reload" | "back_forward" | "prerender" | "route_change" | "screen_change";
 export type Attributes = Record<string, string>;
 export type HeaderMap = Record<string, string>;
 export type Measurements = Record<string, number>;
@@ -17,6 +21,28 @@ export interface EnvelopeV1 {
   events: EventV1[];
 }
 
+export interface DeviceContext {
+  manufacturer?: string;
+  model?: string;
+  os_name?: string;
+  os_version?: string;
+  api_level?: number;
+  device_type?: "mobile" | "tablet" | "desktop" | "tv" | "wearable" | "other";
+  screen_width?: number;
+  screen_height?: number;
+  locale?: string;
+  network_type?: "wifi" | "cellular" | "ethernet" | "none" | "unknown";
+}
+
+export interface AppContext {
+  package_name?: string;
+  version_name?: string;
+  version_code?: string;
+  build_type?: string;
+  mapping_uuid?: string;
+  in_foreground?: boolean;
+}
+
 export interface EventContext {
   environment: string;
   release?: string;
@@ -26,6 +52,8 @@ export interface EventContext {
   anonymous_user_id: string;
   user_id?: string;
   page: { url: string; route?: string; title?: string; referrer?: string };
+  device?: DeviceContext;
+  app?: AppContext;
   trace?: { trace_id: string; span_id?: string };
   tags?: Attributes;
 }
@@ -131,5 +159,22 @@ export interface ResourceEvent extends EventBase {
   };
 }
 
+export interface MobileVitalEvent extends EventBase {
+  type: "mobile_vital";
+  metric: {
+    name: MobileVitalName;
+    value: number;
+    delta?: number;
+    rating: "good" | "needs-improvement" | "poor";
+  };
+}
+
 export type EventV1 =
-  PageViewEvent | ErrorEvent | WebVitalEvent | APIEvent | CustomEvent | LogEvent | ResourceEvent;
+  | PageViewEvent
+  | ErrorEvent
+  | WebVitalEvent
+  | MobileVitalEvent
+  | APIEvent
+  | CustomEvent
+  | LogEvent
+  | ResourceEvent;

@@ -17,6 +17,7 @@ type Artifact struct {
 	Release      string
 	Dist         string
 	ArtifactName string
+	ArtifactType string
 	OSSKey       string
 	SHA256       []byte
 	SizeBytes    int64
@@ -37,7 +38,7 @@ func NewArtifactCatalog(database *sql.DB) *ArtifactCatalog {
 
 func (catalog *ArtifactCatalog) ReadyArtifacts(ctx context.Context, projectID uuid.UUID, release, dist string) ([]Artifact, error) {
 	rows, err := catalog.database.QueryContext(ctx,
-		`SELECT a.id, r.project_id, r.version, r.dist, a.artifact_name, a.oss_key, a.sha256, a.size_bytes
+		`SELECT a.id, r.project_id, r.version, r.dist, a.artifact_name, a.artifact_type, a.oss_key, a.sha256, a.size_bytes
 		 FROM sourcemap_artifacts a JOIN releases r ON r.id=a.release_id
 		 WHERE r.project_id=$1 AND r.version=$2 AND r.dist=$3 AND a.status='ready'`, projectID, release, dist)
 	if err != nil {
@@ -48,7 +49,7 @@ func (catalog *ArtifactCatalog) ReadyArtifacts(ctx context.Context, projectID uu
 	for rows.Next() {
 		var artifact Artifact
 		if err := rows.Scan(&artifact.ID, &artifact.ProjectID, &artifact.Release, &artifact.Dist, &artifact.ArtifactName,
-			&artifact.OSSKey, &artifact.SHA256, &artifact.SizeBytes); err != nil {
+			&artifact.ArtifactType, &artifact.OSSKey, &artifact.SHA256, &artifact.SizeBytes); err != nil {
 			return nil, err
 		}
 		artifacts = append(artifacts, artifact)

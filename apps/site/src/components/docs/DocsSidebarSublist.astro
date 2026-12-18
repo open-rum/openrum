@@ -1,0 +1,220 @@
+---
+import type { StarlightRouteData } from "@astrojs/starlight/route-data";
+import { Badge, Icon } from "@astrojs/starlight/components";
+import SidebarRestorePoint from "@astrojs/starlight/components/SidebarRestorePoint.astro";
+import { sdkIconForGroup, sdkIconForHref, type SidebarIconSpec } from "../../lib/sdkSidebarIcons";
+
+type SidebarEntry = StarlightRouteData["sidebar"][number];
+
+interface Props {
+  sublist: SidebarEntry[];
+  nested?: boolean;
+}
+
+const { sublist, nested } = Astro.props;
+
+function hasCurrentDescendant(entries: SidebarEntry[]): boolean {
+  for (const item of entries) {
+    if (item.type === "link" && item.isCurrent) return true;
+    if (item.type === "group" && hasCurrentDescendant(item.entries)) return true;
+  }
+  return false;
+}
+
+function directChildLinks(entries: SidebarEntry[]): string[] {
+  const result: string[] = [];
+  for (const item of entries) {
+    if (item.type === "link") result.push(item.href);
+    else result.push(...directChildLinks(item.entries));
+  }
+  return result;
+}
+
+function iconFor(entry: SidebarEntry): SidebarIconSpec | undefined {
+  return entry.type === "link"
+    ? sdkIconForHref(entry.href)
+    : sdkIconForGroup(directChildLinks(entry.entries));
+}
+---
+
+<ul class:list={{ "top-level": !nested }}>
+  {
+    sublist.map((entry) => {
+      const icon = iconFor(entry);
+      return (
+        <li>
+          {entry.type === "link" ? (
+            <a
+              href={entry.href}
+              aria-current={entry.isCurrent ? "page" : undefined}
+              class:list={[
+                { large: !nested, "docs-sidebar-has-icon": Boolean(icon) },
+                entry.attrs.class,
+              ]}
+              {...entry.attrs}
+            >
+              {icon && (
+                <span class="docs-sidebar-icon" data-sdk-icon={icon.id} aria-hidden="true">
+                  <svg viewBox={icon.viewBox} width="15" height="15" focusable="false">
+                    {icon.fills?.map((d) => (
+                      <path d={d} fill="currentColor" />
+                    ))}
+                    {icon.strokes?.map((d) => (
+                      <path
+                        d={d}
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.85"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      />
+                    ))}
+                  </svg>
+                </span>
+              )}
+              <span>{entry.label}</span>
+              {entry.badge && (
+                <Badge
+                  variant={entry.badge.variant}
+                  class={entry.badge.class}
+                  text={entry.badge.text}
+                />
+              )}
+            </a>
+          ) : (
+            <details open={hasCurrentDescendant(entry.entries) || !entry.collapsed}>
+              <summary>
+                <span class:list={["group-label", { "docs-sidebar-has-icon": Boolean(icon) }]}>
+                  {icon && (
+                    <span class="docs-sidebar-icon" data-sdk-icon={icon.id} aria-hidden="true">
+                      <svg viewBox={icon.viewBox} width="15" height="15" focusable="false">
+                        {icon.fills?.map((d) => (
+                          <path d={d} fill="currentColor" />
+                        ))}
+                        {icon.strokes?.map((d) => (
+                          <path
+                            d={d}
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.85"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                          />
+                        ))}
+                      </svg>
+                    </span>
+                  )}
+                  <span class="large">{entry.label}</span>
+                  {entry.badge && (
+                    <Badge
+                      variant={entry.badge.variant}
+                      class={entry.badge.class}
+                      text={entry.badge.text}
+                    />
+                  )}
+                </span>
+                <Icon name="right-caret" class="caret" size="1.25rem" />
+              </summary>
+              <SidebarRestorePoint />
+              <Astro.self sublist={entry.entries} nested />
+            </details>
+          )}
+        </li>
+      );
+    })
+  }
+</ul>
+
+<style>
+  @layer starlight.core {
+    ul {
+      --sl-sidebar-item-padding-inline: 0.5rem;
+      list-style: none;
+      padding: 0;
+    }
+
+    li {
+      overflow-wrap: anywhere;
+    }
+
+    ul ul li {
+      margin-inline-start: var(--sl-sidebar-item-padding-inline);
+      border-inline-start: 1px solid var(--sl-color-hairline-light);
+      padding-inline-start: var(--sl-sidebar-item-padding-inline);
+    }
+
+    .large {
+      font-size: var(--sl-text-lg);
+      font-weight: 600;
+      color: var(--sl-color-white);
+    }
+
+    .top-level > li + li {
+      margin-top: 0.75rem;
+    }
+
+    summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.2em var(--sl-sidebar-item-padding-inline);
+      line-height: 1.4;
+      cursor: pointer;
+      user-select: none;
+    }
+    summary::marker,
+    summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .caret {
+      transition: transform 0.2s ease-in-out;
+      flex-shrink: 0;
+    }
+    :global([dir="rtl"]) .caret {
+      transform: rotateZ(180deg);
+    }
+    [open] > summary .caret {
+      transform: rotateZ(90deg);
+    }
+
+    a {
+      display: block;
+      border-radius: 0.25rem;
+      text-decoration: none;
+      color: var(--sl-color-gray-2);
+      padding: 0.3em var(--sl-sidebar-item-padding-inline);
+      line-height: 1.4;
+    }
+
+    a:hover,
+    a:focus {
+      color: var(--sl-color-white);
+    }
+
+    [aria-current="page"],
+    [aria-current="page"]:hover,
+    [aria-current="page"]:focus {
+      font-weight: 600;
+      color: var(--sl-color-text-invert);
+      background-color: var(--sl-color-text-accent);
+    }
+
+    a > *:not(:last-child),
+    .group-label > *:not(:last-child) {
+      margin-inline-end: 0.25em;
+    }
+
+    @media (min-width: 50rem) {
+      .top-level > li + li {
+        margin-top: 0.5rem;
+      }
+      .large {
+        font-size: var(--sl-text-base);
+      }
+      a {
+        font-size: var(--sl-text-sm);
+      }
+    }
+  }
+</style>

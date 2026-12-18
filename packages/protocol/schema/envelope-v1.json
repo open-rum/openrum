@@ -21,7 +21,8 @@
           { "$ref": "#/$defs/apiEvent" },
           { "$ref": "#/$defs/customEvent" },
           { "$ref": "#/$defs/logEvent" },
-          { "$ref": "#/$defs/resourceEvent" }
+          { "$ref": "#/$defs/resourceEvent" },
+          { "$ref": "#/$defs/mobileVitalEvent" }
         ]
       }
     }
@@ -64,8 +65,38 @@
         "anonymous_user_id": { "type": "string", "minLength": 1, "maxLength": 128 },
         "user_id": { "type": "string", "maxLength": 128 },
         "page": { "$ref": "#/$defs/page" },
+        "device": { "$ref": "#/$defs/device" },
+        "app": { "$ref": "#/$defs/app" },
         "trace": { "$ref": "#/$defs/trace" },
         "tags": { "$ref": "#/$defs/attributes" }
+      }
+    },
+    "device": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "manufacturer": { "type": "string", "maxLength": 64 },
+        "model": { "type": "string", "maxLength": 64 },
+        "os_name": { "type": "string", "maxLength": 32 },
+        "os_version": { "type": "string", "maxLength": 32 },
+        "api_level": { "type": "integer", "minimum": 1, "maximum": 100 },
+        "device_type": { "enum": ["mobile", "tablet", "desktop", "tv", "wearable", "other"] },
+        "screen_width": { "type": "integer", "minimum": 0, "maximum": 16384 },
+        "screen_height": { "type": "integer", "minimum": 0, "maximum": 16384 },
+        "locale": { "type": "string", "maxLength": 32 },
+        "network_type": { "enum": ["wifi", "cellular", "ethernet", "none", "unknown"] }
+      }
+    },
+    "app": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "package_name": { "type": "string", "maxLength": 128 },
+        "version_name": { "type": "string", "maxLength": 64 },
+        "version_code": { "type": "string", "maxLength": 32 },
+        "build_type": { "type": "string", "maxLength": 32 },
+        "mapping_uuid": { "type": "string", "maxLength": 64 },
+        "in_foreground": { "type": "boolean" }
       }
     },
     "id": {
@@ -133,7 +164,14 @@
             "timestamp": { "type": "string", "format": "date-time" },
             "sample_rate": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
             "navigation_type": {
-              "enum": ["navigate", "reload", "back_forward", "prerender", "route_change"]
+              "enum": [
+                "navigate",
+                "reload",
+                "back_forward",
+                "prerender",
+                "route_change",
+                "screen_change"
+              ]
             }
           }
         }
@@ -288,6 +326,43 @@
         "cache_hit": { "type": "boolean" },
         "status": { "type": "integer", "minimum": 0, "maximum": 599 },
         "success": { "type": "boolean" }
+      }
+    },
+    "mobileVitalEvent": {
+      "allOf": [
+        { "$ref": "#/$defs/eventBase" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["event_id", "type", "timestamp", "metric"],
+          "properties": {
+            "event_id": { "$ref": "#/$defs/id" },
+            "type": { "const": "mobile_vital" },
+            "timestamp": { "type": "string", "format": "date-time" },
+            "sample_rate": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+            "metric": { "$ref": "#/$defs/mobileVital" }
+          }
+        }
+      ]
+    },
+    "mobileVital": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "value", "rating"],
+      "properties": {
+        "name": {
+          "enum": [
+            "APP_START_COLD",
+            "APP_START_WARM",
+            "TTID",
+            "TTFD",
+            "SLOW_FRAME_RATE",
+            "FROZEN_FRAME_RATE"
+          ]
+        },
+        "value": { "type": "number", "minimum": 0 },
+        "delta": { "type": "number" },
+        "rating": { "enum": ["good", "needs-improvement", "poor"] }
       }
     },
     "customEvent": {

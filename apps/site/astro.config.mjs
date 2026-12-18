@@ -268,6 +268,18 @@ export default defineConfig({
               ],
             },
             {
+              label: "Android SDK",
+              translations: { zh: "Android SDK", "zh-CN": "Android SDK" },
+              collapsed: true,
+              items: [
+                {
+                  slug: "docs/sdk/android",
+                  label: "Architecture & Guide",
+                  translations: { zh: "架构与接入指南", "zh-CN": "架构与接入指南" },
+                },
+              ],
+            },
+            {
               label: "Source Maps",
               translations: { zh: "Source Map", "zh-CN": "Source Map" },
               collapsed: true,

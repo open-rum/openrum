@@ -14,6 +14,7 @@ import {
   canManageProjects,
   deleteProject,
   getProject,
+  isNativeSDKPlatform,
   updateProject,
   type Project,
   type ProjectUpdate,
@@ -168,7 +169,11 @@ function GeneralForm({ project, canManage }: { project: Project; canManage: bool
       <div className="mt-5">
         <Field
           label={tr("允许的 Origin")}
-          hint={tr("每行一个，不含路径；移除后该站点的上报立即被拒绝")}
+          hint={
+            isNativeSDKPlatform(sdkPlatform)
+              ? tr("原生应用无需填写；仅在允许浏览器站点同时向该项目上报时配置")
+              : tr("每行一个，不含路径；移除后该站点的上报立即被拒绝")
+          }
         >
           <Textarea
             autoGrow={false}

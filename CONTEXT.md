@@ -1,6 +1,6 @@
 # OpenRUM
 
-OpenRUM observes real-user behavior and frontend reliability across monitored web products. This glossary keeps the console, browser SDK, ingestion services, and product documentation aligned on one domain language.
+OpenRUM observes real-user behavior and client reliability across monitored web and mobile products. This glossary keeps the console, client SDKs, ingestion services, and product documentation aligned on one domain language.
 
 ## Ownership and Delivery
 
@@ -21,11 +21,11 @@ A team boundary that owns monitored projects, members, and access policies.
 _Avoid_: Tenant, account, workspace
 
 **Project**:
-A web product whose browser activity is monitored as one reporting boundary. A Project can contain several Environments.
+A web or mobile product whose client activity is monitored as one reporting boundary. A Project can contain several Environments.
 _Avoid_: App, application, service
 
 **SDK Platform**:
-The frontend framework or browser toolchain selected for a Project, such as JavaScript, React, Vue, or Next.js. It chooses the onboarding recipe and Project icon; it does not change accepted Event types or Environment boundaries.
+The client runtime or framework selected for a Project, such as JavaScript, React, Vue, Next.js, or Android. It chooses the onboarding recipe, Project icon, and native origin policy; it does not change Environment boundaries.
 _Avoid_: Project type, runtime, event platform
 
 **Environment**:

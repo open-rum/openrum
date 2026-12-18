@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -162,7 +163,7 @@ func NormalizeQueuedEnvelopeWithSource(payload []byte, source *EnvelopeSource) (
 	if err != nil {
 		return nil, nil, fmt.Errorf("%w: invalid page_id", ErrInvalidQueueEnvelope)
 	}
-	pageURL, pageURLNormalized, ok := NormalizeURL(context.Page.URL)
+	pageURL, pageURLNormalized, ok := NormalizePageURL(context.Page.URL)
 	if !ok {
 		return nil, nil, fmt.Errorf("%w: invalid page URL", ErrInvalidQueueEnvelope)
 	}
@@ -247,6 +248,12 @@ func normalizeEvent(input normalizeInput) (CanonicalEvent, error) {
 		DeviceType: deviceType(input.userAgent), Country: geo.Normalize(input.queued.ClientCountry),
 		Attributes: attributes, Measurements: map[string]float64{}, Breadcrumbs: []string{}, IngestFlags: []string{},
 	}
+	if input.context.Device != nil {
+		applyDeviceContext(&result, input.context.Device)
+	}
+	if input.context.App != nil {
+		applyAppContext(&result, input.context.App)
+	}
 	if input.queued.Synthetic {
 		result.IngestFlags = append(result.IngestFlags, "synthetic")
 	}
@@ -311,6 +318,16 @@ func normalizeEvent(input normalizeInput) (CanonicalEvent, error) {
 		}
 		result.MetricRating = input.event.Metric.Rating
 		result.NavigationType = input.event.Metric.NavigationType
+	case EventTypeMobileVital:
+		if input.event.Metric == nil || !validMobileVitalName(input.event.Metric.Name) || input.event.Metric.Value < 0 || !validMetricRating(input.event.Metric.Rating) {
+			return CanonicalEvent{}, errors.New("mobile vital metric is required")
+		}
+		result.MetricName = input.event.Metric.Name
+		result.MetricValue = input.event.Metric.Value
+		if input.event.Metric.Delta != nil {
+			result.MetricDelta = *input.event.Metric.Delta
+		}
+		result.MetricRating = input.event.Metric.Rating
 	case EventTypeAPI:
 		if input.event.Request == nil || !validAPIMethod(input.event.Request.Method) || input.event.Request.DurationMS < 0 || !validAPIFailure(input.event.Request.Failure) {
 			return CanonicalEvent{}, errors.New("API Request details are required")
@@ -416,10 +433,75 @@ func supportedEventSchema(version string) bool { return version == "1.0" || vers
 
 func validNavigationType(value string) bool {
 	switch value {
-	case "navigate", "reload", "back_forward", "prerender", "route_change":
+	case "navigate", "reload", "back_forward", "prerender", "route_change", "screen_change":
 		return true
 	default:
 		return false
+	}
+}
+
+func validMobileVitalName(value string) bool {
+	switch value {
+	case "APP_START_COLD", "APP_START_WARM", "TTID", "TTFD", "SLOW_FRAME_RATE", "FROZEN_FRAME_RATE":
+		return true
+	default:
+		return false
+	}
+}
+
+func applyDeviceContext(event *CanonicalEvent, device *DeviceContext) {
+	// Structured device context from a native SDK supersedes HTTP User-Agent
+	// heuristics and keeps Browser empty so native apps do not pollute browser
+	// breakdowns.
+	event.Browser = ""
+	event.BrowserVersion = ""
+	if osName, _ := privacy.ScrubString(strings.TrimSpace(device.OSName), 32); osName != "" {
+		event.OS = osName
+	}
+	if osVersion, _ := privacy.ScrubString(strings.TrimSpace(device.OSVersion), 32); osVersion != "" {
+		event.OSVersion = osVersion
+	}
+	if dt := strings.ToLower(strings.TrimSpace(device.DeviceType)); dt != "" {
+		event.DeviceType = dt
+	}
+	if v, _ := privacy.ScrubString(strings.TrimSpace(device.Manufacturer), 64); v != "" {
+		event.Attributes["device.manufacturer"] = v
+	}
+	if v, _ := privacy.ScrubString(strings.TrimSpace(device.Model), 64); v != "" {
+		event.Attributes["device.model"] = v
+	}
+	if device.APILevel != nil && *device.APILevel > 0 {
+		event.Attributes["device.api_level"] = strconv.Itoa(*device.APILevel)
+	}
+	if device.ScreenWidth != nil && device.ScreenHeight != nil && *device.ScreenWidth > 0 && *device.ScreenHeight > 0 {
+		event.Attributes["device.screen"] = strconv.Itoa(*device.ScreenWidth) + "x" + strconv.Itoa(*device.ScreenHeight)
+	}
+	if v, _ := privacy.ScrubString(strings.TrimSpace(device.Locale), 32); v != "" {
+		event.Attributes["device.locale"] = v
+	}
+	if v := strings.ToLower(strings.TrimSpace(device.NetworkType)); v != "" {
+		event.Attributes["device.network_type"] = v
+	}
+}
+
+func applyAppContext(event *CanonicalEvent, app *AppContext) {
+	if v, _ := privacy.ScrubString(strings.TrimSpace(app.PackageName), 128); v != "" {
+		event.Attributes["app.package_name"] = v
+	}
+	if v, _ := privacy.ScrubString(strings.TrimSpace(app.VersionName), 64); v != "" {
+		event.Attributes["app.version_name"] = v
+	}
+	if v, _ := privacy.ScrubString(strings.TrimSpace(app.VersionCode), 32); v != "" {
+		event.Attributes["app.version_code"] = v
+	}
+	if v, _ := privacy.ScrubString(strings.TrimSpace(app.BuildType), 32); v != "" {
+		event.Attributes["app.build_type"] = v
+	}
+	if v, _ := privacy.ScrubString(strings.TrimSpace(app.MappingUUID), 64); v != "" {
+		event.Attributes["app.mapping_uuid"] = v
+	}
+	if app.InForeground != nil {
+		event.Attributes["app.in_foreground"] = strconv.FormatBool(*app.InForeground)
 	}
 }
 

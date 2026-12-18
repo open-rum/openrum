@@ -1,8 +1,30 @@
 import { OPENRUM_BROWSER_SDK_PATH } from "@openrum/protocol/dsn";
 import type { SDKPlatform } from "@/lib/api/projects";
 
+export function androidGradleSnippet(): string {
+  return `dependencies {
+    implementation("dev.openrum:openrum-android:0.1.0")
+    // 可选：OkHttp API 监控与 W3C traceparent 透传
+    implementation("dev.openrum:openrum-okhttp:0.1.0")
+}`;
+}
+
 /** SDK initialisation for a package-manager install, placed as the platform expects. */
 export function integrationSnippet(platform: SDKPlatform, dsn: string | null, environment: string) {
+  if (platform === "android") {
+    return `import android.app.Application
+import dev.openrum.android.OpenRUM
+
+class MyApplication : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        OpenRUM.init(this) {
+            dsn = "${dsn ?? "<YOUR_DSN>"}"
+            environment = "${environment}"
+        }
+    }
+}`;
+  }
   const configuration = `init({
   dsn: "${dsn ?? "<YOUR_DSN>"}",
   environment: "${environment}",

@@ -43,6 +43,7 @@ const (
 	SDKPlatformNuxt       SDKPlatform = "nuxt"
 	SDKPlatformAngular    SDKPlatform = "angular"
 	SDKPlatformSvelte     SDKPlatform = "svelte"
+	SDKPlatformAndroid    SDKPlatform = "android"
 
 	// OverLimitReject refuses a request that is over the project's ingest
 	// limit. The cap is exact, and whichever callers arrive first in a second
@@ -151,6 +152,18 @@ func IsFixedEnvironment(environment string) bool {
 		}
 	}
 	return false
+}
+
+// IsNativeSDKPlatform reports whether the platform runs as a native mobile or
+// desktop application rather than inside a web browser. Native clients do not
+// send HTTP Origin headers on ordinary requests.
+func IsNativeSDKPlatform(platform SDKPlatform) bool {
+	return platform == SDKPlatformAndroid
+}
+
+// IsNativePlatform reports whether this project targets a native SDK platform.
+func (project Project) IsNativePlatform() bool {
+	return IsNativeSDKPlatform(project.SDKPlatform)
 }
 
 // AcceptsEnvironment reports whether Ingest takes an envelope for this environment. It

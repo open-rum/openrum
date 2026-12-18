@@ -45,6 +45,8 @@ What applies to every Event in the Envelope.
 | `anonymous_user_id` | string | Yes | 1–128 characters |
 | `user_id` | string | No | up to 128 characters |
 | `page` | object | Yes | fields listed below |
+| `device` | object | No | fields listed below |
+| `app` | object | No | fields listed below |
 | `trace` | object | No | fields listed below |
 | `tags` | `map<string, string>` | No | up to 20 entries; keys 1–64 characters; values up to 512 characters |
 
@@ -57,6 +59,32 @@ What applies to every Event in the Envelope.
 | `title` | string | No | up to 512 characters |
 | `referrer` | uri | No | up to 2048 characters |
 
+### `context.device`
+
+| Field | Type | Required | Limits |
+| --- | --- | --- | --- |
+| `manufacturer` | string | No | up to 64 characters |
+| `model` | string | No | up to 64 characters |
+| `os_name` | string | No | up to 32 characters |
+| `os_version` | string | No | up to 32 characters |
+| `api_level` | integer | No | 1–100 |
+| `device_type` | string | No | one of `mobile`, `tablet`, `desktop`, `tv`, `wearable`, `other` |
+| `screen_width` | integer | No | 0–16384 |
+| `screen_height` | integer | No | 0–16384 |
+| `locale` | string | No | up to 32 characters |
+| `network_type` | string | No | one of `wifi`, `cellular`, `ethernet`, `none`, `unknown` |
+
+### `context.app`
+
+| Field | Type | Required | Limits |
+| --- | --- | --- | --- |
+| `package_name` | string | No | up to 128 characters |
+| `version_name` | string | No | up to 64 characters |
+| `version_code` | string | No | up to 32 characters |
+| `build_type` | string | No | up to 32 characters |
+| `mapping_uuid` | string | No | up to 64 characters |
+| `in_foreground` | boolean | No | — |
+
 ### `context.trace`
 
 | Field | Type | Required | Limits |
@@ -66,7 +94,7 @@ What applies to every Event in the Envelope.
 
 ## Events
 
-`events` holds 7 kinds of Event, told apart by `type`. Every Event carries the common fields below, and each kind adds its own.
+`events` holds 8 kinds of Event, told apart by `type`. Every Event carries the common fields below, and each kind adds its own.
 
 | `type` | What it records | Fields it adds (required in bold) |
 | --- | --- | --- |
@@ -77,13 +105,14 @@ What applies to every Event in the Envelope.
 | `custom` | A project-defined business Event with attributes and measurements | **`name`**, `attributes`, `measurements` |
 | `log` | A structured diagnostic log line | **`level`**, **`message`**, `logger`, `attributes` |
 | `resource` | A static resource load (script, stylesheet, image, font or other) | **`resource`** |
+| `mobile_vital` | undefined | **`metric`** |
 
 ### Common fields
 
 | Field | Type | Required | Limits |
 | --- | --- | --- | --- |
 | `event_id` | uuid | Yes | — |
-| `type` | string | Yes | one of `page_view`, `error`, `web_vital`, `api`, `custom`, `log`, `resource` |
+| `type` | string | Yes | one of `page_view`, `error`, `web_vital`, `api`, `custom`, `log`, `resource`, `mobile_vital` |
 | `timestamp` | date-time | Yes | — |
 | `sample_rate` | number | No | > 0, ≤ 1 |
 
@@ -93,7 +122,7 @@ A page view or a route change.
 
 | Field | Type | Required | Limits |
 | --- | --- | --- | --- |
-| `navigation_type` | string | Yes | one of `navigate`, `reload`, `back_forward`, `prerender`, `route_change` |
+| `navigation_type` | string | Yes | one of `navigate`, `reload`, `back_forward`, `prerender`, `route_change`, `screen_change` |
 
 ### `error`
 
@@ -210,5 +239,22 @@ A static resource load (script, stylesheet, image, font or other).
 | `cache_hit` | boolean | Yes | — |
 | `status` | integer | No | 0–599 |
 | `success` | boolean | Yes | — |
+
+### `mobile_vital`
+
+undefined.
+
+| Field | Type | Required | Limits |
+| --- | --- | --- | --- |
+| `metric` | object | Yes | fields listed below |
+
+#### `metric` fields
+
+| Field | Type | Required | Limits |
+| --- | --- | --- | --- |
+| `name` | string | Yes | one of `APP_START_COLD`, `APP_START_WARM`, `TTID`, `TTFD`, `SLOW_FRAME_RATE`, `FROZEN_FRAME_RATE` |
+| `value` | number | Yes | ≥ 0 |
+| `delta` | number | No | — |
+| `rating` | string | Yes | one of `good`, `needs-improvement`, `poor` |
 
 The canonical JSON Schema is the authority for bounds and formats. Generated Go validation is verified by `pnpm run protocol:check`.

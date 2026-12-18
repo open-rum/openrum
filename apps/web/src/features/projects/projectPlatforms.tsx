@@ -1,4 +1,5 @@
 import type { ComponentProps } from "react";
+import SiAndroid from "@icons-pack/react-simple-icons/icons/SiAndroid";
 import SiAngular from "@icons-pack/react-simple-icons/icons/SiAngular";
 import SiJavascript from "@icons-pack/react-simple-icons/icons/SiJavascript";
 import SiNextdotjs from "@icons-pack/react-simple-icons/icons/SiNextdotjs";
@@ -22,6 +23,7 @@ export const projectPlatforms = [
   { value: "nuxt", label: "Nuxt", icon: SiNuxt, brandColor: true },
   { value: "angular", label: "Angular", icon: SiAngular, brandColor: false },
   { value: "svelte", label: "Svelte", icon: SiSvelte, brandColor: true },
+  { value: "android", label: "Android", icon: SiAndroid, brandColor: true },
 ] as const satisfies ReadonlyArray<{
   value: SDKPlatform;
   label: string;

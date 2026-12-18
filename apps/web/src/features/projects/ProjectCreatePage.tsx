@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import {
   canManageProjects,
   createProject,
+  isNativeSDKPlatform,
   listOrganizations,
   type Project,
   type SDKPlatform,
@@ -44,6 +45,7 @@ export function ProjectCreatePage() {
   const [createdProject, setCreatedProject] = useState<Project | null>(null);
   const [copied, setCopied] = useState(false);
   const [sdkPlatform, setSDKPlatform] = useState<SDKPlatform>("javascript");
+  const isNativePlatform = isNativeSDKPlatform(sdkPlatform);
   const organizationsQuery = useQuery({
     queryKey: ["organizations"],
     queryFn: listOrganizations,
@@ -190,10 +192,12 @@ export function ProjectCreatePage() {
             onSubmit={(event) => {
               event.preventDefault();
               if (!organization || !canCreate || projectMutation.isPending) return;
-              setShowOriginIssues(true);
-              if (originValidation.issues.length) {
-                originsRef.current?.focus();
-                return;
+              if (!isNativePlatform) {
+                setShowOriginIssues(true);
+                if (originValidation.issues.length) {
+                  originsRef.current?.focus();
+                  return;
+                }
               }
               const form = new FormData(event.currentTarget);
               projectMutation.mutate({
@@ -202,7 +206,7 @@ export function ProjectCreatePage() {
                   name: String(form.get("name") ?? "").trim(),
                   description: String(form.get("description") ?? "").trim() || undefined,
                   sdkPlatform,
-                  allowedOrigins: originValidation.origins,
+                  allowedOrigins: isNativePlatform ? [] : originValidation.origins,
                   eventSampleRate: eventRate,
                   resourceSampleRate: resourceRate,
                   apiSampleRate: Number(form.get("apiSampleRate") ?? 0.2),
@@ -236,66 +240,72 @@ export function ProjectCreatePage() {
                 disabled={projectMutation.isPending}
                 description={tr("创建后提供对应平台的接入指引。")}
               />
-              <div>
-                <label htmlFor="project-origins" className="block text-sm font-medium">
-                  {tr("允许上报的站点")}
-                </label>
-                <Textarea
-                  autoGrow={false}
-                  id="project-origins"
-                  ref={originsRef}
-                  name="allowedOrigins"
-                  required
-                  rows={3}
-                  className="mt-2 font-mono"
-                  value={originsValue}
-                  onChange={(event) => setOriginsValue(event.target.value)}
-                  onBlur={() => setShowOriginIssues(true)}
-                  onInvalid={() => setShowOriginIssues(true)}
-                  aria-invalid={originIssues.length > 0}
-                  aria-describedby={`project-origins-hint${originIssues.length ? " project-origins-errors" : ""}`}
-                  placeholder={"https://www.example.com\nhttp://localhost:4173"}
-                />
-                <p id="project-origins-hint" className="mt-2 text-xs text-base-content/70">
-                  {tr("每行一个，包含协议和端口（如有），不含路径或结尾斜杠。")}
-                </p>
-                {originIssues.length ? (
-                  <ul
-                    id="project-origins-errors"
-                    className="mt-2 space-y-2 text-sm"
-                    aria-live="polite"
-                  >
-                    {originIssues.map((issue) => (
-                      <li key={issue.line}>
-                        <p className="text-error">
-                          {issue.line ? tr("第 {0} 行：", issue.line) : ""}
-                          {issue.message}
-                        </p>
-                        {issue.suggestion ? (
-                          <button
-                            type="button"
-                            className="btn btn-link mt-1 h-auto min-h-0 justify-start p-0 text-left font-normal whitespace-normal text-base-content underline-offset-4 break-all"
-                            onClick={() => {
-                              setOriginsValue((current) =>
-                                current
-                                  .split("\n")
-                                  .map((line, index) =>
-                                    index === issue.line - 1 ? issue.suggestion! : line,
-                                  )
-                                  .join("\n"),
-                              );
-                              originsRef.current?.focus();
-                            }}
-                          >
-                            {tr("改为 ")}
-                            {issue.suggestion}
-                          </button>
-                        ) : null}
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-              </div>
+              {isNativePlatform ? (
+                <div className="rounded-box border border-base-300 bg-base-200/60 px-4 py-3 text-sm text-base-content/75">
+                  {tr("原生 Android 应用请求不携带 Origin 头，创建时无需配置允许上报的站点。")}
+                </div>
+              ) : (
+                <div>
+                  <label htmlFor="project-origins" className="block text-sm font-medium">
+                    {tr("允许上报的站点")}
+                  </label>
+                  <Textarea
+                    autoGrow={false}
+                    id="project-origins"
+                    ref={originsRef}
+                    name="allowedOrigins"
+                    required
+                    rows={3}
+                    className="mt-2 font-mono"
+                    value={originsValue}
+                    onChange={(event) => setOriginsValue(event.target.value)}
+                    onBlur={() => setShowOriginIssues(true)}
+                    onInvalid={() => setShowOriginIssues(true)}
+                    aria-invalid={originIssues.length > 0}
+                    aria-describedby={`project-origins-hint${originIssues.length ? " project-origins-errors" : ""}`}
+                    placeholder={"https://www.example.com\nhttp://localhost:4173"}
+                  />
+                  <p id="project-origins-hint" className="mt-2 text-xs text-base-content/70">
+                    {tr("每行一个，包含协议和端口（如有），不含路径或结尾斜杠。")}
+                  </p>
+                  {originIssues.length ? (
+                    <ul
+                      id="project-origins-errors"
+                      className="mt-2 space-y-2 text-sm"
+                      aria-live="polite"
+                    >
+                      {originIssues.map((issue) => (
+                        <li key={issue.line}>
+                          <p className="text-error">
+                            {issue.line ? tr("第 {0} 行：", issue.line) : ""}
+                            {issue.message}
+                          </p>
+                          {issue.suggestion ? (
+                            <button
+                              type="button"
+                              className="btn btn-link mt-1 h-auto min-h-0 justify-start p-0 text-left font-normal whitespace-normal text-base-content underline-offset-4 break-all"
+                              onClick={() => {
+                                setOriginsValue((current) =>
+                                  current
+                                    .split("\n")
+                                    .map((line, index) =>
+                                      index === issue.line - 1 ? issue.suggestion! : line,
+                                    )
+                                    .join("\n"),
+                                );
+                                originsRef.current?.focus();
+                              }}
+                            >
+                              {tr("改为 ")}
+                              {issue.suggestion}
+                            </button>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </div>
+              )}
               <details className="collapse collapse-arrow mt-5 border border-base-300">
                 <summary className="collapse-title text-sm font-medium">
                   {tr("采样设置 · 可选")}

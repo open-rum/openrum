@@ -1,0 +1,273 @@
+---
+title: Android SDK 架构与接入指南
+description: 介绍 OpenRUM Android SDK 的分层架构、Envelope V1 跨端协议扩展、崩溃必达与 ANR 检测、ProGuard/R8 符号化以及 Mobile Vitals 性能体系。
+appliesTo: "OpenRUM {versions.openrum} · Android SDK"
+---
+
+import { Aside, CardGrid, FileTree, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starlight/components";
+
+OpenRUM 通过与 `@openrum/browser` 相同的自部署接收管线、Envelope V1 协议、ClickHouse 预聚合表和 Console 工作流来观测原生 Android 应用。本文系统介绍 Android SDK 的模块化架构、后端跨端兼容设计、移动端稳定性工程实践与接入方式。
+
+<Aside type="note" title="按运行平台命名的设计原则">
+  OpenRUM 按**运行平台**而非编程语言命名客户端 SDK：浏览器端为 `@openrum/browser`，Android 端为 `dev.openrum:openrum-android`。无论是 Kotlin 还是 Java 工程，都统一引入 `openrum-android`；纯 JVM 协议与调度逻辑拆分在 `dev.openrum:openrum-core` 中，供未来 JVM 或跨平台目标复用而不引入 Android 依赖。
+</Aside>
+
+## 核心架构原则
+
+Android SDK 将跨端统一事件总线与移动端生产级可靠性工程相结合：
+
+1. **Web 与 Android 统一事件管线** — Android 项目复用同一套 `Organization → Project → Environment → Session → Event` 领域模型，Sessions、Issues、API 监控、Logs、自定义事件、漏斗与路径分析开箱通用，无需维护两套割裂的分析后端。
+2. **零重量级传递依赖** — `openrum-core` 与 `openrum-android` 不强依赖 OkHttp、Gson、Retrofit、Room 或协程运行时。网络传输使用标准 `HttpURLConnection` + `GZIPOutputStream`，JSON 编码采用无反射轻量实现，避免与宿主 App 产生依赖冲突，R8 裁剪后 AAR 增量控制在 80 KB 以内。
+3. **主线程零阻塞** — 序列化、压缩、远端配置拉取与网络发送全部运行在单一低优先级后台线程（`openrum-worker`）中；唯一一次同步磁盘写入仅发生在未捕获异常崩溃瞬间，用于保证下次启动补发。
+4. **端云一致的隐私与流控** — 敏感 Header/Body 脱敏规则、API 采集白名单、入站过滤、错误限流与紧急降级采样均由 `/api/v1/sdk/config` 下发，并在 Consumer 侧做最终权威裁决。
+
+## 分层模块结构
+
+<FileTree>
+- openrum-android/
+  - openrum-core/ 纯 Kotlin/JVM 核心层：DSN 解析、Envelope V1 编码、采样、去重限流、隐私脱敏、Breadcrumb 环形缓冲、远端配置与传输抽象
+  - openrum-android/ Android 主包（minSdk 21+）：生命周期与页面自动采集、崩溃安全文件队列、ANR 双机制检测、设备与应用上下文、网络恢复监听、Mobile Vitals
+  - openrum-okhttp/ 可选 OkHttp 拦截器：API 耗时、状态码与失败分类、W3C traceparent 透传、受控 Header/Body 采集
+  - openrum-compose/ 可选 Jetpack Compose 路由自动追踪
+</FileTree>
+
+| 制品坐标 | 目标运行时 | 核心职责 |
+| --- | --- | --- |
+| `dev.openrum:openrum-core` | JVM 8+ | Envelope V1 协议编码、DSN 解析、确定性会话采样、10 秒错误折叠（`repeat_count`）、隐私脱敏、远端配置协商 |
+| `dev.openrum:openrum-android` | Android API 21+ | `OpenRUM.init()`、Activity/Fragment 页面追踪、链式 `UncaughtExceptionHandler`、ANR 检测、原子文件队列、断网恢复、冷热启动与帧率采集 |
+| `dev.openrum:openrum-okhttp` | OkHttp 4+ | `OpenRUMOkHttpInterceptor` 采集 `api` 事件、超时/网络失败归因、`traceparent` 注入及受服务端规则控制的 Header/Body 采集 |
+
+## 快速接入
+
+<Steps>
+
+1. ### 在 Console 中创建 Android 项目
+
+   进入 **项目 → 创建项目**，将开发平台选择为 **Android**，复制生成的公开 DSN（`https://<write_key>@<host>/ingest/v1/envelope`）。原生 Android 项目无需填写 **允许上报的站点（Allowed Origins）**。
+
+2. ### 添加 Gradle 依赖
+
+   <Tabs syncKey="gradle">
+     <TabItem label="Kotlin DSL">
+
+   ```kotlin title="app/build.gradle.kts"
+   dependencies {
+       implementation("dev.openrum:openrum-android:0.1.0")
+       // 可选：OkHttp API 监控与 W3C traceparent 透传
+       implementation("dev.openrum:openrum-okhttp:0.1.0")
+   }
+   ```
+
+     </TabItem>
+     <TabItem label="Groovy DSL">
+
+   ```groovy title="app/build.gradle"
+   dependencies {
+       implementation 'dev.openrum:openrum-android:0.1.0'
+       // 可选：OkHttp API 监控与 W3C traceparent 透传
+       implementation 'dev.openrum:openrum-okhttp:0.1.0'
+   }
+   ```
+
+     </TabItem>
+   </Tabs>
+
+3. ### 在 `Application.onCreate()` 中初始化一次
+
+   ```kotlin title="MyApplication.kt"
+   import android.app.Application
+   import dev.openrum.android.OpenRUM
+
+   class MyApplication : Application() {
+       override fun onCreate() {
+           super.onCreate()
+           OpenRUM.init(this) {
+               dsn = "https://YOUR_PUBLIC_KEY@rum.example.com/ingest/v1/envelope"
+               environment = "production"
+               release = BuildConfig.VERSION_NAME
+               dist = BuildConfig.VERSION_CODE.toString()
+           }
+       }
+   }
+   ```
+
+4. ### 挂载可选的 OkHttp 拦截器
+
+   ```kotlin title="NetworkModule.kt"
+   import dev.openrum.okhttp.OpenRUMOkHttpInterceptor
+   import okhttp3.OkHttpClient
+
+   val httpClient = OkHttpClient.Builder()
+       .addInterceptor(
+           OpenRUMOkHttpInterceptor(
+               tracePropagationTargets = listOf("api.example.com"),
+           ),
+       )
+       .build()
+   ```
+
+5. ### 上报自定义事件、页面与日志
+
+   ```kotlin title="CheckoutViewModel.kt"
+   import dev.openrum.android.OpenRUM
+
+   OpenRUM.setUser("user-42")
+   OpenRUM.setTag("tier", "pro")
+   OpenRUM.setScreen("/orders/:id", title = "Order Detail")
+
+   OpenRUM.captureEvent(
+       name = "checkout_completed",
+       attributes = mapOf("currency" to "CNY"),
+       measurements = mapOf("amount" to 199.0),
+   )
+   OpenRUM.addBreadcrumb(category = "ui.click", message = "点击提交订单")
+   OpenRUM.logger.info("订单创建成功", mapOf("order_id" to "ord-1024"))
+   ```
+
+</Steps>
+
+## 跨端协议扩展设计
+
+OpenRUM 对 Envelope V1 采用纯增量扩展，保证与既有 Browser SDK 和旧版本服务端完全兼容：
+
+- **原生 Origin 安全策略** — Web 项目在每次上报时强制校验 HTTP `Origin` 白名单；对于 Android 项目（`sdk_platform = "android"`），Ingest 允许**不携带 `Origin` 头**的原生请求通过（不返回 CORS 头）。如果某个请求携带了 `Origin` 头（例如第三方网页试图盗用移动端 write key 跨域上报），Ingest 仍会按 `Allowed Origins` 白名单严格拒绝。
+- **统一的页面 URI 模型（`app://`）** — Android 通过 `page_view`（`navigation_type = "screen_change"`）上报页面切换，页面地址采用 `app://<packageName>/<route>` 格式（如 `app://com.example.shop/orders/:id`）。归一化器会自动将数字、UUID、长十六进制段折叠为 `:id`，与 Web 页面共享 Session 与路径分析能力；而 API 请求与静态资源 URL 仍严格限定为 `http://` 或 `https://`。
+- **结构化 `device` 与 `app` 上下文** — 原生 HTTP 客户端不具备浏览器 `User-Agent`。Envelope V1 在 `context` 中新增可选的 `device`（厂商、机型、系统名称与版本、API Level、设备类型、屏幕分辨率、语言与网络类型）和 `app`（包名、versionName、versionCode、构建类型、mappingUuid、前后台状态）。Consumer 优先采用结构化字段填充 `os`、`os_version` 与 `device_type`，并将 `browser` 置空，避免原生流量污染浏览器分布报表。
+- **基于 `/api/v1/sdk/config` 的能力协商** — 服务端通过 `eventFields` 声明支持的增量能力（`device_context`、`screen_change`、`mobile_vital`、`repeat_count`、`session_sampled`、`resource`），Android SDK 仅在服务端声明支持后发送对应新字段。
+
+## 移动端稳定性工程
+
+### 崩溃安全离线持久化
+
+当未捕获的 Java/Kotlin 异常触发链式 `UncaughtExceptionHandler` 时：
+
+1. SDK 构造包含 `error`（`handled = false`、`mechanism = "android.uncaught_exception"`）、最近 50 条 Breadcrumbs 及当前页面/设备/应用上下文的单个 Envelope。
+2. 通过临时文件写入并原子重命名（`write temp → rename`）将其落盘至 `context.cacheDir/openrum/crash_<timestamp>_<uuid>.json`，随后立即委派给系统或第三方原有的异常处理器，绝不吞掉崩溃。
+3. 崩溃线程中不发起任何网络请求；下次应用启动执行 `OpenRUM.init()` 时，后台线程优先扫描并补发所有崩溃文件，同时保留崩溃真实发生时间戳。
+
+普通事件批次同样使用带磁盘配额（默认 10 MB / 100 个文件）的持久化文件队列：默认每 5 秒或在应用退入后台时触发发送，借助 `ConnectivityManager.NetworkCallback` 在断网时暂停并落盘、联网恢复后自动补发；磁盘达到配额时优先淘汰普通事件，保留崩溃与错误。发送端严格遵守 `Retry-After`、最高 60 秒指数退避以及 `X-OpenRUM-Storage-Pressure: hard-stop` 存储压力信号。
+
+### ANR 双机制检测
+
+- **Android 11+（API 30+）** — 启动时读取系统 `ActivityManager.getHistoricalProcessExitReasons()` 中 `REASON_ANR` 的历史退出记录与完整 ANR trace 流，按退出时间戳去重，避免重复上报。
+- **全版本 Watchdog（API 21+）** — 后台低优先级守护线程每隔 5 秒（可配置）向主线程 `Looper` 投递心跳任务；当应用处于前台且未连接调试器、主线程超时未响应时，采集主线程堆栈并上报 `android.anr` 错误事件。
+
+### Session 生命周期
+
+- `anonymous_user_id` 首次启动生成并持久化于 `SharedPreferences`，跨启动保持稳定。
+- `session_id` 在前台持续有效；应用退入后台超过 **30 分钟** 返回前台，或连续活跃满 **24 小时** 时自动轮转，与 OpenRUM 浏览器端 Session 规则保持一致。
+
+## JVM 堆栈指纹与 ProGuard/R8 符号化
+
+### JVM / Kotlin 错误聚合指纹
+
+OpenRUM 指纹计算引擎在支持 JS 堆栈的同时新增了 JVM/Kotlin 栈帧解析（`at pkg.Class.method(File.kt:42)`）：
+
+- 自动跳过系统与框架栈帧（`java.*`、`javax.*`、`dalvik.*`、`android.*`、`androidx.*`、`com.android.*`、`kotlin.*`、`kotlinx.*`、`okhttp3.*`、`dev.openrum.*`），确保按业务帧稳定聚类。
+- 自动归一化编译器生成的合成 Lambda 类名（如将 `$$ExternalSyntheticLambda3` 归一化为 `$$Lambda`），防止重新编译导致同一 Issue 分裂。
+- 当堆栈全为系统帧时，自动回退取前 2 条系统帧，避免所有系统层异常混入同一个 Issue。
+
+### ProGuard / R8 映射文件上传与反混淆
+
+Android 复用 OpenRUM 现有的 Release 制品存储与上传令牌（Upload Token）流程，以 `artifactType = "proguard"` 上传 `mapping.txt`。将 `release` 对齐为 `versionName`，`dist` 对齐为 `versionCode`（或构建注入的 mapping UUID）：
+
+```sh
+openrum proguard upload \
+  --base-url https://rum.example.com \
+  --project-id "$OPENRUM_PROJECT_ID" \
+  --release 2.4.0 \
+  --dist 20400 \
+  --file app/build/outputs/mapping/release/mapping.txt \
+  --token "$OPENRUM_UPLOAD_TOKEN"
+```
+
+查看混淆堆栈时，服务端按 SHA-256 内存缓存并解析对应 Release 的 `mapping.txt`，还原原始类名、方法名与行号区间，并解析 R8 `sourceFile` 元数据注释（如 `OrderRepository.kt`）输出完整可读堆栈。
+
+## Mobile Vitals 与 ClickHouse 预聚合
+
+移动端性能观测使用独立的 `mobile_vital` 事件类型，并通过 ClickHouse 物化视图实时预聚合到 `mobile_performance_metrics_1m`（采用非 Nullable 的 `quantilesTDigestIfState` 计算 `p50`/`p75`/`p90`/`p95`/`p99`），避免概览与页面排行查询扫描原始 `rum_events` 表。
+
+| 指标名称 | 含义 | 单位 | 良好（Good） | 需改进（Needs Improvement） | 较差（Poor） |
+| --- | --- | --- | --- | --- | --- |
+| `APP_START_COLD` | 冷启动耗时（进程启动至首帧绘制完成） | `ms` | `< 1500` | `1500–3000` | `>= 3000` |
+| `APP_START_WARM` | 温启动耗时（Activity 重建至首帧绘制完成） | `ms` | `< 800` | `800–1500` | `>= 1500` |
+| `TTID` | 页面初始显示耗时（Time to Initial Display） | `ms` | `< 500` | `500–1000` | `>= 1000` |
+| `TTFD` | 页面完整显示耗时（`reportFullyDrawn`） | `ms` | `< 1000` | `1000–2000` | `>= 2000` |
+| `SLOW_FRAME_RATE` | 慢帧比例（60Hz 下超过 16.67ms） | `%` | `< 5` | `5–15` | `>= 15` |
+| `FROZEN_FRAME_RATE` | 冻帧比例（单帧渲染超过 700ms） | `%` | `< 0.1` | `0.1–1` | `>= 1` |
+
+## 测试与验证
+
+<Aside type="caution" title="当前成熟度与测试说明">
+  OpenRUM 是个人维护的开源项目，Android SDK 目前尚未经过大规模商用生产流量的长期验证。为确保透明与可核验，我们在协议契约、安全边界、堆栈符号化、ClickHouse 拓扑迁移与 SDK 核心逻辑层均编写了自动化测试，您可以在接入前直接本地复现全部验证。
+</Aside>
+
+### 自动化测试覆盖矩阵
+
+| 验证层级 | 测试套件 | 已验证的核心保障 |
+| --- | --- | --- |
+| **协议与 Schema 契约** | `@openrum/protocol`（17 项夹具与 DSN 用例）+ `internal/event` | JSON Schema Draft-07 校验 `valid-android-mobile.json` 并拒收非法 `mobile_vital`；验证 `app://` 页面 URI 归一化与动态段折叠；API URL 仍严格限定 `http`/`https`；结构化 `device`/`app` 上下文覆盖 `User-Agent` 并保持 `browser` 置空 |
+| **Ingest 安全与配置协商** | `services/ingest/internal` + `services/api/internal/handlers` | 原生 Android 项目无 `Origin` 请求返回 `202 Accepted` 且不输出 CORS 响应头；携带未授权 `Origin` 头的请求仍严格返回 `403 ORIGIN_REJECTED`；`/api/v1/sdk/config` 正确下发 `device_context`、`screen_change`、`mobile_vital` 能力声明 |
+| **JVM 堆栈指纹** | `internal/fingerprint` | 过滤 JDK/Android/Kotlin/OkHttp/OpenRUM 框架栈帧；归一化编译器生成的合成 Lambda 编号（`$$ExternalSyntheticLambdaN` → `$$Lambda`），保证重复构建指纹稳定；全系统帧场景安全回退取前两条帧 |
+| **ProGuard / R8 符号化** | `internal/sourcemap` | 解析 ProGuard/R8 `mapping.txt` 的类名、方法行号区间偏移及 R8 `sourceFile` 注释（如 `OrderRepository.kt`），并校验 SHA-256 完整性与内存 LRU 缓存 |
+| **ClickHouse 预聚合与迁移** | `internal/migrate` + `internal/chtopology` + `services/worker` | 验证 `mobile_performance_metrics_1m` 在 `replicated`、`shared`、`standalone` 三种拓扑下正确渲染；校验单机模式的 `non_replicated_deduplication_window` 去重窗口；验证数据保留期、项目删除与紧急清理表注册完整 |
+| **Console 与 CLI** | `apps/web`（18 项项目与接入测试）+ `@openrum/cli`（9 项测试） | 验证 Android 项目创建无需填写 Allowed Origins、接入向导输出 Gradle/Kotlin 片段，以及 CLI 参数与子命令解析 |
+| **Android SDK 核心逻辑** | `sdks/android/openrum-core`（JUnit 5） | 覆盖 DSN 解析与非法输入拦截、端云同源敏感 Header/Body 脱敏（拦截 `Authorization`、`X-Api-Key` 及 JSON 凭据字段）、30 分钟空闲 Session 轮转、10 秒错误折叠与每分钟限流，以及兼容旧版服务端的 `eventFields` 降级编码 |
+
+### 本地复现测试命令
+
+<Tabs syncKey="verify-suite">
+  <TabItem label="服务端、协议与 Console">
+
+```sh title="运行后端、协议与 Console 自动化测试"
+pnpm --filter @openrum/protocol test
+go vet ./...
+go test ./internal/event/... ./internal/fingerprint/... ./internal/sourcemap/... ./internal/metadata/... ./internal/chtopology/... ./internal/migrate/... ./services/ingest/... ./services/consumer/... ./services/worker/...
+pnpm --filter @openrum/web test
+```
+
+  </TabItem>
+  <TabItem label="Android SDK（Gradle）">
+
+```sh title="运行 JVM 核心、Android 与 OkHttp 单元测试（需 JDK 17 + Android SDK）"
+cd sdks/android
+./gradlew :openrum-core:test
+./gradlew :openrum-android:testDebugUnitTest :openrum-okhttp:testDebugUnitTest assembleRelease
+```
+
+  </TabItem>
+</Tabs>
+
+### 上线前真机验收清单
+
+建议在正式面向终端用户发布前，在真机或模拟器上对着自部署 OpenRUM 实例执行一次端到端冒烟验证：
+
+1. **崩溃落盘与补发**：在 Release 构建中触发一次未捕获异常，重新冷启动应用，确认崩溃记录以原始发生时间出现在 **Issues** 列表中。
+2. **ProGuard / R8 还原**：使用 `openrum proguard upload` 上传该构建版本的 `mapping.txt`，确认混淆后的堆栈帧已还原为原始 `.kt`/`.java` 类名、方法名与行号。
+3. **断网缓存与恢复**：开启飞行模式浏览若干页面后恢复网络，确认离线队列自动补发且主线程无卡顿。
+4. **API 采集与隐私脱敏**：在项目设置中为某个测试接口开启 Header/Body 采集规则，发送包含 `Authorization` 与 JSON `password` 字段的请求，确认凭据均未进入存储样本。
+
+## 相关文档
+
+<CardGrid>
+  <LinkCard
+    title="Browser SDK"
+    description="了解 @openrum/browser 如何共享同一套 DSN、采样与远端配置机制。"
+    href="/zh/docs/sdk/browser/"
+  />
+  <LinkCard
+    title="事件协议参考"
+    description="查看浏览器与原生客户端共用的 Envelope V1 协议规范。"
+    href="/zh/docs/reference/event-schema/"
+  />
+  <LinkCard
+    title="API 监控"
+    description="了解 Web 与 Android 统一的 Header 与 Body 采集及脱敏规则。"
+    href="/zh/docs/product/api-monitoring/"
+  />
+  <LinkCard
+    title="系统架构"
+    description="深入了解 OpenRUM 的 Ingest、Consumer、ClickHouse 预聚合与数据保留管线。"
+    href="/zh/docs/self-hosting/architecture/"
+  />
+</CardGrid>
