@@ -46,8 +46,8 @@ it("starts every custom event without business-specific groups, labels or values
   for (const event of ["purchase", "payment_failed", "任意业务事件"]) {
     expect(newReport("custom", event)).toMatchObject({
       event,
-      fields: [{ id: "count" }],
-      rank: "",
+      fields: [{ id: "country" }, { id: "count" }, { id: "users" }, { id: "sessions" }],
+      rank: "country",
       filters: {},
     });
   }

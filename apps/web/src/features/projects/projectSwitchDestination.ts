@@ -6,7 +6,7 @@ export function projectSwitchDestination(projectId: string, pathname: string, se
   const settings = pathname.match(
     /^\/settings\/project\/[^/]+\/(general|keys|sampling|quota|filters|api-capture|url-rules|scrubbing|usage|sourcemaps)$/,
   );
-  const utility = pathname.match(/^\/projects\/[^/]+\/(alerts|integrations|onboarding)$/);
+  const utility = pathname.match(/^\/projects\/[^/]+\/(realtime|alerts|integrations|onboarding)$/);
   const parameters = new URLSearchParams(search);
   const shared = Object.fromEntries(
     ["from", "to", "timePreset", "environment"].flatMap((key) =>

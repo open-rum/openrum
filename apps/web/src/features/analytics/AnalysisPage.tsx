@@ -20,6 +20,8 @@ import {
   Copy,
   Download,
   Ellipsis,
+  GitCompareArrows,
+  Minus,
   Plus,
   Save,
   Star,
@@ -49,8 +51,10 @@ import {
   sampleRequest,
   useOptions,
   useReport,
+  useReportComparison,
   type Choice,
 } from "./reports/data";
+import { periodChange } from "@/lib/charts/comparison";
 
 import { useQuery } from "@tanstack/react-query";
 import { sessionQueryOptions } from "@/lib/auth/session";
@@ -212,6 +216,7 @@ function Analysis({
   const [dialog, setDialog] = useState<"save" | "copy" | "delete" | null>(null);
   const [name, setName] = useState("");
   const [limit, setLimit] = useState(20);
+  const [compare, setCompare] = useState(false);
   const { fields, event, filters, rank, metric, sort, asc } = report;
   const days = context ? (reportEnd - Number(context.from)) / 86400000 : report.days;
   const scoped = { ...report, days, environment: context?.environment };
@@ -224,6 +229,12 @@ function Analysis({
   );
   const tooLong = exceedsReportWindow(scoped);
   const result = useReport(projectId, reportEnd, scoped, !setup);
+  const comparison = useReportComparison(
+    projectId,
+    reportEnd,
+    scoped,
+    compare && !setup && !tooLong,
+  );
   const { total, rows, to } = (result.error || tooLong ? undefined : result.data) ?? {
     total: {} as Row,
     rows: [],
@@ -288,7 +299,7 @@ function Analysis({
   const openReport = (id: string) => {
     activate(id);
     const next = related.find((s) => s.id === id);
-    setSetup(!next);
+    setSetup(false);
     setBase(next);
     setDraftChanged(false);
     setReport(next?.report ?? choice.create());
@@ -681,6 +692,19 @@ function Analysis({
                   {zh ? "清空筛选" : "Clear"}
                 </button>
               )}
+              <button
+                type="button"
+                aria-pressed={compare}
+                onClick={() => setCompare((prev) => !prev)}
+                className={
+                  compare
+                    ? "ml-auto btn btn-sm btn-soft btn-primary"
+                    : "ml-auto btn btn-sm btn-ghost text-base-content/75"
+                }
+              >
+                <GitCompareArrows size={14} aria-hidden="true" />
+                {zh ? "对比上一周期" : "Compare previous"}
+              </button>
             </div>
             {config.error && !tooLong && !result.error && (
               <div className="m-4">
@@ -721,19 +745,40 @@ function Analysis({
             ) : (
               <>
                 <div className="grid grid-cols-2 sm:flex sm:overflow-x-auto">
-                  {chartMetrics.map(({ id }) => (
-                    <button
-                      key={id}
-                      className="flex-1 min-w-0 sm:min-w-40 text-left border-b-2 border-transparent aria-pressed:border-primary aria-pressed:bg-primary/5 hover:bg-base-200/50 py-3 px-3 sm:px-5"
-                      aria-pressed={id === metric}
-                      onClick={() => change({ metric: id, sort: id, asc: false })}
-                    >
-                      <div className="text-sm text-base-content/70 truncate">{title(id)}</div>
-                      <div className="mt-1 font-semibold tracking-tight tabular-nums text-base xl:text-xl truncate">
-                        {format(id, total[id])}
-                      </div>
-                    </button>
-                  ))}
+                  {chartMetrics.map(({ id }) => {
+                    const currentVal = typeof total[id] === "number" ? Number(total[id]) : null;
+                    const prevTotal = comparison.data?.total;
+                    const prevVal =
+                      prevTotal && typeof prevTotal[id] === "number" ? Number(prevTotal[id]) : null;
+                    const delta = compare ? periodChange(currentVal, prevVal, false) : null;
+                    return (
+                      <button
+                        key={id}
+                        className="flex-1 min-w-0 sm:min-w-44 text-left border-b-2 border-transparent aria-pressed:border-primary aria-pressed:bg-primary/5 hover:bg-base-200/50 py-3 px-3 sm:px-5"
+                        aria-pressed={id === metric}
+                        onClick={() => change({ metric: id, sort: id, asc: false })}
+                      >
+                        <div className="text-sm text-base-content/70 truncate">{title(id)}</div>
+                        <div className="mt-1 font-semibold tracking-tight tabular-nums text-base xl:text-xl truncate">
+                          {format(id, total[id])}
+                        </div>
+                        {compare && (
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-base-content/65 tabular-nums">
+                            {comparison.isPending ? (
+                              <span className="skeleton inline-block h-4 w-24" />
+                            ) : (
+                              <>
+                                <span>
+                                  {zh ? "上一周期" : "Prev"} {format(id, prevTotal?.[id])}
+                                </span>
+                                <ReportDeltaBadge change={delta} />
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
                 <ReportChart
                   shorten={shorten}
@@ -741,6 +786,7 @@ function Analysis({
                   end={reportEnd}
                   report={scoped}
                   data={result.data}
+                  comparison={compare ? comparison.data : undefined}
                   pending={result.isPending}
                   attributes={attributes}
                   title={title}
@@ -979,5 +1025,27 @@ function Analysis({
         </DialogContent>
       </Dialog>
     </ConsolePage>
+  );
+}
+
+function ReportDeltaBadge({ change }: { change: number | null }) {
+  if (change === null || !Number.isFinite(change)) {
+    return (
+      <span className="inline-flex items-center rounded-selector bg-base-200/80 px-1.5 py-0.5 text-[11px] font-medium text-base-content/65">
+        {zh ? "无对比" : "No comparison"}
+      </span>
+    );
+  }
+  const rounded = Number(change.toFixed(1));
+  const Icon = rounded > 0 ? ArrowUp : rounded < 0 ? ArrowDown : Minus;
+  const tone =
+    rounded === 0 ? "bg-base-200/80 text-base-content/70" : "bg-primary/10 text-base-content/85";
+  return (
+    <span
+      className={`inline-flex items-center gap-0.5 rounded-selector px-1.5 py-0.5 text-[11px] font-medium tabular-nums ${tone}`}
+    >
+      <Icon className="size-3 shrink-0 text-primary" aria-hidden="true" />
+      <span>{Math.abs(rounded).toFixed(1)}%</span>
+    </span>
   );
 }

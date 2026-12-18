@@ -57,6 +57,9 @@ type CanonicalEvent struct {
 	OSVersion          string
 	DeviceType         string
 	Country            string
+	City               string
+	Latitude           float32
+	Longitude          float32
 	TraceID            string
 	SpanID             string
 	ErrorType          string
@@ -119,6 +122,9 @@ type queuedEnvelopeDocument struct {
 	Origin             string    `json:"origin"`
 	ClientIP           string    `json:"client_ip"`
 	ClientCountry      string    `json:"client_country,omitempty"`
+	ClientCity         string    `json:"client_city,omitempty"`
+	ClientLatitude     float32   `json:"client_latitude,omitempty"`
+	ClientLongitude    float32   `json:"client_longitude,omitempty"`
 	UserAgent          string    `json:"user_agent"`
 	Synthetic          bool      `json:"synthetic,omitempty"`
 	Envelope           struct {
@@ -246,7 +252,12 @@ func normalizeEvent(input normalizeInput) (CanonicalEvent, error) {
 		SchemaVersion: input.queued.Envelope.SchemaVersion, SampleRate: sampleRate,
 		Browser: input.userAgent.Name, BrowserVersion: input.userAgent.Version, OS: input.userAgent.OS, OSVersion: input.userAgent.OSVersion,
 		DeviceType: deviceType(input.userAgent), Country: geo.Normalize(input.queued.ClientCountry),
+		City:       geo.NormalizeCity(input.queued.ClientCity),
 		Attributes: attributes, Measurements: map[string]float64{}, Breadcrumbs: []string{}, IngestFlags: []string{},
+	}
+	if geo.ValidCoordinates(input.queued.ClientLatitude, input.queued.ClientLongitude) {
+		result.Latitude = input.queued.ClientLatitude
+		result.Longitude = input.queued.ClientLongitude
 	}
 	if input.context.Device != nil {
 		applyDeviceContext(&result, input.context.Device)

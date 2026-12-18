@@ -1,10 +1,10 @@
 import { tr } from "@/i18n/analytics";
-import { formatLocale } from "@/i18n";
 import { useCallback, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import {
   ArrowDownIcon,
+  ArrowRightIcon,
   ArrowUpIcon,
   ChartNoAxesCombinedIcon,
   MinusIcon,
@@ -37,13 +37,9 @@ import { WorldMap } from "./WorldMap";
 import { RevenueCurrencyContext, useRevenueCurrency } from "./currencyContext";
 import { formatAmount, formatChange, formatCount, formatRate } from "./formatOverview";
 import {
-  ACTIVE_REFRESH_MS,
-  ACTIVE_WINDOW_MINUTES,
   MIN_CONVERSION_SESSIONS,
   ORDERS_METRIC,
   REVENUE_METRIC,
-  activeByCountryQuery,
-  activeSeriesQuery,
   breakdownQuery,
   levelOpacity,
   funnelEvents,
@@ -106,20 +102,6 @@ function useMetrics(params: MetricsQueryParams, options: { refetchInterval?: num
   });
 }
 
-/** The live map polls a moving window, so its key leaves the time out and the window is
- *  recomputed on every fetch. */
-function useActiveMetrics(
-  scope: OverviewScope,
-  kind: "series" | "country",
-  build: (scope: OverviewScope, now: Date) => MetricsQueryParams,
-) {
-  return useQuery({
-    queryKey: ["behavior-overview-active", scope.projectId, scope.environment ?? "", kind],
-    queryFn: ({ signal }) => queryMetrics(build(scope, new Date()), signal),
-    refetchInterval: ACTIVE_REFRESH_MS,
-  });
-}
-
 function ProjectOverview({ project }: { project: Project }) {
   const scope = useScope(project);
   const revenue = useMetrics(revenueSeriesQuery(scope));
@@ -169,8 +151,7 @@ function ProjectOverview({ project }: { project: Project }) {
 // ---------------------------------------------------------------------------------------
 // Map card
 
-const mapMetrics: { id: MapMetric; label: string; short: string }[] = [
-  { id: "active", label: tr("活跃用户"), short: tr("活跃") },
+const mapMetrics: { id: Exclude<MapMetric, "active">; label: string; short: string }[] = [
   { id: "sessions", label: tr("会话"), short: tr("会话") },
   { id: "revenue", label: tr("收入"), short: tr("收入") },
   { id: "conversion", label: tr("购买转化率"), short: tr("转化率") },
@@ -178,23 +159,20 @@ const mapMetrics: { id: MapMetric; label: string; short: string }[] = [
 
 function ActivityCard({ scope }: { scope: OverviewScope }) {
   const currency = useRevenueCurrency();
-  const [metric, setMetric] = useState<MapMetric>("active");
+  const [metric, setMetric] = useState<Exclude<MapMetric, "active">>("sessions");
   const [selected, setSelected] = useState<string | null>(null);
   const [hoveredCode, setHoveredCode] = useState<string | null>(null);
-  const activeSeries = useActiveMetrics(scope, "series", activeSeriesQuery);
-  const activeCountries = useActiveMetrics(scope, "country", activeByCountryQuery);
   const sessions = useMetrics(breakdownQuery(scope, "country", "sessions"));
   const revenue = useMetrics(breakdownQuery(scope, "country", "revenue"));
   const purchaseSessions = useMetrics(breakdownQuery(scope, "country", "purchaseSessions"));
   const regions = useMemo(
     () =>
       regionFigures({
-        active: activeCountries.data,
         sessions: sessions.data,
         revenue: revenue.data,
         purchaseSessions: purchaseSessions.data,
       }),
-    [activeCountries.data, sessions.data, revenue.data, purchaseSessions.data],
+    [sessions.data, revenue.data, purchaseSessions.data],
   );
   const ranked = useMemo(() => rankRegions(regions, metric), [regions, metric]);
   const values = useMemo(
@@ -204,16 +182,13 @@ function ActivityCard({ scope }: { scope: OverviewScope }) {
   const top = metricValue(ranked[0] ?? emptyRegion, metric) ?? 0;
   const markers = useMemo(
     () =>
-      rankRegions(regions, "active")
-        .slice(0, 6)
-        .map((region, _index, list) => ({
-          code: region.code,
-          weight: (region.active ?? 0) / (list[0]?.active || 1),
-        })),
-    [regions],
+      ranked.slice(0, 6).map((region, _index, list) => ({
+        code: region.code,
+        weight:
+          (metricValue(region, metric) ?? 0) / (metricValue(list[0] ?? emptyRegion, metric) || 1),
+      })),
+    [ranked, metric],
   );
-  const activeTotal = valueOf(activeSeries.data?.totals?.["behavior.users"]);
-  const minutes = seriesValues(activeSeries.data, "behavior.users");
   const describe = useCallback(
     (code: string) => (
       <RegionCallout code={code} region={regions.find((region) => region.code === code)} />
@@ -225,10 +200,7 @@ function ActivityCard({ scope }: { scope: OverviewScope }) {
     [],
   );
   const metricInfo = mapMetrics.find((item) => item.id === metric)!;
-  const loading =
-    metric === "active"
-      ? activeCountries.isPending
-      : (metric === "revenue" ? revenue : sessions).isPending;
+  const loading = (metric === "revenue" ? revenue : sessions).isPending;
   const mapLabel = ranked.length
     ? tr(
         "按{0}着色的世界地图。最高：{1}",
@@ -245,32 +217,28 @@ function ActivityCard({ scope }: { scope: OverviewScope }) {
   return (
     <section
       className="card card-border overflow-hidden bg-base-100"
-      aria-labelledby="overview-active-title"
+      aria-labelledby="overview-region-title"
     >
       <div className="flex flex-wrap">
         <div className="flex min-w-0 flex-[999_1_640px] flex-col gap-4 p-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="flex flex-col gap-2">
-              <h2
-                id="overview-active-title"
-                className="flex items-center gap-2.5 text-sm font-semibold"
-              >
-                <span className="overview-live-dot" aria-hidden="true" />
-                {tr("过去 ")}
-                {ACTIVE_WINDOW_MINUTES}
-                {tr(" 分钟活跃用户")}
-              </h2>
-              <div className="flex flex-wrap items-end gap-5">
-                <span className="text-5xl leading-none font-bold tracking-tight tabular-nums">
-                  {activeTotal === null ? "—" : formatCount(activeTotal)}
-                </span>
-                <MinuteBars values={minutes} buckets={activeSeries.data?.buckets} />
+            <div className="flex flex-col gap-1">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h2 id="overview-region-title" className="text-base font-semibold">
+                  {tr("地区分布")}
+                </h2>
+                <Link
+                  to="/projects/$projectId/realtime"
+                  params={{ projectId: scope.projectId }}
+                  className="btn btn-ghost btn-xs gap-1.5 font-medium text-base-content/75 hover:text-base-content"
+                >
+                  <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
+                  <span>{tr("实时观测")}</span>
+                  <ArrowRightIcon className="size-3.5" aria-hidden="true" />
+                </Link>
               </div>
               <span className="text-xs text-base-content/70">
-                {ranked.length && metric === "active"
-                  ? tr("来自 {0} 个国家和地区 · ", ranked.length)
-                  : ""}
-                {tr("每 10 秒更新 · 柱状图为每分钟活跃用户，最右侧为进行中的当前分钟")}
+                {tr("按所选时间范围查看各国家和地区的会话、收入与购买转化。")}
               </span>
             </div>
             <ToggleGroup
@@ -279,7 +247,7 @@ function ActivityCard({ scope }: { scope: OverviewScope }) {
               value={metric}
               aria-label={tr("地图指标")}
               onValueChange={(value) => {
-                if (value) setMetric(value as MapMetric);
+                if (value) setMetric(value as Exclude<MapMetric, "active">);
               }}
             >
               {mapMetrics.map((item) => (
@@ -304,7 +272,7 @@ function ActivityCard({ scope }: { scope: OverviewScope }) {
           </div>
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs text-base-content/70">
             <span>
-              {tr("位置精确到国家和地区 · 悬停可查看详细数据 · 光圈标示活跃用户最多的 6 个地区")}
+              {tr("位置精确到国家和地区 · 悬停可查看详细数据 · 光圈标示排名前 6 的地区")}
               {metric === "conversion"
                 ? tr(" · 会话少于 {0} 的地区不着色", MIN_CONVERSION_SESSIONS)
                 : ""}
@@ -321,10 +289,7 @@ function ActivityCard({ scope }: { scope: OverviewScope }) {
               {tr("地区排行")}
             </h2>
             <span className="text-xs text-base-content/70">
-              {metricInfo.label} ·{" "}
-              {metric === "active"
-                ? tr("过去 {0} 分钟", ACTIVE_WINDOW_MINUTES)
-                : tr("所选时间范围")}
+              {metricInfo.label} · {tr("所选时间范围")}
               {tr(" · 点击可在地图上定位")}
             </span>
           </div>
@@ -419,8 +384,6 @@ function RegionCallout({ code, region }: { code: string; region?: RegionFigures 
       <strong className="block text-[13px]">{regionName(code)}</strong>
       {region ? (
         <span className="grid grid-cols-[auto_auto] gap-x-3 tabular-nums">
-          <span className="text-base-content/70">{tr("活跃用户")}</span>
-          <span className="text-right">{formatMetric("active", region.active)}</span>
           <span className="text-base-content/70">{tr("会话")}</span>
           <span className="text-right">{formatMetric("sessions", region.sessions)}</span>
           <span className="text-base-content/70">{tr("收入")}</span>
@@ -432,104 +395,6 @@ function RegionCallout({ code, region }: { code: string; region?: RegionFigures 
         <span className="text-base-content/70">{tr("当前范围没有数据")}</span>
       )}
     </>
-  );
-}
-
-function formatMinuteLabel(bucket: string | undefined, index: number, total: number) {
-  const isCurrent = index === total - 1;
-  if (bucket) {
-    const date = new Date(bucket);
-    if (!Number.isNaN(date.getTime())) {
-      const time = new Intl.DateTimeFormat(formatLocale, {
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: false,
-      }).format(date);
-      return isCurrent ? tr("{0}（进行中）", time) : time;
-    }
-  }
-  return isCurrent ? tr("当前分钟（进行中）") : tr("{0} 分钟前", total - 1 - index);
-}
-
-function MinuteBars({
-  values,
-  buckets,
-}: {
-  values: Array<number | null>;
-  buckets?: ReadonlyArray<string>;
-}) {
-  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
-  const max = Math.max(0, ...values.map((value) => value ?? 0));
-  const slotWidth = 6.2;
-  const viewWidth = ACTIVE_WINDOW_MINUTES * slotWidth;
-  const hoveredValue = hoveredIndex !== null ? (values[hoveredIndex] ?? null) : null;
-  const hoveredPercent =
-    hoveredIndex !== null ? ((hoveredIndex * slotWidth + 2) / viewWidth) * 100 : 0;
-  const tooltipAlign =
-    hoveredPercent < 20 ? "left-0" : hoveredPercent > 80 ? "right-0" : "-translate-x-1/2";
-
-  return (
-    <div className="relative inline-flex items-end" onPointerLeave={() => setHoveredIndex(null)}>
-      <svg
-        width={186}
-        height={44}
-        viewBox={`0 0 ${viewWidth} 44`}
-        role="img"
-        aria-label={tr("过去 30 分钟每分钟活跃用户柱状图")}
-        className="block overflow-visible"
-      >
-        {values.map((value, index) => {
-          const isLast = index === values.length - 1;
-          const isHovered = hoveredIndex === index;
-          const baseOpacity = isLast ? 0.4 : 0.85;
-          const fillOpacity =
-            hoveredIndex === null ? baseOpacity : isHovered ? 1 : isLast ? 0.25 : 0.38;
-          const height = value !== null && max ? Math.max(2, (value / max) * 44) : 0;
-          return (
-            <g
-              key={index}
-              data-minute-bar={index}
-              className={value !== null ? "cursor-pointer" : undefined}
-              onPointerEnter={() => setHoveredIndex(value !== null ? index : null)}
-            >
-              <rect x={index * slotWidth} y={0} width={slotWidth} height={44} fill="transparent" />
-              {height > 0 ? (
-                <rect
-                  className="overview-minute-bar"
-                  x={index * slotWidth}
-                  y={44 - height}
-                  width={4}
-                  height={height}
-                  rx={1}
-                  fill="var(--color-primary)"
-                  fillOpacity={fillOpacity}
-                />
-              ) : null}
-            </g>
-          );
-        })}
-      </svg>
-      {hoveredIndex !== null && hoveredValue !== null ? (
-        <div
-          role="tooltip"
-          data-minute-tooltip="true"
-          className={`pointer-events-none absolute bottom-full z-10 mb-1.5 flex items-center gap-1.5 rounded-box border border-base-300 bg-base-100 px-2 py-1 text-[11px] leading-tight whitespace-nowrap text-base-content shadow-md tabular-nums ${tooltipAlign}`}
-          style={
-            hoveredPercent >= 20 && hoveredPercent <= 80
-              ? { left: `${hoveredPercent}%` }
-              : undefined
-          }
-        >
-          <span className="text-base-content/70">
-            {formatMinuteLabel(buckets?.[hoveredIndex], hoveredIndex, values.length)}
-          </span>
-          <span className="font-semibold">
-            {formatCount(hoveredValue)}
-            {tr(" 人")}
-          </span>
-        </div>
-      ) : null}
-    </div>
   );
 }
 

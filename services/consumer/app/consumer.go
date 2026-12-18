@@ -14,6 +14,7 @@ import (
 	"openrum/internal/ingest"
 	"openrum/internal/metadata"
 	"openrum/internal/observability"
+	"openrum/internal/realtime"
 	consumerservice "openrum/services/consumer/internal"
 )
 
@@ -78,6 +79,7 @@ func Start(
 		ownClosers = append(ownClosers, redisClient.Close)
 	}
 	writerOptions.ConnectionStatus = ingest.NewRedisConnectionStatus(redisClient)
+	writerOptions.RealtimePublisher = realtime.NewRedisBroker(redisClient)
 
 	metadataDatabase := options.Database
 	if metadataDatabase == nil {

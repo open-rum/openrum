@@ -1223,4 +1223,5 @@ export default {
   "URL 归一化": "URL normalization",
   隐私脱敏: "Redaction",
   "添加{0}渠道": "Add {0} channel",
+  实时: "Realtime",
 };

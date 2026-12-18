@@ -70,6 +70,10 @@ const OverviewPage = lazyRouteComponent(
   () => import("@/features/overview/OverviewPage"),
   "OverviewPage",
 );
+const RealtimePage = lazyRouteComponent(
+  () => import("@/features/realtime/RealtimePage"),
+  "RealtimePage",
+);
 const AnalysisPage = lazyRouteComponent(
   () => import("@/features/analytics/AnalysisPage"),
   "AnalysisPage",
@@ -606,6 +610,12 @@ const projectOverviewRoute = createRoute({
   component: OverviewPage,
 });
 
+const projectRealtimeRoute = createRoute({
+  getParentRoute: () => protectedRoute,
+  path: "/projects/$projectId/realtime",
+  component: RealtimePage,
+});
+
 // A named dashboard. The bare overview address above keeps working and opens the one this
 // device last used, so the sidebar link and existing bookmarks never break.
 const projectDashboardRoute = createRoute({
@@ -1125,6 +1135,7 @@ const routeTree = rootRoute.addChildren([
     onboardingRoute,
     projectOnboardingRoute,
     projectOverviewRoute,
+    projectRealtimeRoute,
     projectDashboardRoute,
     issuesRoute,
     projectIssuesRoute,

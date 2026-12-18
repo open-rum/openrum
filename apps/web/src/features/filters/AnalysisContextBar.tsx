@@ -94,6 +94,10 @@ export function isAnalysisRoute(pathname: string) {
   );
 }
 
+export function isRealtimeRoute(pathname: string) {
+  return /^\/projects\/[^/]+\/realtime\/?$/.test(pathname);
+}
+
 export function useAnalysisContextState(project: Project | undefined, active: boolean) {
   const href = useSyncExternalStore(subscribeToLocation, currentURL, currentURL);
   // Only dashboards use five-minute ticks. Manual URL changes still resolve immediately.

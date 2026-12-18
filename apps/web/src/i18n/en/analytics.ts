@@ -225,4 +225,10 @@ export default {
   "；仅统计当前范围覆盖的部分自然周": " · Only the selected part of this week is included",
   "；完整观察周": " · Full week",
   "{0} 位用户{1}": "{0:user|users}{1}",
+  地区分布: "Regional distribution",
+  "按所选时间范围查看各国家和地区的会话、收入与购买转化。":
+    "Sessions, revenue, and purchase conversion by region for the selected range.",
+  "位置精确到国家和地区 · 悬停可查看详细数据 · 光圈标示排名前 6 的地区":
+    "Country-level data · Hover for details · Rings highlight the top six regions",
+  实时观测: "Realtime",
 };

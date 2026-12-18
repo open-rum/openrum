@@ -15,6 +15,7 @@ import (
 
 	"openrum/internal/event"
 	"openrum/internal/ingest"
+	"openrum/internal/realtime"
 )
 
 const insertEventsQuery = `INSERT INTO rum_events (
@@ -24,7 +25,8 @@ browser,browser_version,os,os_version,device_type,country,trace_id,span_id,error
 error_mechanism,fingerprint,fingerprint_version,handled,error_repeat_count,api_method,api_url_normalized,api_status,api_failure,duration_ms,transfer_size,
 metric_name,metric_value,metric_delta,metric_rating,custom_name,attributes,measurements,breadcrumbs,ingest_flags,log_level,log_message,log_logger,
 api_request_headers,api_response_headers,api_request_body,api_response_body,
-resource_type,resource_url,resource_host,resource_status,resource_encoded_body_size,resource_cache_hit,resource_success
+resource_type,resource_url,resource_host,resource_status,resource_encoded_body_size,resource_cache_hit,resource_success,
+city,latitude,longitude
 )`
 
 var ErrClickHouseWriterClosed = errors.New("ClickHouse writer is closed")
@@ -59,10 +61,11 @@ type ClickHouseWriterOptions struct {
 	// SideEffectQueue bounds the accepted-usage and queryable notifications that
 	// run after an insert has been acknowledged. When it is full they run
 	// synchronously instead of being dropped.
-	SideEffectQueue  int
-	Observer         ClickHouseBatchObserver
-	ConnectionStatus ingest.ConnectionStatusRecorder
-	RecordUsage      bool
+	SideEffectQueue   int
+	Observer          ClickHouseBatchObserver
+	ConnectionStatus  ingest.ConnectionStatusRecorder
+	RealtimePublisher realtime.Publisher
+	RecordUsage       bool
 }
 
 type ClickHouseBatchObserver interface {
@@ -373,6 +376,7 @@ func (writer *BufferedClickHouseWriter) applySideEffects(ctx context.Context, ef
 	started := time.Now()
 	writer.recordAcceptedUsage(ctx, effect.token, effect.events)
 	writer.markQueryable(ctx, effect.events)
+	writer.notifyRealtime(ctx, effect.events)
 	if writer.flushObserver != nil {
 		writer.flushObserver.ObserveClickHouseSideEffects(time.Since(started), synchronous)
 	}
@@ -431,6 +435,31 @@ func (writer *BufferedClickHouseWriter) markQueryable(ctx context.Context, event
 	}
 }
 
+func (writer *BufferedClickHouseWriter) notifyRealtime(ctx context.Context, events []event.CanonicalEvent) {
+	if writer.options.RealtimePublisher == nil {
+		return
+	}
+	type projectBatch struct {
+		count    int
+		hasError bool
+	}
+	batches := make(map[uuid.UUID]*projectBatch)
+	for _, current := range events {
+		entry, ok := batches[current.ProjectID]
+		if !ok {
+			entry = &projectBatch{}
+			batches[current.ProjectID] = entry
+		}
+		entry.count++
+		if current.EventType == event.EventTypeError {
+			entry.hasError = true
+		}
+	}
+	for projectID, entry := range batches {
+		_ = writer.options.RealtimePublisher.PublishBatch(ctx, projectID, entry.count, entry.hasError)
+	}
+}
+
 func (writer *BufferedClickHouseWriter) insert(ctx context.Context, events []event.CanonicalEvent) error {
 	batch, err := writer.connection.PrepareBatch(ctx, insertEventsQuery)
 	if err != nil {
@@ -454,6 +483,7 @@ func (writer *BufferedClickHouseWriter) insert(ctx context.Context, events []eve
 			current.APIRequestBody, current.APIResponseBody,
 			current.ResourceType, current.ResourceURL, current.ResourceHost, current.ResourceStatus,
 			current.ResourceEncodedBodySize, current.ResourceCacheHit, current.ResourceSuccess,
+			current.City, current.Latitude, current.Longitude,
 		); err != nil {
 			return err
 		}

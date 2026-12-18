@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import { expect, it } from "vitest";
-import { choices, exceedsReportWindow, reportOptions, sampleRequest } from "./data";
+import {
+  alignComparisonTrend,
+  choices,
+  exceedsReportWindow,
+  reportOptions,
+  sampleRequest,
+} from "./data";
 import type { Report } from "./eventReport";
 const r: Report = {
   kind: "custom",
@@ -64,4 +70,24 @@ it("rejects direct system analysis links but accepts custom events with the same
     expect(await choices("p", 0, signal, kind, kind)).toEqual([]);
     expect((await choices("p", 0, signal, "custom", kind))[0].create().kind).toBe("custom");
   }
+});
+
+it("aligns previous-period trend buckets onto the current grid for aligned and custom ranges", () => {
+  const step = 3600_000;
+  const start = Date.UTC(2026, 10, 8, 0, 0, 0);
+  const rangeMs = 24 * step;
+  const current = [0, 1, 2].map((i) => ({ time: start + i * step, values: { count: 10 + i } }));
+  const previous = [0, 1, 2].map((i) => ({
+    time: start - rangeMs + i * step,
+    values: { count: 5 + i },
+  }));
+  const aligned = alignComparisonTrend(current, previous, rangeMs, 3600);
+  expect(aligned.get(start)?.count).toBe(5);
+  expect(aligned.get(start + step)?.count).toBe(6);
+  expect(aligned.get(start + 2 * step)?.count).toBe(7);
+
+  // Non-multiple custom duration still snaps onto the nearest bucket in the current grid.
+  const customAligned = alignComparisonTrend(current, previous, rangeMs + 600_000, 3600);
+  expect(customAligned.get(start)?.count).toBe(5);
+  expect(customAligned.get(start + step)?.count).toBe(6);
 });

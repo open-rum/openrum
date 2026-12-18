@@ -28,6 +28,7 @@ import {
   AnalysisTimeFilter,
   AnalysisEnvironmentFilter,
   isAnalysisRoute,
+  isRealtimeRoute,
   useAnalysisContextState,
 } from "@/features/filters/AnalysisContextBar";
 import {
@@ -229,7 +230,10 @@ export function App() {
   useEffect(() => {
     setRuntimeDocsUrl(systemVersionQuery.data?.docsUrl);
   }, [systemVersionQuery.data?.docsUrl]);
-  const analysisContext = useAnalysisContextState(project, isAnalysisRoute(pathname));
+  const analysisContext = useAnalysisContextState(
+    project,
+    isAnalysisRoute(pathname) || isRealtimeRoute(pathname),
+  );
   const settingsActive = isSecondaryNavigationPath(pathname);
   const [previousSettingsActive, setPreviousSettingsActive] = useState(settingsActive);
   if (settingsActive !== previousSettingsActive) {
@@ -397,10 +401,10 @@ export function App() {
               aiAction={mobile ? undefined : aiAction}
               context={
                 analysisContext &&
-                isAnalysisRoute(pathname) &&
+                (isAnalysisRoute(pathname) || isRealtimeRoute(pathname)) &&
                 connectionStatusQuery.data?.sdkConnected !== false ? (
                   <>
-                    <AnalysisTimeFilter />
+                    {isAnalysisRoute(pathname) ? <AnalysisTimeFilter /> : null}
                     <AnalysisEnvironmentFilter />
                   </>
                 ) : undefined

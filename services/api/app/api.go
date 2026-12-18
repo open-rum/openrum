@@ -24,6 +24,7 @@ import (
 	"openrum/internal/migrate"
 	"openrum/internal/observability"
 	"openrum/internal/query"
+	"openrum/internal/realtime"
 	"openrum/internal/servicehealth"
 	"openrum/internal/sourcemap"
 	"openrum/internal/storagepressure"
@@ -280,6 +281,7 @@ func RegisterRoutes(
 	devDataHandler := handlers.NewDevDataHandler(configuration.AppEnv, projectRepository, configuration.IngestEnvelopeURL(), logger, projectKeyRepository)
 	overviewRepository := query.NewOverviewRepository(clickHouse)
 	overviewHandler := handlers.NewOverviewHandler(projectRepository, overviewRepository, query.NewOverviewCache(redisClient), connectionStatus, logger)
+	realtimeHandler := handlers.NewRealtimeHandler(projectRepository, query.NewRealtimeRepository(clickHouse), realtime.NewRedisBroker(redisClient), logger)
 	dashboardHandler := handlers.NewDashboardHandler(projectRepository, metadata.NewDashboardRepository(database), logger)
 	metricsHandler := handlers.NewMetricsHandler(projectRepository, query.NewMetricsRepository(clickHouse), query.NewMetricsCache(redisClient), connectionStatus, logger)
 	analyticsHandler := handlers.NewAnalyticsHandler(projectRepository, query.NewBehaviorRepository(clickHouse), logger)
@@ -520,6 +522,10 @@ func RegisterRoutes(
 		router.Handle("GET /api/v1/projects/{projectId}"+prefix+"/sessions/{sessionId}", requireSession(http.HandlerFunc(sessionHandler.Get)))
 	}
 	router.Handle("GET /api/v1/projects/{projectId}/performance", requireSession(http.HandlerFunc(performanceHandler.Get)))
+	router.Handle("GET /api/v1/projects/{projectId}/realtime/summary", requireSession(http.HandlerFunc(realtimeHandler.Summary)))
+	router.Handle("GET /api/v1/projects/{projectId}/realtime/feed", requireSession(http.HandlerFunc(realtimeHandler.Feed)))
+	router.Handle("GET /api/v1/projects/{projectId}/realtime/location", requireSession(http.HandlerFunc(realtimeHandler.Location)))
+	router.Handle("GET /api/v1/projects/{projectId}/realtime/stream", requireSession(http.HandlerFunc(realtimeHandler.Stream)))
 	router.Handle("GET /api/v1/projects/{projectId}/logs", requireSession(http.HandlerFunc(logHandler.List)))
 	router.Handle("GET /api/v1/projects/{projectId}/search/values", requireSession(http.HandlerFunc(searchValueHandler.List)))
 	router.Handle("GET /api/v1/projects/{projectId}/apis", requireSession(http.HandlerFunc(apiHandler.Get)))

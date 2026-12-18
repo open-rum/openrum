@@ -328,6 +328,14 @@ export const variables = [
     zh: "为 `true` 时，Ingest 用镜像内置的 DB-IP Lite Country 地址库，按 `INGEST_TRUSTED_PROXIES` 解析出的客户端地址查询访客国家；受信任的 `GEO_COUNTRY_HEADER` 仍然优先。运行时不联网下载。设为 `false` 后，除非受信任的请求头提供了国家，否则统一存为 `ZZ`。",
   },
   {
+    name: "GEO_IP_CITY_DATABASE_PATH",
+    group: "ingest",
+    default: "empty",
+    zhDefault: "空",
+    en: "Optional path to a MaxMind MMDB City database (such as GeoLite2-City or DB-IP City Lite) mounted into Ingest. When set, Ingest resolves visitor city, latitude, and longitude for the Realtime map. When empty, Realtime places visitors using country-level regional coordinates without downloading anything.",
+    zh: "可选的 MaxMind MMDB 城市级 IP 数据库路径（如 GeoLite2-City 或 DB-IP City Lite），挂载到 Ingest 容器后即可解析访客城市与经纬度供实时地图精准定位。留空时无需下载外部文件，实时地图会自动按国家区域坐标展示。",
+  },
+  {
     name: "INGEST_BASE_URL",
     group: "ingest",
     default: "`PUBLIC_BASE_URL` + `/ingest`",

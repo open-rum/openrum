@@ -19,6 +19,7 @@ import { alerts } from "./alerts";
 import { events, funnel, paths, retention, samples } from "./analytics";
 import { issueDimensions, issueEvent, issueEvents, logs, sessions, timeline } from "./activity";
 import { resources } from "./resources";
+import { realtimeDemo } from "./realtime";
 import { settings, saveDemoFilters, createDemoProject, listDemoProjects } from "./settings";
 import {
   organizations,
@@ -228,6 +229,8 @@ function read(path: string, q: URLSearchParams, id = project.id, orgId?: string)
     }
     case "resources":
       return resources(q, detail, id);
+    case "realtime":
+      return realtimeDemo(detail, q, id);
     case "logs":
       return logs(q);
     case "behavior":

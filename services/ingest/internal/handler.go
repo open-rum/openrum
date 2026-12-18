@@ -29,15 +29,18 @@ type EnvelopeAcceptor interface {
 }
 
 type AcceptedEnvelope struct {
-	Access        metadata.ProjectKeyAccess
-	Envelope      event.EnvelopeV1
-	Raw           []byte
-	Origin        string
-	ClientIP      string
-	ClientCountry string
-	UserAgent     string
-	ReceivedAt    time.Time
-	Rejected      []Rejection
+	Access          metadata.ProjectKeyAccess
+	Envelope        event.EnvelopeV1
+	Raw             []byte
+	Origin          string
+	ClientIP        string
+	ClientCountry   string
+	ClientCity      string
+	ClientLatitude  float32
+	ClientLongitude float32
+	UserAgent       string
+	ReceivedAt      time.Time
+	Rejected        []Rejection
 }
 
 type Acceptance struct {
@@ -198,10 +201,14 @@ func (handler *Handler) ServeHTTP(response http.ResponseWriter, request *http.Re
 	}
 	acceptStarted := time.Now()
 	receivedAt := handler.now().UTC()
+	location := handler.geo.Location(request.RemoteAddr, clientIP, request.Header)
 	result, err := handler.acceptor.Accept(request.Context(), AcceptedEnvelope{
 		Access: access, Envelope: envelope, Raw: body, Origin: origin, ClientIP: clientIP,
-		ClientCountry: handler.geo.Country(request.RemoteAddr, clientIP, request.Header),
-		UserAgent:     boundedHeader(request.UserAgent(), 512), ReceivedAt: receivedAt, Rejected: rejections,
+		ClientCountry:   location.Country,
+		ClientCity:      location.City,
+		ClientLatitude:  location.Latitude,
+		ClientLongitude: location.Longitude,
+		UserAgent:       boundedHeader(request.UserAgent(), 512), ReceivedAt: receivedAt, Rejected: rejections,
 	})
 	if err != nil {
 		handler.markRejected(request.Context(), access.Project.ID, ingest.RejectIngestUnavailable)
