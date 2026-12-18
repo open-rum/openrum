@@ -2,6 +2,7 @@ package ingestservice
 
 import (
 	"bytes"
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -50,7 +51,7 @@ func TestHandlerAllowsOriginlessRequestsForNativeAndroidProjects(t *testing.T) {
 	}`)
 
 	// 1. Originless native request succeeds without CORS headers.
-	req := httptest.NewRequest(http.MethodPost, "/ingest/v1/envelope", bytes.NewReader(body))
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/ingest/v1/envelope", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-OpenRUM-Key", "orr_pk_android")
 	res := httptest.NewRecorder()
@@ -63,7 +64,7 @@ func TestHandlerAllowsOriginlessRequestsForNativeAndroidProjects(t *testing.T) {
 	}
 
 	// 2. Browser request carrying an unauthorized Origin is still rejected.
-	reqWithOrigin := httptest.NewRequest(http.MethodPost, "/ingest/v1/envelope", bytes.NewReader(body))
+	reqWithOrigin := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/ingest/v1/envelope", bytes.NewReader(body))
 	reqWithOrigin.Header.Set("Content-Type", "application/json")
 	reqWithOrigin.Header.Set("X-OpenRUM-Key", "orr_pk_android")
 	reqWithOrigin.Header.Set("Origin", "https://evil.example.com")

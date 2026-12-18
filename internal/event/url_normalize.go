@@ -35,7 +35,7 @@ func normalizeURLWithSchemes(raw string, allowAppScheme bool) (string, string, b
 		return "", "", false
 	}
 	scheme := strings.ToLower(parsed.Scheme)
-	if scheme != "http" && scheme != "https" && !(allowAppScheme && scheme == "app") {
+	if scheme != "http" && scheme != "https" && (!allowAppScheme || scheme != "app") {
 		return "", "", false
 	}
 	parsed.Scheme = scheme
