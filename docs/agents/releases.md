@@ -32,6 +32,7 @@ OpenRUM publishes four independently versioned targets:
 | CLI       | `cli-vX.Y.Z`      | `@openrum/cli` on npm                                                     |
 
 - **Release only what changed**: decide from each target's changed paths since its last tag (`pnpm release:status`). Only align all four targets to the same version when the user explicitly requests a full/milestone release.
+- **Native Android SDK (`open-rum/openrum-android`)**: developed, versioned, and published to Maven Central (`dev.openrum:openrum-{core,android,okhttp}`) independently in `https://github.com/open-rum/openrum-android` following that repository's `AGENTS.md` and `.github/workflows/release.yml`. It is not tracked in this repository's `versions.json`.
 - **Console changes (`apps/web`) ship inside the Product image**, so delivering Console changes requires a Product (`vX.Y.Z`) release, whereas public-site changes (`apps/site`) need no tag of their own and do not deploy with a release: they reach `openrum.dev` only when someone manually runs the **Deploy public site** workflow or triggers a deploy in Netlify.
 - **Breaking changes**: bump `minor` during `0.x` (`major` after `1.0`), call out upgrade and rollback steps at the top of the GitHub Release notes, and never rely on `helm rollback` to revert schema migrations.
 
