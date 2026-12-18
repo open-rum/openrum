@@ -12,9 +12,7 @@ const moneyDecimals = new Intl.NumberFormat("en-US", {
 });
 
 function formatHeroRevenueDigits(amount: number): string {
-  return amount >= 100
-    ? moneyInteger.format(Math.round(amount))
-    : moneyDecimals.format(amount);
+  return amount >= 100 ? moneyInteger.format(Math.round(amount)) : moneyDecimals.format(amount);
 }
 
 /**
@@ -22,11 +20,7 @@ function formatHeroRevenueDigits(amount: number): string {
  * breathing status dot, optional 1m error count, and optional 30m revenue reel
  * shown only when the project has revenue events.
  */
-export function RealtimeOnlineHero({
-  summary,
-}: {
-  summary: RealtimeSummary | undefined;
-}) {
+export function RealtimeOnlineHero({ summary }: { summary: RealtimeSummary | undefined }) {
   const hasRevenue = (summary?.revenue ?? 0) > 0;
   const revPrefix = currencyPrefix(summary?.revenueCurrency);
 
@@ -86,11 +80,7 @@ export function RealtimeOnlineHero({
  * Header height is locked to 20px with stacked layers and seamless full-column
  * hit targets so hovering across bars never shifts layout or flickers.
  */
-export function RealtimeHistogramCard({
-  summary,
-}: {
-  summary: RealtimeSummary | undefined;
-}) {
+export function RealtimeHistogramCard({ summary }: { summary: RealtimeSummary | undefined }) {
   const [hoveredBucket, setHoveredBucket] = useState<RealtimeMinuteBucket | null>(null);
   const histogram = summary?.histogram ?? [];
   const maxSessions = Math.max(1, ...histogram.map((b) => b.sessions));

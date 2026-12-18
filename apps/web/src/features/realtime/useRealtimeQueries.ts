@@ -111,9 +111,7 @@ export function useRealtimeLocationDetail(
 export function useRealtimeStreamSync(projectId: string): StreamConnectionState {
   const queryClient = useQueryClient();
   const hasNewEvents = useRef(false);
-  const [status, setStatus] = useState<StreamConnectionState>(
-    isSimulatedMode ? "demo" : "polling",
-  );
+  const [status, setStatus] = useState<StreamConnectionState>(isSimulatedMode ? "demo" : "polling");
 
   useEffect(() => {
     if (!projectId || isSimulatedMode || typeof EventSource === "undefined") {

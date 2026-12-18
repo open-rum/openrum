@@ -9306,7 +9306,8 @@ tr[data-disabled] td:first-child {
 }
 @keyframes realtime-feed-flash-primary {
   0% {
-    box-shadow: 0 0 0 1px color-mix(in oklch, var(--color-success) 55%, transparent),
+    box-shadow:
+      0 0 0 1px color-mix(in oklch, var(--color-success) 55%, transparent),
       0 6px 20px -4px color-mix(in oklch, var(--color-success) 28%, transparent);
   }
   100% {
@@ -9315,7 +9316,8 @@ tr[data-disabled] td:first-child {
 }
 @keyframes realtime-feed-flash-error {
   0% {
-    box-shadow: 0 0 0 1px color-mix(in oklch, var(--color-error) 65%, transparent),
+    box-shadow:
+      0 0 0 1px color-mix(in oklch, var(--color-error) 65%, transparent),
       0 6px 22px -4px color-mix(in oklch, var(--color-error) 35%, transparent);
   }
   100% {

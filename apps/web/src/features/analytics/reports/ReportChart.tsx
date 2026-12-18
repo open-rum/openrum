@@ -306,8 +306,7 @@ function Trends({
       ? alignComparisonTrend(trend, comparison.trend, +to - +from, seconds)
       : undefined;
   const hasPrevSeries =
-    !!alignedPrev &&
-    Array.from(alignedPrev.values()).some((values) => values[metric] != null);
+    !!alignedPrev && Array.from(alignedPrev.values()).some((values) => values[metric] != null);
   const series: SeriesDefinition[] = hasPrevSeries
     ? [
         ...currentSeries,
@@ -454,66 +453,66 @@ function Ranking({
         const prev = previousByKey ? (previousByKey.get(key) ?? 0) : undefined;
         const delta = previousByKey ? periodChange(value, prev, false) : null;
         return (
-        <button
-          key={key}
-          disabled={!key}
-          aria-pressed={!!key && selected === key}
-          title={
-            key
-              ? (selected === key
-                  ? zh
-                    ? "取消筛选"
-                    : "Remove filter"
-                  : zh
-                    ? "只看 "
-                    : "Filter by ") + key
-              : display(key)
-          }
-          onClick={() => {
-            highlight?.(undefined);
-            select(key);
-          }}
-          onMouseEnter={() => highlight?.(key)}
-          onMouseLeave={() => highlight?.(undefined)}
-          onFocus={() => highlight?.(key)}
-          onBlur={() => highlight?.(undefined)}
-          className="report-rank group grid grid-cols-[1.3rem_minmax(0,1fr)_auto] gap-1 items-center my-1 w-full text-sm tabular-nums enabled:cursor-pointer"
-        >
-          <span className="text-xs text-base-content/50">{i + 1}</span>
-          <span className="report-rank-name relative isolate min-w-0 flex items-center gap-2 text-left py-2 px-2 rounded-field">
-            <span
-              className="report-bar"
-              style={{
-                left: (100 * (Math.min(0, value) - low)) / span + "%",
-                width: (100 * Math.abs(value)) / span + "%",
-                backgroundColor: categoryColor(i),
-              }}
-            />
-            {low < 0 && (
+          <button
+            key={key}
+            disabled={!key}
+            aria-pressed={!!key && selected === key}
+            title={
+              key
+                ? (selected === key
+                    ? zh
+                      ? "取消筛选"
+                      : "Remove filter"
+                    : zh
+                      ? "只看 "
+                      : "Filter by ") + key
+                : display(key)
+            }
+            onClick={() => {
+              highlight?.(undefined);
+              select(key);
+            }}
+            onMouseEnter={() => highlight?.(key)}
+            onMouseLeave={() => highlight?.(undefined)}
+            onFocus={() => highlight?.(key)}
+            onBlur={() => highlight?.(undefined)}
+            className="report-rank group grid grid-cols-[1.3rem_minmax(0,1fr)_auto] gap-1 items-center my-1 w-full text-sm tabular-nums enabled:cursor-pointer"
+          >
+            <span className="text-xs text-base-content/50">{i + 1}</span>
+            <span className="report-rank-name relative isolate min-w-0 flex items-center gap-2 text-left py-2 px-2 rounded-field">
               <span
-                className="absolute inset-y-0 w-px bg-base-content/40"
-                style={{ left: (100 * -low) / span + "%" }}
+                className="report-bar"
+                style={{
+                  left: (100 * (Math.min(0, value) - low)) / span + "%",
+                  width: (100 * Math.abs(value)) / span + "%",
+                  backgroundColor: categoryColor(i),
+                }}
               />
-            )}
-            <span
-              className="rounded-full size-2 shrink-0"
-              style={{ backgroundColor: categoryColor(i) }}
-            />
-            <span className="line-clamp-2 [overflow-wrap:anywhere]">{display(key)}</span>
-          </span>
-          <span className="text-right font-medium min-w-12">
-            {format(metric, value)}
-            {previousByKey ? (
-              <span className="inline-block w-16 font-normal text-xs text-base-content/65">
-                {delta == null ? "—" : `${delta > 0 ? "+" : ""}${delta.toFixed(1)}%`}
-              </span>
-            ) : total != null ? (
-              <span className="inline-block w-16 font-normal text-xs text-base-content/65">
-                {donutShare(value / total)}
-              </span>
-            ) : null}
-          </span>
-        </button>
+              {low < 0 && (
+                <span
+                  className="absolute inset-y-0 w-px bg-base-content/40"
+                  style={{ left: (100 * -low) / span + "%" }}
+                />
+              )}
+              <span
+                className="rounded-full size-2 shrink-0"
+                style={{ backgroundColor: categoryColor(i) }}
+              />
+              <span className="line-clamp-2 [overflow-wrap:anywhere]">{display(key)}</span>
+            </span>
+            <span className="text-right font-medium min-w-12">
+              {format(metric, value)}
+              {previousByKey ? (
+                <span className="inline-block w-16 font-normal text-xs text-base-content/65">
+                  {delta == null ? "—" : `${delta > 0 ? "+" : ""}${delta.toFixed(1)}%`}
+                </span>
+              ) : total != null ? (
+                <span className="inline-block w-16 font-normal text-xs text-base-content/65">
+                  {donutShare(value / total)}
+                </span>
+              ) : null}
+            </span>
+          </button>
         );
       })}
     </div>

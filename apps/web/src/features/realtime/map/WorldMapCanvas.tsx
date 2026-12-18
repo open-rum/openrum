@@ -95,15 +95,30 @@ function readDaisyMapTheme(container: HTMLElement): ResolvedMapTheme {
     ? resolveBg("color-mix(in oklch, var(--color-base-200) 85%, black)", "#111318")
     : resolveBg("color-mix(in oklch, var(--color-base-100) 92%, var(--color-base-200))", "#f8fafc");
   const land = isDark
-    ? resolveBg("color-mix(in oklch, var(--color-base-content) 17%, var(--color-base-100))", "#2a2f3a")
-    : resolveBg("color-mix(in oklch, var(--color-base-content) 11%, var(--color-base-100))", "#e2e6ec");
+    ? resolveBg(
+        "color-mix(in oklch, var(--color-base-content) 17%, var(--color-base-100))",
+        "#2a2f3a",
+      )
+    : resolveBg(
+        "color-mix(in oklch, var(--color-base-content) 11%, var(--color-base-100))",
+        "#e2e6ec",
+      );
   const border = isDark
-    ? resolveBg("color-mix(in oklch, var(--color-base-content) 30%, var(--color-base-100))", "#434b5c")
+    ? resolveBg(
+        "color-mix(in oklch, var(--color-base-content) 30%, var(--color-base-100))",
+        "#434b5c",
+      )
     : resolveBg("color-mix(in oklch, var(--color-base-100) 90%, transparent)", "#ffffff");
   const nightIndigo = isDark ? "rgb(4, 9, 26)" : "rgb(23, 37, 68)";
   const label = isDark
-    ? resolveBg("color-mix(in oklch, var(--color-base-content) 46%, transparent)", "rgba(226, 232, 240, 0.48)")
-    : resolveBg("color-mix(in oklch, var(--color-base-content) 38%, transparent)", "rgba(71, 85, 105, 0.45)");
+    ? resolveBg(
+        "color-mix(in oklch, var(--color-base-content) 46%, transparent)",
+        "rgba(226, 232, 240, 0.48)",
+      )
+    : resolveBg(
+        "color-mix(in oklch, var(--color-base-content) 38%, transparent)",
+        "rgba(71, 85, 105, 0.45)",
+      );
 
   probe.remove();
 
@@ -327,12 +342,8 @@ export const WorldMapCanvas = forwardRef<
     themeRef.current = resolved;
 
     if (!rasterRef.current) {
-      rasterRef.current = new WorldRaster(
-        geometry,
-        nightOverlay,
-        resolved.raster,
-        showNight,
-        () => drawBase(),
+      rasterRef.current = new WorldRaster(geometry, nightOverlay, resolved.raster, showNight, () =>
+        drawBase(),
       );
     } else {
       rasterRef.current.update(geometry, nightOverlay, resolved.raster, showNight);
@@ -347,7 +358,16 @@ export const WorldMapCanvas = forwardRef<
     }
     drawBase();
     drawMarkersFrame(performance.now());
-  }, [geometry, nightOverlay, showNight, themeRevision, size.width, size.height, drawBase, drawMarkersFrame]);
+  }, [
+    geometry,
+    nightOverlay,
+    showNight,
+    themeRevision,
+    size.width,
+    size.height,
+    drawBase,
+    drawMarkersFrame,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -436,25 +456,22 @@ export const WorldMapCanvas = forwardRef<
     [size.width, size.height],
   );
 
-  const hitTest = useCallback(
-    (clientX: number, clientY: number) => {
-      const canvas = markerCanvasRef.current;
-      const geom = geometryRef.current;
-      if (!canvas || !geom) return null;
-      const rect = canvas.getBoundingClientRect();
-      const x = clientX - rect.left;
-      const y = clientY - rect.top;
-      const transform = transformRef.current;
-      const offsets = visibleCopyOffsets(
-        geom.worldLeft,
-        geom.worldWidth,
-        transform.invertX(0),
-        transform.invertX(rect.width),
-      );
-      return findMarkerAtScreenPoint(markersRef.current, transform, offsets, x, y);
-    },
-    [],
-  );
+  const hitTest = useCallback((clientX: number, clientY: number) => {
+    const canvas = markerCanvasRef.current;
+    const geom = geometryRef.current;
+    if (!canvas || !geom) return null;
+    const rect = canvas.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+    const transform = transformRef.current;
+    const offsets = visibleCopyOffsets(
+      geom.worldLeft,
+      geom.worldWidth,
+      transform.invertX(0),
+      transform.invertX(rect.width),
+    );
+    return findMarkerAtScreenPoint(markersRef.current, transform, offsets, x, y);
+  }, []);
 
   const handlePointerMove = useCallback(
     (event: React.PointerEvent<HTMLCanvasElement>) => {
@@ -499,7 +516,10 @@ export const WorldMapCanvas = forwardRef<
   );
 
   return (
-    <div ref={containerRef} className="relative h-full w-full overflow-hidden bg-base-200 select-none">
+    <div
+      ref={containerRef}
+      className="relative h-full w-full overflow-hidden bg-base-200 select-none"
+    >
       <canvas
         ref={baseCanvasRef}
         className="pointer-events-none absolute inset-0 h-full w-full"

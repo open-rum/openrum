@@ -64,6 +64,7 @@ How Ingest decides who a caller is and where a visitor is from.
 | `GEO_COUNTRY_HEADER` | No | empty | Header that your edge proxy sets to the visitor's country, for example `CF-IPCountry`. When set and the request comes from `GEO_TRUSTED_PROXIES`, it takes precedence over the built-in IP database. When empty, the country comes from the built-in database. |
 | `GEO_TRUSTED_PROXIES` | With `GEO_COUNTRY_HEADER` | empty | Comma-separated CIDRs or addresses whose country header is trusted. Never widen this to the public internet. |
 | `GEO_IP_DATABASE_ENABLED` | No | `true` | When `true`, Ingest looks the visitor's country up in the DB-IP Lite Country database built into the image, using the client address resolved with `INGEST_TRUSTED_PROXIES`. A trusted `GEO_COUNTRY_HEADER` still wins. Nothing is downloaded at runtime. Set `false` to store `ZZ` unless a trusted header supplies a country. |
+| `GEO_IP_CITY_DATABASE_PATH` | No | empty | Optional path to a MaxMind MMDB City database (such as GeoLite2-City or DB-IP City Lite) mounted into Ingest. When set, Ingest resolves visitor city, latitude, and longitude for the Realtime map. When empty, Realtime places visitors using country-level regional coordinates without downloading anything. |
 | `INGEST_BASE_URL` | No | `PUBLIC_BASE_URL` + `/ingest` | Internal Ingest base URL used by `api` to relay synthetic Console test events (without connecting to Kafka directly) and by the development data generator. Set to the private Ingest Service URL (for example `http://ingest:8081/ingest`). |
 
 ## Consumer

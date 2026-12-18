@@ -144,7 +144,8 @@ function buildDemoFeedItems(
   const countryFilter = forcedCountry || q.get("country")?.toUpperCase() || "";
   const referrerFilter = q.get("referrer")?.trim() || "";
   const cities = DEMO_CITIES.filter(
-    (c) => (!countryFilter || c.country === countryFilter) && (!forcedCity || c.city === forcedCity),
+    (c) =>
+      (!countryFilter || c.country === countryFilter) && (!forcedCity || c.city === forcedCity),
   );
   const pool = cities.length > 0 ? cities : DEMO_CITIES;
   const validSessionIds = getValidDemoSessionIds(projectId, q, nowMs);
@@ -168,7 +169,9 @@ function buildDemoFeedItems(
     const ts = new Date(seq * 1800).toISOString();
 
     const customName =
-      typePick === "custom" ? DEMO_CUSTOM_NAMES[Math.abs(seq) % DEMO_CUSTOM_NAMES.length] : undefined;
+      typePick === "custom"
+        ? DEMO_CUSTOM_NAMES[Math.abs(seq) % DEMO_CUSTOM_NAMES.length]
+        : undefined;
     const purchaseAmount =
       customName === "purchase"
         ? DEMO_PURCHASE_AMOUNTS[Math.abs(seq) % DEMO_PURCHASE_AMOUNTS.length]
@@ -205,7 +208,11 @@ function buildDemoFeedItems(
   return items;
 }
 
-export function realtimeDemo(detail: string | undefined, q: URLSearchParams, projectId: string): unknown {
+export function realtimeDemo(
+  detail: string | undefined,
+  q: URLSearchParams,
+  projectId: string,
+): unknown {
   const nowMs = Date.now();
   const to = new Date(nowMs).toISOString();
   const from = new Date(nowMs - 30 * 60_000).toISOString();
@@ -234,7 +241,7 @@ export function realtimeDemo(detail: string | undefined, q: URLSearchParams, pro
       from,
       to,
       country: targetCountry,
-      city: approximate ? undefined : targetCity ?? matched?.city,
+      city: approximate ? undefined : (targetCity ?? matched?.city),
       approximate,
       activeSessions: active,
       onlineSessions: Math.max(1, Math.round(active * 0.42)),
@@ -276,7 +283,10 @@ export function realtimeDemo(detail: string | undefined, q: URLSearchParams, pro
     const factor = 0.65 + seededWave(idx + 11, Math.floor(minuteMs / 60_000)) * 0.7;
     const sessions = Math.max(1, Math.round((activeSessions / 14) * factor));
     const pageViews = Math.round(sessions * 2.4);
-    const errors = idx >= 26 && recentErrors > 0 && idx % 2 === 0 ? Math.max(1, Math.round(recentErrors / 2)) : 0;
+    const errors =
+      idx >= 26 && recentErrors > 0 && idx % 2 === 0
+        ? Math.max(1, Math.round(recentErrors / 2))
+        : 0;
     return {
       bucket: new Date(minuteMs).toISOString(),
       sessions,

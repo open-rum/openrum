@@ -62,18 +62,21 @@ export function MapLocationCard({
           <div className="flex items-center gap-2">
             <h2 className="truncate text-sm font-semibold text-base-content">{title}</h2>
             {point.approximate ? (
-              <span className="badge badge-outline badge-xs shrink-0">
-                {tr("按国家估算")}
-              </span>
+              <span className="badge badge-outline badge-xs shrink-0">{tr("按国家估算")}</span>
             ) : null}
           </div>
           <div className="mt-1 flex items-center gap-3 text-xs text-base-content/70 tabular-nums">
             <span>
-              {tr("在线")}: <strong className="text-base-content">{detail?.onlineSessions ?? point.sessions}</strong>
+              {tr("在线")}:{" "}
+              <strong className="text-base-content">
+                {detail?.onlineSessions ?? point.sessions}
+              </strong>
             </span>
             <span>
               {tr("30 分钟会话")}:{" "}
-              <strong className="text-base-content">{detail?.activeSessions ?? point.sessions}</strong>
+              <strong className="text-base-content">
+                {detail?.activeSessions ?? point.sessions}
+              </strong>
             </span>
             {(detail?.recentErrors ?? point.recentErrors) > 0 ? (
               <span className="badge badge-soft badge-error badge-xs">

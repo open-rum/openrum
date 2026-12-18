@@ -29,9 +29,9 @@ type QueuedEnvelope struct {
 	ClientCity      string           `json:"client_city,omitempty"`
 	ClientLatitude  float32          `json:"client_latitude,omitempty"`
 	ClientLongitude float32          `json:"client_longitude,omitempty"`
-	UserAgent     string           `json:"user_agent"`
-	Synthetic     bool             `json:"synthetic,omitempty"`
-	Envelope      event.EnvelopeV1 `json:"envelope"`
+	UserAgent       string           `json:"user_agent"`
+	Synthetic       bool             `json:"synthetic,omitempty"`
+	Envelope        event.EnvelopeV1 `json:"envelope"`
 }
 
 type MessageWriter interface {

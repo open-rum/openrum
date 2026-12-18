@@ -37,13 +37,7 @@ function createSlotElement(ch: string, order: number): Slot {
   return { el, col, timer: 0, out: false, ch };
 }
 
-export function DigitReel({
-  value,
-  className,
-}: {
-  value: number | string;
-  className?: string;
-}) {
+export function DigitReel({ value, className }: { value: number | string; className?: string }) {
   const formatted =
     typeof value === "number"
       ? integerFormatter.format(Number.isFinite(value) ? Math.round(value) : 0)

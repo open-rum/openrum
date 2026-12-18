@@ -229,7 +229,12 @@ function Analysis({
   );
   const tooLong = exceedsReportWindow(scoped);
   const result = useReport(projectId, reportEnd, scoped, !setup);
-  const comparison = useReportComparison(projectId, reportEnd, scoped, compare && !setup && !tooLong);
+  const comparison = useReportComparison(
+    projectId,
+    reportEnd,
+    scoped,
+    compare && !setup && !tooLong,
+  );
   const { total, rows, to } = (result.error || tooLong ? undefined : result.data) ?? {
     total: {} as Row,
     rows: [],

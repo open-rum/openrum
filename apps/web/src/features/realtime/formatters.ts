@@ -41,10 +41,7 @@ export function countryCodeToFlag(code: string): string {
   if (!/^[A-Z]{2}$/.test(normalized) || normalized === "ZZ") {
     return "🌐";
   }
-  return String.fromCodePoint(
-    normalized.charCodeAt(0) + 127397,
-    normalized.charCodeAt(1) + 127397,
-  );
+  return String.fromCodePoint(normalized.charCodeAt(0) + 127397, normalized.charCodeAt(1) + 127397);
 }
 
 export function formatCompactAge(iso: string, nowMs: number): string {

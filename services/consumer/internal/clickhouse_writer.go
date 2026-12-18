@@ -61,7 +61,7 @@ type ClickHouseWriterOptions struct {
 	// SideEffectQueue bounds the accepted-usage and queryable notifications that
 	// run after an insert has been acknowledged. When it is full they run
 	// synchronously instead of being dropped.
-	SideEffectQueue  int
+	SideEffectQueue   int
 	Observer          ClickHouseBatchObserver
 	ConnectionStatus  ingest.ConnectionStatusRecorder
 	RealtimePublisher realtime.Publisher

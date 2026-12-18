@@ -85,47 +85,49 @@ export function loadWorldShapes(): Promise<WorldShapes> {
     cachedShapesPromise = Promise.all([
       fetchTopology(countries110mUrl),
       fetchTopology(countries50mUrl),
-    ]).then(([coarse, fine]) => {
-      const coarseCountriesCollection = feature(
-        coarse,
-        coarse.objects.countries,
-      ) as unknown as FeatureCollection<Geometry>;
-      const inhabitedCoarse = coarseCountriesCollection.features.filter(
-        (f) => f.properties?.name !== "Antarctica",
-      );
-      const coarseLand: FeatureCollection<Geometry> = {
-        type: "FeatureCollection",
-        features: inhabitedCoarse,
-      };
-      const coarseBorders = mesh(
-        coarse,
-        coarse.objects.countries as Parameters<typeof mesh>[1],
-        (a, b) => a !== b,
-      );
-      const fineCollection = feature(
-        fine,
-        fine.objects.countries,
-      ) as unknown as FeatureCollection<Geometry>;
-      const inhabitedFine = fineCollection.features.filter(
-        (f) => f.properties?.name !== "Antarctica",
-      );
-      const fineBorders = mesh(
-        fine,
-        fine.objects.countries as Parameters<typeof mesh>[1],
-        (a, b) => a !== b,
-      );
+    ])
+      .then(([coarse, fine]) => {
+        const coarseCountriesCollection = feature(
+          coarse,
+          coarse.objects.countries,
+        ) as unknown as FeatureCollection<Geometry>;
+        const inhabitedCoarse = coarseCountriesCollection.features.filter(
+          (f) => f.properties?.name !== "Antarctica",
+        );
+        const coarseLand: FeatureCollection<Geometry> = {
+          type: "FeatureCollection",
+          features: inhabitedCoarse,
+        };
+        const coarseBorders = mesh(
+          coarse,
+          coarse.objects.countries as Parameters<typeof mesh>[1],
+          (a, b) => a !== b,
+        );
+        const fineCollection = feature(
+          fine,
+          fine.objects.countries,
+        ) as unknown as FeatureCollection<Geometry>;
+        const inhabitedFine = fineCollection.features.filter(
+          (f) => f.properties?.name !== "Antarctica",
+        );
+        const fineBorders = mesh(
+          fine,
+          fine.objects.countries as Parameters<typeof mesh>[1],
+          (a, b) => a !== b,
+        );
 
-      return {
-        coarseLand,
-        coarseCountries: inhabitedCoarse,
-        coarseBorders,
-        fineCountries: inhabitedFine,
-        fineBorders,
-      };
-    }).catch((err) => {
-      cachedShapesPromise = null;
-      throw err;
-    });
+        return {
+          coarseLand,
+          coarseCountries: inhabitedCoarse,
+          coarseBorders,
+          fineCountries: inhabitedFine,
+          fineBorders,
+        };
+      })
+      .catch((err) => {
+        cachedShapesPromise = null;
+        throw err;
+      });
   }
   return cachedShapesPromise;
 }
@@ -147,11 +149,7 @@ export function createMapProjection(width: number, height: number): GeoProjectio
     .translate([safeW / 2, safeH * 0.61]);
 }
 
-export function createMapGeometry(
-  shapes: WorldShapes,
-  width: number,
-  height: number,
-): MapGeometry {
+export function createMapGeometry(shapes: WorldShapes, width: number, height: number): MapGeometry {
   const projection = createMapProjection(width, height);
   const pathGen = geoPath(projection);
 
@@ -291,8 +289,7 @@ export function getSubsolarPoint(date: Date): [number, number] {
     0.00148 * Math.sin(3 * gamma);
   const sunLat = (declinationRad * 180) / Math.PI;
 
-  const utcHours =
-    date.getUTCHours() + date.getUTCMinutes() / 60 + date.getUTCSeconds() / 3600;
+  const utcHours = date.getUTCHours() + date.getUTCMinutes() / 60 + date.getUTCSeconds() / 3600;
   // Solar noon is at 12:00 UTC along 0° longitude; Earth rotates 15° west per hour.
   let sunLon = (12 - utcHours) * 15;
   if (sunLon > 180) sunLon -= 360;

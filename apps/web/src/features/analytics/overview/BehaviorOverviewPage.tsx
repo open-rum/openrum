@@ -184,7 +184,8 @@ function ActivityCard({ scope }: { scope: OverviewScope }) {
     () =>
       ranked.slice(0, 6).map((region, _index, list) => ({
         code: region.code,
-        weight: (metricValue(region, metric) ?? 0) / (metricValue(list[0] ?? emptyRegion, metric) || 1),
+        weight:
+          (metricValue(region, metric) ?? 0) / (metricValue(list[0] ?? emptyRegion, metric) || 1),
       })),
     [ranked, metric],
   );

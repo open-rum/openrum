@@ -12,15 +12,12 @@ describe("useLiveFeed", () => {
   });
 
   it("renders initial snapshot immediately and drips later arrivals one by one", () => {
-    const { result, rerender } = renderHook(
-      ({ items, key }) => useLiveFeed(items, key, 400),
-      {
-        initialProps: {
-          items: [{ id: "e2" }, { id: "e1" }],
-          key: "proj-1",
-        },
+    const { result, rerender } = renderHook(({ items, key }) => useLiveFeed(items, key, 400), {
+      initialProps: {
+        items: [{ id: "e2" }, { id: "e1" }],
+        key: "proj-1",
       },
-    );
+    });
 
     expect(result.current.map((i) => i.id)).toEqual(["e2", "e1"]);
 
@@ -45,15 +42,12 @@ describe("useLiveFeed", () => {
   });
 
   it("resets immediately when resetKey changes", () => {
-    const { result, rerender } = renderHook(
-      ({ items, key }) => useLiveFeed(items, key, 400),
-      {
-        initialProps: {
-          items: [{ id: "a1" }],
-          key: "env:prod",
-        },
+    const { result, rerender } = renderHook(({ items, key }) => useLiveFeed(items, key, 400), {
+      initialProps: {
+        items: [{ id: "a1" }],
+        key: "env:prod",
       },
-    );
+    });
     expect(result.current.map((i) => i.id)).toEqual(["a1"]);
 
     rerender({ items: [{ id: "b1" }], key: "env:staging" });

@@ -1,13 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useParams } from "@tanstack/react-router";
-import {
-  Crosshair,
-  GlobeHemisphereEast,
-  Minus,
-  MoonStars,
-  Plus,
-  Sun,
-} from "@phosphor-icons/react";
+import { Crosshair, GlobeHemisphereEast, Minus, MoonStars, Plus, Sun } from "@phosphor-icons/react";
 import { tr } from "@/i18n/realtime";
 import type { RealtimeGeoPoint } from "@/lib/api/realtime";
 import { AsyncError } from "@/components/ui/AsyncState";

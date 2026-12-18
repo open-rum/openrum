@@ -85,11 +85,7 @@ export class WorldRaster {
     }
   }
 
-  draw(
-    context: CanvasRenderingContext2D,
-    transform: ZoomTransform,
-    viewport: CanvasViewport,
-  ) {
+  draw(context: CanvasRenderingContext2D, transform: ZoomTransform, viewport: CanvasViewport) {
     const { pixelRatio } = viewport;
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.fillStyle = this.style.ocean;
@@ -340,10 +336,5 @@ export class WorldRaster {
 }
 
 function overlaps(a: WorldBox, b: WorldBox): boolean {
-  return (
-    a[0][0] <= b[1][0] &&
-    a[1][0] >= b[0][0] &&
-    a[0][1] <= b[1][1] &&
-    a[1][1] >= b[0][1]
-  );
+  return a[0][0] <= b[1][0] && a[1][0] >= b[0][0] && a[0][1] <= b[1][1] && a[1][1] >= b[0][1];
 }

@@ -75,7 +75,9 @@ export function RealtimeRankCard({
               setCollapsed(false);
             }}
             className={`relative z-10 px-2.5 py-1 transition-colors ${
-              tab === "sources" ? "text-base-content" : "text-base-content/60 hover:text-base-content"
+              tab === "sources"
+                ? "text-base-content"
+                : "text-base-content/60 hover:text-base-content"
             }`}
           >
             {tr("访问来源")}

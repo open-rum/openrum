@@ -252,7 +252,7 @@ func normalizeEvent(input normalizeInput) (CanonicalEvent, error) {
 		SchemaVersion: input.queued.Envelope.SchemaVersion, SampleRate: sampleRate,
 		Browser: input.userAgent.Name, BrowserVersion: input.userAgent.Version, OS: input.userAgent.OS, OSVersion: input.userAgent.OSVersion,
 		DeviceType: deviceType(input.userAgent), Country: geo.Normalize(input.queued.ClientCountry),
-		City: geo.NormalizeCity(input.queued.ClientCity),
+		City:       geo.NormalizeCity(input.queued.ClientCity),
 		Attributes: attributes, Measurements: map[string]float64{}, Breadcrumbs: []string{}, IngestFlags: []string{},
 	}
 	if geo.ValidCoordinates(input.queued.ClientLatitude, input.queued.ClientLongitude) {

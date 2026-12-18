@@ -29,18 +29,18 @@ type EnvelopeAcceptor interface {
 }
 
 type AcceptedEnvelope struct {
-	Access        metadata.ProjectKeyAccess
-	Envelope      event.EnvelopeV1
-	Raw           []byte
-	Origin        string
+	Access          metadata.ProjectKeyAccess
+	Envelope        event.EnvelopeV1
+	Raw             []byte
+	Origin          string
 	ClientIP        string
 	ClientCountry   string
 	ClientCity      string
 	ClientLatitude  float32
 	ClientLongitude float32
-	UserAgent     string
-	ReceivedAt    time.Time
-	Rejected      []Rejection
+	UserAgent       string
+	ReceivedAt      time.Time
+	Rejected        []Rejection
 }
 
 type Acceptance struct {
