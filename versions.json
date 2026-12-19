@@ -1,6 +1,6 @@
 {
-  "openrum": "0.5.0",
+  "openrum": "0.6.0",
   "browser": "0.2.3",
-  "sourcemap": "0.3.0",
-  "cli": "0.3.0"
+  "sourcemap": "0.4.0",
+  "cli": "0.4.0"
 }
