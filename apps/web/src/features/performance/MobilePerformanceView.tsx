@@ -294,7 +294,6 @@ export function MobilePerformanceView({ project }: { project: Project }) {
             className="size-5 text-base-content/80"
           />
         }
-        description={`查看 ${platformLabel} 应用启动耗时、页面呈现速度与帧率流畅度。`}
         actions={<PercentileSelect value={percentile} onChange={setPercentile} />}
       />
       <ConsolePageContent className="space-y-6">
