@@ -38,9 +38,7 @@ describe("channel kinds", () => {
 
   it("accepts only Slack incoming webhook URLs", () => {
     const hook = channelKind("slack")!.fields.find((field) => field.key === "webhookUrl")!;
-    expect(
-      hook.validate!("https://hooks.slack.com/services/T123/B456/example-token"),
-    ).toBeNull();
+    expect(hook.validate!("https://hooks.slack.com/services/T123/B456/example-token")).toBeNull();
     expect(hook.validate!("https://hooks.slack-gov.com/services/T1/B2/C3")).toBeNull();
     expect(hook.validate!("https://hooks.slack.com/services/T1/B2")).not.toBeNull();
     expect(hook.validate!("https://hooks.example.com/services/T1/B2/C3")).not.toBeNull();
