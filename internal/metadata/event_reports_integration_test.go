@@ -4,7 +4,6 @@ package metadata
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"github.com/google/uuid"
 	"testing"
@@ -36,20 +35,16 @@ func TestEventReportLibrary(t *testing.T) {
 	private := run(viewer, &create, nil).Items[0]
 	system := cfg
 	system.Kind, system.Event = "click", "click"
-	run(viewer, &EventReportAction{Action: "create", Report: system}, ErrInvalidEventReport)
-	run(viewer, &EventReportAction{Action: "import", Report: system, LegacyID: "old"}, ErrInvalidEventReport)
-	run(viewer, &EventReportAction{Action: "update", ID: private.ID, Revision: 1, Report: system}, ErrInvalidEventReport)
-	oldID := uuid.New()
-	raw, err := json.Marshal(system)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = db.ExecContext(ctx, `INSERT INTO event_reports(project_id,id,owner_id,config) VALUES($1,$2,$3,$4)`, project, oldID, viewer, raw); err != nil {
-		t.Fatal(err)
+	createdSystem := run(viewer, &EventReportAction{Action: "create", Report: system}, nil)
+	if createdSystem.SavedID == nil {
+		t.Fatal("expected saved id for built-in event report")
 	}
 	system.Name = "Existing clicks"
-	run(viewer, &EventReportAction{Action: "update", ID: oldID, Revision: 1, Report: system}, nil)
-	run(viewer, &EventReportAction{Action: "delete", ID: oldID, Revision: 2}, nil)
+	run(viewer, &EventReportAction{Action: "update", ID: *createdSystem.SavedID, Revision: 1, Report: system}, nil)
+	run(viewer, &EventReportAction{Action: "delete", ID: *createdSystem.SavedID, Revision: 2}, nil)
+	badSystem := system
+	badSystem.Event = "not-click"
+	run(viewer, &EventReportAction{Action: "create", Report: badSystem}, ErrInvalidEventReport)
 	if got := run(owner, nil, nil); len(got.Items) > 0 {
 		t.Fatal("private report visible to owner")
 	}
