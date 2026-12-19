@@ -205,14 +205,14 @@ func (repository *ProjectKeyRepository) Validate(ctx context.Context, raw string
 	err := repository.database.QueryRowContext(ctx,
 		`SELECT project_keys.id, project_keys.project_id, project_keys.key_prefix, COALESCE(project_keys.public_key, ''), project_keys.is_default, project_keys.name,
 		        project_keys.last_used_at, project_keys.revoked_at, project_keys.created_at,
-		        projects.id, projects.organization_id, projects.name, projects.slug, to_json(projects.allowed_origins),
+		        projects.id, projects.organization_id, projects.name, projects.slug, projects.sdk_platform, to_json(projects.allowed_origins),
 		        projects.environment, `+projectEnvironmentsSQL+`, projects.retention_days, projects.event_sample_rate, projects.api_sample_rate,
 		        projects.error_sample_rate, projects.status, projects.created_at, projects.updated_at
 		 FROM project_keys JOIN projects ON projects.id=project_keys.project_id
 		 WHERE project_keys.key_hash=$1 AND project_keys.revoked_at IS NULL AND projects.status='active'`, digest[:],
 	).Scan(&access.Key.ID, &access.Key.ProjectID, &access.Key.KeyPrefix, &access.Key.PublicKey, &access.Key.IsDefault, &access.Key.Name, &access.Key.LastUsedAt,
 		&access.Key.RevokedAt, &access.Key.CreatedAt, &access.Project.ID, &access.Project.OrganizationID,
-		&access.Project.Name, &access.Project.Slug, &allowedOriginsJSON, &access.Project.Environment, &environmentsJSON,
+		&access.Project.Name, &access.Project.Slug, &access.Project.SDKPlatform, &allowedOriginsJSON, &access.Project.Environment, &environmentsJSON,
 		&access.Project.RetentionDays, &access.Project.EventSampleRate, &access.Project.APISampleRate,
 		&access.Project.ErrorSampleRate, &access.Project.Status, &access.Project.CreatedAt, &access.Project.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
