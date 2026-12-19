@@ -1,6 +1,13 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ActivityIcon, XIcon } from "lucide-react";
+import {
+  ActivityIcon,
+  GlobeIcon,
+  PackageIcon,
+  RouteIcon,
+  SmartphoneIcon,
+  TagIcon,
+} from "lucide-react";
 import {
   CartesianGrid,
   Line,
@@ -11,6 +18,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { SearchQueryInput, type SearchQueryField } from "@/components/filters/SearchQueryInput";
 import {
   ConsolePage,
   ConsolePageContent,
@@ -19,7 +27,6 @@ import {
 import { AsyncError } from "@/components/ui/AsyncState";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { NativeSelect } from "@/components/ui/native-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -29,12 +36,14 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { ProjectPlatformIcon } from "@/features/projects/projectPlatforms";
 import {
   formatMobileVital,
   getMobilePerformance,
   MOBILE_VITALS,
   mobileMetricValue,
   mobileVitalRating,
+  type MobilePerformanceResponse,
   type MobileRating,
   type MobileVitalKey,
 } from "@/lib/api/mobilePerformance";
@@ -42,20 +51,126 @@ import type { PerformancePercentile } from "@/lib/api/performance";
 import type { Project } from "@/lib/api/projects";
 import { timeAxis, VALUE_AXIS_MARGIN_TOP, valueAxis } from "@/lib/charts/axes";
 import { continuousRows, intervalLabel } from "@/lib/charts/timeSeries";
+import { resolveSearchRange } from "@/lib/filters/timeRange";
 import { useMinuteClock } from "@/lib/filters/useMinuteClock";
 import { cn } from "@/lib/utils";
-import { ProjectPlatformIcon } from "@/features/projects/projectPlatforms";
 import { PercentileSelect } from "./PerformanceControls";
 
-const TIME_PRESETS = [
-  { key: "1h", label: "最近 1 小时", ms: 60 * 60 * 1000 },
-  { key: "6h", label: "最近 6 小时", ms: 6 * 60 * 60 * 1000 },
-  { key: "24h", label: "最近 24 小时", ms: 24 * 60 * 60 * 1000 },
-  { key: "7d", label: "最近 7 天", ms: 7 * 24 * 60 * 60 * 1000 },
-  { key: "30d", label: "最近 30 天", ms: 30 * 24 * 60 * 60 * 1000 },
-] as const;
+function subscribeLocation(notify: () => void) {
+  window.addEventListener("popstate", notify);
+  window.addEventListener("openrum:locationchange", notify);
+  return () => {
+    window.removeEventListener("popstate", notify);
+    window.removeEventListener("openrum:locationchange", notify);
+  };
+}
 
-type TimePresetKey = (typeof TIME_PRESETS)[number]["key"];
+type ParsedMobileQuery = {
+  release?: string;
+  osVersion?: string;
+  deviceType?: string;
+  country?: string;
+  route?: string;
+};
+
+function parseMobileSearchQuery(raw: string): ParsedMobileQuery {
+  const result: ParsedMobileQuery = {};
+  const tokens = raw.match(/(?:[^\s"]+|"[^"]*")+/g) ?? [];
+  for (const token of tokens) {
+    const colon = token.indexOf(":");
+    if (colon > 0) {
+      const key = token.slice(0, colon).toLowerCase();
+      const value = token
+        .slice(colon + 1)
+        .replace(/^"(.*)"$/, "$1")
+        .trim();
+      if (!value) continue;
+      if (key === "release" || key === "version") result.release = value;
+      else if (key === "os_version" || key === "os" || key === "osversion")
+        result.osVersion = value;
+      else if (key === "device" || key === "devicetype" || key === "device_type")
+        result.deviceType = value.toLowerCase();
+      else if (key === "country") result.country = value.toUpperCase();
+      else if (key === "route" || key === "screen") result.route = value;
+    } else {
+      const clean = token.replace(/^"(.*)"$/, "$1").trim();
+      if (clean && !result.route) result.route = clean;
+    }
+  }
+  return result;
+}
+
+function toggleRouteTerm(current: string, targetRoute: string): string {
+  const tokens = (current.match(/(?:[^\s"]+|"[^"]*")+/g) ?? []).filter(
+    (token) => !/^route:/i.test(token) && !/^screen:/i.test(token),
+  );
+  const parsed = parseMobileSearchQuery(current);
+  if (parsed.route === targetRoute) {
+    return tokens.join(" ");
+  }
+  const formatted = /\s/.test(targetRoute) ? `route:"${targetRoute}"` : `route:${targetRoute}`;
+  return [...tokens, formatted].join(" ");
+}
+
+function mobileSearchFields(
+  platformLabel: string,
+  facets?: MobilePerformanceResponse["facets"],
+): SearchQueryField[] {
+  const facetOptions = (source?: { value: string; samples: number }[]) =>
+    (source ?? [])
+      .filter((item) => item.value)
+      .map((item) => ({
+        value: item.value,
+        label: item.value,
+        count: item.samples,
+        countLabel: "样本",
+      }));
+  return [
+    {
+      key: "route",
+      type: "text",
+      label: "页面路由",
+      hint: "按 Screen 路由筛选",
+      aliases: ["screen"],
+      icon: RouteIcon,
+      options: facetOptions(facets?.routes),
+    },
+    {
+      key: "release",
+      type: "text",
+      label: "版本",
+      hint: "按 App Release 筛选",
+      aliases: ["version"],
+      icon: PackageIcon,
+      options: facetOptions(facets?.releases),
+    },
+    {
+      key: "os_version",
+      type: "text",
+      label: `${platformLabel} 版本`,
+      hint: `按 ${platformLabel} 系统版本筛选`,
+      aliases: ["os"],
+      icon: TagIcon,
+      options: facetOptions(facets?.osVersions),
+    },
+    {
+      key: "device",
+      type: "enum",
+      label: "设备类型",
+      hint: "mobile 或 tablet",
+      icon: SmartphoneIcon,
+      options: facetOptions(facets?.deviceTypes),
+    },
+    {
+      key: "country",
+      type: "text",
+      label: "国家或地区",
+      hint: "两位国家码，例如 CN、US",
+      icon: GlobeIcon,
+      options: facetOptions(facets?.countries),
+    },
+  ];
+}
 
 function ratingBadgeVariant(
   rating: MobileRating,
@@ -93,43 +208,53 @@ function formatBucketLabel(raw: unknown): string {
 }
 
 export function MobilePerformanceView({ project }: { project: Project }) {
-  const [preset, setPreset] = useState<TimePresetKey>("24h");
-  const [environment, setEnvironment] = useState("");
-  const [release, setRelease] = useState("");
-  const [osVersion, setOsVersion] = useState("");
-  const [route, setRoute] = useState("");
+  const search = useSyncExternalStore(
+    subscribeLocation,
+    () => window.location.search,
+    () => "",
+  );
+  const minute = useMinuteClock(5);
+  // Keep a rolling window aligned with the global status bar.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- refresh on five-minute tick
+  const now = useMemo(() => new Date(), [minute]);
+
+  const { from, to, environment } = useMemo(() => {
+    const params = new URLSearchParams(search);
+    const resolved = resolveSearchRange(params, now, { requireOffset: true });
+    return {
+      from: resolved.from,
+      to: resolved.to,
+      environment: params.get("environment")?.trim() || undefined,
+    };
+  }, [search, now]);
+
+  const [queryText, setQueryText] = useState("");
   const [percentile, setPercentile] = useState<PerformancePercentile>("p75");
   const [selectedMetric, setSelectedMetric] = useState<MobileVitalKey>("appStartCold");
 
-  const minute = useMinuteClock(5);
-  const range = useMemo(() => {
-    const presetEntry = TIME_PRESETS.find((item) => item.key === preset) ?? TIME_PRESETS[2];
-    const to = new Date(minute * 60_000 + 60_000);
-    const from = new Date(to.getTime() - presetEntry.ms);
-    return { from, to };
-  }, [minute, preset]);
+  const parsedQuery = useMemo(() => parseMobileSearchQuery(queryText), [queryText]);
 
   const query = useQuery({
     queryKey: [
       "mobile-performance",
       project.id,
-      preset,
-      environment,
-      release,
-      osVersion,
-      route,
-      minute,
+      from.toISOString(),
+      to.toISOString(),
+      environment ?? "",
+      queryText,
     ],
     queryFn: ({ signal }) =>
       getMobilePerformance(
         {
           projectId: project.id,
-          from: range.from,
-          to: range.to,
-          environment: environment || undefined,
-          release: release || undefined,
-          osVersion: osVersion || undefined,
-          route: route || undefined,
+          from,
+          to,
+          environment,
+          release: parsedQuery.release,
+          osVersion: parsedQuery.osVersion,
+          deviceType: parsedQuery.deviceType,
+          country: parsedQuery.country,
+          route: parsedQuery.route,
         },
         signal,
       ),
@@ -154,7 +279,10 @@ export function MobilePerformanceView({ project }: { project: Project }) {
   }, [query.data]);
 
   const platformLabel = project.sdkPlatform === "ios" ? "iOS" : "Android";
-  const environments = project.environments?.length ? project.environments : [project.environment];
+  const fields = useMemo(
+    () => mobileSearchFields(platformLabel, query.data?.facets),
+    [platformLabel, query.data?.facets],
+  );
 
   return (
     <ConsolePage width="fluid">
@@ -167,77 +295,18 @@ export function MobilePerformanceView({ project }: { project: Project }) {
           />
         }
         description={`查看 ${platformLabel} 应用启动耗时、页面呈现速度与帧率流畅度。`}
+        actions={<PercentileSelect value={percentile} onChange={setPercentile} />}
       />
       <ConsolePageContent className="space-y-6">
-        <div className="flex flex-wrap items-center gap-2">
-          <NativeSelect
-            aria-label="时间范围"
-            className="w-auto"
-            value={preset}
-            onChange={(event) => setPreset(event.target.value as TimePresetKey)}
-          >
-            {TIME_PRESETS.map((item) => (
-              <option key={item.key} value={item.key}>
-                {item.label}
-              </option>
-            ))}
-          </NativeSelect>
-
-          <NativeSelect
-            aria-label="环境"
-            className="w-auto"
-            value={environment}
-            onChange={(event) => setEnvironment(event.target.value)}
-          >
-            <option value="">全部环境</option>
-            {environments.map((env) => (
-              <option key={env} value={env}>
-                {env}
-              </option>
-            ))}
-          </NativeSelect>
-
-          <NativeSelect
-            aria-label="版本"
-            className="w-auto"
-            value={release}
-            onChange={(event) => setRelease(event.target.value)}
-          >
-            <option value="">全部版本</option>
-            {(query.data?.facets?.releases ?? []).map((item) => (
-              <option key={item.value} value={item.value}>
-                {item.value}
-              </option>
-            ))}
-          </NativeSelect>
-
-          <NativeSelect
-            aria-label="系统版本"
-            className="w-auto"
-            value={osVersion}
-            onChange={(event) => setOsVersion(event.target.value)}
-          >
-            <option value="">全部 {platformLabel} 版本</option>
-            {(query.data?.facets?.osVersions ?? []).map((item) => (
-              <option key={item.value} value={item.value}>
-                {platformLabel} {item.value}
-              </option>
-            ))}
-          </NativeSelect>
-
-          <PercentileSelect value={percentile} onChange={setPercentile} />
-
-          {route ? (
-            <button
-              type="button"
-              className="badge badge-outline gap-1 px-2.5 py-3 text-xs cursor-pointer"
-              onClick={() => setRoute("")}
-            >
-              <span>页面：{route}</span>
-              <XIcon className="size-3" />
-            </button>
-          ) : null}
-        </div>
+        <SearchQueryInput
+          ariaLabel="筛选移动端性能"
+          placeholder={`筛选页面路由、版本、${platformLabel} 版本、设备类型或国家`}
+          value={queryText}
+          onSubmit={(q) => setQueryText(q ?? "")}
+          fields={fields}
+          recentKey={`mobile-performance:${project.sdkPlatform}`}
+          freeTextLabel="页面路由"
+        />
 
         {query.isLoading ? (
           <div className="space-y-4">
@@ -395,9 +464,12 @@ export function MobilePerformanceView({ project }: { project: Project }) {
                       {query.data!.routes.map((row) => (
                         <TableRow
                           key={row.route}
-                          className={cn("cursor-pointer", route === row.route && "bg-base-200/60")}
+                          className={cn(
+                            "cursor-pointer",
+                            parsedQuery.route === row.route && "bg-base-200/60",
+                          )}
                           onClick={() =>
-                            setRoute((current) => (current === row.route ? "" : row.route))
+                            setQueryText((current) => toggleRouteTerm(current, row.route))
                           }
                         >
                           <TableCell className="font-mono text-xs">{row.route}</TableCell>
