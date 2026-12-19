@@ -222,12 +222,10 @@ function EventDetail({
           <EventCopyButton value={rawName} label={tr("复制事件名称")} />
         </div>
         <div className="event-detail-actions">
-          {kind === "custom" && (
-            <a className="btn btn-primary btn-sm mr-1" href={analysis.href}>
-              <ChartColumn size={15} className="max-sm:hidden" />
-              {locale === "zh" ? "分析" : "Analyze"}
-            </a>
-          )}
+          <a className="btn btn-primary btn-sm mr-1" href={analysis.href}>
+            <ChartColumn size={15} className="max-sm:hidden" />
+            {locale === "zh" ? "分析" : "Analyze"}
+          </a>
           <Button
             variant="ghost"
             size="icon-sm"

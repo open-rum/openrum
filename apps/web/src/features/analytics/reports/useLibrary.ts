@@ -161,8 +161,7 @@ export function useLibrary(project: string, user?: string) {
         },
   );
   const [importing, setImporting] = useState(false);
-  const legacy =
-    !demo && key && query.data ? load(key).filter((s) => s.report.kind === "custom") : [];
+  const legacy = !demo && key && query.data ? load(key) : [];
   async function importLegacy() {
     if (importing || busy) return;
     setImporting(true);

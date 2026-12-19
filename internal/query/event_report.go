@@ -14,11 +14,12 @@ import (
 // measurement namespaces distinct even if an SDK reports a property named "count".
 type EventReportOptions struct {
 	// TrendValues requests only the time buckets of up to five ranked values.
-	TrendValues []string          `json:"trendValues,omitempty"`
-	Groups      []string          `json:"groups,omitempty"`
-	Rank        string            `json:"rank,omitempty"`
-	Filters     map[string]string `json:"filters,omitempty"`
-	Measures    []string          `json:"measures,omitempty"`
+	TrendValues []string            `json:"trendValues,omitempty"`
+	Groups      []string            `json:"groups,omitempty"`
+	Rank        string              `json:"rank,omitempty"`
+	Filters     map[string]string   `json:"filters,omitempty"`
+	Excludes    map[string][]string `json:"excludes,omitempty"`
+	Measures    []string            `json:"measures,omitempty"`
 }
 type ReportPoint struct {
 	Key    []string           `json:"key"`
@@ -34,7 +35,7 @@ type EventReport struct {
 }
 
 func (o EventReportOptions) valid() bool {
-	if !validBehaviorDimension(o.Rank) || len(o.Groups) > 10 || len(o.Filters) > 12 || len(o.Measures) > 8 {
+	if !validBehaviorDimension(o.Rank) || len(o.Groups) > 10 || len(o.Filters) > 12 || len(o.Excludes) > 12 || len(o.Measures) > 8 {
 		return false
 	}
 	if len(o.TrendValues) > 5 || (len(o.TrendValues) > 0 && len(o.Measures) > 1) {
@@ -53,6 +54,16 @@ func (o EventReportOptions) valid() bool {
 	for k, v := range o.Filters {
 		if !validBehaviorDimension(k) || !boundedQueryDimension(v, 512) {
 			return false
+		}
+	}
+	for k, vs := range o.Excludes {
+		if !validBehaviorDimension(k) || len(vs) > 20 {
+			return false
+		}
+		for _, v := range vs {
+			if !boundedQueryDimension(v, 512) {
+				return false
+			}
 		}
 	}
 	for _, k := range o.Measures {
@@ -107,7 +118,7 @@ func (r *BehaviorRepository) ReportCatalog(ctx context.Context, f BehaviorFilter
 // UsesRawEvents is shared with report admission control. Ranked trends only
 // need one dimension, except when a missing property value must be counted.
 func (o EventReportOptions) UsesRawEvents() bool {
-	if len(o.Filters) != 0 {
+	if len(o.Filters) != 0 || len(o.Excludes) != 0 {
 		return true
 	}
 	if len(o.TrendValues) == 0 {
@@ -185,6 +196,15 @@ func (r *BehaviorRepository) EventReport(ctx context.Context, f BehaviorFilters,
 			where += " AND " + expr + "=?"
 			args = append(args, a...)
 			args = append(args, v)
+		}
+		for k, vs := range o.Excludes {
+			if len(vs) == 0 {
+				continue
+			}
+			expr, a := behaviorRawDimension(k)
+			where += " AND " + expr + " NOT IN (?)"
+			args = append(args, a...)
+			args = append(args, vs)
 		}
 		metrics = behaviorRawMetrics + ",max(toUnixTimestamp(toStartOfMinute(timestamp)))"
 		for _, key := range o.Measures {

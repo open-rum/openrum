@@ -34,12 +34,11 @@ export function EventPicker({
   const selected = identity(current.kind, current.name);
   const items = new Map<string, { kind: string; name: string }>();
   for (const { report } of library.items) {
-    if (report.kind !== "custom") continue;
     items.set(identity(report.kind, report.event), { kind: report.kind, name: report.event });
   }
   const configured = new Set(items.keys());
   for (const item of data ?? []) items.set(identity(item.kind, item.name), item);
-  if (current.kind === "custom") items.set(selected, current);
+  items.set(selected, current);
   const matches = Array.from(items.entries()).filter(([, item]) =>
     library.metadata.get(item.kind, item.name).search.includes(q.toLowerCase().trim()),
   );
@@ -69,7 +68,7 @@ export function EventPicker({
       >
         <Input
           type="search"
-          placeholder={zh ? "搜索自定义事件或显示名称" : "Search custom events or display names"}
+          placeholder={zh ? "搜索事件或显示名称" : "Search events or display names"}
           value={q}
           onChange={(e) => setQ(e.target.value)}
           className="input-sm w-full"
@@ -105,7 +104,14 @@ export function EventPicker({
                       }}
                     >
                       <span className="flex-1 truncate">
-                        {display}
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="truncate">{display}</span>
+                          {item.kind !== "custom" && (
+                            <span className="badge badge-xs badge-soft badge-info shrink-0">
+                              {zh ? "内置" : "Built-in"}
+                            </span>
+                          )}
+                        </span>
                         {display !== item.name && (
                           <small className="block truncate text-base-content/60">{item.name}</small>
                         )}

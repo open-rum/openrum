@@ -22,17 +22,18 @@ type ReportField struct {
 	Alias string `json:"alias,omitempty"`
 }
 type EventReportConfig struct {
-	Name    string            `json:"name"`
-	Event   string            `json:"event"`
-	Kind    string            `json:"kind"`
-	Days    float64           `json:"days"`
-	Fields  []ReportField     `json:"fields"`
-	Filters map[string]string `json:"filters"`
-	Chart   string            `json:"chart"`
-	Metric  string            `json:"metric"`
-	Rank    string            `json:"rank"`
-	Sort    string            `json:"sort"`
-	Asc     bool              `json:"asc"`
+	Name     string              `json:"name"`
+	Event    string              `json:"event"`
+	Kind     string              `json:"kind"`
+	Days     float64             `json:"days"`
+	Fields   []ReportField       `json:"fields"`
+	Filters  map[string]string   `json:"filters"`
+	Excludes map[string][]string `json:"excludes,omitempty"`
+	Chart    string              `json:"chart"`
+	Metric   string              `json:"metric"`
+	Rank     string              `json:"rank"`
+	Sort     string              `json:"sort"`
+	Asc      bool                `json:"asc"`
 }
 type EventReportItem struct {
 	ID       uuid.UUID         `json:"id"`
@@ -82,7 +83,7 @@ func validEventIdentity(kind, name string) bool {
 	return false
 }
 func (c EventReportConfig) valid() bool {
-	if !validEventIdentity(c.Kind, c.Event) || strings.TrimSpace(c.Name) == "" || !validEventText(c.Name, 48) || c.Days <= 0 || c.Days > 30 || len(c.Fields) > 55 || c.Filters == nil || len(c.Filters) > 12 {
+	if !validEventIdentity(c.Kind, c.Event) || strings.TrimSpace(c.Name) == "" || !validEventText(c.Name, 48) || c.Days <= 0 || c.Days > 30 || len(c.Fields) > 55 || c.Filters == nil || len(c.Filters) > 12 || len(c.Excludes) > 12 {
 		return false
 	}
 	switch c.Chart {
@@ -99,6 +100,16 @@ func (c EventReportConfig) valid() bool {
 	for k, v := range c.Filters {
 		if !dimension(k) || !validEventText(v, 512) {
 			return false
+		}
+	}
+	for k, vs := range c.Excludes {
+		if !dimension(k) || len(vs) > 20 {
+			return false
+		}
+		for _, v := range vs {
+			if !validEventText(v, 512) {
+				return false
+			}
 		}
 	}
 	fields := map[string]bool{}
@@ -225,7 +236,7 @@ func (out *EventLibrary) apply(ctx context.Context, tx *sql.Tx, user, project uu
 		return changedEventReport(res, err)
 	}
 	if a.Action == "create" || a.Action == "import" {
-		if a.Report.Kind != "custom" || !a.Report.valid() {
+		if !a.Report.valid() {
 			return ErrInvalidEventReport
 		}
 		if a.Shared && (!out.CanShare || a.Action == "import") {
@@ -290,8 +301,7 @@ func (out *EventLibrary) apply(ctx context.Context, tx *sql.Tx, user, project uu
 	case "delete":
 		_, err = tx.ExecContext(ctx, `DELETE FROM event_reports WHERE project_id=$1 AND id=$2`, project, a.ID)
 	case "update":
-		// Allow existing system reports to be edited without retargeting another report to a system event.
-		if !a.Report.valid() || (a.Report.Kind != "custom" && (kind != a.Report.Kind || event != a.Report.Event)) {
+		if !a.Report.valid() {
 			return ErrInvalidEventReport
 		}
 		config, marshalErr := json.Marshal(a.Report)
