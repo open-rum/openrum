@@ -93,16 +93,10 @@ const response = z.object({
 });
 export function reportOptions(r: Report) {
   const ids = r.fields.map((f) => f.id);
-  const excludes = Object.fromEntries(
-    Object.entries(r.excludes ?? {})
-      .map(([k, vs]) => [k, vs.filter((v) => v !== "")])
-      .filter(([, vs]) => vs.length > 0),
-  );
   return {
     groups: ids.filter((k) => !isMetric(k)),
     rank: r.rank,
     filters: Object.fromEntries(Object.entries(r.filters).filter(([, v]) => v !== "")),
-    ...(Object.keys(excludes).length ? { excludes } : {}),
     measures: [
       ...new Set(
         ids.filter((k) => isMetric(k) && k.includes(".")).map((k) => k.slice(k.indexOf(".") + 1)),
@@ -113,10 +107,8 @@ export function reportOptions(r: Report) {
 // Matches the raw-event window enforced by BehaviorRepository.Report.
 export function exceedsReportWindow(r: Report, days = r.days) {
   if (days <= 7) return false;
-  const { groups, filters, excludes } = reportOptions(r);
-  return (
-    groups.length > 1 || Object.keys(filters).length > 0 || Object.keys(excludes ?? {}).length > 0
-  );
+  const { groups, filters } = reportOptions(r);
+  return groups.length > 1 || Object.keys(filters).length > 0;
 }
 export function useReport(project: string, end: number, r: Report, enabled = true) {
   const url = base(project) + "report?" + params(end, r.days, r);
@@ -246,11 +238,9 @@ export function useGroupedTrend(
   enabled: boolean,
 ) {
   const url = base(project) + "report?" + params(end, r.days, r);
-  const options = reportOptions(r);
   const body = {
     rank: r.rank,
-    filters: options.filters,
-    ...(options.excludes ? { excludes: options.excludes } : {}),
+    filters: reportOptions(r).filters,
     trendValues: groups.slice(0, 5),
     measures: r.metric.includes(".") ? [r.metric.slice(r.metric.indexOf(".") + 1)] : [],
   };

@@ -11,7 +11,6 @@ export type Report = {
   days: number;
   fields: Column[];
   filters: Record<string, string>;
-  excludes?: Record<string, string[]>;
   chart: "area" | "line" | "stacked-bar" | "donut" | "ranking" | "bar" | "table";
   metric: string;
   rank: string;

@@ -16,12 +16,10 @@ import { useParams } from "@tanstack/react-router";
 import {
   ArrowDown,
   ArrowUp,
-  Ban,
   Columns3,
   Copy,
   Download,
   Ellipsis,
-  Filter,
   GitCompareArrows,
   Minus,
   Plus,
@@ -236,31 +234,9 @@ function Analysis({
   );
   const metrics = fields.filter((f) => isMetric(f.id) && f.id !== "share");
   const chartMetrics = metrics.length ? metrics : [{ id: "count" }];
-  const excludes = report.excludes ?? {};
-  const metricMax = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const { id } of fields) {
-      if (!isMetric(id)) continue;
-      if (id === "share") {
-        map.set(id, 100);
-        continue;
-      }
-      let peak = 0;
-      for (const row of rows) {
-        const val = typeof row[id] === "number" ? Number(row[id]) : 0;
-        if (val > peak) peak = val;
-      }
-      map.set(id, peak);
-    }
-    return map;
-  }, [fields, rows]);
-  const firstDimensionId = fields.find((f) => !isMetric(f.id))?.id;
   const change = (patch: Partial<Report>) => {
     const next = { ...report, ...patch };
-    if (
-      Object.values(next.filters).filter(Boolean).length > 12 ||
-      Object.keys(next.excludes ?? {}).length > 12
-    ) {
+    if (Object.values(next.filters).filter(Boolean).length > 12) {
       toast.error(zh ? "最多 12 个筛选条件" : "Up to 12 filters");
       return;
     }
@@ -288,32 +264,6 @@ function Analysis({
   const shorten = (timePreset: "24h" | "1h") =>
     context ? context.update({ timePreset }) : change({ days: timePreset === "24h" ? 1 : 1 / 24 });
   const filter = (key: string, value: string) => change({ filters: { ...filters, [key]: value } });
-  const includeOnly = (key: string, value: string) => {
-    const nextFilters = { ...filters };
-    if (nextFilters[key] === value) delete nextFilters[key];
-    else nextFilters[key] = value;
-    const nextExcludes = { ...excludes };
-    if (nextExcludes[key]?.includes(value)) {
-      const remaining = nextExcludes[key].filter((item) => item !== value);
-      if (remaining.length) nextExcludes[key] = remaining;
-      else delete nextExcludes[key];
-    }
-    change({ filters: nextFilters, excludes: nextExcludes });
-  };
-  const toggleExclude = (key: string, value: string) => {
-    const nextExcludes = { ...excludes };
-    const existing = nextExcludes[key] ?? [];
-    if (existing.includes(value)) {
-      const remaining = existing.filter((item) => item !== value);
-      if (remaining.length) nextExcludes[key] = remaining;
-      else delete nextExcludes[key];
-    } else {
-      nextExcludes[key] = [...existing, value];
-    }
-    const nextFilters = { ...filters };
-    if (nextFilters[key] === value) delete nextFilters[key];
-    change({ filters: nextFilters, excludes: nextExcludes });
-  };
   function activate(id: string) {
     setCurrent(id);
     const url = new URL(window.location.href);
@@ -700,22 +650,6 @@ function Analysis({
                   </button>
                 </div>
               ))}
-              {Object.entries(excludes).flatMap(([key, list]) =>
-                list.map((value) => (
-                  <button
-                    key={`exclude:${key}:${value}`}
-                    type="button"
-                    className="btn btn-xs btn-soft btn-warning gap-1"
-                    title={(zh ? "取消排除 " : "Remove exclusion ") + title(key)}
-                    onClick={() => toggleExclude(key, value)}
-                  >
-                    <span>
-                      {title(key)} ≠ {display(value)}
-                    </span>
-                    <X size={12} />
-                  </button>
-                )),
-              )}
               <NativeSelect
                 aria-label={zh ? "添加筛选" : "Add filter"}
                 value=""
@@ -731,11 +665,8 @@ function Analysis({
                   </option>
                 ))}
               </NativeSelect>
-              {(Object.keys(filters).length > 0 || Object.keys(excludes).length > 0) && (
-                <button
-                  className="btn btn-xs btn-ghost"
-                  onClick={() => change({ filters: {}, excludes: {} })}
-                >
+              {Object.keys(filters).length > 0 && (
+                <button className="btn btn-xs btn-ghost" onClick={() => change({ filters: {} })}>
                   {zh ? "清空筛选" : "Clear"}
                 </button>
               )}
@@ -908,74 +839,24 @@ function Analysis({
                         const request = sampleRequest(projectId, reportEnd, scoped, r);
                         return (
                           <tr key={i} className="hover:bg-base-200/50">
-                            {fields.map(({ id }) => {
-                              if (isMetric(id)) {
-                                const rawVal = typeof r[id] === "number" ? Number(r[id]) : 0;
-                                const peak = metricMax.get(id) ?? 0;
-                                const pct =
-                                  peak > 0 && rawVal > 0
-                                    ? Math.min(100, Math.max(2, (rawVal / peak) * 100))
-                                    : 0;
-                                return (
-                                  <td key={id} className="relative text-right overflow-hidden">
-                                    {pct > 0 && (
-                                      <span
-                                        aria-hidden="true"
-                                        className="pointer-events-none absolute inset-y-1 right-1 rounded-selector bg-primary/10 transition-[width] duration-200"
-                                        style={{ width: `calc(${pct.toFixed(1)}% - 0.5rem)` }}
-                                      />
-                                    )}
-                                    <span
-                                      className={`relative z-10 ${sort === id ? "font-semibold" : ""}`}
-                                    >
-                                      {format(id, r[id])}
-                                    </span>
-                                  </td>
-                                );
-                              }
-                              const cellVal = String(r[id] ?? "");
-                              const isIncluded = filters[id] === cellVal;
-                              const isExcluded = Boolean(excludes[id]?.includes(cellVal));
-                              return (
-                                <td key={id}>
-                                  <DropdownMenu>
-                                    <DropdownMenuTrigger asChild>
-                                      <button
-                                        type="button"
-                                        className="cursor-pointer hover:underline underline-offset-4 text-left"
-                                      >
-                                        {format(id, r[id])}
-                                      </button>
-                                    </DropdownMenuTrigger>
-                                    <DropdownMenuContent
-                                      align="start"
-                                      className="w-max min-w-36 whitespace-nowrap"
-                                    >
-                                      <DropdownMenuItem onSelect={() => includeOnly(id, cellVal)}>
-                                        <Filter size={14} />
-                                        {isIncluded
-                                          ? zh
-                                            ? "取消仅看此项"
-                                            : "Remove filter"
-                                          : zh
-                                            ? "仅看此项"
-                                            : "Include only"}
-                                      </DropdownMenuItem>
-                                      <DropdownMenuItem onSelect={() => toggleExclude(id, cellVal)}>
-                                        <Ban size={14} />
-                                        {isExcluded
-                                          ? zh
-                                            ? "取消排除此项"
-                                            : "Remove exclusion"
-                                          : zh
-                                            ? "排除此项"
-                                            : "Exclude"}
-                                      </DropdownMenuItem>
-                                    </DropdownMenuContent>
-                                  </DropdownMenu>
-                                </td>
-                              );
-                            })}
+                            {fields.map(({ id }) => (
+                              <td key={id} className={isMetric(id) ? "text-right" : ""}>
+                                {isMetric(id) ? (
+                                  <span className={sort === id ? "font-semibold" : ""}>
+                                    {format(id, r[id])}
+                                  </span>
+                                ) : (
+                                  <button
+                                    className="cursor-pointer hover:underline underline-offset-4"
+                                    onClick={() =>
+                                      filter(id, filters[id] === r[id] ? "" : String(r[id]))
+                                    }
+                                  >
+                                    {format(id, r[id])}
+                                  </button>
+                                )}
+                              </td>
+                            ))}
                             <td>
                               <button
                                 className="link link-hover text-primary disabled:text-base-content/40 disabled:cursor-not-allowed"
@@ -989,35 +870,12 @@ function Analysis({
                         );
                       })}
                     </tbody>
-                    {rows.length > 0 && (
-                      <tfoot className="bg-base-200/70 font-semibold border-t border-base-300 text-base-content">
-                        <tr>
-                          {fields.map(({ id }) => (
-                            <td key={id} className={isMetric(id) ? "text-right" : ""}>
-                              {isMetric(id)
-                                ? id === "share"
-                                  ? "100%"
-                                  : format(id, total[id])
-                                : id === firstDimensionId
-                                  ? zh
-                                    ? "合计"
-                                    : "Total"
-                                  : "—"}
-                            </td>
-                          ))}
-                          <td className="text-base-content/50 font-normal">—</td>
-                        </tr>
-                      </tfoot>
-                    )}
                   </table>
                 </div>
                 {result.data && !rows.length && (
                   <div className="text-center p-6">
                     {zh ? "没有符合条件的数据" : "No matching events"}{" "}
-                    <button
-                      className="btn btn-sm"
-                      onClick={() => change({ filters: {}, excludes: {} })}
-                    >
+                    <button className="btn btn-sm" onClick={() => change({ filters: {} })}>
                       {zh ? "清空筛选" : "Clear filters"}
                     </button>
                   </div>

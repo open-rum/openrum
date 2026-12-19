@@ -62,7 +62,6 @@ it("only limits multiple groups or active filters to seven days", () => {
   const single = { ...r, days: 30, fields: r.fields.slice(1) };
   expect(exceedsReportWindow(single)).toBe(true);
   expect(exceedsReportWindow({ ...single, filters: { device: "" } })).toBe(false);
-  expect(exceedsReportWindow({ ...single, filters: {}, excludes: { country: ["US"] } })).toBe(true);
 });
 
 it("accepts both built-in system events and custom events with the same name", async () => {

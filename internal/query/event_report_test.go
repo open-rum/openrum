@@ -17,7 +17,6 @@ func TestReportConstraintsBeforeQuery(t *testing.T) {
 		{Rank: "other"},
 		{Rank: "country", Groups: []string{"property:bad key"}},
 		{Rank: "country", Filters: map[string]string{"attributes.psp": "test"}},
-		{Rank: "country", Excludes: map[string][]string{"attributes.psp": {"test"}}},
 		{Rank: "device", Measures: []string{"bad key"}},
 		{Rank: "browser", Groups: make([]string, 11)},
 	} {
@@ -28,7 +27,6 @@ func TestReportConstraintsBeforeQuery(t *testing.T) {
 	for _, opts := range []EventReportOptions{
 		{Rank: "property:platform", Groups: []string{"property:psp", "property:payment_method"}},
 		{Rank: "country", Filters: map[string]string{"property:platform": "H5"}},
-		{Rank: "country", Excludes: map[string][]string{"country": {"US"}}},
 	} {
 		if _, err := repo.EventReport(context.Background(), base, opts); !errors.Is(err, ErrBehaviorQueryTooExpensive) {
 			t.Fatalf("expected time budget: %+v %v", opts, err)
