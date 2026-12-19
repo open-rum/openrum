@@ -522,6 +522,7 @@ func RegisterRoutes(
 		router.Handle("GET /api/v1/projects/{projectId}"+prefix+"/sessions/{sessionId}", requireSession(http.HandlerFunc(sessionHandler.Get)))
 	}
 	router.Handle("GET /api/v1/projects/{projectId}/performance", requireSession(http.HandlerFunc(performanceHandler.Get)))
+	router.Handle("GET /api/v1/projects/{projectId}/mobile-performance", requireSession(http.HandlerFunc(performanceHandler.GetMobile)))
 	router.Handle("GET /api/v1/projects/{projectId}/realtime/summary", requireSession(http.HandlerFunc(realtimeHandler.Summary)))
 	router.Handle("GET /api/v1/projects/{projectId}/realtime/feed", requireSession(http.HandlerFunc(realtimeHandler.Feed)))
 	router.Handle("GET /api/v1/projects/{projectId}/realtime/location", requireSession(http.HandlerFunc(realtimeHandler.Location)))

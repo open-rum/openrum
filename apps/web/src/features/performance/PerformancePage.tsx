@@ -44,6 +44,7 @@ import {
   type PerformanceMetricName,
 } from "@/lib/api/performance";
 import type { Project } from "@/lib/api/projects";
+import { MobilePerformanceView } from "./MobilePerformanceView";
 import { useRouteProject } from "@/lib/projects/useRouteProject";
 import { resolveSearchRange, writeSearchRange } from "@/lib/filters/timeRange";
 import { useMinuteClock } from "@/lib/filters/useMinuteClock";
@@ -94,6 +95,9 @@ export function PerformancePage() {
         description={tr("请确认项目权限，或创建项目并接入 SDK。")}
       />
     );
+  if (project.sdkPlatform === "ios" || project.sdkPlatform === "android") {
+    return <MobilePerformanceView key={project.id} project={project} />;
+  }
   return <ProjectPerformance key={project.id} project={project} />;
 }
 
