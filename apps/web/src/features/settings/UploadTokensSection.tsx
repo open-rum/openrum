@@ -40,6 +40,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { getSymbolProfile } from "@/features/releases/symbolProfile";
+import type { SDKPlatform } from "@/lib/api/projects";
 import {
   createUploadToken,
   listUploadTokens,
@@ -64,7 +66,14 @@ function formatDate(value: string) {
  * Project-scoped Source Map upload tokens for CI. Members may see the list; Owner/Admin
  * (`canManage` from the API) create and revoke. The secret is shown exactly once.
  */
-export function UploadTokensSection({ projectId }: { projectId: string }) {
+export function UploadTokensSection({
+  projectId,
+  sdkPlatform,
+}: {
+  projectId: string;
+  sdkPlatform?: SDKPlatform;
+}) {
+  const profile = getSymbolProfile(sdkPlatform);
   const client = useQueryClient();
   const queryKey = ["upload-tokens", projectId];
   const tokens = useQuery({
@@ -94,9 +103,13 @@ export function UploadTokensSection({ projectId }: { projectId: string }) {
   return (
     <Card id={UPLOAD_TOKENS_ANCHOR} aria-labelledby="upload-tokens-title">
       <CardHeader>
-        <CardTitle id="upload-tokens-title">{tr("Source Map 上传令牌")}</CardTitle>
+        <CardTitle id="upload-tokens-title">
+          {profile.kind === "web" ? tr("Source Map 上传令牌") : profile.tokenTitle}
+        </CardTitle>
         <CardDescription>
-          {tr("供 CI 或 Vite 插件上传 Source Map（环境变量 ")}
+          {profile.kind === "web"
+            ? tr("供 CI 或 Vite 插件上传 Source Map（环境变量 ")
+            : profile.tokenPurposePrefix}
           <code>OPENRUM_UPLOAD_TOKEN</code>
           {tr("）。令牌只对本项目有效，只能登记版本和上传文件，不能删除或读取其他数据。")}
         </CardDescription>

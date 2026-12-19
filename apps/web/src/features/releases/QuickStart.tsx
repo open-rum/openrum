@@ -6,17 +6,35 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { CodeMockup } from "@/components/ui/code-mockup";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { docsUrl } from "@/lib/docs";
-import { cliQuickStartSnippet, quickStartSnippet } from "./releaseLinks";
+import type { SDKPlatform } from "@/lib/api/projects";
 import { writeClipboardText } from "@/lib/clipboard";
+import { docsUrl } from "@/lib/docs";
+import {
+  cliQuickStartSnippet,
+  dsymQuickStartSnippet,
+  proguardQuickStartSnippet,
+  quickStartSnippet,
+} from "./releaseLinks";
+import { getSymbolProfile } from "./symbolProfile";
 
-export function QuickStart({ projectId }: { projectId: string }) {
+export function QuickStart({
+  projectId,
+  sdkPlatform,
+}: {
+  projectId: string;
+  sdkPlatform?: SDKPlatform;
+}) {
+  const profile = getSymbolProfile(sdkPlatform);
   const [mode, setMode] = useState<"vite" | "cli">("vite");
   const [copied, setCopied] = useState(false);
 
   const viteCode = quickStartSnippet(window.location.origin, projectId);
   const cliCode = cliQuickStartSnippet(window.location.origin, projectId);
-  const activeCode = mode === "vite" ? viteCode : cliCode;
+  const mobileCode =
+    profile.kind === "android"
+      ? proguardQuickStartSnippet(window.location.origin, projectId)
+      : dsymQuickStartSnippet(window.location.origin, projectId);
+  const activeCode = profile.kind === "web" ? (mode === "vite" ? viteCode : cliCode) : mobileCode;
 
   async function copySnippet() {
     try {
@@ -32,37 +50,50 @@ export function QuickStart({ projectId }: { projectId: string }) {
     <Card>
       <CardHeader>
         <CardTitle>{tr("CI 自动上传")}</CardTitle>
-        <CardDescription>
-          {tr(
-            "构建结束后自动上传隐藏的 Source Map，并从公开目录删除 .map 与 sourceMappingURL 注释。",
-          )}
-        </CardDescription>
+        <CardDescription>{profile.quickStartDescription}</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-3">
-        <Tabs
-          value={mode}
-          onValueChange={(value) => {
-            setMode(value === "cli" ? "cli" : "vite");
-            setCopied(false);
-          }}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <TabsList>
-              <TabsTrigger value="vite">{tr("Vite（React / Vue / Astro）")}</TabsTrigger>
-              <TabsTrigger value="cli">{tr("CLI（Next.js / Webpack / 其他）")}</TabsTrigger>
-            </TabsList>
-            <Button type="button" variant="outline" size="sm" onClick={() => void copySnippet()}>
-              {copied ? <CheckIcon /> : <CopyIcon />}
-              {copied ? tr("已复制") : tr("复制代码")}
-            </Button>
+        {profile.kind === "web" ? (
+          <Tabs
+            value={mode}
+            onValueChange={(value) => {
+              setMode(value === "cli" ? "cli" : "vite");
+              setCopied(false);
+            }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <TabsList>
+                <TabsTrigger value="vite">{tr("Vite（React / Vue / Astro）")}</TabsTrigger>
+                <TabsTrigger value="cli">{tr("CLI（Next.js / Webpack / 其他）")}</TabsTrigger>
+              </TabsList>
+              <Button type="button" variant="outline" size="sm" onClick={() => void copySnippet()}>
+                {copied ? <CheckIcon /> : <CopyIcon />}
+                {copied ? tr("已复制") : tr("复制代码")}
+              </Button>
+            </div>
+            <TabsContent value="vite" className="mt-3">
+              <CodeMockup code={viteCode} mode="lines" />
+            </TabsContent>
+            <TabsContent value="cli" className="mt-3">
+              <CodeMockup code={cliCode} mode="shell" />
+            </TabsContent>
+          </Tabs>
+        ) : (
+          <div className="grid gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-base-content/70">
+                {profile.kind === "android"
+                  ? "Gradle / CI 命令（@openrum/cli）"
+                  : "Xcode Archive / CI 命令（@openrum/cli）"}
+              </span>
+              <Button type="button" variant="outline" size="sm" onClick={() => void copySnippet()}>
+                {copied ? <CheckIcon /> : <CopyIcon />}
+                {copied ? tr("已复制") : tr("复制代码")}
+              </Button>
+            </div>
+            <CodeMockup code={mobileCode} mode="shell" />
           </div>
-          <TabsContent value="vite" className="mt-3">
-            <CodeMockup code={viteCode} mode="lines" />
-          </TabsContent>
-          <TabsContent value="cli" className="mt-3">
-            <CodeMockup code={cliCode} mode="shell" />
-          </TabsContent>
-        </Tabs>
+        )}
         <div className="flex flex-col gap-2 pt-1 text-xs leading-5 text-base-content/70">
           <p className="flex items-start gap-2">
             <KeyRoundIcon
@@ -80,14 +111,28 @@ export function QuickStart({ projectId }: { projectId: string }) {
           <p className="flex items-start gap-2">
             <CheckCircle2Icon className="mt-0.5 size-4 shrink-0 text-success" aria-hidden="true" />
             <span>
-              {tr("release 与 dist 必须与 SDK 的")}{" "}
-              <code className="rounded-selector bg-base-200 px-1.5 py-0.5 font-mono text-xs text-base-content">
-                init()
-              </code>{" "}
-              {tr("一致。")}{" "}
+              {profile.kind === "android" ? (
+                <>
+                  <code>--release</code> 与 <code>--dist</code> 必须分别对应应用的{" "}
+                  <code>versionName</code> 与 <code>versionCode</code>。{" "}
+                </>
+              ) : profile.kind === "ios" ? (
+                <>
+                  <code>--release</code> 与 <code>--dist</code> 必须分别对应应用的{" "}
+                  <code>CFBundleShortVersionString</code> 与 <code>CFBundleVersion</code>。{" "}
+                </>
+              ) : (
+                <>
+                  {tr("release 与 dist 必须与 SDK 的")}{" "}
+                  <code className="rounded-selector bg-base-200 px-1.5 py-0.5 font-mono text-xs text-base-content">
+                    init()
+                  </code>{" "}
+                  {tr("一致。")}{" "}
+                </>
+              )}
               <a
                 className="link"
-                href={docsUrl("sdk/source-maps/", locale)}
+                href={docsUrl(profile.docsPath, locale)}
                 target="_blank"
                 rel="noreferrer"
               >

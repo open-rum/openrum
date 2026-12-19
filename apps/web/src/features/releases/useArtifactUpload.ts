@@ -18,7 +18,12 @@ import {
   type UploadItem,
 } from "./uploadQueue";
 
-export function useArtifactUpload(projectId: string, releaseId: string, maxBytes?: number) {
+export function useArtifactUpload(
+  projectId: string,
+  releaseId: string,
+  maxBytes?: number,
+  artifactType?: "sourcemap" | "proguard" | "dsym",
+) {
   const client = useQueryClient();
   const [items, setItems] = useState<UploadItem[]>([]);
   const deps = useMemo<UploadDeps>(
@@ -48,11 +53,11 @@ export function useArtifactUpload(projectId: string, releaseId: string, maxBytes
       const runnable = planned.filter((item) => item.status === "waiting");
       if (!runnable.length) return;
       await runWithConcurrency(runnable, UPLOAD_CONCURRENCY, (item) =>
-        uploadOne(item, deps, (change) => patch(item.id, change), { maxBytes }),
+        uploadOne(item, deps, (change) => patch(item.id, change), { maxBytes, artifactType }),
       );
       refresh();
     },
-    [deps, maxBytes, patch, refresh],
+    [artifactType, deps, maxBytes, patch, refresh],
   );
 
   const replace = useCallback(
@@ -60,10 +65,11 @@ export function useArtifactUpload(projectId: string, releaseId: string, maxBytes
       await uploadOne(item, deps, (change) => patch(item.id, change), {
         replace: true,
         maxBytes,
+        artifactType,
       });
       refresh();
     },
-    [deps, maxBytes, patch, refresh],
+    [artifactType, deps, maxBytes, patch, refresh],
   );
 
   const clear = useCallback(() => setItems([]), []);

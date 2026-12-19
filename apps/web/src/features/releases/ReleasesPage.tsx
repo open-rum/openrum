@@ -27,6 +27,7 @@ import { ReleaseList } from "./ReleaseList";
 import { readReleasePreselection } from "./releaseLinks";
 import { AccessDetails, SetupGuide } from "./SetupGuide";
 import { StorageStatusBanner } from "./StorageStatusBanner";
+import { getSymbolProfile } from "./symbolProfile";
 
 export function SourceMapPage() {
   const { projectId } = useParams({ strict: false }) as { projectId?: string };
@@ -63,6 +64,7 @@ function releaseLabel(release: { version: string; dist: string }) {
 }
 
 function ProjectReleases({ project }: { project: Project }) {
+  const profile = getSymbolProfile(project.sdkPlatform);
   const client = useQueryClient();
   const session = useQuery(sessionQueryOptions());
   const status = useQuery({
@@ -125,7 +127,7 @@ function ProjectReleases({ project }: { project: Project }) {
       setRegisterOpen(false);
       toast.success(
         created
-          ? tr("已登记版本 {0}，现在可以上传 Source Map。", releaseLabel(release))
+          ? profile.createdReleaseToast(releaseLabel(release))
           : tr("版本 {0} 已存在，已为你选中。", releaseLabel(release)),
       );
       void client.invalidateQueries({ queryKey: ["releases", project.id] });
@@ -138,8 +140,8 @@ function ProjectReleases({ project }: { project: Project }) {
 
   return (
     <SettingsShell
-      title="Source Map"
-      description={tr("上传 Source Map，将错误堆栈还原到源码。文件仅保存在私有存储中。")}
+      title={profile.navLabel}
+      description={profile.pageDescription}
       width="wide"
       actions={
         <Button
@@ -187,12 +189,13 @@ function ProjectReleases({ project }: { project: Project }) {
           />
         ) : null}
         {noReleases ? (
-          <SetupGuide projectId={project.id} />
+          <SetupGuide projectId={project.id} sdkPlatform={project.sdkPlatform} />
         ) : (
           <>
             <div className="releases-layout grid items-start gap-6 lg:grid-cols-[minmax(260px,340px)_minmax(0,1fr)]">
               <ReleaseList
                 releases={loaded}
+                sdkPlatform={project.sdkPlatform}
                 selectedId={current?.id}
                 onSelect={(release) => {
                   setChosen(release);
@@ -209,6 +212,7 @@ function ProjectReleases({ project }: { project: Project }) {
                   <ReleaseArtifactsCard
                     key={current.id}
                     projectId={project.id}
+                    sdkPlatform={project.sdkPlatform}
                     release={current}
                     status={status.data}
                     instanceAdmin={Boolean(session.data?.instanceRole)}
@@ -220,17 +224,19 @@ function ProjectReleases({ project }: { project: Project }) {
                   />
                 ) : (
                   <div className="card card-border bg-base-100 px-6 py-10 text-center text-sm text-base-content/70">
-                    {tr("选择左侧的一个版本，查看和管理它的 Source Map。")}
+                    {profile.selectReleaseHint}
                   </div>
                 )}
-                <MatchTester
-                  projectId={project.id}
-                  release={current}
-                  initialFrame={preselect?.sampleFrame}
-                />
+                {profile.showMatchTester ? (
+                  <MatchTester
+                    projectId={project.id}
+                    release={current}
+                    initialFrame={preselect?.sampleFrame}
+                  />
+                ) : null}
               </div>
             </div>
-            <AccessDetails projectId={project.id} />
+            <AccessDetails projectId={project.id} sdkPlatform={project.sdkPlatform} />
           </>
         )}
       </div>

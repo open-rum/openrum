@@ -6,10 +6,19 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
+import type { SDKPlatform } from "@/lib/api/projects";
 import type { Release } from "@/lib/api/releases";
+import { getSymbolProfile } from "./symbolProfile";
 
-export function ReleaseCountBadge({ release }: { release: Release }) {
-  if (!release.artifactCount) return <Badge variant="secondary">{tr("无 Source Map")}</Badge>;
+export function ReleaseCountBadge({
+  release,
+  sdkPlatform,
+}: {
+  release: Release;
+  sdkPlatform?: SDKPlatform;
+}) {
+  const profile = getSymbolProfile(sdkPlatform);
+  if (!release.artifactCount) return <Badge variant="secondary">{profile.emptyReleaseBadge}</Badge>;
   const complete = release.readyCount === release.artifactCount;
   return (
     <Badge
@@ -24,6 +33,7 @@ export function ReleaseCountBadge({ release }: { release: Release }) {
 
 export function ReleaseList({
   releases,
+  sdkPlatform,
   selectedId,
   onSelect,
   search,
@@ -34,6 +44,7 @@ export function ReleaseList({
   onLoadMore,
 }: {
   releases: Release[];
+  sdkPlatform?: SDKPlatform;
   selectedId?: string;
   onSelect: (release: Release) => void;
   search: string;
@@ -43,13 +54,12 @@ export function ReleaseList({
   loadingMore: boolean;
   onLoadMore: () => void;
 }) {
+  const profile = getSymbolProfile(sdkPlatform);
   return (
     <Card>
       <CardHeader>
         <CardTitle>{tr("版本")}</CardTitle>
-        <CardDescription>
-          {tr("选择一个版本，在右侧查看、上传或删除它的 Source Map。")}
-        </CardDescription>
+        <CardDescription>{profile.releaseListDescription}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         <Input

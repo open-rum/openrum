@@ -38,6 +38,7 @@ export type UploadDeps = {
   hash: (file: Blob) => Promise<string>;
   create: (input: {
     artifactName: string;
+    artifactType?: "sourcemap" | "proguard" | "dsym";
     sha256: string;
     sizeBytes: number;
     replace?: boolean;
@@ -92,7 +93,10 @@ export function artifactNameFor(relativePath: string, prefix: string) {
  * own name ("dist/assets/app.js.map"); that folder is the build output root, so the first
  * segment is dropped. Only `.map` files are kept.
  */
-export function selectedFilesFrom(files: ArrayLike<File>) {
+export function selectedFilesFrom(
+  files: ArrayLike<File>,
+  allowedExtensions: readonly string[] = [".map"],
+) {
   const selected: SelectedFile[] = [];
   let ignored = 0;
   for (const file of Array.from(files)) {
@@ -100,7 +104,8 @@ export function selectedFilesFrom(files: ArrayLike<File>) {
     const relativePath = fromFolder
       ? fromFolder.split("/").filter(Boolean).slice(1).join("/")
       : file.name;
-    if (!relativePath || !relativePath.toLowerCase().endsWith(".map")) {
+    const lower = relativePath.toLowerCase();
+    if (!relativePath || !allowedExtensions.some((ext) => lower.endsWith(ext))) {
       ignored += 1;
       continue;
     }
@@ -260,7 +265,11 @@ export async function uploadOne(
   item: Pick<UploadItem, "file" | "artifactName">,
   deps: UploadDeps,
   update: (patch: Partial<UploadItem>) => void,
-  options: { replace?: boolean; maxBytes?: number } = {},
+  options: {
+    replace?: boolean;
+    maxBytes?: number;
+    artifactType?: "sourcemap" | "proguard" | "dsym";
+  } = {},
 ) {
   const maxBytes = options.maxBytes ?? MAX_ARTIFACT_BYTES;
   if (item.file.size > maxBytes) {
@@ -272,6 +281,9 @@ export async function uploadOne(
     const sha256 = await deps.hash(item.file);
     const created = await deps.create({
       artifactName: item.artifactName,
+      ...(options.artifactType && options.artifactType !== "sourcemap"
+        ? { artifactType: options.artifactType }
+        : {}),
       sha256,
       sizeBytes: item.file.size,
       ...(options.replace ? { replace: true } : {}),

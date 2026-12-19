@@ -102,3 +102,19 @@ export function cliQuickStartSnippet(origin: string, projectId: string) {
     projectId,
   );
 }
+
+export function proguardQuickStartSnippet(origin: string, projectId: string) {
+  const baseUrl =
+    import.meta.env.VITE_DEMO_MODE === "true" || (import.meta.env.DEV && devMockMode)
+      ? "https://openrum.example.com"
+      : origin;
+  return `# 在 ./gradlew assembleRelease 生成混淆映射表之后运行\nOPENRUM_BASE_URL="${baseUrl}" \\\nOPENRUM_PROJECT_ID="${projectId}" \\\nOPENRUM_UPLOAD_TOKEN="$OPENRUM_UPLOAD_TOKEN" \\\nnpx @openrum/cli proguard upload \\\n  --release "1.4.0" \\\n  --dist "10400" \\\n  --file app/build/outputs/mapping/release/mapping.txt`;
+}
+
+export function dsymQuickStartSnippet(origin: string, projectId: string) {
+  const baseUrl =
+    import.meta.env.VITE_DEMO_MODE === "true" || (import.meta.env.DEV && devMockMode)
+      ? "https://openrum.example.com"
+      : origin;
+  return `# 在 Xcode Archive 产出 .dSYM 包之后运行（macOS 自动调用 dwarfdump + nm 提取符号表）\nOPENRUM_BASE_URL="${baseUrl}" \\\nOPENRUM_PROJECT_ID="${projectId}" \\\nOPENRUM_UPLOAD_TOKEN="$OPENRUM_UPLOAD_TOKEN" \\\nnpx @openrum/cli dsym upload \\\n  --release "1.4.0" \\\n  --dist "42" \\\n  --file "$DWARF_DSYM_FOLDER_PATH/$DWARF_DSYM_FILE_NAME"`;
+}
