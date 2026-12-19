@@ -44,6 +44,7 @@ import { timeAxis, VALUE_AXIS_MARGIN_TOP, valueAxis } from "@/lib/charts/axes";
 import { continuousRows, intervalLabel } from "@/lib/charts/timeSeries";
 import { useMinuteClock } from "@/lib/filters/useMinuteClock";
 import { cn } from "@/lib/utils";
+import { ProjectPlatformIcon } from "@/features/projects/projectPlatforms";
 import { PercentileSelect } from "./PerformanceControls";
 
 const TIME_PRESETS = [
@@ -159,6 +160,12 @@ export function MobilePerformanceView({ project }: { project: Project }) {
     <ConsolePage width="fluid">
       <ConsolePageHeader
         title="性能"
+        titleAside={
+          <ProjectPlatformIcon
+            platform={project.sdkPlatform}
+            className="size-5 text-base-content/80"
+          />
+        }
         description={`查看 ${platformLabel} 应用启动耗时、页面呈现速度与帧率流畅度。`}
       />
       <ConsolePageContent className="space-y-6">

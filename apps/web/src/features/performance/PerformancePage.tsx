@@ -44,6 +44,7 @@ import {
   type PerformanceMetricName,
 } from "@/lib/api/performance";
 import type { Project } from "@/lib/api/projects";
+import { ProjectPlatformIcon } from "@/features/projects/projectPlatforms";
 import { MobilePerformanceView } from "./MobilePerformanceView";
 import { useRouteProject } from "@/lib/projects/useRouteProject";
 import { resolveSearchRange, writeSearchRange } from "@/lib/filters/timeRange";
@@ -208,26 +209,34 @@ function ProjectPerformance({ project }: { project: Project }) {
             : undefined
         }
         titleAside={
-          DevDataQuickEntry ? (
-            <Suspense fallback={null}>
-              <DevDataQuickEntry
-                projects={[project]}
-                project={project}
-                preset="web-vitals"
-                trigger={
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-soft btn-warning"
-                    title={tr("本地开发 · 生成性能测试数据")}
-                  >
-                    <FlaskConicalIcon className="size-4" aria-hidden="true" />
-                    {tr("造性能数据")}
-                    <span className="badge badge-xs badge-warning">{tr("开发")}</span>
-                  </button>
-                }
+          <>
+            {!filters.route ? (
+              <ProjectPlatformIcon
+                platform={project.sdkPlatform}
+                className="size-5 text-base-content/80"
               />
-            </Suspense>
-          ) : null
+            ) : null}
+            {DevDataQuickEntry ? (
+              <Suspense fallback={null}>
+                <DevDataQuickEntry
+                  projects={[project]}
+                  project={project}
+                  preset="web-vitals"
+                  trigger={
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-soft btn-warning"
+                      title={tr("本地开发 · 生成性能测试数据")}
+                    >
+                      <FlaskConicalIcon className="size-4" aria-hidden="true" />
+                      {tr("造性能数据")}
+                      <span className="badge badge-xs badge-warning">{tr("开发")}</span>
+                    </button>
+                  }
+                />
+              </Suspense>
+            ) : null}
+          </>
         }
         // One percentile for the whole page: trend, vitals, routes and route detail.
         actions={
