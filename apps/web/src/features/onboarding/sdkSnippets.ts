@@ -1,6 +1,16 @@
 import { OPENRUM_BROWSER_SDK_PATH } from "@openrum/protocol/dsn";
 import type { SDKPlatform } from "@/lib/api/projects";
 
+export function iosSpmSnippet(): string {
+  return `// Package.swift
+dependencies: [
+    .package(url: "https://github.com/open-rum/openrum-ios.git", from: "0.1.0")
+]
+
+// 或在 Xcode 中：File → Add Package Dependencies…
+// 输入 https://github.com/open-rum/openrum-ios.git 并勾选 OpenRUM`;
+}
+
 export function androidGradleSnippet(): string {
   return `dependencies {
     implementation("dev.openrum:openrum-android:0.1.0")
@@ -11,6 +21,26 @@ export function androidGradleSnippet(): string {
 
 /** SDK initialisation for a package-manager install, placed as the platform expects. */
 export function integrationSnippet(platform: SDKPlatform, dsn: string | null, environment: string) {
+  if (platform === "ios") {
+    return `import SwiftUI
+import OpenRUM
+
+@main
+struct MyApp: App {
+    init() {
+        OpenRUM.start { options in
+            options.dsn = "${dsn ?? "<YOUR_DSN>"}"
+            options.environment = "${environment}"
+        }
+    }
+
+    var body: some Scene {
+        WindowGroup {
+            ContentView()
+        }
+    }
+}`;
+  }
   if (platform === "android") {
     return `import android.app.Application
 import dev.openrum.android.OpenRUM

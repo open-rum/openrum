@@ -1,0 +1,215 @@
+---
+title: iOS SDK Architecture & Guide
+description: Architecture, Swift Package Manager integration, crash and hang reliability, MetricKit diagnostics, URLSession monitoring, and Mobile Vitals for native iOS applications in OpenRUM.
+appliesTo: "OpenRUM {versions.openrum} · iOS SDK"
+---
+
+import { Aside, CardGrid, FileTree, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starlight/components";
+
+OpenRUM monitors native iOS applications through the same self-hosted pipeline, Envelope V1 protocol, ClickHouse rollups, and Console workflows that serve `@openrum/browser` and `openrum-android`. This guide explains the layered Swift Package architecture, crash and hang reliability, privacy compliance, and integration steps for iOS 15+ applications.
+
+<Aside type="note" title="Platform-first naming">
+  OpenRUM names client SDKs by **runtime platform** rather than language: `@openrum/browser` for browsers, `dev.openrum:openrum-android` for Android, and `OpenRUM` (`open-rum/openrum-ios`) for iOS. Pure Foundation logic lives in `OpenRUMCore` so protocol encoding, sampling, queuing, and transport run identically in macOS unit tests and future Apple platforms.
+</Aside>
+
+## Architectural principles
+
+1. **Unified pipeline across Web, Android, and iOS** — iOS projects share the same `Organization → Project → Environment → Session → Event` hierarchy. Realtime, Sessions, Issues, API Monitoring, Logs, Custom Events, Funnels, and Journeys work identically across platforms.
+2. **Zero third-party dependencies** — `OpenRUMCore`, `OpenRUM`, and `OpenRUMSwiftUI` depend exclusively on Apple system frameworks (`Foundation`, `UIKit`, `SwiftUI`, `Network`, `MetricKit`, `QuartzCore`, `zlib`). No dependency conflicts and minimal binary footprint.
+3. **Zero main-thread blocking** — Serialization, gzip compression, remote config polling, and `URLSession` uploads execute on a serial background queue. Crash persistence writes atomically to disk without performing network I/O in a dying process.
+4. **App Store privacy compliant out of the box** — Ships with an embedded `PrivacyInfo.xcprivacy` manifest declaring required-reason API usage (`UserDefaults` `CA92.1`) and `NSPrivacyTracking = false`.
+
+## Layered Swift Package structure
+
+<FileTree>
+- openrum-ios/
+  - Package.swift Swift 5.9+ package manifest (iOS 15+ / macOS 12+ for Core)
+  - Sources/
+    - OpenRUMCore/ Pure Swift protocol models, DSN parser, FNV-1a sampler, error deduplicator, PII scrubber, breadcrumb ring buffer, atomic file queue, gzip HTTP transport
+    - OpenRUM/ iOS runtime — OpenRUM.start(), lifecycle & screen tracking, chained NSException & async-signal-safe POSIX signal handlers, MetricKit diagnostics, App Hang watchdog, URLSession monitoring, cold/warm start & ProMotion frame vitals, PrivacyInfo.xcprivacy
+    - OpenRUMSwiftUI/ Optional .openrumScreen() SwiftUI ViewModifier for screen views and TTID
+</FileTree>
+
+| Product | Target | Responsibilities |
+| --- | --- | --- |
+| `OpenRUMCore` | iOS 15+ / macOS 12+ | Envelope V1 encoding, DSN validation, deterministic session sampling, 10-second error folding (`repeat_count`), privacy scrubbing, remote config negotiation, bounded atomic file queue, gzip transport |
+| `OpenRUM` | iOS 15+ | `OpenRUM.start()`, lifecycle & background flush, `NSException` + POSIX signal capture, `MetricKit` crash/hang subscriber, main-thread App Hang watchdog, `URLProtocol` API capture, cold/warm start & `CADisplayLink` frame metrics, `PrivacyInfo.xcprivacy` |
+| `OpenRUMSwiftUI` | iOS 15+ | `.openrumScreen("/route", title: "...")` SwiftUI modifier |
+
+## Quick integration
+
+<Steps>
+
+1. ### Create an iOS Project in Console
+
+   Open **Projects → Create Project**, choose **iOS** as the SDK Platform, and copy the generated public DSN (`https://<write_key>@<host>/ingest/v1/envelope`). Native iOS projects do not require **Allowed Origins**.
+
+2. ### Add the Swift Package dependency
+
+   <Tabs syncKey="ios-install">
+     <TabItem label="Swift Package Manager">
+
+   ```swift title="Package.swift"
+   dependencies: [
+       .package(url: "https://github.com/open-rum/openrum-ios.git", from: "0.1.0")
+   ]
+   ```
+
+   Or in Xcode: **File → Add Package Dependencies…**, enter `https://github.com/open-rum/openrum-ios.git`, and select `OpenRUM` (plus `OpenRUMSwiftUI` if your app uses SwiftUI).
+
+     </TabItem>
+     <TabItem label="CocoaPods">
+
+   ```ruby title="Podfile"
+   pod 'OpenRUM', '~> 0.1.0'
+   ```
+
+     </TabItem>
+   </Tabs>
+
+3. ### Initialize once at app startup
+
+   <Tabs syncKey="ios-entry">
+     <TabItem label="SwiftUI App">
+
+   ```swift title="MyApp.swift"
+   import SwiftUI
+   import OpenRUM
+
+   @main
+   struct MyApp: App {
+       init() {
+           OpenRUM.start { options in
+               options.dsn = "https://YOUR_PUBLIC_KEY@rum.example.com/ingest/v1/envelope"
+               options.environment = "production"
+               options.tracePropagationTargets = ["api.example.com"]
+           }
+       }
+
+       var body: some Scene {
+           WindowGroup {
+               ContentView()
+           }
+       }
+   }
+   ```
+
+     </TabItem>
+     <TabItem label="UIKit AppDelegate">
+
+   ```swift title="AppDelegate.swift"
+   import UIKit
+   import OpenRUM
+
+   final class AppDelegate: UIResponder, UIApplicationDelegate {
+       func application(
+           _ application: UIApplication,
+           didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
+       ) -> Bool {
+           OpenRUM.start { options in
+               options.dsn = "https://YOUR_PUBLIC_KEY@rum.example.com/ingest/v1/envelope"
+               options.environment = "production"
+               options.tracePropagationTargets = ["api.example.com"]
+           }
+           return true
+       }
+   }
+   ```
+
+     </TabItem>
+   </Tabs>
+
+4. ### Monitor `URLSession` requests
+
+   Attach `OpenRUMURLProtocol` to your `URLSessionConfiguration` to automatically record `api` events, classify failures (`network`, `timeout`, `abort`, `http`), and inject W3C `traceparent` headers:
+
+   ```swift title="NetworkClient.swift"
+   import Foundation
+   import OpenRUM
+
+   let configuration = URLSessionConfiguration.default
+   OpenRUM.instrument(configuration)
+   let session = URLSession(configuration: configuration)
+   ```
+
+5. ### Record custom events, screens, and logs
+
+   ```swift title="CheckoutView.swift"
+   import OpenRUM
+   import OpenRUMSwiftUI
+
+   OpenRUM.setUser("user-42")
+   OpenRUM.setTag("tier", value: "pro")
+   OpenRUM.setScreen("/orders/:id", title: "Order Detail")
+
+   OpenRUM.captureEvent(
+       name: "checkout_completed",
+       attributes: ["currency": "USD"],
+       measurements: ["amount": 49.9]
+   )
+   OpenRUM.addBreadcrumb(category: "ui.tap", message: "Submit order")
+   OpenRUM.logger.info("Order submitted", attributes: ["order_id": "ord-1024"])
+   ```
+
+</Steps>
+
+## Crash, hang, and Mobile Vitals engineering
+
+### Multi-layer crash & hang capture
+
+- **Chained `NSUncaughtExceptionHandler`** — Captures Objective-C exceptions (`mechanism = "ios.ns_exception"`), writes an atomic `crash_<timestamp>_<uuid>.json` file into `Library/Caches/openrum/`, and chains the previous handler without performing network I/O.
+- **Async-signal-safe POSIX signal handler** — Installs handlers for `SIGABRT`, `SIGSEGV`, `SIGBUS`, `SIGILL`, `SIGTRAP`, and `SIGFPE` using pre-allocated C buffers and `open`/`write`/`backtrace_symbols_fd`/`close` only (zero heap allocation or Swift runtime calls inside the signal context). On the next launch, the raw marker is converted into a standard `error` envelope (`mechanism = "ios.signal"`) and delivered ahead of ordinary batches.
+- **MetricKit (`MXMetricManagerSubscriber`)** — Receives Apple's OS-generated `MXCrashDiagnostic` and `MXHangDiagnostic` payloads for TestFlight and App Store builds, including OS-symbolicated call stacks.
+- **Main-thread App Hang watchdog with Mach backtrace** — Runs a lightweight background timer that probes the main queue (default threshold 2 seconds, paused in the background and whenever a debugger is attached). When a stall is detected, it suspends the main thread via Mach APIs (`thread_suspend` + `thread_get_state` + safe `vm_read_overwrite` frame-pointer walk) to capture the live blocked main-thread stack and reports `ios.app_hang`.
+- **Foreground OOM (Watchdog Termination) detection** — Persists lightweight lifecycle state across launches; if the previous foreground session vanished without a clean termination, captured crash, debugger attachment, or app/OS version upgrade, the next launch reports a `WatchdogTermination` (`mechanism = "ios.oom"`).
+
+### Navigation, system breadcrumbs, and Objective-C
+
+- **Automatic screen tracking (UIKit, opt-in)** — Set `options.enableAutomaticScreenTracking = true` to swizzle `UIViewController.viewDidAppear(_:)` (filtering private UIKit/SwiftUI containers) and automatically record screen views and breadcrumbs alongside SwiftUI's `.openrumTrackScreen(...)`.
+- **Automatic system breadcrumbs** — Lifecycle transitions (foreground/background), `didReceiveMemoryWarning`, and network type changes are recorded automatically in the breadcrumb ring buffer.
+- **Objective-C bridge** — Mixed Swift/Objective-C apps can import `@import OpenRUM;` and initialize via `[OpenRUMSDK startWithOptions:options]` (using `options.releaseName` in Objective-C to avoid clashing with `-[NSObject release]`).
+
+### Apple stack fingerprinting & dSYM symbolication
+
+OpenRUM's server-side fingerprinter parses Apple backtrace lines (`<index> <image> <address> <symbol> + <offset>`), strips ASLR load addresses and byte offsets so identical crashes across launches group into one Issue, and filters Apple system frameworks (`UIKitCore`, `SwiftUI`, `Foundation`, `CoreFoundation`, `libdispatch`, `libsystem_*`, `libswift*`, `OpenRUM`) to prioritize application frames.
+
+For stripped App Store / TestFlight builds, upload the `.dSYM` bundle during your Xcode Archive CI step using `@openrum/cli`:
+
+```bash
+npx @openrum/cli dsym upload \
+  --base-url https://rum.example.com \
+  --project-id "$OPENRUM_PROJECT_ID" \
+  --release 1.4.0 \
+  --dist 42 \
+  --file build/MyApp.app.dSYM
+```
+
+The CLI extracts a compact `openrum-dsym-v1` symbol table (image UUID + sorted text symbol offsets) and uploads it as a `dsym` release artifact. OpenRUM's server resolves stripped `<image> + <offset>` frames in memory with binary search and LRU caching—no native CGO or external symbolicator service required.
+
+### Mobile Vitals
+
+- **`APP_START_COLD` / `APP_START_WARM`** — Cold start reads the kernel process start timestamp via `sysctl` (`KERN_PROC_PID`) and measures until the first active frame, capturing both pre-main and post-main startup cost without `+load` overhead.
+- **`SLOW_FRAME_RATE` / `FROZEN_FRAME_RATE`** — Uses `CADisplayLink` with dynamic frame budget (`targetTimestamp - timestamp`), adapting automatically to both 60Hz and 120Hz ProMotion displays.
+
+## Verification & test coverage
+
+Before publishing, the iOS SDK and its OpenRUM backend integration are verified across:
+
+- **Protocol contract**: `packages/protocol/fixtures/valid-ios-mobile.json` validated against `envelope-v1.json` in CI.
+- **Backend, dSYM & Console**: Go unit tests for `SDKPlatformIOS`, Ingest native origin rules, Apple/Swift stack fingerprinting (including ASLR address shift invariance), `openrum-dsym-v1` symbol resolution, `@openrum/cli dsym upload`, and Console TypeScript/Vitest/production-bundle checks.
+- **Swift Package (`OpenRUMCoreTests` & `OpenRUMTests`)**: GitHub Actions `macos-15` CI runs both `swift test` and `xcodebuild test` on the iOS Simulator, covering DSN parsing, Envelope V1 serialization, deterministic FNV-1a sampling, 10-second error deduplication, PII scrubbing, breadcrumb ring buffer, atomic file queue priority eviction, gzip compression, backoff/retry via mock `URLProtocol`, Mach backtrace capture, FOOM detection, and Objective-C bridge initialization.
+
+## Related documentation
+
+<CardGrid>
+  <LinkCard
+    title="Android SDK Architecture & Guide"
+    description="Shared mobile protocol and native Android integration."
+    href="/docs/sdk/android/"
+  />
+  <LinkCard
+    title="Browser SDK"
+    description="Web monitoring through the same Envelope V1 pipeline."
+    href="/docs/sdk/browser/"
+  />
+</CardGrid>

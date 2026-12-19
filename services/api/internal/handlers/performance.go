@@ -18,6 +18,10 @@ type performanceQueries interface {
 	Get(context.Context, query.PerformanceFilters) (query.PerformanceResult, error)
 }
 
+type mobilePerformanceQueries interface {
+	GetMobile(context.Context, query.MobilePerformanceFilters) (query.MobilePerformanceResult, error)
+}
+
 type PerformanceHandler struct {
 	projects overviewProjects
 	queries  performanceQueries
@@ -90,4 +94,69 @@ func parsePerformanceFilters(request *http.Request, projectID uuid.UUID) (query.
 		Release: values.Get("release"), Route: values.Get("route"), Metric: values.Get("metric"),
 		Percentile: values.Get("percentile"), Browser: values.Get("browser"), DeviceType: values.Get("deviceType"), Country: values.Get("country"),
 	})
+}
+
+func (handler *PerformanceHandler) GetMobile(writer http.ResponseWriter, request *http.Request) {
+	principal, ok := httpx.PrincipalFromContext(request.Context())
+	if !ok {
+		httpx.WriteError(writer, request, http.StatusUnauthorized, "UNAUTHENTICATED", "Authentication is required.")
+		return
+	}
+	projectID, ok := parsePathUUID(writer, request, "projectId")
+	if !ok {
+		return
+	}
+	if _, err := handler.projects.GetForUser(request.Context(), principal.UserID, projectID); err != nil {
+		writeControlPlaneError(writer, request, handler.logger, err)
+		return
+	}
+	mobileQueries, ok := handler.queries.(mobilePerformanceQueries)
+	if !ok {
+		httpx.WriteError(writer, request, http.StatusServiceUnavailable, "QUERY_UNAVAILABLE", "Mobile performance data is unavailable.")
+		return
+	}
+	values := request.URL.Query()
+	from, err := time.Parse(time.RFC3339Nano, values.Get("from"))
+	if err != nil {
+		httpx.WriteError(writer, request, http.StatusBadRequest, "VALIDATION_ERROR", "A valid UTC range up to 30 days is required.")
+		return
+	}
+	to, err := time.Parse(time.RFC3339Nano, values.Get("to"))
+	if err != nil {
+		httpx.WriteError(writer, request, http.StatusBadRequest, "VALIDATION_ERROR", "A valid UTC range up to 30 days is required.")
+		return
+	}
+	filters, err := query.NormalizeMobilePerformanceFilters(query.MobilePerformanceFilters{
+		ProjectID:   projectID,
+		From:        from,
+		To:          to,
+		Environment: values.Get("environment"),
+		Release:     values.Get("release"),
+		Route:       values.Get("route"),
+		Metric:      values.Get("metric"),
+		OSVersion:   values.Get("osVersion"),
+		DeviceType:  values.Get("deviceType"),
+		Country:     values.Get("country"),
+	})
+	if err != nil {
+		httpx.WriteError(writer, request, http.StatusBadRequest, "VALIDATION_ERROR", "Mobile performance filters are invalid.")
+		return
+	}
+	ctx, cancel := context.WithTimeout(request.Context(), 10*time.Second)
+	defer cancel()
+	result, err := mobileQueries.GetMobile(ctx, filters)
+	if err != nil {
+		if errors.Is(err, query.ErrInvalidPerformanceFilters) {
+			httpx.WriteError(writer, request, http.StatusBadRequest, "VALIDATION_ERROR", "Mobile performance filters are invalid.")
+			return
+		}
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			httpx.WriteError(writer, request, http.StatusUnprocessableEntity, "QUERY_TOO_EXPENSIVE", "The mobile performance query exceeded its time budget.")
+			return
+		}
+		handler.logger.Error().Err(err).Str("project_id", projectID.String()).Msg("mobile performance query failed")
+		httpx.WriteError(writer, request, http.StatusServiceUnavailable, "QUERY_UNAVAILABLE", "Mobile performance data is temporarily unavailable.")
+		return
+	}
+	writeJSON(writer, http.StatusOK, result)
 }

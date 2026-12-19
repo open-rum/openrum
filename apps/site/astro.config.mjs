@@ -264,6 +264,18 @@ export default defineConfig({
               ],
             },
             {
+              label: "iOS SDK",
+              translations: { zh: "iOS SDK", "zh-CN": "iOS SDK" },
+              collapsed: true,
+              items: [
+                {
+                  slug: "docs/sdk/ios",
+                  label: "Architecture & Guide",
+                  translations: { zh: "架构与接入指南", "zh-CN": "架构与接入指南" },
+                },
+              ],
+            },
+            {
               label: "Source Maps",
               translations: { zh: "Source Map", "zh-CN": "Source Map" },
               collapsed: true,

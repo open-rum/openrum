@@ -26,6 +26,7 @@ export const artifactSchema = z.object({
   id: z.string(),
   releaseId: z.string(),
   artifactName: z.string(),
+  artifactType: z.enum(["sourcemap", "proguard", "dsym"]).optional(),
   sizeBytes: z.number().int().positive(),
   status: z.enum(["pending", "ready", "failed"]),
   errorMessage: z.string().nullable().optional(),
@@ -130,7 +131,13 @@ export function listArtifacts(projectId: string, releaseId: string, signal?: Abo
 export function createArtifact(
   projectId: string,
   releaseId: string,
-  input: { artifactName: string; sha256: string; sizeBytes: number; replace?: boolean },
+  input: {
+    artifactName: string;
+    artifactType?: "sourcemap" | "proguard" | "dsym";
+    sha256: string;
+    sizeBytes: number;
+    replace?: boolean;
+  },
 ) {
   return requestJSON(createdArtifactSchema, `${releasePath(projectId, releaseId)}/artifacts`, {
     method: "POST",

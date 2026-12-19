@@ -39,7 +39,6 @@ export async function choices(
   kind?: string | null,
   name?: string | null,
 ): Promise<Choice[]> {
-  if (kind && kind !== "custom") return [];
   if (name && kind) return [reportChoice(kind, name)];
   const mock = await fixtures();
   const items = mock
@@ -52,9 +51,7 @@ export async function choices(
         base(project) + "report-fields?" + params(end, 30),
         { signal },
       );
-  return items
-    .filter((item) => item.kind === "custom")
-    .map((item) => reportChoice(item.kind, item.name));
+  return items.map((item) => reportChoice(item.kind, item.name));
 }
 
 export function reportChoice(kind: string, name: string): Choice {

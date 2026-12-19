@@ -59,15 +59,17 @@ func TestValidateCreateProjectDefaultsSDKPlatform(t *testing.T) {
 	}
 }
 
-func TestValidateCreateProjectAcceptsAndroidWithEmptyOrigins(t *testing.T) {
-	input, ok := validateCreateProject(createProjectRequest{
-		Name:           "Shop Android",
-		Slug:           "shop-android",
-		SDKPlatform:    metadata.SDKPlatformAndroid,
-		AllowedOrigins: []string{},
-	}, uuid.New())
-	if !ok || input.SDKPlatform != metadata.SDKPlatformAndroid || len(input.AllowedOrigins) != 0 {
-		t.Fatalf("android project validation failed: valid=%v input=%+v", ok, input)
+func TestValidateCreateProjectAcceptsNativeMobileWithEmptyOrigins(t *testing.T) {
+	for _, platform := range []metadata.SDKPlatform{metadata.SDKPlatformAndroid, metadata.SDKPlatformIOS} {
+		input, ok := validateCreateProject(createProjectRequest{
+			Name:           "Shop " + string(platform),
+			Slug:           "shop-" + string(platform),
+			SDKPlatform:    platform,
+			AllowedOrigins: []string{},
+		}, uuid.New())
+		if !ok || input.SDKPlatform != platform || len(input.AllowedOrigins) != 0 {
+			t.Fatalf("%s project validation failed: valid=%v input=%+v", platform, ok, input)
+		}
 	}
 }
 

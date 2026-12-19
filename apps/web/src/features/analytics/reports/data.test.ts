@@ -64,10 +64,10 @@ it("only limits multiple groups or active filters to seven days", () => {
   expect(exceedsReportWindow({ ...single, filters: { device: "" } })).toBe(false);
 });
 
-it("rejects direct system analysis links but accepts custom events with the same name", async () => {
+it("accepts both built-in system events and custom events with the same name", async () => {
   const signal = new AbortController().signal;
   for (const kind of ["click", "page_view", "navigation"]) {
-    expect(await choices("p", 0, signal, kind, kind)).toEqual([]);
+    expect((await choices("p", 0, signal, kind, kind))[0].create().kind).toBe(kind);
     expect((await choices("p", 0, signal, "custom", kind))[0].create().kind).toBe("custom");
   }
 });

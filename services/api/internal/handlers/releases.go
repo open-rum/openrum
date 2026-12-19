@@ -263,7 +263,9 @@ func (handler *ReleaseHandler) CreateArtifact(writer http.ResponseWriter, reques
 	if payload.ArtifactType == "" {
 		payload.ArtifactType = metadata.ArtifactTypeSourceMap
 	}
-	if payload.ArtifactType != metadata.ArtifactTypeSourceMap && payload.ArtifactType != metadata.ArtifactTypeProGuard {
+	if payload.ArtifactType != metadata.ArtifactTypeSourceMap &&
+		payload.ArtifactType != metadata.ArtifactTypeProGuard &&
+		payload.ArtifactType != metadata.ArtifactTypeDSYM {
 		writeReleaseValidationError(writer, request)
 		return
 	}

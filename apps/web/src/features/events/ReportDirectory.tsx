@@ -50,7 +50,6 @@ export function ReportMenu({
   name: string;
 }) {
   const items = forEvent(directory.items, kind, name);
-  if (kind !== "custom" && !items.length) return null;
   const href = (id?: string) => analysisLink(directory.project, kind, name, id, directory.view);
   return (
     <div
@@ -77,23 +76,19 @@ export function ReportMenu({
                 </a>
               </DropdownMenuItem>
             ))}
-            {kind === "custom" && (
-              <DropdownMenuItem asChild>
-                <a href={href() + "&new=1"}>
-                  <Plus size={14} />
-                  {zh ? "新建报表" : "New report"}
-                </a>
-              </DropdownMenuItem>
-            )}
+            <DropdownMenuItem asChild>
+              <a href={href() + "&new=1"}>
+                <Plus size={14} />
+                {zh ? "新建报表" : "New report"}
+              </a>
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       )}
-      {kind === "custom" && (
-        <a className="btn btn-sm btn-ghost text-primary max-sm:px-1" href={href()}>
-          <ChartColumn size={15} className="max-sm:hidden" />
-          {zh ? "分析" : "Analyze"}
-        </a>
-      )}
+      <a className="btn btn-sm btn-ghost text-primary max-sm:px-1" href={href()}>
+        <ChartColumn size={15} className="max-sm:hidden" />
+        {zh ? "分析" : "Analyze"}
+      </a>
     </div>
   );
 }

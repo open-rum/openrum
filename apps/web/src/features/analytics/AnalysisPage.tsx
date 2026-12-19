@@ -45,7 +45,6 @@ import { isMetric, additive, type Report, type Row } from "./reports/eventReport
 import { label, display, format, zh, demo } from "./reports/reportLabels";
 import { ReportFields } from "./reports/ReportFields";
 import {
-  reportChoice,
   choices,
   exceedsReportWindow,
   sampleRequest,
@@ -75,19 +74,10 @@ export function AnalysisPage() {
   const params = new URLSearchParams(location.search);
   const kind = params.get("eventKind"),
     event = params.get("eventName");
-  const saved = library.items.find((s) => s.id === params.get("report"))?.report;
-  const legacy =
-    saved &&
-    saved.kind !== "custom" &&
-    params.get("new") !== "1" &&
-    (!kind || kind === saved.kind) &&
-    (!event || event === saved.event)
-      ? saved
-      : undefined;
   const catalog = useQuery({
     queryKey: ["report-catalog", projectId, kind, event, end],
     queryFn: ({ signal }) => choices(projectId!, end, signal, kind, event),
-    enabled: !!projectId && !legacy,
+    enabled: !!projectId,
     staleTime: 300000,
     retry: false,
     placeholderData: (prev, query) =>
@@ -98,7 +88,7 @@ export function AnalysisPage() {
         : undefined,
   });
   if (!projectId) return null;
-  const options = legacy ? [reportChoice(legacy.kind, legacy.event)] : catalog.data;
+  const options = catalog.data;
   if (!session.data || !options?.length || !library.ready)
     return (
       <ConsolePage width="fluid">
@@ -128,16 +118,9 @@ export function AnalysisPage() {
           </button>
         ) : catalog.isPending || session.isPending || !library.ready ? (
           <div className="skeleton h-56" />
-        ) : kind && kind !== "custom" ? (
-          <div className="card card-border items-center gap-3 py-16">
-            {zh ? "仅自定义事件支持新建分析" : "New analyses require a custom event"}
-            <a className="btn btn-sm" href={directoryLink(projectId)}>
-              {zh ? "返回事件列表" : "Back to events"}
-            </a>
-          </div>
         ) : (
           <div className="card card-border items-center py-16">
-            {zh ? "近 30 天没有自定义事件" : "No custom events in the last 30 days"}
+            {zh ? "近 30 天没有事件数据" : "No events in the last 30 days"}
           </div>
         )}
       </ConsolePage>
@@ -313,8 +296,7 @@ function Analysis({
       )
         return;
       session.clear(base.id);
-      if (choice.kind !== "custom") window.location.assign(directoryLink(projectId, "reports"));
-      else openReport("");
+      openReport("");
     } else {
       const next = { ...report, name: name.trim() };
       const result = await library.write(
@@ -437,9 +419,7 @@ function Analysis({
                 openReport(e.target.value);
               }}
             >
-              {choice.kind === "custom" && (
-                <option value="">{zh ? "新建分析" : "New analysis"}</option>
-              )}
+              <option value="">{zh ? "新建分析" : "New analysis"}</option>
               {related.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.favorite ? "★ " : ""}
@@ -516,18 +496,16 @@ function Analysis({
                     </button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-max min-w-44 whitespace-nowrap">
-                    {choice.kind === "custom" && (
-                      <DropdownMenuItem
-                        onSelect={() => {
-                          setName((nameText + (zh ? " 副本" : " copy")).slice(0, 48));
-                          setShared(false);
-                          setDialog("copy");
-                        }}
-                      >
-                        <Copy size={15} />
-                        {zh ? "复制" : "Copy"}
-                      </DropdownMenuItem>
-                    )}
+                    <DropdownMenuItem
+                      onSelect={() => {
+                        setName((nameText + (zh ? " 副本" : " copy")).slice(0, 48));
+                        setShared(false);
+                        setDialog("copy");
+                      }}
+                    >
+                      <Copy size={15} />
+                      {zh ? "复制" : "Copy"}
+                    </DropdownMenuItem>
                     <DropdownMenuItem
                       onSelect={async () => {
                         const pinned = !selected.pinned;

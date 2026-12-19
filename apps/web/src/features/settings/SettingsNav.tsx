@@ -19,6 +19,7 @@ import {
   UsersRoundIcon,
 } from "lucide-react";
 
+import { getSymbolProfile } from "@/features/releases/symbolProfile";
 import type { Project } from "@/lib/api/projects";
 import { projectDataSettings } from "./projectDataSettings";
 
@@ -96,7 +97,7 @@ export function SettingsNav({
                 params={{ projectId: project.id }}
                 icon={<FileArchiveIcon />}
               >
-                Source Map
+                {getSymbolProfile(project.sdkPlatform).navLabel}
               </NavItem>
 
               <NavItem

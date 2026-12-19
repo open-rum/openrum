@@ -1,4 +1,5 @@
 import type {
+  OpenRUMDSYMOptions,
   OpenRUMProGuardOptions,
   OpenRUMSourceMapOptions,
   SourceMapUploadResult,
@@ -12,6 +13,7 @@ export type Context = {
   stderr: (text: string) => void;
   upload: (options: OpenRUMSourceMapOptions) => Promise<SourceMapUploadResult>;
   uploadProGuard?: (options: OpenRUMProGuardOptions) => Promise<SourceMapUploadResult>;
+  uploadDSYM?: (options: OpenRUMDSYMOptions) => Promise<SourceMapUploadResult>;
   /** Runs the Go development-stack tool from the repository root; resolves to its exit code. */
   forward: (root: string, args: string[]) => Promise<number>;
 };

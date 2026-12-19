@@ -9,6 +9,7 @@ import {
   androidGradleSnippet,
   cdnSnippet,
   integrationSnippet,
+  iosSpmSnippet,
   type CDNLoadMode,
 } from "./sdkSnippets";
 import { toast } from "sonner";
@@ -37,6 +38,10 @@ const platformPlacement: Record<SDKPlatform, { file: string; instruction: string
   android: {
     file: "MyApplication.kt",
     instruction: tr("在 Application.onCreate() 中初始化一次。"),
+  },
+  ios: {
+    file: "MyApp.swift",
+    instruction: tr("在应用启动入口（App.init 或 AppDelegate）中初始化一次。"),
   },
 };
 
@@ -68,18 +73,22 @@ export function InstallSnippet({ dsn, environment, platform }: InstallSnippetPro
     }
   }
 
-  if (platform === "android") {
-    const gradle = androidGradleSnippet();
+  if (platform === "android" || platform === "ios") {
+    const isIOS = platform === "ios";
+    const depSnippet = isIOS ? iosSpmSnippet() : androidGradleSnippet();
+    const depHeading = isIOS ? tr("1. 添加 Swift Package 依赖") : tr("1. 添加 Gradle 依赖");
+    const depAria = isIOS ? tr("添加 Swift Package 依赖") : tr("添加 Gradle 依赖");
+    const depFile = isIOS ? "Package.swift" : "app/build.gradle.kts";
     return (
       <div className="flex min-w-0 flex-col gap-5">
-        <section className="space-y-2" aria-label={tr("添加 Gradle 依赖")}>
-          <h3 className="text-sm font-medium">{tr("1. 添加 Gradle 依赖")}</h3>
+        <section className="space-y-2" aria-label={depAria}>
+          <h3 className="text-sm font-medium">{depHeading}</h3>
           <Snippet
-            value={gradle}
-            label="app/build.gradle.kts"
+            value={depSnippet}
+            label={depFile}
             copyLabel={tr("复制配置")}
             copied={copied === "install"}
-            onCopy={() => void copy("install", gradle)}
+            onCopy={() => void copy("install", depSnippet)}
           />
         </section>
         <section className="space-y-2" aria-label={tr("初始化 SDK")}>

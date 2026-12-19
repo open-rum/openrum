@@ -213,10 +213,12 @@ describe("event explorer", () => {
     const search = list().getByRole("searchbox");
     const rows = () => list().getAllByRole("row").length - 1;
     expect(rows()).toBe(2);
-    expect(list().getAllByRole("link", { name: "分析" })).toHaveLength(1);
-    expect(list().getByRole("link", { name: "分析" }).getAttribute("href")).toContain(
-      "order_completed",
-    );
+    expect(list().getAllByRole("link", { name: "分析" })).toHaveLength(2);
+    expect(
+      list()
+        .getAllByRole("link", { name: "分析" })
+        .some((link) => link.getAttribute("href")?.includes("order_completed")),
+    ).toBe(true);
     fireEvent.click(checkbox);
     expect(rows()).toBe(1);
     expect(list().getByText("order_completed")).toBeTruthy();
@@ -267,7 +269,9 @@ describe("event explorer", () => {
     ).toBe(true);
     fireEvent.keyDown(dialog, { key: "ArrowDown" });
     expect(within(dialog).getByRole("heading", { name: "页面访问" })).toBeTruthy();
-    expect(within(dialog).queryByRole("link", { name: "分析" })).toBeNull();
+    expect(within(dialog).getByRole("link", { name: "分析" }).getAttribute("href")).toContain(
+      "eventKind=page_view",
+    );
     fireEvent.click(within(dialog).getByRole("button", { name: "上一个事件" }));
     expect(within(dialog).getByRole("link", { name: "分析" })).toBeTruthy();
     expect(within(dialog).getByRole("heading", { name: "order_completed" })).toBeTruthy();

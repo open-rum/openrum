@@ -6,8 +6,10 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
+import type { SDKPlatform } from "@/lib/api/projects";
 import type { Release } from "@/lib/api/releases";
 import { formatBytes } from "./format";
+import { getSymbolProfile } from "./symbolProfile";
 import {
   artifactNameFor,
   normalizeUrlPrefix,
@@ -34,29 +36,33 @@ const statusLabels: Record<UploadStatus, string> = {
 export function ArtifactUploader({
   projectId,
   release,
+  sdkPlatform,
   disabledReason,
   maxBytes,
   remapWindowDays,
 }: {
   projectId: string;
   release: Release;
+  sdkPlatform?: SDKPlatform;
   /** Set when uploads cannot work (e.g. storage not configured); disables the pickers. */
   disabledReason?: string;
   maxBytes?: number;
   remapWindowDays: number;
 }) {
+  const profile = getSymbolProfile(sdkPlatform);
   const [prefix, setPrefix] = useState("");
   const [dragging, setDragging] = useState(false);
   const [selection, setSelection] = useState<{ files: SelectedFile[]; ignored: number }>();
-  const upload = useArtifactUpload(projectId, release.id, maxBytes);
+  const upload = useArtifactUpload(projectId, release.id, maxBytes, profile.artifactType);
   const started = upload.items.length > 0;
   const disabled = Boolean(disabledReason) || upload.busy;
   const normalizedPrefix = normalizeUrlPrefix(prefix);
+  const maxMiB = Math.floor((maxBytes ?? 64 * 1024 * 1024) / 1024 / 1024);
 
   function pick(list: FileList | null) {
     if (!list?.length) return;
     upload.clear();
-    setSelection(selectedFilesFrom(list));
+    setSelection(selectedFilesFrom(list, profile.extensions));
   }
 
   function handleDragOver(event: DragEvent<HTMLDivElement>) {
@@ -80,33 +86,35 @@ export function ArtifactUploader({
   }
 
   return (
-    <section className="flex flex-col gap-4" aria-label={tr("上传 Source Map")}>
-      <Field>
-        <FieldLabel htmlFor="artifact-url-prefix">{tr("URL 路径前缀")}</FieldLabel>
-        <Input
-          id="artifact-url-prefix"
-          value={prefix}
-          placeholder={tr("例如 static/app/，站点根目录留空")}
-          disabled={upload.busy}
-          onChange={(event) => setPrefix(event.target.value)}
-        />
-        <FieldDescription className="text-xs leading-5">
-          {tr(
-            "脚本 URL 中域名之后、构建目录之前的部分。匹配名 = 前缀 + 文件在构建目录中的相对路径，例如 脚本",
-          )}{" "}
-          <code className="rounded-selector bg-base-200 px-1.5 py-0.5 font-mono text-xs break-all text-base-content">
-            https://cdn.example.com/{normalizedPrefix}assets/index-abc123.js
-          </code>{" "}
-          {tr("对应")}{" "}
-          <code
-            data-testid="artifact-name-example"
-            className="rounded-selector bg-base-200 px-1.5 py-0.5 font-mono text-xs break-all text-base-content"
-          >
-            {artifactNameFor(EXAMPLE_PATH, prefix)}
-          </code>
-          {tr("。")}
-        </FieldDescription>
-      </Field>
+    <section className="flex flex-col gap-4" aria-label={profile.uploadSectionAriaLabel}>
+      {profile.needsUrlPrefix ? (
+        <Field>
+          <FieldLabel htmlFor="artifact-url-prefix">{tr("URL 路径前缀")}</FieldLabel>
+          <Input
+            id="artifact-url-prefix"
+            value={prefix}
+            placeholder={tr("例如 static/app/，站点根目录留空")}
+            disabled={upload.busy}
+            onChange={(event) => setPrefix(event.target.value)}
+          />
+          <FieldDescription className="text-xs leading-5">
+            {tr(
+              "脚本 URL 中域名之后、构建目录之前的部分。匹配名 = 前缀 + 文件在构建目录中的相对路径，例如 脚本",
+            )}{" "}
+            <code className="rounded-selector bg-base-200 px-1.5 py-0.5 font-mono text-xs break-all text-base-content">
+              https://cdn.example.com/{normalizedPrefix}assets/index-abc123.js
+            </code>{" "}
+            {tr("对应")}{" "}
+            <code
+              data-testid="artifact-name-example"
+              className="rounded-selector bg-base-200 px-1.5 py-0.5 font-mono text-xs break-all text-base-content"
+            >
+              {artifactNameFor(EXAMPLE_PATH, prefix)}
+            </code>
+            {tr("。")}
+          </FieldDescription>
+        </Field>
+      ) : null}
 
       <div
         className="flex flex-wrap items-center gap-4 rounded-box border border-dashed border-base-300 bg-base-200/50 p-4 transition-colors hover:border-primary/60 data-[dragging=true]:border-primary data-[dragging=true]:bg-primary/5"
@@ -117,35 +125,32 @@ export function ArtifactUploader({
       >
         <UploadCloudIcon className="size-6 shrink-0 text-base-content/70" aria-hidden="true" />
         <span className="grid min-w-0 flex-1 gap-1">
-          <strong className="text-sm font-medium text-base-content">
-            {tr("拖放或选择构建目录 / .map 文件")}
-          </strong>
+          <strong className="text-sm font-medium text-base-content">{profile.dropTitle}</strong>
           <small className="text-xs leading-5 text-base-content/70">
-            {tr(
-              "拖放 .map 文件或选择文件夹上传；选择文件夹时会保留子目录结构，只上传其中的 .map 文件，单个文件上限 ",
-            )}
-            {Math.floor((maxBytes ?? 64 * 1024 * 1024) / 1024 / 1024)} MiB{tr("。")}
+            {profile.dropHint(maxMiB)}
           </small>
           {disabledReason ? <small className="text-xs text-warning">{disabledReason}</small> : null}
         </span>
         <div className="flex flex-wrap gap-2">
-          <Button asChild variant="outline" size="sm" aria-disabled={disabled || undefined}>
-            <label className={disabled ? "pointer-events-none opacity-50" : "cursor-pointer"}>
-              <FolderUpIcon />
-              {tr("选择文件夹")}
-              <input
-                className="sr-only"
-                type="file"
-                aria-label={tr("选择构建目录")}
-                disabled={disabled}
-                ref={(node) => node?.setAttribute("webkitdirectory", "")}
-                onChange={(event) => {
-                  pick(event.currentTarget.files);
-                  event.currentTarget.value = "";
-                }}
-              />
-            </label>
-          </Button>
+          {profile.allowFolder ? (
+            <Button asChild variant="outline" size="sm" aria-disabled={disabled || undefined}>
+              <label className={disabled ? "pointer-events-none opacity-50" : "cursor-pointer"}>
+                <FolderUpIcon />
+                {tr("选择文件夹")}
+                <input
+                  className="sr-only"
+                  type="file"
+                  aria-label={tr("选择构建目录")}
+                  disabled={disabled}
+                  ref={(node) => node?.setAttribute("webkitdirectory", "")}
+                  onChange={(event) => {
+                    pick(event.currentTarget.files);
+                    event.currentTarget.value = "";
+                  }}
+                />
+              </label>
+            </Button>
+          ) : null}
           <Button asChild variant="outline" size="sm" aria-disabled={disabled || undefined}>
             <label className={disabled ? "pointer-events-none opacity-50" : "cursor-pointer"}>
               <FileUpIcon />
@@ -153,9 +158,9 @@ export function ArtifactUploader({
               <input
                 className="sr-only"
                 type="file"
-                multiple
-                accept=".map,application/json"
-                aria-label={tr("选择 Source Map 文件")}
+                multiple={profile.kind === "web"}
+                accept={profile.inputAccept}
+                aria-label={profile.selectFileAriaLabel}
                 disabled={disabled}
                 onChange={(event) => {
                   pick(event.currentTarget.files);
@@ -174,9 +179,9 @@ export function ArtifactUploader({
               {started ? (
                 <UploadSummary summary={upload.summary} />
               ) : (
-                tr("已选择 {0} 个 .map 文件", selection.files.length)
+                profile.selectedFilesText(selection.files.length)
               )}
-              {selection.ignored ? tr("，忽略 {0} 个非 .map 文件", selection.ignored) : ""}
+              {selection.ignored ? profile.ignoredFilesText(selection.ignored) : ""}
             </p>
             <div className="flex items-center gap-2">
               {!started ? (

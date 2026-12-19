@@ -225,7 +225,7 @@ func (out *EventLibrary) apply(ctx context.Context, tx *sql.Tx, user, project uu
 		return changedEventReport(res, err)
 	}
 	if a.Action == "create" || a.Action == "import" {
-		if a.Report.Kind != "custom" || !a.Report.valid() {
+		if !a.Report.valid() {
 			return ErrInvalidEventReport
 		}
 		if a.Shared && (!out.CanShare || a.Action == "import") {
@@ -290,8 +290,7 @@ func (out *EventLibrary) apply(ctx context.Context, tx *sql.Tx, user, project uu
 	case "delete":
 		_, err = tx.ExecContext(ctx, `DELETE FROM event_reports WHERE project_id=$1 AND id=$2`, project, a.ID)
 	case "update":
-		// Allow existing system reports to be edited without retargeting another report to a system event.
-		if !a.Report.valid() || (a.Report.Kind != "custom" && (kind != a.Report.Kind || event != a.Report.Event)) {
+		if !a.Report.valid() {
 			return ErrInvalidEventReport
 		}
 		config, marshalErr := json.Marshal(a.Report)

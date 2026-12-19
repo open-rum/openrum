@@ -15,6 +15,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import type { SDKPlatform } from "@/lib/api/projects";
 import {
   deleteArtifact,
   deleteRelease,
@@ -28,20 +29,24 @@ import { ArtifactUploader } from "./ArtifactUploader";
 import { formatBytes } from "./format";
 import { OBJECT_STORAGE_SETTINGS_PATH } from "./releaseLinks";
 import { ReleaseCountBadge } from "./ReleaseList";
+import { getSymbolProfile } from "./symbolProfile";
 
 export function ReleaseArtifactsCard({
   projectId,
+  sdkPlatform,
   release,
   status,
   instanceAdmin,
   onDeleted,
 }: {
   projectId: string;
+  sdkPlatform?: SDKPlatform;
   release: Release;
   status?: SourceMapStatus;
   instanceAdmin: boolean;
   onDeleted: (release: Release) => void;
 }) {
+  const profile = getSymbolProfile(sdkPlatform);
   const client = useQueryClient();
   const artifactsKey = ["artifacts", projectId, release.id];
   const artifacts = useQuery({
@@ -58,7 +63,7 @@ export function ReleaseArtifactsCard({
   const removeRelease = useMutation({
     mutationFn: () => deleteRelease(projectId, release.id),
     onSuccess: () => {
-      toast.success(tr("已删除版本 {0} 及其 Source Map", release.version));
+      toast.success(profile.deletedReleaseToast(release.version));
       client.removeQueries({ queryKey: artifactsKey });
       void client.invalidateQueries({ queryKey: ["releases", projectId] });
       onDeleted(release);
@@ -86,7 +91,7 @@ export function ReleaseArtifactsCard({
             </Badge>
           </CardTitle>
           <CardDescription className="flex flex-wrap items-center gap-2">
-            <ReleaseCountBadge release={release} />
+            <ReleaseCountBadge release={release} sdkPlatform={sdkPlatform} />
             {deleteLimited ? <DeleteLimitedBadge /> : null}
             {release.commitSha ? (
               <code className="rounded-selector bg-base-200 px-1.5 py-0.5 font-mono text-xs text-base-content">
@@ -104,6 +109,7 @@ export function ReleaseArtifactsCard({
         <ArtifactUploader
           key={release.id}
           projectId={projectId}
+          sdkPlatform={sdkPlatform}
           release={release}
           disabledReason={disabledReason}
           maxBytes={status?.maxArtifactBytes}
@@ -168,7 +174,7 @@ export function ReleaseArtifactsCard({
         ) : null}
         {artifacts.data && !artifacts.data.artifacts.length ? (
           <p className="rounded-box border border-dashed border-base-300 px-4 py-6 text-center text-sm text-base-content/70">
-            {tr("这个版本还没有 Source Map。")}
+            {profile.emptyArtifactLabel}
           </p>
         ) : null}
         {removeArtifact.error ? (

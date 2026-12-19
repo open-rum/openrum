@@ -1,6 +1,10 @@
+import { execFile as execFileCb } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { relative, resolve, sep } from "node:path";
+import { basename, relative, resolve, sep } from "node:path";
+import { promisify } from "node:util";
+
+const execFile = promisify(execFileCb);
 
 /** Largest Source Map the server accepts (64 MiB). */
 export const MAX_ARTIFACT_BYTES = 64 * 1024 * 1024;
@@ -108,7 +112,7 @@ type CreatedArtifact = {
 };
 type LocalMap = {
   artifactName: string;
-  artifactType?: "sourcemap" | "proguard";
+  artifactType?: "sourcemap" | "proguard" | "dsym";
   contents?: NonSharedBuffer;
   sizeBytes: number;
 };
@@ -117,6 +121,13 @@ export type OpenRUMProGuardOptions = Omit<OpenRUMSourceMapOptions, "outDir" | "u
   /** Path to the ProGuard / R8 mapping.txt file. */
   file: string;
   /** Optional artifact name stored on the Release. Defaults to `mapping.txt`. */
+  artifactName?: string;
+};
+
+export type OpenRUMDSYMOptions = Omit<OpenRUMSourceMapOptions, "outDir" | "urlPrefix"> & {
+  /** Path to an Apple `.dSYM` bundle directory or a pre-extracted `.openrum-dsym.json` file. */
+  file: string;
+  /** Optional artifact name stored on the Release. Defaults to `<image>.openrum-dsym.json`. */
   artifactName?: string;
 };
 
@@ -284,6 +295,196 @@ export async function uploadProGuardMapping(
   }
   logger.info(summary);
   return result;
+}
+
+type DSYMSymbolEntry = {
+  offset: number;
+  symbol: string;
+};
+
+type DSYMSymbolTable = {
+  format: "openrum-dsym-v1";
+  image: string;
+  uuid?: string;
+  arch?: string;
+  symbols: DSYMSymbolEntry[];
+};
+
+/**
+ * Uploads Apple dSYM symbols for an iOS Release.
+ *
+ * Accepts either:
+ * - A `.dSYM` bundle directory (macOS: extracts UUID via `dwarfdump --uuid` and sorted defined
+ *   text symbols via `nm -n --defined-only` into a compact `openrum-dsym-v1` JSON table), or
+ * - A pre-extracted `.openrum-dsym.json` file (cross-platform).
+ */
+export async function uploadDSYMSymbols(
+  options: OpenRUMDSYMOptions,
+): Promise<SourceMapUploadResult> {
+  const auth = validateOptions(options);
+  const logger = options.logger ?? console;
+  if (!options.file?.trim()) {
+    throw new Error(
+      "OpenRUM: dSYM upload requires `file` (path to a .dSYM bundle or .openrum-dsym.json).",
+    );
+  }
+  const filePath = resolve(options.file.trim());
+  const info = await stat(filePath);
+  let payload: NonSharedBuffer;
+  let defaultArtifactName: string;
+
+  if (info.isDirectory()) {
+    const table = await extractDSYMBundle(filePath);
+    payload = Buffer.from(JSON.stringify(table), "utf8");
+    defaultArtifactName = `${table.image}.openrum-dsym.json`;
+  } else {
+    payload = await readFile(filePath);
+    let parsed: Partial<DSYMSymbolTable>;
+    try {
+      parsed = JSON.parse(payload.toString("utf8")) as Partial<DSYMSymbolTable>;
+    } catch {
+      throw new Error(
+        `OpenRUM: ${filePath} is not a .dSYM directory or valid openrum-dsym-v1 JSON file.`,
+      );
+    }
+    if (parsed.format !== "openrum-dsym-v1" || !Array.isArray(parsed.symbols)) {
+      throw new Error(
+        `OpenRUM: ${filePath} must use format "openrum-dsym-v1" with a "symbols" array.`,
+      );
+    }
+    defaultArtifactName =
+      parsed.image && parsed.image.trim()
+        ? `${parsed.image.trim()}.openrum-dsym.json`
+        : basename(filePath);
+  }
+
+  const artifactName = options.artifactName?.trim() || defaultArtifactName;
+  const map: LocalMap =
+    payload.byteLength > MAX_ARTIFACT_BYTES
+      ? { artifactName, artifactType: "dsym", sizeBytes: payload.byteLength }
+      : {
+          artifactName,
+          artifactType: "dsym",
+          sizeBytes: payload.byteLength,
+          contents: payload,
+        };
+
+  const client = new ApiClient(options, auth);
+  const release = await client
+    .json<Release>(`/api/v1/projects/${encodeURIComponent(options.projectId)}/releases`, {
+      method: "POST",
+      body: JSON.stringify({
+        version: options.release,
+        dist: options.dist ?? "",
+        commitSha: options.commitSha ?? "",
+        deployedAt: new Date().toISOString(),
+      }),
+    })
+    .catch((error: unknown) => {
+      throw new Error(
+        `OpenRUM could not create release ${options.release} for project ${options.projectId} at ${options.baseUrl}: ${describeFailure(error, options)}`,
+        { cause: error },
+      );
+    });
+
+  let fileResult: SourceMapFileResult;
+  try {
+    const skipped = await uploadOne(client, options, release.id, map);
+    fileResult = { artifactName, status: skipped ? "skipped" : "uploaded" };
+  } catch (error) {
+    fileResult = { artifactName, status: "failed", error: describeFailure(error, options) };
+  }
+
+  const result: SourceMapUploadResult = {
+    releaseId: release.id,
+    uploaded: fileResult.status === "uploaded" ? 1 : 0,
+    skipped: fileResult.status === "skipped" ? 1 : 0,
+    failed: fileResult.status === "failed" ? 1 : 0,
+    files: [fileResult],
+  };
+  const label = options.dist ? `${options.release} (dist ${options.dist})` : options.release;
+  const summary = `OpenRUM dSYM symbols for release ${label}: ${result.uploaded} uploaded, ${result.skipped} skipped (unchanged), ${result.failed} failed.`;
+  if (result.failed) {
+    logger.warn(summary);
+    logger.warn(`  ✗ ${fileResult.artifactName}: ${fileResult.error}`);
+    throw new OpenRUMUploadError(`OpenRUM dSYM symbol upload failed: ${fileResult.error}`, result);
+  }
+  logger.info(summary);
+  return result;
+}
+
+async function extractDSYMBundle(bundlePath: string): Promise<DSYMSymbolTable> {
+  const dwarfDir = resolve(bundlePath, "Contents", "Resources", "DWARF");
+  let entries;
+  try {
+    entries = await readdir(dwarfDir, { withFileTypes: true });
+  } catch {
+    throw new Error(
+      `OpenRUM: ${bundlePath} does not look like a .dSYM bundle (missing Contents/Resources/DWARF).`,
+    );
+  }
+  const binaryEntry = entries.find((e) => e.isFile());
+  if (!binaryEntry) {
+    throw new Error(`OpenRUM: no DWARF binary found in ${dwarfDir}.`);
+  }
+  const binaryPath = resolve(dwarfDir, binaryEntry.name);
+  const image = binaryEntry.name;
+
+  let uuid: string | undefined;
+  let arch: string | undefined;
+  try {
+    const { stdout } = await execFile("dwarfdump", ["--uuid", binaryPath], {
+      maxBuffer: 1024 * 1024,
+    });
+    const match = stdout.match(/UUID:\s+([0-9A-Fa-f-]+)\s+\(([^)]+)\)/);
+    if (match) {
+      uuid = match[1];
+      arch = match[2];
+    }
+  } catch {
+    // dwarfdump is optional; continue with symbol extraction
+  }
+
+  let nmStdout: string;
+  try {
+    const res = await execFile("nm", ["-n", "--defined-only", binaryPath], {
+      maxBuffer: 64 * 1024 * 1024,
+    });
+    nmStdout = res.stdout;
+  } catch (error) {
+    throw new Error(
+      `OpenRUM: failed to run 'nm' on ${binaryPath}. Run on macOS with Xcode Command Line Tools installed, or pass a pre-extracted .openrum-dsym.json file. (${error instanceof Error ? error.message : String(error)})`,
+    );
+  }
+
+  const symbols: DSYMSymbolEntry[] = [];
+  let textBase: bigint | undefined;
+  for (const line of nmStdout.split(/\r?\n/)) {
+    const match = line.match(/^([0-9a-fA-F]+)\s+([tTsS])\s+(.+)$/);
+    if (!match) continue;
+    const addr = BigInt("0x" + match[1]!);
+    const kind = match[2]!;
+    if (kind !== "t" && kind !== "T") continue;
+    const rawName = match[3]!.trim();
+    if (!rawName) continue;
+    if (textBase === undefined) {
+      // Standard arm64 Mach-O __TEXT vmaddr is 0x100000000; subtract it so offsets are image-relative.
+      textBase = addr >= 0x100000000n ? 0x100000000n : 0n;
+    }
+    const offset = Number(addr - textBase);
+    if (!Number.isSafeInteger(offset) || offset < 0) continue;
+    const symbol = rawName.startsWith("_") ? rawName.slice(1) : rawName;
+    if (symbols.length > 0 && symbols[symbols.length - 1]!.offset === offset) continue;
+    symbols.push({ offset, symbol });
+  }
+
+  return {
+    format: "openrum-dsym-v1",
+    image,
+    ...(uuid ? { uuid } : {}),
+    ...(arch ? { arch } : {}),
+    symbols,
+  };
 }
 
 async function uploadOne(

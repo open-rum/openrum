@@ -48,6 +48,7 @@ type Mapper struct {
 	storage       Storage
 	cache         *Cache
 	proguardCache *ProGuardCache
+	dsymCache     *DSYMCache
 }
 
 func NewMapper(artifacts ArtifactLister, storage Storage, cache *Cache) *Mapper {
@@ -59,6 +60,7 @@ func NewMapper(artifacts ArtifactLister, storage Storage, cache *Cache) *Mapper 
 		storage:       storage,
 		cache:         cache,
 		proguardCache: NewProGuardCache(128 << 20),
+		dsymCache:     NewDSYMCache(128 << 20),
 	}
 }
 
@@ -80,6 +82,10 @@ func (mapper *Mapper) MapStack(ctx context.Context, projectID uuid.UUID, release
 		jvmMatches := jvmStackFramePattern.FindAllStringSubmatch(raw, MaxStackFrames+1)
 		if len(jvmMatches) > 0 {
 			return mapper.mapJVMStack(ctx, projectID, release, dist, raw, jvmMatches)
+		}
+		appleMatches := appleStackFramePattern.FindAllStringSubmatch(raw, MaxStackFrames+1)
+		if len(appleMatches) > 0 {
+			return mapper.mapAppleStack(ctx, projectID, release, dist, raw, appleMatches)
 		}
 		result.Failure = FailureNoMapping
 		return result, nil
@@ -284,4 +290,102 @@ func (mapper *Mapper) loadProGuard(ctx context.Context, artifact Artifact) (*Pro
 		return nil, err
 	}
 	return mapper.proguardCache.GetOrParse(key, contents)
+}
+
+func (mapper *Mapper) mapAppleStack(ctx context.Context, projectID uuid.UUID, release, dist, raw string, matches [][]string) (MappedStack, error) {
+	result := MappedStack{Raw: raw, Status: "failed", Frames: []StackFrame{}}
+	if len(matches) > MaxStackFrames {
+		matches = matches[:MaxStackFrames]
+		result.Failure = FailureResourceLimit
+	}
+	ready, err := mapper.artifacts.ReadyArtifacts(ctx, projectID, release, dist)
+	if err != nil {
+		return MappedStack{Raw: raw, Status: "failed", Frames: []StackFrame{}}, retryable(err)
+	}
+	var dsymArtifacts []Artifact
+	for _, artifact := range ready {
+		if isDSYMArtifact(artifact) {
+			dsymArtifacts = append(dsymArtifacts, artifact)
+		}
+	}
+	if len(dsymArtifacts) == 0 {
+		result.Failure = FailureMissingArtifact
+		for _, match := range matches {
+			result.Frames = append(result.Frames, StackFrame{
+				Function: strings.TrimSpace(match[3]),
+				URL:      match[1],
+				Failure:  FailureMissingArtifact,
+			})
+		}
+		return result, nil
+	}
+	table, loadErr := mapper.loadDSYM(ctx, dsymArtifacts[0])
+	if errors.Is(loadErr, ErrRetryable) {
+		return MappedStack{Raw: raw, Status: "failed", Frames: []StackFrame{}}, loadErr
+	}
+	mappedCount := 0
+	for _, match := range matches {
+		image, symField, offsetStr := match[1], strings.TrimSpace(match[3]), match[4]
+		frame := StackFrame{
+			Function: symField,
+			URL:      image,
+		}
+		if loadErr != nil {
+			frame.Failure = failureOr(loadErr, FailureInvalidMap)
+			if result.Failure == "" {
+				result.Failure = frame.Failure
+			}
+		} else if offset, ok := parseAppleFrameOffset(symField, offsetStr); ok &&
+			(table.Image == "" || strings.EqualFold(table.Image, image)) {
+			if position, resolved := table.ResolveOffset(offset); resolved {
+				frame.Original = &position
+				mappedCount++
+			} else {
+				frame.Failure = FailureNoMapping
+			}
+		} else {
+			frame.Failure = FailureNoMapping
+		}
+		result.Frames = append(result.Frames, frame)
+	}
+	switch {
+	case mappedCount == len(result.Frames):
+		result.Status, result.Failure = "mapped", ""
+	case mappedCount > 0:
+		result.Status = "partial"
+	default:
+		result.Status = "failed"
+		if result.Failure == "" {
+			result.Failure = FailureNoMapping
+		}
+	}
+	return result, nil
+}
+
+func (mapper *Mapper) loadDSYM(ctx context.Context, artifact Artifact) (*DSYMSymbolTable, error) {
+	if mapper.dsymCache == nil {
+		mapper.dsymCache = NewDSYMCache(128 << 20)
+	}
+	key := ArtifactCacheKey(artifact)
+	if parsed, ok := mapper.dsymCache.Get(key); ok {
+		return parsed, nil
+	}
+	if mapper.storage == nil {
+		return nil, retryable(ErrInvalidStorage)
+	}
+	contents, err := mapper.storage.Read(ctx, artifact.OSSKey, MaxMapBytes)
+	if err != nil {
+		switch {
+		case FailureOf(err) != "":
+			return nil, err
+		case IsObjectNotFound(err):
+			return nil, &ResolveError{Code: FailureMissingArtifact, Err: err}
+		default:
+			return nil, retryable(err)
+		}
+	}
+	if err := ValidateArtifactBytes(artifact, contents); err != nil {
+		return nil, err
+	}
+	return mapper.dsymCache.GetOrParse(key, contents)
 }
