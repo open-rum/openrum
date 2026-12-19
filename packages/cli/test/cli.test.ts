@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import type { OpenRUMSourceMapOptions } from "@openrum/sourcemap";
+import type { OpenRUMDSYMOptions, OpenRUMSourceMapOptions } from "@openrum/sourcemap";
 import type { Context } from "../src/context.ts";
 import { findRepositoryRoot } from "../src/devstack.ts";
 import { main } from "../src/main.ts";
@@ -13,6 +13,7 @@ function harness(overrides: Partial<Context> = {}) {
   const out: string[] = [];
   const err: string[] = [];
   const uploads: OpenRUMSourceMapOptions[] = [];
+  const dsymUploads: OpenRUMDSYMOptions[] = [];
   const forwards: { root: string; args: string[] }[] = [];
   const context: Context = {
     env: {},
@@ -23,13 +24,17 @@ function harness(overrides: Partial<Context> = {}) {
       uploads.push(options);
       return {} as never;
     },
+    uploadDSYM: async (options) => {
+      dsymUploads.push(options);
+      return {} as never;
+    },
     forward: async (root, args) => {
       forwards.push({ root, args });
       return 0;
     },
     ...overrides,
   };
-  return { context, out, err, uploads, forwards };
+  return { context, out, err, uploads, dsymUploads, forwards };
 }
 
 function fakeRepository(): string {
@@ -156,4 +161,52 @@ test("a forwarded command's exit code is the CLI's exit code", async () => {
   const root = fakeRepository();
   const run = harness({ cwd: root, forward: async () => 3 });
   assert.equal(await main(["status"], run.context), 3);
+});
+
+test("dsym upload reads flags and env and passes options to uploadDSYM", async () => {
+  const run = harness({
+    env: {
+      OPENRUM_BASE_URL: "https://env.example",
+      OPENRUM_PROJECT_ID: "ios-proj",
+      OPENRUM_UPLOAD_TOKEN: "orut_ios",
+    },
+  });
+  const code = await main(
+    [
+      "dsym",
+      "upload",
+      "--release",
+      "1.4.0",
+      "--dist",
+      "42",
+      "--file",
+      "build/MyApp.app.dSYM",
+      "--replace",
+    ],
+    run.context,
+  );
+  assert.equal(code, 0);
+  assert.equal(run.dsymUploads.length, 1);
+  assert.deepEqual(
+    {
+      baseUrl: run.dsymUploads[0]?.baseUrl,
+      projectId: run.dsymUploads[0]?.projectId,
+      release: run.dsymUploads[0]?.release,
+      dist: run.dsymUploads[0]?.dist,
+      file: run.dsymUploads[0]?.file,
+      token: run.dsymUploads[0]?.token,
+      replace: run.dsymUploads[0]?.replace,
+    },
+    {
+      baseUrl: "https://env.example",
+      projectId: "ios-proj",
+      release: "1.4.0",
+      dist: "42",
+      file: "build/MyApp.app.dSYM",
+      token: "orut_ios",
+      replace: true,
+    },
+  );
+  assert.equal(await main(["dsym", "upload", "--help"], harness().context), 0);
+  assert.equal(await main(["dsym", "unknown"], harness().context), 2);
 });

@@ -1,0 +1,215 @@
+---
+title: iOS SDK 架构与接入指南
+description: OpenRUM 原生 iOS SDK 的分层架构、Swift Package Manager 接入、崩溃与卡顿可靠性工程、MetricKit 诊断、URLSession 监控与 Mobile Vitals 指南。
+appliesTo: "OpenRUM {versions.openrum} · iOS SDK"
+---
+
+import { Aside, CardGrid, FileTree, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starlight/components";
+
+OpenRUM 通过与 `@openrum/browser` 和 `openrum-android` 相同的自托管管道、Envelope V1 协议、ClickHouse 汇总表和控制台工作流监控原生 iOS 应用。本文介绍 iOS SDK 的分层 Swift Package 架构、崩溃与卡顿可靠性设计、App Store 隐私合规以及 iOS 15+ 接入步骤。
+
+<Aside type="note" title="按运行平台命名">
+  OpenRUM 按**运行平台**而非编程语言命名客户端 SDK：浏览器端为 `@openrum/browser`，Android 端为 `dev.openrum:openrum-android`，iOS 端为 `OpenRUM`（独立仓库 `open-rum/openrum-ios`）。纯 Foundation 协议与队列逻辑拆分在 `OpenRUMCore` 中，既支持在 macOS 上直接执行单元测试，也便于未来平滑扩展到其他 Apple 平台。
+</Aside>
+
+## 架构设计原则
+
+1. **Web、Android、iOS 统一数据管道** — iOS 项目复用相同的 `组织 → 项目 → 环境 → 会话 → 事件` 层级，实时观测、会话详情、错误分组、API 监控、日志、事件分析、漏斗与路径全部开箱即用，无需维护第二套分析后端。
+2. **零第三方依赖** — `OpenRUMCore`、`OpenRUM` 和 `OpenRUMSwiftUI` 仅依赖苹果系统框架（`Foundation`、`UIKit`、`SwiftUI`、`Network`、`MetricKit`、`QuartzCore`、`zlib`），不引入任何第三方库冲突，二进制增量极小。
+3. **主线程零阻塞** — 序列化、Gzip 压缩、远程配置轮询与 `URLSession` 网络上报全部运行在串行后台队列；崩溃落盘仅做同步原子文件写入，不在即将终止的进程中发起任何网络 I/O。
+4. **内置 App Store 隐私清单** — 随包提供 `PrivacyInfo.xcprivacy`，明确声明必需原因 API（`UserDefaults` `CA92.1`）与 `NSPrivacyTracking = false`，满足 App Store 审核要求。
+
+## 分层 Swift Package 结构
+
+<FileTree>
+- openrum-ios/
+  - Package.swift Swift 5.9+ 包清单（iOS 15+，Core 同时支持 macOS 12+）
+  - Sources/
+    - OpenRUMCore/ 纯 Swift 协议模型、DSN 解析、FNV-1a 确定性采样、错误去重、敏感信息脱敏、面包屑环形缓冲、原子文件队列、Gzip HTTP 传输
+    - OpenRUM/ iOS 运行时 — OpenRUM.start()、生命周期与页面追踪、链式 NSException 与异步信号安全 POSIX 崩溃捕获、MetricKit 诊断、App Hang 卡顿监控、URLSession 监控、冷热启动与 ProMotion 帧率指标、PrivacyInfo.xcprivacy
+    - OpenRUMSwiftUI/ 可选 .openrumScreen() SwiftUI 修饰器，用于自动上报页面访问与首屏耗时
+</FileTree>
+
+| 模块 | 目标平台 | 核心职责 |
+| --- | --- | --- |
+| `OpenRUMCore` | iOS 15+ / macOS 12+ | Envelope V1 编码、DSN 校验、确定性会话采样、10 秒错误折叠（`repeat_count`）、隐私脱敏、远程配置能力协商、有界原子文件队列、Gzip 压缩传输 |
+| `OpenRUM` | iOS 15+ | `OpenRUM.start()`、前后台切换与后台冲刷、`NSException` + POSIX 信号捕获、`MetricKit` 崩溃/卡顿订阅、主线程卡顿看门狗、`URLProtocol` API 采集、冷热启动与 `CADisplayLink` 帧率指标、`PrivacyInfo.xcprivacy` |
+| `OpenRUMSwiftUI` | iOS 15+ | `.openrumScreen("/route", title: "...")` SwiftUI 页面追踪修饰器 |
+
+## 快速接入
+
+<Steps>
+
+1. ### 在控制台创建 iOS 项目
+
+   打开 **项目 → 创建项目**，将 SDK 平台选择为 **iOS**，并复制生成的公开 DSN（`https://<write_key>@<host>/ingest/v1/envelope`）。原生 iOS 项目无需配置 **允许的域名（Allowed Origins）**。
+
+2. ### 添加 Swift Package 依赖
+
+   <Tabs syncKey="ios-install">
+     <TabItem label="Swift Package Manager">
+
+   ```swift title="Package.swift"
+   dependencies: [
+       .package(url: "https://github.com/open-rum/openrum-ios.git", from: "0.1.0")
+   ]
+   ```
+
+   或在 Xcode 中点击 **File → Add Package Dependencies…**，输入 `https://github.com/open-rum/openrum-ios.git`，勾选 `OpenRUM`（使用 SwiftUI 时可一并勾选 `OpenRUMSwiftUI`）。
+
+     </TabItem>
+     <TabItem label="CocoaPods">
+
+   ```ruby title="Podfile"
+   pod 'OpenRUM', '~> 0.1.0'
+   ```
+
+     </TabItem>
+   </Tabs>
+
+3. ### 在应用启动入口初始化一次
+
+   <Tabs syncKey="ios-entry">
+     <TabItem label="SwiftUI App">
+
+   ```swift title="MyApp.swift"
+   import SwiftUI
+   import OpenRUM
+
+   @main
+   struct MyApp: App {
+       init() {
+           OpenRUM.start { options in
+               options.dsn = "https://YOUR_PUBLIC_KEY@rum.example.com/ingest/v1/envelope"
+               options.environment = "production"
+               options.tracePropagationTargets = ["api.example.com"]
+           }
+       }
+
+       var body: some Scene {
+           WindowGroup {
+               ContentView()
+           }
+       }
+   }
+   ```
+
+     </TabItem>
+     <TabItem label="UIKit AppDelegate">
+
+   ```swift title="AppDelegate.swift"
+   import UIKit
+   import OpenRUM
+
+   final class AppDelegate: UIResponder, UIApplicationDelegate {
+       func application(
+           _ application: UIApplication,
+           didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
+       ) -> Bool {
+           OpenRUM.start { options in
+               options.dsn = "https://YOUR_PUBLIC_KEY@rum.example.com/ingest/v1/envelope"
+               options.environment = "production"
+               options.tracePropagationTargets = ["api.example.com"]
+           }
+           return true
+       }
+   }
+   ```
+
+     </TabItem>
+   </Tabs>
+
+4. ### 接入 `URLSession` 网络监控
+
+   在 `URLSessionConfiguration` 上注册 `OpenRUMURLProtocol`，即可自动采集 `api` 请求耗时、错误分类（`network`、`timeout`、`abort`、`http`）并向目标域名注入 W3C `traceparent` 链路头：
+
+   ```swift title="NetworkClient.swift"
+   import Foundation
+   import OpenRUM
+
+   let configuration = URLSessionConfiguration.default
+   OpenRUM.instrument(configuration)
+   let session = URLSession(configuration: configuration)
+   ```
+
+5. ### 上报自定义事件、页面与日志
+
+   ```swift title="CheckoutView.swift"
+   import OpenRUM
+   import OpenRUMSwiftUI
+
+   OpenRUM.setUser("user-42")
+   OpenRUM.setTag("tier", value: "pro")
+   OpenRUM.setScreen("/orders/:id", title: "Order Detail")
+
+   OpenRUM.captureEvent(
+       name: "checkout_completed",
+       attributes: ["currency": "CNY"],
+       measurements: ["amount": 199.0]
+   )
+   OpenRUM.addBreadcrumb(category: "ui.tap", message: "Submit order")
+   OpenRUM.logger.info("Order submitted", attributes: ["order_id": "ord-1024"])
+   ```
+
+</Steps>
+
+## 崩溃、卡顿与 Mobile Vitals 工程设计
+
+### 多层崩溃与卡顿捕获
+
+- **链式 `NSUncaughtExceptionHandler`** — 捕获未处理的 Objective-C 异常（`mechanism = "ios.ns_exception"`），同步将 `crash_<timestamp>_<uuid>.json` 原子写入 `Library/Caches/openrum/` 后立即交还上一个异常处理器，不在崩溃进程中做网络请求。
+- **异步信号安全（Async-Signal-Safe）POSIX 信号捕获** — 监听 `SIGABRT`、`SIGSEGV`、`SIGBUS`、`SIGILL`、`SIGTRAP`、`SIGFPE`，仅使用预分配 C 缓冲区和 `open`/`write`/`backtrace_symbols_fd`/`close` 写入原始崩溃记录（信号上下文中零堆分配、零 Swift 运行时调用）。下次启动时自动转换为标准 `error` Envelope（`mechanism = "ios.signal"`）并优先发送。
+- **MetricKit 诊断（`MXMetricManagerSubscriber`）** — 接收苹果系统面向 TestFlight 与 App Store 版本下发的 `MXCrashDiagnostic` 和 `MXHangDiagnostic` 诊断载荷，直接获取系统符号化后的调用栈。
+- **主线程卡顿监控与 Mach 实时抓栈** — 后台轻量定时器定期探测主队列响应（默认阈值 2 秒，应用退到后台或连接调试器时自动暂停）；一旦检测到卡顿，立即通过 Mach API（`thread_suspend` + `thread_get_state` + 安全 `vm_read_overwrite` 帧指针回溯）抓取当时阻塞的主线程调用栈并上报 `ios.app_hang`。
+- **前台 OOM（Watchdog Termination）检测** — 跨启动持久化轻量生命周期状态；若上一次前台会话在无正常退出、无已捕获崩溃、无调试器挂载且非版本/系统升级的情况下异常消失，下次启动时自动上报 `WatchdogTermination`（`mechanism = "ios.oom"`）。
+
+### 页面采集、系统面包屑与 Objective-C 兼容
+
+- **UIKit 自动页面追踪（按需开启）** — 开启 `options.enableAutomaticScreenTracking = true` 后，自动 swizzle `UIViewController.viewDidAppear(_:)`（过滤 UIKit/SwiftUI 系统容器控制器）并上报页面浏览与面包屑，与 SwiftUI 的 `.openrumTrackScreen(...)` 互补。
+- **自动系统面包屑** — 前后台切换、内存警告（`didReceiveMemoryWarning`）及网络类型切换会自动写入面包屑环形缓冲区。
+- **Objective-C 桥接** — 混编工程可直接 `@import OpenRUM;` 并调用 `[OpenRUMSDK startWithOptions:options]` 初始化（Objective-C 中使用 `options.releaseName` 避免与 `-[NSObject release]` 冲突）。
+
+### Apple / Swift 堆栈指纹分组与 dSYM 符号化
+
+OpenRUM 服务端指纹引擎支持解析 Apple 堆栈帧（`<序号> <镜像> <地址> <符号> + <偏移>`），自动剥离每次启动不同的 ASLR 内存基址和指令偏移量，确保同一崩溃不会因地址变化被拆分为多个 Issue；同时过滤苹果系统镜像（`UIKitCore`、`SwiftUI`、`Foundation`、`CoreFoundation`、`libdispatch`、`libsystem_*`、`libswift*`、`OpenRUM`），聚焦宿主应用自身业务帧。
+
+针对剥离符号表的 App Store / TestFlight 发布包，可在 Xcode Archive CI 流程中通过 `@openrum/cli` 上传 `.dSYM`：
+
+```bash
+npx @openrum/cli dsym upload \
+  --base-url https://rum.example.com \
+  --project-id "$OPENRUM_PROJECT_ID" \
+  --release 1.4.0 \
+  --dist 42 \
+  --file build/MyApp.app.dSYM
+```
+
+CLI 会自动提取紧凑的 `openrum-dsym-v1` 符号表（镜像 UUID + 有序代码段偏移）并作为 `dsym` 类型的 Release 产物上传；服务端基于内存二分查找与 LRU 缓存自动将 `<镜像> + <偏移>` 还原为可读函数名，无需 CGO 或额外符号化服务。
+
+### Mobile Vitals 性能指标
+
+- **冷启动 / 热启动（`APP_START_COLD` / `APP_START_WARM`）** — 冷启动通过 `sysctl`（`KERN_PROC_PID`）读取进程内核创建时间，计算到首屏激活渲染的完整耗时（覆盖 pre-main 与 post-main），且不使用 Objective-C `+load` 拖慢启动。
+- **慢帧率 / 冻结帧率（`SLOW_FRAME_RATE` / `FROZEN_FRAME_RATE`）** — 基于 `CADisplayLink` 的 `targetTimestamp - timestamp` 动态计算单帧预算，原生适配 60Hz 与 120Hz ProMotion 高刷屏。
+
+## 测试与验证情况
+
+发布前，iOS SDK 及其 OpenRUM 后端/控制台集成通过了以下自动化验证：
+
+- **协议契约校验**：`packages/protocol/fixtures/valid-ios-mobile.json` 在 CI 中通过 `envelope-v1.json` 严格 Schema 校验。
+- **后端、dSYM 与控制台单测**：Go 单元测试覆盖 `SDKPlatformIOS` 校验、Ingest 原生无 Origin 放行与伪造 Origin 拦截、Apple/Swift 堆栈指纹分组（含 ASLR 地址漂移不变性验证）、`openrum-dsym-v1` 符号表解析、`@openrum/cli dsym upload`；Console 通过 TypeScript、ESLint、Vitest 与生产构建检查。
+- **Swift Package 单元测试（`OpenRUMCoreTests` & `OpenRUMTests`）**：GitHub Actions `macos-15` CI 同时运行 `swift test` 与 iOS 模拟器 `xcodebuild test`，覆盖 DSN 解析、Envelope V1 编码、FNV-1a 确定性采样、10 秒错误折叠、敏感信息脱敏、面包屑环形缓冲区、原子文件队列优先级淘汰、Gzip 压缩、Mock `URLProtocol` 重传、Mach 主线程抓栈、前台 OOM 检测与 Objective-C 桥接。
+
+## 相关文档
+
+<CardGrid>
+  <LinkCard
+    title="Android SDK 架构与接入指南"
+    description="了解共享移动端协议与原生 Android 接入方式。"
+    href="/zh/docs/sdk/android/"
+  />
+  <LinkCard
+    title="Browser SDK"
+    description="基于同一套 Envelope V1 管道的 Web 前端监控。"
+    href="/zh/docs/sdk/browser/"
+  />
+</CardGrid>

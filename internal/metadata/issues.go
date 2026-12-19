@@ -27,6 +27,7 @@ const (
 
 	ArtifactTypeSourceMap DebugArtifactType = "sourcemap"
 	ArtifactTypeProGuard  DebugArtifactType = "proguard"
+	ArtifactTypeDSYM      DebugArtifactType = "dsym"
 )
 
 type Release struct {

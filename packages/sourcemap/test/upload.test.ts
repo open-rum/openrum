@@ -7,6 +7,7 @@ import {
   normalizeUrlPrefix,
   OpenRUMUploadError,
   removeSourceMappingComments,
+  uploadDSYMSymbols,
   uploadSourceMaps,
   type OpenRUMSourceMapOptions,
 } from "../src/index.ts";
@@ -453,4 +454,69 @@ test("vite plugin defers validation until build and skips upload when the build 
   const closeBundle = plugin.closeBundle as () => Promise<void>;
   await closeBundle();
   assert.equal(lines.length, 0, "does not print 'no Source Maps found' after a failed build");
+});
+
+test("uploadDSYMSymbols uploads a pre-extracted openrum-dsym-v1 file with artifactType dsym", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "openrum-dsym-"));
+  const file = join(dir, "MyApp.openrum-dsym.json");
+  await writeFile(
+    file,
+    JSON.stringify({
+      format: "openrum-dsym-v1",
+      image: "MyApp",
+      uuid: "A1B2C3D4-E5F6-7890-ABCD-EF0123456789",
+      arch: "arm64",
+      symbols: [{ offset: 4096, symbol: "CheckoutViewController.pay()" }],
+    }),
+  );
+
+  const calls = mockFetch(t, (call) => {
+    if (call.url.endsWith("/releases")) {
+      return new Response(JSON.stringify({ id: "rel_ios" }), { status: 201 });
+    }
+    if (call.url.endsWith("/artifacts")) {
+      return new Response(
+        JSON.stringify({ artifact: { id: "art_dsym" }, partSize: 1024 * 1024, partCount: 1 }),
+        { status: 201 },
+      );
+    }
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  });
+
+  const { logger } = silentLogger();
+  const result = await uploadDSYMSymbols({
+    baseUrl: "https://rum.example",
+    projectId: "ios-proj",
+    release: "1.4.0",
+    dist: "42",
+    file,
+    token: "orut_test",
+    logger,
+  });
+
+  assert.equal(result.uploaded, 1);
+  assert.equal(result.failed, 0);
+  const artifactCall = calls.find((c) => c.url.endsWith("/artifacts"));
+  assert.ok(artifactCall);
+  const payload = JSON.parse(artifactCall.body) as { artifactName: string; artifactType: string };
+  assert.equal(payload.artifactName, "MyApp.openrum-dsym.json");
+  assert.equal(payload.artifactType, "dsym");
+});
+
+test("uploadDSYMSymbols rejects malformed JSON symbol files", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "openrum-dsym-bad-"));
+  const file = join(dir, "bad.json");
+  await writeFile(file, JSON.stringify({ format: "wrong-v1" }));
+  const { logger } = silentLogger();
+  await assert.rejects(
+    uploadDSYMSymbols({
+      baseUrl: "https://rum.example",
+      projectId: "ios-proj",
+      release: "1.4.0",
+      file,
+      token: "orut_test",
+      logger,
+    }),
+    /openrum-dsym-v1/,
+  );
 });

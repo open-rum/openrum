@@ -1,6 +1,7 @@
 import pkg from "../package.json" with { type: "json" };
 import type { Context } from "./context.ts";
 import { devStackCommands, runDevStack } from "./devstack.ts";
+import { dsymHelp, runDSYMUpload } from "./dsym.ts";
 import { proguardHelp, runProGuardUpload } from "./proguard.ts";
 import { runSourcemapsUpload, sourcemapsHelp } from "./sourcemaps.ts";
 
@@ -10,6 +11,7 @@ export function usage(): string {
 Commands:
   sourcemaps upload   Upload hidden Source Maps from a build to an OpenRUM Release
   proguard upload     Upload an Android ProGuard/R8 mapping.txt to an OpenRUM Release
+  dsym upload         Upload an iOS .dSYM bundle or symbol table to an OpenRUM Release
   help                Show this help
   --version           Print the version
 
@@ -64,6 +66,21 @@ export async function main(argv: string[], context: Context): Promise<number> {
     context.stderr(
       `openrum: unknown proguard command "${subcommand}"; try \`openrum proguard upload\`\n`,
     );
+    return 2;
+  }
+  if (command === "dsym") {
+    const [subcommand, ...options] = rest;
+    if (subcommand === "upload") return runDSYMUpload(options, context, "openrum dsym upload");
+    if (
+      subcommand === undefined ||
+      subcommand === "--help" ||
+      subcommand === "-h" ||
+      subcommand === "help"
+    ) {
+      context.stdout(`${dsymHelp("openrum dsym upload")}\n`);
+      return subcommand === undefined ? 2 : 0;
+    }
+    context.stderr(`openrum: unknown dsym command "${subcommand}"; try \`openrum dsym upload\`\n`);
     return 2;
   }
   if ((devStackCommands as readonly string[]).includes(command)) {
