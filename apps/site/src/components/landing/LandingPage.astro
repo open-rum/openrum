@@ -58,6 +58,11 @@ const copy = zh
       description:
         "OpenRUM 是开源、可自托管的前端真实用户监控（RUM）平台，内置 MCP Server，支持 AI 辅助排查错误与性能问题。提供 JavaScript 错误监控、Web Vitals、API 监控、日志分析与用户会话追踪。",
       nav: {
+        features: "功能",
+        mcp: "MCP",
+        benchmarks: "压测",
+        architecture: "架构",
+        faq: "FAQ",
         docs: "文档",
         playground: "在线体验",
         start: "开始部署",
@@ -77,6 +82,14 @@ const copy = zh
             width: 1920,
             height: 1080,
             alt: "OpenRUM 控制台的默认仪表盘：会话、错误率、API 失败率与 LCP P75 核心指标卡，以及访问量、各设备 PV、浏览器分布、各国 PV 与错误数图表。",
+          },
+          {
+            id: "realtime",
+            label: "实时观测",
+            ...screenshot("realtime"),
+            width: 1920,
+            height: 1080,
+            alt: "OpenRUM 控制台的实时观测页：全球实时访问地图、在线人数与近 30 分钟收入、每分钟活跃趋势柱状图和实时事件流。",
           },
           {
             id: "issue-detail",
@@ -155,6 +168,11 @@ const copy = zh
       description:
         "Open-source, self-hosted real user monitoring (RUM) with a built-in MCP server. Use AI to investigate JavaScript errors, Web Vitals, API requests, logs, and sessions.",
       nav: {
+        features: "Features",
+        mcp: "MCP",
+        benchmarks: "Benchmarks",
+        architecture: "Architecture",
+        faq: "FAQ",
         docs: "Docs",
         playground: "Playground",
         start: "Get started",
@@ -177,6 +195,14 @@ const copy = zh
             width: 1920,
             height: 1080,
             alt: "The OpenRUM Console default dashboard: north-star stat cards for sessions, error rate, API failure rate and LCP P75, above traffic, device, browser, country and error charts.",
+          },
+          {
+            id: "realtime",
+            label: "Realtime",
+            ...screenshot("realtime"),
+            width: 1920,
+            height: 1080,
+            alt: "OpenRUM Console realtime view: live world activity map, online sessions and 30-minute revenue, per-minute activity histogram, and live event stream.",
           },
           {
             id: "issue-detail",
@@ -327,6 +353,13 @@ const footerLegal: [string, string][] = [
         <a class="lp-brand" href={home} aria-label="OpenRUM"
           ><NavigationBrandMark /><BrandWordmark /></a
         >
+        <div class="lp-nav-sections">
+          <a href="#features">{copy.nav.features}</a>
+          <a href="#mcp">{copy.nav.mcp}</a>
+          <a href="#benchmark">{copy.nav.benchmarks}</a>
+          <a href="#architecture">{copy.nav.architecture}</a>
+          <a href="#faq">{copy.nav.faq}</a>
+        </div>
         <div class="lp-nav-links">
           <a href={`${docs}/`}>{copy.nav.docs}</a>
           <a
@@ -500,6 +533,8 @@ const footerLegal: [string, string][] = [
 
       <McpSection zh={zh} docs={docs} />
 
+      <BenchmarkSection zh={zh} docs={docs} />
+
       <section class="lp-section" id="architecture" aria-labelledby="lp-why-title">
         <div class="lp-wrap">
           <h2 id="lp-why-title" class="lp-title">{copy.whyTitle}</h2>
@@ -524,9 +559,7 @@ const footerLegal: [string, string][] = [
         </div>
       </section>
 
-      <BenchmarkSection zh={zh} docs={docs} />
-
-      <section class="lp-section" aria-labelledby="lp-faq-title">
+      <section class="lp-section" id="faq" aria-labelledby="lp-faq-title">
         <div class="lp-wrap lp-narrow">
           <h2 id="lp-faq-title" class="lp-title">{copy.faqTitle}</h2>
           <div class="lp-faq">

@@ -20,6 +20,7 @@ import {
   ConsolePageContent,
   ConsolePageHeader,
 } from "@/components/layout/ConsolePage";
+import { withAppBase } from "@/components/layout/consoleNavigationContext";
 import { Button } from "@/components/ui/button";
 import {
   Empty,
@@ -389,9 +390,22 @@ function SessionTable({
                     {/* A real link, so keyboard, Cmd/Ctrl-click and middle-click behave as links do. */}
                     <a
                       className="session-identity"
-                      href={sessionDetailHrefFromList(projectId, session)}
+                      href={withAppBase(sessionDetailHrefFromList(projectId, session))}
                       aria-label={tr("查看会话 {0} 的详情", shortID(session.sessionId))}
-                      onClick={(event) => event.stopPropagation()}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        if (
+                          event.button !== 0 ||
+                          event.metaKey ||
+                          event.ctrlKey ||
+                          event.shiftKey ||
+                          event.altKey
+                        ) {
+                          return;
+                        }
+                        event.preventDefault();
+                        onOpen(session, false);
+                      }}
                       onAuxClick={(event) => event.stopPropagation()}
                     >
                       <strong title={identity}>

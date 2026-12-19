@@ -1,0 +1,62 @@
+---
+title: Connect Slack
+description: Send OpenRUM Block Kit alert messages with direct diagnostic links to a Slack channel using an Incoming Webhook.
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
+import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
+
+Choose the Slack channel responsible for the project. An organization administrator creates the channel, then a project member attaches it to an alert rule. The Block Kit message shows the project, environment, metric, observed value, threshold and window, along with a button to open diagnostics in OpenRUM.
+
+<PlaygroundLink path="settings/org/channels">Channels</PlaygroundLink>
+
+## Setup steps
+
+<Steps>
+
+1. **Create an Incoming Webhook in Slack**
+
+   In your Slack App settings, enable **Incoming Webhooks**, select **Add New Webhook to Workspace**, pick the destination channel and copy the generated **Webhook URL** (such as `https://hooks.slack.com/services/T00000000/B00000000/…`).
+
+2. **Add the channel in OpenRUM**
+
+   As an Organization **Owner** or **Admin**, open **Settings → Notification channels** and choose **Slack**. Enter a recognizable channel name and paste the Webhook URL.
+
+   Keep **Send a test message after saving** enabled and save. Your Slack channel should receive a test message immediately. When editing an existing channel later, leaving the URL blank preserves the stored value.
+
+3. **Attach the channel to an alert rule**
+
+   Open your project's **Alerts** page, create or edit a rule and select the new Slack channel under **Notification channels**.
+
+</Steps>
+
+<Aside type="caution" title="Protect your Slack Webhook URL">
+  Anyone with the Incoming Webhook URL can post to the linked channel. OpenRUM encrypts the URL at rest with the Instance master key and never returns it in plaintext.
+</Aside>
+
+## Troubleshooting
+
+The channel list and **Notification history** show short delivery error codes when a send fails:
+
+| Error | How to fix |
+| --- | --- |
+| **Webhook invalid or revoked** | Generate a new Incoming Webhook URL in your Slack App and update the channel |
+| **Channel not found or archived** | Confirm the target Slack channel is active, or create a webhook for another channel |
+| **Rate limited** | OpenRUM retries HTTP 429 responses automatically; lengthen rule cooldown periods if needed |
+| **Unsafe URL** | The Slack channel accepts only official Slack webhook hosts (`hooks.slack.com` and `hooks.slack-gov.com`) |
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Alerts overview"
+    description="Review rule conditions, cooldown periods and notification history statuses."
+    href="/docs/product/alerts/"
+  />
+  <LinkCard
+    title="Receive alerts via Webhook"
+    description="Send signed JSON payloads to your own HTTPS receiver or another platform."
+    href="/docs/product/alerts/webhook/"
+  />
+</CardGrid>

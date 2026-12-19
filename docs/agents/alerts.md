@@ -54,8 +54,9 @@ the older constraints while incompatible rules exist.
 
 ## Channel kinds
 
-Kinds are registered in `internal/notify/kinds.go`. Today: `webhook` (signed JSON) and
-`feishu` (Feishu/Lark group bot cards). `smtp` has a notifier but is not registered, so it
+Kinds are registered in `internal/notify/kinds.go`. Today: `webhook` (signed JSON),
+`feishu` (Feishu/Lark group bot cards), `dingtalk` (DingTalk group bot ActionCards) and
+`slack` (Slack Incoming Webhook Block Kit). `smtp` has a notifier but is not registered, so it
 cannot be created. An email channel should not carry its own server settings: the instance
 mail server is configured once (Console **Email service** or `SMTP_*`) and read through
 `internal/mailservice`, which resolves the deployment server over a Console-managed one and
@@ -94,4 +95,4 @@ To add a kind:
 ## Not built yet
 
 Firing/resolved state and resolve notifications, silences and acknowledgement, rules on
-new or regressed Issues and affected users, and DingTalk, WeCom, Slack and email delivery.
+new or regressed Issues and affected users, and WeCom and email delivery.

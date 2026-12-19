@@ -769,8 +769,11 @@ select {
   flex: none;
   color: var(--ds-text-muted);
 }
-.sidebar__workspace-switcher:hover {
+.sidebar__workspace-switcher:hover,
+.sidebar__workspace-switcher:active {
   background-color: transparent;
+  border-color: transparent;
+  box-shadow: none;
 }
 .sidebar__workspace-switcher:hover .brand__switcher-icon {
   color: var(--ds-text);

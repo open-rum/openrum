@@ -376,6 +376,19 @@ export default {
     "Lark rate limit reached (100 messages per bot per minute)",
   飞书拒绝了这条消息: "Lark rejected the message",
   飞书返回了无法识别的响应: "Unrecognized Lark response",
+  "加签校验失败：检查加签密钥是否与钉钉机器人一致":
+    "Invalid signature. Check that the signing secret matches the DingTalk bot.",
+  "触发钉钉频率限制：每个机器人每分钟最多 20 条":
+    "DingTalk rate limit reached (20 messages per bot per minute)",
+  "钉钉 Webhook 的 access_token 无效或已失效": "Invalid or expired DingTalk webhook access_token",
+  钉钉拒绝了这条消息: "DingTalk rejected the message",
+  钉钉返回了无法识别的响应: "Unrecognized DingTalk response",
+  "Slack Webhook 无效或已被撤销，请重新生成":
+    "Slack webhook is invalid or revoked. Generate a new one.",
+  "Slack 目标频道不存在或已归档": "Target Slack channel does not exist or is archived",
+  "触发 Slack 频率限制，请稍后重试": "Slack rate limit reached. Try again later.",
+  "Slack 拒绝了这条消息": "Slack rejected the message",
+  "Slack 返回了无法识别的响应": "Unrecognized Slack response",
   网络连接失败: "Connection failed",
   "地址指向内网或不安全的地址，已拦截": "Blocked a private or unsafe destination",
   "实例未配置主密钥，无法解密渠道配置":

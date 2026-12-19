@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ConsolePageHeader } from "./ConsolePage";
+import { ConsoleLink, ConsolePageHeader } from "./ConsolePage";
+import { ConsoleNavigateContext } from "./consoleNavigationContext";
 
 afterEach(cleanup);
 
@@ -37,5 +38,32 @@ describe("ConsolePageHeader breadcrumbs", () => {
     // A modified click opens the link normally instead of navigating in place.
     fireEvent.click(link, { metaKey: true });
     expect(onNavigate).toHaveBeenCalledOnce();
+  });
+
+  it("uses ConsoleNavigateContext for internal breadcrumbs and links when onNavigate is omitted", () => {
+    const navigateHref = vi.fn();
+    const view = render(
+      <ConsoleNavigateContext.Provider value={navigateHref}>
+        <ConsolePageHeader
+          title="会话详情"
+          breadcrumbs={[
+            { label: "会话", href: "/projects/p1/sessions?from=a&to=b" },
+            { label: "会话详情" },
+          ]}
+        />
+        <ConsoleLink href="https://example.com/docs">文档</ConsoleLink>
+      </ConsoleNavigateContext.Provider>,
+    );
+
+    const crumb = view.getByRole("link", { name: "会话" });
+    fireEvent.click(crumb);
+    expect(navigateHref).toHaveBeenCalledWith("/projects/p1/sessions?from=a&to=b");
+
+    fireEvent.click(crumb, { ctrlKey: true });
+    expect(navigateHref).toHaveBeenCalledOnce();
+
+    const external = view.getByRole("link", { name: "文档" });
+    fireEvent.click(external);
+    expect(navigateHref).toHaveBeenCalledOnce();
   });
 });

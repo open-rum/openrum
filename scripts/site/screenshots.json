@@ -1,5 +1,5 @@
 {
-  "revision": "d5c45d5017fd7a6d237a6ceca9375bca4467c80f",
+  "revision": "52e542dac8d136067637a93f61b422b68ad17bb6",
   "files": {
     "dashboard-dark-1280.webp": "d9eb5c2e48bcd1ac6787e5dbfc9a96f4bff4a944bf73d1d080cc5972d35e3b89",
     "dashboard-dark-1920.webp": "b5370a714d48ca60c37e590ed88423d70dccea3609ee67255b35fd7cf96ac4a6",
@@ -31,6 +31,16 @@
     "performance-dark-en-2880.webp": "f4a9b8649f3ea6a305ece536a403d53c12b0cac35cbc571ef4b62e17d351bb90",
     "performance-dark-en-640.webp": "53315fa218f4d9039263b70424126bf2759cfe95d4ceb244b0bc78999fdf7078",
     "performance-dark-en-960.webp": "ad8584e33770139f3b80347aa66da53837d22e4a40ad0a98260944cc08ff43df",
+    "realtime-dark-1280.webp": "7e1a8455d92aadb3e1b1aa25c15c6a9957814e8b21ec8c5dc8ed3994f03ca5a4",
+    "realtime-dark-1920.webp": "e3e51b2f603fa581323d3a96978de15ff040d4ba486e50adc78803ad58faf23b",
+    "realtime-dark-2880.webp": "43cfae799b5cab81a7d70998a6c61b306474c271a903d5b10cffe3d064d70c2b",
+    "realtime-dark-640.webp": "e45ec3625abc52655a22cbe5e03de25c0f2bc9e0fb6a9c456bd0dda9df817e46",
+    "realtime-dark-960.webp": "7e47774d391b8c2112384b2cb9fea04ceca88f11009c86ac7fec885ffa70be13",
+    "realtime-dark-en-1280.webp": "c9abbfbdd813a8647bce5953cbd0a48b7f3e8d2a3ea287291026ed2ea66085c0",
+    "realtime-dark-en-1920.webp": "e9c2bb727453edc1d75f5b5ebeba7d6c86ae43798251279aa8b0bf64f22ea102",
+    "realtime-dark-en-2880.webp": "d5ea40a944add3715479f3cd6cebe964c864395c0904028cf85b88c6deeae5fc",
+    "realtime-dark-en-640.webp": "c2e9a3e3010050671f5190142c14c00a957d4726d643359dfb7957e2464c8f13",
+    "realtime-dark-en-960.webp": "1524428ac783fa6103b1c9d733269a2753f773706dd799a98e34c5e52a118bd4",
     "session-detail-dark-1280.webp": "84b217dac7370cdef9df73476d23d9b031a0e28c85904ac719db0827a2e552e6",
     "session-detail-dark-1920.webp": "4a5ed09b405b69c26ec9a7102aff790761d138b2eb10bb52a646c56575e8f3bf",
     "session-detail-dark-2880.webp": "a821f170985ccbdf840797699cda0e579c9bf08bb40ceef55301b72578ff2f10",

@@ -43,7 +43,7 @@ export function RealtimeRankCard({
   onSelectReferrer,
 }: RealtimeRankCardProps) {
   const [tab, setTab] = useState<RankTab>("sources");
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(true);
 
   const items = (tab === "sources" ? topSources : topPages).slice(0, 5);
   const maxSessions = Math.max(1, ...items.map((item) => item.sessions));

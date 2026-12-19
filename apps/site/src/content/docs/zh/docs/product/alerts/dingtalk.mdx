@@ -1,0 +1,66 @@
+---
+title: 接入钉钉
+description: 接入钉钉群自定义机器人，将带「进入诊断」按钮的 ActionCard 告警卡片发送到群聊。
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
+import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
+
+选择一个负责该项目的钉钉群。组织管理员创建机器人渠道，项目成员再把渠道绑定到告警规则。群里收到的 ActionCard 卡片会显示项目、环境、指标、实际值、阈值和窗口，静态资源告警还会带上类型和域名。
+
+<PlaygroundLink path="settings/org/channels">通知渠道</PlaygroundLink>
+
+## 配置步骤
+
+<Steps>
+
+1. **在钉钉群里添加自定义机器人**
+
+   在目标群聊中打开**群设置 → 机器人 → 添加机器人 → 自定义**。为机器人命名（例如 `OpenRUM`）并复制它的 **Webhook 地址**（形如 `https://oapi.dingtalk.com/robot/send?access_token=…`）。
+
+   建议在安全设置里勾选**加签**并复制以 `SEC` 开头的加签密钥；若选择**自定义关键词**，请填写 `OpenRUM`——每张卡片标题都会包含该词。
+
+2. **在 OpenRUM 中创建钉钉渠道**
+
+   以组织 **Owner** 或 **Admin** 身份打开**设置 → 通知渠道**，选择**钉钉**。填写渠道名称、Webhook 地址和加签密钥。
+
+   保持**保存后发送一条测试消息**开启并保存，群里应立即收到测试卡片。后续编辑渠道时，地址或密钥留空表示继续沿用已保存的值。
+
+3. **把渠道绑定到告警规则**
+
+   打开项目的**告警**页面，新建或编辑规则，在**通知渠道**中勾选该钉钉渠道。规则触发时，群里会收到带「进入诊断」按钮的告警卡片。
+
+</Steps>
+
+<Aside type="caution" title="妥善保管机器人 Webhook 地址与密钥">
+  请将钉钉 Webhook 地址（含 `access_token`）与加签密钥视为敏感凭据，不要提交到代码仓库或公开日志中。
+</Aside>
+
+## 故障排查
+
+发送失败时，渠道列表与**通知记录**会显示简短的错误原因：
+
+| 原因 | 处理方法 |
+| --- | --- |
+| **加签校验失败** | OpenRUM 中保存的加签密钥与钉钉机器人配置不一致，请重新复制并保存 |
+| **消息不含关键词** | 将机器人的自定义关键词设置为 `OpenRUM` |
+| **IP 不在白名单** | 在机器人安全设置中加入 OpenRUM worker 服务器的出口 IP |
+| **access_token 无效** | 机器人可能已被删除或重置，请重新复制最新的 Webhook 地址 |
+| **触发频率限制** | 钉钉单个机器人每分钟最多接收 20 条消息；OpenRUM 会自动重试，也建议适当拉长规则冷却时间 |
+| **地址不安全** | 钉钉渠道仅接受官方钉钉开放平台地址（`oapi.dingtalk.com/robot/send`） |
+
+## 接下来
+
+<CardGrid>
+  <LinkCard
+    title="告警概览"
+    description="查看规则条件、冷却时间与通知记录状态说明。"
+    href="/zh/docs/product/alerts/"
+  />
+  <LinkCard
+    title="用 Webhook 接收告警"
+    description="接入自定义 HTTPS 接收服务或其他通知平台。"
+    href="/zh/docs/product/alerts/webhook/"
+  />
+</CardGrid>

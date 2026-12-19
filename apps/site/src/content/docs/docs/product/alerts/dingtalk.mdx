@@ -1,0 +1,66 @@
+---
+title: Connect DingTalk
+description: Send OpenRUM alert ActionCards with direct diagnostic links to a DingTalk group chat using a custom robot.
+appliesTo: Alpha
+---
+
+import { Aside, CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
+import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
+
+Choose the DingTalk group responsible for the project. An organization administrator creates the channel, then a project member attaches it to an alert rule. The ActionCard shows the project, environment, metric, observed value, threshold and window. Resource alerts also include type and host.
+
+<PlaygroundLink path="settings/org/channels">Channels</PlaygroundLink>
+
+## Setup steps
+
+<Steps>
+
+1. **Add a custom robot in your DingTalk group**
+
+   In your group chat, open **Group Settings → Bots → Add Bot → Custom**. Name it (for example `OpenRUM`) and copy its **Webhook URL** (such as `https://oapi.dingtalk.com/robot/send?access_token=…`).
+
+   For security settings, enable **Signing** and copy the signing secret (usually starts with `SEC`). If you prefer **Custom keywords**, add `OpenRUM`—every card title includes it.
+
+2. **Add the channel in OpenRUM**
+
+   As an Organization **Owner** or **Admin**, open **Settings → Notification channels** and choose **DingTalk**. Enter a recognizable channel name, the Webhook URL and the optional signing secret.
+
+   Keep **Send a test message after saving** enabled and save. Your group should receive a test card immediately. When editing an existing channel later, leaving the URL or secret blank preserves the stored value.
+
+3. **Attach the channel to an alert rule**
+
+   Open your project's **Alerts** page, create or edit a rule and select the new DingTalk channel under **Notification channels**.
+
+</Steps>
+
+<Aside type="caution" title="Protect your robot Webhook URL and secret">
+  Treat the DingTalk Webhook URL (including `access_token`) and signing secret as credentials and keep them out of source control and logs.
+</Aside>
+
+## Troubleshooting
+
+The channel list and **Notification history** show short delivery error codes when a send fails:
+
+| Error | How to fix |
+| --- | --- |
+| **Signature check failed** | The signing secret in OpenRUM does not match the DingTalk robot's secret; re-copy and save it |
+| **Missing keyword** | Set the robot's custom keyword to `OpenRUM` |
+| **IP not in allowlist** | Add the outbound IP address of your OpenRUM worker to the robot's IP allowlist |
+| **Invalid token** | The robot may have been removed or reset; copy the latest Webhook URL |
+| **Rate limited** | DingTalk caps each robot at 20 messages/minute; OpenRUM retries automatically, and you should lengthen rule cooldown periods |
+| **Unsafe URL** | The DingTalk channel accepts only official DingTalk robot URLs (`oapi.dingtalk.com/robot/send`) |
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Alerts overview"
+    description="Review rule conditions, cooldown periods and notification history statuses."
+    href="/docs/product/alerts/"
+  />
+  <LinkCard
+    title="Receive alerts via Webhook"
+    description="Send signed JSON payloads to your own HTTPS receiver or another platform."
+    href="/docs/product/alerts/webhook/"
+  />
+</CardGrid>

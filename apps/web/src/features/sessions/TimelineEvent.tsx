@@ -3,6 +3,7 @@ import { tr } from "@/i18n/sessions";
 import { ResourceTypeIcon } from "@/features/resources/ResourceTypeIcon";
 import { resourceTypeLabel, resourceURLParts } from "@/lib/api/resources";
 import type { SessionEventKind, SessionTimelineEvent } from "@/lib/api/sessions";
+import { ConsoleLink } from "@/components/layout/ConsolePage";
 import { cn } from "@/lib/utils";
 import {
   eventIcons,
@@ -80,9 +81,9 @@ export function TimelineEventContent({
   const headline = (
     <>
       {href ? (
-        <a href={href} className="min-w-0 hover:underline">
+        <ConsoleLink href={href} className="min-w-0 hover:underline">
           {title}
-        </a>
+        </ConsoleLink>
       ) : (
         title
       )}

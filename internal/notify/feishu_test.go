@@ -194,7 +194,7 @@ func TestChannelKindsNormalizeAndKeepWriteOnlySecrets(t *testing.T) {
 	if _, err := webhook.Normalize(ctx, map[string]string{"url": "https://hooks.example.com/x", "secret": "short"}, nil, publicResolver); !errors.Is(err, ErrInvalidChannelConfig) {
 		t.Fatalf("short secret: %v", err)
 	}
-	for _, unsupported := range []string{"smtp", "dingtalk", "slack", "wecom"} {
+	for _, unsupported := range []string{"smtp", "wecom"} {
 		if _, ok := LookupKind(unsupported); ok {
 			t.Errorf("%s has no delivery yet and must not be creatable", unsupported)
 		}

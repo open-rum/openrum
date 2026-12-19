@@ -26,14 +26,21 @@ var ErrInvalidAlertConfig = errors.New("invalid alert configuration")
 var ErrSecretsUnavailable = errors.New("managed secrets are not configured")
 
 const (
-	ChannelSMTP    ChannelKind = "smtp"
-	ChannelWebhook ChannelKind = "webhook"
-	ChannelFeishu  ChannelKind = "feishu"
+	ChannelSMTP     ChannelKind = "smtp"
+	ChannelWebhook  ChannelKind = "webhook"
+	ChannelFeishu   ChannelKind = "feishu"
+	ChannelDingTalk ChannelKind = "dingtalk"
+	ChannelSlack    ChannelKind = "slack"
 )
 
 // creatableChannelKinds are the kinds with a delivery implementation. SMTP rows may
 // exist from earlier versions but new ones are refused until email delivery ships.
-var creatableChannelKinds = map[ChannelKind]bool{ChannelWebhook: true, ChannelFeishu: true}
+var creatableChannelKinds = map[ChannelKind]bool{
+	ChannelWebhook:  true,
+	ChannelFeishu:   true,
+	ChannelDingTalk: true,
+	ChannelSlack:    true,
+}
 
 // maxRuleChannels bounds how many channels one rule may notify.
 const maxRuleChannels = 10

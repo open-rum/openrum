@@ -1,6 +1,7 @@
 import { tr } from "@/i18n";
-import { useEffect, type ReactNode } from "react";
+import { useContext, useEffect, type MouseEvent, type ReactNode } from "react";
 import type { ComponentProps } from "react";
+import { ConsoleNavigateContext, isInternalHref, withAppBase } from "./consoleNavigationContext";
 import { PanelLeftOpen, SlidersHorizontal } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -255,6 +256,46 @@ function useDocumentTitle(page?: string) {
   }, [page]);
 }
 
+function isPlainLeftClick(event: MouseEvent<HTMLAnchorElement>) {
+  return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+}
+
+export function ConsoleLink({
+  href,
+  onNavigate,
+  onClick,
+  target,
+  ...props
+}: ComponentProps<"a"> & {
+  href: string;
+  onNavigate?: () => void;
+}) {
+  const navigateHref = useContext(ConsoleNavigateContext);
+  const handleNavigate =
+    onNavigate ?? (navigateHref && isInternalHref(href) ? () => navigateHref(href) : undefined);
+
+  return (
+    <a
+      {...props}
+      target={target}
+      href={withAppBase(href)}
+      onClick={(event) => {
+        onClick?.(event);
+        if (
+          event.defaultPrevented ||
+          !handleNavigate ||
+          (target && target !== "_self") ||
+          !isPlainLeftClick(event)
+        ) {
+          return;
+        }
+        event.preventDefault();
+        handleNavigate();
+      }}
+    />
+  );
+}
+
 export type ConsoleBreadcrumb = {
   label: ReactNode;
   href?: string;
@@ -278,24 +319,9 @@ function ConsoleBreadcrumbs({ items }: { items: ConsoleBreadcrumb[] }) {
                   {item.label}
                 </span>
               ) : (
-                <a
-                  href={item.href}
-                  onClick={(event) => {
-                    if (
-                      !item.onNavigate ||
-                      event.button !== 0 ||
-                      event.metaKey ||
-                      event.ctrlKey ||
-                      event.shiftKey ||
-                      event.altKey
-                    )
-                      return;
-                    event.preventDefault();
-                    item.onNavigate();
-                  }}
-                >
+                <ConsoleLink href={item.href} onNavigate={item.onNavigate}>
                   {item.label}
-                </a>
+                </ConsoleLink>
               )}
             </li>
           );
