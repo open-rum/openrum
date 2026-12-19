@@ -79,6 +79,7 @@ var services = []Service{
 		PortName:  "OPENRUM_PORT",
 		ReadyPath: "/health/ready",
 		Build:     "./cmd/openrum-server",
+		Arguments: []string{"server"},
 	},
 	{
 		Name:      "web",

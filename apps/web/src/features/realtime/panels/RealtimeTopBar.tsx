@@ -56,13 +56,13 @@ export function RealtimeOnlineHero({ summary }: { summary: RealtimeSummary | und
           <div className="flex flex-col gap-1.5">
             <div className="inline-flex items-start leading-none">
               {revPrefix ? (
-                <span className="mr-0.5 mt-[0.22em] text-xl font-medium tracking-normal text-base-content/45">
+                <span className="mr-0.5 mt-[0.22em] text-xl font-medium tracking-normal text-success opacity-70">
                   {revPrefix}
                 </span>
               ) : null}
               <DigitReel
                 value={formatHeroRevenueDigits(summary?.revenue ?? 0)}
-                className="text-[44px] font-bold tracking-[-0.04em] text-base-content leading-none"
+                className="text-[44px] font-bold tracking-[-0.04em] text-success leading-none"
               />
             </div>
             <div className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-base-content/65">
@@ -140,7 +140,6 @@ export function RealtimeHistogramCard({ summary }: { summary: RealtimeSummary | 
             bucket.sessions > 0
               ? Math.max(14, Math.round((bucket.sessions / maxSessions) * 100))
               : 6;
-          const hasErrors = bucket.errors > 0;
           const isHovered = hoveredBucket?.bucket === bucket.bucket;
           return (
             <button
@@ -158,13 +157,9 @@ export function RealtimeHistogramCard({ summary }: { summary: RealtimeSummary | 
                     ? `w-full rounded-t-[2px] transition-colors duration-100 ${
                         isHovered ? "bg-base-content/35" : "bg-base-300/70"
                       }`
-                    : hasErrors
-                      ? `w-full rounded-t-[2px] transition-colors duration-100 ${
-                          isHovered ? "bg-error" : "bg-error/75"
-                        }`
-                      : `w-full rounded-t-[2px] transition-colors duration-100 ${
-                          isHovered ? "bg-success" : "bg-success/80"
-                        }`
+                    : `w-full rounded-t-[2px] transition-colors duration-100 ${
+                        isHovered ? "bg-success" : "bg-success/80"
+                      }`
                 }
               />
             </button>

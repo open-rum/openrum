@@ -1,7 +1,7 @@
 import { tr } from "@/i18n/sessions";
 import { formatLocale } from "@/i18n";
 import { keepPreviousData, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { useParams } from "@tanstack/react-router";
+import { useNavigate, useParams } from "@tanstack/react-router";
 import {
   AlertCircleIcon,
   ChevronDownIcon,
@@ -23,6 +23,7 @@ import { Fragment, useState, useEffect, useMemo, useRef, useSyncExternalStore } 
 import { toast } from "sonner";
 import { AsyncError } from "@/components/ui/AsyncState";
 import {
+  ConsoleLink,
   ConsolePage,
   ConsolePageContent,
   ConsolePageHeader,
@@ -116,6 +117,7 @@ export function SessionDetailPage() {
     projectId?: string;
     sessionId?: string;
   };
+  const navigate = useNavigate();
   const search = useSyncExternalStore(
     subscribeSessionLocation,
     () => window.location.search,
@@ -276,7 +278,7 @@ export function SessionDetailPage() {
           summary ? (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
               {otherSessionsHref && (summary.userId || summary.visitorId) ? (
-                <a
+                <ConsoleLink
                   href={otherSessionsHref}
                   className="text-base-content underline decoration-base-content/30 underline-offset-4 transition-colors hover:text-primary hover:decoration-primary"
                   title={tr("查看该用户的其他会话")}
@@ -284,7 +286,7 @@ export function SessionDetailPage() {
                   {summary.userId
                     ? tr("用户 {0}", summary.userId)
                     : tr("访客 {0}", summary.visitorId)}
-                </a>
+                </ConsoleLink>
               ) : (
                 <span>
                   {summary.userId
@@ -320,7 +322,14 @@ export function SessionDetailPage() {
             tr("按页面阶段调查一次连续访问中的行为、错误、请求和性能信号。")
           )
         }
-        breadcrumbs={[{ label: tr("会话"), href: backHref }, { label: tr("会话详情") }]}
+        breadcrumbs={[
+          {
+            label: tr("会话"),
+            href: backHref,
+            onNavigate: () => void navigate({ href: backHref }),
+          },
+          { label: tr("会话详情") },
+        ]}
         actions={
           summary ? (
             <DropdownMenu>
@@ -346,10 +355,10 @@ export function SessionDetailPage() {
                   <>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem asChild>
-                      <a href={otherSessionsHref}>
+                      <ConsoleLink href={otherSessionsHref}>
                         <UserRoundSearchIcon />
                         {tr("查看其他会话")}
-                      </a>
+                      </ConsoleLink>
                     </DropdownMenuItem>
                   </>
                 ) : null}
@@ -960,36 +969,36 @@ function EventInspector({
 
           {event.kind === "error" && event.fingerprint ? (
             <Button asChild variant="outline" className="w-full">
-              <a
+              <ConsoleLink
                 href={`/projects/${encodeURIComponent(projectId)}/issues/${encodeURIComponent(event.fingerprint)}?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}&event=${encodeURIComponent(event.eventId)}`}
               >
                 {tr("查看 Issue 与源码")}
                 <ExternalLinkIcon data-icon="inline-end" />
-              </a>
+              </ConsoleLink>
             </Button>
           ) : null}
           {apiHref ? (
             <Button asChild variant="outline" className="w-full">
-              <a href={apiHref}>
+              <ConsoleLink href={apiHref}>
                 {tr("在 API 分析中查看")}
                 <ExternalLinkIcon data-icon="inline-end" />
-              </a>
+              </ConsoleLink>
             </Button>
           ) : null}
           {logHref ? (
             <Button asChild variant="outline" className="w-full">
-              <a href={logHref}>
+              <ConsoleLink href={logHref}>
                 {tr("在日志中查看")}
                 <ExternalLinkIcon data-icon="inline-end" />
-              </a>
+              </ConsoleLink>
             </Button>
           ) : null}
           {resourceHref ? (
             <Button asChild variant="outline" className="w-full">
-              <a href={resourceHref}>
+              <ConsoleLink href={resourceHref}>
                 {tr("在静态资源中查看")}
                 <ExternalLinkIcon data-icon="inline-end" />
-              </a>
+              </ConsoleLink>
             </Button>
           ) : null}
         </CardContent>

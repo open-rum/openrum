@@ -33,7 +33,7 @@ OpenRUM publishes four independently versioned targets:
 
 - **Release only what changed**: decide from each target's changed paths since its last tag (`pnpm release:status`). Only align all four targets to the same version when the user explicitly requests a full/milestone release.
 - **Native Android SDK (`open-rum/openrum-android`)**: developed, versioned, and published to Maven Central (`dev.openrum:openrum-{core,android,okhttp}`) independently in `https://github.com/open-rum/openrum-android` following that repository's `AGENTS.md` and `.github/workflows/release.yml`. It is not tracked in this repository's `versions.json`.
-- **Console changes (`apps/web`) ship inside the Product image**, so delivering Console changes requires a Product (`vX.Y.Z`) release, whereas public-site changes (`apps/site`) need no tag of their own and do not deploy with a release: they reach `openrum.dev` only when someone manually runs the **Deploy public site** workflow or triggers a deploy in Netlify.
+- **Console changes (`apps/web`) ship inside the Product image**, so delivering Console changes requires a Product (`vX.Y.Z`) release, whereas public-site changes (`apps/site`) need no tag of their own and do not deploy with a release: they reach `openrum.dev` only when the static site host deploys `main`.
 - **Breaking changes**: bump `minor` during `0.x` (`major` after `1.0`), call out upgrade and rollback steps at the top of the GitHub Release notes, and never rely on `helm rollback` to revert schema migrations.
 
 ## Release procedure
@@ -48,8 +48,8 @@ Follow `docs/operations/releasing.md` ("Release procedure") step by step. In sho
 
 Do not run the Playwright end-to-end tests for a release. Never create tags through the GitHub web Release UI, and never delete, move or republish an existing public version tag.
 
-## Public site and Netlify builds
+## Public site builds
 
-The public site deploys only when someone triggers it by hand: `netlify.toml` runs `scripts/site/netlify-ignore.sh` as `build.ignore`, which skips every Git-triggered Netlify build (including deploy previews) unless the Netlify environment variable `OPENRUM_SITE_DEPLOY_MODE=auto`. Build-hook builds always run, and only the manually run **Deploy public site** workflow (`deploy-site.yml`, `workflow_dispatch` only) calls the hook; a deploy can also be started in the Netlify UI. Releases, including Product releases, never deploy the site. Merging `apps/site` changes therefore does not update `openrum.dev` until a manual deploy; do not start one without the owner's go-ahead. Setup and switching back are in `docs/operations/releasing.md` ("Public site deploys").
+Releases, including Product releases, never deploy the public site (`openrum.dev`); a Product release only attaches the versioned static-site archive to the GitHub Release. Deploy the static output (`apps/site/dist/`) through your configured static-site host when needed.
 
-Whenever a new repository path becomes an input to `pnpm site:build`, update both `.github/workflows/ci.yml` (`site` filter) and the path list in `scripts/site/netlify-ignore.sh` together.
+Whenever a new repository path becomes an input to `pnpm site:build`, update the `site` path filter in `.github/workflows/ci.yml`.

@@ -4,6 +4,15 @@
  */
 html[data-landing-palette] {
   background: var(--lp-bg);
+  scroll-behavior: smooth;
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-landing-palette] {
+    scroll-behavior: auto;
+  }
+}
+.lp-section[id] {
+  scroll-margin-top: 76px;
 }
 html[data-landing-palette] body {
   background: var(--lp-bg);
@@ -65,6 +74,26 @@ html[data-landing-palette] body {
 }
 .lp-header .brand-wordmark .word-rum {
   fill: var(--lp-accent);
+}
+.lp-nav-sections {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  font-size: 14px;
+}
+.lp-nav-sections > a {
+  color: var(--lp-muted);
+  transition: color 150ms ease;
+  white-space: nowrap;
+}
+.lp-nav-sections > a:hover,
+.lp-nav-sections > a:focus-visible {
+  color: var(--lp-fg);
+}
+@media (max-width: 900px) {
+  .lp-nav-sections {
+    display: none;
+  }
 }
 .lp-nav-links {
   display: flex;

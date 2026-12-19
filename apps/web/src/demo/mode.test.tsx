@@ -62,10 +62,17 @@ it("keeps the Playground on fixtures with no toggle even when served by Vite", a
   const { AppStatusBar } = await import("@/app/AppStatusBar");
   render(<AppStatusBar navigationToggle={null} />);
   expect(screen.queryByRole("switch", { name: "模拟数据" })).toBeNull();
+  expect(screen.getByRole("link", { name: "返回官网" }).getAttribute("href")).toBe("/zh/");
   const { sendRequest } = await import("@/lib/auth/session");
   expect(await (await sendRequest("/api/v1/auth/me", {})).json()).toMatchObject({
     displayName: "Alex Chen",
   });
+});
+
+it("hides the marketing home link in the regular Console", async () => {
+  const { AppStatusBar } = await import("@/app/AppStatusBar");
+  render(<AppStatusBar navigationToggle={null} />);
+  expect(screen.queryByRole("link", { name: "返回官网" })).toBeNull();
 });
 
 it("dismisses the banner across remounts until a new tab session", () => {

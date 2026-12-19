@@ -85,7 +85,6 @@ func (supervisor Supervisor) Start(service Service, environment Environment) err
 			return fmt.Errorf("build %s: %w", service.Name, err)
 		}
 		command = binary
-		arguments = nil
 	}
 	values, err := environment.HostServiceEnvironment(service)
 	if err != nil {

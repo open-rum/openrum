@@ -31,7 +31,7 @@ export const isResourceAlertMetric = (metric: AlertMetric) => resourceAlertMetri
 export const alertComparators = ["gte", "gt", "lt", "lte"] as const;
 export type AlertComparator = (typeof alertComparators)[number];
 /** Channel kinds the server can store today; others appear in the Console as coming soon. */
-export const storedChannelKinds = ["webhook", "feishu", "smtp"] as const;
+export const storedChannelKinds = ["webhook", "feishu", "dingtalk", "slack", "smtp"] as const;
 export type StoredChannelKind = (typeof storedChannelKinds)[number];
 
 const ruleSchema = z.object({

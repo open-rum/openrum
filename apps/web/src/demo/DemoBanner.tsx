@@ -1,5 +1,6 @@
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
-import { tr } from "@/i18n";
+import { locale, tr } from "@/i18n";
+import { localPlayground } from "@/lib/appBase";
 import { docsUrl } from "@/lib/docs";
 import { useState } from "react";
 import { InfoIcon, XIcon } from "lucide-react";
@@ -23,9 +24,16 @@ export function DemoBanner({ compact = false }: { compact?: boolean }) {
         <PopoverContent align="end" className="w-60 text-sm">
           <strong>{tr("演示环境")}</strong>
           <p className="my-2">{tr("刷新后会重置你的修改。")}</p>
-          <a className="link" href={docsUrl()} target="_blank" rel="noreferrer">
-            {tr("自托管指南")}
-          </a>
+          <div className="flex flex-wrap items-center gap-3">
+            <a className="link" href={docsUrl()} target="_blank" rel="noreferrer">
+              {tr("自托管指南")}
+            </a>
+            {import.meta.env.VITE_DEMO_MODE === "true" || localPlayground ? (
+              <a className="link" href={locale === "zh" ? "/zh/" : "/"}>
+                {tr("返回官网")}
+              </a>
+            ) : null}
+          </div>
         </PopoverContent>
       </Popover>
     );

@@ -9,6 +9,7 @@ export default {
   演示环境: "Demo mode",
   "刷新后会重置你的修改。": "Your changes reset when you reload.",
   自托管指南: "Self-hosting guide",
+  返回官网: "Back to home",
   隐藏说明: "Hide banner",
   "示例地址不可用，请勿在演示中输入真实令牌。":
     "This example endpoint is inactive. Do not enter a real token in the demo.",

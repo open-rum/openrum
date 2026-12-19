@@ -173,6 +173,8 @@ export const WorldMapCanvas = forwardRef<
   const [nightTick, setNightTick] = useState(() => Date.now());
   const [hovering, setHovering] = useState(false);
 
+  const sizeRef = useRef(size);
+  sizeRef.current = size;
   const transformRef = useRef<ZoomTransform>(zoomIdentity);
   const zoomBehaviorRef = useRef<ZoomBehavior<HTMLCanvasElement, unknown> | null>(null);
   const rasterRef = useRef<WorldRaster | null>(null);
@@ -217,6 +219,9 @@ export const WorldMapCanvas = forwardRef<
 
     const observer = new ResizeObserver(([entry]) => {
       if (!entry) return;
+      const nextW = Math.floor(entry.contentRect.width);
+      const nextH = Math.floor(entry.contentRect.height);
+      if (nextW === sizeRef.current.width && nextH === sizeRef.current.height) return;
       if (timer !== null) window.clearTimeout(timer);
       timer = window.setTimeout(() => {
         apply(entry.contentRect.width, entry.contentRect.height);
@@ -287,52 +292,51 @@ export const WorldMapCanvas = forwardRef<
   const drawBase = useCallback(() => {
     const canvas = baseCanvasRef.current;
     const raster = rasterRef.current;
-    if (!canvas || !raster || size.width <= 0 || size.height <= 0) return;
+    const { width, height } = sizeRef.current;
+    if (!canvas || !raster || width <= 0 || height <= 0) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    sizeCanvas(canvas, size.width, size.height, dpr);
+    sizeCanvas(canvas, width, height, dpr);
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     raster.draw(ctx, transformRef.current, {
-      width: size.width,
-      height: size.height,
+      width,
+      height,
       pixelRatio: dpr,
     });
-  }, [size.width, size.height]);
+  }, []);
 
-  const drawMarkersFrame = useCallback(
-    (now: number) => {
-      const canvas = markerCanvasRef.current;
-      const geom = geometryRef.current;
-      const theme = themeRef.current;
-      if (!canvas || !geom || !theme || size.width <= 0 || size.height <= 0) return;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      sizeCanvas(canvas, size.width, size.height, dpr);
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return;
-      const transform = transformRef.current;
-      const offsets = visibleCopyOffsets(
-        geom.worldLeft,
-        geom.worldWidth,
-        transform.invertX(0),
-        transform.invertX(size.width),
-      );
-      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      drawMapMarkers({
-        context: ctx,
-        labels: geom.labels,
-        markers: markersRef.current,
-        transform,
-        viewport: { width: size.width, height: size.height, pixelRatio: dpr },
-        copyOffsets: offsets,
-        activeId: activeIdRef.current,
-        hoveredId: hoveredIdRef.current,
-        style: theme.markers,
-        now,
-        reducedMotion,
-      });
-    },
-    [size.width, size.height],
-  );
+  const drawMarkersFrame = useCallback((now: number) => {
+    const canvas = markerCanvasRef.current;
+    const geom = geometryRef.current;
+    const theme = themeRef.current;
+    const { width, height } = sizeRef.current;
+    if (!canvas || !geom || !theme || width <= 0 || height <= 0) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    sizeCanvas(canvas, width, height, dpr);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const transform = transformRef.current;
+    const offsets = visibleCopyOffsets(
+      geom.worldLeft,
+      geom.worldWidth,
+      transform.invertX(0),
+      transform.invertX(width),
+    );
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    drawMapMarkers({
+      context: ctx,
+      labels: geom.labels,
+      markers: markersRef.current,
+      transform,
+      viewport: { width, height, pixelRatio: dpr },
+      copyOffsets: offsets,
+      activeId: activeIdRef.current,
+      hoveredId: hoveredIdRef.current,
+      style: theme.markers,
+      now,
+      reducedMotion,
+    });
+  }, []);
 
   // Sync theme colors & WorldRaster whenever geometry, night shade, or theme updates.
   useEffect(() => {
@@ -382,6 +386,10 @@ export const WorldMapCanvas = forwardRef<
     if (!canvas || !geometry || size.width <= 0 || size.height <= 0) return;
 
     const behavior = zoom<HTMLCanvasElement, unknown>()
+      .extent([
+        [0, 0],
+        [size.width, size.height],
+      ])
       .scaleExtent([MAP_MIN_ZOOM, MAP_MAX_ZOOM])
       .translateExtent(geometry.panBounds)
       .on("zoom", (event) => {

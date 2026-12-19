@@ -45,12 +45,14 @@
 
 Open a screenshot at full size or explore the [Playground](https://openrum.dev/playground/?lang=en) with demo data.
 
-| Dashboard | Issue details | Performance |
-| :---: | :---: | :---: |
-| [![Traffic and device breakdown][dashboard-preview]][dashboard-full] | [![Error frequency and source code][issue-detail-preview]][issue-detail-full] | [![Core Web Vitals and route performance][performance-preview]][performance-full] |
+| Dashboard | Realtime | Issue details | Performance |
+| :---: | :---: | :---: | :---: |
+| [![Traffic and device breakdown][dashboard-preview]][dashboard-full] | [![Live world activity map and event stream][realtime-preview]][realtime-full] | [![Error frequency and source code][issue-detail-preview]][issue-detail-full] | [![Core Web Vitals and route performance][performance-preview]][performance-full] |
 
 [dashboard-preview]: https://raw.githubusercontent.com/open-rum/openrum/d5c45d5017fd7a6d237a6ceca9375bca4467c80f/site/screenshots/dashboard-dark-en-960.webp
 [dashboard-full]: https://raw.githubusercontent.com/open-rum/openrum/d5c45d5017fd7a6d237a6ceca9375bca4467c80f/site/screenshots/dashboard-dark-en-2880.webp
+[realtime-preview]: https://raw.githubusercontent.com/open-rum/openrum/52e542dac8d136067637a93f61b422b68ad17bb6/site/screenshots/realtime-dark-en-960.webp
+[realtime-full]: https://raw.githubusercontent.com/open-rum/openrum/52e542dac8d136067637a93f61b422b68ad17bb6/site/screenshots/realtime-dark-en-2880.webp
 [issue-detail-preview]: https://raw.githubusercontent.com/open-rum/openrum/d5c45d5017fd7a6d237a6ceca9375bca4467c80f/site/screenshots/issue-detail-dark-en-960.webp
 [issue-detail-full]: https://raw.githubusercontent.com/open-rum/openrum/d5c45d5017fd7a6d237a6ceca9375bca4467c80f/site/screenshots/issue-detail-dark-en-2880.webp
 [performance-preview]: https://raw.githubusercontent.com/open-rum/openrum/d5c45d5017fd7a6d237a6ceca9375bca4467c80f/site/screenshots/performance-dark-en-960.webp

@@ -557,6 +557,23 @@ export default {
   钉: "D",
   企: "W",
   推送卡片消息到飞书群机器人: "Send cards to a Lark group bot",
+  推送卡片消息到钉钉群机器人: "Send cards to a DingTalk group bot",
+  "告警会以 ActionCard 消息发到钉钉群，卡片里带「进入诊断」按钮。":
+    "Alerts are sent to a DingTalk group as ActionCards with an Open in OpenRUM button.",
+  "钉钉群 → 群设置 → 机器人 → 添加机器人 → 自定义，复制 Webhook 地址。":
+    "In DingTalk, go to group settings → Bots → Add bot → Custom and copy the webhook URL.",
+  "请填写钉钉自定义机器人的 Webhook 地址（需包含 access_token）。":
+    "Enter a DingTalk custom bot webhook URL with an access_token.",
+  加签密钥: "Signing secret",
+  "可选，通常以 SEC 开头": "Optional, usually starts with SEC",
+  "在机器人安全设置里勾选「加签」后复制密钥；也可改用自定义关键词 OpenRUM。":
+    "Enable signing in the bot’s security settings and copy the secret, or set the custom keyword to OpenRUM.",
+  "推送消息到 Slack Incoming Webhook": "Send messages to a Slack Incoming Webhook",
+  "告警会以 Block Kit 消息发到 Slack 频道，附带「Open in OpenRUM」按钮。":
+    "Alerts are sent to a Slack channel as Block Kit messages with an Open in OpenRUM button.",
+  "在 Slack App 的 Incoming Webhooks 页面为目标频道创建并复制 Webhook URL。":
+    "Create and copy an Incoming Webhook URL for the target channel in your Slack App settings.",
+  "请填写 Slack Incoming Webhook 地址。": "Enter a Slack Incoming Webhook URL.",
   "Webhook 地址": "Webhook URL",
   "飞书群 → 设置 → 群机器人 → 添加机器人 → 自定义机器人，复制 Webhook 地址。":
     "In Lark, go to group settings → Bots → Add bot → Custom bot and copy the webhook URL.",

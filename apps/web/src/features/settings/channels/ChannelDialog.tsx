@@ -119,9 +119,7 @@ export function ChannelDialog({
             {editing ? tr("编辑{0}渠道", kind.name) : tr("添加{0}渠道", kind.name)}
           </DialogTitle>
           <DialogDescription>
-            {kind.id === "feishu"
-              ? tr("告警会以卡片消息发到飞书群，卡片里带「进入诊断」按钮。")
-              : tr("告警会以签名 JSON 发到你的 HTTPS 服务。")}
+            {kind.dialogDescription ?? kind.description}
             {kind.docsSlug ? (
               <>
                 {" "}
@@ -193,7 +191,7 @@ export function ChannelDialog({
               </Field>
             );
           })}
-          {editing && kind.id === "feishu" ? (
+          {editing && kind.fields.some((field) => field.key === "secret" && !field.required) ? (
             <Field orientation="horizontal">
               <Switch id={`${id}-clear`} checked={clearSecret} onCheckedChange={setClearSecret} />
               <FieldLabel htmlFor={`${id}-clear`} className="font-normal">

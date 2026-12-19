@@ -43,6 +43,7 @@ import { consoleMonitoringQueryOptions } from "@/lib/api/consoleMonitoring";
 import { useConsoleMonitoring } from "./useConsoleMonitoring";
 import { AIAnalysisButton } from "@/features/ai/AIAnalysisButton";
 import { ConsolePage } from "@/components/layout/ConsolePage";
+import { ConsoleNavigateContext } from "@/components/layout/consoleNavigationContext";
 import { storagePressureQueryOptions } from "@/lib/api/storagePressure";
 import { getConnectionStatus } from "@/lib/api/client";
 import { systemVersionQueryOptions } from "@/lib/api/version";
@@ -591,11 +592,14 @@ export function App() {
       </AnalysisContextProvider>
     </DevDataDialogContext.Provider>
   );
+  const navigateHref = useCallback((href: string) => void navigate({ href }), [navigate]);
   return (
     <CurrentOrganizationContext.Provider
       value={{ organization, selectOrganization, openCreateOrganization, denyOrganization }}
     >
-      {shell}
+      <ConsoleNavigateContext.Provider value={navigateHref}>
+        {shell}
+      </ConsoleNavigateContext.Provider>
     </CurrentOrganizationContext.Provider>
   );
 }

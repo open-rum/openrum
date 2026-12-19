@@ -13,8 +13,10 @@ import (
 type Kind string
 
 const (
-	KindWebhook Kind = "webhook"
-	KindFeishu  Kind = "feishu"
+	KindWebhook  Kind = "webhook"
+	KindFeishu   Kind = "feishu"
+	KindDingTalk Kind = "dingtalk"
+	KindSlack    Kind = "slack"
 )
 
 // ErrInvalidChannelConfig is a validation failure that is safe to report to the user.
@@ -39,10 +41,24 @@ var kinds = map[Kind]KindSpec{
 		},
 	},
 	KindFeishu: {
-		SecretFields: []string{"secret"},
+		SecretFields: []string{"webhookUrl", "secret"},
 		Normalize:    normalizeFeishu,
 		Build: func(config map[string]string, resolver IPResolver) (Notifier, error) {
 			return NewFeishuNotifier(FeishuConfig{WebhookURL: config["webhookUrl"], Secret: config["secret"]}, resolver)
+		},
+	},
+	KindDingTalk: {
+		SecretFields: []string{"webhookUrl", "secret"},
+		Normalize:    normalizeDingTalk,
+		Build: func(config map[string]string, resolver IPResolver) (Notifier, error) {
+			return NewDingTalkNotifier(DingTalkConfig{WebhookURL: config["webhookUrl"], Secret: config["secret"]}, resolver)
+		},
+	},
+	KindSlack: {
+		SecretFields: []string{"webhookUrl"},
+		Normalize:    normalizeSlack,
+		Build: func(config map[string]string, resolver IPResolver) (Notifier, error) {
+			return NewSlackNotifier(SlackConfig{WebhookURL: config["webhookUrl"]}, resolver)
 		},
 	},
 }
@@ -111,4 +127,51 @@ func normalizeFeishu(ctx context.Context, input, previous map[string]string, res
 		config["secret"] = secret
 	}
 	return config, nil
+}
+
+func normalizeDingTalk(ctx context.Context, input, previous map[string]string, resolver IPResolver) (map[string]string, error) {
+	if resolver == nil {
+		resolver = netResolver{}
+	}
+	raw := strings.TrimSpace(input["webhookUrl"])
+	if raw == "" && previous != nil {
+		raw = previous["webhookUrl"]
+	}
+	target, err := ParseDingTalkWebhookURL(raw)
+	if err != nil {
+		return nil, ErrInvalidChannelConfig
+	}
+	if err := ValidateWebhookURL(ctx, target, resolver); err != nil {
+		return nil, errors.Join(ErrInvalidChannelConfig, err)
+	}
+	config := map[string]string{"webhookUrl": target.String()}
+	secret := keepSecret(input, previous, "secret")
+	if input["clearSecret"] == "true" {
+		secret = ""
+	}
+	if len(secret) > 128 {
+		return nil, ErrInvalidChannelConfig
+	}
+	if secret != "" {
+		config["secret"] = secret
+	}
+	return config, nil
+}
+
+func normalizeSlack(ctx context.Context, input, previous map[string]string, resolver IPResolver) (map[string]string, error) {
+	if resolver == nil {
+		resolver = netResolver{}
+	}
+	raw := strings.TrimSpace(input["webhookUrl"])
+	if raw == "" && previous != nil {
+		raw = previous["webhookUrl"]
+	}
+	target, err := ParseSlackWebhookURL(raw)
+	if err != nil {
+		return nil, ErrInvalidChannelConfig
+	}
+	if err := ValidateWebhookURL(ctx, target, resolver); err != nil {
+		return nil, errors.Join(ErrInvalidChannelConfig, err)
+	}
+	return map[string]string{"webhookUrl": target.String()}, nil
 }
