@@ -16,6 +16,7 @@ type MobilePerformanceFilters struct {
 	Environment string
 	Release     string
 	Route       string
+	Metric      string
 	OSVersion   string
 	DeviceType  string
 	Country     string
@@ -43,6 +44,29 @@ type MobilePerformanceTrendPoint struct {
 	FrozenFrameRate PerformanceMetric `json:"frozenFrameRate"`
 }
 
+type MobilePerformanceSample struct {
+	EventID    uuid.UUID `json:"eventId"`
+	Timestamp  time.Time `json:"timestamp"`
+	Value      float64   `json:"value"`
+	PageURL    string    `json:"pageUrl"`
+	OS         string    `json:"os,omitempty"`
+	OSVersion  string    `json:"osVersion,omitempty"`
+	DeviceType string    `json:"deviceType,omitempty"`
+	Country    string    `json:"country,omitempty"`
+	Release    string    `json:"release,omitempty"`
+	SessionID  string    `json:"sessionId,omitempty"`
+}
+
+type MobilePerformanceDetail struct {
+	Route       string                    `json:"route"`
+	Metric      string                    `json:"metric"`
+	Releases    []PerformanceFacet        `json:"releases"`
+	OSVersions  []PerformanceFacet        `json:"osVersions"`
+	DeviceTypes []PerformanceFacet        `json:"deviceTypes"`
+	Countries   []PerformanceFacet        `json:"countries"`
+	Samples     []MobilePerformanceSample `json:"samples"`
+}
+
 type MobilePerformanceResult struct {
 	From            time.Time                            `json:"from"`
 	To              time.Time                            `json:"to"`
@@ -50,7 +74,27 @@ type MobilePerformanceResult struct {
 	Summary         MobileRoutePerformance               `json:"summary"`
 	Trend           []MobilePerformanceTrendPoint        `json:"trend"`
 	Routes          []MobileRoutePerformance             `json:"routes"`
+	Detail          *MobilePerformanceDetail             `json:"detail,omitempty"`
 	Facets          map[string][]PerformanceFilterOption `json:"facets,omitempty"`
+}
+
+func mobileMetricColumnPrefix(metric string) (string, bool) {
+	switch metric {
+	case "APP_START_COLD":
+		return "app_start_cold", true
+	case "APP_START_WARM":
+		return "app_start_warm", true
+	case "TTID":
+		return "ttid", true
+	case "TTFD":
+		return "ttfd", true
+	case "SLOW_FRAME_RATE":
+		return "slow_frame_rate", true
+	case "FROZEN_FRAME_RATE":
+		return "frozen_frame_rate", true
+	default:
+		return "", false
+	}
 }
 
 func NormalizeMobilePerformanceFilters(filters MobilePerformanceFilters) (MobilePerformanceFilters, error) {
@@ -58,6 +102,13 @@ func NormalizeMobilePerformanceFilters(filters MobilePerformanceFilters) (Mobile
 	filters.Environment = strings.TrimSpace(filters.Environment)
 	filters.Release = strings.TrimSpace(filters.Release)
 	filters.Route = strings.TrimSpace(filters.Route)
+	filters.Metric = strings.ToUpper(strings.TrimSpace(filters.Metric))
+	if filters.Metric == "" {
+		filters.Metric = "APP_START_COLD"
+	}
+	if _, ok := mobileMetricColumnPrefix(filters.Metric); !ok {
+		return MobilePerformanceFilters{}, ErrInvalidPerformanceFilters
+	}
 	filters.OSVersion = strings.TrimSpace(filters.OSVersion)
 	filters.DeviceType = strings.ToLower(strings.TrimSpace(filters.DeviceType))
 	filters.Country = strings.ToUpper(strings.TrimSpace(filters.Country))
@@ -100,11 +151,19 @@ func (repository *PerformanceRepository) GetMobile(ctx context.Context, raw Mobi
 	}
 	result.Trend = trend
 
-	routes, err := repository.mobileRoutes(ctx, filters)
-	if err != nil {
-		return MobilePerformanceResult{}, err
+	if filters.Route != "" {
+		detail, err := repository.mobileRouteDetail(ctx, filters)
+		if err != nil {
+			return MobilePerformanceResult{}, err
+		}
+		result.Detail = detail
+	} else {
+		routes, err := repository.mobileRoutes(ctx, filters)
+		if err != nil {
+			return MobilePerformanceResult{}, err
+		}
+		result.Routes = routes
 	}
-	result.Routes = routes
 
 	facets, err := repository.mobileFacets(ctx, filters)
 	if err != nil {
@@ -255,6 +314,135 @@ func (repository *PerformanceRepository) mobileRoutes(ctx context.Context, filte
 		return nil, err
 	}
 	return routes, nil
+}
+
+func (repository *PerformanceRepository) mobileRouteDetail(ctx context.Context, filters MobilePerformanceFilters) (*MobilePerformanceDetail, error) {
+	prefix, ok := mobileMetricColumnPrefix(filters.Metric)
+	if !ok {
+		return nil, ErrInvalidPerformanceFilters
+	}
+	detail := &MobilePerformanceDetail{
+		Route:       filters.Route,
+		Metric:      filters.Metric,
+		Releases:    []PerformanceFacet{},
+		OSVersions:  []PerformanceFacet{},
+		DeviceTypes: []PerformanceFacet{},
+		Countries:   []PerformanceFacet{},
+		Samples:     []MobilePerformanceSample{},
+	}
+
+	var err error
+	if detail.Releases, err = repository.mobileBreakdown(ctx, filters, "release", prefix); err != nil {
+		return nil, err
+	}
+	if detail.OSVersions, err = repository.mobileBreakdown(ctx, filters, "os_version", prefix); err != nil {
+		return nil, err
+	}
+	if detail.DeviceTypes, err = repository.mobileBreakdown(ctx, filters, "device_type", prefix); err != nil {
+		return nil, err
+	}
+	if detail.Countries, err = repository.mobileBreakdown(ctx, filters, "country", prefix); err != nil {
+		return nil, err
+	}
+	if detail.Samples, err = repository.mobileSamples(ctx, filters); err != nil {
+		return nil, err
+	}
+	return detail, nil
+}
+
+func (repository *PerformanceRepository) mobileBreakdown(ctx context.Context, filters MobilePerformanceFilters, column, prefix string) ([]PerformanceFacet, error) {
+	where, args := mobileAggregateWhere(filters)
+	sqlText := fmt.Sprintf(
+		`SELECT %s, %s FROM mobile_performance_metrics_1m WHERE %s AND %s != '' GROUP BY %s HAVING uniqCombined64IfMerge(%s_samples) > 0 ORDER BY uniqCombined64IfMerge(%s_samples) DESC, %s ASC LIMIT 20`,
+		column, mobileMetricSelect(prefix), where, column, column, prefix, prefix, column,
+	)
+	rows, err := repository.database.QueryContext(ctx, sqlText, args...)
+	if err != nil {
+		return nil, fmt.Errorf("query mobile performance breakdown (%s): %w", column, err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	facets := make([]PerformanceFacet, 0)
+	for rows.Next() {
+		var value string
+		var scan performanceMetricScan
+		targets := append([]any{&value}, performanceScanTargets(&scan)...)
+		if err := rows.Scan(targets...); err != nil {
+			return nil, fmt.Errorf("scan mobile performance breakdown (%s): %w", column, err)
+		}
+		facets = append(facets, PerformanceFacet{Value: value, Metric: scan.metric()})
+	}
+	return facets, rows.Err()
+}
+
+func (repository *PerformanceRepository) mobileSamples(ctx context.Context, filters MobilePerformanceFilters) ([]MobilePerformanceSample, error) {
+	// Single-route drill-down against rum_events with full (project_id, event_type, timestamp) sort-key pruning and strict LIMIT.
+	clauses := []string{
+		"project_id = ?",
+		"event_type = 'mobile_vital'",
+		"timestamp >= ?",
+		"timestamp < ?",
+		"metric_name = ?",
+		"route = ?",
+		"NOT has(ingest_flags, 'synthetic')",
+		"isFinite(metric_value)",
+		"metric_value >= 0",
+	}
+	args := []any{filters.ProjectID, filters.From, filters.To, filters.Metric, filters.Route}
+	if filters.Environment != "" {
+		clauses = append(clauses, "environment = ?")
+		args = append(args, filters.Environment)
+	}
+	if filters.Release != "" {
+		clauses = append(clauses, "release = ?")
+		args = append(args, filters.Release)
+	}
+	if filters.OSVersion != "" {
+		clauses = append(clauses, "os_version = ?")
+		args = append(args, filters.OSVersion)
+	}
+	if filters.DeviceType != "" {
+		clauses = append(clauses, "device_type = ?")
+		args = append(args, filters.DeviceType)
+	}
+	if filters.Country != "" {
+		clauses = append(clauses, "country = ?")
+		args = append(args, filters.Country)
+	}
+	sqlText := `SELECT event_id, timestamp, metric_value, page_url_normalized, os, os_version, device_type, country, release, session_id
+		FROM rum_events WHERE ` + strings.Join(clauses, " AND ") + `
+		ORDER BY metric_value DESC, timestamp DESC LIMIT 20`
+	rows, err := repository.database.QueryContext(ctx, sqlText, args...)
+	if err != nil {
+		return nil, fmt.Errorf("query mobile performance samples: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	samples := make([]MobilePerformanceSample, 0)
+	for rows.Next() {
+		var sample MobilePerformanceSample
+		var sessionID uuid.UUID
+		if err := rows.Scan(
+			&sample.EventID,
+			&sample.Timestamp,
+			&sample.Value,
+			&sample.PageURL,
+			&sample.OS,
+			&sample.OSVersion,
+			&sample.DeviceType,
+			&sample.Country,
+			&sample.Release,
+			&sessionID,
+		); err != nil {
+			return nil, err
+		}
+		if sessionID != uuid.Nil {
+			sample.SessionID = sessionID.String()
+		}
+		sample.Timestamp = sample.Timestamp.UTC()
+		samples = append(samples, sample)
+	}
+	return samples, rows.Err()
 }
 
 func (repository *PerformanceRepository) mobileFacets(ctx context.Context, filters MobilePerformanceFilters) (map[string][]PerformanceFilterOption, error) {

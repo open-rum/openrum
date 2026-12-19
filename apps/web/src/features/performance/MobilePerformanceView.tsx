@@ -1,13 +1,7 @@
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
-import {
-  ActivityIcon,
-  GlobeIcon,
-  PackageIcon,
-  RouteIcon,
-  SmartphoneIcon,
-  TagIcon,
-} from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { ActivityIcon, ExternalLinkIcon, SearchIcon } from "lucide-react";
 import {
   CartesianGrid,
   Line,
@@ -18,7 +12,6 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { SearchQueryInput, type SearchQueryField } from "@/components/filters/SearchQueryInput";
 import {
   ConsolePage,
   ConsolePageContent,
@@ -27,6 +20,7 @@ import {
 import { AsyncError } from "@/components/ui/AsyncState";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -43,8 +37,9 @@ import {
   MOBILE_VITALS,
   mobileMetricValue,
   mobileVitalRating,
-  type MobilePerformanceResponse,
+  type MobileFacetRow,
   type MobileRating,
+  type MobileVitalDefinition,
   type MobileVitalKey,
 } from "@/lib/api/mobilePerformance";
 import type { PerformancePercentile } from "@/lib/api/performance";
@@ -63,113 +58,6 @@ function subscribeLocation(notify: () => void) {
     window.removeEventListener("popstate", notify);
     window.removeEventListener("openrum:locationchange", notify);
   };
-}
-
-type ParsedMobileQuery = {
-  release?: string;
-  osVersion?: string;
-  deviceType?: string;
-  country?: string;
-  route?: string;
-};
-
-function parseMobileSearchQuery(raw: string): ParsedMobileQuery {
-  const result: ParsedMobileQuery = {};
-  const tokens = raw.match(/(?:[^\s"]+|"[^"]*")+/g) ?? [];
-  for (const token of tokens) {
-    const colon = token.indexOf(":");
-    if (colon > 0) {
-      const key = token.slice(0, colon).toLowerCase();
-      const value = token
-        .slice(colon + 1)
-        .replace(/^"(.*)"$/, "$1")
-        .trim();
-      if (!value) continue;
-      if (key === "release" || key === "version") result.release = value;
-      else if (key === "os_version" || key === "os" || key === "osversion")
-        result.osVersion = value;
-      else if (key === "device" || key === "devicetype" || key === "device_type")
-        result.deviceType = value.toLowerCase();
-      else if (key === "country") result.country = value.toUpperCase();
-      else if (key === "route" || key === "screen") result.route = value;
-    } else {
-      const clean = token.replace(/^"(.*)"$/, "$1").trim();
-      if (clean && !result.route) result.route = clean;
-    }
-  }
-  return result;
-}
-
-function toggleRouteTerm(current: string, targetRoute: string): string {
-  const tokens = (current.match(/(?:[^\s"]+|"[^"]*")+/g) ?? []).filter(
-    (token) => !/^route:/i.test(token) && !/^screen:/i.test(token),
-  );
-  const parsed = parseMobileSearchQuery(current);
-  if (parsed.route === targetRoute) {
-    return tokens.join(" ");
-  }
-  const formatted = /\s/.test(targetRoute) ? `route:"${targetRoute}"` : `route:${targetRoute}`;
-  return [...tokens, formatted].join(" ");
-}
-
-function mobileSearchFields(
-  platformLabel: string,
-  facets?: MobilePerformanceResponse["facets"],
-): SearchQueryField[] {
-  const facetOptions = (source?: { value: string; samples: number }[]) =>
-    (source ?? [])
-      .filter((item) => item.value)
-      .map((item) => ({
-        value: item.value,
-        label: item.value,
-        count: item.samples,
-        countLabel: "样本",
-      }));
-  return [
-    {
-      key: "route",
-      type: "text",
-      label: "页面路由",
-      hint: "按 Screen 路由筛选",
-      aliases: ["screen"],
-      icon: RouteIcon,
-      options: facetOptions(facets?.routes),
-    },
-    {
-      key: "release",
-      type: "text",
-      label: "版本",
-      hint: "按 App Release 筛选",
-      aliases: ["version"],
-      icon: PackageIcon,
-      options: facetOptions(facets?.releases),
-    },
-    {
-      key: "os_version",
-      type: "text",
-      label: `${platformLabel} 版本`,
-      hint: `按 ${platformLabel} 系统版本筛选`,
-      aliases: ["os"],
-      icon: TagIcon,
-      options: facetOptions(facets?.osVersions),
-    },
-    {
-      key: "device",
-      type: "enum",
-      label: "设备类型",
-      hint: "mobile 或 tablet",
-      icon: SmartphoneIcon,
-      options: facetOptions(facets?.deviceTypes),
-    },
-    {
-      key: "country",
-      type: "text",
-      label: "国家或地区",
-      hint: "两位国家码，例如 CN、US",
-      icon: GlobeIcon,
-      options: facetOptions(facets?.countries),
-    },
-  ];
 }
 
 function ratingBadgeVariant(
@@ -207,6 +95,69 @@ function formatBucketLabel(raw: unknown): string {
   return date.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
 }
 
+function formatSampleTime(iso: string): string {
+  const parsed = Date.parse(iso);
+  if (!Number.isFinite(parsed)) return iso;
+  return new Date(parsed).toLocaleString("zh-CN", {
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  });
+}
+
+function BreakdownCard({
+  title,
+  rows,
+  def,
+  percentile,
+  valuePrefix,
+}: {
+  title: string;
+  rows: MobileFacetRow[];
+  def: MobileVitalDefinition;
+  percentile: PerformancePercentile;
+  valuePrefix?: string;
+}) {
+  return (
+    <section className="card card-border bg-base-100">
+      <div className="card-body p-5 gap-3">
+        <h3 className="text-sm font-semibold text-base-content">{title}</h3>
+        {rows.length === 0 ? (
+          <p className="text-xs text-base-content/70">暂无数据</p>
+        ) : (
+          <div className="space-y-2">
+            {rows.map((row) => {
+              const value = mobileMetricValue(row.metric, percentile);
+              const rating = mobileVitalRating(def, value);
+              return (
+                <div
+                  key={row.value}
+                  className="flex items-center justify-between gap-3 text-xs py-1 border-b border-base-200/70 last:border-b-0"
+                >
+                  <span className="font-mono truncate text-base-content">
+                    {valuePrefix ? `${valuePrefix} ${row.value}` : row.value}
+                  </span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-base-content/70 tabular-nums">
+                      {row.metric.samples.toLocaleString("zh-CN")} 样本
+                    </span>
+                    <Badge variant={ratingBadgeVariant(rating)}>
+                      {formatMobileVital(def.unit, value)}
+                    </Badge>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
 export function MobilePerformanceView({ project }: { project: Project }) {
   const search = useSyncExternalStore(
     subscribeLocation,
@@ -218,21 +169,32 @@ export function MobilePerformanceView({ project }: { project: Project }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- refresh on five-minute tick
   const now = useMemo(() => new Date(), [minute]);
 
-  const { from, to, environment } = useMemo(() => {
+  const { from, to, environment, activeRoute } = useMemo(() => {
     const params = new URLSearchParams(search);
     const resolved = resolveSearchRange(params, now, { requireOffset: true });
     return {
       from: resolved.from,
       to: resolved.to,
       environment: params.get("environment")?.trim() || undefined,
+      activeRoute: params.get("route")?.trim() || undefined,
     };
   }, [search, now]);
 
-  const [queryText, setQueryText] = useState("");
   const [percentile, setPercentile] = useState<PerformancePercentile>("p75");
   const [selectedMetric, setSelectedMetric] = useState<MobileVitalKey>("appStartCold");
+  const [routeSearch, setRouteSearch] = useState("");
 
-  const parsedQuery = useMemo(() => parseMobileSearchQuery(queryText), [queryText]);
+  const activeDef = MOBILE_VITALS.find((v) => v.key === selectedMetric) ?? MOBILE_VITALS[0];
+
+  const setRouteInUrl = (nextRoute?: string) => {
+    const params = new URLSearchParams(window.location.search);
+    if (nextRoute) params.set("route", nextRoute);
+    else params.delete("route");
+    const qs = params.toString();
+    const target = `${window.location.pathname}${qs ? `?${qs}` : ""}`;
+    window.history.pushState(null, "", target);
+    window.dispatchEvent(new Event("openrum:locationchange"));
+  };
 
   const query = useQuery({
     queryKey: [
@@ -241,7 +203,8 @@ export function MobilePerformanceView({ project }: { project: Project }) {
       from.toISOString(),
       to.toISOString(),
       environment ?? "",
-      queryText,
+      activeRoute ?? "",
+      activeRoute ? activeDef.code : "",
     ],
     queryFn: ({ signal }) =>
       getMobilePerformance(
@@ -250,17 +213,12 @@ export function MobilePerformanceView({ project }: { project: Project }) {
           from,
           to,
           environment,
-          release: parsedQuery.release,
-          osVersion: parsedQuery.osVersion,
-          deviceType: parsedQuery.deviceType,
-          country: parsedQuery.country,
-          route: parsedQuery.route,
+          route: activeRoute,
+          metric: activeRoute ? activeDef.code : undefined,
         },
         signal,
       ),
   });
-
-  const activeDef = MOBILE_VITALS.find((v) => v.key === selectedMetric) ?? MOBILE_VITALS[0];
 
   const chartData = useMemo(() => {
     const data = query.data;
@@ -272,6 +230,13 @@ export function MobilePerformanceView({ project }: { project: Project }) {
     return continuousRows(rows, data.from, data.to, data.intervalSeconds, ["value"]);
   }, [query.data, selectedMetric, percentile]);
 
+  const filteredRoutes = useMemo(() => {
+    const routes = query.data?.routes ?? [];
+    const needle = routeSearch.trim().toLowerCase();
+    if (!needle) return routes;
+    return routes.filter((row) => row.route.toLowerCase().includes(needle));
+  }, [query.data?.routes, routeSearch]);
+
   const hasAnyMetric = useMemo(() => {
     const summary = query.data?.summary;
     if (!summary) return false;
@@ -279,34 +244,47 @@ export function MobilePerformanceView({ project }: { project: Project }) {
   }, [query.data]);
 
   const platformLabel = project.sdkPlatform === "ios" ? "iOS" : "Android";
-  const fields = useMemo(
-    () => mobileSearchFields(platformLabel, query.data?.facets),
-    [platformLabel, query.data?.facets],
-  );
+
+  const listHref = (() => {
+    const params = new URLSearchParams(search);
+    params.delete("route");
+    const qs = params.toString();
+    return `${window.location.pathname}${qs ? `?${qs}` : ""}`;
+  })();
 
   return (
     <ConsolePage width="fluid">
       <ConsolePageHeader
-        title="性能"
+        title={activeRoute ? <span className="font-mono break-all">{activeRoute}</span> : "性能"}
+        documentTitle={activeRoute ? `${activeRoute} · 性能` : "性能"}
         titleAside={
-          <ProjectPlatformIcon
-            platform={project.sdkPlatform}
-            className="size-5 text-base-content/80"
-          />
+          !activeRoute ? (
+            <ProjectPlatformIcon
+              platform={project.sdkPlatform}
+              className="size-5 text-base-content/80"
+            />
+          ) : undefined
+        }
+        breadcrumbs={
+          activeRoute
+            ? [
+                {
+                  label: "性能",
+                  href: listHref,
+                  onNavigate: () => setRouteInUrl(undefined),
+                },
+                { label: <span className="font-mono">{activeRoute}</span> },
+              ]
+            : undefined
+        }
+        description={
+          activeRoute && query.data?.summary
+            ? `${query.data.summary.screenViews.toLocaleString("zh-CN")} 次页面浏览`
+            : undefined
         }
         actions={<PercentileSelect value={percentile} onChange={setPercentile} />}
       />
       <ConsolePageContent className="space-y-6">
-        <SearchQueryInput
-          ariaLabel="筛选移动端性能"
-          placeholder={`筛选页面路由、版本、${platformLabel} 版本、设备类型或国家`}
-          value={queryText}
-          onSubmit={(q) => setQueryText(q ?? "")}
-          fields={fields}
-          recentKey={`mobile-performance:${project.sdkPlatform}`}
-          freeTextLabel="页面路由"
-        />
-
         {query.isLoading ? (
           <div className="space-y-4">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -436,60 +414,176 @@ export function MobilePerformanceView({ project }: { project: Project }) {
               </div>
             </section>
 
-            {/* Screen Performance Table */}
-            <section className="card card-border bg-base-100">
-              <div className="card-body p-6 gap-4">
-                <div>
-                  <h2 className="text-base font-semibold text-base-content">页面性能排行</h2>
-                  <p className="text-xs text-base-content/70">
-                    按页面浏览量排序，点击页面可筛选对应路由的趋势数据。
-                  </p>
+            {/* Route Detail Breakdown + Slowest Samples OR Overview Routes Table */}
+            {activeRoute && query.data?.detail ? (
+              <>
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                  <BreakdownCard
+                    title="按 App 版本拆解"
+                    rows={query.data.detail.releases}
+                    def={activeDef}
+                    percentile={percentile}
+                  />
+                  <BreakdownCard
+                    title={`按 ${platformLabel} 版本拆解`}
+                    rows={query.data.detail.osVersions}
+                    def={activeDef}
+                    percentile={percentile}
+                    valuePrefix={platformLabel}
+                  />
+                  <BreakdownCard
+                    title="按设备类型拆解"
+                    rows={query.data.detail.deviceTypes}
+                    def={activeDef}
+                    percentile={percentile}
+                  />
+                  <BreakdownCard
+                    title="按国家或地区拆解"
+                    rows={query.data.detail.countries}
+                    def={activeDef}
+                    percentile={percentile}
+                  />
                 </div>
-                <div className="overflow-x-auto">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>页面路由</TableHead>
-                        <TableHead className="text-right">浏览量</TableHead>
-                        <TableHead className="text-right">冷启动</TableHead>
-                        <TableHead className="text-right">热启动</TableHead>
-                        <TableHead className="text-right">TTID</TableHead>
-                        <TableHead className="text-right">TTFD</TableHead>
-                        <TableHead className="text-right">慢帧率</TableHead>
-                        <TableHead className="text-right">冻结帧率</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {query.data!.routes.map((row) => (
-                        <TableRow
-                          key={row.route}
-                          className={cn(
-                            "cursor-pointer",
-                            parsedQuery.route === row.route && "bg-base-200/60",
-                          )}
-                          onClick={() =>
-                            setQueryText((current) => toggleRouteTerm(current, row.route))
-                          }
-                        >
-                          <TableCell className="font-mono text-xs">{row.route}</TableCell>
-                          <TableCell className="text-right tabular-nums">
-                            {row.screenViews.toLocaleString("zh-CN")}
-                          </TableCell>
-                          {MOBILE_VITALS.map((def) => {
-                            const val = mobileMetricValue(row[def.key], percentile);
-                            return (
-                              <TableCell key={def.key} className="text-right tabular-nums text-xs">
-                                {formatMobileVital(def.unit, val)}
-                              </TableCell>
-                            );
-                          })}
+
+                <section className="card card-border bg-base-100">
+                  <div className="card-body p-6 gap-4">
+                    <div>
+                      <h2 className="text-base font-semibold text-base-content">
+                        {activeDef.label}最慢样本
+                      </h2>
+                      <p className="text-xs text-base-content/70">
+                        展示当前时间范围内该页面耗时最高的真实上报记录，可直达对应会话时间线。
+                      </p>
+                    </div>
+                    {query.data.detail.samples.length === 0 ? (
+                      <p className="text-sm text-base-content/70">暂无样本记录</p>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <Table>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead>时间</TableHead>
+                              <TableHead className="text-right">{activeDef.label}</TableHead>
+                              <TableHead>系统版本</TableHead>
+                              <TableHead>App 版本</TableHead>
+                              <TableHead>国家</TableHead>
+                              <TableHead className="text-right">会话</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {query.data.detail.samples.map((sample) => {
+                              const rating = mobileVitalRating(activeDef, sample.value);
+                              return (
+                                <TableRow key={sample.eventId}>
+                                  <TableCell className="text-xs tabular-nums whitespace-nowrap">
+                                    {formatSampleTime(sample.timestamp)}
+                                  </TableCell>
+                                  <TableCell className="text-right tabular-nums">
+                                    <Badge variant={ratingBadgeVariant(rating)}>
+                                      {formatMobileVital(activeDef.unit, sample.value)}
+                                    </Badge>
+                                  </TableCell>
+                                  <TableCell className="text-xs">
+                                    {[sample.os || platformLabel, sample.osVersion]
+                                      .filter(Boolean)
+                                      .join(" ")}
+                                  </TableCell>
+                                  <TableCell className="font-mono text-xs">
+                                    {sample.release || "—"}
+                                  </TableCell>
+                                  <TableCell className="text-xs">{sample.country || "—"}</TableCell>
+                                  <TableCell className="text-right">
+                                    {sample.sessionId ? (
+                                      <Link
+                                        to="/projects/$projectId/sessions/$sessionId"
+                                        params={{
+                                          projectId: project.id,
+                                          sessionId: sample.sessionId,
+                                        }}
+                                        className="link link-primary inline-flex items-center gap-1 text-xs"
+                                      >
+                                        查看会话
+                                        <ExternalLinkIcon className="size-3" />
+                                      </Link>
+                                    ) : (
+                                      <span className="text-xs text-base-content/50">—</span>
+                                    )}
+                                  </TableCell>
+                                </TableRow>
+                              );
+                            })}
+                          </TableBody>
+                        </Table>
+                      </div>
+                    )}
+                  </div>
+                </section>
+              </>
+            ) : (
+              <section className="card card-border bg-base-100">
+                <div className="card-body p-6 gap-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h2 className="text-base font-semibold text-base-content">页面性能排行</h2>
+                      <p className="text-xs text-base-content/70">
+                        按页面浏览量排序，点击任意页面查看维度拆解与最慢样本。
+                      </p>
+                    </div>
+                    <div className="relative w-56">
+                      <SearchIcon className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-base-content/50" />
+                      <Input
+                        aria-label="筛选页面路由"
+                        placeholder="筛选页面路由..."
+                        value={routeSearch}
+                        onChange={(event) => setRouteSearch(event.target.value)}
+                        className="h-8 pl-8 text-xs"
+                      />
+                    </div>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>页面路由</TableHead>
+                          <TableHead className="text-right">浏览量</TableHead>
+                          <TableHead className="text-right">冷启动</TableHead>
+                          <TableHead className="text-right">热启动</TableHead>
+                          <TableHead className="text-right">TTID</TableHead>
+                          <TableHead className="text-right">TTFD</TableHead>
+                          <TableHead className="text-right">慢帧率</TableHead>
+                          <TableHead className="text-right">冻结帧率</TableHead>
                         </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
+                      </TableHeader>
+                      <TableBody>
+                        {filteredRoutes.map((row) => (
+                          <TableRow
+                            key={row.route}
+                            className="cursor-pointer hover:bg-base-200/40"
+                            onClick={() => setRouteInUrl(row.route)}
+                          >
+                            <TableCell className="font-mono text-xs">{row.route}</TableCell>
+                            <TableCell className="text-right tabular-nums">
+                              {row.screenViews.toLocaleString("zh-CN")}
+                            </TableCell>
+                            {MOBILE_VITALS.map((def) => {
+                              const val = mobileMetricValue(row[def.key], percentile);
+                              return (
+                                <TableCell
+                                  key={def.key}
+                                  className="text-right tabular-nums text-xs"
+                                >
+                                  {formatMobileVital(def.unit, val)}
+                                </TableCell>
+                              );
+                            })}
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
                 </div>
-              </div>
-            </section>
+              </section>
+            )}
           </>
         )}
       </ConsolePageContent>

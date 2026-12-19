@@ -36,6 +36,34 @@ const mobileTrendPointSchema = z.object({
   frozenFrameRate: metricSchema,
 });
 
+const mobileFacetSchema = z.object({
+  value: z.string(),
+  metric: metricSchema,
+});
+
+const mobileSampleSchema = z.object({
+  eventId: z.string(),
+  timestamp: isoTime,
+  value: z.number(),
+  pageUrl: z.string(),
+  os: z.string().optional(),
+  osVersion: z.string().optional(),
+  deviceType: z.string().optional(),
+  country: z.string().optional(),
+  release: z.string().optional(),
+  sessionId: z.string().optional(),
+});
+
+const mobileDetailSchema = z.object({
+  route: z.string(),
+  metric: z.string(),
+  releases: z.array(mobileFacetSchema),
+  osVersions: z.array(mobileFacetSchema),
+  deviceTypes: z.array(mobileFacetSchema),
+  countries: z.array(mobileFacetSchema),
+  samples: z.array(mobileSampleSchema),
+});
+
 export const mobilePerformanceResponseSchema = z.object({
   from: isoTime,
   to: isoTime,
@@ -43,6 +71,7 @@ export const mobilePerformanceResponseSchema = z.object({
   summary: mobileRouteSchema,
   trend: z.array(mobileTrendPointSchema),
   routes: z.array(mobileRouteSchema),
+  detail: mobileDetailSchema.optional(),
   facets: z
     .object({
       releases: z.array(z.object({ value: z.string(), samples: z.number() })).default([]),
@@ -57,6 +86,8 @@ export const mobilePerformanceResponseSchema = z.object({
 export type MobilePerformanceResponse = z.infer<typeof mobilePerformanceResponseSchema>;
 export type MobileMetricValue = z.infer<typeof metricSchema>;
 export type MobileRouteRow = z.infer<typeof mobileRouteSchema>;
+export type MobileFacetRow = z.infer<typeof mobileFacetSchema>;
+export type MobileSampleRow = z.infer<typeof mobileSampleSchema>;
 
 export type MobileVitalKey =
   "appStartCold" | "appStartWarm" | "ttid" | "ttfd" | "slowFrameRate" | "frozenFrameRate";
@@ -160,6 +191,7 @@ export type MobilePerformanceFilters = {
   environment?: string;
   release?: string;
   route?: string;
+  metric?: string;
   osVersion?: string;
   deviceType?: string;
   country?: string;
@@ -173,6 +205,7 @@ export function getMobilePerformance(filters: MobilePerformanceFilters, signal?:
   if (filters.environment) params.set("environment", filters.environment);
   if (filters.release) params.set("release", filters.release);
   if (filters.route) params.set("route", filters.route);
+  if (filters.metric) params.set("metric", filters.metric);
   if (filters.osVersion) params.set("osVersion", filters.osVersion);
   if (filters.deviceType) params.set("deviceType", filters.deviceType);
   if (filters.country) params.set("country", filters.country);
