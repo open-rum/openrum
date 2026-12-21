@@ -96,13 +96,21 @@ export function DeviceTypeIcon({ deviceType }: { deviceType: string }) {
   return <MonitorIcon className="size-4" aria-hidden="true" />;
 }
 
-export function BrowserBrandIcon({ browser }: { browser: string }) {
+export function BrowserBrandIcon({
+  browser,
+  className = "size-4",
+}: {
+  browser: string;
+  className?: string;
+}) {
   const normalized = browser.toLowerCase();
-  const properties = { className: "size-4", color: "default", "aria-hidden": true } as const;
+  const properties = { className, color: "default", "aria-hidden": true } as const;
   if (normalized.includes("chrome") || normalized.includes("chromium")) {
-    return <DeviconBrowserIcon name="chrome" />;
+    return <DeviconBrowserIcon name="chrome" className={className} />;
   }
-  if (normalized.includes("safari")) return <DeviconBrowserIcon name="safari" />;
+  if (normalized.includes("safari")) {
+    return <DeviconBrowserIcon name="safari" className={className} />;
+  }
   if (normalized.includes("firefox")) return <SiFirefoxbrowser {...properties} />;
   if (normalized.includes("opera")) return <SiOpera {...properties} />;
   if (normalized.includes("brave")) return <SiBrave {...properties} />;
@@ -112,7 +120,7 @@ export function BrowserBrandIcon({ browser }: { browser: string }) {
     return <SiArc {...properties} />;
   }
   if (normalized.includes("duckduckgo")) return <SiDuckduckgo {...properties} />;
-  return <AppWindowIcon className="size-4" aria-hidden="true" />;
+  return <AppWindowIcon className={className} aria-hidden="true" />;
 }
 
 /** Operating-system mark; Windows uses a neutral four-pane glyph, unknown systems a chip. */
@@ -131,12 +139,18 @@ export function OsBrandIcon({ os, className = "size-4" }: { os: string; classNam
   return <CpuIcon className={className} aria-hidden="true" />;
 }
 
-function DeviconBrowserIcon({ name }: { name: "chrome" | "safari" }) {
+function DeviconBrowserIcon({
+  name,
+  className = "size-4",
+}: {
+  name: "chrome" | "safari";
+  className?: string;
+}) {
   return (
     <img
       src={`${import.meta.env.BASE_URL}icons/devicon-${name}.svg`}
       alt=""
-      className="size-4 shrink-0"
+      className={cn(className, "shrink-0")}
       aria-hidden="true"
       draggable={false}
       data-icon-source={`devicon:${name}`}

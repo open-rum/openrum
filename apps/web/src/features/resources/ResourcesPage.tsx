@@ -36,7 +36,12 @@ import {
   ConsolePageContent,
   ConsolePageHeader,
 } from "@/components/layout/ConsolePage";
-import { Skeleton } from "@/components/ui/skeleton";
+import {
+  KpiGridSkeleton,
+  PageHeaderSkeleton,
+  SkeletonGroup,
+  TableCardSkeleton,
+} from "@/components/ui/skeleton";
 import {
   Table,
   TableBody,
@@ -984,10 +989,14 @@ function SearchField({ value, onSubmit }: { value: string; onSubmit: (value: str
 
 function ResourceSkeleton({ compact = false }: { compact?: boolean }) {
   const content = (
-    <div className={compact ? "grid gap-4" : "apis-page"} aria-label={tr("正在加载静态资源数据")}>
-      <Skeleton className="h-24" />
-      <Skeleton className="h-72" />
-    </div>
+    <SkeletonGroup
+      className={compact ? "grid gap-4" : "apis-page grid gap-5"}
+      aria-label={tr("正在加载静态资源数据")}
+    >
+      {!compact && <PageHeaderSkeleton />}
+      <KpiGridSkeleton count={4} />
+      <TableCardSkeleton rows={6} columns={5} />
+    </SkeletonGroup>
   );
   return compact ? content : <ConsolePage width="fluid">{content}</ConsolePage>;
 }

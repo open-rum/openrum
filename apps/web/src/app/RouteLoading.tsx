@@ -3,7 +3,7 @@ import { useContext, useEffect, useState } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { ConsolePage } from "@/components/layout/ConsolePage";
 import { Progress } from "@/components/ui/progress";
-import { Skeleton } from "@/components/ui/skeleton";
+import { PageHeaderSkeleton, SkeletonGroup, TableCardSkeleton } from "@/components/ui/skeleton";
 import { RouteLoadingInShellContext } from "./routeLoadingContext";
 
 /** The router reveals this fallback only when a route stays pending. */
@@ -28,14 +28,14 @@ export function RouteLoading() {
     <ConsolePage
       width="fluid"
       data-route-skeleton=""
-      className="flex flex-col gap-4"
+      className="flex flex-col gap-5"
       aria-label={tr("正在加载页面")}
       aria-busy="true"
     >
-      <Skeleton className="h-8 w-44" aria-hidden="true" />
-      <Skeleton className="h-4 w-72 max-w-full" aria-hidden="true" />
-      <Skeleton className="mt-3 h-24 w-full" aria-hidden="true" />
-      <Skeleton className="h-48 w-full" aria-hidden="true" />
+      <SkeletonGroup className="flex flex-col gap-5">
+        <PageHeaderSkeleton withDescription withAction={false} />
+        <TableCardSkeleton rows={5} columns={3} withToolbar={false} />
+      </SkeletonGroup>
     </ConsolePage>
   );
 }

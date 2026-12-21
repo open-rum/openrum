@@ -21,7 +21,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
+import { PageHeaderSkeleton, Skeleton, SkeletonGroup } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsCount, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   deleteAlert,
@@ -105,8 +105,23 @@ function LegacyAlertsRedirect() {
 function AlertsSkeleton() {
   return (
     <ConsolePage width="wide" aria-label={tr("正在加载告警")}>
-      <Skeleton className="h-16" />
-      <Skeleton className="h-64" />
+      <SkeletonGroup className="flex flex-col gap-5">
+        <PageHeaderSkeleton withDescription />
+        <div className="card card-border bg-base-100 divide-y divide-base-200/80">
+          {Array.from({ length: 4 }, (_, index) => (
+            <div key={index} className="flex items-center justify-between gap-4 px-5 py-4">
+              <div className="grid gap-2">
+                <Skeleton className="h-4 w-44" />
+                <Skeleton className="h-3 w-72 max-w-full" />
+              </div>
+              <div className="flex items-center gap-3">
+                <Skeleton className="h-5 w-14 rounded-full" />
+                <Skeleton className="h-6 w-10 rounded-full" />
+              </div>
+            </div>
+          ))}
+        </div>
+      </SkeletonGroup>
     </ConsolePage>
   );
 }

@@ -6,12 +6,7 @@ import {
   RASTER_MAX_PIXEL_RATIO,
   RASTER_SETTLE_MS,
 } from "./mapConstants";
-import {
-  visibleCopyOffsets,
-  type MapGeometry,
-  type NightOverlay,
-  type WorldBox,
-} from "./mapGeometry";
+import { type MapGeometry, type NightOverlay, type WorldBox } from "./mapGeometry";
 
 export interface WorldRasterStyle {
   ocean: string;
@@ -105,16 +100,7 @@ export class WorldRaster {
       const base = this.getBase();
       const { worldLeft, worldWidth, panBounds } = this.geometry;
       const panTop = panBounds[0][1];
-      const [[left], [right]] = this.visibleWorldBox(transform, viewport);
-      for (const offset of visibleCopyOffsets(worldLeft, worldWidth, left, right)) {
-        context.drawImage(
-          base,
-          worldLeft + offset,
-          panTop,
-          worldWidth,
-          base.height / this.basePixelRatio,
-        );
-      }
+      context.drawImage(base, worldLeft, panTop, worldWidth, base.height / this.basePixelRatio);
       this.scheduleDetail(transform, viewport);
     }
 
@@ -225,13 +211,7 @@ export class WorldRaster {
       [left, top],
       [left + screenWidth / k, top + screenHeight / k],
     ];
-    const copies = visibleCopyOffsets(
-      this.geometry.worldLeft,
-      this.geometry.worldWidth,
-      area[0][0],
-      area[1][0],
-    );
-    this.drawWorld(context, k, copies, area);
+    this.drawWorld(context, k, [0], area);
 
     this.detail = {
       canvas,

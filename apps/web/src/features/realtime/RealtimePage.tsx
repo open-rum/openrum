@@ -31,7 +31,6 @@ export function RealtimePage() {
   const environment = analysisContext?.environment ?? "";
 
   const [referrer, setReferrer] = useState("");
-  const [feedPaused, setFeedPaused] = useState(false);
   const [showNight, setShowNight] = useState(true);
   const [selection, setSelection] = useState<SelectedMarkerAnchor | null>(null);
   const [hoveredPoint, setHoveredPoint] = useState<RealtimeGeoPoint | null>(null);
@@ -59,7 +58,7 @@ export function RealtimePage() {
   const feedQuery = useRealtimeFeed(feedFilters);
 
   const feedResetKey = `${projectId}|${environment}|${referrer}`;
-  const liveFeedItems = useLiveFeed(feedQuery.data?.items, feedResetKey, 1100, feedPaused);
+  const liveFeedItems = useLiveFeed(feedQuery.data?.items, feedResetKey, 1100, false);
 
   const locationTarget = selection
     ? {
@@ -117,7 +116,6 @@ export function RealtimePage() {
             projectId={projectId}
             items={liveFeedItems}
             revenueCurrency={summaryQuery.data?.revenueCurrency}
-            onHoverChange={setFeedPaused}
           />
         )}
       </div>

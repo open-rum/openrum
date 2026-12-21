@@ -15,6 +15,12 @@ import {
 } from "lucide-react";
 import { AsyncError } from "@/components/ui/AsyncState";
 import {
+  ChartCardSkeleton,
+  PageHeaderSkeleton,
+  SkeletonGroup,
+  TableCardSkeleton,
+} from "@/components/ui/skeleton";
+import {
   ConsoleFilterBar,
   ConsolePage,
   ConsolePageContent,
@@ -383,24 +389,27 @@ function ProjectIssues({ project }: { project: Project }) {
 function IssuesLoading() {
   return (
     <ConsolePage width="fluid" aria-label={tr("正在加载错误问题")}>
-      <div className="skeleton h-24" />
-      <div className="skeleton h-10" />
-      <div className="skeleton h-96" />
+      <SkeletonGroup className="flex flex-col gap-5">
+        <PageHeaderSkeleton />
+        <ChartCardSkeleton heightClass="h-32" />
+        <TableCardSkeleton rows={7} columns={4} withToolbar={false} />
+      </SkeletonGroup>
     </ConsolePage>
   );
 }
 function IssueTableSkeleton() {
   return (
-    <div className="flex flex-col gap-2" aria-label={tr("正在加载问题")}>
-      <div className="skeleton h-10" />
-      {Array.from({ length: 7 }, (_, index) => (
-        <div className="skeleton h-14" key={index} />
-      ))}
-    </div>
+    <SkeletonGroup aria-label={tr("正在加载问题")}>
+      <TableCardSkeleton rows={7} columns={4} withToolbar={false} />
+    </SkeletonGroup>
   );
 }
 function IssueOverviewSkeleton() {
-  return <div className="skeleton h-40" aria-label={tr("正在加载错误概览")} />;
+  return (
+    <SkeletonGroup aria-label={tr("正在加载错误概览")}>
+      <ChartCardSkeleton heightClass="h-28" />
+    </SkeletonGroup>
+  );
 }
 function NoProjectIssues() {
   return (

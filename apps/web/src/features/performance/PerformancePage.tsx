@@ -734,6 +734,8 @@ function MetricCell({
 function PerformanceSkeleton({ compact = false }: { compact?: boolean }) {
   const content = (
     <div
+      data-skeleton-group=""
+      aria-busy="true"
       className={compact ? "grid gap-6" : "performance-page grid gap-6"}
       aria-label={tr("正在加载性能数据")}
     >

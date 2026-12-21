@@ -24,7 +24,13 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
+import {
+  ChartCardSkeleton,
+  KpiGridSkeleton,
+  Skeleton,
+  SkeletonGroup,
+  TableCardSkeleton,
+} from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import {
   Table,
@@ -1066,17 +1072,23 @@ export function MobilePerformanceView({ project }: { project: Project }) {
       />
       <ConsolePageContent className="space-y-6">
         {query.isLoading ? (
-          <div className="space-y-4">
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-              <Skeleton className="h-72 rounded-box" />
-              <Skeleton className="h-72 rounded-box lg:col-span-2" />
+          <SkeletonGroup className="space-y-5">
+            <div className="performance-overview-top">
+              <div className="card card-border bg-base-100 performance-summary-score">
+                <div className="card-body items-center justify-center gap-4 p-5">
+                  <div className="flex w-full items-center justify-between">
+                    <Skeleton className="h-4 w-24" />
+                    <Skeleton className="h-5 w-12 rounded-full" />
+                  </div>
+                  <Skeleton className="size-44 rounded-full" />
+                  <Skeleton className="h-3 w-36" />
+                </div>
+              </div>
+              <ChartCardSkeleton className="performance-combined-card" heightClass="h-48" />
             </div>
-            <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
-              {Array.from({ length: 3 }).map((_, index) => (
-                <Skeleton key={index} className="h-32 rounded-box" />
-              ))}
-            </div>
-          </div>
+            <KpiGridSkeleton count={3} />
+            <TableCardSkeleton rows={5} columns={5} />
+          </SkeletonGroup>
         ) : query.error ? (
           <AsyncError
             error={query.error}
@@ -1092,7 +1104,7 @@ export function MobilePerformanceView({ project }: { project: Project }) {
           />
         ) : activeRoute && detail ? (
           /* ===================== Route Detail View ===================== */
-          <div className="space-y-6">
+          <div className="t-skel-reveal space-y-6">
             <div
               role="group"
               aria-label="选择页面性能指标"
@@ -1240,7 +1252,7 @@ export function MobilePerformanceView({ project }: { project: Project }) {
           </div>
         ) : (
           /* ===================== Overview View ===================== */
-          <div className="space-y-6">
+          <div className="t-skel-reveal space-y-6">
             <section className="performance-summary" aria-label="移动端性能概览">
               <div className="performance-overview-top mb-4">
                 <Card className="performance-summary-score">

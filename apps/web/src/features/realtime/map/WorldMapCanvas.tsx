@@ -26,7 +26,6 @@ import {
   findMarkerAtScreenPoint,
   loadWorldShapes,
   markerRadiusForSessions,
-  visibleCopyOffsets,
   type MapGeometry,
   type NightOverlay,
   type ProjectedMarker,
@@ -316,12 +315,6 @@ export const WorldMapCanvas = forwardRef<
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     const transform = transformRef.current;
-    const offsets = visibleCopyOffsets(
-      geom.worldLeft,
-      geom.worldWidth,
-      transform.invertX(0),
-      transform.invertX(width),
-    );
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     drawMapMarkers({
       context: ctx,
@@ -329,7 +322,7 @@ export const WorldMapCanvas = forwardRef<
       markers: markersRef.current,
       transform,
       viewport: { width, height, pixelRatio: dpr },
-      copyOffsets: offsets,
+      copyOffsets: [0],
       activeId: activeIdRef.current,
       hoveredId: hoveredIdRef.current,
       style: theme.markers,
@@ -472,13 +465,7 @@ export const WorldMapCanvas = forwardRef<
     const x = clientX - rect.left;
     const y = clientY - rect.top;
     const transform = transformRef.current;
-    const offsets = visibleCopyOffsets(
-      geom.worldLeft,
-      geom.worldWidth,
-      transform.invertX(0),
-      transform.invertX(rect.width),
-    );
-    return findMarkerAtScreenPoint(markersRef.current, transform, offsets, x, y);
+    return findMarkerAtScreenPoint(markersRef.current, transform, [0], x, y);
   }, []);
 
   const handlePointerMove = useCallback(
