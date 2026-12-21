@@ -20,6 +20,12 @@ import {
   ConsolePageHeader,
 } from "@/components/layout/ConsolePage";
 import {
+  ChartCardSkeleton,
+  KpiGridSkeleton,
+  PageHeaderSkeleton,
+  SkeletonGroup,
+} from "@/components/ui/skeleton";
+import {
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
@@ -93,13 +99,14 @@ export default function ProjectDashboard({
 function DashboardSkeleton() {
   return (
     <ConsolePage width="fluid" aria-label={tr("正在加载仪表盘")}>
-      <div className="skeleton h-20" />
-      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-        {Array.from({ length: 4 }, (_, index) => (
-          <div key={index} className="skeleton h-40" />
-        ))}
-      </div>
-      <div className="skeleton h-80" />
+      <SkeletonGroup className="flex flex-col gap-5">
+        <PageHeaderSkeleton />
+        <KpiGridSkeleton count={4} />
+        <div className="grid gap-4 lg:grid-cols-2">
+          <ChartCardSkeleton heightClass="h-48" />
+          <ChartCardSkeleton heightClass="h-48" />
+        </div>
+      </SkeletonGroup>
     </ConsolePage>
   );
 }

@@ -37,7 +37,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
+import {
+  PageHeaderSkeleton,
+  Skeleton,
+  SkeletonGroup,
+  TableCardSkeleton,
+} from "@/components/ui/skeleton";
 import {
   Table,
   TableBody,
@@ -513,14 +518,17 @@ function SessionLcpCell({
 
 function SessionsSkeleton({ compact = false }: { compact?: boolean }) {
   return (
-    <div
-      className={compact ? "flex flex-col gap-2" : "sessions-page"}
+    <SkeletonGroup
+      className={compact ? "flex flex-col gap-3" : "sessions-page flex flex-col gap-5"}
       aria-label={tr("正在加载会话")}
     >
-      {!compact && <Skeleton className="h-24" />}
-      <Skeleton className="h-12" />
-      <Skeleton className="h-96" />
-    </div>
+      {!compact && <PageHeaderSkeleton />}
+      <div className="flex flex-wrap items-center gap-2">
+        <Skeleton className="h-9 flex-1 min-w-56" />
+        <Skeleton className="h-9 w-28" />
+      </div>
+      <TableCardSkeleton rows={7} columns={5} withToolbar={false} />
+    </SkeletonGroup>
   );
 }
 

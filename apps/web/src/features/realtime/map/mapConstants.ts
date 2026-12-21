@@ -1,4 +1,4 @@
-export const MAP_MIN_ZOOM = 0.7;
+export const MAP_MIN_ZOOM = 1;
 export const MAP_MAX_ZOOM = 20;
 export const MAP_ZOOM_STEP = 1.75;
 export const MAP_ZOOM_DURATION_MS = 280;

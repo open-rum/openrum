@@ -15,7 +15,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
-import { Skeleton } from "@/components/ui/skeleton";
+import { PageHeaderSkeleton, SkeletonGroup, TableCardSkeleton } from "@/components/ui/skeleton";
 import { sessionQueryOptions } from "@/lib/auth/session";
 import { useRouteProject } from "@/lib/projects/useRouteProject";
 import type { Project } from "@/lib/api/projects";
@@ -247,11 +247,13 @@ function ProjectReleases({ project }: { project: Project }) {
 function ReleasesSkeleton() {
   return (
     <ConsolePage width="wide" aria-label={tr("正在加载版本")}>
-      <Skeleton className="h-28" />
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Skeleton className="h-80" />
-        <Skeleton className="h-80" />
-      </div>
+      <SkeletonGroup className="flex flex-col gap-5">
+        <PageHeaderSkeleton withDescription />
+        <div className="grid gap-4 lg:grid-cols-2">
+          <TableCardSkeleton rows={5} columns={3} />
+          <TableCardSkeleton rows={5} columns={3} />
+        </div>
+      </SkeletonGroup>
     </ConsolePage>
   );
 }

@@ -160,11 +160,13 @@ export function createMapGeometry(shapes: WorldShapes, width: number, height: nu
 
   const worldLeft = leftEdge[0];
   const worldWidth = Math.max(rightEdge[0] - leftEdge[0], 1);
-  const panTop = Math.min(topEdge[1], -height * 0.25);
-  const panBottom = Math.max(bottomEdge[1], height * 1.25);
+  const panLeft = Math.min(0, worldLeft);
+  const panRight = Math.max(width, worldLeft + worldWidth);
+  const panTop = Math.min(0, topEdge[1]);
+  const panBottom = Math.max(height, bottomEdge[1]);
   const panBounds: WorldBox = [
-    [worldLeft - worldWidth * 2, panTop],
-    [worldLeft + worldWidth * 3, panBottom],
+    [panLeft, panTop],
+    [panRight, panBottom],
   ];
 
   const coarseLand = new Path2D(pathGen(shapes.coarseLand) ?? "");

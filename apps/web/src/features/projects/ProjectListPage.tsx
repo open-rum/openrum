@@ -14,7 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
+import { KpiGridSkeleton, SkeletonGroup } from "@/components/ui/skeleton";
 import {
   canManageProjects,
   isOrganizationAccessDenied,
@@ -156,5 +156,9 @@ export function ProjectListPage() {
 }
 
 function ProjectListSkeleton() {
-  return <Skeleton className="h-64" aria-label={tr("正在加载项目")} />;
+  return (
+    <SkeletonGroup aria-label={tr("正在加载项目")}>
+      <KpiGridSkeleton count={3} />
+    </SkeletonGroup>
+  );
 }
