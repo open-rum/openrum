@@ -20,6 +20,7 @@ import { events, funnel, paths, retention, samples } from "./analytics";
 import { issueDimensions, issueEvent, issueEvents, logs, sessions, timeline } from "./activity";
 import { resources } from "./resources";
 import { realtimeDemo } from "./realtime";
+import { mockMobilePerformance } from "./mobilePerformance";
 import { settings, saveDemoFilters, createDemoProject, listDemoProjects } from "./settings";
 import {
   organizations,
@@ -33,6 +34,8 @@ import {
   countries,
   routes,
   matches,
+  demoPlatformKind,
+  MOBILE_DEMO_SPECS,
 } from "./storefront";
 
 export function playgroundProjectId() {
@@ -190,6 +193,8 @@ function read(path: string, q: URLSearchParams, id = project.id, orgId?: string)
     }
     case "events":
       return issueEvent(detail);
+    case "mobile-performance":
+      return mockMobilePerformance(q, id);
     case "performance": {
       const result = mockPerformance(
         defaultPerformanceFilters(id, q),
@@ -246,12 +251,14 @@ function read(path: string, q: URLSearchParams, id = project.id, orgId?: string)
       }
       break;
     case "search": {
+      const kind = demoPlatformKind(id);
+      const mobileSpec = kind === "web" ? null : MOBILE_DEMO_SPECS[kind];
       const options: Record<string, string[]> = {
         country: countries,
-        route: routes,
-        browser: browsers,
-        release: ["web@2.14.3", "web@2.14.2", "web@2.14.1"],
-        device: ["mobile", "desktop", "tablet"],
+        route: mobileSpec ? [...mobileSpec.routes] : routes,
+        browser: mobileSpec ? [] : browsers,
+        release: mobileSpec ? [...mobileSpec.releases] : ["web@2.14.3", "web@2.14.2", "web@2.14.1"],
+        device: mobileSpec ? ["mobile", "tablet"] : ["mobile", "desktop", "tablet"],
         level: ["info", "warn", "error", "debug"],
         logger: ["checkout", "payments", "inventory", "catalog"],
         method: ["GET", "POST", "PUT"],

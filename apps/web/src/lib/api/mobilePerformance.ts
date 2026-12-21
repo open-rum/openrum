@@ -39,6 +39,14 @@ const mobileTrendPointSchema = z.object({
 const mobileFacetSchema = z.object({
   value: z.string(),
   metric: metricSchema,
+  firstSeen: isoTime.optional(),
+});
+
+const mobileDistributionSchema = z.object({
+  from: z.number(),
+  to: z.number(),
+  samples: z.number().int().nonnegative(),
+  overflow: z.boolean().optional(),
 });
 
 const mobileSampleSchema = z.object({
@@ -48,6 +56,7 @@ const mobileSampleSchema = z.object({
   pageUrl: z.string(),
   os: z.string().optional(),
   osVersion: z.string().optional(),
+  deviceModel: z.string().optional(),
   deviceType: z.string().optional(),
   country: z.string().optional(),
   release: z.string().optional(),
@@ -57,8 +66,10 @@ const mobileSampleSchema = z.object({
 const mobileDetailSchema = z.object({
   route: z.string(),
   metric: z.string(),
+  distribution: z.array(mobileDistributionSchema).default([]),
   releases: z.array(mobileFacetSchema),
   osVersions: z.array(mobileFacetSchema),
+  deviceModels: z.array(mobileFacetSchema).default([]),
   deviceTypes: z.array(mobileFacetSchema),
   countries: z.array(mobileFacetSchema),
   samples: z.array(mobileSampleSchema),
@@ -87,16 +98,22 @@ export type MobilePerformanceResponse = z.infer<typeof mobilePerformanceResponse
 export type MobileMetricValue = z.infer<typeof metricSchema>;
 export type MobileRouteRow = z.infer<typeof mobileRouteSchema>;
 export type MobileFacetRow = z.infer<typeof mobileFacetSchema>;
+export type MobileDistributionBucket = z.infer<typeof mobileDistributionSchema>;
 export type MobileSampleRow = z.infer<typeof mobileSampleSchema>;
 
 export type MobileVitalKey =
   "appStartCold" | "appStartWarm" | "ttid" | "ttfd" | "slowFrameRate" | "frozenFrameRate";
 
+export type MobileVitalGroup = "launch" | "screen" | "frames";
+
 export type MobileVitalDefinition = {
   key: MobileVitalKey;
   code: string;
   label: string;
+  shortLabel: string;
   description: string;
+  scope: "app" | "screen";
+  group: MobileVitalGroup;
   unit: "ms" | "%";
   good: number;
   poor: number;
@@ -107,7 +124,10 @@ export const MOBILE_VITALS: readonly MobileVitalDefinition[] = [
     key: "appStartCold",
     code: "APP_START_COLD",
     label: "冷启动",
+    shortLabel: "冷启动",
     description: "从进程创建到首帧可交互耗时",
+    scope: "app",
+    group: "launch",
     unit: "ms",
     good: 1000,
     poor: 2500,
@@ -116,7 +136,10 @@ export const MOBILE_VITALS: readonly MobileVitalDefinition[] = [
     key: "appStartWarm",
     code: "APP_START_WARM",
     label: "热启动",
+    shortLabel: "热启动",
     description: "从后台恢复到前台可交互耗时",
+    scope: "app",
+    group: "launch",
     unit: "ms",
     good: 500,
     poor: 1200,
@@ -125,7 +148,10 @@ export const MOBILE_VITALS: readonly MobileVitalDefinition[] = [
     key: "ttid",
     code: "TTID",
     label: "首屏展示 (TTID)",
+    shortLabel: "TTID",
     description: "页面首次渲染完成耗时",
+    scope: "screen",
+    group: "screen",
     unit: "ms",
     good: 600,
     poor: 1500,
@@ -134,7 +160,10 @@ export const MOBILE_VITALS: readonly MobileVitalDefinition[] = [
     key: "ttfd",
     code: "TTFD",
     label: "完全展示 (TTFD)",
+    shortLabel: "TTFD",
     description: "页面核心业务数据加载完成耗时",
+    scope: "screen",
+    group: "screen",
     unit: "ms",
     good: 1200,
     poor: 3000,
@@ -143,7 +172,10 @@ export const MOBILE_VITALS: readonly MobileVitalDefinition[] = [
     key: "slowFrameRate",
     code: "SLOW_FRAME_RATE",
     label: "慢帧率",
+    shortLabel: "慢帧率",
     description: "渲染超过帧预算的帧占比",
+    scope: "screen",
+    group: "frames",
     unit: "%",
     good: 5,
     poor: 15,
@@ -152,12 +184,19 @@ export const MOBILE_VITALS: readonly MobileVitalDefinition[] = [
     key: "frozenFrameRate",
     code: "FROZEN_FRAME_RATE",
     label: "冻结帧率",
+    shortLabel: "冻结帧率",
     description: "单帧耗时超过 700ms 的严重卡顿占比",
+    scope: "screen",
+    group: "frames",
     unit: "%",
     good: 1,
     poor: 3,
   },
 ] as const;
+
+export const MOBILE_SCREEN_VITALS: readonly MobileVitalDefinition[] = MOBILE_VITALS.filter(
+  (vital) => vital.scope === "screen",
+);
 
 export function mobileMetricValue(
   metric: MobileMetricValue | undefined,
@@ -188,6 +227,7 @@ export type MobilePerformanceFilters = {
   projectId: string;
   from: Date;
   to: Date;
+  view?: "comparison";
   environment?: string;
   release?: string;
   route?: string;
@@ -202,6 +242,7 @@ export function getMobilePerformance(filters: MobilePerformanceFilters, signal?:
     from: filters.from.toISOString(),
     to: filters.to.toISOString(),
   });
+  if (filters.view) params.set("view", filters.view);
   if (filters.environment) params.set("environment", filters.environment);
   if (filters.release) params.set("release", filters.release);
   if (filters.route) params.set("route", filters.route);

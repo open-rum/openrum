@@ -12,7 +12,18 @@ import { mockIssueEvents, ISSUE_SEEDS, mockSessionTimeline } from "@/features/is
 import { defaultIssueFilters, type IssueFilters, type EventDetail } from "@/lib/api/issues";
 import { queryTerms } from "@/lib/search/query";
 import { parseTerm } from "@/lib/search/terms";
-import { examples, profile, project, ago, matches, range, routes, visitor } from "./storefront";
+import {
+  examples,
+  profile,
+  project,
+  ago,
+  matches,
+  range,
+  routes,
+  visitor,
+  demoPlatformKind,
+  MOBILE_DEMO_SPECS,
+} from "./storefront";
 
 const messages = [
   ["error", "checkout", "Promotion rejected · discountAmount missing"],
@@ -100,6 +111,55 @@ export function issueEvent(id: string) {
 // Supporting timeline entries belong to a particular session, including its window.
 function timelineEventId(sessionId: string, index: number) {
   return sessionId.replace("-b118-", "-c" + String(index).padStart(3, "0") + "-");
+}
+
+function mapNativeRoute(route: string | undefined, kind: "ios" | "android"): string | undefined {
+  if (!route) return route;
+  const spec = MOBILE_DEMO_SPECS[kind];
+  if ((spec.routes as readonly string[]).includes(route)) return route;
+  const idx = routes.indexOf(route);
+  return spec.routes[(idx >= 0 ? idx : route.length) % spec.routes.length];
+}
+
+function adaptNativeTimeline(result: SessionTimeline, projectId: string): SessionTimeline {
+  const kind = demoPlatformKind(projectId);
+  if (kind === "web") return result;
+  const spec = MOBILE_DEMO_SPECS[kind];
+  const releaseIdx = result.session.release?.endsWith(".2")
+    ? 1
+    : result.session.release?.endsWith(".1")
+      ? 2
+      : 0;
+  const release = spec.releases[releaseIdx] ?? spec.releases[0];
+  const entryRoute = mapNativeRoute(result.session.entryRoute, kind);
+  const exitRoute = mapNativeRoute(result.session.exitRoute, kind);
+  const events = result.events.map((event) => {
+    const mappedRoute = mapNativeRoute(event.route, kind);
+    return {
+      ...event,
+      route: mappedRoute,
+      release,
+      pageUrl: mappedRoute ? `app://${mappedRoute}` : event.pageUrl,
+      title: event.kind === "page_view" && mappedRoute ? mappedRoute : event.title,
+    };
+  });
+  return {
+    ...result,
+    session: {
+      ...result.session,
+      os: spec.os,
+      browser: "",
+      deviceType: result.session.deviceType === "tablet" ? "tablet" : "mobile",
+      release,
+      entryRoute,
+      exitRoute,
+      lcp: undefined,
+      inp: undefined,
+      cls: undefined,
+      poorVitals: 0,
+    },
+    events,
+  };
 }
 
 function issueTimeline(event: EventDetail) {
@@ -426,7 +486,8 @@ export function sessions(q: URLSearchParams, projectId = project.id): SessionsRe
       { ...defaultIssueFilters(projectId), from, to, environment },
       seed.fingerprint,
     )[0];
-    if (Date.parse(event.timestamp) >= from.getTime()) all.push(issueTimeline(event));
+    if (Date.parse(event.timestamp) >= from.getTime())
+      all.push(adaptNativeTimeline(issueTimeline(event), projectId));
   }
   const id = requestedId(q, "session_id");
   if (id && !all.some((s) => s.sessionId === id) && decodeIdentity(id)) all.push(build(id));
@@ -471,7 +532,7 @@ export function sessions(q: URLSearchParams, projectId = project.id): SessionsRe
         : undefined;
   if (key) sessions.sort((a, b) => b[key] - a[key]);
   const facet = (key: keyof SessionSummary) =>
-    Array.from(new Set(summaries.map((s) => String(s[key]))), (value) => ({
+    Array.from(new Set(summaries.map((s) => String(s[key] ?? "")).filter(Boolean)), (value) => ({
       value,
       sessions: summaries.filter((s) => s[key] === value).length,
     }));
@@ -508,7 +569,7 @@ function sessionActivity(
 ): SessionTimeline {
   const sample = issueEvent(sessionId);
   if (sample) {
-    const result = issueTimeline(sample);
+    const result = adaptNativeTimeline(issueTimeline(sample), projectId);
     const kinds = q.get("type")?.split(",");
     if (kinds) result.events = result.events.filter((e) => kinds.includes(e.kind));
     return result;
@@ -706,15 +767,18 @@ function sessionActivity(
       ...step,
     }))
     .filter((e) => !types || types.includes(e.kind));
-  return {
-    ...window,
+  return adaptNativeTimeline(
+    {
+      ...window,
+      projectId,
+      sessionId,
+      session,
+      events,
+      truncated: false,
+      availability: { sampled: false, expiredLogs: false, timelineExact: true, replay: false },
+    },
     projectId,
-    sessionId,
-    session,
-    events,
-    truncated: false,
-    availability: { sampled: false, expiredLogs: false, timelineExact: true, replay: false },
-  };
+  );
 }
 
 function customSteps(i: number) {

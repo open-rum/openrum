@@ -17,11 +17,17 @@ import {
   user,
   uuid,
   range,
+  demoPlatformKind,
+  MOBILE_DEMO_SPECS,
 } from "./storefront";
 
-export function usage(q: URLSearchParams): UsageResponse {
-  const { window, intervalSeconds, buckets } = range(q);
-  const breakdown = ["api", "page_view", "resource", "custom", "web_vital", "log", "error"]
+export function usage(q: URLSearchParams, projectId?: string): UsageResponse {
+  const { window, intervalSeconds, buckets } = range(q, projectId);
+  const isNative = demoPlatformKind(projectId) !== "web";
+  const eventTypes = isNative
+    ? ["api", "page_view", "mobile_vital", "custom", "log", "error"]
+    : ["api", "page_view", "resource", "custom", "web_vital", "log", "error"];
+  const breakdown = eventTypes
     .filter((type) => !q.get("eventType") || q.get("eventType") === type)
     .flatMap((eventType, i) =>
       buckets.map((bucket, j) => {
@@ -162,7 +168,12 @@ export function settings(
     observedAt: ago(1),
   } as const;
   const version = { currentVersion: openrum, checkEnabled: false, checkStatus: "disabled" };
-  const releases: Release[] = ["web@2.14.3", "web@2.14.2", "web@2.14.1"].map((version, i) => {
+  const platformKind = demoPlatformKind(project.id);
+  const releaseVersions =
+    platformKind === "web"
+      ? ["web@2.14.3", "web@2.14.2", "web@2.14.1"]
+      : [...MOBILE_DEMO_SPECS[platformKind].releases];
+  const releases: Release[] = releaseVersions.map((version, i) => {
     const deployedAt = ago(342 + i * 4320);
     return {
       id: uuid(80 + i),
@@ -177,18 +188,29 @@ export function settings(
       readyCount: 3,
     };
   });
-  if (path.startsWith("releases/") && path.endsWith("/artifacts"))
+  if (path.startsWith("releases/") && path.endsWith("/artifacts")) {
+    const artifactNames =
+      platformKind === "ios"
+        ? ["AcmeShop.app.dSYM.zip", "OpenRUM.framework.dSYM.zip", "CheckoutKit.framework.dSYM.zip"]
+        : platformKind === "android"
+          ? ["mapping.txt", "libcheckout-arm64-v8a.so.sym", "librender-arm64-v8a.so.sym"]
+          : [
+              "/assets/checkout-8f2a9c.js.map",
+              "/assets/vendor-8f2a9c.js.map",
+              "/assets/ProductGallery-8f2a9c.js.map",
+            ];
     return {
-      artifacts: ["checkout", "vendor", "ProductGallery"].map((file, i) => ({
+      artifacts: artifactNames.map((artifactName, i) => ({
         id: uuid(90 + i),
         releaseId: path.split("/")[1],
-        artifactName: `/assets/${file}-8f2a9c.js.map`,
+        artifactName,
         sizeBytes: 854921 + i * 201267,
         status: "ready",
         updatedAt: createdAt,
         createdAt,
       })),
     };
+  }
   switch (path) {
     case "auth/methods":
       return { local: true, providers: [] };
@@ -291,7 +313,7 @@ export function settings(
         canManage: true,
       };
     case "usage":
-      return usage(q);
+      return usage(q, project.id);
     case "filters":
       return savedFilters.get(project.id) ?? inboundFilters;
     case "filters/stats":

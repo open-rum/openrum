@@ -1,0 +1,298 @@
+import {
+  MOBILE_VITALS,
+  type MobileDistributionBucket,
+  type MobileFacetRow,
+  type MobileMetricValue,
+  type MobilePerformanceResponse,
+  type MobileRouteRow,
+  type MobileVitalKey,
+} from "@/lib/api/mobilePerformance";
+import { identity } from "./samples";
+import { countries, demoPlatformKind, MOBILE_DEMO_SPECS, profile, range } from "./storefront";
+
+const BUCKET_WIDTH: Record<string, number> = {
+  APP_START_COLD: 250,
+  APP_START_WARM: 100,
+  TTID: 150,
+  TTFD: 250,
+  SLOW_FRAME_RATE: 2,
+  FROZEN_FRAME_RATE: 0.5,
+};
+
+function wave(seed: number, step: number): number {
+  const x = Math.sin(seed * 12.9898 + step * 78.233) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+function makeMetric(p75: number | null, samples: number, isRate = false): MobileMetricValue {
+  if (p75 === null || samples <= 0) {
+    return { p50: null, p75: null, p90: null, p95: null, p99: null, samples: 0, sufficient: false };
+  }
+  const round = (v: number) => (isRate ? Number(v.toFixed(2)) : Math.round(v));
+  return {
+    p50: round(p75 * 0.72),
+    p75: round(p75),
+    p90: round(p75 * 1.24),
+    p95: round(p75 * 1.42),
+    p99: round(p75 * 1.72),
+    samples,
+    sufficient: samples >= 30,
+  };
+}
+
+function buildDistribution(
+  metricCode: string,
+  p75: number,
+  totalSamples: number,
+  seed: number,
+): MobileDistributionBucket[] {
+  const width = BUCKET_WIDTH[metricCode] ?? 250;
+  const mean = p75 * 0.78;
+  const sigma = Math.max(width * 0.85, p75 * 0.38);
+  const weights: number[] = [];
+  let weightSum = 0;
+  for (let b = 0; b <= 20; b += 1) {
+    const center = (b + 0.5) * width;
+    const z = (center - mean) / sigma;
+    const base = Math.exp(-0.5 * z * z) + (b > 12 ? 0.04 * Math.exp(-(b - 12) * 0.28) : 0);
+    const w = base * (0.85 + 0.3 * wave(seed, b));
+    weights.push(w);
+    weightSum += w;
+  }
+  const buckets: MobileDistributionBucket[] = [];
+  for (let b = 0; b <= 20; b += 1) {
+    const samples = Math.round((totalSamples * weights[b]) / weightSum);
+    if (samples > 0) {
+      buckets.push({
+        from: Number((b * width).toFixed(4)),
+        to: Number(((b + 1) * width).toFixed(4)),
+        samples,
+        ...(b === 20 ? { overflow: true } : {}),
+      });
+    }
+  }
+  return buckets;
+}
+
+export function mockMobilePerformance(
+  q: URLSearchParams,
+  projectId: string,
+): MobilePerformanceResponse {
+  const kind = demoPlatformKind(projectId);
+  const platform = kind === "android" ? "android" : "ios";
+  const spec = MOBILE_DEMO_SPECS[platform];
+  const cfg = profile(projectId);
+  const { filters, window, intervalSeconds, buckets, scale } = range(q, projectId);
+  const isComparison = q.get("view") === "comparison";
+  const requestedRoute = q.get("route")?.trim() || "";
+  const requestedMetricCode = (q.get("metric") || (requestedRoute ? "TTID" : "APP_START_COLD"))
+    .trim()
+    .toUpperCase();
+  const metricDef =
+    MOBILE_VITALS.find((v) => v.code === requestedMetricCode) ??
+    MOBILE_VITALS.find((v) => v.code === "TTID")!;
+
+  const seedBase = platform === "ios" ? 17 : 41;
+  // Distinct, deterministic drift for the comparison window so period deltas & dashed curves show clearly.
+  const drift = isComparison ? (platform === "ios" ? 1.09 : 1.07) : 1;
+  const latencyScale = cfg.latency * drift;
+
+  const base =
+    platform === "ios"
+      ? { cold: 820, warm: 340, ttid: 420, ttfd: 940, slow: 3.6, frozen: 0.52 }
+      : { cold: 1180, warm: 470, ttid: 580, ttfd: 1380, slow: 6.4, frozen: 1.15 };
+
+  const routeSpecs = spec.routes.map((route, idx) => {
+    const weight = Math.max(0.06, 0.34 - idx * 0.042);
+    const screenViews = Math.max(45, Math.round(scale * 4200 * weight));
+    const routeFactor = 0.84 + ((idx * 17 + seedBase) % 9) * 0.075;
+    const isLauncher = idx === 0;
+    const launchSamples = isLauncher ? Math.max(35, Math.round(screenViews * 0.32)) : 0;
+    const ttidSamples = Math.max(32, Math.round(screenViews * 0.78));
+    const ttfdSamples = Math.max(30, Math.round(screenViews * 0.65));
+    const frameSamples = Math.max(32, Math.round(screenViews * 0.86));
+    return {
+      route,
+      screenViews,
+      appStartCold: makeMetric(isLauncher ? base.cold * latencyScale : null, launchSamples),
+      appStartWarm: makeMetric(
+        isLauncher ? base.warm * latencyScale : null,
+        Math.round(launchSamples * 0.68),
+      ),
+      ttid: makeMetric(base.ttid * routeFactor * latencyScale, ttidSamples),
+      ttfd: makeMetric(base.ttfd * routeFactor * latencyScale, ttfdSamples),
+      slowFrameRate: makeMetric(base.slow * routeFactor * latencyScale, frameSamples, true),
+      frozenFrameRate: makeMetric(base.frozen * routeFactor * latencyScale, frameSamples, true),
+    } satisfies MobileRouteRow;
+  });
+
+  const activeRouteRow = requestedRoute
+    ? (routeSpecs.find((r) => r.route === requestedRoute) ?? routeSpecs[0])
+    : null;
+
+  const totalViews = routeSpecs.reduce((sum, r) => sum + r.screenViews, 0);
+  const summary: MobileRouteRow = activeRouteRow
+    ? { ...activeRouteRow }
+    : {
+        route: "",
+        screenViews: totalViews,
+        appStartCold: makeMetric(
+          base.cold * latencyScale,
+          Math.max(40, Math.round(totalViews * 0.14)),
+        ),
+        appStartWarm: makeMetric(
+          base.warm * latencyScale,
+          Math.max(35, Math.round(totalViews * 0.09)),
+        ),
+        ttid: makeMetric(
+          base.ttid * 1.06 * latencyScale,
+          Math.max(80, Math.round(totalViews * 0.78)),
+        ),
+        ttfd: makeMetric(
+          base.ttfd * 1.08 * latencyScale,
+          Math.max(70, Math.round(totalViews * 0.64)),
+        ),
+        slowFrameRate: makeMetric(
+          base.slow * 1.05 * latencyScale,
+          Math.max(80, Math.round(totalViews * 0.86)),
+          true,
+        ),
+        frozenFrameRate: makeMetric(
+          base.frozen * 1.06 * latencyScale,
+          Math.max(80, Math.round(totalViews * 0.86)),
+          true,
+        ),
+      };
+
+  const trend = buckets.map((bucket, idx) => {
+    const phase = isComparison ? 2.1 : 0.4;
+    const jitter = 0.88 + 0.22 * Math.sin(idx * 0.55 + phase) + 0.08 * wave(seedBase, idx);
+    const perBucket = Math.max(1, Math.round(summary.screenViews / Math.max(1, buckets.length)));
+    const scalePoint = (m: MobileMetricValue, isRate = false) =>
+      m.p75 === null
+        ? makeMetric(null, 0, isRate)
+        : makeMetric(
+            m.p75 * jitter,
+            Math.max(
+              6,
+              Math.round(
+                (m.samples / Math.max(1, buckets.length)) * (0.85 + 0.3 * wave(idx + 3, seedBase)),
+              ),
+            ),
+            isRate,
+          );
+    return {
+      bucket,
+      screenViews: perBucket,
+      appStartCold: scalePoint(summary.appStartCold),
+      appStartWarm: scalePoint(summary.appStartWarm),
+      ttid: scalePoint(summary.ttid),
+      ttfd: scalePoint(summary.ttfd),
+      slowFrameRate: scalePoint(summary.slowFrameRate, true),
+      frozenFrameRate: scalePoint(summary.frozenFrameRate, true),
+    };
+  });
+
+  if (isComparison) {
+    return {
+      ...window,
+      intervalSeconds,
+      summary,
+      trend,
+      routes: [],
+    };
+  }
+
+  let detail: MobilePerformanceResponse["detail"];
+  if (requestedRoute && activeRouteRow) {
+    const activeMetric = activeRouteRow[metricDef.key as MobileVitalKey];
+    const baseP75 = activeMetric.p75 ?? base.ttid * latencyScale;
+    const isRate = metricDef.unit === "%";
+    const totalSamples = Math.max(40, activeMetric.samples);
+
+    const buildFacets = (
+      values: readonly string[],
+      multipliers: readonly number[],
+      withFirstSeen = false,
+    ): MobileFacetRow[] =>
+      values.map((value, idx) => {
+        const share = Math.max(0.08, 0.44 - idx * 0.09);
+        const samples = Math.max(8, Math.round(totalSamples * share));
+        const mult = multipliers[idx] ?? 1;
+        const facet: MobileFacetRow = {
+          value,
+          metric: makeMetric(baseP75 * mult, samples, isRate),
+        };
+        if (withFirstSeen) {
+          const spanMs = filters.to.getTime() - filters.from.getTime();
+          const offset = idx === 0 ? 0.62 : idx === 1 ? 0.12 : 0.02;
+          facet.firstSeen = new Date(filters.from.getTime() + spanMs * offset).toISOString();
+        }
+        return facet;
+      });
+
+    const routeIdx = Math.max(0, spec.routes.indexOf(activeRouteRow.route as never));
+    const sampleCount = 15;
+    const spanMs = Math.max(60_000, filters.to.getTime() - filters.from.getTime());
+    const samples = Array.from({ length: sampleCount }, (_, i) => {
+      const ts = new Date(
+        filters.to.getTime() - Math.round(((i + 1) / (sampleCount + 2)) * spanMs),
+      ).toISOString();
+      const ident = identity(6, 2, (routeIdx * 11 + i) % 80, filters.environment, ts, cfg.slot);
+      const val = baseP75 * (2.05 - i * 0.055);
+      return {
+        eventId: ident.eventId,
+        timestamp: ts,
+        value: isRate ? Number(val.toFixed(2)) : Math.round(val),
+        pageUrl: `app://${activeRouteRow.route}`,
+        os: spec.os,
+        osVersion: spec.osVersions[i % spec.osVersions.length],
+        deviceModel: spec.deviceModels[i % spec.deviceModels.length],
+        deviceType: i % 5 === 4 ? "tablet" : "mobile",
+        country: countries[i % countries.length],
+        release: spec.releases[i % spec.releases.length],
+        sessionId: ident.sessionId,
+      };
+    });
+
+    detail = {
+      route: activeRouteRow.route,
+      metric: metricDef.code,
+      distribution: buildDistribution(metricDef.code, baseP75, totalSamples, seedBase + routeIdx),
+      deviceModels: buildFacets(spec.deviceModels, [0.82, 0.9, 1.04, 1.28, 0.94]),
+      releases: buildFacets(spec.releases, [0.91, 1.05, 1.16], true),
+      osVersions: buildFacets(spec.osVersions, [0.89, 0.96, 1.14, 1.29]),
+      deviceTypes: buildFacets(["mobile", "tablet"], [1.02, 0.88]),
+      countries: buildFacets(countries, [0.88, 1.02, 0.94, 0.97, 1.08, 0.95]),
+      samples,
+    };
+  }
+
+  return {
+    ...window,
+    intervalSeconds,
+    summary,
+    trend,
+    routes: requestedRoute ? [] : routeSpecs,
+    detail,
+    facets: {
+      releases: spec.releases.map((value, i) => ({
+        value,
+        samples: Math.max(20, Math.round(totalViews * (0.55 - i * 0.18))),
+      })),
+      osVersions: spec.osVersions.map((value, i) => ({
+        value,
+        samples: Math.max(15, Math.round(totalViews * (0.42 - i * 0.09))),
+      })),
+      deviceTypes: [
+        { value: "mobile", samples: Math.round(totalViews * 0.86) },
+        { value: "tablet", samples: Math.round(totalViews * 0.14) },
+      ],
+      countries: countries.map((value, i) => ({
+        value,
+        samples: Math.max(15, Math.round(totalViews * (0.28 - i * 0.03))),
+      })),
+      routes: routeSpecs.map((row) => ({ value: row.route, samples: row.screenViews })),
+    },
+  };
+}

@@ -29,6 +29,8 @@ export default {
   前往购物车: "Go to cart",
   "结算 · Acme Shop": "Checkout · Acme Shop",
   "Runner Pro · 全球运动装备商城": "Runner Pro · Global sporting goods store",
+  "Runner Pro · iOS 原生客户端": "Runner Pro · Native iOS app",
+  "Runner Pro · Android 原生客户端": "Runner Pro · Native Android app",
   首次访问后再次访问的用户占比: "Share of users who returned after their first visit",
   'export function formatDeliveryWindow(etaIso: string, timeZone: string) {\n  const eta = new Date(etaIso.replace(" ", "T"));\n  const formatter = new Intl.DateTimeFormat(formatLocale, {\n    month: "numeric",\n    day: "numeric",\n    timeZone,\n  });\n  return `预计 ${formatter.format(eta)} 送达`;\n}':
     'export function formatDeliveryWindow(etaIso: string, timeZone: string) {\n  const eta = new Date(etaIso.replace(" ", "T"));\n  const formatter = new Intl.DateTimeFormat("en-US", {\n    month: "numeric",\n    day: "numeric",\n    timeZone,\n  });\n  return `Estimated delivery: ${formatter.format(eta)}`;\n}',

@@ -6,7 +6,7 @@ import type {
   RealtimeSummary,
 } from "@/lib/api/realtime";
 import { sessions as demoSessions } from "./activity";
-import { profile } from "./storefront";
+import { demoPlatformKind, MOBILE_DEMO_SPECS, profile } from "./storefront";
 
 interface DemoCitySeed {
   country: string;
@@ -57,6 +57,28 @@ const DEMO_ERRORS = [
   { type: "TypeError", message: "Cannot read properties of undefined (reading 'currency')" },
   { type: "ChunkLoadError", message: "Loading chunk 418 failed after 3 retries" },
   { type: "NetworkError", message: "POST /api/payments/confirm timed out after 8000ms" },
+];
+const DEMO_IOS_ERRORS = [
+  {
+    type: "NSInvalidArgumentException",
+    message: "-[CheckoutSheetViewModel confirmOrder]: nil currency code",
+  },
+  { type: "EXC_BAD_ACCESS", message: "KERN_INVALID_ADDRESS in ProductGalleryLoader.decodeImage()" },
+  { type: "URLError", message: "POST /api/payments/confirm timed out (-1001)" },
+];
+const DEMO_ANDROID_ERRORS = [
+  {
+    type: "NullPointerException",
+    message: "Attempt to invoke virtual method 'getCurrency()' on a null object reference",
+  },
+  {
+    type: "IllegalStateException",
+    message: "Fragment ProductDetailFragment not attached to a context",
+  },
+  {
+    type: "SocketTimeoutException",
+    message: "POST /api/payments/confirm failed to respond after 8000ms",
+  },
 ];
 
 function seededWave(seed: number, step: number): number {
@@ -150,6 +172,12 @@ function buildDemoFeedItems(
   const pool = cities.length > 0 ? cities : DEMO_CITIES;
   const validSessionIds = getValidDemoSessionIds(projectId, q, nowMs);
 
+  const kind = demoPlatformKind(projectId);
+  const mobileSpec = kind === "web" ? null : MOBILE_DEMO_SPECS[kind];
+  const activeRoutes = mobileSpec ? mobileSpec.routes : DEMO_ROUTES;
+  const activeErrors =
+    kind === "ios" ? DEMO_IOS_ERRORS : kind === "android" ? DEMO_ANDROID_ERRORS : DEMO_ERRORS;
+
   const items: RealtimeFeedItem[] = [];
   // Advance one new event every ~1.8s so the pop-in feed streams continuously in demo mode.
   const latestSeq = Math.floor(nowMs / 1800);
@@ -163,9 +191,11 @@ function buildDemoFeedItems(
         : w > 0.62 && allowedTypes.includes("custom")
           ? "custom"
           : allowedTypes[Math.floor(w * allowedTypes.length) % allowedTypes.length] || "page_view";
-    const route = DEMO_ROUTES[Math.abs(seq) % DEMO_ROUTES.length];
-    const ref = referrerFilter || DEMO_REFERRERS[Math.abs(seq + 2) % DEMO_REFERRERS.length];
-    const errObj = DEMO_ERRORS[Math.abs(seq) % DEMO_ERRORS.length];
+    const route = activeRoutes[Math.abs(seq) % activeRoutes.length];
+    const ref = mobileSpec
+      ? ""
+      : referrerFilter || DEMO_REFERRERS[Math.abs(seq + 2) % DEMO_REFERRERS.length];
+    const errObj = activeErrors[Math.abs(seq) % activeErrors.length];
     const ts = new Date(seq * 1800).toISOString();
 
     const customName =
@@ -190,11 +220,17 @@ function buildDemoFeedItems(
       country: city.country,
       city: city.city,
       route,
-      pageUrl: `https://shop.openrum.dev${route}`,
+      pageUrl: mobileSpec ? `app://${route}` : `https://shop.openrum.dev${route}`,
       referrer: ref,
-      browser: DEMO_BROWSERS[Math.abs(seq) % DEMO_BROWSERS.length],
-      os: DEMO_OS[Math.abs(seq + 1) % DEMO_OS.length],
-      deviceType: Math.abs(seq) % 3 === 0 ? "mobile" : "desktop",
+      browser: mobileSpec ? "" : DEMO_BROWSERS[Math.abs(seq) % DEMO_BROWSERS.length],
+      os: mobileSpec ? mobileSpec.os : DEMO_OS[Math.abs(seq + 1) % DEMO_OS.length],
+      deviceType: mobileSpec
+        ? Math.abs(seq) % 5 === 0
+          ? "tablet"
+          : "mobile"
+        : Math.abs(seq) % 3 === 0
+          ? "mobile"
+          : "desktop",
       errorType: typePick === "error" ? errObj.type : undefined,
       errorMessage: typePick === "error" ? errObj.message : undefined,
       customName,
@@ -202,7 +238,7 @@ function buildDemoFeedItems(
       apiMethod: typePick === "api" ? "POST" : undefined,
       apiStatus: typePick === "api" ? (w > 0.7 ? 502 : 200) : undefined,
       logLevel: typePick === "log" ? (w > 0.7 ? "warn" : "info") : undefined,
-      logMessage: typePick === "log" ? `Hydrated route ${route} in 118ms` : undefined,
+      logMessage: typePick === "log" ? `Rendered ${route} in 118ms` : undefined,
     });
   }
   return items;
@@ -237,6 +273,8 @@ export function realtimeDemo(
       (p) => p.country === targetCountry && (!targetCity || p.city === targetCity),
     );
     const active = matched?.sessions ?? 18;
+    const kind = demoPlatformKind(projectId);
+    const activeRoutes = kind === "web" ? DEMO_ROUTES : MOBILE_DEMO_SPECS[kind].routes;
     const location: RealtimeLocationDetail = {
       from,
       to,
@@ -246,7 +284,7 @@ export function realtimeDemo(
       activeSessions: active,
       onlineSessions: Math.max(1, Math.round(active * 0.42)),
       recentErrors: matched?.recentErrors ?? 0,
-      topPages: DEMO_ROUTES.slice(0, 4).map((label, idx) => ({
+      topPages: activeRoutes.slice(0, 4).map((label, idx) => ({
         label,
         sessions: Math.max(1, Math.round(active * (0.42 - idx * 0.09))),
         count: Math.max(2, Math.round(active * (0.68 - idx * 0.12))),
@@ -295,6 +333,8 @@ export function realtimeDemo(
     };
   });
 
+  const kind = demoPlatformKind(projectId);
+  const activeRoutes = kind === "web" ? DEMO_ROUTES : MOBILE_DEMO_SPECS[kind].routes;
   const activeReferrer = q.get("referrer")?.trim() || "";
   const summary: RealtimeSummary = {
     from,
@@ -308,7 +348,7 @@ export function realtimeDemo(
     exactCityMode: true,
     histogram,
     points,
-    topPages: DEMO_ROUTES.map((label, idx) => ({
+    topPages: activeRoutes.map((label, idx) => ({
       label,
       sessions: Math.max(1, Math.round(activeSessions * (0.34 - idx * 0.042))),
       count: Math.max(2, Math.round(activeSessions * (0.62 - idx * 0.07))),

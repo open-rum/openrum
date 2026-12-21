@@ -130,6 +130,7 @@ func (handler *PerformanceHandler) GetMobile(writer http.ResponseWriter, request
 		ProjectID:   projectID,
 		From:        from,
 		To:          to,
+		View:        values.Get("view"),
 		Environment: values.Get("environment"),
 		Release:     values.Get("release"),
 		Route:       values.Get("route"),
