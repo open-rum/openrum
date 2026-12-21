@@ -19,6 +19,7 @@ import {
 import { artifactSchema } from "@/lib/api/releases";
 import { apisResponseSchema, apiSamplesSchema } from "@/lib/api/apis";
 import { performanceResponseSchema } from "@/lib/api/performance";
+import { mobilePerformanceResponseSchema } from "@/lib/api/mobilePerformance";
 import { probeMCPEndpoint } from "@/lib/api/mcp";
 import { claudeCodeMCPCommand, cursorMCPConfig } from "@/features/integrations/integrations";
 import { quickStartSnippet, cliQuickStartSnippet } from "@/features/releases/releaseLinks";
@@ -491,5 +492,47 @@ describe("Playground sample identity", () => {
       metricValue: inp.value,
       pageUrl: inp.pageUrl,
     });
+  });
+
+  it("includes Web, Apple iOS, and Android projects in Acme Commerce with valid mobile performance data", async () => {
+    const { projects } = await respond(`/api/v1/organizations/${organization.id}/projects`).json();
+    const platforms = projects.map((p: { sdkPlatform: string }) => p.sdkPlatform);
+    expect(platforms).toEqual(expect.arrayContaining(["react", "ios", "android"]));
+
+    for (const platform of ["ios", "android"] as const) {
+      const mobileProject = projects.find(
+        (p: { sdkPlatform: string }) => p.sdkPlatform === platform,
+      );
+      expect(mobileProject).toBeDefined();
+      expect(mobileProject.allowedOrigins).toEqual([]);
+
+      const currentUrl = `/api/v1/projects/${mobileProject.id}/mobile-performance?from=2026-11-10T00:00:00Z&to=2026-11-11T00:00:00Z`;
+      const prevUrl = `/api/v1/projects/${mobileProject.id}/mobile-performance?from=2026-11-09T00:00:00Z&to=2026-11-10T00:00:00Z&view=comparison`;
+      const current = mobilePerformanceResponseSchema.parse(await respond(currentUrl).json());
+      const previous = mobilePerformanceResponseSchema.parse(await respond(prevUrl).json());
+
+      expect(current.routes.length).toBeGreaterThan(0);
+      expect(previous.routes).toEqual([]);
+      expect(current.summary.appStartCold.p75).not.toEqual(previous.summary.appStartCold.p75);
+
+      const routeName = current.routes[1].route;
+      const detailRes = mobilePerformanceResponseSchema.parse(
+        await respond(`${currentUrl}&route=${encodeURIComponent(routeName)}&metric=TTID`).json(),
+      );
+      expect(detailRes.detail).toBeDefined();
+      expect(detailRes.detail!.distribution.length).toBeGreaterThan(0);
+      expect(detailRes.detail!.deviceModels.length).toBeGreaterThan(0);
+      expect(detailRes.detail!.releases[0].firstSeen).toBeTruthy();
+      expect(detailRes.detail!.samples.length).toBeGreaterThan(0);
+
+      const sampleSessionId = detailRes.detail!.samples[0].sessionId!;
+      const timeline = sessionTimelineSchema.parse(
+        await respond(
+          `/api/v1/projects/${mobileProject.id}/behavior/sessions/${sampleSessionId}`,
+        ).json(),
+      );
+      expect(timeline.session.os).toBe(platform === "ios" ? "iOS" : "Android");
+      expect(timeline.session.browser).toBe("");
+    }
   });
 });

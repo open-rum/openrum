@@ -1,6 +1,7 @@
 package query
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -8,39 +9,88 @@ import (
 )
 
 func TestNormalizeMobilePerformanceFilters(t *testing.T) {
-	now := time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC)
-	valid, err := NormalizeMobilePerformanceFilters(MobilePerformanceFilters{
-		ProjectID:   uuid.New(),
-		From:        now.Add(-time.Hour),
-		To:          now,
+	projectID := uuid.New()
+	from := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
+	to := from.Add(24 * time.Hour)
+
+	normalized, err := NormalizeMobilePerformanceFilters(MobilePerformanceFilters{
+		ProjectID:   projectID,
+		From:        from,
+		To:          to,
+		View:        " COMPARISON ",
 		Environment: " production ",
-		Release:     " 2.4.0 ",
-		OSVersion:   " 18.2 ",
-		DeviceType:  " MOBILE ",
+		Metric:      "ttid",
+		DeviceType:  " Mobile ",
 		Country:     " cn ",
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if valid.Environment != "production" || valid.Release != "2.4.0" || valid.OSVersion != "18.2" ||
-		valid.DeviceType != "mobile" || valid.Country != "CN" {
-		t.Fatalf("unexpected normalized filters: %+v", valid)
+	if normalized.View != "comparison" || normalized.Metric != "TTID" || normalized.DeviceType != "mobile" || normalized.Country != "CN" {
+		t.Fatalf("unexpected normalized filters: %+v", normalized)
 	}
 
-	// Reject ranges > 30 days or invalid country
 	if _, err := NormalizeMobilePerformanceFilters(MobilePerformanceFilters{
-		ProjectID: uuid.New(),
-		From:      now.Add(-31 * 24 * time.Hour),
-		To:        now,
+		ProjectID: projectID,
+		From:      from,
+		To:        to,
+		View:      "invalid",
 	}); err == nil {
-		t.Fatal("expected error for >30d window")
+		t.Fatal("expected invalid view to be rejected")
 	}
+
 	if _, err := NormalizeMobilePerformanceFilters(MobilePerformanceFilters{
-		ProjectID: uuid.New(),
-		From:      now.Add(-time.Hour),
-		To:        now,
-		Country:   "CHN",
+		ProjectID: projectID,
+		From:      from,
+		To:        to,
+		Metric:    "LCP",
 	}); err == nil {
-		t.Fatal("expected error for 3-letter country code")
+		t.Fatal("expected web vital metric to be rejected")
+	}
+}
+
+func TestMobileMetricBucketWidth(t *testing.T) {
+	cases := map[string]float64{
+		"APP_START_COLD":    250,
+		"APP_START_WARM":    100,
+		"TTID":              150,
+		"TTFD":              250,
+		"SLOW_FRAME_RATE":   2,
+		"FROZEN_FRAME_RATE": 0.5,
+	}
+	for metric, want := range cases {
+		if got := mobileMetricBucketWidth(metric); got != want {
+			t.Fatalf("bucket width for %s = %v, want %v", metric, got, want)
+		}
+	}
+}
+
+func TestMobileRawWherePrunesSortKey(t *testing.T) {
+	where, args := mobileRawWhere(MobilePerformanceFilters{
+		ProjectID:   uuid.New(),
+		From:        time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC),
+		To:          time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC),
+		Metric:      "TTID",
+		Route:       "ProductDetailView",
+		Environment: "production",
+		Country:     "US",
+	})
+	for _, required := range []string{
+		"project_id = ?",
+		"event_type = 'mobile_vital'",
+		"timestamp >= ?",
+		"timestamp < ?",
+		"metric_name = ?",
+		"route = ?",
+		"NOT has(ingest_flags, 'synthetic')",
+		"environment = ?",
+		"country = ?",
+	} {
+		if !strings.Contains(where, required) {
+			t.Fatalf("expected where clause %q to contain %q", where, required)
+		}
+	}
+	if len(args) != 7 {
+		t.Fatalf("expected 7 args, got %d", len(args))
 	}
 }

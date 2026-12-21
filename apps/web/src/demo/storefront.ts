@@ -54,8 +54,10 @@ function example(
   volume: number,
   errors: number,
   latency: number,
+  description = "",
 ) {
   const slug = name.toLowerCase().replaceAll(" ", "-");
+  const native = sdkPlatform === "ios" || sdkPlatform === "android";
   const item: Project = {
     ...project,
     id: uuid(id),
@@ -63,8 +65,8 @@ function example(
     name,
     slug,
     sdkPlatform,
-    description: "",
-    allowedOrigins: ["https://" + slug + ".openrum.dev"],
+    description,
+    allowedOrigins: native ? [] : ["https://" + slug + ".openrum.dev"],
   };
   return { item, slot: id - 4, volume, errors, latency, phase: (id * 0.618) % 1 };
 }
@@ -72,8 +74,8 @@ function example(
 // Stable IDs and profiles survive reordering and fresh-tab event links.
 export const examples = [
   { item: project, slot: 0, volume: 1, errors: 1, latency: 1, phase: 0 },
-  example(5, 0, "Admin Console", "vue", 0.15, 2.8, 0.78),
-  example(6, 0, "Mobile Web", "react", 1.6, 1.7, 1.42),
+  example(5, 0, "Acme iOS", "ios", 1.25, 0.85, 0.92, tr("Runner Pro · iOS 原生客户端")),
+  example(6, 0, "Acme Android", "android", 1.55, 1.35, 1.18, tr("Runner Pro · Android 原生客户端")),
   example(7, 1, "Marketing", "nextjs", 0.8, 0.45, 0.85),
   example(8, 1, "Developer Docs", "vue", 0.3, 0.65, 0.62),
   example(9, 2, "Analytics", "react", 0.6, 1.35, 1.24),
@@ -82,6 +84,56 @@ export const examples = [
 export function profile(id: string) {
   return examples.find(({ item }) => item.id === id) ?? examples[0];
 }
+
+export function demoPlatformKind(id?: string): "web" | "ios" | "android" {
+  const platform = id ? profile(id).item.sdkPlatform : project.sdkPlatform;
+  return platform === "ios" || platform === "android" ? platform : "web";
+}
+
+export const MOBILE_DEMO_SPECS = {
+  ios: {
+    os: "iOS",
+    releases: ["ios@3.8.0", "ios@3.7.4", "ios@3.7.0"],
+    osVersions: ["18.3", "18.2", "17.6", "17.5"],
+    deviceModels: [
+      "iPhone17,1 (iPhone 16 Pro)",
+      "iPhone16,2 (iPhone 15 Pro Max)",
+      "iPhone15,2 (iPhone 14 Pro)",
+      "iPhone14,5 (iPhone 13)",
+      "iPad14,3 (iPad Pro)",
+    ],
+    routes: [
+      "HomeViewController",
+      "ProductDetailView",
+      "CheckoutSheet",
+      "CartViewController",
+      "SearchView",
+      "OrderTrackingView",
+      "ProfileSettingsView",
+    ],
+  },
+  android: {
+    os: "Android",
+    releases: ["android@3.8.0", "android@3.7.4", "android@3.7.0"],
+    osVersions: ["15", "14", "13", "12"],
+    deviceModels: [
+      "Pixel 9 Pro",
+      "SM-S928B (Galaxy S24 Ultra)",
+      "24031PN0DC (Xiaomi 14)",
+      "CPH2581 (OnePlus 12)",
+      "SM-A556E (Galaxy A55)",
+    ],
+    routes: [
+      "HomeActivity",
+      "ProductDetailFragment",
+      "CheckoutActivity",
+      "CartFragment",
+      "SearchActivity",
+      "OrderTrackingFragment",
+      "ProfileActivity",
+    ],
+  },
+} as const;
 
 export const members: OrganizationMember[] = ["Alex Chen", "Mia Lin", "Evan Park", "Riley Tan"].map(
   (displayName, i) => ({
