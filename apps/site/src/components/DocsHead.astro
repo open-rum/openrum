@@ -2,11 +2,51 @@
 import Head from "@astrojs/starlight/components/Head.astro";
 import PaletteBootstrap from "./PaletteBootstrap.astro";
 
-const isChinese = Astro.locals.starlightRoute.lang === "zh-CN";
+const route = Astro.locals.starlightRoute;
+const isChinese = route.lang === "zh-CN";
 const image = new URL(isChinese ? "/og-zh.png" : "/og.png", Astro.site);
+const canonical = new URL(Astro.url.pathname, Astro.site);
+const home = new URL("/", Astro.site);
+const isNotFound = /\/404(?:\.html)?\/?$/.test(Astro.url.pathname);
+const keywords = isChinese
+  ? "OpenRUM, 前端监控, 客户端监控, RUM, 真实用户监控, 错误监控, 性能监控, Web Vitals, iOS 监控, Android 监控, MCP, 开源监控平台, 自托管监控"
+  : "OpenRUM, Real User Monitoring, RUM, frontend monitoring, mobile app monitoring, error tracking, Web Vitals, iOS crash reporting, Android performance, MCP server, self-hosted APM, open-source monitoring";
+const articleSchema = isNotFound
+  ? null
+  : {
+      "@context": "https://schema.org",
+      "@type": "TechArticle",
+      headline: route.entry.data.title,
+      description: route.entry.data.description,
+      url: canonical.href,
+      inLanguage: isChinese ? "zh-CN" : "en",
+      image: image.href,
+      isPartOf: {
+        "@type": "WebSite",
+        "@id": new URL("#website", home).href,
+        name: "OpenRUM",
+        url: home.href,
+      },
+      publisher: {
+        "@type": "Organization",
+        "@id": new URL("#organization", home).href,
+        name: "OpenRUM",
+        url: home.href,
+      },
+    };
 ---
 
 <Head {...Astro.props} />
+<meta name="keywords" content={keywords} />
+{
+  articleSchema && (
+    <script
+      is:inline
+      type="application/ld+json"
+      set:html={JSON.stringify(articleSchema).replaceAll("<", "\\u003c")}
+    />
+  )
+}
 <meta property="og:image" content={image} />
 <meta property="og:image:alt" content="OpenRUM" />
 <meta property="og:image:width" content="1200" />

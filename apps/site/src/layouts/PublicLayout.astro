@@ -4,6 +4,7 @@ import SiteHeader from "../components/SiteHeader.astro";
 import SiteFooter from "../components/SiteFooter.astro";
 import SiteLanguage from "../components/SiteLanguage.astro";
 import PaletteBootstrap from "../components/PaletteBootstrap.astro";
+import { versions } from "../lib/versions.mjs";
 // `landing` renders the page without the shared header and footer, fixed to the dark
 // landing palettes; the home page brings its own chrome.
 const { title, description, lang = "en", landing = false } = Astro.props;
@@ -13,17 +14,73 @@ const image = new URL(isChinese ? "/og-zh.png" : "/og.png", Astro.site);
 const home = new URL("/", Astro.site);
 const chineseHome = new URL("/zh/", Astro.site);
 const repository = import.meta.env.PUBLIC_REPOSITORY_URL || "https://github.com/open-rum/openrum";
+const logo = new URL("/logo.png", Astro.site);
+const keywords = isChinese
+  ? "OpenRUM, 前端监控, 客户端监控, RUM, 真实用户监控, 错误监控, 性能监控, Web Vitals, iOS 监控, Android 监控, MCP, 开源监控平台, 自托管监控"
+  : "OpenRUM, Real User Monitoring, RUM, frontend monitoring, mobile app monitoring, error tracking, Web Vitals, iOS crash reporting, Android performance, MCP server, self-hosted APM, open-source monitoring";
+const featureList = isChinese
+  ? [
+      "实时全球访客地图与事件流",
+      "JavaScript、iOS dSYM 与 Android ProGuard 错误堆栈还原",
+      "Web Vitals 与移动端冷热启动、TTID/TTFD、慢帧率性能监控",
+      "API 请求监控、静态资源加载分析与用户会话时间线",
+      "内置只读 MCP Server，支持 AI 辅助排查线上问题",
+    ]
+  : [
+      "Real-time global visitor map and live event stream",
+      "JavaScript Source Map, iOS dSYM, and Android ProGuard crash symbolication",
+      "Web Vitals and mobile Cold/Warm Start, TTID/TTFD, and slow/frozen frame monitoring",
+      "API latency monitoring, resource diagnostics, and session timelines",
+      "Built-in read-only MCP server for AI-assisted production debugging",
+    ];
 const schema = {
   "@context": "https://schema.org",
-  "@type": "SoftwareApplication",
-  "@id": new URL("#openrum", home).href,
-  name: "OpenRUM",
-  url: home.href,
-  description,
-  applicationCategory: "DeveloperApplication",
-  image: image.href,
-  sameAs: repository,
-  license: `${repository}/blob/main/LICENSE`,
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": new URL("#website", home).href,
+      name: "OpenRUM",
+      url: home.href,
+      inLanguage: isChinese ? "zh-CN" : "en",
+      publisher: { "@id": new URL("#organization", home).href },
+    },
+    {
+      "@type": "Organization",
+      "@id": new URL("#organization", home).href,
+      name: "OpenRUM",
+      url: home.href,
+      logo: {
+        "@type": "ImageObject",
+        url: logo.href,
+      },
+      sameAs: [repository],
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": new URL("#openrum", home).href,
+      name: "OpenRUM",
+      url: home.href,
+      description,
+      keywords,
+      applicationCategory: "DeveloperApplication",
+      applicationSubCategory: "Real User Monitoring (RUM)",
+      operatingSystem: "Web, iOS, Android, Linux, Docker, Kubernetes",
+      softwareVersion: versions.openrum,
+      isAccessibleForFree: true,
+      offers: {
+        "@type": "Offer",
+        price: "0",
+        priceCurrency: "USD",
+      },
+      featureList,
+      image: image.href,
+      screenshot: image.href,
+      codeRepository: repository,
+      sameAs: repository,
+      license: `${repository}/blob/main/LICENSE`,
+      author: { "@id": new URL("#organization", home).href },
+    },
+  ],
 };
 ---
 
@@ -38,10 +95,10 @@ const schema = {
   <head
     ><meta charset="UTF-8" /><meta name="viewport" content="width=device-width" /><title>
       {title}
-    </title><meta name="description" content={description} /><link
-      rel="canonical"
-      href={canonical}
-    />
+    </title><meta name="description" content={description} /><meta
+      name="keywords"
+      content={keywords}
+    /><link rel="canonical" href={canonical} />
     {
       landing && (
         <>
