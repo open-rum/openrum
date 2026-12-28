@@ -76,6 +76,13 @@ const definitions = {
     max: 3650,
     icon: HardDriveIcon,
   },
+  replayDays: {
+    label: tr("会话回放"),
+    description: tr("存储在对象存储 replays/ 前缀下的脱敏回放分片。"),
+    min: 1,
+    max: 90,
+    icon: HardDriveIcon,
+  },
 } as const;
 
 type RetentionKey = keyof typeof definitions;
@@ -112,7 +119,7 @@ export function DataRetentionPage() {
       key,
       drafts[key] ??
         settings.get(key)?.effectiveValue ??
-        (key === "rawDays" ? 14 : key === "aggregateDays" ? 90 : 0),
+        (key === "rawDays" || key === "replayDays" ? 14 : key === "aggregateDays" ? 90 : 0),
     ]),
   ) as Record<RetentionKey, number>;
   const [projectSelection, setProjectSelection] = useState("");
@@ -229,6 +236,7 @@ export function DataRetentionPage() {
                   project={projects.data?.find((item) => item.id === selectedProjectId)}
                   aggregateDays={values.aggregateDays}
                   sourceMapDays={values.sourceMapDays}
+                  replayDays={values.replayDays}
                 />
                 <Alert>
                   <TriangleAlertIcon />
@@ -309,7 +317,7 @@ export function RetentionDefaultPolicySection({ onSaved }: { onSaved: () => void
       key,
       drafts[key] ??
         settings.get(key)?.effectiveValue ??
-        (key === "rawDays" ? 14 : key === "aggregateDays" ? 90 : 0),
+        (key === "rawDays" || key === "replayDays" ? 14 : key === "aggregateDays" ? 90 : 0),
     ]),
   ) as Record<RetentionKey, number>;
   const [saveDialogOpen, setSaveDialogOpen] = useState(false);
@@ -494,14 +502,16 @@ function ProjectPolicy({
   project,
   aggregateDays,
   sourceMapDays,
+  replayDays,
 }: {
   project?: Project;
   aggregateDays: number;
   sourceMapDays: number;
+  replayDays: number;
 }) {
   if (!project) return <p className="text-sm text-muted-foreground">{tr("暂无可用 Project。")}</p>;
   return (
-    <div className="grid gap-3 sm:grid-cols-3">
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       {[
         [tr("原始事件"), tr("{0} 天", project.retentionDays), "Project override"],
         [tr("聚合指标"), tr("{0} 天", aggregateDays), tr("继承 Instance")],
@@ -510,6 +520,7 @@ function ProjectPolicy({
           sourceMapDays === 0 ? tr("跟随 Release") : tr("{0} 天", sourceMapDays),
           tr("继承 Instance"),
         ],
+        [tr("会话回放"), tr("{0} 天", replayDays), tr("继承 Instance")],
       ].map(([label, value, source]) => (
         <div key={label} className="card bg-base-200 p-4">
           <p className="text-xs text-muted-foreground">{label}</p>

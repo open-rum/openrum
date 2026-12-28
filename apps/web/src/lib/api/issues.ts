@@ -174,6 +174,7 @@ export const eventDetailSchema = z.object({
     }),
   ),
   mappedStack: mappedStackSchema.optional(),
+  hasReplay: z.boolean().optional(),
 });
 
 export const issueEventsResponseSchema = z.object({

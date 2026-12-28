@@ -74,6 +74,7 @@ import {
 } from "@/lib/api/issues";
 import { getProject, listMembers, type Project } from "@/lib/api/projects";
 import { sessionEventHref } from "@/lib/api/sessions";
+import { SessionReplayPanel } from "@/features/sessions/replay/SessionReplayPanel";
 import { culpritFrame } from "./displayFrames";
 import { EventBreadcrumbs, EventRelatedApis, FactGrid } from "./EventContext";
 import { eventFacts, repeatLabel, sampleTags } from "./eventFacts";
@@ -294,6 +295,7 @@ function IssueInvestigation({
   const [emptyRequestsFor, setEmptyRequestsFor] = useState<string>();
   const [sections, setSections] = useState<Record<EventSectionId, boolean>>({
     "event-stack": true,
+    "event-replay": true,
     "event-breadcrumbs": true,
     "event-requests": true,
     "event-tags": false,
@@ -810,19 +812,36 @@ function IssueInvestigation({
             ) : null}
             {event.data?.sessionId ? (
               <SidebarItem label={tr("所属会话")}>
-                <a
-                  className="issue-sidebar__session-link link link-hover"
-                  href={sessionEventHref(
-                    project.id,
-                    event.data.sessionId,
-                    event.data.timestamp,
-                    event.data.eventId,
-                  )}
-                  title={`${tr("查看该事件完整会话轨迹")} · ${event.data.sessionId}`}
-                >
-                  <code>{event.data.sessionId.replaceAll("-", "").slice(0, 12)}</code>
-                  <ArrowUpRightIcon aria-hidden="true" />
-                </a>
+                <div className="flex flex-wrap items-center gap-2">
+                  <a
+                    className="issue-sidebar__session-link link link-hover"
+                    href={sessionEventHref(
+                      project.id,
+                      event.data.sessionId,
+                      event.data.timestamp,
+                      event.data.eventId,
+                    )}
+                    title={`${tr("查看该事件完整会话轨迹")} · ${event.data.sessionId}`}
+                  >
+                    <code>{event.data.sessionId.replaceAll("-", "").slice(0, 12)}</code>
+                    <ArrowUpRightIcon aria-hidden="true" />
+                  </a>
+                  {event.data.hasReplay ? (
+                    <a
+                      className="badge badge-soft badge-primary gap-1 no-underline hover:opacity-90"
+                      href={sessionEventHref(
+                        project.id,
+                        event.data.sessionId,
+                        event.data.timestamp,
+                        event.data.eventId,
+                        { replay: true },
+                      )}
+                      title={tr("跳转到会话详情并回放报错现场")}
+                    >
+                      {tr("查看回放")}
+                    </a>
+                  ) : null}
+                </div>
               </SidebarItem>
             ) : null}
             {event.data ? (
@@ -984,6 +1003,7 @@ function ActiveTagFilters({
 
 const eventSectionLinks = [
   ["event-stack", tr("堆栈追踪")],
+  ["event-replay", tr("会话回放")],
   ["event-breadcrumbs", tr("行为时间线")],
   ["event-requests", tr("相关请求")],
   ["event-tags", tr("标签与上下文")],
@@ -1142,28 +1162,32 @@ function EventNavigation({
         </PopoverTrigger>
         <PopoverContent align="end" className="issue-event-bar__links" aria-label={tr("跳转到")}>
           {event &&
-            eventSectionLinks.map(([id, label]) => {
-              const count =
-                id === "event-requests"
-                  ? event.relatedApis.length
-                  : id === "event-tags"
-                    ? eventFacts(event).length
-                    : 0;
-              return (
-                <a
-                  key={id}
-                  href={`#${id}`}
-                  onClick={(clickEvent) => {
-                    clickEvent.preventDefault();
-                    setJumpOpen(false);
-                    onJumpSection(id);
-                  }}
-                >
-                  {label}
-                  {count > 0 ? <span className="issue-event-bar__badge">{count}</span> : null}
-                </a>
-              );
-            })}
+            eventSectionLinks
+              .filter(
+                ([id]) => id !== "event-replay" || Boolean(event.hasReplay && event.sessionId),
+              )
+              .map(([id, label]) => {
+                const count =
+                  id === "event-requests"
+                    ? event.relatedApis.length
+                    : id === "event-tags"
+                      ? eventFacts(event).length
+                      : 0;
+                return (
+                  <a
+                    key={id}
+                    href={`#${id}`}
+                    onClick={(clickEvent) => {
+                      clickEvent.preventDefault();
+                      setJumpOpen(false);
+                      onJumpSection(id);
+                    }}
+                  >
+                    {label}
+                    {count > 0 ? <span className="issue-event-bar__badge">{count}</span> : null}
+                  </a>
+                );
+              })}
         </PopoverContent>
       </Popover>
     </header>
@@ -1202,6 +1226,56 @@ function EventSections({
           </EventSection>
         )}
       />
+      {event.hasReplay && event.sessionId ? (
+        <EventSection
+          id="event-replay"
+          title={tr("会话回放")}
+          description={tr("报错发生前后的脱敏页面回放，默认定位到报错前 3 秒。")}
+          open={openSections["event-replay"]}
+          onToggle={() => onToggleSection("event-replay")}
+          action={
+            <a
+              className="btn btn-ghost btn-xs gap-1 font-normal"
+              href={sessionEventHref(
+                event.projectId,
+                event.sessionId,
+                event.timestamp,
+                event.eventId,
+                { replay: true },
+              )}
+            >
+              {tr("在会话详情中查看")}
+              <ArrowUpRightIcon className="size-3.5" aria-hidden="true" />
+            </a>
+          }
+        >
+          <SessionReplayPanel
+            embedded
+            projectId={event.projectId}
+            sessionId={event.sessionId}
+            initialSeekEpochMs={Date.parse(event.timestamp) - 3_000}
+            markers={[
+              ...(Number.isFinite(Date.parse(event.timestamp))
+                ? [
+                    {
+                      timestampMs: Date.parse(event.timestamp),
+                      kind: "error" as const,
+                      label: event.errorMessage || event.errorType,
+                    },
+                  ]
+                : []),
+              ...event.relatedApis
+                .filter((api) => Boolean(api.failure) || api.status === 0 || api.status >= 400)
+                .map((api) => ({
+                  timestampMs: Date.parse(api.timestamp),
+                  kind: "api_failure" as const,
+                  label: `${api.method} ${api.url}`,
+                }))
+                .filter((m) => Number.isFinite(m.timestampMs)),
+            ]}
+          />
+        </EventSection>
+      ) : null}
       <EventSection
         id="event-breadcrumbs"
         title={tr("行为时间线")}

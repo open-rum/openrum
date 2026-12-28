@@ -601,6 +601,10 @@ const sdkOptionNotes = {
     "Deprecated and ignored; `init()` logs a warning. Page-exit data uses fetch keepalive to the DSN endpoint.",
   ],
   configEndpoint: ["DSN origin", "Remote sampling from `/api/v1/sdk/config`. `false` disables it."],
+  replay: [
+    "unset",
+    "Optional Session Replay integration from `@openrum/browser/replay`. See [Session Replay](/docs/sdk/browser/session-replay/).",
+  ],
   integrations: ["all of the above", "Replaces the default set rather than adding to it."],
 };
 

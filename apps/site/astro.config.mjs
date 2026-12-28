@@ -249,6 +249,7 @@ export default defineConfig({
                 { slug: "docs/sdk/browser/tanstack-router" },
                 { slug: "docs/sdk/browser/nextjs" },
                 { slug: "docs/sdk/browser/astro" },
+                { slug: "docs/sdk/browser/session-replay" },
               ],
             },
             {

@@ -1,0 +1,98 @@
+---
+title: Session Replay（会话回放）
+description: 使用 @openrum/browser/replay 为报错场景采集隐私脱敏的浏览器会话回放。
+appliesTo: "@openrum/browser {versions.browser}"
+---
+
+import { Aside, Steps } from "@astrojs/starlight/components";
+
+Session Replay 能够以隐私脱敏的方式重建用户在报错前后的页面画面与交互过程，便于研发在
+Console 中结合事件时间线排查 Issue 根因。
+
+首版录制采用**报错现场还原（Error-driven）**机制：用户正常浏览时，SDK 仅在浏览器内存中
+滚动保留最近 30–60 秒快照，不产生上传流量；当捕获到 Error（命中报错采样率）或业务代码
+调用 `flushReplay()` 时，SDK 会立即上传报错前缓冲，并继续录制报错后默认 30 秒的尾段画面
+（期间再次报错可顺延，单次会话封顶 5 分钟）。
+
+<Aside type="note" title="前置条件：配置外部对象存储">
+  Session Replay 分片存储在实例配置的外部对象存储（阿里云 OSS 或 S3 兼容存储）的 `replays/`
+  前缀下。未配置可用对象存储前，回放能力处于未就绪状态，浏览器端不会启动录制，零性能开销。
+  配置步骤见[对象存储配置](/zh/docs/self-hosting/object-storage-setup/)。
+</Aside>
+
+## 启用 Session Replay
+
+<Steps>
+
+1. ### 引入 replay 子入口集成
+
+   从 `@openrum/browser/replay` 导入 `replayIntegration`。录制内核位于独立子入口，不会增加
+   `@openrum/browser` 主包体积。
+
+   ```ts title="src/monitoring.ts"
+   import { init } from "@openrum/browser";
+   import { replayIntegration, flushReplay } from "@openrum/browser/replay";
+
+   init({
+     dsn: import.meta.env.VITE_OPENRUM_DSN,
+     environment: import.meta.env.MODE,
+     release: import.meta.env.VITE_APP_RELEASE,
+     replay: replayIntegration(),
+   });
+
+   // 可选：在捕获到关键业务异常时主动上报当前缓冲画面
+   export function reportCheckoutFailure() {
+     flushReplay({ reason: "checkout_failed" });
+   }
+   ```
+
+   如果站点通过 `<script>` 标签接入，可按需从同源引入配套的 `openrum-replay.min.js`，
+   在 `OpenRUM.init(...)` 之后调用 `OpenRUM.attachReplay()`：
+
+   ```html title="index.html"
+   <script src="https://rum.example.com/sdk/browser/{versions.browser}/openrum.min.js"></script>
+   <script src="https://rum.example.com/sdk/browser/{versions.browser}/openrum-replay.min.js"></script>
+   <script>
+     OpenRUM.init({ dsn: "https://<key>@rum.example.com/ingest/v1/envelope" });
+     OpenRUM.attachReplay();
+   </script>
+   ```
+
+2. ### 在项目设置中开启回放
+
+   前往 **项目设置 → 数据管理 → 会话回放**，打开「启用报错现场回放」，按需调整报错采样率、
+   隐私脱敏模式与自定义选择器。已接入的浏览器会在下次刷新 `/api/v1/sdk/config` 时自动生效。
+
+3. ### 在 Console 中排查回放
+
+   - **Issue 详情页**：当样本事件存在回放时，堆栈追踪下方会直接内嵌「会话回放」播放器（默认定位
+     到报错前约 3 秒），同时支持一键跳转到完整会话时间线。
+   - **Session 详情页**：在页面顶部展开沙箱播放器，支持倍速、跳过无操作片段以及与左侧事件
+     时间线的双向同步跳转。
+   - **Sessions 列表页**：使用「含回放」筛选按钮快速定位包含回放画面的会话。
+
+</Steps>
+
+## 隐私脱敏规则
+
+OpenRUM 默认采用**平衡模式**，在保护全部用户输入的同时保留页面静态文本可读性：
+
+| 模式 | 页面普通静态文本 | 表单输入框（`input`、`textarea`、`select`） | 密码框与 Canvas |
+| --- | --- | --- | --- |
+| **平衡模式（默认）** | 保留可见（可按规则遮罩） | 全部遮罩 | 强制遮罩 / 不录制 Canvas |
+| **严格模式** | 全部替换为 `*`（可按规则放行） | 全部遮罩 | 强制遮罩 / 不录制 Canvas |
+
+你可以在页面 DOM 属性或项目设置选择器中做更细粒度的脱敏控制：
+
+- `data-openrum-mask`（或 `.openrum-mask`）：将匹配元素中的文本替换为 `*`。
+- `data-openrum-unmask`：在严格模式下放行特定区域文本（密码框始终强制遮罩）。
+- `data-openrum-block`（或 `.openrum-block`）：不采集匹配子树的 DOM，在回放中显示为同尺寸空白占位块。
+
+## 保留策略与对象存储生命周期
+
+Session Replay 使用独立保留策略（`retention.replayDays`，默认 14 天，支持 1–90 天），
+可在 **实例设置 → 数据保留** 或通过环境变量 `OPENRUM_DEFAULT_REPLAY_RETENTION_DAYS` 配置。
+
+后台 Worker 会定时删除过期的 `replays/` 分片对象，并在执行项目数据清理（Purge）与项目删除时
+一并清理。如果对象存储凭据未授予 `DeleteObject` 权限，请在 Bucket 上为 `replays/` 前缀配置
+对应的生命周期自动过期规则作为兜底。

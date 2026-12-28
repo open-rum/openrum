@@ -15,6 +15,8 @@ import (
 	"openrum/internal/filter"
 	"openrum/internal/httpx"
 	"openrum/internal/metadata"
+	"openrum/internal/replay"
+	"openrum/internal/sourcemap"
 )
 
 const sdkConfigRefreshSeconds = 300
@@ -31,12 +33,17 @@ type emergencySamplingProvider interface {
 	EmergencySampling(time.Time) (float64, time.Time, bool)
 }
 
+type replayStorageState interface {
+	State() sourcemap.StorageState
+}
+
 type SDKConfigHandler struct {
-	keys      sdkConfigKeys
-	config    sdkConfigReader
-	logger    zerolog.Logger
-	now       func() time.Time
-	emergency emergencySamplingProvider
+	keys          sdkConfigKeys
+	config        sdkConfigReader
+	logger        zerolog.Logger
+	now           func() time.Time
+	emergency     emergencySamplingProvider
+	replayStorage replayStorageState
 }
 
 type sdkConfigResponse struct {
@@ -65,8 +72,9 @@ type sdkConfigResponse struct {
 	EventFields []string `json:"eventFields"`
 	// Present only when the project overrides the SDK's error limits, so an
 	// unconfigured project leaves every SDK on its init option or default.
-	ErrorDedupeWindowMs *int32 `json:"errorDedupeWindowMs,omitempty"`
-	MaxErrorsPerMinute  *int32 `json:"maxErrorsPerMinute,omitempty"`
+	ErrorDedupeWindowMs *int32              `json:"errorDedupeWindowMs,omitempty"`
+	MaxErrorsPerMinute  *int32              `json:"maxErrorsPerMinute,omitempty"`
+	Replay              replay.ClientConfig `json:"replay"`
 }
 
 // sdkEventFields are the optional envelope additions made after the first
@@ -81,6 +89,10 @@ func NewSDKConfigHandler(keys sdkConfigKeys, config sdkConfigReader, logger zero
 		handler.emergency = emergency[0]
 	}
 	return handler
+}
+
+func (handler *SDKConfigHandler) UseReplayStorage(storage replayStorageState) {
+	handler.replayStorage = storage
 }
 
 func (handler *SDKConfigHandler) Get(writer http.ResponseWriter, request *http.Request) {
@@ -136,6 +148,11 @@ func (handler *SDKConfigHandler) Get(writer http.ResponseWriter, request *http.R
 			response.Emergency = true
 		}
 	}
+	replayStorageReady := handler.replayStorage != nil && handler.replayStorage.State() == sourcemap.StorageReady
+	if hardStopper, ok := handler.emergency.(interface{ HardStop() bool }); ok && hardStopper.HardStop() {
+		replayStorageReady = false
+	}
+	response.Replay = config.Replay.ClientProjection(replayStorageReady, response.EmergencySampleRate)
 	writer.Header().Set("Content-Type", "application/json; charset=utf-8")
 	writer.Header().Set("Cache-Control", "private, max-age=300")
 	writer.WriteHeader(http.StatusOK)

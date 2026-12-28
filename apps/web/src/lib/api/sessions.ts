@@ -29,6 +29,7 @@ export const sessionSummarySchema = z.object({
   lcp: z.number().nonnegative().optional(),
   inp: z.number().nonnegative().optional(),
   cls: z.number().nonnegative().optional(),
+  hasReplay: z.boolean().optional(),
 });
 
 export const sessionsResponseSchema = z.object({
@@ -36,6 +37,7 @@ export const sessionsResponseSchema = z.object({
   page: z.number().int().positive(),
   limit: z.number().int().positive(),
   hasMore: z.boolean(),
+  replayFilterTruncated: z.boolean().optional(),
   facets: z.object({
     environments: z.array(facetSchema),
     releases: z.array(facetSchema),
@@ -47,7 +49,7 @@ export const sessionsResponseSchema = z.object({
 
 export type SessionSummary = z.infer<typeof sessionSummarySchema>;
 export type SessionsResponse = z.infer<typeof sessionsResponseSchema>;
-export type SessionSignal = "all" | "error" | "api_failure" | "slow_api" | "poor_vital";
+export type SessionSignal = "all" | "error" | "api_failure" | "slow_api" | "poor_vital" | "replay";
 export type SessionSort = "latest" | "duration" | "events" | "errors";
 export type SessionFilters = {
   projectId: string;
@@ -126,6 +128,16 @@ export const sessionTimelineEventSchema = z.object({
   ingestFlags: z.array(z.string()).optional(),
 });
 
+export const sessionReplaySummarySchema = z.object({
+  startedAt: isoTime,
+  endedAt: isoTime,
+  segmentCount: z.number().int().nonnegative(),
+  eventCount: z.number().int().nonnegative(),
+  totalBytes: z.number().int().nonnegative(),
+  triggerKind: z.string(),
+  privacyMode: z.string(),
+});
+
 export const sessionTimelineSchema = z.object({
   projectId: z.uuid(),
   sessionId: z.uuid(),
@@ -141,6 +153,7 @@ export const sessionTimelineSchema = z.object({
     timelineExact: z.boolean(),
     replay: z.boolean(),
   }),
+  replay: sessionReplaySummarySchema.optional(),
 });
 
 export type SessionEventKind = z.infer<typeof sessionEventKindSchema>;
@@ -238,6 +251,7 @@ export function sessionEventHref(
   sessionId: string,
   timestamp: string,
   eventId: string,
+  options?: { replay?: boolean },
 ) {
   const anchor = new Date(timestamp).getTime();
   const parameters = new URLSearchParams({
@@ -245,5 +259,6 @@ export function sessionEventHref(
     to: new Date(anchor + 12 * 60 * 60 * 1000).toISOString(),
     event: eventId,
   });
+  if (options?.replay) parameters.set("replay", "1");
   return `/projects/${encodeURIComponent(projectId)}/sessions/${encodeURIComponent(sessionId)}?${parameters}`;
 }

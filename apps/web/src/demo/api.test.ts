@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { alertsSchema } from "@/lib/api/alerts";
 import { logPageSchema } from "@/lib/api/logs";
 import { sessionTimelineSchema, sessionsResponseSchema, sessionRange } from "@/lib/api/sessions";
+import { sessionReplaySchema } from "@/lib/api/replays";
 import {
   issueEventsResponseSchema,
   issuesResponseSchema,
@@ -534,5 +535,39 @@ describe("Playground sample identity", () => {
       expect(timeline.session.os).toBe(platform === "ios" ? "iOS" : "Android");
       expect(timeline.session.browser).toBe("");
     }
+  });
+
+  it("serves interactive error-driven Session Replay fixtures for Web sessions only", async () => {
+    const replayPage = sessionsResponseSchema.parse(await read("behavior/sessions?signal=replay"));
+    expect(replayPage.sessions.length).toBeGreaterThan(0);
+    expect(replayPage.sessions.every((s) => s.hasReplay && s.errors > 0)).toBe(true);
+
+    const target = replayPage.sessions[0]!;
+    const timeline = sessionTimelineSchema.parse(
+      await read("behavior/sessions/" + target.sessionId),
+    );
+    expect(timeline.availability.replay).toBe(true);
+    expect(timeline.replay?.segmentCount).toBe(2);
+
+    const replay = sessionReplaySchema.parse(await read(`sessions/${target.sessionId}/replay`));
+    expect(replay.storageState).toBe("ready");
+    expect(replay.segments).toHaveLength(2);
+    expect(replay.segments[0]!.hasFullSnapshot).toBe(true);
+
+    const seg0 = (await read(`sessions/${target.sessionId}/replay/segments/0`)) as Array<{
+      type: number;
+    }>;
+    const seg1 = (await read(`sessions/${target.sessionId}/replay/segments/1`)) as Array<{
+      type: number;
+    }>;
+    expect(seg0.some((e) => e.type === 2)).toBe(true);
+    expect(seg1.some((e) => e.type === 3)).toBe(true);
+
+    const { projects } = await respond(`/api/v1/organizations/${organization.id}/projects`).json();
+    const mobileProject = projects.find((p: { sdkPlatform: string }) => p.sdkPlatform === "ios");
+    const mobileReplays = sessionsResponseSchema.parse(
+      await respond(`/api/v1/projects/${mobileProject.id}/behavior/sessions?signal=replay`).json(),
+    );
+    expect(mobileReplays.sessions).toHaveLength(0);
   });
 });

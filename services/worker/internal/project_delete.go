@@ -138,7 +138,10 @@ func (store *PostgresProjectDeletionStore) Claim(ctx context.Context) (ProjectDe
 		return ProjectDeletion{}, false, err
 	}
 	rows, err := transaction.QueryContext(ctx, `SELECT a.oss_key FROM sourcemap_artifacts a
-		JOIN releases r ON r.id=a.release_id WHERE r.project_id=$1 ORDER BY a.oss_key`, deletion.ProjectID)
+		JOIN releases r ON r.id=a.release_id WHERE r.project_id=$1
+		UNION ALL
+		SELECT object_key FROM session_replay_segments WHERE project_id=$1
+		ORDER BY 1`, deletion.ProjectID)
 	if err != nil {
 		return ProjectDeletion{}, false, err
 	}
@@ -200,6 +203,7 @@ func (store *PostgresProjectDeletionStore) Complete(ctx context.Context, deletio
 	for _, statement := range []string{
 		"DELETE FROM alert_rules WHERE project_id=$1",
 		"DELETE FROM issue_states WHERE project_id=$1",
+		"DELETE FROM session_replays WHERE project_id=$1",
 		"DELETE FROM releases WHERE project_id=$1",
 		"DELETE FROM project_keys WHERE project_id=$1",
 	} {

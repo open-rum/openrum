@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { AsyncError } from "@/components/ui/AsyncState";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   ConsolePage,
   ConsolePageContent,
@@ -119,7 +120,7 @@ function ProjectSessions({ project }: { project: Project }) {
     to: contextTo,
     environment: analysisContext?.environment,
     q: initial.q,
-    signal: "all",
+    signal: initial.signal,
     sort: initial.sort,
     page: initial.page,
   }));
@@ -156,11 +157,12 @@ function ProjectSessions({ project }: { project: Project }) {
   };
   const terms = queryTerms(filters.q ?? "");
   const toggleQueryTerm = (term: string) => {
-    const next = term
-      ? terms.includes(term)
-        ? terms.filter((t) => t !== term)
-        : [...terms, term]
-      : terms.filter((t) => !signals.some((signal) => signal.term === t));
+    if (!term) {
+      const next = terms.filter((t) => !signals.some((signal) => signal.term === t));
+      update({ q: joinTerms(next) || undefined, signal: "all" });
+      return;
+    }
+    const next = terms.includes(term) ? terms.filter((t) => t !== term) : [...terms, term];
     update({ q: joinTerms(next) || undefined });
   };
   const openSession = (session: SessionSummary, newTab: boolean) => {
@@ -216,7 +218,8 @@ function ProjectSessions({ project }: { project: Project }) {
             ({ term, label, color }) => {
               const active = term
                 ? terms.includes(term)
-                : !signals.some((signal) => terms.includes(signal.term));
+                : filters.signal !== "replay" &&
+                  !signals.some((signal) => terms.includes(signal.term));
               return (
                 <button
                   key={term}
@@ -242,12 +245,26 @@ function ProjectSessions({ project }: { project: Project }) {
               );
             },
           )}
+          <button
+            type="button"
+            aria-pressed={filters.signal === "replay"}
+            className={cn(
+              "btn btn-ghost btn-sm gap-1 px-1 text-xs sm:gap-1.5 sm:px-2.5",
+              filters.signal === "replay"
+                ? "bg-primary/15 font-semibold text-base-content"
+                : "font-medium text-base-content/75",
+            )}
+            onClick={() => update({ signal: filters.signal === "replay" ? "all" : "replay" })}
+          >
+            <span aria-hidden className="hidden size-1.5 rounded-full bg-info sm:inline-block" />
+            {tr("含回放")}
+          </button>
           {hasSessionFilters(filters) && (
             <Button
               size="sm"
               variant="ghost"
               className="ml-auto text-xs text-base-content/70"
-              onClick={() => update({ q: undefined })}
+              onClick={() => update({ q: undefined, signal: "all" })}
             >
               {tr("清除筛选")}
             </Button>
@@ -263,6 +280,15 @@ function ProjectSessions({ project }: { project: Project }) {
             remediation={tr("筛选条件已保留；请缩短时间范围或检查 ClickHouse 查询服务。")}
             onRetry={() => void query.refetch()}
           />
+        ) : null}
+        {query.data?.replayFilterTruncated ? (
+          <Alert variant="warning">
+            <AlertDescription>
+              {tr(
+                "含回放的复合筛选仅在最近 5,000 个带回放的会话中匹配，请缩小时间范围获取完整结果。",
+              )}
+            </AlertDescription>
+          </Alert>
         ) : null}
         {query.data?.sessions.length ? (
           <div className="sessions-workspace">
@@ -289,10 +315,20 @@ function ProjectSessions({ project }: { project: Project }) {
                 ? {
                     title: tr("没有匹配的会话"),
                     clearLabel: tr("清除筛选"),
-                    onClear: () => update({ q: undefined }),
+                    description: tr("当前筛选条件下没有结果。"),
+                    onClear: () => update({ q: undefined, signal: "all" }),
                   }
                 : { title: tr("当前范围没有会话") })}
           />
+        ) : null}
+        {query.data?.replayFilterTruncated ? (
+          <Alert variant="warning">
+            <AlertDescription>
+              {tr(
+                "含回放的复合筛选仅在最近 5,000 个带回放的会话中匹配，请缩小时间范围获取完整结果。",
+              )}
+            </AlertDescription>
+          </Alert>
         ) : null}
         {query.data?.sessions.length ? (
           <footer className="sessions-pagination">
@@ -569,6 +605,7 @@ function readSessionListSearch() {
   ]);
   return {
     q,
+    signal: (signal === "replay" ? "replay" : "all") as SessionFilters["signal"],
     sort: (["duration", "events", "errors"].includes(sort ?? "")
       ? sort
       : "latest") as SessionFilters["sort"],
@@ -578,7 +615,7 @@ function readSessionListSearch() {
 }
 
 function hasSessionFilters(filters: SessionFilters) {
-  return Boolean(filters.q);
+  return Boolean(filters.q) || filters.signal === "replay";
 }
 
 const legacySessionKeys = [
@@ -588,7 +625,6 @@ const legacySessionKeys = [
   "country",
   "route",
   "search",
-  "signal",
   "minimumEvents",
   "minimumDuration",
 ];
@@ -598,6 +634,7 @@ function syncSessionListSearch(filters: SessionFilters) {
   for (const key of legacySessionKeys) url.searchParams.delete(key);
   const values: Record<string, string | number | undefined> = {
     q: filters.q,
+    signal: filters.signal === "replay" ? "replay" : undefined,
     sort: filters.sort === "latest" ? undefined : filters.sort,
     page: filters.page === 1 ? undefined : filters.page,
   };

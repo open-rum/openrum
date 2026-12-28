@@ -407,6 +407,13 @@ export const variables = [
     en: "Days to keep Source Map files, from 0 to 3650. `0` deletes them together with their Release.",
     zh: "Source Map 文件的保留天数，取值 0 到 3650。`0` 表示随 Release 一起删除。",
   },
+  {
+    name: "OPENRUM_DEFAULT_REPLAY_RETENTION_DAYS",
+    group: "retention",
+    default: "`14`",
+    en: "Days to keep Session Replay segments in object storage, from 1 to 90.",
+    zh: "对象存储中 Session Replay 分片的保留天数，取值 1 到 90。",
+  },
   // ---- mail
   {
     name: "SMTP_HOST",

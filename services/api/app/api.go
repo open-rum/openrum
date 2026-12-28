@@ -43,6 +43,7 @@ type Options struct {
 	ClickHouseTopology  *chtopology.Topology
 	RedisClient         *redis.Client
 	PressureMonitor     *storagepressure.Monitor
+	ObjectStorage       *sourcemap.SwitchableStorage
 	TestEventPublisher  handlers.TestEventPublisher
 	SkipAutoMigrate     bool
 	SkipPressureMetrics bool
@@ -93,6 +94,12 @@ func RegisterRoutes(
 	browserSDKHandler, err := handlers.NewBrowserSDKHandler(browserSDKBundle)
 	if err != nil {
 		return nil, err
+	}
+	var browserSDKReplayHandler http.Handler
+	if replayBundle, replayErr := loadBrowserSDKReplayBundle(); replayErr == nil {
+		if h, hErr := handlers.NewBrowserSDKHandler(replayBundle); hErr == nil {
+			browserSDKReplayHandler = h
+		}
 	}
 
 	connectCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -299,7 +306,11 @@ func RegisterRoutes(
 	eventRepository := query.NewEventRepository(clickHouse)
 	issueHandler := handlers.NewIssueHandler(projectRepository, issuesRepository, eventRepository, issueStateRepository, logger)
 	eventHandler := handlers.NewEventHandler(projectRepository, eventRepository, logger)
+	replayRepository := metadata.NewReplayRepository(database)
+	eventHandler.UseReplays(replayRepository)
 	sessionHandler := handlers.NewSessionHandler(projectRepository, query.NewSessionRepository(clickHouse), logger)
+	sessionHandler.UseReplays(replayRepository)
+	issueHandler.UseReplays(replayRepository)
 	var instanceSecretRepository *metadata.InstanceSecretRepository
 	var authKeyring *openrumcrypto.Keyring
 	var storageSecrets sourcemap.ManagedStorageSource
@@ -321,7 +332,11 @@ func RegisterRoutes(
 	}
 	// Every consumer holds the switcher, so the refresher can replace the client
 	// when the managed configuration changes on any replica.
-	storageSwitcher := sourcemap.NewSwitchableStorage(nil, nil)
+	storageSwitcher := options.ObjectStorage
+	if storageSwitcher == nil {
+		storageSwitcher = sourcemap.NewSwitchableStorage(nil, nil)
+	}
+	sdkConfigHandler.UseReplayStorage(storageSwitcher)
 	avatarHandler := handlers.NewAvatarHandler(metadata.NewAvatarRepository(database), storageSwitcher, logger)
 	adminStorageHandler := handlers.NewAdminStorageHandler(instanceMemberRepository, sessionManager, storageSwitcher, configuration, logger)
 	adminStorageHandler.EnableArtifactUsage(issueStateRepository)
@@ -383,6 +398,15 @@ func RegisterRoutes(
 	sourceMapMapper := sourcemap.NewMapper(sourcemap.NewArtifactCatalog(database), storageSwitcher, sourcemap.NewCache(128<<20))
 	sourceMapMatchHandler := handlers.NewSourceMapMatchHandler(projectRepository, sourceMapMapper, logger)
 	sourceMapMatchHandler.UseStorageState(storageSwitcher)
+	sessionReplayHandler := handlers.NewSessionReplayHandler(projectRepository, replayRepository, storageSwitcher, logger)
+	projectReplaySettingsHandler := handlers.NewProjectReplaySettingsHandler(
+		projectRepository,
+		metadata.NewProjectReplayRepository(database),
+		projectConfigRepository,
+		configuration.SystemSettings,
+		storageSwitcher,
+		logger,
+	)
 	alertRepository := metadata.NewAlertRepository(database, channelCodec)
 	alertHandler := handlers.NewAlertHandler(alertRepository, logger)
 	channelHandler := handlers.NewChannelHandler(alertRepository, organizationRepository, logger)
@@ -406,6 +430,9 @@ func RegisterRoutes(
 	router.HandleFunc("GET /api/v1/auth/providers/{providerId}/callback", externalAuthHandler.Callback)
 	router.HandleFunc("POST /api/v1/auth/providers/{providerId}/ldap/login", externalAuthHandler.LDAPLogin)
 	router.Handle("GET "+handlers.BrowserSDKPublicPath, browserSDKHandler)
+	if browserSDKReplayHandler != nil {
+		router.Handle("GET "+handlers.BrowserSDKReplayPublicPath, browserSDKReplayHandler)
+	}
 	router.Handle("GET "+handlers.BrowserSDKLegacyPublicPath, browserSDKHandler)
 	router.HandleFunc("GET /api/v1/sdk/config", sdkConfigHandler.Get)
 	router.HandleFunc("OPTIONS /api/v1/sdk/config", sdkConfigHandler.Options)
@@ -488,6 +515,8 @@ func RegisterRoutes(
 	router.Handle("PUT /api/v1/projects/{projectId}/url-rules", requireSession(requireCSRF(http.HandlerFunc(projectProcessingHandler.PutURLRules))))
 	router.Handle("GET /api/v1/projects/{projectId}/scrub-rules", requireSession(http.HandlerFunc(projectProcessingHandler.GetScrubRules)))
 	router.Handle("PUT /api/v1/projects/{projectId}/scrub-rules", requireSession(requireCSRF(http.HandlerFunc(projectProcessingHandler.PutScrubRules))))
+	router.Handle("GET /api/v1/projects/{projectId}/replay-settings", requireSession(http.HandlerFunc(projectReplaySettingsHandler.Get)))
+	router.Handle("PUT /api/v1/projects/{projectId}/replay-settings", requireSession(requireCSRF(http.HandlerFunc(projectReplaySettingsHandler.Put))))
 	router.Handle("GET /api/v1/projects/{projectId}/keys", requireSession(http.HandlerFunc(projectKeyHandler.List)))
 	router.Handle("GET /api/v1/projects/{projectId}/connection-status", requireSession(http.HandlerFunc(connectionStatusHandler.Get)))
 	router.Handle("GET /api/v1/projects/{projectId}/overview", requireSession(http.HandlerFunc(overviewHandler.Get)))
@@ -521,6 +550,8 @@ func RegisterRoutes(
 		router.Handle("GET /api/v1/projects/{projectId}"+prefix+"/sessions", requireSession(http.HandlerFunc(sessionHandler.List)))
 		router.Handle("GET /api/v1/projects/{projectId}"+prefix+"/sessions/{sessionId}", requireSession(http.HandlerFunc(sessionHandler.Get)))
 	}
+	router.Handle("GET /api/v1/projects/{projectId}/sessions/{sessionId}/replay", requireSession(http.HandlerFunc(sessionReplayHandler.Get)))
+	router.Handle("GET /api/v1/projects/{projectId}/sessions/{sessionId}/replay/segments/{seq}", requireSession(http.HandlerFunc(sessionReplayHandler.Segment)))
 	router.Handle("GET /api/v1/projects/{projectId}/performance", requireSession(http.HandlerFunc(performanceHandler.Get)))
 	router.Handle("GET /api/v1/projects/{projectId}/mobile-performance", requireSession(http.HandlerFunc(performanceHandler.GetMobile)))
 	router.Handle("GET /api/v1/projects/{projectId}/realtime/summary", requireSession(http.HandlerFunc(realtimeHandler.Summary)))
@@ -606,6 +637,22 @@ func RegisterRoutes(
 		router.Handle("POST /api/v1/projects/{projectId}/dev-data", requireSession(requireCSRF(http.HandlerFunc(devDataHandler.Create))))
 	}
 	return closeOwned, nil
+}
+
+func loadBrowserSDKReplayBundle() ([]byte, error) {
+	paths := []string{
+		"/app/sdk/replay.iife.js",
+		"packages/browser-sdk/dist/replay.iife.js",
+	}
+	var failures []error
+	for _, path := range paths {
+		bundle, err := os.ReadFile(path)
+		if err == nil {
+			return bundle, nil
+		}
+		failures = append(failures, fmt.Errorf("%s: %w", path, err))
+	}
+	return nil, errors.Join(failures...)
 }
 
 func loadBrowserSDKBundle() ([]byte, error) {

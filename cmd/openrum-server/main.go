@@ -24,6 +24,7 @@ import (
 	"openrum/internal/migratecmd"
 	"openrum/internal/observability"
 	"openrum/internal/service"
+	"openrum/internal/sourcemap"
 	"openrum/internal/storagepressure"
 	"openrum/internal/webstatic"
 	"openrum/internal/workercmd"
@@ -166,12 +167,15 @@ func registerAll(
 	}
 	go pressureMonitor.Run(bgCtx)
 
+	sharedObjectStorage := sourcemap.NewSwitchableStorage(nil, nil)
+
 	closeAPI, err := apiapp.RegisterRoutes(bgCtx, router, configuration, logger, metrics, apiapp.Options{
 		Database:            database,
 		ClickHouse:          clickHouse,
 		ClickHouseTopology:  &clickHouseTopology,
 		RedisClient:         redisClient,
 		PressureMonitor:     pressureMonitor,
+		ObjectStorage:       sharedObjectStorage,
 		TestEventPublisher:  producer,
 		SkipAutoMigrate:     true,
 		SkipPressureMetrics: true,
@@ -188,6 +192,7 @@ func registerAll(
 		RedisClient:              redisClient,
 		Producer:                 producer,
 		PressureMonitor:          pressureMonitor,
+		ObjectStorage:            sharedObjectStorage,
 		SkipPressureMetrics:      true,
 		DisableInternalTestEvent: true,
 	})
@@ -215,6 +220,7 @@ func registerAll(
 		ClickHouse:         clickHouse,
 		ClickHouseTopology: &clickHouseTopology,
 		RedisClient:        redisClient,
+		ObjectStorage:      sharedObjectStorage,
 	})
 	if err != nil {
 		_ = stopConsumer()

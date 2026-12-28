@@ -133,7 +133,10 @@ func (store *PostgresProjectDataPurgeStore) Claim(ctx context.Context) (ProjectD
 		return ProjectDataPurge{}, false, err
 	}
 	rows, err := transaction.QueryContext(ctx, `SELECT a.oss_key FROM sourcemap_artifacts a
-		JOIN releases r ON r.id=a.release_id WHERE r.project_id=$1 ORDER BY a.oss_key`, purge.ProjectID)
+		JOIN releases r ON r.id=a.release_id WHERE r.project_id=$1
+		UNION ALL
+		SELECT object_key FROM session_replay_segments WHERE project_id=$1
+		ORDER BY 1`, purge.ProjectID)
 	if err != nil {
 		return ProjectDataPurge{}, false, err
 	}
@@ -197,6 +200,7 @@ func (store *PostgresProjectDataPurgeStore) Complete(ctx context.Context, purge 
 	for _, statement := range []string{
 		"DELETE FROM alert_evaluations WHERE rule_id IN (SELECT id FROM alert_rules WHERE project_id=$1)",
 		"DELETE FROM issue_states WHERE project_id=$1",
+		"DELETE FROM session_replays WHERE project_id=$1",
 		"DELETE FROM releases WHERE project_id=$1",
 	} {
 		if _, err := transaction.ExecContext(ctx, statement, purge.ProjectID); err != nil {

@@ -89,6 +89,7 @@ Ingest 如何判断调用方是谁、访客来自哪里。
 | `OPENRUM_DEFAULT_RAW_RETENTION_DAYS` | 否 | `14` | 原始事件的保留天数，取值 1 到 90。 |
 | `OPENRUM_DEFAULT_AGGREGATE_RETENTION_DAYS` | 否 | `90` | 聚合数据的保留天数，取值 1 到 730。 |
 | `OPENRUM_DEFAULT_SOURCEMAP_RETENTION_DAYS` | 否 | `0` | Source Map 文件的保留天数，取值 0 到 3650。`0` 表示随 Release 一起删除。 |
+| `OPENRUM_DEFAULT_REPLAY_RETENTION_DAYS` | 否 | `14` | 对象存储中 Session Replay 分片的保留天数，取值 1 到 90。 |
 
 ## 邮件（SMTP）
 

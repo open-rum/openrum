@@ -324,6 +324,33 @@ export function settings(
       return { rules: [] };
     case "api-capture":
       return { rules: [], retentionDays: 7, maxRules: 20, maxHeaders: 10 };
+    case "replay-settings":
+      return {
+        settings: {
+          enabled: true,
+          errorSampleRate: 1,
+          privacyMode: "balanced",
+          maskSelectors: [],
+          unmaskSelectors: [],
+          blockSelectors: [],
+          blockMedia: false,
+          preErrorBufferSeconds: 60,
+          postErrorCaptureSeconds: 30,
+          maxSessionDurationSeconds: 300,
+        },
+        storageState: "ready",
+        storageReady: true,
+        retentionDays: 14,
+        limits: {
+          minPreErrorBufferSeconds: 15,
+          maxPreErrorBufferSeconds: 120,
+          minPostErrorCaptureSeconds: 0,
+          maxPostErrorCaptureSeconds: 120,
+          minMaxSessionDurationSeconds: 60,
+          maxMaxSessionDurationSeconds: 1800,
+          maxSelectorsPerList: 64,
+        },
+      };
     case "data-purge":
       return { projectId: project.id, status: "idle", attempts: 0, lastError: "" };
     case "admin/overview":
@@ -427,10 +454,10 @@ export function settings(
       return { open: false, emailEnabled: true, mailConfigured: true, updatedAt: createdAt };
     case "admin/configuration":
       return {
-        settings: ["rawDays", "aggregateDays", "sourceMapDays"].map((key, i) => ({
+        settings: ["rawDays", "aggregateDays", "sourceMapDays", "replayDays"].map((key, i) => ({
           namespace: "retention",
           key,
-          effectiveValue: [30, 90, 0][i],
+          effectiveValue: [30, 90, 0, 14][i],
           source: "instance",
           locked: false,
           version: 1,

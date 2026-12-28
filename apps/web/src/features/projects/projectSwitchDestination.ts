@@ -4,7 +4,7 @@ export function projectSwitchDestination(projectId: string, pathname: string, se
     /^\/projects\/[^/]+\/(overview|analytics(?:\/(?:events|funnels|paths|retention))?|issues|logs|performance|events|apis|resources|sessions)(?:\/.*)?$/,
   );
   const settings = pathname.match(
-    /^\/settings\/project\/[^/]+\/(general|keys|sampling|quota|filters|api-capture|url-rules|scrubbing|usage|sourcemaps)$/,
+    /^\/settings\/project\/[^/]+\/(general|keys|sampling|quota|filters|api-capture|url-rules|scrubbing|replay|usage|sourcemaps)$/,
   );
   const utility = pathname.match(/^\/projects\/[^/]+\/(realtime|alerts|integrations|onboarding)$/);
   const parameters = new URLSearchParams(search);

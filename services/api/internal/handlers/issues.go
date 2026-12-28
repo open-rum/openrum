@@ -53,16 +53,25 @@ type issueStates interface {
 	BatchMutateIssueStates(context.Context, uuid.UUID, uuid.UUID, []metadata.IssueRef, metadata.IssueStatePatch) (int, error)
 }
 
+type issueReplayLookup interface {
+	HasReplayBatch(ctx context.Context, projectID uuid.UUID, sessionIDs []uuid.UUID) (map[uuid.UUID]bool, error)
+}
+
 type IssueHandler struct {
 	projects overviewProjects
 	queries  issueQueries
 	events   issueEvents
 	states   issueStates
+	replays  issueReplayLookup
 	logger   zerolog.Logger
 }
 
 func NewIssueHandler(projects overviewProjects, queries issueQueries, events issueEvents, states issueStates, logger zerolog.Logger) *IssueHandler {
 	return &IssueHandler{projects: projects, queries: queries, events: events, states: states, logger: logger}
+}
+
+func (handler *IssueHandler) UseReplays(replays issueReplayLookup) {
+	handler.replays = replays
 }
 
 func (handler *IssueHandler) List(writer http.ResponseWriter, request *http.Request) {
@@ -312,6 +321,26 @@ func (handler *IssueHandler) Events(writer http.ResponseWriter, request *http.Re
 	if err != nil {
 		handler.writeQueryError(writer, request, err)
 		return
+	}
+	if handler.replays != nil && len(result.Events) > 0 {
+		seen := make(map[uuid.UUID]struct{}, len(result.Events))
+		sessionIDs := make([]uuid.UUID, 0, len(result.Events))
+		for _, ev := range result.Events {
+			if ev.SessionID == uuid.Nil {
+				continue
+			}
+			if _, ok := seen[ev.SessionID]; !ok {
+				seen[ev.SessionID] = struct{}{}
+				sessionIDs = append(sessionIDs, ev.SessionID)
+			}
+		}
+		if hasMap, replayErr := handler.replays.HasReplayBatch(request.Context(), projectID, sessionIDs); replayErr == nil {
+			for i := range result.Events {
+				if hasMap[result.Events[i].SessionID] {
+					result.Events[i].HasReplay = true
+				}
+			}
+		}
 	}
 	writeJSON(writer, http.StatusOK, result)
 }

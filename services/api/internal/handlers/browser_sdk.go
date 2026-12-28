@@ -18,6 +18,8 @@ const (
 
 // versions.json:end
 
+const BrowserSDKReplayPublicPath = "/sdk/browser/" + BrowserSDKVersion + "/openrum-replay.min.js"
+
 type BrowserSDKHandler struct {
 	bundle []byte
 	etag   string
