@@ -93,7 +93,9 @@ export async function sendReplaySegment(
       ok: false,
       stop: false,
       retryable,
-      retryAfterMs: retryable ? parseRetryAfterMs(response.headers?.get?.("Retry-After") ?? null) : undefined,
+      retryAfterMs: retryable
+        ? parseRetryAfterMs(response.headers?.get?.("Retry-After") ?? null)
+        : undefined,
     };
   } catch {
     return { ok: false, stop: false, retryable: true };

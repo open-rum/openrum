@@ -549,9 +549,7 @@ describe("Playground sample identity", () => {
     expect(timeline.availability.replay).toBe(true);
     expect(timeline.replay?.segmentCount).toBe(2);
 
-    const replay = sessionReplaySchema.parse(
-      await read(`sessions/${target.sessionId}/replay`),
-    );
+    const replay = sessionReplaySchema.parse(await read(`sessions/${target.sessionId}/replay`));
     expect(replay.storageState).toBe("ready");
     expect(replay.segments).toHaveLength(2);
     expect(replay.segments[0]!.hasFullSnapshot).toBe(true);

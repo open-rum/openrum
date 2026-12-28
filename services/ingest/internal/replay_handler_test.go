@@ -154,7 +154,7 @@ func TestReplayHandlerAcceptsGzipSegmentAndStoresCompressedEvents(t *testing.T) 
 	_, _ = gz.Write(raw)
 	_ = gz.Close()
 
-	req := httptest.NewRequest(http.MethodPost, "/ingest/v1/replay", &gzBuf)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/ingest/v1/replay", &gzBuf)
 	req.Header.Set("Origin", "https://app.example.com")
 	req.Header.Set("X-OpenRUM-Key", "pk_test")
 	req.Header.Set("Content-Type", "application/json")
@@ -197,7 +197,7 @@ func TestReplayHandlerGuards(t *testing.T) {
 			nil, nil, &fakeReplaySegments{}, &fakeReplayObjectStore{available: true}, zerolog.Nop(),
 			WithReplayStoragePressureGate(fakeHardStop{stopped: true}),
 		)
-		req := httptest.NewRequest(http.MethodPost, "/ingest/v1/replay", bytes.NewReader([]byte(`{}`)))
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/ingest/v1/replay", bytes.NewReader([]byte(`{}`)))
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 		if rec.Code != http.StatusAccepted || rec.Header().Get("X-OpenRUM-Storage-Pressure") != "hard-stop" {
@@ -212,7 +212,7 @@ func TestReplayHandlerGuards(t *testing.T) {
 			fakeReplaySettings{settings: replay.Settings{Enabled: true}.Normalize()},
 			nil, nil, &fakeReplaySegments{}, &fakeReplayObjectStore{available: false}, zerolog.Nop(),
 		)
-		req := httptest.NewRequest(http.MethodPost, "/ingest/v1/replay", bytes.NewReader([]byte(`{}`)))
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/ingest/v1/replay", bytes.NewReader([]byte(`{}`)))
 		req.Header.Set("Origin", "https://app.example.com")
 		req.Header.Set("X-OpenRUM-Key", "pk_test")
 		rec := httptest.NewRecorder()
@@ -229,7 +229,7 @@ func TestReplayHandlerGuards(t *testing.T) {
 			fakeReplaySettings{settings: replay.DefaultSettings()},
 			nil, nil, &fakeReplaySegments{}, &fakeReplayObjectStore{available: true}, zerolog.Nop(),
 		)
-		req := httptest.NewRequest(http.MethodPost, "/ingest/v1/replay", bytes.NewReader([]byte(`{}`)))
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/ingest/v1/replay", bytes.NewReader([]byte(`{}`)))
 		req.Header.Set("Origin", "https://app.example.com")
 		req.Header.Set("X-OpenRUM-Key", "pk_test")
 		rec := httptest.NewRecorder()

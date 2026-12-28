@@ -57,9 +57,7 @@ function resolveReplayTiming(timeline: SessionTimeline): DemoReplayTiming {
   const safeStartMs = Math.min(startMs, errorMs - 6_000);
 
   const errorMessage =
-    errorEvent?.errorMessage ||
-    errorEvent?.title ||
-    "Promotion rejected: discountAmount missing";
+    errorEvent?.errorMessage || errorEvent?.title || "Promotion rejected: discountAmount missing";
   const route = errorEvent?.route || timeline.session.exitRoute || "/checkout";
 
   return {
@@ -201,7 +199,9 @@ function buildSegments(timeline: SessionTimeline): [unknown[], unknown[]] {
                             type: NODE_ELEMENT,
                             tagName: "label",
                             attributes: { class: "label" },
-                            childNodes: [{ id: 28, type: NODE_TEXT, textContent: "Contact email (masked)" }],
+                            childNodes: [
+                              { id: 28, type: NODE_TEXT, textContent: "Contact email (masked)" },
+                            ],
                           },
                           {
                             id: 29,
@@ -223,13 +223,19 @@ function buildSegments(timeline: SessionTimeline): [unknown[], unknown[]] {
                             type: NODE_ELEMENT,
                             tagName: "label",
                             attributes: { class: "label" },
-                            childNodes: [{ id: 32, type: NODE_TEXT, textContent: "Shipping address (masked)" }],
+                            childNodes: [
+                              { id: 32, type: NODE_TEXT, textContent: "Shipping address (masked)" },
+                            ],
                           },
                           {
                             id: 33,
                             type: NODE_ELEMENT,
                             tagName: "input",
-                            attributes: { class: "input", type: "text", value: "************************" },
+                            attributes: {
+                              class: "input",
+                              type: "text",
+                              value: "************************",
+                            },
                             childNodes: [],
                           },
                         ],
@@ -245,7 +251,9 @@ function buildSegments(timeline: SessionTimeline): [unknown[], unknown[]] {
                             type: NODE_ELEMENT,
                             tagName: "label",
                             attributes: { class: "label" },
-                            childNodes: [{ id: 36, type: NODE_TEXT, textContent: "Promo code (masked)" }],
+                            childNodes: [
+                              { id: 36, type: NODE_TEXT, textContent: "Promo code (masked)" },
+                            ],
                           },
                           {
                             id: 37,
@@ -289,7 +297,9 @@ function buildSegments(timeline: SessionTimeline): [unknown[], unknown[]] {
                         type: NODE_ELEMENT,
                         tagName: "button",
                         attributes: { class: "btn btn-primary", type: "button" },
-                        childNodes: [{ id: 50, type: NODE_TEXT, textContent: "Confirm & Pay $168.00" }],
+                        childNodes: [
+                          { id: 50, type: NODE_TEXT, textContent: "Confirm & Pay $168.00" },
+                        ],
                       },
                     ],
                   },
@@ -317,7 +327,9 @@ function buildSegments(timeline: SessionTimeline): [unknown[], unknown[]] {
                             type: NODE_ELEMENT,
                             tagName: "span",
                             attributes: {},
-                            childNodes: [{ id: 65, type: NODE_TEXT, textContent: "Runner Pro 2 · Size 42" }],
+                            childNodes: [
+                              { id: 65, type: NODE_TEXT, textContent: "Runner Pro 2 · Size 42" },
+                            ],
                           },
                           {
                             id: 66,
@@ -339,7 +351,9 @@ function buildSegments(timeline: SessionTimeline): [unknown[], unknown[]] {
                             type: NODE_ELEMENT,
                             tagName: "span",
                             attributes: {},
-                            childNodes: [{ id: 70, type: NODE_TEXT, textContent: "Express Shipping" }],
+                            childNodes: [
+                              { id: 70, type: NODE_TEXT, textContent: "Express Shipping" },
+                            ],
                           },
                           {
                             id: 71,

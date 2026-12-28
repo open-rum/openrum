@@ -331,8 +331,7 @@ export default {
   收起播放器: "Collapse player",
   展开播放器: "Expand player",
   回放信息加载失败: "Failed to load replay metadata",
-  "请稍后重试，事件时间线仍可正常查看。":
-    "Try again later. The event timeline remains available.",
+  "请稍后重试，事件时间线仍可正常查看。": "Try again later. The event timeline remains available.",
   "请刷新页面后重试，事件时间线仍可正常查看。":
     "Reload the page and try again. The event timeline remains available.",
   对象存储当前不可用: "Object storage unavailable",

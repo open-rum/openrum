@@ -505,34 +505,35 @@ export function sessions(q: URLSearchParams, projectId = project.id): SessionsRe
   all.sort((a, b) => b.session.endedAt.localeCompare(a.session.endedAt));
   const replayOnly = q.get("signal") === "replay";
   const sessions = all
-    .filter(({ session: s, events }) =>
-      (!replayOnly || Boolean(s.hasReplay)) &&
-      matches(q, {
-        "user.id": s.userId,
-        session_id: s.sessionId,
-        anonymous_user_id: s.visitorId,
-        route: events.map((e) => e.route).join(","),
-        browser: s.browser,
-        country: s.country,
-        device: s.deviceType,
-        release: s.release,
-        duration: s.durationSeconds,
-        events: s.events,
-        errors: s.errors,
-        api_failures: s.apiFailures,
-        slowest_api: s.slowestApiMs / 1000,
-        poor_vitals: s.poorVitals ?? 0,
-        page_views: s.pageViews,
-        os: s.os,
-        event: events
-          .filter((e) => e.kind === "custom")
-          .map((e) => e.title)
-          .join(","),
-        error: events
-          .filter((e) => e.kind === "error")
-          .flatMap((e) => [e.errorType, e.errorMessage])
-          .join(","),
-      }),
+    .filter(
+      ({ session: s, events }) =>
+        (!replayOnly || Boolean(s.hasReplay)) &&
+        matches(q, {
+          "user.id": s.userId,
+          session_id: s.sessionId,
+          anonymous_user_id: s.visitorId,
+          route: events.map((e) => e.route).join(","),
+          browser: s.browser,
+          country: s.country,
+          device: s.deviceType,
+          release: s.release,
+          duration: s.durationSeconds,
+          events: s.events,
+          errors: s.errors,
+          api_failures: s.apiFailures,
+          slowest_api: s.slowestApiMs / 1000,
+          poor_vitals: s.poorVitals ?? 0,
+          page_views: s.pageViews,
+          os: s.os,
+          event: events
+            .filter((e) => e.kind === "custom")
+            .map((e) => e.title)
+            .join(","),
+          error: events
+            .filter((e) => e.kind === "error")
+            .flatMap((e) => [e.errorType, e.errorMessage])
+            .join(","),
+        }),
     )
     .map((row) => row.session);
   const sort = q.get("sort");

@@ -105,7 +105,7 @@ func TestSessionReplayHandlerSegmentStreamingAndDecompression(t *testing.T) {
 	)
 
 	// Gzip-capable browser receives compressed passthrough.
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/projects/"+projectID.String()+"/sessions/"+sessionID.String()+"/replay/segments/0", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/projects/"+projectID.String()+"/sessions/"+sessionID.String()+"/replay/segments/0", nil)
 	req.SetPathValue("projectId", projectID.String())
 	req.SetPathValue("sessionId", sessionID.String())
 	req.SetPathValue("seq", "0")
@@ -116,7 +116,7 @@ func TestSessionReplayHandlerSegmentStreamingAndDecompression(t *testing.T) {
 	}
 
 	// Non-gzip client receives decompressed JSON.
-	reqPlain := httptest.NewRequest(http.MethodGet, "/api/v1/projects/"+projectID.String()+"/sessions/"+sessionID.String()+"/replay/segments/0", nil)
+	reqPlain := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/projects/"+projectID.String()+"/sessions/"+sessionID.String()+"/replay/segments/0", nil)
 	reqPlain.SetPathValue("projectId", projectID.String())
 	reqPlain.SetPathValue("sessionId", sessionID.String())
 	reqPlain.SetPathValue("seq", "0")
@@ -140,7 +140,7 @@ func TestProjectReplaySettingsHandlerEnforcesRoleAndValidation(t *testing.T) {
 		store, nil, nil, fakeReplayStorage{state: sourcemap.StorageReady}, zerolog.Nop(),
 	)
 	body, _ := json.Marshal(replay.Settings{Enabled: true, PrivacyMode: replay.PrivacyModeStrict})
-	req := httptest.NewRequest(http.MethodPut, "/api/v1/projects/"+projectID.String()+"/replay-settings", bytes.NewReader(body))
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPut, "/api/v1/projects/"+projectID.String()+"/replay-settings", bytes.NewReader(body))
 	req.SetPathValue("projectId", projectID.String())
 	rec := serveAuthenticated(userID, memberHandler.Put, req)
 	if rec.Code != http.StatusForbidden {
@@ -152,7 +152,7 @@ func TestProjectReplaySettingsHandlerEnforcesRoleAndValidation(t *testing.T) {
 		fakeReplayProjects{access: metadata.ProjectAccess{Role: metadata.RoleAdmin}},
 		store, nil, nil, fakeReplayStorage{state: sourcemap.StorageReady}, zerolog.Nop(),
 	)
-	reqAdmin := httptest.NewRequest(http.MethodPut, "/api/v1/projects/"+projectID.String()+"/replay-settings", bytes.NewReader(body))
+	reqAdmin := httptest.NewRequestWithContext(context.Background(), http.MethodPut, "/api/v1/projects/"+projectID.String()+"/replay-settings", bytes.NewReader(body))
 	reqAdmin.SetPathValue("projectId", projectID.String())
 	recAdmin := serveAuthenticated(userID, adminHandler.Put, reqAdmin)
 	if recAdmin.Code != http.StatusOK {

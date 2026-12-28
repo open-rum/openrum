@@ -753,7 +753,8 @@ export default {
   "范围 {0}–{1} 秒，0 表示仅上报报错前缓冲。":
     "Range {0}–{1} seconds; 0 uploads only the pre-error buffer.",
   "单会话录制上限（秒）": "Max capture per session (seconds)",
-  "范围 {0}–{1} 秒，默认 300 秒（5 分钟）。": "Range {0}–{1} seconds, default 300 seconds (5 minutes).",
+  "范围 {0}–{1} 秒，默认 300 秒（5 分钟）。":
+    "Range {0}–{1} seconds, default 300 seconds (5 minutes).",
   隐私脱敏策略: "Privacy masking policy",
   "所有密码输入框始终强制遮罩，Canvas 默认不录制。可通过 DOM 属性 data-openrum-mask / unmask / block 精细控制。":
     "Password inputs are always masked and Canvas recording is disabled. Use data-openrum-mask, data-openrum-unmask, and data-openrum-block for fine-grained control.",

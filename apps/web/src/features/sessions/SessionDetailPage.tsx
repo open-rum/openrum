@@ -673,119 +673,119 @@ export function SessionDetailPage() {
               )}
             </div>
           ) : (
-          <div
-            ref={observeSessionHeader}
-            className="session-investigation-workspace"
-            data-inspector={inspectorOpen}
-          >
-            <section
-              className={cn(
-                "session-timeline-panel",
-                timeline.isPlaceholderData && "opacity-70 transition-opacity",
-              )}
-              aria-labelledby="session-timeline-title"
+            <div
+              ref={observeSessionHeader}
+              className="session-investigation-workspace"
+              data-inspector={inspectorOpen}
             >
-              <div className="session-timeline-panel__heading">
-                <h2 id="session-timeline-title">
-                  {tr("事件时间线")}{" "}
-                  <span className="ml-1 text-xs font-normal text-base-content/60">
-                    {events.length}
-                    {timeline.hasNextPage ? "+" : ""}
-                  </span>
-                </h2>
-                <div className="ml-auto flex items-center gap-1">
-                  {anomalies.length > 0 && (
-                    <>
-                      <span
-                        className="text-xs font-medium text-error"
-                        title={tr("当前已加载事件中的异常")}
-                      >
-                        {tr(
-                          timeline.hasNextPage ? "已加载 {0} 处异常" : "{0} 处异常",
-                          anomalies.length,
-                        )}
-                      </span>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={tr("上一个异常")}
-                        title={tr("上一个异常")}
-                        disabled={previousAnomaly === undefined || timeline.isPlaceholderData}
-                        onClick={() => {
-                          if (previousAnomaly !== undefined)
-                            selectEvent(events[previousAnomaly].eventId);
-                        }}
-                      >
-                        <ChevronUpIcon />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={tr("下一个异常")}
-                        title={tr("下一个异常")}
-                        disabled={nextAnomaly === undefined || timeline.isPlaceholderData}
-                        onClick={() => {
-                          if (nextAnomaly !== undefined) selectEvent(events[nextAnomaly].eventId);
-                        }}
-                      >
-                        <ChevronDownIcon />
-                      </Button>
-                      <span aria-hidden className="mx-1 h-4 border-l border-base-300" />
-                    </>
-                  )}
-                  <Button
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-expanded={inspectorOpen}
-                    aria-label={inspectorOpen ? tr("收起事件详情") : tr("展开事件详情")}
-                    title={inspectorOpen ? tr("收起事件详情") : tr("展开事件详情")}
-                    onClick={() => setInspectorOpen((open) => !open)}
-                  >
-                    {inspectorOpen ? <PanelRightCloseIcon /> : <PanelRightOpenIcon />}
-                  </Button>
+              <section
+                className={cn(
+                  "session-timeline-panel",
+                  timeline.isPlaceholderData && "opacity-70 transition-opacity",
+                )}
+                aria-labelledby="session-timeline-title"
+              >
+                <div className="session-timeline-panel__heading">
+                  <h2 id="session-timeline-title">
+                    {tr("事件时间线")}{" "}
+                    <span className="ml-1 text-xs font-normal text-base-content/60">
+                      {events.length}
+                      {timeline.hasNextPage ? "+" : ""}
+                    </span>
+                  </h2>
+                  <div className="ml-auto flex items-center gap-1">
+                    {anomalies.length > 0 && (
+                      <>
+                        <span
+                          className="text-xs font-medium text-error"
+                          title={tr("当前已加载事件中的异常")}
+                        >
+                          {tr(
+                            timeline.hasNextPage ? "已加载 {0} 处异常" : "{0} 处异常",
+                            anomalies.length,
+                          )}
+                        </span>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={tr("上一个异常")}
+                          title={tr("上一个异常")}
+                          disabled={previousAnomaly === undefined || timeline.isPlaceholderData}
+                          onClick={() => {
+                            if (previousAnomaly !== undefined)
+                              selectEvent(events[previousAnomaly].eventId);
+                          }}
+                        >
+                          <ChevronUpIcon />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={tr("下一个异常")}
+                          title={tr("下一个异常")}
+                          disabled={nextAnomaly === undefined || timeline.isPlaceholderData}
+                          onClick={() => {
+                            if (nextAnomaly !== undefined) selectEvent(events[nextAnomaly].eventId);
+                          }}
+                        >
+                          <ChevronDownIcon />
+                        </Button>
+                        <span aria-hidden className="mx-1 h-4 border-l border-base-300" />
+                      </>
+                    )}
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-expanded={inspectorOpen}
+                      aria-label={inspectorOpen ? tr("收起事件详情") : tr("展开事件详情")}
+                      title={inspectorOpen ? tr("收起事件详情") : tr("展开事件详情")}
+                      onClick={() => setInspectorOpen((open) => !open)}
+                    >
+                      {inspectorOpen ? <PanelRightCloseIcon /> : <PanelRightOpenIcon />}
+                    </Button>
+                  </div>
                 </div>
-              </div>
-              <SessionTimeline
-                events={events}
-                startedAt={summary?.startedAt ?? events[0]!.timestamp}
-                selectedEventId={replayActiveEventId ?? selected?.eventId}
-                onSelect={(id) => {
-                  setReplayActiveEventId(undefined);
-                  handleSelectEvent(id);
-                }}
-              />
-              {timeline.hasNextPage ? (
-                <Button
-                  variant="outline"
-                  className="w-full"
-                  disabled={timeline.isFetchingNextPage}
-                  onClick={() => void timeline.fetchNextPage()}
-                >
-                  {timeline.isFetchingNextPage ? tr("加载中…") : tr("加载更多（每次 100 条）")}
-                </Button>
-              ) : (
-                <p className="session-timeline-end">{tr("已加载当前筛选下的全部事件")}</p>
+                <SessionTimeline
+                  events={events}
+                  startedAt={summary?.startedAt ?? events[0]!.timestamp}
+                  selectedEventId={replayActiveEventId ?? selected?.eventId}
+                  onSelect={(id) => {
+                    setReplayActiveEventId(undefined);
+                    handleSelectEvent(id);
+                  }}
+                />
+                {timeline.hasNextPage ? (
+                  <Button
+                    variant="outline"
+                    className="w-full"
+                    disabled={timeline.isFetchingNextPage}
+                    onClick={() => void timeline.fetchNextPage()}
+                  >
+                    {timeline.isFetchingNextPage ? tr("加载中…") : tr("加载更多（每次 100 条）")}
+                  </Button>
+                ) : (
+                  <p className="session-timeline-end">{tr("已加载当前筛选下的全部事件")}</p>
+                )}
+              </section>
+              {inspectorOpen && (
+                <EventInspector
+                  event={selected}
+                  startedAt={summary?.startedAt ?? events[0]!.timestamp}
+                  eventIndex={selectedIndex}
+                  totalEvents={events.length}
+                  onSelectPrev={() => {
+                    if (selectedIndex > 0) selectEvent(events[selectedIndex - 1].eventId);
+                  }}
+                  onSelectNext={() => {
+                    if (selectedIndex >= 0 && selectedIndex < events.length - 1)
+                      selectEvent(events[selectedIndex + 1].eventId);
+                  }}
+                  projectId={projectId!}
+                  from={from!}
+                  to={to!}
+                />
               )}
-            </section>
-            {inspectorOpen && (
-              <EventInspector
-                event={selected}
-                startedAt={summary?.startedAt ?? events[0]!.timestamp}
-                eventIndex={selectedIndex}
-                totalEvents={events.length}
-                onSelectPrev={() => {
-                  if (selectedIndex > 0) selectEvent(events[selectedIndex - 1].eventId);
-                }}
-                onSelectNext={() => {
-                  if (selectedIndex >= 0 && selectedIndex < events.length - 1)
-                    selectEvent(events[selectedIndex + 1].eventId);
-                }}
-                projectId={projectId!}
-                from={from!}
-                to={to!}
-              />
-            )}
-          </div>
+            </div>
           )
         ) : null}
       </ConsolePageContent>

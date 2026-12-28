@@ -23,7 +23,9 @@ describe("replaySync", () => {
       { eventId: "e2", timestamp: "2026-12-28T10:00:15.000Z" },
       { eventId: "e3", timestamp: "2026-12-28T10:00:30.000Z" },
     ];
-    expect(findNearestTimelineEventId(events, Date.parse("2026-12-28T10:00:01.000Z"))).toBeUndefined();
+    expect(
+      findNearestTimelineEventId(events, Date.parse("2026-12-28T10:00:01.000Z")),
+    ).toBeUndefined();
     expect(findNearestTimelineEventId(events, Date.parse("2026-12-28T10:00:15.000Z"))).toBe("e2");
     expect(findNearestTimelineEventId(events, Date.parse("2026-12-28T10:00:29.500Z"))).toBe("e2");
     expect(findNearestTimelineEventId(events, Date.parse("2026-12-28T10:01:00.000Z"))).toBe("e3");

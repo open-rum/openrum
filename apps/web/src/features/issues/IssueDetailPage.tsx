@@ -1163,29 +1163,31 @@ function EventNavigation({
         <PopoverContent align="end" className="issue-event-bar__links" aria-label={tr("跳转到")}>
           {event &&
             eventSectionLinks
-              .filter(([id]) => id !== "event-replay" || Boolean(event.hasReplay && event.sessionId))
+              .filter(
+                ([id]) => id !== "event-replay" || Boolean(event.hasReplay && event.sessionId),
+              )
               .map(([id, label]) => {
-              const count =
-                id === "event-requests"
-                  ? event.relatedApis.length
-                  : id === "event-tags"
-                    ? eventFacts(event).length
-                    : 0;
-              return (
-                <a
-                  key={id}
-                  href={`#${id}`}
-                  onClick={(clickEvent) => {
-                    clickEvent.preventDefault();
-                    setJumpOpen(false);
-                    onJumpSection(id);
-                  }}
-                >
-                  {label}
-                  {count > 0 ? <span className="issue-event-bar__badge">{count}</span> : null}
-                </a>
-              );
-            })}
+                const count =
+                  id === "event-requests"
+                    ? event.relatedApis.length
+                    : id === "event-tags"
+                      ? eventFacts(event).length
+                      : 0;
+                return (
+                  <a
+                    key={id}
+                    href={`#${id}`}
+                    onClick={(clickEvent) => {
+                      clickEvent.preventDefault();
+                      setJumpOpen(false);
+                      onJumpSection(id);
+                    }}
+                  >
+                    {label}
+                    {count > 0 ? <span className="issue-event-bar__badge">{count}</span> : null}
+                  </a>
+                );
+              })}
         </PopoverContent>
       </Popover>
     </header>

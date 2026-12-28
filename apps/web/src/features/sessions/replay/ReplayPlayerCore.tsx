@@ -59,9 +59,7 @@ function formatWallClock(epochMs: number): string {
 
 function extractRouteLabel(events: RRWebEvent[] | null, fallbackRoute?: string): string {
   if (events) {
-    const meta = events.find((e) => e.type === 4) as
-      | { data?: { href?: string } }
-      | undefined;
+    const meta = events.find((e) => e.type === 4) as { data?: { href?: string } } | undefined;
     const href = meta?.data?.href;
     if (href) {
       try {
@@ -78,8 +76,7 @@ function extractRouteLabel(events: RRWebEvent[] | null, fallbackRoute?: string):
 function extractViewportSize(events: RRWebEvent[] | null): { width: number; height: number } {
   if (events) {
     const meta = events.find((e) => e.type === 4) as
-      | { data?: { width?: number; height?: number } }
-      | undefined;
+      { data?: { width?: number; height?: number } } | undefined;
     const w = meta?.data?.width;
     const h = meta?.data?.height;
     if (typeof w === "number" && w > 0 && typeof h === "number" && h > 0) {
@@ -222,7 +219,8 @@ export default function ReplayPlayerCore({
   } | null>(null);
 
   const displayMs = currentMs ?? initialOffsetMs;
-  const progressPct = durationMs > 0 ? Math.max(0, Math.min(100, (displayMs / durationMs) * 100)) : 0;
+  const progressPct =
+    durationMs > 0 ? Math.max(0, Math.min(100, (displayMs / durationMs) * 100)) : 0;
 
   const showStatusPill = useCallback((tone: "info" | "error", text: string, ttlMs = 1800) => {
     setStatusPill({ tone, text });
@@ -665,13 +663,13 @@ export default function ReplayPlayerCore({
                 onClick={(e) => {
                   e.stopPropagation();
                   const targetOffset =
-                    marker.kind === "error" ? Math.max(0, marker.offsetMs - 3_000) : marker.offsetMs;
+                    marker.kind === "error"
+                      ? Math.max(0, marker.offsetMs - 3_000)
+                      : marker.offsetMs;
                   handleSeek(targetOffset);
                 }}
                 className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 cursor-pointer rounded-full border border-base-100 transition-transform hover:scale-125 ${
-                  marker.kind === "error"
-                    ? "z-20 size-2.5 bg-error"
-                    : "z-10 size-2 bg-warning"
+                  marker.kind === "error" ? "z-20 size-2.5 bg-error" : "z-10 size-2 bg-warning"
                 }`}
               />
             ))}

@@ -128,7 +128,10 @@ export class ReplayController {
     this.#client = client;
     this.#local = options;
     this.#runtime = options.runtime ?? defaultBrowserRuntime();
-    this.#endpoint = resolveReplayEndpoint(client.options.endpoint, this.#runtime?.locationHref?.());
+    this.#endpoint = resolveReplayEndpoint(
+      client.options.endpoint,
+      this.#runtime?.locationHref?.(),
+    );
     this.#config = mergeConfig(options, client.replayConfig());
   }
 
@@ -282,7 +285,13 @@ export class ReplayController {
 
       const drained = this.#ringBuffer.drain();
       if (drained) {
-        this.#dispatchSegment(drained.events, drained.startedAt, drained.endedAt, drained.hasFullSnapshot, false);
+        this.#dispatchSegment(
+          drained.events,
+          drained.startedAt,
+          drained.endedAt,
+          drained.hasFullSnapshot,
+          false,
+        );
       }
 
       const tailMs = this.#config.postErrorCaptureSeconds * 1000;
@@ -431,14 +440,17 @@ export class ReplayController {
 
   #scheduleRetry(delayMs: number): void {
     if (!this.#runtime || this.#disposed || this.#retryTimer !== undefined) return;
-    this.#retryTimer = this.#runtime.setTimeout(() => {
-      this.#retryTimer = undefined;
-      if (this.#disposed || this.#state === "stopped") return;
-      const pending = this.#retryQueue.splice(0);
-      for (const item of pending) {
-        this.#deliverPayload(item.payload, false, item.attempt);
-      }
-    }, Math.max(250, delayMs));
+    this.#retryTimer = this.#runtime.setTimeout(
+      () => {
+        this.#retryTimer = undefined;
+        if (this.#disposed || this.#state === "stopped") return;
+        const pending = this.#retryQueue.splice(0);
+        for (const item of pending) {
+          this.#deliverPayload(item.payload, false, item.attempt);
+        }
+      },
+      Math.max(250, delayMs),
+    );
   }
 
   #clearTimers(): void {

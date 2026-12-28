@@ -645,10 +645,8 @@ export class OpenRUMClient {
   /** Attaches an integration after init() (used by optional script bundles like openrum-replay.min.js). */
   addIntegration(integration: Integration): void {
     if (this.#state !== "running") return;
-    const teardown = runSafely<ReturnType<Integration["setup"]>>(
-      this.#diagnostics,
-      undefined,
-      () => integration.setup(this),
+    const teardown = runSafely<ReturnType<Integration["setup"]>>(this.#diagnostics, undefined, () =>
+      integration.setup(this),
     );
     if (teardown) this.#teardowns.push(teardown);
   }

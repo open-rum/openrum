@@ -162,11 +162,7 @@ function ReplaySettingsForm({
               </CardDescription>
             </div>
             <Badge variant={initial.storageReady && enabled ? "success" : "secondary"}>
-              {!initial.storageReady
-                ? tr("等待对象存储")
-                : enabled
-                  ? tr("已启用")
-                  : tr("已关闭")}
+              {!initial.storageReady ? tr("等待对象存储") : enabled ? tr("已启用") : tr("已关闭")}
             </Badge>
           </div>
         </CardHeader>
@@ -179,7 +175,9 @@ function ReplaySettingsForm({
                     {tr("启用报错现场回放")}
                   </div>
                   <p className="text-xs text-base-content/70">
-                    {tr("开启后，已接入 @openrum/browser/replay 的页面将在内存中缓冲最近操作并在出错时上报。")}
+                    {tr(
+                      "开启后，已接入 @openrum/browser/replay 的页面将在内存中缓冲最近操作并在出错时上报。",
+                    )}
                   </p>
                 </div>
                 <input
@@ -206,7 +204,9 @@ function ReplaySettingsForm({
                   disabled={!canManage}
                   value={sampleRatePercent}
                   onChange={(event) =>
-                    setSampleRatePercent(Math.max(0, Math.min(100, Number(event.target.value) || 0)))
+                    setSampleRatePercent(
+                      Math.max(0, Math.min(100, Number(event.target.value) || 0)),
+                    )
                   }
                 />
                 <FieldDescription>
@@ -238,7 +238,11 @@ function ReplaySettingsForm({
                   onChange={(event) => setPreBuffer(Number(event.target.value) || 60)}
                 />
                 <FieldDescription>
-                  {tr("范围 {0}–{1} 秒，默认 60 秒。", limits.minPreErrorBufferSeconds, limits.maxPreErrorBufferSeconds)}
+                  {tr(
+                    "范围 {0}–{1} 秒，默认 60 秒。",
+                    limits.minPreErrorBufferSeconds,
+                    limits.maxPreErrorBufferSeconds,
+                  )}
                 </FieldDescription>
               </Field>
 
@@ -254,7 +258,11 @@ function ReplaySettingsForm({
                   onChange={(event) => setPostCapture(Math.max(0, Number(event.target.value) || 0))}
                 />
                 <FieldDescription>
-                  {tr("范围 {0}–{1} 秒，0 表示仅上报报错前缓冲。", limits.minPostErrorCaptureSeconds, limits.maxPostErrorCaptureSeconds)}
+                  {tr(
+                    "范围 {0}–{1} 秒，0 表示仅上报报错前缓冲。",
+                    limits.minPostErrorCaptureSeconds,
+                    limits.maxPostErrorCaptureSeconds,
+                  )}
                 </FieldDescription>
               </Field>
 
@@ -270,7 +278,11 @@ function ReplaySettingsForm({
                   onChange={(event) => setMaxDuration(Number(event.target.value) || 300)}
                 />
                 <FieldDescription>
-                  {tr("范围 {0}–{1} 秒，默认 300 秒（5 分钟）。", limits.minMaxSessionDurationSeconds, limits.maxMaxSessionDurationSeconds)}
+                  {tr(
+                    "范围 {0}–{1} 秒，默认 300 秒（5 分钟）。",
+                    limits.minMaxSessionDurationSeconds,
+                    limits.maxMaxSessionDurationSeconds,
+                  )}
                 </FieldDescription>
               </Field>
             </div>
@@ -282,7 +294,9 @@ function ReplaySettingsForm({
         <CardHeader className="border-b">
           <CardTitle>{tr("隐私脱敏策略")}</CardTitle>
           <CardDescription>
-            {tr("所有密码输入框始终强制遮罩，Canvas 默认不录制。可通过 DOM 属性 data-openrum-mask / unmask / block 精细控制。")}
+            {tr(
+              "所有密码输入框始终强制遮罩，Canvas 默认不录制。可通过 DOM 属性 data-openrum-mask / unmask / block 精细控制。",
+            )}
           </CardDescription>
         </CardHeader>
         <CardContent className="pt-6">
@@ -319,7 +333,9 @@ function ReplaySettingsForm({
                 <div>
                   <div className="text-sm font-medium text-base-content">{tr("严格模式")}</div>
                   <p className="mt-0.5 text-xs text-base-content/70">
-                    {tr("默认遮罩全部页面文本、输入框并屏蔽媒体元素，仅放行标记为 data-openrum-unmask 的区域。")}
+                    {tr(
+                      "默认遮罩全部页面文本、输入框并屏蔽媒体元素，仅放行标记为 data-openrum-unmask 的区域。",
+                    )}
                   </p>
                 </div>
               </label>
@@ -348,7 +364,9 @@ function ReplaySettingsForm({
                   value={maskText}
                   onChange={(event) => setMaskText(event.target.value)}
                 />
-                <FieldDescription>{tr("每行一个 CSS 选择器，匹配元素的文本将替换为 *。")}</FieldDescription>
+                <FieldDescription>
+                  {tr("每行一个 CSS 选择器，匹配元素的文本将替换为 *。")}
+                </FieldDescription>
               </Field>
 
               <Field>
@@ -362,7 +380,9 @@ function ReplaySettingsForm({
                   value={unmaskText}
                   onChange={(event) => setUnmaskText(event.target.value)}
                 />
-                <FieldDescription>{tr("在严格模式下放行特定区域文本（密码框不受影响）。")}</FieldDescription>
+                <FieldDescription>
+                  {tr("在严格模式下放行特定区域文本（密码框不受影响）。")}
+                </FieldDescription>
               </Field>
 
               <Field>
@@ -376,7 +396,9 @@ function ReplaySettingsForm({
                   value={blockText}
                   onChange={(event) => setBlockText(event.target.value)}
                 />
-                <FieldDescription>{tr("匹配子树在回放中显示为同尺寸空白占位块，不采集其 DOM。")}</FieldDescription>
+                <FieldDescription>
+                  {tr("匹配子树在回放中显示为同尺寸空白占位块，不采集其 DOM。")}
+                </FieldDescription>
               </Field>
             </div>
           </FieldGroup>
@@ -389,11 +411,7 @@ function ReplaySettingsForm({
 
           {canManage ? (
             <div className="mt-6 flex justify-end">
-              <Button
-                variant="default"
-                disabled={saveMutation.isPending}
-                onClick={handleSave}
-              >
+              <Button variant="default" disabled={saveMutation.isPending} onClick={handleSave}>
                 {saveMutation.isPending ? tr("保存中…") : tr("保存回放设置")}
               </Button>
             </div>
@@ -410,7 +428,7 @@ function ReplaySettingsForm({
         </CardHeader>
         <CardContent className="pt-4">
           <pre className="overflow-x-auto rounded-box border border-base-300 bg-base-200/70 p-4 font-mono text-xs text-base-content">
-{`import { init } from "@openrum/browser";
+            {`import { init } from "@openrum/browser";
 import { replayIntegration, flushReplay } from "@openrum/browser/replay";
 
 init({

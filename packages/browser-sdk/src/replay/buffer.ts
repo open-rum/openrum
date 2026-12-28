@@ -80,7 +80,9 @@ export class ReplayRingBuffer {
     let events: ReplayEvent[];
     if (firstFullIndex > 0) {
       const startIndex =
-        combined[firstFullIndex - 1]!.type === RRWEB_META_TYPE ? firstFullIndex - 1 : firstFullIndex;
+        combined[firstFullIndex - 1]!.type === RRWEB_META_TYPE
+          ? firstFullIndex - 1
+          : firstFullIndex;
       events = combined.slice(startIndex);
     } else {
       events = combined;
@@ -89,7 +91,9 @@ export class ReplayRingBuffer {
 
     const hasMetaBeforeFull =
       events[0]!.type === RRWEB_META_TYPE ||
-      events.some((event, index) => event.type === RRWEB_META_TYPE && index < Math.max(1, firstFullIndex));
+      events.some(
+        (event, index) => event.type === RRWEB_META_TYPE && index < Math.max(1, firstFullIndex),
+      );
     if (!hasMetaBeforeFull && this.#lastMeta) {
       const firstTs = events[0]!.timestamp;
       events = [

@@ -254,14 +254,9 @@ function ProjectSessions({ project }: { project: Project }) {
                 ? "bg-primary/15 font-semibold text-base-content"
                 : "font-medium text-base-content/75",
             )}
-            onClick={() =>
-              update({ signal: filters.signal === "replay" ? "all" : "replay" })
-            }
+            onClick={() => update({ signal: filters.signal === "replay" ? "all" : "replay" })}
           >
-            <span
-              aria-hidden
-              className="hidden size-1.5 rounded-full bg-info sm:inline-block"
-            />
+            <span aria-hidden className="hidden size-1.5 rounded-full bg-info sm:inline-block" />
             {tr("含回放")}
           </button>
           {hasSessionFilters(filters) && (
@@ -289,7 +284,9 @@ function ProjectSessions({ project }: { project: Project }) {
         {query.data?.replayFilterTruncated ? (
           <Alert variant="warning">
             <AlertDescription>
-              {tr("含回放的复合筛选仅在最近 5,000 个带回放的会话中匹配，请缩小时间范围获取完整结果。")}
+              {tr(
+                "含回放的复合筛选仅在最近 5,000 个带回放的会话中匹配，请缩小时间范围获取完整结果。",
+              )}
             </AlertDescription>
           </Alert>
         ) : null}
@@ -327,7 +324,9 @@ function ProjectSessions({ project }: { project: Project }) {
         {query.data?.replayFilterTruncated ? (
           <Alert variant="warning">
             <AlertDescription>
-              {tr("含回放的复合筛选仅在最近 5,000 个带回放的会话中匹配，请缩小时间范围获取完整结果。")}
+              {tr(
+                "含回放的复合筛选仅在最近 5,000 个带回放的会话中匹配，请缩小时间范围获取完整结果。",
+              )}
             </AlertDescription>
           </Alert>
         ) : null}
