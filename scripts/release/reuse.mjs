@@ -24,7 +24,11 @@ export function latestRun(runs, { repo, sha, workflow, event }, now = Date.now()
 export function candidate(artifacts, run, version, now = Date.now()) {
   if (run?.status !== "completed" || run.conclusion !== "success") return;
   const result = {};
-  for (const part of ["image", "release"]) {
+  for (const [key, part] of [
+    ["image_amd64", "image-amd64"],
+    ["image_arm64", "image-arm64"],
+    ["release", "release"],
+  ]) {
     const name = `openrum-${part}-${version}-${run.run_attempt}`;
     const matches = artifacts.filter((a) => a.name === name);
     if (matches.length !== 1) return;
@@ -38,7 +42,7 @@ export function candidate(artifacts, run, version, now = Date.now()) {
       a.workflow_run.head_sha !== run.head_sha
     )
       return;
-    result[part] = a.id + ":" + a.digest.slice(7);
+    result[key] = a.id + ":" + a.digest.slice(7);
   }
   return result;
 }
@@ -51,9 +55,8 @@ function api(path) {
     }),
   );
 }
-function lookup(workflow, event) {
-  const repo = process.env.GITHUB_REPOSITORY,
-    sha = process.env.GITHUB_SHA;
+function lookup(workflow, event, sha = process.env.GITHUB_SHA) {
+  const repo = process.env.GITHUB_REPOSITORY;
   const runs = api(
     `workflows/${workflow}/runs?branch=main&event=${event}&head_sha=${sha}&per_page=10`,
   ).workflow_runs;
@@ -78,14 +81,23 @@ async function reuse(mode) {
       }
       await delay(15000);
     }
+  } else if (mode === "parent-ci") {
+    const parentSha = process.env.PARENT_SHA;
+    if (!/^[a-f0-9]{40}$/.test(parentSha || "")) return;
+    const run = lookup("ci.yml", "push", parentSha);
+    if (run?.status === "completed" && run.conclusion === "success") {
+      console.log("Verified parent main CI run", run.id, "for", parentSha);
+      output("verified", run.id);
+    }
   } else if (mode === "artifacts" && process.env.GITHUB_EVENT_NAME === "push") {
     const run = lookup("release.yml", "workflow_dispatch");
     if (run?.conclusion !== "success") return;
-    const pair = candidate(api(`runs/${run.id}/artifacts`).artifacts, run, process.env.VERSION);
-    if (pair) {
+    const bundle = candidate(api(`runs/${run.id}/artifacts`).artifacts, run, process.env.VERSION);
+    if (bundle) {
       console.log("Using release rehearsal", run.id);
-      output("image", pair.image);
-      output("release", pair.release);
+      output("image_amd64", bundle.image_amd64);
+      output("image_arm64", bundle.image_arm64);
+      output("release", bundle.release);
     }
   }
 }

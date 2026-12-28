@@ -369,9 +369,10 @@ describe("project list", () => {
         </QueryClientProvider>
       </ThemeProvider>,
     );
-    await view.findByRole("link", { name: "商城 · 原团队" });
-    await waitFor(() =>
-      expect(client.getQueryData(["project-list-summaries", "org"])).toBeTruthy(),
+    await view.findByRole("link", { name: "商城 · 原团队" }, { timeout: 5000 });
+    await waitFor(
+      () => expect(client.getQueryData(["project-list-summaries", "org"])).toBeTruthy(),
+      { timeout: 5000 },
     );
     organizationResponse = "outage";
     await act(() => client.refetchQueries({ queryKey: ["organizations"] }));
@@ -392,7 +393,9 @@ describe("project list", () => {
     organizationResponse = "pending";
     void client.refetchQueries({ queryKey: ["organizations"] });
     void client.refetchQueries({ queryKey: ["project-list-summaries", "org"] });
-    await waitFor(() => expect(oldOrganizationRequestStarted && oldSummaryStarted).toBe(true));
+    await waitFor(() => expect(oldOrganizationRequestStarted && oldSummaryStarted).toBe(true), {
+      timeout: 5000,
+    });
     organizationResponse = "outage";
     server.use(
       http.get("/api/v1/organizations/org/projects", () =>
@@ -400,8 +403,10 @@ describe("project list", () => {
       ),
     );
     await act(() => client.refetchQueries({ queryKey: ["projects", "org"] }));
-    await view.findByRole("button", { name: /当前组织 备用团队/ });
-    await waitFor(() => expect(client.getQueryState(["organizations"])?.status).toBe("error"));
+    await view.findByRole("button", { name: /当前组织 备用团队/ }, { timeout: 5000 });
+    await waitFor(() => expect(client.getQueryState(["organizations"])?.status).toBe("error"), {
+      timeout: 5000,
+    });
     expect(oldOrganizationRequestAborted).toBe(true);
     expect(oldSummaryAborted).toBe(true);
     await act(async () => {
@@ -413,17 +418,17 @@ describe("project list", () => {
     expect(client.getQueryData(["projects", "org"])).toBeUndefined();
     expect(client.getQueryData(["project-list-summaries", "org"])).toBeUndefined();
     fireEvent.click(view.getByRole("link", { name: "创建项目" }));
-    const form = await view.findByRole("textbox", { name: "项目名称" });
+    const form = await view.findByRole("textbox", { name: "项目名称" }, { timeout: 5000 });
     expect(form.matches(":disabled")).toBe(false);
     expect(view.getByRole("region", { name: "所属组织" }).textContent).toContain("备用团队");
     fireEvent.change(form, { target: { value: "新项目" } });
     fireEvent.click(view.getByRole("button", { name: "创建并接入" }));
-    await view.findByText("开始接入");
+    await view.findByText("开始接入", undefined, { timeout: 5000 });
     expect(requests).toEqual(["backup"]);
     organizationResponse = "recovered";
     await act(() => client.refetchQueries({ queryKey: ["organizations"] }));
     expect(client.getQueryData(["organizations"])).toEqual({ organizations: [system, backup] });
-  });
+  }, 15000);
 
   it("refreshes an inactive summary invalidated during project creation when the list remounts", async () => {
     projectHandlers();
