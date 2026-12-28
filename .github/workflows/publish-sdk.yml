@@ -91,11 +91,4 @@ jobs:
           pnpm --filter @openrum/browser build
           pnpm --filter @openrum/browser publish --access public $PROVENANCE --tag "$NPM_TAG" --no-git-checks
       - name: Verify the published package
-        run: |
-          # A new version can take a few minutes to appear; wait up to 10 minutes.
-          for attempt in $(seq 1 60); do
-            if npm view "@openrum/browser@${{ needs.verify.outputs.version }}" version; then exit 0; fi
-            sleep 10
-          done
-          echo "@openrum/browser@${{ needs.verify.outputs.version }} did not appear on npm." >&2
-          exit 1
+        run: node scripts/release/wait-npm-version.mjs @openrum/browser "${{ needs.verify.outputs.version }}"
