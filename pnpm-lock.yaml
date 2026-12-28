@@ -192,6 +192,9 @@ importers:
       recharts:
         specifier: ^3.8.0
         version: 3.8.0(@types/react@19.2.18)(react-dom@19.2.0(react@19.2.0))(react-is@19.2.8)(react@19.2.0)(redux@5.0.1)
+      rrweb:
+        specifier: ^2.4.2
+        version: 2.4.2
       shadcn:
         specifier: ^4.19.1
         version: 4.19.1(typescript@6.0.3)
@@ -330,6 +333,9 @@ importers:
       '@openrum/protocol':
         specifier: workspace:*
         version: link:../protocol
+      '@rrweb/record':
+        specifier: ^2.4.2
+        version: 2.4.2
       '@types/node':
         specifier: ^24.10.0
         version: 24.13.3
@@ -3081,6 +3087,15 @@ packages:
     cpu: [x64]
     os: [win32]
 
+  '@rrweb/record@2.4.2':
+    resolution: {integrity: sha512-gjBlXcECChI8l4FIcBTQIElNdvrkWQbkgZ2R0K25ceqSnxFCN+WMwlWx2WcxJ07RTQQoq19sqD+r4OOywzVNxg==}
+
+  '@rrweb/types@2.4.2':
+    resolution: {integrity: sha512-KXk79gJtLblnjzbvYlE8jn11dT6is+o94i+RRLOCysVjkWEPitnJDXWRlUjmlKyt0tGohuu4rBdVqH3upcfwBg==}
+
+  '@rrweb/utils@2.4.2':
+    resolution: {integrity: sha512-YE5xJBefEhdRCDyihAPgJ7n31iFVndEY51Fl4UKQbi7VbZvTF7zbghaM8Z2E+JDD3xxVEEifaihrB7f4Z8kHaw==}
+
   '@sec-ant/readable-stream@0.4.1':
     resolution: {integrity: sha512-831qok9r2t8AlxLko40y2ebgSDhenenCatLVeW/uBtnHPyhHOvG0C7TvfgecV+wHzIm5KUICgzmVpWS+IMEAeg==}
 
@@ -3344,6 +3359,9 @@ packages:
 
   '@types/chai@5.2.3':
     resolution: {integrity: sha512-Mw558oeA9fFbv65/y4mHtXDs9bPnFMZAL/jxdPFUpOHHIXX91mcgEHbS5Lahr+pwZFR8A7GQleRWeI6cGFC2UA==}
+
+  '@types/css-font-loading-module@0.0.7':
+    resolution: {integrity: sha512-nl09VhutdjINdWyXxHWN/w9zlNCfr60JUqJbd24YXUuCwgeL0TpFSdElCwb6cxfB6ybE19Gjj4g0jsgkXxKv1Q==}
 
   '@types/d3-array@3.2.2':
     resolution: {integrity: sha512-hOLWVbm7uRza0BYXpIIW5pxfrKe0W+D5lrFiAEYR+pb6w3N2SwSMaJbXdUfSEv+dT4MfHBLtn5js0LAWaO6otw==}
@@ -3628,6 +3646,9 @@ packages:
   '@vue/shared@3.5.47':
     resolution: {integrity: sha512-MrIBiAoWPEs9NBg2ZElTghaUMDfpVL+Zbogw31saY9vmHXShBncOAUzuYkAVASRWB3AsDhgCcn8L9LDG7Lez2Q==}
 
+  '@xstate/fsm@1.6.5':
+    resolution: {integrity: sha512-b5o1I6aLNeYlU/3CPlj/Z91ybk1gUsKT+5NAJI+2W4UjvS5KLG28K9v5UvNoFVjHV8PajVZ00RH3vnjyQO7ZAw==}
+
   accepts@2.0.0:
     resolution: {integrity: sha512-5cvg6CtKwfgdmVqY1WIiXKc3Q1bkRqGLi+2W/6ao+6Y7gu/RCwRuAhGEzh5B4KlszSuTLgZYuqFqo5bImjNKng==}
     engines: {node: '>= 0.6'}
@@ -3783,6 +3804,10 @@ packages:
   balanced-match@4.0.4:
     resolution: {integrity: sha512-BLrgEcRTwX2o6gGxGOCNyMvGSp35YofuYzw9h1IMTRmKqttAZZVU67bdb9Pr2vUHA8+j3i2tJfjO6C6+4myGTA==}
     engines: {node: 18 || 20 || >=22}
+
+  base64-arraybuffer@1.0.2:
+    resolution: {integrity: sha512-I3yl4r9QB5ZRY3XuJVEPfc2XhZO6YweFPI+UovAzn+8/hb3oJ6lnysaFcjVpkCPfVWFUDvoZ8kmVDP7WyRtYtQ==}
+    engines: {node: '>= 0.6.0'}
 
   baseline-browser-mapping@2.11.20:
     resolution: {integrity: sha512-H0ulySigv6icDJ1F7SjtdCD6PrhTpdYCmP0CactWy1+ekh0AFd0o1Wn5T8b+hnTmdBx19u9yhL6wvCylXMY7zw==}
@@ -6410,6 +6435,15 @@ packages:
     resolution: {integrity: sha512-nLTrUKm2UyiL7rlhapu/Zl45FwNgkZGaCpZbIHajDYgwlJCOzLSk+cIPAnsEqV955GjILJnKbdQC1nVPz+gAYQ==}
     engines: {node: '>= 18'}
 
+  rrdom@2.4.2:
+    resolution: {integrity: sha512-bfFKehvbMBDrEGQLnHm8pyrDpnGLlO49Uin1I8TboisRJhNQtquC6oiQQu34swZzoPGvzcbq7mEkM3zNEKNaLQ==}
+
+  rrweb-snapshot@2.4.2:
+    resolution: {integrity: sha512-Fdf/jGCr3dNykFbkq+82Xrc934q93EB1XZg94Vi1mKcoh27ujt6AvsHqshQq6EAZRNz93I5HogxI4ZRy9IpY2Q==}
+
+  rrweb@2.4.2:
+    resolution: {integrity: sha512-8OFDLRiYTdjFOMBI1xSYd466l6Uj99xO+GLgpCBigSobDo1U+SfBwM9BmtAMIDyFahWA1k/8x46Ly+BjSeCA5w==}
+
   run-applescript@7.1.0:
     resolution: {integrity: sha512-DPe5pVFaAsinSaV6QjQ6gdiedWDcRCbUuiQfQa2wmWV7+xC9bGulGI8+TdRmoFkAPaBXk8CrAbnlY2ISniJ47Q==}
     engines: {node: '>=18'}
@@ -6803,6 +6837,7 @@ packages:
 
   tw-animate-css@1.4.0:
     resolution: {integrity: sha512-7bziOlRqH0hJx80h/3mbicLW7o8qLsH5+RaLR2t+OHM3D0JlWGODQKQ4cxbK7WlvmUxpcj6Kgu6EKqjrGFe3QQ==}
+    deprecated: Versions prior to 1.5.0 are no longer maintained. Please update to version 1.5.0+
 
   type-check@0.4.0:
     resolution: {integrity: sha512-XleUoc9uwGXqjWwXaUTZAmzMcFZ5858QA2vvx1Ur5xIcixXIP+8LnFDgRplU30us6teqdlskFfu+ae4K79Ooew==}
@@ -8593,8 +8628,8 @@ snapshots:
       hast-util-to-html: 9.0.5
       hast-util-to-text: 4.0.2
       hastscript: 9.0.1
-      postcss: 8.5.26
-      postcss-nested: 6.2.0(postcss@8.5.26)
+      postcss: 8.5.32
+      postcss-nested: 6.2.0(postcss@8.5.32)
       unist-util-visit: 5.1.0
       unist-util-visit-parents: 6.0.2
 
@@ -9926,6 +9961,16 @@ snapshots:
   '@rollup/rollup-win32-x64-msvc@4.63.1':
     optional: true
 
+  '@rrweb/record@2.4.2':
+    dependencies:
+      '@rrweb/types': 2.4.2
+      '@rrweb/utils': 2.4.2
+      rrweb: 2.4.2
+
+  '@rrweb/types@2.4.2': {}
+
+  '@rrweb/utils@2.4.2': {}
+
   '@sec-ant/readable-stream@0.4.1': {}
 
   '@sentry/conventions@0.16.0': {}
@@ -10193,6 +10238,8 @@ snapshots:
     dependencies:
       '@types/deep-eql': 4.0.2
       assertion-error: 2.0.1
+
+  '@types/css-font-loading-module@0.0.7': {}
 
   '@types/d3-array@3.2.2': {}
 
@@ -10578,6 +10625,8 @@ snapshots:
 
   '@vue/shared@3.5.47': {}
 
+  '@xstate/fsm@1.6.5': {}
+
   accepts@2.0.0:
     dependencies:
       mime-types: 3.0.2
@@ -10784,6 +10833,8 @@ snapshots:
   bail@2.0.2: {}
 
   balanced-match@4.0.4: {}
+
+  base64-arraybuffer@1.0.2: {}
 
   baseline-browser-mapping@2.11.20: {}
 
@@ -11134,7 +11185,7 @@ snapshots:
   css-tree@2.2.1:
     dependencies:
       mdn-data: 2.0.28
-      source-map-js: 1.2.1
+      source-map-js: 1.3.0
 
   css-tree@3.2.1:
     dependencies:
@@ -13399,9 +13450,9 @@ snapshots:
       postcss: 8.5.26
       yaml: 2.9.0
 
-  postcss-nested@6.2.0(postcss@8.5.26):
+  postcss-nested@6.2.0(postcss@8.5.32):
     dependencies:
-      postcss: 8.5.26
+      postcss: 8.5.32
       postcss-selector-parser: 6.1.4
 
   postcss-selector-parser@6.1.4:
@@ -13919,6 +13970,25 @@ snapshots:
       path-to-regexp: 8.4.2
     transitivePeerDependencies:
       - supports-color
+
+  rrdom@2.4.2:
+    dependencies:
+      rrweb-snapshot: 2.4.2
+
+  rrweb-snapshot@2.4.2:
+    dependencies:
+      postcss: 8.5.32
+
+  rrweb@2.4.2:
+    dependencies:
+      '@rrweb/types': 2.4.2
+      '@rrweb/utils': 2.4.2
+      '@types/css-font-loading-module': 0.0.7
+      '@xstate/fsm': 1.6.5
+      base64-arraybuffer: 1.0.2
+      mitt: 3.0.1
+      rrdom: 2.4.2
+      rrweb-snapshot: 2.4.2
 
   run-applescript@7.1.0: {}
 

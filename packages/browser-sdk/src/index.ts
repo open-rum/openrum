@@ -69,6 +69,7 @@ export function init(options: ClientOptions): OpenRUMClient {
         fetchIntegration(ownEndpoints),
         xhrIntegration(ownEndpoints),
         ...(resolved.captureResources === false ? [] : [resourceIntegration(ownEndpoints)]),
+        ...(resolved.replay ? [resolved.replay] : []),
       ],
     },
     {

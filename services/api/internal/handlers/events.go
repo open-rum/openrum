@@ -26,14 +26,27 @@ type sessionQueries interface {
 	ListSession(context.Context, query.SessionTimelineFilters) (query.SessionTimeline, error)
 }
 
+type sessionReplayLookup interface {
+	Summary(ctx context.Context, projectID, sessionID uuid.UUID) (*metadata.SessionReplaySummary, error)
+	HasReplayBatch(ctx context.Context, projectID uuid.UUID, sessionIDs []uuid.UUID) (map[uuid.UUID]bool, error)
+	ListSessionIDs(ctx context.Context, filter metadata.ReplaySessionFilter) (metadata.ReplaySessionIDPage, error)
+}
+
+const maxCompoundReplayCandidates = 5000
+
 type SessionHandler struct {
 	projects overviewProjects
 	events   sessionQueries
+	replays  sessionReplayLookup
 	logger   zerolog.Logger
 }
 
 func NewSessionHandler(projects overviewProjects, events sessionQueries, logger zerolog.Logger) *SessionHandler {
 	return &SessionHandler{projects: projects, events: events, logger: logger}
+}
+
+func (handler *SessionHandler) UseReplays(replays sessionReplayLookup) {
+	handler.replays = replays
 }
 
 func (handler *SessionHandler) List(writer http.ResponseWriter, request *http.Request) {
@@ -60,6 +73,20 @@ func (handler *SessionHandler) List(writer http.ResponseWriter, request *http.Re
 	}
 	ctx, cancel := context.WithTimeout(request.Context(), 10*time.Second)
 	defer cancel()
+	if filters.Signal == "replay" {
+		result, err := handler.listWithReplaySignal(ctx, filters)
+		if err != nil {
+			if errors.Is(err, query.ErrInvalidSessionFilters) {
+				httpx.WriteError(writer, request, http.StatusBadRequest, "VALIDATION_ERROR", "Session filters are invalid.")
+				return
+			}
+			handler.logger.Error().Err(err).Str("project_id", projectID.String()).Msg("replay session list query failed")
+			httpx.WriteError(writer, request, http.StatusServiceUnavailable, "QUERY_UNAVAILABLE", "Sessions are temporarily unavailable.")
+			return
+		}
+		writeJSON(writer, http.StatusOK, result)
+		return
+	}
 	result, err := handler.events.List(ctx, filters)
 	if err != nil {
 		if errors.Is(err, query.ErrInvalidSessionFilters) {
@@ -70,7 +97,102 @@ func (handler *SessionHandler) List(writer http.ResponseWriter, request *http.Re
 		httpx.WriteError(writer, request, http.StatusServiceUnavailable, "QUERY_UNAVAILABLE", "Sessions are temporarily unavailable.")
 		return
 	}
+	if handler.replays != nil && len(result.Sessions) > 0 {
+		ids := make([]uuid.UUID, len(result.Sessions))
+		for i, session := range result.Sessions {
+			ids[i] = session.SessionID
+		}
+		if hasMap, replayErr := handler.replays.HasReplayBatch(ctx, projectID, ids); replayErr == nil {
+			for i := range result.Sessions {
+				if hasMap[result.Sessions[i].SessionID] {
+					result.Sessions[i].HasReplay = true
+				}
+			}
+		}
+	}
 	writeJSON(writer, http.StatusOK, result)
+}
+
+func (handler *SessionHandler) listWithReplaySignal(ctx context.Context, requested query.SessionFilters) (query.SessionPage, error) {
+	filters, err := query.NormalizeSessionFilters(requested)
+	if err != nil {
+		return query.SessionPage{}, err
+	}
+	emptyFacets := query.SessionFacets{
+		Environments: []query.SessionFacet{}, Releases: []query.SessionFacet{},
+		Browsers: []query.SessionFacet{}, DeviceTypes: []query.SessionFacet{}, Countries: []query.SessionFacet{},
+	}
+	if handler.replays == nil {
+		return query.SessionPage{Sessions: []query.SessionSummary{}, Page: filters.Page, Limit: filters.Limit, Facets: emptyFacets}, nil
+	}
+
+	hasClickHouseOnlyFilters := filters.Route != "" || filters.Country != "" || filters.Query != "" ||
+		filters.MinimumEvents > 0 || filters.MinimumDuration > 0 || filters.Sort != "latest"
+
+	if !hasClickHouseOnlyFilters {
+		page, err := handler.replays.ListSessionIDs(ctx, metadata.ReplaySessionFilter{
+			ProjectID:   filters.ProjectID,
+			From:        filters.From,
+			To:          filters.To,
+			Environment: filters.Environment,
+			Release:     filters.Release,
+			Browser:     filters.Browser,
+			DeviceType:  filters.DeviceType,
+			Search:      filters.Search,
+			Limit:       filters.Limit,
+			Offset:      (filters.Page - 1) * filters.Limit,
+		})
+		if err != nil {
+			return query.SessionPage{}, err
+		}
+		if len(page.SessionIDs) == 0 {
+			return query.SessionPage{Sessions: []query.SessionSummary{}, Page: filters.Page, Limit: filters.Limit, Facets: emptyFacets}, nil
+		}
+		chFilters := filters
+		chFilters.SessionIDs = page.SessionIDs
+		chFilters.Page = 1
+		chFilters.Limit = len(page.SessionIDs)
+		result, err := handler.events.List(ctx, chFilters)
+		if err != nil {
+			return query.SessionPage{}, err
+		}
+		result.Page = filters.Page
+		result.Limit = filters.Limit
+		result.HasMore = page.HasMore
+		for i := range result.Sessions {
+			result.Sessions[i].HasReplay = true
+		}
+		return result, nil
+	}
+
+	candidates, err := handler.replays.ListSessionIDs(ctx, metadata.ReplaySessionFilter{
+		ProjectID:   filters.ProjectID,
+		From:        filters.From,
+		To:          filters.To,
+		Environment: filters.Environment,
+		Release:     filters.Release,
+		Browser:     filters.Browser,
+		DeviceType:  filters.DeviceType,
+		Limit:       maxCompoundReplayCandidates,
+		Offset:      0,
+	})
+	if err != nil {
+		return query.SessionPage{}, err
+	}
+	if len(candidates.SessionIDs) == 0 {
+		return query.SessionPage{Sessions: []query.SessionSummary{}, Page: filters.Page, Limit: filters.Limit, Facets: emptyFacets}, nil
+	}
+	chFilters := filters
+	chFilters.SessionIDs = candidates.SessionIDs
+	result, err := handler.events.List(ctx, chFilters)
+	if err != nil {
+		return query.SessionPage{}, err
+	}
+	result.ReplayFilterTruncated = candidates.HasMore
+	for i := range result.Sessions {
+		result.Sessions[i].HasReplay = true
+	}
+	return result, nil
 }
 
 func (handler *SessionHandler) Get(writer http.ResponseWriter, request *http.Request) {
@@ -136,6 +258,21 @@ func (handler *SessionHandler) Get(writer http.ResponseWriter, request *http.Req
 		httpx.WriteError(writer, request, http.StatusServiceUnavailable, "QUERY_UNAVAILABLE", "Session activity is temporarily unavailable.")
 		return
 	}
+	if handler.replays != nil {
+		if summary, replayErr := handler.replays.Summary(ctx, projectID, sessionID); replayErr == nil && summary != nil {
+			result.Availability.Replay = true
+			result.Session.HasReplay = true
+			result.Replay = &query.SessionReplaySummary{
+				StartedAt:    summary.StartedAt,
+				EndedAt:      summary.EndedAt,
+				SegmentCount: summary.SegmentCount,
+				EventCount:   summary.EventCount,
+				TotalBytes:   summary.TotalBytes,
+				TriggerKind:  string(summary.TriggerKind),
+				PrivacyMode:  string(summary.PrivacyMode),
+			}
+		}
+	}
 	writeJSON(writer, http.StatusOK, result)
 }
 
@@ -183,14 +320,23 @@ func SessionFiltersFromValues(values url.Values, projectID uuid.UUID) (query.Ses
 	})
 }
 
+type eventReplayLookup interface {
+	Summary(ctx context.Context, projectID, sessionID uuid.UUID) (*metadata.SessionReplaySummary, error)
+}
+
 type EventHandler struct {
 	projects overviewProjects
 	events   eventQueries
+	replays  eventReplayLookup
 	logger   zerolog.Logger
 }
 
 func NewEventHandler(projects overviewProjects, events eventQueries, logger zerolog.Logger) *EventHandler {
 	return &EventHandler{projects: projects, events: events, logger: logger}
+}
+
+func (handler *EventHandler) UseReplays(replays eventReplayLookup) {
+	handler.replays = replays
 }
 
 func (handler *EventHandler) Get(writer http.ResponseWriter, request *http.Request) {
@@ -220,6 +366,11 @@ func (handler *EventHandler) Get(writer http.ResponseWriter, request *http.Reque
 		}
 		writeControlPlaneError(writer, request, handler.logger, err)
 		return
+	}
+	if handler.replays != nil && event.SessionID != uuid.Nil {
+		if summary, replayErr := handler.replays.Summary(request.Context(), event.ProjectID, event.SessionID); replayErr == nil && summary != nil {
+			event.HasReplay = true
+		}
 	}
 	writeJSON(writer, http.StatusOK, event)
 }

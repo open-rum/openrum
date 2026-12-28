@@ -7,11 +7,26 @@ import type { ErrorLimitOptions } from "./errorLimits.ts";
 const maximumRefreshMs = 5 * 60 * 1000;
 const minimumRefreshMs = 10 * 1000;
 
+export interface RemoteReplayConfig {
+  enabled: boolean;
+  available: boolean;
+  errorSampleRate: number;
+  privacyMode: "balanced" | "strict";
+  maskSelectors: string[];
+  unmaskSelectors: string[];
+  blockSelectors: string[];
+  blockMedia: boolean;
+  preErrorBufferSeconds: number;
+  postErrorCaptureSeconds: number;
+  maxSessionDurationSeconds: number;
+}
+
 export interface SamplingTarget {
   updateSampling(options: Partial<SamplingOptions>): void;
   updateFilters(settings: FilterSettings | undefined): void;
   updateCapture(settings: CaptureSettings | undefined): void;
   updateErrorLimits(limits: Partial<ErrorLimitOptions>, eventFields?: readonly string[]): void;
+  updateReplayConfig?(config: RemoteReplayConfig | undefined): void;
 }
 
 export interface ConfigRuntime {
@@ -51,6 +66,8 @@ export interface RemoteSDKConfig extends Omit<SamplingOptions, "resourceSampleRa
    * `session_sampled`. The SDK sends none an older server would reject.
    */
   eventFields?: string[];
+  /** Server-controlled Session Replay availability, sampling, and privacy settings. */
+  replay?: RemoteReplayConfig;
 }
 
 interface CachedConfig {
@@ -71,16 +88,33 @@ export function resolveConfigEndpoint(
   }
 }
 
-/** Exclude both the sender and configuration refresh from network telemetry. */
+export function resolveReplayEndpoint(
+  ingestEndpoint: string,
+  locationHref?: string,
+): string | undefined {
+  try {
+    return new URL("/ingest/v1/replay", new URL(ingestEndpoint, locationHref)).toString();
+  } catch {
+    return undefined;
+  }
+}
+
+/** Exclude ingest, replay, and configuration endpoints from network telemetry. */
 export function monitoringEndpoints(
   resolved: Pick<ResolvedClientOptions, "endpoint" | "configEndpoint">,
 ): string[] {
+  const locationHref = typeof location === "undefined" ? undefined : location.href;
   const configEndpoint = resolveConfigEndpoint(
     resolved.endpoint,
     resolved.configEndpoint,
-    typeof location === "undefined" ? undefined : location.href,
+    locationHref,
   );
-  return [resolved.endpoint, ...(configEndpoint ? [configEndpoint] : [])];
+  const replayEndpoint = resolveReplayEndpoint(resolved.endpoint, locationHref);
+  return [
+    resolved.endpoint,
+    ...(replayEndpoint ? [replayEndpoint] : []),
+    ...(configEndpoint ? [configEndpoint] : []),
+  ];
 }
 
 export function startRemoteConfig(
@@ -121,6 +155,7 @@ export function startRemoteConfig(
     target.updateFilters(Date.parse(config.expiresAt) > timestamp ? config.filters : undefined);
     target.updateCapture(config.apiCapture);
     target.updateErrorLimits(config, config.eventFields);
+    target.updateReplayConfig?.(config.replay);
   };
 
   const queue = (config: RemoteSDKConfig | undefined) => {
@@ -198,6 +233,7 @@ export function parseRemoteConfig(value: unknown): RemoteSDKConfig | undefined {
     ...(candidate as unknown as RemoteSDKConfig),
     filters,
     apiCapture: parseCaptureSettings(candidate.apiCapture),
+    replay: parseRemoteReplayConfig(candidate.replay),
     eventFields: Array.isArray(candidate.eventFields)
       ? candidate.eventFields.filter((field): field is string => typeof field === "string")
       : [],
@@ -235,6 +271,35 @@ function writeCache(
 
 function validRate(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1;
+}
+
+function parseRemoteReplayConfig(value: unknown): RemoteReplayConfig | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const candidate = value as Record<string, unknown>;
+  if (typeof candidate.enabled !== "boolean" || typeof candidate.available !== "boolean") {
+    return undefined;
+  }
+  const rate = validRate(candidate.errorSampleRate) ? candidate.errorSampleRate : 1;
+  const privacyMode = candidate.privacyMode === "strict" ? "strict" : "balanced";
+  const stringArray = (input: unknown): string[] =>
+    Array.isArray(input) ? input.filter((item): item is string => typeof item === "string") : [];
+  const boundedInt = (input: unknown, fallback: number, min: number, max: number): number =>
+    typeof input === "number" && Number.isInteger(input) && input >= min && input <= max
+      ? input
+      : fallback;
+  return {
+    enabled: candidate.enabled,
+    available: candidate.available,
+    errorSampleRate: rate,
+    privacyMode,
+    maskSelectors: stringArray(candidate.maskSelectors),
+    unmaskSelectors: stringArray(candidate.unmaskSelectors),
+    blockSelectors: stringArray(candidate.blockSelectors),
+    blockMedia: candidate.blockMedia === true,
+    preErrorBufferSeconds: boundedInt(candidate.preErrorBufferSeconds, 60, 15, 120),
+    postErrorCaptureSeconds: boundedInt(candidate.postErrorCaptureSeconds, 30, 0, 120),
+    maxSessionDurationSeconds: boundedInt(candidate.maxSessionDurationSeconds, 300, 60, 1800),
+  };
 }
 
 function validTimestamp(value: unknown): value is string {

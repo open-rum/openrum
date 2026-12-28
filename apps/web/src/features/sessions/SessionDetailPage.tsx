@@ -88,6 +88,9 @@ import {
 } from "./sessionNavigation";
 import { repeatLabel } from "@/features/issues/eventFacts";
 import { writeClipboardText } from "@/lib/clipboard";
+import { SessionReplayPanel } from "./replay/SessionReplayPanel";
+import type { ReplayTimelineMarker } from "./replay/ReplayPlayerCore";
+import { findNearestTimelineEventId } from "./replay/replaySync";
 
 const visibleKinds = [
   "page",
@@ -127,6 +130,7 @@ export function SessionDetailPage() {
   const from = parseDate(parameters.get("from"));
   const to = parseDate(parameters.get("to"));
   const selectedEventId = parameters.get("event") ?? undefined;
+  const openReplayRequested = parameters.get("replay") === "1";
   const selectedKinds = parseKinds(parameters.get("types"));
   const apiKinds = toAPIKinds(selectedKinds);
   const validRange = Boolean(
@@ -189,6 +193,11 @@ export function SessionDetailPage() {
     ? selectedKinds.filter((kind) => availableKinds.includes(kind))
     : availableKinds;
   const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [replaySeek, setReplaySeek] = useState<{ epochMs: number; nonce: number }>({
+    epochMs: 0,
+    nonce: 0,
+  });
+  const [replayActiveEventId, setReplayActiveEventId] = useState<string | undefined>(undefined);
   const anomalies = useMemo(
     () => events.flatMap((event, index) => (isTimelineAnomaly(event) ? [index] : [])),
     [events],
@@ -217,6 +226,59 @@ export function SessionDetailPage() {
   const previousAnomaly = anomalies.filter((index) => index < selectedIndex).at(-1);
   const nextAnomaly = anomalies.find((index) => index > selectedIndex);
   const availability = timeline.data?.pages[0]?.availability;
+  const replayMarkers = useMemo<ReplayTimelineMarker[]>(() => {
+    const result: ReplayTimelineMarker[] = [];
+    for (const item of events) {
+      const ts = Date.parse(item.timestamp);
+      if (!Number.isFinite(ts)) continue;
+      if (item.kind === "error") {
+        result.push({
+          timestampMs: ts,
+          kind: "error",
+          label: item.errorMessage || item.title,
+        });
+      } else if (
+        item.kind === "api" &&
+        (Boolean(item.apiFailure) || item.apiStatus === 0 || (item.apiStatus ?? 0) >= 400)
+      ) {
+        result.push({
+          timestampMs: ts,
+          kind: "api_failure",
+          label: item.title,
+        });
+      }
+    }
+    return result;
+  }, [events]);
+  const initialReplaySeekEpochMs = useMemo(() => {
+    if (!selectedEventId || !selected) return null;
+    const ts = Date.parse(selected.timestamp);
+    if (!Number.isFinite(ts)) return null;
+    // Pre-roll 3 seconds before an error when arriving from an Issue link.
+    return openReplayRequested ? ts - 3_000 : ts;
+  }, [openReplayRequested, selected, selectedEventId]);
+  const timelineContainerRef = useRef<HTMLElement | null>(null);
+  const handleSelectEvent = (eventId: string) => {
+    selectEvent(eventId);
+    const target = events.find((item) => item.eventId === eventId);
+    if (target) {
+      const ts = Date.parse(target.timestamp);
+      if (Number.isFinite(ts)) {
+        setReplaySeek((prev) => ({ epochMs: ts, nonce: prev.nonce + 1 }));
+      }
+    }
+  };
+  const handleReplayTimeUpdate = (epochMs: number) => {
+    const matched = findNearestTimelineEventId(events, epochMs);
+    if (matched) setReplayActiveEventId(matched);
+  };
+  useEffect(() => {
+    if (!replayActiveEventId || !timelineContainerRef.current) return;
+    const activeRow = timelineContainerRef.current.querySelector<HTMLElement>(
+      '[aria-current="true"], [data-selected="true"]',
+    );
+    activeRow?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [replayActiveEventId]);
 
   useEffect(() => {
     if (
@@ -463,12 +525,154 @@ export function SessionDetailPage() {
           </AvailabilityNotice>
         ) : null}
         {summary && !timeline.isLoading && events.length === 0 ? (
-          <SessionState
-            title={tr("没有匹配的事件")}
-            description={tr("勾选更多事件类型或重置筛选后再试。")}
-          />
+          <>
+            {availability?.replay && projectId && sessionId ? (
+              <SessionReplayPanel
+                projectId={projectId}
+                sessionId={sessionId}
+                defaultOpen={openReplayRequested || true}
+                initialSeekEpochMs={initialReplaySeekEpochMs}
+                seekEpochMs={replaySeek.nonce > 0 ? replaySeek.epochMs : null}
+                seekNonce={replaySeek.nonce}
+                markers={replayMarkers}
+                onTimeUpdate={handleReplayTimeUpdate}
+              />
+            ) : null}
+            <SessionState
+              title={tr("没有匹配的事件")}
+              description={tr("勾选更多事件类型或重置筛选后再试。")}
+            />
+          </>
         ) : null}
         {events.length ? (
+          availability?.replay && projectId && sessionId ? (
+            <div className="grid min-w-0 grid-cols-1 gap-4">
+              <div className="grid min-w-0 grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.45fr)_minmax(340px,1fr)]">
+                <SessionReplayPanel
+                  projectId={projectId}
+                  sessionId={sessionId}
+                  className="xl:sticky xl:top-16"
+                  defaultOpen={openReplayRequested || true}
+                  initialSeekEpochMs={initialReplaySeekEpochMs}
+                  seekEpochMs={replaySeek.nonce > 0 ? replaySeek.epochMs : null}
+                  seekNonce={replaySeek.nonce}
+                  markers={replayMarkers}
+                  onTimeUpdate={handleReplayTimeUpdate}
+                />
+                <section
+                  ref={timelineContainerRef}
+                  className={cn(
+                    "session-timeline-panel xl:max-h-[600px] xl:overflow-y-auto",
+                    timeline.isPlaceholderData && "opacity-70 transition-opacity",
+                  )}
+                  aria-labelledby="session-timeline-title"
+                >
+                  <div className="session-timeline-panel__heading xl:!top-0">
+                    <h2 id="session-timeline-title">
+                      {tr("事件时间线")}{" "}
+                      <span className="ml-1 text-xs font-normal text-base-content/60">
+                        {events.length}
+                        {timeline.hasNextPage ? "+" : ""}
+                      </span>
+                    </h2>
+                    <div className="ml-auto flex items-center gap-1">
+                      {anomalies.length > 0 && (
+                        <>
+                          <span
+                            className="text-xs font-medium text-error"
+                            title={tr("当前已加载事件中的异常")}
+                          >
+                            {tr(
+                              timeline.hasNextPage ? "已加载 {0} 处异常" : "{0} 处异常",
+                              anomalies.length,
+                            )}
+                          </span>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={tr("上一个异常")}
+                            title={tr("上一个异常")}
+                            disabled={previousAnomaly === undefined || timeline.isPlaceholderData}
+                            onClick={() => {
+                              if (previousAnomaly !== undefined)
+                                handleSelectEvent(events[previousAnomaly].eventId);
+                            }}
+                          >
+                            <ChevronUpIcon />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={tr("下一个异常")}
+                            title={tr("下一个异常")}
+                            disabled={nextAnomaly === undefined || timeline.isPlaceholderData}
+                            onClick={() => {
+                              if (nextAnomaly !== undefined)
+                                handleSelectEvent(events[nextAnomaly].eventId);
+                            }}
+                          >
+                            <ChevronDownIcon />
+                          </Button>
+                          <span aria-hidden className="mx-1 h-4 border-l border-base-300" />
+                        </>
+                      )}
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-expanded={inspectorOpen}
+                        aria-label={inspectorOpen ? tr("收起事件详情") : tr("展开事件详情")}
+                        title={inspectorOpen ? tr("收起事件详情") : tr("展开事件详情")}
+                        onClick={() => setInspectorOpen((open) => !open)}
+                      >
+                        {inspectorOpen ? <PanelRightCloseIcon /> : <PanelRightOpenIcon />}
+                      </Button>
+                    </div>
+                  </div>
+                  <SessionTimeline
+                    events={events}
+                    startedAt={summary?.startedAt ?? events[0]!.timestamp}
+                    selectedEventId={replayActiveEventId ?? selected?.eventId}
+                    onSelect={(id) => {
+                      setReplayActiveEventId(undefined);
+                      handleSelectEvent(id);
+                    }}
+                  />
+                  {timeline.hasNextPage ? (
+                    <Button
+                      variant="outline"
+                      className="w-full"
+                      disabled={timeline.isFetchingNextPage}
+                      onClick={() => void timeline.fetchNextPage()}
+                    >
+                      {timeline.isFetchingNextPage ? tr("加载中…") : tr("加载更多（每次 100 条）")}
+                    </Button>
+                  ) : (
+                    <p className="session-timeline-end">{tr("已加载当前筛选下的全部事件")}</p>
+                  )}
+                </section>
+              </div>
+              {inspectorOpen && (
+                <div className="[&_.session-event-inspector]:static [&_.session-inspector-card]:max-h-none">
+                  <EventInspector
+                    event={selected}
+                    startedAt={summary?.startedAt ?? events[0]!.timestamp}
+                    eventIndex={selectedIndex}
+                    totalEvents={events.length}
+                    onSelectPrev={() => {
+                      if (selectedIndex > 0) handleSelectEvent(events[selectedIndex - 1].eventId);
+                    }}
+                    onSelectNext={() => {
+                      if (selectedIndex >= 0 && selectedIndex < events.length - 1)
+                        handleSelectEvent(events[selectedIndex + 1].eventId);
+                    }}
+                    projectId={projectId!}
+                    from={from!}
+                    to={to!}
+                  />
+                </div>
+              )}
+            </div>
+          ) : (
           <div
             ref={observeSessionHeader}
             className="session-investigation-workspace"
@@ -544,8 +748,11 @@ export function SessionDetailPage() {
               <SessionTimeline
                 events={events}
                 startedAt={summary?.startedAt ?? events[0]!.timestamp}
-                selectedEventId={selected?.eventId}
-                onSelect={selectEvent}
+                selectedEventId={replayActiveEventId ?? selected?.eventId}
+                onSelect={(id) => {
+                  setReplayActiveEventId(undefined);
+                  handleSelectEvent(id);
+                }}
               />
               {timeline.hasNextPage ? (
                 <Button
@@ -579,6 +786,7 @@ export function SessionDetailPage() {
               />
             )}
           </div>
+          )
         ) : null}
       </ConsolePageContent>
     </ConsolePage>

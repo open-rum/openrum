@@ -723,4 +723,60 @@ export default {
   规范化失败: "Normalization failed",
   写入存储失败: "Storage write failed",
   "规则过滤 / 其他": "Rule filter / other",
+  "正在加载会话回放设置…": "Loading Session Replay settings…",
+  无法加载会话回放设置: "Unable to load Session Replay settings",
+  "会话回放设置已保存，浏览器 SDK 将在下次拉取配置时生效。":
+    "Session Replay settings saved. Browser SDKs will apply them on their next config refresh.",
+  "保存失败，请检查配置范围。": "Failed to save settings. Check the allowed bounds.",
+  尚未配置可用对象存储: "Object storage is not configured",
+  "Session Replay 分片存储在外部对象存储的 replays/ 前缀下。未配置对象存储前，浏览器端不会启动录制。":
+    "Session Replay segments are stored under the replays/ prefix in external object storage. Recording stays inactive until object storage is configured.",
+  前往实例对象存储设置: "Open instance object storage settings",
+  报错现场回放: "Error-driven replay",
+  "仅在页面发生错误或业务代码调用 flushReplay() 时上传脱敏回放分片，不持续录制普通会话。":
+    "Uploads masked replay segments only when an error occurs or flushReplay() is called, without continuously recording ordinary sessions.",
+  等待对象存储: "Waiting for storage",
+  已关闭: "Disabled",
+  启用报错现场回放: "Enable error-driven replay",
+  "开启后，已接入 @openrum/browser/replay 的页面将在内存中缓冲最近操作并在出错时上报。":
+    "When enabled, pages with @openrum/browser/replay buffer recent interactions in memory and upload when an error occurs.",
+  "报错回放采样率（%）": "Error replay sample rate (%)",
+  "按会话确定性采样，默认 100%。存储压力升高时系统会自动下调。":
+    "Deterministic per-session sampling (default 100%). Automatically lowered under storage pressure.",
+  当前回放保留期: "Current replay retention",
+  "{0} 天（由实例保留策略控制）": "{0} days (controlled by instance retention)",
+  "过期回放分片由后台定时清理，并可在对象存储 replays/ 前缀配置生命周期兜底。":
+    "Expired segments are cleaned up in the background and can be backed by a bucket lifecycle rule on replays/.",
+  "报错前缓冲（秒）": "Pre-error buffer (seconds)",
+  "范围 {0}–{1} 秒，默认 60 秒。": "Range {0}–{1} seconds, default 60 seconds.",
+  "报错后尾段续录（秒）": "Post-error tail capture (seconds)",
+  "范围 {0}–{1} 秒，0 表示仅上报报错前缓冲。":
+    "Range {0}–{1} seconds; 0 uploads only the pre-error buffer.",
+  "单会话录制上限（秒）": "Max capture per session (seconds)",
+  "范围 {0}–{1} 秒，默认 300 秒（5 分钟）。": "Range {0}–{1} seconds, default 300 seconds (5 minutes).",
+  隐私脱敏策略: "Privacy masking policy",
+  "所有密码输入框始终强制遮罩，Canvas 默认不录制。可通过 DOM 属性 data-openrum-mask / unmask / block 精细控制。":
+    "Password inputs are always masked and Canvas recording is disabled. Use data-openrum-mask, data-openrum-unmask, and data-openrum-block for fine-grained control.",
+  "平衡模式（默认）": "Balanced mode (default)",
+  "默认遮罩全部表单输入框与显式标记元素，保留页面普通静态文本以便直接阅读。":
+    "Masks all form inputs and marked elements while keeping ordinary page text readable.",
+  严格模式: "Strict mode",
+  "默认遮罩全部页面文本、输入框并屏蔽媒体元素，仅放行标记为 data-openrum-unmask 的区域。":
+    "Masks all page text and inputs and blocks media elements, exposing only areas marked with data-openrum-unmask.",
+  "屏蔽图片、视频、音频和内嵌框架等媒体元素":
+    "Block images, video, audio, canvas, and embedded frame media elements",
+  额外遮罩选择器: "Additional mask selectors",
+  "每行一个 CSS 选择器，匹配元素的文本将替换为 *。":
+    "One CSS selector per line. Matched text is replaced with asterisks.",
+  放行选择器: "Unmask selectors",
+  "在严格模式下放行特定区域文本（密码框不受影响）。":
+    "Allow specific areas to remain readable in strict mode (password inputs stay masked).",
+  整块屏蔽选择器: "Block selectors",
+  "匹配子树在回放中显示为同尺寸空白占位块，不采集其 DOM。":
+    "Matched subtrees render as blank placeholders and are omitted from DOM snapshots.",
+  保存回放设置: "Save replay settings",
+  "无效的 CSS 选择器：{0}": "Invalid CSS selector: {0}",
+  "Browser SDK 接入示例": "Browser SDK integration",
+  "通过 @openrum/browser/replay 子入口按需引入，不影响主包体积。":
+    "Import from @openrum/browser/replay without adding weight to the core SDK bundle.",
 };

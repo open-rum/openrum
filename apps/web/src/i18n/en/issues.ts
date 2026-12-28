@@ -296,4 +296,9 @@ export default {
   "堆栈或 Source Map 超出安全限制": "Stack or source map exceeds safety limits",
   "无法还原（{0}）": "Cannot resolve ({0})",
   时间不可用: "Time unavailable",
+  查看回放: "View replay",
+  跳转到会话详情并回放报错现场: "Open session detail and replay the error",
+  "报错发生前后的脱敏页面回放，默认定位到报错前 3 秒。":
+    "Privacy-filtered recording around the error, positioned 3 seconds before it occurred.",
+  在会话详情中查看: "Open in session detail",
 };

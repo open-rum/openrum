@@ -177,6 +177,10 @@ const ProjectAPICaptureRoute = lazyRouteComponent(
   () => import("@/features/settings/ProjectAPICapturePage"),
   "ProjectAPICaptureRoute",
 );
+const ProjectReplaySettingsRoute = lazyRouteComponent(
+  () => import("@/features/settings/ProjectReplaySettingsPage"),
+  "ProjectReplaySettingsRoute",
+);
 const ProjectURLRulesRoute = lazyRouteComponent(
   () => import("@/features/settings/ProjectURLRulesPage"),
   "ProjectURLRulesRoute",
@@ -839,6 +843,12 @@ const settingsProjectScrubbingRoute = createRoute({
   component: ProjectScrubbingRoute,
 });
 
+const settingsProjectReplayRoute = createRoute({
+  getParentRoute: () => protectedRoute,
+  path: "/settings/project/$projectId/replay",
+  component: ProjectReplaySettingsRoute,
+});
+
 const settingsProjectQuotaRoute = createRoute({
   getParentRoute: () => protectedRoute,
   path: "/settings/project/$projectId/quota",
@@ -1164,6 +1174,7 @@ const routeTree = rootRoute.addChildren([
     settingsProjectAPICaptureRoute,
     settingsProjectURLRulesRoute,
     settingsProjectScrubbingRoute,
+    settingsProjectReplayRoute,
     settingsProjectQuotaRoute,
     settingsProjectSamplingRoute,
     settingsProjectUsageRoute,

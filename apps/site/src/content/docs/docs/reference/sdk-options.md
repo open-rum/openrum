@@ -32,6 +32,7 @@ Generated from `packages/browser-sdk/src/client.ts`; do not edit by hand. Pass t
 | `flushIntervalMs` | `number` | `5000` | Also flushed when the page is hidden, on `pagehide` and on reconnect. See [Delivery](/docs/sdk/browser/#delivery). |
 | `beaconEndpoint` | `string` | ignored | Deprecated and ignored; `init()` logs a warning. Page-exit data uses fetch keepalive to the DSN endpoint. |
 | `configEndpoint` | `string \| false` | DSN origin | Remote sampling from `/api/v1/sdk/config`. `false` disables it. |
+| `replay` | `Integration` | unset | Optional Session Replay integration from `@openrum/browser/replay`. See [Session Replay](/docs/sdk/browser/session-replay/). |
 | `integrations` | `Integration[]` | all of the above | Replaces the default set rather than adding to it. |
 
 Sample rates outside 0 to 1 are ignored and the built-in default applies instead, so a typo

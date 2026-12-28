@@ -18,6 +18,7 @@ import { apiSamples, vitalSample, vitalRoutes } from "./samples";
 import { alerts } from "./alerts";
 import { events, funnel, paths, retention, samples } from "./analytics";
 import { issueDimensions, issueEvent, issueEvents, logs, sessions, timeline } from "./activity";
+import { demoSessionReplay, demoSessionReplaySegment } from "./replay";
 import { resources } from "./resources";
 import { realtimeDemo } from "./realtime";
 import { mockMobilePerformance } from "./mobilePerformance";
@@ -238,6 +239,20 @@ function read(path: string, q: URLSearchParams, id = project.id, orgId?: string)
       return realtimeDemo(detail, q, id);
     case "logs":
       return logs(q);
+    case "sessions": {
+      const parts = path.split("/");
+      // GET /api/v1/projects/{id}/sessions/{sessionId}/replay
+      if (detail && action === "replay" && parts.length === 3) {
+        return demoSessionReplay(id, timeline(q, detail, id));
+      }
+      // GET /api/v1/projects/{id}/sessions/{sessionId}/replay/segments/{seq}
+      if (detail && action === "replay" && parts[3] === "segments" && parts[4] !== undefined) {
+        const seq = Number(parts[4]);
+        if (!Number.isInteger(seq) || seq < 0) return undefined;
+        return demoSessionReplaySegment(id, timeline(q, detail, id), seq);
+      }
+      break;
+    }
     case "behavior":
       switch (detail) {
         case "events":

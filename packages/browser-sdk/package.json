@@ -27,6 +27,10 @@
     "./vue": {
       "types": "./dist/vue.d.ts",
       "import": "./dist/vue.js"
+    },
+    "./replay": {
+      "types": "./dist/replay.d.ts",
+      "import": "./dist/replay.js"
     }
   },
   "files": [
@@ -56,6 +60,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@openrum/protocol": "workspace:*",
+    "@rrweb/record": "^2.4.2",
     "@types/node": "^24.10.0",
     "@types/react": "^19.2.18",
     "eslint": "^10.9.1",

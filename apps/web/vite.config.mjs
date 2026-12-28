@@ -1,8 +1,38 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import demoMessages from "./src/demo/en.ts";
+
+// Ad blockers (EasyPrivacy, Safari Content Blocker, uBlock) block requests whose
+// URL contains "rrweb.js". Serve the self-contained rrweb ESM bundle and stylesheet
+// through neutral virtual module IDs so neither dev nor production exposes "rrweb"
+// in any network URL.
+function domPlaybackVirtualPlugin() {
+  const require = createRequire(import.meta.url);
+  const rrwebDistDir = dirname(require.resolve("rrweb"));
+  const jsPath = join(rrwebDistDir, "rrweb.js");
+  const cssPath = join(rrwebDistDir, "style.css");
+  const virtualJS = "\0virtual:dom-playback";
+  const virtualCSS = "\0virtual:dom-playback.css";
+  return {
+    name: "openrum-dom-playback-virtual",
+    enforce: "pre",
+    resolveId(id) {
+      if (id === "virtual:dom-playback") return virtualJS;
+      if (id === "virtual:dom-playback.css") return virtualCSS;
+      return null;
+    },
+    load(id) {
+      if (id === virtualJS) return readFileSync(jsPath, "utf8");
+      if (id === virtualCSS) return readFileSync(cssPath, "utf8");
+      return null;
+    },
+  };
+}
 
 // Fixture copy can leak through an ordinary route dictionary even if every
 // demo module is tree-shaken. Check rendered chunks, including lazy locales.
@@ -43,6 +73,7 @@ export default defineConfig({
     // Optimize the lazy calendar and its locale together so their shared
     // chunks are known on the first dev-server pass. They still load on demand.
     include: ["react", "react-dom/client", "react-day-picker", "react-day-picker/locale"],
+    exclude: ["rrweb"],
   },
   server: {
     host: "0.0.0.0",
@@ -81,6 +112,7 @@ export default defineConfig({
     },
   },
   plugins: [
+    domPlaybackVirtualPlugin(),
     react(),
     tailwindcss(),
     !demo && {

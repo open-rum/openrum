@@ -85,6 +85,16 @@ type SessionTimelineAvailability struct {
 	Replay        bool `json:"replay"`
 }
 
+type SessionReplaySummary struct {
+	StartedAt    time.Time `json:"startedAt"`
+	EndedAt      time.Time `json:"endedAt"`
+	SegmentCount int       `json:"segmentCount"`
+	EventCount   int       `json:"eventCount"`
+	TotalBytes   int64     `json:"totalBytes"`
+	TriggerKind  string    `json:"triggerKind"`
+	PrivacyMode  string    `json:"privacyMode"`
+}
+
 type SessionTimeline struct {
 	ProjectID    uuid.UUID                   `json:"projectId"`
 	SessionID    uuid.UUID                   `json:"sessionId"`
@@ -95,6 +105,7 @@ type SessionTimeline struct {
 	NextCursor   string                      `json:"nextCursor,omitempty"`
 	Truncated    bool                        `json:"truncated"`
 	Availability SessionTimelineAvailability `json:"availability"`
+	Replay       *SessionReplaySummary       `json:"replay,omitempty"`
 }
 
 type EventContextAvailability struct {
@@ -148,6 +159,7 @@ type EventDetail struct {
 	Availability       EventContextAvailability `json:"availability"`
 	RelatedAPIs        []RelatedAPI             `json:"relatedApis"`
 	MappedStack        *sourcemap.MappedStack   `json:"mappedStack,omitempty"`
+	HasReplay          bool                     `json:"hasReplay,omitempty"`
 }
 
 type EventPage struct {

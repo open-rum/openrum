@@ -1,0 +1,105 @@
+---
+title: Session Replay
+description: Capture error-driven, privacy-filtered Session Replay recordings with @openrum/browser/replay.
+appliesTo: "@openrum/browser {versions.browser}"
+---
+
+import { Aside, Steps } from "@astrojs/starlight/components";
+
+Session Replay reconstructs the visible browser experience and user interactions around an
+error so your team can investigate Issues alongside the session event timeline.
+
+Recording is **error-driven**: while a visitor browses, the SDK keeps a rolling in-memory
+buffer of the last 30–60 seconds and uploads nothing. When an error occurs (or your code
+calls `flushReplay()`), the SDK uploads the pre-error buffer and captures a short post-error
+tail (30 seconds by default, capped at 5 minutes per session).
+
+<Aside type="note" title="Object storage prerequisite">
+  Session Replay segments are stored under the `replays/` prefix in your Instance's external
+  object storage (Alibaba Cloud OSS or S3-compatible storage). Until object storage is
+  configured, replay stays inactive and browsers incur zero recording overhead. See
+  [Object storage setup](/docs/self-hosting/object-storage-setup/).
+</Aside>
+
+## Enable Session Replay
+
+<Steps>
+
+1. ### Attach the replay subpath integration
+
+   Import `replayIntegration` from `@openrum/browser/replay`. Keeping replay in a separate
+   subpath keeps the core `@openrum/browser` bundle untouched for projects that do not enable
+   replay.
+
+   ```ts title="src/monitoring.ts"
+   import { init } from "@openrum/browser";
+   import { replayIntegration, flushReplay } from "@openrum/browser/replay";
+
+   init({
+     dsn: import.meta.env.VITE_OPENRUM_DSN,
+     environment: import.meta.env.MODE,
+     release: import.meta.env.VITE_APP_RELEASE,
+     replay: replayIntegration(),
+   });
+
+   // Optional: capture the current buffer for a handled business failure
+   export function reportCheckoutFailure() {
+     flushReplay({ reason: "checkout_failed" });
+   }
+   ```
+
+   If you load the SDK with a `<script>` tag instead of a bundler, add the matching replay
+   bundle from the same origin and call `OpenRUM.attachReplay()` after `OpenRUM.init(...)`:
+
+   ```html title="index.html"
+   <script src="https://rum.example.com/sdk/browser/{versions.browser}/openrum.min.js"></script>
+   <script src="https://rum.example.com/sdk/browser/{versions.browser}/openrum-replay.min.js"></script>
+   <script>
+     OpenRUM.init({ dsn: "https://<key>@rum.example.com/ingest/v1/envelope" });
+     OpenRUM.attachReplay();
+   </script>
+   ```
+
+2. ### Turn on replay in Project Settings
+
+   Open **Project Settings → Data Management → Session Replay**, enable error-driven replay,
+   and choose your privacy mode and error sample rate. Connected browsers apply the updated
+   policy automatically on their next `/api/v1/sdk/config` refresh.
+
+3. ### Inspect replays in Console
+
+   - **Issue detail**: sample events with a recorded replay render an embedded **Session
+     Replay** player directly beneath the stack trace (pre-rolled 3 seconds before the error),
+     alongside a link to inspect the full session timeline.
+   - **Session detail**: play the masked recording and click any timeline event to jump the
+     player to that exact moment.
+   - **Sessions list**: filter by **Has replay** to focus on sessions with uploaded recordings.
+
+</Steps>
+
+## Privacy masking
+
+OpenRUM defaults to **Balanced mode** so recordings are readable out of the box while
+protecting user-entered input:
+
+| Mode | Ordinary page text | Form inputs (`input`, `textarea`, `select`) | Passwords & Canvas |
+| --- | --- | --- | --- |
+| **Balanced (default)** | Visible unless marked | Masked | Always masked / disabled |
+| **Strict** | Masked (`*`) unless unmasked | Masked | Always masked / disabled |
+
+You can refine masking per element with HTML attributes or CSS selectors in Project Settings:
+
+- `data-openrum-mask` (or `.openrum-mask`): replaces matched text with asterisks.
+- `data-openrum-unmask`: keeps matched text readable in Strict mode (password fields always stay masked).
+- `data-openrum-block` (or `.openrum-block`): replaces the entire subtree with a blank placeholder box without recording its DOM.
+
+## Retention and bucket lifecycle
+
+Session Replay uses an independent retention policy (`retention.replayDays`, default 14 days,
+configurable from 1 to 90 days under **Instance Settings → Data Retention** or via
+`OPENRUM_DEFAULT_REPLAY_RETENTION_DAYS`).
+
+The background worker deletes expired segment objects under `replays/` and cleans them up
+during Project Data Purge and Project Deletion. If your object storage credential omits
+`DeleteObject` permission, add a bucket lifecycle expiration rule on the `replays/` prefix
+matching your retention period.

@@ -31,6 +31,11 @@ export const projectDataSettings = [
     path: "/settings/project/$projectId/scrubbing",
     label: tr("隐私脱敏"),
   },
+  {
+    key: "replay",
+    path: "/settings/project/$projectId/replay",
+    label: tr("会话回放"),
+  },
 ] as const;
 
 export type ProjectDataSection = (typeof projectDataSettings)[number]["key"];

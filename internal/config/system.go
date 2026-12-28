@@ -103,6 +103,7 @@ func loadSystemSettings(values func(string) string) ([]SystemSettingDefinition, 
 		{SettingID{"retention", "rawDays"}, "OPENRUM_DEFAULT_RAW_RETENTION_DAYS", 14, 1, 90},
 		{SettingID{"retention", "aggregateDays"}, "OPENRUM_DEFAULT_AGGREGATE_RETENTION_DAYS", 90, 1, 730},
 		{SettingID{"retention", "sourceMapDays"}, "OPENRUM_DEFAULT_SOURCEMAP_RETENTION_DAYS", 0, 0, 3650},
+		{SettingID{"retention", "replayDays"}, "OPENRUM_DEFAULT_REPLAY_RETENTION_DAYS", 14, 1, 90},
 	}
 	definitions := make([]SystemSettingDefinition, 0, len(settings))
 	for _, setting := range settings {

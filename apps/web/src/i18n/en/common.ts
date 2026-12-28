@@ -1222,6 +1222,7 @@ export default {
   "API 采集": "API capture",
   "URL 归一化": "URL normalization",
   隐私脱敏: "Redaction",
+  会话回放: "Session Replay",
   "添加{0}渠道": "Add {0} channel",
   实时: "Realtime",
 };

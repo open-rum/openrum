@@ -12,6 +12,7 @@ import (
 
 	"openrum/internal/clientip"
 	"openrum/internal/config"
+	openrumcrypto "openrum/internal/crypto"
 	"openrum/internal/geo"
 	"openrum/internal/geo/ipdb"
 	"openrum/internal/httpx"
@@ -19,6 +20,7 @@ import (
 	"openrum/internal/metadata"
 	"openrum/internal/migrate"
 	"openrum/internal/observability"
+	"openrum/internal/sourcemap"
 	"openrum/internal/storagepressure"
 	ingestservice "openrum/services/ingest/internal"
 )
@@ -37,6 +39,7 @@ type Options struct {
 	RedisClient              *redis.Client
 	Producer                 *ingest.KafkaProducer
 	PressureMonitor          *storagepressure.Monitor
+	ObjectStorage            *sourcemap.SwitchableStorage
 	SkipPressureMetrics      bool
 	DisableInternalTestEvent bool
 }
@@ -100,8 +103,9 @@ func RegisterRoutes(
 		ingestservice.WithConnectionStatus(connectionStatus),
 	}
 
+	var pressureMonitor *storagepressure.Monitor
 	if configuration.StoragePressure.Enabled {
-		pressureMonitor := options.PressureMonitor
+		pressureMonitor = options.PressureMonitor
 		if pressureMonitor == nil {
 			if configuration.ClickHouseDSN == "" {
 				_ = closeOwned()
@@ -130,6 +134,31 @@ func RegisterRoutes(
 			}
 		}
 		handlerOptions = append(handlerOptions, ingestservice.WithStoragePressureGate(pressureMonitor))
+	}
+
+	objectStorage := options.ObjectStorage
+	if objectStorage == nil {
+		var storageSecrets sourcemap.ManagedStorageSource
+		if configuration.AllowManagedSecrets {
+			keyring, keyErr := openrumcrypto.NewKeyring(configuration.ManagedSecretsKeyID, openrumcrypto.Key{
+				ID: configuration.ManagedSecretsKeyID, Material: configuration.ManagedSecretsMasterKey,
+			})
+			if keyErr != nil {
+				_ = closeOwned()
+				return nil, keyErr
+			}
+			storageSecrets = metadata.NewInstanceSecretRepository(database, keyring)
+		}
+		objectStorage = sourcemap.NewSwitchableStorage(nil, nil)
+		refresher := sourcemap.NewStorageRefresher(objectStorage, configuration, storageSecrets)
+		if _, refreshErr := refresher.Refresh(connectCtx); refreshErr != nil {
+			logger.Error().Err(refreshErr).Msg("object storage could not be loaded for ingest; session replay waits for it")
+		}
+		refreshCtx, cancelRefresh := context.WithCancel(ctx)
+		ownClosers = append(ownClosers, func() error { cancelRefresh(); return nil })
+		go refresher.Run(refreshCtx, sourcemap.StorageRefreshInterval, func(err error) {
+			logger.Error().Err(err).Msg("ingest object storage refresh failed")
+		})
 	}
 
 	// A development stack has no edge to declare, and the peer address of a
@@ -189,6 +218,26 @@ func RegisterRoutes(
 	handler := ingestservice.NewHandler(authenticator, limiter, ingestservice.NewKafkaAcceptor(producer), logger, handlerOptions...)
 	router.Handle("POST /ingest/v1/envelope", http.HandlerFunc(handler.ServeHTTP))
 	router.Handle("OPTIONS /ingest/v1/envelope", http.HandlerFunc(handler.ServeHTTP))
+
+	replayOptions := []ingestservice.ReplayHandlerOption{
+		ingestservice.WithReplayClientIPResolver(callers),
+	}
+	if pressureMonitor != nil {
+		replayOptions = append(replayOptions, ingestservice.WithReplayStoragePressureGate(pressureMonitor))
+	}
+	replayHandler := ingestservice.NewReplayHandler(
+		authenticator,
+		limiter,
+		metadata.NewProjectReplayRepository(database),
+		metadata.NewProjectConfigRepository(database),
+		configuration.SystemSettings,
+		metadata.NewReplayRepository(database),
+		objectStorage,
+		logger,
+		replayOptions...,
+	)
+	router.Handle("POST /ingest/v1/replay", http.HandlerFunc(replayHandler.ServeHTTP))
+	router.Handle("OPTIONS /ingest/v1/replay", http.HandlerFunc(replayHandler.ServeHTTP))
 	if !options.DisableInternalTestEvent {
 		internalTestEventHandler := ingestservice.NewInternalTestEventHandler(producer, logger)
 		router.Handle("POST /internal/v1/test-event", internalTestEventHandler)

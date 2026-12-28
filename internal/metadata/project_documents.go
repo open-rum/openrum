@@ -22,6 +22,7 @@ const (
 	columnURLRules       projectDocumentColumn = "url_rules"
 	columnScrubRules     projectDocumentColumn = "scrub_rules"
 	columnAPICapture     projectDocumentColumn = "api_capture_rules"
+	columnReplaySettings projectDocumentColumn = "replay_settings"
 )
 
 // readProjectDocument returns one settings document. A project that has never

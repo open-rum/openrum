@@ -66,6 +66,9 @@ type SessionFilters struct {
 	MinimumDuration int
 	Limit           int
 	Page            int
+	// SessionIDs optionally constrains the query to a bounded set of sessions
+	// (used when combining ClickHouse filters with Postgres replay metadata).
+	SessionIDs []uuid.UUID
 }
 
 type SessionSummary struct {
@@ -93,6 +96,7 @@ type SessionSummary struct {
 	LCP             float64   `json:"lcp,omitempty"`
 	INP             float64   `json:"inp,omitempty"`
 	CLS             float64   `json:"cls,omitempty"`
+	HasReplay       bool      `json:"hasReplay,omitempty"`
 }
 
 type SessionFacet struct {
@@ -109,11 +113,12 @@ type SessionFacets struct {
 }
 
 type SessionPage struct {
-	Sessions []SessionSummary `json:"sessions"`
-	Page     int              `json:"page"`
-	Limit    int              `json:"limit"`
-	HasMore  bool             `json:"hasMore"`
-	Facets   SessionFacets    `json:"facets"`
+	Sessions              []SessionSummary `json:"sessions"`
+	Page                  int              `json:"page"`
+	Limit                 int              `json:"limit"`
+	HasMore               bool             `json:"hasMore"`
+	Facets                SessionFacets    `json:"facets"`
+	ReplayFilterTruncated bool             `json:"replayFilterTruncated,omitempty"`
 }
 
 type SessionRepository struct{ database *sql.DB }
@@ -164,7 +169,7 @@ func NormalizeSessionFilters(filters SessionFilters) (SessionFilters, error) {
 }
 
 func validSessionSignal(value string) bool {
-	return value == "" || value == "error" || value == "api_failure" || value == "slow_api" || value == "poor_vital"
+	return value == "" || value == "error" || value == "api_failure" || value == "slow_api" || value == "poor_vital" || value == "replay"
 }
 
 func validSessionSort(value string) bool {
@@ -323,6 +328,12 @@ func sessionRollupWhere(filters SessionFilters) (string, []any) {
 		clauses = append(clauses, "environment=?")
 		arguments = append(arguments, filters.Environment)
 	}
+	if len(filters.SessionIDs) > 0 {
+		clauses = append(clauses, sessionIDInClause(len(filters.SessionIDs)))
+		for _, id := range filters.SessionIDs {
+			arguments = append(arguments, id)
+		}
+	}
 	return strings.Join(clauses, " AND "), arguments
 }
 
@@ -401,7 +412,21 @@ func sessionWhere(filters SessionFilters) (string, []any) {
 			arguments = append(arguments, filter.value)
 		}
 	}
+	if len(filters.SessionIDs) > 0 {
+		clauses = append(clauses, sessionIDInClause(len(filters.SessionIDs)))
+		for _, id := range filters.SessionIDs {
+			arguments = append(arguments, id)
+		}
+	}
 	return strings.Join(clauses, " AND "), arguments
+}
+
+func sessionIDInClause(count int) string {
+	placeholders := make([]string, count)
+	for i := range placeholders {
+		placeholders[i] = "?"
+	}
+	return "session_id IN (" + strings.Join(placeholders, ",") + ")"
 }
 
 func sessionHaving(filters SessionFilters) (string, []any) {

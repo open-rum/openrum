@@ -14,6 +14,7 @@ export function SessionSignals({
     inp?: number;
     cls?: number;
     poorVitals?: number;
+    hasReplay?: boolean;
   };
 }) {
   const hasSlowApi = (session.slowestApiMs ?? 0) >= SLOW_API_THRESHOLD_MS;
@@ -22,9 +23,10 @@ export function SessionSignals({
     performanceRating(session.lcp ?? null, "LCP") === "poor" ||
     performanceRating(session.inp ?? null, "INP") === "poor" ||
     performanceRating(session.cls ?? null, "CLS") === "poor";
+  const hasReplay = Boolean(session.hasReplay);
   const hasAnomaly = poor || session.errors > 0 || session.apiFailures > 0 || hasSlowApi;
 
-  if (!hasAnomaly) {
+  if (!hasAnomaly && !hasReplay) {
     return (
       <span className="session-no-signals text-base-content/40" aria-label={tr("无异常")}>
         —
@@ -34,6 +36,7 @@ export function SessionSignals({
 
   return (
     <div className="session-signals">
+      {hasReplay ? <Badge variant="secondary">{tr("含回放")}</Badge> : null}
       {session.errors > 0 ? (
         <Badge variant="destructive">
           {session.errors === 1 ? tr("1 个错误") : session.errors + tr(" 错误")}

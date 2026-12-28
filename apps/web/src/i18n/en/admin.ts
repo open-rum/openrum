@@ -620,4 +620,6 @@ export default {
   "OpenRUM 密码不正确。": "Incorrect OpenRUM password.",
   "目录服务暂不可用，请稍后重试。": "Directory temporarily unavailable. Try again later.",
   "验证尝试次数过多，请稍后重试。": "Too many verification attempts. Try again later.",
+  "存储在对象存储 replays/ 前缀下的脱敏回放分片。":
+    "Privacy-filtered replay segments stored under the replays/ prefix in object storage.",
 };

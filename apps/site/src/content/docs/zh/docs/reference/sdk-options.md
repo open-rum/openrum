@@ -31,6 +31,7 @@ appliesTo: "@openrum/browser {versions.browser}"
 | `flushIntervalMs`     | `number`                         | `5000`         | 页面隐藏、`pagehide` 和重新联网时也会 Flush，见[上报机制](/zh/docs/sdk/browser/#上报机制)                                     |
 | `beaconEndpoint`      | `string`                         | 忽略           | 已弃用并忽略，`init()` 会输出警告；页面离开时改用 fetch keepalive 发到 DSN 地址                                               |
 | `configEndpoint`      | `string \| false`                | DSN Origin     | 从 `/api/v1/sdk/config` 获取远程采样；`false` 禁用                                                                            |
+| `replay`              | `Integration`                    | 未设置         | 来自 `@openrum/browser/replay` 的可选会话回放集成；详见 [Session Replay](/zh/docs/sdk/browser/session-replay/)              |
 | `integrations`        | `Integration[]`                  | 内置集合       | 替换而不是追加默认 Integration                                                                                                |
 
 0–1 之外的采样率会被忽略并使用内置默认值。每个采样率表示保留该类数据的 Session 比例，所有类型都用同一个按 Session 计算的值来判断，因此保留了 API Request 或错误的 Session 也一定保留了 Page View。只有错误可以高于 `eventSampleRate`：从未被采中的 Session 保留下来的错误带 `session_sampled: false`。

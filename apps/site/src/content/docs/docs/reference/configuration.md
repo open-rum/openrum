@@ -89,6 +89,7 @@ Instance defaults for how long data is kept. An Administrator can change an unlo
 | `OPENRUM_DEFAULT_RAW_RETENTION_DAYS` | No | `14` | Days to keep raw events, from 1 to 90. |
 | `OPENRUM_DEFAULT_AGGREGATE_RETENTION_DAYS` | No | `90` | Days to keep aggregates, from 1 to 730. |
 | `OPENRUM_DEFAULT_SOURCEMAP_RETENTION_DAYS` | No | `0` | Days to keep Source Map files, from 0 to 3650. `0` deletes them together with their Release. |
+| `OPENRUM_DEFAULT_REPLAY_RETENTION_DAYS` | No | `14` | Days to keep Session Replay segments in object storage, from 1 to 90. |
 
 ## Email (SMTP)
 

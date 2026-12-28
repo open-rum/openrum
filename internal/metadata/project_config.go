@@ -13,6 +13,7 @@ import (
 	"openrum/internal/capture"
 	"openrum/internal/config"
 	"openrum/internal/filter"
+	"openrum/internal/replay"
 )
 
 var ErrInvalidProjectConfig = errors.New("invalid project SDK configuration")
@@ -39,11 +40,15 @@ type ProjectSDKConfig struct {
 	// error limits. Nil when the project kept the SDK's own values.
 	ErrorDedupeWindowMs *int32 `json:"errorDedupeWindowMs,omitempty"`
 	MaxErrorsPerMinute  *int32 `json:"maxErrorsPerMinute,omitempty"`
+	// Replay holds the project's stored Session Replay settings. The SDK config
+	// handler projects it with live object-storage readiness and storage pressure.
+	Replay replay.Settings `json:"replay"`
 }
 
 type ProjectRetentionPolicy struct {
 	RawDays       int
 	AggregateDays int
+	ReplayDays    int
 }
 
 type ProjectConfigRepository struct{ database *sql.DB }
@@ -54,14 +59,14 @@ func NewProjectConfigRepository(database *sql.DB) *ProjectConfigRepository {
 
 func (repository *ProjectConfigRepository) Get(ctx context.Context, projectID uuid.UUID, now time.Time) (ProjectSDKConfig, error) {
 	var config ProjectSDKConfig
-	var filters, captureRules []byte
+	var filters, captureRules, replaySettings []byte
 	err := repository.database.QueryRowContext(ctx, `SELECT id,sdk_config_version,sdk_config_effective_at,
 		event_sample_rate,api_sample_rate,error_sample_rate,resource_sample_rate,emergency_sample_rate,emergency_expires_at,inbound_filters,api_capture_rules,
-		error_dedupe_window_ms,max_errors_per_minute
+		error_dedupe_window_ms,max_errors_per_minute,replay_settings
 		FROM projects WHERE id=$1 AND status='active'`, projectID).Scan(&config.ProjectID, &config.Version,
 		&config.EffectiveAt, &config.EventSampleRate, &config.APISampleRate, &config.ErrorSampleRate, &config.ResourceSampleRate,
 		&config.EmergencySampleRate, &config.EmergencyExpiresAt, &filters, &captureRules,
-		&config.ErrorDedupeWindowMs, &config.MaxErrorsPerMinute)
+		&config.ErrorDedupeWindowMs, &config.MaxErrorsPerMinute, &replaySettings)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ProjectSDKConfig{}, ErrNotFound
 	}
@@ -78,6 +83,11 @@ func (repository *ProjectConfigRepository) Get(ctx context.Context, projectID uu
 		return ProjectSDKConfig{}, err
 	}
 	config.APICapture = storedCapture.ClientProjection()
+	storedReplay, err := decodeReplaySettings(replaySettings)
+	if err != nil {
+		return ProjectSDKConfig{}, err
+	}
+	config.Replay = storedReplay
 	config.EffectiveAt = config.EffectiveAt.UTC()
 	if config.EmergencyExpiresAt != nil {
 		expires := config.EmergencyExpiresAt.UTC()
@@ -134,6 +144,7 @@ func resolveProjectRetentionPolicy(
 ) (ProjectRetentionPolicy, error) {
 	rawID := config.SettingID{Namespace: "retention", Key: "rawDays"}
 	aggregateID := config.SettingID{Namespace: "retention", Key: "aggregateDays"}
+	replayID := config.SettingID{Namespace: "retention", Key: "replayDays"}
 	var overrides map[config.SettingID]json.RawMessage
 	if projectRawDays != 0 {
 		override, err := json.Marshal(projectRawDays)
@@ -143,7 +154,8 @@ func resolveProjectRetentionPolicy(
 		overrides = map[config.SettingID]json.RawMessage{rawID: override}
 	}
 	resolved := config.ResolveSystemSettings(definitions, stored, overrides)
-	policy := ProjectRetentionPolicy{}
+	policy := ProjectRetentionPolicy{ReplayDays: replay.DefaultRetentionDays}
+	replayDefined := false
 	for _, setting := range resolved {
 		switch setting.ID {
 		case rawID:
@@ -154,9 +166,15 @@ func resolveProjectRetentionPolicy(
 			if err := json.Unmarshal(setting.Value, &policy.AggregateDays); err != nil {
 				return ProjectRetentionPolicy{}, fmt.Errorf("decode effective aggregate retention: %w", err)
 			}
+		case replayID:
+			replayDefined = true
+			if err := json.Unmarshal(setting.Value, &policy.ReplayDays); err != nil {
+				return ProjectRetentionPolicy{}, fmt.Errorf("decode effective replay retention: %w", err)
+			}
 		}
 	}
-	if policy.RawDays < 1 || policy.RawDays > 90 || policy.AggregateDays < 1 || policy.AggregateDays > 730 {
+	if policy.RawDays < 1 || policy.RawDays > 90 || policy.AggregateDays < 1 || policy.AggregateDays > 730 ||
+		(replayDefined && (policy.ReplayDays < 1 || policy.ReplayDays > 90)) {
 		return ProjectRetentionPolicy{}, fmt.Errorf("effective retention policy is incomplete or outside supported bounds")
 	}
 	return policy, nil

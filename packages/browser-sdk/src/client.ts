@@ -34,6 +34,7 @@ import {
   type CaptureSelection,
 } from "./capture.ts";
 import { compileFilters, type CompiledFilters, type FilterSettings } from "./filters.ts";
+import type { RemoteReplayConfig } from "./config.ts";
 import { runSafely, runSafelyAsync, type Diagnostics } from "./safety.ts";
 import { createUUID, SessionManager, type SessionDependencies } from "./session.ts";
 
@@ -92,6 +93,8 @@ export interface ClientOptions {
   beaconEndpoint?: string;
   /** Defaults to `/api/v1/sdk/config` on the ingest endpoint origin. Set false to disable. */
   configEndpoint?: string | false;
+  /** Optional Session Replay integration from `@openrum/browser/replay`. */
+  replay?: Integration;
   integrations?: Integration[];
 }
 
@@ -185,6 +188,9 @@ export class OpenRUMClient {
   #onRoute?: () => void;
   #onFields?: () => void;
   #onResourceError?: (target: EventTarget | null) => void;
+  #onError?: (event: ErrorEvent, context: EventContext) => void;
+  #replayConfig: RemoteReplayConfig | undefined;
+  #onReplayConfig?: (config: RemoteReplayConfig | undefined) => void;
   #filters: CompiledFilters | undefined;
   #capture: CompiledCapture | undefined;
   readonly #teardowns: Array<() => void> = [];
@@ -473,7 +479,10 @@ export class OpenRUMClient {
           priority: eventPriority(complete.type),
         };
         this.#sink.add(captured);
-        if (key) this.#errors.track(key, captured);
+        if (key) {
+          this.#errors.track(key, captured);
+          this.#onError?.(complete as ErrorEvent, resolved);
+        }
       });
     } finally {
       if (isLog) this.#capturingLog = false;
@@ -605,6 +614,43 @@ export class OpenRUMClient {
   /** Lets the resource integration hear about failed element loads. One listener. */
   onResourceError(listener: ((target: EventTarget | null) => void) | undefined): void {
     this.#onResourceError = listener;
+  }
+
+  /** Lets the replay integration react when an error event is accepted. One listener. */
+  onErrorEvent(listener: ((event: ErrorEvent, context: EventContext) => void) | undefined): void {
+    this.#onError = listener;
+  }
+
+  /** Updates the remote Session Replay configuration received from /api/v1/sdk/config. */
+  updateReplayConfig(config: RemoteReplayConfig | undefined): void {
+    runSafely(this.#diagnostics, undefined, () => {
+      this.#replayConfig = config;
+      this.#onReplayConfig?.(config);
+    });
+  }
+
+  replayConfig(): RemoteReplayConfig | undefined {
+    return this.#replayConfig;
+  }
+
+  onReplayConfig(listener: ((config: RemoteReplayConfig | undefined) => void) | undefined): void {
+    this.#onReplayConfig = listener;
+  }
+
+  /** Current session/page/user context snapshot for optional integrations such as Replay. */
+  currentContext(): EventContext {
+    return this.#context.snapshot();
+  }
+
+  /** Attaches an integration after init() (used by optional script bundles like openrum-replay.min.js). */
+  addIntegration(integration: Integration): void {
+    if (this.#state !== "running") return;
+    const teardown = runSafely<ReturnType<Integration["setup"]>>(
+      this.#diagnostics,
+      undefined,
+      () => integration.setup(this),
+    );
+    if (teardown) this.#teardowns.push(teardown);
   }
 
   /** Called by the error integration for a script, stylesheet or image that failed to load. */

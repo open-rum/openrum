@@ -1,6 +1,7 @@
 import { performanceRating } from "@/features/performance/score";
 import { tr } from "@/i18n";
 import { decodeIdentity, identity, sessionSample } from "./samples";
+import { demoReplaySummary, demoTimelineHasReplay } from "./replay";
 import type { LogEntry, LogPage } from "@/lib/api/logs";
 import type {
   SessionsResponse,
@@ -69,6 +70,7 @@ function log(i: number, end: number, environment?: string): LogEntry {
 export function issueEvents(filters: IssueFilters, fingerprint: string) {
   const variant = ISSUE_SEEDS.findIndex((seed) => seed.fingerprint === fingerprint);
   if (variant < 0) return [];
+  const hasReplay = demoPlatformKind(filters.projectId) === "web";
   return mockIssueEvents(filters, fingerprint).events.map((event, i) => {
     const { sessionId, eventId } = identity(
       5,
@@ -78,7 +80,7 @@ export function issueEvents(filters: IssueFilters, fingerprint: string) {
       filters.to.toISOString(),
       profile(filters.projectId).slot,
     );
-    return { ...event, sessionId, eventId };
+    return { ...event, sessionId, eventId, ...(hasReplay ? { hasReplay: true } : {}) };
   });
 }
 
@@ -123,7 +125,15 @@ function mapNativeRoute(route: string | undefined, kind: "ios" | "android"): str
 
 function adaptNativeTimeline(result: SessionTimeline, projectId: string): SessionTimeline {
   const kind = demoPlatformKind(projectId);
-  if (kind === "web") return result;
+  if (kind === "web") {
+    if (!demoTimelineHasReplay(result, projectId)) return result;
+    return {
+      ...result,
+      session: { ...result.session, hasReplay: true },
+      availability: { ...result.availability, replay: true },
+      replay: demoReplaySummary(result),
+    };
+  }
   const spec = MOBILE_DEMO_SPECS[kind];
   const releaseIdx = result.session.release?.endsWith(".2")
     ? 1
@@ -493,8 +503,10 @@ export function sessions(q: URLSearchParams, projectId = project.id): SessionsRe
   if (id && !all.some((s) => s.sessionId === id) && decodeIdentity(id)) all.push(build(id));
   const summaries = all.map((row) => row.session);
   all.sort((a, b) => b.session.endedAt.localeCompare(a.session.endedAt));
+  const replayOnly = q.get("signal") === "replay";
   const sessions = all
     .filter(({ session: s, events }) =>
+      (!replayOnly || Boolean(s.hasReplay)) &&
       matches(q, {
         "user.id": s.userId,
         session_id: s.sessionId,
