@@ -21,6 +21,7 @@ func TestHandlerAllowsOriginlessRequestsForNativeMobileProjects(t *testing.T) {
 	}{
 		{platform: metadata.SDKPlatformAndroid, sdkName: "openrum-android", key: "orr_pk_android"},
 		{platform: metadata.SDKPlatformIOS, sdkName: "openrum-ios", key: "orr_pk_ios"},
+		{platform: metadata.SDKPlatformReactNative, sdkName: "@openrum/react-native", key: "orr_pk_rn"},
 	} {
 		t.Run(string(tc.platform), func(t *testing.T) {
 			projectID := uuid.New()

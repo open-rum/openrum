@@ -1,6 +1,6 @@
 ---
 title: Event schema
-description: The OpenRUM Envelope V1 schema, expanded to every field, type and limit of the data a Browser SDK sends.
+description: The OpenRUM Envelope V1 schema, expanded to every field, type and limit accepted from Web, iOS, Android, React Native and custom clients.
 appliesTo: schema 1.0
 ---
 
@@ -8,7 +8,7 @@ appliesTo: schema 1.0
 
 Generated from `packages/protocol/schema/envelope-v1.json`; do not edit by hand.
 
-Schema version `1.0`. A Browser SDK sends one **Envelope** per request. An Envelope requires `schema_version`, `sent_at`, `sdk`, `context`, `events`, and carries between 1 and 100 Events.
+Schema version `1.0`. OpenRUM SDKs (Web, iOS, Android, React Native) and custom clients send one **Envelope** per request to `POST /ingest/v1/envelope`. An Envelope requires `schema_version`, `sent_at`, `sdk`, `context`, `events`, and carries between 1 and 100 Events.
 
 ## Envelope
 
@@ -101,11 +101,11 @@ What applies to every Event in the Envelope.
 | `page_view` | A page view or a route change | **`navigation_type`** |
 | `error` | A captured error, with its stack and the actions that led to it | **`error`**, `repeat_count`, `session_sampled`, `fingerprint`, `breadcrumbs` |
 | `web_vital` | A Core Web Vitals measurement | **`metric`** |
-| `api` | A request the browser made | **`request`** |
+| `api` | An HTTP/API request made by the client | **`request`** |
 | `custom` | A project-defined business Event with attributes and measurements | **`name`**, `attributes`, `measurements` |
 | `log` | A structured diagnostic log line | **`level`**, **`message`**, `logger`, `attributes` |
 | `resource` | A static resource load (script, stylesheet, image, font or other) | **`resource`** |
-| `mobile_vital` | undefined | **`metric`** |
+| `mobile_vital` | A mobile performance metric (app start, screen render time, or frame drop rate) | **`metric`** |
 
 ### Common fields
 
@@ -176,7 +176,7 @@ A Core Web Vitals measurement.
 
 ### `api`
 
-A request the browser made.
+An HTTP/API request made by the client.
 
 | Field | Type | Required | Limits |
 | --- | --- | --- | --- |
@@ -242,7 +242,7 @@ A static resource load (script, stylesheet, image, font or other).
 
 ### `mobile_vital`
 
-undefined.
+A mobile performance metric (app start, screen render time, or frame drop rate).
 
 | Field | Type | Required | Limits |
 | --- | --- | --- | --- |
@@ -256,5 +256,13 @@ undefined.
 | `value` | number | Yes | ≥ 0 |
 | `delta` | number | No | — |
 | `rating` | string | Yes | one of `good`, `needs-improvement`, `poor` |
+
+## Server validation and scrubbing rules
+
+- **Page URL schemes:** `context.page.url` must use `http://`, `https://`, or the native-screen `app://<package>/<path>` scheme (for example `app://com.example.shop/orders/12345`). Other schemes are rejected during normalization.
+- **Environments:** `context.environment` must be one of the four fixed environments: `development`, `test`, `staging`, or `production`.
+- **API headers and bodies:** `request_headers`, `response_headers`, `request_body`, and `response_body` are valid in the schema, but the consumer clears them unless the Project explicitly opted that endpoint into capture rules.
+- **Capability negotiation:** Optional additions (`repeat_count`, `session_sampled`, `resource`, `device_context`, `screen_change`, `mobile_vital`) are advertised in `eventFields` returned by `GET /api/v1/sdk/config` so newer SDKs stay compatible with older servers.
+- **HTTP transport:** Endpoint path, authentication header (`X-OpenRUM-Key`), compression, size limits, and native `Origin` rules are documented in [Ingest responses](/docs/reference/ingest-responses/).
 
 The canonical JSON Schema is the authority for bounds and formats. Generated Go validation is verified by `pnpm run protocol:check`.

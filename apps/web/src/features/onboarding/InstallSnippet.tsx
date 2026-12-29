@@ -43,6 +43,10 @@ const platformPlacement: Record<SDKPlatform, { file: string; instruction: string
     file: "MyApp.swift",
     instruction: tr("在应用启动入口（App.init 或 AppDelegate）中初始化一次。"),
   },
+  "react-native": {
+    file: "App.tsx",
+    instruction: tr("在应用入口（App.tsx 或 index.js）中初始化一次。"),
+  },
 };
 
 type InstallMethod = "install" | "package" | "cdn-sync" | "cdn-async";
@@ -50,7 +54,8 @@ const managers = ["pnpm", "npm", "yarn", "bun"] as const;
 
 export function InstallSnippet({ dsn, environment, platform }: InstallSnippetProps) {
   const [manager, setManager] = useState<(typeof managers)[number]>("pnpm");
-  const installCommand = manager + (manager === "npm" ? " install" : " add") + " @openrum/browser";
+  const sdkPackage = platform === "react-native" ? "@openrum/react-native" : "@openrum/browser";
+  const installCommand = manager + (manager === "npm" ? " install" : " add") + ` ${sdkPackage}`;
   const [copied, setCopied] = useState<InstallMethod | null>(null);
   const [cdnLoadMode, setCDNLoadMode] = useState<CDNLoadMode>("async");
   const placement = platformPlacement[platform];
@@ -71,6 +76,54 @@ export function InstallSnippet({ dsn, environment, platform }: InstallSnippetPro
     } catch {
       toast.error(tr("复制失败，请手动复制"));
     }
+  }
+
+  if (platform === "react-native") {
+    return (
+      <div className="flex min-w-0 flex-col gap-5">
+        <section className="space-y-2" aria-label={tr("安装 SDK")}>
+          <h3 className="text-sm font-medium">{tr("1. 安装 SDK")}</h3>
+          <Snippet
+            tools={
+              <div className="flex gap-1" role="group" aria-label={tr("包管理器")}>
+                {managers.map((name) => (
+                  <button
+                    key={name}
+                    type="button"
+                    aria-pressed={manager === name}
+                    className="rounded-md px-2 py-1 font-mono text-xs text-base-content/65 hover:text-base-content aria-pressed:bg-base-100 aria-pressed:text-base-content aria-pressed:shadow-sm"
+                    onClick={() => {
+                      setManager(name);
+                      setCopied(null);
+                    }}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
+            }
+            value={installCommand}
+            label={tr("终端")}
+            copyLabel={tr("复制命令")}
+            copied={copied === "install"}
+            onCopy={() => void copy("install", installCommand)}
+          />
+        </section>
+        <section className="space-y-2" aria-label={tr("初始化 SDK")}>
+          <div>
+            <h3 className="text-sm font-medium">{tr("2. 初始化 SDK")}</h3>
+            <p className="mt-1 text-sm text-base-content/70">{placement.instruction}</p>
+          </div>
+          <Snippet
+            value={packageSnippet}
+            label={placement.file}
+            copyLabel={tr("复制配置")}
+            copied={copied === "package"}
+            onCopy={() => void copy("package", packageSnippet)}
+          />
+        </section>
+      </div>
+    );
   }
 
   if (platform === "android" || platform === "ios") {

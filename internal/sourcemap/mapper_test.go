@@ -110,3 +110,23 @@ func TestMapperRecordsDeletedObjectAsMissingArtifact(t *testing.T) {
 		t.Fatalf("result=%+v err=%v", result, err)
 	}
 }
+
+func TestMapperMapsReactNativeHermesAndJSCStacks(t *testing.T) {
+	androidArtifact := readyArtifact(validMap, "index.android.bundle.map")
+	iosArtifact := readyArtifact(validMap, "main.jsbundle.map")
+	mapper := NewMapper(&fakeArtifacts{artifacts: []Artifact{androidArtifact, iosArtifact}}, &memoryStorage{contents: validMap}, nil)
+
+	hermesRaw := "TypeError: boom\n    at submitOrder (address at index.android.bundle:1:0)\n    at onPress (app:///index.android.bundle:1:0)"
+	hermesResult, err := mapper.MapStack(t.Context(), uuid.New(), "web@1", "", hermesRaw)
+	if err != nil || hermesResult.Status != "mapped" || len(hermesResult.Frames) != 2 ||
+		hermesResult.Frames[0].Original == nil || hermesResult.Frames[0].Original.Source != "src/app.ts" {
+		t.Fatalf("hermes result=%+v err=%v", hermesResult, err)
+	}
+
+	jscRaw := "submitOrder@main.jsbundle:1:0\nonPress@app:///main.jsbundle:1:0"
+	jscResult, err := mapper.MapStack(t.Context(), uuid.New(), "web@1", "", jscRaw)
+	if err != nil || jscResult.Status != "mapped" || len(jscResult.Frames) != 2 ||
+		jscResult.Frames[0].Original == nil || jscResult.Frames[0].Original.Source != "src/app.ts" {
+		t.Fatalf("jsc result=%+v err=%v", jscResult, err)
+	}
+}

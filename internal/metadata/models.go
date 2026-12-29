@@ -36,15 +36,16 @@ const (
 	ProjectStatusDisabled ProjectStatus = "disabled"
 	ProjectStatusDeleting ProjectStatus = "deleting"
 
-	SDKPlatformJavaScript SDKPlatform = "javascript"
-	SDKPlatformReact      SDKPlatform = "react"
-	SDKPlatformVue        SDKPlatform = "vue"
-	SDKPlatformNextJS     SDKPlatform = "nextjs"
-	SDKPlatformNuxt       SDKPlatform = "nuxt"
-	SDKPlatformAngular    SDKPlatform = "angular"
-	SDKPlatformSvelte     SDKPlatform = "svelte"
-	SDKPlatformAndroid    SDKPlatform = "android"
-	SDKPlatformIOS        SDKPlatform = "ios"
+	SDKPlatformJavaScript  SDKPlatform = "javascript"
+	SDKPlatformReact       SDKPlatform = "react"
+	SDKPlatformVue         SDKPlatform = "vue"
+	SDKPlatformNextJS      SDKPlatform = "nextjs"
+	SDKPlatformNuxt        SDKPlatform = "nuxt"
+	SDKPlatformAngular     SDKPlatform = "angular"
+	SDKPlatformSvelte      SDKPlatform = "svelte"
+	SDKPlatformAndroid     SDKPlatform = "android"
+	SDKPlatformIOS         SDKPlatform = "ios"
+	SDKPlatformReactNative SDKPlatform = "react-native"
 
 	// OverLimitReject refuses a request that is over the project's ingest
 	// limit. The cap is exact, and whichever callers arrive first in a second
@@ -159,7 +160,7 @@ func IsFixedEnvironment(environment string) bool {
 // desktop application rather than inside a web browser. Native clients do not
 // send HTTP Origin headers on ordinary requests.
 func IsNativeSDKPlatform(platform SDKPlatform) bool {
-	return platform == SDKPlatformAndroid || platform == SDKPlatformIOS
+	return platform == SDKPlatformAndroid || platform == SDKPlatformIOS || platform == SDKPlatformReactNative
 }
 
 // IsNativePlatform reports whether this project targets a native SDK platform.

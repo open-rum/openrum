@@ -45,6 +45,8 @@ export default {
   "在 Application.onCreate() 中初始化一次。": "Initialize once inside Application.onCreate().",
   "在应用启动入口（App.init 或 AppDelegate）中初始化一次。":
     "Initialize once at app startup (App.init or AppDelegate).",
+  "在应用入口（App.tsx 或 index.js）中初始化一次。":
+    "Initialize once in your app entry file (App.tsx or index.js).",
   "添加 Gradle 依赖": "Add Gradle dependencies",
   "1. 添加 Gradle 依赖": "1. Add Gradle dependencies",
   "添加 Swift Package 依赖": "Add Swift Package dependency",

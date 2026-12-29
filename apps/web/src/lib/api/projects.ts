@@ -16,10 +16,19 @@ export type Organization = {
 
 export type ProjectStatus = "active" | "disabled" | "deleting";
 export type SDKPlatform =
-  "javascript" | "react" | "vue" | "nextjs" | "nuxt" | "angular" | "svelte" | "android" | "ios";
+  | "javascript"
+  | "react"
+  | "vue"
+  | "nextjs"
+  | "nuxt"
+  | "angular"
+  | "svelte"
+  | "android"
+  | "ios"
+  | "react-native";
 
 export function isNativeSDKPlatform(platform?: SDKPlatform): boolean {
-  return platform === "android" || platform === "ios";
+  return platform === "android" || platform === "ios" || platform === "react-native";
 }
 
 export type OverLimitBehavior = "reject" | "sample";

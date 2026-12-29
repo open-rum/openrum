@@ -4,7 +4,7 @@ import type { SDKPlatform } from "@/lib/api/projects";
 export type DebugArtifactType = "sourcemap" | "proguard" | "dsym";
 
 export type SymbolProfile = {
-  kind: "web" | "android" | "ios";
+  kind: "web" | "android" | "ios" | "react-native";
   artifactType: DebugArtifactType;
   navLabel: string;
   artifactLabel: string;
@@ -116,6 +116,47 @@ export function getSymbolProfile(sdkPlatform?: SDKPlatform): SymbolProfile {
       selectReleaseHint: "选择左侧的一个版本，查看和管理它的 dSYM 符号表。",
       createdReleaseToast: (label) => `已登记版本 ${label}，现在可以上传 dSYM 符号表。`,
       deletedReleaseToast: (version) => `已删除版本 ${version} 及其 dSYM 符号表`,
+    };
+  }
+
+  if (sdkPlatform === "react-native") {
+    return {
+      kind: "react-native",
+      artifactType: "sourcemap",
+      navLabel: "Source Map",
+      artifactLabel: "Source Map",
+      pageDescription:
+        "上传 React Native（Hermes / Metro）构建产出的 .map 文件，将混淆压缩后的 JS 错误堆栈还原到原始源码。文件仅保存在私有存储中。",
+      tokenTitle: "Source Map 上传令牌",
+      tokenPurposePrefix: "供 CI 或 CLI 上传 React Native Source Map（环境变量 ",
+      setupTitle: "第一次使用：三步让 React Native Source Map 生效",
+      setupSubtitle: "在 RN Release 打包产出 bundle .map 后，用 CLI 自动登记版本并上传。",
+      step2Title: "配置 CI 上传命令",
+      step2Description:
+        "在 Android（index.android.bundle.map）或 iOS（main.jsbundle.map）打包后运行 CLI 上传。",
+      step3Description: "构建结束后，对应的版本和 Source Map 文件将自动显示在本页。",
+      quickStartDescription:
+        "在 React Native / Expo 构建生成 Hermes 或 Metro Source Map 后，使用 @openrum/cli 上传 .map 文件。",
+      docsPath: "sdk/react-native/",
+      needsUrlPrefix: false,
+      allowFolder: true,
+      showMatchTester: false,
+      extensions: [".map"],
+      extensionLabel: ".map",
+      inputAccept: ".map,application/json",
+      dropTitle: "拖放或选择 index.android.bundle.map / main.jsbundle.map",
+      dropHint: (maxMiB) =>
+        `支持上传 Metro 或 Hermes 合成后的 .map 文件，单个文件上限 ${maxMiB} MiB。`,
+      uploadSectionAriaLabel: "上传 Source Map",
+      selectFileAriaLabel: "选择 Source Map 文件",
+      selectedFilesText: (count) => `已选择 ${count} 个 .map 文件`,
+      ignoredFilesText: (count) => `，忽略 ${count} 个非 .map 文件`,
+      emptyArtifactLabel: "这个版本还没有上传 Source Map。",
+      emptyReleaseBadge: "无 Source Map",
+      releaseListDescription: "选择一个版本，在右侧查看、上传或删除它的 Source Map。",
+      selectReleaseHint: "选择左侧的一个版本，查看和管理它的 Source Map。",
+      createdReleaseToast: (label) => `已登记版本 ${label}，现在可以上传 Source Map。`,
+      deletedReleaseToast: (version) => `已删除版本 ${version} 及其 Source Map`,
     };
   }
 

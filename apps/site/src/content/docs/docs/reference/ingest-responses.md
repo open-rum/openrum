@@ -1,10 +1,10 @@
 ---
 title: Ingest responses
-description: Every status code and error code the Ingest endpoint returns, what causes it, and what the Browser SDK does with it.
+description: Every status code and error code the Ingest endpoints return, what causes it, and how OpenRUM SDKs handle it.
 appliesTo: Alpha
 ---
 
-The Browser SDK sends batches to the Ingest endpoint, `POST /ingest/v1/envelope`. This page lists what that endpoint can answer. Use it when the browser's network panel shows a status you do not recognize, or when you are writing a client that talks to Ingest directly. The order in which the checks run is on [Event pipeline](/docs/self-hosting/event-pipeline/).
+OpenRUM SDKs (Web, iOS, Android, and React Native) send event batches to `POST /ingest/v1/envelope`. This page lists what that endpoint can answer, plus a brief overview of Session Replay segment uploads (`POST /ingest/v1/replay`). Use it when a network inspector shows an unfamiliar status, or when writing a client that talks to Ingest directly. The order in which the checks run is on [Event pipeline](/docs/self-hosting/event-pipeline/).
 
 ## Request requirements
 
@@ -14,7 +14,7 @@ The Browser SDK sends batches to the Ingest endpoint, `POST /ingest/v1/envelope`
 | Key | One `X-OpenRUM-Key` header holding an active Project key |
 | Content type | `application/json` |
 | Encoding | None or `gzip` |
-| Origin | The `Origin` header must match one of the Project's allowed Origins |
+| Origin | For Web projects, the `Origin` header must match one of the Project's allowed Origins. Native and React Native projects (`ios`, `android`, `react-native`) may omit `Origin`; if an `Origin` header is sent, it must still match the allowlist |
 | Body | An Envelope with 1 to 100 Events |
 
 Size limits are enforced on the body:
@@ -80,7 +80,7 @@ A `429` carries three headers:
 
 The default ceilings are 1,000 requests per second per IP and 5,000 per Project. How to change them, and how to diagnose a sustained `429`, is on [Rate limits](/docs/product/rate-limits/).
 
-## What the Browser SDK does
+## What OpenRUM SDKs do
 
 | Response | SDK behavior |
 | --- | --- |
@@ -102,3 +102,7 @@ If a single Event is too large to fit in a request on its own, the SDK drops it 
 | Repeated `429` | `X-OpenRUM-RateLimit-Scope` first, then [Rate limits](/docs/product/rate-limits/) |
 | `503` | Kafka health; see [Kafka operations](/docs/self-hosting/dependencies/#kafka) |
 | `202` or `207` but nothing visible | Inspect `accepted`, `rejected` and `X-OpenRUM-Storage-Pressure` before [consumer lag and filters](/docs/self-hosting/event-pipeline/) |
+
+## Session Replay segments (`POST /ingest/v1/replay`)
+
+The Browser SDK's optional Session Replay integration uploads compressed recording segments separately to `POST /ingest/v1/replay` using the same `X-OpenRUM-Key` header, `Origin` allowlist, and rate-limit pipeline as `/ingest/v1/envelope` (requiring `application/json`, optional `gzip` with the same 100:1 decompression cap, and configured object storage). Replays are gated by Project replay settings and per-session size quotas, and drop gracefully during storage hard stops. See [Session Replay](/docs/sdk/browser/session-replay/).

@@ -14,6 +14,7 @@ import {
   dsymQuickStartSnippet,
   proguardQuickStartSnippet,
   quickStartSnippet,
+  reactNativeSourceMapQuickStartSnippet,
 } from "./releaseLinks";
 import { getSymbolProfile } from "./symbolProfile";
 
@@ -33,7 +34,9 @@ export function QuickStart({
   const mobileCode =
     profile.kind === "android"
       ? proguardQuickStartSnippet(window.location.origin, projectId)
-      : dsymQuickStartSnippet(window.location.origin, projectId);
+      : profile.kind === "react-native"
+        ? reactNativeSourceMapQuickStartSnippet(window.location.origin, projectId)
+        : dsymQuickStartSnippet(window.location.origin, projectId);
   const activeCode = profile.kind === "web" ? (mode === "vite" ? viteCode : cliCode) : mobileCode;
 
   async function copySnippet() {
@@ -84,7 +87,9 @@ export function QuickStart({
               <span className="text-xs font-medium text-base-content/70">
                 {profile.kind === "android"
                   ? "Gradle / CI 命令（@openrum/cli）"
-                  : "Xcode Archive / CI 命令（@openrum/cli）"}
+                  : profile.kind === "react-native"
+                    ? "React Native / Expo CI 命令（@openrum/cli）"
+                    : "Xcode Archive / CI 命令（@openrum/cli）"}
               </span>
               <Button type="button" variant="outline" size="sm" onClick={() => void copySnippet()}>
                 {copied ? <CheckIcon /> : <CopyIcon />}
@@ -120,6 +125,12 @@ export function QuickStart({
                 <>
                   <code>--release</code> 与 <code>--dist</code> 必须分别对应应用的{" "}
                   <code>CFBundleShortVersionString</code> 与 <code>CFBundleVersion</code>。{" "}
+                </>
+              ) : profile.kind === "react-native" ? (
+                <>
+                  <code>--release</code> 与 <code>--dist</code> 必须与{" "}
+                  <code>@openrum/react-native</code> 中 <code>init()</code> 的配置一致（建议用{" "}
+                  <code>ios-*</code> / <code>android-*</code> 区分双端包）。{" "}
                 </>
               ) : (
                 <>

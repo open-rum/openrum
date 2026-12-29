@@ -118,3 +118,11 @@ export function dsymQuickStartSnippet(origin: string, projectId: string) {
       : origin;
   return `# 在 Xcode Archive 产出 .dSYM 包之后运行（macOS 自动调用 dwarfdump + nm 提取符号表）\nOPENRUM_BASE_URL="${baseUrl}" \\\nOPENRUM_PROJECT_ID="${projectId}" \\\nOPENRUM_UPLOAD_TOKEN="$OPENRUM_UPLOAD_TOKEN" \\\nnpx @openrum/cli dsym upload \\\n  --release "1.4.0" \\\n  --dist "42" \\\n  --file "$DWARF_DSYM_FOLDER_PATH/$DWARF_DSYM_FILE_NAME"`;
 }
+
+export function reactNativeSourceMapQuickStartSnippet(origin: string, projectId: string) {
+  const baseUrl =
+    import.meta.env.VITE_DEMO_MODE === "true" || (import.meta.env.DEV && devMockMode)
+      ? "https://openrum.example.com"
+      : origin;
+  return `# 在 React Native / Expo 产出 Hermes 或 Metro Source Map 后运行\n# Android 常见产物：index.android.bundle.map；iOS 常见产物：main.jsbundle.map\nOPENRUM_BASE_URL="${baseUrl}" \\\nOPENRUM_PROJECT_ID="${projectId}" \\\nOPENRUM_UPLOAD_TOKEN="$OPENRUM_UPLOAD_TOKEN" \\\nnpx @openrum/cli sourcemaps upload \\\n  --release "2.4.0" \\\n  --dist "android-20400" \\\n  --out-dir ./build/sourcemaps \\\n  --url-prefix ""`;
+}

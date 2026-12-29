@@ -176,10 +176,10 @@ const schemaText = {
   en: {
     title: "Event schema",
     description:
-      "The OpenRUM Envelope V1 schema, expanded to every field, type and limit of the data a Browser SDK sends.",
+      "The OpenRUM Envelope V1 schema, expanded to every field, type and limit accepted from Web, iOS, Android, React Native and custom clients.",
     generated: "Generated from `packages/protocol/schema/envelope-v1.json`; do not edit by hand.",
     intro: (version, required, min, max) =>
-      `Schema version \`${version}\`. A Browser SDK sends one **Envelope** per request. An Envelope requires ${required}, and carries between ${min} and ${max} Events.`,
+      `Schema version \`${version}\`. OpenRUM SDKs (Web, iOS, Android, React Native) and custom clients send one **Envelope** per request to \`POST /ingest/v1/envelope\`. An Envelope requires ${required}, and carries between ${min} and ${max} Events.`,
     columns: ["Field", "Type", "Required", "Limits"],
     yes: "Yes",
     no: "No",
@@ -199,11 +199,21 @@ const schemaText = {
       page_view: "A page view or a route change",
       error: "A captured error, with its stack and the actions that led to it",
       web_vital: "A Core Web Vitals measurement",
-      api: "A request the browser made",
+      api: "An HTTP/API request made by the client",
       custom: "A project-defined business Event with attributes and measurements",
       log: "A structured diagnostic log line",
       resource: "A static resource load (script, stylesheet, image, font or other)",
+      mobile_vital:
+        "A mobile performance metric (app start, screen render time, or frame drop rate)",
     },
+    conventionsHeading: "Server validation and scrubbing rules",
+    conventionsBody: [
+      "- **Page URL schemes:** `context.page.url` must use `http://`, `https://`, or the native-screen `app://<package>/<path>` scheme (for example `app://com.example.shop/orders/12345`). Other schemes are rejected during normalization.",
+      "- **Environments:** `context.environment` must be one of the four fixed environments: `development`, `test`, `staging`, or `production`.",
+      "- **API headers and bodies:** `request_headers`, `response_headers`, `request_body`, and `response_body` are valid in the schema, but the consumer clears them unless the Project explicitly opted that endpoint into capture rules.",
+      "- **Capability negotiation:** Optional additions (`repeat_count`, `session_sampled`, `resource`, `device_context`, `screen_change`, `mobile_vital`) are advertised in `eventFields` returned by `GET /api/v1/sdk/config` so newer SDKs stay compatible with older servers.",
+      "- **HTTP transport:** Endpoint path, authentication header (`X-OpenRUM-Key`), compression, size limits, and native `Origin` rules are documented in [Ingest responses](/docs/reference/ingest-responses/).",
+    ].join("\n"),
     list: ", ",
     stop: ".",
     limitSeparator: "; ",
@@ -244,10 +254,10 @@ const schemaText = {
   zh: {
     title: "Event Schema",
     description:
-      "OpenRUM Envelope V1 Schema 的完整展开：Browser SDK 发送的数据中每个字段、类型和限制。",
+      "OpenRUM Envelope V1 Schema 的完整展开：Web、iOS、Android、React Native SDK 及自定义客户端上报数据中每个字段、类型和限制。",
     generated: "本页根据 `packages/protocol/schema/envelope-v1.json` 生成，请勿手工修改。",
     intro: (version, required, min, max) =>
-      `Schema 版本 \`${version}\`。Browser SDK 每次请求发送一个 **Envelope**。Envelope 必须包含 ${required}，并携带 ${min}–${max} 个 Event。`,
+      `Schema 版本 \`${version}\`。OpenRUM 各端 SDK（Web、iOS、Android、React Native）与自定义客户端每次向 \`POST /ingest/v1/envelope\` 发送一个 **Envelope**。Envelope 必须包含 ${required}，并携带 ${min}–${max} 个 Event。`,
     columns: ["字段", "类型", "必填", "限制"],
     yes: "是",
     no: "否",
@@ -267,11 +277,20 @@ const schemaText = {
       page_view: "一次页面访问或路由切换",
       error: "捕获到的错误，包括堆栈和导致它的操作",
       web_vital: "一项 Core Web Vitals 指标",
-      api: "浏览器发出的一次请求",
+      api: "客户端发出的一次 HTTP/API 请求",
       custom: "项目自定义的业务 Event，带属性和度量",
       log: "一条结构化的诊断日志",
       resource: "一次静态资源加载（脚本、样式表、图片、字体或其他）",
+      mobile_vital: "一项移动端性能指标（冷热启动、首屏渲染耗时或掉帧/卡顿率）",
     },
+    conventionsHeading: "服务端校验与清洗约定",
+    conventionsBody: [
+      "- **页面 URL 协议：** `context.page.url` 仅接受 `http://`、`https://`，以及移动端专用的 `app://<package>/<path>`（例如 `app://com.example.shop/orders/12345`），其他 scheme 在标准化阶段会被拒收。",
+      "- **固定环境集合：** `context.environment` 必须属于四个固定环境之一：`development`、`test`、`staging`、`production`。",
+      "- **API Header 与 Body 过滤：** `request_headers`、`response_headers`、`request_body`、`response_body` 在 Schema 中合法，但消费端默认会清空，仅对项目在设置中显式开启采集规则的端点保留。",
+      "- **能力协商：** 扩展能力（`repeat_count`、`session_sampled`、`resource`、`device_context`、`screen_change`、`mobile_vital`）通过 `GET /api/v1/sdk/config` 返回的 `eventFields` 宣告，以确保新版 SDK 兼容旧版服务端。",
+      "- **HTTP 传输规范：** 上报路径、认证头（`X-OpenRUM-Key`）、压缩、体积上限与移动端 `Origin` 规则见[Ingest 响应码](/zh/docs/reference/ingest-responses/)。",
+    ].join("\n"),
     list: "、",
     stop: "。",
     limitSeparator: "；",
@@ -446,6 +465,7 @@ function eventSchemaPage(locale) {
     eventParts.push(part.join("\n\n"));
   }
   sections.push(eventParts.join("\n\n"));
+  sections.push(`## ${t.conventionsHeading}\n\n${t.conventionsBody}`);
 
   return `---
 title: ${t.title}

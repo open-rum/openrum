@@ -1,0 +1,206 @@
+---
+title: React Native SDK
+description: 面向 React Native 与 Expo 的纯 TypeScript OpenRUM SDK：全局错误捕获、React Navigation 路由追踪、fetch 监控、Mobile Vitals、离线队列持久化以及 Hermes / Metro Source Map 还原。
+appliesTo: "OpenRUM {versions.openrum} · React Native SDK"
+---
+
+import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starlight/components";
+
+`@openrum/react-native` 将 **React Native** 和 **Expo**（同时支持 Expo Go / Managed 与 Bare 工程）接入同一套自托管 OpenRUM 平台，直接复用 **Envelope V1** 协议、ClickHouse 汇总表、移动端性能视图与 Source Map 源码还原管道。
+
+<Aside type="note" title="零强制原生链接">
+  `@openrum/react-native` 采用纯 TypeScript 实现，不要求任何原生模块链接，无需改动 Xcode 或 Gradle，即可在 Expo Go、Expo Managed 与 Bare React Native 工程中开箱即用。原生崩溃桥接（SIGSEGV / ANR）已预留 `nativeBridge` 扩展口，计划作为后续可选能力提供。
+</Aside>
+
+## 核心采集能力
+
+- **JS 与 React 错误捕获** — 链式挂接 `ErrorUtils.setGlobalHandler`、监听未处理 Promise Rejection，并导出零 DOM 依赖的 `OpenRUMErrorBoundary`，内置 10 秒重复错误折叠（`repeat_count`）与面包屑。
+- **API 请求与链路追踪** — 自动拦截 `global.fetch`，清理 URL 查询参数与凭据，自动跳过 OpenRUM 自身上报/配置地址，按 `tracePropagationTargets` 注入 W3C `traceparent` 请求头，并遵循项目级 `apiCapture` 规则。
+- **页面路由追踪** — 以 `app://<packageName><route>` 和 `page_view`（`navigation_type: "screen_change"`）上报页面切换，内置 React Navigation 适配器，并提供适合 Expo Router 的 `trackScreen()` API。
+- **移动端性能指标（Mobile Vitals）** — 上报 JS 冷启动 TTI（`APP_START_COLD`）、页面首帧渲染（`TTID`）、业务可交互耗时（`markScreenInteractive()` 触发 `TTFD`）以及 JS 掉帧/卡顿率（`SLOW_FRAME_RATE` / `FROZEN_FRAME_RATE`）。
+- **前后台会话与离线持久化** — 切后台自动冲刷队列，后台驻留超过 30 分钟切回前台自动轮转 `session_id`；传入 `AsyncStorage` 或 `MMKV` 等存储适配器后，断网批次可持久化并在重启后补发。
+
+## 快速接入
+
+<Steps>
+
+1. ### 在控制台创建 React Native 项目
+
+   打开 **项目 → 创建项目**，将 SDK 平台选择为 **React Native**，复制生成的公开 DSN（`https://<write_key>@<host>/ingest/v1/envelope`）。React Native 项目无需配置 **允许的域名（Allowed Origins）**。
+
+2. ### 安装 `@openrum/react-native`
+
+   <Tabs syncKey="rn-pkg-manager">
+     <TabItem label="pnpm">
+
+   ```sh
+   pnpm add @openrum/react-native
+   ```
+
+     </TabItem>
+     <TabItem label="npm">
+
+   ```sh
+   npm install @openrum/react-native
+   ```
+
+     </TabItem>
+     <TabItem label="yarn">
+
+   ```sh
+   yarn add @openrum/react-native
+   ```
+
+     </TabItem>
+   </Tabs>
+
+3. ### 在应用入口初始化一次
+
+   在 `App.tsx`（或 `index.js`）渲染根组件之前调用一次 `init()`，传入 `fromReactNative({ Platform, Dimensions, AppState })` 以自动采集系统版本、屏幕分辨率与前后台切换：
+
+   ```tsx title="App.tsx"
+   import { AppState, Dimensions, Platform } from "react-native";
+   import {
+     fromReactNative,
+     init,
+     OpenRUMErrorBoundary,
+   } from "@openrum/react-native";
+
+   init({
+     dsn: "https://YOUR_PUBLIC_KEY@rum.example.com/ingest/v1/envelope",
+     environment: __DEV__ ? "development" : "production",
+     release: "2.4.0",
+     dist: Platform.OS === "ios" ? "ios-20400" : "android-20400",
+     packageName: "com.example.shop",
+     tracePropagationTargets: ["api.example.com"],
+     runtime: fromReactNative({ Platform, Dimensions, AppState }),
+   });
+
+   export default function App() {
+     return (
+       <OpenRUMErrorBoundary>
+         <RootNavigator />
+       </OpenRUMErrorBoundary>
+     );
+   }
+   ```
+
+4. ### 接入页面路由追踪
+
+   <Tabs syncKey="rn-routing">
+     <TabItem label="React Navigation">
+
+   ```tsx title="navigation/RootNavigator.tsx"
+   import { useRef } from "react";
+   import {
+     NavigationContainer,
+     useNavigationContainerRef,
+   } from "@react-navigation/native";
+   import { createReactNavigationIntegration } from "@openrum/react-native/navigation";
+
+   const navigationIntegration = createReactNavigationIntegration();
+
+   export function RootNavigator() {
+     const navigationRef = useNavigationContainerRef();
+     const detachRef = useRef<(() => void) | null>(null);
+
+     return (
+       <NavigationContainer
+         ref={navigationRef}
+         onReady={() => {
+           detachRef.current?.();
+           detachRef.current =
+             navigationIntegration.registerNavigationContainer(navigationRef);
+         }}
+       >
+         {/* Stack / Tab 导航器 */}
+       </NavigationContainer>
+     );
+   }
+   ```
+
+     </TabItem>
+     <TabItem label="Expo Router">
+
+   ```tsx title="app/_layout.tsx"
+   import { useEffect } from "react";
+   import { Stack, usePathname } from "expo-router";
+   import { trackScreen } from "@openrum/react-native";
+
+   export default function RootLayout() {
+     const pathname = usePathname();
+
+     useEffect(() => {
+       if (pathname) trackScreen(pathname);
+     }, [pathname]);
+
+     return <Stack />;
+   }
+   ```
+
+     </TabItem>
+   </Tabs>
+
+</Steps>
+
+## 离线队列持久化与设备信息补充
+
+传入任意实现了 `{ getItem, setItem, removeItem }` 的存储适配器（例如 `@react-native-async-storage/async-storage` 或 `MMKV` 包装），即可持久化 `anonymous_user_id` 并在断网重启后自动重发未成功送达的批次：
+
+```ts title="openrum.ts"
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { init, fromReactNative } from "@openrum/react-native";
+import { AppState, Dimensions, Platform } from "react-native";
+
+init({
+  dsn: "https://YOUR_PUBLIC_KEY@rum.example.com/ingest/v1/envelope",
+  environment: "production",
+  release: "2.4.0",
+  packageName: "com.example.shop",
+  storage: AsyncStorage,
+  device: {
+    model: "iPhone16,2",
+    network_type: "wifi",
+  },
+  runtime: fromReactNative({ Platform, Dimensions, AppState }),
+});
+```
+
+## Hermes 与 Metro Source Map 源码还原
+
+OpenRUM 后端已原生识别 **Hermes**（`at submitOrder (address at index.android.bundle:1:45210)`）、**JSC**（`submitOrder@main.jsbundle:1:45210`）以及 `app:///` 形式的 React Native 堆栈帧。
+
+在生产构建中还原 TypeScript / TSX 原始行号只需两步：
+
+1. 在 CI 打包时保留最终 Source Map（Android 通常为 `index.android.bundle.map`，iOS 通常为 `main.jsbundle.map`；启用 Hermes 时使用 React Native Gradle / Xcode 构建任务合成后的最终 `.map`）。
+2. 使用 `@openrum/cli` 上传 `.map` 文件，确保 `--release` 与 `--dist` 和 `init()` 中的配置完全一致：
+
+```sh
+OPENRUM_BASE_URL="https://rum.example.com" \
+OPENRUM_PROJECT_ID="<PROJECT_ID>" \
+OPENRUM_UPLOAD_TOKEN="$OPENRUM_UPLOAD_TOKEN" \
+npx @openrum/cli@{versions.cli} sourcemaps upload \
+  --release "2.4.0" \
+  --dist "android-20400" \
+  --out-dir ./build/sourcemaps \
+  --url-prefix ""
+```
+
+<Aside type="tip" title="用 --dist 区分 iOS 与 Android 包">
+  如果 iOS 和 Android 共用同一个 `release`（例如 `2.4.0`），建议在 `init()` 和 `openrum sourcemaps upload` 中分别使用 `ios-20400`、`android-20400` 这样的 `dist` 值，避免双端 `.map` 互相覆盖。
+</Aside>
+
+## 下一步
+
+<CardGrid>
+  <LinkCard
+    title="Event Schema"
+    description="查看完整的 Envelope V1 字段、`mobile_vital` 指标与 `app://` URL 规则。"
+    href="/zh/docs/reference/event-schema/"
+  />
+  <LinkCard
+    title="Source Map 概览"
+    description="配置实例对象存储、创建上传令牌并排查 Release 匹配问题。"
+    href="/zh/docs/sdk/source-maps/"
+  />
+</CardGrid>

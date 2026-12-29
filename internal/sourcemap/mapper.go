@@ -16,7 +16,44 @@ const (
 	MaxStackFrames = 50
 )
 
-var stackFramePattern = regexp.MustCompile(`(?m)^\s*(?:at\s+)?([^\n(]*?)(?:\s*\()?((?:(?:https?|file|webpack)://|/)[^\s)]+):(\d+):(\d+)\)?\s*$`)
+var (
+	stackFramePattern         = regexp.MustCompile(`^\s*(?:at\s+)?([^\n(@]*?)(?:\s*\(|\s*@)?((?:(?:https?|file|webpack|app)://|/)[^\s)]+):(\d+):(\d+)\)?\s*$`)
+	hermesStackFramePattern   = regexp.MustCompile(`^\s*(?:at\s+)?(?:([^\n(]*?)\s*\(\s*)?address at\s+([^\s):]+):(\d+):(\d+)\)?\s*$`)
+	rnBundleStackFramePattern = regexp.MustCompile(`^\s*(?:at\s+)?(?:([^\n(@]*?)(?:\s*\(|\s*@))?([A-Za-z0-9._/-]+\.(?:bundle|jsbundle|hbc)(?:\?[^\s):]*)?):(\d+):(\d+)\)?\s*$`)
+)
+
+func parseJSStackFrames(raw string, maxFrames int) []StackFrame {
+	frames := make([]StackFrame, 0, min(maxFrames, 16))
+	for _, line := range strings.Split(raw, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" {
+			continue
+		}
+		var match []string
+		switch {
+		case stackFramePattern.MatchString(trimmed):
+			match = stackFramePattern.FindStringSubmatch(trimmed)
+		case hermesStackFramePattern.MatchString(trimmed):
+			match = hermesStackFramePattern.FindStringSubmatch(trimmed)
+		case rnBundleStackFramePattern.MatchString(trimmed):
+			match = rnBundleStackFramePattern.FindStringSubmatch(trimmed)
+		default:
+			continue
+		}
+		lineNum, _ := strconv.Atoi(match[3])
+		colNum, _ := strconv.Atoi(match[4])
+		frames = append(frames, StackFrame{
+			Function: strings.TrimSpace(match[1]),
+			URL:      match[2],
+			Line:     lineNum,
+			Column:   colNum,
+		})
+		if len(frames) == maxFrames {
+			break
+		}
+	}
+	return frames
+}
 
 type StackFrame struct {
 	Function string            `json:"function,omitempty"`
@@ -77,8 +114,8 @@ func (mapper *Mapper) MapStack(ctx context.Context, projectID uuid.UUID, release
 		result.Failure = FailureResourceLimit
 		return result, nil
 	}
-	matches := stackFramePattern.FindAllStringSubmatch(raw, MaxStackFrames+1)
-	if len(matches) == 0 {
+	parsedFrames := parseJSStackFrames(raw, MaxStackFrames+1)
+	if len(parsedFrames) == 0 {
 		jvmMatches := jvmStackFramePattern.FindAllStringSubmatch(raw, MaxStackFrames+1)
 		if len(jvmMatches) > 0 {
 			return mapper.mapJVMStack(ctx, projectID, release, dist, raw, jvmMatches)
@@ -90,8 +127,8 @@ func (mapper *Mapper) MapStack(ctx context.Context, projectID uuid.UUID, release
 		result.Failure = FailureNoMapping
 		return result, nil
 	}
-	if len(matches) > MaxStackFrames {
-		matches = matches[:MaxStackFrames]
+	if len(parsedFrames) > MaxStackFrames {
+		parsedFrames = parsedFrames[:MaxStackFrames]
 		result.Failure = FailureResourceLimit
 	}
 	ready, err := mapper.artifacts.ReadyArtifacts(ctx, projectID, release, dist)
@@ -109,10 +146,7 @@ func (mapper *Mapper) MapStack(ctx context.Context, projectID uuid.UUID, release
 	// outcomes, including failures the shared cache does not keep.
 	loaded := make(map[string]loadedMap)
 	mappedCount := 0
-	for _, match := range matches {
-		line, _ := strconv.Atoi(match[3])
-		column, _ := strconv.Atoi(match[4])
-		frame := StackFrame{Function: strings.TrimSpace(match[1]), URL: match[2], Line: line, Column: column}
+	for _, frame := range parsedFrames {
 		candidate, err := MatchArtifact(candidates, release, dist, frame.URL)
 		var parsed *ParsedMap
 		if err == nil {

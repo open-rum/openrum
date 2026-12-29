@@ -1,0 +1,206 @@
+---
+title: React Native SDK
+description: Pure TypeScript OpenRUM SDK for React Native and Expo — global error capture, React Navigation tracking, fetch monitoring, Mobile Vitals, offline persistence, and Hermes/Metro Source Maps.
+appliesTo: "OpenRUM {versions.openrum} · React Native SDK"
+---
+
+import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starlight/components";
+
+`@openrum/react-native` connects **React Native** and **Expo** (both Managed / Expo Go and Bare workflows) to your self-hosted OpenRUM instance using the same **Envelope V1** protocol, ClickHouse rollups, Mobile Performance views, and Source Map symbolication pipeline.
+
+<Aside type="note" title="Zero required native linking">
+  `@openrum/react-native` ships as pure TypeScript with no mandatory native module linking, so you can install it directly in Expo Go, Expo Managed projects, and Bare React Native apps without touching Xcode or Gradle. Native crash bridges (for SIGSEGV / ANR) are planned as an optional add-on on top of the `nativeBridge` hook.
+</Aside>
+
+## What it captures
+
+- **JavaScript & React errors** — chains `ErrorUtils.setGlobalHandler`, listens for unhandled Promise rejections, and exports `OpenRUMErrorBoundary` (zero DOM dependencies) with 10-second repeat folding (`repeat_count`) and breadcrumbs.
+- **API requests & distributed tracing** — instruments `global.fetch`, strips query strings and credentials, skips OpenRUM's own ingest/config endpoints, injects W3C `traceparent` headers for configured `tracePropagationTargets`, and honors Project-level `apiCapture` rules.
+- **Screen navigation** — tracks screen views as `page_view` (`navigation_type: "screen_change"`) under `app://<packageName><route>`, with a built-in adapter for React Navigation and a hook-friendly `trackScreen()` API for Expo Router.
+- **Mobile Vitals** — reports JS cold-start TTI (`APP_START_COLD`), screen initial render (`TTID`), interactive mark (`TTFD` via `markScreenInteractive()`), and JS frame drop rates (`SLOW_FRAME_RATE` / `FROZEN_FRAME_RATE`).
+- **Session lifecycle & offline queue** — flushes automatically when backgrounded, rotates `session_id` after 30 minutes in the background, and persists failed batches when you pass a storage adapter such as `AsyncStorage` or `MMKV`.
+
+## Quick start
+
+<Steps>
+
+1. ### Create a React Native project in the Console
+
+   Open **Projects → Create project**, select **React Native** as the SDK platform, and copy the public DSN (`https://<write_key>@<host>/ingest/v1/envelope`). React Native projects do not require **Allowed Origins**.
+
+2. ### Install `@openrum/react-native`
+
+   <Tabs syncKey="rn-pkg-manager">
+     <TabItem label="pnpm">
+
+   ```sh
+   pnpm add @openrum/react-native
+   ```
+
+     </TabItem>
+     <TabItem label="npm">
+
+   ```sh
+   npm install @openrum/react-native
+   ```
+
+     </TabItem>
+     <TabItem label="yarn">
+
+   ```sh
+   yarn add @openrum/react-native
+   ```
+
+     </TabItem>
+   </Tabs>
+
+3. ### Initialize once at your app entry
+
+   Call `init()` once in `App.tsx` (or `index.js`) before rendering your root component. Pass `fromReactNative({ Platform, Dimensions, AppState })` so the SDK collects OS, screen size, and foreground/background transitions automatically:
+
+   ```tsx title="App.tsx"
+   import { AppState, Dimensions, Platform } from "react-native";
+   import {
+     fromReactNative,
+     init,
+     OpenRUMErrorBoundary,
+   } from "@openrum/react-native";
+
+   init({
+     dsn: "https://YOUR_PUBLIC_KEY@rum.example.com/ingest/v1/envelope",
+     environment: __DEV__ ? "development" : "production",
+     release: "2.4.0",
+     dist: Platform.OS === "ios" ? "ios-20400" : "android-20400",
+     packageName: "com.example.shop",
+     tracePropagationTargets: ["api.example.com"],
+     runtime: fromReactNative({ Platform, Dimensions, AppState }),
+   });
+
+   export default function App() {
+     return (
+       <OpenRUMErrorBoundary>
+         <RootNavigator />
+       </OpenRUMErrorBoundary>
+     );
+   }
+   ```
+
+4. ### Track screen transitions
+
+   <Tabs syncKey="rn-routing">
+     <TabItem label="React Navigation">
+
+   ```tsx title="navigation/RootNavigator.tsx"
+   import { useRef } from "react";
+   import {
+     NavigationContainer,
+     useNavigationContainerRef,
+   } from "@react-navigation/native";
+   import { createReactNavigationIntegration } from "@openrum/react-native/navigation";
+
+   const navigationIntegration = createReactNavigationIntegration();
+
+   export function RootNavigator() {
+     const navigationRef = useNavigationContainerRef();
+     const detachRef = useRef<(() => void) | null>(null);
+
+     return (
+       <NavigationContainer
+         ref={navigationRef}
+         onReady={() => {
+           detachRef.current?.();
+           detachRef.current =
+             navigationIntegration.registerNavigationContainer(navigationRef);
+         }}
+       >
+         {/* Stack / Tab navigators */}
+       </NavigationContainer>
+     );
+   }
+   ```
+
+     </TabItem>
+     <TabItem label="Expo Router">
+
+   ```tsx title="app/_layout.tsx"
+   import { useEffect } from "react";
+   import { Stack, usePathname } from "expo-router";
+   import { trackScreen } from "@openrum/react-native";
+
+   export default function RootLayout() {
+     const pathname = usePathname();
+
+     useEffect(() => {
+       if (pathname) trackScreen(pathname);
+     }, [pathname]);
+
+     return <Stack />;
+   }
+   ```
+
+     </TabItem>
+   </Tabs>
+
+</Steps>
+
+## Offline persistence and device metadata
+
+Pass any key-value store matching `{ getItem, setItem, removeItem }` (such as `@react-native-async-storage/async-storage` or an `MMKV` wrapper) to persist `anonymous_user_id` and retry unsent envelopes after a restart:
+
+```ts title="openrum.ts"
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { init, fromReactNative } from "@openrum/react-native";
+import { AppState, Dimensions, Platform } from "react-native";
+
+init({
+  dsn: "https://YOUR_PUBLIC_KEY@rum.example.com/ingest/v1/envelope",
+  environment: "production",
+  release: "2.4.0",
+  packageName: "com.example.shop",
+  storage: AsyncStorage,
+  device: {
+    model: "iPhone16,2",
+    network_type: "wifi",
+  },
+  runtime: fromReactNative({ Platform, Dimensions, AppState }),
+});
+```
+
+## Hermes and Metro Source Maps
+
+OpenRUM's backend parser recognizes **Hermes** (`at submitOrder (address at index.android.bundle:1:45210)`), **JSC** (`submitOrder@main.jsbundle:1:45210`), and `app:///` bundle stack frames automatically.
+
+To restore production stack traces back to original TypeScript/TSX source lines:
+
+1. Generate the release bundle Source Map during CI (for example `index.android.bundle.map` on Android or `main.jsbundle.map` on iOS; when Hermes is enabled, use the composed Hermes map produced by React Native's Gradle / Xcode build tasks).
+2. Upload the `.map` files with `@openrum/cli` using the **same** `--release` and `--dist` passed to `init()`:
+
+```sh
+OPENRUM_BASE_URL="https://rum.example.com" \
+OPENRUM_PROJECT_ID="<PROJECT_ID>" \
+OPENRUM_UPLOAD_TOKEN="$OPENRUM_UPLOAD_TOKEN" \
+npx @openrum/cli@{versions.cli} sourcemaps upload \
+  --release "2.4.0" \
+  --dist "android-20400" \
+  --out-dir ./build/sourcemaps \
+  --url-prefix ""
+```
+
+<Aside type="tip" title="Separate iOS and Android maps with --dist">
+  If iOS and Android share one `release` string (for example `2.4.0`), set distinct `dist` values such as `ios-20400` and `android-20400` in both `init()` and `openrum sourcemaps upload` so each platform matches its own bundle map cleanly.
+</Aside>
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Event schema"
+    description="Inspect the exact Envelope V1 fields, mobile_vital metrics, and app:// URL rules."
+    href="/docs/reference/event-schema/"
+  />
+  <LinkCard
+    title="Source Maps overview"
+    description="Configure object storage, upload tokens, and CI release matching."
+    href="/docs/sdk/source-maps/"
+  />
+</CardGrid>
