@@ -495,12 +495,12 @@ describe("Playground sample identity", () => {
     });
   });
 
-  it("includes Web, Apple iOS, and Android projects in Acme Commerce with valid mobile performance data", async () => {
+  it("includes Web, Apple iOS, Android, and React Native projects in Acme Commerce with valid mobile performance data", async () => {
     const { projects } = await respond(`/api/v1/organizations/${organization.id}/projects`).json();
     const platforms = projects.map((p: { sdkPlatform: string }) => p.sdkPlatform);
-    expect(platforms).toEqual(expect.arrayContaining(["react", "ios", "android"]));
+    expect(platforms).toEqual(expect.arrayContaining(["react", "ios", "android", "react-native"]));
 
-    for (const platform of ["ios", "android"] as const) {
+    for (const platform of ["ios", "android", "react-native"] as const) {
       const mobileProject = projects.find(
         (p: { sdkPlatform: string }) => p.sdkPlatform === platform,
       );
@@ -532,7 +532,11 @@ describe("Playground sample identity", () => {
           `/api/v1/projects/${mobileProject.id}/behavior/sessions/${sampleSessionId}`,
         ).json(),
       );
-      expect(timeline.session.os).toBe(platform === "ios" ? "iOS" : "Android");
+      if (platform === "react-native") {
+        expect(["iOS", "Android"]).toContain(timeline.session.os);
+      } else {
+        expect(timeline.session.os).toBe(platform === "ios" ? "iOS" : "Android");
+      }
       expect(timeline.session.browser).toBe("");
     }
   });

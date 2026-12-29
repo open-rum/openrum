@@ -356,3 +356,54 @@ func TestDevDataBusinessUserIDsReachTheEnvelopes(t *testing.T) {
 		t.Fatalf("user ids=%v", users)
 	}
 }
+
+func TestDevDataOmitsOriginAndGeneratesMobileTrafficForReactNativeProject(t *testing.T) {
+	var seenBatches int
+	var seenMobileVital bool
+	ingest := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if origin := r.Header.Get("Origin"); origin != "" {
+			t.Errorf("expected no Origin header for react-native project, got %q", origin)
+		}
+		var batch struct {
+			SDK struct {
+				Name string `json:"name"`
+			} `json:"sdk"`
+			Context struct {
+				Page struct {
+					URL string `json:"url"`
+				} `json:"page"`
+			} `json:"context"`
+			Events []struct {
+				Type string `json:"type"`
+			} `json:"events"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&batch); err != nil {
+			t.Error(err)
+		}
+		if batch.SDK.Name != "@openrum/react-native" || !strings.HasPrefix(batch.Context.Page.URL, "app://") {
+			t.Errorf("unexpected react-native envelope: %+v", batch)
+		}
+		for _, ev := range batch.Events {
+			if ev.Type == "mobile_vital" {
+				seenMobileVital = true
+			}
+		}
+		seenBatches++
+		writeJSON(w, http.StatusAccepted, map[string]any{"accepted": len(batch.Events), "rejected": []any{}})
+	}))
+	defer ingest.Close()
+
+	handler, router, _ := devDataFixture(t, &ingest.URL)
+	stub := handler.projects.(devDataProjectStub)
+	stub.access.Project.SDKPlatform = metadata.SDKPlatformReactNative
+	stub.access.Project.AllowedOrigins = []string{}
+	handler.projects = stub
+
+	response := performDevDataRequest(router, devDataProjectID, `{"preset":"storefront","sessions":8,"minutes":60}`)
+	if response.Code != http.StatusAccepted {
+		t.Fatalf("expected 202, got %d: %s", response.Code, response.Body.String())
+	}
+	if seenBatches == 0 || !seenMobileVital {
+		t.Fatalf("expected mobile_vital batches for react-native, seenBatches=%d seenMobileVital=%v", seenBatches, seenMobileVital)
+	}
+}

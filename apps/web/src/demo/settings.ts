@@ -194,11 +194,13 @@ export function settings(
         ? ["AcmeShop.app.dSYM.zip", "OpenRUM.framework.dSYM.zip", "CheckoutKit.framework.dSYM.zip"]
         : platformKind === "android"
           ? ["mapping.txt", "libcheckout-arm64-v8a.so.sym", "librender-arm64-v8a.so.sym"]
-          : [
-              "/assets/checkout-8f2a9c.js.map",
-              "/assets/vendor-8f2a9c.js.map",
-              "/assets/ProductGallery-8f2a9c.js.map",
-            ];
+          : platformKind === "react-native"
+            ? ["index.android.bundle.map", "main.jsbundle.map", "hermes-compose.map"]
+            : [
+                "/assets/checkout-8f2a9c.js.map",
+                "/assets/vendor-8f2a9c.js.map",
+                "/assets/ProductGallery-8f2a9c.js.map",
+              ];
     return {
       artifacts: artifactNames.map((artifactName, i) => ({
         id: uuid(90 + i),

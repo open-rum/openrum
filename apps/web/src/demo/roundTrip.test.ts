@@ -80,7 +80,7 @@ describe("Playground client round trips", () => {
         });
       }
     }
-    expect(totals.size).toBe(7);
+    expect(totals.size).toBe(8);
   });
 
   it("keeps a cross-organization error sample linked to its project", async () => {

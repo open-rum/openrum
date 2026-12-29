@@ -24,6 +24,9 @@ import (
 // reproduces the same events.
 type Scenario struct {
 	Seed int64 `json:"seed"`
+	// Platform identifies the target SDK platform (e.g. "ios", "android",
+	// "react-native"). Empty or web platforms generate Browser SDK traffic.
+	Platform string `json:"platform,omitempty"`
 	// Environment must match the project's environment or ingest rejects the
 	// envelope. Callers that leave it empty get it filled from the project.
 	Environment string `json:"environment"`
@@ -91,10 +94,11 @@ type Weight struct {
 // Browser, OS and device type come from parsing UserAgent; Country comes from
 // the trusted country header. Nothing here travels inside the envelope.
 type Client struct {
-	Name      string `json:"name"`
-	UserAgent string `json:"userAgent"`
-	Country   string `json:"country"`
-	Weight    int    `json:"weight"`
+	Name      string               `json:"name"`
+	UserAgent string               `json:"userAgent"`
+	Country   string               `json:"country"`
+	Weight    int                  `json:"weight"`
+	Device    *event.DeviceContext `json:"device,omitempty"`
 }
 
 // Journey is one plausible path through the product, visited by a share of
@@ -222,7 +226,7 @@ func (scenario *Scenario) Validate() error {
 	if strings.TrimSpace(scenario.Environment) == "" {
 		problems = append(problems, errors.New("environment is required"))
 	}
-	if err := validateBaseURL(scenario.BaseURL); err != nil {
+	if err := validateBaseURL(scenario.BaseURL, IsMobilePlatform(scenario.Platform)); err != nil {
 		problems = append(problems, err)
 	}
 	if !scenario.To.After(scenario.From) {
@@ -355,13 +359,14 @@ func (scenario *Scenario) validateTraffic() []error {
 	return problems
 }
 
-func validateBaseURL(candidate string) error {
+func validateBaseURL(candidate string, allowAppScheme bool) error {
 	if strings.TrimSpace(candidate) == "" {
 		return errors.New("baseUrl is required")
 	}
 	parsed, err := url.Parse(candidate)
-	if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
-		return fmt.Errorf("baseUrl must be an absolute http(s) origin, got %q", candidate)
+	validScheme := parsed != nil && (parsed.Scheme == "http" || parsed.Scheme == "https" || (allowAppScheme && parsed.Scheme == "app"))
+	if err != nil || parsed.Host == "" || !validScheme {
+		return fmt.Errorf("baseUrl must be an absolute origin, got %q", candidate)
 	}
 	if parsed.Path != "" && parsed.Path != "/" {
 		return fmt.Errorf("baseUrl must not carry a path, got %q", candidate)
@@ -373,7 +378,11 @@ var supportedMethods = map[string]bool{
 	"GET": true, "POST": true, "PUT": true, "PATCH": true, "DELETE": true, "HEAD": true, "OPTIONS": true,
 }
 
-var supportedVitals = map[string]bool{"LCP": true, "INP": true, "CLS": true, "FCP": true, "TTFB": true}
+var supportedVitals = map[string]bool{
+	"LCP": true, "INP": true, "CLS": true, "FCP": true, "TTFB": true,
+	"APP_START_COLD": true, "APP_START_WARM": true, "TTID": true, "TTFD": true,
+	"SLOW_FRAME_RATE": true, "FROZEN_FRAME_RATE": true,
+}
 
 var allowedClickElements = map[string]bool{
 	"a": true, "button": true, "input": true, "select": true, "textarea": true, "summary": true, "custom": true,

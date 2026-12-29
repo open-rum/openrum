@@ -244,8 +244,17 @@ func incidentAt(scenario Scenario, at time.Time) (float64, float64) {
 func buildSession(scenario Scenario, session sessionSeed, random *rand.Rand) []Batch {
 	batches := make([]Batch, 0, len(session.journey.Pages))
 	at := session.startedAt
+	mobile := IsMobilePlatform(scenario.Platform)
 	referrer := ""
-	referrer = session.referrer
+	if !mobile {
+		referrer = session.referrer
+	}
+	apiBaseURL := scenario.BaseURL
+	if strings.HasPrefix(apiBaseURL, "app://") {
+		apiBaseURL = "https://api.example.com"
+	}
+	sdkName := sdkNameForPlatform(scenario.Platform)
+	inForeground := true
 	var payment *event.EventV1
 	for pageIndex, page := range session.journey.Pages {
 		path := page.Path
@@ -256,7 +265,9 @@ func buildSession(scenario Scenario, session sessionSeed, random *rand.Rand) []B
 		pageURL := strings.TrimSuffix(scenario.BaseURL, "/") + path
 		events := make([]event.EventV1, 0, 8)
 		navigation := "navigate"
-		if pageIndex > 0 {
+		if mobile {
+			navigation = "screen_change"
+		} else if pageIndex > 0 {
 			navigation = "route_change"
 		}
 		events = append(events, event.EventV1{
@@ -264,7 +275,7 @@ func buildSession(scenario Scenario, session sessionSeed, random *rand.Rand) []B
 			Timestamp: timestamp(at), NavigationType: navigation,
 		})
 		events = append(events, pageVitals(page, at, navigation, random)...)
-		events = append(events, pageAPIs(page, session, at, scenario.BaseURL, failureBoost, random)...)
+		events = append(events, pageAPIs(page, session, at, apiBaseURL, failureBoost, random)...)
 		if session.journey.StorefrontPayments && page.Route == "/checkout" {
 			events, payment = checkoutResult(session, &page, events, at, random)
 			if payment == nil || payment.Name == "payment_failed" {
@@ -296,17 +307,29 @@ func buildSession(scenario Scenario, session sessionSeed, random *rand.Rand) []B
 			Trace: &event.TraceContext{TraceID: traceID(random), SpanID: spanID(random)},
 			Tags:  storeTags(session, page.Route),
 		}
+		if mobile {
+			context.Device = session.client.Device
+			context.App = &event.AppContext{
+				PackageName:  "com.example.shop",
+				VersionName:  session.release,
+				VersionCode:  "20400",
+				BuildType:    "release",
+				InForeground: &inForeground,
+			}
+		}
 		for _, chunk := range chunkEvents(events) {
 			batches = append(batches, Batch{
 				Envelope: event.EnvelopeV1{
 					SchemaVersion: "1.0", SentAt: timestamp(at),
-					SDK: event.SDK{Name: SDKName, Version: SDKVersion}, Context: context, Events: chunk,
+					SDK: event.SDK{Name: sdkName, Version: SDKVersion}, Context: context, Events: chunk,
 				},
 				UserAgent: session.client.UserAgent,
 				Country:   session.client.Country,
 			})
 		}
-		referrer = pageURL
+		if !mobile {
+			referrer = pageURL
+		}
 		if occurs(page.Exit, random) {
 			break
 		}
@@ -329,7 +352,17 @@ func pageVitals(page Page, at time.Time, navigation string, random *rand.Rand) [
 		if !occurs(vital.Odds, random) {
 			continue
 		}
-		value := vital.Value.draw(random)
+		value := round(vital.Value.draw(random), 2)
+		if isMobileVitalName(vital.Name) {
+			metric := event.WebVitalMetric{
+				Name: vital.Name, Value: value, Rating: mobileVitalRating(vital.Name, value),
+			}
+			events = append(events, event.EventV1{
+				EventID: uuid.NewString(), Type: event.EventTypeMobileVital,
+				Timestamp: timestamp(at.Add(time.Duration(random.Intn(2_500)) * time.Millisecond)), Metric: &metric,
+			})
+			continue
+		}
 		metric := event.WebVitalMetric{
 			Name: vital.Name, Value: value, Rating: vitalRating(vital.Name, value), NavigationType: navigation,
 		}

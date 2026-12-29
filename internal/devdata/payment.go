@@ -16,7 +16,9 @@ import (
 func checkoutResult(session sessionSeed, page *Page, events []event.EventV1, at time.Time, random *rand.Rand) ([]event.EventV1, *event.EventV1) {
 	method := storeTags(session, page.Route)["payment_method"]
 	platform := "Web"
-	if strings.Contains(session.client.UserAgent, "Mobile") {
+	if session.client.Device != nil && session.client.Device.OSName != "" {
+		platform = session.client.Device.OSName
+	} else if strings.Contains(session.client.UserAgent, "Mobile") {
 		platform = "H5"
 	}
 	psp, decline := "Airwallex", 0.04
