@@ -14,17 +14,39 @@ export function sampleTags(event: EventDetail) {
 }
 
 /** Every safe field captured on the event, formatted for human reading. */
-export function eventFacts(event: EventDetail): [string, string][] {
+export function eventFacts(
+  event: EventDetail,
+  options: { mobile?: boolean } = {},
+): [string, string][] {
+  const mobile = Boolean(options.mobile);
+  const device = event.device;
+  const app = event.app;
   return compact([
     ...sampleTags(event),
-    [tr("页面 URL"), event.pageUrl],
-    [tr("路由"), event.route],
+    [mobile ? tr("页面地址") : tr("页面 URL"), event.pageUrl],
+    [mobile ? tr("页面 / Screen") : tr("路由"), event.route],
     [tr("环境"), event.environment],
     [tr("版本"), event.release],
     ["Dist", event.dist],
     [tr("浏览器"), join(event.browser, event.browserVersion)],
     [tr("系统"), join(event.os, event.osVersion)],
     [tr("设备"), event.deviceType ? deviceLabel(event.deviceType) : undefined],
+    [tr("机型"), formatDeviceModel(device)],
+    [tr("屏幕分辨率"), device?.screen],
+    [tr("网络类型"), device?.network_type],
+    [tr("语言区域"), device?.locale],
+    ["Android API", device?.api_level],
+    [tr("应用包名"), app?.package_name],
+    [tr("应用版本"), formatAppVersion(app)],
+    [tr("构建类型"), app?.build_type],
+    [
+      tr("前后台状态"),
+      app?.in_foreground === "true"
+        ? tr("前台")
+        : app?.in_foreground === "false"
+          ? tr("后台")
+          : undefined,
+    ],
     [tr("国家 / 地区"), event.country ? countryLabel(event.country) : undefined],
     [tr("捕获机制"), event.errorMechanism],
     [tr("重复次数"), repeatLabel(event.repeatCount)],
@@ -34,6 +56,24 @@ export function eventFacts(event: EventDetail): [string, string][] {
     [tr("发生时间"), new Date(event.timestamp).toLocaleString(formatLocale)],
     [tr("接收时间"), new Date(event.receivedAt).toLocaleString(formatLocale)],
   ]);
+}
+
+function formatDeviceModel(device?: Record<string, string>): string | undefined {
+  const manufacturer = device?.manufacturer?.trim();
+  const model = device?.model?.trim();
+  if (!manufacturer && !model) return undefined;
+  if (!manufacturer) return model;
+  if (!model) return manufacturer;
+  if (model.toLowerCase().startsWith(manufacturer.toLowerCase())) return model;
+  return `${manufacturer} ${model}`;
+}
+
+function formatAppVersion(app?: Record<string, string>): string | undefined {
+  const name = app?.version_name?.trim();
+  const code = app?.version_code?.trim();
+  if (!name && !code) return undefined;
+  if (name && code) return `${name} (${code})`;
+  return name || code;
 }
 
 /**

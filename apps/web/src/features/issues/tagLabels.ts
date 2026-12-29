@@ -6,7 +6,13 @@ import { parseTerm, splitQuery, MAX_SEARCH_TERMS } from "@/lib/search/terms";
 
 /** Issue dimensions a tag value can narrow the investigation to. */
 type DirectKey = "release" | "browser" | "deviceType" | "country" | "route";
-type SearchKey = "os" | "browser.version" | `attributes.tag.${string}`;
+type SearchKey =
+  | "os"
+  | "dist"
+  | "browser.version"
+  | "attributes.device.model"
+  | "attributes.device.network_type"
+  | `attributes.tag.${string}`;
 export type TagFilterKey = DirectKey | SearchKey;
 
 const tagFilterTitles: Record<DirectKey, string> = {
@@ -25,13 +31,23 @@ export function tagValueLabel(key: TagFilterKey | null, value: string) {
 }
 
 export function isSearchTag(field: string): field is SearchKey {
-  return field === "os" || field === "browser.version" || field.startsWith("attributes.tag.");
+  return (
+    field === "os" ||
+    field === "dist" ||
+    field === "browser.version" ||
+    field === "attributes.device.model" ||
+    field === "attributes.device.network_type" ||
+    field.startsWith("attributes.tag.")
+  );
 }
 
 export function tagTitle(key: TagFilterKey) {
   if (!isSearchTag(key)) return tagFilterTitles[key];
   if (key === "os") return tr("操作系统");
+  if (key === "dist") return tr("构建 (Dist)");
   if (key === "browser.version") return tr("浏览器版本");
+  if (key === "attributes.device.model") return tr("机型");
+  if (key === "attributes.device.network_type") return tr("网络类型");
   return key.slice("attributes.tag.".length);
 }
 

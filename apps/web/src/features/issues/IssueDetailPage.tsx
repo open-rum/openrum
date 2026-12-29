@@ -72,7 +72,13 @@ import {
   type StoredIssueStatus,
   type IssueFilters,
 } from "@/lib/api/issues";
-import { getProject, listMembers, type Project } from "@/lib/api/projects";
+import {
+  getProject,
+  isNativeSDKPlatform,
+  listMembers,
+  type Project,
+  type SDKPlatform,
+} from "@/lib/api/projects";
 import { sessionEventHref } from "@/lib/api/sessions";
 import { SessionReplayPanel } from "@/features/sessions/replay/SessionReplayPanel";
 import { culpritFrame } from "./displayFrames";
@@ -431,6 +437,7 @@ function IssueInvestigation({
           tags={
             <TagPreview
               fingerprint={detail.data.issue.fingerprint}
+              sdkPlatform={project.sdkPlatform}
               facets={detail.data.facets}
               total={detail.data.issue.events}
               filters={filters}
@@ -441,7 +448,7 @@ function IssueInvestigation({
       ) : (
         <Skeleton className="h-40" aria-label={tr("正在加载趋势")} />
       ),
-    [detail.data, filters, onFilter],
+    [detail.data, filters, onFilter, project.sdkPlatform],
   );
 
   if (detail.isLoading && !listed) return <IssueDetailSkeleton />;
@@ -755,6 +762,7 @@ function IssueInvestigation({
                 <EventSections
                   key={event.data.eventId}
                   event={event.data}
+                  sdkPlatform={project.sdkPlatform}
                   filters={filters}
                   onFilter={onFilter}
                   openSections={openSections}
@@ -1197,23 +1205,27 @@ function EventNavigation({
 /** The selected event: a client summary row, then Sentry-ordered foldable sections. */
 function EventSections({
   event,
+  sdkPlatform,
   filters,
   onFilter,
   openSections,
   onToggleSection,
 }: {
   event: EventDetail;
+  sdkPlatform?: SDKPlatform;
   filters: IssueFilters;
   onFilter: (key: TagFilterKey, value?: string) => void;
   openSections: Record<EventSectionId, boolean>;
   onToggleSection: (id: EventSectionId) => void;
 }) {
-  const facts = eventFacts(event);
+  const mobile = isNativeSDKPlatform(sdkPlatform);
+  const facts = eventFacts(event, { mobile });
   return (
     <div className="issue-event">
       <EventClientRow event={event} filters={filters} onFilter={onFilter} />
       <StackTrace
         event={event}
+        sdkPlatform={sdkPlatform}
         renderSection={(actions, body) => (
           <EventSection
             id="event-stack"
@@ -1320,7 +1332,7 @@ function EventClientRow({
     icon: React.ReactNode;
     label: string;
     detail?: string;
-    filterKey?: "browser" | "country" | "deviceType" | "release";
+    filterKey?: TagFilterKey;
     rawValue?: string;
   }[] = [];
   if (event.visitorId)
@@ -1345,8 +1357,19 @@ function EventClientRow({
       icon: <OsBrandIcon os={event.os} />,
       label: event.os,
       detail: event.osVersion,
+      filterKey: "os",
+      rawValue: event.os,
     });
-  if (event.deviceType)
+  if (event.device?.model)
+    items.push({
+      key: "device",
+      icon: <DeviceTypeIcon deviceType={event.deviceType ?? "mobile"} />,
+      label: event.device.model,
+      detail: event.deviceType ? deviceLabel(event.deviceType) : undefined,
+      filterKey: "attributes.device.model",
+      rawValue: event.device.model,
+    });
+  else if (event.deviceType)
     items.push({
       key: "device",
       icon: <DeviceTypeIcon deviceType={event.deviceType} />,
@@ -1367,7 +1390,7 @@ function EventClientRow({
       key: "release",
       icon: <TagIcon aria-hidden="true" />,
       label: event.release,
-      detail: event.environment,
+      detail: [event.dist, event.environment].filter(Boolean).join(" · "),
       filterKey: "release",
       rawValue: event.release,
     });
@@ -1376,12 +1399,13 @@ function EventClientRow({
     icon: <FileIcon aria-hidden="true" />,
     label: event.route || event.pageUrl,
   });
+  const selected = activeTags(filters);
   return (
     <ul className="issue-event-client" aria-label={tr("事件关键信息")}>
       {items.map((item) => {
         const displayTitle = [item.label, item.detail].filter(Boolean).join(" ");
         if (item.filterKey && item.rawValue) {
-          const active = filters[item.filterKey] === item.rawValue;
+          const active = selected.get(item.filterKey) === item.rawValue;
           return (
             <li key={item.key}>
               <button

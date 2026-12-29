@@ -128,6 +128,8 @@ type RelatedAPI struct {
 
 type EventDetail struct {
 	Tags               map[string]string        `json:"tags,omitempty"`
+	Device             map[string]string        `json:"device,omitempty"`
+	App                map[string]string        `json:"app,omitempty"`
 	ProjectID          uuid.UUID                `json:"projectId"`
 	EventID            uuid.UUID                `json:"eventId"`
 	Timestamp          time.Time                `json:"timestamp"`
@@ -387,7 +389,7 @@ error_repeat_count`
 const errorOccurrences = "sumIf(toUInt64(greatest(error_repeat_count, 1)), event_type='error')"
 
 func (repository *EventRepository) Get(ctx context.Context, eventID uuid.UUID) (EventDetail, error) {
-	row := repository.database.QueryRowContext(ctx, `SELECT `+eventColumns+`, mapFilter((k,v) -> startsWith(k,'tag.'), attributes)
+	row := repository.database.QueryRowContext(ctx, `SELECT `+eventColumns+`, mapFilter((k,v) -> startsWith(k,'tag.') OR startsWith(k,'device.') OR startsWith(k,'app.'), attributes)
 FROM rum_events FINAL WHERE event_id=? AND event_type='error' ORDER BY received_at DESC LIMIT 1`, eventID)
 	event, err := scanEvent(row, true)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -552,17 +554,42 @@ type eventScanner interface{ Scan(...any) error }
 
 func scanEvent(scanner eventScanner, includeTags bool) (EventDetail, error) {
 	var event EventDetail
+	var rawAttrs map[string]string
 	dest := []any{&event.ProjectID, &event.EventID, &event.Timestamp, &event.ReceivedAt, &event.Environment,
 		&event.Release, &event.Dist, &event.SessionID, &event.VisitorID, &event.PageID, &event.PageURL, &event.Route,
 		&event.Browser, &event.BrowserVersion, &event.OS, &event.OSVersion, &event.DeviceType, &event.Country,
 		&event.ErrorType, &event.ErrorMessage, &event.OriginalStack, &event.ErrorMechanism, &event.Fingerprint,
 		&event.FingerprintVersion, &event.Handled, &event.Breadcrumbs, &event.IngestFlags, &event.RepeatCount}
 	if includeTags {
-		dest = append(dest, &event.Tags)
+		dest = append(dest, &rawAttrs)
 	}
 	err := scanner.Scan(dest...)
 	if err != nil {
 		return EventDetail{}, err
+	}
+	if includeTags && len(rawAttrs) > 0 {
+		for k, v := range rawAttrs {
+			if v == "" {
+				continue
+			}
+			switch {
+			case strings.HasPrefix(k, "tag."):
+				if event.Tags == nil {
+					event.Tags = make(map[string]string)
+				}
+				event.Tags[k] = v
+			case strings.HasPrefix(k, "device."):
+				if event.Device == nil {
+					event.Device = make(map[string]string)
+				}
+				event.Device[strings.TrimPrefix(k, "device.")] = v
+			case strings.HasPrefix(k, "app."):
+				if event.App == nil {
+					event.App = make(map[string]string)
+				}
+				event.App[strings.TrimPrefix(k, "app.")] = v
+			}
+		}
 	}
 	event.Timestamp, event.ReceivedAt = event.Timestamp.UTC(), event.ReceivedAt.UTC()
 	event.RepeatCount = max(event.RepeatCount, 1)

@@ -187,6 +187,7 @@ function ProjectIssues({ project }: { project: Project }) {
           <>
             <IssueFilterComposer
               projectId={project.id}
+              sdkPlatform={project.sdkPlatform}
               filters={filters}
               facets={query.data?.facets}
               errorTypes={overviewQuery.data?.errorTypes}

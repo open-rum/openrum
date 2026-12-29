@@ -17,7 +17,17 @@ import { TIME_SERIES_MAX_POINTS } from "@/lib/charts/timeSeries";
 import { apiSamples, vitalSample, vitalRoutes } from "./samples";
 import { alerts } from "./alerts";
 import { events, funnel, paths, retention, samples } from "./analytics";
-import { issueDimensions, issueEvent, issueEvents, logs, sessions, timeline } from "./activity";
+import {
+  adaptMobileIssueDetail,
+  adaptMobileIssueOverview,
+  adaptMobileIssuesResponse,
+  issueDimensions,
+  issueEvent,
+  issueEvents,
+  logs,
+  sessions,
+  timeline,
+} from "./activity";
 import { demoSessionReplay, demoSessionReplaySegment } from "./replay";
 import { resources } from "./resources";
 import { realtimeDemo } from "./realtime";
@@ -155,10 +165,12 @@ function read(path: string, q: URLSearchParams, id = project.id, orgId?: string)
     }
     case "issues": {
       const issue = issueFilters();
-      if (!detail) return mockIssues(issue, members);
-      if (detail === "overview") return mockIssueOverview(issue, members);
+      if (!detail) return adaptMobileIssuesResponse(mockIssues(issue, members), id);
+      if (detail === "overview")
+        return adaptMobileIssueOverview(mockIssueOverview(issue, members), id);
       const selected = [...activeTags(issue)];
-      if (!action && !selected.length) return mockIssueDetail(issue, detail, members);
+      if (!action && !selected.length)
+        return adaptMobileIssueDetail(mockIssueDetail(issue, detail, members), id);
       const all = issueEvents(issue, detail);
       const events = all.filter((event) => {
         const dimensions = issueDimensions(event);
@@ -167,10 +179,13 @@ function read(path: string, q: URLSearchParams, id = project.id, orgId?: string)
         );
       });
       if (action === "events") return { events };
-      const result = mockIssueDetail(
-        { ...issue, eventScale: (issue.eventScale * events.length) / Math.max(all.length, 1) },
-        detail,
-        members,
+      const result = adaptMobileIssueDetail(
+        mockIssueDetail(
+          { ...issue, eventScale: (issue.eventScale * events.length) / Math.max(all.length, 1) },
+          detail,
+          members,
+        ),
+        id,
       );
       if (action === "tags") {
         const groups = new Map<string, Map<string, number>>();
@@ -272,6 +287,22 @@ function read(path: string, q: URLSearchParams, id = project.id, orgId?: string)
         country: countries,
         route: mobileSpec ? [...mobileSpec.routes] : routes,
         browser: mobileSpec ? [] : browsers,
+        os:
+          kind === "react-native"
+            ? ["iOS", "Android"]
+            : kind === "ios"
+              ? ["iOS"]
+              : kind === "android"
+                ? ["Android"]
+                : ["macOS", "Windows", "iOS", "Android"],
+        dist:
+          kind === "react-native" ? ["ios-240", "android-240"] : mobileSpec ? [`${kind}-380`] : [],
+        "attributes.device.model":
+          kind === "react-native"
+            ? ["iPhone 16 Pro", "Pixel 9 Pro", "iPhone 15 Pro Max", "Galaxy S24 Ultra", "Xiaomi 14"]
+            : mobileSpec
+              ? [...mobileSpec.deviceModels]
+              : [],
         release: mobileSpec ? [...mobileSpec.releases] : ["web@2.14.3", "web@2.14.2", "web@2.14.1"],
         device: mobileSpec ? ["mobile", "tablet"] : ["mobile", "desktop", "tablet"],
         level: ["info", "warn", "error", "debug"],

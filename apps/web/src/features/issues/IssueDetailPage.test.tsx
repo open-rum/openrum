@@ -23,7 +23,8 @@ vi.mock("./IssueTrend", () => ({
     </div>
   ),
 }));
-vi.mock("@/lib/api/projects", () => ({
+vi.mock("@/lib/api/projects", async (original) => ({
+  ...(await original<typeof import("@/lib/api/projects")>()),
   getProject: async () => ({ id: "project-1", organizationId: "org-1", role: "owner" }),
   listMembers: vi.fn(async () => ({
     members: [{ userId: "user-1", displayName: "Alice", email: "alice@example.test" }],

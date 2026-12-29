@@ -116,7 +116,10 @@ describe("EventBreadcrumbs", () => {
 
   it("keeps attached breadcrumbs and the error anchor when no session activity survives filtering", async () => {
     vi.mocked(getSessionTimeline).mockResolvedValue({
-      events: [item("vital", "web_vital", "LCP")],
+      events: [
+        item("vital", "web_vital", "LCP"),
+        item("mvital", "mobile_vital", "SLOW_FRAME_RATE"),
+      ],
       truncated: false,
     } as never);
     const client = new QueryClient();

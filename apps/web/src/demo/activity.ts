@@ -10,7 +10,14 @@ import type {
   SessionTimelineEvent,
 } from "@/lib/api/sessions";
 import { mockIssueEvents, ISSUE_SEEDS, mockSessionTimeline } from "@/features/issues/mockIssues";
-import { defaultIssueFilters, type IssueFilters, type EventDetail } from "@/lib/api/issues";
+import {
+  defaultIssueFilters,
+  type IssueDetailResponse,
+  type IssueFilters,
+  type IssueOverviewResponse,
+  type IssuesResponse,
+  type EventDetail,
+} from "@/lib/api/issues";
 import { queryTerms } from "@/lib/search/query";
 import { parseTerm } from "@/lib/search/terms";
 import {
@@ -70,7 +77,8 @@ function log(i: number, end: number, environment?: string): LogEntry {
 export function issueEvents(filters: IssueFilters, fingerprint: string) {
   const variant = ISSUE_SEEDS.findIndex((seed) => seed.fingerprint === fingerprint);
   if (variant < 0) return [];
-  const hasReplay = demoPlatformKind(filters.projectId) === "web";
+  const kind = demoPlatformKind(filters.projectId);
+  const hasReplay = kind === "web";
   return mockIssueEvents(filters, fingerprint).events.map((event, i) => {
     const { sessionId, eventId } = identity(
       5,
@@ -80,15 +88,260 @@ export function issueEvents(filters: IssueFilters, fingerprint: string) {
       filters.to.toISOString(),
       profile(filters.projectId).slot,
     );
-    return { ...event, sessionId, eventId, ...(hasReplay ? { hasReplay: true } : {}) };
+    const base: EventDetail = {
+      ...event,
+      sessionId,
+      eventId,
+      ...(hasReplay ? { hasReplay: true } : {}),
+    };
+    if (kind === "web") return base;
+    return adaptMobileIssueEvent(base, kind, variant + i);
   });
 }
 
+const RN_DEVICES = [
+  {
+    os: "iOS",
+    osVersion: "18.3",
+    manufacturer: "Apple",
+    model: "iPhone 16 Pro",
+    screen: "1206x2622",
+    dist: "ios-240",
+  },
+  {
+    os: "Android",
+    osVersion: "15",
+    manufacturer: "Google",
+    model: "Pixel 9 Pro",
+    screen: "1280x2856",
+    apiLevel: "35",
+    dist: "android-240",
+  },
+  {
+    os: "iOS",
+    osVersion: "17.6",
+    manufacturer: "Apple",
+    model: "iPhone 15 Pro Max",
+    screen: "1290x2796",
+    dist: "ios-240",
+  },
+  {
+    os: "Android",
+    osVersion: "14",
+    manufacturer: "Samsung",
+    model: "Galaxy S24 Ultra",
+    screen: "1440x3120",
+    apiLevel: "34",
+    dist: "android-240",
+  },
+  {
+    os: "Android",
+    osVersion: "14",
+    manufacturer: "Xiaomi",
+    model: "Xiaomi 14",
+    screen: "1200x2670",
+    apiLevel: "34",
+    dist: "android-240",
+  },
+] as const;
+
+const NETWORK_TYPES = ["wifi", "5g", "4g", "wifi"] as const;
+
+function adaptMobileIssueEvent(
+  event: EventDetail,
+  kind: "ios" | "android" | "react-native",
+  seed: number,
+): EventDetail {
+  const spec = MOBILE_DEMO_SPECS[kind];
+  const release = spec.releases[seed % spec.releases.length] ?? spec.releases[0];
+  const route = mapNativeRoute(event.route, kind) ?? spec.routes[seed % spec.routes.length];
+  const pageUrl = route.startsWith("/")
+    ? `app://com.acme.shop${route}`
+    : `app://com.acme.shop/${route}`;
+  const network = NETWORK_TYPES[seed % NETWORK_TYPES.length];
+
+  if (kind === "react-native") {
+    const picked = RN_DEVICES[seed % RN_DEVICES.length];
+    const bundle = picked.os === "iOS" ? "main.jsbundle" : "index.android.bundle";
+    const device: Record<string, string> = {
+      manufacturer: picked.manufacturer,
+      model: picked.model,
+      screen: picked.screen,
+      network_type: network,
+      locale: seed % 3 === 0 ? "zh-CN" : "en-US",
+    };
+    if ("apiLevel" in picked) device.api_level = picked.apiLevel;
+    return {
+      ...event,
+      browser: undefined,
+      browserVersion: undefined,
+      os: picked.os,
+      osVersion: picked.osVersion,
+      deviceType: "mobile",
+      release,
+      dist: picked.dist,
+      route,
+      pageUrl,
+      originalStack: event.originalStack
+        ? event.originalStack.replace(/https?:\/\/[^\s)]+\.js/g, `app:///${bundle}`)
+        : event.originalStack,
+      mappedStack: event.mappedStack
+        ? {
+            ...event.mappedStack,
+            raw: event.mappedStack.raw.replace(/https?:\/\/[^\s)]+\.js/g, `app:///${bundle}`),
+            frames: event.mappedStack.frames.map((frame) => ({
+              ...frame,
+              url: frame.url.replace(/https?:\/\/[^\s)]+\.js/g, `app:///${bundle}`),
+            })),
+          }
+        : event.mappedStack,
+      device,
+      app: {
+        package_name: "com.acme.shop",
+        version_name: release.replace(/^rn@/, ""),
+        version_code: "240",
+        build_type: "release",
+        in_foreground: "true",
+      },
+    };
+  }
+
+  const model = spec.deviceModels[seed % spec.deviceModels.length];
+  const isTablet = model.includes("iPad");
+  const osVersion = spec.osVersions[seed % spec.osVersions.length];
+  const device: Record<string, string> = {
+    manufacturer: kind === "ios" ? "Apple" : model.startsWith("Pixel") ? "Google" : "Samsung",
+    model,
+    screen: isTablet ? "2048x2732" : "1179x2556",
+    network_type: network,
+    locale: seed % 3 === 0 ? "zh-CN" : "en-US",
+  };
+  if (kind === "android") device.api_level = String(Number(osVersion) + 20);
+  return {
+    ...event,
+    browser: undefined,
+    browserVersion: undefined,
+    os: spec.os,
+    osVersion,
+    deviceType: isTablet ? "tablet" : "mobile",
+    release,
+    dist: `${kind}-380`,
+    route,
+    pageUrl,
+    device,
+    app: {
+      package_name: "com.acme.shop",
+      version_name: release.replace(/^(ios|android)@/, ""),
+      version_code: "380",
+      build_type: "release",
+      in_foreground: "true",
+    },
+  };
+}
+
+function adaptMobileFacets(
+  facets: IssuesResponse["facets"],
+  kind: "ios" | "android" | "react-native",
+): IssuesResponse["facets"] {
+  const spec = MOBILE_DEMO_SPECS[kind];
+  const releaseByIdx = new Map<string, string>();
+  const releases = facets.releases.map((item, i) => {
+    const mapped = spec.releases[i % spec.releases.length] ?? item.value;
+    releaseByIdx.set(item.value, mapped);
+    return { ...item, value: mapped };
+  });
+  const mergedReleases = new Map<string, { value: string; events: number; users: number }>();
+  for (const item of releases) {
+    const prev = mergedReleases.get(item.value);
+    if (prev) {
+      prev.events += item.events;
+      prev.users += item.users;
+    } else {
+      mergedReleases.set(item.value, { ...item });
+    }
+  }
+  const deviceTypes = facets.deviceTypes.filter((item) => item.value !== "desktop");
+  return {
+    ...facets,
+    browsers: [],
+    releases: [...mergedReleases.values()],
+    deviceTypes: deviceTypes.length ? deviceTypes : [{ value: "mobile", events: 120, users: 42 }],
+  };
+}
+
+function adaptMobileCulprit(
+  culprit: { file: string; function?: string } | undefined,
+  kind: "ios" | "android" | "react-native",
+): { file: string; function?: string } | undefined {
+  if (!culprit) return culprit;
+  const file =
+    kind === "react-native"
+      ? culprit.file.replace(/\.js\b/g, ".tsx")
+      : kind === "ios"
+        ? culprit.file.replace(/\.(?:tsx|ts|js)\b/g, ".swift")
+        : culprit.file.replace(/\.(?:tsx|ts|js)\b/g, ".kt");
+  return { ...culprit, file };
+}
+
+export function adaptMobileIssuesResponse(
+  response: IssuesResponse,
+  projectId: string,
+): IssuesResponse {
+  const kind = demoPlatformKind(projectId);
+  if (kind === "web") return response;
+  return {
+    ...response,
+    issues: response.issues.map((item) => ({
+      ...item,
+      culprit: adaptMobileCulprit(item.culprit, kind),
+    })),
+    facets: adaptMobileFacets(response.facets, kind),
+  };
+}
+
+export function adaptMobileIssueOverview(
+  overview: IssueOverviewResponse,
+  projectId: string,
+): IssueOverviewResponse {
+  const kind = demoPlatformKind(projectId);
+  if (kind === "web") return overview;
+  const mergedPages = new Map<string, number>();
+  for (const page of overview.pages) {
+    const mapped = mapNativeRoute(page.value, kind) ?? page.value;
+    mergedPages.set(mapped, (mergedPages.get(mapped) ?? 0) + page.events);
+  }
+  return {
+    ...overview,
+    pages: Array.from(mergedPages, ([value, events]) => ({ value, events })).sort(
+      (a, b) => b.events - a.events,
+    ),
+  };
+}
+
+export function adaptMobileIssueDetail(
+  detail: IssueDetailResponse,
+  projectId: string,
+): IssueDetailResponse {
+  const kind = demoPlatformKind(projectId);
+  if (kind === "web") return detail;
+  return {
+    ...detail,
+    issue: {
+      ...detail.issue,
+      culprit: adaptMobileCulprit(detail.issue.culprit, kind),
+    },
+    facets: adaptMobileFacets(detail.facets, kind),
+  };
+}
+
 export function issueDimensions(event: EventDetail) {
-  const dimensions = new Map([
+  const dimensions = new Map<string, string | undefined>([
     ["route", event.route],
     ["os", event.os],
+    ["dist", event.dist],
     ["browser.version", event.browserVersion],
+    ["attributes.device.model", event.device?.model],
+    ["attributes.device.network_type", event.device?.network_type],
   ]);
   for (const [key, value] of Object.entries(event.tags ?? {})) {
     dimensions.set(`attributes.${key}`, value);

@@ -301,4 +301,39 @@ export default {
   "报错发生前后的脱敏页面回放，默认定位到报错前 3 秒。":
     "Privacy-filtered recording around the error, positioned 3 seconds before it occurred.",
   在会话详情中查看: "Open in session detail",
+  "构建 (Dist)": "Build (Dist)",
+  机型: "Device model",
+  网络类型: "Network",
+  屏幕分辨率: "Screen resolution",
+  语言区域: "Locale",
+  应用包名: "Package / Bundle ID",
+  应用版本: "App version",
+  构建类型: "Build type",
+  前后台状态: "App state",
+  前台: "Foreground",
+  后台: "Background",
+  页面地址: "Screen URI",
+  "页面 / Screen": "Screen",
+  "SDK 上报的页面或屏幕名称": "Screen name reported by the SDK",
+  "搜索错误标题，或输入条件，例如 is:unresolved os:iOS release:1.4.2":
+    "Search issue titles or add filters, e.g. is:unresolved os:iOS release:1.4.2",
+  "搜索错误标题，或输入条件，例如 is:unresolved os:Android release:1.4.2":
+    "Search issue titles or add filters, e.g. is:unresolved os:Android release:1.4.2",
+  "iOS、Android 等": "iOS, Android, etc.",
+  "macOS、Windows、iOS、Android 等": "macOS, Windows, iOS, Android, etc.",
+  "按构建产物区分（如 ios-142、android-142）":
+    "Distinguish build artifacts (e.g. ios-142, android-142)",
+  "如 iPhone 15 Pro、Pixel 8，需读取原始事件": "e.g. iPhone 15 Pro, Pixel 8 (reads raw events)",
+  "mobile、tablet": "mobile, tablet",
+  "{0} 下一步": "{0} next step",
+  "事件没有 release，无法匹配 {0}": "Event has no release to match {0}",
+  " 与按系统区分的": " and a per-OS",
+  "（如 ios-142 / android-142），并使用相同值上传 Hermes 合成后的 .map 文件。":
+    " (e.g. ios-142 / android-142), then upload the composed Hermes .map with the same values.",
+  "），并在构建时用相同的值上传 {0}。": "), then upload {0} with the same values during the build.",
+  "为版本 {0}（dist {1}）上传 {2}": "Upload {2} for release {0} (dist {1})",
+  "为版本 {0} 上传 {1}": "Upload {1} for release {0}",
+  "请确保上传的是 Hermes 合成后的最终 .map（勿传原始 Metro .map），且 --dist 与对应平台一致。":
+    "Upload the final composed Hermes .map (not the raw Metro .map) with matching --dist per OS. ",
+  "上传 {0}": "Upload {0}",
 };

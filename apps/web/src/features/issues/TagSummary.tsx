@@ -5,12 +5,16 @@ import { tr } from "@/i18n/issues";
 import { formatLocale } from "@/i18n";
 import {
   CheckIcon,
+  CpuIcon,
   GlobeIcon,
+  LayersIcon,
   PanelsTopLeftIcon,
   MonitorSmartphoneIcon,
   ServerIcon,
+  SmartphoneIcon,
   TagIcon,
   TagsIcon,
+  WifiIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -23,6 +27,7 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import type { IssueDetailResponse, IssueFilters } from "@/lib/api/issues";
+import { isNativeSDKPlatform, type SDKPlatform } from "@/lib/api/projects";
 import { activeTags, isSearchTag, tagTitle, tagValueLabel, type TagFilterKey } from "./tagLabels";
 type Facet = Pick<IssueDetailResponse["facets"]["releases"][number], "value" | "events">;
 
@@ -35,6 +40,7 @@ const segmentColors = [
 
 type TagProps = {
   fingerprint: string;
+  sdkPlatform?: SDKPlatform;
   facets: IssueDetailResponse["facets"];
   total: number;
   filters: IssueFilters;
@@ -44,23 +50,35 @@ type TagProps = {
 type Tag = [title: string, values: Facet[], filterKey: TagFilterKey | null];
 
 const PREVIEW_TAGS = 3;
-const tagIcons = {
+const tagIcons: Record<string, typeof TagIcon> = {
   route: PanelsTopLeftIcon,
   browser: PanelsTopLeftIcon,
+  "browser.version": PanelsTopLeftIcon,
+  os: CpuIcon,
+  dist: LayersIcon,
   release: TagIcon,
   deviceType: MonitorSmartphoneIcon,
+  "attributes.device.model": SmartphoneIcon,
+  "attributes.device.network_type": WifiIcon,
   country: GlobeIcon,
   environment: ServerIcon,
 };
 
-function issueTags(facets: IssueDetailResponse["facets"]): Tag[] {
-  const tags: Tag[] = [
-    [tr("浏览器"), facets.browsers, "browser"],
-    [tr("版本"), facets.releases, "release"],
-    [tr("设备"), facets.deviceTypes, "deviceType"],
-    [tr("国家 / 地区"), facets.countries, "country"],
-    [tr("环境"), facets.environments, null],
-  ];
+function issueTags(facets: IssueDetailResponse["facets"], mobile: boolean): Tag[] {
+  const tags: Tag[] = mobile
+    ? [
+        [tr("版本"), facets.releases, "release"],
+        [tr("设备"), facets.deviceTypes, "deviceType"],
+        [tr("国家 / 地区"), facets.countries, "country"],
+        [tr("环境"), facets.environments, null],
+      ]
+    : [
+        [tr("浏览器"), facets.browsers, "browser"],
+        [tr("版本"), facets.releases, "release"],
+        [tr("设备"), facets.deviceTypes, "deviceType"],
+        [tr("国家 / 地区"), facets.countries, "country"],
+        [tr("环境"), facets.environments, null],
+      ];
   return tags.filter(([, values]) => values.length);
 }
 
@@ -70,12 +88,15 @@ function issueTags(facets: IssueDetailResponse["facets"]): Tag[] {
  */
 export function TagPreview(props: TagProps) {
   const [open, setOpen] = useState(false);
-  const extra = useExtraTags(props, open);
-  const tags = issueTags(props.facets);
+  const mobile = isNativeSDKPlatform(props.sdkPlatform);
+  // Mobile issues need OS (iOS vs Android on RN), dist, and device model directly in the preview.
+  const extra = useExtraTags(props, open || mobile);
+  const baseTags = issueTags(props.facets, mobile);
+  const previewTags: Tag[] = mobile ? buildMobilePreviewTags(baseTags, extra.data) : baseTags;
   return (
     <div className="issue-tag-preview">
-      {tags.length ? (
-        <TagList tags={tags.slice(0, PREVIEW_TAGS)} {...props} />
+      {previewTags.length ? (
+        <TagList tags={previewTags.slice(0, PREVIEW_TAGS)} {...props} />
       ) : (
         <p className="issue-tag-preview__empty">{tr("暂无标签数据")}</p>
       )}
@@ -98,6 +119,30 @@ export function TagPreview(props: TagProps) {
       </Sheet>
     </div>
   );
+}
+
+function buildMobilePreviewTags(
+  baseTags: Tag[],
+  extraTags: Awaited<ReturnType<typeof getIssueTags>> | undefined,
+): Tag[] {
+  const byField = new Map<string, Facet[]>();
+  for (const item of extraTags ?? []) {
+    if (item.values.length) byField.set(item.field, item.values);
+  }
+  const ordered: Tag[] = [];
+  const pushExtra = (field: TagFilterKey) => {
+    const values = byField.get(field);
+    if (values?.length) ordered.push([tagTitle(field), values, field]);
+  };
+  pushExtra("os");
+  const releaseTag = baseTags.find(([, , key]) => key === "release");
+  if (releaseTag) ordered.push(releaseTag);
+  pushExtra("attributes.device.model");
+  pushExtra("dist");
+  for (const tag of baseTags) {
+    if (tag[2] !== "release") ordered.push(tag);
+  }
+  return ordered;
 }
 
 function TagList({ tags, total, filters, onFilter }: TagProps & { tags: Tag[] }) {
@@ -132,10 +177,12 @@ function useExtraTags(props: TagProps, open: boolean) {
 }
 
 function TagSummary({ extra, ...props }: TagProps & { extra: ReturnType<typeof useExtraTags> }) {
-  const tags = issueTags(props.facets);
+  const mobile = isNativeSDKPlatform(props.sdkPlatform);
+  const tags = issueTags(props.facets, mobile);
   const custom: Tag[] = [];
   for (const { field, values } of extra.data ?? []) {
     if (import.meta.env.DEV && field === "attributes.tag.devdata.journey") continue;
+    if (mobile && field === "browser.version") continue;
     if (!values.length || (field !== "route" && !isSearchTag(field))) continue;
     const group = field.startsWith("attributes.tag.") ? custom : tags;
     group.push([tagTitle(field), values, field]);
@@ -181,7 +228,7 @@ function TagRow({
     values.reduce((acc, item) => acc + item.events, 0),
     1,
   );
-  const Icon = filterKey && isSearchTag(filterKey) ? TagIcon : tagIcons[filterKey ?? "environment"];
+  const Icon = (filterKey ? tagIcons[filterKey] : undefined) ?? tagIcons.environment ?? TagIcon;
   const top = values[0];
   const segments = values.slice(0, segmentColors.length);
   const label = (value: string) => tagValueLabel(filterKey, value);
