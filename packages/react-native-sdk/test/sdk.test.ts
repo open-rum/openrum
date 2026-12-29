@@ -330,3 +330,57 @@ void test("rotates session after background timeout and persists offline envelop
     "expected persisted offline event to replay on restart",
   );
 });
+
+void test("reports 0% slow and frozen frame rates for smooth windows to avoid survivor bias", async () => {
+  const sentEnvelopes: EnvelopeV1[] = [];
+  const origRAF = globalThis.requestAnimationFrame;
+  const origCancelRAF = globalThis.cancelAnimationFrame;
+  const callbacks: Array<(ts: number) => void> = [];
+  let nextId = 1;
+
+  globalThis.requestAnimationFrame = (cb) => {
+    callbacks.push(cb);
+    return nextId++;
+  };
+  globalThis.cancelAnimationFrame = () => {};
+
+  try {
+    init({
+      dsn: TEST_DSN,
+      environment: "production",
+      configEndpoint: false,
+      captureNetwork: false,
+      captureAppState: false,
+      captureVitals: true,
+      fetch: async (_input, initReq) => {
+        sentEnvelopes.push(JSON.parse(String(initReq?.body)) as EnvelopeV1);
+        return new Response(JSON.stringify({ accepted: 1, rejected: [] }), { status: 202 });
+      },
+    });
+
+    // Simulate 650 smooth 16ms frames spanning >10s using a synthetic frame clock.
+    let now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    for (let i = 0; i < 650; i += 1) {
+      const cb = callbacks.shift();
+      if (!cb) break;
+      now += 16;
+      cb(now);
+    }
+
+    await flush();
+    await close();
+  } finally {
+    globalThis.requestAnimationFrame = origRAF;
+    globalThis.cancelAnimationFrame = origCancelRAF;
+  }
+
+  const vitals = sentEnvelopes.flatMap((e) => e.events).filter((e) => e.type === "mobile_vital");
+  const slow = vitals.find((e) => e.metric.name === "SLOW_FRAME_RATE");
+  const frozen = vitals.find((e) => e.metric.name === "FROZEN_FRAME_RATE");
+  assert.ok(slow, "expected SLOW_FRAME_RATE event even when rate is 0");
+  assert.ok(frozen, "expected FROZEN_FRAME_RATE event even when rate is 0");
+  assert.equal(slow.metric.value, 0);
+  assert.equal(frozen.metric.value, 0);
+  assert.equal(slow.metric.rating, "good");
+  assert.equal(frozen.metric.rating, "good");
+});

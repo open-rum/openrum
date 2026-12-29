@@ -18,6 +18,7 @@ type MobilePerformanceFilters struct {
 	Release     string
 	Route       string
 	Metric      string
+	OS          string
 	OSVersion   string
 	DeviceType  string
 	Country     string
@@ -136,6 +137,7 @@ func NormalizeMobilePerformanceFilters(filters MobilePerformanceFilters) (Mobile
 	if _, ok := mobileMetricColumnPrefix(filters.Metric); !ok {
 		return MobilePerformanceFilters{}, ErrInvalidPerformanceFilters
 	}
+	filters.OS = strings.TrimSpace(filters.OS)
 	filters.OSVersion = strings.TrimSpace(filters.OSVersion)
 	filters.DeviceType = strings.ToLower(strings.TrimSpace(filters.DeviceType))
 	filters.Country = strings.ToUpper(strings.TrimSpace(filters.Country))
@@ -143,10 +145,10 @@ func NormalizeMobilePerformanceFilters(filters MobilePerformanceFilters) (Mobile
 		return MobilePerformanceFilters{}, ErrInvalidPerformanceFilters
 	}
 	if len(filters.Environment) > 64 || len(filters.Release) > 128 || len(filters.Route) > 1024 ||
-		len(filters.OSVersion) > 64 || len(filters.DeviceType) > 32 ||
+		len(filters.OS) > 32 || len(filters.OSVersion) > 64 || len(filters.DeviceType) > 32 ||
 		(filters.Country != "" && len(filters.Country) != 2) ||
 		containsControl(filters.Environment) || containsControl(filters.Release) ||
-		containsControl(filters.Route) || containsControl(filters.OSVersion) {
+		containsControl(filters.Route) || containsControl(filters.OS) || containsControl(filters.OSVersion) {
 		return MobilePerformanceFilters{}, ErrInvalidPerformanceFilters
 	}
 	return filters, nil
@@ -240,6 +242,10 @@ func mobileAggregateWhere(filters MobilePerformanceFilters) (string, []any) {
 	if filters.Route != "" {
 		clauses = append(clauses, "route = ?")
 		args = append(args, filters.Route)
+	}
+	if filters.OS != "" {
+		clauses = append(clauses, "os = ?")
+		args = append(args, filters.OS)
 	}
 	if filters.OSVersion != "" {
 		clauses = append(clauses, "os_version = ?")
@@ -442,6 +448,10 @@ func mobileRawWhere(filters MobilePerformanceFilters) (string, []any) {
 		clauses = append(clauses, "release = ?")
 		args = append(args, filters.Release)
 	}
+	if filters.OS != "" {
+		clauses = append(clauses, "os = ?")
+		args = append(args, filters.OS)
+	}
 	if filters.OSVersion != "" {
 		clauses = append(clauses, "os_version = ?")
 		args = append(args, filters.OSVersion)
@@ -556,12 +566,13 @@ func (repository *PerformanceRepository) mobileSamples(ctx context.Context, filt
 func (repository *PerformanceRepository) mobileFacets(ctx context.Context, filters MobilePerformanceFilters) (map[string][]PerformanceFilterOption, error) {
 	// Single-pass facet aggregation over mobile_performance_metrics_1m (per docs/agents/clickhouse-queries.md).
 	base := filters
-	base.Release, base.OSVersion, base.DeviceType, base.Country, base.Route = "", "", "", "", ""
+	base.Release, base.OS, base.OSVersion, base.DeviceType, base.Country, base.Route = "", "", "", "", "", ""
 	where, args := mobileAggregateWhere(base)
 	sqlText := `SELECT dim, val, sum(cnt) AS total FROM (
 		SELECT
 			arrayJoin([
 				('releases', release),
+				('os', os),
 				('osVersions', os_version),
 				('deviceTypes', device_type),
 				('countries', country),
@@ -572,7 +583,7 @@ func (repository *PerformanceRepository) mobileFacets(ctx context.Context, filte
 			uniqCombined64IfMerge(screen_views) + uniqCombined64IfMerge(app_start_cold_samples) + uniqCombined64IfMerge(ttid_samples) AS cnt
 		FROM mobile_performance_metrics_1m
 		WHERE ` + where + `
-		GROUP BY release, os_version, device_type, country, route
+		GROUP BY release, os, os_version, device_type, country, route
 	) WHERE val != '' GROUP BY dim, val HAVING total > 0 ORDER BY dim ASC, total DESC, val ASC LIMIT 50 BY dim`
 
 	rows, err := repository.database.QueryContext(ctx, sqlText, args...)
@@ -583,6 +594,7 @@ func (repository *PerformanceRepository) mobileFacets(ctx context.Context, filte
 
 	facets := map[string][]PerformanceFilterOption{
 		"releases":    {},
+		"os":          {},
 		"osVersions":  {},
 		"deviceTypes": {},
 		"countries":   {},

@@ -232,6 +232,7 @@ export type MobilePerformanceFilters = {
   release?: string;
   route?: string;
   metric?: string;
+  os?: string;
   osVersion?: string;
   deviceType?: string;
   country?: string;
@@ -247,6 +248,7 @@ export function getMobilePerformance(filters: MobilePerformanceFilters, signal?:
   if (filters.release) params.set("release", filters.release);
   if (filters.route) params.set("route", filters.route);
   if (filters.metric) params.set("metric", filters.metric);
+  if (filters.os) params.set("os", filters.os);
   if (filters.osVersion) params.set("osVersion", filters.osVersion);
   if (filters.deviceType) params.set("deviceType", filters.deviceType);
   if (filters.country) params.set("country", filters.country);

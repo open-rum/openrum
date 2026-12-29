@@ -927,6 +927,25 @@ export function MobilePerformanceView({ project }: { project: Project }) {
   const durationMs = to.getTime() - from.getTime();
   const prevWindow = useMemo(() => previousRange(from, to), [from, to]);
 
+  const searchParams = useMemo(() => new URLSearchParams(search), [search]);
+  const selectedOS = useMemo(() => {
+    const raw = searchParams.get("os")?.trim();
+    return raw === "iOS" || raw === "Android" ? raw : "";
+  }, [searchParams]);
+
+  const setOSInUrl = (nextOS: "" | "iOS" | "Android") => {
+    const params = new URLSearchParams(window.location.search);
+    if (nextOS) {
+      params.set("os", nextOS);
+    } else {
+      params.delete("os");
+    }
+    const qs = params.toString();
+    const target = `${window.location.pathname}${qs ? `?${qs}` : ""}`;
+    window.history.pushState(null, "", target);
+    window.dispatchEvent(new Event("openrum:locationchange"));
+  };
+
   const setRouteInUrl = (nextRoute?: string) => {
     const params = new URLSearchParams(window.location.search);
     if (nextRoute) {
@@ -948,6 +967,7 @@ export function MobilePerformanceView({ project }: { project: Project }) {
       from.toISOString(),
       to.toISOString(),
       environment ?? "",
+      selectedOS,
       activeRoute ?? "",
       activeRoute ? activeDef.code : "",
     ],
@@ -958,6 +978,7 @@ export function MobilePerformanceView({ project }: { project: Project }) {
           from,
           to,
           environment,
+          os: selectedOS || undefined,
           route: activeRoute,
           metric: activeRoute ? activeDef.code : undefined,
         },
@@ -972,6 +993,7 @@ export function MobilePerformanceView({ project }: { project: Project }) {
       prevWindow.from.toISOString(),
       prevWindow.to.toISOString(),
       environment ?? "",
+      selectedOS,
       activeRoute ?? "",
       activeRoute ? activeDef.code : "",
     ],
@@ -984,6 +1006,7 @@ export function MobilePerformanceView({ project }: { project: Project }) {
           to: prevWindow.to,
           view: "comparison",
           environment,
+          os: selectedOS || undefined,
           route: activeRoute,
           metric: activeRoute ? activeDef.code : undefined,
         },
@@ -1073,7 +1096,35 @@ export function MobilePerformanceView({ project }: { project: Project }) {
             ? `${query.data.summary.screenViews.toLocaleString("zh-CN")} 次页面浏览`
             : undefined
         }
-        actions={<PercentileSelect value={percentile} onChange={setPercentile} />}
+        actions={
+          <div className="flex items-center gap-2">
+            {project.sdkPlatform === "react-native" ? (
+              <div className="join" role="group" aria-label="按操作系统筛选">
+                {(
+                  [
+                    { value: "", label: "全部" },
+                    { value: "iOS", label: "iOS" },
+                    { value: "Android", label: "Android" },
+                  ] as const
+                ).map((option) => (
+                  <button
+                    key={option.label}
+                    type="button"
+                    aria-pressed={selectedOS === option.value}
+                    onClick={() => setOSInUrl(option.value)}
+                    className={cn(
+                      "btn join-item btn-xs",
+                      selectedOS === option.value ? "btn-active" : "btn-ghost border-base-300",
+                    )}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            <PercentileSelect value={percentile} onChange={setPercentile} />
+          </div>
+        }
       />
       <ConsolePageContent className="space-y-6">
         {query.isLoading ? (

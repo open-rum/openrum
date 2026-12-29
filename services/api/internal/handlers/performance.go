@@ -135,6 +135,7 @@ func (handler *PerformanceHandler) GetMobile(writer http.ResponseWriter, request
 		Release:     values.Get("release"),
 		Route:       values.Get("route"),
 		Metric:      values.Get("metric"),
+		OS:          values.Get("os"),
 		OSVersion:   values.Get("osVersion"),
 		DeviceType:  values.Get("deviceType"),
 		Country:     values.Get("country"),
