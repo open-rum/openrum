@@ -81,9 +81,14 @@ export function mockMobilePerformance(
   const kind = demoPlatformKind(projectId);
   const platform =
     kind === "android" ? "android" : kind === "react-native" ? "react-native" : "ios";
+  const requestedOS = q.get("os")?.trim() || "";
   const spec = MOBILE_DEMO_SPECS[platform];
   const cfg = profile(projectId);
-  const { filters, window, intervalSeconds, buckets, scale } = range(q, projectId);
+  const { filters, window, intervalSeconds, buckets, scale: rawScale } = range(q, projectId);
+  const scale =
+    platform === "react-native" && (requestedOS === "iOS" || requestedOS === "Android")
+      ? rawScale * (requestedOS === "iOS" ? 0.55 : 0.45)
+      : rawScale;
   const isComparison = q.get("view") === "comparison";
   const requestedRoute = q.get("route")?.trim() || "";
   const requestedMetricCode = (q.get("metric") || (requestedRoute ? "TTID" : "APP_START_COLD"))
@@ -105,11 +110,13 @@ export function mockMobilePerformance(
   const latencyScale = cfg.latency * drift;
 
   const base =
-    platform === "ios"
+    platform === "ios" || (platform === "react-native" && requestedOS === "iOS")
       ? { cold: 820, warm: 340, ttid: 420, ttfd: 940, slow: 3.6, frozen: 0.52 }
-      : platform === "react-native"
-        ? { cold: 980, warm: 410, ttid: 490, ttfd: 1120, slow: 4.8, frozen: 0.78 }
-        : { cold: 1180, warm: 470, ttid: 580, ttfd: 1380, slow: 6.4, frozen: 1.15 };
+      : platform === "react-native" && requestedOS === "Android"
+        ? { cold: 1120, warm: 450, ttid: 550, ttfd: 1290, slow: 5.9, frozen: 1.02 }
+        : platform === "react-native"
+          ? { cold: 980, warm: 410, ttid: 490, ttfd: 1120, slow: 4.8, frozen: 0.78 }
+          : { cold: 1180, warm: 470, ttid: 580, ttfd: 1380, slow: 6.4, frozen: 1.15 };
 
   const routeSpecs = spec.routes.map((route, idx) => {
     const weight = Math.max(0.06, 0.34 - idx * 0.042);
@@ -243,18 +250,32 @@ export function mockMobilePerformance(
     const routeIdx = Math.max(0, spec.routes.indexOf(activeRouteRow.route as never));
     const sampleCount = 15;
     const spanMs = Math.max(60_000, filters.to.getTime() - filters.from.getTime());
+    const filteredModels =
+      platform === "react-native" && requestedOS
+        ? spec.deviceModels.filter((m) =>
+            requestedOS === "iOS"
+              ? m.startsWith("iPhone") || m.startsWith("iPad")
+              : !m.startsWith("iPhone") && !m.startsWith("iPad"),
+          )
+        : spec.deviceModels;
+    const filteredOSVersions =
+      platform === "react-native" && requestedOS
+        ? spec.osVersions.filter((v) => v.startsWith(requestedOS))
+        : spec.osVersions;
+    const activeModels = filteredModels.length > 0 ? filteredModels : spec.deviceModels;
+    const activeOSVersions = filteredOSVersions.length > 0 ? filteredOSVersions : spec.osVersions;
+
     const samples = Array.from({ length: sampleCount }, (_, i) => {
       const ts = new Date(
         filters.to.getTime() - Math.round(((i + 1) / (sampleCount + 2)) * spanMs),
       ).toISOString();
       const ident = identity(6, 2, (routeIdx * 11 + i) % 80, filters.environment, ts, cfg.slot);
       const val = baseP75 * (2.05 - i * 0.055);
-      const deviceModel = spec.deviceModels[i % spec.deviceModels.length];
+      const deviceModel = activeModels[i % activeModels.length];
       const sampleOS =
         platform === "react-native"
-          ? deviceModel.startsWith("iPhone") || deviceModel.startsWith("iPad")
-            ? "iOS"
-            : "Android"
+          ? requestedOS ||
+            (deviceModel.startsWith("iPhone") || deviceModel.startsWith("iPad") ? "iOS" : "Android")
           : spec.os;
       return {
         eventId: ident.eventId,
@@ -264,7 +285,7 @@ export function mockMobilePerformance(
           ? `app://com.acme.shop${activeRouteRow.route}`
           : `app://${activeRouteRow.route}`,
         os: sampleOS,
-        osVersion: spec.osVersions[i % spec.osVersions.length],
+        osVersion: activeOSVersions[i % activeOSVersions.length],
         deviceModel,
         deviceType: i % 5 === 4 ? "tablet" : "mobile",
         country: countries[i % countries.length],
@@ -277,9 +298,9 @@ export function mockMobilePerformance(
       route: activeRouteRow.route,
       metric: metricDef.code,
       distribution: buildDistribution(metricDef.code, baseP75, totalSamples, seedBase + routeIdx),
-      deviceModels: buildFacets(spec.deviceModels, [0.82, 0.9, 1.04, 1.28, 0.94]),
+      deviceModels: buildFacets(activeModels, [0.82, 0.9, 1.04, 1.28, 0.94]),
       releases: buildFacets(spec.releases, [0.91, 1.05, 1.16], true),
-      osVersions: buildFacets(spec.osVersions, [0.89, 0.96, 1.14, 1.29]),
+      osVersions: buildFacets(activeOSVersions, [0.89, 0.96, 1.14, 1.29]),
       deviceTypes: buildFacets(["mobile", "tablet"], [1.02, 0.88]),
       countries: buildFacets(countries, [0.88, 1.02, 0.94, 0.97, 1.08, 0.95]),
       samples,

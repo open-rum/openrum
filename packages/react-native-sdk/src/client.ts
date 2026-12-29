@@ -186,8 +186,8 @@ export class ReactNativeClient {
 
     if (options.captureVitals !== false) {
       this.#frameMonitor = new FrameRateMonitor((slowPct, frozenPct) => {
-        if (slowPct > 0) this.recordMobileVital("SLOW_FRAME_RATE", slowPct);
-        if (frozenPct > 0) this.recordMobileVital("FROZEN_FRAME_RATE", frozenPct);
+        this.recordMobileVital("SLOW_FRAME_RATE", slowPct);
+        this.recordMobileVital("FROZEN_FRAME_RATE", frozenPct);
       });
       this.#frameMonitor.start();
       this.#cleanups.push(() => this.#frameMonitor?.stop());
