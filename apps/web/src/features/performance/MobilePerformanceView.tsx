@@ -1025,7 +1025,12 @@ export function MobilePerformanceView({ project }: { project: Project }) {
       : MOBILE_SCREEN_VITALS;
   }, [query.data?.summary]);
 
-  const platformLabel = project.sdkPlatform === "ios" ? "iOS" : "Android";
+  const platformLabel =
+    project.sdkPlatform === "ios"
+      ? "iOS"
+      : project.sdkPlatform === "react-native"
+        ? "React Native"
+        : "Android";
 
   const listHref = (() => {
     const params = new URLSearchParams(search);

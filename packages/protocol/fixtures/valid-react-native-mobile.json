@@ -1,0 +1,102 @@
+{
+  "schema_version": "1.0",
+  "sent_at": "2026-12-29T07:00:00Z",
+  "sdk": {
+    "name": "@openrum/react-native",
+    "version": "0.1.0"
+  },
+  "context": {
+    "environment": "production",
+    "release": "2.4.0",
+    "dist": "android-20400",
+    "session_id": "11111111-1111-4111-8111-111111111111",
+    "page_id": "22222222-2222-4222-8222-222222222222",
+    "anonymous_user_id": "anon-rn-1",
+    "user_id": "user-42",
+    "page": {
+      "url": "app://com.example.shop/checkout",
+      "route": "/checkout",
+      "title": "Checkout"
+    },
+    "device": {
+      "manufacturer": "Google",
+      "model": "Pixel 9",
+      "os_name": "Android",
+      "os_version": "15",
+      "api_level": 35,
+      "device_type": "mobile",
+      "screen_width": 1080,
+      "screen_height": 2424,
+      "locale": "zh-CN",
+      "network_type": "wifi"
+    },
+    "app": {
+      "package_name": "com.example.shop",
+      "version_name": "2.4.0",
+      "version_code": "20400",
+      "build_type": "release",
+      "in_foreground": true
+    }
+  },
+  "events": [
+    {
+      "event_id": "33333333-3333-4333-8333-333333333333",
+      "type": "page_view",
+      "timestamp": "2026-12-29T06:59:55Z",
+      "navigation_type": "screen_change"
+    },
+    {
+      "event_id": "44444444-4444-4444-8444-444444444444",
+      "type": "mobile_vital",
+      "timestamp": "2026-12-29T06:59:56Z",
+      "metric": {
+        "name": "APP_START_COLD",
+        "value": 820.5,
+        "rating": "good"
+      }
+    },
+    {
+      "event_id": "55555555-5555-4555-8555-555555555555",
+      "type": "error",
+      "timestamp": "2026-12-29T06:59:57Z",
+      "error": {
+        "name": "TypeError",
+        "message": "Cannot read property 'total' of undefined",
+        "stack": "TypeError: Cannot read property 'total' of undefined\n    at submitOrder (address at index.android.bundle:1:45210)\n    at onPress (address at index.android.bundle:1:38912)",
+        "handled": false,
+        "mechanism": "rn.global_error"
+      },
+      "breadcrumbs": [
+        {
+          "timestamp": "2026-12-29T06:59:56Z",
+          "category": "navigation",
+          "message": "Cart -> Checkout",
+          "level": "info"
+        }
+      ]
+    },
+    {
+      "event_id": "66666666-6666-4666-8666-666666666666",
+      "type": "api",
+      "timestamp": "2026-12-29T06:59:58Z",
+      "request": {
+        "method": "POST",
+        "url": "https://api.example.com/v1/orders",
+        "status": 201,
+        "duration_ms": 142.3
+      }
+    },
+    {
+      "event_id": "77777777-7777-4777-8777-777777777777",
+      "type": "custom",
+      "timestamp": "2026-12-29T06:59:59Z",
+      "name": "checkout_completed",
+      "attributes": {
+        "currency": "CNY"
+      },
+      "measurements": {
+        "amount": 199.0
+      }
+    }
+  ]
+}

@@ -8,7 +8,8 @@ OpenRUM 对外提供五类 HTTP 接口：
 
 | 接口面 | 常见路径 | 使用方 |
 | --- | --- | --- |
-| **Ingest** | `/ingest/v1/envelope` | Browser SDK |
+| **Ingest** | `/ingest/v1/envelope`、`/ingest/v1/replay` | Web、iOS、Android、React Native SDK 及自定义客户端 |
+| **SDK 远端配置** | `/api/v1/sdk/config` | 各端 SDK（使用 `X-OpenRUM-Key` 认证） |
 | **SDK 分发** | `/sdk/browser/{version}/openrum.min.js` | 不使用 Bundler 的网页 |
 | **Console API** | `/api/*` | 已认证 Console 和运维人员 |
 | **MCP** | `/mcp` | 使用个人访问令牌的 AI 工具 |
@@ -16,7 +17,22 @@ OpenRUM 对外提供五类 HTTP 接口：
 
 ## Ingest
 
-Browser SDK 向 Ingest 提交有界 Envelope。HTTP 成功表示 Kafka 已持久确认。Payload 会经过 Schema 校验和隐私清洗；限流请求返回 `429`、`Retry-After` 以及 OpenRUM 诊断 Header。参见[速率限制](/zh/docs/product/rate-limits/)、[Event Schema](/zh/docs/reference/event-schema/)和 [Browser SDK](/zh/docs/sdk/browser/)。
+OpenRUM 各端 SDK（Web、iOS、Android、React Native）向 `POST /ingest/v1/envelope` 提交有界事件批次，Browser SDK 的可选会话回放功能则向 `POST /ingest/v1/replay` 上传压缩分片。`/ingest/v1/envelope` 返回成功表示 Kafka 已持久确认。Payload 会经过 Schema 校验和隐私清洗，原生与 React Native 移动项目可省略 `Origin` 头；限流请求返回 `429`、`Retry-After` 以及 OpenRUM 诊断 Header。参见[速率限制](/zh/docs/product/rate-limits/)、[Event Schema](/zh/docs/reference/event-schema/)和[Ingest 响应码](/zh/docs/reference/ingest-responses/)。
+
+## SDK 远端配置
+
+`GET /api/v1/sdk/config`（通过 `X-OpenRUM-Key` 认证，默认缓存 300 秒）下发项目的动态采样率、能力开关与采集规则，客户端无需发版即可生效：
+
+| 字段 | 用途 |
+| --- | --- |
+| `version`、`refreshAfterSeconds` | 配置版本号与推荐刷新间隔（默认 `300` 秒） |
+| `eventSampleRate`、`apiSampleRate`、`errorSampleRate`、`resourceSampleRate` | 当前生效的会话级采样率（`0`–`1`） |
+| `emergency`、`emergencySampleRate`、`emergencyExpiresAt`、`emergencyReason` | 项目手动降采样或存储压力触发的紧急采样上限 |
+| `filters` | 客户端侧生效的入站过滤规则 |
+| `apiCapture` | 允许采集指定 API 端点 Header / Body 的匹配规则 |
+| `eventFields` | 当前服务端支持的 Envelope V1 扩展能力列表（`repeat_count`、`session_sampled`、`resource`、`device_context`、`screen_change`、`mobile_vital`） |
+| `errorDedupeWindowMs`、`maxErrorsPerMinute` | 可选的项目级错误折叠窗口与每分钟错误预算覆盖 |
+| `replay` | Browser SDK 会话回放开关、采样率与脱敏配置 |
 
 ## SDK 分发
 

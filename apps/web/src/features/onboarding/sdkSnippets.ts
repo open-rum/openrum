@@ -21,6 +21,18 @@ export function androidGradleSnippet(): string {
 
 /** SDK initialisation for a package-manager install, placed as the platform expects. */
 export function integrationSnippet(platform: SDKPlatform, dsn: string | null, environment: string) {
+  if (platform === "react-native") {
+    return `import { AppState, Dimensions, Platform } from "react-native";
+import { fromReactNative, init } from "@openrum/react-native";
+
+init({
+  dsn: "${dsn ?? "<YOUR_DSN>"}",
+  environment: "${environment}",
+  release: "1.0.0",
+  packageName: "com.example.app",
+  runtime: fromReactNative({ Platform, Dimensions, AppState }),
+});`;
+  }
   if (platform === "ios") {
     return `import SwiftUI
 import OpenRUM

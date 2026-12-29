@@ -1,10 +1,10 @@
 ---
 title: Ingest 响应码
-description: Ingest 端点会返回的每个状态码和错误码、产生原因，以及 Browser SDK 对它们的处理。
+description: Ingest 端点会返回的每个状态码和错误码、产生原因，以及 OpenRUM 各端 SDK 对它们的处理。
 appliesTo: Alpha
 ---
 
-Browser SDK 把批次发送到 Ingest 端点 `POST /ingest/v1/envelope`。本页列出这个端点可能的应答。当浏览器网络面板里出现不认识的状态码，或者你要自己写一个直接访问 Ingest 的客户端时，可以查这里。各项检查的执行顺序见[事件链路](/zh/docs/self-hosting/event-pipeline/)。
+OpenRUM 各端 SDK（Web、iOS、Android、React Native）把事件批次发送到 `POST /ingest/v1/envelope`。本页列出这个端点可能的应答，并补充说明 Session Replay 分片上报端点（`POST /ingest/v1/replay`）。当网络抓包里出现不认识的状态码，或者你要自己写一个直接访问 Ingest 的客户端时，可以查这里。各项检查的执行顺序见[事件链路](/zh/docs/self-hosting/event-pipeline/)。
 
 ## 请求要求
 
@@ -14,7 +14,7 @@ Browser SDK 把批次发送到 Ingest 端点 `POST /ingest/v1/envelope`。本页
 | Key | 一个 `X-OpenRUM-Key` 请求头，值为有效的 Project key |
 | Content-Type | `application/json` |
 | 编码 | 无，或 `gzip` |
-| Origin | `Origin` 请求头必须匹配 Project 允许的 Origin 之一 |
+| Origin | Web 项目必须携带 `Origin` 请求头，且匹配 Project 允许的 Origin 之一。原生与 React Native 移动项目（`ios`、`android`、`react-native`）可省略 `Origin`；若携带 `Origin`，仍须匹配白名单 |
 | 请求体 | 一个包含 1 到 100 个 Event 的 Envelope |
 
 请求体的大小限制：
@@ -80,7 +80,7 @@ Browser SDK 把批次发送到 Ingest 端点 `POST /ingest/v1/envelope`。本页
 
 默认上限是每个 IP 每秒 1,000 个请求、每个 Project 每秒 5,000 个请求。如何调整，以及如何排查持续的 `429`，见[速率限制](/zh/docs/product/rate-limits/)。
 
-## Browser SDK 的处理
+## OpenRUM SDK 的处理
 
 | 响应 | SDK 行为 |
 | --- | --- |
@@ -102,3 +102,7 @@ Browser SDK 把批次发送到 Ingest 端点 `POST /ingest/v1/envelope`。本页
 | 反复出现 `429` | 先看 `X-OpenRUM-RateLimit-Scope`，再看[速率限制](/zh/docs/product/rate-limits/) |
 | `503` | Kafka 的健康状况，见 [Kafka 运维要点](/zh/docs/self-hosting/dependencies/#kafka) |
 | `202` 或 `207` 但查不到 | 先查 `accepted`、`rejected` 和 `X-OpenRUM-Storage-Pressure`，再排查[消费积压与过滤](/zh/docs/self-hosting/event-pipeline/) |
+
+## Session Replay 分片上报（`POST /ingest/v1/replay`）
+
+Browser SDK 的可选会话回放集成会独立将压缩后的录制分片发送到 `POST /ingest/v1/replay`，复用与 `/ingest/v1/envelope` 相同的 `X-OpenRUM-Key` 认证、`Origin` 白名单和限流链路（`application/json`、支持 `gzip` 且受 100:1 解压比保护，并依赖实例已配置对象存储）。回放分片受项目回放开关、单会话配额与存储硬停止门控。详见 [Session Replay](/zh/docs/sdk/browser/session-replay/)。

@@ -277,6 +277,18 @@ export default defineConfig({
               ],
             },
             {
+              label: "React Native SDK",
+              translations: { zh: "React Native SDK", "zh-CN": "React Native SDK" },
+              collapsed: true,
+              items: [
+                {
+                  slug: "docs/sdk/react-native",
+                  label: "Guide & Setup",
+                  translations: { zh: "接入指南", "zh-CN": "接入指南" },
+                },
+              ],
+            },
+            {
               label: "Source Maps",
               translations: { zh: "Source Map", "zh-CN": "Source Map" },
               collapsed: true,

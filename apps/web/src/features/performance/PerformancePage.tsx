@@ -96,7 +96,11 @@ export function PerformancePage() {
         description={tr("请确认项目权限，或创建项目并接入 SDK。")}
       />
     );
-  if (project.sdkPlatform === "ios" || project.sdkPlatform === "android") {
+  if (
+    project.sdkPlatform === "ios" ||
+    project.sdkPlatform === "android" ||
+    project.sdkPlatform === "react-native"
+  ) {
     return <MobilePerformanceView key={project.id} project={project} />;
   }
   return <ProjectPerformance key={project.id} project={project} />;

@@ -12,7 +12,9 @@ var (
 	numberPattern      = regexp.MustCompile(`\b\d+(?:\.\d+)?\b`)
 	quotedPattern      = regexp.MustCompile(`(?:"[^"\r\n]{1,256}"|'[^'\r\n]{1,256}')`)
 	spacePattern       = regexp.MustCompile(`\s+`)
-	frameLocation      = regexp.MustCompile(`((?:(?:https?|file|webpack)://|/)[^\s)]+):(\d+):(\d+)`)
+	frameLocation          = regexp.MustCompile(`((?:(?:https?|file|webpack|app)://|/)[^\s)]+):(\d+):(\d+)`)
+	hermesFrameLocation    = regexp.MustCompile(`^\s*(?:at\s+)?(?:([^\n(]*?)\s*\(\s*)?address at\s+([^\s):]+):(\d+):(\d+)\)?\s*$`)
+	rnBundleFrameLocation  = regexp.MustCompile(`^\s*(?:at\s+)?(?:([^\n(@]*?)(?:\s*\(|\s*@))?([A-Za-z0-9._/-]+\.(?:bundle|jsbundle|hbc)(?:\?[^\s):]*)?):(\d+):(\d+)\)?\s*$`)
 	jvmFrameLocation   = regexp.MustCompile(`^\s*at\s+([A-Za-z0-9_$.<>/-]+)\(([^():]+)(?::(\d+))?\)\s*$`)
 	jvmLambdaPattern   = regexp.MustCompile(`\$\$ExternalSyntheticLambda\d+|\$\$Lambda\$\d+`)
 	appleFrameLocation = regexp.MustCompile(`^\s*\d+\s+(\S+)\s+0x[0-9a-fA-F]+\s+(.+?)(?:\s+\+\s+\d+)?\s*$`)
@@ -39,20 +41,14 @@ func ParseInAppFrames(stack string, maximum int) []string {
 		lower := strings.ToLower(line)
 		if strings.Contains(lower, "node_modules/") || strings.Contains(lower, "chrome-extension://") ||
 			strings.Contains(lower, "moz-extension://") || strings.Contains(lower, "<anonymous>") ||
-			strings.Contains(lower, "[native code]") {
+			strings.Contains(lower, "[native code]") || strings.Contains(lower, "internalbytecode.js") {
 			continue
 		}
-		match := frameLocation.FindStringSubmatch(strings.TrimSpace(line))
-		if len(match) == 0 {
+		functionName, rawPath, ok := parseJSFrameLine(line)
+		if !ok {
 			continue
 		}
-		functionName := strings.TrimSpace(line[:strings.Index(line, match[0])])
-		functionName = strings.TrimSpace(strings.TrimPrefix(functionName, "at "))
-		functionName = strings.Trim(functionName, "(@ ")
-		if functionName == "" {
-			functionName = "<anonymous>"
-		}
-		frames = append(frames, normalizeToken(functionName)+"@"+normalizeFramePath(match[1]))
+		frames = append(frames, normalizeToken(functionName)+"@"+normalizeFramePath(rawPath))
 		if len(frames) == maximum {
 			break
 		}
@@ -189,7 +185,33 @@ func parseAppleInAppFrames(lines []string, maximum int) []string {
 	return fallback
 }
 
+func parseJSFrameLine(line string) (string, string, bool) {
+	trimmed := strings.TrimSpace(line)
+	if match := frameLocation.FindStringSubmatch(trimmed); len(match) > 0 {
+		prefix := strings.TrimSpace(trimmed[:strings.Index(trimmed, match[0])])
+		return normalizeJSFunctionName(prefix), match[1], true
+	}
+	if match := hermesFrameLocation.FindStringSubmatch(trimmed); len(match) > 0 {
+		return normalizeJSFunctionName(match[1]), match[2], true
+	}
+	if match := rnBundleFrameLocation.FindStringSubmatch(trimmed); len(match) > 0 {
+		return normalizeJSFunctionName(match[1]), match[2], true
+	}
+	return "", "", false
+}
+
+func normalizeJSFunctionName(raw string) string {
+	name := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(raw), "at "))
+	name = strings.Trim(name, "(@ ")
+	if name == "" || strings.EqualFold(name, "anonymous") {
+		return "<anonymous>"
+	}
+	return name
+}
+
 func normalizeFramePath(value string) string {
+	value = strings.SplitN(value, "#", 2)[0]
+	value = strings.SplitN(value, "?", 2)[0]
 	if parsed, err := url.Parse(value); err == nil && parsed.Scheme != "" {
 		value = parsed.Path
 	}

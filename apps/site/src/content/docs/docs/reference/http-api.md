@@ -6,17 +6,33 @@ appliesTo: Alpha
 
 OpenRUM exposes five HTTP surfaces:
 
-| Surface          | Typical base                            | Audience                            |
-| ---------------- | --------------------------------------- | ----------------------------------- |
-| **Ingest**       | `/ingest/v1/envelope`                   | Browser SDK                         |
-| **SDK delivery** | `/sdk/browser/{version}/openrum.min.js` | Browser pages without a bundler     |
-| **Console API**  | `/api/*`                                | Authenticated Console and operators |
-| **MCP**          | `/mcp`                                  | AI tools with a personal access token |
-| **Health**       | `/health/live`, `/health/ready`         | Orchestrators and local checks      |
+| Surface          | Typical base                            | Audience                                               |
+| ---------------- | --------------------------------------- | ------------------------------------------------------ |
+| **Ingest**       | `/ingest/v1/envelope`, `/ingest/v1/replay` | Web, iOS, Android, React Native SDKs & custom clients  |
+| **SDK config**   | `/api/v1/sdk/config`                    | Web, iOS, Android, React Native SDKs (`X-OpenRUM-Key`) |
+| **SDK delivery** | `/sdk/browser/{version}/openrum.min.js` | Browser pages without a bundler                        |
+| **Console API**  | `/api/*`                                | Authenticated Console and operators                    |
+| **MCP**          | `/mcp`                                  | AI tools with a personal access token                  |
+| **Health**       | `/health/live`, `/health/ready`         | Orchestrators and local checks                         |
 
 ## Ingest
 
-The Browser SDK posts bounded envelopes to ingest. An HTTP success means Kafka durably acknowledged the envelope. Payloads are schema-validated and privacy-scrubbed. A throttled request returns `429`, `Retry-After`, and OpenRUM scope/limit diagnostic headers; see [Rate limits](/docs/product/rate-limits/#http-response-contract). See [Event schema](/docs/reference/event-schema/) and [Browser SDK](/docs/sdk/browser/).
+OpenRUM SDKs (Web, iOS, Android, and React Native) post bounded event envelopes to `POST /ingest/v1/envelope`, and the Browser SDK's optional Session Replay integration uploads compressed segments to `POST /ingest/v1/replay`. An HTTP success on `/ingest/v1/envelope` means Kafka durably acknowledged the envelope. Payloads are schema-validated and privacy-scrubbed; native mobile and React Native projects may omit `Origin`. A throttled request returns `429`, `Retry-After`, and OpenRUM scope/limit diagnostic headers; see [Rate limits](/docs/product/rate-limits/#http-response-contract), [Event schema](/docs/reference/event-schema/), and [Ingest responses](/docs/reference/ingest-responses/).
+
+## SDK remote configuration
+
+`GET /api/v1/sdk/config` (authenticated with `X-OpenRUM-Key`, cached for 300 seconds) returns dynamic Project sampling, capability flags, and capture rules so deployed SDKs adapt without a new app release:
+
+| Field | Purpose |
+| --- | --- |
+| `version`, `refreshAfterSeconds` | Monotonic config version and polling interval (default `300` s) |
+| `eventSampleRate`, `apiSampleRate`, `errorSampleRate`, `resourceSampleRate` | Active session-level sample rates (`0`–`1`) |
+| `emergency`, `emergencySampleRate`, `emergencyExpiresAt`, `emergencyReason` | Temporary sampling cap triggered by Project override or storage pressure |
+| `filters` | Inbound filter rules evaluated before shipping events |
+| `apiCapture` | Per-endpoint rules allowing header/body capture on matching API requests |
+| `eventFields` | Optional Envelope V1 capabilities supported by this server (`repeat_count`, `session_sampled`, `resource`, `device_context`, `screen_change`, `mobile_vital`) |
+| `errorDedupeWindowMs`, `maxErrorsPerMinute` | Optional Project overrides for client-side error repeat folding and budgets |
+| `replay` | Browser Session Replay enablement, sample rate, and masking projection |
 
 ## SDK delivery
 

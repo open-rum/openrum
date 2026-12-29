@@ -13,5 +13,6 @@
   { "file": "invalid-resource-type.json", "valid": false },
   { "file": "valid-android-mobile.json", "valid": true },
   { "file": "valid-ios-mobile.json", "valid": true },
+  { "file": "valid-react-native-mobile.json", "valid": true },
   { "file": "invalid-mobile-vital.json", "valid": false }
 ]

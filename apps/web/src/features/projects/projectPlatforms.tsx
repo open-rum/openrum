@@ -26,6 +26,7 @@ export const projectPlatforms = [
   { value: "svelte", label: "Svelte", icon: SiSvelte, brandColor: true },
   { value: "android", label: "Android", icon: SiAndroid, brandColor: true },
   { value: "ios", label: "iOS", icon: SiApple, brandColor: false },
+  { value: "react-native", label: "React Native", icon: SiReact, brandColor: true },
 ] as const satisfies ReadonlyArray<{
   value: SDKPlatform;
   label: string;
