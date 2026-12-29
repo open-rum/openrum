@@ -132,9 +132,14 @@ func (handler *DevDataHandler) Presets(writer http.ResponseWriter, request *http
 		}
 	}
 	to := handler.now().UTC()
-	scenario := devdata.PresetScenario(preset, to.Add(-time.Duration(minutes)*time.Minute), to)
+	scenario := devdata.AdaptScenarioForPlatform(
+		devdata.PresetScenario(preset, to.Add(-time.Duration(minutes)*time.Minute), to),
+		string(access.Project.SDKPlatform),
+	)
 	scenario.Environment = access.Project.Environment
-	scenario.BaseURL = simulatedBaseURL(access.Project)
+	if !devdata.IsMobilePlatform(scenario.Platform) {
+		scenario.BaseURL = simulatedBaseURL(access.Project)
+	}
 	writeJSON(writer, http.StatusOK, devDataPresetsResponse{Presets: devdata.Presets(), Scenario: scenario})
 }
 
@@ -195,7 +200,11 @@ func (handler *DevDataHandler) Create(writer http.ResponseWriter, request *http.
 	}
 
 	started := handler.now()
-	result, err := handler.send(request.Context(), batches, writeKey, defaultBaseURL(access.Project))
+	origin := defaultBaseURL(access.Project)
+	if access.Project.IsNativePlatform() {
+		origin = ""
+	}
+	result, err := handler.send(request.Context(), batches, writeKey, origin)
 	if err != nil {
 		handler.logger.Error().Err(err).Str("project_id", access.Project.ID.String()).Msg("send dev data")
 		httpx.WriteError(writer, request, http.StatusBadGateway, "INGEST_UNAVAILABLE", err.Error())
@@ -224,6 +233,8 @@ func (handler *DevDataHandler) resolveScenario(payload devDataRequest, project m
 		if payload.Minutes > 0 {
 			scenario.From, scenario.To = to.Add(-time.Duration(minutes)*time.Minute), to
 		}
+	} else {
+		scenario = devdata.AdaptScenarioForPlatform(scenario, string(project.SDKPlatform))
 	}
 	if payload.Sessions > 0 {
 		scenario.Sessions = payload.Sessions
@@ -266,7 +277,7 @@ func (handler *DevDataHandler) resolveScenario(payload devDataRequest, project m
 	if scenario.BaseURL == "" {
 		scenario.BaseURL = simulatedBaseURL(project)
 	}
-	if payload.Scenario == nil {
+	if payload.Scenario == nil && !devdata.IsMobilePlatform(scenario.Platform) {
 		scenario.BaseURL = simulatedBaseURL(project)
 	}
 	return scenario
@@ -306,7 +317,9 @@ func (handler *DevDataHandler) post(ctx context.Context, body []byte, writeKey, 
 	}
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("X-OpenRUM-Key", writeKey)
-	request.Header.Set("Origin", origin)
+	if origin != "" {
+		request.Header.Set("Origin", origin)
+	}
 	// Browser, OS and device are parsed from the user agent, and country is
 	// read from the trusted country header. Neither can travel in the envelope,
 	// so the only way to vary them is per request.

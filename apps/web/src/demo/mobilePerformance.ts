@@ -79,7 +79,8 @@ export function mockMobilePerformance(
   projectId: string,
 ): MobilePerformanceResponse {
   const kind = demoPlatformKind(projectId);
-  const platform = kind === "android" ? "android" : "ios";
+  const platform =
+    kind === "android" ? "android" : kind === "react-native" ? "react-native" : "ios";
   const spec = MOBILE_DEMO_SPECS[platform];
   const cfg = profile(projectId);
   const { filters, window, intervalSeconds, buckets, scale } = range(q, projectId);
@@ -92,15 +93,23 @@ export function mockMobilePerformance(
     MOBILE_VITALS.find((v) => v.code === requestedMetricCode) ??
     MOBILE_VITALS.find((v) => v.code === "TTID")!;
 
-  const seedBase = platform === "ios" ? 17 : 41;
+  const seedBase = platform === "ios" ? 17 : platform === "react-native" ? 29 : 41;
   // Distinct, deterministic drift for the comparison window so period deltas & dashed curves show clearly.
-  const drift = isComparison ? (platform === "ios" ? 1.09 : 1.07) : 1;
+  const drift = isComparison
+    ? platform === "ios"
+      ? 1.09
+      : platform === "react-native"
+        ? 1.08
+        : 1.07
+    : 1;
   const latencyScale = cfg.latency * drift;
 
   const base =
     platform === "ios"
       ? { cold: 820, warm: 340, ttid: 420, ttfd: 940, slow: 3.6, frozen: 0.52 }
-      : { cold: 1180, warm: 470, ttid: 580, ttfd: 1380, slow: 6.4, frozen: 1.15 };
+      : platform === "react-native"
+        ? { cold: 980, warm: 410, ttid: 490, ttfd: 1120, slow: 4.8, frozen: 0.78 }
+        : { cold: 1180, warm: 470, ttid: 580, ttfd: 1380, slow: 6.4, frozen: 1.15 };
 
   const routeSpecs = spec.routes.map((route, idx) => {
     const weight = Math.max(0.06, 0.34 - idx * 0.042);
@@ -240,14 +249,23 @@ export function mockMobilePerformance(
       ).toISOString();
       const ident = identity(6, 2, (routeIdx * 11 + i) % 80, filters.environment, ts, cfg.slot);
       const val = baseP75 * (2.05 - i * 0.055);
+      const deviceModel = spec.deviceModels[i % spec.deviceModels.length];
+      const sampleOS =
+        platform === "react-native"
+          ? deviceModel.startsWith("iPhone") || deviceModel.startsWith("iPad")
+            ? "iOS"
+            : "Android"
+          : spec.os;
       return {
         eventId: ident.eventId,
         timestamp: ts,
         value: isRate ? Number(val.toFixed(2)) : Math.round(val),
-        pageUrl: `app://${activeRouteRow.route}`,
-        os: spec.os,
+        pageUrl: activeRouteRow.route.startsWith("/")
+          ? `app://com.acme.shop${activeRouteRow.route}`
+          : `app://${activeRouteRow.route}`,
+        os: sampleOS,
         osVersion: spec.osVersions[i % spec.osVersions.length],
-        deviceModel: spec.deviceModels[i % spec.deviceModels.length],
+        deviceModel,
         deviceType: i % 5 === 4 ? "tablet" : "mobile",
         country: countries[i % countries.length],
         release: spec.releases[i % spec.releases.length],

@@ -60,6 +60,7 @@ const labels: Record<string, string> = {
   page_view: tr("页面浏览"),
   api: "API",
   web_vital: tr("性能"),
+  mobile_vital: tr("性能"),
   error: tr("错误"),
   custom: tr("自定义事件"),
   log: tr("日志"),

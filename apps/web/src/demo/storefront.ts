@@ -57,7 +57,8 @@ function example(
   description = "",
 ) {
   const slug = name.toLowerCase().replaceAll(" ", "-");
-  const native = sdkPlatform === "ios" || sdkPlatform === "android";
+  const native =
+    sdkPlatform === "ios" || sdkPlatform === "android" || sdkPlatform === "react-native";
   const item: Project = {
     ...project,
     id: uuid(id),
@@ -76,6 +77,16 @@ export const examples = [
   { item: project, slot: 0, volume: 1, errors: 1, latency: 1, phase: 0 },
   example(5, 0, "Acme iOS", "ios", 1.25, 0.85, 0.92, tr("Runner Pro · iOS 原生客户端")),
   example(6, 0, "Acme Android", "android", 1.55, 1.35, 1.18, tr("Runner Pro · Android 原生客户端")),
+  example(
+    11,
+    0,
+    "Acme React Native",
+    "react-native",
+    1.35,
+    1.05,
+    1.06,
+    tr("Runner Pro · React Native 跨端客户端"),
+  ),
   example(7, 1, "Marketing", "nextjs", 0.8, 0.45, 0.85),
   example(8, 1, "Developer Docs", "vue", 0.3, 0.65, 0.62),
   example(9, 2, "Analytics", "react", 0.6, 1.35, 1.24),
@@ -85,9 +96,11 @@ export function profile(id: string) {
   return examples.find(({ item }) => item.id === id) ?? examples[0];
 }
 
-export function demoPlatformKind(id?: string): "web" | "ios" | "android" {
+export function demoPlatformKind(id?: string): "web" | "ios" | "android" | "react-native" {
   const platform = id ? profile(id).item.sdkPlatform : project.sdkPlatform;
-  return platform === "ios" || platform === "android" ? platform : "web";
+  return platform === "ios" || platform === "android" || platform === "react-native"
+    ? platform
+    : "web";
 }
 
 export const MOBILE_DEMO_SPECS = {
@@ -131,6 +144,27 @@ export const MOBILE_DEMO_SPECS = {
       "SearchActivity",
       "OrderTrackingFragment",
       "ProfileActivity",
+    ],
+  },
+  "react-native": {
+    os: "iOS",
+    releases: ["rn@2.4.0", "rn@2.3.2", "rn@2.3.0"],
+    osVersions: ["iOS 18.3", "Android 15", "iOS 17.6", "Android 14"],
+    deviceModels: [
+      "iPhone17,1 (iPhone 16 Pro)",
+      "Pixel 9 Pro",
+      "iPhone16,2 (iPhone 15 Pro Max)",
+      "SM-S928B (Galaxy S24 Ultra)",
+      "24031PN0DC (Xiaomi 14)",
+    ],
+    routes: [
+      "/Home",
+      "/ProductDetail",
+      "/Checkout",
+      "/Cart",
+      "/Search",
+      "/OrderTracking",
+      "/Profile",
     ],
   },
 } as const;

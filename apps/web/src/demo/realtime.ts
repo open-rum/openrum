@@ -80,6 +80,20 @@ const DEMO_ANDROID_ERRORS = [
     message: "POST /api/payments/confirm failed to respond after 8000ms",
   },
 ];
+const DEMO_RN_ERRORS = [
+  {
+    type: "TypeError",
+    message: "Cannot read property 'currency' of undefined (index.android.bundle:1:45210)",
+  },
+  {
+    type: "Invariant Violation",
+    message: "Text strings must be rendered within a <Text> component",
+  },
+  {
+    type: "TypeError",
+    message: "Network request failed (POST /api/payments/confirm)",
+  },
+];
 
 function seededWave(seed: number, step: number): number {
   const x = Math.sin(seed * 12.9898 + step * 78.233) * 43758.5453;
@@ -176,7 +190,13 @@ function buildDemoFeedItems(
   const mobileSpec = kind === "web" ? null : MOBILE_DEMO_SPECS[kind];
   const activeRoutes = mobileSpec ? mobileSpec.routes : DEMO_ROUTES;
   const activeErrors =
-    kind === "ios" ? DEMO_IOS_ERRORS : kind === "android" ? DEMO_ANDROID_ERRORS : DEMO_ERRORS;
+    kind === "ios"
+      ? DEMO_IOS_ERRORS
+      : kind === "android"
+        ? DEMO_ANDROID_ERRORS
+        : kind === "react-native"
+          ? DEMO_RN_ERRORS
+          : DEMO_ERRORS;
 
   const items: RealtimeFeedItem[] = [];
   // Advance one new event every ~1.8s so the pop-in feed streams continuously in demo mode.
@@ -220,10 +240,21 @@ function buildDemoFeedItems(
       country: city.country,
       city: city.city,
       route,
-      pageUrl: mobileSpec ? `app://${route}` : `https://shop.openrum.dev${route}`,
+      pageUrl: mobileSpec
+        ? route.startsWith("/")
+          ? `app://com.acme.shop${route}`
+          : `app://${route}`
+        : `https://shop.openrum.dev${route}`,
       referrer: ref,
       browser: mobileSpec ? "" : DEMO_BROWSERS[Math.abs(seq) % DEMO_BROWSERS.length],
-      os: mobileSpec ? mobileSpec.os : DEMO_OS[Math.abs(seq + 1) % DEMO_OS.length],
+      os:
+        kind === "react-native"
+          ? Math.abs(seq) % 2 === 0
+            ? "iOS"
+            : "Android"
+          : mobileSpec
+            ? mobileSpec.os
+            : DEMO_OS[Math.abs(seq + 1) % DEMO_OS.length],
       deviceType: mobileSpec
         ? Math.abs(seq) % 5 === 0
           ? "tablet"

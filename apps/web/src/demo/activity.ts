@@ -115,7 +115,10 @@ function timelineEventId(sessionId: string, index: number) {
   return sessionId.replace("-b118-", "-c" + String(index).padStart(3, "0") + "-");
 }
 
-function mapNativeRoute(route: string | undefined, kind: "ios" | "android"): string | undefined {
+function mapNativeRoute(
+  route: string | undefined,
+  kind: "ios" | "android" | "react-native",
+): string | undefined {
   if (!route) return route;
   const spec = MOBILE_DEMO_SPECS[kind];
   if ((spec.routes as readonly string[]).includes(route)) return route;
@@ -149,15 +152,25 @@ function adaptNativeTimeline(result: SessionTimeline, projectId: string): Sessio
       ...event,
       route: mappedRoute,
       release,
-      pageUrl: mappedRoute ? `app://${mappedRoute}` : event.pageUrl,
+      pageUrl: mappedRoute
+        ? mappedRoute.startsWith("/")
+          ? `app://com.acme.shop${mappedRoute}`
+          : `app://${mappedRoute}`
+        : event.pageUrl,
       title: event.kind === "page_view" && mappedRoute ? mappedRoute : event.title,
     };
   });
+  const sessionOS =
+    kind === "react-native"
+      ? result.session.sessionId.charCodeAt(result.session.sessionId.length - 1) % 2 === 0
+        ? "iOS"
+        : "Android"
+      : spec.os;
   return {
     ...result,
     session: {
       ...result.session,
-      os: spec.os,
+      os: sessionOS,
       browser: "",
       deviceType: result.session.deviceType === "tablet" ? "tablet" : "mobile",
       release,
