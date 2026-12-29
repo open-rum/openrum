@@ -50,6 +50,32 @@ const smoke = {
     types:
       'import { init, type ClientOptions, type EventV1 } from "@openrum/browser";\nimport { ErrorBoundary, reactErrorHandler } from "@openrum/browser/react";\nimport { openRUMVue } from "@openrum/browser/vue";\nexport const probe: EventV1 | undefined = undefined;\nexport const options: ClientOptions = { dsn: "", beforeSend: (event, hint) => (hint.originalException ? event : null) };\nvoid init;\nvoid ErrorBoundary;\nvoid reactErrorHandler;\nvoid openRUMVue.install;\n',
   },
+  "@openrum/react-native": {
+    // React is an optional peer for `OpenRUMErrorBoundary`.
+    alongside: ["react@19", "@types/react@19"],
+    required: [
+      "dist/index.js",
+      "dist/index.cjs",
+      "dist/index.d.ts",
+      "dist/index.d.cts",
+      "dist/navigation.js",
+      "dist/navigation.cjs",
+      "dist/navigation.d.ts",
+      "dist/navigation.d.cts",
+    ],
+    imports: [
+      [
+        "@openrum/react-native",
+        ["init", "captureException", "captureEvent", "trackScreen", "fromReactNative"],
+      ],
+      [
+        "@openrum/react-native/navigation",
+        ["createReactNavigationIntegration", "extractActiveRouteName"],
+      ],
+    ],
+    types:
+      'import { init, OpenRUMErrorBoundary, type ReactNativeClientOptions } from "@openrum/react-native";\nimport { createReactNavigationIntegration } from "@openrum/react-native/navigation";\nexport const options: ReactNativeClientOptions = { dsn: "", release: "1.0.0", dist: "ios-1" };\nvoid init;\nvoid OpenRUMErrorBoundary;\nvoid createReactNavigationIntegration;\n',
+  },
   "@openrum/sourcemap": {
     // `@openrum/sourcemap/vite` has `vite` as an optional peer; a Vite user always has it.
     alongside: ["vite@6", "@types/node@24"],

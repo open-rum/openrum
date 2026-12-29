@@ -5,7 +5,7 @@ Follow these rules whenever committing changes, opening pull requests, bumping v
 ## Ordinary changes (not a release)
 
 1. **Never bump release versions in ordinary PRs.** Only a release preparation PR does. Do not touch `versions.json`, `deploy/helm/openrum/Chart.yaml` versions, `image.tag` in `deploy/helm/openrum/values.yaml`, `packages/*/package.json` versions, or any line marked `versions.json:<key>` / between `versions.json:<key> start` and `versions.json:end`. CI (`pnpm release:versions`) fails when any of them disagrees with `versions.json`.
-   - In public docs, write the current version as `{versions.openrum}`, `{versions.browser}`, `{versions.sourcemap}` or `{versions.cli}` (prose, code blocks and `appliesTo` alike); the site build fills them in from `versions.json`. Keep statements about a specific past version, such as "later than 0.2.0", literal.
+   - In public docs, write the current version as `{versions.openrum}`, `{versions.browser}`, `{versions.reactNative}`, `{versions.sourcemap}` or `{versions.cli}` (prose, code blocks and `appliesTo` alike); the site build fills them in from `versions.json`. Keep statements about a specific past version, such as "later than 0.2.0", literal.
    - A line that names a current version outside a `package.json` needs a `versions.json:<key>` marker, and its file belongs in `MARKED_FILES` in `scripts/release/check-versions.mjs`.
 2. **Use Conventional Commits for PR titles and commits merged to `main`**: `<type>(<scope>): <short summary>`.
    - Common types: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `ci`, `chore`.
@@ -14,6 +14,7 @@ Follow these rules whenever committing changes, opening pull requests, bumping v
    - Align `scope` with release targets:
      - `api`, `ingest`, `console`, `helm`, `migrations` -> Product (`vX.Y.Z`)
      - `browser`, `protocol` -> `@openrum/browser` (`browser-vX.Y.Z`)
+     - `react-native`, `protocol` -> `@openrum/react-native` (`react-native-vX.Y.Z`)
      - `sourcemap` -> `@openrum/sourcemap` (`sourcemap-vX.Y.Z`)
      - `cli` -> `@openrum/cli` (`cli-vX.Y.Z`)
      - `site`, `docs` -> Public site only (prefer `docs(site):` / `chore(site):` over `feat(site):`)
@@ -22,14 +23,15 @@ Follow these rules whenever committing changes, opening pull requests, bumping v
 
 ## Independent release targets
 
-OpenRUM publishes four independently versioned targets:
+OpenRUM publishes five independently versioned targets:
 
-| Target    | Tag format        | Published artifact                                                        |
-| --------- | ----------------- | ------------------------------------------------------------------------- |
-| Product   | `vX.Y.Z`          | `ghcr.io/open-rum/openrum` (Go services + Console `apps/web` + built-in SDK) & OCI Helm Chart |
-| Browser   | `browser-vX.Y.Z`  | `@openrum/browser` on npm                                                 |
-| SourceMap | `sourcemap-vX.Y.Z`| `@openrum/sourcemap` on npm                                               |
-| CLI       | `cli-vX.Y.Z`      | `@openrum/cli` on npm                                                     |
+| Target       | Tag format             | Published artifact                                                        |
+| ------------ | ---------------------- | ------------------------------------------------------------------------- |
+| Product      | `vX.Y.Z`               | `ghcr.io/open-rum/openrum` (Go services + Console `apps/web` + built-in SDK) & OCI Helm Chart |
+| Browser      | `browser-vX.Y.Z`       | `@openrum/browser` on npm                                                 |
+| React Native | `react-native-vX.Y.Z`  | `@openrum/react-native` on npm                                            |
+| SourceMap    | `sourcemap-vX.Y.Z`     | `@openrum/sourcemap` on npm                                               |
+| CLI          | `cli-vX.Y.Z`           | `@openrum/cli` on npm                                                     |
 
 - **Release only what changed**: decide from each target's changed paths since its last tag (`pnpm release:status`). Only align all four targets to the same version when the user explicitly requests a full/milestone release.
 - **Native Android SDK (`open-rum/openrum-android`)**: developed, versioned, and published to Maven Central (`dev.openrum:openrum-{core,android,okhttp}`) independently in `https://github.com/open-rum/openrum-android` following that repository's `AGENTS.md` and `.github/workflows/release.yml`. It is not tracked in this repository's `versions.json`.
@@ -43,7 +45,7 @@ Follow `docs/operations/releasing.md` ("Release procedure") step by step. In sho
 1. Decide which targets changed and their versions (before 1.0: features -> minor, fixes -> patch; the user's choice wins), and confirm them with the user.
 2. Open **one** release preparation PR, `chore(release): prepare <targets and versions>`, that updates `versions.json`, the package `package.json` files, the Helm Chart `version`/`appVersion`, `image.tag` and every marked line of the released targets (`git grep -n 'versions.json:'`, `pnpm release:versions`). For a Product release, merge the IP country database refresh in a separate PR first, and confirm `deploy/compose/upgrade.conf` (`MIN_FROM_VERSION`, renamed or removed settings) matches the upgrade notes.
 3. Write English and Chinese release notes for each target in that PR's description: a short summary first, then Features, Fixes and Performance groups and upgrade notes, based on the merged PRs' actual content.
-4. Merge only with the user's go-ahead. For a Product release, you can either start the manual `release.yml` rehearsal on `main` right after merge (so its verified `amd64`/`arm64` archives and release bundle can be reused within 24 hours) or tag directly once `main` CI is green (native `ubuntu-latest` + `ubuntu-24.04-arm` image builds run in parallel without QEMU). Push annotated tags from the merged `main` commit, npm packages (`browser-v*`, `sourcemap-v*`, `cli-v*`) before the Product (`v*`).
+4. Merge only with the user's go-ahead. For a Product release, you can either start the manual `release.yml` rehearsal on `main` right after merge (so its verified `amd64`/`arm64` archives and release bundle can be reused within 24 hours) or tag directly once `main` CI is green (native `ubuntu-latest` + `ubuntu-24.04-arm` image builds run in parallel without QEMU). Push annotated tags from the merged `main` commit, npm packages (`browser-v*`, `react-native-v*`, `sourcemap-v*`, `cli-v*`) before the Product (`v*`).
 5. Watch `release.yml`, `publish-sdk.yml` and `publish-tools.yml`, report run links and pending `public-release` approvals, check the ghcr image, the Chart and the npm versions, and put the reviewed notes on each GitHub Release (`gh release edit` for the Product, `gh release create --verify-tag` for npm packages).
 
 Do not run the Playwright end-to-end tests for a release. Never create tags through the GitHub web Release UI, and never delete, move or republish an existing public version tag.

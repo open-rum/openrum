@@ -283,8 +283,13 @@ export default defineConfig({
               items: [
                 {
                   slug: "docs/sdk/react-native",
-                  label: "Guide & Setup",
-                  translations: { zh: "接入指南", "zh-CN": "接入指南" },
+                  label: "Overview & Guide",
+                  translations: { zh: "概览与接入指南", "zh-CN": "概览与接入指南" },
+                },
+                {
+                  slug: "docs/sdk/react-native/options-and-api",
+                  label: "Options & API",
+                  translations: { zh: "配置选项与 API 参考", "zh-CN": "配置选项与 API 参考" },
                 },
               ],
             },

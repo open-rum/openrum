@@ -1,24 +1,16 @@
 ---
 title: React Native SDK
-description: 面向 React Native 与 Expo 的纯 TypeScript OpenRUM SDK：全局错误捕获、React Navigation 路由追踪、fetch 监控、Mobile Vitals、离线队列持久化以及 Hermes / Metro Source Map 还原。
-appliesTo: "OpenRUM {versions.openrum} · React Native SDK"
+description: 面向 React Native 与 Expo 的独立完整接入指南：安装配置、字段说明、路由与错误边界、自定义事件与日志、Mobile Vitals、离线队列与 Hermes Source Map 还原。
+appliesTo: "OpenRUM {versions.openrum} · @openrum/react-native {versions.reactNative}"
 ---
 
 import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starlight/components";
 
-`@openrum/react-native` 将 **React Native** 和 **Expo**（同时支持 Expo Go / Managed 与 Bare 工程）接入同一套自托管 OpenRUM 平台，直接复用 **Envelope V1** 协议、ClickHouse 汇总表、移动端性能视图与 Source Map 源码还原管道。
+`@openrum/react-native` 是面向 **React Native** 与 **Expo**（同时支持 Expo Go / Managed 与 Bare 工程）的纯 TypeScript 监控 SDK。它通过与 Web、iOS、Android 相同的 **Envelope V1** 协议上报数据，一套接入即可在 OpenRUM 控制台中获得**实时观测、移动端性能看板（支持 iOS / Android 切换对比）、错误聚合与 Hermes 源码还原、API 监控、会话时间线、日志与行为分析**。
 
-<Aside type="note" title="零强制原生链接">
-  `@openrum/react-native` 采用纯 TypeScript 实现，不要求任何原生模块链接，无需改动 Xcode 或 Gradle，即可在 Expo Go、Expo Managed 与 Bare React Native 工程中开箱即用。原生崩溃桥接（SIGSEGV / ANR）已预留 `nativeBridge` 扩展口，计划作为后续可选能力提供。
+<Aside type="note" title="零强制原生链接 & 单项目双端">
+  `@openrum/react-native` 为纯 TypeScript 实现，不强制链接任何 iOS/Android 原生模块，无需改动 Xcode 或 Gradle 即可在 Expo Go、Expo Managed 与 Bare React Native 中开箱运行。创建一个 **React Native** 项目即可同时接收该应用的 iOS 与 Android 双端流量，SDK 会自动采集 `os_name`（`iOS` / `Android`）与机型信息以便在控制台按系统区分和筛选。
 </Aside>
-
-## 核心采集能力
-
-- **JS 与 React 错误捕获** — 链式挂接 `ErrorUtils.setGlobalHandler`、监听未处理 Promise Rejection，并导出零 DOM 依赖的 `OpenRUMErrorBoundary`，内置 10 秒重复错误折叠（`repeat_count`）与面包屑。
-- **API 请求与链路追踪** — 自动拦截 `global.fetch`，清理 URL 查询参数与凭据，自动跳过 OpenRUM 自身上报/配置地址，按 `tracePropagationTargets` 注入 W3C `traceparent` 请求头，并遵循项目级 `apiCapture` 规则。
-- **页面路由追踪** — 以 `app://<packageName><route>` 和 `page_view`（`navigation_type: "screen_change"`）上报页面切换，内置 React Navigation 适配器，并提供适合 Expo Router 的 `trackScreen()` API。
-- **移动端性能指标（Mobile Vitals）** — 上报 JS 冷启动 TTI（`APP_START_COLD`）、页面首帧渲染（`TTID`）、业务可交互耗时（`markScreenInteractive()` 触发 `TTFD`）以及 JS 掉帧/卡顿率（`SLOW_FRAME_RATE` / `FROZEN_FRAME_RATE`）。
-- **前后台会话与离线持久化** — 切后台自动冲刷队列，后台驻留超过 30 分钟切回前台自动轮转 `session_id`；传入 `AsyncStorage` 或 `MMKV` 等存储适配器后，断网批次可持久化并在重启后补发。
 
 ## 快速接入
 
@@ -26,7 +18,7 @@ import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starli
 
 1. ### 在控制台创建 React Native 项目
 
-   打开 **项目 → 创建项目**，将 SDK 平台选择为 **React Native**，复制生成的公开 DSN（`https://<write_key>@<host>/ingest/v1/envelope`）。React Native 项目无需配置 **允许的域名（Allowed Origins）**。
+   进入 **项目 → 创建项目**，将 SDK 平台选择为 **React Native**，复制生成的公开 DSN（`https://<write_key>@<host>/ingest/v1/envelope`）。React Native 项目属于原生移动端平台，**无需配置允许的域名（Allowed Origins）**。
 
 2. ### 安装 `@openrum/react-native`
 
@@ -56,15 +48,11 @@ import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starli
 
 3. ### 在应用入口初始化一次
 
-   在 `App.tsx`（或 `index.js`）渲染根组件之前调用一次 `init()`，传入 `fromReactNative({ Platform, Dimensions, AppState })` 以自动采集系统版本、屏幕分辨率与前后台切换：
+   在应用根组件渲染之前（`App.tsx` 或 `index.js`）调用一次 `init()`，并用 `OpenRUMErrorBoundary` 包裹根视图以捕获 React 渲染期异常：
 
    ```tsx title="App.tsx"
-   import { AppState, Dimensions, Platform } from "react-native";
-   import {
-     fromReactNative,
-     init,
-     OpenRUMErrorBoundary,
-   } from "@openrum/react-native";
+   import { Platform } from "react-native";
+   import { init, OpenRUMErrorBoundary } from "@openrum/react-native";
 
    init({
      dsn: "https://YOUR_PUBLIC_KEY@rum.example.com/ingest/v1/envelope",
@@ -73,7 +61,6 @@ import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starli
      dist: Platform.OS === "ios" ? "ios-20400" : "android-20400",
      packageName: "com.example.shop",
      tracePropagationTargets: ["api.example.com"],
-     runtime: fromReactNative({ Platform, Dimensions, AppState }),
    });
 
    export default function App() {
@@ -85,10 +72,25 @@ import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starli
    }
    ```
 
+   上方最常用的初始化字段含义如下（SDK 会自动探测 `react-native` 的 `Platform`、`Dimensions` 与 `AppState`；全部 28 个字段与默认值见[配置选项与 API 参考](/zh/docs/sdk/react-native/options-and-api/)）：
+
+   | 字段 | 是否必填 | 作用说明 |
+   | --- | --- | --- |
+   | `dsn` | **必填** | 项目公开连接串，内含只写 `write_key` 与 Ingest 接收地址；SDK 发请求时会自动拆分凭据放进 `X-OpenRUM-Key` 请求头。 |
+   | `environment` | 否（默认 `"production"`） | 所属环境，取值固定为 `development`、`test`、`staging`、`production` 之一，用于隔离开发与线上流量。 |
+   | `release` | 推荐 | 应用版本号（如 `2.4.0`）。**还原 Hermes/Metro Source Map 时必填**，必须与 CI 上传 `.map` 时的 `--release` 完全一致。 |
+   | `dist` | 推荐 | 同一 `release` 下的构建区分标识。因为 iOS 与 Android 的 JS Bundle 产物不同，建议用 `ios-20400` / `android-20400` 避免双端 Source Map 互相覆盖。 |
+   | `packageName` | 推荐 | 应用包名 / Bundle ID（如 `com.example.shop`），用于构造标准移动端页面 URL `app://<packageName><route>` 并上报到 `context.app.package_name`。 |
+   | `tracePropagationTargets` | 否 | 允许自动注入 W3C `traceparent` 链路头的后端域名（支持子串或正则），用于把客户端 API 请求和服务端链路关联起来。 |
+
 4. ### 接入页面路由追踪
 
+   React Native 不会触发浏览器 `pushState`，需要把导航器状态变化接到 SDK（上报为 `page_view`，`navigation_type: "screen_change"`，并自动记录导航面包屑与首屏 `TTID`）：
+
    <Tabs syncKey="rn-routing">
-     <TabItem label="React Navigation">
+     <TabItem label="React Navigation（v6 / v7）">
+
+   使用子入口 `@openrum/react-native/navigation` 提供的轻量适配器，无需强制安装特定版本的 React Navigation：
 
    ```tsx title="navigation/RootNavigator.tsx"
    import { useRef } from "react";
@@ -122,6 +124,8 @@ import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starli
      </TabItem>
      <TabItem label="Expo Router">
 
+   在根布局中监听 `usePathname()`，路由变化时调用 `trackScreen()`：
+
    ```tsx title="app/_layout.tsx"
    import { useEffect } from "react";
    import { Stack, usePathname } from "expo-router";
@@ -143,37 +147,233 @@ import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starli
 
 </Steps>
 
-## 离线队列持久化与设备信息补充
+## 验证接入
 
-传入任意实现了 `{ getItem, setItem, removeItem }` 的存储适配器（例如 `@react-native-async-storage/async-storage` 或 `MMKV` 包装），即可持久化 `anonymous_user_id` 并在断网重启后自动重发未成功送达的批次：
+完成上述步骤后，在真机或模拟器上运行应用并按以下顺序确认链路通畅：
+
+1. 打开应用并切换 1–2 个页面，触发一次 `fetch` 接口请求，并在开发模式下手动调用一次 `captureException(new Error("openrum test"))`。
+2. 调用 `await flush()` 或将应用切到后台触发立即发送，也可以打印 `diagnostics()` 检查队列与发送计数：
+
+```ts
+import { diagnostics, flush } from "@openrum/react-native";
+
+await flush();
+console.log(diagnostics());
+// { sdkVersion: "0.1.0", sessionId: "...", queuedEvents: 0, sentEvents: 4, stopped: false, ... }
+```
+
+3. 打开 OpenRUM 控制台对应项目的 **实时**、**会话**、**错误**、**API** 与 **性能** 页面，确认：
+   - 多个页面共享同一个 `session_id`（若不一致，请检查 `init()` 是否被重复调用）；
+   - 页面路径显示为 `app://<packageName>/...`，且正确识别出 `iOS` 或 `Android`；
+   - **性能** 页右上角可使用 **全部 / iOS / Android** 切换对比双端指标。
+
+## 自动采集内容与能力边界
+
+### 默认自动采集
+
+| 信号类型 | 采集方式 | 关闭或调整方式 |
+| --- | --- | --- |
+| **全局 JS 错误与 Promise 异常** | 链式挂接 `ErrorUtils.setGlobalHandler`（保留原有 RedBox / 崩溃处理）并监听 `unhandledrejection`。 | `captureGlobalErrors: false` |
+| **React 渲染错误** | 包裹 `<OpenRUMErrorBoundary>` 自动捕获组件树异常并支持自定义降级 UI 与 `resetError`。 | 按需使用组件 |
+| **API 请求（`fetch`）** | 拦截 `global.fetch`，记录耗时、状态码、失败分类（`http`/`network`/`abort`），自动跳过 OpenRUM 自身地址；命中 `tracePropagationTargets` 时注入 `traceparent`。 | `captureNetwork: false` |
+| **页面切换（`screen_change`）** | 接入 React Navigation 适配器或调用 `trackScreen()` 后自动发送 `page_view` 与导航面包屑。 | 手动控制 |
+| **前后台生命周期** | 通过 `AppState` 监听切后台立即冲刷队列并更新 `context.app.in_foreground`；后台超 30 分钟切回前台自动轮转 `session_id`。 | `captureAppState: false`、`sessionTimeoutMs` |
+| **移动端性能指标（`mobile_vital`）** | 上报 JS 冷启动 TTI（`APP_START_COLD`）、切页首帧 `TTID`、手动标记的 `TTFD`，以及每 10 秒采样窗口的 JS 慢帧率 / 冻结帧率（含 `0%` 流畅窗口以避免统计偏差）。 | `captureVitals: false` |
+
+<Aside type="caution" title="当前纯 TypeScript 版本（v0.1）的能力边界">
+  因为当前版本不依赖原生桥接代码，请留意以下口径差异：
+  - **不包含原生崩溃**：仅捕获 JS 层与 React 渲染层异常，无法捕获底层 C/C++/Swift/Kotlin 导致的原生闪退（SIGSEGV / `NSException` / ANR）。SDK 已预留 `nativeBridge` 扩展口用于后续桥接 `openrum-ios` / `openrum-android`。
+  - **冷启动与帧率口径**：`APP_START_COLD` 从 JS Bundle 模块加载计算到首屏挂载（不含原生进程创建到 JS 引擎启动前的耗时）；慢帧率 / 冻结帧率基于 `requestAnimationFrame` 统计 **JS 线程**掉帧。
+  - **不支持 Session Replay**：OpenRUM 的会话回放基于浏览器 DOM 录制（rrweb），React Native 原生视图树不支持 DOM 回放。
+</Aside>
+
+## 常用业务埋点与 API
+
+### 关联用户身份与全局标签
+
+用户登录后调用 `setUser()`，之后该会话内的所有错误、日志与事件都会携带业务用户 ID；登出时传 `null` 清除。使用 `setTag()` 附加会随每条事件上报的全局维度标签（最多 20 个）：
+
+```ts title="auth.ts"
+import { setTag, setUser, updateDeviceContext } from "@openrum/react-native";
+
+// 登录成功后
+setUser("cust_84302");
+setTag("plan", "pro");
+setTag("ab_checkout", "v2");
+
+// 如果接入了 NetInfo 或 react-native-device-info，可随时补充设备信息
+updateDeviceContext({
+  model: "iPhone16,2",
+  network_type: "wifi",
+});
+
+// 退出登录时
+setUser(null);
+setTag("plan", null);
+```
+
+### 自定义业务事件与度量
+
+用 `captureEvent()` 上报关键转化或业务埋点，支持字符串属性（`attributes`）与数值度量（`measurements`），可在控制台的**事件分析、漏斗、路径与收入看板**中直接查询：
+
+```ts title="checkout.ts"
+import { captureEvent } from "@openrum/react-native";
+
+captureEvent("purchase", {
+  attributes: {
+    currency: "CNY",
+    payment_method: "apple_pay",
+    coupon: "SPRING26",
+  },
+  measurements: {
+    amount: 199.0,
+    items: 2,
+  },
+});
+```
+
+### 结构化日志
+
+`logger` 提供 6 个标准级别（`trace`、`debug`、`info`、`warn`、`error`、`fatal`），自动绑定当前 `session_id`、`page_id` 与页面路由，方便从一条错误直接下钻查看同会话的上下游日志：
+
+```ts title="orders.ts"
+import { logger } from "@openrum/react-native";
+
+logger.info("提交订单请求", {
+  logger: "checkout",
+  attributes: { order_id: "ord_20261229", step: "confirm" },
+});
+
+logger.warn("支付网关响应缓慢", {
+  logger: "payments",
+  attributes: { provider: "stripe", retry: "1" },
+});
+```
+
+### 手动捕获异常、自定义指纹与面包屑
+
+对于已被 `try / catch` 处理但仍需追踪的异常，使用 `captureException()` 上报；在关键用户交互处调用 `addBreadcrumb()`，出错时会自动附带最近 50 条面包屑：
+
+```ts title="paymentService.ts"
+import { addBreadcrumb, captureException } from "@openrum/react-native";
+
+addBreadcrumb({
+  category: "ui.tap",
+  message: "点击立即支付按钮",
+  level: "info",
+  data: { sku: "RUN-PRO-2" },
+});
+
+try {
+  await submitPayment();
+} catch (err) {
+  captureException(err, {
+    handled: true,
+    mechanism: "checkout.submit",
+    fingerprint: ["payment-submit-failed", "stripe"],
+  });
+}
+```
+
+### 标记页面业务可交互耗时（TTFD）
+
+切换页面时 SDK 会自动采集首帧渲染 `TTID`。如果页面还需要等待异步接口数据加载完成才算真正可用，可在主数据渲染完成时调用 `markScreenInteractive()` 上报 `TTFD`：
+
+```tsx title="screens/ProductDetailScreen.tsx"
+import { useEffect } from "react";
+import { markScreenInteractive } from "@openrum/react-native";
+
+export function ProductDetailScreen({ dataReady }: { dataReady: boolean }) {
+  useEffect(() => {
+    if (dataReady) {
+      markScreenInteractive();
+    }
+  }, [dataReady]);
+
+  return null;
+}
+```
+
+## 采样、错误限流、隐私与离线队列
+
+### 会话级确定性采样与远端覆盖
+
+- SDK 按 `session_id` 计算确定性哈希值，保证同一会话内的页面浏览、API 请求与日志保持完整（不会出现随机丢一半事件导致会话断裂）。
+- 三个采样率默认值为：`eventSampleRate: 1`、`apiSampleRate: 0.2`、`errorSampleRate: 1`。其中 `apiSampleRate` 不会超过 `eventSampleRate`；`errorSampleRate` 允许高于 `eventSampleRate`（未采中会话里保留下来的错误会自动标记 `session_sampled: false`）。
+- 只要未设置 `configEndpoint: false`，SDK 会自动从 `GET /api/v1/sdk/config` 拉取你在控制台配置的采样率、紧急降采样与 `apiCapture` 规则，**无需重新发版即可生效**。
+
+### 重复错误折叠与限流
+
+- 默认在 10 秒窗口内（`errorDedupeWindowMs: 10000`），完全相同的错误只发一次首条事件，窗口结束时以一条带 `repeat_count` 的汇总事件上报重复次数，避免死循环渲染把流量打爆。
+- 每分钟最多发送 30 条独立错误（`maxErrorsPerMinute: 30`），超出预算的错误会被丢弃并计入 `diagnostics().throttledErrors`。
+
+### 内置隐私脱敏与 `beforeSend` 钩子
+
+SDK 在发送前会自动执行隐私清洗：
+- API 请求 URL 自动剥离用户名/密码、查询参数（`?token=...`）与 `#hash`；
+- 文本、日志消息和属性值中匹配 `Bearer ...`、JWT、邮箱地址的内容自动替换为 `[Filtered]`；
+- 属性或请求头键名包含 `password`、`secret`、`token`、`authorization`、`cookie`、`api-key`、`cvv`、`ssn` 等敏感词时自动过滤。
+
+如需进一步修改字段或按业务条件丢弃事件，可配置 `beforeSend` / `beforeSendLog`（返回 `null` 即丢弃）：
+
+```ts
+init({
+  dsn: "https://YOUR_PUBLIC_KEY@rum.example.com/ingest/v1/envelope",
+  beforeSend(event) {
+    if (event.type === "error" && event.error.message.includes("Canceled")) {
+      return null;
+    }
+    return event;
+  },
+});
+```
+
+### 离线队列持久化与重试策略
+
+默认队列保存在内存中（最多 200 条，满队列时优先淘汰低优先级的 `api` / `log`，保留 `error`）。传入任意实现 `{ getItem, setItem, removeItem }` 的存储适配器（如 `@react-native-async-storage/async-storage` 或 `MMKV` 包装），即可持久化 `anonymous_user_id`，并在弱网/断网时将未送达批次落盘、下次启动自动补发：
 
 ```ts title="openrum.ts"
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { init, fromReactNative } from "@openrum/react-native";
-import { AppState, Dimensions, Platform } from "react-native";
+import { Platform } from "react-native";
+import { init } from "@openrum/react-native";
 
 init({
   dsn: "https://YOUR_PUBLIC_KEY@rum.example.com/ingest/v1/envelope",
   environment: "production",
   release: "2.4.0",
+  dist: Platform.OS === "ios" ? "ios-20400" : "android-20400",
   packageName: "com.example.shop",
   storage: AsyncStorage,
   device: {
     model: "iPhone16,2",
     network_type: "wifi",
   },
-  runtime: fromReactNative({ Platform, Dimensions, AppState }),
 });
 ```
+
+发送端内置背压保护：
+- `2xx`：清空已送达批次（若服务端返回 `X-OpenRUM-Storage-Pressure: hard-stop` 存储硬熔断，按设计静默丢弃避免重试风暴）；
+- `401` / `403`：视为无效 Key 或权限拒绝，清空队列并停止发送直至重新 `init()`；
+- `429` / `5xx` / 网络超时：遵守 `Retry-After` 或按指数退避加抖动重试（最长 60 秒）。
 
 ## Hermes 与 Metro Source Map 源码还原
 
 OpenRUM 后端已原生识别 **Hermes**（`at submitOrder (address at index.android.bundle:1:45210)`）、**JSC**（`submitOrder@main.jsbundle:1:45210`）以及 `app:///` 形式的 React Native 堆栈帧。
 
-在生产构建中还原 TypeScript / TSX 原始行号只需两步：
+<Aside type="caution" title="开启 Hermes 时必须上传二次合成后的 .map（不要传裸 Metro .map）">
+  React Native 0.70+ 默认启用 Hermes，构建分为两阶段：`TS/JSX → Metro JS（packager.map）→ Hermes 字节码 .hbc（compiler.map）`。线上堆栈中的列号（如 `:1:45210`）是 **Hermes 字节码偏移**，而不是 JS 文本列号。必须上传由官方构建脚本（`compose-source-maps.js`）合并两份映射表后的最终 `.map`，否则会还原错行或匹配失败。
+</Aside>
 
-1. 在 CI 打包时保留最终 Source Map（Android 通常为 `index.android.bundle.map`，iOS 通常为 `main.jsbundle.map`；启用 Hermes 时使用 React Native Gradle / Xcode 构建任务合成后的最终 `.map`）。
-2. 使用 `@openrum/cli` 上传 `.map` 文件，确保 `--release` 与 `--dist` 和 `init()` 中的配置完全一致：
+### 常见构建产物路径
+
+| 平台 | 默认最终 Source Map 路径（启用 Hermes 时已自动合成） | 对应堆栈文件名 |
+| --- | --- | --- |
+| **Android（Gradle Release）** | `android/app/build/generated/sourcemaps/react/release/index.android.bundle.map` | `index.android.bundle` |
+| **iOS（Xcode Archive）** | 由 `SOURCEMAP_FILE` 环境变量指定输出（通常设为 `build/sourcemaps/main.jsbundle.map`） | `main.jsbundle` |
+
+### 在 CI 中上传 Source Map
+
+将最终 `.map` 复制到一个独立上传目录（例如 `./build/sourcemaps`，因为 CLI 上传时会清理目标目录中的 `.map`），然后用 `@openrum/cli` 上传并保证 `--release` 与 `--dist` 和 `init()` 完全一致：
 
 ```sh
 OPENRUM_BASE_URL="https://rum.example.com" \
@@ -186,16 +386,21 @@ npx @openrum/cli@{versions.cli} sourcemaps upload \
   --url-prefix ""
 ```
 
-<Aside type="tip" title="用 --dist 区分 iOS 与 Android 包">
-  如果 iOS 和 Android 共用同一个 `release`（例如 `2.4.0`），建议在 `init()` 和 `openrum sourcemaps upload` 中分别使用 `ios-20400`、`android-20400` 这样的 `dist` 值，避免双端 `.map` 互相覆盖。
+<Aside type="tip" title="双端共用一个 release 时务必设置 --dist">
+  RN 通常是整个 App 业务与依赖打成一个 10–40 MB 的单 bundle `.map`（OpenRUM 单文件上限 64 MiB，超过 8 MiB 自动分片上传）。Android 与 iOS 字节码偏移不同，例如 Android 传 `--release "2.4.0" --dist "android-20400"`，iOS 传 `--release "2.4.0" --dist "ios-20400"`，并在 `init()` 中按 `Platform.OS` 传入相同的 `dist`，即可保证双端堆栈精准匹配各自 `.map`。
 </Aside>
 
 ## 下一步
 
 <CardGrid>
   <LinkCard
+    title="配置选项与 API 参考"
+    description="查看 init() 全部 28 个配置字段的类型、默认值与作用，以及所有公开 API 签名。"
+    href="/zh/docs/sdk/react-native/options-and-api/"
+  />
+  <LinkCard
     title="Event Schema"
-    description="查看完整的 Envelope V1 字段、`mobile_vital` 指标与 `app://` URL 规则。"
+    description="查看完整的 Envelope V1 字段、`mobile_vital` 指标与 `app://` URL 规范。"
     href="/zh/docs/reference/event-schema/"
   />
   <LinkCard

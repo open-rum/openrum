@@ -1,0 +1,124 @@
+---
+title: React Native SDK 配置选项与 API 参考
+description: "@openrum/react-native 全部 init() 配置字段的类型、默认值与作用，以及主入口与导航子入口的完整 API 参考。"
+appliesTo: "OpenRUM {versions.openrum} · @openrum/react-native {versions.reactNative}"
+---
+
+import { Aside } from "@astrojs/starlight/components";
+
+本页完整列出 `@openrum/react-native` 的全部初始化选项（`ReactNativeClientOptions`）以及所有公开 API。关于快速接入和最佳实践，请回到 [React Native SDK 概览](/zh/docs/sdk/react-native/)。
+
+## `init(options)` 配置选项
+
+### 1. 基础连接与发布标识
+
+| 选项 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `dsn` | `string` | **必填** | 项目公开 DSN（`https://<write_key>@<host>/ingest/v1/envelope`）。SDK 会提取其中的只写 key 放进 `X-OpenRUM-Key` 请求头，不会把凭据暴露在 URL 中。 |
+| `environment` | `string` | `"production"` | 部署环境，仅接受四个固定值：`development`、`test`、`staging`、`production`；传入非法值时自动回退为 `"production"`。 |
+| `release` | `string` | 未设置 | 应用发布版本号（最多 128 字符，如 `"2.4.0"`）。用于错误按版本聚合及 Hermes/Metro Source Map 还原，必须与 CI 上传时的 `--release` 一致。 |
+| `dist` | `string` | 未设置 | 同一 `release` 下的构建区分标识（最多 64 字符）。建议 React Native 双端分别设为 `"ios-20400"` 与 `"android-20400"`，隔离双端 Source Map。 |
+| `packageName` | `string` | `"react-native.app"` | 应用包名 / Bundle ID（如 `"com.example.shop"`）。用于生成 `context.page.url`（`app://<packageName><route>`）并写入 `context.app.package_name`。 |
+
+### 2. 应用与设备上下文
+
+| 选项 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `runtime` | `ReactNativeRuntime` | 自动探测 `react-native` 与全局 `ErrorUtils` | 大多数 React Native / Expo 应用**无需手动填写**——SDK 会在运行时自动读取 `react-native` 的 `Platform`、`Dimensions`、`AppState`。仅在非 Metro 打包器或单元测试需要 mock 运行时环境时，使用 `fromReactNative(...)` 或手动覆盖。 |
+| `app` | `Partial<AppContext>` | 自动填充 | 合并进 `context.app` 的额外元数据，可选字段：`package_name`、`version_name`、`version_code`、`build_type`（如 `"release"` / `"debug"`）、`mapping_uuid`、`in_foreground`。 |
+| `device` | `Partial<DeviceContext>` | 自动填充 | 合并覆盖自动探测到的 `context.device` 字段，例如由 `react-native-device-info` 或 `NetInfo` 提供的 `manufacturer`、`model`、`locale`、`network_type`（`wifi` / `cellular` / `ethernet` / `none` / `unknown`）。 |
+| `initialRoute` | `string` | `"/"` | 应用启动、尚未触发导航切换前的初始路由路径（最多 512 字符）。 |
+| `initialTitle` | `string` | 未设置 | 启动时的初始页面标题（最多 512 字符）。 |
+
+### 3. 采样与错误限流
+
+| 选项 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `eventSampleRate` | `number` | `1` | 会话级采样率（`0`–`1`），控制页面浏览、`mobile_vital`、自定义事件与日志的保留比例。 |
+| `apiSampleRate` | `number` | `0.2` | API 请求采样率（`0`–`1`），上限不会超过 `eventSampleRate`，保证保留 API 的会话一定有对应页面上下文。 |
+| `errorSampleRate` | `number` | `1` | 错误采样率（`0`–`1`），允许高于 `eventSampleRate`；从未采中会话保留的错误会带 `session_sampled: false`。 |
+| `errorDedupeWindowMs` | `number` | `10000` | 重复错误折叠窗口（毫秒，范围 `0`–`60000`）。窗口内相同错误只发首条并在结束时上报 `repeat_count` 汇总；设为 `0` 关闭折叠。 |
+| `maxErrorsPerMinute` | `number` | `30` | 每分钟最多上报的独立错误条数（`1`–`10000`，不含折叠汇总）。超出预算的错误会被丢弃并计入 `diagnostics().throttledErrors`。 |
+
+<Aside type="note" title="远端配置优先级">
+  当 `configEndpoint` 未关闭时，服务端 `GET /api/v1/sdk/config` 返回的采样率、紧急降采样上限与错误限流覆盖会动态覆盖以上本地值；如果远端拉取失败，SDK 会无缝沿用本地配置。
+</Aside>
+
+### 4. 自动采集开关与链路追踪
+
+| 选项 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `captureGlobalErrors` | `boolean` | `true` | 是否自动链式挂接 `ErrorUtils.setGlobalHandler` 并监听未处理 Promise Rejection。 |
+| `captureNetwork` | `boolean` | `true` | 是否自动拦截 `global.fetch` 上报 `api` 事件与 HTTP 面包屑（自动跳过 OpenRUM 自身上报与配置端点）。 |
+| `tracePropagationTargets` | `Array<string \| RegExp>` | `[]` | 命中这些域名子串或正则的 `fetch` 请求会自动附加 W3C `traceparent` 请求头，并将 `trace_id` / `span_id` 写入事件上下文。 |
+| `captureAppState` | `boolean` | `true` | 是否监听 `AppState` 前后台切换：切后台时自动冲刷队列，后台超时后切前台自动轮转 `session_id`。 |
+| `captureVitals` | `boolean` | `true` | 是否自动采集 `mobile_vital`（JS 冷启动 `APP_START_COLD`、切页 `TTID`、手动 `TTFD` 及每 10 秒窗口的慢帧率 / 冻结帧率）。 |
+
+### 5. 离线存储、传输与会话生命周期
+
+| 选项 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `storage` | `QueueStorage` | 未设置（纯内存） | 可选持久化存储适配器（需提供 `getItem`、`setItem` 及可选 `removeItem`，兼容 `AsyncStorage` 与 `MMKV` 包装）。传入后会持久化 `anonymous_user_id` 并在发送失败时最多保存 20 个离线批次于重启后重发。 |
+| `flushIntervalMs` | `number` | `5000` | 定时批量冲刷队列的间隔（毫秒，最小 `500`）。队列满 25 条或应用进入后台时也会立即冲刷。 |
+| `sessionTimeoutMs` | `number` | `1800000`（30 分钟） | 应用处于后台超过该时长后再回到前台时，自动生成新的 `session_id` 与 `page_id`。 |
+| `configEndpoint` | `string \| false` | 自动从 DSN 推导 | 自定义远端配置端点 URL；设为 `false` 可彻底关闭 `GET /api/v1/sdk/config` 请求。 |
+| `fetch` | `typeof globalThis.fetch` | 全局 `fetch` | 注入自定义 `fetch` 实现，适合单元测试或需要绕过全局网络拦截器的场景。 |
+
+### 6. 钩子、原生桥接预留与调试
+
+| 选项 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `beforeSend` | `(event: EventV1) => EventV1 \| null \| undefined` | 未设置 | 在采样和入队之前修改任意事件，返回 `null` 或 `undefined` 即可丢弃该事件。 |
+| `beforeSendLog` | `(event: LogEvent) => LogEvent \| null \| undefined` | 未设置 | 专门在脱敏与入队前转换或丢弃 `log` 事件，返回 `null` 丢弃；返回后仍会执行最终隐私脱敏。 |
+| `nativeBridge` | `NativeBridge` | 未设置 | 预留扩展钩子（`syncContext` / `addBreadcrumb`），用于后续版本将 JS 上下文同步给底层 `openrum-ios` / `openrum-android` 原生崩溃采集器。 |
+| `debug` | `boolean` | `false` | 开启后，当 `beforeSend` 抛错或服务端返回 `401`/`403` 停发时在控制台输出诊断警告。 |
+
+---
+
+## `fromReactNative()` 辅助函数（可选 / 高级）
+
+在标准 React Native / Expo（Metro 打包）环境中，SDK 会自动读取 `react-native` 模块，**无需手动调用本函数**。如果你使用自定义打包器、或在 Jest / Node 测试中需要显式注入 mock 运行时，可通过 `fromReactNative()` 构造 `runtime` 选项：
+
+```ts
+import { AppState, Dimensions, Platform } from "react-native";
+import { fromReactNative } from "@openrum/react-native";
+
+const runtime = fromReactNative({ Platform, Dimensions, AppState });
+```
+
+| 传入字段 | 采集到的信息 |
+| --- | --- |
+| `Platform` | `os_name`（`iOS` / `Android`）、`os_version`、`api_level`（Android 数字版本）、`manufacturer`（iOS 自动填 `"Apple"`）、`device_type`（`mobile` / `tablet` / `tv`）。 |
+| `Dimensions` | 读取 `Dimensions.get("window")` 的宽、高并乘以像素比 `scale`，写入物理分辨率 `screen_width` / `screen_height`。 |
+| `AppState` | 读取当前前后台状态，并订阅 `change` 事件以驱动切后台冲刷队列与 30 分钟会话轮转。 |
+
+---
+
+## 公开 API 参考
+
+### 主入口 `@openrum/react-native`
+
+| 导出 | 签名 | 说明 |
+| --- | --- | --- |
+| `init` | `init(options: ReactNativeClientOptions): ReactNativeClient` | 初始化全局单例客户端；若之前已初始化，会先平滑关闭旧实例。 |
+| `getClient` | `getClient(): ReactNativeClient \| null` | 获取当前活跃客户端实例。 |
+| `trackScreen` | `trackScreen(route: string, title?: string): void` | 上报一次页面切换（`page_view` + `screen_change`），首次调用时同步上报 JS 冷启动 `APP_START_COLD`，随后自动测算首帧 `TTID`。 |
+| `markScreenInteractive` | `markScreenInteractive(): void` | 标记当前页面主数据加载完成并可交互，上报相对于最近一次 `trackScreen()` 的 `TTFD` 耗时。 |
+| `captureException` | `captureException(error: unknown, options?: CaptureErrorOptions): void` | 上报异常。`options` 支持 `handled`（默认 `true`）、`mechanism`（来源标签）、`fingerprint`（自定义聚合指纹数组，最多 10 项）。 |
+| `captureEvent` | `captureEvent(name: string, options?: CaptureCustomEventOptions): void` | 上报自定义业务事件。`name` 最多 80 字符；`options.attributes` 为字符串键值对（最多 20 项），`options.measurements` 为数值键值对（最多 20 项）。 |
+| `logger` | `logger.{trace,debug,info,warn,error,fatal}(message, options?)` | 上报结构化日志；`options` 支持 `logger`（模块名，最多 80 字符）与 `attributes`。 |
+| `setUser` | `setUser(userId: string \| null \| undefined): void` | 设置或清除当前会话的业务用户 ID（会自动过隐私脱敏，最多 128 字符）。 |
+| `setTag` | `setTag(key: string, value: string \| null \| undefined): void` | 设置或移除附加到后续每条事件 `context.tags` 的全局标签。 |
+| `updateDeviceContext` | `updateDeviceContext(patch: Partial<DeviceContext>): void` | 运行时动态更新设备信息（例如监听 `NetInfo` 切换 `network_type` 或补充真实机型 `model`）。 |
+| `addBreadcrumb` | `addBreadcrumb({ category, message, level?, data? }): void` | 向最近 50 条面包屑环形缓冲区追加一条记录，在发生错误时随错误堆栈一并上报。 |
+| `flush` | `flush(): Promise<void>` | 立即折叠待汇报的错误计数并发送当前队列中的所有事件。 |
+| `close` | `close(): Promise<void>` | 卸载全局错误/网络/AppState 监听器、冲刷剩余事件并停止定时器。 |
+| `diagnostics` | `diagnostics(): DiagnosticsSnapshot \| null` | 返回当前 SDK 运行状态快照：`sdkVersion`、`sessionId`、`pageId`、`route`、`queuedEvents`、`sentEvents`、`droppedEvents`、`throttledErrors`、`stopped`、`remoteConfigVersion`。 |
+| `OpenRUMErrorBoundary` | `<OpenRUMErrorBoundary fallback? onError?>` | 零 DOM 依赖的 React 错误边界组件。`fallback` 支持直接传 `ReactNode` 或函数 `({ error, resetError }) => ReactNode`。 |
+
+### 导航子入口 `@openrum/react-native/navigation`
+
+| 导出 | 签名 | 说明 |
+| --- | --- | --- |
+| `createReactNavigationIntegration` | `createReactNavigationIntegration({ routePrefix?, formatRoute? })` | 创建 React Navigation v6/v7 适配器。返回 `{ registerNavigationContainer(ref), onRouteChange(name, title?) }`：`registerNavigationContainer` 返回解绑函数，应在 `NavigationContainer` 的 `onReady` 中调用。 |
+| `extractActiveRouteName` | `extractActiveRouteName(state): string \| undefined` | 递归解析嵌套 Stack/Tab 导航状态树，提取当前叶子屏名称。 |

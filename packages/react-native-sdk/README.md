@@ -11,23 +11,16 @@ pnpm add @openrum/react-native
 ## Quick Start
 
 ```tsx
-import { Platform, Dimensions, AppState } from "react-native";
+import { Platform } from "react-native";
 import { init, OpenRUMErrorBoundary } from "@openrum/react-native";
 
 init({
   dsn: "https://YOUR_PUBLIC_KEY@rum.example.com/ingest/v1/envelope",
-  environment: "production",
+  environment: __DEV__ ? "development" : "production",
   release: "2.4.0",
   dist: Platform.OS === "ios" ? "ios-20400" : "android-20400",
   packageName: "com.example.shop",
   tracePropagationTargets: ["api.example.com"],
-  runtime: {
-    platformOS: Platform.OS,
-    platformVersion: Platform.Version,
-    screen: Dimensions.get("window"),
-    currentAppState: AppState.currentState,
-    addAppStateListener: (listener) => AppState.addEventListener("change", listener),
-  },
 });
 ```
 

@@ -24,9 +24,12 @@ export interface ReactNativeModuleLike {
   };
 }
 
+declare const require: ((id: string) => unknown) | undefined;
+
 /**
- * Extracts runtime metadata and AppState hooks from the `react-native` module
- * without hard-coupling the SDK bundle to a specific RN version.
+ * Extracts runtime metadata and AppState hooks from a `react-native` module object.
+ * Most React Native / Expo apps do not need to call this manually because the SDK
+ * auto-detects `react-native` at runtime; it stays exported for custom bundlers and tests.
  */
 export function fromReactNative(rn: ReactNativeModuleLike): ReactNativeRuntime {
   const screen = rn.Dimensions?.get?.("window");
@@ -43,12 +46,26 @@ export function fromReactNative(rn: ReactNativeModuleLike): ReactNativeRuntime {
   };
 }
 
+function detectReactNativeModule(): ReactNativeModuleLike | undefined {
+  try {
+    // Metro resolves literal `require("react-native")` calls inside React Native / Expo
+    // apps, while pure Node ESM test environments leave `require` undefined.
+    if (typeof require === "function") {
+      return require("react-native") as ReactNativeModuleLike;
+    }
+  } catch {
+    // Running outside React Native (for example in Node tests or web SSR).
+  }
+  return undefined;
+}
+
 /**
- * Resolves the React Native runtime environment without creating a hard
- * bundler-time dependency when tests run in Node.js.
+ * Resolves the React Native runtime environment automatically via `react-native`
+ * and `globalThis.ErrorUtils`, with optional caller overrides taking precedence.
  */
 export function resolveRuntime(overrides?: ReactNativeRuntime): ReactNativeRuntime {
-  const detected: ReactNativeRuntime = {};
+  const rnModule = detectReactNativeModule();
+  const detected: ReactNativeRuntime = rnModule ? fromReactNative(rnModule) : {};
   const g = globalThis as unknown as { ErrorUtils?: GlobalErrorUtils };
   if (g.ErrorUtils) {
     detected.errorUtils = g.ErrorUtils;

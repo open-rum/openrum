@@ -103,6 +103,7 @@
     "proguard",
     "reaggregates",
     "rollups",
+    "rrweb",
     "Rspack",
     "SCIM",
     "seccomp",

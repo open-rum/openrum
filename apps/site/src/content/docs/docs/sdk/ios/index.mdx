@@ -119,6 +119,17 @@ OpenRUM monitors native iOS applications through the same self-hosted pipeline, 
      </TabItem>
    </Tabs>
 
+   Common initialization options:
+
+   | Option | Required | Default | Purpose |
+   | --- | --- | --- | --- |
+   | `dsn` | **Yes** | — | Public Project DSN containing the write-only key and Ingest endpoint. |
+   | `environment` | No | `"production"` | Deployment environment: `development`, `test`, `staging`, or `production`. |
+   | `release` (`releaseName` in ObjC) | Recommended | `CFBundleShortVersionString` | App release version; must match `openrum dsym upload --release`. |
+   | `dist` | Recommended | `CFBundleVersion` | Build discriminator; must match `openrum dsym upload --dist`. |
+   | `tracePropagationTargets` | No | `[]` | Backend hosts that automatically receive W3C `traceparent` headers. |
+   | `enableAutomaticScreenTracking` | No | `false` | Enables automatic `UIViewController.viewDidAppear(_:)` swizzling for UIKit screens (use `.openrumTrackScreen()` for SwiftUI). |
+
 4. ### Monitor `URLSession` requests
 
    Attach `OpenRUMURLProtocol` to your `URLSessionConfiguration` to automatically record `api` events, classify failures (`network`, `timeout`, `abort`, `http`), and inject W3C `traceparent` headers:

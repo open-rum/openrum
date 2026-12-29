@@ -10,10 +10,11 @@ import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const VERSION_KEYS = ["openrum", "browser", "sourcemap", "cli"];
+export const VERSION_KEYS = ["openrum", "browser", "reactNative", "sourcemap", "cli"];
 
 export const PACKAGE_MANIFESTS = {
   browser: "packages/browser-sdk/package.json",
+  reactNative: "packages/react-native-sdk/package.json",
   sourcemap: "packages/sourcemap/package.json",
   cli: "packages/cli/package.json",
 };
@@ -25,6 +26,7 @@ export const MARKED_FILES = [
   "deploy/helm/openrum/values.yaml",
   "deploy/compose/.env.production.example",
   "packages/browser-sdk/src/transport/sender.ts",
+  "packages/react-native-sdk/src/transport.ts",
   "packages/protocol/src/dsn.ts",
   "services/api/internal/handlers/browser_sdk.go",
   "apps/web/src/features/onboarding/onboarding.test.tsx",
@@ -35,7 +37,7 @@ export const MARKED_FILES = [
 
 // Not part of a longer dotted number such as 127.0.0.1.
 const VERSION = /(?<![\d.])\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?!\.?\d)/;
-const MARKER = /versions\.json:(end|[a-z]+)(?:\s+(start))?/;
+const MARKER = /versions\.json:(end|[A-Za-z]+)(?:\s+(start))?/;
 
 /**
  * Returns a message for each version in `source` that disagrees with `versions`.

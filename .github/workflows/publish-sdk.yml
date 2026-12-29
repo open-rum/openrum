@@ -1,14 +1,16 @@
-name: Publish browser SDK
+name: Publish JS SDKs
 
-# The SDK has its own version lifecycle, separate from the product's vX.Y.Z tags.
-# Tag the commit browser-vX.Y.Z (or browser-vX.Y.Z-alpha.N for a prerelease).
+# Each JS SDK (@openrum/browser, @openrum/react-native) has its own version lifecycle, separate
+# from the product's vX.Y.Z tags. Tag the commit browser-vX.Y.Z or react-native-vX.Y.Z
+# (add -alpha.N for a prerelease). Keep this filename stable because npm Trusted Publishing
+# binds OIDC credentials to `.github/workflows/publish-sdk.yml`.
 on:
   push:
-    tags: ["browser-v*"]
+    tags: ["browser-v*", "react-native-v*"]
   workflow_dispatch:
     inputs:
       version:
-        description: "SDK tag to validate without publishing, for example browser-v0.1.1"
+        description: "SDK tag to validate without publishing, for example browser-v0.1.1 or react-native-v0.1.0"
         required: true
         type: string
 
@@ -26,6 +28,8 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       npm_tag: ${{ steps.version.outputs.npm_tag }}
+      name: ${{ steps.version.outputs.name }}
+      directory: ${{ steps.version.outputs.directory }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -46,13 +50,17 @@ jobs:
           cache: true
           require-lockfile: true
       - name: Lint, type-check, test and build the SDK
+        env:
+          PACKAGE: ${{ steps.version.outputs.name }}
         run: |
-          pnpm --filter @openrum/browser lint
-          pnpm --filter @openrum/browser typecheck
-          pnpm --filter @openrum/browser test
-          pnpm --filter @openrum/browser build
+          pnpm --filter "$PACKAGE" lint
+          pnpm --filter "$PACKAGE" typecheck
+          pnpm --filter "$PACKAGE" test
+          pnpm --filter "$PACKAGE" build
       - name: Prove the tarball installs and type-checks from a clean project
-        run: node scripts/release/verify-package.mjs packages/browser-sdk
+        env:
+          DIRECTORY: ${{ steps.version.outputs.directory }}
+        run: node scripts/release/verify-package.mjs "$DIRECTORY"
 
   publish:
     # A manual run only validates; publishing needs a pushed tag in the official repository.
@@ -73,13 +81,17 @@ jobs:
           cache: true
           require-lockfile: true
       - name: Reject a previously published npm version
+        env:
+          PACKAGE: ${{ needs.verify.outputs.name }}
+          VERSION: ${{ needs.verify.outputs.version }}
         run: |
-          if npm view "@openrum/browser@${{ needs.verify.outputs.version }}" version >/dev/null 2>&1; then
-            echo "@openrum/browser@${{ needs.verify.outputs.version }} already exists on npm; publish a new version instead of overwriting it." >&2
+          if npm view "$PACKAGE@$VERSION" version >/dev/null 2>&1; then
+            echo "$PACKAGE@$VERSION already exists on npm; publish a new version instead of overwriting it." >&2
             exit 1
           fi
       - name: Publish to npm
         env:
+          PACKAGE: ${{ needs.verify.outputs.name }}
           NPM_TAG: ${{ needs.verify.outputs.npm_tag }}
           # npm refuses to sign provenance for a private source repository, so the flag
           # is only passed once the repository is public.
@@ -88,7 +100,10 @@ jobs:
           # Trusted Publishing: npm trusts this workflow's OIDC identity (repository, workflow
           # file and the public-release environment, configured on npmjs.com), so no token is
           # stored. pnpm exchanges the identity for a short-lived publish credential.
-          pnpm --filter @openrum/browser build
-          pnpm --filter @openrum/browser publish --access public $PROVENANCE --tag "$NPM_TAG" --no-git-checks
+          pnpm --filter "$PACKAGE" build
+          pnpm --filter "$PACKAGE" publish --access public $PROVENANCE --tag "$NPM_TAG" --no-git-checks
       - name: Verify the published package
-        run: node scripts/release/wait-npm-version.mjs @openrum/browser "${{ needs.verify.outputs.version }}"
+        env:
+          PACKAGE: ${{ needs.verify.outputs.name }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: node scripts/release/wait-npm-version.mjs "$PACKAGE" "$VERSION"

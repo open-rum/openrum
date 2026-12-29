@@ -48,6 +48,22 @@ export const RELEASE_TARGETS = [
     },
   },
   {
+    id: "react-native",
+    label: "@openrum/react-native",
+    tagPrefix: "react-native-v",
+    tagGlob: "react-native-v*",
+    tagMessagePrefix: "@openrum/react-native ",
+    paths: ["packages/react-native-sdk", "packages/protocol"],
+    readCurrentVersion: async (root) => {
+      const manifest = JSON.parse(
+        await readFile(join(root, "packages/react-native-sdk/package.json"), "utf8"),
+      );
+      if (!manifest.version)
+        throw new Error("Missing version in packages/react-native-sdk/package.json");
+      return manifest.version;
+    },
+  },
+  {
     id: "sourcemap",
     label: "@openrum/sourcemap",
     tagPrefix: "sourcemap-v",
@@ -83,7 +99,7 @@ export const TARGET_BY_ID = Object.fromEntries(
 
 // Push order recommended by docs/operations/releasing.md: npm packages (especially browser SDK)
 // before the product release that announces them.
-export const TAG_PUSH_ORDER = ["browser", "sourcemap", "cli", "product"];
+export const TAG_PUSH_ORDER = ["browser", "react-native", "sourcemap", "cli", "product"];
 
 export function isValidSemver(value) {
   return SEMVER_PATTERN.test(value);
