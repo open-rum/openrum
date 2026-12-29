@@ -153,6 +153,8 @@ export const eventDetailSchema = z.object({
   /** Occurrences the event stands for; absent from servers that predate the field. */
   repeatCount: z.number().int().positive().optional(),
   tags: z.record(z.string(), z.string()).optional(),
+  device: z.record(z.string(), z.string()).optional(),
+  app: z.record(z.string(), z.string()).optional(),
   breadcrumbs: z.array(z.string()),
   ingestFlags: z.array(z.string()),
   availability: z.object({

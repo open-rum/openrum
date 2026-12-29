@@ -534,6 +534,30 @@ describe("Playground sample identity", () => {
       );
       if (platform === "react-native") {
         expect(["iOS", "Android"]).toContain(timeline.session.os);
+
+        const issueList = await respond(
+          `/api/v1/projects/${mobileProject.id}/issues?from=2026-11-10T00:00:00Z&to=2026-11-11T00:00:00Z`,
+        ).json();
+        expect(issueList.facets.browsers).toEqual([]);
+        expect(issueList.facets.releases[0].value).toMatch(/^rn@/);
+
+        const fp = issueList.issues[0].fingerprint;
+        const { events: rnEvents } = issueEventsResponseSchema.parse(
+          await respond(
+            `/api/v1/projects/${mobileProject.id}/issues/${encodeURIComponent(fp)}/events?from=2026-11-10T00:00:00Z&to=2026-11-11T00:00:00Z`,
+          ).json(),
+        );
+        expect(rnEvents[0].device?.model).toBeTruthy();
+        expect(rnEvents[0].app?.package_name).toBe("com.acme.shop");
+        expect(rnEvents[0].browser).toBeUndefined();
+
+        const tags = await respond(
+          `/api/v1/projects/${mobileProject.id}/issues/${encodeURIComponent(fp)}/tags?from=2026-11-10T00:00:00Z&to=2026-11-11T00:00:00Z`,
+        ).json();
+        const tagFields = tags.map((t: { field: string }) => t.field);
+        expect(tagFields).toEqual(
+          expect.arrayContaining(["os", "dist", "attributes.device.model"]),
+        );
       } else {
         expect(timeline.session.os).toBe(platform === "ios" ? "iOS" : "Android");
       }

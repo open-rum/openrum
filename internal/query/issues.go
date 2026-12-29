@@ -33,6 +33,7 @@ var issueSchema = search.Schema{
 		{Key: "error.type", Aliases: []string{"errorType", "type"}, Exprs: []string{"error_type"}, Aggregate: "error_type_value", AggregateHaving: true, Type: search.Text},
 		{Key: "fingerprint", Exprs: []string{"fingerprint"}, Aggregate: "fingerprint", Type: search.Text},
 		{Key: "release", Exprs: []string{"release"}, Aggregate: "release", Type: search.Text},
+		{Key: "dist", Exprs: []string{"dist"}, Type: search.Enum},
 		{Key: "route", Exprs: []string{"route"}, Aggregate: "route", Type: search.Text},
 		{Key: "os", Exprs: []string{"os"}, Type: search.Enum},
 		{Key: "browser.version", Exprs: []string{"browser_version"}, Type: search.Enum},
@@ -45,7 +46,15 @@ var issueSchema = search.Schema{
 	AttributeExpr: "attributes",
 	AttributeKey: func(key string) bool {
 		// The SDK allows 64 characters before the storage prefix.
-		return behaviorPropertyPattern.MatchString(key) || (strings.HasPrefix(key, "tag.") && behaviorPropertyPattern.MatchString(strings.TrimPrefix(key, "tag.")))
+		if behaviorPropertyPattern.MatchString(key) {
+			return true
+		}
+		for _, prefix := range []string{"tag.", "device.", "app."} {
+			if strings.HasPrefix(key, prefix) && behaviorPropertyPattern.MatchString(strings.TrimPrefix(key, prefix)) {
+				return true
+			}
+		}
+		return false
 	},
 	FreeText: "title",
 }

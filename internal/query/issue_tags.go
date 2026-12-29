@@ -15,8 +15,9 @@ type IssueTag struct {
 	Values []IssueTagValue `json:"values"`
 }
 
-// Tags reads dimensions missing from the five-minute rollup only on drawer open.
-// Bound the result to three built-ins and the twenty most frequent SDK keys.
+// Tags reads dimensions missing from the five-minute rollup on drawer open
+// (or eagerly for mobile issues so OS, dist, and device model appear in the preview).
+// Bound the result to built-in dimensions and the twenty most frequent SDK keys.
 func (repository *IssuesRepository) Tags(ctx context.Context, requested IssueFilters) ([]IssueTag, error) {
 	filters, _, err := normalizeIssueFilters(requested)
 	if err != nil || filters.Fingerprint == "" {
@@ -28,16 +29,23 @@ SELECT dimension, tag_value, event_count FROM (
  SELECT tupleElement(pair,1) AS dimension, tupleElement(pair,2) AS tag_value,
  `+issueRawOccurrences+` AS event_count,
  sum(event_count) OVER (PARTITION BY dimension) AS coverage
- FROM (SELECT event_id,error_repeat_count,os,browser_version,route,attributes FROM rum_events WHERE `+where+`)
+ FROM (SELECT event_id,error_repeat_count,os,browser_version,dist,route,attributes FROM rum_events WHERE `+where+`)
  ARRAY JOIN arrayConcat(
- [('os',toString(os)),('browser.version',toString(browser_version)),('route',route)],
+ [
+  ('os',toString(os)),
+  ('dist',dist),
+  ('browser.version',toString(browser_version)),
+  ('route',route),
+  ('attributes.device.model',attributes['device.model']),
+  ('attributes.device.network_type',attributes['device.network_type'])
+ ],
  arrayMap(k -> (concat('attributes.', k), attributes[k]), arrayFilter(k -> startsWith(k,'tag.'),mapKeys(attributes)))
  ) AS pair
  WHERE tag_value != ''
  GROUP BY dimension, tag_value
-) ORDER BY startsWith(dimension,'attributes.'),coverage DESC,dimension,event_count DESC,tag_value
+) ORDER BY startsWith(dimension,'attributes.tag.'),coverage DESC,dimension,event_count DESC,tag_value
 LIMIT 20 BY dimension
-LIMIT 460`, args...)
+LIMIT 520`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("query issue tags: %w", err)
 	}
@@ -51,7 +59,7 @@ LIMIT 460`, args...)
 			return nil, err
 		}
 		if len(tags) == 0 || tags[len(tags)-1].Field != field {
-			if field != "os" && field != "browser.version" && field != "route" {
+			if !isBuiltInIssueTag(field) {
 				custom++
 				if custom > 20 {
 					break
@@ -63,4 +71,13 @@ LIMIT 460`, args...)
 		tag.Values = append(tag.Values, item)
 	}
 	return tags, rows.Err()
+}
+
+func isBuiltInIssueTag(field string) bool {
+	switch field {
+	case "os", "dist", "browser.version", "route", "attributes.device.model", "attributes.device.network_type":
+		return true
+	default:
+		return false
+	}
 }

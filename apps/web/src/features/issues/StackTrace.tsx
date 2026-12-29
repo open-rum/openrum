@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { EventDetail } from "@/lib/api/issues";
+import type { SDKPlatform } from "@/lib/api/projects";
 import { displayFrames, type OriginalPosition } from "./displayFrames";
 import { tokenizeCodeLine } from "./highlightCode";
 import { SourceMapGuidance } from "./SourceMapGuidance";
@@ -20,9 +21,11 @@ import { writeClipboardText } from "@/lib/clipboard";
 
 export function StackTrace({
   event,
+  sdkPlatform,
   renderSection,
 }: {
   event: EventDetail;
+  sdkPlatform?: SDKPlatform;
   renderSection?: (actions: ReactNode, body: ReactNode) => ReactNode;
 }) {
   const mapped = event.mappedStack;
@@ -109,7 +112,7 @@ export function StackTrace({
         </span>{" "}
         <StackBadges event={event} />
       </div>
-      <SourceMapGuidance event={event} />
+      <SourceMapGuidance event={event} sdkPlatform={sdkPlatform} />
       {frames.length > 1 && !raw ? (
         <div className="stack-toolbar">
           {/* Only offer the switch when hiding dependency frames actually changes the list. */}

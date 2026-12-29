@@ -50,9 +50,12 @@ export function EventBreadcrumbs({ event }: { event: EventDetail }) {
   });
   if (!ready) return <div className="h-12" ref={placeholder} aria-hidden="true" />;
   if (timeline.isLoading) return <p className="issue-empty-copy">{tr("正在加载会话时间线…")}</p>;
-  // Web vitals (LCP, INP, CLS…) describe page performance, not what led to the error;
-  // the Session page keeps the complete timeline.
-  const all = timeline.data?.events.filter((item) => item.kind !== "web_vital") ?? [];
+  // Performance vitals (Web Vitals / Mobile Vitals) describe page or frame performance, not what
+  // led to the error; the Session page keeps the complete timeline.
+  const all =
+    timeline.data?.events.filter(
+      (item) => item.kind !== "web_vital" && (item.kind as string) !== "mobile_vital",
+    ) ?? [];
   // A synthetic error alone must not displace the breadcrumbs attached to the event.
   const sessionTimeline = !all.length && event.breadcrumbs.length ? undefined : timeline.data;
   const errorIndex = all.findIndex((item) => item.eventId === event.eventId);

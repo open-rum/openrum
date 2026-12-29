@@ -4,11 +4,14 @@ import {
   BugIcon,
   CircleDotIcon,
   CircleUserRoundIcon,
+  CpuIcon,
   FingerprintIcon,
   Globe2Icon,
+  LayersIcon,
   MonitorSmartphoneIcon,
   PackageIcon,
   RouteIcon,
+  SmartphoneIcon,
   TagIcon,
   TextSearchIcon,
 } from "lucide-react";
@@ -19,6 +22,7 @@ import {
 } from "@/components/filters/SearchQueryInput";
 import { countryLabel, deviceLabel } from "@/features/filters/dimensionLabels";
 import type { IssueFilters, IssueOverviewResponse, IssuesResponse } from "@/lib/api/issues";
+import { isNativeSDKPlatform, type SDKPlatform } from "@/lib/api/projects";
 import { useSearchSuggest } from "@/lib/search/useSearchSuggest";
 
 const LOCAL_FIELDS = new Set(["is", "assigned", "error.source"]);
@@ -29,6 +33,7 @@ const LOCAL_FIELDS = new Set(["is", "assigned", "error.source"]);
  */
 export function IssueFilterComposer({
   projectId,
+  sdkPlatform,
   filters,
   facets,
   errorTypes,
@@ -36,6 +41,7 @@ export function IssueFilterComposer({
   onChange,
 }: {
   projectId: string;
+  sdkPlatform?: SDKPlatform;
   filters: IssueFilters;
   facets?: IssuesResponse["facets"];
   errorTypes?: IssueOverviewResponse["errorTypes"];
@@ -43,6 +49,7 @@ export function IssueFilterComposer({
   error?: SearchQueryError;
   onChange: (patch: { q?: string }) => void;
 }) {
+  const mobile = isNativeSDKPlatform(sdkPlatform);
   const serverSuggest = useSearchSuggest({
     projectId,
     dataset: "issues",
@@ -56,14 +63,19 @@ export function IssueFilterComposer({
       LOCAL_FIELDS.has(field.key) ? [] : serverSuggest(field, contains, signal),
     [serverSuggest],
   );
+  const placeholder = mobile
+    ? sdkPlatform === "android"
+      ? tr("搜索错误标题，或输入条件，例如 is:unresolved os:Android release:1.4.2")
+      : tr("搜索错误标题，或输入条件，例如 is:unresolved os:iOS release:1.4.2")
+    : tr("搜索错误标题，或输入条件，例如 is:unresolved assigned:me browser:Safari");
   return (
     <SearchQueryInput
       ariaLabel={tr("搜索错误问题")}
-      placeholder={tr("搜索错误标题，或输入条件，例如 is:unresolved assigned:me browser:Safari")}
+      placeholder={placeholder}
       value={filters.q ?? ""}
       // An emptied search is kept as q= so the default is:unresolved does not come back.
       onSubmit={(q) => onChange({ q: q ?? "" })}
-      fields={issueFields(facets, errorTypes)}
+      fields={issueFields(facets, errorTypes, sdkPlatform)}
       attributes
       suggest={suggest}
       recentKey="issues"
@@ -76,7 +88,20 @@ export function IssueFilterComposer({
 function issueFields(
   facets?: IssuesResponse["facets"],
   errorTypes?: IssueOverviewResponse["errorTypes"],
+  sdkPlatform?: SDKPlatform,
 ): SearchQueryField[] {
+  const mobile = isNativeSDKPlatform(sdkPlatform);
+  const osOptions =
+    sdkPlatform === "react-native"
+      ? [
+          { value: "iOS", label: "iOS" },
+          { value: "Android", label: "Android" },
+        ]
+      : sdkPlatform === "ios"
+        ? [{ value: "iOS", label: "iOS" }]
+        : sdkPlatform === "android"
+          ? [{ value: "Android", label: "Android" }]
+          : undefined;
   const facetOptions = (
     source: Array<{ value: string; events: number; users: number }> | undefined,
     label: (value: string) => string = (value) => value,
@@ -89,7 +114,7 @@ function issueFields(
         count: option.events,
         countLabel: tr("个错误事件"),
       }));
-  return [
+  const fields: SearchQueryField[] = [
     {
       key: "is",
       type: "enum",
@@ -186,18 +211,48 @@ function issueFields(
       options: facetOptions(facets?.releases),
     },
     {
+      key: "os",
+      type: "enum",
+      label: tr("操作系统"),
+      hint: mobile ? tr("iOS、Android 等") : tr("macOS、Windows、iOS、Android 等"),
+      aliases: [tr("系统")],
+      icon: CpuIcon,
+      options: osOptions,
+    },
+  ];
+  if (mobile) {
+    fields.push(
+      {
+        key: "dist",
+        type: "enum",
+        label: tr("构建 (Dist)"),
+        hint: tr("按构建产物区分（如 ios-142、android-142）"),
+        icon: LayersIcon,
+      },
+      {
+        key: "attributes.device.model",
+        type: "text",
+        label: tr("机型"),
+        hint: tr("如 iPhone 15 Pro、Pixel 8，需读取原始事件"),
+        icon: SmartphoneIcon,
+      },
+    );
+  } else {
+    fields.push({
       key: "browser",
       type: "enum",
       label: tr("浏览器"),
       hint: tr("Chrome、Safari、Firefox 等"),
       icon: MonitorSmartphoneIcon,
       options: facetOptions(facets?.browsers),
-    },
+    });
+  }
+  fields.push(
     {
       key: "device",
       type: "enum",
       label: tr("设备类型"),
-      hint: tr("desktop、mobile、tablet"),
+      hint: mobile ? tr("mobile、tablet") : tr("desktop、mobile、tablet"),
       aliases: ["deviceType"],
       icon: MonitorSmartphoneIcon,
       options: facetOptions(facets?.deviceTypes, deviceLabel),
@@ -213,8 +268,8 @@ function issueFields(
     {
       key: "route",
       type: "text",
-      label: tr("页面 Route"),
-      hint: tr("SDK 上报的页面路由"),
+      label: mobile ? tr("页面 / Screen") : tr("页面 Route"),
+      hint: mobile ? tr("SDK 上报的页面或屏幕名称") : tr("SDK 上报的页面路由"),
       icon: RouteIcon,
     },
     {
@@ -225,5 +280,6 @@ function issueFields(
       aliases: ["property", tr("属性")],
       icon: TagIcon,
     },
-  ];
+  );
+  return fields;
 }
