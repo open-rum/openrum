@@ -1,4 +1,4 @@
-export {};
+import "theme-switch-light-ripple/style.css";
 
 type Theme = "light" | "dark";
 
@@ -22,7 +22,7 @@ function followPreference(preference: string | null | undefined) {
   apply(explicit ? preference : system.matches ? "light" : "dark");
 }
 
-async function toggle(button: HTMLButtonElement) {
+async function toggle(event: MouseEvent) {
   const theme = root.dataset.theme === "dark" ? "light" : "dark";
   const change = () => {
     followPreference(theme);
@@ -33,10 +33,11 @@ async function toggle(button: HTMLButtonElement) {
     }
   };
 
-  if (!reducedMotion.matches && typeof document.startViewTransition === "function") {
+  if (!reducedMotion.matches) {
     try {
-      const { sweepTheme } = await import("./page-sweep");
-      if (sweepTheme(button, theme, change)) return;
+      const { lightRipple } = await import("theme-switch-light-ripple/core");
+      await lightRipple(change, { event });
+      return;
     } catch {
       // The theme remains available when the renderer cannot load.
     }
@@ -64,5 +65,5 @@ window.addEventListener("pageshow", (event) => {
 });
 
 document.querySelectorAll<HTMLButtonElement>(toggleSelector).forEach((button) => {
-  button.addEventListener("click", () => void toggle(button));
+  button.addEventListener("click", (event) => void toggle(event));
 });
