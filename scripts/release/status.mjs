@@ -39,7 +39,7 @@ function findLatestTag(root, target) {
   const output = runGit(root, ["tag", "-l", target.tagGlob, "--sort=-v:refname"]);
   if (!output) return null;
   const tags = output.split("\n").filter(Boolean);
-  const matcher = new RegExp(`^${target.tagPrefix.replace("-", "\\-")}\\d+\\.\\d+\\.\\d+`);
+  const matcher = new RegExp(`^${target.tagPrefix.replaceAll("-", "\\-")}\\d+\\.\\d+\\.\\d+`);
   return tags.find((tag) => matcher.test(tag)) ?? null;
 }
 
@@ -60,7 +60,7 @@ function listCommitsSince(root, fromTag, toRef, paths) {
 function printHelp() {
   console.log(`Usage: pnpm release:status [options]
 
-Inspect unreleased commits for each OpenRUM release target (product, browser, sourcemap, cli).
+Inspect unreleased commits for each OpenRUM release target (product, browser, react-native, sourcemap, cli).
 
 Options:
   --ref <git-ref>   Compare tags against this ref (default: HEAD)

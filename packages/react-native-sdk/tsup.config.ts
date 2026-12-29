@@ -1,16 +1,35 @@
 import { defineConfig } from "tsup";
 
-export default defineConfig({
-  entry: {
-    index: "src/index.ts",
-    navigation: "src/navigation.ts",
-  },
-  format: ["esm", "cjs"],
-  target: "es2022",
+const shared = {
+  format: ["esm", "cjs"] as ("esm" | "cjs")[],
+  target: "es2022" as const,
   dts: true,
-  splitting: true,
-  clean: true,
+  splitting: false,
   minify: true,
-  external: ["react", "react-native"],
+  external: ["react", "react-native", "@openrum/react-native"],
   noExternal: ["@openrum/protocol"],
-});
+};
+
+export default defineConfig([
+  {
+    ...shared,
+    entry: { index: "src/index.ts" },
+    clean: false,
+  },
+  {
+    ...shared,
+    entry: { navigation: "src/navigation.ts" },
+    clean: false,
+    esbuildPlugins: [
+      {
+        name: "externalize-openrum-rn-root",
+        setup(build) {
+          build.onResolve({ filter: /^\.\/index\.ts$/ }, () => ({
+            path: "@openrum/react-native",
+            external: true,
+          }));
+        },
+      },
+    ],
+  },
+]);

@@ -91,6 +91,16 @@ Android SDK 将跨端统一事件总线与移动端生产级可靠性工程相�
    }
    ```
 
+   常用初始化字段说明：
+
+   | 字段 | 是否必填 | 默认值 | 说明 |
+   | --- | --- | --- | --- |
+   | `dsn` | **必填** | — | 项目公开连接串，包含只写 key 与 Ingest 上报端点。 |
+   | `environment` | 否 | `"production"` | 部署环境：`development`、`test`、`staging` 或 `production`。 |
+   | `release` | 推荐 | 自动读取 `versionName` | 应用版本名称，需与 `openrum proguard upload --release` 一致才能还原混淆堆栈。 |
+   | `dist` | 推荐 | 自动读取 `versionCode` | 同版本下的构建号（或 mapping UUID），需与 `--dist` 一致。 |
+   | `eventSampleRate` / `apiSampleRate` / `errorSampleRate` | 否 | `1.0` / `0.2` / `1.0` | 会话级确定性采样率，可由远端 `/api/v1/sdk/config` 动态覆盖。 |
+
 4. ### 挂载可选的 OkHttp 拦截器
 
    ```kotlin title="NetworkModule.kt"

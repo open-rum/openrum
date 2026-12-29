@@ -13,7 +13,7 @@ The Chart and release workflow are pinned to `ghcr.io/open-rum`. Before tagging,
 3. Configure the `public-release` GitHub Environment with required reviewers. The workflow names this environment, but GitHub will not require approval unless the repository configures protection rules.
 4. Protect `v*` tags against updates and deletion in repository rulesets; a published tag must keep naming the same commit.
 5. The documentation site (`openrum.dev`) is deployed separately through its static-site host, never by a release; see [Public site deploys](#public-site-deploys). The release workflow attaches the tagged documentation archive to the GitHub Release.
-6. If a tag ruleset restricts who can create `v*`, `browser-v*`, `sourcemap-v*` or `cli-v*` tags, allow the identity the releasing agent pushes with. Keep updates and deletion blocked.
+6. If a tag ruleset restricts who can create `v*`, `browser-v*`, `react-native-v*`, `sourcemap-v*` or `cli-v*` tags, allow the identity the releasing agent pushes with. Keep updates and deletion blocked.
 
 ## Release procedure
 
@@ -27,6 +27,7 @@ An agent prepares and publishes every release by following this section, on the 
 | --- | --- | --- | --- | --- |
 | Product | `openrum` | `vX.Y.Z` | `release.yml` | `ghcr.io/open-rum/openrum` image and the OCI Helm Chart |
 | `@openrum/browser` | `browser` | `browser-vX.Y.Z` | `publish-sdk.yml` | npm package |
+| `@openrum/react-native` | `reactNative` | `react-native-vX.Y.Z` | `publish-sdk.yml` | npm package |
 | `@openrum/sourcemap` | `sourcemap` | `sourcemap-vX.Y.Z` | `publish-tools.yml` | npm package |
 | `@openrum/cli` | `cli` | `cli-vX.Y.Z` | `publish-tools.yml` | npm package |
 
@@ -36,6 +37,7 @@ Run `git fetch --tags origin` and `pnpm release:status`. It lists, for each unit
 
 - **Product**: `services`, `internal`, `apps/web`, `migrations`, `deploy/helm`, `Dockerfile`, `go.mod`, `go.sum`, `go.work`, `go.work.sum`, `packages/protocol`. The Console ships inside the image, so a Console change needs a Product release. `deploy/compose`, `packages/ui` and `packages/design-tokens` also reach users through the image or the release assets; count a user-visible change there for the Product.
 - **`@openrum/browser`**: `packages/browser-sdk`, `packages/protocol`.
+- **`@openrum/react-native`**: `packages/react-native-sdk`, `packages/protocol`.
 - **`@openrum/sourcemap`**: `packages/sourcemap`.
 - **`@openrum/cli`**: `packages/cli`, `packages/sourcemap` (the CLI bundles the upload code at build time).
 
@@ -61,9 +63,10 @@ Branch from the latest `main` and put every unit of this release into **one** pu
 | --- | --- |
 | Product | `versions.json` (`openrum`), `deploy/helm/openrum/Chart.yaml` (`version` and `appVersion`), `deploy/helm/openrum/values.yaml` (`image.tag`), `OPENRUM_IMAGE` in `deploy/compose/.env.production.example` |
 | `@openrum/browser` | `versions.json` (`browser`), `packages/browser-sdk/package.json`, `SDK_VERSION` in `packages/browser-sdk/src/transport/sender.ts`, `OPENRUM_BROWSER_SDK_VERSION` in `packages/protocol/src/dsn.ts`, the constants in `services/api/internal/handlers/browser_sdk.go`, the CDN paths in `apps/web/src/features/onboarding/onboarding.test.tsx`, `README.md`, `README.zh-CN.md` and `packages/browser-sdk/README.md` |
+| `@openrum/react-native` | `versions.json` (`reactNative`), `packages/react-native-sdk/package.json`, `SDK_VERSION` in `packages/react-native-sdk/src/transport.ts` |
 | `@openrum/sourcemap`, `@openrum/cli` | `versions.json` (`sourcemap` or `cli`) and the package's `package.json` |
 
-Lines outside `package.json` carry a `versions.json:<key>` comment, or sit between `versions.json:<key> start` and `versions.json:end`; `scripts/release/check-versions.mjs` lists the files. Find every one with `git grep -n 'versions.json:'`. Run `pnpm release:versions` before pushing; it fails on any version you missed. The public docs need no edit: they print `{versions.openrum}`, `{versions.browser}`, `{versions.sourcemap}` and `{versions.cli}` from `versions.json` (`apps/site/src/lib/versions.mjs`), and the generated Helm values page does the same for `image.tag`. Statements about a specific past version, such as "later than 0.2.0", stay literal.
+Lines outside `package.json` carry a `versions.json:<key>` comment, or sit between `versions.json:<key> start` and `versions.json:end`; `scripts/release/check-versions.mjs` lists the files. Find every one with `git grep -n 'versions.json:'`. Run `pnpm release:versions` before pushing; it fails on any version you missed. The public docs need no edit: they print `{versions.openrum}`, `{versions.browser}`, `{versions.reactNative}`, `{versions.sourcemap}` and `{versions.cli}` from `versions.json` (`apps/site/src/lib/versions.mjs`), and the generated Helm values page does the same for `image.tag`. Statements about a specific past version, such as "later than 0.2.0", stay literal.
 
 For a Product release, also review `deploy/compose/upgrade.conf`, which the Compose bundle's `upgrade.sh` reads. Raise `MIN_FROM_VERSION` when a merged change cannot upgrade directly from older releases, and add `RENAMED_ENV`, `REMOVED_ENV` or `ACK` lines for settings and steps named in the upgrade notes. These changes belong in the pull requests that caused them; the release preparation pull request only confirms them.
 

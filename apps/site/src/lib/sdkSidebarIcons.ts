@@ -117,6 +117,8 @@ export function sdkIconForHref(href: string): SidebarIconSpec | undefined {
       return ICONS.android;
     case "/docs/sdk/ios/":
       return ICONS.ios;
+    case "/docs/sdk/react-native/":
+      return ICONS.react;
     case "/docs/sdk/source-maps/":
       return ICONS.sourceMaps;
     default:
@@ -131,6 +133,7 @@ export function sdkIconForGroup(childHrefs: string[]): SidebarIconSpec | undefin
     if (normalized.startsWith("/docs/sdk/browser/")) return ICONS.browser;
     if (normalized.startsWith("/docs/sdk/android/")) return ICONS.android;
     if (normalized.startsWith("/docs/sdk/ios/")) return ICONS.ios;
+    if (normalized.startsWith("/docs/sdk/react-native/")) return ICONS.react;
     if (normalized.startsWith("/docs/sdk/source-maps/")) return ICONS.sourceMaps;
   }
   return undefined;

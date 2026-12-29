@@ -1,0 +1,124 @@
+---
+title: React Native SDK options and API reference
+description: Every init() option, type, default, and exported API of @openrum/react-native and @openrum/react-native/navigation.
+appliesTo: "OpenRUM {versions.openrum} · @openrum/react-native {versions.reactNative}"
+---
+
+import { Aside } from "@astrojs/starlight/components";
+
+This reference documents every initialization option (`ReactNativeClientOptions`) and public API exported by `@openrum/react-native`. For setup steps and examples, see the [React Native SDK overview](/docs/sdk/react-native/).
+
+## `init(options)` options
+
+### 1. Connection and release identity
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `dsn` | `string` | **required** | Public Project DSN (`https://<write_key>@<host>/ingest/v1/envelope`). The SDK extracts the write-only key into the `X-OpenRUM-Key` header rather than leaving credentials in request URLs. |
+| `environment` | `string` | `"production"` | Deployment environment: `development`, `test`, `staging`, or `production`. Invalid values fall back to `"production"`. |
+| `release` | `string` | unset | Release version (up to 128 characters, e.g. `"2.4.0"`). Required for release grouping and Hermes/Metro Source Map resolution; must match `--release` during CI upload. |
+| `dist` | `string` | unset | Build discriminator under the same `release` (up to 64 characters). Use distinct values such as `"ios-20400"` and `"android-20400"` so iOS and Android Source Maps stay isolated. |
+| `packageName` | `string` | `"react-native.app"` | Bundle ID / application ID (e.g. `"com.example.shop"`). Used to construct `context.page.url` (`app://<packageName><route>`) and populate `context.app.package_name`. |
+
+### 2. App and device context
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `runtime` | `ReactNativeRuntime` | auto-detected from `react-native` & `ErrorUtils` | Most React Native / Expo apps **do not need to set this**—the SDK automatically reads `Platform`, `Dimensions`, and `AppState` from `react-native` at runtime. Use `fromReactNative(...)` or pass a custom object only for non-Metro bundlers or unit tests. |
+| `app` | `Partial<AppContext>` | auto-populated | Extra metadata merged into `context.app`: `package_name`, `version_name`, `version_code`, `build_type` (e.g. `"release"` / `"debug"`), `mapping_uuid`, `in_foreground`. |
+| `device` | `Partial<DeviceContext>` | auto-populated | Overrides merged into `context.device`, such as `manufacturer`, `model`, `locale`, or `network_type` (`wifi`, `cellular`, `ethernet`, `none`, `unknown`) from `react-native-device-info` or `NetInfo`. |
+| `initialRoute` | `string` | `"/"` | Initial route path recorded before the first navigator transition (up to 512 characters). |
+| `initialTitle` | `string` | unset | Initial screen title recorded on startup (up to 512 characters). |
+
+### 3. Sampling and error limits
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `eventSampleRate` | `number` | `1` | Session-level sample rate (`0`–`1`) for screen views, `mobile_vital`, custom events, and logs. |
+| `apiSampleRate` | `number` | `0.2` | Sample rate (`0`–`1`) for `fetch` API events. Capped at `eventSampleRate` so sampled API calls belong to sampled sessions. |
+| `errorSampleRate` | `number` | `1` | Sample rate (`0`–`1`) for errors. May exceed `eventSampleRate`; errors kept from unsampled sessions carry `session_sampled: false`. |
+| `errorDedupeWindowMs` | `number` | `10000` | Repeat-folding window in milliseconds (`0`–`60000`). Repeats inside the window are emitted once as a summary with `repeat_count`; `0` disables folding. |
+| `maxErrorsPerMinute` | `number` | `30` | Maximum distinct error events emitted per minute (`1`–`10000`, summaries excluded). Excess errors are dropped and counted in `diagnostics().throttledErrors`. |
+
+<Aside type="note" title="Remote config precedence">
+  Unless `configEndpoint: false` is set, sampling rates, emergency sampling caps, and error limits returned by `GET /api/v1/sdk/config` dynamically override local values. If remote config cannot be fetched, local options stay in effect.
+</Aside>
+
+### 4. Automatic integrations and tracing
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `captureGlobalErrors` | `boolean` | `true` | Chains `ErrorUtils.setGlobalHandler` and listens for unhandled Promise rejections. |
+| `captureNetwork` | `boolean` | `true` | Wraps `global.fetch` to record `api` events and HTTP breadcrumbs (always skips OpenRUM's own ingest and config URLs). |
+| `tracePropagationTargets` | `Array<string \| RegExp>` | `[]` | Outgoing `fetch` URLs matching any substring or RegExp receive a W3C `traceparent` header and attach `trace_id` / `span_id` to the event context. |
+| `captureAppState` | `boolean` | `true` | Listens to `AppState` changes: flushes on background and rotates `session_id` after `sessionTimeoutMs` in the background. |
+| `captureVitals` | `boolean` | `true` | Emits JS-side `mobile_vital` metrics (`APP_START_COLD`, `TTID`, manual `TTFD`, and 10-second `SLOW_FRAME_RATE` / `FROZEN_FRAME_RATE`). |
+
+### 5. Offline storage, transport, and sessions
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `storage` | `QueueStorage` | unset (memory only) | Optional persistence adapter (`getItem`, `setItem`, optional `removeItem`—works with `AsyncStorage` or an `MMKV` wrapper). Persists `anonymous_user_id` and stores up to 20 unsent envelopes across restarts. |
+| `flushIntervalMs` | `number` | `5000` | Periodic batch flush interval in milliseconds (minimum `500`). Also flushes automatically at 25 queued events or on backgrounding. |
+| `sessionTimeoutMs` | `number` | `1800000` (30 min) | Background inactivity threshold before rotating `session_id` and `page_id` on foreground return. |
+| `configEndpoint` | `string \| false` | derived from DSN | Custom `/api/v1/sdk/config` URL, or `false` to disable remote configuration polling. |
+| `fetch` | `typeof globalThis.fetch` | global `fetch` | Custom `fetch` implementation for tests or custom networking stacks. |
+
+### 6. Hooks, native bridge, and debugging
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `beforeSend` | `(event: EventV1) => EventV1 \| null \| undefined` | unset | Inspect, transform, or drop (`null`) any event before sampling and queueing. |
+| `beforeSendLog` | `(event: LogEvent) => LogEvent \| null \| undefined` | unset | Transform or drop (`null`) log events before final privacy scrubbing and queueing. |
+| `nativeBridge` | `NativeBridge` | unset | Reserved hook (`syncContext` / `addBreadcrumb`) for bridging JS context into native `openrum-ios` / `openrum-android` crash reporters in future releases. |
+| `debug` | `boolean` | `false` | Logs SDK warnings to the console when `beforeSend` throws or Ingest permanently rejects (`401`/`403`). |
+
+---
+
+## `fromReactNative()` helper (optional / advanced)
+
+In standard React Native / Expo (Metro) builds the SDK automatically loads `react-native`, so you **do not need to call this helper**. It remains exported for custom bundlers or Jest/Node unit tests where you want to pass mocked runtime modules:
+
+```ts
+import { AppState, Dimensions, Platform } from "react-native";
+import { fromReactNative } from "@openrum/react-native";
+
+const runtime = fromReactNative({ Platform, Dimensions, AppState });
+```
+
+| Input | What it provides |
+| --- | --- |
+| `Platform` | `os_name` (`iOS` / `Android`), `os_version`, Android `api_level`, `manufacturer` (`"Apple"` on iOS), and `device_type` (`mobile` / `tablet` / `tv`). |
+| `Dimensions` | Multiplies `Dimensions.get("window")` width and height by `scale` into `screen_width` and `screen_height`. |
+| `AppState` | Reads initial foreground state and subscribes to `change` events for background flushing and 30-minute session rotation. |
+
+---
+
+## Public API reference
+
+### Main entry `@openrum/react-native`
+
+| Export | Signature | Description |
+| --- | --- | --- |
+| `init` | `init(options: ReactNativeClientOptions): ReactNativeClient` | Initializes the singleton client (gracefully closing any prior instance). |
+| `getClient` | `getClient(): ReactNativeClient \| null` | Returns the active client instance. |
+| `trackScreen` | `trackScreen(route: string, title?: string): void` | Records a screen view (`page_view` with `screen_change`), emits JS `APP_START_COLD` on first screen, and schedules `TTID`. |
+| `markScreenInteractive` | `markScreenInteractive(): void` | Emits `TTFD` relative to the most recent `trackScreen()` call. |
+| `captureException` | `captureException(error: unknown, options?: CaptureErrorOptions): void` | Reports an error with optional `handled` (default `true`), `mechanism`, and custom `fingerprint` (up to 10 strings). |
+| `captureEvent` | `captureEvent(name: string, options?: CaptureCustomEventOptions): void` | Reports a custom business event (`name` up to 80 chars, up to 20 string `attributes`, up to 20 numeric `measurements`). |
+| `logger` | `logger.{trace,debug,info,warn,error,fatal}(message, options?)` | Emits structured logs with optional `logger` name (up to 80 chars) and `attributes`. |
+| `setUser` | `setUser(userId: string \| null \| undefined): void` | Sets or clears the business user ID (scrubbed, up to 128 chars). |
+| `setTag` | `setTag(key: string, value: string \| null \| undefined): void` | Sets or removes a global `context.tags` entry attached to subsequent events. |
+| `updateDeviceContext` | `updateDeviceContext(patch: Partial<DeviceContext>): void` | Updates device metadata at runtime (for example `network_type` from `NetInfo` or `model`). |
+| `addBreadcrumb` | `addBreadcrumb({ category, message, level?, data? }): void` | Appends to the 50-item trailing breadcrumb ring attached to captured errors. |
+| `flush` | `flush(): Promise<void>` | Flushes pending error repeat summaries and sends all queued events immediately. |
+| `close` | `close(): Promise<void>` | Removes error/fetch/AppState hooks, flushes remaining events, and stops timers. |
+| `diagnostics` | `diagnostics(): DiagnosticsSnapshot \| null` | Returns live counters: `sdkVersion`, `sessionId`, `pageId`, `route`, `queuedEvents`, `sentEvents`, `droppedEvents`, `throttledErrors`, `stopped`, `remoteConfigVersion`. |
+| `OpenRUMErrorBoundary` | `<OpenRUMErrorBoundary fallback? onError?>` | Zero-DOM React error boundary accepting a `ReactNode` or `({ error, resetError }) => ReactNode` fallback. |
+
+### Navigation entry `@openrum/react-native/navigation`
+
+| Export | Signature | Description |
+| --- | --- | --- |
+| `createReactNavigationIntegration` | `createReactNavigationIntegration({ routePrefix?, formatRoute? })` | Creates a React Navigation v6/v7 adapter returning `{ registerNavigationContainer(ref), onRouteChange(name, title?) }`. Call `registerNavigationContainer` inside `onReady` and invoke the returned cleanup on unmount. |
+| `extractActiveRouteName` | `extractActiveRouteName(state): string \| undefined` | Walks nested Stack/Tab navigation state trees to extract the leaf route name. |

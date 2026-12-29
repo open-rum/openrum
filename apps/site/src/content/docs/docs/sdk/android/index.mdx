@@ -91,6 +91,16 @@ The Android SDK combines a unified cross-platform event model with production mo
    }
    ```
 
+   Common initialization options:
+
+   | Option | Required | Default | Purpose |
+   | --- | --- | --- | --- |
+   | `dsn` | **Yes** | — | Public Project DSN containing the write-only key and Ingest endpoint. |
+   | `environment` | No | `"production"` | Deployment environment: `development`, `test`, `staging`, or `production`. |
+   | `release` | Recommended | `versionName` | App release version; must match `openrum proguard upload --release` for symbolication. |
+   | `dist` | Recommended | `versionCode` | Build discriminator (or mapping UUID); must match `--dist`. |
+   | `eventSampleRate` / `apiSampleRate` / `errorSampleRate` | No | `1.0` / `0.2` / `1.0` | Deterministic session sample rates; dynamically overridden by `/api/v1/sdk/config`. |
+
 4. ### Attach the optional OkHttp interceptor
 
    ```kotlin title="NetworkModule.kt"

@@ -1,12 +1,12 @@
 ---
-title: SDK 选项
+title: Browser SDK 选项
 description: "@openrum/browser 全部初始化选项的生成参考。"
 appliesTo: "@openrum/browser {versions.browser}"
 ---
 
 <!-- GENERATED: scripts/docs/generate-reference.mjs -->
 
-本页根据 `packages/browser-sdk/src/client.ts` 生成，请勿手工修改。以下选项传给 `init()`，接入方式见 [Browser SDK](/zh/docs/sdk/browser/)。
+本页根据 `packages/browser-sdk/src/client.ts` 生成，请勿手工修改。以下选项传给 `init()`，接入方式见 [Browser SDK](/zh/docs/sdk/browser/)。其他端请查看 [React Native SDK 配置选项与 API](/zh/docs/sdk/react-native/options-and-api/)、[Android SDK](/zh/docs/sdk/android/) 与 [iOS SDK](/zh/docs/sdk/ios/)。
 
 | 选项                  | 类型                             | 默认值         | 说明                                                                                                                          |
 | --------------------- | -------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------- |

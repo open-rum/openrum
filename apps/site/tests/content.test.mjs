@@ -47,7 +47,13 @@ test("docs print current release versions through versions.json", async () => {
   const manifest = JSON.parse(
     await readFile(new URL("../../../versions.json", import.meta.url), "utf8"),
   );
-  assert.deepEqual(Object.keys(manifest).sort(), ["browser", "cli", "openrum", "sourcemap"]);
+  assert.deepEqual(Object.keys(manifest).sort(), [
+    "browser",
+    "cli",
+    "openrum",
+    "reactNative",
+    "sourcemap",
+  ]);
   assert.deepEqual(versions, manifest);
   assert.equal(
     substituteVersions("--version {versions.openrum} /sdk/browser/{versions.browser}/"),
@@ -62,7 +68,7 @@ test("docs print current release versions through versions.json", async () => {
     /openrum-compose-\d/,
     /--version \d/,
     /\/sdk\/browser\/\d/,
-    /appliesTo: "@openrum\/[a-z]+ \d/,
+    /appliesTo: "@openrum\/[a-z-]+ \d/,
   ];
   const root = new URL("../src/content/docs/", import.meta.url);
   for (const file of await contentFiles(root)) {

@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { MARKED_FILES, PACKAGE_MANIFESTS, VERSION_KEYS } from "./check-versions.mjs";
 
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
-const MARKER = /versions\.json:(end|[a-z]+)(?:\s+(start))?/;
+const MARKER = /versions\.json:(end|[A-Za-z]+)(?:\s+(start))?/;
 const ALLOWED_FILES = new Set([
   "versions.json",
   ...Object.values(PACKAGE_MANIFESTS),

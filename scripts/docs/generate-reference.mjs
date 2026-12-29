@@ -663,7 +663,7 @@ const sdkRows = sdkOptions
   })
   .join("\n");
 const sdkOptionsReference = `---
-title: SDK options
+title: Browser SDK options
 description: Generated reference for every @openrum/browser initialization option.
 appliesTo: "${sdkPackage.name} {versions.browser}"
 ---
@@ -671,7 +671,9 @@ appliesTo: "${sdkPackage.name} {versions.browser}"
 <!-- GENERATED: scripts/docs/generate-reference.mjs -->
 
 Generated from \`packages/browser-sdk/src/client.ts\`; do not edit by hand. Pass these to
-\`init()\` — see [Browser SDK](/docs/sdk/browser/).
+\`init()\` — see [Browser SDK](/docs/sdk/browser/). For other platforms, see
+[React Native SDK options & API](/docs/sdk/react-native/options-and-api/),
+[Android SDK](/docs/sdk/android/), and [iOS SDK](/docs/sdk/ios/).
 
 | Option | Type | Default | Notes |
 | --- | --- | --- | --- |
