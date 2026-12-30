@@ -98,6 +98,9 @@ importers:
       tailwindcss:
         specifier: ^4.3.3
         version: 4.3.3
+      theme-switch-light-ripple:
+        specifier: ^1.1.0
+        version: 1.1.0(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
       tw-animate-css:
         specifier: ^1.4.0
         version: 1.4.0
@@ -204,6 +207,9 @@ importers:
       tailwind-merge:
         specifier: ^3.6.0
         version: 3.6.0
+      theme-switch-light-ripple:
+        specifier: ^1.1.0
+        version: 1.1.0(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
       topojson-client:
         specifier: ^3.1.0
         version: 3.1.0
@@ -6751,6 +6757,17 @@ packages:
   tapable@2.3.3:
     resolution: {integrity: sha512-uxc/zpqFg6x7C8vOE7lh6Lbda8eEL9zmVm/PLeTPBRhh1xCgdWaQ+J1CUieGpIfm2HdtsUpRv+HshiasBMcc6A==}
     engines: {node: '>=6'}
+
+  theme-switch-light-ripple@1.1.0:
+    resolution: {integrity: sha512-n7h2w3d4NMD3K/V7+YKxaqCtLpIr9HNRdap1T8GYgS3y9sXIuS4JxXfT6VuRon5Nl0/p5YNNU7f9kx6GbzTmEQ==}
+    peerDependencies:
+      react: '>=18'
+      react-dom: '>=18'
+    peerDependenciesMeta:
+      react:
+        optional: true
+      react-dom:
+        optional: true
 
   thenify-all@1.6.0:
     resolution: {integrity: sha512-RNxQH/qI8/t3thXJDwcstUO4zeqo64+Uy/+sNVRBx4Xn2OX+OZ9oP+iJnNFqplFra2ZUVeKCSa2oVWi3T4uVmA==}
@@ -14382,6 +14399,11 @@ snapshots:
   tailwindcss@4.3.3: {}
 
   tapable@2.3.3: {}
+
+  theme-switch-light-ripple@1.1.0(react-dom@19.2.0(react@19.2.0))(react@19.2.0):
+    optionalDependencies:
+      react: 19.2.0
+      react-dom: 19.2.0(react@19.2.0)
 
   thenify-all@1.6.0:
     dependencies:

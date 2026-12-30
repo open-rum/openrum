@@ -1,5 +1,5 @@
 import { locale, tr } from "@/i18n";
-import { useRef } from "react";
+import type { MouseEvent } from "react";
 import { CheckIcon, ChevronDownIcon, PlusIcon, ShuffleIcon, Trash2Icon } from "lucide-react";
 import { DaisyDropdown } from "@/components/daisy/DaisyDropdown";
 import { DAISY_THEMES, themeLabel } from "@/components/daisy/daisyTheme";
@@ -17,7 +17,6 @@ import { sweepTheme } from "./themeSweep";
  * listed first.
  */
 export function ThemeController() {
-  const swatch = useRef<HTMLSpanElement>(null);
   const {
     theme,
     daisyTheme,
@@ -34,9 +33,8 @@ export function ThemeController() {
   const full = customThemes.length >= MAX_CUSTOM_THEMES;
   const english = locale === "en";
 
-  const sweep = (change: () => void) => {
-    const anchor = swatch.current?.getBoundingClientRect();
-    sweepTheme(change, anchor ? anchor.left + anchor.width / 2 : window.innerWidth / 2);
+  const sweep = (change: () => void, event?: MouseEvent<HTMLButtonElement>) => {
+    sweepTheme(change, event?.nativeEvent);
   };
 
   const choose = (value: Theme, name: string, close: () => void) => (
@@ -44,9 +42,9 @@ export function ThemeController() {
       type="button"
       className={`min-w-0 flex-1 pointer-coarse:min-h-11${!previewing && theme === value ? " menu-active" : ""}`}
       aria-pressed={!previewing && theme === value}
-      onClick={() => {
+      onClick={(event) => {
         close();
-        if (previewing || theme !== value) sweep(() => setTheme(value));
+        if (previewing || theme !== value) sweep(() => setTheme(value), event);
       }}
     >
       <ThemeSwatch theme={value} />
@@ -65,7 +63,7 @@ export function ThemeController() {
       menuClassName="max-h-[min(70vh,34rem)] w-[260px] max-w-[calc(100vw-1rem)] flex-nowrap overflow-y-auto"
       trigger={
         <>
-          <span ref={swatch}>
+          <span>
             <ThemeSwatch theme={daisyTheme} size="lg" />
           </span>
           <ChevronDownIcon className="size-4 opacity-60" aria-hidden="true" />
@@ -93,7 +91,7 @@ export function ThemeController() {
                   type="button"
                   className="btn btn-sm whitespace-nowrap pointer-coarse:min-h-11"
                   title={tr("预览一套随机配色，不会保存")}
-                  onClick={() => sweep(previewRandomTheme)}
+                  onClick={(event) => sweep(previewRandomTheme, event)}
                 >
                   {english && <ShuffleIcon className="size-4" aria-hidden="true" />}
                   {tr(previewing && !english ? "换一个" : "随机")}
@@ -146,8 +144,8 @@ export function ThemeController() {
                     className="btn btn-square btn-ghost btn-xs"
                     aria-label={tr("删除主题 {0}", item.name)}
                     title={tr("删除主题")}
-                    onClick={() => {
-                      if (theme === item.id) sweep(() => removeCustomTheme(item.id));
+                    onClick={(event) => {
+                      if (theme === item.id) sweep(() => removeCustomTheme(item.id), event);
                       else removeCustomTheme(item.id);
                     }}
                   >
