@@ -447,11 +447,9 @@ old landing-only rules (`.hero*`, `.path-preview*`, `.flow-*`,
 `.section-heading`, `.section-muted`) from `global.css` rather than leaving them
 as dead weight.
 
-**No raw colour literals.** `design:check` rejects `#hex`, `rgb()`, `hsl()` and
-`oklch()` anywhere under `apps/site/src`, so every tint is a
-`color-mix(in oklch, …)` over a `--ds-*` token. This applies to SVG too: the
-sparkline's gradient stops are styled by CSS class rather than `stop-color`
-attributes.
+**Use shared colour tokens.** Derive landing page tints with
+`color-mix(in oklch, …)` over a `--ds-*` token. Use CSS classes for SVG
+gradient stops so the sparkline follows the active theme.
 
 **Scroll-linked reveals are progressive enhancement.** `.lp-reveal` sits behind
 `@supports (animation-timeline: view())` and animates only `opacity` and
