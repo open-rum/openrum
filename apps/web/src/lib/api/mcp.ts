@@ -1,7 +1,7 @@
 import { devMockMode } from "@/demo/mode";
 import { queryOptions } from "@tanstack/react-query";
 
-export type MCPAvailability = "enabled" | "disabled" | "unknown";
+export type MCPAvailability = "enabled" | "disabled" | "unknown" | "preview";
 
 /**
  * Reads whether this instance serves its MCP endpoint from the status of a request
@@ -18,7 +18,7 @@ export async function probeMCPEndpoint(signal?: AbortSignal): Promise<MCPAvailab
   try {
     // No credentials: the endpoint accepts personal access tokens only.
     if (import.meta.env.VITE_DEMO_MODE === "true" || (import.meta.env.DEV && devMockMode))
-      return "disabled";
+      return "preview";
     const response = await fetch("/mcp", { method: "POST", credentials: "omit", signal });
     return mcpAvailabilityFromStatus(response.status);
   } catch (error) {

@@ -7,16 +7,16 @@ appliesTo: Alpha
 import { Aside, Steps, TabItem, Tabs } from "@astrojs/starlight/components";
 import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
 
-Open **Integrations** in a project to check connection status. Each card links to the settings that control it.
+Open **Integrations** in a project to check its status and go to the relevant settings. The playground only previews MCP configuration. Connect AI tools on your own instance.
 
 <PlaygroundLink path="projects/:project/integrations">Integrations</PlaygroundLink>
 
-| Card | What to do |
+| Integration | What to do |
 | --- | --- |
-| **AI tools (MCP)** | Copy the instance endpoint, select a client and open **Manage access tokens** to create a personal token. Contact the instance administrator if MCP is disabled. |
-| **Frontend SDK and Source Maps** | Check when the project last received an event and copy the initialization code for your framework. Ask an organization Owner or Admin for the DSN if needed. Open Source Maps and releases to verify uploaded artifacts. |
-| **Notifications and alerts** | Configure Feishu or Webhook in organization notification channels, then select the channel in a project [alert rule](/docs/product/alerts/). |
-| **Authentication (SSO)** | Only the Instance Owner can see this card. Open the sign-in settings to manage authentication for the entire instance. |
+| **AI tools (MCP)** | MCP is enabled by default. Select **View setup**, choose a client and copy its configuration. Open **Manage access tokens** to create a personal token. If MCP is disabled, contact the instance administrator. |
+| **Current project** | Check when the project last received an event. Open **Setup guide** to install and verify the SDK for your platform. Select **View releases** to check source maps, Android ProGuard mappings or iOS dSYM files. |
+| **Current organization** | Check the number of enabled channels by type. Configure notification channels in the organization and select them in project [alert rules](/docs/product/alerts/). |
+| **Current instance** | Only the instance owner can view and manage external sign-in methods (SSO) for the entire instance. |
 
 OpenRUM serves a remote [Model Context Protocol](https://modelcontextprotocol.io/) endpoint at
 `https://<your-openrum-host>/mcp`. An AI tool that speaks MCP over Streamable HTTP, such as

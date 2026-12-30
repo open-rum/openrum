@@ -7,16 +7,16 @@ appliesTo: Alpha
 import { Aside, Steps, TabItem, Tabs } from "@astrojs/starlight/components";
 import PlaygroundLink from "@/components/docs/PlaygroundLink.astro";
 
-打开项目的**集成**页，先查看接入状态，再从卡片前往对应的配置页。
+打开项目的**集成**页，查看接入状态并前往对应的配置页。演示环境中的 MCP 仅供预览，请在自己的实例中连接 AI 工具。
 
 <PlaygroundLink path="projects/:project/integrations">集成</PlaygroundLink>
 
-| 卡片 | 如何使用 |
+| 集成 | 如何使用 |
 | --- | --- |
-| **AI 工具（MCP）** | 复制当前实例的端点地址，选择客户端。点击**管理访问令牌**创建个人令牌。若实例未启用 MCP，先联系实例管理员。 |
-| **前端接入（SDK 与 Source Map）** | 查看最近收到事件的时间，按框架复制初始化代码。缺少 DSN 时联系组织 Owner 或 Admin。通过**管理 Source Map 与版本**核对发布产物。 |
-| **通知与告警渠道** | 在组织的**通知渠道**中配置飞书或 Webhook，再到项目的[告警](/zh/docs/product/alerts/)中为规则选择渠道。 |
-| **身份认证（SSO）** | 仅实例 Owner 能看到这张卡片。点击**管理登录方式**进入实例认证设置，变更会影响整个实例。 |
+| **AI 工具（MCP）** | 实例默认启用 MCP。点击**查看配置**，选择客户端并复制配置，再通过**管理访问令牌**创建个人令牌。若服务已关闭，请联系实例管理员。 |
+| **当前项目** | 查看 SDK 最近收到事件的时间，在**接入指引**中按平台安装并验证 SDK。点击**查看版本**，核对 Source Map、Android ProGuard 映射表或 iOS dSYM 符号表的上传状态。 |
+| **当前组织** | 查看各类通知渠道的启用数量。在组织中配置渠道后，到项目的[告警规则](/zh/docs/product/alerts/)中选择接收渠道。 |
+| **当前实例** | 仅实例 Owner 可查看和管理整个实例的外部登录方式（SSO）。 |
 
 OpenRUM 在 `https://<你的 OpenRUM 地址>/mcp` 提供远程 [Model Context Protocol](https://modelcontextprotocol.io/)
 端点。支持 Streamable HTTP 传输的 MCP 客户端（例如 Cursor、Claude Code）使用该地址和个人访问令牌连接后，

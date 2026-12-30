@@ -43,8 +43,8 @@ export function getSymbolProfile(sdkPlatform?: SDKPlatform): SymbolProfile {
     return {
       kind: "android",
       artifactType: "proguard",
-      navLabel: "ProGuard 映射表",
-      artifactLabel: "ProGuard 映射表",
+      navLabel: tr("ProGuard 映射表"),
+      artifactLabel: tr("ProGuard 映射表"),
       pageDescription:
         "上传 R8 / ProGuard mapping.txt，将混淆后的 Android 崩溃堆栈还原到源码。文件仅保存在私有存储中。",
       tokenTitle: "ProGuard 上传令牌",
@@ -83,8 +83,8 @@ export function getSymbolProfile(sdkPlatform?: SDKPlatform): SymbolProfile {
     return {
       kind: "ios",
       artifactType: "dsym",
-      navLabel: "dSYM 符号表",
-      artifactLabel: "dSYM 符号表",
+      navLabel: tr("dSYM 符号表"),
+      artifactLabel: tr("dSYM 符号表"),
       pageDescription:
         "上传 Apple dSYM 符号表，将剥离符号的 iOS 崩溃与卡顿堆栈还原为可读函数名。文件仅保存在私有存储中。",
       tokenTitle: "dSYM 上传令牌",

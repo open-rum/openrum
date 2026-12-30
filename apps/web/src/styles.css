@@ -2231,6 +2231,12 @@ body {
   height: 40px;
   font-size: var(--text-body);
 }
+/* Keep Integrations above the fixed usage link on short laptop displays. */
+@media (max-height: 760px) and (pointer: fine) {
+  .sidebar__nav .nav-item {
+    height: min(36px, var(--nav-item-height));
+  }
+}
 .title-line h1 {
   font-size: var(--text-title);
 }

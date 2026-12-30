@@ -17,11 +17,12 @@ import { Card, CardContent } from "@/components/ui/card";
 import { docsUrl } from "@/lib/docs";
 import { devMockMode } from "@/demo/mode";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ConsolePage, ConsolePageHeader } from "@/components/layout/ConsolePage";
+import { ConsoleLink, ConsolePage, ConsolePageHeader } from "@/components/layout/ConsolePage";
 import { getConnectionStatus, sendTestEvent } from "@/lib/api/client";
 import { getProject, listOrganizations, isNativeSDKPlatform } from "@/lib/api/projects";
 import { recordProductEvent } from "@/lib/telemetry/productEvents";
 import { ProjectCreatePage } from "@/features/projects/ProjectCreatePage";
+import { getSymbolProfile } from "@/features/releases/symbolProfile";
 import { uploadTokensPath } from "@/features/releases/releaseLinks";
 import { ConnectionHealth } from "./ConnectionHealth";
 import { SdkSetupCard } from "./SdkSetupCard";
@@ -171,18 +172,16 @@ function ProjectOnboarding({
           {(!mobile || platform === "react-native") && (
             <EventNamingGuide native={platform === "react-native"} />
           )}
-          <a
+          <ConsoleLink
             href={uploadTokensPath(project.id)}
             className="flex items-center gap-3 px-5 py-4 text-sm hover:bg-base-200/50"
           >
             <span className="flex flex-1 flex-wrap items-baseline gap-x-3 gap-y-1">
-              <strong className="font-medium">Source Map</strong>
-              <span className="text-base-content/65">
-                {tr("管理上传令牌，还原压缩后的错误堆栈。")}
-              </span>
+              <strong className="font-medium">{getSymbolProfile(platform).artifactLabel}</strong>
+              <span className="text-base-content/65">{tr("管理上传令牌，还原错误堆栈。")}</span>
             </span>
             <ChevronRightIcon className="size-4" />
-          </a>
+          </ConsoleLink>
           {canSendTest && (
             <details className="group">
               <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-4 text-sm font-medium hover:bg-base-200/50 [&::-webkit-details-marker]:hidden">
