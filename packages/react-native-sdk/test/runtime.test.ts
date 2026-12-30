@@ -14,7 +14,11 @@ void test("auto-detects react-native module without manual runtime option", asyn
   g.require = (id: string) => {
     if (id === "react-native") {
       return {
-        Platform: { OS: "android", Version: 34 },
+        Platform: {
+          OS: "android",
+          Version: 34,
+          constants: { Release: "14", Model: "Pixel 7", Manufacturer: "Google" },
+        },
         Dimensions: { get: () => ({ width: 412, height: 915, scale: 2.625 }) },
         AppState: {
           currentState: "active",
@@ -56,7 +60,10 @@ void test("auto-detects react-native module without manual runtime option", asyn
   assert.ok(sentEnvelopes.length > 0, "expected at least one envelope");
   const device = sentEnvelopes[0]!.context.device;
   assert.equal(device?.os_name, "Android");
-  assert.equal(device?.os_version, "34");
+  assert.equal(device?.os_version, "14");
+  assert.equal(device?.api_level, 34);
+  assert.equal(device?.model, "Pixel 7");
+  assert.equal(device?.manufacturer, "Google");
   assert.equal(device?.screen_width, Math.round(412 * 2.625));
   assert.equal(device?.screen_height, Math.round(915 * 2.625));
 });

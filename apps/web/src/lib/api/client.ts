@@ -101,6 +101,17 @@ export const connectionStatusSchema = z.object({
   keyConfigured: z.boolean(),
   // Older API deployments omit this field; unknown must not mean never connected.
   sdkConnected: z.boolean().optional(),
+  lastMobile: z
+    .object({
+      os: z.string().optional(),
+      osVersion: z.string().optional(),
+      model: z.string().optional(),
+      release: z.string().optional(),
+      dist: z.string().optional(),
+      sdkVersion: z.string(),
+      environment: z.string(),
+    })
+    .optional(),
   lastSdkSeenAt: isoTimeSchema.nullable(),
   lastEventReceivedAt: isoTimeSchema.nullable(),
   lastEventQueryableAt: isoTimeSchema.nullable(),

@@ -52,13 +52,13 @@ import { Aside } from "@astrojs/starlight/components";
 | `captureNetwork` | `boolean` | `true` | 是否自动拦截 `global.fetch` 上报 `api` 事件与 HTTP 面包屑（自动跳过 OpenRUM 自身上报与配置端点）。 |
 | `tracePropagationTargets` | `Array<string \| RegExp>` | `[]` | 命中这些域名子串或正则的 `fetch` 请求会自动附加 W3C `traceparent` 请求头，并将 `trace_id` / `span_id` 写入事件上下文。 |
 | `captureAppState` | `boolean` | `true` | 是否监听 `AppState` 前后台切换：切后台时自动冲刷队列，后台超时后切前台自动轮转 `session_id`。 |
-| `captureVitals` | `boolean` | `true` | 是否自动采集 `mobile_vital`（JS 冷启动 `APP_START_COLD`、切页 `TTID`、手动 `TTFD` 及每 10 秒窗口的慢帧率 / 冻结帧率）。 |
+| `captureVitals` | `boolean` | `true` | 是否自动采集 `mobile_vital`（JS 冷启动 `APP_START_COLD`、切页 `TTID`、手动 `TTFD` 及慢帧率和冻结帧率）。帧率每 10 秒、切页或切入后台时结算。 |
 
 ### 5. 离线存储、传输与会话生命周期
 
 | 选项 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `storage` | `QueueStorage` | 未设置（纯内存） | 可选持久化存储适配器（需提供 `getItem`、`setItem` 及可选 `removeItem`，兼容 `AsyncStorage` 与 `MMKV` 包装）。传入后会持久化 `anonymous_user_id` 并在发送失败时最多保存 20 个离线批次于重启后重发。 |
+| `storage` | `QueueStorage` | 未设置（纯内存） | 可选持久化存储适配器（需提供 `getItem`、`setItem` 及可选 `removeItem`，兼容 `AsyncStorage` 与 `MMKV` 包装）。传入后会持久化 `anonymous_user_id` 并在发送失败时最多保存 200 条待发送事件于重启后重发。 |
 | `flushIntervalMs` | `number` | `5000` | 定时批量冲刷队列的间隔（毫秒，最小 `500`）。队列满 25 条或应用进入后台时也会立即冲刷。 |
 | `sessionTimeoutMs` | `number` | `1800000`（30 分钟） | 应用处于后台超过该时长后再回到前台时，自动生成新的 `session_id` 与 `page_id`。 |
 | `configEndpoint` | `string \| false` | 自动从 DSN 推导 | 自定义远端配置端点 URL；设为 `false` 可彻底关闭 `GET /api/v1/sdk/config` 请求。 |
@@ -88,7 +88,7 @@ const runtime = fromReactNative({ Platform, Dimensions, AppState });
 
 | 传入字段 | 采集到的信息 |
 | --- | --- |
-| `Platform` | `os_name`（`iOS` / `Android`）、`os_version`、`api_level`（Android 数字版本）、`manufacturer`（iOS 自动填 `"Apple"`）、`device_type`（`mobile` / `tablet` / `tv`）。 |
+| `Platform` | `os_name`（`iOS` / `Android`）、`os_version`、`api_level`（Android API 级别，如 34）。Android 从 `Platform.constants` 读取可用的系统版本（如 14）、厂商和机型。iOS 默认厂商为 Apple，可通过 `device.model` 补充机型。另有、`device_type`（`mobile` / `tablet` / `tv`）。 |
 | `Dimensions` | 读取 `Dimensions.get("window")` 的宽、高并乘以像素比 `scale`，写入物理分辨率 `screen_width` / `screen_height`。 |
 | `AppState` | 读取当前前后台状态，并订阅 `change` 事件以驱动切后台冲刷队列与 30 分钟会话轮转。 |
 

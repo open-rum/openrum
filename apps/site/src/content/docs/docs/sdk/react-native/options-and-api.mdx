@@ -52,13 +52,13 @@ This reference documents every initialization option (`ReactNativeClientOptions`
 | `captureNetwork` | `boolean` | `true` | Wraps `global.fetch` to record `api` events and HTTP breadcrumbs (always skips OpenRUM's own ingest and config URLs). |
 | `tracePropagationTargets` | `Array<string \| RegExp>` | `[]` | Outgoing `fetch` URLs matching any substring or RegExp receive a W3C `traceparent` header and attach `trace_id` / `span_id` to the event context. |
 | `captureAppState` | `boolean` | `true` | Listens to `AppState` changes: flushes on background and rotates `session_id` after `sessionTimeoutMs` in the background. |
-| `captureVitals` | `boolean` | `true` | Emits JS-side `mobile_vital` metrics (`APP_START_COLD`, `TTID`, manual `TTFD`, and 10-second `SLOW_FRAME_RATE` / `FROZEN_FRAME_RATE`). |
+| `captureVitals` | `boolean` | `true` | Emits JS-side `mobile_vital` metrics (`APP_START_COLD`, `TTID`, manual `TTFD`, and `SLOW_FRAME_RATE` / `FROZEN_FRAME_RATE`). Frame windows end after 10 seconds, on screen changes or when the app enters the background. |
 
 ### 5. Offline storage, transport, and sessions
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `storage` | `QueueStorage` | unset (memory only) | Optional persistence adapter (`getItem`, `setItem`, optional `removeItem`—works with `AsyncStorage` or an `MMKV` wrapper). Persists `anonymous_user_id` and stores up to 20 unsent envelopes across restarts. |
+| `storage` | `QueueStorage` | unset (memory only) | Optional persistence adapter (`getItem`, `setItem`, optional `removeItem`—works with `AsyncStorage` or an `MMKV` wrapper). Persists `anonymous_user_id` and stores up to 200 pending events across restarts. |
 | `flushIntervalMs` | `number` | `5000` | Periodic batch flush interval in milliseconds (minimum `500`). Also flushes automatically at 25 queued events or on backgrounding. |
 | `sessionTimeoutMs` | `number` | `1800000` (30 min) | Background inactivity threshold before rotating `session_id` and `page_id` on foreground return. |
 | `configEndpoint` | `string \| false` | derived from DSN | Custom `/api/v1/sdk/config` URL, or `false` to disable remote configuration polling. |
@@ -88,7 +88,7 @@ const runtime = fromReactNative({ Platform, Dimensions, AppState });
 
 | Input | What it provides |
 | --- | --- |
-| `Platform` | `os_name` (`iOS` / `Android`), `os_version`, Android `api_level`, `manufacturer` (`"Apple"` on iOS), and `device_type` (`mobile` / `tablet` / `tv`). |
+| `Platform` | `os_name` (`iOS` / `Android`), `os_version` (for example Android 14), Android `api_level` (for example 34), `manufacturer`, `model` when available from Android `Platform.constants`, and `device_type` (`mobile` / `tablet` / `tv`). |
 | `Dimensions` | Multiplies `Dimensions.get("window")` width and height by `scale` into `screen_width` and `screen_height`. |
 | `AppState` | Reads initial foreground state and subscribes to `change` events for background flushing and 30-minute session rotation. |
 

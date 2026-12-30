@@ -13,7 +13,7 @@
     "types": ["node"],
     "paths": {
       "@openrum/protocol": ["../protocol/src/index.ts"],
-      "@openrum/protocol/dsn": ["../protocol/src/dsn.ts"]
+      "@openrum/protocol/*": ["../protocol/src/*.ts"]
     }
   },
   "include": ["src", "test"]

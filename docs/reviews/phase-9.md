@@ -12,7 +12,7 @@ SDK and Source Map examples were checked against exported source APIs. Configura
 
 - `pnpm dlx shadcn@latest info --json` reports Astro, Radix Nova/Radix, Tailwind v4 and Lucide with resolved `src` aliases.
 - `pnpm run docs:check` passes for all three generated references.
-- `pnpm run design:check` enforces that application sources contain no raw color literals outside the shared design-token package.
+- At the time of this review, a source scan checked for raw color literals outside the shared design-token package. The scan has since been retired.
 - `pnpm run site:spell` checks the public content and canonical repository documentation with CSpell.
 - `pnpm run site:verify-demo` verifies the fixed seed, deterministic IDs, reset guide and mapped investigation path.
 - `pnpm site:build` builds 45 static pages and a local Pagefind index.

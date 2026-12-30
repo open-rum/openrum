@@ -1,3 +1,4 @@
+import { reactNativeBuild } from "@/lib/reactNativeBuild";
 import { OPENRUM_BROWSER_SDK_PATH } from "@openrum/protocol/dsn";
 import type { SDKPlatform } from "@/lib/api/projects";
 
@@ -28,8 +29,8 @@ import { init } from "@openrum/react-native";
 init({
   dsn: "${dsn ?? "<YOUR_DSN>"}",
   environment: "${environment}",
-  release: "1.0.0",
-  dist: Platform.OS === "ios" ? "ios-1" : "android-1",
+  release: "${reactNativeBuild.release}",
+  dist: Platform.OS === "ios" ? "${reactNativeBuild.ios}" : "${reactNativeBuild.android}",
   packageName: "com.example.app",
 });`;
   }
@@ -134,3 +135,41 @@ export function cdnSnippet(dsn: string | null, environment: string, loadMode: CD
   });
 </script>`;
 }
+
+export const rnNavigation = {
+  navigation: `import { useNavigationContainerRef, NavigationContainer } from "@react-navigation/native";
+import { createReactNavigationIntegration } from "@openrum/react-native/navigation";
+
+const navigation = createReactNavigationIntegration();
+
+export function RootNavigator() {
+  const ref = useNavigationContainerRef();
+  const track = () => {
+    const route = ref.getCurrentRoute();
+    if (route) navigation.onRouteChange(route.name);
+  };
+  return (
+    <NavigationContainer ref={ref} onReady={track} onStateChange={track}>
+      {/* Your navigator */}
+    </NavigationContainer>
+  );
+}`,
+  expo: `import { useEffect } from "react";
+import { Stack, useSegments } from "expo-router";
+import { trackScreen } from "@openrum/react-native";
+
+export default function RootLayout() {
+  const route = "/" + useSegments().join("/");
+  useEffect(() => { trackScreen(route); }, [route]);
+  return <Stack />;
+}`,
+};
+
+export const rnVerification = `import { captureException, diagnostics, flush } from "@openrum/react-native";
+
+export async function verifyOpenRUM() {
+  if (!__DEV__) return;
+  captureException(new Error("OpenRUM · React Native test"));
+  await flush();
+  console.log(diagnostics());
+}`;

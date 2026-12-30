@@ -38,6 +38,32 @@ export function ConnectionHealth({ status }: { status: ConnectionStatus }) {
             </dd>
           </div>
         </dl>
+        {status.lastMobile && (
+          <div className="border-t border-base-300 pt-3">
+            <h3 className="mb-2 text-sm font-semibold">{tr("最近接收的应用数据")}</h3>
+            <dl className="grid grid-cols-2 gap-3 text-sm xl:grid-cols-4">
+              {[
+                [
+                  tr("设备"),
+                  [status.lastMobile.os, status.lastMobile.osVersion, status.lastMobile.model]
+                    .filter(Boolean)
+                    .join(" · "),
+                ],
+                [
+                  tr("应用版本"),
+                  [status.lastMobile.release, status.lastMobile.dist].filter(Boolean).join(" · "),
+                ],
+                [tr("环境"), status.lastMobile.environment],
+                [tr("SDK 版本"), status.lastMobile.sdkVersion],
+              ].map(([label, value]) => (
+                <div key={label}>
+                  <dt className="text-base-content/70">{label}</dt>
+                  <dd className="mt-1 font-medium break-all">{value || "—"}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        )}
         {status.lastRejectReason ? (
           <div
             role="status"

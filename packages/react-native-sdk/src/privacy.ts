@@ -1,4 +1,4 @@
-import type { Attributes, HeaderMap, Measurements } from "@openrum/protocol";
+import type { Attributes, Measurements } from "@openrum/protocol";
 
 const EMAIL_PATTERN = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
 const BEARER_PATTERN = /\bBearer\s+[A-Za-z0-9\-._~+/]+=*/gi;
@@ -49,32 +49,29 @@ export function scrubMeasurements(
   return count > 0 ? output : undefined;
 }
 
-export function scrubHeaders(input: HeaderMap | undefined, maxEntries = 20): HeaderMap | undefined {
-  if (!input) return undefined;
-  const output: HeaderMap = {};
-  let count = 0;
-  for (const [rawKey, rawValue] of Object.entries(input)) {
-    if (count >= maxEntries) break;
-    const key = rawKey.trim().toLowerCase().slice(0, 64);
-    if (!key || SENSITIVE_KEY_PATTERN.test(key)) continue;
-    output[key] = scrubText(String(rawValue), 512);
-    count += 1;
-  }
-  return count > 0 ? output : undefined;
+// React Native's URL getters are incomplete and some versions append a slash
+// to a path. Parse absolute HTTP(S) authorities without mutating global URL.
+const HTTP_URL =
+  /^(https?:\/\/)(?:([^/@?#\\\s]+)@)?(\[[\da-f:.]+\]|[a-z\d._-]+)(?::(\d{1,5}))?(\/[^?#\s\\]*)?$/i;
+
+function splitURL(address: string) {
+  const match = HTTP_URL.exec(address);
+  if (!match || Number(match[4]) > 65535) return null;
+  const [, scheme, user, host, port, path] = match;
+  const origin = scheme.toLowerCase() + host.toLowerCase() + (port ? ":" + port : "");
+  return { user, origin, endpoint: origin + (path || "/") };
+}
+
+export function parseNativeDSN(raw: string) {
+  const parsed = splitURL(raw.trim());
+  if (!parsed?.user || parsed.user.includes(":")) throw new TypeError("Invalid OpenRUM DSN");
+  const writeKey = decodeURIComponent(parsed.user);
+  if (/[\r\n]/.test(writeKey)) throw new TypeError("Invalid OpenRUM write key");
+  return { origin: parsed.origin, endpoint: parsed.endpoint, writeKey };
 }
 
 export function sanitizeHttpUrl(rawUrl: string): string | null {
-  try {
-    const parsed = new URL(rawUrl);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
-    parsed.username = "";
-    parsed.password = "";
-    parsed.search = "";
-    parsed.hash = "";
-    return parsed.toString().slice(0, 2048);
-  } catch {
-    return null;
-  }
+  return splitURL(rawUrl.split(/[?#]/, 1)[0])?.endpoint.slice(0, 2048) ?? null;
 }
 
 export function buildAppPageUrl(packageName: string, route: string): string {

@@ -94,3 +94,17 @@ func TestMobileRawWherePrunesSortKey(t *testing.T) {
 		t.Fatalf("expected 7 args, got %d", len(args))
 	}
 }
+
+func TestMobileReleaseSessionsScopedToWindowAndPlatform(t *testing.T) {
+	from := time.Date(2026, 12, 19, 8, 5, 0, 0, time.UTC)
+	f := MobilePerformanceFilters{ProjectID: uuid.New(), From: from, To: from.Add(time.Hour), Environment: "qa", OS: "Android"}
+	sql, args := mobileReleaseSessionsSQL(f, []string{"2.4.0", "build'B"})
+	for _, part := range []string{"session_metrics_1h", "project_id=?", "bucket>=?", "bucket<?", "environment=?", "max(ended_at)>=?", "min(started_at)<?", "session_os=?", "session_release IN (?,?)", "countIf(error_count>0)"} {
+		if !strings.Contains(sql, part) {
+			t.Fatalf("missing %s in %s", part, sql)
+		}
+	}
+	if strings.Contains(sql, "rum_events") || strings.Contains(sql, "build'B") || len(args) != 9 || args[6] != "Android" || args[8] != "build'B" {
+		t.Fatalf("unexpected query %s / %v", sql, args)
+	}
+}

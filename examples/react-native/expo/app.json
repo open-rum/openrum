@@ -1,0 +1,10 @@
+{
+  "expo": {
+    "name": "OpenRUM Demo",
+    "slug": "openrum-demo",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "ios": { "bundleIdentifier": "dev.openrum.example" },
+    "android": { "package": "dev.openrum.example" }
+  }
+}

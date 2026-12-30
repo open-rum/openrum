@@ -6,7 +6,7 @@ import type { Project, createProject } from "@/lib/api/projects";
 import { DEFAULT_RESOURCE_SAMPLE_RATE } from "@/lib/api/resources";
 import type { UsageResponse } from "@/lib/api/usage";
 import type { Release } from "@/lib/api/releases";
-import { openrum } from "../../../../versions.json";
+import { reactNative, openrum } from "../../../../versions.json";
 import {
   examples,
   organizations,
@@ -257,6 +257,18 @@ export function settings(
         keyConfigured: true,
         sdkConnected: true,
         lastSdkSeenAt: ago(0.1),
+        lastMobile:
+          platformKind === "react-native"
+            ? {
+                os: "Android",
+                osVersion: "15",
+                model: "Pixel 9 Pro",
+                release: releaseVersions[0],
+                dist: "android-240",
+                environment: project.environment,
+                sdkVersion: reactNative,
+              }
+            : undefined,
         lastEventReceivedAt: ago(0.2),
         lastEventQueryableAt: ago(0.3),
         lastRejectReason: null,

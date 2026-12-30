@@ -44,6 +44,9 @@ export interface ReactNativeAppStateSubscription {
 export interface ReactNativeRuntime {
   platformOS?: string;
   platformVersion?: string | number;
+  androidRelease?: string;
+  model?: string;
+  manufacturer?: string;
   isPad?: boolean;
   isTV?: boolean;
   screen?: { width: number; height: number; scale?: number };

@@ -4,7 +4,6 @@ import { buildAppPageUrl, normalizeRoutePath, scrubAttributes, scrubText } from 
 import type { BreadcrumbInput, QueueStorage, ReactNativeRuntime } from "./types.ts";
 
 const MAX_BREADCRUMBS = 50;
-const ANON_STORAGE_KEY = "openrum.rn.anonymous_user_id";
 
 export interface BreadcrumbItem {
   timestamp: string;
@@ -20,6 +19,7 @@ export class ContextManager {
   readonly #dist?: string;
   readonly #packageName: string;
   readonly #runtime: ReactNativeRuntime;
+  readonly #anonKey: string;
   readonly #storage?: QueueStorage;
   #sessionId: string;
   #pageId: string;
@@ -34,6 +34,7 @@ export class ContextManager {
   #breadcrumbs: BreadcrumbItem[] = [];
 
   constructor(options: {
+    scope: string;
     environment: string;
     release?: string;
     dist?: string;
@@ -51,6 +52,7 @@ export class ContextManager {
     this.#packageName =
       options.packageName?.trim() || options.app?.package_name?.trim() || "react-native.app";
     this.#runtime = options.runtime;
+    this.#anonKey = options.scope + ".anonymous";
     this.#storage = options.storage;
     this.#sessionId = uuidV4();
     this.#pageId = uuidV4();
@@ -65,12 +67,12 @@ export class ContextManager {
   async hydrateAnonymousId(): Promise<void> {
     if (!this.#storage) return;
     try {
-      const existing = await this.#storage.getItem(ANON_STORAGE_KEY);
+      const existing = await this.#storage.getItem(this.#anonKey);
       if (existing && existing.trim().length > 0 && existing.trim().length <= 128) {
         this.#anonymousUserId = existing.trim();
         return;
       }
-      await this.#storage.setItem(ANON_STORAGE_KEY, this.#anonymousUserId);
+      await this.#storage.setItem(this.#anonKey, this.#anonymousUserId);
     } catch {
       // Fall back to in-memory anonymous ID if storage is unavailable.
     }
@@ -220,8 +222,11 @@ export class ContextManager {
               ? "Windows"
               : undefined;
     const versionRaw = this.#runtime.platformVersion;
-    const detectedOSVersion =
-      versionRaw !== undefined && versionRaw !== null ? String(versionRaw).slice(0, 32) : undefined;
+    const release =
+      osRaw === "android" && typeof versionRaw === "number"
+        ? this.#runtime.androidRelease
+        : versionRaw;
+    const detectedOSVersion = release != null ? String(release).slice(0, 32) : undefined;
     const detectedApiLevel =
       osRaw === "android" && typeof versionRaw === "number" && versionRaw >= 1 && versionRaw <= 100
         ? Math.trunc(versionRaw)
@@ -249,6 +254,10 @@ export class ContextManager {
 
     const merged: DeviceContext = {
       ...(osRaw === "ios" ? { manufacturer: "Apple" } : {}),
+      ...(this.#runtime.model ? { model: this.#runtime.model.slice(0, 64) } : {}),
+      ...(this.#runtime.manufacturer
+        ? { manufacturer: this.#runtime.manufacturer.slice(0, 64) }
+        : {}),
       ...(detectedOS ? { os_name: detectedOS } : {}),
       ...(detectedOSVersion ? { os_version: detectedOSVersion } : {}),
       ...(detectedApiLevel !== undefined ? { api_level: detectedApiLevel } : {}),

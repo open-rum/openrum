@@ -44,8 +44,8 @@ reading, or how long stored headers and bodies live.
 | Value | Where it lives |
 | --- | --- |
 | Retention of 3 days | `capture.RetentionDays` (query cut in `internal/query/apis.go`), the column TTLs in `migrations/clickhouse/0010_api_request_headers.up.sql` and `0011_api_bodies.up.sql`, `HEADER_RETENTION_DAYS` in `apps/web/src/lib/api/apiCapture.ts`, and the public docs |
-| Sensitive name fragments | `internal/privacy/headers.go` and `packages/browser-sdk/src/capture.ts`; both tests list the same names |
-| Sensitive body keys | `internal/privacy/body.go` and `packages/browser-sdk/src/body.ts`; both tests list the same names. `auth` alone is deliberately absent, because it would redact `author` |
+| Sensitive name fragments | `internal/privacy/headers.go` and `packages/protocol/src/capture.ts`; both tests list the same names |
+| Sensitive body keys | `internal/privacy/body.go` and `packages/protocol/src/body.ts`; both tests list the same names. `auth` alone is deliberately absent, because it would redact `author` |
 | Body limits (4 KB kept, 64 KB read, the two markers) | `internal/privacy/body.go`, `packages/browser-sdk/src/body.ts`, `bodyView` in `apps/web/src/features/apis/sampleFormat.ts`, and the `request_body`/`response_body` limit in the protocol schema (looser, so a long body is cut rather than rejected) |
 | Limits (20 headers, 256-byte values, 64-byte names) | `internal/privacy/headers.go`, `packages/browser-sdk/src/capture.ts`, and the `headers` definition in `packages/protocol/schema/envelope-v1.json` (which is deliberately looser: the Consumer truncates instead of rejecting the whole envelope) |
 
@@ -64,6 +64,8 @@ samples query also hides snapshots older than the window. Keep that cut.
 | Storage | `migrations/postgres/0029_*`, `migrations/clickhouse/0010_*`, `0011_*`, `services/consumer/internal/clickhouse_writer.go` |
 | Rule persistence and audit | `internal/metadata/project_capture.go` |
 | Console API and SDK configuration | `services/api/internal/handlers/project_capture.go`, `sdk_config.go` |
+| Shared SDK capture | `packages/protocol/src/capture.ts`, `body.ts`, `capture-text.ts` |
+| React Native SDK | `packages/react-native-sdk/src/config.ts`, `integrations/network.ts` |
 | Browser SDK | `packages/browser-sdk/src/capture.ts`, `body.ts`, `integrations/fetch.ts`, `integrations/xhr.ts`, `config.ts` |
 | Reading headers back | `internal/query/apis.go` (`Samples`) |
 | Console | `apps/web/src/features/settings/ProjectAPICapturePage.tsx`, `apps/web/src/features/apis/ApiSamples.tsx` |

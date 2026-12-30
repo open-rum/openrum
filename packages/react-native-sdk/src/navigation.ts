@@ -28,7 +28,7 @@ export interface ReactNavigationIntegrationOptions {
 export interface ReactNavigationIntegration {
   /** Attach a React Navigation `NavigationContainerRef` (call inside `onReady`). */
   registerNavigationContainer(ref: NavigationContainerRefLike | null | undefined): () => void;
-  /** Manually report a navigation state change (useful with Expo Router `usePathname`). */
+  /** Manually report a navigation state change (use route templates, e.g. Expo Router `useSegments`). */
   onRouteChange(routeName: string, title?: string): void;
 }
 

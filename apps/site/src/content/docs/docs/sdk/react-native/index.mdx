@@ -124,15 +124,15 @@ import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starli
      </TabItem>
      <TabItem label="Expo Router">
 
-   Watch `usePathname()` in your root layout and call `trackScreen()`:
+   Watch `useSegments()` in your root layout and call `trackScreen()`:
 
    ```tsx title="app/_layout.tsx"
    import { useEffect } from "react";
-   import { Stack, usePathname } from "expo-router";
+   import { Stack, useSegments } from "expo-router";
    import { trackScreen } from "@openrum/react-native";
 
    export default function RootLayout() {
-     const pathname = usePathname();
+     const pathname = "/" + useSegments().join("/");
 
      useEffect(() => {
        if (pathname) trackScreen(pathname);
@@ -176,12 +176,12 @@ console.log(diagnostics());
 | **API requests (`fetch`)** | Wraps `global.fetch`, records duration, status, failure kind (`http`/`network`/`abort`), skips OpenRUM's own URLs, and injects `traceparent` for `tracePropagationTargets`. | `captureNetwork: false` |
 | **Screen views (`screen_change`)** | Emitted via React Navigation adapter or `trackScreen()`, including navigation breadcrumbs. | Manual / adapter |
 | **AppState lifecycle** | Flushes queued events on background, updates `context.app.in_foreground`, and rotates `session_id` after 30 minutes in the background. | `captureAppState: false`, `sessionTimeoutMs` |
-| **Mobile Vitals (`mobile_vital`)** | Reports JS cold start (`APP_START_COLD`), screen initial render (`TTID`), interactive mark (`TTFD`), and 10-second JS slow/frozen frame rates (including `0%` smooth windows to avoid survivor bias). | `captureVitals: false` |
+| **Mobile Vitals (`mobile_vital`)** | Reports JS cold start (`APP_START_COLD`), time to the next JS frame callback (`TTID`), interactive mark (`TTFD`), and JS slow and frozen frame rates every 10 seconds. Screen changes and backgrounding also end a window. Windows with at least 10 frame intervals count, including smooth ones at `0%`. | `captureVitals: false` |
 
 <Aside type="caution" title="Scope boundaries of the pure TypeScript v0.1 SDK">
   Because v0.1 requires zero native code linking, note these differences from native iOS/Android SDKs:
   - **No native crash capture yet:** Captures JS and React render errors only; low-level C/C++/Swift/Kotlin crashes (SIGSEGV, `NSException`, ANR) require a native bridge. The `nativeBridge` option is reserved for bridging `openrum-ios` / `openrum-android` in a later release.
-  - **Start & frame-rate measurement scope:** `APP_START_COLD` measures JS module load through first screen mount (excluding pre-JS native process bootstrap); slow and frozen frame rates measure **JS thread** frames via `requestAnimationFrame`.
+  - **Start & frame-rate measurement scope:** `APP_START_COLD` measures the time from SDK module load to the first `trackScreen()` call. `TTID` measures time until the next JS frame callback. Frame rates cover foreground JS execution. Native startup and warm starts are not automatically measured.
   - **No Session Replay:** OpenRUM Session Replay uses browser DOM recording (rrweb) and does not apply to React Native's native view hierarchy.
 </Aside>
 
@@ -342,12 +342,12 @@ init({
   dist: Platform.OS === "ios" ? "ios-20400" : "android-20400",
   packageName: "com.example.shop",
   storage: AsyncStorage,
-  device: {
-    model: "iPhone16,2",
-    network_type: "wifi",
-  },
 });
 ```
+
+The queue and anonymous visitor ID are scoped to the endpoint and public write key. Changing keys leaves the old queue isolated. Older unscoped data cannot be attributed to a project and will not be replayed.
+
+With `storage` configured, the SDK saves pending events on delivery failure, backgrounding and shutdown. For a fatal JS exception it attempts a separate write before calling the previous error handler. A synchronous store can save the record immediately. An asynchronous write might not finish before process exit. An in-memory queue is lost on exit.
 
 Transport handling:
 - `2xx`: removes the batch from the queue (`X-OpenRUM-Storage-Pressure: hard-stop` drops silently to avoid retry storms).

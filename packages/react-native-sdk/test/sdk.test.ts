@@ -257,7 +257,8 @@ void test("instruments fetch with traceparent, respects ignoreUrls, and works wi
   assert.ok(sentEnvelopes.some((e) => e.context.page.url === "app://com.example.shop/OrderDetail"));
 });
 
-void test("rotates session after background timeout and persists offline envelopes across restarts", async () => {
+void test("rotates session after background timeout and persists offline envelopes across restarts", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout", "setInterval"], now: 1700000000000 });
   const storage = createMemoryStorage();
   let appStateListener: ((state: string) => void) | undefined;
   let shouldFail = true;
@@ -265,7 +266,7 @@ void test("rotates session after background timeout and persists offline envelop
 
   const mockFetch: typeof globalThis.fetch = async (_input, initReq) => {
     if (shouldFail) {
-      return new Response("unavailable", { status: 503 });
+      return new Response("unavailable", { status: 503, headers: { "Retry-After": "1" } });
     }
     delivered.push(JSON.parse(String(initReq?.body)) as EnvelopeV1);
     return new Response(JSON.stringify({ accepted: 1, rejected: [] }), { status: 202 });
@@ -294,12 +295,12 @@ void test("rotates session after background timeout and persists offline envelop
   await flush();
   assert.equal(delivered.length, 0);
   assert.ok(
-    storage.data.has("openrum.rn.pending_envelopes"),
+    [...storage.data.values()].some((value) => value.includes("offline_purchase")),
     "expected envelope persisted offline",
   );
 
   appStateListener?.("background");
-  await new Promise((resolve) => setTimeout(resolve, 10));
+  t.mock.timers.tick(10);
   appStateListener?.("active");
   assert.notEqual(
     diagnostics()!.sessionId,
@@ -308,8 +309,8 @@ void test("rotates session after background timeout and persists offline envelop
   );
 
   // Re-initialize with network restored and verify persisted envelope replays
-  shouldFail = false;
   await close();
+  shouldFail = false;
   init({
     dsn: TEST_DSN,
     environment: "production",
@@ -319,7 +320,9 @@ void test("rotates session after background timeout and persists offline envelop
     storage,
     fetch: mockFetch,
   });
-  await new Promise((resolve) => setTimeout(resolve, 15));
+  await flush();
+  assert.equal(delivered.length, 0, "restart must respect Retry-After");
+  t.mock.timers.tick(1000);
   await flush();
   await close();
 

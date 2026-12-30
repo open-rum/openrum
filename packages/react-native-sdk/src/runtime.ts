@@ -9,6 +9,7 @@ export interface ReactNativeModuleLike {
   Platform?: {
     OS?: string;
     Version?: string | number;
+    constants?: { Release?: string; Model?: string; Manufacturer?: string };
     isPad?: boolean;
     isTV?: boolean;
   };
@@ -33,7 +34,11 @@ declare const require: ((id: string) => unknown) | undefined;
  */
 export function fromReactNative(rn: ReactNativeModuleLike): ReactNativeRuntime {
   const screen = rn.Dimensions?.get?.("window");
+  const android = rn.Platform?.OS === "android" ? rn.Platform.constants : undefined;
   return {
+    androidRelease: android?.Release,
+    model: android?.Model,
+    manufacturer: android?.Manufacturer,
     platformOS: rn.Platform?.OS,
     platformVersion: rn.Platform?.Version,
     isPad: rn.Platform?.isPad,

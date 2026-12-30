@@ -1,3 +1,5 @@
+import { docsUrl } from "@/lib/docs";
+import { rnNavigation, rnVerification } from "./sdkSnippets";
 import { tr } from "@/i18n/onboarding";
 import { useMemo, useState } from "react";
 import { CheckIcon, CopyIcon } from "lucide-react";
@@ -49,10 +51,11 @@ const platformPlacement: Record<SDKPlatform, { file: string; instruction: string
   },
 };
 
-type InstallMethod = "install" | "package" | "cdn-sync" | "cdn-async";
+type InstallMethod = "navigation" | "verify" | "install" | "package" | "cdn-sync" | "cdn-async";
 const managers = ["pnpm", "npm", "yarn", "bun"] as const;
 
 export function InstallSnippet({ dsn, environment, platform }: InstallSnippetProps) {
+  const [router, setRouter] = useState<"navigation" | "expo">("navigation");
   const [manager, setManager] = useState<(typeof managers)[number]>("pnpm");
   const sdkPackage = platform === "react-native" ? "@openrum/react-native" : "@openrum/browser";
   const installCommand = manager + (manager === "npm" ? " install" : " add") + ` ${sdkPackage}`;
@@ -121,6 +124,74 @@ export function InstallSnippet({ dsn, environment, platform }: InstallSnippetPro
             copied={copied === "package"}
             onCopy={() => void copy("package", packageSnippet)}
           />
+          <p className="text-sm text-base-content/70">
+            {tr(
+              "默认使用内存队列。如需重启后补发离线事件，请安装并导入 AsyncStorage，在初始化时传入 storage: AsyncStorage。",
+            )}
+          </p>
+        </section>
+        <section className="space-y-2">
+          <h3 className="text-sm font-medium">{tr("3. 记录页面切换")}</h3>
+          <Tabs
+            value={router}
+            onValueChange={(value) => {
+              setRouter(value as typeof router);
+              setCopied(null);
+            }}
+          >
+            <TabsList aria-label={tr("导航方式")}>
+              <TabsTrigger value="navigation">React Navigation</TabsTrigger>
+              <TabsTrigger value="expo">Expo Router</TabsTrigger>
+            </TabsList>
+            {(["navigation", "expo"] as const).map((key) => (
+              <TabsContent key={key} value={key} className="mt-2">
+                <p className="mb-2 text-sm text-base-content/70">
+                  {key === "expo"
+                    ? tr("将路由监听加入根布局，使用文件路径模板避免上报动态参数。")
+                    : tr("将页面监听合并到现有的 NavigationContainer，保留原有导航结构。")}
+                </p>
+                <Snippet
+                  value={rnNavigation[key]}
+                  label={key === "expo" ? "app/_layout.tsx" : "RootNavigator.tsx"}
+                  copyLabel={tr("复制配置")}
+                  copied={copied === "navigation"}
+                  onCopy={() => void copy("navigation", rnNavigation[key])}
+                />
+              </TabsContent>
+            ))}
+          </Tabs>
+        </section>
+        <section className="space-y-2">
+          <h3 className="text-sm font-medium">{tr("4. 验证设备上报")}</h3>
+          <p className="text-sm text-base-content/70">
+            {tr("在开发环境中调用一次 verifyOpenRUM()，测试异常会出现在错误列表中。")}
+          </p>
+          <Snippet
+            value={rnVerification}
+            label="App.tsx"
+            copyLabel={tr("复制配置")}
+            copied={copied === "verify"}
+            onCopy={() => void copy("verify", rnVerification)}
+          />
+        </section>
+        <section className="space-y-2">
+          <h3 className="text-sm font-medium">{tr("5. 配置发布版本")}</h3>
+          <p className="text-sm text-base-content/70">
+            {tr(
+              "将示例包名、release 和 dist 替换为实际构建信息。iOS 和 Android 分别上传与构建匹配的最终 Source Map。",
+            )}{" "}
+            <a
+              className="link"
+              href={docsUrl("sdk/react-native/")}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {tr("接入文档")}
+            </a>
+          </p>
+          <p className="text-sm text-base-content/70">
+            {tr("纯 JS SDK 采集 JavaScript 和 React 异常，原生崩溃与 ANR 暂不采集。")}
+          </p>
         </section>
       </div>
     );
