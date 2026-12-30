@@ -93,11 +93,11 @@ export function errorKey(event: Pick<ErrorEvent, "error" | "fingerprint">): stri
 
 `topFrame(stack)` handles Chrome (`at f (url:1:2)`) as well as Firefox and Safari (`f@url:1:2`) frames, stripping `?query` and `#hash` from script URLs so cache-busting query strings do not split one crash into thousands of fake keys.
 
-During a storm, every repeat costs one string build and one `Map.get()`:
+During a storm, a matching fingerprint lets us skip building another full context snapshot.
 
 - **First occurrence sends immediately** so you never wait out a timer to see a fresh failure.
-- **Repeats inside the window are only counted.** `errorDedupeWindowMs` defaults to `10,000` ms and extends while repeats continue.
-- **One summary event closes the window**, carrying `repeat_count` and the timestamp of the last occurrence.
+- **Repeats inside the window are only counted.** `errorDedupeWindowMs` defaults to `10,000` ms and each repeat updates the count and the last occurrence time.
+- **Summarize at the end of each window.** If there were repeats, the SDK sends a summary with `repeat_count` and the last occurrence time, then opens another window. You get summaries even while the timer keeps throwing.
 - **A per-minute hard cap (`maxErrorsPerMinute = 30`)** bounds worst-case egress even if broken code throws 30 _distinct_ exceptions in sixty seconds (summary events are excluded from the budget).
 
 ### Serialize once in `PersistentQueue`
@@ -110,7 +110,7 @@ queue.push(event);
 localStorage.setItem(key, JSON.stringify(queue));
 ```
 
-During page load, an app can emit hundreds of resource timing and API events in a single second. Re-serializing a growing array on every `add()` blocks user input for tens of milliseconds right when the page becomes interactive.
+During page load, an app can emit hundreds of resource timing and API events in a single second. With each `add()`, the main thread serializes the first image timing all over again, even though that record hasn’t changed. The work adds up to `O(N²)` as the queue grows.
 
 `PersistentQueue` (`packages/browser-sdk/src/transport/queue.ts`) eliminates repeated work in three ways:
 
@@ -213,7 +213,7 @@ Replacing `sendBeacon()` with `fetch(..., { keepalive: true })` solved all three
 
 The Fetch spec caps `keepalive: true` payloads at **64 KiB across all in-flight keepalive requests for the entire document**, not per call.
 
-If a 40 KiB keepalive request is still in flight and you fire a 30 KiB keepalive request beside it, the browser rejects the second `fetch()` immediately. `Sender` tracks `#keepaliveBytes` across all active keepalive requests and caps our SDK budget at **`MAX_KEEPALIVE_BYTES = 60 KiB`**, leaving 4 KiB of headroom for headers and any other scripts on the page.
+If a 40 KiB keepalive request is still in flight and you fire a 30 KiB keepalive request beside it, the second `fetch()` returns a rejected promise. `Sender` tracks its own in-flight body bytes in `#keepaliveBytes` and caps its budget at **`MAX_KEEPALIVE_BYTES = 60 KiB`**. Headers don’t count toward this limit. The remaining 4 KiB leaves some room for other scripts, whose usage the SDK can’t track.
 
 #### Detail 2: Run a synchronous, uncompressed fast path on `pagehide`
 
@@ -232,7 +232,7 @@ Because a keepalive request outlives the document, leaving its events in `localS
 
 When a user navigates to the next page on your site, the old tab's keepalive request continues to the server in the browser process, while the JS execution context is torn down before `await fetch()` resolves. The next page boots up, reads the still-persisted events from `localStorage`, and sends the entire batch a second time, doubling PV, session metrics, and error counts in ClickHouse.
 
-The fix is **optimistic dequeue** paired with a monotonically increasing `#pageHides` counter that distinguishes a normal network outage from a navigation-aborted JS context:
+The fix is **optimistic dequeue** paired with a monotonically increasing `#pageHides` counter that tells us whether the page left during the request. The counter can’t tell us whether the server received the batch. If a keepalive request fails with a network error after the page leaves, we skip the retry.
 
 ```ts
 async #send({ events, encoded }: Batch): Promise<SendOutcome> {
@@ -278,7 +278,7 @@ Here is the full decision matrix we use when reviewing changes to `@openrum/brow
 
 No browser SDK can promise mathematically guaranteed delivery without blocking tab close or double-counting normal navigation. If a user loses Wi-Fi at the exact millisecond they close the tab, an optimistically dequeued exit batch will be lost. If they generate 150 KiB of events and never revisit your origin, the tail persisted in `localStorage` stays local.
 
-We consider those boundaries preferable to inflating error counts on every navigation or slowing down every user's first paint, and we prefer documenting them plainly instead of pretending they do not exist.
+While the page is active, we can retry transient failures. When the page leaves and the outcome is unknown, we accept the risk of losing a report to avoid sending the same in-flight event again on the next page.
 
 ## Read the source or try it yourself
 
