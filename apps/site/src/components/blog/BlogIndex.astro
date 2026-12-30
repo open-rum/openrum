@@ -1,0 +1,301 @@
+---
+import { ArrowRight, Rss } from "lucide-astro";
+import PublicLayout from "../../layouts/PublicLayout.astro";
+import MarketingHeader from "../landing/MarketingHeader.astro";
+import MarketingFooter from "../landing/MarketingFooter.astro";
+import { collectTags, formatBlogDate, formatBlogHeading, type BlogPostItem } from "../../lib/blog";
+import { blogPath, blogRssPath, type SiteLang } from "../../lib/site";
+import "../../styles/blog.css";
+
+interface Props {
+  lang: SiteLang;
+  posts: BlogPostItem[];
+}
+
+const { lang, posts } = Astro.props;
+const zh = lang === "zh";
+const tags =
+  posts.length < 4
+    ? []
+    : collectTags(posts).filter(
+        (tag) => !posts.every((post) => post.entry.data.tags.includes(tag)),
+      );
+const rssHref = blogRssPath(lang);
+const [featured, ...rest] = posts;
+
+const copy = zh
+  ? {
+      title: "博客 · OpenRUM",
+      description: "关于 OpenRUM 的产品动态、技术实践与开发思考。",
+      heading: "博客",
+      lead: "关于 OpenRUM 的产品动态、技术实践与开发思考。",
+      rssLabel: "RSS 订阅",
+      rssTitle: "OpenRUM 博客 RSS",
+      allTags: "全部",
+      latest: "最新",
+      readMore: "阅读全文",
+      minutes: (n: number) => `约 ${n} 分钟阅读`,
+      count: (n: number) => `共 ${n} 篇文章`,
+      empty: "该标签下暂时没有文章。",
+    }
+  : {
+      title: "Blog · OpenRUM",
+      description: "Product updates, technical deep dives, and notes from the OpenRUM team.",
+      heading: "Blog",
+      lead: "Product updates, technical deep dives, and notes from the OpenRUM team.",
+      rssLabel: "RSS Feed",
+      rssTitle: "OpenRUM Blog RSS",
+      allTags: "All",
+      latest: "Latest",
+      readMore: "Read article",
+      minutes: (n: number) => `${n} min read`,
+      count: (n: number) => `${n} ${n === 1 ? "post" : "posts"}`,
+      empty: "No articles match this tag yet.",
+    };
+
+const home = new URL("/", Astro.site);
+const pageUrl = new URL(blogPath(lang), Astro.site).href;
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "Blog",
+  name: zh ? "OpenRUM 博客" : "OpenRUM Blog",
+  description: copy.description,
+  url: pageUrl,
+  inLanguage: zh ? "zh-CN" : "en",
+  publisher: {
+    "@type": "Organization",
+    name: "OpenRUM",
+    url: home.href,
+  },
+  blogPost: posts.map((post) => ({
+    "@type": "BlogPosting",
+    headline: post.entry.data.title,
+    description: post.entry.data.description,
+    image: new URL(post.entry.data.cover, Astro.site).href,
+    url: new URL(post.href, Astro.site).href,
+    datePublished: post.entry.data.publishedAt.toISOString(),
+    author: {
+      "@type": "Person",
+      name: post.entry.data.author,
+    },
+  })),
+};
+---
+
+<PublicLayout
+  title={copy.title}
+  description={copy.description}
+  lang={lang}
+  landing
+  alternates={{ en: blogPath("en"), zh: blogPath("zh") }}
+  rssHref={rssHref}
+  rssTitle={copy.rssTitle}
+  jsonLd={jsonLd}
+>
+  <div class="lp">
+    <MarketingHeader lang={lang} path={Astro.url.pathname} />
+
+    <main id="main-content">
+      <section class="blog-hero">
+        <div class="lp-wrap">
+          <div class="blog-hero-top">
+            <div>
+              <h1>{copy.heading}</h1>
+              <p class="blog-hero-lead">{copy.lead}</p>
+            </div>
+            <a class="blog-rss-link" href={rssHref} title={copy.rssTitle}>
+              <Rss size={14} aria-hidden="true" />
+              <span>{copy.rssLabel}</span>
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <section class="blog-index-body">
+        <div class="lp-wrap">
+          {
+            tags.length > 0 && (
+              <div class="blog-toolbar">
+                <div
+                  class="blog-tag-bar"
+                  role="group"
+                  aria-label={zh ? "按标签筛选" : "Filter by tag"}
+                >
+                  <button
+                    type="button"
+                    class="blog-tag-filter"
+                    data-blog-filter=""
+                    aria-pressed="true"
+                  >
+                    {copy.allTags}
+                  </button>
+                  {tags.map((tag) => (
+                    <button
+                      type="button"
+                      class="blog-tag-filter"
+                      data-blog-filter={tag}
+                      aria-pressed="false"
+                    >
+                      {tag}
+                    </button>
+                  ))}
+                </div>
+                <p class="blog-count" data-blog-count data-total={posts.length}>
+                  {copy.count(posts.length)}
+                </p>
+              </div>
+            )
+          }
+
+          <div class="blog-list" data-blog-list>
+            {
+              featured && (
+                <a
+                  class="blog-card blog-card-featured"
+                  href={featured.href}
+                  data-blog-tags={featured.entry.data.tags.join("|")}
+                >
+                  <div class="blog-card-content">
+                    <div class="blog-card-meta">
+                      <span class="blog-badge-latest">{copy.latest}</span>
+                      <time datetime={featured.entry.data.publishedAt.toISOString()}>
+                        {formatBlogDate(featured.entry.data.publishedAt, lang)}
+                      </time>
+                      <span class="blog-meta-dot" aria-hidden="true">
+                        ·
+                      </span>
+                      <span>{copy.minutes(featured.readingMinutes)}</span>
+                      <span class="blog-meta-dot" aria-hidden="true">
+                        ·
+                      </span>
+                      <span>{featured.entry.data.author}</span>
+                    </div>
+                    <h2 class="blog-card-title">{formatBlogHeading(featured.entry.data.title)}</h2>
+                    <p class="blog-card-desc">{featured.entry.data.description}</p>
+                    <div class="blog-card-footer">
+                      <div class="blog-tags">
+                        {featured.entry.data.tags.map((tag) => (
+                          <span class="blog-tag">{tag}</span>
+                        ))}
+                      </div>
+                      <span class="blog-read-more">
+                        {copy.readMore}
+                        <ArrowRight size={15} aria-hidden="true" />
+                      </span>
+                    </div>
+                  </div>
+
+                  <div class="blog-featured-cover">
+                    <img
+                      src={featured.entry.data.cover}
+                      alt={featured.entry.data.coverAlt}
+                      width="1600"
+                      height="900"
+                      loading="eager"
+                      decoding="async"
+                    />
+                  </div>
+                </a>
+              )
+            }
+
+            {
+              rest.length > 0 && (
+                <div class="blog-grid">
+                  {rest.map((post) => (
+                    <a
+                      class="blog-card blog-card-regular"
+                      href={post.href}
+                      data-blog-tags={post.entry.data.tags.join("|")}
+                    >
+                      <div class="blog-regular-cover">
+                        <img
+                          src={post.entry.data.cover}
+                          alt={post.entry.data.coverAlt}
+                          width="1600"
+                          height="900"
+                          loading="lazy"
+                          decoding="async"
+                        />
+                      </div>
+                      <div class="blog-card-content blog-regular-body">
+                        <div class="blog-card-meta">
+                          <time datetime={post.entry.data.publishedAt.toISOString()}>
+                            {formatBlogDate(post.entry.data.publishedAt, lang)}
+                          </time>
+                          <span class="blog-meta-dot" aria-hidden="true">
+                            ·
+                          </span>
+                          <span>{copy.minutes(post.readingMinutes)}</span>
+                          <span class="blog-meta-dot" aria-hidden="true">
+                            ·
+                          </span>
+                          <span>{post.entry.data.author}</span>
+                        </div>
+                        <h2 class="blog-card-title">{formatBlogHeading(post.entry.data.title)}</h2>
+                        <p class="blog-card-desc">{post.entry.data.description}</p>
+                        <div class="blog-card-footer">
+                          <div class="blog-tags">
+                            {post.entry.data.tags.map((tag) => (
+                              <span class="blog-tag">{tag}</span>
+                            ))}
+                          </div>
+                          <span class="blog-read-more">
+                            {copy.readMore}
+                            <ArrowRight size={15} aria-hidden="true" />
+                          </span>
+                        </div>
+                      </div>
+                    </a>
+                  ))}
+                </div>
+              )
+            }
+          </div>
+
+          <p class="blog-empty" data-blog-empty hidden>
+            {copy.empty}
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <MarketingFooter lang={lang} />
+  </div>
+</PublicLayout>
+
+<script is:inline define:vars={{ zh }}>
+  (() => {
+    const buttons = Array.from(document.querySelectorAll("[data-blog-filter]"));
+    const cards = Array.from(document.querySelectorAll("[data-blog-tags]"));
+    const empty = document.querySelector("[data-blog-empty]");
+    const countEl = document.querySelector("[data-blog-count]");
+    if (!buttons.length || !cards.length) return;
+
+    function formatCount(n) {
+      return zh ? `共 ${n} 篇文章` : `${n} ${n === 1 ? "post" : "posts"}`;
+    }
+
+    function applyFilter(activeTag) {
+      let visible = 0;
+      for (const button of buttons) {
+        const tag = button.getAttribute("data-blog-filter") || "";
+        button.setAttribute("aria-pressed", tag === activeTag ? "true" : "false");
+      }
+      for (const card of cards) {
+        const tags = (card.getAttribute("data-blog-tags") || "").split("|").filter(Boolean);
+        const match = !activeTag || tags.includes(activeTag);
+        card.toggleAttribute("hidden", !match);
+        if (match) visible += 1;
+      }
+      if (countEl) countEl.textContent = formatCount(visible);
+      if (empty) empty.toggleAttribute("hidden", visible > 0);
+    }
+
+    for (const button of buttons) {
+      button.addEventListener("click", () => {
+        applyFilter(button.getAttribute("data-blog-filter") || "");
+      });
+    }
+  })();
+</script>

@@ -2,12 +2,21 @@
 import { Languages, Menu, Moon } from "lucide-astro";
 import NavigationBrandMark from "./NavigationBrandMark.astro";
 import BrandWordmark from "./BrandWordmark.astro";
-import { docsBase, equivalentPath } from "../lib/site";
+import { docsBase, blogBase, equivalentPath } from "../lib/site";
 const { lang = "en", path = "/" } = Astro.props;
 const zh = lang === "zh";
 const prefix = zh ? "/zh" : "";
 const equivalent = equivalentPath(path, zh ? "zh" : "en");
-const links = zh ? [["文档", `${docsBase("zh")}/`]] : [["Docs", `${docsBase("en")}/`]];
+const links = zh
+  ? [
+      ["文档", `${docsBase("zh")}/`],
+      ["博客", `${blogBase("zh")}/`],
+    ]
+  : [
+      ["Docs", `${docsBase("en")}/`],
+      ["Blog", `${blogBase("en")}/`],
+    ];
+const isActive = (href: string) => path === href || path.startsWith(href);
 ---
 
 <header class="site-header">
@@ -17,7 +26,7 @@ const links = zh ? [["文档", `${docsBase("zh")}/`]] : [["Docs", `${docsBase("e
     </a><div class="site-links">
       {
         links.map(([label, href]) => (
-          <a href={href} aria-current={path === href ? "page" : undefined}>
+          <a href={href} aria-current={isActive(href) ? "page" : undefined}>
             {label}
           </a>
         ))
@@ -39,7 +48,7 @@ const links = zh ? [["文档", `${docsBase("zh")}/`]] : [["Docs", `${docsBase("e
         ><div class="mobile-nav-panel">
           {
             links.map(([label, href]) => (
-              <a href={href} aria-current={path === href ? "page" : undefined}>
+              <a href={href} aria-current={isActive(href) ? "page" : undefined}>
                 {label}
               </a>
             ))

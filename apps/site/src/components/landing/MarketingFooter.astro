@@ -1,0 +1,135 @@
+---
+import BrandMark from "../BrandMark.astro";
+import BrandWordmark from "../BrandWordmark.astro";
+import { blogBase, docsBase, type SiteLang } from "../../lib/site";
+
+interface Props {
+  lang?: SiteLang;
+}
+
+const { lang = "en" } = Astro.props;
+const zh = lang === "zh";
+const repository = import.meta.env.PUBLIC_REPOSITORY_URL || "https://github.com/open-rum/openrum";
+const release = import.meta.env.PUBLIC_OPENRUM_RELEASE || "Alpha";
+const commit = import.meta.env.PUBLIC_COMMIT_SHA || "local";
+const docs = docsBase(lang);
+const blog = blogBase(lang);
+const home = zh ? "/zh/" : "/";
+const quickstart = `${docs}/self-hosting/overview/`;
+const contributing = `${docs}/contributing/`;
+
+const copy = zh
+  ? {
+      lead: "开源、可自托管的前端监控平台，帮助你理解用户行为，快速定位并修复线上问题。",
+      product: "产品",
+      docs: "文档",
+      community: "社区",
+      investigation: "问题排查",
+      performance: "性能监控",
+      alerts: "实时告警",
+      dashboards: "自定义仪表盘",
+      intro: "快速开始",
+      selfHosting: "自部署",
+      architecture: "架构概览",
+      blog: "博客",
+      contributing: "贡献指南",
+      conduct: "行为准则",
+      legalAria: "协议与安全",
+      license: "MIT 许可",
+      privacy: "隐私说明",
+      security: "漏洞报告",
+    }
+  : {
+      lead: "Open-source, self-hosted frontend monitoring for user behavior and production issues.",
+      product: "Product",
+      docs: "Docs",
+      community: "Community",
+      investigation: "Investigation",
+      performance: "Performance",
+      alerts: "Alerts",
+      dashboards: "Dashboards",
+      intro: "Get started",
+      selfHosting: "Self-hosting",
+      architecture: "Architecture",
+      blog: "Blog",
+      contributing: "Contributing",
+      conduct: "Code of Conduct",
+      legalAria: "License and security",
+      license: "MIT License",
+      privacy: "Privacy",
+      security: "Security",
+    };
+
+const footerGroups: [string, [string, string][]][] = [
+  [
+    copy.product,
+    [
+      [copy.investigation, `${docs}/product/investigation/`],
+      [copy.performance, `${docs}/product/performance/`],
+      [copy.alerts, `${docs}/product/alerts/`],
+      [copy.dashboards, `${docs}/product/dashboards/`],
+    ],
+  ],
+  [
+    copy.docs,
+    [
+      [copy.intro, `${docs}/`],
+      [copy.selfHosting, quickstart],
+      ["Browser SDK", `${docs}/sdk/browser/`],
+      [copy.architecture, `${docs}/self-hosting/architecture/`],
+    ],
+  ],
+  [
+    copy.community,
+    [
+      [copy.blog, `${blog}/`],
+      ["GitHub", repository],
+      ["Issues", `${repository}/issues`],
+      ["Releases", `${repository}/releases`],
+      [copy.contributing, contributing],
+      [
+        copy.conduct,
+        `${repository}/blob/main/${zh ? "CODE_OF_CONDUCT.zh-CN.md" : "CODE_OF_CONDUCT.md"}`,
+      ],
+    ],
+  ],
+];
+
+const footerLegal: [string, string][] = [
+  [copy.license, `${repository}/blob/main/LICENSE`],
+  [copy.privacy, `${docs}/self-hosting/security/privacy/`],
+  [copy.security, `${docs}/self-hosting/security/vulnerability-reporting/`],
+];
+---
+
+<footer class="lp-footer">
+  <div class="lp-wrap lp-footer-inner">
+    <div class="lp-footer-top">
+      <div class="lp-footer-brand">
+        <a class="lp-brand" href={home} aria-label="OpenRUM"><BrandMark /><BrandWordmark /></a>
+        <p>{copy.lead}</p>
+      </div>
+      {
+        footerGroups.map(([heading, links]) => (
+          <nav class="lp-footer-group" aria-label={heading}>
+            <p class="lp-footer-heading">{heading}</p>
+            {links.map(([label, href]) => (
+              <a href={href}>{label}</a>
+            ))}
+          </nav>
+        ))
+      }
+    </div>
+    <div class="lp-footer-bottom">
+      <p>
+        © 2026 OpenRUM Contributors
+        <span class="sr-only" data-openrum-build>
+          Release {release} · commit {commit.slice(0, 8)}
+        </span>
+      </p>
+      <nav class="lp-footer-legal" aria-label={copy.legalAria}>
+        {footerLegal.map(([label, href]) => <a href={href}>{label}</a>)}
+      </nav>
+    </div>
+  </div>
+</footer>

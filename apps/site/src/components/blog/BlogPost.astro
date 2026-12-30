@@ -1,0 +1,405 @@
+---
+import { render } from "astro:content";
+import { ArrowLeft, ArrowRight, Check, Copy, Languages } from "lucide-astro";
+import PublicLayout from "../../layouts/PublicLayout.astro";
+import MarketingHeader from "../landing/MarketingHeader.astro";
+import MarketingFooter from "../landing/MarketingFooter.astro";
+import { formatBlogDate, formatBlogHeading, type BlogPostItem } from "../../lib/blog";
+import { blogPath, blogRssPath, docsBase, type SiteLang } from "../../lib/site";
+import "../../styles/blog.css";
+
+interface Props {
+  lang: SiteLang;
+  post: BlogPostItem;
+  previous?: BlogPostItem;
+  next?: BlogPostItem;
+}
+
+const { lang, post, previous, next } = Astro.props;
+const zh = lang === "zh";
+const { Content, headings } = await render(post.entry);
+const tocHeadings = headings.filter((heading) => heading.depth === 2);
+const { title, description, cover, coverAlt, publishedAt, updatedAt, author, authorUrl, tags } =
+  post.entry.data;
+const repository = import.meta.env.PUBLIC_REPOSITORY_URL || "https://github.com/open-rum/openrum";
+const docs = docsBase(lang);
+const blogIndexHref = blogPath(lang);
+const alternateLangHref = blogPath(zh ? "en" : "zh", post.slug);
+const rssHref = blogRssPath(lang);
+const canonical = new URL(post.href, Astro.site).href;
+const home = new URL("/", Astro.site).href;
+const coverUrl = new URL(cover, Astro.site).href;
+const authorInitial = author.trim().charAt(0) || "O";
+const avatars: Record<string, string> = {
+  "https://github.com/eijil": "/blog/authors/eijil.png",
+};
+const authorAvatar = authorUrl && avatars[authorUrl];
+const siteOrigin = new URL("/", Astro.site).href.replace(/\/$/, "");
+const rawBody = (post.entry.body ?? "").trim();
+const absoluteBody = rawBody.replace(/\]\(\/(?!\/)/g, `](${siteOrigin}/`);
+const crossPostFooter = zh
+  ? `---\n\n> 原文发布于 [OpenRUM 博客](${canonical})`
+  : `---\n\n> Originally published on the [OpenRUM Blog](${canonical})`;
+const exportMarkdown = `# ${title}\n\n${absoluteBody}\n\n${crossPostFooter}\n`;
+
+const copy = zh
+  ? {
+      back: "返回博客",
+      copyMarkdown: "复制 Markdown",
+      copiedMarkdown: "已复制 Markdown",
+      switchLang: "Read in English",
+      toc: "本页目录",
+      minutes: (n: number) => `约 ${n} 分钟阅读`,
+      updated: "更新于",
+      previousLabel: "较新文章",
+      nextLabel: "较早文章",
+      ctaHeading: "想进一步了解 OpenRUM？",
+      ctaText: "查看官方文档开始部署，或直接浏览 GitHub 源码仓库参与讨论。",
+      ctaDocs: "阅读文档",
+      ctaSelfHost: "自部署指南",
+      ctaGithub: "GitHub 仓库",
+      rssTitle: "OpenRUM 博客 RSS",
+    }
+  : {
+      back: "Back to Blog",
+      copyMarkdown: "Copy Markdown",
+      copiedMarkdown: "Copied",
+      switchLang: "阅读中文版",
+      toc: "On this page",
+      minutes: (n: number) => `${n} min read`,
+      updated: "Updated",
+      previousLabel: "Newer post",
+      nextLabel: "Older post",
+      ctaHeading: "Want to explore OpenRUM further?",
+      ctaText:
+        "Browse the official docs to get started, or inspect the source code directly on GitHub.",
+      ctaDocs: "Read the docs",
+      ctaSelfHost: "Self-hosting guide",
+      ctaGithub: "View on GitHub",
+      rssTitle: "OpenRUM Blog RSS",
+    };
+
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  headline: title,
+  description,
+  url: canonical,
+  image: coverUrl,
+  inLanguage: zh ? "zh-CN" : "en",
+  datePublished: publishedAt.toISOString(),
+  ...(updatedAt ? { dateModified: updatedAt.toISOString() } : {}),
+  author: {
+    "@type": "Person",
+    name: author,
+    ...(authorUrl ? { url: authorUrl } : {}),
+  },
+  publisher: {
+    "@type": "Organization",
+    name: "OpenRUM",
+    url: home,
+  },
+  keywords: tags.join(", "),
+  mainEntityOfPage: {
+    "@type": "WebPage",
+    "@id": canonical,
+  },
+};
+---
+
+<PublicLayout
+  title={`${title} · OpenRUM`}
+  description={description}
+  lang={lang}
+  landing
+  ogType="article"
+  ogImage={cover}
+  ogImageAlt={coverAlt}
+  ogImageWidth={1600}
+  ogImageHeight={900}
+  keywords={tags.length ? `OpenRUM, ${tags.join(", ")}` : undefined}
+  alternates={{ en: blogPath("en", post.slug), zh: blogPath("zh", post.slug) }}
+  rssHref={rssHref}
+  rssTitle={copy.rssTitle}
+  jsonLd={jsonLd}
+  articleMeta={{
+    publishedTime: publishedAt.toISOString(),
+    modifiedTime: updatedAt?.toISOString(),
+    author,
+    tags,
+  }}
+>
+  <div class="lp">
+    <MarketingHeader lang={lang} path={Astro.url.pathname} />
+
+    <div class="blog-progress" aria-hidden="true">
+      <div class="blog-progress-bar" data-blog-progress></div>
+    </div>
+
+    <main id="main-content">
+      <article class="blog-article-shell" data-blog-article>
+        <div class="lp-wrap">
+          <div class="blog-article-nav-row">
+            <a class="blog-back-link" href={blogIndexHref}>
+              <ArrowLeft size={15} aria-hidden="true" />
+              <span>{copy.back}</span>
+            </a>
+            <div class="blog-article-actions">
+              <button type="button" class="blog-action-pill" data-copy-markdown>
+                <span class="blog-copy-idle">
+                  <Copy size={13} aria-hidden="true" />
+                  <span>{copy.copyMarkdown}</span>
+                </span>
+                <span class="blog-copy-done">
+                  <Check size={13} aria-hidden="true" />
+                  <span>{copy.copiedMarkdown}</span>
+                </span>
+              </button>
+              <a
+                class="blog-action-pill"
+                href={alternateLangHref}
+                data-site-language={zh ? "en" : "zh"}
+              >
+                <Languages size={13} aria-hidden="true" />
+                <span>{copy.switchLang}</span>
+              </a>
+            </div>
+          </div>
+
+          <header class="blog-article-header">
+            {
+              tags.length > 0 && (
+                <div class="blog-tags">
+                  {tags.map((tag) => (
+                    <span class="blog-tag">{tag}</span>
+                  ))}
+                </div>
+              )
+            }
+            <h1>{formatBlogHeading(title)}</h1>
+            <p class="blog-article-lead">{description}</p>
+            <div class="blog-article-meta">
+              <span class="blog-author-chip">
+                {
+                  authorAvatar ? (
+                    <img
+                      class="blog-author-avatar"
+                      src={authorAvatar}
+                      width="24"
+                      height="24"
+                      alt=""
+                    />
+                  ) : (
+                    <span class="blog-author-avatar" aria-hidden="true">
+                      {authorInitial}
+                    </span>
+                  )
+                }
+                {
+                  authorUrl ? (
+                    <a
+                      class="blog-author-link"
+                      href={authorUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {author}
+                    </a>
+                  ) : (
+                    <span>{author}</span>
+                  )
+                }
+              </span>
+              <span class="blog-meta-dot" aria-hidden="true">·</span>
+              <time datetime={publishedAt.toISOString()}>{formatBlogDate(publishedAt, lang)}</time>
+              {
+                updatedAt && (
+                  <>
+                    <span class="blog-meta-dot" aria-hidden="true">
+                      ·
+                    </span>
+                    <span>
+                      {copy.updated}{" "}
+                      <time datetime={updatedAt.toISOString()}>
+                        {formatBlogDate(updatedAt, lang)}
+                      </time>
+                    </span>
+                  </>
+                )
+              }
+              <span class="blog-meta-dot" aria-hidden="true">·</span>
+              <span>{copy.minutes(post.readingMinutes)}</span>
+            </div>
+          </header>
+
+          <figure class="blog-article-cover">
+            <img
+              src={cover}
+              alt={coverAlt}
+              width="1600"
+              height="900"
+              loading="eager"
+              decoding="async"
+            />
+          </figure>
+
+          <div class="blog-article-layout">
+            <div class="blog-prose" data-blog-prose>
+              <Content />
+            </div>
+
+            {
+              tocHeadings.length > 0 && (
+                <aside class="blog-toc" aria-label={copy.toc}>
+                  <p class="blog-toc-title">{copy.toc}</p>
+                  <ul data-blog-toc>
+                    {tocHeadings.map((heading) => (
+                      <li data-depth={heading.depth}>
+                        <a href={`#${heading.slug}`} data-toc-link={heading.slug}>
+                          {heading.text}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </aside>
+              )
+            }
+          </div>
+
+          <footer class="blog-article-footer">
+            {
+              (previous || next) && (
+                <nav class="blog-post-nav" aria-label={zh ? "相关文章导航" : "Post navigation"}>
+                  {previous ? (
+                    <a href={previous.href}>
+                      <span class="blog-post-nav-label">{copy.previousLabel}</span>
+                      <span class="blog-post-nav-title">{previous.entry.data.title}</span>
+                    </a>
+                  ) : (
+                    <div />
+                  )}
+                  {next ? (
+                    <a href={next.href}>
+                      <span class="blog-post-nav-label">{copy.nextLabel}</span>
+                      <span class="blog-post-nav-title">{next.entry.data.title}</span>
+                    </a>
+                  ) : (
+                    <div />
+                  )}
+                </nav>
+              )
+            }
+
+            <div class="blog-cta-box">
+              <div class="blog-cta-copy">
+                <h2>{copy.ctaHeading}</h2>
+                <p>{copy.ctaText}</p>
+              </div>
+              <div class="blog-cta-links">
+                <a class="lp-button lp-button-primary lp-button-small" href={`${docs}/`}>
+                  <span>{copy.ctaDocs}</span>
+                  <ArrowRight size={14} aria-hidden="true" />
+                </a>
+                <a
+                  class="lp-button lp-button-ghost lp-button-small"
+                  href={`${docs}/self-hosting/overview/`}
+                >
+                  <span>{copy.ctaSelfHost}</span>
+                </a>
+                <a
+                  class="lp-button lp-button-ghost lp-button-small"
+                  href={repository}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <span>{copy.ctaGithub}</span>
+                </a>
+              </div>
+            </div>
+          </footer>
+        </div>
+      </article>
+    </main>
+
+    <MarketingFooter lang={lang} />
+  </div>
+</PublicLayout>
+
+<script
+  type="application/json"
+  data-blog-markdown
+  is:inline
+  set:html={JSON.stringify(exportMarkdown).replaceAll("<", "\\u003c")}
+/>
+
+<script is:inline>
+  (() => {
+    const copyButton = document.querySelector("[data-copy-markdown]");
+    const markdownSource = document.querySelector("[data-blog-markdown]");
+    if (copyButton && markdownSource) {
+      let resetTimer;
+      copyButton.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(JSON.parse(markdownSource.textContent || '""'));
+          copyButton.dataset.copied = "true";
+          clearTimeout(resetTimer);
+          resetTimer = setTimeout(() => {
+            delete copyButton.dataset.copied;
+          }, 2000);
+        } catch {
+          copyButton.dataset.copied = "failed";
+        }
+      });
+    }
+
+    const progressBar = document.querySelector("[data-blog-progress]");
+    const article = document.querySelector("[data-blog-article]");
+    if (progressBar && article) {
+      let ticking = false;
+      const updateProgress = () => {
+        ticking = false;
+        const rect = article.getBoundingClientRect();
+        const scrollable = Math.max(1, article.offsetHeight - window.innerHeight * 0.85);
+        const passed = Math.min(scrollable, Math.max(0, -rect.top));
+        progressBar.style.transform = `scaleX(${passed / scrollable})`;
+      };
+      const onScroll = () => {
+        if (!ticking) {
+          ticking = true;
+          requestAnimationFrame(updateProgress);
+        }
+      };
+      window.addEventListener("scroll", onScroll, { passive: true });
+      window.addEventListener("resize", onScroll, { passive: true });
+      updateProgress();
+    }
+
+    const tocLinks = Array.from(document.querySelectorAll("[data-toc-link]"));
+    if (tocLinks.length) {
+      const linkById = new Map(tocLinks.map((link) => [link.getAttribute("data-toc-link"), link]));
+      const headings = Array.from(linkById.keys())
+        .map((id) => (id ? document.getElementById(id) : null))
+        .filter(Boolean);
+
+      const setActive = (id) => {
+        for (const [slug, link] of linkById) {
+          link.classList.toggle("is-active", slug === id);
+        }
+      };
+
+      if (headings.length) {
+        setActive(headings[0].id);
+        const observer = new IntersectionObserver(
+          (entries) => {
+            const visible = entries
+              .filter((entry) => entry.isIntersecting)
+              .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+            if (visible.length) setActive(visible[0].target.id);
+          },
+          { rootMargin: "-88px 0px -68% 0px", threshold: 0 },
+        );
+        for (const heading of headings) observer.observe(heading);
+      }
+    }
+  })();
+</script>

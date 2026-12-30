@@ -1,0 +1,134 @@
+---
+import { Languages } from "lucide-astro";
+import NavigationBrandMark from "../NavigationBrandMark.astro";
+import BrandWordmark from "../BrandWordmark.astro";
+import GitHubMark from "../GitHubMark.astro";
+import { blogBase, docsBase, equivalentPath, type SiteLang } from "../../lib/site";
+import { MIN_STARS_SHOWN, formatStars, githubStars } from "../../lib/githubStars";
+
+interface Props {
+  lang?: SiteLang;
+  path?: string;
+  onHome?: boolean;
+}
+
+const { lang = "en", path = Astro.url.pathname, onHome = false } = Astro.props;
+const zh = lang === "zh";
+const repository = import.meta.env.PUBLIC_REPOSITORY_URL || "https://github.com/open-rum/openrum";
+const home = zh ? "/zh/" : "/";
+const docs = `${docsBase(lang)}/`;
+const blog = `${blogBase(lang)}/`;
+const sectionPrefix = onHome ? "" : home;
+const otherLanguage = equivalentPath(path, lang);
+const languages = [
+  { code: "en", label: "English", href: zh ? otherLanguage : path, lang: "en" },
+  { code: "zh", label: "简体中文", href: zh ? path : otherLanguage, lang: "zh-CN" },
+];
+const stars = await githubStars(repository);
+const starLabel = stars !== undefined && stars >= MIN_STARS_SHOWN ? formatStars(stars) : undefined;
+const isBlog = path === blog || path.startsWith(blog);
+
+const nav = zh
+  ? {
+      aria: "主导航",
+      features: "功能",
+      mcp: "MCP",
+      benchmarks: "压测",
+      architecture: "架构",
+      faq: "FAQ",
+      docs: "文档",
+      blog: "博客",
+      language: "语言",
+      github: "GitHub 仓库",
+    }
+  : {
+      aria: "Main navigation",
+      features: "Features",
+      mcp: "MCP",
+      benchmarks: "Benchmarks",
+      architecture: "Architecture",
+      faq: "FAQ",
+      docs: "Docs",
+      blog: "Blog",
+      language: "Language",
+      github: "GitHub repository",
+    };
+---
+
+<header class="lp-header">
+  <nav class="lp-wrap lp-nav" aria-label={nav.aria}>
+    <a class="lp-brand" href={home} aria-label="OpenRUM">
+      <NavigationBrandMark /><BrandWordmark />
+    </a>
+    <div class="lp-nav-sections">
+      <a href={`${sectionPrefix}#features`}>{nav.features}</a>
+      <a href={`${sectionPrefix}#mcp`}>{nav.mcp}</a>
+      <a href={`${sectionPrefix}#benchmark`}>{nav.benchmarks}</a>
+      <a href={`${sectionPrefix}#architecture`}>{nav.architecture}</a>
+      <a href={`${sectionPrefix}#faq`}>{nav.faq}</a>
+    </div>
+    <div class="lp-nav-links">
+      <a href={docs}>{nav.docs}</a>
+      {
+        !onHome && (
+          <a href={blog} aria-current={isBlog ? "page" : undefined}>
+            {nav.blog}
+          </a>
+        )
+      }
+      <a
+        class="lp-nav-github"
+        href={repository}
+        aria-label={starLabel ? `${nav.github}, ${starLabel} stars` : nav.github}
+        title={nav.github}
+      >
+        <GitHubMark size={22} />
+        {starLabel ? <span class="lp-nav-stars">{starLabel}</span> : null}
+      </a>
+      <div class="lp-lang">
+        <button
+          type="button"
+          class="lp-lang-trigger"
+          aria-label={nav.language}
+          aria-haspopup="menu"
+          title={nav.language}
+        >
+          <Languages size={18} aria-hidden="true" />
+        </button>
+        <div class="lp-lang-menu" role="menu" aria-label={nav.language}>
+          {
+            languages.map((language) => (
+              <a
+                role="menuitem"
+                href={language.href}
+                data-site-language={language.code}
+                lang={language.lang}
+                hreflang={language.lang}
+                aria-current={language.code === lang ? "true" : undefined}
+              >
+                {language.label}
+              </a>
+            ))
+          }
+        </div>
+      </div>
+    </div>
+  </nav>
+</header>
+
+<style>
+  .lp-brand {
+    gap: 7px;
+    min-height: 44px;
+  }
+
+  .lp-brand :global(.signal-scout) {
+    width: 30px;
+    height: 30px;
+  }
+
+  .lp-brand :global(.brand-wordmark) {
+    width: auto;
+    height: 20px;
+  }
+</style>
