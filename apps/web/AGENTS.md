@@ -15,7 +15,10 @@ When implementing from a selected generated mock, treat that image as the source
 
 - The Console and Playground navigation mark rests on entry and reload. Use the shared
   400 ms page and project transition and idle/wake behaviors in `docs/design.md`. Keep the 30px artwork
-  and the organization/project switcher's existing layout and hover behavior.
+  and the switcher's transparent hover and visible keyboard focus. In a project, show its
+  name above the monochrome platform icon and label. Open the switcher on projects, with
+  the current organization and role at the top. Open the organization list, organization
+  creation and member invitations in the same popover's second view.
 
 - Selected samples and timeline rows use a soft tint and a uniform 1px outline,
   with corner radii capped at 12px. Avoid heavy left accents on rounded selections.

@@ -1,7 +1,19 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { projectSwitchDestination } from "./projectSwitchDestination";
 
+vi.mock("@/lib/appBase", () => ({ appBase: "/playground/" }));
+
 describe("project switching context", () => {
+  it("retains the active page under the Playground base without duplicating the prefix", () => {
+    expect(
+      projectSwitchDestination(
+        "next",
+        "/playground/projects/current/sessions/detail",
+        "?timePreset=24h&event=old",
+      ),
+    ).toEqual({ to: "/projects/next/sessions", search: { timePreset: "24h" } });
+  });
+
   it("keeps shared context and resets detail IDs and page-specific filters", () => {
     expect(
       projectSwitchDestination(

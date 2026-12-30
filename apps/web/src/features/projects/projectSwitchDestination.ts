@@ -1,5 +1,10 @@
+import { appBase } from "@/lib/appBase";
+
 /** Only shared analysis context crosses projects; entity IDs and page searches do not. */
 export function projectSwitchDestination(projectId: string, pathname: string, search: string) {
+  if (appBase !== "/" && pathname.startsWith(appBase)) {
+    pathname = pathname.slice(appBase.length - 1);
+  }
   const analysis = pathname.match(
     /^\/projects\/[^/]+\/(overview|analytics(?:\/(?:events|funnels|paths|retention))?|issues|logs|performance|events|apis|resources|sessions)(?:\/.*)?$/,
   );

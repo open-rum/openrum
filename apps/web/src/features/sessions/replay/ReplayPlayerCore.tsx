@@ -44,11 +44,8 @@ export interface ReplayPlayerCoreProps {
   projectId: string;
   replay: SessionReplay;
   initialSeekEpochMs?: number | null;
-  seekEpochMs?: number | null;
-  seekNonce?: number;
   errorTimestampsMs?: number[];
   markers?: ReplayTimelineMarker[];
-  onTimeUpdate?: (epochMs: number) => void;
 }
 
 function formatWallClock(epochMs: number): string {
@@ -90,24 +87,16 @@ export default function ReplayPlayerCore({
   projectId,
   replay,
   initialSeekEpochMs,
-  seekEpochMs,
-  seekNonce = 0,
   errorTimestampsMs = [],
   markers,
-  onTimeUpdate,
 }: ReplayPlayerCoreProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const hostRef = useRef<HTMLDivElement | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
   const replayerRef = useRef<Replayer | null>(null);
-  const onTimeUpdateRef = useRef(onTimeUpdate);
   const flashedErrorsRef = useRef<Set<number>>(new Set());
   const toastTimerRef = useRef<number | undefined>(undefined);
-
-  useEffect(() => {
-    onTimeUpdateRef.current = onTimeUpdate;
-  }, [onTimeUpdate]);
 
   const segmentSeqsKey = useMemo(
     () =>
@@ -327,7 +316,6 @@ export default function ReplayPlayerCore({
   useEffect(() => {
     if (!playing) return;
     let rafId = 0;
-    let lastNotify = 0;
     const tick = () => {
       const replayer = replayerRef.current;
       if (replayer) {
@@ -348,33 +336,12 @@ export default function ReplayPlayerCore({
             );
           }
         }
-        const now = performance.now();
-        if (now - lastNotify >= 150) {
-          lastNotify = now;
-          onTimeUpdateRef.current?.(epochNow);
-        }
       }
       rafId = requestAnimationFrame(tick);
     };
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
   }, [playing, durationMs, startMs, positionedMarkers, showStatusPill]);
-
-  useEffect(() => {
-    if (!seekNonce || seekEpochMs == null || !replayerRef.current || startMs <= 0) return;
-    const offset = Math.max(0, Math.min(durationMs, seekEpochMs - startMs));
-    flashedErrorsRef.current.clear();
-    if (playing) {
-      replayerRef.current.play(offset);
-    } else {
-      replayerRef.current.pause(offset);
-    }
-    const frameId = requestAnimationFrame(() => {
-      setCurrentMs(offset);
-      onTimeUpdateRef.current?.(startMs + offset);
-    });
-    return () => cancelAnimationFrame(frameId);
-  }, [seekNonce, seekEpochMs, startMs, durationMs, playing]);
 
   const handleSeek = useCallback(
     (nextMs: number) => {
@@ -388,9 +355,8 @@ export default function ReplayPlayerCore({
         replayer.pause(clamped);
       }
       setCurrentMs(clamped);
-      onTimeUpdateRef.current?.(startMs + clamped);
     },
-    [durationMs, playing, startMs],
+    [durationMs, playing],
   );
 
   const togglePlay = useCallback(() => {

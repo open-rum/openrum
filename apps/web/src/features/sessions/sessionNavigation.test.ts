@@ -59,3 +59,17 @@ it("rejects an external return target", () => {
     "/projects/p/sessions?from=2026-09-01T10%3A00%3A00.000Z&to=2026-09-01T10%3A10%3A00.000Z",
   );
 });
+
+it("closes a linked replay without losing the selected event or list filters", () => {
+  const detail =
+    "/projects/p/sessions/s?from=a&to=b&types=error&returnTo=%2Fprojects%2Fp%2Fsessions%3Fsignal%3Dreplay";
+  window.history.replaceState({}, "", detail);
+  const historyLength = window.history.length;
+
+  updateSessionDetailSearch({ event: "e2", replay: "1" }, "replace");
+  expect(new URLSearchParams(window.location.search).get("replay")).toBe("1");
+  updateSessionDetailSearch({ replay: undefined }, "replace");
+
+  expect(window.location.pathname + window.location.search).toBe(detail + "&event=e2");
+  expect(window.history.length).toBe(historyLength);
+});

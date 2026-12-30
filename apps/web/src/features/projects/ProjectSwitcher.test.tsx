@@ -3,7 +3,7 @@ import { useState } from "react";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import type { Organization } from "@/lib/api/projects";
+import type { Organization, Project } from "@/lib/api/projects";
 import { ProjectSwitcher } from "./ProjectSwitcher";
 
 const navigate = vi.hoisted(() => vi.fn());
@@ -33,9 +33,14 @@ function organization(role: Organization["role"]): Organization {
   };
 }
 
+const organizationButton = () => screen.getByRole("button", { name: "切换组织，当前组织 Acme" });
 const triggerName = "切换组织和项目，当前组织 Acme";
 
-function renderMenu(role: Organization["role"], system = false) {
+function renderMenu(
+  role: Organization["role"],
+  system = false,
+  projects: Pick<Project, "id" | "name" | "sdkPlatform">[] = [],
+) {
   const active = { ...organization(role), system };
   const other = { ...organization("owner"), id: "org-2", name: "Another" };
   function Switcher() {
@@ -49,7 +54,8 @@ function renderMenu(role: Organization["role"], system = false) {
         retryOrganizations={vi.fn()}
         switchOrganization={setCurrent}
         openCreateOrganization={vi.fn()}
-        projects={[]}
+        projects={projects}
+        project={projects[0]}
         projectsLoading={false}
         projectsError={false}
         retryProjects={vi.fn()}
@@ -66,6 +72,7 @@ describe("project switcher", () => {
     const trigger = screen.getByRole("button", { name: triggerName });
     expect(within(trigger).getByText("查看者")).toBeTruthy();
     await user.click(trigger);
+    await user.click(organizationButton());
     const other = screen.getByRole("button", { name: /Another/ });
     expect(within(other).getByText("所有者")).toBeTruthy();
     await user.click(other);
@@ -79,18 +86,48 @@ describe("project switcher", () => {
     renderMenu("owner");
     await user.tab();
     await user.keyboard("{Enter}");
-    await screen.findByText("当前组织");
+    expect(document.activeElement).toBe(organizationButton());
+    await user.keyboard("{Enter}");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "返回项目列表" }));
+    await user.tab();
     await user.keyboard("{Escape}");
-    expect(screen.queryByText("当前组织")).toBeNull();
+    expect(document.activeElement).toBe(organizationButton());
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole("button", { name: triggerName }));
+  });
+
+  it("filters by platform or name, navigates to the matching project and clears stale search", async () => {
+    const user = userEvent.setup();
+    const projects = Array.from({ length: 9 }, (_, i) => ({
+      id: String(i),
+      name: "Shop " + i,
+      sdkPlatform: i === 4 ? ("react-native" as const) : ("ios" as const),
+    }));
+    renderMenu("owner", false, projects);
+    const trigger = screen.getByRole("button", { name: triggerName });
+    await user.click(trigger);
+    const search = screen.getByRole("searchbox");
+    await user.type(search, "NATIVE");
+    const options = within(screen.getByRole("navigation", { name: "切换项目" }));
+    expect(options.getAllByRole("button")).toHaveLength(1);
+    await user.click(options.getByRole("button", { name: /Shop 4/ }));
+    expect(navigate).toHaveBeenCalledWith(expect.objectContaining({ to: "/projects/4/overview" }));
+    await user.click(trigger);
+    const reopened = screen.getByRole("searchbox");
+    expect((reopened as HTMLInputElement).value).toBe("");
+    await user.type(reopened, "shop 1");
+    await user.click(screen.getByRole("button", { name: /Shop 1/ }));
+    expect(navigate).toHaveBeenCalledWith(expect.objectContaining({ to: "/projects/1/overview" }));
   });
 
   it.each(["member", "viewer"] as const)("hides restricted actions from a %s", async (role) => {
     const user = userEvent.setup();
     renderMenu(role);
     await user.click(screen.getByRole("button", { name: triggerName }));
-    expect(screen.queryByRole("button", { name: "邀请成员" })).toBeNull();
     expect(screen.queryByRole("button", { name: "创建项目" })).toBeNull();
+    await user.click(organizationButton());
+    expect(screen.queryByRole("button", { name: "邀请成员" })).toBeNull();
   });
 
   it("opens invitations for system organization managers while forbidding project creation", async () => {
@@ -98,6 +135,7 @@ describe("project switcher", () => {
     renderMenu("admin", true);
     await user.click(screen.getByRole("button", { name: triggerName }));
     expect(screen.queryByRole("button", { name: "创建项目" })).toBeNull();
+    await user.click(organizationButton());
     await user.click(screen.getByRole("button", { name: "邀请成员" }));
     expect((await screen.findByText("邀请弹窗 Acme")).textContent).toContain("Acme");
   });

@@ -4,6 +4,7 @@ import {
   findNearestTimelineEventId,
   formatReplayTime,
   parseSelectorLines,
+  replaySeekTimes,
 } from "./replaySync";
 
 describe("replaySync", () => {
@@ -38,5 +39,41 @@ describe("replaySync", () => {
       ".pii",
       "[data-secret]",
     ]);
+  });
+});
+
+describe("replaySeekTimes", () => {
+  const iso = (ms: number) => new Date(ms).toISOString();
+  const segment = (start: number, end: number) => ({ startedAt: iso(start), endedAt: iso(end) });
+  const events = (...times: number[]) =>
+    times.map((time) => ({ eventId: String(time), timestamp: iso(time) }));
+
+  it("only offers jumps for recorded anomalies and keeps the lead-in out of gaps", () => {
+    const jumps = replaySeekTimes(
+      [
+        ...events(999, 1000, 6900, 6950, 7000, 16000, 18000, 18001),
+        { eventId: "bad", timestamp: "invalid" },
+      ],
+      {
+        storageState: "ready",
+        segments: [segment(1000, 6900), segment(7000, 9000), segment(16000, 18000)],
+      },
+    );
+    expect([...jumps]).toEqual([
+      ["1000", 1000],
+      ["6900", 3900],
+      ["7000", 4000],
+      ["16000", 16000],
+      ["18000", 16000],
+    ]);
+  });
+
+  it("omits playback shortcuts until a recording is available", () => {
+    const anomaly = events(4000);
+    expect(replaySeekTimes(anomaly).size).toBe(0);
+    expect(
+      replaySeekTimes(anomaly, { storageState: "unavailable", segments: [segment(1, 5000)] }).size,
+    ).toBe(0);
+    expect(replaySeekTimes(anomaly, { storageState: "ready", segments: [] }).size).toBe(0);
   });
 });

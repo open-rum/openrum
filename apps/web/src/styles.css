@@ -781,76 +781,65 @@ select {
 .app-status-bar__sidebar-toggle {
   flex: none;
 }
+.brand__collapsed-platform {
+  display: none;
+}
 .project-hover-card {
-  width: 280px;
+  width: 286px;
   padding: 6px;
+  gap: 0;
 }
-.project-hover-card__heading {
-  min-height: 44px;
-  padding: 5px 7px 7px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.project-hover-card__heading > span {
-  min-width: 0;
-  display: grid;
-  gap: 1px;
-}
-.project-hover-card__heading strong {
-  color: var(--ds-text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 650;
-}
-.project-hover-card__heading small,
-.project-hover-card__item small {
-  color: var(--ds-text-muted);
-  font-size: var(--text-caption);
-}
-.project-hover-card__list {
-  display: grid;
-  gap: 2px;
-  padding: 4px 0;
-}
-.project-hover-card__item {
+.project-hover-card__heading,
+.project-hover-card__item,
+.project-hover-card__footer > button {
   width: 100%;
   height: 36px;
   justify-content: flex-start;
-  padding: 0 7px;
+  gap: 9px;
+  padding-inline: 10px;
+  border-radius: min(var(--radius-field), 9px);
+  font-size: 13px;
+  font-weight: 450;
 }
-.project-hover-card__item[aria-current="page"] {
+.project-hover-card__heading {
+  height: 40px;
+  margin-bottom: 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.project-hover-card__list,
+.project-hover-card__footer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  padding-top: 4px;
+}
+.project-hover-card__list {
+  padding-bottom: 4px;
+}
+.project-hover-card__item[aria-current] {
   background: var(--ds-surface-subtle);
 }
 .project-hover-card__item > span {
   min-width: 0;
   flex: 1;
   display: flex;
-  align-items: baseline;
-  gap: 6px;
+  align-items: center;
+  gap: 8px;
 }
 .project-hover-card__item strong {
-  max-width: 154px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-weight: 500;
+}
+.project-hover-card__item[aria-current] strong {
+  font-weight: 630;
 }
 .project-hover-card__item small {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.project-hover-card__footer {
-  padding-top: 4px;
-  display: grid;
-  gap: 2px;
-}
-.project-hover-card__footer > button {
-  width: 100%;
-  justify-content: flex-start;
+  flex: none;
+  color: var(--ds-text-muted);
+  font-size: var(--text-caption);
 }
 .sidebar-nav-switcher {
   min-height: 0;
@@ -1203,6 +1192,15 @@ select {
 .app-shell[data-sidebar-state="collapsed"] .sidebar__brand-row > a {
   padding-left: 0;
 }
+.app-shell[data-sidebar-state="collapsed"] .brand__collapsed-platform {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 9px;
+  line-height: 1;
+  gap: 2px;
+}
+.app-shell[data-sidebar-state="collapsed"] .brand__collapsed-platform + .brand__switcher-icon,
 .app-shell[data-sidebar-state="collapsed"] .brand__identity,
 .app-shell[data-sidebar-state="collapsed"] .nav-item span,
 .app-shell[data-sidebar-state="collapsed"] .sidebar__utility-nav > small,
@@ -2462,7 +2460,7 @@ body {
   .brand__identity strong {
     font-size: 16px;
   }
-  .brand__identity > span:has(small),
+  .brand__identity > span > .badge,
   .sidebar__footer .account-menu__identity,
   .account-menu__settings-link {
     display: none;
