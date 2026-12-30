@@ -21,6 +21,20 @@ The public site defaults to `https://openrum.dev`. To change its canonical origi
 
 Pull requests and main-branch changes build and retain a static-site artifact. A tagged product release attaches a versioned archive for use with any static-site host. DNS and the first external adoption walkthrough remain launch-owner checks.
 
+## Official website analytics
+
+Only `deploy/railway/site.Dockerfile` adds the Google Tag Manager loader, after
+both the site and Playground have built. It runs on `https://openrum.dev` and
+uses GA4 analytics cookies without a consent prompt. It skips embedded previews,
+language redirects and browsers that send GPC or Do Not Track. Ordinary site
+archives, SDKs and the self-hosted Console do not include the loader.
+
+The container owns the GA4 configuration and history tracking. The loader
+omits the query and fragment from the initial page URL and keeps only the
+referrer origin. Enhanced measurement on later Playground navigations can
+include query parameters. Review data redaction in GA4 when changing routes
+or tag settings. Avoid adding a second page view tag.
+
 ## Homepage screenshots
 
 `pnpm site:dev` and `pnpm site:build` download missing or stale WebP files to the
