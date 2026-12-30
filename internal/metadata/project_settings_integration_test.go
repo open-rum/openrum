@@ -261,3 +261,30 @@ func TestProjectErrorLimitsReachSDKConfigAndCanBeCleared(t *testing.T) {
 		t.Fatalf("clearing one limit gave %v %v", updated.ErrorDedupeWindowMs, updated.MaxErrorsPerMinute)
 	}
 }
+
+func TestCreateReactNativeProject(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	owner, webID := seedProject(t, ctx)
+	projects := NewProjectRepository(openIntegrationDatabase(t))
+	web, err := projects.GetForUser(ctx, owner, webID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	project, _, err := projects.CreateWithKey(ctx, owner, CreateProjectInput{
+		OrganizationID: web.Project.OrganizationID, Name: "App", Slug: "app",
+		SDKPlatform: SDKPlatformReactNative, AllowedOrigins: []string{},
+		Environment: "production", Environments: []string{"production"}, RetentionDays: 14,
+		EventSampleRate: 1, APISampleRate: 1, ErrorSampleRate: 1,
+	}, "Mobile")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := projects.GetForUser(ctx, owner, project.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.Project.SDKPlatform != SDKPlatformReactNative || len(stored.Project.AllowedOrigins) != 0 {
+		t.Fatalf("platform=%q origins=%v", stored.Project.SDKPlatform, stored.Project.AllowedOrigins)
+	}
+}
