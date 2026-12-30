@@ -19,5 +19,9 @@ RUN corepack enable && pnpm --filter @openrum/site... --filter @openrum/web... -
 ARG RAILWAY_GIT_COMMIT_SHA
 RUN PUBLIC_COMMIT_SHA="${RAILWAY_GIT_COMMIT_SHA:-local}" pnpm run site:build
 
+# Keep analytics out of regular site archives and self-hosted builds.
+COPY deploy/railway/install-analytics.mjs deploy/railway/site-analytics.js ./
+RUN node install-analytics.mjs apps/site/dist
+
 FROM scratch
 COPY --from=build /src/apps/site/dist /dist

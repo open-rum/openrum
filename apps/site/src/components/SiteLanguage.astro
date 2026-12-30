@@ -23,8 +23,10 @@
     }
     const preferred = navigator.languages?.[0] || navigator.language;
     if (pathname === "/" && (saved === "zh" || (saved !== "en" && /^zh/i.test(preferred)))) {
+      document.documentElement?.setAttribute("data-language-redirect", "");
       location.replace("/zh/" + search + hash);
     } else if (pathname === "/zh/" && saved === "en") {
+      document.documentElement?.setAttribute("data-language-redirect", "");
       location.replace("/" + search + hash);
     }
   })();
