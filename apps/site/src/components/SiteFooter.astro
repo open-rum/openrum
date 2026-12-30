@@ -1,6 +1,7 @@
 ---
 import BrandMark from "./BrandMark.astro";
 import BrandWordmark from "./BrandWordmark.astro";
+import { blogPath } from "../lib/site";
 const { lang = "en" } = Astro.props;
 const zh = lang === "zh";
 const release = import.meta.env.PUBLIC_OPENRUM_RELEASE || "Alpha";
@@ -28,9 +29,10 @@ const repository = import.meta.env.PUBLIC_REPOSITORY_URL || "https://github.com/
     </div><div class="footer-links">
       <a href="/design/">Design</a>
       <a href={zh ? "/zh/docs/" : "/docs/"}>{zh ? "快速开始" : "Get started"}</a><a
-        href={`${repository}/issues`}>Issues</a
-      ><a href={`${repository}/security`}>Security</a><a href={repository}>GitHub</a><a
-        href={`${repository}/blob/main/${zh ? "CODE_OF_CONDUCT.zh-CN.md" : "CODE_OF_CONDUCT.md"}`}
+        href={blogPath(zh ? "zh" : "en")}>{zh ? "博客" : "Blog"}</a
+      ><a href={`${repository}/issues`}>Issues</a><a href={`${repository}/security`}>Security</a><a
+        href={repository}>GitHub</a
+      ><a href={`${repository}/blob/main/${zh ? "CODE_OF_CONDUCT.zh-CN.md" : "CODE_OF_CONDUCT.md"}`}
         >{zh ? "行为准则" : "Code of Conduct"}</a
       >
     </div>

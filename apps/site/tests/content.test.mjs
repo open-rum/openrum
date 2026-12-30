@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile, readdir } from "node:fs/promises";
+import { access, readFile, readdir } from "node:fs/promises";
 import { currentReleaseLabel, substituteVersions, versions } from "../src/lib/versions.mjs";
 
 async function contentFiles(root, prefix = "") {
@@ -40,6 +40,46 @@ test("English and Chinese documentation have exact page parity", async () => {
       "utf8",
     );
     assert.doesNotMatch(source, /Alpha \/ main/, `${component} exposes an internal branch name`);
+  }
+});
+
+test("English and Chinese blog posts are Markdown with covers, slug parity, and localized links", async () => {
+  const englishRoot = new URL("../src/content/blog/en/", import.meta.url);
+  const chineseRoot = new URL("../src/content/blog/zh/", import.meta.url);
+  const publicRoot = new URL("../public/", import.meta.url);
+  const [english, chinese] = await Promise.all([
+    contentFiles(englishRoot),
+    contentFiles(chineseRoot),
+  ]);
+  assert.ok(english.length > 0, "expected at least one blog post");
+  assert.deepEqual(chinese, english);
+
+  for (const [locale, root, files] of [
+    ["en", englishRoot, english],
+    ["zh", chineseRoot, chinese],
+  ]) {
+    for (const file of files) {
+      assert.match(file, /\.md$/, `${locale}/${file} must use Markdown (.md)`);
+      const source = await readFile(new URL(file, root), "utf8");
+      const coverMatch = source.match(/^cover:\s*["']?(\/[^"'\n]+)["']?/m);
+      assert.ok(coverMatch, `${locale}/${file} is missing a cover frontmatter field`);
+      assert.match(source, /^coverAlt:\s*.+/m, `${locale}/${file} is missing coverAlt`);
+      const coverAsset = new URL(coverMatch[1].replace(/^\/+/, ""), publicRoot);
+      await access(coverAsset);
+      if (locale === "zh") {
+        assert.doesNotMatch(
+          source,
+          /\]\(\/(?:docs|blog)\//,
+          `${file} contains an English internal link`,
+        );
+      } else {
+        assert.doesNotMatch(
+          source,
+          /\]\(\/zh\/(?:docs|blog)\//,
+          `${file} contains a Chinese internal link`,
+        );
+      }
+    }
   }
 });
 

@@ -1,10 +1,8 @@
 ---
-import { ArrowRight, ArrowUpRight, Languages, Plus } from "lucide-astro";
-import BrandMark from "../BrandMark.astro";
-import NavigationBrandMark from "../NavigationBrandMark.astro";
-import BrandWordmark from "../BrandWordmark.astro";
-import GitHubMark from "../GitHubMark.astro";
+import { ArrowRight, ArrowUpRight, Plus } from "lucide-astro";
 import PublicLayout from "../../layouts/PublicLayout.astro";
+import MarketingHeader from "./MarketingHeader.astro";
+import MarketingFooter from "./MarketingFooter.astro";
 import ArchitectureFlow from "./ArchitectureFlow.astro";
 import BenchmarkSection from "./BenchmarkSection.astro";
 import FeatureBento from "./FeatureBento.astro";
@@ -17,8 +15,7 @@ import GoIcon from "../../assets/tech/go.svg";
 import PostgresIcon from "../../assets/tech/postgresql.svg";
 import ReactIcon from "../../assets/tech/react.svg";
 import TypeScriptIcon from "../../assets/tech/typescript.svg";
-import { docsBase, equivalentPath } from "../../lib/site";
-import { MIN_STARS_SHOWN, formatStars, githubStars } from "../../lib/githubStars";
+import { docsBase } from "../../lib/site";
 import { currentReleaseLabel } from "../../lib/versions.mjs";
 import "../../styles/landing.css";
 
@@ -38,19 +35,8 @@ const screenshot = (name: string) => {
     srcset: screenshotWidths.map((width) => `${stem}-${width}.webp ${width}w`).join(", "),
   };
 };
-const commit = import.meta.env.PUBLIC_COMMIT_SHA || "local";
 const docs = docsBase(zh ? "zh" : "en");
-const home = zh ? "/zh/" : "/";
 const quickstart = `${docs}/self-hosting/overview/`;
-const contributing = `${docs}/contributing/`;
-const otherLanguage = equivalentPath(Astro.url.pathname, zh ? "zh" : "en");
-const languages = [
-  { code: "en", label: "English", href: zh ? otherLanguage : Astro.url.pathname, lang: "en" },
-  { code: "zh", label: "简体中文", href: zh ? Astro.url.pathname : otherLanguage, lang: "zh-CN" },
-];
-// Shown only once the count is worth showing; a failed lookup shows none.
-const stars = await githubStars(repository);
-const starLabel = stars !== undefined && stars >= MIN_STARS_SHOWN ? formatStars(stars) : undefined;
 
 const copy = zh
   ? {
@@ -64,6 +50,7 @@ const copy = zh
         architecture: "架构",
         faq: "FAQ",
         docs: "文档",
+        blog: "博客",
         playground: "在线体验",
         start: "开始部署",
         language: "语言",
@@ -155,6 +142,7 @@ const copy = zh
         intro: "快速开始",
         selfHosting: "自部署",
         architecture: "架构概览",
+        blog: "技术博客",
         contributing: "贡献指南",
         conduct: "行为准则",
         legalAria: "协议与安全",
@@ -174,6 +162,7 @@ const copy = zh
         architecture: "Architecture",
         faq: "FAQ",
         docs: "Docs",
+        blog: "Blog",
         playground: "Playground",
         start: "Get started",
         language: "Language",
@@ -280,6 +269,7 @@ const copy = zh
         intro: "Get started",
         selfHosting: "Self-hosting",
         architecture: "Architecture",
+        blog: "Blog",
         contributing: "Contributing",
         conduct: "Code of Conduct",
         legalAria: "License and security",
@@ -298,46 +288,6 @@ const stack = [
   { name: "TypeScript", Icon: TypeScriptIcon, size: 22 },
   { name: "React", Icon: ReactIcon, size: 24 },
 ];
-
-const footerGroups: [string, [string, string][]][] = [
-  [
-    copy.footer.product,
-    [
-      [copy.footer.investigation, `${docs}/product/investigation/`],
-      [copy.footer.performance, `${docs}/product/performance/`],
-      [copy.footer.alerts, `${docs}/product/alerts/`],
-      [copy.footer.dashboards, `${docs}/product/dashboards/`],
-    ],
-  ],
-  [
-    copy.footer.docs,
-    [
-      [copy.footer.intro, `${docs}/`],
-      [copy.footer.selfHosting, quickstart],
-      ["Browser SDK", `${docs}/sdk/browser/`],
-      [copy.footer.architecture, `${docs}/self-hosting/architecture/`],
-    ],
-  ],
-  [
-    copy.footer.community,
-    [
-      ["GitHub", repository],
-      ["Issues", `${repository}/issues`],
-      ["Releases", `${repository}/releases`],
-      [copy.footer.contributing, contributing],
-      [
-        copy.footer.conduct,
-        `${repository}/blob/main/${zh ? "CODE_OF_CONDUCT.zh-CN.md" : "CODE_OF_CONDUCT.md"}`,
-      ],
-    ],
-  ],
-];
-
-const footerLegal: [string, string][] = [
-  [copy.footer.license, `${repository}/blob/main/LICENSE`],
-  [copy.footer.privacy, `${docs}/self-hosting/security/privacy/`],
-  [copy.footer.security, `${docs}/self-hosting/security/vulnerability-reporting/`],
-];
 ---
 
 <PublicLayout title={copy.title} description={copy.description} lang={lang} landing>
@@ -348,59 +298,7 @@ const footerLegal: [string, string][] = [
     })();
   </script>
   <div class="lp">
-    <header class="lp-header">
-      <nav class="lp-wrap lp-nav" aria-label={zh ? "主导航" : "Main navigation"}>
-        <a class="lp-brand" href={home} aria-label="OpenRUM"
-          ><NavigationBrandMark /><BrandWordmark /></a
-        >
-        <div class="lp-nav-sections">
-          <a href="#features">{copy.nav.features}</a>
-          <a href="#mcp">{copy.nav.mcp}</a>
-          <a href="#benchmark">{copy.nav.benchmarks}</a>
-          <a href="#architecture">{copy.nav.architecture}</a>
-          <a href="#faq">{copy.nav.faq}</a>
-        </div>
-        <div class="lp-nav-links">
-          <a href={`${docs}/`}>{copy.nav.docs}</a>
-          <a
-            class="lp-nav-github"
-            href={repository}
-            aria-label={starLabel ? `${copy.nav.github}, ${starLabel} stars` : copy.nav.github}
-            title={copy.nav.github}
-          >
-            <GitHubMark size={22} />
-            {starLabel ? <span class="lp-nav-stars">{starLabel}</span> : null}
-          </a>
-          <div class="lp-lang">
-            <button
-              type="button"
-              class="lp-lang-trigger"
-              aria-label={copy.nav.language}
-              aria-haspopup="menu"
-              title={copy.nav.language}
-            >
-              <Languages size={18} aria-hidden="true" />
-            </button>
-            <div class="lp-lang-menu" role="menu" aria-label={copy.nav.language}>
-              {
-                languages.map((language) => (
-                  <a
-                    role="menuitem"
-                    href={language.href}
-                    data-site-language={language.code}
-                    lang={language.lang}
-                    hreflang={language.lang}
-                    aria-current={language.code === lang ? "true" : undefined}
-                  >
-                    {language.label}
-                  </a>
-                ))
-              }
-            </div>
-          </div>
-        </div>
-      </nav>
-    </header>
+    <MarketingHeader lang={lang} path={Astro.url.pathname} onHome />
 
     <main id="main-content" class="lp-home-main">
       <section class="lp-hero" aria-labelledby="lp-hero-title">
@@ -606,37 +504,7 @@ const footerLegal: [string, string][] = [
       </section>
     </main>
 
-    <footer class="lp-footer">
-      <div class="lp-wrap lp-footer-inner">
-        <div class="lp-footer-top">
-          <div class="lp-footer-brand">
-            <a class="lp-brand" href={home} aria-label="OpenRUM"><BrandMark /><BrandWordmark /></a>
-            <p>{copy.footerLead}</p>
-          </div>
-          {
-            footerGroups.map(([heading, links]) => (
-              <nav class="lp-footer-group" aria-label={heading}>
-                <p class="lp-footer-heading">{heading}</p>
-                {links.map(([label, href]) => (
-                  <a href={href}>{label}</a>
-                ))}
-              </nav>
-            ))
-          }
-        </div>
-        <div class="lp-footer-bottom">
-          <p>
-            © 2026 OpenRUM Contributors
-            <span class="sr-only" data-openrum-build>
-              Release {release} · commit {commit.slice(0, 8)}
-            </span>
-          </p>
-          <nav class="lp-footer-legal" aria-label={copy.footer.legalAria}>
-            {footerLegal.map(([label, href]) => <a href={href}>{label}</a>)}
-          </nav>
-        </div>
-      </div>
-    </footer>
+    <MarketingFooter lang={lang} />
   </div>
 
   <script>

@@ -53,7 +53,7 @@ html[data-landing-palette] body {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  height: 64px;
+  height: var(--site-nav-height);
 }
 .lp-brand {
   display: inline-flex;

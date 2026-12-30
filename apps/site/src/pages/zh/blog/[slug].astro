@@ -1,0 +1,26 @@
+---
+import BlogPost from "../../../components/blog/BlogPost.astro";
+import { getBlogPosts, type BlogPostItem } from "../../../lib/blog";
+
+export async function getStaticPaths() {
+  const posts = await getBlogPosts("zh");
+  return posts.map((post, index) => ({
+    params: { slug: post.slug },
+    props: {
+      post,
+      previous: index > 0 ? posts[index - 1] : undefined,
+      next: index < posts.length - 1 ? posts[index + 1] : undefined,
+    },
+  }));
+}
+
+interface Props {
+  post: BlogPostItem;
+  previous?: BlogPostItem;
+  next?: BlogPostItem;
+}
+
+const { post, previous, next } = Astro.props;
+---
+
+<BlogPost lang="zh" post={post} previous={previous} next={next} />
