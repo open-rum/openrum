@@ -1,15 +1,11 @@
-import { Component, lazy, Suspense, useState, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { ChevronDownIcon, ChevronUpIcon, PlayCircleIcon } from "lucide-react";
+import { Component, lazy, Suspense, type ReactNode } from "react";
+import { useSessionReplay } from "./useSessionReplay";
 import { tr } from "@/i18n/sessions";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getSessionReplay } from "@/lib/api/replays";
 import type { ReplayTimelineMarker } from "./ReplayPlayerCore";
 import { formatReplayTime } from "./replaySync";
-import { cn } from "@/lib/utils";
 
 const LazyReplayPlayerCore = lazy(() => import("./ReplayPlayerCore"));
 
@@ -39,46 +35,27 @@ class ReplayErrorBoundary extends Component<
 export interface SessionReplayPanelProps {
   projectId: string;
   sessionId: string;
-  defaultOpen?: boolean;
-  embedded?: boolean;
-  className?: string;
   initialSeekEpochMs?: number | null;
-  seekEpochMs?: number | null;
-  seekNonce?: number;
   errorTimestampsMs?: number[];
   markers?: ReplayTimelineMarker[];
-  onTimeUpdate?: (epochMs: number) => void;
 }
 
 export function SessionReplayPanel({
   projectId,
   sessionId,
-  defaultOpen = true,
-  embedded = false,
-  className,
   initialSeekEpochMs,
-  seekEpochMs,
-  seekNonce,
   errorTimestampsMs,
   markers,
-  onTimeUpdate,
 }: SessionReplayPanelProps) {
-  const [open, setOpen] = useState(defaultOpen);
-  const replayQuery = useQuery({
-    queryKey: ["session-replay", projectId, sessionId],
-    queryFn: ({ signal }) => getSessionReplay(projectId, sessionId, signal),
-    enabled: Boolean(projectId && sessionId),
-    staleTime: 60_000,
-  });
-
+  const replayQuery = useSessionReplay(projectId, sessionId);
   const replay = replayQuery.data;
   const durationMs = replay
     ? Math.max(0, Date.parse(replay.endedAt) - Date.parse(replay.startedAt))
     : 0;
 
-  const content = (
-    <div className={embedded ? "flex flex-col gap-3" : "mt-3"}>
-      {embedded && replay ? (
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
+      {replay ? (
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <Badge variant="secondary">
             {replay.triggerKind === "manual" ? tr("手动触发") : tr("报错触发")}
@@ -115,63 +92,12 @@ export function SessionReplayPanel({
               projectId={projectId}
               replay={replay}
               initialSeekEpochMs={initialSeekEpochMs}
-              seekEpochMs={seekEpochMs}
-              seekNonce={seekNonce}
               errorTimestampsMs={errorTimestampsMs}
               markers={markers}
-              onTimeUpdate={onTimeUpdate}
             />
           </Suspense>
         </ReplayErrorBoundary>
       ) : null}
     </div>
-  );
-
-  if (embedded) {
-    return content;
-  }
-
-  return (
-    <section
-      className={cn("min-w-0 rounded-box border border-base-300 bg-base-100 p-4", className)}
-      aria-labelledby="session-replay-heading"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <PlayCircleIcon className="size-4 text-base-content/70" aria-hidden="true" />
-          <h2 id="session-replay-heading" className="text-sm font-semibold text-base-content">
-            {tr("会话回放")}
-          </h2>
-          {replay ? (
-            <>
-              <Badge variant="secondary">
-                {replay.triggerKind === "manual" ? tr("手动触发") : tr("报错触发")}
-              </Badge>
-              <Badge variant="secondary">
-                {replay.privacyMode === "strict" ? tr("严格脱敏") : tr("平衡脱敏")}
-              </Badge>
-              <span className="text-xs text-base-content/70">
-                {tr("时长 {0} · {1} 个分片", formatReplayTime(durationMs), replay.segmentCount)}
-              </span>
-            </>
-          ) : null}
-        </div>
-        <Button size="sm" variant="ghost" onClick={() => setOpen((value) => !value)}>
-          {open ? (
-            <>
-              <ChevronUpIcon className="size-4" />
-              {tr("收起播放器")}
-            </>
-          ) : (
-            <>
-              <ChevronDownIcon className="size-4" />
-              {tr("展开播放器")}
-            </>
-          )}
-        </Button>
-      </div>
-
-      {open ? content : null}
-    </section>
   );
 }

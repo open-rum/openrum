@@ -11,7 +11,7 @@ export function subscribeSessionLocation(callback: () => void) {
 }
 
 export function updateSessionDetailSearch(
-  patch: { types?: string; event?: string },
+  patch: { types?: string; event?: string; replay?: string },
   mode: "push" | "replace" = "push",
 ) {
   const url = new URL(window.location.href);

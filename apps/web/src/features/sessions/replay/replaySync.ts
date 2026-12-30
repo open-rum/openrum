@@ -1,3 +1,30 @@
+import type { SessionReplay, SessionReplaySegment } from "@/lib/api/replays";
+
+type ReplayCoverage = {
+  storageState: SessionReplay["storageState"];
+  segments: Pick<SessionReplaySegment, "startedAt" | "endedAt">[];
+};
+
+// A session can contain multiple recordings with gaps. Only offer jumps
+// inside a recorded segment and keep the lead-in inside recorded time.
+export function replaySeekTimes(events: TimestampedEvent[], replay?: ReplayCoverage) {
+  const times = new Map<string, number>();
+  if (replay?.storageState !== "ready") return times;
+  const ranges = replay.segments.map((segment) => ({
+    start: Date.parse(segment.startedAt),
+    end: Date.parse(segment.endedAt),
+  }));
+  const covering = (time: number) => ranges.find(({ start, end }) => start <= time && time <= end);
+  for (const event of events) {
+    const time = Date.parse(event.timestamp);
+    const segment = covering(time);
+    if (!segment) continue;
+    const leadIn = time - 3_000;
+    times.set(event.eventId, covering(leadIn) ? leadIn : segment.start);
+  }
+  return times;
+}
+
 export interface TimestampedEvent {
   eventId: string;
   timestamp: string;

@@ -328,8 +328,8 @@ export default {
   严格脱敏: "Strict masking",
   平衡脱敏: "Balanced masking",
   "时长 {0} · {1} 个分片": "Duration {0} · {1} segments",
-  收起播放器: "Collapse player",
-  展开播放器: "Expand player",
+  查看回放: "View replay",
+  "查看 {0} 处的回放": "View replay at {0}",
   回放信息加载失败: "Failed to load replay metadata",
   "请稍后重试，事件时间线仍可正常查看。": "Try again later. The event timeline remains available.",
   "请刷新页面后重试，事件时间线仍可正常查看。":

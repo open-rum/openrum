@@ -1262,7 +1262,6 @@ function EventSections({
           }
         >
           <SessionReplayPanel
-            embedded
             projectId={event.projectId}
             sessionId={event.sessionId}
             initialSeekEpochMs={Date.parse(event.timestamp) - 3_000}
