@@ -45,10 +45,12 @@ export function InviteDialog({
   organization,
   open,
   onOpenChange,
+  restoreFocus,
 }: {
   organization: Pick<Organization, "id" | "name">;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  restoreFocus?: () => void;
 }) {
   const queryClient = useQueryClient();
   const session = useQuery({ ...sessionQueryOptions(), enabled: open });
@@ -104,7 +106,14 @@ export function InviteDialog({
 
   return (
     <Dialog open={open} onOpenChange={close}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent
+        className="sm:max-w-md"
+        onCloseAutoFocus={(event) => {
+          if (!restoreFocus) return;
+          event.preventDefault();
+          restoreFocus();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>
             {tr("邀请成员加入「")}
