@@ -551,6 +551,20 @@ describe("Playground sample identity", () => {
         expect(rnEvents[0].app?.package_name).toBe("com.acme.shop");
         expect(rnEvents[0].browser).toBeUndefined();
 
+        const rnEventDetail = await respond(
+          `/api/v1/projects/${mobileProject.id}/events/${encodeURIComponent(rnEvents[0].eventId)}`,
+        ).json();
+        expect(rnEventDetail.eventId).toBe(rnEvents[0].eventId);
+        expect(rnEventDetail.projectId).toBe(mobileProject.id);
+        expect(rnEventDetail.app?.package_name).toBe("com.acme.shop");
+
+        const rnIssueTimeline = sessionTimelineSchema.parse(
+          await respond(
+            `/api/v1/projects/${mobileProject.id}/behavior/sessions/${encodeURIComponent(rnEvents[0].sessionId)}`,
+          ).json(),
+        );
+        expect(rnIssueTimeline.session.sessionId).toBe(rnEvents[0].sessionId);
+
         const tags = await respond(
           `/api/v1/projects/${mobileProject.id}/issues/${encodeURIComponent(fp)}/tags?from=2026-11-10T00:00:00Z&to=2026-11-11T00:00:00Z`,
         ).json();
