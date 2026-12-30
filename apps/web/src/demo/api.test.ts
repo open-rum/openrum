@@ -514,12 +514,26 @@ describe("Playground sample identity", () => {
 
       expect(current.routes.length).toBeGreaterThan(0);
       expect(previous.routes).toEqual([]);
+      expect(previous.releases).toBeUndefined();
+      expect(current.releases?.length).toBeGreaterThan(0);
+      if (platform === "react-native") {
+        const android = mobilePerformanceResponseSchema.parse(
+          await respond(currentUrl + "&os=Android").json(),
+        );
+        expect(android.summary.appStartWarm.samples).toBe(0);
+        expect(android.releases?.[0].sessions).toBeGreaterThan(0);
+        expect(android.releases?.[0].sessions).toBeLessThan(current.releases![0].sessions!);
+        expect(android.releases?.[0].metrics.ttid.p75).not.toEqual(
+          current.releases?.[0].metrics.ttid.p75,
+        );
+      }
       expect(current.summary.appStartCold.p75).not.toEqual(previous.summary.appStartCold.p75);
 
       const routeName = current.routes[1].route;
       const detailRes = mobilePerformanceResponseSchema.parse(
         await respond(`${currentUrl}&route=${encodeURIComponent(routeName)}&metric=TTID`).json(),
       );
+      expect(detailRes.releases).toBeUndefined();
       expect(detailRes.detail).toBeDefined();
       expect(detailRes.detail!.distribution.length).toBeGreaterThan(0);
       expect(detailRes.detail!.deviceModels.length).toBeGreaterThan(0);

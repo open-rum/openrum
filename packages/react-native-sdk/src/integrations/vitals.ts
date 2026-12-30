@@ -6,17 +6,17 @@ export function rateMobileVital(
 ): MobileVitalEvent["metric"]["rating"] {
   switch (name) {
     case "APP_START_COLD":
-      return value <= 1500 ? "good" : value <= 3000 ? "needs-improvement" : "poor";
+      return value <= 1000 ? "good" : value <= 2500 ? "needs-improvement" : "poor";
     case "APP_START_WARM":
       return value <= 500 ? "good" : value <= 1200 ? "needs-improvement" : "poor";
     case "TTID":
-      return value <= 500 ? "good" : value <= 1200 ? "needs-improvement" : "poor";
+      return value <= 600 ? "good" : value <= 1500 ? "needs-improvement" : "poor";
     case "TTFD":
-      return value <= 1000 ? "good" : value <= 2500 ? "needs-improvement" : "poor";
+      return value <= 1200 ? "good" : value <= 3000 ? "needs-improvement" : "poor";
     case "SLOW_FRAME_RATE":
       return value <= 5 ? "good" : value <= 15 ? "needs-improvement" : "poor";
     case "FROZEN_FRAME_RATE":
-      return value <= 0.5 ? "good" : value <= 2 ? "needs-improvement" : "poor";
+      return value <= 1 ? "good" : value <= 3 ? "needs-improvement" : "poor";
   }
 }
 
@@ -42,9 +42,23 @@ export class FrameRateMonitor {
   start(): void {
     if (this.#running || typeof globalThis.requestAnimationFrame !== "function") return;
     this.#running = true;
-    this.#windowStart = nowMs();
-    this.#lastFrameAt = this.#windowStart;
+    this.#reset(nowMs());
     this.#tick();
+  }
+
+  #reset(at: number): void {
+    this.#totalFrames = this.#slowFrames = this.#frozenFrames = 0;
+    this.#windowStart = this.#lastFrameAt = at;
+  }
+
+  // Attribute shorter windows to the screen that actually produced the frames.
+  finishWindow(at = nowMs()): void {
+    if (this.#totalFrames >= 10) {
+      const slowPct = Math.round((this.#slowFrames / this.#totalFrames) * 10_000) / 100;
+      const frozenPct = Math.round((this.#frozenFrames / this.#totalFrames) * 10_000) / 100;
+      this.#onSample(slowPct, frozenPct);
+    }
+    this.#reset(at);
   }
 
   stop(): void {
@@ -57,8 +71,8 @@ export class FrameRateMonitor {
 
   #tick(): void {
     if (!this.#running) return;
-    this.#rafId = globalThis.requestAnimationFrame((timestamp) => {
-      if (!this.#running) return;
+    const id = globalThis.requestAnimationFrame((timestamp) => {
+      if (!this.#running || this.#rafId !== id) return;
       const current = typeof timestamp === "number" && timestamp > 0 ? timestamp : nowMs();
       const delta = current - this.#lastFrameAt;
       this.#lastFrameAt = current;
@@ -68,16 +82,11 @@ export class FrameRateMonitor {
         if (delta > 700) this.#frozenFrames += 1;
       }
       if (current - this.#windowStart >= this.#windowMs && this.#totalFrames >= 10) {
-        const slowPct = Math.round((this.#slowFrames / this.#totalFrames) * 10_000) / 100;
-        const frozenPct = Math.round((this.#frozenFrames / this.#totalFrames) * 10_000) / 100;
-        this.#onSample(slowPct, frozenPct);
-        this.#windowStart = current;
-        this.#totalFrames = 0;
-        this.#slowFrames = 0;
-        this.#frozenFrames = 0;
+        this.finishWindow(current);
       }
       this.#tick();
     });
+    this.#rafId = id;
   }
 }
 

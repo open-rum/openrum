@@ -1,4 +1,29 @@
 export default {
+  最近接收的应用数据: "Last accepted app data",
+  设备: "Device",
+  应用版本: "App version",
+  "SDK 版本": "SDK version",
+  "请检查拒收原因，修正配置后重新启动应用。":
+    "Check the rejection, update the configuration and restart the app.",
+  "在真机或模拟器上运行应用并切换页面，接收状态会自动更新。":
+    "Launch the app on a device or simulator and navigate to another screen. The status updates automatically.",
+  "3. 记录页面切换": "3. Track screen changes",
+  "默认使用内存队列。如需重启后补发离线事件，请安装并导入 AsyncStorage，在初始化时传入 storage: AsyncStorage。":
+    "The default queue lives in memory. To retry offline events after a restart, install and import AsyncStorage and pass storage: AsyncStorage to init().",
+  导航方式: "Navigation library",
+  "将路由监听加入根布局，使用文件路径模板避免上报动态参数。":
+    "Track routes in your root layout. File templates keep dynamic parameters out of events.",
+  "将页面监听合并到现有的 NavigationContainer，保留原有导航结构。":
+    "Add these callbacks to your existing NavigationContainer and keep its navigator.",
+  "4. 验证设备上报": "4. Verify device reporting",
+  "在开发环境中调用一次 verifyOpenRUM()，测试异常会出现在错误列表中。":
+    "Call verifyOpenRUM() once during development and look for the test error in Issues.",
+  "5. 配置发布版本": "5. Configure releases",
+  "将示例包名、release 和 dist 替换为实际构建信息。iOS 和 Android 分别上传与构建匹配的最终 Source Map。":
+    "Replace the example package name, release and dist with your build values. Upload the matching final source map for each iOS and Android build.",
+  "纯 JS SDK 采集 JavaScript 和 React 异常，原生崩溃与 ANR 暂不采集。":
+    "The JS SDK reports JavaScript and React errors. Native crashes and ANRs are currently unsupported.",
+
   "最近 SDK 请求": "Last SDK request",
   最近拒收: "Last rejection",
   暂无拒收记录: "No rejections recorded",
@@ -17,8 +42,8 @@ export default {
   进阶配置: "Advanced settings",
   "管理上传令牌，还原压缩后的错误堆栈。": "Manage upload tokens and resolve minified stack traces.",
   服务端诊断: "Server diagnostics",
-  "测试事件只检查服务端接收能力，不验证网页 SDK，也不计入仪表盘指标。":
-    "Test events check server ingestion only. They do not verify the browser SDK or count toward dashboard metrics.",
+  "测试事件只检查服务端接收能力，不验证客户端 SDK，也不计入仪表盘指标。":
+    "Test events check server ingestion only. They do not verify the client SDK or count toward dashboard metrics.",
   "服务端已接收测试事件。": "The server accepted the test event.",
   最近采集状态: "Recent collection status",
   最近成功接收: "Last accepted",
@@ -99,15 +124,16 @@ export default {
   "将浏览器地址栏中的 Origin 加入项目 Allowed Origins，保存后刷新已接入页面。不要填写路径或结尾斜杠。":
     "Add the browser origin to Allowed Origins without a path or trailing slash. Save and reload the connected page.",
   上报触发限流: "Ingestion rate limited",
-  "等待 Retry-After 指定时间；若持续发生，请降低 SDK 采样率或检查同一页面是否重复初始化。":
+  "等待 Retry-After 指定时间；若持续发生，请降低 SDK 采样率或检查是否重复初始化 SDK。":
     "Wait for Retry-After. If this persists, lower SDK sampling or check for duplicate initialization.",
   事件队列暂不可用: "Event queue unavailable",
   "检查 Kafka 与 Ingest ready 状态，恢复后点击“发送测试事件”。服务端不会把未入队事件标记为成功。":
     "Check Kafka and Ingest readiness, then send a test event. Unqueued events are never reported as successful.",
+  环境: "Environment",
   环境配置不一致: "Environment mismatch",
-  "确保 SDK environment 与项目环境完全一致，然后重新打开页面。":
-    "Match the SDK environment exactly to the project environment and reopen the page.",
+  "确保 SDK environment 与项目环境完全一致，然后重新打开应用。":
+    "Match the SDK environment exactly to the project environment and reopen the app.",
   事件格式不受支持: "Unsupported event format",
-  "升级到当前 Browser SDK，并检查自定义事件名称和属性是否满足长度限制。":
-    "Update Browser SDK and check custom event name and property length limits.",
+  "升级到最新 SDK，并检查自定义事件名称和属性是否满足长度限制。":
+    "Update the SDK and check custom event name and property length limits.",
 };

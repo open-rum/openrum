@@ -1,14 +1,20 @@
-import type { APIEvent, HeaderMap } from "@openrum/protocol";
-import type { APICaptureRule } from "../config.ts";
+import type { APIEvent } from "@openrum/protocol";
+import { collectHeaders, type CompiledCapture } from "@openrum/protocol/capture";
+import {
+  prepareBody,
+  isTextualContentType,
+  maxBodyReadChars,
+  omittedBody,
+} from "@openrum/protocol/body";
 import { createTraceContext } from "../ids.ts";
-import { sanitizeHttpUrl, scrubHeaders, scrubText } from "../privacy.ts";
+import { sanitizeHttpUrl } from "../privacy.ts";
 
 const ALLOWED_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]);
 
 export interface NetworkIntegrationOptions {
   ignoreUrls: string[];
   tracePropagationTargets: Array<string | RegExp>;
-  getCaptureRules: () => APICaptureRule[];
+  getCapture: () => CompiledCapture | undefined;
   recordApi: (request: APIEvent["request"], trace?: { trace_id: string; span_id?: string }) => void;
   recordBreadcrumb: (method: string, url: string, status?: number, durationMs?: number) => void;
 }
@@ -24,10 +30,11 @@ export function installNetworkIntegration(options: NetworkIntegrationOptions): (
         return originalFetch(input, init);
       }
 
-      const method = normalizeMethod(
+      const rawMethod = (
         init?.method ??
-          (typeof input === "object" && input && "method" in input ? input.method : "GET"),
-      );
+        (typeof input === "object" && input && "method" in input ? input.method : "GET")
+      ).toUpperCase();
+      const method = normalizeMethod(rawMethod);
       const startedAt = nowMs();
 
       let trace: { trace_id: string; span_id?: string } | undefined;
@@ -44,16 +51,27 @@ export function installNetworkIntegration(options: NetworkIntegrationOptions): (
         nextInit = { ...init, headers };
       }
 
-      const rule = findMatchingCaptureRule(options.getCaptureRules(), method, rawUrl);
-      const reqHeaders = rule?.requestHeaders?.length
-        ? pickHeaders(
-            nextInit?.headers ?? (input instanceof Request ? input.headers : undefined),
-            rule.requestHeaders,
-          )
-        : undefined;
+      const sanitized = sanitizeHttpUrl(rawUrl);
+      const rule =
+        sanitized && ALLOWED_METHODS.has(rawMethod)
+          ? options.getCapture()?.select(method, sanitized)
+          : undefined;
+      const headers =
+        rule && (rule.request.length || rule.requestBody)
+          ? new Headers(
+              nextInit?.headers ??
+                (typeof Request !== "undefined" && input instanceof Request
+                  ? input.headers
+                  : undefined),
+            )
+          : undefined;
+      const reqHeaders =
+        rule && headers ? collectHeaders(rule.request, (name) => headers.get(name)) : undefined;
       const reqBody =
-        rule?.captureRequestBody && typeof nextInit?.body === "string"
-          ? scrubText(nextInit.body, 8192)
+        rule?.requestBody &&
+        typeof nextInit?.body === "string" &&
+        isTextualContentType(headers?.get("content-type"))
+          ? prepareBody(nextInit.body)
           : undefined;
 
       try {
@@ -62,18 +80,21 @@ export function installNetworkIntegration(options: NetworkIntegrationOptions): (
           0,
           Math.min(3_600_000, Math.round((nowMs() - startedAt) * 100) / 100),
         );
-        const sanitized = sanitizeHttpUrl(rawUrl);
         if (sanitized) {
-          const resHeaders = rule?.responseHeaders?.length
-            ? pickHeaders(response.headers, rule.responseHeaders)
+          const resHeaders = rule
+            ? collectHeaders(rule.response, (name) => response.headers.get(name))
             : undefined;
           let resBody: string | undefined;
-          if (rule?.captureResponseBody && typeof response.clone === "function") {
+          if (rule?.responseBody && typeof response.clone === "function") {
             try {
-              const text = await response.clone().text();
-              if (text) resBody = scrubText(text, 8192);
+              if (isTextualContentType(response.headers.get("content-type"))) {
+                resBody =
+                  Number(response.headers.get("content-length")) > maxBodyReadChars
+                    ? omittedBody
+                    : prepareBody(await response.clone().text());
+              }
             } catch {
-              // Ignore body read failures.
+              // A response without a readable copy must still reach the app.
             }
           }
           const failure: APIEvent["request"]["failure"] =
@@ -100,7 +121,6 @@ export function installNetworkIntegration(options: NetworkIntegrationOptions): (
           0,
           Math.min(3_600_000, Math.round((nowMs() - startedAt) * 100) / 100),
         );
-        const sanitized = sanitizeHttpUrl(rawUrl);
         if (sanitized) {
           const isAbort = err instanceof Error && err.name === "AbortError";
           options.recordApi(
@@ -157,43 +177,6 @@ function matchesTargets(url: string, targets: Array<string | RegExp>): boolean {
   return targets.some((target) =>
     typeof target === "string" ? url.includes(target) : target.test(url),
   );
-}
-
-function findMatchingCaptureRule(
-  rules: APICaptureRule[],
-  method: string,
-  rawUrl: string,
-): APICaptureRule | undefined {
-  if (rules.length === 0) return undefined;
-  let parsed: URL;
-  try {
-    parsed = new URL(rawUrl);
-  } catch {
-    return undefined;
-  }
-  const host = parsed.host.toLowerCase();
-  return rules.find((rule) => {
-    if (rule.method && rule.method !== method) return false;
-    if (rule.host && rule.host !== host) return false;
-    if (rule.pathPrefix && !parsed.pathname.startsWith(rule.pathPrefix)) return false;
-    return true;
-  });
-}
-
-function pickHeaders(
-  source: HeadersInit | Headers | undefined,
-  allowList: string[],
-): HeaderMap | undefined {
-  if (!source) return undefined;
-  const allowed = new Set(allowList.map((name) => name.toLowerCase()));
-  const collected: HeaderMap = {};
-  const headers = source instanceof Headers ? source : new Headers(source);
-  headers.forEach((value, key) => {
-    if (allowed.has(key.toLowerCase())) {
-      collected[key.toLowerCase()] = value;
-    }
-  });
-  return scrubHeaders(collected);
 }
 
 function nowMs(): number {

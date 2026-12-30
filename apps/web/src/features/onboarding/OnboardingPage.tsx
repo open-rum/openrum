@@ -19,7 +19,7 @@ import { devMockMode } from "@/demo/mode";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ConsolePage, ConsolePageHeader } from "@/components/layout/ConsolePage";
 import { getConnectionStatus, sendTestEvent } from "@/lib/api/client";
-import { getProject, listOrganizations } from "@/lib/api/projects";
+import { getProject, listOrganizations, isNativeSDKPlatform } from "@/lib/api/projects";
 import { recordProductEvent } from "@/lib/telemetry/productEvents";
 import { ProjectCreatePage } from "@/features/projects/ProjectCreatePage";
 import { uploadTokensPath } from "@/features/releases/releaseLinks";
@@ -78,9 +78,12 @@ function ProjectOnboarding({
     import.meta.env.VITE_DEMO_MODE !== "true" &&
     !(import.meta.env.DEV && devMockMode);
   const platform = project.sdkPlatform;
-  const guide = ["react", "vue", "nextjs"].includes(platform)
-    ? "sdk/browser/" + platform + "/"
-    : "sdk/browser/";
+  const mobile = isNativeSDKPlatform(platform);
+  const guide = mobile
+    ? `sdk/${platform}/`
+    : ["react", "vue", "nextjs"].includes(platform)
+      ? "sdk/browser/" + platform + "/"
+      : "sdk/browser/";
 
   return (
     <ConsolePage width="narrow">
@@ -129,9 +132,13 @@ function ProjectOnboarding({
                 : !status
                   ? tr("正在检查 SDK 接入状态")
                   : recentRejection
-                    ? tr("请先检查上方的拒收原因，再刷新接入页面。")
+                    ? mobile
+                      ? tr("请检查拒收原因，修正配置后重新启动应用。")
+                      : tr("请先检查上方的拒收原因，再刷新接入页面。")
                     : !seen
-                      ? tr("打开已安装 SDK 的页面并操作一次，这里会自动更新。")
+                      ? mobile
+                        ? tr("在真机或模拟器上运行应用并切换页面，接收状态会自动更新。")
+                        : tr("打开已安装 SDK 的页面并操作一次，这里会自动更新。")
                       : !queryableAt
                         ? tr("已检测到 SDK 请求，等待数据可查询。")
                         : tr("已检测到 SDK 请求，可前往仪表盘查看数据。")}
@@ -161,7 +168,9 @@ function ProjectOnboarding({
           {tr("进阶配置")}
         </h2>
         <div className="divide-y divide-base-300 rounded-box border border-base-300 bg-base-100">
-          <EventNamingGuide />
+          {(!mobile || platform === "react-native") && (
+            <EventNamingGuide native={platform === "react-native"} />
+          )}
           <a
             href={uploadTokensPath(project.id)}
             className="flex items-center gap-3 px-5 py-4 text-sm hover:bg-base-200/50"
@@ -182,7 +191,7 @@ function ProjectOnboarding({
               </summary>
               <div className="space-y-3 px-5 pb-4 text-sm">
                 <p className="text-base-content/70">
-                  {tr("测试事件只检查服务端接收能力，不验证网页 SDK，也不计入仪表盘指标。")}
+                  {tr("测试事件只检查服务端接收能力，不验证客户端 SDK，也不计入仪表盘指标。")}
                 </p>
                 <Button
                   type="button"
@@ -223,7 +232,7 @@ function OnboardingLoading() {
   );
 }
 
-function EventNamingGuide() {
+function EventNamingGuide({ native }: { native: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const zh = locale === "zh";
   return (
@@ -261,10 +270,10 @@ function EventNamingGuide() {
               : "Choose your own names for other actions, such as payment_failed. Events appear after the first report."}
           </p>
           <pre className="overflow-auto rounded-box bg-base-200 p-4 text-xs">
-            <code>{`import { captureEvent } from "@openrum/browser";
+            <code>{`import { captureEvent } from "@openrum/${native ? "react-native" : "browser"}";
 
 captureEvent("payment_failed", {
-  attributes: { platform: "H5", psp: "Airwallex", payment_method: "Apple Pay", reason: "Timeout" },
+  attributes: { platform: "${native ? "React Native" : "H5"}", psp: "Airwallex", payment_method: "Apple Pay", reason: "Timeout" },
   measurements: { amount: 29.99, duration_ms: 30000 }
 });`}</code>
           </pre>

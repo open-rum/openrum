@@ -9,7 +9,7 @@ import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starli
 `@openrum/react-native` 是面向 **React Native** 与 **Expo**（同时支持 Expo Go / Managed 与 Bare 工程）的纯 TypeScript 监控 SDK。它通过与 Web、iOS、Android 相同的 **Envelope V1** 协议上报数据，一套接入即可在 OpenRUM 控制台中获得**实时观测、移动端性能看板（支持 iOS / Android 切换对比）、错误聚合与 Hermes 源码还原、API 监控、会话时间线、日志与行为分析**。
 
 <Aside type="note" title="零强制原生链接 & 单项目双端">
-  `@openrum/react-native` 为纯 TypeScript 实现，不强制链接任何 iOS/Android 原生模块，无需改动 Xcode 或 Gradle 即可在 Expo Go、Expo Managed 与 Bare React Native 中开箱运行。创建一个 **React Native** 项目即可同时接收该应用的 iOS 与 Android 双端流量，SDK 会自动采集 `os_name`（`iOS` / `Android`）与机型信息以便在控制台按系统区分和筛选。
+  `@openrum/react-native` 为纯 TypeScript 实现，不强制链接任何 iOS/Android 原生模块，无需改动 Xcode 或 Gradle 即可在 Expo Go、Expo Managed 与 Bare React Native 中开箱运行。创建一个 **React Native** 项目即可同时接收该应用的 iOS 与 Android 双端流量，SDK 会自动采集 `os_name`（`iOS` / `Android`）与可用的设备信息以便在控制台按系统区分和筛选。
 </Aside>
 
 ## 快速接入
@@ -124,15 +124,15 @@ import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starli
      </TabItem>
      <TabItem label="Expo Router">
 
-   在根布局中监听 `usePathname()`，路由变化时调用 `trackScreen()`：
+   在根布局中监听 `useSegments()`，路由变化时调用 `trackScreen()`：
 
    ```tsx title="app/_layout.tsx"
    import { useEffect } from "react";
-   import { Stack, usePathname } from "expo-router";
+   import { Stack, useSegments } from "expo-router";
    import { trackScreen } from "@openrum/react-native";
 
    export default function RootLayout() {
-     const pathname = usePathname();
+     const pathname = "/" + useSegments().join("/");
 
      useEffect(() => {
        if (pathname) trackScreen(pathname);
@@ -178,12 +178,12 @@ console.log(diagnostics());
 | **API 请求（`fetch`）** | 拦截 `global.fetch`，记录耗时、状态码、失败分类（`http`/`network`/`abort`），自动跳过 OpenRUM 自身地址；命中 `tracePropagationTargets` 时注入 `traceparent`。 | `captureNetwork: false` |
 | **页面切换（`screen_change`）** | 接入 React Navigation 适配器或调用 `trackScreen()` 后自动发送 `page_view` 与导航面包屑。 | 手动控制 |
 | **前后台生命周期** | 通过 `AppState` 监听切后台立即冲刷队列并更新 `context.app.in_foreground`；后台超 30 分钟切回前台自动轮转 `session_id`。 | `captureAppState: false`、`sessionTimeoutMs` |
-| **移动端性能指标（`mobile_vital`）** | 上报 JS 冷启动 TTI（`APP_START_COLD`）、切页首帧 `TTID`、手动标记的 `TTFD`，以及每 10 秒采样窗口的 JS 慢帧率 / 冻结帧率（含 `0%` 流畅窗口以避免统计偏差）。 | `captureVitals: false` |
+| **移动端性能指标（`mobile_vital`）** | 上报 JS 启动耗时（`APP_START_COLD`）、切页至 JS 帧回调耗时 `TTID`、手动标记的 `TTFD`，以及JS 慢帧率和冻结帧率。每 10 秒、切页或进入后台时结算一次，至少采集 10 个帧间隔才上报，流畅时也会上报 `0%`。 | `captureVitals: false` |
 
 <Aside type="caution" title="当前纯 TypeScript 版本（v0.1）的能力边界">
   因为当前版本不依赖原生桥接代码，请留意以下口径差异：
   - **不包含原生崩溃**：仅捕获 JS 层与 React 渲染层异常，无法捕获底层 C/C++/Swift/Kotlin 导致的原生闪退（SIGSEGV / `NSException` / ANR）。SDK 已预留 `nativeBridge` 扩展口用于后续桥接 `openrum-ios` / `openrum-android`。
-  - **冷启动与帧率口径**：`APP_START_COLD` 从 JS Bundle 模块加载计算到首屏挂载（不含原生进程创建到 JS 引擎启动前的耗时）；慢帧率 / 冻结帧率基于 `requestAnimationFrame` 统计 **JS 线程**掉帧。
+  - **冷启动与帧率口径**：`APP_START_COLD` 从 SDK 模块加载计时至首次调用 `trackScreen()`。`TTID` 测量记录页面到下一次 JS 帧回调的时间。慢帧率和冻结帧率仅统计前台的 JS 线程。SDK 不会自动测量原生启动或热启动。
   - **不支持 Session Replay**：OpenRUM 的会话回放基于浏览器 DOM 录制（rrweb），React Native 原生视图树不支持 DOM 回放。
 </Aside>
 
@@ -344,12 +344,12 @@ init({
   dist: Platform.OS === "ios" ? "ios-20400" : "android-20400",
   packageName: "com.example.shop",
   storage: AsyncStorage,
-  device: {
-    model: "iPhone16,2",
-    network_type: "wifi",
-  },
 });
 ```
+
+队列和匿名访客 ID 按接收地址与公开写入密钥隔离。更换密钥后，旧队列不会转发给新项目。升级时，无法确认归属的旧缓存也不会补发。
+
+配置 `storage` 后，SDK 在发送失败、应用切入后台或关闭时保存待发送事件。发生 JS 致命异常时，SDK 在调用原异常处理器前尝试单独保存该异常。同步存储可以立即写入，异步存储可能在进程退出前来不及完成。未配置存储时，进程退出会清空内存队列。
 
 发送端内置背压保护：
 - `2xx`：清空已送达批次（若服务端返回 `X-OpenRUM-Storage-Pressure: hard-stop` 存储硬熔断，按设计静默丢弃避免重试风暴）；

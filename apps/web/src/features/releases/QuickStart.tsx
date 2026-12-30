@@ -27,6 +27,7 @@ export function QuickStart({
 }) {
   const profile = getSymbolProfile(sdkPlatform);
   const [mode, setMode] = useState<"vite" | "cli">("vite");
+  const [rnPlatform, setRnPlatform] = useState<"android" | "ios">("android");
   const [copied, setCopied] = useState(false);
 
   const viteCode = quickStartSnippet(window.location.origin, projectId);
@@ -35,7 +36,7 @@ export function QuickStart({
     profile.kind === "android"
       ? proguardQuickStartSnippet(window.location.origin, projectId)
       : profile.kind === "react-native"
-        ? reactNativeSourceMapQuickStartSnippet(window.location.origin, projectId)
+        ? reactNativeSourceMapQuickStartSnippet(window.location.origin, projectId, rnPlatform)
         : dsymQuickStartSnippet(window.location.origin, projectId);
   const activeCode = profile.kind === "web" ? (mode === "vite" ? viteCode : cliCode) : mobileCode;
 
@@ -96,6 +97,24 @@ export function QuickStart({
                 {copied ? tr("已复制") : tr("复制代码")}
               </Button>
             </div>
+            {profile.kind === "react-native" && (
+              <div className="join" role="group" aria-label="React Native">
+                {(["android", "ios"] as const).map((os) => (
+                  <button
+                    key={os}
+                    type="button"
+                    className={`btn btn-sm join-item ${os === rnPlatform ? "btn-active" : ""}`}
+                    aria-pressed={os === rnPlatform}
+                    onClick={() => {
+                      setRnPlatform(os);
+                      setCopied(false);
+                    }}
+                  >
+                    {os === "ios" ? "iOS" : "Android"}
+                  </button>
+                ))}
+              </div>
+            )}
             <CodeMockup code={mobileCode} mode="shell" />
           </div>
         )}

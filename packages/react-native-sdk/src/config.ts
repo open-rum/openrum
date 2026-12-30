@@ -3,15 +3,11 @@ import { normalizeSamplingOptions } from "./sampling.ts";
 import type { ErrorLimitOptions } from "./errorLimits.ts";
 import { normalizeErrorLimits } from "./errorLimits.ts";
 
-export interface APICaptureRule {
-  method?: string;
-  host?: string;
-  pathPrefix?: string;
-  requestHeaders?: string[];
-  responseHeaders?: string[];
-  captureRequestBody?: boolean;
-  captureResponseBody?: boolean;
-}
+import {
+  compileCapture,
+  parseCaptureSettings,
+  type CompiledCapture,
+} from "@openrum/protocol/capture";
 
 export interface RemoteConfig {
   version: number;
@@ -21,12 +17,7 @@ export interface RemoteConfig {
   emergencySampleRate?: number;
   errorLimits?: Partial<ErrorLimitOptions>;
   eventFields: Set<string>;
-  apiCaptureRules: APICaptureRule[];
-}
-
-export function deriveConfigEndpoint(ingestEndpoint: string): string {
-  const url = new URL(ingestEndpoint);
-  return `${url.origin}/api/v1/sdk/config`;
+  capture?: CompiledCapture;
 }
 
 export async function fetchRemoteConfig(
@@ -97,28 +88,6 @@ export function parseRemoteConfig(raw: Record<string, unknown>): RemoteConfig | 
   const errorLimits =
     Object.keys(errorLimitsInput).length > 0 ? normalizeErrorLimits(errorLimitsInput) : undefined;
 
-  const apiCaptureRules: APICaptureRule[] = [];
-  const apiCapture = raw.apiCapture as Record<string, unknown> | undefined;
-  if (apiCapture && Array.isArray(apiCapture.rules)) {
-    for (const item of apiCapture.rules) {
-      if (!item || typeof item !== "object") continue;
-      const rule = item as Record<string, unknown>;
-      apiCaptureRules.push({
-        method: typeof rule.method === "string" ? rule.method.toUpperCase() : undefined,
-        host: typeof rule.host === "string" ? rule.host.toLowerCase() : undefined,
-        pathPrefix: typeof rule.pathPrefix === "string" ? rule.pathPrefix : undefined,
-        requestHeaders: Array.isArray(rule.requestHeaders)
-          ? rule.requestHeaders.filter((h): h is string => typeof h === "string")
-          : undefined,
-        responseHeaders: Array.isArray(rule.responseHeaders)
-          ? rule.responseHeaders.filter((h): h is string => typeof h === "string")
-          : undefined,
-        captureRequestBody: rule.captureRequestBody === true,
-        captureResponseBody: rule.captureResponseBody === true,
-      });
-    }
-  }
-
   return {
     version,
     refreshAfterSeconds,
@@ -127,6 +96,6 @@ export function parseRemoteConfig(raw: Record<string, unknown>): RemoteConfig | 
     emergencySampleRate,
     errorLimits,
     eventFields,
-    apiCaptureRules,
+    capture: compileCapture(parseCaptureSettings(raw.apiCapture)),
   };
 }

@@ -24,13 +24,14 @@ type ConnectionStatusHandler struct {
 }
 
 type connectionStatusResponse struct {
-	KeyConfigured        bool    `json:"keyConfigured"`
-	SDKConnected         bool    `json:"sdkConnected"`
-	LastSDKSeenAt        *string `json:"lastSdkSeenAt"`
-	LastEventReceivedAt  *string `json:"lastEventReceivedAt"`
-	LastEventQueryableAt *string `json:"lastEventQueryableAt"`
-	LastRejectReason     *string `json:"lastRejectReason"`
-	LastRejectAt         *string `json:"lastRejectAt"`
+	LastMobile           *ingest.MobileConnection `json:"lastMobile,omitempty"`
+	KeyConfigured        bool                     `json:"keyConfigured"`
+	SDKConnected         bool                     `json:"sdkConnected"`
+	LastSDKSeenAt        *string                  `json:"lastSdkSeenAt"`
+	LastEventReceivedAt  *string                  `json:"lastEventReceivedAt"`
+	LastEventQueryableAt *string                  `json:"lastEventQueryableAt"`
+	LastRejectReason     *string                  `json:"lastRejectReason"`
+	LastRejectAt         *string                  `json:"lastRejectAt"`
 }
 
 func NewConnectionStatusHandler(keys connectionProjectKeys, status ingest.ConnectionStatusReader, logger zerolog.Logger) *ConnectionStatusHandler {
@@ -70,6 +71,7 @@ func (handler *ConnectionStatusHandler) Get(writer http.ResponseWriter, request 
 		}
 	}
 	response := connectionStatusResponse{
+		LastMobile:           status.LastMobile,
 		KeyConfigured:        keyConfigured,
 		SDKConnected:         sdkConnected,
 		LastSDKSeenAt:        formatConnectionTime(status.LastSDKSeenAt),

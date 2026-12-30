@@ -5,6 +5,9 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./capture": "./src/capture.ts",
+    "./body": "./src/body.ts",
+    "./capture-text": "./src/capture-text.ts",
     "./dsn": "./src/dsn.ts",
     "./schema": "./schema/envelope-v1.json"
   },

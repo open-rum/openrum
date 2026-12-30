@@ -222,7 +222,7 @@ func (handler *Handler) ServeHTTP(response http.ResponseWriter, request *http.Re
 		httpx.WriteError(response, request, http.StatusServiceUnavailable, "INGEST_UNAVAILABLE", "Events could not be durably accepted. Retry later.")
 		return
 	}
-	handler.markEventReceived(request.Context(), access.Project.ID, receivedAt)
+	handler.markEventReceived(request.Context(), access.Project, receivedAt, envelope)
 	if len(result.Rejected) > 0 {
 		handler.markRejected(request.Context(), access.Project.ID, ingest.RejectInvalidEvent)
 	}
@@ -383,10 +383,25 @@ func (handler *Handler) markSDKSeen(ctx context.Context, projectID uuid.UUID, at
 	}
 }
 
-func (handler *Handler) markEventReceived(ctx context.Context, projectID uuid.UUID, at time.Time) {
-	if handler.connection != nil {
-		_ = handler.connection.MarkEventReceived(context.WithoutCancel(ctx), projectID, at)
+func (handler *Handler) markEventReceived(ctx context.Context, project metadata.Project, at time.Time, envelope event.EnvelopeV1) {
+	if handler.connection == nil {
+		return
 	}
+	ctx = context.WithoutCancel(ctx)
+	if recorder, ok := handler.connection.(interface {
+		MarkMobileReceived(context.Context, uuid.UUID, time.Time, ingest.MobileConnection) error
+	}); ok && project.IsNativePlatform() {
+		c := envelope.Context
+		mobile := ingest.MobileConnection{SDKVersion: envelope.SDK.Version, Environment: c.Environment, Release: c.Release, Dist: c.Dist}
+		if c.Device != nil {
+			mobile.OS = c.Device.OSName
+			mobile.OSVersion = c.Device.OSVersion
+			mobile.Model = c.Device.Model
+		}
+		_ = recorder.MarkMobileReceived(ctx, project.ID, at, mobile)
+		return
+	}
+	_ = handler.connection.MarkEventReceived(ctx, project.ID, at)
 }
 
 func (handler *Handler) markRejected(ctx context.Context, projectID uuid.UUID, reason ingest.RejectReason) {

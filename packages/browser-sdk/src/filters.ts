@@ -47,33 +47,8 @@ const extensionSchemes = [
 const maxRules = 50;
 const maxPatternLength = 200;
 
-/**
- * Matches a value against a pattern whose only metacharacter is `*`, using the
- * same rules as the server.
- *
- * Regular expressions are deliberately not supported. The server compiles these
- * patterns with RE2, which has no backtracking and rejects lookahead, while a
- * browser's RegExp accepts more syntax and can hang on a pattern that looks
- * harmless. One wildcard means the same thing in both places.
- */
-export function matchesGlob(pattern: string, value: string): boolean {
-  const segments = pattern.toLowerCase().split("*");
-  const subject = value.toLowerCase();
-  if (segments.length === 1) return subject === segments[0];
-
-  const leading = segments[0];
-  const trailing = segments[segments.length - 1];
-  if (!subject.startsWith(leading)) return false;
-  let rest = subject.slice(leading.length);
-  for (const middle of segments.slice(1, -1)) {
-    const index = rest.indexOf(middle);
-    if (index < 0) return false;
-    rest = rest.slice(index + middle.length);
-  }
-  // Checked against the remainder so `a*a` does not match a lone "a" by
-  // letting one character satisfy both anchors.
-  return rest.endsWith(trailing);
-}
+export { matchesGlob } from "@openrum/protocol/capture";
+import { matchesGlob } from "@openrum/protocol/capture";
 
 export interface CompiledFilters {
   /** Reports whether the event would be discarded by the server anyway. */

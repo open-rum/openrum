@@ -1,4 +1,5 @@
-import { sanitizeURL } from "./url.ts";
+import { emailPattern, scrubText } from "@openrum/protocol/capture-text";
+export { scrubText } from "@openrum/protocol/capture-text";
 
 const MAX_ATTRIBUTES = 20;
 const MAX_KEY_LENGTH = 64;
@@ -23,10 +24,6 @@ const reservedKeys = new Set([
 
 const sensitiveKeyPattern =
   /(?:authorization|cookie|csrf|cvv|e-?mail|pass(?:word|phrase)?|phone|secret|session|token|credit.?card)/i;
-const emailPattern = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
-const bearerPattern = /\b(?:bearer|basic)\s+[A-Za-z0-9._~+/=-]+/gi;
-const cardPattern = /\b(?:\d[ -]*?){13,19}\b/g;
-
 export interface AttributeDiagnostics {
   droppedAttributes: number;
 }
@@ -95,15 +92,6 @@ export function sanitizeUserID(value: string | undefined): string | undefined {
   }
   emailPattern.lastIndex = 0;
   return value;
-}
-
-export function scrubText(value: string): string {
-  const normalizedURL = /^https?:\/\//i.test(value) ? sanitizeURL(value) : undefined;
-  const source = normalizedURL ?? value;
-  return source
-    .replace(emailPattern, "[REDACTED_EMAIL]")
-    .replace(bearerPattern, "[REDACTED_TOKEN]")
-    .replace(cardPattern, "[REDACTED_NUMBER]");
 }
 
 function isAllowedKey(key: string): boolean {

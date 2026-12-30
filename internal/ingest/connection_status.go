@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -42,7 +43,20 @@ var validRejectReasons = map[RejectReason]struct{}{
 	RejectInvalidEvent: {}, RejectIngestUnavailable: {},
 }
 
+// Only retain the last accepted build and device description. Never store the
+// envelope, user, session, request headers or tags in the status cache.
+type MobileConnection struct {
+	OS          string `json:"os,omitempty"`
+	OSVersion   string `json:"osVersion,omitempty"`
+	Model       string `json:"model,omitempty"`
+	Release     string `json:"release,omitempty"`
+	Dist        string `json:"dist,omitempty"`
+	SDKVersion  string `json:"sdkVersion"`
+	Environment string `json:"environment"`
+}
+
 type ConnectionStatus struct {
+	LastMobile           *MobileConnection
 	LastSDKSeenAt        *time.Time
 	LastEventReceivedAt  *time.Time
 	LastEventQueryableAt *time.Time
@@ -96,7 +110,16 @@ func (status *RedisConnectionStatus) MarkSDKSeen(ctx context.Context, projectID 
 }
 
 func (status *RedisConnectionStatus) MarkEventReceived(ctx context.Context, projectID uuid.UUID, at time.Time) error {
-	return status.advance(ctx, projectID, "last_event_received_at", at, "", "")
+	return status.advance(ctx, projectID, "last_event_received_at", at, "last_mobile", "")
+}
+
+// Store the device atomically with its timestamp, including out-of-order arrivals.
+func (status *RedisConnectionStatus) MarkMobileReceived(ctx context.Context, projectID uuid.UUID, at time.Time, mobile MobileConnection) error {
+	raw, err := json.Marshal(mobile)
+	if err != nil {
+		return err
+	}
+	return status.advance(ctx, projectID, "last_event_received_at", at, "last_mobile", string(raw))
 }
 
 func (status *RedisConnectionStatus) MarkEventQueryable(ctx context.Context, projectID uuid.UUID, at time.Time) error {
@@ -135,6 +158,12 @@ func (status *RedisConnectionStatus) GetConnectionStatus(ctx context.Context, pr
 		LastEventReceivedAt:  parseStatusTime(fields["last_event_received_at"]),
 		LastEventQueryableAt: parseStatusTime(fields["last_event_queryable_at"]),
 		LastRejectAt:         parseStatusTime(fields["last_reject_at"]),
+	}
+	if raw := fields["last_mobile"]; raw != "" && result.LastEventReceivedAt != nil {
+		var mobile MobileConnection
+		if json.Unmarshal([]byte(raw), &mobile) == nil && mobile.SDKVersion != "" {
+			result.LastMobile = &mobile
+		}
 	}
 	if reason := RejectReason(fields["last_reject_reason"]); reason != "" {
 		if _, ok := validRejectReasons[reason]; ok {

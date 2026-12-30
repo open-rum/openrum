@@ -132,7 +132,7 @@ export function mockMobilePerformance(
       screenViews,
       appStartCold: makeMetric(isLauncher ? base.cold * latencyScale : null, launchSamples),
       appStartWarm: makeMetric(
-        isLauncher ? base.warm * latencyScale : null,
+        isLauncher && platform !== "react-native" ? base.warm * latencyScale : null,
         Math.round(launchSamples * 0.68),
       ),
       ttid: makeMetric(base.ttid * routeFactor * latencyScale, ttidSamples),
@@ -157,7 +157,7 @@ export function mockMobilePerformance(
           Math.max(40, Math.round(totalViews * 0.14)),
         ),
         appStartWarm: makeMetric(
-          base.warm * latencyScale,
+          platform === "react-native" ? null : base.warm * latencyScale,
           Math.max(35, Math.round(totalViews * 0.09)),
         ),
         ttid: makeMetric(
@@ -285,7 +285,11 @@ export function mockMobilePerformance(
           ? `app://com.acme.shop${activeRouteRow.route}`
           : `app://${activeRouteRow.route}`,
         os: sampleOS,
-        osVersion: activeOSVersions[i % activeOSVersions.length],
+        osVersion:
+          activeOSVersions
+            .filter((v) => v.startsWith(sampleOS))[0]
+            ?.replace(sampleOS, "")
+            .trim() || activeOSVersions[i % activeOSVersions.length],
         deviceModel,
         deviceType: i % 5 === 4 ? "tablet" : "mobile",
         country: countries[i % countries.length],
@@ -313,6 +317,31 @@ export function mockMobilePerformance(
     summary,
     trend,
     routes: requestedRoute ? [] : routeSpecs,
+    releases: requestedRoute
+      ? undefined
+      : spec.releases.map((release, i) => {
+          const share = [0.55, 0.32, 0.13][i] ?? 0.05;
+          const sessions = Math.round((totalViews * share) / 4);
+          const factor = [0.91, 1.05, 1.16][i] ?? 1;
+          const metric = (value: number, rate = false) =>
+            makeMetric(value * latencyScale * factor, sessions, rate);
+          return {
+            release,
+            sessions,
+            visitors: Math.round(sessions * 0.85),
+            errorSessions: Math.round(sessions * (0.014 + i * 0.009)),
+            metrics: {
+              route: "",
+              screenViews: Math.round(totalViews * share),
+              appStartCold: metric(base.cold),
+              appStartWarm: platform === "react-native" ? makeMetric(null, 0) : metric(base.warm),
+              ttid: metric(base.ttid),
+              ttfd: metric(base.ttfd),
+              slowFrameRate: metric(base.slow, true),
+              frozenFrameRate: metric(base.frozen, true),
+            },
+          };
+        }),
     detail,
     facets: {
       releases: spec.releases.map((value, i) => ({

@@ -9,7 +9,7 @@ export const rejectGuidance: Record<string, { title: string; action: string }> =
   RATE_LIMITED: {
     title: tr("上报触发限流"),
     action: tr(
-      "等待 Retry-After 指定时间；若持续发生，请降低 SDK 采样率或检查同一页面是否重复初始化。",
+      "等待 Retry-After 指定时间；若持续发生，请降低 SDK 采样率或检查是否重复初始化 SDK。",
     ),
   },
   INGEST_UNAVAILABLE: {
@@ -20,10 +20,10 @@ export const rejectGuidance: Record<string, { title: string; action: string }> =
   },
   ENVIRONMENT_MISMATCH: {
     title: tr("环境配置不一致"),
-    action: tr("确保 SDK environment 与项目环境完全一致，然后重新打开页面。"),
+    action: tr("确保 SDK environment 与项目环境完全一致，然后重新打开应用。"),
   },
   INVALID_EVENT: {
     title: tr("事件格式不受支持"),
-    action: tr("升级到当前 Browser SDK，并检查自定义事件名称和属性是否满足长度限制。"),
+    action: tr("升级到最新 SDK，并检查自定义事件名称和属性是否满足长度限制。"),
   },
 };

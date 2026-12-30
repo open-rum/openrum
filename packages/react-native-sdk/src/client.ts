@@ -1,4 +1,3 @@
-import { parseOpenRUMDSN } from "@openrum/protocol/dsn";
 import type {
   APIEvent,
   CustomEvent,
@@ -11,12 +10,7 @@ import type {
   MobileVitalName,
   PageViewEvent,
 } from "@openrum/protocol";
-import {
-  deriveConfigEndpoint,
-  fetchRemoteConfig,
-  type APICaptureRule,
-  type RemoteConfig,
-} from "./config.ts";
+import { fetchRemoteConfig, type RemoteConfig } from "./config.ts";
 import { ContextManager } from "./context.ts";
 import {
   ErrorLimiter,
@@ -29,7 +23,7 @@ import { installAppStateIntegration } from "./integrations/appState.ts";
 import { installGlobalErrorHandlers } from "./integrations/errors.ts";
 import { installNetworkIntegration } from "./integrations/network.ts";
 import { FrameRateMonitor, rateMobileVital } from "./integrations/vitals.ts";
-import { scrubAttributes, scrubMeasurements, scrubText } from "./privacy.ts";
+import { parseNativeDSN, scrubAttributes, scrubMeasurements, scrubText } from "./privacy.ts";
 import { resolveRuntime } from "./runtime.ts";
 import {
   deterministicFraction,
@@ -39,7 +33,7 @@ import {
   shouldSample,
   type SamplingOptions,
 } from "./sampling.ts";
-import { SDK_VERSION, Transport } from "./transport.ts";
+import { SDK_VERSION, Transport, storageScope } from "./transport.ts";
 import type {
   BreadcrumbInput,
   CaptureCustomEventOptions,
@@ -74,10 +68,12 @@ export class ReactNativeClient {
   #closed = false;
   #screenStartedAt = nowMs();
   #coldStartEmitted = false;
+  #screenGeneration = 0;
+  #foreground = true;
   #frameMonitor?: FrameRateMonitor;
 
   constructor(options: ReactNativeClientOptions) {
-    const parsed = parseOpenRUMDSN(options.dsn);
+    const parsed = parseNativeDSN(options.dsn);
     const environment = VALID_ENVIRONMENTS.has(options.environment ?? "")
       ? options.environment!
       : "production";
@@ -92,7 +88,11 @@ export class ReactNativeClient {
     });
 
     const runtime = resolveRuntime(options.runtime);
+    this.#foreground =
+      options.captureAppState === false ||
+      (runtime.currentAppState !== "background" && runtime.currentAppState !== "inactive");
     this.#context = new ContextManager({
+      scope: storageScope(parsed.endpoint, parsed.writeKey),
       environment,
       release: options.release,
       dist: options.dist,
@@ -128,7 +128,7 @@ export class ReactNativeClient {
     this.#configEndpoint =
       options.configEndpoint === false
         ? null
-        : options.configEndpoint || deriveConfigEndpoint(parsed.endpoint);
+        : options.configEndpoint || `${parsed.origin}/api/v1/sdk/config`;
 
     this.#transport.start();
     void this.#bootstrapAsync();
@@ -147,7 +147,7 @@ export class ReactNativeClient {
         installNetworkIntegration({
           ignoreUrls,
           tracePropagationTargets: options.tracePropagationTargets ?? [],
-          getCaptureRules: () => this.#getApiCaptureRules(),
+          getCapture: () => this.#remoteConfig?.capture,
           recordApi: (request, trace) => this.#captureApi(request, trace),
           recordBreadcrumb: (method, url, status, durationMs) => {
             this.addBreadcrumb({
@@ -167,10 +167,17 @@ export class ReactNativeClient {
           runtime,
           sessionTimeoutMs: options.sessionTimeoutMs ?? DEFAULT_SESSION_TIMEOUT_MS,
           onBackground: () => {
+            this.#foreground = false;
+            this.#screenGeneration++;
+            this.#frameMonitor?.finishWindow();
+            this.#frameMonitor?.stop();
             this.#errorLimiter.flush();
+            void this.#transport.checkpoint();
             void this.flush();
           },
           onForeground: (rotated) => {
+            this.#foreground = true;
+            this.#frameMonitor?.start();
             if (rotated) {
               this.#sessionFraction = deterministicFraction(this.#context.sessionId);
               this.#syncNativeBridge();
@@ -189,7 +196,7 @@ export class ReactNativeClient {
         this.recordMobileVital("SLOW_FRAME_RATE", slowPct);
         this.recordMobileVital("FROZEN_FRAME_RATE", frozenPct);
       });
-      this.#frameMonitor.start();
+      if (this.#foreground) this.#frameMonitor.start();
       this.#cleanups.push(() => this.#frameMonitor?.stop());
     }
 
@@ -198,7 +205,7 @@ export class ReactNativeClient {
 
   async #bootstrapAsync(): Promise<void> {
     await this.#context.hydrateAnonymousId();
-    await this.#transport.restoreOfflineQueue();
+
     if (this.#configEndpoint) {
       await this.#refreshRemoteConfig();
     }
@@ -207,6 +214,7 @@ export class ReactNativeClient {
   async #refreshRemoteConfig(): Promise<void> {
     if (this.#closed || !this.#configEndpoint) return;
     const config = await fetchRemoteConfig(this.#configEndpoint, this.#dsnKey, this.#fetchFn);
+    if (!config && this.#remoteConfig) this.#remoteConfig.capture = undefined;
     if (config && !this.#closed) {
       this.#remoteConfig = config;
       this.#sampling = config.sampling;
@@ -233,10 +241,6 @@ export class ReactNativeClient {
     return this.#remoteConfig.eventFields.has(field);
   }
 
-  #getApiCaptureRules(): APICaptureRule[] {
-    return this.#remoteConfig?.apiCaptureRules ?? [];
-  }
-
   #syncNativeBridge(): void {
     this.#options.nativeBridge?.syncContext?.({
       sessionId: this.#context.sessionId,
@@ -251,13 +255,15 @@ export class ReactNativeClient {
   trackScreen(route: string, title?: string): void {
     if (this.#closed) return;
     const now = nowMs();
+    const generation = ++this.#screenGeneration;
+    this.#frameMonitor?.finishWindow(now);
+    this.#context.setRoute(route, title);
     if (!this.#coldStartEmitted && this.#options.captureVitals !== false) {
       this.#coldStartEmitted = true;
       const coldMs = Math.max(0, Math.round((now - MODULE_LOADED_AT) * 100) / 100);
       this.recordMobileVital("APP_START_COLD", coldMs);
     }
 
-    this.#context.setRoute(route, title);
     this.#screenStartedAt = now;
     const navType = this.#supportsField("screen_change") ? "screen_change" : "route_change";
     const event: PageViewEvent = {
@@ -270,11 +276,12 @@ export class ReactNativeClient {
 
     if (
       this.#options.captureVitals !== false &&
+      this.#foreground &&
       typeof globalThis.requestAnimationFrame === "function"
     ) {
       const started = this.#screenStartedAt;
       globalThis.requestAnimationFrame(() => {
-        if (this.#closed) return;
+        if (this.#closed || !this.#foreground || generation !== this.#screenGeneration) return;
         const ttid = Math.max(0, Math.round((nowMs() - started) * 100) / 100);
         this.recordMobileVital("TTID", ttid);
       });
@@ -331,7 +338,8 @@ export class ReactNativeClient {
     const transformed = this.#applyBeforeSend(event);
     if (!transformed || transformed.type !== "error") return;
 
-    const key = errorKey(transformed);
+    const fatal = options.mechanism === "rn.fatal_error";
+    const key = (fatal ? "fatal:" : "") + errorKey(transformed);
     if (this.#errorLimiter.repeat(key, transformed.timestamp)) {
       return;
     }
@@ -358,7 +366,7 @@ export class ReactNativeClient {
       includeDeviceContext: this.#supportsField("device_context"),
     });
     this.#errorLimiter.track(key, { event: enriched, context });
-    this.#transport.enqueue({ event: enriched, context });
+    this.#transport.enqueue({ event: enriched, context }, fatal);
   }
 
   captureEvent(name: string, options: CaptureCustomEventOptions = {}): void {
@@ -450,8 +458,7 @@ export class ReactNativeClient {
     }
     this.#cleanups.length = 0;
     this.#errorLimiter.flush();
-    await this.#transport.flush();
-    this.#transport.stop();
+    await this.#transport.close();
   }
 
   diagnostics(): DiagnosticsSnapshot {

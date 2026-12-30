@@ -1,3 +1,4 @@
+import { locale, formatLocale } from "@/i18n";
 import { useId, useMemo, useState, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -217,12 +218,14 @@ function ringPoint(distance: number, angle: number) {
 
 function MobileScoreRing({
   scoring,
+  startupLabel,
   activeMetric,
   selectedMetric,
   onHoverMetric,
   onSelectMetric,
 }: {
   scoring: MobileOverallScore;
+  startupLabel: string;
   activeMetric: MobileVitalKey | null;
   selectedMetric: MobileVitalKey;
   onHoverMetric: (key: MobileVitalKey | null) => void;
@@ -245,6 +248,7 @@ function MobileScoreRing({
     const sin = Math.sin(middle);
     return {
       ...metric,
+      label: metric.key === "appStartCold" ? startupLabel : metric.label,
       color: RATING_COLOR[scoreRating(metric.score)],
       contribution:
         metric.score === null || !availableWeight
@@ -271,8 +275,8 @@ function MobileScoreRing({
       data-active={focused?.key ?? undefined}
     >
       <desc id={descriptionId}>
-        环段长度表示权重，填色比例表示单项得分，按冷启动 30%、TTID 25%、慢帧率 25%、冻结帧率 20%
-        加权计算。
+        环段长度表示权重，填色比例表示单项得分，按{startupLabel} 30%、TTID 25%、慢帧率 25%、冻结帧率
+        20% 加权计算。
       </desc>
       <circle
         className="performance-ring-disc"
@@ -834,14 +838,12 @@ function BreakdownCard({
   rows,
   def,
   percentile,
-  valuePrefix,
   showFirstSeen,
 }: {
   title: string;
   rows: MobileFacetRow[];
   def: MobileVitalDefinition;
   percentile: PerformancePercentile;
-  valuePrefix?: string;
   showFirstSeen?: boolean;
 }) {
   return (
@@ -862,9 +864,7 @@ function BreakdownCard({
                   className="flex items-center justify-between gap-3 text-xs py-1 border-b border-base-200/70 last:border-b-0"
                 >
                   <div className="min-w-0 flex items-center gap-2">
-                    <span className="font-mono truncate text-base-content">
-                      {valuePrefix ? `${valuePrefix} ${row.value}` : row.value}
-                    </span>
+                    <span className="font-mono truncate text-base-content">{row.value}</span>
                     {firstSeenDate && (
                       <span className="shrink-0 text-[11px] text-base-content/50">
                         首见 {firstSeenDate}
@@ -884,6 +884,146 @@ function BreakdownCard({
             })}
           </div>
         )}
+      </div>
+    </section>
+  );
+}
+
+const zh = locale === "zh";
+const rnVitals = MOBILE_VITALS.filter((def) => def.key !== "appStartWarm").map((def) => {
+  switch (def.key) {
+    case "appStartCold":
+      return {
+        ...def,
+        label: zh ? "JS 启动" : "JS startup",
+        shortLabel: zh ? "JS 启动" : "JS startup",
+        description: zh ? "SDK 模块加载至首次记录页面" : "SDK load to first screen event",
+      };
+    case "ttid":
+      return {
+        ...def,
+        description: zh ? "记录页面至下次 JS 帧回调" : "Screen event to next JS frame callback",
+      };
+    case "ttfd":
+      return {
+        ...def,
+        description: zh ? "记录页面至手动标记可交互" : "Screen event to manual interactive mark",
+      };
+    case "slowFrameRate":
+      return {
+        ...def,
+        description: zh ? "JS 帧间隔超过 16.7 ms 的比例" : "JS frame intervals above 16.7 ms",
+      };
+    case "frozenFrameRate":
+      return {
+        ...def,
+        description: zh ? "JS 帧间隔超过 700 ms 的比例" : "JS frame intervals above 700 ms",
+      };
+    default:
+      return def;
+  }
+});
+const rnScreens = rnVitals.filter((def) => def.scope === "screen");
+
+function ReleaseHealth({
+  rows,
+  percentile,
+  nativeJS,
+}: {
+  rows: NonNullable<MobilePerformanceResponse["releases"]>;
+  percentile: PerformancePercentile;
+  nativeJS: boolean;
+}) {
+  const metrics = (nativeJS ? rnVitals : MOBILE_VITALS).filter((def) =>
+    ["appStartCold", "ttid", "slowFrameRate", "frozenFrameRate"].includes(def.key),
+  );
+  return (
+    <section className="card card-border bg-base-100">
+      <div className="card-body gap-4">
+        <div>
+          <h2 className="text-base font-semibold">{zh ? "版本健康度" : "Release health"}</h2>
+          <p className="mt-1 text-xs text-base-content/70">
+            {zh
+              ? "按页面浏览量展示前 10 个版本。错误会话指记录过错误的会话，包含已处理异常。"
+              : "Top 10 releases by screen views. Sessions with errors include handled exceptions."}
+          </p>
+        </div>
+        <div className="overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{zh ? "应用版本" : "Release"}</TableHead>
+                <TableHead className="text-right">{zh ? "访客" : "Visitors"}</TableHead>
+                <TableHead className="text-right">{zh ? "会话" : "Sessions"}</TableHead>
+                <TableHead className="text-right">
+                  {zh ? "错误会话占比" : "Sessions with errors"}
+                </TableHead>
+                {metrics.map((def) => (
+                  <TableHead key={def.key} className="text-right">
+                    {zh
+                      ? def.shortLabel
+                      : def.key === "appStartCold" && nativeJS
+                        ? "JS startup"
+                        : def.code}{" "}
+                    · {percentile.toUpperCase()}
+                  </TableHead>
+                ))}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((row) => (
+                <TableRow key={row.release}>
+                  <TableCell className="font-mono">{row.release}</TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {row.visitors?.toLocaleString(formatLocale) ?? "—"}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {row.sessions?.toLocaleString(formatLocale) ?? "—"}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {row.sessions && row.errorSessions !== undefined ? (
+                      <>
+                        {((100 * row.errorSessions) / row.sessions).toFixed(2)}%{" "}
+                        <span className="text-xs text-base-content/70">
+                          ({row.errorSessions.toLocaleString(formatLocale)})
+                        </span>
+                      </>
+                    ) : (
+                      "—"
+                    )}
+                  </TableCell>
+                  {metrics.map((def) => {
+                    const metric = row.metrics[def.key];
+                    const value = mobileMetricValue(metric, percentile);
+                    return (
+                      <TableCell key={def.key} className="text-right tabular-nums">
+                        {value === null ? (
+                          "—"
+                        ) : (
+                          <Badge
+                            variant={
+                              metric.sufficient
+                                ? ratingBadgeVariant(mobileVitalRating(def, value))
+                                : "secondary"
+                            }
+                          >
+                            {formatMobileVital(def.unit, value)}
+                            {metric.sufficient ? "" : " *"}
+                          </Badge>
+                        )}
+                      </TableCell>
+                    );
+                  })}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+        <p className="text-xs text-base-content/70">
+          {zh
+            ? "访客与错误按重叠会话统计，归入会话最后使用的版本。* 表示样本较少，— 表示暂无数据。"
+            : "Visitors and errors use overlapping sessions grouped by last release. * indicates limited samples. — indicates missing data."}
+        </p>
       </div>
     </section>
   );
@@ -917,12 +1057,19 @@ export function MobilePerformanceView({ project }: { project: Project }) {
   const [hoveredScoreMetric, setHoveredScoreMetric] = useState<MobileVitalKey | null>(null);
   const [routeSearch, setRouteSearch] = useState("");
 
-  const selectedMetric = activeRoute ? detailMetric : overviewMetric;
+  const rn = project.sdkPlatform === "react-native";
+  const definitions = rn ? rnVitals : MOBILE_VITALS;
+  const screenVitals = rn ? rnScreens : MOBILE_SCREEN_VITALS;
+  const selectedMetric = activeRoute
+    ? detailMetric
+    : rn && overviewMetric === "appStartWarm"
+      ? "appStartCold"
+      : overviewMetric;
   const setSelectedMetric = (next: MobileVitalKey) => {
     if (activeRoute) setDetailMetric(next);
     else setOverviewMetric(next);
   };
-  const activeDef = MOBILE_VITALS.find((v) => v.key === selectedMetric) ?? MOBILE_VITALS[0];
+  const activeDef = definitions.find((v) => v.key === selectedMetric) ?? definitions[0];
 
   const durationMs = to.getTime() - from.getTime();
   const prevWindow = useMemo(() => previousRange(from, to), [from, to]);
@@ -1039,14 +1186,12 @@ export function MobilePerformanceView({ project }: { project: Project }) {
 
   const detailVitals = useMemo(() => {
     const summary = query.data?.summary;
-    if (!summary) return MOBILE_SCREEN_VITALS;
-    const launchVitals = MOBILE_VITALS.filter(
+    if (!summary) return screenVitals;
+    const launchVitals = definitions.filter(
       (def) => def.scope === "app" && summary[def.key].samples > 0,
     );
-    return launchVitals.length > 0
-      ? [...MOBILE_SCREEN_VITALS, ...launchVitals]
-      : MOBILE_SCREEN_VITALS;
-  }, [query.data?.summary]);
+    return launchVitals.length > 0 ? [...screenVitals, ...launchVitals] : screenVitals;
+  }, [query.data?.summary, definitions, screenVitals]);
 
   const platformLabel =
     project.sdkPlatform === "ios"
@@ -1094,7 +1239,11 @@ export function MobilePerformanceView({ project }: { project: Project }) {
         description={
           activeRoute && query.data?.summary
             ? `${query.data.summary.screenViews.toLocaleString("zh-CN")} 次页面浏览`
-            : undefined
+            : rn
+              ? locale === "zh"
+                ? "性能数据来自 JS 线程。启动耗时从 SDK 模块加载算起，原生进程启动和 UI 线程耗时未计入。"
+                : "JS thread metrics start at SDK module load and exclude native startup and UI thread rendering."
+              : undefined
         }
         actions={
           <div className="flex items-center gap-2">
@@ -1156,7 +1305,13 @@ export function MobilePerformanceView({ project }: { project: Project }) {
           <EmptyState
             icon={ActivityIcon}
             title="当前时间范围内暂无移动端性能数据"
-            description="接入 OpenRUM 移动端 SDK 后，冷热启动、TTID/TTFD 与慢帧率将自动汇总于此。"
+            description={
+              rn
+                ? locale === "zh"
+                  ? "接入导航并调用 trackScreen() 后可查看 JS 启动与页面指标。"
+                  : "Connect navigation and call trackScreen() to see JS startup and screen metrics."
+                : "接入 OpenRUM 移动端 SDK 后，冷热启动、TTID/TTFD 与慢帧率将自动汇总于此。"
+            }
           />
         ) : activeRoute && detail ? (
           /* ===================== Route Detail View ===================== */
@@ -1214,11 +1369,10 @@ export function MobilePerformanceView({ project }: { project: Project }) {
                 showFirstSeen
               />
               <BreakdownCard
-                title={`按 ${platformLabel} 版本拆解`}
+                title="按系统版本拆解"
                 rows={detail.osVersions}
                 def={activeDef}
                 percentile={percentile}
-                valuePrefix={platformLabel}
               />
               <BreakdownCard
                 title="按国家或地区拆解"
@@ -1343,6 +1497,7 @@ export function MobilePerformanceView({ project }: { project: Project }) {
                   <CardContent>
                     <MobileScoreRing
                       scoring={scoring}
+                      startupLabel={rn ? (zh ? "JS 启动" : "JS startup") : "冷启动"}
                       activeMetric={hoveredScoreMetric}
                       selectedMetric={selectedMetric}
                       onHoverMetric={setHoveredScoreMetric}
@@ -1368,7 +1523,7 @@ export function MobilePerformanceView({ project }: { project: Project }) {
               {/* Semantically Grouped 6 Mobile Vitals */}
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
                 {MOBILE_GROUPS.map((group) => {
-                  const vitals = MOBILE_VITALS.filter((item) => item.group === group.id);
+                  const vitals = definitions.filter((item) => item.group === group.id);
                   return (
                     <div key={group.id} className="space-y-2">
                       <div className="flex items-center justify-between px-1">
@@ -1377,7 +1532,12 @@ export function MobilePerformanceView({ project }: { project: Project }) {
                         </span>
                         <span className="text-[11px] text-base-content/55">{group.scopeTag}</span>
                       </div>
-                      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-box border border-base-300 bg-base-300">
+                      <div
+                        className={cn(
+                          "grid gap-px overflow-hidden rounded-box border border-base-300 bg-base-300",
+                          vitals.length === 2 ? "grid-cols-2" : "grid-cols-1",
+                        )}
+                      >
                         {vitals.map((def) => (
                           <VitalMetricButton
                             key={def.key}
@@ -1397,6 +1557,9 @@ export function MobilePerformanceView({ project }: { project: Project }) {
               </div>
             </section>
 
+            {query.data?.releases?.length ? (
+              <ReleaseHealth rows={query.data.releases} percentile={percentile} nativeJS={rn} />
+            ) : null}
             {/* Screen Performance Ranking Table (Screen-level metrics only) */}
             <section className="card card-border bg-base-100">
               <div className="card-body p-6 gap-4">
@@ -1424,7 +1587,7 @@ export function MobilePerformanceView({ project }: { project: Project }) {
                       <TableRow>
                         <TableHead>页面路由</TableHead>
                         <TableHead className="text-right">浏览量</TableHead>
-                        {MOBILE_SCREEN_VITALS.map((def) => (
+                        {screenVitals.map((def) => (
                           <TableHead key={def.key} className="text-right">
                             {def.shortLabel}
                           </TableHead>
@@ -1442,7 +1605,7 @@ export function MobilePerformanceView({ project }: { project: Project }) {
                           <TableCell className="text-right tabular-nums text-xs">
                             {row.screenViews.toLocaleString("zh-CN")}
                           </TableCell>
-                          {MOBILE_SCREEN_VITALS.map((def) => {
+                          {screenVitals.map((def) => {
                             const val = mobileMetricValue(row[def.key], percentile);
                             const rating = mobileVitalRating(def, val);
                             return (

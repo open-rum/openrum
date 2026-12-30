@@ -72,7 +72,16 @@ type MobilePerformanceDetail struct {
 	Samples      []MobilePerformanceSample `json:"samples"`
 }
 
+type MobileReleaseHealth struct {
+	Release       string                 `json:"release"`
+	Metrics       MobileRoutePerformance `json:"metrics"`
+	Sessions      *uint64                `json:"sessions,omitempty"`
+	ErrorSessions *uint64                `json:"errorSessions,omitempty"`
+	Visitors      *uint64                `json:"visitors,omitempty"`
+}
+
 type MobilePerformanceResult struct {
+	Releases        []MobileReleaseHealth                `json:"releases,omitempty"`
 	From            time.Time                            `json:"from"`
 	To              time.Time                            `json:"to"`
 	IntervalSeconds int                                  `json:"intervalSeconds"`
@@ -196,6 +205,10 @@ func (repository *PerformanceRepository) GetMobile(ctx context.Context, raw Mobi
 			return MobilePerformanceResult{}, err
 		}
 		result.Routes = routes
+		result.Releases, err = repository.mobileReleases(ctx, filters)
+		if err != nil {
+			return MobilePerformanceResult{}, err
+		}
 	}
 
 	facets, err := repository.mobileFacets(ctx, filters)
@@ -353,6 +366,85 @@ func (repository *PerformanceRepository) mobileRoutes(ctx context.Context, filte
 	return routes, nil
 }
 
+// Rank the ten most viewed releases for this window. Merge quantile states
+// directly, never average route percentiles.
+func (repository *PerformanceRepository) mobileReleases(ctx context.Context, filters MobilePerformanceFilters) ([]MobileReleaseHealth, error) {
+	where, args := mobileAggregateWhere(filters)
+	rows, err := repository.database.QueryContext(ctx, `SELECT release, uniqCombined64IfMerge(screen_views) AS views,`+mobileAllMetricsSelect+
+		` FROM mobile_performance_metrics_1m WHERE `+where+` AND release != ''
+ GROUP BY release ORDER BY views DESC, release ASC LIMIT 10`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("query mobile releases: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var results []MobileReleaseHealth
+	var versions []string
+	for rows.Next() {
+		var row MobileReleaseHealth
+		var cold, warm, ttid, ttfd, slow, frozen performanceMetricScan
+		targets := append([]any{&row.Release, &row.Metrics.ScreenViews}, performanceScanTargets(&cold, &warm, &ttid, &ttfd, &slow, &frozen)...)
+		if err := rows.Scan(targets...); err != nil {
+			return nil, err
+		}
+		row.Metrics.AppStartCold = cold.metric()
+		row.Metrics.AppStartWarm = warm.metric()
+		row.Metrics.TTID = ttid.metric()
+		row.Metrics.TTFD = ttfd.metric()
+		row.Metrics.SlowFrameRate = slow.metric()
+		row.Metrics.FrozenFrameRate = frozen.metric()
+		results = append(results, row)
+		versions = append(versions, row.Release)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	// The session rollup cannot match OS versions. Never substitute unfiltered totals.
+	if len(results) == 0 || filters.OSVersion != "" || filters.DeviceType != "" || filters.Country != "" {
+		return results, nil
+	}
+	sqlText, params := mobileReleaseSessionsSQL(filters, versions)
+	stats, err := repository.database.QueryContext(ctx, sqlText, params...)
+	if err != nil {
+		return nil, fmt.Errorf("query mobile release sessions: %w", err)
+	}
+	defer func() { _ = stats.Close() }()
+	for stats.Next() {
+		var release string
+		var sessions, errors, visitors uint64
+		if err := stats.Scan(&release, &sessions, &errors, &visitors); err != nil {
+			return nil, err
+		}
+		for i := range results {
+			if results[i].Release == release {
+				results[i].Sessions = &sessions
+				results[i].ErrorSessions = &errors
+				results[i].Visitors = &visitors
+			}
+		}
+	}
+	return results, stats.Err()
+}
+
+func mobileReleaseSessionsSQL(filters MobilePerformanceFilters, versions []string) (string, []any) {
+	f := SessionFilters{ProjectID: filters.ProjectID, Environment: filters.Environment, From: filters.From, To: filters.To}
+	where, args := sessionRollupWhere(f)
+	having, hargs := sessionRollupLightHaving(f)
+	args = append(args, hargs...)
+	if filters.OS != "" {
+		having += " AND session_os=?"
+		args = append(args, filters.OS)
+	}
+	having += " AND session_release IN (" + strings.TrimSuffix(strings.Repeat("?,", len(versions)), ",") + ")"
+	for _, v := range versions {
+		args = append(args, v)
+	}
+	return `SELECT session_release, count(), countIf(error_count>0), uniqCombined64If(visitor,visitor!='') FROM (
+ SELECT session_id, argMaxMerge(release) AS session_release, toString(argMaxMerge(os)) AS session_os,
+ argMinMerge(visitor_id) AS visitor, sum(errors) AS error_count
+ FROM session_metrics_1h WHERE ` + where + ` GROUP BY session_id` + having + `
+ ) GROUP BY session_release LIMIT 10`, args
+}
+
 func (repository *PerformanceRepository) mobileRouteDetail(ctx context.Context, filters MobilePerformanceFilters) (*MobilePerformanceDetail, error) {
 	prefix, ok := mobileMetricColumnPrefix(filters.Metric)
 	if !ok {
@@ -397,9 +489,13 @@ func (repository *PerformanceRepository) mobileRouteDetail(ctx context.Context, 
 
 func (repository *PerformanceRepository) mobileBreakdown(ctx context.Context, filters MobilePerformanceFilters, column, prefix string) ([]PerformanceFacet, error) {
 	where, args := mobileAggregateWhere(filters)
+	dimension := column
+	if column == "os_version" {
+		dimension = "trimBoth(concat(os, ' ', os_version))"
+	}
 	sqlText := fmt.Sprintf(
 		`SELECT %s, %s, min(first_seen) FROM mobile_performance_metrics_1m WHERE %s AND %s != '' GROUP BY %s HAVING uniqCombined64IfMerge(%s_samples) > 0 ORDER BY uniqCombined64IfMerge(%s_samples) DESC, %s ASC LIMIT 20`,
-		column, mobileMetricSelect(prefix), where, column, column, prefix, prefix, column,
+		dimension, mobileMetricSelect(prefix), where, column, dimension, prefix, prefix, dimension,
 	)
 	rows, err := repository.database.QueryContext(ctx, sqlText, args...)
 	if err != nil {
