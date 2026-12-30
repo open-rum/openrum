@@ -208,7 +208,7 @@ export function vitalSample(
 }
 
 export function decodeIdentity(id: string) {
-  if (!/^[1-6]\d{5}[0-6][01]-b11[89]-4904-8021-[a-f0-9]{12}$/.test(id)) return;
+  if (!/^[1-6]\d{5}\d[01]-b11[89]-4904-8021-[a-f0-9]{12}$/.test(id)) return;
   return {
     family: Number(id[0]),
     slot: Number(id[6]),
