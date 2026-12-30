@@ -6,7 +6,7 @@ import {
   cursorMCPConfig,
   mcpEndpoint,
   sdkConnectionState,
-  sourceMapState,
+  artifactState,
   summarizeAuthProviders,
   summarizeChannels,
 } from "./integrations";
@@ -31,7 +31,7 @@ describe("MCP snippets", () => {
   });
 });
 
-describe("SDK and Source Map state", () => {
+describe("SDK and debug file state", () => {
   const status = {
     keyConfigured: true,
     lastSdkSeenAt: null,
@@ -45,6 +45,9 @@ describe("SDK and Source Map state", () => {
     expect(sdkConnectionState(undefined)).toBe("unknown");
     expect(sdkConnectionState({ ...status, sdkConnected: false })).toBe("waiting");
     expect(sdkConnectionState({ ...status, sdkConnected: true })).toBe("connected");
+    expect(sdkConnectionState({ ...status, lastSdkSeenAt: "2026-12-01T00:00:00Z" })).toBe(
+      "connected",
+    );
     // Older servers omit sdkConnected; a received event still counts.
     expect(sdkConnectionState({ ...status, lastEventReceivedAt: "2026-12-01T00:00:00Z" })).toBe(
       "connected",
@@ -58,11 +61,15 @@ describe("SDK and Source Map state", () => {
       remapWindowDays: 7,
       deleteAllowed: true,
     } as const;
-    expect(sourceMapState(undefined, undefined)).toBe("unknown");
-    expect(sourceMapState({ ...ready, storage: "not_configured" }, false)).toBe("unconfigured");
-    expect(sourceMapState({ ...ready, storage: "unavailable" }, true)).toBe("unavailable");
-    expect(sourceMapState(ready, false)).toBe("enabled");
-    expect(sourceMapState(ready, true)).toBe("connected");
+    const complete = { artifactCount: 2, readyCount: 2 };
+    expect(artifactState(undefined, complete)).toBe("unknown");
+    expect(artifactState({ ...ready, storage: "not_configured" }, complete)).toBe("unconfigured");
+    expect(artifactState({ ...ready, storage: "unavailable" }, complete)).toBe("unavailable");
+    expect(artifactState(ready, undefined)).toBe("unknown");
+    expect(artifactState(ready, null)).toBe("empty");
+    expect(artifactState(ready, { artifactCount: 0, readyCount: 0 })).toBe("empty");
+    expect(artifactState(ready, { artifactCount: 2, readyCount: 1 })).toBe("incomplete");
+    expect(artifactState(ready, complete)).toBe("ready");
   });
 });
 
@@ -77,16 +84,19 @@ describe("summaries", () => {
     createdAt: "2026-12-01T00:00:00Z",
   });
 
-  it("counts Feishu and webhook channels and ignores other kinds", () => {
+  it("counts enabled channels across all configured kinds", () => {
     const summary = summarizeChannels([
       channel("feishu", true),
       channel("feishu", false),
       channel("webhook", false),
       channel("smtp", true),
     ]);
-    expect(summary.feishu).toEqual({ total: 2, enabled: 1, state: "enabled" });
-    expect(summary.webhook).toEqual({ total: 1, enabled: 0, state: "disabled" });
-    expect(summarizeChannels([]).feishu.state).toBe("unconfigured");
+    expect(summary.counts.get("feishu")).toEqual({ total: 2, enabled: 1 });
+    expect(summary.counts.get("webhook")).toEqual({ total: 1, enabled: 0 });
+    expect(summary.counts.get("smtp")).toEqual({ total: 1, enabled: 1 });
+    expect(summarizeChannels([channel("slack", true)]).state).toBe("enabled");
+    expect(summarizeChannels([channel("dingtalk", false)]).state).toBe("disabled");
+    expect(summarizeChannels([]).state).toBe("unconfigured");
   });
 
   it("lists every sign-in kind with its state", () => {

@@ -1,5 +1,5 @@
 import { tr } from "@/i18n";
-import { DemoBanner } from "@/demo/DemoBanner";
+import { DemoNotice } from "@/demo/DemoNotice";
 import { devMockMode } from "@/demo/mode";
 import { SidebarSimple } from "@phosphor-icons/react";
 import {
@@ -367,11 +367,7 @@ export function App() {
             ) : null
           }
           banner={
-            demo ? (
-              mobile ? null : (
-                <DemoBanner />
-              )
-            ) : (
+            !demo && (
               <StoragePressureBanner
                 pressure={storagePressureQuery.data}
                 canRecover={user.instanceRole === "instance_owner"}
@@ -452,11 +448,9 @@ export function App() {
                 />
               </div>
 
+              {demo && !cleanScreenshotMode && <DemoNotice mobile={mobile} />}
               {mobile ? (
-                <>
-                  {demo ? <DemoBanner compact /> : null}
-                  {aiAction}
-                </>
+                aiAction
               ) : (
                 <div
                   className="sidebar-nav-switcher"

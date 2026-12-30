@@ -10,7 +10,8 @@ export default {
   "刷新后会重置你的修改。": "Your changes reset when you reload.",
   自托管指南: "Self-hosting guide",
   返回官网: "Back to home",
-  隐藏说明: "Hide banner",
+  "演示环境仅展示配置示例，请在自己的实例中连接 AI 工具。":
+    "The playground shows sample settings. Connect your AI tools on your own instance.",
   "示例地址不可用，请勿在演示中输入真实令牌。":
     "This example endpoint is inactive. Do not enter a real token in the demo.",
   "在线体验不会保存此操作。请在自托管实例中使用此功能。":

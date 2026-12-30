@@ -392,7 +392,7 @@ describe("Playground links and settings", () => {
     vi.stubEnv("VITE_DEMO_MODE", "true");
     const fetch = vi.spyOn(globalThis, "fetch");
     try {
-      expect(await probeMCPEndpoint()).toBe("disabled");
+      expect(await probeMCPEndpoint()).toBe("preview");
       expect(fetch).not.toHaveBeenCalled();
       const host = "https://openrum.dev";
       for (const command of [

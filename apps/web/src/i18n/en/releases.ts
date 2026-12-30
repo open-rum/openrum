@@ -1,4 +1,6 @@
 export default {
+  "ProGuard 映射表": "ProGuard mappings",
+  "dSYM 符号表": "dSYM files",
   "Vite（React / Vue / Astro）": "Vite (React / Vue / Astro)",
   可用: "Ready",
   校验中: "Verifying",

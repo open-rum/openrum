@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { DemoBanner } from "./DemoBanner";
+import { StrictMode } from "react";
 
 vi.mock("@/components/theme/ThemeController", () => ({ ThemeController: () => null }));
 
@@ -10,6 +10,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
+  vi.useRealTimers();
   localStorage.clear();
   sessionStorage.clear();
   vi.resetModules();
@@ -75,61 +76,73 @@ it("hides the marketing home link in the regular Console", async () => {
   expect(screen.queryByRole("link", { name: "返回官网" })).toBeNull();
 });
 
-it("dismisses the banner across remounts until a new tab session", () => {
-  const first = render(<DemoBanner />);
-  fireEvent.click(screen.getByRole("button", { name: /隐藏说明/ }));
-  expect(first.container.childElementCount).toBe(0);
+async function renderNotice() {
+  const { DemoNotice } = await import("./DemoNotice");
+  const { toast } = await import("sonner");
+  const info = vi.spyOn(toast, "info").mockReturnValue("demo-notice");
+  vi.useFakeTimers();
+  const view = render(
+    <StrictMode>
+      <DemoNotice mobile={false} />
+    </StrictMode>,
+  );
+  vi.advanceTimersByTime(0);
+  return { ...view, info };
+}
+
+it("announces the demo once per tab, including StrictMode remounts and reloads", async () => {
+  const first = await renderNotice();
+  expect(first.info).toHaveBeenCalledOnce();
+  expect(first.info).toHaveBeenCalledWith(
+    "演示环境",
+    expect.objectContaining({
+      duration: 5000,
+      closeButton: true,
+    }),
+  );
   first.unmount();
-  const second = render(<DemoBanner />);
-  expect(second.container.childElementCount).toBe(0);
-  second.unmount();
+  first.info.mockRestore();
+  vi.resetModules();
+  const reload = await renderNotice();
+  expect(reload.info).not.toHaveBeenCalled();
+  reload.unmount();
+  reload.info.mockRestore();
   sessionStorage.clear();
-  render(<DemoBanner />);
-  expect(screen.getByRole("button", { name: /隐藏说明/ })).toBeTruthy();
+  vi.resetModules();
+  const fresh = await renderNotice();
+  expect(fresh.info).toHaveBeenCalledOnce();
 });
 
-it("can still dismiss the banner when browser storage is blocked", () => {
-  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+it("avoids repeated notices when browser storage is blocked", async () => {
+  vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
     throw new Error("blocked");
   });
-  const view = render(<DemoBanner />);
-  fireEvent.click(screen.getByRole("button", { name: /隐藏说明/ }));
-  expect(view.container.childElementCount).toBe(0);
+  const first = await renderNotice();
+  expect(first.info).toHaveBeenCalledOnce();
+  first.unmount();
+  const { DemoNotice } = await import("./DemoNotice");
+  render(<DemoNotice mobile />);
+  vi.advanceTimersByTime(0);
+  expect(first.info).toHaveBeenCalledOnce();
 });
 
-it("keeps demo controls and help links in the chosen language across a reload", async () => {
-  localStorage.setItem("openrum-language", "en");
-  localStorage.setItem("openrum.devMockMode", "true");
-  vi.resetModules();
-  const { AppStatusBar } = await import("@/app/AppStatusBar");
-  const { DemoBanner: Banner } = await import("./DemoBanner");
-  const view = render(
-    <>
-      <AppStatusBar navigationToggle={null} />
-      <Banner />
-    </>,
-  );
-  expect(screen.getByRole("switch", { name: "Mock data", checked: true })).toBeTruthy();
-  expect(screen.getByRole("note").textContent).toContain("Your changes reset when you reload.");
-  expect(screen.getByRole("link", { name: "Self-hosting guide" }).getAttribute("href")).toBe(
-    "https://openrum.dev/docs/",
-  );
-  fireEvent.click(screen.getByRole("button", { name: /Hide banner/ }));
-  view.unmount();
-
-  localStorage.setItem("openrum-language", "zh");
-  vi.resetModules();
-  const { DemoBanner: ChineseBanner } = await import("./DemoBanner");
-  const hidden = render(<ChineseBanner />);
-  expect(hidden.container.childElementCount).toBe(0);
-  hidden.unmount();
-  sessionStorage.clear();
-  render(<ChineseBanner />);
-  expect(screen.getByRole("note").textContent).toContain("刷新后会重置你的修改。");
-  expect(screen.getByRole("link", { name: "自托管指南" }).getAttribute("href")).toBe(
-    "https://openrum.dev/zh/docs/",
-  );
-});
+it.each([
+  ["en", "Mock data", "Self-hosting guide", "https://openrum.dev/docs/"],
+  ["zh", "模拟数据", "自托管指南", "https://openrum.dev/zh/docs/"],
+])(
+  "keeps the demo help link in the chosen language (%s)",
+  async (language, toggle, guide, href) => {
+    localStorage.setItem("openrum-language", language);
+    localStorage.setItem("openrum.devMockMode", "true");
+    const { AppStatusBar } = await import("@/app/AppStatusBar");
+    render(<AppStatusBar navigationToggle={null} />);
+    expect(screen.getByRole("switch", { name: toggle, checked: true })).toBeTruthy();
+    const { info } = await renderNotice();
+    const description = info.mock.calls[0]?.[1]?.description;
+    render(<>{typeof description === "function" ? description() : description}</>);
+    expect(screen.getByRole("link", { name: guide }).getAttribute("href")).toBe(href);
+  },
+);
 
 it("isolates the local Playground route without persisting mock mode in the Console", async () => {
   vi.stubGlobal("window", {

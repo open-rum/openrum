@@ -40,7 +40,7 @@ export default {
     "SDK request detected. Open the dashboard to explore the data.",
   刷新状态: "Refresh status",
   进阶配置: "Advanced settings",
-  "管理上传令牌，还原压缩后的错误堆栈。": "Manage upload tokens and resolve minified stack traces.",
+  "管理上传令牌，还原错误堆栈。": "Manage upload tokens and resolve stack traces.",
   服务端诊断: "Server diagnostics",
   "测试事件只检查服务端接收能力，不验证客户端 SDK，也不计入仪表盘指标。":
     "Test events check server ingestion only. They do not verify the client SDK or count toward dashboard metrics.",

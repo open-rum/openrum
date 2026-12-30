@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import type { CSSProperties } from "react";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
+import { tr } from "@/i18n";
 import { useTheme } from "@/components/theme/ThemeProvider";
 
 // shadcn's Sonner wrapper, reading the Console theme instead of next-themes. Toasts
@@ -28,6 +29,7 @@ export function Toaster(props: ToasterProps) {
         loading: <LoaderCircleIcon className="size-4 animate-spin" />,
       }}
       toastOptions={{
+        closeButtonAriaLabel: tr("关闭"),
         classNames: {
           toast: "!rounded-box !shadow-lg",
           description: "!text-base-content/70",

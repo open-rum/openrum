@@ -23,7 +23,7 @@ test("production rejects even one rendered byte of demo UI, mode or fixtures in 
     "demo/en.ts",
     "demo/mode.ts",
     "demo/DevMockToggle.tsx",
-    "demo/DemoBanner.tsx",
+    "demo/DemoNotice.tsx",
     "demo/api.ts",
     "features/apis/mockApis.ts",
   ]) {
