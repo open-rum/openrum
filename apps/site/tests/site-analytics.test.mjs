@@ -6,7 +6,10 @@ import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { installAnalytics } from "../../../deploy/railway/install-analytics.mjs";
 
-const loader = await readFile(new URL("../../../deploy/railway/site-analytics.js", import.meta.url), "utf8");
+const loader = await readFile(
+  new URL("../../../deploy/railway/site-analytics.js", import.meta.url),
+  "utf8",
+);
 
 test("the Railway build covers nested pages once and skips redirect stubs", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "site-analytics-"));
@@ -64,5 +67,8 @@ test("initial page settings omit URL parameters, fragments and referrer paths", 
   const settings = queue.find(([command]) => command === "set")[1];
   assert.equal(settings.page_location, "https://openrum.dev/zh/blog/");
   assert.equal(settings.page_referrer, "https://example.org");
-  assert.equal(queue.some(([command]) => command === "config"), false);
+  assert.equal(
+    queue.some(([command]) => command === "config"),
+    false,
+  );
 });
