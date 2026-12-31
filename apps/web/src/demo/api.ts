@@ -31,7 +31,7 @@ import {
 import { demoSessionReplay, demoSessionReplaySegment } from "./replay";
 import { resources } from "./resources";
 import { realtimeDemo } from "./realtime";
-import { mockMobilePerformance } from "./mobilePerformance";
+import { mockMobilePerformance, mockNativeHealth } from "./mobilePerformance";
 import { settings, saveDemoFilters, createDemoProject, listDemoProjects } from "./settings";
 import {
   organizations,
@@ -210,6 +210,11 @@ function read(path: string, q: URLSearchParams, id = project.id, orgId?: string)
     case "events":
       return issueEvent(detail);
     case "mobile-performance":
+      if (
+        demoPlatformKind(id) === "react-native" &&
+        ["native", "native-marker"].includes(q.get("view") ?? "")
+      )
+        return mockNativeHealth(q, id);
       return mockMobilePerformance(q, id);
     case "performance": {
       const result = mockPerformance(

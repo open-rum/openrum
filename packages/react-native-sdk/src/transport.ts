@@ -20,6 +20,8 @@ export function storageScope(endpoint: string, publicKey: string): string {
 export interface QueuedItem {
   event: EventV1;
   context: EventContext;
+  // Native reports remain on native disk until delivery, never in JS storage.
+  acknowledge?: () => void;
 }
 
 export interface TransportOptions {
@@ -142,6 +144,10 @@ export class Transport {
     }
   }
 
+  has(id: string) {
+    return this.#queue.some((item) => item.event.event_id === id);
+  }
+
   enqueue(item: QueuedItem, fatal = false): void {
     if (this.#stopped) {
       this.#droppedEvents++;
@@ -186,6 +192,21 @@ export class Transport {
     return done.finally(() => {
       if (pending.get(this.#queueKey) === done) pending.delete(this.#queueKey);
     });
+  }
+
+  async purge(): Promise<void> {
+    this.#stop();
+    await this.#ready;
+    this.#queue = [];
+    this.#fatalId = undefined;
+    this.#hasSnapshot = false;
+    await Promise.all([this.#pendingWrite, this.#fatalWrite]);
+    const storage = this.#storage;
+    if (!storage) return;
+    for (const key of [this.#queueKey, this.#fatalKey]) {
+      if (storage.removeItem) await storage.removeItem(key);
+      else await storage.setItem(key, "");
+    }
   }
 
   async #finish(): Promise<void> {
@@ -238,6 +259,15 @@ export class Transport {
         this.#sending.clear();
         await this.#persist();
         return;
+      }
+      if (!this.#stopped) {
+        for (const item of this.#sending) {
+          try {
+            item.acknowledge?.();
+          } catch {
+            /* Native disk remains the source of truth. */
+          }
+        }
       }
       this.#queue = this.#queue.filter((item) => !this.#sending.has(item));
       this.#sending.clear();
@@ -329,6 +359,7 @@ export class Transport {
   // Serialize writes and coalesce bursts during backoff. The last write must
   // always reflect the most recent queue, even with asynchronous storage.
   #persist(): Promise<void> {
+    if (this.#stopped && !this.#queue.length && !this.#hasSnapshot) return Promise.resolve();
     if (!this.#storage || (!this.#queue.length && !this.#hasSnapshot && !this.#pendingWrite))
       return Promise.resolve();
     this.#dirty = true;
@@ -338,7 +369,10 @@ export class Transport {
         try {
           while (this.#dirty) {
             this.#dirty = false;
-            const state = { items: this.#queue, retryAt: this.#retryAt };
+            const state = {
+              items: this.#queue.filter((item) => !item.acknowledge),
+              retryAt: this.#retryAt,
+            };
             if (!this.#queue.length && storage.removeItem) await storage.removeItem(this.#queueKey);
             else await storage.setItem(this.#queueKey, JSON.stringify(state));
             this.#hasSnapshot = state.items.length > 0;

@@ -1,3 +1,4 @@
+import type { NativeMonitor } from "./native.ts";
 import type {
   AppContext,
   Attributes,
@@ -15,11 +16,9 @@ export interface QueueStorage {
   removeItem?(key: string): void | Promise<void>;
 }
 
-/**
- * Reserved extension point for v0.2 native crash / process-start bridges
- * connecting `@openrum/react-native` to `openrum-ios` or `openrum-android`.
- */
+/** Optional linking for Bare RN and custom development builds. */
 export interface NativeBridge {
+  monitor?: NativeMonitor;
   syncContext?(context: {
     sessionId: string;
     userId?: string;
@@ -138,7 +137,7 @@ export interface ReactNativeClientOptions {
   fetch?: typeof globalThis.fetch;
   /** Optional runtime overrides (useful for Expo modules or tests). */
   runtime?: ReactNativeRuntime;
-  /** Optional v0.2 native bridge hook. */
+  /** Optional native monitoring and context hooks. */
   nativeBridge?: NativeBridge;
   /** Transform or drop any event before sampling and queueing. */
   beforeSend?: BeforeSendHook;

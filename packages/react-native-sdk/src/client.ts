@@ -23,6 +23,7 @@ import { installAppStateIntegration } from "./integrations/appState.ts";
 import { installGlobalErrorHandlers } from "./integrations/errors.ts";
 import { installNetworkIntegration } from "./integrations/network.ts";
 import { FrameRateMonitor, rateMobileVital } from "./integrations/vitals.ts";
+import { NativeCollector } from "./native.ts";
 import { parseNativeDSN, scrubAttributes, scrubMeasurements, scrubText } from "./privacy.ts";
 import { resolveRuntime } from "./runtime.ts";
 import {
@@ -70,6 +71,10 @@ export class ReactNativeClient {
   #coldStartEmitted = false;
   #screenGeneration = 0;
   #foreground = true;
+  #native?: NativeCollector;
+  #hydrating: Promise<void>;
+  #nativeReady = false;
+  #bootstrap: Promise<void>;
   #frameMonitor?: FrameRateMonitor;
 
   constructor(options: ReactNativeClientOptions) {
@@ -131,7 +136,17 @@ export class ReactNativeClient {
         : options.configEndpoint || `${parsed.origin}/api/v1/sdk/config`;
 
     this.#transport.start();
-    void this.#bootstrapAsync();
+    if (options.nativeBridge?.monitor) {
+      this.#native = new NativeCollector(
+        options.nativeBridge.monitor,
+        storageScope(parsed.endpoint, parsed.writeKey),
+        this.#transport,
+        (event) => this.#applyBeforeSend(event),
+        () => this.#supportsField("device_context"),
+      );
+    }
+    this.#hydrating = this.#context.hydrateAnonymousId();
+    this.#bootstrap = this.#bootstrapAsync();
 
     // Install integrations
     if (options.captureGlobalErrors !== false) {
@@ -183,7 +198,10 @@ export class ReactNativeClient {
               this.#syncNativeBridge();
             }
           },
-          setInForeground: (inForeground) => this.#context.setInForeground(inForeground),
+          setInForeground: (inForeground) => {
+            this.#context.setInForeground(inForeground);
+            this.#syncMonitor();
+          },
           rotateSession: () => {
             this.#context.rotateSession();
           },
@@ -204,11 +222,22 @@ export class ReactNativeClient {
   }
 
   async #bootstrapAsync(): Promise<void> {
-    await this.#context.hydrateAnonymousId();
-
-    if (this.#configEndpoint) {
-      await this.#refreshRemoteConfig();
+    await this.#hydrating;
+    const remote = this.#configEndpoint ? this.#refreshRemoteConfig() : undefined;
+    if (!this.#native || this.#closed) return;
+    // Prefer the project cohort, but never depend on connectivity to capture a crash.
+    if (remote) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([
+        remote,
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, 1000);
+        }),
+      ]);
+      clearTimeout(timer);
     }
+    this.#nativeReady = true;
+    this.#syncMonitor();
   }
 
   async #refreshRemoteConfig(): Promise<void> {
@@ -218,6 +247,7 @@ export class ReactNativeClient {
     if (config && !this.#closed) {
       this.#remoteConfig = config;
       this.#sampling = config.sampling;
+      this.#syncMonitor();
       if (config.errorLimits) {
         this.#errorLimiter.options = normalizeErrorLimits(
           config.errorLimits,
@@ -241,7 +271,17 @@ export class ReactNativeClient {
     return this.#remoteConfig.eventFields.has(field);
   }
 
+  #syncMonitor(): void {
+    if (!this.#closed && this.#nativeReady)
+      this.#native?.sync(
+        this.#context.snapshot({ includeDeviceContext: this.#supportsField("device_context") }),
+        this.#context.snapshotBreadcrumbs(),
+        this.#sampling,
+      );
+  }
+
   #syncNativeBridge(): void {
+    this.#syncMonitor();
     this.#options.nativeBridge?.syncContext?.({
       sessionId: this.#context.sessionId,
       userId: this.#context.userId,
@@ -258,6 +298,7 @@ export class ReactNativeClient {
     const generation = ++this.#screenGeneration;
     this.#frameMonitor?.finishWindow(now);
     this.#context.setRoute(route, title);
+    this.#syncMonitor();
     if (!this.#coldStartEmitted && this.#options.captureVitals !== false) {
       this.#coldStartEmitted = true;
       const coldMs = Math.max(0, Math.round((now - MODULE_LOADED_AT) * 100) / 100);
@@ -426,39 +467,69 @@ export class ReactNativeClient {
   };
 
   setUser(userId: string | null | undefined): void {
+    if (this.#closed) return;
     this.#context.setUser(userId);
     this.#syncNativeBridge();
   }
 
   setTag(key: string, value: string | null | undefined): void {
+    if (this.#closed) return;
     this.#context.setTag(key, value);
     this.#syncNativeBridge();
   }
 
   updateDeviceContext(patch: Partial<DeviceContext>): void {
+    if (this.#closed) return;
     this.#context.updateDevice(patch);
+    this.#syncMonitor();
   }
 
   addBreadcrumb(input: BreadcrumbInput): void {
+    if (this.#closed) return;
     const item = this.#context.addBreadcrumb(input);
     this.#options.nativeBridge?.addBreadcrumb?.(item);
+    this.#syncMonitor();
   }
 
   async flush(): Promise<void> {
     this.#errorLimiter.flush();
+    if (this.#native) {
+      await this.#bootstrap;
+      await this.#native.read();
+    }
     await this.#transport.flush();
   }
 
+  async revokeConsent(): Promise<void> {
+    await this.#shutdown(true);
+  }
+
   async close(): Promise<void> {
+    await this.#shutdown(false);
+  }
+
+  async #shutdown(purge: boolean): Promise<void> {
     if (this.#closed) return;
     this.#closed = true;
+    this.#native?.stop();
     if (this.#configTimer) clearTimeout(this.#configTimer);
     for (const cleanup of this.#cleanups) {
       cleanup();
     }
     this.#cleanups.length = 0;
-    this.#errorLimiter.flush();
-    await this.#transport.close();
+    if (purge) {
+      this.#errorLimiter.discard();
+      await Promise.all([
+        this.#native?.purge(),
+        this.#transport.purge(),
+        this.#hydrating.then(() => this.#context.forgetIdentity()),
+      ]);
+    } else {
+      this.#errorLimiter.flush();
+      const delivery = this.#transport.close();
+      this.#native?.finish(delivery);
+      await delivery;
+    }
   }
 
   diagnostics(): DiagnosticsSnapshot {

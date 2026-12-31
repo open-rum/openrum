@@ -70,7 +70,7 @@ import { Aside } from "@astrojs/starlight/components";
 | --- | --- | --- | --- |
 | `beforeSend` | `(event: EventV1) => EventV1 \| null \| undefined` | 未设置 | 在采样和入队之前修改任意事件，返回 `null` 或 `undefined` 即可丢弃该事件。 |
 | `beforeSendLog` | `(event: LogEvent) => LogEvent \| null \| undefined` | 未设置 | 专门在脱敏与入队前转换或丢弃 `log` 事件，返回 `null` 丢弃；返回后仍会执行最终隐私脱敏。 |
-| `nativeBridge` | `NativeBridge` | 未设置 | 预留扩展钩子（`syncContext` / `addBreadcrumb`），用于后续版本将 JS 上下文同步给底层 `openrum-ios` / `openrum-android` 原生崩溃采集器。 |
+| `nativeBridge` | `NativeBridge` | 未设置 | 通过 `monitor` 开启[原生监控](/zh/docs/sdk/react-native/native-monitoring/)。也支持自定义 `syncContext` 和 `addBreadcrumb` 钩子。 |
 | `debug` | `boolean` | `false` | 开启后，当 `beforeSend` 抛错或服务端返回 `401`/`403` 停发时在控制台输出诊断警告。 |
 
 ---
@@ -113,6 +113,7 @@ const runtime = fromReactNative({ Platform, Dimensions, AppState });
 | `addBreadcrumb` | `addBreadcrumb({ category, message, level?, data? }): void` | 向最近 50 条面包屑环形缓冲区追加一条记录，在发生错误时随错误堆栈一并上报。 |
 | `flush` | `flush(): Promise<void>` | 立即折叠待汇报的错误计数并发送当前队列中的所有事件。 |
 | `close` | `close(): Promise<void>` | 卸载全局错误/网络/AppState 监听器、冲刷剩余事件并停止定时器。 |
+| `revokeConsent` | `revokeConsent(): Promise<void>` | 停止当前客户端，清除该 DSN 下的待发数据和匿名标识，不执行最终发送。 |
 | `diagnostics` | `diagnostics(): DiagnosticsSnapshot \| null` | 返回当前 SDK 运行状态快照：`sdkVersion`、`sessionId`、`pageId`、`route`、`queuedEvents`、`sentEvents`、`droppedEvents`、`throttledErrors`、`stopped`、`remoteConfigVersion`。 |
 | `OpenRUMErrorBoundary` | `<OpenRUMErrorBoundary fallback? onError?>` | 零 DOM 依赖的 React 错误边界组件。`fallback` 支持直接传 `ReactNode` 或函数 `({ error, resetError }) => ReactNode`。 |
 

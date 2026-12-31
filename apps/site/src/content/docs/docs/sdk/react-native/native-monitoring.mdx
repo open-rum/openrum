@@ -1,0 +1,80 @@
+---
+title: Native monitoring for React Native
+description: Connect an optional bridge, verify offline crash delivery, and interpret crash-free rates for each build.
+appliesTo: "React Native · Experimental"
+---
+
+import { Aside, Steps } from "@astrojs/starlight/components";
+
+Start with the [JS SDK](/docs/sdk/react-native/). Expo Go runs the JS SDK only. Bare React Native and Expo development builds can link the optional bridge. Rebuild the app after installing it. Use a Release build without a debugger to test crashes.
+
+<Aside type="caution" title="Check the package contents first">
+  This preview requires an SDK package containing the `native/` directory and a server with the native session migration. Physical-device Release testing is pending. The bridge reuses the Android and iOS SDK file queues. Do not also start the standalone SDKs or another crash handler.
+</Aside>
+
+## Connect a build
+
+<Steps>
+
+1. Copy the local dependency from the installed SDK into the app and keep it in source control. Refresh the copy when updating the SDK.
+
+   ```sh
+   cp -R node_modules/@openrum/react-native/native ./openrum-monitor
+   npm install ./openrum-monitor
+   ```
+
+2. Android requires API 24 or later and Maven Central. For Bare iOS (15 or later), add this line inside the app target and run `pod install` from the iOS directory.
+
+   ```ruby title="ios/Podfile"
+   pod 'OpenRUMQueue', :podspec => '../node_modules/@openrum/react-native-monitor/support/OpenRUMQueue.podspec'
+   ```
+
+   For Expo, add `"@openrum/react-native-monitor"` to `expo.plugins` in `app.json` instead. Generate the native projects with `npx expo prebuild` and rebuild the development client.
+
+3. After consent, pass the linked module to the same client that records JS actions. Use a stable route without personal data.
+
+   ```ts title="monitoring.ts"
+   import { NativeModules, Platform } from "react-native";
+   import { init, trackScreen } from "@openrum/react-native";
+
+   const monitor = NativeModules.OpenRUMMonitor;
+   init({
+     dsn: "https://YOUR_PUBLIC_KEY@rum.example.com/ingest/v1/envelope",
+     environment: "production",
+     release: "2.4.0",
+     dist: Platform.OS === "ios" ? "ios-42" : "android-42",
+     packageName: "com.example.shop",
+     nativeBridge: monitor ? { monitor } : undefined,
+   });
+   trackScreen("/checkout");
+   ```
+
+4. Check for `rn.native.monitored` in Events. If missing, check the linked module, consent, network, sampling and `beforeSend`. Capture begins after anonymous ID hydration and up to one second of waiting for project settings. A process that exits earlier is outside coverage.
+
+</Steps>
+
+## Verify recovery and stack frames
+
+In a test app, add a breadcrumb and flush, disconnect, then trigger a native exception. Restart offline and reconnect. Open the error and follow its session link. Check the original route, device, release, dist and JS actions. Repeat after a second `init()` and with another DSN. Only the original DSN should receive the report. A JS throw exercises `rn.fatal_error` only when fatal.
+
+The native queue holds up to 32 records or 1 MiB per endpoint and public key. Polling runs at startup, on flush and every 15 seconds. Retries preserve event IDs. A lost acknowledgement may cause redelivery. Cache eviction, missing restarts, retention, filtering and ingest rejection can lose data. The last ten breadcrumbs omit data and strip query strings and fragments from messages. Use opaque IDs and non-sensitive tags. Use `setUser(null)` on logout to clear the user, tags and breadcrumbs. Await `revokeConsent()` to stop and discard pending data for the current DSN. Requests already sent cannot be recalled. Persist consent in the app and omit initialization until granted again. Omitting `nativeBridge` keeps JS monitoring only.
+
+Use the same project, release and platform-specific dist for each [composed Hermes map](/docs/sdk/react-native/#upload-in-ci) and native artifact. In Releases choose the artifact type, or use the CLI with the same upload credentials.
+
+```sh
+npx @openrum/cli@{versions.cli} proguard upload --release 2.4.0 --dist android-42 --file android/app/build/outputs/mapping/release/mapping.txt
+npx @openrum/cli@{versions.cli} dsym upload --release 2.4.0 --dist ios-42 --file build/Shop.app.dSYM
+```
+
+## Interpret the evidence
+
+- Android captures uncaught JVM exceptions, including confirmed `OutOfMemoryError` when writing is still possible. A five-second foreground main-thread stall triggers `rn.android.anr` without a debugger. API 30+ can match an OS exit to the last process using its state summary. Native crash exits lack NDK frames. A low-memory kill is `system_kill`, separate from OOM. Missing OS history cannot establish a cause.
+- iOS captures uncaught Objective-C exceptions and fatal signals with default handlers. Only main executable addresses can resolve against its dSYM. A signal may have only the faulting address. A memory warning alone is diagnostic. An unexplained foreground exit with a warning near the last checkpoint and a restart within five minutes is `suspected_oom`. Other unexplained foreground exits are `unknown_exit`. Forced quits can resemble both. Check MetricKit and system diagnostics separately.
+- In Events, `rn.android.*` and `rn.ios.*` identify native custom measurements. `startup.process_to_bridge_ms` includes initialization and configuration wait. It does not measure first paint. `frames` reports count, mean and maximum milliseconds every 600 frames or on pause. Android uses FrameMetrics duration and iOS uses display link intervals. JS Mobile Vitals remain separate.
+- Performance groups the ten busiest monitored builds by OS, release and dist. Each rate is one minus affected divided by monitored, using distinct anonymous IDs or sessions whose monitoring started in the window. Use persistent JS storage for stable anonymous IDs across launches. Both use the lower session and error sampling rate. Only uncaught native crashes in the window count. JS errors, ANRs, warnings and inferred exits are excluded. Late reports can lower the rate. No marker or unsupported filters (OS version, device type, country or route) hide these rates.
+
+## Release validation costs
+
+A minimal Android arm64 Release packaging check with the same React Native dependency grew from 13,383,002 to 13,464,998 bytes when the bridge was linked (+81,996 bytes). Both APKs were unsigned, without code shrinking or an application JS bundle. The Android SDK dependency also declares internet and network state access. This comparison measures packaging only.
+
+Production APK and IPA sizes, cold-start delta, energy and peak memory are unmeasured on devices. Compare identical Release builds with and without the local dependency on the same device. Record median cold launch over ten runs, signed package bytes, and energy and peak memory for the same ten-minute foreground scenario using Android Studio or Instruments. Repeat without the bridge option and check that no native records appear.

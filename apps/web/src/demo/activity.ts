@@ -239,7 +239,9 @@ function adaptMobileIssueEvent(
   }
 
   if (kind === "react-native") {
-    const picked = RN_DEVICES[seed % RN_DEVICES.length];
+    const native = event.errorMechanism?.match(/^rn\.(android|ios)\./)?.[1];
+    const devices = native ? RN_DEVICES.filter((d) => d.os.toLowerCase() === native) : RN_DEVICES;
+    const picked = devices[seed % devices.length];
     const bundle = picked.os === "iOS" ? "main.jsbundle" : "index.android.bundle";
     const device: Record<string, string> = {
       manufacturer: picked.manufacturer,
@@ -256,7 +258,7 @@ function adaptMobileIssueEvent(
       os: picked.os,
       osVersion: picked.osVersion,
       deviceType: "mobile",
-      release,
+      release: native ? spec.releases[0] : release,
       dist: picked.dist,
       route,
       pageUrl,
@@ -276,7 +278,7 @@ function adaptMobileIssueEvent(
       device,
       app: {
         package_name: "com.acme.shop",
-        version_name: release.replace(/^rn@/, ""),
+        version_name: (native ? spec.releases[0] : release).replace(/^rn@/, ""),
         version_code: "240",
         build_type: "release",
         in_foreground: "true",
@@ -476,7 +478,9 @@ function adaptNativeTimeline(result: SessionTimeline, projectId: string): Sessio
     : result.session.release?.endsWith(".1")
       ? 2
       : 0;
-  const release = spec.releases[releaseIdx] ?? spec.releases[0];
+  const release = result.session.release?.startsWith("rn@")
+    ? result.session.release
+    : (spec.releases[releaseIdx] ?? spec.releases[0]);
   const entryRoute = mapNativeRoute(result.session.entryRoute, kind);
   const exitRoute = mapNativeRoute(result.session.exitRoute, kind);
   const events = result.events.map((event) => {
@@ -495,9 +499,11 @@ function adaptNativeTimeline(result: SessionTimeline, projectId: string): Sessio
   });
   const sessionOS =
     kind === "react-native"
-      ? result.session.sessionId.charCodeAt(result.session.sessionId.length - 1) % 2 === 0
-        ? "iOS"
-        : "Android"
+      ? result.session.os === "Android" || result.session.os === "iOS"
+        ? result.session.os
+        : result.session.sessionId.charCodeAt(result.session.sessionId.length - 1) % 2 === 0
+          ? "iOS"
+          : "Android"
       : kind === "wechat-miniprogram"
         ? (["iOS", "Android", "HarmonyOS", "macOS"] as const)[
             result.session.sessionId.charCodeAt(result.session.sessionId.length - 1) % 4
@@ -527,6 +533,28 @@ function issueTimeline(event: EventDetail) {
   const { events, session } = result;
   // Vary browsing time while keeping the issue, linked log and retry timestamps intact.
   const anchor = Date.parse(event.timestamp);
+  if (event.errorMechanism === "rn.android.oom") {
+    const index = events.findIndex((e) => e.eventId === event.eventId);
+    if (index >= 0)
+      events.splice(index, 0, {
+        eventId: timelineEventId(event.sessionId, index),
+        timestamp: new Date(anchor - 250).toISOString(),
+        kind: "custom",
+        title: "rn.android.memory_warning",
+        route: event.route,
+        attributes: {},
+        measurements: { warnings: 1 },
+      });
+  }
+  if (
+    event.errorMechanism?.match(/^rn\.(android|ios)\./) &&
+    event.errorMechanism !== "rn.android.anr"
+  ) {
+    const index = events.findIndex((e) => e.eventId === event.eventId);
+    if (index >= 0) events.splice(index + 1);
+    result.to = session.endedAt = event.timestamp;
+  }
+  session.events = events.length;
   const factor = 0.45 + (((decodeIdentity(event.sessionId)?.variant ?? 0) * 31) % 113) / 100;
   for (const step of events) {
     const delta = anchor - Date.parse(step.timestamp);

@@ -1,5 +1,6 @@
+import { nativeDiagnosis } from "./nativeDiagnosis";
 import { tr } from "@/i18n/issues";
-import { formatLocale } from "@/i18n";
+import { locale, formatLocale } from "@/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
@@ -1220,9 +1221,22 @@ function EventSections({
 }) {
   const mobile = isNativeSDKPlatform(sdkPlatform);
   const facts = eventFacts(event, { mobile });
+  const diagnosis =
+    sdkPlatform === "react-native" ? nativeDiagnosis(event.errorMechanism) : undefined;
   return (
     <div className="issue-event">
       <EventClientRow event={event} filters={filters} onFilter={onFilter} />
+      {diagnosis && (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="badge badge-soft badge-error">
+            {diagnosis === "crash" ? (locale === "zh" ? "原生崩溃" : "Native crash") : diagnosis}
+          </span>
+          <code>{event.errorMechanism}</code>
+          {diagnosis === "OOM" && (
+            <span>{locale === "zh" ? "已确认内存耗尽" : "Confirmed out of memory"}</span>
+          )}
+        </div>
+      )}
       <StackTrace
         event={event}
         sdkPlatform={sdkPlatform}
@@ -1294,7 +1308,7 @@ function EventSections({
         open={openSections["event-breadcrumbs"]}
         onToggle={() => onToggleSection("event-breadcrumbs")}
       >
-        <EventBreadcrumbs event={event} />
+        <EventBreadcrumbs event={event} native={Boolean(diagnosis)} />
       </EventSection>
       <EventSection
         id="event-requests"

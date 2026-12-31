@@ -178,9 +178,9 @@ console.log(diagnostics());
 | **AppState lifecycle** | Flushes queued events on background, updates `context.app.in_foreground`, and rotates `session_id` after 30 minutes in the background. | `captureAppState: false`, `sessionTimeoutMs` |
 | **Mobile Vitals (`mobile_vital`)** | Reports JS cold start (`APP_START_COLD`), time to the next JS frame callback (`TTID`), interactive mark (`TTFD`), and JS slow and frozen frame rates every 10 seconds. Screen changes and backgrounding also end a window. Windows with at least 10 frame intervals count, including smooth ones at `0%`. | `captureVitals: false` |
 
-<Aside type="caution" title="Scope boundaries of the pure TypeScript v0.1 SDK">
-  Because v0.1 requires zero native code linking, note these differences from native iOS/Android SDKs:
-  - **No native crash capture yet:** Captures JS and React render errors only; low-level C/C++/Swift/Kotlin crashes (SIGSEGV, `NSException`, ANR) require a native bridge. The `nativeBridge` option is reserved for bridging `openrum-ios` / `openrum-android` in a later release.
+<Aside type="caution" title="JS-only coverage">
+
+  - Expo Go and JS-only builds capture JS and React errors. For apps you build yourself, see [optional native monitoring](/docs/sdk/react-native/native-monitoring/).
   - **Start & frame-rate measurement scope:** `APP_START_COLD` measures the time from SDK module load to the first `trackScreen()` call. `TTID` measures time until the next JS frame callback. Frame rates cover foreground JS execution. Native startup and warm starts are not automatically measured.
   - **No Session Replay:** OpenRUM Session Replay uses browser DOM recording (rrweb) and does not apply to React Native's native view hierarchy.
 </Aside>

@@ -1,3 +1,4 @@
+import { buildBuckets } from "@/features/performance/mockPerformance";
 import {
   MOBILE_VITALS,
   type MobileDistributionBucket,
@@ -342,6 +343,14 @@ export function mockMobilePerformance(
     summary,
     trend,
     routes: requestedRoute ? [] : routeSpecs,
+    nativeBuilds:
+      platform === "react-native" &&
+      !requestedRoute &&
+      !q.get("country") &&
+      !q.get("deviceType") &&
+      !q.get("osVersion")
+        ? nativeCohorts(q, projectId).builds
+        : undefined,
     releases: requestedRoute
       ? undefined
       : spec.releases.map((release, i) => {
@@ -388,4 +397,86 @@ export function mockMobilePerformance(
       routes: routeSpecs.map((row) => ({ value: row.route, samples: row.screenViews })),
     },
   };
+}
+
+function nativeCohorts(q: URLSearchParams, projectId: string) {
+  const { filters, window, intervalSeconds, scale } = range(q, projectId);
+  const seconds = Math.max(intervalSeconds, 3600);
+  const buckets = buildBuckets(filters.from, filters.to, seconds);
+  const builds = MOBILE_DEMO_SPECS["react-native"].releases
+    .flatMap((release, index) =>
+      ["Android", "iOS"].map((os) => {
+        const sessions = Math.max(
+          12,
+          Math.round(24000 * scale * [0.55, 0.32, 0.13][index] * (os === "Android" ? 0.45 : 0.55)),
+        );
+        const crashedSessions = Math.max(1, Math.round(sessions * [0.008, 0.004, 0.002][index]));
+        return {
+          release,
+          os,
+          dist: (os === "Android" ? "android-" : "ios-") + release.slice(3).replaceAll(".", ""),
+          sessions,
+          users: Math.round(sessions * 0.7),
+          crashedSessions,
+          crashedUsers: Math.ceil(crashedSessions * 0.85),
+        };
+      }),
+    )
+    .filter(
+      (row) =>
+        (!filters.release || row.release === filters.release) &&
+        (!q.get("os") || q.get("os") === row.os),
+    );
+  const totals = builds.reduce(
+    (sum, b) => ({
+      sessions: sum.sessions + b.sessions,
+      users: sum.users + b.users,
+      crashedSessions: sum.crashedSessions + b.crashedSessions,
+      crashedUsers: sum.crashedUsers + b.crashedUsers,
+      androidSessions: sum.androidSessions + (b.os === "Android" ? b.sessions : 0),
+      anrSessions: sum.anrSessions + (b.os === "Android" ? Math.round(b.sessions * 0.003) : 0),
+    }),
+    {
+      sessions: 0,
+      users: 0,
+      crashedSessions: 0,
+      crashedUsers: 0,
+      androidSessions: 0,
+      anrSessions: 0,
+    },
+  );
+  const weights = buckets.map(
+    (_, i) => 1 + ((i * 7) % 5) + (i === Math.floor(buckets.length * 0.7) ? 12 : 0),
+  );
+  const weight = weights.reduce((a, b) => a + b, 0);
+  let prefix = 0;
+  const trend = totals.sessions
+    ? buckets.map((at, i) => {
+        const share = (n: number) =>
+          Math.round((n * (prefix + weights[i])) / weight) - Math.round((n * prefix) / weight);
+        const point = {
+          bucket: new Date(at).toISOString(),
+          sessions: share(totals.sessions),
+          users: share(totals.users),
+          crashedSessions: share(totals.crashedSessions),
+          crashedUsers: share(totals.crashedUsers),
+          androidSessions: share(totals.androidSessions),
+          anrSessions: share(totals.anrSessions),
+        };
+        prefix += weights[i];
+        return point;
+      })
+    : [];
+  return {
+    builds,
+    overview: { ...window, intervalSeconds: seconds, native: { ...totals, trend } },
+  };
+}
+
+export function mockNativeHealth(q: URLSearchParams, projectId: string) {
+  if (q.get("view") === "native-marker")
+    return {
+      nativeMarker: new Date(range(q, projectId).filters.to.getTime() - 90000).toISOString(),
+    };
+  return nativeCohorts(q, projectId).overview;
 }

@@ -78,6 +78,11 @@ export class ContextManager {
     }
   }
 
+  async forgetIdentity() {
+    if (this.#storage?.removeItem) await this.#storage.removeItem(this.#anonKey);
+    else await this.#storage?.setItem(this.#anonKey, "");
+  }
+
   get sessionId(): string {
     return this.#sessionId;
   }
@@ -111,6 +116,7 @@ export class ContextManager {
   }
 
   rotateSession(): string {
+    this.#breadcrumbs = [];
     this.#sessionId = uuidV4();
     this.#pageId = uuidV4();
     return this.#sessionId;
@@ -132,8 +138,12 @@ export class ContextManager {
   }
 
   setUser(userId: string | null | undefined): void {
-    const cleaned = userId?.trim();
-    this.#userId = cleaned ? scrubText(cleaned, 128) : undefined;
+    const cleaned = userId?.trim() ? scrubText(userId.trim(), 128) : undefined;
+    if (!cleaned || (this.#userId && this.#userId !== cleaned)) {
+      this.#breadcrumbs = [];
+      this.#tags = {};
+    }
+    this.#userId = cleaned;
   }
 
   setTag(key: string, value: string | null | undefined): void {

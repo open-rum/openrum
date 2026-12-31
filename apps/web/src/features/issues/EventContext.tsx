@@ -1,6 +1,7 @@
+import { priorMemoryWarnings } from "./nativeDiagnosis";
 import { useEffect, useRef, useState } from "react";
 import { tr } from "@/i18n/issues";
-import { formatLocale } from "@/i18n";
+import { locale, formatLocale } from "@/i18n";
 import { useQuery } from "@tanstack/react-query";
 import { CopyIcon, XIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -25,7 +26,7 @@ function timelineWindow(event: EventDetail) {
   return { from: new Date(anchor - 15 * 60 * 1000), to: new Date(anchor + 5 * 60 * 1000) };
 }
 
-export function EventBreadcrumbs({ event }: { event: EventDetail }) {
+export function EventBreadcrumbs({ event, native }: { event: EventDetail; native?: boolean }) {
   const placeholder = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(() => typeof IntersectionObserver === "undefined");
   useEffect(() => {
@@ -87,6 +88,14 @@ export function EventBreadcrumbs({ event }: { event: EventDetail }) {
   };
   return (
     <>
+      {native && timeline.data && (
+        <p className="text-sm text-base-content/70">
+          {locale === "zh"
+            ? "故障前 15 分钟内记录的内存警告次数"
+            : "Memory warnings recorded in the 15 minutes before failure"}{" "}
+          · {priorMemoryWarnings(before, event.timestamp)}
+        </p>
+      )}
       {timeline.error ? (
         <p className="timeline-limit-note">{tr("完整会话暂不可用，以下为错误随附的前序行为。")}</p>
       ) : null}
