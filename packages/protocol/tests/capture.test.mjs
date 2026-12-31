@@ -42,6 +42,15 @@ function assertUrlRedactionBehavesConsistently(label) {
     `${label}: URL followed by email`,
   );
 
+  for (const [url, expected] of [
+    ["https://[2001:db8::1]/callback?token=demo#frag", "https://[2001:db8::1]/callback"],
+    ["https://example.org/a?x[]=1&token=demo", "https://example.org/a"],
+    ["https://alice:p'ass@localhost/a?token=abc", "https://localhost/a"],
+  ]) {
+    assert.equal(scrubText(url), expected, label);
+    assert.equal(scrubText(`retry ${url} now`), `retry ${expected} now`, label);
+  }
+
   const body = prepareBody(
     JSON.stringify({
       url: "https://alice:my secret@localhost/a",

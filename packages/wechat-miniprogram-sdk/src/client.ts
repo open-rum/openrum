@@ -75,6 +75,7 @@ interface PageTtidState {
   startedAt: number;
   emitted: boolean;
   nativeFirstRenderSeen: boolean;
+  possibleNextRender?: { duration: number; at: number };
   contextSnapshot: EventContext;
   pendingRouteMs?: number;
   pendingFallbackMs?: number;
@@ -84,6 +85,7 @@ interface PageTtidState {
 export class WeChatMiniProgramClient {
   private readonly options: WeChatMiniProgramClientOptions;
   private readonly appId: string;
+  private readonly identityReady: Promise<void>;
   private readonly context: ContextManager;
   private readonly transport: Transport;
   private readonly errorLimiter: ErrorLimiter;
@@ -174,6 +176,7 @@ export class WeChatMiniProgramClient {
         : options.configEndpoint || `${parsed.origin}/api/v1/sdk/config`;
 
     this.transport.start();
+    this.identityReady = this.context.hydrateAnonymousId();
     void this.bootstrapAsync();
 
     // Observe network type if available.
@@ -294,7 +297,7 @@ export class WeChatMiniProgramClient {
   }
 
   private async bootstrapAsync(): Promise<void> {
-    await this.context.hydrateAnonymousId();
+    await this.identityReady;
     if (this.configEndpoint) {
       await this.refreshRemoteConfig();
     }
@@ -489,15 +492,15 @@ export class WeChatMiniProgramClient {
     if (path) {
       const recent = this.recentPagesByRoute.get(path);
       if (recent && !recent.nativeFirstRenderSeen) {
-        // Late callback for a previously shown page instance that never saw a native
-        // firstRender yet: consume it once (deduplicate if fallback already fired, or
-        // attribute back to that page's own context snapshot). Subsequent firstRender
-        // events for the same route belong to a brand-new page instance.
+        // A fallback already counted this instance. Keep the ambiguous sample
+        // briefly, only for a different instance that actually shows this route.
+        if (recent.emitted) {
+          recent.possibleNextRender = { duration: durationMs, at: nowMs() };
+          return;
+        }
         recent.nativeFirstRenderSeen = true;
         this.recentPagesByRoute.delete(path);
-        if (!recent.emitted) {
-          this.emitPageTtid(recent, durationMs, true);
-        }
+        this.emitPageTtid(recent, durationMs, true);
         return;
       }
       this.earlyRouteByRoute.delete(path);
@@ -612,10 +615,17 @@ export class WeChatMiniProgramClient {
     } else {
       nextState.contextSnapshot = this.snapshotContext();
     }
+    const previous = this.recentPagesByRoute.get(updated.route);
+    const candidate = previous?.possibleNextRender;
+    if (previous) previous.possibleNextRender = undefined;
     this.currentPageState = nextState;
 
     if (!nextState.emitted) {
-      const earlyFirstRender = this.earlyFirstRenderByRoute.get(updated.route);
+      const earlyFirstRender =
+        this.earlyFirstRenderByRoute.get(updated.route) ??
+        (!existingState && candidate && now - candidate.at <= VITAL_OBSERVER_GRACE_MS
+          ? candidate.duration
+          : undefined);
       if (earlyFirstRender !== undefined) {
         this.earlyFirstRenderByRoute.delete(updated.route);
         this.earlyRouteByRoute.delete(updated.route);
@@ -814,6 +824,7 @@ export class WeChatMiniProgramClient {
     }
     this.cleanups.length = 0;
     await this.transport.revokeConsent();
+    await this.identityReady;
     await this.context.clearStorage();
   }
 

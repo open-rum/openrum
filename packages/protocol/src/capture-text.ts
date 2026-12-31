@@ -3,7 +3,8 @@ const bearerPattern = /\b(?:bearer|basic)\s+[A-Za-z0-9._~+/=-]+/gi;
 const jwtPattern = /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g;
 const cardPattern = /\b(?:\d[ -]*?){13,19}\b/g;
 const schemePattern = /https?:[/\\]{2,}/gi;
-const hardDelimiterPattern = /[\r\n"'<>`{}[\]]/;
+// Brackets can delimit IPv6 hosts or query arrays. Apostrophes are legal in userinfo.
+const hardDelimiterPattern = /[\r\n"<>`{}]/;
 
 export function scrubText(value: string): string {
   const source = scrubUrls(value);
@@ -76,7 +77,7 @@ function findUrlEnd(text: string, afterScheme: number, maxEnd: number): number {
   // where `:` appears before the first whitespace and `@` appears before the first path slash.
   if (firstWs < firstSlash) {
     const beforeWs = text.slice(afterScheme, firstWs);
-    const atIndex = text.lastIndexOf("@", firstSlash - 1);
+    const atIndex = afterScheme + text.slice(afterScheme, firstSlash).lastIndexOf("@");
     if (atIndex > firstWs && beforeWs.includes(":") && atIndex + 1 < limit) {
       let extended = limit;
       for (let i = atIndex + 1; i < limit; i++) {

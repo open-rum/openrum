@@ -150,6 +150,7 @@ export class Transport {
   private inFlight: Promise<void> | null = null;
   private consecutiveFailures = 0;
   private isStopped = false;
+  private revoked = false;
   private sentCount = 0;
   private droppedCount = 0;
   private storageFailureCount = 0;
@@ -334,6 +335,8 @@ export class Transport {
       }
     }
 
+    // Revocation still needs the generation metadata above to erase the snapshot.
+    if (this.revoked) return;
     const fatal = rawFatal as QueuedItem | null;
     if (fatal?.event?.type === "error" && fatal.context) {
       restored.unshift(fatal);
@@ -365,11 +368,13 @@ export class Transport {
       if (this.storage.setItemSync) {
         this.storage.setItemSync(this.fatalKey, payload);
       } else {
-        this.fatalWrite = Promise.resolve(this.storage.setItem(this.fatalKey, payload)).catch(
-          (err) => {
+        this.fatalWrite = Promise.resolve(this.fatalWrite)
+          .then(() => {
+            if (!this.revoked) return this.storage!.setItem(this.fatalKey, payload);
+          })
+          .catch((err) => {
             this.recordStorageFailure("fatal-save", err);
-          },
-        );
+          });
       }
     } catch (err) {
       this.recordStorageFailure("fatal-save", err);
@@ -486,6 +491,7 @@ export class Transport {
 
   /** Synchronously persists the current queue in copy-on-write sharded keys before suspend. */
   checkpointSync(): void {
+    if (this.revoked) return;
     if (!this.storage?.setItemSync) {
       void this.checkpoint();
       return;
@@ -583,10 +589,15 @@ export class Transport {
   }
 
   async revokeConsent(): Promise<void> {
+    this.revoked = true;
     this.stop();
+    this.dirty = false;
     this.queue = [];
     this.sending.clear();
     this.fatalId = undefined;
+    // Wait for restore to discover the old generation and for any in-flight
+    // writes to settle before enumerating the keys. No new writes can start.
+    await Promise.all([this.ready, this.pendingWrite, this.fatalWrite]);
     this.hasSnapshot = false;
     const gens = new Map(this.writtenGenerations);
     if (this.committedGen > 0 && this.committedChunkCount > 0) {
@@ -858,6 +869,7 @@ export class Transport {
   }
 
   private persist(): Promise<void> {
+    if (this.revoked) return Promise.resolve();
     const hasPendingRetry = this.retryAt > Date.now();
     if (
       !this.storage ||
@@ -877,7 +889,8 @@ export class Transport {
 
             if (!this.queue.length && !retryPending) {
               if (gen < this.committedGen) continue;
-              await this.removeKeyAsync(this.queueKey);
+              if (storage.setItemSync) this.removeKeySync(this.queueKey);
+              else await this.removeKeyAsync(this.queueKey);
               const prevGen = this.committedGen;
               const prevChunks = this.committedChunkCount;
               this.committedGen = gen;
@@ -904,7 +917,7 @@ export class Transport {
                 break;
               }
             }
-            if (failed) {
+            if (failed || this.revoked) {
               await this.cleanupGenerationAsync(gen, written);
               continue;
             }
@@ -922,7 +935,10 @@ export class Transport {
               retryAt: snapshotRetryAt,
             };
             try {
-              await storage.setItem(this.queueKey, JSON.stringify(meta));
+              // Keep the generation check, pointer swap and committedGen update
+              // in one turn whenever a synchronous suspension hook can run.
+              if (storage.setItemSync) storage.setItemSync(this.queueKey, JSON.stringify(meta));
+              else await storage.setItem(this.queueKey, JSON.stringify(meta));
             } catch (err) {
               this.recordStorageFailure("write-meta", err);
               await this.cleanupGenerationAsync(gen, written);

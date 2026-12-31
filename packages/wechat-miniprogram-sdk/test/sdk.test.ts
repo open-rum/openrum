@@ -988,69 +988,170 @@ void test("deduplicates out-of-order cold start and TTID vitals per page instanc
 
     // Case 6: A1 -> B -> new instance A2 where A2's firstRender(334) arrives before A2.onShow:
     // A2 must receive native 334ms (not dropped as a late A1 callback).
-    const mock6 = createMockWx();
-    const client6 = new WeChatMiniProgramClient({
-      dsn: "https://orr_pk_wxmp@rum.example.com/ingest/v1/envelope",
-      wx: mock6.wx,
-      configEndpoint: false,
-    });
-    const instA6First = { route: "pages/a/index" };
-    const instB6 = { route: "pages/b/index" };
-    const instA6Second = { route: "pages/a/index" };
-    (pageDef.onShow as (this: { route: string }) => void).call(instA6First);
-    (pageDef.onReady as (this: { route: string }) => void).call(instA6First);
-    mock6.emitPerf([
-      { entryType: "render", name: "firstRender", duration: 123, path: "pages/a/index" },
-    ]);
-    (pageDef.onShow as (this: { route: string }) => void).call(instB6);
-    (pageDef.onReady as (this: { route: string }) => void).call(instB6);
-    mock6.emitPerf([
-      { entryType: "render", name: "firstRender", duration: 200, path: "pages/b/index" },
-    ]);
-    mock6.emitPerf([
-      { entryType: "render", name: "firstRender", duration: 334, path: "pages/a/index" },
-    ]);
-    (pageDef.onShow as (this: { route: string }) => void).call(instA6Second);
-    (pageDef.onReady as (this: { route: string }) => void).call(instA6Second);
-    await client6.flush();
-    await client6.close();
+    for (const nativeFirstPage of [true, false]) {
+      const mock6 = createMockWx();
+      const client6 = new WeChatMiniProgramClient({
+        dsn: "https://orr_pk_wxmp@rum.example.com/ingest/v1/envelope",
+        wx: mock6.wx,
+        configEndpoint: false,
+      });
+      const instA6First = { route: "pages/a/index" };
+      const instB6 = { route: "pages/b/index" };
+      const instA6Second = { route: "pages/a/index" };
+      (pageDef.onShow as (this: { route: string }) => void).call(instA6First);
+      (pageDef.onReady as (this: { route: string }) => void).call(instA6First);
+      if (nativeFirstPage)
+        mock6.emitPerf([
+          { entryType: "render", name: "firstRender", duration: 123, path: "pages/a/index" },
+        ]);
+      (pageDef.onShow as (this: { route: string }) => void).call(instB6);
+      (pageDef.onReady as (this: { route: string }) => void).call(instB6);
+      mock6.emitPerf([
+        { entryType: "render", name: "firstRender", duration: 200, path: "pages/b/index" },
+      ]);
+      mock6.emitPerf([
+        { entryType: "render", name: "firstRender", duration: 334, path: "pages/a/index" },
+      ]);
+      (pageDef.onShow as (this: { route: string }) => void).call(instA6Second);
+      (pageDef.onReady as (this: { route: string }) => void).call(instA6Second);
+      await client6.flush();
+      await client6.close();
 
-    const ttidsByRoute6 = new Map<string, number[]>();
-    for (const env of mock6.sentEnvelopes) {
-      const route = env.context.page.route ?? "<missing>";
-      for (const ev of env.events) {
-        if (ev.type === "mobile_vital" && ev.metric.name === "TTID") {
-          const list = ttidsByRoute6.get(route) ?? [];
-          list.push(ev.metric.value);
-          ttidsByRoute6.set(route, list);
+      const ttidsByRoute6 = new Map<string, number[]>();
+      for (const env of mock6.sentEnvelopes) {
+        const route = env.context.page.route ?? "<missing>";
+        for (const ev of env.events) {
+          if (ev.type === "mobile_vital" && ev.metric.name === "TTID") {
+            const list = ttidsByRoute6.get(route) ?? [];
+            list.push(ev.metric.value);
+            ttidsByRoute6.set(route, list);
+          }
         }
       }
+      const visits = ttidsByRoute6.get("/pages/a/index");
+      assert.equal(visits?.length, 2);
+      if (nativeFirstPage) assert.equal(visits?.[0], 123);
+      assert.equal(visits?.[1], 334);
+      assert.deepEqual(ttidsByRoute6.get("/pages/b/index"), [200]);
     }
-    assert.deepEqual(ttidsByRoute6.get("/pages/a/index"), [123, 334]);
-    assert.deepEqual(ttidsByRoute6.get("/pages/b/index"), [200]);
   } finally {
     g.Page = prevPage;
   }
 });
 
-void test("preserves previous committed snapshot when mid-shard write, meta write, or interleaved sync/async write fails", async () => {
-  const makeItem = (id: number, padLen: number) => ({
-    event: {
-      event_id: `00000000-0000-4000-8000-${String(id).padStart(12, "0")}`,
-      type: "custom" as const,
-      timestamp: "2026-12-31T00:00:00.000Z",
-      name: `ev_${id}`,
-      attributes: { pad: "x".repeat(padLen) },
-    },
-    context: {
-      environment: "production",
-      session_id: "00000000-0000-4000-8000-000000000001",
-      page_id: "00000000-0000-4000-8000-000000000002",
-      anonymous_user_id: "anon-1",
-      page: { url: "app://wxtest/pages/index", route: "/pages/index" },
-    },
-  });
+const makeItem = (id: number, padLen: number) => ({
+  event: {
+    event_id: `00000000-0000-4000-8000-${String(id).padStart(12, "0")}`,
+    type: "custom" as const,
+    timestamp: "2026-12-31T00:00:00.000Z",
+    name: `ev_${id}`,
+    attributes: { pad: "x".repeat(padLen) },
+  },
+  context: {
+    environment: "production",
+    session_id: "00000000-0000-4000-8000-000000000001",
+    page_id: "00000000-0000-4000-8000-000000000002",
+    anonymous_user_id: "anon-1",
+    page: { url: "app://wxtest/pages/index", route: "/pages/index" },
+  },
+});
 
+void test("revocation during startup removes the previous offline generation", async () => {
+  const mock = createMockWx();
+  const options = {
+    dsn: "https://orr_pk_wxmp@rum.example.com/ingest/v1/envelope",
+    wx: mock.wx,
+    configEndpoint: false as const,
+    httpRequest: async () => ({ status: 503 }),
+  };
+  const first = new WeChatMiniProgramClient(options);
+  first.captureException(new Error("prior-user-test"));
+  await first.close();
+  assert.ok([...mock.storage.keys()].some((key) => key.includes(".chunk.")));
+  const second = new WeChatMiniProgramClient(options);
+  await second.revokeConsent();
+  assert.equal(mock.storage.size, 0);
+  assert.equal(second.diagnostics().queuedEvents, 0);
+});
+
+void test("revocation drains asynchronous metadata commits before clearing all generations", async () => {
+  const db = new Map<string, string>();
+  let resume!: () => void;
+  let entered!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  const started = new Promise<void>((resolve) => {
+    entered = resolve;
+  });
+  const storage: QueueStorage = {
+    getItem: (key) => db.get(key) ?? null,
+    setItem: async (key, value) => {
+      if (key.endsWith(".queue")) {
+        entered();
+        await gate;
+      }
+      db.set(key, value);
+    },
+    removeItem: (key) => {
+      db.delete(key);
+    },
+  };
+  const transport = new Transport({
+    endpoint: "x",
+    key: "k",
+    storage,
+    httpRequest: async () => ({ status: 202 }),
+  });
+  transport.enqueue(makeItem(1, 10));
+  const pending = transport.checkpoint();
+  await started;
+  const revoked = transport.revokeConsent();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  resume();
+  await Promise.all([pending, revoked]);
+  assert.equal(db.size, 0);
+  assert.equal(transport.queuedEvents, 0);
+});
+
+void test("suspend cannot race an asynchronous metadata commit", async () => {
+  const db = new Map<string, string>();
+  let resume!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  const write = (key: string, value: string) => {
+    db.set(key, value);
+  };
+  const storage: QueueStorage = {
+    getItem: (key) => db.get(key) ?? null,
+    setItem: async (key, value) => {
+      if (key.endsWith(".queue")) await gate;
+      write(key, value);
+    },
+    setItemSync: write,
+    removeItemSync: (key) => {
+      db.delete(key);
+    },
+    removeItem: (key) => {
+      db.delete(key);
+    },
+  };
+  const options = { endpoint: "x", key: "k", storage, httpRequest: async () => ({ status: 202 }) };
+  const transport = new Transport(options);
+  transport.enqueue(makeItem(1, 10));
+  const pending = transport.checkpoint();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  transport.enqueue(makeItem(2, 10));
+  transport.checkpointSync();
+  resume();
+  await pending;
+  const restored = new Transport(options);
+  await restored.checkpoint();
+  assert.equal(restored.queuedEvents, 2);
+});
+
+void test("preserves previous committed snapshot when mid-shard write, meta write, or interleaved sync/async write fails", async () => {
   // 1) Sync checkpointSync: commit 5 events across 2 shards, then fail chunk.1 on 6th event ->
   // previous 5-event snapshot must remain completely intact and recoverable.
   const syncStore = new Map<string, string>();
