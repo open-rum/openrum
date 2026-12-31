@@ -1,7 +1,7 @@
 {
-  "openrum": "0.7.2",
+  "openrum": "0.7.3",
   "browser": "0.3.1",
-  "reactNative": "0.1.1",
+  "reactNative": "0.1.2",
   "wechatMiniProgram": "0.1.0",
   "sourcemap": "0.4.0",
   "cli": "0.4.0"
