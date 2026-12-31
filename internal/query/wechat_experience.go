@@ -53,7 +53,7 @@ func (repository *PerformanceRepository) wechatExperience(ctx context.Context, f
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var result []WeChatExperience
 	for rows.Next() {
 		var item WeChatExperience

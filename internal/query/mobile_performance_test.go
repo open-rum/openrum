@@ -1,6 +1,7 @@
 package query
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -120,7 +121,7 @@ func TestWeChatFilterBoundaries(t *testing.T) {
 		f.ProjectID = uuid.New()
 		f.To = time.Now()
 		f.From = f.To.Add(-time.Hour)
-		if _, err := NormalizeMobilePerformanceFilters(f); err != ErrInvalidPerformanceFilters {
+		if _, err := NormalizeMobilePerformanceFilters(f); !errors.Is(err, ErrInvalidPerformanceFilters) {
 			t.Fatalf("unexpected result for %+v: %v", f, err)
 		}
 	}
