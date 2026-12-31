@@ -1,0 +1,93 @@
+---
+title: Errors, events and logs
+appliesTo: "OpenRUM {versions.openrum} · @openrum/react-native {versions.reactNative}"
+---
+
+First verify the [JS SDK](/docs/sdk/react-native/).
+
+Signing out or switching accounts clears all tags and breadcrumbs. Set any required tags again after switching. Session rotation clears breadcrumbs.
+
+## User identity, tags, and device enrichment
+
+Call `setUser()` after sign-in (and `setUser(null)` on sign-out) to attach a business user ID to subsequent events. Use `setTag()` for global key-value dimensions (up to 20 entries):
+
+```ts title="auth.ts"
+import { setTag, setUser, updateDeviceContext } from "@openrum/react-native";
+
+// After sign-in
+setUser("cust_84302");
+setTag("plan", "pro");
+setTag("ab_checkout", "v2");
+
+// Enrich device metadata from NetInfo or react-native-device-info
+updateDeviceContext({
+  model: "iPhone16,2",
+  network_type: "wifi",
+});
+
+// On sign-out
+setUser(null);
+```
+
+## Custom business events and measurements
+
+Use `captureEvent()` for business conversions, feature usage, and revenue tracking with string `attributes` and numeric `measurements`:
+
+```ts title="checkout.ts"
+import { captureEvent } from "@openrum/react-native";
+
+captureEvent("purchase", {
+  attributes: {
+    currency: "USD",
+    payment_method: "apple_pay",
+    coupon: "SPRING26",
+  },
+  measurements: {
+    amount: 199.0,
+    items: 2,
+  },
+});
+```
+
+## Structured logs
+
+`logger` exposes six levels (`trace`, `debug`, `info`, `warn`, `error`, `fatal`) tied to the active `session_id`, `page_id`, and screen route:
+
+```ts title="orders.ts"
+import { logger } from "@openrum/react-native";
+
+logger.info("Submitting order request", {
+  logger: "checkout",
+  attributes: { order_id: "ord_20261229", step: "confirm" },
+});
+
+logger.warn("Payment gateway slow", {
+  logger: "payments",
+  attributes: { provider: "stripe", retry: "1" },
+});
+```
+
+## Handled exceptions, custom fingerprints, and breadcrumbs
+
+Report handled errors inside `try / catch` with `captureException()`, and record up to 50 trailing breadcrumbs with `addBreadcrumb()`:
+
+```ts title="paymentService.ts"
+import { addBreadcrumb, captureException } from "@openrum/react-native";
+
+addBreadcrumb({
+  category: "ui.tap",
+  message: "Tapped Pay Now",
+  level: "info",
+  data: { sku: "RUN-PRO-2" },
+});
+
+try {
+  await submitPayment();
+} catch (err) {
+  captureException(err, {
+    handled: true,
+    mechanism: "checkout.submit",
+    fingerprint: ["payment-submit-failed", "stripe"],
+  });
+}
+```

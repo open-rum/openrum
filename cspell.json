@@ -185,6 +185,7 @@
     "setStorageSync",
     "getStorageSync",
     "removeStorageSync",
+    "mktemp",
     "onAppHide",
     "onAppShow",
     "onPageNotFound",
@@ -195,7 +196,9 @@
     "wght",
     "wordmark",
     "wordmarks",
+    "xcarchive",
     "xcprivacy",
+    "xcworkspace",
     "YYYYMMDDTHHMMSSZ",
     "zerolog"
   ]

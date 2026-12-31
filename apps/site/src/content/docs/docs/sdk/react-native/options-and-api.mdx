@@ -107,7 +107,7 @@ const runtime = fromReactNative({ Platform, Dimensions, AppState });
 | `captureException` | `captureException(error: unknown, options?: CaptureErrorOptions): void` | Reports an error with optional `handled` (default `true`), `mechanism`, and custom `fingerprint` (up to 10 strings). |
 | `captureEvent` | `captureEvent(name: string, options?: CaptureCustomEventOptions): void` | Reports a custom business event (`name` up to 80 chars, up to 20 string `attributes`, up to 20 numeric `measurements`). |
 | `logger` | `logger.{trace,debug,info,warn,error,fatal}(message, options?)` | Emits structured logs with optional `logger` name (up to 80 chars) and `attributes`. |
-| `setUser` | `setUser(userId: string \| null \| undefined): void` | Sets or clears the business user ID (scrubbed, up to 128 chars). |
+| `setUser` | `setUser(userId: string \| null \| undefined): void` | Sets or clears the business user ID (scrubbed, up to 128 chars). Signing out or switching accounts clears all tags and breadcrumbs. Set any required tags again after switching. Session rotation clears breadcrumbs. |
 | `setTag` | `setTag(key: string, value: string \| null \| undefined): void` | Sets or removes a global `context.tags` entry attached to subsequent events. |
 | `updateDeviceContext` | `updateDeviceContext(patch: Partial<DeviceContext>): void` | Updates device metadata at runtime (for example `network_type` from `NetInfo` or `model`). |
 | `addBreadcrumb` | `addBreadcrumb({ category, message, level?, data? }): void` | Appends to the 50-item trailing breadcrumb ring attached to captured errors. |

@@ -1,0 +1,47 @@
+---
+title: Automatic collection and Mobile Vitals
+appliesTo: "OpenRUM {versions.openrum} · @openrum/react-native {versions.reactNative}"
+---
+
+import { Aside } from "@astrojs/starlight/components";
+
+First verify the [JS SDK](/docs/sdk/react-native/).
+
+Connect [screen tracking](/docs/sdk/react-native/navigation/) before checking start and screen timings.
+
+## Automatic collection
+
+| Signal | How it is captured | Opt-out / control |
+| --- | --- | --- |
+| **Global JS errors & Promise rejections** | Chains `ErrorUtils.setGlobalHandler` (preserving RedBox / existing handlers) and listens for `unhandledrejection`. | `captureGlobalErrors: false` |
+| **React render errors** | `<OpenRUMErrorBoundary>` captures component-tree throws with optional fallback UI and `resetError`. | Component opt-in |
+| **API requests (`fetch`)** | Wraps `global.fetch`, records duration, status, failure kind (`http`/`network`/`abort`), skips OpenRUM's own URLs, and injects `traceparent` for `tracePropagationTargets`. | `captureNetwork: false` |
+| **Screen views (`screen_change`)** | Emitted via React Navigation adapter or `trackScreen()`, including navigation breadcrumbs. | Manual / adapter |
+| **AppState lifecycle** | Flushes queued events on background, updates `context.app.in_foreground`, and rotates `session_id` after 30 minutes in the background. | `captureAppState: false`, `sessionTimeoutMs` |
+| **Mobile Vitals (`mobile_vital`)** | Reports JS cold start (`APP_START_COLD`), time to the next JS frame callback (`TTID`), interactive mark (`TTFD`), and JS slow and frozen frame rates every 10 seconds. Screen changes and backgrounding also end a window. Windows with at least 10 frame intervals count, including smooth ones at `0%`. | `captureVitals: false` |
+
+<Aside type="caution" title="JS-only coverage">
+
+  - Expo Go and JS-only builds capture JS and React errors. For apps you build yourself, see [optional native monitoring](/docs/sdk/react-native/native-monitoring/).
+  - **Start & frame-rate measurement scope:** `APP_START_COLD` measures the time from SDK module load to the first `trackScreen()` call. `TTID` measures time until the next JS frame callback. Frame rates cover foreground JS execution. Native startup and warm starts are not automatically measured.
+  - **No Session Replay:** OpenRUM Session Replay uses browser DOM recording (rrweb) and does not apply to React Native's native view hierarchy.
+</Aside>
+
+## Mark screen fully interactive (`TTFD`)
+
+While `TTID` is measured automatically after `trackScreen()`, call `markScreenInteractive()` once your screen's primary async data finishes rendering to record `TTFD`:
+
+```tsx title="screens/ProductDetailScreen.tsx"
+import { useEffect } from "react";
+import { markScreenInteractive } from "@openrum/react-native";
+
+export function ProductDetailScreen({ dataReady }: { dataReady: boolean }) {
+  useEffect(() => {
+    if (dataReady) {
+      markScreenInteractive();
+    }
+  }, [dataReady]);
+
+  return null;
+}
+```

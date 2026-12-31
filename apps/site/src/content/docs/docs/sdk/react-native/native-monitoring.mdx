@@ -1,7 +1,7 @@
 ---
 title: Native monitoring for React Native
 description: Connect an optional bridge, verify offline crash delivery, and interpret crash-free rates for each build.
-appliesTo: "React Native · Experimental"
+appliesTo: "OpenRUM {versions.openrum} · @openrum/react-native {versions.reactNative} · Experimental"
 ---
 
 import { Aside, Steps } from "@astrojs/starlight/components";
@@ -9,7 +9,7 @@ import { Aside, Steps } from "@astrojs/starlight/components";
 Start with the [JS SDK](/docs/sdk/react-native/). Expo Go runs the JS SDK only. Bare React Native and Expo development builds can link the optional bridge. Rebuild the app after installing it. Use a Release build without a debugger to test crashes.
 
 <Aside type="caution" title="Check the package contents first">
-  This preview requires an SDK package containing the `native/` directory and a server with the native session migration. Physical-device Release testing is pending. The bridge reuses the Android and iOS SDK file queues. Do not also start the standalone SDKs or another crash handler.
+  Use React Native 0.76 or later. SDK 0.1.1 lacks the bundled bridge and `revokeConsent()`. This preview requires an SDK package containing the `native/` directory and a server with the native session migrations 0022 and 0023. Physical-device Release testing is pending. The bridge reuses the Android and iOS SDK file queues. Do not also start the standalone SDKs or another crash handler.
 </Aside>
 
 ## Connect a build
@@ -19,7 +19,8 @@ Start with the [JS SDK](/docs/sdk/react-native/). Expo Go runs the JS SDK only. 
 1. Copy the local dependency from the installed SDK into the app and keep it in source control. Refresh the copy when updating the SDK.
 
    ```sh
-   cp -R node_modules/@openrum/react-native/native ./openrum-monitor
+   mkdir -p openrum-monitor
+   cp -R node_modules/@openrum/react-native/native/. ./openrum-monitor/
    npm install ./openrum-monitor
    ```
 
@@ -31,7 +32,7 @@ Start with the [JS SDK](/docs/sdk/react-native/). Expo Go runs the JS SDK only. 
 
    For Expo, add `"@openrum/react-native-monitor"` to `expo.plugins` in `app.json` instead. Generate the native projects with `npx expo prebuild` and rebuild the development client.
 
-3. After consent, pass the linked module to the same client that records JS actions. Use a stable route without personal data.
+3. After consent, add the bridge to your existing `init()` call. Keep only one client. Use a stable route without personal data.
 
    ```ts title="monitoring.ts"
    import { NativeModules, Platform } from "react-native";
@@ -42,7 +43,7 @@ Start with the [JS SDK](/docs/sdk/react-native/). Expo Go runs the JS SDK only. 
      dsn: "https://YOUR_PUBLIC_KEY@rum.example.com/ingest/v1/envelope",
      environment: "production",
      release: "2.4.0",
-     dist: Platform.OS === "ios" ? "ios-42" : "android-42",
+     dist: Platform.OS === "ios" ? "ios-20400" : "android-20400",
      packageName: "com.example.shop",
      nativeBridge: monitor ? { monitor } : undefined,
    });
@@ -59,11 +60,11 @@ In a test app, add a breadcrumb and flush, disconnect, then trigger a native exc
 
 The native queue holds up to 32 records or 1 MiB per endpoint and public key. Polling runs at startup, on flush and every 15 seconds. Retries preserve event IDs. A lost acknowledgement may cause redelivery. Cache eviction, missing restarts, retention, filtering and ingest rejection can lose data. The last ten breadcrumbs omit data and strip query strings and fragments from messages. Use opaque IDs and non-sensitive tags. Use `setUser(null)` on logout to clear the user, tags and breadcrumbs. Await `revokeConsent()` to stop and discard pending data for the current DSN. Requests already sent cannot be recalled. Persist consent in the app and omit initialization until granted again. Omitting `nativeBridge` keeps JS monitoring only.
 
-Use the same project, release and platform-specific dist for each [composed Hermes map](/docs/sdk/react-native/#upload-in-ci) and native artifact. In Releases choose the artifact type, or use the CLI with the same upload credentials.
+Use the same project, release and platform-specific dist for each [composed Hermes map](/docs/sdk/react-native/source-maps/) and native artifact. In Releases choose the artifact type, or use the CLI with the same upload credentials.
 
 ```sh
-npx @openrum/cli@{versions.cli} proguard upload --release 2.4.0 --dist android-42 --file android/app/build/outputs/mapping/release/mapping.txt
-npx @openrum/cli@{versions.cli} dsym upload --release 2.4.0 --dist ios-42 --file build/Shop.app.dSYM
+npx @openrum/cli@{versions.cli} proguard upload --release 2.4.0 --dist android-20400 --file android/app/build/outputs/mapping/release/mapping.txt
+npx @openrum/cli@{versions.cli} dsym upload --release 2.4.0 --dist ios-20400 --file build/Shop.app.dSYM
 ```
 
 ## Interpret the evidence

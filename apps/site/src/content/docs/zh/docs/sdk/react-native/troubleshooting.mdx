@@ -1,0 +1,22 @@
+---
+title: 常见问题排查
+appliesTo: "OpenRUM {versions.openrum} · @openrum/react-native {versions.reactNative}"
+---
+
+请先验证 [JS SDK](/zh/docs/sdk/react-native/)。
+
+在 `await flush()` 后读取 `diagnostics()`，与发送前的快照对比。
+
+| 现象 | 检查方法 |
+| --- | --- |
+| 快照为 `null` | 确认入口已引入初始化文件，客户端仍在运行。 |
+| 找不到测试事件 | 检查 DSN、项目、环境、时间范围、事件采样和 `beforeSend`。快速接入只在开发模式下发送测试事件。 |
+| 队列持续非空 | 检查设备网络和 TLS。按 [Ingest 响应码](/zh/docs/reference/ingest-responses/)排查 429 和服务端错误，重试需要等待退避时间。 |
+| `stopped: true` | 检查是否收到 401 或 403。修正写入密钥后重启应用。 |
+| 有页面但没有 API | 检查全局 `fetch` 和 `captureNetwork`。API 默认按会话采样 20%，同一会话内重复请求不会改变采样决定。检查项目远端配置和事件采样率上限。 |
+| 没有页面性能数据 | 核对 `trackScreen()` 和 `captureVitals`。帧率至少需要十个前台帧间隔。 |
+| 没有 `rn.native.monitored` | 确认模块已链接，使用 Expo Go 以外的自建客户端重新构建，检查同意状态和采样。JS 异常无法验证原生崩溃补报。 |
+
+## 连接本地服务
+
+真机请使用设备可达的 HTTPS 地址。回环地址指向设备自身。服务运行在电脑的 8080 端口时，Android 模拟器可执行 `adb reverse tcp:8080 tcp:8080`，在 DSN 中使用 `127.0.0.1:8080`。iOS 模拟器可以使用 Mac 的回环地址。注意系统对明文 HTTP 的限制。

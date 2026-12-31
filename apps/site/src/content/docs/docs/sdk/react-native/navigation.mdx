@@ -1,0 +1,76 @@
+---
+title: Expo Router and React Navigation
+appliesTo: "OpenRUM {versions.openrum} · @openrum/react-native {versions.reactNative}"
+---
+
+First verify the [JS SDK](/docs/sdk/react-native/).
+
+Use one of the following approaches. Keep the existing setup import and remove the test event. Use route templates such as `/orders/[id]` to avoid sending real IDs.
+
+## Expo Router
+
+This root layout imports the setup once and catches render errors in the stack. For `src/app`, change the import to `../../openrum`.
+
+```tsx title="app/_layout.tsx"
+import "../openrum";
+import { useEffect } from "react";
+import { Stack, useSegments } from "expo-router";
+import { OpenRUMErrorBoundary, trackScreen } from "@openrum/react-native";
+
+export default function RootLayout() {
+  const route = "/" + useSegments().join("/");
+  useEffect(() => {
+    trackScreen(route);
+  }, [route]);
+
+  return (
+    <OpenRUMErrorBoundary>
+      <Stack />
+    </OpenRUMErrorBoundary>
+  );
+}
+```
+
+## React Navigation (v6 / v7)
+
+In a Bare or Expo app using React Navigation, adapt your existing container. Keep its navigators in place. Wrap the container in `OpenRUMErrorBoundary` for render errors.
+
+```tsx title="navigation/RootNavigator.tsx"
+import { useEffect, useRef, type ReactElement } from "react";
+import {
+  NavigationContainer,
+  useNavigationContainerRef,
+} from "@react-navigation/native";
+import { createReactNavigationIntegration } from "@openrum/react-native/navigation";
+
+export function RootNavigator({ children }: { children: ReactElement }) {
+  const navigationRef = useNavigationContainerRef();
+  const navigationIntegration = useRef(createReactNavigationIntegration()).current;
+  const detachRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => () => detachRef.current?.(), []);
+
+  return (
+    <NavigationContainer
+      ref={navigationRef}
+      onReady={() => {
+        detachRef.current?.();
+        detachRef.current =
+          navigationIntegration.registerNavigationContainer({
+            getCurrentRoute: () => {
+              const route = navigationRef.getCurrentRoute();
+              return route && { name: route.name };
+            },
+            addListener: (event, listener) => navigationRef.addListener(event, listener),
+          });
+      }}
+    >
+      {children}
+    </NavigationContainer>
+  );
+}
+```
+
+## Manual tracking
+
+Without a router, call `trackScreen("/Home")` on first display and once per screen change. Check two screens in Sessions. They should share a session ID and have distinct routes. See [Mobile Vitals](/docs/sdk/react-native/performance/).

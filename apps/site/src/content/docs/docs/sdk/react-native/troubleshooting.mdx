@@ -1,0 +1,22 @@
+---
+title: Troubleshooting
+appliesTo: "OpenRUM {versions.openrum} · @openrum/react-native {versions.reactNative}"
+---
+
+First verify the [JS SDK](/docs/sdk/react-native/).
+
+Read `diagnostics()` after `await flush()` and compare it with the previous snapshot.
+
+| Symptom | Check |
+| --- | --- |
+| Snapshot is `null` | Check that your entry imports the setup file and the client is still active. |
+| No test event | Check the DSN, project, environment, time window, event sampling and `beforeSend`. The quick start sends only in development. |
+| Queue stays nonempty | Check device connectivity and TLS. Review [Ingest responses](/docs/reference/ingest-responses/) for 429 and server errors. Retries respect backoff. |
+| `stopped: true` | Check for 401 or 403. Correct the write key and restart the app. |
+| Screens appear but API data is missing | Check global `fetch` and `captureNetwork`. API sampling defaults to 20% per session. Repeating requests in the same session cannot change that decision. Check project overrides and the event sample rate. |
+| Screen timings missing | Verify `trackScreen()` and `captureVitals`. Frame rates need at least ten foreground frame intervals. |
+| No `rn.native.monitored` | Verify the module is linked, rebuild outside Expo Go and check consent and sampling. A JS exception cannot verify native crash reporting. |
+
+## Reach a local server
+
+Use a reachable HTTPS host on a physical device. Its loopback address points to the device. For an Android emulator with a server on port 8080, run `adb reverse tcp:8080 tcp:8080` and use `127.0.0.1:8080` in the DSN. The iOS Simulator can use the Mac loopback address. Check platform restrictions on plain HTTP.

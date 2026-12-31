@@ -1,0 +1,76 @@
+---
+title: Expo Router 与 React Navigation
+appliesTo: "OpenRUM {versions.openrum} · @openrum/react-native {versions.reactNative}"
+---
+
+请先验证 [JS SDK](/zh/docs/sdk/react-native/)。
+
+以下方式选一种。保留快速接入的初始化文件，移除测试事件。使用 `/orders/[id]` 等路由模板，避免发送真实 ID。
+
+## Expo Router
+
+根布局引入一次初始化文件，并捕获导航树内的渲染错误。使用 `src/app` 时把引入路径改为 `../../openrum`。
+
+```tsx title="app/_layout.tsx"
+import "../openrum";
+import { useEffect } from "react";
+import { Stack, useSegments } from "expo-router";
+import { OpenRUMErrorBoundary, trackScreen } from "@openrum/react-native";
+
+export default function RootLayout() {
+  const route = "/" + useSegments().join("/");
+  useEffect(() => {
+    trackScreen(route);
+  }, [route]);
+
+  return (
+    <OpenRUMErrorBoundary>
+      <Stack />
+    </OpenRUMErrorBoundary>
+  );
+}
+```
+
+## React Navigation (v6 / v7)
+
+使用 React Navigation 的 Bare 或 Expo 应用可以改造现有容器。保留已有导航树，在容器外包裹 `OpenRUMErrorBoundary` 捕获渲染错误。
+
+```tsx title="navigation/RootNavigator.tsx"
+import { useEffect, useRef, type ReactElement } from "react";
+import {
+  NavigationContainer,
+  useNavigationContainerRef,
+} from "@react-navigation/native";
+import { createReactNavigationIntegration } from "@openrum/react-native/navigation";
+
+export function RootNavigator({ children }: { children: ReactElement }) {
+  const navigationRef = useNavigationContainerRef();
+  const navigationIntegration = useRef(createReactNavigationIntegration()).current;
+  const detachRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => () => detachRef.current?.(), []);
+
+  return (
+    <NavigationContainer
+      ref={navigationRef}
+      onReady={() => {
+        detachRef.current?.();
+        detachRef.current =
+          navigationIntegration.registerNavigationContainer({
+            getCurrentRoute: () => {
+              const route = navigationRef.getCurrentRoute();
+              return route && { name: route.name };
+            },
+            addListener: (event, listener) => navigationRef.addListener(event, listener),
+          });
+      }}
+    >
+      {children}
+    </NavigationContainer>
+  );
+}
+```
+
+## 手动追踪
+
+没有路由库时，在首屏显示时调用 `trackScreen("/Home")`，此后每次切页调用一次。在会话中检查两个页面，确认路由不同且会话 ID 一致。参见[移动端性能](/zh/docs/sdk/react-native/performance/)。

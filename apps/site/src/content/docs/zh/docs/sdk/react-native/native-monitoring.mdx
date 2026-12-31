@@ -1,7 +1,7 @@
 ---
 title: React Native 原生监控
 description: 接入可选原生桥，验证崩溃离线补报，按构建查看无原生崩溃的用户和会话占比。
-appliesTo: "React Native · 实验阶段"
+appliesTo: "OpenRUM {versions.openrum} · @openrum/react-native {versions.reactNative} · 实验阶段"
 ---
 
 import { Aside, Steps } from "@astrojs/starlight/components";
@@ -9,7 +9,7 @@ import { Aside, Steps } from "@astrojs/starlight/components";
 先完成 [JS SDK 接入](/zh/docs/sdk/react-native/)。Expo Go 只能运行 JS SDK。Bare React Native 和 Expo development build 可以链接可选桥接包。安装后需要重新构建应用，测试崩溃时请使用未连接调试器的 Release 构建。
 
 <Aside type="caution" title="先检查安装包内容">
-  此预览功能要求 SDK 安装包包含 `native/` 目录，服务端已完成原生会话统计迁移。Release 真机验证尚未完成。桥接包复用 Android 和 iOS SDK 的文件队列，请勿同时启动独立原生 SDK 或其他崩溃处理器。
+  需要 React Native 0.76 或更高版本。SDK 0.1.1 不包含内置原生桥和 `revokeConsent()`。此预览功能要求 SDK 安装包包含 `native/` 目录，服务端已完成原生会话统计迁移 0022 和 0023。Release 真机验证尚未完成。桥接包复用 Android 和 iOS SDK 的文件队列，请勿同时启动独立原生 SDK 或其他崩溃处理器。
 </Aside>
 
 ## 接入应用
@@ -19,7 +19,8 @@ import { Aside, Steps } from "@astrojs/starlight/components";
 1. 将已安装 SDK 中的本地依赖复制到应用目录，纳入版本控制。更新 SDK 时同步更新副本。
 
    ```sh
-   cp -R node_modules/@openrum/react-native/native ./openrum-monitor
+   mkdir -p openrum-monitor
+   cp -R node_modules/@openrum/react-native/native/. ./openrum-monitor/
    npm install ./openrum-monitor
    ```
 
@@ -31,7 +32,7 @@ import { Aside, Steps } from "@astrojs/starlight/components";
 
    Expo 项目可直接在 `app.json` 的 `expo.plugins` 中加入 `"@openrum/react-native-monitor"`，执行 `npx expo prebuild` 生成原生工程，再重新构建开发客户端。
 
-3. 用户同意后，把已链接的模块传给采集 JS 行为的同一个客户端。使用不含个人信息的稳定路由。
+3. 用户同意后，在已有的 `init()` 调用中加入桥接配置，保留一个客户端。使用不含个人信息的稳定路由。
 
    ```ts title="monitoring.ts"
    import { NativeModules, Platform } from "react-native";
@@ -42,7 +43,7 @@ import { Aside, Steps } from "@astrojs/starlight/components";
      dsn: "https://YOUR_PUBLIC_KEY@rum.example.com/ingest/v1/envelope",
      environment: "production",
      release: "2.4.0",
-     dist: Platform.OS === "ios" ? "ios-42" : "android-42",
+     dist: Platform.OS === "ios" ? "ios-20400" : "android-20400",
      packageName: "com.example.shop",
      nativeBridge: monitor ? { monitor } : undefined,
    });
@@ -59,11 +60,11 @@ import { Aside, Steps } from "@astrojs/starlight/components";
 
 原生队列按接收地址和公钥隔离，每组最多保存 32 条或 1 MiB。启动时、执行 `flush()` 时和每隔 15 秒读取。重试保留事件 ID，确认响应丢失可能导致重复发送。缓存被清理、应用未重启、超过保留期限、过滤和接收端拒绝都可能导致数据丢失。最近十条面包屑省略附加数据，并移除消息中的查询串和片段。请使用不含个人信息的标识和标签。注销时用 `setUser(null)` 清除用户、标签和面包屑。撤回同意时等待 `revokeConsent()` 完成，停止采集并清理当前 DSN 的待发数据。已发出的请求无法撤回。应用应保存同意状态，重新获得同意前跳过初始化。省略 `nativeBridge` 仅保留 JS 监控。
 
-[Hermes 合成映射](/zh/docs/sdk/react-native/)和原生符号文件要使用同一个项目、应用版本和对应平台的构建号。在版本页选择文件类型，或使用相同的上传凭据执行以下命令。
+[Hermes 合成映射](/zh/docs/sdk/react-native/source-maps/)和原生符号文件要使用同一个项目、应用版本和对应平台的构建号。在版本页选择文件类型，或使用相同的上传凭据执行以下命令。
 
 ```sh
-npx @openrum/cli@{versions.cli} proguard upload --release 2.4.0 --dist android-42 --file android/app/build/outputs/mapping/release/mapping.txt
-npx @openrum/cli@{versions.cli} dsym upload --release 2.4.0 --dist ios-42 --file build/Shop.app.dSYM
+npx @openrum/cli@{versions.cli} proguard upload --release 2.4.0 --dist android-20400 --file android/app/build/outputs/mapping/release/mapping.txt
+npx @openrum/cli@{versions.cli} dsym upload --release 2.4.0 --dist ios-20400 --file build/Shop.app.dSYM
 ```
 
 ## 判断故障类型和影响
