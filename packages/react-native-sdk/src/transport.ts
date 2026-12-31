@@ -3,7 +3,7 @@ import { eventPriority } from "./sampling.ts";
 import type { QueueStorage } from "./types.ts";
 
 export const SDK_NAME = "@openrum/react-native";
-export const SDK_VERSION = "0.1.1"; // versions.json:reactNative
+export const SDK_VERSION = "0.1.2"; // versions.json:reactNative
 export const DEFAULT_FLUSH_INTERVAL_MS = 5_000;
 const MAX_QUEUE_SIZE = 200;
 const MAX_BATCH_EVENTS = 100;
