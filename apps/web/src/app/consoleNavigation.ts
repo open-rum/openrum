@@ -84,3 +84,11 @@ export const primaryNavigation = [
     { label: tr("集成"), icon: PlugZapIcon, to: "/projects/$projectId/integrations" },
   ],
 ] as const;
+
+export function projectNavigation(platform?: string) {
+  return platform === "wechat-miniprogram"
+    ? primaryNavigation.map((group) =>
+        group.filter((item) => item.to !== "/projects/$projectId/resources"),
+      )
+    : primaryNavigation;
+}

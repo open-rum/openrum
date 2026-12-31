@@ -480,3 +480,56 @@ export function mockNativeHealth(q: URLSearchParams, projectId: string) {
     };
   return nativeCohorts(q, projectId).overview;
 }
+
+// The demo uses the same three intersecting dimensions as the production rollup.
+export function mockWeChatExperience(q: URLSearchParams, projectId: string) {
+  const dims = {
+    scene: ["1007", "1011", "1089", "1005", "1008"],
+    wechatVersion: ["8.0.55", "8.0.54", "8.0.53"],
+    baseLibrary: ["3.7.0", "3.6.6", "3.6.5"],
+  };
+  const keys = Object.keys(dims) as (keyof typeof dims)[];
+  const { scale } = range(q, projectId);
+  const { summary } = mockMobilePerformance(q, projectId);
+  const share = (key: keyof typeof dims, value: string) => {
+    const i = dims[key].indexOf(value);
+    return i < 0
+      ? 0
+      : (dims[key].length === 5 ? [0.32, 0.26, 0.19, 0.14, 0.09] : [0.53, 0.31, 0.16])[i];
+  };
+  const volume = keys.reduce(
+    (n, key) => (q.get(key) ? n * share(key, q.get(key)!) : n),
+    scale * 4200 * (q.get("os") ? 0.42 : 1),
+  );
+  const make = (dimension: string, value: string, n: number, i: number) => {
+    const visitors = Math.round(n);
+    const factor = 1 + i * 0.08;
+    return {
+      dimension,
+      value,
+      visitors,
+      sessions: Math.round(n * 1.55),
+      affected: Math.round(n * (0.01 + i * 0.003)),
+      requests: Math.round(n * 12),
+      failures: Math.round(n * (0.07 + i * 0.02)),
+      cold:
+        summary.appStartCold.p75 === null ? null : Math.round(summary.appStartCold.p75 * factor),
+      initial: summary.ttid.p75 === null ? null : Math.round(summary.ttid.p75 * factor),
+      interactive: summary.ttfd.p75 === null ? null : Math.round(summary.ttfd.p75 * factor),
+    };
+  };
+  return {
+    wechat: volume
+      ? [
+          make("total", "all", volume, 0),
+          ...keys.flatMap((key) =>
+            dims[key].flatMap((v, i) =>
+              q.get(key) && q.get(key) !== v
+                ? []
+                : [make(key, v, q.get(key) ? volume : volume * share(key, v), i)],
+            ),
+          ),
+        ]
+      : [],
+  };
+}

@@ -26,6 +26,7 @@ export class ContextManager {
   private userIdValue?: string;
   private routeValue: string;
   private titleValue?: string;
+  readonly runtimeTags: Record<string, string> = {};
   private tagsMap: Attributes = {};
   private detectedDevice: Partial<DeviceContext>;
   private deviceOverrides: Partial<DeviceContext>;
@@ -202,7 +203,7 @@ export class ContextManager {
     trace?: { trace_id: string; span_id?: string };
   }): EventContext {
     const includeDevice = options?.includeDeviceContext ?? true;
-    const tags = scrubAttributes(this.tagsMap);
+    const tags = scrubAttributes({ ...this.tagsMap, ...this.runtimeTags });
     const context: EventContext = {
       environment: this.environmentValue,
       ...(this.releaseValue ? { release: this.releaseValue } : {}),

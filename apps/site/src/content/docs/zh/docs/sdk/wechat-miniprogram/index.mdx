@@ -96,6 +96,14 @@ import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starli
 - **启动与渲染性能（`captureVitals`）**：通过 `wx.getPerformance().createObserver(...)`（`navigation`、`render`、`script`）采集冷启动耗时 `APP_START_COLD` 与首屏渲染 `TTID`；在页面核心内容就绪时调用 `markScreenInteractive()` 即可记录 `TTFD`。
 - **退后台落盘与可靠投递（`captureAppState`）**：监听 `wx.onAppHide`，在微信挂起 JS 线程前先同步调用 `wx.setStorageSync` 落盘未确认队列，再触发尽力刷新；Transport 采用单飞行串行发送，避免占满微信 10 个并发请求上限，并在 `wx.onAppShow` 或下次冷启动时自动补发。
 
+## 分析访问场景与微信环境
+
+在微信小程序项目的**性能**页，选择**访问场景与微信环境**，按入口、微信版本或基础库版本分组。选择扫描二维码（1011）后，可按基础库版本比较冷启动、首屏渲染和页面可交互耗时的 P75。筛选仅作用于该表，分组按访客数显示前 20 项。一个访客可能从多个入口访问，汇总会去重。
+
+SDK 通过上下文标签上报微信版本 `wx.version`、基础库版本 `wx.library` 和四位场景值 `wx.scene`。设置 `captureAppState: false` 可关闭场景采集。SDK 不会上报入口参数、分享票据或来源小程序信息。在**错误**页可用 `attributes.tag.wx.scene:1011` 筛选同一入口的异常。
+
+仪表盘的错误访客占比表示已采集访客中至少发生一次错误的比例。请求成功率按已上报的请求计算，网络失败和 HTTP 400 及以上状态计为失败。采样设置会影响结果。升级后，新增分组仅统计带有对应标签的新数据。
+
 ## 自定义事件、日志与用户上下文
 
 ```js title="pages/checkout/index.js"

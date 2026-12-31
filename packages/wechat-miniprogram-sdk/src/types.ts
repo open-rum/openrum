@@ -124,6 +124,8 @@ export interface WxLike {
   getStorageSync?: (key: string) => unknown;
   setStorageSync?: (key: string, data: unknown) => void;
   removeStorageSync?: (key: string) => void;
+  getLaunchOptionsSync?: () => { scene?: number };
+  getEnterOptionsSync?: () => { scene?: number };
   getAccountInfoSync?: () => WxAccountInfo;
   getDeviceInfo?: () => WxDeviceInfo;
   getWindowInfo?: () => WxWindowInfo;

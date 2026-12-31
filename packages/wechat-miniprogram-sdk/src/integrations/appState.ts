@@ -5,7 +5,7 @@ export interface AppStateIntegrationOptions {
   sessionTimeoutMs: number;
   now?: () => number;
   onBackground: () => void;
-  onForeground: (sessionRotated: boolean) => void;
+  onForeground: (sessionRotated: boolean, entry?: unknown) => void;
   setInForeground: (inForeground: boolean) => void;
   rotateSession: () => void;
 }
@@ -30,7 +30,7 @@ export function installAppStateIntegration(options: AppStateIntegrationOptions):
   }
 
   if (typeof wx.onAppShow === "function") {
-    const onShow = () => {
+    const onShow = (entry?: unknown) => {
       options.setInForeground(true);
       let rotated = false;
       if (backgroundedAt !== null && now() - backgroundedAt >= options.sessionTimeoutMs) {
@@ -38,7 +38,7 @@ export function installAppStateIntegration(options: AppStateIntegrationOptions):
         rotated = true;
       }
       backgroundedAt = null;
-      options.onForeground(rotated);
+      options.onForeground(rotated, entry);
     };
     wx.onAppShow(onShow);
     cleanups.push(() => {

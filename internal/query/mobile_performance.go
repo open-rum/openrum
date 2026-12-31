@@ -10,18 +10,21 @@ import (
 )
 
 type MobilePerformanceFilters struct {
-	ProjectID   uuid.UUID
-	From        time.Time
-	To          time.Time
-	View        string
-	Environment string
-	Release     string
-	Route       string
-	Metric      string
-	OS          string
-	OSVersion   string
-	DeviceType  string
-	Country     string
+	ProjectID     uuid.UUID
+	From          time.Time
+	To            time.Time
+	View          string
+	WeChatVersion string
+	BaseLibrary   string
+	Scene         string
+	Environment   string
+	Release       string
+	Route         string
+	Metric        string
+	OS            string
+	OSVersion     string
+	DeviceType    string
+	Country       string
 }
 
 type MobileRoutePerformance struct {
@@ -91,6 +94,7 @@ type NativeBuildHealth struct {
 }
 
 type MobilePerformanceResult struct {
+	WeChat          []WeChatExperience                   `json:"wechat,omitempty"`
 	NativeMarker    *time.Time                           `json:"nativeMarker,omitempty"`
 	Native          *NativeOverview                      `json:"native,omitempty"`
 	NativeBuilds    []NativeBuildHealth                  `json:"nativeBuilds,omitempty"`
@@ -146,7 +150,10 @@ func mobileMetricBucketWidth(metric string) float64 {
 func NormalizeMobilePerformanceFilters(filters MobilePerformanceFilters) (MobilePerformanceFilters, error) {
 	filters.From, filters.To = filters.From.UTC(), filters.To.UTC()
 	filters.View = strings.ToLower(strings.TrimSpace(filters.View))
-	if filters.View != "" && filters.View != "comparison" && filters.View != "native" && filters.View != "native-marker" {
+	if filters.View != "" && filters.View != "comparison" && filters.View != "native" && filters.View != "native-marker" && filters.View != "wechat" {
+		return MobilePerformanceFilters{}, ErrInvalidPerformanceFilters
+	}
+	if !validWeChatFilters(filters) {
 		return MobilePerformanceFilters{}, ErrInvalidPerformanceFilters
 	}
 	filters.Environment = strings.TrimSpace(filters.Environment)
@@ -190,6 +197,10 @@ func (repository *PerformanceRepository) GetMobile(ctx context.Context, raw Mobi
 		Routes:          []MobileRoutePerformance{},
 	}
 
+	if filters.View == "wechat" {
+		result.WeChat, err = repository.wechatExperience(ctx, filters)
+		return result, err
+	}
 	if filters.View == "native-marker" {
 		if filters.Release != "" || filters.Route != "" || filters.OS != "" || filters.OSVersion != "" || filters.DeviceType != "" || filters.Country != "" {
 			return MobilePerformanceResult{}, ErrInvalidPerformanceFilters

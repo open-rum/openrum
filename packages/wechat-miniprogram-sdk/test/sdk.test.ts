@@ -32,7 +32,7 @@ function createMockWx(overrides?: {
   const rejectionListeners: Array<(res: { reason?: unknown }) => void> = [];
   const notFoundListeners: Array<(res: { path?: string; isEntryPage?: boolean }) => void> = [];
   const hideListeners: Array<() => void> = [];
-  const showListeners: Array<() => void> = [];
+  const showListeners: Array<(entry?: unknown) => void> = [];
   let perfCallback: ((list: { getEntries: () => WxPerformanceEntry[] }) => void) | null = null;
   const sentEnvelopes: EnvelopeV1[] = [];
   const observedRequests: WxRequestOption[] = [];
@@ -164,10 +164,35 @@ function createMockWx(overrides?: {
     emitPageNotFound: (path: string) =>
       notFoundListeners.forEach((fn) => fn({ path, isEntryPage: true })),
     emitHide: () => hideListeners.forEach((fn) => fn()),
-    emitShow: () => showListeners.forEach((fn) => fn()),
+    emitShow: (entry?: unknown) => showListeners.forEach((fn) => fn(entry)),
     emitPerf: (entries: WxPerformanceEntry[]) => perfCallback?.({ getEntries: () => entries }),
   };
 }
+
+void test("only public runtime versions and numeric entry scenes reach the envelope", async () => {
+  const mock = createMockWx();
+  mock.wx.getAppBaseInfo = () => ({ version: "8.0.51", SDKVersion: "3.7.0" });
+  mock.wx.getLaunchOptionsSync = () => ({ scene: 1001, query: { token: "private-launch" } });
+  const client = new WeChatMiniProgramClient({
+    wx: mock.wx,
+    dsn: "https://orr_pk_wxmp@rum.example.com/ingest/v1/envelope",
+    configEndpoint: false,
+  });
+  client.captureEvent("initial");
+  mock.emitShow({ scene: 1011, shareTicket: "private-share" });
+  client.captureEvent("scan");
+  mock.emitShow({ scene: "private-input" });
+  client.captureEvent("unknown");
+  await client.close();
+  const tags = mock.sentEnvelopes.map((e) => e.context.tags);
+  assert.deepEqual(
+    tags.map((t) => t?.["wx.scene"]),
+    ["1001", "1011", undefined],
+  );
+  assert.equal(tags[0]?.["wx.version"], "8.0.51");
+  assert.equal(tags[0]?.["wx.library"], "3.7.0");
+  assert.ok(!JSON.stringify(mock.sentEnvelopes).includes("private-"));
+});
 
 void test("auto-detects WeChat account/device context and emits schema-valid envelopes", async () => {
   const mock = createMockWx({ envVersion: "trial", version: "1.5.0" });

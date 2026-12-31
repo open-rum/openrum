@@ -80,6 +80,38 @@ export function normalizeWxNetworkType(raw?: string): DeviceContext["network_typ
   }
 }
 
+// Only retain numeric versions and the public entry code. Launch options also
+// contain private queries, share tickets and referrer data which must stay local.
+export function wxScene(options: unknown): string | undefined {
+  const scene = (options as { scene?: unknown } | undefined)?.scene;
+  return typeof scene === "number" && Number.isInteger(scene) && scene >= 1000 && scene <= 9999
+    ? String(scene)
+    : undefined;
+}
+
+export function readWxRuntimeTags(wx?: WxLike, captureScene = true): Record<string, string> {
+  const tags: Record<string, string> = {};
+  const version = /^[0-9]{1,3}(?:[.][0-9]{1,4}){1,3}$/;
+  try {
+    const info = wx?.getAppBaseInfo?.() ?? wx?.getSystemInfoSync?.();
+    if (typeof info?.version === "string" && version.test(info.version))
+      tags["wx.version"] = info.version;
+    if (typeof info?.SDKVersion === "string" && version.test(info.SDKVersion))
+      tags["wx.library"] = info.SDKVersion;
+  } catch {
+    /* Optional runtime information. */
+  }
+  if (captureScene) {
+    try {
+      const scene = wxScene(wx?.getEnterOptionsSync?.() ?? wx?.getLaunchOptionsSync?.());
+      if (scene) tags["wx.scene"] = scene;
+    } catch {
+      /* Older runtimes may not have launch information. */
+    }
+  }
+  return tags;
+}
+
 export function readWxDeviceContext(wx?: WxLike): Partial<DeviceContext> {
   if (!wx) return {};
   let brand: string | undefined;

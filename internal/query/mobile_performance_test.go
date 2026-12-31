@@ -108,3 +108,20 @@ func TestMobileReleaseSessionsScopedToWindowAndPlatform(t *testing.T) {
 		t.Fatalf("unexpected query %s / %v", sql, args)
 	}
 }
+
+func TestWeChatFilterBoundaries(t *testing.T) {
+	for _, f := range []MobilePerformanceFilters{
+		{View: "wechat", Scene: "1011?token=x"},
+		{View: "wechat", WeChatVersion: "unbounded-input"},
+		{View: "wechat", BaseLibrary: "3.7.0-extra"},
+		{View: "wechat", OSVersion: "ignored"},
+		{View: "comparison", Scene: "1001"},
+	} {
+		f.ProjectID = uuid.New()
+		f.To = time.Now()
+		f.From = f.To.Add(-time.Hour)
+		if _, err := NormalizeMobilePerformanceFilters(f); err != ErrInvalidPerformanceFilters {
+			t.Fatalf("unexpected result for %+v: %v", f, err)
+		}
+	}
+}

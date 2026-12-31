@@ -9,25 +9,26 @@ import {
   DrawerTrigger,
 } from "@/components/ui/drawer";
 import { locale, tr } from "@/i18n";
-import { primaryNavigation } from "./consoleNavigation";
-
-const items = primaryNavigation.flat();
-const tabs = items.slice(0, 4);
-const extra = items.slice(4);
+import { projectNavigation } from "./consoleNavigation";
 
 export default function MobileNavigation({
   projectId,
+  platform,
   pathname,
   search,
   settingsActive,
   settingsNav,
 }: {
   projectId?: string;
+  platform?: string;
   pathname: string;
   search?: { from?: string; to?: string; timePreset?: string; environment?: string };
   settingsActive: boolean;
   settingsNav: ReactNode;
 }) {
+  const items = projectNavigation(platform).flat();
+  const tabs = items.slice(0, 4);
+  const extra = items.slice(4);
   const [open, setOpen] = useState(false);
   const [settings, setSettings] = useState(false);
   const start = useRef<{ x: number; y: number } | null>(null);
