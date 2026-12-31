@@ -1,166 +1,183 @@
+import { useId } from "react";
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  MoonIcon,
+  ShuffleIcon,
+  SunIcon,
+  Trash2Icon,
+  Undo2Icon,
+} from "lucide-react";
 import { locale, tr } from "@/i18n";
-import type { MouseEvent } from "react";
-import { CheckIcon, ChevronDownIcon, PlusIcon, ShuffleIcon, Trash2Icon } from "lucide-react";
-import { DaisyDropdown } from "@/components/daisy/DaisyDropdown";
-import { DAISY_THEMES, themeLabel } from "@/components/daisy/daisyTheme";
+import { THEME_PAIRS, themePair } from "@/components/daisy/daisyTheme";
 import { ThemeSwatch } from "@/components/daisy/ThemeSwatch";
 import { HoldButton } from "@/components/ui/hold-button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { MAX_CUSTOM_THEMES } from "./customThemes";
 import { useTheme, type Theme } from "./ThemeProvider";
 import { sweepTheme } from "./themeSweep";
 
-/**
- * The theme switch at the top-right, as on daisyUI's site: the icon previews the theme in
- * effect, and the menu lists every daisyUI theme. "随机配色" always tries out a random theme
- * without saving it, whatever is selected, and a hold saves the theme being tried out (or a
- * new random one). Saved themes never change. Custom themes are kept in this browser and
- * listed first.
- */
 export function ThemeController() {
   const {
     theme,
     daisyTheme,
+    resolvedTheme,
+    setMode,
     setTheme,
     customThemes,
     previewing,
     previewRandomTheme,
     addCustomTheme,
     removeCustomTheme,
+    cancelPreview,
   } = useTheme();
+  const group = useId();
+  const name = customThemes.find((item) => item.id === theme)?.name ?? themePair(theme).name;
   const label = previewing
     ? tr("随机配色（未保存）")
-    : (customThemes.find((item) => item.id === theme)?.name ?? themeLabel(theme));
+    : name + " " + (resolvedTheme === "dark" ? tr("深色") : tr("浅色"));
   const full = customThemes.length >= MAX_CUSTOM_THEMES;
-  const english = locale === "en";
 
-  const sweep = (change: () => void, event?: MouseEvent<HTMLButtonElement>) => {
-    sweepTheme(change, event?.nativeEvent);
-  };
-
-  const choose = (value: Theme, name: string, close: () => void) => (
-    <button
-      type="button"
-      className={`min-w-0 flex-1 pointer-coarse:min-h-11${!previewing && theme === value ? " menu-active" : ""}`}
-      aria-pressed={!previewing && theme === value}
-      onClick={(event) => {
-        close();
-        if (previewing || theme !== value) sweep(() => setTheme(value), event);
-      }}
-    >
-      <ThemeSwatch theme={value} />
-      <span className="truncate">{name}</span>
-      {!previewing && theme === value ? (
-        <CheckIcon className="ml-auto size-4" aria-hidden="true" />
-      ) : null}
-    </button>
-  );
+  function choice(value: Theme, title: string) {
+    const selected = daisyTheme === value;
+    return (
+      <label
+        key={value}
+        className="flex min-h-9 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-field px-2 hover:bg-base-200 has-checked:bg-base-200 has-checked:font-semibold has-focus-visible:outline-2 has-focus-visible:outline-primary pointer-coarse:min-h-11"
+      >
+        <input
+          className="sr-only"
+          type="radio"
+          name={group}
+          value={value}
+          checked={selected}
+          onChange={() => setTheme(value)}
+        />
+        <ThemeSwatch theme={value} size="lg" />
+        <span className="truncate">{title}</span>
+        {selected && <CheckIcon aria-hidden="true" className="ml-auto size-4 shrink-0" />}
+      </label>
+    );
+  }
 
   return (
-    <DaisyDropdown
-      label={tr("切换主题，当前为 {0}", label)}
-      title={tr("主题：{0}", label)}
-      triggerClassName="btn btn-ghost btn-sm gap-1.5 px-1.5 pointer-coarse:min-h-11"
-      menuClassName="max-h-[min(70vh,34rem)] w-[260px] max-w-[calc(100vw-1rem)] flex-nowrap overflow-y-auto"
-      trigger={
-        <>
-          <span>
-            <ThemeSwatch theme={daisyTheme} size="lg" />
-          </span>
-          <ChevronDownIcon className="size-4 opacity-60" aria-hidden="true" />
-        </>
-      }
-    >
-      {(close) => (
-        <>
-          <li data-theme-actions="">
-            {/* The flow reads left to right: try a random theme, then hold to keep it. The
-                hold turns primary only once there is a preview to save. */}
-            <div>
-              {previewing ? (
-                <p
-                  className="flex items-center justify-start gap-2 self-stretch px-1 text-xs"
-                  role="status"
-                >
-                  <ThemeSwatch theme={daisyTheme} />
-                  <span className="font-medium">{tr("随机配色")}</span>
-                  <span className="text-base-content/70">{tr("· 未保存")}</span>
-                </p>
-              ) : null}
-              <div className="flex flex-wrap items-center gap-2">
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm gap-1.5 px-1.5 pointer-coarse:min-h-11"
+          aria-label={tr("切换主题，当前为 {0}", label)}
+          title={tr("主题：{0}", label)}
+        >
+          <ThemeSwatch theme={daisyTheme} size="lg" />
+          <ChevronDownIcon className="size-4" aria-hidden="true" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        collisionPadding={8}
+        aria-label={tr("主题")}
+        className="max-h-(--radix-popover-content-available-height) w-[260px] max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain p-3"
+      >
+        <ToggleGroup
+          type="single"
+          variant="segmented"
+          value={resolvedTheme}
+          aria-label={tr("明暗模式")}
+          className="w-full shrink-0"
+          onValueChange={(mode) => {
+            if ((mode === "light" || mode === "dark") && mode !== resolvedTheme)
+              sweepTheme(() => setMode(mode));
+          }}
+        >
+          <ToggleGroupItem value="light" className="flex-1">
+            <SunIcon aria-hidden="true" />
+            {tr("浅色")}
+          </ToggleGroupItem>
+          <ToggleGroupItem value="dark" className="flex-1">
+            <MoonIcon aria-hidden="true" />
+            {tr("深色")}
+          </ToggleGroupItem>
+        </ToggleGroup>
+        <fieldset className="grid shrink-0 grid-cols-1 gap-1">
+          <legend className="sr-only">{tr("配色")}</legend>
+          {THEME_PAIRS.map((pair) => choice(pair[resolvedTheme], pair.name))}
+        </fieldset>
+        <div className="grid shrink-0 gap-2 border-t border-base-300 pt-2.5">
+          <div className="grid grid-cols-2 items-center gap-2">
+            <button
+              type="button"
+              className="btn btn-sm pointer-coarse:min-h-11"
+              title={tr("预览一套随机配色，不会保存")}
+              onClick={previewRandomTheme}
+            >
+              <ShuffleIcon className="size-4" aria-hidden="true" />
+              {tr(previewing && locale !== "en" ? "换一个" : "随机")}
+            </button>
+            <HoldButton
+              tone="primary"
+              size="sm"
+              disabled={full}
+              doneLabel={tr("已保存")}
+              onHold={() => {
+                addCustomTheme();
+              }}
+              className="h-8 w-full whitespace-nowrap text-sm pointer-coarse:min-h-11"
+              backgroundColor={
+                previewing
+                  ? "color-mix(in oklab, var(--color-primary) 16%, var(--color-base-100))"
+                  : "var(--color-base-200)"
+              }
+            >
+              {previewing ? tr("按住保存") : tr("按住添加")}
+            </HoldButton>
+          </div>
+          {previewing && (
+            <div className="flex items-center gap-2 text-xs">
+              <ThemeSwatch theme={daisyTheme} />
+              <span role="status">{tr("随机配色（未保存）")}</span>
+              <button
+                type="button"
+                className="btn btn-square btn-ghost btn-xs ml-auto"
+                onClick={cancelPreview}
+                title={tr("取消预览")}
+                aria-label={tr("取消预览")}
+              >
+                <Undo2Icon className="size-4" aria-hidden="true" />
+              </button>
+            </div>
+          )}
+          {full && (
+            <p className="text-xs text-base-content/70">
+              {tr("最多保存 ")}
+              {MAX_CUSTOM_THEMES}
+              {tr(" 个自定义主题。")}
+            </p>
+          )}
+        </div>
+        {customThemes.length > 0 && (
+          <fieldset className="grid shrink-0 gap-1">
+            <legend className="px-2 text-xs font-medium text-base-content/70">
+              {tr("我的主题")}
+            </legend>
+            {customThemes.map((item) => (
+              <div key={item.id} className="flex items-center gap-1">
+                {choice(item.id, item.name)}
                 <button
                   type="button"
-                  className="btn btn-sm whitespace-nowrap pointer-coarse:min-h-11"
-                  title={tr("预览一套随机配色，不会保存")}
-                  onClick={(event) => sweep(previewRandomTheme, event)}
+                  className="btn btn-square btn-ghost btn-sm"
+                  aria-label={tr("删除主题 {0}", item.name)}
+                  title={tr("删除主题")}
+                  onClick={() => removeCustomTheme(item.id)}
                 >
-                  {english && <ShuffleIcon className="size-4" aria-hidden="true" />}
-                  {tr(previewing && !english ? "换一个" : "随机")}
+                  <Trash2Icon className="size-4" aria-hidden="true" />
                 </button>
-                <HoldButton
-                  tone="primary"
-                  size="sm"
-                  icon={
-                    english || previewing ? null : (
-                      <PlusIcon className="size-4" aria-hidden="true" />
-                    )
-                  }
-                  doneLabel={tr("已保存")}
-                  disabled={full}
-                  onHold={() => {
-                    if (previewing) addCustomTheme();
-                    else sweep(addCustomTheme);
-                  }}
-                  className="whitespace-nowrap pointer-coarse:min-h-11"
-                  {...(previewing
-                    ? {
-                        backgroundColor:
-                          "color-mix(in oklab, var(--color-primary) 16%, var(--color-base-100))",
-                        textColor:
-                          "color-mix(in oklab, var(--color-primary) 55%, var(--color-base-content))",
-                      }
-                    : // Muted like the plain button beside it until there is something to save.
-                      { backgroundColor: "var(--color-base-200)" })}
-                >
-                  {previewing ? tr("按住保存") : tr("按住添加")}
-                </HoldButton>
               </div>
-              {full ? (
-                <p className="px-1 text-xs text-base-content/70">
-                  {tr("最多保存 ")}
-                  {MAX_CUSTOM_THEMES}
-                  {tr(" 个自定义主题。")}
-                </p>
-              ) : null}
-            </div>
-          </li>
-          {customThemes.length ? (
-            <>
-              <li className="menu-title">{tr("我的主题")}</li>
-              {customThemes.map((item) => (
-                <li key={item.id} className="flex-row flex-nowrap items-center gap-1">
-                  {choose(item.id, item.name, close)}
-                  <button
-                    type="button"
-                    className="btn btn-square btn-ghost btn-xs"
-                    aria-label={tr("删除主题 {0}", item.name)}
-                    title={tr("删除主题")}
-                    onClick={(event) => {
-                      if (theme === item.id) sweep(() => removeCustomTheme(item.id), event);
-                      else removeCustomTheme(item.id);
-                    }}
-                  >
-                    <Trash2Icon className="size-3.5" aria-hidden="true" />
-                  </button>
-                </li>
-              ))}
-            </>
-          ) : null}
-          <li className="menu-title">{tr("daisyUI 主题")}</li>
-          {DAISY_THEMES.map((value) => (
-            <li key={value}>{choose(value, themeLabel(value), close)}</li>
-          ))}
-        </>
-      )}
-    </DaisyDropdown>
+            ))}
+          </fieldset>
+        )}
+      </PopoverContent>
+    </Popover>
   );
 }

@@ -1,6 +1,6 @@
 import { tr } from "@/i18n";
 import { CaretUpDown } from "@phosphor-icons/react";
-import { lazy, Suspense, useRef, useState } from "react";
+import { lazy, Suspense, type ReactElement, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import {
   Building2Icon,
@@ -15,6 +15,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -136,6 +137,7 @@ function ProjectOptions({
 }
 
 export function ProjectSwitcher({
+  collapsedMark,
   organization,
   organizations,
   organizationsLoading,
@@ -149,6 +151,7 @@ export function ProjectSwitcher({
   projectsError,
   retryProjects,
 }: {
+  collapsedMark?: ReactElement;
   organization?: Organization;
   organizations: Organization[];
   organizationsLoading: boolean;
@@ -177,32 +180,25 @@ export function ProjectSwitcher({
   const canCreateProject =
     organization && !organization.system && canManageProjects(organization.role);
   const loading = organizationsLoading || projectsLoading;
-
-  return (
-    <>
-      <Popover
-        open={open}
-        onOpenChange={(next) => {
-          if (next) setShowOrganizations(false);
-          setOpen(next);
-        }}
+  const trigger = (
+    <PopoverTrigger asChild>
+      <button
+        ref={triggerRef}
+        type="button"
+        data-organization-switcher
+        className="brand sidebar__workspace-switcher btn btn-ghost justify-start text-left"
+        aria-label={
+          organization
+            ? tr("切换组织和项目，当前组织 {0}", organization.name)
+            : tr("切换组织和项目")
+        }
+        aria-description={[projectTitle, organization && organizationRoles[organization.role]]
+          .filter(Boolean)
+          .join(" · ")}
+        title={collapsedMark ? undefined : (projectTitle ?? organization?.name)}
       >
-        <PopoverTrigger asChild>
-          <button
-            ref={triggerRef}
-            type="button"
-            data-organization-switcher
-            className="brand sidebar__workspace-switcher btn btn-ghost justify-start text-left"
-            aria-label={
-              organization
-                ? tr("切换组织和项目，当前组织 {0}", organization.name)
-                : tr("切换组织和项目")
-            }
-            aria-description={[projectTitle, organization && organizationRoles[organization.role]]
-              .filter(Boolean)
-              .join(" · ")}
-            title={projectTitle ?? organization?.name}
-          >
+        {collapsedMark ?? (
+          <>
             <span className="brand__identity">
               {project ? (
                 <>
@@ -222,18 +218,34 @@ export function ProjectSwitcher({
                 <strong>{loading ? tr("正在加载组织…") : tr("选择组织")}</strong>
               )}
             </span>
-            {project && (
-              <span className="brand__collapsed-platform" aria-hidden="true">
-                <ProjectPlatformIcon
-                  platform={project.sdkPlatform}
-                  className="size-4 fill-current"
-                />
-                {project.sdkPlatform === "react-native" && <span>RN</span>}
-              </span>
-            )}
             <CaretUpDown className="brand__switcher-icon" aria-hidden="true" />
-          </button>
-        </PopoverTrigger>
+          </>
+        )}
+      </button>
+    </PopoverTrigger>
+  );
+
+  return (
+    <>
+      <Popover
+        open={open}
+        onOpenChange={(next) => {
+          if (next) setShowOrganizations(false);
+          setOpen(next);
+        }}
+      >
+        {collapsedMark ? (
+          <Tooltip>
+            <TooltipTrigger asChild>{trigger}</TooltipTrigger>
+            {!open && (
+              <TooltipContent side="right" sideOffset={8}>
+                {project?.name ?? organization?.name ?? tr("切换组织和项目")}
+              </TooltipContent>
+            )}
+          </Tooltip>
+        ) : (
+          trigger
+        )}
         <PopoverContent
           className="project-hover-card max-h-[var(--radix-popover-content-available-height)] max-w-[calc(100vw-1rem)] overflow-y-auto"
           side="bottom"

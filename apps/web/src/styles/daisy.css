@@ -192,6 +192,23 @@
   --ds-sidebar-accent-lift: 0 0 #0000;
 }
 
+/* Silk uses the same ink for its three fills. Mix in the contrasting label
+   colours so adjacent chart series remain distinct on the light canvas. */
+:root[data-theme="silk-light"] {
+  --ds-chart-2: color-mix(in oklab, var(--color-secondary-content) 76%, var(--color-secondary));
+  --ds-chart-3: color-mix(in oklab, var(--color-accent-content) 56%, var(--color-accent));
+}
+
+:root:is([data-theme="lofi-light"], [data-theme="lofi-dark"]) {
+  --ds-canvas: var(--color-base-100);
+}
+
+/* Separate the near-black series without changing the original control colours. */
+:root[data-theme="lofi-light"] {
+  --ds-chart-2: color-mix(in oklab, var(--color-secondary) 65%, var(--color-base-100));
+  --ds-chart-3: color-mix(in oklab, var(--color-accent) 45%, var(--color-base-100));
+}
+
 /* Soft buttons get the same treatment: a pale tint behind text in the raw semantic colour
    read 1.7:1 (warning) and 2.7:1 (error) in the light theme.
    Only the resting state is tinted: on hover, press and keyboard focus daisyUI turns the

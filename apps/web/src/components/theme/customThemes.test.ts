@@ -93,7 +93,7 @@ describe("custom theme list", () => {
     expect(parseCustomThemes("not json")).toEqual([]);
   });
 
-  it("writes one rule per theme keyed by its id", () => {
+  it("keys the original palette by its id", () => {
     const theme = createCustomTheme([], seeded(5));
     const css = customThemesCss([theme]);
     expect(css.startsWith(`[data-theme="${theme.id}"]{color-scheme:${theme.colorScheme};`)).toBe(
