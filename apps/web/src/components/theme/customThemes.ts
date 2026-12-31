@@ -81,6 +81,34 @@ export function isCustomThemeId(value: string | null | undefined): value is Cust
   );
 }
 
+function baseColors(base: string, dark: boolean) {
+  const colors = TAILWIND_PALETTE[base];
+  return {
+    "--color-base-100": colors[dark ? "950" : "50"],
+    "--color-base-200": colors[dark ? "900" : "100"],
+    "--color-base-300": colors[dark ? "800" : "200"],
+    "--color-base-content": colors[dark ? "100" : "900"],
+  };
+}
+
+/** Keep the generated accents and the base hue when switching modes. */
+export function inMode<T extends Pick<CustomTheme, "colorScheme" | "vars">>(
+  theme: T,
+  mode: CustomTheme["colorScheme"],
+): T {
+  if (theme.colorScheme === mode) return theme;
+  const shade = theme.colorScheme === "dark" ? "950" : "50";
+  const base =
+    Object.keys(TAILWIND_PALETTE).find(
+      (name) => TAILWIND_PALETTE[name][shade] === theme.vars["--color-base-100"],
+    ) ?? "neutral";
+  return {
+    ...theme,
+    colorScheme: mode,
+    vars: { ...theme.vars, ...baseColors(base, mode === "dark") },
+  };
+}
+
 /** A random daisyUI theme, drawn the way daisyUI's generator draws one. */
 export function randomThemeVars(random: Random = Math.random) {
   const pick = <T>(values: readonly T[]) => values[Math.floor(random() * values.length)];
@@ -114,13 +142,7 @@ export function randomThemeVars(random: Random = Math.random) {
   };
   const dark = random() > 0.5;
   const base = pick(random() < 0.3 ? HUES : NEUTRALS);
-  const [b100, b200, b300, text] = dark
-    ? ["950", "900", "800", "100"]
-    : ["50", "100", "200", "900"];
-  vars["--color-base-100"] = color(base, b100);
-  vars["--color-base-200"] = color(base, b200);
-  vars["--color-base-300"] = color(base, b300);
-  vars["--color-base-content"] = color(base, text);
+  Object.assign(vars, baseColors(base, dark));
   vars["--color-neutral"] = color(base, pick(["600", "700", "800", "900", "950"]));
   vars["--color-neutral-content"] = content(base, "700");
 
@@ -207,14 +229,25 @@ export function parseCustomThemes(raw: string | null): CustomTheme[] {
   }
 }
 
-/** One rule per theme; daisyUI components and the Console's tokens read these variables. */
+// Light Ripple captures both frames with the stylesheet from before the switch.
+// Keep both modes available for the root and for nested theme swatches.
 export function customThemesCss(themes: CustomTheme[]) {
   return themes
     .map((theme) => {
+      const selector = `[data-theme="${theme.id}"]`;
+      const opposite = inMode(theme, theme.colorScheme === "light" ? "dark" : "light");
+      const root = opposite.colorScheme === "dark" ? ":root.dark" : ":root:not(.dark)";
       const declarations = Object.entries(theme.vars)
         .map(([key, value]) => `${key}:${value}`)
         .join(";");
-      return `[data-theme="${theme.id}"]{color-scheme:${theme.colorScheme};${declarations}}`;
+      const overrides = Object.entries(opposite.vars)
+        .filter(([key, value]) => value !== theme.vars[key])
+        .map(([key, value]) => `${key}:${value}`)
+        .join(";");
+      return (
+        `${selector}{color-scheme:${theme.colorScheme};${declarations}}` +
+        `${root}${selector},${root} ${selector}{color-scheme:${opposite.colorScheme};${overrides}}`
+      );
     })
     .join("\n");
 }

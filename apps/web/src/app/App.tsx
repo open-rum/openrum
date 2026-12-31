@@ -427,10 +427,17 @@ export function App() {
           navigation={
             <TooltipProvider>
               <div className="sidebar__brand-row">
-                <Link to="/projects" className="shrink-0 pl-3" aria-label={tr("OpenRUM 项目列表")}>
-                  <NavigationBrandMark />
-                </Link>
+                {!sidebarCollapsed && (
+                  <Link
+                    to="/projects"
+                    className="shrink-0 pl-3"
+                    aria-label={tr("OpenRUM 项目列表")}
+                  >
+                    <NavigationBrandMark />
+                  </Link>
+                )}
                 <ProjectSwitcher
+                  collapsedMark={sidebarCollapsed ? <NavigationBrandMark /> : undefined}
                   organization={organization}
                   organizations={organizations}
                   organizationsLoading={organizationsQuery.isLoading}

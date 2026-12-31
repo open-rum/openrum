@@ -21,7 +21,10 @@ track with a sliding thumb, `Checkbox` and `Switch` are `checkbox` and `toggle`,
 
 ## Themes
 
-- `ThemeProvider` stores any daisyUI theme (default `amber-light`) under `openrum-theme` and writes
-  `<html data-theme>`; dark themes also set `.dark`.
+- `ThemeProvider` stores the selected theme ID in `openrum-theme` and applies it to
+  `<html data-theme>`. Dark mode also sets `.dark`. Missing or retired IDs fall back to `amber-light`.
+- Keep `THEME_PAIRS` in sync with the first-paint check in `index.html`. Custom palettes
+  use a single ID for both modes. Their stylesheet must include both modes before the
+  ripple animation captures its first frame.
 - `styles/daisy.css` points the older `--ds-*` and shadcn variables at the active theme so
   page CSS and charts follow it. New code uses daisyUI classes rather than those aliases.

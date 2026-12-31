@@ -3,6 +3,7 @@ import { useState } from "react";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import type { Organization, Project } from "@/lib/api/projects";
 import { ProjectSwitcher } from "./ProjectSwitcher";
 
@@ -40,6 +41,7 @@ function renderMenu(
   role: Organization["role"],
   system = false,
   projects: Pick<Project, "id" | "name" | "sdkPlatform">[] = [],
+  collapsed = false,
 ) {
   const active = { ...organization(role), system };
   const other = { ...organization("owner"), id: "org-2", name: "Another" };
@@ -47,6 +49,7 @@ function renderMenu(
     const [current, setCurrent] = useState(active.id);
     return (
       <ProjectSwitcher
+        collapsedMark={collapsed ? <svg aria-hidden="true" /> : undefined}
         organization={current === active.id ? active : other}
         organizations={[active, other]}
         organizationsLoading={false}
@@ -62,10 +65,27 @@ function renderMenu(
       />
     );
   }
-  render(<Switcher />);
+  render(
+    <TooltipProvider>
+      <Switcher />
+    </TooltipProvider>,
+  );
 }
 
 describe("project switcher", () => {
+  it("replaces the collapsed project tooltip with the menu and restores focus on Escape", async () => {
+    const user = userEvent.setup();
+    renderMenu("owner", false, [{ id: "1", name: "Acme Shop", sdkPlatform: "react" }], true);
+    const trigger = screen.getByRole("button", { name: triggerName });
+    await user.hover(trigger);
+    expect((await screen.findByRole("tooltip")).textContent).toBe("Acme Shop");
+    await user.click(trigger);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    expect(document.activeElement).toBe(organizationButton());
+    await user.keyboard("{Escape}");
+    expect(document.activeElement).toBe(trigger);
+  });
+
   it("updates the role and project permissions together when switching organizations", async () => {
     const user = userEvent.setup();
     renderMenu("viewer");
