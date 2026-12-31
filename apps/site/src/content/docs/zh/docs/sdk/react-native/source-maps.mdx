@@ -1,0 +1,66 @@
+---
+title: Hermes 与 Metro Source Map
+appliesTo: "OpenRUM {versions.openrum} · @openrum/react-native {versions.reactNative}"
+---
+
+import { Aside } from "@astrojs/starlight/components";
+
+请先验证 [JS SDK](/zh/docs/sdk/react-native/)。
+
+OpenRUM 后端已原生识别 **Hermes**（`at submitOrder (address at index.android.bundle:1:45210)`）、**JSC**（`submitOrder@main.jsbundle:1:45210`）以及 `app:///` 形式的 React Native 堆栈帧。
+
+<Aside type="caution" title="开启 Hermes 时必须上传二次合成后的 .map（不要传裸 Metro .map）">
+  React Native 0.70+ 默认启用 Hermes，构建分为两阶段：`TS/JSX → Metro JS（packager.map）→ Hermes 字节码 .hbc（compiler.map）`。线上堆栈中的列号（如 `:1:45210`）是 **Hermes 字节码偏移**，而不是 JS 文本列号。必须上传由官方构建脚本（`compose-source-maps.js`）合并两份映射表后的最终 `.map`，否则会还原错行或匹配失败。
+</Aside>
+
+## 常见构建产物路径
+
+| 平台 | 默认最终 Source Map 路径（启用 Hermes 时已自动合成） | 对应堆栈文件名 |
+| --- | --- | --- |
+| **Android（Gradle Release）** | `android/app/build/generated/sourcemaps/react/release/index.android.bundle.map` | `index.android.bundle` |
+| **iOS（Xcode Archive）** | 由 `SOURCEMAP_FILE` 环境变量指定输出（通常设为 `ios/main.jsbundle.map`） | `main.jsbundle` |
+
+## 在 CI 中上传 Source Map
+
+在原有 `init()` 中加入 `release: "2.4.0"` 和 `dist: Platform.OS === "ios" ? "ios-20400" : "android-20400"`。从 `react-native` 导入 `Platform`。仅在 CI 中配置[上传凭据](/zh/docs/sdk/source-maps/)，导出 `OPENRUM_BASE_URL`、`OPENRUM_PROJECT_ID` 和 `OPENRUM_UPLOAD_TOKEN`。每次上传使用新的临时目录。单文件上限为 64 MiB，超过 8 MiB 时 CLI 自动分片。CLI 在发送前会删除目录中的映射文件，即使上传失败也一样。
+
+### Android
+
+标准 Release 构建在应用根目录执行以下命令。
+
+```sh
+set -e
+(cd android && ./gradlew :app:assembleRelease)
+maps=$(mktemp -d)
+cp android/app/build/generated/sourcemaps/react/release/index.android.bundle.map "$maps/"
+npx @openrum/cli@{versions.cli} sourcemaps upload \
+  --release 2.4.0 --dist android-20400 --out-dir "$maps" --url-prefix ""
+```
+
+### iOS
+
+在 Xcode 打包阶段调用 React Native 脚本前加入这一行。
+
+```sh
+export SOURCEMAP_FILE="$PROJECT_DIR/main.jsbundle.map"
+```
+
+在 macOS 应用根目录执行，替换工作区与方案名称。生成的映射文件需私密保存。
+
+```sh
+set -e
+xcodebuild -workspace ios/Shop.xcworkspace -scheme Shop -configuration Release \
+  -destination 'generic/platform=iOS' -archivePath "$PWD/build/Shop.xcarchive" archive
+maps=$(mktemp -d)
+cp ios/main.jsbundle.map "$maps/"
+npx @openrum/cli@{versions.cli} sourcemaps upload \
+  --release 2.4.0 --dist ios-20400 --out-dir "$maps" --url-prefix ""
+```
+
+### Expo / EAS Build
+
+在构建任务结束前，把上述 Gradle 输出或 iOS 打包阶段生成的最终映射文件保存为私有构建产物。自动生成的 iOS 工程可通过配置插件修改打包阶段。Expo 热更新请使用实际部署的那次导出产生的映射文件（`npx expo export --source-maps`）。按平台和更新批次区分 dist。
+
+## 验证堆栈
+
+上传后，在对应 Release 构建的测试按钮中调用 `captureException(new Error("map_check"))`。在错误详情确认应用帧显示原始源码文件名和行号。若仍显示字节码偏移，逐项核对项目、release、dist、bundle 文件名和最终合成映射。原生符号文件使用相同构建标识单独上传。

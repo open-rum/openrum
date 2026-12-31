@@ -1,0 +1,47 @@
+---
+title: 自动采集与移动端性能
+appliesTo: "OpenRUM {versions.openrum} · @openrum/react-native {versions.reactNative}"
+---
+
+import { Aside } from "@astrojs/starlight/components";
+
+请先验证 [JS SDK](/zh/docs/sdk/react-native/)。
+
+接入[页面追踪](/zh/docs/sdk/react-native/navigation/)后，再检查启动和切页耗时。
+
+## 默认自动采集
+
+| 信号类型 | 采集方式 | 关闭或调整方式 |
+| --- | --- | --- |
+| **全局 JS 错误与 Promise 异常** | 链式挂接 `ErrorUtils.setGlobalHandler`（保留原有 RedBox / 崩溃处理）并监听 `unhandledrejection`。 | `captureGlobalErrors: false` |
+| **React 渲染错误** | 包裹 `<OpenRUMErrorBoundary>` 自动捕获组件树异常并支持自定义降级 UI 与 `resetError`。 | 按需使用组件 |
+| **API 请求（`fetch`）** | 拦截 `global.fetch`，记录耗时、状态码、失败分类（`http`/`network`/`abort`），自动跳过 OpenRUM 自身地址；命中 `tracePropagationTargets` 时注入 `traceparent`。 | `captureNetwork: false` |
+| **页面切换（`screen_change`）** | 接入 React Navigation 适配器或调用 `trackScreen()` 后自动发送 `page_view` 与导航面包屑。 | 手动控制 |
+| **前后台生命周期** | 通过 `AppState` 监听切后台立即冲刷队列并更新 `context.app.in_foreground`；后台超 30 分钟切回前台自动轮转 `session_id`。 | `captureAppState: false`、`sessionTimeoutMs` |
+| **移动端性能指标（`mobile_vital`）** | 上报 JS 启动耗时（`APP_START_COLD`）、切页至 JS 帧回调耗时 `TTID`、手动标记的 `TTFD`，以及 JS 慢帧率和冻结帧率。每 10 秒、切页或进入后台时结算一次，至少采集 10 个帧间隔才上报，流畅时也会上报 `0%`。 | `captureVitals: false` |
+
+<Aside type="caution" title="纯 JS 接入的能力边界">
+
+  - Expo Go 和纯 JS 接入只采集 JS 与 React 异常。自行构建的应用可选配[原生监控](/zh/docs/sdk/react-native/native-monitoring/)。
+  - **冷启动与帧率口径**：`APP_START_COLD` 从 SDK 模块加载计时至首次调用 `trackScreen()`。`TTID` 测量记录页面到下一次 JS 帧回调的时间。慢帧率和冻结帧率仅统计前台的 JS 线程。SDK 不会自动测量原生启动或热启动。
+  - **不支持 Session Replay**：OpenRUM 的会话回放基于浏览器 DOM 录制（rrweb），React Native 原生视图树不支持 DOM 回放。
+</Aside>
+
+## 标记页面业务可交互耗时（TTFD）
+
+切换页面时 SDK 会自动采集到下一次 JS 帧回调的耗时 `TTID`。如果页面还需要等待异步接口数据加载完成才算真正可用，可在主数据渲染完成时调用 `markScreenInteractive()` 上报 `TTFD`：
+
+```tsx title="screens/ProductDetailScreen.tsx"
+import { useEffect } from "react";
+import { markScreenInteractive } from "@openrum/react-native";
+
+export function ProductDetailScreen({ dataReady }: { dataReady: boolean }) {
+  useEffect(() => {
+    if (dataReady) {
+      markScreenInteractive();
+    }
+  }, [dataReady]);
+
+  return null;
+}
+```

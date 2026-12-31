@@ -1,0 +1,66 @@
+---
+title: Hermes and Metro Source Maps
+appliesTo: "OpenRUM {versions.openrum} · @openrum/react-native {versions.reactNative}"
+---
+
+import { Aside } from "@astrojs/starlight/components";
+
+First verify the [JS SDK](/docs/sdk/react-native/).
+
+OpenRUM's backend parser recognizes **Hermes** (`at submitOrder (address at index.android.bundle:1:45210)`), **JSC** (`submitOrder@main.jsbundle:1:45210`), and `app:///` bundle stack frames automatically.
+
+<Aside type="caution" title="Hermes requires the composed .map (not the raw Metro map)">
+  React Native 0.70+ enables Hermes by default, compiling in two stages: `TS/JSX → Metro JS (packager.map) → Hermes bytecode .hbc (compiler.map)`. Production stack columns (such as `:1:45210`) are **Hermes bytecode offsets**, not JS text columns. Always upload the composed `.map` produced by `compose-source-maps.js` during release builds rather than the raw Metro packager map.
+</Aside>
+
+## Typical output paths
+
+| Platform | Default final Source Map path (composed when Hermes is enabled) | Stack bundle filename |
+| --- | --- | --- |
+| **Android (Gradle Release)** | `android/app/build/generated/sourcemaps/react/release/index.android.bundle.map` | `index.android.bundle` |
+| **iOS (Xcode Archive)** | Set via `SOURCEMAP_FILE` env var (for example `ios/main.jsbundle.map`) | `main.jsbundle` |
+
+## Upload in CI
+
+Set `release: "2.4.0"` and `dist: Platform.OS === "ios" ? "ios-20400" : "android-20400"` in the existing `init()` call. Import `Platform` from `react-native`. Configure [upload credentials](/docs/sdk/source-maps/) in CI only. Export `OPENRUM_BASE_URL`, `OPENRUM_PROJECT_ID` and `OPENRUM_UPLOAD_TOKEN`. Use a fresh directory per upload. Each file can be up to 64 MiB. The CLI splits files larger than 8 MiB into chunks. The CLI removes maps before sending, even if the upload fails.
+
+### Android
+
+Run from the app root for a standard release variant.
+
+```sh
+set -e
+(cd android && ./gradlew :app:assembleRelease)
+maps=$(mktemp -d)
+cp android/app/build/generated/sourcemaps/react/release/index.android.bundle.map "$maps/"
+npx @openrum/cli@{versions.cli} sourcemaps upload \
+  --release 2.4.0 --dist android-20400 --out-dir "$maps" --url-prefix ""
+```
+
+### iOS
+
+In the Xcode bundle build phase, add this line before invoking the React Native script.
+
+```sh
+export SOURCEMAP_FILE="$PROJECT_DIR/main.jsbundle.map"
+```
+
+Replace the workspace and scheme with your own. Run from the app root on macOS. Keep the generated map private.
+
+```sh
+set -e
+xcodebuild -workspace ios/Shop.xcworkspace -scheme Shop -configuration Release \
+  -destination 'generic/platform=iOS' -archivePath "$PWD/build/Shop.xcarchive" archive
+maps=$(mktemp -d)
+cp ios/main.jsbundle.map "$maps/"
+npx @openrum/cli@{versions.cli} sourcemaps upload \
+  --release 2.4.0 --dist ios-20400 --out-dir "$maps" --url-prefix ""
+```
+
+### Expo / EAS Build
+
+In the build job, preserve the final map from the Gradle output or the iOS bundle phase above as a private build artifact before the worker exits. For generated iOS projects, apply the build phase change through a config plugin. For an Expo update, use the map from the exact export that produced the deployed bundle (`npx expo export --source-maps`). Assign a distinct dist to each platform and update.
+
+## Verify a frame
+
+After upload, call `captureException(new Error("map_check"))` from a test button in the matching Release build. Open the issue and verify that the app frame shows the original source filename and line. If you still see a bytecode offset, compare project, release, dist, bundle filename and the final composed map. Upload native symbols separately under the same build identifiers.

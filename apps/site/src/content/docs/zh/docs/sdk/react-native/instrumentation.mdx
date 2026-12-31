@@ -1,0 +1,93 @@
+---
+title: 错误、事件与日志
+appliesTo: "OpenRUM {versions.openrum} · @openrum/react-native {versions.reactNative}"
+---
+
+请先验证 [JS SDK](/zh/docs/sdk/react-native/)。
+
+登出或切换账号会清空全部标签和面包屑，切换后请重新设置需要的标签。会话轮转也会清空面包屑。
+
+## 关联用户身份与全局标签
+
+用户登录后调用 `setUser()`，之后该会话内的所有错误、日志与事件都会携带业务用户 ID；登出时传 `null` 清除。使用 `setTag()` 附加会随每条事件上报的全局维度标签（最多 20 个）：
+
+```ts title="auth.ts"
+import { setTag, setUser, updateDeviceContext } from "@openrum/react-native";
+
+// 登录成功后
+setUser("cust_84302");
+setTag("plan", "pro");
+setTag("ab_checkout", "v2");
+
+// 如果接入了 NetInfo 或 react-native-device-info，可随时补充设备信息
+updateDeviceContext({
+  model: "iPhone16,2",
+  network_type: "wifi",
+});
+
+// 退出登录时
+setUser(null);
+```
+
+## 自定义业务事件与度量
+
+用 `captureEvent()` 上报关键转化或业务埋点，支持字符串属性（`attributes`）与数值度量（`measurements`），可在控制台的**事件分析、漏斗、路径与收入看板**中直接查询：
+
+```ts title="checkout.ts"
+import { captureEvent } from "@openrum/react-native";
+
+captureEvent("purchase", {
+  attributes: {
+    currency: "CNY",
+    payment_method: "apple_pay",
+    coupon: "SPRING26",
+  },
+  measurements: {
+    amount: 199.0,
+    items: 2,
+  },
+});
+```
+
+## 结构化日志
+
+`logger` 提供 6 个标准级别（`trace`、`debug`、`info`、`warn`、`error`、`fatal`），自动绑定当前 `session_id`、`page_id` 与页面路由，方便从一条错误直接下钻查看同会话的上下游日志：
+
+```ts title="orders.ts"
+import { logger } from "@openrum/react-native";
+
+logger.info("提交订单请求", {
+  logger: "checkout",
+  attributes: { order_id: "ord_20261229", step: "confirm" },
+});
+
+logger.warn("支付网关响应缓慢", {
+  logger: "payments",
+  attributes: { provider: "stripe", retry: "1" },
+});
+```
+
+## 手动捕获异常、自定义指纹与面包屑
+
+对于已被 `try / catch` 处理但仍需追踪的异常，使用 `captureException()` 上报；在关键用户交互处调用 `addBreadcrumb()`，出错时会自动附带最近 50 条面包屑：
+
+```ts title="paymentService.ts"
+import { addBreadcrumb, captureException } from "@openrum/react-native";
+
+addBreadcrumb({
+  category: "ui.tap",
+  message: "点击立即支付按钮",
+  level: "info",
+  data: { sku: "RUN-PRO-2" },
+});
+
+try {
+  await submitPayment();
+} catch (err) {
+  captureException(err, {
+    handled: true,
+    mechanism: "checkout.submit",
+    fingerprint: ["payment-submit-failed", "stripe"],
+  });
+}
+```

@@ -1,0 +1,68 @@
+---
+title: 采样、隐私与离线队列
+appliesTo: "OpenRUM {versions.openrum} · @openrum/react-native {versions.reactNative}"
+---
+
+请先验证 [JS SDK](/zh/docs/sdk/react-native/)。
+
+## 会话级确定性采样与远端覆盖
+
+- SDK 按 `session_id` 计算确定性哈希值。同一会话可能采中页面浏览和日志，但因 API 采样率较低而未采中 API 请求。
+- 三个采样率默认值为：`eventSampleRate: 1`、`apiSampleRate: 0.2`、`errorSampleRate: 1`。其中 `apiSampleRate` 不会超过 `eventSampleRate`；`errorSampleRate` 允许高于 `eventSampleRate`（未采中会话里保留下来的错误会自动标记 `session_sampled: false`）。
+- 只要未设置 `configEndpoint: false`，SDK 会自动从 `GET /api/v1/sdk/config` 拉取你在控制台配置的采样率、紧急降采样与 `apiCapture` 规则，**无需重新发版即可生效**。
+
+## 重复错误折叠与限流
+
+- 默认在 10 秒窗口内（`errorDedupeWindowMs: 10000`），完全相同的错误只发一次首条事件，窗口结束时以一条带 `repeat_count` 的汇总事件上报重复次数，避免死循环渲染把流量打爆。
+- 每分钟最多发送 30 条独立错误（`maxErrorsPerMinute: 30`），超出预算的错误会被丢弃并计入 `diagnostics().throttledErrors`。
+
+## 内置隐私脱敏与 `beforeSend` 钩子
+
+SDK 在发送前会自动执行隐私清洗：
+- API 请求 URL 自动剥离用户名/密码、查询参数（`?token=...`）与 `#hash`；
+- 文本、日志消息和属性值中匹配 `Bearer ...`、JWT、邮箱地址的内容自动替换为 `[Filtered]`；
+- 属性或请求头键名包含 `password`、`secret`、`token`、`authorization`、`cookie`、`api-key`、`cvv`、`ssn` 等敏感词时自动过滤。
+
+如需进一步修改字段或按业务条件丢弃事件，可配置 `beforeSend` / `beforeSendLog`（返回 `null` 即丢弃）：
+
+```ts
+init({
+  dsn: "https://YOUR_PUBLIC_KEY@rum.example.com/ingest/v1/envelope",
+  beforeSend(event) {
+    if (event.type === "error" && event.error.message.includes("Canceled")) {
+      return null;
+    }
+    return event;
+  },
+});
+```
+
+## 离线队列持久化与重试策略
+
+先安装兼容的存储库。将以下选项合并进原来的初始化文件。
+
+默认队列保存在内存中（最多 200 条，满队列时优先淘汰低优先级的 `api` / `log`，保留 `error`）。传入任意实现 `{ getItem, setItem, removeItem }` 的存储适配器（如 `@react-native-async-storage/async-storage` 或 `MMKV` 包装），即可持久化 `anonymous_user_id`，并在弱网/断网时将未送达批次落盘、下次启动自动补发：
+
+```ts title="openrum.ts"
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Platform } from "react-native";
+import { init } from "@openrum/react-native";
+
+init({
+  dsn: "https://YOUR_PUBLIC_KEY@rum.example.com/ingest/v1/envelope",
+  environment: "production",
+  release: "2.4.0",
+  dist: Platform.OS === "ios" ? "ios-20400" : "android-20400",
+  packageName: "com.example.shop",
+  storage: AsyncStorage,
+});
+```
+
+队列和匿名访客 ID 按接收地址与公开写入密钥隔离。更换密钥后，旧队列不会转发给新项目。升级时，无法确认归属的旧缓存也不会补发。
+
+配置 `storage` 后，SDK 在发送失败、应用切入后台或关闭时保存待发送事件。发生 JS 致命异常时，SDK 在调用原异常处理器前尝试单独保存该异常。同步存储可以立即写入，异步存储可能在进程退出前来不及完成。未配置存储时，进程退出会清空内存队列。
+
+发送端内置背压保护：
+- `2xx`：清空已送达批次（若服务端返回 `X-OpenRUM-Storage-Pressure: hard-stop` 存储硬熔断，按设计静默丢弃避免重试风暴）；
+- `401` / `403`：视为无效 Key 或权限拒绝，清空队列并停止发送直至重新 `init()`；
+- `429` / `5xx` / 网络超时：遵守 `Retry-After` 或按指数退避加抖动重试（最长 60 秒）。

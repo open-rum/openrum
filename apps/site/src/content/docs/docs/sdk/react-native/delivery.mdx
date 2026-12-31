@@ -1,0 +1,68 @@
+---
+title: Sampling, privacy and offline delivery
+appliesTo: "OpenRUM {versions.openrum} · @openrum/react-native {versions.reactNative}"
+---
+
+First verify the [JS SDK](/docs/sdk/react-native/).
+
+## Deterministic session sampling & remote config
+
+- Sampling uses a deterministic hash of `session_id`. The same session can qualify for page views and logs but fall outside the lower API sample rate.
+- Built-in defaults are `eventSampleRate: 1`, `apiSampleRate: 0.2`, and `errorSampleRate: 1`. `apiSampleRate` is capped at `eventSampleRate`; `errorSampleRate` may exceed `eventSampleRate` (errors kept from unsampled sessions carry `session_sampled: false`).
+- Unless `configEndpoint: false` is set, the SDK polls `GET /api/v1/sdk/config` so Console sampling overrides, emergency caps, and `apiCapture` rules take effect without shipping a new app binary.
+
+## Repeat error folding & per-minute budget
+
+- Identical errors within `errorDedupeWindowMs` (default `10000` ms) are sent once immediately, followed by a single summary carrying `repeat_count` when the window closes.
+- Distinct error events are bounded by `maxErrorsPerMinute` (default `30`); excess errors are counted in `diagnostics().throttledErrors`.
+
+## Built-in privacy scrubbing & `beforeSend`
+
+Before leaving the device, the SDK automatically:
+- Strips credentials, query strings (`?token=...`), and `#fragments` from API URLs.
+- Replaces `Bearer ...`, JWTs, and email addresses in text/log/attribute values with `[Filtered]`.
+- Filters sensitive keys matching `password`, `secret`, `token`, `authorization`, `cookie`, `api-key`, `cvv`, or `ssn`.
+
+Use `beforeSend` or `beforeSendLog` to redact custom fields or return `null` to drop an event:
+
+```ts
+init({
+  dsn: "https://YOUR_PUBLIC_KEY@rum.example.com/ingest/v1/envelope",
+  beforeSend(event) {
+    if (event.type === "error" && event.error.message.includes("Canceled")) {
+      return null;
+    }
+    return event;
+  },
+});
+```
+
+## Offline queue persistence & retry behavior
+
+Install compatible storage first. Merge these options into the existing setup file.
+
+By default events are queued in memory (up to 200 items, evicting low-priority `api` and `log` events before `error`). Pass any `{ getItem, setItem, removeItem }` store—such as `@react-native-async-storage/async-storage` or an `MMKV` wrapper—to persist `anonymous_user_id` and retry unsent batches across restarts:
+
+```ts title="openrum.ts"
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Platform } from "react-native";
+import { init } from "@openrum/react-native";
+
+init({
+  dsn: "https://YOUR_PUBLIC_KEY@rum.example.com/ingest/v1/envelope",
+  environment: "production",
+  release: "2.4.0",
+  dist: Platform.OS === "ios" ? "ios-20400" : "android-20400",
+  packageName: "com.example.shop",
+  storage: AsyncStorage,
+});
+```
+
+The queue and anonymous visitor ID are scoped to the endpoint and public write key. Changing keys leaves the old queue isolated. Older unscoped data cannot be attributed to a project and will not be replayed.
+
+With `storage` configured, the SDK saves pending events on delivery failure, backgrounding and shutdown. For a fatal JS exception it attempts a separate write before calling the previous error handler. A synchronous store can save the record immediately. An asynchronous write might not finish before process exit. An in-memory queue is lost on exit.
+
+Transport handling:
+- `2xx`: removes the batch from the queue (`X-OpenRUM-Storage-Pressure: hard-stop` drops silently to avoid retry storms).
+- `401` / `403`: clears the queue and stops sending until `init()` is called again.
+- `429` / `5xx` / network error: honors `Retry-After` or retries with jittered exponential backoff up to 60 seconds.

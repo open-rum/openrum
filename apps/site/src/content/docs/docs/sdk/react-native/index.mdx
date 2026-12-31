@@ -1,16 +1,20 @@
 ---
 title: React Native SDK
-description: Complete standalone guide for React Native and Expo — installation, initialization option explanations, navigation, ErrorBoundary, custom events & logs, Mobile Vitals, offline queues, and Hermes Source Maps.
+description: Send a test event from an iOS or Android app and verify it in the Console.
 appliesTo: "OpenRUM {versions.openrum} · @openrum/react-native {versions.reactNative}"
 ---
 
-import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starlight/components";
+import { CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starlight/components";
 
-`@openrum/react-native` is a pure TypeScript RUM SDK for **React Native** and **Expo** (both Expo Go / Managed and Bare workflows). It speaks the same **Envelope V1** protocol as OpenRUM's Web, iOS, and Android SDKs, unlocking **Realtime monitoring, Mobile Performance views (with iOS / Android OS filtering), error grouping with Hermes Source Map symbolication, API monitoring, session timelines, structured logs, and behavior analytics** in one self-hosted console.
+One React Native project receives both iOS and Android data. Start with the JS SDK. It works in Expo Go without native changes.
 
-<Aside type="note" title="Zero required native linking & one project for both OSes">
-  `@openrum/react-native` ships as pure TypeScript with no required native module linking, so it works out of the box in Expo Go, Expo Managed projects, and Bare React Native apps without touching Xcode or Gradle. One **React Native** project receives traffic from both iOS and Android builds; the SDK automatically reports `os_name` (`iOS` / `Android`) and device metadata so you can segment by OS in the Console.
-</Aside>
+| App | Import the setup file once in | Screen tracking |
+| --- | --- | --- |
+| Expo Router | `app/_layout.tsx` or `src/app/_layout.tsx` | `useSegments()` |
+| Expo without Router | `App.tsx` | React Navigation or manual |
+| Bare React Native | `index.js` before registration | React Navigation or manual |
+
+Native crashes require a custom build with the [experimental bridge](/docs/sdk/react-native/native-monitoring/).
 
 ## Quick start
 
@@ -45,352 +49,56 @@ import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starli
 
      </TabItem>
    </Tabs>
+3. ### Send a test event
 
-3. ### Initialize once at your app entry
+   Create `openrum.ts` at the project root, outside the Expo Router route directory. Replace the DSN with the one from step 1. If consent is required, run this setup only after consent.
 
-   Call `init()` once in `App.tsx` (or `index.js`) before rendering the root tree, and wrap your root view with `OpenRUMErrorBoundary` to capture React render errors:
-
-   ```tsx title="App.tsx"
-   import { Platform } from "react-native";
-   import { init, OpenRUMErrorBoundary } from "@openrum/react-native";
+   ```ts title="openrum.ts"
+   import { captureEvent, diagnostics, flush, init } from "@openrum/react-native";
 
    init({
      dsn: "https://YOUR_PUBLIC_KEY@rum.example.com/ingest/v1/envelope",
      environment: __DEV__ ? "development" : "production",
-     release: "2.4.0",
-     dist: Platform.OS === "ios" ? "ios-20400" : "android-20400",
-     packageName: "com.example.shop",
-     tracePropagationTargets: ["api.example.com"],
    });
 
-   export default function App() {
-     return (
-       <OpenRUMErrorBoundary>
-         <RootNavigator />
-       </OpenRUMErrorBoundary>
-     );
+   async function verifyOpenRUM() {
+     captureEvent("openrum_test");
+     await flush();
+     console.log(diagnostics());
    }
+
+   if (__DEV__) void verifyOpenRUM();
    ```
 
-   What each option in this snippet does (the SDK auto-detects `Platform`, `Dimensions`, and `AppState` from `react-native`; see all 28 options and defaults on [Options and API reference](/docs/sdk/react-native/options-and-api/)):
-
-   | Option | Required | Purpose |
-   | --- | --- | --- |
-   | `dsn` | **Yes** | Public Project connection string containing the write-only key and Ingest endpoint. The SDK extracts the key and sends it in the `X-OpenRUM-Key` header. |
-   | `environment` | No (default `"production"`) | Deployment environment: `development`, `test`, `staging`, or `production`. Keeps local and staging telemetry separate from production. |
-   | `release` | Recommended | Application version (for example `2.4.0`). **Required for Hermes/Metro Source Map symbolication** and must match `--release` during CI uploads. |
-   | `dist` | Recommended | Build discriminator under the same `release`. Because iOS and Android emit distinct bundles, pass values like `ios-20400` and `android-20400` so maps never collide. |
-   | `packageName` | Recommended | Bundle ID / application ID (for example `com.example.shop`), used to construct `app://<packageName><route>` URLs and populate `context.app.package_name`. |
-   | `tracePropagationTargets` | No | Backend host substrings or regular expressions that receive W3C `traceparent` headers to link client API calls with server traces. |
-
-4. ### Track screen transitions
-
-   React Native does not emit browser `pushState` events, so connect your navigator to report `page_view` (`navigation_type: "screen_change"`), navigation breadcrumbs, and per-screen `TTID`:
-
-   <Tabs syncKey="rn-routing">
-     <TabItem label="React Navigation (v6 / v7)">
-
-   Use the `@openrum/react-native/navigation` sub-entry—it adapts React Navigation via structural typing with no version lock-in:
-
-   ```tsx title="navigation/RootNavigator.tsx"
-   import { useRef } from "react";
-   import {
-     NavigationContainer,
-     useNavigationContainerRef,
-   } from "@react-navigation/native";
-   import { createReactNavigationIntegration } from "@openrum/react-native/navigation";
-
-   const navigationIntegration = createReactNavigationIntegration();
-
-   export function RootNavigator() {
-     const navigationRef = useNavigationContainerRef();
-     const detachRef = useRef<(() => void) | null>(null);
-
-     return (
-       <NavigationContainer
-         ref={navigationRef}
-         onReady={() => {
-           detachRef.current?.();
-           detachRef.current =
-             navigationIntegration.registerNavigationContainer(navigationRef);
-         }}
-       >
-         {/* Stack / Tab navigators */}
-       </NavigationContainer>
-     );
-   }
-   ```
-
-     </TabItem>
-     <TabItem label="Expo Router">
-
-   Watch `useSegments()` in your root layout and call `trackScreen()`:
-
-   ```tsx title="app/_layout.tsx"
-   import { useEffect } from "react";
-   import { Stack, useSegments } from "expo-router";
-   import { trackScreen } from "@openrum/react-native";
-
-   export default function RootLayout() {
-     const pathname = "/" + useSegments().join("/");
-
-     useEffect(() => {
-       if (pathname) trackScreen(pathname);
-     }, [pathname]);
-
-     return <Stack />;
-   }
-   ```
-
-     </TabItem>
-   </Tabs>
+   Import the file at module scope in the entry above. Use `import "./openrum";` from the project root, `import "../openrum";` from `app/_layout.tsx`, or `import "../../openrum";` from `src/app/_layout.tsx`.
 
 </Steps>
 
 ## Verify your installation
 
-1. Launch the app on a device or simulator, navigate across 1–2 screens, make one `fetch` request, and trigger a test error with `captureException(new Error("openrum test"))`.
-2. Call `await flush()` (or background the app) and inspect `diagnostics()` in development:
+Launch in development mode on a device, simulator or Expo Go. In the same project, filter Events by `development` and the current time range. Look for `openrum_test`. A rising `sentEvents` count indicates a successful send. An empty queue alone cannot prove delivery. Remove the test function, its call and unused imports after verification. Keep one `init()`.
 
-```ts
-import { diagnostics, flush } from "@openrum/react-native";
+No event? Check [delivery diagnostics](/docs/sdk/react-native/troubleshooting/). A single fetch can miss the default 20% API sample.
 
-await flush();
-console.log(diagnostics());
-// { sdkVersion: "0.1.0", sessionId: "...", queuedEvents: 0, sentEvents: 4, stopped: false, ... }
-```
+## Run the Expo demo
 
-3. Open **Realtime**, **Sessions**, **Issues**, **APIs**, and **Performance** in the OpenRUM Console and confirm:
-   - Events share one `session_id` (different session IDs usually mean `init()` was called more than once).
-   - Screen URLs appear as `app://<packageName>/...` with `iOS` or `Android` OS badges.
-   - The **Performance** header exposes an **All / iOS / Android** toggle to compare both platforms side by side.
-
-## What is captured automatically (and v0.1 boundaries)
-
-### Automatic collection
-
-| Signal | How it is captured | Opt-out / control |
-| --- | --- | --- |
-| **Global JS errors & Promise rejections** | Chains `ErrorUtils.setGlobalHandler` (preserving RedBox / existing handlers) and listens for `unhandledrejection`. | `captureGlobalErrors: false` |
-| **React render errors** | `<OpenRUMErrorBoundary>` captures component-tree throws with optional fallback UI and `resetError`. | Component opt-in |
-| **API requests (`fetch`)** | Wraps `global.fetch`, records duration, status, failure kind (`http`/`network`/`abort`), skips OpenRUM's own URLs, and injects `traceparent` for `tracePropagationTargets`. | `captureNetwork: false` |
-| **Screen views (`screen_change`)** | Emitted via React Navigation adapter or `trackScreen()`, including navigation breadcrumbs. | Manual / adapter |
-| **AppState lifecycle** | Flushes queued events on background, updates `context.app.in_foreground`, and rotates `session_id` after 30 minutes in the background. | `captureAppState: false`, `sessionTimeoutMs` |
-| **Mobile Vitals (`mobile_vital`)** | Reports JS cold start (`APP_START_COLD`), time to the next JS frame callback (`TTID`), interactive mark (`TTFD`), and JS slow and frozen frame rates every 10 seconds. Screen changes and backgrounding also end a window. Windows with at least 10 frame intervals count, including smooth ones at `0%`. | `captureVitals: false` |
-
-<Aside type="caution" title="JS-only coverage">
-
-  - Expo Go and JS-only builds capture JS and React errors. For apps you build yourself, see [optional native monitoring](/docs/sdk/react-native/native-monitoring/).
-  - **Start & frame-rate measurement scope:** `APP_START_COLD` measures the time from SDK module load to the first `trackScreen()` call. `TTID` measures time until the next JS frame callback. Frame rates cover foreground JS execution. Native startup and warm starts are not automatically measured.
-  - **No Session Replay:** OpenRUM Session Replay uses browser DOM recording (rrweb) and does not apply to React Native's native view hierarchy.
-</Aside>
-
-## Common application instrumentation
-
-### User identity, tags, and device enrichment
-
-Call `setUser()` after sign-in (and `setUser(null)` on sign-out) to attach a business user ID to subsequent events. Use `setTag()` for global key-value dimensions (up to 20 entries):
-
-```ts title="auth.ts"
-import { setTag, setUser, updateDeviceContext } from "@openrum/react-native";
-
-// After sign-in
-setUser("cust_84302");
-setTag("plan", "pro");
-setTag("ab_checkout", "v2");
-
-// Enrich device metadata from NetInfo or react-native-device-info
-updateDeviceContext({
-  model: "iPhone16,2",
-  network_type: "wifi",
-});
-
-// On sign-out
-setUser(null);
-setTag("plan", null);
-```
-
-### Custom business events and measurements
-
-Use `captureEvent()` for business conversions, feature usage, and revenue tracking with string `attributes` and numeric `measurements`:
-
-```ts title="checkout.ts"
-import { captureEvent } from "@openrum/react-native";
-
-captureEvent("purchase", {
-  attributes: {
-    currency: "USD",
-    payment_method: "apple_pay",
-    coupon: "SPRING26",
-  },
-  measurements: {
-    amount: 199.0,
-    items: 2,
-  },
-});
-```
-
-### Structured logs
-
-`logger` exposes six levels (`trace`, `debug`, `info`, `warn`, `error`, `fatal`) tied to the active `session_id`, `page_id`, and screen route:
-
-```ts title="orders.ts"
-import { logger } from "@openrum/react-native";
-
-logger.info("Submitting order request", {
-  logger: "checkout",
-  attributes: { order_id: "ord_20261229", step: "confirm" },
-});
-
-logger.warn("Payment gateway slow", {
-  logger: "payments",
-  attributes: { provider: "stripe", retry: "1" },
-});
-```
-
-### Handled exceptions, custom fingerprints, and breadcrumbs
-
-Report handled errors inside `try / catch` with `captureException()`, and record up to 50 trailing breadcrumbs with `addBreadcrumb()`:
-
-```ts title="paymentService.ts"
-import { addBreadcrumb, captureException } from "@openrum/react-native";
-
-addBreadcrumb({
-  category: "ui.tap",
-  message: "Tapped Pay Now",
-  level: "info",
-  data: { sku: "RUN-PRO-2" },
-});
-
-try {
-  await submitPayment();
-} catch (err) {
-  captureException(err, {
-    handled: true,
-    mechanism: "checkout.submit",
-    fingerprint: ["payment-submit-failed", "stripe"],
-  });
-}
-```
-
-### Mark screen fully interactive (`TTFD`)
-
-While `TTID` is measured automatically after `trackScreen()`, call `markScreenInteractive()` once your screen's primary async data finishes rendering to record `TTFD`:
-
-```tsx title="screens/ProductDetailScreen.tsx"
-import { useEffect } from "react";
-import { markScreenInteractive } from "@openrum/react-native";
-
-export function ProductDetailScreen({ dataReady }: { dataReady: boolean }) {
-  useEffect(() => {
-    if (dataReady) {
-      markScreenInteractive();
-    }
-  }, [dataReady]);
-
-  return null;
-}
-```
-
-## Sampling, error limits, privacy, and offline delivery
-
-### Deterministic session sampling & remote config
-
-- Sampling uses a deterministic hash of `session_id`, so page views, API calls, and logs stay intact within a sampled session rather than dropping random events.
-- Built-in defaults are `eventSampleRate: 1`, `apiSampleRate: 0.2`, and `errorSampleRate: 1`. `apiSampleRate` is capped at `eventSampleRate`; `errorSampleRate` may exceed `eventSampleRate` (errors kept from unsampled sessions carry `session_sampled: false`).
-- Unless `configEndpoint: false` is set, the SDK polls `GET /api/v1/sdk/config` so Console sampling overrides, emergency caps, and `apiCapture` rules take effect without shipping a new app binary.
-
-### Repeat error folding & per-minute budget
-
-- Identical errors within `errorDedupeWindowMs` (default `10000` ms) are sent once immediately, followed by a single summary carrying `repeat_count` when the window closes.
-- Distinct error events are bounded by `maxErrorsPerMinute` (default `30`); excess errors are counted in `diagnostics().throttledErrors`.
-
-### Built-in privacy scrubbing & `beforeSend`
-
-Before leaving the device, the SDK automatically:
-- Strips credentials, query strings (`?token=...`), and `#fragments` from API URLs.
-- Replaces `Bearer ...`, JWTs, and email addresses in text/log/attribute values with `[Filtered]`.
-- Filters sensitive keys matching `password`, `secret`, `token`, `authorization`, `cookie`, `api-key`, `cvv`, or `ssn`.
-
-Use `beforeSend` or `beforeSendLog` to redact custom fields or return `null` to drop an event:
-
-```ts
-init({
-  dsn: "https://YOUR_PUBLIC_KEY@rum.example.com/ingest/v1/envelope",
-  beforeSend(event) {
-    if (event.type === "error" && event.error.message.includes("Canceled")) {
-      return null;
-    }
-    return event;
-  },
-});
-```
-
-### Offline queue persistence & retry behavior
-
-By default events are queued in memory (up to 200 items, evicting low-priority `api` and `log` events before `error`). Pass any `{ getItem, setItem, removeItem }` store—such as `@react-native-async-storage/async-storage` or an `MMKV` wrapper—to persist `anonymous_user_id` and retry unsent batches across restarts:
-
-```ts title="openrum.ts"
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Platform } from "react-native";
-import { init } from "@openrum/react-native";
-
-init({
-  dsn: "https://YOUR_PUBLIC_KEY@rum.example.com/ingest/v1/envelope",
-  environment: "production",
-  release: "2.4.0",
-  dist: Platform.OS === "ios" ? "ios-20400" : "android-20400",
-  packageName: "com.example.shop",
-  storage: AsyncStorage,
-});
-```
-
-The queue and anonymous visitor ID are scoped to the endpoint and public write key. Changing keys leaves the old queue isolated. Older unscoped data cannot be attributed to a project and will not be replayed.
-
-With `storage` configured, the SDK saves pending events on delivery failure, backgrounding and shutdown. For a fatal JS exception it attempts a separate write before calling the previous error handler. A synchronous store can save the record immediately. An asynchronous write might not finish before process exit. An in-memory queue is lost on exit.
-
-Transport handling:
-- `2xx`: removes the batch from the queue (`X-OpenRUM-Storage-Pressure: hard-stop` drops silently to avoid retry storms).
-- `401` / `403`: clears the queue and stops sending until `init()` is called again.
-- `429` / `5xx` / network error: honors `Retry-After` or retries with jittered exponential backoff up to 60 seconds.
+The [Expo example](https://github.com/open-rum/openrum/tree/main/examples/react-native/expo) uses the repository SDK and may include unreleased changes. Follow its README to build it. Set `EXPO_PUBLIC_OPENRUM_DSN` to a test project DSN. The demo defaults to production. Never store upload tokens in public variables. Open Detail, return Home and send `demo_click`.
 
 ## Hermes and Metro Source Maps
 
-OpenRUM's backend parser recognizes **Hermes** (`at submitOrder (address at index.android.bundle:1:45210)`), **JSC** (`submitOrder@main.jsbundle:1:45210`), and `app:///` bundle stack frames automatically.
-
-<Aside type="caution" title="Hermes requires the composed .map (not the raw Metro map)">
-  React Native 0.70+ enables Hermes by default, compiling in two stages: `TS/JSX → Metro JS (packager.map) → Hermes bytecode .hbc (compiler.map)`. Production stack columns (such as `:1:45210`) are **Hermes bytecode offsets**, not JS text columns. Always upload the composed `.map` produced by `compose-source-maps.js` during release builds rather than the raw Metro packager map.
-</Aside>
-
-### Typical output paths
-
-| Platform | Default final Source Map path (composed when Hermes is enabled) | Stack bundle filename |
-| --- | --- | --- |
-| **Android (Gradle Release)** | `android/app/build/generated/sourcemaps/react/release/index.android.bundle.map` | `index.android.bundle` |
-| **iOS (Xcode Archive)** | Set via `SOURCEMAP_FILE` env var (for example `build/sourcemaps/main.jsbundle.map`) | `main.jsbundle` |
+Use the same release and platform-specific dist in the app and CI.
 
 ### Upload in CI
 
-Copy the final `.map` into a staging directory (for example `./build/sourcemaps`, since the CLI cleans uploaded `.map` files from `--out-dir`), then upload with `@openrum/cli` using the **same** `--release` and `--dist` passed to `init()`:
-
-```sh
-OPENRUM_BASE_URL="https://rum.example.com" \
-OPENRUM_PROJECT_ID="<PROJECT_ID>" \
-OPENRUM_UPLOAD_TOKEN="$OPENRUM_UPLOAD_TOKEN" \
-npx @openrum/cli@{versions.cli} sourcemaps upload \
-  --release "2.4.0" \
-  --dist "android-20400" \
-  --out-dir ./build/sourcemaps \
-  --url-prefix ""
-```
-
-<Aside type="tip" title="Always separate iOS and Android maps with --dist">
-  React Native bundles typically emit a single 10–40 MB `.map` per platform (OpenRUM accepts up to 64 MiB per file and chunks uploads above 8 MiB automatically). Because Android and iOS bytecode offsets differ, pass distinct `dist` values such as `android-20400` and `ios-20400` in both `init()` and `openrum sourcemaps upload` whenever both platforms share one `release`.
-</Aside>
+For release builds, [generate, upload and verify the final map](/docs/sdk/react-native/source-maps/).
 
 ## Next steps
 
 <CardGrid>
+  <LinkCard title="Expo Router and React Navigation" href="/docs/sdk/react-native/navigation/" />
+  <LinkCard title="Errors, events and logs" href="/docs/sdk/react-native/instrumentation/" />
+  <LinkCard title="Automatic collection and Mobile Vitals" href="/docs/sdk/react-native/performance/" />
+  <LinkCard title="Sampling, privacy and offline delivery" href="/docs/sdk/react-native/delivery/" />
   <LinkCard
     title="Options and API reference"
     description="Every init() option, default, type, and exported API of @openrum/react-native."

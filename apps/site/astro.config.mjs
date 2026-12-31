@@ -283,8 +283,44 @@ export default defineConfig({
               items: [
                 {
                   slug: "docs/sdk/react-native",
-                  label: "Overview & Guide",
-                  translations: { zh: "概览与接入指南", "zh-CN": "概览与接入指南" },
+                  label: "Quick start",
+                  translations: { zh: "快速接入", "zh-CN": "快速接入" },
+                },
+                {
+                  slug: "docs/sdk/react-native/navigation",
+                  label: "Expo Router and React Navigation",
+                  translations: {
+                    zh: "Expo Router 与 React Navigation",
+                    "zh-CN": "Expo Router 与 React Navigation",
+                  },
+                },
+                {
+                  slug: "docs/sdk/react-native/instrumentation",
+                  label: "Errors, events and logs",
+                  translations: { zh: "错误、事件与日志", "zh-CN": "错误、事件与日志" },
+                },
+                {
+                  slug: "docs/sdk/react-native/performance",
+                  label: "Automatic collection and Mobile Vitals",
+                  translations: { zh: "自动采集与移动端性能", "zh-CN": "自动采集与移动端性能" },
+                },
+                {
+                  slug: "docs/sdk/react-native/delivery",
+                  label: "Sampling, privacy and offline delivery",
+                  translations: { zh: "采样、隐私与离线队列", "zh-CN": "采样、隐私与离线队列" },
+                },
+                {
+                  slug: "docs/sdk/react-native/source-maps",
+                  label: "Hermes and Metro Source Maps",
+                  translations: {
+                    zh: "Hermes 与 Metro Source Map",
+                    "zh-CN": "Hermes 与 Metro Source Map",
+                  },
+                },
+                {
+                  slug: "docs/sdk/react-native/troubleshooting",
+                  label: "Troubleshooting",
+                  translations: { zh: "常见问题排查", "zh-CN": "常见问题排查" },
                 },
                 {
                   slug: "docs/sdk/react-native/native-monitoring",
