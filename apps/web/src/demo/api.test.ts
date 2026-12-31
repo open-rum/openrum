@@ -1,3 +1,4 @@
+import { experienceSchema } from "@/lib/api/wechatExperience";
 import { describe, it, expect, vi } from "vitest";
 import { alertsSchema } from "@/lib/api/alerts";
 import { logPageSchema } from "@/lib/api/logs";
@@ -550,6 +551,18 @@ describe("Playground sample identity", () => {
         ).json(),
       );
       if (platform === "wechat-miniprogram") {
+        const all = experienceSchema.parse(
+          await respond(currentUrl + "&view=wechat").json(),
+        ).wechat;
+        const scan = experienceSchema.parse(
+          await respond(currentUrl + "&view=wechat&scene=1011&wechatVersion=8.0.55").json(),
+        ).wechat;
+        expect(scan.find((row) => row.dimension === "total")!.visitors).toBeLessThan(
+          all.find((row) => row.dimension === "total")!.visitors,
+        );
+        expect(scan.filter((row) => row.dimension === "scene").map((row) => row.value)).toEqual([
+          "1011",
+        ]);
         expect(["iOS", "Android", "HarmonyOS", "macOS"]).toContain(timeline.session.os);
         const issueList = await respond(
           `/api/v1/projects/${mobileProject.id}/issues?from=2026-11-10T00:00:00Z&to=2026-11-11T00:00:00Z`,

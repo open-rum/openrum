@@ -96,6 +96,14 @@ By default, `init()` installs five lightweight integrations. Every one of them c
 - **Startup and render vitals (`captureVitals`)**: subscribes to `wx.getPerformance().createObserver(...)` (`navigation`, `render`, `script`) to report `APP_START_COLD` and `TTID`. Call `markScreenInteractive()` once primary page data finishes rendering to record `TTFD`.
 - **Background persistence and delivery (`captureAppState`)**: hooks `wx.onAppHide` to synchronously persist unacknowledged events through `wx.setStorageSync` before WeChat suspends the JavaScript thread, then triggers a best-effort flush. Transport drains envelopes one request at a time so it never exhausts WeChat's 10-concurrent-request limit, and automatically retries on `wx.onAppShow` or the next launch.
 
+## Compare entry scenes and WeChat versions
+
+Open **Performance** in a Mini Program project and find **Entry scenes and WeChat runtime**. Select QR scan (1011), then group by base library to compare P75 cold launch, first render and interactive times. Filters apply only to this table. Each dimension shows the top 20 values by visitors. A visitor can use multiple entry points and counts once in the total.
+
+The SDK reports the WeChat version (`wx.version`), base library version (`wx.library`) and four-digit scene code (`wx.scene`) as context tags. Set `captureAppState: false` to disable scene collection. The SDK omits launch parameters, share tickets and referrer app details. In **Issues**, search for `attributes.tag.wx.scene:1011` to investigate errors from the same entry point.
+
+The dashboard shows the share of observed visitors with at least one error. Request success uses reported requests and counts network failures and HTTP statuses of 400 or higher as failures. Sampling affects these figures. After an upgrade, the new breakdowns include only incoming data with the corresponding tags.
+
 ## Custom events, logs, and user context
 
 ```js title="pages/checkout/index.js"

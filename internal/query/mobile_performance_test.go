@@ -1,6 +1,7 @@
 package query
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -106,5 +107,22 @@ func TestMobileReleaseSessionsScopedToWindowAndPlatform(t *testing.T) {
 	}
 	if strings.Contains(sql, "rum_events") || strings.Contains(sql, "build'B") || len(args) != 9 || args[6] != "Android" || args[8] != "build'B" {
 		t.Fatalf("unexpected query %s / %v", sql, args)
+	}
+}
+
+func TestWeChatFilterBoundaries(t *testing.T) {
+	for _, f := range []MobilePerformanceFilters{
+		{View: "wechat", Scene: "1011?token=x"},
+		{View: "wechat", WeChatVersion: "unbounded-input"},
+		{View: "wechat", BaseLibrary: "3.7.0-extra"},
+		{View: "wechat", OSVersion: "ignored"},
+		{View: "comparison", Scene: "1001"},
+	} {
+		f.ProjectID = uuid.New()
+		f.To = time.Now()
+		f.From = f.To.Add(-time.Hour)
+		if _, err := NormalizeMobilePerformanceFilters(f); !errors.Is(err, ErrInvalidPerformanceFilters) {
+			t.Fatalf("unexpected result for %+v: %v", f, err)
+		}
 	}
 }

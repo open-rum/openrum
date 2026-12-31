@@ -29,6 +29,7 @@ var analyticsBaseTables = []string{
 	"measurement_metrics_1m",
 	"performance_metrics_1m",
 	"mobile_performance_metrics_1m",
+	"wechat_experience_1m",
 	"resource_metrics_1m",
 	"resource_country_1m",
 	"filter_metrics_1m",

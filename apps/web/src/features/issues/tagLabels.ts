@@ -1,3 +1,4 @@
+import { locale } from "@/i18n";
 import { tr } from "@/i18n/issues";
 import { countryLabel, deviceLabel } from "@/features/filters/dimensionLabels";
 
@@ -48,6 +49,9 @@ export function tagTitle(key: TagFilterKey) {
   if (key === "browser.version") return tr("浏览器版本");
   if (key === "attributes.device.model") return tr("机型");
   if (key === "attributes.device.network_type") return tr("网络类型");
+  if (key === "attributes.tag.wx.version") return locale === "zh" ? "微信版本" : "WeChat version";
+  if (key === "attributes.tag.wx.library") return locale === "zh" ? "基础库版本" : "Base library";
+  if (key === "attributes.tag.wx.scene") return locale === "zh" ? "访问场景值" : "Entry scene code";
   return key.slice("attributes.tag.".length);
 }
 

@@ -1,3 +1,6 @@
+import { NativeSelect } from "@/components/ui/native-select";
+import { WeChatExperience } from "./WeChatExperience";
+import { wechatVitals } from "./wechat";
 import { locale, formatLocale } from "@/i18n";
 import { useId, useMemo, useState, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -923,6 +926,7 @@ const rnVitals = MOBILE_VITALS.filter((def) => def.key !== "appStartWarm").map((
       return def;
   }
 });
+const wxScreens = wechatVitals.filter((d) => d.scope === "screen");
 const rnScreens = rnVitals.filter((def) => def.scope === "screen");
 
 function NativeBuildHealth({
@@ -995,14 +999,18 @@ function ReleaseHealth({
   rows,
   percentile,
   nativeJS,
+  wxmp,
 }: {
   rows: NonNullable<MobilePerformanceResponse["releases"]>;
   percentile: PerformancePercentile;
   nativeJS: boolean;
+  wxmp: boolean;
 }) {
-  const metrics = (nativeJS ? rnVitals : MOBILE_VITALS).filter((def) =>
-    ["appStartCold", "ttid", "slowFrameRate", "frozenFrameRate"].includes(def.key),
-  );
+  const metrics = wxmp
+    ? wechatVitals
+    : (nativeJS ? rnVitals : MOBILE_VITALS).filter((def) =>
+        ["appStartCold", "ttid", "slowFrameRate", "frozenFrameRate"].includes(def.key),
+      );
   return (
     <section className="card card-border bg-base-100">
       <div className="card-body gap-4">
@@ -1125,14 +1133,14 @@ export function MobilePerformanceView({ project }: { project: Project }) {
 
   const rn = project.sdkPlatform === "react-native";
   const wxmp = project.sdkPlatform === "wechat-miniprogram";
-  const jsMobile = rn || wxmp;
-  const definitions = jsMobile ? rnVitals : MOBILE_VITALS;
-  const screenVitals = jsMobile ? rnScreens : MOBILE_SCREEN_VITALS;
-  const selectedMetric = activeRoute
-    ? detailMetric
-    : jsMobile && overviewMetric === "appStartWarm"
-      ? "appStartCold"
-      : overviewMetric;
+  const definitions = wxmp ? wechatVitals : rn ? rnVitals : MOBILE_VITALS;
+  const screenVitals = wxmp ? wxScreens : rn ? rnScreens : MOBILE_SCREEN_VITALS;
+  const requestedMetric = activeRoute ? detailMetric : overviewMetric;
+  const selectedMetric = definitions.some((d) => d.key === requestedMetric)
+    ? requestedMetric
+    : activeRoute
+      ? "ttid"
+      : "appStartCold";
   const setSelectedMetric = (next: MobileVitalKey) => {
     if (activeRoute) setDetailMetric(next);
     else setOverviewMetric(next);
@@ -1257,11 +1265,11 @@ export function MobilePerformanceView({ project }: { project: Project }) {
     const summary = query.data?.summary;
     if (!summary) return false;
     return (
-      Boolean(query.data?.nativeBuilds?.length) ||
+      (!wxmp && Boolean(query.data?.nativeBuilds?.length)) ||
       summary.screenViews > 0 ||
-      MOBILE_VITALS.some((def) => summary[def.key].samples > 0)
+      definitions.some((def) => summary[def.key].samples > 0)
     );
-  }, [query.data]);
+  }, [query.data, definitions, wxmp]);
 
   const detailVitals = useMemo(() => {
     const summary = query.data?.summary;
@@ -1326,13 +1334,27 @@ export function MobilePerformanceView({ project }: { project: Project }) {
                 : "JS thread metrics start at SDK module load and exclude native startup and UI thread rendering."
               : wxmp
                 ? locale === "zh"
-                  ? "性能数据来自微信基础库 wx.getPerformance()（冷启动与首屏渲染）及手动标记的交互耗时。"
-                  : "Metrics come from wx.getPerformance() (cold launch and first render) and manual interactive marks."
+                  ? "冷启动和首屏渲染优先采用微信性能数据。页面可交互耗时需调用 markScreenInteractive() 标记。"
+                  : "Cold launch and first render prefer WeChat performance entries. Call markScreenInteractive() to record interactive time."
                 : undefined
         }
         actions={
           <div className="flex items-center gap-2">
-            {rn || wxmp ? (
+            {wxmp ? (
+              <NativeSelect
+                className="select-sm w-auto"
+                aria-label={zh ? "操作系统" : "OS"}
+                value={selectedOS}
+                onChange={(event) => setOSInUrl(event.target.value)}
+              >
+                <option value="">{zh ? "全部系统" : "All OS"}</option>
+                {allowedOS.map((os) => (
+                  <option key={os} value={os}>
+                    {os}
+                  </option>
+                ))}
+              </NativeSelect>
+            ) : rn ? (
               <div className="join" role="group" aria-label="按操作系统筛选">
                 {[
                   { value: "", label: "全部" },
@@ -1360,19 +1382,23 @@ export function MobilePerformanceView({ project }: { project: Project }) {
       <ConsolePageContent className="space-y-6">
         {query.isLoading ? (
           <SkeletonGroup className="space-y-5">
-            <div className="performance-overview-top">
-              <div className="card card-border bg-base-100 performance-summary-score">
-                <div className="card-body items-center justify-center gap-4 p-5">
-                  <div className="flex w-full items-center justify-between">
-                    <Skeleton className="h-4 w-24" />
-                    <Skeleton className="h-5 w-12 rounded-full" />
+            {wxmp ? (
+              <ChartCardSkeleton heightClass="h-48" />
+            ) : (
+              <div className="performance-overview-top">
+                <div className="card card-border bg-base-100 performance-summary-score">
+                  <div className="card-body items-center justify-center gap-4 p-5">
+                    <div className="flex w-full items-center justify-between">
+                      <Skeleton className="h-4 w-24" />
+                      <Skeleton className="h-5 w-12 rounded-full" />
+                    </div>
+                    <Skeleton className="size-44 rounded-full" />
+                    <Skeleton className="h-3 w-36" />
                   </div>
-                  <Skeleton className="size-44 rounded-full" />
-                  <Skeleton className="h-3 w-36" />
                 </div>
+                <ChartCardSkeleton className="performance-combined-card" heightClass="h-48" />
               </div>
-              <ChartCardSkeleton className="performance-combined-card" heightClass="h-48" />
-            </div>
+            )}
             <KpiGridSkeleton count={3} />
             <TableCardSkeleton rows={5} columns={5} />
           </SkeletonGroup>
@@ -1392,7 +1418,11 @@ export function MobilePerformanceView({ project }: { project: Project }) {
                 ? locale === "zh"
                   ? "接入导航并调用 trackScreen() 后可查看 JS 启动与页面指标。"
                   : "Connect navigation and call trackScreen() to see JS startup and screen metrics."
-                : "接入 OpenRUM 移动端 SDK 后，冷热启动、TTID/TTFD 与慢帧率将自动汇总于此。"
+                : wxmp
+                  ? zh
+                    ? "接入微信小程序 SDK 后，可查看冷启动和首屏渲染耗时。"
+                    : "Connect the WeChat Mini Program SDK to view cold launch and first render times."
+                  : "接入 OpenRUM 移动端 SDK 后，冷热启动、TTID/TTFD 与慢帧率将自动汇总于此。"
             }
           />
         ) : activeRoute && detail ? (
@@ -1403,9 +1433,13 @@ export function MobilePerformanceView({ project }: { project: Project }) {
               aria-label="选择页面性能指标"
               className={cn(
                 "grid gap-px overflow-hidden rounded-box border border-base-300 bg-base-300",
-                detailVitals.length <= 4
-                  ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-4"
-                  : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3",
+                wxmp
+                  ? detailVitals.length === 3
+                    ? "grid-cols-1 sm:grid-cols-3"
+                    : "grid-cols-1 sm:grid-cols-2"
+                  : detailVitals.length <= 4
+                    ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-4"
+                    : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3",
               )}
             >
               {detailVitals.map((def) => (
@@ -1444,7 +1478,9 @@ export function MobilePerformanceView({ project }: { project: Project }) {
                 percentile={percentile}
               />
               <BreakdownCard
-                title="按 App 版本拆解"
+                title={
+                  wxmp ? (zh ? "按小程序版本拆解" : "Mini Program releases") : "按 App 版本拆解"
+                }
                 rows={detail.releases}
                 def={activeDef}
                 percentile={percentile}
@@ -1546,104 +1582,151 @@ export function MobilePerformanceView({ project }: { project: Project }) {
           /* ===================== Overview View ===================== */
           <div className="t-skel-reveal space-y-6">
             <section className="performance-summary" aria-label="移动端性能概览">
-              <div className="performance-overview-top mb-4">
-                <Card className="performance-summary-score">
-                  <CardHeader>
-                    <div className="flex items-center gap-2">
-                      <CardTitle className="text-base">移动性能评分</CardTitle>
-                      <span
-                        className={cn(
-                          "badge badge-sm badge-soft",
-                          overallRating === "good" && "badge-success",
-                          overallRating === "needs-improvement" && "badge-warning",
-                          overallRating === "poor" && "badge-error",
-                          overallRating === "unknown" && "badge-ghost",
+              {wxmp ? (
+                <div className="space-y-4">
+                  <div className="grid gap-px overflow-hidden rounded-box border border-base-300 bg-base-300 sm:grid-cols-3">
+                    {wechatVitals.map((def) => (
+                      <VitalMetricButton
+                        key={def.key}
+                        def={def}
+                        metric={query.data!.summary[def.key]}
+                        previousMetric={previousQuery.data?.summary[def.key]}
+                        percentile={percentile}
+                        isSelected={def.key === selectedMetric}
+                        onSelect={() => setSelectedMetric(def.key)}
+                      />
+                    ))}
+                  </div>
+                  <MobileTrendCard
+                    data={query.data!}
+                    previousData={previousQuery.data}
+                    def={activeDef}
+                    percentile={percentile}
+                    durationMs={durationMs}
+                  />
+                </div>
+              ) : (
+                <>
+                  <div className="performance-overview-top mb-4">
+                    <Card className="performance-summary-score">
+                      <CardHeader>
+                        <div className="flex items-center gap-2">
+                          <CardTitle className="text-base">移动性能评分</CardTitle>
+                          <span
+                            className={cn(
+                              "badge badge-sm badge-soft",
+                              overallRating === "good" && "badge-success",
+                              overallRating === "needs-improvement" && "badge-warning",
+                              overallRating === "poor" && "badge-error",
+                              overallRating === "unknown" && "badge-ghost",
+                            )}
+                          >
+                            {scoreRatingText(overallRating)}
+                          </span>
+                        </div>
+                        {scoreDelta !== null && (
+                          <span
+                            className={cn(
+                              "text-xs font-medium tabular-nums",
+                              scoreDelta > 0 && "text-success",
+                              scoreDelta < 0 && "text-error",
+                              scoreDelta === 0 && "text-base-content/60",
+                            )}
+                          >
+                            较上周期 {scoreDelta > 0 ? `+${scoreDelta}` : scoreDelta} 分
+                          </span>
                         )}
-                      >
-                        {scoreRatingText(overallRating)}
-                      </span>
-                    </div>
-                    {scoreDelta !== null && (
-                      <span
-                        className={cn(
-                          "text-xs font-medium tabular-nums",
-                          scoreDelta > 0 && "text-success",
-                          scoreDelta < 0 && "text-error",
-                          scoreDelta === 0 && "text-base-content/60",
-                        )}
-                      >
-                        较上周期 {scoreDelta > 0 ? `+${scoreDelta}` : scoreDelta} 分
-                      </span>
-                    )}
-                  </CardHeader>
-                  <CardContent>
-                    <MobileScoreRing
-                      scoring={scoring}
-                      startupLabel={rn ? (zh ? "JS 启动" : "JS startup") : "冷启动"}
-                      activeMetric={hoveredScoreMetric}
-                      selectedMetric={selectedMetric}
-                      onHoverMetric={setHoveredScoreMetric}
-                      onSelectMetric={setSelectedMetric}
+                      </CardHeader>
+                      <CardContent>
+                        <MobileScoreRing
+                          scoring={scoring}
+                          startupLabel={rn ? (zh ? "JS 启动" : "JS startup") : "冷启动"}
+                          activeMetric={hoveredScoreMetric}
+                          selectedMetric={selectedMetric}
+                          onHoverMetric={setHoveredScoreMetric}
+                          onSelectMetric={setSelectedMetric}
+                        />
+                        <p className="text-center">
+                          {query.data!.summary.screenViews.toLocaleString("zh-CN")} 次页面浏览 · 按
+                          P75 加权评分
+                        </p>
+                      </CardContent>
+                    </Card>
+
+                    <MobileTrendCard
+                      className="performance-combined-card"
+                      data={query.data!}
+                      previousData={previousQuery.data}
+                      def={activeDef}
+                      percentile={percentile}
+                      durationMs={durationMs}
                     />
-                    <p className="text-center">
-                      {query.data!.summary.screenViews.toLocaleString("zh-CN")} 次页面浏览 · 按 P75
-                      加权评分
-                    </p>
-                  </CardContent>
-                </Card>
+                  </div>
 
-                <MobileTrendCard
-                  className="performance-combined-card"
-                  data={query.data!}
-                  previousData={previousQuery.data}
-                  def={activeDef}
-                  percentile={percentile}
-                  durationMs={durationMs}
-                />
-              </div>
-
-              {/* Semantically Grouped 6 Mobile Vitals */}
-              <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-                {MOBILE_GROUPS.map((group) => {
-                  const vitals = definitions.filter((item) => item.group === group.id);
-                  return (
-                    <div key={group.id} className="space-y-2">
-                      <div className="flex items-center justify-between px-1">
-                        <span className="text-xs font-semibold text-base-content/80">
-                          {group.title}
-                        </span>
-                        <span className="text-[11px] text-base-content/55">{group.scopeTag}</span>
-                      </div>
-                      <div
-                        className={cn(
-                          "grid gap-px overflow-hidden rounded-box border border-base-300 bg-base-300",
-                          vitals.length === 2 ? "grid-cols-2" : "grid-cols-1",
-                        )}
-                      >
-                        {vitals.map((def) => (
-                          <VitalMetricButton
-                            key={def.key}
-                            def={def}
-                            metric={query.data!.summary[def.key]}
-                            previousMetric={previousQuery.data?.summary[def.key]}
-                            percentile={percentile}
-                            isSelected={def.key === selectedMetric}
-                            onSelect={() => setSelectedMetric(def.key)}
-                            onHover={(hovering) => setHoveredScoreMetric(hovering ? def.key : null)}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+                  {/* Semantically Grouped 6 Mobile Vitals */}
+                  <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+                    {MOBILE_GROUPS.map((group) => {
+                      const vitals = definitions.filter((item) => item.group === group.id);
+                      return (
+                        <div key={group.id} className="space-y-2">
+                          <div className="flex items-center justify-between px-1">
+                            <span className="text-xs font-semibold text-base-content/80">
+                              {group.title}
+                            </span>
+                            <span className="text-[11px] text-base-content/55">
+                              {group.scopeTag}
+                            </span>
+                          </div>
+                          <div
+                            className={cn(
+                              "grid gap-px overflow-hidden rounded-box border border-base-300 bg-base-300",
+                              vitals.length === 2 ? "grid-cols-2" : "grid-cols-1",
+                            )}
+                          >
+                            {vitals.map((def) => (
+                              <VitalMetricButton
+                                key={def.key}
+                                def={def}
+                                metric={query.data!.summary[def.key]}
+                                previousMetric={previousQuery.data?.summary[def.key]}
+                                percentile={percentile}
+                                isSelected={def.key === selectedMetric}
+                                onSelect={() => setSelectedMetric(def.key)}
+                                onHover={(hovering) =>
+                                  setHoveredScoreMetric(hovering ? def.key : null)
+                                }
+                              />
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
             </section>
-
+            {wxmp && (
+              <WeChatExperience
+                key={project.id}
+                filters={{
+                  projectId: project.id,
+                  from,
+                  to,
+                  environment,
+                  os: selectedOS || undefined,
+                }}
+              />
+            )}
             {rn && query.data?.nativeBuilds?.length ? (
               <NativeBuildHealth rows={query.data.nativeBuilds} />
             ) : null}
             {query.data?.releases?.length ? (
-              <ReleaseHealth rows={query.data.releases} percentile={percentile} nativeJS={rn} />
+              <ReleaseHealth
+                rows={query.data.releases}
+                percentile={percentile}
+                nativeJS={rn}
+                wxmp={wxmp}
+              />
             ) : null}
             {/* Screen Performance Ranking Table (Screen-level metrics only) */}
             <section className="card card-border bg-base-100">
@@ -1652,7 +1735,11 @@ export function MobilePerformanceView({ project }: { project: Project }) {
                   <div>
                     <h2 className="text-base font-semibold text-base-content">页面性能排行</h2>
                     <p className="text-xs text-base-content/70">
-                      聚焦页面级呈现与流畅度指标，点击任意页面查看分布直方图、机型拆解与最慢样本。
+                      {wxmp
+                        ? zh
+                          ? "选择页面可查看首屏渲染、页面可交互耗时及最慢样本。"
+                          : "Select a page for first render, interactive time and slow samples."
+                        : "聚焦页面级呈现与流畅度指标，点击任意页面查看分布直方图、机型拆解与最慢样本。"}
                     </p>
                   </div>
                   <div className="relative w-56">

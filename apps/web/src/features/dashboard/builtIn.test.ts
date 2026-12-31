@@ -9,6 +9,7 @@ import {
   builtInDashboards,
   builtInEcommerceDashboard,
   defaultDashboard,
+  wechatDashboard,
   getBuiltInDashboard,
   isBuiltInDashboard,
   uniqueDashboardName,
@@ -26,6 +27,17 @@ const summary = (name: string) => ({
 });
 
 describe("built-in default dashboard", () => {
+  it("keeps browser-only queries out of the Mini Program default and its editable copy", () => {
+    const wx = wechatDashboard();
+    for (const w of wx.widgets) {
+      expect(validateCatalogWidget(w, catalog)).toBeNull();
+      if (w.data.source === "catalog") {
+        expect(w.data.metrics.some((key) => key.startsWith("vitals."))).toBe(false);
+        expect(w.data.dimension).not.toBe("browser");
+      }
+    }
+    expect(defaultDashboard().widgets.length).toBeGreaterThan(wx.widgets.length);
+  });
   it("is a valid, stable layout the backend would accept", () => {
     const first = defaultDashboard();
     expect(first.widgets.length).toBeLessThanOrEqual(MAX_WIDGETS);

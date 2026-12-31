@@ -290,6 +290,22 @@ function issueFields(
       icon: TagIcon,
     },
   );
+  if (sdkPlatform === "wechat-miniprogram") {
+    const zh = locale === "zh";
+    for (const [key, label] of [
+      ["version", zh ? "微信版本" : "WeChat version"],
+      ["library", zh ? "基础库版本" : "Base library"],
+      ["scene", zh ? "访问场景值" : "Entry scene code"],
+    ] as const) {
+      fields.push({
+        key: "attributes.tag.wx." + key,
+        label,
+        type: "text",
+        icon: TagIcon,
+        hint: zh ? "按小程序上报的运行环境筛选" : "Filter by reported Mini Program context",
+      });
+    }
+  }
   if (sdkPlatform === "react-native") {
     const zh = locale === "zh";
     fields.splice(1, 0, {

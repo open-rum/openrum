@@ -61,6 +61,8 @@ import {
   normalizeWxNetworkType,
   readWxAccountInfo,
   readWxDeviceContext,
+  readWxRuntimeTags,
+  wxScene,
   resolveWx,
 } from "./wxRuntime.ts";
 
@@ -149,6 +151,10 @@ export class WeChatMiniProgramClient {
       app: options.app,
       storage,
     });
+    Object.assign(
+      this.context.runtimeTags,
+      readWxRuntimeTags(wx, options.captureAppState !== false),
+    );
     this.sessionFraction = deterministicFraction(this.context.sessionId);
 
     this.transport = new Transport({
@@ -281,7 +287,12 @@ export class WeChatMiniProgramClient {
             this.transport.checkpointSync();
             void this.flush();
           },
-          onForeground: (rotated) => {
+          onForeground: (rotated, entry) => {
+            if (entry !== undefined) {
+              const scene = wxScene(entry);
+              if (scene) this.context.runtimeTags["wx.scene"] = scene;
+              else delete this.context.runtimeTags["wx.scene"];
+            }
             if (rotated) {
               this.sessionFraction = deterministicFraction(this.context.sessionId);
             }

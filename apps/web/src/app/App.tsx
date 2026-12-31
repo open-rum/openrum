@@ -56,7 +56,7 @@ import {
   rememberOrganization,
   removeOrganizationAccess,
 } from "@/lib/projects/currentOrganization";
-import { primaryNavigation } from "./consoleNavigation";
+import { projectNavigation } from "./consoleNavigation";
 import { AppShell } from "./AppShell";
 import { AppStatusBar } from "./AppStatusBar";
 import { StoragePressureBanner } from "./StoragePressureBanner";
@@ -359,6 +359,7 @@ export function App() {
                 <MobileNavigation
                   pathname={pathname}
                   projectId={project?.id}
+                  platform={project?.sdkPlatform}
                   search={analysisSearch}
                   settingsActive={settingsActive}
                   settingsNav={settingsNav}
@@ -463,7 +464,7 @@ export function App() {
                       inert={settingsActive ? true : undefined}
                     >
                       <nav className="sidebar__nav" aria-label={tr("主导航")}>
-                        {primaryNavigation.map((group, index) => (
+                        {projectNavigation(project?.sdkPlatform).map((group, index) => (
                           <Fragment key={group[0].to}>
                             {index > 0 ? (
                               <div className="sidebar__nav-divider" role="separator" />

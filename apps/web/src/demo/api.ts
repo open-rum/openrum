@@ -31,7 +31,7 @@ import {
 import { demoSessionReplay, demoSessionReplaySegment } from "./replay";
 import { resources } from "./resources";
 import { realtimeDemo } from "./realtime";
-import { mockMobilePerformance, mockNativeHealth } from "./mobilePerformance";
+import { mockWeChatExperience, mockMobilePerformance, mockNativeHealth } from "./mobilePerformance";
 import { settings, saveDemoFilters, createDemoProject, listDemoProjects } from "./settings";
 import {
   organizations,
@@ -142,6 +142,13 @@ function read(path: string, q: URLSearchParams, id = project.id, orgId?: string)
     }
     case "metrics": {
       if (detail === "catalog") return catalog;
+      const groups = q.getAll("group");
+      const dimension = q.get("dimension");
+      if (!groups.length && demoPlatformKind(id) === "wechat-miniprogram") {
+        const spec = MOBILE_DEMO_SPECS["wechat-miniprogram"];
+        if (dimension === "route") groups.push(...spec.routes);
+        if (dimension === "release") groups.push(...spec.releases);
+      }
       return buildCatalogMock(
         {
           ...filters,
@@ -150,7 +157,7 @@ function read(path: string, q: URLSearchParams, id = project.id, orgId?: string)
           dimension: q.get("dimension") ?? undefined,
           measurement: q.get("measurement") ?? undefined,
           filters: Object.fromEntries(q),
-          groups: q.getAll("group"),
+          groups,
           maxPoints: TIME_SERIES_MAX_POINTS,
           topN: Number(q.get("topN")),
           compare: q.has("compare"),
@@ -210,6 +217,7 @@ function read(path: string, q: URLSearchParams, id = project.id, orgId?: string)
     case "events":
       return issueEvent(detail);
     case "mobile-performance":
+      if (q.get("view") === "wechat") return mockWeChatExperience(q, id);
       if (
         demoPlatformKind(id) === "react-native" &&
         ["native", "native-marker"].includes(q.get("view") ?? "")

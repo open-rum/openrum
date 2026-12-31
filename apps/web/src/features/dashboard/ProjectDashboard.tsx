@@ -1,3 +1,4 @@
+import { WeChatExperience } from "@/features/performance/WeChatExperience";
 import { NativeHealth } from "./NativeHealth";
 import { tr } from "@/i18n/dashboard";
 import { toast } from "sonner";
@@ -53,6 +54,7 @@ import { recordProductEvent } from "@/lib/telemetry/productEvents";
 import { MAX_WIDGETS, type DashboardConfig, type StoredWidget, type Widget } from "./model";
 import {
   BUILT_IN_DASHBOARD_ID,
+  wechatDashboard,
   defaultDashboard,
   getBuiltInDashboard,
   isBuiltInDashboard,
@@ -239,7 +241,10 @@ function PersonalDashboard({
     if (builtIn || named.data) rememberLastDashboard(userId, project.id, activeId);
   }, [activeId, builtIn, named.data, project.id, userId]);
   const full = dashboards.length >= MAX_DASHBOARDS;
-  const [defaults] = useState(() => builtInDashboard?.build() ?? defaultDashboard());
+  const wxmp = activeId === BUILT_IN_DASHBOARD_ID && project.sdkPlatform === "wechat-miniprogram";
+  const [defaults] = useState(() =>
+    wxmp ? wechatDashboard() : (builtInDashboard?.build() ?? defaultDashboard()),
+  );
   const [draft, setDraft] = useState<{
     config: DashboardConfig;
     baseline: DashboardConfig;
@@ -341,7 +346,10 @@ function PersonalDashboard({
   async function confirmAction() {
     if (confirmation === "cancel") cancelEditing();
     if (confirmation === "reset") {
-      changeWidgets(defaultDashboard().widgets);
+      changeWidgets(
+        (project.sdkPlatform === "wechat-miniprogram" ? wechatDashboard() : defaultDashboard())
+          .widgets,
+      );
       setConfirmation(null);
     }
     if (confirmation === "reload") {
@@ -564,6 +572,7 @@ function PersonalDashboard({
             {tr("你已有 {0} 个仪表盘，删除一个后才能另存。", MAX_DASHBOARDS)}
           </p>
         ) : null}
+        {wxmp && !editing && <WeChatExperience compact filters={filters} />}
         {activeId === BUILT_IN_DASHBOARD_ID &&
           !editing &&
           project.sdkPlatform === "react-native" &&

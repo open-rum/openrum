@@ -148,6 +148,28 @@ export function defaultDashboard(): { schemaVersion: 1; widgets: Widget[] } {
   };
 }
 
+// Reuse the editable catalog widgets without carrying browser-only metrics
+// into a Mini Program dashboard or altering a saved personal dashboard.
+export function wechatDashboard() {
+  const config = defaultDashboard();
+  const ids = [
+    "traffic",
+    "devices",
+    "errors",
+    "countries",
+    "releases",
+    "api-outcomes",
+    "top-pages",
+    "issues",
+    "apis",
+  ];
+  config.widgets = ids.map((id) => {
+    const widget = config.widgets.find((w) => w.id === "default-" + id)!;
+    return id === "releases" ? { ...widget, size: "third" as const } : widget;
+  });
+  return config;
+}
+
 /** Built-in e-commerce overview with stable widget ids so renders never remount its cards. */
 export function builtInEcommerceDashboard(): { schemaVersion: 1; widgets: Widget[] } {
   return {
