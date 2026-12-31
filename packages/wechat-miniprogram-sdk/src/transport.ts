@@ -108,6 +108,7 @@ export interface TransportOptions {
 
 interface PersistedMetaV3 {
   v: 3;
+  gen: number;
   chunks: number;
   retryAt: number;
 }
@@ -133,7 +134,14 @@ export class Transport {
   private fatalId?: string;
   private dirty = false;
   private hasSnapshot = false;
-  private persistedChunkCount = 0;
+  // Copy-on-write generation state: every write writes shards under a fresh generation
+  // before atomically updating queueKey meta, so a mid-write or meta failure never
+  // corrupts the previously committed snapshot.
+  private writeGenCounter = 0;
+  private committedGen = 0;
+  private committedChunkCount = 0;
+  private legacyChunkCount = 0;
+  private readonly writtenGenerations = new Map<number, number>();
   private retryAt = 0;
   private effectiveMaxBatchBytes: number;
   private sending = new Set<QueuedItem>();
@@ -198,7 +206,11 @@ export class Transport {
     }
   }
 
-  private shardKey(index: number): string {
+  private genShardKey(gen: number, index: number): string {
+    return `${this.queueKey}.g${gen}.chunk.${index}`;
+  }
+
+  private legacyShardKey(index: number): string {
     return `${this.queueKey}.chunk.${index}`;
   }
 
@@ -264,6 +276,7 @@ export class Transport {
     if (rawState && typeof rawState === "object") {
       const state = rawState as {
         v?: number;
+        gen?: number;
         chunks?: number;
         items?: QueuedItem[];
         retryAt?: number;
@@ -273,10 +286,21 @@ export class Transport {
       }
       if (state.v === 3 && typeof state.chunks === "number" && state.chunks >= 0) {
         const chunkCount = Math.min(Math.trunc(state.chunks), 64);
-        this.persistedChunkCount = chunkCount;
+        const hasGen =
+          typeof state.gen === "number" && Number.isInteger(state.gen) && state.gen > 0;
+        if (hasGen) {
+          this.committedGen = state.gen!;
+          this.writeGenCounter = Math.max(this.writeGenCounter, state.gen!);
+          this.committedChunkCount = chunkCount;
+          if (chunkCount > 0) this.writtenGenerations.set(state.gen!, chunkCount);
+        } else {
+          this.legacyChunkCount = chunkCount;
+        }
         if (chunkCount > 0) {
           const rawShards = await Promise.all(
-            Array.from({ length: chunkCount }, (_, i) => readRaw(this.shardKey(i))),
+            Array.from({ length: chunkCount }, (_, i) =>
+              readRaw(hasGen ? this.genShardKey(state.gen!, i) : this.legacyShardKey(i)),
+            ),
           );
           if (rawShards.every((part) => typeof part === "string")) {
             try {
@@ -294,9 +318,9 @@ export class Transport {
         this.hasSnapshot = chunkCount > 0 || restoredRetryAt > Date.now();
       } else if (state.v === 2 && typeof state.chunks === "number" && state.chunks >= 0) {
         const chunkCount = Math.min(Math.trunc(state.chunks), 64);
-        this.persistedChunkCount = chunkCount;
+        this.legacyChunkCount = chunkCount;
         const shardPayloads = await Promise.all(
-          Array.from({ length: chunkCount }, (_, i) => readJson(this.shardKey(i))),
+          Array.from({ length: chunkCount }, (_, i) => readJson(this.legacyShardKey(i))),
         );
         for (const payload of shardPayloads) {
           if (Array.isArray(payload)) {
@@ -412,7 +436,55 @@ export class Transport {
     return shards;
   }
 
-  /** Synchronously persists the current queue in sharded keys before suspend. */
+  private removeKeySync(key: string): void {
+    if (!this.storage) return;
+    try {
+      if (this.storage.removeItemSync) this.storage.removeItemSync(key);
+      else if (this.storage.setItemSync) this.storage.setItemSync(key, "");
+    } catch {
+      // Best-effort shard cleanup must not mask commit outcome or throw.
+    }
+  }
+
+  private async removeKeyAsync(key: string): Promise<void> {
+    if (!this.storage) return;
+    try {
+      if (this.storage.removeItem) await this.storage.removeItem(key);
+      else await this.storage.setItem(key, "");
+    } catch {
+      // Best-effort shard cleanup must not mask commit outcome or throw.
+    }
+  }
+
+  private cleanupGenerationSync(gen: number, count: number): void {
+    for (let i = 0; i < count; i++) {
+      this.removeKeySync(this.genShardKey(gen, i));
+    }
+    this.writtenGenerations.delete(gen);
+  }
+
+  private async cleanupGenerationAsync(gen: number, count: number): Promise<void> {
+    for (let i = 0; i < count; i++) {
+      await this.removeKeyAsync(this.genShardKey(gen, i));
+    }
+    this.writtenGenerations.delete(gen);
+  }
+
+  private cleanupLegacyShardsSync(): void {
+    for (let i = 0; i < this.legacyChunkCount; i++) {
+      this.removeKeySync(this.legacyShardKey(i));
+    }
+    this.legacyChunkCount = 0;
+  }
+
+  private async cleanupLegacyShardsAsync(): Promise<void> {
+    for (let i = 0; i < this.legacyChunkCount; i++) {
+      await this.removeKeyAsync(this.legacyShardKey(i));
+    }
+    this.legacyChunkCount = 0;
+  }
+
+  /** Synchronously persists the current queue in copy-on-write sharded keys before suspend. */
   checkpointSync(): void {
     if (!this.storage?.setItemSync) {
       void this.checkpoint();
@@ -421,49 +493,60 @@ export class Transport {
     const hasPendingRetry = this.retryAt > Date.now();
     if (!this.queue.length && !hasPendingRetry && !this.hasSnapshot) return;
 
-    const removeSync = (key: string) => {
-      try {
-        if (this.storage!.removeItemSync) this.storage!.removeItemSync(key);
-        else this.storage!.setItemSync!(key, "");
-      } catch (err) {
-        this.recordStorageFailure("remove-sync", err);
-      }
-    };
+    const gen = ++this.writeGenCounter;
 
     if (!this.queue.length && !hasPendingRetry) {
-      removeSync(this.queueKey);
-      for (let i = 0; i < this.persistedChunkCount; i++) {
-        removeSync(this.shardKey(i));
-      }
-      this.persistedChunkCount = 0;
+      if (gen < this.committedGen) return;
+      this.removeKeySync(this.queueKey);
+      const prevGen = this.committedGen;
+      const prevChunks = this.committedChunkCount;
+      this.committedGen = gen;
+      this.committedChunkCount = 0;
       this.hasSnapshot = false;
+      if (prevGen > 0) this.cleanupGenerationSync(prevGen, prevChunks);
+      this.cleanupLegacyShardsSync();
       return;
     }
 
     const shards = this.planStorageShards();
     if (shards === null) return;
 
+    let written = 0;
     for (let i = 0; i < shards.length; i++) {
       try {
-        this.storage.setItemSync(this.shardKey(i), shards[i]!);
+        this.storage.setItemSync(this.genShardKey(gen, i), shards[i]!);
+        written += 1;
       } catch (err) {
         this.recordStorageFailure("write-sync", err);
+        this.cleanupGenerationSync(gen, written);
         return;
       }
     }
 
-    const meta: PersistedMetaV3 = { v: 3, chunks: shards.length, retryAt: this.retryAt };
+    if (gen < this.committedGen) {
+      this.cleanupGenerationSync(gen, written);
+      return;
+    }
+
+    const meta: PersistedMetaV3 = { v: 3, gen, chunks: shards.length, retryAt: this.retryAt };
     try {
       this.storage.setItemSync(this.queueKey, JSON.stringify(meta));
-      const previousCount = this.persistedChunkCount;
-      this.persistedChunkCount = shards.length;
-      this.hasSnapshot = shards.length > 0 || hasPendingRetry;
-      for (let i = shards.length; i < previousCount; i++) {
-        removeSync(this.shardKey(i));
-      }
     } catch (err) {
       this.recordStorageFailure("write-meta-sync", err);
+      this.cleanupGenerationSync(gen, written);
+      return;
     }
+
+    const prevGen = this.committedGen;
+    const prevChunks = this.committedChunkCount;
+    this.committedGen = gen;
+    this.committedChunkCount = shards.length;
+    if (shards.length > 0) this.writtenGenerations.set(gen, shards.length);
+    this.hasSnapshot = shards.length > 0 || hasPendingRetry;
+    if (prevGen > 0 && prevGen !== gen) {
+      this.cleanupGenerationSync(prevGen, prevChunks);
+    }
+    this.cleanupLegacyShardsSync();
   }
 
   async checkpoint(): Promise<void> {
@@ -505,21 +588,27 @@ export class Transport {
     this.sending.clear();
     this.fatalId = undefined;
     this.hasSnapshot = false;
-    const shardsToClear = Math.max(this.persistedChunkCount, this.maxStorageShards);
-    this.persistedChunkCount = 0;
+    const gens = new Map(this.writtenGenerations);
+    if (this.committedGen > 0 && this.committedChunkCount > 0) {
+      gens.set(
+        this.committedGen,
+        Math.max(gens.get(this.committedGen) ?? 0, this.committedChunkCount),
+      );
+    }
+    const legacyToClear = Math.max(this.legacyChunkCount, this.maxStorageShards);
+    this.committedChunkCount = 0;
+    this.legacyChunkCount = 0;
+    this.writtenGenerations.clear();
     if (!this.storage) return;
-    const keys = [
-      this.queueKey,
-      this.fatalKey,
-      ...Array.from({ length: shardsToClear }, (_, i) => this.shardKey(i)),
-    ];
-    for (const key of keys) {
-      try {
-        if (this.storage.removeItem) await this.storage.removeItem(key);
-        else await this.storage.setItem(key, "");
-      } catch {
-        // Best effort cleanup.
+    await this.removeKeyAsync(this.queueKey);
+    await this.removeKeyAsync(this.fatalKey);
+    for (const [gen, count] of gens) {
+      for (let i = 0; i < count; i++) {
+        await this.removeKeyAsync(this.genShardKey(gen, i));
       }
+    }
+    for (let i = 0; i < legacyToClear; i++) {
+      await this.removeKeyAsync(this.legacyShardKey(i));
     }
   }
 
@@ -629,12 +718,7 @@ export class Transport {
         await this.fatalWrite;
         if (id === this.fatalId && this.storage) {
           this.fatalId = undefined;
-          try {
-            if (this.storage.removeItem) await this.storage.removeItem(this.fatalKey);
-            else await this.storage.setItem(this.fatalKey, "");
-          } catch {
-            // Best effort.
-          }
+          await this.removeKeyAsync(this.fatalKey);
         }
       }
       if (this.hasSnapshot || this.pendingWrite) await this.persist();
@@ -784,56 +868,77 @@ export class Transport {
     this.dirty = true;
     if (!this.pendingWrite) {
       const storage = this.storage;
-      const removeAsync = async (key: string) => {
-        try {
-          if (storage.removeItem) await storage.removeItem(key);
-          else await storage.setItem(key, "");
-        } catch (err) {
-          this.recordStorageFailure("remove", err);
-        }
-      };
       this.pendingWrite = Promise.resolve().then(async () => {
         try {
           while (this.dirty) {
             this.dirty = false;
             const retryPending = this.retryAt > Date.now();
+            const gen = ++this.writeGenCounter;
+
             if (!this.queue.length && !retryPending) {
-              await removeAsync(this.queueKey);
-              for (let i = 0; i < this.persistedChunkCount; i++) {
-                await removeAsync(this.shardKey(i));
-              }
-              this.persistedChunkCount = 0;
+              if (gen < this.committedGen) continue;
+              await this.removeKeyAsync(this.queueKey);
+              const prevGen = this.committedGen;
+              const prevChunks = this.committedChunkCount;
+              this.committedGen = gen;
+              this.committedChunkCount = 0;
               this.hasSnapshot = false;
+              if (prevGen > 0) await this.cleanupGenerationAsync(prevGen, prevChunks);
+              await this.cleanupLegacyShardsAsync();
               continue;
             }
 
             const shards = this.planStorageShards();
             if (shards === null) continue;
+            const snapshotRetryAt = this.retryAt;
 
+            let written = 0;
             let failed = false;
             for (let i = 0; i < shards.length; i++) {
               try {
-                await storage.setItem(this.shardKey(i), shards[i]!);
+                await storage.setItem(this.genShardKey(gen, i), shards[i]!);
+                written += 1;
               } catch (err) {
                 this.recordStorageFailure("write", err);
                 failed = true;
                 break;
               }
             }
-            if (failed) continue;
+            if (failed) {
+              await this.cleanupGenerationAsync(gen, written);
+              continue;
+            }
 
-            const meta: PersistedMetaV3 = { v: 3, chunks: shards.length, retryAt: this.retryAt };
+            // Fence against a newer synchronous checkpointSync() that already committed.
+            if (gen < this.committedGen) {
+              await this.cleanupGenerationAsync(gen, written);
+              continue;
+            }
+
+            const meta: PersistedMetaV3 = {
+              v: 3,
+              gen,
+              chunks: shards.length,
+              retryAt: snapshotRetryAt,
+            };
             try {
               await storage.setItem(this.queueKey, JSON.stringify(meta));
-              const previousCount = this.persistedChunkCount;
-              this.persistedChunkCount = shards.length;
-              this.hasSnapshot = shards.length > 0 || retryPending;
-              for (let i = shards.length; i < previousCount; i++) {
-                await removeAsync(this.shardKey(i));
-              }
             } catch (err) {
               this.recordStorageFailure("write-meta", err);
+              await this.cleanupGenerationAsync(gen, written);
+              continue;
             }
+
+            const prevGen = this.committedGen;
+            const prevChunks = this.committedChunkCount;
+            this.committedGen = gen;
+            this.committedChunkCount = shards.length;
+            if (shards.length > 0) this.writtenGenerations.set(gen, shards.length);
+            this.hasSnapshot = shards.length > 0 || snapshotRetryAt > Date.now();
+            if (prevGen > 0 && prevGen !== gen) {
+              await this.cleanupGenerationAsync(prevGen, prevChunks);
+            }
+            await this.cleanupLegacyShardsAsync();
           }
         } catch (err) {
           this.recordStorageFailure("persist", err);

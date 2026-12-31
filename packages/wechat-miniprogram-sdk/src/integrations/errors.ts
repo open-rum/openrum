@@ -45,17 +45,14 @@ export function installGlobalErrorHandlers(
         level: "warning",
         data: { is_entry_page: String(Boolean(res?.isEntryPage)) },
       });
-      captureError(
-        {
-          name: "PageNotFoundError",
-          message: `Mini Program page not found: ${path}`,
-        },
-        {
-          handled: true,
-          mechanism: "wx.page_not_found",
-          fingerprint: ["wx.page_not_found", path],
-        },
-      );
+      const notFoundErr = new Error(`Mini Program page not found: ${path}`);
+      notFoundErr.name = "PageNotFoundError";
+      notFoundErr.stack = undefined;
+      captureError(notFoundErr, {
+        handled: true,
+        mechanism: "wx.page_not_found",
+        fingerprint: ["wx.page_not_found", path],
+      });
     };
     wx.onPageNotFound(onPageNotFound);
     cleanups.push(() => {
@@ -92,10 +89,18 @@ function parseWxErrorPayload(raw: unknown): unknown {
   if (raw instanceof Error) return raw;
   if (typeof raw !== "string") return raw;
   const trimmed = raw.trim();
-  if (!trimmed) return { name: "Error", message: "Unknown Mini Program error" };
+  if (!trimmed) {
+    const emptyErr = new Error("Unknown Mini Program error");
+    emptyErr.stack = undefined;
+    return emptyErr;
+  }
   const lines = trimmed.split("\n").map((line) => line.trimEnd());
   if (lines.length === 1) {
-    return parseErrorHeader(lines[0]!);
+    const header = parseErrorHeader(lines[0]!);
+    const singleErr = new Error(header.message);
+    singleErr.name = header.name;
+    singleErr.stack = undefined;
+    return singleErr;
   }
   // Skip generic "ThirdScriptError" / "MiniProgramError" banner lines when a real message follows.
   let headerIndex = 0;
@@ -107,11 +112,10 @@ function parseWxErrorPayload(raw: unknown): unknown {
     headerIndex = 1;
   }
   const header = parseErrorHeader(lines[headerIndex]!);
-  return {
-    name: header.name,
-    message: header.message,
-    stack: trimmed,
-  };
+  const parsedErr = new Error(header.message);
+  parsedErr.name = header.name;
+  parsedErr.stack = trimmed;
+  return parsedErr;
 }
 
 function parseErrorHeader(line: string): { name: string; message: string } {

@@ -138,3 +138,21 @@ func TestScrubBodyPlainText(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestScrubBodyRedactsWeChatLoginCodeWithoutBreakingStatusCodes(t *testing.T) {
+	got, changed := ScrubBody(`{"code":"071aBcDeFgHiJkLmNoPqRsTuVwXyZ123","scene":"login"}`)
+	if !changed || strings.Contains(got, "071aBcDeFgHiJkLmNoPqRsTuVwXyZ123") || !strings.Contains(got, `"code":"[REDACTED]"`) {
+		t.Fatalf("expected wx.login code redacted, got %s (changed=%v)", got, changed)
+	}
+	for _, safe := range []string{
+		`{"code":0,"msg":"ok"}`,
+		`{"code":200,"msg":"ok"}`,
+		`{"code":"OK","msg":"ok"}`,
+		`{"code":"ERR_INVALID_PARAM","msg":"bad"}`,
+	} {
+		out, mod := ScrubBody(safe)
+		if mod || out != safe {
+			t.Fatalf("ordinary status code must remain untouched: %s -> %s (changed=%v)", safe, out, mod)
+		}
+	}
+}

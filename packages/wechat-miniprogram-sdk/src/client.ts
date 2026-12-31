@@ -26,6 +26,7 @@ import { installNetworkIntegration } from "./integrations/network.ts";
 import { installPagesIntegration } from "./integrations/pages.ts";
 import { installVitalsIntegration, rateMobileVital } from "./integrations/vitals.ts";
 import {
+  buildAppPageUrl,
   normalizeRoutePath,
   parseMiniProgramDSN,
   scrubAttributes,
@@ -73,6 +74,7 @@ interface PageTtidState {
   route: string;
   startedAt: number;
   emitted: boolean;
+  nativeFirstRenderSeen: boolean;
   contextSnapshot: EventContext;
   pendingRouteMs?: number;
   pendingFallbackMs?: number;
@@ -81,6 +83,7 @@ interface PageTtidState {
 
 export class WeChatMiniProgramClient {
   private readonly options: WeChatMiniProgramClientOptions;
+  private readonly appId: string;
   private readonly context: ContextManager;
   private readonly transport: Transport;
   private readonly errorLimiter: ErrorLimiter;
@@ -119,6 +122,7 @@ export class WeChatMiniProgramClient {
     // Capture raw wx.request before network instrumentation proxies it.
     this.httpRequest = options.httpRequest ?? createWxHttpRequest(wx);
     this.options = options;
+    this.appId = appId || options.app?.package_name?.trim() || "wechat.miniprogram";
     this.dsnKey = parsed.writeKey;
     this.sampling = normalizeSamplingOptions({
       eventSampleRate: options.eventSampleRate,
@@ -268,7 +272,7 @@ export class WeChatMiniProgramClient {
           wx,
           sessionTimeoutMs: options.sessionTimeoutMs ?? DEFAULT_SESSION_TIMEOUT_MS,
           onBackground: () => {
-            this.flushPendingVitals();
+            this.flushPendingVitals(false);
             this.errorLimiter.flush();
             // Synchronously persist before WeChat suspends the JS thread, then best-effort flush.
             this.transport.checkpointSync();
@@ -430,12 +434,24 @@ export class WeChatMiniProgramClient {
     }
   }
 
-  private flushPendingVitals(): void {
+  private flushPendingVitals(isClosing: boolean): void {
     this.flushPendingColdStart();
     this.flushPageTtid(this.currentPageState, false);
-    if (!this.closed && this.options.captureVitals !== false) {
-      for (const duration of this.earlyFirstRenderByRoute.values()) {
-        this.recordMobileVital("TTID", duration);
+    // Keep unmatched early firstRender entries across ordinary flush() / onAppHide calls
+    // so they attach to the upcoming page's onShow instead of being attributed to the
+    // currently active unrelated page. Only emit remaining orphans on close(), and always
+    // attribute them to their own route.
+    if (isClosing && !this.closed && this.options.captureVitals !== false) {
+      for (const [route, duration] of this.earlyFirstRenderByRoute) {
+        const base = this.snapshotContext();
+        const routeContext: EventContext = {
+          ...base,
+          page: {
+            url: buildAppPageUrl(this.appId, route),
+            route,
+          },
+        };
+        this.recordMobileVital("TTID", duration, undefined, routeContext);
       }
       this.earlyFirstRenderByRoute.clear();
     }
@@ -463,14 +479,22 @@ export class WeChatMiniProgramClient {
     const path = rawPath ? normalizeRoutePath(rawPath) : undefined;
     const current = this.currentPageState;
     if (current && (!path || current.route === path)) {
+      current.nativeFirstRenderSeen = true;
+      if (this.recentPagesByRoute.get(current.route) === current) {
+        this.recentPagesByRoute.delete(current.route);
+      }
       this.emitPageTtid(current, durationMs, false);
       return;
     }
     if (path) {
       const recent = this.recentPagesByRoute.get(path);
-      if (recent) {
-        // Late callback for a previously shown page: deduplicate if already emitted,
-        // or attribute back to that page's own context snapshot (never to the new page).
+      if (recent && !recent.nativeFirstRenderSeen) {
+        // Late callback for a previously shown page instance that never saw a native
+        // firstRender yet: consume it once (deduplicate if fallback already fired, or
+        // attribute back to that page's own context snapshot). Subsequent firstRender
+        // events for the same route belong to a brand-new page instance.
+        recent.nativeFirstRenderSeen = true;
+        this.recentPagesByRoute.delete(path);
         if (!recent.emitted) {
           this.emitPageTtid(recent, durationMs, true);
         }
@@ -495,7 +519,7 @@ export class WeChatMiniProgramClient {
     }
     if (path) {
       const recent = this.recentPagesByRoute.get(path);
-      if (recent) {
+      if (recent && !recent.nativeFirstRenderSeen) {
         if (!recent.emitted) {
           recent.pendingRouteMs = durationMs;
           this.schedulePageTtidFallback(recent);
@@ -520,6 +544,7 @@ export class WeChatMiniProgramClient {
         route: normalizedRoute,
         startedAt: this.screenStartedAt,
         emitted: false,
+        nativeFirstRenderSeen: false,
         contextSnapshot: this.snapshotContext(),
       };
       if (instance && typeof instance === "object") {
@@ -578,6 +603,7 @@ export class WeChatMiniProgramClient {
         route: updated.route,
         startedAt: now,
         emitted: false,
+        nativeFirstRenderSeen: false,
         contextSnapshot: this.snapshotContext(),
       };
       if (instance && typeof instance === "object") {
@@ -586,7 +612,6 @@ export class WeChatMiniProgramClient {
     } else {
       nextState.contextSnapshot = this.snapshotContext();
     }
-    this.rememberRecentPage(nextState);
     this.currentPageState = nextState;
 
     if (!nextState.emitted) {
@@ -594,11 +619,15 @@ export class WeChatMiniProgramClient {
       if (earlyFirstRender !== undefined) {
         this.earlyFirstRenderByRoute.delete(updated.route);
         this.earlyRouteByRoute.delete(updated.route);
+        nextState.nativeFirstRenderSeen = true;
         this.emitPageTtid(nextState, earlyFirstRender, false);
-      } else if (this.earlyRouteByRoute.has(updated.route)) {
-        nextState.pendingRouteMs = this.earlyRouteByRoute.get(updated.route);
-        this.earlyRouteByRoute.delete(updated.route);
-        this.schedulePageTtidFallback(nextState);
+      } else {
+        if (this.earlyRouteByRoute.has(updated.route)) {
+          nextState.pendingRouteMs = this.earlyRouteByRoute.get(updated.route);
+          this.earlyRouteByRoute.delete(updated.route);
+          this.schedulePageTtidFallback(nextState);
+        }
+        this.rememberRecentPage(nextState);
       }
     }
 
@@ -770,7 +799,7 @@ export class WeChatMiniProgramClient {
   }
 
   async flush(): Promise<void> {
-    this.flushPendingVitals();
+    this.flushPendingVitals(false);
     this.errorLimiter.flush();
     await this.transport.flush();
   }
@@ -790,7 +819,7 @@ export class WeChatMiniProgramClient {
 
   async close(): Promise<void> {
     if (this.closed) return;
-    this.flushPendingVitals();
+    this.flushPendingVitals(true);
     this.closed = true;
     if (this.configTimer) clearTimeout(this.configTimer);
     this.clearAllPendingVitals();
@@ -877,7 +906,6 @@ export class WeChatMiniProgramClient {
 const ALLOWED_ERROR_MESSAGE_FIELDS = ["message", "errMsg", "errmsg", "errorMessage"] as const;
 const ALLOWED_NUMERIC_ERROR_CODE_FIELDS = ["errCode", "errno", "statusCode", "code"] as const;
 const ERROR_NAME_PATTERN = /^[A-Z][A-Za-z0-9_$]{0,62}(?:Error|Exception)$/;
-const STACK_FRAME_HINT_PATTERN = /(?:^\s*at\s+.+|:\d+:\d+)/m;
 
 function normalizeThrownError(error: unknown): { name: string; message: string; stack?: string } {
   if (error instanceof Error) {
@@ -902,10 +930,9 @@ function normalizeThrownError(error: unknown): { name: string; message: string; 
       : ctorName && ERROR_NAME_PATTERN.test(ctorName)
         ? ctorName
         : "Error";
-    const stack =
-      typeof obj.stack === "string" && STACK_FRAME_HINT_PATTERN.test(obj.stack)
-        ? obj.stack
-        : undefined;
+    // Never extract `stack` from plain non-Error business objects so arbitrary fields
+    // containing timestamps (e.g. `13:26:45`) or secrets can never leak.
+    const stack = undefined;
 
     let message: string | undefined;
     for (const field of ALLOWED_ERROR_MESSAGE_FIELDS) {

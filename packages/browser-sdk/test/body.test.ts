@@ -98,6 +98,14 @@ void test("a body with nothing to redact keeps its original text", () => {
   assert.equal(redactBody(input), input);
 });
 
+void test("redacts high-entropy credential codes while preserving ordinary status codes", () => {
+  const redacted = redactBody('{"code":"071aBcDeFgHiJkLmNoPqRsTuVwXyZ123","scene":"login"}');
+  assert.ok(!redacted.includes("071aBcDeFgHiJkLmNoPqRsTuVwXyZ123"), redacted);
+  assert.ok(redacted.includes('"code":"[REDACTED]"'), redacted);
+  assert.equal(redactBody('{"code":0,"msg":"ok"}'), '{"code":0,"msg":"ok"}');
+  assert.equal(redactBody('{"code":"ERR_INVALID_PARAM"}'), '{"code":"ERR_INVALID_PARAM"}');
+});
+
 void test("redacts patterns inside strings", () => {
   const got = redactBody('{"note":"contact ops@example.com or use Bearer abc.def.ghi"}');
   assert.ok(!got.includes("ops@example.com") && !got.includes("abc.def.ghi"), got);

@@ -7,8 +7,8 @@ import Ajv from "ajv";
 import addFormats from "ajv-formats";
 import type { EnvelopeV1 } from "@openrum/protocol";
 import { WeChatMiniProgramClient, close, diagnostics, init, revokeConsent } from "../src/index.ts";
-import { utf8ByteLength } from "../src/transport.ts";
-import type { WxLike, WxPerformanceEntry, WxRequestOption } from "../src/types.ts";
+import { Transport, utf8ByteLength } from "../src/transport.ts";
+import type { QueueStorage, WxLike, WxPerformanceEntry, WxRequestOption } from "../src/types.ts";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const schemaPath = resolve(__dirname, "../../protocol/schema/envelope-v1.json");
@@ -346,7 +346,7 @@ void test("never serializes sensitive fields from unhandled promise rejections",
     token: "raw-token-only",
     password: "raw-password-only",
     name: "Alice Secret",
-    stack: "secret-business-stack-value",
+    stack: "payment openid=demo-secret 13:26:45",
     errCode: -1001,
     nested: { phone: "13800000000" },
   });
@@ -367,7 +367,8 @@ void test("never serializes sensitive fields from unhandled promise rejections",
     "raw-token-only",
     "raw-password-only",
     "Alice Secret",
-    "secret-business-stack-value",
+    "demo-secret",
+    "13:26:45",
     "13800000000",
     "wrapper-secret",
   ]) {
@@ -531,7 +532,9 @@ void test("splits batches by UTF-8 byte budget, shards WeChat Storage, and recov
   }
 
   mock.emitHide();
-  const shardKeys = Array.from(mock.storage.keys()).filter((k) => k.includes(".queue.chunk."));
+  const shardKeys = Array.from(mock.storage.keys()).filter((k) =>
+    /\.queue\.g\d+\.chunk\.\d+$/.test(k),
+  );
   assert.ok(shardKeys.length >= 2, `expected sharded storage keys, got ${shardKeys.length}`);
   for (const key of shardKeys) {
     const value = mock.storage.get(key) ?? "";
@@ -622,7 +625,9 @@ void test("persists 19 x ~107 KB in-budget events across 4 shards with zero sile
   assert.equal(snapBeforeKill.storageFailures, 0);
 
   const persistedSnapshot = new Map(mock.storage);
-  const shardKeys = Array.from(persistedSnapshot.keys()).filter((k) => k.includes(".queue.chunk."));
+  const shardKeys = Array.from(persistedSnapshot.keys()).filter((k) =>
+    /\.queue\.g\d+\.chunk\.\d+$/.test(k),
+  );
   assert.equal(shardKeys.length, 4);
   for (const key of shardKeys) {
     assert.ok(utf8ByteLength(persistedSnapshot.get(key) ?? "") <= 512 * 1024);
@@ -944,9 +949,283 @@ void test("deduplicates out-of-order cold start and TTID vitals per page instanc
     }
     assert.deepEqual(ttidsByRoute4.get("/pages/a/index"), [217]);
     assert.equal(ttidsByRoute4.get("/pages/b/index")?.length, 1);
+
+    // Case 5: Interleaved early firstRender(B) followed by flush() before B.onShow:
+    // ordinary flush() must not attribute B's early firstRender to A.
+    const mock5 = createMockWx();
+    const client5 = new WeChatMiniProgramClient({
+      dsn: "https://orr_pk_wxmp@rum.example.com/ingest/v1/envelope",
+      wx: mock5.wx,
+      configEndpoint: false,
+    });
+    const instA5 = { route: "pages/a/index" };
+    const instB5 = { route: "pages/b/index" };
+    (pageDef.onShow as (this: { route: string }) => void).call(instA5);
+    (pageDef.onReady as (this: { route: string }) => void).call(instA5);
+    mock5.emitPerf([
+      { entryType: "render", name: "firstRender", duration: 123, path: "pages/a/index" },
+      { entryType: "render", name: "firstRender", duration: 219, path: "pages/b/index" },
+    ]);
+    await client5.flush();
+    (pageDef.onShow as (this: { route: string }) => void).call(instB5);
+    (pageDef.onReady as (this: { route: string }) => void).call(instB5);
+    await client5.flush();
+    await client5.close();
+
+    const ttidsByRoute5 = new Map<string, number[]>();
+    for (const env of mock5.sentEnvelopes) {
+      const route = env.context.page.route ?? "<missing>";
+      for (const ev of env.events) {
+        if (ev.type === "mobile_vital" && ev.metric.name === "TTID") {
+          const list = ttidsByRoute5.get(route) ?? [];
+          list.push(ev.metric.value);
+          ttidsByRoute5.set(route, list);
+        }
+      }
+    }
+    assert.deepEqual(ttidsByRoute5.get("/pages/a/index"), [123]);
+    assert.deepEqual(ttidsByRoute5.get("/pages/b/index"), [219]);
+
+    // Case 6: A1 -> B -> new instance A2 where A2's firstRender(334) arrives before A2.onShow:
+    // A2 must receive native 334ms (not dropped as a late A1 callback).
+    const mock6 = createMockWx();
+    const client6 = new WeChatMiniProgramClient({
+      dsn: "https://orr_pk_wxmp@rum.example.com/ingest/v1/envelope",
+      wx: mock6.wx,
+      configEndpoint: false,
+    });
+    const instA6First = { route: "pages/a/index" };
+    const instB6 = { route: "pages/b/index" };
+    const instA6Second = { route: "pages/a/index" };
+    (pageDef.onShow as (this: { route: string }) => void).call(instA6First);
+    (pageDef.onReady as (this: { route: string }) => void).call(instA6First);
+    mock6.emitPerf([
+      { entryType: "render", name: "firstRender", duration: 123, path: "pages/a/index" },
+    ]);
+    (pageDef.onShow as (this: { route: string }) => void).call(instB6);
+    (pageDef.onReady as (this: { route: string }) => void).call(instB6);
+    mock6.emitPerf([
+      { entryType: "render", name: "firstRender", duration: 200, path: "pages/b/index" },
+    ]);
+    mock6.emitPerf([
+      { entryType: "render", name: "firstRender", duration: 334, path: "pages/a/index" },
+    ]);
+    (pageDef.onShow as (this: { route: string }) => void).call(instA6Second);
+    (pageDef.onReady as (this: { route: string }) => void).call(instA6Second);
+    await client6.flush();
+    await client6.close();
+
+    const ttidsByRoute6 = new Map<string, number[]>();
+    for (const env of mock6.sentEnvelopes) {
+      const route = env.context.page.route ?? "<missing>";
+      for (const ev of env.events) {
+        if (ev.type === "mobile_vital" && ev.metric.name === "TTID") {
+          const list = ttidsByRoute6.get(route) ?? [];
+          list.push(ev.metric.value);
+          ttidsByRoute6.set(route, list);
+        }
+      }
+    }
+    assert.deepEqual(ttidsByRoute6.get("/pages/a/index"), [123, 334]);
+    assert.deepEqual(ttidsByRoute6.get("/pages/b/index"), [200]);
   } finally {
     g.Page = prevPage;
   }
+});
+
+void test("preserves previous committed snapshot when mid-shard write, meta write, or interleaved sync/async write fails", async () => {
+  const makeItem = (id: number, padLen: number) => ({
+    event: {
+      event_id: `00000000-0000-4000-8000-${String(id).padStart(12, "0")}`,
+      type: "custom" as const,
+      timestamp: "2026-12-31T00:00:00.000Z",
+      name: `ev_${id}`,
+      attributes: { pad: "x".repeat(padLen) },
+    },
+    context: {
+      environment: "production",
+      session_id: "00000000-0000-4000-8000-000000000001",
+      page_id: "00000000-0000-4000-8000-000000000002",
+      anonymous_user_id: "anon-1",
+      page: { url: "app://wxtest/pages/index", route: "/pages/index" },
+    },
+  });
+
+  // 1) Sync checkpointSync: commit 5 events across 2 shards, then fail chunk.1 on 6th event ->
+  // previous 5-event snapshot must remain completely intact and recoverable.
+  const syncStore = new Map<string, string>();
+  let failSecondShard = false;
+  let failMetaWrite = false;
+  const syncStorage: QueueStorage = {
+    getItem: (k) => syncStore.get(k) ?? null,
+    getItemSync: (k) => syncStore.get(k) ?? null,
+    setItem: (k, v) => {
+      if (failSecondShard && k.endsWith(".chunk.1")) throw new Error("quota fail shard 1");
+      if (failMetaWrite && k.endsWith(".queue")) throw new Error("quota fail meta");
+      syncStore.set(k, v);
+    },
+    setItemSync: (k, v) => {
+      if (failSecondShard && k.endsWith(".chunk.1")) throw new Error("quota fail shard 1");
+      if (failMetaWrite && k.endsWith(".queue")) throw new Error("quota fail meta");
+      syncStore.set(k, v);
+    },
+    removeItem: (k) => {
+      syncStore.delete(k);
+    },
+    removeItemSync: (k) => {
+      syncStore.delete(k);
+    },
+  };
+
+  const tSync = new Transport({
+    endpoint: "https://rum.example.com/ingest/v1/envelope",
+    key: "k1",
+    storage: syncStorage,
+    maxStorageShardBytes: 2_000,
+    maxStorageShards: 4,
+    httpRequest: async () => ({ status: 202, headers: {} }),
+  });
+  for (let i = 1; i <= 5; i++) tSync.enqueue(makeItem(i, 400));
+  tSync.checkpointSync();
+  assert.equal(tSync.storageFailures, 0);
+
+  // Add 6th event and inject shard-1 failure.
+  failSecondShard = true;
+  tSync.enqueue(makeItem(6, 400));
+  tSync.checkpointSync();
+  assert.equal(tSync.storageFailures, 1);
+
+  // Also inject meta write failure.
+  failSecondShard = false;
+  failMetaWrite = true;
+  tSync.checkpointSync();
+  assert.equal(tSync.storageFailures, 2);
+
+  // Restore into a fresh Transport and verify all 5 previously committed events survive.
+  failMetaWrite = false;
+  const deliveredSync: EnvelopeV1[] = [];
+  const tSyncRecovered = new Transport({
+    endpoint: "https://rum.example.com/ingest/v1/envelope",
+    key: "k1",
+    storage: syncStorage,
+    maxStorageShardBytes: 2_000,
+    maxStorageShards: 4,
+    httpRequest: async (input) => {
+      if (input.body) deliveredSync.push(JSON.parse(input.body) as EnvelopeV1);
+      return { status: 202, headers: {} };
+    },
+  });
+  await tSyncRecovered.flush();
+  await tSyncRecovered.close();
+  assert.equal(
+    deliveredSync.flatMap((e) => e.events).length,
+    5,
+    "previous committed 5-event snapshot must survive mid-shard and meta failures",
+  );
+
+  // 2) Async checkpoint() mid-shard failure + interleaved sync/async generation fence.
+  const asyncStore = new Map<string, string>();
+  let failAsyncShard1 = false;
+  const holdResolvers: Array<() => void> = [];
+  let holdNextAsyncChunk0 = false;
+  const asyncStorage: QueueStorage = {
+    getItem: async (k) => asyncStore.get(k) ?? null,
+    getItemSync: (k) => asyncStore.get(k) ?? null,
+    setItem: async (k, v) => {
+      if (holdNextAsyncChunk0 && k.endsWith(".chunk.0")) {
+        holdNextAsyncChunk0 = false;
+        await new Promise<void>((resolve) => {
+          holdResolvers.push(resolve);
+        });
+      }
+      if (failAsyncShard1 && k.endsWith(".chunk.1")) {
+        throw new Error("async quota fail shard 1");
+      }
+      asyncStore.set(k, v);
+    },
+    setItemSync: (k, v) => {
+      asyncStore.set(k, v);
+    },
+    removeItem: async (k) => {
+      asyncStore.delete(k);
+    },
+    removeItemSync: (k) => {
+      asyncStore.delete(k);
+    },
+  };
+
+  const tAsync = new Transport({
+    endpoint: "https://rum.example.com/ingest/v1/envelope",
+    key: "k2",
+    storage: asyncStorage,
+    maxStorageShardBytes: 2_000,
+    maxStorageShards: 4,
+    httpRequest: async () => ({ status: 202, headers: {} }),
+  });
+  for (let i = 1; i <= 5; i++) tAsync.enqueue(makeItem(i, 400));
+  await tAsync.checkpoint();
+  assert.equal(tAsync.storageFailures, 0);
+
+  // Async mid-shard failure on 6th event must preserve 5-event snapshot.
+  failAsyncShard1 = true;
+  tAsync.enqueue(makeItem(6, 400));
+  await tAsync.checkpoint();
+  assert.equal(tAsync.storageFailures, 1);
+
+  const recoveredAfterAsyncFail: EnvelopeV1[] = [];
+  const tCheckAsync = new Transport({
+    endpoint: "https://rum.example.com/ingest/v1/envelope",
+    key: "k2",
+    storage: {
+      getItem: (k) => asyncStore.get(k) ?? null,
+      setItem: () => {},
+      removeItem: () => {},
+    },
+    maxStorageShardBytes: 2_000,
+    maxStorageShards: 4,
+    httpRequest: async (input) => {
+      if (input.body) recoveredAfterAsyncFail.push(JSON.parse(input.body) as EnvelopeV1);
+      return { status: 202, headers: {} };
+    },
+  });
+  await tCheckAsync.flush();
+  await tCheckAsync.close();
+  assert.equal(recoveredAfterAsyncFail.flatMap((e) => e.events).length, 5);
+
+  // Interleaved sync/async: pause async write (6 items), commit newer sync write (7 items),
+  // then release the stale async write -> newer 7-item snapshot must win.
+  failAsyncShard1 = false;
+  holdNextAsyncChunk0 = true;
+  const staleAsyncCheckpoint = tAsync.checkpoint();
+  await new Promise((r) => setTimeout(r, 10));
+  tAsync.enqueue(makeItem(7, 400));
+  tAsync.checkpointSync();
+  for (const release of holdResolvers) release();
+  await staleAsyncCheckpoint;
+
+  const recoveredInterleaved: EnvelopeV1[] = [];
+  const tCheckInterleaved = new Transport({
+    endpoint: "https://rum.example.com/ingest/v1/envelope",
+    key: "k2",
+    storage: {
+      getItem: (k) => asyncStore.get(k) ?? null,
+      setItem: () => {},
+      removeItem: () => {},
+    },
+    maxStorageShardBytes: 2_000,
+    maxStorageShards: 4,
+    httpRequest: async (input) => {
+      if (input.body) recoveredInterleaved.push(JSON.parse(input.body) as EnvelopeV1);
+      return { status: 202, headers: {} };
+    },
+  });
+  await tCheckInterleaved.flush();
+  await tCheckInterleaved.close();
+  assert.equal(
+    recoveredInterleaved.flatMap((e) => e.events).length,
+    7,
+    "stale async write must not overwrite newer committed checkpointSync snapshot",
+  );
 });
 
 void test("keeps automatic page monitoring on pre-registered pages after re-init and revokeConsent", async () => {

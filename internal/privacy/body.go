@@ -45,6 +45,22 @@ func SensitiveBodyKey(key string) bool {
 }
 
 var (
+	credentialCodeValuePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)
+	lowercasePattern           = regexp.MustCompile(`[a-z]`)
+	digitPattern               = regexp.MustCompile(`\d`)
+)
+
+// isSensitiveCredentialCodeValue detects high-entropy temporary login credentials
+// (such as WeChat wx.login `code`) without redacting numeric or constant status codes.
+func isSensitiveCredentialCodeValue(value string) bool {
+	trimmed := strings.TrimSpace(value)
+	if !credentialCodeValuePattern.MatchString(trimmed) {
+		return false
+	}
+	return lowercasePattern.MatchString(trimmed) && digitPattern.MatchString(trimmed)
+}
+
+var (
 	// Fallbacks for text that is not complete JSON, such as a body cut by a client or one
 	// forged to dodge the parser. They only see scalar values, which is why a body that parses
 	// is redacted structurally instead.
@@ -104,11 +120,21 @@ func scrubLooseText(text string, changed *bool) string {
 	}
 	redacted := jsonPairPattern.ReplaceAllStringFunc(scrubbed, func(pair string) string {
 		match := jsonPairPattern.FindStringSubmatch(pair)
-		if len(match) < 3 || !SensitiveBodyKey(match[1]) || match[2] == `"`+Redacted+`"` {
+		if len(match) < 3 || match[2] == `"`+Redacted+`"` {
 			return pair
 		}
-		*changed = true
-		return `"` + match[1] + `":"` + Redacted + `"`
+		if SensitiveBodyKey(match[1]) {
+			*changed = true
+			return `"` + match[1] + `":"` + Redacted + `"`
+		}
+		if normalizeKey(match[1]) == "code" && strings.HasPrefix(match[2], `"`) && strings.HasSuffix(match[2], `"`) {
+			unquoted := match[2][1 : len(match[2])-1]
+			if isSensitiveCredentialCodeValue(unquoted) {
+				*changed = true
+				return `"` + match[1] + `":"` + Redacted + `"`
+			}
+		}
+		return pair
 	})
 	return redacted
 }
@@ -131,6 +157,13 @@ func redactForm(text string, changed *bool) string {
 		decodedValue, err := url.QueryUnescape(value)
 		if err != nil {
 			decodedValue = value
+		}
+		if normalizeKey(decodedName) == "code" && isSensitiveCredentialCodeValue(decodedValue) {
+			if value != Redacted {
+				*changed = true
+			}
+			fields[index] = name + "=" + url.QueryEscape(Redacted)
+			continue
 		}
 		if scrubbed, valueChanged := ScrubString(decodedValue, -1); valueChanged {
 			*changed = true
@@ -162,6 +195,10 @@ func redactJSON(text string, changed *bool) (string, bool) {
 }
 
 func writeJSONValue(decoder *json.Decoder, out *strings.Builder, modified *bool, depth int) bool {
+	return writeJSONFieldValue(decoder, out, modified, depth, false)
+}
+
+func writeJSONFieldValue(decoder *json.Decoder, out *strings.Builder, modified *bool, depth int, isCodeKey bool) bool {
 	if depth > maxJSONDepth {
 		return false
 	}
@@ -194,7 +231,7 @@ func writeJSONValue(decoder *json.Decoder, out *strings.Builder, modified *bool,
 					*modified = true
 					continue
 				}
-				if !writeJSONValue(decoder, out, modified, depth+1) {
+				if !writeJSONFieldValue(decoder, out, modified, depth+1, normalizeKey(key) == "code") {
 					return false
 				}
 			}
@@ -217,6 +254,11 @@ func writeJSONValue(decoder *json.Decoder, out *strings.Builder, modified *bool,
 		out.WriteByte(']')
 		return err == nil
 	case string:
+		if isCodeKey && isSensitiveCredentialCodeValue(value) {
+			*modified = true
+			writeJSONString(out, Redacted)
+			return true
+		}
 		scrubbed, changed := ScrubString(value, -1)
 		if changed {
 			*modified = true
