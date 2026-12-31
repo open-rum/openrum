@@ -80,7 +80,20 @@ type MobileReleaseHealth struct {
 	Visitors      *uint64                `json:"visitors,omitempty"`
 }
 
+type NativeBuildHealth struct {
+	Release         string `json:"release"`
+	Dist            string `json:"dist"`
+	OS              string `json:"os"`
+	Sessions        uint64 `json:"sessions"`
+	CrashedSessions uint64 `json:"crashedSessions"`
+	Users           uint64 `json:"users"`
+	CrashedUsers    uint64 `json:"crashedUsers"`
+}
+
 type MobilePerformanceResult struct {
+	NativeMarker    *time.Time                           `json:"nativeMarker,omitempty"`
+	Native          *NativeOverview                      `json:"native,omitempty"`
+	NativeBuilds    []NativeBuildHealth                  `json:"nativeBuilds,omitempty"`
 	Releases        []MobileReleaseHealth                `json:"releases,omitempty"`
 	From            time.Time                            `json:"from"`
 	To              time.Time                            `json:"to"`
@@ -133,7 +146,7 @@ func mobileMetricBucketWidth(metric string) float64 {
 func NormalizeMobilePerformanceFilters(filters MobilePerformanceFilters) (MobilePerformanceFilters, error) {
 	filters.From, filters.To = filters.From.UTC(), filters.To.UTC()
 	filters.View = strings.ToLower(strings.TrimSpace(filters.View))
-	if filters.View != "" && filters.View != "comparison" {
+	if filters.View != "" && filters.View != "comparison" && filters.View != "native" && filters.View != "native-marker" {
 		return MobilePerformanceFilters{}, ErrInvalidPerformanceFilters
 	}
 	filters.Environment = strings.TrimSpace(filters.Environment)
@@ -177,6 +190,21 @@ func (repository *PerformanceRepository) GetMobile(ctx context.Context, raw Mobi
 		Routes:          []MobileRoutePerformance{},
 	}
 
+	if filters.View == "native-marker" {
+		if filters.Release != "" || filters.Route != "" || filters.OS != "" || filters.OSVersion != "" || filters.DeviceType != "" || filters.Country != "" {
+			return MobilePerformanceResult{}, ErrInvalidPerformanceFilters
+		}
+		last, err := repository.nativeMarker(ctx, filters)
+		if last.UnixMilli() > 0 {
+			result.NativeMarker = &last
+		}
+		return result, err
+	}
+	if filters.View == "native" {
+		result.Native, err = repository.nativeOverview(ctx, filters)
+		result.IntervalSeconds = int(ConsoleSeriesInterval(filters.To.Sub(filters.From), time.Hour) / time.Second)
+		return result, err
+	}
 	summary, err := repository.mobileSummary(ctx, filters)
 	if err != nil {
 		return MobilePerformanceResult{}, err
@@ -205,6 +233,10 @@ func (repository *PerformanceRepository) GetMobile(ctx context.Context, raw Mobi
 			return MobilePerformanceResult{}, err
 		}
 		result.Routes = routes
+		result.NativeBuilds, err = repository.nativeBuilds(ctx, filters)
+		if err != nil {
+			return MobilePerformanceResult{}, err
+		}
 		result.Releases, err = repository.mobileReleases(ctx, filters)
 		if err != nil {
 			return MobilePerformanceResult{}, err
@@ -708,4 +740,48 @@ func (repository *PerformanceRepository) mobileFacets(ctx context.Context, filte
 		return nil, err
 	}
 	return facets, nil
+}
+
+// Native coverage starts at the explicit monitoring marker. A JS-only session
+// cannot enter this cohort. Merge across hours before counting crashes, so
+// redelivery, multiple events and repeated users cannot inflate the rates.
+func (repository *PerformanceRepository) nativeBuilds(ctx context.Context, f MobilePerformanceFilters) ([]NativeBuildHealth, error) {
+	if f.OSVersion != "" || f.DeviceType != "" || f.Country != "" || f.Route != "" {
+		return nil, nil
+	}
+	where, args := sessionRollupWhere(SessionFilters{ProjectID: f.ProjectID, Environment: f.Environment, From: f.From, To: f.To})
+	args = append(args, f.From, f.To)
+	having := "max(rn_monitored_at)>=? AND max(rn_monitored_at)<?"
+	if f.Release != "" {
+		having += " AND version=?"
+		args = append(args, f.Release)
+	}
+	if f.OS != "" {
+		having += " AND platform=?"
+		args = append(args, f.OS)
+	}
+	rows, err := repository.database.QueryContext(boundedQueryContext(ctx), `
+ SELECT version, build, platform, count() AS monitored, countIf(crashed),
+        uniqExactIf(visitor,visitor!=''), uniqExactIf(visitor,visitor!='' AND crashed)
+ FROM (
+    SELECT session_id, argMaxMerge(release) AS version, max(rn_dist) AS build,
+           toString(argMaxMerge(os)) AS platform, max(rn_visitor) AS visitor,
+           max(rn_crash_at)>=? AND max(rn_crash_at)<? AS crashed
+    FROM session_metrics_1h WHERE `+where+`
+      AND (rn_monitored_at>0 OR rn_crash_at>0)
+    GROUP BY session_id HAVING `+having+`
+ ) GROUP BY version,build,platform ORDER BY monitored DESC,version,build,platform LIMIT 10`, append([]any{f.From, f.To}, args...)...)
+	if err != nil {
+		return nil, fmt.Errorf("query native build health: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var builds []NativeBuildHealth
+	for rows.Next() {
+		var row NativeBuildHealth
+		if err := rows.Scan(&row.Release, &row.Dist, &row.OS, &row.Sessions, &row.CrashedSessions, &row.Users, &row.CrashedUsers); err != nil {
+			return nil, err
+		}
+		builds = append(builds, row)
+	}
+	return builds, rows.Err()
 }

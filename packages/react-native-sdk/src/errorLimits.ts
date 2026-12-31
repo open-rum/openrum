@@ -100,6 +100,11 @@ export class ErrorLimiter {
     this.#arm(key, window);
   }
 
+  discard(): void {
+    for (const window of this.#windows.values()) clearTimeout(window.timer);
+    this.#windows.clear();
+  }
+
   flush(): void {
     for (const window of this.#windows.values()) {
       clearTimeout(window.timer);

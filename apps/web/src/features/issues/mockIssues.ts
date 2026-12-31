@@ -1,3 +1,5 @@
+import { demoPlatformKind } from "@/demo/storefront";
+import { nativeDiagnosis } from "./nativeDiagnosis";
 import { tr } from "@/i18n";
 import type {
   EventDetail,
@@ -891,6 +893,10 @@ function matchesFilters(
         } else {
           hit = item.status === value;
         }
+      } else if (field === "error.kind") {
+        hit =
+          demoPlatformKind(filters.projectId) === "react-native" &&
+          values.includes(nativeDiagnosis(seed.mechanism)?.toLowerCase() ?? "js");
       } else if (field === "error.source") {
         hit = seed.mechanism === "custom" && values.includes("custom");
       } else if (field === "error.type" || field === "errortype" || field === "type") {
@@ -952,9 +958,75 @@ function buildFacets(
   };
 }
 
+// Preserve fingerprints so sample and session deep links can reconstruct the same failure.
+function projectSeeds(projectId: string) {
+  if (demoPlatformKind(projectId) !== "react-native") return ISSUE_SEEDS;
+  const failures = [
+    [
+      "rn.ios.exception",
+      "NSInvalidArgumentException",
+      "Invalid payment token",
+      "PaymentBridge",
+      "authorize",
+      "swift",
+    ],
+    [
+      "rn.android.anr",
+      "ApplicationNotResponding",
+      "Main thread blocked while reading the cart",
+      "CartRepository",
+      "loadCart",
+      "kt",
+    ],
+    [
+      "rn.android.oom",
+      "OutOfMemoryError",
+      "Failed to allocate product image",
+      "ImageCache",
+      "decode",
+      "kt",
+    ],
+    [
+      "rn.android.crash",
+      "IllegalStateException",
+      "Checkout activity has been destroyed",
+      "CheckoutActivity",
+      "submit",
+      "kt",
+    ],
+  ] as const;
+  return ISSUE_SEEDS.map((seed, index) => {
+    const failure = failures[index - 1];
+    if (!failure) return seed;
+    const [mechanism, errorType, title, module, fn, ext] = failure;
+    const file = module + "." + ext;
+    const frame = {
+      fn: module + "." + fn,
+      bundleUrl: file,
+      bundleLine: 42,
+      bundleCol: 1,
+      source: file,
+      line: 42,
+      column: 1,
+    };
+    return {
+      ...seed,
+      mechanism,
+      errorType,
+      title,
+      handled: false,
+      release: "rn@2.4.0",
+      primaryOs: ext === "kt" ? "Android" : "iOS",
+      primaryDevice: "mobile",
+      culprit: { function: frame.fn, file },
+      frames: [frame],
+    };
+  });
+}
+
 export function mockIssues(filters: IssueFilters, members?: OrganizationMember[]): IssuesResponse {
   const { intervalSeconds } = buildBuckets(filters.from, filters.to);
-  const built = ISSUE_SEEDS.map((seed) => ({
+  const built = projectSeeds(filters.projectId).map((seed) => ({
     seed,
     item: buildIssueItem(seed, filters, members),
   }));
@@ -989,18 +1061,20 @@ export function mockIssueOverview(
 ): IssueOverviewResponse {
   const { intervalSeconds, buckets } = buildBuckets(filters.from, filters.to);
   const overviewQuery = withStatusInQuery(filters.q, "all");
-  const built = ISSUE_SEEDS.map((seed) => ({
-    seed,
-    item: buildIssueItem(seed, filters, members),
-  })).filter(({ seed, item }) =>
-    matchesFilters(seed, item, {
-      ...filters,
-      q: overviewQuery || undefined,
-      status: undefined,
-      assignee: undefined,
-      newOnly: undefined,
-    }),
-  );
+  const built = projectSeeds(filters.projectId)
+    .map((seed) => ({
+      seed,
+      item: buildIssueItem(seed, filters, members),
+    }))
+    .filter(({ seed, item }) =>
+      matchesFilters(seed, item, {
+        ...filters,
+        q: overviewQuery || undefined,
+        status: undefined,
+        assignee: undefined,
+        newOnly: undefined,
+      }),
+    );
 
   const perBucket = buckets.map(() => ({
     events: 0,
@@ -1049,8 +1123,8 @@ export function mockIssueOverview(
   };
 }
 
-function findSeed(fingerprint: string): MockIssueSeed {
-  return ISSUE_SEEDS.find((item) => item.fingerprint === fingerprint) ?? ISSUE_SEEDS[0];
+function findSeed(fingerprint: string, projectId: string): MockIssueSeed {
+  return projectSeeds(projectId).find((item) => item.fingerprint === fingerprint) ?? ISSUE_SEEDS[0];
 }
 
 export function mockIssueDetail(
@@ -1058,7 +1132,7 @@ export function mockIssueDetail(
   fingerprint: string,
   members?: OrganizationMember[],
 ): IssueDetailResponse {
-  const seed = findSeed(fingerprint);
+  const seed = findSeed(fingerprint, filters.projectId);
   const issue = buildIssueItem(seed, filters, members);
   const { intervalSeconds, buckets } = buildBuckets(filters.from, filters.to);
   const counts = resampleCurve(seed.curve, buckets.length, issue.events);
@@ -1381,7 +1455,7 @@ export function mockIssueEvents(
   filters: IssueFilters,
   fingerprint: string,
 ): { events: EventDetail[]; nextCursor?: string; newerCursor?: string } {
-  const seed = findSeed(fingerprint);
+  const seed = findSeed(fingerprint, filters.projectId);
   const events = Array.from({ length: SAMPLE_PROFILES.length }, (_, index) => ({
     ...buildSampleEvent(filters.projectId, seed, filters.to, index),
     environment: filters.environment ?? "production",
@@ -1390,7 +1464,7 @@ export function mockIssueEvents(
 }
 
 export function mockSessionTimeline(event: EventDetail): SessionTimeline {
-  const seed = findSeed(event.fingerprint);
+  const seed = findSeed(event.fingerprint, event.projectId);
   const anchor = Date.parse(event.timestamp);
   const start = new Date(anchor - 4 * 60_000);
   const end = new Date(anchor + 15_000);

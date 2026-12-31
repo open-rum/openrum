@@ -70,7 +70,7 @@ This reference documents every initialization option (`ReactNativeClientOptions`
 | --- | --- | --- | --- |
 | `beforeSend` | `(event: EventV1) => EventV1 \| null \| undefined` | unset | Inspect, transform, or drop (`null`) any event before sampling and queueing. |
 | `beforeSendLog` | `(event: LogEvent) => LogEvent \| null \| undefined` | unset | Transform or drop (`null`) log events before final privacy scrubbing and queueing. |
-| `nativeBridge` | `NativeBridge` | unset | Reserved hook (`syncContext` / `addBreadcrumb`) for bridging JS context into native `openrum-ios` / `openrum-android` crash reporters in future releases. |
+| `nativeBridge` | `NativeBridge` | unset | Supply `monitor` for [native monitoring](/docs/sdk/react-native/native-monitoring/). Custom `syncContext` and `addBreadcrumb` hooks remain supported. |
 | `debug` | `boolean` | `false` | Logs SDK warnings to the console when `beforeSend` throws or Ingest permanently rejects (`401`/`403`). |
 
 ---
@@ -113,6 +113,7 @@ const runtime = fromReactNative({ Platform, Dimensions, AppState });
 | `addBreadcrumb` | `addBreadcrumb({ category, message, level?, data? }): void` | Appends to the 50-item trailing breadcrumb ring attached to captured errors. |
 | `flush` | `flush(): Promise<void>` | Flushes pending error repeat summaries and sends all queued events immediately. |
 | `close` | `close(): Promise<void>` | Removes error/fetch/AppState hooks, flushes remaining events, and stops timers. |
+| `revokeConsent` | `revokeConsent(): Promise<void>` | Stop the client and purge pending data and the anonymous ID for this DSN without a final flush. |
 | `diagnostics` | `diagnostics(): DiagnosticsSnapshot \| null` | Returns live counters: `sdkVersion`, `sessionId`, `pageId`, `route`, `queuedEvents`, `sentEvents`, `droppedEvents`, `throttledErrors`, `stopped`, `remoteConfigVersion`. |
 | `OpenRUMErrorBoundary` | `<OpenRUMErrorBoundary fallback? onError?>` | Zero-DOM React error boundary accepting a `ReactNode` or `({ error, resetError }) => ReactNode` fallback. |
 

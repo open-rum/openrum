@@ -1,3 +1,4 @@
+import { locale } from "@/i18n";
 import { tr } from "@/i18n/issues";
 import { useCallback } from "react";
 import {
@@ -25,7 +26,7 @@ import type { IssueFilters, IssueOverviewResponse, IssuesResponse } from "@/lib/
 import { isNativeSDKPlatform, type SDKPlatform } from "@/lib/api/projects";
 import { useSearchSuggest } from "@/lib/search/useSearchSuggest";
 
-const LOCAL_FIELDS = new Set(["is", "assigned", "error.source"]);
+const LOCAL_FIELDS = new Set(["is", "assigned", "error.source", "error.kind"]);
 
 /**
  * The Issues search: every condition, from title to user and the Issue's own status and
@@ -281,5 +282,22 @@ function issueFields(
       icon: TagIcon,
     },
   );
+  if (sdkPlatform === "react-native") {
+    const zh = locale === "zh";
+    fields.splice(1, 0, {
+      key: "error.kind",
+      type: "enum",
+      label: zh ? "故障分类" : "Failure category",
+      hint: zh ? "按 React Native 故障来源筛选" : "Filter React Native failures",
+      icon: BugIcon,
+      equalsOnly: true,
+      options: [
+        { value: "js", label: "JavaScript" },
+        { value: "crash", label: zh ? "原生崩溃" : "Native crash" },
+        { value: "anr", label: "Android ANR" },
+        { value: "oom", label: zh ? "已确认 OOM" : "Confirmed OOM" },
+      ],
+    });
+  }
   return fields;
 }

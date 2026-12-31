@@ -23,7 +23,13 @@ export function SourceMapGuidance({
   sdkPlatform?: SDKPlatform;
 }) {
   if (!needsSourceMapGuidance(event)) return null;
-  const profile = getSymbolProfile(sdkPlatform);
+  const platform =
+    sdkPlatform === "react-native" && event.errorMechanism?.startsWith("rn.android.")
+      ? "android"
+      : sdkPlatform === "react-native" && event.errorMechanism?.startsWith("rn.ios.")
+        ? "ios"
+        : sdkPlatform;
+  const profile = getSymbolProfile(platform);
   const artifactLabel = profile.artifactLabel;
   const mapped = event.mappedStack;
   const release = event.release?.trim();

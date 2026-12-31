@@ -1,0 +1,9 @@
+{
+  "name": "@openrum/react-native-monitor",
+  "version": "0.0.0",
+  "private": true,
+  "main": "index.js",
+  "peerDependencies": {
+    "react-native": ">=0.76"
+  }
+}

@@ -1,0 +1,12 @@
+apply plugin: 'com.android.library'
+
+android {
+    namespace 'dev.openrum.rn'
+    compileSdk rootProject.ext.compileSdkVersion
+    defaultConfig { minSdk 24 }
+}
+
+dependencies {
+    implementation 'com.facebook.react:react-android'
+    implementation 'dev.openrum:openrum-android:0.1.0'
+}

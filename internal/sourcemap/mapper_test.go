@@ -130,3 +130,47 @@ func TestMapperMapsReactNativeHermesAndJSCStacks(t *testing.T) {
 		t.Fatalf("jsc result=%+v err=%v", jscResult, err)
 	}
 }
+
+type mobileCatalog []Artifact
+
+func (catalog mobileCatalog) ReadyArtifacts(_ context.Context, projectID uuid.UUID, release, dist string) ([]Artifact, error) {
+	var matches []Artifact
+	for _, artifact := range catalog {
+		if artifact.ProjectID == projectID && artifact.Release == release && artifact.Dist == dist {
+			matches = append(matches, artifact)
+		}
+	}
+	return matches, nil
+}
+
+func TestReactNativeBuildArtifacts(t *testing.T) {
+	project := uuid.New()
+	storage := stubObjectStorage{objects: map[string][]byte{}}
+	catalog := mobileCatalog{}
+	add := func(dist, kind, name string, data []byte) {
+		a := readyArtifact(data, name)
+		a.ProjectID, a.Release, a.Dist, a.ArtifactType, a.OSSKey = project, "2.4", dist, kind, dist+"/"+name
+		catalog = append(catalog, a)
+		storage.objects[a.OSSKey] = data
+	}
+	add("android-42", "proguard", "mapping.txt", []byte(sampleProGuardMapping))
+	add("ios-42", "dsym", "Shop.openrum-dsym.json", []byte(`{"format":"openrum-dsym-v1","image":"Shop","symbols":[{"offset":4096,"size":256,"symbol":"Shop.checkout()","file":"Shop.swift","line":23}]}`))
+	add("android-42", "sourcemap", "index.android.bundle.map", validMap)
+	add("ios-42", "sourcemap", "main.jsbundle.map", validMap)
+	mapper := NewMapper(catalog, storage, nil)
+	for _, tc := range []struct{ dist, stack, source string }{
+		{"android-42", "\tat a.b.c.b(SourceFile:15)", "com/example/shop/checkout/OrderRepository.kt"},
+		{"ios-42", "0   Shop   0x104a01040 0x104a00000 + 4160", "Shop.swift"},
+		{"android-42", "at pay (address at index.android.bundle:1:0)", "src/app.ts"},
+		{"ios-42", "at pay (address at main.jsbundle:1:0)", "src/app.ts"},
+	} {
+		mapped, err := mapper.MapStack(t.Context(), project, "2.4", tc.dist, tc.stack)
+		if err != nil || len(mapped.Frames) != 1 || mapped.Frames[0].Original == nil || mapped.Frames[0].Original.Source != tc.source {
+			t.Fatalf("%s: %+v %v", tc.stack, mapped, err)
+		}
+		other, err := mapper.MapStack(t.Context(), project, "2.4", tc.dist+"-other", tc.stack)
+		if err != nil || other.Status != "failed" {
+			t.Fatalf("cross-build resolution: %+v %v", other, err)
+		}
+	}
+}

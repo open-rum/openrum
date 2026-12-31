@@ -180,9 +180,9 @@ console.log(diagnostics());
 | **前后台生命周期** | 通过 `AppState` 监听切后台立即冲刷队列并更新 `context.app.in_foreground`；后台超 30 分钟切回前台自动轮转 `session_id`。 | `captureAppState: false`、`sessionTimeoutMs` |
 | **移动端性能指标（`mobile_vital`）** | 上报 JS 启动耗时（`APP_START_COLD`）、切页至 JS 帧回调耗时 `TTID`、手动标记的 `TTFD`，以及JS 慢帧率和冻结帧率。每 10 秒、切页或进入后台时结算一次，至少采集 10 个帧间隔才上报，流畅时也会上报 `0%`。 | `captureVitals: false` |
 
-<Aside type="caution" title="当前纯 TypeScript 版本（v0.1）的能力边界">
-  因为当前版本不依赖原生桥接代码，请留意以下口径差异：
-  - **不包含原生崩溃**：仅捕获 JS 层与 React 渲染层异常，无法捕获底层 C/C++/Swift/Kotlin 导致的原生闪退（SIGSEGV / `NSException` / ANR）。SDK 已预留 `nativeBridge` 扩展口用于后续桥接 `openrum-ios` / `openrum-android`。
+<Aside type="caution" title="纯 JS 接入的能力边界">
+
+  - Expo Go 和纯 JS 接入只采集 JS 与 React 异常。自行构建的应用可选配[原生监控](/zh/docs/sdk/react-native/native-monitoring/)。
   - **冷启动与帧率口径**：`APP_START_COLD` 从 SDK 模块加载计时至首次调用 `trackScreen()`。`TTID` 测量记录页面到下一次 JS 帧回调的时间。慢帧率和冻结帧率仅统计前台的 JS 线程。SDK 不会自动测量原生启动或热启动。
   - **不支持 Session Replay**：OpenRUM 的会话回放基于浏览器 DOM 录制（rrweb），React Native 原生视图树不支持 DOM 回放。
 </Aside>
