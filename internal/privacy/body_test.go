@@ -9,7 +9,8 @@ func TestSensitiveBodyKey(t *testing.T) {
 	for _, key := range []string{
 		"password", "Password", "newPassword", "access_token", "refreshToken", "Authorization", "api-key", "apiKey",
 		"cardNumber", "card_number", "creditCard", "cvv", "ssn", "email", "userEmail", "phone", "sessionId", "csrfToken",
-		"clientSecret", "signature",
+		"clientSecret", "signature", "js_code", "jsCode", "openid", "open_id", "unionid", "union_id", "session_key",
+		"encryptedData", "wx_code", "loginCode", "cloudID",
 	} {
 		if !SensitiveBodyKey(key) {
 			t.Errorf("%s must be sensitive", key)

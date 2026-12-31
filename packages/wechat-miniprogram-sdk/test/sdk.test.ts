@@ -6,7 +6,8 @@ import { fileURLToPath } from "node:url";
 import Ajv from "ajv";
 import addFormats from "ajv-formats";
 import type { EnvelopeV1 } from "@openrum/protocol";
-import { WeChatMiniProgramClient, close, diagnostics, init } from "../src/index.ts";
+import { WeChatMiniProgramClient, close, diagnostics, init, revokeConsent } from "../src/index.ts";
+import { utf8ByteLength } from "../src/transport.ts";
 import type { WxLike, WxPerformanceEntry, WxRequestOption } from "../src/types.ts";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -22,6 +23,8 @@ function createMockWx(overrides?: {
   appId?: string;
   legacySystemInfoOnly?: boolean;
   readOnlyRequest?: boolean;
+  maxStorageItemBytes?: number;
+  failStorageWrite?: boolean;
   onRequest?: (opts: WxRequestOption) => unknown;
 }) {
   const storage = new Map<string, string>();
@@ -55,7 +58,17 @@ function createMockWx(overrides?: {
   const wx: WxLike = {
     getStorageSync: (key) => storage.get(key) ?? "",
     setStorageSync: (key, value) => {
-      storage.set(key, typeof value === "string" ? value : JSON.stringify(value));
+      if (overrides?.failStorageWrite) {
+        throw new Error("setStorageSync:fail quota exceeded");
+      }
+      const serialized = typeof value === "string" ? value : JSON.stringify(value);
+      if (
+        overrides?.maxStorageItemBytes !== undefined &&
+        utf8ByteLength(serialized) > overrides.maxStorageItemBytes
+      ) {
+        throw new Error("setStorageSync:fail exceed storage item max length");
+      }
+      storage.set(key, serialized);
     },
     removeStorageSync: (key) => {
       storage.delete(key);
@@ -146,6 +159,8 @@ function createMockWx(overrides?: {
     observedRequests,
     emitError: (err: unknown) => errorListeners.forEach((fn) => fn(err)),
     emitRejection: (reason: unknown) => rejectionListeners.forEach((fn) => fn({ reason })),
+    emitRawRejection: (payload: { reason?: unknown }) =>
+      rejectionListeners.forEach((fn) => fn(payload)),
     emitPageNotFound: (path: string) =>
       notFoundListeners.forEach((fn) => fn({ path, isEntryPage: true })),
     emitHide: () => hideListeners.forEach((fn) => fn()),
@@ -169,7 +184,7 @@ void test("auto-detects WeChat account/device context and emits schema-valid env
   client.trackScreen("/pages/checkout/index", "Checkout");
   client.markScreenInteractive();
   client.captureEvent("order_submitted", {
-    attributes: { currency: "CNY", token: "secret-should-filter" },
+    attributes: { currency: "CNY", token: "secret-should-filter", openid: "o_secret_openid" },
     measurements: { amount: 199 },
   });
   client.logger.info("checkout opened", { logger: "checkout" });
@@ -223,6 +238,7 @@ void test("auto-detects WeChat account/device context and emits schema-valid env
   assert.ok(allEvents.some((e) => e.type === "error" && e.error.mechanism === "wx.page_not_found"));
   const custom = allEvents.find((e) => e.type === "custom");
   assert.equal(custom?.type === "custom" ? custom.attributes?.token : "", "[Filtered]");
+  assert.equal(custom?.type === "custom" ? custom.attributes?.openid : "", "[Filtered]");
 });
 
 void test("proxies Page, Component, and wx.request while preserving RequestTask and traceparent", async () => {
@@ -258,8 +274,9 @@ void test("proxies Page, Component, and wx.request while preserving RequestTask 
       onReady() {},
     });
     const pageDef = registeredPages[0]!;
-    (pageDef.onShow as (this: { route: string }) => void).call({ route: "pages/product/detail" });
-    (pageDef.onReady as (this: { route: string }) => void).call({ route: "pages/product/detail" });
+    const pageInstance = { route: "pages/product/detail" };
+    (pageDef.onShow as (this: { route: string }) => void).call(pageInstance);
+    (pageDef.onReady as (this: { route: string }) => void).call(pageInstance);
     assert.equal(pageShowCalled, true);
 
     (g.Component as (d: Record<string, unknown>) => void)({
@@ -306,8 +323,330 @@ void test("proxies Page, Component, and wx.request while preserving RequestTask 
   }
 });
 
-void test("gracefully degrades when wx.request is read-only and persists queue synchronously onAppHide", async () => {
-  let failDelivery = true;
+void test("never serializes sensitive fields from unhandled promise rejections", async () => {
+  const mock = createMockWx();
+  const client = new WeChatMiniProgramClient({
+    dsn: "https://orr_pk_wxmp@rum.example.com/ingest/v1/envelope",
+    wx: mock.wx,
+    configEndpoint: false,
+    capturePages: false,
+    errorDedupeWindowMs: 0,
+  });
+
+  mock.emitRejection({
+    errMsg: "request:fail timeout",
+    token: "dummy-secret-token",
+    password: "demo-secret-password",
+  });
+  mock.emitRejection({
+    token: "raw-token-only",
+    password: "raw-password-only",
+    errCode: -1001,
+    nested: { phone: "13800000000" },
+  });
+  mock.emitRawRejection({ reason: undefined });
+
+  await client.flush();
+  await client.close();
+
+  const errors = mock.sentEnvelopes
+    .flatMap((env) => env.events)
+    .filter((e) => e.type === "error");
+  assert.equal(errors.length, 3);
+
+  const payloadText = JSON.stringify(errors);
+  for (const secret of [
+    "dummy-secret-token",
+    "demo-secret-password",
+    "raw-token-only",
+    "raw-password-only",
+    "13800000000",
+  ]) {
+    assert.ok(!payloadText.includes(secret), `sensitive value leaked: ${secret}`);
+  }
+
+  assert.equal(errors[0]!.error.message, "request:fail timeout");
+  assert.equal(errors[1]!.error.message, "Non-Error Object captured (errCode: -1001)");
+  assert.equal(errors[2]!.error.message, "Unhandled promise rejection");
+});
+
+void test("redacts request/response bodies and WeChat credentials even when global URL is undefined", async () => {
+  const originalURL = globalThis.URL;
+  Object.defineProperty(globalThis, "URL", {
+    value: undefined,
+    configurable: true,
+    writable: true,
+  });
+
+  try {
+    const mock = createMockWx({
+      onRequest: (opts) => {
+        if (opts.url.includes("/api/v1/sdk/config")) {
+          opts.success?.({
+            statusCode: 200,
+            header: { "content-type": "application/json" },
+            data: JSON.stringify({
+              version: 1,
+              refreshAfterSeconds: 300,
+              eventSampleRate: 1,
+              apiSampleRate: 1,
+              errorSampleRate: 1,
+              apiCapture: {
+                rules: [
+                  {
+                    id: "login",
+                    method: "POST",
+                    pattern: "https://api.example.com/v1/wx/login",
+                    requestHeaders: ["x-trace-id"],
+                    responseHeaders: ["x-request-id"],
+                    requestBody: true,
+                    responseBody: true,
+                  },
+                ],
+              },
+            }),
+          });
+          return { abort() {} };
+        }
+        opts.success?.({
+          statusCode: 200,
+          header: { "content-type": "application/json", "x-request-id": "req-42" },
+          data: {
+            next: "https://alice:hunter2@example.org/?token=demo#secret",
+            openid: "oUpF8uMuAJO_M2pxb1Q9zNjWeS6o",
+            unionid: "o6_bmasdasdsad6_2sgVt7hMZOPfL",
+            session_key: "tiihtNczf5v6AKRyjwEUhQ==",
+            ok: true,
+          },
+        });
+        return { abort() {} };
+      },
+    });
+
+    const client = new WeChatMiniProgramClient({
+      dsn: "https://orr_pk_wxmp@rum.example.com/ingest/v1/envelope",
+      wx: mock.wx,
+      apiSampleRate: 1,
+      capturePages: false,
+    });
+
+    // Wait for async bootstrap remote config fetch to complete.
+    await new Promise((r) => setTimeout(r, 20));
+
+    mock.wx.request?.({
+      url: "https://api.example.com/v1/wx/login?debug=1",
+      method: "POST",
+      header: { "content-type": "application/json", "x-trace-id": "tr-1" },
+      data: {
+        next: "https://example.org/?token=demo",
+        js_code: "wx-login-code-999",
+        encryptedData: "secret-encrypted-payload",
+        scene: "checkout",
+      },
+    });
+
+    await client.flush();
+    await client.close();
+
+    const apiEvents = mock.sentEnvelopes
+      .flatMap((env) => env.events)
+      .filter((e) => e.type === "api");
+    assert.equal(apiEvents.length, 1);
+    const reqBody = apiEvents[0]!.request.request_body ?? "";
+    const resBody = apiEvents[0]!.request.response_body ?? "";
+
+    assert.ok(reqBody.includes('"next":"https://example.org/"'), reqBody);
+    assert.ok(reqBody.includes('"scene":"checkout"'), reqBody);
+    assert.ok(resBody.includes('"next":"https://example.org/"'), resBody);
+    assert.ok(resBody.includes('"ok":true'), resBody);
+
+    for (const secret of [
+      "token=demo",
+      "alice:hunter2",
+      "#secret",
+      "wx-login-code-999",
+      "secret-encrypted-payload",
+      "oUpF8uMuAJO_M2pxb1Q9zNjWeS6o",
+      "o6_bmasdasdsad6_2sgVt7hMZOPfL",
+      "tiihtNczf5v6AKRyjwEUhQ==",
+    ]) {
+      assert.ok(!reqBody.includes(secret), `request_body leaked ${secret}: ${reqBody}`);
+      assert.ok(!resBody.includes(secret), `response_body leaked ${secret}: ${resBody}`);
+    }
+  } finally {
+    Object.defineProperty(globalThis, "URL", {
+      value: originalURL,
+      configurable: true,
+      writable: true,
+    });
+  }
+});
+
+void test("splits batches by UTF-8 byte budget, shards WeChat Storage, and recovers across restarts", async () => {
+  const mock = createMockWx({
+    maxStorageItemBytes: 1024 * 1024, // Simulate WeChat's 1 MiB per-key Storage limit.
+  });
+
+  // Simulate process suspension right after synchronous onAppHide checkpoint:
+  // in-flight HTTP requests hang while the Mini Program is suspended.
+  let suspended = true;
+  const pendingResolvers: Array<() => void> = [];
+  const firstHttp = () => {
+    if (!suspended) return Promise.resolve({ status: 202, headers: {} });
+    return new Promise<{ status: number; headers: Record<string, string> }>((resolve) => {
+      pendingResolvers.push(() => resolve({ status: 202, headers: {} }));
+    });
+  };
+
+  const first = new WeChatMiniProgramClient({
+    dsn: "https://orr_pk_wxmp@rum.example.com/ingest/v1/envelope",
+    wx: mock.wx,
+    httpRequest: firstHttp,
+    configEndpoint: false,
+    capturePages: false,
+    captureVitals: false,
+    errorDedupeWindowMs: 0,
+    maxErrorsPerMinute: 100,
+  });
+
+  // 18 distinct errors each carrying a ~60 KB stack (~1.08 MB total).
+  const bigStackBody = "a".repeat(60_000);
+  for (let i = 0; i < 18; i++) {
+    const err = new Error(`Huge error #${i}`);
+    err.stack = `Error: Huge error #${i}\n    at fn${i} (https://usr/app-service.js:1:${i})\n${bigStackBody}`;
+    first.captureException(err);
+  }
+
+  mock.emitHide();
+  const shardKeys = Array.from(mock.storage.keys()).filter((k) => k.includes(".queue.chunk."));
+  assert.ok(shardKeys.length >= 2, `expected sharded storage keys, got ${shardKeys.length}`);
+  for (const key of shardKeys) {
+    const value = mock.storage.get(key) ?? "";
+    assert.ok(
+      utf8ByteLength(value) <= 512 * 1024,
+      `storage shard ${key} exceeded 512 KiB: ${utf8ByteLength(value)}`,
+    );
+  }
+  assert.equal(first.diagnostics().storageFailures, 0);
+
+  // Snapshot storage as it exists on disk when the process is killed after onAppHide.
+  const persistedSnapshot = new Map(mock.storage);
+  suspended = false;
+  for (const release of pendingResolvers) release();
+  await first.close();
+
+  // Cold restart with the persisted sharded storage and working network.
+  const secondMock = createMockWx({ maxStorageItemBytes: 1024 * 1024 });
+  for (const [k, v] of persistedSnapshot) {
+    secondMock.storage.set(k, v);
+  }
+  const deliveredPayloads: Array<{ bytes: number; envelope: EnvelopeV1 }> = [];
+  const secondHttp = async (input: { url: string; method: "GET" | "POST"; body?: string }) => {
+    const body = input.body ?? "";
+    const bytes = utf8ByteLength(body);
+    assert.ok(bytes <= 1024 * 1024, `envelope exceeded 1 MiB: ${bytes} bytes`);
+    deliveredPayloads.push({ bytes, envelope: JSON.parse(body) as EnvelopeV1 });
+    return { status: 202, headers: {} };
+  };
+
+  const second = new WeChatMiniProgramClient({
+    dsn: "https://orr_pk_wxmp@rum.example.com/ingest/v1/envelope",
+    wx: secondMock.wx,
+    httpRequest: secondHttp,
+    configEndpoint: false,
+    capturePages: false,
+    captureVitals: false,
+  });
+  await second.flush();
+  await second.close();
+
+  assert.ok(deliveredPayloads.length >= 2, `expected >= 2 batches, got ${deliveredPayloads.length}`);
+  const deliveredMessages = deliveredPayloads
+    .flatMap((p) => p.envelope.events)
+    .filter((e) => e.type === "error")
+    .map((e) => e.error.message);
+  assert.equal(deliveredMessages.length, 18);
+});
+
+void test("splits batches on HTTP 413 and drops only single oversized events", async () => {
+  const mock = createMockWx();
+  const delivered: EnvelopeV1[] = [];
+  let saw413 = 0;
+
+  const httpRequest = async (input: { url: string; method: "GET" | "POST"; body?: string }) => {
+    const body = input.body ?? "";
+    // Simulate a stricter 120 KiB edge proxy limit.
+    if (utf8ByteLength(body) > 120 * 1024) {
+      saw413 += 1;
+      return { status: 413, headers: {} };
+    }
+    delivered.push(JSON.parse(body) as EnvelopeV1);
+    return { status: 202, headers: {} };
+  };
+
+  const client = new WeChatMiniProgramClient({
+    dsn: "https://orr_pk_wxmp@rum.example.com/ingest/v1/envelope",
+    wx: mock.wx,
+    httpRequest,
+    configEndpoint: false,
+    capturePages: false,
+    captureVitals: false,
+    errorDedupeWindowMs: 0,
+    maxErrorsPerMinute: 100,
+  });
+
+  // 4 medium errors (~45 KiB each -> combined > 120 KiB, individual <= 120 KiB)
+  for (let i = 0; i < 4; i++) {
+    const err = new Error(`Medium error #${i}`);
+    err.stack = `Error: Medium #${i}\n${"m".repeat(45_000)}`;
+    client.captureException(err);
+  }
+  // 1 single oversized error (~130 KiB UTF-8 using multibyte chars within 65,536 char stack cap)
+  const oversized = new Error("Single oversized error");
+  oversized.stack = "中".repeat(45_000); // 135,000 UTF-8 bytes > 120 KiB
+  client.captureException(oversized);
+
+  await client.flush();
+  const snap = client.diagnostics();
+  await client.close();
+
+  assert.ok(saw413 > 0, "expected at least one 413 response");
+  const messages = delivered
+    .flatMap((env) => env.events)
+    .filter((e) => e.type === "error")
+    .map((e) => e.error.message);
+  assert.equal(messages.length, 4);
+  assert.ok(!messages.includes("Single oversized error"));
+  assert.equal(snap.droppedEvents, 1);
+  assert.equal(snap.sentEvents, 4);
+});
+
+void test("records storage failure diagnostics without losing in-memory queue", async () => {
+  const mock = createMockWx({ failStorageWrite: true });
+  const client = new WeChatMiniProgramClient({
+    dsn: "https://orr_pk_wxmp@rum.example.com/ingest/v1/envelope",
+    wx: mock.wx,
+    configEndpoint: false,
+    capturePages: false,
+    captureVitals: false,
+  });
+
+  client.captureEvent("kept_in_memory");
+  mock.emitHide();
+
+  assert.ok(client.diagnostics().storageFailures >= 1, "expected storageFailures diagnostic count");
+  await client.flush();
+  await client.close();
+
+  const names = mock.sentEnvelopes
+    .flatMap((env) => env.events)
+    .filter((e) => e.type === "custom")
+    .map((e) => e.name);
+  assert.deepEqual(names, ["kept_in_memory"]);
+});
+
+void test("persists 429 Retry-After backoff across restarts and delivers once backoff expires", async () => {
+  let statusToReturn = 429;
   const mock = createMockWx({
     readOnlyRequest: true,
     envVersion: "release",
@@ -315,22 +654,24 @@ void test("gracefully degrades when wx.request is read-only and persists queue s
 
   const delivered: EnvelopeV1[] = [];
   const httpRequest = async (input: { url: string; method: "GET" | "POST"; body?: string }) => {
-    if (failDelivery) {
-      return { status: 503, headers: { "retry-after": "60" } };
+    if (statusToReturn === 429) {
+      return { status: 429, headers: { "retry-after": "1" } };
     }
     if (input.body) delivered.push(JSON.parse(input.body) as EnvelopeV1);
     return { status: 202, headers: {} };
   };
 
-  // First session: fails delivery, persists synchronously onAppHide.
+  // First session receives 429 Retry-After: 1 and persists synchronously onAppHide.
   const first = new WeChatMiniProgramClient({
     dsn: "https://orr_pk_wxmp@rum.example.com/ingest/v1/envelope",
     wx: mock.wx,
     httpRequest,
     configEndpoint: false,
     capturePages: false,
+    captureVitals: false,
   });
   first.captureEvent("offline_checkout");
+  await first.flush();
   mock.emitHide();
   assert.ok(
     Array.from(mock.storage.keys()).some((k) => k.endsWith(".queue")),
@@ -338,23 +679,23 @@ void test("gracefully degrades when wx.request is read-only and persists queue s
   );
   await first.close();
 
-  // Second session: recovers from wx storage after network returns.
-  failDelivery = false;
-  // Clear retryAt in persisted snapshot to allow immediate flush on cold restart.
-  for (const [k, v] of mock.storage.entries()) {
-    if (k.endsWith(".queue")) {
-      const parsed = JSON.parse(v) as { items: unknown[]; retryAt: number };
-      parsed.retryAt = 0;
-      mock.storage.set(k, JSON.stringify(parsed));
-    }
-  }
+  // Second session recovers persisted retryAt WITHOUT manually clearing it.
+  statusToReturn = 202;
   const second = new WeChatMiniProgramClient({
     dsn: "https://orr_pk_wxmp@rum.example.com/ingest/v1/envelope",
     wx: mock.wx,
     httpRequest,
     configEndpoint: false,
     capturePages: false,
+    captureVitals: false,
   });
+
+  // Immediately flushing while Retry-After is still active must respect backoff.
+  await second.flush();
+  assert.equal(delivered.length, 0, "expected persisted Retry-After backoff to block early flush");
+
+  // Once the persisted 1s Retry-After window expires, flush delivers the offline event.
+  await new Promise((r) => setTimeout(r, 1100));
   await second.flush();
   await second.close();
 
@@ -363,6 +704,160 @@ void test("gracefully degrades when wx.request is read-only and persists queue s
     .filter((e) => e.type === "custom")
     .map((e) => e.name);
   assert.deepEqual(names, ["offline_checkout"]);
+});
+
+void test("deduplicates out-of-order cold start and TTID vitals per page instance", async () => {
+  const g = globalThis as Record<string, unknown>;
+  const prevPage = g.Page;
+  const registeredPages: Array<Record<string, unknown>> = [];
+  g.Page = (def: Record<string, unknown>) => {
+    registeredPages.push(def);
+    return def;
+  };
+
+  try {
+    // Case 1: Page shows/readies before observer delivers appLaunch + route + firstRender,
+    // followed by a second page that only triggers onReady without native observer entries.
+    const mock1 = createMockWx();
+    const client1 = new WeChatMiniProgramClient({
+      dsn: "https://orr_pk_wxmp@rum.example.com/ingest/v1/envelope",
+      wx: mock1.wx,
+      configEndpoint: false,
+    });
+
+    (g.Page as (d: Record<string, unknown>) => void)({ onShow() {}, onReady() {} });
+    const pageDef = registeredPages[0]!;
+    const pageA = { route: "pages/home/index" };
+    const pageB = { route: "pages/detail/index" };
+
+    (pageDef.onShow as (this: { route: string }) => void).call(pageA);
+    (pageDef.onReady as (this: { route: string }) => void).call(pageA);
+    mock1.emitPerf([
+      { entryType: "navigation", name: "appLaunch", duration: 610 },
+      { entryType: "navigation", name: "route", duration: 120, path: "pages/home/index" },
+      { entryType: "render", name: "firstRender", duration: 245, path: "pages/home/index" },
+    ]);
+
+    // Navigate to second page without any native performance observer entries.
+    (pageDef.onShow as (this: { route: string }) => void).call(pageB);
+    (pageDef.onReady as (this: { route: string }) => void).call(pageB);
+
+    await client1.flush();
+    await client1.close();
+
+    const vitals1 = mock1.sentEnvelopes
+      .flatMap((env) => env.events)
+      .filter((e) => e.type === "mobile_vital");
+    const coldStarts1 = vitals1.filter((e) => e.metric.name === "APP_START_COLD");
+    const ttids1 = vitals1.filter((e) => e.metric.name === "TTID");
+
+    assert.equal(coldStarts1.length, 1, "expected exactly 1 APP_START_COLD");
+    assert.equal(coldStarts1[0]!.metric.value, 610);
+    assert.equal(ttids1.length, 2, "expected 1 native TTID for pageA + 1 fallback TTID for pageB");
+    assert.equal(ttids1[0]!.metric.value, 245);
+
+    // Case 2: Observer delivers appLaunch + firstRender before Page onShow + onReady.
+    const mock2 = createMockWx();
+    const client2 = new WeChatMiniProgramClient({
+      dsn: "https://orr_pk_wxmp@rum.example.com/ingest/v1/envelope",
+      wx: mock2.wx,
+      configEndpoint: false,
+    });
+    mock2.emitPerf([
+      { entryType: "navigation", name: "appLaunch", duration: 520 },
+      { entryType: "render", name: "firstRender", duration: 190, path: "pages/home/index" },
+    ]);
+    const pageA2 = { route: "pages/home/index" };
+    (pageDef.onShow as (this: { route: string }) => void).call(pageA2);
+    (pageDef.onReady as (this: { route: string }) => void).call(pageA2);
+
+    await client2.flush();
+    await client2.close();
+
+    const vitals2 = mock2.sentEnvelopes
+      .flatMap((env) => env.events)
+      .filter((e) => e.type === "mobile_vital");
+    assert.equal(vitals2.filter((e) => e.metric.name === "APP_START_COLD").length, 1);
+    assert.equal(vitals2.filter((e) => e.metric.name === "TTID").length, 1);
+    assert.equal(vitals2.find((e) => e.metric.name === "TTID")?.metric.value, 190);
+  } finally {
+    g.Page = prevPage;
+  }
+});
+
+void test("keeps automatic page monitoring on pre-registered pages after re-init and revokeConsent", async () => {
+  const g = globalThis as Record<string, unknown>;
+  const prevPage = g.Page;
+  const registeredPages: Array<Record<string, unknown>> = [];
+  g.Page = (def: Record<string, unknown>) => {
+    registeredPages.push(def);
+    return def;
+  };
+
+  try {
+    const mock1 = createMockWx();
+    init({
+      dsn: "https://orr_pk_wxmp@rum.example.com/ingest/v1/envelope",
+      wx: mock1.wx,
+      configEndpoint: false,
+    });
+
+    let userOnShowCalls = 0;
+    (g.Page as (d: Record<string, unknown>) => void)({
+      onShow() {
+        userOnShowCalls += 1;
+      },
+      onReady() {},
+    });
+    const pageDef = registeredPages[0]!;
+    const pageInstance = { route: "pages/profile/index" };
+
+    // Close and re-init without re-registering Page().
+    await close();
+
+    const mock2 = createMockWx();
+    const client2 = init({
+      dsn: "https://orr_pk_wxmp@rum.example.com/ingest/v1/envelope",
+      wx: mock2.wx,
+      configEndpoint: false,
+    });
+    (pageDef.onShow as (this: { route: string }) => void).call(pageInstance);
+    (pageDef.onReady as (this: { route: string }) => void).call(pageInstance);
+    await client2.flush();
+
+    assert.equal(userOnShowCalls, 1);
+    assert.equal(diagnostics()?.route, "/pages/profile/index");
+    const pageViews2 = mock2.sentEnvelopes
+      .flatMap((env) => env.events)
+      .filter((e) => e.type === "page_view");
+    assert.equal(pageViews2.length, 1);
+
+    // Revoke consent: page lifecycle still runs for the app, but zero events are recorded.
+    await revokeConsent();
+    (pageDef.onShow as (this: { route: string }) => void).call(pageInstance);
+    assert.equal(userOnShowCalls, 2);
+    assert.equal(diagnostics(), null);
+
+    // Re-init after consent is re-granted: pre-registered page resumes reporting once per show.
+    const mock3 = createMockWx();
+    const client3 = init({
+      dsn: "https://orr_pk_wxmp@rum.example.com/ingest/v1/envelope",
+      wx: mock3.wx,
+      configEndpoint: false,
+    });
+    (pageDef.onShow as (this: { route: string }) => void).call({ route: "pages/settings/index" });
+    await client3.flush();
+
+    assert.equal(userOnShowCalls, 3);
+    assert.equal(diagnostics()?.route, "/pages/settings/index");
+    const pageViews3 = mock3.sentEnvelopes
+      .flatMap((env) => env.events)
+      .filter((e) => e.type === "page_view");
+    assert.equal(pageViews3.length, 1);
+  } finally {
+    await close();
+    g.Page = prevPage;
+  }
 });
 
 void test("stops delivery on 403 and wipes storage on revokeConsent", async () => {

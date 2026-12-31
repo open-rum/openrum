@@ -22,8 +22,9 @@ export function installGlobalErrorHandlers(
   }
 
   if (typeof wx.onUnhandledRejection === "function") {
-    const onUnhandledRejection = (res: { reason?: unknown }) => {
-      captureError(parseWxErrorPayload(res?.reason ?? res), {
+    const onUnhandledRejection = (res: { reason?: unknown } | undefined) => {
+      const reason = res && typeof res === "object" && "reason" in res ? res.reason : res;
+      captureError(parseWxErrorPayload(reason ?? "Unhandled promise rejection"), {
         handled: false,
         mechanism: "wx.unhandled_rejection",
       });

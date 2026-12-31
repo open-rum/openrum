@@ -5,9 +5,10 @@ export type VitalRating = MobileVitalEvent["metric"]["rating"];
 
 export interface VitalsIntegrationOptions {
   wx: WxLike | undefined;
-  recordVital: (name: MobileVitalName, value: number) => void;
-  onObserverColdStart?: () => void;
-  onObserverTtid?: (path?: string) => void;
+  onObserverReady?: () => void;
+  onAppLaunch: (durationMs: number) => void;
+  onFirstRender: (durationMs: number, path?: string) => void;
+  onRoute: (durationMs: number, path?: string) => void;
 }
 
 export function rateMobileVital(name: MobileVitalName, value: number): VitalRating {
@@ -48,7 +49,6 @@ export function installVitalsIntegration(options: VitalsIntegrationOptions): () 
   const { wx } = options;
   if (!wx || typeof wx.getPerformance !== "function") return () => {};
 
-  let coldStartRecorded = false;
   try {
     const perf = wx.getPerformance();
     if (!perf || typeof perf.createObserver !== "function") return () => {};
@@ -56,15 +56,12 @@ export function installVitalsIntegration(options: VitalsIntegrationOptions): () 
     const observer = perf.createObserver((entryList) => {
       const entries = entryList?.getEntries?.() ?? [];
       for (const entry of entries) {
-        handlePerformanceEntry(entry, options, () => {
-          if (coldStartRecorded) return false;
-          coldStartRecorded = true;
-          return true;
-        });
+        handlePerformanceEntry(entry, options);
       }
     });
 
     observer.observe({ entryTypes: ["navigation", "render", "script"] });
+    options.onObserverReady?.();
     return () => {
       try {
         observer.disconnect();
@@ -80,21 +77,21 @@ export function installVitalsIntegration(options: VitalsIntegrationOptions): () 
 function handlePerformanceEntry(
   entry: WxPerformanceEntry,
   options: VitalsIntegrationOptions,
-  claimColdStart: () => boolean,
 ): void {
   const duration = typeof entry?.duration === "number" ? entry.duration : Number.NaN;
   if (!Number.isFinite(duration) || duration < 0) return;
 
   if (entry.name === "appLaunch") {
-    if (claimColdStart()) {
-      options.onObserverColdStart?.();
-      options.recordVital("APP_START_COLD", duration);
-    }
+    options.onAppLaunch(duration);
     return;
   }
 
-  if (entry.name === "firstRender" || entry.name === "route") {
-    options.onObserverTtid?.(entry.path);
-    options.recordVital("TTID", duration);
+  if (entry.name === "firstRender") {
+    options.onFirstRender(duration, entry.path);
+    return;
+  }
+
+  if (entry.name === "route") {
+    options.onRoute(duration, entry.path);
   }
 }

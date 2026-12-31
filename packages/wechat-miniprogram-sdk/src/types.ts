@@ -276,6 +276,7 @@ export interface DiagnosticsSnapshot {
   sentEvents: number;
   droppedEvents: number;
   throttledErrors: number;
+  storageFailures: number;
   stopped: boolean;
   remoteConfigVersion: number | null;
 }

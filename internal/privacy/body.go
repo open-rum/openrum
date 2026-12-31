@@ -30,7 +30,8 @@ const (
 var sensitiveBodyFragments = []string{
 	"authorization", "cookie", "token", "secret", "password", "passwd", "passphrase", "apikey",
 	"accesskey", "session", "csrf", "xsrf", "signature", "credential", "email", "phone",
-	"creditcard", "cardnumber", "cvv", "ssn",
+	"creditcard", "cardnumber", "cvv", "ssn", "jscode", "openid", "unionid", "encrypteddata",
+	"wxcode", "logincode", "cloudid",
 }
 
 // SensitiveBodyKey reports whether the value under a key must not be stored.

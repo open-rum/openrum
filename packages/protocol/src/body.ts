@@ -38,6 +38,13 @@ const sensitiveFragments = [
   "cardnumber",
   "cvv",
   "ssn",
+  "jscode",
+  "openid",
+  "unionid",
+  "encrypteddata",
+  "wxcode",
+  "logincode",
+  "cloudid",
 ];
 
 export function isSensitiveBodyKey(key: string): boolean {

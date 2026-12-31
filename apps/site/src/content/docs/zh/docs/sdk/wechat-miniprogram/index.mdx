@@ -9,7 +9,7 @@ import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starli
 `@openrum/wechat-miniprogram` 是面向原生**微信小程序**的轻量、零运行时依赖监控 SDK。它直接通过 `wx.request` 上报 **Envelope V1** 协议，在 OpenRUM Console 中一站式提供实时监控、移动端性能视图（支持按 iOS / Android / HarmonyOS / macOS / Windows 操作系统筛选）、错误聚合与主分包 Source Map 源码还原、接口监控、结构化日志与会话时间线。
 
 <Aside type="note" title="包体积守卫与跨端框架兼容">
-  SDK 零运行时依赖，主产物受 CI 体积守卫约束在 16 KiB gzip 以内。Taro、uni-app 等跨端框架编译到微信小程序后底层依然运行在原生 `wx` 运行时与 `Page` 构造器上，因此同样可直接复用全局错误、网络与基础性能采集能力。
+  SDK 零运行时依赖，主产物受 CI 体积守卫约束在 20 KiB gzip 以内（内置完整接口正文脱敏、按字节分片离线存储与 413 自动拆批重试）。Taro、uni-app 等跨端框架编译到微信小程序后底层依然运行在原生 `wx` 运行时与 `Page` 构造器上，因此同样可直接复用全局错误、网络与基础性能采集能力。
 </Aside>
 
 ## 快速开始

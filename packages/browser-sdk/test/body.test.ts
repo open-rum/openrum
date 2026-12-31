@@ -36,6 +36,17 @@ void test("sensitive body keys match the server's list", () => {
     "csrfToken",
     "clientSecret",
     "signature",
+    "js_code",
+    "jsCode",
+    "openid",
+    "open_id",
+    "unionid",
+    "union_id",
+    "session_key",
+    "encryptedData",
+    "wx_code",
+    "loginCode",
+    "cloudID",
   ]) {
     assert.equal(isSensitiveBodyKey(key), true, key);
   }

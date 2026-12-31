@@ -49,6 +49,46 @@ func TestMatchArtifactIsExactAndDetectsAmbiguity(t *testing.T) {
 	}
 }
 
+func TestMatchArtifactPreservesExactWebPathsWithWeChatPrefixes(t *testing.T) {
+	rootMain := ArtifactCandidate{ID: "root-main", Release: "web@1", Dist: "", ArtifactName: "main.js.map"}
+	appServiceMain := ArtifactCandidate{ID: "appservice-main", Release: "web@1", Dist: "", ArtifactName: "appservice/main.js.map"}
+	appPrefixMain := ArtifactCandidate{ID: "app-prefix-main", Release: "web@1", Dist: "", ArtifactName: "__APP__/main.js.map"}
+
+	// Exact Web path /appservice/main.js must match appservice/main.js.map, not main.js.map.
+	matched, err := MatchArtifact([]ArtifactCandidate{rootMain, appServiceMain}, "web@1", "", "https://cdn.example/appservice/main.js")
+	if err != nil || matched.ID != "appservice-main" {
+		t.Fatalf("exact web /appservice/ match = %+v err=%v", matched, err)
+	}
+
+	// Without appservice/main.js.map, a Web frame under /appservice/ must not fall back to root main.js.map.
+	if _, err := MatchArtifact([]ArtifactCandidate{rootMain}, "web@1", "", "https://cdn.example/appservice/main.js"); FailureOf(err) != FailureMissingArtifact {
+		t.Fatalf("web /appservice/ unexpectedly matched root artifact: err=%v", err)
+	}
+
+	// Exact Web path /__APP__/main.js must match __APP__/main.js.map and not fall back to main.js.map.
+	matched, err = MatchArtifact([]ArtifactCandidate{rootMain, appPrefixMain}, "web@1", "", "https://cdn.example/__APP__/main.js")
+	if err != nil || matched.ID != "app-prefix-main" {
+		t.Fatalf("exact web /__APP__/ match = %+v err=%v", matched, err)
+	}
+	if _, err := MatchArtifact([]ArtifactCandidate{rootMain}, "web@1", "", "https://cdn.example/__APP__/main.js"); FailureOf(err) != FailureMissingArtifact {
+		t.Fatalf("web /__APP__/ unexpectedly matched root artifact: err=%v", err)
+	}
+
+	// WeChat DevTools local server and https://usr/ frames still resolve __APP__/app-service.js.map.
+	wxMain := ArtifactCandidate{ID: "wx-main", Release: "1.0.0", Dist: "", ArtifactName: "__APP__/app-service.js.map"}
+	for _, frameURL := range []string{
+		"https://usr/app-service.js",
+		"http://127.0.0.1:38219/appservice/app-service.js",
+		"weapp:///app-service.js",
+		"app-service.js",
+	} {
+		matched, err := MatchArtifact([]ArtifactCandidate{wxMain}, "1.0.0", "", frameURL)
+		if err != nil || matched.ID != "wx-main" {
+			t.Fatalf("wechat frame %q matched=%+v err=%v", frameURL, matched, err)
+		}
+	}
+}
+
 func parseFixture(t *testing.T, name string) *ParsedMap {
 	t.Helper()
 	contents, err := os.ReadFile(filepath.Join("..", "..", "tests", "fixtures", "sourcemaps", name))

@@ -214,11 +214,9 @@ export function createWxStorage(wx?: WxLike): QueueStorage | undefined {
     }
   };
   const setSync = (key: string, value: string): void => {
-    try {
-      wx.setStorageSync!(key, value);
-    } catch {
-      // Ignore quota or privacy storage failures.
-    }
+    // Let quota or privacy storage failures propagate so Transport can record
+    // storage failure diagnostics and fall back to keeping events in memory.
+    wx.setStorageSync!(key, value);
   };
   const removeSync = (key: string): void => {
     try {

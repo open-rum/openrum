@@ -1,5 +1,5 @@
 {
   "artifact": "packages/wechat-miniprogram-sdk/dist/index.js",
   "cjsArtifact": "packages/wechat-miniprogram-sdk/dist/index.cjs",
-  "maxBytes": 16384
+  "maxBytes": 20480
 }

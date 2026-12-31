@@ -35,6 +35,7 @@ func ParseInAppFrames(stack string, maximum int) []string {
 	if maximum <= 0 {
 		return nil
 	}
+	isWeChatStack := looksLikeWeChatMiniProgramStack(stack)
 	lines := strings.Split(stack, "\n")
 	frames := make([]string, 0, min(maximum, len(lines)))
 	for _, line := range lines {
@@ -42,14 +43,14 @@ func ParseInAppFrames(stack string, maximum int) []string {
 		if strings.Contains(lower, "node_modules/") || strings.Contains(lower, "chrome-extension://") ||
 			strings.Contains(lower, "moz-extension://") || strings.Contains(lower, "<anonymous>") ||
 			strings.Contains(lower, "[native code]") || strings.Contains(lower, "internalbytecode.js") ||
-			isWeChatRuntimeFrame(lower) {
+			(isWeChatStack && isWeChatRuntimeFrame(lower)) {
 			continue
 		}
 		functionName, rawPath, ok := parseJSFrameLine(line)
 		if !ok {
 			continue
 		}
-		frames = append(frames, normalizeToken(functionName)+"@"+normalizeFramePath(rawPath))
+		frames = append(frames, normalizeToken(functionName)+"@"+normalizeFramePath(rawPath, isWeChatStack))
 		if len(frames) == maximum {
 			break
 		}
@@ -210,6 +211,18 @@ func normalizeJSFunctionName(raw string) string {
 	return name
 }
 
+func looksLikeWeChatMiniProgramStack(stack string) bool {
+	lower := strings.ToLower(stack)
+	return strings.Contains(lower, "waservicemaincontext.js") ||
+		strings.Contains(lower, "wasubcontext.js") ||
+		strings.Contains(lower, "https://usr/") ||
+		strings.Contains(lower, "https://appservice.qq.com/") ||
+		strings.Contains(lower, "weapp://") ||
+		strings.Contains(lower, "app-service.js") ||
+		strings.Contains(lower, "https://lib/waservice") ||
+		strings.Contains(lower, "https://lib/wagame")
+}
+
 func isWeChatRuntimeFrame(lower string) bool {
 	return strings.Contains(lower, "waservicemaincontext.js") ||
 		strings.Contains(lower, "wasubcontext.js") ||
@@ -220,15 +233,34 @@ func isWeChatRuntimeFrame(lower string) bool {
 		strings.Contains(lower, "https://appservice.qq.com/")
 }
 
-func normalizeFramePath(value string) string {
-	value = strings.SplitN(value, "#", 2)[0]
+func isWeChatDevToolsFrameURL(parsed *url.URL) bool {
+	if parsed == nil || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+		return false
+	}
+	host := strings.ToLower(parsed.Hostname())
+	return (host == "127.0.0.1" || host == "localhost") &&
+		strings.HasPrefix(strings.TrimLeft(parsed.Path, "/"), "appservice/")
+}
+
+func normalizeFramePath(raw string, isWeChatStack bool) string {
+	value := strings.SplitN(raw, "#", 2)[0]
 	value = strings.SplitN(value, "?", 2)[0]
-	if parsed, err := url.Parse(value); err == nil && parsed.Scheme != "" {
-		value = parsed.Path
+	var parsed *url.URL
+	if u, err := url.Parse(value); err == nil && u.Scheme != "" {
+		parsed = u
+		value = u.Path
 	}
 	value = strings.TrimPrefix(value, "/")
-	value = strings.TrimPrefix(value, "appservice/")
-	value = strings.TrimPrefix(value, "__APP__/")
+	if isWeChatStack {
+		if isWeChatDevToolsFrameURL(parsed) {
+			value = strings.TrimPrefix(value, "appservice/")
+		}
+		if parsed == nil || parsed.Scheme == "weapp" ||
+			(parsed.Scheme == "https" && strings.EqualFold(parsed.Hostname(), "usr")) ||
+			isWeChatDevToolsFrameURL(parsed) {
+			value = strings.TrimPrefix(value, "__APP__/")
+		}
+	}
 	value = bundleHashPattern.ReplaceAllString(value, "$1<hash>$2")
 	return value
 }

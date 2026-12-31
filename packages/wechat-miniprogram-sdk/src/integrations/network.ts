@@ -313,7 +313,8 @@ function extractResponseBody(
 }
 
 function safeJson(value: unknown): string | undefined {
-  if (typeof value !== "object") return undefined;
+  if (typeof value !== "object" || value === null) return undefined;
+  if (value instanceof ArrayBuffer || ArrayBuffer.isView(value)) return undefined;
   try {
     return JSON.stringify(value);
   } catch {

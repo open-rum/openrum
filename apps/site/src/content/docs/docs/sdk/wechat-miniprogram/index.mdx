@@ -9,7 +9,7 @@ import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starli
 `@openrum/wechat-miniprogram` is a lightweight, zero-runtime-dependency OpenRUM SDK built for native **WeChat Mini Programs**. It sends **Envelope V1** payloads directly over `wx.request`, unlocking Realtime monitoring, Mobile Performance views (with multi-OS filtering across iOS, Android, HarmonyOS, macOS, and Windows), Issue grouping with main and subpackage Source Map symbolication, API monitoring, structured logs, and session timelines.
 
 <Aside type="note" title="Bundle budget and cross-framework compatibility">
-  The compiled package has zero runtime dependencies and stays under a 16 KiB gzip budget. Because frameworks such as Taro and uni-app compile down to the native `wx` runtime and `Page` constructors when targeting WeChat Mini Programs, core global error, network, and performance capture works out of the box too.
+  The compiled package has zero runtime dependencies and stays under a 20 KiB gzip budget (including full API body redaction, byte-bounded sharded offline persistence, and 413 batch splitting). Because frameworks such as Taro and uni-app compile down to the native `wx` runtime and `Page` constructors when targeting WeChat Mini Programs, core global error, network, and performance capture works out of the box too.
 </Aside>
 
 ## Quick start

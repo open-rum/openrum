@@ -24,7 +24,13 @@ import { installGlobalErrorHandlers } from "./integrations/errors.ts";
 import { installNetworkIntegration } from "./integrations/network.ts";
 import { installPagesIntegration } from "./integrations/pages.ts";
 import { installVitalsIntegration, rateMobileVital } from "./integrations/vitals.ts";
-import { parseMiniProgramDSN, scrubAttributes, scrubMeasurements, scrubText } from "./privacy.ts";
+import {
+  normalizeRoutePath,
+  parseMiniProgramDSN,
+  scrubAttributes,
+  scrubMeasurements,
+  scrubText,
+} from "./privacy.ts";
 import {
   deterministicFraction,
   normalizeSamplingOptions,
@@ -43,6 +49,7 @@ import type {
   LogOptions,
   Logger,
   WeChatMiniProgramClientOptions,
+  WxPageInstanceLike,
 } from "./types.ts";
 import {
   createWxHttpRequest,
@@ -57,7 +64,17 @@ import {
 
 const MODULE_LOADED_AT = nowMs();
 const DEFAULT_SESSION_TIMEOUT_MS = 30 * 60 * 1000;
+const VITAL_OBSERVER_GRACE_MS = 1_500;
 const VALID_ENVIRONMENTS = new Set(["development", "test", "staging", "production"]);
+
+interface PageTtidState {
+  route: string;
+  startedAt: number;
+  emitted: boolean;
+  pendingRouteMs?: number;
+  pendingFallbackMs?: number;
+  timer?: ReturnType<typeof setTimeout>;
+}
 
 export class WeChatMiniProgramClient {
   private readonly options: WeChatMiniProgramClientOptions;
@@ -75,8 +92,14 @@ export class WeChatMiniProgramClient {
   private throttledErrors = 0;
   private closed = false;
   private screenStartedAt = nowMs();
+  private hasPerformanceObserver = false;
   private coldStartEmitted = false;
-  private observerTtidSeen = false;
+  private pendingColdStartFallbackMs: number | null = null;
+  private coldStartFallbackTimer?: ReturnType<typeof setTimeout>;
+  private readonly pageTtidStates = new WeakMap<object, PageTtidState>();
+  private currentPageState: PageTtidState | null = null;
+  private readonly earlyFirstRenderByRoute = new Map<string, number>();
+  private readonly earlyRouteByRoute = new Map<string, number>();
 
   constructor(options: WeChatMiniProgramClientOptions) {
     const parsed = parseMiniProgramDSN(options.dsn);
@@ -211,13 +234,12 @@ export class WeChatMiniProgramClient {
       this.cleanups.push(
         installVitalsIntegration({
           wx,
-          recordVital: (name, value) => this.recordMobileVital(name, value),
-          onObserverColdStart: () => {
-            this.coldStartEmitted = true;
+          onObserverReady: () => {
+            this.hasPerformanceObserver = true;
           },
-          onObserverTtid: () => {
-            this.observerTtidSeen = true;
-          },
+          onAppLaunch: (duration) => this.handleObserverColdStart(duration),
+          onFirstRender: (duration, path) => this.handleObserverFirstRender(duration, path),
+          onRoute: (duration, path) => this.handleObserverRoute(duration, path),
         }),
       );
     }
@@ -226,14 +248,11 @@ export class WeChatMiniProgramClient {
       this.cleanups.push(
         installPagesIntegration({
           debug: options.debug,
-          onPageShow: (route) => {
-            this.trackScreen(route);
+          onPageShow: (route, instance) => {
+            this.trackScreenInternal(route, undefined, instance);
           },
-          onPageReady: () => {
-            if (options.captureVitals !== false && !this.observerTtidSeen) {
-              const ttid = Math.max(0, Math.round((nowMs() - this.screenStartedAt) * 100) / 100);
-              this.recordMobileVital("TTID", ttid);
-            }
+          onPageReady: (route, instance) => {
+            this.handlePageReady(route, instance);
           },
         }),
       );
@@ -245,6 +264,7 @@ export class WeChatMiniProgramClient {
           wx,
           sessionTimeoutMs: options.sessionTimeoutMs ?? DEFAULT_SESSION_TIMEOUT_MS,
           onBackground: () => {
+            this.flushPendingVitals();
             this.errorLimiter.flush();
             // Synchronously persist before WeChat suspends the JS thread, then best-effort flush.
             this.transport.checkpointSync();
@@ -302,7 +322,176 @@ export class WeChatMiniProgramClient {
     return this.remoteConfig.eventFields.has(field);
   }
 
+  private handleObserverColdStart(durationMs: number): void {
+    if (this.closed || this.coldStartEmitted || this.options.captureVitals === false) return;
+    this.clearColdStartFallback();
+    this.coldStartEmitted = true;
+    this.recordMobileVital("APP_START_COLD", durationMs);
+  }
+
+  private scheduleColdStartFallback(fallbackMs: number): void {
+    if (this.coldStartEmitted || this.options.captureVitals === false) return;
+    if (!this.hasPerformanceObserver) {
+      this.coldStartEmitted = true;
+      this.recordMobileVital("APP_START_COLD", fallbackMs);
+      return;
+    }
+    if (this.pendingColdStartFallbackMs !== null) return;
+    this.pendingColdStartFallbackMs = fallbackMs;
+    this.coldStartFallbackTimer = setTimeout(() => {
+      this.coldStartFallbackTimer = undefined;
+      this.flushPendingColdStart();
+    }, VITAL_OBSERVER_GRACE_MS);
+    if (typeof (this.coldStartFallbackTimer as { unref?: () => void }).unref === "function") {
+      (this.coldStartFallbackTimer as { unref: () => void }).unref();
+    }
+  }
+
+  private clearColdStartFallback(): void {
+    if (this.coldStartFallbackTimer) {
+      clearTimeout(this.coldStartFallbackTimer);
+      this.coldStartFallbackTimer = undefined;
+    }
+    this.pendingColdStartFallbackMs = null;
+  }
+
+  private flushPendingColdStart(): void {
+    if (this.closed || this.coldStartEmitted || this.pendingColdStartFallbackMs === null) {
+      this.clearColdStartFallback();
+      return;
+    }
+    const duration = this.pendingColdStartFallbackMs;
+    this.clearColdStartFallback();
+    this.coldStartEmitted = true;
+    this.recordMobileVital("APP_START_COLD", duration);
+  }
+
+  private emitPageTtid(state: PageTtidState, durationMs: number): void {
+    if (this.closed || state.emitted || this.options.captureVitals === false) return;
+    this.clearPageTtidTimer(state);
+    state.pendingRouteMs = undefined;
+    state.pendingFallbackMs = undefined;
+    state.emitted = true;
+    this.recordMobileVital("TTID", durationMs);
+  }
+
+  private clearPageTtidTimer(state: PageTtidState): void {
+    if (state.timer) {
+      clearTimeout(state.timer);
+      state.timer = undefined;
+    }
+  }
+
+  private schedulePageTtidFallback(state: PageTtidState): void {
+    if (state.emitted || state.timer) return;
+    state.timer = setTimeout(() => {
+      state.timer = undefined;
+      this.flushPageTtid(state);
+    }, VITAL_OBSERVER_GRACE_MS);
+    if (typeof (state.timer as { unref?: () => void }).unref === "function") {
+      (state.timer as { unref: () => void }).unref();
+    }
+  }
+
+  private flushPageTtid(state: PageTtidState | null): void {
+    if (!state || state.emitted || this.closed || this.options.captureVitals === false) {
+      if (state) this.clearPageTtidTimer(state);
+      return;
+    }
+    const value = state.pendingRouteMs ?? state.pendingFallbackMs;
+    if (value !== undefined) {
+      this.emitPageTtid(state, value);
+    } else {
+      this.clearPageTtidTimer(state);
+    }
+  }
+
+  private flushPendingVitals(): void {
+    this.flushPendingColdStart();
+    this.flushPageTtid(this.currentPageState);
+  }
+
+  private clearAllPendingVitals(): void {
+    this.clearColdStartFallback();
+    if (this.currentPageState) {
+      this.clearPageTtidTimer(this.currentPageState);
+      this.currentPageState.pendingRouteMs = undefined;
+      this.currentPageState.pendingFallbackMs = undefined;
+    }
+    this.earlyFirstRenderByRoute.clear();
+    this.earlyRouteByRoute.clear();
+  }
+
+  private handleObserverFirstRender(durationMs: number, rawPath?: string): void {
+    if (this.closed || this.options.captureVitals === false) return;
+    const path = rawPath ? normalizeRoutePath(rawPath) : undefined;
+    const current = this.currentPageState;
+    if (current && (!path || current.route === path)) {
+      this.emitPageTtid(current, durationMs);
+      return;
+    }
+    if (path) {
+      this.earlyRouteByRoute.delete(path);
+      this.earlyFirstRenderByRoute.set(path, (this.earlyFirstRenderByRoute.get(path) ?? 0) + 1);
+    }
+    this.recordMobileVital("TTID", durationMs);
+  }
+
+  private handleObserverRoute(durationMs: number, rawPath?: string): void {
+    if (this.closed || this.options.captureVitals === false) return;
+    const path = rawPath ? normalizeRoutePath(rawPath) : undefined;
+    const current = this.currentPageState;
+    if (current && (!path || current.route === path)) {
+      if (current.emitted) return;
+      current.pendingRouteMs = durationMs;
+      this.schedulePageTtidFallback(current);
+      return;
+    }
+    if (path) {
+      if ((this.earlyFirstRenderByRoute.get(path) ?? 0) > 0) return;
+      this.earlyRouteByRoute.set(path, durationMs);
+    }
+  }
+
+  private handlePageReady(route: string, instance?: WxPageInstanceLike): void {
+    if (this.closed || this.options.captureVitals === false) return;
+    const normalizedRoute = normalizeRoutePath(route);
+    let state =
+      instance && typeof instance === "object" ? this.pageTtidStates.get(instance) : undefined;
+    if (!state && this.currentPageState && this.currentPageState.route === normalizedRoute) {
+      state = this.currentPageState;
+    }
+    if (!state) {
+      state = {
+        route: normalizedRoute,
+        startedAt: this.screenStartedAt,
+        emitted: false,
+      };
+      if (instance && typeof instance === "object") {
+        this.pageTtidStates.set(instance, state);
+      }
+      this.currentPageState = state;
+    }
+    if (state.emitted) return;
+
+    const ttid = Math.max(0, Math.round((nowMs() - state.startedAt) * 100) / 100);
+    if (!this.hasPerformanceObserver) {
+      this.emitPageTtid(state, ttid);
+      return;
+    }
+    state.pendingFallbackMs = ttid;
+    this.schedulePageTtidFallback(state);
+  }
+
   trackScreen(route: string, title?: string): void {
+    this.trackScreenInternal(route, title);
+  }
+
+  private trackScreenInternal(
+    route: string,
+    title?: string,
+    instance?: WxPageInstanceLike,
+  ): void {
     if (this.closed) return;
     const now = nowMs();
     const prevRoute = this.context.route;
@@ -317,10 +506,37 @@ export class WeChatMiniProgramClient {
     }
 
     if (!this.coldStartEmitted && this.options.captureVitals !== false) {
-      this.coldStartEmitted = true;
       const coldMs = Math.max(0, Math.round((now - MODULE_LOADED_AT) * 100) / 100);
-      this.recordMobileVital("APP_START_COLD", coldMs);
+      this.scheduleColdStartFallback(coldMs);
     }
+
+    // Resolve or create per-page-instance TTID state.
+    let nextState =
+      instance && typeof instance === "object" ? this.pageTtidStates.get(instance) : undefined;
+    if (this.currentPageState && this.currentPageState !== nextState) {
+      this.flushPageTtid(this.currentPageState);
+    }
+    if (!nextState) {
+      nextState = {
+        route: updated.route,
+        startedAt: now,
+        emitted: false,
+      };
+      const earlyFirstRenderCount = this.earlyFirstRenderByRoute.get(updated.route) ?? 0;
+      if (earlyFirstRenderCount > 0) {
+        if (earlyFirstRenderCount === 1) this.earlyFirstRenderByRoute.delete(updated.route);
+        else this.earlyFirstRenderByRoute.set(updated.route, earlyFirstRenderCount - 1);
+        nextState.emitted = true;
+      } else if (this.earlyRouteByRoute.has(updated.route)) {
+        nextState.pendingRouteMs = this.earlyRouteByRoute.get(updated.route);
+        this.earlyRouteByRoute.delete(updated.route);
+        this.schedulePageTtidFallback(nextState);
+      }
+      if (instance && typeof instance === "object") {
+        this.pageTtidStates.set(instance, nextState);
+      }
+    }
+    this.currentPageState = nextState;
 
     this.screenStartedAt = now;
     const navType = this.supportsField("screen_change") ? "screen_change" : "route_change";
@@ -487,6 +703,7 @@ export class WeChatMiniProgramClient {
   }
 
   async flush(): Promise<void> {
+    this.flushPendingVitals();
     this.errorLimiter.flush();
     await this.transport.flush();
   }
@@ -495,6 +712,7 @@ export class WeChatMiniProgramClient {
     if (this.closed) return;
     this.closed = true;
     if (this.configTimer) clearTimeout(this.configTimer);
+    this.clearAllPendingVitals();
     for (const cleanup of this.cleanups) {
       cleanup();
     }
@@ -505,8 +723,10 @@ export class WeChatMiniProgramClient {
 
   async close(): Promise<void> {
     if (this.closed) return;
+    this.flushPendingVitals();
     this.closed = true;
     if (this.configTimer) clearTimeout(this.configTimer);
+    this.clearAllPendingVitals();
     for (const cleanup of this.cleanups) {
       cleanup();
     }
@@ -525,6 +745,7 @@ export class WeChatMiniProgramClient {
       sentEvents: this.transport.sentEvents,
       droppedEvents: this.transport.droppedEvents,
       throttledErrors: this.throttledErrors,
+      storageFailures: this.transport.storageFailures,
       stopped: this.transport.stopped,
       remoteConfigVersion: this.remoteConfig?.version ?? null,
     };
@@ -580,34 +801,82 @@ export class WeChatMiniProgramClient {
   }
 }
 
+const ALLOWED_ERROR_MESSAGE_FIELDS = ["message", "errMsg", "errmsg", "errorMessage"] as const;
+const ALLOWED_ERROR_CODE_FIELDS = ["errCode", "errno", "code", "statusCode"] as const;
+
 function normalizeThrownError(error: unknown): { name: string; message: string; stack?: string } {
   if (error instanceof Error) {
     return {
       name: error.name || "Error",
-      message: error.message || String(error),
+      message: error.message || error.name || "Unknown error",
       stack: error.stack,
     };
   }
   if (typeof error === "string") {
     return { name: "Error", message: error };
   }
-  if (error && typeof error === "object") {
+  if (error === null || error === undefined) {
+    return { name: "Error", message: "Unknown error" };
+  }
+  if (typeof error === "object") {
     const obj = error as Record<string, unknown>;
+    const rawName = typeof obj.name === "string" && obj.name.trim() ? obj.name.trim() : undefined;
+    const ctorName = safeConstructorName(error);
+    const name = rawName ?? (ctorName && ctorName !== "Object" ? ctorName : "Error");
+    const stack = typeof obj.stack === "string" ? obj.stack : undefined;
+
+    let message: string | undefined;
+    for (const field of ALLOWED_ERROR_MESSAGE_FIELDS) {
+      const candidate = obj[field];
+      if (typeof candidate === "string" && candidate.trim()) {
+        message = candidate.trim();
+        break;
+      }
+    }
+
+    let codeLabel: string | undefined;
+    for (const field of ALLOWED_ERROR_CODE_FIELDS) {
+      const candidate = obj[field];
+      if (typeof candidate === "number" && Number.isFinite(candidate)) {
+        codeLabel = `${field}: ${candidate}`;
+        break;
+      }
+      if (typeof candidate === "string" && /^[A-Za-z0-9_.:-]{1,64}$/.test(candidate.trim())) {
+        codeLabel = `${field}: ${candidate.trim()}`;
+        break;
+      }
+    }
+
+    if (message) {
+      return {
+        name,
+        message: codeLabel ? `${message} (${codeLabel})` : message,
+        stack,
+      };
+    }
+
+    const typeSummary = Array.isArray(error)
+      ? `Non-Error Array captured (length: ${error.length})`
+      : `Non-Error ${ctorName || "Object"} captured`;
     return {
-      name: typeof obj.name === "string" ? obj.name : "Error",
-      message: typeof obj.message === "string" ? obj.message : safeStringify(error),
-      stack: typeof obj.stack === "string" ? obj.stack : undefined,
+      name,
+      message: codeLabel ? `${typeSummary} (${codeLabel})` : typeSummary,
+      stack,
     };
   }
   return { name: "Error", message: String(error) };
 }
 
-function safeStringify(value: unknown): string {
+function safeConstructorName(value: object): string | undefined {
   try {
-    return JSON.stringify(value);
+    const ctor = (value as { constructor?: { name?: unknown } }).constructor;
+    if (typeof ctor?.name === "string" && /^[A-Za-z_$][\w$]{0,63}$/.test(ctor.name)) {
+      return ctor.name;
+    }
   } catch {
-    return String(value);
+    // Ignore hostile getters.
   }
+  return undefined;
 }
 
 function nowMs(): number {

@@ -38,3 +38,33 @@ onTapPay@subpkg/checkout/app-service.js:1:38912
 		t.Fatalf("WeChat JSC/DevTools frames = %v, want %v", gotMixed, wantMixed)
 	}
 }
+
+func TestParseInAppFramesDoesNotAlterWebOrRNPathsAndAudioFiles(t *testing.T) {
+	webStack := `TypeError: boom
+    at render (https://cdn.example.com/appservice/main.js:12:4)
+    at boot (https://cdn.example.com/__APP__/entry.js:3:1)
+    at playAudio (https://cdn.example.com/audio/WAContext.js:44:8)`
+
+	gotWeb := ParseInAppFrames(webStack, 4)
+	wantWeb := []string{
+		"render@appservice/main.js",
+		"boot@__APP__/entry.js",
+		"playaudio@audio/WAContext.js",
+	}
+	if !reflect.DeepEqual(gotWeb, wantWeb) {
+		t.Fatalf("Web frames regression: got %v, want %v", gotWeb, wantWeb)
+	}
+
+	rnStack := `TypeError: boom
+    at submitOrder (address at index.android.bundle:1:45210)
+    at onPress (app:///appservice/main.jsbundle:10:2)`
+
+	gotRN := ParseInAppFrames(rnStack, 4)
+	wantRN := []string{
+		"submitorder@index.android.bundle",
+		"onpress@appservice/main.jsbundle",
+	}
+	if !reflect.DeepEqual(gotRN, wantRN) {
+		t.Fatalf("RN frames regression: got %v, want %v", gotRN, wantRN)
+	}
+}

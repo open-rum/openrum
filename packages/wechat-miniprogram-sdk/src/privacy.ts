@@ -1,10 +1,10 @@
 import type { Attributes, Measurements } from "@openrum/protocol";
 
-const EMAIL_PATTERN = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
+const EMAIL_PATTERN = /\b[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,}\b/g;
 const BEARER_PATTERN = /\bBearer\s+[A-Za-z0-9\-._~+/]+=*/gi;
 const JWT_PATTERN = /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g;
 const SENSITIVE_KEY_PATTERN =
-  /(pass(word|wd)?|secret|token|authorization|cookie|set-cookie|api[-_]?key|credit[-_]?card|cvv|ssn)/i;
+  /(pass(word|wd)?|secret|token|authorization|cookie|set-cookie|api[-_]?key|credit[-_]?card|cvv|ssn|js[-_]?code|open[-_]?id|union[-_]?id|session[-_]?key|encrypted[-_]?data|wx[-_]?code|login[-_]?code|cloud[-_]?id)/i;
 
 export function scrubText(value: string, maxLength: number): string {
   const cleaned = value
