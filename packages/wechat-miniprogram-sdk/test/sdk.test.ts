@@ -339,33 +339,48 @@ void test("never serializes sensitive fields from unhandled promise rejections",
     password: "demo-secret-password",
   });
   mock.emitRejection({
+    errMsg: "login:ok",
+    code: "071aBcDeFgHiJkLmNoPqRsTuVwXyZ123",
+  });
+  mock.emitRejection({
     token: "raw-token-only",
     password: "raw-password-only",
+    name: "Alice Secret",
+    stack: "secret-business-stack-value",
     errCode: -1001,
     nested: { phone: "13800000000" },
   });
   mock.emitRawRejection({ reason: undefined });
+  mock.emitRawRejection({ message: "wrapper-secret" } as unknown as { reason?: unknown });
 
   await client.flush();
   await client.close();
 
   const errors = mock.sentEnvelopes.flatMap((env) => env.events).filter((e) => e.type === "error");
-  assert.equal(errors.length, 3);
+  assert.equal(errors.length, 5);
 
   const payloadText = JSON.stringify(errors);
   for (const secret of [
     "dummy-secret-token",
     "demo-secret-password",
+    "071aBcDeFgHiJkLmNoPqRsTuVwXyZ123",
     "raw-token-only",
     "raw-password-only",
+    "Alice Secret",
+    "secret-business-stack-value",
     "13800000000",
+    "wrapper-secret",
   ]) {
     assert.ok(!payloadText.includes(secret), `sensitive value leaked: ${secret}`);
   }
 
   assert.equal(errors[0]!.error.message, "request:fail timeout");
-  assert.equal(errors[1]!.error.message, "Non-Error Object captured (errCode: -1001)");
-  assert.equal(errors[2]!.error.message, "Unhandled promise rejection");
+  assert.equal(errors[1]!.error.message, "login:ok");
+  assert.equal(errors[2]!.error.name, "Error");
+  assert.equal(errors[2]!.error.stack, undefined);
+  assert.equal(errors[2]!.error.message, "Non-Error Object captured (errCode: -1001)");
+  assert.equal(errors[3]!.error.message, "Unhandled promise rejection");
+  assert.equal(errors[4]!.error.message, "Unhandled promise rejection");
 });
 
 void test("redacts request/response bodies and WeChat credentials even when global URL is undefined", async () => {
@@ -567,6 +582,75 @@ void test("splits batches by UTF-8 byte budget, shards WeChat Storage, and recov
     .filter((e) => e.type === "error")
     .map((e) => e.error.message);
   assert.equal(deliveredMessages.length, 18);
+});
+
+void test("persists 19 x ~107 KB in-budget events across 4 shards with zero silent loss", async () => {
+  const mock = createMockWx({ maxStorageItemBytes: 1024 * 1024 });
+
+  let suspended = true;
+  const pendingResolvers: Array<() => void> = [];
+  const firstHttp = () => {
+    if (!suspended) return Promise.resolve({ status: 202, headers: {} });
+    return new Promise<{ status: number; headers: Record<string, string> }>((resolve) => {
+      pendingResolvers.push(() => resolve({ status: 202, headers: {} }));
+    });
+  };
+
+  const first = new WeChatMiniProgramClient({
+    dsn: "https://orr_pk_wxmp@rum.example.com/ingest/v1/envelope",
+    wx: mock.wx,
+    httpRequest: firstHttp,
+    configEndpoint: false,
+    capturePages: false,
+    captureVitals: false,
+    errorDedupeWindowMs: 0,
+    maxErrorsPerMinute: 100,
+  });
+
+  // 19 errors x ~107 KB UTF-8 (using 3-byte CJK chars within 65,536 char stack cap) -> ~2.03 MB < 2 MiB
+  const pad = "汉".repeat(35_000); // 105,000 UTF-8 bytes
+  for (let i = 0; i < 19; i++) {
+    const err = new Error(`Shard boundary error #${i}`);
+    err.stack = `Error: #${i}\n${pad}`;
+    first.captureException(err);
+  }
+
+  mock.emitHide();
+  const snapBeforeKill = first.diagnostics();
+  assert.equal(snapBeforeKill.queuedEvents, 19);
+  assert.equal(snapBeforeKill.droppedEvents, 0);
+  assert.equal(snapBeforeKill.storageFailures, 0);
+
+  const persistedSnapshot = new Map(mock.storage);
+  const shardKeys = Array.from(persistedSnapshot.keys()).filter((k) => k.includes(".queue.chunk."));
+  assert.equal(shardKeys.length, 4);
+  for (const key of shardKeys) {
+    assert.ok(utf8ByteLength(persistedSnapshot.get(key) ?? "") <= 512 * 1024);
+  }
+
+  suspended = false;
+  for (const release of pendingResolvers) release();
+  await first.close();
+
+  const secondMock = createMockWx({ maxStorageItemBytes: 1024 * 1024 });
+  for (const [k, v] of persistedSnapshot) secondMock.storage.set(k, v);
+  const recovered: EnvelopeV1[] = [];
+  const second = new WeChatMiniProgramClient({
+    dsn: "https://orr_pk_wxmp@rum.example.com/ingest/v1/envelope",
+    wx: secondMock.wx,
+    httpRequest: async (input) => {
+      if (input.body) recovered.push(JSON.parse(input.body) as EnvelopeV1);
+      return { status: 202, headers: {} };
+    },
+    configEndpoint: false,
+    capturePages: false,
+    captureVitals: false,
+  });
+  await second.flush();
+  await second.close();
+
+  const recoveredErrors = recovered.flatMap((env) => env.events).filter((e) => e.type === "error");
+  assert.equal(recoveredErrors.length, 19, "expected all 19 in-budget events to recover");
 });
 
 void test("splits batches on HTTP 413 and drops only single oversized events", async () => {
@@ -781,6 +865,85 @@ void test("deduplicates out-of-order cold start and TTID vitals per page instanc
     assert.equal(vitals2.filter((e) => e.metric.name === "APP_START_COLD").length, 1);
     assert.equal(vitals2.filter((e) => e.metric.name === "TTID").length, 1);
     assert.equal(vitals2.find((e) => e.metric.name === "TTID")?.metric.value, 190);
+    const ttidEnv2 = mock2.sentEnvelopes.find((env) =>
+      env.events.some((e) => e.type === "mobile_vital" && e.metric.name === "TTID"),
+    );
+    assert.equal(ttidEnv2?.context.page.route, "/pages/home/index");
+
+    // Case 3: Cross-page out-of-order callback:
+    // A.onShow -> A.onReady -> B.onShow -> late firstRender(A, 217ms) -> B.onReady -> flush.
+    const mock3 = createMockWx();
+    const client3 = new WeChatMiniProgramClient({
+      dsn: "https://orr_pk_wxmp@rum.example.com/ingest/v1/envelope",
+      wx: mock3.wx,
+      configEndpoint: false,
+    });
+    const instA = { route: "pages/a/index" };
+    const instB = { route: "pages/b/index" };
+    (pageDef.onShow as (this: { route: string }) => void).call(instA);
+    (pageDef.onReady as (this: { route: string }) => void).call(instA);
+    (pageDef.onShow as (this: { route: string }) => void).call(instB);
+    mock3.emitPerf([
+      { entryType: "render", name: "firstRender", duration: 217, path: "pages/a/index" },
+    ]);
+    (pageDef.onReady as (this: { route: string }) => void).call(instB);
+    await client3.flush();
+    await client3.close();
+
+    const ttidsByRoute3 = new Map<string, number[]>();
+    for (const env of mock3.sentEnvelopes) {
+      const route = env.context.page.route ?? "<missing>";
+      for (const ev of env.events) {
+        if (ev.type === "mobile_vital" && ev.metric.name === "TTID") {
+          const list = ttidsByRoute3.get(route) ?? [];
+          list.push(ev.metric.value);
+          ttidsByRoute3.set(route, list);
+        }
+      }
+    }
+    assert.equal(
+      ttidsByRoute3.get("/pages/a/index")?.length,
+      1,
+      `expected 1 TTID attributed to /pages/a/index, got ${JSON.stringify(Object.fromEntries(ttidsByRoute3))}`,
+    );
+    assert.equal(
+      ttidsByRoute3.get("/pages/b/index")?.length,
+      1,
+      `expected 1 TTID attributed to /pages/b/index, got ${JSON.stringify(Object.fromEntries(ttidsByRoute3))}`,
+    );
+
+    // Case 4: A navigates to B before A.onReady, then late firstRender(A, 217ms) arrives:
+    // late native TTID must attribute back to /pages/a/index, not /pages/b/index.
+    const mock4 = createMockWx();
+    const client4 = new WeChatMiniProgramClient({
+      dsn: "https://orr_pk_wxmp@rum.example.com/ingest/v1/envelope",
+      wx: mock4.wx,
+      configEndpoint: false,
+    });
+    const instA4 = { route: "pages/a/index" };
+    const instB4 = { route: "pages/b/index" };
+    (pageDef.onShow as (this: { route: string }) => void).call(instA4);
+    (pageDef.onShow as (this: { route: string }) => void).call(instB4);
+    mock4.emitPerf([
+      { entryType: "render", name: "firstRender", duration: 217, path: "pages/a/index" },
+    ]);
+    (pageDef.onReady as (this: { route: string }) => void).call(instB4);
+    await client4.flush();
+    await client4.close();
+
+    const ttidsByRoute4 = new Map<string, number[]>();
+    for (const env of mock4.sentEnvelopes) {
+      const route = env.context.page.route ?? "<missing>";
+      for (const ev of env.events) {
+        if (ev.type === "mobile_vital" && ev.metric.name === "TTID") {
+          const list = ttidsByRoute4.get(route) ?? [];
+          list.push(ev.metric.value);
+          ttidsByRoute4.set(route, list);
+        }
+      }
+    }
+    assert.deepEqual(ttidsByRoute4.get("/pages/a/index"), [217]);
+    assert.equal(ttidsByRoute4.get("/pages/b/index")?.length, 1);
   } finally {
     g.Page = prevPage;
   }

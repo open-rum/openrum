@@ -47,6 +47,47 @@ export function utf8ByteLength(value: string): number {
   return bytes;
 }
 
+/** Splits a string into chunks each bounded by maxChunkBytes UTF-8 bytes without splitting surrogate pairs. */
+function sliceUtf8Chunks(value: string, maxChunkBytes: number): string[] {
+  const chunks: string[] = [];
+  let start = 0;
+  let bytes = 0;
+
+  for (let i = 0; i < value.length;) {
+    const code = value.charCodeAt(i);
+    let step = 1;
+    let charBytes: number;
+    if (code < 0x80) {
+      charBytes = 1;
+    } else if (code < 0x800) {
+      charBytes = 2;
+    } else if (code >= 0xd800 && code <= 0xdbff && i + 1 < value.length) {
+      const next = value.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        step = 2;
+        charBytes = 4;
+      } else {
+        charBytes = 3;
+      }
+    } else {
+      charBytes = 3;
+    }
+
+    if (bytes > 0 && bytes + charBytes > maxChunkBytes) {
+      chunks.push(value.slice(start, i));
+      start = i;
+      bytes = 0;
+    }
+    bytes += charBytes;
+    i += step;
+  }
+
+  if (start < value.length) {
+    chunks.push(value.slice(start));
+  }
+  return chunks;
+}
+
 export interface QueuedItem {
   event: EventV1;
   context: EventContext;
@@ -65,15 +106,10 @@ export interface TransportOptions {
   debug?: boolean;
 }
 
-interface PersistedMetaV2 {
-  v: 2;
+interface PersistedMetaV3 {
+  v: 3;
   chunks: number;
   retryAt: number;
-}
-
-interface PersistedSnapshotV1 {
-  items?: QueuedItem[];
-  retryAt?: number;
 }
 
 export class Transport {
@@ -122,10 +158,6 @@ export class Transport {
         ? Math.min(options.maxBatchBytes, MAX_INGEST_BYTES)
         : DEFAULT_MAX_BATCH_BYTES;
     this.effectiveMaxBatchBytes = this.maxBatchBytes;
-    this.maxQueueBytes =
-      typeof options.maxQueueBytes === "number" && options.maxQueueBytes > 0
-        ? options.maxQueueBytes
-        : DEFAULT_MAX_QUEUE_BYTES;
     this.maxStorageShardBytes =
       typeof options.maxStorageShardBytes === "number" && options.maxStorageShardBytes > 0
         ? Math.min(options.maxStorageShardBytes, MAX_SINGLE_STORAGE_SHARD_BYTES)
@@ -134,6 +166,19 @@ export class Transport {
       typeof options.maxStorageShards === "number" && options.maxStorageShards >= 1
         ? Math.trunc(options.maxStorageShards)
         : DEFAULT_MAX_STORAGE_SHARDS;
+    const requestedQueueBytes =
+      typeof options.maxQueueBytes === "number" && options.maxQueueBytes > 0
+        ? options.maxQueueBytes
+        : DEFAULT_MAX_QUEUE_BYTES;
+    // Keep queue byte budget aligned with total sharded storage capacity (minus JSON array framing)
+    // so persisted checkpoints never silently truncate in-budget queued items.
+    const storageCapacityBytes = Math.max(
+      1024,
+      this.maxStorageShardBytes * this.maxStorageShards - (MAX_QUEUE_SIZE + 16),
+    );
+    this.maxQueueBytes = options.storage
+      ? Math.min(requestedQueueBytes, storageCapacityBytes)
+      : requestedQueueBytes;
     this.httpRequest = options.httpRequest;
     this.storage = options.storage;
     this.debug = options.debug === true;
@@ -171,9 +216,9 @@ export class Transport {
   }
 
   private totalQueueBytes(): number {
-    let total = 0;
-    for (const item of this.queue) {
-      total += this.estimateItemBytes(item);
+    let total = 2; // "[]"
+    for (let i = 0; i < this.queue.length; i++) {
+      total += (i > 0 ? 1 : 0) + this.estimateItemBytes(this.queue[i]!);
     }
     return total;
   }
@@ -189,29 +234,69 @@ export class Transport {
     if (!this.storage) return;
     const previous = closing.get(this.storage)?.get(this.queueKey);
     if (previous) await previous;
-    const read = async (key: string): Promise<unknown> => {
+    const readRaw = async (key: string): Promise<string | null> => {
       try {
         const raw = await this.storage!.getItem(key);
-        return raw ? JSON.parse(raw) : null;
+        return typeof raw === "string" && raw.length > 0 ? raw : null;
       } catch (err) {
         this.recordStorageFailure("restore", err);
         return null;
       }
     };
-    const [rawState, rawFatal] = await Promise.all([read(this.queueKey), read(this.fatalKey)]);
+    const readJson = async (key: string): Promise<unknown> => {
+      const raw = await readRaw(key);
+      if (!raw) return null;
+      try {
+        return JSON.parse(raw);
+      } catch (err) {
+        this.recordStorageFailure("restore-parse", err);
+        return null;
+      }
+    };
+
+    const [rawState, rawFatal] = await Promise.all([
+      readJson(this.queueKey),
+      readJson(this.fatalKey),
+    ]);
     const restored: QueuedItem[] = [];
     let restoredRetryAt = 0;
 
     if (rawState && typeof rawState === "object") {
-      const state = rawState as Partial<PersistedMetaV2 & PersistedSnapshotV1>;
+      const state = rawState as {
+        v?: number;
+        chunks?: number;
+        items?: QueuedItem[];
+        retryAt?: number;
+      };
       if (typeof state.retryAt === "number" && Number.isFinite(state.retryAt)) {
         restoredRetryAt = state.retryAt;
       }
-      if (state.v === 2 && typeof state.chunks === "number" && state.chunks >= 0) {
+      if (state.v === 3 && typeof state.chunks === "number" && state.chunks >= 0) {
+        const chunkCount = Math.min(Math.trunc(state.chunks), 64);
+        this.persistedChunkCount = chunkCount;
+        if (chunkCount > 0) {
+          const rawShards = await Promise.all(
+            Array.from({ length: chunkCount }, (_, i) => readRaw(this.shardKey(i))),
+          );
+          if (rawShards.every((part) => typeof part === "string")) {
+            try {
+              const parsed = JSON.parse(rawShards.join(""));
+              if (Array.isArray(parsed)) {
+                restored.push(...(parsed as QueuedItem[]));
+              }
+            } catch (err) {
+              this.recordStorageFailure("restore-join", err);
+            }
+          } else {
+            this.recordStorageFailure("restore-missing-shard", "one or more queue shards missing");
+          }
+        }
+        this.hasSnapshot = chunkCount > 0 || restoredRetryAt > Date.now();
+      } else if (state.v === 2 && typeof state.chunks === "number" && state.chunks >= 0) {
         const chunkCount = Math.min(Math.trunc(state.chunks), 64);
         this.persistedChunkCount = chunkCount;
         const shardPayloads = await Promise.all(
-          Array.from({ length: chunkCount }, (_, i) => read(this.shardKey(i))),
+          Array.from({ length: chunkCount }, (_, i) => readJson(this.shardKey(i))),
         );
         for (const payload of shardPayloads) {
           if (Array.isArray(payload)) {
@@ -306,57 +391,23 @@ export class Transport {
     else if (this.retryAt) void this.checkpoint();
   }
 
-  private planStorageShards(): string[] {
-    const shards: string[] = [];
-    let currentItems: string[] = [];
-    let currentBytes = 2; // "[]"
-
-    for (const item of this.queue) {
-      let serialized: string;
-      try {
-        serialized = JSON.stringify(item);
-      } catch (err) {
-        this.recordStorageFailure("serialize", err);
-        continue;
-      }
-      const itemBytes = utf8ByteLength(serialized);
-      const separator = currentItems.length > 0 ? 1 : 0;
-
-      if (itemBytes + 2 > this.maxStorageShardBytes) {
-        if (currentItems.length > 0) {
-          shards.push(`[${currentItems.join(",")}]`);
-          currentItems = [];
-          currentBytes = 2;
-          if (shards.length >= this.maxStorageShards) break;
-        }
-        if (itemBytes + 2 <= MAX_SINGLE_STORAGE_SHARD_BYTES) {
-          shards.push(`[${serialized}]`);
-          if (shards.length >= this.maxStorageShards) break;
-        } else {
-          this.recordStorageFailure(
-            "shard-size",
-            "item exceeds single WeChat Storage key limit and was skipped from persistence",
-          );
-        }
-        continue;
-      }
-
-      if (
-        currentItems.length > 0 &&
-        currentBytes + separator + itemBytes > this.maxStorageShardBytes
-      ) {
-        shards.push(`[${currentItems.join(",")}]`);
-        currentItems = [];
-        currentBytes = 2;
-        if (shards.length >= this.maxStorageShards) break;
-      }
-
-      currentItems.push(serialized);
-      currentBytes += (currentItems.length > 1 ? 1 : 0) + itemBytes;
+  private planStorageShards(): string[] | null {
+    if (this.queue.length === 0) return [];
+    let serialized: string;
+    try {
+      serialized = JSON.stringify(this.queue);
+    } catch (err) {
+      this.recordStorageFailure("serialize", err);
+      return null;
     }
 
-    if (currentItems.length > 0 && shards.length < this.maxStorageShards) {
-      shards.push(`[${currentItems.join(",")}]`);
+    const shards = sliceUtf8Chunks(serialized, this.maxStorageShardBytes);
+    if (shards.length > this.maxStorageShards) {
+      this.recordStorageFailure(
+        "shard-capacity",
+        `serialized queue requires ${shards.length} shards (limit ${this.maxStorageShards})`,
+      );
+      return null;
     }
     return shards;
   }
@@ -390,28 +441,24 @@ export class Transport {
     }
 
     const shards = this.planStorageShards();
-    let written = 0;
+    if (shards === null) return;
+
     for (let i = 0; i < shards.length; i++) {
       try {
         this.storage.setItemSync(this.shardKey(i), shards[i]!);
-        written += 1;
       } catch (err) {
         this.recordStorageFailure("write-sync", err);
-        break;
+        return;
       }
     }
 
-    if (written === 0 && shards.length > 0 && !hasPendingRetry) {
-      return;
-    }
-
-    const meta: PersistedMetaV2 = { v: 2, chunks: written, retryAt: this.retryAt };
+    const meta: PersistedMetaV3 = { v: 3, chunks: shards.length, retryAt: this.retryAt };
     try {
       this.storage.setItemSync(this.queueKey, JSON.stringify(meta));
       const previousCount = this.persistedChunkCount;
-      this.persistedChunkCount = written;
-      this.hasSnapshot = written > 0 || hasPendingRetry;
-      for (let i = written; i < previousCount; i++) {
+      this.persistedChunkCount = shards.length;
+      this.hasSnapshot = shards.length > 0 || hasPendingRetry;
+      for (let i = shards.length; i < previousCount; i++) {
         removeSync(this.shardKey(i));
       }
     } catch (err) {
@@ -761,28 +808,27 @@ export class Transport {
             }
 
             const shards = this.planStorageShards();
-            let written = 0;
+            if (shards === null) continue;
+
+            let failed = false;
             for (let i = 0; i < shards.length; i++) {
               try {
                 await storage.setItem(this.shardKey(i), shards[i]!);
-                written += 1;
               } catch (err) {
                 this.recordStorageFailure("write", err);
+                failed = true;
                 break;
               }
             }
+            if (failed) continue;
 
-            if (written === 0 && shards.length > 0 && !retryPending) {
-              continue;
-            }
-
-            const meta: PersistedMetaV2 = { v: 2, chunks: written, retryAt: this.retryAt };
+            const meta: PersistedMetaV3 = { v: 3, chunks: shards.length, retryAt: this.retryAt };
             try {
               await storage.setItem(this.queueKey, JSON.stringify(meta));
               const previousCount = this.persistedChunkCount;
-              this.persistedChunkCount = written;
-              this.hasSnapshot = written > 0 || retryPending;
-              for (let i = written; i < previousCount; i++) {
+              this.persistedChunkCount = shards.length;
+              this.hasSnapshot = shards.length > 0 || retryPending;
+              for (let i = shards.length; i < previousCount; i++) {
                 await removeAsync(this.shardKey(i));
               }
             } catch (err) {

@@ -211,16 +211,31 @@ func normalizeJSFunctionName(raw string) string {
 	return name
 }
 
+var wechatBareAppServiceFrame = regexp.MustCompile(`(?i)(?:^|[\s(@])(?:[a-z0-9._-]+/)*app-service\.js:\d+:\d+`)
+var wechatDevToolsAppServiceStack = regexp.MustCompile(`(?i)https?://(?:127\.0\.0\.1|localhost)(?::\d+)?/appservice/`)
+
 func looksLikeWeChatMiniProgramStack(stack string) bool {
 	lower := strings.ToLower(stack)
-	return strings.Contains(lower, "waservicemaincontext.js") ||
+	if strings.Contains(lower, "waservicemaincontext.js") ||
 		strings.Contains(lower, "wasubcontext.js") ||
 		strings.Contains(lower, "https://usr/") ||
 		strings.Contains(lower, "https://appservice.qq.com/") ||
 		strings.Contains(lower, "weapp://") ||
-		strings.Contains(lower, "app-service.js") ||
 		strings.Contains(lower, "https://lib/waservice") ||
-		strings.Contains(lower, "https://lib/wagame")
+		strings.Contains(lower, "https://lib/wasubcontext") ||
+		strings.Contains(lower, "https://lib/wagame") ||
+		wechatDevToolsAppServiceStack.MatchString(stack) {
+		return true
+	}
+	for _, line := range strings.Split(stack, "\n") {
+		if strings.Contains(line, "://") {
+			continue
+		}
+		if wechatBareAppServiceFrame.MatchString(line) {
+			return true
+		}
+	}
+	return false
 }
 
 func isWeChatRuntimeFrame(lower string) bool {

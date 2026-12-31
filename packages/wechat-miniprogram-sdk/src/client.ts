@@ -3,6 +3,7 @@ import type {
   CustomEvent,
   DeviceContext,
   ErrorEvent,
+  EventContext,
   EventV1,
   LogEvent,
   LogLevel,
@@ -65,12 +66,14 @@ import {
 const MODULE_LOADED_AT = nowMs();
 const DEFAULT_SESSION_TIMEOUT_MS = 30 * 60 * 1000;
 const VITAL_OBSERVER_GRACE_MS = 1_500;
+const MAX_RECENT_PAGES = 20;
 const VALID_ENVIRONMENTS = new Set(["development", "test", "staging", "production"]);
 
 interface PageTtidState {
   route: string;
   startedAt: number;
   emitted: boolean;
+  contextSnapshot: EventContext;
   pendingRouteMs?: number;
   pendingFallbackMs?: number;
   timer?: ReturnType<typeof setTimeout>;
@@ -97,6 +100,7 @@ export class WeChatMiniProgramClient {
   private pendingColdStartFallbackMs: number | null = null;
   private coldStartFallbackTimer?: ReturnType<typeof setTimeout>;
   private readonly pageTtidStates = new WeakMap<object, PageTtidState>();
+  private readonly recentPagesByRoute = new Map<string, PageTtidState>();
   private currentPageState: PageTtidState | null = null;
   private readonly earlyFirstRenderByRoute = new Map<string, number>();
   private readonly earlyRouteByRoute = new Map<string, number>();
@@ -322,6 +326,21 @@ export class WeChatMiniProgramClient {
     return this.remoteConfig.eventFields.has(field);
   }
 
+  private snapshotContext(): EventContext {
+    return this.context.snapshot({
+      includeDeviceContext: this.supportsField("device_context"),
+    });
+  }
+
+  private rememberRecentPage(state: PageTtidState): void {
+    this.recentPagesByRoute.delete(state.route);
+    this.recentPagesByRoute.set(state.route, state);
+    if (this.recentPagesByRoute.size > MAX_RECENT_PAGES) {
+      const oldestKey = this.recentPagesByRoute.keys().next().value;
+      if (oldestKey !== undefined) this.recentPagesByRoute.delete(oldestKey);
+    }
+  }
+
   private handleObserverColdStart(durationMs: number): void {
     if (this.closed || this.coldStartEmitted || this.options.captureVitals === false) return;
     this.clearColdStartFallback();
@@ -366,13 +385,18 @@ export class WeChatMiniProgramClient {
     this.recordMobileVital("APP_START_COLD", duration);
   }
 
-  private emitPageTtid(state: PageTtidState, durationMs: number): void {
+  private emitPageTtid(state: PageTtidState, durationMs: number, useStateContext: boolean): void {
     if (this.closed || state.emitted || this.options.captureVitals === false) return;
     this.clearPageTtidTimer(state);
     state.pendingRouteMs = undefined;
     state.pendingFallbackMs = undefined;
     state.emitted = true;
-    this.recordMobileVital("TTID", durationMs);
+    this.recordMobileVital(
+      "TTID",
+      durationMs,
+      undefined,
+      useStateContext ? state.contextSnapshot : undefined,
+    );
   }
 
   private clearPageTtidTimer(state: PageTtidState): void {
@@ -386,21 +410,21 @@ export class WeChatMiniProgramClient {
     if (state.emitted || state.timer) return;
     state.timer = setTimeout(() => {
       state.timer = undefined;
-      this.flushPageTtid(state);
+      this.flushPageTtid(state, state !== this.currentPageState);
     }, VITAL_OBSERVER_GRACE_MS);
     if (typeof (state.timer as { unref?: () => void }).unref === "function") {
       (state.timer as { unref: () => void }).unref();
     }
   }
 
-  private flushPageTtid(state: PageTtidState | null): void {
+  private flushPageTtid(state: PageTtidState | null, useStateContext: boolean): void {
     if (!state || state.emitted || this.closed || this.options.captureVitals === false) {
       if (state) this.clearPageTtidTimer(state);
       return;
     }
     const value = state.pendingRouteMs ?? state.pendingFallbackMs;
     if (value !== undefined) {
-      this.emitPageTtid(state, value);
+      this.emitPageTtid(state, value, useStateContext);
     } else {
       this.clearPageTtidTimer(state);
     }
@@ -408,7 +432,13 @@ export class WeChatMiniProgramClient {
 
   private flushPendingVitals(): void {
     this.flushPendingColdStart();
-    this.flushPageTtid(this.currentPageState);
+    this.flushPageTtid(this.currentPageState, false);
+    if (!this.closed && this.options.captureVitals !== false) {
+      for (const duration of this.earlyFirstRenderByRoute.values()) {
+        this.recordMobileVital("TTID", duration);
+      }
+      this.earlyFirstRenderByRoute.clear();
+    }
   }
 
   private clearAllPendingVitals(): void {
@@ -418,6 +448,12 @@ export class WeChatMiniProgramClient {
       this.currentPageState.pendingRouteMs = undefined;
       this.currentPageState.pendingFallbackMs = undefined;
     }
+    for (const state of this.recentPagesByRoute.values()) {
+      this.clearPageTtidTimer(state);
+      state.pendingRouteMs = undefined;
+      state.pendingFallbackMs = undefined;
+    }
+    this.recentPagesByRoute.clear();
     this.earlyFirstRenderByRoute.clear();
     this.earlyRouteByRoute.clear();
   }
@@ -427,12 +463,22 @@ export class WeChatMiniProgramClient {
     const path = rawPath ? normalizeRoutePath(rawPath) : undefined;
     const current = this.currentPageState;
     if (current && (!path || current.route === path)) {
-      this.emitPageTtid(current, durationMs);
+      this.emitPageTtid(current, durationMs, false);
       return;
     }
     if (path) {
+      const recent = this.recentPagesByRoute.get(path);
+      if (recent) {
+        // Late callback for a previously shown page: deduplicate if already emitted,
+        // or attribute back to that page's own context snapshot (never to the new page).
+        if (!recent.emitted) {
+          this.emitPageTtid(recent, durationMs, true);
+        }
+        return;
+      }
       this.earlyRouteByRoute.delete(path);
-      this.earlyFirstRenderByRoute.set(path, (this.earlyFirstRenderByRoute.get(path) ?? 0) + 1);
+      this.earlyFirstRenderByRoute.set(path, durationMs);
+      return;
     }
     this.recordMobileVital("TTID", durationMs);
   }
@@ -448,7 +494,15 @@ export class WeChatMiniProgramClient {
       return;
     }
     if (path) {
-      if ((this.earlyFirstRenderByRoute.get(path) ?? 0) > 0) return;
+      const recent = this.recentPagesByRoute.get(path);
+      if (recent) {
+        if (!recent.emitted) {
+          recent.pendingRouteMs = durationMs;
+          this.schedulePageTtidFallback(recent);
+        }
+        return;
+      }
+      if (this.earlyFirstRenderByRoute.has(path)) return;
       this.earlyRouteByRoute.set(path, durationMs);
     }
   }
@@ -466,17 +520,19 @@ export class WeChatMiniProgramClient {
         route: normalizedRoute,
         startedAt: this.screenStartedAt,
         emitted: false,
+        contextSnapshot: this.snapshotContext(),
       };
       if (instance && typeof instance === "object") {
         this.pageTtidStates.set(instance, state);
       }
+      this.rememberRecentPage(state);
       this.currentPageState = state;
     }
     if (state.emitted) return;
 
     const ttid = Math.max(0, Math.round((nowMs() - state.startedAt) * 100) / 100);
     if (!this.hasPerformanceObserver) {
-      this.emitPageTtid(state, ttid);
+      this.emitPageTtid(state, ttid, state !== this.currentPageState);
       return;
     }
     state.pendingFallbackMs = ttid;
@@ -490,6 +546,15 @@ export class WeChatMiniProgramClient {
   private trackScreenInternal(route: string, title?: string, instance?: WxPageInstanceLike): void {
     if (this.closed) return;
     const now = nowMs();
+
+    // Settle the outgoing page's pending TTID BEFORE mutating context to the incoming page,
+    // so the outgoing page's TTID is attributed to its own route and page_id.
+    const existingState =
+      instance && typeof instance === "object" ? this.pageTtidStates.get(instance) : undefined;
+    if (this.currentPageState && this.currentPageState !== existingState) {
+      this.flushPageTtid(this.currentPageState, true);
+    }
+
     const prevRoute = this.context.route;
     const updated = this.context.setRoute(route, title);
 
@@ -506,33 +571,36 @@ export class WeChatMiniProgramClient {
       this.scheduleColdStartFallback(coldMs);
     }
 
-    // Resolve or create per-page-instance TTID state.
-    let nextState =
-      instance && typeof instance === "object" ? this.pageTtidStates.get(instance) : undefined;
-    if (this.currentPageState && this.currentPageState !== nextState) {
-      this.flushPageTtid(this.currentPageState);
-    }
+    // Resolve or create per-page-instance TTID state with the incoming page's context snapshot.
+    let nextState = existingState;
     if (!nextState) {
       nextState = {
         route: updated.route,
         startedAt: now,
         emitted: false,
+        contextSnapshot: this.snapshotContext(),
       };
-      const earlyFirstRenderCount = this.earlyFirstRenderByRoute.get(updated.route) ?? 0;
-      if (earlyFirstRenderCount > 0) {
-        if (earlyFirstRenderCount === 1) this.earlyFirstRenderByRoute.delete(updated.route);
-        else this.earlyFirstRenderByRoute.set(updated.route, earlyFirstRenderCount - 1);
-        nextState.emitted = true;
+      if (instance && typeof instance === "object") {
+        this.pageTtidStates.set(instance, nextState);
+      }
+    } else {
+      nextState.contextSnapshot = this.snapshotContext();
+    }
+    this.rememberRecentPage(nextState);
+    this.currentPageState = nextState;
+
+    if (!nextState.emitted) {
+      const earlyFirstRender = this.earlyFirstRenderByRoute.get(updated.route);
+      if (earlyFirstRender !== undefined) {
+        this.earlyFirstRenderByRoute.delete(updated.route);
+        this.earlyRouteByRoute.delete(updated.route);
+        this.emitPageTtid(nextState, earlyFirstRender, false);
       } else if (this.earlyRouteByRoute.has(updated.route)) {
         nextState.pendingRouteMs = this.earlyRouteByRoute.get(updated.route);
         this.earlyRouteByRoute.delete(updated.route);
         this.schedulePageTtidFallback(nextState);
       }
-      if (instance && typeof instance === "object") {
-        this.pageTtidStates.set(instance, nextState);
-      }
     }
-    this.currentPageState = nextState;
 
     this.screenStartedAt = now;
     const navType = this.supportsField("screen_change") ? "screen_change" : "route_change";
@@ -551,7 +619,12 @@ export class WeChatMiniProgramClient {
     this.recordMobileVital("TTFD", ttfd);
   }
 
-  recordMobileVital(name: MobileVitalName, value: number, delta?: number): void {
+  recordMobileVital(
+    name: MobileVitalName,
+    value: number,
+    delta?: number,
+    explicitContext?: EventContext,
+  ): void {
     if (this.closed || !Number.isFinite(value) || value < 0) return;
     if (!this.supportsField("mobile_vital")) return;
     const event: MobileVitalEvent = {
@@ -565,7 +638,7 @@ export class WeChatMiniProgramClient {
         rating: rateMobileVital(name, value),
       },
     };
-    this.enqueueEvent(event);
+    this.enqueueEvent(event, undefined, explicitContext);
   }
 
   captureException(error: unknown, options: CaptureErrorOptions = {}): void {
@@ -619,9 +692,7 @@ export class WeChatMiniProgramClient {
         ? { session_sampled: false }
         : {}),
     };
-    const context = this.context.snapshot({
-      includeDeviceContext: this.supportsField("device_context"),
-    });
+    const context = this.snapshotContext();
     this.errorLimiter.track(key, { event: enriched, context });
     this.transport.enqueue({ event: enriched, context }, fatal);
   }
@@ -771,17 +842,23 @@ export class WeChatMiniProgramClient {
     this.transport.enqueue({ event: summary, context: first.context });
   }
 
-  private enqueueEvent(event: EventV1, trace?: { trace_id: string; span_id?: string }): void {
+  private enqueueEvent(
+    event: EventV1,
+    trace?: { trace_id: string; span_id?: string },
+    explicitContext?: EventContext,
+  ): void {
     const transformed = this.applyBeforeSend(event);
     if (!transformed) return;
     if (!shouldSample(this.sessionFraction, transformed.type, this.sampling)) return;
 
     const rate = sampleRateFor(transformed.type, this.sampling);
     const enriched: EventV1 = { ...transformed, sample_rate: rate };
-    const context = this.context.snapshot({
-      includeDeviceContext: this.supportsField("device_context"),
-      trace,
-    });
+    const context =
+      explicitContext ??
+      this.context.snapshot({
+        includeDeviceContext: this.supportsField("device_context"),
+        trace,
+      });
     this.transport.enqueue({ event: enriched, context });
   }
 
@@ -798,7 +875,9 @@ export class WeChatMiniProgramClient {
 }
 
 const ALLOWED_ERROR_MESSAGE_FIELDS = ["message", "errMsg", "errmsg", "errorMessage"] as const;
-const ALLOWED_ERROR_CODE_FIELDS = ["errCode", "errno", "code", "statusCode"] as const;
+const ALLOWED_NUMERIC_ERROR_CODE_FIELDS = ["errCode", "errno", "statusCode", "code"] as const;
+const ERROR_NAME_PATTERN = /^[A-Z][A-Za-z0-9_$]{0,62}(?:Error|Exception)$/;
+const STACK_FRAME_HINT_PATTERN = /(?:^\s*at\s+.+|:\d+:\d+)/m;
 
 function normalizeThrownError(error: unknown): { name: string; message: string; stack?: string } {
   if (error instanceof Error) {
@@ -816,10 +895,17 @@ function normalizeThrownError(error: unknown): { name: string; message: string; 
   }
   if (typeof error === "object") {
     const obj = error as Record<string, unknown>;
-    const rawName = typeof obj.name === "string" && obj.name.trim() ? obj.name.trim() : undefined;
+    const rawName = typeof obj.name === "string" ? obj.name.trim() : "";
     const ctorName = safeConstructorName(error);
-    const name = rawName ?? (ctorName && ctorName !== "Object" ? ctorName : "Error");
-    const stack = typeof obj.stack === "string" ? obj.stack : undefined;
+    const name = ERROR_NAME_PATTERN.test(rawName)
+      ? rawName
+      : ctorName && ERROR_NAME_PATTERN.test(ctorName)
+        ? ctorName
+        : "Error";
+    const stack =
+      typeof obj.stack === "string" && STACK_FRAME_HINT_PATTERN.test(obj.stack)
+        ? obj.stack
+        : undefined;
 
     let message: string | undefined;
     for (const field of ALLOWED_ERROR_MESSAGE_FIELDS) {
@@ -830,15 +916,13 @@ function normalizeThrownError(error: unknown): { name: string; message: string; 
       }
     }
 
+    // Only accept numeric error codes so credential strings such as wx.login's `code`
+    // can never leak into error messages.
     let codeLabel: string | undefined;
-    for (const field of ALLOWED_ERROR_CODE_FIELDS) {
+    for (const field of ALLOWED_NUMERIC_ERROR_CODE_FIELDS) {
       const candidate = obj[field];
       if (typeof candidate === "number" && Number.isFinite(candidate)) {
         codeLabel = `${field}: ${candidate}`;
-        break;
-      }
-      if (typeof candidate === "string" && /^[A-Za-z0-9_.:-]{1,64}$/.test(candidate.trim())) {
-        codeLabel = `${field}: ${candidate.trim()}`;
         break;
       }
     }

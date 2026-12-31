@@ -55,6 +55,18 @@ func TestParseInAppFramesDoesNotAlterWebOrRNPathsAndAudioFiles(t *testing.T) {
 		t.Fatalf("Web frames regression: got %v, want %v", gotWeb, wantWeb)
 	}
 
+	webAppServiceStack := `TypeError: boom
+    at submit (https://cdn.example.com/app-service.js:12:4)
+    at playAudio (https://cdn.example.com/audio/WAContext.js:44:8)`
+	gotWebAppService := ParseInAppFrames(webAppServiceStack, 4)
+	wantWebAppService := []string{
+		"submit@app-service.js",
+		"playaudio@audio/WAContext.js",
+	}
+	if !reflect.DeepEqual(gotWebAppService, wantWebAppService) {
+		t.Fatalf("Web app-service.js regression: got %v, want %v", gotWebAppService, wantWebAppService)
+	}
+
 	rnStack := `TypeError: boom
     at submitOrder (address at index.android.bundle:1:45210)
     at onPress (app:///appservice/main.jsbundle:10:2)`
