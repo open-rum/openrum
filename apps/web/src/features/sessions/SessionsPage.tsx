@@ -17,6 +17,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AsyncError } from "@/components/ui/AsyncState";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
+  ConsoleFilterBar,
   ConsolePage,
   ConsolePageContent,
   ConsolePageHeader,
@@ -66,10 +67,9 @@ import {
   type SessionSummary,
 } from "@/lib/api/sessions";
 import { useRouteProject } from "@/lib/projects/useRouteProject";
-import type { Project } from "@/lib/api/projects";
+import { isNativeSDKPlatform, type Project } from "@/lib/api/projects";
 import { searchErrorFrom } from "@/lib/api/search";
 import { equalsTerm, foldIntoQuery, textTerm } from "@/lib/search/legacy";
-import { joinTerms, queryTerms } from "@/lib/search/query";
 import { cn } from "@/lib/utils";
 import { SessionClientMeta } from "./SessionClientMeta";
 import { SessionFilterComposer } from "./SessionFilterComposer";
@@ -78,12 +78,6 @@ import { SessionSignals } from "./SessionSignals";
 import { rollingRangeEnd } from "@/lib/filters/timeRange";
 import { writeClipboardText } from "@/lib/clipboard";
 
-const signals = [
-  { term: "errors:>0", label: tr("含错误"), color: "bg-error" },
-  { term: "api_failures:>0", label: tr("API 失败"), color: "bg-warning" },
-  { term: "slowest_api:>=1s", label: tr("慢请求"), color: "bg-warning" },
-  { term: "poor_vitals:>0", label: tr("体验较差"), color: "bg-primary" },
-];
 export function SessionsPage() {
   const { projectId } = useParams({ strict: false }) as { projectId?: string };
   const { project, isLoading } = useRouteProject(projectId);
@@ -105,7 +99,7 @@ export function SessionsPage() {
       </ConsolePage>
     );
   }
-  return <ProjectSessions project={project} />;
+  return <ProjectSessions key={project.id} project={project} />;
 }
 
 function ProjectSessions({ project }: { project: Project }) {
@@ -120,7 +114,7 @@ function ProjectSessions({ project }: { project: Project }) {
     to: contextTo,
     environment: analysisContext?.environment,
     q: initial.q,
-    signal: initial.signal,
+    signal: isNativeSDKPlatform(project.sdkPlatform) ? "all" : initial.signal,
     sort: initial.sort,
     page: initial.page,
   }));
@@ -155,16 +149,6 @@ function ProjectSessions({ project }: { project: Project }) {
       page: patch.page ?? 1,
     }));
   };
-  const terms = queryTerms(filters.q ?? "");
-  const toggleQueryTerm = (term: string) => {
-    if (!term) {
-      const next = terms.filter((t) => !signals.some((signal) => signal.term === t));
-      update({ q: joinTerms(next) || undefined, signal: "all" });
-      return;
-    }
-    const next = terms.includes(term) ? terms.filter((t) => t !== term) : [...terms, term];
-    update({ q: joinTerms(next) || undefined });
-  };
   const openSession = (session: SessionSummary, newTab: boolean) => {
     const href = sessionDetailHrefFromList(project.id, session);
     if (newTab) window.open(appBase !== "/" ? appBase + href.slice(1) : href, "_blank", "noopener");
@@ -187,90 +171,19 @@ function ProjectSessions({ project }: { project: Project }) {
         }
       />
 
-      <div className="min-w-0">
-        <div className="session-filter-bar" aria-label={tr("会话筛选")}>
+      <ConsoleFilterBar
+        variant="search"
+        primary={
           <SessionFilterComposer
+            sdkPlatform={project.sdkPlatform}
             filters={effectiveFilters}
             facets={query.data?.facets}
             sessions={query.data?.sessions}
             error={searchErrorFrom(query.error)}
             onChange={update}
           />
-          <Select
-            value={filters.sort}
-            onValueChange={(value) => update({ sort: value as SessionFilters["sort"] })}
-          >
-            <SelectTrigger aria-label={tr("会话排序")} className="session-sort-trigger">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                <SelectItem value="latest">{tr("最近活跃")}</SelectItem>
-                <SelectItem value="duration">{tr("会话时长")}</SelectItem>
-                <SelectItem value="events">{tr("事件数量")}</SelectItem>
-                <SelectItem value="errors">{tr("错误数量")}</SelectItem>
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-        </div>
-        <div role="group" aria-label={tr("异常信号")} className="mt-2 flex flex-wrap gap-1">
-          {[{ term: "", label: tr("全部会话"), color: "" }, ...signals].map(
-            ({ term, label, color }) => {
-              const active = term
-                ? terms.includes(term)
-                : filters.signal !== "replay" &&
-                  !signals.some((signal) => terms.includes(signal.term));
-              return (
-                <button
-                  key={term}
-                  type="button"
-                  aria-pressed={active}
-                  title={term === "slowest_api:>=1s" ? tr("慢请求 ≥ 1s") : undefined}
-                  className={cn(
-                    "btn btn-ghost btn-sm gap-1 px-1 text-xs sm:gap-1.5 sm:px-2.5",
-                    active
-                      ? "bg-primary/15 font-semibold text-base-content"
-                      : "font-medium text-base-content/75",
-                  )}
-                  onClick={() => toggleQueryTerm(term)}
-                >
-                  {color && (
-                    <span
-                      aria-hidden
-                      className={cn("hidden size-1.5 rounded-full sm:inline-block", color)}
-                    />
-                  )}
-                  {label}
-                </button>
-              );
-            },
-          )}
-          <button
-            type="button"
-            aria-pressed={filters.signal === "replay"}
-            className={cn(
-              "btn btn-ghost btn-sm gap-1 px-1 text-xs sm:gap-1.5 sm:px-2.5",
-              filters.signal === "replay"
-                ? "bg-primary/15 font-semibold text-base-content"
-                : "font-medium text-base-content/75",
-            )}
-            onClick={() => update({ signal: filters.signal === "replay" ? "all" : "replay" })}
-          >
-            <span aria-hidden className="hidden size-1.5 rounded-full bg-info sm:inline-block" />
-            {tr("含回放")}
-          </button>
-          {hasSessionFilters(filters) && (
-            <Button
-              size="sm"
-              variant="ghost"
-              className="ml-auto text-xs text-base-content/70"
-              onClick={() => update({ q: undefined, signal: "all" })}
-            >
-              {tr("清除筛选")}
-            </Button>
-          )}
-        </div>
-      </div>
+        }
+      />
       <ConsolePageContent className="grid gap-3">
         {query.isLoading ? <SessionsSkeleton compact /> : null}
         {query.error ? (
@@ -292,6 +205,29 @@ function ProjectSessions({ project }: { project: Project }) {
         ) : null}
         {query.data?.sessions.length ? (
           <div className="sessions-workspace">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold">{tr("会话列表")}</h2>
+              <Select
+                value={filters.sort}
+                onValueChange={(value) => update({ sort: value as SessionFilters["sort"] })}
+              >
+                <SelectTrigger
+                  aria-label={tr("会话排序")}
+                  size="sm"
+                  className="session-sort-trigger"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value="latest">{tr("最近活跃")}</SelectItem>
+                    <SelectItem value="duration">{tr("会话时长")}</SelectItem>
+                    <SelectItem value="events">{tr("事件数量")}</SelectItem>
+                    <SelectItem value="errors">{tr("错误数量")}</SelectItem>
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </div>
             <SessionTable
               sessions={query.data.sessions}
               projectId={project.id}

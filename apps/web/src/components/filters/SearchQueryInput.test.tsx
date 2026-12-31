@@ -148,6 +148,25 @@ describe("query text search box", () => {
     expect(submitted()).toBe("browser:[Safari,Chrome]");
   });
 
+  it("toggles a shortcut on a submitted query without losing a quoted phrase or submitting a draft", async () => {
+    const user = userEvent.setup();
+    const original = 'route:"/my account" AND browser:Chrome';
+    render(<Harness initial={original} />);
+    const shortcut = () => screen.getByRole("button", { name: "有 Trace" });
+    await user.click(box());
+    await user.click(shortcut());
+    expect(submitted()).toBe(original + " AND has:trace_id");
+    await user.click(box());
+    expect(shortcut().getAttribute("aria-pressed")).toBe("true");
+    await user.click(shortcut());
+    expect(submitted()).toBe(original);
+    await user.click(box());
+    await user.keyboard("{End} bro");
+    expect(screen.queryByRole("button", { name: "有 Trace" })).toBeNull();
+    fireEvent.keyDown(box(), { key: "Enter", isComposing: true });
+    expect(submitted()).toBe(original);
+  });
+
   it("adds has-conditions and shortcuts at once", async () => {
     const user = userEvent.setup();
     render(<Harness />);
@@ -215,6 +234,8 @@ describe("query text search box", () => {
     render(<Harness />);
     await user.type(box(), "browser:Safari{Enter}");
     await user.click(screen.getByLabelText("清空查询"));
+    expect(box().getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(box());
     await user.click(box());
     await user.click(screen.getByRole("option", { name: /browser:Safari最近搜索/ }));
     expect(submitted()).toBe("browser:Safari");

@@ -354,6 +354,23 @@ describe("issues page states", () => {
     expect(new URLSearchParams(window.location.search).has("cursor")).toBe(false);
   });
 
+  it("filters custom errors while keeping the status, new flag and time preset", async () => {
+    useControlPlaneHandlers();
+    window.history.replaceState({}, "", "/issues?timePreset=24h&q=is:unresolved+AND+is:new");
+    server.use(
+      http.get(`/api/v1/projects/${projectId}/issues`, () =>
+        HttpResponse.json({ issues: [issue("checkout")], facets: emptyFacets() }),
+      ),
+    );
+    const view = renderPage();
+    const box = await view.findByRole("combobox", { name: "搜索错误问题" });
+    fireEvent.focus(box);
+    fireEvent.click(view.getByRole("button", { name: "自定义错误" }));
+    const params = new URLSearchParams(window.location.search);
+    expect(params.get("q")).toBe("is:unresolved AND is:new AND error.source:custom");
+    expect(params.get("timePreset")).toBe("24h");
+  });
+
   it("clears local filters without clearing shared time and environment", async () => {
     useControlPlaneHandlers();
     window.history.replaceState(

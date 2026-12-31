@@ -35,7 +35,7 @@ export function AppStatusBar({
     </Badge>
   ) : null;
   return (
-    <header className="app-status-bar" aria-label={tr("应用状态栏")}>
+    <header className="app-status-bar @container/app-status" aria-label={tr("应用状态栏")}>
       {!mobile && navigationToggle}
       {context}
       {!mobile && (

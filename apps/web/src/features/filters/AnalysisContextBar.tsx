@@ -395,11 +395,18 @@ export function AnalysisContextControls({ context }: { context: AnalysisContextV
               title={formatAbsoluteRange(context.from, context.to)}
             >
               <CalendarRangeIcon className="size-4 shrink-0 opacity-70" aria-hidden="true" />
-              <span className="truncate">{preset?.label ?? tr("自定义")}</span>
+              <span className={cn("truncate", !preset && "hidden @min-[64rem]/app-status:inline")}>
+                {preset?.label ?? tr("自定义")}
+              </span>
               {!preset ? (
-                <span className="hidden truncate font-mono text-xs text-base-content/60 sm:inline">
-                  {formatCompactRange(context.from, context.to)}
-                </span>
+                <>
+                  <span className="hidden truncate font-mono text-xs text-base-content/60 @min-[64rem]/app-status:inline">
+                    {formatCompactRange(context.from, context.to)}
+                  </span>
+                  <span className="truncate font-mono text-xs @min-[64rem]/app-status:hidden">
+                    {formatCompactRange(context.from, context.to, true)}
+                  </span>
+                </>
               ) : null}
             </button>
           </PopoverTrigger>
@@ -423,7 +430,7 @@ export function AnalysisContextControls({ context }: { context: AnalysisContextV
                         >
                           {presetButton(
                             item,
-                            cn("h-8", preset?.value === item.value && "menu-active"),
+                            cn("min-h-8", preset?.value === item.value && "menu-active"),
                           )}
                         </li>
                       ))}
@@ -562,8 +569,21 @@ function writeContextToURL(
   window.dispatchEvent(new Event("openrum:urlchange"));
 }
 
-function formatCompactRange(from: Date, to: Date) {
+function formatCompactRange(from: Date, to: Date, compact = false) {
   const sameDay = from.toDateString() === to.toDateString();
+  if (compact) {
+    const formatter = new Intl.DateTimeFormat(
+      formatLocale,
+      sameDay
+        ? { hour: "2-digit", minute: "2-digit", hour12: false }
+        : {
+            year: from.getFullYear() !== to.getFullYear() ? "numeric" : undefined,
+            month: "2-digit",
+            day: "2-digit",
+          },
+    );
+    return `${formatter.format(from)} – ${formatter.format(to)}`;
+  }
   const formatDateTime = (value: Date) =>
     new Intl.DateTimeFormat(formatLocale, {
       month: "2-digit",

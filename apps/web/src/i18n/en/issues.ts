@@ -1,4 +1,5 @@
 export default {
+  "搜索错误标题、类型或版本": "Search by error title, type or release",
   自定义: "Custom",
   含自定义: "Includes custom",
   自定义错误: "Custom errors",
@@ -124,12 +125,10 @@ export default {
   较早: "Older",
   正在加载问题详情: "Loading issue details",
   搜索错误问题: "Search issues",
-  "搜索错误标题，或输入条件，例如 is:unresolved assigned:me browser:Safari":
-    "Search error titles or enter filters, e.g. is:unresolved assigned:me browser:Safari",
   个错误事件: " error events",
   问题状态: "Issue status",
-  "待处理（含已回归）、已解决、新问题、未分配等":
-    "Unresolved (including regressions), resolved, new, unassigned, etc.",
+  "待处理（含已回归）、已解决、已忽略等":
+    "Unresolved (including regressions), resolved, ignored, etc.",
   "待处理（含已回归）": "Unresolved (including regressions)",
   已回归: "Regressed",
   已解决: "Resolved",
@@ -315,10 +314,6 @@ export default {
   页面地址: "Screen URI",
   "页面 / Screen": "Screen",
   "SDK 上报的页面或屏幕名称": "Screen name reported by the SDK",
-  "搜索错误标题，或输入条件，例如 is:unresolved os:iOS release:1.4.2":
-    "Search issue titles or add filters, e.g. is:unresolved os:iOS release:1.4.2",
-  "搜索错误标题，或输入条件，例如 is:unresolved os:Android release:1.4.2":
-    "Search issue titles or add filters, e.g. is:unresolved os:Android release:1.4.2",
   "iOS、Android 等": "iOS, Android, etc.",
   "macOS、Windows、iOS、Android 等": "macOS, Windows, iOS, Android, etc.",
   "按构建产物区分（如 ios-142、android-142）":

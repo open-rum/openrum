@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
+import type { SDKPlatform } from "@/lib/api/projects";
 import type { SessionFilters, SessionsResponse } from "@/lib/api/sessions";
 import { SessionFilterComposer } from "./SessionFilterComposer";
 
@@ -26,11 +27,12 @@ const facets: SessionsResponse["facets"] = {
 
 afterEach(cleanup);
 
-function Harness() {
+function Harness({ platform }: { platform?: SDKPlatform }) {
   const [filters, setFilters] = useState(initialFilters);
   return (
     <>
       <SessionFilterComposer
+        sdkPlatform={platform}
         filters={filters}
         facets={facets}
         onChange={(patch) => setFilters((current) => ({ ...current, ...patch }))}
@@ -81,11 +83,87 @@ describe("session filter composer", () => {
     expect(screen.getByRole("status", { name: "q" }).textContent).toBe("country:JP");
   });
 
-  it("offers the old quick signals as conditions", async () => {
+  it("combines a signal with typed filters, and clears replay separately from query text", async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    const box = screen.getByRole("combobox", { name: "搜索会话" }) as HTMLInputElement;
+    await user.type(box, "browser:Chrome{Enter}");
+    const menu = screen.getByRole("button", { name: "会话筛选" });
+    await user.click(menu);
+    await user.click(screen.getByRole("checkbox", { name: "含错误" }));
+    expect(box.value).toBe("browser:Chrome AND errors:>0");
+    await user.click(screen.getByRole("checkbox", { name: "含回放" }));
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "清空查询" }));
+    await user.click(menu);
+    const replay = screen.getByRole("checkbox", { name: "含回放" }) as HTMLInputElement;
+    expect(replay.checked).toBe(true);
+    await user.click(screen.getByRole("button", { name: "清除筛选" }));
+    expect(replay.checked).toBe(false);
+    expect(box.value).toBe("");
+  });
+
+  it("keeps selections across inline dimension switches and drops the previous value search", async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    await user.click(screen.getByRole("button", { name: "会话筛选" }));
+    const browser = screen.getByRole("button", { name: "浏览器" });
+    await user.click(browser);
+    await user.type(screen.getByRole("searchbox", { name: "搜索浏览器" }), "chr");
+    await user.click(screen.getByRole("checkbox", { name: "Chrome" }));
+    await user.click(screen.getByRole("checkbox", { name: "含错误" }));
+    await user.click(screen.getByRole("button", { name: "版本" }));
+    expect(screen.queryByRole("searchbox", { name: "搜索浏览器" })).toBeNull();
+    await user.click(screen.getByRole("checkbox", { name: "web@0.1.0" }));
+    expect(screen.getByRole("status", { name: "q" }).textContent).toBe(
+      "browser:Chrome AND errors:>0 AND release:web@0.1.0",
+    );
+    await user.click(browser);
+    expect((screen.getByRole("checkbox", { name: "Chrome" }) as HTMLInputElement).checked).toBe(
+      true,
+    );
+    await user.click(browser);
+    expect(screen.queryByRole("searchbox")).toBeNull();
+  });
+
+  it.each(["ios", "android", "react-native", "wechat-miniprogram"] as const)(
+    "keeps browser-only conditions out of both menus for %s",
+    async (platform) => {
+      const user = userEvent.setup();
+      render(<Harness platform={platform} />);
+      await user.click(screen.getByRole("button", { name: "会话筛选" }));
+      expect(screen.queryByRole("checkbox", { name: "含回放" })).toBeNull();
+      expect(screen.queryByRole("checkbox", { name: "体验较差" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "浏览器" })).toBeNull();
+      expect(Boolean(screen.queryByRole("button", { name: "访问场景值" }))).toBe(
+        platform === "wechat-miniprogram",
+      );
+      await user.keyboard("{Escape}");
+      await user.click(screen.getByRole("combobox", { name: "搜索会话" }));
+      expect(screen.queryByRole("option", { name: /browser|poor_vitals/ })).toBeNull();
+      expect(screen.queryByRole("button", { name: "桌面端" })).toBeNull();
+      await user.click(
+        screen.getByRole("option", {
+          name: platform === "wechat-miniprogram" ? /微信版本/ : /机型/,
+        }),
+      );
+      const box = screen.getByRole("combobox", { name: "搜索会话" }) as HTMLInputElement;
+      expect(box.value).toBe(
+        platform === "wechat-miniprogram"
+          ? "attributes.tag.wx.version:"
+          : "attributes.device.model:",
+      );
+    },
+  );
+
+  it("replaces a device shortcut without duplicating the field", async () => {
     const user = userEvent.setup();
     render(<Harness />);
     await user.click(screen.getByRole("combobox", { name: "搜索会话" }));
-    await user.click(screen.getByRole("button", { name: "有错误" }));
-    expect(screen.getByRole("status", { name: "q" }).textContent).toBe("errors:>0");
+    await user.click(screen.getByRole("button", { name: "移动端" }));
+    expect(screen.getByRole("status", { name: "q" }).textContent).toBe("device:mobile");
+    await user.click(screen.getByRole("combobox", { name: "搜索会话" }));
+    await user.click(screen.getByRole("button", { name: "桌面端" }));
+    expect(screen.getByRole("status", { name: "q" }).textContent).toBe("device:desktop");
   });
 });

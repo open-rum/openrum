@@ -1,3 +1,4 @@
+import { FilterOption } from "@/components/filters/FilterMenu";
 import { tr } from "@/i18n/sessions";
 import { formatLocale } from "@/i18n";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
@@ -12,6 +13,7 @@ import {
   FileTextIcon,
 } from "lucide-react";
 import {
+  ConsoleFilterBar,
   ConsolePage,
   ConsolePageContent,
   ConsolePageHeader,
@@ -295,49 +297,52 @@ function LogWorkspace({
   return (
     <ConsolePage width="fluid" className="[--page-gap:1rem]">
       <ConsolePageHeader title={tr("日志")} />
-      <div className="min-w-0" aria-label={tr("日志搜索")}>
-        <LogFilterComposer
-          filters={filters}
-          items={data?.items}
-          error={searchErrorFrom(query.error)}
-          onChange={changeQuery}
-        />
-        <div
-          role="group"
-          aria-label={tr("日志级别")}
-          className="mt-2 flex flex-wrap items-center gap-1"
-        >
-          {options.map((level) => {
-            const active = level ? levels.selected.has(level) : !levels.selected.size;
-            const source = active ? data : baseline;
-            const count = level
-              ? source?.trend.reduce((sum, bucket) => sum + bucket[level], 0)
-              : baseline?.total;
-            if (level && !active && count === 0 && (level === "fatal" || level === "trace"))
-              return null;
-            const label = level?.toUpperCase() ?? tr("全部");
-            const formatted = count?.toLocaleString(formatLocale);
-            return (
-              <button
-                aria-label={formatted ? label + " " + formatted : label}
-                key={level ?? "all"}
-                type="button"
-                aria-pressed={active}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-field px-2.5 py-1 text-xs font-medium hover:bg-base-200 ${active ? "bg-primary/15 text-base-content" : "text-base-content/75"}`}
-                onClick={() => changeQuery({ q: levels.toggle(level) || undefined })}
-              >
-                {level && (
-                  <span aria-hidden className="logs-dot size-1.5 rounded-full" data-level={level} />
-                )}
-                {label}
-                {count !== undefined && (
-                  <span className="font-normal tabular-nums opacity-80">{formatted}</span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      <ConsoleFilterBar
+        variant="search"
+        primary={
+          <LogFilterComposer
+            filters={filters}
+            items={data?.items}
+            error={searchErrorFrom(query.error)}
+            onChange={changeQuery}
+          >
+            <div role="group" aria-label={tr("日志级别")} className="grid grid-cols-2 gap-x-4">
+              {options.map((level) => {
+                const active = level ? levels.selected.has(level) : !levels.selected.size;
+                const source = active ? data : baseline;
+                const count = level
+                  ? source?.trend.reduce((sum, bucket) => sum + bucket[level], 0)
+                  : baseline?.total;
+                if (level && !active && count === 0 && (level === "fatal" || level === "trace"))
+                  return null;
+                const label = level?.toUpperCase() ?? tr("全部");
+                const formatted = count?.toLocaleString(formatLocale);
+                return (
+                  <FilterOption
+                    key={level ?? "all"}
+                    checked={active}
+                    onChange={() => changeQuery({ q: levels.toggle(level) || undefined })}
+                  >
+                    {level && (
+                      <span
+                        aria-hidden
+                        className="logs-dot size-1.5 rounded-full"
+                        data-level={level}
+                      />
+                    )}
+                    {label}{" "}
+                    {count !== undefined && (
+                      <span className="ml-auto text-xs tabular-nums text-base-content/70">
+                        {formatted}
+                      </span>
+                    )}
+                  </FilterOption>
+                );
+              })}
+            </div>
+          </LogFilterComposer>
+        }
+      />
       <ConsolePageContent className="grid gap-3">
         {returnSearch !== null ? (
           <div className="flex items-center gap-3 text-xs text-base-content/70">

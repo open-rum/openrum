@@ -25,9 +25,7 @@ import {
   ConsolePage,
   ConsolePageContent,
   ConsolePageHeader,
-  ConsolePageTabs,
 } from "@/components/layout/ConsolePage";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DaisyDropdown } from "@/components/daisy/DaisyDropdown";
 import { cn } from "@/lib/utils";
 import { getIssueOverview, getIssues, updateIssue, type IssuesResponse } from "@/lib/api/issues";
@@ -40,13 +38,7 @@ import { IssueFilterComposer } from "./IssueFilterComposer";
 import { IssueBulkBar } from "./IssueBulkBar";
 import { IssueTable } from "./IssueTable";
 import { IssueOverview } from "./IssueOverview";
-import {
-  ISSUE_STATUS_TABS,
-  readStatusFromQuery,
-  toggleDimensionInQuery,
-  withStatusInQuery,
-  type IssueStatusTab,
-} from "./issueQuery";
+import { toggleDimensionInQuery } from "./issueQuery";
 import { issueSorts } from "./issueSort";
 import { useIssueFilters } from "./useIssueFilters";
 import "./issues.css";
@@ -159,78 +151,21 @@ function ProjectIssues({ project }: { project: Project }) {
   });
   const selectedIds = selection.key === selectionKey ? selection.ids : new Set<string>();
   const selectedIssues = issues.filter((issue) => selectedIds.has(issue.fingerprint));
-  const activeStatus = readStatusFromQuery(filters.q);
   return (
-    <ConsolePage width="fluid">
+    <ConsolePage width="fluid" className="[--page-gap:1rem]">
       <ConsolePageHeader title={tr("错误问题")} />
-      <Tabs
-        value={activeStatus ?? ""}
-        onValueChange={(value) =>
-          update({
-            q: withStatusInQuery(filters.q, value as IssueStatusTab),
-            cursor: undefined,
-          })
-        }
-      >
-        <ConsolePageTabs>
-          <TabsList variant="line" aria-label={tr("按状态筛选问题")}>
-            {ISSUE_STATUS_TABS.map((tab) => (
-              <TabsTrigger key={tab.value} value={tab.value}>
-                {tab.label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </ConsolePageTabs>
-      </Tabs>
       <ConsoleFilterBar
+        variant="search"
         primary={
-          <>
-            <IssueFilterComposer
-              projectId={project.id}
-              sdkPlatform={project.sdkPlatform}
-              filters={filters}
-              facets={query.data?.facets}
-              errorTypes={overviewQuery.data?.errorTypes}
-              error={searchErrorFrom(query.error) ?? searchErrorFrom(overviewQuery.error)}
-              onChange={(patch) => update({ ...patch, cursor: undefined })}
-            />
-            <DaisyDropdown
-              label={tr("问题排序")}
-              triggerClassName="btn"
-              menuClassName="w-64"
-              trigger={
-                <>
-                  <ArrowDownUpIcon className="size-4" aria-hidden="true" />
-                  {/* The trigger names the order; the hints belong to the menu. */}
-                  {issueSorts.find((item) => item.value === filters.sort)?.label}
-                  <ChevronDownIcon className="size-3 text-base-content/70" aria-hidden="true" />
-                </>
-              }
-            >
-              {(close) =>
-                issueSorts.map((item) => (
-                  <li key={item.value}>
-                    <button
-                      type="button"
-                      className={cn(item.value === filters.sort && "menu-active")}
-                      onClick={() => {
-                        close();
-                        update({ sort: item.value, cursor: undefined });
-                      }}
-                    >
-                      <span className="flex grow flex-col items-start gap-0.5">
-                        <strong className="font-medium">{item.label}</strong>
-                        <small className="text-xs text-base-content/70">{item.hint}</small>
-                      </span>
-                      {item.value === filters.sort ? (
-                        <CheckIcon className="size-4" aria-hidden="true" />
-                      ) : null}
-                    </button>
-                  </li>
-                ))
-              }
-            </DaisyDropdown>
-          </>
+          <IssueFilterComposer
+            projectId={project.id}
+            sdkPlatform={project.sdkPlatform}
+            filters={filters}
+            facets={query.data?.facets}
+            errorTypes={overviewQuery.data?.errorTypes}
+            error={searchErrorFrom(query.error) ?? searchErrorFrom(overviewQuery.error)}
+            onChange={(patch) => update({ ...patch, cursor: undefined })}
+          />
         }
       />
       <ConsolePageContent className="grid gap-6">
@@ -282,23 +217,64 @@ function ProjectIssues({ project }: { project: Project }) {
                   onClear={() => setSelection({ key: selectionKey, ids: new Set() })}
                 />
               ) : (
-                <div className="issue-list-heading__title">
-                  <h2>{tr("问题列表")}</h2>
-                  <span
-                    className="tooltip tooltip-right"
-                    data-tip={tr(
-                      "「新」表示首次发生在所选范围内（最多回溯 30 天）；用户在每个问题内去重",
-                    )}
-                  >
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-xs btn-circle text-base-content/60"
-                      aria-label={tr("统计口径说明")}
+                <>
+                  <div className="issue-list-heading__title">
+                    <h2>{tr("问题列表")}</h2>
+                    <span
+                      className="tooltip tooltip-right"
+                      data-tip={tr(
+                        "「新」表示首次发生在所选范围内（最多回溯 30 天）；用户在每个问题内去重",
+                      )}
                     >
-                      <InfoIcon className="size-3.5" aria-hidden="true" />
-                    </button>
-                  </span>
-                </div>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-xs btn-circle text-base-content/60"
+                        aria-label={tr("统计口径说明")}
+                      >
+                        <InfoIcon className="size-3.5" aria-hidden="true" />
+                      </button>
+                    </span>
+                  </div>
+                  <DaisyDropdown
+                    label={tr("问题排序")}
+                    triggerClassName="btn btn-sm"
+                    menuClassName="w-64"
+                    trigger={
+                      <>
+                        <ArrowDownUpIcon className="size-4" aria-hidden="true" />
+                        {/* The trigger names the order; the hints belong to the menu. */}
+                        {issueSorts.find((item) => item.value === filters.sort)?.label}
+                        <ChevronDownIcon
+                          className="size-3 text-base-content/70"
+                          aria-hidden="true"
+                        />
+                      </>
+                    }
+                  >
+                    {(close) =>
+                      issueSorts.map((item) => (
+                        <li key={item.value}>
+                          <button
+                            type="button"
+                            className={cn(item.value === filters.sort && "menu-active")}
+                            onClick={() => {
+                              close();
+                              update({ sort: item.value, cursor: undefined });
+                            }}
+                          >
+                            <span className="flex grow flex-col items-start gap-0.5">
+                              <strong className="font-medium">{item.label}</strong>
+                              <small className="text-xs text-base-content/70">{item.hint}</small>
+                            </span>
+                            {item.value === filters.sort ? (
+                              <CheckIcon className="size-4" aria-hidden="true" />
+                            ) : null}
+                          </button>
+                        </li>
+                      ))
+                    }
+                  </DaisyDropdown>
+                </>
               )}
             </div>
             {issues.length ? (

@@ -140,7 +140,7 @@ const BROWSERS = ["Chrome", "Safari", "Edge", "Firefox"];
 const SYSTEMS = ["Windows", "macOS", "iOS", "Android"];
 const DEVICES = ["desktop", "mobile", "tablet"];
 const COUNTRIES = ["CN", "US", "JP", "DE", "SG"];
-const RELEASES = ["web@2.4.0", "web@2.3.2", "web@2.3.1"];
+export const RELEASES = ["web@2.4.0", "web@2.3.2", "web@2.3.1"];
 const LATENCY_EDGES = [0, 50, 100, 200, 500, 1000, 2000, 5000];
 
 /** A small seeded generator, so a seed always gives the same sequence. */
@@ -302,14 +302,15 @@ export function mockAPIs(
   filters: APIFilters,
   match?: (endpoint: MockEndpoint) => boolean,
   volume = 1,
+  source = { endpoints: ENDPOINTS, releases: RELEASES },
 ): APIsResponse {
   const seed = `${filters.projectId}:${filters.environment ?? ""}:${filters.release ?? ""}`;
   const [, intervalName] = interval(filters.from, filters.to);
   const span = filters.to.getTime() - filters.from.getTime();
   const previousFrom = new Date(filters.from.getTime() - span);
-  const visible = ENDPOINTS.filter((endpoint) =>
-    match ? match(endpoint) : matchesQuery(endpoint, filters),
-  ).map((endpoint) => ({ ...endpoint, volume: endpoint.volume * volume }));
+  const visible = source.endpoints
+    .filter((endpoint) => (match ? match(endpoint) : matchesQuery(endpoint, filters)))
+    .map((endpoint) => ({ ...endpoint, volume: endpoint.volume * volume }));
   const trends = visible.map((endpoint) => endpointTrend(endpoint, filters.from, filters.to, seed));
   const previous = visible.map((endpoint) =>
     endpointTrend(endpoint, previousFrom, filters.from, `${seed}:previous`),
@@ -336,7 +337,7 @@ export function mockAPIs(
     .sort((left, right) => sortValue(right, filters.sort) - sortValue(left, filters.sort));
   const facetsNext = random(`${seed}:facets`);
   const allRequests = sum(endpoints, (endpoint) => endpoint.requests);
-  const routes = [...new Set(ENDPOINTS.flatMap((endpoint) => endpoint.routes))];
+  const routes = [...new Set(source.endpoints.flatMap((endpoint) => endpoint.routes))];
   const selectedIndex = visible.findIndex(
     (endpoint) => endpoint.method === filters.method && endpoint.url === filters.url,
   );
@@ -355,7 +356,7 @@ export function mockAPIs(
           (endpoint) => endpoint.requests,
         ),
       })),
-      releases: share(allRequests, RELEASES, facetsNext),
+      releases: share(allRequests, source.releases, facetsNext),
       routes: share(allRequests, routes, facetsNext),
     },
     endpoints,

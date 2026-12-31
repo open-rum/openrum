@@ -62,7 +62,7 @@ export function ApisPage() {
         description={tr("创建项目并接入 SDK 后，即可分析 API。")}
       />
     );
-  return <ProjectAPIs project={project} />;
+  return <ProjectAPIs key={project.id} project={project} />;
 }
 
 function ProjectAPIs({ project }: { project: Project }) {
@@ -130,11 +130,14 @@ function ProjectAPIs({ project }: { project: Project }) {
     </TableHead>
   );
   return (
-    <ConsolePage width="fluid">
+    <ConsolePage width="fluid" className="[--page-gap:1rem]">
       <ConsolePageHeader title={tr("API 监控")} />
       <ConsoleFilterBar
+        variant="search"
         primary={
           <ApiFilterBar
+            sdkPlatform={project.sdkPlatform}
+            endpoints={query.data?.endpoints}
             filters={filters}
             facets={query.data?.facets}
             error={searchErrorFrom(query.error)}

@@ -179,12 +179,14 @@ export function ConsolePageTabs({
 }
 
 export function ConsoleFilterBar({
+  variant = "panel",
   primary,
   secondary,
   sticky = false,
   mobileSecondaryLabel = tr("更多筛选"),
   className,
 }: {
+  variant?: "panel" | "search";
   primary?: ReactNode;
   secondary?: ReactNode;
   sticky?: boolean;
@@ -194,7 +196,10 @@ export function ConsoleFilterBar({
   return (
     <div
       className={cn(
-        "flex min-w-0 flex-wrap items-center gap-3 rounded-2xl border border-border bg-card p-3 shadow-(--shadow-control)",
+        "flex min-w-0 flex-wrap items-center",
+        variant === "search"
+          ? "gap-2"
+          : "gap-3 rounded-2xl border border-border bg-card p-3 shadow-(--shadow-control)",
         sticky && "sticky top-[74px] z-20",
         className,
       )}

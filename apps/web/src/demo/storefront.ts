@@ -300,9 +300,67 @@ export function matches(q: URLSearchParams, fields: Record<string, string | numb
               case "lte":
                 return Number(actual) <= n;
               default:
-                return actual.split(",").includes(v);
+                return field === "attributes.device.model"
+                  ? actual === v
+                  : actual.split(",").includes(v);
             }
           });
     return negated !== hit;
   });
+}
+
+export function mapNativeRoute(
+  route: string | undefined,
+  kind: "ios" | "android" | "react-native" | "wechat-miniprogram",
+): string | undefined {
+  if (!route) return route;
+  const spec = MOBILE_DEMO_SPECS[kind];
+  if ((spec.routes as readonly string[]).includes(route)) return route;
+  const idx = routes.indexOf(route);
+  return spec.routes[(idx >= 0 ? idx : route.length) % spec.routes.length];
+}
+
+export function clientAttributeOptions(
+  kind: ReturnType<typeof demoPlatformKind>,
+): Record<string, readonly string[]> {
+  if (kind === "web") return {};
+  return {
+    "attributes.device.model": MOBILE_DEMO_SPECS[kind].deviceModels,
+    ...(kind === "wechat-miniprogram" && {
+      "attributes.tag.wx.version": ["8.0.55", "8.0.54", "8.0.53"],
+      "attributes.tag.wx.library": ["3.7.0", "3.6.6", "3.6.5"],
+      "attributes.tag.wx.scene": ["1007", "1011", "1089", "1005", "1008"],
+    }),
+  };
+}
+
+// Give list rows stable platform values even when paging or opening a single log.
+export function clientRow(
+  kind: Exclude<ReturnType<typeof demoPlatformKind>, "web">,
+  index: number,
+  route: string,
+) {
+  const spec = MOBILE_DEMO_SPECS[kind];
+  const attributes: Record<string, string> = {};
+  for (const [field, values] of Object.entries(clientAttributeOptions(kind))) {
+    attributes[field.slice("attributes.".length)] = values[index % values.length]!;
+  }
+  const model = attributes["device.model"];
+  const os =
+    kind === "ios" || kind === "android"
+      ? spec.os
+      : /^iPhone|^iPad/.test(model)
+        ? "iOS"
+        : model.startsWith("Mac")
+          ? "macOS"
+          : model.startsWith("HUAWEI")
+            ? "HarmonyOS"
+            : "Android";
+  return {
+    attributes,
+    os,
+    deviceType: model.startsWith("iPad") ? "tablet" : os === "macOS" ? "desktop" : "mobile",
+    release: spec.releases[index % spec.releases.length],
+    route: mapNativeRoute(route, kind) ?? route,
+  };
 }

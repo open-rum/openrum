@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getLog, getLogs, type LogEntry, type LogFilters, type LogPage } from "@/lib/api/logs";
+import { getLog, getLogs, type LogEntry, type LogPage } from "@/lib/api/logs";
 import { LogsPage } from "./LogsPage";
 
 const state = vi.hoisted(() => ({
@@ -17,20 +17,8 @@ vi.mock("@/lib/api/logs", async (original) => ({
   getLogs: vi.fn(),
   getLog: vi.fn(),
 }));
-vi.mock("./LogFilterComposer", () => ({
-  LogFilterComposer: ({
-    filters,
-    onChange,
-  }: {
-    filters: LogFilters;
-    onChange: (patch: Partial<LogFilters>) => void;
-  }) => (
-    <input
-      aria-label="搜索日志"
-      value={filters.q ?? ""}
-      onChange={(event) => onChange({ q: event.target.value })}
-    />
-  ),
+vi.mock("@/lib/projects/useRouteProject", () => ({
+  useRouteProject: () => ({ project: { sdkPlatform: "javascript" } }),
 }));
 vi.mock("./LogTrend", () => ({ LogTrend: () => <div>日志趋势</div> }));
 const sessionId = "a25753a5-0714-4555-9c99-cd8c20a90722";
@@ -124,7 +112,8 @@ describe("Logs investigation", () => {
       ],
     });
     mount("&q=logger:checkout");
-    fireEvent.click(await screen.findByRole("button", { name: "ERROR 58" }));
+    fireEvent.click(await screen.findByRole("button", { name: "日志筛选" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "ERROR 58" }));
     await waitFor(() => expect(getLogs).toHaveBeenCalledTimes(2));
     expect(vi.mocked(getLogs).mock.calls[1][0].q).toBe("logger:checkout AND level:error");
     await screen.findByRole("button", { name: "payment failed" });
@@ -211,9 +200,10 @@ describe("Logs investigation", () => {
     expect(new URLSearchParams(window.location.search).has("cursor")).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "下一页" }));
     await screen.findByRole("button", { name: "checkout started" });
-    fireEvent.change(screen.getByRole("textbox", { name: "搜索日志" }), {
+    fireEvent.change(screen.getByRole("combobox", { name: "搜索日志" }), {
       target: { value: "no-match" },
     });
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "搜索日志" }), { key: "Enter" });
     expect(new URLSearchParams(window.location.search).has("cursor")).toBe(false);
   });
   it("changes page size, resets pagination and preserves the search", async () => {

@@ -1,4 +1,4 @@
-import { NativeSelect } from "@/components/ui/native-select";
+import { FilterMenu, FilterOption } from "@/components/filters/FilterMenu";
 import { WeChatExperience } from "./WeChatExperience";
 import { wechatVitals } from "./wechat";
 import { locale, formatLocale } from "@/i18n";
@@ -1340,41 +1340,25 @@ export function MobilePerformanceView({ project }: { project: Project }) {
         }
         actions={
           <div className="flex items-center gap-2">
-            {wxmp ? (
-              <NativeSelect
-                className="select-sm w-auto"
-                aria-label={zh ? "操作系统" : "OS"}
-                value={selectedOS}
-                onChange={(event) => setOSInUrl(event.target.value)}
+            {(wxmp || rn) && (
+              <FilterMenu
+                compact
+                label={zh ? "操作系统" : "OS"}
+                trigger={selectedOS || (zh ? "全部系统" : "All OS")}
+                onClear={selectedOS ? () => setOSInUrl("") : undefined}
               >
-                <option value="">{zh ? "全部系统" : "All OS"}</option>
-                {allowedOS.map((os) => (
-                  <option key={os} value={os}>
-                    {os}
-                  </option>
-                ))}
-              </NativeSelect>
-            ) : rn ? (
-              <div className="join" role="group" aria-label="按操作系统筛选">
-                {[
-                  { value: "", label: "全部" },
-                  ...allowedOS.map((os) => ({ value: os, label: os })),
-                ].map((option) => (
-                  <button
-                    key={option.label}
-                    type="button"
-                    aria-pressed={selectedOS === option.value}
-                    onClick={() => setOSInUrl(option.value)}
-                    className={cn(
-                      "btn join-item btn-xs",
-                      selectedOS === option.value ? "btn-active" : "btn-ghost border-base-300",
-                    )}
+                {["", ...allowedOS].map((os) => (
+                  <FilterOption
+                    key={os}
+                    name="performance-os"
+                    checked={selectedOS === os}
+                    onChange={() => setOSInUrl(os)}
                   >
-                    {option.label}
-                  </button>
+                    {os || (zh ? "全部系统" : "All OS")}
+                  </FilterOption>
                 ))}
-              </div>
-            ) : null}
+              </FilterMenu>
+            )}
             <PercentileSelect value={percentile} onChange={setPercentile} />
           </div>
         }
@@ -1742,16 +1726,17 @@ export function MobilePerformanceView({ project }: { project: Project }) {
                         : "聚焦页面级呈现与流畅度指标，点击任意页面查看分布直方图、机型拆解与最慢样本。"}
                     </p>
                   </div>
-                  <div className="relative w-56">
-                    <SearchIcon className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-base-content/50" />
-                    <Input
-                      aria-label="筛选页面路由"
-                      placeholder="筛选页面路由..."
-                      value={routeSearch}
-                      onChange={(event) => setRouteSearch(event.target.value)}
-                      className="h-8 pl-8 text-xs"
-                    />
-                  </div>
+                  <Input
+                    leading={
+                      <SearchIcon aria-hidden className="size-3.5 shrink-0 text-base-content/70" />
+                    }
+                    type="search"
+                    aria-label={zh ? "筛选页面路由" : "Filter screens"}
+                    placeholder={zh ? "筛选页面路由…" : "Filter screens…"}
+                    value={routeSearch}
+                    onChange={(event) => setRouteSearch(event.target.value)}
+                    className="input-sm min-w-0 w-full sm:w-60"
+                  />
                 </div>
                 <div className="overflow-x-auto">
                   <Table>

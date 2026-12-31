@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import catalog from "../../../../internal/catalog/testdata/catalog.golden.json";
 import { buildCatalogMock, buildOverviewMock } from "@/features/dashboard/mockDashboard";
 import { mockIssues, mockIssueDetail, mockIssueOverview } from "@/features/issues/mockIssues";
-import { mockAPIs } from "@/features/apis/mockApis";
+import { mockAPIs, ENDPOINTS, RELEASES } from "@/features/apis/mockApis";
 import { mockPerformance } from "@/features/performance/mockPerformance";
 import { defaultAPIFilters } from "@/lib/api/apis";
 import { defaultPerformanceFilters } from "@/lib/api/performance";
@@ -47,7 +47,20 @@ import {
   matches,
   demoPlatformKind,
   MOBILE_DEMO_SPECS,
+  clientAttributeOptions,
+  mapNativeRoute,
 } from "./storefront";
+
+function apiSource(kind: ReturnType<typeof demoPlatformKind>) {
+  if (kind === "web") return { endpoints: ENDPOINTS, releases: RELEASES };
+  return {
+    endpoints: ENDPOINTS.map((e) => ({
+      ...e,
+      routes: e.routes.map((route) => mapNativeRoute(route, kind) ?? route),
+    })),
+    releases: [...MOBILE_DEMO_SPECS[kind].releases],
+  };
+}
 
 export function playgroundProjectId() {
   const preferred = readOrganizationPreference(user.userId);
@@ -241,7 +254,8 @@ function read(path: string, q: URLSearchParams, id = project.id, orgId?: string)
     }
     case "apis": {
       const api = defaultAPIFilters(id, q);
-      if (!detail)
+      if (!detail) {
+        const source = apiSource(demoPlatformKind(id));
         return mockAPIs(
           api,
           (endpoint) =>
@@ -249,10 +263,12 @@ function read(path: string, q: URLSearchParams, id = project.id, orgId?: string)
               endpoint: endpoint.url,
               method: endpoint.method,
               route: endpoint.routes.join(","),
-              release: "web@2.14.3,web@2.14.2,web@2.14.1",
+              release: source.releases.join(","),
             }),
           config.volume,
+          source,
         );
+      }
       return apiSamples(
         api,
         q.get("user") ?? "",
@@ -266,7 +282,7 @@ function read(path: string, q: URLSearchParams, id = project.id, orgId?: string)
     case "realtime":
       return realtimeDemo(detail, q, id);
     case "logs":
-      return logs(q);
+      return logs(q, id);
     case "sessions": {
       const parts = path.split("/");
       // GET /api/v1/projects/{id}/sessions/{sessionId}/replay
@@ -318,12 +334,6 @@ function read(path: string, q: URLSearchParams, id = project.id, orgId?: string)
               : mobileSpec
                 ? [`${kind}-380`]
                 : [],
-        "attributes.device.model":
-          kind === "react-native"
-            ? ["iPhone 16 Pro", "Pixel 9 Pro", "iPhone 15 Pro Max", "Galaxy S24 Ultra", "Xiaomi 14"]
-            : mobileSpec
-              ? [...mobileSpec.deviceModels]
-              : [],
         release: mobileSpec ? [...mobileSpec.releases] : ["web@2.14.3", "web@2.14.2", "web@2.14.1"],
         device: mobileSpec ? ["mobile", "tablet"] : ["mobile", "desktop", "tablet"],
         level: ["info", "warn", "error", "debug"],
@@ -332,7 +342,14 @@ function read(path: string, q: URLSearchParams, id = project.id, orgId?: string)
         attributes: ["sku", "currency", "region"],
         "user.id": ["C-84302", "C-84303", "C-84304"],
       };
-      const values = options[q.get("field") ?? ""] ?? [];
+      const field = q.get("field") ?? "";
+      if (q.get("dataset") === "apis") {
+        const { endpoints, releases } = apiSource(kind);
+        options.route = [...new Set(endpoints.flatMap((e) => e.routes))];
+        options.endpoint = [...new Set(endpoints.map((e) => e.url))];
+        options.release = releases;
+      }
+      const values = clientAttributeOptions(kind)[field] ?? options[field] ?? [];
       return {
         values: values
           .filter((v) => v.toLowerCase().includes(q.get("contains")?.toLowerCase() ?? ""))
