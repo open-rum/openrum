@@ -4,11 +4,10 @@ import { locale, formatLocale } from "@/i18n";
 import { getNativeOverview } from "@/lib/api/mobilePerformance";
 import type { OverviewFilters } from "@/lib/filters/schema";
 import { timeAxis, valueAxis, VALUE_AXIS_MARGIN_TOP } from "@/lib/charts/axes";
-import { bucketRows, chartTicks, intervalLabel } from "@/lib/charts/timeSeries";
+import { bucketRows, chartTicks, intervalLabel, timeTickLabel } from "@/lib/charts/timeSeries";
 import { useChartWidth } from "@/lib/charts/useChartWidth";
 import { useBarRadiusTop } from "@/lib/charts/useBarRadius";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
-import { formatIssueTrendTime, formatIssueTrendTooltip } from "../issues/trendTime";
 
 const zh = locale === "zh";
 const config = {
@@ -97,12 +96,27 @@ export function NativeHealth({ filters }: { filters: OverviewFilters }) {
               dataKey="timestamp"
               ticks={chartTicks(rows, width).map((label) => Date.parse(label))}
               interval={0}
-              {...timeAxis((v) => formatIssueTrendTime(Number(v)))}
+              {...timeAxis((v) => {
+                const at = Number(v);
+                return Number.isFinite(at)
+                  ? timeTickLabel(
+                      new Date(at).toISOString(),
+                      filters.to.getTime() - filters.from.getTime(),
+                    )
+                  : "";
+              })}
             />
             <YAxis allowDecimals={false} {...valueAxis()} />
             <ChartTooltip
               cursor={false}
-              content={<ChartTooltipContent labelFormatter={formatIssueTrendTooltip} />}
+              content={
+                <ChartTooltipContent
+                  labelFormatter={(_, items) => {
+                    const at = items[0]?.payload?.timestamp;
+                    return Number.isFinite(at) ? new Date(at).toLocaleString(formatLocale) : "";
+                  }}
+                />
+              }
             />
             <Bar
               dataKey="crashedSessions"

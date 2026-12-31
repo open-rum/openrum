@@ -291,7 +291,7 @@ const nativeCounts = z.object({
   users: z.number().int().nonnegative(),
   crashedUsers: z.number().int().nonnegative(),
 });
-const nativeOverviewSchema = z.object({
+export const nativeOverviewSchema = z.object({
   from: isoTime,
   to: isoTime,
   intervalSeconds: z.number().positive(),

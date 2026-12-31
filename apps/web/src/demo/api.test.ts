@@ -20,12 +20,13 @@ import {
 import { artifactSchema } from "@/lib/api/releases";
 import { apisResponseSchema, apiSamplesSchema } from "@/lib/api/apis";
 import { performanceResponseSchema } from "@/lib/api/performance";
-import { mobilePerformanceResponseSchema } from "@/lib/api/mobilePerformance";
+import { nativeDiagnosis, priorMemoryWarnings } from "@/features/issues/nativeDiagnosis";
+import { nativeOverviewSchema, mobilePerformanceResponseSchema } from "@/lib/api/mobilePerformance";
 import { probeMCPEndpoint } from "@/lib/api/mcp";
 import { claudeCodeMCPCommand, cursorMCPConfig } from "@/features/integrations/integrations";
 import { quickStartSnippet, cliQuickStartSnippet } from "@/features/releases/releaseLinks";
 import { demoIssueParams, respond } from "./api";
-import { project, organization, ago } from "./storefront";
+import { examples, project, organization, ago } from "./storefront";
 
 const base = "/api/v1/projects/" + project.id + "/";
 const read = async (path: string) => respond(base + path).json();
@@ -626,4 +627,49 @@ describe("Playground sample identity", () => {
     );
     expect(mobileReplays.sessions).toHaveLength(0);
   });
+});
+
+it("keeps React Native cohorts, issue samples and pre-crash warnings linked in Playground", async () => {
+  const rn =
+    "/api/v1/projects/" +
+    examples.find((x) => x.item.sdkPlatform === "react-native")!.item.id +
+    "/";
+  const window = "from=2026-11-10T00:00:00Z&to=2026-11-11T00:00:00Z";
+  const fetchDemo = async (path: string) => respond(rn + path).json();
+  const endpoint = "mobile-performance?" + window;
+  const { native } = nativeOverviewSchema.parse(await fetchDemo(endpoint + "&view=native"));
+  expect(native.androidSessions).toBeLessThan(native.sessions);
+  expect(native.trend.reduce((n, row) => n + row.crashedSessions, 0)).toBe(native.crashedSessions);
+  expect((await fetchDemo(endpoint + "&view=native-marker")).nativeMarker).toBeTruthy();
+  const builds = mobilePerformanceResponseSchema.parse(await fetchDemo(endpoint)).nativeBuilds!;
+  expect(builds.reduce((sum, row) => sum + row.sessions, 0)).toBe(native.sessions);
+  for (const [category, expected] of Object.entries({
+    js: undefined,
+    anr: "ANR",
+    oom: "OOM",
+    crash: "crash",
+  })) {
+    const query = window + "&q=error.kind:" + category;
+    const { issues } = issuesResponseSchema.parse(await fetchDemo("issues?" + query));
+    expect(issues.length).toBeGreaterThan(0);
+    for (const issue of issues) {
+      const { events } = issueEventsResponseSchema.parse(
+        await fetchDemo("issues/" + issue.fingerprint + "/events?" + query),
+      );
+      const event = eventDetailSchema.parse(await fetchDemo("events/" + events[0].eventId));
+      expect(event.errorType).toBe(issue.errorType);
+      expect(nativeDiagnosis(event.errorMechanism)).toBe(expected);
+      if (!expected) continue;
+      const timeline = sessionTimelineSchema.parse(
+        await fetchDemo("behavior/sessions/" + event.sessionId),
+      );
+      expect(timeline.session.os).toBe(event.os);
+      expect(timeline.events.find((e) => e.eventId === event.eventId)?.errorMechanism).toBe(
+        event.errorMechanism,
+      );
+      expect(priorMemoryWarnings(timeline.events, event.timestamp)).toBe(
+        expected === "OOM" ? 1 : 0,
+      );
+    }
+  }
 });
