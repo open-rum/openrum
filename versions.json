@@ -1,7 +1,7 @@
 {
-  "openrum": "0.7.2",
+  "openrum": "0.8.0",
   "browser": "0.3.1",
-  "reactNative": "0.1.1",
+  "reactNative": "0.2.0",
   "sourcemap": "0.4.0",
   "cli": "0.4.0"
 }
