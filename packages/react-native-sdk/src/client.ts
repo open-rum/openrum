@@ -142,6 +142,7 @@ export class ReactNativeClient {
         storageScope(parsed.endpoint, parsed.writeKey),
         this.#transport,
         (event) => this.#applyBeforeSend(event),
+        () => this.#supportsField("device_context"),
       );
     }
     this.#hydrating = this.#context.hydrateAnonymousId();
@@ -273,7 +274,7 @@ export class ReactNativeClient {
   #syncMonitor(): void {
     if (!this.#closed && this.#nativeReady)
       this.#native?.sync(
-        this.#context.snapshot(),
+        this.#context.snapshot({ includeDeviceContext: this.#supportsField("device_context") }),
         this.#context.snapshotBreadcrumbs(),
         this.#sampling,
       );

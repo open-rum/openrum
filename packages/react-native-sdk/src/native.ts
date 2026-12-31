@@ -86,6 +86,7 @@ export class NativeCollector {
   readonly #scope: string;
   readonly #transport: Transport;
   readonly #transform: (event: EventV1) => EventV1 | null;
+  readonly #supportsDevice: () => boolean;
   #started = false;
   #closed = false;
   #timer?: ReturnType<typeof setInterval>;
@@ -96,11 +97,13 @@ export class NativeCollector {
     scope: string,
     transport: Transport,
     transform: (event: EventV1) => EventV1 | null,
+    supportsDevice: () => boolean,
   ) {
     this.#module = module;
     this.#scope = scope;
     this.#transport = transport;
     this.#transform = transform;
+    this.#supportsDevice = supportsDevice;
   }
 
   sync(context: EventContext, breadcrumbs: BreadcrumbItem[], sampling: SamplingOptions) {
@@ -155,12 +158,19 @@ export class NativeCollector {
           const decoded = decode(report);
           const event = decoded && this.#transform(decoded);
           if (!event || event.type !== decoded.type) acknowledge();
-          else
+          else {
+            // The server may have changed since this report was persisted.
+            const context = report.snapshot.context;
+            if (!this.#supportsDevice()) {
+              delete context.device;
+              delete context.app;
+            }
             this.#transport.enqueue({
               event: { ...event, event_id: report.id },
-              context: report.snapshot.context,
+              context,
               acknowledge,
             });
+          }
         } catch {
           /* Ignore corrupt entries without blocking the rest of the batch. */
         }

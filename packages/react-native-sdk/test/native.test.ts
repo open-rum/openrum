@@ -247,6 +247,29 @@ void test("initial native cohort uses the restored visitor and project sampling,
   await close();
 });
 
+void test("replayed native reports respect the current server's device capability", async () => {
+  const { monitor, options, sent } = fixture();
+  await init(options).flush();
+  assert.ok(monitor.state.context.device);
+  assert.ok(monitor.state.context.app);
+  monitor.report("android.crash");
+  await close();
+  const legacy = init({
+    ...options,
+    configEndpoint: "https://rum.test/config",
+    fetch: async (url, request) =>
+      request?.method === "GET" ? Response.json({ eventFields: [] }) : options.fetch!(url, request),
+  });
+  await legacy.flush();
+  assert.equal(monitor.state.context.device, undefined);
+  assert.equal(monitor.state.context.app, undefined);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].context.device, undefined);
+  assert.equal(sent[0].context.app, undefined);
+  assert.equal(sent[0].context.dist, "android-42");
+  await close();
+});
+
 void test("late native reads cannot cross a consent boundary", async () => {
   const { monitor, options, sent } = fixture();
   let release!: (value: string) => void;
