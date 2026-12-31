@@ -1,0 +1,10 @@
+{
+  "pages": [
+    "pages/index/index"
+  ],
+  "window": {
+    "navigationBarTitleText": "OpenRUM WeChat Mini Program Demo"
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json"
+}

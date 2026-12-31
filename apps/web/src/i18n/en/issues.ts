@@ -335,5 +335,7 @@ export default {
   "为版本 {0} 上传 {1}": "Upload {1} for release {0}",
   "请确保上传的是 Hermes 合成后的最终 .map（勿传原始 Metro .map），且 --dist 与对应平台一致。":
     "Upload the final composed Hermes .map (not the raw Metro .map) with matching --dist per OS. ",
+  "请确保上传的是与该线上版本一致的主包与分包 .map 目录（支持 miniprogram-ci 导出的 __APP__/ 结构）。":
+    "Upload the main and subpackage .map directory matching this release (miniprogram-ci __APP__/ layout is supported). ",
   "上传 {0}": "Upload {0}",
 };

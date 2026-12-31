@@ -8,6 +8,7 @@ import SiNuxt from "@icons-pack/react-simple-icons/icons/SiNuxt";
 import SiReact from "@icons-pack/react-simple-icons/icons/SiReact";
 import SiSvelte from "@icons-pack/react-simple-icons/icons/SiSvelte";
 import SiVuedotjs from "@icons-pack/react-simple-icons/icons/SiVuedotjs";
+import SiWechat from "@icons-pack/react-simple-icons/icons/SiWechat";
 import { PanelsTopLeftIcon } from "lucide-react";
 import { tr } from "@/i18n";
 import type { SDKPlatform } from "@/lib/api/projects";
@@ -27,6 +28,7 @@ export const projectPlatforms = [
   { value: "android", label: "Android", icon: SiAndroid, brandColor: true },
   { value: "ios", label: "iOS", icon: SiApple, brandColor: false },
   { value: "react-native", label: "React Native", icon: SiReact, brandColor: true },
+  { value: "wechat-miniprogram", label: "WeChat Mini Program", icon: SiWechat, brandColor: true },
 ] as const satisfies ReadonlyArray<{
   value: SDKPlatform;
   label: string;

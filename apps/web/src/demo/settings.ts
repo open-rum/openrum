@@ -6,7 +6,7 @@ import type { Project, createProject } from "@/lib/api/projects";
 import { DEFAULT_RESOURCE_SAMPLE_RATE } from "@/lib/api/resources";
 import type { UsageResponse } from "@/lib/api/usage";
 import type { Release } from "@/lib/api/releases";
-import { reactNative, openrum } from "../../../../versions.json";
+import { reactNative, wechatMiniProgram, openrum } from "../../../../versions.json";
 import {
   examples,
   organizations,
@@ -196,11 +196,17 @@ export function settings(
           ? ["mapping.txt", "libcheckout-arm64-v8a.so.sym", "librender-arm64-v8a.so.sym"]
           : platformKind === "react-native"
             ? ["index.android.bundle.map", "main.jsbundle.map", "hermes-compose.map"]
-            : [
-                "/assets/checkout-8f2a9c.js.map",
-                "/assets/vendor-8f2a9c.js.map",
-                "/assets/ProductGallery-8f2a9c.js.map",
-              ];
+            : platformKind === "wechat-miniprogram"
+              ? [
+                  "app-service.js.map",
+                  "subpkg/checkout/app-service.js.map",
+                  "subpkg/order/app-service.js.map",
+                ]
+              : [
+                  "/assets/checkout-8f2a9c.js.map",
+                  "/assets/vendor-8f2a9c.js.map",
+                  "/assets/ProductGallery-8f2a9c.js.map",
+                ];
     return {
       artifacts: artifactNames.map((artifactName, i) => ({
         id: uuid(90 + i),
@@ -268,7 +274,17 @@ export function settings(
                 environment: project.environment,
                 sdkVersion: reactNative,
               }
-            : undefined,
+            : platformKind === "wechat-miniprogram"
+              ? {
+                  os: "iOS",
+                  osVersion: "18.3",
+                  model: "iPhone 16 Pro",
+                  release: releaseVersions[0],
+                  dist: "",
+                  environment: project.environment,
+                  sdkVersion: wechatMiniProgram,
+                }
+              : undefined,
         lastEventReceivedAt: ago(0.2),
         lastEventQueryableAt: ago(0.3),
         lastRejectReason: null,

@@ -10,18 +10,22 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const packages = {
   browser: { directory: "packages/browser-sdk", name: "@openrum/browser" },
   "react-native": { directory: "packages/react-native-sdk", name: "@openrum/react-native" },
+  "wechat-miniprogram": {
+    directory: "packages/wechat-miniprogram-sdk",
+    name: "@openrum/wechat-miniprogram",
+  },
   sourcemap: { directory: "packages/sourcemap", name: "@openrum/sourcemap" },
   cli: { directory: "packages/cli", name: "@openrum/cli" },
 };
 
 const tag = process.env.RELEASE_TAG ?? "";
 const match =
-  /^(browser|react-native|sourcemap|cli)-v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/.exec(
+  /^(browser|react-native|wechat-miniprogram|sourcemap|cli)-v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/.exec(
     tag,
   );
 if (!match) {
   throw new Error(
-    `RELEASE_TAG must look like browser-v0.1.1, react-native-v0.1.0, sourcemap-v0.1.0 or cli-v0.1.0, optionally with a prerelease such as -alpha.1; received ${JSON.stringify(tag)}`,
+    `RELEASE_TAG must look like browser-v0.1.1, react-native-v0.1.0, wechat-miniprogram-v0.1.0, sourcemap-v0.1.0 or cli-v0.1.0, optionally with a prerelease such as -alpha.1; received ${JSON.stringify(tag)}`,
   );
 }
 const target = packages[match[1]];

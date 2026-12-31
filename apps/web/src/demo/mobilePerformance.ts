@@ -81,14 +81,21 @@ export function mockMobilePerformance(
 ): MobilePerformanceResponse {
   const kind = demoPlatformKind(projectId);
   const platform =
-    kind === "android" ? "android" : kind === "react-native" ? "react-native" : "ios";
+    kind === "android"
+      ? "android"
+      : kind === "react-native"
+        ? "react-native"
+        : kind === "wechat-miniprogram"
+          ? "wechat-miniprogram"
+          : "ios";
+  const multiOS = platform === "react-native" || platform === "wechat-miniprogram";
   const requestedOS = q.get("os")?.trim() || "";
   const spec = MOBILE_DEMO_SPECS[platform];
   const cfg = profile(projectId);
   const { filters, window, intervalSeconds, buckets, scale: rawScale } = range(q, projectId);
   const scale =
-    platform === "react-native" && (requestedOS === "iOS" || requestedOS === "Android")
-      ? rawScale * (requestedOS === "iOS" ? 0.55 : 0.45)
+    multiOS && requestedOS
+      ? rawScale * (requestedOS === "iOS" ? 0.52 : requestedOS === "Android" ? 0.36 : 0.18)
       : rawScale;
   const isComparison = q.get("view") === "comparison";
   const requestedRoute = q.get("route")?.trim() || "";
@@ -99,25 +106,36 @@ export function mockMobilePerformance(
     MOBILE_VITALS.find((v) => v.code === requestedMetricCode) ??
     MOBILE_VITALS.find((v) => v.code === "TTID")!;
 
-  const seedBase = platform === "ios" ? 17 : platform === "react-native" ? 29 : 41;
+  const seedBase =
+    platform === "ios"
+      ? 17
+      : platform === "react-native"
+        ? 29
+        : platform === "wechat-miniprogram"
+          ? 37
+          : 41;
   // Distinct, deterministic drift for the comparison window so period deltas & dashed curves show clearly.
   const drift = isComparison
     ? platform === "ios"
       ? 1.09
       : platform === "react-native"
         ? 1.08
-        : 1.07
+        : platform === "wechat-miniprogram"
+          ? 1.06
+          : 1.07
     : 1;
   const latencyScale = cfg.latency * drift;
 
   const base =
-    platform === "ios" || (platform === "react-native" && requestedOS === "iOS")
+    platform === "ios" || (multiOS && requestedOS === "iOS")
       ? { cold: 820, warm: 340, ttid: 420, ttfd: 940, slow: 3.6, frozen: 0.52 }
-      : platform === "react-native" && requestedOS === "Android"
+      : multiOS && requestedOS === "Android"
         ? { cold: 1120, warm: 450, ttid: 550, ttfd: 1290, slow: 5.9, frozen: 1.02 }
-        : platform === "react-native"
-          ? { cold: 980, warm: 410, ttid: 490, ttfd: 1120, slow: 4.8, frozen: 0.78 }
-          : { cold: 1180, warm: 470, ttid: 580, ttfd: 1380, slow: 6.4, frozen: 1.15 };
+        : platform === "wechat-miniprogram"
+          ? { cold: 680, warm: 300, ttid: 340, ttfd: 820, slow: 2.9, frozen: 0.45 }
+          : platform === "react-native"
+            ? { cold: 980, warm: 410, ttid: 490, ttfd: 1120, slow: 4.8, frozen: 0.78 }
+            : { cold: 1180, warm: 470, ttid: 580, ttfd: 1380, slow: 6.4, frozen: 1.15 };
 
   const routeSpecs = spec.routes.map((route, idx) => {
     const weight = Math.max(0.06, 0.34 - idx * 0.042);
@@ -133,7 +151,7 @@ export function mockMobilePerformance(
       screenViews,
       appStartCold: makeMetric(isLauncher ? base.cold * latencyScale : null, launchSamples),
       appStartWarm: makeMetric(
-        isLauncher && platform !== "react-native" ? base.warm * latencyScale : null,
+        isLauncher && !multiOS ? base.warm * latencyScale : null,
         Math.round(launchSamples * 0.68),
       ),
       ttid: makeMetric(base.ttid * routeFactor * latencyScale, ttidSamples),
@@ -158,7 +176,7 @@ export function mockMobilePerformance(
           Math.max(40, Math.round(totalViews * 0.14)),
         ),
         appStartWarm: makeMetric(
-          platform === "react-native" ? null : base.warm * latencyScale,
+          multiOS ? null : base.warm * latencyScale,
           Math.max(35, Math.round(totalViews * 0.09)),
         ),
         ttid: makeMetric(
@@ -252,15 +270,17 @@ export function mockMobilePerformance(
     const sampleCount = 15;
     const spanMs = Math.max(60_000, filters.to.getTime() - filters.from.getTime());
     const filteredModels =
-      platform === "react-native" && requestedOS
+      multiOS && requestedOS
         ? spec.deviceModels.filter((m) =>
             requestedOS === "iOS"
               ? m.startsWith("iPhone") || m.startsWith("iPad")
-              : !m.startsWith("iPhone") && !m.startsWith("iPad"),
+              : requestedOS === "macOS"
+                ? m.includes("MacBook")
+                : !m.startsWith("iPhone") && !m.startsWith("iPad") && !m.includes("MacBook"),
           )
         : spec.deviceModels;
     const filteredOSVersions =
-      platform === "react-native" && requestedOS
+      multiOS && requestedOS
         ? spec.osVersions.filter((v) => v.startsWith(requestedOS))
         : spec.osVersions;
     const activeModels = filteredModels.length > 0 ? filteredModels : spec.deviceModels;
@@ -273,11 +293,16 @@ export function mockMobilePerformance(
       const ident = identity(6, 2, (routeIdx * 11 + i) % 80, filters.environment, ts, cfg.slot);
       const val = baseP75 * (2.05 - i * 0.055);
       const deviceModel = activeModels[i % activeModels.length];
-      const sampleOS =
-        platform === "react-native"
-          ? requestedOS ||
-            (deviceModel.startsWith("iPhone") || deviceModel.startsWith("iPad") ? "iOS" : "Android")
-          : spec.os;
+      const sampleOS = multiOS
+        ? requestedOS ||
+          (deviceModel.startsWith("iPhone") || deviceModel.startsWith("iPad")
+            ? "iOS"
+            : deviceModel.includes("MacBook")
+              ? "macOS"
+              : deviceModel.includes("HUAWEI")
+                ? "HarmonyOS"
+                : "Android")
+        : spec.os;
       return {
         eventId: ident.eventId,
         timestamp: ts,
@@ -343,7 +368,7 @@ export function mockMobilePerformance(
               route: "",
               screenViews: Math.round(totalViews * share),
               appStartCold: metric(base.cold),
-              appStartWarm: platform === "react-native" ? makeMetric(null, 0) : metric(base.warm),
+              appStartWarm: multiOS ? makeMetric(null, 0) : metric(base.warm),
               ttid: metric(base.ttid),
               ttfd: metric(base.ttfd),
               slowFrameRate: metric(base.slow, true),

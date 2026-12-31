@@ -110,7 +110,11 @@ export function SourceMapGuidance({
             ? tr(
                 "请确保上传的是 Hermes 合成后的最终 .map（勿传原始 Metro .map），且 --dist 与对应平台一致。",
               )
-            : ""}
+            : profile.kind === "wechat-miniprogram"
+              ? tr(
+                  "请确保上传的是与该线上版本一致的主包与分包 .map 目录（支持 miniprogram-ci 导出的 __APP__/ 结构）。",
+                )
+              : ""}
           {tr("上传后，近 ")}
           {REMAP_WINDOW_DAYS}
           {tr(" 天内该版本的错误会自动重新还原，刷新本页即可查看。")}

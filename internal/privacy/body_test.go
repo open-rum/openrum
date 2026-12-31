@@ -9,7 +9,8 @@ func TestSensitiveBodyKey(t *testing.T) {
 	for _, key := range []string{
 		"password", "Password", "newPassword", "access_token", "refreshToken", "Authorization", "api-key", "apiKey",
 		"cardNumber", "card_number", "creditCard", "cvv", "ssn", "email", "userEmail", "phone", "sessionId", "csrfToken",
-		"clientSecret", "signature",
+		"clientSecret", "signature", "js_code", "jsCode", "openid", "open_id", "unionid", "union_id", "session_key",
+		"encryptedData", "wx_code", "loginCode", "cloudID",
 	} {
 		if !SensitiveBodyKey(key) {
 			t.Errorf("%s must be sensitive", key)
@@ -135,5 +136,23 @@ func TestScrubBodyPlainText(t *testing.T) {
 	got, changed := ScrubBody("Error: invalid email ops@example.com")
 	if !changed || strings.Contains(got, "ops@example.com") {
 		t.Fatalf("got %q", got)
+	}
+}
+
+func TestScrubBodyRedactsWeChatLoginCodeWithoutBreakingStatusCodes(t *testing.T) {
+	got, changed := ScrubBody(`{"code":"071aBcDeFgHiJkLmNoPqRsTuVwXyZ123","scene":"login"}`)
+	if !changed || strings.Contains(got, "071aBcDeFgHiJkLmNoPqRsTuVwXyZ123") || !strings.Contains(got, `"code":"[REDACTED]"`) {
+		t.Fatalf("expected wx.login code redacted, got %s (changed=%v)", got, changed)
+	}
+	for _, safe := range []string{
+		`{"code":0,"msg":"ok"}`,
+		`{"code":200,"msg":"ok"}`,
+		`{"code":"OK","msg":"ok"}`,
+		`{"code":"ERR_INVALID_PARAM","msg":"bad"}`,
+	} {
+		out, mod := ScrubBody(safe)
+		if mod || out != safe {
+			t.Fatalf("ordinary status code must remain untouched: %s -> %s (changed=%v)", safe, out, mod)
+		}
 	}
 }

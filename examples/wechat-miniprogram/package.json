@@ -1,0 +1,8 @@
+{
+  "name": "openrum-wechat-miniprogram-example",
+  "private": true,
+  "version": "0.1.0",
+  "dependencies": {
+    "@openrum/wechat-miniprogram": "workspace:*"
+  }
+}

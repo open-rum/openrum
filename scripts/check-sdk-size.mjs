@@ -116,3 +116,28 @@ if (
   throw new Error("Browser SDK protocol and served public path have drifted");
 }
 console.log(`Browser SDK IIFE global and versioned path validated: ${packageVersion}`);
+
+const wxmpConfigPath = "packages/wechat-miniprogram-sdk/size-limit.json";
+if (existsSync(wxmpConfigPath)) {
+  const wxmpConfig = JSON.parse(readFileSync(wxmpConfigPath, "utf8"));
+  if (!Number.isInteger(wxmpConfig.maxBytes) || wxmpConfig.maxBytes <= 0) {
+    throw new Error("WeChat Mini Program SDK maxBytes must be a positive integer");
+  }
+  const wxmpArtifacts = [wxmpConfig.artifact, wxmpConfig.cjsArtifact];
+  if (wxmpArtifacts.some((artifact) => typeof artifact !== "string" || !artifact)) {
+    throw new Error("WeChat Mini Program SDK artifact paths must be non-empty strings");
+  }
+  const wxmpMissing = wxmpArtifacts.filter((artifact) => !existsSync(artifact));
+  if (existsSync("packages/wechat-miniprogram-sdk/package.json") && wxmpMissing.length > 0) {
+    throw new Error(
+      `WeChat Mini Program SDK package exists but ${wxmpMissing.join(", ")} was not built`,
+    );
+  }
+  for (const artifact of wxmpArtifacts) {
+    const bytes = gzipSync(withChunks(artifact), { level: 9 }).byteLength;
+    if (bytes > wxmpConfig.maxBytes) {
+      throw new Error(`${artifact} gzip is ${bytes} bytes; budget is ${wxmpConfig.maxBytes} bytes`);
+    }
+    console.log(`${artifact} gzip size: ${bytes}/${wxmpConfig.maxBytes} bytes`);
+  }
+}

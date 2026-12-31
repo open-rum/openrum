@@ -499,9 +499,11 @@ describe("Playground sample identity", () => {
   it("includes Web, Apple iOS, Android, and React Native projects in Acme Commerce with valid mobile performance data", async () => {
     const { projects } = await respond(`/api/v1/organizations/${organization.id}/projects`).json();
     const platforms = projects.map((p: { sdkPlatform: string }) => p.sdkPlatform);
-    expect(platforms).toEqual(expect.arrayContaining(["react", "ios", "android", "react-native"]));
+    expect(platforms).toEqual(
+      expect.arrayContaining(["react", "ios", "android", "react-native", "wechat-miniprogram"]),
+    );
 
-    for (const platform of ["ios", "android", "react-native"] as const) {
+    for (const platform of ["ios", "android", "react-native", "wechat-miniprogram"] as const) {
       const mobileProject = projects.find(
         (p: { sdkPlatform: string }) => p.sdkPlatform === platform,
       );
@@ -517,7 +519,7 @@ describe("Playground sample identity", () => {
       expect(previous.routes).toEqual([]);
       expect(previous.releases).toBeUndefined();
       expect(current.releases?.length).toBeGreaterThan(0);
-      if (platform === "react-native") {
+      if (platform === "react-native" || platform === "wechat-miniprogram") {
         const android = mobilePerformanceResponseSchema.parse(
           await respond(currentUrl + "&os=Android").json(),
         );
@@ -547,7 +549,14 @@ describe("Playground sample identity", () => {
           `/api/v1/projects/${mobileProject.id}/behavior/sessions/${sampleSessionId}`,
         ).json(),
       );
-      if (platform === "react-native") {
+      if (platform === "wechat-miniprogram") {
+        expect(["iOS", "Android", "HarmonyOS", "macOS"]).toContain(timeline.session.os);
+        const issueList = await respond(
+          `/api/v1/projects/${mobileProject.id}/issues?from=2026-11-10T00:00:00Z&to=2026-11-11T00:00:00Z`,
+        ).json();
+        expect(issueList.facets.browsers).toEqual([]);
+        expect(issueList.facets.releases[0].value).toMatch(/^wxmp@/);
+      } else if (platform === "react-native") {
         expect(["iOS", "Android"]).toContain(timeline.session.os);
 
         const issueList = await respond(

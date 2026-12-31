@@ -1,0 +1,8 @@
+<view class="container">
+  <view class="title">OpenRUM WeChat Mini Program Demo</view>
+  <view class="status">{{status}}</view>
+  <button type="primary" bindtap="onSendEvent">Send Custom Event</button>
+  <button bindtap="onSendRequest">Trigger wx.request</button>
+  <button type="warn" bindtap="onTriggerError">Capture Handled Error</button>
+  <button bindtap="onFlush">Flush Queue</button>
+</view>

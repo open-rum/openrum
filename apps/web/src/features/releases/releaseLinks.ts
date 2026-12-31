@@ -131,3 +131,11 @@ export function reactNativeSourceMapQuickStartSnippet(
       : origin;
   return `# ${platform === "ios" ? "main.jsbundle.map" : "index.android.bundle.map"} → ./build/sourcemaps/\nOPENRUM_BASE_URL="${baseUrl}" \\\nOPENRUM_PROJECT_ID="${projectId}" \\\nOPENRUM_UPLOAD_TOKEN="$OPENRUM_UPLOAD_TOKEN" \\\nnpx @openrum/cli sourcemaps upload \\\n  --release "${reactNativeBuild.release}" \\\n  --dist "${reactNativeBuild[platform]}" \\\n  --out-dir ./build/sourcemaps \\\n  --url-prefix ""`;
 }
+
+export function wechatMiniProgramSourceMapQuickStartSnippet(origin: string, projectId: string) {
+  const baseUrl =
+    import.meta.env.VITE_DEMO_MODE === "true" || (import.meta.env.DEV && devMockMode)
+      ? "https://openrum.example.com"
+      : origin;
+  return `# 解压 miniprogram-ci 导出的 Source Map（含 __APP__/app-service.js.map 及分包 .map）至 ./sourcemaps\nOPENRUM_BASE_URL="${baseUrl}" \\\nOPENRUM_PROJECT_ID="${projectId}" \\\nOPENRUM_UPLOAD_TOKEN="$OPENRUM_UPLOAD_TOKEN" \\\nnpx @openrum/cli sourcemaps upload \\\n  --release "1.0.0" \\\n  --out-dir ./sourcemaps \\\n  --url-prefix ""`;
+}

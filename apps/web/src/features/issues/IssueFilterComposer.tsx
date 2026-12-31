@@ -98,11 +98,19 @@ function issueFields(
           { value: "iOS", label: "iOS" },
           { value: "Android", label: "Android" },
         ]
-      : sdkPlatform === "ios"
-        ? [{ value: "iOS", label: "iOS" }]
-        : sdkPlatform === "android"
-          ? [{ value: "Android", label: "Android" }]
-          : undefined;
+      : sdkPlatform === "wechat-miniprogram"
+        ? [
+            { value: "iOS", label: "iOS" },
+            { value: "Android", label: "Android" },
+            { value: "HarmonyOS", label: "HarmonyOS" },
+            { value: "macOS", label: "macOS" },
+            { value: "Windows", label: "Windows" },
+          ]
+        : sdkPlatform === "ios"
+          ? [{ value: "iOS", label: "iOS" }]
+          : sdkPlatform === "android"
+            ? [{ value: "Android", label: "Android" }]
+            : undefined;
   const facetOptions = (
     source: Array<{ value: string; events: number; users: number }> | undefined,
     label: (value: string) => string = (value) => value,

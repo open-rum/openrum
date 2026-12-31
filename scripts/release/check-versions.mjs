@@ -10,11 +10,19 @@ import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const VERSION_KEYS = ["openrum", "browser", "reactNative", "sourcemap", "cli"];
+export const VERSION_KEYS = [
+  "openrum",
+  "browser",
+  "reactNative",
+  "wechatMiniProgram",
+  "sourcemap",
+  "cli",
+];
 
 export const PACKAGE_MANIFESTS = {
   browser: "packages/browser-sdk/package.json",
   reactNative: "packages/react-native-sdk/package.json",
+  wechatMiniProgram: "packages/wechat-miniprogram-sdk/package.json",
   sourcemap: "packages/sourcemap/package.json",
   cli: "packages/cli/package.json",
 };
@@ -27,6 +35,7 @@ export const MARKED_FILES = [
   "deploy/compose/.env.production.example",
   "packages/browser-sdk/src/transport/sender.ts",
   "packages/react-native-sdk/src/transport.ts",
+  "packages/wechat-miniprogram-sdk/src/transport.ts",
   "packages/protocol/src/dsn.ts",
   "services/api/internal/handlers/browser_sdk.go",
   "apps/web/src/features/onboarding/onboarding.test.tsx",

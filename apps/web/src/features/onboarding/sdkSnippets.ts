@@ -22,6 +22,17 @@ export function androidGradleSnippet(): string {
 
 /** SDK initialisation for a package-manager install, placed as the platform expects. */
 export function integrationSnippet(platform: SDKPlatform, dsn: string | null, environment: string) {
+  if (platform === "wechat-miniprogram") {
+    return `import { init } from "@openrum/wechat-miniprogram";
+
+init({
+  dsn: "${dsn ?? "<YOUR_DSN>"}",
+  environment: "${environment}",
+  release: "1.0.0",
+});
+
+App({});`;
+  }
   if (platform === "react-native") {
     return `import { Platform } from "react-native";
 import { init } from "@openrum/react-native";
@@ -170,6 +181,14 @@ export const rnVerification = `import { captureException, diagnostics, flush } f
 export async function verifyOpenRUM() {
   if (!__DEV__) return;
   captureException(new Error("OpenRUM · React Native test"));
+  await flush();
+  console.log(diagnostics());
+}`;
+
+export const wechatMiniProgramVerification = `import { captureException, diagnostics, flush } from "@openrum/wechat-miniprogram";
+
+export async function verifyOpenRUM() {
+  captureException(new Error("OpenRUM · WeChat Mini Program test"));
   await flush();
   console.log(diagnostics());
 }`;

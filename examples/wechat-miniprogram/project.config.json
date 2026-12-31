@@ -1,0 +1,16 @@
+{
+  "description": "OpenRUM WeChat Mini Program example",
+  "packOptions": {
+    "ignore": []
+  },
+  "setting": {
+    "urlCheck": false,
+    "es6": true,
+    "enhance": true,
+    "packNpmManually": false,
+    "packNpmRelationList": []
+  },
+  "compileType": "miniprogram",
+  "appid": "touristappid",
+  "projectname": "openrum-wechat-miniprogram-example"
+}

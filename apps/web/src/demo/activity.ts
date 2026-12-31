@@ -149,16 +149,94 @@ const NETWORK_TYPES = ["wifi", "5g", "4g", "wifi"] as const;
 
 function adaptMobileIssueEvent(
   event: EventDetail,
-  kind: "ios" | "android" | "react-native",
+  kind: "ios" | "android" | "react-native" | "wechat-miniprogram",
   seed: number,
 ): EventDetail {
   const spec = MOBILE_DEMO_SPECS[kind];
   const release = spec.releases[seed % spec.releases.length] ?? spec.releases[0];
   const route = mapNativeRoute(event.route, kind) ?? spec.routes[seed % spec.routes.length];
-  const pageUrl = route.startsWith("/")
-    ? `app://com.acme.shop${route}`
-    : `app://com.acme.shop/${route}`;
+  const appHost = kind === "wechat-miniprogram" ? "wx8f3a19c204b7e610" : "com.acme.shop";
+  const pageUrl = route.startsWith("/") ? `app://${appHost}${route}` : `app://${appHost}/${route}`;
   const network = NETWORK_TYPES[seed % NETWORK_TYPES.length];
+
+  if (kind === "wechat-miniprogram") {
+    const wxDevices = [
+      {
+        manufacturer: "Apple",
+        model: "iPhone 16 Pro",
+        os: "iOS",
+        osVersion: "18.3",
+        screen: "393x852",
+        deviceType: "mobile",
+      },
+      {
+        manufacturer: "HUAWEI",
+        model: "ALN-AL00",
+        os: "HarmonyOS",
+        osVersion: "4.2",
+        screen: "412x915",
+        deviceType: "mobile",
+      },
+      {
+        manufacturer: "Xiaomi",
+        model: "24031PN0DC",
+        os: "Android",
+        osVersion: "14",
+        screen: "400x890",
+        deviceType: "mobile",
+      },
+      {
+        manufacturer: "Apple",
+        model: "MacBook Pro",
+        os: "macOS",
+        osVersion: "15.2",
+        screen: "1440x900",
+        deviceType: "desktop",
+      },
+    ] as const;
+    const picked = wxDevices[seed % wxDevices.length];
+    const bundleUrl = route.startsWith("/subpkg/")
+      ? "https://usr/subpkg/checkout/app-service.js"
+      : "https://usr/app-service.js";
+    return {
+      ...event,
+      browser: undefined,
+      browserVersion: undefined,
+      os: picked.os,
+      osVersion: picked.osVersion,
+      deviceType: picked.deviceType,
+      release,
+      dist: undefined,
+      route,
+      pageUrl,
+      originalStack: event.originalStack
+        ? event.originalStack.replace(/https?:\/\/[^\s)]+\.js/g, bundleUrl)
+        : event.originalStack,
+      mappedStack: event.mappedStack
+        ? {
+            ...event.mappedStack,
+            raw: event.mappedStack.raw.replace(/https?:\/\/[^\s)]+\.js/g, bundleUrl),
+            frames: event.mappedStack.frames.map((frame) => ({
+              ...frame,
+              url: frame.url.replace(/https?:\/\/[^\s)]+\.js/g, bundleUrl),
+            })),
+          }
+        : event.mappedStack,
+      device: {
+        manufacturer: picked.manufacturer,
+        model: picked.model,
+        screen: picked.screen,
+        network_type: network,
+        locale: "zh-CN",
+      },
+      app: {
+        package_name: "wx8f3a19c204b7e610",
+        version_name: release.replace(/^wxmp@/, ""),
+        build_type: "release",
+        in_foreground: "true",
+      },
+    };
+  }
 
   if (kind === "react-native") {
     const native = event.errorMechanism?.match(/^rn\.(android|ios)\./)?.[1];
@@ -243,7 +321,7 @@ function adaptMobileIssueEvent(
 
 function adaptMobileFacets(
   facets: IssuesResponse["facets"],
-  kind: "ios" | "android" | "react-native",
+  kind: "ios" | "android" | "react-native" | "wechat-miniprogram",
 ): IssuesResponse["facets"] {
   const spec = MOBILE_DEMO_SPECS[kind];
   const releaseByIdx = new Map<string, string>();
@@ -273,15 +351,17 @@ function adaptMobileFacets(
 
 function adaptMobileCulprit(
   culprit: { file: string; function?: string } | undefined,
-  kind: "ios" | "android" | "react-native",
+  kind: "ios" | "android" | "react-native" | "wechat-miniprogram",
 ): { file: string; function?: string } | undefined {
   if (!culprit) return culprit;
   const file =
     kind === "react-native"
       ? culprit.file.replace(/\.js\b/g, ".tsx")
-      : kind === "ios"
-        ? culprit.file.replace(/\.(?:tsx|ts|js)\b/g, ".swift")
-        : culprit.file.replace(/\.(?:tsx|ts|js)\b/g, ".kt");
+      : kind === "wechat-miniprogram"
+        ? culprit.file.replace(/\.(?:tsx|ts)\b/g, ".js")
+        : kind === "ios"
+          ? culprit.file.replace(/\.(?:tsx|ts|js)\b/g, ".swift")
+          : culprit.file.replace(/\.(?:tsx|ts|js)\b/g, ".kt");
   return { ...culprit, file };
 }
 
@@ -372,7 +452,7 @@ function timelineEventId(sessionId: string, index: number) {
 
 function mapNativeRoute(
   route: string | undefined,
-  kind: "ios" | "android" | "react-native",
+  kind: "ios" | "android" | "react-native" | "wechat-miniprogram",
 ): string | undefined {
   if (!route) return route;
   const spec = MOBILE_DEMO_SPECS[kind];
@@ -424,7 +504,11 @@ function adaptNativeTimeline(result: SessionTimeline, projectId: string): Sessio
         : result.session.sessionId.charCodeAt(result.session.sessionId.length - 1) % 2 === 0
           ? "iOS"
           : "Android"
-      : spec.os;
+      : kind === "wechat-miniprogram"
+        ? (["iOS", "Android", "HarmonyOS", "macOS"] as const)[
+            result.session.sessionId.charCodeAt(result.session.sessionId.length - 1) % 4
+          ]
+        : spec.os;
   return {
     ...result,
     session: {

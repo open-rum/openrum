@@ -58,7 +58,10 @@ function example(
 ) {
   const slug = name.toLowerCase().replaceAll(" ", "-");
   const native =
-    sdkPlatform === "ios" || sdkPlatform === "android" || sdkPlatform === "react-native";
+    sdkPlatform === "ios" ||
+    sdkPlatform === "android" ||
+    sdkPlatform === "react-native" ||
+    sdkPlatform === "wechat-miniprogram";
   const item: Project = {
     ...project,
     id: uuid(id),
@@ -87,6 +90,16 @@ export const examples = [
     1.06,
     tr("Runner Pro · React Native 跨端客户端"),
   ),
+  example(
+    12,
+    0,
+    "Acme 微信小程序",
+    "wechat-miniprogram",
+    1.4,
+    0.95,
+    0.98,
+    tr("Runner Pro · 微信小程序商城"),
+  ),
   example(7, 1, "Marketing", "nextjs", 0.8, 0.45, 0.85),
   example(8, 1, "Developer Docs", "vue", 0.3, 0.65, 0.62),
   example(9, 2, "Analytics", "react", 0.6, 1.35, 1.24),
@@ -96,9 +109,14 @@ export function profile(id: string) {
   return examples.find(({ item }) => item.id === id) ?? examples[0];
 }
 
-export function demoPlatformKind(id?: string): "web" | "ios" | "android" | "react-native" {
+export function demoPlatformKind(
+  id?: string,
+): "web" | "ios" | "android" | "react-native" | "wechat-miniprogram" {
   const platform = id ? profile(id).item.sdkPlatform : project.sdkPlatform;
-  return platform === "ios" || platform === "android" || platform === "react-native"
+  return platform === "ios" ||
+    platform === "android" ||
+    platform === "react-native" ||
+    platform === "wechat-miniprogram"
     ? platform
     : "web";
 }
@@ -165,6 +183,27 @@ export const MOBILE_DEMO_SPECS = {
       "/Search",
       "/OrderTracking",
       "/Profile",
+    ],
+  },
+  "wechat-miniprogram": {
+    os: "iOS",
+    releases: ["wxmp@1.5.0", "wxmp@1.4.2", "wxmp@1.4.0"],
+    osVersions: ["iOS 18.3", "Android 14", "HarmonyOS 4.2", "macOS 15.2"],
+    deviceModels: [
+      "iPhone 16 Pro",
+      "HUAWEI Mate 60 Pro",
+      "Xiaomi 14",
+      "iPhone 15 Pro Max",
+      "MacBook Pro",
+    ],
+    routes: [
+      "/pages/home/index",
+      "/pages/product/detail",
+      "/subpkg/checkout/index",
+      "/pages/cart/index",
+      "/pages/search/index",
+      "/subpkg/order/tracking",
+      "/pages/profile/index",
     ],
   },
 } as const;

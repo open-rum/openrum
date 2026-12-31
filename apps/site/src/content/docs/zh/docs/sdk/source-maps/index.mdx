@@ -44,6 +44,11 @@ import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
     description="通过 @openrum/cli 上传 index.android.bundle.map 与 main.jsbundle.map。"
     href="/zh/docs/sdk/react-native/#hermes-与-metro-source-map-源码还原"
   />
+  <LinkCard
+    title="微信小程序"
+    description="使用 @openrum/cli 递归上传微信开发者工具或 miniprogram-ci 导出的主包与分包 .map 目录。"
+    href="/zh/docs/sdk/wechat-miniprogram/#source-map-与分包堆栈还原"
+  />
 </CardGrid>
 
 其他构建工具（webpack、Rollup、Rspack 等）可以参照 Next.js 页面，在构建完成后用命令行工具上传。如果只想在改造 CI 之前先验证还原效果，也可以在 **项目设置 → Source Map** 手动创建 Release，直接将 `.map` 文件或构建目录拖放到上传区。

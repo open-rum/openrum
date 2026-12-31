@@ -13,6 +13,7 @@
 - [ ] Product (`v*` — container image & Helm Chart)
 - [ ] `@openrum/browser` (`browser-v*`)
 - [ ] `@openrum/react-native` (`react-native-v*`)
+- [ ] `@openrum/wechat-miniprogram` (`wechat-miniprogram-v*`)
 - [ ] `@openrum/sourcemap` (`sourcemap-v*`)
 - [ ] `@openrum/cli` (`cli-v*`)
 - [ ] None (docs, public site, tests or CI only)

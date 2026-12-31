@@ -1226,4 +1226,5 @@ export default {
   会话回放: "Session Replay",
   "添加{0}渠道": "Add {0} channel",
   实时: "Realtime",
+  "Runner Pro · 微信小程序商城": "Runner Pro · WeChat Mini Program Store",
 };

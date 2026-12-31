@@ -5,7 +5,7 @@ Follow these rules whenever committing changes, opening pull requests, bumping v
 ## Ordinary changes (not a release)
 
 1. **Never bump release versions in ordinary PRs.** Only a release preparation PR does. Do not touch `versions.json`, `deploy/helm/openrum/Chart.yaml` versions, `image.tag` in `deploy/helm/openrum/values.yaml`, `packages/*/package.json` versions, or any line marked `versions.json:<key>` / between `versions.json:<key> start` and `versions.json:end`. CI (`pnpm release:versions`) fails when any of them disagrees with `versions.json`.
-   - In public docs, write the current version as `{versions.openrum}`, `{versions.browser}`, `{versions.reactNative}`, `{versions.sourcemap}` or `{versions.cli}` (prose, code blocks and `appliesTo` alike); the site build fills them in from `versions.json`. Keep statements about a specific past version, such as "later than 0.2.0", literal.
+   - In public docs, write the current version as `{versions.openrum}`, `{versions.browser}`, `{versions.reactNative}`, `{versions.wechatMiniProgram}`, `{versions.sourcemap}` or `{versions.cli}` (prose, code blocks and `appliesTo` alike); the site build fills them in from `versions.json`. Keep statements about a specific past version, such as "later than 0.2.0", literal.
    - A line that names a current version outside a `package.json` needs a `versions.json:<key>` marker, and its file belongs in `MARKED_FILES` in `scripts/release/check-versions.mjs`.
 2. **Use Conventional Commits for PR titles and commits merged to `main`**: `<type>(<scope>): <short summary>`.
    - Common types: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `ci`, `chore`.
@@ -15,6 +15,7 @@ Follow these rules whenever committing changes, opening pull requests, bumping v
      - `api`, `ingest`, `console`, `helm`, `migrations` -> Product (`vX.Y.Z`)
      - `browser`, `protocol` -> `@openrum/browser` (`browser-vX.Y.Z`)
      - `react-native`, `protocol` -> `@openrum/react-native` (`react-native-vX.Y.Z`)
+     - `wechat-miniprogram`, `protocol` -> `@openrum/wechat-miniprogram` (`wechat-miniprogram-vX.Y.Z`)
      - `sourcemap` -> `@openrum/sourcemap` (`sourcemap-vX.Y.Z`)
      - `cli` -> `@openrum/cli` (`cli-vX.Y.Z`)
      - `site`, `docs` -> Public site only (prefer `docs(site):` / `chore(site):` over `feat(site):`)
@@ -30,6 +31,7 @@ OpenRUM publishes five independently versioned targets:
 | Product      | `vX.Y.Z`               | `ghcr.io/open-rum/openrum` (Go services + Console `apps/web` + built-in SDK) & OCI Helm Chart |
 | Browser      | `browser-vX.Y.Z`       | `@openrum/browser` on npm                                                 |
 | React Native | `react-native-vX.Y.Z`  | `@openrum/react-native` on npm                                            |
+| WeChat Mini Program | `wechat-miniprogram-vX.Y.Z` | `@openrum/wechat-miniprogram` on npm                                 |
 | SourceMap    | `sourcemap-vX.Y.Z`     | `@openrum/sourcemap` on npm                                               |
 | CLI          | `cli-vX.Y.Z`           | `@openrum/cli` on npm                                                     |
 

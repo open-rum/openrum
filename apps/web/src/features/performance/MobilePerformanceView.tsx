@@ -1124,11 +1124,13 @@ export function MobilePerformanceView({ project }: { project: Project }) {
   const [routeSearch, setRouteSearch] = useState("");
 
   const rn = project.sdkPlatform === "react-native";
-  const definitions = rn ? rnVitals : MOBILE_VITALS;
-  const screenVitals = rn ? rnScreens : MOBILE_SCREEN_VITALS;
+  const wxmp = project.sdkPlatform === "wechat-miniprogram";
+  const jsMobile = rn || wxmp;
+  const definitions = jsMobile ? rnVitals : MOBILE_VITALS;
+  const screenVitals = jsMobile ? rnScreens : MOBILE_SCREEN_VITALS;
   const selectedMetric = activeRoute
     ? detailMetric
-    : rn && overviewMetric === "appStartWarm"
+    : jsMobile && overviewMetric === "appStartWarm"
       ? "appStartCold"
       : overviewMetric;
   const setSelectedMetric = (next: MobileVitalKey) => {
@@ -1141,12 +1143,19 @@ export function MobilePerformanceView({ project }: { project: Project }) {
   const prevWindow = useMemo(() => previousRange(from, to), [from, to]);
 
   const searchParams = useMemo(() => new URLSearchParams(search), [search]);
+  const allowedOS = useMemo(
+    () =>
+      wxmp
+        ? (["iOS", "Android", "HarmonyOS", "macOS", "Windows"] as const)
+        : (["iOS", "Android"] as const),
+    [wxmp],
+  );
   const selectedOS = useMemo(() => {
-    const raw = searchParams.get("os")?.trim();
-    return raw === "iOS" || raw === "Android" ? raw : "";
-  }, [searchParams]);
+    const raw = searchParams.get("os")?.trim() ?? "";
+    return (allowedOS as readonly string[]).includes(raw) ? raw : "";
+  }, [searchParams, allowedOS]);
 
-  const setOSInUrl = (nextOS: "" | "iOS" | "Android") => {
+  const setOSInUrl = (nextOS: string) => {
     const params = new URLSearchParams(window.location.search);
     if (nextOS) {
       params.set("os", nextOS);
@@ -1268,7 +1277,9 @@ export function MobilePerformanceView({ project }: { project: Project }) {
       ? "iOS"
       : project.sdkPlatform === "react-native"
         ? "React Native"
-        : "Android";
+        : project.sdkPlatform === "wechat-miniprogram"
+          ? "WeChat Mini Program"
+          : "Android";
 
   const listHref = (() => {
     const params = new URLSearchParams(search);
@@ -1313,19 +1324,20 @@ export function MobilePerformanceView({ project }: { project: Project }) {
               ? locale === "zh"
                 ? "性能数据来自 JS 线程。启动耗时从 SDK 模块加载算起，原生进程启动和 UI 线程耗时未计入。"
                 : "JS thread metrics start at SDK module load and exclude native startup and UI thread rendering."
-              : undefined
+              : wxmp
+                ? locale === "zh"
+                  ? "性能数据来自微信基础库 wx.getPerformance()（冷启动与首屏渲染）及手动标记的交互耗时。"
+                  : "Metrics come from wx.getPerformance() (cold launch and first render) and manual interactive marks."
+                : undefined
         }
         actions={
           <div className="flex items-center gap-2">
-            {project.sdkPlatform === "react-native" ? (
+            {rn || wxmp ? (
               <div className="join" role="group" aria-label="按操作系统筛选">
-                {(
-                  [
-                    { value: "", label: "全部" },
-                    { value: "iOS", label: "iOS" },
-                    { value: "Android", label: "Android" },
-                  ] as const
-                ).map((option) => (
+                {[
+                  { value: "", label: "全部" },
+                  ...allowedOS.map((os) => ({ value: os, label: os })),
+                ].map((option) => (
                   <button
                     key={option.label}
                     type="button"

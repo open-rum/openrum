@@ -1,0 +1,57 @@
+---
+title: 微信小程序 SDK 配置选项与 API 参考
+description: "@openrum/wechat-miniprogram 全部 init() 初始化选项、默认值与导出函数参考。"
+appliesTo: "OpenRUM {versions.openrum} · @openrum/wechat-miniprogram {versions.wechatMiniProgram}"
+---
+
+`@openrum/wechat-miniprogram` 完整参数与 API 参考。安装步骤、合法域名配置及主分包 Source Map 上传流程请参见 [微信小程序 SDK 指南](/zh/docs/sdk/wechat-miniprogram/)。
+
+## 初始化配置（`init`）
+
+| 选项 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `dsn` | `string` | **必填** | 项目公开 DSN（`https://<write_key>@<host>/ingest/v1/envelope`）。 |
+| `environment` | `string` | 按 `envVersion` 自动映射 | 环境名：`development`、`test`、`staging` 或 `production`。未传时自动映射 `develop → development`、`trial → staging`、`release → production`。 |
+| `release` | `string` | `miniProgram.version` | 版本标识，需与上传的 Source Map `--release` 保持一致。 |
+| `dist` | `string` | `undefined` | 可选的构建区分标识。 |
+| `appId` | `string` | `miniProgram.appId` | 小程序 AppID，用于拼装 `app://<appId>/<route>` 与 `context.app.package_name`。 |
+| `app` | `Partial<AppContext>` | 自动采集 | 合并写入 `context.app` 的附加应用元数据。 |
+| `device` | `Partial<DeviceContext>` | 自动采集 | 覆盖或补充 `wx.getDeviceInfo()` / `getWindowInfo()` / `getAppBaseInfo()`（降级 `getSystemInfoSync()`）采集的设备信息。 |
+| `eventSampleRate` | `number` | `1` | 页面浏览、自定义事件、性能指标与日志的会话采样率（`0`–`1`）。 |
+| `apiSampleRate` | `number` | `0.2` | 接口事件采样率（`0`–`1`，不超过 `eventSampleRate`）。 |
+| `errorSampleRate` | `number` | `1` | 错误事件采样率（`0`–`1`，可高于 `eventSampleRate`）。 |
+| `errorDedupeWindowMs` | `number` | `10000` | 重复错误折叠时间窗口（毫秒，`0` 关闭，上限 `60000`）。 |
+| `maxErrorsPerMinute` | `number` | `30` | 每分钟最多上报的不同错误数（`1`–`10000`）。 |
+| `flushIntervalMs` | `number` | `5000` | 定时批量上报间隔（毫秒，最小 `500`）。 |
+| `sessionTimeoutMs` | `number` | `1800000` | 切后台超过该时长（默认 30 分钟）后，返回前台时轮换 `session_id`。 |
+| `initialRoute` | `string` | 当前页或 `"/"` | 首次 `Page.onShow` 之前的初始路由。 |
+| `initialTitle` | `string` | `undefined` | 初始页面标题。 |
+| `tracePropagationTargets` | `Array<string \| RegExp>` | `[]` | 命中后自动注入 W3C `traceparent` 请求头的接口 URL 匹配规则。 |
+| `configEndpoint` | `string \| false` | `<dsn-origin>/api/v1/sdk/config` | 远端配置拉取地址，设为 `false` 关闭远端配置轮询。 |
+| `captureGlobalErrors` | `boolean` | `true` | 自动监听 `wx.onError`、`wx.onUnhandledRejection`、`wx.onPageNotFound` 与 `wx.onMemoryWarning`。 |
+| `capturePages` | `boolean` | `true` | 自动代理全局 `Page` 与页面形态 `Component` 的 `onShow` / `onReady` 生命周期。 |
+| `captureNetwork` | `boolean` | `true` | 自动代理 `wx.request` 并透传 `RequestTask`。 |
+| `captureUploadDownload` | `boolean` | `false` | 开启 `captureNetwork` 时一并代理 `wx.uploadFile` 与 `wx.downloadFile`。 |
+| `captureAppState` | `boolean` | `true` | 监听 `wx.onAppHide` / `wx.onAppShow`，实现退后台同步 `wx.setStorageSync` 落盘与会话轮换。 |
+| `captureVitals` | `boolean` | `true` | 订阅 `wx.getPerformance()` 采集冷启动 `APP_START_COLD` 与首屏渲染 `TTID`。 |
+| `storage` | `QueueStorage` | `wx.*StorageSync` | 自定义存储适配器，用于持久化匿名 ID 与离线队列。 |
+| `httpRequest` | `HttpTransportFn` | 原生 `wx.request` | 自定义 HTTP 发送函数（适用于单元测试）。 |
+| `wx` | `WxLike` | 全局 `wx` | 显式注入 `wx` 运行时对象（适用于单元测试）。 |
+| `beforeSend` | `(event: EventV1) => EventV1 \| null \| undefined` | `undefined` | 在采样与入队前检查、修改或丢弃事件。 |
+| `beforeSendLog` | `(event: LogEvent) => LogEvent \| null \| undefined` | `undefined` | 在脱敏与入队前检查、修改或丢弃日志事件。 |
+| `debug` | `boolean` | `false` | 输出 SDK 内部诊断警告（如只读 `wx.request` 降级或 401/403 停发提示）。 |
+
+## 导出 API
+
+- `init(options)`：创建并激活单例 `WeChatMiniProgramClient`（会关闭已有实例）。
+- `getClient()`：获取当前活动的 `WeChatMiniProgramClient` 实例，未初始化时返回 `null`。
+- `trackScreen(route, title?)`：上报一次 `page_view`（`screen_change`）、记录导航面包屑并更新当前页面上下文。
+- `markScreenInteractive()`：以当前页面进入时间为起点，上报一次 `TTFD` `mobile_vital`。
+- `captureException(error, options?)`：手动上报异常，可指定 `handled`、`mechanism` 与 `fingerprint`。
+- `captureEvent(name, options?)`：上报自定义业务事件（`attributes`、`measurements`）。
+- `logger.{trace,debug,info,warn,error,fatal,log}(message, options?)`：上报结构化诊断日志。
+- `setUser(userId)` / `setTag(key, value)` / `updateDeviceContext(patch)` / `addBreadcrumb(input)`：更新会话上下文、设备信息与面包屑。
+- `flush()`：立即汇总重复错误并刷新当前发送队列。
+- `revokeConsent()`：停止采集、恢复被代理的全局方法，并清空本地持久化的队列与匿名 ID。
+- `close()`：持久化并刷新队列、恢复被代理的全局方法并清理定时器。
+- `diagnostics()`：返回包含 `sdkVersion`、`sessionId`、`pageId`、`route`、队列计数、`storageFailures`、`stopped` 与 `remoteConfigVersion` 的诊断快照。

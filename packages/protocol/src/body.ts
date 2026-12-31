@@ -38,11 +38,47 @@ const sensitiveFragments = [
   "cardnumber",
   "cvv",
   "ssn",
+  "jscode",
+  "openid",
+  "unionid",
+  "encrypteddata",
+  "wxcode",
+  "logincode",
+  "cloudid",
 ];
 
 export function isSensitiveBodyKey(key: string): boolean {
   const normalized = key.toLowerCase().replace(/[-_. ]/g, "");
   return sensitiveFragments.some((fragment) => normalized.includes(fragment));
+}
+
+const wechatLoginContextKeys = new Set([
+  "appid",
+  "openid",
+  "unionid",
+  "sessionkey",
+  "encrypteddata",
+  "iv",
+  "rawdata",
+  "signature",
+  "jscode",
+]);
+
+function normalizeBodyKey(key: string): string {
+  return key.toLowerCase().replace(/[-_. ]/g, "");
+}
+
+// Protects WeChat `wx.login()` temporary credential carried under a bare `code` key
+// without redacting ordinary business status codes like `0`, `200`, `"OK"`, or `"ERR_INVALID"`.
+function isSensitiveCredentialCodeValue(value: unknown, hasWeChatContext: boolean): boolean {
+  if (typeof value !== "string") return false;
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  if (hasWeChatContext && trimmed.length >= 6 && !/^\d{1,6}$/.test(trimmed)) return true;
+  if (trimmed.length < 16 || trimmed.length > 128) return false;
+  if (!/^[A-Za-z0-9_-]+$/.test(trimmed)) return false;
+  // High-entropy credential codes contain both letters (at least one lowercase) and digits.
+  return /[a-z]/.test(trimmed) && /\d/.test(trimmed);
 }
 
 // Fallbacks for text that is not complete JSON; they only see scalar values.
@@ -98,10 +134,15 @@ function redactValue(value: unknown, depth: number, state: { changed: boolean })
   }
   if (Array.isArray(value)) return value.map((item) => redactValue(item, depth + 1, state));
   if (value && typeof value === "object") {
+    const entries = Object.entries(value);
+    const hasWeChatContext = entries.some(([k]) => wechatLoginContextKeys.has(normalizeBodyKey(k)));
     const result: Record<string, unknown> = {};
-    for (const [key, item] of Object.entries(value)) {
+    for (const [key, item] of entries) {
       if (key === "__proto__") continue;
-      if (isSensitiveBodyKey(key)) {
+      if (
+        isSensitiveBodyKey(key) ||
+        (normalizeBodyKey(key) === "code" && isSensitiveCredentialCodeValue(item, hasWeChatContext))
+      ) {
         result[key] = redacted;
         state.changed = true;
       } else {
@@ -114,24 +155,44 @@ function redactValue(value: unknown, depth: number, state: { changed: boolean })
 }
 
 function redactForm(text: string): string {
-  return text
-    .split("&")
+  const fields = text.split("&");
+  const hasWeChatContext = fields.some((field) => {
+    const separator = field.indexOf("=");
+    const name = separator >= 0 ? field.slice(0, separator) : field;
+    return wechatLoginContextKeys.has(normalizeBodyKey(safeDecode(name)));
+  });
+  return fields
     .map((field) => {
       const separator = field.indexOf("=");
       const name = field.slice(0, separator);
       const value = field.slice(separator + 1);
-      if (isSensitiveBodyKey(safeDecode(name))) return `${name}=${encodeURIComponent(redacted)}`;
-      const decoded = safeDecode(value);
-      const scrubbed = scrubText(decoded);
-      return scrubbed === decoded ? field : `${name}=${encodeURIComponent(scrubbed)}`;
+      const decodedName = safeDecode(name);
+      const decodedValue = safeDecode(value);
+      if (
+        isSensitiveBodyKey(decodedName) ||
+        (normalizeBodyKey(decodedName) === "code" &&
+          isSensitiveCredentialCodeValue(decodedValue, hasWeChatContext))
+      ) {
+        return `${name}=${encodeURIComponent(redacted)}`;
+      }
+      const scrubbed = scrubText(decodedValue);
+      return scrubbed === decodedValue ? field : `${name}=${encodeURIComponent(scrubbed)}`;
     })
     .join("&");
 }
 
 function redactLoose(text: string): string {
-  return scrubText(text).replace(jsonPair, (pair, key: string, value: string) =>
-    isSensitiveBodyKey(key) && value !== `"${redacted}"` ? `"${key}":"${redacted}"` : pair,
-  );
+  return scrubText(text).replace(jsonPair, (pair, key: string, value: string) => {
+    if (value === `"${redacted}"`) return pair;
+    if (isSensitiveBodyKey(key)) return `"${key}":"${redacted}"`;
+    if (normalizeBodyKey(key) === "code" && value.startsWith('"') && value.endsWith('"')) {
+      const unquoted = value.slice(1, -1);
+      if (isSensitiveCredentialCodeValue(unquoted, false)) {
+        return `"${key}":"${redacted}"`;
+      }
+    }
+    return pair;
+  });
 }
 
 function cap(text: string): string {

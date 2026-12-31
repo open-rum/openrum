@@ -1,0 +1,57 @@
+---
+title: WeChat Mini Program SDK options & API
+description: Reference for every initialization option, default value, and exported helper in @openrum/wechat-miniprogram.
+appliesTo: "OpenRUM {versions.openrum} · @openrum/wechat-miniprogram {versions.wechatMiniProgram}"
+---
+
+Complete reference for `@openrum/wechat-miniprogram`. For installation, legal domain setup, and Source Map upload workflows, see the [WeChat Mini Program SDK guide](/docs/sdk/wechat-miniprogram/).
+
+## Initialization options (`init`)
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `dsn` | `string` | **Required** | Public Project DSN (`https://<write_key>@<host>/ingest/v1/envelope`). |
+| `environment` | `string` | Auto from `envVersion` | Deployment environment: `development`, `test`, `staging`, or `production`. Defaults from `envVersion` (`develop → development`, `trial → staging`, `release → production`). |
+| `release` | `string` | `miniProgram.version` | Release identifier matched against uploaded Source Maps. |
+| `dist` | `string` | `undefined` | Optional build discriminator under `release`. |
+| `appId` | `string` | `miniProgram.appId` | Mini Program AppID used in `app://<appId>/<route>` and `context.app.package_name`. |
+| `app` | `Partial<AppContext>` | Auto-detected | Extra app metadata merged into `context.app`. |
+| `device` | `Partial<DeviceContext>` | Auto-detected | Extra device metadata merged over `wx.getDeviceInfo()` / `getWindowInfo()` / `getAppBaseInfo()` (or `getSystemInfoSync()`). |
+| `eventSampleRate` | `number` | `1` | Session sample rate (`0`–`1`) for page views, custom events, vitals, and logs. |
+| `apiSampleRate` | `number` | `0.2` | Sample rate (`0`–`1`, capped at `eventSampleRate`) for `api` events. |
+| `errorSampleRate` | `number` | `1` | Sample rate (`0`–`1`, may exceed `eventSampleRate`) for `error` events. |
+| `errorDedupeWindowMs` | `number` | `10000` | Window in milliseconds for folding identical error bursts (`0` disables, max `60000`). |
+| `maxErrorsPerMinute` | `number` | `30` | Maximum distinct error events emitted per minute (`1`–`10000`). |
+| `flushIntervalMs` | `number` | `5000` | Periodic flush interval in milliseconds (minimum `500`). |
+| `sessionTimeoutMs` | `number` | `1800000` | Background inactivity duration (30 minutes) before rotating `session_id` on foreground return. |
+| `initialRoute` | `string` | Active page or `"/"` | Initial page route recorded before the first `Page.onShow`. |
+| `initialTitle` | `string` | `undefined` | Optional title for the initial page. |
+| `tracePropagationTargets` | `Array<string \| RegExp>` | `[]` | Request URL patterns that receive W3C `traceparent` headers. |
+| `configEndpoint` | `string \| false` | `<dsn-origin>/api/v1/sdk/config` | Remote config endpoint URL, or `false` to disable remote config polling. |
+| `captureGlobalErrors` | `boolean` | `true` | Automatically listen to `wx.onError`, `wx.onUnhandledRejection`, `wx.onPageNotFound`, and `wx.onMemoryWarning`. |
+| `capturePages` | `boolean` | `true` | Automatically proxy `Page` and page-style `Component` lifecycle hooks (`onShow`, `onReady`). |
+| `captureNetwork` | `boolean` | `true` | Automatically proxy `wx.request` while preserving `RequestTask`. |
+| `captureUploadDownload` | `boolean` | `false` | Also proxy `wx.uploadFile` and `wx.downloadFile` when `captureNetwork` is enabled. |
+| `captureAppState` | `boolean` | `true` | Hook `wx.onAppHide` / `wx.onAppShow` for synchronous `wx.setStorageSync` checkpoints and session rotation. |
+| `captureVitals` | `boolean` | `true` | Subscribe to `wx.getPerformance()` to capture `APP_START_COLD` and `TTID`. |
+| `storage` | `QueueStorage` | `wx.*StorageSync` | Custom storage adapter for anonymous ID and offline queue persistence. |
+| `httpRequest` | `HttpTransportFn` | Raw `wx.request` | Custom HTTP transport override (useful in unit tests). |
+| `wx` | `WxLike` | Global `wx` | Explicit `wx` runtime override (useful in unit tests). |
+| `beforeSend` | `(event: EventV1) => EventV1 \| null \| undefined` | `undefined` | Inspect, modify, or drop any event before sampling and queueing. |
+| `beforeSendLog` | `(event: LogEvent) => LogEvent \| null \| undefined` | `undefined` | Inspect, modify, or drop a log event before scrubbing and queueing. |
+| `debug` | `boolean` | `false` | Log internal SDK warnings (for example read-only `wx.request` fallback or 401/403 ingest stops). |
+
+## Exported API
+
+- `init(options)`: creates and activates the singleton `WeChatMiniProgramClient` (closing any previous instance).
+- `getClient()`: returns the active `WeChatMiniProgramClient` instance or `null`.
+- `trackScreen(route, title?)`: records a `page_view` (`screen_change`), navigation breadcrumb, and updates active `context.page`.
+- `markScreenInteractive()`: records a `TTFD` `mobile_vital` measured from the active screen's start timestamp.
+- `captureException(error, options?)`: captures a handled or unhandled error with optional `handled`, `mechanism`, and `fingerprint`.
+- `captureEvent(name, options?)`: records a business custom event (`attributes`, `measurements`).
+- `logger.{trace,debug,info,warn,error,fatal,log}(message, options?)`: emits structured diagnostic logs.
+- `setUser(userId)` / `setTag(key, value)` / `updateDeviceContext(patch)` / `addBreadcrumb(input)`: updates session context and breadcrumbs.
+- `flush()`: flushes error summary windows and drains queued envelopes.
+- `revokeConsent()`: stops the client, restores proxied globals, and deletes persisted queue and anonymous ID keys from storage.
+- `close()`: checkpoints, flushes pending events, restores proxied globals, and stops timers.
+- `diagnostics()`: returns a `DiagnosticsSnapshot` with `sdkVersion`, `sessionId`, `pageId`, `route`, queue counters, `storageFailures`, `stopped`, and `remoteConfigVersion`.
