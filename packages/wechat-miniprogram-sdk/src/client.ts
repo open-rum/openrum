@@ -487,11 +487,7 @@ export class WeChatMiniProgramClient {
     this.trackScreenInternal(route, title);
   }
 
-  private trackScreenInternal(
-    route: string,
-    title?: string,
-    instance?: WxPageInstanceLike,
-  ): void {
+  private trackScreenInternal(route: string, title?: string, instance?: WxPageInstanceLike): void {
     if (this.closed) return;
     const now = nowMs();
     const prevRoute = this.context.route;

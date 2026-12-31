@@ -53,10 +53,7 @@ export function installPagesIntegration(options: PagesIntegrationOptions): () =>
 
   if (typeof g.Page === "function" && !(g.Page as WrappedConstructor<PageDef>).__openrumWrapped) {
     const originalPage = g.Page;
-    const wrappedPage: WrappedConstructor<PageDef> = function (
-      this: unknown,
-      definition: PageDef,
-    ) {
+    const wrappedPage: WrappedConstructor<PageDef> = function (this: unknown, definition: PageDef) {
       if (definition && typeof definition === "object") {
         wrapLifecycleMethod(definition, "onShow", "onPageShow");
         wrapLifecycleMethod(definition, "onReady", "onPageReady");

@@ -349,9 +349,7 @@ void test("never serializes sensitive fields from unhandled promise rejections",
   await client.flush();
   await client.close();
 
-  const errors = mock.sentEnvelopes
-    .flatMap((env) => env.events)
-    .filter((e) => e.type === "error");
+  const errors = mock.sentEnvelopes.flatMap((env) => env.events).filter((e) => e.type === "error");
   assert.equal(errors.length, 3);
 
   const payloadText = JSON.stringify(errors);
@@ -560,7 +558,10 @@ void test("splits batches by UTF-8 byte budget, shards WeChat Storage, and recov
   await second.flush();
   await second.close();
 
-  assert.ok(deliveredPayloads.length >= 2, `expected >= 2 batches, got ${deliveredPayloads.length}`);
+  assert.ok(
+    deliveredPayloads.length >= 2,
+    `expected >= 2 batches, got ${deliveredPayloads.length}`,
+  );
   const deliveredMessages = deliveredPayloads
     .flatMap((p) => p.envelope.events)
     .filter((e) => e.type === "error")

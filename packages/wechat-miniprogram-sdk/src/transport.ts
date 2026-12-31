@@ -341,7 +341,10 @@ export class Transport {
         continue;
       }
 
-      if (currentItems.length > 0 && currentBytes + separator + itemBytes > this.maxStorageShardBytes) {
+      if (
+        currentItems.length > 0 &&
+        currentBytes + separator + itemBytes > this.maxStorageShardBytes
+      ) {
         shards.push(`[${currentItems.join(",")}]`);
         currentItems = [];
         currentBytes = 2;
@@ -725,7 +728,10 @@ export class Transport {
 
   private persist(): Promise<void> {
     const hasPendingRetry = this.retryAt > Date.now();
-    if (!this.storage || (!this.queue.length && !hasPendingRetry && !this.hasSnapshot && !this.pendingWrite)) {
+    if (
+      !this.storage ||
+      (!this.queue.length && !hasPendingRetry && !this.hasSnapshot && !this.pendingWrite)
+    ) {
       return Promise.resolve();
     }
     this.dirty = true;
