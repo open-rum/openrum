@@ -12,9 +12,9 @@ var (
 	numberPattern         = regexp.MustCompile(`\b\d+(?:\.\d+)?\b`)
 	quotedPattern         = regexp.MustCompile(`(?:"[^"\r\n]{1,256}"|'[^'\r\n]{1,256}')`)
 	spacePattern          = regexp.MustCompile(`\s+`)
-	frameLocation         = regexp.MustCompile(`((?:(?:https?|file|webpack|app)://|/)[^\s)]+):(\d+):(\d+)`)
+	frameLocation         = regexp.MustCompile(`(?:^|[\s(@])((?:(?:https?|file|webpack|app|weapp)://|/)[^\s)]+):(\d+):(\d+)`)
 	hermesFrameLocation   = regexp.MustCompile(`^\s*(?:at\s+)?(?:([^\n(]*?)\s*\(\s*)?address at\s+([^\s):]+):(\d+):(\d+)\)?\s*$`)
-	rnBundleFrameLocation = regexp.MustCompile(`^\s*(?:at\s+)?(?:([^\n(@]*?)(?:\s*\(|\s*@))?([A-Za-z0-9._/-]+\.(?:bundle|jsbundle|hbc)(?:\?[^\s):]*)?):(\d+):(\d+)\)?\s*$`)
+	rnBundleFrameLocation = regexp.MustCompile(`^\s*(?:at\s+)?(?:([^\n(@:]*?)(?:\s*\(|\s*@))?([A-Za-z0-9._/-]+\.(?:bundle|jsbundle|hbc|js|mjs|cjs)(?:\?[^\s):]*)?):(\d+):(\d+)\)?\s*$`)
 	jvmFrameLocation      = regexp.MustCompile(`^\s*at\s+([A-Za-z0-9_$.<>/-]+)\(([^():]+)(?::(\d+))?\)\s*$`)
 	jvmLambdaPattern      = regexp.MustCompile(`\$\$ExternalSyntheticLambda\d+|\$\$Lambda\$\d+`)
 	appleFrameLocation    = regexp.MustCompile(`^\s*\d+\s+(\S+)\s+0x[0-9a-fA-F]+\s+(.+?)(?:\s+\+\s+\d+)?\s*$`)
@@ -41,7 +41,8 @@ func ParseInAppFrames(stack string, maximum int) []string {
 		lower := strings.ToLower(line)
 		if strings.Contains(lower, "node_modules/") || strings.Contains(lower, "chrome-extension://") ||
 			strings.Contains(lower, "moz-extension://") || strings.Contains(lower, "<anonymous>") ||
-			strings.Contains(lower, "[native code]") || strings.Contains(lower, "internalbytecode.js") {
+			strings.Contains(lower, "[native code]") || strings.Contains(lower, "internalbytecode.js") ||
+			isWeChatRuntimeFrame(lower) {
 			continue
 		}
 		functionName, rawPath, ok := parseJSFrameLine(line)
@@ -209,6 +210,16 @@ func normalizeJSFunctionName(raw string) string {
 	return name
 }
 
+func isWeChatRuntimeFrame(lower string) bool {
+	return strings.Contains(lower, "waservicemaincontext.js") ||
+		strings.Contains(lower, "wasubcontext.js") ||
+		strings.Contains(lower, "waservice.js") ||
+		strings.Contains(lower, "wagame.js") ||
+		strings.Contains(lower, "wacontext.js") ||
+		strings.Contains(lower, "https://lib/") ||
+		strings.Contains(lower, "https://appservice.qq.com/")
+}
+
 func normalizeFramePath(value string) string {
 	value = strings.SplitN(value, "#", 2)[0]
 	value = strings.SplitN(value, "?", 2)[0]
@@ -216,6 +227,8 @@ func normalizeFramePath(value string) string {
 		value = parsed.Path
 	}
 	value = strings.TrimPrefix(value, "/")
+	value = strings.TrimPrefix(value, "appservice/")
+	value = strings.TrimPrefix(value, "__APP__/")
 	value = bundleHashPattern.ReplaceAllString(value, "$1<hash>$2")
 	return value
 }

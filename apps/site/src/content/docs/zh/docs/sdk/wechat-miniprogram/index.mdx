@@ -1,0 +1,156 @@
+---
+title: 微信小程序 SDK
+description: "@openrum/wechat-miniprogram 完整接入指南：npm 构建、自动代理 Page 与 wx.request、合法域名配置、冷启动性能、退后台落盘与主分包 Source Map 还原。"
+appliesTo: "OpenRUM {versions.openrum} · @openrum/wechat-miniprogram {versions.wechatMiniProgram}"
+---
+
+import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starlight/components";
+
+`@openrum/wechat-miniprogram` 是面向原生**微信小程序**的轻量、零运行时依赖监控 SDK。它直接通过 `wx.request` 上报 **Envelope V1** 协议，在 OpenRUM Console 中一站式提供实时监控、移动端性能视图（支持按 iOS / Android / HarmonyOS / macOS / Windows 操作系统筛选）、错误聚合与主分包 Source Map 源码还原、接口监控、结构化日志与会话时间线。
+
+<Aside type="note" title="包体积守卫与跨端框架兼容">
+  SDK 零运行时依赖，主产物受 CI 体积守卫约束在 16 KiB gzip 以内。Taro、uni-app 等跨端框架编译到微信小程序后底层依然运行在原生 `wx` 运行时与 `Page` 构造器上，因此同样可直接复用全局错误、网络与基础性能采集能力。
+</Aside>
+
+## 快速开始
+
+<Steps>
+
+1. ### 在 Console 创建微信小程序项目
+
+   打开 **项目 → 新建项目**，选择 **WeChat Mini Program** 作为 SDK 平台，并复制项目公开 DSN（`https://<write_key>@<host>/ingest/v1/envelope`）。微信小程序真机请求不带 HTTP `Origin` 头，**无需配置 Allowed Origins**。
+
+2. ### 安装 `@openrum/wechat-miniprogram` 并构建 npm
+
+   <Tabs syncKey="wxmp-pkg-manager">
+     <TabItem label="npm">
+
+   ```sh
+   npm install @openrum/wechat-miniprogram
+   ```
+
+     </TabItem>
+     <TabItem label="pnpm">
+
+   ```sh
+   pnpm add @openrum/wechat-miniprogram
+   ```
+
+     </TabItem>
+     <TabItem label="yarn">
+
+   ```sh
+   yarn add @openrum/wechat-miniprogram
+   ```
+
+     </TabItem>
+   </Tabs>
+
+   安装完成后，在微信开发者工具中执行 **工具 → 构建 npm**。
+
+3. ### 在 `app.js` 顶部初始化 SDK
+
+   在 `app.js` 最顶部（调用 `App()` 或注册任何页面之前）调用一次 `init()`：
+
+   ```js title="app.js"
+   import { init } from "@openrum/wechat-miniprogram";
+
+   init({
+     dsn: "https://YOUR_PUBLIC_KEY@rum.example.com/ingest/v1/envelope",
+     release: "1.0.0",
+     tracePropagationTargets: ["api.example.com"],
+   });
+
+   App({});
+   ```
+
+   未显式传入 `environment` 时，SDK 会自动读取 `wx.getAccountInfoSync().miniProgram.envVersion` 并映射为 `develop → development`、`trial → staging`、`release → production`；未显式传入 `appId` 或 `release` 时，会自动回填 `miniProgram.appId` 与线上版本号 `miniProgram.version`。
+
+4. ### 配置 `request` 合法域名
+
+   在微信公众平台 **开发管理 → 开发设置 → 服务器域名** 中，将 OpenRUM 上报域名（必须为 HTTPS）添加到 **request 合法域名**。当上报端点与 `/api/v1/sdk/config` 同源时，仅需配置一个域名。
+
+5. ### 验证上报链路
+
+   在页面中触发一次测试异常并手动刷新队列，随后在 Console 的 **问题** 或 **实时** 页面确认数据到达：
+
+   ```js title="pages/index/index.js"
+   import { captureException, diagnostics, flush } from "@openrum/wechat-miniprogram";
+
+   export async function verifyOpenRUM() {
+     captureException(new Error("OpenRUM · WeChat Mini Program test"));
+     await flush();
+     console.log(diagnostics());
+   }
+   ```
+
+</Steps>
+
+## 自动采集能力
+
+`init()` 默认启用以下五类轻量集成，每一项都可通过初始化参数按需关闭（完整参数见 [配置选项与 API 参考](/zh/docs/sdk/wechat-miniprogram/options-and-api/)）：
+
+- **全局错误（`captureGlobalErrors`）**：自动监听 `wx.onError`、`wx.onUnhandledRejection`、`wx.onPageNotFound`，并将 `wx.onMemoryWarning` 记录为系统面包屑。
+- **页面路由（`capturePages`）**：轻量代理全局 `Page` 与页面形态 `Component` 的 `onShow` / `onReady`，自动上报 `page_view`（`navigation_type: "screen_change"`）并生成规范页面地址 `app://<appId>/<route>`。关闭自动代理时可通过 `trackScreen(route, title)` 手动上报。
+- **网络请求（`captureNetwork`）**：通过 `Object.defineProperty` 代理 `wx.request`，完整透传返回的 `RequestTask`，对命中 `tracePropagationTargets` 的请求注入 W3C `traceparent` 头，复用远端 `apiCapture` 头/体脱敏规则，并自动排除 SDK 自身上报与配置拉取请求。设置 `captureUploadDownload: true` 可一并监控 `wx.uploadFile` 与 `wx.downloadFile`；若在受限环境中 `wx.request` 不可重定义，SDK 会安全降级而不影响业务请求。
+- **启动与渲染性能（`captureVitals`）**：通过 `wx.getPerformance().createObserver(...)`（`navigation`、`render`、`script`）采集冷启动耗时 `APP_START_COLD` 与首屏渲染 `TTID`；在页面核心内容就绪时调用 `markScreenInteractive()` 即可记录 `TTFD`。
+- **退后台落盘与可靠投递（`captureAppState`）**：监听 `wx.onAppHide`，在微信挂起 JS 线程前先同步调用 `wx.setStorageSync` 落盘未确认队列，再触发尽力刷新；Transport 采用单飞行串行发送，避免占满微信 10 个并发请求上限，并在 `wx.onAppShow` 或下次冷启动时自动补发。
+
+## 自定义事件、日志与用户上下文
+
+```js title="pages/checkout/index.js"
+import {
+  addBreadcrumb,
+  captureEvent,
+  logger,
+  markScreenInteractive,
+  setTag,
+  setUser,
+} from "@openrum/wechat-miniprogram";
+
+setUser("user-42");
+setTag("channel", "share-card");
+addBreadcrumb({ category: "checkout", message: "点击立即支付", level: "info" });
+
+captureEvent("order_submitted", {
+  attributes: { currency: "CNY" },
+  measurements: { amount: 199 },
+});
+
+logger.info("订单创建成功", { logger: "checkout", attributes: { order_id: "ord_123" } });
+markScreenInteractive();
+```
+
+## Source Map 与分包堆栈还原
+
+OpenRUM 后端原生识别微信小程序多端堆栈格式——包括 V8 完整路径（`https://usr/app-service.js`）、JSC 裸相对路径（`app-service.js`、`subpkg/checkout/app-service.js`）、`weapp:///` 以及微信开发者工具 `/appservice/...` 前缀，并在计算 Issue 指纹时自动过滤微信基础库框架帧（`WAServiceMainContext.js`、`WASubContext.js`、`https://lib/...`）。
+
+1. 从微信开发者工具或 `miniprogram-ci` 导出本次构建的 Source Map 压缩包并解压到本地目录（例如 `./sourcemaps`，内含 `__APP__/app-service.js.map` 及各分包 `<subpkg>/app-service.js.map`）。
+2. 使用 `@openrum/cli` 递归上传整个目录，确保 `--release` 与 `init()` 中的 `release` 完全一致：
+
+```sh
+OPENRUM_BASE_URL="https://rum.example.com" \
+OPENRUM_PROJECT_ID="<your-project-id>" \
+OPENRUM_UPLOAD_TOKEN="$OPENRUM_UPLOAD_TOKEN" \
+npx @openrum/cli sourcemaps upload \
+  --release "1.0.0" \
+  --out-dir ./sourcemaps \
+  --url-prefix ""
+```
+
+<Aside type="caution" title="请指定独立的 Source Map 解压目录">
+  `openrum sourcemaps upload` 会在读入内存后删除 `--out-dir` 中的 `.map` 文件，避免把源码映射误打包进发布产物。请始终将 `--out-dir` 指向单独解压出的 Source Map 目录。
+</Aside>
+
+<CardGrid>
+  <LinkCard
+    title="配置选项与 API 参考"
+    description="查看 @openrum/wechat-miniprogram 全部 init() 配置项、默认值与导出函数。"
+    href="/zh/docs/sdk/wechat-miniprogram/options-and-api/"
+  />
+  <LinkCard
+    title="Source Map 概览"
+    description="了解上传令牌、私有存储与 7 天自动回溯还原机制。"
+    href="/zh/docs/sdk/source-maps/"
+  />
+</CardGrid>

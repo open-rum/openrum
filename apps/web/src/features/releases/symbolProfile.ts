@@ -4,7 +4,7 @@ import type { SDKPlatform } from "@/lib/api/projects";
 export type DebugArtifactType = "sourcemap" | "proguard" | "dsym";
 
 export type SymbolProfile = {
-  kind: "web" | "android" | "ios" | "react-native";
+  kind: "web" | "android" | "ios" | "react-native" | "wechat-miniprogram";
   artifactType: DebugArtifactType;
   navLabel: string;
   artifactLabel: string;
@@ -116,6 +116,48 @@ export function getSymbolProfile(sdkPlatform?: SDKPlatform): SymbolProfile {
       selectReleaseHint: "选择左侧的一个版本，查看和管理它的 dSYM 符号表。",
       createdReleaseToast: (label) => `已登记版本 ${label}，现在可以上传 dSYM 符号表。`,
       deletedReleaseToast: (version) => `已删除版本 ${version} 及其 dSYM 符号表`,
+    };
+  }
+
+  if (sdkPlatform === "wechat-miniprogram") {
+    return {
+      kind: "wechat-miniprogram",
+      artifactType: "sourcemap",
+      navLabel: "Source Map",
+      artifactLabel: "Source Map",
+      pageDescription:
+        "上传微信小程序构建或 miniprogram-ci 导出的主包与分包 .map 文件，将压缩堆栈还原到原始源码。文件仅保存在私有存储中。",
+      tokenTitle: "Source Map 上传令牌",
+      tokenPurposePrefix: "供 CI 或 CLI 上传微信小程序 Source Map（环境变量 ",
+      setupTitle: "第一次使用：三步让微信小程序 Source Map 生效",
+      setupSubtitle:
+        "在小程序构建或 miniprogram-ci 导出 Source Map 后，用 CLI 递归上传主包与分包 .map。",
+      step2Title: "配置 CI 上传命令",
+      step2Description:
+        "解压 miniprogram-ci 导出的 Source Map 目录（含主包与分包 .map），使用 CLI 一键上传。",
+      step3Description: "上传完成后，对应的版本与主分包 Source Map 文件将自动显示在本页。",
+      quickStartDescription:
+        "在微信小程序打包或 miniprogram-ci 导出 Source Map 后，使用 @openrum/cli 递归上传主包与分包 .map 文件。",
+      docsPath: "sdk/wechat-miniprogram/",
+      needsUrlPrefix: false,
+      allowFolder: true,
+      showMatchTester: false,
+      extensions: [".map"],
+      extensionLabel: ".map",
+      inputAccept: ".map,application/json",
+      dropTitle: "拖放或选择小程序 Source Map 目录 / .map 文件",
+      dropHint: (maxMiB) =>
+        `支持上传主包（app-service.js.map 或 __APP__/app-service.js.map）与分包 .map 目录，单个文件上限 ${maxMiB} MiB。`,
+      uploadSectionAriaLabel: "上传 Source Map",
+      selectFileAriaLabel: "选择 Source Map 文件",
+      selectedFilesText: (count) => `已选择 ${count} 个 .map 文件`,
+      ignoredFilesText: (count) => `，忽略 ${count} 个非 .map 文件`,
+      emptyArtifactLabel: "这个版本还没有上传 Source Map。",
+      emptyReleaseBadge: "无 Source Map",
+      releaseListDescription: "选择一个版本，在右侧查看、上传或删除它的 Source Map。",
+      selectReleaseHint: "选择左侧的一个版本，查看和管理它的 Source Map。",
+      createdReleaseToast: (label) => `已登记版本 ${label}，现在可以上传 Source Map。`,
+      deletedReleaseToast: (version) => `已删除版本 ${version} 及其 Source Map`,
     };
   }
 

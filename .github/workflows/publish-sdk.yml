@@ -1,16 +1,16 @@
 name: Publish JS SDKs
 
-# Each JS SDK (@openrum/browser, @openrum/react-native) has its own version lifecycle, separate
-# from the product's vX.Y.Z tags. Tag the commit browser-vX.Y.Z or react-native-vX.Y.Z
+# Each JS SDK (@openrum/browser, @openrum/react-native, @openrum/wechat-miniprogram) has its own version lifecycle, separate
+# from the product's vX.Y.Z tags. Tag the commit browser-vX.Y.Z, react-native-vX.Y.Z, or wechat-miniprogram-vX.Y.Z
 # (add -alpha.N for a prerelease). Keep this filename stable because npm Trusted Publishing
 # binds OIDC credentials to `.github/workflows/publish-sdk.yml`.
 on:
   push:
-    tags: ["browser-v*", "react-native-v*"]
+    tags: ["browser-v*", "react-native-v*", "wechat-miniprogram-v*"]
   workflow_dispatch:
     inputs:
       version:
-        description: "SDK tag to validate without publishing, for example browser-v0.1.1 or react-native-v0.1.0"
+        description: "SDK tag to validate without publishing, for example browser-v0.1.1, react-native-v0.1.0, or wechat-miniprogram-v0.1.0"
         required: true
         type: string
 

@@ -76,6 +76,25 @@ const smoke = {
     types:
       'import { init, OpenRUMErrorBoundary, type ReactNativeClientOptions } from "@openrum/react-native";\nimport { createReactNavigationIntegration } from "@openrum/react-native/navigation";\nexport const options: ReactNativeClientOptions = { dsn: "", release: "1.0.0", dist: "ios-1" };\nvoid init;\nvoid OpenRUMErrorBoundary;\nvoid createReactNavigationIntegration;\n',
   },
+  "@openrum/wechat-miniprogram": {
+    required: ["dist/index.js", "dist/index.cjs", "dist/index.d.ts", "dist/index.d.cts"],
+    imports: [
+      [
+        "@openrum/wechat-miniprogram",
+        [
+          "init",
+          "captureException",
+          "captureEvent",
+          "trackScreen",
+          "markScreenInteractive",
+          "flush",
+          "close",
+        ],
+      ],
+    ],
+    types:
+      'import { init, trackScreen, type WeChatMiniProgramClientOptions } from "@openrum/wechat-miniprogram";\nexport const options: WeChatMiniProgramClientOptions = { dsn: "", release: "1.0.0" };\nvoid init;\nvoid trackScreen;\n',
+  },
   "@openrum/sourcemap": {
     // `@openrum/sourcemap/vite` has `vite` as an optional peer; a Vite user always has it.
     alongside: ["vite@6", "@types/node@24"],

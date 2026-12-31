@@ -93,6 +93,7 @@ test("docs print current release versions through versions.json", async () => {
     "openrum",
     "reactNative",
     "sourcemap",
+    "wechatMiniProgram",
   ]);
   assert.deepEqual(versions, manifest);
   assert.equal(

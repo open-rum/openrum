@@ -72,6 +72,21 @@ export default {
     "Initialize once at app startup (App.init or AppDelegate).",
   "在应用入口（App.tsx 或 index.js）中初始化一次。":
     "Initialize once in your app entry file (App.tsx or index.js).",
+  "在 app.js 最顶部（注册 App / Page 之前）初始化一次。":
+    "Initialize once at the very top of app.js before registering App() or Page().",
+  "1. 安装 SDK 并构建 npm": "1. Install SDK and build npm",
+  "安装完成后，在微信开发者工具中执行「工具 -> 构建 npm」。":
+    "After installing, run Tools -> Build npm in WeChat DevTools.",
+  "SDK 会自动代理 Page 与 wx.request、监听全局错误与冷启动性能，并在切后台时通过 wx.setStorageSync 落盘队列。":
+    "The SDK automatically instruments Page and wx.request, listens for global errors and startup vitals, and persists queued events via wx.setStorageSync on background.",
+  "3. 配置 request 合法域名": "3. Configure request legal domains",
+  "在微信公众平台「开发管理 -> 开发设置 -> 服务器域名」中，将 OpenRUM 上报域名（HTTPS）加入 request 合法域名。真机请求不带 Origin 头，无需配置 Allowed Origins。":
+    "Add your HTTPS OpenRUM ingest origin to request legal domains in WeChat MP Admin. Device requests omit Origin headers, so Allowed Origins is not required.",
+  "在微信开发者工具或真机中调用一次 verifyOpenRUM()，测试异常会出现在错误列表中。":
+    "Call verifyOpenRUM() once in WeChat DevTools or on a device and check Issues for the test error.",
+  "5. 上传 Source Map": "5. Upload Source Maps",
+  "未显式传入 environment 时，SDK 会按 envVersion 自动映射 develop/trial/release。发布前使用 @openrum/cli 上传主包与分包 .map 目录以还原压缩堆栈。":
+    "When environment is omitted, the SDK maps envVersion (develop/trial/release) automatically. Upload main and subpackage .map files with @openrum/cli before release.",
   "添加 Gradle 依赖": "Add Gradle dependencies",
   "1. 添加 Gradle 依赖": "1. Add Gradle dependencies",
   "添加 Swift Package 依赖": "Add Swift Package dependency",

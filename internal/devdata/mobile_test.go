@@ -13,7 +13,7 @@ func TestBuildMobileAndReactNativeScenariosPassSchemaValidation(t *testing.T) {
 	to := time.Date(2026, 12, 29, 8, 0, 0, 0, time.UTC)
 	from := to.Add(-6 * time.Hour)
 
-	for _, platform := range []string{"ios", "android", "react-native"} {
+	for _, platform := range []string{"ios", "android", "react-native", "wechat-miniprogram"} {
 		t.Run(platform, func(t *testing.T) {
 			scenario := AdaptScenarioForPlatform(PresetScenario("storefront", from, to), platform)
 			scenario.Environment = "production"
@@ -33,6 +33,7 @@ func TestBuildMobileAndReactNativeScenariosPassSchemaValidation(t *testing.T) {
 
 			seenOS := map[string]bool{}
 			seenHermesOrJSC := false
+			seenWeChatFrames := false
 			for i, batch := range batches {
 				raw, err := json.Marshal(batch.Envelope)
 				if err != nil {
@@ -59,6 +60,10 @@ func TestBuildMobileAndReactNativeScenariosPassSchemaValidation(t *testing.T) {
 						(strings.Contains(ev.Error.Stack, "index.android.bundle") || strings.Contains(ev.Error.Stack, "main.jsbundle")) {
 						seenHermesOrJSC = true
 					}
+					if ev.Type == event.EventTypeError && ev.Error != nil &&
+						strings.Contains(ev.Error.Stack, "app-service.js") {
+						seenWeChatFrames = true
+					}
 				}
 			}
 
@@ -68,6 +73,14 @@ func TestBuildMobileAndReactNativeScenariosPassSchemaValidation(t *testing.T) {
 				}
 				if !seenHermesOrJSC {
 					t.Fatalf("expected React Native errors to include Hermes or JSC bundle frames")
+				}
+			}
+			if platform == "wechat-miniprogram" {
+				if !seenOS["iOS"] || !seenOS["Android"] {
+					t.Fatalf("expected WeChat Mini Program devdata to include both iOS and Android sessions, got %v", seenOS)
+				}
+				if !seenWeChatFrames {
+					t.Fatalf("expected WeChat Mini Program errors to include app-service.js frames")
 				}
 			}
 		})

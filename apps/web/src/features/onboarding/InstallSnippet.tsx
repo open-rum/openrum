@@ -1,5 +1,5 @@
 import { docsUrl } from "@/lib/docs";
-import { rnNavigation, rnVerification } from "./sdkSnippets";
+import { rnNavigation, rnVerification, wechatMiniProgramVerification } from "./sdkSnippets";
 import { tr } from "@/i18n/onboarding";
 import { useMemo, useState } from "react";
 import { CheckIcon, CopyIcon } from "lucide-react";
@@ -49,6 +49,10 @@ const platformPlacement: Record<SDKPlatform, { file: string; instruction: string
     file: "App.tsx",
     instruction: tr("在应用入口（App.tsx 或 index.js）中初始化一次。"),
   },
+  "wechat-miniprogram": {
+    file: "app.js",
+    instruction: tr("在 app.js 最顶部（注册 App / Page 之前）初始化一次。"),
+  },
 };
 
 type InstallMethod = "navigation" | "verify" | "install" | "package" | "cdn-sync" | "cdn-async";
@@ -57,7 +61,12 @@ const managers = ["pnpm", "npm", "yarn", "bun"] as const;
 export function InstallSnippet({ dsn, environment, platform }: InstallSnippetProps) {
   const [router, setRouter] = useState<"navigation" | "expo">("navigation");
   const [manager, setManager] = useState<(typeof managers)[number]>("pnpm");
-  const sdkPackage = platform === "react-native" ? "@openrum/react-native" : "@openrum/browser";
+  const sdkPackage =
+    platform === "react-native"
+      ? "@openrum/react-native"
+      : platform === "wechat-miniprogram"
+        ? "@openrum/wechat-miniprogram"
+        : "@openrum/browser";
   const installCommand = manager + (manager === "npm" ? " install" : " add") + ` ${sdkPackage}`;
   const [copied, setCopied] = useState<InstallMethod | null>(null);
   const [cdnLoadMode, setCDNLoadMode] = useState<CDNLoadMode>("async");
@@ -79,6 +88,99 @@ export function InstallSnippet({ dsn, environment, platform }: InstallSnippetPro
     } catch {
       toast.error(tr("复制失败，请手动复制"));
     }
+  }
+
+  if (platform === "wechat-miniprogram") {
+    return (
+      <div className="flex min-w-0 flex-col gap-5">
+        <section className="space-y-2" aria-label={tr("安装 SDK")}>
+          <h3 className="text-sm font-medium">{tr("1. 安装 SDK 并构建 npm")}</h3>
+          <Snippet
+            tools={
+              <div className="flex gap-1" role="group" aria-label={tr("包管理器")}>
+                {managers.map((name) => (
+                  <button
+                    key={name}
+                    type="button"
+                    aria-pressed={manager === name}
+                    className="rounded-md px-2 py-1 font-mono text-xs text-base-content/65 hover:text-base-content aria-pressed:bg-base-100 aria-pressed:text-base-content aria-pressed:shadow-sm"
+                    onClick={() => {
+                      setManager(name);
+                      setCopied(null);
+                    }}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
+            }
+            value={installCommand}
+            label={tr("终端")}
+            copyLabel={tr("复制命令")}
+            copied={copied === "install"}
+            onCopy={() => void copy("install", installCommand)}
+          />
+          <p className="text-sm text-base-content/70">
+            {tr("安装完成后，在微信开发者工具中执行「工具 -> 构建 npm」。")}
+          </p>
+        </section>
+        <section className="space-y-2" aria-label={tr("初始化 SDK")}>
+          <div>
+            <h3 className="text-sm font-medium">{tr("2. 初始化 SDK")}</h3>
+            <p className="mt-1 text-sm text-base-content/70">{placement.instruction}</p>
+          </div>
+          <Snippet
+            value={packageSnippet}
+            label={placement.file}
+            copyLabel={tr("复制配置")}
+            copied={copied === "package"}
+            onCopy={() => void copy("package", packageSnippet)}
+          />
+          <p className="text-sm text-base-content/70">
+            {tr(
+              "SDK 会自动代理 Page 与 wx.request、监听全局错误与冷启动性能，并在切后台时通过 wx.setStorageSync 落盘队列。",
+            )}
+          </p>
+        </section>
+        <section className="space-y-2">
+          <h3 className="text-sm font-medium">{tr("3. 配置 request 合法域名")}</h3>
+          <p className="text-sm text-base-content/70">
+            {tr(
+              "在微信公众平台「开发管理 -> 开发设置 -> 服务器域名」中，将 OpenRUM 上报域名（HTTPS）加入 request 合法域名。真机请求不带 Origin 头，无需配置 Allowed Origins。",
+            )}
+          </p>
+        </section>
+        <section className="space-y-2">
+          <h3 className="text-sm font-medium">{tr("4. 验证设备上报")}</h3>
+          <p className="text-sm text-base-content/70">
+            {tr("在微信开发者工具或真机中调用一次 verifyOpenRUM()，测试异常会出现在错误列表中。")}
+          </p>
+          <Snippet
+            value={wechatMiniProgramVerification}
+            label="pages/index/index.js"
+            copyLabel={tr("复制配置")}
+            copied={copied === "verify"}
+            onCopy={() => void copy("verify", wechatMiniProgramVerification)}
+          />
+        </section>
+        <section className="space-y-2">
+          <h3 className="text-sm font-medium">{tr("5. 上传 Source Map")}</h3>
+          <p className="text-sm text-base-content/70">
+            {tr(
+              "未显式传入 environment 时，SDK 会按 envVersion 自动映射 develop/trial/release。发布前使用 @openrum/cli 上传主包与分包 .map 目录以还原压缩堆栈。",
+            )}{" "}
+            <a
+              className="link"
+              href={docsUrl("sdk/wechat-miniprogram/")}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {tr("接入文档")}
+            </a>
+          </p>
+        </section>
+      </div>
+    );
   }
 
   if (platform === "react-native") {

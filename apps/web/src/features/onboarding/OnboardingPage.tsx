@@ -19,7 +19,12 @@ import { devMockMode } from "@/demo/mode";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ConsoleLink, ConsolePage, ConsolePageHeader } from "@/components/layout/ConsolePage";
 import { getConnectionStatus, sendTestEvent } from "@/lib/api/client";
-import { getProject, listOrganizations, isNativeSDKPlatform } from "@/lib/api/projects";
+import {
+  getProject,
+  listOrganizations,
+  isNativeSDKPlatform,
+  type SDKPlatform,
+} from "@/lib/api/projects";
 import { recordProductEvent } from "@/lib/telemetry/productEvents";
 import { ProjectCreatePage } from "@/features/projects/ProjectCreatePage";
 import { getSymbolProfile } from "@/features/releases/symbolProfile";
@@ -169,8 +174,8 @@ function ProjectOnboarding({
           {tr("进阶配置")}
         </h2>
         <div className="divide-y divide-base-300 rounded-box border border-base-300 bg-base-100">
-          {(!mobile || platform === "react-native") && (
-            <EventNamingGuide native={platform === "react-native"} />
+          {(!mobile || platform === "react-native" || platform === "wechat-miniprogram") && (
+            <EventNamingGuide platform={platform} />
           )}
           <ConsoleLink
             href={uploadTokensPath(project.id)}
@@ -231,9 +236,21 @@ function OnboardingLoading() {
   );
 }
 
-function EventNamingGuide({ native }: { native: boolean }) {
+function EventNamingGuide({ platform }: { platform: SDKPlatform }) {
   const [expanded, setExpanded] = useState(false);
   const zh = locale === "zh";
+  const sdkPkg =
+    platform === "react-native"
+      ? "@openrum/react-native"
+      : platform === "wechat-miniprogram"
+        ? "@openrum/wechat-miniprogram"
+        : "@openrum/browser";
+  const samplePlatform =
+    platform === "react-native"
+      ? "React Native"
+      : platform === "wechat-miniprogram"
+        ? "WeChat Mini Program"
+        : "H5";
   return (
     <details className="group" onToggle={(e) => setExpanded(e.currentTarget.open)}>
       <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-4 text-sm font-medium hover:bg-base-200/50 [&::-webkit-details-marker]:hidden">
@@ -269,10 +286,10 @@ function EventNamingGuide({ native }: { native: boolean }) {
               : "Choose your own names for other actions, such as payment_failed. Events appear after the first report."}
           </p>
           <pre className="overflow-auto rounded-box bg-base-200 p-4 text-xs">
-            <code>{`import { captureEvent } from "@openrum/${native ? "react-native" : "browser"}";
+            <code>{`import { captureEvent } from "${sdkPkg}";
 
 captureEvent("payment_failed", {
-  attributes: { platform: "${native ? "React Native" : "H5"}", psp: "Airwallex", payment_method: "Apple Pay", reason: "Timeout" },
+  attributes: { platform: "${samplePlatform}", psp: "Airwallex", payment_method: "Apple Pay", reason: "Timeout" },
   measurements: { amount: 29.99, duration_ms: 30000 }
 });`}</code>
           </pre>

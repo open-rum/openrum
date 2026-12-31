@@ -290,13 +290,21 @@ function read(path: string, q: URLSearchParams, id = project.id, orgId?: string)
         os:
           kind === "react-native"
             ? ["iOS", "Android"]
-            : kind === "ios"
-              ? ["iOS"]
-              : kind === "android"
-                ? ["Android"]
-                : ["macOS", "Windows", "iOS", "Android"],
+            : kind === "wechat-miniprogram"
+              ? ["iOS", "Android", "HarmonyOS", "macOS", "Windows"]
+              : kind === "ios"
+                ? ["iOS"]
+                : kind === "android"
+                  ? ["Android"]
+                  : ["macOS", "Windows", "iOS", "Android"],
         dist:
-          kind === "react-native" ? ["ios-240", "android-240"] : mobileSpec ? [`${kind}-380`] : [],
+          kind === "react-native"
+            ? ["ios-240", "android-240"]
+            : kind === "wechat-miniprogram"
+              ? []
+              : mobileSpec
+                ? [`${kind}-380`]
+                : [],
         "attributes.device.model":
           kind === "react-native"
             ? ["iPhone 16 Pro", "Pixel 9 Pro", "iPhone 15 Pro Max", "Galaxy S24 Ultra", "Xiaomi 14"]

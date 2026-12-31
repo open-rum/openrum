@@ -11,7 +11,7 @@ import (
 // structured device/app context).
 func IsMobilePlatform(platform string) bool {
 	switch strings.ToLower(strings.TrimSpace(platform)) {
-	case "ios", "android", "react-native":
+	case "ios", "android", "react-native", "wechat-miniprogram":
 		return true
 	default:
 		return false
@@ -26,6 +26,8 @@ func sdkNameForPlatform(platform string) string {
 		return "openrum-android"
 	case "react-native":
 		return "@openrum/react-native"
+	case "wechat-miniprogram":
+		return "@openrum/wechat-miniprogram"
 	default:
 		return SDKName
 	}
@@ -89,6 +91,11 @@ func AdaptScenarioForPlatform(scenario Scenario, platform string) Scenario {
 		releases = []Weight{{Value: "android@3.7.0", Weight: 20}, {Value: "android@3.7.4", Weight: 45}, {Value: "android@3.8.0", Weight: 35}}
 		failingRelease = "android@3.8.0"
 		scenario.Clients = androidClients()
+	case "wechat-miniprogram":
+		scenario.BaseURL = "app://wx8f3a19c204b7e610"
+		releases = []Weight{{Value: "wxmp@1.4.0", Weight: 20}, {Value: "wxmp@1.4.2", Weight: 45}, {Value: "wxmp@1.5.0", Weight: 35}}
+		failingRelease = "wxmp@1.5.0"
+		scenario.Clients = wechatMiniProgramClients()
 	default: // react-native
 		releases = []Weight{{Value: "rn@2.3.0", Weight: 20}, {Value: "rn@2.3.2", Weight: 45}, {Value: "rn@2.4.0", Weight: 35}}
 		failingRelease = "rn@2.4.0"
@@ -136,6 +143,8 @@ func mobileVitalsForPage(isEntry bool, platform string) []Vital {
 		scale = 1.25
 	case "react-native":
 		scale = 1.12
+	case "wechat-miniprogram":
+		scale = 1.08
 	}
 	vitals := []Vital{
 		{Name: "TTID", Value: Range{Min: 180 * scale, Max: 1400 * scale, Skew: 2}, Odds: 0.92},
@@ -164,6 +173,13 @@ func adaptErrorsForPlatform(errors []Error, platform string) []Error {
 			item.Name = pickString(i, "NullPointerException", "IllegalStateException", "SocketTimeoutException")
 			item.Mechanism = "android.uncaught_exception"
 			item.Stack = "java.lang.NullPointerException: " + item.Message + "\n\tat com.example.shop.checkout.CheckoutActivity.submitOrder(CheckoutActivity.kt:84)\n\tat com.example.shop.checkout.CheckoutViewModel.confirm(CheckoutViewModel.kt:42)"
+		case "wechat-miniprogram":
+			item.Mechanism = "wx.on_error"
+			if i%2 == 0 {
+				item.Stack = "TypeError: " + item.Message + "\n    at submitOrder (https://usr/app-service.js:1:45210)\n    at onTapPay (https://usr/subpkg/checkout/app-service.js:1:38912)\n    at e.safeCallback (https://lib/WAServiceMainContext.js:1:120312)"
+			} else {
+				item.Stack = "submitOrder@app-service.js:1:45210\nonTapPay@subpkg/checkout/app-service.js:1:38912"
+			}
 		default: // react-native
 			item.Mechanism = "rn.global_error"
 			if i%2 == 0 {
@@ -280,4 +296,45 @@ func reactNativeClients() []Client {
 		combined = append(combined, c)
 	}
 	return combined
+}
+
+func wechatMiniProgramClients() []Client {
+	return []Client{
+		{
+			Name: "wxmp-iphone16pro", Weight: 36, Country: "CN",
+			UserAgent: "MicroMessenger/8.0.54 (iPhone17,1; iOS 18.3)",
+			Device: &event.DeviceContext{
+				Manufacturer: "Apple", Model: "iPhone 16 Pro", OSName: "iOS", OSVersion: "18.3",
+				DeviceType: "mobile", ScreenWidth: intPtr(393), ScreenHeight: intPtr(852),
+				Locale: "zh-CN", NetworkType: "wifi",
+			},
+		},
+		{
+			Name: "wxmp-huawei-mate60", Weight: 28, Country: "CN",
+			UserAgent: "MicroMessenger/8.0.54 (ALN-AL00; HarmonyOS 4.2)",
+			Device: &event.DeviceContext{
+				Manufacturer: "HUAWEI", Model: "ALN-AL00", OSName: "Android", OSVersion: "14",
+				DeviceType: "mobile", ScreenWidth: intPtr(412), ScreenHeight: intPtr(915),
+				Locale: "zh-CN", NetworkType: "cellular",
+			},
+		},
+		{
+			Name: "wxmp-xiaomi14", Weight: 24, Country: "CN",
+			UserAgent: "MicroMessenger/8.0.54 (24031PN0DC; Android 14)",
+			Device: &event.DeviceContext{
+				Manufacturer: "Xiaomi", Model: "24031PN0DC", OSName: "Android", OSVersion: "14",
+				DeviceType: "mobile", ScreenWidth: intPtr(400), ScreenHeight: intPtr(890),
+				Locale: "zh-CN", NetworkType: "wifi",
+			},
+		},
+		{
+			Name: "wxmp-macbook", Weight: 12, Country: "CN",
+			UserAgent: "MicroMessenger/3.8.10 (Macintosh; macOS 15.2)",
+			Device: &event.DeviceContext{
+				Manufacturer: "Apple", Model: "MacBook Pro", OSName: "macOS", OSVersion: "15.2",
+				DeviceType: "desktop", ScreenWidth: intPtr(1440), ScreenHeight: intPtr(900),
+				Locale: "zh-CN", NetworkType: "wifi",
+			},
+		},
+	}
 }

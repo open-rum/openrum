@@ -15,6 +15,7 @@ import {
   proguardQuickStartSnippet,
   quickStartSnippet,
   reactNativeSourceMapQuickStartSnippet,
+  wechatMiniProgramSourceMapQuickStartSnippet,
 } from "./releaseLinks";
 import { getSymbolProfile } from "./symbolProfile";
 
@@ -37,7 +38,9 @@ export function QuickStart({
       ? proguardQuickStartSnippet(window.location.origin, projectId)
       : profile.kind === "react-native"
         ? reactNativeSourceMapQuickStartSnippet(window.location.origin, projectId, rnPlatform)
-        : dsymQuickStartSnippet(window.location.origin, projectId);
+        : profile.kind === "wechat-miniprogram"
+          ? wechatMiniProgramSourceMapQuickStartSnippet(window.location.origin, projectId)
+          : dsymQuickStartSnippet(window.location.origin, projectId);
   const activeCode = profile.kind === "web" ? (mode === "vite" ? viteCode : cliCode) : mobileCode;
 
   async function copySnippet() {
@@ -90,7 +93,9 @@ export function QuickStart({
                   ? "Gradle / CI 命令（@openrum/cli）"
                   : profile.kind === "react-native"
                     ? "React Native / Expo CI 命令（@openrum/cli）"
-                    : "Xcode Archive / CI 命令（@openrum/cli）"}
+                    : profile.kind === "wechat-miniprogram"
+                      ? "微信小程序 / miniprogram-ci 命令（@openrum/cli）"
+                      : "Xcode Archive / CI 命令（@openrum/cli）"}
               </span>
               <Button type="button" variant="outline" size="sm" onClick={() => void copySnippet()}>
                 {copied ? <CheckIcon /> : <CopyIcon />}
@@ -150,6 +155,12 @@ export function QuickStart({
                   <code>--release</code> 与 <code>--dist</code> 必须与{" "}
                   <code>@openrum/react-native</code> 中 <code>init()</code> 的配置一致（建议用{" "}
                   <code>ios-*</code> / <code>android-*</code> 区分双端包）。{" "}
+                </>
+              ) : profile.kind === "wechat-miniprogram" ? (
+                <>
+                  <code>--release</code> 必须与 <code>@openrum/wechat-miniprogram</code> 中{" "}
+                  <code>init()</code> 的 <code>release</code>（或小程序线上版本号）一致；CLI
+                  会递归上传主包与分包 <code>.map</code> 文件。{" "}
                 </>
               ) : (
                 <>

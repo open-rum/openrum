@@ -94,6 +94,20 @@ const DEMO_RN_ERRORS = [
     message: "Network request failed (POST /api/payments/confirm)",
   },
 ];
+const DEMO_WXMP_ERRORS = [
+  {
+    type: "TypeError",
+    message: "Cannot read property 'total' of undefined (https://usr/app-service.js:1:45210)",
+  },
+  {
+    type: "PageNotFoundError",
+    message: "Mini Program page not found: pages/legacy/promo",
+  },
+  {
+    type: "Error",
+    message: "request:fail timeout (POST /api/v1/orders)",
+  },
+];
 
 function seededWave(seed: number, step: number): number {
   const x = Math.sin(seed * 12.9898 + step * 78.233) * 43758.5453;
@@ -196,7 +210,9 @@ function buildDemoFeedItems(
         ? DEMO_ANDROID_ERRORS
         : kind === "react-native"
           ? DEMO_RN_ERRORS
-          : DEMO_ERRORS;
+          : kind === "wechat-miniprogram"
+            ? DEMO_WXMP_ERRORS
+            : DEMO_ERRORS;
 
   const items: RealtimeFeedItem[] = [];
   // Advance one new event every ~1.8s so the pop-in feed streams continuously in demo mode.
@@ -242,7 +258,7 @@ function buildDemoFeedItems(
       route,
       pageUrl: mobileSpec
         ? route.startsWith("/")
-          ? `app://com.acme.shop${route}`
+          ? `app://${kind === "wechat-miniprogram" ? "wx8f3a19c204b7e610" : "com.acme.shop"}${route}`
           : `app://${route}`
         : `https://shop.openrum.dev${route}`,
       referrer: ref,
@@ -252,9 +268,11 @@ function buildDemoFeedItems(
           ? Math.abs(seq) % 2 === 0
             ? "iOS"
             : "Android"
-          : mobileSpec
-            ? mobileSpec.os
-            : DEMO_OS[Math.abs(seq + 1) % DEMO_OS.length],
+          : kind === "wechat-miniprogram"
+            ? (["iOS", "Android", "HarmonyOS", "macOS"] as const)[Math.abs(seq) % 4]
+            : mobileSpec
+              ? mobileSpec.os
+              : DEMO_OS[Math.abs(seq + 1) % DEMO_OS.length],
       deviceType: mobileSpec
         ? Math.abs(seq) % 5 === 0
           ? "tablet"

@@ -60,7 +60,7 @@ func TestValidateCreateProjectDefaultsSDKPlatform(t *testing.T) {
 }
 
 func TestValidateCreateProjectAcceptsNativeMobileWithEmptyOrigins(t *testing.T) {
-	for _, platform := range []metadata.SDKPlatform{metadata.SDKPlatformAndroid, metadata.SDKPlatformIOS, metadata.SDKPlatformReactNative} {
+	for _, platform := range []metadata.SDKPlatform{metadata.SDKPlatformAndroid, metadata.SDKPlatformIOS, metadata.SDKPlatformReactNative, metadata.SDKPlatformWeChatMiniProgram} {
 		input, ok := validateCreateProject(createProjectRequest{
 			Name:           "Shop " + string(platform),
 			Slug:           "shop-" + string(platform),

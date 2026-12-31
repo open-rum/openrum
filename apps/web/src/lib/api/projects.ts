@@ -25,10 +25,16 @@ export type SDKPlatform =
   | "svelte"
   | "android"
   | "ios"
-  | "react-native";
+  | "react-native"
+  | "wechat-miniprogram";
 
 export function isNativeSDKPlatform(platform?: SDKPlatform): boolean {
-  return platform === "android" || platform === "ios" || platform === "react-native";
+  return (
+    platform === "android" ||
+    platform === "ios" ||
+    platform === "react-native" ||
+    platform === "wechat-miniprogram"
+  );
 }
 
 export type OverLimitBehavior = "reject" | "sample";

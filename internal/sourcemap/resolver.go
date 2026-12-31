@@ -71,11 +71,13 @@ func generatedArtifactName(value string) string {
 			value = ""
 		}
 	}
-	return normalizeArtifactName(value + ".map")
+	normalized := normalizeArtifactName(value + ".map")
+	return strings.TrimPrefix(normalized, "appservice/")
 }
 
 func normalizeArtifactName(value string) string {
 	value = strings.TrimSpace(strings.ReplaceAll(value, "\\", "/"))
 	value = strings.TrimPrefix(value, "~")
-	return strings.TrimLeft(value, "/")
+	value = strings.TrimLeft(value, "/")
+	return strings.TrimPrefix(value, "__APP__/")
 }

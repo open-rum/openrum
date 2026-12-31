@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -128,5 +129,31 @@ func TestMapperMapsReactNativeHermesAndJSCStacks(t *testing.T) {
 	if err != nil || jscResult.Status != "mapped" || len(jscResult.Frames) != 2 ||
 		jscResult.Frames[0].Original == nil || jscResult.Frames[0].Original.Source != "src/app.ts" {
 		t.Fatalf("jsc result=%+v err=%v", jscResult, err)
+	}
+}
+
+func TestMapperMapsWeChatMiniProgramMainAndSubpackageStacks(t *testing.T) {
+	mainArtifact := readyArtifact(validMap, "__APP__/app-service.js.map")
+	subpkgArtifact := readyArtifact(validMap, "subpkg/checkout/app-service.js.map")
+	mapper := NewMapper(&fakeArtifacts{artifacts: []Artifact{mainArtifact, subpkgArtifact}}, &memoryStorage{contents: validMap}, nil)
+
+	raw := strings.Join([]string{
+		"TypeError: Cannot read property 'total' of undefined",
+		"    at submitOrder (https://usr/app-service.js:1:0)",
+		"    at onTapPay (https://usr/subpkg/checkout/app-service.js:1:0)",
+		"    at devCall (http://127.0.0.1:38219/appservice/app-service.js:1:0)",
+		"    at weappCall (weapp:///app-service.js:1:0)",
+		"    at jscMain (app-service.js:1:0)",
+		"jscSubpkg@subpkg/checkout/app-service.js:1:0",
+	}, "\n")
+
+	result, err := mapper.MapStack(t.Context(), uuid.New(), "web@1", "", raw)
+	if err != nil || result.Status != "mapped" || len(result.Frames) != 6 {
+		t.Fatalf("wechat miniprogram result=%+v err=%v", result, err)
+	}
+	for i, frame := range result.Frames {
+		if frame.Original == nil || frame.Original.Source != "src/app.ts" {
+			t.Fatalf("frame %d not mapped: %+v", i, frame)
+		}
 	}
 }

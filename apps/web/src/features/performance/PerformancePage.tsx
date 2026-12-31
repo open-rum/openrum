@@ -99,7 +99,8 @@ export function PerformancePage() {
   if (
     project.sdkPlatform === "ios" ||
     project.sdkPlatform === "android" ||
-    project.sdkPlatform === "react-native"
+    project.sdkPlatform === "react-native" ||
+    project.sdkPlatform === "wechat-miniprogram"
   ) {
     return <MobilePerformanceView key={project.id} project={project} />;
   }

@@ -1,0 +1,156 @@
+---
+title: WeChat Mini Program SDK
+description: Complete guide for @openrum/wechat-miniprogram — installation, automatic Page and wx.request instrumentation, legal domain setup, startup vitals, offline persistence, and subpackage Source Maps.
+appliesTo: "OpenRUM {versions.openrum} · @openrum/wechat-miniprogram {versions.wechatMiniProgram}"
+---
+
+import { Aside, CardGrid, LinkCard, Steps, TabItem, Tabs } from "@astrojs/starlight/components";
+
+`@openrum/wechat-miniprogram` is a lightweight, zero-runtime-dependency OpenRUM SDK built for native **WeChat Mini Programs**. It sends **Envelope V1** payloads directly over `wx.request`, unlocking Realtime monitoring, Mobile Performance views (with multi-OS filtering across iOS, Android, HarmonyOS, macOS, and Windows), Issue grouping with main and subpackage Source Map symbolication, API monitoring, structured logs, and session timelines.
+
+<Aside type="note" title="Bundle budget and cross-framework compatibility">
+  The compiled package has zero runtime dependencies and stays under a 16 KiB gzip budget. Because frameworks such as Taro and uni-app compile down to the native `wx` runtime and `Page` constructors when targeting WeChat Mini Programs, core global error, network, and performance capture works out of the box too.
+</Aside>
+
+## Quick start
+
+<Steps>
+
+1. ### Create a WeChat Mini Program project in the Console
+
+   Open **Projects → Create project**, select **WeChat Mini Program** as the SDK platform, and copy the public DSN (`https://<write_key>@<host>/ingest/v1/envelope`). Because Mini Program device requests omit HTTP `Origin` headers, **Allowed Origins is not required**.
+
+2. ### Install `@openrum/wechat-miniprogram` and build npm
+
+   <Tabs syncKey="wxmp-pkg-manager">
+     <TabItem label="npm">
+
+   ```sh
+   npm install @openrum/wechat-miniprogram
+   ```
+
+     </TabItem>
+     <TabItem label="pnpm">
+
+   ```sh
+   pnpm add @openrum/wechat-miniprogram
+   ```
+
+     </TabItem>
+     <TabItem label="yarn">
+
+   ```sh
+   yarn add @openrum/wechat-miniprogram
+   ```
+
+     </TabItem>
+   </Tabs>
+
+   Then open your project in WeChat DevTools and run **Tools → Build npm** (**工具 → 构建 npm**).
+
+3. ### Initialize at the top of `app.js`
+
+   Call `init()` at the very top of `app.js`, before registering `App()` or any `Page()`:
+
+   ```js title="app.js"
+   import { init } from "@openrum/wechat-miniprogram";
+
+   init({
+     dsn: "https://YOUR_PUBLIC_KEY@rum.example.com/ingest/v1/envelope",
+     release: "1.0.0",
+     tracePropagationTargets: ["api.example.com"],
+   });
+
+   App({});
+   ```
+
+   When `environment` is omitted, the SDK reads `wx.getAccountInfoSync().miniProgram.envVersion` and maps `develop → development`, `trial → staging`, and `release → production` automatically. When `appId` or `release` is omitted, it reads `miniProgram.appId` and `miniProgram.version` from the same API.
+
+4. ### Configure request legal domains
+
+   In WeChat MP Admin (**Development Management → Development Settings → Server Domains**), add your HTTPS OpenRUM ingest origin to **request legal domains** (`request 合法域名`). When your ingest endpoint and `/api/v1/sdk/config` share the same origin, only one domain entry is needed.
+
+5. ### Verify reporting
+
+   Trigger a handled test exception or custom event from a page and check **Issues** or **Realtime** in the Console:
+
+   ```js title="pages/index/index.js"
+   import { captureException, diagnostics, flush } from "@openrum/wechat-miniprogram";
+
+   export async function verifyOpenRUM() {
+     captureException(new Error("OpenRUM · WeChat Mini Program test"));
+     await flush();
+     console.log(diagnostics());
+   }
+   ```
+
+</Steps>
+
+## What is captured automatically
+
+By default, `init()` installs five lightweight integrations. Every one of them can be disabled individually through options (see [Options and API reference](/docs/sdk/wechat-miniprogram/options-and-api/)):
+
+- **Global errors (`captureGlobalErrors`)**: hooks `wx.onError`, `wx.onUnhandledRejection`, `wx.onPageNotFound`, and records `wx.onMemoryWarning` as system breadcrumbs.
+- **Pages and routes (`capturePages`)**: proxies global `Page` and page-style `Component` definitions (`onShow` / `onReady`) to emit `page_view` (`navigation_type: "screen_change"`) with canonical `app://<appId>/<route>` URLs. Call `trackScreen(route, title)` manually if you disable automatic page proxying.
+- **Network requests (`captureNetwork`)**: proxies `wx.request` via `Object.defineProperty` while preserving the returned `RequestTask`, injecting W3C `traceparent` headers on `tracePropagationTargets`, applying remote `apiCapture` scrubbing rules, and excluding the SDK's own DSN and config requests. Set `captureUploadDownload: true` to also observe `wx.uploadFile` and `wx.downloadFile`. If a restricted runtime makes `wx.request` non-configurable, the SDK degrades safely without breaking requests.
+- **Startup and render vitals (`captureVitals`)**: subscribes to `wx.getPerformance().createObserver(...)` (`navigation`, `render`, `script`) to report `APP_START_COLD` and `TTID`. Call `markScreenInteractive()` once primary page data finishes rendering to record `TTFD`.
+- **Background persistence and delivery (`captureAppState`)**: hooks `wx.onAppHide` to synchronously persist unacknowledged events through `wx.setStorageSync` before WeChat suspends the JavaScript thread, then triggers a best-effort flush. Transport drains envelopes one request at a time so it never exhausts WeChat's 10-concurrent-request limit, and automatically retries on `wx.onAppShow` or the next launch.
+
+## Custom events, logs, and user context
+
+```js title="pages/checkout/index.js"
+import {
+  addBreadcrumb,
+  captureEvent,
+  logger,
+  markScreenInteractive,
+  setTag,
+  setUser,
+} from "@openrum/wechat-miniprogram";
+
+setUser("user-42");
+setTag("channel", "share-card");
+addBreadcrumb({ category: "checkout", message: "Tapped pay button", level: "info" });
+
+captureEvent("order_submitted", {
+  attributes: { currency: "CNY" },
+  measurements: { amount: 199 },
+});
+
+logger.info("Order confirmed", { logger: "checkout", attributes: { order_id: "ord_123" } });
+markScreenInteractive();
+```
+
+## Source Maps and subpackages
+
+OpenRUM recognizes WeChat Mini Program stack frames across V8 (`https://usr/app-service.js`), JSC bare paths (`app-service.js`, `subpkg/checkout/app-service.js`), `weapp:///`, and WeChat DevTools (`/appservice/...`), and automatically filters WeChat base library frames (`WAServiceMainContext.js`, `WASubContext.js`, `https://lib/...`) when computing Issue fingerprints.
+
+1. Export the build Source Map archive from WeChat DevTools or `miniprogram-ci` and unzip it into a local directory (for example `./sourcemaps`, containing `__APP__/app-service.js.map` and any `<subpkg>/app-service.js.map` files).
+2. Upload the entire directory recursively with `@openrum/cli`, using the exact `release` passed to `init()`:
+
+```sh
+OPENRUM_BASE_URL="https://rum.example.com" \
+OPENRUM_PROJECT_ID="<your-project-id>" \
+OPENRUM_UPLOAD_TOKEN="$OPENRUM_UPLOAD_TOKEN" \
+npx @openrum/cli sourcemaps upload \
+  --release "1.0.0" \
+  --out-dir ./sourcemaps \
+  --url-prefix ""
+```
+
+<Aside type="caution" title="Upload from a dedicated Source Map directory">
+  `openrum sourcemaps upload` deletes `.map` files inside `--out-dir` after reading them into memory so maps are never accidentally packaged into production output. Always point `--out-dir` at the extracted Source Map directory rather than your source tree.
+</Aside>
+
+<CardGrid>
+  <LinkCard
+    title="Options and API reference"
+    description="Every init() option, default value, and exported helper in @openrum/wechat-miniprogram."
+    href="/docs/sdk/wechat-miniprogram/options-and-api/"
+  />
+  <LinkCard
+    title="Source Maps overview"
+    description="How upload tokens, private storage, and automatic 7-day remapping work."
+    href="/docs/sdk/source-maps/"
+  />
+</CardGrid>

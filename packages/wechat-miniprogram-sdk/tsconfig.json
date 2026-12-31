@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "target": "ES2019",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "ignoreDeprecations": "6.0",
+    "skipLibCheck": true,
+    "lib": ["ES2020"],
+    "types": ["node"],
+    "paths": {
+      "@openrum/protocol": ["../protocol/src/index.ts"],
+      "@openrum/protocol/capture": ["../protocol/src/capture.ts"],
+      "@openrum/protocol/body": ["../protocol/src/body.ts"]
+    }
+  },
+  "include": ["src", "test"]
+}

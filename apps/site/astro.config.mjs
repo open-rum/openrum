@@ -294,6 +294,23 @@ export default defineConfig({
               ],
             },
             {
+              label: "WeChat Mini Program SDK",
+              translations: { zh: "微信小程序 SDK", "zh-CN": "微信小程序 SDK" },
+              collapsed: true,
+              items: [
+                {
+                  slug: "docs/sdk/wechat-miniprogram",
+                  label: "Overview & Guide",
+                  translations: { zh: "概览与接入指南", "zh-CN": "概览与接入指南" },
+                },
+                {
+                  slug: "docs/sdk/wechat-miniprogram/options-and-api",
+                  label: "Options & API",
+                  translations: { zh: "配置选项与 API 参考", "zh-CN": "配置选项与 API 参考" },
+                },
+              ],
+            },
+            {
               label: "Source Maps",
               translations: { zh: "Source Map", "zh-CN": "Source Map" },
               collapsed: true,

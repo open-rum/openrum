@@ -17,9 +17,9 @@ const (
 )
 
 var (
-	stackFramePattern         = regexp.MustCompile(`^\s*(?:at\s+)?([^\n(@]*?)(?:\s*\(|\s*@)?((?:(?:https?|file|webpack|app)://|/)[^\s)]+):(\d+):(\d+)\)?\s*$`)
+	stackFramePattern         = regexp.MustCompile(`^\s*(?:at\s+)?([^\n(@]*?)(?:\s*\(|\s*@)?((?:(?:https?|file|webpack|app|weapp)://|/)[^\s)]+):(\d+):(\d+)\)?\s*$`)
 	hermesStackFramePattern   = regexp.MustCompile(`^\s*(?:at\s+)?(?:([^\n(]*?)\s*\(\s*)?address at\s+([^\s):]+):(\d+):(\d+)\)?\s*$`)
-	rnBundleStackFramePattern = regexp.MustCompile(`^\s*(?:at\s+)?(?:([^\n(@]*?)(?:\s*\(|\s*@))?([A-Za-z0-9._/-]+\.(?:bundle|jsbundle|hbc)(?:\?[^\s):]*)?):(\d+):(\d+)\)?\s*$`)
+	rnBundleStackFramePattern = regexp.MustCompile(`^\s*(?:at\s+)?(?:([^\n(@:]*?)(?:\s*\(|\s*@))?([A-Za-z0-9._/-]+\.(?:bundle|jsbundle|hbc|js|mjs|cjs)(?:\?[^\s):]*)?):(\d+):(\d+)\)?\s*$`)
 )
 
 func parseJSStackFrames(raw string, maxFrames int) []StackFrame {

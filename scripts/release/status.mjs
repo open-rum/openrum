@@ -60,7 +60,7 @@ function listCommitsSince(root, fromTag, toRef, paths) {
 function printHelp() {
   console.log(`Usage: pnpm release:status [options]
 
-Inspect unreleased commits for each OpenRUM release target (product, browser, react-native, sourcemap, cli).
+Inspect unreleased commits for each OpenRUM release target (product, browser, react-native, wechat-miniprogram, sourcemap, cli).
 
 Options:
   --ref <git-ref>   Compare tags against this ref (default: HEAD)

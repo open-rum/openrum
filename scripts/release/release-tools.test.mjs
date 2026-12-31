@@ -64,6 +64,16 @@ function createRepoFixture(version = "0.1.3") {
   );
   writeFixtureFile(
     dir,
+    "packages/wechat-miniprogram-sdk/package.json",
+    JSON.stringify({ name: "@openrum/wechat-miniprogram", version }, null, 2) + "\n",
+  );
+  writeFixtureFile(
+    dir,
+    "packages/wechat-miniprogram-sdk/src/transport.ts",
+    `export const SDK_VERSION = "${version}"; // versions.json:wechatMiniProgram\n`,
+  );
+  writeFixtureFile(
+    dir,
     "packages/browser-sdk/src/transport/sender.ts",
     `const SDK_VERSION = "${version}";\n`,
   );
@@ -167,6 +177,13 @@ function initGitRepo(dir, version = "0.1.3") {
   git("tag", "-a", `v${version}`, "-m", `OpenRUM v${version}`);
   git("tag", "-a", `browser-v${version}`, "-m", `@openrum/browser ${version}`);
   git("tag", "-a", `react-native-v${version}`, "-m", `@openrum/react-native ${version}`);
+  git(
+    "tag",
+    "-a",
+    `wechat-miniprogram-v${version}`,
+    "-m",
+    `@openrum/wechat-miniprogram ${version}`,
+  );
   git("tag", "-a", `sourcemap-v${version}`, "-m", `@openrum/sourcemap ${version}`);
   git("tag", "-a", `cli-v${version}`, "-m", `@openrum/cli ${version}`);
   return git;
@@ -216,6 +233,7 @@ test("release:status reports clean, changed and pending-tag targets", () => {
   assert.equal(byId.product.state, "clean");
   assert.equal(byId.browser.state, "clean");
   assert.equal(byId["react-native"].state, "clean");
+  assert.equal(byId["wechat-miniprogram"].state, "clean");
   assert.equal(byId.sourcemap.state, "clean");
 
   // Bump cli manifest without tagging -> cli reports pending-tag
@@ -241,6 +259,7 @@ test("check-versions catches a stale marked line, a missing marker and an unclos
     openrum: "0.4.0",
     browser: "0.3.0",
     reactNative: "0.1.0",
+    wechatMiniProgram: "0.1.0",
     sourcemap: "0.2.0",
     cli: "0.2.0",
   };
