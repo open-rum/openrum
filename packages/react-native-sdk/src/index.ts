@@ -71,6 +71,12 @@ export async function flush(): Promise<void> {
   await activeClient?.flush();
 }
 
+export async function revokeConsent(): Promise<void> {
+  const client = activeClient;
+  activeClient = null;
+  await client?.revokeConsent();
+}
+
 export async function close(): Promise<void> {
   const client = activeClient;
   activeClient = null;

@@ -82,6 +82,19 @@ export const mobilePerformanceResponseSchema = z.object({
   summary: mobileRouteSchema,
   trend: z.array(mobileTrendPointSchema),
   routes: z.array(mobileRouteSchema),
+  nativeBuilds: z
+    .array(
+      z.object({
+        release: z.string(),
+        dist: z.string(),
+        os: z.string(),
+        users: z.number().int().nonnegative(),
+        crashedUsers: z.number().int().nonnegative(),
+        sessions: z.number().int().positive(),
+        crashedSessions: z.number().int().nonnegative(),
+      }),
+    )
+    .optional(),
   releases: z
     .array(
       z.object({

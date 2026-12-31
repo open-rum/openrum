@@ -154,6 +154,7 @@
     "OpenRUMSDK",
     "OpenRUMURLProtocol",
     "Podfile",
+    "podspec",
     "symbolicator",
     "wecom",
     "wght",

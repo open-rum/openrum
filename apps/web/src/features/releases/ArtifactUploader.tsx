@@ -4,6 +4,7 @@ import { FileUpIcon, FolderUpIcon, RefreshCwIcon, UploadCloudIcon, XIcon } from 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { NativeSelect } from "@/components/ui/native-select";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import type { SDKPlatform } from "@/lib/api/projects";
@@ -49,7 +50,8 @@ export function ArtifactUploader({
   maxBytes?: number;
   remapWindowDays: number;
 }) {
-  const profile = getSymbolProfile(sdkPlatform);
+  const [target, setTarget] = useState<SDKPlatform>("react-native");
+  const profile = getSymbolProfile(sdkPlatform === "react-native" ? target : sdkPlatform);
   const [prefix, setPrefix] = useState("");
   const [dragging, setDragging] = useState(false);
   const [selection, setSelection] = useState<{ files: SelectedFile[]; ignored: number }>();
@@ -87,6 +89,24 @@ export function ArtifactUploader({
 
   return (
     <section className="flex flex-col gap-4" aria-label={profile.uploadSectionAriaLabel}>
+      {sdkPlatform === "react-native" ? (
+        <NativeSelect
+          className="select-sm"
+          aria-label="Debug artifact"
+          value={target}
+          disabled={upload.busy}
+          onChange={(event) => {
+            setTarget(event.target.value as SDKPlatform);
+            setSelection(undefined);
+            setPrefix("");
+            upload.clear();
+          }}
+        >
+          <option value="react-native">JavaScript · Hermes / Metro</option>
+          <option value="android">Android · R8 / ProGuard</option>
+          <option value="ios">iOS · dSYM</option>
+        </NativeSelect>
+      ) : null}
       {profile.needsUrlPrefix ? (
         <Field>
           <FieldLabel htmlFor="artifact-url-prefix">{tr("URL 路径前缀")}</FieldLabel>

@@ -1,0 +1,80 @@
+---
+title: React Native 原生监控
+description: 接入可选原生桥，验证崩溃离线补报，按构建查看无原生崩溃的用户和会话占比。
+appliesTo: "React Native · 实验阶段"
+---
+
+import { Aside, Steps } from "@astrojs/starlight/components";
+
+先完成 [JS SDK 接入](/zh/docs/sdk/react-native/)。Expo Go 只能运行 JS SDK。Bare React Native 和 Expo development build 可以链接可选桥接包。安装后需要重新构建应用，测试崩溃时请使用未连接调试器的 Release 构建。
+
+<Aside type="caution" title="先检查安装包内容">
+  此预览功能要求 SDK 安装包包含 `native/` 目录，服务端已完成原生会话统计迁移。Release 真机验证尚未完成。桥接包复用 Android 和 iOS SDK 的文件队列，请勿同时启动独立原生 SDK 或其他崩溃处理器。
+</Aside>
+
+## 接入应用
+
+<Steps>
+
+1. 将已安装 SDK 中的本地依赖复制到应用目录，纳入版本控制。更新 SDK 时同步更新副本。
+
+   ```sh
+   cp -R node_modules/@openrum/react-native/native ./openrum-monitor
+   npm install ./openrum-monitor
+   ```
+
+2. Android 要求 API 24 及以上，并配置 Maven Central。Bare iOS 要求 iOS 15 及以上。在应用的 target 内加入以下配置，再进入 iOS 目录执行 `pod install`。
+
+   ```ruby title="ios/Podfile"
+   pod 'OpenRUMQueue', :podspec => '../node_modules/@openrum/react-native-monitor/support/OpenRUMQueue.podspec'
+   ```
+
+   Expo 项目可直接在 `app.json` 的 `expo.plugins` 中加入 `"@openrum/react-native-monitor"`，执行 `npx expo prebuild` 生成原生工程，再重新构建开发客户端。
+
+3. 用户同意后，把已链接的模块传给采集 JS 行为的同一个客户端。使用不含个人信息的稳定路由。
+
+   ```ts title="monitoring.ts"
+   import { NativeModules, Platform } from "react-native";
+   import { init, trackScreen } from "@openrum/react-native";
+
+   const monitor = NativeModules.OpenRUMMonitor;
+   init({
+     dsn: "https://YOUR_PUBLIC_KEY@rum.example.com/ingest/v1/envelope",
+     environment: "production",
+     release: "2.4.0",
+     dist: Platform.OS === "ios" ? "ios-42" : "android-42",
+     packageName: "com.example.shop",
+     nativeBridge: monitor ? { monitor } : undefined,
+   });
+   trackScreen("/checkout");
+   ```
+
+4. 在事件页查找 `rn.native.monitored`。若未出现，请检查原生模块、用户同意状态、网络、采样率和 `beforeSend`。SDK 恢复匿名标识后最多再等待一秒获取项目配置，随后才开始原生监控。更早发生的进程退出不在覆盖范围内。
+
+</Steps>
+
+## 验证补报和堆栈
+
+在测试应用里添加面包屑并执行 `flush()`，断网后触发原生异常。离线重启，再恢复网络。打开错误详情，沿会话链接检查原页面、设备、版本、构建号和 JS 行为。重复调用 `init()`，再切换到另一个 DSN 验证隔离。只有原 DSN 应收到对应报告。抛出 JS 异常只能验证 JS 层，致命错误标记为 `rn.fatal_error`。
+
+原生队列按接收地址和公钥隔离，每组最多保存 32 条或 1 MiB。启动时、执行 `flush()` 时和每隔 15 秒读取。重试保留事件 ID，确认响应丢失可能导致重复发送。缓存被清理、应用未重启、超过保留期限、过滤和接收端拒绝都可能导致数据丢失。最近十条面包屑省略附加数据，并移除消息中的查询串和片段。请使用不含个人信息的标识和标签。注销时用 `setUser(null)` 清除用户、标签和面包屑。撤回同意时等待 `revokeConsent()` 完成，停止采集并清理当前 DSN 的待发数据。已发出的请求无法撤回。应用应保存同意状态，重新获得同意前跳过初始化。省略 `nativeBridge` 仅保留 JS 监控。
+
+[Hermes 合成映射](/zh/docs/sdk/react-native/)和原生符号文件要使用同一个项目、应用版本和对应平台的构建号。在版本页选择文件类型，或使用相同的上传凭据执行以下命令。
+
+```sh
+npx @openrum/cli@{versions.cli} proguard upload --release 2.4.0 --dist android-42 --file android/app/build/outputs/mapping/release/mapping.txt
+npx @openrum/cli@{versions.cli} dsym upload --release 2.4.0 --dist ios-42 --file build/Shop.app.dSYM
+```
+
+## 判断故障类型和影响
+
+- Android 采集未捕获的 JVM 异常。若仍能写盘，`OutOfMemoryError` 表示已确认的 OOM。未连接调试器时，前台主线程阻塞约五秒会触发 `rn.android.anr`。API 30 及以上可通过进程状态摘要匹配上次系统退出记录。原生崩溃退出记录不含 NDK 堆栈。低内存系统回收标为 `system_kill`，与 OOM 分开。系统历史缺失时无法确认原因。
+- iOS 采集未捕获的 Objective-C 异常和使用默认处理器的致命信号。只有主程序的地址可以用其 dSYM 还原，信号可能只留下故障地址。单次内存警告只作诊断。前台异常退出前，若最后一次状态写入附近出现内存警告，且五分钟内重新启动，记为 `suspected_oom`。其他原因不明的前台退出记为 `unknown_exit`。强制退出也可能符合这两种情况，请另查 MetricKit 和系统诊断。
+- 事件页的 `rn.android.*` 和 `rn.ios.*` 表示原生自定义测量。`startup` 事件的 `process_to_bridge_ms` 包含初始化和等待配置的时间，不能用来判断首屏时间。`frames` 每 600 帧或暂停时报告帧数、平均和最大毫秒数。Android 使用 FrameMetrics 帧耗时，iOS 使用显示回调间隔。JS Mobile Vitals 单独统计。
+- 性能页按系统、版本和构建号展示监控会话最多的十个构建。无崩溃占比等于一减去受影响数除以监控总数。分母分别为窗口内开始原生监控的去重匿名用户和会话。跨启动稳定识别匿名用户需要配置 JS 持久化。两者都使用会话和错误采样率中的较低值。只计窗口内未捕获的原生崩溃，排除 JS 错误、ANR、警告和推测退出。延迟补报可能降低占比。没有监控标记或按系统版本、设备类型、国家或路由筛选时隐藏此项。
+
+## 验证 Release 开销
+
+在同样依赖 React Native 的最小 Android arm64 Release 打包测试中，链接桥接包后，APK 从 13,383,002 字节增加到 13,464,998 字节，增加 81,996 字节。两个 APK 均未签名，未压缩代码，也未打入应用 JS 包。Android SDK 依赖还声明了联网和读取网络状态的权限。此对比仅反映打包差异。
+
+正式 APK / IPA 体积、真机冷启动增量、耗电和内存峰值尚未测量。在同一设备对比同一份代码有无本地桥接依赖的 Release 构建。记录十次冷启动的中位数和签名包字节数，再用 Android Studio 或 Instruments 对同一段十分钟前台操作记录能耗和内存峰值。最后省略桥接选项复测，检查是否仍有原生记录。

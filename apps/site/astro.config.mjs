@@ -287,6 +287,11 @@ export default defineConfig({
                   translations: { zh: "概览与接入指南", "zh-CN": "概览与接入指南" },
                 },
                 {
+                  slug: "docs/sdk/react-native/native-monitoring",
+                  label: "Native monitoring",
+                  translations: { zh: "原生监控", "zh-CN": "原生监控" },
+                },
+                {
                   slug: "docs/sdk/react-native/options-and-api",
                   label: "Options & API",
                   translations: { zh: "配置选项与 API 参考", "zh-CN": "配置选项与 API 参考" },

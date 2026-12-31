@@ -925,6 +925,72 @@ const rnVitals = MOBILE_VITALS.filter((def) => def.key !== "appStartWarm").map((
 });
 const rnScreens = rnVitals.filter((def) => def.scope === "screen");
 
+function NativeBuildHealth({
+  rows,
+}: {
+  rows: NonNullable<MobilePerformanceResponse["nativeBuilds"]>;
+}) {
+  function rate(total: number, crashed: number) {
+    if (!total || crashed > total) return "—";
+    return (
+      <>
+        {((100 * (total - crashed)) / total).toFixed(2)}%{" "}
+        <span className="text-xs text-base-content/70">
+          ({(total - crashed).toLocaleString(formatLocale)}/{total.toLocaleString(formatLocale)})
+        </span>
+      </>
+    );
+  }
+  return (
+    <section className="card card-border bg-base-100">
+      <div className="card-body gap-4">
+        <div>
+          <h2 className="text-base font-semibold">
+            {zh ? "原生崩溃率分析" : "Native crash-free rates"}
+          </h2>
+          <p className="mt-1 text-xs text-base-content/70">
+            {zh
+              ? "按原生监控会话数展示前 10 个构建。分母为所选时段开始监控的会话及其去重匿名用户。仅统计原生崩溃，补报可能延迟到下次启动。"
+              : "Top 10 builds by monitored sessions. Counts include sessions that started native monitoring in this window and their distinct anonymous users. Native crashes may arrive on the next launch."}
+          </p>
+        </div>
+        <div className="overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{zh ? "系统" : "OS"}</TableHead>
+                <TableHead>{zh ? "应用版本" : "Release"}</TableHead>
+                <TableHead>{zh ? "构建号" : "Build"}</TableHead>
+                <TableHead className="text-right">
+                  {zh ? "无原生崩溃用户占比" : "Crash-free users"}
+                </TableHead>
+                <TableHead className="text-right">
+                  {zh ? "无原生崩溃会话占比" : "Crash-free sessions"}
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((row) => (
+                <TableRow key={JSON.stringify([row.os, row.release, row.dist])}>
+                  <TableCell>{row.os || "—"}</TableCell>
+                  <TableCell>{row.release || "—"}</TableCell>
+                  <TableCell>{row.dist || "—"}</TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {rate(row.users, row.crashedUsers)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {rate(row.sessions, row.crashedSessions)}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function ReleaseHealth({
   rows,
   percentile,
@@ -1181,7 +1247,11 @@ export function MobilePerformanceView({ project }: { project: Project }) {
   const hasAnyMetric = useMemo(() => {
     const summary = query.data?.summary;
     if (!summary) return false;
-    return summary.screenViews > 0 || MOBILE_VITALS.some((def) => summary[def.key].samples > 0);
+    return (
+      Boolean(query.data?.nativeBuilds?.length) ||
+      summary.screenViews > 0 ||
+      MOBILE_VITALS.some((def) => summary[def.key].samples > 0)
+    );
   }, [query.data]);
 
   const detailVitals = useMemo(() => {
@@ -1557,6 +1627,9 @@ export function MobilePerformanceView({ project }: { project: Project }) {
               </div>
             </section>
 
+            {rn && query.data?.nativeBuilds?.length ? (
+              <NativeBuildHealth rows={query.data.nativeBuilds} />
+            ) : null}
             {query.data?.releases?.length ? (
               <ReleaseHealth rows={query.data.releases} percentile={percentile} nativeJS={rn} />
             ) : null}
