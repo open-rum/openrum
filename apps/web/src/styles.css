@@ -3052,20 +3052,11 @@ body {
   font-weight: 650;
   letter-spacing: -0.03em;
 }
-.session-filter-bar {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--space-2);
-  align-items: center;
-}
-.session-filter-bar .search-query {
-  min-width: 0;
-}
 /* The shared search box (SearchQueryInput): the query is monospace text, and a coloured copy
    sits under a transparent input so the caret, selection and typing stay native. */
 .search-query {
-  min-width: 320px;
-  flex: 1 1 680px;
+  min-width: 0;
+  flex: 1 1 100%;
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
@@ -3089,7 +3080,8 @@ body {
   max-width: calc(100vw - 2rem);
   padding: 0;
   gap: 0;
-  overflow: hidden;
+  max-height: var(--radix-popover-content-available-height);
+  overflow: auto;
   border-radius: var(--radius-box);
   border-color: var(--color-base-300);
   background: var(--color-base-100);
@@ -3502,12 +3494,6 @@ body {
   }
   .session-row td:nth-child(5) [role="group"] {
     gap: 4px;
-  }
-}
-@media (max-width: 640px) {
-  .session-filter-bar .session-sort-trigger {
-    min-width: 0;
-    width: auto;
   }
 }
 .session-detail-facts {
@@ -4050,9 +4036,6 @@ button.session-timeline-event:hover {
   }
   .search-query {
     min-width: 100%;
-  }
-  .session-sort-trigger {
-    flex: 1;
   }
   .session-detail-facts {
     grid-template-columns: 1fr;
@@ -8055,7 +8038,6 @@ body {
    their field layout when composed inside it, avoiding nested cards. */
 [data-console-filter-bar] .behavior-toolbar,
 [data-console-filter-bar] .performance-toolbar,
-[data-console-filter-bar] .session-filter-bar,
 [data-console-filter-bar] .apis-toolbar {
   width: 100%;
   min-height: 0;

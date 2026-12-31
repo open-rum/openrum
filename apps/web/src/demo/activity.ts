@@ -31,6 +31,9 @@ import {
   visitor,
   demoPlatformKind,
   MOBILE_DEMO_SPECS,
+  mapNativeRoute,
+  clientRow,
+  clientAttributeOptions,
 } from "./storefront";
 
 const messages = [
@@ -450,17 +453,6 @@ function timelineEventId(sessionId: string, index: number) {
   return sessionId.replace("-b118-", "-c" + String(index).padStart(3, "0") + "-");
 }
 
-function mapNativeRoute(
-  route: string | undefined,
-  kind: "ios" | "android" | "react-native" | "wechat-miniprogram",
-): string | undefined {
-  if (!route) return route;
-  const spec = MOBILE_DEMO_SPECS[kind];
-  if ((spec.routes as readonly string[]).includes(route)) return route;
-  const idx = routes.indexOf(route);
-  return spec.routes[(idx >= 0 ? idx : route.length) % spec.routes.length];
-}
-
 function adaptNativeTimeline(result: SessionTimeline, projectId: string): SessionTimeline {
   const kind = demoPlatformKind(projectId);
   if (kind === "web") {
@@ -515,7 +507,12 @@ function adaptNativeTimeline(result: SessionTimeline, projectId: string): Sessio
       ...result.session,
       os: sessionOS,
       browser: "",
-      deviceType: result.session.deviceType === "tablet" ? "tablet" : "mobile",
+      deviceType:
+        sessionOS === "macOS"
+          ? "desktop"
+          : result.session.deviceType === "tablet"
+            ? "tablet"
+            : "mobile",
       release,
       entryRoute,
       exitRoute,
@@ -740,7 +737,7 @@ function rowEnd(from: Date, to: Date, i: number) {
   return Math.floor(to.getTime() - (to.getTime() - from.getTime()) * Math.pow((i + 1) / 89, 2));
 }
 
-export function logs(q: URLSearchParams): LogPage {
+export function logs(q: URLSearchParams, projectId = project.id): LogPage {
   const { filters, window, buckets, intervalSeconds } = range(q);
   const id = requestedId(q, "event_id");
   const selected = id ? resolveLog(id) : undefined;
@@ -761,7 +758,22 @@ export function logs(q: URLSearchParams): LogPage {
       .map((raw) => raw.replace(/^(!?)severity:/, "$1level:"))
       .join(" "),
   );
-  const items = rows.filter(
+  const kind = demoPlatformKind(projectId);
+  const entries =
+    kind === "web"
+      ? rows
+      : rows.map((row) => {
+          const index = decodeIdentity(row.eventId)?.i ?? 0;
+          const client = clientRow(kind, index, row.route);
+          return {
+            ...row,
+            ...client,
+            pageUrl: "",
+            browser: "",
+            attributes: { ...row.attributes, ...client.attributes },
+          };
+        });
+  const items = entries.filter(
     (row) =>
       (!filters.environment || row.environment === filters.environment) &&
       Date.parse(row.timestamp) >= filters.from.getTime() &&
@@ -849,6 +861,27 @@ function summary(i: number, end: number, environment?: string): SessionSummary {
     cls: 0.035 + i * 0.001,
   };
 }
+// Keep the Playground's session search suggestions and matching values in sync.
+function sessionAttributes(session: SessionSummary, options: Record<string, readonly string[]>) {
+  const attributes: Record<string, string> = {};
+  let seed = 0;
+  for (const char of session.sessionId) seed = (seed * 31 + char.charCodeAt(0)) >>> 0;
+  for (const [key, values] of Object.entries(options)) {
+    const candidates =
+      key === "attributes.device.model"
+        ? values.filter((model) => {
+            if (session.os === "iOS") return model.startsWith("iPhone") || model.startsWith("iPad");
+            if (session.os === "macOS") return model.startsWith("Mac");
+            if (session.os === "HarmonyOS") return model.startsWith("HUAWEI");
+            return !/^(iPhone|iPad|Mac|HUAWEI)/.test(model);
+          })
+        : values;
+    if (candidates.length) attributes[key] = candidates[seed % candidates.length]!;
+    seed = seed >>> 3;
+  }
+  return attributes;
+}
+
 export function sessions(q: URLSearchParams, projectId = project.id): SessionsResponse {
   const context = range(q);
   const { from, to, environment } = context.filters;
@@ -882,11 +915,13 @@ export function sessions(q: URLSearchParams, projectId = project.id): SessionsRe
   const summaries = all.map((row) => row.session);
   all.sort((a, b) => b.session.endedAt.localeCompare(a.session.endedAt));
   const replayOnly = q.get("signal") === "replay";
+  const attributes = clientAttributeOptions(demoPlatformKind(projectId));
   const sessions = all
     .filter(
       ({ session: s, events }) =>
         (!replayOnly || Boolean(s.hasReplay)) &&
         matches(q, {
+          ...sessionAttributes(s, attributes),
           "user.id": s.userId,
           session_id: s.sessionId,
           anonymous_user_id: s.visitorId,

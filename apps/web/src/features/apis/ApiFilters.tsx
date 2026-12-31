@@ -1,3 +1,8 @@
+import { FilterMenu, FilterOption, FilterRow } from "@/components/filters/FilterMenu";
+import { routeLabel } from "@/components/filters/platformFields";
+import { queryDimension } from "@/components/filters/filterQuery";
+import { queryTerms } from "@/lib/search/query";
+import { isNativeSDKPlatform, type SDKPlatform } from "@/lib/api/projects";
 import { tr } from "@/i18n/network";
 import { CodeXmlIcon, LinkIcon, PackageIcon, RouteIcon } from "lucide-react";
 import {
@@ -27,11 +32,15 @@ type Facets = APIsResponse["facets"];
 /** The API list's search and sort. The search holds every condition as text in `q`. */
 export function ApiFilterBar({
   filters,
+  sdkPlatform,
+  endpoints,
   facets,
   error,
   onChange,
 }: {
   filters: APIFilters;
+  sdkPlatform?: SDKPlatform;
+  endpoints?: APIsResponse["endpoints"];
   facets?: Facets;
   /** Why the server refused the search, if it did. */
   error?: SearchQueryError;
@@ -44,23 +53,55 @@ export function ApiFilterBar({
     to: filters.to,
     environment: filters.environment,
   });
+  const fields = apiFields(facets, sdkPlatform, endpoints);
+  const methods = queryDimension(queryTerms(filters.q ?? ""), "method");
+  const apply = (q?: string) => onChange({ q });
   return (
-    <SearchQueryInput
-      ariaLabel={tr("搜索 API")}
-      placeholder={tr("搜索接口地址、方法、版本或页面路由")}
-      value={filters.q ?? ""}
-      onSubmit={(q) => onChange({ q })}
-      fields={apiFields(facets)}
-      suggest={suggest}
-      recentKey="apis"
-      freeTextLabel="Endpoint"
-      error={error}
-      shortcuts={[
-        { label: "GET", term: "method:GET" },
-        { label: "POST", term: "method:POST" },
-        { label: tr("写操作"), term: "method:[POST,PUT,PATCH,DELETE]" },
-      ]}
-    />
+    <FilterRow>
+      <FilterMenu
+        label={tr("接口筛选")}
+        onClear={filters.q ? () => apply() : undefined}
+        query={{
+          value: filters.q,
+          fields,
+          dimensions: ["endpoint", "release", "route"],
+          suggest,
+          onChange: apply,
+        }}
+      >
+        <div role="group" aria-label={tr("HTTP 方法")} className="grid grid-cols-3 gap-x-2">
+          {apiMethods.map((method) => (
+            <FilterOption
+              key={method}
+              checked={methods.values.includes(method)}
+              onChange={() => apply(methods.toggle(method))}
+            >
+              {method}
+            </FilterOption>
+          ))}
+        </div>
+      </FilterMenu>
+      <SearchQueryInput
+        ariaLabel={tr("搜索 API")}
+        placeholder={tr("搜索接口地址、方法、版本或页面路由")}
+        value={filters.q ?? ""}
+        onSubmit={apply}
+        fields={fields}
+        suggest={suggest}
+        recentKey={isNativeSDKPlatform(sdkPlatform) ? "apis-" + sdkPlatform : "apis"}
+        freeTextLabel={tr("接口地址")}
+        error={error}
+        shortcuts={[
+          { label: "GET", term: "method:GET", replaces: ({ field }) => field === "method" },
+          { label: "POST", term: "method:POST", replaces: ({ field }) => field === "method" },
+          {
+            label: tr("写操作"),
+            term: "method:[POST,PUT,PATCH,DELETE]",
+            replaces: ({ field }) => field === "method",
+          },
+        ]}
+      />
+    </FilterRow>
   );
 }
 
@@ -73,7 +114,7 @@ export function ApiSortSelect({
 }) {
   return (
     <Select value={value} onValueChange={(sort) => onChange(sort as APISort)}>
-      <SelectTrigger aria-label={tr("API 排序")} className="api-sort-trigger max-w-full">
+      <SelectTrigger size="sm" aria-label={tr("API 排序")} className="api-sort-trigger max-w-full">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -87,7 +128,11 @@ export function ApiSortSelect({
   );
 }
 
-function apiFields(facets?: Facets): SearchQueryField[] {
+function apiFields(
+  facets?: Facets,
+  sdkPlatform?: SDKPlatform,
+  endpoints?: APIsResponse["endpoints"],
+): SearchQueryField[] {
   const facetOptions = (source?: { value: string; requests: number }[]) =>
     (source ?? [])
       .filter((option) => option.value)
@@ -102,10 +147,11 @@ function apiFields(facets?: Facets): SearchQueryField[] {
     {
       key: "endpoint",
       type: "text",
-      label: "Endpoint",
+      label: tr("接口地址"),
       hint: tr("标准化后的接口地址，*pay* 表示包含"),
       aliases: ["url", tr("接口")],
       icon: LinkIcon,
+      options: [...new Set(endpoints?.map((e) => e.url))].map((value) => ({ label: value, value })),
     },
     {
       key: "method",
@@ -133,7 +179,7 @@ function apiFields(facets?: Facets): SearchQueryField[] {
     {
       key: "route",
       type: "text",
-      label: tr("页面 Route"),
+      label: routeLabel(sdkPlatform),
       hint: tr("发起请求的页面"),
       icon: RouteIcon,
       options: facetOptions(facets?.routes),

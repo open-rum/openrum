@@ -9,7 +9,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { FilterChoice } from "./FilterChoice";
 import {
   Dialog,
   DialogContent,
@@ -28,6 +28,8 @@ import {
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import {
+  joinTerms,
+  queryTerms,
   caretContext,
   highlight,
   operatorShapes,
@@ -38,10 +40,12 @@ import {
   type OperatorShape,
 } from "@/lib/search/query";
 import {
+  parseTerm,
   readRecentTerms,
   rememberTerm,
   splitQuery,
   type SearchFieldType,
+  type SearchTerm,
 } from "@/lib/search/terms";
 
 export type SearchQueryOption = {
@@ -71,7 +75,12 @@ export type SearchQueryField = {
 type FilterSearchField = SearchQueryField;
 type FilterSearchOption = SearchQueryOption;
 
-export type SearchQueryShortcut = { label: string; term: string };
+export type SearchQueryShortcut = {
+  label: string;
+  term: string;
+  /** Mutually exclusive choices replace this field, leaving unrelated terms alone. */
+  replaces?: (condition: SearchTerm) => boolean;
+};
 
 export type SearchQueryError = {
   message: string;
@@ -114,7 +123,7 @@ export function SearchQueryInput({
   ) => Promise<FilterSearchOption[]>;
   /** Remembers submitted queries in this browser under this name. */
   recentKey?: string;
-  /** Common conditions offered as one-click additions when the box is empty. */
+  /** Common conditions available before typing or when reopening an applied search. */
   shortcuts?: SearchQueryShortcut[];
   /** What a word with no field searches; undefined when the page has no text search. */
   freeTextLabel?: string;
@@ -380,8 +389,21 @@ export function SearchQueryInput({
     setPendingShape({ field: context.field, shape });
     quietFocus();
   };
-  const addShortcut = (term: string) => {
-    submit(editThenSpace(replaceSpan(draft, draft.length, draft.length, term)));
+  const showShortcuts = shortcuts.length > 0 && (!draft.trim() || draft.trim() === value.trim());
+  const terms = showShortcuts ? queryTerms(draft) : [];
+  const toggleShortcut = ({ term, replaces }: SearchQueryShortcut) => {
+    const active = terms.includes(term);
+    const next = terms.filter((existing) => {
+      if (existing === term) return false;
+      const condition = parseTerm(existing);
+      return active || !condition || !replaces?.(condition);
+    });
+    if (!active) next.push(term);
+    const query = joinTerms(next);
+    if (!query) {
+      edit("", 0);
+      submit("");
+    } else submit(editThenSpace({ query, caret: query.length }));
   };
   const activate = (row: Row) => {
     if (row.kind === "recent") {
@@ -444,8 +466,8 @@ export function SearchQueryInput({
                   pointerFocus.current = document.activeElement !== event.currentTarget;
                 }}
                 onFocus={() => {
-                  setOpen(true);
                   if (quietFocusing.current) return;
+                  setOpen(true);
                   const byPointer = pointerFocus.current;
                   pointerFocus.current = false;
                   if (draft.trim() && !/\s$/.test(draft)) {
@@ -469,6 +491,7 @@ export function SearchQueryInput({
                   setOpen(true);
                 }}
                 onKeyDown={(event) => {
+                  if (event.nativeEvent.isComposing) return;
                   if (event.key === "ArrowDown" || event.key === "ArrowUp") {
                     if (!rows.length) return;
                     event.preventDefault();
@@ -555,6 +578,27 @@ export function SearchQueryInput({
             if (event.target instanceof Node && box?.contains(event.target)) event.preventDefault();
           }}
         >
+          {showShortcuts ? (
+            <div
+              role="group"
+              aria-label={tr("快捷筛选")}
+              className="flex flex-wrap gap-1.5 border-b border-base-300 px-3 py-2"
+            >
+              {shortcuts.map((shortcut) => (
+                <FilterChoice
+                  key={shortcut.term}
+                  aria-pressed={terms.includes(shortcut.term)}
+                  title={shortcut.term}
+                  className="bg-base-200"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => toggleShortcut(shortcut)}
+                >
+                  {terms.includes(shortcut.term) && <CheckIcon className="size-3.5" aria-hidden />}
+                  {shortcut.label}
+                </FilterChoice>
+              ))}
+            </div>
+          ) : null}
           {context.kind === "value" ? (
             <div className="flex items-center gap-2 border-b border-base-300 px-3 py-2">
               <p className="min-w-0 flex-1 truncate text-sm font-medium">
@@ -592,22 +636,6 @@ export function SearchQueryInput({
               ) : null}
             </div>
           ) : null}
-          {context.kind === "field" && !draft.trim() && shortcuts.length ? (
-            <div className="flex flex-wrap gap-2 border-b border-base-300 px-3 py-2">
-              {shortcuts.map((shortcut) => (
-                <Button
-                  key={shortcut.term}
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => addShortcut(shortcut.term)}
-                >
-                  {shortcut.label}
-                </Button>
-              ))}
-            </div>
-          ) : null}
           <div
             className={cn(
               "relative",
@@ -622,7 +650,7 @@ export function SearchQueryInput({
                   ? tr("{0}的建议值", activeField?.label ?? context.field)
                   : tr("可添加的条件")
               }
-              className="max-h-80 overflow-y-auto p-1.5"
+              className="max-h-[min(20rem,45dvh)] overflow-y-auto p-1.5"
               onMouseLeave={() => setHovered(null)}
             >
               {rows.map((row, index) => {

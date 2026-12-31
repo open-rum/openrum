@@ -385,6 +385,50 @@ describe("Playground links and settings", () => {
     const { artifacts } = await read("releases/" + releases[0].id + "/artifacts");
     expect(artifactSchema.array().parse(artifacts).length).toBeGreaterThan(0);
   });
+  it.each([
+    ["ios", "attributes.device.model"],
+    ["android", "attributes.device.model"],
+    ["react-native", "attributes.device.model"],
+    ["wechat-miniprogram", "attributes.tag.wx.scene"],
+    ["wechat-miniprogram", "attributes.tag.wx.version"],
+    ["wechat-miniprogram", "attributes.tag.wx.library"],
+  ])("matches a suggested %s session value for %s", async (platform, field) => {
+    const id = examples.find(({ item }) => item.sdkPlatform === platform)!.item.id;
+    const root = "/api/v1/projects/" + id;
+    const { values } = await respond(
+      root + "/search/values?dataset=sessions&field=" + field,
+    ).json();
+    expect(values.length).toBeGreaterThan(0);
+    const query = encodeURIComponent(field + ":" + JSON.stringify(values[0].value));
+    const { sessions } = sessionsResponseSchema.parse(
+      await respond(root + "/behavior/sessions?q=" + query).json(),
+    );
+    expect(sessions.length).toBeGreaterThan(0);
+    const missing = sessionsResponseSchema.parse(
+      await respond(root + "/behavior/sessions?q=" + field + ":not-a-real-value").json(),
+    );
+    expect(missing.sessions).toHaveLength(0);
+  });
+  it.each([
+    ["logs", "items", "attributes.tag.wx.version"],
+    ["issues", "issues", "attributes.tag.wx.scene"],
+    ["apis", "endpoints", "route"],
+  ])("uses platform values for %s filters", async (dataset, key, field) => {
+    const id = examples.find(({ item }) => item.sdkPlatform === "wechat-miniprogram")!.item.id;
+    const root = "/api/v1/projects/" + id + "/";
+    const { values } = await respond(
+      root + "search/values?dataset=" + dataset + "&field=" + field,
+    ).json();
+    const query = async (value?: string) => {
+      const q = value ? encodeURIComponent(field + ":" + value) : "";
+      const page = await respond(root + dataset + "?q=" + q).json();
+      return dataset === "logs" ? page.total : page[key].length;
+    };
+    const result = await query(values[0].value);
+    expect(result).toBeGreaterThan(0);
+    expect(result).toBeLessThan(await query());
+    expect(await query("not-a-real-value")).toBe(0);
+  });
   it("returns nonnegative counts even for the last route suggestion", async () => {
     const { values } = await read("search/values?dataset=sessions&field=route");
     expect(values.length).toBeGreaterThan(9);

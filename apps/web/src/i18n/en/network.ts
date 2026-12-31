@@ -90,6 +90,7 @@ export default {
   "标准化后的接口地址，*pay* 表示包含":
     "Normalized endpoint. *pay* matches addresses containing pay",
   接口: "Endpoint",
+  接口地址: "Endpoint",
   "HTTP 方法": "HTTP method",
   "GET、POST、PUT、PATCH、DELETE 等": "GET, POST, PUT, PATCH, DELETE, etc.",
   "按 Release 定位接口回归": "Identify API regressions by release",

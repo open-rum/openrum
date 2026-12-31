@@ -1,4 +1,8 @@
 export default {
+  "SDK 上报的页面或屏幕名称": "Page or screen name reported by the SDK",
+  操作系统: "Operating system",
+  "macOS、Windows、iOS、Android 等": "macOS, Windows, iOS, Android, etc.",
+  会话列表: "Sessions",
   "试试其他时间范围或环境。": "Try another time range or environment.",
   "试试其他关键词或筛选条件。": "Try another search or adjust the filters.",
   当前范围没有会话: "No sessions in this range",
@@ -241,8 +245,7 @@ export default {
   导航类型: "Navigation type",
   采样率: "Sampling rate",
   搜索会话: "Search sessions",
-  "搜索会话、用户、页面，或输入条件，例如 route:/checkout AND errors:>0":
-    "Search sessions, users or pages, e.g. route:/checkout AND errors:>0",
+  "搜索会话、用户或页面": "Search sessions, users or pages",
   "会话、用户、页面、错误": "Sessions, users, pages, errors",
   有错误: "Has errors",
   含错误: "With errors",

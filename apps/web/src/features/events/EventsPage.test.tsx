@@ -197,10 +197,11 @@ it("opens legacy configured links on All events and clears the filter without an
     };
   });
   renderEvents(firstProject.id);
+  fireEvent.click(await screen.findByRole("button", { name: "事件筛选" }));
   const only = await screen.findByRole("checkbox", { name: "仅看已有报表的事件" });
   expect(screen.getAllByRole("tab")).toHaveLength(2);
   expect(screen.getByRole("tab", { name: /全部事件/ }).getAttribute("aria-selected")).toBe("true");
-  expect(only.getAttribute("aria-checked")).toBe("true");
+  expect((only as HTMLInputElement).checked).toBe(true);
   expect(screen.getByText("当前范围内的事件均未保存报表")).toBeTruthy();
   fireEvent.click(only);
   expect(screen.getByRole("row", { name: /purchase/ })).toBeTruthy();

@@ -1,3 +1,5 @@
+import { clientAttributes, routeLabel } from "@/components/filters/platformFields";
+import { FilterRow } from "@/components/filters/FilterMenu";
 import { tr } from "@/i18n/sessions";
 import {
   BracesIcon,
@@ -6,6 +8,8 @@ import {
   Globe2Icon,
   HashIcon,
   MonitorSmartphoneIcon,
+  MonitorIcon,
+  GlobeIcon,
   MousePointerClickIcon,
   PackageIcon,
   RouteIcon,
@@ -16,18 +20,23 @@ import {
   SearchQueryInput,
   type SearchQueryError,
   type SearchQueryField,
+  type SearchQueryShortcut,
 } from "@/components/filters/SearchQueryInput";
+import { isNativeSDKPlatform, type SDKPlatform } from "@/lib/api/projects";
 import type { SessionFilters, SessionsResponse } from "@/lib/api/sessions";
+import { SessionFilterMenu } from "./SessionFilterMenu";
 import { useSearchSuggest } from "@/lib/search/useSearchSuggest";
 
 /** The Sessions search: event conditions match when any event of the session does. */
 export function SessionFilterComposer({
+  sdkPlatform,
   filters,
   facets,
   sessions,
   error,
   onChange,
 }: {
+  sdkPlatform?: SDKPlatform;
   filters: SessionFilters;
   facets?: SessionsResponse["facets"];
   sessions?: SessionsResponse["sessions"];
@@ -42,33 +51,58 @@ export function SessionFilterComposer({
     to: filters.to,
     environment: filters.environment,
   });
+  const web = !isNativeSDKPlatform(sdkPlatform);
+  const fields = sessionFields(facets, sessions, sdkPlatform);
+  const shortcut = (key: string, value: string, label = value): SearchQueryShortcut => ({
+    label,
+    term: key + ":" + value,
+    replaces: ({ field }) => field === key,
+  });
+  const shortcuts =
+    sdkPlatform === "react-native" || sdkPlatform === "wechat-miniprogram"
+      ? ["iOS", "Android", ...(sdkPlatform === "wechat-miniprogram" ? ["HarmonyOS"] : [])].map(
+          (os) => shortcut("os", os),
+        )
+      : [
+          shortcut("device", "mobile", tr("移动端")),
+          web
+            ? shortcut("device", "desktop", tr("桌面端"))
+            : shortcut("device", "tablet", tr("平板")),
+        ];
   return (
-    <SearchQueryInput
-      ariaLabel={tr("搜索会话")}
-      placeholder={tr("搜索会话、用户、页面，或输入条件，例如 route:/checkout AND errors:>0")}
-      value={filters.q ?? ""}
-      onSubmit={(q) => onChange({ q, page: 1 })}
-      fields={sessionFields(facets, sessions)}
-      attributes
-      suggest={suggest}
-      recentKey="sessions"
-      freeTextLabel={tr("会话、用户、页面、错误")}
-      error={error}
-      shortcuts={[
-        { label: tr("有错误"), term: "errors:>0" },
-        { label: tr("API 失败"), term: "api_failures:>0" },
-        { label: tr("慢请求 ≥ 1s"), term: "slowest_api:>=1s" },
-        { label: tr("体验较差"), term: "poor_vitals:>0" },
-        { label: tr("移动端"), term: "device:mobile" },
-      ]}
-    />
+    <FilterRow>
+      <SessionFilterMenu
+        web={web}
+        fields={fields}
+        filters={filters}
+        suggest={suggest}
+        onChange={onChange}
+      />
+      <SearchQueryInput
+        ariaLabel={tr("搜索会话")}
+        placeholder={tr("搜索会话、用户或页面")}
+        value={filters.q ?? ""}
+        onSubmit={(q) => onChange({ q, page: 1 })}
+        fields={fields}
+        attributes
+        suggest={suggest}
+        recentKey={web ? "sessions" : "sessions-" + sdkPlatform}
+        freeTextLabel={tr("会话、用户、页面、错误")}
+        error={error}
+        shortcuts={shortcuts}
+      />
+    </FilterRow>
   );
 }
 
 function sessionFields(
   facets?: SessionsResponse["facets"],
   sessions?: SessionsResponse["sessions"],
+  platform?: SDKPlatform,
 ): SearchQueryField[] {
+  const web = !isNativeSDKPlatform(platform);
+  const wechat = platform === "wechat-miniprogram";
+  const singleOS = platform === "ios" || platform === "android";
   const routes = new Set(
     sessions?.flatMap((session) => [session.entryRoute, session.exitRoute]).filter(Boolean),
   );
@@ -81,12 +115,12 @@ function sessionFields(
         count: option.sessions,
         countLabel: tr("个会话"),
       }));
-  return [
+  const fields: SearchQueryField[] = [
     {
       key: "route",
       type: "text",
-      label: tr("页面与旅程"),
-      hint: tr("会话经过的 Route 或页面 URL"),
+      label: routeLabel(platform),
+      hint: web ? tr("会话经过的 Route 或页面 URL") : tr("SDK 上报的页面或屏幕名称"),
       aliases: ["page"],
       icon: RouteIcon,
       options: [...routes].map((value) => ({ value: value!, label: value! })),
@@ -142,14 +176,28 @@ function sessionFields(
       type: "enum",
       label: tr("浏览器"),
       hint: tr("Chrome、Safari、Firefox 等"),
-      icon: MonitorSmartphoneIcon,
+      icon: GlobeIcon,
       options: facetOptions(facets?.browsers),
+    },
+    {
+      key: "os",
+      type: "enum",
+      label: tr("操作系统"),
+      hint: web
+        ? tr("macOS、Windows、iOS、Android 等")
+        : wechat
+          ? "iOS, Android, HarmonyOS, macOS, Windows"
+          : "iOS, Android",
+      icon: MonitorIcon,
+      options: [...new Set(sessions?.map((session) => session.os))].flatMap((value) =>
+        value ? [{ value, label: value }] : [],
+      ),
     },
     {
       key: "device",
       type: "enum",
       label: tr("设备类型"),
-      hint: tr("desktop、mobile、tablet"),
+      hint: web || wechat ? tr("desktop、mobile、tablet") : "mobile, tablet",
       aliases: ["deviceType"],
       icon: MonitorSmartphoneIcon,
       options: facetOptions(facets?.deviceTypes),
@@ -214,4 +262,15 @@ function sessionFields(
       icon: TagIcon,
     },
   ];
+
+  if (web) return fields;
+  const clientFields = fields.filter(
+    ({ key }) => key !== "browser" && key !== "poor_vitals" && !(singleOS && key === "os"),
+  );
+  clientFields.splice(
+    clientFields.findIndex((f) => f.key === "device"),
+    0,
+    ...clientAttributes(wechat),
+  );
+  return clientFields;
 }

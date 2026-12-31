@@ -1,3 +1,4 @@
+import { FilterMenu, FilterOption } from "@/components/filters/FilterMenu";
 import { MonitoringEmpty } from "@/components/ui/MonitoringEmpty";
 import { Input } from "@/components/ui/input";
 import { tr } from "@/i18n/performance";
@@ -507,11 +508,44 @@ function RoutesTable({
               <span className="text-xs font-normal text-base-content/60">{tr("最多 100 条")}</span>
             )}
           </h2>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
+            <FilterMenu
+              compact
+              label={tr("路由筛选")}
+              trigger={
+                ratingFilter !== "all"
+                  ? ratingOptions.find((o) => o.value === ratingFilter)?.label
+                  : undefined
+              }
+              onClear={
+                hasActiveFilter
+                  ? () => {
+                      setRatingFilter("all");
+                      setSearch("");
+                    }
+                  : undefined
+              }
+            >
+              <div role="group" aria-label={tr("按评级筛选路由")}>
+                {ratingOptions.map((option) => (
+                  <FilterOption
+                    key={option.value}
+                    name="route-rating"
+                    checked={option.value === ratingFilter}
+                    onChange={() => setRatingFilter(option.value)}
+                  >
+                    {option.label}
+                    <span className="ml-auto text-xs tabular-nums text-base-content/70">
+                      {option.count}
+                    </span>
+                  </FilterOption>
+                ))}
+              </div>
+            </FilterMenu>
             <Input
-              className="input-sm flex items-center gap-2 sm:w-52"
+              className="input-sm min-w-0 w-full sm:w-60 sm:max-w-[30vw]"
               leading={
-                <SearchIcon className="size-3.5 shrink-0 text-base-content/60" aria-hidden="true" />
+                <SearchIcon className="size-3.5 shrink-0 text-base-content/70" aria-hidden="true" />
               }
               type="search"
               value={search}
@@ -519,25 +553,6 @@ function RoutesTable({
               placeholder={tr("筛选路由路径…")}
               aria-label={tr("筛选路由")}
             />
-            <div className="join" role="group" aria-label={tr("按评级筛选路由")}>
-              {ratingOptions.map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  className={cn(
-                    "btn btn-sm join-item font-normal",
-                    ratingFilter === option.value
-                      ? "btn-active font-medium"
-                      : "btn-ghost border border-base-300",
-                  )}
-                  aria-pressed={ratingFilter === option.value}
-                  onClick={() => setRatingFilter(option.value)}
-                >
-                  {option.label}
-                  <span className="text-xs tabular-nums text-base-content/70">{option.count}</span>
-                </button>
-              ))}
-            </div>
           </div>
         </div>
       </div>

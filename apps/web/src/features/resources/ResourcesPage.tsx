@@ -1,3 +1,4 @@
+import { FilterMenu, FilterOption, FilterRow } from "@/components/filters/FilterMenu";
 import { tr as common } from "@/i18n";
 import { MonitoringEmpty } from "@/components/ui/MonitoringEmpty";
 import { tr } from "@/i18n/network";
@@ -50,7 +51,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { Project } from "@/lib/api/projects";
 import { countryLabel } from "@/features/filters/dimensionLabels";
 import {
@@ -173,6 +173,8 @@ function ProjectResources({ project }: { project: Project }) {
   // Any change to what is listed starts again at the first page.
   const refine = (patch: Partial<ResourceFilters>) =>
     update({ page: 1, url: undefined, selectedType: undefined, sample: undefined, ...patch });
+  const clearFilters = () =>
+    refine({ type: undefined, country: undefined, search: undefined, onlyFailed: false });
   // Opens a resource's drawer; `sample` is the tab its origin implies.
   const open = (row: ResourceRow, sample?: ResourceSampleKind) =>
     update({ url: row.url, selectedType: row.type as ResourceType, sample });
@@ -206,7 +208,7 @@ function ProjectResources({ project }: { project: Project }) {
     </TableHead>
   );
   return (
-    <ConsolePage width="fluid">
+    <ConsolePage width="fluid" className="[--page-gap:1rem]">
       <ConsolePageHeader
         title={tr("静态资源")}
         titleAside={
@@ -237,57 +239,65 @@ function ProjectResources({ project }: { project: Project }) {
         }
       />
       <ConsoleFilterBar
+        variant="search"
         primary={
-          <>
-            <div className="max-w-full overflow-x-auto max-sm:[&_svg]:hidden max-sm:[&_button]:px-1.5">
-              <ToggleGroup
-                type="single"
-                variant="segmented"
-                size="sm"
-                aria-label={tr("资源类型")}
-                value={filters.type ?? "all"}
-                onValueChange={(value) => {
-                  if (!value) return;
-                  refine({ type: value === "all" ? undefined : (value as ResourceType) });
-                }}
-              >
-                <ToggleGroupItem value="all">{tr("全部")}</ToggleGroupItem>
+          <FilterRow>
+            <FilterMenu
+              label={tr("资源筛选")}
+              trigger={
+                filters.type
+                  ? resourceTypeLabels[filters.type]
+                  : filters.country
+                    ? countryLabel(filters.country)
+                    : undefined
+              }
+              count={Number(!!filters.type) + Number(!!filters.country)}
+              onClear={
+                filters.type || filters.country || filters.search
+                  ? () => refine({ type: undefined, country: undefined, search: undefined })
+                  : undefined
+              }
+            >
+              <div role="group" aria-label={tr("资源类型")} className="grid grid-cols-2 gap-x-2">
+                <FilterOption
+                  name="resource-type"
+                  checked={!filters.type}
+                  onChange={() => refine({ type: undefined })}
+                >
+                  {tr("全部")}
+                </FilterOption>
                 {resourceTypes.map((type) => (
-                  <ToggleGroupItem key={type} value={type}>
+                  <FilterOption
+                    name="resource-type"
+                    key={type}
+                    checked={filters.type === type}
+                    onChange={() => refine({ type })}
+                  >
                     <ResourceTypeIcon type={type} />
                     {resourceTypeLabels[type]}
-                  </ToggleGroupItem>
+                  </FilterOption>
                 ))}
-              </ToggleGroup>
-            </div>
+              </div>
+              {filters.country ? (
+                <span className="badge badge-soft badge-primary gap-1" data-country-filter="">
+                  {tr("地区：")}
+                  {countryLabel(filters.country)}
+                  <button
+                    type="button"
+                    className="cursor-pointer"
+                    aria-label={tr("清除地区筛选")}
+                    onClick={() => refine({ country: undefined })}
+                  >
+                    <XIcon className="size-3.5" aria-hidden="true" />
+                  </button>
+                </span>
+              ) : null}
+            </FilterMenu>{" "}
             <SearchField
               value={filters.search ?? ""}
               onSubmit={(value) => refine({ search: value || undefined })}
             />
-            {filters.country ? (
-              <span className="badge badge-soft badge-primary gap-1" data-country-filter="">
-                {tr("地区：")}
-                {countryLabel(filters.country)}
-                <button
-                  type="button"
-                  className="cursor-pointer"
-                  aria-label={tr("清除地区筛选")}
-                  onClick={() => refine({ country: undefined })}
-                >
-                  <XIcon className="size-3.5" aria-hidden="true" />
-                </button>
-              </span>
-            ) : null}
-            <label className="label cursor-pointer gap-2 text-sm">
-              <input
-                type="checkbox"
-                className="checkbox checkbox-sm"
-                checked={filters.onlyFailed}
-                onChange={(event) => refine({ onlyFailed: event.target.checked })}
-              />
-              {tr("仅看失败")}
-            </label>
-          </>
+          </FilterRow>
         }
       />
       <ConsolePageContent className="grid gap-6">
@@ -326,6 +336,18 @@ function ProjectResources({ project }: { project: Project }) {
             onRetry={() => void list.refetch()}
           />
         ) : null}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold">{tr("静态资源列表")}</h2>
+          <label className="label cursor-pointer gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="checkbox checkbox-sm"
+              checked={filters.onlyFailed}
+              onChange={(event) => refine({ onlyFailed: event.target.checked })}
+            />
+            {tr("仅看失败")}
+          </label>
+        </div>
         {resources.length > 0 && filters.country ? (
           <p className="text-sm text-base-content/70" data-country-note="">
             {tr(
@@ -495,7 +517,7 @@ function ProjectResources({ project }: { project: Project }) {
             icon={FileCode2Icon}
             {...(filters.search || filters.type || filters.onlyFailed
               ? {
-                  onClear: () => refine({ search: undefined, type: undefined, onlyFailed: false }),
+                  onClear: clearFilters,
                   ...(filters.onlyFailed &&
                   !filters.country &&
                   !overview.isPlaceholderData &&

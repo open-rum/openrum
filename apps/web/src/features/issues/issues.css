@@ -7,7 +7,7 @@
   font-size: 12px;
 }
 .issue-list-heading {
-  padding: 18px 20px;
+  padding: 12px 16px;
   border-bottom: 1px solid var(--ds-border);
 }
 .issue-list-heading h2 {
@@ -151,7 +151,7 @@
   background: var(--ds-chart-2);
 }
 @media (max-width: 600px) {
-  .issue-list-heading {
+  .issue-list-heading[data-selecting] {
     align-items: flex-start;
     flex-direction: column;
     gap: 6px;

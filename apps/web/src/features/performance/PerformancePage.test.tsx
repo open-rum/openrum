@@ -262,7 +262,8 @@ describe("performance routes", () => {
     expect(firstRouteAsc).toBe("/login");
 
     // Rating quick filter narrows to poor routes only.
-    await userEvent.click(screen.getByRole("button", { name: /^较差/ }));
+    await userEvent.click(screen.getByRole("button", { name: "路由筛选" }));
+    await userEvent.click(screen.getByRole("radio", { name: /^较差/ }));
     expect(screen.queryByRole("button", { name: "/login" })).toBeNull();
     expect(screen.getByRole("button", { name: "/checkout" })).toBeTruthy();
 

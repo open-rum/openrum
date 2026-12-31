@@ -1,8 +1,8 @@
+import { FilterMenu, FilterOption } from "@/components/filters/FilterMenu";
 import { EventDelta } from "./EventDelta";
 import { EventInfoEditor, EventType } from "./EventInfoEditor";
 import { ReportMenu, type Directory } from "./ReportDirectory";
 import { locale } from "@/i18n";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { tr } from "@/i18n/events";
 import { formatLocale } from "@/i18n";
@@ -14,6 +14,7 @@ import {
   FileTextIcon,
   MousePointerClickIcon,
   RouteIcon,
+  SearchIcon,
   ZapIcon,
   ChevronRightIcon,
 } from "lucide-react";
@@ -95,9 +96,32 @@ export function EventList({
           <h2 id="event-list-title">{tr("事件列表")}</h2>
           <span className="badge badge-ghost badge-sm tabular-nums">{entries.length}</span>
         </div>
-        <div className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:flex sm:w-auto sm:gap-3">
+        <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
+          {directory && (
+            <FilterMenu
+              compact
+              label={tr("事件筛选")}
+              trigger={directory.view === "configured" ? tr("仅有报表") : undefined}
+              onClear={
+                directory.view === "configured" || search
+                  ? () => {
+                      directory.setReportsOnly(false);
+                      setSearch("");
+                    }
+                  : undefined
+              }
+            >
+              <FilterOption
+                checked={directory.view === "configured"}
+                onChange={() => directory.setReportsOnly(directory.view !== "configured")}
+              >
+                {locale === "zh" ? "仅看已有报表的事件" : "Only events with reports"}
+              </FilterOption>
+            </FilterMenu>
+          )}
           <Input
             className="input-sm min-w-0 w-full sm:w-60 sm:max-w-[30vw]"
+            leading={<SearchIcon className="size-3.5 shrink-0 text-base-content/70" aria-hidden />}
             aria-label={tr("搜索事件")}
             type="search"
             placeholder={tr("搜索事件")}
@@ -107,15 +131,6 @@ export function EventList({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
-          {directory && (
-            <label className="flex cursor-pointer items-center gap-2 whitespace-nowrap text-sm max-sm:col-span-2 max-sm:row-start-2">
-              <Checkbox
-                checked={directory.view === "configured"}
-                onCheckedChange={(checked) => directory.setReportsOnly(checked === true)}
-              />
-              {locale === "zh" ? "仅看已有报表的事件" : "Only events with reports"}
-            </label>
-          )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="outline" size="sm">

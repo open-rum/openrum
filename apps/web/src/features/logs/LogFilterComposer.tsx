@@ -1,3 +1,12 @@
+import { FilterMenu, FilterRow } from "@/components/filters/FilterMenu";
+import {
+  clientAttributes,
+  routeLabel,
+  platformDimensions,
+} from "@/components/filters/platformFields";
+import type { ReactNode } from "react";
+import { useRouteProject } from "@/lib/projects/useRouteProject";
+import { isNativeSDKPlatform, type SDKPlatform } from "@/lib/api/projects";
 import { tr } from "@/i18n/sessions";
 import {
   BugIcon,
@@ -24,11 +33,13 @@ import { useSearchSuggest } from "@/lib/search/useSearchSuggest";
 /** The Logs search: the whole query is `q`, in the shared search language. */
 export function LogFilterComposer({
   filters,
+  children,
   items,
   error,
   onChange,
 }: {
   filters: LogFilters;
+  children: ReactNode;
   items?: LogEntry[];
   /** Why the server refused the search, if it did. */
   error?: SearchQueryError;
@@ -41,35 +52,66 @@ export function LogFilterComposer({
     to: new Date(filters.to),
     environment: filters.environment,
   });
+  const { project } = useRouteProject(filters.projectId);
+  const sdkPlatform = project?.sdkPlatform;
+  const fields = logFields(items, sdkPlatform);
+  const apply = (q?: string) => onChange({ q });
   return (
-    <SearchQueryInput
-      ariaLabel={tr("搜索日志")}
-      placeholder={tr("搜索日志正文或属性")}
-      value={filters.q ?? ""}
-      onSubmit={(q) => onChange({ q })}
-      fields={logFields(items)}
-      attributes
-      suggest={suggest}
-      recentKey="logs"
-      freeTextLabel={tr("日志正文")}
-      error={error}
-      shortcuts={[
-        { label: tr("错误日志"), term: "level:[error,fatal]" },
-        { label: tr("警告日志"), term: "level:warn" },
-        { label: tr("有 Trace"), term: "has:trace_id" },
-        { label: tr("不含调试日志"), term: "!level:[debug,trace]" },
-      ]}
-    />
+    <FilterRow>
+      <FilterMenu
+        label={tr("日志筛选")}
+        onClear={filters.q ? () => apply() : undefined}
+        query={{
+          value: filters.q,
+          fields,
+          dimensions: ["logger", ...platformDimensions],
+          suggest,
+          onChange: apply,
+        }}
+      >
+        {children}
+      </FilterMenu>
+      <SearchQueryInput
+        key={sdkPlatform}
+        ariaLabel={tr("搜索日志")}
+        placeholder={tr("搜索日志正文或属性")}
+        value={filters.q ?? ""}
+        onSubmit={apply}
+        fields={fields}
+        attributes
+        suggest={suggest}
+        recentKey={isNativeSDKPlatform(sdkPlatform) ? "logs-" + sdkPlatform : "logs"}
+        freeTextLabel={tr("日志正文")}
+        error={error}
+        shortcuts={[
+          {
+            label: tr("错误日志"),
+            term: "level:[error,fatal]",
+            replaces: ({ field }) => field === "level" || field === "severity",
+          },
+          {
+            label: tr("有 Trace"),
+            term: "has:trace_id",
+            replaces: ({ field, operator }) => field === "trace_id" && operator === "has",
+          },
+          {
+            label: tr("不含调试日志"),
+            term: "!level:[debug,trace]",
+            replaces: ({ field }) => field === "level" || field === "severity",
+          },
+        ]}
+      />
+    </FilterRow>
   );
 }
 
-function logFields(items?: LogEntry[]): SearchQueryField[] {
+function logFields(items?: LogEntry[], sdkPlatform?: SDKPlatform): SearchQueryField[] {
   const options = (key: keyof LogEntry) =>
     [...new Set(items?.map((item) => String(item[key] ?? "")).filter(Boolean))].map((value) => ({
       value,
       label: value,
     }));
-  return [
+  const fields: SearchQueryField[] = [
     {
       key: "event_id",
       type: "uuid",
@@ -140,7 +182,7 @@ function logFields(items?: LogEntry[]): SearchQueryField[] {
     {
       key: "route",
       type: "text",
-      label: tr("页面 Route"),
+      label: routeLabel(sdkPlatform),
       hint: tr("产生日志的页面"),
       icon: RouteIcon,
       options: options("route"),
@@ -165,7 +207,10 @@ function logFields(items?: LogEntry[]): SearchQueryField[] {
       key: "device",
       type: "enum",
       label: tr("设备类型"),
-      hint: tr("desktop、mobile、tablet"),
+      hint:
+        isNativeSDKPlatform(sdkPlatform) && sdkPlatform !== "wechat-miniprogram"
+          ? "mobile, tablet"
+          : tr("desktop、mobile、tablet"),
       aliases: ["deviceType"],
       icon: MonitorSmartphoneIcon,
       options: options("deviceType"),
@@ -187,4 +232,11 @@ function logFields(items?: LogEntry[]): SearchQueryField[] {
       icon: TagIcon,
     },
   ];
+  if (isNativeSDKPlatform(sdkPlatform))
+    fields.splice(
+      fields.findIndex((f) => f.key === "browser"),
+      1,
+      ...clientAttributes(sdkPlatform === "wechat-miniprogram"),
+    );
+  return fields;
 }

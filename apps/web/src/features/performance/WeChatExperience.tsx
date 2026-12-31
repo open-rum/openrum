@@ -1,4 +1,5 @@
-import { NativeSelect } from "@/components/ui/native-select";
+import { FilterMenu, FilterOption } from "@/components/filters/FilterMenu";
+import { LayersIcon, LogInIcon, MessageCircleIcon } from "lucide-react";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { locale, formatLocale } from "@/i18n";
@@ -19,6 +20,7 @@ const labels = {
   wechatVersion: zh ? "微信版本" : "WeChat version",
   baseLibrary: zh ? "基础库版本" : "Base library",
 };
+const icons = { scene: LogInIcon, wechatVersion: MessageCircleIcon, baseLibrary: LayersIcon };
 const headings = [
   zh ? "访客" : "Visitors",
   zh ? "会话" : "Sessions",
@@ -56,7 +58,7 @@ export function WeChatExperience({
   const rows = query.data?.wechat ?? [];
   const total = rows.find((row) => row.dimension === "total");
   const breakdown = rows.filter((row) => row.dimension === dimension);
-  const selected = Object.values(selection).some(Boolean);
+  const selected = Object.values(selection).filter(Boolean).length;
   if (compact && !query.isPending && !query.error && !total) return null;
   return (
     <section className="card card-border min-w-0 bg-base-100">
@@ -72,38 +74,39 @@ export function WeChatExperience({
                 : "Entry scenes and WeChat runtime"}
           </h2>
           {!compact && (
-            <div className="flex min-w-0 flex-wrap gap-2">
-              {wxDimensions.map((key) => {
+            <FilterMenu
+              compact
+              label={zh ? "微信环境筛选" : "WeChat runtime filters"}
+              count={selected}
+              onClear={selected ? () => setSelection({}) : undefined}
+              sections={wxDimensions.map((key) => {
+                const current = selection[key] ?? "";
                 const options = new Set(
-                  rows.filter((r) => r.dimension === key).map((r) => r.value),
+                  rows.filter((row) => row.dimension === key).map((row) => row.value),
                 );
-                if (selection[key]) options.add(selection[key]);
-                return (
-                  <NativeSelect
-                    className="select-sm w-auto max-w-full"
-                    key={key}
-                    aria-label={labels[key]}
-                    value={selection[key] ?? ""}
-                    onChange={(e) => setSelection({ ...selection, [key]: e.target.value })}
-                  >
-                    <option value="">
-                      {zh ? "全部" : "All "}
-                      {labels[key]}
-                    </option>
-                    {[...options].map((value) => (
-                      <option key={value} value={value}>
-                        {labels[key]} · {display(key, value)}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                );
+                if (current) options.add(current);
+                return {
+                  key,
+                  icon: icons[key],
+                  label: labels[key],
+                  summary: current ? display(key, current) : undefined,
+                  content: (
+                    <div className="max-h-48 overflow-y-auto px-2">
+                      {["", ...options].map((value) => (
+                        <FilterOption
+                          key={value}
+                          name={"wx-" + key}
+                          checked={current === value}
+                          onChange={() => setSelection({ ...selection, [key]: value })}
+                        >
+                          {value ? display(key, value) : zh ? "全部" : "All"}
+                        </FilterOption>
+                      ))}
+                    </div>
+                  ),
+                };
               })}
-              {selected && (
-                <button className="btn btn-sm" onClick={() => setSelection({})}>
-                  {zh ? "清除筛选" : "Reset"}
-                </button>
-              )}
-            </div>
+            />
           )}
         </div>
         {query.isPending ? (

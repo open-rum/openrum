@@ -1,3 +1,10 @@
+import { FilterMenu, FilterOption, FilterRow } from "@/components/filters/FilterMenu";
+import {
+  clientAttributes,
+  routeLabel,
+  platformDimensions,
+} from "@/components/filters/platformFields";
+import { ISSUE_STATUS_TABS, readStatusFromQuery, withStatusInQuery } from "./issueQuery";
 import { locale } from "@/i18n";
 import { tr } from "@/i18n/issues";
 import { useCallback } from "react";
@@ -12,7 +19,6 @@ import {
   MonitorSmartphoneIcon,
   PackageIcon,
   RouteIcon,
-  SmartphoneIcon,
   TagIcon,
   TextSearchIcon,
 } from "lucide-react";
@@ -50,7 +56,6 @@ export function IssueFilterComposer({
   error?: SearchQueryError;
   onChange: (patch: { q?: string }) => void;
 }) {
-  const mobile = isNativeSDKPlatform(sdkPlatform);
   const serverSuggest = useSearchSuggest({
     projectId,
     dataset: "issues",
@@ -64,25 +69,57 @@ export function IssueFilterComposer({
       LOCAL_FIELDS.has(field.key) ? [] : serverSuggest(field, contains, signal),
     [serverSuggest],
   );
-  const placeholder = mobile
-    ? sdkPlatform === "android"
-      ? tr("搜索错误标题，或输入条件，例如 is:unresolved os:Android release:1.4.2")
-      : tr("搜索错误标题，或输入条件，例如 is:unresolved os:iOS release:1.4.2")
-    : tr("搜索错误标题，或输入条件，例如 is:unresolved assigned:me browser:Safari");
+  const fields = issueFields(facets, errorTypes, sdkPlatform);
+  const activeStatus = readStatusFromQuery(filters.q);
+  // Keep q= when clearing so is:unresolved does not come back.
+  const apply = (q?: string) => onChange({ q: q ?? "" });
   return (
-    <SearchQueryInput
-      ariaLabel={tr("搜索错误问题")}
-      placeholder={placeholder}
-      value={filters.q ?? ""}
-      // An emptied search is kept as q= so the default is:unresolved does not come back.
-      onSubmit={(q) => onChange({ q: q ?? "" })}
-      fields={issueFields(facets, errorTypes, sdkPlatform)}
-      attributes
-      suggest={suggest}
-      recentKey="issues"
-      freeTextLabel={tr("错误标题")}
-      error={error}
-    />
+    <FilterRow>
+      <FilterMenu
+        label={tr("问题筛选")}
+        onClear={filters.q ? () => apply() : undefined}
+        query={{
+          value: filters.q,
+          fields,
+          dimensions: ["error.kind", "error.type", "dist", ...platformDimensions],
+          suggest,
+          onChange: apply,
+        }}
+      >
+        <div role="group" aria-label={tr("按状态筛选问题")} className="grid grid-cols-2 gap-x-2">
+          {ISSUE_STATUS_TABS.map((tab) => (
+            <FilterOption
+              key={tab.value}
+              name="issue-status"
+              checked={activeStatus === tab.value}
+              onChange={() => apply(withStatusInQuery(filters.q, tab.value))}
+            >
+              {tab.label}
+            </FilterOption>
+          ))}
+        </div>
+      </FilterMenu>
+      <SearchQueryInput
+        ariaLabel={tr("搜索错误问题")}
+        placeholder={tr("搜索错误标题、类型或版本")}
+        value={filters.q ?? ""}
+        onSubmit={apply}
+        fields={fields}
+        attributes
+        suggest={suggest}
+        recentKey={isNativeSDKPlatform(sdkPlatform) ? "issues-" + sdkPlatform : "issues"}
+        shortcuts={[
+          { label: tr("新问题"), term: "is:new" },
+          {
+            label: tr("自定义错误"),
+            term: "error.source:custom",
+            replaces: ({ field }) => field === "error.source",
+          },
+        ]}
+        freeTextLabel={tr("错误标题")}
+        error={error}
+      />
+    </FilterRow>
   );
 }
 
@@ -106,11 +143,7 @@ function issueFields(
             { value: "macOS", label: "macOS" },
             { value: "Windows", label: "Windows" },
           ]
-        : sdkPlatform === "ios"
-          ? [{ value: "iOS", label: "iOS" }]
-          : sdkPlatform === "android"
-            ? [{ value: "Android", label: "Android" }]
-            : undefined;
+        : undefined;
   const facetOptions = (
     source: Array<{ value: string; events: number; users: number }> | undefined,
     label: (value: string) => string = (value) => value,
@@ -128,7 +161,7 @@ function issueFields(
       key: "is",
       type: "enum",
       label: tr("问题状态"),
-      hint: tr("待处理（含已回归）、已解决、新问题、未分配等"),
+      hint: tr("待处理（含已回归）、已解决、已忽略等"),
       aliases: ["status", tr("状态")],
       icon: CircleDotIcon,
       equalsOnly: true,
@@ -143,35 +176,12 @@ function issueFields(
       ],
     },
     {
-      key: "assigned",
-      type: "enum",
-      label: tr("负责人"),
-      hint: tr("assigned:me 为分配给我"),
-      aliases: ["assignee", tr("负责人"), tr("分配")],
-      icon: CircleUserRoundIcon,
-      equalsOnly: true,
-      options: [
-        { value: "me", label: tr("分配给我") },
-        { value: "none", label: tr("未分配") },
-      ],
-    },
-    {
       key: "title",
       type: "text",
       label: tr("错误标题"),
       hint: tr("归并后的错误消息"),
       aliases: ["message", "error.message", tr("错误消息")],
       icon: TextSearchIcon,
-    },
-    {
-      key: "error.source",
-      type: "enum",
-      label: tr("上报来源"),
-      hint: tr("由业务代码主动上报"),
-      aliases: [tr("自定义错误")],
-      icon: TagIcon,
-      equalsOnly: true,
-      options: [{ value: "custom", label: tr("自定义错误") }],
     },
     {
       key: "error.type",
@@ -188,12 +198,43 @@ function issueFields(
       })),
     },
     {
+      key: "release",
+      type: "text",
+      label: tr("版本"),
+      hint: tr("按 Release 定位错误回归"),
+      icon: PackageIcon,
+      options: facetOptions(facets?.releases),
+    },
+    {
+      key: "error.source",
+      type: "enum",
+      label: tr("上报来源"),
+      hint: tr("由业务代码主动上报"),
+      aliases: [tr("自定义错误")],
+      icon: TagIcon,
+      equalsOnly: true,
+      options: [{ value: "custom", label: tr("自定义错误") }],
+    },
+    {
       key: "fingerprint",
       type: "text",
       label: "Fingerprint",
       hint: tr("精确定位一个错误问题"),
       aliases: ["issue", tr("指纹")],
       icon: FingerprintIcon,
+    },
+    {
+      key: "assigned",
+      type: "enum",
+      label: tr("负责人"),
+      hint: tr("assigned:me 为分配给我"),
+      aliases: ["assignee", tr("负责人"), tr("分配")],
+      icon: CircleUserRoundIcon,
+      equalsOnly: true,
+      options: [
+        { value: "me", label: tr("分配给我") },
+        { value: "none", label: tr("未分配") },
+      ],
     },
     {
       key: "user.id",
@@ -210,14 +251,6 @@ function issueFields(
       hint: tr("SDK 生成的匿名访客标识，需读取原始事件"),
       aliases: ["visitor", tr("访客")],
       icon: CircleUserRoundIcon,
-    },
-    {
-      key: "release",
-      type: "text",
-      label: tr("版本"),
-      hint: tr("按 Release 定位错误回归"),
-      icon: PackageIcon,
-      options: facetOptions(facets?.releases),
     },
     {
       key: "os",
@@ -238,13 +271,7 @@ function issueFields(
         hint: tr("按构建产物区分（如 ios-142、android-142）"),
         icon: LayersIcon,
       },
-      {
-        key: "attributes.device.model",
-        type: "text",
-        label: tr("机型"),
-        hint: tr("如 iPhone 15 Pro、Pixel 8，需读取原始事件"),
-        icon: SmartphoneIcon,
-      },
+      ...clientAttributes(sdkPlatform === "wechat-miniprogram"),
     );
   } else {
     fields.push({
@@ -277,7 +304,7 @@ function issueFields(
     {
       key: "route",
       type: "text",
-      label: mobile ? tr("页面 / Screen") : tr("页面 Route"),
+      label: routeLabel(sdkPlatform),
       hint: mobile ? tr("SDK 上报的页面或屏幕名称") : tr("SDK 上报的页面路由"),
       icon: RouteIcon,
     },
@@ -290,22 +317,6 @@ function issueFields(
       icon: TagIcon,
     },
   );
-  if (sdkPlatform === "wechat-miniprogram") {
-    const zh = locale === "zh";
-    for (const [key, label] of [
-      ["version", zh ? "微信版本" : "WeChat version"],
-      ["library", zh ? "基础库版本" : "Base library"],
-      ["scene", zh ? "访问场景值" : "Entry scene code"],
-    ] as const) {
-      fields.push({
-        key: "attributes.tag.wx." + key,
-        label,
-        type: "text",
-        icon: TagIcon,
-        hint: zh ? "按小程序上报的运行环境筛选" : "Filter by reported Mini Program context",
-      });
-    }
-  }
   if (sdkPlatform === "react-native") {
     const zh = locale === "zh";
     fields.splice(1, 0, {
@@ -314,7 +325,6 @@ function issueFields(
       label: zh ? "故障分类" : "Failure category",
       hint: zh ? "按 React Native 故障来源筛选" : "Filter React Native failures",
       icon: BugIcon,
-      equalsOnly: true,
       options: [
         { value: "js", label: "JavaScript" },
         { value: "crash", label: zh ? "原生崩溃" : "Native crash" },
@@ -323,5 +333,9 @@ function issueFields(
       ],
     });
   }
-  return fields;
+  return fields.filter(
+    ({ key }) =>
+      !(key === "os" && (sdkPlatform === "ios" || sdkPlatform === "android")) &&
+      !(key === "dist" && sdkPlatform === "wechat-miniprogram"),
+  );
 }

@@ -1,4 +1,4 @@
-import { demoPlatformKind } from "@/demo/storefront";
+import { demoPlatformKind, clientRow } from "@/demo/storefront";
 import { nativeDiagnosis } from "./nativeDiagnosis";
 import { tr } from "@/i18n";
 import type {
@@ -853,6 +853,13 @@ function matchesFilters(
     return false;
   }
 
+  const kind = demoPlatformKind(filters.projectId);
+  const index = ISSUE_SEEDS.findIndex((item) => item.fingerprint === seed.fingerprint);
+  const client = kind === "web" ? undefined : clientRow(kind, index, seed.route);
+  const os =
+    kind === "react-native" && seed.mechanism?.startsWith("rn.")
+      ? seed.primaryOs
+      : (client?.os ?? seed.primaryOs);
   const haystack = [
     seed.title,
     seed.errorType,
@@ -902,15 +909,21 @@ function matchesFilters(
       } else if (field === "error.type" || field === "errortype" || field === "type") {
         hit = values.includes(seed.errorType.toLowerCase());
       } else if (field === "route" || field === "page") {
-        hit = values.includes(seed.route.toLowerCase());
+        hit = values.includes((client?.route ?? seed.route).toLowerCase());
+      } else if (field === "os") {
+        hit = values.includes(os.toLowerCase());
+      } else if (field === "dist" && client) {
+        hit = values.includes(kind === "react-native" ? os.toLowerCase() + "-240" : kind + "-380");
+      } else if (field.startsWith("attributes.") && client) {
+        hit = values.includes(client.attributes[field.slice("attributes.".length)]?.toLowerCase());
       } else if (field === "country") {
         hit = values.includes(seed.primaryCountry.toLowerCase());
       } else if (field === "release") {
-        hit = values.includes(seed.release.toLowerCase());
+        hit = values.includes((client?.release ?? seed.release).toLowerCase());
       } else if (field === "browser") {
         hit = values.includes(seed.primaryBrowser.toLowerCase());
       } else if (field === "device" || field === "devicetype") {
-        hit = values.includes(seed.primaryDevice.toLowerCase());
+        hit = values.includes((client?.deviceType ?? seed.primaryDevice).toLowerCase());
       } else if (field === "environment") {
         hit = values.includes("production");
       } else if (field === "fingerprint") {

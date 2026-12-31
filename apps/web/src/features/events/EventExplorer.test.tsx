@@ -209,7 +209,8 @@ describe("event explorer", () => {
     }
     render(<FilteredExplorer />);
     const summary = screen.getByLabelText("核心指标").textContent;
-    const checkbox = list().getByRole("checkbox", { name: "仅看已有报表的事件" });
+    fireEvent.click(list().getByRole("button", { name: "事件筛选" }));
+    const checkbox = screen.getByRole("checkbox", { name: "仅看已有报表的事件" });
     const search = list().getByRole("searchbox");
     const rows = () => list().getAllByRole("row").length - 1;
     expect(rows()).toBe(2);
