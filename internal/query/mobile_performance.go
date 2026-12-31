@@ -91,6 +91,8 @@ type NativeBuildHealth struct {
 }
 
 type MobilePerformanceResult struct {
+	NativeMarker    *time.Time                           `json:"nativeMarker,omitempty"`
+	Native          *NativeOverview                      `json:"native,omitempty"`
 	NativeBuilds    []NativeBuildHealth                  `json:"nativeBuilds,omitempty"`
 	Releases        []MobileReleaseHealth                `json:"releases,omitempty"`
 	From            time.Time                            `json:"from"`
@@ -144,7 +146,7 @@ func mobileMetricBucketWidth(metric string) float64 {
 func NormalizeMobilePerformanceFilters(filters MobilePerformanceFilters) (MobilePerformanceFilters, error) {
 	filters.From, filters.To = filters.From.UTC(), filters.To.UTC()
 	filters.View = strings.ToLower(strings.TrimSpace(filters.View))
-	if filters.View != "" && filters.View != "comparison" {
+	if filters.View != "" && filters.View != "comparison" && filters.View != "native" && filters.View != "native-marker" {
 		return MobilePerformanceFilters{}, ErrInvalidPerformanceFilters
 	}
 	filters.Environment = strings.TrimSpace(filters.Environment)
@@ -188,6 +190,21 @@ func (repository *PerformanceRepository) GetMobile(ctx context.Context, raw Mobi
 		Routes:          []MobileRoutePerformance{},
 	}
 
+	if filters.View == "native-marker" {
+		if filters.Release != "" || filters.Route != "" || filters.OS != "" || filters.OSVersion != "" || filters.DeviceType != "" || filters.Country != "" {
+			return MobilePerformanceResult{}, ErrInvalidPerformanceFilters
+		}
+		last, err := repository.nativeMarker(ctx, filters)
+		if last.UnixMilli() > 0 {
+			result.NativeMarker = &last
+		}
+		return result, err
+	}
+	if filters.View == "native" {
+		result.Native, err = repository.nativeOverview(ctx, filters)
+		result.IntervalSeconds = int(ConsoleSeriesInterval(filters.To.Sub(filters.From), time.Hour) / time.Second)
+		return result, err
+	}
 	summary, err := repository.mobileSummary(ctx, filters)
 	if err != nil {
 		return MobilePerformanceResult{}, err

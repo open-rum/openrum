@@ -29,6 +29,10 @@ var ErrInvalidIssueFilters = errors.New("invalid issue filters")
 var issueSchema = search.Schema{
 	Fields: []search.Field{
 		{Key: "title", Aliases: []string{"message"}, Exprs: []string{"error_message"}, Aggregate: "issue_title", AggregateHaving: true, Type: search.Text},
+		{Key: "error.kind", Exprs: []string{`multiIf(sdk_name != '@openrum/react-native', '',
+        error_mechanism = 'rn.android.anr', 'anr',
+        error_mechanism = 'rn.android.oom', 'oom',
+        startsWith(error_mechanism, 'rn.android.') OR startsWith(error_mechanism, 'rn.ios.'), 'crash', 'js')`}, Aggregate: "error_kind", Type: search.Enum},
 		{Key: "error.source", Exprs: []string{"if(error_mechanism = 'custom', 'custom', '')"}, Aggregate: "error_source", Type: search.Enum},
 		{Key: "error.type", Aliases: []string{"errorType", "type"}, Exprs: []string{"error_type"}, Aggregate: "error_type_value", AggregateHaving: true, Type: search.Text},
 		{Key: "fingerprint", Exprs: []string{"fingerprint"}, Aggregate: "fingerprint", Type: search.Text},

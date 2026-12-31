@@ -1,3 +1,4 @@
+import { NativeHealth } from "./NativeHealth";
 import { tr } from "@/i18n/dashboard";
 import { toast } from "sonner";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
@@ -563,6 +564,10 @@ function PersonalDashboard({
             {tr("你已有 {0} 个仪表盘，删除一个后才能另存。", MAX_DASHBOARDS)}
           </p>
         ) : null}
+        {activeId === BUILT_IN_DASHBOARD_ID &&
+          !editing &&
+          project.sdkPlatform === "react-native" &&
+          !filters.route && <NativeHealth filters={filters} />}
         {activeId === BUILT_IN_DASHBOARD_ID && !editing && (
           <Suspense fallback={null}>
             <PinnedReports project={project.id} user={userId} />

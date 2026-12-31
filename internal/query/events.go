@@ -453,7 +453,7 @@ WHERE project_id=? AND event_type='error' AND fingerprint=? AND ` + eventTimeRan
 	}
 	if !issueUsesRawEvents(filters) {
 		terms = slices.DeleteFunc(terms, func(term search.Term) bool {
-			return !strings.EqualFold(term.Field, "error.source") && !strings.EqualFold(term.Field, "route")
+			return !strings.EqualFold(term.Field, "error.source") && !strings.EqualFold(term.Field, "error.kind") && !strings.EqualFold(term.Field, "route")
 		})
 	}
 	compiled, err := issueSchema.Compile(terms, search.Raw)

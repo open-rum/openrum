@@ -282,3 +282,51 @@ export function getMobilePerformance(filters: MobilePerformanceFilters, signal?:
     { signal },
   );
 }
+
+const nativeCounts = z.object({
+  sessions: z.number().int().nonnegative(),
+  crashedSessions: z.number().int().nonnegative(),
+  androidSessions: z.number().int().nonnegative(),
+  anrSessions: z.number().int().nonnegative(),
+  users: z.number().int().nonnegative(),
+  crashedUsers: z.number().int().nonnegative(),
+});
+const nativeOverviewSchema = z.object({
+  from: isoTime,
+  to: isoTime,
+  intervalSeconds: z.number().positive(),
+  native: nativeCounts.extend({
+    trend: z.array(nativeCounts.extend({ bucket: isoTime })),
+  }),
+});
+export function getNativeOverview(
+  filters: Pick<MobilePerformanceFilters, "projectId" | "from" | "to" | "environment" | "release">,
+  signal?: AbortSignal,
+) {
+  const params = new URLSearchParams({
+    view: "native",
+    from: filters.from.toISOString(),
+    to: filters.to.toISOString(),
+  });
+  if (filters.environment) params.set("environment", filters.environment);
+  if (filters.release) params.set("release", filters.release);
+  return requestJSON(
+    nativeOverviewSchema,
+    `/api/v1/projects/${encodeURIComponent(filters.projectId)}/mobile-performance?${params}`,
+    { signal },
+  );
+}
+
+export function getNativeMarker(projectId: string, signal?: AbortSignal) {
+  const to = new Date();
+  const params = new URLSearchParams({
+    view: "native-marker",
+    from: new Date(to.getTime() - 86400000).toISOString(),
+    to: to.toISOString(),
+  });
+  return requestJSON(
+    z.object({ nativeMarker: isoTime.optional() }),
+    `/api/v1/projects/${encodeURIComponent(projectId)}/mobile-performance?${params}`,
+    { signal },
+  );
+}

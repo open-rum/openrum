@@ -1,3 +1,4 @@
+import { NativeSetup } from "./NativeSetup";
 import { locale } from "@/i18n";
 import { commerceNames } from "@/features/events/eventMetadata";
 import { tr } from "@/i18n/onboarding";
@@ -164,6 +165,7 @@ function ProjectOnboarding({
         </CardContent>
       </Card>
 
+      {platform === "react-native" && <NativeSetup projectId={project.id} />}
       <section className="space-y-2" aria-labelledby="onboarding-advanced">
         <h2 id="onboarding-advanced" className="text-sm font-medium text-base-content/70">
           {tr("进阶配置")}
