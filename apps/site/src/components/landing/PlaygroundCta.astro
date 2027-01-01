@@ -1,0 +1,149 @@
+---
+import { Gamepad2 } from "lucide-astro";
+
+interface Props {
+  href: string;
+  label: string;
+}
+const { href, label } = Astro.props;
+// Stagger a repeatable pattern so the first frame already fills the pill.
+const pads = Array.from({ length: 15 }, (_, i) => ({
+  left: `${(i * 37) % 102}%`,
+  width: `${[14, 22, 17, 26, 12][i % 5]}px`,
+  rotate: `${((i * 31) % 75) - 38}deg`,
+  animationDuration: `${[3.6, 2.6, 3][i % 3]}s`,
+  animationDelay: `-${((i * 71) % 300) / 100}s`,
+}));
+---
+
+<a class="lp-button playground" href={href}>
+  <Gamepad2 size={20} aria-hidden="true" />{label}
+  <!-- Clip a second label with the fill so both halves stay legible during the reveal. -->
+  <span class="wash" aria-hidden="true">
+    <span class="drift">
+      {
+        pads.map((style, i) => (
+          <svg viewBox="0 0 28 20" fill="currentColor" style={style}>
+            {i === 0 ? (
+              <path
+                id="lp-pad"
+                fill-rule="evenodd"
+                d="M7 1Q3 1 2 6L.5 15Q0 22 7 17L10 14H18L21 17Q28 22 27.5 15L26 6Q25 1 21 1ZM7 5V7H5V9H7V11H9V9H11V7H9V5ZM18 8h-2v2h2ZM22 5h-2v2h2Z"
+              />
+            ) : (
+              <use href="#lp-pad" />
+            )}
+          </svg>
+        ))
+      }
+    </span>
+    <Gamepad2 size={20} />{label}
+  </span>
+</a>
+
+<style>
+  .lp-button.playground {
+    position: relative;
+    overflow: hidden;
+    height: 54px;
+    min-width: 168px;
+    padding: 0 26px;
+    gap: 10px;
+    font-size: 16px;
+    letter-spacing: -0.01em;
+    background: var(--lp-bg);
+    color: var(--lp-fg);
+    border: 1px solid #414248;
+    transition:
+      transform 320ms ease,
+      border-color 340ms ease;
+  }
+  .wash {
+    position: absolute;
+    inset: -1px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: inherit;
+    background: var(--lp-accent);
+    color: var(--lp-bg);
+    isolation: isolate;
+    pointer-events: none;
+    clip-path: ellipse(0% 0% at 25% 55%);
+    transition: clip-path 360ms cubic-bezier(0.45, 0, 0.28, 1);
+  }
+  .playground > :global(svg),
+  .wash > :global(svg) {
+    transform: rotate(var(--tilt, 0deg)) scale(var(--zoom, 1));
+    transition: transform 480ms cubic-bezier(0.2, 1.45, 0.35, 1);
+  }
+  .drift {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    mask-image: radial-gradient(ellipse 56% 52%, transparent 33%, #0002 58%, #000 94%);
+    opacity: 0;
+    transform: translateY(8px);
+    transition:
+      opacity 210ms ease,
+      transform 350ms ease;
+  }
+  .drift svg {
+    position: absolute;
+    top: 50%;
+    opacity: 0.35;
+    animation: float-pad linear infinite paused;
+  }
+  .drift svg:nth-child(3n) {
+    color: white;
+    opacity: 0.77;
+  }
+  @keyframes float-pad {
+    from {
+      transform: translate(-19px, 36px) rotate(-20deg);
+    }
+    to {
+      transform: translate(15px, -58px) rotate(35deg);
+    }
+  }
+  .playground:is(:hover, :focus-visible, :active) {
+    --tilt: -10deg;
+    --zoom: 1.09;
+    transform: translateY(-1px);
+    border-color: var(--lp-accent);
+  }
+  .playground:is(:hover, :focus-visible, :active) .wash {
+    clip-path: ellipse(84% 166% at 25% 55%);
+    transition: clip-path 480ms cubic-bezier(0.32, 0.48, 0.23, 1);
+  }
+  .playground:is(:hover, :focus-visible, :active) .drift {
+    opacity: 1;
+    transform: none;
+    transition:
+      opacity 420ms ease 95ms,
+      transform 600ms ease-out 70ms;
+  }
+  .playground:is(:hover, :focus-visible, :active) .drift svg {
+    animation-play-state: running;
+  }
+  .lp-button.playground:active {
+    transform: scale(0.98);
+  }
+  @media (max-width: 640px) {
+    .lp-button.playground {
+      min-width: 138px;
+      padding: 0 16px;
+      font-size: 15px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .playground,
+    .playground :global(*) {
+      transition: none !important;
+      transform: none !important;
+    }
+    .drift {
+      display: none;
+    }
+  }
+</style>

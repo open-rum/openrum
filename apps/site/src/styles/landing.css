@@ -402,20 +402,11 @@ html[data-landing-palette] body {
 .lp-hero .lp-actions {
   margin-top: 52px;
 }
-/* Hero buttons lift on hover and the arrow leans forward. The ghost button is filled so the
-   backdrop glyphs never run through its label. */
-.lp-hero .lp-button-ghost {
-  height: 54px;
-  background: var(--lp-bg);
-}
-.lp-hero .lp-button svg {
+.lp-hero .lp-hero-cta svg {
   transition: transform 220ms var(--lp-ease);
 }
-.lp-hero .lp-button:hover {
-  transform: translateY(-2px);
-}
-.lp-hero .lp-button:hover svg,
-.lp-hero .lp-button:focus-visible svg {
+.lp-hero .lp-hero-cta:hover svg,
+.lp-hero .lp-hero-cta:focus-visible svg {
   transform: translateX(4px);
 }
 .lp-hero .lp-hero-cta {
@@ -440,13 +431,7 @@ html[data-landing-palette] body {
   background: color-mix(in srgb, var(--lp-fg) 88%, var(--lp-bg));
   transform: translateY(0) scale(0.98);
 }
-/* Landing calls to action in Liquid Glass (HeroGlassCta, GlassButton size "lg"): the hero's
-   "Get started" (white tinted glass) and "Playground" (clear glass), and the closing band's links,
-   which keep their colour roles (accent tinted glass, then clear glass). Phones and reduced
-   motion keep the OpenRUM buttons above; only where the glass hydrates do the links take its
-   box and look, in CSS until the glass draws, so nothing flashes or shifts when it does. Once
-   it draws, the host gets `data-glass-ready` and the glass's own CSS clears these fills,
-   borders and shadows. */
+/* Keep the closing links the same size before and after glass loads. */
 @media (min-width: 641px) and (prefers-reduced-motion: no-preference) {
   .lp .lp-actions .lp-glass-cta {
     position: relative;
@@ -466,17 +451,8 @@ html[data-landing-palette] body {
     transition: transform 180ms var(--lp-ease);
     -webkit-tap-highlight-color: transparent;
   }
-  /* The hero's pair stands larger than "lg", in proportion to its headline. The glass measures
-     its host, so its pill, rim and shading follow this box. */
   .lp .lp-hero .lp-actions {
     gap: 14px;
-  }
-  .lp .lp-hero .lp-actions .lp-glass-cta {
-    gap: 10px;
-    height: 54px;
-    padding: 0 30px;
-    font-size: 16px;
-    letter-spacing: -0.01em;
   }
   /* The glass swells and stretches under the pointer itself. */
   .lp .lp-actions .lp-glass-cta:hover,
@@ -488,17 +464,6 @@ html[data-landing-palette] body {
     flex-shrink: 0;
     width: 18px;
     height: 18px;
-  }
-  /* GlassButton's docs recipes, before the glass draws: white tinted glass (`border
-     border-black/15 bg-white text-neutral-900`), tinted glass in the palette's action colour,
-     and clear glass on a dark page. Borders stay (transparent) under the glass, so the box never
-     changes when it draws. Tinted glass refuses a host with a background image: plain fills. */
-  .lp .lp-actions .lp-glass-cta-white,
-  .lp .lp-actions .lp-glass-cta-white:hover {
-    color: #171717;
-    border: 1px solid rgb(0 0 0 / 0.15);
-    background: #ffffff;
-    box-shadow: none;
   }
   .lp .lp-actions .lp-glass-cta-accent,
   .lp .lp-actions .lp-glass-cta-accent:hover {
@@ -516,12 +481,6 @@ html[data-landing-palette] body {
       0 1px 2px -1px rgb(0 0 0 / 0.1);
     -webkit-backdrop-filter: blur(12px);
     backdrop-filter: blur(12px);
-  }
-  /* The hero's Playground link has no CSS border before or after the glass draws (the same box
-     both ways); the rim it shows once drawn is the glass's own shading. */
-  .lp .lp-hero .lp-actions .lp-glass-cta-clear,
-  .lp .lp-hero .lp-actions .lp-glass-cta-clear:hover {
-    border: 0;
   }
 }
 .lp-hero-shot {

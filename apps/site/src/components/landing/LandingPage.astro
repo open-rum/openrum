@@ -8,6 +8,7 @@ import BenchmarkSection from "./BenchmarkSection.astro";
 import FeatureBento from "./FeatureBento.astro";
 import McpSection from "./McpSection.astro";
 import GlitchBackground from "./GlitchBackground";
+import PlaygroundCta from "./PlaygroundCta.astro";
 import HeroGlassCta from "./HeroGlassCta";
 import KafkaIcon from "../../assets/tech/apachekafka.svg";
 import ClickHouseIcon from "../../assets/tech/clickhouse.svg";
@@ -368,22 +369,10 @@ const stack = [
             {copy.heroLead[0]}<br />{copy.heroLead[1]}
           </p>
           <div class="lp-actions lp-rise lp-rise-3">
-            <HeroGlassCta
-              href={quickstart}
-              label={copy.nav.start}
-              variant="white"
-              icon="arrow"
-              buttonClass="lp-button lp-button-primary lp-hero-cta"
-              client:media="(min-width: 641px) and (prefers-reduced-motion: no-preference)"
-            />
-            <HeroGlassCta
-              href={`/playground/?lang=${lang}`}
-              label={copy.nav.playground}
-              variant="clear"
-              icon="gamepad"
-              buttonClass="lp-button lp-button-ghost"
-              client:media="(min-width: 641px) and (prefers-reduced-motion: no-preference)"
-            />
+            <a class="lp-button lp-hero-cta" href={quickstart}>
+              {copy.nav.start}<ArrowRight size={18} stroke-width={2.2} aria-hidden="true" />
+            </a>
+            <PlaygroundCta href={`/playground/?lang=${lang}`} label={copy.nav.playground} />
           </div>
           <ul class="lp-stack lp-rise lp-rise-3" aria-label={copy.stackAria}>
             {
@@ -537,7 +526,6 @@ const stack = [
               label={copy.makeGithub}
               variant="accent"
               icon="github"
-              load="visible"
               buttonClass="lp-button lp-button-primary"
               client:media="(min-width: 641px) and (prefers-reduced-motion: no-preference)"
             />
@@ -546,7 +534,6 @@ const stack = [
               label={copy.makeFeedback}
               variant="clear"
               icon="arrow"
-              load="visible"
               buttonClass="lp-button lp-button-ghost"
               client:media="(min-width: 641px) and (prefers-reduced-motion: no-preference)"
             />
