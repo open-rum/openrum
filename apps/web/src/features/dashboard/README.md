@@ -1,12 +1,16 @@
 # Project dashboards (仪表盘)
 
-Every project has two built-in dashboards (`builtIn.ts`), defined in code and never
-stored: **默认仪表盘** (`/projects/:projectId/overview/default`, first and initial
-default) and **电商经营概览** (`/projects/:projectId/overview/ecommerce`). Built-in
-dashboards appear at the top of the switcher and cannot be renamed or deleted. Editing
-them is allowed; saving creates a new personal dashboard (「我的仪表盘」 or
-「我的电商经营概览」, numbered when taken) and navigates to it, so the built-in copies
-never change for anyone.
+Every project has three built-in dashboards defined in `builtIn.ts`. The switcher
+lists **默认仪表盘** (`default`), **体验概览** (`experience`) and **电商经营概览**
+(`ecommerce`) at the top. Each has a permanent `/projects/:projectId/overview/:dashboardId`
+address. Users can edit a built-in layout and save a personal copy. They cannot
+rename, delete or overwrite the original.
+
+The experience layout selects catalog widgets by SDK platform. The built-in view
+renders its country ranking as a map and adds platform summaries after the primary
+metrics on mobile projects. Personal copies store the editable widgets, including
+the country ranking, without the supplemental panels. Only React Native projects
+have the monitoring markers needed for native stability counts.
 
 Personal dashboards are keyed by the authenticated user and project. Viewers can edit
 their own. Each person may keep up to 20 per project (the default does not count); the

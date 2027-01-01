@@ -1,3 +1,5 @@
+import { ExperienceMap } from "./ExperienceMap";
+import { EXPERIENCE_MAP_ID } from "./experience";
 import { PurchaseFunnel } from "./PurchaseFunnel";
 import { tr } from "@/i18n/dashboard";
 import { memo, useContext, Component, type ReactNode } from "react";
@@ -108,6 +110,15 @@ const ResolvedModule = memo(
       (adapted.kind === "series" || adapted.kind === "categories") &&
       !adapted.empty
     ) {
+      if (
+        widget.id === EXPERIENCE_MAP_ID &&
+        widget.view === "bar" &&
+        adapted.kind === "categories" &&
+        widget.data.source === "catalog" &&
+        widget.data.dimension === "country" &&
+        widget.data.metrics[0] === "traffic.uniqueUsers"
+      )
+        return <ExperienceMap data={adapted} title={widget.title} />;
       if (
         widget.id === "default-errors" &&
         widget.view === "bar" &&

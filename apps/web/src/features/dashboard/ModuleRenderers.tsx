@@ -66,7 +66,7 @@ export function StatRenderer({ widget, data }: ModuleRenderProps) {
       ? (formatted.match(/(ms|s|%)$/)?.[0] ?? "")
       : "";
   const summary = (
-    <div className="relative z-10 flex min-h-20 min-w-0 flex-col items-start gap-2">
+    <div className="dashboard-stat-value relative z-10 flex min-h-20 min-w-0 flex-col items-start gap-2">
       <strong className="text-3xl font-semibold tracking-tight tabular-nums">
         {suffix ? formatted.slice(0, -suffix.length) : formatted}
         {suffix ? (

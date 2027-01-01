@@ -1,4 +1,11 @@
 export default {
+  请求结果: "Outcomes",
+  体验概览: "Experience overview",
+  "对照流量、稳定性与性能趋势，定位影响用户体验的问题":
+    "Compare traffic, stability and performance trends to pinpoint user experience issues",
+  用户地域分布: "Users by country",
+  错误率趋势: "Error rate trend",
+  版本分布: "Release distribution",
   编辑布局: "Edit layout",
   "编辑 {0}": "Edit {0}",
   高级设置: "Advanced settings",

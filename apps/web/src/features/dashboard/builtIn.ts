@@ -1,6 +1,8 @@
 import { tr } from "@/i18n/dashboard";
 import { libraryEntry } from "./library";
 import type { DashboardSummary } from "@/lib/api/dashboards";
+import { experienceDashboard, EXPERIENCE_ID } from "./experience";
+import type { SDKPlatform } from "@/lib/api/projects";
 import { ecommerceWidgets } from "./ecommerce";
 import {
   createCatalogWidget,
@@ -24,7 +26,7 @@ export type BuiltInDashboard = {
   name: string;
   description: string;
   saveAsBaseName: string;
-  build: () => { schemaVersion: 1; widgets: Widget[] };
+  build: (platform?: SDKPlatform) => { schemaVersion: 1; widgets: Widget[] };
 };
 
 // Fixed ids keep React keys and open details stable across renders. Ids only need to be
@@ -189,6 +191,13 @@ export const builtInDashboards: BuiltInDashboard[] = [
     description: tr("内置默认仪表盘，修改后另存为你的专属仪表盘"),
     saveAsBaseName: PERSONAL_DASHBOARD_NAME,
     build: defaultDashboard,
+  },
+  {
+    id: EXPERIENCE_ID,
+    name: tr("体验概览"),
+    description: tr("对照流量、稳定性与性能趋势，定位影响用户体验的问题"),
+    saveAsBaseName: tr("我的{0}", tr("体验概览")),
+    build: experienceDashboard,
   },
   {
     id: BUILT_IN_ECOMMERCE_DASHBOARD_ID,

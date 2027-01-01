@@ -77,6 +77,9 @@ import { Dialog } from "@/components/ui/dialog";
 import { ModuleDetailsDialog } from "./ModuleDetailsDialog";
 
 type GridProps = {
+  className?: string;
+  tabLabels?: Record<string, string>;
+  afterStats?: ReactNode;
   widgets: StoredWidget[];
   userId: string;
   timePreset?: string;
@@ -94,6 +97,9 @@ const recordTitle = (record: StoredWidget) =>
   typeof record.title === "string" ? record.title : tr("模块");
 
 export function DashboardGrid({
+  className,
+  tabLabels,
+  afterStats,
   widgets,
   userId,
   timePreset,
@@ -111,6 +117,7 @@ export function DashboardGrid({
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
   const blocks = toBlocks(widgets);
+  const firstChart = afterStats ? blocks.findIndex((b) => b.records[0].type !== "stat") : -1;
   function finish(event: DragEndEvent) {
     setActiveId(null);
     if (event.over && event.active.id !== event.over.id)
@@ -142,7 +149,7 @@ export function DashboardGrid({
       }}
     >
       <SortableContext items={blocks.map((block) => block.key)} strategy={rectSortingStrategy}>
-        <div className="dashboard-grid" data-editing={editing}>
+        <div className={cn("dashboard-grid", className)} data-editing={editing}>
           {!editing && (
             <div
               role="status"
@@ -161,7 +168,7 @@ export function DashboardGrid({
               block.records.find((item) => item.id === activeTabs[block.key]) ?? block.records[0];
             const widget = readWidget(record);
             const targets = mergeTargets(widgets, block.key);
-            return (
+            const card = (
               <SortableModule
                 key={block.key}
                 id={block.key}
@@ -208,7 +215,7 @@ export function DashboardGrid({
                               onClick={() => onActiveTabChange(block.key, item.id)}
                             >
                               <span className="dashboard-module-tab-label">
-                                {recordTitle(item)}
+                                {tabLabels?.[item.id] ?? recordTitle(item)}
                               </span>
                             </button>
                           ))}
@@ -418,6 +425,14 @@ export function DashboardGrid({
                 )}
               </SortableModule>
             );
+            return index === firstChart
+              ? [
+                  <div key="platform" className="col-span-full grid min-w-0 gap-4">
+                    {afterStats}
+                  </div>,
+                  card,
+                ]
+              : card;
           })}
         </div>
       </SortableContext>
@@ -589,6 +604,7 @@ export function ModuleCard({
           "dashboard-module card card-border h-full bg-base-100 [&_table_th]:px-3 [&_table_th]:py-2.5 [&_table_th]:text-xs [&_table_th]:font-medium [&_table_th]:text-base-content/70 [&_table_td]:px-3 [&_table_td]:py-2.5 [&_table_td]:text-[13px] [&_table_td]:leading-5",
           widget?.type === "stat" ? "card-sm relative isolate" : "card-md",
         )}
+        data-stat-style={widget?.statAppearance}
         data-module-title={title}
         data-deferred={deferred || undefined}
         data-widget-id={record.id}
