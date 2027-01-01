@@ -1,4 +1,8 @@
 import { WeChatExperience } from "@/features/performance/WeChatExperience";
+import "./experience.css";
+import { EXPERIENCE_ID, experienceTabLabels } from "./experience";
+import { MobileExperience } from "./MobileExperience";
+import { isNativeSDKPlatform } from "@/lib/api/projects";
 import { NativeHealth } from "./NativeHealth";
 import { tr } from "@/i18n/dashboard";
 import { toast } from "sonner";
@@ -243,7 +247,7 @@ function PersonalDashboard({
   const full = dashboards.length >= MAX_DASHBOARDS;
   const wxmp = activeId === BUILT_IN_DASHBOARD_ID && project.sdkPlatform === "wechat-miniprogram";
   const [defaults] = useState(() =>
-    wxmp ? wechatDashboard() : (builtInDashboard?.build() ?? defaultDashboard()),
+    wxmp ? wechatDashboard() : (builtInDashboard?.build(project.sdkPlatform) ?? defaultDashboard()),
   );
   const [draft, setDraft] = useState<{
     config: DashboardConfig;
@@ -255,6 +259,7 @@ function PersonalDashboard({
   const [reloading, setReloading] = useState(false);
   const config = draft?.config ?? saved.data?.config ?? defaults;
   const editing = draft !== null;
+  const viewingExperience = activeId === EXPERIENCE_ID && !editing;
   const dirty = draft !== null && JSON.stringify(draft.config) !== JSON.stringify(draft.baseline);
   const compatible =
     config.schemaVersion === 1 &&
@@ -585,6 +590,14 @@ function PersonalDashboard({
         {compatible ? (
           <BuiltInOverviewContext value={builtIn}>
             <DashboardGrid
+              className={viewingExperience ? "experience-grid" : undefined}
+              tabLabels={viewingExperience ? experienceTabLabels : undefined}
+              afterStats={
+                viewingExperience &&
+                isNativeSDKPlatform(project.sdkPlatform) && (
+                  <MobileExperience filters={filters} platform={project.sdkPlatform} />
+                )
+              }
               widgets={config.widgets}
               userId={userId}
               timePreset={context?.timePreset}

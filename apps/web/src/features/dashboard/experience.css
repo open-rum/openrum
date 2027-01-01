@@ -1,0 +1,50 @@
+/* Give the secondary metrics less weight than the four primary trends. */
+.experience-grid [data-stat-style="plain"] .card-body {
+  gap: 0.5rem;
+}
+.experience-grid [data-stat-style="plain"] .dashboard-stat-value {
+  min-height: 0;
+  flex-flow: row wrap;
+  align-items: center;
+}
+.experience-grid [data-stat-style="plain"] strong {
+  font-size: var(--text-xl);
+}
+
+@media (max-width: 767px) {
+  .dashboard-grid.experience-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+  .experience-grid .dashboard-grid-item:not(.dashboard-size-compact) {
+    grid-column: 1 / -1;
+  }
+  .experience-grid .card-sm .card-body {
+    gap: 0.5rem;
+    padding: 0.75rem;
+  }
+  .experience-grid .dashboard-module:has(.dashboard-comparison-corner) .dashboard-module-header {
+    padding-right: 0;
+  }
+  .experience-grid .dashboard-comparison-corner {
+    position: static;
+    margin-top: auto;
+    padding-top: 0.25rem;
+  }
+  .experience-grid .dashboard-stat-value {
+    min-height: 0;
+  }
+  .experience-grid .dashboard-stat-value strong {
+    font-size: var(--text-xl);
+  }
+  .experience-grid [data-stat-appearance] {
+    grid-template-columns: 1fr;
+    gap: 0.25rem;
+  }
+  .experience-grid [data-stat-appearance] [inert] {
+    height: 2.5rem;
+  }
+  .experience-grid .dashboard-module-header:has([role="tablist"]) {
+    flex-wrap: wrap;
+  }
+}

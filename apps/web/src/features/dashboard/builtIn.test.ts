@@ -14,6 +14,8 @@ import {
   isBuiltInDashboard,
   uniqueDashboardName,
 } from "./builtIn";
+import { EXPERIENCE_ID, experienceDashboard } from "./experience";
+import { normalizeGroups } from "./groups";
 import { MAX_WIDGETS, widgetSchema } from "./model";
 
 const catalog = metricCatalogSchema.parse(golden);
@@ -101,6 +103,7 @@ describe("built-in default dashboard", () => {
   it("includes the built-in e-commerce overview after the default dashboard with stable valid widgets", () => {
     expect(builtInDashboards.map((dashboard) => dashboard.id)).toEqual([
       BUILT_IN_DASHBOARD_ID,
+      EXPERIENCE_ID,
       BUILT_IN_ECOMMERCE_DASHBOARD_ID,
     ]);
     expect(getBuiltInDashboard(BUILT_IN_ECOMMERCE_DASHBOARD_ID)?.name).toBe("电商经营概览");
@@ -127,4 +130,25 @@ describe("built-in default dashboard", () => {
     expect(uniqueDashboardName("默认仪表盘", [])).toBe("默认仪表盘 2");
     expect(uniqueDashboardName("电商经营概览", [])).toBe("电商经营概览 2");
   });
+});
+
+describe("experience overview", () => {
+  it.each(["javascript", "ios", "android", "react-native", "wechat-miniprogram"] as const)(
+    "round-trips the %s layout without unsupported browser queries",
+    (platform) => {
+      const config = getBuiltInDashboard(EXPERIENCE_ID)!.build(platform);
+      expect(config.widgets.length).toBeLessThanOrEqual(MAX_WIDGETS);
+      const saved = config.widgets.map((w) => widgetSchema.parse(JSON.parse(JSON.stringify(w))));
+      expect(normalizeGroups(saved)).toEqual(saved);
+      expect(new Set(saved.map((w) => w.id)).size).toBe(saved.length);
+      expect(saved).toEqual(experienceDashboard(platform).widgets);
+      for (const w of saved) {
+        expect(validateCatalogWidget(w, catalog), w.id).toBeNull();
+        if (platform !== "javascript" && w.data.source === "catalog") {
+          expect(w.data.dimension).not.toBe("browser");
+          expect(w.data.metrics.some((m) => m.startsWith("vitals."))).toBe(false);
+        }
+      }
+    },
+  );
 });
