@@ -67,10 +67,11 @@ user's request: grand and minimal, with as little copy as possible.
   and one visual.
 - The platforms floor (`PlatformSection.astro`, data in `platforms.ts`) covers the five
   supported platforms — Web, iOS, Android, React Native and WeChat Mini Program — using a
-  centered pill switcher above a two-column card (dual illustrative telemetry mini-charts
-  on the left, real install and `init()` / `start()` snippet on the right). Telemetry
-  figures are explicitly marked as sample data; Browser and React Native versions are read
-  from `versions.json`. Edit Chinese and English copy together.
+  centered sliding pill switcher above a two-column card (a hairline-divided illustrative
+  telemetry preview tailored per platform on the left, and an inset IDE install +
+  `init()` / `start()` code card on the right). Telemetry figures are explicitly marked
+  as sample data; Browser and React Native versions are read from `versions.json`. Edit
+  Chinese and English copy together.
 - The MCP floor is an editor mock beside an Agent panel: each example question calls
   OpenRUM MCP tools, the editor jumps to the related line and shows production data above
   it. Its data lives in `mcp-data.ts` and is illustrative only: keep it consistent with

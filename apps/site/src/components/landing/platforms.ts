@@ -2,17 +2,16 @@ import { versions } from "../../lib/versions.mjs";
 
 export type PlatformId = "web" | "ios" | "android" | "rn" | "wechat";
 
-export type PlatformMetricBarTile = {
+export type PlatformBarsBottom = {
   kind: "bars";
   label: string;
-  tag: string;
   value: string;
   unit: string;
   bars: readonly number[];
   highlightFrom: number;
 };
 
-export type PlatformSceneTile = {
+export type PlatformScenesBottom = {
   kind: "scenes";
   label: string;
   tag: string;
@@ -27,27 +26,22 @@ export type PlatformSpec = {
   pkg: string;
   docPath: string;
   docLabel: string;
-  sampleNote: string;
-  leftMetric: {
+  footNote: string;
+  topChart: {
     label: string;
-    tag: string;
-    tagGood?: boolean;
-    value: string;
-    unit: string;
+    value?: string;
+    unit?: string;
+    delta?: string;
+    legends?: readonly { label: string; tone: "a" | "b" }[];
+    prevPath?: string;
     areaPath: string;
-    linePath: string;
-    secondLinePath?: string;
+    mainPath: string;
+    secondPath?: string;
     dotX: number;
     dotY: number;
   };
-  rightMetric: PlatformMetricBarTile | PlatformSceneTile;
-  strip: {
-    okLabel: string;
-    okValue: string;
-    midLabel: string;
-    midValue: string;
-    endText: string;
-  };
+  bottomLeft: PlatformBarsBottom | PlatformScenesBottom;
+  bottomRight: readonly { label: string; value: string; ok?: boolean }[];
   code: {
     file: string;
     lang: string;
@@ -78,14 +72,14 @@ export function platformSectionCopy(zh: boolean) {
         title: "全端覆盖，统一观测",
         lead: "一套自托管实例，同时监控 Web、App 与小程序",
         tabsLabel: "支持的平台",
-        copyAria: "复制代码",
+        copyLabel: "复制",
         copiedLabel: "已复制",
       }
     : {
         title: "Every platform, one view.",
         lead: "One self-hosted instance for Web, native mobile, and Mini Programs.",
         tabsLabel: "Supported platforms",
-        copyAria: "Copy code",
+        copyLabel: "Copy",
         copiedLabel: "Copied",
       };
 }
@@ -96,41 +90,37 @@ export function getPlatforms(zh: boolean): PlatformSpec[] {
       id: "web",
       tabLabel: "Web",
       title: zh ? "Web 浏览器" : "Web",
-      req: `v${versions.browser} · JS / TS`,
+      req: `v${versions.browser}`,
       pkg: "@openrum/browser",
       docPath: "/sdk/browser/",
       docLabel: zh ? "查看 Browser SDK 文档" : "Browser SDK docs",
-      sampleNote: zh
+      footNote: zh
         ? "示例数据 · React / Vue / Next.js / Astro"
         : "Sample data · React / Vue / Next.js / Astro",
-      leftMetric: {
+      topChart: {
         label: "LCP P75",
-        tag: "-14%",
-        tagGood: true,
         value: "1.28",
         unit: "s",
+        delta: "-14%",
+        prevPath: "M 4 24 C 46 22, 82 28, 128 21 C 174 14, 214 24, 260 20 C 306 16, 356 22, 432 19",
         areaPath:
-          "M 2 34 C 22 30, 38 38, 60 24 C 82 11, 102 26, 126 19 C 148 13, 162 24, 178 18 L 178 48 L 2 48 Z",
-        linePath: "M 2 34 C 22 30, 38 38, 60 24 C 82 11, 102 26, 126 19 C 148 13, 162 24, 178 18",
-        dotX: 178,
-        dotY: 18,
+          "M 4 42 C 42 40, 78 48, 124 34 C 170 20, 210 38, 256 29 C 302 20, 348 34, 432 28 L 432 72 L 4 72 Z",
+        mainPath: "M 4 42 C 42 40, 78 48, 124 34 C 170 20, 210 38, 256 29 C 302 20, 348 34, 432 28",
+        dotX: 432,
+        dotY: 28,
       },
-      rightMetric: {
+      bottomLeft: {
         kind: "bars",
         label: "INP P75",
-        tag: "Web Vitals",
         value: "62",
         unit: "ms",
-        bars: [58, 62, 70, 56, 66, 54, 48, 52, 42, 36, 32, 34],
+        bars: [42, 48, 56, 44, 62, 52, 40, 50, 38, 34, 30, 32],
         highlightFrom: 9,
       },
-      strip: {
-        okLabel: "CLS",
-        okValue: "0.02",
-        midLabel: zh ? "会话回放" : "Replay",
-        midValue: "Opt-in",
-        endText: "Source Map · Vite",
-      },
+      bottomRight: [
+        { label: zh ? "CLS 布局偏移" : "CLS shift", value: "0.02", ok: true },
+        { label: zh ? "错误回放" : "Session replay", value: "Replay" },
+      ],
       code: {
         file: "monitoring.ts",
         lang: "TypeScript",
@@ -154,39 +144,39 @@ export function getPlatforms(zh: boolean): PlatformSpec[] {
       id: "ios",
       tabLabel: "iOS",
       title: "iOS",
-      req: "iOS 15+ · Swift",
+      req: "iOS 15+",
       pkg: "open-rum/openrum-ios",
       docPath: "/sdk/ios/",
       docLabel: zh ? "查看 iOS SDK 文档" : "iOS SDK docs",
-      sampleNote: zh ? "示例数据 · 零第三方依赖" : "Sample data · Zero dependencies",
-      leftMetric: {
-        label: zh ? "冷启动 P75" : "Cold start P75",
-        tag: "-11%",
-        tagGood: true,
+      footNote: zh
+        ? "示例数据 · SwiftUI / MetricKit / dSYM"
+        : "Sample data · SwiftUI / MetricKit / dSYM",
+      topChart: {
+        label: zh ? "冷启动耗时 P75" : "Cold start P75",
         value: "412",
         unit: "ms",
+        delta: "-11%",
+        prevPath:
+          "M 4 26 C 44 24, 76 18, 120 22 C 164 26, 200 16, 246 20 C 292 24, 336 16, 382 20 C 408 22, 422 20, 432 22",
         areaPath:
-          "M 2 34 C 20 30, 34 38, 56 24 C 78 10, 100 26, 124 18 C 146 11, 160 24, 178 19 L 178 48 L 2 48 Z",
-        linePath: "M 2 34 C 20 30, 34 38, 56 24 C 78 10, 100 26, 124 18 C 146 11, 160 24, 178 19",
-        dotX: 178,
-        dotY: 19,
+          "M 4 46 C 42 42, 74 52, 116 37 C 158 22, 196 39, 240 27 C 284 15, 324 36, 368 30 C 400 26, 418 36, 432 32 L 432 72 L 4 72 Z",
+        mainPath:
+          "M 4 46 C 42 42, 74 52, 116 37 C 158 22, 196 39, 240 27 C 284 15, 324 36, 368 30 C 400 26, 418 36, 432 32",
+        dotX: 432,
+        dotY: 32,
       },
-      rightMetric: {
+      bottomLeft: {
         kind: "bars",
         label: zh ? "流畅帧率" : "Frame rate",
-        tag: "ProMotion",
         value: "59.4",
         unit: "fps",
-        bars: [68, 74, 70, 82, 78, 86, 72, 88, 84, 92, 96, 94],
+        bars: [68, 74, 70, 82, 78, 86, 74, 88, 84, 92, 96, 94],
         highlightFrom: 9,
       },
-      strip: {
-        okLabel: zh ? "无崩溃" : "Crash-free",
-        okValue: "99.94%",
-        midLabel: "App Hang",
-        midValue: "0.08%",
-        endText: "MetricKit · dSYM",
-      },
+      bottomRight: [
+        { label: zh ? "无崩溃会话" : "Crash-free", value: "99.94%", ok: true },
+        { label: "App Hang", value: "0.08%" },
+      ],
       code: {
         file: "MyApp.swift",
         lang: "Swift",
@@ -211,39 +201,35 @@ export function getPlatforms(zh: boolean): PlatformSpec[] {
       id: "android",
       tabLabel: "Android",
       title: "Android",
-      req: "API 21+ · Kotlin",
+      req: "API 21+",
       pkg: "dev.openrum:openrum-android",
       docPath: "/sdk/android/",
       docLabel: zh ? "查看 Android SDK 文档" : "Android SDK docs",
-      sampleNote: zh ? "示例数据 · 崩溃安全磁盘队列" : "Sample data · Crash-safe queue",
-      leftMetric: {
-        label: zh ? "冷启动 P75" : "Cold start P75",
-        tag: "-9%",
-        tagGood: true,
+      footNote: zh ? "示例数据 · OkHttp / ANR / ProGuard" : "Sample data · OkHttp / ANR / ProGuard",
+      topChart: {
+        label: zh ? "冷启动耗时 P75" : "Cold start P75",
         value: "486",
         unit: "ms",
+        delta: "-9%",
+        prevPath: "M 4 22 C 50 25, 92 18, 140 24 C 188 30, 232 19, 280 23 C 328 27, 376 19, 432 21",
         areaPath:
-          "M 2 36 C 22 30, 42 38, 64 24 C 86 12, 108 26, 130 20 C 150 15, 164 24, 178 20 L 178 48 L 2 48 Z",
-        linePath: "M 2 36 C 22 30, 42 38, 64 24 C 86 12, 108 26, 130 20 C 150 15, 164 24, 178 20",
-        dotX: 178,
-        dotY: 20,
+          "M 4 48 C 44 42, 86 50, 130 34 C 174 18, 218 36, 266 28 C 314 20, 362 38, 432 30 L 432 72 L 4 72 Z",
+        mainPath: "M 4 48 C 44 42, 86 50, 130 34 C 174 18, 218 36, 266 28 C 314 20, 362 38, 432 30",
+        dotX: 432,
+        dotY: 30,
       },
-      rightMetric: {
+      bottomLeft: {
         kind: "bars",
         label: zh ? "慢帧率" : "Slow frames",
-        tag: "FrameMetrics",
         value: "1.8",
         unit: "%",
         bars: [64, 58, 72, 52, 60, 48, 54, 44, 42, 34, 30, 28],
         highlightFrom: 9,
       },
-      strip: {
-        okLabel: zh ? "ANR 无忧" : "ANR-free",
-        okValue: "99.97%",
-        midLabel: zh ? "网络" : "HTTP",
-        midValue: "OkHttp",
-        endText: "ProGuard / R8",
-      },
+      bottomRight: [
+        { label: zh ? "ANR 无忧" : "ANR-free", value: "99.97%", ok: true },
+        { label: zh ? "符号还原" : "Symbolication", value: "ProGuard" },
+      ],
       code: {
         file: "MyApplication.kt",
         lang: "Kotlin",
@@ -271,36 +257,33 @@ export function getPlatforms(zh: boolean): PlatformSpec[] {
       pkg: "@openrum/react-native",
       docPath: "/sdk/react-native/",
       docLabel: zh ? "查看 React Native 文档" : "React Native docs",
-      sampleNote: zh ? "示例数据 · 单项目监控双端" : "Sample data · iOS & Android in one",
-      leftMetric: {
-        label: zh ? "双端启动 P75" : "Startup P75",
-        tag: "iOS / Android",
-        value: "510",
-        unit: "ms",
+      footNote: zh ? "示例数据 · Expo Go / Hermes Map" : "Sample data · Expo Go / Hermes Map",
+      topChart: {
+        label: zh ? "双端冷启动对比 P75" : "iOS vs Android start P75",
+        legends: [
+          { label: "iOS 510ms", tone: "a" },
+          { label: "Android 584ms", tone: "b" },
+        ],
+        secondPath:
+          "M 4 28 C 46 24, 88 32, 134 22 C 180 12, 224 26, 272 20 C 320 14, 368 25, 432 22",
         areaPath:
-          "M 2 35 C 22 31, 40 38, 62 25 C 84 14, 106 27, 128 21 C 148 16, 162 25, 178 21 L 178 48 L 2 48 Z",
-        linePath: "M 2 35 C 22 31, 40 38, 62 25 C 84 14, 106 27, 128 21 C 148 16, 162 25, 178 21",
-        secondLinePath:
-          "M 2 22 C 22 19, 42 26, 64 16 C 86 9, 108 20, 130 14 C 150 10, 164 18, 178 15",
-        dotX: 178,
-        dotY: 21,
+          "M 4 46 C 46 42, 88 50, 134 38 C 180 26, 224 42, 272 34 C 320 26, 368 40, 432 36 L 432 72 L 4 72 Z",
+        mainPath: "M 4 46 C 46 42, 88 50, 134 38 C 180 26, 224 42, 272 34 C 320 26, 368 40, 432 36",
+        dotX: 432,
+        dotY: 36,
       },
-      rightMetric: {
+      bottomLeft: {
         kind: "bars",
         label: zh ? "JS 帧率" : "JS FPS",
-        tag: "Hermes",
         value: "58.9",
         unit: "fps",
         bars: [72, 78, 74, 84, 80, 82, 76, 86, 88, 90, 92, 91],
         highlightFrom: 9,
       },
-      strip: {
-        okLabel: zh ? "无崩溃" : "Crash-free",
-        okValue: "99.91%",
-        midLabel: zh ? "运行" : "Runtime",
-        midValue: "Expo Go",
-        endText: "Hermes Map",
-      },
+      bottomRight: [
+        { label: zh ? "双端无崩溃" : "Crash-free", value: "99.91%", ok: true },
+        { label: zh ? "堆栈还原" : "Stack traces", value: "Hermes Map" },
+      ],
       code: {
         file: "app/_layout.tsx",
         lang: "TSX",
@@ -324,26 +307,28 @@ export function getPlatforms(zh: boolean): PlatformSpec[] {
       id: "wechat",
       tabLabel: zh ? "微信小程序" : "WeChat Mini Program",
       title: zh ? "微信小程序" : "WeChat Mini Program",
-      req: "< 20 KB · npm",
+      req: "< 20 KB",
       pkg: "@openrum/wechat-miniprogram",
       docPath: "/sdk/wechat-miniprogram/",
       docLabel: zh ? "查看微信小程序文档" : "WeChat SDK docs",
-      sampleNote: zh ? "示例数据 · 兼容 Taro / uni-app" : "Sample data · Works with Taro & uni-app",
-      leftMetric: {
-        label: zh ? "冷启动 P75" : "Cold start P75",
-        tag: "-16%",
-        tagGood: true,
+      footNote: zh
+        ? "示例数据 · Taro / uni-app / 主分包还原"
+        : "Sample data · Taro / uni-app / Subpackages",
+      topChart: {
+        label: zh ? "小程序冷启动 P75" : "Mini Program start P75",
         value: "640",
         unit: "ms",
+        delta: "-16%",
+        prevPath: "M 4 24 C 48 20, 90 28, 136 22 C 182 16, 228 24, 276 20 C 324 16, 372 22, 432 20",
         areaPath:
-          "M 2 36 C 22 32, 42 40, 64 25 C 86 12, 108 26, 130 20 C 150 15, 164 24, 178 19 L 178 48 L 2 48 Z",
-        linePath: "M 2 36 C 22 32, 42 40, 64 25 C 86 12, 108 26, 130 20 C 150 15, 164 24, 178 19",
-        dotX: 178,
-        dotY: 19,
+          "M 4 48 C 46 44, 88 52, 134 36 C 180 20, 226 38, 274 30 C 322 22, 370 36, 432 29 L 432 72 L 4 72 Z",
+        mainPath: "M 4 48 C 46 44, 88 52, 134 36 C 180 20, 226 38, 274 30 C 322 22, 370 36, 432 29",
+        dotX: 432,
+        dotY: 29,
       },
-      rightMetric: {
+      bottomLeft: {
         kind: "scenes",
-        label: zh ? "访问场景" : "Entry scenes",
+        label: zh ? "访问场景 Top 入口" : "Top entry scenes",
         tag: "wx.scene",
         rows: zh
           ? [
@@ -357,13 +342,10 @@ export function getPlatforms(zh: boolean): PlatformSpec[] {
               { name: "Main 1001", pct: 23 },
             ],
       },
-      strip: {
-        okLabel: zh ? "接口成功" : "API ok",
-        okValue: "99.82%",
-        midLabel: zh ? "依赖" : "Deps",
-        midValue: "0",
-        endText: zh ? "主分包 Source Map" : "Subpackage Map",
-      },
+      bottomRight: [
+        { label: zh ? "wx.request 成功" : "wx.request ok", value: "99.82%", ok: true },
+        { label: zh ? "主分包还原" : "Subpackages", value: "Source Map" },
+      ],
       code: {
         file: "app.ts",
         lang: "TypeScript",
