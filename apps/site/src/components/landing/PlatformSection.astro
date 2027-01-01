@@ -1,0 +1,425 @@
+---
+import { ArrowRight, Check, Copy, Globe, Package, Terminal } from "lucide-astro";
+import { getPlatforms, platformIconPaths, platformSectionCopy, type PlatformId } from "./platforms";
+
+interface Props {
+  lang?: "en" | "zh";
+  docs: string;
+}
+
+const { lang = "en", docs } = Astro.props;
+const zh = lang === "zh";
+const copy = platformSectionCopy(zh);
+const platforms = getPlatforms(zh);
+const initialId: PlatformId = "web";
+const initial = platforms[0];
+const metaMap = Object.fromEntries(
+  platforms.map((p) => [p.id, { file: p.code.file, lang: p.code.lang, copyText: p.code.copyText }]),
+);
+---
+
+<section
+  class="lp-section lp-plat"
+  id="platforms"
+  aria-labelledby="lp-platforms-title"
+  data-plat-root
+  data-plat-meta={JSON.stringify(metaMap)}
+>
+  <div class="lp-wrap">
+    <div class="lp-plat-head">
+      <h2 id="lp-platforms-title" class="lp-title">{copy.title}</h2>
+      <p class="lp-sub lp-bento-lead">{copy.lead}</p>
+    </div>
+
+    <div class="lp-plat-tabs-wrap">
+      <div class="lp-plat-tabs" role="tablist" aria-label={copy.tabsLabel} data-plat-tabs>
+        <span class="lp-plat-slider" data-plat-slider aria-hidden="true"></span>
+        {
+          platforms.map((p) => (
+            <button
+              type="button"
+              class="lp-plat-tab"
+              role="tab"
+              id={`lp-plat-tab-${p.id}`}
+              aria-controls={`lp-plat-panel-${p.id}`}
+              aria-selected={p.id === initialId ? "true" : "false"}
+              tabindex={p.id === initialId ? 0 : -1}
+              data-plat-tab={p.id}
+            >
+              {p.id === "web" ? (
+                <Globe size={15} stroke-width={1.8} aria-hidden="true" />
+              ) : (
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  aria-hidden="true"
+                >
+                  <path d={platformIconPaths[p.id]} />
+                </svg>
+              )}
+              <span>{p.tabLabel}</span>
+            </button>
+          ))
+        }
+      </div>
+    </div>
+
+    <div class="lp-plat-card lp-reveal" data-plat-card>
+      <div class="lp-plat-beam" aria-hidden="true"></div>
+      <div class="lp-plat-inner">
+        <div class="lp-plat-surface-glow" aria-hidden="true"></div>
+
+        <div class="lp-plat-left-deck">
+          {
+            platforms.map((p) => (
+              <div
+                class:list={["lp-plat-left", p.id === initialId && "is-active"]}
+                id={`lp-plat-panel-${p.id}`}
+                role="tabpanel"
+                aria-labelledby={`lp-plat-tab-${p.id}`}
+                aria-hidden={p.id === initialId ? "false" : "true"}
+                data-plat-left={p.id}
+              >
+                <div class="lp-plat-id">
+                  <span class="lp-plat-ico-box" aria-hidden="true">
+                    {p.id === "web" ? (
+                      <Globe size={20} stroke-width={1.75} />
+                    ) : (
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                        <path d={platformIconPaths[p.id]} />
+                      </svg>
+                    )}
+                  </span>
+                  <div>
+                    <div class="lp-plat-title-row">
+                      <h3>{p.title}</h3>
+                      <span class="lp-plat-req">{p.req}</span>
+                    </div>
+                    <p class="lp-plat-pkg">{p.pkg}</p>
+                  </div>
+                </div>
+
+                <div class="lp-plat-telemetry" aria-hidden="true">
+                  <div class="lp-plat-tiles">
+                    <div class="lp-plat-tile">
+                      <div class="lp-plat-tile-head">
+                        <span>{p.leftMetric.label}</span>
+                        <span class:list={["lp-plat-tile-tag", p.leftMetric.tagGood && "is-good"]}>
+                          {p.leftMetric.tag}
+                        </span>
+                      </div>
+                      <div class="lp-plat-tile-num">
+                        <strong>{p.leftMetric.value}</strong>
+                        <small>{p.leftMetric.unit}</small>
+                      </div>
+                      <svg class="lp-plat-spark" viewBox="0 0 184 48">
+                        <defs>
+                          <linearGradient id={`lp-plat-g-${p.id}`} x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" class="lp-plat-stop-top" />
+                            <stop offset="100%" class="lp-plat-stop-bot" />
+                          </linearGradient>
+                        </defs>
+                        <path d={p.leftMetric.areaPath} fill={`url(#lp-plat-g-${p.id})`} />
+                        {p.leftMetric.secondLinePath && (
+                          <path
+                            class="lp-plat-line-2"
+                            d={p.leftMetric.secondLinePath}
+                            fill="none"
+                            stroke-width="1.5"
+                            stroke-linecap="round"
+                          />
+                        )}
+                        <path
+                          class="lp-plat-line"
+                          d={p.leftMetric.linePath}
+                          fill="none"
+                          stroke-width="1.9"
+                          stroke-linecap="round"
+                        />
+                        <circle
+                          class="lp-plat-dot"
+                          cx={p.leftMetric.dotX}
+                          cy={p.leftMetric.dotY}
+                          r="3"
+                        />
+                      </svg>
+                    </div>
+
+                    <div class="lp-plat-tile">
+                      {p.rightMetric.kind === "bars" ? (
+                        (() => {
+                          const metric = p.rightMetric;
+                          return (
+                            <>
+                              <div class="lp-plat-tile-head">
+                                <span>{metric.label}</span>
+                                <span class="lp-plat-tile-tag">{metric.tag}</span>
+                              </div>
+                              <div class="lp-plat-tile-num">
+                                <strong>{metric.value}</strong>
+                                <small>{metric.unit}</small>
+                              </div>
+                              <div class="lp-plat-bars">
+                                {metric.bars.map((height, idx) => (
+                                  <i
+                                    class={idx >= metric.highlightFrom ? "is-hi" : undefined}
+                                    style={`height:${height}%`}
+                                  />
+                                ))}
+                              </div>
+                            </>
+                          );
+                        })()
+                      ) : (
+                        <>
+                          <div class="lp-plat-tile-head">
+                            <span>{p.rightMetric.label}</span>
+                            <span class="lp-plat-tile-tag">{p.rightMetric.tag}</span>
+                          </div>
+                          <div class="lp-plat-scenes">
+                            {p.rightMetric.rows.map((row) => (
+                              <div class="lp-plat-scene-row">
+                                <span>{row.name}</span>
+                                <span class="lp-plat-scene-track">
+                                  <i
+                                    class={row.highlight ? "is-hi" : undefined}
+                                    style={`width:${Math.min(100, row.pct * 1.9)}%`}
+                                  />
+                                </span>
+                                <span class="lp-plat-scene-pct">{row.pct}%</span>
+                              </div>
+                            ))}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  <div class="lp-plat-strip">
+                    <span>
+                      <i class="lp-plat-ok" />
+                      {p.strip.okLabel} <b>{p.strip.okValue}</b>
+                    </span>
+                    <span>
+                      {p.strip.midLabel} <b>{p.strip.midValue}</b>
+                    </span>
+                    <span>{p.strip.endText}</span>
+                  </div>
+                </div>
+
+                <div class="lp-plat-foot">
+                  <a
+                    class="lp-plat-doc"
+                    href={`${docs}${p.docPath}`}
+                    tabindex={p.id === initialId ? 0 : -1}
+                  >
+                    {p.docLabel}
+                    <ArrowRight size={15} aria-hidden="true" />
+                  </a>
+                  <span class="lp-plat-sample">{p.sampleNote}</span>
+                </div>
+              </div>
+            ))
+          }
+        </div>
+
+        <div class="lp-plat-right">
+          <div class="lp-plat-code-head">
+            <span class="lp-plat-file-grp">
+              <span data-plat-file>{initial.code.file}</span>
+              <span class="lp-plat-lang-tag" data-plat-lang>{initial.code.lang}</span>
+            </span>
+            <button
+              type="button"
+              class="lp-plat-copy"
+              data-plat-copy
+              aria-label={copy.copyAria}
+              title={copy.copyAria}
+            >
+              <Copy class="lp-plat-copy-ico" size={14} aria-hidden="true" />
+              <Check class="lp-plat-check-ico" size={14} aria-hidden="true" />
+              <span class="sr-only" data-plat-copy-status aria-live="polite"></span>
+            </button>
+          </div>
+
+          <div class="lp-plat-code-deck">
+            {
+              platforms.map((p) => (
+                <div
+                  class:list={["lp-plat-code-pane", p.id === initialId && "is-active"]}
+                  aria-hidden={p.id === initialId ? "false" : "true"}
+                  data-plat-code={p.id}
+                >
+                  <div class="lp-plat-install">
+                    <span class="lp-plat-install-left">
+                      <span class="lp-plat-install-ico" aria-hidden="true">
+                        {p.code.installKind === "cmd" ? (
+                          <Terminal size={13} stroke-width={2} />
+                        ) : (
+                          <Package size={13} stroke-width={1.8} />
+                        )}
+                      </span>
+                      <code class="lp-plat-install-cmd">{p.code.installMain}</code>
+                      {p.code.installDim && (
+                        <span class="lp-plat-install-dim">{p.code.installDim}</span>
+                      )}
+                    </span>
+                    <span class="lp-plat-install-badge">{p.code.installBadge}</span>
+                  </div>
+
+                  <div class="lp-plat-code">
+                    {p.code.lines.map((line, index) => (
+                      <div
+                        class:list={["lp-plat-ln", index + 1 === p.code.highlightLine && "is-hl"]}
+                      >
+                        <span class="lp-plat-ln-n" aria-hidden="true">
+                          {index + 1}
+                        </span>
+                        <code set:html={line || " "} />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  document.querySelectorAll<HTMLElement>("[data-plat-root]").forEach((root) => {
+    const meta = JSON.parse(root.dataset.platMeta || "{}") as Record<
+      string,
+      { file: string; lang: string; copyText: string }
+    >;
+    const tabs = [...root.querySelectorAll<HTMLButtonElement>("[data-plat-tab]")];
+    const slider = root.querySelector<HTMLElement>("[data-plat-slider]");
+    const card = root.querySelector<HTMLElement>("[data-plat-card]");
+    const leftPanels = [...root.querySelectorAll<HTMLElement>("[data-plat-left]")];
+    const codePanels = [...root.querySelectorAll<HTMLElement>("[data-plat-code]")];
+    const fileEl = root.querySelector<HTMLElement>("[data-plat-file]");
+    const langEl = root.querySelector<HTMLElement>("[data-plat-lang]");
+    const copyBtn = root.querySelector<HTMLButtonElement>("[data-plat-copy]");
+    const copyStatus = root.querySelector<HTMLElement>("[data-plat-copy-status]");
+
+    if (!tabs.length || !slider || !card) return;
+
+    let activeId = tabs[0].dataset.platTab || "web";
+    let copyTimer = 0;
+
+    const alignIndicator = (tab: HTMLButtonElement, instant = false) => {
+      const beam = root.querySelector<HTMLElement>(".lp-plat-beam");
+      const glow = root.querySelector<HTMLElement>(".lp-plat-surface-glow");
+      if (instant) {
+        slider.style.transition = "none";
+        if (beam) beam.style.transition = "none";
+        if (glow) glow.style.transition = "none";
+      }
+      slider.style.width = `${tab.offsetWidth}px`;
+      slider.style.transform = `translateX(${tab.offsetLeft}px)`;
+
+      const tabRect = tab.getBoundingClientRect();
+      const cardRect = card.getBoundingClientRect();
+      if (cardRect.width > 0) {
+        const x = Math.max(
+          80,
+          Math.min(cardRect.width - 80, tabRect.left + tabRect.width / 2 - cardRect.left),
+        );
+        root.style.setProperty("--plat-spot", `${Math.round(x)}px`);
+      }
+
+      if (instant) {
+        void slider.offsetWidth;
+        slider.style.transition = "";
+        if (beam) beam.style.transition = "";
+        if (glow) glow.style.transition = "";
+      }
+    };
+
+    const select = (id: string, instant = false) => {
+      const tab = tabs.find((t) => t.dataset.platTab === id);
+      if (!tab) return;
+      activeId = id;
+
+      for (const item of tabs) {
+        const active = item === tab;
+        item.setAttribute("aria-selected", active ? "true" : "false");
+        item.tabIndex = active ? 0 : -1;
+      }
+      for (const pane of leftPanels) {
+        const active = pane.dataset.platLeft === id;
+        pane.classList.toggle("is-active", active);
+        pane.setAttribute("aria-hidden", active ? "false" : "true");
+        const docLink = pane.querySelector<HTMLAnchorElement>(".lp-plat-doc");
+        if (docLink) docLink.tabIndex = active ? 0 : -1;
+      }
+      for (const pane of codePanels) {
+        const active = pane.dataset.platCode === id;
+        pane.classList.toggle("is-active", active);
+        pane.setAttribute("aria-hidden", active ? "false" : "true");
+      }
+
+      const info = meta[id];
+      if (info) {
+        if (fileEl) fileEl.textContent = info.file;
+        if (langEl) langEl.textContent = info.lang;
+      }
+      if (copyBtn) {
+        clearTimeout(copyTimer);
+        copyBtn.classList.remove("is-copied");
+      }
+      alignIndicator(tab, instant);
+    };
+
+    tabs.forEach((tab, index) => {
+      tab.addEventListener("click", () => {
+        if (tab.dataset.platTab) select(tab.dataset.platTab, false);
+      });
+      tab.addEventListener("keydown", (event) => {
+        let next = index;
+        if (event.key === "ArrowRight") next = (index + 1) % tabs.length;
+        else if (event.key === "ArrowLeft") next = (index - 1 + tabs.length) % tabs.length;
+        else if (event.key === "Home") next = 0;
+        else if (event.key === "End") next = tabs.length - 1;
+        else return;
+        event.preventDefault();
+        const target = tabs[next];
+        target.focus();
+        if (target.dataset.platTab) select(target.dataset.platTab, false);
+      });
+    });
+
+    copyBtn?.addEventListener("click", async () => {
+      const text = meta[activeId]?.copyText;
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        copyBtn.classList.add("is-copied");
+        if (copyStatus) copyStatus.textContent = "Copied";
+        clearTimeout(copyTimer);
+        copyTimer = window.setTimeout(() => {
+          copyBtn.classList.remove("is-copied");
+          if (copyStatus) copyStatus.textContent = "";
+        }, 1800);
+      } catch {
+        // Ignore clipboard errors in restricted contexts.
+      }
+    });
+
+    const syncLayout = () => {
+      const current = tabs.find((t) => t.dataset.platTab === activeId);
+      if (current) alignIndicator(current, true);
+    };
+
+    select(activeId, true);
+    if (document.fonts?.ready) {
+      document.fonts.ready.then(syncLayout);
+    }
+    window.addEventListener("resize", syncLayout, { passive: true });
+  });
+</script>

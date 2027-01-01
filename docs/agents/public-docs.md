@@ -60,10 +60,17 @@ their Chinese counterparts. Reference: https://starlight.astro.build/components/
 The home page (`apps/site/src/components/landing/`) was redesigned on 2026-09-28 at the
 user's request: grand and minimal, with as little copy as possible.
 
-- Seven sections, in order: hero, the feature bento (`FeatureBento.astro`), the MCP floor
-  (`McpSection.astro`), architecture, performance benchmark, FAQ, and "Make it better,
+- Eight sections, in order: hero, the feature bento (`FeatureBento.astro`), supported
+  platforms (`PlatformSection.astro`), the MCP floor (`McpSection.astro`), performance
+  benchmark (`BenchmarkSection.astro`), architecture, FAQ, and "Make it better,
   together." for contributors. Each section has one title, at most one line of subtitle
   and one visual.
+- The platforms floor (`PlatformSection.astro`, data in `platforms.ts`) covers the five
+  supported platforms — Web, iOS, Android, React Native and WeChat Mini Program — using a
+  centered pill switcher above a two-column card (dual illustrative telemetry mini-charts
+  on the left, real install and `init()` / `start()` snippet on the right). Telemetry
+  figures are explicitly marked as sample data; Browser and React Native versions are read
+  from `versions.json`. Edit Chinese and English copy together.
 - The MCP floor is an editor mock beside an Agent panel: each example question calls
   OpenRUM MCP tools, the editor jumps to the related line and shows production data above
   it. Its data lives in `mcp-data.ts` and is illustrative only: keep it consistent with
