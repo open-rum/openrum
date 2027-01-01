@@ -67,13 +67,13 @@
 
 五大客户端 SDK 均采用统一的 **Envelope V1** 协议，共享同一套自托管后端管线与控制台，并内置 W3C `traceparent` 链路头透传，可无缝串联 OpenTelemetry、Jaeger、Tempo、SkyWalking 等现有后端链路追踪系统。
 
-| 平台 | SDK | 核心能力 | 符号化还原 | 文档 |
-| --- | --- | --- | --- | --- |
-| **Web 浏览器** | [`@openrum/browser`](https://www.npmjs.com/package/@openrum/browser) | Core Web Vitals、JS 错误、**错误驱动会话回放（Session Replay）**、API 与静态资源监控、日志与行为分析；支持 React / Vue / Next.js / Nuxt / Astro | Source Map（Vite 插件 / CLI） | [接入指南](https://openrum.dev/zh/docs/sdk/browser/) |
-| **iOS** | [`open-rum/openrum-ios`](https://github.com/open-rum/openrum-ios) | iOS 15+，SwiftUI 与 UIKit，零第三方依赖；`NSException`/POSIX 崩溃、MetricKit、App Hang 卡顿、冷热启动与 ProMotion 帧率、内置 `PrivacyInfo.xcprivacy` | dSYM | [接入指南](https://openrum.dev/zh/docs/sdk/ios/) |
-| **Android** | [`open-rum/openrum-android`](https://github.com/open-rum/openrum-android) | API 21+，Kotlin / Java，崩溃安全离线磁盘队列、双机制 ANR 检测、OkHttp 拦截器、冷热启动与慢帧/冻结帧 | ProGuard / R8 | [接入指南](https://openrum.dev/zh/docs/sdk/android/) |
-| **React Native** | [`@openrum/react-native`](https://www.npmjs.com/package/@openrum/react-native) | 单项目同时监控 iOS 与 Android，支持 Expo Go 开箱运行，覆盖 JS 异常与 API 监控，可选实验性原生崩溃桥 | Hermes Source Map | [接入指南](https://openrum.dev/zh/docs/sdk/react-native/) |
-| **微信小程序** | [`@openrum/wechat-miniprogram`](packages/wechat-miniprogram-sdk) | 零运行时依赖（`< 20 KiB` gzip），自动代理 `Page` 与 `wx.request`，支持访问场景值（`wx.scene`）与基础库分析，兼容 Taro / uni-app | 主分包 Source Map | [接入指南](https://openrum.dev/zh/docs/sdk/wechat-miniprogram/) |
+| 平台 | SDK 与文档 | 核心能力 | 符号化 |
+| --- | --- | --- | --- |
+| **Web 浏览器** | [`@openrum/browser`](https://www.npmjs.com/package/@openrum/browser)<br />[接入指南](https://openrum.dev/zh/docs/sdk/browser/) | Core Web Vitals、JS 错误、**错误驱动会话回放（Session Replay）**、API 与静态资源监控、日志与行为分析；支持 React / Vue / Next.js / Nuxt / Astro | Source Map（Vite / CLI） |
+| **iOS** | [`open-rum/openrum-ios`](https://github.com/open-rum/openrum-ios)<br />[接入指南](https://openrum.dev/zh/docs/sdk/ios/) | iOS 15+，SwiftUI 与 UIKit，零第三方依赖；`NSException`/POSIX 崩溃、MetricKit、App Hang 卡顿、冷热启动与 ProMotion 帧率、内置 `PrivacyInfo.xcprivacy` | dSYM |
+| **Android** | [`open-rum/openrum-android`](https://github.com/open-rum/openrum-android)<br />[接入指南](https://openrum.dev/zh/docs/sdk/android/) | API 21+，Kotlin / Java，崩溃安全离线磁盘队列、双机制 ANR 检测、OkHttp 拦截器、冷热启动与慢帧/冻结帧 | ProGuard / R8 |
+| **React Native** | [`@openrum/react-native`](https://www.npmjs.com/package/@openrum/react-native)<br />[接入指南](https://openrum.dev/zh/docs/sdk/react-native/) | 单项目同时监控 iOS 与 Android，支持 Expo Go 开箱运行，覆盖 JS 异常与 API 监控，可选实验性原生崩溃桥 | Hermes Source Map |
+| **微信小程序** | [`@openrum/wechat-miniprogram`](packages/wechat-miniprogram-sdk)<br />[接入指南](https://openrum.dev/zh/docs/sdk/wechat-miniprogram/) | 零运行时依赖（`< 20 KiB` gzip），自动代理 `Page` 与 `wx.request`，支持访问场景值（`wx.scene`）与基础库分析，兼容 Taro / uni-app | 主分包 Source Map |
 
 ### 快速接入 SDK
 

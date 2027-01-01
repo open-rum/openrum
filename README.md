@@ -67,13 +67,13 @@ Click any view to open the full-resolution screenshot, or try the live [Playgrou
 
 All five client SDKs speak the same **Envelope V1** protocol, share one self-hosted pipeline and Console, and support W3C `traceparent` propagation so frontend and mobile requests connect cleanly to existing backend tracers (OpenTelemetry, Jaeger, Tempo, SkyWalking).
 
-| Platform | SDK | Key capabilities | Symbolication | Docs |
-| --- | --- | --- | --- | --- |
-| **Web** | [`@openrum/browser`](https://www.npmjs.com/package/@openrum/browser) | Core Web Vitals, JS errors, **error-driven Session Replay**, API & resource timing, logs, behavior analytics; React, Vue, Next.js, Nuxt & Astro | Source Maps (Vite plugin / CLI) | [Guide](https://openrum.dev/docs/sdk/browser/) |
-| **iOS** | [`open-rum/openrum-ios`](https://github.com/open-rum/openrum-ios) | iOS 15+, SwiftUI & UIKit, zero third-party deps, `NSException`/POSIX crashes, MetricKit, App Hang watchdog, cold/warm start & ProMotion frames, `PrivacyInfo.xcprivacy` | dSYM | [Guide](https://openrum.dev/docs/sdk/ios/) |
-| **Android** | [`open-rum/openrum-android`](https://github.com/open-rum/openrum-android) | API 21+, Kotlin & Java, crash-safe disk queue, dual ANR detection, OkHttp interceptor, cold/warm launch & slow/frozen frames | ProGuard / R8 | [Guide](https://openrum.dev/docs/sdk/android/) |
-| **React Native** | [`@openrum/react-native`](https://www.npmjs.com/package/@openrum/react-native) | Monitor iOS & Android from one project, Expo Go ready, JS errors & API tracking, opt-in native crash bridge | Hermes Source Maps | [Guide](https://openrum.dev/docs/sdk/react-native/) |
-| **WeChat Mini Program** | [`@openrum/wechat-miniprogram`](packages/wechat-miniprogram-sdk) | Zero runtime deps (`< 20 KiB` gzip), auto `Page` & `wx.request` instrumentation, entry scene (`wx.scene`) & runtime analysis; Taro & uni-app ready | Main & subpackage Source Maps | [Guide](https://openrum.dev/docs/sdk/wechat-miniprogram/) |
+| Platform | SDK & Docs | Key capabilities | Symbolication |
+| --- | --- | --- | --- |
+| **Web** | [`@openrum/browser`](https://www.npmjs.com/package/@openrum/browser) · [Guide](https://openrum.dev/docs/sdk/browser/) | Core Web Vitals, JS errors, **error-driven Session Replay**, API & resource timing, logs, behavior analytics; React, Vue, Next.js, Nuxt & Astro | Source Maps (Vite / CLI) |
+| **iOS** | [`open-rum/openrum-ios`](https://github.com/open-rum/openrum-ios) · [Guide](https://openrum.dev/docs/sdk/ios/) | iOS 15+, SwiftUI & UIKit, zero third-party deps, `NSException`/POSIX crashes, MetricKit, App Hang watchdog, cold/warm start & ProMotion frames, `PrivacyInfo.xcprivacy` | dSYM |
+| **Android** | [`open-rum/openrum-android`](https://github.com/open-rum/openrum-android) · [Guide](https://openrum.dev/docs/sdk/android/) | API 21+, Kotlin & Java, crash-safe disk queue, dual ANR detection, OkHttp interceptor, cold/warm launch & slow/frozen frames | ProGuard / R8 |
+| **React Native** | [`@openrum/react-native`](https://www.npmjs.com/package/@openrum/react-native) · [Guide](https://openrum.dev/docs/sdk/react-native/) | Monitor iOS & Android from one project, Expo Go ready, JS errors & API tracking, opt-in native crash bridge | Hermes Source Maps |
+| **WeChat Mini Program** | [`@openrum/wechat-miniprogram`](packages/wechat-miniprogram-sdk) · [Guide](https://openrum.dev/docs/sdk/wechat-miniprogram/) | Zero runtime deps (`< 20 KiB` gzip), auto `Page` & `wx.request` instrumentation, entry scene (`wx.scene`) & runtime analysis; Taro & uni-app ready | Main & subpackage Source Maps |
 
 ### Quick SDK setup
 
