@@ -8,9 +8,58 @@ const image = new URL(isChinese ? "/og-zh.png" : "/og.png", Astro.site);
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const home = new URL("/", Astro.site);
 const isNotFound = /\/404(?:\.html)?\/?$/.test(Astro.url.pathname);
-const keywords = isChinese
-  ? "OpenRUM, 前端监控, 客户端监控, RUM, 真实用户监控, 错误监控, 性能监控, Web Vitals, iOS 监控, Android 监控, MCP, 开源监控平台, 自托管监控"
-  : "OpenRUM, Real User Monitoring, RUM, frontend monitoring, mobile app monitoring, error tracking, Web Vitals, iOS crash reporting, Android performance, MCP server, self-hosted APM, open-source monitoring";
+const normalizedPath = Astro.url.pathname.replace(/^\/zh(?=\/)/, "");
+const routeKeywordRules: ReadonlyArray<readonly [string, string, string]> = [
+  [
+    "/docs/sdk/wechat-miniprogram/",
+    "微信小程序监控, 小程序性能监控, 冷启动耗时, 场景值分析, 微信基础库",
+    "WeChat Mini Program monitoring, Mini Program performance, cold start, entry scene analysis, WeChat SDK",
+  ],
+  [
+    "/docs/sdk/react-native/",
+    "React Native 监控, RN 崩溃监控, Expo 监控, Hermes Source Map, 原生崩溃",
+    "React Native monitoring, RN crash reporting, Expo monitoring, Hermes Source Map, native crashes",
+  ],
+  [
+    "/docs/sdk/ios/",
+    "iOS 崩溃监控, dSYM 符号化, iOS 冷启动耗时, 慢帧率监控",
+    "iOS crash reporting, dSYM symbolication, iOS cold launch, frame hitch monitoring",
+  ],
+  [
+    "/docs/sdk/android/",
+    "Android 崩溃监控, ANR 监控, ProGuard 还原, Android 启动性能",
+    "Android crash reporting, ANR monitoring, ProGuard mapping, Android startup performance",
+  ],
+  [
+    "/docs/sdk/browser/session-replay",
+    "Web 会话回放, DOM 回放, 隐私脱敏回放, Session Replay",
+    "Web Session Replay, DOM replay, masked replay, error session recording",
+  ],
+  [
+    "/docs/product/analytics/",
+    "行为分析, 漏斗分析, 路径分析, 留存分析, 自定义事件分析",
+    "behavior analytics, funnel analysis, user paths, retention, custom event analytics",
+  ],
+  [
+    "/docs/product/mcp/",
+    "MCP Server, AI 排查, Cursor MCP, Claude MCP",
+    "MCP Server, AI debugging, Cursor MCP, Claude MCP",
+  ],
+  [
+    "/docs/product/alerts/",
+    "飞书告警, 钉钉告警, 企业微信告警, Slack 告警, Webhook 告警",
+    "Lark alerts, DingTalk alerts, WeCom alerts, Slack alerts, Webhook notifications",
+  ],
+];
+const matchedExtras = routeKeywordRules
+  .filter(([prefix]) => normalizedPath.startsWith(prefix))
+  .map(([, zhExtra, enExtra]) => (isChinese ? zhExtra : enExtra));
+const baseKeywords = isChinese
+  ? "OpenRUM, 多端监控, 前端监控, 客户端监控, RUM, 真实用户监控, 错误监控, 性能监控, Web Vitals, iOS 监控, Android 监控, React Native 监控, 微信小程序监控, 会话回放, MCP, 开源监控平台, 自托管监控"
+  : "OpenRUM, Real User Monitoring, RUM, multi-platform monitoring, frontend monitoring, mobile app monitoring, React Native monitoring, WeChat Mini Program monitoring, error tracking, session replay, Web Vitals, MCP server, self-hosted APM, open-source monitoring";
+const keywords = matchedExtras.length
+  ? `${matchedExtras.join(", ")}, ${baseKeywords}`
+  : baseKeywords;
 const articleSchema = isNotFound
   ? null
   : {
@@ -18,6 +67,7 @@ const articleSchema = isNotFound
       "@type": "TechArticle",
       headline: route.entry.data.title,
       description: route.entry.data.description,
+      keywords,
       url: canonical.href,
       inLanguage: isChinese ? "zh-CN" : "en",
       image: image.href,

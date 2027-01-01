@@ -3344,6 +3344,31 @@ html[data-landing-palette] body {
   font-size: 16px;
   line-height: 1.7;
 }
+.lp-faq p:has(+ .lp-faq-links) {
+  padding-bottom: 12px;
+}
+.lp-faq-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding-bottom: 24px;
+  font-size: 14px;
+}
+.lp-faq-links a {
+  color: var(--lp-accent);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--lp-accent) 40%, transparent);
+  text-underline-offset: 4px;
+  transition:
+    color 160ms ease,
+    text-decoration-color 160ms ease;
+}
+.lp-faq-links a:hover,
+.lp-faq-links a:focus-visible {
+  color: var(--lp-fg);
+  text-decoration-color: var(--lp-fg);
+}
 
 /* Make it better */
 .lp-make {

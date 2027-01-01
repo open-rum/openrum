@@ -20,14 +20,16 @@ const contributing = `${docs}/contributing/`;
 
 const copy = zh
   ? {
-      lead: "开源、可自托管的前端监控平台，帮助你理解用户行为，快速定位并修复线上问题。",
+      lead: "开源、可自托管的多端真实用户监控平台，覆盖 Web、iOS、Android、React Native 与微信小程序。",
       product: "产品",
+      sdks: "多端 SDK",
       docs: "文档",
       community: "社区",
       investigation: "问题排查",
       performance: "性能监控",
       alerts: "实时告警",
       dashboards: "自定义仪表盘",
+      wechatSdk: "微信小程序 SDK",
       intro: "快速开始",
       selfHosting: "自部署",
       architecture: "架构概览",
@@ -40,14 +42,16 @@ const copy = zh
       security: "漏洞报告",
     }
   : {
-      lead: "Open-source, self-hosted frontend monitoring for user behavior and production issues.",
+      lead: "Open-source, self-hosted multi-platform RUM for Web, iOS, Android, React Native, and WeChat Mini Programs.",
       product: "Product",
+      sdks: "SDKs",
       docs: "Docs",
       community: "Community",
       investigation: "Investigation",
       performance: "Performance",
       alerts: "Alerts",
       dashboards: "Dashboards",
+      wechatSdk: "WeChat Mini Program",
       intro: "Get started",
       selfHosting: "Self-hosting",
       architecture: "Architecture",
@@ -71,11 +75,21 @@ const footerGroups: [string, [string, string][]][] = [
     ],
   ],
   [
+    copy.sdks,
+    [
+      ["Browser SDK", `${docs}/sdk/browser/`],
+      ["iOS SDK", `${docs}/sdk/ios/`],
+      ["Android SDK", `${docs}/sdk/android/`],
+      ["React Native SDK", `${docs}/sdk/react-native/`],
+      [copy.wechatSdk, `${docs}/sdk/wechat-miniprogram/`],
+    ],
+  ],
+  [
     copy.docs,
     [
       [copy.intro, `${docs}/`],
       [copy.selfHosting, quickstart],
-      ["Browser SDK", `${docs}/sdk/browser/`],
+      ["MCP Server", `${docs}/product/mcp/`],
       [copy.architecture, `${docs}/self-hosting/architecture/`],
     ],
   ],

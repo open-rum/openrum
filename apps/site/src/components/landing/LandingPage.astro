@@ -40,9 +40,9 @@ const quickstart = `${docs}/self-hosting/overview/`;
 
 const copy = zh
   ? {
-      title: "OpenRUM · AI 驱动的开源前端监控平台 | 支持 MCP 与自托管",
+      title: "OpenRUM · 开源多端监控平台（Web / 移动端 / 小程序）| 支持 MCP 与自托管",
       description:
-        "OpenRUM 是开源、可自托管的前端真实用户监控（RUM）平台，内置 MCP Server，支持 AI 辅助排查错误与性能问题。提供 JavaScript 错误监控、Web Vitals、API 监控、日志分析与用户会话追踪。",
+        "OpenRUM 是开源、可自托管的多端真实用户监控（RUM）平台，支持 Web、iOS、Android、React Native 与微信小程序，内置 MCP Server 支持 AI 排查。提供错误追踪、Web 会话回放、性能监控、API 监控、日志与漏斗留存分析。",
       nav: {
         features: "功能",
         mcp: "MCP",
@@ -117,14 +117,37 @@ const copy = zh
       archDocs: "架构文档",
       faqTitle: "常见问题",
       faq: [
-        [
-          "需要什么样的服务器？",
-          "只有一台 Linux 服务器时，选择单机部署（Docker Compose）。需要独立扩缩容或滚动升级时，选择分布式部署（Kubernetes + Helm）。",
-        ],
-        ["支持哪些平台？", "目前支持 Web 浏览器，并提供 Vite 插件上传 Source Map。"],
-        ["数据会发给第三方吗？", "不会。所有数据都写入你自己部署的数据库。"],
-        ["会拖慢我的页面吗？", "SDK 在后台上报，并且可以按比例采样。"],
-        ["现在能用在生产环境吗？", "目前是 Alpha 阶段，适合试点和内部项目。"],
+        {
+          q: "需要什么样的服务器？",
+          a: "只有一台 Linux 服务器时，选择单机部署（Docker Compose）。需要独立扩缩容或滚动升级时，选择分布式部署（Kubernetes + Helm）。",
+        },
+        {
+          q: "支持哪些平台？",
+          a: "支持 Web 浏览器（React、Vue、Next.js、Astro 等）、iOS、Android、React Native 与微信小程序，提供 Source Map（Vite 插件与 CLI）、iOS dSYM 与 Android ProGuard 符号化还原。",
+          links: [
+            ["Web（Browser SDK）", `${docs}/sdk/browser/`],
+            ["iOS SDK", `${docs}/sdk/ios/`],
+            ["Android SDK", `${docs}/sdk/android/`],
+            ["React Native SDK", `${docs}/sdk/react-native/`],
+            ["微信小程序 SDK", `${docs}/sdk/wechat-miniprogram/`],
+          ],
+        },
+        {
+          q: "数据会发给第三方吗？",
+          a: "不会。所有监控数据与符号表都写入你自己部署的数据库和对象存储。",
+        },
+        {
+          q: "会拖慢应用或小程序吗？",
+          a: "不会。各端 SDK 均在后台异步批量上报，并支持按项目动态调整采样率与限流，控制性能开销与数据量。",
+        },
+        {
+          q: "支持哪些告警渠道和 AI 排查？",
+          a: "支持飞书、钉钉、企业微信、Slack 与自定义 Webhook 告警，并内置只读 MCP Server，可在 Cursor、Claude 等 AI 工具中直接查询线上错误与性能数据。",
+        },
+        {
+          q: "现在能用在生产环境吗？",
+          a: "目前是 Alpha 阶段，适合试点和内部项目。",
+        },
       ],
       makeTitle: "Make it better, together.",
       makeLead: "OpenRUM 由社区共建。提 Issue、改文档、写代码，都欢迎。",
@@ -152,9 +175,10 @@ const copy = zh
       },
     }
   : {
-      title: "OpenRUM – AI-Powered Open-Source Frontend Monitoring with MCP",
+      title:
+        "OpenRUM – Open-Source Multi-Platform RUM (Web, iOS, Android, React Native & WeChat) with MCP",
       description:
-        "Open-source, self-hosted real user monitoring (RUM) with a built-in MCP server. Use AI to investigate JavaScript errors, Web Vitals, API requests, logs, and sessions.",
+        "Open-source, self-hosted real user monitoring (RUM) across Web, iOS, Android, React Native, and WeChat Mini Programs with a built-in MCP server. Track errors, Web session replay, performance, APIs, logs, and funnels.",
       nav: {
         features: "Features",
         mcp: "MCP",
@@ -234,23 +258,37 @@ const copy = zh
       archDocs: "Architecture docs",
       faqTitle: "FAQ",
       faq: [
-        [
-          "What servers do I need?",
-          "Choose single-node deployment (Docker Compose) for one Linux server or distributed deployment (Kubernetes + Helm) for independent scaling and rolling upgrades.",
-        ],
-        [
-          "Which platforms are supported?",
-          "Web browsers today, plus a Vite plugin that uploads Source Maps.",
-        ],
-        [
-          "Does my data go to a third party?",
-          "No. Everything is written to the databases you deploy.",
-        ],
-        [
-          "Will it slow my pages down?",
-          "The SDK reports in the background, and you can sample a share of traffic.",
-        ],
-        ["Is it ready for production?", "It's in Alpha, which suits pilots and internal projects."],
+        {
+          q: "What servers do I need?",
+          a: "Choose single-node deployment (Docker Compose) for one Linux server or distributed deployment (Kubernetes + Helm) for independent scaling and rolling upgrades.",
+        },
+        {
+          q: "Which platforms are supported?",
+          a: "Web browsers (React, Vue, Next.js, Astro), iOS, Android, React Native, and WeChat Mini Programs, with Source Map (Vite plugin & CLI), iOS dSYM, and Android ProGuard symbolication.",
+          links: [
+            ["Web (Browser SDK)", `${docs}/sdk/browser/`],
+            ["iOS SDK", `${docs}/sdk/ios/`],
+            ["Android SDK", `${docs}/sdk/android/`],
+            ["React Native SDK", `${docs}/sdk/react-native/`],
+            ["WeChat Mini Program SDK", `${docs}/sdk/wechat-miniprogram/`],
+          ],
+        },
+        {
+          q: "Does my data go to a third party?",
+          a: "No. Everything is written to the databases and object storage you deploy.",
+        },
+        {
+          q: "Will it slow my apps down?",
+          a: "No. Every SDK batches and reports asynchronously in the background, with per-project dynamic sampling and rate limits to keep overhead and volume steady.",
+        },
+        {
+          q: "Which alert channels and AI tools are supported?",
+          a: "Alerts route to Lark, DingTalk, WeCom, Slack, and custom Webhooks. The built-in read-only MCP server lets AI tools like Cursor and Claude query production issues and metrics.",
+        },
+        {
+          q: "Is it ready for production?",
+          a: "It's in Alpha, which suits pilots and internal projects.",
+        },
       ],
       makeTitle: "Make it better, together.",
       makeLead: "OpenRUM is built in the open. Issues, docs and code are all welcome.",
@@ -290,7 +328,13 @@ const stack = [
 ];
 ---
 
-<PublicLayout title={copy.title} description={copy.description} lang={lang} landing>
+<PublicLayout
+  title={copy.title}
+  description={copy.description}
+  lang={lang}
+  landing
+  faqItems={copy.faq.map(({ q, a }) => ({ question: q, answer: a }))}
+>
   <script is:inline>
     (() => {
       const root = document.documentElement;
@@ -462,13 +506,20 @@ const stack = [
           <h2 id="lp-faq-title" class="lp-title">{copy.faqTitle}</h2>
           <div class="lp-faq">
             {
-              copy.faq.map(([question, answer]) => (
+              copy.faq.map(({ q, a, links }) => (
                 <details name="lp-faq">
                   <summary>
-                    <span>{question}</span>
+                    <span>{q}</span>
                     <Plus size={18} aria-hidden="true" />
                   </summary>
-                  <p>{answer}</p>
+                  <p>{a}</p>
+                  {links && (
+                    <div class="lp-faq-links">
+                      {links.map(([label, href]) => (
+                        <a href={href}>{label}</a>
+                      ))}
+                    </div>
+                  )}
                 </details>
               ))
             }
