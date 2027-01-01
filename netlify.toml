@@ -1,0 +1,18 @@
+# Legacy openrum.netlify.app redirects permanently to https://openrum.dev.
+# Railway (openrum.dev) builds from deploy/railway/site.Dockerfile and ignores this file.
+[build]
+  command = 'mkdir -p tmp/netlify-redirect && printf "%s\n" "<!doctype html><meta charset=\"utf-8\"><meta http-equiv=\"refresh\" content=\"0;url=https://openrum.dev/\"><link rel=\"canonical\" href=\"https://openrum.dev/\"><title>Moved to openrum.dev</title>" > tmp/netlify-redirect/index.html'
+  publish = "tmp/netlify-redirect"
+  ignore = '[ -n "$CACHED_COMMIT_REF" ] && git diff --quiet "$CACHED_COMMIT_REF" "$COMMIT_REF" -- netlify.toml'
+
+[[redirects]]
+  from = "https://openrum.netlify.app/*"
+  to = "https://openrum.dev/:splat"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "http://openrum.netlify.app/*"
+  to = "https://openrum.dev/:splat"
+  status = 301
+  force = true
