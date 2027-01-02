@@ -49,7 +49,7 @@ const entry = (id: string, library: string) => fixed(id, libraryEntry(library).c
  * API, LCP), a two-column primary trend pair, and a three-column mix (share bar, ranked bars,
  * error bars), followed by full Web Vitals, Top Issues, Slow APIs and country overview.
  */
-export function defaultDashboard(): { schemaVersion: 1; widgets: Widget[] } {
+function webDashboard(): { schemaVersion: 1; widgets: Widget[] } {
   return {
     schemaVersion: 1,
     widgets: [
@@ -151,9 +151,10 @@ export function defaultDashboard(): { schemaVersion: 1; widgets: Widget[] } {
 }
 
 // Reuse the editable catalog widgets without carrying browser-only metrics
-// into a Mini Program dashboard or altering a saved personal dashboard.
-export function wechatDashboard() {
-  const config = defaultDashboard();
+// into Flutter or Mini Program projects. Saved personal dashboards are unchanged.
+export function defaultDashboard(platform?: SDKPlatform) {
+  const config = webDashboard();
+  if (platform !== "wechat-miniprogram" && platform !== "flutter") return config;
   const ids = [
     "traffic",
     "devices",

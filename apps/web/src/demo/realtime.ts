@@ -6,7 +6,7 @@ import type {
   RealtimeSummary,
 } from "@/lib/api/realtime";
 import { sessions as demoSessions } from "./activity";
-import { demoPlatformKind, MOBILE_DEMO_SPECS, profile } from "./storefront";
+import { flutterFailures, demoPlatformKind, MOBILE_DEMO_SPECS, profile } from "./storefront";
 
 interface DemoCitySeed {
   country: string;
@@ -204,15 +204,17 @@ function buildDemoFeedItems(
   const mobileSpec = kind === "web" ? null : MOBILE_DEMO_SPECS[kind];
   const activeRoutes = mobileSpec ? mobileSpec.routes : DEMO_ROUTES;
   const activeErrors =
-    kind === "ios"
-      ? DEMO_IOS_ERRORS
-      : kind === "android"
-        ? DEMO_ANDROID_ERRORS
-        : kind === "react-native"
-          ? DEMO_RN_ERRORS
-          : kind === "wechat-miniprogram"
-            ? DEMO_WXMP_ERRORS
-            : DEMO_ERRORS;
+    kind === "flutter"
+      ? flutterFailures
+      : kind === "ios"
+        ? DEMO_IOS_ERRORS
+        : kind === "android"
+          ? DEMO_ANDROID_ERRORS
+          : kind === "react-native"
+            ? DEMO_RN_ERRORS
+            : kind === "wechat-miniprogram"
+              ? DEMO_WXMP_ERRORS
+              : DEMO_ERRORS;
 
   const items: RealtimeFeedItem[] = [];
   // Advance one new event every ~1.8s so the pop-in feed streams continuously in demo mode.
@@ -264,7 +266,7 @@ function buildDemoFeedItems(
       referrer: ref,
       browser: mobileSpec ? "" : DEMO_BROWSERS[Math.abs(seq) % DEMO_BROWSERS.length],
       os:
-        kind === "react-native"
+        kind === "react-native" || kind === "flutter"
           ? Math.abs(seq) % 2 === 0
             ? "iOS"
             : "Android"

@@ -9,7 +9,6 @@ import {
   builtInDashboards,
   builtInEcommerceDashboard,
   defaultDashboard,
-  wechatDashboard,
   getBuiltInDashboard,
   isBuiltInDashboard,
   uniqueDashboardName,
@@ -29,17 +28,20 @@ const summary = (name: string) => ({
 });
 
 describe("built-in default dashboard", () => {
-  it("keeps browser-only queries out of the Mini Program default and its editable copy", () => {
-    const wx = wechatDashboard();
-    for (const w of wx.widgets) {
-      expect(validateCatalogWidget(w, catalog)).toBeNull();
-      if (w.data.source === "catalog") {
-        expect(w.data.metrics.some((key) => key.startsWith("vitals."))).toBe(false);
-        expect(w.data.dimension).not.toBe("browser");
+  it.each(["wechat-miniprogram", "flutter"] as const)(
+    "keeps browser-only queries out of %s defaults and editable copies",
+    (platform) => {
+      const config = defaultDashboard(platform);
+      for (const w of config.widgets) {
+        expect(validateCatalogWidget(w, catalog)).toBeNull();
+        if (w.data.source === "catalog") {
+          expect(w.data.metrics.some((key) => key.startsWith("vitals."))).toBe(false);
+          expect(w.data.dimension).not.toBe("browser");
+        }
       }
-    }
-    expect(defaultDashboard().widgets.length).toBeGreaterThan(wx.widgets.length);
-  });
+      expect(defaultDashboard().widgets.length).toBeGreaterThan(config.widgets.length);
+    },
+  );
   it("is a valid, stable layout the backend would accept", () => {
     const first = defaultDashboard();
     expect(first.widgets.length).toBeLessThanOrEqual(MAX_WIDGETS);
@@ -133,22 +135,26 @@ describe("built-in default dashboard", () => {
 });
 
 describe("experience overview", () => {
-  it.each(["javascript", "ios", "android", "react-native", "wechat-miniprogram"] as const)(
-    "round-trips the %s layout without unsupported browser queries",
-    (platform) => {
-      const config = getBuiltInDashboard(EXPERIENCE_ID)!.build(platform);
-      expect(config.widgets.length).toBeLessThanOrEqual(MAX_WIDGETS);
-      const saved = config.widgets.map((w) => widgetSchema.parse(JSON.parse(JSON.stringify(w))));
-      expect(normalizeGroups(saved)).toEqual(saved);
-      expect(new Set(saved.map((w) => w.id)).size).toBe(saved.length);
-      expect(saved).toEqual(experienceDashboard(platform).widgets);
-      for (const w of saved) {
-        expect(validateCatalogWidget(w, catalog), w.id).toBeNull();
-        if (platform !== "javascript" && w.data.source === "catalog") {
-          expect(w.data.dimension).not.toBe("browser");
-          expect(w.data.metrics.some((m) => m.startsWith("vitals."))).toBe(false);
-        }
+  it.each([
+    "javascript",
+    "ios",
+    "android",
+    "react-native",
+    "flutter",
+    "wechat-miniprogram",
+  ] as const)("round-trips the %s layout without unsupported browser queries", (platform) => {
+    const config = getBuiltInDashboard(EXPERIENCE_ID)!.build(platform);
+    expect(config.widgets.length).toBeLessThanOrEqual(MAX_WIDGETS);
+    const saved = config.widgets.map((w) => widgetSchema.parse(JSON.parse(JSON.stringify(w))));
+    expect(normalizeGroups(saved)).toEqual(saved);
+    expect(new Set(saved.map((w) => w.id)).size).toBe(saved.length);
+    expect(saved).toEqual(experienceDashboard(platform).widgets);
+    for (const w of saved) {
+      expect(validateCatalogWidget(w, catalog), w.id).toBeNull();
+      if (platform !== "javascript" && w.data.source === "catalog") {
+        expect(w.data.dimension).not.toBe("browser");
+        expect(w.data.metrics.some((m) => m.startsWith("vitals."))).toBe(false);
       }
-    },
-  );
+    }
+  });
 });

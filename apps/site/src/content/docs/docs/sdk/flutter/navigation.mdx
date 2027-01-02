@@ -1,0 +1,38 @@
+---
+title: Flutter SDK · Navigation & performance
+description: Track named routes and measure first display and full display in a Flutter app.
+appliesTo: "Developer preview"
+---
+
+After [initializing OpenRUM](/docs/sdk/flutter/), choose one way to report each screen.
+
+## Use the navigator observer
+
+Register `rum.navigatorObserver` once on the navigator that owns your pages. Give each page a stable name. Keep order numbers, email addresses and tokens out of the path. Query strings and fragments are removed.
+
+```dart
+Navigator.of(context).push(MaterialPageRoute<void>(
+  settings: const RouteSettings(name: '/checkout'),
+  builder: (_) => const CheckoutPage(),
+));
+```
+
+The observer reports a page view for a page push, replacement or return to a previous page. Unnamed pages share `/unnamed`. Dialogs do not count as pages. TTID measures the interval from the navigation callback to the next Flutter post-frame callback. It excludes work before navigation and can finish before data arrives.
+
+## Track a custom router
+
+When the router manages its own screen transitions, call the following once per visible screen. Skip the observer for these transitions to avoid duplicate views.
+
+```dart
+rum.trackScreen('/checkout');
+```
+
+Manual tracking starts a new page context without automatic TTID. To measure TTFD, start a stopwatch at navigation and record the elapsed time once the screen is usable. Check that the same screen is still active.
+
+```dart
+rum.recordMobileVital('TTFD', elapsed.elapsedMicroseconds / 1000);
+```
+
+In [Playground](/playground/?lang=en&sdk=flutter), open **Performance**, select an OS and inspect a route. Startup, frame rates and TTFD in the sample project represent manually recorded metrics.
+
+Next · [Errors & instrumentation](/docs/sdk/flutter/instrumentation/)

@@ -1,0 +1,38 @@
+---
+title: Flutter SDK · 页面与性能
+description: 记录命名路由，测量 Flutter 页面的首次显示和完整显示耗时。
+appliesTo: "开发者预览"
+---
+
+[初始化 OpenRUM](/zh/docs/sdk/flutter/) 后，每个页面选择一种上报方式。
+
+## 使用导航观察器
+
+在管理页面的导航器上注册一次 `rum.navigatorObserver`。给每个页面设置稳定的名称。路径里不要放订单号、邮箱或令牌。SDK 会移除查询参数和片段。
+
+```dart
+Navigator.of(context).push(MaterialPageRoute<void>(
+  settings: const RouteSettings(name: '/checkout'),
+  builder: (_) => const CheckoutPage(),
+));
+```
+
+进入页面、替换页面或返回上一页时，观察器会记录页面浏览。未命名页面归到 `/unnamed`，弹窗不计入页面。TTID 从导航回调开始计时，到下一次 Flutter 帧结束回调为止。它不包含导航前的工作，数据也可能尚未加载完成。
+
+## 接入自定义路由
+
+路由器自行管理页面切换时，在每个页面可见时调用一次下面的方法。不要再用观察器记录同一次切换，以免重复计数。
+
+```dart
+rum.trackScreen('/checkout');
+```
+
+手动记录会开启新的页面上下文，不会自动记录 TTID。测量完整显示耗时 TTFD 时，在导航开始时启动秒表，页面可用时确认仍停留在该页，再上报耗时。
+
+```dart
+rum.recordMobileVital('TTFD', elapsed.elapsedMicroseconds / 1000);
+```
+
+在 [Playground](/playground/?lang=zh&sdk=flutter) 的**性能**页选择操作系统，查看具体路由。示例项目中的启动耗时、帧率指标和 TTFD 模拟的是手动上报的数据。
+
+下一步 · [异常与业务埋点](/zh/docs/sdk/flutter/instrumentation/)

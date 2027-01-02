@@ -541,14 +541,27 @@ describe("Playground sample identity", () => {
     });
   });
 
-  it("includes Web, Apple iOS, Android, and React Native projects in Acme Commerce with valid mobile performance data", async () => {
+  it("includes web and mobile projects in Acme Commerce with valid mobile performance data", async () => {
     const { projects } = await respond(`/api/v1/organizations/${organization.id}/projects`).json();
     const platforms = projects.map((p: { sdkPlatform: string }) => p.sdkPlatform);
     expect(platforms).toEqual(
-      expect.arrayContaining(["react", "ios", "android", "react-native", "wechat-miniprogram"]),
+      expect.arrayContaining([
+        "react",
+        "ios",
+        "android",
+        "react-native",
+        "flutter",
+        "wechat-miniprogram",
+      ]),
     );
 
-    for (const platform of ["ios", "android", "react-native", "wechat-miniprogram"] as const) {
+    for (const platform of [
+      "ios",
+      "android",
+      "react-native",
+      "flutter",
+      "wechat-miniprogram",
+    ] as const) {
       const mobileProject = projects.find(
         (p: { sdkPlatform: string }) => p.sdkPlatform === platform,
       );
@@ -564,7 +577,11 @@ describe("Playground sample identity", () => {
       expect(previous.routes).toEqual([]);
       expect(previous.releases).toBeUndefined();
       expect(current.releases?.length).toBeGreaterThan(0);
-      if (platform === "react-native" || platform === "wechat-miniprogram") {
+      if (
+        platform === "flutter" ||
+        platform === "react-native" ||
+        platform === "wechat-miniprogram"
+      ) {
         const android = mobilePerformanceResponseSchema.parse(
           await respond(currentUrl + "&os=Android").json(),
         );
@@ -613,6 +630,20 @@ describe("Playground sample identity", () => {
         ).json();
         expect(issueList.facets.browsers).toEqual([]);
         expect(issueList.facets.releases[0].value).toMatch(/^wxmp@/);
+      } else if (platform === "flutter") {
+        expect(["Android", "iOS"]).toContain(timeline.session.os);
+        const base = `/api/v1/projects/${mobileProject.id}`;
+        const range = "?from=2026-11-10T00:00:00Z&to=2026-11-11T00:00:00Z";
+        const list = await respond(base + "/issues" + range).json();
+        const { events } = issueEventsResponseSchema.parse(
+          await respond(`${base}/issues/${list.issues[0].fingerprint}/events${range}`).json(),
+        );
+        const event = await respond(`${base}/events/${events[0].eventId}`).json();
+        expect(event.projectId).toBe(mobileProject.id);
+        expect(event.originalStack).toMatch(/^#0 .*package:shop\/.*\.dart:/);
+        expect(event.errorMechanism).toMatch(/^flutter\./);
+        expect(event.mappedStack).toBeUndefined();
+        expect(event.pageUrl).toMatch(/^app:\/\/com.acme.shop\//);
       } else if (platform === "react-native") {
         expect(["iOS", "Android"]).toContain(timeline.session.os);
 

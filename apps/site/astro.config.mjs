@@ -335,8 +335,40 @@ export default defineConfig({
               ],
             },
             {
-              slug: "docs/sdk/flutter",
               label: "Flutter SDK",
+              collapsed: true,
+              items: [
+                {
+                  slug: "docs/sdk/flutter",
+                  label: "Quick start",
+                  translations: { zh: "快速接入", "zh-CN": "快速接入" },
+                },
+                {
+                  slug: "docs/sdk/flutter/navigation",
+                  label: "Navigation & performance",
+                  translations: { zh: "页面与性能", "zh-CN": "页面与性能" },
+                },
+                {
+                  slug: "docs/sdk/flutter/instrumentation",
+                  label: "Errors & instrumentation",
+                  translations: { zh: "异常与业务埋点", "zh-CN": "异常与业务埋点" },
+                },
+                {
+                  slug: "docs/sdk/flutter/delivery",
+                  label: "Sampling & delivery",
+                  translations: { zh: "采样与发送", "zh-CN": "采样与发送" },
+                },
+                {
+                  slug: "docs/sdk/flutter/options-and-api",
+                  label: "Options & API",
+                  translations: { zh: "配置选项与 API", "zh-CN": "配置选项与 API" },
+                },
+                {
+                  slug: "docs/sdk/flutter/troubleshooting",
+                  label: "Troubleshooting",
+                  translations: { zh: "排查问题", "zh-CN": "排查问题" },
+                },
+              ],
             },
             {
               label: "WeChat Mini Program SDK",

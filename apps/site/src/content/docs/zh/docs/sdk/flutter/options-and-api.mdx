@@ -1,0 +1,36 @@
+---
+title: Flutter SDK · 配置选项与 API
+description: 查询 OpenRum 构造参数、方法和支持的性能指标。
+appliesTo: "开发者预览"
+---
+
+## 构造参数
+
+| 参数 | 行为 |
+| --- | --- |
+| `dsn` | 必填。从项目复制 HTTP 或 HTTPS DSN，不能包含查询参数或片段。 |
+| `packageName` | 必填。应用标识符，最多 128 个字符，用于生成页面 URL。 |
+| `environment` | 默认 `production`。使用已配置的环境名，最多 64 个字符。 |
+| `release`、`dist` | 可选。版本和构建标识，分别最多 128 和 64 个字符。 |
+| `anonymousUserId` | 可选。匿名标识符，长度为 1 到 128 个字符。 |
+| `errorMessage` | 可选。返回脱敏文本的 `String Function(Object)`。 |
+| `client` | 可选。供 SDK 发送数据的 HTTP 客户端，由调用方管理。 |
+
+## 公开 API
+
+| 成员 | 用法 |
+| --- | --- |
+| `navigatorObserver` | 添加到一个导航器，记录页面浏览和 TTID。 |
+| `trackScreen(name)` | 手动开启页面，使用最多 512 个字符的稳定路由。 |
+| `installErrorHandlers()` | 安装一次框架和根隔离区异常处理器。 |
+| `captureException(error, stack)` | 上报异常。命名参数默认为 `handled: true` 和 `mechanism: 'flutter.manual'`。 |
+| `captureEvent(name)` | 记录自定义事件，名称非空且最多 80 个字符。 |
+| `recordRequest(method, url, duration)` | 传入方法、HTTP(S) URI 和不超过一小时的耗时。可选参数 `status` 范围为 0 到 599。 |
+| `recordMobileVital(name, value)` | 传入非负有限数值，单位见下文。 |
+| `flush()`、`close()` | 等待发送尝试结束或关闭实例，均返回 `Future<void>`。 |
+
+## 指标单位
+
+`APP_START_COLD`、`APP_START_WARM`、`TTID` 和 `TTFD` 使用毫秒。`SLOW_FRAME_RATE` 和 `FROZEN_FRAME_RATE` 使用百分数，5% 传入 `5`。观察器仅自动记录 TTID。
+
+下一步 · [排查问题](/zh/docs/sdk/flutter/troubleshooting/)

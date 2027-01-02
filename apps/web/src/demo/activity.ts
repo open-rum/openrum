@@ -1,3 +1,4 @@
+import type { MobileDemoPlatform } from "./storefront";
 import { performanceRating } from "@/features/performance/score";
 import { tr } from "@/i18n";
 import { decodeIdentity, identity, sessionSample } from "./samples";
@@ -102,7 +103,7 @@ export function issueEvents(filters: IssueFilters, fingerprint: string) {
   });
 }
 
-const RN_DEVICES = [
+const CROSS_PLATFORM_DEVICES = [
   {
     os: "iOS",
     osVersion: "18.3",
@@ -152,7 +153,7 @@ const NETWORK_TYPES = ["wifi", "5g", "4g", "wifi"] as const;
 
 function adaptMobileIssueEvent(
   event: EventDetail,
-  kind: "ios" | "android" | "react-native" | "wechat-miniprogram",
+  kind: MobileDemoPlatform,
   seed: number,
 ): EventDetail {
   const spec = MOBILE_DEMO_SPECS[kind];
@@ -241,9 +242,11 @@ function adaptMobileIssueEvent(
     };
   }
 
-  if (kind === "react-native") {
+  if (kind === "react-native" || kind === "flutter") {
     const native = event.errorMechanism?.match(/^rn\.(android|ios)\./)?.[1];
-    const devices = native ? RN_DEVICES.filter((d) => d.os.toLowerCase() === native) : RN_DEVICES;
+    const devices = native
+      ? CROSS_PLATFORM_DEVICES.filter((d) => d.os.toLowerCase() === native)
+      : CROSS_PLATFORM_DEVICES;
     const picked = devices[seed % devices.length];
     const bundle = picked.os === "iOS" ? "main.jsbundle" : "index.android.bundle";
     const device: Record<string, string> = {
@@ -254,6 +257,23 @@ function adaptMobileIssueEvent(
       locale: seed % 3 === 0 ? "zh-CN" : "en-US",
     };
     if ("apiLevel" in picked) device.api_level = picked.apiLevel;
+    if (kind === "flutter") {
+      return {
+        ...event,
+        browser: undefined,
+        browserVersion: undefined,
+        os: picked.os,
+        osVersion: picked.osVersion,
+        deviceType: "mobile",
+        release,
+        dist: "flutter-380",
+        route,
+        pageUrl,
+        device,
+        app: { package_name: "com.acme.shop" },
+        mappedStack: undefined,
+      };
+    }
     return {
       ...event,
       browser: undefined,
@@ -324,7 +344,7 @@ function adaptMobileIssueEvent(
 
 function adaptMobileFacets(
   facets: IssuesResponse["facets"],
-  kind: "ios" | "android" | "react-native" | "wechat-miniprogram",
+  kind: MobileDemoPlatform,
 ): IssuesResponse["facets"] {
   const spec = MOBILE_DEMO_SPECS[kind];
   const releaseByIdx = new Map<string, string>();
@@ -354,7 +374,7 @@ function adaptMobileFacets(
 
 function adaptMobileCulprit(
   culprit: { file: string; function?: string } | undefined,
-  kind: "ios" | "android" | "react-native" | "wechat-miniprogram",
+  kind: MobileDemoPlatform,
 ): { file: string; function?: string } | undefined {
   if (!culprit) return culprit;
   const file =
@@ -490,7 +510,7 @@ function adaptNativeTimeline(result: SessionTimeline, projectId: string): Sessio
     };
   });
   const sessionOS =
-    kind === "react-native"
+    kind === "react-native" || kind === "flutter"
       ? result.session.os === "Android" || result.session.os === "iOS"
         ? result.session.os
         : result.session.sessionId.charCodeAt(result.session.sessionId.length - 1) % 2 === 0

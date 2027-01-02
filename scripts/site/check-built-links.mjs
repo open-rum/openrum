@@ -67,7 +67,8 @@ for (const page of pages) {
   }
 
   for (const match of html.matchAll(/\bhref=["']([^"']+)["']/gi)) {
-    const href = match[1];
+    // Astro can encode query separators as &#x26;. Decode before looking for a fragment.
+    const href = match[1].replace(/&(?:amp|#38|#x26);/gi, "&");
     if (!href.startsWith("/") && !href.startsWith("#")) continue;
     if (href.startsWith("//") || href.startsWith("/api/")) continue;
     const [pathnamePart, fragment] = href.split("#", 2);

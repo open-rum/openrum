@@ -1,0 +1,21 @@
+---
+title: Flutter SDK · Sampling & delivery
+description: Understand session sampling, delivery limits and shutdown behavior.
+appliesTo: "Developer preview"
+---
+
+## How sampling works
+
+Each `OpenRum` instance starts a new session. Keep it alive across screens. It uses a random anonymous ID unless you supply a stable, non-identifying `anonymousUserId`.
+
+On the first event the SDK fetches project configuration from `/api/v1/sdk/config`. Later events trigger refreshes when due. If the request fails it keeps the last policy. Initial defaults are 100% for events and errors and 20% for API calls.
+
+One random value per session controls sampling. API sampling cannot exceed the event rate. Errors use their own rate, so an error can arrive without a sampled session. Emergency sampling caps all three.
+
+## What happens offline
+
+The queue holds up to 100 pending events in memory. A request contains at most 10 events from one page. Failed sends are dropped. HTTP 429 clears the queue and pauses collection according to `Retry-After` in seconds, defaulting to 60 seconds.
+
+`await rum.flush()` waits for pending attempts. It does not guarantee acceptance. Before replacing a client, call `await rum.close()` to finish pending work, detach the handlers and close the internal HTTP client. If you supplied a client, close it yourself.
+
+Next · [Options & API](/docs/sdk/flutter/options-and-api/)

@@ -80,15 +80,8 @@ export function mockMobilePerformance(
   projectId: string,
 ): MobilePerformanceResponse {
   const kind = demoPlatformKind(projectId);
-  const platform =
-    kind === "android"
-      ? "android"
-      : kind === "react-native"
-        ? "react-native"
-        : kind === "wechat-miniprogram"
-          ? "wechat-miniprogram"
-          : "ios";
-  const multiOS = platform === "react-native" || platform === "wechat-miniprogram";
+  const platform = kind === "web" ? "ios" : kind;
+  const multiOS = platform !== "ios" && platform !== "android";
   const requestedOS = q.get("os")?.trim() || "";
   const spec = MOBILE_DEMO_SPECS[platform];
   const cfg = profile(projectId);
@@ -133,7 +126,7 @@ export function mockMobilePerformance(
         ? { cold: 1120, warm: 450, ttid: 550, ttfd: 1290, slow: 5.9, frozen: 1.02 }
         : platform === "wechat-miniprogram"
           ? { cold: 680, warm: 300, ttid: 340, ttfd: 820, slow: 2.9, frozen: 0.45 }
-          : platform === "react-native"
+          : platform === "react-native" || platform === "flutter"
             ? { cold: 980, warm: 410, ttid: 490, ttfd: 1120, slow: 4.8, frozen: 0.78 }
             : { cold: 1180, warm: 470, ttid: 580, ttfd: 1380, slow: 6.4, frozen: 1.15 };
 

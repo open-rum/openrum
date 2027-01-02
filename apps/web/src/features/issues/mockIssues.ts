@@ -1,4 +1,4 @@
-import { demoPlatformKind, clientRow } from "@/demo/storefront";
+import { flutterFailures, demoPlatformKind, clientRow } from "@/demo/storefront";
 import { nativeDiagnosis } from "./nativeDiagnosis";
 import { tr } from "@/i18n";
 import type {
@@ -973,7 +973,32 @@ function buildFacets(
 
 // Preserve fingerprints so sample and session deep links can reconstruct the same failure.
 function projectSeeds(projectId: string) {
-  if (demoPlatformKind(projectId) !== "react-native") return ISSUE_SEEDS;
+  const kind = demoPlatformKind(projectId);
+  if (kind === "flutter")
+    return ISSUE_SEEDS.map((seed, index) => {
+      const client = clientRow(kind, index, seed.route);
+      const { fn, file, type, message } = flutterFailures[index % flutterFailures.length];
+      const source = "package:shop/" + file;
+      return {
+        ...seed,
+        title: message,
+        errorType: type,
+        mechanism: type === "FlutterError" ? "flutter.framework" : "flutter.platform",
+        handled: false,
+        primaryOs: client.os,
+        primaryDevice: "mobile",
+        primaryBrowser: "",
+        route: client.route,
+        pageUrl: "app://com.acme.shop" + client.route,
+        release: client.release,
+        culprit: { function: fn, file: source },
+        breadcrumbs: [client.route],
+        frames: [
+          { fn, bundleUrl: source, bundleLine: 42, bundleCol: 8, source, line: 42, column: 8 },
+        ],
+      };
+    });
+  if (kind !== "react-native") return ISSUE_SEEDS;
   const failures = [
     [
       "rn.ios.exception",
@@ -1368,12 +1393,20 @@ function buildSampleEvent(
 
   const occurredAt = new Date(to.getTime() - (seed.lastSeenMinutesAgo + index * 19) * 60_000);
   const receivedAt = new Date(occurredAt.getTime() + 420);
-  const rawStack = [
-    `${seed.errorType}: ${seed.title}`,
-    ...seed.frames.map(
-      (frame) => `    at ${frame.fn} (${frame.bundleUrl}:${frame.bundleLine}:${frame.bundleCol})`,
-    ),
-  ].join("\n");
+  const rawStack =
+    demoPlatformKind(projectId) === "flutter"
+      ? seed.frames
+          .map(
+            (frame, i) => `#${i}      ${frame.fn} (${frame.source}:${frame.line}:${frame.column})`,
+          )
+          .join("\n")
+      : [
+          `${seed.errorType}: ${seed.title}`,
+          ...seed.frames.map(
+            (frame) =>
+              `    at ${frame.fn} (${frame.bundleUrl}:${frame.bundleLine}:${frame.bundleCol})`,
+          ),
+        ].join("\n");
 
   const eventId = deterministicUuid(`${seed.fingerprint.slice(0, 16)}e1`, index + 1);
   const sessionId = deterministicUuid(`${seed.fingerprint.slice(0, 16)}s1`, index + 1);

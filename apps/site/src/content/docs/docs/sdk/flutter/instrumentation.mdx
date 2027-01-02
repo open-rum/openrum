@@ -1,0 +1,36 @@
+---
+title: Flutter SDK · Errors & instrumentation
+description: Collect Flutter exceptions, custom events and API timings without sending sensitive values.
+appliesTo: "Developer preview"
+---
+
+## Capture exceptions
+
+Call `rum.installErrorHandlers()` once after initializing the Flutter binding. It chains the existing Flutter framework and root isolate handlers. Report caught errors explicitly. Avoid reporting the same error again through a global handler.
+
+```dart
+try {
+  await submitOrder();
+  rum.captureEvent('checkout_completed');
+} catch (error, stack) {
+  rum.captureException(error, stack);
+  showCheckoutError();
+}
+```
+
+Open **Issues** to inspect the stack. By default the message contains only the exception type. The stack is still sent. Keep sensitive values out of stack traces. Use the optional `errorMessage` callback to return a reviewed message. Native crashes and Dart symbolication are outside this preview.
+
+## Measure an API call
+
+Record the measured request duration and status at the call site. For example, with a client from `package:http` and a successful HTTP exchange, including HTTP error responses, use the following code.
+
+```dart
+final url = Uri.parse('https://api.example.com/cart');
+final timer = Stopwatch()..start();
+final response = await client.get(url);
+rum.recordRequest('GET', url, timer.elapsed, status: response.statusCode);
+```
+
+On a network failure pass `status: 0`. The SDK removes credentials, query and fragment from the URL and sends no headers or bodies. Use a stable path with no personal identifiers. Check **APIs** for timings and **Events** for `checkout_completed`.
+
+Next · [Sampling & delivery](/docs/sdk/flutter/delivery/)

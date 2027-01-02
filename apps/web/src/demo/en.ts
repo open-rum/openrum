@@ -32,6 +32,7 @@ export default {
   "Runner Pro · 全球运动装备商城": "Runner Pro · Global sporting goods store",
   "Runner Pro · iOS 原生客户端": "Runner Pro · Native iOS app",
   "Runner Pro · Android 原生客户端": "Runner Pro · Native Android app",
+  "Runner Pro · Flutter 跨端客户端": "Runner Pro · Flutter cross-platform app",
   "Runner Pro · React Native 跨端客户端": "Runner Pro · React Native cross-platform app",
   首次访问后再次访问的用户占比: "Share of users who returned after their first visit",
   'export function formatDeliveryWindow(etaIso: string, timeZone: string) {\n  const eta = new Date(etaIso.replace(" ", "T"));\n  const formatter = new Intl.DateTimeFormat(formatLocale, {\n    month: "numeric",\n    day: "numeric",\n    timeZone,\n  });\n  return `预计 ${formatter.format(eta)} 送达`;\n}':

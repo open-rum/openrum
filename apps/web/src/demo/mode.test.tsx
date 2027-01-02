@@ -200,6 +200,9 @@ it("resolves a valid Playground dashboard before entry, honoring recent projects
   expect(playgroundProjectId()).toBe(project.id);
   rememberProject({ id: uuid(8), organizationId: uuid(3) });
   expect(playgroundProjectId()).toBe(uuid(8));
+  const { demoPlatformKind } = await import("./storefront");
+  expect(demoPlatformKind(playgroundProjectId("flutter"))).toBe("flutter");
+  expect(playgroundProjectId("unknown")).toBe(uuid(8));
   rememberOrganization(user.userId, project.organizationId);
   rememberProject({ id: "stale-project", organizationId: project.organizationId });
   expect(playgroundProjectId()).toBe(project.id);

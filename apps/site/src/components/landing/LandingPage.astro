@@ -43,7 +43,7 @@ const copy = zh
   ? {
       title: "OpenRUM · 开源多端监控平台（Web / 移动端 / 小程序）| 支持 MCP 与自托管",
       description:
-        "OpenRUM 是开源、可自托管的多端真实用户监控（RUM）平台，支持 Web、iOS、Android、React Native 与微信小程序，内置 MCP Server 支持 AI 排查。提供错误追踪、Web 会话回放、性能监控、API 监控、日志与漏斗留存分析。",
+        "OpenRUM 是开源、可自托管的多端真实用户监控（RUM）平台，支持 Web、iOS、Android、React Native、Flutter 与微信小程序，内置 MCP Server 支持 AI 排查。提供错误追踪、Web 会话回放、性能监控、API 监控、日志与漏斗留存分析。",
       nav: {
         features: "功能",
         mcp: "MCP",
@@ -124,12 +124,13 @@ const copy = zh
         },
         {
           q: "支持哪些平台？",
-          a: "支持 Web 浏览器（React、Vue、Next.js、Astro 等）、iOS、Android、React Native 与微信小程序，提供 Source Map（Vite 插件与 CLI）、iOS dSYM 与 Android ProGuard 符号化还原。",
+          a: "支持 Web 浏览器（React、Vue、Next.js、Astro 等）、iOS、Android、React Native、Flutter 与微信小程序，提供 Source Map（Vite 插件与 CLI）、iOS dSYM 与 Android ProGuard 符号化还原。",
           links: [
             ["Web（Browser SDK）", `${docs}/sdk/browser/`],
             ["iOS SDK", `${docs}/sdk/ios/`],
             ["Android SDK", `${docs}/sdk/android/`],
             ["React Native SDK", `${docs}/sdk/react-native/`],
+            ["Flutter SDK", `${docs}/sdk/flutter/`],
             ["微信小程序 SDK", `${docs}/sdk/wechat-miniprogram/`],
           ],
         },
@@ -177,9 +178,9 @@ const copy = zh
     }
   : {
       title:
-        "OpenRUM – Open-Source Multi-Platform RUM (Web, iOS, Android, React Native & WeChat) with MCP",
+        "OpenRUM – Open-Source Multi-Platform RUM (Web, iOS, Android, React Native, Flutter & WeChat) with MCP",
       description:
-        "Open-source, self-hosted real user monitoring (RUM) across Web, iOS, Android, React Native, and WeChat Mini Programs with a built-in MCP server. Track errors, Web session replay, performance, APIs, logs, and funnels.",
+        "Open-source, self-hosted real user monitoring (RUM) across Web, iOS, Android, React Native, Flutter, and WeChat Mini Programs with a built-in MCP server. Track errors, Web session replay, performance, APIs, logs, and funnels.",
       nav: {
         features: "Features",
         mcp: "MCP",
@@ -265,12 +266,13 @@ const copy = zh
         },
         {
           q: "Which platforms are supported?",
-          a: "Web browsers (React, Vue, Next.js, Astro), iOS, Android, React Native, and WeChat Mini Programs, with Source Map (Vite plugin & CLI), iOS dSYM, and Android ProGuard symbolication.",
+          a: "Web browsers (React, Vue, Next.js, Astro), iOS, Android, React Native, Flutter, and WeChat Mini Programs, with Source Map (Vite plugin & CLI), iOS dSYM, and Android ProGuard symbolication.",
           links: [
             ["Web (Browser SDK)", `${docs}/sdk/browser/`],
             ["iOS SDK", `${docs}/sdk/ios/`],
             ["Android SDK", `${docs}/sdk/android/`],
             ["React Native SDK", `${docs}/sdk/react-native/`],
+            ["Flutter SDK", `${docs}/sdk/flutter/`],
             ["WeChat Mini Program SDK", `${docs}/sdk/wechat-miniprogram/`],
           ],
         },

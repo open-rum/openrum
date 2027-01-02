@@ -4,11 +4,15 @@ description: Monitor Flutter screens, exceptions and API requests on Android and
 appliesTo: "Developer preview"
 ---
 
-import { Steps } from "@astrojs/starlight/components";
+import { CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
 
 This source package targets Android and iOS. Flutter Web, desktop apps, native crashes and Dart symbolication are outside this preview.
 
+Open the [Flutter Playground](/playground/?lang=en&sdk=flutter) to explore **Acme Flutter** with simulated data. Switch between Android and iOS in Performance, then open an issue to inspect a Dart stack.
+
 ## Connect an app
+
+Use Flutter 3.19 or later with Dart 3.3 or later. One project can receive both platforms. Install directly from Git.
 
 <Steps>
 
@@ -57,17 +61,12 @@ This source package targets Android and iOS. Flutter Web, desktop apps, native c
 
 </Steps>
 
-## Capture and privacy
+## Next steps
 
-The observer reports page pushes, replacements and returns. TTID measures the interval from navigation to the next Flutter post-frame callback. Unnamed pages share `/unnamed`. For custom routing use `trackScreen` instead of the observer. Use stable paths without identifiers. Query strings and fragments are removed.
-
-```dart
-rum.trackScreen('/checkout');
-rum.recordMobileVital('TTFD', 850);
-rum.recordRequest('GET', Uri.parse('https://api.example.com/cart'),
-    const Duration(milliseconds: 120), status: 200);
-```
-
-Use measured durations in milliseconds. Requests are recorded manually without headers or bodies. The error handlers chain existing Flutter and root isolate handlers. Use `rum.captureException(error, stack)` for caught errors. The SDK sends exception types and stacks. Keep secrets out of stacks and supply only sanitized text through the optional `errorMessage` callback.
-
-Each client starts a session with a random anonymous ID unless you supply `anonymousUserId`. Sampling uses project settings when available. The in-memory queue holds up to 100 events. Failed sends are dropped. `await rum.flush()` waits for pending attempts. `await rum.close()` also detaches handlers and closes the owned client.
+<CardGrid>
+  <LinkCard title="Navigation & performance" href="/docs/sdk/flutter/navigation/" />
+  <LinkCard title="Errors & instrumentation" href="/docs/sdk/flutter/instrumentation/" />
+  <LinkCard title="Sampling & delivery" href="/docs/sdk/flutter/delivery/" />
+  <LinkCard title="Options & API" href="/docs/sdk/flutter/options-and-api/" />
+  <LinkCard title="Troubleshooting" href="/docs/sdk/flutter/troubleshooting/" />
+</CardGrid>

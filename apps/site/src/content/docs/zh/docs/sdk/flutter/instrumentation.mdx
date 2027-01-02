@@ -1,0 +1,36 @@
+---
+title: Flutter SDK · 异常与业务埋点
+description: 采集 Flutter 异常、自定义事件和 API 耗时，避免发送敏感值。
+appliesTo: "开发者预览"
+---
+
+## 捕获异常
+
+在 Flutter 绑定初始化后调用一次 `rum.installErrorHandlers()`，SDK 会保留原有的 Flutter 框架和根隔离区异常处理器。已捕获的异常需要手动上报。避免再让全局处理器重复记录同一异常。
+
+```dart
+try {
+  await submitOrder();
+  rum.captureEvent('checkout_completed');
+} catch (error, stack) {
+  rum.captureException(error, stack);
+  showCheckoutError();
+}
+```
+
+在**问题**页查看堆栈。默认消息只包含异常类型，堆栈仍会上报，请避免在其中包含敏感值。如需自定义消息，可通过 `errorMessage` 回调返回审核过的文本。预览版暂不支持原生崩溃和 Dart 符号还原。
+
+## 测量 API 请求
+
+在请求调用处记录实测耗时和状态码。下面使用 `package:http` 的客户端，在收到 HTTP 响应后记录耗时，也涵盖 HTTP 错误响应。
+
+```dart
+final url = Uri.parse('https://api.example.com/cart');
+final timer = Stopwatch()..start();
+final response = await client.get(url);
+rum.recordRequest('GET', url, timer.elapsed, status: response.statusCode);
+```
+
+网络失败时传入 `status: 0`。SDK 会移除 URL 中的凭据、查询参数和片段，不上报请求头或正文。请使用不含个人标识的固定路径。在 **API** 页查看耗时，在**事件**页查看 `checkout_completed`。
+
+下一步 · [采样与发送](/zh/docs/sdk/flutter/delivery/)
