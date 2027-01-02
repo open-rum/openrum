@@ -1,6 +1,6 @@
 # Publishing an OpenRUM release
 
-The tagged product release publishes an application image, an OCI Helm Chart, a versioned static documentation archive, and finally a GitHub Release. The operator decides when to install the Chart. Releases do not deploy the documentation website at `https://openrum.dev`; it is deployed from `main` by hand when needed; see [Public site deploys](#public-site-deploys).
+The tagged product release publishes an application image, an OCI Helm Chart, a versioned static documentation archive, and finally a GitHub Release. The operator decides when to install the Chart. The release workflow does not deploy the documentation website at `https://openrum.dev`; Railway automatically builds and deploys it from `main` on every push (using `deploy/railway/site.Dockerfile`); see [Public site deploys](#public-site-deploys).
 
 Architecture diagrams are committed SVG assets edited directly. Preview and release workflows build from the committed asset; they do not start a headless browser or rerender the diagram. Browser E2E remains an opt-in job in the standalone CI workflow, not a release gate.
 
@@ -12,7 +12,7 @@ The Chart and release workflow are pinned to `ghcr.io/open-rum`. Before tagging,
 2. Grant Actions package write access, and make the `ghcr.io/open-rum/openrum` and `ghcr.io/open-rum/charts/openrum` packages public before telling readers that they can install anonymously.
 3. Configure the `public-release` GitHub Environment with required reviewers. The workflow names this environment, but GitHub will not require approval unless the repository configures protection rules.
 4. Protect `v*` tags against updates and deletion in repository rulesets; a published tag must keep naming the same commit.
-5. The documentation site (`openrum.dev`) is deployed separately through its static-site host, never by a release; see [Public site deploys](#public-site-deploys). The release workflow attaches the tagged documentation archive to the GitHub Release.
+5. The documentation site (`openrum.dev`) deploys automatically from `main` via Railway (`deploy/railway/site.Dockerfile`), outside the GitHub Actions release workflow; see [Public site deploys](#public-site-deploys). The release workflow attaches the tagged documentation archive to the GitHub Release.
 6. If a tag ruleset restricts who can create `v*`, `browser-v*`, `react-native-v*`, `sourcemap-v*` or `cli-v*` tags, allow the identity the releasing agent pushes with. Keep updates and deletion blocked.
 
 ## Release procedure
@@ -130,7 +130,7 @@ Leave out a group that has no entries, and leave out internal changes (tests, CI
    - Product: `release.yml` marks plain product versions as Latest and tags with a prerelease suffix as Pre-release. It generates notes after the artifacts exist. Replace them: `gh release edit v0.4.0 --notes-file notes-v0.4.0.md`.
    - npm packages: the publish workflows do not create a GitHub Release. After the package is on npm, create it: `gh release create browser-v0.3.0 --verify-tag --title "@openrum/browser 0.3.0" --prerelease --notes-file notes-browser-v0.3.0.md`.
    - Check the result with `gh release view <tag>`.
-5. A release does not update `https://openrum.dev`. If the owner wants the public site to show the new versions, deploy the static site through the configured static-site host, then check that the site prints the new versions.
+5. Merging the release preparation pull request to `main` automatically triggers Railway to rebuild and deploy `https://openrum.dev` with the new versions from `versions.json`; once that deploy finishes, check that the live site prints the new versions.
 
 Report the tags, the run links, the published image, Chart and npm versions, and the GitHub Release links to the owner.
 
@@ -143,7 +143,7 @@ The npm package and the Instance are upgraded by different people at different t
 
 The npm package is independent of the product, but the script an Instance serves at `/sdk/browser/X.Y.Z/` is built into its image, so Instances only serve a new SDK path after the next product release. When a release relies on a minimum version of the other side, write it in the release notes.
 
-Keep the docs for unreleased features in review until the corresponding artifact is published. The current public docs site shows one current version; the versioned static archive preserves the exact docs built from each tag, but the site does not yet serve archived versions at separate URLs. In the default release deploy mode, a merged release preparation pull request changes the versions the site prints only when the site is next deployed, which happens after the Product release is published.
+Keep the docs for unreleased features in review until the corresponding artifact is published. The current public docs site shows one current version; the versioned static archive preserves the exact docs built from each tag, but the site does not yet serve archived versions at separate URLs. Because Railway automatically deploys `https://openrum.dev` whenever `main` updates, merging a release preparation pull request updates the versions printed on the live site as soon as that deploy finishes, so merge it right before tagging and publishing the release artifacts.
 
 ## Publish
 
@@ -172,7 +172,7 @@ The tag workflow verifies ancestry and versions again. It accepts completed succ
 
 1. Verify the GitHub artifact SHA-256 digests before extraction and the package checksums after extraction. Merge the verified `amd64` and `arm64` OCI archives into one multi-arch OCI layout (`scripts/release/merge-oci-archives.mjs`) without rebuilding, then copy it to `ghcr.io/open-rum/openrum:0.1.1` with both architectures and attestations intact. Compare the registry index to the merged index and inspect the published image.
 2. Push `openrum-0.1.1.tgz` to `oci://ghcr.io/open-rum/charts`, then pull its metadata back.
-3. Attach the static docs archive built from the same commit to the GitHub Release. The live site is deployed separately through its static-site host, not from this archive.
+3. Attach the static docs archive built from the same commit to the GitHub Release. The live site deploys automatically from `main` via Railway, not from this archive.
 4. Create the GitHub Release with the artifacts attached and generated notes, only after the artifacts have been published. The releasing agent then replaces the notes with the reviewed ones (step 6 of the [Release procedure](#release-procedure)).
 
 The workflow does not deploy the public site; see [Public site deploys](#public-site-deploys).
@@ -189,7 +189,7 @@ The mutable Docker registry cache entry only stores intermediate build layers ac
 
 ## Public site deploys
 
-The public site (`openrum.dev`) is a static Astro + Starlight build (`apps/site/dist/`) with no API dependency. No release workflow deploys it, Product releases included (`release.yml` only attaches a versioned static archive to the GitHub Release). Publish updates to `openrum.dev` through your static-site host (for example Railway or Cloudflare Pages) from `main` whenever ready.
+The public site (`openrum.dev`) is a static Astro + Starlight build (`apps/site/dist/`) with no API dependency. Railway automatically builds and deploys it from `main` using `deploy/railway/site.Dockerfile` whenever changes merge to `main`. GitHub Actions release workflows do not deploy the live site (`release.yml` only attaches a versioned static archive to the GitHub Release), so no manual site deploy step is needed after a release.
 
 ## Publish the browser SDK
 

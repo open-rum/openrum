@@ -37,7 +37,7 @@ OpenRUM publishes five independently versioned targets:
 
 - **Release only what changed**: decide from each target's changed paths since its last tag (`pnpm release:status`). Only align all four targets to the same version when the user explicitly requests a full/milestone release.
 - **Native Android SDK (`open-rum/openrum-android`)**: developed, versioned, and published to Maven Central (`dev.openrum:openrum-{core,android,okhttp}`) independently in `https://github.com/open-rum/openrum-android` following that repository's `AGENTS.md` and `.github/workflows/release.yml`. It is not tracked in this repository's `versions.json`.
-- **Console changes (`apps/web`) ship inside the Product image**, so delivering Console changes requires a Product (`vX.Y.Z`) release, whereas public-site changes (`apps/site`) need no tag of their own and do not deploy with a release: they reach `openrum.dev` only when the static site host deploys `main`.
+- **Console changes (`apps/web`) ship inside the Product image**, so delivering Console changes requires a Product (`vX.Y.Z`) release, whereas public-site changes (`apps/site`) need no tag of their own: Railway automatically deploys `main` to `openrum.dev` on merge (using `deploy/railway/site.Dockerfile`).
 - **Breaking changes**: bump `minor` during `0.x` (`major` after `1.0`), call out upgrade and rollback steps at the top of the GitHub Release notes, and never rely on `helm rollback` to revert schema migrations.
 
 ## Release procedure
@@ -54,6 +54,6 @@ Do not run the Playwright end-to-end tests for a release. Never create tags thro
 
 ## Public site builds
 
-Releases, including Product releases, never deploy the public site (`openrum.dev`); a Product release only attaches the versioned static-site archive to the GitHub Release. Deploy the static output (`apps/site/dist/`) through your configured static-site host when needed.
+The live public site (`openrum.dev`) deploys automatically from `main` via Railway (`deploy/railway/site.Dockerfile`) whenever changes merge to `main`, including version updates in `versions.json`. GitHub Actions release workflows never deploy `openrum.dev`; a Product release only attaches the versioned static-site archive to the GitHub Release.
 
 Whenever a new repository path becomes an input to `pnpm site:build`, update the `site` path filter in `.github/workflows/ci.yml`.
