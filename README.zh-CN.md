@@ -27,7 +27,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT 许可证" /></a>
   <a href="https://openrum.dev/playground/?lang=zh"><img src="https://img.shields.io/badge/Live_Demo-Try_now-16a34a" alt="在线体验" /></a>
   <a href="https://openrum.dev/zh/docs/product/mcp/"><img src="https://img.shields.io/badge/MCP-17_Read--Only_Tools-8b5cf6" alt="MCP · AI Ready" /></a>
-  <a href="https://github.com/open-rum/openrum/pkgs/container/openrum"><img src="https://ghcr-badge.egpl.dev/open-rum/openrum/size?tag=0.7.3&amp;label=Docker%20amd64&amp;color=%232496ED" alt="Linux amd64 镜像压缩体积" /></a> <!-- versions.json:openrum -->
+  <a href="https://github.com/open-rum/openrum/pkgs/container/openrum"><img src="https://ghcr-badge.egpl.dev/open-rum/openrum/size?tag=0.7.4&amp;label=Docker%20amd64&amp;color=%232496ED" alt="Linux amd64 镜像压缩体积" /></a> <!-- versions.json:openrum -->
 </p>
 
 <p align="center"><a href="README.md">English</a> · <strong>简体中文</strong></p>
@@ -81,7 +81,7 @@
 
 <!-- versions.json:browser start -->
 ```html
-<script src="https://rum.example.com/sdk/browser/0.3.1/openrum.min.js"></script>
+<script src="https://rum.example.com/sdk/browser/0.3.2/openrum.min.js"></script>
 <script>
   OpenRUM.init({
     dsn: "PASTE_YOUR_PROJECT_DSN",

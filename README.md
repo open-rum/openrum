@@ -27,7 +27,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT License" /></a>
   <a href="https://openrum.dev/playground/?lang=en"><img src="https://img.shields.io/badge/Live_Demo-Try_now-16a34a" alt="Live demo" /></a>
   <a href="https://openrum.dev/docs/product/mcp/"><img src="https://img.shields.io/badge/MCP-17_Read--Only_Tools-8b5cf6" alt="MCP AI Ready" /></a>
-  <a href="https://github.com/open-rum/openrum/pkgs/container/openrum"><img src="https://ghcr-badge.egpl.dev/open-rum/openrum/size?tag=0.7.3&amp;label=Docker%20amd64&amp;color=%232496ED" alt="Compressed Linux amd64 image size" /></a> <!-- versions.json:openrum -->
+  <a href="https://github.com/open-rum/openrum/pkgs/container/openrum"><img src="https://ghcr-badge.egpl.dev/open-rum/openrum/size?tag=0.7.4&amp;label=Docker%20amd64&amp;color=%232496ED" alt="Compressed Linux amd64 image size" /></a> <!-- versions.json:openrum -->
 </p>
 
 <p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
@@ -81,7 +81,7 @@ Create a project in the Console, copy its client DSN, and initialize the SDK. Fo
 
 <!-- versions.json:browser start -->
 ```html
-<script src="https://rum.example.com/sdk/browser/0.3.1/openrum.min.js"></script>
+<script src="https://rum.example.com/sdk/browser/0.3.2/openrum.min.js"></script>
 <script>
   OpenRUM.init({
     dsn: "PASTE_YOUR_PROJECT_DSN",
