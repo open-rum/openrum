@@ -47,6 +47,7 @@ const (
 	SDKPlatformIOS               SDKPlatform = "ios"
 	SDKPlatformReactNative       SDKPlatform = "react-native"
 	SDKPlatformFlutter           SDKPlatform = "flutter"
+	SDKPlatformHarmonyOS         SDKPlatform = "harmonyos"
 	SDKPlatformWeChatMiniProgram SDKPlatform = "wechat-miniprogram"
 
 	// OverLimitReject refuses a request that is over the project's ingest
@@ -166,6 +167,7 @@ func IsNativeSDKPlatform(platform SDKPlatform) bool {
 		platform == SDKPlatformIOS ||
 		platform == SDKPlatformReactNative ||
 		platform == SDKPlatformFlutter ||
+		platform == SDKPlatformHarmonyOS ||
 		platform == SDKPlatformWeChatMiniProgram
 }
 

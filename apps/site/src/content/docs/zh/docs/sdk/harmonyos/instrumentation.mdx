@@ -1,0 +1,19 @@
+---
+title: HarmonyOS SDK · 异常与业务埋点
+description: 记录 ArkTS 异常、业务操作和请求结果。
+appliesTo: "开发者预览"
+---
+
+[快速接入](/zh/docs/sdk/harmonyos/)
+
+```ts
+rum.captureEvent('checkout_started');
+rum.recordRequest('POST', 'https://api.example.com/orders', 420, 503);
+rum.captureException(new Error('checkout failed'));
+```
+
+使用实测毫秒数和 HTTP 状态码，网络失败传 0。含账号密码的地址会被丢弃，查询参数和片段会被移除。路径、异常名称和事件名中不得包含个人信息。
+
+将捕获的 Error 传给 captureException。SDK 只发送异常类型和可识别的 .ets 栈帧，省略原始消息。在相同环境的问题列表中查看。
+
+[采样与发送](/zh/docs/sdk/harmonyos/delivery/)

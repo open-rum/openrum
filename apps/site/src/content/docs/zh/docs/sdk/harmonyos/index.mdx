@@ -1,0 +1,50 @@
+---
+title: HarmonyOS SDK
+description: 在鸿蒙 ArkTS 应用中接入 OpenRUM 并验证首个页面。
+appliesTo: "开发者预览"
+---
+
+import { Steps } from "@astrojs/starlight/components";
+
+源码预览版面向原生 HarmonyOS NEXT 应用（API 12 及以上）。页面和已处理异常需显式埋点，暂未支持原生崩溃和符号还原。
+
+在 [Playground](/playground/?lang=zh&sdk=harmonyos) 中使用 **Acme HarmonyOS** 模拟数据查看性能和异常堆栈。
+
+<Steps>
+
+1. 创建 **HarmonyOS** 项目并复制 DSN，确保设备可访问其 HTTPS 地址。将 [OpenRUM 仓库](https://github.com/open-rum/openrum) 中 `packages/harmonyos-sdk/src` 的两个文件复制到 `entry/src/main/ets/openrum/`，两份文件使用同一提交。
+
+2. 在现有的 `module.requestPermissions` 数组中添加网络权限。
+
+   ```json title="entry/src/main/module.json5"
+   { "name": "ohos.permission.INTERNET" }
+   ```
+
+3. 替换为项目 DSN 和应用的 bundleName，各页面共用这个实例。
+
+   ```ts title="entry/src/main/ets/common/Rum.ets"
+   import { createRum } from '../openrum/Harmony';
+
+   export const rum = createRum({
+     dsn: 'https://orr_pk_example@rum.example.com/ingest/v1/envelope',
+     packageName: 'com.example.shop',
+     environment: 'production'
+   });
+   ```
+
+4. 在页面顶部导入 `rum`，在页面组件的生命周期方法中调用。
+
+   ```ts title="entry/src/main/ets/pages/Index.ets"
+   import { rum } from '../common/Rum';
+
+   // Inside the @Entry component
+   onPageShow(): void {
+     rum.trackScreen('/home');
+   }
+   ```
+
+   打开页面，在生产环境的会话列表中查找 `/home`。
+
+</Steps>
+
+[页面与性能](/zh/docs/sdk/harmonyos/navigation/) · [异常与业务埋点](/zh/docs/sdk/harmonyos/instrumentation/) · [采样与发送](/zh/docs/sdk/harmonyos/delivery/) · [配置选项与 API](/zh/docs/sdk/harmonyos/options-and-api/) · [排查问题](/zh/docs/sdk/harmonyos/troubleshooting/)

@@ -264,37 +264,46 @@ export function settings(
         sdkConnected: true,
         lastSdkSeenAt: ago(0.1),
         lastMobile:
-          platformKind === "flutter"
+          platformKind === "harmonyos"
             ? {
-                os: "Android",
-                osVersion: "15",
-                model: "Pixel 9 Pro",
+                os: "HarmonyOS",
+                osVersion: "5.1",
+                model: "HUAWEI Mate 70",
                 release: releaseVersions[0],
-                dist: "flutter-380",
                 environment: project.environment,
                 sdkVersion: "0.0.0-dev",
               }
-            : platformKind === "react-native"
+            : platformKind === "flutter"
               ? {
                   os: "Android",
                   osVersion: "15",
                   model: "Pixel 9 Pro",
                   release: releaseVersions[0],
-                  dist: "android-240",
+                  dist: "flutter-380",
                   environment: project.environment,
-                  sdkVersion: reactNative,
+                  sdkVersion: "0.0.0-dev",
                 }
-              : platformKind === "wechat-miniprogram"
+              : platformKind === "react-native"
                 ? {
-                    os: "iOS",
-                    osVersion: "18.3",
-                    model: "iPhone 16 Pro",
+                    os: "Android",
+                    osVersion: "15",
+                    model: "Pixel 9 Pro",
                     release: releaseVersions[0],
-                    dist: "",
+                    dist: "android-240",
                     environment: project.environment,
-                    sdkVersion: wechatMiniProgram,
+                    sdkVersion: reactNative,
                   }
-                : undefined,
+                : platformKind === "wechat-miniprogram"
+                  ? {
+                      os: "iOS",
+                      osVersion: "18.3",
+                      model: "iPhone 16 Pro",
+                      release: releaseVersions[0],
+                      dist: "",
+                      environment: project.environment,
+                      sdkVersion: wechatMiniProgram,
+                    }
+                  : undefined,
         lastEventReceivedAt: ago(0.2),
         lastEventQueryableAt: ago(0.3),
         lastRejectReason: null,

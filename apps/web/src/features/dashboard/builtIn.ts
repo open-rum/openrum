@@ -151,10 +151,11 @@ function webDashboard(): { schemaVersion: 1; widgets: Widget[] } {
 }
 
 // Reuse the editable catalog widgets without carrying browser-only metrics
-// into Flutter or Mini Program projects. Saved personal dashboards are unchanged.
+// into Flutter, HarmonyOS or Mini Program projects. Saved personal dashboards are unchanged.
 export function defaultDashboard(platform?: SDKPlatform) {
   const config = webDashboard();
-  if (platform !== "wechat-miniprogram" && platform !== "flutter") return config;
+  if (platform !== "wechat-miniprogram" && platform !== "harmonyos" && platform !== "flutter")
+    return config;
   const ids = [
     "traffic",
     "devices",

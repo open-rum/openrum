@@ -47,7 +47,7 @@ export function identity(
   const serial = family * 100000 + variant * 100 + i;
   const seed = String(serial).padStart(6, "0");
   const suffix = Date.parse(timestamp).toString(16).padStart(12, "0");
-  const key = `${seed}${slot}${environment === "staging" ? 1 : 0}-b118-4904-8021-${suffix}`;
+  const key = `${seed}${slot.toString(16)}${environment === "staging" ? 1 : 0}-b118-4904-8021-${suffix}`;
   return {
     ...visitor(i, environment),
     sessionId: key,
@@ -208,10 +208,10 @@ export function vitalSample(
 }
 
 export function decodeIdentity(id: string) {
-  if (!/^[1-6]\d{5}\d[01]-b11[89]-4904-8021-[a-f0-9]{12}$/.test(id)) return;
+  if (!/^[1-6]\d{5}[0-9a-f][01]-b11[89]-4904-8021-[a-f0-9]{12}$/.test(id)) return;
   return {
     family: Number(id[0]),
-    slot: Number(id[6]),
+    slot: parseInt(id[6], 16),
     variant: Number(id.slice(1, 4)),
     i: Number(id.slice(4, 6)),
     environment: id[7] === "1" ? "staging" : "production",

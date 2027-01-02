@@ -13,7 +13,7 @@ func TestBuildMobileAndReactNativeScenariosPassSchemaValidation(t *testing.T) {
 	to := time.Date(2026, 12, 29, 8, 0, 0, 0, time.UTC)
 	from := to.Add(-6 * time.Hour)
 
-	for _, platform := range []string{"ios", "android", "react-native", "flutter", "wechat-miniprogram"} {
+	for _, platform := range []string{"ios", "android", "react-native", "harmonyos", "flutter", "wechat-miniprogram"} {
 		t.Run(platform, func(t *testing.T) {
 			scenario := AdaptScenarioForPlatform(PresetScenario("storefront", from, to), platform)
 			scenario.Environment = "production"

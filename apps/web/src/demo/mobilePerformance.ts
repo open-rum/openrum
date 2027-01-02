@@ -81,7 +81,7 @@ export function mockMobilePerformance(
 ): MobilePerformanceResponse {
   const kind = demoPlatformKind(projectId);
   const platform = kind === "web" ? "ios" : kind;
-  const multiOS = platform !== "ios" && platform !== "android";
+  const multiOS = platform !== "harmonyos" && platform !== "ios" && platform !== "android";
   const requestedOS = q.get("os")?.trim() || "";
   const spec = MOBILE_DEMO_SPECS[platform];
   const cfg = profile(projectId);
@@ -267,9 +267,14 @@ export function mockMobilePerformance(
         ? spec.deviceModels.filter((m) =>
             requestedOS === "iOS"
               ? m.startsWith("iPhone") || m.startsWith("iPad")
-              : requestedOS === "macOS"
-                ? m.includes("MacBook")
-                : !m.startsWith("iPhone") && !m.startsWith("iPad") && !m.includes("MacBook"),
+              : requestedOS === "HarmonyOS"
+                ? m.includes("HUAWEI")
+                : requestedOS === "macOS"
+                  ? m.includes("MacBook")
+                  : !m.includes("HUAWEI") &&
+                    !m.startsWith("iPhone") &&
+                    !m.startsWith("iPad") &&
+                    !m.includes("MacBook"),
           )
         : spec.deviceModels;
     const filteredOSVersions =

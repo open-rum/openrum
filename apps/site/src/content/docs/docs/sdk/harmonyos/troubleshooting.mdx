@@ -1,0 +1,17 @@
+---
+title: HarmonyOS SDK · Troubleshooting
+description: Diagnose missing events and stack frames.
+appliesTo: "Developer preview"
+---
+
+[Quick start](/docs/sdk/harmonyos/)
+
+## No sessions
+
+Check the Internet permission, device certificate trust and DSN. Confirm that the app calls trackScreen. Check for a POST to `/ingest/v1/envelope` and match the environment and time range in the Console. A 401 suggests a stale key. Copy the current DSN.
+
+## Missing data
+
+For missing API calls, check project sampling and start a new instance after a configuration change. If an issue shows only its type, inspect the original stack locally. Unrecognized frames and original messages are omitted for privacy.
+
+[Sampling and delivery](/docs/sdk/harmonyos/delivery/)

@@ -1,0 +1,19 @@
+---
+title: HarmonyOS SDK · 页面与性能
+description: 在 ArkUI 中记录页面展示和启动耗时。
+appliesTo: "开发者预览"
+---
+
+[快速接入](/zh/docs/sdk/harmonyos/)
+
+在 `onPageShow` 或 Navigation 目标页显示回调中调用 `trackScreen`，每个页面选一个回调。每次调用产生新的页面 ID。使用不含用户标识的路由模板。
+
+```ts
+rum.trackScreen('/product/:id');
+rum.recordMobileVital('TTID', 310);
+rum.recordMobileVital('TTFD', 820);
+```
+
+将示例值替换为开始导航到首帧可见（TTID）和内容可用（TTFD）的实际毫秒数。切换页面后丢弃上一页的延迟回调。在性能页选择路由查看分布。
+
+[配置选项与 API](/zh/docs/sdk/harmonyos/options-and-api/)

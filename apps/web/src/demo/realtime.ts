@@ -6,7 +6,13 @@ import type {
   RealtimeSummary,
 } from "@/lib/api/realtime";
 import { sessions as demoSessions } from "./activity";
-import { flutterFailures, demoPlatformKind, MOBILE_DEMO_SPECS, profile } from "./storefront";
+import {
+  harmonyFailures,
+  flutterFailures,
+  demoPlatformKind,
+  MOBILE_DEMO_SPECS,
+  profile,
+} from "./storefront";
 
 interface DemoCitySeed {
   country: string;
@@ -206,15 +212,17 @@ function buildDemoFeedItems(
   const activeErrors =
     kind === "flutter"
       ? flutterFailures
-      : kind === "ios"
-        ? DEMO_IOS_ERRORS
-        : kind === "android"
-          ? DEMO_ANDROID_ERRORS
-          : kind === "react-native"
-            ? DEMO_RN_ERRORS
-            : kind === "wechat-miniprogram"
-              ? DEMO_WXMP_ERRORS
-              : DEMO_ERRORS;
+      : kind === "harmonyos"
+        ? harmonyFailures
+        : kind === "ios"
+          ? DEMO_IOS_ERRORS
+          : kind === "android"
+            ? DEMO_ANDROID_ERRORS
+            : kind === "react-native"
+              ? DEMO_RN_ERRORS
+              : kind === "wechat-miniprogram"
+                ? DEMO_WXMP_ERRORS
+                : DEMO_ERRORS;
 
   const items: RealtimeFeedItem[] = [];
   // Advance one new event every ~1.8s so the pop-in feed streams continuously in demo mode.
@@ -266,15 +274,17 @@ function buildDemoFeedItems(
       referrer: ref,
       browser: mobileSpec ? "" : DEMO_BROWSERS[Math.abs(seq) % DEMO_BROWSERS.length],
       os:
-        kind === "react-native" || kind === "flutter"
-          ? Math.abs(seq) % 2 === 0
-            ? "iOS"
-            : "Android"
-          : kind === "wechat-miniprogram"
-            ? (["iOS", "Android", "HarmonyOS", "macOS"] as const)[Math.abs(seq) % 4]
-            : mobileSpec
-              ? mobileSpec.os
-              : DEMO_OS[Math.abs(seq + 1) % DEMO_OS.length],
+        kind === "flutter"
+          ? ["iOS", "Android", "HarmonyOS"][Math.abs(seq) % 3]
+          : kind === "react-native"
+            ? Math.abs(seq) % 2 === 0
+              ? "iOS"
+              : "Android"
+            : kind === "wechat-miniprogram"
+              ? (["iOS", "Android", "HarmonyOS", "macOS"] as const)[Math.abs(seq) % 4]
+              : mobileSpec
+                ? mobileSpec.os
+                : DEMO_OS[Math.abs(seq + 1) % DEMO_OS.length],
       deviceType: mobileSpec
         ? Math.abs(seq) % 5 === 0
           ? "tablet"

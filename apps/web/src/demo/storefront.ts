@@ -79,6 +79,7 @@ function example(
 // Stable IDs and profiles survive reordering and fresh-tab event links.
 export const examples = [
   { item: project, slot: 0, volume: 1, errors: 1, latency: 1, phase: 0 },
+  example(14, 0, "Acme HarmonyOS", "harmonyos", 1.12, 0.94, 1.03, "Runner Pro · HarmonyOS"),
   example(5, 0, "Acme iOS", "ios", 1.25, 0.85, 0.92, tr("Runner Pro · iOS 原生客户端")),
   example(6, 0, "Acme Android", "android", 1.55, 1.35, 1.18, tr("Runner Pro · Android 原生客户端")),
   example(
@@ -126,6 +127,7 @@ export function demoPlatformKind(id?: string): "web" | MobileDemoPlatform {
   const platform = id ? profile(id).item.sdkPlatform : project.sdkPlatform;
   return platform === "ios" ||
     platform === "android" ||
+    platform === "harmonyos" ||
     platform === "flutter" ||
     platform === "react-native" ||
     platform === "wechat-miniprogram"
@@ -133,6 +135,16 @@ export function demoPlatformKind(id?: string): "web" | MobileDemoPlatform {
     : "web";
 }
 
+export const harmonyFailures = [
+  {
+    type: "BusinessError",
+    fn: "submitOrder",
+    file: "Checkout.ets",
+    message: "Order submission failed",
+  },
+  { type: "TypeError", fn: "loadCart", file: "Cart.ets", message: "Missing cart item" },
+  { type: "RangeError", fn: "selectSize", file: "Product.ets", message: "Invalid size index" },
+];
 export const flutterFailures = [
   {
     type: "StateError",
@@ -260,16 +272,24 @@ export const MOBILE_DEMO_SPECS = {
       "/Profile",
     ],
   },
+  harmonyos: {
+    os: "HarmonyOS",
+    releases: ["3.8.0", "3.7.4", "3.7.0"],
+    osVersions: ["5.1", "5.0", "6.0"],
+    deviceModels: ["HUAWEI Mate 70", "HUAWEI Pura 80", "HUAWEI Mate 80"],
+    routes: ["/home", "/product", "/checkout", "/cart", "/search", "/orders", "/profile"],
+  },
   flutter: {
     os: "iOS",
     releases: ["shop-42", "shop-41", "shop-40"],
-    osVersions: ["iOS 18.3", "Android 15", "iOS 17.6", "Android 14"],
+    osVersions: ["iOS 18.3", "Android 15", "iOS 17.6", "Android 14", "HarmonyOS 5.1"],
     deviceModels: [
       "iPhone 16 Pro",
       "Pixel 9 Pro",
       "iPhone 15 Pro Max",
       "Galaxy S24 Ultra",
       "Xiaomi 14",
+      "HUAWEI Mate 70",
     ],
     routes: ["/home", "/product", "/checkout", "/cart", "/search", "/orders", "/profile"],
   },

@@ -1,4 +1,6 @@
 export default {
+  "复制 packages/harmonyos-sdk/src 到 entry/src/main/ets/openrum，声明 ohos.permission.INTERNET 并替换示例包名。":
+    "Copy packages/harmonyos-sdk/src to entry/src/main/ets/openrum, declare ohos.permission.INTERNET and replace the sample bundle name.",
   "在 runApp 前初始化，并将观察器添加到 MaterialApp。":
     "Initialize before runApp and add the observer to MaterialApp.",
   最近接收的应用数据: "Last accepted app data",

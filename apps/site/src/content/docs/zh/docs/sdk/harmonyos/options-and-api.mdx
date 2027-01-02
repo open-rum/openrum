@@ -1,0 +1,19 @@
+---
+title: HarmonyOS SDK · 配置选项与 API
+description: 配置共享实例并选择指标单位。
+appliesTo: "开发者预览"
+---
+
+[快速接入](/zh/docs/sdk/harmonyos/)
+
+向 `createRum` 传入项目 `dsn` 和应用 `packageName`。可选的 `environment` 默认为 production，设置 `release` 为应用版本可按版本比较。每个实例使用随机匿名 ID 开启新会话。
+
+| API | 用法 |
+| --- | --- |
+| `trackScreen(name)` | [页面与性能](/zh/docs/sdk/harmonyos/navigation/) |
+| `recordMobileVital(name, value)` | APP_START_COLD, APP_START_WARM, TTID, TTFD (ms) |
+| `recordMobileVital(name, value)` | SLOW_FRAME_RATE, FROZEN_FRAME_RATE (0–100%) |
+| `captureException(error, handled = true)` | [异常与业务埋点](/zh/docs/sdk/harmonyos/instrumentation/) |
+| `captureEvent(name)` | 最多 80 个字符 |
+| `recordRequest(method, url, durationMs, status)` | HTTP, HTTPS |
+| `flush()` | [采样与发送](/zh/docs/sdk/harmonyos/delivery/) |

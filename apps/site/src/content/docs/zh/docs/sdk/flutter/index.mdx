@@ -10,6 +10,10 @@ import { CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
 
 打开 [Flutter Playground](/playground/?lang=zh&sdk=flutter)，使用 **Acme Flutter** 的模拟数据体验控制台。在性能页切换 Android 和 iOS，再打开一个问题查看 Dart 堆栈。
 
+## 鸿蒙上的 Flutter
+
+如果应用已运行在 OpenHarmony 版 Flutter 上，继续使用同一个 Dart 包和 **Flutter** 项目。在 entry 模块声明 `ohos.permission.INTERNET`。运行时返回的 `ohos`、`openharmony` 和 `harmonyos` 统一显示为 **HarmonyOS**，可在性能页筛选。这项适配仍处于实验阶段，请在目标设备上验证。原生 ArkTS 应用请使用 [HarmonyOS SDK](/zh/docs/sdk/harmonyos/)。
+
 ## 接入应用
 
 需要 Flutter 3.19 及以上版本和 Dart 3.3 及以上版本。两端可共用一个项目，直接通过 Git 安装。

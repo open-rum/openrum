@@ -1,4 +1,4 @@
-import { flutterFailures, demoPlatformKind, clientRow } from "@/demo/storefront";
+import { harmonyFailures, flutterFailures, demoPlatformKind, clientRow } from "@/demo/storefront";
 import { nativeDiagnosis } from "./nativeDiagnosis";
 import { tr } from "@/i18n";
 import type {
@@ -974,16 +974,22 @@ function buildFacets(
 // Preserve fingerprints so sample and session deep links can reconstruct the same failure.
 function projectSeeds(projectId: string) {
   const kind = demoPlatformKind(projectId);
-  if (kind === "flutter")
+  if (kind === "flutter" || kind === "harmonyos")
     return ISSUE_SEEDS.map((seed, index) => {
       const client = clientRow(kind, index, seed.route);
-      const { fn, file, type, message } = flutterFailures[index % flutterFailures.length];
-      const source = "package:shop/" + file;
+      const failures = kind === "flutter" ? flutterFailures : harmonyFailures;
+      const { fn, file, type, message } = failures[index % failures.length];
+      const source = (kind === "flutter" ? "package:shop/" : "entry/src/main/ets/pages/") + file;
       return {
         ...seed,
         title: message,
         errorType: type,
-        mechanism: type === "FlutterError" ? "flutter.framework" : "flutter.platform",
+        mechanism:
+          kind === "harmonyos"
+            ? "arkts.manual"
+            : type === "FlutterError"
+              ? "flutter.framework"
+              : "flutter.platform",
         handled: false,
         primaryOs: client.os,
         primaryDevice: "mobile",

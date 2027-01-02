@@ -1,0 +1,13 @@
+---
+title: HarmonyOS SDK · Sampling and delivery
+description: Understand session sampling and in-memory delivery.
+appliesTo: "Developer preview"
+---
+
+[Quick start](/docs/sdk/harmonyos/)
+
+Each instance draws one sampling value. The SDK reads project settings from `/api/v1/sdk/config` before sending. Without configuration, sessions and errors default to 100% and requests to 20%. Errors can be sampled independently. Emergency sampling caps all three.
+
+The queue holds 100 events in memory and sends up to 10 per page per batch. Failed batches are dropped. HTTP 429 clears the queue and pauses delivery according to Retry-After, defaulting to 60 seconds. Await `rum.flush()` before a controlled exit. It waits for attempts and cannot guarantee persistence.
+
+[Troubleshooting](/docs/sdk/harmonyos/troubleshooting/)

@@ -22,6 +22,15 @@ export function androidGradleSnippet(): string {
 
 /** SDK initialisation for a package-manager install, placed as the platform expects. */
 export function integrationSnippet(platform: SDKPlatform, dsn: string | null, environment: string) {
+  if (platform === "harmonyos") {
+    return `import { createRum } from '../openrum/Harmony';
+
+export const rum = createRum({
+  dsn: ${JSON.stringify(dsn ?? "<YOUR_DSN>")},
+  environment: ${JSON.stringify(environment)},
+  packageName: 'com.example.shop'
+});`;
+  }
   if (platform === "flutter") {
     const literal = (value: string) => JSON.stringify(value).replaceAll("$", "\\$");
     return `import 'package:flutter/material.dart';

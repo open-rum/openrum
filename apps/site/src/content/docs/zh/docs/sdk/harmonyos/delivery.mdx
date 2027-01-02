@@ -1,0 +1,13 @@
+---
+title: HarmonyOS SDK · 采样与发送
+description: 了解会话采样与内存队列的发送行为。
+appliesTo: "开发者预览"
+---
+
+[快速接入](/zh/docs/sdk/harmonyos/)
+
+每个实例使用一个固定采样随机值。发送前从 `/api/v1/sdk/config` 获取项目配置。未获取到配置时会话和异常默认采样 100%，请求默认采样 20%。异常可独立采样，紧急采样上限对三者均生效。
+
+内存队列最多保存 100 条事件，按页面分批发送，每批最多 10 条。失败批次会丢弃。收到 429 后清空队列并按 Retry-After 暂停发送，默认 60 秒。主动退出前可调用 `await rum.flush()` 等待发送结束，无法保证入库。
+
+[排查问题](/zh/docs/sdk/harmonyos/troubleshooting/)

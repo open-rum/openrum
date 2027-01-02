@@ -22,6 +22,7 @@ func TestHandlerAllowsOriginlessRequestsForNativeMobileProjects(t *testing.T) {
 		{platform: metadata.SDKPlatformAndroid, sdkName: "openrum-android", key: "orr_pk_android"},
 		{platform: metadata.SDKPlatformIOS, sdkName: "openrum-ios", key: "orr_pk_ios"},
 		{platform: metadata.SDKPlatformReactNative, sdkName: "@openrum/react-native", key: "orr_pk_rn"},
+		{platform: metadata.SDKPlatformHarmonyOS, sdkName: "openrum-harmonyos", key: "orr_pk_harmonyos"},
 		{platform: metadata.SDKPlatformFlutter, sdkName: "openrum-flutter", key: "orr_pk_flutter"},
 		{platform: metadata.SDKPlatformWeChatMiniProgram, sdkName: "@openrum/wechat-miniprogram", key: "orr_pk_wxmp"},
 	} {

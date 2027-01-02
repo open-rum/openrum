@@ -1,0 +1,50 @@
+---
+title: HarmonyOS SDK
+description: Connect an ArkTS app to OpenRUM and verify its first screen.
+appliesTo: "Developer preview"
+---
+
+import { Steps } from "@astrojs/starlight/components";
+
+This source preview targets native HarmonyOS NEXT apps (API 12 or later). Instrument screens and handled errors explicitly. Native crashes and symbolication are outside this preview.
+
+Explore **Acme HarmonyOS** with simulated data in the [Playground](/playground/?lang=en&sdk=harmonyos).
+
+<Steps>
+
+1. Create a **HarmonyOS** project and copy its DSN. Use HTTPS reachable from your device. Copy both files from `packages/harmonyos-sdk/src` in the [OpenRUM repository](https://github.com/open-rum/openrum) into `entry/src/main/ets/openrum/`. Keep both files at the same revision.
+
+2. Add the network permission to the existing `module.requestPermissions` list.
+
+   ```json title="entry/src/main/module.json5"
+   { "name": "ohos.permission.INTERNET" }
+   ```
+
+3. Use your DSN and bundle name. Share this instance across pages.
+
+   ```ts title="entry/src/main/ets/common/Rum.ets"
+   import { createRum } from '../openrum/Harmony';
+
+   export const rum = createRum({
+     dsn: 'https://orr_pk_example@rum.example.com/ingest/v1/envelope',
+     packageName: 'com.example.shop',
+     environment: 'production'
+   });
+   ```
+
+4. Import `rum` in your page and call it in the existing lifecycle method.
+
+   ```ts title="entry/src/main/ets/pages/Index.ets"
+   import { rum } from '../common/Rum';
+
+   // Inside the @Entry component
+   onPageShow(): void {
+     rum.trackScreen('/home');
+   }
+   ```
+
+   Open the page and check Sessions for `/home` in production.
+
+</Steps>
+
+[Screens and performance](/docs/sdk/harmonyos/navigation/) · [Errors and instrumentation](/docs/sdk/harmonyos/instrumentation/) · [Sampling and delivery](/docs/sdk/harmonyos/delivery/) · [Options and API](/docs/sdk/harmonyos/options-and-api/) · [Troubleshooting](/docs/sdk/harmonyos/troubleshooting/)
