@@ -335,6 +335,10 @@ export default defineConfig({
               ],
             },
             {
+              slug: "docs/sdk/flutter",
+              label: "Flutter SDK",
+            },
+            {
               label: "WeChat Mini Program SDK",
               translations: { zh: "微信小程序 SDK", "zh-CN": "微信小程序 SDK" },
               collapsed: true,

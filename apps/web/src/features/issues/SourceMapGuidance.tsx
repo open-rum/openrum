@@ -3,7 +3,7 @@ import { locale } from "@/i18n";
 import { ChevronDownIcon, FileWarningIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { releaseUploadPath } from "@/features/releases/releaseLinks";
-import { getSymbolProfile } from "@/features/releases/symbolProfile";
+import { getSymbolProfile, supportsDebugArtifacts } from "@/features/releases/symbolProfile";
 import type { EventDetail } from "@/lib/api/issues";
 import type { SDKPlatform } from "@/lib/api/projects";
 import { docsUrl } from "@/lib/docs";
@@ -22,7 +22,7 @@ export function SourceMapGuidance({
   event: EventDetail;
   sdkPlatform?: SDKPlatform;
 }) {
-  if (!needsSourceMapGuidance(event)) return null;
+  if (!supportsDebugArtifacts(sdkPlatform) || !needsSourceMapGuidance(event)) return null;
   const platform =
     sdkPlatform === "react-native" && event.errorMechanism?.startsWith("rn.android.")
       ? "android"

@@ -19,7 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ProjectPlatformIcon, findProjectPlatform } from "@/features/projects/projectPlatforms";
-import { getSymbolProfile } from "@/features/releases/symbolProfile";
+import { getSymbolProfile, supportsDebugArtifacts } from "@/features/releases/symbolProfile";
 import { SnippetCode } from "@/features/onboarding/SnippetCode";
 import { channelKind } from "@/features/settings/channels/channelKinds";
 import { ChannelKindIcon } from "@/features/settings/channels/ChannelKindIcon";
@@ -104,7 +104,7 @@ export function ProjectIntegrations({ project }: { project: Project }) {
       <MCPIntegration />
       <IntegrationGroup title={tr("当前项目")}>
         <SdkIntegration project={project} />
-        <ArtifactIntegration project={project} />
+        {supportsDebugArtifacts(project.sdkPlatform) && <ArtifactIntegration project={project} />}
       </IntegrationGroup>
       <IntegrationGroup title={tr("当前组织")}>
         <ChannelsIntegration project={project} />

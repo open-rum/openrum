@@ -59,7 +59,9 @@ export function SessionFilterComposer({
     replaces: ({ field }) => field === key,
   });
   const shortcuts =
-    sdkPlatform === "react-native" || sdkPlatform === "wechat-miniprogram"
+    sdkPlatform === "flutter" ||
+    sdkPlatform === "react-native" ||
+    sdkPlatform === "wechat-miniprogram"
       ? ["iOS", "Android", ...(sdkPlatform === "wechat-miniprogram" ? ["HarmonyOS"] : [])].map(
           (os) => shortcut("os", os),
         )

@@ -12,7 +12,8 @@ vi.mock("@tanstack/react-router", () => ({ useParams: () => route }));
 vi.mock("@/features/devdata/DevDataPage", () => ({
   DevDataQuickEntry: ({ trigger }: { trigger?: React.ReactNode }) => <>{trigger}</>,
 }));
-vi.mock("@/lib/api/projects", () => ({
+vi.mock("@/lib/api/projects", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/projects")>()),
   getProject: async (id: string) => ({ id, organizationId: id === "p1" ? "org1" : "org2" }),
 }));
 vi.mock("@/lib/api/performance", async (importOriginal) => ({

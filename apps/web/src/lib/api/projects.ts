@@ -25,6 +25,7 @@ export type SDKPlatform =
   | "svelte"
   | "android"
   | "ios"
+  | "flutter"
   | "react-native"
   | "wechat-miniprogram";
 
@@ -32,6 +33,7 @@ export function isNativeSDKPlatform(platform?: SDKPlatform): boolean {
   return (
     platform === "android" ||
     platform === "ios" ||
+    platform === "flutter" ||
     platform === "react-native" ||
     platform === "wechat-miniprogram"
   );

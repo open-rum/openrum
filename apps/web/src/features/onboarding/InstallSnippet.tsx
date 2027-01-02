@@ -45,6 +45,10 @@ const platformPlacement: Record<SDKPlatform, { file: string; instruction: string
     file: "MyApp.swift",
     instruction: tr("在应用启动入口（App.init 或 AppDelegate）中初始化一次。"),
   },
+  flutter: {
+    file: "lib/main.dart",
+    instruction: tr("在 runApp 前初始化，并将观察器添加到 MaterialApp。"),
+  },
   "react-native": {
     file: "App.tsx",
     instruction: tr("在应用入口（App.tsx 或 index.js）中初始化一次。"),
@@ -88,6 +92,43 @@ export function InstallSnippet({ dsn, environment, platform }: InstallSnippetPro
     } catch {
       toast.error(tr("复制失败，请手动复制"));
     }
+  }
+
+  if (platform === "flutter") {
+    const dependency = `dependencies:
+  openrum:
+    git:
+      url: https://github.com/open-rum/openrum.git
+      path: packages/flutter-sdk`;
+    return (
+      <div className="flex min-w-0 flex-col gap-5">
+        <section className="space-y-2">
+          <h3 className="font-medium">{tr("安装 SDK")}</h3>
+          <Snippet
+            value={dependency}
+            label="pubspec.yaml"
+            copyLabel={tr("复制配置")}
+            copied={copied === "install"}
+            onCopy={() => void copy("install", dependency)}
+          />
+          <code>flutter pub get</code>
+        </section>
+        <section className="space-y-2">
+          <h3 className="font-medium">{tr("初始化 SDK")}</h3>
+          <p>{placement.instruction}</p>
+          <Snippet
+            value={packageSnippet}
+            label={placement.file}
+            copyLabel={tr("复制配置")}
+            copied={copied === "package"}
+            onCopy={() => void copy("package", packageSnippet)}
+          />
+          <a className="link" href={docsUrl("sdk/flutter/")}>
+            Flutter SDK
+          </a>
+        </section>
+      </div>
+    );
   }
 
   if (platform === "wechat-miniprogram") {

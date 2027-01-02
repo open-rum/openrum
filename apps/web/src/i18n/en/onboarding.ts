@@ -1,4 +1,6 @@
 export default {
+  "在 runApp 前初始化，并将观察器添加到 MaterialApp。":
+    "Initialize before runApp and add the observer to MaterialApp.",
   最近接收的应用数据: "Last accepted app data",
   设备: "Device",
   应用版本: "App version",

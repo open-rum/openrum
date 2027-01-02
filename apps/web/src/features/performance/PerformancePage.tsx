@@ -44,7 +44,7 @@ import {
   type PerformanceResponse,
   type PerformanceMetricName,
 } from "@/lib/api/performance";
-import type { Project } from "@/lib/api/projects";
+import { isNativeSDKPlatform, type Project } from "@/lib/api/projects";
 import { ProjectPlatformIcon } from "@/features/projects/projectPlatforms";
 import { MobilePerformanceView } from "./MobilePerformanceView";
 import { useRouteProject } from "@/lib/projects/useRouteProject";
@@ -97,12 +97,7 @@ export function PerformancePage() {
         description={tr("请确认项目权限，或创建项目并接入 SDK。")}
       />
     );
-  if (
-    project.sdkPlatform === "ios" ||
-    project.sdkPlatform === "android" ||
-    project.sdkPlatform === "react-native" ||
-    project.sdkPlatform === "wechat-miniprogram"
-  ) {
+  if (isNativeSDKPlatform(project.sdkPlatform)) {
     return <MobilePerformanceView key={project.id} project={project} />;
   }
   return <ProjectPerformance key={project.id} project={project} />;

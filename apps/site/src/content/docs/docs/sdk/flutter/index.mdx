@@ -1,0 +1,73 @@
+---
+title: Flutter SDK
+description: Monitor Flutter screens, exceptions and API requests on Android and iOS.
+appliesTo: "Developer preview"
+---
+
+import { Steps } from "@astrojs/starlight/components";
+
+This source package targets Android and iOS. Flutter Web, desktop apps, native crashes and Dart symbolication are outside this preview.
+
+## Connect an app
+
+<Steps>
+
+1. Create a **Flutter** project in the Console and copy its DSN. Use an HTTPS endpoint reachable from the device. On Android, declare the Internet permission in the release manifest.
+
+   ```xml title="android/app/src/main/AndroidManifest.xml"
+   <uses-permission android:name="android.permission.INTERNET" />
+   ```
+
+2. Add the Git dependency and run `flutter pub get`. Commit the app lockfile to pin the resolved revision.
+
+   ```yaml title="pubspec.yaml"
+   dependencies:
+     openrum:
+       git:
+         url: https://github.com/open-rum/openrum.git
+         path: packages/flutter-sdk
+   ```
+
+3. Replace the DSN and package name. Set `environment` to a configured project environment. Add the observer to your existing navigator.
+
+   ```dart title="lib/main.dart"
+   import 'package:flutter/material.dart';
+   import 'package:openrum/openrum.dart';
+
+   void main() {
+     WidgetsFlutterBinding.ensureInitialized();
+     final rum = OpenRum(
+       dsn: 'https://orr_pk_example@rum.example.com/ingest/v1/envelope',
+       packageName: 'com.example.shop',
+       environment: 'production',
+       release: 'shop-42',
+     );
+     rum.installErrorHandlers();
+     runApp(MaterialApp(
+       navigatorObservers: [rum.navigatorObserver],
+       home: Scaffold(body: Center(child: ElevatedButton(
+         onPressed: () => rum.captureEvent('checkout_started'),
+         child: const Text('Checkout'),
+       ))),
+     ));
+   }
+   ```
+
+4. Launch the app and tap Checkout. Check Realtime for the initial screen and `checkout_started`. If absent, check device connectivity, the DSN, environment and project sampling.
+
+</Steps>
+
+## Capture and privacy
+
+The observer reports page pushes, replacements and returns. TTID measures the interval from navigation to the next Flutter post-frame callback. Unnamed pages share `/unnamed`. For custom routing use `trackScreen` instead of the observer. Use stable paths without identifiers. Query strings and fragments are removed.
+
+```dart
+rum.trackScreen('/checkout');
+rum.recordMobileVital('TTFD', 850);
+rum.recordRequest('GET', Uri.parse('https://api.example.com/cart'),
+    const Duration(milliseconds: 120), status: 200);
+```
+
+Use measured durations in milliseconds. Requests are recorded manually without headers or bodies. The error handlers chain existing Flutter and root isolate handlers. Use `rum.captureException(error, stack)` for caught errors. The SDK sends exception types and stacks. Keep secrets out of stacks and supply only sanitized text through the optional `errorMessage` callback.
+
+Each client starts a session with a random anonymous ID unless you supply `anonymousUserId`. Sampling uses project settings when available. The in-memory queue holds up to 100 events. Failed sends are dropped. `await rum.flush()` waits for pending attempts. `await rum.close()` also detaches handlers and closes the owned client.
