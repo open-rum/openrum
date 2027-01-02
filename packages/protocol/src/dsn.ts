@@ -1,5 +1,5 @@
 export const OPENRUM_INGEST_PATH = "/ingest/v1/envelope";
-export const OPENRUM_BROWSER_SDK_VERSION = "0.3.1"; // versions.json:browser
+export const OPENRUM_BROWSER_SDK_VERSION = "0.3.2"; // versions.json:browser
 export const OPENRUM_BROWSER_SDK_PATH = `/sdk/browser/${OPENRUM_BROWSER_SDK_VERSION}/openrum.min.js`;
 
 export type ParsedOpenRUMDSN = {
