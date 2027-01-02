@@ -1,0 +1,17 @@
+---
+title: HarmonyOS SDK · 排查问题
+description: 排查事件或堆栈缺失。
+appliesTo: "开发者预览"
+---
+
+[快速接入](/zh/docs/sdk/harmonyos/)
+
+## 没有会话
+
+检查网络权限、设备证书信任和 DSN，确认页面调用 trackScreen。检查是否向 `/ingest/v1/envelope` 发送 POST 请求，并核对控制台环境和时间范围。若返回 401，请重新复制当前 DSN。
+
+## 数据不完整
+
+若缺少 API 请求，检查项目采样设置，配置变更后新建实例验证。若问题仅显示类型，可在本地检查原始堆栈。为保护隐私，SDK 会忽略未识别的栈帧和原始消息。
+
+[采样与发送](/zh/docs/sdk/harmonyos/delivery/)

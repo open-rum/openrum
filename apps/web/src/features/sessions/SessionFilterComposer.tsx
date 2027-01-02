@@ -62,8 +62,8 @@ export function SessionFilterComposer({
     sdkPlatform === "flutter" ||
     sdkPlatform === "react-native" ||
     sdkPlatform === "wechat-miniprogram"
-      ? ["iOS", "Android", ...(sdkPlatform === "wechat-miniprogram" ? ["HarmonyOS"] : [])].map(
-          (os) => shortcut("os", os),
+      ? ["iOS", "Android", ...(sdkPlatform !== "react-native" ? ["HarmonyOS"] : [])].map((os) =>
+          shortcut("os", os),
         )
       : [
           shortcut("device", "mobile", tr("移动端")),
@@ -104,7 +104,7 @@ function sessionFields(
 ): SearchQueryField[] {
   const web = !isNativeSDKPlatform(platform);
   const wechat = platform === "wechat-miniprogram";
-  const singleOS = platform === "ios" || platform === "android";
+  const singleOS = platform === "harmonyos" || platform === "ios" || platform === "android";
   const routes = new Set(
     sessions?.flatMap((session) => [session.entryRoute, session.exitRoute]).filter(Boolean),
   );
@@ -189,7 +189,9 @@ function sessionFields(
         ? tr("macOS、Windows、iOS、Android 等")
         : wechat
           ? "iOS, Android, HarmonyOS, macOS, Windows"
-          : "iOS, Android",
+          : platform === "flutter"
+            ? "iOS, Android, HarmonyOS"
+            : "iOS, Android",
       icon: MonitorIcon,
       options: [...new Set(sessions?.map((session) => session.os))].flatMap((value) =>
         value ? [{ value, label: value }] : [],

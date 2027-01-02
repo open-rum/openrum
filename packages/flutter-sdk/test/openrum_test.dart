@@ -6,10 +6,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:openrum/openrum.dart';
+import 'package:openrum/src/platform.dart';
 
 const dsn = 'https://orr_pk_test@rum.example.com/ingest/v1/envelope';
 
 void main() {
+  test(
+    'normalizes mobile OS names without classifying unknown ports as Android',
+    () {
+      expect(mobileOSName('ohos'), 'HarmonyOS');
+      expect(mobileOSName('OpenHarmony'), 'HarmonyOS');
+      expect(mobileOSName('android'), 'Android');
+      expect(mobileOSName('ios'), 'iOS');
+      expect(mobileOSName('linux'), 'linux');
+    },
+  );
+
   final requests = <http.Request>[];
   final envelopes = <Map<String, dynamic>>[];
   Iterable<dynamic> events() => envelopes.expand((e) => e['events'] as List);

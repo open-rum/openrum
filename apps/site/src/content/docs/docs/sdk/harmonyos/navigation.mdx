@@ -1,0 +1,19 @@
+---
+title: HarmonyOS SDK · Screens and performance
+description: Measure screen display and launch times in ArkUI.
+appliesTo: "Developer preview"
+---
+
+[Quick start](/docs/sdk/harmonyos/)
+
+Call `trackScreen` from `onPageShow` or your Navigation destination visibility callback. Choose one hook per page. Each call creates a new page ID. Use route templates without user IDs.
+
+```ts
+rum.trackScreen('/product/:id');
+rum.recordMobileVital('TTID', 310);
+rum.recordMobileVital('TTFD', 820);
+```
+
+Replace the example values with elapsed milliseconds from navigation to the first visible frame (TTID) and to usable content (TTFD). Discard late callbacks after navigation. Open Performance and select the route to inspect the distribution.
+
+[Options and API](/docs/sdk/harmonyos/options-and-api/)

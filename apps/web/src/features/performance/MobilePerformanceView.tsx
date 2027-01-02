@@ -1155,8 +1155,10 @@ export function MobilePerformanceView({ project }: { project: Project }) {
     () =>
       wxmp
         ? (["iOS", "Android", "HarmonyOS", "macOS", "Windows"] as const)
-        : (["iOS", "Android"] as const),
-    [wxmp],
+        : project.sdkPlatform === "flutter"
+          ? (["iOS", "Android", "HarmonyOS"] as const)
+          : (["iOS", "Android"] as const),
+    [wxmp, project.sdkPlatform],
   );
   const selectedOS = useMemo(() => {
     const raw = searchParams.get("os")?.trim() ?? "";
@@ -1285,11 +1287,13 @@ export function MobilePerformanceView({ project }: { project: Project }) {
       ? "iOS"
       : project.sdkPlatform === "react-native"
         ? "React Native"
-        : project.sdkPlatform === "flutter"
-          ? "Flutter"
-          : project.sdkPlatform === "wechat-miniprogram"
-            ? "WeChat Mini Program"
-            : "Android";
+        : project.sdkPlatform === "harmonyos"
+          ? "HarmonyOS"
+          : project.sdkPlatform === "flutter"
+            ? "Flutter"
+            : project.sdkPlatform === "wechat-miniprogram"
+              ? "WeChat Mini Program"
+              : "Android";
 
   const listHref = (() => {
     const params = new URLSearchParams(search);

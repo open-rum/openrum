@@ -160,9 +160,13 @@ function read(path: string, q: URLSearchParams, id = project.id, orgId?: string)
       const groups = q.getAll("group");
       const dimension = q.get("dimension");
       const kind = demoPlatformKind(id);
-      if (!groups.length && (kind === "wechat-miniprogram" || kind === "flutter")) {
+      if (
+        !groups.length &&
+        (kind === "wechat-miniprogram" || kind === "flutter" || kind === "harmonyos")
+      ) {
         const spec = MOBILE_DEMO_SPECS[kind];
-        if (kind === "flutter" && dimension === "device") groups.push("Mobile", "Tablet");
+        if ((kind === "flutter" || kind === "harmonyos") && dimension === "device")
+          groups.push("Mobile", "Tablet");
         if (dimension === "route") groups.push(...spec.routes);
         if (dimension === "release") groups.push(...spec.releases);
       }
@@ -321,15 +325,19 @@ function read(path: string, q: URLSearchParams, id = project.id, orgId?: string)
         route: mobileSpec ? [...mobileSpec.routes] : routes,
         browser: mobileSpec ? [] : browsers,
         os:
-          kind === "react-native" || kind === "flutter"
-            ? ["iOS", "Android"]
-            : kind === "wechat-miniprogram"
-              ? ["iOS", "Android", "HarmonyOS", "macOS", "Windows"]
-              : kind === "ios"
-                ? ["iOS"]
-                : kind === "android"
-                  ? ["Android"]
-                  : ["macOS", "Windows", "iOS", "Android"],
+          kind === "flutter"
+            ? ["iOS", "Android", "HarmonyOS"]
+            : kind === "react-native"
+              ? ["iOS", "Android"]
+              : kind === "wechat-miniprogram"
+                ? ["iOS", "Android", "HarmonyOS", "macOS", "Windows"]
+                : kind === "harmonyos"
+                  ? ["HarmonyOS"]
+                  : kind === "ios"
+                    ? ["iOS"]
+                    : kind === "android"
+                      ? ["Android"]
+                      : ["macOS", "Windows", "iOS", "Android"],
         dist:
           kind === "react-native"
             ? ["ios-240", "android-240"]

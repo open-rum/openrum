@@ -1,0 +1,19 @@
+---
+title: HarmonyOS SDK · Options and API
+description: Configure a shared client and choose metric units.
+appliesTo: "Developer preview"
+---
+
+[Quick start](/docs/sdk/harmonyos/)
+
+Pass the project `dsn` and app `packageName` to `createRum`. Optional `environment` defaults to production. Set `release` to the app version for release comparisons. Each instance starts a new session with a random anonymous ID.
+
+| API | Usage |
+| --- | --- |
+| `trackScreen(name)` | [Screens and performance](/docs/sdk/harmonyos/navigation/) |
+| `recordMobileVital(name, value)` | APP_START_COLD, APP_START_WARM, TTID, TTFD (ms) |
+| `recordMobileVital(name, value)` | SLOW_FRAME_RATE, FROZEN_FRAME_RATE (0–100%) |
+| `captureException(error, handled = true)` | [Errors and instrumentation](/docs/sdk/harmonyos/instrumentation/) |
+| `captureEvent(name)` | Up to 80 characters |
+| `recordRequest(method, url, durationMs, status)` | HTTP, HTTPS |
+| `flush()` | [Sampling and delivery](/docs/sdk/harmonyos/delivery/) |

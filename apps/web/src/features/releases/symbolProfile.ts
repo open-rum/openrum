@@ -2,7 +2,7 @@ import { tr } from "@/i18n/releases";
 import type { SDKPlatform } from "@/lib/api/projects";
 
 export function supportsDebugArtifacts(platform?: SDKPlatform) {
-  return platform !== "flutter";
+  return platform !== "harmonyos" && platform !== "flutter";
 }
 
 export type DebugArtifactType = "sourcemap" | "proguard" | "dsym";

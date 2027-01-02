@@ -247,7 +247,17 @@ function adaptMobileIssueEvent(
     const devices = native
       ? CROSS_PLATFORM_DEVICES.filter((d) => d.os.toLowerCase() === native)
       : CROSS_PLATFORM_DEVICES;
-    const picked = devices[seed % devices.length];
+    const picked =
+      kind === "flutter" && seed % 6 === 5
+        ? ({
+            os: "HarmonyOS",
+            osVersion: "5.1",
+            manufacturer: "HUAWEI",
+            model: "HUAWEI Mate 70",
+            screen: "1216x2688",
+            dist: "flutter-380",
+          } as const)
+        : devices[seed % devices.length];
     const bundle = picked.os === "iOS" ? "main.jsbundle" : "index.android.bundle";
     const device: Record<string, string> = {
       manufacturer: picked.manufacturer,
@@ -313,7 +323,14 @@ function adaptMobileIssueEvent(
   const isTablet = model.includes("iPad");
   const osVersion = spec.osVersions[seed % spec.osVersions.length];
   const device: Record<string, string> = {
-    manufacturer: kind === "ios" ? "Apple" : model.startsWith("Pixel") ? "Google" : "Samsung",
+    manufacturer:
+      kind === "harmonyos"
+        ? "HUAWEI"
+        : kind === "ios"
+          ? "Apple"
+          : model.startsWith("Pixel")
+            ? "Google"
+            : "Samsung",
     model,
     screen: isTablet ? "2048x2732" : "1179x2556",
     network_type: network,
@@ -328,6 +345,7 @@ function adaptMobileIssueEvent(
     osVersion,
     deviceType: isTablet ? "tablet" : "mobile",
     release,
+    ...(kind === "harmonyos" ? { mappedStack: undefined } : {}),
     dist: `${kind}-380`,
     route,
     pageUrl,
@@ -511,7 +529,9 @@ function adaptNativeTimeline(result: SessionTimeline, projectId: string): Sessio
   });
   const sessionOS =
     kind === "react-native" || kind === "flutter"
-      ? result.session.os === "Android" || result.session.os === "iOS"
+      ? result.session.os === "Android" ||
+        result.session.os === "iOS" ||
+        (kind === "flutter" && result.session.os === "HarmonyOS")
         ? result.session.os
         : result.session.sessionId.charCodeAt(result.session.sessionId.length - 1) % 2 === 0
           ? "iOS"

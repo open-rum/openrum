@@ -1,0 +1,19 @@
+---
+title: HarmonyOS SDK · Errors and instrumentation
+description: Report ArkTS exceptions, business actions and API results.
+appliesTo: "Developer preview"
+---
+
+[Quick start](/docs/sdk/harmonyos/)
+
+```ts
+rum.captureEvent('checkout_started');
+rum.recordRequest('POST', 'https://api.example.com/orders', 420, 503);
+rum.captureException(new Error('checkout failed'));
+```
+
+Use measured milliseconds and the HTTP status. Pass 0 for a network failure. Credentials in the authority invalidate a URL. Query strings and fragments are removed. Keep personal data out of paths, error names and event names.
+
+Pass a caught Error to captureException. It reports the type and recognized .ets frames, omitting the message. Inspect the issue in the same environment.
+
+[Sampling and delivery](/docs/sdk/harmonyos/delivery/)

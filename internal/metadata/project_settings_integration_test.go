@@ -263,7 +263,7 @@ func TestProjectErrorLimitsReachSDKConfigAndCanBeCleared(t *testing.T) {
 }
 
 func TestCreateCrossPlatformProject(t *testing.T) {
-	for _, platform := range []SDKPlatform{SDKPlatformReactNative, SDKPlatformFlutter} {
+	for _, platform := range []SDKPlatform{SDKPlatformReactNative, SDKPlatformFlutter, SDKPlatformHarmonyOS} {
 		t.Run(string(platform), func(t *testing.T) {
 			checkCrossPlatformProject(t, platform)
 		})

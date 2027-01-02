@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:uuid/uuid.dart';
 
 import 'src/delivery.dart';
+import 'src/platform.dart';
 
 /// One client per application session. Call close before replacing the client.
 class OpenRum {
@@ -38,11 +39,7 @@ class OpenRum {
       'app': {'package_name': packageName},
       'device': {
         'device_type': 'mobile',
-        'os_name': Platform.isIOS
-            ? 'iOS'
-            : Platform.isAndroid
-                ? 'Android'
-                : Platform.operatingSystem
+        'os_name': mobileOSName(Platform.operatingSystem)
       },
     };
     _context = _page('/');

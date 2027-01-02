@@ -11,7 +11,7 @@ import (
 // structured device/app context).
 func IsMobilePlatform(platform string) bool {
 	switch strings.ToLower(strings.TrimSpace(platform)) {
-	case "ios", "android", "react-native", "flutter", "wechat-miniprogram":
+	case "ios", "android", "react-native", "harmonyos", "flutter", "wechat-miniprogram":
 		return true
 	default:
 		return false
@@ -24,6 +24,8 @@ func sdkNameForPlatform(platform string) string {
 		return "openrum-ios"
 	case "android":
 		return "openrum-android"
+	case "harmonyos":
+		return "openrum-harmonyos"
 	case "flutter":
 		return "openrum-flutter"
 	case "react-native":
@@ -98,6 +100,10 @@ func AdaptScenarioForPlatform(scenario Scenario, platform string) Scenario {
 		releases = []Weight{{Value: "wxmp@1.4.0", Weight: 20}, {Value: "wxmp@1.4.2", Weight: 45}, {Value: "wxmp@1.5.0", Weight: 35}}
 		failingRelease = "wxmp@1.5.0"
 		scenario.Clients = wechatMiniProgramClients()
+	case "harmonyos":
+		releases = []Weight{{Value: "1.0.0", Weight: 65}, {Value: "1.1.0", Weight: 35}}
+		failingRelease = "1.1.0"
+		scenario.Clients = []Client{{Name: "mate70", Weight: 100, Country: "CN", UserAgent: "OpenRUM-HarmonyOS", Device: &event.DeviceContext{Manufacturer: "HUAWEI", Model: "Mate 70", OSName: "HarmonyOS", OSVersion: "5.0", DeviceType: "mobile", Locale: "zh-CN", NetworkType: "wifi"}}}
 	case "flutter":
 		releases = []Weight{{Value: "1.0.0", Weight: 75}, {Value: "1.1.0", Weight: 25}}
 		failingRelease = "1.1.0"
@@ -171,6 +177,10 @@ func adaptErrorsForPlatform(errors []Error, platform string) []Error {
 	adapted := make([]Error, len(errors))
 	for i, item := range errors {
 		switch platform {
+		case "harmonyos":
+			item.Name = "BusinessError"
+			item.Mechanism = "arkts.manual"
+			item.Stack = "    at submit (entry/src/main/ets/pages/Checkout.ets:42:8)"
 		case "flutter":
 			item.Name = "StateError"
 			item.Mechanism = "flutter.framework"

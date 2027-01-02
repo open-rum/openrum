@@ -31,7 +31,7 @@ func validProjectEnvironment(value string) bool {
 var validSDKPlatforms = map[metadata.SDKPlatform]struct{}{
 	metadata.SDKPlatformJavaScript: {}, metadata.SDKPlatformReact: {}, metadata.SDKPlatformVue: {},
 	metadata.SDKPlatformNextJS: {}, metadata.SDKPlatformNuxt: {}, metadata.SDKPlatformAngular: {}, metadata.SDKPlatformSvelte: {},
-	metadata.SDKPlatformAndroid: {}, metadata.SDKPlatformIOS: {}, metadata.SDKPlatformReactNative: {}, metadata.SDKPlatformFlutter: {}, metadata.SDKPlatformWeChatMiniProgram: {},
+	metadata.SDKPlatformAndroid: {}, metadata.SDKPlatformIOS: {}, metadata.SDKPlatformReactNative: {}, metadata.SDKPlatformHarmonyOS: {}, metadata.SDKPlatformFlutter: {}, metadata.SDKPlatformWeChatMiniProgram: {},
 }
 
 type ProjectHandler struct {

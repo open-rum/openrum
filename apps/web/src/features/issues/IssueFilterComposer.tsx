@@ -134,6 +134,7 @@ function issueFields(
       ? [
           { value: "iOS", label: "iOS" },
           { value: "Android", label: "Android" },
+          ...(sdkPlatform === "flutter" ? [{ value: "HarmonyOS", label: "HarmonyOS" }] : []),
         ]
       : sdkPlatform === "wechat-miniprogram"
         ? [
@@ -335,7 +336,9 @@ function issueFields(
   }
   return fields.filter(
     ({ key }) =>
-      !(key === "os" && (sdkPlatform === "ios" || sdkPlatform === "android")) &&
-      !(key === "dist" && sdkPlatform === "wechat-miniprogram"),
+      !(
+        key === "os" &&
+        (sdkPlatform === "ios" || sdkPlatform === "android" || sdkPlatform === "harmonyos")
+      ) && !(key === "dist" && sdkPlatform === "wechat-miniprogram"),
   );
 }

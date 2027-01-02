@@ -28,7 +28,7 @@ const summary = (name: string) => ({
 });
 
 describe("built-in default dashboard", () => {
-  it.each(["wechat-miniprogram", "flutter"] as const)(
+  it.each(["wechat-miniprogram", "harmonyos", "flutter"] as const)(
     "keeps browser-only queries out of %s defaults and editable copies",
     (platform) => {
       const config = defaultDashboard(platform);
@@ -140,6 +140,7 @@ describe("experience overview", () => {
     "ios",
     "android",
     "react-native",
+    "harmonyos",
     "flutter",
     "wechat-miniprogram",
   ] as const)("round-trips the %s layout without unsupported browser queries", (platform) => {

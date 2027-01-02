@@ -45,6 +45,12 @@ const platformPlacement: Record<SDKPlatform, { file: string; instruction: string
     file: "MyApp.swift",
     instruction: tr("在应用启动入口（App.init 或 AppDelegate）中初始化一次。"),
   },
+  harmonyos: {
+    file: "common/Rum.ets",
+    instruction: tr(
+      "复制 packages/harmonyos-sdk/src 到 entry/src/main/ets/openrum，声明 ohos.permission.INTERNET 并替换示例包名。",
+    ),
+  },
   flutter: {
     file: "lib/main.dart",
     instruction: tr("在 runApp 前初始化，并将观察器添加到 MaterialApp。"),
@@ -94,7 +100,13 @@ export function InstallSnippet({ dsn, environment, platform }: InstallSnippetPro
     }
   }
 
-  if (platform === "flutter") {
+  if (platform === "flutter" || platform === "harmonyos") {
+    const screen = `import { rum } from '../common/Rum';
+
+// @Entry
+onPageShow(): void {
+  rum.trackScreen('/home');
+}`;
     const dependency = `dependencies:
   openrum:
     git:
@@ -102,17 +114,19 @@ export function InstallSnippet({ dsn, environment, platform }: InstallSnippetPro
       path: packages/flutter-sdk`;
     return (
       <div className="flex min-w-0 flex-col gap-5">
-        <section className="space-y-2">
-          <h3 className="font-medium">{tr("安装 SDK")}</h3>
-          <Snippet
-            value={dependency}
-            label="pubspec.yaml"
-            copyLabel={tr("复制配置")}
-            copied={copied === "install"}
-            onCopy={() => void copy("install", dependency)}
-          />
-          <code>flutter pub get</code>
-        </section>
+        {platform === "flutter" && (
+          <section className="space-y-2">
+            <h3 className="font-medium">{tr("安装 SDK")}</h3>
+            <Snippet
+              value={dependency}
+              label="pubspec.yaml"
+              copyLabel={tr("复制配置")}
+              copied={copied === "install"}
+              onCopy={() => void copy("install", dependency)}
+            />
+            <code>flutter pub get</code>
+          </section>
+        )}
         <section className="space-y-2">
           <h3 className="font-medium">{tr("初始化 SDK")}</h3>
           <p>{placement.instruction}</p>
@@ -123,8 +137,17 @@ export function InstallSnippet({ dsn, environment, platform }: InstallSnippetPro
             copied={copied === "package"}
             onCopy={() => void copy("package", packageSnippet)}
           />
-          <a className="link" href={docsUrl("sdk/flutter/")}>
-            Flutter SDK
+          {platform === "harmonyos" && (
+            <Snippet
+              value={screen}
+              label="pages/Index.ets"
+              copyLabel={tr("复制配置")}
+              copied={copied === "verify"}
+              onCopy={() => void copy("verify", screen)}
+            />
+          )}
+          <a className="link" href={docsUrl("sdk/" + platform + "/")}>
+            {platform === "flutter" ? "Flutter SDK" : "HarmonyOS SDK"}
           </a>
         </section>
       </div>

@@ -574,9 +574,11 @@ function PersonalDashboard({
           </p>
         ) : null}
         {wxmp && !editing && <WeChatExperience compact filters={filters} />}
-        {activeId === BUILT_IN_DASHBOARD_ID && !editing && project.sdkPlatform === "flutter" && (
-          <MobileExperience filters={filters} platform={project.sdkPlatform} />
-        )}
+        {activeId === BUILT_IN_DASHBOARD_ID &&
+          !editing &&
+          (project.sdkPlatform === "flutter" || project.sdkPlatform === "harmonyos") && (
+            <MobileExperience filters={filters} platform={project.sdkPlatform} />
+          )}
         {activeId === BUILT_IN_DASHBOARD_ID &&
           !editing &&
           project.sdkPlatform === "react-native" &&

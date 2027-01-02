@@ -550,6 +550,7 @@ describe("Playground sample identity", () => {
         "ios",
         "android",
         "react-native",
+        "harmonyos",
         "flutter",
         "wechat-miniprogram",
       ]),
@@ -559,6 +560,7 @@ describe("Playground sample identity", () => {
       "ios",
       "android",
       "react-native",
+      "harmonyos",
       "flutter",
       "wechat-miniprogram",
     ] as const) {
@@ -630,8 +632,20 @@ describe("Playground sample identity", () => {
         ).json();
         expect(issueList.facets.browsers).toEqual([]);
         expect(issueList.facets.releases[0].value).toMatch(/^wxmp@/);
-      } else if (platform === "flutter") {
-        expect(["Android", "iOS"]).toContain(timeline.session.os);
+      } else if (platform === "flutter" || platform === "harmonyos") {
+        if (platform === "harmonyos") expect(timeline.session.os).toBe("HarmonyOS");
+        else {
+          expect(["Android", "iOS", "HarmonyOS"]).toContain(timeline.session.os);
+          const harmony = mobilePerformanceResponseSchema.parse(
+            await respond(
+              currentUrl + "&route=" + encodeURIComponent(routeName) + "&metric=TTID&os=HarmonyOS",
+            ).json(),
+          );
+          expect(harmony.detail!.samples[0]).toMatchObject({
+            os: "HarmonyOS",
+            deviceModel: "HUAWEI Mate 70",
+          });
+        }
         const base = `/api/v1/projects/${mobileProject.id}`;
         const range = "?from=2026-11-10T00:00:00Z&to=2026-11-11T00:00:00Z";
         const list = await respond(base + "/issues" + range).json();
@@ -640,8 +654,14 @@ describe("Playground sample identity", () => {
         );
         const event = await respond(`${base}/events/${events[0].eventId}`).json();
         expect(event.projectId).toBe(mobileProject.id);
-        expect(event.originalStack).toMatch(/^#0 .*package:shop\/.*\.dart:/);
-        expect(event.errorMechanism).toMatch(/^flutter\./);
+        if (platform === "harmonyos") {
+          expect(event.originalStack).toContain(".ets:");
+          expect(event.errorMechanism).toBe("arkts.manual");
+          expect(event.os).toBe("HarmonyOS");
+        } else {
+          expect(event.originalStack).toMatch(/^#0 .*package:shop\/.*\.dart:/);
+          expect(event.errorMechanism).toMatch(/^flutter\./);
+        }
         expect(event.mappedStack).toBeUndefined();
         expect(event.pageUrl).toMatch(/^app:\/\/com.acme.shop\//);
       } else if (platform === "react-native") {
