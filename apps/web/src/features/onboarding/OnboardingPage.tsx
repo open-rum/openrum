@@ -28,7 +28,7 @@ import {
 } from "@/lib/api/projects";
 import { recordProductEvent } from "@/lib/telemetry/productEvents";
 import { ProjectCreatePage } from "@/features/projects/ProjectCreatePage";
-import { getSymbolProfile } from "@/features/releases/symbolProfile";
+import { getSymbolProfile, supportsDebugArtifacts } from "@/features/releases/symbolProfile";
 import { uploadTokensPath } from "@/features/releases/releaseLinks";
 import { ConnectionHealth } from "./ConnectionHealth";
 import { SdkSetupCard } from "./SdkSetupCard";
@@ -171,60 +171,66 @@ function ProjectOnboarding({
       </Card>
 
       {platform === "react-native" && <NativeSetup projectId={project.id} />}
-      <section className="space-y-2" aria-labelledby="onboarding-advanced">
-        <h2 id="onboarding-advanced" className="text-sm font-medium text-base-content/70">
-          {tr("进阶配置")}
-        </h2>
-        <div className="divide-y divide-base-300 rounded-box border border-base-300 bg-base-100">
-          {(!mobile || platform === "react-native" || platform === "wechat-miniprogram") && (
-            <EventNamingGuide platform={platform} />
-          )}
-          <ConsoleLink
-            href={uploadTokensPath(project.id)}
-            className="flex items-center gap-3 px-5 py-4 text-sm hover:bg-base-200/50"
-          >
-            <span className="flex flex-1 flex-wrap items-baseline gap-x-3 gap-y-1">
-              <strong className="font-medium">{getSymbolProfile(platform).artifactLabel}</strong>
-              <span className="text-base-content/65">{tr("管理上传令牌，还原错误堆栈。")}</span>
-            </span>
-            <ChevronRightIcon className="size-4" />
-          </ConsoleLink>
-          {canSendTest && (
-            <details className="group">
-              <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-4 text-sm font-medium hover:bg-base-200/50 [&::-webkit-details-marker]:hidden">
-                {tr("服务端诊断")}
-                <ChevronDownIcon className="size-4 group-open:rotate-180" />
-              </summary>
-              <div className="space-y-3 px-5 pb-4 text-sm">
-                <p className="text-base-content/70">
-                  {tr("测试事件只检查服务端接收能力，不验证客户端 SDK，也不计入仪表盘指标。")}
-                </p>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => testMutation.mutate()}
-                  disabled={testMutation.isPending}
-                >
-                  <SendIcon />
-                  {testMutation.isPending ? tr("发送中…") : tr("发送测试事件")}
-                </Button>
-                {testMutation.data && (
-                  <p role="status">
-                    {tr("服务端已接收测试事件。")}{" "}
-                    <code className="break-all">{testMutation.data.eventId}</code>
+      {(supportsDebugArtifacts(platform) || canSendTest) && (
+        <section className="space-y-2" aria-labelledby="onboarding-advanced">
+          <h2 id="onboarding-advanced" className="text-sm font-medium text-base-content/70">
+            {tr("进阶配置")}
+          </h2>
+          <div className="divide-y divide-base-300 rounded-box border border-base-300 bg-base-100">
+            {(!mobile || platform === "react-native" || platform === "wechat-miniprogram") && (
+              <EventNamingGuide platform={platform} />
+            )}
+            {supportsDebugArtifacts(platform) && (
+              <ConsoleLink
+                href={uploadTokensPath(project.id)}
+                className="flex items-center gap-3 px-5 py-4 text-sm hover:bg-base-200/50"
+              >
+                <span className="flex flex-1 flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <strong className="font-medium">
+                    {getSymbolProfile(platform).artifactLabel}
+                  </strong>
+                  <span className="text-base-content/65">{tr("管理上传令牌，还原错误堆栈。")}</span>
+                </span>
+                <ChevronRightIcon className="size-4" />
+              </ConsoleLink>
+            )}
+            {canSendTest && (
+              <details className="group">
+                <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-4 text-sm font-medium hover:bg-base-200/50 [&::-webkit-details-marker]:hidden">
+                  {tr("服务端诊断")}
+                  <ChevronDownIcon className="size-4 group-open:rotate-180" />
+                </summary>
+                <div className="space-y-3 px-5 pb-4 text-sm">
+                  <p className="text-base-content/70">
+                    {tr("测试事件只检查服务端接收能力，不验证客户端 SDK，也不计入仪表盘指标。")}
                   </p>
-                )}
-                {testMutation.error && (
-                  <p className="text-destructive" role="alert">
-                    {testMutation.error.message}
-                  </p>
-                )}
-              </div>
-            </details>
-          )}
-        </div>
-      </section>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => testMutation.mutate()}
+                    disabled={testMutation.isPending}
+                  >
+                    <SendIcon />
+                    {testMutation.isPending ? tr("发送中…") : tr("发送测试事件")}
+                  </Button>
+                  {testMutation.data && (
+                    <p role="status">
+                      {tr("服务端已接收测试事件。")}{" "}
+                      <code className="break-all">{testMutation.data.eventId}</code>
+                    </p>
+                  )}
+                  {testMutation.error && (
+                    <p className="text-destructive" role="alert">
+                      {testMutation.error.message}
+                    </p>
+                  )}
+                </div>
+              </details>
+            )}
+          </div>
+        </section>
+      )}
     </ConsolePage>
   );
 }

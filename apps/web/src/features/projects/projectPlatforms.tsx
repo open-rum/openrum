@@ -2,6 +2,7 @@ import type { ComponentProps } from "react";
 import SiAndroid from "@icons-pack/react-simple-icons/icons/SiAndroid";
 import SiAngular from "@icons-pack/react-simple-icons/icons/SiAngular";
 import SiApple from "@icons-pack/react-simple-icons/icons/SiApple";
+import SiFlutter from "@icons-pack/react-simple-icons/icons/SiFlutter";
 import SiJavascript from "@icons-pack/react-simple-icons/icons/SiJavascript";
 import SiNextdotjs from "@icons-pack/react-simple-icons/icons/SiNextdotjs";
 import SiNuxt from "@icons-pack/react-simple-icons/icons/SiNuxt";
@@ -28,6 +29,7 @@ export const projectPlatforms = [
   { value: "android", label: "Android", icon: SiAndroid, brandColor: true },
   { value: "ios", label: "iOS", icon: SiApple, brandColor: false },
   { value: "react-native", label: "React Native", icon: SiReact, brandColor: true },
+  { value: "flutter", label: "Flutter", icon: SiFlutter, brandColor: true },
   { value: "wechat-miniprogram", label: "WeChat Mini Program", icon: SiWechat, brandColor: true },
 ] as const satisfies ReadonlyArray<{
   value: SDKPlatform;

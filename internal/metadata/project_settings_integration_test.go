@@ -262,7 +262,15 @@ func TestProjectErrorLimitsReachSDKConfigAndCanBeCleared(t *testing.T) {
 	}
 }
 
-func TestCreateReactNativeProject(t *testing.T) {
+func TestCreateCrossPlatformProject(t *testing.T) {
+	for _, platform := range []SDKPlatform{SDKPlatformReactNative, SDKPlatformFlutter} {
+		t.Run(string(platform), func(t *testing.T) {
+			checkCrossPlatformProject(t, platform)
+		})
+	}
+}
+
+func checkCrossPlatformProject(t *testing.T, platform SDKPlatform) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	owner, webID := seedProject(t, ctx)
@@ -273,7 +281,7 @@ func TestCreateReactNativeProject(t *testing.T) {
 	}
 	project, _, err := projects.CreateWithKey(ctx, owner, CreateProjectInput{
 		OrganizationID: web.Project.OrganizationID, Name: "App", Slug: "app",
-		SDKPlatform: SDKPlatformReactNative, AllowedOrigins: []string{},
+		SDKPlatform: platform, AllowedOrigins: []string{},
 		Environment: "production", Environments: []string{"production"}, RetentionDays: 14,
 		EventSampleRate: 1, APISampleRate: 1, ErrorSampleRate: 1,
 	}, "Mobile")
@@ -284,7 +292,7 @@ func TestCreateReactNativeProject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if stored.Project.SDKPlatform != SDKPlatformReactNative || len(stored.Project.AllowedOrigins) != 0 {
+	if stored.Project.SDKPlatform != platform || len(stored.Project.AllowedOrigins) != 0 {
 		t.Fatalf("platform=%q origins=%v", stored.Project.SDKPlatform, stored.Project.AllowedOrigins)
 	}
 }

@@ -1,7 +1,7 @@
 import { tr } from "@/i18n/releases";
 import { useEffect, useState } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useParams } from "@tanstack/react-router";
+import { Navigate, useParams } from "@tanstack/react-router";
 import { FileArchiveIcon, PlusIcon } from "lucide-react";
 import { toast } from "sonner";
 import { ConsolePage } from "@/components/layout/ConsolePage";
@@ -27,7 +27,7 @@ import { ReleaseList } from "./ReleaseList";
 import { readReleasePreselection } from "./releaseLinks";
 import { AccessDetails, SetupGuide } from "./SetupGuide";
 import { StorageStatusBanner } from "./StorageStatusBanner";
-import { getSymbolProfile } from "./symbolProfile";
+import { getSymbolProfile, supportsDebugArtifacts } from "./symbolProfile";
 
 export function SourceMapPage() {
   const { projectId } = useParams({ strict: false }) as { projectId?: string };
@@ -44,6 +44,10 @@ export function SourceMapPage() {
           <EmptyDescription>{tr("先创建项目再管理 Source Map。")}</EmptyDescription>
         </EmptyHeader>
       </Empty>
+    );
+  if (!supportsDebugArtifacts(project.sdkPlatform))
+    return (
+      <Navigate to="/projects/$projectId/onboarding" params={{ projectId: project.id }} replace />
     );
   return <ProjectReleases key={project.id} project={project} />;
 }

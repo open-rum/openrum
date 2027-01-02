@@ -130,7 +130,7 @@ function issueFields(
 ): SearchQueryField[] {
   const mobile = isNativeSDKPlatform(sdkPlatform);
   const osOptions =
-    sdkPlatform === "react-native"
+    sdkPlatform === "flutter" || sdkPlatform === "react-native"
       ? [
           { value: "iOS", label: "iOS" },
           { value: "Android", label: "Android" },

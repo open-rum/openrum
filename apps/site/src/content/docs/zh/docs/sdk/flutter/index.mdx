@@ -1,0 +1,73 @@
+---
+title: Flutter SDK
+description: 监控 Android 和 iOS 上的 Flutter 页面、异常和 API 请求。
+appliesTo: "开发者预览"
+---
+
+import { Steps } from "@astrojs/starlight/components";
+
+此源码包支持 Android 和 iOS。预览版暂不支持 Flutter Web、桌面应用、原生崩溃和 Dart 符号还原。
+
+## 接入应用
+
+<Steps>
+
+1. 在控制台创建 **Flutter** 项目并复制 DSN。使用设备可以访问的 HTTPS 地址。Android 发布包需在清单中声明网络权限。
+
+   ```xml title="android/app/src/main/AndroidManifest.xml"
+   <uses-permission android:name="android.permission.INTERNET" />
+   ```
+
+2. 添加 Git 依赖并运行 `flutter pub get`。提交应用的锁文件以固定解析到的提交。
+
+   ```yaml title="pubspec.yaml"
+   dependencies:
+     openrum:
+       git:
+         url: https://github.com/open-rum/openrum.git
+         path: packages/flutter-sdk
+   ```
+
+3. 替换 DSN 和包名，将 `environment` 设为项目已有的环境，并把观察器加到现有导航器中。
+
+   ```dart title="lib/main.dart"
+   import 'package:flutter/material.dart';
+   import 'package:openrum/openrum.dart';
+
+   void main() {
+     WidgetsFlutterBinding.ensureInitialized();
+     final rum = OpenRum(
+       dsn: 'https://orr_pk_example@rum.example.com/ingest/v1/envelope',
+       packageName: 'com.example.shop',
+       environment: 'production',
+       release: 'shop-42',
+     );
+     rum.installErrorHandlers();
+     runApp(MaterialApp(
+       navigatorObservers: [rum.navigatorObserver],
+       home: Scaffold(body: Center(child: ElevatedButton(
+         onPressed: () => rum.captureEvent('checkout_started'),
+         child: const Text('Checkout'),
+       ))),
+     ));
+   }
+   ```
+
+4. 启动应用并点击 Checkout。在实时监控中查看首个页面和 `checkout_started`。如果没有数据，请检查设备网络、DSN、环境和项目采样率。
+
+</Steps>
+
+## 采集和隐私
+
+观察器记录页面进入、替换和返回。TTID 从导航开始计时，到下一次 Flutter 帧结束回调为止。未命名页面统一显示为 `/unnamed`。自定义路由可改用 `trackScreen`，避免和观察器重复上报。请使用不含个人标识的固定路径。SDK 会移除查询参数和片段。
+
+```dart
+rum.trackScreen('/checkout');
+rum.recordMobileVital('TTFD', 850);
+rum.recordRequest('GET', Uri.parse('https://api.example.com/cart'),
+    const Duration(milliseconds: 120), status: 200);
+```
+
+请填入实测的毫秒数。请求需要手动记录，不采集请求头或正文。异常处理器保留已有 Flutter 和根隔离区的处理逻辑。已捕获的异常可调用 `rum.captureException(error, stack)`。SDK 上报异常类型和堆栈。避免在堆栈中包含敏感信息，可通过 `errorMessage` 回调提供脱敏后的消息。
+
+每个实例开启一个会话。匿名 ID 默认随机生成，也可传入 `anonymousUserId`。获取到项目配置后按项目设置采样。内存队列最多保存 100 个事件，发送失败即丢弃。`await rum.flush()` 等待发送尝试完成。`await rum.close()` 还会卸载异常处理器并关闭内部创建的网络客户端。

@@ -1285,9 +1285,11 @@ export function MobilePerformanceView({ project }: { project: Project }) {
       ? "iOS"
       : project.sdkPlatform === "react-native"
         ? "React Native"
-        : project.sdkPlatform === "wechat-miniprogram"
-          ? "WeChat Mini Program"
-          : "Android";
+        : project.sdkPlatform === "flutter"
+          ? "Flutter"
+          : project.sdkPlatform === "wechat-miniprogram"
+            ? "WeChat Mini Program"
+            : "Android";
 
   const listHref = (() => {
     const params = new URLSearchParams(search);
@@ -1340,7 +1342,7 @@ export function MobilePerformanceView({ project }: { project: Project }) {
         }
         actions={
           <div className="flex items-center gap-2">
-            {(wxmp || rn) && (
+            {(wxmp || rn || project.sdkPlatform === "flutter") && (
               <FilterMenu
                 compact
                 label={zh ? "操作系统" : "OS"}

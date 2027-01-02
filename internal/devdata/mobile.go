@@ -11,7 +11,7 @@ import (
 // structured device/app context).
 func IsMobilePlatform(platform string) bool {
 	switch strings.ToLower(strings.TrimSpace(platform)) {
-	case "ios", "android", "react-native", "wechat-miniprogram":
+	case "ios", "android", "react-native", "flutter", "wechat-miniprogram":
 		return true
 	default:
 		return false
@@ -24,6 +24,8 @@ func sdkNameForPlatform(platform string) string {
 		return "openrum-ios"
 	case "android":
 		return "openrum-android"
+	case "flutter":
+		return "openrum-flutter"
 	case "react-native":
 		return "@openrum/react-native"
 	case "wechat-miniprogram":
@@ -96,6 +98,10 @@ func AdaptScenarioForPlatform(scenario Scenario, platform string) Scenario {
 		releases = []Weight{{Value: "wxmp@1.4.0", Weight: 20}, {Value: "wxmp@1.4.2", Weight: 45}, {Value: "wxmp@1.5.0", Weight: 35}}
 		failingRelease = "wxmp@1.5.0"
 		scenario.Clients = wechatMiniProgramClients()
+	case "flutter":
+		releases = []Weight{{Value: "1.0.0", Weight: 75}, {Value: "1.1.0", Weight: 25}}
+		failingRelease = "1.1.0"
+		scenario.Clients = append(iosClients(), androidClients()...)
 	default: // react-native
 		releases = []Weight{{Value: "rn@2.3.0", Weight: 20}, {Value: "rn@2.3.2", Weight: 45}, {Value: "rn@2.4.0", Weight: 35}}
 		failingRelease = "rn@2.4.0"
@@ -165,6 +171,10 @@ func adaptErrorsForPlatform(errors []Error, platform string) []Error {
 	adapted := make([]Error, len(errors))
 	for i, item := range errors {
 		switch platform {
+		case "flutter":
+			item.Name = "StateError"
+			item.Mechanism = "flutter.framework"
+			item.Stack = "#0      Checkout.submit (package:shop/checkout.dart:42:8)"
 		case "ios":
 			item.Name = pickString(i, "NSInvalidArgumentException", "EXC_BAD_ACCESS", "URLError")
 			item.Mechanism = "ios.ns_exception"

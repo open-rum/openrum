@@ -86,7 +86,7 @@ export const primaryNavigation = [
 ] as const;
 
 export function projectNavigation(platform?: string) {
-  return platform === "wechat-miniprogram"
+  return platform === "flutter" || platform === "wechat-miniprogram"
     ? primaryNavigation.map((group) =>
         group.filter((item) => item.to !== "/projects/$projectId/resources"),
       )

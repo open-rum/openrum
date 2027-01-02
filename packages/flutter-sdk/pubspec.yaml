@@ -1,0 +1,14 @@
+name: openrum
+description: OpenRUM monitoring for Flutter apps on Android and iOS.
+publish_to: none
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+  flutter: '>=3.19.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^1.2.0
+  uuid: ^4.4.0
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
