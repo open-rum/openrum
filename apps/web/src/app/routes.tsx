@@ -454,12 +454,14 @@ const indexRoute = createRoute({
   path: "/",
   // Resolve the standalone demo before mounting the entry skeleton. A second
   // navigation from its effect can race the initial lazy route transition.
-  beforeLoad: async () => {
+  beforeLoad: async ({ location }) => {
     if (import.meta.env.VITE_DEMO_MODE !== "true" && !localPlayground) return;
     const { playgroundProjectId } = await import("@/demo/api");
     throw redirect({
       to: "/projects/$projectId/overview",
-      params: { projectId: playgroundProjectId() },
+      params: {
+        projectId: playgroundProjectId(new URLSearchParams(location.searchStr).get("sdk")),
+      },
       replace: true,
     });
   },

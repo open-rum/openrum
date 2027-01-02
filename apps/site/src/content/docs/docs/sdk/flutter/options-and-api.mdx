@@ -1,0 +1,36 @@
+---
+title: Flutter SDK · Options & API
+description: Configure the OpenRum constructor and look up methods and supported metrics.
+appliesTo: "Developer preview"
+---
+
+## Constructor
+
+| Parameter | Behavior |
+| --- | --- |
+| `dsn` | Required. Copy the HTTP or HTTPS DSN from the project. No query or fragment. |
+| `packageName` | Required application identifier, up to 128 characters. Used in screen URLs. |
+| `environment` | Defaults to `production`. Use a configured environment up to 64 characters. |
+| `release`, `dist` | Optional release and build identifiers up to 128 and 64 characters respectively. |
+| `anonymousUserId` | Optional opaque identifier, 1–128 characters. |
+| `errorMessage` | Optional `String Function(Object)` returning sanitized text. |
+| `client` | Optional HTTP client for SDK transport. It remains owned by the caller. |
+
+## Public API
+
+| Member | Usage |
+| --- | --- |
+| `navigatorObserver` | Add to one navigator for page views and TTID. |
+| `trackScreen(name)` | Start a page manually. Use a stable route up to 512 characters. |
+| `installErrorHandlers()` | Install the framework and root isolate handlers once. |
+| `captureException(error, stack)` | Report an error. Named arguments default to `handled: true` and `mechanism: 'flutter.manual'`. |
+| `captureEvent(name)` | Record a nonempty event name up to 80 characters. |
+| `recordRequest(method, url, duration)` | Pass a method, HTTP(S) URI, duration up to one hour and optional `status` from 0 to 599. |
+| `recordMobileVital(name, value)` | Pass a finite nonnegative value in the units below. |
+| `flush()`, `close()` | Wait for delivery attempts or shut down the client. Both return `Future<void>`. |
+
+## Metric units
+
+Use milliseconds for `APP_START_COLD`, `APP_START_WARM`, `TTID` and `TTFD`. Use percentages for `SLOW_FRAME_RATE` and `FROZEN_FRAME_RATE`. For five percent, send `5`. Only TTID is recorded automatically by the observer.
+
+Next · [Troubleshooting](/docs/sdk/flutter/troubleshooting/)

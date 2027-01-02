@@ -1,0 +1,24 @@
+---
+title: Flutter SDK · 排查问题
+description: 排查 Flutter 事件缺失、页面重复和异常消息不符合预期的问题。
+appliesTo: "开发者预览"
+---
+
+## 实时监控没有事件
+
+1. 核对当前项目、环境和时间范围。选择 Flutter 类型的项目，密钥轮换后重新复制 DSN。
+2. 确认设备能够访问上报地址。在真机上，`localhost` 指向设备自身。使用 HTTPS，检查 Android 发布包的网络权限。
+3. 调用 `rum.captureEvent('checkout_started')` 触发已知事件，再执行 `await rum.flush()`。检查项目采样设置和接入指引页最近收到的事件。
+4. 如果服务端拒收，请对照 [Ingest 响应码](/zh/docs/reference/ingest-responses/)。遇到 429 时等待暂停期结束，再触发新事件。
+
+## 页面重复或没有名称
+
+每个导航器只使用一个观察器，去掉重复的 `trackScreen` 调用。页面显示为 `/unnamed` 时设置 `RouteSettings.name`，或参阅[自定义路由接入](/zh/docs/sdk/flutter/navigation/)。
+
+## 缺少详细数据
+
+- **异常只有类型**是默认隐私设置。可以通过 `errorMessage` 返回脱敏文本。
+- **没有 API 耗时**时，请检查是否手动调用了 `recordRequest`，以及 API 采样率是否过低。
+- **没有启动或帧指标**时，需要自行测量并调用 `recordMobileVital` 上报。
+
+下一步 · [快速接入](/zh/docs/sdk/flutter/)

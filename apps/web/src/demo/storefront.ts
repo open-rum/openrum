@@ -1,5 +1,10 @@
 import { tr } from "@/i18n";
-import type { Organization, OrganizationMember, Project } from "@/lib/api/projects";
+import {
+  isNativeSDKPlatform,
+  type Organization,
+  type OrganizationMember,
+  type Project,
+} from "@/lib/api/projects";
 import type { SessionUser } from "@/lib/auth/session";
 import { parseOverviewFilters } from "@/lib/filters/schema";
 import { buildBuckets, chooseIntervalSeconds } from "@/features/performance/mockPerformance";
@@ -57,11 +62,7 @@ function example(
   description = "",
 ) {
   const slug = name.toLowerCase().replaceAll(" ", "-");
-  const native =
-    sdkPlatform === "ios" ||
-    sdkPlatform === "android" ||
-    sdkPlatform === "react-native" ||
-    sdkPlatform === "wechat-miniprogram";
+  const native = isNativeSDKPlatform(sdkPlatform);
   const item: Project = {
     ...project,
     id: uuid(id),
@@ -91,6 +92,16 @@ export const examples = [
     tr("Runner Pro · React Native 跨端客户端"),
   ),
   example(
+    13,
+    0,
+    "Acme Flutter",
+    "flutter",
+    1.18,
+    0.91,
+    1.02,
+    tr("Runner Pro · Flutter 跨端客户端"),
+  ),
+  example(
     12,
     0,
     "Acme 微信小程序",
@@ -109,17 +120,81 @@ export function profile(id: string) {
   return examples.find(({ item }) => item.id === id) ?? examples[0];
 }
 
-export function demoPlatformKind(
-  id?: string,
-): "web" | "ios" | "android" | "react-native" | "wechat-miniprogram" {
+export type MobileDemoPlatform = keyof typeof MOBILE_DEMO_SPECS;
+
+export function demoPlatformKind(id?: string): "web" | MobileDemoPlatform {
   const platform = id ? profile(id).item.sdkPlatform : project.sdkPlatform;
   return platform === "ios" ||
     platform === "android" ||
+    platform === "flutter" ||
     platform === "react-native" ||
     platform === "wechat-miniprogram"
     ? platform
     : "web";
 }
+
+export const flutterFailures = [
+  {
+    type: "StateError",
+    message: "Cart is empty",
+    fn: "CheckoutController.submit",
+    file: "checkout.dart",
+  },
+  {
+    type: "FormatException",
+    message: "Invalid payment response",
+    fn: "Payment.fromJson",
+    file: "payment.dart",
+  },
+  {
+    type: "FlutterError",
+    message: "A RenderFlex overflowed by 12 pixels",
+    fn: "ProductCard.build",
+    file: "product_card.dart",
+  },
+  {
+    type: "RangeError",
+    message: "Selected item is no longer available",
+    fn: "Cart.removeAt",
+    file: "cart.dart",
+  },
+  {
+    type: "TimeoutException",
+    message: "Search timed out",
+    fn: "SearchController.load",
+    file: "search.dart",
+  },
+  {
+    type: "SocketException",
+    message: "Connection reset by peer",
+    fn: "OrderService.refresh",
+    file: "orders.dart",
+  },
+  {
+    type: "ArgumentError",
+    message: "Missing profile identifier",
+    fn: "Profile.load",
+    file: "profile.dart",
+  },
+  {
+    type: "StateError",
+    message: "No matching address",
+    fn: "CheckoutController.selectAddress",
+    file: "checkout.dart",
+  },
+  {
+    type: "FormatException",
+    message: "Invalid price",
+    fn: "Product.fromJson",
+    file: "product.dart",
+  },
+  {
+    type: "FlutterError",
+    message: "setState() called after dispose()",
+    fn: "CartView.update",
+    file: "cart.dart",
+  },
+];
 
 export const MOBILE_DEMO_SPECS = {
   ios: {
@@ -184,6 +259,19 @@ export const MOBILE_DEMO_SPECS = {
       "/OrderTracking",
       "/Profile",
     ],
+  },
+  flutter: {
+    os: "iOS",
+    releases: ["shop-42", "shop-41", "shop-40"],
+    osVersions: ["iOS 18.3", "Android 15", "iOS 17.6", "Android 14"],
+    deviceModels: [
+      "iPhone 16 Pro",
+      "Pixel 9 Pro",
+      "iPhone 15 Pro Max",
+      "Galaxy S24 Ultra",
+      "Xiaomi 14",
+    ],
+    routes: ["/home", "/product", "/checkout", "/cart", "/search", "/orders", "/profile"],
   },
   "wechat-miniprogram": {
     os: "iOS",
@@ -311,7 +399,7 @@ export function matches(q: URLSearchParams, fields: Record<string, string | numb
 
 export function mapNativeRoute(
   route: string | undefined,
-  kind: "ios" | "android" | "react-native" | "wechat-miniprogram",
+  kind: MobileDemoPlatform,
 ): string | undefined {
   if (!route) return route;
   const spec = MOBILE_DEMO_SPECS[kind];

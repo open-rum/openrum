@@ -9,6 +9,7 @@ appliesTo: "@openrum/browser {versions.browser}"
 Generated from `packages/browser-sdk/src/client.ts`; do not edit by hand. Pass these to
 `init()` — see [Browser SDK](/docs/sdk/browser/). For other platforms, see
 [React Native SDK options & API](/docs/sdk/react-native/options-and-api/),
+[Flutter SDK options & API](/docs/sdk/flutter/options-and-api/),
 [WeChat Mini Program SDK options & API](/docs/sdk/wechat-miniprogram/options-and-api/),
 [Android SDK](/docs/sdk/android/), and [iOS SDK](/docs/sdk/ios/).
 

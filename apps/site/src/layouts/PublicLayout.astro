@@ -60,18 +60,18 @@ const logo = new URL("/logo.png", Astro.site);
 const keywords =
   customKeywords ??
   (isChinese
-    ? "OpenRUM, 多端监控, 前端监控, 客户端监控, RUM, 真实用户监控, 错误监控, 性能监控, Web Vitals, iOS 监控, Android 监控, React Native 监控, 微信小程序监控, 会话回放, 行为分析, MCP, 开源监控平台, 自托管监控"
-    : "OpenRUM, Real User Monitoring, RUM, multi-platform monitoring, frontend monitoring, mobile app monitoring, React Native monitoring, WeChat Mini Program monitoring, error tracking, session replay, Web Vitals, iOS crash reporting, Android performance, MCP server, self-hosted APM, open-source monitoring");
+    ? "OpenRUM, 多端监控, 前端监控, 客户端监控, RUM, 真实用户监控, 错误监控, 性能监控, Web Vitals, iOS 监控, Android 监控, React Native 监控, Flutter 监控, 微信小程序监控, 会话回放, 行为分析, MCP, 开源监控平台, 自托管监控"
+    : "OpenRUM, Real User Monitoring, RUM, multi-platform monitoring, frontend monitoring, mobile app monitoring, React Native monitoring, Flutter monitoring, WeChat Mini Program monitoring, error tracking, session replay, Web Vitals, iOS crash reporting, Android performance, MCP server, self-hosted APM, open-source monitoring");
 const featureList = isChinese
   ? [
-      "覆盖 Web、iOS、Android、React Native 与微信小程序的多端 SDK",
+      "覆盖 Web、iOS、Android、React Native、Flutter 与微信小程序的多端 SDK",
       "JavaScript Source Map、iOS dSYM 与 Android ProGuard 错误堆栈还原与 Web 会话回放",
       "Web Vitals、移动端冷热启动、慢帧率与微信小程序冷启动/场景值分析",
       "实时全球访客地图、API 请求监控、静态资源加载分析与漏斗留存行为分析",
       "飞书、钉钉、企业微信、Slack 与 Webhook 实时告警，内置只读 MCP Server 支持 AI 排查",
     ]
   : [
-      "Multi-platform SDKs for Web, iOS, Android, React Native, and WeChat Mini Programs",
+      "Multi-platform SDKs for Web, iOS, Android, React Native, Flutter, and WeChat Mini Programs",
       "JavaScript Source Map, iOS dSYM, and Android ProGuard symbolication with Web Session Replay",
       "Web Vitals, mobile Cold/Warm Start, frame-rate metrics, and WeChat Mini Program launch & entry scene analysis",
       "Real-time global visitor map, API latency monitoring, static resource diagnostics, and funnels/paths/retention analytics",
@@ -125,7 +125,7 @@ const schema = {
       applicationCategory: "DeveloperApplication",
       applicationSubCategory: "Real User Monitoring (RUM)",
       operatingSystem:
-        "Web, iOS, Android, React Native, WeChat Mini Program, Linux, Docker, Kubernetes",
+        "Web, iOS, Android, React Native, Flutter, WeChat Mini Program, Linux, Docker, Kubernetes",
       softwareVersion: versions.openrum,
       isAccessibleForFree: true,
       offers: {

@@ -55,10 +55,11 @@ describe("Playground client round trips", () => {
     }
   });
 
-  it("scopes the seven fixtures by organization and reuses each project’s overview for its summary", async () => {
+  it("scopes fixtures by organization and reuses each project’s overview for its summary", async () => {
     const { organizations } = await listOrganizations();
     expect(organizations).toHaveLength(3);
     const totals = new Set<number>();
+    let count = 0;
     for (const org of organizations) {
       const { projects } = await listProjects(org.id);
       const { from, to, summaries } = await getProjectListSummaries(
@@ -72,6 +73,7 @@ describe("Playground client round trips", () => {
         const overview = await getOverview(filters);
         expect((await getOverview(filters)).series).toEqual(overview.series);
         const { pageViews, uniqueUsers, errorRate } = overview.kpis;
+        count++;
         totals.add(pageViews.value);
         expect(summaries[item.id]).toMatchObject({
           pageViews: pageViews.value,
@@ -80,7 +82,7 @@ describe("Playground client round trips", () => {
         });
       }
     }
-    expect(totals.size).toBe(9);
+    expect(totals.size).toBe(count);
   });
 
   it("keeps a cross-organization error sample linked to its project", async () => {

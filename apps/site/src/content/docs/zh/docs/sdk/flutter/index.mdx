@@ -4,11 +4,15 @@ description: 监控 Android 和 iOS 上的 Flutter 页面、异常和 API 请求
 appliesTo: "开发者预览"
 ---
 
-import { Steps } from "@astrojs/starlight/components";
+import { CardGrid, LinkCard, Steps } from "@astrojs/starlight/components";
 
 此源码包支持 Android 和 iOS。预览版暂不支持 Flutter Web、桌面应用、原生崩溃和 Dart 符号还原。
 
+打开 [Flutter Playground](/playground/?lang=zh&sdk=flutter)，使用 **Acme Flutter** 的模拟数据体验控制台。在性能页切换 Android 和 iOS，再打开一个问题查看 Dart 堆栈。
+
 ## 接入应用
+
+需要 Flutter 3.19 及以上版本和 Dart 3.3 及以上版本。两端可共用一个项目，直接通过 Git 安装。
 
 <Steps>
 
@@ -57,17 +61,12 @@ import { Steps } from "@astrojs/starlight/components";
 
 </Steps>
 
-## 采集和隐私
+## 下一步
 
-观察器记录页面进入、替换和返回。TTID 从导航开始计时，到下一次 Flutter 帧结束回调为止。未命名页面统一显示为 `/unnamed`。自定义路由可改用 `trackScreen`，避免和观察器重复上报。请使用不含个人标识的固定路径。SDK 会移除查询参数和片段。
-
-```dart
-rum.trackScreen('/checkout');
-rum.recordMobileVital('TTFD', 850);
-rum.recordRequest('GET', Uri.parse('https://api.example.com/cart'),
-    const Duration(milliseconds: 120), status: 200);
-```
-
-请填入实测的毫秒数。请求需要手动记录，不采集请求头或正文。异常处理器保留已有 Flutter 和根隔离区的处理逻辑。已捕获的异常可调用 `rum.captureException(error, stack)`。SDK 上报异常类型和堆栈。避免在堆栈中包含敏感信息，可通过 `errorMessage` 回调提供脱敏后的消息。
-
-每个实例开启一个会话。匿名 ID 默认随机生成，也可传入 `anonymousUserId`。获取到项目配置后按项目设置采样。内存队列最多保存 100 个事件，发送失败即丢弃。`await rum.flush()` 等待发送尝试完成。`await rum.close()` 还会卸载异常处理器并关闭内部创建的网络客户端。
+<CardGrid>
+  <LinkCard title="页面与性能" href="/zh/docs/sdk/flutter/navigation/" />
+  <LinkCard title="异常与业务埋点" href="/zh/docs/sdk/flutter/instrumentation/" />
+  <LinkCard title="采样与发送" href="/zh/docs/sdk/flutter/delivery/" />
+  <LinkCard title="配置选项与 API" href="/zh/docs/sdk/flutter/options-and-api/" />
+  <LinkCard title="排查问题" href="/zh/docs/sdk/flutter/troubleshooting/" />
+</CardGrid>

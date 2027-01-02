@@ -62,7 +62,9 @@ function apiSource(kind: ReturnType<typeof demoPlatformKind>) {
   };
 }
 
-export function playgroundProjectId() {
+export function playgroundProjectId(sdk?: string | null) {
+  const requested = sdk && examples.find(({ item }) => item.sdkPlatform === sdk);
+  if (requested) return requested.item.id;
   const preferred = readOrganizationPreference(user.userId);
   const org =
     organizations.find(({ id }) => id === preferred) ??
@@ -157,8 +159,10 @@ function read(path: string, q: URLSearchParams, id = project.id, orgId?: string)
       if (detail === "catalog") return catalog;
       const groups = q.getAll("group");
       const dimension = q.get("dimension");
-      if (!groups.length && demoPlatformKind(id) === "wechat-miniprogram") {
-        const spec = MOBILE_DEMO_SPECS["wechat-miniprogram"];
+      const kind = demoPlatformKind(id);
+      if (!groups.length && (kind === "wechat-miniprogram" || kind === "flutter")) {
+        const spec = MOBILE_DEMO_SPECS[kind];
+        if (kind === "flutter" && dimension === "device") groups.push("Mobile", "Tablet");
         if (dimension === "route") groups.push(...spec.routes);
         if (dimension === "release") groups.push(...spec.releases);
       }
@@ -317,7 +321,7 @@ function read(path: string, q: URLSearchParams, id = project.id, orgId?: string)
         route: mobileSpec ? [...mobileSpec.routes] : routes,
         browser: mobileSpec ? [] : browsers,
         os:
-          kind === "react-native"
+          kind === "react-native" || kind === "flutter"
             ? ["iOS", "Android"]
             : kind === "wechat-miniprogram"
               ? ["iOS", "Android", "HarmonyOS", "macOS", "Windows"]

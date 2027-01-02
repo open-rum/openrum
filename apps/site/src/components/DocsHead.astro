@@ -11,6 +11,11 @@ const isNotFound = /\/404(?:\.html)?\/?$/.test(Astro.url.pathname);
 const normalizedPath = Astro.url.pathname.replace(/^\/zh(?=\/)/, "");
 const routeKeywordRules: ReadonlyArray<readonly [string, string, string]> = [
   [
+    "/docs/sdk/flutter/",
+    "Flutter 监控, Dart 异常, Flutter 页面性能",
+    "Flutter monitoring, Dart exceptions, Flutter screen performance",
+  ],
+  [
     "/docs/sdk/wechat-miniprogram/",
     "微信小程序监控, 小程序性能监控, 冷启动耗时, 场景值分析, 微信基础库",
     "WeChat Mini Program monitoring, Mini Program performance, cold start, entry scene analysis, WeChat SDK",
@@ -55,8 +60,8 @@ const matchedExtras = routeKeywordRules
   .filter(([prefix]) => normalizedPath.startsWith(prefix))
   .map(([, zhExtra, enExtra]) => (isChinese ? zhExtra : enExtra));
 const baseKeywords = isChinese
-  ? "OpenRUM, 多端监控, 前端监控, 客户端监控, RUM, 真实用户监控, 错误监控, 性能监控, Web Vitals, iOS 监控, Android 监控, React Native 监控, 微信小程序监控, 会话回放, MCP, 开源监控平台, 自托管监控"
-  : "OpenRUM, Real User Monitoring, RUM, multi-platform monitoring, frontend monitoring, mobile app monitoring, React Native monitoring, WeChat Mini Program monitoring, error tracking, session replay, Web Vitals, MCP server, self-hosted APM, open-source monitoring";
+  ? "OpenRUM, 多端监控, 前端监控, 客户端监控, RUM, 真实用户监控, 错误监控, 性能监控, Web Vitals, iOS 监控, Android 监控, React Native 监控, Flutter 监控, 微信小程序监控, 会话回放, MCP, 开源监控平台, 自托管监控"
+  : "OpenRUM, Real User Monitoring, RUM, multi-platform monitoring, frontend monitoring, mobile app monitoring, React Native monitoring, Flutter monitoring, WeChat Mini Program monitoring, error tracking, session replay, Web Vitals, MCP server, self-hosted APM, open-source monitoring";
 const keywords = matchedExtras.length
   ? `${matchedExtras.join(", ")}, ${baseKeywords}`
   : baseKeywords;

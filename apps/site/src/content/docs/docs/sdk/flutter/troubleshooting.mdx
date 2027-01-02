@@ -1,0 +1,24 @@
+---
+title: Flutter SDK · Troubleshooting
+description: Diagnose missing Flutter events, duplicate screens and unexpected error messages.
+appliesTo: "Developer preview"
+---
+
+## No events in Realtime
+
+1. Check the selected project, environment and time range. Create a Flutter project and copy its DSN again if the key has rotated.
+2. Confirm that the device can reach the endpoint. On a physical device, `localhost` points to the device. Use HTTPS and verify Android Internet permission in the release build.
+3. Trigger a known event with `rum.captureEvent('checkout_started')` and wait for `await rum.flush()`. Check project sampling and the onboarding page for the last received event.
+4. If the server rejects the batch, inspect the [Ingest response](/docs/reference/ingest-responses/). After a 429, wait for the pause to end and trigger a new event.
+
+## Duplicate or unnamed pages
+
+Use a single observer per navigator. Remove any duplicate `trackScreen` call. If pages appear as `/unnamed`, set `RouteSettings.name` or follow the [custom routing guide](/docs/sdk/flutter/navigation/).
+
+## Missing details
+
+- **Exception type without a message** is the privacy default. Return sanitized text through `errorMessage`.
+- **No API timings** means you should check the manual `recordRequest` call and API sampling.
+- **No startup or frame metrics** is expected until you measure and report them with `recordMobileVital`.
+
+Next · [Quick start](/docs/sdk/flutter/)
